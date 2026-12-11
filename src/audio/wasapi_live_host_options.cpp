@@ -198,6 +198,7 @@ bool parse_wasapi_live_host_options(
     bool rhythm_tap_option_seen = false;
     bool chorus_option_seen = false;
     bool standard_delay_option_seen = false;
+    bool step_tremolo_option_seen = false;
     std::array<bool, GuitarGraphicEQ::kMaximumBands> guitar_eq_band_seen{};
 
     for (std::size_t argument = 0U; argument < arguments.size();) {
@@ -624,6 +625,65 @@ bool parse_wasapi_live_host_options(
                 return false;
             }
             chorus_option_seen = true;
+            continue;
+        }
+        if (option == "--step-tremolo-rate-hz" ||
+            option == "--step-tremolo-depth" ||
+            option == "--step-tremolo-transition-ms") {
+            float value = 0.0F;
+            if (argument >= arguments.size() ||
+                !parse_float(arguments[argument++], value)) {
+                error = std::string(option) + " requires a finite numeric value";
+                return false;
+            }
+            if (option == "--step-tremolo-rate-hz") {
+                if (value < 0.05F || value > 20.0F) {
+                    error = "--step-tremolo-rate-hz must be within 0.05..20 Hz";
+                    return false;
+                }
+                parsed.step_tremolo.rate_hz = value;
+            } else if (option == "--step-tremolo-depth") {
+                if (value < 0.0F || value > 1.0F) {
+                    error = "--step-tremolo-depth must be within 0..1";
+                    return false;
+                }
+                parsed.step_tremolo.depth = value;
+            } else {
+                if (value < 0.0F || value > 100.0F) {
+                    error = "--step-tremolo-transition-ms must be within 0..100 ms";
+                    return false;
+                }
+                parsed.step_tremolo.transition_ms = value;
+            }
+            step_tremolo_option_seen = true;
+            continue;
+        }
+        if (option == "--step-tremolo-count") {
+            unsigned count = 0U;
+            if (argument >= arguments.size() ||
+                !parse_unsigned(arguments[argument++], count) ||
+                count < 1U || count > kStepTremoloMaximumSteps) {
+                error = "--step-tremolo-count must be within 1..16";
+                return false;
+            }
+            parsed.step_tremolo.step_count =
+                static_cast<std::uint8_t>(count);
+            step_tremolo_option_seen = true;
+            continue;
+        }
+        if (option == "--step-tremolo-level") {
+            unsigned step = 0U;
+            float level = 0.0F;
+            if (arguments.size() - argument < 2U ||
+                !parse_unsigned(arguments[argument++], step) ||
+                step < 1U || step > kStepTremoloMaximumSteps ||
+                !parse_float(arguments[argument++], level) ||
+                level < 0.0F || level > 1.0F) {
+                error = "--step-tremolo-level requires step 1..16 and level 0..1";
+                return false;
+            }
+            parsed.step_tremolo.levels[step - 1U] = level;
+            step_tremolo_option_seen = true;
             continue;
         }
         if (option == "--prime-drum-accent-select") {
@@ -1198,6 +1258,11 @@ bool parse_wasapi_live_host_options(
     if (chorus_option_seen &&
         parsed.selected_effect != WasapiLiveEffectId::chorus) {
         error = "Chorus controls require --effect chorus";
+        return false;
+    }
+    if (step_tremolo_option_seen &&
+        parsed.selected_effect != WasapiLiveEffectId::step_tremolo) {
+        error = "Step Tremolo controls require --effect step-tremolo";
         return false;
     }
     if (fractal_chromatic_pitch_option_seen &&

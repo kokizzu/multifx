@@ -28,6 +28,7 @@ struct WasapiLiveHostOptions {
     RhythmTapDelayParameters rhythm_tap_delay{};
     ChorusParameters chorus{};
     WasapiStandardDelayConfig standard_delay{};
+    StepTremoloParameters step_tremolo{};
     XR1GlobalEQParameters output_eq{};
 
     WasapiLiveHostOptions() noexcept { output_eq.bypass = true; }

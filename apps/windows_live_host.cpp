@@ -35,7 +35,7 @@ void print_usage(const char* executable) {
                  "adaptive-noise-reducer|fractal-chromatic-pitch|"
                  "five-band-parametric-eq|manual-thru-zero-flanger|plate-reverb|"
                  "four-band-resonator|multi-delay|room-reverb|plex-delay|"
-                 "rhythm-tap-delay|chorus|delay]"
+                 "rhythm-tap-delay|chorus|delay|step-tremolo]"
                  " [--mono-guitar-synth-arpeggiator on|off]"
                  " [--lightspeed-drive 0..1] [--lightspeed-freq 0..1]"
                  " [--lightspeed-loudness-db -12..12]"
@@ -84,6 +84,10 @@ void print_usage(const char* executable) {
                  " [--delay-tempo-sync on|off] [--delay-tempo-bpm 20..300]"
                  " [--delay-tap-division <note-division>]"
                  " [--chorus-phase-reverse none|left|right|both]"
+                 " [--step-tremolo-rate-hz 0.05..20]"
+                 " [--step-tremolo-depth 0..1] [--step-tremolo-count 1..16]"
+                 " [--step-tremolo-level 1..16 0..1]..."
+                 " [--step-tremolo-transition-ms 0..100]"
                  " [--guitar-eq-layout 5|7|10]"
                  " [--guitar-eq-q-mode constant|variable]"
                  " [--guitar-eq-master-q 0.25..4]"
@@ -255,6 +259,12 @@ int main(int argc, char** argv) {
     }
     if (!processor.configure_global_output_eq(options.output_eq)) {
         std::cerr << "Could not configure output EQ before WASAPI startup.\n";
+        return 1;
+    }
+    if (options.selected_effect ==
+            tabletfx::audio::WasapiLiveEffectId::step_tremolo &&
+        !processor.configure_step_tremolo(options.step_tremolo)) {
+        std::cerr << "Could not configure Step Tremolo before WASAPI startup.\n";
         return 1;
     }
 

@@ -2821,6 +2821,17 @@ The Single Play focused HeadlessChrome 151 smoke on local prerecorded Guitar-TEC
 | Stress, run 2 | 0.023% | 0.079% | 0.126% | 0.381% | 21.868% | 0/20,000 |
 | Stress, run 3 | 0.024% | 0.037% | 0.045% | 0.067% | 0.855% | 0/20,000 |
 
+### Windows WASAPI host follow-up (2026-12-11)
+
+The Windows live host now selects the existing project-authored Step Tremolo (ID 97) and applies its project controls before the callback starts. On an AMD Ryzen 9 5950X Linux Release build at 48 kHz stereo / 128-frame callbacks (2.6667 ms budget), a fresh 3,000-warm-up / 20,000-callback benchmark measured only the shared effect's `process()` call. The native Step Tremolo state is 136 B; fixed latency and process allocations are zero. Both profiles had 0/20,000 deadline misses. The p95 values are 0.017% of the callback budget at defaults and at the 20 Hz / full-depth / 16-step / 100 ms transition stress setting. These are isolated Linux desktop processor-call measurements, not whole-host, Windows endpoint, or target-device CPU guarantees.
+
+| Profile | p50 | p95 | p99 | p99.9 | Max | Deadline misses |
+|---|---:|---:|---:|---:|---:|---:|
+| Defaults (4 Hz, 75% depth, 8 steps, 4 ms transition) | 0.014% | 0.017% | 0.026% | 0.030% | 0.453% | 0/20,000 |
+| Stress (20 Hz, full depth, 16 steps, 100 ms transition) | 0.016% | 0.017% | 0.024% | 0.031% | 0.814% | 0/20,000 |
+
+The WASAPI host regression and MinGW cross-build pass. Physical Windows endpoint timing/playback, human listening, and sustained Android/Linux/Windows device timing remain manual.
+
 ## Phrase Looper split replacement playback — 2026-12-07
 
 `make bench-phrase-looper` on an AMD Ryzen 9 5950X Linux Release build compared a contiguous two-second loop with a 96,000-frame Short Cut split at frame 48,000. Both profiles used 48 kHz stereo, 128-frame callbacks (2.666667 ms deadline), 256 warm-up callbacks, and 30,000 measured callbacks. The fixed looper state remained 3,072,216 B. The split source reads replacement samples from the existing history buffer; it adds no sample storage or fixed audio latency.

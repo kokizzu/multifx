@@ -33,6 +33,7 @@
 #include "tabletfx/effects/ten_tap_delay.hpp"
 #include "tabletfx/effects/five_band_eq.hpp"
 #include "tabletfx/effects/xr1_global_eq.hpp"
+#include "tabletfx/effects/step_tremolo.hpp"
 #include "tabletfx/effects.hpp"
 #include "tabletfx/audio/realtime_effect_chain.hpp"
 
@@ -65,6 +66,7 @@ enum class WasapiLiveEffectId : std::uint8_t {
     rhythm_tap_delay,
     chorus,
     delay,
+    step_tremolo,
 };
 
 struct WasapiGuitarGraphicEQConfig {
@@ -135,6 +137,9 @@ public:
     // Configure before configure_runtime(); live callback mutation is rejected.
     [[nodiscard]] bool configure_global_output_eq(
         const XR1GlobalEQParameters& parameters) noexcept;
+    // Configure the project Step Tremolo before configure_runtime().
+    [[nodiscard]] bool configure_step_tremolo(
+        const StepTremoloParameters& parameters) noexcept;
     // Queue one project band bypass change. The audio callback consumes it and
     // applies FiveBandParametricEQ's 5 ms crossfade on its own thread.
     [[nodiscard]] bool set_five_band_eq_band_enabled(
@@ -204,6 +209,7 @@ private:
     RhythmTapDelayParameters rhythm_tap_delay_config_{};
     ChorusParameters chorus_config_{};
     WasapiStandardDelayConfig standard_delay_config_{};
+    StepTremoloParameters step_tremolo_config_{};
     effects::DrumMachineParameters drum_machine_config_{};
     std::unique_ptr<ManualThruZeroFlanger> manual_thru_zero_flanger_;
     std::unique_ptr<PlateReverb> plate_reverb_;
@@ -214,6 +220,7 @@ private:
     std::unique_ptr<RhythmTapDelay> rhythm_tap_delay_;
     std::unique_ptr<Chorus> chorus_;
     std::unique_ptr<Delay> standard_delay_;
+    std::unique_ptr<StepTremolo> step_tremolo_;
     std::unique_ptr<Effect> compressor_effect_;
     std::array<std::atomic<bool>, 5> five_band_eq_requested_enabled_{};
     std::array<bool, 5> five_band_eq_applied_enabled_{{true, true, true, true, true}};

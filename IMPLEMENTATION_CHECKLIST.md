@@ -465,7 +465,12 @@ Status marks in the first column mean: [x] implemented and verified, [~] partial
 ## Fender Tone Master Pro Standard Tremolo controls (2026-12-02)
 
 - [x] Add categorized Shape, Duty Cycle, Tap Division, and LFO Clip controls to the existing Modulation Tremolo at ID 15. The Model Guide v1.1.100 / Rev. A p. 34 names Rate, Intensity, Tap Division, Duty Cycle, Shape, and LFO Clip but publishes no ranges/defaults/curves. Native tests and local prerecorded guitar-DI browser Play verify neutral defaults, distinct Shape/Clip/Duty output, tap tempo mapping, repeat reset, exact bypass, zero fixed latency, and effect memory. Windows MinGW cross-build passes; the Ryzen 9 5950X benchmark's highest sampled maximum is 1.5964% of the 2.667 ms callback budget. All mappings, bounds, defaults, and DSP are project-authored; no Fender parity is claimed.
-- [ ] Human listening, hardware comparison, installed firmware, and target-device timing remain open. Step Tremolo at ID 97 is a separate effect and remains a distinct control-table gap.
+- [ ] Human listening, hardware comparison, installed firmware, and target-device timing remain open. Fender's Step Tremolo parameter table and tempo behavior remain undocumented; the project-authored ID 97 controls are not a substitute for those specifications.
+
+## Fender Tone Master Pro Step Tremolo Windows live host (2026-12-11)
+
+- [x] Add standalone `--effect step-tremolo` selection and project-authored rate, depth, step-count, per-step level, and transition controls to the Windows WASAPI live host. Parser tests cover defaults, boundaries, invalid values, and rejection when another effect is selected. The callback regression matches the shared Step Tremolo DSP for eleven 128-frame callbacks and verifies zero callback allocations; configuration is accepted only before runtime startup. `make -s test-windows-host`, `make -s windows-cross-build`, `make -s test-step-tremolo`, and `make -s web-test-step-tremolo` pass. The browser test uses local prerecorded Guitar-TECHS stereo DI at 48 kHz for 48,000 frames. Benchmark memory, latency, and CPU figures are in `LATENCY_AND_QUALITY.md`. This is project functionality, not Fender settings or parity.
+- [ ] Physical Windows endpoint playback, human listening, and sustained Android/Linux/Windows target-device timing remain manual. Exact Fender control ranges/defaults and tempo behavior remain unknown.
 
 ## Fender Tone Master Pro Phaser stage choices (2026-11-27)
 

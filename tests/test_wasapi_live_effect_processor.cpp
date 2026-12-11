@@ -2113,6 +2113,115 @@ void operator delete[](void* memory) noexcept { std::free(memory); }
 void operator delete(void* memory, std::size_t) noexcept { std::free(memory); }
 void operator delete[](void* memory, std::size_t) noexcept { std::free(memory); }
 
+bool test_step_tremolo_option_parser() {
+    using tabletfx::audio::WasapiLiveEffectId;
+    using tabletfx::audio::WasapiLiveHostOptions;
+    using tabletfx::audio::parse_wasapi_live_host_options;
+
+    WasapiLiveHostOptions options;
+    std::string error;
+    if (!expect(options.step_tremolo.rate_hz == 4.0F &&
+                    options.step_tremolo.depth == 0.75F &&
+                    options.step_tremolo.step_count == 8U &&
+                    options.step_tremolo.levels[0] == 1.0F &&
+                    options.step_tremolo.levels[1] == 0.75F &&
+                    options.step_tremolo.transition_ms == 4.0F,
+                "Windows Step Tremolo keeps the tested project defaults")) {
+        return false;
+    }
+
+    constexpr std::array<std::string_view, 13U> valid_args{
+        "--effect", "step-tremolo",
+        "--step-tremolo-rate-hz", "20",
+        "--step-tremolo-depth", "1",
+        "--step-tremolo-count", "1",
+        "--step-tremolo-level", "1", "0.25",
+        "--step-tremolo-transition-ms", "0"};
+    if (!expect(parse_wasapi_live_host_options(valid_args, options, error) &&
+                    options.selected_effect == WasapiLiveEffectId::step_tremolo &&
+                    options.step_tremolo.rate_hz == 20.0F &&
+                    options.step_tremolo.depth == 1.0F &&
+                    options.step_tremolo.step_count == 1U &&
+                    options.step_tremolo.levels[0] == 0.25F &&
+                    options.step_tremolo.transition_ms == 0.0F,
+                "parse Windows Step Tremolo selection and project controls")) {
+        return false;
+    }
+
+    constexpr std::array<std::string_view, 4U> wrong_effect_args{
+        "--effect", "peak-limiter", "--step-tremolo-depth", "0.5"};
+    constexpr std::array<std::string_view, 4U> bad_rate_args{
+        "--effect", "step-tremolo", "--step-tremolo-rate-hz", "20.01"};
+    constexpr std::array<std::string_view, 5U> bad_level_args{
+        "--effect", "step-tremolo", "--step-tremolo-level", "16", "1.1"};
+    return expect(!parse_wasapi_live_host_options(wrong_effect_args,
+                                                   options, error) &&
+                      error.find("require --effect step-tremolo") !=
+                          std::string::npos &&
+                      !parse_wasapi_live_host_options(bad_rate_args,
+                                                       options, error) &&
+                      !parse_wasapi_live_host_options(bad_level_args,
+                                                       options, error),
+                  "reject Step Tremolo controls on another effect and bad bounds");
+}
+
+bool test_step_tremolo_wasapi_path() {
+    using tabletfx::StepTremolo;
+    using tabletfx::StepTremoloParameters;
+    using tabletfx::audio::WasapiLiveEffectId;
+    using tabletfx::audio::WasapiLiveEffectProcessor;
+    using tabletfx::audio::WasapiRuntimeInfo;
+
+    StepTremoloParameters parameters;
+    parameters.rate_hz = 20.0F;
+    parameters.depth = 1.0F;
+    parameters.step_count = 2U;
+    parameters.levels[0] = 0.0F;
+    parameters.levels[1] = 1.0F;
+    parameters.transition_ms = 0.0F;
+    WasapiLiveEffectProcessor processor(WasapiLiveEffectId::step_tremolo);
+    WasapiLiveEffectProcessor wrong_effect(WasapiLiveEffectId::peak_limiter);
+    if (!expect(processor.supported() &&
+                    processor.configure_step_tremolo(parameters) &&
+                    !wrong_effect.configure_step_tremolo(parameters) &&
+                    processor.configure_runtime(
+                        WasapiRuntimeInfo{48000U, 128U, 2U, 2U}) &&
+                    !processor.configure_step_tremolo(parameters),
+                "prepare Step Tremolo once before the WASAPI callback starts")) {
+        return false;
+    }
+
+    StepTremolo reference(48000.0F, parameters);
+    std::array<float, 256U> input{};
+    std::array<float, 256U> expected{};
+    std::array<float, 256U> actual{};
+    input.fill(0.25F);
+    const std::size_t allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    bool audible_step = false;
+    for (std::size_t callback = 0U; callback < 11U; ++callback) {
+        expected = input;
+        reference.process(expected, 2U);
+        WasapiLiveEffectProcessor::process_callback(
+            &processor, input.data(), 2U, actual.data(), 2U, 128U);
+        if (!expect(!processor.callback_failed(),
+                    "Step Tremolo WASAPI callback stays valid")) {
+            return false;
+        }
+        for (std::size_t sample = 0U; sample < actual.size(); ++sample) {
+            if (std::fabs(actual[sample] - expected[sample]) > 1.0e-6F) {
+                return expect(false,
+                              "Windows Step Tremolo matches the shared DSP path");
+            }
+            audible_step = audible_step || actual[sample] != input[sample];
+        }
+    }
+    return expect(audible_step &&
+                      allocation_count.load(std::memory_order_relaxed) ==
+                          allocations_before,
+                  "Windows Step Tremolo processes the pattern without callback allocation");
+}
+
 int main() {
     using tabletfx::audio::WasapiLiveEffectId;
     using tabletfx::audio::WasapiLiveEffectProcessor;
@@ -2123,6 +2232,8 @@ int main() {
     using tabletfx::audio::wasapi_live_effect_id;
 
     if (!test_live_host_option_parser()) return 1;
+    if (!test_step_tremolo_option_parser()) return 1;
+    if (!test_step_tremolo_wasapi_path()) return 1;
     if (!test_standard_delay_option_parser()) return 1;
     if (!test_tap_tempo_estimator()) return 1;
     if (!test_standard_delay_live_tap_tempo()) return 1;
@@ -2131,6 +2242,9 @@ int main() {
     if (!expect(parse_wasapi_live_effect_id("peak-limiter", selected) &&
                     selected == WasapiLiveEffectId::peak_limiter,
                 "stable peak-limiter ID")) return 1;
+    if (!expect(parse_wasapi_live_effect_id("step-tremolo", selected) &&
+                    wasapi_live_effect_id(selected) == "step-tremolo",
+                "stable Windows Step Tremolo ID")) return 1;
     constexpr std::array<std::pair<std::string_view, WasapiLiveEffectId>, 5U>
         compressor_effects{{
             {"pedal-compressor", WasapiLiveEffectId::pedal_compressor},

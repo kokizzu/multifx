@@ -135,6 +135,10 @@ bool parse_wasapi_live_effect_id(std::string_view text,
         effect = WasapiLiveEffectId::delay;
         return true;
     }
+    if (text == "step-tremolo") {
+        effect = WasapiLiveEffectId::step_tremolo;
+        return true;
+    }
     return false;
 }
 
@@ -192,6 +196,8 @@ std::string_view wasapi_live_effect_id(WasapiLiveEffectId effect) noexcept {
         return "chorus";
     case WasapiLiveEffectId::delay:
         return "delay";
+    case WasapiLiveEffectId::step_tremolo:
+        return "step-tremolo";
     }
     return {};
 }
@@ -298,6 +304,16 @@ bool WasapiLiveEffectProcessor::configure_global_output_eq(
     if (global_output_eq_) {
         global_output_eq_->configure(parameters);
     }
+    return true;
+}
+
+bool WasapiLiveEffectProcessor::configure_step_tremolo(
+    const StepTremoloParameters& parameters) noexcept {
+    if (selected_effect_ != WasapiLiveEffectId::step_tremolo ||
+        ready_.load(std::memory_order_acquire)) {
+        return false;
+    }
+    step_tremolo_config_ = parameters;
     return true;
 }
 
@@ -421,6 +437,7 @@ bool WasapiLiveEffectProcessor::configure_runtime(
     std::unique_ptr<RhythmTapDelay> prepared_rhythm_tap_delay;
     std::unique_ptr<Chorus> prepared_chorus;
     std::unique_ptr<Delay> prepared_standard_delay;
+    std::unique_ptr<StepTremolo> prepared_step_tremolo;
     std::unique_ptr<Effect> prepared_compressor;
     bool guitar_graphic_eq_active = false;
     try {
@@ -508,6 +525,10 @@ bool WasapiLiveEffectProcessor::configure_runtime(
                     standard_delay_config_.tap_division, 0.25F, 0.25F);
             }
         }
+        if (selected_effect_ == WasapiLiveEffectId::step_tremolo) {
+            prepared_step_tremolo = std::make_unique<StepTremolo>(
+                sample_rate, step_tremolo_config_);
+        }
         switch (selected_effect_) {
         case WasapiLiveEffectId::pedal_compressor:
             prepared_compressor = std::make_unique<PedalCompressor>(sample_rate);
@@ -584,6 +605,10 @@ bool WasapiLiveEffectProcessor::configure_runtime(
         !chain_.add(*prepared_standard_delay, true)) {
         return false;
     }
+    if (prepared_step_tremolo &&
+        !chain_.add(*prepared_step_tremolo, true)) {
+        return false;
+    }
     if (prepared_compressor && !chain_.add(*prepared_compressor, true)) {
         return false;
     }
@@ -612,6 +637,7 @@ bool WasapiLiveEffectProcessor::configure_runtime(
     rhythm_tap_delay_ = std::move(prepared_rhythm_tap_delay);
     chorus_ = std::move(prepared_chorus);
     standard_delay_ = std::move(prepared_standard_delay);
+    step_tremolo_ = std::move(prepared_step_tremolo);
     compressor_effect_ = std::move(prepared_compressor);
     for (std::size_t band = 0U; band < five_band_eq_config_.bands.size(); ++band) {
         const bool enabled = five_band_eq_config_.bands[band].enabled;
