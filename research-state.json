@@ -4,69 +4,54 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "cb49107d3daa23d5f73d7f1ff9037b79354d843a",
+  "previous_checkpoint_commit": "12a1a9c2a73f258f3a4a678c5c4ea31a7b373e46",
   "latest_audit": {
-    "name": "Fractal FM9-family Rhythm Tap Delay — Bypass Mode",
+    "name": "Fender Tone Master Pro Large Hall Diffuse — project-authored Hall Reverb mapping",
     "date": "2026-12-11",
-    "device": "Fractal FM9 family; exact Mark II Turbo applicability and installed firmware remain unknown. The August 2022 Owner's Manual v3.x applies to Original/Turbo.",
-    "feature": "Project-authored block bypass modes on existing Rhythm Tap Delay picker ID 75; no picker or active-model count change.",
-    "category": "Delay",
-    "picker_index": 75,
-    "display_number": 76,
-    "official_sources": [
-      {
-        "title": "Fractal Audio Systems Blocks Guide",
-        "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=4",
-        "revision": "November 2026; printed pp. 4–5. Checked 2026-12-11. Defines common THRU, MUTE FX IN, and MUTE IN behavior; available bypass modes vary by block."
-      },
-      {
-        "title": "Fractal Audio Systems Blocks Guide",
-        "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=104",
-        "revision": "November 2026; printed p. 104. Checked 2026-12-11. Rhythm Tap Mix page lists Bypass/Bypass Mode and states block spillover capability; exact Rhythm Tap mode choices are not enumerated."
-      },
-      {
-        "title": "FM9 Owner's Manual",
-        "url": "https://www.fractalaudio.com/downloads/manuals/FM9/FM9-Owners-Manual.pdf#page=126",
-        "revision": "Version 3.x, August 17, 2022; printed pp. 121–122. The PDF cover applies to FM9 Original/Turbo. Recommends MUTE FX IN for serial time-based effect bypass and MUTE IN for parallel; preset spillover is a separate global option and requires matching block numbers/settings."
-      },
-      {
-        "title": "FM9 Downloads",
-        "url": "https://www.fractalaudio.com/fm9-downloads/",
-        "revision": "Checked 2026-12-11; firmware v12.0 (2026-07-07) is listed for FM9 Original and Turbo without a separate Mark II Turbo entry."
-      }
-    ],
-    "documented_controls": "The November 2026 Blocks Guide (printed p. 104) lists Bypass and Bypass Mode on the Rhythm Tap Mix page and says the block is capable of spillover. Its common description (printed pp. 4–5) defines THRU as shunt-like pass-through and MUTE FX IN as muting only effect inputs while dry and tails continue; it notes available modes vary by block but does not enumerate Rhythm Tap's exact available modes. The August 2022 FM9 Owner's Manual v3.x (Original/Turbo) recommends MUTE FX IN for series delays/reverbs and MUTE IN for parallel effects. Preset spillover is a separate global Delay/Reverb/Both option, OFF by default, and requires matching numbered blocks and compatible settings. Exact Mark II Turbo applicability and installed firmware remain unknown.",
-    "project_controls": "Existing Delay picker ID 75 offers project-authored THRU (default) and MUTE FX IN. THRU returns bypassed audio unchanged and clears the existing delay history once when bypass begins. MUTE FX IN advances the delay with zero new input, preserves the project's dry Mix component and Balance, and lets existing repeats decay. The project's Wet Level remains on its wet path, so no exact Fractal Level/Mix/DSP parity is claimed. The app chain is serial and has no preset/scene transition mechanism; parallel MUTE IN and preset/scene spillover are not implemented. The 38-value browser/WASM vector appends bypass mode at index 37. State is 1,049,256 B native / 1,049,144 B active WASM. MUTE FX IN uses a 1,024-byte stack scratch and adds no heap state, ring storage, or fixed latency.",
-    "status": "Implementation commit cb49107d3daa23d5f73d7f1ff9037b79354d843a is verified at origin/main (cb49107d3daa23d5f73d7f1ff9037b79354d843a); focused/full tests, local-guitar browser Play, Windows build, docs, research validation, and three paired performance checks pass.",
+    "device": "Fender Tone Master Pro; current Guide H applicability and installed firmware are unknown.",
+    "feature": "Project-authored Diffuse control on existing Hall Reverb at Reverb picker ID 29 / display 30; no new row or active-model-count change.",
+    "category": "Reverb",
+    "picker_index": 29,
+    "display_number": 30,
+    "documented_controls": "The exact-model Tone Master Pro Model Guide v1.1.100 / Rev. A, printed p. 53, lists Diffuse for Large Hall and describes it as adjusting the build-up of echo density and reverb reflections. It publishes no numeric range/default, transfer curve, internal topology, DSP cost, or latency. The current official firmware history lists v1.8.87 dated 2026-11-23; its notes do not identify a Large Hall Diffuse change, which does not prove unchanged behavior or installed firmware. Current Guide H applicability remains unverified.",
+    "project_controls": "Project-authored Diffuse is 0–90%, default 72%, mapped linearly to the coefficient of the existing two allpass diffuser stages. The 72% default maps to the prior fixed 0.72 coefficient; changes use the existing 20 ms parameter ramp. No picker row, new buffer, fixed dry latency, or process allocation is added. Native effect state is 193,820 B (+16 B); active browser/WASM Hall state is 193,580 B. These are project values and implementation details, not Fender settings, DSP, or sound parity.",
+    "status": "Implementation commit 12a1a9c2a73f258f3a4a678c5c4ea31a7b373e46 is verified on origin/main at zero ahead/behind. All automated implementation/performance checks pass; remaining items are manual/source applicability checks.",
     "verification": {
-      "native": "make -s test-rhythm-tap-delay passes exact THRU identity, one-time history clearing, MUTE FX IN dry path plus existing tail, and zero callback allocations; its offline CLI smoke passes.",
-      "browser": "make -s web-test-rhythm-tap-delay passes HeadlessChrome 151 Play with the existing local prerecorded Guitar-TECHS stereo DI at 48 kHz / 48,000 frames. The MUTE FX IN bypass capture has peak 0.082728 and wet-versus-bypass difference RMS 0.038555; active WASM state is 1,049,144 B.",
-      "windows": "make -s test-windows-host passes Windows option parsing, the atomic live bypass toggle, dry/tail callback output, and zero callback allocations. make -s windows-cross-build validates the MinGW Windows build. Physical endpoint playback was not run.",
-      "full_suite": "make -s test passes the complete native CTest, fixture-safety, descriptor, and Chrome startup suites. make -s test-docs, make -s research-verify, picker checks, and git diff --check pass.",
-      "performance": "Three 10,000-call Linux Release profiles at 48 kHz stereo/128 frames (2.667 ms budget) report MUTE FX IN p95 of 0.869–1.142%, p99 of 1.133–1.335%, and p99.9 of 1.644–3.068%; all modes have zero deadline misses and allocations. THRU's first callback clears the 1 MiB ring, then steady p95 is 0.00113%. Isolated host maxima include scheduling/timing outliers and are documented in LATENCY_AND_QUALITY.md.",
-      "documentation": "The Fractal brand record, flagship comparison, effects matrix, README, audio compatibility, latency report, implementation checklist, and research-state ledger are synchronized."
+      "native": "make -s test-hall-reverb passes default preservation/equivalence, bounds and non-finite fallback, endpoint response, smoothed callback partitioning, finite output, reset, and zero process allocations. make -s test passes all 168/168 CTests.",
+      "browser": "make -s web-test-hall-reverb-diffuse passes HeadlessChrome 151 using the existing local prerecorded Guitar-TECHS stereo DI at categorized Reverb ID 29. Independent 72% versus 90% Play captures produced output-difference RMS 0.0028690–0.0213028 across 34,816 compared samples; capture metrics vary by invocation. Active Hall state reports 193,580 B. This is a routing/output smoke, not sound quality or Fender parity; the focused native test verifies the endpoint response directly.",
+      "windows": "make -s test-windows-host passes Hall option parsing, 0/72/90% callback behavior, default equivalence, invalid/wrong-effect rejection, finite output, and zero callback allocations. make -s windows-cross-build builds the MinGW Windows live host and tests. Physical Windows endpoint playback is untested.",
+      "full_suite": "make -s test passes 168/168 CTests, 13 audio-fixture safety tests, 6 effect-descriptor checks, the Chrome startup regression, and documentation validation (330 source requirements / 352 tracked rows). make -s test-docs, make -s research-verify, jq empty research-state.json, and git diff --check pass.",
+      "performance": "Three AMD Ryzen 9 5950X Linux Release runs at 48 kHz stereo/128 frames (2.666667 ms deadline), 2,000 warm-up and 20,000 measured callbacks/profile. Median-of-run default p50/p95/p99/p99.9/max is 0.197/0.323/0.386/0.621/5.993% of the callback budget. The 0% and 90% profiles are tabulated in LATENCY_AND_QUALITY.md. All profiles have finite output, zero deadline misses, and zero process allocations. Native state is 193,820 B, active WASM state 193,580 B, and added fixed dry latency 0 samples. These are isolated processor-call shares, not Fender DSP use or a device guarantee.",
+      "documentation": "brand/FENDER.md, EFFECTS_MATRIX.md, FLAGSHIP_EFFECT_COMPARISON.md, IMPLEMENTATION_CHECKLIST.md, LATENCY_AND_QUALITY.md, RESEARCH.md, and this state record document the source revision, limitations, implementation, measurements, and remaining manual checks."
     },
     "remaining": [
-      "Human listening and comparison against a physical Fractal processor remain manual.",
-      "Exact FM9 Mark II Turbo applicability and installed firmware are unknown.",
-      "Parallel MUTE IN and preset/scene spillover are unsupported by the current serial chain.",
-      "Physical Windows output and sustained Android/Linux/Windows device timing remain manual."
+      "Human listening and comparison with a physical Tone Master Pro remain manual.",
+      "Current Guide H control applicability and installed hardware firmware are unknown.",
+      "Physical Windows playback and sustained Android/Linux/Windows target-device timing remain manual."
     ],
-    "official_source": {
-      "urls": [
-        "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=4",
-        "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=104",
-        "https://www.fractalaudio.com/downloads/manuals/FM9/FM9-Owners-Manual.pdf#page=126",
-        "https://www.fractalaudio.com/fm9-downloads/"
-      ]
-    },
+    "official_sources": [
+      {
+        "title": "Tone Master Pro Model Guide v1.1.100 / Rev. A",
+        "url": "https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf#page=55",
+        "revision": "Exact-model guide; printed p. 53 / PDF p. 55. Checked 2026-12-11. Large Hall lists Diffuse as echo-density/reflection build-up; numeric range/default, curve, topology, DSP, and latency are unpublished."
+      },
+      {
+        "title": "Fender Tone Master Pro Model Guide H",
+        "url": "https://www.fmicassets.com/Damroot/Original/10146/OM_2274900000_Tone-Master-Pro-Model-Guide-H_EN.pdf",
+        "revision": "Current official PDF URL checked 2026-12-11; available viewer could not inspect the document, so applicability of the v1.1.100 Large Hall table remains unknown."
+      },
+      {
+        "title": "Fender Tone Master Pro firmware and Pro Control app updates",
+        "url": "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates",
+        "revision": "Checked 2026-12-11. Lists v1.8.87 dated 2026-11-23; its notes do not identify a Large Hall Diffuse change. Installed firmware is unknown."
+      }
+    ],
     "source_urls": [
-      "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=4",
-      "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=104",
-      "https://www.fractalaudio.com/downloads/manuals/FM9/FM9-Owners-Manual.pdf#page=126",
-      "https://www.fractalaudio.com/fm9-downloads/"
+      "https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf#page=55",
+      "https://www.fmicassets.com/Damroot/Original/10146/OM_2274900000_Tone-Master-Pro-Model-Guide-H_EN.pdf",
+      "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates"
     ],
-    "qualification": "The guide does not enumerate the precise bypass-mode choices for Rhythm Tap. TabletFX's THRU and MUTE FX IN modes are project-authored; the project has a serial effect chain, no preset/scene transition model, and a Wet Level control that remains on the wet path. No exact Fractal behavior, settings, DSP, or sound parity is claimed."
+    "qualification": "This is a project-authored control on the existing Hall Reverb. The source does not publish the Fender range, default, curve, topology, DSP, or latency; do not transfer project values or claim Fender settings, algorithm, DSP, or sound parity. Current Guide H applicability and installed firmware remain unknown. Picker membership and active model count are unchanged."
   },
   "continuation_cursor": {
     "task": "Flagship effects implementation and capability audit",
@@ -5688,23 +5673,71 @@
         "https://www.fractalaudio.com/fm9-downloads/"
       ],
       "qualification": "The guide does not enumerate the precise bypass-mode choices for Rhythm Tap. TabletFX's THRU and MUTE FX IN modes are project-authored; the project has a serial effect chain, no preset/scene transition model, and a Wet Level control that remains on the wet path. No exact Fractal behavior, settings, DSP, or sound parity is claimed."
+    },
+    {
+      "name": "Fender Tone Master Pro Large Hall Diffuse — project-authored Hall Reverb mapping",
+      "date": "2026-12-11",
+      "device": "Fender Tone Master Pro; current Guide H applicability and installed firmware are unknown.",
+      "feature": "Project-authored Diffuse control on existing Hall Reverb at Reverb picker ID 29 / display 30; no new row or active-model-count change.",
+      "category": "Reverb",
+      "picker_index": 29,
+      "display_number": 30,
+      "documented_controls": "The exact-model Tone Master Pro Model Guide v1.1.100 / Rev. A, printed p. 53, lists Diffuse for Large Hall and describes it as adjusting the build-up of echo density and reverb reflections. It publishes no numeric range/default, transfer curve, internal topology, DSP cost, or latency. The current official firmware history lists v1.8.87 dated 2026-11-23; its notes do not identify a Large Hall Diffuse change, which does not prove unchanged behavior or installed firmware. Current Guide H applicability remains unverified.",
+      "project_controls": "Project-authored Diffuse is 0–90%, default 72%, mapped linearly to the coefficient of the existing two allpass diffuser stages. The 72% default maps to the prior fixed 0.72 coefficient; changes use the existing 20 ms parameter ramp. No picker row, new buffer, fixed dry latency, or process allocation is added. Native effect state is 193,820 B (+16 B); active browser/WASM Hall state is 193,580 B. These are project values and implementation details, not Fender settings, DSP, or sound parity.",
+      "status": "Implementation commit 12a1a9c2a73f258f3a4a678c5c4ea31a7b373e46 is verified on origin/main at zero ahead/behind. All automated implementation/performance checks pass; remaining items are manual/source applicability checks.",
+      "verification": {
+        "native": "make -s test-hall-reverb passes default preservation/equivalence, bounds and non-finite fallback, endpoint response, smoothed callback partitioning, finite output, reset, and zero process allocations. make -s test passes all 168/168 CTests.",
+        "browser": "make -s web-test-hall-reverb-diffuse passes HeadlessChrome 151 using the existing local prerecorded Guitar-TECHS stereo DI at categorized Reverb ID 29. Independent 72% versus 90% Play captures produced output-difference RMS 0.0028690–0.0213028 across 34,816 compared samples; capture metrics vary by invocation. Active Hall state reports 193,580 B. This is a routing/output smoke, not sound quality or Fender parity; the focused native test verifies the endpoint response directly.",
+        "windows": "make -s test-windows-host passes Hall option parsing, 0/72/90% callback behavior, default equivalence, invalid/wrong-effect rejection, finite output, and zero callback allocations. make -s windows-cross-build builds the MinGW Windows live host and tests. Physical Windows endpoint playback is untested.",
+        "full_suite": "make -s test passes 168/168 CTests, 13 audio-fixture safety tests, 6 effect-descriptor checks, the Chrome startup regression, and documentation validation (330 source requirements / 352 tracked rows). make -s test-docs, make -s research-verify, jq empty research-state.json, and git diff --check pass.",
+        "performance": "Three AMD Ryzen 9 5950X Linux Release runs at 48 kHz stereo/128 frames (2.666667 ms deadline), 2,000 warm-up and 20,000 measured callbacks/profile. Median-of-run default p50/p95/p99/p99.9/max is 0.197/0.323/0.386/0.621/5.993% of the callback budget. The 0% and 90% profiles are tabulated in LATENCY_AND_QUALITY.md. All profiles have finite output, zero deadline misses, and zero process allocations. Native state is 193,820 B, active WASM state 193,580 B, and added fixed dry latency 0 samples. These are isolated processor-call shares, not Fender DSP use or a device guarantee.",
+        "documentation": "brand/FENDER.md, EFFECTS_MATRIX.md, FLAGSHIP_EFFECT_COMPARISON.md, IMPLEMENTATION_CHECKLIST.md, LATENCY_AND_QUALITY.md, RESEARCH.md, and this state record document the source revision, limitations, implementation, measurements, and remaining manual checks."
+      },
+      "remaining": [
+        "Human listening and comparison with a physical Tone Master Pro remain manual.",
+        "Current Guide H control applicability and installed hardware firmware are unknown.",
+        "Physical Windows playback and sustained Android/Linux/Windows target-device timing remain manual."
+      ],
+      "official_sources": [
+        {
+          "title": "Tone Master Pro Model Guide v1.1.100 / Rev. A",
+          "url": "https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf#page=55",
+          "revision": "Exact-model guide; printed p. 53 / PDF p. 55. Checked 2026-12-11. Large Hall lists Diffuse as echo-density/reflection build-up; numeric range/default, curve, topology, DSP, and latency are unpublished."
+        },
+        {
+          "title": "Fender Tone Master Pro Model Guide H",
+          "url": "https://www.fmicassets.com/Damroot/Original/10146/OM_2274900000_Tone-Master-Pro-Model-Guide-H_EN.pdf",
+          "revision": "Current official PDF URL checked 2026-12-11; available viewer could not inspect the document, so applicability of the v1.1.100 Large Hall table remains unknown."
+        },
+        {
+          "title": "Fender Tone Master Pro firmware and Pro Control app updates",
+          "url": "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates",
+          "revision": "Checked 2026-12-11. Lists v1.8.87 dated 2026-11-23; its notes do not identify a Large Hall Diffuse change. Installed firmware is unknown."
+        }
+      ],
+      "source_urls": [
+        "https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf#page=55",
+        "https://www.fmicassets.com/Damroot/Original/10146/OM_2274900000_Tone-Master-Pro-Model-Guide-H_EN.pdf",
+        "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates"
+      ],
+      "qualification": "This is a project-authored control on the existing Hall Reverb. The source does not publish the Fender range, default, curve, topology, DSP, or latency; do not transfer project values or claim Fender settings, algorithm, DSP, or sound parity. Current Guide H applicability and installed firmware remain unknown. Picker membership and active model count are unchanged."
     }
   ],
   "previous_checkpoint": {
-    "name": "Fractal FM9-family Rhythm Tap Delay — Balance",
-    "date": "2026-12-11",
-    "category": "Delay",
-    "picker_index": 75,
-    "display_number": 76,
-    "status": "Implementation commit 479251e138919a799020942f7f242fb169c4a9a9 is verified at origin/main (479251e138919a799020942f7f242fb169c4a9a9); focused/full tests, local-guitar browser Play, Windows build, and paired performance checks pass."
-  },
-  "current_checkpoint": {
     "name": "Fractal FM9-family Rhythm Tap Delay — Bypass Mode",
     "date": "2026-12-11",
     "category": "Delay",
     "picker_index": 75,
     "display_number": 76,
     "status": "Implementation commit cb49107d3daa23d5f73d7f1ff9037b79354d843a is verified at origin/main (cb49107d3daa23d5f73d7f1ff9037b79354d843a); focused/full tests, local-guitar browser Play, Windows build, docs, research validation, and three paired performance checks pass."
+  },
+  "current_checkpoint": {
+    "name": "Fender Tone Master Pro Large Hall Diffuse — project-authored Hall Reverb mapping",
+    "date": "2026-12-11",
+    "category": "Reverb",
+    "picker_index": 29,
+    "display_number": 30,
+    "status": "Implementation commit 12a1a9c2a73f258f3a4a678c5c4ea31a7b373e46 is verified on origin/main at zero ahead/behind. All automated implementation/performance checks pass; remaining items are manual/source applicability checks."
   },
   "next_research": [
     {
@@ -8639,6 +8672,54 @@
         "https://www.fractalaudio.com/fm9-downloads/"
       ],
       "qualification": "The guide does not enumerate the precise bypass-mode choices for Rhythm Tap. TabletFX's THRU and MUTE FX IN modes are project-authored; the project has a serial effect chain, no preset/scene transition model, and a Wet Level control that remains on the wet path. No exact Fractal behavior, settings, DSP, or sound parity is claimed."
+    },
+    {
+      "name": "Fender Tone Master Pro Large Hall Diffuse — project-authored Hall Reverb mapping",
+      "date": "2026-12-11",
+      "device": "Fender Tone Master Pro; current Guide H applicability and installed firmware are unknown.",
+      "feature": "Project-authored Diffuse control on existing Hall Reverb at Reverb picker ID 29 / display 30; no new row or active-model-count change.",
+      "category": "Reverb",
+      "picker_index": 29,
+      "display_number": 30,
+      "documented_controls": "The exact-model Tone Master Pro Model Guide v1.1.100 / Rev. A, printed p. 53, lists Diffuse for Large Hall and describes it as adjusting the build-up of echo density and reverb reflections. It publishes no numeric range/default, transfer curve, internal topology, DSP cost, or latency. The current official firmware history lists v1.8.87 dated 2026-11-23; its notes do not identify a Large Hall Diffuse change, which does not prove unchanged behavior or installed firmware. Current Guide H applicability remains unverified.",
+      "project_controls": "Project-authored Diffuse is 0–90%, default 72%, mapped linearly to the coefficient of the existing two allpass diffuser stages. The 72% default maps to the prior fixed 0.72 coefficient; changes use the existing 20 ms parameter ramp. No picker row, new buffer, fixed dry latency, or process allocation is added. Native effect state is 193,820 B (+16 B); active browser/WASM Hall state is 193,580 B. These are project values and implementation details, not Fender settings, DSP, or sound parity.",
+      "status": "Implementation commit 12a1a9c2a73f258f3a4a678c5c4ea31a7b373e46 is verified on origin/main at zero ahead/behind. All automated implementation/performance checks pass; remaining items are manual/source applicability checks.",
+      "verification": {
+        "native": "make -s test-hall-reverb passes default preservation/equivalence, bounds and non-finite fallback, endpoint response, smoothed callback partitioning, finite output, reset, and zero process allocations. make -s test passes all 168/168 CTests.",
+        "browser": "make -s web-test-hall-reverb-diffuse passes HeadlessChrome 151 using the existing local prerecorded Guitar-TECHS stereo DI at categorized Reverb ID 29. Independent 72% versus 90% Play captures produced output-difference RMS 0.0028690–0.0213028 across 34,816 compared samples; capture metrics vary by invocation. Active Hall state reports 193,580 B. This is a routing/output smoke, not sound quality or Fender parity; the focused native test verifies the endpoint response directly.",
+        "windows": "make -s test-windows-host passes Hall option parsing, 0/72/90% callback behavior, default equivalence, invalid/wrong-effect rejection, finite output, and zero callback allocations. make -s windows-cross-build builds the MinGW Windows live host and tests. Physical Windows endpoint playback is untested.",
+        "full_suite": "make -s test passes 168/168 CTests, 13 audio-fixture safety tests, 6 effect-descriptor checks, the Chrome startup regression, and documentation validation (330 source requirements / 352 tracked rows). make -s test-docs, make -s research-verify, jq empty research-state.json, and git diff --check pass.",
+        "performance": "Three AMD Ryzen 9 5950X Linux Release runs at 48 kHz stereo/128 frames (2.666667 ms deadline), 2,000 warm-up and 20,000 measured callbacks/profile. Median-of-run default p50/p95/p99/p99.9/max is 0.197/0.323/0.386/0.621/5.993% of the callback budget. The 0% and 90% profiles are tabulated in LATENCY_AND_QUALITY.md. All profiles have finite output, zero deadline misses, and zero process allocations. Native state is 193,820 B, active WASM state 193,580 B, and added fixed dry latency 0 samples. These are isolated processor-call shares, not Fender DSP use or a device guarantee.",
+        "documentation": "brand/FENDER.md, EFFECTS_MATRIX.md, FLAGSHIP_EFFECT_COMPARISON.md, IMPLEMENTATION_CHECKLIST.md, LATENCY_AND_QUALITY.md, RESEARCH.md, and this state record document the source revision, limitations, implementation, measurements, and remaining manual checks."
+      },
+      "remaining": [
+        "Human listening and comparison with a physical Tone Master Pro remain manual.",
+        "Current Guide H control applicability and installed hardware firmware are unknown.",
+        "Physical Windows playback and sustained Android/Linux/Windows target-device timing remain manual."
+      ],
+      "official_sources": [
+        {
+          "title": "Tone Master Pro Model Guide v1.1.100 / Rev. A",
+          "url": "https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf#page=55",
+          "revision": "Exact-model guide; printed p. 53 / PDF p. 55. Checked 2026-12-11. Large Hall lists Diffuse as echo-density/reflection build-up; numeric range/default, curve, topology, DSP, and latency are unpublished."
+        },
+        {
+          "title": "Fender Tone Master Pro Model Guide H",
+          "url": "https://www.fmicassets.com/Damroot/Original/10146/OM_2274900000_Tone-Master-Pro-Model-Guide-H_EN.pdf",
+          "revision": "Current official PDF URL checked 2026-12-11; available viewer could not inspect the document, so applicability of the v1.1.100 Large Hall table remains unknown."
+        },
+        {
+          "title": "Fender Tone Master Pro firmware and Pro Control app updates",
+          "url": "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates",
+          "revision": "Checked 2026-12-11. Lists v1.8.87 dated 2026-11-23; its notes do not identify a Large Hall Diffuse change. Installed firmware is unknown."
+        }
+      ],
+      "source_urls": [
+        "https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf#page=55",
+        "https://www.fmicassets.com/Damroot/Original/10146/OM_2274900000_Tone-Master-Pro-Model-Guide-H_EN.pdf",
+        "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates"
+      ],
+      "qualification": "This is a project-authored control on the existing Hall Reverb. The source does not publish the Fender range, default, curve, topology, DSP, or latency; do not transfer project values or claim Fender settings, algorithm, DSP, or sound parity. Current Guide H applicability and installed firmware remain unknown. Picker membership and active model count are unchanged."
     }
   ],
   "constraints": [
