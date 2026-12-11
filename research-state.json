@@ -4,75 +4,150 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "64c2b54d99e19a2c82f4dedad49bce3fd18d8d7e",
+  "previous_checkpoint_commit": "303ab3d646ec696a9fba064efbec66286bf85836",
   "latest_audit": {
-    "name": "Windows WASAPI live-host route for project Tesselator Delay ID 140",
+    "name": "Windows WASAPI live-host route for project Poly Sustain ID 91",
     "date": "2026-12-12",
-    "device": "Line 6 Helix Stadium XL comparison candidate; installed firmware unknown.",
-    "feature": "Windows WASAPI selection, project-authored startup controls, and live trigger for the existing Delay picker effect at ID 140 / display 141; no new picker row, algorithm, or active-model-count change.",
-    "picker_index": 140,
-    "display_number": 141,
+    "device": "Project-authored Poly Sustain in the Line 6 capability comparison; no physical processor or installed firmware was tested.",
+    "feature": "Windows WASAPI selection, project-authored startup controls, and hold/release trigger for existing Delay picker ID 91 / display 92; no new effect, picker row, algorithm, or active-model-count change.",
+    "picker_index": 91,
+    "display_number": 92,
     "category": "Delay",
-    "documented_controls": "The current Stadium catalogue lists Tesselator as Mono/Stereo, Line 6 Original, first appearing in firmware 1.0; installed firmware is unknown. The live Effects manual page has a v1.4 Rev D selector, a firmware-v1.4 cover, and a Rev E / firmware-v1.4.1 footer; the page has category-level descriptions but no Tesselator-specific control table. The hardware v1.4.2 release notes dated 2026-10-27 do not list a Tesselator-specific change. Older Helix 3.15 notes describe the family behavior and controls; those notes do not prove current Stadium control, firmware, DSP, or sound parity.",
-    "project_controls": "Select --effect tesselator-delay. The existing project defaults are internal bypass with continuous pre-roll, First/Last 250 ms, one forward step, boomerang off, Speed ramp at 100%, pitch 0 semitones, HP 20 Hz, LP 20 kHz, FX Level 0 dB, Level 0 dB, Normal operation, and a 5 ms transition. Space triggers playback; release returns to live input, with the host polling the key on a 5 ms control-loop cadence. Startup options expose project ranges: First/Last 20–2,000 ms, 1–50 steps, Forward/Reverse/Forward-Reverse, boomerang on/off, Speed/Pitch ramp, speed 0–200%, pitch ±12 semitones, HP/LP 20–20,000 Hz, FX and output levels −60…+12 dB, Normal/Dry Kill/Mute All, and transition 0–20 ms. The bounded ring can lower the effective maximum at high sample rates. These are project-authored controls, not Line 6 settings.",
-    "status": "Feature commit 64c2b54d99e19a2c82f4dedad49bce3fd18d8d7e is verified on origin/main at zero ahead/behind. Focused Windows parser/callback tests, local prerecorded guitar capture/playback equivalence, MinGW build, browser/WASM playback, full native suite, documentation, and JSON checks pass. Physical Windows endpoint playback and human listening remain manual.",
+    "documented_controls": "The Stadium catalogue lists Poly Sustain as a mono, polyphonic, DSP-intensive Delay first appearing in firmware 1.0. Line 6's 2026-08-17 article demonstrates held chords and names Attack and Decay, but does not publish ranges or defaults. The checked live Effects manual has no model-specific control table; v1.4.2 notes list no Poly Sustain-specific change; installed firmware is unknown. The HX Effects 3.80 Rev D manual separately puts Poly Sustain in a one-per-path group; that HX limit is not transferred to Stadium.",
+    "project_controls": "Select --effect poly-sustain. Startup options expose project-authored interval semitones -12..12, attack 0..2,000 ms, decay 0..10,000 ms, FX level 0..1, output level -24..+12 dB, and Normal/Dry Kill/Mute All operation. Defaults preserve the existing effect parameters. The bypassed stage pre-rolls captured history; Space down sustains and Space up starts release. These are project controls, not Line 6 settings or ranges.",
+    "status": "Feature commit 303ab3d646ec696a9fba064efbec66286bf85836 is verified on origin/main at zero ahead/behind. Focused Windows parser/callback tests, local prerecorded-guitar output equivalence, MinGW cross-build, browser/WASM playback, full native suite, documentation, and research verification pass. Physical Windows endpoint playback and human listening remain manual; no Line 6 DSP/settings/sound parity is claimed.",
     "verification": {
-      "native": "make -s test passes 168/168 CTests, 13 audio-fixture safety checks, six effect-descriptor checks, the Chrome startup regression, and documentation validation (330 source requirements / 352 tracked rows). make -s test-tesselator-delay passes the focused native effect suite. The route reuses the existing project-authored effect and does not change its native/browser DSP.",
-      "windows": "make -s test-windows-host passes parser defaults/bounds, wrong-effect rejection, configure-before-start gating, dry pre-roll, shared-DSP captured playback, and 48,000 frames of local Guitar-TECHS stereo DI with zero callback allocations. The fixture capture playback RMS is 0.03518244 and shared-DSP error RMS is 0.00000000. make -s windows-cross-build builds the MinGW Windows host. Physical WASAPI endpoint playback is untested.",
-      "browser": "make -s web-test-tesselator-delay passes HeadlessChrome playback with the local prerecorded Guitar-TECHS DI followed by 96,000 silence frames. At Delay ID 140 / display 141 it reports 144,000 frames, 24,064 bypass pre-roll frames, requested activation at 48,000 and applied activation at 48,128 (128-sample worklet scheduling quantum, not DSP latency), captured-sequence difference RMS 0.0470516717 / peak 0.1335657388, exact Mute All silence, and 768,160 B active WASM effect memory. Browser/native chain comparison passes. These checks verify routing, not listening quality.",
-      "performance": "AMD Ryzen 9 5950X Linux Release, 48 kHz stereo / 128 frames, 2.6667 ms callback budget, 512 warm-up and 20,000 measured active callbacks. The route p50/p95/p99/p99.9/max is 0.1950/0.2021/0.2985/0.5820/2.5606% of budget. An alternating peak-limiter-only baseline has 0.0244% p95; paired p95 increment is 0.1777%. There are 0/20,000 deadline misses and zero callback allocations. The WASAPI processor object is 5,904 B; existing native Tesselator state is 768,200 B and active WASM effect memory is 768,160 B. The project dry path adds 0 fixed frames. These are host processor-call measurements, not Windows endpoint or device timing and not Line 6 DSP use.",
-      "documentation": "brand/LINE6.md, FLAGSHIP_EFFECT_COMPARISON.md, IMPLEMENTATION_CHECKLIST.md, LATENCY_AND_QUALITY.md, and this research record document the route and qualifications. make -s test-docs verifies 330 source requirements / 352 tracked rows; make -s research-verify, jq empty research-state.json, and git diff --check pass after applying this ledger update."
+      "native": "make -s test-poly-sustain passes. make -s test passes 168/168 CTests, 13 audio-fixture safety checks, six effect-descriptor checks, Chrome startup regression, and project docs. No DSP algorithm, picker row, or active model count changed.",
+      "windows": "make -s test-windows-host passes defaults/bounds, wrong-effect rejection, configure-before-start gating, high-sample-rate rejection, transparent pre-roll, hold/release shared-DSP output, and 48,000 frames of local Guitar-TECHS stereo DI with zero callback allocations. Held fixture RMS is 0.03809628 and shared DSP error RMS is 0. make -s windows-cross-build builds the MinGW Windows host and test. Physical endpoint playback is untested.",
+      "browser": "make -s web-test-poly-sustain passes HeadlessChrome playback with 48,000 frames of local Guitar-TECHS DI followed by 96,000 silent frames. The hold/release lifecycle, bypass scheduling, reset, and native/browser comparison pass; held output RMS is 0.000532095279 and active WASM effect memory is 548,140 B. This validates routing and lifecycle, not listening quality.",
+      "performance": "AMD Ryzen 9 5950X Linux Release, 48 kHz stereo / 128 frames, 2.6667 ms callback budget, 512 warm-ups and 20,000 measured callbacks. WASAPI processor p50/p95/p99/p99.9/max is 9.5706/10.9814/13.9744/17.5343/60.1981% of budget; alternating limiter-only baseline p95 is 0.0240% and paired p95 increment is 10.9556%. There are 0/20,000 deadline misses and zero callback allocations. Processor object is 5,952 B; existing native effect state is 552,824 B. Dry path adds 0 fixed frames; wet shifter reports 256 frames / 5.333 ms, with onset dependent on window, loop, and envelope. Native/WASM state is +8 B from earlier reports; the layout difference is not isolated. These are Linux host-call measurements, not Windows endpoint or Line 6 DSP use.",
+      "documentation": "FLAGSHIP_EFFECT_COMPARISON.md, IMPLEMENTATION_CHECKLIST.md, LATENCY_AND_QUALITY.md, and this research record contain the route and qualifications. make -s test-docs, make -s research-verify, jq empty research-state.json, and git diff --check pass after applying this checkpoint."
     },
     "remaining": [
       "Physical Windows endpoint playback and human listening remain manual.",
-      "Current Stadium Tesselator-specific controls, numeric ranges/defaults, DSP, and latency remain undocumented; installed firmware and vendor parity remain unknown.",
+      "Installed Line 6 firmware and model-specific control ranges/defaults remain unknown.",
       "Sustained Android/Linux/Windows target-device timing remains manual."
     ],
     "official_sources": [
       {
         "title": "Helix Stadium model catalogue",
         "url": "https://line6.com/helix-stadium-models/",
-        "revision": "Checked 2026-12-08; lists Tesselator as Mono/Stereo Line 6 Original first appearing in firmware 1.0. Installed firmware is unknown."
+        "revision": "Checked 2026-12-08; lists Poly Sustain as a mono, polyphonic, DSP-intensive Delay first available in Stadium firmware 1.0. Installed firmware is unknown."
+      },
+      {
+        "title": "Helix Stadium practice drones and harmony beds",
+        "url": "https://blog.line6.com/2026/08/17/perfect-practice-with-helix-stadium-part-2-creating-drones-and-harmony-beds/",
+        "revision": "Published 2026-08-17; demonstrates held chords and names Attack and Decay. Example settings are not published ranges or defaults."
       },
       {
         "title": "Helix Stadium Effects manual",
         "url": "https://manuals.line6.com/en/helix-stadium/live/effect-blocks",
-        "revision": "Live page checked 2026-12-08; selector v1.4 Rev D, cover firmware v1.4, footer Rev E / firmware v1.4.1. No Tesselator-specific table; revision labels remain inconsistent."
-      },
-      {
-        "title": "Helix 3.15 release notes",
-        "url": "https://kb.line6.com/helix-3-15-release-notes",
-        "revision": "Legacy family-level Tesselator behavior and controls; predates Stadium and does not establish Stadium XL parity."
+        "revision": "Live page checked 2026-12-08; no Poly Sustain-specific control table. Firmware/version labels on the manual page are inconsistent."
       },
       {
         "title": "Helix Stadium 1.4 release notes",
         "url": "https://kb.line6.com/helix-stadium-1-4-release-notes",
-        "revision": "Hardware notes identify v1.4.2, released 2026-10-27; they list no Tesselator-specific change."
+        "revision": "Hardware notes identify v1.4.2, released 2026-10-27; no Poly Sustain-specific change is listed."
+      },
+      {
+        "title": "HX Effects 3.80 Owner's Manual, Rev D",
+        "url": "https://line6.com/data/6/0a00051afdbe673ccc8bdcf2d/application/pdf/HX%20Effects%203.80%20Owner%27s%20Manual%20-%20English%20.pdf",
+        "revision": "Applies to HX Effects firmware 3.80; pp. 39-40 group Poly Sustain with the one-per-path DSP-limited blocks. This HX Effects limit does not establish Stadium behavior."
       }
     ],
     "official_source": {
       "urls": [
         "https://line6.com/helix-stadium-models/",
+        "https://blog.line6.com/2026/08/17/perfect-practice-with-helix-stadium-part-2-creating-drones-and-harmony-beds/",
         "https://manuals.line6.com/en/helix-stadium/live/effect-blocks",
-        "https://kb.line6.com/helix-3-15-release-notes",
-        "https://kb.line6.com/helix-stadium-1-4-release-notes"
+        "https://kb.line6.com/helix-stadium-1-4-release-notes",
+        "https://line6.com/data/6/0a00051afdbe673ccc8bdcf2d/application/pdf/HX%20Effects%203.80%20Owner%27s%20Manual%20-%20English%20.pdf"
       ]
     },
     "source_urls": [
       "https://line6.com/helix-stadium-models/",
+      "https://blog.line6.com/2026/08/17/perfect-practice-with-helix-stadium-part-2-creating-drones-and-harmony-beds/",
       "https://manuals.line6.com/en/helix-stadium/live/effect-blocks",
-      "https://kb.line6.com/helix-3-15-release-notes",
-      "https://kb.line6.com/helix-stadium-1-4-release-notes"
+      "https://kb.line6.com/helix-stadium-1-4-release-notes",
+      "https://line6.com/data/6/0a00051afdbe673ccc8bdcf2d/application/pdf/HX%20Effects%203.80%20Owner%27s%20Manual%20-%20English%20.pdf"
     ],
-    "qualification": "This exposes the existing project-authored Tesselator Delay in the Windows live host. It adds no effect, picker row, or algorithm and does not establish Line 6 settings, controls, DSP use, latency, or sound parity. The 5 ms key polling and benchmark values describe this project's host path; benchmark values are not device guarantees."
+    "qualification": "This exposes the existing project-authored Poly Sustain effect in the Windows live host. It changes no effect algorithm or picker row, adds no fixed dry-path latency or callback allocation, and does not establish Line 6 controls, DSP use, latency, or sound parity. Linux callback timings are not Windows endpoint or device guarantees."
   },
   "continuation_cursor": {
     "task": "Flagship effects implementation and capability audit",
     "next_device": "Six-model comparison audit",
-    "next_feature": "Two remaining existing-effect Windows WASAPI routes: Helix Stadium Poly Sustain ID 91, then HeadRush Prime BBD Delay ID 147. Validate and publish one route at a time; preserve independent research queues.",
+    "next_feature": "One remaining confirmed Windows WASAPI route: HeadRush Prime BBD Delay ID 147. Validate and publish it, then continue the six-model comparison and other eligible source-backed work; preserve independent research queues.",
     "qualification": "Keep model, firmware, source, and parity limits explicit; do not invent undocumented algorithms, parameter ranges, defaults, DSP, or sound parity. Continue native, local prerecorded-guitar browser/WASM, Windows, CPU/memory/latency/allocation checks. Preserve the independent expression-volume, footswitch-display, and general-research queues plus manual hardware/listening checks."
   },
   "completed_checkpoints": [
+    {
+      "name": "Windows WASAPI live-host route for project Poly Sustain ID 91",
+      "date": "2026-12-12",
+      "device": "Project-authored Poly Sustain in the Line 6 capability comparison; no physical processor or installed firmware was tested.",
+      "feature": "Windows WASAPI selection, project-authored startup controls, and hold/release trigger for existing Delay picker ID 91 / display 92; no new effect, picker row, algorithm, or active-model-count change.",
+      "picker_index": 91,
+      "display_number": 92,
+      "category": "Delay",
+      "documented_controls": "The Stadium catalogue lists Poly Sustain as a mono, polyphonic, DSP-intensive Delay first appearing in firmware 1.0. Line 6's 2026-08-17 article demonstrates held chords and names Attack and Decay, but does not publish ranges or defaults. The checked live Effects manual has no model-specific control table; v1.4.2 notes list no Poly Sustain-specific change; installed firmware is unknown. The HX Effects 3.80 Rev D manual separately puts Poly Sustain in a one-per-path group; that HX limit is not transferred to Stadium.",
+      "project_controls": "Select --effect poly-sustain. Startup options expose project-authored interval semitones -12..12, attack 0..2,000 ms, decay 0..10,000 ms, FX level 0..1, output level -24..+12 dB, and Normal/Dry Kill/Mute All operation. Defaults preserve the existing effect parameters. The bypassed stage pre-rolls captured history; Space down sustains and Space up starts release. These are project controls, not Line 6 settings or ranges.",
+      "status": "Feature commit 303ab3d646ec696a9fba064efbec66286bf85836 is verified on origin/main at zero ahead/behind. Focused Windows parser/callback tests, local prerecorded-guitar output equivalence, MinGW cross-build, browser/WASM playback, full native suite, documentation, and research verification pass. Physical Windows endpoint playback and human listening remain manual; no Line 6 DSP/settings/sound parity is claimed.",
+      "verification": {
+        "native": "make -s test-poly-sustain passes. make -s test passes 168/168 CTests, 13 audio-fixture safety checks, six effect-descriptor checks, Chrome startup regression, and project docs. No DSP algorithm, picker row, or active model count changed.",
+        "windows": "make -s test-windows-host passes defaults/bounds, wrong-effect rejection, configure-before-start gating, high-sample-rate rejection, transparent pre-roll, hold/release shared-DSP output, and 48,000 frames of local Guitar-TECHS stereo DI with zero callback allocations. Held fixture RMS is 0.03809628 and shared DSP error RMS is 0. make -s windows-cross-build builds the MinGW Windows host and test. Physical endpoint playback is untested.",
+        "browser": "make -s web-test-poly-sustain passes HeadlessChrome playback with 48,000 frames of local Guitar-TECHS DI followed by 96,000 silent frames. The hold/release lifecycle, bypass scheduling, reset, and native/browser comparison pass; held output RMS is 0.000532095279 and active WASM effect memory is 548,140 B. This validates routing and lifecycle, not listening quality.",
+        "performance": "AMD Ryzen 9 5950X Linux Release, 48 kHz stereo / 128 frames, 2.6667 ms callback budget, 512 warm-ups and 20,000 measured callbacks. WASAPI processor p50/p95/p99/p99.9/max is 9.5706/10.9814/13.9744/17.5343/60.1981% of budget; alternating limiter-only baseline p95 is 0.0240% and paired p95 increment is 10.9556%. There are 0/20,000 deadline misses and zero callback allocations. Processor object is 5,952 B; existing native effect state is 552,824 B. Dry path adds 0 fixed frames; wet shifter reports 256 frames / 5.333 ms, with onset dependent on window, loop, and envelope. Native/WASM state is +8 B from earlier reports; the layout difference is not isolated. These are Linux host-call measurements, not Windows endpoint or Line 6 DSP use.",
+        "documentation": "FLAGSHIP_EFFECT_COMPARISON.md, IMPLEMENTATION_CHECKLIST.md, LATENCY_AND_QUALITY.md, and this research record contain the route and qualifications. make -s test-docs, make -s research-verify, jq empty research-state.json, and git diff --check pass after applying this checkpoint."
+      },
+      "remaining": [
+        "Physical Windows endpoint playback and human listening remain manual.",
+        "Installed Line 6 firmware and model-specific control ranges/defaults remain unknown.",
+        "Sustained Android/Linux/Windows target-device timing remains manual."
+      ],
+      "official_sources": [
+        {
+          "title": "Helix Stadium model catalogue",
+          "url": "https://line6.com/helix-stadium-models/",
+          "revision": "Checked 2026-12-08; lists Poly Sustain as a mono, polyphonic, DSP-intensive Delay first available in Stadium firmware 1.0. Installed firmware is unknown."
+        },
+        {
+          "title": "Helix Stadium practice drones and harmony beds",
+          "url": "https://blog.line6.com/2026/08/17/perfect-practice-with-helix-stadium-part-2-creating-drones-and-harmony-beds/",
+          "revision": "Published 2026-08-17; demonstrates held chords and names Attack and Decay. Example settings are not published ranges or defaults."
+        },
+        {
+          "title": "Helix Stadium Effects manual",
+          "url": "https://manuals.line6.com/en/helix-stadium/live/effect-blocks",
+          "revision": "Live page checked 2026-12-08; no Poly Sustain-specific control table. Firmware/version labels on the manual page are inconsistent."
+        },
+        {
+          "title": "Helix Stadium 1.4 release notes",
+          "url": "https://kb.line6.com/helix-stadium-1-4-release-notes",
+          "revision": "Hardware notes identify v1.4.2, released 2026-10-27; no Poly Sustain-specific change is listed."
+        },
+        {
+          "title": "HX Effects 3.80 Owner's Manual, Rev D",
+          "url": "https://line6.com/data/6/0a00051afdbe673ccc8bdcf2d/application/pdf/HX%20Effects%203.80%20Owner%27s%20Manual%20-%20English%20.pdf",
+          "revision": "Applies to HX Effects firmware 3.80; pp. 39-40 group Poly Sustain with the one-per-path DSP-limited blocks. This HX Effects limit does not establish Stadium behavior."
+        }
+      ],
+      "official_source": {
+        "urls": [
+          "https://line6.com/helix-stadium-models/",
+          "https://blog.line6.com/2026/08/17/perfect-practice-with-helix-stadium-part-2-creating-drones-and-harmony-beds/",
+          "https://manuals.line6.com/en/helix-stadium/live/effect-blocks",
+          "https://kb.line6.com/helix-stadium-1-4-release-notes",
+          "https://line6.com/data/6/0a00051afdbe673ccc8bdcf2d/application/pdf/HX%20Effects%203.80%20Owner%27s%20Manual%20-%20English%20.pdf"
+        ]
+      },
+      "source_urls": [
+        "https://line6.com/helix-stadium-models/",
+        "https://blog.line6.com/2026/08/17/perfect-practice-with-helix-stadium-part-2-creating-drones-and-harmony-beds/",
+        "https://manuals.line6.com/en/helix-stadium/live/effect-blocks",
+        "https://kb.line6.com/helix-stadium-1-4-release-notes",
+        "https://line6.com/data/6/0a00051afdbe673ccc8bdcf2d/application/pdf/HX%20Effects%203.80%20Owner%27s%20Manual%20-%20English%20.pdf"
+      ],
+      "qualification": "This exposes the existing project-authored Poly Sustain effect in the Windows live host. It changes no effect algorithm or picker row, adds no fixed dry-path latency or callback allocation, and does not establish Line 6 controls, DSP use, latency, or sound parity. Linux callback timings are not Windows endpoint or device guarantees."
+    },
     {
       "name": "Windows WASAPI live-host route for project Tesselator Delay ID 140",
       "date": "2026-12-12",
@@ -6053,20 +6128,20 @@
     }
   ],
   "previous_checkpoint": {
-    "name": "Windows WASAPI live-host route for project Wow Flutter ID 150",
-    "date": "2026-12-11",
-    "category": "Modulation",
-    "picker_index": 150,
-    "display_number": 151,
-    "status": "Feature commit 604fbe4cb405ce24eb8dacbcb5a4f80f6ca2f4aa is verified on origin/main at zero ahead/behind. Focused WASAPI parser/callback tests, local guitar-DI equivalence, MinGW cross-build, full native suite, documentation, and research verification pass. Physical Windows endpoint playback and human listening remain manual."
-  },
-  "current_checkpoint": {
     "name": "Windows WASAPI live-host route for project Tesselator Delay ID 140",
     "date": "2026-12-12",
     "category": "Delay",
     "picker_index": 140,
     "display_number": 141,
     "status": "Feature commit 64c2b54d99e19a2c82f4dedad49bce3fd18d8d7e is verified on origin/main at zero ahead/behind. Focused Windows parser/callback tests, local prerecorded guitar capture/playback equivalence, MinGW build, browser/WASM playback, full native suite, documentation, and JSON checks pass. Physical Windows endpoint playback and human listening remain manual."
+  },
+  "current_checkpoint": {
+    "name": "Windows WASAPI live-host route for project Poly Sustain ID 91",
+    "date": "2026-12-12",
+    "category": "Delay",
+    "picker_index": 91,
+    "display_number": 92,
+    "status": "Feature commit 303ab3d646ec696a9fba064efbec66286bf85836 is verified on origin/main at zero ahead/behind. Focused Windows parser/callback tests, local prerecorded-guitar output equivalence, MinGW cross-build, browser/WASM playback, full native suite, documentation, and research verification pass. Physical Windows endpoint playback and human listening remain manual; no Line 6 DSP/settings/sound parity is claimed."
   },
   "next_research": [
     {
@@ -6359,6 +6434,16 @@
     }
   ],
   "active_goal_checkpoints": [
+    {
+      "name": "Windows WASAPI live-host route for project Poly Sustain ID 91",
+      "date": "2026-12-12",
+      "device": "Project-authored Poly Sustain in the Line 6 capability comparison; no physical processor or installed firmware was tested.",
+      "feature": "Windows WASAPI selection, project-authored startup controls, and hold/release trigger for existing Delay picker ID 91 / display 92; no new effect, picker row, algorithm, or active-model-count change.",
+      "category": "Delay",
+      "picker_index": 91,
+      "display_number": 92,
+      "status": "Feature commit 303ab3d646ec696a9fba064efbec66286bf85836 is verified on origin/main at zero ahead/behind. Focused Windows parser/callback tests, local prerecorded-guitar output equivalence, MinGW cross-build, browser/WASM playback, full native suite, documentation, and research verification pass. Physical Windows endpoint playback and human listening remain manual; no Line 6 DSP/settings/sound parity is claimed."
+    },
     {
       "name": "Windows WASAPI live-host route for project Tesselator Delay ID 140",
       "date": "2026-12-12",
@@ -9104,7 +9189,7 @@
   "capability_audit_cursor": {
     "task": "Flagship effects implementation and capability audit",
     "next_device": "Six-model comparison audit",
-    "next_feature": "Two remaining existing-effect Windows WASAPI routes: Helix Stadium Poly Sustain ID 91, then HeadRush Prime BBD Delay ID 147. Validate and publish one route at a time; preserve independent research queues.",
+    "next_feature": "One remaining confirmed Windows WASAPI route: HeadRush Prime BBD Delay ID 147. Validate and publish it, then continue the six-model comparison and other eligible source-backed work; preserve independent research queues.",
     "qualification": "Keep model, firmware, source, and parity limits explicit; do not invent undocumented algorithms, parameter ranges, defaults, DSP, or sound parity. Continue native, local prerecorded-guitar browser/WASM, Windows, CPU/memory/latency/allocation checks. Preserve the independent expression-volume, footswitch-display, and general-research queues plus manual hardware/listening checks."
   }
 }

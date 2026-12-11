@@ -143,6 +143,13 @@ plan-tesselator-wasapi-checkpoint:
 apply-tesselator-wasapi-checkpoint:
 	$(PYTHON) scripts/record_tesselator_wasapi_checkpoint.py apply
 
+.PHONY: plan-poly-sustain-wasapi-checkpoint apply-poly-sustain-wasapi-checkpoint
+plan-poly-sustain-wasapi-checkpoint:
+	$(PYTHON) scripts/record_poly_sustain_wasapi_checkpoint.py plan
+
+apply-poly-sustain-wasapi-checkpoint:
+	$(PYTHON) scripts/record_poly_sustain_wasapi_checkpoint.py apply
+
 .PHONY: plan-prime-compressor-meter-checkpoint apply-prime-compressor-meter-checkpoint
 plan-prime-compressor-meter-checkpoint:
 	$(PYTHON) scripts/record_prime_compressor_meter_checkpoint.py plan
