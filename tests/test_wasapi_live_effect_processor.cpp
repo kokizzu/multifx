@@ -3152,6 +3152,285 @@ bool test_mice_distortion_wasapi_path() {
                   "local guitar DI matches shared Mice Distortion output without callback allocation");
 }
 
+bool test_barber_pole_phaser_option_parser() {
+    using tabletfx::BarberPolePhaserParameters;
+    using tabletfx::BarberPoleSweepDirection;
+    using tabletfx::DelayDivision;
+    using tabletfx::audio::WasapiLiveEffectId;
+    using tabletfx::audio::WasapiLiveHostOptions;
+    using tabletfx::audio::parse_wasapi_live_host_options;
+    using tabletfx::audio::wasapi_live_effect_id;
+
+    WasapiLiveHostOptions options;
+    std::string error;
+    const BarberPolePhaserParameters defaults;
+    if (!expect(options.barber_pole_phaser.rate_hz == defaults.rate_hz &&
+                    !options.barber_pole_phaser.tempo_sync &&
+                    options.barber_pole_phaser.tempo_bpm == defaults.tempo_bpm &&
+                    options.barber_pole_phaser.tap_division ==
+                        defaults.tap_division &&
+                    options.barber_pole_phaser.depth == defaults.depth &&
+                    options.barber_pole_phaser.feedback == defaults.feedback &&
+                    options.barber_pole_phaser.manual == defaults.manual &&
+                    options.barber_pole_phaser.filter_q == defaults.filter_q &&
+                    options.barber_pole_phaser.sweep_direction ==
+                        defaults.sweep_direction,
+                "Windows Barber Pole Phaser starts with project defaults")) {
+        return false;
+    }
+    constexpr std::array<std::string_view, 2U> args{
+        "--effect", "barber-pole-phaser"};
+    if (!expect(parse_wasapi_live_host_options(args, options, error) &&
+                    options.selected_effect ==
+                        WasapiLiveEffectId::barber_pole_phaser &&
+                    wasapi_live_effect_id(options.selected_effect) ==
+                        "barber-pole-phaser" &&
+                    options.barber_pole_phaser.rate_hz == defaults.rate_hz &&
+                    options.barber_pole_phaser.depth == defaults.depth,
+                "select the existing Barber Pole Phaser by stable effect ID")) {
+        return false;
+    }
+
+    constexpr std::array<std::string_view, 20U> valid_args{
+        "--effect", "barber-pole-phaser",
+        "--barber-pole-phaser-rate-hz", "8",
+        "--barber-pole-phaser-tempo-sync", "on",
+        "--barber-pole-phaser-tempo-bpm", "300",
+        "--barber-pole-phaser-tap-division", "sixteenth",
+        "--barber-pole-phaser-depth", "1",
+        "--barber-pole-phaser-feedback", "0.7",
+        "--barber-pole-phaser-manual", "0",
+        "--barber-pole-phaser-filter-q", "6",
+        "--barber-pole-phaser-direction", "down"};
+    if (!expect(parse_wasapi_live_host_options(valid_args, options, error) &&
+                    options.selected_effect ==
+                        WasapiLiveEffectId::barber_pole_phaser &&
+                    options.barber_pole_phaser.rate_hz == 8.0F &&
+                    options.barber_pole_phaser.tempo_sync &&
+                    options.barber_pole_phaser.tempo_bpm == 300.0F &&
+                    options.barber_pole_phaser.tap_division ==
+                        DelayDivision::sixteenth &&
+                    options.barber_pole_phaser.depth == 1.0F &&
+                    options.barber_pole_phaser.feedback == 0.7F &&
+                    options.barber_pole_phaser.manual == 0.0F &&
+                    options.barber_pole_phaser.filter_q == 6.0F &&
+                    options.barber_pole_phaser.sweep_direction ==
+                        BarberPoleSweepDirection::Down,
+                "parse bounded project Barber Pole Phaser settings")) {
+        return false;
+    }
+
+    constexpr std::array<std::string_view, 4U> wrong_effect{
+        "--effect", "peak-limiter", "--barber-pole-phaser-depth", "0.5"};
+    constexpr std::array<std::string_view, 4U> bad_rate{
+        "--effect", "barber-pole-phaser", "--barber-pole-phaser-rate-hz", "8.1"};
+    constexpr std::array<std::string_view, 4U> bad_sync{
+        "--effect", "barber-pole-phaser", "--barber-pole-phaser-tempo-sync", "yes"};
+    constexpr std::array<std::string_view, 4U> bad_division{
+        "--effect", "barber-pole-phaser", "--barber-pole-phaser-tap-division", "quarterish"};
+    constexpr std::array<std::string_view, 4U> bad_feedback{
+        "--effect", "barber-pole-phaser", "--barber-pole-phaser-feedback", "0.71"};
+    constexpr std::array<std::string_view, 4U> bad_q{
+        "--effect", "barber-pole-phaser", "--barber-pole-phaser-filter-q", "0.24"};
+    constexpr std::array<std::string_view, 4U> bad_direction{
+        "--effect", "barber-pole-phaser", "--barber-pole-phaser-direction", "ascending"};
+    return expect(!parse_wasapi_live_host_options(wrong_effect, options, error) &&
+                      error.find("require --effect barber-pole-phaser") !=
+                          std::string::npos &&
+                      !parse_wasapi_live_host_options(bad_rate, options, error) &&
+                      !parse_wasapi_live_host_options(bad_sync, options, error) &&
+                      !parse_wasapi_live_host_options(bad_division, options,
+                                                      error) &&
+                      !parse_wasapi_live_host_options(bad_feedback, options,
+                                                      error) &&
+                      !parse_wasapi_live_host_options(bad_q, options, error) &&
+                      !parse_wasapi_live_host_options(bad_direction, options,
+                                                      error),
+                  "reject Barber Pole Phaser controls on other effects and invalid values");
+}
+
+bool test_barber_pole_phaser_wasapi_path() {
+    using tabletfx::BarberPolePhaser;
+    using tabletfx::BarberPolePhaserParameters;
+    using tabletfx::BarberPoleSweepDirection;
+    using tabletfx::audio::WasapiLiveEffectId;
+    using tabletfx::audio::WasapiLiveEffectProcessor;
+    using tabletfx::audio::WasapiRuntimeInfo;
+
+    constexpr WasapiRuntimeInfo runtime{48000U, 128U, 2U, 2U};
+    BarberPolePhaserParameters parameters;
+    parameters.rate_hz = 0.8F;
+    parameters.depth = 0.9F;
+    parameters.feedback = 0.4F;
+    parameters.manual = 0.24F;
+    parameters.filter_q = 2.1F;
+    parameters.sweep_direction = BarberPoleSweepDirection::Down;
+
+    WasapiLiveEffectProcessor processor(
+        WasapiLiveEffectId::barber_pole_phaser);
+    WasapiLiveEffectProcessor wrong_effect(WasapiLiveEffectId::peak_limiter);
+    if (!expect(processor.supported() &&
+                    processor.configure_barber_pole_phaser(parameters) &&
+                    !wrong_effect.configure_barber_pole_phaser(parameters) &&
+                    processor.configure_runtime(runtime) &&
+                    !processor.configure_barber_pole_phaser(parameters),
+                "configure Barber Pole Phaser before WASAPI callback startup only")) {
+        return false;
+    }
+
+    BarberPolePhaser reference(48000.0F, 2U, parameters);
+    if (!expect(processor.barber_pole_phaser_memory_bytes() ==
+                    reference.memory_bytes() &&
+                    reference.memory_bytes() == sizeof(BarberPolePhaser),
+                "report exact fixed Barber Pole Phaser state")) {
+        return false;
+    }
+
+    std::array<float, 256U> input{};
+    std::array<float, 256U> expected{};
+    std::array<float, 256U> actual{};
+    double changed_energy = 0.0;
+    const std::size_t allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    for (std::size_t callback = 0U; callback < 40U; ++callback) {
+        for (std::size_t frame = 0U; frame < 128U; ++frame) {
+            const double absolute_frame =
+                static_cast<double>(callback * 128U + frame);
+            const float sample = static_cast<float>(
+                0.35 * std::sin(6.28318530717958647692 * 233.0 *
+                                absolute_frame / 48000.0) +
+                0.2 * std::sin(6.28318530717958647692 * 1471.0 *
+                              absolute_frame / 48000.0));
+            input[frame * 2U] = sample;
+            input[frame * 2U + 1U] = sample;
+        }
+        expected = input;
+        reference.process(expected, 2U);
+        WasapiLiveEffectProcessor::process_callback(
+            &processor, input.data(), 2U, actual.data(), 2U, 128U);
+        for (std::size_t sample = 0U; sample < input.size(); ++sample) {
+            if (!std::isfinite(actual[sample]) ||
+                std::fabs(actual[sample] - expected[sample]) > 1.0e-5F) {
+                return expect(false,
+                              "Windows callback output matches shared Barber Pole Phaser DSP");
+            }
+            const double delta =
+                static_cast<double>(actual[sample]) - input[sample];
+            changed_energy += delta * delta;
+        }
+        if (!expect(!processor.callback_failed(),
+                    "Barber Pole Phaser WASAPI callback remains valid")) {
+            return false;
+        }
+    }
+    if (!expect(changed_energy > 1.0e-4 &&
+                    allocation_count.load(std::memory_order_relaxed) ==
+                        allocations_before,
+                "Barber Pole Phaser changes audio without callback allocation")) {
+        return false;
+    }
+
+    constexpr std::size_t kTimedCallbacks = 1024U;
+    constexpr double kDeadlineUs = 128.0 * 1000000.0 / 48000.0;
+    std::array<double, kTimedCallbacks> callback_us{};
+    const std::size_t benchmark_allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    std::size_t deadline_misses = 0U;
+    for (std::size_t callback = 0U; callback < kTimedCallbacks; ++callback) {
+        const auto start = std::chrono::steady_clock::now();
+        WasapiLiveEffectProcessor::process_callback(
+            &processor, input.data(), 2U, actual.data(), 2U, 128U);
+        const auto stop = std::chrono::steady_clock::now();
+        callback_us[callback] =
+            std::chrono::duration<double, std::micro>(stop - start).count();
+        deadline_misses += callback_us[callback] > kDeadlineUs ? 1U : 0U;
+    }
+    const std::size_t benchmark_allocations_after =
+        allocation_count.load(std::memory_order_relaxed);
+    std::sort(callback_us.begin(), callback_us.end());
+    const auto percentile_us = [&](std::size_t percentile) {
+        return callback_us[(callback_us.size() * percentile + 99U) / 100U - 1U];
+    };
+    std::printf(
+        "WASAPI_LIVE_BARBER_POLE_PHASER_BENCH frames=128 sample_rate=48000 "
+        "deadline_us=%.3f processor_object_bytes=%zu effect_state_bytes=%zu "
+        "host_callback_p50_p95_p99_max_pct=%.4f/%.4f/%.4f/%.4f "
+        "deadline_misses=%zu/%zu callback_allocations=%zu\n",
+        kDeadlineUs, sizeof(processor), processor.barber_pole_phaser_memory_bytes(),
+        100.0 * percentile_us(50U) / kDeadlineUs,
+        100.0 * percentile_us(95U) / kDeadlineUs,
+        100.0 * percentile_us(99U) / kDeadlineUs,
+        100.0 * callback_us.back() / kDeadlineUs, deadline_misses,
+        kTimedCallbacks,
+        benchmark_allocations_after - benchmark_allocations_before);
+    if (!expect(benchmark_allocations_before == benchmark_allocations_after &&
+                    !processor.callback_failed(),
+                "measured Barber Pole Phaser callbacks stay allocation-free")) {
+        return false;
+    }
+
+    std::vector<float> fixture_samples;
+    bool fixture_found = false;
+    if (!load_guitar_techs_fixture(fixture_samples, fixture_found)) {
+        return expect(false,
+                      "decode the existing local Guitar-TECHS stereo DI fixture");
+    }
+    if (!fixture_found) {
+        std::puts("WASAPI_LIVE_BARBER_POLE_PHASER_FIXTURE_SKIPPED reason=local Guitar-TECHS fixture unavailable");
+        return true;
+    }
+
+    WasapiLiveEffectProcessor fixture_processor(
+        WasapiLiveEffectId::barber_pole_phaser);
+    if (!expect(fixture_processor.configure_barber_pole_phaser(parameters) &&
+                    fixture_processor.configure_runtime(runtime),
+                "prepare Barber Pole Phaser route for local guitar DI")) {
+        return false;
+    }
+    BarberPolePhaser fixture_reference(48000.0F, 2U, parameters);
+    double fixture_changed_energy = 0.0;
+    double fixture_reference_error_energy = 0.0;
+    const std::size_t fixture_allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    for (std::size_t offset = 0U; offset < fixture_samples.size();
+         offset += input.size()) {
+        std::copy_n(fixture_samples.begin() +
+                        static_cast<std::ptrdiff_t>(offset),
+                    input.size(), input.begin());
+        expected = input;
+        fixture_reference.process(expected, 2U);
+        WasapiLiveEffectProcessor::process_callback(
+            &fixture_processor, input.data(), 2U, actual.data(), 2U, 128U);
+        for (std::size_t sample = 0U; sample < input.size(); ++sample) {
+            const double dry_difference =
+                static_cast<double>(actual[sample]) - input[sample];
+            const double reference_error =
+                static_cast<double>(actual[sample]) - expected[sample];
+            fixture_changed_energy += dry_difference * dry_difference;
+            fixture_reference_error_energy += reference_error * reference_error;
+        }
+    }
+    const std::size_t fixture_allocations_after =
+        allocation_count.load(std::memory_order_relaxed);
+    const double fixture_sample_count =
+        static_cast<double>(fixture_samples.size());
+    const double fixture_difference_rms =
+        std::sqrt(fixture_changed_energy / fixture_sample_count);
+    const double fixture_reference_error_rms =
+        std::sqrt(fixture_reference_error_energy / fixture_sample_count);
+    std::printf(
+        "WASAPI_LIVE_BARBER_POLE_PHASER_GUITAR_FIXTURE frames=%zu "
+        "difference_rms=%.8f shared_dsp_error_rms=%.8f callback_allocations=%zu\n",
+        fixture_samples.size() / 2U, fixture_difference_rms,
+        fixture_reference_error_rms,
+        fixture_allocations_after - fixture_allocations_before);
+    return expect(fixture_difference_rms > 1.0e-5 &&
+                      fixture_reference_error_rms < 1.0e-5 &&
+                      fixture_allocations_before == fixture_allocations_after &&
+                      !fixture_processor.callback_failed(),
+                  "local guitar DI matches shared Barber Pole Phaser output without callback allocation");
+}
+
 bool test_stadium_feedbacker_option_parser() {
     using tabletfx::audio::WasapiLiveEffectId;
     using tabletfx::audio::WasapiLiveHostOptions;
@@ -4147,6 +4426,8 @@ int main() {
     if (!test_stereo_harmonic_tremolo_wasapi_path()) return 1;
     if (!test_mice_distortion_option_parser()) return 1;
     if (!test_mice_distortion_wasapi_path()) return 1;
+    if (!test_barber_pole_phaser_option_parser()) return 1;
+    if (!test_barber_pole_phaser_wasapi_path()) return 1;
     if (!test_stadium_feedbacker_option_parser()) return 1;
     if (!test_stadium_feedbacker_controls()) return 1;
     if (!test_stadium_feedbacker_wasapi_path()) return 1;

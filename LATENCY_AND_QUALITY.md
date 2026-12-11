@@ -735,6 +735,24 @@ The default-disabled Modulation effect at picker ID 145 uses a fixed four-branch
 
 `make test` passed all 150 native CTests and the focused browser/WASM Play test passed. `make windows-cross-build` compiled the MinGW shared core and offline renderer. The larger `make web-test` regression run remains blocked by the existing Through-Zero Flanger legacy 17-value-payload check; its reported differences are recorded in the task result, not attributed to Barber Pole Phaser.
 
+### Windows WASAPI live-host route (2026-12-11)
+
+The Windows host exposes this existing project-authored effect as
+`--effect barber-pole-phaser`, with bounded startup options for Rate, tempo
+sync/BPM/division, Depth, Feedback, Manual, Filter Q, and sweep direction.
+The selected processor uses the existing 344 B native effect state and adds
+zero fixed dry-path frames; the WASAPI processor object is 5,808 B. Physical
+Windows endpoint playback was not run.
+
+On the Linux Release test host, a 1,024-callback smoke at 48 kHz stereo / 128
+frames (2.6667 ms budget) measured p50/p95/p99/max callback time at
+**0.1482/0.1515/0.2145/0.4362%** of the budget, with **0/1,024** deadline misses
+and **0** callback allocations. The existing 48,000-frame Guitar-TECHS stereo
+DI fixture changed output by RMS **0.02053179** and matched the shared DSP
+reference exactly (error RMS **0.00000000**), also without callback allocation.
+These are local processor measurements and playback-equivalence checks, not
+Windows endpoint/device CPU or Fractal DSP measurements.
+
 ## Fender Tone Master Pro Reverse Nebula — project-authored Reverse Reverb (2026-12-02)
 
 The default-disabled Reverb effect at picker ID 144 uses an overlapping reverse-grain history and a bounded filtered pitch-feedback path. At 48 kHz stereo, native state is 1,758,296 B and active browser/WASM state is 1,758,232 B. The dry path adds zero fixed frames. Focused native allocation tests passed; `process()` and bypass processing allocate no memory. The browser Play smoke used the existing local prerecorded stereo guitar DI plus 96,000 appended silent frames: enabled-vs-dry RMS 0.008827 / peak 0.053534, Mix 0 maximum error 0, changed-parameter RMS 0.015150 / peak 0.089861, reset/replay maximum error 0, and spillover control reporting passed. Browser/native chain comparison passed. This does not establish Fender's Reverse Nebula DSP, wet onset, or sound.

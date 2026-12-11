@@ -37,7 +37,8 @@ void print_usage(const char* executable) {
                  "four-band-resonator|multi-delay|room-reverb|hall-reverb|plex-delay|"
                  "rhythm-tap-delay|chorus|delay|step-tremolo|pitch-sequence|"
                  "stereo-harmonic-tremolo|mice-distortion|"
-                 "tone-master-tube-bias-tremolo|stadium-feedbacker]"
+                 "tone-master-tube-bias-tremolo|stadium-feedbacker|"
+                 "barber-pole-phaser]"
                  " [--rhythm-tap-input-gain-db -24..12]"
                  " [--rhythm-tap-balance-percent -100..100]"
                  " [--mono-guitar-synth-arpeggiator on|off]"
@@ -140,6 +141,15 @@ void print_usage(const char* executable) {
                  " [--feedbacker-silence-threshold-db -90..0]"
                  " [--feedbacker-onset-threshold-db -72..-6]"
                  " [--feedbacker-offset-threshold-db 0..36]"
+                 " [--barber-pole-phaser-rate-hz 0.05..8]"
+                 " [--barber-pole-phaser-tempo-sync on|off]"
+                 " [--barber-pole-phaser-tempo-bpm 20..300]"
+                 " [--barber-pole-phaser-tap-division <note-division>]"
+                 " [--barber-pole-phaser-depth 0..1]"
+                 " [--barber-pole-phaser-feedback 0..0.7]"
+                 " [--barber-pole-phaser-manual 0..1]"
+                 " [--barber-pole-phaser-filter-q 0.25..6]"
+                 " [--barber-pole-phaser-direction up|down]"
                  " [--guitar-eq-layout 5|7|10]"
                  " [--guitar-eq-q-mode constant|variable]"
                  " [--guitar-eq-master-q 0.25..4]"
@@ -190,6 +200,8 @@ void print_usage(const char* executable) {
               << "stadium-feedbacker uses the project-authored monophonic feedback "
                  "oscillator and is bypassed unless --feedbacker-enabled on is set; "
                  "it is not Line 6 DSP or sound parity.\n"
+              << "barber-pole-phaser uses the project-authored four-branch all-pass "
+                 "sweep and project defaults; it is not Fractal DSP or sound parity.\n"
               << "greer-lightspeed uses project-authored Drive, Freq, and "
                  "Loudness mappings from the documented control roles; "
                  "defaults are Drive 0.25, Freq 0.5, Loudness 0 dB.\n"
@@ -375,6 +387,13 @@ int main(int argc, char** argv) {
             options.stadium_feedbacker,
             options.stadium_feedbacker_enabled)) {
         std::cerr << "Could not configure Feedbacker before WASAPI startup.\n";
+        return 1;
+    }
+    if (options.selected_effect ==
+            tabletfx::audio::WasapiLiveEffectId::barber_pole_phaser &&
+        !processor.configure_barber_pole_phaser(
+            options.barber_pole_phaser)) {
+        std::cerr << "Could not configure Barber Pole Phaser before WASAPI startup.\n";
         return 1;
     }
 

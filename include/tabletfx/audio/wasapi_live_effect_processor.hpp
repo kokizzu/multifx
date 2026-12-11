@@ -39,6 +39,7 @@
 #include "tabletfx/effects/mice_distortion.hpp"
 #include "tabletfx/effects/tone_master_tube_bias_tremolo.hpp"
 #include "tabletfx/effects/feedbacker.hpp"
+#include "tabletfx/effects/barber_pole_phaser.hpp"
 #include "tabletfx/effects.hpp"
 #include "tabletfx/audio/realtime_effect_chain.hpp"
 
@@ -78,6 +79,7 @@ enum class WasapiLiveEffectId : std::uint8_t {
     mice_distortion,
     tone_master_tube_bias_tremolo,
     stadium_feedbacker,
+    barber_pole_phaser,
 };
 
 struct WasapiGuitarGraphicEQConfig {
@@ -172,6 +174,9 @@ public:
     [[nodiscard]] bool configure_stadium_feedbacker(
         const effects::FeedbackerParameters& parameters,
         bool enabled) noexcept;
+    // Configure the project Barber Pole Phaser before runtime startup.
+    [[nodiscard]] bool configure_barber_pole_phaser(
+        const BarberPolePhaserParameters& parameters) noexcept;
     // Queue one project band bypass change. The audio callback consumes it and
     // applies FiveBandParametricEQ's 5 ms crossfade on its own thread.
     [[nodiscard]] bool set_five_band_eq_band_enabled(
@@ -198,6 +203,7 @@ public:
     [[nodiscard]] std::size_t tone_master_tube_bias_tremolo_memory_bytes()
         const noexcept;
     [[nodiscard]] std::size_t stadium_feedbacker_memory_bytes() const noexcept;
+    [[nodiscard]] std::size_t barber_pole_phaser_memory_bytes() const noexcept;
     // Latest compressor attenuation snapshot, excluding makeup/output gain.
     // The audio callback publishes it with a lock-free atomic store.
     [[nodiscard]] float compressor_gain_reduction_db() const noexcept {
@@ -257,6 +263,7 @@ private:
     ToneMasterTubeBiasTremoloParameters tone_master_tube_bias_tremolo_config_{};
     effects::FeedbackerParameters stadium_feedbacker_config_{};
     bool stadium_feedbacker_enabled_ = false;
+    BarberPolePhaserParameters barber_pole_phaser_config_{};
     effects::DrumMachineParameters drum_machine_config_{};
     std::unique_ptr<ManualThruZeroFlanger> manual_thru_zero_flanger_;
     std::unique_ptr<PlateReverb> plate_reverb_;
@@ -273,6 +280,7 @@ private:
     std::unique_ptr<MiceDistortion> mice_distortion_;
     std::unique_ptr<ToneMasterTubeBiasTremolo> tone_master_tube_bias_tremolo_;
     std::unique_ptr<effects::Feedbacker> stadium_feedbacker_;
+    std::unique_ptr<BarberPolePhaser> barber_pole_phaser_;
     effects::PitchSequenceParameters pitch_sequence_config_{};
     std::unique_ptr<effects::PitchSequence> pitch_sequence_;
     std::unique_ptr<Effect> compressor_effect_;

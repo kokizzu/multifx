@@ -35,6 +35,7 @@ struct WasapiLiveHostOptions {
     ToneMasterTubeBiasTremoloParameters tone_master_tube_bias_tremolo{};
     effects::FeedbackerParameters stadium_feedbacker{};
     bool stadium_feedbacker_enabled = false;
+    BarberPolePhaserParameters barber_pole_phaser{};
     effects::PitchSequenceParameters pitch_sequence{};
     XR1GlobalEQParameters output_eq{};
 

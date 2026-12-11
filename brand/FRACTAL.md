@@ -702,6 +702,15 @@ Sources:
 
 The November 2026 Fractal Blocks Guide describes Barber Pole as a Phaser type intended to give a Shepard-like continuously rising or falling sweep. The Barber Pole-specific controls include **Sweep Direction** (up/down) and **Filter Q**. Common Phaser controls include Rate/Tempo, Depth, Feedback, Manual, Order, feedback point, minimum/maximum sweep frequencies, LFO shape/phase/quantization, Mix, Level, and Bypass. The checked guide does not publish numeric bounds or defaults for these Barber Pole controls, nor algorithm topology, DSP use, latency, or instance limits. A generic Phaser entry is related function coverage but does not establish this specific sweep behavior.
 
+The Windows WASAPI host now exposes the existing project effect as
+`--effect barber-pole-phaser` with project-authored startup controls; it adds no
+picker row. Its 344 B native state is reused with zero added dry-path frames.
+Focused parser/callback tests include local Guitar-TECHS DI playback matching
+the shared implementation, and the MinGW live-host build passes. Physical
+Windows endpoint playback remains untested. Host callback CPU and memory
+results are recorded in `LATENCY_AND_QUALITY.md`; no Fractal DSP, settings, or
+sound parity is claimed.
+
 ### Custom Shifter — project-authored Pitch effect
 
 The November 2026 Fractal Audio Blocks Guide, printed p. 76, describes Custom

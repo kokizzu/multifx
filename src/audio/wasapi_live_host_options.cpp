@@ -162,6 +162,14 @@ bool parse_feedbacker_dry_kill(std::string_view text,
     return true;
 }
 
+bool parse_barber_pole_sweep_direction(
+    std::string_view text, BarberPoleSweepDirection& direction) noexcept {
+    if (text == "up") direction = BarberPoleSweepDirection::Up;
+    else if (text == "down") direction = BarberPoleSweepDirection::Down;
+    else return false;
+    return true;
+}
+
 bool parse_guitar_eq_layout(std::string_view text,
                             GuitarGraphicEQLayout& layout) noexcept {
     if (text == "5") layout = GuitarGraphicEQLayout::FiveBand;
@@ -243,6 +251,7 @@ bool parse_wasapi_live_host_options(
     bool mice_distortion_option_seen = false;
     bool tone_master_tube_bias_tremolo_option_seen = false;
     bool stadium_feedbacker_option_seen = false;
+    bool barber_pole_phaser_option_seen = false;
     bool pitch_sequence_option_seen = false;
     std::array<bool, GuitarGraphicEQ::kMaximumBands> guitar_eq_band_seen{};
 
@@ -1231,6 +1240,91 @@ bool parse_wasapi_live_host_options(
             stadium_feedbacker_option_seen = true;
             continue;
         }
+        if (option == "--barber-pole-phaser-tempo-sync") {
+            bool enabled = false;
+            if (argument >= arguments.size() ||
+                !parse_boolean(arguments[argument++], enabled)) {
+                error = "--barber-pole-phaser-tempo-sync requires on or off";
+                return false;
+            }
+            parsed.barber_pole_phaser.tempo_sync = enabled;
+            barber_pole_phaser_option_seen = true;
+            continue;
+        }
+        if (option == "--barber-pole-phaser-tap-division") {
+            if (argument >= arguments.size() ||
+                !parse_delay_division(
+                    arguments[argument++],
+                    parsed.barber_pole_phaser.tap_division)) {
+                error = "--barber-pole-phaser-tap-division requires a supported note division";
+                return false;
+            }
+            barber_pole_phaser_option_seen = true;
+            continue;
+        }
+        if (option == "--barber-pole-phaser-direction") {
+            if (argument >= arguments.size() ||
+                !parse_barber_pole_sweep_direction(
+                    arguments[argument++],
+                    parsed.barber_pole_phaser.sweep_direction)) {
+                error = "--barber-pole-phaser-direction requires up or down";
+                return false;
+            }
+            barber_pole_phaser_option_seen = true;
+            continue;
+        }
+        if (option == "--barber-pole-phaser-rate-hz" ||
+            option == "--barber-pole-phaser-tempo-bpm" ||
+            option == "--barber-pole-phaser-depth" ||
+            option == "--barber-pole-phaser-feedback" ||
+            option == "--barber-pole-phaser-manual" ||
+            option == "--barber-pole-phaser-filter-q") {
+            float value = 0.0F;
+            if (argument >= arguments.size() ||
+                !parse_float(arguments[argument++], value)) {
+                error = std::string(option) + " requires a finite numeric value";
+                return false;
+            }
+            if (option == "--barber-pole-phaser-rate-hz") {
+                if (value < 0.05F || value > 8.0F) {
+                    error = "--barber-pole-phaser-rate-hz must be within 0.05..8 Hz";
+                    return false;
+                }
+                parsed.barber_pole_phaser.rate_hz = value;
+            } else if (option == "--barber-pole-phaser-tempo-bpm") {
+                if (value < 20.0F || value > 300.0F) {
+                    error = "--barber-pole-phaser-tempo-bpm must be within 20..300 BPM";
+                    return false;
+                }
+                parsed.barber_pole_phaser.tempo_bpm = value;
+            } else if (option == "--barber-pole-phaser-depth") {
+                if (value < 0.0F || value > 1.0F) {
+                    error = "--barber-pole-phaser-depth must be within 0..1";
+                    return false;
+                }
+                parsed.barber_pole_phaser.depth = value;
+            } else if (option == "--barber-pole-phaser-feedback") {
+                if (value < 0.0F || value > 0.7F) {
+                    error = "--barber-pole-phaser-feedback must be within 0..0.7";
+                    return false;
+                }
+                parsed.barber_pole_phaser.feedback = value;
+            } else if (option == "--barber-pole-phaser-manual") {
+                if (value < 0.0F || value > 1.0F) {
+                    error = "--barber-pole-phaser-manual must be within 0..1";
+                    return false;
+                }
+                parsed.barber_pole_phaser.manual = value;
+            } else {
+                if (value < 0.25F || value > 6.0F) {
+                    error = "--barber-pole-phaser-filter-q must be within 0.25..6";
+                    return false;
+                }
+                parsed.barber_pole_phaser.filter_q = value;
+            }
+            barber_pole_phaser_option_seen = true;
+            continue;
+        }
         if (option == "--prime-drum-accent-select") {
             if (argument >= arguments.size()) {
                 error = "--prime-drum-accent-select requires kick, snare, hi-hat, tom, or crash";
@@ -1874,6 +1968,11 @@ bool parse_wasapi_live_host_options(
     if (stadium_feedbacker_option_seen &&
         parsed.selected_effect != WasapiLiveEffectId::stadium_feedbacker) {
         error = "Feedbacker controls require --effect stadium-feedbacker";
+        return false;
+    }
+    if (barber_pole_phaser_option_seen &&
+        parsed.selected_effect != WasapiLiveEffectId::barber_pole_phaser) {
+        error = "Barber Pole Phaser controls require --effect barber-pole-phaser";
         return false;
     }
     if (fractal_chromatic_pitch_option_seen &&
