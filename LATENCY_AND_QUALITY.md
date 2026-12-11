@@ -695,7 +695,7 @@ Line 6's current Stadium Dynamic DSP guidance places Feedbacker in a polyphonic/
 
 ## HeadRush Prime BBD Delay — standalone project-authored stage (2026-12-03)
 
-The disabled-by-default Delay stage at picker ID 147 has fixed dry-path latency of 0 frames and a project-authored 1–2,000 ms wet delay range. Its two-second stereo ring reports 768,120 B native state and 768,076 B active browser/WASM state at 48 kHz. `process()` performs no allocations; disable/reset clears state in constant time. The Classic/Mod labels and project controls are not evidence of Prime or EHX algorithm/DSP parity.
+The disabled-by-default Delay stage at picker ID 147 has fixed dry-path latency of 0 frames and a project-authored 1–2,000 ms wet delay range. The earlier transition-free measurement was 768,120 B native / 768,076 B active browser/WASM state at 48 kHz; the 2026-12-07 5 ms control-ramp update accounts for the current 768,152 / 768,104 B values below. `process()` performs no allocations; disable/reset clears state in constant time. The Classic/Mod labels and project controls are not evidence of Prime or EHX algorithm/DSP parity.
 
 **Project-authored transition refinement (2026-12-07):** Mix, mode-derived dry/wet gains, and Feedback now ramp linearly to changed targets over 5 ms (240 frames at 48 kHz). This is a control response, not fixed sample latency or a claim about Prime's implementation. Mix 0 becomes bit-exact finite-sample bypass when the ramp ends; Feedback ramps affect later repeats without changing the first repeat's timing. Native memory is 768,152 B (+32 B from 768,120 B); active WASM memory is 768,104 B (+28 B from 768,076 B). No processing allocation or delay buffer was added.
 
@@ -721,6 +721,34 @@ On an AMD Ryzen 9 5950X Linux Release build, 2,048 warm-up callbacks preceded 30
 | Mod | 0.858862 / 0.730 / 1.430 / 1.760 / 8.171 / 58.842 | 0.032207 / 0.027375 / 0.053625 / 0.066000 / 0.306413 / 2.206575 | 0/30,000 | 768,120 B |
 
 Mod minus Classic was −0.001004 µs mean and −0.040 µs p99, equivalent to −0.000038 and −0.001500 percentage points of the deadline. Both modes use the same ring and state; the measured incremental memory is 0 B. This single desktop run is within timing noise and does not demonstrate a CPU advantage or vendor DSP parity. Existing tests establish zero callback allocations and zero fixed dry-path latency; manual listening and device measurements remain open.
+
+### Windows WASAPI live-host route (2026-12-12)
+
+The host selects the existing Prime BBD Delay ID 147 before the shared output
+EQ and limiter. Startup options expose project-authored Classic/Mod mode,
+1–2,000 ms Delay, 0–1 Feedback, and 0–1 Mix while preserving the effect's
+Classic / 350 ms / 0.35 / 0.25 defaults. The effect is constructed and its
+two-second stereo ring allocated before the callback starts; live reconfiguration
+is not exposed. Effect state is 768,152 B native / 768,104 B active browser/WASM
+at 48 kHz, the WASAPI processor object is 5,976 B, and the dry path adds 0
+fixed frames.
+
+The matched callback profile used an AMD Ryzen 9 5950X Linux Release build at
+48 kHz stereo / 128 frames (2.6667 ms budget), with 512 warm-ups and 20,000
+active callbacks. Route p50/p95/p99/p99.9/max is
+0.0551/0.0566/0.0574/0.3109/0.5516% of budget. The alternating limiter-only
+baseline p95 is 0.0232%; the paired p95 increment is 0.0334%. There were
+0/20,000 deadline misses and zero callback allocations. This measures the
+project callback on Linux, not Prime DSP use or Windows WASAPI endpoint timing.
+
+The focused host test processes the existing 48,000-frame Guitar-TECHS stereo
+DI fixture. Wet-versus-dry RMS is 0.01336808 and shared-DSP error RMS is 0;
+fixture playback allocates nothing in the callback. `make -s test-windows-host`,
+`make -s windows-cross-build`, `make -s test-prime-bbd-delay`, and
+`make -s web-test-prime-bbd-delay` pass. Full-suite and documentation checks
+are recorded in the research checkpoint. Physical Windows playback and human
+listening remain manual; no HeadRush/EHX settings, DSP, or sound parity is
+claimed.
 
 ## Fractal FM9-family Barber Pole Phaser — project-authored (2026-12-02)
 

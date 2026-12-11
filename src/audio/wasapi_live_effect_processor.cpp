@@ -179,6 +179,10 @@ bool parse_wasapi_live_effect_id(std::string_view text,
         effect = WasapiLiveEffectId::poly_sustain;
         return true;
     }
+    if (text == "prime-bbd-delay") {
+        effect = WasapiLiveEffectId::prime_bbd_delay;
+        return true;
+    }
     return false;
 }
 
@@ -258,6 +262,8 @@ std::string_view wasapi_live_effect_id(WasapiLiveEffectId effect) noexcept {
         return "tesselator-delay";
     case WasapiLiveEffectId::poly_sustain:
         return "poly-sustain";
+    case WasapiLiveEffectId::prime_bbd_delay:
+        return "prime-bbd-delay";
     }
     return {};
 }
@@ -282,7 +288,8 @@ WasapiLiveEffectProcessor::WasapiLiveEffectProcessor(
     RhythmTapDelayParameters rhythm_tap_delay_config,
     ChorusParameters chorus_config,
     WasapiStandardDelayConfig standard_delay_config,
-    HallReverbParameters hall_reverb_config) noexcept
+    HallReverbParameters hall_reverb_config,
+    PrimeBbdDelayParameters prime_bbd_delay_config) noexcept
     : clean_boost_(0.0F, 48000.0F, 10.0F),
       audio_driven_synth_(48000.0F),
       mono_guitar_synth_config_(mono_guitar_synth_config),
@@ -305,6 +312,7 @@ WasapiLiveEffectProcessor::WasapiLiveEffectProcessor(
       rhythm_tap_delay_config_(rhythm_tap_delay_config),
       chorus_config_(chorus_config),
       standard_delay_config_(standard_delay_config),
+      prime_bbd_delay_config_(prime_bbd_delay_config),
       drum_machine_config_(drum_machine_config),
       peak_limiter_(48000.0F, kLimiterCeilingDb, kLimiterReleaseMs),
       selected_effect_(effect) {
@@ -472,6 +480,16 @@ bool WasapiLiveEffectProcessor::configure_poly_sustain(
     return true;
 }
 
+bool WasapiLiveEffectProcessor::configure_prime_bbd_delay(
+    const PrimeBbdDelayParameters& parameters) noexcept {
+    if (selected_effect_ != WasapiLiveEffectId::prime_bbd_delay ||
+        ready_.load(std::memory_order_acquire)) {
+        return false;
+    }
+    prime_bbd_delay_config_ = parameters;
+    return true;
+}
+
 bool WasapiLiveEffectProcessor::set_five_band_eq_band_enabled(
     std::size_t band, bool enabled) noexcept {
     if (selected_effect_ != WasapiLiveEffectId::five_band_parametric_eq ||
@@ -628,6 +646,11 @@ std::size_t WasapiLiveEffectProcessor::poly_sustain_memory_bytes()
     return poly_sustain_ ? poly_sustain_->memory_bytes() : 0U;
 }
 
+std::size_t WasapiLiveEffectProcessor::prime_bbd_delay_memory_bytes()
+    const noexcept {
+    return prime_bbd_delay_ ? prime_bbd_delay_->memory_bytes() : 0U;
+}
+
 bool WasapiLiveEffectProcessor::configure_runtime(
     const WasapiRuntimeInfo& runtime) noexcept {
     if (!supported_ || ready_.load(std::memory_order_acquire) ||
@@ -692,6 +715,7 @@ bool WasapiLiveEffectProcessor::configure_runtime(
     std::unique_ptr<Xr1WowFlutter> prepared_xr1_wow_flutter;
     std::unique_ptr<TesselatorDelay> prepared_tesselator_delay;
     std::unique_ptr<effects::PolySustain> prepared_poly_sustain;
+    std::unique_ptr<PrimeBbdDelay> prepared_prime_bbd_delay;
     std::unique_ptr<Effect> prepared_compressor;
     bool guitar_graphic_eq_active = false;
     try {
@@ -832,6 +856,10 @@ bool WasapiLiveEffectProcessor::configure_runtime(
             prepared_poly_sustain = std::make_unique<effects::PolySustain>(
                 sample_rate, processing_channels, poly_sustain_config_);
         }
+        if (selected_effect_ == WasapiLiveEffectId::prime_bbd_delay) {
+            prepared_prime_bbd_delay = std::make_unique<PrimeBbdDelay>(
+                sample_rate, prime_bbd_delay_config_);
+        }
         switch (selected_effect_) {
         case WasapiLiveEffectId::pedal_compressor:
             prepared_compressor = std::make_unique<PedalCompressor>(sample_rate);
@@ -958,6 +986,10 @@ bool WasapiLiveEffectProcessor::configure_runtime(
             return false;
         }
     }
+    if (prepared_prime_bbd_delay &&
+        !chain_.add(*prepared_prime_bbd_delay, true)) {
+        return false;
+    }
     if (prepared_compressor && !chain_.add(*prepared_compressor, true)) {
         return false;
     }
@@ -1002,6 +1034,7 @@ bool WasapiLiveEffectProcessor::configure_runtime(
     xr1_wow_flutter_ = std::move(prepared_xr1_wow_flutter);
     tesselator_delay_ = std::move(prepared_tesselator_delay);
     poly_sustain_ = std::move(prepared_poly_sustain);
+    prime_bbd_delay_ = std::move(prepared_prime_bbd_delay);
     poly_sustain_enabled_requested_.store(false, std::memory_order_relaxed);
     poly_sustain_enabled_applied_ = false;
     compressor_effect_ = std::move(prepared_compressor);

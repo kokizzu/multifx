@@ -9,6 +9,7 @@
 #include "tabletfx/effects/tone_master_tube_bias_tremolo.hpp"
 #include "tabletfx/effects/tesselator_delay.hpp"
 #include "tabletfx/effects/poly_sustain.hpp"
+#include "tabletfx/effects/prime_bbd_delay.hpp"
 #include "tabletfx/effects/peak_limiter.hpp"
 #include "tabletfx/effects/xr1_wow_flutter.hpp"
 
@@ -4500,6 +4501,293 @@ bool test_poly_sustain_wasapi_path_and_performance() {
                   "prerecorded guitar produces the shared Poly Sustain output without callback allocation");
 }
 
+bool test_prime_bbd_wasapi_option_parser() {
+    using tabletfx::PrimeBbdDelayMode;
+    using tabletfx::PrimeBbdDelayParameters;
+    tabletfx::audio::WasapiLiveHostOptions options;
+    std::string error;
+    constexpr std::array<std::string_view, 2U> defaults_arguments{
+        "--effect", "prime-bbd-delay"};
+    if (!tabletfx::audio::parse_wasapi_live_host_options(
+            defaults_arguments, options, error)) {
+        return expect(false, "select existing Prime BBD Delay ID 147");
+    }
+    const PrimeBbdDelayParameters defaults{};
+    if (!expect(options.selected_effect ==
+                        tabletfx::audio::WasapiLiveEffectId::prime_bbd_delay &&
+                    tabletfx::audio::wasapi_live_effect_id(
+                        options.selected_effect) == "prime-bbd-delay" &&
+                    options.prime_bbd_delay.mode == defaults.mode &&
+                    options.prime_bbd_delay.delay_ms == defaults.delay_ms &&
+                    options.prime_bbd_delay.feedback == defaults.feedback &&
+                    options.prime_bbd_delay.mix == defaults.mix,
+                "Prime BBD selection preserves Classic/350 ms/0.35/0.25 defaults")) {
+        return false;
+    }
+
+    constexpr std::array<std::string_view, 10U> bounded_arguments{
+        "--effect", "prime-bbd-delay", "--prime-bbd-mode", "mod",
+        "--prime-bbd-delay-ms", "1", "--prime-bbd-feedback", "1",
+        "--prime-bbd-mix", "0"};
+    if (!expect(tabletfx::audio::parse_wasapi_live_host_options(
+                    bounded_arguments, options, error) &&
+                    options.prime_bbd_delay.mode == PrimeBbdDelayMode::mod &&
+                    options.prime_bbd_delay.delay_ms == 1.0F &&
+                    options.prime_bbd_delay.feedback == 1.0F &&
+                    options.prime_bbd_delay.mix == 0.0F,
+                "parse the project Prime BBD bounds and both operating modes")) {
+        return false;
+    }
+
+    constexpr std::array<std::string_view, 4U> wrong_effect{
+        "--effect", "peak-limiter", "--prime-bbd-mix", "0.5"};
+    constexpr std::array<std::string_view, 4U> bad_delay{
+        "--effect", "prime-bbd-delay", "--prime-bbd-delay-ms", "0"};
+    constexpr std::array<std::string_view, 4U> bad_feedback{
+        "--effect", "prime-bbd-delay", "--prime-bbd-feedback", "1.01"};
+    constexpr std::array<std::string_view, 4U> bad_mode{
+        "--effect", "prime-bbd-delay", "--prime-bbd-mode", "tape"};
+    return expect(!tabletfx::audio::parse_wasapi_live_host_options(
+                      wrong_effect, options, error) &&
+                      !tabletfx::audio::parse_wasapi_live_host_options(
+                          bad_delay, options, error) &&
+                      !tabletfx::audio::parse_wasapi_live_host_options(
+                          bad_feedback, options, error) &&
+                      !tabletfx::audio::parse_wasapi_live_host_options(
+                          bad_mode, options, error),
+                  "reject misplaced Prime BBD controls and invalid bounds/modes");
+}
+
+bool test_prime_bbd_wasapi_path_and_performance() {
+    using tabletfx::PeakLimiter;
+    using tabletfx::PrimeBbdDelay;
+    using tabletfx::PrimeBbdDelayParameters;
+    using tabletfx::audio::RealtimeEffectChain;
+    using tabletfx::audio::WasapiLiveEffectId;
+    using tabletfx::audio::WasapiLiveEffectProcessor;
+    using tabletfx::audio::WasapiRuntimeInfo;
+
+    constexpr WasapiRuntimeInfo runtime{48000U, 128U, 2U, 2U};
+    constexpr double pi = 3.14159265358979323846;
+    constexpr double deadline_us = 128.0 * 1000000.0 / 48000.0;
+    const PrimeBbdDelayParameters parameters{};
+
+    WasapiLiveEffectProcessor processor(WasapiLiveEffectId::prime_bbd_delay);
+    WasapiLiveEffectProcessor wrong_effect(WasapiLiveEffectId::peak_limiter);
+    if (!expect(processor.supported() &&
+                    processor.configure_prime_bbd_delay(parameters) &&
+                    !wrong_effect.configure_prime_bbd_delay(parameters) &&
+                    processor.configure_runtime(runtime) &&
+                    !processor.configure_prime_bbd_delay(parameters),
+                "configure Prime BBD Delay before startup only")) {
+        return false;
+    }
+
+    PrimeBbdDelay reference(48000.0F, parameters);
+    if (!expect(processor.prime_bbd_delay_memory_bytes() ==
+                    reference.memory_bytes() &&
+                    reference.memory_bytes() >= 700U * 1024U &&
+                    reference.memory_bytes() < 1024U * 1024U,
+                "report the existing preallocated two-second stereo delay ring")) {
+        return false;
+    }
+    RealtimeEffectChain reference_chain;
+    PeakLimiter reference_limiter(48000.0F, -1.0F, 80.0F);
+    if (!expect(reference_chain.add(reference, true) &&
+                    reference_chain.add(reference_limiter, true),
+                "prepare the shared Prime BBD and output-limiter reference")) {
+        return false;
+    }
+
+    std::array<float, 256U> input{};
+    std::array<float, 256U> expected{};
+    std::array<float, 256U> actual{};
+    double active_difference_energy = 0.0;
+    double shared_dsp_error_energy = 0.0;
+    std::size_t compared_samples = 0U;
+    const std::size_t allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    for (std::size_t callback = 0U; callback < 400U; ++callback) {
+        for (std::size_t frame = 0U; frame < 128U; ++frame) {
+            const double absolute_frame =
+                static_cast<double>(callback * 128U + frame);
+            const float sample = static_cast<float>(
+                0.08 * std::sin(2.0 * pi * 196.0 * absolute_frame / 48000.0) +
+                0.035 * std::sin(2.0 * pi * 1319.0 * absolute_frame / 48000.0));
+            input[frame * 2U] = sample;
+            input[frame * 2U + 1U] = sample;
+        }
+        expected = input;
+        if (!reference_chain.process(expected, 2U)) return false;
+        WasapiLiveEffectProcessor::process_callback(
+            &processor, input.data(), 2U, actual.data(), 2U, 128U);
+        for (std::size_t sample = 0U; sample < input.size(); ++sample) {
+            const double error = actual[sample] - expected[sample];
+            shared_dsp_error_energy += error * error;
+            if (callback >= 200U) {
+                const double effect_delta = actual[sample] - input[sample];
+                active_difference_energy += effect_delta * effect_delta;
+                ++compared_samples;
+            }
+        }
+    }
+    const std::size_t allocations_after =
+        allocation_count.load(std::memory_order_relaxed);
+    const double effect_delta_rms =
+        std::sqrt(active_difference_energy / static_cast<double>(compared_samples));
+    const double shared_dsp_error_rms = std::sqrt(
+        shared_dsp_error_energy / static_cast<double>(400U * input.size()));
+    if (!expect(effect_delta_rms > 1.0e-4 &&
+                    shared_dsp_error_rms < 1.0e-6 &&
+                    allocations_before == allocations_after &&
+                    !processor.callback_failed(),
+                "Prime BBD route renders wet delay and matches shared DSP without allocations")) {
+        return false;
+    }
+
+    constexpr std::size_t warmup_callbacks = 512U;
+    constexpr std::size_t measured_callbacks = 20000U;
+    std::array<double, measured_callbacks> route_us{};
+    std::array<double, measured_callbacks> baseline_us{};
+    std::array<double, measured_callbacks> increment_us{};
+    std::array<float, 256U> steady_input{};
+    steady_input.fill(0.05F);
+    WasapiLiveEffectProcessor benchmark(WasapiLiveEffectId::prime_bbd_delay);
+    WasapiLiveEffectProcessor baseline(WasapiLiveEffectId::peak_limiter);
+    if (!expect(benchmark.supported() &&
+                    benchmark.configure_prime_bbd_delay(parameters) &&
+                    benchmark.configure_runtime(runtime) &&
+                    baseline.configure_runtime(runtime),
+                "prepare matched limiter baseline and Prime BBD callback profiles")) {
+        return false;
+    }
+    for (std::size_t callback = 0U; callback < warmup_callbacks; ++callback) {
+        WasapiLiveEffectProcessor::process_callback(
+            &benchmark, steady_input.data(), 2U, actual.data(), 2U, 128U);
+        WasapiLiveEffectProcessor::process_callback(
+            &baseline, steady_input.data(), 2U, actual.data(), 2U, 128U);
+    }
+    const std::size_t bench_allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    std::size_t deadline_misses = 0U;
+    for (std::size_t callback = 0U; callback < measured_callbacks; ++callback) {
+        const auto measure = [&](WasapiLiveEffectProcessor& target) {
+            const auto start = std::chrono::steady_clock::now();
+            WasapiLiveEffectProcessor::process_callback(
+                &target, steady_input.data(), 2U, actual.data(), 2U, 128U);
+            const auto stop = std::chrono::steady_clock::now();
+            return std::chrono::duration<double, std::micro>(stop - start).count();
+        };
+        if ((callback & 1U) == 0U) {
+            baseline_us[callback] = measure(baseline);
+            route_us[callback] = measure(benchmark);
+        } else {
+            route_us[callback] = measure(benchmark);
+            baseline_us[callback] = measure(baseline);
+        }
+        increment_us[callback] = route_us[callback] - baseline_us[callback];
+        deadline_misses += route_us[callback] > deadline_us ? 1U : 0U;
+    }
+    const std::size_t bench_allocations_after =
+        allocation_count.load(std::memory_order_relaxed);
+    std::sort(route_us.begin(), route_us.end());
+    std::sort(baseline_us.begin(), baseline_us.end());
+    std::sort(increment_us.begin(), increment_us.end());
+    const auto percentile = [](const auto& values, std::size_t percent) {
+        return values[(values.size() * percent + 99U) / 100U - 1U];
+    };
+    const double route_p50_us = percentile(route_us, 50U);
+    const double route_p95_us = percentile(route_us, 95U);
+    const double route_p99_us = percentile(route_us, 99U);
+    const double route_p999_us =
+        route_us[(route_us.size() * 999U + 999U) / 1000U - 1U];
+    std::printf(
+        "WASAPI_LIVE_PRIME_BBD_DELAY_BENCH frames=128 sample_rate=48000 "
+        "warmup_callbacks=%zu measured_callbacks=%zu deadline_us=%.3f "
+        "processor_object_bytes=%zu effect_state_bytes=%zu "
+        "host_callback_p50_p95_p99_p999_max_pct=%.4f/%.4f/%.4f/%.4f/%.4f "
+        "baseline_p95_pct=%.4f paired_increment_p95_pct=%.4f "
+        "deadline_misses=%zu/%zu callback_allocations=%zu\n",
+        warmup_callbacks, measured_callbacks, deadline_us, sizeof(benchmark),
+        benchmark.prime_bbd_delay_memory_bytes(),
+        100.0 * route_p50_us / deadline_us,
+        100.0 * route_p95_us / deadline_us,
+        100.0 * route_p99_us / deadline_us,
+        100.0 * route_p999_us / deadline_us,
+        100.0 * route_us.back() / deadline_us,
+        100.0 * percentile(baseline_us, 95U) / deadline_us,
+        100.0 * percentile(increment_us, 95U) / deadline_us,
+        deadline_misses, measured_callbacks,
+        bench_allocations_after - bench_allocations_before);
+    if (!expect(bench_allocations_before == bench_allocations_after &&
+                    deadline_misses == 0U && !benchmark.callback_failed(),
+                "Prime BBD callbacks meet deadline without allocation")) {
+        return false;
+    }
+
+    std::vector<float> fixture_samples;
+    bool fixture_found = false;
+    if (!load_guitar_techs_fixture(fixture_samples, fixture_found)) {
+        return expect(false, "decode local Guitar-TECHS DI fixture for Prime BBD Delay");
+    }
+    if (!fixture_found) {
+        std::puts("WASAPI_LIVE_PRIME_BBD_DELAY_GUITAR_FIXTURE_SKIPPED reason=local Guitar-TECHS fixture unavailable");
+        return true;
+    }
+    WasapiLiveEffectProcessor fixture_processor(
+        WasapiLiveEffectId::prime_bbd_delay);
+    PrimeBbdDelay fixture_reference(48000.0F, parameters);
+    RealtimeEffectChain fixture_chain;
+    PeakLimiter fixture_limiter(48000.0F, -1.0F, 80.0F);
+    if (!expect(fixture_processor.configure_prime_bbd_delay(parameters) &&
+                    fixture_processor.configure_runtime(runtime) &&
+                    fixture_chain.add(fixture_reference, true) &&
+                    fixture_chain.add(fixture_limiter, true),
+                "prepare WASAPI and shared DSP for local guitar DI")) {
+        return false;
+    }
+    double fixture_wet_energy = 0.0;
+    double fixture_error_energy = 0.0;
+    const std::size_t fixture_allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    for (std::size_t offset = 0U; offset < fixture_samples.size();
+         offset += input.size()) {
+        std::copy_n(fixture_samples.begin() +
+                        static_cast<std::ptrdiff_t>(offset),
+                    input.size(), input.begin());
+        expected = input;
+        if (!fixture_chain.process(expected, 2U)) return false;
+        WasapiLiveEffectProcessor::process_callback(
+            &fixture_processor, input.data(), 2U, actual.data(), 2U, 128U);
+        for (std::size_t sample = 0U; sample < input.size(); ++sample) {
+            const double error = actual[sample] - expected[sample];
+            fixture_error_energy += error * error;
+            const double wet = actual[sample] - input[sample];
+            fixture_wet_energy += wet * wet;
+        }
+    }
+    const std::size_t fixture_allocations_after =
+        allocation_count.load(std::memory_order_relaxed);
+    const double fixture_samples_count =
+        static_cast<double>(fixture_samples.size());
+    const double fixture_wet_rms =
+        std::sqrt(fixture_wet_energy / fixture_samples_count);
+    const double fixture_shared_dsp_error_rms =
+        std::sqrt(fixture_error_energy / fixture_samples_count);
+    std::printf(
+        "WASAPI_LIVE_PRIME_BBD_DELAY_GUITAR_FIXTURE frames=%zu "
+        "wet_difference_rms=%.8f shared_dsp_error_rms=%.8f "
+        "callback_allocations=%zu\n",
+        fixture_samples.size() / 2U, fixture_wet_rms,
+        fixture_shared_dsp_error_rms,
+        fixture_allocations_after - fixture_allocations_before);
+    return expect(fixture_wet_rms > 1.0e-4 &&
+                      fixture_shared_dsp_error_rms < 1.0e-6 &&
+                      fixture_allocations_before == fixture_allocations_after &&
+                      !fixture_processor.callback_failed(),
+                  "prerecorded guitar produces the shared Prime BBD output without allocation");
+}
+
 bool test_stadium_feedbacker_option_parser() {
     using tabletfx::audio::WasapiLiveEffectId;
     using tabletfx::audio::WasapiLiveHostOptions;
@@ -5503,6 +5791,8 @@ int main() {
     if (!test_tesselator_wasapi_path_and_performance()) return 1;
     if (!test_poly_sustain_wasapi_option_parser()) return 1;
     if (!test_poly_sustain_wasapi_path_and_performance()) return 1;
+    if (!test_prime_bbd_wasapi_option_parser()) return 1;
+    if (!test_prime_bbd_wasapi_path_and_performance()) return 1;
     if (!test_stadium_feedbacker_option_parser()) return 1;
     if (!test_stadium_feedbacker_controls()) return 1;
     if (!test_stadium_feedbacker_wasapi_path()) return 1;

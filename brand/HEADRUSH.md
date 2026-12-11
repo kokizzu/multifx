@@ -21,6 +21,37 @@ sources do not establish a control matrix for each.
 
 ## Prime
 
+### BBD Delay and Windows host route (2026-12-12)
+
+The current Prime product page describes BBD Delay as inspired by the EHX
+Deluxe Memory Man. Prime firmware v5.1 introduced Classic/Mod, and cumulative
+v5.2.0 notes describe the two modes qualitatively without publishing numeric
+control bounds/defaults, a feedback mapping, circuit topology, or DSP details.
+The checked official sources do not establish the installed firmware or the
+effect's exact algorithm. [Prime product page](https://www.headrushfx.com/products/prime/)
+· [v5.2.0 firmware notes](https://cdn.inmusicbrands.com/Software/SGEE/52/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.2.0.pdf)
+· [Prime downloads](https://www.headrushfx.com/downloads), checked 2026-12-12.
+
+TabletFX's separate project-authored BBD Delay is at picker ID 147 / display
+148 in Delay; it is not generic Delay ID 21's BBD mode. Its project defaults
+are Classic, 350 ms, Feedback 0.35, and Mix 0.25, with ranges 1–2,000 ms and
+0–1 for Feedback and Mix. Mod uses wet amplitude = Mix and dry gain
+`sqrt(1-Mix²)`; the target gains ramp over 5 ms. Those are local design choices,
+not Prime settings or proof of its level matching.
+
+Windows WASAPI exposes the existing effect as `--effect prime-bbd-delay` with
+startup-only controls. At 48 kHz stereo, native/WASM effect state is
+768,152/768,104 B and fixed dry latency is zero. The Windows-host regression
+matches the shared DSP on local 48,000-frame Guitar-TECHS DI with zero callback
+allocations. A 20,000-callback Linux Release profile uses p50/p95/p99/p99.9/max
+of 0.0551/0.0566/0.0574/0.3109/0.5516% of the 2.6667 ms callback budget; the
+paired p95 increment over the limiter-only baseline is 0.0334%, with zero
+deadline misses. The processor object is 5,976 B. These measurements describe
+TabletFX's host path, not HeadRush DSP or Windows endpoint timing. Physical
+Windows playback, human listening, device firmware, and target-device timing
+remain unverified; no HeadRush/EHX settings, DSP, circuit, or sound parity is
+claimed.
+
 ### Compressor-category gain-reduction meter (2026-12-11)
 
 Official Prime firmware notes v5.1.0 (August 2026) add a Gain Reduction Meter

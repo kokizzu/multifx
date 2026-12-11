@@ -39,7 +39,7 @@ void print_usage(const char* executable) {
                  "stereo-harmonic-tremolo|mice-distortion|"
                  "tone-master-tube-bias-tremolo|stadium-feedbacker|"
                  "barber-pole-phaser|xr1-wow-flutter|tesselator-delay|"
-                 "poly-sustain]"
+                 "poly-sustain|prime-bbd-delay]"
                  " [--rhythm-tap-input-gain-db -24..12]"
                  " [--rhythm-tap-balance-percent -100..100]"
                  " [--mono-guitar-synth-arpeggiator on|off]"
@@ -177,6 +177,9 @@ void print_usage(const char* executable) {
                  " [--poly-sustain-fx-level 0..1]"
                  " [--poly-sustain-level-db -24..12]"
                  " [--poly-sustain-operation normal|dry-kill|mute-all]"
+                 " [--prime-bbd-mode classic|mod]"
+                 " [--prime-bbd-delay-ms 1..2000]"
+                 " [--prime-bbd-feedback 0..1] [--prime-bbd-mix 0..1]"
                  " [--guitar-eq-layout 5|7|10]"
                  " [--guitar-eq-q-mode constant|variable]"
                  " [--guitar-eq-master-q 0.25..4]"
@@ -238,6 +241,10 @@ void print_usage(const char* executable) {
                  "captures while bypassed, holds while Space is pressed, and "
                  "releases its decay tail when Space is released. Defaults and "
                  "numeric controls are project settings, not Line 6 parity.\n"
+              << "prime-bbd-delay uses the existing project-authored Classic/Mod "
+                 "delay with 350 ms, Feedback 0.35, and Mix 0.25 defaults. "
+                 "Controls are project choices, not HeadRush or EHX settings "
+                 "or sound parity.\n"
               << "greer-lightspeed uses project-authored Drive, Freq, and "
                  "Loudness mappings from the documented control roles; "
                  "defaults are Drive 0.25, Freq 0.5, Loudness 0 dB.\n"
@@ -375,7 +382,8 @@ int main(int argc, char** argv) {
                                         options.rhythm_tap_delay,
                                         options.chorus,
                                         options.standard_delay,
-                                        options.hall_reverb);
+                                        options.hall_reverb,
+                                        options.prime_bbd_delay);
     if (!processor.supported()) {
         std::cerr << "Could not prepare effect ID: "
                   << wasapi_live_effect_id(options.selected_effect) << '\n';
@@ -448,6 +456,12 @@ int main(int argc, char** argv) {
             tabletfx::audio::WasapiLiveEffectId::poly_sustain &&
         !processor.configure_poly_sustain(options.poly_sustain)) {
         std::cerr << "Could not configure Poly Sustain before WASAPI startup.\n";
+        return 1;
+    }
+    if (options.selected_effect ==
+            tabletfx::audio::WasapiLiveEffectId::prime_bbd_delay &&
+        !processor.configure_prime_bbd_delay(options.prime_bbd_delay)) {
+        std::cerr << "Could not configure Prime BBD Delay before WASAPI startup.\n";
         return 1;
     }
 
@@ -594,6 +608,20 @@ int main(int argc, char** argv) {
         tabletfx::audio::WasapiLiveEffectId::tesselator_delay;
     const bool poly_sustain_selected = options.selected_effect ==
         tabletfx::audio::WasapiLiveEffectId::poly_sustain;
+    const bool prime_bbd_delay_selected = options.selected_effect ==
+        tabletfx::audio::WasapiLiveEffectId::prime_bbd_delay;
+    if (prime_bbd_delay_selected) {
+        const auto& delay = options.prime_bbd_delay;
+        std::cout << ", mode="
+                  << (delay.mode == tabletfx::PrimeBbdDelayMode::classic
+                          ? "classic" : "mod")
+                  << ", delay-ms=" << delay.delay_ms
+                  << ", feedback=" << delay.feedback
+                  << ", mix=" << delay.mix
+                  << ", effect-state-bytes="
+                  << processor.prime_bbd_delay_memory_bytes()
+                  << " (project-authored choices)";
+    }
     if (rhythm_tap_delay_selected) {
         std::cout << ", bypass-mode="
                   << (options.rhythm_tap_delay.bypass_mode ==
@@ -731,6 +759,9 @@ int main(int argc, char** argv) {
     }
     if (poly_sustain_selected) {
         std::cout << "Poly Sustain captures while bypassed. Hold Space to sustain the captured chord; release Space to start its decay tail.\n";
+    }
+    if (prime_bbd_delay_selected) {
+        std::cout << "Prime BBD Delay is active with project-authored settings; no live reconfiguration is supported.\n";
     }
 
     TapTempoEstimator delay_tap_estimator;

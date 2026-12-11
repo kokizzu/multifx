@@ -208,6 +208,14 @@ bool parse_poly_sustain_operation(
     return true;
 }
 
+bool parse_prime_bbd_mode(std::string_view text,
+                          PrimeBbdDelayMode& mode) noexcept {
+    if (text == "classic") mode = PrimeBbdDelayMode::classic;
+    else if (text == "mod") mode = PrimeBbdDelayMode::mod;
+    else return false;
+    return true;
+}
+
 bool parse_guitar_eq_layout(std::string_view text,
                             GuitarGraphicEQLayout& layout) noexcept {
     if (text == "5") layout = GuitarGraphicEQLayout::FiveBand;
@@ -293,6 +301,7 @@ bool parse_wasapi_live_host_options(
     bool xr1_wow_flutter_option_seen = false;
     bool tesselator_delay_option_seen = false;
     bool poly_sustain_option_seen = false;
+    bool prime_bbd_delay_option_seen = false;
     bool pitch_sequence_option_seen = false;
     std::array<bool, GuitarGraphicEQ::kMaximumBands> guitar_eq_band_seen{};
 
@@ -1473,6 +1482,47 @@ bool parse_wasapi_live_host_options(
             poly_sustain_option_seen = true;
             continue;
         }
+        if (option == "--prime-bbd-mode") {
+            if (argument >= arguments.size() ||
+                !parse_prime_bbd_mode(arguments[argument++],
+                                      parsed.prime_bbd_delay.mode)) {
+                error = "--prime-bbd-mode requires classic or mod";
+                return false;
+            }
+            prime_bbd_delay_option_seen = true;
+            continue;
+        }
+        if (option == "--prime-bbd-delay-ms" ||
+            option == "--prime-bbd-feedback" ||
+            option == "--prime-bbd-mix") {
+            float value = 0.0F;
+            if (argument >= arguments.size() ||
+                !parse_float(arguments[argument++], value)) {
+                error = std::string(option) + " requires a finite numeric value";
+                return false;
+            }
+            if (option == "--prime-bbd-delay-ms") {
+                if (value < 1.0F || value > 2000.0F) {
+                    error = "--prime-bbd-delay-ms must be within 1..2000 ms";
+                    return false;
+                }
+                parsed.prime_bbd_delay.delay_ms = value;
+            } else if (option == "--prime-bbd-feedback") {
+                if (value < 0.0F || value > 1.0F) {
+                    error = "--prime-bbd-feedback must be within 0..1";
+                    return false;
+                }
+                parsed.prime_bbd_delay.feedback = value;
+            } else {
+                if (value < 0.0F || value > 1.0F) {
+                    error = "--prime-bbd-mix must be within 0..1";
+                    return false;
+                }
+                parsed.prime_bbd_delay.mix = value;
+            }
+            prime_bbd_delay_option_seen = true;
+            continue;
+        }
         if (option == "--tesselator-direction") {
             if (argument >= arguments.size() ||
                 !parse_tesselator_direction(
@@ -2258,6 +2308,11 @@ bool parse_wasapi_live_host_options(
     if (poly_sustain_option_seen &&
         parsed.selected_effect != WasapiLiveEffectId::poly_sustain) {
         error = "Poly Sustain controls require --effect poly-sustain";
+        return false;
+    }
+    if (prime_bbd_delay_option_seen &&
+        parsed.selected_effect != WasapiLiveEffectId::prime_bbd_delay) {
+        error = "Prime BBD Delay controls require --effect prime-bbd-delay";
         return false;
     }
     if (fractal_chromatic_pitch_option_seen &&

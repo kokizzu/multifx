@@ -31,6 +31,7 @@
 #include "tabletfx/effects/four_band_resonator.hpp"
 #include "tabletfx/effects/multi_delay.hpp"
 #include "tabletfx/effects/plex_delay.hpp"
+#include "tabletfx/effects/prime_bbd_delay.hpp"
 #include "tabletfx/effects/ten_tap_delay.hpp"
 #include "tabletfx/effects/five_band_eq.hpp"
 #include "tabletfx/effects/xr1_global_eq.hpp"
@@ -86,6 +87,7 @@ enum class WasapiLiveEffectId : std::uint8_t {
     xr1_wow_flutter,
     tesselator_delay,
     poly_sustain,
+    prime_bbd_delay,
 };
 
 struct WasapiGuitarGraphicEQConfig {
@@ -149,7 +151,8 @@ public:
         RhythmTapDelayParameters rhythm_tap_delay_config = {},
         ChorusParameters chorus_config = {},
         WasapiStandardDelayConfig standard_delay_config = {},
-        HallReverbParameters hall_reverb_config = {}) noexcept;
+        HallReverbParameters hall_reverb_config = {},
+        PrimeBbdDelayParameters prime_bbd_delay_config = {}) noexcept;
 
     [[nodiscard]] bool supported() const noexcept { return supported_; }
     [[nodiscard]] bool configure_runtime(
@@ -193,6 +196,9 @@ public:
     // Configure the existing project Poly Sustain before WASAPI startup.
     [[nodiscard]] bool configure_poly_sustain(
         const effects::PolySustainParameters& parameters) noexcept;
+    // Configure the project Prime BBD Delay before WASAPI startup.
+    [[nodiscard]] bool configure_prime_bbd_delay(
+        const PrimeBbdDelayParameters& parameters) noexcept;
     // Queue one project band bypass change. The audio callback consumes it and
     // applies FiveBandParametricEQ's 5 ms crossfade on its own thread.
     [[nodiscard]] bool set_five_band_eq_band_enabled(
@@ -227,6 +233,7 @@ public:
     [[nodiscard]] std::size_t xr1_wow_flutter_memory_bytes() const noexcept;
     [[nodiscard]] std::size_t tesselator_delay_memory_bytes() const noexcept;
     [[nodiscard]] std::size_t poly_sustain_memory_bytes() const noexcept;
+    [[nodiscard]] std::size_t prime_bbd_delay_memory_bytes() const noexcept;
     // Latest compressor attenuation snapshot, excluding makeup/output gain.
     // The audio callback publishes it with a lock-free atomic store.
     [[nodiscard]] float compressor_gain_reduction_db() const noexcept {
@@ -290,6 +297,7 @@ private:
     Xr1WowFlutterParameters xr1_wow_flutter_config_{};
     TesselatorParameters tesselator_delay_config_{};
     effects::PolySustainParameters poly_sustain_config_{};
+    PrimeBbdDelayParameters prime_bbd_delay_config_{};
     effects::DrumMachineParameters drum_machine_config_{};
     std::unique_ptr<ManualThruZeroFlanger> manual_thru_zero_flanger_;
     std::unique_ptr<PlateReverb> plate_reverb_;
@@ -310,6 +318,7 @@ private:
     std::unique_ptr<Xr1WowFlutter> xr1_wow_flutter_;
     std::unique_ptr<TesselatorDelay> tesselator_delay_;
     std::unique_ptr<effects::PolySustain> poly_sustain_;
+    std::unique_ptr<PrimeBbdDelay> prime_bbd_delay_;
     effects::PitchSequenceParameters pitch_sequence_config_{};
     std::unique_ptr<effects::PitchSequence> pitch_sequence_;
     std::unique_ptr<Effect> compressor_effect_;
