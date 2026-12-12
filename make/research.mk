@@ -537,3 +537,13 @@ apply-stadium-fet-compressor-sidechain-ledger:
 
 verify-stadium-fet-compressor-sidechain-ledger:
 	$(PYTHON) scripts/record_stadium_fet_compressor_sidechain_checkpoint.py verify $(if $(FET_COMPRESSOR_SIDECHAIN_IMPLEMENTATION_COMMIT),--implementation-commit $(FET_COMPRESSOR_SIDECHAIN_IMPLEMENTATION_COMMIT),)
+
+.PHONY: plan-stadium-multiband-compressor-sidechain-ledger apply-stadium-multiband-compressor-sidechain-ledger verify-stadium-multiband-compressor-sidechain-ledger
+plan-stadium-multiband-compressor-sidechain-ledger:
+	$(PYTHON) scripts/record_multiband_compressor_sidechain_checkpoint.py plan $(if $(MBC_SIDECHAIN_IMPLEMENTATION_COMMIT),--implementation-commit $(MBC_SIDECHAIN_IMPLEMENTATION_COMMIT),)
+
+apply-stadium-multiband-compressor-sidechain-ledger:
+	$(PYTHON) scripts/record_multiband_compressor_sidechain_checkpoint.py apply $(if $(MBC_SIDECHAIN_IMPLEMENTATION_COMMIT),--implementation-commit $(MBC_SIDECHAIN_IMPLEMENTATION_COMMIT),)
+
+verify-stadium-multiband-compressor-sidechain-ledger:
+	$(PYTHON) scripts/record_multiband_compressor_sidechain_checkpoint.py verify $(if $(MBC_SIDECHAIN_IMPLEMENTATION_COMMIT),--implementation-commit $(MBC_SIDECHAIN_IMPLEMENTATION_COMMIT),)

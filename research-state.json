@@ -4,72 +4,126 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "466bb25a9db99fc6f6f58d1a863d672df40976cc",
+  "previous_checkpoint_commit": "b7f62515c4c6239a7120c0d53d068f3c42db29eb",
   "latest_audit": {
-    "name": "Line 6 Helix Stadium XL FET Compressor synchronized detector route — project-authored FET Compressor sidechain",
+    "name": "Fractal FM9-family Multiband Compressor per-band External Right detector — project-authored",
     "date": "2026-12-12",
-    "device": "Line 6 Helix Stadium XL category-level Dynamics Sidechain comparison only; generic FET-style Compressor ID 24 is project-authored and is not a Stadium model; installed hardware firmware is unknown.",
-    "feature": "Optional project-authored synchronized External Right detector route for the existing FET-style Compressor at Dynamics picker ID 24/display 25. Block Input remains default; effect membership and active model count are unchanged.",
+    "device": "Fractal FM9 family MBC control reference; exact Mark II Turbo applicability and installed firmware are unknown. Line 6 Stadium documentation is category-level Dynamics Sidechain context only; no hardware routing is inferred.",
+    "feature": "Optional project-authored per-band synchronized External Right detector for existing Dynamics Multiband Compressor ID 45/display 46. Block Input remains default; effect membership and active model count are unchanged. Peak Limiter ID 95 remains program-driven.",
     "category": "Dynamics",
-    "picker_index": 24,
-    "display_number": 25,
-    "documented_controls": "The live Stadium Effects manual selector shows v1.4 Rev D / v1.3 Rev B / v1.2. Its common Dynamics Sidechain description excludes Feedbacker, defaults Off to the block input, and gives Instrument, Mic, Return, USB, and S/PDIF as examples. It does not publish a complete source selector, numeric ranges, or a per-model route for this project's generic FET-style compressor. The current Stadium model list does not name a FET Compressor. Hardware v1.4.2 release notes dated 2026-10-27 contain no Sidechain-specific entry; installed device firmware is unknown.",
-    "project_controls": "The existing project-authored fast peak compressor keeps its −24 dB threshold, 8:1 ratio, 2 dB knee, 0.1 ms attack, 50 ms release, and 0 dB makeup defaults. External Right replaces only the linked peak detector; Block Input remains default. One synchronized stereo stream uses Left for mono program and Right for the mono detector, then duplicates processed program to stereo output. Invalid layouts/unequal complete-frame counts are rejected before audio or state mutation; non-finite/extreme key samples are sanitized. The route does not select Stadium hardware buses or claim product/model parity.",
+    "picker_index": 45,
+    "display_number": 46,
+    "documented_controls": "The November 2026 Fractal Audio Blocks Guide, printed p. 60, documents a three-band MBC, per-band Peak/RMS detector choices, and crossover/slope controls but no external detector source or hardware routing for this model. Fractal's common Dynamics sidechain-source examples are not published in the MBC section. The live Line 6 Stadium Effects manual lists a category-level Dynamics Sidechain concept, defaults it Off, and provides source examples, but does not establish a route for this project MBC. Exact FM9 Mark II Turbo applicability and installed firmware remain unknown.",
+    "project_controls": "A synchronized stereo input uses Left as program and Right only as the external key. The Right signal is split using the same low/mid/high crossover settings and slope, and each matching key band drives that band’s existing Peak or RMS detector. The key never enters the output. Block Input remains default; mono browser capture disables/falls back from External Right. The detector crossover states add 512 B of fixed native state per MBC instance even when Block Input is selected; no new audio buffer, callback allocation, or fixed algorithmic latency is added. This route does not select a manufacturer hardware bus or claim Line 6/Fractal parity.",
     "verification": {
-      "native": "`make -s test-fet-compressor` passes active/silent external-key response, linked stereo gain, key non-leakage, exact Block Input equivalence, malformed-layout audio/state nonmutation, finite recovery, variable blocks, and zero process allocations.",
-      "browser": "`make -s web-test-fet-compressor-sidechain` passes HeadlessChrome 151 with 48,000 frames of local prerecorded Guitar-TECHS stereo DI through the categorized Dynamics picker and normal Play/capture path. It verifies ID 24, Block Input default, External Right key response, mono disable/fallback, exact L/R identity, 68 B effect state, unchanged 89,516,604 B chain memory, no new DSP buffer, and zero added frames. Active/silent-key Left RMS is 0.0009960311/0.0058059869; two fixture buffers are created off the realtime path.",
-      "windows": "`make -s test-windows-fet-compressor-sidechain` passes CLI defaults/values/rejections, stereo-only runtime, shared-DSP equivalence, and zero callback allocations. The Linux-hosted portable WASAPI processor is 6,928 B, reuses 512 B detector scratch, and reports 72 B effect state. At 48 kHz stereo/128 frames, the focused test measured Block Input p50/p95/p99/p99.9/max 3.340/4.510/5.170/10.930/28.321 µs and External Right 3.590/5.580/5.770/11.480/24.711 µs; both had zero misses in 16,000 callbacks. Physical Windows endpoint playback is untested.",
-      "windows_cross_build": "`make -s windows-cross-build` passes all 101 MinGW targets, including the Windows live host, WASAPI processor, offline renderer, and compressor benchmark.",
-      "full_suite": "`make -s test` passes documentation validation (330 source requirements and 353 tracked rows), all 13 audio-fixture safety tests, 6 descriptor-manifest tests, Chrome startup, and all 176/176 CTests.",
-      "performance": "AMD Ryzen 9 5950X Release, 48 kHz stereo/128 frames (2.666667 ms deadline), 3,000 warm-up and 20,000 measured callbacks/profile. Isolated Block Input p50/p95/p99/p99.9/max is 0.147000/0.214500/0.372000/0.739913/0.982163% of one callback budget; External Right is 0.158663/0.234750/0.396000/0.755288/2.223075%. Both had 0/20,000 misses. The paired difference includes shared-host scheduling variation and is not vendor DSP or target-device CPU.",
-      "memory_latency": "Native effect state is 72 B; active browser/WASM effect state is 68 B. External routing adds 0 effect state, audio buffers, processing allocations, or fixed latency. The browser chain remains 89,516,604 B and reuses existing 32,768 B detector scratch; Windows reuses 512 B scratch. The WASAPI processor's 6,928 B and the full browser-chain memory are host/whole-chain values, not incremental effect memory.",
-      "documentation": "`brand/LINE6.md`, `FLAGSHIP_EFFECT_COMPARISON.md`, `EFFECTS_MATRIX.md`, `LATENCY_AND_QUALITY.md`, and `IMPLEMENTATION_CHECKLIST.md` record the project-only route, source qualifications, measured resource use, and remaining manual checks. `make -s test-docs`, full `make -s test`, research validation, and `git diff --check` pass."
+      "native": "`make -s test-multiband-compressor` passes low/mid/high frequency-key selection, nonmatching-band isolation, stereo-linked output gain, key non-leakage, malformed-layout state preservation, finite-output, and zero-process-allocation tests.",
+      "browser": "`make -s web-test-multiband-compressor` passes in HeadlessChrome 151 using the existing local Guitar-TECHS stereo DI through the categorized Dynamics picker and normal Play/capture path. ID 45/display 46 reports active-key Left RMS 0.0005861 and silent-key 0.0045797; mono disables External Right, no audio buffer is added, and chain memory is 89,517,116 B for both captures. Active effect state is 2,244 B.",
+      "windows": "The focused portable WASAPI processor test passes CLI source parsing and rejection, stereo-only route selection, mono-capture rejection, shared-DSP parity, and zero callback allocations. It reports 2,248 B effect state, 7,048 B processor object, and reuses 512 B detector scratch. Physical Windows endpoint playback remains untested.",
+      "windows_cross_build": "`make -s windows-cross-build` passes the configured MinGW build, including the live WASAPI host, portable processor, offline renderer, and MBC benchmark.",
+      "performance": "AMD Ryzen 9 5950X Linux Release, 48 kHz stereo/128 frames (2.666667 ms deadline), 3,000 warm-up and 20,000 measured callbacks/profile. The later of two paired runs measured Block Input/External Right p50/p95/p99/p99.9/max at 0.3312/0.5606/0.6435/0.9109/15.2682% and 0.6045/0.9510/1.1246/1.5188/4.1420% in Manual mode; 0.6563/0.9611/1.1532/1.7614/6.2934% and 0.9968/1.4959/1.9936/3.4711/12.3648% in Auto transient mode. All four profiles had zero deadline misses and process allocations. A first same-day paired run measured manual Block/External p95 1.0969/1.3905% and Auto Block/External 1.3369/2.0003%; the spread and maxima include shared-host scheduling variation. These are not target-device CPU estimates.",
+      "memory_latency": "Native effect state is 2,248 B (+512 B versus the prior 1,736 B MBC implementation); active browser/WASM effect state is 2,244 B (+512 B versus prior). The extra crossover states are fixed per instance, not route-allocated. No extra audio buffers, process allocations, or fixed algorithmic latency are added. Browser whole-chain memory is 89,517,116 B; Windows reuses its existing 512 B detector scratch. These host/whole-chain values are not additional per-effect state.",
+      "documentation": "`EFFECTS_MATRIX.md`, `FLAGSHIP_EFFECT_COMPARISON.md`, `LATENCY_AND_QUALITY.md`, and `IMPLEMENTATION_CHECKLIST.md` record the project-only route, source limits, resource use, and manual checks. `make -s test-docs` passes with 330 source requirements/353 tracked rows; full `make -s test` passes docs, 13 fixture checks, 6 descriptor checks, Chrome startup, and 177/177 CTests. `make -s research-verify`, JSON validation, and `git diff --check` are run with the ledger follow-up."
     },
     "remaining": [
-      "The complete Stadium Sidechain selector, numeric ranges, model-specific behavior, source synchronization, and hardware bus mapping remain unpublished; installed firmware is unknown.",
-      "The project-authored synchronized stereo convention does not claim Stadium FET model identity, hardware routing, settings, DSP, or sound parity.",
-      "Multiband Compressor ID 45 needs a separate per-band detector feasibility audit. Peak Limiter ID 95 stays program-driven for output safety.",
-      "Human listening, physical Windows playback, and sustained Android/Linux/Windows target-device timing remain manual."
+      "The checked Fractal MBC guide does not specify an external detector source or routing; no vendor route is claimed.",
+      "Exact FM9 Mark II Turbo applicability and installed hardware firmware remain unknown.",
+      "Human listening, physical Windows endpoint playback, and sustained Android/Linux/Windows target-device timing remain manual."
     ],
     "official_sources": [
       {
+        "title": "Fractal Audio Systems Blocks Guide",
+        "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
+        "revision": "November 2026, printed p. 60; MBC control roles and spans only, without model-specific external detector source/routing or separate Mark II Turbo firmware applicability."
+      },
+      {
+        "title": "FM9 downloads",
+        "url": "https://www.fractalaudio.com/fm9-downloads/",
+        "revision": "v12.0 notes list FM9 Original/Turbo; separate Mark II Turbo applicability and installed device firmware remain unknown."
+      },
+      {
         "title": "Helix Stadium Effects manual",
         "url": "https://manuals.line6.com/en/helix-stadium/live/effect-blocks",
-        "revision": "Live selector shows v1.4 Rev D / v1.3 Rev B / v1.2; checked 2026-12-12. Shared Dynamics Sidechain defaults Off and excludes Feedbacker; listed sources are examples rather than a complete selector or per-model mapping."
-      },
-      {
-        "title": "Helix Stadium model list",
-        "url": "https://line6.com/helix-stadium-models/",
-        "revision": "Checked 2026-12-12; does not name a FET Compressor model. This is not an exhaustive statement about undocumented hardware behavior."
-      },
-      {
-        "title": "Helix Stadium 1.4 release notes",
-        "url": "https://kb.line6.com/helix-stadium-1-4-release-notes",
-        "revision": "Hardware v1.4.2 dated 2026-10-27; no Sidechain-specific entry. Installed device firmware is unknown."
+        "revision": "Live selector checked 2026-12-12; category-level Dynamics Sidechain context only, not an MBC-specific route or manufacturer bus mapping."
       }
     ],
     "official_source": {
       "urls": [
-        "https://manuals.line6.com/en/helix-stadium/live/effect-blocks",
-        "https://line6.com/helix-stadium-models/",
-        "https://kb.line6.com/helix-stadium-1-4-release-notes"
+        "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
+        "https://www.fractalaudio.com/fm9-downloads/",
+        "https://manuals.line6.com/en/helix-stadium/live/effect-blocks"
       ]
     },
     "source_urls": [
-      "https://manuals.line6.com/en/helix-stadium/live/effect-blocks",
-      "https://line6.com/helix-stadium-models/",
-      "https://kb.line6.com/helix-stadium-1-4-release-notes"
+      "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
+      "https://www.fractalaudio.com/fm9-downloads/",
+      "https://manuals.line6.com/en/helix-stadium/live/effect-blocks"
     ],
-    "qualification": "Line 6 documentation supports only a category-level Stadium Dynamics Sidechain concept, default, exclusions, and example sources. It does not identify this generic project-authored FET-style compressor as a Line 6 model or specify its source convention, settings, hardware routing, DSP, latency, or sound. Block Input remains the project default; picker membership and model counts are unchanged.",
-    "status": "Implementation and documentation commit 466bb25a9db99fc6f6f58d1a863d672df40976cc is verified on origin/main at zero ahead/behind. Focused native and portable Windows tests, HeadlessChrome local Guitar-TECHS DI Play/capture, MinGW cross-build, CPU/memory checks, and the full `make -s test` pass. The full suite passes documentation validation, 13 fixture checks, 6 descriptor checks, Chrome startup, and all 176 CTests. The browser verifies the active/silent-key response and exact stereo identity; no new DSP buffer, route-dependent memory, or fixed latency is added. Human listening, physical Windows playback, installed Stadium firmware, and sustained target-device timing remain open."
+    "qualification": "The project-added synchronized stereo External Right input is not a manufacturer hardware-bus mapping. The source manuals do not establish this route, its project parameter values, its DSP, or sound. Fractal MBC settings and Line 6 Sidechain are not copied; active model count and effect membership are unchanged.",
+    "status": "Implementation/docs commit b7f62515c4c6239a7120c0d53d068f3c42db29eb is verified on upstream main. Focused native and Windows processor tests, local prerecorded-guitar HeadlessChrome Play/capture, the MinGW Windows cross-build, isolated benchmark, and full `make -s test` pass (177/177 CTests, 13 fixture checks, 6 effect-descriptor checks, Chrome startup, and docs). The route remains project-authored and does not claim hardware bus, Fractal, or Line 6 algorithm/control/sound parity. Manual listening, physical Windows playback, installed hardware firmware, and sustained Android/Linux/Windows timing remain open."
   },
   "continuation_cursor": {
     "task": "Flagship effects implementation and capability audit",
-    "next_device": "Line 6 Helix Stadium XL",
-    "next_feature": "Audit whether Multiband Compressor ID 45 can safely accept a synchronized external detector per band. Preserve its existing band/crossover signal semantics and measure state, buffers, CPU, allocations, and latency before adding any route. Keep Peak Limiter ID 95 program-driven so external silence cannot bypass output protection. Do not claim Line 6 model, routing, DSP, settings, or sound parity.",
-    "qualification": "Audit each detector's signal semantics separately. Keep Block Input default; separate synchronized project stereo from manufacturer hardware buses; measure CPU, memory, latency, and allocations. Preserve independent expression-volume, footswitch-display, general-research, and manual-check queues."
+    "next_device": "Six-model flagship effect coverage",
+    "next_feature": "Reconcile the six-model flagship comparison and EFFECTS_MATRIX.md by effect category against exact-model manufacturer documentation; choose the next source-backed, non-manual control or effect gap for implementation. Preserve current model membership and independent expression-volume, footswitch-display, general-research, and manual-check queues.",
+    "qualification": "Do not infer vendor settings, DSP, source routing, latency, or sound parity. Preserve exact model/firmware unknowns and independent expression-volume, footswitch-display, general-research, and manual-check queues."
   },
   "completed_checkpoints": [
+    {
+      "name": "Fractal FM9-family Multiband Compressor per-band External Right detector — project-authored",
+      "date": "2026-12-12",
+      "device": "Fractal FM9 family MBC control reference; exact Mark II Turbo applicability and installed firmware are unknown. Line 6 Stadium documentation is category-level Dynamics Sidechain context only; no hardware routing is inferred.",
+      "feature": "Optional project-authored per-band synchronized External Right detector for existing Dynamics Multiband Compressor ID 45/display 46. Block Input remains default; effect membership and active model count are unchanged. Peak Limiter ID 95 remains program-driven.",
+      "category": "Dynamics",
+      "picker_index": 45,
+      "display_number": 46,
+      "documented_controls": "The November 2026 Fractal Audio Blocks Guide, printed p. 60, documents a three-band MBC, per-band Peak/RMS detector choices, and crossover/slope controls but no external detector source or hardware routing for this model. Fractal's common Dynamics sidechain-source examples are not published in the MBC section. The live Line 6 Stadium Effects manual lists a category-level Dynamics Sidechain concept, defaults it Off, and provides source examples, but does not establish a route for this project MBC. Exact FM9 Mark II Turbo applicability and installed firmware remain unknown.",
+      "project_controls": "A synchronized stereo input uses Left as program and Right only as the external key. The Right signal is split using the same low/mid/high crossover settings and slope, and each matching key band drives that band’s existing Peak or RMS detector. The key never enters the output. Block Input remains default; mono browser capture disables/falls back from External Right. The detector crossover states add 512 B of fixed native state per MBC instance even when Block Input is selected; no new audio buffer, callback allocation, or fixed algorithmic latency is added. This route does not select a manufacturer hardware bus or claim Line 6/Fractal parity.",
+      "verification": {
+        "native": "`make -s test-multiband-compressor` passes low/mid/high frequency-key selection, nonmatching-band isolation, stereo-linked output gain, key non-leakage, malformed-layout state preservation, finite-output, and zero-process-allocation tests.",
+        "browser": "`make -s web-test-multiband-compressor` passes in HeadlessChrome 151 using the existing local Guitar-TECHS stereo DI through the categorized Dynamics picker and normal Play/capture path. ID 45/display 46 reports active-key Left RMS 0.0005861 and silent-key 0.0045797; mono disables External Right, no audio buffer is added, and chain memory is 89,517,116 B for both captures. Active effect state is 2,244 B.",
+        "windows": "The focused portable WASAPI processor test passes CLI source parsing and rejection, stereo-only route selection, mono-capture rejection, shared-DSP parity, and zero callback allocations. It reports 2,248 B effect state, 7,048 B processor object, and reuses 512 B detector scratch. Physical Windows endpoint playback remains untested.",
+        "windows_cross_build": "`make -s windows-cross-build` passes the configured MinGW build, including the live WASAPI host, portable processor, offline renderer, and MBC benchmark.",
+        "performance": "AMD Ryzen 9 5950X Linux Release, 48 kHz stereo/128 frames (2.666667 ms deadline), 3,000 warm-up and 20,000 measured callbacks/profile. The later of two paired runs measured Block Input/External Right p50/p95/p99/p99.9/max at 0.3312/0.5606/0.6435/0.9109/15.2682% and 0.6045/0.9510/1.1246/1.5188/4.1420% in Manual mode; 0.6563/0.9611/1.1532/1.7614/6.2934% and 0.9968/1.4959/1.9936/3.4711/12.3648% in Auto transient mode. All four profiles had zero deadline misses and process allocations. A first same-day paired run measured manual Block/External p95 1.0969/1.3905% and Auto Block/External 1.3369/2.0003%; the spread and maxima include shared-host scheduling variation. These are not target-device CPU estimates.",
+        "memory_latency": "Native effect state is 2,248 B (+512 B versus the prior 1,736 B MBC implementation); active browser/WASM effect state is 2,244 B (+512 B versus prior). The extra crossover states are fixed per instance, not route-allocated. No extra audio buffers, process allocations, or fixed algorithmic latency are added. Browser whole-chain memory is 89,517,116 B; Windows reuses its existing 512 B detector scratch. These host/whole-chain values are not additional per-effect state.",
+        "documentation": "`EFFECTS_MATRIX.md`, `FLAGSHIP_EFFECT_COMPARISON.md`, `LATENCY_AND_QUALITY.md`, and `IMPLEMENTATION_CHECKLIST.md` record the project-only route, source limits, resource use, and manual checks. `make -s test-docs` passes with 330 source requirements/353 tracked rows; full `make -s test` passes docs, 13 fixture checks, 6 descriptor checks, Chrome startup, and 177/177 CTests. `make -s research-verify`, JSON validation, and `git diff --check` are run with the ledger follow-up."
+      },
+      "remaining": [
+        "The checked Fractal MBC guide does not specify an external detector source or routing; no vendor route is claimed.",
+        "Exact FM9 Mark II Turbo applicability and installed hardware firmware remain unknown.",
+        "Human listening, physical Windows endpoint playback, and sustained Android/Linux/Windows target-device timing remain manual."
+      ],
+      "official_sources": [
+        {
+          "title": "Fractal Audio Systems Blocks Guide",
+          "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
+          "revision": "November 2026, printed p. 60; MBC control roles and spans only, without model-specific external detector source/routing or separate Mark II Turbo firmware applicability."
+        },
+        {
+          "title": "FM9 downloads",
+          "url": "https://www.fractalaudio.com/fm9-downloads/",
+          "revision": "v12.0 notes list FM9 Original/Turbo; separate Mark II Turbo applicability and installed device firmware remain unknown."
+        },
+        {
+          "title": "Helix Stadium Effects manual",
+          "url": "https://manuals.line6.com/en/helix-stadium/live/effect-blocks",
+          "revision": "Live selector checked 2026-12-12; category-level Dynamics Sidechain context only, not an MBC-specific route or manufacturer bus mapping."
+        }
+      ],
+      "official_source": {
+        "urls": [
+          "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
+          "https://www.fractalaudio.com/fm9-downloads/",
+          "https://manuals.line6.com/en/helix-stadium/live/effect-blocks"
+        ]
+      },
+      "source_urls": [
+        "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
+        "https://www.fractalaudio.com/fm9-downloads/",
+        "https://manuals.line6.com/en/helix-stadium/live/effect-blocks"
+      ],
+      "qualification": "The project-added synchronized stereo External Right input is not a manufacturer hardware-bus mapping. The source manuals do not establish this route, its project parameter values, its DSP, or sound. Fractal MBC settings and Line 6 Sidechain are not copied; active model count and effect membership are unchanged.",
+      "status": "Implementation/docs commit b7f62515c4c6239a7120c0d53d068f3c42db29eb is verified on upstream main. Focused native and Windows processor tests, local prerecorded-guitar HeadlessChrome Play/capture, the MinGW Windows cross-build, isolated benchmark, and full `make -s test` pass (177/177 CTests, 13 fixture checks, 6 effect-descriptor checks, Chrome startup, and docs). The route remains project-authored and does not claim hardware bus, Fractal, or Line 6 algorithm/control/sound parity. Manual listening, physical Windows playback, installed hardware firmware, and sustained Android/Linux/Windows timing remain open."
+    },
     {
       "name": "Line 6 Helix Stadium XL FET Compressor synchronized detector route — project-authored FET Compressor sidechain",
       "date": "2026-12-12",
@@ -6986,20 +7040,20 @@
     }
   ],
   "previous_checkpoint": {
-    "name": "Line 6 Helix Stadium XL Optical Compressor synchronized detector route — project-authored Optical Compressor sidechain",
-    "date": "2026-12-12",
-    "category": "Dynamics",
-    "picker_index": 23,
-    "display_number": 24,
-    "status": "Implementation and documentation commit 371af77fdd0ce4003c8757a9352899ea3ad3ddeb is verified on origin/main at zero ahead/behind. Focused native, local Guitar-TECHS DI browser/WASM Play/capture, portable Windows processor/parser, MinGW build, CPU/memory checks, documentation, and research validation pass. The full `make -s test` run was 174/175 CTests; its only failure was the existing Poly Sustain deadline guard (8/20,000 misses). The follow-up Windows-host group had the same one CTest fail with 1/20,000 Poly Sustain misses while host load averaged 26.86; all five other host tests, including Optical Compressor, passed. Human listening, physical Windows playback, installed firmware, and sustained target-device timing remain open."
-  },
-  "current_checkpoint": {
     "name": "Line 6 Helix Stadium XL FET Compressor synchronized detector route — project-authored FET Compressor sidechain",
     "date": "2026-12-12",
     "category": "Dynamics",
     "picker_index": 24,
     "display_number": 25,
     "status": "Implementation and documentation commit 466bb25a9db99fc6f6f58d1a863d672df40976cc is verified on origin/main at zero ahead/behind. Focused native and portable Windows tests, HeadlessChrome local Guitar-TECHS DI Play/capture, MinGW cross-build, CPU/memory checks, and the full `make -s test` pass. The full suite passes documentation validation, 13 fixture checks, 6 descriptor checks, Chrome startup, and all 176 CTests. The browser verifies the active/silent-key response and exact stereo identity; no new DSP buffer, route-dependent memory, or fixed latency is added. Human listening, physical Windows playback, installed Stadium firmware, and sustained target-device timing remain open."
+  },
+  "current_checkpoint": {
+    "name": "Fractal FM9-family Multiband Compressor per-band External Right detector — project-authored",
+    "date": "2026-12-12",
+    "category": "Dynamics",
+    "picker_index": 45,
+    "display_number": 46,
+    "status": "Implementation/docs commit b7f62515c4c6239a7120c0d53d068f3c42db29eb is verified on upstream main. Focused native and Windows processor tests, local prerecorded-guitar HeadlessChrome Play/capture, the MinGW Windows cross-build, isolated benchmark, and full `make -s test` pass (177/177 CTests, 13 fixture checks, 6 effect-descriptor checks, Chrome startup, and docs). The route remains project-authored and does not claim hardware bus, Fractal, or Line 6 algorithm/control/sound parity. Manual listening, physical Windows playback, installed hardware firmware, and sustained Android/Linux/Windows timing remain open."
   },
   "next_research": [
     {
@@ -7292,6 +7346,62 @@
     }
   ],
   "active_goal_checkpoints": [
+    {
+      "name": "Fractal FM9-family Multiband Compressor per-band External Right detector — project-authored",
+      "date": "2026-12-12",
+      "device": "Fractal FM9 family MBC control reference; exact Mark II Turbo applicability and installed firmware are unknown. Line 6 Stadium documentation is category-level Dynamics Sidechain context only; no hardware routing is inferred.",
+      "feature": "Optional project-authored per-band synchronized External Right detector for existing Dynamics Multiband Compressor ID 45/display 46. Block Input remains default; effect membership and active model count are unchanged. Peak Limiter ID 95 remains program-driven.",
+      "category": "Dynamics",
+      "picker_index": 45,
+      "display_number": 46,
+      "documented_controls": "The November 2026 Fractal Audio Blocks Guide, printed p. 60, documents a three-band MBC, per-band Peak/RMS detector choices, and crossover/slope controls but no external detector source or hardware routing for this model. Fractal's common Dynamics sidechain-source examples are not published in the MBC section. The live Line 6 Stadium Effects manual lists a category-level Dynamics Sidechain concept, defaults it Off, and provides source examples, but does not establish a route for this project MBC. Exact FM9 Mark II Turbo applicability and installed firmware remain unknown.",
+      "project_controls": "A synchronized stereo input uses Left as program and Right only as the external key. The Right signal is split using the same low/mid/high crossover settings and slope, and each matching key band drives that band’s existing Peak or RMS detector. The key never enters the output. Block Input remains default; mono browser capture disables/falls back from External Right. The detector crossover states add 512 B of fixed native state per MBC instance even when Block Input is selected; no new audio buffer, callback allocation, or fixed algorithmic latency is added. This route does not select a manufacturer hardware bus or claim Line 6/Fractal parity.",
+      "verification": {
+        "native": "`make -s test-multiband-compressor` passes low/mid/high frequency-key selection, nonmatching-band isolation, stereo-linked output gain, key non-leakage, malformed-layout state preservation, finite-output, and zero-process-allocation tests.",
+        "browser": "`make -s web-test-multiband-compressor` passes in HeadlessChrome 151 using the existing local Guitar-TECHS stereo DI through the categorized Dynamics picker and normal Play/capture path. ID 45/display 46 reports active-key Left RMS 0.0005861 and silent-key 0.0045797; mono disables External Right, no audio buffer is added, and chain memory is 89,517,116 B for both captures. Active effect state is 2,244 B.",
+        "windows": "The focused portable WASAPI processor test passes CLI source parsing and rejection, stereo-only route selection, mono-capture rejection, shared-DSP parity, and zero callback allocations. It reports 2,248 B effect state, 7,048 B processor object, and reuses 512 B detector scratch. Physical Windows endpoint playback remains untested.",
+        "windows_cross_build": "`make -s windows-cross-build` passes the configured MinGW build, including the live WASAPI host, portable processor, offline renderer, and MBC benchmark.",
+        "performance": "AMD Ryzen 9 5950X Linux Release, 48 kHz stereo/128 frames (2.666667 ms deadline), 3,000 warm-up and 20,000 measured callbacks/profile. The later of two paired runs measured Block Input/External Right p50/p95/p99/p99.9/max at 0.3312/0.5606/0.6435/0.9109/15.2682% and 0.6045/0.9510/1.1246/1.5188/4.1420% in Manual mode; 0.6563/0.9611/1.1532/1.7614/6.2934% and 0.9968/1.4959/1.9936/3.4711/12.3648% in Auto transient mode. All four profiles had zero deadline misses and process allocations. A first same-day paired run measured manual Block/External p95 1.0969/1.3905% and Auto Block/External 1.3369/2.0003%; the spread and maxima include shared-host scheduling variation. These are not target-device CPU estimates.",
+        "memory_latency": "Native effect state is 2,248 B (+512 B versus the prior 1,736 B MBC implementation); active browser/WASM effect state is 2,244 B (+512 B versus prior). The extra crossover states are fixed per instance, not route-allocated. No extra audio buffers, process allocations, or fixed algorithmic latency are added. Browser whole-chain memory is 89,517,116 B; Windows reuses its existing 512 B detector scratch. These host/whole-chain values are not additional per-effect state.",
+        "documentation": "`EFFECTS_MATRIX.md`, `FLAGSHIP_EFFECT_COMPARISON.md`, `LATENCY_AND_QUALITY.md`, and `IMPLEMENTATION_CHECKLIST.md` record the project-only route, source limits, resource use, and manual checks. `make -s test-docs` passes with 330 source requirements/353 tracked rows; full `make -s test` passes docs, 13 fixture checks, 6 descriptor checks, Chrome startup, and 177/177 CTests. `make -s research-verify`, JSON validation, and `git diff --check` are run with the ledger follow-up."
+      },
+      "remaining": [
+        "The checked Fractal MBC guide does not specify an external detector source or routing; no vendor route is claimed.",
+        "Exact FM9 Mark II Turbo applicability and installed hardware firmware remain unknown.",
+        "Human listening, physical Windows endpoint playback, and sustained Android/Linux/Windows target-device timing remain manual."
+      ],
+      "official_sources": [
+        {
+          "title": "Fractal Audio Systems Blocks Guide",
+          "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
+          "revision": "November 2026, printed p. 60; MBC control roles and spans only, without model-specific external detector source/routing or separate Mark II Turbo firmware applicability."
+        },
+        {
+          "title": "FM9 downloads",
+          "url": "https://www.fractalaudio.com/fm9-downloads/",
+          "revision": "v12.0 notes list FM9 Original/Turbo; separate Mark II Turbo applicability and installed device firmware remain unknown."
+        },
+        {
+          "title": "Helix Stadium Effects manual",
+          "url": "https://manuals.line6.com/en/helix-stadium/live/effect-blocks",
+          "revision": "Live selector checked 2026-12-12; category-level Dynamics Sidechain context only, not an MBC-specific route or manufacturer bus mapping."
+        }
+      ],
+      "official_source": {
+        "urls": [
+          "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
+          "https://www.fractalaudio.com/fm9-downloads/",
+          "https://manuals.line6.com/en/helix-stadium/live/effect-blocks"
+        ]
+      },
+      "source_urls": [
+        "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
+        "https://www.fractalaudio.com/fm9-downloads/",
+        "https://manuals.line6.com/en/helix-stadium/live/effect-blocks"
+      ],
+      "qualification": "The project-added synchronized stereo External Right input is not a manufacturer hardware-bus mapping. The source manuals do not establish this route, its project parameter values, its DSP, or sound. Fractal MBC settings and Line 6 Sidechain are not copied; active model count and effect membership are unchanged.",
+      "status": "Implementation/docs commit b7f62515c4c6239a7120c0d53d068f3c42db29eb is verified on upstream main. Focused native and Windows processor tests, local prerecorded-guitar HeadlessChrome Play/capture, the MinGW Windows cross-build, isolated benchmark, and full `make -s test` pass (177/177 CTests, 13 fixture checks, 6 effect-descriptor checks, Chrome startup, and docs). The route remains project-authored and does not claim hardware bus, Fractal, or Line 6 algorithm/control/sound parity. Manual listening, physical Windows playback, installed hardware firmware, and sustained Android/Linux/Windows timing remain open."
+    },
     {
       "name": "Line 6 Helix Stadium XL FET Compressor synchronized detector route — project-authored FET Compressor sidechain",
       "date": "2026-12-12",
@@ -10593,8 +10703,8 @@
   ],
   "capability_audit_cursor": {
     "task": "Flagship effects implementation and capability audit",
-    "next_device": "Line 6 Helix Stadium XL",
-    "next_feature": "Audit whether Multiband Compressor ID 45 can safely accept a synchronized external detector per band. Preserve its existing band/crossover signal semantics and measure state, buffers, CPU, allocations, and latency before adding any route. Keep Peak Limiter ID 95 program-driven so external silence cannot bypass output protection. Do not claim Line 6 model, routing, DSP, settings, or sound parity.",
-    "qualification": "Audit each detector's signal semantics separately. Keep Block Input default; separate synchronized project stereo from manufacturer hardware buses; measure CPU, memory, latency, and allocations. Preserve independent expression-volume, footswitch-display, general-research, and manual-check queues."
+    "next_device": "Six-model flagship effect coverage",
+    "next_feature": "Reconcile the six-model flagship comparison and EFFECTS_MATRIX.md by effect category against exact-model manufacturer documentation; choose the next source-backed, non-manual control or effect gap for implementation. Preserve current model membership and independent expression-volume, footswitch-display, general-research, and manual-check queues.",
+    "qualification": "Do not infer vendor settings, DSP, source routing, latency, or sound parity. Preserve exact model/firmware unknowns and independent expression-volume, footswitch-display, general-research, and manual-check queues."
   }
 }
