@@ -79,8 +79,8 @@ CHECKLIST_SECTION = r'''
 - [x] `make -s web-test-spring-reverb` passes native tests, the browser/WASM build, local prerecorded Guitar-TECHS DI Play, Reverb ID 31/display 32, serialized 0 dB default, tone response, and browser/native chain comparison.
 - [x] `make -s test-windows-host` passes the Windows live-host parser/callback tests, including tone bounds, matching-effect selection, finite output, memory reporting, response, neutral output, and zero callback allocations. `make -s windows-cross-build` links all 101 MinGW targets including the live host.
 - [x] `make -s bench-spring-reverb-wet-tone` measures 0 dB / −12 dB / +12 dB p95 at 0.936% / 0.763% / 1.078% of a 2.6667 ms callback deadline; all profiles have zero deadline misses and process allocations. Native state is 51,828 B (+32 B), active WASM state 51,652 B (+28 B), and fixed latency/storage are unchanged. These are single-run desktop processor timings, not Fender DSP or target-device estimates.
-- [ ] Run final documentation/research/JSON/whitespace verification and inspect the complete staged diff.
-- [ ] Publish implementation and ledger commits to verified upstream `main`, then confirm zero ahead/behind.
+- [x] Run final `make -s test-docs` (330 source requirements / 353 tracked rows), `make -s research-verify` (203 completed / 19 queued), `jq empty research-state.json`, the Fender document verifier, and whitespace checks; inspect the complete scoped diff.
+- [x] Publish implementation commit `e244ce7` and the research-ledger checkpoint to verified upstream `main`; a fresh fetch confirmed zero ahead/behind.
 - [ ] Human listening, physical Tone Master Pro comparison, current Guide H/control applicability, installed firmware, physical Windows endpoint playback, and sustained Android/Linux/Windows target-device timing remain manual or unknown.
 '''
 
