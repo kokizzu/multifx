@@ -4833,3 +4833,29 @@ cannot occur. The existing base Load Slot route still uses its earlier
 whole-file copy path; bounded base-slot transfer remains an implementation
 follow-up. Physical Windows playback, target-device timing, and human listening
 remain manual.
+
+## XR1-inspired Phrase Looper bounded browser base-slot import — 2026-12-13
+
+This is a project-authored storage/control-path change, not a new DSP effect. It adds
+no algorithmic latency or DSP load. The browser validates the IEEE float WAV in a
+view over the transferred file, then the AudioWorklet copies at most 1,024 samples
+(4 KiB) per process callback into a temporary WASM scratch buffer. Once complete, it
+uses the existing stopped-loop load operation to commit the samples. Play and other
+loop edits are rejected while the import is pending. The Windows host and native
+slot-loading paths were not changed; their existing file preparation remains before
+playback.
+
+`make -s web-test-phrase-looper` passes with the prerecorded Guitar-TECHS DI in
+HeadlessChrome 151. For the maximum 192,000-frame stereo file at 48 kHz with
+128-frame callbacks, import completed 375 chunks in 997.855 ms. Peak live payload
+was 3,072,044 B: the transferred 1,536,044 B WAV plus 1,536,000 B WASM scratch.
+The fixed browser Phrase Looper memory remained 3,072,216 B. The test confirmed Play
+was rejected while import was pending, then verified post-load guitar playback.
+
+The latest run reported 6 ms total chunk-copy/commit time, 1 ms maximum chunk copy,
+1 ms final commit, and 37.5% of the 2.667 ms callback budget for both the maximum
+chunk and the whole callback. All browser timing uses a 1 ms fallback timer, so these
+figures are coarse and do not establish deadline margin or glitch-free physical
+playback. `transientBufferBytes` counts the WAV and explicit scratch payload only;
+WebAssembly linear-memory high-water growth/retention after `_free` was not measured.
+Physical listening and Android/Linux/Windows target-device timing remain manual.

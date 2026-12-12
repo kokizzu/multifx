@@ -224,7 +224,7 @@ audio callback. The Windows CLI accepts `--phrase-looper-load-slot 1..8`, up to
 four repeated, distinct `--phrase-looper-layer-slot 1..8` options,
 `--phrase-looper-save-slot 1..8`, and `--phrase-looper-slot-directory PATH`;
 save occurs after the backend stops. The browser provides Save Slot, Load Slot,
-Stage Layer, and Remove Layer controls backed by IndexedDB. Browser staging
+Stage Layer, and Remove Layer controls backed by IndexedDB. Base Load Slot also transfers the original WAV without a second decoded sample-data buffer and copies at most 1,024 samples per AudioWorklet callback. For the maximum 192,000-frame stereo file, the transferred 1,536,044 B WAV and 1,536,000 B WASM scratch total 3,072,044 B of live payload; fixed browser looper memory remains 3,072,216 B. HeadlessChrome 151 completed 375 callbacks in 997.855 ms. The latest millisecond-fallback reading reported 37.5% maximum full-callback budget share (37.5% for both the largest chunk and final commit), with 6 ms summed copy/commit time. These coarse readings do not prove physical device glitch-free playback. The Load Slot status reports chunk count, maximum callback share, and timer resolution. Browser layer staging
 transfers the WAV buffer without making a second decoded sample array and copies
 at most 1,024 samples (4 KiB) on each AudioWorklet callback. One full-size
 stereo layer adds 1,536,000 sample bytes; four add 6,144,000 sample bytes, in
