@@ -4,57 +4,116 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "fc58cfeb2a012c0773a0d78bde19de89a4b40a3e",
+  "previous_checkpoint_commit": "56367dff4067d66c82ee33cef0fc9872c7b756f3",
   "latest_audit": {
-    "name": "Line 6 Helix Stadium XL Gate/Expander synchronized detector route — project-authored Gate/Expander sidechain",
+    "name": "Line 6 Helix Stadium XL Pedal Compressor synchronized detector route — project-authored Pedal Compressor sidechain",
     "date": "2026-12-12",
-    "device": "Line 6 Helix Stadium XL category-level comparison; TabletFX Gate/Expander remains a project-authored Fractal-informed effect; installed Stadium firmware is unknown.",
-    "feature": "Optional project-authored synchronized external detector route for the existing Gate/Expander at Dynamics picker ID 158/display 159. Block Input remains default; no picker row or active model count change.",
+    "device": "Line 6 Helix Stadium XL category-level Dynamics Sidechain comparison; Pedal Compressor is generic and project-authored; installed Stadium firmware is unknown.",
+    "feature": "Optional project-authored synchronized External Right detector route for existing Pedal Compressor at Dynamics picker ID 5/display 6. Block Input remains the default; no new picker row or active-model count change.",
     "category": "Dynamics",
-    "picker_index": 158,
-    "display_number": 159,
-    "documented_controls": "The live Stadium Effects manual selector identifies v1.4 Rev D / v1.3 Rev B / v1.2 and describes a shared Sidechain control for all Dynamics models except Feedbacker. Off/default uses the block input; Instrument, Mic, Return, USB, and S/PDIF are examples, not a complete source list. The manual does not publish Gate/Expander-specific ranges or routing. The November 2026 Fractal Blocks Guide, printed p. 52, documents Classic/Modern Gate/Expander control roles, including detector type and cuts, but no numeric bounds/defaults, DSP, or latency. Neither source establishes the exact project effect's settings or hardware-bus mapping.",
-    "project_controls": "Block Input remains the default and preserves the existing Left + Right/Left/Right in-block selector. Optional External Right requires one synchronized stereo stream: Left is mono program audio, Right is the mono detector, and processed program is duplicated to stereo. The external detector uses the same project-selected Peak/RMS mode, detector cuts, envelope, and gain path with separate low/high-cut state. Browser and Windows use existing preallocated detector scratch; Windows rejects mono capture. This does not select Stadium hardware inputs or claim Line 6/Fractal settings, routing, algorithms, DSP, or sound parity.",
+    "picker_index": 5,
+    "display_number": 6,
+    "documented_controls": "The current live Stadium Effects manual selector shows v1.4 Rev D / v1.3 Rev B / v1.2. Its shared Dynamics Sidechain description excludes Feedbacker, defaults Off to the block input, and gives Instrument, Mic, Return, USB, and S/PDIF as examples. The manual does not publish a complete source selector, numeric ranges, or a model-specific mapping for this project's generic Pedal Compressor. Hardware v1.4.2 release notes dated 2026-10-27 contain no Sidechain-specific entry; installed device firmware is unknown.",
+    "project_controls": "The existing project-authored generic compressor retains Sensitivity 0.45, Sustain 0.45, Attack 0.25, Level 0 dB, linked peak detection, and Block Input default. Optional External Right consumes one synchronized stereo stream: Left is mono program audio, Right is the mono detector, and processed program is copied to both output channels. The external detector replaces only the existing detector source. Frames/layout are validated before audio or envelope state changes; non-finite/extreme values are sanitized. Browser/WASM and Windows use preallocated detector scratch; Windows rejects mono capture. This does not select Stadium hardware buses or claim product/model parity.",
     "verification": {
-      "native": "`make -s test-gate-expander` passes the focused native CTest. Coverage includes external-detector opening/closing, linked stereo program output, frame-layout rejection without audio/state mutation, and zero process allocations.",
-      "full_suite": "`make -s test` passes all 173 CTests, 13 fixture-safety checks, six descriptor-manifest checks, the Chrome startup check, and documentation validation. The full suite completed with 173/173 CTests passing.",
-      "browser": "`make -s web-test-gate-expander` passes the WASM build and HeadlessChrome 151 Play/capture on the existing local stereo Guitar-TECHS DI. RMS was 5.62e-9 for Block Input, 3.55e-4 for active External Right, and 2.40e-5 for a silent external detector; maximum left/right error was 0. Active WASM effect state is 140 B, the whole active chain reported 89,516,744 B (not incremental feature memory), and no audio buffer was added.",
-      "windows": "`make -s test-windows-host` passes the focused portable WASAPI tests for parser, selected effect, stereo-only routing, block-input equivalence, external detector response, and zero callback allocations. Gate/Expander state is 160 B, the whole processor object is 6,928 B, and the existing 512 B detector scratch is reused. External Right p95 is 1.540 microseconds / 2,666.667 microseconds = 0.05775% of the deadline, with 0/16,000 deadline misses. Physical Windows playback was not run.",
-      "windows_cross_build": "`make -s windows-cross-build` passes the MinGW Windows core, offline app, and WASAPI live-host build.",
-      "performance": "Two native Release runs used an AMD Ryzen 9 5950X at 48 kHz stereo/128 frames (2.6667 ms deadline), with 3,000 warm-up and 20,000 measured calls per profile. Block Input p50/p95/p99/p99.9/max was 0.1350/0.1373/0.1407/0.5667/1.5282% and 0.0611/0.0612/0.1054/0.2561/1.0635%. External Right, including its preallocated L/R split, was 0.1061/0.1088/0.1140/0.5002/1.1963% and 0.0521/0.0529/0.0866/0.2779/0.6806%. Both profiles had 0/20,000 deadline misses and zero processing allocations. Host scheduling varied between runs; detector channel counts differ, so the difference is not a stable marginal-cost estimate. These are callback-budget shares, not device or manufacturer DSP percentages.",
-      "memory_latency": "Native effect state is 160 B (+16 B separate external filter state versus the prior 144 B); active WASM effect state is 140 B (+16 B versus 124 B). The route adds no fixed latency, callback allocation, or audio buffer. Browser reuses 32,768 B detector scratch; Windows reuses 512 B scratch. The entire browser chain size is reported separately and is not incremental effect memory.",
-      "documentation": "`brand/FRACTAL.md`, `brand/LINE6.md`, `FLAGSHIP_EFFECT_COMPARISON.md`, `EFFECTS_MATRIX.md`, `LATENCY_AND_QUALITY.md`, `IMPLEMENTATION_CHECKLIST.md`, and `research-state.json` record source revisions, the route, resource measurements, qualifications, and remaining manual checks. `make -s test-docs`, `make -s research-verify`, descriptor verification, and `git diff --check` pass."
+      "native": "`make -s test-pedal-compressor` passes. Tests cover active versus silent key response, linked stereo gain, unchanged Block Input behavior, invalid-frame rejection without state/audio mutation, and zero process allocations.",
+      "full_suite": "`make -s test` ran 13 fixture-safety tests, six descriptor tests, Chrome startup, documentation validation, and 174 CTests. 173/174 CTests passed; only the existing `tabletfx_wasapi_live_effect_processor_tests` Poly Sustain callback benchmark failed, with 5/20,000 deadline misses. At the post-run inspection the 32-logical-CPU host load average was 30.64; Ollama was using about 1,581% CPU and FFmpeg about 206%. The Pedal Compressor CTest passed. A separate `make -s test-windows-host` run passed 5/5 tests.",
+      "browser": "`make -s web-test-pedal-compressor-sidechain` passes after rebuilding WASM. HeadlessChrome 151.0.0.0 played/captured 48,000 stereo frames at 48 kHz from the existing local Guitar-TECHS DI fixture. It verified Dynamics ID 5, Block Input default, mono UI disable/fallback, active-versus-silent Right detector response (Left RMS 0.0018877865 / 0.0058059869), exact External L/R identity, 68 B active effect state, 89,516,604 B active chain memory in both detector modes (0 B route delta), no DSP audio buffer addition, and zero added latency frames. Two WebAudio fixture buffers are not DSP route buffers. The report disclaims Line 6 routing, controls, DSP, and sound parity.",
+      "windows": "`make -s test-windows-pedal-compressor-sidechain` and `make -s test-windows-host` pass. The parser/runtime test checks Block Input default, external response, silent detector, linked stereo output, mono rejection, and zero callback allocations. The Linux-hosted portable Windows processor uses 72 B effect state, a 6,928 B processor object, and reuses the existing 512 B detector scratch. Three runs measured External Right p95 3.900–8.430 microseconds / 2,666.667 microseconds = 0.14625–0.31613% of the callback budget; all had 0/16,000 deadline misses and zero allocations. Scheduling variance was substantial. No physical Windows endpoint was used.",
+      "windows_cross_build": "`make -s windows-cross-build` passes and builds the MinGW Windows core, offline renderer, WASAPI processor, and live host.",
+      "performance": "Two Linux Release benchmark pairs used an AMD Ryzen 9 5950X at 48 kHz stereo/128 frames (2.666667 ms deadline), 3,000 warm-up and 20,000 measured callbacks per profile. Block Input p50/p95/p99/p99.9/max was 0.095625/0.138750/0.147000/0.435413/0.681000% and 0.099375/0.141375/0.153000/0.466913/1.597538%. External Right, including preallocated stereo splitting, was 0.105750/0.261038/0.303375/0.564413/2.660700% and 0.186375/0.273413/0.312413/0.601538/9.289388%. All four profiles had zero callback-deadline misses. The p95 values are scheduling-sensitive callback-budget shares, not stable marginal CPU, hardware DSP, or device guarantees.",
+      "memory_latency": "Pedal Compressor state is 72 B native / 68 B active WASM. The route adds no effect-owned state, audio buffer, process allocation, or fixed sample latency. Browser active-chain total is 89,516,604 B, including all processors and the existing 32,768 B detector scratch; the route-specific delta between active and silent External Right was 0 B. Windows reuses its existing 512 B detector scratch; the processor object remains 6,928 B.",
+      "documentation": "`README.md`, `brand/LINE6.md`, `FLAGSHIP_EFFECT_COMPARISON.md`, `EFFECTS_MATRIX.md`, `LATENCY_AND_QUALITY.md`, and `IMPLEMENTATION_CHECKLIST.md` record the source revision, project-only route, measurements, limitations, and open manual checks. `make -s test-docs` verifies 330 source requirements / 353 tracked rows; `make -s research-verify` passes before ledger application. `make -s brand-sort-test` and `make -s comparison-verify` were checked and do not exist in the Makefiles."
     },
     "remaining": [
-      "The full Stadium Sidechain source list, numeric ranges, model-specific detector semantics, and mapping to separate hardware inputs are unpublished; installed firmware is unknown.",
-      "The route is a TabletFX synchronized stereo convention, not a Stadium hardware selector or an exact Fractal Sidechain Source implementation.",
-      "Human listening, physical Stadium comparison, Windows endpoint playback, and sustained Android/Linux/Windows device timing remain manual.",
-      "Other project Dynamics compressors and limiter have not yet received this external detector route; audit them individually before implementation."
+      "The complete Stadium Sidechain selector, numeric ranges, model-specific behavior, external-source synchronization details, and hardware-bus mapping remain unpublished; installed firmware is unknown.",
+      "This project's synchronized stereo channel convention does not claim Stadium hardware routing, a named Line 6 algorithm, DSP, settings, or sound parity.",
+      "Optical Compressor ID 23 and FET Compressor ID 24 remain to implement; Multiband Compressor ID 45 needs a separately measured per-band detector route. Peak Limiter ID 95 remains program-driven to preserve output safety.",
+      "Human listening, physical Windows playback, Stadium comparison, and sustained Android/Linux/Windows-device timing remain manual."
+    ],
+    "official_sources": [
+      {
+        "title": "Helix Stadium Effects manual",
+        "url": "https://manuals.line6.com/en/helix-stadium/live/effect-blocks",
+        "revision": "Live selector shows v1.4 Rev D / v1.3 Rev B / v1.2; checked 2026-12-12. Shared Dynamics Sidechain defaults Off and excludes Feedbacker; source examples are not a complete selector or model-specific routing table."
+      },
+      {
+        "title": "Helix Stadium 1.4 release notes",
+        "url": "https://kb.line6.com/helix-stadium-1-4-release-notes",
+        "revision": "Hardware v1.4.2 dated 2026-10-27; no Sidechain-specific entry. Installed device firmware is unknown."
+      }
     ],
     "official_source": {
       "urls": [
         "https://manuals.line6.com/en/helix-stadium/live/effect-blocks",
-        "https://line6.com/helix-stadium-models/",
-        "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
         "https://kb.line6.com/helix-stadium-1-4-release-notes"
       ]
     },
     "source_urls": [
       "https://manuals.line6.com/en/helix-stadium/live/effect-blocks",
-      "https://line6.com/helix-stadium-models/",
-      "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
       "https://kb.line6.com/helix-stadium-1-4-release-notes"
     ],
-    "qualification": "Line 6 documents only a category-level Sidechain concept and example sources. The project route is a synchronized stereo-channel convention, not Stadium hardware routing or verified per-model behavior. The Fractal Guide supplies family-level control roles, not exact FM9 Mark II Turbo firmware behavior. Keep all project controls and measurements separate from vendor settings, algorithms, DSP, latency, and sound parity. Existing effect membership and active model counts are unchanged.",
-    "status": "Implementation commit fc58cfeb2a012c0773a0d78bde19de89a4b40a3e is verified on origin/main at zero ahead/behind. The full 173-CTest suite, focused local Guitar-TECHS DI browser/WASM Play/capture, portable Windows host tests, MinGW build, documentation checks, and research verification pass. Physical device, firmware, and listening checks remain open."
+    "qualification": "Line 6's manual supports only a category-level Dynamics Sidechain concept, default, exclusions, and example sources. It does not identify TabletFX's generic Pedal Compressor as a Stadium model or specify this route's control values, selector mappings, DSP, latency, or sound. The project feature keeps its existing detector behavior and default, uses one synchronized stereo stream, and changes no effect membership or active-model count.",
+    "status": "Implementation and documentation commit 56367dff4067d66c82ee33cef0fc9872c7b756f3 is verified on origin/main at zero ahead/behind. The focused native and browser/WASM Guitar-TECHS DI Play tests, Windows processor/host tests, MinGW build, documentation checks, and research verification pass. The full suite ran 173/174 CTests: its only failure was the existing Poly Sustain deadline benchmark under heavy shared-host load (5/20,000 misses); the feature-specific and isolated Windows-host tests pass. Manual listening, hardware, firmware, and device-timing checks remain open."
   },
   "continuation_cursor": {
     "task": "Flagship effects implementation and capability audit",
     "next_device": "Line 6 Helix Stadium XL",
-    "next_feature": "Audit the remaining project Dynamics compressors and limiter for safe external-detector support. Start with Pedal Compressor ID 5; preserve its existing detector behavior and Block Input default, and add a synchronized stereo route only where the effect's detector semantics are explicit. Do not infer Stadium hardware-bus mapping, settings, DSP, or sound parity.",
-    "qualification": "Audit exact model/source evidence and detector behavior individually. Preserve the Block Input default and existing controls, keep project routes distinct from hardware source selection, measure CPU/memory/latency/allocations, and retain the independent expression-volume, footswitch-display, and general research queues plus manual checks."
+    "next_feature": "Continue the existing Dynamics detector-route audit. Implement Optical Compressor ID 23 next, then FET Compressor ID 24 and Multiband Compressor ID 45 only after their source and detector semantics are checked; keep Block Input default on each. The source audit supports reusing Optical's existing RMS envelope and FET's linked-peak envelope. Multiband requires a per-band key split using the same crossover and separate filter state. Keep Peak Limiter ID 95 program-driven so external silence cannot bypass its output safety ceiling. Do not claim Line 6 model, routing, DSP, settings, or sound parity.",
+    "qualification": "Audit detector signal semantics and exact source evidence per existing effect. Preserve Block Input default, separate the synchronized project stereo convention from manufacturer hardware buses, measure CPU/memory/latency/allocations, and preserve independent expression-volume, footswitch-display, general-research, and manual-check queues."
   },
   "completed_checkpoints": [
+    {
+      "name": "Line 6 Helix Stadium XL Pedal Compressor synchronized detector route — project-authored Pedal Compressor sidechain",
+      "date": "2026-12-12",
+      "device": "Line 6 Helix Stadium XL category-level Dynamics Sidechain comparison; Pedal Compressor is generic and project-authored; installed Stadium firmware is unknown.",
+      "feature": "Optional project-authored synchronized External Right detector route for existing Pedal Compressor at Dynamics picker ID 5/display 6. Block Input remains the default; no new picker row or active-model count change.",
+      "category": "Dynamics",
+      "picker_index": 5,
+      "display_number": 6,
+      "documented_controls": "The current live Stadium Effects manual selector shows v1.4 Rev D / v1.3 Rev B / v1.2. Its shared Dynamics Sidechain description excludes Feedbacker, defaults Off to the block input, and gives Instrument, Mic, Return, USB, and S/PDIF as examples. The manual does not publish a complete source selector, numeric ranges, or a model-specific mapping for this project's generic Pedal Compressor. Hardware v1.4.2 release notes dated 2026-10-27 contain no Sidechain-specific entry; installed device firmware is unknown.",
+      "project_controls": "The existing project-authored generic compressor retains Sensitivity 0.45, Sustain 0.45, Attack 0.25, Level 0 dB, linked peak detection, and Block Input default. Optional External Right consumes one synchronized stereo stream: Left is mono program audio, Right is the mono detector, and processed program is copied to both output channels. The external detector replaces only the existing detector source. Frames/layout are validated before audio or envelope state changes; non-finite/extreme values are sanitized. Browser/WASM and Windows use preallocated detector scratch; Windows rejects mono capture. This does not select Stadium hardware buses or claim product/model parity.",
+      "verification": {
+        "native": "`make -s test-pedal-compressor` passes. Tests cover active versus silent key response, linked stereo gain, unchanged Block Input behavior, invalid-frame rejection without state/audio mutation, and zero process allocations.",
+        "full_suite": "`make -s test` ran 13 fixture-safety tests, six descriptor tests, Chrome startup, documentation validation, and 174 CTests. 173/174 CTests passed; only the existing `tabletfx_wasapi_live_effect_processor_tests` Poly Sustain callback benchmark failed, with 5/20,000 deadline misses. At the post-run inspection the 32-logical-CPU host load average was 30.64; Ollama was using about 1,581% CPU and FFmpeg about 206%. The Pedal Compressor CTest passed. A separate `make -s test-windows-host` run passed 5/5 tests.",
+        "browser": "`make -s web-test-pedal-compressor-sidechain` passes after rebuilding WASM. HeadlessChrome 151.0.0.0 played/captured 48,000 stereo frames at 48 kHz from the existing local Guitar-TECHS DI fixture. It verified Dynamics ID 5, Block Input default, mono UI disable/fallback, active-versus-silent Right detector response (Left RMS 0.0018877865 / 0.0058059869), exact External L/R identity, 68 B active effect state, 89,516,604 B active chain memory in both detector modes (0 B route delta), no DSP audio buffer addition, and zero added latency frames. Two WebAudio fixture buffers are not DSP route buffers. The report disclaims Line 6 routing, controls, DSP, and sound parity.",
+        "windows": "`make -s test-windows-pedal-compressor-sidechain` and `make -s test-windows-host` pass. The parser/runtime test checks Block Input default, external response, silent detector, linked stereo output, mono rejection, and zero callback allocations. The Linux-hosted portable Windows processor uses 72 B effect state, a 6,928 B processor object, and reuses the existing 512 B detector scratch. Three runs measured External Right p95 3.900–8.430 microseconds / 2,666.667 microseconds = 0.14625–0.31613% of the callback budget; all had 0/16,000 deadline misses and zero allocations. Scheduling variance was substantial. No physical Windows endpoint was used.",
+        "windows_cross_build": "`make -s windows-cross-build` passes and builds the MinGW Windows core, offline renderer, WASAPI processor, and live host.",
+        "performance": "Two Linux Release benchmark pairs used an AMD Ryzen 9 5950X at 48 kHz stereo/128 frames (2.666667 ms deadline), 3,000 warm-up and 20,000 measured callbacks per profile. Block Input p50/p95/p99/p99.9/max was 0.095625/0.138750/0.147000/0.435413/0.681000% and 0.099375/0.141375/0.153000/0.466913/1.597538%. External Right, including preallocated stereo splitting, was 0.105750/0.261038/0.303375/0.564413/2.660700% and 0.186375/0.273413/0.312413/0.601538/9.289388%. All four profiles had zero callback-deadline misses. The p95 values are scheduling-sensitive callback-budget shares, not stable marginal CPU, hardware DSP, or device guarantees.",
+        "memory_latency": "Pedal Compressor state is 72 B native / 68 B active WASM. The route adds no effect-owned state, audio buffer, process allocation, or fixed sample latency. Browser active-chain total is 89,516,604 B, including all processors and the existing 32,768 B detector scratch; the route-specific delta between active and silent External Right was 0 B. Windows reuses its existing 512 B detector scratch; the processor object remains 6,928 B.",
+        "documentation": "`README.md`, `brand/LINE6.md`, `FLAGSHIP_EFFECT_COMPARISON.md`, `EFFECTS_MATRIX.md`, `LATENCY_AND_QUALITY.md`, and `IMPLEMENTATION_CHECKLIST.md` record the source revision, project-only route, measurements, limitations, and open manual checks. `make -s test-docs` verifies 330 source requirements / 353 tracked rows; `make -s research-verify` passes before ledger application. `make -s brand-sort-test` and `make -s comparison-verify` were checked and do not exist in the Makefiles."
+      },
+      "remaining": [
+        "The complete Stadium Sidechain selector, numeric ranges, model-specific behavior, external-source synchronization details, and hardware-bus mapping remain unpublished; installed firmware is unknown.",
+        "This project's synchronized stereo channel convention does not claim Stadium hardware routing, a named Line 6 algorithm, DSP, settings, or sound parity.",
+        "Optical Compressor ID 23 and FET Compressor ID 24 remain to implement; Multiband Compressor ID 45 needs a separately measured per-band detector route. Peak Limiter ID 95 remains program-driven to preserve output safety.",
+        "Human listening, physical Windows playback, Stadium comparison, and sustained Android/Linux/Windows-device timing remain manual."
+      ],
+      "official_sources": [
+        {
+          "title": "Helix Stadium Effects manual",
+          "url": "https://manuals.line6.com/en/helix-stadium/live/effect-blocks",
+          "revision": "Live selector shows v1.4 Rev D / v1.3 Rev B / v1.2; checked 2026-12-12. Shared Dynamics Sidechain defaults Off and excludes Feedbacker; source examples are not a complete selector or model-specific routing table."
+        },
+        {
+          "title": "Helix Stadium 1.4 release notes",
+          "url": "https://kb.line6.com/helix-stadium-1-4-release-notes",
+          "revision": "Hardware v1.4.2 dated 2026-10-27; no Sidechain-specific entry. Installed device firmware is unknown."
+        }
+      ],
+      "official_source": {
+        "urls": [
+          "https://manuals.line6.com/en/helix-stadium/live/effect-blocks",
+          "https://kb.line6.com/helix-stadium-1-4-release-notes"
+        ]
+      },
+      "source_urls": [
+        "https://manuals.line6.com/en/helix-stadium/live/effect-blocks",
+        "https://kb.line6.com/helix-stadium-1-4-release-notes"
+      ],
+      "qualification": "Line 6's manual supports only a category-level Dynamics Sidechain concept, default, exclusions, and example sources. It does not identify TabletFX's generic Pedal Compressor as a Stadium model or specify this route's control values, selector mappings, DSP, latency, or sound. The project feature keeps its existing detector behavior and default, uses one synchronized stereo stream, and changes no effect membership or active-model count.",
+      "status": "Implementation and documentation commit 56367dff4067d66c82ee33cef0fc9872c7b756f3 is verified on origin/main at zero ahead/behind. The focused native and browser/WASM Guitar-TECHS DI Play tests, Windows processor/host tests, MinGW build, documentation checks, and research verification pass. The full suite ran 173/174 CTests: its only failure was the existing Poly Sustain deadline benchmark under heavy shared-host load (5/20,000 misses); the feature-specific and isolated Windows-host tests pass. Manual listening, hardware, firmware, and device-timing checks remain open."
+    },
     {
       "name": "Line 6 Helix Stadium XL Gate/Expander synchronized detector route — project-authored Gate/Expander sidechain",
       "date": "2026-12-12",
@@ -6811,20 +6870,20 @@
     }
   ],
   "previous_checkpoint": {
-    "name": "Line 6 Helix Stadium XL Noise Gate synchronized detector route — project-authored Noise Gate sidechain",
-    "date": "2026-12-12",
-    "category": "Dynamics",
-    "picker_index": 4,
-    "display_number": 5,
-    "status": "Implementation and documentation commit e1546d9b3ba018a96ca618a2c94568c9b9dfdc75 is verified on origin/main at zero ahead/behind. Focused native, browser/WASM local-DI, portable Windows processor, MinGW, documentation, and research checks pass. The full suite reached 172/173; an existing Poly Sustain deadline benchmark failed under heavy shared-host load. Physical and listening checks remain open."
-  },
-  "current_checkpoint": {
     "name": "Line 6 Helix Stadium XL Gate/Expander synchronized detector route — project-authored Gate/Expander sidechain",
     "date": "2026-12-12",
     "category": "Dynamics",
     "picker_index": 158,
     "display_number": 159,
     "status": "Implementation commit fc58cfeb2a012c0773a0d78bde19de89a4b40a3e is verified on origin/main at zero ahead/behind. The full 173-CTest suite, focused local Guitar-TECHS DI browser/WASM Play/capture, portable Windows host tests, MinGW build, documentation checks, and research verification pass. Physical device, firmware, and listening checks remain open."
+  },
+  "current_checkpoint": {
+    "name": "Line 6 Helix Stadium XL Pedal Compressor synchronized detector route — project-authored Pedal Compressor sidechain",
+    "date": "2026-12-12",
+    "category": "Dynamics",
+    "picker_index": 5,
+    "display_number": 6,
+    "status": "Implementation and documentation commit 56367dff4067d66c82ee33cef0fc9872c7b756f3 is verified on origin/main at zero ahead/behind. The focused native and browser/WASM Guitar-TECHS DI Play tests, Windows processor/host tests, MinGW build, documentation checks, and research verification pass. The full suite ran 173/174 CTests: its only failure was the existing Poly Sustain deadline benchmark under heavy shared-host load (5/20,000 misses); the feature-specific and isolated Windows-host tests pass. Manual listening, hardware, firmware, and device-timing checks remain open."
   },
   "next_research": [
     {
@@ -7117,6 +7176,57 @@
     }
   ],
   "active_goal_checkpoints": [
+    {
+      "name": "Line 6 Helix Stadium XL Pedal Compressor synchronized detector route — project-authored Pedal Compressor sidechain",
+      "date": "2026-12-12",
+      "device": "Line 6 Helix Stadium XL category-level Dynamics Sidechain comparison; Pedal Compressor is generic and project-authored; installed Stadium firmware is unknown.",
+      "feature": "Optional project-authored synchronized External Right detector route for existing Pedal Compressor at Dynamics picker ID 5/display 6. Block Input remains the default; no new picker row or active-model count change.",
+      "category": "Dynamics",
+      "picker_index": 5,
+      "display_number": 6,
+      "documented_controls": "The current live Stadium Effects manual selector shows v1.4 Rev D / v1.3 Rev B / v1.2. Its shared Dynamics Sidechain description excludes Feedbacker, defaults Off to the block input, and gives Instrument, Mic, Return, USB, and S/PDIF as examples. The manual does not publish a complete source selector, numeric ranges, or a model-specific mapping for this project's generic Pedal Compressor. Hardware v1.4.2 release notes dated 2026-10-27 contain no Sidechain-specific entry; installed device firmware is unknown.",
+      "project_controls": "The existing project-authored generic compressor retains Sensitivity 0.45, Sustain 0.45, Attack 0.25, Level 0 dB, linked peak detection, and Block Input default. Optional External Right consumes one synchronized stereo stream: Left is mono program audio, Right is the mono detector, and processed program is copied to both output channels. The external detector replaces only the existing detector source. Frames/layout are validated before audio or envelope state changes; non-finite/extreme values are sanitized. Browser/WASM and Windows use preallocated detector scratch; Windows rejects mono capture. This does not select Stadium hardware buses or claim product/model parity.",
+      "verification": {
+        "native": "`make -s test-pedal-compressor` passes. Tests cover active versus silent key response, linked stereo gain, unchanged Block Input behavior, invalid-frame rejection without state/audio mutation, and zero process allocations.",
+        "full_suite": "`make -s test` ran 13 fixture-safety tests, six descriptor tests, Chrome startup, documentation validation, and 174 CTests. 173/174 CTests passed; only the existing `tabletfx_wasapi_live_effect_processor_tests` Poly Sustain callback benchmark failed, with 5/20,000 deadline misses. At the post-run inspection the 32-logical-CPU host load average was 30.64; Ollama was using about 1,581% CPU and FFmpeg about 206%. The Pedal Compressor CTest passed. A separate `make -s test-windows-host` run passed 5/5 tests.",
+        "browser": "`make -s web-test-pedal-compressor-sidechain` passes after rebuilding WASM. HeadlessChrome 151.0.0.0 played/captured 48,000 stereo frames at 48 kHz from the existing local Guitar-TECHS DI fixture. It verified Dynamics ID 5, Block Input default, mono UI disable/fallback, active-versus-silent Right detector response (Left RMS 0.0018877865 / 0.0058059869), exact External L/R identity, 68 B active effect state, 89,516,604 B active chain memory in both detector modes (0 B route delta), no DSP audio buffer addition, and zero added latency frames. Two WebAudio fixture buffers are not DSP route buffers. The report disclaims Line 6 routing, controls, DSP, and sound parity.",
+        "windows": "`make -s test-windows-pedal-compressor-sidechain` and `make -s test-windows-host` pass. The parser/runtime test checks Block Input default, external response, silent detector, linked stereo output, mono rejection, and zero callback allocations. The Linux-hosted portable Windows processor uses 72 B effect state, a 6,928 B processor object, and reuses the existing 512 B detector scratch. Three runs measured External Right p95 3.900–8.430 microseconds / 2,666.667 microseconds = 0.14625–0.31613% of the callback budget; all had 0/16,000 deadline misses and zero allocations. Scheduling variance was substantial. No physical Windows endpoint was used.",
+        "windows_cross_build": "`make -s windows-cross-build` passes and builds the MinGW Windows core, offline renderer, WASAPI processor, and live host.",
+        "performance": "Two Linux Release benchmark pairs used an AMD Ryzen 9 5950X at 48 kHz stereo/128 frames (2.666667 ms deadline), 3,000 warm-up and 20,000 measured callbacks per profile. Block Input p50/p95/p99/p99.9/max was 0.095625/0.138750/0.147000/0.435413/0.681000% and 0.099375/0.141375/0.153000/0.466913/1.597538%. External Right, including preallocated stereo splitting, was 0.105750/0.261038/0.303375/0.564413/2.660700% and 0.186375/0.273413/0.312413/0.601538/9.289388%. All four profiles had zero callback-deadline misses. The p95 values are scheduling-sensitive callback-budget shares, not stable marginal CPU, hardware DSP, or device guarantees.",
+        "memory_latency": "Pedal Compressor state is 72 B native / 68 B active WASM. The route adds no effect-owned state, audio buffer, process allocation, or fixed sample latency. Browser active-chain total is 89,516,604 B, including all processors and the existing 32,768 B detector scratch; the route-specific delta between active and silent External Right was 0 B. Windows reuses its existing 512 B detector scratch; the processor object remains 6,928 B.",
+        "documentation": "`README.md`, `brand/LINE6.md`, `FLAGSHIP_EFFECT_COMPARISON.md`, `EFFECTS_MATRIX.md`, `LATENCY_AND_QUALITY.md`, and `IMPLEMENTATION_CHECKLIST.md` record the source revision, project-only route, measurements, limitations, and open manual checks. `make -s test-docs` verifies 330 source requirements / 353 tracked rows; `make -s research-verify` passes before ledger application. `make -s brand-sort-test` and `make -s comparison-verify` were checked and do not exist in the Makefiles."
+      },
+      "remaining": [
+        "The complete Stadium Sidechain selector, numeric ranges, model-specific behavior, external-source synchronization details, and hardware-bus mapping remain unpublished; installed firmware is unknown.",
+        "This project's synchronized stereo channel convention does not claim Stadium hardware routing, a named Line 6 algorithm, DSP, settings, or sound parity.",
+        "Optical Compressor ID 23 and FET Compressor ID 24 remain to implement; Multiband Compressor ID 45 needs a separately measured per-band detector route. Peak Limiter ID 95 remains program-driven to preserve output safety.",
+        "Human listening, physical Windows playback, Stadium comparison, and sustained Android/Linux/Windows-device timing remain manual."
+      ],
+      "official_sources": [
+        {
+          "title": "Helix Stadium Effects manual",
+          "url": "https://manuals.line6.com/en/helix-stadium/live/effect-blocks",
+          "revision": "Live selector shows v1.4 Rev D / v1.3 Rev B / v1.2; checked 2026-12-12. Shared Dynamics Sidechain defaults Off and excludes Feedbacker; source examples are not a complete selector or model-specific routing table."
+        },
+        {
+          "title": "Helix Stadium 1.4 release notes",
+          "url": "https://kb.line6.com/helix-stadium-1-4-release-notes",
+          "revision": "Hardware v1.4.2 dated 2026-10-27; no Sidechain-specific entry. Installed device firmware is unknown."
+        }
+      ],
+      "official_source": {
+        "urls": [
+          "https://manuals.line6.com/en/helix-stadium/live/effect-blocks",
+          "https://kb.line6.com/helix-stadium-1-4-release-notes"
+        ]
+      },
+      "source_urls": [
+        "https://manuals.line6.com/en/helix-stadium/live/effect-blocks",
+        "https://kb.line6.com/helix-stadium-1-4-release-notes"
+      ],
+      "qualification": "Line 6's manual supports only a category-level Dynamics Sidechain concept, default, exclusions, and example sources. It does not identify TabletFX's generic Pedal Compressor as a Stadium model or specify this route's control values, selector mappings, DSP, latency, or sound. The project feature keeps its existing detector behavior and default, uses one synchronized stereo stream, and changes no effect membership or active-model count.",
+      "status": "Implementation and documentation commit 56367dff4067d66c82ee33cef0fc9872c7b756f3 is verified on origin/main at zero ahead/behind. The focused native and browser/WASM Guitar-TECHS DI Play tests, Windows processor/host tests, MinGW build, documentation checks, and research verification pass. The full suite ran 173/174 CTests: its only failure was the existing Poly Sustain deadline benchmark under heavy shared-host load (5/20,000 misses); the feature-specific and isolated Windows-host tests pass. Manual listening, hardware, firmware, and device-timing checks remain open."
+    },
     {
       "name": "Line 6 Helix Stadium XL Gate/Expander synchronized detector route — project-authored Gate/Expander sidechain",
       "date": "2026-12-12",
@@ -10259,7 +10369,7 @@
   "capability_audit_cursor": {
     "task": "Flagship effects implementation and capability audit",
     "next_device": "Line 6 Helix Stadium XL",
-    "next_feature": "Audit the remaining project Dynamics compressors and limiter for safe external-detector support. Start with Pedal Compressor ID 5; preserve its existing detector behavior and Block Input default, and add a synchronized stereo route only where the effect's detector semantics are explicit. Do not infer Stadium hardware-bus mapping, settings, DSP, or sound parity.",
-    "qualification": "Audit exact model/source evidence and detector behavior individually. Preserve the Block Input default and existing controls, keep project routes distinct from hardware source selection, measure CPU/memory/latency/allocations, and retain the independent expression-volume, footswitch-display, and general research queues plus manual checks."
+    "next_feature": "Continue the existing Dynamics detector-route audit. Implement Optical Compressor ID 23 next, then FET Compressor ID 24 and Multiband Compressor ID 45 only after their source and detector semantics are checked; keep Block Input default on each. The source audit supports reusing Optical's existing RMS envelope and FET's linked-peak envelope. Multiband requires a per-band key split using the same crossover and separate filter state. Keep Peak Limiter ID 95 program-driven so external silence cannot bypass its output safety ceiling. Do not claim Line 6 model, routing, DSP, settings, or sound parity.",
+    "qualification": "Audit detector signal semantics and exact source evidence per existing effect. Preserve Block Input default, separate the synchronized project stereo convention from manufacturer hardware buses, measure CPU/memory/latency/allocations, and preserve independent expression-volume, footswitch-display, general-research, and manual-check queues."
   }
 }
