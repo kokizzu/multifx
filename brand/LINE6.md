@@ -290,6 +290,23 @@ browser, portable-Windows, memory, CPU, and latency evidence is in
 `LATENCY_AND_QUALITY.md`; human listening and physical-device checks remain
 open.
 
+### FET-style Compressor detector route (2026-12-12)
+
+The same category-level Sidechain evidence was used to audit the existing
+project-authored FET-style Compressor at Dynamics ID 24. Its optional
+synchronized stereo **External Right** source replaces only the linked fast
+peak detector; **Block Input** remains the default. Left carries mono program
+audio and Right the mono detector, with processed program duplicated to stereo.
+Invalid layouts are rejected before audio or state changes, and
+non-finite/extreme key samples are sanitized. The current Stadium model list
+does not identify this generic project effect as a Line 6 model. The shared
+manual describes the category-level control, not this project's channel
+convention, parameters, routing, DSP, or sound. Browser/WASM and Windows reuse
+preallocated detector scratch; Windows rejects mono capture. Results and
+remaining manual checks are in `LATENCY_AND_QUALITY.md`.
+
+Sources checked 2026-12-12: the [Stadium Effects manual](https://manuals.line6.com/en/helix-stadium/live/effect-blocks), live selector v1.4 Rev D / v1.3 Rev B / v1.2; the [Stadium model list](https://line6.com/helix-stadium-models/); and [hardware v1.4 release notes](https://kb.line6.com/helix-stadium-1-4-release-notes), listing v1.4.2 dated 2026-10-27. The checked release notes have no Sidechain-specific entry; installed firmware is unknown.
+
 ## Helix Stadium — common Trails behavior
 
 The current Helix Stadium Effects manual selector identifies this documentation as v1.4 Rev D. Its Common Effect Parameters table defines **Trails** at the block level: **Off** instantly mutes delay repeats or reverb decays when the block is bypassed; **On** lets them fade naturally after bypass or when a different snapshot is selected. The entry gives no default and does not enumerate which individual effect models expose the parameter, so it should not be treated as proof that every delay or reverb—including Simple Delay—has a Trails control. [Helix Stadium Effects manual, v1.4 Rev D](https://manuals.line6.com/en/helix-stadium/live/effect-blocks)

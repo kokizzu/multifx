@@ -451,6 +451,16 @@ are in `EFFECTS_MATRIX.md` and `LATENCY_AND_QUALITY.md`.
 
 `make -s test-stadium-dynamics-sidechain` passes native mono-detector/stereo-program, mismatched-frame rejection, and zero-allocation checks. `make -s web-test-stadium-dynamics-sidechain` passes HeadlessChrome 151 Play using the local prerecorded Guitar-TECHS DI; its external route produces identical stereo outputs and relative RMS difference 1.0179 from Block Input (pre-effect dry comparison: 0.2893). `make -s test-windows-compressor-sidechain` verifies the Windows parser and callback path against shared Compressor DSP, with zero callback allocations and a 512 B fixed detector scratch; `make -s windows-cross-build` compiles the Windows host. Native and browser paths add no fixed frames; browser/WASM preallocates 32,768 B scratch per chain. The current WASM chain report is 89,498,416 B total and includes all processors, not incremental feature cost. The Ryzen 9 5950X 48 kHz stereo/128-frame benchmark reports external-route p50/p95/p99/p99.9/max of 0.0983/0.1313/0.1601/0.3807/1.5345% of the 2.667 ms callback budget, with zero misses in 20,000 calls; p95 is +0.0199 percentage points over Block Input in this run. The exact hardware input selector list, source sync behavior, installed firmware, physical playback/listening, and target-device timing remain unknown or manual.
 
+The existing project-authored FET-style Compressor at Dynamics ID 24 now also
+supports optional synchronized External Right detection. It replaces only the
+linked fast peak detector; Block Input remains default and the key never enters
+program output. This generic project route does not imply a Stadium FET model,
+hardware source selection, or Line 6 DSP/settings/sound parity. Local-guitar
+browser Play/capture, native and portable Windows tests, MinGW, and performance
+checks pass. The route adds no effect state, buffer, process allocation, or
+fixed latency; CPU and memory details remain in `EFFECTS_MATRIX.md` and
+`LATENCY_AND_QUALITY.md`. Human listening and physical playback remain open.
+
 ## XRecer XR1 FX Loop routing gap (2026-11-27)
 
 The live [XRecer FAQ](https://www.xrecer.com/pages/faq), checked 2026-11-27, documents two external effects loops with SEND 1/2 and RETURN 1/2. It says an FX Loop block can adjust send level, return level, and the dry/returned mix. The [XR1 product page](https://www.xrecer.com/products/xr1) still says “3 Mono/Stereo FX Loops,” so the count and exact loop variants conflict across the manufacturer's pages. The FAQ's physical I/O description and the product-page statement do not establish a third send/return pair. The linked manual portal did not expose readable manual content in this audit.

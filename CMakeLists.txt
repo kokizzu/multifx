@@ -1213,6 +1213,8 @@ add_test(NAME tabletfx_sweep_delay_goose_parity_tests
         COMMAND tabletfx_wasapi_live_processor_tests --pedal-compressor-sidechain-only)
     add_test(NAME tabletfx_wasapi_optical_compressor_sidechain_tests
         COMMAND tabletfx_wasapi_live_processor_tests --optical-compressor-sidechain-only)
+    add_test(NAME tabletfx_wasapi_fet_compressor_sidechain_tests
+        COMMAND tabletfx_wasapi_live_processor_tests --fet-compressor-sidechain-only)
     add_test(NAME tabletfx_wasapi_fast_hard_gate_sidechain_tests
         COMMAND tabletfx_wasapi_live_processor_tests --fast-hard-gate-sidechain-only)
     add_test(NAME tabletfx_wasapi_noise_gate_sidechain_tests

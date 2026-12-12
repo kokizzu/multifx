@@ -452,7 +452,9 @@
           <label class="mix-control" for="fet-release-ms"><span>Release</span><output id="fet-release-ms-value" for="fet-release-ms">50 ms</output><input id="fet-release-ms" type="range" min="5" max="2000" step="1" value="50"></label>
           <label class="mix-control" for="fet-makeup-db"><span>Makeup gain</span><output id="fet-makeup-db-value" for="fet-makeup-db">0.0 dB</output><input id="fet-makeup-db" type="range" min="-12" max="18" step="0.5" value="0"></label>
         </div>
-        <p class="hint">Fast peak detection with a soft knee and fixed release; this is not a particular FET circuit or product emulation.</p>
+        <label class="mix-control" for="fet-compressor-sidechain-source"><span>Detector source</span><select id="fet-compressor-sidechain-source" aria-describedby="fet-compressor-sidechain-note"><option value="0" selected>Block input (default)</option><option value="1">External synchronized stereo · L program / R detector</option></select></label>
+        <p class="hint">Fast peak detection with a soft knee and fixed release; this is not a particular FET circuit or product emulation. External Right replaces only the linked peak detector. It requires synchronized stereo input: Left is mono program, Right is the mono detector, and processed program is copied to stereo output. Mono input disables this route. It does not claim Line 6 hardware routing, settings, DSP, or sound parity.</p>
+        <span id="fet-compressor-sidechain-note" class="sr-only">Block Input is the default. External Right requires synchronized stereo input.</span>
       </div>
       <div class="effect-parameter-group" aria-label="Auto Swell controls">
         <h3>Auto Swell · project-authored</h3>

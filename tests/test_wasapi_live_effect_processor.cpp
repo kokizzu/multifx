@@ -6729,6 +6729,215 @@ bool test_optical_compressor_external_sidechain_wasapi_path_and_performance() {
                   "Optical Compressor callback routes meet the callback allocation/deadline check");
 }
 
+bool test_fet_compressor_sidechain_option_parser() {
+    using tabletfx::audio::WasapiLiveEffectId;
+    using tabletfx::audio::WasapiLiveHostOptions;
+    using tabletfx::audio::parse_wasapi_live_host_options;
+
+    WasapiLiveHostOptions options;
+    std::string error;
+    constexpr std::array<std::string_view, 0U> defaults{};
+    constexpr std::array<std::string_view, 2U> default_effect_args{
+        "--effect", "fet-compressor"};
+    constexpr std::array<std::string_view, 4U> external_args{
+        "--effect", "fet-compressor",
+        "--fet-compressor-sidechain-source", "external-right"};
+    constexpr std::array<std::string_view, 4U> block_args{
+        "--effect", "fet-compressor",
+        "--fet-compressor-sidechain-source", "block-input"};
+    constexpr std::array<std::string_view, 4U> wrong_effect_args{
+        "--effect", "peak-limiter",
+        "--fet-compressor-sidechain-source", "external-right"};
+    constexpr std::array<std::string_view, 4U> invalid_source_args{
+        "--effect", "fet-compressor",
+        "--fet-compressor-sidechain-source", "instrument"};
+    return expect(parse_wasapi_live_host_options(defaults, options, error) &&
+                      !options.fet_compressor_external_sidechain,
+                  "FET Compressor External Right defaults off") &&
+           expect(parse_wasapi_live_host_options(default_effect_args, options, error) &&
+                      options.selected_effect == WasapiLiveEffectId::fet_compressor &&
+                      !options.fet_compressor_external_sidechain,
+                  "FET Compressor without a route keeps Block Input") &&
+           expect(parse_wasapi_live_host_options(external_args, options, error) &&
+                      options.fet_compressor_external_sidechain,
+                  "parse FET Compressor External Right routing") &&
+           expect(parse_wasapi_live_host_options(block_args, options, error) &&
+                      !options.fet_compressor_external_sidechain,
+                  "parse FET Compressor Block Input routing") &&
+           expect(!parse_wasapi_live_host_options(wrong_effect_args, options, error) &&
+                      !parse_wasapi_live_host_options(invalid_source_args, options, error),
+                  "reject FET Compressor routing on another effect or unknown source");
+}
+
+bool test_fet_compressor_external_sidechain_wasapi_path_and_performance() {
+    using tabletfx::FetCompressor;
+    using tabletfx::audio::WasapiLiveEffectId;
+    using tabletfx::audio::WasapiLiveEffectProcessor;
+    using tabletfx::audio::WasapiRuntimeInfo;
+
+    WasapiLiveEffectProcessor routed(WasapiLiveEffectId::fet_compressor);
+    WasapiLiveEffectProcessor wrong_effect(WasapiLiveEffectId::peak_limiter);
+    WasapiLiveEffectProcessor mono_input(WasapiLiveEffectId::fet_compressor);
+    constexpr WasapiRuntimeInfo stereo_runtime{48000U, 128U, 2U, 2U};
+    constexpr WasapiRuntimeInfo mono_runtime{48000U, 128U, 1U, 1U};
+    if (!expect(routed.configure_fet_compressor_external_sidechain(true) &&
+                    !wrong_effect.configure_fet_compressor_external_sidechain(true) &&
+                    mono_input.configure_fet_compressor_external_sidechain(true) &&
+                    routed.configure_runtime(stereo_runtime) &&
+                    !mono_input.configure_runtime(mono_runtime),
+                "prepare FET Compressor External Right and reject mono capture")) {
+        return false;
+    }
+
+    constexpr std::size_t frames = 128U;
+    std::array<float, frames * 2U> input{};
+    std::array<float, frames * 2U> expected{};
+    std::array<float, frames * 2U> output{};
+    std::array<float, frames> detector{};
+    for (std::size_t frame = 0U; frame < frames; ++frame) {
+        input[frame * 2U] = 0.005F;
+        input[frame * 2U + 1U] = 0.5F;
+        expected[frame * 2U] = 0.005F;
+        expected[frame * 2U + 1U] = 0.005F;
+        detector[frame] = 0.5F;
+    }
+    FetCompressor reference(48000.0F);
+    reference.process_with_detector(expected, 2U, detector, 1U);
+    const std::size_t allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    WasapiLiveEffectProcessor::process_callback(
+        &routed, input.data(), 2U, output.data(), 2U,
+        static_cast<std::uint32_t>(frames));
+    const std::size_t allocations_after =
+        allocation_count.load(std::memory_order_relaxed);
+    double difference_energy = 0.0;
+    double stereo_error = 0.0;
+    for (std::size_t sample = 0U; sample < output.size(); ++sample) {
+        const double difference = static_cast<double>(output[sample]) - expected[sample];
+        difference_energy += difference * difference;
+    }
+    for (std::size_t frame = 0U; frame < frames; ++frame) {
+        stereo_error = std::max(stereo_error, static_cast<double>(std::abs(
+            output[frame * 2U] - output[frame * 2U + 1U])));
+    }
+    const double difference_rms = std::sqrt(
+        difference_energy / static_cast<double>(output.size()));
+    if (!expect(difference_rms < 1.0e-6 && stereo_error < 1.0e-6 &&
+                    output.back() < input[0] &&
+                    allocations_before == allocations_after &&
+                    !routed.callback_failed(),
+                "WASAPI FET Compressor follows the synchronized Right peak detector with linked output and no allocations")) {
+        return false;
+    }
+
+    WasapiLiveEffectProcessor block_input(WasapiLiveEffectId::fet_compressor);
+    std::array<float, frames * 2U> block_signal{};
+    std::array<float, frames * 2U> block_expected{};
+    std::array<float, frames * 2U> block_output{};
+    for (std::size_t frame = 0U; frame < frames; ++frame) {
+        block_signal[frame * 2U] = 0.1F;
+        block_signal[frame * 2U + 1U] = 0.08F;
+        block_expected[frame * 2U] = 0.1F;
+        block_expected[frame * 2U + 1U] = 0.08F;
+    }
+    FetCompressor block_reference(48000.0F);
+    block_reference.process(block_expected, 2U);
+    if (!expect(block_input.configure_fet_compressor_external_sidechain(false) &&
+                    block_input.configure_runtime(stereo_runtime),
+                "prepare FET Compressor Block Input comparison")) {
+        return false;
+    }
+    WasapiLiveEffectProcessor::process_callback(
+        &block_input, block_signal.data(), 2U, block_output.data(), 2U,
+        static_cast<std::uint32_t>(frames));
+    double block_error = 0.0;
+    for (std::size_t sample = 0U; sample < block_output.size(); ++sample) {
+        const double difference = static_cast<double>(block_output[sample]) -
+                                  block_expected[sample];
+        block_error += difference * difference;
+    }
+    block_error = std::sqrt(block_error / static_cast<double>(block_output.size()));
+    if (!expect(block_error < 1.0e-6 && !block_input.callback_failed(),
+                "FET Compressor Block Input preserves its original linked-peak path")) {
+        return false;
+    }
+
+    WasapiLiveEffectProcessor benchmark_block(WasapiLiveEffectId::fet_compressor);
+    WasapiLiveEffectProcessor benchmark_external(WasapiLiveEffectId::fet_compressor);
+    if (!expect(benchmark_block.configure_fet_compressor_external_sidechain(false) &&
+                    benchmark_external.configure_fet_compressor_external_sidechain(true) &&
+                    benchmark_block.configure_runtime(stereo_runtime) &&
+                    benchmark_external.configure_runtime(stereo_runtime),
+                "prepare FET Compressor callback-budget comparators")) {
+        return false;
+    }
+    constexpr std::size_t measured_callbacks = 16000U;
+    std::vector<double> block_us;
+    std::vector<double> external_us;
+    block_us.reserve(measured_callbacks);
+    external_us.reserve(measured_callbacks);
+    const auto run_callback = [&](WasapiLiveEffectProcessor& processor) {
+        WasapiLiveEffectProcessor::process_callback(
+            &processor, input.data(), 2U, output.data(), 2U,
+            static_cast<std::uint32_t>(frames));
+    };
+    for (std::size_t warmup = 0U; warmup < 100U; ++warmup) {
+        run_callback(benchmark_block);
+        run_callback(benchmark_external);
+    }
+    const std::size_t benchmark_allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    const auto benchmark = [&](WasapiLiveEffectProcessor& processor,
+                               std::vector<double>& durations) {
+        for (std::size_t callback = 0U; callback < measured_callbacks; ++callback) {
+            const auto started = std::chrono::steady_clock::now();
+            run_callback(processor);
+            const auto stopped = std::chrono::steady_clock::now();
+            durations.push_back(std::chrono::duration<double, std::micro>(
+                stopped - started).count());
+        }
+    };
+    benchmark(benchmark_block, block_us);
+    benchmark(benchmark_external, external_us);
+    const std::size_t benchmark_allocations_after =
+        allocation_count.load(std::memory_order_relaxed);
+    std::sort(block_us.begin(), block_us.end());
+    std::sort(external_us.begin(), external_us.end());
+    const auto percentile = [](const std::vector<double>& values,
+                               std::size_t per_mille) {
+        const std::size_t index =
+            (values.size() * per_mille + 999U) / 1000U - 1U;
+        return values[index];
+    };
+    const auto misses = [](const std::vector<double>& values, double deadline_us) {
+        return static_cast<std::size_t>(std::count_if(
+            values.begin(), values.end(), [deadline_us](double value) {
+                return value > deadline_us;
+            }));
+    };
+    constexpr double deadline_us = 128.0 * 1'000'000.0 / 48000.0;
+    std::printf(
+        "WASAPI_FET_COMPRESSOR_SIDECHAIN effect_bytes=%zu processor_bytes=%zu "
+        "scratch_bytes=%zu block_p50_p95_p99_p999_max_us=%.3f/%.3f/%.3f/%.3f/%.3f "
+        "external=%.3f/%.3f/%.3f/%.3f/%.3f "
+        "block_deadline_share_p95=%.5f%% external_p95=%.5f%% "
+        "misses=%zu/%zu allocations=%zu\n",
+        sizeof(FetCompressor), sizeof(benchmark_block),
+        sizeof(float) * WasapiLiveEffectProcessor::kMaxCallbackFrames,
+        percentile(block_us, 500U), percentile(block_us, 950U),
+        percentile(block_us, 990U), percentile(block_us, 999U), block_us.back(),
+        percentile(external_us, 500U), percentile(external_us, 950U),
+        percentile(external_us, 990U), percentile(external_us, 999U),
+        external_us.back(), 100.0 * percentile(block_us, 950U) / deadline_us,
+        100.0 * percentile(external_us, 950U) / deadline_us,
+        misses(block_us, deadline_us), misses(external_us, deadline_us),
+        benchmark_allocations_after - benchmark_allocations_before);
+    return expect(benchmark_allocations_before == benchmark_allocations_after &&
+                      !benchmark_block.callback_failed() &&
+                      !benchmark_external.callback_failed(),
+                  "FET Compressor Windows callback paths remain allocation-free");
+}
+
 bool test_gate_expander_sidechain_option_parser() {
     using tabletfx::audio::WasapiLiveEffectId;
     using tabletfx::audio::WasapiLiveHostOptions;
@@ -8014,6 +8223,12 @@ int main(int argc, char** argv) {
         return 0;
     }
     if (argc == 2 &&
+        std::string_view(argv[1]) == "--fet-compressor-sidechain-only") {
+        if (!test_fet_compressor_sidechain_option_parser()) return 1;
+        if (!test_fet_compressor_external_sidechain_wasapi_path_and_performance()) return 1;
+        return 0;
+    }
+    if (argc == 2 &&
         std::string_view(argv[1]) == "--fast-hard-gate-sidechain-only") {
         if (!test_fast_hard_gate_sidechain_option_parser()) return 1;
         if (!test_fast_hard_gate_external_sidechain_wasapi_path_and_performance()) return 1;
@@ -8070,6 +8285,8 @@ int main(int argc, char** argv) {
     if (!test_pedal_compressor_external_sidechain_wasapi_path_and_performance()) return 1;
     if (!test_optical_compressor_sidechain_option_parser()) return 1;
     if (!test_optical_compressor_external_sidechain_wasapi_path_and_performance()) return 1;
+    if (!test_fet_compressor_sidechain_option_parser()) return 1;
+    if (!test_fet_compressor_external_sidechain_wasapi_path_and_performance()) return 1;
     if (!test_gate_expander_sidechain_option_parser()) return 1;
     if (!test_gate_expander_external_sidechain_wasapi_path_and_performance()) return 1;
     if (!test_fast_hard_gate_sidechain_option_parser()) return 1;

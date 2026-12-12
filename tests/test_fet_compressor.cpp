@@ -214,6 +214,102 @@ void test_process_does_not_allocate() {
     }
 }
 
+void test_external_detector_replaces_only_linked_peak_key_source() {
+    const auto parameters = hard_knee_settings();
+    tabletfx::FetCompressor active(48000.0F, parameters);
+    tabletfx::FetCompressor silent(48000.0F, parameters);
+    constexpr std::size_t frames = 48000U;
+    std::vector<float> active_program(frames * 2U);
+    std::vector<float> silent_program(frames * 2U);
+    std::vector<float> active_key(frames, 0.8F);
+    std::vector<float> silent_key(frames, 0.0F);
+    for (std::size_t frame = 0U; frame < frames; ++frame) {
+        active_program[frame * 2U] = 0.01F;
+        active_program[frame * 2U + 1U] = 0.02F;
+        silent_program[frame * 2U] = 0.01F;
+        silent_program[frame * 2U + 1U] = 0.02F;
+    }
+
+    active.process_with_detector(active_program, 2U, active_key, 1U);
+    silent.process_with_detector(silent_program, 2U, silent_key, 1U);
+    const float active_gain = active_program.back() / 0.02F;
+    const float silent_gain = silent_program.back() / 0.02F;
+    require(active_gain < silent_gain * 0.5F,
+            "a loud external peak key did not reduce program gain");
+    require(std::abs(active_program[active_program.size() - 2U] / 0.01F -
+                     active_gain) < 1.0e-5F,
+            "linked program channels did not share external peak gain");
+    require(std::abs(active_program.back()) < 0.02F &&
+                std::abs(active_program.back()) < active_key.back() * 0.1F,
+            "external detector samples leaked into program output");
+}
+
+void test_external_detector_block_equivalence_and_invalid_layout() {
+    const auto parameters = hard_knee_settings();
+    tabletfx::FetCompressor block_input(44100.0F, parameters);
+    tabletfx::FetCompressor explicit_block(44100.0F, parameters);
+    std::vector<float> original(257U * 2U);
+    for (std::size_t frame = 0U; frame < original.size() / 2U; ++frame) {
+        original[frame * 2U] =
+            0.35F * std::sin(0.031F * static_cast<float>(frame));
+        original[frame * 2U + 1U] = -0.7F * original[frame * 2U];
+    }
+    auto expected = original;
+    auto actual = original;
+    block_input.process(expected, 2U);
+    explicit_block.process_with_detector(
+        actual, 2U, std::span<const float>(actual), 2U);
+    for (std::size_t index = 0U; index < actual.size(); ++index) {
+        require(std::abs(actual[index] - expected[index]) < 1.0e-6F,
+                "explicit block-input routing changed existing FET behavior");
+    }
+
+    tabletfx::FetCompressor rejected(44100.0F, parameters);
+    tabletfx::FetCompressor untouched(44100.0F, parameters);
+    std::array<float, 8> invalid_program{0.1F, -0.2F, 0.3F, -0.4F,
+                                         0.5F, -0.6F, 0.7F, -0.8F};
+    const auto before = invalid_program;
+    const std::array<float, 3> short_detector{0.9F, 0.8F, 0.7F};
+    rejected.process_with_detector(invalid_program, 2U, short_detector, 1U);
+    require(invalid_program == before,
+            "mismatched detector frame counts must leave program unchanged");
+    auto resumed = original;
+    auto reference = original;
+    rejected.process(resumed, 2U);
+    untouched.process(reference, 2U);
+    for (std::size_t index = 0U; index < resumed.size(); ++index) {
+        require(std::abs(resumed[index] - reference[index]) < 1.0e-6F,
+                "invalid detector layout changed FET envelope state");
+    }
+}
+
+void test_external_detector_sanitization_and_zero_allocation() {
+    tabletfx::FetCompressor compressor(48000.0F, hard_knee_settings());
+    std::array<float, 8> program{};
+    std::array<float, 4> detector{};
+    program.fill(0.1F);
+    detector.fill(0.7F);
+    compressor.process_with_detector(program, 2U, detector, 1U);
+    const std::size_t before = allocation_count.load(std::memory_order_relaxed);
+    for (int iteration = 0; iteration < 100; ++iteration) {
+        compressor.process_with_detector(program, 2U, detector, 1U);
+    }
+    const std::size_t after = allocation_count.load(std::memory_order_relaxed);
+    require(after == before,
+            "external FET detector processing allocated memory in the audio path");
+
+    tabletfx::FetCompressor finite_output(48000.0F, hard_knee_settings());
+    std::array<float, 4> clean_program{0.1F, -0.2F, 0.3F, -0.4F};
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+    const float infinity = std::numeric_limits<float>::infinity();
+    const std::array<float, 2> invalid_detector{nan, infinity};
+    finite_output.process_with_detector(clean_program, 2U, invalid_detector, 1U);
+    for (float sample : clean_program) {
+        require(std::isfinite(sample),
+                "non-finite external detector caused non-finite program output");
+    }
+}
+
 } // namespace
 
 void* operator new(std::size_t size) {
@@ -246,6 +342,9 @@ int main() {
         test_defaults_bounds_and_nonfinite_recovery();
         test_variable_blocks_and_zero_channels();
         test_process_does_not_allocate();
+        test_external_detector_replaces_only_linked_peak_key_source();
+        test_external_detector_block_equivalence_and_invalid_layout();
+        test_external_detector_sanitization_and_zero_allocation();
         std::cout << "All TabletFX FET-style compressor tests passed.\n";
         return 0;
     } catch (const std::exception& error) {

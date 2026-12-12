@@ -408,6 +408,13 @@ test-optical-compressor:
 web-test-optical-compressor-sidechain: test-optical-compressor web-build
 	$(PYTHON) scripts/web.py test-optical-compressor-sidechain
 
+.PHONY: test-fet-compressor web-test-fet-compressor-sidechain
+test-fet-compressor:
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_fet_compressor_tests --test-filter '^tabletfx_fet_compressor_tests$$' --verbose
+
+web-test-fet-compressor-sidechain: test-fet-compressor web-build
+	$(PYTHON) scripts/web.py test-fet-compressor-sidechain
+
 .PHONY: test-pedal-compressor web-test-pedal-compressor-sidechain test-compressor-gain-reduction web-test-compressor-gain-reduction web-smoke-compressor-gain-reduction bench-compressor-gain-reduction
 test-pedal-compressor:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_pedal_compressor_tests --test-filter '^tabletfx_pedal_compressor_tests$$' --verbose

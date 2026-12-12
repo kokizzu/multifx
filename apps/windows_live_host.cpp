@@ -497,6 +497,13 @@ int main(int argc, char** argv) {
         std::cerr << "Could not configure Optical Compressor detector source before WASAPI startup.\n";
         return 1;
     }
+    if (options.selected_effect ==
+            tabletfx::audio::WasapiLiveEffectId::fet_compressor &&
+        !processor.configure_fet_compressor_external_sidechain(
+            options.fet_compressor_external_sidechain)) {
+        std::cerr << "Could not configure FET Compressor detector source before WASAPI startup.\n";
+        return 1;
+    }
     if (options.fractal_diatonic_external_guide &&
         !processor.configure_fractal_diatonic_external_guide(true)) {
         std::cerr << "Could not configure the Fractal Diatonic external guide before WASAPI startup.\n";

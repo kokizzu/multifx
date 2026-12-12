@@ -1380,6 +1380,55 @@ a physical Windows endpoint. Human listening and sustained Android/Linux/
 Windows-device timing remain manual; no Line 6 optical model, routing, settings,
 DSP, or sound parity is claimed.
 
+## FET Compressor synchronized External Right route (2026-12-12)
+
+The existing generic, project-authored FET-style Compressor at Dynamics ID 24
+uses a linked fast peak detector. **External Right** replaces only that
+detector; **Block Input** remains the default. Left is mono program audio and
+Right is the synchronized mono detector; processed Left program is duplicated
+to stereo output, so key samples never leak into the result. Complete-frame
+and layout checks happen before audio or compressor state changes, and
+non-finite/extreme detector samples are sanitized. The route adds no effect
+state, DSP buffer, processing allocation, or fixed latency. This is not a Line 6
+model or hardware bus implementation: the current Stadium Effects manual only
+documents Sidechain as a shared Dynamics concept and does not specify this
+project convention or this compressor's settings.
+
+On an AMD Ryzen 9 5950X Release build at 48 kHz stereo with 128-frame callbacks
+(2.666667 ms deadline), each profile used 3,000 warm-up and 20,000 measured
+callbacks. These are isolated processor-plus-routing times as a share of one
+callback budget, not vendor DSP percentages:
+
+| Detector source | p50 | p95 | p99 | p99.9 | Max | Deadline misses / calls |
+|---|---:|---:|---:|---:|---:|---:|
+| Block Input (default) | 0.147000% | 0.214500% | 0.372000% | 0.739913% | 0.982163% | 0/20,000 |
+| Synchronized External Right | 0.158663% | 0.234750% | 0.396000% | 0.755288% | 2.223075% | 0/20,000 |
+
+External Right p95 is 6.260 µs versus 5.720 µs for Block Input in this run.
+The percentile difference is not a stable incremental CPU estimate; timing
+includes normal shared-host scheduling variance. Native state is 72 B and the
+focused WASM effect reports 68 B. The browser's existing shared 32,768 B
+detector scratch and Windows' existing 512 B scratch are reused; the focused
+browser chain reports 89,516,604 B in either mode and the portable WASAPI
+processor is 6,928 B. None of those whole-chain/host values is incremental
+effect memory.
+
+HeadlessChrome 151 played 48,000 frames of the local prerecorded Guitar-TECHS
+stereo DI through the Dynamics picker and normal Play/capture path. The test
+checks ID/category, Block Input default, External Right key response, mono
+disable/fallback, identical L/R program output, and unchanged chain memory.
+The active/silent Right key produced Left RMS 0.0009960311 / 0.0058059869.
+The route adds zero WASM buffers or frames; two fixture buffers are made
+outside the realtime audio callback. The focused Linux-hosted WASAPI processor
+test passed with zero callback allocations. In the same 48 kHz/128-frame
+configuration, Block Input p50/p95/p99/p99.9/max was 3.340/4.510/5.170/10.930/
+28.321 µs; External Right was 3.590/5.580/5.770/11.480/24.711 µs. Both had
+zero deadline misses in 16,000 callbacks and zero process allocations. The
+portable test's p95 was 0.16912% / 0.20925% of the 2.667 ms deadline. This is
+a Linux-hosted processor test, not a physical Windows endpoint measurement.
+Human listening, physical Windows playback, and sustained
+Android/Linux/Windows-device timing remain manual.
+
 ## Fender Tone Master Pro Harmonic Tremolo mode switch (2026-11-27)
 
 The Model Guide v1.1.100 / Rev. A, printed p. 33, names 1960 6G4 and 1963 6G4A but does not describe their circuit differences or publish numeric bounds/defaults. TabletFX preserves the existing 6G4 output and applies a smoothed, project-authored 1.25× effective-crossover shift for 6G4A (700→875 Hz); it does not claim to reproduce either historic circuit. The existing one-pole split and LFO remain in place. Native state is 136 B, browser/WASM effect state is 112 B, and the mode adds no fixed audio-path latency or process allocation.
