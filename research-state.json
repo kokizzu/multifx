@@ -4,62 +4,95 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "ecf6ae77ef9f3c63ad38b3cdb2d0461e270447f3",
+  "previous_checkpoint_commit": "82f123252d96053edc5230c75ff3b62da749542b",
   "latest_audit": {
-    "name": "Fractal FM9-family Delay block 16-second ceiling — project-authored Standard Delay ID 21",
+    "name": "HeadRush Prime C-Verb — browser-only bounded Ogg Opus IR import",
     "date": "2026-12-12",
-    "device": "Fractal FM9 family; the Blocks Guide does not identify exact FM9 Mark II Turbo applicability, and installed hardware firmware is unknown.",
-    "feature": "Extend existing Standard Delay ID 21 to a project-authored 16,000 ms maximum while preserving the 350 ms default, Delay category, picker membership, and active model count.",
-    "category": "Delay",
-    "picker_index": 21,
-    "display_number": 22,
-    "documented_controls": "The Fractal Audio Blocks Guide cover says November 2026; printed p. 3 lists the general FM9 Delay block as supporting up to 16 seconds and shows two FM9 Delay instances. The FM9 Downloads page, checked 2026-12-12, describes the recommended guide as covering Axe-Fx III/FM3 and lists firmware v12.0 for FM9 Original/Turbo, not Mark II Turbo by name. This does not establish the maximum for every Delay algorithm or exact Mark II Turbo/installed-firmware applicability.",
-    "project_controls": "Standard Delay ID 21 now has a project-authored 1–16,000 ms range and keeps its 350 ms default. The change does not add a picker row or change active model count. At 48 kHz stereo the preallocated float ring is 6,144,008 B, +5,376,000 B from the previous two-second web/WASAPI capacity; native effect state is 6,144,832 B and browser/WASM effect memory is 6,144,648 B. Other dedicated Delay algorithms retain their own capacities. No additional fixed latency or processing allocation is introduced.",
-    "status": "Feature implementation commit ecf6ae77ef9f3c63ad38b3cdb2d0461e270447f3 is verified on upstream origin/main; native, offline CLI, local-guitar browser/WASM Play/capture, Windows processor, MinGW, documentation, and full-suite checks pass. Manual listening and target-device checks remain.",
+    "device": "HeadRush Prime C-Verb, based on the v5.0.0 User Guide; the current v5.2.0 notes list no C-Verb change, and installed hardware firmware is unknown.",
+    "feature": "Add a bounded, single-stream Ogg Opus IR path to browser/WASM C-Verb without bundling a codec dependency; retain explicit native/offline and Windows decoder gaps.",
+    "category": "Reverb",
+    "picker_index": 58,
+    "display_number": null,
+    "documented_controls": "The exact-model Prime v5.0.0 User Guide §4.4.2 / printed p. 25 documents C-Verb support for WAV/AIF/OPUS, first-two-channel handling for multichannel IRs, one instance per rig, a 10-second limit, and CPU use that depends on IR length. The v5.2.0 update notes checked 2026-12-12 list no C-Verb change. The guide does not state Ogg mapping-family behavior or whether surround layouts are downmixed.",
+    "project_controls": "Browser/WASM accepts single-stream Ogg Opus mapping family 0 (mono/stereo) and family 1 (one to eight channels), at most 8 MiB and 480,000 target-rate frames. The 12-byte Ogg signature and file-size limit are checked before reading the full file; CRC, page sequencing, headers, channel mapping, granule duration, and chaining/multiplexing are checked before decodeAudioData. Multichannel input uses the first two stored decoded channels without surround downmix. Native/offline import explicitly rejects Opus.",
+    "status": "Feature implementation commit 82f123252d96053edc5230c75ff3b62da749542b is verified on upstream origin/main. Focused native, offline CLI, browser/WASM, MinGW cross-build, docs, and research checks pass; physical listening and live Windows WASAPI remain open.",
     "verification": {
-      "native": "make -s test-standard-delay-range passes exact default and 16,000 ms settings, 48 kHz stereo ring-size delta, exact 16-second echo frame, immediate dry path, and zero process allocations. The full make -s test suite passes 178/178 CTests, 13 audio-fixture checks, 6 effect-descriptor checks, Chrome startup, and documentation.",
-      "offline_cli": "The existing scripts/test_offline_cli.py suite includes a PCM16 impulse regression at 8 kHz: --delay-ms 16000 emits no earlier wet sample and returns the impulse at exactly frame 128000.",
-      "browser": "make -s web-test-standard-delay-range passes in HeadlessChrome 151 at 48 kHz stereo using the existing local prerecorded Guitar-TECHS DI and normal Play/capture path. The UI reports Delay category, 1–16,000 ms, and 350 ms default. At 16,000 ms the WASM reports 6,144,648 B effect memory, 94,893,116 B chain memory, and 100,663,296 B allocated memory; active-vs-bypass capture RMS difference is 0.0253057.",
-      "windows": "The focused portable WASAPI processor/parser regression passes 350 ms default, 1/16,000 ms bounds, invalid/wrong-effect rejection, exact 16-second stereo ring memory, immediate dry path, finite output, and zero callback allocations. This is not physical Windows endpoint playback.",
-      "windows_cross_build": "make -s windows-cross-build passes all 115 MinGW targets, including the Windows WASAPI host and offline renderer.",
-      "performance": "AMD Ryzen 9 5950X Linux Release, 48 kHz stereo, 128-frame blocks, 2.666667 ms deadline, 3,000 warm-up and 20,000 measured callbacks per profile, one run. Processor-call elapsed time as a percent of one callback budget: two-second capacity / 350 ms p50/p95/p99/p99.9/max 0.278/0.294/0.647/1.726/10.336%; 16-second capacity / 350 ms default 0.278/0.315/0.460/1.281/14.417%; 16-second capacity / 16,000 ms 0.273/0.294/0.332/0.775/2.646%. Every profile had zero deadline misses and process allocations. Maxima include host scheduling variation; this is isolated processor-call timing, not device CPU or Fractal DSP.",
-      "memory_latency": "At 48 kHz stereo the float ring is 6,144,008 B (+5,376,000 B from two seconds); native effect state is 6,144,832 B and active browser/WASM effect memory is 6,144,648 B. The native test confirms an immediate dry path; no extra audio buffer, fixed algorithmic latency, or process allocation is introduced.",
-      "documentation": "brand/FRACTAL.md, FLAGSHIP_EFFECT_COMPARISON.md, EFFECTS_MATRIX.md, LATENCY_AND_QUALITY.md, IMPLEMENTATION_CHECKLIST.md, and research-state.json record source limits, project behavior, measured resources, tests, and manual work. make -s test-docs passes with 330 source requirements and 353 tracked rows."
+      "native": "make -s web-test-convolution-ir-opus passes the focused convolution-reverb CTest (1/1). Native/offline import remains deliberately unsupported; the CLI regression verifies its explicit browser-only error using a committed synthetic Opus fixture.",
+      "browser": "make -s web-test-convolution-ir-opus passes in HeadlessChrome 151. The picker loads family-0 mono and family-1 six/eight-channel files, verifies exact first-two stored-channel selection, and rejects truncated, corrupt, chained, oversized, and over-10-second inputs. A fake oversized File verifies rejection before the full-file arrayBuffer read.",
+      "windows_cross_build": "make -s windows-cross-build passes all 96 MinGW targets, including the shared core, WASAPI host, and offline renderer. This verifies compilation, not live Opus decoding or physical endpoint playback.",
+      "memory_performance": "The 0.5-second eight-channel fixture decodes to 768,000 B of AudioBuffer PCM, then the selected stereo copy occupies 192,000 B. These are buffer dimensions, not heap profiling. The 8 MiB compressed-file bound is checked before full-file read. Convolution process-time DSP/state, fixed latency, and callback allocations are unchanged; import-time CPU was not benchmarked.",
+      "documentation": "README.md, AUDIO_COMPATIBILITY.md, LATENCY_AND_QUALITY.md, IMPLEMENTATION_CHECKLIST.md, and web/index.html record browser-only support, the no-downmix channel rule, limits, lossy-codec caveat, and platform gaps. make -s test-docs verifies 330 source requirements and 353 tracked rows."
     },
     "remaining": [
-      "Exact FM9 Mark II Turbo applicability and installed Fractal firmware remain unknown.",
-      "Human listening, physical Fractal comparison, physical Windows endpoint playback, and sustained Android/Linux/Windows target-device timing remain manual.",
-      "The measured desktop processor-call timing does not predict full-chain or device CPU use and is not Fractal DSP or sound parity."
+      "Native/offline Opus import remains unsupported because no portable decoder dependency is bundled.",
+      "Live Windows WASAPI convolution and physical endpoint playback are a separate pending measurement.",
+      "Opus is lossy and may alter IR fidelity; import-time CPU and browser heap were not benchmarked.",
+      "Only HeadlessChrome 151 was exercised; other browser/device decoder support remains unverified."
     ],
     "official_sources": [
       {
-        "title": "Fractal Audio Systems Blocks Guide",
-        "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
-        "revision": "November 2026, printed p. 3; general FM9 Delay maximum and block count. Does not establish every algorithm's range or separate FM9 Mark II Turbo applicability."
+        "title": "HeadRush Prime User Guide",
+        "url": "https://cdn.inmusicbrands.com/Software/SGEE/5/HeadRush%20Prime%20-%20User%20Guide%20-%20v5.0.0.pdf",
+        "revision": "v5.0.0, §4.4.2 / printed p. 25; lists WAV/AIF/OPUS, first-two-channel multichannel handling, one instance per rig, 10-second maximum, and CPU use dependent on IR length. Does not identify Ogg mapping families or downmixing."
       },
       {
-        "title": "FM9 Downloads",
-        "url": "https://www.fractalaudio.com/fm9-downloads/",
-        "revision": "Checked 2026-12-12; recommended Blocks Guide is described as covering Axe-Fx III/FM3; firmware v12.0 is listed for FM9 Original/Turbo, not Mark II Turbo by name. Installed firmware remains unknown."
+        "title": "HeadRush Prime v5.2.0 firmware update notes",
+        "url": "https://cdn.inmusicbrands.com/Software/SGEE/52/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.2.0.pdf",
+        "revision": "Checked 2026-12-12; no C-Verb-specific change listed; installed firmware remains unknown."
+      },
+      {
+        "title": "RFC 7845: Ogg Encapsulation for the Opus Audio Codec",
+        "url": "https://www.rfc-editor.org/rfc/rfc7845",
+        "revision": "§§4.2–4.3 define pre-skip/granule sample positions; §5.1.1 defines mapping families 0 and 1 and family-1 speaker order."
+      },
+      {
+        "title": "MDN media container formats",
+        "url": "https://developer.mozilla.org/en-US/docs/Web/Media/Guides/Formats/Containers",
+        "revision": "Checked 2026-12-12; documents Ogg and Opus as a codec/container combination and shows browser support differences."
+      },
+      {
+        "title": "MDN BaseAudioContext.decodeAudioData",
+        "url": "https://developer.mozilla.org/en-US/docs/Web/API/BaseAudioContext/decodeAudioData",
+        "revision": "Checked 2026-12-12; complete ArrayBuffer decode is asynchronous and resamples output to AudioContext.sampleRate."
+      },
+      {
+        "title": "Microsoft Media Foundation supported media formats",
+        "url": "https://learn.microsoft.com/en-us/windows/win32/medfound/supported-media-formats-in-media-foundation",
+        "revision": "Checked 2026-12-12; lists formats supported natively and allows third-party plugins; does not list Ogg Opus."
+      },
+      {
+        "title": "Opusfile API documentation",
+        "url": "https://www.opus-codec.org/docs/opusfile_api-0.2/",
+        "revision": "Documents a high-level native Ogg Opus decoder option; no dependency was added because the local development headers and MinGW dependencies were unavailable."
       }
     ],
     "official_source": {
       "urls": [
-        "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
-        "https://www.fractalaudio.com/fm9-downloads/"
+        "https://cdn.inmusicbrands.com/Software/SGEE/5/HeadRush%20Prime%20-%20User%20Guide%20-%20v5.0.0.pdf",
+        "https://cdn.inmusicbrands.com/Software/SGEE/52/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.2.0.pdf",
+        "https://www.rfc-editor.org/rfc/rfc7845",
+        "https://developer.mozilla.org/en-US/docs/Web/Media/Guides/Formats/Containers",
+        "https://developer.mozilla.org/en-US/docs/Web/API/BaseAudioContext/decodeAudioData",
+        "https://learn.microsoft.com/en-us/windows/win32/medfound/supported-media-formats-in-media-foundation",
+        "https://www.opus-codec.org/docs/opusfile_api-0.2/"
       ]
     },
     "source_urls": [
-      "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
-      "https://www.fractalaudio.com/fm9-downloads/"
+      "https://cdn.inmusicbrands.com/Software/SGEE/5/HeadRush%20Prime%20-%20User%20Guide%20-%20v5.0.0.pdf",
+      "https://cdn.inmusicbrands.com/Software/SGEE/52/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.2.0.pdf",
+      "https://www.rfc-editor.org/rfc/rfc7845",
+      "https://developer.mozilla.org/en-US/docs/Web/Media/Guides/Formats/Containers",
+      "https://developer.mozilla.org/en-US/docs/Web/API/BaseAudioContext/decodeAudioData",
+      "https://learn.microsoft.com/en-us/windows/win32/medfound/supported-media-formats-in-media-foundation",
+      "https://www.opus-codec.org/docs/opusfile_api-0.2/"
     ],
-    "qualification": "This is a project-authored duration extension to the existing Standard Delay only. The general Blocks Guide claim does not establish each Fractal Delay algorithm or exact FM9 Mark II Turbo/firmware applicability. No Fractal algorithm, control, settings, DSP, or sound parity is claimed; manual and device verification remain open."
+    "qualification": "This is project-authored browser/WASM file import, not HeadRush firmware parity. Prime's guide documents OPUS but not the container's mapping-family behavior or downmix policy. Mapping-family-1 surround files retain their specified speaker order; the importer uses the first two decoded channels without downmix. Ogg Opus is lossy. The project does not bundle an Opus decoder, so native/offline support and Windows live-host decoding remain unsupported; live WASAPI convolution is measured separately."
   },
   "continuation_cursor": {
     "task": "Flagship effects implementation and capability audit",
     "next_device": "HeadRush Prime",
-    "next_feature": "Evaluate safe OPUS IR decoding for native/offline, browser/WASM, and Windows paths without adding an unreviewed decoder dependency; retain the precise platform/format gap if support is not practical. Then decide whether the Windows live WASAPI convolution route can meet callback and memory limits, without claiming live support until measured.",
-    "qualification": "Prime C-Verb's documented first-two-channel behavior is covered for supported one-to-eight-channel WAV and uncompressed AIFF/AIF in native/offline and browser/WASM paths. AIFF accepts signed PCM 8/16/24/32-bit and source durations up to 10 seconds; compressed AIFF-C and OPUS remain unsupported. No Prime firmware behavior is inferred beyond the v5.0.0 guide and checked v5.2.0 notes. Evaluate the Windows live WASAPI path separately against the measured callback/deadline risk before claiming live support. Preserve the independent expression-volume, footswitch-display, general-research, and manual-check queues."
+    "next_feature": "Measure whether live Windows WASAPI Convolution Reverb can meet the callback deadline and memory limits at 48 kHz stereo. Verify the current maximum-length IR path, callback allocation behavior, and focused host timing; implement a live route only if the measured design is safe, otherwise record the exact limitation. Do not claim physical endpoint support without playback verification.",
+    "qualification": "Prime C-Verb's documented first-two-channel behavior now has bounded browser/WASM Ogg Opus coverage for mapping families 0 and 1, with explicit 8 MiB and target-frame limits. It remains lossy and uses the first two stored decoded channels without a surround downmix. Native/offline Opus and live Windows Opus decoding remain unsupported without a verified portable decoder dependency. Evaluate the live Windows WASAPI convolution route separately against callback timing and memory; do not claim physical endpoint support without playback verification. Preserve the independent expression-volume, footswitch-display, general-research, and manual-check queues."
   },
   "completed_checkpoints": [
     {
@@ -7162,23 +7195,106 @@
         "https://www.fractalaudio.com/fm9-downloads/"
       ],
       "qualification": "This is a project-authored duration extension to the existing Standard Delay only. The general Blocks Guide claim does not establish each Fractal Delay algorithm or exact FM9 Mark II Turbo/firmware applicability. No Fractal algorithm, control, settings, DSP, or sound parity is claimed; manual and device verification remain open."
+    },
+    {
+      "name": "HeadRush Prime C-Verb — browser-only bounded Ogg Opus IR import",
+      "date": "2026-12-12",
+      "device": "HeadRush Prime C-Verb, based on the v5.0.0 User Guide; the current v5.2.0 notes list no C-Verb change, and installed hardware firmware is unknown.",
+      "feature": "Add a bounded, single-stream Ogg Opus IR path to browser/WASM C-Verb without bundling a codec dependency; retain explicit native/offline and Windows decoder gaps.",
+      "category": "Reverb",
+      "picker_index": 58,
+      "display_number": null,
+      "documented_controls": "The exact-model Prime v5.0.0 User Guide §4.4.2 / printed p. 25 documents C-Verb support for WAV/AIF/OPUS, first-two-channel handling for multichannel IRs, one instance per rig, a 10-second limit, and CPU use that depends on IR length. The v5.2.0 update notes checked 2026-12-12 list no C-Verb change. The guide does not state Ogg mapping-family behavior or whether surround layouts are downmixed.",
+      "project_controls": "Browser/WASM accepts single-stream Ogg Opus mapping family 0 (mono/stereo) and family 1 (one to eight channels), at most 8 MiB and 480,000 target-rate frames. The 12-byte Ogg signature and file-size limit are checked before reading the full file; CRC, page sequencing, headers, channel mapping, granule duration, and chaining/multiplexing are checked before decodeAudioData. Multichannel input uses the first two stored decoded channels without surround downmix. Native/offline import explicitly rejects Opus.",
+      "status": "Feature implementation commit 82f123252d96053edc5230c75ff3b62da749542b is verified on upstream origin/main. Focused native, offline CLI, browser/WASM, MinGW cross-build, docs, and research checks pass; physical listening and live Windows WASAPI remain open.",
+      "verification": {
+        "native": "make -s web-test-convolution-ir-opus passes the focused convolution-reverb CTest (1/1). Native/offline import remains deliberately unsupported; the CLI regression verifies its explicit browser-only error using a committed synthetic Opus fixture.",
+        "browser": "make -s web-test-convolution-ir-opus passes in HeadlessChrome 151. The picker loads family-0 mono and family-1 six/eight-channel files, verifies exact first-two stored-channel selection, and rejects truncated, corrupt, chained, oversized, and over-10-second inputs. A fake oversized File verifies rejection before the full-file arrayBuffer read.",
+        "windows_cross_build": "make -s windows-cross-build passes all 96 MinGW targets, including the shared core, WASAPI host, and offline renderer. This verifies compilation, not live Opus decoding or physical endpoint playback.",
+        "memory_performance": "The 0.5-second eight-channel fixture decodes to 768,000 B of AudioBuffer PCM, then the selected stereo copy occupies 192,000 B. These are buffer dimensions, not heap profiling. The 8 MiB compressed-file bound is checked before full-file read. Convolution process-time DSP/state, fixed latency, and callback allocations are unchanged; import-time CPU was not benchmarked.",
+        "documentation": "README.md, AUDIO_COMPATIBILITY.md, LATENCY_AND_QUALITY.md, IMPLEMENTATION_CHECKLIST.md, and web/index.html record browser-only support, the no-downmix channel rule, limits, lossy-codec caveat, and platform gaps. make -s test-docs verifies 330 source requirements and 353 tracked rows."
+      },
+      "remaining": [
+        "Native/offline Opus import remains unsupported because no portable decoder dependency is bundled.",
+        "Live Windows WASAPI convolution and physical endpoint playback are a separate pending measurement.",
+        "Opus is lossy and may alter IR fidelity; import-time CPU and browser heap were not benchmarked.",
+        "Only HeadlessChrome 151 was exercised; other browser/device decoder support remains unverified."
+      ],
+      "official_sources": [
+        {
+          "title": "HeadRush Prime User Guide",
+          "url": "https://cdn.inmusicbrands.com/Software/SGEE/5/HeadRush%20Prime%20-%20User%20Guide%20-%20v5.0.0.pdf",
+          "revision": "v5.0.0, §4.4.2 / printed p. 25; lists WAV/AIF/OPUS, first-two-channel multichannel handling, one instance per rig, 10-second maximum, and CPU use dependent on IR length. Does not identify Ogg mapping families or downmixing."
+        },
+        {
+          "title": "HeadRush Prime v5.2.0 firmware update notes",
+          "url": "https://cdn.inmusicbrands.com/Software/SGEE/52/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.2.0.pdf",
+          "revision": "Checked 2026-12-12; no C-Verb-specific change listed; installed firmware remains unknown."
+        },
+        {
+          "title": "RFC 7845: Ogg Encapsulation for the Opus Audio Codec",
+          "url": "https://www.rfc-editor.org/rfc/rfc7845",
+          "revision": "§§4.2–4.3 define pre-skip/granule sample positions; §5.1.1 defines mapping families 0 and 1 and family-1 speaker order."
+        },
+        {
+          "title": "MDN media container formats",
+          "url": "https://developer.mozilla.org/en-US/docs/Web/Media/Guides/Formats/Containers",
+          "revision": "Checked 2026-12-12; documents Ogg and Opus as a codec/container combination and shows browser support differences."
+        },
+        {
+          "title": "MDN BaseAudioContext.decodeAudioData",
+          "url": "https://developer.mozilla.org/en-US/docs/Web/API/BaseAudioContext/decodeAudioData",
+          "revision": "Checked 2026-12-12; complete ArrayBuffer decode is asynchronous and resamples output to AudioContext.sampleRate."
+        },
+        {
+          "title": "Microsoft Media Foundation supported media formats",
+          "url": "https://learn.microsoft.com/en-us/windows/win32/medfound/supported-media-formats-in-media-foundation",
+          "revision": "Checked 2026-12-12; lists formats supported natively and allows third-party plugins; does not list Ogg Opus."
+        },
+        {
+          "title": "Opusfile API documentation",
+          "url": "https://www.opus-codec.org/docs/opusfile_api-0.2/",
+          "revision": "Documents a high-level native Ogg Opus decoder option; no dependency was added because the local development headers and MinGW dependencies were unavailable."
+        }
+      ],
+      "official_source": {
+        "urls": [
+          "https://cdn.inmusicbrands.com/Software/SGEE/5/HeadRush%20Prime%20-%20User%20Guide%20-%20v5.0.0.pdf",
+          "https://cdn.inmusicbrands.com/Software/SGEE/52/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.2.0.pdf",
+          "https://www.rfc-editor.org/rfc/rfc7845",
+          "https://developer.mozilla.org/en-US/docs/Web/Media/Guides/Formats/Containers",
+          "https://developer.mozilla.org/en-US/docs/Web/API/BaseAudioContext/decodeAudioData",
+          "https://learn.microsoft.com/en-us/windows/win32/medfound/supported-media-formats-in-media-foundation",
+          "https://www.opus-codec.org/docs/opusfile_api-0.2/"
+        ]
+      },
+      "source_urls": [
+        "https://cdn.inmusicbrands.com/Software/SGEE/5/HeadRush%20Prime%20-%20User%20Guide%20-%20v5.0.0.pdf",
+        "https://cdn.inmusicbrands.com/Software/SGEE/52/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.2.0.pdf",
+        "https://www.rfc-editor.org/rfc/rfc7845",
+        "https://developer.mozilla.org/en-US/docs/Web/Media/Guides/Formats/Containers",
+        "https://developer.mozilla.org/en-US/docs/Web/API/BaseAudioContext/decodeAudioData",
+        "https://learn.microsoft.com/en-us/windows/win32/medfound/supported-media-formats-in-media-foundation",
+        "https://www.opus-codec.org/docs/opusfile_api-0.2/"
+      ],
+      "qualification": "This is project-authored browser/WASM file import, not HeadRush firmware parity. Prime's guide documents OPUS but not the container's mapping-family behavior or downmix policy. Mapping-family-1 surround files retain their specified speaker order; the importer uses the first two decoded channels without downmix. Ogg Opus is lossy. The project does not bundle an Opus decoder, so native/offline support and Windows live-host decoding remain unsupported; live WASAPI convolution is measured separately."
     }
   ],
   "previous_checkpoint": {
-    "name": "Six-model flagship comparison source reconciliation",
-    "date": "2026-12-12",
-    "category": "Research",
-    "picker_index": null,
-    "display_number": null,
-    "status": "Selected source reconciliation is complete and published with the comparison, canonical Fractal record, effects matrix, and implementation checklist. The Standard Delay extension is pending implementation and automated validation."
-  },
-  "current_checkpoint": {
     "name": "Fractal FM9-family Delay block 16-second ceiling — project-authored Standard Delay ID 21",
     "date": "2026-12-12",
     "category": "Delay",
     "picker_index": 21,
     "display_number": 22,
     "status": "Feature implementation commit ecf6ae77ef9f3c63ad38b3cdb2d0461e270447f3 is verified on upstream origin/main; native, offline CLI, local-guitar browser/WASM Play/capture, Windows processor, MinGW, documentation, and full-suite checks pass. Manual listening and target-device checks remain."
+  },
+  "current_checkpoint": {
+    "name": "HeadRush Prime C-Verb — browser-only bounded Ogg Opus IR import",
+    "date": "2026-12-12",
+    "category": "Reverb",
+    "picker_index": 58,
+    "display_number": null,
+    "status": "Feature implementation commit 82f123252d96053edc5230c75ff3b62da749542b is verified on upstream origin/main. Focused native, offline CLI, browser/WASM, MinGW cross-build, docs, and research checks pass; physical listening and live Windows WASAPI remain open."
   },
   "next_research": [
     {
@@ -10946,6 +11062,89 @@
         "https://www.fractalaudio.com/fm9-downloads/"
       ],
       "qualification": "This is a project-authored duration extension to the existing Standard Delay only. The general Blocks Guide claim does not establish each Fractal Delay algorithm or exact FM9 Mark II Turbo/firmware applicability. No Fractal algorithm, control, settings, DSP, or sound parity is claimed; manual and device verification remain open."
+    },
+    {
+      "name": "HeadRush Prime C-Verb — browser-only bounded Ogg Opus IR import",
+      "date": "2026-12-12",
+      "device": "HeadRush Prime C-Verb, based on the v5.0.0 User Guide; the current v5.2.0 notes list no C-Verb change, and installed hardware firmware is unknown.",
+      "feature": "Add a bounded, single-stream Ogg Opus IR path to browser/WASM C-Verb without bundling a codec dependency; retain explicit native/offline and Windows decoder gaps.",
+      "category": "Reverb",
+      "picker_index": 58,
+      "display_number": null,
+      "documented_controls": "The exact-model Prime v5.0.0 User Guide §4.4.2 / printed p. 25 documents C-Verb support for WAV/AIF/OPUS, first-two-channel handling for multichannel IRs, one instance per rig, a 10-second limit, and CPU use that depends on IR length. The v5.2.0 update notes checked 2026-12-12 list no C-Verb change. The guide does not state Ogg mapping-family behavior or whether surround layouts are downmixed.",
+      "project_controls": "Browser/WASM accepts single-stream Ogg Opus mapping family 0 (mono/stereo) and family 1 (one to eight channels), at most 8 MiB and 480,000 target-rate frames. The 12-byte Ogg signature and file-size limit are checked before reading the full file; CRC, page sequencing, headers, channel mapping, granule duration, and chaining/multiplexing are checked before decodeAudioData. Multichannel input uses the first two stored decoded channels without surround downmix. Native/offline import explicitly rejects Opus.",
+      "status": "Feature implementation commit 82f123252d96053edc5230c75ff3b62da749542b is verified on upstream origin/main. Focused native, offline CLI, browser/WASM, MinGW cross-build, docs, and research checks pass; physical listening and live Windows WASAPI remain open.",
+      "verification": {
+        "native": "make -s web-test-convolution-ir-opus passes the focused convolution-reverb CTest (1/1). Native/offline import remains deliberately unsupported; the CLI regression verifies its explicit browser-only error using a committed synthetic Opus fixture.",
+        "browser": "make -s web-test-convolution-ir-opus passes in HeadlessChrome 151. The picker loads family-0 mono and family-1 six/eight-channel files, verifies exact first-two stored-channel selection, and rejects truncated, corrupt, chained, oversized, and over-10-second inputs. A fake oversized File verifies rejection before the full-file arrayBuffer read.",
+        "windows_cross_build": "make -s windows-cross-build passes all 96 MinGW targets, including the shared core, WASAPI host, and offline renderer. This verifies compilation, not live Opus decoding or physical endpoint playback.",
+        "memory_performance": "The 0.5-second eight-channel fixture decodes to 768,000 B of AudioBuffer PCM, then the selected stereo copy occupies 192,000 B. These are buffer dimensions, not heap profiling. The 8 MiB compressed-file bound is checked before full-file read. Convolution process-time DSP/state, fixed latency, and callback allocations are unchanged; import-time CPU was not benchmarked.",
+        "documentation": "README.md, AUDIO_COMPATIBILITY.md, LATENCY_AND_QUALITY.md, IMPLEMENTATION_CHECKLIST.md, and web/index.html record browser-only support, the no-downmix channel rule, limits, lossy-codec caveat, and platform gaps. make -s test-docs verifies 330 source requirements and 353 tracked rows."
+      },
+      "remaining": [
+        "Native/offline Opus import remains unsupported because no portable decoder dependency is bundled.",
+        "Live Windows WASAPI convolution and physical endpoint playback are a separate pending measurement.",
+        "Opus is lossy and may alter IR fidelity; import-time CPU and browser heap were not benchmarked.",
+        "Only HeadlessChrome 151 was exercised; other browser/device decoder support remains unverified."
+      ],
+      "official_sources": [
+        {
+          "title": "HeadRush Prime User Guide",
+          "url": "https://cdn.inmusicbrands.com/Software/SGEE/5/HeadRush%20Prime%20-%20User%20Guide%20-%20v5.0.0.pdf",
+          "revision": "v5.0.0, §4.4.2 / printed p. 25; lists WAV/AIF/OPUS, first-two-channel multichannel handling, one instance per rig, 10-second maximum, and CPU use dependent on IR length. Does not identify Ogg mapping families or downmixing."
+        },
+        {
+          "title": "HeadRush Prime v5.2.0 firmware update notes",
+          "url": "https://cdn.inmusicbrands.com/Software/SGEE/52/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.2.0.pdf",
+          "revision": "Checked 2026-12-12; no C-Verb-specific change listed; installed firmware remains unknown."
+        },
+        {
+          "title": "RFC 7845: Ogg Encapsulation for the Opus Audio Codec",
+          "url": "https://www.rfc-editor.org/rfc/rfc7845",
+          "revision": "§§4.2–4.3 define pre-skip/granule sample positions; §5.1.1 defines mapping families 0 and 1 and family-1 speaker order."
+        },
+        {
+          "title": "MDN media container formats",
+          "url": "https://developer.mozilla.org/en-US/docs/Web/Media/Guides/Formats/Containers",
+          "revision": "Checked 2026-12-12; documents Ogg and Opus as a codec/container combination and shows browser support differences."
+        },
+        {
+          "title": "MDN BaseAudioContext.decodeAudioData",
+          "url": "https://developer.mozilla.org/en-US/docs/Web/API/BaseAudioContext/decodeAudioData",
+          "revision": "Checked 2026-12-12; complete ArrayBuffer decode is asynchronous and resamples output to AudioContext.sampleRate."
+        },
+        {
+          "title": "Microsoft Media Foundation supported media formats",
+          "url": "https://learn.microsoft.com/en-us/windows/win32/medfound/supported-media-formats-in-media-foundation",
+          "revision": "Checked 2026-12-12; lists formats supported natively and allows third-party plugins; does not list Ogg Opus."
+        },
+        {
+          "title": "Opusfile API documentation",
+          "url": "https://www.opus-codec.org/docs/opusfile_api-0.2/",
+          "revision": "Documents a high-level native Ogg Opus decoder option; no dependency was added because the local development headers and MinGW dependencies were unavailable."
+        }
+      ],
+      "official_source": {
+        "urls": [
+          "https://cdn.inmusicbrands.com/Software/SGEE/5/HeadRush%20Prime%20-%20User%20Guide%20-%20v5.0.0.pdf",
+          "https://cdn.inmusicbrands.com/Software/SGEE/52/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.2.0.pdf",
+          "https://www.rfc-editor.org/rfc/rfc7845",
+          "https://developer.mozilla.org/en-US/docs/Web/Media/Guides/Formats/Containers",
+          "https://developer.mozilla.org/en-US/docs/Web/API/BaseAudioContext/decodeAudioData",
+          "https://learn.microsoft.com/en-us/windows/win32/medfound/supported-media-formats-in-media-foundation",
+          "https://www.opus-codec.org/docs/opusfile_api-0.2/"
+        ]
+      },
+      "source_urls": [
+        "https://cdn.inmusicbrands.com/Software/SGEE/5/HeadRush%20Prime%20-%20User%20Guide%20-%20v5.0.0.pdf",
+        "https://cdn.inmusicbrands.com/Software/SGEE/52/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.2.0.pdf",
+        "https://www.rfc-editor.org/rfc/rfc7845",
+        "https://developer.mozilla.org/en-US/docs/Web/Media/Guides/Formats/Containers",
+        "https://developer.mozilla.org/en-US/docs/Web/API/BaseAudioContext/decodeAudioData",
+        "https://learn.microsoft.com/en-us/windows/win32/medfound/supported-media-formats-in-media-foundation",
+        "https://www.opus-codec.org/docs/opusfile_api-0.2/"
+      ],
+      "qualification": "This is project-authored browser/WASM file import, not HeadRush firmware parity. Prime's guide documents OPUS but not the container's mapping-family behavior or downmix policy. Mapping-family-1 surround files retain their specified speaker order; the importer uses the first two decoded channels without downmix. Ogg Opus is lossy. The project does not bundle an Opus decoder, so native/offline support and Windows live-host decoding remain unsupported; live WASAPI convolution is measured separately."
     }
   ],
   "constraints": [
