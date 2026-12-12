@@ -159,6 +159,7 @@ bool test_live_host_option_parser() {
     WasapiLiveHostOptions options;
     std::string error;
     if (!expect(options.output_eq.bypass &&
+                    options.lfo1_rate_hz == 0.8F &&
                     !options.mono_guitar_synth.arpeggiator_enabled &&
                     options.greer_lightspeed.drive == 0.25F &&
                     options.greer_lightspeed.freq == 0.5F &&
@@ -181,6 +182,7 @@ bool test_live_host_option_parser() {
                     options.hall_reverb.diffuse_percent == 72.0F &&
                     options.chorus.phase_reverse ==
                         tabletfx::ChorusPhaseReverse::None &&
+                    !options.chorus.lfo1_sync &&
                     options.four_band_resonator.output_level_db == 0.0F &&
                     options.four_band_resonator.balance_percent == 0.0F &&
                     options.four_band_resonator.bypass_mode ==
@@ -200,6 +202,7 @@ bool test_live_host_option_parser() {
                     options.plex_delay.bypass_mode ==
                         tabletfx::PlexDelayBypassMode::mute_fx_in &&
                     !options.manual_thru_zero_flanger.tempo_sync &&
+                    !options.manual_thru_zero_flanger.lfo1_sync &&
                     options.manual_thru_zero_flanger.tempo_bpm == 120.0F &&
                     options.manual_thru_zero_flanger.tap_division ==
                         tabletfx::DelayDivision::quarter &&
@@ -215,6 +218,34 @@ bool test_live_host_option_parser() {
                         options.five_band_parametric_eq.bands.end(),
                         [](const auto& band) { return band.enabled; }),
                 "Windows output EQ starts bypassed and Five-band EQ starts enabled")) return false;
+
+    constexpr std::array<std::string_view, 6U> lfo1_flanger_args{
+        "--effect", "manual-thru-zero-flanger",
+        "--lfo1-rate-hz", "1.25",
+        "--manual-thru-zero-flanger-lfo1-sync", "on"};
+    constexpr std::array<std::string_view, 4U> lfo1_chorus_args{
+        "--effect", "chorus", "--chorus-lfo1-sync", "on"};
+    constexpr std::array<std::string_view, 4U> lfo1_invalid_rate_args{
+        "--effect", "chorus", "--lfo1-rate-hz", "8.01"};
+    constexpr std::array<std::string_view, 4U> lfo1_wrong_effect_args{
+        "--effect", "peak-limiter", "--lfo1-rate-hz", "1"};
+    constexpr std::array<std::string_view, 4U> lfo1_bad_flanger_switch_args{
+        "--effect", "manual-thru-zero-flanger",
+        "--manual-thru-zero-flanger-lfo1-sync", "yes"};
+    if (!expect(parse_wasapi_live_host_options(
+                    lfo1_flanger_args, options, error) &&
+                    options.lfo1_rate_hz == 1.25F &&
+                    options.manual_thru_zero_flanger.lfo1_sync &&
+                    parse_wasapi_live_host_options(
+                        lfo1_chorus_args, options, error) &&
+                    options.chorus.lfo1_sync &&
+                    !parse_wasapi_live_host_options(
+                        lfo1_invalid_rate_args, options, error) &&
+                    !parse_wasapi_live_host_options(
+                        lfo1_wrong_effect_args, options, error) &&
+                    !parse_wasapi_live_host_options(
+                        lfo1_bad_flanger_switch_args, options, error),
+                "parse shared Windows LFO1 rate and per-effect routing")) return false;
 
     constexpr std::array<std::string_view, 4U> plex_bypass_thru_args{
         "--effect", "plex-delay", "--plex-delay-bypass-mode", "thru"};
@@ -6508,6 +6539,141 @@ bool test_phrase_looper_windows_route() {
                    "Windows Phrase Looper filters pass audio, CPU, and allocation checks");
 }
 
+bool test_manual_thru_zero_lfo1_wasapi_path() {
+    using tabletfx::ManualThruZeroFlangerParameters;
+    using tabletfx::ThruZeroLfoWaveform;
+    using tabletfx::ThruZeroMode;
+    using tabletfx::audio::WasapiLiveEffectId;
+    using tabletfx::audio::WasapiLiveEffectProcessor;
+    using tabletfx::audio::WasapiRuntimeInfo;
+
+    constexpr WasapiRuntimeInfo runtime{48000U, 128U, 2U, 2U};
+    ManualThruZeroFlangerParameters local_parameters;
+    local_parameters.mode = ThruZeroMode::Auto;
+    local_parameters.lfo_waveform = ThruZeroLfoWaveform::Triangle;
+    local_parameters.lfo_depth = 10.0F;
+    local_parameters.lfo_rate_hz = 0.25F;
+    local_parameters.lfo_high_cut_hz = 50.0F;
+    local_parameters.mix = 0.8F;
+    auto routed_parameters = local_parameters;
+    routed_parameters.lfo1_sync = true;
+
+    WasapiLiveEffectProcessor legacy_slow(
+        WasapiLiveEffectId::manual_thru_zero_flanger, {}, {}, {}, {}, {}, {},
+        {}, local_parameters);
+    WasapiLiveEffectProcessor legacy_fast(
+        WasapiLiveEffectId::manual_thru_zero_flanger, {}, {}, {}, {}, {}, {},
+        {}, local_parameters);
+    WasapiLiveEffectProcessor routed_slow(
+        WasapiLiveEffectId::manual_thru_zero_flanger, {}, {}, {}, {}, {}, {},
+        {}, routed_parameters);
+    WasapiLiveEffectProcessor routed_fast(
+        WasapiLiveEffectId::manual_thru_zero_flanger, {}, {}, {}, {}, {}, {},
+        {}, routed_parameters);
+    if (!expect(legacy_slow.supported() && legacy_fast.supported() &&
+                    routed_slow.supported() && routed_fast.supported() &&
+                    legacy_slow.configure_lfo1_rate_hz(0.05F) &&
+                    legacy_fast.configure_lfo1_rate_hz(8.0F) &&
+                    routed_slow.configure_lfo1_rate_hz(0.05F) &&
+                    routed_fast.configure_lfo1_rate_hz(8.0F) &&
+                    legacy_slow.configure_runtime(runtime) &&
+                    legacy_fast.configure_runtime(runtime) &&
+                    routed_slow.configure_runtime(runtime) &&
+                    routed_fast.configure_runtime(runtime),
+                "prepare routed and legacy Manual TZF processors at LFO1 rate bounds")) {
+        return false;
+    }
+
+    constexpr std::size_t kFramesPerCallback = 128U;
+    constexpr std::size_t kCallbacks = 256U;
+    constexpr float kTwoPi = 6.28318530717958647692F;
+    std::array<float, kFramesPerCallback * 2U> input{};
+    std::array<float, kFramesPerCallback * 2U> legacy_slow_output{};
+    std::array<float, kFramesPerCallback * 2U> legacy_fast_output{};
+    std::array<float, kFramesPerCallback * 2U> routed_slow_output{};
+    std::array<float, kFramesPerCallback * 2U> routed_fast_output{};
+    double legacy_rate_difference_energy = 0.0;
+    double routed_rate_difference_energy = 0.0;
+    double route_difference_energy = 0.0;
+    bool all_outputs_finite = true;
+
+    const std::size_t allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    for (std::size_t callback = 0U; callback < kCallbacks; ++callback) {
+        for (std::size_t frame = 0U; frame < kFramesPerCallback; ++frame) {
+            const std::size_t absolute_frame =
+                callback * kFramesPerCallback + frame;
+            const float phase = kTwoPi * 110.0F *
+                static_cast<float>(absolute_frame) / 48000.0F;
+            input[frame * 2U] = 0.18F * std::sin(phase) +
+                0.11F * std::sin(phase * 2.7F) +
+                0.07F * std::sin(phase * 4.2F);
+            input[frame * 2U + 1U] = 0.16F * std::sin(phase + 0.17F) +
+                0.09F * std::sin(phase * 2.3F + 0.31F) +
+                0.06F * std::sin(phase * 3.8F + 0.53F);
+        }
+        WasapiLiveEffectProcessor::process_callback(
+            &legacy_slow, input.data(), 2U, legacy_slow_output.data(), 2U,
+            static_cast<std::uint32_t>(kFramesPerCallback));
+        WasapiLiveEffectProcessor::process_callback(
+            &legacy_fast, input.data(), 2U, legacy_fast_output.data(), 2U,
+            static_cast<std::uint32_t>(kFramesPerCallback));
+        WasapiLiveEffectProcessor::process_callback(
+            &routed_slow, input.data(), 2U, routed_slow_output.data(), 2U,
+            static_cast<std::uint32_t>(kFramesPerCallback));
+        WasapiLiveEffectProcessor::process_callback(
+            &routed_fast, input.data(), 2U, routed_fast_output.data(), 2U,
+            static_cast<std::uint32_t>(kFramesPerCallback));
+
+        for (std::size_t sample = 0U; sample < input.size(); ++sample) {
+            all_outputs_finite = all_outputs_finite &&
+                std::isfinite(legacy_slow_output[sample]) &&
+                std::isfinite(legacy_fast_output[sample]) &&
+                std::isfinite(routed_slow_output[sample]) &&
+                std::isfinite(routed_fast_output[sample]);
+            const double legacy_delta =
+                static_cast<double>(legacy_slow_output[sample]) -
+                legacy_fast_output[sample];
+            const double routed_delta =
+                static_cast<double>(routed_slow_output[sample]) -
+                routed_fast_output[sample];
+            const double route_delta =
+                static_cast<double>(legacy_fast_output[sample]) -
+                routed_fast_output[sample];
+            legacy_rate_difference_energy += legacy_delta * legacy_delta;
+            routed_rate_difference_energy += routed_delta * routed_delta;
+            route_difference_energy += route_delta * route_delta;
+        }
+    }
+    const std::size_t allocations_after =
+        allocation_count.load(std::memory_order_relaxed);
+    const double sample_count =
+        static_cast<double>(kCallbacks * input.size());
+    const double legacy_rate_difference_rms = std::sqrt(
+        legacy_rate_difference_energy / sample_count);
+    const double routed_rate_difference_rms = std::sqrt(
+        routed_rate_difference_energy / sample_count);
+    const double route_difference_rms = std::sqrt(
+        route_difference_energy / sample_count);
+    const bool no_allocations = allocations_before == allocations_after;
+    std::printf(
+        "WASAPI_MANUAL_TZF_LFO1_ROUTE callbacks=%zu frames=128 "
+        "legacy_global_rate_delta_rms=%.9f routed_rate_delta_rms=%.9f "
+        "route_delta_rms=%.9f callback_allocations=%zu\n",
+        kCallbacks, legacy_rate_difference_rms,
+        routed_rate_difference_rms, route_difference_rms,
+        allocations_after - allocations_before);
+    return expect(all_outputs_finite &&
+                      legacy_rate_difference_rms == 0.0 &&
+                      routed_rate_difference_rms > 1.0e-5 &&
+                      route_difference_rms > 1.0e-5 && no_allocations &&
+                      !legacy_slow.callback_failed() &&
+                      !legacy_fast.callback_failed() &&
+                      !routed_slow.callback_failed() &&
+                      !routed_fast.callback_failed(),
+                  "WASAPI Manual TZF LFO1 routing changes output only when enabled, using configured rate without callback allocations");
+}
+
 int main(int argc, char** argv) {
     using tabletfx::audio::WasapiLiveEffectId;
     using tabletfx::audio::WasapiLiveEffectProcessor;
@@ -6533,6 +6699,7 @@ int main(int argc, char** argv) {
     using tabletfx::audio::wasapi_live_effect_id;
 
     if (!test_live_host_option_parser()) return 1;
+    if (!test_manual_thru_zero_lfo1_wasapi_path()) return 1;
     if (!test_stereo_harmonic_tremolo_option_parser()) return 1;
     if (!test_stereo_harmonic_tremolo_wasapi_path()) return 1;
     if (!test_mice_distortion_option_parser()) return 1;

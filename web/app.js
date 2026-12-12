@@ -668,7 +668,9 @@ const DEFAULT_PARAMETERS = {
   primeElevenReverb: [3, 0.55, 20, 0.25, 1],
   reverseReverb: [0.28, 0.55, 0.62, 0, 0.38, 4, 0.35, 0.18, 11500, 80, 0],
   barberPolePhaser: [0.25, 0, 120, 0.65, 0.2, 0.5, 0.707, 1],
+  lfo1RateHz: 0.8,
   chorus: [0.8, 15, 7, 0.3, 0, 120, 1],
+  chorusLfo1Sync: 0,
   chorusTone: [0, 0, 1, 0],
   chorusGlobalMix: [0, 0],
   dimensionChorus: [0, 0, 0.5, 0],
@@ -829,7 +831,7 @@ const DEFAULT_PARAMETERS = {
   celestialReverb: [0.25, 3, 12, 7, 2, 9000, 0.5, 0],
   cloudReverb: [0.25, 0.5, 7, 0.8, 9000, 80, 0.3, 0.15, 0],
   mercatorDistortion: [0.45, 0.45, 0, 0, 0, 0, 0, 0],
-  manualThruZeroFlanger: [0.34, 8, 5, 0.5, 0, 3, 0.5, 10, 2, 0.25, 5, 0, 180, 0, 1, 50, 0, 0, 0, 0, 0, 120, 4],
+  manualThruZeroFlanger: [0.34, 8, 5, 0.5, 0, 3, 0.5, 10, 2, 0.25, 5, 0, 180, 0, 1, 50, 0, 0, 0, 0, 0, 120, 4, 0],
   octobot: [0.65, 0.2, 0.25],
   amRingMod: [440, 0.5, 1, 0],
   tapeEcho: [0, 350, 120, 4, 0.35, 0.25, 0.25, 0.35, 0, 0.15, 0,
@@ -1438,6 +1440,7 @@ const manualThruZeroFlangerControls = [
   document.querySelector("#manual-tzf-tempo-sync"),
   document.querySelector("#manual-tzf-tempo-bpm"),
   document.querySelector("#manual-tzf-tap-division"),
+  document.querySelector("#manual-tzf-lfo1-sync"),
 ];
 const convolutionReverbControls = [
   document.querySelector("#convolution-reverb-mix"),
@@ -6377,6 +6380,8 @@ const primeBbdDelayControls = [
 ];
 const chorusRate = document.querySelector("#chorus-rate-hz");
 const chorusRateValue = document.querySelector("#chorus-rate-value");
+const chainLfo1Rate = document.querySelector("#chain-lfo1-rate-hz");
+const chainLfo1RateValue = document.querySelector("#chain-lfo1-rate-value");
 const chorusTempoMode = document.querySelector("#chorus-tempo-mode");
 const chorusTempoBpm = document.querySelector("#chorus-tempo-bpm");
 const chorusTempoBpmValue = document.querySelector("#chorus-tempo-bpm-value");
@@ -13096,6 +13101,13 @@ for (const control of Object.values(stereoCrossoverControls)) {
 updateStereoCrossover();
 
 function updateManualThruZeroFlanger(event) {
+  const tempoSyncControl = manualThruZeroFlangerControls[20];
+  const lfo1SyncControl = manualThruZeroFlangerControls[23];
+  if (event?.currentTarget === tempoSyncControl && tempoSyncControl.checked) {
+    lfo1SyncControl.checked = false;
+  } else if (lfo1SyncControl.checked) {
+    tempoSyncControl.checked = false;
+  }
   const minimumControl = manualThruZeroFlangerControls[0];
   const maximumControl = manualThruZeroFlangerControls[1];
   let minimumTime = Number(minimumControl.value);
@@ -13134,6 +13146,7 @@ function updateManualThruZeroFlanger(event) {
     Number(manualThruZeroFlangerControls[20].checked),
     Number(manualThruZeroFlangerControls[21].value),
     Number(manualThruZeroFlangerControls[22].value),
+    Number(manualThruZeroFlangerControls[23].checked),
   ];
   DEFAULT_PARAMETERS.manualThruZeroFlanger = values;
   const formats = [
@@ -13163,6 +13176,7 @@ function updateManualThruZeroFlanger(event) {
       "Quarter Triplet", "Dotted Eighth", "Eighth", "Eighth Triplet",
       "Dotted Sixteenth", "Sixteenth", "Sixteenth Triplet", "Thirty Second",
       "Sixty Fourth"][value] || "Quarter",
+    (value) => value ? "On · LFO1" : "Off",
   ];
   manualThruZeroFlangerControls.forEach((control, index) => {
     control.parentElement.querySelector("output").value = formats[index](values[index]);
@@ -13177,6 +13191,7 @@ function updateManualThruZeroFlanger(event) {
   manualThruZeroFlangerControls[9].disabled = tempoSync && tempoLfoActive;
   manualThruZeroFlangerControls[21].disabled = !tempoSync || !tempoLfoActive;
   manualThruZeroFlangerControls[22].disabled = !tempoSync || !tempoLfoActive;
+  manualThruZeroFlangerControls[23].disabled = !tempoLfoActive;
   if (workletNode) {
     workletNode.port.postMessage({ type: "manual-thru-zero-flanger", value: values });
   }
@@ -13456,6 +13471,7 @@ function updateChorus() {
   const centerDelayMs = minimumDelayMs + delayRangeMs * 0.5;
   const modulationDepthMs = delayRangeMs * 0.5;
   const tempoSync = chorusTempoMode.value === "quarter";
+  const lfo1Sync = chorusTempoMode.value === "lfo1";
   const tempoBpm = Math.min(300, Math.max(20, Number(chorusTempoBpm.value)));
   const globalMixEnabled = chorusGlobalMixEnabled.checked;
   const globalMixOffset = Number(chorusGlobalMixOffset.value) / 100;
@@ -13475,15 +13491,17 @@ function updateChorus() {
     Number(chorusPhaseReverse.value),
   ];
   DEFAULT_PARAMETERS.chorus = values;
+  DEFAULT_PARAMETERS.chorusLfo1Sync = lfo1Sync ? 1 : 0;
   DEFAULT_PARAMETERS.chorusTone = toneValues;
   DEFAULT_PARAMETERS.chorusGlobalMix = [
     globalMixEnabled ? 1 : 0,
     globalMixOffset,
   ];
-  const effectiveRate = tempoSync ? tempoBpm / 60 : Number(chorusRate.value);
-  chorusRate.disabled = tempoSync;
+  const effectiveRate = tempoSync ? tempoBpm / 60
+    : lfo1Sync ? Number(chainLfo1Rate.value) : Number(chorusRate.value);
+  chorusRate.disabled = tempoSync || lfo1Sync;
   chorusTempoBpm.disabled = !tempoSync;
-  chorusRateValue.value = `${effectiveRate.toFixed(2)} Hz${tempoSync ? " · sync" : ""}`;
+  chorusRateValue.value = `${effectiveRate.toFixed(2)} Hz${tempoSync ? " · sync" : lfo1Sync ? " · LFO1" : ""}`;
   chorusTempoBpmValue.value = `${Math.round(tempoBpm)} BPM`;
   chorusMinimumDelayValue.value = `${minimumDelayMs.toFixed(1)} ms`;
   chorusDelayRangeValue.value = `${delayRangeMs.toFixed(1)} ms`;
@@ -13497,10 +13515,29 @@ function updateChorus() {
   if (workletNode) {
     workletNode.port.postMessage({
       type: "chorus",
-      value: [...values, ...toneValues, globalMixEnabled ? 1 : 0, globalMixOffset],
+      value: [...values, ...toneValues, globalMixEnabled ? 1 : 0,
+        globalMixOffset, lfo1Sync ? 1 : 0],
     });
   }
 }
+
+function updateChainLfo1Rate() {
+  const rateHz = Math.min(8, Math.max(0.05, Number(chainLfo1Rate.value)));
+  if (!Number.isFinite(rateHz)) return;
+  chainLfo1Rate.value = String(rateHz);
+  chainLfo1RateValue.value = `${rateHz.toFixed(2)} Hz`;
+  DEFAULT_PARAMETERS.lfo1RateHz = rateHz;
+  if (workletNode) {
+    workletNode.port.postMessage({ type: "lfo1-rate", value: rateHz });
+  }
+  if (chorusTempoMode.value === "lfo1") updateChorus();
+}
+
+for (const control of [chainLfo1Rate]) {
+  control.addEventListener("input", updateChainLfo1Rate);
+  control.addEventListener("change", updateChainLfo1Rate);
+}
+updateChainLfo1Rate();
 
 for (const control of [chorusRate, chorusTempoMode, chorusTempoBpm,
   chorusMinimumDelay, chorusDelayRange, chorusMix, chorusNumberOfVoices,
@@ -22456,9 +22493,10 @@ async function runManualThruZeroFlangerBrowserSmokeTest(reference, captureView, 
     const tempoSyncControl = manualThruZeroFlangerControls[20];
     const tempoBpmControl = manualThruZeroFlangerControls[21];
     const tapDivisionControl = manualThruZeroFlangerControls[22];
-    if (!autoDepthControl || manualThruZeroFlangerControls.length !== 23 ||
+    const lfo1SyncControl = manualThruZeroFlangerControls[23];
+    if (!autoDepthControl || manualThruZeroFlangerControls.length !== 24 ||
         autoDepthControl.value !== "0" ||
-        DEFAULT_PARAMETERS.manualThruZeroFlanger.length !== 23 ||
+        DEFAULT_PARAMETERS.manualThruZeroFlanger.length !== 24 ||
         DEFAULT_PARAMETERS.manualThruZeroFlanger[17] !== 0 ||
         !autoDepthControl.disabled) {
       throw new Error("Manual Through-Zero Flanger Auto Depth must default Off and disable outside Auto mode.");
@@ -22472,9 +22510,22 @@ async function runManualThruZeroFlangerBrowserSmokeTest(reference, captureView, 
         !tapDivisionControl || tapDivisionControl.value !== "4" ||
         tapDivisionControl.options.length !== 14 || !tapDivisionControl.disabled ||
         DEFAULT_PARAMETERS.manualThruZeroFlanger[21] !== 120 ||
-        DEFAULT_PARAMETERS.manualThruZeroFlanger[22] !== 4) {
+        DEFAULT_PARAMETERS.manualThruZeroFlanger[22] !== 4 ||
+        !lfo1SyncControl || lfo1SyncControl.type !== "checkbox" ||
+        lfo1SyncControl.checked || !lfo1SyncControl.disabled ||
+        DEFAULT_PARAMETERS.manualThruZeroFlanger[23] !== 0) {
       throw new Error("Project tempo sync must default Off at 120 BPM / quarter and disable outside LFO modes.");
     }
+    lfo1SyncControl.checked = true;
+    lfo1SyncControl.dispatchEvent(new Event("input", { bubbles: true }));
+    if (DEFAULT_PARAMETERS.manualThruZeroFlanger[23] !== 1 ||
+        DEFAULT_PARAMETERS.manualThruZeroFlanger[20] !== 0 ||
+        tempoSyncControl.checked || tempoBpmControl.disabled !== true ||
+        !lfo1SyncControl.parentElement.querySelector("output").value.includes("LFO1")) {
+      throw new Error("Manual Through-Zero Flanger LFO1 routing must disable the competing tempo source.");
+    }
+    lfo1SyncControl.checked = false;
+    lfo1SyncControl.dispatchEvent(new Event("input", { bubbles: true }));
     if (!lfoQuantizeControl || lfoQuantizeControl.value !== "0" ||
         lfoQuantizeControl.options.length !== 16 ||
         [...lfoQuantizeControl.options].some((option, index) =>
@@ -28456,7 +28507,9 @@ async function runFractalChorusTempoBrowserSmokeTest(reference, captureView, cap
   const previousControls = [chorusRate.value, chorusTempoMode.value,
     chorusTempoBpm.value, chorusMinimumDelay.value, chorusDelayRange.value, chorusMix.value,
     chorusNumberOfVoices.value, chorusLowCut.value, chorusHighCut.value,
-    chorusStereoWidth.value, chorusPhaseReverse.value];
+    chorusStereoWidth.value, chorusPhaseReverse.value, chainLfo1Rate.value];
+  const previousManualControls = manualThruZeroFlangerControls.map((control) =>
+    control.type === "checkbox" ? control.checked : control.value);
   try {
     await processorReady;
     if (!workletNode || !decodedAudio || !audioContext ||
@@ -28468,10 +28521,16 @@ async function runFractalChorusTempoBrowserSmokeTest(reference, captureView, cap
     effectCategoryFilter.value = "modulation";
     updateEffectBrowser();
     const row = document.querySelector('[data-effect="16"]')?.closest(".effect-row");
+    const manualFlangerRow = document.querySelector('[data-effect="81"]')?.closest(".effect-row");
     if (row?.dataset.category !== "modulation" ||
         row.querySelector(".effect-category-tag")?.textContent.trim() !== "Modulation" ||
+        manualFlangerRow?.dataset.category !== "modulation" ||
+        manualFlangerRow.querySelector(".effect-category-tag")?.textContent.trim() !== "Modulation" ||
         chorusTempoMode.value !== "free" || chorusRate.disabled ||
-        chorusRate.value !== "0.8" || chorusTempoMode.options.length !== 2 ||
+        chorusRate.value !== "0.8" || chorusTempoMode.options.length !== 3 ||
+        chainLfo1Rate.min !== "0.05" || chainLfo1Rate.max !== "8" ||
+        chainLfo1Rate.value !== "0.8" || chainLfo1RateValue.value !== "0.80 Hz" ||
+        DEFAULT_PARAMETERS.chorusLfo1Sync !== 0 ||
         chorusTempoBpm.min !== "20" || chorusTempoBpm.max !== "300" ||
         chorusTempoBpm.value !== "120" || !chorusTempoBpm.disabled ||
         chorusMinimumDelay.min !== "0.1" || chorusMinimumDelay.max !== "50" ||
@@ -28491,8 +28550,8 @@ async function runFractalChorusTempoBrowserSmokeTest(reference, captureView, cap
         DEFAULT_PARAMETERS.chorus[1] !== 15 ||
         DEFAULT_PARAMETERS.chorus[2] !== 7 ||
         JSON.stringify(DEFAULT_PARAMETERS.chorusTone) !== "[0,0,1,0]" ||
-        !(effectMemory[16] > 0)) {
-      throw new Error("Chorus controls, project tone defaults, or unchanged one-voice free-rate default are invalid.");
+        !(effectMemory[16] > 0) || !(effectMemory[81] > 0)) {
+      throw new Error("Chorus controls, shared LFO1 defaults, project tone settings, or unchanged one-voice free-rate default are invalid.");
     }
 
     chorusMinimumDelay.value = "8";
@@ -28507,8 +28566,11 @@ async function runFractalChorusTempoBrowserSmokeTest(reference, captureView, cap
     const captureAt = async (
       mode, bpm, voiceCount = 1, minimumDelay = 8, delayRange = 14,
       lowCutHz = 0, highCutHz = 0, stereoWidth = 1, phaseReverse = 0,
+      lfo1RateHz = 0.8, enabledEffectIds = [16],
     ) => {
       chorusTempoMode.value = mode;
+      chainLfo1Rate.value = String(lfo1RateHz);
+      updateChainLfo1Rate();
       chorusTempoBpm.value = String(bpm);
       chorusMinimumDelay.value = String(minimumDelay);
       chorusDelayRange.value = String(delayRange);
@@ -28517,6 +28579,10 @@ async function runFractalChorusTempoBrowserSmokeTest(reference, captureView, cap
       chorusHighCut.value = String(highCutHz);
       chorusStereoWidth.value = String(stereoWidth);
       chorusPhaseReverse.value = String(phaseReverse);
+      const usesFlanger = enabledEffectIds.includes(81);
+      manualThruZeroFlangerControls[8].value = usesFlanger ? "1" : "2";
+      manualThruZeroFlangerControls[23].checked = usesFlanger;
+      updateManualThruZeroFlanger();
       updateChorus();
       if (DEFAULT_PARAMETERS.chorus[6] !== voiceCount ||
           Math.abs(DEFAULT_PARAMETERS.chorus[1] -
@@ -28524,9 +28590,27 @@ async function runFractalChorusTempoBrowserSmokeTest(reference, captureView, cap
           Math.abs(DEFAULT_PARAMETERS.chorus[2] - delayRange * 0.5) > 1e-6 ||
           chorusNumberOfVoicesValue.value !== String(voiceCount) ||
           JSON.stringify(DEFAULT_PARAMETERS.chorusTone) !==
-            JSON.stringify([lowCutHz, highCutHz, stereoWidth, phaseReverse])) {
+            JSON.stringify([lowCutHz, highCutHz, stereoWidth, phaseReverse]) ||
+          DEFAULT_PARAMETERS.chorusLfo1Sync !== (mode === "lfo1" ? 1 : 0) ||
+          DEFAULT_PARAMETERS.lfo1RateHz !== lfo1RateHz ||
+          DEFAULT_PARAMETERS.manualThruZeroFlanger[23] !== (usesFlanger ? 1 : 0)) {
         throw new Error(`Chorus controls did not select ${minimumDelay} ms minimum, ${delayRange} ms range, ${voiceCount} voices, and requested tone/phase settings.`);
       }
+      if (mode === "lfo1" &&
+          (chorusRateValue.value !== `${lfo1RateHz.toFixed(2)} Hz · LFO1` ||
+           !chorusRate.disabled || !chorusTempoBpm.disabled ||
+           chainLfo1RateValue.value !== `${lfo1RateHz.toFixed(2)} Hz` ||
+           (usesFlanger && manualThruZeroFlangerControls[23].disabled))) {
+        throw new Error("Shared LFO1 routing did not display the common rate or enable the flanger route.");
+      }
+      const enabled = new Set([0, ...enabledEffectIds]);
+      [...document.querySelectorAll("[data-effect]")].forEach((box, index) => {
+        const shouldEnable = enabled.has(index);
+        box.checked = shouldEnable;
+        workletNode.port.postMessage({
+          type: "enable", index, value: shouldEnable,
+        });
+      });
       workletNode.port.postMessage({ type: "reset" });
       workletNode.port.postMessage({ type: "capture-reset" });
       Atomics.store(captureView, 0, 0);
@@ -28536,7 +28620,7 @@ async function runFractalChorusTempoBrowserSmokeTest(reference, captureView, cap
       await Promise.race([
         playTask,
         new Promise((_, reject) => setTimeout(
-          () => reject(new Error("Timed out starting Chorus tempo playback.")), 5000,
+          () => reject(new Error("Timed out starting Chorus/LFO1 playback.")), 5000,
         )),
       ]);
       await waitForCapture(captureView, reference.samples.length);
@@ -28571,6 +28655,18 @@ async function runFractalChorusTempoBrowserSmokeTest(reference, captureView, cap
     const leftPhase = await captureAt("free", 120, 1, 8, 14, 0, 0, 1, 1);
     const rightPhase = await captureAt("free", 120, 1, 8, 14, 0, 0, 1, 2);
     const bothPhase = await captureAt("free", 120, 1, 8, 14, 0, 0, 1, 3);
+    const chorusLfo1At08 = await captureAt(
+      "lfo1", 120, 1, 8, 14, 0, 0, 1, 0, 0.8, [16],
+    );
+    const chorusLfo1At3 = await captureAt(
+      "lfo1", 120, 1, 8, 14, 0, 0, 1, 0, 3, [16],
+    );
+    const flangerLfo1At08 = await captureAt(
+      "lfo1", 120, 1, 8, 14, 0, 0, 1, 0, 0.8, [81],
+    );
+    const flangerLfo1At3 = await captureAt(
+      "lfo1", 120, 1, 8, 14, 0, 0, 1, 0, 3, [81],
+    );
     const rmsDifference = (left, right) => {
       let squared = 0;
       for (let i = 0; i < left.length; i += 1) {
@@ -28589,6 +28685,12 @@ async function runFractalChorusTempoBrowserSmokeTest(reference, captureView, cap
     const phaseLeftDifference = rmsDifference(free.output, leftPhase.output);
     const phaseRightDifference = rmsDifference(free.output, rightPhase.output);
     const phaseBothDifference = rmsDifference(free.output, bothPhase.output);
+    const chorusLfo1RateDifference = rmsDifference(
+      chorusLfo1At08.output, chorusLfo1At3.output,
+    );
+    const flangerLfo1RateDifference = rmsDifference(
+      flangerLfo1At08.output, flangerLfo1At3.output,
+    );
     const sideRms = (output) => {
       let squared = 0;
       for (let frame = 0; frame < output.length / 2; frame += 1) {
@@ -28606,15 +28708,20 @@ async function runFractalChorusTempoBrowserSmokeTest(reference, captureView, cap
         defaultToMinimumRange < 1e-4 || defaultToMaximumRange < 1e-4 ||
         cutControlsDifference < 1e-4 || phaseLeftDifference < 1e-4 ||
         phaseRightDifference < 1e-4 || phaseBothDifference < 1e-4 ||
+        chorusLfo1RateDifference < 1e-4 || flangerLfo1RateDifference < 1e-4 ||
         zeroWidthSideRms > 1e-6 ||
         Math.abs(widthRatio / 2 - 1) > 0.08) {
-      throw new Error(`Chorus controls did not change captured audio as expected (RMS ${freeTo120}, ${tempoChange}, ${oneToFourVoices}, ${fourToEightVoices}, ${defaultToMinimumRange}, ${defaultToMaximumRange}, ${cutControlsDifference}; phase RMS ${phaseLeftDifference}, ${phaseRightDifference}, ${phaseBothDifference}; zero-width side RMS ${zeroWidthSideRms}; width ratio ${widthRatio}).`);
+      throw new Error(`Chorus/LFO1 controls did not change captured audio as expected (RMS ${freeTo120}, ${tempoChange}, ${oneToFourVoices}, ${fourToEightVoices}, ${defaultToMinimumRange}, ${defaultToMaximumRange}, ${cutControlsDifference}; phase RMS ${phaseLeftDifference}, ${phaseRightDifference}, ${phaseBothDifference}; shared LFO1 rate RMS ${chorusLfo1RateDifference}, ${flangerLfo1RateDifference}; zero-width side RMS ${zeroWidthSideRms}; width ratio ${widthRatio}).`);
     }
     return {
       category: "Modulation",
       effectId: 16,
-      documentedRole: "Chorus Tempo parameter synchronizes Rate; LFO1 SYNC is separate",
+      documentedRole: "Chorus Tempo parameter synchronizes Rate; project shared LFO1 routing is separate",
       projectSyncChoice: "quarter note",
+      projectLfo1: { defaultRateHz: 0.8, boundsHz: [0.05, 8],
+        chorusRmsAtDifferentRates: chorusLfo1RateDifference,
+        manualThruZeroFlangerRmsAtDifferentRates: flangerLfo1RateDifference,
+        phaseSource: "one chain-level sample-aligned clock" },
       projectTempoRangeBpm: [20, 300],
       freeRateDefaultHz: 0.8,
       quarterAt120Hz: 2,
@@ -28638,7 +28745,7 @@ async function runFractalChorusTempoBrowserSmokeTest(reference, captureView, cap
         minimum: [0.1, 1],
         maximum: [50, 40],
       },
-      playCaptures: 13,
+      playCaptures: 17,
       peaks: [free.peak, quarterAt120.peak, quarterAt60.peak,
         freeAt4Voices.peak, freeAt8Voices.peak,
         minimumRange.peak, maximumRange.peak],
@@ -28655,6 +28762,10 @@ async function runFractalChorusTempoBrowserSmokeTest(reference, captureView, cap
           noneToRight: phaseRightDifference,
           noneToBoth: phaseBothDifference,
         },
+        sharedLfo1Rate: {
+          chorus: chorusLfo1RateDifference,
+          manualThruZeroFlanger: flangerLfo1RateDifference,
+        },
       },
       effectMemoryBytes: effectMemory[16],
     };
@@ -28663,7 +28774,13 @@ async function runFractalChorusTempoBrowserSmokeTest(reference, captureView, cap
     [chorusRate.value, chorusTempoMode.value, chorusTempoBpm.value,
       chorusMinimumDelay.value, chorusDelayRange.value, chorusMix.value,
       chorusNumberOfVoices.value, chorusLowCut.value, chorusHighCut.value,
-      chorusStereoWidth.value, chorusPhaseReverse.value] = previousControls;
+      chorusStereoWidth.value, chorusPhaseReverse.value, chainLfo1Rate.value] = previousControls;
+    manualThruZeroFlangerControls.forEach((control, index) => {
+      if (control.type === "checkbox") control.checked = previousManualControls[index];
+      else control.value = previousManualControls[index];
+    });
+    updateManualThruZeroFlanger();
+    updateChainLfo1Rate();
     updateChorus();
     [...document.querySelectorAll("[data-effect]")].forEach((box, index) => {
       box.checked = previousEffectState[index];
@@ -39599,8 +39716,8 @@ async function runBrowserSelfTest() {
        const manualTzfQuantizeHint = document.querySelectorAll(
          '.gain-controls[aria-label="Manual Through-Zero Flanger project-authored controls"] .hint',
        )[5]?.textContent ?? "";
-        if (manualThruZeroFlangerControls.length !== 23 ||
-          DEFAULT_PARAMETERS.manualThruZeroFlanger.length !== 23 ||
+        if (manualThruZeroFlangerControls.length !== 24 ||
+          DEFAULT_PARAMETERS.manualThruZeroFlanger.length !== 24 ||
           manualThruZeroFlangerControls[20].type !== "checkbox" ||
           manualThruZeroFlangerControls[20].checked ||
           !manualThruZeroFlangerControls[20].disabled ||
@@ -39614,6 +39731,11 @@ async function runBrowserSelfTest() {
           manualThruZeroFlangerControls[22].options.length !== 14 ||
           !manualThruZeroFlangerControls[22].disabled ||
           DEFAULT_PARAMETERS.manualThruZeroFlanger[22] !== 4 ||
+          manualThruZeroFlangerControls[23].type !== "checkbox" ||
+          manualThruZeroFlangerControls[23].checked ||
+          !manualThruZeroFlangerControls[23].disabled ||
+          manualThruZeroFlangerControls[23].parentElement.querySelector("output").value !== "Off" ||
+          DEFAULT_PARAMETERS.manualThruZeroFlanger[23] !== 0 ||
           !manualTzfTempoHint.includes("quarter-note sync sets 2 Hz") ||
           !manualTzfTempoHint.includes("does not publish divisions or tempo bounds") ||
           !manualTzfTempoHint.includes("caps the synced LFO at 80 Hz") ||

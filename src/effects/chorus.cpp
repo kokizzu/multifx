@@ -283,6 +283,54 @@ void Chorus::process(std::span<float> interleaved,
     }
 }
 
+void Chorus::process_with_lfo1(std::span<float> interleaved,
+                               std::uint16_t channels,
+                               const Lfo1Block& lfo1) noexcept {
+    const std::size_t frames = channels == 0U
+        ? 0U : interleaved.size() / channels;
+    if (!parameters_.lfo1_sync || channels != channels_ ||
+        !lfo1.valid_for(frames)) {
+        process(interleaved, channels);
+        return;
+    }
+
+    const float local_sine_increment = sine_increment_;
+    const float local_cosine_increment = cosine_increment_;
+    if (lfo1_rate_hz_cache_ != lfo1.rate_hz) {
+        const float step = kTwoPi * lfo1.rate_hz / sample_rate_;
+        lfo1_rate_hz_cache_ = lfo1.rate_hz;
+        lfo1_sine_increment_cache_ = std::sin(step);
+        lfo1_cosine_increment_cache_ = std::cos(step);
+    }
+    const double phase_radians = static_cast<double>(kTwoPi) *
+                                 lfo1.phase_at(0U);
+    sine_phase_ = static_cast<float>(std::sin(phase_radians));
+    cosine_phase_ = static_cast<float>(std::cos(phase_radians));
+    sine_increment_ = lfo1_sine_increment_cache_;
+    cosine_increment_ = lfo1_cosine_increment_cache_;
+    process(interleaved, channels);
+    sine_increment_ = local_sine_increment;
+    cosine_increment_ = local_cosine_increment;
+}
+
+void Chorus::process_with_detector_and_lfo1(
+    std::span<float> interleaved, std::uint16_t channels,
+    std::span<const float> detector, std::uint16_t detector_channels,
+    const Lfo1Block& lfo1) noexcept {
+    (void)detector;
+    (void)detector_channels;
+    process_with_lfo1(interleaved, channels, lfo1);
+}
+
+void Chorus::process_with_guide_and_lfo1(
+    std::span<float> interleaved, std::uint16_t channels,
+    std::span<const float> guide, std::uint16_t guide_channels,
+    const Lfo1Block& lfo1) noexcept {
+    (void)guide;
+    (void)guide_channels;
+    process_with_lfo1(interleaved, channels, lfo1);
+}
+
 void Chorus::reset() noexcept {
     std::fill(storage_.begin(), storage_.end(), 0.0F);
     low_cut_previous_input_.fill(0.0F);

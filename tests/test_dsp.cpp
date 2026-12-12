@@ -2,6 +2,7 @@
 #include "tabletfx/audio/realtime_effect_chain.hpp"
 #include "tabletfx/wav.hpp"
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <chrono>
@@ -61,6 +62,30 @@ public:
 
 private:
     float gain_;
+};
+
+class LfoProbeEffect final : public tabletfx::Effect {
+public:
+    [[nodiscard]] std::string_view id() const noexcept override {
+        return "lfo-probe";
+    }
+    [[nodiscard]] std::size_t memory_bytes() const noexcept override {
+        return sizeof(*this);
+    }
+    void process(std::span<float>, std::uint16_t) noexcept override {}
+    void process_with_lfo1(std::span<float> samples, std::uint16_t channels,
+                           const tabletfx::Lfo1Block& lfo1) noexcept override {
+        ++calls;
+        const std::size_t frames = samples.size() / channels;
+        captured_frames = std::min(frames, phases.size());
+        for (std::size_t frame = 0U; frame < captured_frames; ++frame) {
+            phases[frame] = lfo1.phase_at(frame);
+        }
+    }
+
+    std::array<double, 128U> phases{};
+    std::size_t calls = 0U;
+    std::size_t captured_frames = 0U;
 };
 
 void require(bool condition, const std::string& message) {
@@ -216,6 +241,52 @@ void test_realtime_effect_chain_processing_allocates_nothing() {
     require(after == before, "real-time effect chain allocated while processing");
 }
 
+void test_realtime_effect_chain_lfo1_shares_phase_across_stages() {
+    tabletfx::audio::RealtimeEffectChain chain;
+    LfoProbeEffect first;
+    LfoProbeEffect second;
+    require(chain.configure_lfo1(8000.0F, 2.0F),
+            "real-time chain rejected valid LFO1 settings");
+    require(chain.add(first, true) && chain.add(second, true),
+            "LFO1 chain setup failed");
+
+    std::array<float, 80U> samples{};
+    require(chain.process(std::span<float>(samples).first(32U), 1U),
+            "LFO1 chain rejected first mono block");
+    require(first.calls == 1U && second.calls == 1U &&
+                first.captured_frames == 32U && second.captured_frames == 32U,
+            "LFO1 context did not reach every active stage");
+    for (std::size_t frame = 0U; frame < first.captured_frames; ++frame) {
+        require(std::abs(first.phases[frame] - second.phases[frame]) < 1.0e-15,
+                "active stages did not receive the same sample-aligned LFO1 phase");
+        require(std::abs(first.phases[frame] -
+                         static_cast<double>(frame) * 2.0 / 8000.0) < 1.0e-15,
+                "LFO1 phase increment is incorrect");
+    }
+
+    require(chain.set_enabled(1U, false), "LFO1 stage could not be bypassed");
+    require(chain.process(std::span<float>(samples).subspan(32U, 16U), 1U),
+            "LFO1 chain rejected bypassed-stage block");
+    require(second.calls == 1U,
+            "bypassed LFO1 stage should not process an active context");
+    require(chain.set_enabled(1U, true), "LFO1 stage could not be re-enabled");
+    require(chain.process(std::span<float>(samples).subspan(48U, 32U), 1U),
+            "LFO1 chain rejected post-bypass block");
+    require(std::abs(first.phases[0U] - 0.012) < 1.0e-15 &&
+                std::abs(second.phases[0U] - 0.012) < 1.0e-15,
+            "bypass changed or stopped the chain-level LFO1 clock");
+
+    chain.reset_modulation_phase();
+    require(chain.process(std::span<float>(samples).first(8U), 1U),
+            "LFO1 chain rejected block after phase reset");
+    require(first.phases[0U] == 0.0 && second.phases[0U] == 0.0,
+            "chain modulation reset did not reset LFO1 phase");
+    const float previous_rate = chain.lfo1_rate_hz();
+    require(!chain.set_lfo1_rate_hz(0.0F) &&
+                chain.lfo1_rate_hz() == previous_rate,
+            "invalid LFO1 rate changed the configured source");
+}
+
 void test_realtime_effect_chain_synchronized_guide_dispatch() {
     tabletfx::audio::RealtimeEffectChain chain;
     TestChainEffect active(2.0F);
@@ -279,6 +350,7 @@ int main() {
         test_realtime_effect_chain_defaults_and_bypass();
         test_realtime_effect_chain_rejects_invalid_layout_without_mutation();
         test_realtime_effect_chain_processing_allocates_nothing();
+        test_realtime_effect_chain_lfo1_shares_phase_across_stages();
         test_realtime_effect_chain_synchronized_guide_dispatch();
         std::cout << "All TabletFX offline DSP tests passed.\n";
         return 0;

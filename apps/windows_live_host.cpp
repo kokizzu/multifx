@@ -68,7 +68,9 @@ void print_usage(const char* executable) {
                  " (external-right defaults Learn on; use off to keep the manual key)"
                  " [--compressor-sidechain-source block-input|external-right]"
                  " (external-right needs stereo capture: left=program, right=detector)"
+                 " [--lfo1-rate-hz 0.05..8]"
                  " [--manual-thru-zero-flanger-mode off|auto|manual]"
+                 " [--manual-thru-zero-flanger-lfo1-sync on|off]"
                  " [--manual-thru-zero-flanger-lfo-waveform sine|triangle|square]"
                  " [--manual-thru-zero-flanger-lfo-high-cut-hz 1..50]"
                  " [--manual-thru-zero-flanger-lfo-rate-hz 0.05..8]"
@@ -117,6 +119,7 @@ void print_usage(const char* executable) {
                  " [--delay-repeat-filters on|off]"
                  " [--delay-low-cut-hz 20..1000] [--delay-high-cut-hz 2000..20000]"
                  " [--chorus-phase-reverse none|left|right|both]"
+                 " [--chorus-lfo1-sync on|off]"
                  " [--step-tremolo-rate-hz 0.05..20]"
                  " [--step-tremolo-depth 0..1] [--step-tremolo-count 1..16]"
                  " [--step-tremolo-level 1..16 0..1]..."
@@ -410,6 +413,10 @@ int main(int argc, char** argv) {
                   << wasapi_live_effect_id(options.selected_effect) << '\n';
         return 1;
     }
+    if (!processor.configure_lfo1_rate_hz(options.lfo1_rate_hz)) {
+        std::cerr << "Could not configure shared LFO1 rate before WASAPI startup.\n";
+        return 1;
+    }
     if (!processor.configure_global_output_eq(options.output_eq)) {
         std::cerr << "Could not configure output EQ before WASAPI startup.\n";
         return 1;
@@ -595,7 +602,15 @@ int main(int argc, char** argv) {
                   << ", lfo_high_cut_hz=" << flanger.lfo_high_cut_hz
                   << ", tempo_sync=" << (flanger.tempo_sync ? "on" : "off")
                   << ", tempo_bpm=" << flanger.tempo_bpm
-                  << ", lfo_rate_hz=" << flanger.lfo_rate_hz;
+                  << ", lfo_rate_hz=" << flanger.lfo_rate_hz
+                  << ", lfo1_rate_hz=" << options.lfo1_rate_hz
+                  << ", lfo1_sync=" << (flanger.lfo1_sync ? "on" : "off");
+    }
+    if (options.selected_effect ==
+        tabletfx::audio::WasapiLiveEffectId::chorus) {
+        std::cout << ", lfo1_rate_hz=" << options.lfo1_rate_hz
+                  << ", lfo1_sync="
+                  << (options.chorus.lfo1_sync ? "on" : "off");
     }
     if (options.selected_effect ==
         tabletfx::audio::WasapiLiveEffectId::plex_delay) {

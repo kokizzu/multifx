@@ -2101,6 +2101,10 @@
             <option value="12">Thirty Second</option><option value="13">Sixty Fourth</option>
           </select>
         </label>
+        <label class="mix-control" for="manual-tzf-lfo1-sync">
+          <span>Shared chain LFO1 · Auto/Off modes</span><output for="manual-tzf-lfo1-sync">Off</output>
+          <input id="manual-tzf-lfo1-sync" type="checkbox">
+        </label>
         <p class="hint">The November 2026 Fractal Audio Blocks Guide (Flanger p. 48) lists Manual Thru-Zero Flanger as a Flanger type and documents Tempo sync: at 120 BPM, quarter-note sync sets 2 Hz; “NONE” returns to manual Rate. It does not publish divisions or tempo bounds. TabletFX uses project-authored 20–300 BPM and 14 Tap Divisions, caps the synced LFO at 80 Hz, and defaults Sync Off with quarter-note selected. Rate conversion and Auto Depth scaling happen when controls change, outside the audio callback; sync adds no per-sample work, delay storage, or fixed latency. No Fractal DSP, parameter-range, or sound parity is claimed. <a href="https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf" target="_blank" rel="noreferrer">Fractal Audio Blocks Guide · November 2026</a>.</p>
         <label class="mix-control" for="manual-tzf-lfo-depth">
           <span>LFO Depth · project range 0–10</span><output id="manual-tzf-lfo-depth-value" for="manual-tzf-lfo-depth">5.0 / 10</output>
@@ -2555,6 +2559,16 @@
           <label class="mix-control" for="harmonic-tremolo-mode"><span>Version switch · project profile</span><select id="harmonic-tremolo-mode"><option value="0" selected>1960 6G4 · baseline</option><option value="1">1963 6G4A · alternate split</option></select></label>
         </div>
       </div>
+      <div class="effect-parameter-group" aria-label="Shared chain LFO1 controls">
+        <h3>Shared chain LFO1 · project-authored</h3>
+        <div class="gain-controls">
+          <label class="mix-control" for="chain-lfo1-rate-hz">
+            <span>Shared rate · project range 0.05–8 Hz</span><output id="chain-lfo1-rate-value" for="chain-lfo1-rate-hz">0.80 Hz</output>
+            <input id="chain-lfo1-rate-hz" type="range" min="0.05" max="8" step="0.01" value="0.8">
+          </label>
+        </div>
+        <p class="hint">One sample-aligned phase clock advances once per audio block and continues while routed effects are bypassed. Chorus and Manual Through-Zero Flanger can opt in separately. Rate is shared by this processing chain, defaults to 0.8 Hz, and is not stored per preset. Project-authored behavior; it does not claim Fractal DSP, waveform, or preset parity. Tempo sync remains a separate control.</p>
+      </div>
       <div class="gain-controls" aria-label="Chorus controls">
         <label class="mix-control" for="chorus-rate-hz">
           <span>Chorus rate</span><output id="chorus-rate-value" for="chorus-rate-hz">0.80 Hz</output>
@@ -2562,7 +2576,7 @@
         </label>
         <label class="mix-control" for="chorus-tempo-mode">
           <span>Rate mode</span>
-          <select id="chorus-tempo-mode"><option value="free" selected>Free Hz</option><option value="quarter">Quarter note sync</option></select>
+          <select id="chorus-tempo-mode"><option value="free" selected>Free Hz</option><option value="quarter">Quarter note sync</option><option value="lfo1">Shared LFO1</option></select>
         </label>
         <label class="mix-control" for="chorus-tempo-bpm">
           <span>Tempo</span><output id="chorus-tempo-bpm-value" for="chorus-tempo-bpm">120 BPM</output>
@@ -2615,7 +2629,7 @@
           </select>
         </label>
       </div>
-      <p class="hint">Project-authored controls: Minimum Delay 0.1–50 ms and Delay Range 1–40 ms (defaults 8/14 ms, preserving the previous 15±7 ms sweep); 1–8 voices defaults to 1, and higher counts average additional phase-spread delay voices. Quarter-note tempo uses BPM ÷ 60 Hz (120 BPM = 2 Hz); Free Hz restores the manual rate. Low Cut (0–1,200 Hz) and High Cut (0–20 kHz) default Off; Stereo Width (0–200%) defaults to 100% and is ignored in mono. The Tone Master Pro guide names both cuts for Mono and Stereo Chorus and Width for Stereo Chorus, but publishes no ranges or defaults. Fractal's November 2026 Blocks Guide lists Phase Reverse choices for the left, right, or both effect channels. This project applies the selection to the wet signal before wet/dry mixing, defaults to None, and does not claim Fractal output routing or sound parity. The sum of Minimum Delay and Delay Range can reach 90 ms. Fractal’s separate LFO1 SYNC source is not implemented; this DSP is not a hardware parity claim. The project Global Effects Mix offset is an optional additive percentage-point adjustment (−50 to +50 pp, default 0) and affects Chorus only when the per-block opt-in is checked. Fractal documents an opt-in Global Mix offset but not its exact equation; this project interpretation is not a settings or sound match.</p>
+      <p class="hint">Project-authored controls: Minimum Delay 0.1–50 ms and Delay Range 1–40 ms (defaults 8/14 ms, preserving the previous 15±7 ms sweep); 1–8 voices defaults to 1, and higher counts average additional phase-spread delay voices. Quarter-note tempo uses BPM ÷ 60 Hz (120 BPM = 2 Hz); Free Hz restores the manual rate. Shared LFO1 routes Chorus to the chain-level 0.05–8 Hz phase clock. Low Cut (0–1,200 Hz) and High Cut (0–20 kHz) default Off; Stereo Width (0–200%) defaults to 100% and is ignored in mono. The Tone Master Pro guide names both cuts for Mono and Stereo Chorus and Width for Stereo Chorus, but publishes no ranges or defaults. Fractal's November 2026 Blocks Guide lists Phase Reverse choices for the left, right, or both effect channels. This project applies the selection to the wet signal before wet/dry mixing, defaults to None, and does not claim Fractal output routing or sound parity. The sum of Minimum Delay and Delay Range can reach 90 ms. Shared LFO1 is a project-authored chain feature, not a Fractal DSP or preset-parity claim. The project Global Effects Mix offset is an optional additive percentage-point adjustment (−50 to +50 pp, default 0) and affects Chorus only when the per-block opt-in is checked. Fractal documents an opt-in Global Mix offset but not its exact equation; this project interpretation is not a settings or sound match.</p>
       <div class="gain-controls" aria-label="Dimension Chorus controls">
         <h3>Dimension W control analogue · project-authored DSP</h3>
         <label class="mix-control" for="dimension-chorus-version">

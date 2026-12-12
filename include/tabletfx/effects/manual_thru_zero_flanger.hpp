@@ -75,6 +75,9 @@ struct ManualThruZeroFlangerParameters {
     bool tempo_sync = false;
     float tempo_bpm = 120.0F;
     DelayDivision tap_division = DelayDivision::quarter;
+    // When enabled, Auto/Off LFO motion follows the chain-owned shared phase
+    // source. Manual mode remains static and ignores LFO routing.
+    bool lfo1_sync = false;
     float lfo_depth = 5.0F;
     // Project-authored staircase quantization: 0 keeps the smooth LFO; 2–16
     // holds each phase-bin value. Fractal documents the control concept, not
@@ -141,6 +144,17 @@ public:
     [[nodiscard]] std::size_t maximum_path_latency_frames() const noexcept;
 
     void process(std::span<float> interleaved, std::uint16_t channels) noexcept override;
+    void process_with_lfo1(std::span<float> interleaved,
+                           std::uint16_t channels,
+                           const Lfo1Block& lfo1) noexcept override;
+    void process_with_detector_and_lfo1(
+        std::span<float> interleaved, std::uint16_t channels,
+        std::span<const float> detector, std::uint16_t detector_channels,
+        const Lfo1Block& lfo1) noexcept override;
+    void process_with_guide_and_lfo1(
+        std::span<float> interleaved, std::uint16_t channels,
+        std::span<const float> guide, std::uint16_t guide_channels,
+        const Lfo1Block& lfo1) noexcept override;
     void process_bypassed(std::span<float> interleaved,
                           std::uint16_t channels) noexcept override;
     void reset_modulation_phase() noexcept override;
@@ -181,6 +195,8 @@ private:
     void reset_lfo_quantize_state() noexcept;
     void reset_lfo_high_cut_state() noexcept;
     void reset_bass_focus_state() noexcept;
+    void process_impl(std::span<float> interleaved, std::uint16_t channels,
+                      const Lfo1Block* lfo1) noexcept;
     void retarget(bool immediate) noexcept;
     void advance_ramps() noexcept;
 
@@ -199,6 +215,7 @@ private:
     float current_feedback_percent_ = 0.0F;
     float current_lfo_rate_hz_ = 0.25F;
     float current_lfo_depth_ = 5.0F;
+    float current_lfo_depth_base_ = 5.0F;
     float current_lfo_phase_degrees_ = 180.0F;
     std::array<float, 2U> lfo_high_cut_state_{};
     std::array<float, 2U> bass_focus_wet_low_state_{};
@@ -218,6 +235,7 @@ private:
     float target_feedback_percent_ = 0.0F;
     float target_lfo_rate_hz_ = 0.25F;
     float target_lfo_depth_ = 5.0F;
+    float target_lfo_depth_base_ = 5.0F;
     float target_lfo_phase_degrees_ = 180.0F;
     float target_thru_zero_mix_ = 1.0F;
     float target_lfo_mix_ = 0.0F;
@@ -229,6 +247,7 @@ private:
     float feedback_percent_step_ = 0.0F;
     float lfo_rate_step_ = 0.0F;
     float lfo_depth_step_ = 0.0F;
+    float lfo_depth_base_step_ = 0.0F;
     float lfo_phase_step_ = 0.0F;
     float thru_zero_mix_step_ = 0.0F;
     float lfo_mix_step_ = 0.0F;

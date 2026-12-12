@@ -395,6 +395,18 @@ bool WasapiLiveEffectProcessor::configure_global_output_eq(
     return true;
 }
 
+bool WasapiLiveEffectProcessor::configure_lfo1_rate_hz(
+    const float rate_hz) noexcept {
+    if (!supported_ || ready_.load(std::memory_order_acquire) ||
+        !std::isfinite(rate_hz) ||
+        rate_hz < Lfo1Controller::kMinimumRateHz ||
+        rate_hz > Lfo1Controller::kMaximumRateHz) {
+        return false;
+    }
+    lfo1_rate_hz_ = rate_hz;
+    return true;
+}
+
 bool WasapiLiveEffectProcessor::configure_step_tremolo(
     const StepTremoloParameters& parameters) noexcept {
     if (selected_effect_ != WasapiLiveEffectId::step_tremolo ||
@@ -784,6 +796,9 @@ bool WasapiLiveEffectProcessor::configure_runtime(
     }
 
     const float sample_rate = static_cast<float>(runtime.sample_rate_hz);
+    if (!chain_.configure_lfo1(sample_rate, lfo1_rate_hz_)) {
+        return false;
+    }
     if (selected_effect_ == WasapiLiveEffectId::gate_expander) {
         gate_expander_.configure(sample_rate, gate_expander_config_);
     }

@@ -9,6 +9,10 @@ bench-language-dsp:
 bench-rhythm-tap-input-gain:
 	$(PYTHON) scripts/run_cmake.py bench-rhythm-tap-input-gain
 
+.PHONY: bench-lfo1-sync
+bench-lfo1-sync:
+	$(PYTHON) scripts/run_cmake.py bench-lfo1-sync
+
 test-goose-host-bridge:
 	$(PYTHON) scripts/test_goose_host_bridge.py
 

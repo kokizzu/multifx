@@ -1,5 +1,7 @@
 #include "tabletfx/audio/wasapi_live_host_options.hpp"
 
+#include "tabletfx/audio/lfo1_controller.hpp"
+
 #include <array>
 #include <cerrno>
 #include <charconv>
@@ -308,6 +310,7 @@ bool parse_wasapi_live_host_options(
     bool compressor_sidechain_option_seen = false;
     bool fractal_diatonic_guide_option_seen = false;
     bool fractal_diatonic_learn_option_seen = false;
+    bool lfo1_rate_option_seen = false;
     std::array<bool, GuitarGraphicEQ::kMaximumBands> guitar_eq_band_seen{};
 
     for (std::size_t argument = 0U; argument < arguments.size();) {
@@ -319,6 +322,19 @@ bool parse_wasapi_live_host_options(
                 error = "--effect requires a supported effect ID";
                 return false;
             }
+            continue;
+        }
+        if (option == "--lfo1-rate-hz") {
+            float value = 0.0F;
+            if (argument >= arguments.size() ||
+                !parse_float(arguments[argument++], value) ||
+                value < Lfo1Controller::kMinimumRateHz ||
+                value > Lfo1Controller::kMaximumRateHz) {
+                error = "--lfo1-rate-hz must be within 0.05..8 Hz";
+                return false;
+            }
+            parsed.lfo1_rate_hz = value;
+            lfo1_rate_option_seen = true;
             continue;
         }
         if (option == "--phrase-looper-high-pass-hz" ||
@@ -1126,6 +1142,16 @@ bool parse_wasapi_live_host_options(
                 parsed.chorus.phase_reverse = ChorusPhaseReverse::Both;
             } else {
                 error = "--chorus-phase-reverse requires none, left, right, or both";
+                return false;
+            }
+            chorus_option_seen = true;
+            continue;
+        }
+        if (option == "--chorus-lfo1-sync") {
+            if (argument >= arguments.size() ||
+                !parse_boolean(arguments[argument++],
+                               parsed.chorus.lfo1_sync)) {
+                error = "--chorus-lfo1-sync requires on or off";
                 return false;
             }
             chorus_option_seen = true;
@@ -2141,6 +2167,16 @@ bool parse_wasapi_live_host_options(
             manual_thru_zero_flanger_option_seen = true;
             continue;
         }
+        if (option == "--manual-thru-zero-flanger-lfo1-sync") {
+            if (argument >= arguments.size() ||
+                !parse_boolean(arguments[argument++],
+                    parsed.manual_thru_zero_flanger.lfo1_sync)) {
+                error = "--manual-thru-zero-flanger-lfo1-sync requires on or off";
+                return false;
+            }
+            manual_thru_zero_flanger_option_seen = true;
+            continue;
+        }
         if (option == "--manual-thru-zero-flanger-tempo-bpm" ||
             option == "--manual-thru-zero-flanger-lfo-rate-hz") {
             float value = 0.0F;
@@ -2407,6 +2443,14 @@ bool parse_wasapi_live_host_options(
     if (chorus_option_seen &&
         parsed.selected_effect != WasapiLiveEffectId::chorus) {
         error = "Chorus controls require --effect chorus";
+        return false;
+    }
+    if (lfo1_rate_option_seen &&
+        parsed.selected_effect != WasapiLiveEffectId::chorus &&
+        parsed.selected_effect !=
+            WasapiLiveEffectId::manual_thru_zero_flanger) {
+        error = "LFO1 rate requires --effect chorus or "
+                "--effect manual-thru-zero-flanger";
         return false;
     }
     if (step_tremolo_option_seen &&

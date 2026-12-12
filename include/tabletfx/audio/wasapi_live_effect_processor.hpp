@@ -176,6 +176,8 @@ public:
     [[nodiscard]] bool supported() const noexcept { return supported_; }
     [[nodiscard]] bool configure_runtime(
         const WasapiRuntimeInfo& runtime) noexcept;
+    // Configure the shared phase source before the WASAPI callback starts.
+    [[nodiscard]] bool configure_lfo1_rate_hz(float rate_hz) noexcept;
     // Thread-safe tempo request consumed by the WASAPI callback. The callback
     // retargets the existing Delay ring without allocating or blocking.
     [[nodiscard]] bool set_delay_tap_tempo_bpm(float bpm) noexcept;
@@ -400,6 +402,7 @@ private:
     std::atomic<float> standard_delay_tempo_request_bpm_{0.0F};
     std::atomic<std::uint8_t> phrase_looper_command_requested_{0U};
     WasapiLiveEffectId selected_effect_ = WasapiLiveEffectId::peak_limiter;
+    float lfo1_rate_hz_ = 0.8F;
     std::array<float, kMaxCallbackFrames * 2U> processing_scratch_{};
     std::atomic<bool> ready_{false};
     std::atomic<bool> callback_failed_{false};

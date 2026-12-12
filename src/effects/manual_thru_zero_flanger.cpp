@@ -155,6 +155,7 @@ void ManualThruZeroFlanger::set_parameters(
             flanger_auto_depth_scale(parameters_.auto_depth,
                                      effective_rate_hz),
         10.0F);
+    target_lfo_depth_base_ = parameters_.lfo_depth;
     target_lfo_phase_degrees_ = parameters_.lfo_phase_degrees;
     target_thru_zero_mix_ = parameters_.mode == ThruZeroMode::Off ? 0.0F : 1.0F;
     target_lfo_mix_ = parameters_.mode == ThruZeroMode::Manual ? 0.0F : 1.0F;
@@ -219,12 +220,49 @@ std::size_t ManualThruZeroFlanger::maximum_path_latency_frames() const noexcept 
 
 void ManualThruZeroFlanger::process(std::span<float> interleaved,
                                     std::uint16_t channels) noexcept {
+    process_impl(interleaved, channels, nullptr);
+}
+
+void ManualThruZeroFlanger::process_with_lfo1(
+    std::span<float> interleaved, std::uint16_t channels,
+    const Lfo1Block& lfo1) noexcept {
+    const std::size_t frames = channels == 0U
+        ? 0U : interleaved.size() / channels;
+    const Lfo1Block* source = parameters_.lfo1_sync &&
+                              parameters_.mode != ThruZeroMode::Manual &&
+                              lfo1.valid_for(frames)
+        ? &lfo1 : nullptr;
+    process_impl(interleaved, channels, source);
+}
+
+void ManualThruZeroFlanger::process_with_detector_and_lfo1(
+    std::span<float> interleaved, std::uint16_t channels,
+    std::span<const float> detector, std::uint16_t detector_channels,
+    const Lfo1Block& lfo1) noexcept {
+    (void)detector;
+    (void)detector_channels;
+    process_with_lfo1(interleaved, channels, lfo1);
+}
+
+void ManualThruZeroFlanger::process_with_guide_and_lfo1(
+    std::span<float> interleaved, std::uint16_t channels,
+    std::span<const float> guide, std::uint16_t guide_channels,
+    const Lfo1Block& lfo1) noexcept {
+    (void)guide;
+    (void)guide_channels;
+    process_with_lfo1(interleaved, channels, lfo1);
+}
+
+void ManualThruZeroFlanger::process_impl(
+    std::span<float> interleaved, std::uint16_t channels,
+    const Lfo1Block* lfo1) noexcept {
     if (channels != channels_ || channels == 0 || interleaved.empty()) {
         return;
     }
 
+    const bool resuming_after_bypass = was_bypassed_;
     if (was_bypassed_) {
-        if (parameters_.lfo_bypass_reset) {
+        if (parameters_.lfo_bypass_reset && lfo1 == nullptr) {
             reset_modulation_phase();
             reset_lfo_quantize_state();
         }
@@ -232,8 +270,20 @@ void ManualThruZeroFlanger::process(std::span<float> interleaved,
         was_bypassed_ = false;
     }
 
+    if (lfo1 != nullptr && resuming_after_bypass) {
+        // A routed effect never resets the shared source when it is enabled;
+        // reinitialize local filter history from the current shared phase.
+        lfo_phase_cycles_ = static_cast<float>(lfo1->phase_cycles);
+        reset_lfo_quantize_state();
+        reset_lfo_high_cut_state();
+    }
+
     const std::size_t frames = interleaved.size() / channels_;
     const float samples_per_ms = sample_rate_ * 0.001F;
+    const float lfo1_auto_depth_scale = lfo1 == nullptr
+        ? 1.0F
+        : flanger_auto_depth_scale(parameters_.auto_depth, lfo1->rate_hz);
+    double shared_phase_cycles = lfo1 == nullptr ? 0.0 : lfo1->phase_cycles;
     for (std::size_t frame = 0; frame < frames; ++frame) {
         advance_ramps();
 
@@ -248,7 +298,12 @@ void ManualThruZeroFlanger::process(std::span<float> interleaved,
         const float dry_delay_frames =
             (minimum_time + span * dry_position) * samples_per_ms;
         const float manual_position = std::clamp(current_manual_ / 10.0F, 0.0F, 1.0F);
-        const float depth = std::clamp(current_lfo_depth_ / 10.0F, 0.0F, 1.0F);
+        const float effective_lfo_depth = lfo1 == nullptr
+            ? current_lfo_depth_
+            : std::min(current_lfo_depth_base_ * lfo1_auto_depth_scale,
+                       10.0F);
+        const float depth = std::clamp(effective_lfo_depth / 10.0F,
+                                       0.0F, 1.0F);
         const float feedback_gain =
             std::clamp(current_feedback_percent_ / 100.0F, -1.0F, 1.0F) *
             kMaximumFeedbackGain;
@@ -261,7 +316,9 @@ void ManualThruZeroFlanger::process(std::span<float> interleaved,
             const float input = std::isfinite(interleaved[index])
                                     ? interleaved[index]
                                     : 0.0F;
-            float phase_cycles = lfo_phase_cycles_;
+            float phase_cycles = lfo1 == nullptr
+                ? lfo_phase_cycles_
+                : static_cast<float>(shared_phase_cycles);
             if (channel == 1) {
                 phase_cycles += current_lfo_phase_degrees_ / 360.0F;
                 if (phase_cycles >= 1.0F) phase_cycles -= 1.0F;
@@ -364,7 +421,13 @@ void ManualThruZeroFlanger::process(std::span<float> interleaved,
         if (write_frame_ == capacity_frames_) {
             write_frame_ = 0;
         }
-        advance_lfo_phase();
+        if (lfo1 == nullptr) {
+            advance_lfo_phase();
+        } else {
+            shared_phase_cycles += lfo1->cycles_per_sample;
+            if (shared_phase_cycles >= 1.0) shared_phase_cycles -= 1.0;
+            lfo_phase_cycles_ = static_cast<float>(shared_phase_cycles);
+        }
     }
 }
 
@@ -618,6 +681,7 @@ void ManualThruZeroFlanger::retarget(bool immediate) noexcept {
         current_feedback_percent_ = target_feedback_percent_;
         current_lfo_rate_hz_ = target_lfo_rate_hz_;
         current_lfo_depth_ = target_lfo_depth_;
+        current_lfo_depth_base_ = target_lfo_depth_base_;
         current_lfo_phase_degrees_ = target_lfo_phase_degrees_;
         current_thru_zero_mix_ = target_thru_zero_mix_;
         current_lfo_mix_ = target_lfo_mix_;
@@ -629,6 +693,7 @@ void ManualThruZeroFlanger::retarget(bool immediate) noexcept {
         feedback_percent_step_ = 0.0F;
         lfo_rate_step_ = 0.0F;
         lfo_depth_step_ = 0.0F;
+        lfo_depth_base_step_ = 0.0F;
         lfo_phase_step_ = 0.0F;
         thru_zero_mix_step_ = 0.0F;
         lfo_mix_step_ = 0.0F;
@@ -658,6 +723,8 @@ void ManualThruZeroFlanger::retarget(bool immediate) noexcept {
         (target_feedback_percent_ - current_feedback_percent_) / denominator;
     lfo_rate_step_ = (target_lfo_rate_hz_ - current_lfo_rate_hz_) / denominator;
     lfo_depth_step_ = (target_lfo_depth_ - current_lfo_depth_) / denominator;
+    lfo_depth_base_step_ =
+        (target_lfo_depth_base_ - current_lfo_depth_base_) / denominator;
     lfo_phase_step_ =
         (target_lfo_phase_degrees_ - current_lfo_phase_degrees_) / denominator;
     thru_zero_mix_step_ =
@@ -678,6 +745,7 @@ void ManualThruZeroFlanger::advance_ramps() noexcept {
     current_feedback_percent_ += feedback_percent_step_;
     current_lfo_rate_hz_ += lfo_rate_step_;
     current_lfo_depth_ += lfo_depth_step_;
+    current_lfo_depth_base_ += lfo_depth_base_step_;
     current_lfo_phase_degrees_ += lfo_phase_step_;
     current_thru_zero_mix_ += thru_zero_mix_step_;
     current_lfo_mix_ += lfo_mix_step_;
@@ -691,6 +759,7 @@ void ManualThruZeroFlanger::advance_ramps() noexcept {
         current_feedback_percent_ = target_feedback_percent_;
         current_lfo_rate_hz_ = target_lfo_rate_hz_;
         current_lfo_depth_ = target_lfo_depth_;
+        current_lfo_depth_base_ = target_lfo_depth_base_;
         current_lfo_phase_degrees_ = target_lfo_phase_degrees_;
         current_thru_zero_mix_ = target_thru_zero_mix_;
         current_lfo_mix_ = target_lfo_mix_;
@@ -702,6 +771,7 @@ void ManualThruZeroFlanger::advance_ramps() noexcept {
         feedback_percent_step_ = 0.0F;
         lfo_rate_step_ = 0.0F;
         lfo_depth_step_ = 0.0F;
+        lfo_depth_base_step_ = 0.0F;
         lfo_phase_step_ = 0.0F;
         thru_zero_mix_step_ = 0.0F;
         lfo_mix_step_ = 0.0F;

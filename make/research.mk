@@ -428,3 +428,17 @@ plan-prime-vocal-guide-checkpoint:
 
 apply-prime-vocal-guide-checkpoint:
 	$(PYTHON) scripts/record_prime_vocal_guide_checkpoint.py apply
+
+.PHONY: plan-fractal-lfo1-sync-docs apply-fractal-lfo1-sync-docs
+plan-fractal-lfo1-sync-docs:
+	$(PYTHON) scripts/update_fractal_lfo1_sync_docs.py plan
+
+apply-fractal-lfo1-sync-docs:
+	$(PYTHON) scripts/update_fractal_lfo1_sync_docs.py apply
+
+.PHONY: plan-fractal-lfo1-sync-checkpoint apply-fractal-lfo1-sync-checkpoint
+plan-fractal-lfo1-sync-checkpoint:
+	$(PYTHON) scripts/record_fractal_lfo1_sync_checkpoint.py plan
+
+apply-fractal-lfo1-sync-checkpoint:
+	$(PYTHON) scripts/record_fractal_lfo1_sync_checkpoint.py apply

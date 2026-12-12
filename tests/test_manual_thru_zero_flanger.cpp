@@ -1,4 +1,5 @@
 #include "tabletfx/effects/manual_thru_zero_flanger.hpp"
+#include "tabletfx/audio/lfo1_controller.hpp"
 
 #include <algorithm>
 #include <array>
@@ -1166,6 +1167,97 @@ void test_finite_recovery_layout_and_no_process_allocations() {
             "manual through-zero process() or process_bypassed() allocated memory");
 }
 
+void test_lfo1_sync_uses_shared_phase_and_is_opt_in() {
+    constexpr float sample_rate = 48000.0F;
+    constexpr std::size_t frames = 4096U;
+    constexpr float shared_rate_hz = 3.0F;
+    tabletfx::ManualThruZeroFlangerParameters routed_parameters;
+    routed_parameters.mode = tabletfx::ThruZeroMode::Auto;
+    routed_parameters.lfo1_sync = true;
+    routed_parameters.lfo_rate_hz = 0.25F;
+    routed_parameters.lfo_waveform = tabletfx::ThruZeroLfoWaveform::Triangle;
+    routed_parameters.lfo_depth = 10.0F;
+    routed_parameters.auto_depth = tabletfx::FlangerAutoDepth::High;
+    routed_parameters.lfo_high_cut_hz = 50.0F;
+    routed_parameters.smoothing_ms = 0.0F;
+    routed_parameters.mix = 1.0F;
+
+    tabletfx::ManualThruZeroFlanger at_zero_phase(
+        sample_rate, 1U, routed_parameters);
+    tabletfx::ManualThruZeroFlanger at_quarter_phase(
+        sample_rate, 1U, routed_parameters);
+    const tabletfx::Lfo1Block zero_phase{
+        0.0, static_cast<double>(shared_rate_hz) / sample_rate,
+        shared_rate_hz, frames};
+    const tabletfx::Lfo1Block quarter_phase{
+        0.25, static_cast<double>(shared_rate_hz) / sample_rate,
+        shared_rate_hz, frames};
+    std::array<float, frames> input{};
+    for (std::size_t frame = 0U; frame < frames; ++frame) {
+        input[frame] = 0.4F * std::sin(
+            6.28318530717958647692F * 220.0F *
+            static_cast<float>(frame) / sample_rate);
+    }
+    auto zero_output = input;
+    auto quarter_output = input;
+    const std::size_t before_allocations =
+        allocation_count.load(std::memory_order_relaxed);
+    at_zero_phase.process_with_lfo1(zero_output, 1U, zero_phase);
+    at_quarter_phase.process_with_lfo1(quarter_output, 1U, quarter_phase);
+    const std::size_t after_allocations =
+        allocation_count.load(std::memory_order_relaxed);
+    require(before_allocations == after_allocations,
+            "Manual through-zero shared LFO1 processing allocated memory");
+    require(zero_output != quarter_output,
+            "Manual through-zero ignored the shared LFO1 starting phase");
+
+    auto shared_rate_auto_depth_reference = routed_parameters;
+    shared_rate_auto_depth_reference.auto_depth =
+        tabletfx::FlangerAutoDepth::Off;
+    shared_rate_auto_depth_reference.lfo_depth *=
+        expected_auto_depth_scale(tabletfx::FlangerAutoDepth::High,
+                                  shared_rate_hz);
+    tabletfx::ManualThruZeroFlanger shared_rate_auto_depth(
+        sample_rate, 1U, routed_parameters);
+    tabletfx::ManualThruZeroFlanger shared_rate_auto_depth_expected(
+        sample_rate, 1U, shared_rate_auto_depth_reference);
+    auto shared_rate_auto_depth_output = input;
+    auto shared_rate_auto_depth_expected_output = input;
+    shared_rate_auto_depth.process_with_lfo1(
+        shared_rate_auto_depth_output, 1U, zero_phase);
+    shared_rate_auto_depth_expected.process_with_lfo1(
+        shared_rate_auto_depth_expected_output, 1U, zero_phase);
+    require(shared_rate_auto_depth_output ==
+                shared_rate_auto_depth_expected_output,
+            "Manual through-zero Auto Depth did not follow the shared LFO1 rate");
+
+    auto local_parameters = routed_parameters;
+    local_parameters.lfo1_sync = false;
+    tabletfx::ManualThruZeroFlanger local(sample_rate, 1U, local_parameters);
+    tabletfx::ManualThruZeroFlanger ignored_context(
+        sample_rate, 1U, local_parameters);
+    auto local_output = input;
+    auto ignored_output = input;
+    local.process(local_output, 1U);
+    ignored_context.process_with_lfo1(ignored_output, 1U, quarter_phase);
+    require(local_output == ignored_output,
+            "Manual through-zero used LFO1 while its routing switch was off");
+
+    auto manual_parameters = routed_parameters;
+    manual_parameters.mode = tabletfx::ThruZeroMode::Manual;
+    tabletfx::ManualThruZeroFlanger manual_local(
+        sample_rate, 1U, manual_parameters);
+    tabletfx::ManualThruZeroFlanger manual_ignored_context(
+        sample_rate, 1U, manual_parameters);
+    auto manual_local_output = input;
+    auto manual_context_output = input;
+    manual_local.process(manual_local_output, 1U);
+    manual_ignored_context.process_with_lfo1(
+        manual_context_output, 1U, quarter_phase);
+    require(manual_local_output == manual_context_output,
+            "Manual mode moved when the shared LFO1 switch was set");
+}
+
 void test_invalid_construction() {
     bool bad_rate = false;
     try { tabletfx::ManualThruZeroFlanger invalid(100.0F, 1); }
@@ -1210,6 +1302,7 @@ int main() {
         test_bass_focus_path_mix_boundaries_stereo_and_reset();
         test_stereo_isolation_smoothing_and_reset();
         test_finite_recovery_layout_and_no_process_allocations();
+        test_lfo1_sync_uses_shared_phase_and_is_opt_in();
         test_invalid_construction();
         std::cout << "All TabletFX manual through-zero flanger tests passed.\n";
         return 0;

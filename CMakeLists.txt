@@ -1265,3 +1265,6 @@ target_link_libraries(tabletfx_fractal_global_mix_additional_bench PRIVATE table
 
 add_executable(tabletfx_poly_sustain_bench apps/poly_sustain_bench.cpp)
 target_link_libraries(tabletfx_poly_sustain_bench PRIVATE tabletfx_core)
+
+add_executable(tabletfx_lfo1_sync_bench apps/lfo1_sync_bench.cpp)
+target_link_libraries(tabletfx_lfo1_sync_bench PRIVATE tabletfx_core)

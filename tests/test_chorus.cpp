@@ -1,4 +1,5 @@
 #include "tabletfx/effects/chorus.hpp"
+#include "tabletfx/audio/lfo1_controller.hpp"
 
 #include <algorithm>
 #include <array>
@@ -829,6 +830,80 @@ void test_project_phase_reverse_modes() {
             "Right phase reverse must not affect a mono chorus output");
 }
 
+void test_lfo1_sync_uses_shared_phase_and_rate_without_allocations() {
+    constexpr float sample_rate = 48000.0F;
+    constexpr std::size_t frames = 4096U;
+    constexpr float shared_rate_hz = 3.0F;
+    tabletfx::ChorusParameters routed_parameters;
+    routed_parameters.lfo1_sync = true;
+    routed_parameters.rate_hz = 0.8F;
+    routed_parameters.mix = 1.0F;
+    routed_parameters.smoothing_ms = 0.0F;
+
+    tabletfx::Chorus at_zero_phase(sample_rate, 1U, routed_parameters);
+    tabletfx::Chorus at_quarter_phase(sample_rate, 1U, routed_parameters);
+    const tabletfx::Lfo1Block zero_phase{
+        0.0, static_cast<double>(shared_rate_hz) / sample_rate,
+        shared_rate_hz, frames};
+    const tabletfx::Lfo1Block quarter_phase{
+        0.25, static_cast<double>(shared_rate_hz) / sample_rate,
+        shared_rate_hz, frames};
+    const auto input = sine_tone(440.0F, frames, 1U);
+    auto zero_output = input;
+    auto quarter_output = input;
+    const std::size_t before_allocations =
+        allocation_count.load(std::memory_order_relaxed);
+    at_zero_phase.process_with_lfo1(zero_output, 1U, zero_phase);
+    at_quarter_phase.process_with_lfo1(quarter_output, 1U, quarter_phase);
+    const std::size_t after_allocations =
+        allocation_count.load(std::memory_order_relaxed);
+    require(before_allocations == after_allocations,
+            "Chorus shared LFO1 processing allocated memory");
+
+    float maximum_difference = 0.0F;
+    for (std::size_t frame = 0U; frame < frames; ++frame) {
+        maximum_difference = std::max(
+            maximum_difference,
+            std::abs(zero_output[frame] - quarter_output[frame]));
+    }
+    require(maximum_difference > 1.0e-4F,
+            "Chorus ignored the shared LFO1 starting phase");
+
+    auto local_parameters = routed_parameters;
+    local_parameters.lfo1_sync = false;
+    tabletfx::Chorus local(sample_rate, 1U, local_parameters);
+    tabletfx::Chorus ignored_context(sample_rate, 1U, local_parameters);
+    auto local_output = input;
+    auto ignored_output = input;
+    local.process(local_output, 1U);
+    ignored_context.process_with_lfo1(ignored_output, 1U, quarter_phase);
+    require(local_output == ignored_output,
+            "Chorus used LFO1 while its routing switch was off");
+
+    tabletfx::Chorus whole(sample_rate, 1U, routed_parameters);
+    tabletfx::Chorus chunked(sample_rate, 1U, routed_parameters);
+    tabletfx::audio::Lfo1Controller whole_clock(sample_rate, shared_rate_hz);
+    tabletfx::audio::Lfo1Controller chunked_clock(sample_rate, shared_rate_hz);
+    std::array<float, 512U> whole_audio{};
+    for (std::size_t frame = 0U; frame < whole_audio.size(); ++frame) {
+        whole_audio[frame] = 0.4F * std::sin(
+            6.28318530717958647692F * 220.0F *
+            static_cast<float>(frame) / sample_rate);
+    }
+    auto chunked_audio = whole_audio;
+    whole.process_with_lfo1(whole_audio, 1U,
+                            whole_clock.begin_block(whole_audio.size()));
+    for (std::size_t offset = 0U; offset < chunked_audio.size(); offset += 128U) {
+        const auto block = chunked_clock.begin_block(128U);
+        chunked.process_with_lfo1(
+            std::span<float>(chunked_audio).subspan(offset, 128U), 1U, block);
+    }
+    for (std::size_t frame = 0U; frame < whole_audio.size(); ++frame) {
+        require(std::abs(whole_audio[frame] - chunked_audio[frame]) < 2.0e-5F,
+                "Chorus LFO1 output changed across callback block boundaries");
+    }
+}
+
 void test_invalid_construction() {
     bool rejected_rate = false;
     try {
@@ -882,6 +957,7 @@ int main() {
         test_modulation_and_mix();
         test_parameter_ramp_block_invariance_and_reset();
         test_project_phase_reverse_modes();
+        test_lfo1_sync_uses_shared_phase_and_rate_without_allocations();
         test_invalid_samples_and_zero_process_allocations();
         test_invalid_construction();
         std::cout << "All TabletFX chorus tests passed.\n";

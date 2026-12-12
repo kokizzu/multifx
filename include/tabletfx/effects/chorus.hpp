@@ -20,6 +20,9 @@ enum class ChorusPhaseReverse : std::uint8_t {
 struct ChorusParameters {
     float rate_hz = 0.8F;
     bool tempo_sync = false;
+    // Uses the chain's shared sample-aligned phase source when supplied by the
+    // host. The local Rate/Tempo controls remain available as the fallback.
+    bool lfo1_sync = false;
     float tempo_bpm = 120.0F;
     // Project-authored 1–8 voice count; one preserves the legacy signal path.
     std::uint8_t number_of_voices = 1U;
@@ -69,6 +72,17 @@ public:
     [[nodiscard]] float current_mix() const noexcept { return current_mix_; }
 
     void process(std::span<float> interleaved, std::uint16_t channels) noexcept override;
+    void process_with_lfo1(std::span<float> interleaved,
+                           std::uint16_t channels,
+                           const Lfo1Block& lfo1) noexcept override;
+    void process_with_detector_and_lfo1(
+        std::span<float> interleaved, std::uint16_t channels,
+        std::span<const float> detector, std::uint16_t detector_channels,
+        const Lfo1Block& lfo1) noexcept override;
+    void process_with_guide_and_lfo1(
+        std::span<float> interleaved, std::uint16_t channels,
+        std::span<const float> guide, std::uint16_t guide_channels,
+        const Lfo1Block& lfo1) noexcept override;
     void reset() noexcept override;
 
 private:
@@ -128,6 +142,9 @@ private:
     std::size_t ramp_remaining_ = 0;
     float sine_increment_ = 0.0F;
     float cosine_increment_ = 1.0F;
+    float lfo1_rate_hz_cache_ = -1.0F;
+    float lfo1_sine_increment_cache_ = 0.0F;
+    float lfo1_cosine_increment_cache_ = 1.0F;
     float voice_step_sine_ = 0.0F;
     float voice_step_cosine_ = 1.0F;
     float sine_phase_ = 0.0F;

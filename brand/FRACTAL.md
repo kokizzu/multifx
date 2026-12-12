@@ -162,6 +162,48 @@ The November 2026 [Fractal Audio Blocks Guide](https://www.fractalaudio.com/down
 
 TabletFX adds project-authored None/Left/Right/Both choices to the existing Modulation Chorus at picker ID 16 (display 17). None is the default. The selected polarity is applied to the corresponding wet channel before the existing wet/dry mix; Right has no effect on mono input. This routing and default are project choices, not a verified Fractal default or exact routing match. The control adds no picker row, delay storage, fixed path latency, or processing allocation. Native tests cover each stereo channel mapping, dry-only identity, mono behavior, invalid values, and allocation-free processing. Browser/WASM Play on existing local prerecorded guitar DI confirms all four settings reach the processor. The Windows WASAPI host exposes `--effect chorus --chorus-phase-reverse none|left|right|both`; `make -s test-windows-host` verifies option parsing, wrong-effect rejection, callback wet-channel behavior, and zero callback allocations, and the MinGW cross-build passes. Physical Windows endpoint playback remains untested. The control performs only a per-sample sign selection, and the measured desktop callback cost is recorded in `LATENCY_AND_QUALITY.md`. No Fractal DSP, setting, or sound parity is claimed.
 
+## Fractal FM9-family Chorus and Flanger LFO1 Sync — project shared phase source (2026-12-12)
+
+The November 2026 Fractal Audio Blocks Guide describes Chorus Rate fully
+counterclockwise as `LFO1 SYNC` (printed p. 25) and documents the same source
+for Flanger Rate (printed p. 48). This is a shared oscillator/controller source,
+not a tempo division. The FM9 Owner's Manual v3.x (2022-08-17), printed p. 87,
+explains that ordinary Tempo sync does not align an LFO's phase to the Tempo
+LED, MIDI song position, or other tempo-synced LFOs. It describes synchronizing
+multiple LFOs by assigning the controller to Tempo and setting their Rate to
+`LFO1 SYNC`. The November guide cover names FM9, while the current FM9 Downloads
+page describes the linked guide as covering Axe-Fx III/FM3 and lists firmware
+v12.0 for FM9 Original/Turbo, not Mark II Turbo separately. Exact applicability
+to the Mark II Turbo candidate and installed firmware remain unknown. Sources:
+[November 2026 Blocks Guide, Chorus p. 25 and Flanger p. 48](https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf),
+[FM9 Owner's Manual v3.x, p. 87](https://www.fractalaudio.com/downloads/manuals/FM9/FM9-Owners-Manual.pdf),
+[FM9 Downloads](https://www.fractalaudio.com/fm9-downloads/).
+
+TabletFX adds one project-authored phase/rate controller to the existing
+`RealtimeEffectChain`; its project rate range is 0.05–8 Hz and its default is
+0.8 Hz. The default-off route is available on existing Chorus ID 16 and Manual
+Through-Zero Flanger ID 81. Chorus Tempo/quarter-note sync remains independent.
+On ID 81 the route affects Auto and Off LFO motion; Manual mode remains static.
+Both effects retain their own waveform, stereo phase/offset, depth, and audio
+path. The shared clock advances across blocks and bypassed stages and resets
+with the chain. Separate chains do not share phase. This project route does not
+follow Fractal's controller, tempo LED, MIDI song position, or external clock,
+and it does not add a preset-wide effect assignment or phase-recall feature.
+It adds no picker row or active-model-count change.
+
+The project regression routes a common phase/rate block through the native
+chain, both C++ effects, the browser/WASM chain, and the Windows WASAPI host.
+On the existing local Guitar-TECHS DI, HeadlessChrome 151 Play measured RMS
+output differences of 0.033199 (Chorus) and 0.028211 (Manual TZF) between 0.8
+and 3 Hz shared-rate captures. The comparisons show routing changes audio; they
+are not aligned quality or Fractal-parity measurements. The Windows processor
+test confirms that route-off is bit-identical at global rates 0.05 and 8 Hz,
+while route-on responds to the shared rate, with zero callback allocations.
+Native allocation, memory, desktop callback CPU, browser state, and existing
+through-zero path-delay limits are recorded in `LATENCY_AND_QUALITY.md`. No
+Fractal settings, controller behavior, DSP percentage, algorithm, or sound
+parity is claimed.
+
 ### Chamber and large-space Reverb types (2026-12-08)
 
 The November 2026 Fractal Audio Blocks Guide, printed pp. 93–95, names

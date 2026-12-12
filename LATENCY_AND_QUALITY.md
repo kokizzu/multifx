@@ -1583,7 +1583,7 @@ Native allocation/bounds tests and focused browser/WASM Play using the existing 
 
 ## Project-authored Chorus quarter-note tempo control (2026-11-26)
 
-The existing sine-LFO Chorus now accepts a project-authored Free Hz / quarter-note tempo mode. Free defaults to 0.8 Hz and preserves the 0.05–8 Hz manual rate bounds; quarter-note rate is BPM ÷ 60, with project tempo bounds of 20–300 BPM and a 120 BPM default. The November 2026 Fractal Blocks Guide p. 25 documents the Rate/Tempo relationship and `NONE` for manual control, but publishes no numeric ranges/defaults. Its separate `LFO1 SYNC` control is not implemented. No phase alignment or Fractal DSP/settings/sound parity is claimed.
+The existing sine-LFO Chorus now accepts a project-authored Free Hz / quarter-note tempo mode. Free defaults to 0.8 Hz and preserves the 0.05–8 Hz manual rate bounds; quarter-note rate is BPM ÷ 60, with project tempo bounds of 20–300 BPM and a 120 BPM default. The November 2026 Fractal Blocks Guide p. 25 documents the Rate/Tempo relationship and `NONE` for manual control, but publishes no numeric ranges/defaults. At this 2026-11-26 checkpoint the separate `LFO1 SYNC` control was not implemented; the project shared-phase route is measured below. No phase alignment or Fractal DSP/settings/sound parity is claimed.
 
 At 48 kHz stereo, the project Chorus owns 12,456 B natively and reports 12,424 B for the WASM effect. Its dry path has zero fixed algorithmic latency; its wet delay is part of the chorus effect. A native test confirms `process()` allocates nothing in tempo-sync mode. On AMD Ryzen 9 5950X Release with 128-frame callbacks, 3,000 warm-up and 20,000 measured callbacks, Free 0.8 Hz p50/p95/p99/p99.9/max was 0.043/0.066/0.072/0.270/1.030% of the 2.667 ms callback deadline. Quarter-note/120 BPM was 0.043/0.069/0.073/0.264/0.510%. These are isolated desktop processor-call measurements, not target-device performance.
 
@@ -4294,3 +4294,34 @@ Guitar-TECHS DI, reports peak 0.1113387 / RMS 0.0112771, and verifies active
 effect memory and the 2,000 ms browser control limit. The Windows host parser
 and callback test and MinGW cross-build pass; physical Windows playback and
 target-device CPU remain untested.
+
+## Fractal FM9-family Chorus / Through-Zero Flanger shared LFO1 routing (2026-12-12)
+
+`make -s bench-lfo1-sync` measures two existing processors (Chorus ID 16 and
+Manual Through-Zero Flanger ID 81) on an AMD Ryzen 9 5950X Linux Release build,
+48 kHz stereo, 128-frame callbacks, with 3,000 warm-up and 20,000 measured
+calls per profile. It reports wall and CPU time as shares of a 2.6667 ms
+callback; this is a native host processor-chain measurement, not a Fractal DSP
+meter or target-device estimate. Three interleaved runs were made while the
+host had other CPU activity; the table gives the median of each run's
+percentiles and the observed p95 range:
+
+| Profile | p50 | p95 (range) | p99 | p99.9 | max | CPU p95 | Wall/CPU deadline misses |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Direct local rates | 0.3964% | 0.6135% (0.5884–1.1569%) | 0.8603% | 3.9383% | 26.4918% | 0.5625% | 0 / 0 |
+| Chain, local rates | 0.5344% | 1.0823% (0.8779–1.1730%) | 1.3875% | 5.7515% | 37.7084% | 0.9375% | 0 / 0 |
+| Chain, both routed to LFO1 | 0.3750% | 0.6060% (0.5891–0.9657%) | 0.8434% | 2.2497% | 9.6381% | 0.5625% | 0 / 0 |
+
+The three-run p95 ordering varies by scheduler load, so these results do not
+establish a stable incremental CPU cost. All profiles had zero deadline misses
+and zero processing allocations. The routed run used a single 0.8 Hz controller
+with 16 B native controller state and a 152 B chain object. At 48 kHz stereo,
+the two native effect objects and their existing delay storage total 50,624 B
+(Chorus 34,864 B; Manual TZF 15,760 B); the browser reports 34,836 B for Chorus
+and 15,720 B for Manual TZF under its per-effect accounting. WASM whole-chain
+memory includes the controller but is reported at chain scope. The shared route
+adds no delay ring or fixed latency. Manual TZF retains its existing path delay
+of up to 384 frames at the default 8 ms maximum or 960 frames at 20 ms/48 kHz.
+The Windows callback regression reports zero allocations and confirms rate
+response, but physical Windows playback and Android/Linux/Windows device timing
+remain untested. These figures do not predict pedal DSP use or sound parity.

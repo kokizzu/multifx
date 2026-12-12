@@ -1,4 +1,5 @@
 #include "tabletfx/effect.hpp"
+#include "tabletfx/audio/lfo1_controller.hpp"
 #include "tabletfx/channel_conversion.hpp"
 #include "tabletfx/effects.hpp"
 #include "tabletfx/effects/euclidean_delay.hpp"
@@ -147,7 +148,9 @@ class WasmChain {
 public:
     WasmChain(std::uint32_t sample_rate, std::uint16_t channels,
               std::uint32_t max_frames)
-        : sample_rate_(sample_rate), channels_(channels), max_frames_(max_frames),
+        : sample_rate_(sample_rate),
+          lfo1_controller_(static_cast<float>(sample_rate)),
+          channels_(channels), max_frames_(max_frames),
           input_(static_cast<std::size_t>(channels) * max_frames, 0.0F),
           dry_(static_cast<std::size_t>(channels) * max_frames, 0.0F),
           work_(static_cast<std::size_t>(channels) * max_frames, 0.0F),
@@ -1309,6 +1312,7 @@ public:
             }
         }
         std::copy_n(work_.begin(), samples, dry_.begin());
+        lfo1_block_ = lfo1_controller_.begin_block(frames);
         return frames_;
     }
 
@@ -1893,11 +1897,16 @@ public:
                 std::span<float>(work_.data(), samples), channels_);
             return;
         }
-        effects_[index].effect->process(std::span<float>(work_.data(), samples), channels_);
+        effects_[index].effect->process_with_lfo1(
+            std::span<float>(work_.data(), samples), channels_, lfo1_block_);
     }
 
     void set_mix(float mix) noexcept {
         signal_controls_.set_mix(mix);
+    }
+
+    [[nodiscard]] bool set_lfo1_rate_hz(float rate_hz) noexcept {
+        return lfo1_controller_.set_rate_hz(rate_hz);
     }
 
     void set_global_bypass(bool bypassed) noexcept {
@@ -1976,6 +1985,8 @@ public:
     }
 
     void reset() noexcept {
+        lfo1_controller_.reset();
+        lfo1_block_ = {};
         for (EffectEntry& entry : effects_) {
             entry.effect->reset();
         }
@@ -2062,6 +2073,8 @@ public:
     }
 
     void reset_modulation_phase() noexcept {
+        lfo1_controller_.reset();
+        lfo1_block_ = {};
         for (EffectEntry& entry : effects_) {
             entry.effect->reset_modulation_phase();
         }
@@ -3905,6 +3918,13 @@ public:
             ->set_parameters(parameters);
     }
 
+    void configure_chorus_lfo1_sync(std::uint32_t enabled) noexcept {
+        auto* chorus = static_cast<tabletfx::Chorus*>(effects_[16].effect.get());
+        tabletfx::ChorusParameters parameters = chorus->parameters();
+        parameters.lfo1_sync = enabled != 0U;
+        chorus->set_parameters(parameters);
+    }
+
     void configure_dimension_chorus(std::uint32_t version, std::uint32_t mode,
                                     float mix, float level_db) noexcept {
         tabletfx::DimensionChorusParameters parameters;
@@ -4820,6 +4840,7 @@ public:
         parameters.tap_division = tap_division >= 0.0F && tap_division <= 13.0F
             ? static_cast<tabletfx::DelayDivision>(static_cast<int>(tap_division))
             : tabletfx::DelayDivision::quarter;
+        parameters.lfo1_sync = values[23] >= 0.5F;
         static_cast<tabletfx::ManualThruZeroFlanger*>(effects_[81].effect.get())
             ->set_parameters(parameters);
     }
@@ -7302,6 +7323,8 @@ public:
 
 private:
     std::uint32_t sample_rate_;
+    tabletfx::audio::Lfo1Controller lfo1_controller_;
+    tabletfx::Lfo1Block lfo1_block_{};
     std::uint16_t channels_;
     std::uint32_t max_frames_;
     std::uint32_t frames_ = 0;
@@ -7643,6 +7666,12 @@ TABLETFX_WASM_EXPORT void tf_chain_set_mix(void* opaque, float mix) noexcept {
     if (opaque != nullptr) {
         as_chain(opaque)->set_mix(mix);
     }
+}
+
+TABLETFX_WASM_EXPORT std::uint32_t tf_chain_set_lfo1_rate_hz(
+    void* opaque, float rate_hz) noexcept {
+    return opaque != nullptr && as_chain(opaque)->set_lfo1_rate_hz(rate_hz)
+        ? 1U : 0U;
 }
 
 TABLETFX_WASM_EXPORT void tf_chain_set_global_bypass(void* opaque,
@@ -8670,6 +8699,13 @@ TABLETFX_WASM_EXPORT void tf_chain_set_chorus_min_range(
             tempo_bpm, number_of_voices, low_cut_hz, high_cut_hz,
             stereo_width, phase_reverse, global_mix_enabled,
             global_mix_offset);
+    }
+}
+
+TABLETFX_WASM_EXPORT void tf_chain_set_chorus_lfo1_sync(
+    void* opaque, std::uint32_t enabled) noexcept {
+    if (opaque != nullptr) {
+        as_chain(opaque)->configure_chorus_lfo1_sync(enabled);
     }
 }
 

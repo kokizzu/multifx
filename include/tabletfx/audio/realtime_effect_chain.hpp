@@ -1,5 +1,6 @@
 #pragma once
 
+#include "tabletfx/audio/lfo1_controller.hpp"
 #include "tabletfx/effect.hpp"
 
 #include <array>
@@ -39,6 +40,22 @@ public:
     [[nodiscard]] std::size_t size() const noexcept { return stage_count_; }
     [[nodiscard]] std::size_t storage_bytes() const noexcept { return sizeof(*this); }
 
+    // Configure before audio callbacks begin. The controller owns one
+    // chain-level clock shared by every stage using LFO1 Sync.
+    [[nodiscard]] bool configure_lfo1(
+        float sample_rate_hz,
+        float rate_hz = Lfo1Controller::kDefaultRateHz) noexcept {
+        return lfo1_controller_.configure(sample_rate_hz, rate_hz);
+    }
+
+    [[nodiscard]] bool set_lfo1_rate_hz(float rate_hz) noexcept {
+        return lfo1_controller_.set_rate_hz(rate_hz);
+    }
+
+    [[nodiscard]] float lfo1_rate_hz() const noexcept {
+        return lfo1_controller_.rate_hz();
+    }
+
     [[nodiscard]] std::size_t processor_bytes() const noexcept {
         std::size_t total = 0U;
         for (std::size_t index = 0U; index < stage_count_; ++index) {
@@ -72,10 +89,12 @@ public:
             interleaved.size() % channels != 0U) {
             return false;
         }
+        const Lfo1Block lfo1 = lfo1_controller_.begin_block(
+            interleaved.size() / channels);
         for (std::size_t index = 0U; index < stage_count_; ++index) {
             Stage& stage = stages_[index];
             if (stage.enabled.load(std::memory_order_acquire)) {
-                stage.effect->process(interleaved, channels);
+                stage.effect->process_with_lfo1(interleaved, channels, lfo1);
             } else {
                 stage.effect->process_bypassed(interleaved, channels);
             }
@@ -100,11 +119,13 @@ public:
                 detector.size() / detector_channels) {
             return false;
         }
+        const Lfo1Block lfo1 = lfo1_controller_.begin_block(
+            interleaved.size() / channels);
         for (std::size_t index = 0U; index < stage_count_; ++index) {
             Stage& stage = stages_[index];
             if (stage.enabled.load(std::memory_order_acquire)) {
-                stage.effect->process_with_detector(
-                    interleaved, channels, detector, detector_channels);
+                stage.effect->process_with_detector_and_lfo1(
+                    interleaved, channels, detector, detector_channels, lfo1);
             } else {
                 stage.effect->process_bypassed(interleaved, channels);
             }
@@ -128,11 +149,13 @@ public:
                 guide.size() / guide_channels) {
             return false;
         }
+        const Lfo1Block lfo1 = lfo1_controller_.begin_block(
+            interleaved.size() / channels);
         for (std::size_t index = 0U; index < stage_count_; ++index) {
             Stage& stage = stages_[index];
             if (stage.enabled.load(std::memory_order_acquire)) {
-                stage.effect->process_with_guide(
-                    interleaved, channels, guide, guide_channels);
+                stage.effect->process_with_guide_and_lfo1(
+                    interleaved, channels, guide, guide_channels, lfo1);
             } else {
                 stage.effect->process_bypassed(interleaved, channels);
             }
@@ -141,12 +164,14 @@ public:
     }
 
     void reset() noexcept {
+        lfo1_controller_.reset();
         for (std::size_t index = 0U; index < stage_count_; ++index) {
             stages_[index].effect->reset();
         }
     }
 
     void reset_modulation_phase() noexcept {
+        lfo1_controller_.reset();
         for (std::size_t index = 0U; index < stage_count_; ++index) {
             stages_[index].effect->reset_modulation_phase();
         }
@@ -160,6 +185,7 @@ private:
 
     std::array<Stage, kMaxStages> stages_{};
     std::size_t stage_count_ = 0U;
+    Lfo1Controller lfo1_controller_{};
 };
 
 } // namespace tabletfx::audio

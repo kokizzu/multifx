@@ -475,6 +475,11 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       }
       module._tf_chain_set_mix(this.chain, this.initialMix);
       const parameters = config.parameters || {};
+      if (module._tf_chain_set_lfo1_rate_hz(
+        this.chain, Number(parameters.lfo1RateHz ?? 0.8),
+      ) !== 1) {
+        throw new Error("WASM rejected the shared LFO1 rate.");
+      }
       module._tf_chain_set_global_bypass(this.chain, config.globalBypass ? 1 : 0);
       module._tf_chain_set_input_mute(this.chain, config.inputMuted ? 1 : 0);
       module._tf_chain_set_panic_mute(this.chain, config.panicMuted ? 1 : 0);
@@ -748,7 +753,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         [0.45, 0.45, 0, 0, 0, 0, 0, 0]);
       this.configureManualThruZeroFlanger(parameters.manualThruZeroFlanger ||
         [0.34, 8, 5, 0.5, 0, 3, 0.5, 10, 2, 0.25, 5, 0, 180, 0, 1, 50, 0, 0, 0, 0,
-          0, 120, 4]);
+          0, 120, 4, 0]);
       this.configureOctobot(parameters.octobot || [0.65, 0.2, 0.25]);
       this.configureAmRingMod(parameters.amRingMod || [440, 0.5, 1, 0]);
       this.configureTapeEcho(parameters.tapeEcho ||
@@ -815,6 +820,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       const chorusGlobalMix = parameters.chorusGlobalMix || [0, 0];
       module._tf_chain_set_chorus(
         this.chain, ...chorus, ...chorusTone, ...chorusGlobalMix,
+      );
+      module._tf_chain_set_chorus_lfo1_sync(
+        this.chain, Number(parameters.chorusLfo1Sync ?? 0) >= 0.5 ? 1 : 0,
       );
       const dimensionChorus = parameters.dimensionChorus || [0, 0, 0.5, 0];
       module._tf_chain_set_dimension_chorus(this.chain, ...dimensionChorus);
@@ -1140,7 +1148,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
          values.length !== 16 && values.length !== 17 &&
          values.length !== 18 && values.length !== 19 &&
          values.length !== 20 && values.length !== 21 &&
-         values.length !== 22 && values.length !== 23)) {
+         values.length !== 22 && values.length !== 23 &&
+         values.length !== 24)) {
       return;
     }
     const legacy = values.length === 13 ? [...values, 0, 1, 50, 0, 0, 0, 0]
@@ -1152,9 +1161,11 @@ class TabletFxProcessor extends AudioWorkletProcessor {
     const normalized = legacy.length === 20 ? [...legacy, 0, 120, 4]
       : legacy.length === 21 ? [...legacy, 120, 4]
         : legacy.length === 22 ? [...legacy, 4] : legacy;
-    const pointer = this.module._malloc(normalized.length * Float32Array.BYTES_PER_ELEMENT);
+    const withLfo1Sync = normalized.length === 23
+      ? [...normalized, 0] : normalized;
+    const pointer = this.module._malloc(withLfo1Sync.length * Float32Array.BYTES_PER_ELEMENT);
     if (!pointer) return;
-    this.module.HEAPF32.set(normalized, pointer >>> 2);
+    this.module.HEAPF32.set(withLfo1Sync, pointer >>> 2);
     this.module._tf_chain_set_manual_thru_zero_flanger(this.chain, pointer);
     this.module._free(pointer);
   }
@@ -2455,12 +2466,15 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         tempoSync, tempoBpm, numberOfVoices, lowCutHz = 0,
         highCutHz = 0, stereoWidth = 1, phaseReverse = 0,
         globalMixEnabled = 0,
-        globalMixOffset = 0] = message.value;
+        globalMixOffset = 0, lfo1Sync = 0] = message.value;
       this.module._tf_chain_set_chorus_min_range(
         this.chain, rateHz, centerDelayMs - modulationDepthMs,
         modulationDepthMs * 2, mix, tempoSync, tempoBpm, numberOfVoices,
         lowCutHz, highCutHz, stereoWidth, phaseReverse, globalMixEnabled,
         globalMixOffset,
+      );
+      this.module._tf_chain_set_chorus_lfo1_sync(
+        this.chain, Number(lfo1Sync) >= 0.5 ? 1 : 0,
       );
     } else if (message.type === "dimension-chorus" && this.ready) {
       this.module._tf_chain_set_dimension_chorus(this.chain, ...message.value);
@@ -2543,6 +2557,11 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       this.configureMercatorDistortion(message.value);
     } else if (message.type === "manual-thru-zero-flanger" && this.ready) {
       this.configureManualThruZeroFlanger(message.value);
+    } else if (message.type === "lfo1-rate" && this.ready) {
+      const rateHz = Number(message.value);
+      if (this.module._tf_chain_set_lfo1_rate_hz(this.chain, rateHz) !== 1) {
+        this.port.postMessage({ type: "parameter-error", parameter: "lfo1-rate" });
+      }
     } else if (message.type === "octobot" && this.ready) {
       this.configureOctobot(message.value);
     } else if (message.type === "am-ring-mod" && this.ready) {
