@@ -129,6 +129,7 @@ def build_web() -> None:
         "_tf_chain_reset", "_tf_chain_reset_modulation_phase",
         "_tf_chain_set_compressor", "_tf_chain_set_compressor_sidechain_source",
         "_tf_chain_set_fast_hard_gate_sidechain_source",
+        "_tf_chain_set_noise_gate_sidechain_source",
         "_tf_chain_set_optical_compressor", "_tf_chain_set_fet_compressor",
         "_tf_chain_set_guitar_graphic_eq", "_tf_chain_set_bass_graphic_eq",
         "_tf_chain_set_shelf_tilt_eq", "_tf_chain_set_room_reverb",
@@ -1021,6 +1022,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                  studio_pan_delay_only: bool = False,
                   essex_vibe_only: bool = False,
                   fast_hard_gate_only: bool = False,
+                  noise_gate_sidechain_only: bool = False,
                   gate_expander_only: bool = False,
                   adaptive_noise_reducer_only: bool = False,
                   fractal_plex_verb_only: bool = False,
@@ -1186,6 +1188,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                      or fractal_plex_time_lfo_only
                     or studio_pan_delay_only or essex_vibe_only
                     or fast_hard_gate_only
+                    or noise_gate_sidechain_only
                     or gate_expander_only
                     or adaptive_noise_reducer_only
                      or fractal_plex_verb_only
@@ -1850,6 +1853,8 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             url = base_url + "/web/index.html?selftest=cabinet-ir-filters"
         elif fast_hard_gate_only:
             url = base_url + "/web/index.html?selftest=fast-hard-gate"
+        elif noise_gate_sidechain_only:
+            url = base_url + "/web/index.html?selftest=noise-gate-sidechain"
         elif gate_expander_only:
             url = base_url + "/web/index.html?selftest=gate-expander"
         elif adaptive_noise_reducer_only:
@@ -2364,6 +2369,9 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
         elif fast_hard_gate_only:
             print("Focused Fast Hard Gate browser/WASM local-guitar Play and reset smoke passed.")
             print(json.dumps(report, indent=2))
+        elif noise_gate_sidechain_only:
+            print("Focused Noise Gate synchronized-detector browser/WASM local-guitar Play and capture smoke passed.")
+            print(json.dumps(report, indent=2))
         elif gate_expander_only:
             print("Focused project-authored Gate/Expander browser/WASM local-guitar Play, picker, parameter, and lazy-memory smoke passed.")
             print(json.dumps(report, indent=2))
@@ -2593,6 +2601,7 @@ def main() -> None:
         "test-synth-texture-reverb",
         "test-prime-drum-machine",
         "test-fast-hard-gate",
+        "test-noise-gate-sidechain",
         "test-gate-expander",
         "test-adaptive-noise-reducer",
         "test-fractal-plex-verb",
@@ -2663,6 +2672,8 @@ def main() -> None:
         browser_test(prime_drum_machine_only=True)
     elif action == "test-fast-hard-gate":
         browser_test(fast_hard_gate_only=True)
+    elif action == "test-noise-gate-sidechain":
+        browser_test(noise_gate_sidechain_only=True)
     elif action == "test-gate-expander":
         browser_test(gate_expander_only=True)
     elif action == "test-adaptive-noise-reducer":

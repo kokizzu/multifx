@@ -167,9 +167,22 @@ public:
     void process_with_detector(std::span<float> interleaved,
                                std::span<const float> detector,
                                std::uint16_t channels) noexcept;
+    // Process program audio using an independent mono or stereo detector bus.
+    // The bus and program must have matching complete frame counts; invalid
+    // layouts leave audio and gate state unchanged.
+    void process_with_detector(std::span<float> interleaved,
+                               std::uint16_t channels,
+                               std::span<const float> detector,
+                               std::uint16_t detector_channels) noexcept override;
     void reset() noexcept override;
 
 private:
+    void process_impl(std::span<float> interleaved,
+                      std::span<const float> detector,
+                      std::uint16_t channels,
+                      std::uint16_t detector_channels,
+                      bool require_matching_frames) noexcept;
+
     float sample_rate_;
     NoiseGateDetectorSource detector_source_ = NoiseGateDetectorSource::BlockInput;
     float threshold_;

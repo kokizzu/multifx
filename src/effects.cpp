@@ -172,21 +172,43 @@ void NoiseGate::process(std::span<float> interleaved, std::uint16_t channels) no
 void NoiseGate::process_with_detector(std::span<float> interleaved,
                                       std::span<const float> detector,
                                       std::uint16_t channels) noexcept {
-    if (channels == 0) {
-        return;
-    }
     const std::span<const float> block_input(interleaved.data(), interleaved.size());
     const std::span<const float> selected_detector =
         detector_source_ == NoiseGateDetectorSource::PreEffectDry
             ? detector
             : block_input;
+    process_impl(interleaved, selected_detector, channels, channels, false);
+}
+
+void NoiseGate::process_with_detector(
+    std::span<float> interleaved, std::uint16_t channels,
+    std::span<const float> detector,
+    std::uint16_t detector_channels) noexcept {
+    process_impl(interleaved, detector, channels, detector_channels, true);
+}
+
+void NoiseGate::process_impl(
+    std::span<float> interleaved, std::span<const float> detector,
+    std::uint16_t channels, std::uint16_t detector_channels,
+    bool require_matching_frames) noexcept {
+    if (channels == 0U || detector_channels == 0U) {
+        return;
+    }
+    if (require_matching_frames &&
+        ((channels != 1U && channels != 2U) ||
+         interleaved.size() % channels != 0U ||
+         (detector_channels != 1U && detector_channels != 2U) ||
+         detector.size() % detector_channels != 0U ||
+         interleaved.size() / channels != detector.size() / detector_channels)) {
+        return;
+    }
     const std::size_t frames = std::min(interleaved.size() / channels,
-                                        selected_detector.size() / channels);
+                                        detector.size() / detector_channels);
     for (std::size_t frame = 0; frame < frames; ++frame) {
         float peak = 0.0F;
-        const std::size_t offset = frame * channels;
-        for (std::uint16_t channel = 0; channel < channels; ++channel) {
-            const float sample = selected_detector[offset + channel];
+        const std::size_t detector_offset = frame * detector_channels;
+        for (std::uint16_t channel = 0U; channel < detector_channels; ++channel) {
+            const float sample = detector[detector_offset + channel];
             if (std::isfinite(sample)) {
                 peak = std::max(peak, std::abs(sample));
             }
@@ -209,6 +231,7 @@ void NoiseGate::process_with_detector(std::span<float> interleaved,
         const float target_gain = gate_open_ ? 1.0F : closed_gain_;
         const float gain_coefficient = target_gain > gain_ ? attack_coefficient_ : release_coefficient_;
         gain_ = gain_coefficient * gain_ + (1.0F - gain_coefficient) * target_gain;
+        const std::size_t offset = frame * channels;
         for (std::uint16_t channel = 0; channel < channels; ++channel) {
             const std::size_t index = offset + channel;
             interleaved[index] = std::isfinite(interleaved[index])

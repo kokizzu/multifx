@@ -210,6 +210,33 @@ list, gate-specific threshold semantics, routing, or DSP. The gate-specific
 latency, memory, and callback measurements are recorded in
 `LATENCY_AND_QUALITY.md`.
 
+### Noise Gate and the shared Dynamics Sidechain control (2026-12-12)
+
+The current [Helix Stadium model catalogue](https://line6.com/helix-stadium-models/)
+lists **Noise Gate Mono** and **Noise Gate Stereo** as Line 6 Original models,
+first appearing in firmware 1.0. The current [Effects manual](https://manuals.line6.com/en/helix-stadium/live/effect-blocks)
+documents a shared **Sidechain** setting for Dynamics models except
+Feedbacker. It defaults to **Off**, which uses the block input, and gives
+Instrument, Mic, Return, USB, and S/PDIF as examples of input sources. The
+public manual does not provide a Noise Gate-specific parameter table or the
+complete selector choices, routing, filtering, or model-specific behavior.
+Its selector offers documentation labelled v1.4 Rev D, v1.3 Rev B, and v1.2;
+hardware v1.4.2 release notes are dated 2026-10-27 and contain no specific
+Noise Gate sidechain change. Installed device firmware is unknown.
+
+TabletFX retains its existing linked peak Noise Gate at Dynamics picker ID 4,
+disabled by default, and adds an optional project-authored synchronized stereo
+detector route. **Block Input** remains the default. The project route treats
+Left as mono program audio and Right as the mono detector, then duplicates the
+processed program to stereo output; it requires synchronized stereo input and
+is not Stadium's hardware input selector. Browser/WASM and the Windows live
+host expose only Block Input and this stereo route. The focused local prerecorded
+guitar browser test, native CTest, Windows processor test, and MinGW build
+verify this implementation. Project controls and routing are not Line 6
+settings, DSP, or sound parity. Human listening and physical-device checks
+remain open; measured project memory, CPU, allocations, and latency are in
+`LATENCY_AND_QUALITY.md`.
+
 ## Helix Stadium — common Trails behavior
 
 The current Helix Stadium Effects manual selector identifies this documentation as v1.4 Rev D. Its Common Effect Parameters table defines **Trails** at the block level: **Off** instantly mutes delay repeats or reverb decays when the block is bypassed; **On** lets them fade naturally after bypass or when a different snapshot is selected. The entry gives no default and does not enumerate which individual effect models expose the parameter, so it should not be treated as proof that every delay or reverb—including Simple Delay—has a Trails control. [Helix Stadium Effects manual, v1.4 Rev D](https://manuals.line6.com/en/helix-stadium/live/effect-blocks)

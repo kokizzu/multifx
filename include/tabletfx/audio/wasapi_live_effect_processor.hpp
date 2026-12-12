@@ -97,6 +97,7 @@ enum class WasapiLiveEffectId : std::uint8_t {
     phrase_looper,
     formant_filter,
     fractal_diatonic_harmonizer,
+    noise_gate,
     fast_hard_gate,
 };
 
@@ -159,6 +160,11 @@ enum class WasapiPhraseLooperCommand : std::uint8_t {
 // by the default-bypassed project output EQ, then a -1 dBFS peak limiter to bound
 // rendered peaks. Its callback contains no allocation, mutex, or waiting path.
 class WasapiLiveEffectProcessor final {
+    struct NoiseGateState {
+        NoiseGate effect{48000.0F};
+        NoiseGateParameters parameters{};
+    };
+
 public:
     static constexpr std::uint32_t kMaxCallbackFrames = 128U;
 
@@ -263,6 +269,11 @@ public:
     [[nodiscard]] bool configure_fast_hard_gate(
         const FastHardGateParameters& parameters,
         bool external_right_detector = false) noexcept;
+    // Configure the project Noise Gate before startup. External Right uses a
+    // synchronized stereo pair: Left is mono program, Right is detector.
+    [[nodiscard]] bool configure_noise_gate(
+        const NoiseGateParameters& parameters,
+        bool external_right_detector = false) noexcept;
     // Queue one project band bypass change. The audio callback consumes it and
     // applies FiveBandParametricEQ's 5 ms crossfade on its own thread.
     [[nodiscard]] bool set_five_band_eq_band_enabled(
@@ -303,6 +314,11 @@ public:
     [[nodiscard]] std::size_t fast_hard_gate_memory_bytes() const noexcept {
         return selected_effect_ == WasapiLiveEffectId::fast_hard_gate
                    ? fast_hard_gate_.memory_bytes()
+                   : 0U;
+    }
+    [[nodiscard]] std::size_t noise_gate_memory_bytes() const noexcept {
+        return selected_effect_ == WasapiLiveEffectId::noise_gate && noise_gate_
+                   ? sizeof(NoiseGateState)
                    : 0U;
     }
     [[nodiscard]] std::size_t phrase_looper_memory_bytes() const noexcept;
@@ -440,6 +456,8 @@ private:
     FastHardGateParameters fast_hard_gate_config_{};
     FastHardGate fast_hard_gate_{};
     bool fast_hard_gate_external_sidechain_ = false;
+    std::unique_ptr<NoiseGateState> noise_gate_;
+    bool noise_gate_external_sidechain_ = false;
     bool fractal_diatonic_external_guide_ = false;
     std::array<float, kMaxCallbackFrames> compressor_detector_scratch_{};
     bool supported_ = false;

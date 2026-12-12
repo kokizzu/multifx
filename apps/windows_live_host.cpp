@@ -40,7 +40,7 @@ void print_usage(const char* executable) {
                  "stereo-harmonic-tremolo|mice-distortion|"
                  "tone-master-tube-bias-tremolo|stadium-feedbacker|"
                  "barber-pole-phaser|xr1-wow-flutter|tesselator-delay|"
-                 "poly-sustain|prime-bbd-delay|phrase-looper|fast-hard-gate]"
+                 "poly-sustain|prime-bbd-delay|phrase-looper|noise-gate|fast-hard-gate]"
                  " [--rhythm-tap-input-gain-db -24..12]"
                  " [--rhythm-tap-balance-percent -100..100]"
                  " [--mono-guitar-synth-arpeggiator on|off]"
@@ -75,6 +75,14 @@ void print_usage(const char* executable) {
                  " [--fast-hard-gate-attack-ms 0.05..100]"
                  " [--fast-hard-gate-hold-ms 0..5000]"
                  " [--fast-hard-gate-release-ms 0.5..1000]"
+                 " (external-right needs stereo capture: left=mono program, right=detector; output duplicates the program)"
+                 " [--noise-gate-sidechain-source block-input|external-right]"
+                 " [--noise-gate-threshold-db -120..0]"
+                 " [--noise-gate-attenuation-db -96..0]"
+                 " [--noise-gate-hysteresis-db 0..24]"
+                 " [--noise-gate-attack-ms 0..2000]"
+                 " [--noise-gate-hold-ms 0..5000]"
+                 " [--noise-gate-release-ms 0..5000]"
                  " (external-right needs stereo capture: left=mono program, right=detector; output duplicates the program)"
                  " [--lfo1-rate-hz 0.05..8]"
                  " [--manual-thru-zero-flanger-mode off|auto|manual]"
@@ -449,6 +457,14 @@ int main(int argc, char** argv) {
             options.fast_hard_gate,
             options.fast_hard_gate_external_sidechain)) {
         std::cerr << "Could not configure Fast Hard Gate before WASAPI startup.\n";
+        return 1;
+    }
+    if (options.selected_effect ==
+            tabletfx::audio::WasapiLiveEffectId::noise_gate &&
+        !processor.configure_noise_gate(
+            options.noise_gate,
+            options.noise_gate_external_sidechain)) {
+        std::cerr << "Could not configure Noise Gate before WASAPI startup.\n";
         return 1;
     }
     if (options.compressor_external_sidechain &&

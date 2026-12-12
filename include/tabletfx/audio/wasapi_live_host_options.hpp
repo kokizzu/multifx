@@ -16,6 +16,8 @@ struct WasapiLiveHostOptions {
     WasapiGuitarGraphicEQConfig guitar_graphic_eq{};
     GreerLightspeedParameters greer_lightspeed{};
     GateExpanderParameters gate_expander{};
+    NoiseGateParameters noise_gate{};
+    bool noise_gate_external_sidechain = false;
     AdaptiveNoiseReducerParameters adaptive_noise_reducer{};
     FractalChromaticPitchParameters fractal_chromatic_pitch{};
     WasapiFiveBandParametricEQConfig five_band_parametric_eq{};

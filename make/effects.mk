@@ -157,6 +157,14 @@ web-test-five-band-eq: test-five-band-eq web-build
 test-fast-hard-gate:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_fast_hard_gate_tests --test-filter '^tabletfx_fast_hard_gate_tests$$'
 
+.PHONY: test-noise-gate
+test-noise-gate:
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_noise_gate_tests --test-filter '^tabletfx_noise_gate_tests$$'
+
+.PHONY: web-test-noise-gate-sidechain
+web-test-noise-gate-sidechain: test-noise-gate web-build
+	$(PYTHON) scripts/web.py test-noise-gate-sidechain
+
 web-test-fast-hard-gate: test-fast-hard-gate web-build
 	$(PYTHON) scripts/web.py test-fast-hard-gate
 

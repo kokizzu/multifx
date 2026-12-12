@@ -309,6 +309,7 @@ bool parse_wasapi_live_host_options(
     bool pitch_sequence_option_seen = false;
     bool formant_filter_option_seen = false;
     bool compressor_sidechain_option_seen = false;
+    bool noise_gate_option_seen = false;
     bool fast_hard_gate_option_seen = false;
     bool fast_hard_gate_sidechain_option_seen = false;
     bool fast_hard_gate_floor_option_seen = false;
@@ -423,6 +424,78 @@ bool parse_wasapi_live_host_options(
                 return false;
             }
             fast_hard_gate_sidechain_option_seen = true;
+            continue;
+        }
+        if (option == "--noise-gate-sidechain-source") {
+            if (argument >= arguments.size()) {
+                error = "--noise-gate-sidechain-source requires block-input or external-right";
+                return false;
+            }
+            const std::string_view source = arguments[argument++];
+            if (source == "block-input") {
+                parsed.noise_gate_external_sidechain = false;
+            } else if (source == "external-right") {
+                parsed.noise_gate_external_sidechain = true;
+            } else {
+                error = "--noise-gate-sidechain-source must be block-input or external-right";
+                return false;
+            }
+            noise_gate_option_seen = true;
+            continue;
+        }
+        if (option == "--noise-gate-threshold-db" ||
+            option == "--noise-gate-attenuation-db" ||
+            option == "--noise-gate-hysteresis-db" ||
+            option == "--noise-gate-attack-ms" ||
+            option == "--noise-gate-hold-ms" ||
+            option == "--noise-gate-release-ms") {
+            if (argument >= arguments.size()) {
+                error = std::string(option) + " requires a numeric value";
+                return false;
+            }
+            float value = 0.0F;
+            if (!parse_float(arguments[argument++], value)) {
+                error = std::string(option) + " requires a finite numeric value";
+                return false;
+            }
+            if (option == "--noise-gate-threshold-db") {
+                if (value < -120.0F || value > 0.0F) {
+                    error = "--noise-gate-threshold-db must be in -120..0 dB";
+                    return false;
+                }
+                parsed.noise_gate.threshold_db = value;
+            } else if (option == "--noise-gate-attenuation-db") {
+                if (value < -96.0F || value > 0.0F) {
+                    error = "--noise-gate-attenuation-db must be in -96..0 dB";
+                    return false;
+                }
+                parsed.noise_gate.attenuation_db = value;
+            } else if (option == "--noise-gate-hysteresis-db") {
+                if (value < 0.0F || value > 24.0F) {
+                    error = "--noise-gate-hysteresis-db must be in 0..24 dB";
+                    return false;
+                }
+                parsed.noise_gate.hysteresis_db = value;
+            } else if (option == "--noise-gate-attack-ms") {
+                if (value < 0.0F || value > 2000.0F) {
+                    error = "--noise-gate-attack-ms must be in 0..2000 ms";
+                    return false;
+                }
+                parsed.noise_gate.attack_ms = value;
+            } else if (option == "--noise-gate-hold-ms") {
+                if (value < 0.0F || value > 5000.0F) {
+                    error = "--noise-gate-hold-ms must be in 0..5000 ms";
+                    return false;
+                }
+                parsed.noise_gate.hold_ms = value;
+            } else {
+                if (value < 0.0F || value > 5000.0F) {
+                    error = "--noise-gate-release-ms must be in 0..5000 ms";
+                    return false;
+                }
+                parsed.noise_gate.release_ms = value;
+            }
+            noise_gate_option_seen = true;
             continue;
         }
         if (option == "--fast-hard-gate-threshold-db" ||
@@ -2650,6 +2723,11 @@ bool parse_wasapi_live_host_options(
     if (compressor_sidechain_option_seen &&
         parsed.selected_effect != WasapiLiveEffectId::compressor) {
         error = "Compressor sidechain controls require --effect compressor";
+        return false;
+    }
+    if (noise_gate_option_seen &&
+        parsed.selected_effect != WasapiLiveEffectId::noise_gate) {
+        error = "Noise Gate controls require --effect noise-gate";
         return false;
     }
     if ((fast_hard_gate_option_seen || fast_hard_gate_sidechain_option_seen) &&

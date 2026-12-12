@@ -1138,6 +1138,47 @@ tests, browser/WASM Play/capture, focused Windows processor tests, and the
 MinGW build pass. Physical Windows playback, sustained target-device timing,
 and human listening remain manual.
 
+## Line 6 Helix Stadium Noise Gate — project-authored sidechain route (2026-12-12)
+
+The current Stadium catalogue lists Noise Gate Mono and Noise Gate Stereo,
+first appearing in firmware 1.0. The shared Effects-manual Dynamics Sidechain
+choice defaults to Off/block input and has Instrument, Mic, Return, USB, and
+S/PDIF as examples; the full selector and Noise Gate-specific routing are not
+published. The manual selector lists v1.4 Rev D, v1.3 Rev B, and v1.2; the
+hardware v1.4.2 release notes (2026-10-27) have no Noise Gate-specific entry.
+Installed firmware is unknown. TabletFX therefore implements only its own
+optional synchronized stereo Left-program / Right-detector route, retaining
+Block Input as default; it does not claim Stadium routing or settings parity.
+
+The native `NoiseGate` state is 64 B and the browser/WASM effect reports 52 B.
+On Windows, the selected-only `NoiseGateState` wrapper (gate plus retained
+settings) is 104 B; the complete portable WASAPI processor object is 6,912 B.
+Its existing 512 B detector scratch is reused. Browser/WASM reuses its
+preallocated 32,768 B detector scratch and adds no audio buffer. The focused
+browser test reported 89,516,604 B for the complete active chain, not
+incremental gate cost. The route adds no fixed samples and allocates nothing
+on the processing/callback path.
+
+`make -s test-windows-noise-gate-sidechain` measured 16,000 callbacks per route
+on the AMD Ryzen 9 5950X Linux Release build, using the portable WASAPI
+processor (not a Windows audio endpoint), at 48 kHz stereo / 128 frames per
+callback (2,666.667 µs deadline). Each entry is the individual callback time
+as a percent of that deadline. A single paired sample is not a stable marginal
+CPU estimate; maximums include scheduler noise:
+
+| Route | p50 | p95 | p99 | p99.9 | max | Deadline misses / calls | Callback allocations |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Block Input (default) | 0.03450% | 0.03450% | 0.06750% | 0.24225% | 2.02729% | 0/16,000 | 0 |
+| Synchronized stereo Right detector | 0.03563% | 0.03563% | 0.06488% | 0.24900% | 0.92329% | 0/16,000 | 0 |
+
+HeadlessChrome 151 played the existing local Guitar-TECHS DI through the real
+browser Play/capture path: active detector RMS was 0.00210254, silent-detector
+RMS was 0.000000547, and duplicated L/R output error was 0. The selected route
+does not change the browser's global chain-memory figure or allocate another
+audio buffer. Focused native gate CTest, browser/WASM Play/capture, the Windows
+processor test, and Windows MinGW build pass. Physical Windows playback,
+sustained target-device timing, and human listening remain manual.
+
 ## HeadRush Prime Drum Machine project-authored generator (2026-11-28)
 
 The Prime User Guide v5.0.0 and v5.2.0 cumulative notes identify a Drum Machine feature and list 16 kits/134 styles but do not publish its numeric controls, defaults, DSP use, latency, or CPU budget. TabletFX's separate synthesized rhythm source is a project implementation at Loop & performance picker ID 127; it does not load samples and starts disabled. Its four styles, bounds, defaults, and synthesis are project choices.

@@ -182,6 +182,49 @@ void test_project_detector_source_option_and_invalid_value_fallback() {
             "invalid detector source did not safely fall back to BlockInput");
 }
 
+void test_synchronized_external_detector_route() {
+    auto parameters = tabletfx::NoiseGateParameters{};
+    parameters.threshold_db = -20.0F;
+    parameters.attenuation_db = -72.0F;
+    parameters.hysteresis_db = 3.0F;
+    parameters.attack_ms = 0.0F;
+    parameters.hold_ms = 0.0F;
+    parameters.release_ms = 0.0F;
+    tabletfx::NoiseGate gate(1000.0F, parameters);
+
+    std::array<float, 16U> program{};
+    program.fill(0.05F);
+    std::array<float, 8U> detector{};
+    detector.fill(0.5F);
+    for (std::size_t frame = 4U; frame < detector.size(); ++frame) {
+        detector[frame] = 0.0F;
+    }
+
+    std::array<float, 16U> rejected_program{};
+    rejected_program.fill(0.05F);
+    const auto unchanged = rejected_program;
+    const std::array<float, 1U> mismatched_detector{0.5F};
+    gate.process_with_detector(rejected_program, 2U, mismatched_detector, 1U);
+    require(rejected_program == unchanged,
+            "mismatched external detector changed program audio or gate state");
+
+    const std::size_t allocations_before = allocation_count.load(
+        std::memory_order_relaxed);
+    gate.process_with_detector(program, 2U, detector, 1U);
+    const std::size_t allocations_after = allocation_count.load(
+        std::memory_order_relaxed);
+    auto expected = unchanged;
+    tabletfx::NoiseGate reference(1000.0F, parameters);
+    reference.process_with_detector(expected, 2U, detector, 1U);
+    require(allocations_after == allocations_before,
+            "synchronized external detector processing allocated memory");
+    require(program == expected,
+            "invalid external detector layout changed later gate state");
+    require(program[0] == 0.05F && program[1] == 0.05F &&
+                program[14] < 0.0001F && program[15] < 0.0001F,
+            "synchronized Right detector did not open and close the stereo-linked gate");
+}
+
 void test_external_detector_reset_partition_and_no_latency() {
     auto parameters = tabletfx::NoiseGateParameters{};
     parameters.threshold_db = -20.0F;
@@ -291,6 +334,7 @@ int main() {
         test_hysteresis_and_hold();
         test_stereo_link_and_attack_release();
         test_project_detector_source_option_and_invalid_value_fallback();
+        test_synchronized_external_detector_route();
         test_external_detector_reset_partition_and_no_latency();
         test_nonfinite_input_and_no_processing_allocations();
         std::cout << "All noise-gate tests passed\n";

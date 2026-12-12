@@ -299,6 +299,29 @@ The official [Stadium model catalogue](https://line6.com/helix-stadium-models/) 
 
 TabletFX adds **Fast Hard Gate · project-authored peak detector** at Dynamics picker ID 128 (display number 129), disabled by default. It links a finite peak detector across channels, uses separate open/close thresholds, hysteresis, a sample-count hold, and smoothed attack/release toward a bounded floor. Project defaults are −55 dB threshold, −96 dB floor, 4 dB hysteresis, 0.2 ms attack, 35 ms hold, and 30 ms release; these are not Line 6 settings. An optional project-authored synchronized stereo detector route keeps Block Input as the default: Left is mono program audio, Right is the mono detector, and the program is duplicated to stereo output. The Windows host requires stereo capture and rejects mono for this route. CTest, HeadlessChrome 151 Play/capture with the existing local Guitar-TECHS DI, the focused Windows callback test, and the MinGW build pass. This is categorized functional coverage, not a Line 6 algorithm, hardware-bus selector, exact source list, control, routing, DSP, or sound match. Human listening and target-device checks remain open. See `EFFECTS_MATRIX.md`, `IMPLEMENTATION_CHECKLIST.md`, and `LATENCY_AND_QUALITY.md` for project measurements.
 
+### Shared Dynamics Sidechain and the existing Noise Gate (2026-12-12)
+
+The current [Stadium catalogue](https://line6.com/helix-stadium-models/)
+lists Noise Gate Mono and Noise Gate Stereo, Line 6 Original models first
+appearing in firmware 1.0. The current [Effects manual](https://manuals.line6.com/en/helix-stadium/live/effect-blocks)
+documents a common Sidechain choice for Dynamics except Feedbacker, defaulting
+to Off/block input, with Instrument, Mic, Return, USB, and S/PDIF as examples.
+The page's version selector lists v1.4 Rev D, v1.3 Rev B, and v1.2. The
+hardware v1.4.2 notes (2026-10-27) contain no Noise Gate-specific sidechain
+change. The complete source selector, exact gate controls, ranges, model
+routing, and installed firmware remain unknown.
+
+The existing TabletFX Noise Gate remains ID 4 in Dynamics and disabled by
+default. Its optional project-authored external route uses synchronized stereo
+Left for mono program and Right for the detector, duplicating the processed
+program to stereo; Block Input remains default. Browser and Windows-host UI
+offer just these two project paths, and the Windows path rejects mono capture.
+The focused automated local-guitar browser test, native gate tests, Windows
+processor test, and MinGW build cover the project route. It is not a Stadium
+input-bus selector, Line 6 control mapping, or DSP/sound parity. See
+`EFFECTS_MATRIX.md`, `IMPLEMENTATION_CHECKLIST.md`, and
+`LATENCY_AND_QUALITY.md` for implementation and measured resource use.
+
 ## HeadRush Prime Drum Machine — project-authored generator (2026-11-28)
 
 Prime User Guide v5.0.0 §§4.11.2–4.11.5 (printed pp. 44–47) documents pattern/count-in and tempo/fill behavior, Fill Select/Auto Fill/Auto Fill Rate, Accent Select/One-Shot/Quantize/Volume, and kit/style settings including Tuning, per-instrument Mixes, Length, Drive, Reverb, Volume, Timbre, Intensity, Groove-Mod, and Groove. In §4.11.3 (printed pp. 46–47), Fill Select offers `Rnd-Rob` (available fills in list order), `Random`, or a numbered fill; enable boxes select fills available to Random/Round Robin. The pictured eight slots/four enabled are examples, not a universal fill count, enabled set, or default. Other screenshots likewise do not establish numeric bounds/defaults. The current official Downloads page lists the v5.2 User Guide, but the available text view exposes its content pages as images; the specific v5.0 control descriptions are not treated as a complete v5.2 parameter audit. Official cumulative v5.2.0 notes list 16 kits and 134 styles and do not describe a Fill Select change; this does not establish v5.0 control continuity on all v5.2 units. v5.1.0 adds Drum Machine control through HeadRush Remote. Installed device firmware is unknown. The current support article confirms the available kit/style library and MIDI controls, not a complete parameter table. Sources: [Prime User Guide v5.0.0](https://cdn.inmusicbrands.com/Software/SGEE/5/HeadRush%20Prime%20-%20User%20Guide%20-%20v5.0.0.pdf), [HeadRush Downloads](https://www.headrushfx.com/downloads), [Prime v5.2.0 firmware notes](https://cdn.inmusicbrands.com/Software/SGEE/52/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.2.0.pdf), [HeadRush Drum Machine support](https://support.headrushfx.com/en/support/solutions/articles/69000875010-headrush-fx-drum-machine-setup-and-troubleshooting).

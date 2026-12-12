@@ -6511,6 +6511,229 @@ bool test_fast_hard_gate_external_sidechain_wasapi_path_and_performance() {
                   "WASAPI gate benchmark completes within the callback path without allocations");
 }
 
+bool test_noise_gate_sidechain_option_parser() {
+    using tabletfx::audio::WasapiLiveEffectId;
+    using tabletfx::audio::WasapiLiveHostOptions;
+    using tabletfx::audio::parse_wasapi_live_effect_id;
+    using tabletfx::audio::parse_wasapi_live_host_options;
+    using tabletfx::audio::wasapi_live_effect_id;
+
+    WasapiLiveEffectId selected = WasapiLiveEffectId::peak_limiter;
+    if (!expect(parse_wasapi_live_effect_id("noise-gate", selected) &&
+                    selected == WasapiLiveEffectId::noise_gate &&
+                    wasapi_live_effect_id(selected) == "noise-gate",
+                "register the Noise Gate Windows effect ID")) {
+        return false;
+    }
+    WasapiLiveHostOptions options;
+    std::string error;
+    constexpr std::array<std::string_view, 0U> defaults{};
+    constexpr std::array<std::string_view, 14U> external_args{
+        "--effect", "noise-gate",
+        "--noise-gate-sidechain-source", "external-right",
+        "--noise-gate-threshold-db", "-20",
+        "--noise-gate-attenuation-db", "-72",
+        "--noise-gate-hysteresis-db", "2",
+        "--noise-gate-attack-ms", "3",
+        "--noise-gate-hold-ms", "40",
+    };
+    constexpr std::array<std::string_view, 4U> block_args{
+        "--effect", "noise-gate",
+        "--noise-gate-sidechain-source", "block-input",
+    };
+    constexpr std::array<std::string_view, 4U> wrong_effect_args{
+        "--effect", "peak-limiter",
+        "--noise-gate-sidechain-source", "external-right",
+    };
+    constexpr std::array<std::string_view, 4U> invalid_source_args{
+        "--effect", "noise-gate",
+        "--noise-gate-sidechain-source", "second-device",
+    };
+    constexpr std::array<std::string_view, 4U> invalid_attack_args{
+        "--effect", "noise-gate",
+        "--noise-gate-attack-ms", "-1",
+    };
+    if (!expect(parse_wasapi_live_host_options(defaults, options, error) &&
+                    !options.noise_gate_external_sidechain &&
+                    options.noise_gate.threshold_db == -60.0F &&
+                    options.noise_gate.attenuation_db == -72.0F,
+                "keep Noise Gate Block Input and project defaults") ||
+        !expect(parse_wasapi_live_host_options(external_args, options, error) &&
+                    options.selected_effect == WasapiLiveEffectId::noise_gate &&
+                    options.noise_gate_external_sidechain &&
+                    options.noise_gate.threshold_db == -20.0F &&
+                    options.noise_gate.attenuation_db == -72.0F &&
+                    options.noise_gate.hysteresis_db == 2.0F &&
+                    options.noise_gate.attack_ms == 3.0F &&
+                    options.noise_gate.hold_ms == 40.0F,
+                "parse Noise Gate external detector and parameter settings") ||
+        !expect(parse_wasapi_live_host_options(block_args, options, error) &&
+                    !options.noise_gate_external_sidechain,
+                "parse the default Noise Gate input detector route") ||
+        !expect(!parse_wasapi_live_host_options(wrong_effect_args, options, error) &&
+                    !parse_wasapi_live_host_options(invalid_source_args, options, error) &&
+                    !parse_wasapi_live_host_options(invalid_attack_args, options, error),
+                "reject wrong-effect, unknown, and out-of-range Noise Gate options")) {
+        return false;
+    }
+    return true;
+}
+
+bool test_noise_gate_external_sidechain_wasapi_path_and_performance() {
+    using tabletfx::NoiseGate;
+    using tabletfx::NoiseGateParameters;
+    using tabletfx::audio::WasapiLiveEffectId;
+    using tabletfx::audio::WasapiLiveEffectProcessor;
+    using tabletfx::audio::WasapiRuntimeInfo;
+
+    NoiseGateParameters parameters;
+    parameters.threshold_db = -20.0F;
+    parameters.attenuation_db = -72.0F;
+    parameters.hysteresis_db = 0.0F;
+    parameters.attack_ms = 0.0F;
+    parameters.hold_ms = 0.0F;
+    parameters.release_ms = 0.0F;
+    WasapiLiveEffectProcessor routed(WasapiLiveEffectId::noise_gate);
+    WasapiLiveEffectProcessor wrong_effect(WasapiLiveEffectId::peak_limiter);
+    WasapiLiveEffectProcessor mono_input(WasapiLiveEffectId::noise_gate);
+    constexpr WasapiRuntimeInfo stereo_runtime{48000U, 128U, 2U, 2U};
+    constexpr WasapiRuntimeInfo mono_runtime{48000U, 128U, 1U, 1U};
+    if (!expect(routed.configure_noise_gate(parameters, true) &&
+                    !wrong_effect.configure_noise_gate(parameters, true) &&
+                    mono_input.configure_noise_gate(parameters, true) &&
+                    routed.configure_runtime(stereo_runtime) &&
+                    !mono_input.configure_runtime(mono_runtime) &&
+                    routed.noise_gate_memory_bytes() >=
+                        sizeof(NoiseGate) + sizeof(NoiseGateParameters),
+                "prepare external-right Noise Gate and reject mono input")) {
+        return false;
+    }
+
+    std::array<float, 256U> input{};
+    std::array<float, 256U> expected{};
+    std::array<float, 256U> output{};
+    std::array<float, 128U> detector{};
+    for (std::size_t frame = 0U; frame < detector.size(); ++frame) {
+        const float program = 0.01F;
+        const float sidechain = frame < 64U ? 0.5F : 0.0F;
+        input[frame * 2U] = program;
+        input[frame * 2U + 1U] = sidechain;
+        expected[frame * 2U] = program;
+        expected[frame * 2U + 1U] = program;
+        detector[frame] = sidechain;
+    }
+    NoiseGate reference(48000.0F, parameters);
+    reference.process_with_detector(expected, 2U, detector, 1U);
+    const auto allocations_before = allocation_count.load(
+        std::memory_order_relaxed);
+    WasapiLiveEffectProcessor::process_callback(
+        &routed, input.data(), 2U, output.data(), 2U, 128U);
+    const auto allocations_after = allocation_count.load(
+        std::memory_order_relaxed);
+    double difference_squares = 0.0;
+    double stereo_error = 0.0;
+    for (std::size_t frame = 0U; frame < detector.size(); ++frame) {
+        const double difference = static_cast<double>(output[frame * 2U]) -
+                                  static_cast<double>(expected[frame * 2U]);
+        difference_squares += difference * difference;
+        stereo_error = std::max(stereo_error, static_cast<double>(
+            std::abs(output[frame * 2U] - output[frame * 2U + 1U])));
+    }
+    const double difference_rms = std::sqrt(
+        difference_squares / static_cast<double>(detector.size()));
+    if (!expect(difference_rms < 1.0e-6 && stereo_error < 1.0e-6 &&
+                    output[0] > 0.009F && output[254] < 0.001F &&
+                    allocations_before == allocations_after &&
+                    !routed.callback_failed(),
+                "WASAPI Noise Gate matches external Right detector reference without allocations")) {
+        return false;
+    }
+
+    WasapiLiveEffectProcessor block_input(WasapiLiveEffectId::noise_gate);
+    WasapiLiveEffectProcessor external_right(WasapiLiveEffectId::noise_gate);
+    if (!expect(block_input.configure_noise_gate(parameters, false) &&
+                    external_right.configure_noise_gate(parameters, true) &&
+                    block_input.configure_runtime(stereo_runtime) &&
+                    external_right.configure_runtime(stereo_runtime),
+                "prepare Noise Gate block-input and external-right performance comparators")) {
+        return false;
+    }
+    constexpr std::size_t kBatches = 2000U;
+    constexpr std::size_t kCallbacksPerBatch = 8U;
+    constexpr std::size_t kMeasuredCallbacks = kBatches * kCallbacksPerBatch;
+    std::vector<double> block_callback_us;
+    std::vector<double> external_callback_us;
+    block_callback_us.reserve(kMeasuredCallbacks);
+    external_callback_us.reserve(kMeasuredCallbacks);
+    const auto run_callback = [&](WasapiLiveEffectProcessor& processor) {
+        WasapiLiveEffectProcessor::process_callback(
+            &processor, input.data(), 2U, output.data(), 2U, 128U);
+    };
+    for (std::size_t warmup = 0U; warmup < 100U; ++warmup) {
+        run_callback(block_input);
+        run_callback(external_right);
+    }
+    const auto bench = [&](WasapiLiveEffectProcessor& processor,
+                           std::vector<double>& durations) {
+        for (std::size_t batch = 0U; batch < kBatches; ++batch) {
+            for (std::size_t callback = 0U;
+                 callback < kCallbacksPerBatch; ++callback) {
+                const auto started = std::chrono::steady_clock::now();
+                run_callback(processor);
+                const auto stopped = std::chrono::steady_clock::now();
+                durations.push_back(std::chrono::duration<double, std::micro>(
+                    stopped - started).count());
+            }
+        }
+    };
+    const auto benchmark_allocations_before = allocation_count.load(
+        std::memory_order_relaxed);
+    bench(block_input, block_callback_us);
+    bench(external_right, external_callback_us);
+    const auto benchmark_allocations_after = allocation_count.load(
+        std::memory_order_relaxed);
+    std::sort(block_callback_us.begin(), block_callback_us.end());
+    std::sort(external_callback_us.begin(), external_callback_us.end());
+    const auto percentile_us = [](const std::vector<double>& values,
+                                  std::size_t percentile_per_mille) {
+        return values[(values.size() * percentile_per_mille + 999U) / 1000U - 1U];
+    };
+    constexpr double callback_deadline_us = 128.0 * 1'000'000.0 / 48000.0;
+    const double block_p95 = percentile_us(block_callback_us, 95U);
+    const double external_p95 = percentile_us(external_callback_us, 95U);
+    const auto count_deadline_misses = [&](const std::vector<double>& values) {
+        return static_cast<std::size_t>(std::count_if(
+            values.begin(), values.end(),
+            [&](double value) { return value > callback_deadline_us; }));
+    };
+    std::printf(
+        "WASAPI_NOISE_GATE_SIDECHAIN frames=128 sample_rate=48000 "
+        "deadline_us=%.3f gate_state_bytes=%zu processor_bytes=%zu "
+        "reused_detector_scratch_bytes=%zu "
+        "block_p50_p95_p99_p99_9_max_us=%.3f/%.3f/%.3f/%.3f/%.3f "
+        "external_p50_p95_p99_p99_9_max_us=%.3f/%.3f/%.3f/%.3f/%.3f "
+        "block_p95_budget_pct=%.5f external_p95_budget_pct=%.5f "
+        "block_deadline_misses=%zu/%zu external_deadline_misses=%zu/%zu "
+        "callback_allocations=%zu\n",
+        callback_deadline_us, routed.noise_gate_memory_bytes(),
+        sizeof(routed), sizeof(float) * WasapiLiveEffectProcessor::kMaxCallbackFrames,
+        percentile_us(block_callback_us, 50U), block_p95,
+        percentile_us(block_callback_us, 990U),
+        percentile_us(block_callback_us, 999U), block_callback_us.back(),
+        percentile_us(external_callback_us, 50U), external_p95,
+        percentile_us(external_callback_us, 990U),
+        percentile_us(external_callback_us, 999U), external_callback_us.back(),
+        100.0 * block_p95 / callback_deadline_us,
+        100.0 * external_p95 / callback_deadline_us,
+        count_deadline_misses(block_callback_us), kMeasuredCallbacks,
+        count_deadline_misses(external_callback_us), kMeasuredCallbacks,
+        benchmark_allocations_after - benchmark_allocations_before);
+    return expect(benchmark_allocations_before == benchmark_allocations_after &&
+                      !block_input.callback_failed() &&
+                      !external_right.callback_failed(),
+                  "WASAPI Noise Gate benchmark completes without callback allocations");
+}
+
 bool test_fractal_diatonic_guide_option_parser() {
     using tabletfx::audio::WasapiLiveEffectId;
     using tabletfx::audio::WasapiLiveHostOptions;
@@ -7097,6 +7320,12 @@ int main(int argc, char** argv) {
         std::string_view(argv[1]) == "--fast-hard-gate-sidechain-only") {
         if (!test_fast_hard_gate_sidechain_option_parser()) return 1;
         if (!test_fast_hard_gate_external_sidechain_wasapi_path_and_performance()) return 1;
+        return 0;
+    }
+    if (argc == 2 &&
+        std::string_view(argv[1]) == "--noise-gate-sidechain-only") {
+        if (!test_noise_gate_sidechain_option_parser()) return 1;
+        if (!test_noise_gate_external_sidechain_wasapi_path_and_performance()) return 1;
         return 0;
     }
     if (argc == 2 &&

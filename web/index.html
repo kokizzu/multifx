@@ -1523,7 +1523,15 @@
           <span>Gate release</span><output id="noise-gate-release-value" for="noise-gate-release-ms">80 ms</output>
           <input id="noise-gate-release-ms" type="range" min="0" max="1000" step="5" value="80">
         </label>
+        <label class="mix-control" for="noise-gate-sidechain-source">
+          <span>Noise Gate detector</span>
+          <select id="noise-gate-sidechain-source" aria-describedby="noise-gate-sidechain-note">
+            <option value="0" selected>Block input (default)</option>
+            <option value="1">Synchronized stereo · L program / R detector</option>
+          </select>
+        </label>
       </div>
+      <p id="noise-gate-sidechain-note" class="help-text">The synchronized stereo option is a project-authored route: Left is the mono program and Right is the detector, and the processed program is duplicated to stereo output. It requires one synchronized stereo source and does not reproduce Line 6’s hardware input selector.</p>
       <div class="gain-controls">
         <label class="mix-control" for="fast-hard-gate-threshold-db">
           <span>Fast gate threshold</span><output id="fast-hard-gate-threshold-value" for="fast-hard-gate-threshold-db">−55 dB</output>

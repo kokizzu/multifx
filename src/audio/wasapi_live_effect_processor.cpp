@@ -203,6 +203,10 @@ bool parse_wasapi_live_effect_id(std::string_view text,
         effect = WasapiLiveEffectId::fast_hard_gate;
         return true;
     }
+    if (text == "noise-gate") {
+        effect = WasapiLiveEffectId::noise_gate;
+        return true;
+    }
     return false;
 }
 
@@ -292,6 +296,8 @@ std::string_view wasapi_live_effect_id(WasapiLiveEffectId effect) noexcept {
         return "formant-filter";
     case WasapiLiveEffectId::fractal_diatonic_harmonizer:
         return "fractal-diatonic-harmonizer";
+    case WasapiLiveEffectId::noise_gate:
+        return "noise-gate";
     case WasapiLiveEffectId::fast_hard_gate:
         return "fast-hard-gate";
     }
@@ -368,6 +374,17 @@ WasapiLiveEffectProcessor::WasapiLiveEffectProcessor(
     if (effect == WasapiLiveEffectId::adaptive_noise_reducer &&
         !chain_.add(adaptive_noise_reducer_, true)) {
         return;
+    }
+    if (effect == WasapiLiveEffectId::noise_gate) {
+        try {
+            noise_gate_ = std::make_unique<NoiseGateState>();
+        } catch (...) {
+            return;
+        }
+        if (!chain_.add(noise_gate_->effect, true)) {
+            noise_gate_.reset();
+            return;
+        }
     }
     if (effect == WasapiLiveEffectId::guitar_graphic_eq &&
         (!supported_guitar_graphic_eq_layout(guitar_graphic_eq_config_.layout) ||
@@ -622,6 +639,18 @@ bool WasapiLiveEffectProcessor::configure_fast_hard_gate(
     return true;
 }
 
+bool WasapiLiveEffectProcessor::configure_noise_gate(
+    const NoiseGateParameters& parameters,
+    bool external_right_detector) noexcept {
+    if (selected_effect_ != WasapiLiveEffectId::noise_gate ||
+        !noise_gate_ || ready_.load(std::memory_order_acquire)) {
+        return false;
+    }
+    noise_gate_->parameters = parameters;
+    noise_gate_external_sidechain_ = external_right_detector;
+    return true;
+}
+
 bool WasapiLiveEffectProcessor::set_five_band_eq_band_enabled(
     std::size_t band, bool enabled) noexcept {
     if (selected_effect_ != WasapiLiveEffectId::five_band_parametric_eq ||
@@ -827,6 +856,7 @@ bool WasapiLiveEffectProcessor::configure_runtime(
         !supported_processor_channels(runtime.output_channels) ||
         (compressor_external_sidechain_ && runtime.input_channels != 2U) ||
         (fast_hard_gate_external_sidechain_ && runtime.input_channels != 2U) ||
+        (noise_gate_external_sidechain_ && runtime.input_channels != 2U) ||
         (fractal_diatonic_external_guide_ && runtime.input_channels != 2U)) {
         return false;
     }
@@ -840,6 +870,9 @@ bool WasapiLiveEffectProcessor::configure_runtime(
     }
     if (selected_effect_ == WasapiLiveEffectId::fast_hard_gate) {
         fast_hard_gate_.configure(sample_rate, fast_hard_gate_config_);
+    }
+    if (selected_effect_ == WasapiLiveEffectId::noise_gate) {
+        noise_gate_->effect.configure(sample_rate, noise_gate_->parameters);
     }
     if (selected_effect_ == WasapiLiveEffectId::adaptive_noise_reducer) {
         adaptive_noise_reducer_.configure(sample_rate,
@@ -1219,7 +1252,6 @@ bool WasapiLiveEffectProcessor::configure_runtime(
         !chain_.add(fast_hard_gate_, true)) {
         return false;
     }
-
     if (selected_effect_ == WasapiLiveEffectId::audio_driven_synth) {
         audio_driven_synth_.configure(sample_rate,
                                       audio_driven_synth_.parameters());
@@ -1469,7 +1501,8 @@ void WasapiLiveEffectProcessor::process(
     bool chain_processed = false;
     if (converted_input.succeeded() &&
         (compressor_external_sidechain_ ||
-         fast_hard_gate_external_sidechain_)) {
+         fast_hard_gate_external_sidechain_ ||
+         noise_gate_external_sidechain_)) {
         if (processing_channels != 2U || input_channels != 2U) {
             callback_failed_.store(true, std::memory_order_release);
             return;

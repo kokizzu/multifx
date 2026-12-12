@@ -844,6 +844,7 @@ const DEFAULT_PARAMETERS = {
   vibrato: [5, 0.35, 1],
   compressor: [-18, 3, 6, 8, 100, 0],
   compressorSidechainSource: 0,
+  noiseGateSidechainSource: 0,
   fastHardGateSidechainSource: 0,
   opticalCompressor: [-24, 3, 6, 10, 80, 600, 10, 0],
   fetCompressor: [-24, 8, 2, 0.1, 50, 0],
@@ -1939,6 +1940,7 @@ const noiseGateHold = document.querySelector("#noise-gate-hold-ms");
 const noiseGateHoldValue = document.querySelector("#noise-gate-hold-value");
 const noiseGateRelease = document.querySelector("#noise-gate-release-ms");
 const noiseGateReleaseValue = document.querySelector("#noise-gate-release-value");
+const noiseGateSidechainSourceControl = document.querySelector("#noise-gate-sidechain-source");
 const fastHardGateThreshold = document.querySelector("#fast-hard-gate-threshold-db");
 const fastHardGateThresholdValue = document.querySelector("#fast-hard-gate-threshold-value");
 const fastHardGateFloor = document.querySelector("#fast-hard-gate-floor-db");
@@ -10487,6 +10489,7 @@ async function setupProcessor(testOptions = null) {
     processorOptions,
   });
   preparedChannels = channels;
+  updateNoiseGateSidechainSource();
   updateFastHardGateSidechainSource();
   workletNode.port.onmessage = (event) => {
     const message = event.data;
@@ -11954,6 +11957,25 @@ for (const control of [noiseGateThreshold, noiseGateAttenuation, noiseGateHyster
   control.addEventListener("input", updateNoiseGate);
   control.addEventListener("change", updateNoiseGate);
 }
+
+function updateNoiseGateSidechainSource() {
+  const source = Number(noiseGateSidechainSourceControl.value);
+  const externalOption = noiseGateSidechainSourceControl.querySelector('option[value="1"]');
+  if (externalOption) externalOption.disabled = preparedChannels !== 2;
+  const selectedSource = source === 1 && preparedChannels === 2 ? 1 : 0;
+  noiseGateSidechainSourceControl.value = String(selectedSource);
+  DEFAULT_PARAMETERS.noiseGateSidechainSource = selectedSource;
+  if (workletNode) {
+    workletNode.port.postMessage({
+      type: "noise-gate-sidechain-source",
+      value: selectedSource,
+    });
+  }
+}
+
+noiseGateSidechainSourceControl.addEventListener(
+  "change", updateNoiseGateSidechainSource,
+);
 
 function updateFastHardGate() {
   refreshEffectDescriptorParameterBounds(audioContext?.sampleRate ?? 48000);
@@ -16545,6 +16567,7 @@ reverseDelayRun.addEventListener("change", updateReverseDelayRun);
 reverseDelayRestart.addEventListener("click", restartReverseDelay);
 updateStudioCompressor();
 updateCompressorSidechainSource();
+updateNoiseGateSidechainSource();
 updateFastHardGateSidechainSource();
 updateOpticalCompressor();
 updateFetCompressor();
@@ -30941,6 +30964,157 @@ async function runFastHardGateBrowserSmokeTest(reference, captureView, captureBu
   }
 }
 
+async function runNoiseGateSidechainBrowserSmokeTest(reference, captureView, captureBuffer) {
+  const effectIndex = 4;
+  const previousEffectState = enabledEffects();
+  const previousCategory = effectCategoryFilter.value;
+  const previousSearch = effectSearch.value;
+  const controls = [noiseGateThreshold, noiseGateAttenuation,
+    noiseGateHysteresis, noiseGateAttack, noiseGateHold, noiseGateRelease];
+  const previousControls = controls.map((control) => control.value);
+  const previousParameters = [...DEFAULT_PARAMETERS.noiseGate];
+  const previousSource = noiseGateSidechainSourceControl.value;
+  const previousDecodedAudio = decodedAudio;
+  try {
+    await processorReady;
+    if (!workletNode || !decodedAudio || !audioContext || !reference ||
+        reference.channels !== 2 || decodedAudio.numberOfChannels !== 2) {
+      throw new Error("Noise Gate sidechain smoke requires the local synchronized stereo guitar DI fixture.");
+    }
+    const row = document.querySelector(`[data-effect="${effectIndex}"]`)?.closest(".effect-row");
+    const pickerInput = row?.querySelector("input[data-effect]");
+    if (!row || row.dataset.category !== "dynamics" ||
+        row.querySelector(".effect-category-tag")?.textContent.trim() !== "Dynamics" ||
+        pickerInput?.dataset.effect !== String(effectIndex) ||
+        effectMemory.length !== EFFECT_NAMES.length || pickerInput.defaultChecked) {
+      throw new Error(`Noise Gate picker/default invariant failed: ${JSON.stringify({
+        category: row?.dataset.category,
+        categoryLabel: row?.querySelector(".effect-category-tag")?.textContent.trim(),
+        pickerId: pickerInput?.dataset.effect,
+        registryCount: EFFECT_NAMES.length,
+        memoryCount: effectMemory.length,
+        defaultChecked: pickerInput?.defaultChecked,
+        currentEnabled: previousEffectState[effectIndex],
+      })}`);
+    }
+    effectCategoryFilter.value = "dynamics";
+    effectSearch.value = "noise gate";
+    updateEffectBrowser();
+    if (row.hidden) throw new Error("The Dynamics picker cannot find Noise Gate.");
+    await audioContext.resume();
+    stopSource(false);
+
+    const sourceAudio = previousDecodedAudio;
+    const guitar = sourceAudio.getChannelData(0);
+    const program = new Float32Array(guitar.length);
+    const detector = new Float32Array(guitar.length);
+    const windowFrames = Math.max(1, Math.round(sourceAudio.sampleRate * 0.01));
+    for (let frame = 0; frame < guitar.length; frame += windowFrames) {
+      const end = Math.min(guitar.length, frame + windowFrames);
+      let peak = 0;
+      for (let sample = frame; sample < end; sample += 1) {
+        program[sample] = guitar[sample] * 0.05;
+        peak = Math.max(peak, Math.abs(guitar[sample]));
+      }
+      if (peak > 0.002) detector.fill(0.5, frame, end);
+    }
+    const makeStereoInput = (rightDetector) => {
+      const buffer = audioContext.createBuffer(2, sourceAudio.length,
+        sourceAudio.sampleRate);
+      buffer.copyToChannel(program, 0);
+      if (rightDetector) buffer.copyToChannel(detector, 1);
+      return buffer;
+    };
+    const activeDetectorInput = makeStereoInput(true);
+    const silentDetectorInput = makeStereoInput(false);
+    ["-20", "-72", "0", "0", "0", "0"].forEach((value, index) => {
+      controls[index].value = value;
+    });
+    updateNoiseGate();
+    decodedAudio = activeDetectorInput;
+    noiseGateSidechainSourceControl.value = "1";
+    updateNoiseGateSidechainSource();
+
+    const capture = async () => {
+      document.querySelectorAll("[data-effect]").forEach((box, index) => {
+        box.checked = index === 0 || index === effectIndex;
+        workletNode.port.postMessage({ type: "enable", index, value: box.checked });
+      });
+      workletNode.port.postMessage({ type: "reset" });
+      workletNode.port.postMessage({ type: "capture-reset" });
+      Atomics.store(captureView, 0, 0);
+      Atomics.store(captureView, 1, 0);
+      playbackOffset = 0;
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      playButton.click();
+      await Promise.race([
+        playTask,
+        new Promise((_, reject) => setTimeout(
+          () => reject(new Error("Timed out starting Noise Gate local-guitar playback.")), 5000,
+        )),
+      ]);
+      await waitForCapture(captureView, reference.samples.length);
+      stopSource(false);
+      return new Float32Array(captureBuffer, 0, reference.samples.length).slice();
+    };
+    const gated = await capture();
+    decodedAudio = silentDetectorInput;
+    const silent = await capture();
+    let gatedEnergy = 0;
+    let silentEnergy = 0;
+    let stereoError = 0;
+    for (let frame = 0; frame < gated.length / 2; frame += 1) {
+      const leftGated = gated[frame * 2];
+      const rightGated = gated[frame * 2 + 1];
+      const leftSilent = silent[frame * 2];
+      const rightSilent = silent[frame * 2 + 1];
+      if (![leftGated, rightGated, leftSilent, rightSilent].every(Number.isFinite)) {
+        throw new Error("Noise Gate sidechain playback returned non-finite samples.");
+      }
+      gatedEnergy += leftGated * leftGated;
+      silentEnergy += leftSilent * leftSilent;
+      stereoError = Math.max(stereoError, Math.abs(leftGated - rightGated));
+    }
+    const gatedRms = Math.sqrt(gatedEnergy / Math.max(1, gated.length / 2));
+    const silentRms = Math.sqrt(silentEnergy / Math.max(1, silent.length / 2));
+    const report = {
+      category: "Dynamics",
+      effectId: effectIndex,
+      default: "Block Input",
+      externalRoute: "synchronized stereo: Left program / Right detector",
+      gatedRms,
+      silentDetectorRms: silentRms,
+      duplicatedProgramStereoError: stereoError,
+      effectStateBytes: effectMemory[effectIndex],
+      chainMemoryBytes,
+      addedAudioBuffers: 0,
+      playback: "local prerecorded guitar DI through Play/capture",
+    };
+    if (!(gatedRms > 1e-6) || silentRms >= gatedRms * 0.02 ||
+        stereoError > 1e-6) {
+      throw new Error(`Noise Gate synchronized detector route failed: ${JSON.stringify(report)}`);
+    }
+    return report;
+  } finally {
+    stopSource(false);
+    decodedAudio = previousDecodedAudio;
+    document.querySelectorAll("[data-effect]").forEach((box, index) => {
+      box.checked = previousEffectState[index];
+      workletNode?.port.postMessage({ type: "enable", index, value: previousEffectState[index] });
+    });
+    controls.forEach((control, index) => { control.value = previousControls[index]; });
+    DEFAULT_PARAMETERS.noiseGate = previousParameters;
+    updateNoiseGate();
+    noiseGateSidechainSourceControl.value = previousSource;
+    updateNoiseGateSidechainSource();
+    effectCategoryFilter.value = previousCategory;
+    effectSearch.value = previousSearch;
+    updateEffectBrowser();
+    workletNode?.port.postMessage({ type: "reset" });
+    workletNode?.port.postMessage({ type: "capture-reset" });
+  }
+}
+
 async function runGateExpanderBrowserSmokeTest(reference, captureView, captureBuffer) {
   const effectIndex = 158;
   const descriptor = effectDescriptorsById.get("gate-expander");
@@ -38361,7 +38535,7 @@ async function runBrowserSelfTest() {
         const expectedEffectIds = Array.from({ length: EFFECT_NAMES.length }, (_, index) => index);
     const focusedEffectOnly = ["studio-pan-delay", "essex-vibe", "stadium-dynamics-sidechain", "fast-hard-gate", "gate-expander", "adaptive-noise-reducer", "fractal-plex-verb", "fractal-plex-detune", "fractal-plex-time-lfo", "cabinet-ir-filters", "muff-fuzz", "glooper", "deluxe-looper", "phrase-looper", "shuffling-looper", "fractal-tremolo-start-phase", "ladder-filter", "stereo-harmonic-tremolo", "step-tremolo", "heliosphere-delay", "dynamic-bloom", "crystal-echoes", "crisscross-delay", "tesselator-delay", "acoustic-simulator", "porta-box424", "prime-eleven-reverb", "spring-reverb", "room-reverb-tail-modes", "reverse-reverb", "prime-bbd-delay", "feedbacker", "project-shimmer-verb", "xr1-wow-flutter", "mice-distortion", "audio-driven-synth", "tone-master-tube-bias-tremolo", "synth-texture-reverb", "five-band-eq", "prime-drum-machine", "fractal-global-mix-delay", "delay-tap-tempo", "fractal-multitap-global-mix", "fractal-resonator", "fractal-resonator-input-gain", "fractal-chromatic-pitch", "compressor-gain-reduction", "rhythm-tap-delay", "fractal-tzf-auto"].includes(
       new URLSearchParams(location.search).get("selftest"),
-    );
+    ) || new URLSearchParams(location.search).get("selftest") === "noise-gate-sidechain";
     const multibandCompressorFocusedOnly =
       new URLSearchParams(location.search).get("selftest") === "multiband-compressor";
         if (!focusedEffectOnly && !multibandCompressorFocusedOnly && (EFFECT_NAMES.length !== effectRows.length ||
@@ -41048,6 +41222,7 @@ async function runBrowserSelfTest() {
     noiseGateAttack.value = "2";
     noiseGateHold.value = "20";
     noiseGateRelease.value = "80";
+    noiseGateSidechainSourceControl.value = "0";
     fastHardGateThreshold.value = "-55";
     fastHardGateFloor.value = "-96";
     fastHardGateHysteresis.value = "4";
@@ -41232,6 +41407,7 @@ async function runBrowserSelfTest() {
     }
     updateVolumePedal();
     updateNoiseGate();
+    updateNoiseGateSidechainSource();
     updateFastHardGate();
     updateFastHardGateSidechainSource();
     updatePlexVerb();
@@ -41681,6 +41857,24 @@ async function runBrowserSelfTest() {
          testResult.dataset.status = "passed";
          testResult.textContent = JSON.stringify(focusedReport);
          document.title = "PASS · TabletFX Fast Hard Gate browser test";
+         return;
+       }
+       if (new URLSearchParams(location.search).get("selftest") === "noise-gate-sidechain") {
+         testResult.textContent = "Checking Noise Gate synchronized detector routing with local guitar DI…";
+         const noiseGateSidechainSmoke = await runNoiseGateSidechainBrowserSmokeTest(
+           reference, captureView, captureBuffer,
+         );
+         const focusedReport = {
+           result: "passed",
+           browser: navigator.userAgent,
+           sampleRate: audioContext.sampleRate,
+           channels: reference.channels,
+           frames: reference.frames,
+           noiseGateSidechain: noiseGateSidechainSmoke,
+         };
+         testResult.dataset.status = "passed";
+         testResult.textContent = JSON.stringify(focusedReport);
+         document.title = "PASS · TabletFX Noise Gate sidechain browser test";
          return;
        }
        if (new URLSearchParams(location.search).get("selftest") === "gate-expander") {

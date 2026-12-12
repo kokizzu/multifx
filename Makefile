@@ -93,7 +93,7 @@ windows-cross-build:
 	$(PYTHON) scripts/run_cmake.py windows-build
 
 test-windows-host:
-	$(PYTHON) scripts/run_cmake.py test --test-filter '^(tabletfx_wasapi_live_effect_processor_tests|tabletfx_wasapi_compressor_sidechain_tests|tabletfx_wasapi_fast_hard_gate_sidechain_tests)$$' --verbose
+	$(PYTHON) scripts/run_cmake.py test --test-filter '^(tabletfx_wasapi_live_effect_processor_tests|tabletfx_wasapi_compressor_sidechain_tests|tabletfx_wasapi_fast_hard_gate_sidechain_tests|tabletfx_wasapi_noise_gate_sidechain_tests)$$' --verbose
 
 test-windows-phrase-looper:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_wasapi_live_processor_tests --test-filter '^tabletfx_wasapi_phrase_looper_tests$$' --verbose
@@ -103,6 +103,9 @@ test-windows-compressor-sidechain:
 
 test-windows-fast-hard-gate-sidechain:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_wasapi_live_processor_tests --test-filter '^tabletfx_wasapi_fast_hard_gate_sidechain_tests$$' --verbose
+
+test-windows-noise-gate-sidechain:
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_wasapi_live_processor_tests --test-filter '^tabletfx_wasapi_noise_gate_sidechain_tests$$' --verbose
 
 test-windows-fractal-diatonic-guide:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_wasapi_live_processor_tests --test-filter '^tabletfx_wasapi_fractal_diatonic_guide_tests$$' --verbose

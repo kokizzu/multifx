@@ -649,6 +649,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       module._tf_chain_set_pedal_compressor(this.chain, ...pedalCompressor);
       const noiseGate = parameters.noiseGate || [-60, -72, 3, 2, 20, 80];
       module._tf_chain_set_noise_gate(this.chain, ...noiseGate);
+      module._tf_chain_set_noise_gate_sidechain_source(
+        this.chain, Number(parameters.noiseGateSidechainSource ?? 0) | 0,
+      );
       const fastHardGate = parameters.fastHardGate || [-55, -96, 4, 0.2, 35, 30];
       module._tf_chain_set_fast_hard_gate(this.chain, ...fastHardGate);
       module._tf_chain_set_fast_hard_gate_sidechain_source(
@@ -2406,6 +2409,13 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       this.module._tf_chain_set_volume_pedal(this.chain, ...message.value);
     } else if (message.type === "noise-gate" && this.ready) {
       this.module._tf_chain_set_noise_gate(this.chain, ...message.value);
+    } else if (message.type === "noise-gate-sidechain-source" && this.ready) {
+      const accepted = this.module._tf_chain_set_noise_gate_sidechain_source(
+        this.chain, Number(message.value) | 0,
+      ) !== 0;
+      if (!accepted) {
+        this.port.postMessage({ type: "noise-gate-sidechain-error", value: message.value });
+      }
     } else if (message.type === "fast-hard-gate" && this.ready) {
       this.module._tf_chain_set_fast_hard_gate(this.chain, ...message.value);
     } else if (message.type === "fast-hard-gate-sidechain-source" && this.ready) {
