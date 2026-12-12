@@ -4675,3 +4675,45 @@ the Windows WASAPI parser/callback tests, and the 101-target MinGW build pass.
 Physical Windows playback, human listening, Android/runtime timing, and
 sustained target-device load remain manual. No Fender DSP, settings, or sound
 parity is claimed.
+
+## Fractal FM9-family 16-second Standard Delay capacity — project-authored (2026-12-12)
+
+The November 2026 Fractal Audio Blocks Guide's general FM9-family product
+comparison lists Delay up to 16 seconds. The guide does not establish that
+every Delay algorithm or the FM9 Mark II Turbo has this range; current FM9
+downloads list v12.0 for Original/Turbo without naming Mark II Turbo separately.
+Exact model and installed firmware remain unknown. TabletFX therefore applies
+the duration only as a project-authored maximum to existing Standard Delay ID
+21. Its 350 ms default, Delay category, picker row, and active model count stay
+unchanged; this is not Fractal settings, algorithm, DSP, or sound parity.
+
+At 48 kHz stereo, the preallocated float ring grows from 768,008 B at 2 seconds
+to 6,144,008 B at 16 seconds (+5,376,000 B). Total native Delay state is
+6,144,832 B; active browser/WASM effect memory is 6,144,648 B. No extra audio
+buffer or fixed algorithmic latency is added, and processing makes zero heap
+allocations. Native regression verifies the 16,000 ms echo at its exact frame
+and the immediate dry path. The offline CLI test renders a wet impulse at the
+exact 16-second frame at 8 kHz.
+
+`make -s bench-standard-delay-range` ran on an AMD Ryzen 9 5950X Linux Release
+build at 48 kHz stereo with 128-frame blocks (2.666667 ms callback budget),
+3,000 warm-up and 20,000 measured calls per profile. Percentages are measured
+processor-call elapsed time divided by one callback budget; they are isolated
+DSP timing, not total device CPU, full-chain load, or pedal DSP. This was one
+run, and maximum values include host scheduling variation:
+
+| Profile | p50 | p95 | p99 | p99.9 | max | Deadline misses / allocations |
+|---|---:|---:|---:|---:|---:|---:|
+| 2 s capacity, 350 ms | 0.278% | 0.294% | 0.647% | 1.726% | 10.336% | 0 / 0 |
+| 16 s capacity, 350 ms default | 0.278% | 0.315% | 0.460% | 1.281% | 14.417% | 0 / 0 |
+| 16 s capacity, 16,000 ms | 0.273% | 0.294% | 0.332% | 0.775% | 2.646% | 0 / 0 |
+
+The `make -s web-test-standard-delay-range` Play/capture run uses the existing
+local prerecorded Guitar-TECHS stereo DI in HeadlessChrome 151 at 48 kHz. The
+active chain reports 94,893,116 B and the allocated WASM memory is
+100,663,296 B (96 MiB), within the existing 128 MiB maximum. At 16,000 ms the
+active-vs-bypass captured RMS difference is 0.0253057. Focused native, Windows
+processor/parser, and offline CLI tests pass; `make -s windows-cross-build`
+builds all 115 MinGW targets including the WASAPI host. Physical Windows
+playback, human listening, exact Fractal comparison, and sustained
+Android/Linux/Windows target-device timing remain manual.

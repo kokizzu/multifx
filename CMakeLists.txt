@@ -202,6 +202,10 @@ target_link_libraries(tabletfx_fractal_global_mix_delay_bench PRIVATE tabletfx_c
 add_executable(tabletfx_delay_tap_tempo_bench apps/delay_tap_tempo_bench.cpp)
 target_link_libraries(tabletfx_delay_tap_tempo_bench PRIVATE tabletfx_core)
 
+add_executable(tabletfx_standard_delay_range_bench
+    apps/standard_delay_range_bench.cpp)
+target_link_libraries(tabletfx_standard_delay_range_bench PRIVATE tabletfx_core)
+
 add_executable(tabletfx_rhythm_tap_input_gain_bench
     apps/rhythm_tap_input_gain_bench.cpp)
 target_link_libraries(tabletfx_rhythm_tap_input_gain_bench PRIVATE tabletfx_core)
@@ -1205,6 +1209,8 @@ add_test(NAME tabletfx_sweep_delay_goose_parity_tests
 
     add_test(NAME tabletfx_wasapi_live_effect_processor_tests
         COMMAND tabletfx_wasapi_live_processor_tests)
+    add_test(NAME tabletfx_wasapi_standard_delay_range_tests
+        COMMAND tabletfx_wasapi_live_processor_tests --standard-delay-range-only)
     add_test(NAME tabletfx_wasapi_phrase_looper_tests
         COMMAND tabletfx_wasapi_live_processor_tests --phrase-looper-only)
     add_test(NAME tabletfx_wasapi_compressor_sidechain_tests

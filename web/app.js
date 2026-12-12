@@ -37710,6 +37710,189 @@ async function runPitchRingModBrowserSmokeTest(
   }
 }
 
+async function runStandardDelayRangeBrowserSmokeTest(
+  reference, captureView, captureBuffer,
+) {
+  const effectIndex = 21;
+  const previousEffectState = enabledEffects();
+  const previousCategory = effectCategoryFilter.value;
+  const previousSearch = effectSearch.value;
+  const previousControls = {
+    preset: delayPreset.value,
+    mode: delayMode.value,
+    timeMs: delayMs.value,
+    feedback: delayFeedback.value,
+    mix: delayMix.value,
+  };
+  let tokenSequence = 0;
+  const readWasmState = () => new Promise((resolve, reject) => {
+    const token = `standard-delay-range-${++tokenSequence}`;
+    const timeout = setTimeout(() => {
+      workletNode.port.removeEventListener("message", onMessage);
+      reject(new Error("Timed out reading the Standard Delay WASM state."));
+    }, 5000);
+    const onMessage = (event) => {
+      if (event.data?.type !== "test-delay-range-state-result" ||
+          event.data.token !== token) return;
+      clearTimeout(timeout);
+      workletNode.port.removeEventListener("message", onMessage);
+      resolve(event.data);
+    };
+    workletNode.port.addEventListener("message", onMessage);
+    workletNode.port.postMessage({ type: "test-delay-range-state", token });
+  });
+  try {
+    await processorReady;
+    if (!workletNode || !decodedAudio || !audioContext ||
+        reference.channels !== 2 || decodedAudio.numberOfChannels !== 2) {
+      throw new Error("Standard Delay range test requires local stereo Guitar-TECHS DI.");
+    }
+    const row = document.querySelector(`[data-effect="${effectIndex}"]`)
+      ?.closest(".effect-row");
+    if (row?.dataset.category !== "delay" ||
+        row.querySelector(".effect-category-tag")?.textContent.trim() !== "Delay" ||
+        delayMs.min !== "1" || delayMs.max !== "16000" ||
+        delayMs.defaultValue !== "350") {
+      throw new Error(`Standard Delay category/range/default mismatch: ${JSON.stringify({
+        category: row?.dataset.category,
+        tag: row?.querySelector(".effect-category-tag")?.textContent.trim(),
+        minimum: delayMs.min,
+        maximum: delayMs.max,
+        defaultValue: delayMs.defaultValue,
+      })}.`);
+    }
+    delayPreset.value = "custom";
+    delayMode.value = "free";
+    delayMs.value = delayMs.defaultValue;
+    delayFeedback.value = "0.25";
+    delayMix.value = "0.25";
+    updateDelay(true);
+    if (DEFAULT_PARAMETERS.delay?.[0] !== 350) {
+      throw new Error("Standard Delay's serialized startup default is not 350 ms.");
+    }
+    await audioContext.resume();
+    stopSource(false);
+    effectCategoryFilter.value = "delay";
+    effectSearch.value = "digital delay";
+    updateEffectBrowser();
+    delayMode.value = "free";
+    delayFeedback.value = "0";
+    delayMix.value = "0.5";
+    delayMs.value = "16000";
+    updateDelay(true);
+    if (delayMs.value !== "16000" || DEFAULT_PARAMETERS.delay[0] !== 16000) {
+      throw new Error("The 16-second control value was not retained by the Standard Delay UI.");
+    }
+    [...document.querySelectorAll("[data-effect]")].forEach((box) => {
+      const enabled = Number(box.dataset.effect) === 0 ||
+        Number(box.dataset.effect) === effectIndex;
+      box.checked = enabled;
+      workletNode.port.postMessage({
+        type: "enable", index: Number(box.dataset.effect), value: enabled,
+      });
+    });
+    await waitForBrowserSmokeWorkletBarrier(false);
+    const state = await readWasmState();
+    const expectedRingBytes =
+      (Math.ceil(audioContext.sampleRate * 16) + 1) * 2 * Float32Array.BYTES_PER_ELEMENT;
+    if (Math.abs(state.delayTimeMs - 16000) > 0.1 ||
+        state.effectMemoryBytes < expectedRingBytes ||
+        state.memoryBytes > 134217728 || state.wasmMemoryBytes <= 0) {
+      throw new Error(`The 16-second Standard Delay WASM state is out of bounds: ${JSON.stringify(state)}, expected ring bytes >= ${expectedRingBytes}.`);
+    }
+
+    const samplesToCapture = Math.min(
+      reference.samples.length,
+      Math.floor(audioContext.sampleRate * 0.8) * reference.channels,
+    );
+    const captureProfile = async (enabled) => {
+      const delayBox = document.querySelector(`[data-effect="${effectIndex}"]`);
+      delayBox.checked = enabled;
+      workletNode.port.postMessage({
+        type: "enable", index: effectIndex, value: enabled,
+      });
+      await waitForBrowserSmokeWorkletBarrier(false);
+      workletNode.port.postMessage({
+        type: "capture-reset", startOnInput: true, resetChainAtInput: true,
+      });
+      await waitForBrowserSmokeWorkletBarrier(false);
+      Atomics.store(captureView, 0, 0);
+      Atomics.store(captureView, 1, 0);
+      playbackOffset = 0;
+      playButton.click();
+      await Promise.race([
+        playTask,
+        new Promise((_, reject) => setTimeout(
+          () => reject(new Error("Timed out starting Standard Delay maximum-range Play.")),
+          5000,
+        )),
+      ]);
+      await waitForCapture(captureView, samplesToCapture);
+      await stopBrowserSmokePlaybackAndWait();
+      return new Float32Array(captureBuffer).slice(0, samplesToCapture);
+    };
+    const processed = await captureProfile(true);
+    const bypassed = await captureProfile(false);
+    let processedSquares = 0;
+    let differenceSquares = 0;
+    let peak = 0;
+    for (let index = 0; index < samplesToCapture; index += 1) {
+      const sample = processed[index];
+      if (!Number.isFinite(sample) || !Number.isFinite(bypassed[index])) {
+        throw new Error("Standard Delay local-guitar Play produced non-finite output.");
+      }
+      processedSquares += sample * sample;
+      const difference = sample - bypassed[index];
+      differenceSquares += difference * difference;
+      peak = Math.max(peak, Math.abs(sample));
+    }
+    const outputRms = Math.sqrt(processedSquares / Math.max(1, samplesToCapture));
+    const activeDifferenceRms = Math.sqrt(differenceSquares / Math.max(1, samplesToCapture));
+    if (peak < 0.001 || outputRms < 0.0001 || activeDifferenceRms < 0.00001) {
+      throw new Error(`Standard Delay Play did not produce audible active-chain output: peak=${peak}, rms=${outputRms}, active/bypass difference=${activeDifferenceRms}.`);
+    }
+    const finalState = await readWasmState();
+    return {
+      category: "Delay",
+      effectIndex,
+      localFixture: "prerecorded Guitar-TECHS stereo DI",
+      sampleRate: audioContext.sampleRate,
+      configuredTimeMs: finalState.delayTimeMs,
+      effectMemoryBytes: finalState.effectMemoryBytes,
+      totalChainMemoryBytes: finalState.memoryBytes,
+      wasmMemoryBytes: finalState.wasmMemoryBytes,
+      expectedRingBytes,
+      captureSamples: samplesToCapture,
+      playOutputPeak: peak,
+      playOutputRms: outputRms,
+      activeVsBypassRms: activeDifferenceRms,
+    };
+  } finally {
+    stopSource(false);
+    delayPreset.value = previousControls.preset;
+    delayMode.value = previousControls.mode;
+    delayMs.value = previousControls.timeMs;
+    delayFeedback.value = previousControls.feedback;
+    delayMix.value = previousControls.mix;
+    updateDelay(true);
+    if (workletNode) {
+      [...document.querySelectorAll("[data-effect]")].forEach((box) => {
+        const enabled = previousEffectState[Number(box.dataset.effect)];
+        box.checked = enabled;
+        workletNode.port.postMessage({
+          type: "enable", index: Number(box.dataset.effect), value: enabled,
+        });
+      });
+      workletNode.port.postMessage({ type: "reset" });
+      workletNode.port.postMessage({ type: "capture-reset" });
+    }
+    effectCategoryFilter.value = previousCategory;
+    effectSearch.value = previousSearch;
+    updateEffectBrowser();
+    if (workletNode) await waitForBrowserSmokeWorkletBarrier(false);
+  }
+}
+
 async function runStandardDelayTempoDivisionBrowserSmokeTest(
   reference, captureView, captureBuffer,
 ) {
@@ -45165,6 +45348,23 @@ async function runBrowserSelfTest() {
         testResult.dataset.status = "passed";
         testResult.textContent = JSON.stringify(focusedReport);
         document.title = "PASS · TabletFX Global Mix Delay browser test";
+        return;
+      }
+      if (new URLSearchParams(location.search).get("selftest") === "standard-delay-range") {
+        testResult.textContent = "Playing local Guitar-TECHS DI through Standard Delay at its project 16-second maximum…";
+        const standardDelayRange = await runStandardDelayRangeBrowserSmokeTest(
+          reference, captureView, captureBuffer,
+        );
+        testResult.dataset.status = "passed";
+        testResult.textContent = JSON.stringify({
+          result: "passed",
+          browser: navigator.userAgent,
+          sampleRate: audioContext.sampleRate,
+          channels: reference.channels,
+          frames: reference.frames,
+          standardDelayRange,
+        });
+        document.title = "PASS · TabletFX Standard Delay 16-second browser test";
         return;
       }
       if (new URLSearchParams(location.search).get("selftest") === "delay-tap-tempo") {

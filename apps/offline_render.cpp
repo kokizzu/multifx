@@ -4662,7 +4662,8 @@ std::vector<std::unique_ptr<tabletfx::Effect>> make_effects(const Options& optio
         options.delay_bbd_style || options.delay_tape_enabled ||
         ((options.delay_ms > 0.0F || options.delay_tempo_enabled) && options.delay_mix > 0.0F)) {
         auto delay = std::make_unique<tabletfx::Delay>(
-            static_cast<float>(sample_rate), channels, 5000.0F,
+            static_cast<float>(sample_rate), channels,
+            tabletfx::standard_delay_maximum_ms,
             options.delay_ms > 0.0F ? options.delay_ms : 350.0F,
             options.delay_feedback, options.delay_mix, options.delay_dual_enabled);
         delay->configure_trails_on_bypass(options.delay_trails_on_bypass);
@@ -7020,7 +7021,7 @@ void print_usage() {
                  " [--low-pass-hz Hz] [--gate-threshold-db dB] [--gate-attenuation-db dB]"
                  " [--gate-hysteresis-db dB] [--gate-attack-ms ms] [--gate-hold-ms ms]"
                  " [--gate-release-ms ms]"
-                   " [--drive 1..20] [--delay-preset digital|slapback|bbd|tape|tape-heads] [--delay-bbd|--delay-tape|--delay-tape-heads] [--delay-head-spacing-ms ms] [--delay-heads all|none|1,2,3,4] [--delay-ms ms] [--delay-tape-saturation 0..1] [--delay-tape-wow-depth-ms 0..5] [--delay-tape-wow-rate-hz 0.05..2] [--delay-tape-flutter-depth-ms 0..1] [--delay-tape-flutter-rate-hz 1..20] [--delay-sync-bpm 20..300]"
+                   " [--drive 1..20] [--delay-preset digital|slapback|bbd|tape|tape-heads] [--delay-bbd|--delay-tape|--delay-tape-heads] [--delay-head-spacing-ms ms] [--delay-heads all|none|1,2,3,4] [--delay-ms 1..16000] [--delay-tape-saturation 0..1] [--delay-tape-wow-depth-ms 0..5] [--delay-tape-wow-rate-hz 0.05..2] [--delay-tape-flutter-depth-ms 0..1] [--delay-tape-flutter-rate-hz 1..20] [--delay-sync-bpm 20..300]"
                    " [--delay-ping-pong]"
                     " [--delay-dual] [--delay-dual-a-ms ms] [--delay-dual-a-feedback 0..0.95]"
                     " [--delay-dual-a-mix 0..1] [--delay-dual-b-ms ms]"

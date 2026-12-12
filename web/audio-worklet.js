@@ -1873,6 +1873,20 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       });
       return;
     }
+    if (message.type === "test-delay-range-state") {
+      const index = EFFECTS.indexOf("delay");
+      const ready = this.module && this.chain && index >= 0;
+      this.port.postMessage({
+        type: "test-delay-range-state-result",
+        token: message.token,
+        delayTimeMs: ready ? this.module._tf_chain_delay_time_ms(this.chain) : 0,
+        effectMemoryBytes: ready
+          ? this.module._tf_chain_effect_memory_bytes(this.chain, index) : 0,
+        memoryBytes: ready ? this.module._tf_chain_memory_bytes(this.chain) : 0,
+        wasmMemoryBytes: ready ? this.module.HEAPF32.buffer.byteLength : 0,
+      });
+      return;
+    }
     if (message.type === "active") {
       this.active = Boolean(message.value);
       if (Number.isSafeInteger(message.token)) {

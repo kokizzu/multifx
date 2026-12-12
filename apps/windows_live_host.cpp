@@ -140,6 +140,7 @@ void print_usage(const char* executable) {
                  " [--rhythm-tap-global-mix-offset-pp -50..50]"
                  " [--rhythm-tap-mono on|off]"
                  " [--delay-tempo-sync on|off] [--delay-tempo-bpm 20..300]"
+                 " [--delay-time-ms 1..16000]"
                  " [--delay-tap-division <note-division>]"
                  " [--delay-repeat-filters on|off]"
                  " [--delay-low-cut-hz 20..1000] [--delay-high-cut-hz 2000..20000]"
@@ -807,7 +808,11 @@ int main(int argc, char** argv) {
                   << " (project-authored choices)";
     }
     if (standard_delay_selected) {
-        std::cout << ", tempo_sync="
+        std::cout << ", delay_time_ms="
+                  << processor.standard_delay_time_ms()
+                  << ", effect-state-bytes="
+                  << processor.standard_delay_memory_bytes()
+                  << ", tempo_sync="
                   << (options.standard_delay.tempo_sync ? "on" : "off")
                   << ", tempo_bpm=" << options.standard_delay.tempo_bpm
                   << ", repeat_filters="

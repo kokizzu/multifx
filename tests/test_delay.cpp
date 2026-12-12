@@ -170,6 +170,49 @@ void test_delay_bounds_and_non_finite_controls_are_safe() {
     require(rejected_channels, "the digital guitar delay should accept mono or stereo only");
 }
 
+void test_standard_delay_sixteen_second_capacity_and_immediate_dry_path() {
+    constexpr float sample_rate = 48000.0F;
+    constexpr std::size_t maximum_frames = 16U * 48000U;
+    tabletfx::Delay two_second(sample_rate, 2U, 2000.0F, 350.0F, 0.0F, 0.25F);
+    tabletfx::Delay standard(sample_rate, 2U,
+                             tabletfx::standard_delay_maximum_ms,
+                             350.0F, 0.0F, 0.25F);
+    require(standard.delay_samples() == 16800U &&
+                near(standard.delay_time_ms(), 350.0F),
+            "the standard Delay keeps its 350 ms default");
+    require(standard.memory_bytes() - two_second.memory_bytes() ==
+                5'376'000U,
+            "the 16-second stereo ring adds exactly 5,376,000 bytes at 48 kHz");
+    standard.configure(16000.0F, 0.0F, 0.25F);
+    standard.reset();
+    require(standard.delay_samples() == maximum_frames &&
+                near(standard.delay_time_ms(), 16000.0F),
+            "the full 16-second delay is represented exactly at 48 kHz");
+
+    std::array<float, 256U> block{};
+    block[0] = 1.0F;
+    standard.process(block, 2U);
+    require(near(block[0], 0.75F) && block[1] == 0.0F,
+            "the extended capacity adds no dry-path startup latency");
+    const std::size_t allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    bool long_echo_present = false;
+    for (std::size_t callback = 1U; callback <= maximum_frames / 128U;
+         ++callback) {
+        block.fill(0.0F);
+        standard.process(block, 2U);
+        if (callback == maximum_frames / 128U) {
+            long_echo_present = near(block[0], 0.25F) && block[1] == 0.0F;
+        }
+    }
+    const std::size_t allocations_after =
+        allocation_count.load(std::memory_order_relaxed);
+    require(allocations_after == allocations_before,
+            "processing the full 16-second delay allocates no memory");
+    require(long_echo_present,
+            "the 16-second stereo echo appears at its exact configured frame");
+}
+
 void test_stereo_impulses_feedback_and_no_extra_dry_latency() {
     tabletfx::Delay delay(1000.0F, 2, 100.0F, 4.0F, 0.5F, 1.0F);
     std::array<float, 26> audio{};
@@ -1237,6 +1280,7 @@ int main() {
         test_tempo_divisions_and_ms_mode();
         test_tempo_bounds_division_fallback_and_delay_cap();
         test_delay_bounds_and_non_finite_controls_are_safe();
+        test_standard_delay_sixteen_second_capacity_and_immediate_dry_path();
         test_stereo_impulses_feedback_and_no_extra_dry_latency();
         test_ping_pong_echoes_alternate_channels();
         test_ping_pong_mode_crossfade_and_mono_fallback();

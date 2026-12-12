@@ -1019,6 +1019,18 @@ bool parse_wasapi_live_host_options(
             multi_delay_option_seen = true;
             continue;
         }
+        if (option == "--delay-time-ms") {
+            float value = 0.0F;
+            if (argument >= arguments.size() ||
+                !parse_float(arguments[argument++], value) ||
+                value < 1.0F || value > standard_delay_maximum_ms) {
+                error = "--delay-time-ms must be within 1..16000 ms";
+                return false;
+            }
+            parsed.standard_delay.delay_time_ms = value;
+            standard_delay_option_seen = true;
+            continue;
+        }
         if (option == "--delay-tempo-sync") {
             bool enabled = false;
             if (argument >= arguments.size() ||

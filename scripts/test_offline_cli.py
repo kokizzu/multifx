@@ -4023,6 +4023,41 @@ def check_delay_trails_on_bypass(executable: Path) -> None:
         print("Delay Trails CLI passed: dry passthrough, bypass-tail drain, and Off/On settings")
 
 
+def check_standard_delay_sixteen_second_range(executable: Path) -> None:
+    sample_rate = 8000
+    delay_frames = sample_rate * 16
+    source_samples = [0] * (delay_frames + 1)
+    source_samples[0] = 24576
+    with tempfile.TemporaryDirectory(prefix="tabletfx-standard-delay-range-cli-test-") as directory:
+        root = Path(directory)
+        source = root / "guitar.wav"
+        output = root / "delay-16s.wav"
+        write_pcm16(source, sample_rate, source_samples)
+        result = subprocess.run(
+            [str(executable), "render", str(source), str(output),
+             "--delay-ms", "16000", "--delay-feedback", "0", "--delay-mix", "1"],
+            capture_output=True, text=True, check=True,
+        )
+        if (f"frames={delay_frames + 1}" not in result.stdout or
+                "processors=1" not in result.stdout):
+            raise AssertionError(
+                f"16-second Standard Delay CLI did not enable exactly one processor: {result.stdout}")
+        data = output.read_bytes()
+        if len(data) != 44 + len(source_samples) * 4:
+            raise AssertionError(f"Unexpected 16-second Delay WAV size: {len(data)}")
+        values = struct.unpack("<" + "f" * len(source_samples), data[44:])
+        if not all(math.isfinite(value) for value in values):
+            raise AssertionError("16-second Standard Delay CLI emitted non-finite output")
+        early_peak = max(abs(value) for value in values[:delay_frames])
+        expected_echo = source_samples[0] / 32768.0
+        if early_peak > 1.0e-5 or abs(values[delay_frames] - expected_echo) > 1.0e-4:
+            raise AssertionError(
+                "Standard Delay CLI did not preserve the exact 16-second wet echo: "
+                f"early_peak={early_peak}, final_sample={values[delay_frames]}, "
+                f"expected={expected_echo}")
+        print("Standard Delay CLI passed: 16-second control renders at the exact configured frame")
+
+
 def check_rhythm_tap_delay(executable: Path) -> None:
     sample_rate = 8000
     input_samples = [30000] + [0] * 63
@@ -4355,7 +4390,8 @@ def main() -> None:
     check_malformed_pcm24_rejected(args.executable.resolve())
     check_channel_conversion(args.executable.resolve())
     check_delay_trails_on_bypass(args.executable.resolve())
-    print("Offline render CLI tests passed: PCM16 gain/compressors/gate/clean boost/transparent, mid-focused/high-gain/round fuzz/envelope wah, optical/FET and multiband compressors, three- and five-band parametric, guitar/bass graphic and shelf/tilt EQs, Room/Hall/Plate/Spring/Shimmer/Celestial Reverb, Auto Swell, Rotary Speaker, Ring Modulator, Tape Echo, Octave Fuzz and Octave Divider, Double Take, Rhythmic Slicer, Step Filter, static Notch and Formant Filters, reverse/ducking/modulated/pitch-feedback/Rhythm Tap delay, Feedback Generator, free/tempo-synced/ping-pong/independent dual/multi-tap/tape-head delay, chorus/Dimension Chorus/flanger/manual through-zero flanger/phaser/Tremolo LFO Clip/Duty Cycle/vibrato/pitch shifting, Diatonic Harmonizer, Fractal Diatonic Harmonizer defaults, Fractal Chromatic Pitch Dual/Quad/Quad Chromatic Delay modes, Pitch Arpeggiator, Mono Guitar Synth, free-running Note Generator, Grain Delay, mono/stereo conversion, padded PCM24 input, and malformed alignment rejection.")
+    check_standard_delay_sixteen_second_range(args.executable.resolve())
+    print("Offline render CLI tests passed: PCM16 gain/compressors/gate/clean boost/transparent, mid-focused/high-gain/round fuzz/envelope wah, optical/FET and multiband compressors, three- and five-band parametric, guitar/bass graphic and shelf/tilt EQs, Room/Hall/Plate/Spring/Shimmer/Celestial Reverb, Auto Swell, Rotary Speaker, Ring Modulator, Tape Echo, Octave Fuzz and Octave Divider, Double Take, Rhythmic Slicer, Step Filter, static Notch and Formant Filters, reverse/ducking/modulated/pitch-feedback/Rhythm Tap delay, Standard Delay at 16 seconds, Feedback Generator, free/tempo-synced/ping-pong/independent dual/multi-tap/tape-head delay, chorus/Dimension Chorus/flanger/manual through-zero flanger/phaser/Tremolo LFO Clip/Duty Cycle/vibrato/pitch shifting, Diatonic Harmonizer, Fractal Diatonic Harmonizer defaults, Fractal Chromatic Pitch Dual/Quad/Quad Chromatic Delay modes, Pitch Arpeggiator, Mono Guitar Synth, free-running Note Generator, Grain Delay, mono/stereo conversion, padded PCM24 input, and malformed alignment rejection.")
 
 
 if __name__ == "__main__":

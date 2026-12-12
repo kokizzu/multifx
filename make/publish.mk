@@ -893,6 +893,19 @@ web-test-fractal-global-mix-delay: test-fractal-global-mix-delay web-build
 bench-fractal-global-mix-delay:
 	$(PYTHON) scripts/run_cmake.py bench-fractal-global-mix-delay
 
+.PHONY: test-standard-delay-range web-test-standard-delay-range bench-standard-delay-range
+test-standard-delay-range:
+	$(PYTHON) scripts/run_cmake.py test-delay-unit
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_wasapi_live_processor_tests --test-filter '^tabletfx_wasapi_standard_delay_range_tests$$'
+	$(PYTHON) scripts/run_cmake.py build --build-target tabletfx_offline
+	$(PYTHON) scripts/test_offline_cli.py --executable build/native/tabletfx_offline
+
+web-test-standard-delay-range: test-standard-delay-range web-build
+	$(PYTHON) scripts/web.py test-standard-delay-range
+
+bench-standard-delay-range:
+	$(PYTHON) scripts/run_cmake.py bench-standard-delay-range
+
 .PHONY: test-fractal-surround-delay web-test-fractal-surround-delay bench-fractal-surround-delay
 test-fractal-surround-delay:
 	$(PYTHON) scripts/run_cmake.py test --test-filter tabletfx_fractal_surround_delay_tests

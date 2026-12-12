@@ -211,6 +211,9 @@ private:
 };
 
 inline constexpr std::size_t maximum_delay_taps = 4;
+// Project Standard Delay ID 21 capacity. Other Delay instances keep their
+// explicitly supplied maximum or the generic two-second constructor default.
+inline constexpr float standard_delay_maximum_ms = 16000.0F;
 
 class Delay final : public Effect {
 public:

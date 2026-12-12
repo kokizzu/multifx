@@ -1394,6 +1394,7 @@ bool test_standard_delay_option_parser() {
     WasapiLiveHostOptions options;
     std::string error;
     if (!expect(!options.standard_delay.tempo_sync &&
+                    options.standard_delay.delay_time_ms == 350.0F &&
                     options.standard_delay.tempo_bpm == 120.0F &&
                     options.standard_delay.tap_division == DelayDivision::quarter &&
                     !options.standard_delay.repeat_filters_enabled &&
@@ -1405,6 +1406,16 @@ bool test_standard_delay_option_parser() {
         "--delay-tempo-bpm", "92", "--delay-tap-division", "eighth"};
     constexpr std::array<std::string_view, 4U> invalid_bpm{
         "--effect", "delay", "--delay-tempo-bpm", "301"};
+    constexpr std::array<std::string_view, 4U> maximum_delay_args{
+        "--effect", "delay", "--delay-time-ms", "16000"};
+    constexpr std::array<std::string_view, 4U> minimum_delay_args{
+        "--effect", "delay", "--delay-time-ms", "1"};
+    constexpr std::array<std::string_view, 4U> invalid_short_delay_args{
+        "--effect", "delay", "--delay-time-ms", "0"};
+    constexpr std::array<std::string_view, 4U> invalid_long_delay_args{
+        "--effect", "delay", "--delay-time-ms", "16001"};
+    constexpr std::array<std::string_view, 4U> wrong_delay_effect{
+        "--effect", "peak-limiter", "--delay-time-ms", "16000"};
     constexpr std::array<std::string_view, 4U> wrong_effect{
         "--effect", "peak-limiter", "--delay-tap-division", "eighth"};
     constexpr std::array<std::string_view, 8U> repeat_filter_args{
@@ -1430,7 +1441,14 @@ bool test_standard_delay_option_parser() {
         "--effect", "delay", "--delay-high-cut-hz", "20000"};
     constexpr std::array<std::string_view, 4U> wrong_filter_effect{
         "--effect", "peak-limiter", "--delay-repeat-filters", "on"};
-    return expect(parse_wasapi_live_host_options(tempo_args, options, error) &&
+    return expect(parse_wasapi_live_host_options(maximum_delay_args, options, error) &&
+                      options.standard_delay.delay_time_ms == 16000.0F &&
+                      parse_wasapi_live_host_options(minimum_delay_args, options, error) &&
+                      options.standard_delay.delay_time_ms == 1.0F &&
+                      !parse_wasapi_live_host_options(invalid_short_delay_args, options, error) &&
+                      !parse_wasapi_live_host_options(invalid_long_delay_args, options, error) &&
+                      !parse_wasapi_live_host_options(wrong_delay_effect, options, error) &&
+                      parse_wasapi_live_host_options(tempo_args, options, error) &&
                       options.selected_effect == WasapiLiveEffectId::delay &&
                       options.standard_delay.tempo_sync &&
                       options.standard_delay.tempo_bpm == 92.0F &&
@@ -1539,6 +1557,56 @@ bool test_standard_delay_repeat_filter_callback() {
                       baseline.ready() && filtered.ready() &&
                       !baseline.callback_failed() && !filtered.callback_failed(),
                   "standard Delay repeat cuts preserve dry input and filter delayed repeats without callback allocation");
+}
+
+bool test_standard_delay_sixteen_second_windows_configuration() {
+    using tabletfx::audio::WasapiLiveEffectId;
+    using tabletfx::audio::WasapiLiveEffectProcessor;
+    using tabletfx::audio::WasapiRuntimeInfo;
+
+    tabletfx::audio::WasapiStandardDelayConfig config;
+    config.delay_time_ms = tabletfx::standard_delay_maximum_ms;
+    WasapiLiveEffectProcessor processor(
+        WasapiLiveEffectId::delay,
+        {}, // Mono guitar synth
+        {}, // Guitar graphic EQ
+        {}, // Greer Lightspeed
+        {}, // Gate/Expander
+        {}, // Adaptive Noise Reducer
+        {}, // Fractal Chromatic Pitch
+        {}, // Five-band Parametric EQ
+        {}, // Manual Through-Zero Flanger
+        {}, // Prime Drum Machine
+        {}, // Plate Reverb
+        {}, // Four-band Resonator
+        {}, // Multi-Delay
+        {}, // Room Reverb
+        {}, // Plex Delay
+        true, // Four-band Resonator enabled
+        {}, // Rhythm Tap Delay
+        {}, // Chorus
+        config);
+    constexpr WasapiRuntimeInfo runtime{48000U, 128U, 2U, 2U};
+    const std::size_t expected_memory = sizeof(tabletfx::Delay) +
+        (768000U + 1U) * 2U * sizeof(float);
+    if (!expect(processor.supported() && processor.configure_runtime(runtime) &&
+                    std::fabs(processor.standard_delay_time_ms() - 16000.0F) <
+                        0.1F &&
+                    processor.standard_delay_memory_bytes() == expected_memory,
+                "Windows Standard Delay prepares the exact 16-second stereo ring")) {
+        return false;
+    }
+
+    std::array<float, 256U> input{};
+    std::array<float, 256U> output{};
+    input.fill(0.25F);
+    const std::size_t before = allocation_count.load(std::memory_order_relaxed);
+    WasapiLiveEffectProcessor::process_callback(
+        &processor, input.data(), 2U, output.data(), 2U, 128U);
+    const std::size_t after = allocation_count.load(std::memory_order_relaxed);
+    return expect(std::fabs(output.front() - 0.1875F) < 1.0e-4F &&
+                      before == after && !processor.callback_failed(),
+                  "Windows Standard Delay keeps an immediate dry path and allocates nothing in its callback");
 }
 
 bool test_tap_tempo_estimator() {
@@ -8446,6 +8514,12 @@ int main(int argc, char** argv) {
     if (argc == 2 && std::string_view(argv[1]) == "--phrase-looper-only") {
         return test_phrase_looper_windows_route() ? 0 : 1;
     }
+    if (argc == 2 &&
+        std::string_view(argv[1]) == "--standard-delay-range-only") {
+        if (!test_standard_delay_option_parser()) return 1;
+        if (!test_standard_delay_sixteen_second_windows_configuration()) return 1;
+        return 0;
+    }
     if (argc == 2 && std::string_view(argv[1]) == "--compressor-sidechain-only") {
         if (!test_compressor_external_sidechain_option_parser()) return 1;
         if (!test_compressor_external_sidechain_wasapi_path()) return 1;
@@ -8545,6 +8619,7 @@ int main(int argc, char** argv) {
     if (!test_step_tremolo_option_parser()) return 1;
     if (!test_step_tremolo_wasapi_path()) return 1;
     if (!test_standard_delay_option_parser()) return 1;
+    if (!test_standard_delay_sixteen_second_windows_configuration()) return 1;
     if (!test_standard_delay_repeat_filter_callback()) return 1;
     if (!test_tap_tempo_estimator()) return 1;
     if (!test_standard_delay_live_tap_tempo()) return 1;

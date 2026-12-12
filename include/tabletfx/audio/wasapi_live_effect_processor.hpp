@@ -122,6 +122,7 @@ struct WasapiFiveBandParametricEQConfig {
 };
 
 struct WasapiStandardDelayConfig {
+    float delay_time_ms = 350.0F;
     bool tempo_sync = false;
     float tempo_bpm = 120.0F;
     DelayDivision tap_division = DelayDivision::quarter;
@@ -334,6 +335,8 @@ public:
     [[nodiscard]] std::size_t poly_sustain_memory_bytes() const noexcept;
     [[nodiscard]] std::size_t prime_bbd_delay_memory_bytes() const noexcept;
     [[nodiscard]] std::size_t spring_reverb_memory_bytes() const noexcept;
+    [[nodiscard]] std::size_t standard_delay_memory_bytes() const noexcept;
+    [[nodiscard]] float standard_delay_time_ms() const noexcept;
     [[nodiscard]] std::size_t fast_hard_gate_memory_bytes() const noexcept {
         return selected_effect_ == WasapiLiveEffectId::fast_hard_gate
                    ? fast_hard_gate_.memory_bytes()

@@ -882,6 +882,15 @@ std::size_t WasapiLiveEffectProcessor::spring_reverb_memory_bytes()
     return spring_reverb_ ? spring_reverb_->memory_bytes() : 0U;
 }
 
+std::size_t WasapiLiveEffectProcessor::standard_delay_memory_bytes()
+    const noexcept {
+    return standard_delay_ ? standard_delay_->memory_bytes() : 0U;
+}
+
+float WasapiLiveEffectProcessor::standard_delay_time_ms() const noexcept {
+    return standard_delay_ ? standard_delay_->delay_time_ms() : 0.0F;
+}
+
 std::size_t WasapiLiveEffectProcessor::phrase_looper_memory_bytes()
     const noexcept {
     return phrase_looper_ ? phrase_looper_->memory_bytes() : 0U;
@@ -1075,7 +1084,9 @@ bool WasapiLiveEffectProcessor::configure_runtime(
         }
         if (selected_effect_ == WasapiLiveEffectId::delay) {
             prepared_standard_delay = std::make_unique<Delay>(
-                sample_rate, processing_channels);
+                sample_rate, processing_channels,
+                standard_delay_maximum_ms,
+                standard_delay_config_.delay_time_ms);
             if (standard_delay_config_.tempo_sync) {
                 prepared_standard_delay->configure_tempo(
                     standard_delay_config_.tempo_bpm,
