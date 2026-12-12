@@ -2117,3 +2117,13 @@ The handoff-named `make comparison-plan` and `make comparison-verify` targets ar
 - [ ] Measure browser AudioWorklet scheduling/underrun behavior during maximum-size transfers or move transfer work to bounded chunks; the 1 ms timer does not prove glitch-free operation.
 - [ ] Publish the reviewed implementation/docs and research-state updates directly to verified upstream `main`, then fetch and verify zero ahead/behind.
 - [ ] Manual listening, physical XR1 comparison, installed-firmware confirmation, physical Windows endpoint playback, and sustained Android/Linux/Windows target-device timing remain open.
+
+## XR1-inspired Phrase Looper saved-file layering — 2026-12-13
+
+- [x] Implement up to four distinct project WAV layers alongside one optional base loop; keep the eight-slot, 192,000-frame file cap, stopped-only stage/remove, independent wrapping, and `1/sqrt(N)` mix explicit. Native tests cover boundaries, incremental transfer, adoption, sample sanitization, mixing, and callback allocation.
+- [x] Add Windows live-host startup selection with up to four distinct repeated `--phrase-looper-layer-slot` values; validate the portable processor path and MinGW compile.
+- [x] Add browser/WASM Stage/Remove controls and transfer at most 1,024 samples per AudioWorklet callback. HeadlessChrome 151 local-Guitar-TECHS DI verifies max-size layer playback, two-layer RMS ratio, four-layer acceptance, fifth-layer rejection, removal, memory, and transfer timing. Timer readings are 1 ms-quantized and do not prove glitch-free device playback.
+- [x] Measure CPU, memory, callback allocations, and scheduling: native four-layer test adds 6,144,256 B and uses 0.082125% p95 of a 2.667 ms callback budget; portable Windows test uses 0.1016% p95 and 0.9687% max, with zero misses/allocations; browser max-size staging copies 4 KiB per callback over 375 callbacks and takes 992.7/997.3 ms, with 0–2 ms measured allocation. Full test conditions and qualifications are in `LATENCY_AND_QUALITY.md`.
+- [ ] Bound the browser base Load Slot whole-file transfer path; separately verify no audible glitches during maximum-size browser staging on physical target devices.
+- [ ] Publish the validated implementation and synchronized comparison/docs on `main`, record the actual commit in `research-state.json`, and verify upstream synchronization.
+- [ ] Continue the next distinct source-supported XR1 capability/effect gap; preserve unknown XR1 format, firmware, and parity claims.

@@ -114,15 +114,27 @@ export function decodePhraseLoopWav(buffer, expected = {}) {
     throw new Error("Phrase Looper slot channel, rate, or frame limit does not match this processor.");
   }
 
-  const samples = new Float32Array(frames * format.channels);
-  for (let index = 0; index < samples.length; index += 1) {
+  const sampleCount = frames * format.channels;
+  const samples = expected.copySamples === false
+    ? (dataOffset % Float32Array.BYTES_PER_ELEMENT === 0
+      ? new Float32Array(buffer, dataOffset, sampleCount)
+      : null)
+    : new Float32Array(sampleCount);
+  for (let index = 0; index < sampleCount; index += 1) {
     const sample = view.getFloat32(dataOffset + index * 4, true);
     if (!Number.isFinite(sample) || Math.abs(sample) > 16) {
       throw new Error("Phrase Looper slot contains a non-finite or out-of-range sample.");
     }
-    samples[index] = sample;
+    if (samples) samples[index] = sample;
   }
-  return { samples, frames, channels: format.channels, sampleRate: format.sampleRate };
+  return {
+    samples,
+    frames,
+    channels: format.channels,
+    sampleRate: format.sampleRate,
+    dataOffset,
+    sampleCount,
+  };
 }
 
 let databasePromise;

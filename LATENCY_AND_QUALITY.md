@@ -4784,4 +4784,52 @@ copy always fits a 2.667 ms callback interval. Browser files live in IndexedDB;
 the AudioWorklet message handler copies sample data on the worklet thread but
 outside `process()`. Its full-size scheduling/glitch impact and temporary
 cross-thread memory peak remain unmeasured. Physical Windows playback, target
-device timing, and human listening remain manual.
+
+## XR1-inspired Phrase Looper saved-file layers — 2026-12-13
+
+The project-authored Phrase Looper can now stage up to four distinct WAV slots
+and play them together with one optional recorded/base loop. Layers restart at
+frame zero on Play, wrap independently, and are added with `1/sqrt(N)` gain
+normalization. Staging and removal require the looper transport to be stopped.
+The existing base-loop memory and file limits are unchanged. A maximum stereo
+layer holds 192,000 frames at two channels (1,536,000 sample bytes); four full
+layers add 6,144,000 sample bytes plus 256 B of fixed layer metadata in the
+64-bit native build (the 32-bit WASM layer array is 144 B for the measured two
+maximum-size layers). XR1's
+actual Loop File format, routing semantics, and stereo-duration behavior remain
+unknown; this does not claim XR1 file compatibility or DSP parity.
+
+`make -s test-phrase-looper` passes layer bounds, rate/channel validation,
+incremental writes, host-vector adoption, invalid-sample sanitization,
+additive base-loop mixing, independent wrap, the four-layer cap, fifth-layer
+rejection, removal, and no callback allocations. On an AMD Ryzen 9 5950X
+Release build at 48 kHz stereo/128 frames (2.666667 ms callback budget), the
+native max-size four-layer test reports 3,072,288 B base / 9,216,544 B active /
+6,144,256 B added; p95 use is 0.001125% base and 0.082125% with four layers.
+This synthetic loop test and a separate portable Windows processor test are
+desktop measurements, not target-device guarantees.
+
+`make -s test-windows-phrase-looper` passes 5,000 portable WASAPI-processor
+callbacks with four 192,000-frame layers, zero deadline misses, and zero
+callback allocations. In its Release run the same base/active/added memory was
+reported; p95 callback-budget use was 0.0199% base and 0.1016% layered (an
+increase of 0.0817 percentage points), with 0.9687% layered maximum. The
+updated Windows host also passes `make -s windows-cross-build`; actual Windows
+WASAPI playback remains a manual check.
+
+`make -s web-test-phrase-looper` passes in HeadlessChrome 151 with the existing
+prerecorded Guitar-TECHS DI: maximum-size layers stage, play alone or together,
+produce nonzero output with the measured two-layer RMS near the expected
+sqrt(2) ratio, allow four layers, reject a fifth, and release sample buffers on
+removal. A maximum stereo WAV is 1,536,044 B. Browser transfer ownership moves
+that WAV buffer to the AudioWorklet without a second decoded sample array; the
+WASM destination then coexists with the transferred WAV during staging. The
+worklet copies at most 1,024 samples (4 KiB) per callback, taking 375 callbacks
+and 992.7 ms / 997.3 ms end-to-end for the first / second maximum-size layer.
+The worklet timer falls back to 1 ms resolution: measured maximum chunk copies
+were 1 ms (37.5% of the nominal 2.667 ms callback period), and layer allocation
+was reported as 0 ms / 2 ms. Those coarse readings do not prove an underrun
+cannot occur. The existing base Load Slot route still uses its earlier
+whole-file copy path; bounded base-slot transfer remains an implementation
+follow-up. Physical Windows playback, target-device timing, and human listening
+remain manual.

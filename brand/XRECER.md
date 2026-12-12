@@ -208,28 +208,36 @@ four-minute maximum per loop. The manual and FAQ do not specify Loop File
 format, channel layout, stereo duration, or the installed firmware on a
 particular unit. V1.1.0 is a manual revision, not installed-firmware evidence.
 
-TabletFX now provides eight **project-authored local WAV slots** for the
-existing Phrase Looper. Files are IEEE float32 WAV, mono or stereo, 8–192 kHz,
-and limited to 192,000 frames (four seconds at 48 kHz); rates and channels must
-match the active processor, with no resampling. Save and load require stopped
-transport and use the existing two preallocated looper buffers, so fixed DSP
-state remains 3,072,280 B for the 192,000-frame stereo limit and `process()`
-does no new work, allocate memory, or add latency. Native and Windows-host file
-operations run outside the callback. The browser stores WAVs in IndexedDB and
-copies samples through AudioWorklet message handling; those copies are outside
-`process()` but share the worklet thread, so full-size scheduling/glitch impact
-has not been measured. The browser test's worklet timer has only 1 ms
-resolution and is not a precise callback measurement.
+TabletFX provides eight **project-authored local WAV slots** for the existing
+Phrase Looper. Files are IEEE float32 WAV, mono or stereo, 8–192 kHz, and
+limited to 192,000 frames (four seconds at 48 kHz); rates and channels must
+match the active processor, with no resampling. Save and base-loop load require
+stopped transport and use the existing two preallocated looper buffers; the
+base-loop fixed stereo state is 3,072,280 B. A separate project-authored path
+can stage up to four distinct saved-file layers while stopped, mixed alongside
+an optional recorded/base loop with 1/√N normalization and independently
+wrapping playback positions. Layer sample storage is allocated on demand and
+read without callback allocation; playback adds no fixed audio latency.
 
-Only one saved loop can be loaded into Phrase Looper at a time. TabletFX does
-not yet implement a separate multi-file LOOP playback path, simultaneous saved
-file layering, XR1's four-minute limit, preset-linked slots, or XR1 Loop File
-compatibility. On Windows, the live-host CLI accepts
-`--phrase-looper-load-slot 1..8`, `--phrase-looper-save-slot 1..8`, and
-`--phrase-looper-slot-directory PATH`; load occurs before playback and an
-optional save occurs after the backend stops. The browser provides Save Slot /
-Load Slot controls backed by browser-local IndexedDB. These are project choices,
-not XR1 file format, DSP, UI, firmware, or sound parity.
+Native and Windows-host file loading occurs before playback and outside the
+audio callback. The Windows CLI accepts `--phrase-looper-load-slot 1..8`, up to
+four repeated, distinct `--phrase-looper-layer-slot 1..8` options,
+`--phrase-looper-save-slot 1..8`, and `--phrase-looper-slot-directory PATH`;
+save occurs after the backend stops. The browser provides Save Slot, Load Slot,
+Stage Layer, and Remove Layer controls backed by IndexedDB. Browser staging
+transfers the WAV buffer without making a second decoded sample array and copies
+at most 1,024 samples (4 KiB) on each AudioWorklet callback. One full-size
+stereo layer adds 1,536,000 sample bytes; four add 6,144,000 sample bytes, in
+addition to small fixed layer metadata. While a layer stages, the transferred
+1,536,044-byte WAV and its destination samples coexist. HeadlessChrome 151
+completed a maximum-size transfer in about 993–997 ms over 375 callbacks; the
+per-chunk timer fell back to 1 ms resolution (measured maximum 1 ms, or 37.5%
+of a 2.667 ms/128-frame callback budget). One-time layer allocation measured
+0–2 ms with that same coarse timer. These browser measurements do not prove
+glitch-free playback on a physical device; manual listening and target-device
+timing remain open. The implementation is a project-authored accompaniment
+path, not XR1 file format, four-minute capacity, preset linkage, DSP, UI,
+firmware, or sound parity.
 
 ### High Pass and Low Pass
 

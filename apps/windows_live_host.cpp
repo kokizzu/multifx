@@ -66,6 +66,7 @@ void print_usage(const char* executable) {
                  " [--phrase-looper-high-pass-hz 0..20000]"
                  " [--phrase-looper-low-pass-hz 0..20000]"
                  " [--phrase-looper-load-slot 1..8]"
+                 " [--phrase-looper-layer-slot 1..8 (repeat up to 4 times)]"
                  " [--phrase-looper-save-slot 1..8]"
                  " [--phrase-looper-slot-directory PATH]"
                  " [--formant-filter-control-expression]"
@@ -680,6 +681,29 @@ int main(int argc, char** argv) {
             return 1;
         }
     }
+    for (std::size_t index = 0U;
+         index < options.phrase_looper_layer_slot_count; ++index) {
+        const unsigned slot = options.phrase_looper_layer_slots[index];
+        const auto slot_channels = std::max(runtime.input_channels,
+                                            runtime.output_channels);
+        std::vector<float> samples;
+        std::string slot_error;
+        if (!phrase_looper_slots.load_samples(
+                slot, slot_channels, runtime.sample_rate_hz, samples,
+                &slot_error) ||
+            !processor.configure_phrase_looper_initial_layer(
+                slot, std::move(samples), slot_channels,
+                runtime.sample_rate_hz)) {
+            backend.stop();
+            std::cerr << "Could not prepare Phrase Looper layer slot "
+                      << slot << ": "
+                      << (slot_error.empty()
+                              ? "the WAV does not match the prepared audio route"
+                              : slot_error)
+                      << '\n';
+            return 1;
+        }
+    }
     if (!processor.configure_runtime(runtime)) {
         backend.stop();
         std::cerr << "Unsupported WASAPI route or effect sample rate. The host "
@@ -1038,6 +1062,16 @@ int main(int argc, char** argv) {
         if (options.phrase_looper_load_slot != 0U) {
             std::cout << "Loaded local WAV slot "
                       << options.phrase_looper_load_slot << ".\n";
+        }
+        if (options.phrase_looper_layer_slot_count != 0U) {
+            std::cout << "Loaded " << options.phrase_looper_layer_slot_count
+                      << " local WAV layer slot(s):";
+            for (std::size_t index = 0U;
+                 index < options.phrase_looper_layer_slot_count; ++index) {
+                std::cout << (index == 0U ? " " : ", ")
+                          << options.phrase_looper_layer_slots[index];
+            }
+            std::cout << ". Press P to play them together.\n";
         }
         if (options.phrase_looper_save_slot != 0U) {
             std::cout << "Slot " << options.phrase_looper_save_slot

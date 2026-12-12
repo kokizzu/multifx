@@ -2952,7 +2952,7 @@
         </div>
       </div>
       <div class="effect-parameter-group" aria-label="Phrase Looper controls">
-        <h3>Phrase Looper · project-authored one-layer utility</h3>
+        <h3>Phrase Looper · project-authored short looper and WAV layers</h3>
          <p class="hint">Enable Phrase Looper in the Loop &amp; performance category and start processed playback. Optional Auto Record waits while stopped for an input-peak crossing; the first crossing frame is captured. The <a href="https://cdn.rockboard.de/nos/data/erp/Artikell_PDF/Manual_PDF/Melofty/EN/MEL_AXOM_MAX_Manual_EN.pdf" target="_blank" rel="noreferrer">Axom Max V1.7.4 manual</a> documents trigger-threshold standby but gives no numeric range/default. This project uses −90 to 0 dBFS (default −36 dBFS); these settings and the detector are project-authored. A new recording replaces the prior loop with one undo level. Capacity is 192,000 frames (4 s at 48 kHz); the fixed stereo buffers use about 2.93 MiB. The single loop is not saved to a preset or file. One forward overdub pass is supported; reverse and half-speed affect playback only. Project-authored Single Play completes the active play/record/overdub pass without an extra sample buffer.</p>
         <div class="transport" aria-label="Phrase Looper transport">
           <button class="button" type="button" data-looper-command="0">Record</button>
@@ -2977,9 +2977,11 @@
           </select>
           <button class="button" id="looper-slot-save" type="button">Save Slot</button>
           <button class="button" id="looper-slot-load" type="button">Load Slot</button>
-          <output id="looper-slot-status" aria-live="polite">Eight browser-local slots</output>
+          <button class="button" id="looper-layer-stage" type="button">Stage Layer</button>
+          <button class="button" id="looper-layer-remove" type="button">Remove Layer</button>
+          <output id="looper-slot-status" aria-live="polite">Eight browser-local slots · up to four staged layers</output>
         </div>
-        <p class="hint">Project-authored local storage keeps up to eight 32-bit float WAV loops in this browser. Only one loop is loaded into the existing buffers at a time; save and load require Stopped transport. Each loop is capped at 192,000 frames (4 s at 48 kHz), with no extra steady-state DSP memory or callback file I/O. XRecer’s XR1 FAQ documents up to eight Loop Files and four minutes per loop, but does not publish its file format or channel behavior; this project does not claim XR1 file compatibility and does not implement its four-minute limit.</p>
+        <p class="hint">Project-authored local storage keeps up to eight 32-bit float WAV loops in this browser. Load Slot replaces the base loop; Stage Layer adds a saved loop to the independent accompaniment mix. Up to four saved files can play together and are mixed at equal-power-normalized gain. Save, load, stage, and remove require Stopped Phrase Looper transport; processed audio must remain active during staging. Each file is capped at 192,000 frames (4 s at 48 kHz). A maximum stereo layer adds 1,536,000 sample bytes plus fixed layer metadata; four full-size layers add 6,144,256 bytes. While staging one maximum stereo file, the transferred 1,536,044-byte WAV and 1,536,000-byte destination samples coexist. Browser staging copies at most 1,024 samples (4 KiB) per AudioWorklet callback, and reports chunk count, copy time, allocation time, and measured callback-budget share. The worklet drops the WAV reference at completion; actual memory reclamation follows browser garbage collection. XRecer’s XR1 FAQ documents up to eight Loop Files and four minutes per loop, but does not publish its file format or channel behavior; this project does not claim XR1 file compatibility and does not implement its four-minute limit.</p>
         <div class="gain-controls">
           <label class="mix-control" for="looper-playback-level-db"><span>Playback level · project-authored</span><output id="looper-playback-level-db-value" for="looper-playback-level-db">0 dB</output><input id="looper-playback-level-db" type="range" min="-50" max="0" step="0.1" value="0"></label>
           <label class="mix-control" for="looper-high-pass-hz"><span>High Pass · project-authored</span><output id="looper-high-pass-hz-value" for="looper-high-pass-hz">Off</output><input id="looper-high-pass-hz" type="range" min="0" max="20000" step="100" value="0"></label>

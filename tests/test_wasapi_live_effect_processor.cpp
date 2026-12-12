@@ -8413,6 +8413,27 @@ bool test_phrase_looper_windows_route() {
         "--effect", "phrase-looper", "--phrase-looper-load-slot", "8",
         "--phrase-looper-save-slot", "2",
         "--phrase-looper-slot-directory", "test-loop-slots"};
+    constexpr std::array<std::string_view, 10U> layer_slot_arguments{
+        "--effect", "phrase-looper",
+        "--phrase-looper-layer-slot", "1",
+        "--phrase-looper-layer-slot", "7",
+        "--phrase-looper-slot-directory", "test-loop-slots",
+        "--phrase-looper-load-slot", "3"};
+    constexpr std::array<std::string_view, 6U> duplicate_layer_slot_arguments{
+        "--effect", "phrase-looper",
+        "--phrase-looper-layer-slot", "4",
+        "--phrase-looper-layer-slot", "4"};
+    constexpr std::array<std::string_view, 12U> too_many_layer_slots_arguments{
+        "--effect", "phrase-looper",
+        "--phrase-looper-layer-slot", "1",
+        "--phrase-looper-layer-slot", "2",
+        "--phrase-looper-layer-slot", "3",
+        "--phrase-looper-layer-slot", "4",
+        "--phrase-looper-layer-slot", "5"};
+    constexpr std::array<std::string_view, 4U> invalid_layer_slot_arguments{
+        "--effect", "phrase-looper", "--phrase-looper-layer-slot", "0"};
+    constexpr std::array<std::string_view, 4U> wrong_layer_route_arguments{
+        "--effect", "clean-boost", "--phrase-looper-layer-slot", "1"};
     constexpr std::array<std::string_view, 4U> invalid_slot_arguments{
         "--effect", "phrase-looper", "--phrase-looper-save-slot", "9"};
     constexpr std::array<std::string_view, 4U> wrong_slot_route_arguments{
@@ -8452,13 +8473,28 @@ bool test_phrase_looper_windows_route() {
                     options.phrase_looper_load_slot == 8U &&
                     options.phrase_looper_save_slot == 2U &&
                     options.phrase_looper_slot_directory == "test-loop-slots" &&
+                    parse_wasapi_live_host_options(
+                        layer_slot_arguments, options, error) &&
+                    options.phrase_looper_load_slot == 3U &&
+                    options.phrase_looper_layer_slot_count == 2U &&
+                    options.phrase_looper_layer_slots[0] == 1U &&
+                    options.phrase_looper_layer_slots[1] == 7U &&
+                    options.phrase_looper_slot_directory == "test-loop-slots" &&
                     !parse_wasapi_live_host_options(
                         invalid_slot_arguments, options, error) &&
                     !parse_wasapi_live_host_options(
                         wrong_slot_route_arguments, options, error) &&
                     !parse_wasapi_live_host_options(
+                        duplicate_layer_slot_arguments, options, error) &&
+                    !parse_wasapi_live_host_options(
+                        too_many_layer_slots_arguments, options, error) &&
+                    !parse_wasapi_live_host_options(
+                        invalid_layer_slot_arguments, options, error) &&
+                    !parse_wasapi_live_host_options(
+                        wrong_layer_route_arguments, options, error) &&
+                    !parse_wasapi_live_host_options(
                         directory_without_slot_arguments, options, error),
-                "reject invalid or mismatched Windows Phrase Looper options")) {
+                "parse bounded Windows Phrase Looper layers and reject invalid options")) {
         return false;
     }
 
@@ -8664,6 +8700,143 @@ bool test_phrase_looper_windows_route() {
                    "Windows Phrase Looper filters pass audio, CPU, and allocation checks");
 }
 
+bool test_phrase_looper_simultaneous_windows_layers() {
+    using tabletfx::audio::WasapiLiveEffectId;
+    using tabletfx::audio::WasapiLiveEffectProcessor;
+    using tabletfx::audio::WasapiPhraseLooperCommand;
+    using tabletfx::audio::WasapiRuntimeInfo;
+
+    constexpr WasapiRuntimeInfo runtime{48000U, 128U, 2U, 2U};
+    constexpr std::size_t maximum_samples =
+        tabletfx::Looper::kMaximumFrames * 2U;
+    constexpr std::size_t measured_callbacks = 5000U;
+    constexpr double callback_budget_ms = 1000.0 * 128.0 / 48000.0;
+    constexpr std::array<std::size_t,
+                         tabletfx::Looper::kMaximumSavedLoopFileLayers>
+        slots{1U, 3U, 5U, 8U};
+    WasapiLiveEffectProcessor baseline(WasapiLiveEffectId::phrase_looper);
+    WasapiLiveEffectProcessor layered(WasapiLiveEffectId::phrase_looper);
+    if (!expect(baseline.configure_runtime(runtime),
+                "prepare the Windows Phrase Looper baseline")) {
+        return false;
+    }
+
+    if (!expect(!layered.configure_phrase_looper_initial_layer(
+                    0U, std::vector<float>{0.01F, 0.01F}, 2U, 48000U) &&
+                    !layered.configure_phrase_looper_initial_layer(
+                        9U, std::vector<float>{0.01F, 0.01F}, 2U, 48000U),
+                "reject invalid Windows Phrase Looper layer slot ids")) {
+        return false;
+    }
+    WasapiLiveEffectProcessor mismatched_rate(
+        WasapiLiveEffectId::phrase_looper);
+    WasapiLiveEffectProcessor mismatched_channels(
+        WasapiLiveEffectId::phrase_looper);
+    if (!expect(mismatched_rate.configure_phrase_looper_initial_layer(
+                    2U, std::vector<float>{0.01F, 0.01F}, 2U, 44100U) &&
+                    !mismatched_rate.configure_runtime(runtime) &&
+                    mismatched_channels.configure_phrase_looper_initial_layer(
+                        2U, std::vector<float>{0.01F}, 1U, 48000U) &&
+                    !mismatched_channels.configure_runtime(runtime),
+                "reject layer WAVs whose rate or channel layout differs from WASAPI")) {
+        return false;
+    }
+
+    for (std::size_t layer = 0U;
+         layer < tabletfx::Looper::kMaximumSavedLoopFileLayers; ++layer) {
+        const float value = 0.01F * static_cast<float>(layer + 1U);
+        std::vector<float> samples(maximum_samples, value);
+        if (!expect(layered.configure_phrase_looper_initial_layer(
+                        slots[layer], std::move(samples), 2U, 48000U),
+                    "pre-stage each bounded Windows Phrase Looper layer")) {
+            return false;
+        }
+    }
+    if (!expect(!layered.configure_phrase_looper_initial_layer(
+                    1U, std::vector<float>{0.01F, 0.01F}, 2U, 48000U) &&
+                    !layered.configure_phrase_looper_initial_layer(
+                        2U, std::vector<float>{0.01F, 0.01F}, 2U, 48000U),
+                "reject duplicate and fifth Windows Phrase Looper layers") ||
+        !expect(layered.configure_runtime(runtime),
+                "move all prepared layers into the Windows looper before ready")) {
+        return false;
+    }
+
+    const std::size_t base_memory = baseline.phrase_looper_memory_bytes();
+    const std::size_t layered_memory = layered.phrase_looper_memory_bytes();
+    const std::size_t expected_sample_storage =
+        tabletfx::Looper::kMaximumSavedLoopFileLayers * maximum_samples *
+        sizeof(float);
+    if (!expect(layered_memory >= base_memory + expected_sample_storage &&
+                    layered.request_phrase_looper_command(
+                        WasapiPhraseLooperCommand::play),
+                "account for four maximum stereo layers and start them together")) {
+        return false;
+    }
+
+    std::array<float, 256U> input{};
+    std::array<float, 256U> output{};
+    WasapiLiveEffectProcessor::process_callback(
+        &layered, input.data(), 2U, output.data(), 2U, 128U);
+    constexpr float expected_mix = 0.05F;
+    if (!expect(std::abs(output[0] - expected_mix) < 1.0e-5F &&
+                    std::abs(output[1] - expected_mix) < 1.0e-5F &&
+                    !layered.callback_failed(),
+                "Windows playback mixes all four layers with normalized gain")) {
+        return false;
+    }
+
+    std::array<double, measured_callbacks> baseline_ms{};
+    std::array<double, measured_callbacks> layered_ms{};
+    std::size_t baseline_misses = 0U;
+    std::size_t layered_misses = 0U;
+    const std::size_t allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    for (std::size_t callback = 0U; callback < measured_callbacks; ++callback) {
+        auto measure = [&input, &output](WasapiLiveEffectProcessor& processor) {
+            const auto start = std::chrono::steady_clock::now();
+            WasapiLiveEffectProcessor::process_callback(
+                &processor, input.data(), 2U, output.data(), 2U, 128U);
+            return std::chrono::duration<double, std::milli>(
+                       std::chrono::steady_clock::now() - start)
+                .count();
+        };
+        if ((callback & 1U) == 0U) {
+            baseline_ms[callback] = measure(baseline);
+            layered_ms[callback] = measure(layered);
+        } else {
+            layered_ms[callback] = measure(layered);
+            baseline_ms[callback] = measure(baseline);
+        }
+        baseline_misses += baseline_ms[callback] > callback_budget_ms ? 1U : 0U;
+        layered_misses += layered_ms[callback] > callback_budget_ms ? 1U : 0U;
+    }
+    const std::size_t callback_allocations =
+        allocation_count.load(std::memory_order_relaxed) - allocations_before;
+    std::sort(baseline_ms.begin(), baseline_ms.end());
+    std::sort(layered_ms.begin(), layered_ms.end());
+    const auto budget_percent = [callback_budget_ms](const double duration) {
+        return 100.0 * duration / callback_budget_ms;
+    };
+    std::printf(
+        "WASAPI Phrase Looper layer diagnostic layers=%zu frames_per_layer=%zu "
+        "memory_bytes_base/active/added=%zu/%zu/%zu callbacks=%zu "
+        "callback_budget_ms=%.6f baseline_budget_p95_pct=%.4f "
+        "layered_budget_p95_pct=%.4f layered_max_pct=%.4f "
+        "deadline_misses_baseline/layered=%zu/%zu allocations=%zu\n",
+        tabletfx::Looper::kMaximumSavedLoopFileLayers,
+        tabletfx::Looper::kMaximumFrames, base_memory, layered_memory,
+        layered_memory - base_memory, measured_callbacks, callback_budget_ms,
+        budget_percent(baseline_ms[(measured_callbacks * 95U) / 100U]),
+        budget_percent(layered_ms[(measured_callbacks * 95U) / 100U]),
+        budget_percent(layered_ms.back()), baseline_misses, layered_misses,
+        callback_allocations);
+    return expect(callback_allocations == 0U &&
+                      !baseline.callback_failed() &&
+                      !layered.callback_failed(),
+                  "maximum Windows Phrase Looper layer playback has no callback allocations");
+}
+
 bool test_manual_thru_zero_lfo1_wasapi_path() {
     using tabletfx::ManualThruZeroFlangerParameters;
     using tabletfx::ThruZeroLfoWaveform;
@@ -8813,7 +8986,8 @@ int main(int argc, char** argv) {
     using tabletfx::audio::parse_wasapi_live_host_options;
 
     if (argc == 2 && std::string_view(argv[1]) == "--phrase-looper-only") {
-        return test_phrase_looper_windows_route() ? 0 : 1;
+        if (!test_phrase_looper_windows_route()) return 1;
+        return test_phrase_looper_simultaneous_windows_layers() ? 0 : 1;
     }
     if (argc == 2 &&
         std::string_view(argv[1]) == "--standard-delay-range-only") {
@@ -10354,6 +10528,7 @@ int main(int argc, char** argv) {
     if (!test_four_band_resonator_mix_page_live_callback()) return 1;
     if (!test_mono_guitar_synth_callback()) return 1;
     if (!test_phrase_looper_windows_route()) return 1;
+    if (!test_phrase_looper_simultaneous_windows_layers()) return 1;
     std::puts("WASAPI live host processor tests passed");
     return 0;
 }

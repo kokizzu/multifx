@@ -2,6 +2,8 @@
 
 #include "tabletfx/audio/wasapi_live_effect_processor.hpp"
 
+#include <array>
+#include <cstddef>
 #include <span>
 #include <string>
 #include <string_view>
@@ -51,6 +53,9 @@ struct WasapiLiveHostOptions {
     std::string phrase_looper_slot_directory = "phrase-loop-slots";
     unsigned phrase_looper_load_slot = 0U;
     unsigned phrase_looper_save_slot = 0U;
+    std::array<unsigned, Looper::kMaximumSavedLoopFileLayers>
+        phrase_looper_layer_slots{};
+    std::size_t phrase_looper_layer_slot_count = 0U;
     effects::PitchSequenceParameters pitch_sequence{};
     FormantFilterParameters formant_filter{};
     bool pedal_compressor_external_sidechain = false;

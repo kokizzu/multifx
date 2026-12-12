@@ -2506,6 +2506,42 @@ public:
                        std::span<const float>(samples, sample_count));
     }
 
+    [[nodiscard]] float* looper_begin_saved_file_layer(
+        std::uint32_t slot, std::uint32_t frames, std::uint32_t channels,
+        std::uint32_t sample_rate_hz) noexcept {
+        auto* looper = static_cast<tabletfx::Looper*>(effects_[60].effect.get());
+        if (!looper->begin_saved_loop_file_layer(
+                slot, frames, static_cast<std::uint16_t>(channels),
+                sample_rate_hz)) {
+            return nullptr;
+        }
+        return looper->saved_loop_file_layer_write_buffer(slot);
+    }
+
+    [[nodiscard]] bool looper_advance_saved_file_layer(
+        std::uint32_t slot, std::uint32_t sample_count) noexcept {
+        return static_cast<tabletfx::Looper*>(effects_[60].effect.get())
+            ->advance_saved_loop_file_layer(slot, sample_count);
+    }
+
+    [[nodiscard]] bool looper_finish_saved_file_layer(
+        std::uint32_t slot) noexcept {
+        return static_cast<tabletfx::Looper*>(effects_[60].effect.get())
+            ->finish_saved_loop_file_layer(slot);
+    }
+
+    [[nodiscard]] bool looper_remove_saved_file_layer(
+        std::uint32_t slot) noexcept {
+        return static_cast<tabletfx::Looper*>(effects_[60].effect.get())
+            ->remove_saved_loop_file_layer(slot);
+    }
+
+    [[nodiscard]] std::uint32_t looper_saved_file_layer_count() const noexcept {
+        return static_cast<std::uint32_t>(
+            static_cast<const tabletfx::Looper*>(effects_[60].effect.get())
+                ->saved_loop_file_layer_count());
+    }
+
     [[nodiscard]] std::uint32_t looper_half_speed() const noexcept {
         const auto* looper = static_cast<const tabletfx::Looper*>(
             effects_[60].effect.get());
@@ -9705,6 +9741,47 @@ TABLETFX_WASM_EXPORT std::uint32_t tf_chain_looper_load_samples(
                    as_chain(opaque)->looper_load_samples(samples, sample_count)
                ? 1U
                : 0U;
+}
+
+TABLETFX_WASM_EXPORT float* tf_chain_looper_begin_saved_file_layer(
+    void* opaque, std::uint32_t slot, std::uint32_t frames,
+    std::uint32_t channels, std::uint32_t sample_rate_hz) noexcept {
+    return opaque == nullptr
+               ? nullptr
+               : as_chain(opaque)->looper_begin_saved_file_layer(
+                     slot, frames, channels, sample_rate_hz);
+}
+
+TABLETFX_WASM_EXPORT std::uint32_t tf_chain_looper_advance_saved_file_layer(
+    void* opaque, std::uint32_t slot, std::uint32_t sample_count) noexcept {
+    return opaque != nullptr &&
+                   as_chain(opaque)->looper_advance_saved_file_layer(
+                       slot, sample_count)
+               ? 1U
+               : 0U;
+}
+
+TABLETFX_WASM_EXPORT std::uint32_t tf_chain_looper_finish_saved_file_layer(
+    void* opaque, std::uint32_t slot) noexcept {
+    return opaque != nullptr &&
+                   as_chain(opaque)->looper_finish_saved_file_layer(slot)
+               ? 1U
+               : 0U;
+}
+
+TABLETFX_WASM_EXPORT std::uint32_t tf_chain_looper_remove_saved_file_layer(
+    void* opaque, std::uint32_t slot) noexcept {
+    return opaque != nullptr &&
+                   as_chain(opaque)->looper_remove_saved_file_layer(slot)
+               ? 1U
+               : 0U;
+}
+
+TABLETFX_WASM_EXPORT std::uint32_t tf_chain_looper_saved_file_layer_count(
+    void* opaque) noexcept {
+    return opaque == nullptr
+               ? 0U
+               : as_chain(opaque)->looper_saved_file_layer_count();
 }
 
 TABLETFX_WASM_EXPORT std::uint32_t tf_chain_looper_half_speed(

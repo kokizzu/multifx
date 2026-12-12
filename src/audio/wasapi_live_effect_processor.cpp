@@ -592,6 +592,36 @@ bool WasapiLiveEffectProcessor::configure_phrase_looper_initial_loop(
     return true;
 }
 
+bool WasapiLiveEffectProcessor::configure_phrase_looper_initial_layer(
+    const std::size_t slot, std::vector<float>&& interleaved,
+    const std::uint16_t channels,
+    const std::uint32_t sample_rate_hz) noexcept {
+    if (selected_effect_ != WasapiLiveEffectId::phrase_looper ||
+        ready_.load(std::memory_order_acquire) || slot == 0U || slot > 8U ||
+        phrase_looper_pending_layer_count_ >=
+            phrase_looper_pending_layers_.size() ||
+        interleaved.empty() || channels == 0U ||
+        channels > Looper::kMaximumChannels ||
+        sample_rate_hz < kMinimumSampleRate ||
+        sample_rate_hz > kMaximumSampleRate ||
+        interleaved.size() % channels != 0U ||
+        interleaved.size() / channels > Looper::kMaximumFrames) {
+        return false;
+    }
+    for (std::size_t index = 0U;
+         index < phrase_looper_pending_layer_count_; ++index) {
+        if (phrase_looper_pending_layers_[index].slot == slot) return false;
+    }
+    PendingPhraseLooperLayer& pending =
+        phrase_looper_pending_layers_[phrase_looper_pending_layer_count_];
+    pending.slot = slot;
+    pending.samples = std::move(interleaved);
+    pending.channels = channels;
+    pending.sample_rate_hz = sample_rate_hz;
+    ++phrase_looper_pending_layer_count_;
+    return true;
+}
+
 std::size_t WasapiLiveEffectProcessor::copy_phrase_looper_samples(
     std::vector<float>& interleaved, std::uint16_t& channels) const noexcept {
     if (selected_effect_ != WasapiLiveEffectId::phrase_looper ||
@@ -1066,6 +1096,17 @@ bool WasapiLiveEffectProcessor::configure_runtime(
          phrase_looper_pending_channels_ != processing_channels)) {
         return false;
     }
+    if (selected_effect_ == WasapiLiveEffectId::phrase_looper) {
+        for (std::size_t index = 0U;
+             index < phrase_looper_pending_layer_count_; ++index) {
+            const PendingPhraseLooperLayer& pending =
+                phrase_looper_pending_layers_[index];
+            if (pending.sample_rate_hz != runtime.sample_rate_hz ||
+                pending.channels != processing_channels) {
+                return false;
+            }
+        }
+    }
     if (drum_machine_selected &&
         (!drum_machine_ || !drum_machine_->set_sample_rate(sample_rate))) {
         return false;
@@ -1283,6 +1324,16 @@ bool WasapiLiveEffectProcessor::configure_runtime(
                 phrase_looper_config_.quantize_speed_changes);
             prepared_phrase_looper->set_half_speed(
                 phrase_looper_config_.half_speed);
+            for (std::size_t index = 0U;
+                 index < phrase_looper_pending_layer_count_; ++index) {
+                PendingPhraseLooperLayer& pending =
+                    phrase_looper_pending_layers_[index];
+                if (!prepared_phrase_looper->adopt_saved_loop_file_layer(
+                        pending.slot, std::move(pending.samples),
+                        pending.channels, pending.sample_rate_hz)) {
+                    return false;
+                }
+            }
         }
         if (selected_effect_ == WasapiLiveEffectId::formant_filter) {
             prepared_formant_filter = std::make_unique<FormantFilter>(
@@ -1519,6 +1570,10 @@ bool WasapiLiveEffectProcessor::configure_runtime(
     std::vector<float>().swap(phrase_looper_pending_loop_);
     phrase_looper_pending_channels_ = 0U;
     phrase_looper_pending_sample_rate_hz_ = 0U;
+    for (PendingPhraseLooperLayer& pending : phrase_looper_pending_layers_) {
+        pending = {};
+    }
+    phrase_looper_pending_layer_count_ = 0U;
     global_output_eq_->reset();
     peak_limiter_.reset();
     if (selected_effect_ == WasapiLiveEffectId::prime_drum_machine_count_in) {

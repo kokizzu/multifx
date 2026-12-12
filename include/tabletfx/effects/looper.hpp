@@ -14,6 +14,8 @@
 #include <span>
 #include <stdexcept>
 #include <string_view>
+#include <utility>
+#include <vector>
 
 namespace tabletfx {
 
@@ -28,14 +30,20 @@ enum class LooperState : std::uint8_t {
 /*
  * A small project-authored mono/stereo phrase looper. At 48 kHz, stereo
  * capacity is four seconds. A second equally sized buffer supports one-level
- * undo/redo; all storage is reserved in the constructor, and process() does
- * not allocate. Undo snapshots are copied when a recording, overdub, or clear
- * is requested, outside the audio callback. The fixed frame cap keeps memory
+ * undo/redo; both are reserved in the constructor, and process() does not
+ * allocate. Up to four additional saved-file layers can be staged on demand
+ * while stopped; their sample vectors are also read without allocation in
+ * process(). Undo snapshots are copied when a recording, overdub, or clear is
+ * requested, outside the audio callback. The fixed frame cap keeps memory
  * bounded at other sample rates too (so duration is shorter above 48 kHz).
  *
  * This is an intentionally small core, not a recreation of a commercial
- * looper. It has one layer, optional project-authored recording quantization,
- * host-owned loop slots, and no overdub while reversed or half-speed.
+ * looper. It has one recorded loop plus up to four separately loaded saved-file
+ * layers, optional project-authored recording quantization, host-owned WAV
+ * slots, and no overdub while reversed or half-speed. Saved-file layers mix
+ * additively with the active input/base-loop output, using 1/sqrt(N) layer
+ * normalization to bound aggregate gain; their playback positions restart at
+ * frame zero on Play and their lengths wrap independently.
  * Quantization defaults off. When enabled, manual and threshold-triggered
  * recording starts and recording stops wait for the next selected grid; its
  * choices and timing bounds are project-authored. A monotonic absolute frame
@@ -88,6 +96,8 @@ enum class LooperState : std::uint8_t {
 class Looper final : public Effect {
 public:
     static constexpr std::size_t kMaximumFrames = 4U * 48000U;
+    static constexpr std::size_t kMaximumSavedLoopFileLayers = 4U;
+    static constexpr std::size_t kMaximumSavedLoopFileSlots = 8U;
     static constexpr std::uint16_t kMinimumChannels = 1U;
     static constexpr std::uint16_t kMaximumChannels = 2U;
     static constexpr float kSafetyCeiling = 16.0F;
@@ -116,9 +126,16 @@ public:
     }
 
     [[nodiscard]] std::size_t memory_bytes() const noexcept override {
-        return sizeof(*this) +
-               2U * kMaximumFrames * static_cast<std::size_t>(channels_) *
-                   sizeof(float);
+        std::size_t result = sizeof(*this) +
+            2U * kMaximumFrames * static_cast<std::size_t>(channels_) *
+                sizeof(float);
+        if (saved_loop_file_layers_) {
+            result += sizeof(*saved_loop_file_layers_);
+            for (const SavedLoopFileLayer& layer : *saved_loop_file_layers_) {
+                result += layer.samples.capacity() * sizeof(float);
+            }
+        }
+        return result;
     }
 
     [[nodiscard]] std::uint16_t channels() const noexcept { return channels_; }
@@ -186,6 +203,177 @@ public:
         state_ = LooperState::Stopped;
         reset_cutoff_state();
         return true;
+    }
+
+    // Saved files are project-authored accompaniment layers. Prepare or
+    // remove them only while stopped; process() reads fixed vectors and never
+    // allocates. Browser hosts may fill a prepared layer incrementally between
+    // callbacks through begin/write-buffer/advance/finish.
+    [[nodiscard]] bool begin_saved_loop_file_layer(
+        std::size_t slot, std::size_t frames, std::uint16_t channels,
+        std::uint32_t sample_rate_hz) noexcept {
+        if (slot == 0U || slot > kMaximumSavedLoopFileSlots || frames == 0U ||
+            frames > kMaximumFrames || channels != channels_ ||
+            sample_rate_hz != quantizer_.sample_rate_hz() ||
+            state_ != LooperState::Stopped || saved_loop_files_playing_) {
+            return false;
+        }
+        try {
+            if (!saved_loop_file_layers_) {
+                saved_loop_file_layers_ =
+                    std::make_unique<SavedLoopFileLayerArray>();
+            }
+            SavedLoopFileLayer* layer = find_saved_loop_file_layer(slot);
+            if (layer != nullptr) return false;
+            layer = find_empty_saved_loop_file_layer();
+            if (layer == nullptr) return false;
+            layer->slot = slot;
+            layer->frames = frames;
+            layer->sample_rate_hz = sample_rate_hz;
+            layer->write_offset = 0U;
+            layer->loading = true;
+            layer->loaded = false;
+            layer->playback_frame = 0U;
+            layer->samples.resize(frames * channels_);
+            return true;
+        } catch (...) {
+            if (saved_loop_file_layers_) {
+                if (SavedLoopFileLayer* layer = find_saved_loop_file_layer(slot)) {
+                    *layer = {};
+                }
+            }
+            return false;
+        }
+    }
+
+    [[nodiscard]] float* saved_loop_file_layer_write_buffer(
+        std::size_t slot) noexcept {
+        SavedLoopFileLayer* layer = find_saved_loop_file_layer(slot);
+        return layer != nullptr && layer->loading
+                   ? layer->samples.data()
+                   : nullptr;
+    }
+
+    [[nodiscard]] bool advance_saved_loop_file_layer(
+        std::size_t slot, std::size_t sample_count) noexcept {
+        SavedLoopFileLayer* layer = find_saved_loop_file_layer(slot);
+        if (layer == nullptr || !layer->loading || sample_count == 0U ||
+            sample_count > layer->samples.size() - layer->write_offset) {
+            return false;
+        }
+        const std::size_t end = layer->write_offset + sample_count;
+        for (std::size_t index = layer->write_offset; index < end; ++index) {
+            layer->samples[index] = bounded_sample(layer->samples[index]);
+        }
+        layer->write_offset = end;
+        return true;
+    }
+
+    [[nodiscard]] bool finish_saved_loop_file_layer(
+        std::size_t slot) noexcept {
+        SavedLoopFileLayer* layer = find_saved_loop_file_layer(slot);
+        if (layer == nullptr || !layer->loading ||
+            layer->write_offset != layer->samples.size()) {
+            return false;
+        }
+        layer->loading = false;
+        layer->loaded = true;
+        layer->write_offset = 0U;
+        return true;
+    }
+
+    [[nodiscard]] bool load_saved_loop_file_layer(
+        std::size_t slot, std::span<const float> samples,
+        std::uint16_t channels, std::uint32_t sample_rate_hz) noexcept {
+        if (channels == 0U || samples.empty() || samples.size() % channels != 0U ||
+            !begin_saved_loop_file_layer(slot, samples.size() / channels,
+                                         channels, sample_rate_hz)) {
+            return false;
+        }
+        float* destination = saved_loop_file_layer_write_buffer(slot);
+        if (destination == nullptr) {
+            (void)remove_saved_loop_file_layer(slot);
+            return false;
+        }
+        std::copy(samples.begin(), samples.end(), destination);
+        if (!advance_saved_loop_file_layer(slot, samples.size()) ||
+            !finish_saved_loop_file_layer(slot)) {
+            (void)remove_saved_loop_file_layer(slot);
+            return false;
+        }
+        return true;
+    }
+
+    // Transfer an already-decoded host buffer into the stopped looper without
+    // a second full-size allocation or sample copy. The caller keeps ownership
+    // if validation fails; on success the layer owns and sanitizes the vector.
+    [[nodiscard]] bool adopt_saved_loop_file_layer(
+        std::size_t slot, std::vector<float>&& samples,
+        std::uint16_t channels, std::uint32_t sample_rate_hz) noexcept {
+        if (slot == 0U || slot > kMaximumSavedLoopFileSlots ||
+            samples.empty() || channels == 0U || channels != channels_ ||
+            samples.size() % channels != 0U ||
+            samples.size() / channels > kMaximumFrames ||
+            sample_rate_hz != quantizer_.sample_rate_hz() ||
+            state_ != LooperState::Stopped || saved_loop_files_playing_) {
+            return false;
+        }
+        try {
+            if (!saved_loop_file_layers_) {
+                saved_loop_file_layers_ =
+                    std::make_unique<SavedLoopFileLayerArray>();
+            }
+            if (find_saved_loop_file_layer(slot) != nullptr) return false;
+            SavedLoopFileLayer* layer = find_empty_saved_loop_file_layer();
+            if (layer == nullptr) return false;
+            for (float& sample : samples) sample = bounded_sample(sample);
+            layer->samples = std::move(samples);
+            layer->slot = slot;
+            layer->frames = layer->samples.size() / channels_;
+            layer->playback_frame = 0U;
+            layer->write_offset = 0U;
+            layer->sample_rate_hz = sample_rate_hz;
+            layer->loading = false;
+            layer->loaded = true;
+            return true;
+        } catch (...) {
+            return false;
+        }
+    }
+
+    [[nodiscard]] bool remove_saved_loop_file_layer(
+        std::size_t slot) noexcept {
+        if (slot == 0U || slot > kMaximumSavedLoopFileSlots ||
+            state_ != LooperState::Stopped || saved_loop_files_playing_) {
+            return false;
+        }
+        SavedLoopFileLayer* layer = find_saved_loop_file_layer(slot);
+        if (layer == nullptr) return false;
+        *layer = {};
+        return true;
+    }
+
+    [[nodiscard]] bool saved_loop_file_layer_loaded(
+        std::size_t slot) const noexcept {
+        const SavedLoopFileLayer* layer = find_saved_loop_file_layer(slot);
+        return layer != nullptr && layer->loaded;
+    }
+
+    [[nodiscard]] std::size_t saved_loop_file_layer_frames(
+        std::size_t slot) const noexcept {
+        const SavedLoopFileLayer* layer = find_saved_loop_file_layer(slot);
+        return layer != nullptr && layer->loaded ? layer->frames : 0U;
+    }
+
+    [[nodiscard]] std::size_t saved_loop_file_layer_count() const noexcept {
+        if (!saved_loop_file_layers_) return 0U;
+        return static_cast<std::size_t>(std::count_if(
+            saved_loop_file_layers_->begin(), saved_loop_file_layers_->end(),
+            [](const SavedLoopFileLayer& layer) { return layer.loaded; }));
+    }
+
+    [[nodiscard]] bool saved_loop_files_playing() const noexcept {
+        return saved_loop_files_playing_;
     }
 
     [[nodiscard]] static constexpr std::size_t maximum_frames() noexcept {
@@ -289,7 +477,17 @@ public:
 
     // Starts playback at the beginning (or end when reverse is selected).
     [[nodiscard]] bool play() noexcept {
-        return start_playback(false);
+        if (loop_frames_ != 0U) {
+            if (!start_playback(false)) return false;
+        } else {
+            if (state_ != LooperState::Stopped ||
+                saved_loop_file_layer_count() == 0U) {
+                return false;
+            }
+            state_ = LooperState::Playing;
+        }
+        start_saved_loop_files();
+        return state_ == LooperState::Playing;
     }
 
     // Plays one pass through the loop, then returns to dry pass-through.
@@ -448,6 +646,7 @@ public:
     }
 
     void stop() noexcept {
+        saved_loop_files_playing_ = false;
         if (pending_record_start_) pending_record_start_ = false;
         if (state_ == LooperState::Recording && quantizer_.enabled()) {
             if (pending_record_stop_) return;
@@ -621,6 +820,13 @@ public:
         }
         const std::size_t frames = interleaved.size() / channels_;
         const std::uint64_t block_frame_start = quantization_frame_;
+        if (state_ == LooperState::Playing && loop_frames_ == 0U &&
+            saved_loop_files_playing_) {
+            mix_saved_loop_files(interleaved, frames);
+            quantization_frame_ = saturating_add(
+                block_frame_start, static_cast<std::uint64_t>(frames));
+            return;
+        }
         if (!quantizer_.enabled() && !pending_speed_change_) {
             if (state_ == LooperState::Stopped && !auto_record_enabled_) {
                 quantization_frame_ = saturating_add(
@@ -629,6 +835,7 @@ public:
             }
             (void)process_audio_range(
                 interleaved, 0U, frames, block_frame_start, false);
+            mix_saved_loop_files(interleaved, frames);
             quantization_frame_ = saturating_add(
                 block_frame_start, static_cast<std::uint64_t>(frames));
             return;
@@ -676,11 +883,109 @@ public:
                 interleaved, frame, segment_end, block_frame_start, true);
         }
 
+        mix_saved_loop_files(interleaved, frames);
+
         quantization_frame_ = saturating_add(
             block_frame_start, static_cast<std::uint64_t>(frames));
     }
 
 private:
+    struct SavedLoopFileLayer {
+        std::size_t slot = 0U;
+        std::size_t frames = 0U;
+        std::size_t playback_frame = 0U;
+        std::size_t write_offset = 0U;
+        std::uint32_t sample_rate_hz = 0U;
+        bool loading = false;
+        bool loaded = false;
+        std::vector<float> samples;
+    };
+
+    using SavedLoopFileLayerArray =
+        std::array<SavedLoopFileLayer, kMaximumSavedLoopFileLayers>;
+
+    [[nodiscard]] SavedLoopFileLayer* find_saved_loop_file_layer(
+        std::size_t slot) noexcept {
+        if (!saved_loop_file_layers_) return nullptr;
+        for (SavedLoopFileLayer& layer : *saved_loop_file_layers_) {
+            if (layer.slot == slot) return &layer;
+        }
+        return nullptr;
+    }
+
+    [[nodiscard]] const SavedLoopFileLayer* find_saved_loop_file_layer(
+        std::size_t slot) const noexcept {
+        if (!saved_loop_file_layers_) return nullptr;
+        for (const SavedLoopFileLayer& layer : *saved_loop_file_layers_) {
+            if (layer.slot == slot) return &layer;
+        }
+        return nullptr;
+    }
+
+    [[nodiscard]] SavedLoopFileLayer* find_empty_saved_loop_file_layer()
+        noexcept {
+        if (!saved_loop_file_layers_) return nullptr;
+        for (SavedLoopFileLayer& layer : *saved_loop_file_layers_) {
+            if (layer.slot == 0U) return &layer;
+        }
+        return nullptr;
+    }
+
+    void start_saved_loop_files() noexcept {
+        std::size_t active_count = 0U;
+        if (saved_loop_file_layers_) {
+            for (SavedLoopFileLayer& layer : *saved_loop_file_layers_) {
+                if (!layer.loaded ||
+                    layer.sample_rate_hz != quantizer_.sample_rate_hz()) {
+                    continue;
+                }
+                layer.playback_frame = 0U;
+                ++active_count;
+            }
+        }
+        saved_loop_files_playing_ = active_count != 0U;
+        if (loop_frames_ == 0U && saved_loop_files_playing_) {
+            state_ = LooperState::Playing;
+        }
+    }
+
+    void mix_saved_loop_files(std::span<float> interleaved,
+                              std::size_t frames) noexcept {
+        if (!saved_loop_files_playing_ || !saved_loop_file_layers_) return;
+        std::size_t active_count = 0U;
+        for (const SavedLoopFileLayer& layer : *saved_loop_file_layers_) {
+            if (layer.loaded &&
+                layer.sample_rate_hz == quantizer_.sample_rate_hz()) {
+                ++active_count;
+            }
+        }
+        if (active_count == 0U) return;
+        const float layer_gain =
+            1.0F / std::sqrt(static_cast<float>(active_count));
+        for (std::size_t frame = 0U; frame < frames; ++frame) {
+            const std::size_t sample_offset = frame * channels_;
+            for (SavedLoopFileLayer& layer : *saved_loop_file_layers_) {
+                if (!layer.loaded ||
+                    layer.sample_rate_hz != quantizer_.sample_rate_hz()) {
+                    continue;
+                }
+                const std::size_t layer_offset =
+                    layer.playback_frame * channels_;
+                for (std::size_t channel = 0U; channel < channels_; ++channel) {
+                    const std::size_t index = sample_offset + channel;
+                    const float input = std::isfinite(interleaved[index])
+                                            ? interleaved[index]
+                                            : 0.0F;
+                    interleaved[index] = bounded_sample(
+                        input + layer.samples[layer_offset + channel] * layer_gain);
+                }
+                if (++layer.playback_frame == layer.frames) {
+                    layer.playback_frame = 0U;
+                }
+            }
+        }
+    }
+
     [[nodiscard]] static std::uint64_t saturating_add(
         std::uint64_t left, std::uint64_t right) noexcept {
         constexpr std::uint64_t maximum =
@@ -760,6 +1065,7 @@ private:
         pending_record_stop_play_once_ = false;
         stop_overdub_at_boundary_ = false;
         state_ = LooperState::Stopped;
+        saved_loop_files_playing_ = false;
         record_position_ = 0U;
         half_speed_record_phase_ = false;
         one_shot_ = false;
@@ -793,6 +1099,7 @@ private:
     void finish_one_shot() noexcept {
         playback_position_ = 0.0;
         state_ = LooperState::Stopped;
+        saved_loop_files_playing_ = false;
         one_shot_ = false;
     }
 
@@ -1114,6 +1421,7 @@ private:
     const std::uint16_t channels_;
     std::unique_ptr<float[]> first_buffer_;
     std::unique_ptr<float[]> second_buffer_;
+    std::unique_ptr<SavedLoopFileLayerArray> saved_loop_file_layers_;
     float* active_buffer_;
     float* history_buffer_;
     std::size_t loop_frames_ = 0U;
@@ -1154,6 +1462,7 @@ private:
     bool reverse_ = false;
     bool half_speed_ = false;
     bool one_shot_ = false;
+    bool saved_loop_files_playing_ = false;
     bool undo_available_ = false;
     bool redo_available_ = false;
     bool split_clip_ = false;

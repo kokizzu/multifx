@@ -308,6 +308,7 @@ bool parse_wasapi_live_host_options(
     bool phrase_looper_option_seen = false;
     bool phrase_looper_load_slot_seen = false;
     bool phrase_looper_save_slot_seen = false;
+    bool phrase_looper_layer_slot_seen = false;
     bool phrase_looper_slot_directory_seen = false;
     bool pitch_sequence_option_seen = false;
     bool formant_filter_option_seen = false;
@@ -413,7 +414,8 @@ bool parse_wasapi_live_host_options(
             continue;
         }
         if (option == "--phrase-looper-load-slot" ||
-            option == "--phrase-looper-save-slot") {
+            option == "--phrase-looper-save-slot" ||
+            option == "--phrase-looper-layer-slot") {
             if (argument >= arguments.size()) {
                 error = std::string(option) + " requires a slot number from 1 to 8";
                 return false;
@@ -431,13 +433,29 @@ bool parse_wasapi_live_host_options(
                 }
                 parsed.phrase_looper_load_slot = slot;
                 phrase_looper_load_slot_seen = true;
-            } else {
+            } else if (option == "--phrase-looper-save-slot") {
                 if (phrase_looper_save_slot_seen) {
                     error = "--phrase-looper-save-slot may be specified once";
                     return false;
                 }
                 parsed.phrase_looper_save_slot = slot;
                 phrase_looper_save_slot_seen = true;
+            } else {
+                if (parsed.phrase_looper_layer_slot_count >=
+                    parsed.phrase_looper_layer_slots.size()) {
+                    error = "--phrase-looper-layer-slot may be repeated at most four times";
+                    return false;
+                }
+                for (std::size_t index = 0U;
+                     index < parsed.phrase_looper_layer_slot_count; ++index) {
+                    if (parsed.phrase_looper_layer_slots[index] == slot) {
+                        error = "--phrase-looper-layer-slot values must be distinct";
+                        return false;
+                    }
+                }
+                parsed.phrase_looper_layer_slots[
+                    parsed.phrase_looper_layer_slot_count++] = slot;
+                phrase_looper_layer_slot_seen = true;
             }
             continue;
         }
@@ -2916,14 +2934,16 @@ bool parse_wasapi_live_host_options(
         return false;
     }
     if ((phrase_looper_load_slot_seen || phrase_looper_save_slot_seen ||
+         phrase_looper_layer_slot_seen ||
          phrase_looper_slot_directory_seen) &&
         parsed.selected_effect != WasapiLiveEffectId::phrase_looper) {
         error = "Phrase Looper slot options require --effect phrase-looper";
         return false;
     }
     if (phrase_looper_slot_directory_seen &&
-        !phrase_looper_load_slot_seen && !phrase_looper_save_slot_seen) {
-        error = "--phrase-looper-slot-directory requires a load or save slot";
+        !phrase_looper_load_slot_seen && !phrase_looper_save_slot_seen &&
+        !phrase_looper_layer_slot_seen) {
+        error = "--phrase-looper-slot-directory requires a load, layer, or save slot";
         return false;
     }
     if (formant_filter_option_seen &&

@@ -168,6 +168,12 @@ class WasapiLiveEffectProcessor final {
         NoiseGate effect{48000.0F};
         NoiseGateParameters parameters{};
     };
+    struct PendingPhraseLooperLayer {
+        std::size_t slot = 0U;
+        std::vector<float> samples;
+        std::uint16_t channels = 0U;
+        std::uint32_t sample_rate_hz = 0U;
+    };
 
 public:
     static constexpr std::uint32_t kMaxCallbackFrames = 128U;
@@ -256,6 +262,13 @@ public:
     [[nodiscard]] bool configure_phrase_looper_initial_loop(
         std::vector<float>&& interleaved, std::uint16_t channels,
         std::uint32_t sample_rate_hz) noexcept;
+    // Supply up to four distinct, bounded WAV accompaniment layers before
+    // configure_runtime(). File decoding and preparation stay off the audio
+    // callback; ownership moves into the prepared Looper without a second
+    // full-size sample copy.
+    [[nodiscard]] bool configure_phrase_looper_initial_layer(
+        std::size_t slot, std::vector<float>&& interleaved,
+        std::uint16_t channels, std::uint32_t sample_rate_hz) noexcept;
     // Call only after the host has stopped its audio backend. Returns the
     // interleaved sample count, or zero when empty/running. Vector allocation
     // is host-side and never occurs in process_callback().
@@ -480,6 +493,10 @@ private:
     std::vector<float> phrase_looper_pending_loop_;
     std::uint16_t phrase_looper_pending_channels_ = 0U;
     std::uint32_t phrase_looper_pending_sample_rate_hz_ = 0U;
+    std::array<PendingPhraseLooperLayer,
+               Looper::kMaximumSavedLoopFileLayers>
+        phrase_looper_pending_layers_{};
+    std::size_t phrase_looper_pending_layer_count_ = 0U;
     std::unique_ptr<FormantFilter> formant_filter_;
     std::unique_ptr<effects::FractalDiatonicHarmonizer>
         fractal_diatonic_harmonizer_;

@@ -12,8 +12,9 @@
 #include <limits>
 #include <new>
 #include <span>
-#include <vector>
 #include <stdexcept>
+#include <utility>
+#include <vector>
 
 namespace {
 
@@ -126,6 +127,146 @@ void test_saved_loop_load_snapshot_and_state_guards() {
             "loop files larger than fixed DSP capacity must be rejected");
     require(looper.loop_frames() == 4U,
             "over-capacity load must leave the current loop untouched");
+}
+
+void test_saved_loop_file_layers_playback_limits_and_allocation_safety() {
+    tabletfx::Looper looper(2U);
+    constexpr std::array<float, 8U> first_layer{
+        0.25F, -0.25F, 0.5F, -0.5F, 0.75F, -0.75F, 1.0F, -1.0F};
+    constexpr std::array<float, 8U> second_layer{
+        0.5F, -0.5F, 0.25F, -0.25F, 1.0F, -1.0F, 0.75F, -0.75F};
+    constexpr float two_layer_gain = 0.7071067811865475F;
+    const std::size_t empty_memory = looper.memory_bytes();
+
+    require(looper.load_saved_loop_file_layer(1U, first_layer, 2U, 48000U),
+            "a valid saved loop file should stage while stopped");
+    require(looper.saved_loop_file_layer_count() == 1U &&
+                looper.saved_loop_file_layer_loaded(1U) &&
+                !looper.saved_loop_files_playing(),
+            "staged layers should remain stopped until Play");
+    require(looper.saved_loop_file_layer_frames(1U) == 4U &&
+                looper.memory_bytes() >= empty_memory +
+                    first_layer.size() * sizeof(float),
+            "staged layer duration and sample memory should be accounted");
+    require(!looper.load_saved_loop_file_layer(1U, second_layer, 2U, 48000U),
+            "a slot already staged must not be silently replaced");
+    require(!looper.load_saved_loop_file_layer(2U, first_layer, 1U, 48000U),
+            "saved layer channel layout must match the looper");
+    require(!looper.load_saved_loop_file_layer(2U, first_layer, 2U, 44100U),
+            "saved layer sample rate must match the looper");
+
+    require(looper.play(), "Play should start saved-file playback without a base loop");
+    require(looper.state() == tabletfx::LooperState::Playing &&
+                looper.saved_loop_files_playing(),
+            "layer-only playback should have an observable Playing state");
+    std::array<float, 8U> output{};
+    allocation_count.store(0U, std::memory_order_relaxed);
+    count_allocations.store(true, std::memory_order_release);
+    looper.process(output, 2U);
+    count_allocations.store(false, std::memory_order_release);
+    require(allocation_count.load(std::memory_order_relaxed) == 0U,
+            "mixing a saved file layer must not allocate in process()");
+    require(output == first_layer,
+            "one saved layer should use unity gain and repeat through the output");
+    require(!looper.remove_saved_loop_file_layer(1U),
+            "a loaded file cannot be removed during playback");
+
+    looper.stop();
+    require(looper.state() == tabletfx::LooperState::Stopped &&
+                !looper.saved_loop_files_playing(),
+            "Stop should stop layer-only playback");
+
+    constexpr std::array<float, 8U> recorded_base{
+        -0.05F, 0.06F, 0.07F, -0.08F,
+        0.09F, -0.10F, -0.11F, 0.12F};
+    record(looper, recorded_base, 2U);
+    require(looper.play(), "Play should start the base loop with staged files");
+    output.fill(0.0F);
+    looper.process(output, 2U);
+    for (std::size_t sample = 0U; sample < output.size(); ++sample) {
+        require(std::abs(output[sample] -
+                         (recorded_base[sample] + first_layer[sample])) < 1.0e-6F,
+                "saved accompaniment should mix additively with the base loop");
+    }
+    looper.stop();
+    require(looper.clear(), "base loop should clear independently of staged files");
+
+    require(looper.load_saved_loop_file_layer(2U, second_layer, 2U, 48000U),
+            "a second saved layer should stage after transport stops");
+    require(looper.saved_loop_file_layer_count() == 2U,
+            "two file layers should be available for simultaneous playback");
+    require(looper.play(), "Play should start both saved-file layers together");
+    output.fill(0.0F);
+    looper.process(output, 2U);
+    const std::array<float, 8U> expected{
+        0.75F * two_layer_gain, -0.75F * two_layer_gain,
+        0.75F * two_layer_gain, -0.75F * two_layer_gain,
+        1.75F * two_layer_gain, -1.75F * two_layer_gain,
+        1.75F * two_layer_gain, -1.75F * two_layer_gain};
+    for (std::size_t sample = 0U; sample < output.size(); ++sample) {
+        require(std::abs(output[sample] - expected[sample]) < 1.0e-6F,
+                "simultaneous layers should use equal-power normalized mixing");
+    }
+    looper.stop();
+
+    require(looper.remove_saved_loop_file_layer(1U) &&
+                looper.remove_saved_loop_file_layer(2U),
+            "stopped layers should be removable");
+    constexpr std::array<float, 2U> short_layer{0.125F, -0.125F};
+    for (std::size_t slot = 1U;
+         slot <= tabletfx::Looper::kMaximumSavedLoopFileLayers; ++slot) {
+        require(looper.load_saved_loop_file_layer(slot, short_layer, 2U, 48000U),
+                "each of the four bounded layer positions should accept a file");
+    }
+    require(looper.saved_loop_file_layer_count() == 4U &&
+                !looper.load_saved_loop_file_layer(5U, short_layer, 2U, 48000U),
+            "a fifth simultaneous file layer must be rejected");
+    for (std::size_t slot = 1U;
+         slot <= tabletfx::Looper::kMaximumSavedLoopFileLayers; ++slot) {
+        require(looper.remove_saved_loop_file_layer(slot),
+                "all staged layers should be removable after stopping");
+    }
+
+    require(looper.begin_saved_loop_file_layer(8U, 2U, 2U, 48000U),
+            "incremental transfer should reserve one bounded layer buffer");
+    float* destination = looper.saved_loop_file_layer_write_buffer(8U);
+    require(destination != nullptr, "incremental layer buffer should be exposed");
+    destination[0] = 0.25F;
+    destination[1] = -0.25F;
+    require(looper.advance_saved_loop_file_layer(8U, 2U),
+            "partial layer writes should advance safely");
+    require(!looper.finish_saved_loop_file_layer(8U),
+            "an incomplete file transfer must not become playable");
+    destination[2] = 0.5F;
+    destination[3] = -0.5F;
+    require(looper.advance_saved_loop_file_layer(8U, 2U) &&
+                looper.finish_saved_loop_file_layer(8U) &&
+                looper.saved_loop_file_layer_loaded(8U),
+            "a complete incremental transfer should become a playable layer");
+    require(looper.remove_saved_loop_file_layer(8U),
+            "completed incremental layer should be removable");
+
+    std::vector<float> rejected_owned_samples{0.5F, -0.5F};
+    require(!looper.adopt_saved_loop_file_layer(
+                0U, std::move(rejected_owned_samples), 2U, 48000U) &&
+                rejected_owned_samples.size() == 2U,
+            "an invalid slot must reject adoption without consuming the source buffer");
+    std::vector<float> adopted_samples{
+        std::numeric_limits<float>::quiet_NaN(), 0.25F, 20.0F, -20.0F};
+    require(looper.adopt_saved_loop_file_layer(
+                8U, std::move(adopted_samples), 2U, 48000U),
+            "a valid decoded host buffer should transfer into a layer");
+    require(looper.play(), "the adopted host layer should play after staging");
+    std::array<float, 4U> adopted_output{};
+    looper.process(adopted_output, 2U);
+    const std::array<float, 4U> bounded_adopted_output{
+        0.0F, 0.25F, tabletfx::Looper::kSafetyCeiling,
+        -tabletfx::Looper::kSafetyCeiling};
+    require(adopted_output == bounded_adopted_output,
+            "adopted samples should be sanitized in place before playback");
+    looper.stop();
+    require(looper.remove_saved_loop_file_layer(8U),
+            "the adopted host layer should be removable while stopped");
 }
 
 void test_mono_stereo_record_play_and_layout_guard() {
@@ -1652,6 +1793,135 @@ void report_single_play_budget_profile() {
               << measured_callbacks << '\n';
 }
 
+void report_saved_loop_file_layers_budget_profile() {
+    constexpr std::size_t channels = 2U;
+    constexpr std::size_t frames_per_callback = 128U;
+    constexpr std::size_t warmup_callbacks = 500U;
+    constexpr std::size_t measured_callbacks = 10'000U;
+    constexpr double sample_rate_hz = 48'000.0;
+    constexpr double callback_budget_ms =
+        1'000.0 * static_cast<double>(frames_per_callback) / sample_rate_hz;
+
+    tabletfx::Looper looper(static_cast<std::uint16_t>(channels));
+    const std::size_t base_memory = looper.memory_bytes();
+    std::vector<float> full_stereo_layer(
+        tabletfx::Looper::maximum_frames() * channels);
+    for (std::size_t frame = 0U;
+         frame < tabletfx::Looper::maximum_frames(); ++frame) {
+        const float sample = static_cast<float>(frame % 997U) / 997.0F;
+        full_stereo_layer[frame * channels] = sample;
+        full_stereo_layer[frame * channels + 1U] = -sample;
+    }
+    for (std::size_t slot = 1U;
+         slot <= tabletfx::Looper::kMaximumSavedLoopFileLayers; ++slot) {
+        require(looper.load_saved_loop_file_layer(
+                    slot, full_stereo_layer, static_cast<std::uint16_t>(channels),
+                    48000U),
+                "maximum saved-file CPU profile should stage four full-size layers");
+    }
+    require(looper.saved_loop_file_layer_count() ==
+                tabletfx::Looper::kMaximumSavedLoopFileLayers,
+            "maximum saved-file CPU profile should stage four layers");
+
+    std::array<float, frames_per_callback * channels> block{};
+    std::vector<double> baseline_ms;
+    std::vector<double> active_ms;
+    baseline_ms.reserve(measured_callbacks);
+    active_ms.reserve(measured_callbacks);
+    allocation_count.store(0U, std::memory_order_relaxed);
+    count_allocations.store(true, std::memory_order_release);
+    const auto measure_profile = [&](bool playing,
+                                     std::vector<double>& callback_ms) {
+        if (playing) {
+            require(looper.play(), "maximum saved-file profile should start");
+        } else {
+            looper.stop();
+        }
+        for (std::size_t callback = 0U;
+             callback < warmup_callbacks + measured_callbacks; ++callback) {
+            block.fill(0.0F);
+            const auto start = std::chrono::steady_clock::now();
+            looper.process(block, static_cast<std::uint16_t>(channels));
+            const auto end = std::chrono::steady_clock::now();
+            if (callback >= warmup_callbacks) {
+                callback_ms.push_back(std::chrono::duration<double,
+                    std::milli>(end - start).count());
+            }
+        }
+    };
+    measure_profile(false, baseline_ms);
+    measure_profile(true, active_ms);
+    count_allocations.store(false, std::memory_order_release);
+    require(allocation_count.load(std::memory_order_relaxed) == 0U,
+            "baseline and four full-size saved layers must not allocate in process()");
+
+    const auto percentile = [](std::vector<double>& callback_ms,
+                              double fraction) {
+        std::sort(callback_ms.begin(), callback_ms.end());
+        const auto index = static_cast<std::size_t>(
+            std::ceil(fraction * static_cast<double>(callback_ms.size())) - 1.0);
+        return callback_ms[std::min(index, callback_ms.size() - 1U)];
+    };
+    struct ProfileSummary {
+        double p50;
+        double p95;
+        double p99;
+        double p999;
+        double maximum;
+        std::size_t deadline_misses;
+    };
+    const auto summarize = [&](std::vector<double>& callback_ms) {
+        const double p50 = percentile(callback_ms, 0.50);
+        const double p95 = percentile(callback_ms, 0.95);
+        const double p99 = percentile(callback_ms, 0.99);
+        const double p999 = percentile(callback_ms, 0.999);
+        const double maximum = callback_ms.back();
+        const std::size_t deadline_misses = static_cast<std::size_t>(
+            std::count_if(callback_ms.begin(), callback_ms.end(),
+                          [callback_budget_ms](double duration) {
+                              return duration > callback_budget_ms;
+                          }));
+        return ProfileSummary{p50, p95, p99, p999, maximum,
+                              deadline_misses};
+    };
+    const ProfileSummary baseline = summarize(baseline_ms);
+    const ProfileSummary active = summarize(active_ms);
+    const auto budget_percent = [callback_budget_ms](double duration) {
+        return 100.0 * duration / callback_budget_ms;
+    };
+
+    std::cout << "Phrase Looper saved-file layer playback diagnostic"
+              << " layers=" << tabletfx::Looper::kMaximumSavedLoopFileLayers
+              << " frames_per_layer=" << tabletfx::Looper::maximum_frames()
+              << " base_memory_bytes=" << base_memory
+              << " active_memory_bytes=" << looper.memory_bytes()
+              << " added_layer_memory_bytes="
+              << looper.memory_bytes() - base_memory
+              << " callbacks=" << measured_callbacks
+              << " frames_per_callback=" << frames_per_callback
+              << " callback_budget_ms=" << std::fixed << std::setprecision(6)
+              << callback_budget_ms
+              << " baseline_budget_percent_p50/p95/p99/p99_9/max="
+              << budget_percent(baseline.p50) << '/'
+              << budget_percent(baseline.p95) << '/'
+              << budget_percent(baseline.p99) << '/'
+              << budget_percent(baseline.p999) << '/'
+              << budget_percent(baseline.maximum)
+              << " active_budget_percent_p50/p95/p99/p99_9/max="
+              << budget_percent(active.p50) << '/'
+              << budget_percent(active.p95) << '/'
+              << budget_percent(active.p99) << '/'
+              << budget_percent(active.p999) << '/'
+              << budget_percent(active.maximum)
+              << " p95_increment_percentage_points="
+              << budget_percent(active.p95 - baseline.p95)
+              << " deadline_misses_baseline=" << baseline.deadline_misses
+              << '/' << measured_callbacks
+              << " active=" << active.deadline_misses << '/'
+              << measured_callbacks << " allocations=0\n";
+    looper.stop();
+}
+
 }  // namespace
 
 void* operator new(std::size_t size) {
@@ -1679,6 +1949,7 @@ int main() {
     try {
         test_identity_bounds_and_constructor_validation();
         test_saved_loop_load_snapshot_and_state_guards();
+        test_saved_loop_file_layers_playback_limits_and_allocation_safety();
         test_mono_stereo_record_play_and_layout_guard();
         test_stereo_isolation_and_dry_passthrough();
         test_reverse_and_half_speed_interpolation();
@@ -1715,6 +1986,7 @@ int main() {
         test_quantized_auto_record_and_disable_cancels_pending_actions();
         test_quantized_process_does_not_allocate();
         report_single_play_budget_profile();
+        report_saved_loop_file_layers_budget_profile();
         report_recording_budget_profile(false);
         report_recording_budget_profile(true);
         std::cout << "All looper tests passed.\n";

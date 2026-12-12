@@ -1041,6 +1041,8 @@ const looperKeepPrefixButton = document.querySelector("#looper-keep-prefix");
 const looperSlotSelect = document.querySelector("#looper-slot-select");
 const looperSlotSaveButton = document.querySelector("#looper-slot-save");
 const looperSlotLoadButton = document.querySelector("#looper-slot-load");
+const looperLayerStageButton = document.querySelector("#looper-layer-stage");
+const looperLayerRemoveButton = document.querySelector("#looper-layer-remove");
 const looperSlotStatus = document.querySelector("#looper-slot-status");
 const looperReplaceFromPlayheadButton = document.querySelector(
   "#looper-replace-from-playhead",
@@ -1064,8 +1066,18 @@ function requestLooperSlotMessage(type, payload = {}, transfer = []) {
   return new Promise((resolve, reject) => {
     const timeout = window.setTimeout(() => {
       pendingLooperSlotRequests.delete(requestId);
+      if (type === "looper-layer-stage" && workletNode) {
+        try {
+          workletNode.port.postMessage({
+            type: "looper-layer-cancel",
+            requestId,
+          });
+        } catch {
+          // Preserve the timeout; disposal will free any pending WASM layer state.
+        }
+      }
       reject(new Error(`Timed out waiting for Phrase Looper ${type} request ${requestId}.`));
-    }, 5000);
+    }, type === "looper-layer-stage" ? 30000 : 5000);
     pendingLooperSlotRequests.set(requestId, { resolve, reject, timeout });
     try {
       workletNode.port.postMessage({ type, requestId, ...payload }, transfer);
@@ -1116,6 +1128,7 @@ async function loadPhraseLooperSlot(slot = Number(looperSlotSelect.value)) {
   if (!record || !(record.wav instanceof ArrayBuffer)) {
     throw new Error(`Phrase Looper slot ${slot} is empty.`);
   }
+  const storageBytes = record.wav.byteLength;
   const expected = {
     channels: Number(lastLooperStatusMessage?.channels) || 2,
     sampleRate: Number(lastLooperStatusMessage?.sampleRate) || audioContext?.sampleRate || 48000,
@@ -1150,9 +1163,90 @@ async function loadPhraseLooperSlot(slot = Number(looperSlotSelect.value)) {
     sampleRate: imported.sampleRate,
     memoryBytes: imported.effectMemoryBytes,
     hostCopyMs: imported.copyMs,
-    storageBytes: record.wav.byteLength,
+    storageBytes,
   };
 }
+
+async function stagePhraseLooperSlotLayer(slot = Number(looperSlotSelect.value)) {
+  looperSlotStatus.value = `Preparing layer ${slot}…`;
+  const record = await readPhraseLoopSlot(slot);
+  if (!record || !(record.wav instanceof ArrayBuffer)) {
+    throw new Error(`Phrase Looper slot ${slot} is empty.`);
+  }
+  const storageBytes = record.wav.byteLength;
+  const expected = {
+    channels: Number(lastLooperStatusMessage?.channels) || 2,
+    sampleRate: Number(lastLooperStatusMessage?.sampleRate) || audioContext?.sampleRate || 48000,
+    copySamples: false,
+  };
+  const decoded = decodePhraseLoopWav(record.wav, expected);
+  if (record.frames !== decoded.frames || record.channels !== decoded.channels ||
+      record.sampleRate !== decoded.sampleRate) {
+    throw new Error("Phrase Looper slot metadata does not match its WAV data.");
+  }
+  looperSlotStatus.value = `Staging slot ${slot} in bounded AudioWorklet chunks…`;
+  const stagingStartedAt = performance.now();
+  const imported = await requestLooperSlotMessage(
+    "looper-layer-stage",
+    {
+      slot,
+      wav: record.wav,
+      dataOffset: decoded.dataOffset,
+      sampleCount: decoded.sampleCount,
+      frames: decoded.frames,
+      channels: decoded.channels,
+      sampleRate: decoded.sampleRate,
+    },
+    [record.wav],
+  );
+  const stagingElapsedMs = performance.now() - stagingStartedAt;
+  lastLooperStatusMessage = {
+    ...lastLooperStatusMessage,
+    state: 0,
+    channels: imported.channels,
+    sampleRate: imported.sampleRate,
+    effectMemoryBytes: imported.effectMemoryBytes,
+    accepted: true,
+  };
+  looperSlotStatus.value =
+    `Staged slot ${slot} · ${imported.layerCount}/4 layers · ` +
+    `+${bytesLabel(imported.addedMemoryBytes)} DSP memory · ` +
+    `${imported.frames} frames · ${stagingElapsedMs.toFixed(0)} ms · ` +
+    `max chunk ${imported.maxChunkBudgetPercent.toFixed(2)}% callback budget ` +
+    `(${imported.copyTimerResolution})`;
+  return {
+    slot,
+    frames: imported.frames,
+    channels: imported.channels,
+    sampleRate: imported.sampleRate,
+    memoryBytes: imported.effectMemoryBytes,
+    addedMemoryBytes: imported.addedMemoryBytes,
+    transientSourceBytes: imported.transferredBytes,
+    stagingElapsedMs,
+    totalCopyMs: imported.totalCopyMs,
+    allocationMs: imported.allocationMs,
+    maxChunkSamples: imported.maxChunkSamples,
+    maxChunkCopyMs: imported.maxChunkCopyMs,
+    maxChunkBudgetPercent: imported.maxChunkBudgetPercent,
+    copyChunks: imported.copyChunks,
+    copyTimerResolution: imported.copyTimerResolution,
+    layerCount: imported.layerCount,
+    storageBytes,
+  };
+}
+
+async function removePhraseLooperSlotLayer(slot = Number(looperSlotSelect.value)) {
+  looperSlotStatus.value = `Removing layer from slot ${slot}…`;
+  const removed = await requestLooperSlotMessage("looper-layer-remove", { slot });
+  lastLooperStatusMessage = {
+    ...lastLooperStatusMessage,
+    effectMemoryBytes: removed.effectMemoryBytes,
+    accepted: true,
+  };
+  looperSlotStatus.value = `Removed slot ${slot} · ${removed.layerCount}/4 layers remain`;
+  return removed;
+}
+
 function stopLooperSpeedStatusPolling() {
   if (looperSpeedStatusPollTimer === null) return;
   window.clearTimeout(looperSpeedStatusPollTimer);
@@ -10741,7 +10835,9 @@ async function setupProcessor(testOptions = null) {
     } else if (message?.type === "tuner-reading") {
       renderTunerReading(message);
     } else if (message?.type === "looper-slot-exported" ||
-               message?.type === "looper-slot-imported") {
+               message?.type === "looper-slot-imported" ||
+               message?.type === "looper-layer-staged" ||
+               message?.type === "looper-layer-removed") {
       settleLooperSlotRequest(message);
     } else if (message?.type === "looper-status") {
       lastLooperStatusMessage = message;
@@ -11306,11 +11402,15 @@ looperKeepPrefixButton.addEventListener("click", sendLooperCut);
 for (const [button, action] of [
   [looperSlotSaveButton, savePhraseLooperSlot],
   [looperSlotLoadButton, loadPhraseLooperSlot],
+  [looperLayerStageButton, stagePhraseLooperSlotLayer],
+  [looperLayerRemoveButton, removePhraseLooperSlotLayer],
 ]) {
   button.addEventListener("click", async () => {
     button.disabled = true;
     looperSlotSaveButton.disabled = true;
     looperSlotLoadButton.disabled = true;
+    looperLayerStageButton.disabled = true;
+    looperLayerRemoveButton.disabled = true;
     try {
       await action();
     } catch (error) {
@@ -11318,6 +11418,8 @@ for (const [button, action] of [
     } finally {
       looperSlotSaveButton.disabled = false;
       looperSlotLoadButton.disabled = false;
+      looperLayerStageButton.disabled = false;
+      looperLayerRemoveButton.disabled = false;
       button.disabled = false;
     }
   });
@@ -17494,7 +17596,10 @@ async function runPhraseLooperEditBrowserSmokeTest() {
   let speedChangeWasPending = false;
   let phraseLoopSlotSaved = false;
   let phraseLoopMaximumSlotSaved = false;
+  const phraseLoopLayerSlotsWritten = [];
+  const phraseLoopLayerIds = [];
   let phraseLoopSlotRoundTrip = null;
+  let phraseLoopLayerStaging = null;
 
   const clickCommand = async (command, description) => {
     const expectedRequestId = looperStatusRequestSequence >= Number.MAX_SAFE_INTEGER
@@ -18140,7 +18245,7 @@ async function runPhraseLooperEditBrowserSmokeTest() {
       throw new Error("Phrase Looper could not clear before the maximum slot stress test.");
     }
     const maximumFrames = 192_000;
-    const maximumSamples = new Float32Array(maximumFrames * 2);
+    let maximumSamples = new Float32Array(maximumFrames * 2);
     const guitarLeft = decodedAudio.getChannelData(0);
     const guitarRight = decodedAudio.numberOfChannels > 1
       ? decodedAudio.getChannelData(1)
@@ -18149,7 +18254,7 @@ async function runPhraseLooperEditBrowserSmokeTest() {
       maximumSamples[frame * 2] = guitarLeft[frame % guitarLeft.length];
       maximumSamples[frame * 2 + 1] = guitarRight[frame % guitarRight.length];
     }
-    const maximumWav = encodePhraseLoopWav(
+    let maximumWav = encodePhraseLoopWav(
       maximumSamples, audioContext.sampleRate, 2,
     );
     phraseLoopMaximumSlotSaved = true;
@@ -18160,6 +18265,17 @@ async function runPhraseLooperEditBrowserSmokeTest() {
       sampleRate: audioContext.sampleRate,
       savedAt: new Date().toISOString(),
     });
+    phraseLoopLayerSlotsWritten.push(7);
+    await writePhraseLoopSlot(6, {
+      wav: maximumWav,
+      frames: maximumFrames,
+      channels: 2,
+      sampleRate: audioContext.sampleRate,
+      savedAt: new Date().toISOString(),
+    });
+    phraseLoopLayerSlotsWritten.push(6);
+    maximumSamples = null;
+    maximumWav = null;
     const maximumSlotLoad = await loadPhraseLooperSlot(7);
     if (maximumSlotLoad.frames !== maximumFrames ||
         maximumSlotLoad.memoryBytes !== effectMemoryBytes ||
@@ -18184,6 +18300,150 @@ async function runPhraseLooperEditBrowserSmokeTest() {
       throw new Error("Maximum Phrase Looper slot playback produced no measurable guitar audio.");
     }
     await clickCommand(3, "stop maximum slot playback");
+    const clearBeforeLayers = await clickCommand(6, "clear base loop before saved layers");
+    if (!clearBeforeLayers.accepted || clearBeforeLayers.frames !== 0) {
+      throw new Error("Phrase Looper could not clear the base loop before layer playback.");
+    }
+    looperSlotSelect.value = "7";
+    phraseLoopLayerIds.push(7);
+    const firstLayer = await stagePhraseLooperSlotLayer(7);
+    const expectedChunks = Math.ceil((maximumFrames * 2) / 1024);
+    const referenceCallbackBudgetMs = 128 * 1000 / audioContext.sampleRate;
+    if (firstLayer.layerCount !== 1 || firstLayer.copyChunks !== expectedChunks ||
+        firstLayer.transientSourceBytes !== 1_536_044 ||
+        firstLayer.maxChunkSamples !== 1024 ||
+        (firstLayer.copyTimerResolution === "high-resolution" &&
+         (firstLayer.maxChunkBudgetPercent >= 100 ||
+          firstLayer.allocationMs >= referenceCallbackBudgetMs))) {
+      throw new Error(`Maximum stereo layer did not use bounded transfer chunks: ${JSON.stringify(firstLayer)}.`);
+    }
+    const oneLayerMemoryBytes = firstLayer.memoryBytes;
+    const oneLayerPlay = await clickCommand(1, "play one staged saved-file layer");
+    if (!oneLayerPlay.accepted || oneLayerPlay.state !== 2) {
+      throw new Error("Phrase Looper Play did not start a layer-only transport.");
+    }
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    const oneLayerOutputRms = readOutputRms();
+    if (!Number.isFinite(oneLayerOutputRms) || oneLayerOutputRms <= 1e-5) {
+      throw new Error("A staged maximum-size local-guitar layer produced no output.");
+    }
+    await clickCommand(3, "stop one-layer playback");
+    looperSlotSelect.value = "6";
+    phraseLoopLayerIds.push(6);
+    const secondLayer = await stagePhraseLooperSlotLayer(6);
+    const twoLayerSampleBytes = 2 * maximumFrames * 2 * Float32Array.BYTES_PER_ELEMENT;
+    const twoLayerMetadataBytes = secondLayer.memoryBytes - effectMemoryBytes -
+      twoLayerSampleBytes;
+    if (secondLayer.layerCount !== 2 || secondLayer.copyChunks !== expectedChunks ||
+        secondLayer.transientSourceBytes !== 1_536_044 ||
+        (secondLayer.copyTimerResolution === "high-resolution" &&
+         (secondLayer.maxChunkBudgetPercent >= 100 ||
+          secondLayer.allocationMs >= referenceCallbackBudgetMs)) ||
+        twoLayerMetadataBytes < 0 || twoLayerMetadataBytes > 1024) {
+      throw new Error(`Two maximum stereo layers exceeded the expected bounded working set: ${JSON.stringify(secondLayer)}.`);
+    }
+    const twoLayerPlay = await clickCommand(1, "play two simultaneous saved-file layers");
+    if (!twoLayerPlay.accepted || twoLayerPlay.state !== 2) {
+      throw new Error("Phrase Looper Play did not restart both staged layers together.");
+    }
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    const twoLayerOutputRms = readOutputRms();
+    const layerMixRatio = twoLayerOutputRms / oneLayerOutputRms;
+    if (!Number.isFinite(layerMixRatio) ||
+        Math.abs(layerMixRatio - Math.SQRT2) > 0.18) {
+      throw new Error(`Two identical staged layers should have equal-power-normalized RMS near √2 times one layer; observed ${layerMixRatio}.`);
+    }
+    await clickCommand(3, "stop two-layer playback");
+    const smallLayerSamples = new Float32Array(64);
+    for (let index = 0; index < smallLayerSamples.length; index += 1) {
+      smallLayerSamples[index] = Math.sin(index * 0.13) * 0.1;
+    }
+    const smallLayerWav = encodePhraseLoopWav(
+      smallLayerSamples, audioContext.sampleRate, 2,
+    );
+    for (const slot of [5, 4, 3]) {
+      await writePhraseLoopSlot(slot, {
+        wav: smallLayerWav,
+        frames: smallLayerSamples.length / 2,
+        channels: 2,
+        sampleRate: audioContext.sampleRate,
+        savedAt: new Date().toISOString(),
+      });
+      phraseLoopLayerSlotsWritten.push(slot);
+    }
+    looperSlotSelect.value = "5";
+    phraseLoopLayerIds.push(5);
+    const thirdLayer = await stagePhraseLooperSlotLayer(5);
+    looperSlotSelect.value = "4";
+    phraseLoopLayerIds.push(4);
+    const fourthLayer = await stagePhraseLooperSlotLayer(4);
+    let fifthLayerRejected = false;
+    looperSlotSelect.value = "3";
+    try {
+      await stagePhraseLooperSlotLayer(3);
+    } catch (error) {
+      fifthLayerRejected = /four layer positions/.test(String(error));
+    }
+    if (!fifthLayerRejected || fourthLayer.layerCount !== 4 ||
+        thirdLayer.layerCount !== 3) {
+      throw new Error("Browser staging must accept four layers and reject a fifth without changing the count.");
+    }
+    for (const slot of phraseLoopLayerIds) {
+      looperSlotSelect.value = String(slot);
+      await removePhraseLooperSlotLayer(slot);
+    }
+    phraseLoopLayerIds.length = 0;
+    const afterRemovalMemoryBytes = Number(lastLooperStatusMessage?.effectMemoryBytes) || 0;
+    if (afterRemovalMemoryBytes >= oneLayerMemoryBytes) {
+      throw new Error("Removing staged layers did not release their sample buffers.");
+    }
+    phraseLoopLayerStaging = {
+      maxFrames: maximumFrames,
+      channels: 2,
+      maxSlotWavBytes: firstLayer.transientSourceBytes,
+      samplesPerCallback: 1024,
+      expectedChunksPerMaxLayer: expectedChunks,
+      firstLayer: {
+        chunks: firstLayer.copyChunks,
+        maxChunkSamples: firstLayer.maxChunkSamples,
+        totalCopyMs: firstLayer.totalCopyMs,
+        stagingElapsedMs: firstLayer.stagingElapsedMs,
+        maxChunkCopyMs: firstLayer.maxChunkCopyMs,
+        maxChunkBudgetPercent: firstLayer.maxChunkBudgetPercent,
+        copyTimerResolution: firstLayer.copyTimerResolution,
+        allocationMs: firstLayer.allocationMs,
+        transientSourceBytes: firstLayer.transientSourceBytes,
+        addedMemoryBytes: firstLayer.addedMemoryBytes,
+        effectMemoryBytes: firstLayer.memoryBytes,
+      },
+      secondLayer: {
+        chunks: secondLayer.copyChunks,
+        maxChunkSamples: secondLayer.maxChunkSamples,
+        totalCopyMs: secondLayer.totalCopyMs,
+        stagingElapsedMs: secondLayer.stagingElapsedMs,
+        maxChunkCopyMs: secondLayer.maxChunkCopyMs,
+        maxChunkBudgetPercent: secondLayer.maxChunkBudgetPercent,
+        copyTimerResolution: secondLayer.copyTimerResolution,
+        allocationMs: secondLayer.allocationMs,
+        transientSourceBytes: secondLayer.transientSourceBytes,
+        addedMemoryBytes: secondLayer.addedMemoryBytes,
+        effectMemoryBytes: secondLayer.memoryBytes,
+      },
+      sampleBytesForTwoMaxStereoLayers: twoLayerSampleBytes,
+      metadataBytesForTwoMaxStereoLayers: twoLayerMetadataBytes,
+      oneLayerOutputRms,
+      twoLayerOutputRms,
+      equalPowerMixRatio: layerMixRatio,
+      acceptedLayerCount: fourthLayer.layerCount,
+      fifthLayerRejected,
+      afterRemovalMemoryBytes,
+    };
+    for (const slot of phraseLoopLayerSlotsWritten) {
+      await deletePhraseLoopSlot(slot);
+    }
+    phraseLoopLayerSlotsWritten.length = 0;
+    phraseLoopMaximumSlotSaved = false;
+    looperSlotSelect.value = "7";
     phraseLoopSlotRoundTrip.maximumCapacity = {
       frames: maximumFrames,
       channels: 2,
@@ -18194,11 +18454,9 @@ async function runPhraseLooperEditBrowserSmokeTest() {
       copyTimerResolution: timerResolution,
       localGuitarPlayOutputRms: maximumSlotOutputRms,
     };
-    await deletePhraseLoopSlot(7);
-    phraseLoopMaximumSlotSaved = false;
 
     const cleared = await clickCommand(6, "clear stored loop");
-    if (!cleared.accepted || cleared.frames !== 0) {
+    if (cleared.state !== 0 || cleared.frames !== 0) {
       throw new Error("Phrase Looper test cleanup failed to clear its captured loop.");
     }
     loopCleared = true;
@@ -18227,6 +18485,7 @@ async function runPhraseLooperEditBrowserSmokeTest() {
       cyclicPlayStateAfterTwoPasses: cyclicPlayStatus.state,
       effectMemoryBytes,
       savedLoopSlot: phraseLoopSlotRoundTrip,
+      savedLoopLayerStaging: phraseLoopLayerStaging,
       speedChangeWasPending,
       speedChangeWaitMs,
       playOutputRms: outputRms,
@@ -18239,6 +18498,20 @@ async function runPhraseLooperEditBrowserSmokeTest() {
   } finally {
     stopSource(false);
     if (workletNode && !loopCleared) sendLooperCommand(6);
+    if (phraseLoopLayerIds.length > 0) {
+      try {
+        await clickCommand(3, "stop staged-layer test cleanup");
+      } catch {
+        // Preserve the original test failure and attempt the exact staged-slot cleanup below.
+      }
+      for (const slot of phraseLoopLayerIds) {
+        try {
+          await requestLooperSlotMessage("looper-layer-remove", { slot });
+        } catch {
+          // Preserve the original test failure; the in-memory chain is discarded by test teardown.
+        }
+      }
+    }
     if (analyser) {
       try { workletNode?.disconnect(analyser); } catch { /* test cleanup */ }
     }
@@ -18271,6 +18544,13 @@ async function runPhraseLooperEditBrowserSmokeTest() {
     if (phraseLoopMaximumSlotSaved) {
       try {
         await deletePhraseLoopSlot(7);
+      } catch {
+        // A self-test profile is disposable; report the original test failure.
+      }
+    }
+    for (const slot of phraseLoopLayerSlotsWritten) {
+      try {
+        await deletePhraseLoopSlot(slot);
       } catch {
         // A self-test profile is disposable; report the original test failure.
       }
