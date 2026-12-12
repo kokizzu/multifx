@@ -25,6 +25,13 @@ apply-prime-looper-speed-quantization-ledger:
 research-verify:
 	$(PYTHON) scripts/validate_research_state.py
 
+.PHONY: plan-six-model-source-reconciliation apply-six-model-source-reconciliation
+plan-six-model-source-reconciliation:
+	$(PYTHON) scripts/record_six_model_source_reconciliation.py plan
+
+apply-six-model-source-reconciliation:
+	$(PYTHON) scripts/record_six_model_source_reconciliation.py apply
+
 .PHONY: plan-plate-low-damp-checkpoint apply-plate-low-damp-checkpoint
 plan-plate-low-damp-checkpoint:
 	$(PYTHON) scripts/record_plate_low_damp_checkpoint.py plan

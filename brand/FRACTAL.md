@@ -109,6 +109,12 @@ TabletFX implements the Mix-page controls on the existing Four-band Resonator at
 
 The Windows live host now exposes this existing project bypass control with startup options `--four-band-resonator-enabled on|off` and `--four-band-resonator-bypass-mode thru|mute`. It defaults to enabled with THRU selected. Native WASAPI-processor tests exercise both bypass outputs; the MinGW cross-build compiles the Windows CLI. Physical Windows endpoint playback was not run. A local Linux Release callback sample at 48 kHz stereo/128 frames measured active/THRU/MUTE p95 at 0.5329/0.0184/0.0188% of the 2.667 ms budget. The effect owns 31,184 B and the wrapper object is 5,048 B in this build; the bypass option adds no audio buffer or fixed latency. This is not Fractal device parity or Windows-device performance.
 
+## FM9-family Delay block time ceiling (2026-12-12)
+
+The November 2026 [Fractal Audio Blocks Guide](https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=4), printed p. 3, describes the Delay block as offering up to 16 seconds and lists two FM9 Delay instances in its product comparison. The guide's introduction names FM9, but Fractal's [FM9 Downloads page](https://www.fractalaudio.com/fm9-downloads/) describes its recommended Blocks Guide as covering Axe-Fx III/FM3 and lists firmware v12.0 for FM9 Original/Turbo, without naming Mark II Turbo separately. The general block maximum does not establish that every Delay type or a particular firmware exposes the same range. Exact FM9 Mark II Turbo applicability and installed firmware remain unknown.
+
+TabletFX's standard project Delay at picker ID 21 currently offers up to 2,000 ms. A project-authored 16,000 ms ceiling is a concrete comparison gap; it would not claim Fractal algorithm, control, DSP, or sound parity. At 48 kHz stereo, a 16-second float ring is approximately 6.14 MB total, about 5.38 MB more than the current two-second ring, before object overhead. This is an estimate; no code, memory benchmark, or target-device test has yet validated the larger setting.
+
 ## FM9 Mark II Turbo
 
 ### Lower-octave ambience and Reverb pitch voices (REV-10, 2026-12-08)

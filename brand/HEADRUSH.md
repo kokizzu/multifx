@@ -458,13 +458,18 @@ The Prime v5.0.0 guide's one-C-Verb-per-rig limit applies to Prime; it does not
 establish a matching TabletFX chain limit. TabletFX accepts mono or stereo WAV
 IRs only, not AIF/OPUS or arbitrary multichannel files, and uses independent
 left/right kernels rather than cross-channel matrix convolution. Its 480,000-
-frame ceiling is 10 seconds at 48 kHz, but its 1,024-frame partitions add
-21.33 ms of fixed algorithmic latency at that rate. The maximum-length stereo
-processor measured 79.43% p95 and 108.17% p99.9 of a 2.667 ms callback on a
-Ryzen 9 5950X, so glitch-free real-time playback is unverified. Prime's guide
-only says CPU use varies with IR length; it gives no comparable latency or CPU
-measurement. TabletFX has no Prime factory IR assets or cross-rig spillover,
-and makes no HeadRush DSP, algorithm, or sound-parity claim.
+frame ceiling is 10 seconds at 48 kHz. An earlier project prototype used
+1,024-frame partitions, adding 21.33 ms of algorithmic latency, and its
+79.43% p95 / 108.17% p99.9 callback measurements are historical. The current
+nonuniform overlap-add engine uses a direct 128-frame head, 128-frame middle
+partitions, and 4,096-frame tail partitions; measured fixed algorithmic latency
+is 0 frames. The latest maximum-length stereo run on a Ryzen 9 5950X measured
+4.7405% p50 / 13.1122% p95 / 59.1417% p99 / 80.4326% p99.9 / 90.7184% maximum
+of a 2.667 ms callback. That recorded maximum was below one callback budget in
+the tested run; glitch-free target-device playback is not guaranteed. Prime's
+guide only says CPU use varies with IR length; it gives no comparable latency
+or CPU measurement. TabletFX has no Prime factory IR assets or cross-rig
+spillover, and makes no HeadRush DSP, algorithm, or sound-parity claim.
 
 Sources:
 

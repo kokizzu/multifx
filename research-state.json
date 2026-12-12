@@ -4,68 +4,91 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "b7f62515c4c6239a7120c0d53d068f3c42db29eb",
+  "previous_checkpoint_commit": "174635e9fc86eca3fc6b4705a6be9a80e46a3324",
   "latest_audit": {
-    "name": "Fractal FM9-family Multiband Compressor per-band External Right detector — project-authored",
+    "name": "Six-model flagship comparison source reconciliation",
     "date": "2026-12-12",
-    "device": "Fractal FM9 family MBC control reference; exact Mark II Turbo applicability and installed firmware are unknown. Line 6 Stadium documentation is category-level Dynamics Sidechain context only; no hardware routing is inferred.",
-    "feature": "Optional project-authored per-band synchronized External Right detector for existing Dynamics Multiband Compressor ID 45/display 46. Block Input remains default; effect membership and active model count are unchanged. Peak Limiter ID 95 remains program-driven.",
-    "category": "Dynamics",
-    "picker_index": 45,
-    "display_number": 46,
-    "documented_controls": "The November 2026 Fractal Audio Blocks Guide, printed p. 60, documents a three-band MBC, per-band Peak/RMS detector choices, and crossover/slope controls but no external detector source or hardware routing for this model. Fractal's common Dynamics sidechain-source examples are not published in the MBC section. The live Line 6 Stadium Effects manual lists a category-level Dynamics Sidechain concept, defaults it Off, and provides source examples, but does not establish a route for this project MBC. Exact FM9 Mark II Turbo applicability and installed firmware remain unknown.",
-    "project_controls": "A synchronized stereo input uses Left as program and Right only as the external key. The Right signal is split using the same low/mid/high crossover settings and slope, and each matching key band drives that band’s existing Peak or RMS detector. The key never enters the output. Block Input remains default; mono browser capture disables/falls back from External Right. The detector crossover states add 512 B of fixed native state per MBC instance even when Block Input is selected; no new audio buffer, callback allocation, or fixed algorithmic latency is added. This route does not select a manufacturer hardware bus or claim Line 6/Fractal parity.",
+    "device": "Selected AXOM MAX, Tone Master Pro, Helix Stadium XL, FM9 Mark II Turbo, HeadRush Prime, and XR1 source gaps.",
+    "feature": "Reconcile documented model-level evidence with existing project roles; record the next implementation candidate without changing effect membership.",
+    "category": "Research",
+    "picker_index": null,
+    "display_number": null,
+    "documented_controls": "AXOM V1.7.4 documents 2x9 chains and a CPU display but no model-level control tables; Fender's current listed v1.8.87 notes only correct Virtual Capo while its v1.7 article names three polyphonic guitar synths without tracking or parameter details; Stadium's current catalogue lists Hard Gate Mono/Stereo and its v1.4 Rev D manual has category-level Sidechain except Feedbacker but no gate-specific table; the November 2026 Fractal Blocks Guide's product comparison lists a general FM9 Delay ceiling of 16 seconds while exact Mark II Turbo applicability conflicts with Downloads metadata; Prime v5.0.0 C-Verb docs list WAV/AIF/OPUS, first-two-channel multichannel handling, and a 10-second maximum with no numeric filter settings; XR1 V1.1.0/FAQ document eight saved Loop Files and up to four minutes per loop, but not the file format or channel configuration.",
+    "project_controls": "Select a project-authored 16,000 ms maximum for existing Standard Delay ID 21, keeping its 350 ms default and picker membership. At 48 kHz stereo the estimated ring grows from 768,008 B to 6,144,008 B (+5,376,000 B) before object overhead. This estimate requires automated measurement.",
+    "qualification": "This is a selected-gap comparison update, not a fresh complete catalogue audit of the six brands. Current listed firmware and installed hardware firmware are distinct; vendor behavior is not inferred from related project processors. Fractal's general Delay-block limit does not establish every algorithm's range or exact Mark II Turbo applicability.",
+    "status": "Selected source reconciliation is complete and published with the comparison, canonical Fractal record, effects matrix, and implementation checklist. The Standard Delay extension is pending implementation and automated validation.",
     "verification": {
-      "native": "`make -s test-multiband-compressor` passes low/mid/high frequency-key selection, nonmatching-band isolation, stereo-linked output gain, key non-leakage, malformed-layout state preservation, finite-output, and zero-process-allocation tests.",
-      "browser": "`make -s web-test-multiband-compressor` passes in HeadlessChrome 151 using the existing local Guitar-TECHS stereo DI through the categorized Dynamics picker and normal Play/capture path. ID 45/display 46 reports active-key Left RMS 0.0005861 and silent-key 0.0045797; mono disables External Right, no audio buffer is added, and chain memory is 89,517,116 B for both captures. Active effect state is 2,244 B.",
-      "windows": "The focused portable WASAPI processor test passes CLI source parsing and rejection, stereo-only route selection, mono-capture rejection, shared-DSP parity, and zero callback allocations. It reports 2,248 B effect state, 7,048 B processor object, and reuses 512 B detector scratch. Physical Windows endpoint playback remains untested.",
-      "windows_cross_build": "`make -s windows-cross-build` passes the configured MinGW build, including the live WASAPI host, portable processor, offline renderer, and MBC benchmark.",
-      "performance": "AMD Ryzen 9 5950X Linux Release, 48 kHz stereo/128 frames (2.666667 ms deadline), 3,000 warm-up and 20,000 measured callbacks/profile. The later of two paired runs measured Block Input/External Right p50/p95/p99/p99.9/max at 0.3312/0.5606/0.6435/0.9109/15.2682% and 0.6045/0.9510/1.1246/1.5188/4.1420% in Manual mode; 0.6563/0.9611/1.1532/1.7614/6.2934% and 0.9968/1.4959/1.9936/3.4711/12.3648% in Auto transient mode. All four profiles had zero deadline misses and process allocations. A first same-day paired run measured manual Block/External p95 1.0969/1.3905% and Auto Block/External 1.3369/2.0003%; the spread and maxima include shared-host scheduling variation. These are not target-device CPU estimates.",
-      "memory_latency": "Native effect state is 2,248 B (+512 B versus the prior 1,736 B MBC implementation); active browser/WASM effect state is 2,244 B (+512 B versus prior). The extra crossover states are fixed per instance, not route-allocated. No extra audio buffers, process allocations, or fixed algorithmic latency are added. Browser whole-chain memory is 89,517,116 B; Windows reuses its existing 512 B detector scratch. These host/whole-chain values are not additional per-effect state.",
-      "documentation": "`EFFECTS_MATRIX.md`, `FLAGSHIP_EFFECT_COMPARISON.md`, `LATENCY_AND_QUALITY.md`, and `IMPLEMENTATION_CHECKLIST.md` record the project-only route, source limits, resource use, and manual checks. `make -s test-docs` passes with 330 source requirements/353 tracked rows; full `make -s test` passes docs, 13 fixture checks, 6 descriptor checks, Chrome startup, and 177/177 CTests. `make -s research-verify`, JSON validation, and `git diff --check` are run with the ledger follow-up."
+      "documentation": "make -s test-docs, make -s research-verify, jq empty research-state.json, and git diff --check pass.",
+      "scope": "Existing effect membership and the 19-item next_research queue are preserved; no GitHub workflow files are changed."
     },
     "remaining": [
-      "The checked Fractal MBC guide does not specify an external detector source or routing; no vendor route is claimed.",
-      "Exact FM9 Mark II Turbo applicability and installed hardware firmware remain unknown.",
-      "Human listening, physical Windows endpoint playback, and sustained Android/Linux/Windows target-device timing remain manual."
-    ],
-    "official_sources": [
-      {
-        "title": "Fractal Audio Systems Blocks Guide",
-        "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
-        "revision": "November 2026, printed p. 60; MBC control roles and spans only, without model-specific external detector source/routing or separate Mark II Turbo firmware applicability."
-      },
-      {
-        "title": "FM9 downloads",
-        "url": "https://www.fractalaudio.com/fm9-downloads/",
-        "revision": "v12.0 notes list FM9 Original/Turbo; separate Mark II Turbo applicability and installed device firmware remain unknown."
-      },
-      {
-        "title": "Helix Stadium Effects manual",
-        "url": "https://manuals.line6.com/en/helix-stadium/live/effect-blocks",
-        "revision": "Live selector checked 2026-12-12; category-level Dynamics Sidechain context only, not an MBC-specific route or manufacturer bus mapping."
-      }
+      "Implement and automate the project-authored 16,000 ms Standard Delay ceiling with measured CPU, memory, latency, and allocation results.",
+      "Verify browser/WASM Play on the existing local prerecorded Guitar-TECHS DI and the Windows path.",
+      "Manual listening, exact FM9 Mark II Turbo/installed-firmware applicability, physical Windows playback, and sustained Android/Linux/Windows device timing remain open.",
+      "Other manufacturer-specific unknowns, including XR1 Loop File storage and Prime C-Verb formats, remain separate work items."
     ],
     "official_source": {
       "urls": [
+        "https://cdn.rockboard.de/nos/data/erp/Artikell_PDF/Manual_PDF/Melofty/EN/MEL_AXOM_MAX_Manual_EN.pdf",
+        "https://apps.apple.com/de/app/melofty/id6762972347?platform=ipad",
+        "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates",
+        "https://www.fender.com/articles/parts-and-accessories/tone-master-pros-latest-firmware-update-is-one",
+        "https://line6.com/helix-stadium-models/",
+        "https://manuals.line6.com/en/helix-stadium/live/effect-blocks",
         "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
         "https://www.fractalaudio.com/fm9-downloads/",
-        "https://manuals.line6.com/en/helix-stadium/live/effect-blocks"
+        "https://cdn.inmusicbrands.com/Software/SGEE/5/HeadRush%20Prime%20-%20User%20Guide%20-%20v5.0.0.pdf",
+        "https://cdn.inmusicbrands.com/Software/SGEE/52/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.2.0.pdf",
+        "https://wiki.xrecer.com/docs/looper/index.html",
+        "https://www.xrecer.com/pages/faq"
       ]
     },
+    "official_sources": [
+      {
+        "title": "AXOM MAX User Manual",
+        "revision": "V1.7.4, dated 2026-08-31; exact model inventory/control tables are absent."
+      },
+      {
+        "title": "Tone Master Pro firmware and Pro Control updates",
+        "revision": "v1.8.87 dated 2026-11-23; checked 2026-12-12; installed firmware unknown."
+      },
+      {
+        "title": "Helix Stadium model catalogue and Effects manual",
+        "revision": "Catalogue checked 2026-12-12; manual selector v1.4 Rev D; device firmware v1.4.2 dated 2026-10-27; installed firmware unknown."
+      },
+      {
+        "title": "Fractal Audio Blocks Guide and FM9 Downloads",
+        "revision": "Guide cover November 2026, printed p. 3 Delay comparison; firmware v12.0 dated 2026-07-07 for FM9 Original/Turbo; exact Mark II Turbo applicability unknown."
+      },
+      {
+        "title": "HeadRush Prime User Guide and v5.2.0 notes",
+        "revision": "C-Verb parameters from v5.0.0 §4.4.2 printed p. 25; current listed update v5.2.0 (October 2026); installed firmware unknown."
+      },
+      {
+        "title": "XRecer XR1 Looper manual and FAQ",
+        "revision": "User Manual V1.1.0 (November 2026); FAQ states up to four minutes and eight Loop Files; installed firmware unknown."
+      }
+    ],
     "source_urls": [
+      "https://cdn.rockboard.de/nos/data/erp/Artikell_PDF/Manual_PDF/Melofty/EN/MEL_AXOM_MAX_Manual_EN.pdf",
+      "https://apps.apple.com/de/app/melofty/id6762972347?platform=ipad",
+      "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates",
+      "https://www.fender.com/articles/parts-and-accessories/tone-master-pros-latest-firmware-update-is-one",
+      "https://line6.com/helix-stadium-models/",
+      "https://manuals.line6.com/en/helix-stadium/live/effect-blocks",
       "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
       "https://www.fractalaudio.com/fm9-downloads/",
-      "https://manuals.line6.com/en/helix-stadium/live/effect-blocks"
-    ],
-    "qualification": "The project-added synchronized stereo External Right input is not a manufacturer hardware-bus mapping. The source manuals do not establish this route, its project parameter values, its DSP, or sound. Fractal MBC settings and Line 6 Sidechain are not copied; active model count and effect membership are unchanged.",
-    "status": "Implementation/docs commit b7f62515c4c6239a7120c0d53d068f3c42db29eb is verified on upstream main. Focused native and Windows processor tests, local prerecorded-guitar HeadlessChrome Play/capture, the MinGW Windows cross-build, isolated benchmark, and full `make -s test` pass (177/177 CTests, 13 fixture checks, 6 effect-descriptor checks, Chrome startup, and docs). The route remains project-authored and does not claim hardware bus, Fractal, or Line 6 algorithm/control/sound parity. Manual listening, physical Windows playback, installed hardware firmware, and sustained Android/Linux/Windows timing remain open."
+      "https://cdn.inmusicbrands.com/Software/SGEE/5/HeadRush%20Prime%20-%20User%20Guide%20-%20v5.0.0.pdf",
+      "https://cdn.inmusicbrands.com/Software/SGEE/52/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.2.0.pdf",
+      "https://wiki.xrecer.com/docs/looper/index.html",
+      "https://www.xrecer.com/pages/faq"
+    ]
   },
   "continuation_cursor": {
     "task": "Flagship effects implementation and capability audit",
-    "next_device": "Six-model flagship effect coverage",
-    "next_feature": "Reconcile the six-model flagship comparison and EFFECTS_MATRIX.md by effect category against exact-model manufacturer documentation; choose the next source-backed, non-manual control or effect gap for implementation. Preserve current model membership and independent expression-volume, footswitch-display, general-research, and manual-check queues.",
-    "qualification": "Do not infer vendor settings, DSP, source routing, latency, or sound parity. Preserve exact model/firmware unknowns and independent expression-volume, footswitch-display, general-research, and manual-check queues."
+    "next_device": "Fractal FM9 Mark II Turbo",
+    "next_feature": "Implement a project-authored maximum delay of 16,000 ms on existing Standard Delay ID 21, retaining its 350 ms default and picker membership. Measure ring memory, callback-budget CPU share, latency, and allocations at the current and extended capacities; verify native, prerecorded-guitar browser/WASM, and Windows paths.",
+    "qualification": "The November 2026 Blocks Guide gives a general FM9-family Delay-block maximum of 16 seconds; exact Mark II Turbo applicability and installed firmware remain unknown, and the limit is not established for every Delay algorithm. Treat the project extension as project-authored, not vendor settings, DSP, or sound parity. Preserve the independent expression-volume, footswitch-display, general-research, and manual-check queues."
   },
   "completed_checkpoints": [
     {
@@ -7037,23 +7060,102 @@
         ]
       },
       "qualification": "Project-authored filters on existing Phrase Looper ID 60. Do not transfer the project ranges, defaults, one-pole topology, wet-loop placement, memory, latency, CPU, or audio response to XR1. Manual revision is not installed-firmware evidence; Simple Looper applicability and product settings/DSP/sound parity remain unknown. No effect row or active model count changes."
+    },
+    {
+      "name": "Six-model flagship comparison source reconciliation",
+      "date": "2026-12-12",
+      "device": "Selected AXOM MAX, Tone Master Pro, Helix Stadium XL, FM9 Mark II Turbo, HeadRush Prime, and XR1 source gaps.",
+      "feature": "Reconcile documented model-level evidence with existing project roles; record the next implementation candidate without changing effect membership.",
+      "category": "Research",
+      "picker_index": null,
+      "display_number": null,
+      "documented_controls": "AXOM V1.7.4 documents 2x9 chains and a CPU display but no model-level control tables; Fender's current listed v1.8.87 notes only correct Virtual Capo while its v1.7 article names three polyphonic guitar synths without tracking or parameter details; Stadium's current catalogue lists Hard Gate Mono/Stereo and its v1.4 Rev D manual has category-level Sidechain except Feedbacker but no gate-specific table; the November 2026 Fractal Blocks Guide's product comparison lists a general FM9 Delay ceiling of 16 seconds while exact Mark II Turbo applicability conflicts with Downloads metadata; Prime v5.0.0 C-Verb docs list WAV/AIF/OPUS, first-two-channel multichannel handling, and a 10-second maximum with no numeric filter settings; XR1 V1.1.0/FAQ document eight saved Loop Files and up to four minutes per loop, but not the file format or channel configuration.",
+      "project_controls": "Select a project-authored 16,000 ms maximum for existing Standard Delay ID 21, keeping its 350 ms default and picker membership. At 48 kHz stereo the estimated ring grows from 768,008 B to 6,144,008 B (+5,376,000 B) before object overhead. This estimate requires automated measurement.",
+      "qualification": "This is a selected-gap comparison update, not a fresh complete catalogue audit of the six brands. Current listed firmware and installed hardware firmware are distinct; vendor behavior is not inferred from related project processors. Fractal's general Delay-block limit does not establish every algorithm's range or exact Mark II Turbo applicability.",
+      "status": "Selected source reconciliation is complete and published with the comparison, canonical Fractal record, effects matrix, and implementation checklist. The Standard Delay extension is pending implementation and automated validation.",
+      "verification": {
+        "documentation": "make -s test-docs, make -s research-verify, jq empty research-state.json, and git diff --check pass.",
+        "scope": "Existing effect membership and the 19-item next_research queue are preserved; no GitHub workflow files are changed."
+      },
+      "remaining": [
+        "Implement and automate the project-authored 16,000 ms Standard Delay ceiling with measured CPU, memory, latency, and allocation results.",
+        "Verify browser/WASM Play on the existing local prerecorded Guitar-TECHS DI and the Windows path.",
+        "Manual listening, exact FM9 Mark II Turbo/installed-firmware applicability, physical Windows playback, and sustained Android/Linux/Windows device timing remain open.",
+        "Other manufacturer-specific unknowns, including XR1 Loop File storage and Prime C-Verb formats, remain separate work items."
+      ],
+      "official_source": {
+        "urls": [
+          "https://cdn.rockboard.de/nos/data/erp/Artikell_PDF/Manual_PDF/Melofty/EN/MEL_AXOM_MAX_Manual_EN.pdf",
+          "https://apps.apple.com/de/app/melofty/id6762972347?platform=ipad",
+          "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates",
+          "https://www.fender.com/articles/parts-and-accessories/tone-master-pros-latest-firmware-update-is-one",
+          "https://line6.com/helix-stadium-models/",
+          "https://manuals.line6.com/en/helix-stadium/live/effect-blocks",
+          "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
+          "https://www.fractalaudio.com/fm9-downloads/",
+          "https://cdn.inmusicbrands.com/Software/SGEE/5/HeadRush%20Prime%20-%20User%20Guide%20-%20v5.0.0.pdf",
+          "https://cdn.inmusicbrands.com/Software/SGEE/52/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.2.0.pdf",
+          "https://wiki.xrecer.com/docs/looper/index.html",
+          "https://www.xrecer.com/pages/faq"
+        ]
+      },
+      "official_sources": [
+        {
+          "title": "AXOM MAX User Manual",
+          "revision": "V1.7.4, dated 2026-08-31; exact model inventory/control tables are absent."
+        },
+        {
+          "title": "Tone Master Pro firmware and Pro Control updates",
+          "revision": "v1.8.87 dated 2026-11-23; checked 2026-12-12; installed firmware unknown."
+        },
+        {
+          "title": "Helix Stadium model catalogue and Effects manual",
+          "revision": "Catalogue checked 2026-12-12; manual selector v1.4 Rev D; device firmware v1.4.2 dated 2026-10-27; installed firmware unknown."
+        },
+        {
+          "title": "Fractal Audio Blocks Guide and FM9 Downloads",
+          "revision": "Guide cover November 2026, printed p. 3 Delay comparison; firmware v12.0 dated 2026-07-07 for FM9 Original/Turbo; exact Mark II Turbo applicability unknown."
+        },
+        {
+          "title": "HeadRush Prime User Guide and v5.2.0 notes",
+          "revision": "C-Verb parameters from v5.0.0 §4.4.2 printed p. 25; current listed update v5.2.0 (October 2026); installed firmware unknown."
+        },
+        {
+          "title": "XRecer XR1 Looper manual and FAQ",
+          "revision": "User Manual V1.1.0 (November 2026); FAQ states up to four minutes and eight Loop Files; installed firmware unknown."
+        }
+      ],
+      "source_urls": [
+        "https://cdn.rockboard.de/nos/data/erp/Artikell_PDF/Manual_PDF/Melofty/EN/MEL_AXOM_MAX_Manual_EN.pdf",
+        "https://apps.apple.com/de/app/melofty/id6762972347?platform=ipad",
+        "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates",
+        "https://www.fender.com/articles/parts-and-accessories/tone-master-pros-latest-firmware-update-is-one",
+        "https://line6.com/helix-stadium-models/",
+        "https://manuals.line6.com/en/helix-stadium/live/effect-blocks",
+        "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
+        "https://www.fractalaudio.com/fm9-downloads/",
+        "https://cdn.inmusicbrands.com/Software/SGEE/5/HeadRush%20Prime%20-%20User%20Guide%20-%20v5.0.0.pdf",
+        "https://cdn.inmusicbrands.com/Software/SGEE/52/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.2.0.pdf",
+        "https://wiki.xrecer.com/docs/looper/index.html",
+        "https://www.xrecer.com/pages/faq"
+      ]
     }
   ],
   "previous_checkpoint": {
-    "name": "Line 6 Helix Stadium XL FET Compressor synchronized detector route — project-authored FET Compressor sidechain",
-    "date": "2026-12-12",
-    "category": "Dynamics",
-    "picker_index": 24,
-    "display_number": 25,
-    "status": "Implementation and documentation commit 466bb25a9db99fc6f6f58d1a863d672df40976cc is verified on origin/main at zero ahead/behind. Focused native and portable Windows tests, HeadlessChrome local Guitar-TECHS DI Play/capture, MinGW cross-build, CPU/memory checks, and the full `make -s test` pass. The full suite passes documentation validation, 13 fixture checks, 6 descriptor checks, Chrome startup, and all 176 CTests. The browser verifies the active/silent-key response and exact stereo identity; no new DSP buffer, route-dependent memory, or fixed latency is added. Human listening, physical Windows playback, installed Stadium firmware, and sustained target-device timing remain open."
-  },
-  "current_checkpoint": {
     "name": "Fractal FM9-family Multiband Compressor per-band External Right detector — project-authored",
     "date": "2026-12-12",
     "category": "Dynamics",
     "picker_index": 45,
     "display_number": 46,
     "status": "Implementation/docs commit b7f62515c4c6239a7120c0d53d068f3c42db29eb is verified on upstream main. Focused native and Windows processor tests, local prerecorded-guitar HeadlessChrome Play/capture, the MinGW Windows cross-build, isolated benchmark, and full `make -s test` pass (177/177 CTests, 13 fixture checks, 6 effect-descriptor checks, Chrome startup, and docs). The route remains project-authored and does not claim hardware bus, Fractal, or Line 6 algorithm/control/sound parity. Manual listening, physical Windows playback, installed hardware firmware, and sustained Android/Linux/Windows timing remain open."
+  },
+  "current_checkpoint": {
+    "name": "Six-model flagship comparison source reconciliation",
+    "date": "2026-12-12",
+    "category": "Research",
+    "picker_index": null,
+    "display_number": null,
+    "status": "Selected source reconciliation is complete and published with the comparison, canonical Fractal record, effects matrix, and implementation checklist. The Standard Delay extension is pending implementation and automated validation."
   },
   "next_research": [
     {
@@ -10692,6 +10794,85 @@
         ]
       },
       "qualification": "Project-authored filters on existing Phrase Looper ID 60. Do not transfer the project ranges, defaults, one-pole topology, wet-loop placement, memory, latency, CPU, or audio response to XR1. Manual revision is not installed-firmware evidence; Simple Looper applicability and product settings/DSP/sound parity remain unknown. No effect row or active model count changes."
+    },
+    {
+      "name": "Six-model flagship comparison source reconciliation",
+      "date": "2026-12-12",
+      "device": "Selected AXOM MAX, Tone Master Pro, Helix Stadium XL, FM9 Mark II Turbo, HeadRush Prime, and XR1 source gaps.",
+      "feature": "Reconcile documented model-level evidence with existing project roles; record the next implementation candidate without changing effect membership.",
+      "category": "Research",
+      "picker_index": null,
+      "display_number": null,
+      "documented_controls": "AXOM V1.7.4 documents 2x9 chains and a CPU display but no model-level control tables; Fender's current listed v1.8.87 notes only correct Virtual Capo while its v1.7 article names three polyphonic guitar synths without tracking or parameter details; Stadium's current catalogue lists Hard Gate Mono/Stereo and its v1.4 Rev D manual has category-level Sidechain except Feedbacker but no gate-specific table; the November 2026 Fractal Blocks Guide's product comparison lists a general FM9 Delay ceiling of 16 seconds while exact Mark II Turbo applicability conflicts with Downloads metadata; Prime v5.0.0 C-Verb docs list WAV/AIF/OPUS, first-two-channel multichannel handling, and a 10-second maximum with no numeric filter settings; XR1 V1.1.0/FAQ document eight saved Loop Files and up to four minutes per loop, but not the file format or channel configuration.",
+      "project_controls": "Select a project-authored 16,000 ms maximum for existing Standard Delay ID 21, keeping its 350 ms default and picker membership. At 48 kHz stereo the estimated ring grows from 768,008 B to 6,144,008 B (+5,376,000 B) before object overhead. This estimate requires automated measurement.",
+      "qualification": "This is a selected-gap comparison update, not a fresh complete catalogue audit of the six brands. Current listed firmware and installed hardware firmware are distinct; vendor behavior is not inferred from related project processors. Fractal's general Delay-block limit does not establish every algorithm's range or exact Mark II Turbo applicability.",
+      "status": "Selected source reconciliation is complete and published with the comparison, canonical Fractal record, effects matrix, and implementation checklist. The Standard Delay extension is pending implementation and automated validation.",
+      "verification": {
+        "documentation": "make -s test-docs, make -s research-verify, jq empty research-state.json, and git diff --check pass.",
+        "scope": "Existing effect membership and the 19-item next_research queue are preserved; no GitHub workflow files are changed."
+      },
+      "remaining": [
+        "Implement and automate the project-authored 16,000 ms Standard Delay ceiling with measured CPU, memory, latency, and allocation results.",
+        "Verify browser/WASM Play on the existing local prerecorded Guitar-TECHS DI and the Windows path.",
+        "Manual listening, exact FM9 Mark II Turbo/installed-firmware applicability, physical Windows playback, and sustained Android/Linux/Windows device timing remain open.",
+        "Other manufacturer-specific unknowns, including XR1 Loop File storage and Prime C-Verb formats, remain separate work items."
+      ],
+      "official_source": {
+        "urls": [
+          "https://cdn.rockboard.de/nos/data/erp/Artikell_PDF/Manual_PDF/Melofty/EN/MEL_AXOM_MAX_Manual_EN.pdf",
+          "https://apps.apple.com/de/app/melofty/id6762972347?platform=ipad",
+          "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates",
+          "https://www.fender.com/articles/parts-and-accessories/tone-master-pros-latest-firmware-update-is-one",
+          "https://line6.com/helix-stadium-models/",
+          "https://manuals.line6.com/en/helix-stadium/live/effect-blocks",
+          "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
+          "https://www.fractalaudio.com/fm9-downloads/",
+          "https://cdn.inmusicbrands.com/Software/SGEE/5/HeadRush%20Prime%20-%20User%20Guide%20-%20v5.0.0.pdf",
+          "https://cdn.inmusicbrands.com/Software/SGEE/52/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.2.0.pdf",
+          "https://wiki.xrecer.com/docs/looper/index.html",
+          "https://www.xrecer.com/pages/faq"
+        ]
+      },
+      "official_sources": [
+        {
+          "title": "AXOM MAX User Manual",
+          "revision": "V1.7.4, dated 2026-08-31; exact model inventory/control tables are absent."
+        },
+        {
+          "title": "Tone Master Pro firmware and Pro Control updates",
+          "revision": "v1.8.87 dated 2026-11-23; checked 2026-12-12; installed firmware unknown."
+        },
+        {
+          "title": "Helix Stadium model catalogue and Effects manual",
+          "revision": "Catalogue checked 2026-12-12; manual selector v1.4 Rev D; device firmware v1.4.2 dated 2026-10-27; installed firmware unknown."
+        },
+        {
+          "title": "Fractal Audio Blocks Guide and FM9 Downloads",
+          "revision": "Guide cover November 2026, printed p. 3 Delay comparison; firmware v12.0 dated 2026-07-07 for FM9 Original/Turbo; exact Mark II Turbo applicability unknown."
+        },
+        {
+          "title": "HeadRush Prime User Guide and v5.2.0 notes",
+          "revision": "C-Verb parameters from v5.0.0 §4.4.2 printed p. 25; current listed update v5.2.0 (October 2026); installed firmware unknown."
+        },
+        {
+          "title": "XRecer XR1 Looper manual and FAQ",
+          "revision": "User Manual V1.1.0 (November 2026); FAQ states up to four minutes and eight Loop Files; installed firmware unknown."
+        }
+      ],
+      "source_urls": [
+        "https://cdn.rockboard.de/nos/data/erp/Artikell_PDF/Manual_PDF/Melofty/EN/MEL_AXOM_MAX_Manual_EN.pdf",
+        "https://apps.apple.com/de/app/melofty/id6762972347?platform=ipad",
+        "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates",
+        "https://www.fender.com/articles/parts-and-accessories/tone-master-pros-latest-firmware-update-is-one",
+        "https://line6.com/helix-stadium-models/",
+        "https://manuals.line6.com/en/helix-stadium/live/effect-blocks",
+        "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
+        "https://www.fractalaudio.com/fm9-downloads/",
+        "https://cdn.inmusicbrands.com/Software/SGEE/5/HeadRush%20Prime%20-%20User%20Guide%20-%20v5.0.0.pdf",
+        "https://cdn.inmusicbrands.com/Software/SGEE/52/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.2.0.pdf",
+        "https://wiki.xrecer.com/docs/looper/index.html",
+        "https://www.xrecer.com/pages/faq"
+      ]
     }
   ],
   "constraints": [
@@ -10703,8 +10884,8 @@
   ],
   "capability_audit_cursor": {
     "task": "Flagship effects implementation and capability audit",
-    "next_device": "Six-model flagship effect coverage",
-    "next_feature": "Reconcile the six-model flagship comparison and EFFECTS_MATRIX.md by effect category against exact-model manufacturer documentation; choose the next source-backed, non-manual control or effect gap for implementation. Preserve current model membership and independent expression-volume, footswitch-display, general-research, and manual-check queues.",
-    "qualification": "Do not infer vendor settings, DSP, source routing, latency, or sound parity. Preserve exact model/firmware unknowns and independent expression-volume, footswitch-display, general-research, and manual-check queues."
+    "next_device": "Fractal FM9 Mark II Turbo",
+    "next_feature": "Implement a project-authored maximum delay of 16,000 ms on existing Standard Delay ID 21, retaining its 350 ms default and picker membership. Measure ring memory, callback-budget CPU share, latency, and allocations at the current and extended capacities; verify native, prerecorded-guitar browser/WASM, and Windows paths.",
+    "qualification": "The November 2026 Blocks Guide gives a general FM9-family Delay-block maximum of 16 seconds; exact Mark II Turbo applicability and installed firmware remain unknown, and the limit is not established for every Delay algorithm. Treat the project extension as project-authored, not vendor settings, DSP, or sound parity. Preserve the independent expression-volume, footswitch-display, general-research, and manual-check queues."
   }
 }
