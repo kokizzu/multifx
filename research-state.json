@@ -4,54 +4,60 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "13242255e0ccea1a84513bce58531e780c79446d",
+  "previous_checkpoint_commit": "56ad75efaceda94c1e7c3396c70ee4c32b918b37",
   "latest_audit": {
-    "name": "XRecer XR1 Phrase Looper High/Low Pass — project-authored mapping",
+    "name": "Fractal FM9-family Chorus and Flanger LFO1 Sync — project shared phase source",
     "date": "2026-12-12",
-    "device": "XRecer XR1; installed firmware and Simple Looper applicability unknown.",
-    "feature": "Project-authored High Pass and Low Pass controls on existing Phrase Looper ID 60; no new picker row or active-model-count change.",
-    "category": "Loop & performance",
-    "picker_index": 60,
-    "display_number": 61,
-    "documented_controls": "The exact-model XR1 User Manual V1.1.0, dated November 2026, lists High Pass (reduces frequencies below the selected frequency) and Low Pass (reduces frequencies above it) under Looper parameters. It does not publish numeric bounds/defaults, filter slope/topology, placement, or specific firmware applicability. The manual revision is not evidence of installed firmware.",
-    "project_controls": "Project-authored one-pole high-pass and low-pass controls each use 0–20,000 Hz, default Off (0), and an effective ceiling min(20,000 Hz, 0.45 × sample rate); browser steps are 100 Hz. They process only the wet loop return during playback and overdub monitoring, leaving live input and stored samples unchanged. Native state is 3,072,264 B and active browser/WASM looper memory is 3,072,200 B, each +40 B from the preceding Playback-Level state. No sample buffer, fixed latency, or process allocation is added. These are project settings/topology/placement and not XR1 parity.",
-    "status": "Implementation commit 13242255e0ccea1a84513bce58531e780c79446d is verified on origin/main at zero ahead/behind. Automated checks pass; manual/device checks remain.",
+    "device": "Fractal FM9 family; exact Mark II Turbo applicability and installed firmware unknown.",
+    "feature": "Project-authored shared chain phase/rate route for existing Chorus ID 16 and Manual Through-Zero Flanger ID 81; both opt in separately, default Off; no picker row or active-model-count change.",
+    "category": "Modulation",
+    "picker_index": 16,
+    "display_number": 17,
+    "documented_controls": "The November 2026 Fractal Audio Blocks Guide describes Chorus Rate fully counterclockwise as LFO1 SYNC (printed p. 25) and documents the same source for Flanger Rate (printed p. 48). The August 2022 FM9 v3.x Owner's Manual, printed p. 87, says ordinary Tempo sync does not align LFO phase to the Tempo LED, MIDI song position, or other tempo-synced LFOs; it describes using the LFO1 Controller source to synchronize multiple LFOs. The current downloads page lists firmware v12.0 for FM9 Original/Turbo but not Mark II Turbo separately, while describing the guide as covering Axe-Fx III/FM3. Exact Mark II Turbo applicability and installed firmware remain unknown.",
+    "project_controls": "One project-authored phase/rate source is owned by each RealtimeEffectChain, default 0.8 Hz, bounded 0.05–8 Hz. The route is Off by default on existing Chorus ID 16 and Manual Through-Zero Flanger ID 81. Chorus quarter-note Tempo sync remains independent. TZF uses the shared source only in Auto and Off; Manual remains static. Both effects retain their own waveform and stereo phase/offset. The clock advances once per chain block across bypassed stages and resets with the chain. Separate chains are independent. It does not follow Fractal's controller, Tempo LED, MIDI song position, or external clock; this does not establish vendor algorithm or phase parity.",
     "verification": {
-      "native": "`make -s test-phrase-looper` passes Off defaults, valid/invalid cutoff handling, the 0.45 × sample-rate ceiling, high/low frequency response, unchanged sample storage, and zero process allocations. `make -s test` passes all 171/171 CTests, 13 fixture-safety tests, 6 descriptor tests, Chrome startup validation, and documentation checks.",
-      "browser": "`make -s web-test-phrase-looper` passes HeadlessChrome 151 with the existing prerecorded Guitar-TECHS DI at 48 kHz stereo and picker ID 60. Latest unity loop-return RMS is 0.0682748, High Pass 1,200 Hz is 0.0118517, and Low Pass 100 Hz is 0.0386199; active WASM effect memory is 3,072,200 B. These capture-window measurements show the controls reach playback, not a transfer curve or listening-quality result.",
-      "windows": "`make -s test-windows-host` passes both WASAPI CTests, including bounded CLI options, filtered loop playback, and zero allocations/deadline misses. `make -s windows-cross-build` links all 108 MinGW targets, including the live host and processor tests. These are Linux-host processor/build checks, not physical Windows audio-device playback.",
-      "performance": "Five paired Linux-host WASAPI processor diagnostics each run 5,000 callbacks at 48 kHz stereo/128 frames (2.666667 ms budget). Median p95 is 0.076125% active (1,000 Hz High Pass/5,000 Hz Low Pass) versus 0.063000% Off, +0.013125 percentage points; observed paired increments range +0.010125…+0.042000 points. All runs have zero deadline misses and callback allocations. The measurements are processor-path callback-budget shares, not target-device, whole-chain CPU, or XR1 DSP.",
-      "documentation": "`brand/XRECER.md`, `EFFECTS_MATRIX.md`, `FLAGSHIP_EFFECT_COMPARISON.md`, `IMPLEMENTATION_CHECKLIST.md`, `LATENCY_AND_QUALITY.md`, and `research-state.json` record the source revision, exact roles, project mapping, tests, performance, and remaining unknowns. `make -s test-docs`, `make -s research-verify`, `jq empty research-state.json`, and `git diff --check` pass."
+      "native": "make -s test passes all 171/171 CTest cases, 13 fixture-safety tests, six descriptor tests, and documentation checks. Focused LFO1 controller/Chorus/TZF tests cover shared sample-aligned phase, opt-in legacy identity, block partitioning, reset, rate response, Auto Depth, and zero process allocations.",
+      "browser": "make -s web-test-fractal-chorus-tempo passes HeadlessChrome 151 Play with local prerecorded Guitar-TECHS DI at 48 kHz stereo, 48,000 frames, and 17 captures. Shared-rate 0.8-to-3 Hz RMS differences: Chorus 0.0331991102; Manual TZF 0.0282105580. These show route response, not listening quality or Fractal parity. The built WASM module is 1,377,898 bytes; reported effect state is 34,836 B Chorus and 15,720 B TZF.",
+      "windows": "make -s test-windows-host passes 2/2. The live callback confirms route-off identity across shared-rate settings, route-on rate response, and zero callback allocations. make -s windows-cross-build passes the MinGW shared-core/live-host/test build. Physical Windows endpoint playback remains untested.",
+      "performance": "make -s bench-lfo1-sync measured three interleaved Linux Release runs on Ryzen 9 5950X, 48 kHz stereo/128-frame callbacks, 3,000 warm-up and 20,000 measured calls/profile. Median-of-run p95 wall budget share: direct local 0.6135% (run range 0.5884–1.1569%), chain local 1.0823% (0.8779–1.1730%), chain shared LFO1 0.6060% (0.5891–0.9657%). All had zero deadline misses and process allocations; p95 ordering varied under scheduler load, so no stable marginal CPU claim is made. Shared controller is 16 B; chain object is 152 B; native Chorus+TZF state is 50,624 B; shared routing adds no ring, fixed latency, or process allocation. These are host measurements, not Fractal DSP or target-device performance.",
+      "documentation": "make -s test-docs verifies 330 source requirements / 353 tracked rows. make -s research-verify, jq empty research-state.json, and git diff --check pass before applying this ledger record."
     },
     "remaining": [
-      "Human listening and comparison with physical XR1 hardware.",
-      "Installed firmware, Simple Looper applicability, and manufacturer cutoff ranges/defaults/topology/placement remain unknown.",
-      "Physical Windows playback and sustained Android/Linux/Windows target-device timing remain manual.",
-      "No XR1 settings, DSP, fixed-latency, or sound parity is claimed."
+      "Manual listening and a physical Fractal comparison.",
+      "Exact FM9 Mark II Turbo source applicability and installed firmware.",
+      "Physical Windows output and sustained Android/Linux/Windows target-device timing."
     ],
     "official_sources": [
       {
-        "title": "XRecer XR1 User Manual V1.1.0 — Looper page",
-        "url": "https://wiki.xrecer.com/docs/looper/index.html",
-        "revision": "V1.1.0, November 2026 manual revision, checked 2026-12-12. High Pass/Low Pass roles are stated; numeric bounds/defaults, topology/slope, and placement are not published."
+        "title": "Fractal Audio Blocks Guide, November 2026",
+        "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
+        "revision": "November 2026 PDF; Chorus LFO1 SYNC printed p. 25 and Flanger LFO1 SYNC printed p. 48. Cover names FM9."
       },
       {
-        "title": "XRecer XR1 User Manual V1.1.0 — Introduction",
-        "url": "https://wiki.xrecer.com/docs/intro/index.html",
-        "revision": "Confirms manual Version V1.1.0, dated November 2026; this does not establish installed firmware."
+        "title": "FM9 Owner's Manual v3.x",
+        "url": "https://www.fractalaudio.com/downloads/manuals/FM9/FM9-Owners-Manual.pdf",
+        "revision": "Version 3.x, dated August 17, 2022; printed p. 87 describes the difference between tempo-synchronized LFO phase and the LFO1 Controller source."
+      },
+      {
+        "title": "FM9 Downloads",
+        "url": "https://www.fractalaudio.com/fm9-downloads/",
+        "revision": "Checked 2026-12-12. Lists firmware v12.0 for FM9 Original and Turbo, not Mark II Turbo separately; describes the linked Blocks Guide as covering Axe-Fx III/FM3. Installed firmware is unknown."
       }
-    ],
-    "source_urls": [
-      "https://wiki.xrecer.com/docs/looper/index.html",
-      "https://wiki.xrecer.com/docs/intro/index.html"
     ],
     "official_source": {
       "urls": [
-        "https://wiki.xrecer.com/docs/looper/index.html",
-        "https://wiki.xrecer.com/docs/intro/index.html"
+        "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
+        "https://www.fractalaudio.com/downloads/manuals/FM9/FM9-Owners-Manual.pdf",
+        "https://www.fractalaudio.com/fm9-downloads/"
       ]
     },
-    "qualification": "Project-authored filters on existing Phrase Looper ID 60. Do not transfer the project ranges, defaults, one-pole topology, wet-loop placement, memory, latency, CPU, or audio response to XR1. Manual revision is not installed-firmware evidence; Simple Looper applicability and product settings/DSP/sound parity remain unknown. No effect row or active model count changes."
+    "source_urls": [
+      "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
+      "https://www.fractalaudio.com/downloads/manuals/FM9/FM9-Owners-Manual.pdf",
+      "https://www.fractalaudio.com/fm9-downloads/"
+    ],
+    "qualification": "The shared phase/rate route is a project-authored feature scoped to one processing chain. It is not Fractal's LFO1 Controller, Tempo, external clock, preset assignment, algorithm, DSP meter, settings, latency, or sound parity. The route adds no effect row or active model. Manual listening/device verification, exact Mark II Turbo applicability, installed firmware, and target-device timing remain open.",
+    "status": "Implementation commit 56ad75efaceda94c1e7c3396c70ee4c32b918b37 is verified on origin/main at zero ahead/behind. Native, local-DI browser/WASM, Windows callback, and MinGW automated checks pass; manual and source qualifications remain."
   },
   "continuation_cursor": {
     "task": "Flagship effects implementation and capability audit",
@@ -60,6 +66,60 @@
     "qualification": "Keep model, firmware, source, and parity limits explicit; do not invent undocumented algorithms, parameter ranges, defaults, DSP, or sound parity. Continue native, local prerecorded-guitar browser/WASM, Windows, CPU/memory/latency/allocation checks. Preserve the independent expression-volume, footswitch-display, and general-research queues plus manual hardware/listening checks."
   },
   "completed_checkpoints": [
+    {
+      "name": "Fractal FM9-family Chorus and Flanger LFO1 Sync — project shared phase source",
+      "date": "2026-12-12",
+      "device": "Fractal FM9 family; exact Mark II Turbo applicability and installed firmware unknown.",
+      "feature": "Project-authored shared chain phase/rate route for existing Chorus ID 16 and Manual Through-Zero Flanger ID 81; both opt in separately, default Off; no picker row or active-model-count change.",
+      "category": "Modulation",
+      "picker_index": 16,
+      "display_number": 17,
+      "documented_controls": "The November 2026 Fractal Audio Blocks Guide describes Chorus Rate fully counterclockwise as LFO1 SYNC (printed p. 25) and documents the same source for Flanger Rate (printed p. 48). The August 2022 FM9 v3.x Owner's Manual, printed p. 87, says ordinary Tempo sync does not align LFO phase to the Tempo LED, MIDI song position, or other tempo-synced LFOs; it describes using the LFO1 Controller source to synchronize multiple LFOs. The current downloads page lists firmware v12.0 for FM9 Original/Turbo but not Mark II Turbo separately, while describing the guide as covering Axe-Fx III/FM3. Exact Mark II Turbo applicability and installed firmware remain unknown.",
+      "project_controls": "One project-authored phase/rate source is owned by each RealtimeEffectChain, default 0.8 Hz, bounded 0.05–8 Hz. The route is Off by default on existing Chorus ID 16 and Manual Through-Zero Flanger ID 81. Chorus quarter-note Tempo sync remains independent. TZF uses the shared source only in Auto and Off; Manual remains static. Both effects retain their own waveform and stereo phase/offset. The clock advances once per chain block across bypassed stages and resets with the chain. Separate chains are independent. It does not follow Fractal's controller, Tempo LED, MIDI song position, or external clock; this does not establish vendor algorithm or phase parity.",
+      "verification": {
+        "native": "make -s test passes all 171/171 CTest cases, 13 fixture-safety tests, six descriptor tests, and documentation checks. Focused LFO1 controller/Chorus/TZF tests cover shared sample-aligned phase, opt-in legacy identity, block partitioning, reset, rate response, Auto Depth, and zero process allocations.",
+        "browser": "make -s web-test-fractal-chorus-tempo passes HeadlessChrome 151 Play with local prerecorded Guitar-TECHS DI at 48 kHz stereo, 48,000 frames, and 17 captures. Shared-rate 0.8-to-3 Hz RMS differences: Chorus 0.0331991102; Manual TZF 0.0282105580. These show route response, not listening quality or Fractal parity. The built WASM module is 1,377,898 bytes; reported effect state is 34,836 B Chorus and 15,720 B TZF.",
+        "windows": "make -s test-windows-host passes 2/2. The live callback confirms route-off identity across shared-rate settings, route-on rate response, and zero callback allocations. make -s windows-cross-build passes the MinGW shared-core/live-host/test build. Physical Windows endpoint playback remains untested.",
+        "performance": "make -s bench-lfo1-sync measured three interleaved Linux Release runs on Ryzen 9 5950X, 48 kHz stereo/128-frame callbacks, 3,000 warm-up and 20,000 measured calls/profile. Median-of-run p95 wall budget share: direct local 0.6135% (run range 0.5884–1.1569%), chain local 1.0823% (0.8779–1.1730%), chain shared LFO1 0.6060% (0.5891–0.9657%). All had zero deadline misses and process allocations; p95 ordering varied under scheduler load, so no stable marginal CPU claim is made. Shared controller is 16 B; chain object is 152 B; native Chorus+TZF state is 50,624 B; shared routing adds no ring, fixed latency, or process allocation. These are host measurements, not Fractal DSP or target-device performance.",
+        "documentation": "make -s test-docs verifies 330 source requirements / 353 tracked rows. make -s research-verify, jq empty research-state.json, and git diff --check pass before applying this ledger record."
+      },
+      "remaining": [
+        "Manual listening and a physical Fractal comparison.",
+        "Exact FM9 Mark II Turbo source applicability and installed firmware.",
+        "Physical Windows output and sustained Android/Linux/Windows target-device timing."
+      ],
+      "official_sources": [
+        {
+          "title": "Fractal Audio Blocks Guide, November 2026",
+          "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
+          "revision": "November 2026 PDF; Chorus LFO1 SYNC printed p. 25 and Flanger LFO1 SYNC printed p. 48. Cover names FM9."
+        },
+        {
+          "title": "FM9 Owner's Manual v3.x",
+          "url": "https://www.fractalaudio.com/downloads/manuals/FM9/FM9-Owners-Manual.pdf",
+          "revision": "Version 3.x, dated August 17, 2022; printed p. 87 describes the difference between tempo-synchronized LFO phase and the LFO1 Controller source."
+        },
+        {
+          "title": "FM9 Downloads",
+          "url": "https://www.fractalaudio.com/fm9-downloads/",
+          "revision": "Checked 2026-12-12. Lists firmware v12.0 for FM9 Original and Turbo, not Mark II Turbo separately; describes the linked Blocks Guide as covering Axe-Fx III/FM3. Installed firmware is unknown."
+        }
+      ],
+      "official_source": {
+        "urls": [
+          "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
+          "https://www.fractalaudio.com/downloads/manuals/FM9/FM9-Owners-Manual.pdf",
+          "https://www.fractalaudio.com/fm9-downloads/"
+        ]
+      },
+      "source_urls": [
+        "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
+        "https://www.fractalaudio.com/downloads/manuals/FM9/FM9-Owners-Manual.pdf",
+        "https://www.fractalaudio.com/fm9-downloads/"
+      ],
+      "qualification": "The shared phase/rate route is a project-authored feature scoped to one processing chain. It is not Fractal's LFO1 Controller, Tempo, external clock, preset assignment, algorithm, DSP meter, settings, latency, or sound parity. The route adds no effect row or active model. Manual listening/device verification, exact Mark II Turbo applicability, installed firmware, and target-device timing remain open.",
+      "status": "Implementation commit 56ad75efaceda94c1e7c3396c70ee4c32b918b37 is verified on origin/main at zero ahead/behind. Native, local-DI browser/WASM, Windows callback, and MinGW automated checks pass; manual and source qualifications remain."
+    },
     {
       "name": "HeadRush Prime Vocal Harmony synchronized root-guide route",
       "date": "2026-12-12",
@@ -6493,20 +6553,20 @@
     }
   ],
   "previous_checkpoint": {
-    "name": "Fender Tone Master Pro Large Room low-frequency Dispersion — project-authored Room Reverb mapping",
-    "date": "2026-12-12",
-    "category": "Reverb",
-    "picker_index": 28,
-    "display_number": 29,
-    "status": "Feature commit a531b8d19a5edbf05118dc6c1e1108048dbcebe9 is verified on origin/main at zero ahead/behind. Automated implementation/performance checks pass; human and device checks remain."
-  },
-  "current_checkpoint": {
     "name": "XRecer XR1 Phrase Looper High/Low Pass — project-authored mapping",
     "date": "2026-12-12",
     "category": "Loop & performance",
     "picker_index": 60,
     "display_number": 61,
     "status": "Implementation commit 13242255e0ccea1a84513bce58531e780c79446d is verified on origin/main at zero ahead/behind. Automated checks pass; manual/device checks remain."
+  },
+  "current_checkpoint": {
+    "name": "Fractal FM9-family Chorus and Flanger LFO1 Sync — project shared phase source",
+    "date": "2026-12-12",
+    "category": "Modulation",
+    "picker_index": 16,
+    "display_number": 17,
+    "status": "Implementation commit 56ad75efaceda94c1e7c3396c70ee4c32b918b37 is verified on origin/main at zero ahead/behind. Native, local-DI browser/WASM, Windows callback, and MinGW automated checks pass; manual and source qualifications remain."
   },
   "next_research": [
     {
@@ -6799,6 +6859,16 @@
     }
   ],
   "active_goal_checkpoints": [
+    {
+      "name": "Fractal FM9-family Chorus and Flanger LFO1 Sync — project shared phase source",
+      "date": "2026-12-12",
+      "device": "Fractal FM9 family; exact Mark II Turbo applicability and installed firmware unknown.",
+      "feature": "Project-authored shared chain phase/rate route for existing Chorus ID 16 and Manual Through-Zero Flanger ID 81; both opt in separately, default Off; no picker row or active-model-count change.",
+      "category": "Modulation",
+      "picker_index": 16,
+      "display_number": 17,
+      "status": "Implementation commit 56ad75efaceda94c1e7c3396c70ee4c32b918b37 is verified on origin/main at zero ahead/behind. Native, local-DI browser/WASM, Windows callback, and MinGW automated checks pass; manual and source qualifications remain."
+    },
     {
       "name": "HeadRush Prime Vocal Harmony synchronized root-guide route",
       "date": "2026-12-12",
