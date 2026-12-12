@@ -175,19 +175,42 @@ def main() -> int:
     parser.add_argument("action", choices=("plan", "apply", "verify"))
     parser.add_argument("--implementation-commit")
     args = parser.parse_args()
-    if args.implementation_commit is None and args.action == "verify":
-        state = json.loads((ROOT / "research-state.json").read_text(encoding="utf-8"))
-        implementation_commit = state.get("previous_checkpoint_commit", "HEAD")
-    else:
-        implementation_commit = args.implementation_commit or "HEAD"
-    commit = git_text("rev-parse", implementation_commit)
-    require_published(commit)
-    state = updated_state(commit)
     path = ROOT / "research-state.json"
+
+    current = json.loads(path.read_text(encoding="utf-8"))
+    already_recorded = (
+        current.get("latest_audit", {}).get("name") == NAME and
+        any(item.get("name") == NAME for item in current.get("completed_checkpoints", []))
+    )
+    if args.implementation_commit is not None:
+        implementation_commit = args.implementation_commit
+    elif already_recorded:
+        implementation_commit = current.get("previous_checkpoint_commit", "HEAD")
+    else:
+        implementation_commit = "HEAD"
+    commit = git_text("rev-parse", implementation_commit)
+
+    if args.action == "verify":
+        verify(commit)
+        return 0
+
+    require_published(commit)
+    if already_recorded:
+        if current.get("previous_checkpoint_commit") != commit:
+            raise ValueError("the checkpoint is recorded against a different implementation commit")
+        if args.action == "plan":
+            print(f"already recorded: {NAME}")
+            print(f"implementation commit: {commit}")
+            print(f"independent research queue preserved: {len(current['next_research'])} items")
+        else:
+            verify(commit)
+            print("Research ledger was already up to date.")
+        return 0
+
+    state = updated_state(commit)
     if args.action == "plan":
-        original = json.loads(path.read_text(encoding="utf-8"))
         print(f"implementation commit: {commit}")
-        print(f"will update: research-state.json ({len(original['completed_checkpoints'])} -> {len(state['completed_checkpoints'])} completed)")
+        print(f"will update: research-state.json ({len(current['completed_checkpoints'])} -> {len(state['completed_checkpoints'])} completed)")
         print(f"will preserve independent research queue: {len(state['next_research'])} items")
         print(f"next capability: {state['capability_audit_cursor']['next_feature']}")
     elif args.action == "apply":
