@@ -568,3 +568,11 @@ apply-stadium-multiband-compressor-sidechain-ledger:
 
 verify-stadium-multiband-compressor-sidechain-ledger:
 	$(PYTHON) scripts/record_multiband_compressor_sidechain_checkpoint.py verify $(if $(MBC_SIDECHAIN_IMPLEMENTATION_COMMIT),--implementation-commit $(MBC_SIDECHAIN_IMPLEMENTATION_COMMIT),)
+
+# HeadRush Prime C-Verb bounded Windows live-host checkpoint.
+.PHONY: plan-prime-convolution-wasapi-checkpoint apply-prime-convolution-wasapi-checkpoint
+plan-prime-convolution-wasapi-checkpoint:
+	$(PYTHON) scripts/record_prime_convolution_wasapi_checkpoint.py plan
+
+apply-prime-convolution-wasapi-checkpoint:
+	$(PYTHON) scripts/record_prime_convolution_wasapi_checkpoint.py apply
