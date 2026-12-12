@@ -87,15 +87,53 @@ void FastHardGate::configure(float sample_rate,
 
 void FastHardGate::process(std::span<float> interleaved,
                            std::uint16_t channels) noexcept {
+    process_impl(interleaved, channels, {}, 0U, false);
+}
+
+void FastHardGate::process_with_detector(
+    std::span<float> interleaved, std::uint16_t channels,
+    std::span<const float> detector,
+    std::uint16_t detector_channels) noexcept {
+    process_impl(interleaved, channels, detector, detector_channels, true);
+}
+
+void FastHardGate::process_impl(
+    std::span<float> interleaved, std::uint16_t channels,
+    std::span<const float> detector, std::uint16_t detector_channels,
+    bool use_external_detector) noexcept {
     if (channels == 0U) return;
+
+    if (use_external_detector &&
+        ((channels != 1U && channels != 2U) ||
+         interleaved.size() % channels != 0U ||
+         (detector_channels != 1U && detector_channels != 2U) ||
+         detector.size() % detector_channels != 0U ||
+         interleaved.size() / channels !=
+             detector.size() / detector_channels)) {
+        return;
+    }
 
     const std::size_t frames = interleaved.size() / channels;
     for (std::size_t frame = 0; frame < frames; ++frame) {
         const std::size_t offset = frame * channels;
         float peak = 0.0F;
-        for (std::uint16_t channel = 0; channel < channels; ++channel) {
-            const float sample = interleaved[offset + channel];
-            if (std::isfinite(sample)) peak = std::max(peak, std::abs(sample));
+        if (use_external_detector) {
+            const std::size_t detector_offset =
+                frame * detector_channels;
+            for (std::uint16_t channel = 0U; channel < detector_channels;
+                 ++channel) {
+                const float sample = detector[detector_offset + channel];
+                if (std::isfinite(sample)) {
+                    peak = std::max(peak, std::abs(sample));
+                }
+            }
+        } else {
+            for (std::uint16_t channel = 0; channel < channels; ++channel) {
+                const float sample = interleaved[offset + channel];
+                if (std::isfinite(sample)) {
+                    peak = std::max(peak, std::abs(sample));
+                }
+            }
         }
 
         if (!open_) {

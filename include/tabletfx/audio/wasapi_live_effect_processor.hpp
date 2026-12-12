@@ -23,6 +23,7 @@
 #include "tabletfx/effects/guitar_graphic_eq.hpp"
 #include "tabletfx/effects/greer_lightspeed.hpp"
 #include "tabletfx/effects/gate_expander.hpp"
+#include "tabletfx/effects/fast_hard_gate.hpp"
 #include "tabletfx/effects/adaptive_noise_reducer.hpp"
 #include "tabletfx/effects/fractal_chromatic_pitch.hpp"
 #include "tabletfx/effects/fractal_diatonic_harmonizer.hpp"
@@ -96,6 +97,7 @@ enum class WasapiLiveEffectId : std::uint8_t {
     phrase_looper,
     formant_filter,
     fractal_diatonic_harmonizer,
+    fast_hard_gate,
 };
 
 struct WasapiGuitarGraphicEQConfig {
@@ -255,6 +257,12 @@ public:
     // channel 0 is the mono program signal and channel 1 is the detector.
     [[nodiscard]] bool configure_compressor_external_sidechain(
         bool enabled) noexcept;
+    // Configure the project Fast Hard Gate before WASAPI startup. External
+    // Right uses a synchronized stereo pair: Left is mono program, Right the
+    // detector; the gate then emits the program on both output channels.
+    [[nodiscard]] bool configure_fast_hard_gate(
+        const FastHardGateParameters& parameters,
+        bool external_right_detector = false) noexcept;
     // Queue one project band bypass change. The audio callback consumes it and
     // applies FiveBandParametricEQ's 5 ms crossfade on its own thread.
     [[nodiscard]] bool set_five_band_eq_band_enabled(
@@ -292,6 +300,11 @@ public:
     [[nodiscard]] std::size_t poly_sustain_memory_bytes() const noexcept;
     [[nodiscard]] std::size_t prime_bbd_delay_memory_bytes() const noexcept;
     [[nodiscard]] std::size_t spring_reverb_memory_bytes() const noexcept;
+    [[nodiscard]] std::size_t fast_hard_gate_memory_bytes() const noexcept {
+        return selected_effect_ == WasapiLiveEffectId::fast_hard_gate
+                   ? fast_hard_gate_.memory_bytes()
+                   : 0U;
+    }
     [[nodiscard]] std::size_t phrase_looper_memory_bytes() const noexcept;
     [[nodiscard]] std::size_t formant_filter_memory_bytes() const noexcept;
     [[nodiscard]] std::size_t fractal_diatonic_harmonizer_memory_bytes()
@@ -424,6 +437,9 @@ private:
     std::uint16_t input_channels_ = 0U;
     std::uint16_t output_channels_ = 0U;
     bool compressor_external_sidechain_ = false;
+    FastHardGateParameters fast_hard_gate_config_{};
+    FastHardGate fast_hard_gate_{};
+    bool fast_hard_gate_external_sidechain_ = false;
     bool fractal_diatonic_external_guide_ = false;
     std::array<float, kMaxCallbackFrames> compressor_detector_scratch_{};
     bool supported_ = false;

@@ -844,6 +844,7 @@ const DEFAULT_PARAMETERS = {
   vibrato: [5, 0.35, 1],
   compressor: [-18, 3, 6, 8, 100, 0],
   compressorSidechainSource: 0,
+  fastHardGateSidechainSource: 0,
   opticalCompressor: [-24, 3, 6, 10, 80, 600, 10, 0],
   fetCompressor: [-24, 8, 2, 0.1, 50, 0],
   guitarGraphicEQ: [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0],
@@ -1950,6 +1951,7 @@ const fastHardGateHold = document.querySelector("#fast-hard-gate-hold-ms");
 const fastHardGateHoldValue = document.querySelector("#fast-hard-gate-hold-value");
 const fastHardGateRelease = document.querySelector("#fast-hard-gate-release-ms");
 const fastHardGateReleaseValue = document.querySelector("#fast-hard-gate-release-value");
+const fastHardGateSidechainSourceControl = document.querySelector("#fast-hard-gate-sidechain-source");
 const fastHardGateControls = [fastHardGateThreshold, fastHardGateFloor,
   fastHardGateHysteresis, fastHardGateAttack, fastHardGateHold, fastHardGateRelease];
 const gateExpanderMode = document.querySelector("#gate-expander-mode");
@@ -10485,6 +10487,7 @@ async function setupProcessor(testOptions = null) {
     processorOptions,
   });
   preparedChannels = channels;
+  updateFastHardGateSidechainSource();
   workletNode.port.onmessage = (event) => {
     const message = event.data;
     if (message?.type === "ready") {
@@ -11976,6 +11979,25 @@ for (const control of fastHardGateControls) {
   control.addEventListener("input", updateFastHardGate);
   control.addEventListener("change", updateFastHardGate);
 }
+
+function updateFastHardGateSidechainSource() {
+  const source = Number(fastHardGateSidechainSourceControl.value);
+  const externalOption = fastHardGateSidechainSourceControl.querySelector('option[value="1"]');
+  if (externalOption) externalOption.disabled = preparedChannels !== 2;
+  const selectedSource = source === 1 && preparedChannels === 2 ? 1 : 0;
+  fastHardGateSidechainSourceControl.value = String(selectedSource);
+  DEFAULT_PARAMETERS.fastHardGateSidechainSource = selectedSource;
+  if (workletNode) {
+    workletNode.port.postMessage({
+      type: "fast-hard-gate-sidechain-source",
+      value: selectedSource,
+    });
+  }
+}
+
+fastHardGateSidechainSourceControl.addEventListener(
+  "change", updateFastHardGateSidechainSource,
+);
 
 function updateGateExpander() {
   refreshEffectDescriptorParameterBounds(audioContext?.sampleRate ?? 48000);
@@ -16523,6 +16545,7 @@ reverseDelayRun.addEventListener("change", updateReverseDelayRun);
 reverseDelayRestart.addEventListener("click", restartReverseDelay);
 updateStudioCompressor();
 updateCompressorSidechainSource();
+updateFastHardGateSidechainSource();
 updateOpticalCompressor();
 updateFetCompressor();
 updateGuitarGraphicEQ();
@@ -30678,11 +30701,16 @@ async function runFastHardGateBrowserSmokeTest(reference, captureView, captureBu
   const previousSearch = effectSearch.value;
   const previousControls = fastHardGateControls.map((control) => control.value);
   const previousParameters = [...DEFAULT_PARAMETERS.fastHardGate];
+  const previousSidechainSource = fastHardGateSidechainSourceControl.value;
+  const previousDecodedAudio = decodedAudio;
   try {
     await processorReady;
     if (!workletNode || !decodedAudio || !audioContext || !reference ||
         reference.channels !== decodedAudio.numberOfChannels) {
       throw new Error("Fast Hard Gate smoke requires the local prerecorded guitar DI fixture.");
+    }
+    if (decodedAudio.numberOfChannels !== 2) {
+      throw new Error("Fast Hard Gate sidechain smoke requires synchronized stereo playback.");
     }
     const row = document.querySelector(`[data-effect="${effectIndex}"]`)?.closest(".effect-row");
     const rows = [...effectsList.querySelectorAll(".effect-row")];
@@ -30701,6 +30729,7 @@ async function runFastHardGateBrowserSmokeTest(reference, captureView, captureBu
       parameters: previousParameters,
       memoryBytes: effectMemory[effectIndex],
       floorMaximum: fastHardGateFloor.max,
+      sidechainSource: previousSidechainSource,
     };
     if (EFFECT_NAMES.length !== 160 || rows.length !== 160 ||
         effectMemory.length !== EFFECT_NAMES.length || ids.some((id, index) => id !== index) ||
@@ -30754,6 +30783,8 @@ async function runFastHardGateBrowserSmokeTest(reference, captureView, captureBu
       fastHardGateControls[index].value = String(value);
     });
     updateFastHardGate();
+    fastHardGateSidechainSourceControl.value = "0";
+    updateFastHardGateSidechainSource();
 
     const capture = async (gateEnabled) => {
       document.querySelectorAll("[data-effect]").forEach((box, index) => {
@@ -30799,6 +30830,74 @@ async function runFastHardGateBrowserSmokeTest(reference, captureView, captureBu
     if (!(dryRms > 1e-6) || relativeDifferenceRms < 0.02 || gatedRms >= dryRms * 0.99) {
       throw new Error(`Fast Hard Gate did not change local-guitar playback enough (dry=${dryRms}, gated=${gatedRms}, relative difference=${relativeDifferenceRms}).`);
     }
+
+    const sourceAudio = previousDecodedAudio;
+    const guitar = sourceAudio.getChannelData(0);
+    const matchedProgram = audioContext.createBuffer(
+      2, sourceAudio.length, sourceAudio.sampleRate,
+    );
+    matchedProgram.copyToChannel(guitar, 0);
+    matchedProgram.copyToChannel(guitar, 1);
+    const sidechainProgram = audioContext.createBuffer(
+      2, sourceAudio.length, sourceAudio.sampleRate,
+    );
+    sidechainProgram.copyToChannel(guitar, 0);
+    const detector = sidechainProgram.getChannelData(1);
+    const pulsePeriod = Math.max(2048, Math.round(sourceAudio.sampleRate * 0.25));
+    const pulseFrames = Math.max(256, Math.round(sourceAudio.sampleRate * 0.01));
+    for (let frame = 0; frame < detector.length; frame += pulsePeriod) {
+      detector.fill(0.5, frame, Math.min(detector.length, frame + pulseFrames));
+    }
+    fastHardGateThreshold.value = "-20";
+    fastHardGateFloor.value = "-68";
+    fastHardGateHysteresis.value = "0";
+    fastHardGateAttack.value = "0.05";
+    fastHardGateHold.value = "0";
+    fastHardGateRelease.value = "0.5";
+    updateFastHardGate();
+    decodedAudio = matchedProgram;
+    fastHardGateSidechainSourceControl.value = "0";
+    updateFastHardGateSidechainSource();
+    const externalDry = await capture(false);
+    decodedAudio = sidechainProgram;
+    fastHardGateSidechainSourceControl.value = "1";
+    updateFastHardGateSidechainSource();
+    const externalGated = await capture(true);
+    let externalDifferenceSquares = 0;
+    let externalDrySquares = 0;
+    let externalGatedSquares = 0;
+    let externalStereoError = 0;
+    for (let frame = 0; frame < externalDry.length / 2; frame += 1) {
+      const leftDry = externalDry[frame * 2];
+      const leftGated = externalGated[frame * 2];
+      const rightGated = externalGated[frame * 2 + 1];
+      const difference = leftGated - leftDry;
+      externalDifferenceSquares += difference * difference;
+      externalDrySquares += leftDry * leftDry;
+      externalGatedSquares += leftGated * leftGated;
+      externalStereoError = Math.max(
+        externalStereoError, Math.abs(leftGated - rightGated),
+      );
+    }
+    const externalDryRms = Math.sqrt(
+      externalDrySquares / Math.max(1, externalDry.length / 2),
+    );
+    const externalGatedRms = Math.sqrt(
+      externalGatedSquares / Math.max(1, externalGated.length / 2),
+    );
+    const externalDifferenceRms = Math.sqrt(
+      externalDifferenceSquares / Math.max(1, externalDry.length / 2),
+    );
+    const externalRelativeDifferenceRms =
+      externalDifferenceRms / Math.max(externalDryRms, 1e-12);
+    if (!(externalDryRms > 1e-6) ||
+        externalRelativeDifferenceRms < 0.02 ||
+        externalGatedRms >= externalDryRms * 0.8 ||
+        externalStereoError > 1e-6) {
+      throw new Error(
+        `Fast Hard Gate external-right route failed: dry=${externalDryRms}, gated=${externalGatedRms}, relative difference=${externalRelativeDifferenceRms}, stereo error=${externalStereoError}.`,
+      );
+    }
     return {
       category: "Dynamics",
       effectId: effectIndex,
@@ -30808,6 +30907,13 @@ async function runFastHardGateBrowserSmokeTest(reference, captureView, captureBu
       dryRms,
       gatedRms,
       relativeDifferenceRms,
+      externalSidechain: {
+        source: "synchronized stereo Right detector; Left guitar DI program",
+        dryRms: externalDryRms,
+        gatedRms: externalGatedRms,
+        relativeDifferenceRms: externalRelativeDifferenceRms,
+        duplicatedProgramStereoError: externalStereoError,
+      },
       effectStateBytes: effectMemory[effectIndex],
       chainMemoryBytes,
       addedAudioBuffers: 0,
@@ -30815,6 +30921,7 @@ async function runFastHardGateBrowserSmokeTest(reference, captureView, captureBu
     };
   } finally {
     stopSource(false);
+    decodedAudio = previousDecodedAudio;
     document.querySelectorAll("[data-effect]").forEach((box, index) => {
       box.checked = previousEffectState[index];
       workletNode?.port.postMessage({ type: "enable", index, value: previousEffectState[index] });
@@ -30824,6 +30931,8 @@ async function runFastHardGateBrowserSmokeTest(reference, captureView, captureBu
     });
     DEFAULT_PARAMETERS.fastHardGate = previousParameters;
     updateFastHardGate();
+    fastHardGateSidechainSourceControl.value = previousSidechainSource;
+    updateFastHardGateSidechainSource();
     effectCategoryFilter.value = previousCategory;
     effectSearch.value = previousSearch;
     updateEffectBrowser();
@@ -40945,6 +41054,7 @@ async function runBrowserSelfTest() {
     fastHardGateAttack.value = "0.2";
     fastHardGateHold.value = "35";
     fastHardGateRelease.value = "30";
+    fastHardGateSidechainSourceControl.value = "0";
     limiterCeiling.value = "-1";
     limiterRelease.value = "80";
     wahPosition.value = "62";
@@ -41123,6 +41233,7 @@ async function runBrowserSelfTest() {
     updateVolumePedal();
     updateNoiseGate();
     updateFastHardGate();
+    updateFastHardGateSidechainSource();
     updatePlexVerb();
     updateShimmerVerb();
     updateLimiter();

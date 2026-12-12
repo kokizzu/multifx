@@ -477,3 +477,13 @@ apply-fender-spring-wet-tone-ledger:
 
 verify-fender-spring-wet-tone-ledger:
 	$(PYTHON) scripts/record_fender_spring_wet_tone_checkpoint.py ledger-verify
+
+.PHONY: plan-stadium-fast-hard-gate-sidechain-ledger apply-stadium-fast-hard-gate-sidechain-ledger verify-stadium-fast-hard-gate-sidechain-ledger
+plan-stadium-fast-hard-gate-sidechain-ledger:
+	$(PYTHON) scripts/record_stadium_fast_hard_gate_sidechain_checkpoint.py plan
+
+apply-stadium-fast-hard-gate-sidechain-ledger:
+	$(PYTHON) scripts/record_stadium_fast_hard_gate_sidechain_checkpoint.py apply
+
+verify-stadium-fast-hard-gate-sidechain-ledger:
+	$(PYTHON) scripts/record_stadium_fast_hard_gate_sidechain_checkpoint.py verify

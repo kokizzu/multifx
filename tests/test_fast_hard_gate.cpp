@@ -183,6 +183,58 @@ void test_stereo_link_and_smoothed_edges() {
             "both linked channels did not reach the configured floor");
 }
 
+void test_external_detector_and_default_equivalence() {
+    tabletfx::FastHardGateParameters parameters;
+    parameters.threshold_db = -20.0F;
+    parameters.floor_db = -96.0F;
+    parameters.hysteresis_db = 0.0F;
+    parameters.attack_ms = 0.05F;
+    parameters.hold_ms = 0.0F;
+    parameters.release_ms = 0.5F;
+
+    tabletfx::FastHardGate external_gate(1000.0F, parameters);
+    std::array<float, 16U> program{};
+    program.fill(0.01F);
+    std::array<float, 8U> detector{};
+    detector.fill(0.2F);
+    for (std::size_t frame = 4U; frame < detector.size(); ++frame) {
+        detector[frame] = 0.0F;
+    }
+    const auto allocations_before = allocation_count.load(std::memory_order_relaxed);
+    external_gate.process_with_detector(program, 2U, detector, 1U);
+    const auto allocations_after = allocation_count.load(std::memory_order_relaxed);
+    require(allocations_after == allocations_before,
+            "external-detector processing allocated memory");
+    require(program[0] > 0.009F && program[1] > 0.009F &&
+                program[14] < 0.001F && program[15] < 0.001F,
+            "external detector did not open and close the stereo-linked gate");
+
+    std::array<float, 4U> unchanged{0.125F, -0.25F, 0.375F, -0.5F};
+    const auto original = unchanged;
+    const std::array<float, 1U> mismatched_detector{0.8F};
+    external_gate.process_with_detector(unchanged, 2U, mismatched_detector, 1U);
+    require(unchanged == original,
+            "rejected external detector changed program audio");
+
+    std::array<float, 20U> block_input{
+        0.0F, 0.0F, 0.18F, -0.02F, 0.08F, 0.03F, 0.05F, -0.01F,
+        0.0F, 0.0F, 0.3F, -0.1F, 0.02F, 0.04F, 0.0F, 0.0F,
+        0.12F, 0.01F, 0.0F, 0.0F,
+    };
+    auto detector_input = block_input;
+    std::array<float, 10U> linked_peak{};
+    for (std::size_t frame = 0U; frame < linked_peak.size(); ++frame) {
+        linked_peak[frame] = std::max(std::abs(block_input[frame * 2U]),
+                                      std::abs(block_input[frame * 2U + 1U]));
+    }
+    tabletfx::FastHardGate block_gate(1000.0F, parameters);
+    tabletfx::FastHardGate detector_gate(1000.0F, parameters);
+    block_gate.process(block_input, 2U);
+    detector_gate.process_with_detector(detector_input, 2U, linked_peak, 1U);
+    require(block_input == detector_input,
+            "block-input default changed when expressed as its linked peak detector");
+}
+
 void test_nonfinite_input_recovery_and_no_audio_allocations() {
     tabletfx::FastHardGate gate;
     std::array<float, 516U> input{};
@@ -220,6 +272,7 @@ int main() {
         test_defaults_and_clamping();
         test_threshold_hysteresis_hold_and_reset();
         test_stereo_link_and_smoothed_edges();
+        test_external_detector_and_default_equivalence();
         test_nonfinite_input_recovery_and_no_audio_allocations();
         std::cout << "All fast-hard-gate tests passed\n";
         return 0;

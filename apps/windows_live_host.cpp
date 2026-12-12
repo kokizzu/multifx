@@ -40,7 +40,7 @@ void print_usage(const char* executable) {
                  "stereo-harmonic-tremolo|mice-distortion|"
                  "tone-master-tube-bias-tremolo|stadium-feedbacker|"
                  "barber-pole-phaser|xr1-wow-flutter|tesselator-delay|"
-                 "poly-sustain|prime-bbd-delay|phrase-looper]"
+                 "poly-sustain|prime-bbd-delay|phrase-looper|fast-hard-gate]"
                  " [--rhythm-tap-input-gain-db -24..12]"
                  " [--rhythm-tap-balance-percent -100..100]"
                  " [--mono-guitar-synth-arpeggiator on|off]"
@@ -68,6 +68,14 @@ void print_usage(const char* executable) {
                  " (external-right defaults Learn on; use off to keep the manual key)"
                  " [--compressor-sidechain-source block-input|external-right]"
                  " (external-right needs stereo capture: left=program, right=detector)"
+                 " [--fast-hard-gate-sidechain-source block-input|external-right]"
+                 " [--fast-hard-gate-threshold-db -120..0]"
+                 " [--fast-hard-gate-floor-db -120..0]"
+                 " [--fast-hard-gate-hysteresis-db 0..24]"
+                 " [--fast-hard-gate-attack-ms 0.05..100]"
+                 " [--fast-hard-gate-hold-ms 0..5000]"
+                 " [--fast-hard-gate-release-ms 0.5..1000]"
+                 " (external-right needs stereo capture: left=mono program, right=detector; output duplicates the program)"
                  " [--lfo1-rate-hz 0.05..8]"
                  " [--manual-thru-zero-flanger-mode off|auto|manual]"
                  " [--manual-thru-zero-flanger-lfo1-sync on|off]"
@@ -433,6 +441,14 @@ int main(int argc, char** argv) {
             tabletfx::audio::WasapiLiveEffectId::formant_filter &&
         !processor.configure_formant_filter(options.formant_filter)) {
         std::cerr << "Could not configure Formant Filter before WASAPI startup.\n";
+        return 1;
+    }
+    if (options.selected_effect ==
+            tabletfx::audio::WasapiLiveEffectId::fast_hard_gate &&
+        !processor.configure_fast_hard_gate(
+            options.fast_hard_gate,
+            options.fast_hard_gate_external_sidechain)) {
+        std::cerr << "Could not configure Fast Hard Gate before WASAPI startup.\n";
         return 1;
     }
     if (options.compressor_external_sidechain &&

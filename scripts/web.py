@@ -128,6 +128,7 @@ def build_web() -> None:
         "_tf_chain_begin", "_tf_chain_process_effect", "_tf_chain_finish",
         "_tf_chain_reset", "_tf_chain_reset_modulation_phase",
         "_tf_chain_set_compressor", "_tf_chain_set_compressor_sidechain_source",
+        "_tf_chain_set_fast_hard_gate_sidechain_source",
         "_tf_chain_set_optical_compressor", "_tf_chain_set_fet_compressor",
         "_tf_chain_set_guitar_graphic_eq", "_tf_chain_set_bass_graphic_eq",
         "_tf_chain_set_shelf_tilt_eq", "_tf_chain_set_room_reverb",

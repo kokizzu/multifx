@@ -199,6 +199,17 @@ capture; mono capture is rejected. In browser/WASM it uses the right channel of
 the stereo local input buffer. Manual listening and hardware comparison remain
 open.
 
+The same project-authored synchronized detector mapping is now available on
+Fast Hard Gate at Dynamics ID 128. Block Input remains the default. In this
+route the synchronized stereo input's Left channel carries mono program audio,
+its Right channel supplies the mono detector, and the program is duplicated to
+stereo output. The browser control and Windows host option expose only these two
+project routes; the external route requires stereo capture. It does not select
+the Stadium XL's separate hardware inputs or establish Line 6's full source
+list, gate-specific threshold semantics, routing, or DSP. The gate-specific
+latency, memory, and callback measurements are recorded in
+`LATENCY_AND_QUALITY.md`.
+
 ## Helix Stadium — common Trails behavior
 
 The current Helix Stadium Effects manual selector identifies this documentation as v1.4 Rev D. Its Common Effect Parameters table defines **Trails** at the block level: **Off** instantly mutes delay repeats or reverb decays when the block is bypassed; **On** lets them fade naturally after bypass or when a different snapshot is selected. The entry gives no default and does not enumerate which individual effect models expose the parameter, so it should not be treated as proof that every delay or reverb—including Simple Delay—has a Trails control. [Helix Stadium Effects manual, v1.4 Rev D](https://manuals.line6.com/en/helix-stadium/live/effect-blocks)

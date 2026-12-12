@@ -199,6 +199,10 @@ bool parse_wasapi_live_effect_id(std::string_view text,
         effect = WasapiLiveEffectId::fractal_diatonic_harmonizer;
         return true;
     }
+    if (text == "fast-hard-gate") {
+        effect = WasapiLiveEffectId::fast_hard_gate;
+        return true;
+    }
     return false;
 }
 
@@ -288,6 +292,8 @@ std::string_view wasapi_live_effect_id(WasapiLiveEffectId effect) noexcept {
         return "formant-filter";
     case WasapiLiveEffectId::fractal_diatonic_harmonizer:
         return "fractal-diatonic-harmonizer";
+    case WasapiLiveEffectId::fast_hard_gate:
+        return "fast-hard-gate";
     }
     return {};
 }
@@ -604,6 +610,18 @@ bool WasapiLiveEffectProcessor::configure_compressor_external_sidechain(
     return true;
 }
 
+bool WasapiLiveEffectProcessor::configure_fast_hard_gate(
+    const FastHardGateParameters& parameters,
+    bool external_right_detector) noexcept {
+    if (selected_effect_ != WasapiLiveEffectId::fast_hard_gate ||
+        ready_.load(std::memory_order_acquire)) {
+        return false;
+    }
+    fast_hard_gate_config_ = parameters;
+    fast_hard_gate_external_sidechain_ = external_right_detector;
+    return true;
+}
+
 bool WasapiLiveEffectProcessor::set_five_band_eq_band_enabled(
     std::size_t band, bool enabled) noexcept {
     if (selected_effect_ != WasapiLiveEffectId::five_band_parametric_eq ||
@@ -808,6 +826,7 @@ bool WasapiLiveEffectProcessor::configure_runtime(
         !supported_processor_channels(runtime.input_channels) ||
         !supported_processor_channels(runtime.output_channels) ||
         (compressor_external_sidechain_ && runtime.input_channels != 2U) ||
+        (fast_hard_gate_external_sidechain_ && runtime.input_channels != 2U) ||
         (fractal_diatonic_external_guide_ && runtime.input_channels != 2U)) {
         return false;
     }
@@ -818,6 +837,9 @@ bool WasapiLiveEffectProcessor::configure_runtime(
     }
     if (selected_effect_ == WasapiLiveEffectId::gate_expander) {
         gate_expander_.configure(sample_rate, gate_expander_config_);
+    }
+    if (selected_effect_ == WasapiLiveEffectId::fast_hard_gate) {
+        fast_hard_gate_.configure(sample_rate, fast_hard_gate_config_);
     }
     if (selected_effect_ == WasapiLiveEffectId::adaptive_noise_reducer) {
         adaptive_noise_reducer_.configure(sample_rate,
@@ -1193,6 +1215,10 @@ bool WasapiLiveEffectProcessor::configure_runtime(
     if (prepared_compressor && !chain_.add(*prepared_compressor, true)) {
         return false;
     }
+    if (selected_effect_ == WasapiLiveEffectId::fast_hard_gate &&
+        !chain_.add(fast_hard_gate_, true)) {
+        return false;
+    }
 
     if (selected_effect_ == WasapiLiveEffectId::audio_driven_synth) {
         audio_driven_synth_.configure(sample_rate,
@@ -1441,7 +1467,9 @@ void WasapiLiveEffectProcessor::process(
         }
     }
     bool chain_processed = false;
-    if (converted_input.succeeded() && compressor_external_sidechain_) {
+    if (converted_input.succeeded() &&
+        (compressor_external_sidechain_ ||
+         fast_hard_gate_external_sidechain_)) {
         if (processing_channels != 2U || input_channels != 2U) {
             callback_failed_.store(true, std::memory_order_release);
             return;

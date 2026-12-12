@@ -41,6 +41,10 @@ public:
                    FastHardGateParameters parameters) noexcept;
     void process(std::span<float> interleaved,
                  std::uint16_t channels) noexcept override;
+    void process_with_detector(std::span<float> interleaved,
+                               std::uint16_t channels,
+                               std::span<const float> detector,
+                               std::uint16_t detector_channels) noexcept override;
     void reset() noexcept override;
 
     [[nodiscard]] FastHardGateParameters parameters() const noexcept {
@@ -48,6 +52,11 @@ public:
     }
 
 private:
+    void process_impl(std::span<float> interleaved, std::uint16_t channels,
+                      std::span<const float> detector,
+                      std::uint16_t detector_channels,
+                      bool use_external_detector) noexcept;
+
     float sample_rate_ = 48000.0F;
     FastHardGateParameters parameters_{};
     float open_threshold_ = 0.0F;

@@ -309,6 +309,9 @@ bool parse_wasapi_live_host_options(
     bool pitch_sequence_option_seen = false;
     bool formant_filter_option_seen = false;
     bool compressor_sidechain_option_seen = false;
+    bool fast_hard_gate_option_seen = false;
+    bool fast_hard_gate_sidechain_option_seen = false;
+    bool fast_hard_gate_floor_option_seen = false;
     bool fractal_diatonic_guide_option_seen = false;
     bool fractal_diatonic_learn_option_seen = false;
     bool lfo1_rate_option_seen = false;
@@ -403,6 +406,79 @@ bool parse_wasapi_live_host_options(
                 return false;
             }
             compressor_sidechain_option_seen = true;
+            continue;
+        }
+        if (option == "--fast-hard-gate-sidechain-source") {
+            if (argument >= arguments.size()) {
+                error = "--fast-hard-gate-sidechain-source requires block-input or external-right";
+                return false;
+            }
+            const std::string_view source = arguments[argument++];
+            if (source == "block-input") {
+                parsed.fast_hard_gate_external_sidechain = false;
+            } else if (source == "external-right") {
+                parsed.fast_hard_gate_external_sidechain = true;
+            } else {
+                error = "--fast-hard-gate-sidechain-source must be block-input or external-right";
+                return false;
+            }
+            fast_hard_gate_sidechain_option_seen = true;
+            continue;
+        }
+        if (option == "--fast-hard-gate-threshold-db" ||
+            option == "--fast-hard-gate-floor-db" ||
+            option == "--fast-hard-gate-hysteresis-db" ||
+            option == "--fast-hard-gate-attack-ms" ||
+            option == "--fast-hard-gate-hold-ms" ||
+            option == "--fast-hard-gate-release-ms") {
+            if (argument >= arguments.size()) {
+                error = std::string(option) + " requires a numeric value";
+                return false;
+            }
+            float value = 0.0F;
+            if (!parse_float(arguments[argument++], value)) {
+                error = std::string(option) + " requires a finite numeric value";
+                return false;
+            }
+            if (option == "--fast-hard-gate-threshold-db") {
+                if (value < -120.0F || value > 0.0F) {
+                    error = "--fast-hard-gate-threshold-db must be in -120..0 dB";
+                    return false;
+                }
+                parsed.fast_hard_gate.threshold_db = value;
+            } else if (option == "--fast-hard-gate-floor-db") {
+                if (value < -120.0F || value > 0.0F) {
+                    error = "--fast-hard-gate-floor-db must be in -120..0 dB";
+                    return false;
+                }
+                parsed.fast_hard_gate.floor_db = value;
+                fast_hard_gate_floor_option_seen = true;
+            } else if (option == "--fast-hard-gate-hysteresis-db") {
+                if (value < 0.0F || value > 24.0F) {
+                    error = "--fast-hard-gate-hysteresis-db must be in 0..24 dB";
+                    return false;
+                }
+                parsed.fast_hard_gate.hysteresis_db = value;
+            } else if (option == "--fast-hard-gate-attack-ms") {
+                if (value < 0.05F || value > 100.0F) {
+                    error = "--fast-hard-gate-attack-ms must be in 0.05..100 ms";
+                    return false;
+                }
+                parsed.fast_hard_gate.attack_ms = value;
+            } else if (option == "--fast-hard-gate-hold-ms") {
+                if (value < 0.0F || value > 5000.0F) {
+                    error = "--fast-hard-gate-hold-ms must be in 0..5000 ms";
+                    return false;
+                }
+                parsed.fast_hard_gate.hold_ms = value;
+            } else {
+                if (value < 0.5F || value > 1000.0F) {
+                    error = "--fast-hard-gate-release-ms must be in 0.5..1000 ms";
+                    return false;
+                }
+                parsed.fast_hard_gate.release_ms = value;
+            }
+            fast_hard_gate_option_seen = true;
             continue;
         }
         if (option == "--fractal-diatonic-guide-source") {
@@ -2574,6 +2650,21 @@ bool parse_wasapi_live_host_options(
     if (compressor_sidechain_option_seen &&
         parsed.selected_effect != WasapiLiveEffectId::compressor) {
         error = "Compressor sidechain controls require --effect compressor";
+        return false;
+    }
+    if ((fast_hard_gate_option_seen || fast_hard_gate_sidechain_option_seen) &&
+        parsed.selected_effect != WasapiLiveEffectId::fast_hard_gate) {
+        error = "Fast Hard Gate controls require --effect fast-hard-gate";
+        return false;
+    }
+    if (!fast_hard_gate_floor_option_seen &&
+        parsed.fast_hard_gate.floor_db > parsed.fast_hard_gate.threshold_db) {
+        parsed.fast_hard_gate.floor_db =
+            parsed.fast_hard_gate.threshold_db;
+    }
+    if (parsed.fast_hard_gate.floor_db >
+        parsed.fast_hard_gate.threshold_db) {
+        error = "Fast Hard Gate Closed Floor must not exceed Threshold";
         return false;
     }
     if (fractal_diatonic_guide_option_seen &&

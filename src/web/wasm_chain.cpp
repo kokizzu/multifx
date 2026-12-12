@@ -1300,7 +1300,10 @@ public:
         const bool fractal_guide_enabled =
             fractal_diatonic_harmonizer_enabled_ &&
             fractal_diatonic_external_guide_;
-        if (compressor_external_sidechain_ || fractal_guide_enabled) {
+        const bool fast_hard_gate_sidechain_enabled =
+            fast_hard_gate_enabled_ && fast_hard_gate_external_sidechain_;
+        if (compressor_external_sidechain_ || fractal_guide_enabled ||
+            fast_hard_gate_sidechain_enabled) {
             if (channels_ != 2U) {
                 frames_ = 0;
                 return 0;
@@ -1619,8 +1622,16 @@ public:
         }
         if (index == 128U) {
             if (fast_hard_gate_enabled_) {
-                fast_hard_gate_->process(
-                    std::span<float>(output_.data(), samples), channels_);
+                const auto audio = std::span<float>(output_.data(), samples);
+                if (fast_hard_gate_external_sidechain_) {
+                    fast_hard_gate_->process_with_detector(
+                        audio, channels_,
+                        std::span<const float>(
+                            compressor_external_detector_.data(), frames_),
+                        1U);
+                } else {
+                    fast_hard_gate_->process(audio, channels_);
+                }
             }
             return;
         }
@@ -2169,6 +2180,15 @@ public:
         }
         compressor_pre_effect_detector_ = source == 1U;
         compressor_external_sidechain_ = source == 2U;
+        return true;
+    }
+
+    [[nodiscard]] bool set_fast_hard_gate_sidechain_source(
+        std::uint32_t source) noexcept {
+        if (source > 1U || (source == 1U && channels_ != 2U)) {
+            return false;
+        }
+        fast_hard_gate_external_sidechain_ = source == 1U;
         return true;
     }
 
@@ -7350,6 +7370,7 @@ private:
     std::uint32_t frames_ = 0;
     bool compressor_pre_effect_detector_ = false;
     bool compressor_external_sidechain_ = false;
+    bool fast_hard_gate_external_sidechain_ = false;
     bool fractal_diatonic_external_guide_ = false;
     std::vector<EffectEntry> effects_;
     std::vector<float> input_;
@@ -7913,6 +7934,15 @@ TABLETFX_WASM_EXPORT std::uint32_t tf_chain_set_compressor_sidechain_source(
     void* opaque, std::uint32_t source) noexcept {
     return opaque != nullptr &&
             as_chain(opaque)->set_compressor_sidechain_source(source)
+        ? 1U
+        : 0U;
+}
+
+TABLETFX_WASM_EXPORT std::uint32_t
+tf_chain_set_fast_hard_gate_sidechain_source(
+    void* opaque, std::uint32_t source) noexcept {
+    return opaque != nullptr &&
+            as_chain(opaque)->set_fast_hard_gate_sidechain_source(source)
         ? 1U
         : 0U;
 }

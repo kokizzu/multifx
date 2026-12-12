@@ -1209,6 +1209,8 @@ add_test(NAME tabletfx_sweep_delay_goose_parity_tests
         COMMAND tabletfx_wasapi_live_processor_tests --phrase-looper-only)
     add_test(NAME tabletfx_wasapi_compressor_sidechain_tests
         COMMAND tabletfx_wasapi_live_processor_tests --compressor-sidechain-only)
+    add_test(NAME tabletfx_wasapi_fast_hard_gate_sidechain_tests
+        COMMAND tabletfx_wasapi_live_processor_tests --fast-hard-gate-sidechain-only)
     add_test(NAME tabletfx_wasapi_fractal_diatonic_guide_tests
         COMMAND tabletfx_wasapi_live_processor_tests --fractal-diatonic-guide-only)
 

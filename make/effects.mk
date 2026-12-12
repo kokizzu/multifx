@@ -155,7 +155,7 @@ web-test-five-band-eq: test-five-band-eq web-build
 
 .PHONY: test-fast-hard-gate web-test-fast-hard-gate bench-fast-hard-gate
 test-fast-hard-gate:
-	$(PYTHON) scripts/run_cmake.py test --test-filter tabletfx_fast_hard_gate_tests
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_fast_hard_gate_tests --test-filter '^tabletfx_fast_hard_gate_tests$$'
 
 web-test-fast-hard-gate: test-fast-hard-gate web-build
 	$(PYTHON) scripts/web.py test-fast-hard-gate

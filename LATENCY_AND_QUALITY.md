@@ -1105,6 +1105,39 @@ The native Fast Hard Gate owns 88 B of fixed state; the browser/WASM effect repo
 
 On an AMD Ryzen 9 5950X Release build, 48 kHz stereo with 128-frame callbacks (2.6667 ms), after 3,000 warm-up and 20,000 measured calls, the default and threshold-transition stress profiles each had 0/20,000 deadline misses and zero processing allocations. p50/p95/p99/p99.9/max were 0.0191/0.0191/0.0240/0.0308/0.5501% (default) and 0.0191/0.0251/0.0289/0.1024/0.6139% (transition stress). These are isolated desktop DSP calls, not total-chain timing, audio-device latency, or a target-device estimate. `make windows-cross-build` compiled the shared core and offline renderer; it does not validate the native Windows UI/audio runtime. Human listening and Android/Linux/Windows device timing remain open.
 
+### Synchronized external detector route (2026-12-12)
+
+The optional project-authored route reuses the gate's existing detector logic
+and the browser chain's preallocated 32,768 B detector scratch, which was
+already present for Studio Compressor sidechain processing. The Fast Hard Gate
+owns 88 B native / 68 B browser-WASM state. The Windows portable processor
+object is 6,896 B including all members; its 512 B detector scratch is reused
+for this route, not added for the gate. The browser smoke reports 89,516,596 B
+for the entire active chain, not incremental Fast Hard Gate memory. The route
+adds no fixed samples and `process_with_detector()` allocates nothing.
+
+`make -s test-windows-fast-hard-gate-sidechain` directly times 16,000 calls per
+route on an AMD Ryzen 9 5950X Linux Release build (the portable WASAPI
+processor, not a Windows endpoint), 48 kHz stereo and 128 frames per callback
+(2,666.667 µs deadline). Values are callback time as a percentage of that
+deadline; individual calls are timed and p50/p95/p99/p99.9/max include normal
+host scheduling noise:
+
+| Route | p50 | p95 | p99 | p99.9 | max | Deadline misses / calls | Callback allocations |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Block Input (default) | 0.03787% | 0.03787% | 0.06713% | 0.26775% | 21.10744% | 0/16,000 | 0 |
+| Synchronized stereo Right detector | 0.03862% | 0.03862% | 0.06338% | 0.20625% | 1.00991% | 0/16,000 | 0 |
+
+The largest timings are scheduling outliers but remained below the callback
+deadline. A single paired run does not establish a stable marginal CPU cost;
+the p95 difference was small and changed direction in earlier runs. The
+focused browser/WASM Play test uses the local prerecorded Guitar-TECHS guitar
+DI as Left program audio plus a test detector on Right; output is duplicated
+exactly to stereo (L/R error 0), with no additional audio buffers. Native gate
+tests, browser/WASM Play/capture, focused Windows processor tests, and the
+MinGW build pass. Physical Windows playback, sustained target-device timing,
+and human listening remain manual.
+
 ## HeadRush Prime Drum Machine project-authored generator (2026-11-28)
 
 The Prime User Guide v5.0.0 and v5.2.0 cumulative notes identify a Drum Machine feature and list 16 kits/134 styles but do not publish its numeric controls, defaults, DSP use, latency, or CPU budget. TabletFX's separate synthesized rhythm source is a project implementation at Loop & performance picker ID 127; it does not load samples and starts disabled. Its four styles, bounds, defaults, and synthesis are project choices.

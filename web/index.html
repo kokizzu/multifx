@@ -1549,8 +1549,15 @@
           <span>Fast gate release</span><output id="fast-hard-gate-release-value" for="fast-hard-gate-release-ms">30 ms</output>
           <input id="fast-hard-gate-release-ms" data-fast-hard-gate-control="release" data-effect-descriptor="fast-hard-gate" data-effect-parameter="release_ms" type="range" min="0.5" max="1000" step="0.5" value="30">
         </label>
+        <label class="mix-control" for="fast-hard-gate-sidechain-source">
+          <span>Fast gate detector</span>
+          <select id="fast-hard-gate-sidechain-source" aria-describedby="fast-hard-gate-sidechain-note">
+            <option value="0" selected>Block input (default)</option>
+            <option value="1">Synchronized stereo · L program / R detector</option>
+          </select>
+        </label>
       </div>
-      <p class="help-text" data-fast-hard-gate-note>Project-authored linked peak gate settings; these are not vendor-model parameters.</p>
+      <p id="fast-hard-gate-sidechain-note" class="help-text" data-fast-hard-gate-note>Project-authored linked peak gate settings; these are not vendor-model parameters. External Right requires synchronized stereo input, uses Left as the mono program and Right as the detector, then duplicates the program to stereo output. It is not a hardware-input selector or a full Line 6 bus-routing implementation.</p>
       <div class="effect-parameter-group" aria-label="Adaptive mains hum reducer controls">
         <h3>Adaptive Mains Hum Reducer · project-authored</h3>
         <p class="hint">This project-authored adaptive harmonic canceller uses the selected 50/60 Hz mains reference and learns only while the input stays below its threshold. It is inspired by Fractal’s documented Intelligent/Noise Reducer role, not its undocumented algorithm, settings, latency, or sound. Guitar partials near mains harmonics can be attenuated. The effect is disabled by default and adds no fixed sample delay.</p>
