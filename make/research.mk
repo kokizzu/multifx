@@ -383,10 +383,32 @@ inspect-line-selector-operations:
 .PHONY: inspect-line-selector-operations
 
 
-record-prime-v52-manual-audit:
-	python3 scripts/record_prime_v52_manual_audit.py
+.PHONY: plan-prime-v52-manual-audit apply-prime-v52-manual-audit verify-prime-v52-manual-audit
+.PHONY: plan-prime-v52-manual-audit-ledger apply-prime-v52-manual-audit-ledger verify-prime-v52-manual-audit-ledger
+.PHONY: test-prime-v52-manual-audit record-prime-v52-manual-audit
 
-.PHONY: record-prime-v52-manual-audit
+plan-prime-v52-manual-audit:
+	$(PYTHON) scripts/record_prime_v52_manual_audit.py plan
+
+apply-prime-v52-manual-audit:
+	$(PYTHON) scripts/record_prime_v52_manual_audit.py apply
+
+verify-prime-v52-manual-audit:
+	$(PYTHON) scripts/record_prime_v52_manual_audit.py verify
+
+plan-prime-v52-manual-audit-ledger:
+	$(PYTHON) scripts/record_prime_v52_manual_audit.py ledger-plan
+
+apply-prime-v52-manual-audit-ledger:
+	$(PYTHON) scripts/record_prime_v52_manual_audit.py ledger-apply
+
+verify-prime-v52-manual-audit-ledger:
+	$(PYTHON) scripts/record_prime_v52_manual_audit.py ledger-verify
+
+test-prime-v52-manual-audit:
+	$(PYTHON) scripts/record_prime_v52_manual_audit.py test
+
+record-prime-v52-manual-audit: apply-prime-v52-manual-audit
 
 inspect-prime-diff-lines:
 	python3 scripts/inspect_prime_diff_lines.py
