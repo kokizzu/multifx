@@ -576,3 +576,14 @@ plan-prime-convolution-wasapi-checkpoint:
 
 apply-prime-convolution-wasapi-checkpoint:
 	$(PYTHON) scripts/record_prime_convolution_wasapi_checkpoint.py apply
+
+# Keep current Prime C-Verb platform limits synchronized across comparison docs.
+.PHONY: plan-prime-convolution-platform-docs apply-prime-convolution-platform-docs verify-prime-convolution-platform-docs
+plan-prime-convolution-platform-docs:
+	$(PYTHON) scripts/update_prime_convolution_platform_docs.py plan
+
+apply-prime-convolution-platform-docs:
+	$(PYTHON) scripts/update_prime_convolution_platform_docs.py apply
+
+verify-prime-convolution-platform-docs:
+	$(PYTHON) scripts/update_prime_convolution_platform_docs.py verify

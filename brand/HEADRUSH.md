@@ -458,7 +458,10 @@ The Prime v5.0.0 guide's one-C-Verb-per-rig limit applies to Prime; it does not
 establish a matching TabletFX chain limit. TabletFX accepts supported local WAV
 and uncompressed AIFF/AIF IRs with one to eight source channels and uses
 the first two for stereo output. AIFF accepts signed PCM 8/16/24/32-bit and is
-capped at 10 seconds; compressed AIFF-C and OPUS are unsupported. The native
+capped at 10 seconds; compressed AIFF-C remains unsupported; bounded single-stream
+Ogg Opus is available only in browser/WASM (mapping family 0 or 1, one to eight
+channels, at most 8 MiB and 10 seconds). Native/offline and Windows live Opus
+decoding remain unsupported. The native The native
 AIFF reader streams in 4,096-frame blocks and retains only selected output
 channels; the browser also creates only the selected one/two-channel
 AudioBuffer. Neither path performs cross-channel matrix convolution. Mono
@@ -475,6 +478,8 @@ the tested run; glitch-free target-device playback is not guaranteed. Prime's
 guide only says CPU use varies with IR length; it gives no comparable latency
 or CPU measurement. TabletFX has no Prime factory IR assets or cross-rig
 spillover, and makes no HeadRush DSP, algorithm, or sound-parity claim.
+
+Windows live WASAPI coverage is separately limited to WAV and uncompressed AIFF/AIF IRs up to two seconds and endpoint rates up to 48 kHz. The unrestricted 10-second stereo profile used 15,888,856 B and missed the 2.666667 ms deadline twice in 20,000 calls, so the shorter live cap is project-specific. The dense supported two-second stereo profile uses 3,565,080 B. Four repeated Linux Release runs had zero deadline misses and zero callback allocations (p95 2.9408–3.3439%; maximum 66.5268–83.5459%). These processor-call results do not guarantee Windows endpoint timing; host tests and MinGW build pass, while physical endpoint playback and listening remain manual.
 
 Sources:
 
