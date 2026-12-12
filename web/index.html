@@ -2939,6 +2939,8 @@
           <button class="button" id="looper-keep-prefix" type="button">Keep Prefix</button>
           <label><input id="looper-reverse" type="checkbox"> Reverse playback</label>
           <label><input id="looper-half-speed" type="checkbox"> Half Time · record and playback</label>
+          <label><input id="looper-speed-tempo-sync" type="checkbox"> Speed Tempo Sync · local Beat tempo · project-authored</label>
+          <label><input id="looper-quantize-speed-changes" type="checkbox"> Quantize Changes · project-authored</label>
           <label class="mix-control" for="looper-overdub-level"><span>Overdub input</span><output id="looper-overdub-level-value" for="looper-overdub-level">100%</output><input id="looper-overdub-level" type="range" min="0" max="100" value="100"></label>
           <label><input id="looper-auto-record" type="checkbox"> Auto Record when stopped</label>
           <label class="mix-control" for="looper-auto-record-threshold-db"><span>Auto Record threshold</span><output for="looper-auto-record-threshold-db">−36 dBFS</output><input id="looper-auto-record-threshold-db" type="range" min="-90" max="0" step="1" value="-36"></label>
@@ -2948,6 +2950,7 @@
         </div>
         <p class="hint">Double copies the stopped loop into the existing fixed history buffer for one-step undo; the copy is bounded by this looper’s 192,000-frame capacity. Keep Prefix trims to the leading selected percentage and resets playback to the start; 100% is the safe no-op default. Replace from playhead is a separate XR1-inspired Short Cut gesture: during forward full-speed playback, tap once to record replacement audio from the current frame and tap again to finish. Playback pauses while recording; the new loop keeps the earlier prefix and replaces the tail, then stops. Reverse, Half Time, and one-shot playback are rejected because the XR1 manual does not specify their interaction. The feature reuses existing buffers and adds no fixed latency. Its operation and control details are project-authored, with no XR1 DSP or sound parity claim.</p>
         <p class="hint">When enabled, manual record and stop commands wait for the next selected project beat boundary. The XR1 FAQ only confirms beat-aligned record start/end; its grid, default, tempo-change behavior, looper type, and firmware applicability are unpublished. Quantization adds scheduling wait, not fixed audio-path latency.</p>
+        <p class="hint">HeadRush Prime's cumulative v5.2.0 firmware notes retain a v4.0.0 entry stating that Quantize Changes applies Looper speed changes on the next measure downbeat when Global Tempo Sync is enabled; the v4.1 guide lists 1/2 Speed, 2X Speed, and those settings. This project-authored mapping keeps both options Off by default and schedules active Half Time changes to its local 4/4 Beat tempo. It has no shared song-position or MIDI clock, and does not claim Prime timing, DSP, or sound parity.</p>
         <output id="looper-status" class="status" role="status">Stopped · no loop</output>
       </div>
       <div class="effect-parameter-group" aria-label="Deluxe Looper controls">

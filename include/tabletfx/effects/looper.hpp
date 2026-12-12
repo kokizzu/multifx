@@ -160,6 +160,15 @@ public:
     [[nodiscard]] effects::LoopBeatSubdivision quantization_subdivision() const noexcept {
         return quantizer_.subdivision();
     }
+    [[nodiscard]] bool speed_change_tempo_sync_enabled() const noexcept {
+        return speed_change_tempo_sync_enabled_;
+    }
+    [[nodiscard]] bool speed_change_quantization_enabled() const noexcept {
+        return speed_change_quantization_enabled_;
+    }
+    [[nodiscard]] bool speed_change_pending() const noexcept {
+        return pending_speed_change_;
+    }
 
     // Quantization is an opt-in project timing aid, not a hardware-parity
     // claim. Toggling it cancels queued record/stop actions and restarts the
@@ -176,6 +185,7 @@ public:
             quantizer_.sample_rate_hz();
         quantizer_.set_sample_rate(sample_rate_hz);
         if (quantizer_.sample_rate_hz() == previous_sample_rate) return;
+        reschedule_pending_speed_change();
         low_cut_hz_ = std::min(low_cut_hz_, maximum_cutoff_hz());
         high_cut_hz_ = std::min(high_cut_hz_, maximum_cutoff_hz());
         update_cutoff_coefficients();
@@ -183,10 +193,23 @@ public:
     }
     void set_quantization_bpm(double bpm) noexcept {
         quantizer_.set_bpm(bpm);
+        reschedule_pending_speed_change();
     }
     void set_quantization_subdivision(
         effects::LoopBeatSubdivision subdivision) noexcept {
         quantizer_.set_subdivision(subdivision);
+    }
+
+    // These project-authored options are independent of record start/stop
+    // quantization. The current application supplies a local 4/4 tempo phase;
+    // it has no shared song-position or MIDI-clock input.
+    void set_speed_change_tempo_sync_enabled(bool enabled) noexcept {
+        speed_change_tempo_sync_enabled_ = enabled;
+        if (!speed_change_tempo_sync_enabled_) apply_pending_speed_change();
+    }
+    void set_speed_change_quantization_enabled(bool enabled) noexcept {
+        speed_change_quantization_enabled_ = enabled;
+        if (!speed_change_quantization_enabled_) apply_pending_speed_change();
     }
 
     // Starts a replacement recording. The prior loop remains undoable.
@@ -448,6 +471,7 @@ public:
         pending_record_start_ = false;
         pending_record_stop_ = false;
         pending_record_stop_play_once_ = false;
+        pending_speed_change_ = false;
         state_ = LooperState::Stopped;
         auto_record_above_threshold_ = false;
         reverse_ = false;
@@ -460,7 +484,23 @@ public:
     }
 
     void set_reverse(bool enabled) noexcept { reverse_ = enabled; }
-    void set_half_speed(bool enabled) noexcept { half_speed_ = enabled; }
+    void set_half_speed(bool enabled) noexcept {
+        if (pending_speed_change_ && enabled == half_speed_) {
+            pending_speed_change_ = false;
+            return;
+        }
+        if (enabled == half_speed_) return;
+        if (speed_change_tempo_sync_enabled_ &&
+            speed_change_quantization_enabled_ &&
+            state_ != LooperState::Stopped) {
+            pending_half_speed_ = enabled;
+            pending_speed_change_ = true;
+            schedule_pending_speed_change();
+            return;
+        }
+        half_speed_ = enabled;
+        pending_speed_change_ = false;
+    }
     void set_overdub_level(float level) noexcept {
         overdub_level_ = std::isfinite(level)
                              ? std::clamp(level, 0.0F, 1.0F)
@@ -516,7 +556,7 @@ public:
         }
         const std::size_t frames = interleaved.size() / channels_;
         const std::uint64_t block_frame_start = quantization_frame_;
-        if (!quantizer_.enabled()) {
+        if (!quantizer_.enabled() && !pending_speed_change_) {
             if (state_ == LooperState::Stopped && !auto_record_enabled_) {
                 quantization_frame_ = saturating_add(
                     block_frame_start, static_cast<std::uint64_t>(frames));
@@ -530,7 +570,8 @@ public:
         }
 
         if (state_ == LooperState::Stopped && !auto_record_enabled_ &&
-            !pending_record_start_ && !pending_record_stop_) {
+            !pending_record_start_ && !pending_record_stop_ &&
+            !pending_speed_change_) {
             quantization_frame_ = saturating_add(
                 block_frame_start, static_cast<std::uint64_t>(frames));
             return;
@@ -543,17 +584,25 @@ public:
             if (apply_due_quantized_action(absolute_frame)) continue;
 
             std::size_t segment_end = frames;
-            if (pending_record_start_ || pending_record_stop_) {
-                const std::uint64_t target_frame = pending_record_start_
-                    ? pending_record_start_frame_
-                    : pending_record_stop_frame_;
-                if (target_frame > absolute_frame) {
-                    const std::uint64_t target_offset =
-                        target_frame - block_frame_start;
-                    if (target_offset < static_cast<std::uint64_t>(frames) &&
-                        target_offset > static_cast<std::uint64_t>(frame)) {
-                        segment_end = static_cast<std::size_t>(target_offset);
-                    }
+            std::uint64_t target_frame =
+                std::numeric_limits<std::uint64_t>::max();
+            if (pending_record_start_) {
+                target_frame = pending_record_start_frame_;
+            }
+            if (pending_record_stop_) {
+                target_frame = std::min(target_frame,
+                                        pending_record_stop_frame_);
+            }
+            if (pending_speed_change_) {
+                target_frame = std::min(target_frame,
+                                        pending_speed_change_frame_);
+            }
+            if (target_frame > absolute_frame) {
+                const std::uint64_t target_offset =
+                    target_frame - block_frame_start;
+                if (target_offset < static_cast<std::uint64_t>(frames) &&
+                    target_offset > static_cast<std::uint64_t>(frame)) {
+                    segment_end = static_cast<std::size_t>(target_offset);
                 }
             }
 
@@ -609,10 +658,38 @@ private:
             }
             return true;
         }
+        if (pending_speed_change_ &&
+            absolute_frame >= pending_speed_change_frame_) {
+            apply_pending_speed_change();
+            return true;
+        }
         return false;
     }
 
+    void schedule_pending_speed_change() noexcept {
+        const std::uint64_t frames_until_boundary =
+            quantizer_.frames_until_next_bar_boundary(quantization_frame_);
+        if (frames_until_boundary == 0U) {
+            apply_pending_speed_change();
+            return;
+        }
+        pending_speed_change_frame_ = saturating_add(
+            quantization_frame_, frames_until_boundary);
+        pending_speed_change_ = true;
+    }
+
+    void reschedule_pending_speed_change() noexcept {
+        if (pending_speed_change_) schedule_pending_speed_change();
+    }
+
+    void apply_pending_speed_change() noexcept {
+        if (!pending_speed_change_) return;
+        half_speed_ = pending_half_speed_;
+        pending_speed_change_ = false;
+    }
+
     void stop_immediately() noexcept {
+        apply_pending_speed_change();
         pending_record_start_ = false;
         pending_record_stop_ = false;
         pending_record_stop_play_once_ = false;
@@ -997,10 +1074,15 @@ private:
     std::uint64_t quantization_frame_ = 0U;
     std::uint64_t pending_record_start_frame_ = 0U;
     std::uint64_t pending_record_stop_frame_ = 0U;
+    std::uint64_t pending_speed_change_frame_ = 0U;
     LooperState state_ = LooperState::Stopped;
     bool pending_record_start_ = false;
     bool pending_record_stop_ = false;
     bool pending_record_stop_play_once_ = false;
+    bool pending_speed_change_ = false;
+    bool pending_half_speed_ = false;
+    bool speed_change_tempo_sync_enabled_ = false;
+    bool speed_change_quantization_enabled_ = false;
     bool stop_overdub_at_boundary_ = false;
     bool auto_record_enabled_ = false;
     bool auto_record_above_threshold_ = false;

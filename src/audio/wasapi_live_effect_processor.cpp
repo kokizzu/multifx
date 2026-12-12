@@ -526,8 +526,10 @@ bool WasapiLiveEffectProcessor::configure_phrase_looper(
         ready_.load(std::memory_order_acquire) ||
         !std::isfinite(parameters.high_pass_hz) ||
         !std::isfinite(parameters.low_pass_hz) ||
+        !std::isfinite(parameters.tempo_bpm) ||
         parameters.high_pass_hz < 0.0F || parameters.high_pass_hz > 20000.0F ||
-        parameters.low_pass_hz < 0.0F || parameters.low_pass_hz > 20000.0F) {
+        parameters.low_pass_hz < 0.0F || parameters.low_pass_hz > 20000.0F ||
+        parameters.tempo_bpm < 40.0F || parameters.tempo_bpm > 300.0F) {
         return false;
     }
     phrase_looper_config_ = parameters;
@@ -540,7 +542,9 @@ bool WasapiLiveEffectProcessor::request_phrase_looper_command(
         !ready_.load(std::memory_order_acquire) ||
         (command != WasapiPhraseLooperCommand::record &&
          command != WasapiPhraseLooperCommand::play &&
-         command != WasapiPhraseLooperCommand::stop)) {
+         command != WasapiPhraseLooperCommand::stop &&
+         command != WasapiPhraseLooperCommand::half_speed_off &&
+         command != WasapiPhraseLooperCommand::half_speed_on)) {
         return false;
     }
     std::uint8_t expected =
@@ -997,10 +1001,18 @@ bool WasapiLiveEffectProcessor::configure_runtime(
             prepared_phrase_looper = std::make_unique<Looper>(
                 processing_channels);
             prepared_phrase_looper->set_quantization_sample_rate(sample_rate);
+            prepared_phrase_looper->set_quantization_bpm(
+                phrase_looper_config_.tempo_bpm);
             prepared_phrase_looper->set_low_cut_hz(
                 phrase_looper_config_.high_pass_hz);
             prepared_phrase_looper->set_high_cut_hz(
                 phrase_looper_config_.low_pass_hz);
+            prepared_phrase_looper->set_speed_change_tempo_sync_enabled(
+                phrase_looper_config_.speed_change_tempo_sync);
+            prepared_phrase_looper->set_speed_change_quantization_enabled(
+                phrase_looper_config_.quantize_speed_changes);
+            prepared_phrase_looper->set_half_speed(
+                phrase_looper_config_.half_speed);
         }
         if (selected_effect_ == WasapiLiveEffectId::formant_filter) {
             prepared_formant_filter = std::make_unique<FormantFilter>(
@@ -1362,6 +1374,12 @@ void WasapiLiveEffectProcessor::process(
             break;
         case WasapiPhraseLooperCommand::stop:
             phrase_looper_->stop();
+            break;
+        case WasapiPhraseLooperCommand::half_speed_off:
+            phrase_looper_->set_half_speed(false);
+            break;
+        case WasapiPhraseLooperCommand::half_speed_on:
+            phrase_looper_->set_half_speed(true);
             break;
         case WasapiPhraseLooperCommand::none:
             break;

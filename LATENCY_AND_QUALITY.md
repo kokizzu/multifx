@@ -4325,3 +4325,27 @@ of up to 384 frames at the default 8 ms maximum or 960 frames at 20 ms/48 kHz.
 The Windows callback regression reports zero allocations and confirms rate
 response, but physical Windows playback and Android/Linux/Windows device timing
 remain untested. These figures do not predict pedal DSP use or sound parity.
+
+## Phrase Looper Prime-inspired Quantize Changes — 2026-12-12
+
+The project-authored **Speed Tempo Sync** and **Quantize Changes** controls
+default Off and schedule only the existing full/half-speed toggle. With both
+enabled, a request during playback or overdubbing waits for the next local 4/4
+measure boundary, using the current BPM on a sample-frame phase that begins at
+the looper's first processed frame. Stopped changes are immediate; disabling
+either option or stopping applies the queued value. This is separate from the
+record-start/stop quantization grid. The project has no shared song-position or
+MIDI-clock input and does not implement the Prime's 2× Speed mode.
+
+On an AMD Ryzen 9 5950X Linux Release build, `make -s bench-phrase-looper`
+measured a 48 kHz stereo, 128-frame callback (2.666667 ms budget). In the
+single pending-state diagnostic, baseline and queued-playback p95 were both
+0.000830 ms (0.031125% of the callback budget); the measured boundary callback
+was 0.000890 ms (0.033375%). The run used 256 callbacks in each comparison
+profile, so it is a short host diagnostic rather than a stable device-load
+estimate. The effect state is 3,072,280 B, +16 B versus the preceding state;
+the browser reports 3,072,216 B, also +16 B. It adds no sample buffer, callback
+allocation, or fixed audio latency. The broader 30,000-callback playback
+profile reports p95 0.001300 ms (0.048750% of budget), with zero deadline
+misses; these isolated desktop processor calls do not predict Android or
+Windows-device performance or any HeadRush DSP use.

@@ -2120,18 +2120,26 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       ) !== 0;
       this.port.postMessage({
         type: "looper-status",
+        requestId: message.requestId,
         accepted,
         state: this.module._tf_chain_looper_state(this.chain),
         frames: this.module._tf_chain_looper_frames(this.chain),
+        halfSpeed: this.module._tf_chain_looper_half_speed(this.chain) !== 0,
+        speedChangePending:
+          this.module._tf_chain_looper_speed_change_pending(this.chain) !== 0,
         effectMemoryBytes: this.module._tf_chain_effect_memory_bytes(this.chain, 60),
         sampleRate: globalThis.sampleRate || 48000,
       });
     } else if (message.type === "looper-status-request" && this.ready) {
       this.port.postMessage({
         type: "looper-status",
+        requestId: message.requestId,
         accepted: true,
         state: this.module._tf_chain_looper_state(this.chain),
         frames: this.module._tf_chain_looper_frames(this.chain),
+        halfSpeed: this.module._tf_chain_looper_half_speed(this.chain) !== 0,
+        speedChangePending:
+          this.module._tf_chain_looper_speed_change_pending(this.chain) !== 0,
         effectMemoryBytes: this.module._tf_chain_effect_memory_bytes(this.chain, 60),
         sampleRate: globalThis.sampleRate || 48000,
       });
@@ -2141,9 +2149,13 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       ) !== 0;
       this.port.postMessage({
         type: "looper-status",
+        requestId: message.requestId,
         accepted,
         state: this.module._tf_chain_looper_state(this.chain),
         frames: this.module._tf_chain_looper_frames(this.chain),
+        halfSpeed: this.module._tf_chain_looper_half_speed(this.chain) !== 0,
+        speedChangePending:
+          this.module._tf_chain_looper_speed_change_pending(this.chain) !== 0,
         effectMemoryBytes: this.module._tf_chain_effect_memory_bytes(this.chain, 60),
         sampleRate: globalThis.sampleRate || 48000,
       });
@@ -2158,7 +2170,21 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         Number(message.quantizationBpm ?? 120),
         Number(message.quantizationSubdivision ?? 0),
         Number(message.sampleRateHz ?? globalThis.sampleRate ?? 48000),
+        message.speedChangeTempoSync ? 1 : 0,
+        message.speedChangeQuantization ? 1 : 0,
       );
+      this.port.postMessage({
+        type: "looper-status",
+        requestId: message.requestId,
+        accepted: true,
+        state: this.module._tf_chain_looper_state(this.chain),
+        frames: this.module._tf_chain_looper_frames(this.chain),
+        halfSpeed: this.module._tf_chain_looper_half_speed(this.chain) !== 0,
+        speedChangePending:
+          this.module._tf_chain_looper_speed_change_pending(this.chain) !== 0,
+        effectMemoryBytes: this.module._tf_chain_effect_memory_bytes(this.chain, 60),
+        sampleRate: globalThis.sampleRate || 48000,
+      });
     } else if (message.type === "deluxe-looper-command" && this.ready) {
       const accepted = this.module._tf_chain_deluxe_looper_command(
         this.chain, Number(message.command) | 0,

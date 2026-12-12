@@ -211,6 +211,8 @@ def build_web() -> None:
         "_tf_chain_set_looper_options",
         "_tf_chain_looper_state",
         "_tf_chain_looper_frames",
+        "_tf_chain_looper_half_speed",
+        "_tf_chain_looper_speed_change_pending",
         "_tf_chain_deluxe_looper_command",
         "_tf_chain_set_deluxe_looper_options",
         "_tf_chain_deluxe_looper_state",

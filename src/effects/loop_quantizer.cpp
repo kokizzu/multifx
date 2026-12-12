@@ -41,8 +41,28 @@ std::uint64_t LoopQuantizer::frames_until_next_boundary(
         return 0U;
     }
 
-    const std::uint64_t index = approximate_grid_index(absolute_frame);
-    const std::uint64_t boundary = boundary_frame(index);
+    return frames_until_grid_boundary(absolute_frame, grid_numerator(),
+                                      grid_denominator());
+}
+
+std::uint64_t LoopQuantizer::frames_until_next_bar_boundary(
+    std::uint64_t absolute_frame) const noexcept {
+    constexpr std::uint64_t kQuarterNotesPerBar = 4U;
+    const std::uint64_t bar_numerator =
+        grid_numerator() * kQuarterNotesPerBar;
+    return frames_until_grid_boundary(absolute_frame, bar_numerator,
+                                      bpm_millibpm_);
+}
+
+std::uint64_t LoopQuantizer::frames_until_grid_boundary(
+    std::uint64_t absolute_frame, const std::uint64_t numerator,
+    const std::uint64_t denominator) const noexcept {
+    if (numerator == 0U || denominator == 0U) return 0U;
+
+    const std::uint64_t index =
+        approximate_grid_index(absolute_frame, numerator, denominator);
+    const std::uint64_t boundary =
+        boundary_frame(index, numerator, denominator);
     // Rounding an ideal boundary to an integer sample can put it just before
     // the frame-derived index. Treat that rounded sample as the boundary and
     // check the following grid point before saturating.
@@ -53,7 +73,8 @@ std::uint64_t LoopQuantizer::frames_until_next_boundary(
     if (index == std::numeric_limits<std::uint64_t>::max()) {
         return std::numeric_limits<std::uint64_t>::max() - absolute_frame;
     }
-    const std::uint64_t next_boundary = boundary_frame(index + 1U);
+    const std::uint64_t next_boundary =
+        boundary_frame(index + 1U, numerator, denominator);
     if (next_boundary >= absolute_frame) {
         return next_boundary - absolute_frame;
     }
@@ -105,9 +126,8 @@ std::uint64_t LoopQuantizer::grid_denominator() const noexcept {
 }
 
 std::uint64_t LoopQuantizer::boundary_frame(
-    std::uint64_t grid_index) const noexcept {
-    const std::uint64_t numerator = grid_numerator();
-    const std::uint64_t denominator = grid_denominator();
+    const std::uint64_t grid_index, const std::uint64_t numerator,
+    const std::uint64_t denominator) noexcept {
     const std::uint64_t whole_grids = grid_index / denominator;
     const std::uint64_t partial_grids = grid_index % denominator;
     constexpr std::uint64_t maximum =
@@ -117,8 +137,9 @@ std::uint64_t LoopQuantizer::boundary_frame(
         return maximum;
     }
     const std::uint64_t whole_frames = whole_grids * numerator;
-    // partial_grids < denominator <= 1,800,000, and numerator <= 23.04e9,
-    // so this product stays below uint64_t's limit for supported settings.
+    // For record grids, partial_grids < 1,800,000 and numerator <= 23.04e9.
+    // For 4/4 bars, partial_grids < 300,000 and numerator <= 92.16e9. Both
+    // products stay below uint64_t's limit for supported settings.
     const std::uint64_t partial_product = partial_grids * numerator;
     std::uint64_t partial_frames = partial_product / denominator;
     const std::uint64_t remainder = partial_product % denominator;
@@ -132,9 +153,8 @@ std::uint64_t LoopQuantizer::boundary_frame(
 }
 
 std::uint64_t LoopQuantizer::approximate_grid_index(
-    std::uint64_t absolute_frame) const noexcept {
-    const std::uint64_t numerator = grid_numerator();
-    const std::uint64_t denominator = grid_denominator();
+    const std::uint64_t absolute_frame, const std::uint64_t numerator,
+    const std::uint64_t denominator) noexcept {
     const std::uint64_t whole_frames = absolute_frame / numerator;
     const std::uint64_t remainder_frames = absolute_frame % numerator;
     // The quotient form avoids multiplying the potentially large absolute

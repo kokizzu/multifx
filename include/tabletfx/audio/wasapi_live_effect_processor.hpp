@@ -129,6 +129,12 @@ struct WasapiPhraseLooperConfig {
     // Project-authored wet loop-return cutoffs; zero means Off.
     float high_pass_hz = 0.0F;
     float low_pass_hz = 0.0F;
+    // Project tempo is local to this looper; no shared transport or MIDI clock
+    // is provided by the current Windows host.
+    float tempo_bpm = 120.0F;
+    bool speed_change_tempo_sync = false;
+    bool quantize_speed_changes = false;
+    bool half_speed = false;
 };
 
 enum class WasapiPhraseLooperCommand : std::uint8_t {
@@ -136,6 +142,8 @@ enum class WasapiPhraseLooperCommand : std::uint8_t {
     record = 1U,
     play = 2U,
     stop = 3U,
+    half_speed_off = 4U,
+    half_speed_on = 5U,
 };
 
 [[nodiscard]] bool parse_wasapi_live_effect_id(
@@ -223,8 +231,8 @@ public:
     // Configure the project Phrase Looper before WASAPI startup.
     [[nodiscard]] bool configure_phrase_looper(
         const WasapiPhraseLooperConfig& parameters) noexcept;
-    // Queue Record, Play, or Stop for the WASAPI callback; no control action
-    // copies loop buffers or allocates in the callback.
+    // Queue transport or Half Time changes for the WASAPI callback; no control
+    // action copies loop buffers or allocates in the callback.
     [[nodiscard]] bool request_phrase_looper_command(
         WasapiPhraseLooperCommand command) noexcept;
     // Configure the project Formant Filter before WASAPI startup. Expression

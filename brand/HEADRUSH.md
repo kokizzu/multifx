@@ -21,6 +21,34 @@ sources do not establish a control matrix for each.
 
 ## Prime
 
+### Prime Looper Quantize Changes — project-authored mapping (2026-12-12)
+
+HeadRush's [current downloads page](https://www.headrushfx.com/downloads.html) lists the Prime v5.2 User
+Guide and firmware updater (checked 2026-12-12). The current v5.2 guide PDF was
+not readable in this source pass. The inspectable official [Prime User Guide
+v4.1.0](https://cdn.inmusicbrands.com/Software/SGEE/HeadRush%20Prime%20-%20User%20Guide%20-%20v4.1.0.pdf), §§4.14–4.14.1, documents 1/2 Speed and 2X Speed,
+Global Tempo Sync and Global Tempo, including MIDI tempo receive when enabled
+in Global Settings. The cumulative [v5.2.0 firmware notes](https://cdn.inmusicbrands.com/Software/SGEE/52/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.2.0.pdf),
+released October 2026, retain the feature history and identify Quantize Changes
+as introduced in v4.0.0: with Looper Global Tempo Sync enabled, Speed Change
+applies on the next measure downbeat. The listed current version does not show
+the compared unit's installed firmware.
+
+TabletFX adds two independent project-authored options to the existing Phrase
+Looper (picker ID 60): **Speed Tempo Sync** and **Quantize Changes**, both Off
+by default. When both are enabled during active playback or overdubbing, a
+request to toggle the existing full/half-speed mode is queued for the next
+4/4 bar boundary on a local sample-frame clock. Its phase begins at the
+looper's first processed frame; BPM uses the existing 40–300 BPM range and
+120 BPM default. Record-start/stop grid quantization remains independent.
+Changes while stopped are immediate; turning either option off or stopping
+flushes a queued request. This implements only full ↔ half speed; there is no
+2× Speed setting. The application has no shared song-position or MIDI-clock
+input, and this mapping does not claim Prime timing, control, DSP, or sound
+parity. The project adds 16 B of fixed state, no sample storage, no callback
+allocation, and no fixed audio latency.
+
+
 ### BBD Delay and Windows host route (2026-12-12)
 
 The current Prime product page describes BBD Delay as inspired by the EHX

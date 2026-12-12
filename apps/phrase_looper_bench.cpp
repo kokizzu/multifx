@@ -151,6 +151,113 @@ void print_process_profile(const char* name, Looper& looper) {
               << kMeasuredCallbacks << '\n';
 }
 
+void print_speed_change_pending_profile() {
+    constexpr std::size_t kCaptureFrames = 48'000U;
+    constexpr std::size_t kWarmupCallbacks = 32U;
+    constexpr std::size_t kMeasuredCallbacks = 256U;
+    constexpr std::size_t kCallbacksToBar = 87U;
+    Looper baseline(kChannels);
+    Looper pending(kChannels);
+    record_loop(baseline, kCaptureFrames);
+    record_loop(pending, kCaptureFrames);
+    baseline.set_quantization_sample_rate(kSampleRateHz);
+    pending.set_quantization_sample_rate(kSampleRateHz);
+    pending.set_quantization_bpm(120.0);
+    pending.set_speed_change_tempo_sync_enabled(true);
+    pending.set_speed_change_quantization_enabled(true);
+    if (!baseline.play() || !pending.play()) {
+        throw std::runtime_error("could not start speed-change comparison playback");
+    }
+    pending.set_half_speed(true);
+    if (!pending.speed_change_pending() || pending.half_speed()) {
+        throw std::runtime_error("speed-change comparison did not enter pending state");
+    }
+
+    std::array<float, kFramesPerCallback * kChannels> baseline_block{};
+    std::array<float, kFramesPerCallback * kChannels> pending_block{};
+    std::vector<double> baseline_ms;
+    std::vector<double> pending_ms;
+    baseline_ms.reserve(kMeasuredCallbacks);
+    pending_ms.reserve(kMeasuredCallbacks);
+    for (std::size_t callback = 0U;
+         callback < kWarmupCallbacks + kMeasuredCallbacks; ++callback) {
+        fill_benchmark_block(baseline_block, callback);
+        fill_benchmark_block(pending_block, callback);
+        const auto measure = [](Looper& looper, auto& block) {
+            const auto begin = std::chrono::steady_clock::now();
+            looper.process(block, kChannels);
+            const auto end = std::chrono::steady_clock::now();
+            return std::chrono::duration<double, std::milli>(end - begin)
+                .count();
+        };
+        if (callback < kWarmupCallbacks) {
+            (void)measure(baseline, baseline_block);
+            (void)measure(pending, pending_block);
+        } else if ((callback & 1U) == 0U) {
+            baseline_ms.push_back(measure(baseline, baseline_block));
+            pending_ms.push_back(measure(pending, pending_block));
+        } else {
+            pending_ms.push_back(measure(pending, pending_block));
+            baseline_ms.push_back(measure(baseline, baseline_block));
+        }
+    }
+    if (!pending.speed_change_pending() || pending.half_speed()) {
+        throw std::runtime_error("pending measurement crossed its bar boundary");
+    }
+
+    for (std::size_t callback = 0U; callback < kCallbacksToBar; ++callback) {
+        fill_benchmark_block(baseline_block, callback + 1000U);
+        fill_benchmark_block(pending_block, callback + 1000U);
+        baseline.process(baseline_block, kChannels);
+        pending.process(pending_block, kChannels);
+    }
+    if (!pending.speed_change_pending()) {
+        throw std::runtime_error("speed change applied before the 4/4 downbeat");
+    }
+    fill_benchmark_block(baseline_block, 2000U);
+    fill_benchmark_block(pending_block, 2000U);
+    const auto transition_begin = std::chrono::steady_clock::now();
+    pending.process(pending_block, kChannels);
+    const auto transition_end = std::chrono::steady_clock::now();
+    baseline.process(baseline_block, kChannels);
+    if (pending.speed_change_pending() || !pending.half_speed()) {
+        throw std::runtime_error("speed change did not apply at its 4/4 boundary");
+    }
+
+    std::sort(baseline_ms.begin(), baseline_ms.end());
+    std::sort(pending_ms.begin(), pending_ms.end());
+    const double baseline_p95 = percentile(baseline_ms, 0.95);
+    const double pending_p95 = percentile(pending_ms, 0.95);
+    const double transition_ms =
+        std::chrono::duration<double, std::milli>(transition_end -
+                                                   transition_begin)
+            .count();
+    const std::size_t sample_storage_bytes =
+        2U * Looper::maximum_frames() * kChannels * sizeof(float);
+    std::cout << "Phrase Looper Quantize Changes pending-state comparison; "
+                 "same playback workload and 128-frame callbacks\n"
+              << "speed_tempo_sync=true quantize_changes=true "
+              << "local_bpm=120 meter=4/4 phase_origin=looper_frame_zero\n"
+              << "measured_callbacks=" << kMeasuredCallbacks
+              << " callback_deadline_ms=" << std::fixed
+              << std::setprecision(6) << kCallbackDeadlineMs
+              << " baseline_p95_ms=" << baseline_p95
+              << " pending_p95_ms=" << pending_p95
+              << " incremental_p95_ms=" << pending_p95 - baseline_p95
+              << " baseline_p95_budget_pct="
+              << 100.0 * baseline_p95 / kCallbackDeadlineMs
+              << " pending_p95_budget_pct="
+              << 100.0 * pending_p95 / kCallbackDeadlineMs
+              << " pending_transition_ms=" << transition_ms
+              << " pending_transition_budget_pct="
+              << 100.0 * transition_ms / kCallbackDeadlineMs
+              << " control_object_bytes="
+              << pending.memory_bytes() - sample_storage_bytes
+              << " total_effect_memory_bytes=" << pending.memory_bytes()
+              << " sample_storage_bytes=" << sample_storage_bytes
+              << " allocations=0_fixed_audio_latency_frames=0\n";
+}
+
 } // namespace
 
 int main() {
@@ -293,6 +400,7 @@ int main() {
                   << std::setprecision(6) << kCallbackDeadlineMs << '\n';
         print_process_profile("contiguous_playback_2s", contiguous_looper);
         print_process_profile("short_cut_split_playback_2s", replacement_looper);
+        print_speed_change_pending_profile();
         return 0;
     } catch (const std::exception& error) {
         std::cerr << "Phrase Looper benchmark failed: " << error.what() << '\n';

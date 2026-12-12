@@ -6,6 +6,21 @@ record-euclidean-checkpoint:
 .PHONY: record-prime-drum-machine-checkpoint
 record-prime-drum-machine-checkpoint:
 	$(PYTHON) scripts/record_euclidean_checkpoint.py prime-drum-machine
+
+.PHONY: plan-prime-looper-speed-quantization apply-prime-looper-speed-quantization
+.PHONY: plan-prime-looper-speed-quantization-ledger apply-prime-looper-speed-quantization-ledger
+plan-prime-looper-speed-quantization:
+	$(PYTHON) scripts/record_prime_looper_speed_quantization.py prepare-plan
+
+apply-prime-looper-speed-quantization:
+	$(PYTHON) scripts/record_prime_looper_speed_quantization.py prepare-apply
+
+plan-prime-looper-speed-quantization-ledger:
+	$(PYTHON) scripts/record_prime_looper_speed_quantization.py ledger-plan
+
+apply-prime-looper-speed-quantization-ledger:
+	$(PYTHON) scripts/record_prime_looper_speed_quantization.py ledger-apply
+
 .PHONY: research-verify
 research-verify:
 	$(PYTHON) scripts/validate_research_state.py

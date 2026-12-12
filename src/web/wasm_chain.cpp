@@ -2307,10 +2307,11 @@ public:
                           float auto_record_threshold_db,
                           bool quantization_enabled, double quantization_bpm,
                           std::uint32_t quantization_subdivision,
-                          double quantization_sample_rate_hz) noexcept {
+                          double quantization_sample_rate_hz,
+                          bool speed_change_tempo_sync_enabled,
+                          bool speed_change_quantization_enabled) noexcept {
         auto* looper = static_cast<tabletfx::Looper*>(effects_[60].effect.get());
         looper->set_reverse(reverse);
-        looper->set_half_speed(half_speed);
         looper->set_overdub_level(overdub_level);
         looper->set_playback_level_db(playback_level_db);
         looper->set_low_cut_hz(low_cut_hz);
@@ -2323,6 +2324,11 @@ public:
             static_cast<tabletfx::effects::LoopBeatSubdivision>(
                 quantization_subdivision));
         looper->set_quantization_enabled(quantization_enabled);
+        looper->set_speed_change_tempo_sync_enabled(
+            speed_change_tempo_sync_enabled);
+        looper->set_speed_change_quantization_enabled(
+            speed_change_quantization_enabled);
+        looper->set_half_speed(half_speed);
     }
 
     [[nodiscard]] std::uint32_t looper_state() const noexcept {
@@ -2338,6 +2344,18 @@ public:
         return frames > std::numeric_limits<std::uint32_t>::max()
                    ? std::numeric_limits<std::uint32_t>::max()
                    : static_cast<std::uint32_t>(frames);
+    }
+
+    [[nodiscard]] std::uint32_t looper_half_speed() const noexcept {
+        const auto* looper = static_cast<const tabletfx::Looper*>(
+            effects_[60].effect.get());
+        return looper->half_speed() ? 1U : 0U;
+    }
+
+    [[nodiscard]] std::uint32_t looper_speed_change_pending() const noexcept {
+        const auto* looper = static_cast<const tabletfx::Looper*>(
+            effects_[60].effect.get());
+        return looper->speed_change_pending() ? 1U : 0U;
     }
 
     [[nodiscard]] bool shuffling_looper_command(std::uint32_t command) noexcept {
@@ -9410,7 +9428,9 @@ TABLETFX_WASM_EXPORT void tf_chain_set_looper_options(
     std::uint32_t auto_record_enabled,
     float auto_record_threshold_db, std::uint32_t quantization_enabled,
     double quantization_bpm, std::uint32_t quantization_subdivision,
-    double quantization_sample_rate_hz) noexcept {
+    double quantization_sample_rate_hz,
+    std::uint32_t speed_change_tempo_sync_enabled,
+    std::uint32_t speed_change_quantization_enabled) noexcept {
     if (opaque != nullptr) {
         as_chain(opaque)->configure_looper(reverse != 0U, half_speed != 0U,
                                            overdub_level,
@@ -9422,7 +9442,9 @@ TABLETFX_WASM_EXPORT void tf_chain_set_looper_options(
                                            quantization_enabled != 0U,
                                            quantization_bpm,
                                            quantization_subdivision,
-                                           quantization_sample_rate_hz);
+                                           quantization_sample_rate_hz,
+                                           speed_change_tempo_sync_enabled != 0U,
+                                           speed_change_quantization_enabled != 0U);
     }
 }
 
@@ -9432,6 +9454,18 @@ TABLETFX_WASM_EXPORT std::uint32_t tf_chain_looper_state(void* opaque) noexcept 
 
 TABLETFX_WASM_EXPORT std::uint32_t tf_chain_looper_frames(void* opaque) noexcept {
     return opaque == nullptr ? 0U : as_chain(opaque)->looper_frames();
+}
+
+TABLETFX_WASM_EXPORT std::uint32_t tf_chain_looper_half_speed(
+    void* opaque) noexcept {
+    return opaque == nullptr ? 0U : as_chain(opaque)->looper_half_speed();
+}
+
+TABLETFX_WASM_EXPORT std::uint32_t tf_chain_looper_speed_change_pending(
+    void* opaque) noexcept {
+    return opaque == nullptr
+               ? 0U
+               : as_chain(opaque)->looper_speed_change_pending();
 }
 
 TABLETFX_WASM_EXPORT std::uint32_t tf_chain_deluxe_looper_command(

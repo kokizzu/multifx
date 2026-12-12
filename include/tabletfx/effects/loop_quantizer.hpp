@@ -54,6 +54,12 @@ public:
     [[nodiscard]] std::uint64_t frames_until_next_boundary(
         std::uint64_t absolute_frame) const noexcept;
 
+    // Project-authored 4/4 measure boundary for speed changes. This uses the
+    // configured sample rate and BPM independently of the record-grid enable
+    // flag and selected record subdivision.
+    [[nodiscard]] std::uint64_t frames_until_next_bar_boundary(
+        std::uint64_t absolute_frame) const noexcept;
+
 private:
     static constexpr std::uint32_t kDefaultSampleRate = 48000U;
     static constexpr std::uint32_t kMinimumSampleRate = 8000U;
@@ -68,10 +74,15 @@ private:
         LoopBeatSubdivision subdivision) noexcept;
     [[nodiscard]] std::uint64_t grid_numerator() const noexcept;
     [[nodiscard]] std::uint64_t grid_denominator() const noexcept;
-    [[nodiscard]] std::uint64_t boundary_frame(
-        std::uint64_t grid_index) const noexcept;
-    [[nodiscard]] std::uint64_t approximate_grid_index(
-        std::uint64_t absolute_frame) const noexcept;
+    [[nodiscard]] std::uint64_t frames_until_grid_boundary(
+        std::uint64_t absolute_frame, std::uint64_t numerator,
+        std::uint64_t denominator) const noexcept;
+    [[nodiscard]] static std::uint64_t boundary_frame(
+        std::uint64_t grid_index, std::uint64_t numerator,
+        std::uint64_t denominator) noexcept;
+    [[nodiscard]] static std::uint64_t approximate_grid_index(
+        std::uint64_t absolute_frame, std::uint64_t numerator,
+        std::uint64_t denominator) noexcept;
 
     std::uint32_t sample_rate_hz_ = kDefaultSampleRate;
     std::uint32_t bpm_millibpm_ = kDefaultBpmMilli;

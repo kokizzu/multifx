@@ -1250,6 +1250,104 @@ void test_quantization_is_opt_in_and_disabled_controls_remain_immediate() {
             "immediate stop must retain the samples already recorded");
 }
 
+void test_speed_change_quantization_waits_for_project_measure_boundary() {
+    using tabletfx::Looper;
+    using tabletfx::LooperState;
+
+    constexpr std::array<float, 4U> source{0.1F, -0.2F, 0.3F, -0.4F};
+    Looper immediate(1U);
+    require(!immediate.speed_change_tempo_sync_enabled() &&
+                !immediate.speed_change_quantization_enabled() &&
+                !immediate.speed_change_pending(),
+            "Prime-inspired speed quantization controls must default off");
+    record(immediate, source, 1U);
+    require(immediate.play(), "immediate-speed fixture should start playback");
+    immediate.set_half_speed(true);
+    require(immediate.half_speed() && !immediate.speed_change_pending(),
+            "Half Time must remain immediate by default");
+
+    Looper quantized(1U);
+    quantized.set_quantization_sample_rate(8'000.0);
+    quantized.set_quantization_bpm(120.0);
+    quantized.set_speed_change_tempo_sync_enabled(true);
+    quantized.set_speed_change_quantization_enabled(true);
+    require(!quantized.quantization_enabled(),
+            "speed-change quantization must stay separate from record quantization");
+    record(quantized, source, 1U);
+    require(quantized.play(), "quantized-speed fixture should start playback");
+    quantized.set_half_speed(true);
+    require(!quantized.half_speed() && quantized.speed_change_pending(),
+            "active speed changes should wait while both project options are on");
+
+    std::array<float, 15'996U> before_measure{};
+    quantized.process(before_measure, 1U);
+    require(!quantized.half_speed() && quantized.speed_change_pending(),
+            "speed must remain unchanged through the sample before the next 4/4 downbeat");
+    std::array<float, 1U> downbeat{};
+    quantized.process(downbeat, 1U);
+    require(quantized.half_speed() && !quantized.speed_change_pending() &&
+                quantized.state() == LooperState::Playing,
+            "queued speed must apply at the next 4/4 downbeat without stopping playback");
+
+    quantized.stop();
+    quantized.set_half_speed(false);
+    require(!quantized.half_speed() && !quantized.speed_change_pending(),
+            "speed changes while stopped must update the next-play setting immediately");
+}
+
+void test_speed_change_quantization_replaces_or_flushes_pending_request() {
+    using tabletfx::Looper;
+    constexpr std::array<float, 2U> source{0.1F, -0.2F};
+
+    Looper looper(1U);
+    looper.set_quantization_sample_rate(8'000.0);
+    looper.set_quantization_bpm(120.0);
+    record(looper, source, 1U);
+    require(looper.play(), "pending-speed fixture should start playback");
+    looper.set_speed_change_tempo_sync_enabled(true);
+    looper.set_speed_change_quantization_enabled(true);
+    looper.set_half_speed(true);
+    require(looper.speed_change_pending() && !looper.half_speed(),
+            "speed change should queue at the next bar");
+    looper.set_half_speed(false);
+    require(!looper.speed_change_pending() && !looper.half_speed(),
+            "requesting the currently active speed should cancel the queued change");
+
+    looper.set_half_speed(true);
+    require(looper.speed_change_pending(),
+            "a new speed request should queue after cancellation");
+    looper.set_speed_change_tempo_sync_enabled(false);
+    require(looper.half_speed() && !looper.speed_change_pending(),
+            "turning project tempo sync off should apply the pending speed immediately");
+}
+
+void test_queued_speed_change_process_does_not_allocate() {
+    using tabletfx::Looper;
+    constexpr std::array<float, 4U> source{0.1F, -0.2F, 0.3F, -0.4F};
+    Looper looper(1U);
+    looper.set_quantization_sample_rate(8'000.0);
+    looper.set_quantization_bpm(120.0);
+    looper.set_speed_change_tempo_sync_enabled(true);
+    looper.set_speed_change_quantization_enabled(true);
+    record(looper, source, 1U);
+    require(looper.play(), "allocation fixture should start playback");
+    looper.set_half_speed(true);
+    require(looper.speed_change_pending(),
+            "allocation fixture should queue a bar-aligned speed change");
+
+    std::array<float, 128U> block{};
+    allocation_count.store(0U, std::memory_order_relaxed);
+    count_allocations.store(true, std::memory_order_release);
+    for (std::size_t callback = 0U; callback < 126U; ++callback) {
+        looper.process(block, 1U);
+    }
+    count_allocations.store(false, std::memory_order_release);
+    require(allocation_count.load(std::memory_order_relaxed) == 0U,
+            "queued speed-change scheduling and callback processing must not allocate");
+    require(looper.half_speed() && !looper.speed_change_pending(),
+            "allocation fixture should apply the pending mode at its measure boundary");
+}
+
 void test_quantized_record_and_stop_snap_to_selected_grid() {
     using tabletfx::Looper;
     using tabletfx::LooperState;
@@ -1562,6 +1660,9 @@ int main() {
         test_auto_record_starts_replacement_with_undoable_previous_loop();
         test_process_does_not_allocate();
         test_quantization_is_opt_in_and_disabled_controls_remain_immediate();
+        test_speed_change_quantization_waits_for_project_measure_boundary();
+        test_speed_change_quantization_replaces_or_flushes_pending_request();
+        test_queued_speed_change_process_does_not_allocate();
         test_single_play_quantized_recording_starts_at_stop_boundary();
         test_double_and_cut_reject_pending_quantized_start();
         test_quantized_record_and_stop_snap_to_selected_grid();

@@ -337,6 +337,36 @@ bool parse_wasapi_live_host_options(
             lfo1_rate_option_seen = true;
             continue;
         }
+        if (option == "--phrase-looper-tempo-sync") {
+            parsed.phrase_looper.speed_change_tempo_sync = true;
+            phrase_looper_option_seen = true;
+            continue;
+        }
+        if (option == "--phrase-looper-quantize-changes") {
+            parsed.phrase_looper.quantize_speed_changes = true;
+            phrase_looper_option_seen = true;
+            continue;
+        }
+        if (option == "--phrase-looper-half-speed") {
+            parsed.phrase_looper.half_speed = true;
+            phrase_looper_option_seen = true;
+            continue;
+        }
+        if (option == "--phrase-looper-tempo-bpm") {
+            if (argument >= arguments.size()) {
+                error = "--phrase-looper-tempo-bpm requires a value in 40..300 BPM";
+                return false;
+            }
+            float value = 0.0F;
+            if (!parse_float(arguments[argument++], value) ||
+                value < 40.0F || value > 300.0F) {
+                error = "--phrase-looper-tempo-bpm must be in 40..300 BPM";
+                return false;
+            }
+            parsed.phrase_looper.tempo_bpm = value;
+            phrase_looper_option_seen = true;
+            continue;
+        }
         if (option == "--phrase-looper-high-pass-hz" ||
             option == "--phrase-looper-low-pass-hz") {
             if (argument >= arguments.size()) {

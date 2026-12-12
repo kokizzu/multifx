@@ -60,6 +60,41 @@ void test_default_disabled_and_exact_or_mid_beat_countdown() {
             "sixteenth-note triplet boundary was not recognized");
 }
 
+void test_next_four_four_bar_boundary_uses_tempo_without_record_quantize() {
+    using namespace tabletfx::effects;
+    LoopQuantizer quantizer(8'000.0);
+    quantizer.set_bpm(120.0);
+    require(!quantizer.enabled(),
+            "speed-change bar timing must not require record quantization");
+    require(quantizer.frames_until_next_bar_boundary(0U) == 0U &&
+                quantizer.frames_until_next_bar_boundary(1U) == 15'999U &&
+                quantizer.frames_until_next_bar_boundary(15'999U) == 1U &&
+                quantizer.frames_until_next_bar_boundary(16'000U) == 0U &&
+                quantizer.frames_until_next_bar_boundary(16'001U) == 15'999U,
+            "4/4 measure countdown must use the local BPM from frame zero");
+
+    constexpr std::uint64_t sample_rate = 44'100U;
+    constexpr std::uint64_t bpm_millibpm = 123'457U;
+    constexpr std::uint64_t numerator = sample_rate * 60'000U * 4U;
+    constexpr std::uint64_t denominator = bpm_millibpm;
+    quantizer.set_sample_rate(static_cast<double>(sample_rate));
+    quantizer.set_bpm(123.457);
+    const std::uint64_t first_bar =
+        expected_boundary(1U, numerator, denominator);
+    const std::uint64_t second_bar =
+        expected_boundary(2U, numerator, denominator);
+    require(quantizer.frames_until_next_bar_boundary(first_bar - 1U) == 1U &&
+                quantizer.frames_until_next_bar_boundary(first_bar) == 0U &&
+                quantizer.frames_until_next_bar_boundary(first_bar + 1U) ==
+                    second_bar - first_bar - 1U,
+            "fractional 4/4 bars must stay sample-rounded and phase-stable");
+
+    const std::uint64_t maximum = std::numeric_limits<std::uint64_t>::max();
+    require(quantizer.frames_until_next_bar_boundary(maximum - 1U) == 1U &&
+                quantizer.frames_until_next_bar_boundary(maximum) == 0U,
+            "bar countdown must saturate safely at uint64 frame limits");
+}
+
 void test_fractional_grid_is_absolute_and_partition_independent() {
     using namespace tabletfx::effects;
     constexpr std::uint64_t sample_rate = 44'100U;
@@ -222,6 +257,7 @@ void test_queries_do_not_allocate() {
     std::uint64_t total = 0U;
     for (std::uint64_t frame = 1U; frame <= 100'000U; frame += 31U) {
         total += quantizer.frames_until_next_boundary(frame);
+        total += quantizer.frames_until_next_bar_boundary(frame);
     }
     count_allocations.store(false, std::memory_order_release);
     require(total > 0U, "test queries were unexpectedly optimized away");
@@ -259,6 +295,7 @@ void operator delete[](void* memory, std::size_t) noexcept { std::free(memory); 
 int main() {
     try {
         test_default_disabled_and_exact_or_mid_beat_countdown();
+        test_next_four_four_bar_boundary_uses_tempo_without_record_quantize();
         test_fractional_grid_is_absolute_and_partition_independent();
         test_rounded_down_boundary_and_loop_position_wrap();
         test_all_subdivisions_and_uint64_frame_saturation();
