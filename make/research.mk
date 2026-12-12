@@ -179,6 +179,16 @@ plan-xr1-looper-cut-filters-checkpoint:
 apply-xr1-looper-cut-filters-checkpoint:
 	$(PYTHON) scripts/record_xr1_looper_cut_filters_checkpoint.py apply
 
+.PHONY: plan-xr1-looper-slots-checkpoint apply-xr1-looper-slots-checkpoint test-xr1-looper-slots-checkpoint
+plan-xr1-looper-slots-checkpoint:
+	$(PYTHON) scripts/record_xr1_looper_slots_checkpoint.py plan
+
+apply-xr1-looper-slots-checkpoint:
+	$(PYTHON) scripts/record_xr1_looper_slots_checkpoint.py apply
+
+test-xr1-looper-slots-checkpoint:
+	$(PYTHON) scripts/test_xr1_looper_slots_checkpoint.py
+
 .PHONY: plan-xr1-wow-flutter-wasapi-checkpoint apply-xr1-wow-flutter-wasapi-checkpoint
 plan-xr1-wow-flutter-wasapi-checkpoint:
 	$(PYTHON) scripts/record_xr1_wow_flutter_wasapi_checkpoint.py plan

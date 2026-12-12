@@ -4,70 +4,68 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "7f903e4df04ece8163942e062c71f25833643546",
+  "previous_checkpoint_commit": "5258297f66d6fbc42b397df37a8ea02bcdb2e582",
   "latest_audit": {
-    "name": "HeadRush Prime Up Tune — current v5.2 source audit",
+    "name": "XRecer XR1 Loop Files — bounded project Phrase Looper WAV slots",
     "date": "2026-12-13",
-    "device": "HeadRush Prime; installed device firmware is unknown.",
-    "feature": "Refresh the exact-model source audit for Up Tune; documentation remains insufficient to justify a separate implementation or control claims.",
-    "category": "Pitch FX source audit",
-    "picker_index": null,
-    "display_number": null,
-    "documented_controls": "The current official Prime product page lists Up Tune as HeadRush Original without a parameter table. Downloads lists the v5.2.0 firmware and User Guide. The v5.2.0 notes (October 2026) describe NAM A2 enhancements, fixes, and general improvements in the current section; the cumulative historical v5.0.0 section records Up Tune's addition. The listed v5.2 guide could not be read in this source reader; the local 2026-12-04 text extraction has generic editing guidance on printed pp. 22–30 and no Up Tune table.",
-    "project_controls": "No code, effect row, or picker membership changed. Existing generic pitch transposition is related functional coverage only.",
-    "status": "Source-audit documentation commit 7f903e4df04ece8163942e062c71f25833643546 is verified on upstream main. No implementation or inventory change is justified by the available Up Tune evidence; undocumented controls remain unknown.",
+    "device": "XRecer XR1; installed firmware and actual Loop File encoding/channel layout unknown.",
+    "feature": "Eight project-authored local WAV slots for existing Phrase Looper ID 60; no additional picker row or active-model-count change.",
+    "category": "Loop & performance",
+    "picker_index": 60,
+    "display_number": 61,
+    "documented_controls": "The exact-model XR1 User Manual V1.1.0 Looper page describes up to eight saved Loop Files and adding a saved file to a LOOP path. The Signal Chain page says several saved files can be layered. The official FAQ says one Looper or Simple Looper block per preset and up to four minutes per loop. The manual/FAQ do not specify Loop File format, channel layout, or stereo duration. V1.1.0 is a manual revision, not evidence of installed firmware.",
+    "project_controls": "TabletFX stores eight project-authored IEEE float32 WAV slots, mono or stereo, 8–192 kHz, 1–192,000 frames, with exact processor-rate/channel matching and no resampling. Load/save require stopped transport. Native/Windows file I/O is outside the callback; browser storage uses IndexedDB. Only one file is loaded into Phrase Looper at a time. This is not XR1 file compatibility, its four-minute limit, preset linkage, or simultaneous layering.",
+    "status": "Implementation/docs commit 5258297f66d6fbc42b397df37a8ea02bcdb2e582 is verified on upstream origin/main at zero ahead/behind. Automated checks pass; simultaneous saved-file layering and browser maximum-transfer scheduling remain open.",
     "verification": {
-      "script": "make -s test-prime-v52-manual-audit passes its guarded plan/apply/verify regression tests.",
-      "docs": "make -s test-docs, make -s research-verify, JSON parsing, and git diff --check pass after the ledger update.",
-      "publication": "The documentation checkpoint is on kokizzu/multifx main; the ledger checkpoint is committed and pushed separately."
+      "native": "make -s test-phrase-looper passes slot and Phrase Looper tests, including maximum 192,000-frame stereo round-trip, corrupt/oversized WAV rejection, rate/channel mismatch, stopped-only save/load, undo restoration, and zero process allocations. The maximum file is 1,536,044 B; native fixed stereo DSP state remains 3,072,280 B. Latest host-control save/load was 6.051/1.618 ms.",
+      "browser": "make -s web-test-phrase-looper passes in HeadlessChrome 151 using the local prerecorded Guitar-TECHS DI, categorized Phrase Looper ID 60, IndexedDB round-trip, stopped-only load, maximum-size slot save/load, and audible Play capture (RMS 0.0498586 in the maximum-capacity local-guitar check). Browser effect memory remains 3,072,216 B. The message handler copies on the worklet thread outside process(); its timer falls back to 1 ms and does not establish glitch-free maximum-size transfer or temporary-memory bounds.",
+      "windows": "make -s test-windows-phrase-looper passes 5,000 portable WASAPI processor callbacks with zero deadline misses and zero allocations; p95 budget share is 0.076162% active versus 0.063413% Off (+0.012750 percentage points). make -s windows-cross-build succeeds. The Windows host supports slot load at startup and save after stop; physical Windows endpoint playback is untested.",
+      "performance": "No steady-state Phrase Looper process-path work, DSP storage, callback allocation, or fixed latency was added by the slot feature. Native fixed stereo state is 3,072,280 B and browser effect memory is 3,072,216 B. Eight maximum WAV files require about 12.3 MB on disk. Native save/load times are host-control I/O, not DSP utilization. The Windows callback p95 increment was +0.012750 percentage points in the current 5,000-callback portable test. Browser scheduling and transfer-time peak memory remain unmeasured.",
+      "documentation": "brand/XRECER.md, FLAGSHIP_EFFECT_COMPARISON.md, EFFECTS_MATRIX.md, README.md, IMPLEMENTATION_CHECKLIST.md, and LATENCY_AND_QUALITY.md describe the source scope, project limits, performance, and remaining work. make -s test-docs passes 330 source requirements and 353 tracked rows; make -s research-verify and JSON/diff checks pass after this ledger update."
     },
+    "remaining": [
+      "Implement and automate a separate simultaneous saved-file playback/layering path.",
+      "Measure and bound browser AudioWorklet scheduling and temporary memory during maximum-size transfers; 1 ms timer readings are insufficient.",
+      "XR1-compatible file format, channel layout, preset linkage, four-minute project support, and installed firmware are not established.",
+      "Human listening, physical XR1 comparison, physical Windows endpoint playback, and sustained Android/Linux/Windows target-device timing remain manual.",
+      "No XR1 settings, file compatibility, DSP, latency, firmware behavior, or sound parity is claimed."
+    ],
     "official_sources": [
       {
-        "title": "HeadRush Prime product page",
-        "url": "https://www.headrushfx.com/products/prime/",
-        "revision": "Checked 2026-12-13; Up Tune is labeled HeadRush Original; no parameter table is published."
+        "title": "XRecer XR1 User Manual V1.1.0 — Looper page",
+        "url": "https://wiki.xrecer.com/docs/looper/index.html",
+        "revision": "V1.1.0, November 2026 manual revision; checked 2026-12-13. Describes up to eight Loop Files and adding a file to a LOOP path; exact format/channel layout are not specified."
       },
       {
-        "title": "HeadRush Downloads",
-        "url": "https://www.headrushfx.com/downloads",
-        "revision": "Checked 2026-12-13; lists the Prime v5.2.0 updater, firmware notes, and User Guide."
+        "title": "XRecer XR1 User Manual V1.1.0 — Signal Chain page",
+        "url": "https://wiki.xrecer.com/docs/fx-chain/index.html",
+        "revision": "V1.1.0, November 2026 manual revision; checked 2026-12-13. Says several saved Loop Files can be layered on the LOOP path."
       },
       {
-        "title": "HeadRush Prime firmware update instructions",
-        "url": "https://cdn.inmusicbrands.com/Software/SGEE/52/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.2.0.pdf",
-        "revision": "v5.2.0, released October 2026; current-version section covers NAM A2 enhancements/fixes and general improvements. Historical v5.0.0 section records Up Tune's addition."
-      },
-      {
-        "title": "HeadRush Prime User Guide",
-        "url": "https://cdn.inmusicbrands.com/Software/SGEE/52/HeadRush%20Prime%20-%20User%20Guide%20-%20v5.2.0.pdf",
-        "revision": "v5.2.0 is listed by Downloads. Direct PDF unreadable in the current source reader; local text extraction checked 2026-12-04 has generic printed pp. 22–30 and no Up Tune table."
+        "title": "XRecer XR1 official FAQ",
+        "url": "https://www.xrecer.com/pages/faq",
+        "revision": "Checked 2026-12-13. States one Looper or Simple Looper block per preset, up to four minutes per loop, and up to eight files; does not specify format or channel configuration."
       }
+    ],
+    "source_urls": [
+      "https://wiki.xrecer.com/docs/looper/index.html",
+      "https://wiki.xrecer.com/docs/fx-chain/index.html",
+      "https://www.xrecer.com/pages/faq"
     ],
     "official_source": {
       "urls": [
-        "https://www.headrushfx.com/products/prime/",
-        "https://www.headrushfx.com/downloads",
-        "https://cdn.inmusicbrands.com/Software/SGEE/52/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.2.0.pdf",
-        "https://cdn.inmusicbrands.com/Software/SGEE/52/HeadRush%20Prime%20-%20User%20Guide%20-%20v5.2.0.pdf"
+        "https://wiki.xrecer.com/docs/looper/index.html",
+        "https://wiki.xrecer.com/docs/fx-chain/index.html",
+        "https://www.xrecer.com/pages/faq"
       ]
     },
-    "source_urls": [
-      "https://www.headrushfx.com/products/prime/",
-      "https://www.headrushfx.com/downloads",
-      "https://cdn.inmusicbrands.com/Software/SGEE/52/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.2.0.pdf",
-      "https://cdn.inmusicbrands.com/Software/SGEE/52/HeadRush%20Prime%20-%20User%20Guide%20-%20v5.2.0.pdf"
-    ],
-    "qualification": "Do not infer Up Tune interval/range, defaults, Mix, input-note handling or polyphony, tracking quality, latency, DSP, or restrictions from its name, the HeadRush Original label, Drop Tune, related pedals, or a generic pitch shifter. A listed guide is not evidence that its model-specific table was read. Installed firmware remains unknown.",
-    "remaining": [
-      "A readable exact-model Up Tune parameter table or manufacturer clarification is still needed for controls, range, defaults, Mix, note handling, latency, and DSP.",
-      "Prime installed-firmware confirmation, listening, and physical-device comparison remain separate manual checks."
-    ]
+    "qualification": "Project-authored WAV persistence for existing Phrase Looper ID 60. Do not transfer project format, channel/rate limits, four-second cap, memory, callback measurements, or behavior to XR1. Manual revision is not installed-firmware evidence. The XR1 LOOP path can layer saved files according to the current manual; TabletFX simultaneous playback is unfinished. No new active model or picker row was added."
   },
   "continuation_cursor": {
     "task": "Flagship effects implementation and capability audit",
     "next_device": "XRecer XR1",
-    "next_feature": "Continue the exact-model XR1 V1.1 effect/control gap audit using its current official documentation. Choose the next independently useful feature only where manufacturer evidence is actionable; document model, revision, controls, and unknowns before implementing a distinct tested project gap. Keep XR1 Loop File format/channel behavior and installed firmware unknown where sources do not establish them.",
-    "qualification": "The 2026-12-13 Prime Up Tune source refresh found no manufacturer control table; its controls, defaults, input-note behavior, latency, and DSP remain unknown and no separate effect implementation is justified. Preserve Prime documentation-limited and hardware/manual checks. Preserve the independent expression-volume, footswitch-display, general-research, capability-audit, and manual-check queues."
+    "next_feature": "Implement a separate project-authored saved-loop playback path that can layer multiple Phrase Looper slots simultaneously. Measure callback CPU, fixed and temporary memory, latency, allocations, and browser worklet scheduling; preserve the unknown XR1 file format, channel layout, installed firmware, and four-minute capacity as explicit limitations.",
+    "qualification": "The published project WAV slot implementation is single-loop at a time; XR1 V1.1 documentation says several saved Loop Files can be layered on its LOOP path. Project simultaneous playback and browser transfer bounds remain the next work. Preserve the independent expression-volume, footswitch-display, capability, general-research, and manual-check queues."
   },
   "completed_checkpoints": [
     {
@@ -7338,23 +7336,79 @@
         "A readable exact-model Up Tune parameter table or manufacturer clarification is still needed for controls, range, defaults, Mix, note handling, latency, and DSP.",
         "Prime installed-firmware confirmation, listening, and physical-device comparison remain separate manual checks."
       ]
+    },
+    {
+      "name": "XRecer XR1 Loop Files — bounded project Phrase Looper WAV slots",
+      "date": "2026-12-13",
+      "device": "XRecer XR1; installed firmware and actual Loop File encoding/channel layout unknown.",
+      "feature": "Eight project-authored local WAV slots for existing Phrase Looper ID 60; no additional picker row or active-model-count change.",
+      "category": "Loop & performance",
+      "picker_index": 60,
+      "display_number": 61,
+      "documented_controls": "The exact-model XR1 User Manual V1.1.0 Looper page describes up to eight saved Loop Files and adding a saved file to a LOOP path. The Signal Chain page says several saved files can be layered. The official FAQ says one Looper or Simple Looper block per preset and up to four minutes per loop. The manual/FAQ do not specify Loop File format, channel layout, or stereo duration. V1.1.0 is a manual revision, not evidence of installed firmware.",
+      "project_controls": "TabletFX stores eight project-authored IEEE float32 WAV slots, mono or stereo, 8–192 kHz, 1–192,000 frames, with exact processor-rate/channel matching and no resampling. Load/save require stopped transport. Native/Windows file I/O is outside the callback; browser storage uses IndexedDB. Only one file is loaded into Phrase Looper at a time. This is not XR1 file compatibility, its four-minute limit, preset linkage, or simultaneous layering.",
+      "status": "Implementation/docs commit 5258297f66d6fbc42b397df37a8ea02bcdb2e582 is verified on upstream origin/main at zero ahead/behind. Automated checks pass; simultaneous saved-file layering and browser maximum-transfer scheduling remain open.",
+      "verification": {
+        "native": "make -s test-phrase-looper passes slot and Phrase Looper tests, including maximum 192,000-frame stereo round-trip, corrupt/oversized WAV rejection, rate/channel mismatch, stopped-only save/load, undo restoration, and zero process allocations. The maximum file is 1,536,044 B; native fixed stereo DSP state remains 3,072,280 B. Latest host-control save/load was 6.051/1.618 ms.",
+        "browser": "make -s web-test-phrase-looper passes in HeadlessChrome 151 using the local prerecorded Guitar-TECHS DI, categorized Phrase Looper ID 60, IndexedDB round-trip, stopped-only load, maximum-size slot save/load, and audible Play capture (RMS 0.0498586 in the maximum-capacity local-guitar check). Browser effect memory remains 3,072,216 B. The message handler copies on the worklet thread outside process(); its timer falls back to 1 ms and does not establish glitch-free maximum-size transfer or temporary-memory bounds.",
+        "windows": "make -s test-windows-phrase-looper passes 5,000 portable WASAPI processor callbacks with zero deadline misses and zero allocations; p95 budget share is 0.076162% active versus 0.063413% Off (+0.012750 percentage points). make -s windows-cross-build succeeds. The Windows host supports slot load at startup and save after stop; physical Windows endpoint playback is untested.",
+        "performance": "No steady-state Phrase Looper process-path work, DSP storage, callback allocation, or fixed latency was added by the slot feature. Native fixed stereo state is 3,072,280 B and browser effect memory is 3,072,216 B. Eight maximum WAV files require about 12.3 MB on disk. Native save/load times are host-control I/O, not DSP utilization. The Windows callback p95 increment was +0.012750 percentage points in the current 5,000-callback portable test. Browser scheduling and transfer-time peak memory remain unmeasured.",
+        "documentation": "brand/XRECER.md, FLAGSHIP_EFFECT_COMPARISON.md, EFFECTS_MATRIX.md, README.md, IMPLEMENTATION_CHECKLIST.md, and LATENCY_AND_QUALITY.md describe the source scope, project limits, performance, and remaining work. make -s test-docs passes 330 source requirements and 353 tracked rows; make -s research-verify and JSON/diff checks pass after this ledger update."
+      },
+      "remaining": [
+        "Implement and automate a separate simultaneous saved-file playback/layering path.",
+        "Measure and bound browser AudioWorklet scheduling and temporary memory during maximum-size transfers; 1 ms timer readings are insufficient.",
+        "XR1-compatible file format, channel layout, preset linkage, four-minute project support, and installed firmware are not established.",
+        "Human listening, physical XR1 comparison, physical Windows endpoint playback, and sustained Android/Linux/Windows target-device timing remain manual.",
+        "No XR1 settings, file compatibility, DSP, latency, firmware behavior, or sound parity is claimed."
+      ],
+      "official_sources": [
+        {
+          "title": "XRecer XR1 User Manual V1.1.0 — Looper page",
+          "url": "https://wiki.xrecer.com/docs/looper/index.html",
+          "revision": "V1.1.0, November 2026 manual revision; checked 2026-12-13. Describes up to eight Loop Files and adding a file to a LOOP path; exact format/channel layout are not specified."
+        },
+        {
+          "title": "XRecer XR1 User Manual V1.1.0 — Signal Chain page",
+          "url": "https://wiki.xrecer.com/docs/fx-chain/index.html",
+          "revision": "V1.1.0, November 2026 manual revision; checked 2026-12-13. Says several saved Loop Files can be layered on the LOOP path."
+        },
+        {
+          "title": "XRecer XR1 official FAQ",
+          "url": "https://www.xrecer.com/pages/faq",
+          "revision": "Checked 2026-12-13. States one Looper or Simple Looper block per preset, up to four minutes per loop, and up to eight files; does not specify format or channel configuration."
+        }
+      ],
+      "source_urls": [
+        "https://wiki.xrecer.com/docs/looper/index.html",
+        "https://wiki.xrecer.com/docs/fx-chain/index.html",
+        "https://www.xrecer.com/pages/faq"
+      ],
+      "official_source": {
+        "urls": [
+          "https://wiki.xrecer.com/docs/looper/index.html",
+          "https://wiki.xrecer.com/docs/fx-chain/index.html",
+          "https://www.xrecer.com/pages/faq"
+        ]
+      },
+      "qualification": "Project-authored WAV persistence for existing Phrase Looper ID 60. Do not transfer project format, channel/rate limits, four-second cap, memory, callback measurements, or behavior to XR1. Manual revision is not installed-firmware evidence. The XR1 LOOP path can layer saved files according to the current manual; TabletFX simultaneous playback is unfinished. No new active model or picker row was added."
     }
   ],
   "previous_checkpoint": {
-    "name": "HeadRush Prime C-Verb — bounded Windows live WASAPI Convolution Reverb",
-    "date": "2026-12-13",
-    "category": "Reverb",
-    "picker_index": 58,
-    "display_number": null,
-    "status": "Implementation and documentation commit 97e665e3a326d760fb4a73035a191634048567dd is verified on upstream origin/main. Focused WASAPI parser/processor tests, local prerecorded-guitar signal-difference check, MinGW cross-build, native convolver tests, offline CLI, docs, and research verification pass. Physical endpoint playback and listening remain open."
-  },
-  "current_checkpoint": {
     "name": "HeadRush Prime Up Tune — current v5.2 source audit",
     "date": "2026-12-13",
     "category": "Pitch FX source audit",
     "picker_index": null,
     "display_number": null,
     "status": "Source-audit documentation commit 7f903e4df04ece8163942e062c71f25833643546 is verified on upstream main. No implementation or inventory change is justified by the available Up Tune evidence; undocumented controls remain unknown."
+  },
+  "current_checkpoint": {
+    "name": "XRecer XR1 Loop Files — bounded project Phrase Looper WAV slots",
+    "date": "2026-12-13",
+    "category": "Loop & performance",
+    "picker_index": 60,
+    "display_number": 61,
+    "status": "Implementation/docs commit 5258297f66d6fbc42b397df37a8ea02bcdb2e582 is verified on upstream origin/main at zero ahead/behind. Automated checks pass; simultaneous saved-file layering and browser maximum-transfer scheduling remain open."
   },
   "next_research": [
     {
@@ -11290,6 +11344,62 @@
         "A readable exact-model Up Tune parameter table or manufacturer clarification is still needed for controls, range, defaults, Mix, note handling, latency, and DSP.",
         "Prime installed-firmware confirmation, listening, and physical-device comparison remain separate manual checks."
       ]
+    },
+    {
+      "name": "XRecer XR1 Loop Files — bounded project Phrase Looper WAV slots",
+      "date": "2026-12-13",
+      "device": "XRecer XR1; installed firmware and actual Loop File encoding/channel layout unknown.",
+      "feature": "Eight project-authored local WAV slots for existing Phrase Looper ID 60; no additional picker row or active-model-count change.",
+      "category": "Loop & performance",
+      "picker_index": 60,
+      "display_number": 61,
+      "documented_controls": "The exact-model XR1 User Manual V1.1.0 Looper page describes up to eight saved Loop Files and adding a saved file to a LOOP path. The Signal Chain page says several saved files can be layered. The official FAQ says one Looper or Simple Looper block per preset and up to four minutes per loop. The manual/FAQ do not specify Loop File format, channel layout, or stereo duration. V1.1.0 is a manual revision, not evidence of installed firmware.",
+      "project_controls": "TabletFX stores eight project-authored IEEE float32 WAV slots, mono or stereo, 8–192 kHz, 1–192,000 frames, with exact processor-rate/channel matching and no resampling. Load/save require stopped transport. Native/Windows file I/O is outside the callback; browser storage uses IndexedDB. Only one file is loaded into Phrase Looper at a time. This is not XR1 file compatibility, its four-minute limit, preset linkage, or simultaneous layering.",
+      "status": "Implementation/docs commit 5258297f66d6fbc42b397df37a8ea02bcdb2e582 is verified on upstream origin/main at zero ahead/behind. Automated checks pass; simultaneous saved-file layering and browser maximum-transfer scheduling remain open.",
+      "verification": {
+        "native": "make -s test-phrase-looper passes slot and Phrase Looper tests, including maximum 192,000-frame stereo round-trip, corrupt/oversized WAV rejection, rate/channel mismatch, stopped-only save/load, undo restoration, and zero process allocations. The maximum file is 1,536,044 B; native fixed stereo DSP state remains 3,072,280 B. Latest host-control save/load was 6.051/1.618 ms.",
+        "browser": "make -s web-test-phrase-looper passes in HeadlessChrome 151 using the local prerecorded Guitar-TECHS DI, categorized Phrase Looper ID 60, IndexedDB round-trip, stopped-only load, maximum-size slot save/load, and audible Play capture (RMS 0.0498586 in the maximum-capacity local-guitar check). Browser effect memory remains 3,072,216 B. The message handler copies on the worklet thread outside process(); its timer falls back to 1 ms and does not establish glitch-free maximum-size transfer or temporary-memory bounds.",
+        "windows": "make -s test-windows-phrase-looper passes 5,000 portable WASAPI processor callbacks with zero deadline misses and zero allocations; p95 budget share is 0.076162% active versus 0.063413% Off (+0.012750 percentage points). make -s windows-cross-build succeeds. The Windows host supports slot load at startup and save after stop; physical Windows endpoint playback is untested.",
+        "performance": "No steady-state Phrase Looper process-path work, DSP storage, callback allocation, or fixed latency was added by the slot feature. Native fixed stereo state is 3,072,280 B and browser effect memory is 3,072,216 B. Eight maximum WAV files require about 12.3 MB on disk. Native save/load times are host-control I/O, not DSP utilization. The Windows callback p95 increment was +0.012750 percentage points in the current 5,000-callback portable test. Browser scheduling and transfer-time peak memory remain unmeasured.",
+        "documentation": "brand/XRECER.md, FLAGSHIP_EFFECT_COMPARISON.md, EFFECTS_MATRIX.md, README.md, IMPLEMENTATION_CHECKLIST.md, and LATENCY_AND_QUALITY.md describe the source scope, project limits, performance, and remaining work. make -s test-docs passes 330 source requirements and 353 tracked rows; make -s research-verify and JSON/diff checks pass after this ledger update."
+      },
+      "remaining": [
+        "Implement and automate a separate simultaneous saved-file playback/layering path.",
+        "Measure and bound browser AudioWorklet scheduling and temporary memory during maximum-size transfers; 1 ms timer readings are insufficient.",
+        "XR1-compatible file format, channel layout, preset linkage, four-minute project support, and installed firmware are not established.",
+        "Human listening, physical XR1 comparison, physical Windows endpoint playback, and sustained Android/Linux/Windows target-device timing remain manual.",
+        "No XR1 settings, file compatibility, DSP, latency, firmware behavior, or sound parity is claimed."
+      ],
+      "official_sources": [
+        {
+          "title": "XRecer XR1 User Manual V1.1.0 — Looper page",
+          "url": "https://wiki.xrecer.com/docs/looper/index.html",
+          "revision": "V1.1.0, November 2026 manual revision; checked 2026-12-13. Describes up to eight Loop Files and adding a file to a LOOP path; exact format/channel layout are not specified."
+        },
+        {
+          "title": "XRecer XR1 User Manual V1.1.0 — Signal Chain page",
+          "url": "https://wiki.xrecer.com/docs/fx-chain/index.html",
+          "revision": "V1.1.0, November 2026 manual revision; checked 2026-12-13. Says several saved Loop Files can be layered on the LOOP path."
+        },
+        {
+          "title": "XRecer XR1 official FAQ",
+          "url": "https://www.xrecer.com/pages/faq",
+          "revision": "Checked 2026-12-13. States one Looper or Simple Looper block per preset, up to four minutes per loop, and up to eight files; does not specify format or channel configuration."
+        }
+      ],
+      "source_urls": [
+        "https://wiki.xrecer.com/docs/looper/index.html",
+        "https://wiki.xrecer.com/docs/fx-chain/index.html",
+        "https://www.xrecer.com/pages/faq"
+      ],
+      "official_source": {
+        "urls": [
+          "https://wiki.xrecer.com/docs/looper/index.html",
+          "https://wiki.xrecer.com/docs/fx-chain/index.html",
+          "https://www.xrecer.com/pages/faq"
+        ]
+      },
+      "qualification": "Project-authored WAV persistence for existing Phrase Looper ID 60. Do not transfer project format, channel/rate limits, four-second cap, memory, callback measurements, or behavior to XR1. Manual revision is not installed-firmware evidence. The XR1 LOOP path can layer saved files according to the current manual; TabletFX simultaneous playback is unfinished. No new active model or picker row was added."
     }
   ],
   "constraints": [
