@@ -1332,6 +1332,54 @@ not establish a stable marginal route cost. They do not measure a physical
 Windows endpoint. Physical Windows playback, human listening, and sustained
 Android/Linux/Windows-device timing remain manual.
 
+## Optical Compressor synchronized External Right route (2026-12-12)
+
+The existing project-authored optical-style compressor at Dynamics ID 23 keeps
+its linked RMS detector when **Block Input** is selected (the default). Optional
+**External Right** replaces only the detector source; program audio remains on
+Left and is duplicated to stereo output. The route validates complete frames
+and layout before touching samples or compressor state, sanitizes non-finite
+and extreme detector samples, and never feeds the detector channel into the
+program output.
+
+On an AMD Ryzen 9 5950X Release build at 48 kHz stereo with 128-frame callbacks
+(2.666667 ms deadline), each profile used 3,000 warm-up and 20,000 measured
+callbacks. Values are processor-plus-routing time as a percentage of one
+callback budget:
+
+| Detector source | p50 | p95 | p99 | p99.9 | Max | Deadline misses / calls |
+|---|---:|---:|---:|---:|---:|---:|
+| Block Input (default) | 0.149625% | 0.150375% | 0.150750% | 0.347625% | 1.071787% | 0/20,000 |
+| Synchronized External Right | 0.156000% | 0.156375% | 0.202913% | 0.367125% | 0.721875% | 0/20,000 |
+
+The External Right p95 was 4.170 µs (0.156375% of the 2.667 ms callback
+budget); Block Input p95 was 4.010 µs (0.150375%). This paired result includes
+normal host scheduling variation and is not a stable marginal CPU estimate or
+manufacturer DSP percentage. The native compressor state is 232 B; the focused
+WASM effect reports 224 B. Neither the route nor detector choice adds effect
+state, a DSP audio buffer, process-time allocations, or fixed frames.
+
+HeadlessChrome 151 played 48,000 frames of the local prerecorded Guitar-TECHS
+stereo DI through the Dynamics picker and normal Play/capture path. The test
+verified the ID 23 category, Block Input default, External Right availability
+for synchronized stereo and disable/fallback for mono, exact duplicated stereo
+output, and unchanged effect/chain memory. The active Right detector produced
+0.0034890595 Left RMS; a silent Right key produced 0.0057990099. The full active
+WASM chain reported 89,516,604 B in both modes, including its existing 32,768 B
+shared detector scratch; this is not incremental feature memory. The test made
+two fixture buffers outside the realtime path; the DSP route adds none.
+
+The focused portable Windows processor/parser test passed on Linux with
+16,000 callbacks per route at the same sample rate and block size. The effect
+state was 232 B, the processor object 6,928 B, and its existing 512 B detector
+scratch was reused. Block Input / External Right p95 was 4.620 / 6.410 µs,
+0.17325 / 0.24038% of the callback budget; both had 0/16,000 misses and callback
+allocations were zero. `make -s windows-cross-build` compiled the MinGW Windows
+core, WASAPI processor, host, and offline renderer. These checks do not measure
+a physical Windows endpoint. Human listening and sustained Android/Linux/
+Windows-device timing remain manual; no Line 6 optical model, routing, settings,
+DSP, or sound parity is claimed.
+
 ## Fender Tone Master Pro Harmonic Tremolo mode switch (2026-11-27)
 
 The Model Guide v1.1.100 / Rev. A, printed p. 33, names 1960 6G4 and 1963 6G4A but does not describe their circuit differences or publish numeric bounds/defaults. TabletFX preserves the existing 6G4 output and applies a smoothed, project-authored 1.25× effective-crossover shift for 6G4A (700→875 Hz); it does not claim to reproduce either historic circuit. The existing one-pole split and LFO remain in place. Native state is 136 B, browser/WASM effect state is 112 B, and the mode adds no fixed audio-path latency or process allocation.

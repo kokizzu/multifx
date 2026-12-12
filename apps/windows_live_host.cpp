@@ -490,6 +490,13 @@ int main(int argc, char** argv) {
         std::cerr << "Could not configure Pedal Compressor detector source before WASAPI startup.\n";
         return 1;
     }
+    if (options.selected_effect ==
+            tabletfx::audio::WasapiLiveEffectId::optical_compressor &&
+        !processor.configure_optical_compressor_external_sidechain(
+            options.optical_compressor_external_sidechain)) {
+        std::cerr << "Could not configure Optical Compressor detector source before WASAPI startup.\n";
+        return 1;
+    }
     if (options.fractal_diatonic_external_guide &&
         !processor.configure_fractal_diatonic_external_guide(true)) {
         std::cerr << "Could not configure the Fractal Diatonic external guide before WASAPI startup.\n";

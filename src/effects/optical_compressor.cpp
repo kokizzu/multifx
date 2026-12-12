@@ -97,6 +97,32 @@ void OpticalCompressor::process(std::span<float> interleaved,
         return;
     }
 
+    process_impl(interleaved, channels, {}, 0U, false);
+}
+
+void OpticalCompressor::process_with_detector(
+    std::span<float> interleaved, std::uint16_t channels,
+    std::span<const float> detector,
+    std::uint16_t detector_channels) noexcept {
+    if ((channels != 1U && channels != 2U) ||
+        (detector_channels != 1U && detector_channels != 2U) ||
+        interleaved.size() % channels != 0U ||
+        detector.size() % detector_channels != 0U ||
+        interleaved.size() / channels != detector.size() / detector_channels) {
+        return;
+    }
+
+    process_impl(interleaved, channels, detector, detector_channels, true);
+}
+
+void OpticalCompressor::process_impl(
+    std::span<float> interleaved, std::uint16_t channels,
+    std::span<const float> detector, std::uint16_t detector_channels,
+    bool use_external_detector) noexcept {
+    if (channels == 0U) {
+        return;
+    }
+
     const std::size_t frames = interleaved.size() / channels;
     const double channel_count = static_cast<double>(channels);
     for (std::size_t frame = 0; frame < frames; ++frame) {
@@ -115,7 +141,27 @@ void OpticalCompressor::process(std::span<float> interleaved,
             power_sum += input * input;
         }
 
-        const double input_power = std::min(power_sum / channel_count,
+        double detector_power = power_sum / channel_count;
+        if (use_external_detector) {
+            detector_power = 0.0;
+            const std::size_t detector_offset =
+                frame * static_cast<std::size_t>(detector_channels);
+            for (std::uint16_t channel = 0U; channel < detector_channels;
+                 ++channel) {
+                double detector_sample = detector[
+                    detector_offset + static_cast<std::size_t>(channel)];
+                if (!std::isfinite(detector_sample)) {
+                    detector_sample = 0.0;
+                } else if (detector_sample > kMaximumInputMagnitude) {
+                    detector_sample = kMaximumInputMagnitude;
+                } else if (detector_sample < -kMaximumInputMagnitude) {
+                    detector_sample = -kMaximumInputMagnitude;
+                }
+                detector_power += detector_sample * detector_sample;
+            }
+            detector_power /= static_cast<double>(detector_channels);
+        }
+        const double input_power = std::min(detector_power,
                                             kMaximumDetectorPower);
         rms_power_ = rms_coefficient_ * rms_power_ +
                      (1.0 - rms_coefficient_) * input_power;

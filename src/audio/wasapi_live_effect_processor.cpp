@@ -637,6 +637,16 @@ bool WasapiLiveEffectProcessor::configure_pedal_compressor_external_sidechain(
     return true;
 }
 
+bool WasapiLiveEffectProcessor::configure_optical_compressor_external_sidechain(
+    bool enabled) noexcept {
+    if (selected_effect_ != WasapiLiveEffectId::optical_compressor ||
+        ready_.load(std::memory_order_acquire)) {
+        return false;
+    }
+    optical_compressor_external_sidechain_ = enabled;
+    return true;
+}
+
 bool WasapiLiveEffectProcessor::configure_fast_hard_gate(
     const FastHardGateParameters& parameters,
     bool external_right_detector) noexcept {
@@ -875,6 +885,7 @@ bool WasapiLiveEffectProcessor::configure_runtime(
         !supported_processor_channels(runtime.input_channels) ||
         !supported_processor_channels(runtime.output_channels) ||
         (pedal_compressor_external_sidechain_ && runtime.input_channels != 2U) ||
+        (optical_compressor_external_sidechain_ && runtime.input_channels != 2U) ||
         (compressor_external_sidechain_ && runtime.input_channels != 2U) ||
         (fast_hard_gate_external_sidechain_ && runtime.input_channels != 2U) ||
         (noise_gate_external_sidechain_ && runtime.input_channels != 2U) ||
@@ -1523,6 +1534,7 @@ void WasapiLiveEffectProcessor::process(
     bool chain_processed = false;
     if (converted_input.succeeded() &&
         (pedal_compressor_external_sidechain_ ||
+         optical_compressor_external_sidechain_ ||
          compressor_external_sidechain_ ||
          fast_hard_gate_external_sidechain_ ||
          noise_gate_external_sidechain_ ||

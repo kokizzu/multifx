@@ -181,6 +181,72 @@ PedalRouteProfile measure_pedal_route(bool external_detector) {
     return profile;
 }
 
+PedalRouteProfile measure_optical_route(bool external_detector) {
+    tabletfx::OpticalCompressorParameters parameters;
+    parameters.threshold_db = -30.0F;
+    parameters.ratio = 4.0F;
+    parameters.knee_db = 0.0F;
+    parameters.attack_ms = 0.1F;
+    parameters.release_ms = 20.0F;
+    parameters.program_release_ms = 20.0F;
+    parameters.rms_window_ms = 2.0F;
+    tabletfx::OpticalCompressor effect(static_cast<float>(kSampleRate), parameters);
+    std::array<float, kSamples> source{};
+    std::array<float, kSamples> audio{};
+    std::array<float, kFrames> detector{};
+    for (std::size_t frame = 0U; frame < kFrames; ++frame) {
+        const float program = 0.02F * std::sin(
+            2.0F * 3.14159265358979323846F * 220.0F *
+            static_cast<float>(frame) / static_cast<float>(kSampleRate));
+        source[frame * 2U] = program;
+        source[frame * 2U + 1U] = (frame & 1U) == 0U ? 0.5F : -0.5F;
+    }
+    const auto process = [&]() {
+        if (external_detector) {
+            for (std::size_t frame = 0U; frame < kFrames; ++frame) {
+                const float program = source[frame * 2U];
+                audio[frame * 2U] = program;
+                audio[frame * 2U + 1U] = program;
+                detector[frame] = source[frame * 2U + 1U];
+            }
+            effect.process_with_detector(audio, kChannels, detector, 1U);
+        } else {
+            audio = source;
+            effect.process(audio, kChannels);
+        }
+    };
+    for (std::size_t callback = 0U; callback < kWarmupCallbacks; ++callback) {
+        process();
+    }
+    effect.reset();
+    std::vector<double> durations_ns;
+    durations_ns.reserve(kSidechainMeasuredCallbacks);
+    PedalRouteProfile profile;
+    for (std::size_t callback = 0U;
+         callback < kSidechainMeasuredCallbacks; ++callback) {
+        const auto started = std::chrono::steady_clock::now();
+        process();
+        const auto stopped = std::chrono::steady_clock::now();
+        const double duration_ns = std::chrono::duration<double, std::nano>(
+            stopped - started).count();
+        durations_ns.push_back(duration_ns);
+        profile.checksum += static_cast<double>(audio[callback % kSamples]);
+        profile.deadline_misses += duration_ns >= kCallbackDeadlineNs ? 1U : 0U;
+    }
+    std::sort(durations_ns.begin(), durations_ns.end());
+    const auto percentile = [&](std::size_t percentile_per_mille) {
+        const std::size_t index =
+            (durations_ns.size() * percentile_per_mille + 999U) / 1000U - 1U;
+        return durations_ns[index] / kCallbackDeadlineNs * 100.0;
+    };
+    profile.p50_percent = percentile(500U);
+    profile.p95_percent = percentile(950U);
+    profile.p99_percent = percentile(990U);
+    profile.p999_percent = percentile(999U);
+    profile.maximum_percent = durations_ns.back() / kCallbackDeadlineNs * 100.0;
+    return profile;
+}
+
 } // namespace
 
 int main() {
@@ -265,8 +331,35 @@ int main() {
               << sizeof(tabletfx::PedalCompressor) << " B; external route adds "
               << "0 persistent bytes and 0 fixed latency; focused CTest confirms "
               << "0 effect-process allocations.\n";
+    const PedalRouteProfile optical_block = measure_optical_route(false);
+    const PedalRouteProfile optical_external = measure_optical_route(true);
+    std::cout << "Optical Compressor synchronized Right RMS-detector route; "
+              << kSampleRate << " Hz stereo / " << kFrames
+              << " frames (" << kCallbackDeadlineNs / 1.0e6
+              << " ms callback), " << kWarmupCallbacks << " warm-up + "
+              << kSidechainMeasuredCallbacks << " measured callbacks per profile.\n"
+              << "Block Input callback-budget p50/p95/p99/p99.9/max="
+              << optical_block.p50_percent << "/" << optical_block.p95_percent
+              << "/" << optical_block.p99_percent << "/"
+              << optical_block.p999_percent << "/"
+              << optical_block.maximum_percent << "%; misses="
+              << optical_block.deadline_misses << "/"
+              << kSidechainMeasuredCallbacks << "; External Right="
+              << optical_external.p50_percent << "/"
+              << optical_external.p95_percent << "/"
+              << optical_external.p99_percent << "/"
+              << optical_external.p999_percent << "/"
+              << optical_external.maximum_percent << "%; misses="
+              << optical_external.deadline_misses << "/"
+              << kSidechainMeasuredCallbacks << ".\n"
+              << "Optical Compressor state="
+              << sizeof(tabletfx::OpticalCompressor) << " B; external routing "
+              << "adds 0 persistent bytes, buffers, processing allocations, "
+              << "or fixed latency.\n";
     return std::isfinite(block_input.checksum) &&
-                   std::isfinite(external_right.checksum)
+                   std::isfinite(external_right.checksum) &&
+                   std::isfinite(optical_block.checksum) &&
+                   std::isfinite(optical_external.checksum)
         ? 0
         : 1;
 }

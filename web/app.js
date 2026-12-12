@@ -846,6 +846,7 @@ const DEFAULT_PARAMETERS = {
   compressor: [-18, 3, 6, 8, 100, 0],
   compressorSidechainSource: 0,
   pedalCompressorSidechainSource: 0,
+  opticalCompressorSidechainSource: 0,
   noiseGateSidechainSource: 0,
   fastHardGateSidechainSource: 0,
   opticalCompressor: [-24, 3, 6, 10, 80, 600, 10, 0],
@@ -6634,6 +6635,7 @@ const delayGlobalMixOffsetValue = document.querySelector("#delay-global-mix-offs
 const delayTrailsOnBypass = document.querySelector("#delay-trails-on-bypass");
 const compressorSidechainSourceControl = document.querySelector("#compressor-sidechain-source");
 const pedalCompressorSidechainSourceControl = document.querySelector("#pedal-compressor-sidechain-source");
+const opticalCompressorSidechainSourceControl = document.querySelector("#optical-compressor-sidechain-source");
 const studioCompressorControls = [
   "studio-compressor-threshold-db", "studio-compressor-ratio", "studio-compressor-knee-db",
   "studio-compressor-attack-ms", "studio-compressor-release-ms", "studio-compressor-makeup-db",
@@ -10494,6 +10496,7 @@ async function setupProcessor(testOptions = null) {
   });
   preparedChannels = channels;
   updatePedalCompressorSidechainSource();
+  updateOpticalCompressorSidechainSource();
   updateNoiseGateSidechainSource();
   updateFastHardGateSidechainSource();
   updateGateExpanderSidechainSource();
@@ -14941,8 +14944,26 @@ function updatePedalCompressorSidechainSource() {
   }
 }
 
+function updateOpticalCompressorSidechainSource() {
+  const source = Number(opticalCompressorSidechainSourceControl.value);
+  const externalOption = opticalCompressorSidechainSourceControl.querySelector('option[value="1"]');
+  if (externalOption) externalOption.disabled = preparedChannels !== 2;
+  const selectedSource = source === 1 && preparedChannels === 2 ? 1 : 0;
+  opticalCompressorSidechainSourceControl.value = String(selectedSource);
+  DEFAULT_PARAMETERS.opticalCompressorSidechainSource = selectedSource;
+  if (workletNode) {
+    workletNode.port.postMessage({
+      type: "optical-compressor-sidechain-source",
+      value: selectedSource,
+    });
+  }
+}
+
 pedalCompressorSidechainSourceControl.addEventListener(
   "change", updatePedalCompressorSidechainSource,
+);
+opticalCompressorSidechainSourceControl.addEventListener(
+  "change", updateOpticalCompressorSidechainSource,
 );
 
 function updateFetCompressor() {
@@ -16614,6 +16635,7 @@ reverseDelayRestart.addEventListener("click", restartReverseDelay);
 updateStudioCompressor();
 updateCompressorSidechainSource();
 updatePedalCompressorSidechainSource();
+updateOpticalCompressorSidechainSource();
 updateNoiseGateSidechainSource();
 updateFastHardGateSidechainSource();
 updateGateExpanderSidechainSource();
@@ -31222,6 +31244,202 @@ async function runPedalCompressorSidechainBrowserSmokeTest(reference, captureVie
   }
 }
 
+async function runOpticalCompressorSidechainBrowserSmokeTest(reference, captureView, captureBuffer) {
+  await processorReady;
+  const effectIndex = 23;
+  const previousEffectState = enabledEffects();
+  const previousCategory = effectCategoryFilter.value;
+  const previousSearch = effectSearch.value;
+  const previousSource = opticalCompressorSidechainSourceControl.value;
+  const previousDefaultSource = DEFAULT_PARAMETERS.opticalCompressorSidechainSource;
+  const previousDecodedAudio = decodedAudio;
+  const previousPreparedChannels = preparedChannels;
+  const previousChainMemoryBytes = chainMemoryBytes;
+  const previousEffectMemoryBytes = effectMemory[effectIndex];
+  let captureIndex = 0;
+  try {
+    if (!workletNode || !decodedAudio || !audioContext || !reference ||
+        decodedAudio.numberOfChannels !== 2 || reference.channels !== 2 ||
+        preparedChannels !== 2) {
+      throw new Error("Optical Compressor External Right smoke requires the local stereo Guitar-TECHS DI fixture.");
+    }
+    const row = document.querySelector(`[data-effect="${effectIndex}"]`)?.closest(".effect-row");
+    const pickerInput = row?.querySelector("input[data-effect]");
+    const defaults = DEFAULT_PARAMETERS.opticalCompressor;
+    if (!row || row.dataset.category !== "dynamics" ||
+        row.querySelector(".effect-category-tag")?.textContent.trim() !== "Dynamics" ||
+        pickerInput?.dataset.effect !== String(effectIndex) ||
+        pickerInput.defaultChecked ||
+        defaults.join(",") !== "-24,3,6,10,80,600,10,0" ||
+        opticalCompressorSidechainSourceControl.value !== "0" ||
+        DEFAULT_PARAMETERS.opticalCompressorSidechainSource !== 0 ||
+        previousEffectMemoryBytes <= 0 || previousEffectMemoryBytes > 2048 ||
+        !Number.isSafeInteger(previousChainMemoryBytes) || previousChainMemoryBytes <= 0) {
+      throw new Error(`Optical Compressor picker, defaults, or memory invariant failed: ${JSON.stringify({
+        category: row?.dataset.category,
+        categoryLabel: row?.querySelector(".effect-category-tag")?.textContent.trim(),
+        pickerId: pickerInput?.dataset.effect,
+        defaultEnabled: pickerInput?.defaultChecked,
+        currentEnabled: previousEffectState[effectIndex],
+        defaults,
+        effectMemoryBytes: previousEffectMemoryBytes,
+        chainMemoryBytes: previousChainMemoryBytes,
+        defaultSource: opticalCompressorSidechainSourceControl.value,
+      })}`);
+    }
+
+    effectCategoryFilter.value = "dynamics";
+    effectSearch.value = "optical-style compressor";
+    updateEffectBrowser();
+    if (row.hidden) throw new Error("The Dynamics picker cannot find Optical Compressor.");
+
+    const externalOption = opticalCompressorSidechainSourceControl.querySelector('option[value="1"]');
+    if (!externalOption || externalOption.disabled) {
+      throw new Error("External Right should be available with synchronized stereo input.");
+    }
+    preparedChannels = 1;
+    opticalCompressorSidechainSourceControl.value = "1";
+    updateOpticalCompressorSidechainSource();
+    const monoRouteDisabled = externalOption.disabled &&
+      opticalCompressorSidechainSourceControl.value === "0" &&
+      DEFAULT_PARAMETERS.opticalCompressorSidechainSource === 0;
+    preparedChannels = previousPreparedChannels;
+    opticalCompressorSidechainSourceControl.value = "0";
+    updateOpticalCompressorSidechainSource();
+    if (!monoRouteDisabled || externalOption.disabled) {
+      throw new Error("Mono input must disable External Right and fall back to Block Input.");
+    }
+
+    const sourceAudio = previousDecodedAudio;
+    const guitar = sourceAudio.getChannelData(0);
+    const guitarRight = sourceAudio.getChannelData(1);
+    let guitarPeak = 0;
+    for (const sample of guitar) guitarPeak = Math.max(guitarPeak, Math.abs(sample));
+    let guitarRightPeak = 0;
+    for (const sample of guitarRight) guitarRightPeak = Math.max(guitarRightPeak, Math.abs(sample));
+    if (!(guitarPeak > 1e-6) || !(guitarRightPeak > 1e-6)) {
+      throw new Error("The prerecorded stereo Guitar-TECHS DI needs active Left and Right channels.");
+    }
+    const leftProgram = new Float32Array(guitar.length);
+    const activeDetector = new Float32Array(guitar.length);
+    for (let frame = 0; frame < guitar.length; frame += 1) {
+      leftProgram[frame] = guitar[frame] * (0.025 / guitarPeak);
+      activeDetector[frame] = guitarRight[frame] * (0.5 / guitarRightPeak);
+    }
+    const makeStereoInput = (detector) => {
+      const buffer = audioContext.createBuffer(2, sourceAudio.length, sourceAudio.sampleRate);
+      buffer.copyToChannel(leftProgram, 0);
+      if (detector) buffer.copyToChannel(detector, 1);
+      return buffer;
+    };
+    const activeInput = makeStereoInput(activeDetector);
+    const silentInput = makeStereoInput(null);
+    await audioContext.resume();
+    stopSource(false);
+
+    const capture = async (input) => {
+      decodedAudio = input;
+      opticalCompressorSidechainSourceControl.value = "1";
+      updateOpticalCompressorSidechainSource();
+      document.querySelectorAll("[data-effect]").forEach((box, index) => {
+        box.checked = index === 0 || index === effectIndex;
+        workletNode.port.postMessage({ type: "enable", index, value: box.checked });
+      });
+      workletNode.port.postMessage({ type: "reset" });
+      workletNode.port.postMessage({ type: "capture-reset" });
+      await waitForWorkletBarrier(
+        workletNode.port, `optical-compressor-sidechain-${++captureIndex}`,
+      );
+      Atomics.store(captureView, 0, 0);
+      Atomics.store(captureView, 1, 0);
+      playbackOffset = 0;
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      playButton.click();
+      await Promise.race([
+        playTask,
+        new Promise((_, reject) => setTimeout(
+          () => reject(new Error("Timed out starting Optical Compressor Guitar-TECHS playback.")), 5000,
+        )),
+      ]);
+      await waitForCapture(captureView, reference.samples.length);
+      stopSource(false);
+      return new Float32Array(captureBuffer, 0, reference.samples.length).slice();
+    };
+
+    const activeOutput = await capture(activeInput);
+    const activeRouteMemoryBytes = chainMemoryBytes;
+    const silentOutput = await capture(silentInput);
+    const silentRouteMemoryBytes = chainMemoryBytes;
+    const measureStereo = (samples) => {
+      let leftSquares = 0;
+      let stereoError = 0;
+      for (let frame = 0; frame < samples.length / 2; frame += 1) {
+        const left = samples[frame * 2];
+        const right = samples[frame * 2 + 1];
+        if (!Number.isFinite(left) || !Number.isFinite(right)) {
+          throw new Error("Optical Compressor produced non-finite browser audio.");
+        }
+        leftSquares += left * left;
+        stereoError = Math.max(stereoError, Math.abs(left - right));
+      }
+      return { leftRms: Math.sqrt(leftSquares / Math.max(1, samples.length / 2)), stereoError };
+    };
+    const active = measureStereo(activeOutput);
+    const silent = measureStereo(silentOutput);
+    const expectedEffectMemoryBytes = effectMemory[effectIndex];
+    if (!(active.leftRms > 1e-6) || !(silent.leftRms > 1e-6) ||
+        !(active.leftRms < silent.leftRms * 0.8) ||
+        active.stereoError > 1e-7 || silent.stereoError > 1e-7 ||
+        expectedEffectMemoryBytes !== previousEffectMemoryBytes ||
+        silentRouteMemoryBytes !== activeRouteMemoryBytes) {
+      throw new Error(`Optical Compressor External Right route failed: ${JSON.stringify({
+        active, silent, previousEffectMemoryBytes, expectedEffectMemoryBytes,
+        previousChainMemoryBytes, activeRouteMemoryBytes, silentRouteMemoryBytes,
+      })}`);
+    }
+    return {
+      effectId: effectIndex,
+      category: "Dynamics",
+      projectAuthored: true,
+      defaultParameters: [...defaults],
+      defaultDetectorSource: "Block Input",
+      monoInputDisablesExternalRight: monoRouteDisabled,
+      inputRoute: "synchronized stereo: Left mono program / Right mono RMS detector",
+      activeDetectorSource: "local Guitar-TECHS DI Right channel, normalized to 0.5 peak",
+      detectorResponse: {
+        externalRightActiveOutputLeftRms: active.leftRms,
+        externalRightSilentOutputLeftRms: silent.leftRms,
+      },
+      duplicatedOutputStereoError: { activeRight: active.stereoError, silentRight: silent.stereoError },
+      effectMemoryBytes: expectedEffectMemoryBytes,
+      chainMemoryBytesWithExternalRightActive: activeRouteMemoryBytes,
+      chainMemoryBytesWithExternalRightSilent: silentRouteMemoryBytes,
+      dspAudioBuffersAdded: 0,
+      dspMemoryBytesAddedBetweenDetectorModes: silentRouteMemoryBytes - activeRouteMemoryBytes,
+      webAudioFixtureBuffersCreated: 2,
+      addedLatencyFrames: 0,
+      playback: "local Guitar-TECHS DI through categorized Dynamics picker Play/capture",
+      parity: "project-authored generic optical-style compressor; no Line 6 model, routing, DSP, settings, or sound parity claim",
+    };
+  } finally {
+    stopSource(false);
+    decodedAudio = previousDecodedAudio;
+    preparedChannels = previousPreparedChannels;
+    opticalCompressorSidechainSourceControl.value = String(previousSource);
+    DEFAULT_PARAMETERS.opticalCompressorSidechainSource = previousDefaultSource;
+    updateOpticalCompressorSidechainSource();
+    document.querySelectorAll("[data-effect]").forEach((box, index) => {
+      box.checked = previousEffectState[index];
+      workletNode?.port.postMessage({ type: "enable", index, value: previousEffectState[index] });
+    });
+    effectCategoryFilter.value = previousCategory;
+    effectSearch.value = previousSearch;
+    updateEffectBrowser();
+    workletNode?.port.postMessage({ type: "reset" });
+    workletNode?.port.postMessage({ type: "capture-reset" });
+  }
+}
+
 async function runNoiseGateSidechainBrowserSmokeTest(reference, captureView, captureBuffer) {
   const effectIndex = 4;
   const previousEffectState = enabledEffects();
@@ -38882,9 +39100,10 @@ async function runBrowserSelfTest() {
     }
     const knownCategories = new Set([...effectCategoryFilter.options].map((option) => option.value));
         const expectedEffectIds = Array.from({ length: EFFECT_NAMES.length }, (_, index) => index);
-    const focusedEffectOnly = ["studio-pan-delay", "essex-vibe", "stadium-dynamics-sidechain", "fast-hard-gate", "gate-expander", "adaptive-noise-reducer", "fractal-plex-verb", "fractal-plex-detune", "fractal-plex-time-lfo", "cabinet-ir-filters", "muff-fuzz", "glooper", "deluxe-looper", "phrase-looper", "shuffling-looper", "fractal-tremolo-start-phase", "ladder-filter", "stereo-harmonic-tremolo", "step-tremolo", "heliosphere-delay", "dynamic-bloom", "crystal-echoes", "crisscross-delay", "tesselator-delay", "acoustic-simulator", "porta-box424", "prime-eleven-reverb", "spring-reverb", "room-reverb-tail-modes", "reverse-reverb", "prime-bbd-delay", "feedbacker", "project-shimmer-verb", "xr1-wow-flutter", "mice-distortion", "audio-driven-synth", "tone-master-tube-bias-tremolo", "synth-texture-reverb", "five-band-eq", "prime-drum-machine", "fractal-global-mix-delay", "delay-tap-tempo", "fractal-multitap-global-mix", "fractal-resonator", "fractal-resonator-input-gain", "fractal-chromatic-pitch", "compressor-gain-reduction", "pedal-compressor-sidechain", "rhythm-tap-delay", "fractal-tzf-auto"].includes(
+    const focusedEffectOnly = ["studio-pan-delay", "essex-vibe", "stadium-dynamics-sidechain", "fast-hard-gate", "gate-expander", "adaptive-noise-reducer", "fractal-plex-verb", "fractal-plex-detune", "fractal-plex-time-lfo", "cabinet-ir-filters", "muff-fuzz", "glooper", "deluxe-looper", "phrase-looper", "shuffling-looper", "fractal-tremolo-start-phase", "ladder-filter", "stereo-harmonic-tremolo", "step-tremolo", "heliosphere-delay", "dynamic-bloom", "crystal-echoes", "crisscross-delay", "tesselator-delay", "acoustic-simulator", "porta-box424", "prime-eleven-reverb", "spring-reverb", "room-reverb-tail-modes", "reverse-reverb", "prime-bbd-delay", "feedbacker", "project-shimmer-verb", "xr1-wow-flutter", "mice-distortion", "audio-driven-synth", "tone-master-tube-bias-tremolo", "synth-texture-reverb", "five-band-eq", "prime-drum-machine", "fractal-global-mix-delay", "delay-tap-tempo", "fractal-multitap-global-mix", "fractal-resonator", "fractal-resonator-input-gain", "fractal-chromatic-pitch", "compressor-gain-reduction", "pedal-compressor-sidechain", "optical-compressor-sidechain", "rhythm-tap-delay", "fractal-tzf-auto"].includes(
       new URLSearchParams(location.search).get("selftest"),
-    ) || new URLSearchParams(location.search).get("selftest") === "noise-gate-sidechain";
+    ) || new URLSearchParams(location.search).get("selftest") === "noise-gate-sidechain" ||
+      new URLSearchParams(location.search).get("selftest") === "optical-compressor-sidechain";
     const multibandCompressorFocusedOnly =
       new URLSearchParams(location.search).get("selftest") === "multiband-compressor";
         if (!focusedEffectOnly && !multibandCompressorFocusedOnly && (EFFECT_NAMES.length !== effectRows.length ||
@@ -41403,6 +41622,8 @@ async function runBrowserSelfTest() {
         filters: [80, 12000],
         pedalCompressor: [0.45, 0.45, 0.25, 0],
         pedalCompressorSidechainSource: 0,
+        opticalCompressor: [-24, 3, 6, 10, 80, 600, 10, 0],
+        opticalCompressorSidechainSource: 0,
       },
       captureBuffer,
       captureControl,
@@ -42243,6 +42464,24 @@ async function runBrowserSelfTest() {
          testResult.dataset.status = "passed";
          testResult.textContent = JSON.stringify(focusedReport);
          document.title = "PASS · TabletFX Pedal Compressor sidechain browser test";
+         return;
+       }
+       if (new URLSearchParams(location.search).get("selftest") === "optical-compressor-sidechain") {
+         testResult.textContent = "Checking project-authored Optical Compressor External Right routing with local Guitar-TECHS DI…";
+         const opticalCompressorSidechainSmoke = await runOpticalCompressorSidechainBrowserSmokeTest(
+           reference, captureView, captureBuffer,
+         );
+         const focusedReport = {
+           result: "passed",
+           browser: navigator.userAgent,
+           sampleRate: audioContext.sampleRate,
+           channels: reference.channels,
+           frames: reference.frames,
+           opticalCompressorSidechain: opticalCompressorSidechainSmoke,
+         };
+         testResult.dataset.status = "passed";
+         testResult.textContent = JSON.stringify(focusedReport);
+         document.title = "PASS · TabletFX Optical Compressor sidechain browser test";
          return;
        }
        if (new URLSearchParams(location.search).get("selftest") === "gate-expander") {

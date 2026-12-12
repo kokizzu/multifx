@@ -503,6 +503,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       );
       const opticalCompressor = parameters.opticalCompressor || [-24, 3, 6, 10, 80, 600, 10, 0];
       module._tf_chain_set_optical_compressor(this.chain, ...opticalCompressor);
+      module._tf_chain_set_optical_compressor_sidechain_source(
+        this.chain, Number(parameters.opticalCompressorSidechainSource ?? 0) | 0,
+      );
       const fetCompressor = parameters.fetCompressor || [-24, 8, 2, 0.1, 50, 0];
       module._tf_chain_set_fet_compressor(this.chain, ...fetCompressor);
       const guitarGraphicEQDefaults = [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0];
@@ -2114,6 +2117,15 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       if (!accepted) {
         this.port.postMessage({
           type: "pedal-compressor-sidechain-error", value: message.value,
+        });
+      }
+    } else if (message.type === "optical-compressor-sidechain-source" && this.ready) {
+      const accepted = this.module._tf_chain_set_optical_compressor_sidechain_source(
+        this.chain, Number(message.value) | 0,
+      ) !== 0;
+      if (!accepted) {
+        this.port.postMessage({
+          type: "optical-compressor-sidechain-error", value: message.value,
         });
       }
     } else if (message.type === "compressor-sidechain-source" && this.ready) {

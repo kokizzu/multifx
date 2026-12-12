@@ -309,6 +309,7 @@ bool parse_wasapi_live_host_options(
     bool pitch_sequence_option_seen = false;
     bool formant_filter_option_seen = false;
     bool pedal_compressor_sidechain_option_seen = false;
+    bool optical_compressor_sidechain_option_seen = false;
     bool compressor_sidechain_option_seen = false;
     bool gate_expander_sidechain_option_seen = false;
     bool noise_gate_option_seen = false;
@@ -426,6 +427,23 @@ bool parse_wasapi_live_host_options(
                 return false;
             }
             pedal_compressor_sidechain_option_seen = true;
+            continue;
+        }
+        if (option == "--optical-compressor-sidechain-source") {
+            if (argument >= arguments.size()) {
+                error = "--optical-compressor-sidechain-source requires block-input or external-right";
+                return false;
+            }
+            const std::string_view source = arguments[argument++];
+            if (source == "block-input") {
+                parsed.optical_compressor_external_sidechain = false;
+            } else if (source == "external-right") {
+                parsed.optical_compressor_external_sidechain = true;
+            } else {
+                error = "--optical-compressor-sidechain-source must be block-input or external-right";
+                return false;
+            }
+            optical_compressor_sidechain_option_seen = true;
             continue;
         }
         if (option == "--gate-expander-sidechain-source") {
@@ -2764,6 +2782,11 @@ bool parse_wasapi_live_host_options(
     if (pedal_compressor_sidechain_option_seen &&
         parsed.selected_effect != WasapiLiveEffectId::pedal_compressor) {
         error = "Pedal Compressor sidechain routing requires --effect pedal-compressor";
+        return false;
+    }
+    if (optical_compressor_sidechain_option_seen &&
+        parsed.selected_effect != WasapiLiveEffectId::optical_compressor) {
+        error = "Optical Compressor sidechain routing requires --effect optical-compressor";
         return false;
     }
     if (gate_expander_sidechain_option_seen &&

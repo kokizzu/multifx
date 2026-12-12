@@ -267,6 +267,10 @@ public:
     // Left is mono program, Right is the external detector; Block Input stays default.
     [[nodiscard]] bool configure_pedal_compressor_external_sidechain(
         bool enabled) noexcept;
+    // Select a synchronized stereo detector for the project Optical Compressor.
+    // Left is mono program and Right is its replacement RMS detector.
+    [[nodiscard]] bool configure_optical_compressor_external_sidechain(
+        bool enabled) noexcept;
     // Configure the project Fast Hard Gate before WASAPI startup. External
     // Right uses a synchronized stereo pair: Left is mono program, Right the
     // detector; the gate then emits the program on both output channels.
@@ -462,6 +466,7 @@ private:
     std::uint16_t output_channels_ = 0U;
     bool compressor_external_sidechain_ = false;
     bool pedal_compressor_external_sidechain_ = false;
+    bool optical_compressor_external_sidechain_ = false;
     FastHardGateParameters fast_hard_gate_config_{};
     FastHardGate fast_hard_gate_{};
     bool fast_hard_gate_external_sidechain_ = false;

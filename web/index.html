@@ -437,8 +437,10 @@
           <label class="mix-control" for="optical-program-release-ms"><span>Program release</span><output id="optical-program-release-ms-value" for="optical-program-release-ms">600 ms</output><input id="optical-program-release-ms" type="range" min="5" max="5000" step="5" value="600"></label>
           <label class="mix-control" for="optical-rms-window-ms"><span>RMS window</span><output id="optical-rms-window-ms-value" for="optical-rms-window-ms">10 ms</output><input id="optical-rms-window-ms" type="range" min="1" max="100" step="1" value="10"></label>
           <label class="mix-control" for="optical-makeup-db"><span>Makeup gain</span><output id="optical-makeup-db-value" for="optical-makeup-db">0.0 dB</output><input id="optical-makeup-db" type="range" min="-12" max="18" step="0.5" value="0"></label>
+          <label class="mix-control" for="optical-compressor-sidechain-source"><span>Detector source</span><select id="optical-compressor-sidechain-source" aria-describedby="optical-compressor-sidechain-note"><option value="0" selected>Block input (default)</option><option value="1">External synchronized stereo · L program / R detector</option></select></label>
         </div>
-        <p class="hint">The RMS detector and program-dependent release are this project’s DSP design; this is not a specific compressor emulation.</p>
+        <p class="hint">The RMS detector and program-dependent release are this project’s DSP design; this is not a specific compressor emulation. External Right uses one synchronized stereo stream: Left is mono program, Right is the RMS detector, and processed program is copied to stereo output. It reuses shared detector scratch and adds no processing latency. It requires stereo input; mono input disables this route. It does not claim Line 6 hardware routing, settings, DSP, or sound parity.</p>
+        <span id="optical-compressor-sidechain-note" class="sr-only">Block Input is the default. External Right requires synchronized stereo input.</span>
       </div>
       <div class="effect-parameter-group" aria-label="FET-style compressor controls">
         <h3>FET-style compressor · project-authored</h3>

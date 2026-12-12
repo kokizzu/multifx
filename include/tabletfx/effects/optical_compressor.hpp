@@ -45,6 +45,12 @@ public:
     [[nodiscard]] float gain_reduction_db() const noexcept override;
 
     void process(std::span<float> interleaved, std::uint16_t channels) noexcept override;
+    // Replaces only the linked RMS detector source; key samples never enter
+    // the program output. Both streams must contain the same complete frames.
+    void process_with_detector(std::span<float> interleaved,
+                               std::uint16_t channels,
+                               std::span<const float> detector,
+                               std::uint16_t detector_channels) noexcept override;
     void reset() noexcept override;
 
 private:
@@ -56,6 +62,10 @@ private:
     [[nodiscard]] static float time_coefficient(float milliseconds,
                                                 float sample_rate) noexcept;
     [[nodiscard]] float gain_reduction_db(float detector_level) const noexcept;
+    void process_impl(std::span<float> interleaved, std::uint16_t channels,
+                      std::span<const float> detector,
+                      std::uint16_t detector_channels,
+                      bool use_external_detector) noexcept;
 
     float sample_rate_ = 48000.0F;
     OpticalCompressorParameters parameters_{};

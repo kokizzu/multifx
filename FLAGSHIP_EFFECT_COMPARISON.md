@@ -439,6 +439,16 @@ TabletFX exposes the existing Studio Compressor's project-authored Threshold, Ra
 
 The Pedal Compressor route uses its existing linked peak detector and gain state when Block Input is selected; External Right substitutes only the detector source. Browser/WASM and Windows preserve the same Left-program/Right-detector convention, with Windows rejecting mono capture. It adds no effect-owned state, fixed latency, or process allocation. The focused browser Play/capture, Windows processor results, and callback-budget measurements are recorded in `EFFECTS_MATRIX.md` and `LATENCY_AND_QUALITY.md`; physical Windows playback and listening remain open.
 
+The same project-authored synchronized detector convention now reaches the
+existing Optical-style Compressor at Dynamics ID 23. Its External Right option
+reuses the linked RMS detector; Block Input remains default, and the key does
+not enter the program output. Browser/WASM and Windows use preallocated shared
+scratch, with no route-specific state, buffer, processing allocation, or fixed
+latency. This extends project coverage for the manual's shared Dynamics
+Sidechain concept only; it does not identify a Line 6 Optical Compressor model
+or claim hardware routing, settings, DSP, or sound parity. Results and limits
+are in `EFFECTS_MATRIX.md` and `LATENCY_AND_QUALITY.md`.
+
 `make -s test-stadium-dynamics-sidechain` passes native mono-detector/stereo-program, mismatched-frame rejection, and zero-allocation checks. `make -s web-test-stadium-dynamics-sidechain` passes HeadlessChrome 151 Play using the local prerecorded Guitar-TECHS DI; its external route produces identical stereo outputs and relative RMS difference 1.0179 from Block Input (pre-effect dry comparison: 0.2893). `make -s test-windows-compressor-sidechain` verifies the Windows parser and callback path against shared Compressor DSP, with zero callback allocations and a 512 B fixed detector scratch; `make -s windows-cross-build` compiles the Windows host. Native and browser paths add no fixed frames; browser/WASM preallocates 32,768 B scratch per chain. The current WASM chain report is 89,498,416 B total and includes all processors, not incremental feature cost. The Ryzen 9 5950X 48 kHz stereo/128-frame benchmark reports external-route p50/p95/p99/p99.9/max of 0.0983/0.1313/0.1601/0.3807/1.5345% of the 2.667 ms callback budget, with zero misses in 20,000 calls; p95 is +0.0199 percentage points over Block Input in this run. The exact hardware input selector list, source sync behavior, installed firmware, physical playback/listening, and target-device timing remain unknown or manual.
 
 ## XRecer XR1 FX Loop routing gap (2026-11-27)

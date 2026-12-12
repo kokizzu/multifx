@@ -273,6 +273,23 @@ sound parity. Automated checks and project CPU/memory/latency results are
 recorded in `LATENCY_AND_QUALITY.md`; human listening and physical-device
 checks remain open.
 
+### Optical-style Compressor detector route (2026-12-12)
+
+The same category-level Sidechain documentation supports checking the existing
+project-authored optical-style compressor at Dynamics ID 23. It now offers an
+optional synchronized stereo **External Right** source that replaces only its
+linked RMS detector; **Block Input** remains the default. The project route
+checks frame/layout compatibility before changing audio or detector state,
+keeps the external key out of the program output, sanitizes non-finite or
+extreme key samples, and preserves the existing stereo-linked gain path. It
+does not establish a Stadium optical compressor model or claim Line 6 controls,
+routing, DSP, settings, or sound parity. Browser/WASM and Windows require the
+project's synchronized stereo convention; mono Windows capture is rejected.
+The browser and WASAPI paths reuse preallocated detector scratch. Native,
+browser, portable-Windows, memory, CPU, and latency evidence is in
+`LATENCY_AND_QUALITY.md`; human listening and physical-device checks remain
+open.
+
 ## Helix Stadium — common Trails behavior
 
 The current Helix Stadium Effects manual selector identifies this documentation as v1.4 Rev D. Its Common Effect Parameters table defines **Trails** at the block level: **Off** instantly mutes delay repeats or reverb decays when the block is bypassed; **On** lets them fade naturally after bypass or when a different snapshot is selected. The entry gives no default and does not enumerate which individual effect models expose the parameter, so it should not be treated as proof that every delay or reverb—including Simple Delay—has a Trails control. [Helix Stadium Effects manual, v1.4 Rev D](https://manuals.line6.com/en/helix-stadium/live/effect-blocks)
