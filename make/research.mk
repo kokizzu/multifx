@@ -500,10 +500,10 @@ verify-stadium-noise-gate-sidechain-ledger:
 
 .PHONY: plan-stadium-gate-expander-sidechain-ledger apply-stadium-gate-expander-sidechain-ledger verify-stadium-gate-expander-sidechain-ledger
 plan-stadium-gate-expander-sidechain-ledger:
-	$(PYTHON) scripts/record_stadium_gate_expander_sidechain_checkpoint.py plan
+	$(PYTHON) scripts/record_stadium_gate_expander_sidechain_checkpoint.py plan $(if $(STADIUM_GATE_EXPANDER_IMPLEMENTATION_COMMIT),--implementation-commit $(STADIUM_GATE_EXPANDER_IMPLEMENTATION_COMMIT),)
 
 apply-stadium-gate-expander-sidechain-ledger:
-	$(PYTHON) scripts/record_stadium_gate_expander_sidechain_checkpoint.py apply
+	$(PYTHON) scripts/record_stadium_gate_expander_sidechain_checkpoint.py apply $(if $(STADIUM_GATE_EXPANDER_IMPLEMENTATION_COMMIT),--implementation-commit $(STADIUM_GATE_EXPANDER_IMPLEMENTATION_COMMIT),)
 
 verify-stadium-gate-expander-sidechain-ledger:
-	$(PYTHON) scripts/record_stadium_gate_expander_sidechain_checkpoint.py verify
+	$(PYTHON) scripts/record_stadium_gate_expander_sidechain_checkpoint.py verify $(if $(STADIUM_GATE_EXPANDER_IMPLEMENTATION_COMMIT),--implementation-commit $(STADIUM_GATE_EXPANDER_IMPLEMENTATION_COMMIT),)
