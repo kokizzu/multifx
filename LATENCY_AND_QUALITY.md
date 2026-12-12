@@ -4752,3 +4752,36 @@ also compare output against a local 48,000-frame Guitar-TECHS guitar-DI fixture
 signal-difference check does not establish audibility. MinGW cross-build
 compiles the Windows host. Physical endpoint playback, listening, and device
 timing remain manual.
+
+## XR1-inspired Phrase Looper local WAV slots — 2026-12-13
+
+The project-authored eight-slot store does not change `PhraseLooper::process()`
+or its two fixed sample buffers. At the maximum 192,000-frame stereo capacity,
+the loop is a 1,536,044-byte IEEE float32 WAV (four seconds at 48 kHz); the
+existing fixed DSP state remains 3,072,280 B, with zero added processing
+allocations or fixed audio latency. Eight full-size files require about
+12.3 MB of persistent storage. Only one slot is loaded at once. This is a
+project cap, not XR1's documented four-minute limit, and the file is not known
+to be XR1-compatible.
+
+`make -s test-phrase-looper` passed both the slot-store and Phrase Looper native
+tests. The maximum stereo round-trip reported 5.809 ms host save and 1.514 ms
+host load in this run. Those commands allocate and do file I/O on the host
+control path, outside `process()`; these times are not DSP utilization.
+`make -s test-windows-phrase-looper` passed the portable WASAPI processor test
+with 5,000 callbacks, zero deadline misses, and zero callback allocations. The
+existing Phrase Looper playback profile measured p95 at 0.061875% active and
+0.052125% Off of the 2.666667 ms budget (0.009750 percentage-point difference);
+this comparison is not the cost of file save/load and does not include a
+physical WASAPI endpoint.
+
+`make -s web-test-phrase-looper` passed in HeadlessChrome 151 using the local
+prerecorded Guitar-TECHS DI. It saved, loaded, and played a 192,000-frame stereo
+slot; browser effect memory remained 3,072,216 B. The maximum file was
+1,536,044 B. Worklet copy timing reported 1 ms save and 2 ms load, but its
+timer fell back to 1 ms resolution. These values cannot establish that the
+copy always fits a 2.667 ms callback interval. Browser files live in IndexedDB;
+the AudioWorklet message handler copies sample data on the worklet thread but
+outside `process()`. Its full-size scheduling/glitch impact and temporary
+cross-thread memory peak remain unmeasured. Physical Windows playback, target
+device timing, and human listening remain manual.

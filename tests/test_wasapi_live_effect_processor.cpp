@@ -8409,6 +8409,17 @@ bool test_phrase_looper_windows_route() {
     WasapiLiveHostOptions default_options;
     constexpr std::array<std::string_view, 2U> default_arguments{
         "--effect", "phrase-looper"};
+    constexpr std::array<std::string_view, 8U> slot_arguments{
+        "--effect", "phrase-looper", "--phrase-looper-load-slot", "8",
+        "--phrase-looper-save-slot", "2",
+        "--phrase-looper-slot-directory", "test-loop-slots"};
+    constexpr std::array<std::string_view, 4U> invalid_slot_arguments{
+        "--effect", "phrase-looper", "--phrase-looper-save-slot", "9"};
+    constexpr std::array<std::string_view, 4U> wrong_slot_route_arguments{
+        "--effect", "clean-boost", "--phrase-looper-load-slot", "1"};
+    constexpr std::array<std::string_view, 4U> directory_without_slot_arguments{
+        "--effect", "phrase-looper", "--phrase-looper-slot-directory",
+        "test-loop-slots"};
     if (!expect(parse_wasapi_live_host_options(
                         default_arguments, default_options, error) &&
                     default_options.phrase_looper.high_pass_hz == 0.0F &&
@@ -8435,8 +8446,40 @@ bool test_phrase_looper_windows_route() {
                     !parse_wasapi_live_host_options(
                         wrong_route_arguments, options, error) &&
                     !parse_wasapi_live_host_options(
-                        invalid_tempo_arguments, options, error),
+                        invalid_tempo_arguments, options, error) &&
+                    parse_wasapi_live_host_options(
+                        slot_arguments, options, error) &&
+                    options.phrase_looper_load_slot == 8U &&
+                    options.phrase_looper_save_slot == 2U &&
+                    options.phrase_looper_slot_directory == "test-loop-slots" &&
+                    !parse_wasapi_live_host_options(
+                        invalid_slot_arguments, options, error) &&
+                    !parse_wasapi_live_host_options(
+                        wrong_slot_route_arguments, options, error) &&
+                    !parse_wasapi_live_host_options(
+                        directory_without_slot_arguments, options, error),
                 "reject invalid or mismatched Windows Phrase Looper options")) {
+        return false;
+    }
+
+    WasapiLiveEffectProcessor restored(WasapiLiveEffectId::phrase_looper);
+    const std::vector<float> saved_loop{
+        0.25F, -0.5F, 0.75F, -1.0F, 1.25F, -1.5F, 1.75F, -2.0F};
+    if (!expect(restored.supported() &&
+                    restored.configure_phrase_looper_initial_loop(
+                        std::vector<float>(saved_loop), 2U, 48000U) &&
+                    restored.configure_runtime(
+                        WasapiRuntimeInfo{48000U, 128U, 2U, 2U}),
+                "prepare a preloaded Windows Phrase Looper before callbacks")) {
+        return false;
+    }
+    std::vector<float> restored_loop;
+    std::uint16_t restored_channels = 0U;
+    const std::size_t restored_count =
+        restored.copy_phrase_looper_samples(restored_loop, restored_channels);
+    if (!expect(restored_count == saved_loop.size() &&
+                    restored_channels == 2U && restored_loop == saved_loop,
+                "Windows Phrase Looper preload preserves exact stereo samples")) {
         return false;
     }
 
@@ -8591,6 +8634,28 @@ bool test_phrase_looper_windows_route() {
         budget_percent(callback_ms.back()),
         budget_percent(reference_callback_ms.back()), deadline_misses,
         reference_deadline_misses);
+    std::vector<float> rejected_active_snapshot;
+    std::uint16_t active_channels = 0U;
+    if (!expect(processor.copy_phrase_looper_samples(
+                        rejected_active_snapshot, active_channels) == 0U &&
+                    rejected_active_snapshot.empty(),
+                "Windows Phrase Looper refuses snapshots during playback")) {
+        return false;
+    }
+    const std::size_t memory_before_snapshot =
+        processor.phrase_looper_memory_bytes();
+    std::vector<float> saved_loop_snapshot;
+    std::uint16_t saved_loop_channels = 0U;
+    if (!expect(processor.stop_phrase_looper_after_backend_stops() &&
+                    processor.copy_phrase_looper_samples(
+                        saved_loop_snapshot, saved_loop_channels) ==
+                        8192U &&
+                    saved_loop_channels == 2U &&
+                    processor.phrase_looper_memory_bytes() ==
+                        memory_before_snapshot,
+                "Windows Phrase Looper can stop and snapshot with fixed DSP memory")) {
+        return false;
+    }
     return expect(filtered_output_rms > 0.001 &&
                        filtered_output_rms < reference_output_rms * 0.2 &&
                        deadline_misses == 0U && no_allocations &&

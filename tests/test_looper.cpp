@@ -12,8 +12,8 @@
 #include <limits>
 #include <new>
 #include <span>
-#include <stdexcept>
 #include <vector>
+#include <stdexcept>
 
 namespace {
 
@@ -81,6 +81,51 @@ void test_identity_bounds_and_constructor_validation() {
         rejected = true;
     }
     require(rejected, "unsupported channel count must be rejected");
+}
+
+void test_saved_loop_load_snapshot_and_state_guards() {
+    tabletfx::Looper looper(2U);
+    constexpr std::array<float, 8U> original{
+        0.125F, -0.25F, 0.5F, -0.75F,
+        1.0F, -1.25F, 1.5F, -1.75F};
+    constexpr std::array<float, 4U> replacement{
+        0.25F, -0.5F, 0.75F, -1.0F};
+
+    require(looper.load_loop_samples(original),
+            "a valid saved stereo loop should load while stopped");
+    require(looper.loop_frames() == 4U,
+            "loaded loop should retain its exact frame count");
+
+    std::array<float, 8U> snapshot{};
+    require(looper.copy_loop_samples(snapshot) == original.size(),
+            "a stopped loaded loop should copy to a host snapshot");
+    require(snapshot == original,
+            "saved loop snapshot should preserve interleaved samples");
+
+    require(!looper.load_loop_samples(std::span<const float>(replacement.data(), 3U)),
+            "partial channel frames should be rejected");
+    require(looper.loop_frames() == 4U,
+            "invalid load must leave the existing loop untouched");
+
+    require(looper.play(), "loaded loop should be playable");
+    require(looper.copy_loop_samples(snapshot) == 0U,
+            "snapshot must be rejected while the loop is playing");
+    require(!looper.load_loop_samples(replacement),
+            "replacement must be rejected while the loop is playing");
+    looper.stop();
+
+    require(looper.load_loop_samples(replacement),
+            "valid replacement should load after stop");
+    require(looper.loop_frames() == 2U && looper.can_undo(),
+            "loading should keep the previous nonempty loop undoable");
+    require(looper.undo() && looper.loop_frames() == 4U,
+            "undo should restore the prior loop after loading a slot");
+
+    std::vector<float> too_long(tabletfx::Looper::kMaximumFrames * 2U + 2U);
+    require(!looper.load_loop_samples(too_long),
+            "loop files larger than fixed DSP capacity must be rejected");
+    require(looper.loop_frames() == 4U,
+            "over-capacity load must leave the current loop untouched");
 }
 
 void test_mono_stereo_record_play_and_layout_guard() {
@@ -1633,6 +1678,7 @@ void operator delete[](void* memory, std::size_t) noexcept { std::free(memory); 
 int main() {
     try {
         test_identity_bounds_and_constructor_validation();
+        test_saved_loop_load_snapshot_and_state_guards();
         test_mono_stereo_record_play_and_layout_guard();
         test_stereo_isolation_and_dry_passthrough();
         test_reverse_and_half_speed_interpolation();

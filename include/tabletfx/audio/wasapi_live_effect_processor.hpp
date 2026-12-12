@@ -250,6 +250,20 @@ public:
     // Configure the project Phrase Looper before WASAPI startup.
     [[nodiscard]] bool configure_phrase_looper(
         const WasapiPhraseLooperConfig& parameters) noexcept;
+    // Supply one bounded, already-decoded WAV slot before configure_runtime().
+    // Decoding and file access stay on the host thread; the prepared Looper
+    // copies into its preallocated buffers before the callback is enabled.
+    [[nodiscard]] bool configure_phrase_looper_initial_loop(
+        std::vector<float>&& interleaved, std::uint16_t channels,
+        std::uint32_t sample_rate_hz) noexcept;
+    // Call only after the host has stopped its audio backend. Returns the
+    // interleaved sample count, or zero when empty/running. Vector allocation
+    // is host-side and never occurs in process_callback().
+    [[nodiscard]] std::size_t copy_phrase_looper_samples(
+        std::vector<float>& interleaved,
+        std::uint16_t& channels) const noexcept;
+    // Call only after the host has stopped its audio backend.
+    [[nodiscard]] bool stop_phrase_looper_after_backend_stops() noexcept;
     // Install one WAV/AIFF IR before configure_runtime(); source IRs are capped
     // at two seconds. File decoding and convolution preparation happen before
     // the live callback is enabled; runtime endpoints are capped at 48 kHz.
@@ -463,6 +477,9 @@ private:
     std::unique_ptr<effects::PolySustain> poly_sustain_;
     std::unique_ptr<PrimeBbdDelay> prime_bbd_delay_;
     std::unique_ptr<Looper> phrase_looper_;
+    std::vector<float> phrase_looper_pending_loop_;
+    std::uint16_t phrase_looper_pending_channels_ = 0U;
+    std::uint32_t phrase_looper_pending_sample_rate_hz_ = 0U;
     std::unique_ptr<FormantFilter> formant_filter_;
     std::unique_ptr<effects::FractalDiatonicHarmonizer>
         fractal_diatonic_harmonizer_;

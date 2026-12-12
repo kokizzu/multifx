@@ -2481,6 +2481,31 @@ public:
                    : static_cast<std::uint32_t>(frames);
     }
 
+    [[nodiscard]] std::uint32_t looper_channels() const noexcept {
+        return static_cast<const tabletfx::Looper*>(
+                   effects_[60].effect.get())->channels();
+    }
+
+    [[nodiscard]] std::uint32_t looper_copy_samples(
+        float* destination, std::uint32_t capacity) const noexcept {
+        if (destination == nullptr || capacity == 0U) return 0U;
+        const std::size_t copied =
+            static_cast<const tabletfx::Looper*>(
+                effects_[60].effect.get())->copy_loop_samples(
+                    std::span<float>(destination, capacity));
+        return copied > std::numeric_limits<std::uint32_t>::max()
+                   ? std::numeric_limits<std::uint32_t>::max()
+                   : static_cast<std::uint32_t>(copied);
+    }
+
+    [[nodiscard]] bool looper_load_samples(
+        const float* samples, std::uint32_t sample_count) noexcept {
+        if (samples == nullptr || sample_count == 0U) return false;
+        return static_cast<tabletfx::Looper*>(
+                   effects_[60].effect.get())->load_loop_samples(
+                       std::span<const float>(samples, sample_count));
+    }
+
     [[nodiscard]] std::uint32_t looper_half_speed() const noexcept {
         const auto* looper = static_cast<const tabletfx::Looper*>(
             effects_[60].effect.get());
@@ -9660,6 +9685,26 @@ TABLETFX_WASM_EXPORT std::uint32_t tf_chain_looper_state(void* opaque) noexcept 
 
 TABLETFX_WASM_EXPORT std::uint32_t tf_chain_looper_frames(void* opaque) noexcept {
     return opaque == nullptr ? 0U : as_chain(opaque)->looper_frames();
+}
+
+TABLETFX_WASM_EXPORT std::uint32_t tf_chain_looper_channels(
+    void* opaque) noexcept {
+    return opaque == nullptr ? 0U : as_chain(opaque)->looper_channels();
+}
+
+TABLETFX_WASM_EXPORT std::uint32_t tf_chain_looper_copy_samples(
+    void* opaque, float* destination, std::uint32_t capacity) noexcept {
+    return opaque == nullptr
+               ? 0U
+               : as_chain(opaque)->looper_copy_samples(destination, capacity);
+}
+
+TABLETFX_WASM_EXPORT std::uint32_t tf_chain_looper_load_samples(
+    void* opaque, const float* samples, std::uint32_t sample_count) noexcept {
+    return opaque != nullptr &&
+                   as_chain(opaque)->looper_load_samples(samples, sample_count)
+               ? 1U
+               : 0U;
 }
 
 TABLETFX_WASM_EXPORT std::uint32_t tf_chain_looper_half_speed(

@@ -617,12 +617,15 @@ web-test-deluxe-looper: test web-build
 bench-deluxe-looper:
 	$(PYTHON) scripts/run_cmake.py bench-deluxe-looper
 
-.PHONY: test-loop-quantizer test-phrase-looper web-test-phrase-looper bench-phrase-looper
+.PHONY: test-loop-quantizer test-phrase-looper test-phrase-looper-slots web-test-phrase-looper bench-phrase-looper
 test-loop-quantizer:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_loop_quantizer_tests --test-filter tabletfx_loop_quantizer_tests --verbose
 
-test-phrase-looper:
+test-phrase-looper: test-phrase-looper-slots
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_looper_tests --test-filter tabletfx_looper_tests --verbose
+
+test-phrase-looper-slots:
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_phrase_looper_slots_tests --test-filter '^tabletfx_phrase_looper_slots_tests$$' --verbose
 
 web-test-phrase-looper: test-phrase-looper web-build
 	$(PYTHON) scripts/web.py test-phrase-looper

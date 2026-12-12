@@ -2193,6 +2193,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         accepted,
         state: this.module._tf_chain_looper_state(this.chain),
         frames: this.module._tf_chain_looper_frames(this.chain),
+        channels: this.module._tf_chain_looper_channels(this.chain),
         halfSpeed: this.module._tf_chain_looper_half_speed(this.chain) !== 0,
         speedChangePending:
           this.module._tf_chain_looper_speed_change_pending(this.chain) !== 0,
@@ -2206,12 +2207,99 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         accepted: true,
         state: this.module._tf_chain_looper_state(this.chain),
         frames: this.module._tf_chain_looper_frames(this.chain),
+        channels: this.module._tf_chain_looper_channels(this.chain),
         halfSpeed: this.module._tf_chain_looper_half_speed(this.chain) !== 0,
         speedChangePending:
           this.module._tf_chain_looper_speed_change_pending(this.chain) !== 0,
         effectMemoryBytes: this.module._tf_chain_effect_memory_bytes(this.chain, 60),
         sampleRate: globalThis.sampleRate || 48000,
       });
+    } else if (message.type === "looper-slot-export" && this.ready) {
+      const startedAt = nowMs();
+      const frames = this.module._tf_chain_looper_frames(this.chain);
+      const channels = this.module._tf_chain_looper_channels(this.chain);
+      const sampleCount = frames * channels;
+      let pointer = 0;
+      try {
+        if (frames === 0 || sampleCount <= 0 || sampleCount > 384000) {
+          throw new Error("Phrase Looper has no stopped loop within the save limit.");
+        }
+        pointer = this.module._malloc(sampleCount * Float32Array.BYTES_PER_ELEMENT);
+        if (!pointer) throw new Error("WASM could not reserve the bounded loop snapshot.");
+        const copied = this.module._tf_chain_looper_copy_samples(
+          this.chain, pointer, sampleCount,
+        );
+        if (copied !== sampleCount) {
+          throw new Error("Stop Phrase Looper before saving a loop slot.");
+        }
+        const samples = this.module.HEAPF32.slice(
+          pointer >>> 2, (pointer >>> 2) + sampleCount,
+        );
+        this.port.postMessage({
+          type: "looper-slot-exported",
+          requestId: message.requestId,
+          accepted: true,
+          frames,
+          channels,
+          sampleRate: globalThis.sampleRate || 48000,
+          copyMs: nowMs() - startedAt,
+          samples: samples.buffer,
+        }, [samples.buffer]);
+      } catch (error) {
+        this.port.postMessage({
+          type: "looper-slot-exported",
+          requestId: message.requestId,
+          accepted: false,
+          error: error instanceof Error ? error.message : String(error),
+          copyMs: nowMs() - startedAt,
+        });
+      } finally {
+        if (pointer) this.module._free(pointer);
+      }
+    } else if (message.type === "looper-slot-import" && this.ready) {
+      const startedAt = nowMs();
+      let pointer = 0;
+      try {
+        if (!(message.samples instanceof ArrayBuffer)) {
+          throw new Error("Loop slot data must be a transferred Float32 buffer.");
+        }
+        const samples = new Float32Array(message.samples);
+        const channels = this.module._tf_chain_looper_channels(this.chain);
+        if (channels < 1 || channels > 2 || samples.length === 0 ||
+            samples.length % channels !== 0 ||
+            samples.length / channels > 192000) {
+          throw new Error("Loop slot exceeds the fixed four-second DSP capacity.");
+        }
+        pointer = this.module._malloc(samples.byteLength);
+        if (!pointer) throw new Error("WASM could not reserve the bounded loop import.");
+        this.module.HEAPF32.set(samples, pointer >>> 2);
+        const accepted = this.module._tf_chain_looper_load_samples(
+          this.chain, pointer, samples.length,
+        ) !== 0;
+        if (!accepted) {
+          throw new Error("Stop Phrase Looper and use a slot matching this audio channel layout.");
+        }
+        this.port.postMessage({
+          type: "looper-slot-imported",
+          requestId: message.requestId,
+          accepted: true,
+          frames: this.module._tf_chain_looper_frames(this.chain),
+          channels: this.module._tf_chain_looper_channels(this.chain),
+          sampleRate: globalThis.sampleRate || 48000,
+          copyMs: nowMs() - startedAt,
+          effectMemoryBytes: this.module._tf_chain_effect_memory_bytes(this.chain, 60),
+        });
+      } catch (error) {
+        this.port.postMessage({
+          type: "looper-slot-imported",
+          requestId: message.requestId,
+          accepted: false,
+          error: error instanceof Error ? error.message : String(error),
+          copyMs: nowMs() - startedAt,
+        });
+      } finally {
+        if (pointer) this.module._free(pointer);
+      }
     } else if (message.type === "looper-cut" && this.ready) {
       const accepted = this.module._tf_chain_looper_cut(
         this.chain, Number(message.keepPercent) | 0,
@@ -2222,6 +2310,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         accepted,
         state: this.module._tf_chain_looper_state(this.chain),
         frames: this.module._tf_chain_looper_frames(this.chain),
+        channels: this.module._tf_chain_looper_channels(this.chain),
         halfSpeed: this.module._tf_chain_looper_half_speed(this.chain) !== 0,
         speedChangePending:
           this.module._tf_chain_looper_speed_change_pending(this.chain) !== 0,
@@ -2248,6 +2337,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         accepted: true,
         state: this.module._tf_chain_looper_state(this.chain),
         frames: this.module._tf_chain_looper_frames(this.chain),
+        channels: this.module._tf_chain_looper_channels(this.chain),
         halfSpeed: this.module._tf_chain_looper_half_speed(this.chain) !== 0,
         speedChangePending:
           this.module._tf_chain_looper_speed_change_pending(this.chain) !== 0,

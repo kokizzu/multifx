@@ -197,6 +197,40 @@ and cleared the loop. This verifies the project UI/processor path only; XR1
 hardware comparison, firmware-specific behavior, and algorithm parity remain
 open.
 
+### Saved Loop Files and bounded project WAV slots (2026-12-13)
+
+The exact-model [XR1 User Manual V1.1.0 Looper page](https://wiki.xrecer.com/docs/looper/index.html)
+describes saving a recording into one of up to eight Loop File slots, then
+adding a saved file to a LOOP path. The [Signal Chain page](https://wiki.xrecer.com/docs/fx-chain/index.html)
+says several files can be layered on that path. The [official FAQ](https://www.xrecer.com/pages/faq)
+says one Looper or Simple Looper block may appear per preset and gives a
+four-minute maximum per loop. The manual and FAQ do not specify Loop File
+format, channel layout, stereo duration, or the installed firmware on a
+particular unit. V1.1.0 is a manual revision, not installed-firmware evidence.
+
+TabletFX now provides eight **project-authored local WAV slots** for the
+existing Phrase Looper. Files are IEEE float32 WAV, mono or stereo, 8–192 kHz,
+and limited to 192,000 frames (four seconds at 48 kHz); rates and channels must
+match the active processor, with no resampling. Save and load require stopped
+transport and use the existing two preallocated looper buffers, so fixed DSP
+state remains 3,072,280 B for the 192,000-frame stereo limit and `process()`
+does no new work, allocate memory, or add latency. Native and Windows-host file
+operations run outside the callback. The browser stores WAVs in IndexedDB and
+copies samples through AudioWorklet message handling; those copies are outside
+`process()` but share the worklet thread, so full-size scheduling/glitch impact
+has not been measured. The browser test's worklet timer has only 1 ms
+resolution and is not a precise callback measurement.
+
+Only one saved loop can be loaded into Phrase Looper at a time. TabletFX does
+not yet implement a separate multi-file LOOP playback path, simultaneous saved
+file layering, XR1's four-minute limit, preset-linked slots, or XR1 Loop File
+compatibility. On Windows, the live-host CLI accepts
+`--phrase-looper-load-slot 1..8`, `--phrase-looper-save-slot 1..8`, and
+`--phrase-looper-slot-directory PATH`; load occurs before playback and an
+optional save occurs after the backend stops. The browser provides Save Slot /
+Load Slot controls backed by browser-local IndexedDB. These are project choices,
+not XR1 file format, DSP, UI, firmware, or sound parity.
+
 ### High Pass and Low Pass
 
 The exact-model XR1 User Manual V1.1.0 (dated November 2026) lists High Pass

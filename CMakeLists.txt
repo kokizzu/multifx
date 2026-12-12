@@ -15,6 +15,7 @@ add_library(tabletfx_core
     src/effects/adaptive_noise_reducer.cpp
     src/effects/plex_verb.cpp
     src/effects/loop_quantizer.cpp
+    src/audio/phrase_looper_slots.cpp
     src/channel_conversion.cpp
     src/parallel_mixer.cpp
     src/tuner.cpp
@@ -759,6 +760,12 @@ add_test(NAME tabletfx_prime_global_eq_tests COMMAND tabletfx_prime_global_eq_te
     add_executable(tabletfx_looper_tests tests/test_looper.cpp)
     target_link_libraries(tabletfx_looper_tests PRIVATE tabletfx_core)
     add_test(NAME tabletfx_looper_tests COMMAND tabletfx_looper_tests)
+
+    add_executable(tabletfx_phrase_looper_slots_tests
+        tests/test_phrase_looper_slots.cpp)
+    target_link_libraries(tabletfx_phrase_looper_slots_tests PRIVATE tabletfx_core)
+    add_test(NAME tabletfx_phrase_looper_slots_tests
+        COMMAND tabletfx_phrase_looper_slots_tests)
 
     add_executable(tabletfx_glooper_tests tests/test_glooper.cpp)
     target_link_libraries(tabletfx_glooper_tests PRIVATE tabletfx_core)

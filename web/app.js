@@ -1,4 +1,11 @@
 import { decodeAiff, decodePcmWave, decodeCabinetIrWave } from "./wav_decoder.js";
+import {
+  decodePhraseLoopWav,
+  deletePhraseLoopSlot,
+  encodePhraseLoopWav,
+  readPhraseLoopSlot,
+  writePhraseLoopSlot,
+} from "./loop_file_slots.js";
 import { inspectOggOpusIR, OGG_OPUS_IR_LIMITS } from "./ogg_opus.js";
 import { runMuffFuzzBrowserSmokeTest as runMuffFuzzBrowserSmokeTestModule } from "./muff_fuzz_smoke.js";
 
@@ -1031,17 +1038,120 @@ const looperQuantizeTempoBpm = document.querySelector("#looper-quantize-tempo-bp
 const looperCutKeepPercent = document.querySelector("#looper-cut-keep-percent");
 const looperCutKeepPercentValue = document.querySelector("#looper-cut-keep-percent-value");
 const looperKeepPrefixButton = document.querySelector("#looper-keep-prefix");
+const looperSlotSelect = document.querySelector("#looper-slot-select");
+const looperSlotSaveButton = document.querySelector("#looper-slot-save");
+const looperSlotLoadButton = document.querySelector("#looper-slot-load");
+const looperSlotStatus = document.querySelector("#looper-slot-status");
 const looperReplaceFromPlayheadButton = document.querySelector(
   "#looper-replace-from-playhead",
 );
 let lastLooperStatusMessage = null;
 let looperStatusRequestSequence = 0;
 let looperSpeedStatusPollTimer = null;
+const pendingLooperSlotRequests = new Map();
 function allocateLooperStatusRequestId() {
   looperStatusRequestSequence = looperStatusRequestSequence >= Number.MAX_SAFE_INTEGER
     ? 1
     : looperStatusRequestSequence + 1;
   return looperStatusRequestSequence;
+}
+
+function requestLooperSlotMessage(type, payload = {}, transfer = []) {
+  if (!workletNode) {
+    return Promise.reject(new Error("Start processed playback before using loop slots."));
+  }
+  const requestId = allocateLooperStatusRequestId();
+  return new Promise((resolve, reject) => {
+    const timeout = window.setTimeout(() => {
+      pendingLooperSlotRequests.delete(requestId);
+      reject(new Error(`Timed out waiting for Phrase Looper ${type} request ${requestId}.`));
+    }, 5000);
+    pendingLooperSlotRequests.set(requestId, { resolve, reject, timeout });
+    try {
+      workletNode.port.postMessage({ type, requestId, ...payload }, transfer);
+    } catch (error) {
+      window.clearTimeout(timeout);
+      pendingLooperSlotRequests.delete(requestId);
+      reject(error);
+    }
+  });
+}
+
+function settleLooperSlotRequest(message) {
+  const pending = pendingLooperSlotRequests.get(message.requestId);
+  if (!pending) return;
+  pendingLooperSlotRequests.delete(message.requestId);
+  window.clearTimeout(pending.timeout);
+  if (message.accepted) pending.resolve(message);
+  else pending.reject(new Error(message.error || "Phrase Looper slot operation was rejected."));
+}
+
+async function savePhraseLooperSlot(slot = Number(looperSlotSelect.value)) {
+  looperSlotStatus.value = `Saving slot ${slot}…`;
+  const exported = await requestLooperSlotMessage("looper-slot-export");
+  const samples = new Float32Array(exported.samples);
+  const wav = encodePhraseLoopWav(samples, exported.sampleRate, exported.channels);
+  await writePhraseLoopSlot(slot, {
+    wav,
+    frames: exported.frames,
+    channels: exported.channels,
+    sampleRate: exported.sampleRate,
+    savedAt: new Date().toISOString(),
+  });
+  looperSlotStatus.value = `Saved slot ${slot} · ${exported.frames} frames`;
+  return {
+    slot,
+    frames: exported.frames,
+    channels: exported.channels,
+    sampleRate: exported.sampleRate,
+    memoryBytes: Number(lastLooperStatusMessage?.effectMemoryBytes) || 0,
+    hostCopyMs: exported.copyMs,
+    storageBytes: wav.byteLength,
+  };
+}
+
+async function loadPhraseLooperSlot(slot = Number(looperSlotSelect.value)) {
+  looperSlotStatus.value = `Loading slot ${slot}…`;
+  const record = await readPhraseLoopSlot(slot);
+  if (!record || !(record.wav instanceof ArrayBuffer)) {
+    throw new Error(`Phrase Looper slot ${slot} is empty.`);
+  }
+  const expected = {
+    channels: Number(lastLooperStatusMessage?.channels) || 2,
+    sampleRate: Number(lastLooperStatusMessage?.sampleRate) || audioContext?.sampleRate || 48000,
+  };
+  const decoded = decodePhraseLoopWav(record.wav, expected);
+  if (record.frames !== decoded.frames || record.channels !== decoded.channels ||
+      record.sampleRate !== decoded.sampleRate) {
+    throw new Error("Phrase Looper slot metadata does not match its WAV data.");
+  }
+  const buffer = decoded.samples.buffer;
+  const imported = await requestLooperSlotMessage(
+    "looper-slot-import", { samples: buffer }, [buffer],
+  );
+  lastLooperStatusMessage = {
+    ...lastLooperStatusMessage,
+    state: 0,
+    frames: imported.frames,
+    channels: imported.channels,
+    sampleRate: imported.sampleRate,
+    effectMemoryBytes: imported.effectMemoryBytes,
+    halfSpeed: false,
+    speedChangePending: false,
+    accepted: true,
+  };
+  looperStatus.value = `Stopped · ${(imported.frames / imported.sampleRate).toFixed(2)} s`;
+  looperReplaceFromPlayheadButton.textContent = "Replace from playhead";
+  looperSlotStatus.value = `Loaded slot ${slot} · ${imported.frames} frames`;
+  return {
+    slot,
+    frames: imported.frames,
+    channels: imported.channels,
+    sampleRate: imported.sampleRate,
+    memoryBytes: imported.effectMemoryBytes,
+    hostCopyMs: imported.copyMs,
+    storageBytes: record.wav.byteLength,
+  };
 }
 function stopLooperSpeedStatusPolling() {
   if (looperSpeedStatusPollTimer === null) return;
@@ -10630,6 +10740,9 @@ async function setupProcessor(testOptions = null) {
       setAudioStatus("Effect could not reserve memory", "error");
     } else if (message?.type === "tuner-reading") {
       renderTunerReading(message);
+    } else if (message?.type === "looper-slot-exported" ||
+               message?.type === "looper-slot-imported") {
+      settleLooperSlotRequest(message);
     } else if (message?.type === "looper-status") {
       lastLooperStatusMessage = message;
       if (message.speedChangePending) {
@@ -11189,6 +11302,26 @@ for (const button of document.querySelectorAll("[data-looper-command]")) {
 
 looperCutKeepPercent.addEventListener("input", updateLooperOptions);
 looperKeepPrefixButton.addEventListener("click", sendLooperCut);
+
+for (const [button, action] of [
+  [looperSlotSaveButton, savePhraseLooperSlot],
+  [looperSlotLoadButton, loadPhraseLooperSlot],
+]) {
+  button.addEventListener("click", async () => {
+    button.disabled = true;
+    looperSlotSaveButton.disabled = true;
+    looperSlotLoadButton.disabled = true;
+    try {
+      await action();
+    } catch (error) {
+      looperSlotStatus.value = error instanceof Error ? error.message : String(error);
+    } finally {
+      looperSlotSaveButton.disabled = false;
+      looperSlotLoadButton.disabled = false;
+      button.disabled = false;
+    }
+  });
+}
 
 for (const button of document.querySelectorAll("[data-deluxe-looper-command]")) {
   button.addEventListener("click", () => {
@@ -17341,6 +17474,7 @@ async function runPhraseLooperEditBrowserSmokeTest() {
     subdivision: looperQuantizeSubdivision.value,
     tempoBpm: looperQuantizeTempoBpm.value,
     keepPercent: looperCutKeepPercent.value,
+    slot: looperSlotSelect.value,
   };
   const testEnabled = previousEffectState.map((_, index) =>
     index === 0 || index === 60);
@@ -17358,6 +17492,9 @@ async function runPhraseLooperEditBrowserSmokeTest() {
   let playbackLevelAttenuatedRms = 0;
   let speedChangeWaitMs = 0;
   let speedChangeWasPending = false;
+  let phraseLoopSlotSaved = false;
+  let phraseLoopMaximumSlotSaved = false;
+  let phraseLoopSlotRoundTrip = null;
 
   const clickCommand = async (command, description) => {
     const expectedRequestId = looperStatusRequestSequence >= Number.MAX_SAFE_INTEGER
@@ -17918,6 +18055,148 @@ async function runPhraseLooperEditBrowserSmokeTest() {
       throw new Error(`Phrase Looper Low Pass did not reduce loop-return RMS (${lowPassOutputRms} vs ${outputRms}).`);
     }
     await clickCommand(3, "stop Low Pass playback");
+
+    looperPlaybackLevelDb.value = "0";
+    looperHighPassHz.value = "0";
+    looperLowPassHz.value = "0";
+    updateLooperOptions();
+    looperSlotSelect.value = "8";
+    const slotSave = await savePhraseLooperSlot(8);
+    phraseLoopSlotSaved = true;
+    if (slotSave.frames !== finalLoopFrames ||
+        slotSave.channels !== 2 || slotSave.storageBytes <= 44 ||
+        !Number.isFinite(slotSave.hostCopyMs) ||
+        (timerResolution === "high-resolution" &&
+         slotSave.hostCopyMs >= 2.666667)) {
+      throw new Error("Phrase Looper WAV slot save exceeded its loop, channel, size, or callback-copy bounds.");
+    }
+    const slotRecord = await readPhraseLoopSlot(8);
+    const decodedSlot = decodePhraseLoopWav(slotRecord.wav, {
+      channels: 2,
+      sampleRate: audioContext.sampleRate,
+    });
+    if (decodedSlot.frames !== finalLoopFrames) {
+      throw new Error("Phrase Looper saved WAV slot did not preserve the loop frame count.");
+    }
+    let rejectedBusyLoad = false;
+    const slotPlayback = await clickCommand(1, "play before stopped-only slot check");
+    if (!slotPlayback.accepted || slotPlayback.state !== 2) {
+      throw new Error("Phrase Looper did not start for the active-transport slot guard check.");
+    }
+    try {
+      await loadPhraseLooperSlot(8);
+    } catch (error) {
+      rejectedBusyLoad = /Stop Phrase Looper/.test(String(error));
+    }
+    if (!rejectedBusyLoad) {
+      throw new Error("Phrase Looper slot load must reject active transport.");
+    }
+    await clickCommand(3, "stop before slot restore");
+    const clearForSlotLoad = await clickCommand(6, "clear before WAV slot restore");
+    if (!clearForSlotLoad.accepted || clearForSlotLoad.frames !== 0) {
+      throw new Error("Phrase Looper could not clear its loop before restoring the WAV slot.");
+    }
+    const slotLoad = await loadPhraseLooperSlot(8);
+    if (slotLoad.frames !== finalLoopFrames || slotLoad.memoryBytes !== effectMemoryBytes ||
+        !Number.isFinite(slotLoad.hostCopyMs) ||
+        (timerResolution === "high-resolution" &&
+         slotLoad.hostCopyMs >= 2.666667)) {
+      throw new Error("Phrase Looper WAV slot load changed loop length, fixed memory, or exceeded the copy budget.");
+    }
+    const restoredStatus = await requestLooperStatus("verify WAV slot restore");
+    if (restoredStatus.state !== 0 || restoredStatus.frames !== finalLoopFrames) {
+      throw new Error("Phrase Looper WAV slot did not restore into the stopped loop.");
+    }
+    const restoredPlay = await clickCommand(1, "play restored WAV slot");
+    if (!restoredPlay.accepted || restoredPlay.state !== 2) {
+      throw new Error("Phrase Looper could not play the restored WAV slot.");
+    }
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    const slotOutputRms = readOutputRms();
+    if (!Number.isFinite(slotOutputRms) || slotOutputRms <= 1e-5 ||
+        Math.abs(slotOutputRms - replacementOutputRms) >
+          Math.max(0.02, replacementOutputRms * 0.2)) {
+      throw new Error(`Phrase Looper restored WAV slot output diverged from its saved loop (${slotOutputRms} vs ${replacementOutputRms}).`);
+    }
+    await clickCommand(3, "stop restored WAV slot playback");
+    phraseLoopSlotRoundTrip = {
+      slot: slotSave.slot,
+      frames: slotSave.frames,
+      channels: slotSave.channels,
+      format: "IEEE float32 WAV",
+      storageBytes: slotSave.storageBytes,
+      effectMemoryBytes: slotLoad.memoryBytes,
+      saveCopyMs: slotSave.hostCopyMs,
+      loadCopyMs: slotLoad.hostCopyMs,
+      copyTimerResolution: timerResolution,
+      outputRms: slotOutputRms,
+      busyLoadRejected: rejectedBusyLoad,
+    };
+    await deletePhraseLoopSlot(8);
+    phraseLoopSlotSaved = false;
+
+    const clearForMaximumSlot = await clickCommand(6, "clear before maximum slot stress");
+    if (!clearForMaximumSlot.accepted || clearForMaximumSlot.frames !== 0) {
+      throw new Error("Phrase Looper could not clear before the maximum slot stress test.");
+    }
+    const maximumFrames = 192_000;
+    const maximumSamples = new Float32Array(maximumFrames * 2);
+    const guitarLeft = decodedAudio.getChannelData(0);
+    const guitarRight = decodedAudio.numberOfChannels > 1
+      ? decodedAudio.getChannelData(1)
+      : guitarLeft;
+    for (let frame = 0; frame < maximumFrames; frame += 1) {
+      maximumSamples[frame * 2] = guitarLeft[frame % guitarLeft.length];
+      maximumSamples[frame * 2 + 1] = guitarRight[frame % guitarRight.length];
+    }
+    const maximumWav = encodePhraseLoopWav(
+      maximumSamples, audioContext.sampleRate, 2,
+    );
+    phraseLoopMaximumSlotSaved = true;
+    await writePhraseLoopSlot(7, {
+      wav: maximumWav,
+      frames: maximumFrames,
+      channels: 2,
+      sampleRate: audioContext.sampleRate,
+      savedAt: new Date().toISOString(),
+    });
+    const maximumSlotLoad = await loadPhraseLooperSlot(7);
+    if (maximumSlotLoad.frames !== maximumFrames ||
+        maximumSlotLoad.memoryBytes !== effectMemoryBytes ||
+        (timerResolution === "high-resolution" &&
+         maximumSlotLoad.hostCopyMs >= 2.666667)) {
+      throw new Error("Maximum Phrase Looper slot load exceeded fixed memory or the measured copy deadline.");
+    }
+    const maximumSlotSave = await savePhraseLooperSlot(7);
+    if (maximumSlotSave.frames !== maximumFrames ||
+        maximumSlotSave.storageBytes !== 1_536_044 ||
+        (timerResolution === "high-resolution" &&
+         maximumSlotSave.hostCopyMs >= 2.666667)) {
+      throw new Error("Maximum Phrase Looper slot snapshot exceeded the file or measured copy bound.");
+    }
+    const maximumSlotPlay = await clickCommand(1, "play maximum local-guitar slot");
+    if (!maximumSlotPlay.accepted || maximumSlotPlay.state !== 2) {
+      throw new Error("Phrase Looper could not play the maximum local-guitar slot.");
+    }
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    const maximumSlotOutputRms = readOutputRms();
+    if (!Number.isFinite(maximumSlotOutputRms) || maximumSlotOutputRms <= 1e-5) {
+      throw new Error("Maximum Phrase Looper slot playback produced no measurable guitar audio.");
+    }
+    await clickCommand(3, "stop maximum slot playback");
+    phraseLoopSlotRoundTrip.maximumCapacity = {
+      frames: maximumFrames,
+      channels: 2,
+      wavBytes: maximumSlotSave.storageBytes,
+      effectMemoryBytes: maximumSlotLoad.memoryBytes,
+      loadCopyMs: maximumSlotLoad.hostCopyMs,
+      saveCopyMs: maximumSlotSave.hostCopyMs,
+      copyTimerResolution: timerResolution,
+      localGuitarPlayOutputRms: maximumSlotOutputRms,
+    };
+    await deletePhraseLoopSlot(7);
+    phraseLoopMaximumSlotSaved = false;
+
     const cleared = await clickCommand(6, "clear stored loop");
     if (!cleared.accepted || cleared.frames !== 0) {
       throw new Error("Phrase Looper test cleanup failed to clear its captured loop.");
@@ -17947,6 +18226,7 @@ async function runPhraseLooperEditBrowserSmokeTest() {
       singlePlayPostOutputRms,
       cyclicPlayStateAfterTwoPasses: cyclicPlayStatus.state,
       effectMemoryBytes,
+      savedLoopSlot: phraseLoopSlotRoundTrip,
       speedChangeWasPending,
       speedChangeWaitMs,
       playOutputRms: outputRms,
@@ -17980,6 +18260,21 @@ async function runPhraseLooperEditBrowserSmokeTest() {
     looperQuantizeSubdivision.value = previousControls.subdivision;
     looperQuantizeTempoBpm.value = previousControls.tempoBpm;
     looperCutKeepPercent.value = previousControls.keepPercent;
+    looperSlotSelect.value = previousControls.slot;
+    if (phraseLoopSlotSaved) {
+      try {
+        await deletePhraseLoopSlot(8);
+      } catch {
+        // A self-test profile is disposable; report the original test failure.
+      }
+    }
+    if (phraseLoopMaximumSlotSaved) {
+      try {
+        await deletePhraseLoopSlot(7);
+      } catch {
+        // A self-test profile is disposable; report the original test failure.
+      }
+    }
     updateLooperOptions();
     if (workletNode) {
       const checkboxes = [...document.querySelectorAll("[data-effect]")];

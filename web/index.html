@@ -2967,6 +2967,19 @@
           <button class="button" id="looper-replace-from-playhead" type="button" data-looper-command="9">Replace from playhead</button>
           <button class="button" type="button" data-looper-command="10">Single Play</button>
         </div>
+        <div class="transport" aria-label="Phrase Looper saved loop slots">
+          <label for="looper-slot-select">Local WAV slot</label>
+          <select id="looper-slot-select" aria-label="Phrase Looper local WAV slot">
+            <option value="1">1</option><option value="2">2</option>
+            <option value="3">3</option><option value="4">4</option>
+            <option value="5">5</option><option value="6">6</option>
+            <option value="7">7</option><option value="8">8</option>
+          </select>
+          <button class="button" id="looper-slot-save" type="button">Save Slot</button>
+          <button class="button" id="looper-slot-load" type="button">Load Slot</button>
+          <output id="looper-slot-status" aria-live="polite">Eight browser-local slots</output>
+        </div>
+        <p class="hint">Project-authored local storage keeps up to eight 32-bit float WAV loops in this browser. Only one loop is loaded into the existing buffers at a time; save and load require Stopped transport. Each loop is capped at 192,000 frames (4 s at 48 kHz), with no extra steady-state DSP memory or callback file I/O. XRecer’s XR1 FAQ documents up to eight Loop Files and four minutes per loop, but does not publish its file format or channel behavior; this project does not claim XR1 file compatibility and does not implement its four-minute limit.</p>
         <div class="gain-controls">
           <label class="mix-control" for="looper-playback-level-db"><span>Playback level · project-authored</span><output id="looper-playback-level-db-value" for="looper-playback-level-db">0 dB</output><input id="looper-playback-level-db" type="range" min="-50" max="0" step="0.1" value="0"></label>
           <label class="mix-control" for="looper-high-pass-hz"><span>High Pass · project-authored</span><output id="looper-high-pass-hz-value" for="looper-high-pass-hz">Off</output><input id="looper-high-pass-hz" type="range" min="0" max="20000" step="100" value="0"></label>

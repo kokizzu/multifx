@@ -573,6 +573,61 @@ bool WasapiLiveEffectProcessor::configure_phrase_looper(
     return true;
 }
 
+bool WasapiLiveEffectProcessor::configure_phrase_looper_initial_loop(
+    std::vector<float>&& interleaved, const std::uint16_t channels,
+    const std::uint32_t sample_rate_hz) noexcept {
+    if (selected_effect_ != WasapiLiveEffectId::phrase_looper ||
+        ready_.load(std::memory_order_acquire) ||
+        !phrase_looper_pending_loop_.empty() || interleaved.empty() ||
+        channels == 0U || channels > Looper::kMaximumChannels ||
+        sample_rate_hz < kMinimumSampleRate ||
+        sample_rate_hz > kMaximumSampleRate ||
+        interleaved.size() % channels != 0U ||
+        interleaved.size() / channels > Looper::kMaximumFrames) {
+        return false;
+    }
+    phrase_looper_pending_loop_ = std::move(interleaved);
+    phrase_looper_pending_channels_ = channels;
+    phrase_looper_pending_sample_rate_hz_ = sample_rate_hz;
+    return true;
+}
+
+std::size_t WasapiLiveEffectProcessor::copy_phrase_looper_samples(
+    std::vector<float>& interleaved, std::uint16_t& channels) const noexcept {
+    if (selected_effect_ != WasapiLiveEffectId::phrase_looper ||
+        !phrase_looper_ || phrase_looper_->state() != LooperState::Stopped ||
+        phrase_looper_->loop_frames() == 0U) {
+        interleaved.clear();
+        return 0U;
+    }
+    const std::uint16_t loop_channels = phrase_looper_->channels();
+    const std::size_t sample_count =
+        phrase_looper_->loop_frames() * loop_channels;
+    try {
+        interleaved.resize(sample_count);
+    } catch (...) {
+        interleaved.clear();
+        return 0U;
+    }
+    const std::size_t copied = phrase_looper_->copy_loop_samples(interleaved);
+    if (copied != sample_count) {
+        interleaved.clear();
+        return 0U;
+    }
+    channels = loop_channels;
+    return copied;
+}
+
+bool WasapiLiveEffectProcessor::stop_phrase_looper_after_backend_stops()
+    noexcept {
+    if (selected_effect_ != WasapiLiveEffectId::phrase_looper ||
+        !phrase_looper_ || !ready_.load(std::memory_order_acquire)) {
+        return false;
+    }
+    phrase_looper_->stop();
+    return phrase_looper_->state() == LooperState::Stopped;
+}
+
 bool WasapiLiveEffectProcessor::configure_convolution_reverb_ir(
     std::vector<float>&& interleaved, const std::uint16_t ir_channels,
     const std::uint32_t ir_sample_rate,
@@ -1005,6 +1060,12 @@ bool WasapiLiveEffectProcessor::configure_runtime(
     const std::uint16_t processing_channels = drum_machine_selected
         ? static_cast<std::uint16_t>(2U)
         : std::max(runtime.input_channels, runtime.output_channels);
+    if (selected_effect_ == WasapiLiveEffectId::phrase_looper &&
+        !phrase_looper_pending_loop_.empty() &&
+        (phrase_looper_pending_sample_rate_hz_ != runtime.sample_rate_hz ||
+         phrase_looper_pending_channels_ != processing_channels)) {
+        return false;
+    }
     if (drum_machine_selected &&
         (!drum_machine_ || !drum_machine_->set_sample_rate(sample_rate))) {
         return false;
@@ -1451,6 +1512,13 @@ bool WasapiLiveEffectProcessor::configure_runtime(
         five_band_eq_applied_enabled_[band] = enabled;
     }
     chain_.reset();
+    if (phrase_looper_ && !phrase_looper_pending_loop_.empty() &&
+        !phrase_looper_->load_loop_samples(phrase_looper_pending_loop_)) {
+        return false;
+    }
+    std::vector<float>().swap(phrase_looper_pending_loop_);
+    phrase_looper_pending_channels_ = 0U;
+    phrase_looper_pending_sample_rate_hz_ = 0U;
     global_output_eq_->reset();
     peak_limiter_.reset();
     if (selected_effect_ == WasapiLiveEffectId::prime_drum_machine_count_in) {

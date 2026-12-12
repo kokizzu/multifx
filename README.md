@@ -49,6 +49,8 @@ Project status: the Linux offline core implements smoothed input/output gain, an
 
 Start with [`GOAL.md`](GOAL.md), [`IMPLEMENTATION_CHECKLIST.md`](IMPLEMENTATION_CHECKLIST.md), [`FLAGSHIP_EFFECT_COMPARISON.md`](FLAGSHIP_EFFECT_COMPARISON.md), and [`ARCHITECTURE.md`](ARCHITECTURE.md). Run `make doctor` to inspect locally available toolchains. Run `make audio-fixtures-plan` to review the licensed prerecorded test audio and the selected external volume; `make audio-fixtures-fetch` downloads and verifies it outside the repository, then creates the ignored `testdata/reference_audio` symlink. Set `MULTIFX_AUDIO_DATA` to override automatic volume selection.
 
+Phrase Looper includes eight project-authored local WAV slots in browser IndexedDB and a host-side storage API. The browser and Windows live-host paths can save or load one stopped loop at a time, capped at 192,000 frames (four seconds at 48 kHz); this does not implement XR1's four-minute Loop Files or simultaneous LOOP-path layering. See [`brand/XRECER.md`](brand/XRECER.md) and [`FLAGSHIP_EFFECT_COMPARISON.md`](FLAGSHIP_EFFECT_COMPARISON.md) for source limits and current platform details.
+
 ## DSP and architecture inspiration
 
 These projects are references for effect design, real-time safety, testing, and UI organization. TabletFX implementations remain independently authored; no source code, presets, graphics, or other assets are copied from them.

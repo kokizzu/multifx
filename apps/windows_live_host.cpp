@@ -3,6 +3,7 @@
 
 #include <windows.h>
 
+#include "tabletfx/audio/phrase_looper_slots.hpp"
 #include "tabletfx/audio/wasapi_backend.hpp"
 #include "tabletfx/audio/wasapi_live_effect_processor.hpp"
 #include "tabletfx/audio/wasapi_live_host_options.hpp"
@@ -10,6 +11,7 @@
 #include "tabletfx/wav.hpp"
 
 #include <chrono>
+#include <algorithm>
 #include <csignal>
 #include <cstdint>
 #include <exception>
@@ -63,6 +65,9 @@ void print_usage(const char* executable) {
                  " [--fractal-chromatic-formant-shift-semitones -12..12]"
                  " [--phrase-looper-high-pass-hz 0..20000]"
                  " [--phrase-looper-low-pass-hz 0..20000]"
+                 " [--phrase-looper-load-slot 1..8]"
+                 " [--phrase-looper-save-slot 1..8]"
+                 " [--phrase-looper-slot-directory PATH]"
                  " [--formant-filter-control-expression]"
                  " [--formant-filter-expression-position 0..1]"
                  " (startup software position only; no physical/MIDI input route)"
@@ -398,6 +403,7 @@ int main(int argc, char** argv) {
     using tabletfx::audio::WasapiLiveEffectId;
     using tabletfx::audio::WasapiLiveEffectProcessor;
     using tabletfx::audio::WasapiLiveHostOptions;
+    using tabletfx::audio::PhraseLooperSlots;
     using tabletfx::audio::parse_wasapi_live_host_options;
     using tabletfx::audio::wasapi_live_effect_id;
     using tabletfx::audio::TapTempoEstimator;
@@ -420,6 +426,7 @@ int main(int argc, char** argv) {
         print_usage(argv[0]);
         return 2;
     }
+    PhraseLooperSlots phrase_looper_slots(options.phrase_looper_slot_directory);
 
     tabletfx::AudioBuffer convolution_ir;
     if (options.selected_effect ==
@@ -652,6 +659,27 @@ int main(int argc, char** argv) {
     }
 
     const auto runtime = backend.runtime_info();
+    if (options.phrase_looper_load_slot != 0U) {
+        const auto slot_channels = std::max(runtime.input_channels,
+                                            runtime.output_channels);
+        std::vector<float> samples;
+        std::string slot_error;
+        if (!phrase_looper_slots.load_samples(
+                options.phrase_looper_load_slot, slot_channels,
+                runtime.sample_rate_hz, samples, &slot_error) ||
+            !processor.configure_phrase_looper_initial_loop(
+                std::move(samples), slot_channels,
+                runtime.sample_rate_hz)) {
+            backend.stop();
+            std::cerr << "Could not prepare Phrase Looper slot "
+                      << options.phrase_looper_load_slot << ": "
+                      << (slot_error.empty()
+                              ? "the WAV does not match the prepared audio route"
+                              : slot_error)
+                      << '\n';
+            return 1;
+        }
+    }
     if (!processor.configure_runtime(runtime)) {
         backend.stop();
         std::cerr << "Unsupported WASAPI route or effect sample rate. The host "
@@ -1007,6 +1035,14 @@ int main(int argc, char** argv) {
     }
     if (phrase_looper_selected) {
         std::cout << "Press R to record, P to play the stored loop, and S to stop.\n";
+        if (options.phrase_looper_load_slot != 0U) {
+            std::cout << "Loaded local WAV slot "
+                      << options.phrase_looper_load_slot << ".\n";
+        }
+        if (options.phrase_looper_save_slot != 0U) {
+            std::cout << "Slot " << options.phrase_looper_save_slot
+                      << " will be saved after the WASAPI backend stops.\n";
+        }
     }
 
     TapTempoEstimator delay_tap_estimator;
@@ -1173,6 +1209,34 @@ int main(int argc, char** argv) {
     if (!error.empty()) {
         std::cerr << "WASAPI stopped: " << error << '\n';
         return 1;
+    }
+    if (phrase_looper_selected && options.phrase_looper_save_slot != 0U) {
+        if (!processor.stop_phrase_looper_after_backend_stops()) {
+            std::cerr << "Could not stop the Phrase Looper after WASAPI shutdown.\n";
+            return 1;
+        }
+        std::string slot_error;
+        std::vector<float> samples;
+        std::uint16_t channels = 0U;
+        const std::size_t copied =
+            processor.copy_phrase_looper_samples(samples, channels);
+        if (copied == 0U ||
+            !phrase_looper_slots.save_samples(
+                options.phrase_looper_save_slot, samples, channels,
+                runtime.sample_rate_hz, &slot_error)) {
+            std::cerr << "Could not save Phrase Looper slot "
+                      << options.phrase_looper_save_slot << ": "
+                      << (slot_error.empty()
+                              ? "the loop is empty or the transport did not stop"
+                              : slot_error)
+                      << '\n';
+            return 1;
+        }
+        std::cout << "Saved local WAV slot " << options.phrase_looper_save_slot
+                  << " (" << copied / channels << " frames, " << channels
+                  << " ch) to " << phrase_looper_slots.slot_path(
+                         options.phrase_looper_save_slot).string()
+                  << ".\n";
     }
     std::cout << "WASAPI live host stopped.\n";
     return 0;

@@ -48,6 +48,9 @@ struct WasapiLiveHostOptions {
     effects::PolySustainParameters poly_sustain{};
     PrimeBbdDelayParameters prime_bbd_delay{};
     WasapiPhraseLooperConfig phrase_looper{};
+    std::string phrase_looper_slot_directory = "phrase-loop-slots";
+    unsigned phrase_looper_load_slot = 0U;
+    unsigned phrase_looper_save_slot = 0U;
     effects::PitchSequenceParameters pitch_sequence{};
     FormantFilterParameters formant_filter{};
     bool pedal_compressor_external_sidechain = false;

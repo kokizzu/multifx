@@ -306,6 +306,9 @@ bool parse_wasapi_live_host_options(
     bool poly_sustain_option_seen = false;
     bool prime_bbd_delay_option_seen = false;
     bool phrase_looper_option_seen = false;
+    bool phrase_looper_load_slot_seen = false;
+    bool phrase_looper_save_slot_seen = false;
+    bool phrase_looper_slot_directory_seen = false;
     bool pitch_sequence_option_seen = false;
     bool formant_filter_option_seen = false;
     bool pedal_compressor_sidechain_option_seen = false;
@@ -407,6 +410,46 @@ bool parse_wasapi_live_host_options(
                 parsed.phrase_looper.low_pass_hz = value;
             }
             phrase_looper_option_seen = true;
+            continue;
+        }
+        if (option == "--phrase-looper-load-slot" ||
+            option == "--phrase-looper-save-slot") {
+            if (argument >= arguments.size()) {
+                error = std::string(option) + " requires a slot number from 1 to 8";
+                return false;
+            }
+            unsigned slot = 0U;
+            if (!parse_unsigned(arguments[argument++], slot) ||
+                slot < 1U || slot > 8U) {
+                error = std::string(option) + " must be between 1 and 8";
+                return false;
+            }
+            if (option == "--phrase-looper-load-slot") {
+                if (phrase_looper_load_slot_seen) {
+                    error = "--phrase-looper-load-slot may be specified once";
+                    return false;
+                }
+                parsed.phrase_looper_load_slot = slot;
+                phrase_looper_load_slot_seen = true;
+            } else {
+                if (phrase_looper_save_slot_seen) {
+                    error = "--phrase-looper-save-slot may be specified once";
+                    return false;
+                }
+                parsed.phrase_looper_save_slot = slot;
+                phrase_looper_save_slot_seen = true;
+            }
+            continue;
+        }
+        if (option == "--phrase-looper-slot-directory") {
+            if (argument >= arguments.size() ||
+                arguments[argument].empty() ||
+                phrase_looper_slot_directory_seen) {
+                error = "--phrase-looper-slot-directory requires one non-empty path";
+                return false;
+            }
+            parsed.phrase_looper_slot_directory = arguments[argument++];
+            phrase_looper_slot_directory_seen = true;
             continue;
         }
         if (option == "--compressor-sidechain-source") {
@@ -2870,6 +2913,17 @@ bool parse_wasapi_live_host_options(
     if (phrase_looper_option_seen &&
         parsed.selected_effect != WasapiLiveEffectId::phrase_looper) {
         error = "Phrase Looper cutoff options require --effect phrase-looper";
+        return false;
+    }
+    if ((phrase_looper_load_slot_seen || phrase_looper_save_slot_seen ||
+         phrase_looper_slot_directory_seen) &&
+        parsed.selected_effect != WasapiLiveEffectId::phrase_looper) {
+        error = "Phrase Looper slot options require --effect phrase-looper";
+        return false;
+    }
+    if (phrase_looper_slot_directory_seen &&
+        !phrase_looper_load_slot_seen && !phrase_looper_save_slot_seen) {
+        error = "--phrase-looper-slot-directory requires a load or save slot";
         return false;
     }
     if (formant_filter_option_seen &&

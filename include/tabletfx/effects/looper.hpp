@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <limits>
 #include <memory>
+#include <span>
 #include <stdexcept>
 #include <string_view>
 
@@ -34,7 +35,7 @@ enum class LooperState : std::uint8_t {
  *
  * This is an intentionally small core, not a recreation of a commercial
  * looper. It has one layer, optional project-authored recording quantization,
- * no loop-file or preset saving, and no overdub while reversed or half-speed.
+ * host-owned loop slots, and no overdub while reversed or half-speed.
  * Quantization defaults off. When enabled, manual and threshold-triggered
  * recording starts and recording stops wait for the next selected grid; its
  * choices and timing bounds are project-authored. A monotonic absolute frame
@@ -123,6 +124,70 @@ public:
     [[nodiscard]] std::uint16_t channels() const noexcept { return channels_; }
     [[nodiscard]] LooperState state() const noexcept { return state_; }
     [[nodiscard]] std::size_t loop_frames() const noexcept { return loop_frames_; }
+
+    // Host-side persistence helpers. Call only while control access is
+    // serialized with process(); the browser worklet and WASAPI host do this
+    // from their audio/control boundary. These operations copy into already
+    // reserved storage and never allocate. The fixed four-second capacity is
+    // a project limit; it does not inherit XR1 Loop File duration or format.
+    [[nodiscard]] std::size_t copy_loop_samples(
+        std::span<float> destination) const noexcept {
+        if (state_ != LooperState::Stopped || loop_frames_ == 0U ||
+            pending_record_start_ || pending_record_stop_ ||
+            pending_speed_change_) {
+            return 0U;
+        }
+        const std::size_t sample_count = loop_frames_ * channels_;
+        if (destination.size() < sample_count) return 0U;
+        std::copy_n(active_buffer_, sample_count, destination.data());
+        return sample_count;
+    }
+
+    [[nodiscard]] bool load_loop_samples(
+        std::span<const float> samples) noexcept {
+        if (state_ != LooperState::Stopped || pending_record_start_ ||
+            pending_record_stop_ || pending_speed_change_ || samples.empty() ||
+            samples.size() % channels_ != 0U) {
+            return false;
+        }
+        const std::size_t frames = samples.size() / channels_;
+        if (frames == 0U || frames > kMaximumFrames) return false;
+
+        for (std::size_t sample = 0U; sample < samples.size(); ++sample) {
+            history_buffer_[sample] = bounded_sample(samples[sample]);
+        }
+
+        history_frames_ = loop_frames_;
+        std::swap(active_buffer_, history_buffer_);
+        loop_frames_ = frames;
+        history_is_shared_ = false;
+        undo_available_ = history_frames_ > 0U;
+        redo_available_ = false;
+        split_clip_ = false;
+        short_cut_history_edit_ = false;
+        split_start_frame_ = 0U;
+        split_replacement_frames_ = 0U;
+        short_cut_previous_frames_ = 0U;
+        short_cut_new_frames_ = 0U;
+        short_cut_start_frame_ = 0U;
+        short_cut_capture_frames_ = 0U;
+        record_position_ = 0U;
+        playback_position_ = 0.0;
+        pending_record_start_ = false;
+        pending_record_stop_ = false;
+        pending_record_stop_play_once_ = false;
+        pending_speed_change_ = false;
+        pending_half_speed_ = false;
+        reverse_ = false;
+        half_speed_ = false;
+        one_shot_ = false;
+        stop_overdub_at_boundary_ = false;
+        auto_record_above_threshold_ = false;
+        state_ = LooperState::Stopped;
+        reset_cutoff_state();
+        return true;
+    }
+
     [[nodiscard]] static constexpr std::size_t maximum_frames() noexcept {
         return kMaximumFrames;
     }
