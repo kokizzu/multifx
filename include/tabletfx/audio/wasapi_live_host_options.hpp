@@ -49,6 +49,7 @@ struct WasapiLiveHostOptions {
     WasapiPhraseLooperConfig phrase_looper{};
     effects::PitchSequenceParameters pitch_sequence{};
     FormantFilterParameters formant_filter{};
+    bool pedal_compressor_external_sidechain = false;
     bool compressor_external_sidechain = false;
     FastHardGateParameters fast_hard_gate{};
     bool fast_hard_gate_external_sidechain = false;

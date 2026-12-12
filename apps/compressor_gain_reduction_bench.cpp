@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <iomanip>
@@ -27,6 +28,17 @@ constexpr std::size_t kMeasuredCallbacks = 100000U;
 constexpr std::size_t kRuns = 5U;
 constexpr double kCallbackDeadlineNs =
     1.0e9 * static_cast<double>(kFrames) / static_cast<double>(kSampleRate);
+constexpr std::size_t kSidechainMeasuredCallbacks = 20000U;
+
+struct PedalRouteProfile {
+    double p50_percent = 0.0;
+    double p95_percent = 0.0;
+    double p99_percent = 0.0;
+    double p999_percent = 0.0;
+    double maximum_percent = 0.0;
+    std::size_t deadline_misses = 0U;
+    double checksum = 0.0;
+};
 
 using Effects = std::array<std::unique_ptr<tabletfx::Effect>, 5U>;
 
@@ -102,6 +114,73 @@ double measure_callbacks(Effects& effects, bool read_meters, double& checksum) {
            static_cast<double>(kMeasuredCallbacks);
 }
 
+PedalRouteProfile measure_pedal_route(bool external_detector) {
+    tabletfx::PedalCompressorParameters parameters;
+    parameters.sensitivity = 0.9F;
+    parameters.sustain = 0.9F;
+    parameters.attack = 0.1F;
+    tabletfx::PedalCompressor effect(static_cast<float>(kSampleRate), parameters);
+    std::array<float, kSamples> source{};
+    std::array<float, kSamples> audio{};
+    std::array<float, kFrames> detector{};
+    for (std::size_t frame = 0U; frame < kFrames; ++frame) {
+        const float program = 0.02F * std::sin(
+            2.0F * 3.14159265358979323846F * 220.0F *
+            static_cast<float>(frame) / static_cast<float>(kSampleRate));
+        const float key = (frame & 1U) == 0U ? 0.5F : -0.5F;
+        source[frame * 2U] = program;
+        source[frame * 2U + 1U] = key;
+    }
+
+    const auto process = [&]() {
+        if (external_detector) {
+            for (std::size_t frame = 0U; frame < kFrames; ++frame) {
+                const float program = source[frame * 2U];
+                audio[frame * 2U] = program;
+                audio[frame * 2U + 1U] = program;
+                detector[frame] = source[frame * 2U + 1U];
+            }
+            effect.process_with_detector(audio, kChannels, detector, 1U);
+        } else {
+            audio = source;
+            effect.process(audio, kChannels);
+        }
+    };
+
+    for (std::size_t callback = 0U; callback < kWarmupCallbacks; ++callback) {
+        process();
+    }
+    effect.reset();
+
+    std::vector<double> durations_ns;
+    durations_ns.reserve(kSidechainMeasuredCallbacks);
+    PedalRouteProfile profile;
+    for (std::size_t callback = 0U;
+         callback < kSidechainMeasuredCallbacks; ++callback) {
+        const auto started = std::chrono::steady_clock::now();
+        process();
+        const auto stopped = std::chrono::steady_clock::now();
+        const double duration_ns = std::chrono::duration<double, std::nano>(
+            stopped - started).count();
+        durations_ns.push_back(duration_ns);
+        profile.checksum += static_cast<double>(audio[callback % kSamples]);
+        profile.deadline_misses += duration_ns >= kCallbackDeadlineNs ? 1U : 0U;
+    }
+
+    std::sort(durations_ns.begin(), durations_ns.end());
+    const auto percentile = [&](std::size_t percentile_per_mille) {
+        const std::size_t index =
+            (durations_ns.size() * percentile_per_mille + 999U) / 1000U - 1U;
+        return durations_ns[index] / kCallbackDeadlineNs * 100.0;
+    };
+    profile.p50_percent = percentile(500U);
+    profile.p95_percent = percentile(950U);
+    profile.p99_percent = percentile(990U);
+    profile.p999_percent = percentile(999U);
+    profile.maximum_percent = durations_ns.back() / kCallbackDeadlineNs * 100.0;
+    return profile;
+}
+
 } // namespace
 
 int main() {
@@ -156,5 +235,38 @@ int main() {
               << "% of callback (negative values are timer variance)\n"
               << "compressor effect state total=" << compressor_state_bytes
               << " B; accessor-added state=0 B; checksum=" << checksum << '\n';
-    return 0;
+
+    const PedalRouteProfile block_input = measure_pedal_route(false);
+    const PedalRouteProfile external_right = measure_pedal_route(true);
+    std::cout << "Pedal Compressor synchronized Right-detector route; "
+              << kSampleRate << " Hz stereo / " << kFrames
+              << " frames (" << kCallbackDeadlineNs / 1.0e6
+              << " ms callback), " << kWarmupCallbacks << " warm-up + "
+              << kSidechainMeasuredCallbacks << " measured callbacks per profile.\n"
+              << "Block Input callback-budget use p50/p95/p99/p99.9/max="
+              << block_input.p50_percent << "/" << block_input.p95_percent
+              << "/" << block_input.p99_percent << "/"
+              << block_input.p999_percent << "/"
+              << block_input.maximum_percent << "%; deadline misses="
+              << block_input.deadline_misses << "/"
+              << kSidechainMeasuredCallbacks << "; checksum="
+              << block_input.checksum << '\n'
+              << "External Right callback-budget use p50/p95/p99/p99.9/max="
+              << external_right.p50_percent << "/"
+              << external_right.p95_percent << "/"
+              << external_right.p99_percent << "/"
+              << external_right.p999_percent << "/"
+              << external_right.maximum_percent
+              << "% (includes preallocated stereo split); deadline misses="
+              << external_right.deadline_misses << "/"
+              << kSidechainMeasuredCallbacks << "; checksum="
+              << external_right.checksum << '\n'
+              << "Pedal Compressor state="
+              << sizeof(tabletfx::PedalCompressor) << " B; external route adds "
+              << "0 persistent bytes and 0 fixed latency; focused CTest confirms "
+              << "0 effect-process allocations.\n";
+    return std::isfinite(block_input.checksum) &&
+                   std::isfinite(external_right.checksum)
+        ? 0
+        : 1;
 }

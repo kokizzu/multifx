@@ -406,6 +406,13 @@
         <div id="fractal-custom-shifter-controls" class="gain-controls"></div>
         <p class="hint">Map shifts are project-authored ±24 semitones per pitch class. Glide, Mix, Level, per-voice Level/Pan ranges, and spectral-envelope Formant Correction/Shift are project choices. Formant Correction is off by default; Formant Shift is available only while it is enabled. These controls use the project's STFT pitch engine and do not claim Fractal DSP, settings, or sound parity. No Feedback or LFO controls are documented for this effect.</p>
       </div>
+      <div class="effect-parameter-group" aria-label="Pedal Compressor detector routing">
+        <h3>Pedal Compressor detector · project route</h3>
+        <div class="gain-controls">
+          <label class="mix-control" for="pedal-compressor-sidechain-source"><span>Detector source</span><select id="pedal-compressor-sidechain-source" aria-describedby="pedal-compressor-sidechain-note"><option value="0" selected>Block input (default)</option><option value="1">External synchronized stereo · L program / R detector</option></select></label>
+        </div>
+        <p id="pedal-compressor-sidechain-note" class="hint">External Right uses one synchronized stereo stream: Left is the mono program, Right is the mono detector, and the processed program is copied to both output channels. This project-authored route reuses the existing shared stereo scratch and adds no processing latency. It is available only with stereo input; mono input disables it. It does not claim Line 6 hardware routing, controls, DSP, or sound parity.</p>
+      </div>
       <div class="effect-parameter-group" aria-label="Studio compressor controls">
         <h3>Studio compressor · project controls</h3>
         <div class="gain-controls">

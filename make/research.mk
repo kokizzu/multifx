@@ -507,3 +507,13 @@ apply-stadium-gate-expander-sidechain-ledger:
 
 verify-stadium-gate-expander-sidechain-ledger:
 	$(PYTHON) scripts/record_stadium_gate_expander_sidechain_checkpoint.py verify $(if $(STADIUM_GATE_EXPANDER_IMPLEMENTATION_COMMIT),--implementation-commit $(STADIUM_GATE_EXPANDER_IMPLEMENTATION_COMMIT),)
+
+.PHONY: plan-stadium-pedal-compressor-sidechain-ledger apply-stadium-pedal-compressor-sidechain-ledger verify-stadium-pedal-compressor-sidechain-ledger
+plan-stadium-pedal-compressor-sidechain-ledger:
+	$(PYTHON) scripts/record_stadium_pedal_compressor_sidechain_checkpoint.py plan $(if $(PEDAL_COMPRESSOR_SIDECHAIN_IMPLEMENTATION_COMMIT),--implementation-commit $(PEDAL_COMPRESSOR_SIDECHAIN_IMPLEMENTATION_COMMIT),)
+
+apply-stadium-pedal-compressor-sidechain-ledger:
+	$(PYTHON) scripts/record_stadium_pedal_compressor_sidechain_checkpoint.py apply $(if $(PEDAL_COMPRESSOR_SIDECHAIN_IMPLEMENTATION_COMMIT),--implementation-commit $(PEDAL_COMPRESSOR_SIDECHAIN_IMPLEMENTATION_COMMIT),)
+
+verify-stadium-pedal-compressor-sidechain-ledger:
+	$(PYTHON) scripts/record_stadium_pedal_compressor_sidechain_checkpoint.py verify $(if $(PEDAL_COMPRESSOR_SIDECHAIN_IMPLEMENTATION_COMMIT),--implementation-commit $(PEDAL_COMPRESSOR_SIDECHAIN_IMPLEMENTATION_COMMIT),)

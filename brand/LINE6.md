@@ -199,6 +199,17 @@ capture; mono capture is rejected. In browser/WASM it uses the right channel of
 the stereo local input buffer. Manual listening and hardware comparison remain
 open.
 
+The existing project-authored generic Pedal Compressor at Dynamics ID 5 also
+has an optional synchronized stereo **External Right** detector route, with
+Block Input still the default. Left supplies mono program audio and Right the
+mono detector; the processed program is duplicated to stereo. This is a
+project routing convention informed only by Line 6's category-level Dynamics
+Sidechain description. It does not identify the effect with a Stadium model or
+claim model-specific Line 6 controls, hardware-bus selection, DSP, or sound
+parity. Effect state, callback cost, allocation, and fixed-latency results are
+in `LATENCY_AND_QUALITY.md`; physical listening and Windows playback remain
+open.
+
 The same project-authored synchronized detector mapping is now available on
 Fast Hard Gate at Dynamics ID 128. Block Input remains the default. In this
 route the synchronized stereo input's Left channel carries mono program audio,

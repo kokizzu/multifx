@@ -1285,6 +1285,53 @@ The 2026-12-12 benchmark adds the external synchronized mono-detector path (Left
 
 The external route's p95 was +0.0199 percentage points versus Block Input in this run; that small difference is subject to scheduling variation and is not a stable cross-device cost estimate. The latest browser Play run differs from Block Input by relative RMS 1.0179174602, with identical left and right output channels. The full browser chain reports 89,498,416 B, including the 32,768 B external-detector scratch; the feature does not add fixed latency. The focused native/Windows/browser checks and the MinGW Windows core, host, and offline-renderer build pass. These processor timings are not Android, tablet, Windows-device, or whole-chain guarantees. Hardware bus behavior, Windows live playback/UI, human listening, and target-device timing remain manual.
 
+## Pedal Compressor synchronized External Right route (2026-12-12)
+
+The existing project-authored Pedal Compressor at Dynamics ID 5 can use its
+ordinary linked peak detector from **Block Input** (the unchanged default), or
+replace only the detector source with **External Right**. The synchronized
+stereo convention is Left mono program / Right mono detector; output uses the
+processed program on both channels. It adds no lookahead, effect-owned detector
+state, or fixed sample latency. Program and detector frames are checked before
+the processor changes audio or envelope state. Invalid layouts are rejected
+without advancing state; non-finite and extreme values are sanitized.
+
+On an AMD Ryzen 9 5950X Release build, 48 kHz stereo, 128-frame callbacks
+(2.666667 ms deadline), each profile used 3,000 warm-up and 20,000 measured
+callbacks. The timed External Right route includes preallocated stereo
+Left/Right splitting; the Block Input profile includes its program-buffer copy.
+Values are processor-plus-routing time as a percentage of one callback budget:
+
+| Paired run | Mode | p50 | p95 | p99 | p99.9 | Max | Deadline misses |
+|---|---|---:|---:|---:|---:|---:|---:|
+| 1 | Block Input | 0.095625% | 0.138750% | 0.147000% | 0.435413% | 0.681000% | 0/20,000 |
+| 1 | External Right | 0.105750% | 0.261038% | 0.303375% | 0.564413% | 2.660700% | 0/20,000 |
+| 2 | Block Input | 0.099375% | 0.141375% | 0.153000% | 0.466913% | 1.597538% | 0/20,000 |
+| 2 | External Right | 0.186375% | 0.273413% | 0.312413% | 0.601538% | 9.289388% | 0/20,000 |
+
+The p95 route cost was 0.2610–0.2734% of the callback deadline (about
+6.96–7.29 µs); paired Block Input p95 was 0.1388–0.1414% (about
+3.70–3.77 µs). Both stayed below one callback deadline. Maximum values vary
+with shared-host scheduling and are not device timing. The p95 difference is
+not a manufacturer DSP percentage or a hardware guarantee. The effect remains
+72 B native / 68 B active WASM. The native test verifies zero process
+allocations. HeadlessChrome 151 Play/capture on the local Guitar-TECHS stereo DI
+measured active External Right Left-channel RMS 0.0018877865 versus 0.0058059869
+for a silent Right detector, with zero max left/right error for the External
+route. Across both external captures, the whole active chain measured
+89,516,604 B, a 0 B route-specific delta; this includes the existing 32,768 B
+detector scratch and is not incremental effect memory. The route adds no DSP
+audio buffer or fixed latency. The portable Windows processor callback test
+uses the existing 512 B detector scratch and a 6,928 B processor object. Across
+three Linux-hosted portable test runs at 48 kHz stereo/128 frames, Block Input
+p95 was 4.500–6.700 µs (0.16875–0.25125% of the 2.667 ms budget) and External
+Right p95 was 3.900–8.430 µs (0.14625–0.31613%). No route had a deadline miss
+in 16,000 callbacks; callback allocations were zero. The high-load run showed
+large tail variance and reversed which profile was faster, so these samples do
+not establish a stable marginal route cost. They do not measure a physical
+Windows endpoint. Physical Windows playback, human listening, and sustained
+Android/Linux/Windows-device timing remain manual.
+
 ## Fender Tone Master Pro Harmonic Tremolo mode switch (2026-11-27)
 
 The Model Guide v1.1.100 / Rev. A, printed p. 33, names 1960 6G4 and 1963 6G4A but does not describe their circuit differences or publish numeric bounds/defaults. TabletFX preserves the existing 6G4 output and applies a smoothed, project-authored 1.25× effective-crossover shift for 6G4A (700→875 Hz); it does not claim to reproduce either historic circuit. The existing one-pole split and LFO remain in place. Native state is 136 B, browser/WASM effect state is 112 B, and the mode adds no fixed audio-path latency or process allocation.

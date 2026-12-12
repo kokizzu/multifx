@@ -128,6 +128,7 @@ def build_web() -> None:
         "_tf_chain_begin", "_tf_chain_process_effect", "_tf_chain_finish",
         "_tf_chain_reset", "_tf_chain_reset_modulation_phase",
         "_tf_chain_set_compressor", "_tf_chain_set_compressor_sidechain_source",
+        "_tf_chain_set_pedal_compressor_sidechain_source",
         "_tf_chain_set_fast_hard_gate_sidechain_source",
         "_tf_chain_set_noise_gate_sidechain_source",
         "_tf_chain_set_gate_expander_sidechain_source",
@@ -1058,6 +1059,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                        poly_sustain_only: bool = False,
                      multiband_compressor_only: bool = False,
                  compressor_gain_reduction_only: bool = False,
+                 pedal_compressor_sidechain_only: bool = False,
                   phrase_looper_only: bool = False,
                   feedbacker_only: bool = False,
                   stereo_crossover_only: bool = False,
@@ -1179,6 +1181,10 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             raise SystemExit(
                 "Focused Rhythm Tap Delay browser test requires the local prerecorded guitar DI fixture."
             )
+        if pedal_compressor_sidechain_only and prerecorded_guitar_source is None:
+            raise SystemExit(
+                "Focused Pedal Compressor sidechain browser test requires the local prerecorded stereo Guitar-TECHS DI fixture."
+            )
         if prerecorded_guitar_source is None:
             if (fractal_resonator_input_gain_only or fractal_resonator_effect_only
                     or fractal_three_voice_synth_mix_only
@@ -1190,6 +1196,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                     or studio_pan_delay_only or essex_vibe_only
                     or fast_hard_gate_only
                     or noise_gate_sidechain_only
+                    or pedal_compressor_sidechain_only
                     or gate_expander_only
                     or adaptive_noise_reducer_only
                      or fractal_plex_verb_only
@@ -1221,6 +1228,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                                or poly_sustain_only
                              or multiband_compressor_only or phrase_looper_only
                              or compressor_gain_reduction_only
+                             or pedal_compressor_sidechain_only
                              or shuffling_looper_only
                              or feedbacker_only
                     or stereo_panner_only or formant_control_lfo_only
@@ -1840,6 +1848,8 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             url = base_url + "/web/index.html?selftest=multiband-compressor"
         elif compressor_gain_reduction_only:
             url = base_url + "/web/index.html?selftest=compressor-gain-reduction"
+        elif pedal_compressor_sidechain_only:
+            url = base_url + "/web/index.html?selftest=pedal-compressor-sidechain"
         elif muff_fuzz_only:
             url = base_url + "/web/index.html?selftest=muff-fuzz"
         elif glooper_only:
@@ -2284,6 +2294,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                 or cabinet_ir_filters_only
                 or crisscross_delay_only or multiband_compressor_only
                 or compressor_gain_reduction_only
+                or pedal_compressor_sidechain_only
                 or rhythm_tap_delay_only
                 or fractal_multitap_capacity_only
                 else stereo_tape_echo_expression,
@@ -2372,6 +2383,9 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             print(json.dumps(report, indent=2))
         elif noise_gate_sidechain_only:
             print("Focused Noise Gate synchronized-detector browser/WASM local-guitar Play and capture smoke passed.")
+            print(json.dumps(report, indent=2))
+        elif pedal_compressor_sidechain_only:
+            print("Focused project-authored Pedal Compressor External Right browser/WASM local Guitar-TECHS DI Play/capture smoke passed (no Line 6 routing, DSP, or sound parity claim).")
             print(json.dumps(report, indent=2))
         elif gate_expander_only:
             print("Focused project-authored Gate/Expander browser/WASM local-guitar Play, picker, parameter, and lazy-memory smoke passed.")
@@ -2645,6 +2659,7 @@ def main() -> None:
         "test-barber-pole-phaser",
         "test-multiband-compressor",
         "test-compressor-gain-reduction",
+        "test-pedal-compressor-sidechain",
     ))
     action = parser.parse_args().action
     if action == "bootstrap-toolchain":
@@ -2675,6 +2690,8 @@ def main() -> None:
         browser_test(fast_hard_gate_only=True)
     elif action == "test-noise-gate-sidechain":
         browser_test(noise_gate_sidechain_only=True)
+    elif action == "test-pedal-compressor-sidechain":
+        browser_test(pedal_compressor_sidechain_only=True)
     elif action == "test-gate-expander":
         browser_test(gate_expander_only=True)
     elif action == "test-adaptive-noise-reducer":

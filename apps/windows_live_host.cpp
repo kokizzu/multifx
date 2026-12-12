@@ -68,6 +68,8 @@ void print_usage(const char* executable) {
                  " (external-right defaults Learn on; use off to keep the manual key)"
                  " [--compressor-sidechain-source block-input|external-right]"
                  " (external-right needs stereo capture: left=program, right=detector)"
+                 " [--pedal-compressor-sidechain-source block-input|external-right]"
+                 " (project-only external-right requires stereo capture: left=mono program, right=detector)"
                  " [--gate-expander-sidechain-source block-input|external-right]"
                  " (external-right needs synchronized stereo capture: left=mono program, right=detector)"
                  " [--fast-hard-gate-sidechain-source block-input|external-right]"
@@ -479,6 +481,13 @@ int main(int argc, char** argv) {
     if (options.compressor_external_sidechain &&
         !processor.configure_compressor_external_sidechain(true)) {
         std::cerr << "Could not configure the Compressor external detector before WASAPI startup.\n";
+        return 1;
+    }
+    if (options.selected_effect ==
+            tabletfx::audio::WasapiLiveEffectId::pedal_compressor &&
+        !processor.configure_pedal_compressor_external_sidechain(
+            options.pedal_compressor_external_sidechain)) {
+        std::cerr << "Could not configure Pedal Compressor detector source before WASAPI startup.\n";
         return 1;
     }
     if (options.fractal_diatonic_external_guide &&

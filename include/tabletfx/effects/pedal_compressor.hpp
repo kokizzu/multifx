@@ -45,6 +45,12 @@ public:
     }
 
     void process(std::span<float> interleaved, std::uint16_t channels) noexcept override;
+    // Replaces only the peak-detector source; detector samples never reach the
+    // program output. Both streams must contain the same complete frame count.
+    void process_with_detector(std::span<float> interleaved,
+                               std::uint16_t channels,
+                               std::span<const float> detector,
+                               std::uint16_t detector_channels) noexcept override;
     void reset() noexcept override;
 
 private:
@@ -54,6 +60,10 @@ private:
     [[nodiscard]] static float time_coefficient(float milliseconds,
                                                 float sample_rate) noexcept;
     [[nodiscard]] float compression_gain(float detector_level) const noexcept;
+    void process_impl(std::span<float> interleaved, std::uint16_t channels,
+                      std::span<const float> detector,
+                      std::uint16_t detector_channels,
+                      bool use_external_detector) noexcept;
 
     float sample_rate_ = 48000.0F;
     PedalCompressorParameters parameters_{};

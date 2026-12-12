@@ -401,7 +401,13 @@ bench-multiband-compressor:
 test-multiband-publish-selector:
 	$(PYTHON) scripts/test_multiband_checkpoint_selector.py
 
-.PHONY: test-compressor-gain-reduction web-test-compressor-gain-reduction web-smoke-compressor-gain-reduction bench-compressor-gain-reduction
+.PHONY: test-pedal-compressor web-test-pedal-compressor-sidechain test-compressor-gain-reduction web-test-compressor-gain-reduction web-smoke-compressor-gain-reduction bench-compressor-gain-reduction
+test-pedal-compressor:
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_pedal_compressor_tests --test-filter '^tabletfx_pedal_compressor_tests$$' --verbose
+
+web-test-pedal-compressor-sidechain: test-pedal-compressor web-build
+	$(PYTHON) scripts/web.py test-pedal-compressor-sidechain
+
 test-compressor-gain-reduction:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_compressor_gain_reduction_tests --test-filter '^tabletfx_compressor_gain_reduction_tests$$' --verbose
 

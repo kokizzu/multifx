@@ -647,6 +647,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       module._tf_chain_set_filters(this.chain, ...filters);
       const pedalCompressor = parameters.pedalCompressor || [0.45, 0.45, 0.25, 0];
       module._tf_chain_set_pedal_compressor(this.chain, ...pedalCompressor);
+      module._tf_chain_set_pedal_compressor_sidechain_source(
+        this.chain, Number(parameters.pedalCompressorSidechainSource ?? 0) | 0,
+      );
       const noiseGate = parameters.noiseGate || [-60, -72, 3, 2, 20, 80];
       module._tf_chain_set_noise_gate(this.chain, ...noiseGate);
       module._tf_chain_set_noise_gate_sidechain_source(
@@ -2022,7 +2025,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
             effectMemoryBytes,
             memoryBytes: this.module._tf_chain_memory_bytes(this.chain),
           });
-        } else if (index === EFFECTS.indexOf("dynamic-bloom") ||
+        } else if (index === 5 ||
+                   index === EFFECTS.indexOf("dynamic-bloom") ||
                    index === EFFECTS.indexOf("crystal-echoes") ||
                    index === EFFECTS.indexOf("crisscross-delay") ||
                    index === EFFECTS.indexOf("tesselator-delay") ||
@@ -2103,6 +2107,15 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       );
     } else if (message.type === "compressor" && this.ready) {
       this.module._tf_chain_set_compressor(this.chain, ...message.value);
+    } else if (message.type === "pedal-compressor-sidechain-source" && this.ready) {
+      const accepted = this.module._tf_chain_set_pedal_compressor_sidechain_source(
+        this.chain, Number(message.value) | 0,
+      ) !== 0;
+      if (!accepted) {
+        this.port.postMessage({
+          type: "pedal-compressor-sidechain-error", value: message.value,
+        });
+      }
     } else if (message.type === "compressor-sidechain-source" && this.ready) {
       const accepted = this.module._tf_chain_set_compressor_sidechain_source(
         this.chain, Number(message.value) | 0,

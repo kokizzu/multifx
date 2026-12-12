@@ -3,6 +3,7 @@
 #include "tabletfx/audio/tap_tempo.hpp"
 #include "tabletfx/effects/multi_delay.hpp"
 #include "tabletfx/effects/gate_expander.hpp"
+#include "tabletfx/effects/pedal_compressor.hpp"
 #include "tabletfx/effects/pitch_sequence.hpp"
 #include "tabletfx/effects/plex_delay.hpp"
 #include "tabletfx/effects/mice_distortion.hpp"
@@ -6294,6 +6295,261 @@ bool test_compressor_external_sidechain_wasapi_path() {
                   "WASAPI external detector matches shared Compressor DSP without allocations");
 }
 
+bool test_pedal_compressor_sidechain_option_parser() {
+    using tabletfx::audio::WasapiLiveEffectId;
+    using tabletfx::audio::WasapiLiveHostOptions;
+    using tabletfx::audio::parse_wasapi_live_host_options;
+
+    WasapiLiveHostOptions options;
+    std::string error;
+    constexpr std::array<std::string_view, 0U> defaults{};
+    constexpr std::array<std::string_view, 2U> default_pedal_args{
+        "--effect", "pedal-compressor"};
+    constexpr std::array<std::string_view, 4U> external_args{
+        "--effect", "pedal-compressor",
+        "--pedal-compressor-sidechain-source", "external-right"};
+    constexpr std::array<std::string_view, 4U> block_args{
+        "--effect", "pedal-compressor",
+        "--pedal-compressor-sidechain-source", "block-input"};
+    constexpr std::array<std::string_view, 4U> wrong_effect_args{
+        "--effect", "peak-limiter",
+        "--pedal-compressor-sidechain-source", "external-right"};
+    constexpr std::array<std::string_view, 4U> invalid_source_args{
+        "--effect", "pedal-compressor",
+        "--pedal-compressor-sidechain-source", "instrument"};
+    if (!expect(parse_wasapi_live_host_options(defaults, options, error) &&
+                    !options.pedal_compressor_external_sidechain,
+                "Pedal Compressor keeps Block Input as its Windows default") ||
+        !expect(parse_wasapi_live_host_options(default_pedal_args, options, error) &&
+                    options.selected_effect == WasapiLiveEffectId::pedal_compressor &&
+                    !options.pedal_compressor_external_sidechain,
+                "selecting Pedal Compressor without a route keeps Block Input") ||
+        !expect(parse_wasapi_live_host_options(external_args, options, error) &&
+                    options.selected_effect == WasapiLiveEffectId::pedal_compressor &&
+                    options.pedal_compressor_external_sidechain,
+                "parse project Pedal Compressor External Right routing") ||
+        !expect(parse_wasapi_live_host_options(block_args, options, error) &&
+                    !options.pedal_compressor_external_sidechain,
+                "parse Pedal Compressor Block Input routing") ||
+        !expect(!parse_wasapi_live_host_options(wrong_effect_args, options, error) &&
+                    !parse_wasapi_live_host_options(invalid_source_args, options, error),
+                "reject Pedal Compressor routing on another effect or unknown source")) {
+        return false;
+    }
+    return true;
+}
+
+bool test_pedal_compressor_external_sidechain_wasapi_path_and_performance() {
+    using tabletfx::PedalCompressor;
+    using tabletfx::audio::WasapiLiveEffectId;
+    using tabletfx::audio::WasapiLiveEffectProcessor;
+    using tabletfx::audio::WasapiRuntimeInfo;
+
+    WasapiLiveEffectProcessor routed(WasapiLiveEffectId::pedal_compressor);
+    WasapiLiveEffectProcessor wrong_effect(WasapiLiveEffectId::peak_limiter);
+    WasapiLiveEffectProcessor mono_input(WasapiLiveEffectId::pedal_compressor);
+    constexpr WasapiRuntimeInfo stereo_runtime{48000U, 128U, 2U, 2U};
+    constexpr WasapiRuntimeInfo mono_runtime{48000U, 128U, 1U, 1U};
+    if (!expect(routed.configure_pedal_compressor_external_sidechain(true) &&
+                    !wrong_effect.configure_pedal_compressor_external_sidechain(true) &&
+                    mono_input.configure_pedal_compressor_external_sidechain(true) &&
+                    routed.configure_runtime(stereo_runtime) &&
+                    !mono_input.configure_runtime(mono_runtime),
+                "prepare Pedal Compressor External Right and reject mono capture")) {
+        return false;
+    }
+
+    constexpr std::size_t frames = 128U;
+    std::array<float, frames * 2U> input{};
+    std::array<float, frames * 2U> expected{};
+    std::array<float, frames * 2U> output{};
+    std::array<float, frames> detector{};
+    for (std::size_t frame = 0U; frame < frames; ++frame) {
+        input[frame * 2U] = 0.005F;
+        input[frame * 2U + 1U] = 0.5F;
+        expected[frame * 2U] = 0.005F;
+        expected[frame * 2U + 1U] = 0.005F;
+        detector[frame] = 0.5F;
+    }
+    PedalCompressor reference(48000.0F);
+    reference.process_with_detector(expected, 2U, detector, 1U);
+    const std::size_t allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    WasapiLiveEffectProcessor::process_callback(
+        &routed, input.data(), 2U, output.data(), 2U,
+        static_cast<std::uint32_t>(frames));
+    const std::size_t allocations_after =
+        allocation_count.load(std::memory_order_relaxed);
+
+    double difference_squares = 0.0;
+    double stereo_error = 0.0;
+    for (std::size_t sample = 0U; sample < output.size(); ++sample) {
+        const double difference = static_cast<double>(output[sample]) - expected[sample];
+        difference_squares += difference * difference;
+    }
+    for (std::size_t frame = 0U; frame < frames; ++frame) {
+        stereo_error = std::max(stereo_error, static_cast<double>(std::abs(
+            output[frame * 2U] - output[frame * 2U + 1U])));
+    }
+    const double difference_rms = std::sqrt(
+        difference_squares / static_cast<double>(output.size()));
+    if (!expect(difference_rms < 1.0e-6 && stereo_error < 1.0e-6 &&
+                    output.back() < input.back() * 0.5F &&
+                    allocations_before == allocations_after &&
+                    !routed.callback_failed(),
+                "WASAPI Pedal Compressor follows the synchronized Right detector with linked stereo gain and no callback allocations")) {
+        return false;
+    }
+
+    WasapiLiveEffectProcessor silent_external(
+        WasapiLiveEffectId::pedal_compressor);
+    WasapiLiveEffectProcessor block_input(
+        WasapiLiveEffectId::pedal_compressor);
+    std::array<float, frames * 2U> silent_input{};
+    std::array<float, frames * 2U> silent_output{};
+    std::array<float, frames * 2U> block_signal{};
+    std::array<float, frames * 2U> block_expected{};
+    std::array<float, frames * 2U> block_output{};
+    for (std::size_t frame = 0U; frame < frames; ++frame) {
+        silent_input[frame * 2U] = 0.005F;
+        block_signal[frame * 2U] = 0.01F;
+        block_signal[frame * 2U + 1U] = 0.01F;
+        block_expected[frame * 2U] = 0.01F;
+        block_expected[frame * 2U + 1U] = 0.01F;
+    }
+    PedalCompressor block_reference(48000.0F);
+    block_reference.process(block_expected, 2U);
+    PedalCompressor silent_reference(48000.0F);
+    std::array<float, frames * 2U> silent_expected{};
+    std::array<float, frames> silent_detector{};
+    for (std::size_t frame = 0U; frame < frames; ++frame) {
+        silent_expected[frame * 2U] = 0.005F;
+        silent_expected[frame * 2U + 1U] = 0.005F;
+    }
+    silent_reference.process_with_detector(
+        silent_expected, 2U, silent_detector, 1U);
+    if (!expect(silent_external.configure_pedal_compressor_external_sidechain(true) &&
+                    block_input.configure_pedal_compressor_external_sidechain(false) &&
+                    silent_external.configure_runtime(stereo_runtime) &&
+                    block_input.configure_runtime(stereo_runtime),
+                "prepare silent external and default Block Input comparisons")) {
+        return false;
+    }
+    WasapiLiveEffectProcessor::process_callback(
+        &silent_external, silent_input.data(), 2U, silent_output.data(), 2U,
+        static_cast<std::uint32_t>(frames));
+    WasapiLiveEffectProcessor::process_callback(
+        &block_input, block_signal.data(), 2U, block_output.data(), 2U,
+        static_cast<std::uint32_t>(frames));
+    double silent_error = 0.0;
+    double block_error = 0.0;
+    for (std::size_t sample = 0U; sample < block_output.size(); ++sample) {
+        const double silent_delta = static_cast<double>(silent_output[sample]) -
+                                    silent_expected[sample];
+        const double block_delta = static_cast<double>(block_output[sample]) -
+                                   block_expected[sample];
+        silent_error += silent_delta * silent_delta;
+        block_error += block_delta * block_delta;
+    }
+    silent_error = std::sqrt(silent_error / static_cast<double>(block_output.size()));
+    block_error = std::sqrt(block_error / static_cast<double>(block_output.size()));
+    if (!expect(silent_error < 1.0e-6 && block_error < 1.0e-6 &&
+                    !silent_external.callback_failed() &&
+                    !block_input.callback_failed(),
+                "silent external detector is transparent and Block Input matches the original in-block DSP")) {
+        return false;
+    }
+
+    WasapiLiveEffectProcessor benchmark_block(
+        WasapiLiveEffectId::pedal_compressor);
+    WasapiLiveEffectProcessor benchmark_external(
+        WasapiLiveEffectId::pedal_compressor);
+    if (!expect(benchmark_block.configure_pedal_compressor_external_sidechain(false) &&
+                    benchmark_external.configure_pedal_compressor_external_sidechain(true) &&
+                    benchmark_block.configure_runtime(stereo_runtime) &&
+                    benchmark_external.configure_runtime(stereo_runtime),
+                "prepare Pedal Compressor callback-budget comparators")) {
+        return false;
+    }
+    constexpr std::size_t measured_callbacks = 16000U;
+    std::vector<double> block_callback_us;
+    std::vector<double> external_callback_us;
+    block_callback_us.reserve(measured_callbacks);
+    external_callback_us.reserve(measured_callbacks);
+    const auto run_callback = [&](WasapiLiveEffectProcessor& processor) {
+        WasapiLiveEffectProcessor::process_callback(
+            &processor, input.data(), 2U, output.data(), 2U,
+            static_cast<std::uint32_t>(frames));
+    };
+    for (std::size_t warmup = 0U; warmup < 100U; ++warmup) {
+        run_callback(benchmark_block);
+        run_callback(benchmark_external);
+    }
+    const auto benchmark = [&](WasapiLiveEffectProcessor& processor,
+                               std::vector<double>& durations) {
+        for (std::size_t callback = 0U; callback < measured_callbacks; ++callback) {
+            const auto started = std::chrono::steady_clock::now();
+            run_callback(processor);
+            const auto stopped = std::chrono::steady_clock::now();
+            durations.push_back(std::chrono::duration<double, std::micro>(
+                stopped - started).count());
+        }
+    };
+    const std::size_t benchmark_allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    benchmark(benchmark_block, block_callback_us);
+    benchmark(benchmark_external, external_callback_us);
+    const std::size_t benchmark_allocations_after =
+        allocation_count.load(std::memory_order_relaxed);
+    std::sort(block_callback_us.begin(), block_callback_us.end());
+    std::sort(external_callback_us.begin(), external_callback_us.end());
+    const auto percentile = [](const std::vector<double>& values,
+                               std::size_t percentile_per_mille) {
+        const std::size_t index =
+            (values.size() * percentile_per_mille + 999U) / 1000U - 1U;
+        return values[index];
+    };
+    const auto misses_deadline = [](const std::vector<double>& values,
+                                    double deadline_us) {
+        return static_cast<std::size_t>(std::count_if(
+            values.begin(), values.end(),
+            [deadline_us](double value) { return value > deadline_us; }));
+    };
+    constexpr double deadline_us = 128.0 * 1'000'000.0 / 48000.0;
+    const double block_p95 = percentile(block_callback_us, 950U);
+    const double external_p95 = percentile(external_callback_us, 950U);
+    const std::size_t block_deadline_misses =
+        misses_deadline(block_callback_us, deadline_us);
+    const std::size_t external_deadline_misses =
+        misses_deadline(external_callback_us, deadline_us);
+    std::printf(
+        "WASAPI_PEDAL_COMPRESSOR_SIDECHAIN callbacks=%zu frames=%zu sample_rate=48000 "
+        "deadline_us=%.3f effect_state_bytes=%zu processor_bytes=%zu "
+        "reused_detector_scratch_bytes=%zu block_p50_p95_p99_p99_9_max_us="
+        "%.3f/%.3f/%.3f/%.3f/%.3f external_p50_p95_p99_p99_9_max_us="
+        "%.3f/%.3f/%.3f/%.3f/%.3f block_p95_budget_pct=%.5f "
+        "external_p95_budget_pct=%.5f block_deadline_misses=%zu/%zu "
+        "external_deadline_misses=%zu/%zu callback_allocations=%zu\n",
+        measured_callbacks, frames, deadline_us, sizeof(PedalCompressor),
+        sizeof(benchmark_external),
+        sizeof(float) * WasapiLiveEffectProcessor::kMaxCallbackFrames,
+        percentile(block_callback_us, 500U), block_p95,
+        percentile(block_callback_us, 990U),
+        percentile(block_callback_us, 999U), block_callback_us.back(),
+        percentile(external_callback_us, 500U), external_p95,
+        percentile(external_callback_us, 990U),
+        percentile(external_callback_us, 999U), external_callback_us.back(),
+        100.0 * block_p95 / deadline_us,
+        100.0 * external_p95 / deadline_us,
+        block_deadline_misses, measured_callbacks,
+        external_deadline_misses, measured_callbacks,
+        benchmark_allocations_after - benchmark_allocations_before);
+    return expect(benchmark_allocations_before == benchmark_allocations_after &&
+                      !benchmark_block.callback_failed() &&
+                      !benchmark_external.callback_failed(),
+                  "Pedal Compressor callback-budget checks complete without allocations");
+}
+
 bool test_gate_expander_sidechain_option_parser() {
     using tabletfx::audio::WasapiLiveEffectId;
     using tabletfx::audio::WasapiLiveHostOptions;
@@ -7567,6 +7823,12 @@ int main(int argc, char** argv) {
         return 0;
     }
     if (argc == 2 &&
+        std::string_view(argv[1]) == "--pedal-compressor-sidechain-only") {
+        if (!test_pedal_compressor_sidechain_option_parser()) return 1;
+        if (!test_pedal_compressor_external_sidechain_wasapi_path_and_performance()) return 1;
+        return 0;
+    }
+    if (argc == 2 &&
         std::string_view(argv[1]) == "--fast-hard-gate-sidechain-only") {
         if (!test_fast_hard_gate_sidechain_option_parser()) return 1;
         if (!test_fast_hard_gate_external_sidechain_wasapi_path_and_performance()) return 1;
@@ -7619,6 +7881,8 @@ int main(int argc, char** argv) {
     if (!test_formant_filter_wasapi_path()) return 1;
     if (!test_compressor_external_sidechain_option_parser()) return 1;
     if (!test_compressor_external_sidechain_wasapi_path()) return 1;
+    if (!test_pedal_compressor_sidechain_option_parser()) return 1;
+    if (!test_pedal_compressor_external_sidechain_wasapi_path_and_performance()) return 1;
     if (!test_gate_expander_sidechain_option_parser()) return 1;
     if (!test_gate_expander_external_sidechain_wasapi_path_and_performance()) return 1;
     if (!test_fast_hard_gate_sidechain_option_parser()) return 1;

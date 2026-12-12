@@ -308,6 +308,7 @@ bool parse_wasapi_live_host_options(
     bool phrase_looper_option_seen = false;
     bool pitch_sequence_option_seen = false;
     bool formant_filter_option_seen = false;
+    bool pedal_compressor_sidechain_option_seen = false;
     bool compressor_sidechain_option_seen = false;
     bool gate_expander_sidechain_option_seen = false;
     bool noise_gate_option_seen = false;
@@ -408,6 +409,23 @@ bool parse_wasapi_live_host_options(
                 return false;
             }
             compressor_sidechain_option_seen = true;
+            continue;
+        }
+        if (option == "--pedal-compressor-sidechain-source") {
+            if (argument >= arguments.size()) {
+                error = "--pedal-compressor-sidechain-source requires block-input or external-right";
+                return false;
+            }
+            const std::string_view source = arguments[argument++];
+            if (source == "block-input") {
+                parsed.pedal_compressor_external_sidechain = false;
+            } else if (source == "external-right") {
+                parsed.pedal_compressor_external_sidechain = true;
+            } else {
+                error = "--pedal-compressor-sidechain-source must be block-input or external-right";
+                return false;
+            }
+            pedal_compressor_sidechain_option_seen = true;
             continue;
         }
         if (option == "--gate-expander-sidechain-source") {
@@ -2741,6 +2759,11 @@ bool parse_wasapi_live_host_options(
     if (compressor_sidechain_option_seen &&
         parsed.selected_effect != WasapiLiveEffectId::compressor) {
         error = "Compressor sidechain controls require --effect compressor";
+        return false;
+    }
+    if (pedal_compressor_sidechain_option_seen &&
+        parsed.selected_effect != WasapiLiveEffectId::pedal_compressor) {
+        error = "Pedal Compressor sidechain routing requires --effect pedal-compressor";
         return false;
     }
     if (gate_expander_sidechain_option_seen &&

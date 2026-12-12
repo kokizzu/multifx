@@ -62,6 +62,32 @@ void PedalCompressor::process(std::span<float> interleaved,
         return;
     }
 
+    process_impl(interleaved, channels, {}, 0U, false);
+}
+
+void PedalCompressor::process_with_detector(
+    std::span<float> interleaved, std::uint16_t channels,
+    std::span<const float> detector,
+    std::uint16_t detector_channels) noexcept {
+    if ((channels != 1U && channels != 2U) ||
+        (detector_channels != 1U && detector_channels != 2U) ||
+        interleaved.size() % channels != 0U ||
+        detector.size() % detector_channels != 0U ||
+        interleaved.size() / channels != detector.size() / detector_channels) {
+        return;
+    }
+
+    process_impl(interleaved, channels, detector, detector_channels, true);
+}
+
+void PedalCompressor::process_impl(std::span<float> interleaved,
+                                   std::uint16_t channels,
+                                   std::span<const float> detector,
+                                   std::uint16_t detector_channels,
+                                   bool use_external_detector) noexcept {
+    if (channels == 0U) {
+        return;
+    }
     const std::size_t frames = interleaved.size() / channels;
     for (std::size_t frame = 0; frame < frames; ++frame) {
         const std::size_t offset = frame * channels;
@@ -75,7 +101,24 @@ void PedalCompressor::process(std::span<float> interleaved,
             } else if (sample < -kMaximumInputMagnitude) {
                 sample = -kMaximumInputMagnitude;
             }
-            linked_peak = std::max(linked_peak, std::abs(sample));
+            if (!use_external_detector) {
+                linked_peak = std::max(linked_peak, std::abs(sample));
+            }
+        }
+
+        if (use_external_detector) {
+            const std::size_t detector_offset = frame * detector_channels;
+            for (std::uint16_t channel = 0; channel < detector_channels; ++channel) {
+                float detector_sample = detector[detector_offset + channel];
+                if (!std::isfinite(detector_sample)) {
+                    detector_sample = 0.0F;
+                } else if (detector_sample > kMaximumInputMagnitude) {
+                    detector_sample = kMaximumInputMagnitude;
+                } else if (detector_sample < -kMaximumInputMagnitude) {
+                    detector_sample = -kMaximumInputMagnitude;
+                }
+                linked_peak = std::max(linked_peak, std::abs(detector_sample));
+            }
         }
 
         const float detector_coefficient = linked_peak > envelope_
