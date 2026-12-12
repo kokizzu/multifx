@@ -4722,3 +4722,33 @@ processor/parser, and offline CLI tests pass; `make -s windows-cross-build`
 builds all 115 MinGW targets including the WASAPI host. Physical Windows
 playback, human listening, exact Fractal comparison, and sustained
 Android/Linux/Windows target-device timing remain manual.
+
+## Windows live Convolution Reverb cap — 2026-12-13
+
+The existing 10-second stereo Convolution Reverb configuration owns
+15,888,856 B. In an unrestricted Linux processor-wrapper trial on the Ryzen 9
+5950X (48 kHz, stereo, 128 frames, 2.666667 ms deadline, 3,000 warm-up and
+20,000 measured calls), the p50/p95/p99/p99.9/max callback shares were
+3.4340/5.2198/54.9840/66.1166/199.3479%; 2 callbacks missed the deadline.
+The Windows live route therefore caps source IR duration at 2 seconds and the
+endpoint rate at 48 kHz. A dense 2-second stereo IR at 48 kHz owns 3,565,080 B
+of effect state, adds zero fixed algorithmic latency, and allocates nothing in
+the callback.
+
+Four repeated 48 kHz stereo/128-frame runs, with 3,000 warm-up and 20,000
+measured calls each, produced:
+
+| Run | p50 | p95 | p99 | p99.9 | max | Deadline misses | Callback allocations |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 2.4297% | 3.3439% | 55.6609% | 67.3841% | 83.5459% | 0/20,000 | 0 |
+| 2 | 2.4327% | 3.0905% | 55.0530% | 61.1000% | 69.6368% | 0/20,000 | 0 |
+| 3 | 2.4215% | 3.1163% | 55.0826% | 58.4330% | 72.0091% | 0/20,000 | 0 |
+| 4 | 2.4132% | 2.9408% | 55.2338% | 57.8120% | 66.5268% | 0/20,000 | 0 |
+
+These are processor-call measurements on Linux, not Windows endpoint scheduling
+or a target-device guarantee. The focused Windows host parser/processor tests
+also compare output against a local 48,000-frame Guitar-TECHS guitar-DI fixture
+(RMS difference 0.01360366) and verify an immediate impulse response; that
+signal-difference check does not establish audibility. MinGW cross-build
+compiles the Windows host. Physical endpoint playback, listening, and device
+timing remain manual.

@@ -322,6 +322,7 @@ bool parse_wasapi_live_host_options(
     bool fractal_diatonic_guide_option_seen = false;
     bool fractal_diatonic_learn_option_seen = false;
     bool lfo1_rate_option_seen = false;
+    bool convolution_ir_option_seen = false;
     std::array<bool, GuitarGraphicEQ::kMaximumBands> guitar_eq_band_seen{};
 
     for (std::size_t argument = 0U; argument < arguments.size();) {
@@ -333,6 +334,16 @@ bool parse_wasapi_live_host_options(
                 error = "--effect requires a supported effect ID";
                 return false;
             }
+            continue;
+        }
+        if (option == "--convolution-ir") {
+            if (argument >= arguments.size() ||
+                arguments[argument].empty() || convolution_ir_option_seen) {
+                error = "--convolution-ir requires one non-empty path";
+                return false;
+            }
+            parsed.convolution_ir_path = arguments[argument++];
+            convolution_ir_option_seen = true;
             continue;
         }
         if (option == "--lfo1-rate-hz") {
@@ -2709,6 +2720,15 @@ bool parse_wasapi_live_host_options(
         parsed.selected_effect != WasapiLiveEffectId::fractal_chromatic_pitch) {
         error = "Fractal Chromatic Pitch controls require "
                 "--effect fractal-chromatic-pitch";
+        return false;
+    }
+    if (parsed.selected_effect == WasapiLiveEffectId::convolution_reverb) {
+        if (!convolution_ir_option_seen) {
+            error = "Convolution Reverb requires --convolution-ir PATH";
+            return false;
+        }
+    } else if (convolution_ir_option_seen) {
+        error = "--convolution-ir requires --effect convolution-reverb";
         return false;
     }
     if (manual_thru_zero_flanger_option_seen &&

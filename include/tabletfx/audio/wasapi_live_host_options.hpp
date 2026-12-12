@@ -10,6 +10,7 @@ namespace tabletfx::audio {
 
 struct WasapiLiveHostOptions {
     WasapiLiveEffectId selected_effect = WasapiLiveEffectId::peak_limiter;
+    std::string convolution_ir_path;
     // Chain-level shared phase source for effects opting into LFO1 routing.
     float lfo1_rate_hz = 0.8F;
     effects::MonoGuitarSynthConfig mono_guitar_synth{};

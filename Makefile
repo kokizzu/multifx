@@ -4,7 +4,7 @@ PYTHON ?= python3
 	test-pitch-ring-mod \
 	audio-fixtures-plan audio-fixtures-fetch audio-fixtures-verify audio-fixtures-inspect \
 	test-audio-fixtures test-web-chrome-startup windows-cross-build web-toolchain-bootstrap web-toolchain-verify \
-	test-windows-host test-windows-phrase-looper test-windows-compressor-sidechain \
+	test-windows-host test-windows-convolution-reverb test-windows-phrase-looper test-windows-compressor-sidechain \
 	test-windows-pedal-compressor-sidechain test-windows-optical-compressor-sidechain \
 	test-windows-fet-compressor-sidechain \
 	test-windows-fast-hard-gate-sidechain \
@@ -96,6 +96,9 @@ windows-cross-build:
 
 test-windows-host:
 	$(PYTHON) scripts/run_cmake.py test --test-filter '^(tabletfx_wasapi_live_effect_processor_tests|tabletfx_wasapi_compressor_sidechain_tests|tabletfx_wasapi_pedal_compressor_sidechain_tests|tabletfx_wasapi_optical_compressor_sidechain_tests|tabletfx_wasapi_fet_compressor_sidechain_tests|tabletfx_wasapi_fast_hard_gate_sidechain_tests|tabletfx_wasapi_noise_gate_sidechain_tests)$$' --verbose
+
+test-windows-convolution-reverb:
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_wasapi_live_processor_tests --test-filter '^tabletfx_wasapi_convolution_reverb_tests$$' --verbose
 
 test-windows-phrase-looper:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_wasapi_live_processor_tests --test-filter '^tabletfx_wasapi_phrase_looper_tests$$' --verbose

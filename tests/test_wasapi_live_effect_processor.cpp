@@ -38,12 +38,243 @@ namespace {
 
 std::atomic<std::size_t> allocation_count{0U};
 
+bool load_guitar_techs_fixture(std::vector<float>& samples,
+                               bool& fixture_found);
+
 bool expect(bool condition, const char* label) {
     if (!condition) {
         std::fprintf(stderr, "WASAPI_LIVE_HOST_TEST_FAIL %s\n", label);
         return false;
     }
     return true;
+}
+
+bool test_convolution_effect_id_parser() {
+    using tabletfx::audio::WasapiLiveEffectId;
+    using tabletfx::audio::WasapiLiveHostOptions;
+    using tabletfx::audio::parse_wasapi_live_effect_id;
+    using tabletfx::audio::parse_wasapi_live_host_options;
+    using tabletfx::audio::wasapi_live_effect_id;
+
+    WasapiLiveEffectId effect = WasapiLiveEffectId::peak_limiter;
+    if (!expect(parse_wasapi_live_effect_id("convolution-reverb", effect) &&
+                    wasapi_live_effect_id(effect) == "convolution-reverb",
+                "Windows host recognizes the Convolution Reverb route")) {
+        return false;
+    }
+
+    constexpr std::array<std::string_view, 4U> valid_args{
+        "--effect", "convolution-reverb", "--convolution-ir",
+        "testdata/convolution-ir.wav"};
+    constexpr std::array<std::string_view, 2U> missing_ir_args{
+        "--effect", "convolution-reverb"};
+    constexpr std::array<std::string_view, 2U> wrong_effect_args{
+        "--convolution-ir", "testdata/ir.wav"};
+    WasapiLiveHostOptions options;
+    std::string error;
+    if (!expect(parse_wasapi_live_host_options(valid_args, options, error) &&
+                    options.selected_effect ==
+                        WasapiLiveEffectId::convolution_reverb &&
+                    options.convolution_ir_path ==
+                        "testdata/convolution-ir.wav",
+                "Convolution Reverb requires and retains its IR path option")) {
+        return false;
+    }
+    return expect(!parse_wasapi_live_host_options(missing_ir_args, options, error) &&
+                      !parse_wasapi_live_host_options(wrong_effect_args, options, error),
+                  "reject missing or mismatched Convolution Reverb IR options");
+}
+
+bool test_convolution_reverb_live_wasapi_route() {
+    using tabletfx::ConvolutionReverb;
+    using tabletfx::ConvolutionReverbParameters;
+    using tabletfx::audio::WasapiLiveEffectId;
+    using tabletfx::audio::WasapiLiveEffectProcessor;
+    using tabletfx::audio::WasapiRuntimeInfo;
+
+    constexpr WasapiRuntimeInfo runtime{48000U, 128U, 2U, 2U};
+    WasapiLiveEffectProcessor missing_ir(
+        WasapiLiveEffectId::convolution_reverb);
+    if (!expect(!missing_ir.configure_runtime(runtime),
+                "WASAPI Convolution Reverb requires a prepared IR")) {
+        return false;
+    }
+    WasapiLiveEffectProcessor other_effect(WasapiLiveEffectId::plate_reverb);
+    if (!expect(!other_effect.configure_convolution_reverb_ir(
+                    std::vector<float>{1.0F}, 1U, 48000U),
+                "reject Convolution IR configuration for another effect")) {
+        return false;
+    }
+    constexpr std::size_t kMaximumLiveIrFrames =
+        WasapiLiveEffectProcessor::kMaximumConvolutionIrDurationSeconds *
+        WasapiLiveEffectProcessor::kMaximumConvolutionSampleRateHz;
+    WasapiLiveEffectProcessor too_long_ir(
+        WasapiLiveEffectId::convolution_reverb);
+    if (!expect(!too_long_ir.configure_convolution_reverb_ir(
+                    std::vector<float>(kMaximumLiveIrFrames + 1U, 0.0F),
+                    1U, 48000U),
+                "reject Windows IRs longer than two seconds")) {
+        return false;
+    }
+    WasapiLiveEffectProcessor high_rate(
+        WasapiLiveEffectId::convolution_reverb);
+    if (!expect(high_rate.configure_convolution_reverb_ir(
+                    std::vector<float>{1.0F}, 1U, 48000U) &&
+                    !high_rate.configure_runtime(
+                        WasapiRuntimeInfo{96000U, 128U, 2U, 2U}),
+                "reject live convolution above the measured 48 kHz route")) {
+        return false;
+    }
+
+    std::vector<float> ir(2U * kMaximumLiveIrFrames, 0.0F);
+    ir[0] = 0.75F;
+    ir[1] = 0.75F;
+    for (std::size_t frame = 1U; frame < kMaximumLiveIrFrames; ++frame) {
+        const float tap = 0.001F * std::sin(
+            0.017F * static_cast<float>(frame));
+        ir[frame * 2U] = tap;
+        ir[frame * 2U + 1U] = 0.9F * tap;
+    }
+    ConvolutionReverbParameters parameters;
+    parameters.mix = 1.0F;
+    parameters.tails = true;
+    WasapiLiveEffectProcessor processor(
+        WasapiLiveEffectId::convolution_reverb);
+    if (!expect(processor.supported(),
+                "Convolution Reverb is a supported WASAPI selection")) {
+        return false;
+    }
+    if (!expect(processor.configure_convolution_reverb_ir(
+                    std::move(ir), 2U, 48000U, parameters),
+                "accept the maximum Windows-supported WAV/AIFF IR shape")) {
+        return false;
+    }
+    if (!expect(processor.configure_runtime(runtime),
+                "prepare convolution partitions before WASAPI starts processing")) {
+        return false;
+    }
+    const std::size_t effect_memory_bytes =
+        processor.convolution_reverb_memory_bytes();
+    std::printf("WASAPI_LIVE_CONVOLUTION_PREPARED frames=%zu effect_bytes=%zu\n",
+                processor.convolution_reverb_impulse_frames(),
+                effect_memory_bytes);
+    if (!expect(processor.convolution_reverb_impulse_frames() ==
+                    kMaximumLiveIrFrames &&
+                    effect_memory_bytes >= 2U * 1024U * 1024U &&
+                    effect_memory_bytes < 4U * 1024U * 1024U,
+                "prepared Windows-capped stereo IR stays within the expected memory envelope")) {
+        return false;
+    }
+
+    std::array<float, 256U> input{};
+    std::array<float, 256U> output{};
+    input[0] = 0.05F;
+    WasapiLiveEffectProcessor::process_callback(
+        &processor, input.data(), 2U, output.data(), 2U, 128U);
+    if (!expect(std::abs(output[0] - 0.0375F) < 1.0e-5F &&
+                    !processor.callback_failed(),
+                "WASAPI convolution preserves the direct 0-frame onset")) {
+        return false;
+    }
+
+    std::vector<float> guitar_samples;
+    bool guitar_fixture_found = false;
+    if (!load_guitar_techs_fixture(guitar_samples, guitar_fixture_found)) {
+        return expect(false, "decode the local prerecorded Guitar-TECHS DI fixture");
+    }
+    double guitar_difference_energy = 0.0;
+    if (guitar_fixture_found) {
+        WasapiLiveEffectProcessor dry_processor;
+        if (!dry_processor.configure_runtime(runtime)) {
+            return expect(false, "prepare dry WASAPI comparison route");
+        }
+        std::array<float, 256U> dry_output{};
+        const std::size_t frames = guitar_samples.size() / 2U;
+        for (std::size_t offset = 0U; offset < frames; offset += 128U) {
+            const auto* guitar_block = guitar_samples.data() + offset * 2U;
+            WasapiLiveEffectProcessor::process_callback(
+                &processor, guitar_block, 2U, output.data(), 2U, 128U);
+            WasapiLiveEffectProcessor::process_callback(
+                &dry_processor, guitar_block, 2U, dry_output.data(), 2U,
+                128U);
+            for (std::size_t sample = 0U; sample < output.size(); ++sample) {
+                const double difference =
+                    static_cast<double>(output[sample]) - dry_output[sample];
+                guitar_difference_energy += difference * difference;
+            }
+        }
+        const double guitar_difference_rms = std::sqrt(
+            guitar_difference_energy /
+            static_cast<double>(guitar_samples.size()));
+        std::printf(
+            "WASAPI_LIVE_CONVOLUTION_GUITAR_FIXTURE frames=%zu "
+            "difference_rms=%.8f memory_bytes=%zu\n",
+            frames, guitar_difference_rms,
+            processor.convolution_reverb_memory_bytes());
+        if (!expect(guitar_difference_rms > 1.0e-5 &&
+                        !processor.callback_failed() &&
+                        !dry_processor.callback_failed(),
+                    "live WASAPI convolution changes the prerecorded guitar DI")) {
+            return false;
+        }
+    }
+
+    input.fill(0.0F);
+    for (std::size_t frame = 0U; frame < 128U; ++frame) {
+        const float value = static_cast<float>(
+            0.01 * std::sin(6.28318530717958647692 *
+                            static_cast<double>(frame) / 128.0));
+        input[frame * 2U] = value;
+        input[frame * 2U + 1U] = value;
+    }
+    constexpr std::size_t kWarmupCallbacks = 3000U;
+    constexpr std::size_t kMeasuredCallbacks = 20000U;
+    std::vector<double> callback_us(kMeasuredCallbacks);
+    for (std::size_t callback = 0U; callback < kWarmupCallbacks; ++callback) {
+        WasapiLiveEffectProcessor::process_callback(
+            &processor, input.data(), 2U, output.data(), 2U, 128U);
+    }
+    const auto allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    std::size_t deadline_misses = 0U;
+    const double deadline_us = 1000000.0 * runtime.max_block_frames /
+                               runtime.sample_rate_hz;
+    for (std::size_t callback = 0U; callback < kMeasuredCallbacks; ++callback) {
+        const auto start = std::chrono::steady_clock::now();
+        WasapiLiveEffectProcessor::process_callback(
+            &processor, input.data(), 2U, output.data(), 2U, 128U);
+        const auto elapsed = std::chrono::steady_clock::now() - start;
+        callback_us[callback] =
+            std::chrono::duration<double, std::micro>(elapsed).count();
+        deadline_misses += callback_us[callback] > deadline_us ? 1U : 0U;
+    }
+    const auto allocations_after =
+        allocation_count.load(std::memory_order_relaxed);
+    std::sort(callback_us.begin(), callback_us.end());
+    const auto percentile = [&](const std::size_t numerator,
+                                const std::size_t denominator) {
+        const std::size_t index = (callback_us.size() * numerator +
+                                   denominator - 1U) / denominator - 1U;
+        return callback_us[index];
+    };
+    std::printf(
+        "WASAPI_LIVE_CONVOLUTION_BENCH frames=%u sample_rate=%u "
+        "ir_frames=%zu deadline_us=%.3f processor_bytes=%zu "
+        "effect_bytes=%zu p50_p95_p99_p999_max_pct=%.4f/%.4f/%.4f/%.4f/%.4f "
+        "deadline_misses=%zu/%zu callback_allocations=%zu\n",
+        runtime.max_block_frames, runtime.sample_rate_hz,
+        processor.convolution_reverb_impulse_frames(), deadline_us,
+        sizeof(processor), processor.convolution_reverb_memory_bytes(),
+        100.0 * percentile(50U, 100U) / deadline_us,
+        100.0 * percentile(95U, 100U) / deadline_us,
+        100.0 * percentile(99U, 100U) / deadline_us,
+        100.0 * percentile(999U, 1000U) / deadline_us,
+        100.0 * percentile(100U, 100U) / deadline_us, deadline_misses,
+        kMeasuredCallbacks, allocations_after - allocations_before);
+    return expect(deadline_misses == 0U &&
+                      allocations_before == allocations_after &&
+                      !processor.callback_failed(),
+                  "maximum-Windows-supported-length WASAPI Convolution Reverb meets this run's callback deadline without allocation");
 }
 
 std::uint16_t read_le16(const unsigned char* bytes) noexcept {
@@ -8504,6 +8735,11 @@ bool test_manual_thru_zero_lfo1_wasapi_path() {
 }
 
 int main(int argc, char** argv) {
+    if (argc == 2 &&
+        std::string_view(argv[1]) == "--convolution-reverb-only") {
+        if (!test_convolution_effect_id_parser()) return 1;
+        return test_convolution_reverb_live_wasapi_route() ? 0 : 1;
+    }
     using tabletfx::audio::WasapiLiveEffectId;
     using tabletfx::audio::WasapiLiveEffectProcessor;
     using tabletfx::audio::WasapiLiveHostOptions;

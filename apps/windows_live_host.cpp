@@ -7,15 +7,18 @@
 #include "tabletfx/audio/wasapi_live_effect_processor.hpp"
 #include "tabletfx/audio/wasapi_live_host_options.hpp"
 #include "tabletfx/audio/tap_tempo.hpp"
+#include "tabletfx/wav.hpp"
 
 #include <chrono>
 #include <csignal>
 #include <cstdint>
+#include <exception>
 #include <iomanip>
 #include <iostream>
 #include <string>
 #include <string_view>
 #include <thread>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -40,7 +43,8 @@ void print_usage(const char* executable) {
                  "stereo-harmonic-tremolo|mice-distortion|"
                  "tone-master-tube-bias-tremolo|stadium-feedbacker|"
                  "barber-pole-phaser|xr1-wow-flutter|tesselator-delay|"
-                 "poly-sustain|prime-bbd-delay|phrase-looper|noise-gate|fast-hard-gate]"
+                 "poly-sustain|prime-bbd-delay|phrase-looper|noise-gate|fast-hard-gate|"
+                 "convolution-reverb] [--convolution-ir IR.wav|aif|aiff]"
                  " [--rhythm-tap-input-gain-db -24..12]"
                  " [--rhythm-tap-balance-percent -100..100]"
                  " [--mono-guitar-synth-arpeggiator on|off]"
@@ -377,6 +381,9 @@ void print_usage(const char* executable) {
                  "assignments: stereo, left, right. Gain: -12..12 dB, frequency: "
                  "20..20000 Hz (also capped by the live sample rate), Q: 0.25..10.\n"
               << "Example: --output-eq-band 3 peak stereo 4 1000 0.707 active\n"
+              << "convolution-reverb loads WAV or uncompressed AIFF/AIF via "
+                 "--convolution-ir; the Windows live route limits IRs to 2 seconds "
+                 "and endpoint rates to 48 kHz. Ogg Opus remains browser-only.\n"
               << "The compressor effects display live project gain reduction in dB; "
                  "the readout excludes makeup/output level. Multiband shows the "
                  "maximum unmuted-band reduction.\n"
@@ -388,6 +395,7 @@ void print_usage(const char* executable) {
 int main(int argc, char** argv) {
     using tabletfx::audio::WasapiBackend;
     using tabletfx::audio::WasapiConfig;
+    using tabletfx::audio::WasapiLiveEffectId;
     using tabletfx::audio::WasapiLiveEffectProcessor;
     using tabletfx::audio::WasapiLiveHostOptions;
     using tabletfx::audio::parse_wasapi_live_host_options;
@@ -411,6 +419,19 @@ int main(int argc, char** argv) {
         std::cerr << "Invalid live-host options: " << option_error << '\n';
         print_usage(argv[0]);
         return 2;
+    }
+
+    tabletfx::AudioBuffer convolution_ir;
+    if (options.selected_effect ==
+        WasapiLiveEffectId::convolution_reverb) {
+        try {
+            convolution_ir = tabletfx::read_convolution_ir(
+                options.convolution_ir_path);
+        } catch (const std::exception& error) {
+            std::cerr << "Could not load Convolution Reverb IR: "
+                      << error.what() << '\n';
+            return 1;
+        }
     }
 
     WasapiLiveEffectProcessor processor(options.selected_effect,
@@ -439,6 +460,20 @@ int main(int argc, char** argv) {
         std::cerr << "Could not prepare effect ID: "
                   << wasapi_live_effect_id(options.selected_effect) << '\n';
         return 1;
+    }
+    if (options.selected_effect ==
+        WasapiLiveEffectId::convolution_reverb) {
+        const auto ir_channels = convolution_ir.channels;
+        const auto ir_sample_rate = convolution_ir.sample_rate;
+        if (!processor.configure_convolution_reverb_ir(
+                std::move(convolution_ir.interleaved), ir_channels,
+                ir_sample_rate)) {
+            std::cerr << "Could not prepare the Convolution Reverb IR; the "
+                         "Windows live route accepts WAV or uncompressed "
+                         "AIFF/AIF IRs up to 2 seconds and endpoint rates "
+                         "up to 48 kHz.\n";
+            return 1;
+        }
     }
     if (!processor.configure_lfo1_rate_hz(options.lfo1_rate_hz)) {
         std::cerr << "Could not configure shared LFO1 rate before WASAPI startup.\n";
@@ -621,8 +656,16 @@ int main(int argc, char** argv) {
         backend.stop();
         std::cerr << "Unsupported WASAPI route or effect sample rate. The host "
                      "supports 8–192 kHz, mono or stereo endpoints, and callback "
-                     "blocks up to 128 frames; mono-guitar-synth supports at most "
-                     "96 kHz.\n";
+                     "blocks up to 128 frames";
+        if (options.selected_effect ==
+            WasapiLiveEffectId::convolution_reverb) {
+            std::cerr << "; Convolution Reverb requires endpoint rates up to "
+                         "48 kHz and an IR no longer than 2 seconds";
+        } else if (options.selected_effect ==
+                   WasapiLiveEffectId::mono_guitar_synth) {
+            std::cerr << "; mono-guitar-synth supports at most 96 kHz";
+        }
+        std::cerr << ".\n";
         return 1;
     }
 
@@ -634,6 +677,13 @@ int main(int argc, char** argv) {
               << " ch, block-cap=" << runtime.max_block_frames
               << " frames, output_eq="
               << (options.output_eq.bypass ? "bypassed" : "active");
+    if (options.selected_effect ==
+        WasapiLiveEffectId::convolution_reverb) {
+        std::cout << ", ir_frames="
+                  << processor.convolution_reverb_impulse_frames()
+                  << ", ir_memory_bytes="
+                  << processor.convolution_reverb_memory_bytes();
+    }
     if (options.selected_effect ==
         tabletfx::audio::WasapiLiveEffectId::mono_guitar_synth) {
         std::cout << ", arpeggiator="

@@ -1209,6 +1209,8 @@ add_test(NAME tabletfx_sweep_delay_goose_parity_tests
 
     add_test(NAME tabletfx_wasapi_live_effect_processor_tests
         COMMAND tabletfx_wasapi_live_processor_tests)
+    add_test(NAME tabletfx_wasapi_convolution_reverb_tests
+        COMMAND tabletfx_wasapi_live_processor_tests --convolution-reverb-only)
     add_test(NAME tabletfx_wasapi_standard_delay_range_tests
         COMMAND tabletfx_wasapi_live_processor_tests --standard-delay-range-only)
     add_test(NAME tabletfx_wasapi_phrase_looper_tests

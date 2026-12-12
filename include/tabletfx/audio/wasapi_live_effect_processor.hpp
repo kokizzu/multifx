@@ -8,10 +8,12 @@
 #include <cstdint>
 #include <memory>
 #include <string_view>
+#include <vector>
 
 #include "tabletfx/effects/clean_boost.hpp"
 #include "tabletfx/effects/chorus.hpp"
 #include "tabletfx/effects/audio_driven_synth.hpp"
+#include "tabletfx/effects/convolution_reverb.hpp"
 #include "tabletfx/effects/compressor.hpp"
 #include "tabletfx/effects/fet_compressor.hpp"
 #include "tabletfx/effects/multiband_compressor.hpp"
@@ -99,6 +101,7 @@ enum class WasapiLiveEffectId : std::uint8_t {
     fractal_diatonic_harmonizer,
     noise_gate,
     fast_hard_gate,
+    convolution_reverb,
 };
 
 struct WasapiGuitarGraphicEQConfig {
@@ -168,6 +171,10 @@ class WasapiLiveEffectProcessor final {
 
 public:
     static constexpr std::uint32_t kMaxCallbackFrames = 128U;
+    // The live route is limited to two-second IRs and <=48 kHz endpoints;
+    // larger/higher-rate profiles did not meet the measured callback margin.
+    static constexpr std::uint32_t kMaximumConvolutionIrDurationSeconds = 2U;
+    static constexpr std::uint32_t kMaximumConvolutionSampleRateHz = 48000U;
 
     explicit WasapiLiveEffectProcessor(
         WasapiLiveEffectId effect = WasapiLiveEffectId::peak_limiter,
@@ -243,6 +250,13 @@ public:
     // Configure the project Phrase Looper before WASAPI startup.
     [[nodiscard]] bool configure_phrase_looper(
         const WasapiPhraseLooperConfig& parameters) noexcept;
+    // Install one WAV/AIFF IR before configure_runtime(); source IRs are capped
+    // at two seconds. File decoding and convolution preparation happen before
+    // the live callback is enabled; runtime endpoints are capped at 48 kHz.
+    [[nodiscard]] bool configure_convolution_reverb_ir(
+        std::vector<float>&& interleaved, std::uint16_t ir_channels,
+        std::uint32_t ir_sample_rate,
+        ConvolutionReverbParameters parameters = {}) noexcept;
     // Queue transport or Half Time changes for the WASAPI callback; no control
     // action copies loop buffers or allocates in the callback.
     [[nodiscard]] bool request_phrase_looper_command(
@@ -335,6 +349,8 @@ public:
     [[nodiscard]] std::size_t poly_sustain_memory_bytes() const noexcept;
     [[nodiscard]] std::size_t prime_bbd_delay_memory_bytes() const noexcept;
     [[nodiscard]] std::size_t spring_reverb_memory_bytes() const noexcept;
+    [[nodiscard]] std::size_t convolution_reverb_memory_bytes() const noexcept;
+    [[nodiscard]] std::size_t convolution_reverb_impulse_frames() const noexcept;
     [[nodiscard]] std::size_t standard_delay_memory_bytes() const noexcept;
     [[nodiscard]] float standard_delay_time_ms() const noexcept;
     [[nodiscard]] std::size_t fast_hard_gate_memory_bytes() const noexcept {
@@ -427,6 +443,11 @@ private:
     std::unique_ptr<RoomReverb> room_reverb_;
     std::unique_ptr<HallReverb> hall_reverb_;
     std::unique_ptr<SpringReverb> spring_reverb_;
+    std::unique_ptr<ConvolutionReverb> convolution_reverb_;
+    std::vector<float> convolution_reverb_pending_ir_;
+    ConvolutionReverbParameters convolution_reverb_parameters_{};
+    std::uint16_t convolution_reverb_pending_channels_ = 0U;
+    std::uint32_t convolution_reverb_pending_sample_rate_ = 0U;
     std::unique_ptr<PlexDelay> plex_delay_;
     std::unique_ptr<RhythmTapDelay> rhythm_tap_delay_;
     std::unique_ptr<Chorus> chorus_;

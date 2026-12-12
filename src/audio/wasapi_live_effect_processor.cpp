@@ -207,6 +207,10 @@ bool parse_wasapi_live_effect_id(std::string_view text,
         effect = WasapiLiveEffectId::noise_gate;
         return true;
     }
+    if (text == "convolution-reverb") {
+        effect = WasapiLiveEffectId::convolution_reverb;
+        return true;
+    }
     return false;
 }
 
@@ -300,6 +304,8 @@ std::string_view wasapi_live_effect_id(WasapiLiveEffectId effect) noexcept {
         return "noise-gate";
     case WasapiLiveEffectId::fast_hard_gate:
         return "fast-hard-gate";
+    case WasapiLiveEffectId::convolution_reverb:
+        return "convolution-reverb";
     }
     return {};
 }
@@ -564,6 +570,33 @@ bool WasapiLiveEffectProcessor::configure_phrase_looper(
         return false;
     }
     phrase_looper_config_ = parameters;
+    return true;
+}
+
+bool WasapiLiveEffectProcessor::configure_convolution_reverb_ir(
+    std::vector<float>&& interleaved, const std::uint16_t ir_channels,
+    const std::uint32_t ir_sample_rate,
+    const ConvolutionReverbParameters parameters) noexcept {
+    if (selected_effect_ != WasapiLiveEffectId::convolution_reverb ||
+        ready_.load(std::memory_order_acquire) ||
+        !convolution_reverb_pending_ir_.empty() || interleaved.empty() ||
+        ir_channels == 0U || ir_channels > 8U ||
+        ir_sample_rate < kMinimumSampleRate ||
+        ir_sample_rate > kMaximumSampleRate ||
+        interleaved.size() % ir_channels != 0U) {
+        return false;
+    }
+    const auto source_frames = interleaved.size() / ir_channels;
+    const auto maximum_source_frames =
+        static_cast<std::uint64_t>(ir_sample_rate) *
+        kMaximumConvolutionIrDurationSeconds;
+    if (source_frames == 0U || source_frames > maximum_source_frames) {
+        return false;
+    }
+    convolution_reverb_pending_ir_ = std::move(interleaved);
+    convolution_reverb_pending_channels_ = ir_channels;
+    convolution_reverb_pending_sample_rate_ = ir_sample_rate;
+    convolution_reverb_parameters_ = parameters;
     return true;
 }
 
@@ -882,6 +915,16 @@ std::size_t WasapiLiveEffectProcessor::spring_reverb_memory_bytes()
     return spring_reverb_ ? spring_reverb_->memory_bytes() : 0U;
 }
 
+std::size_t WasapiLiveEffectProcessor::convolution_reverb_memory_bytes()
+    const noexcept {
+    return convolution_reverb_ ? convolution_reverb_->memory_bytes() : 0U;
+}
+
+std::size_t WasapiLiveEffectProcessor::convolution_reverb_impulse_frames()
+    const noexcept {
+    return convolution_reverb_ ? convolution_reverb_->impulse_frames() : 0U;
+}
+
 std::size_t WasapiLiveEffectProcessor::standard_delay_memory_bytes()
     const noexcept {
     return standard_delay_ ? standard_delay_->memory_bytes() : 0U;
@@ -913,6 +956,8 @@ bool WasapiLiveEffectProcessor::configure_runtime(
     if (!supported_ || ready_.load(std::memory_order_acquire) ||
         runtime.sample_rate_hz < kMinimumSampleRate ||
         runtime.sample_rate_hz > kMaximumSampleRate ||
+        (selected_effect_ == WasapiLiveEffectId::convolution_reverb &&
+         runtime.sample_rate_hz > kMaximumConvolutionSampleRateHz) ||
         (selected_effect_ == WasapiLiveEffectId::mono_guitar_synth &&
          runtime.sample_rate_hz > 96000U) ||
         (selected_effect_ == WasapiLiveEffectId::pitch_sequence &&
@@ -921,6 +966,8 @@ bool WasapiLiveEffectProcessor::configure_runtime(
          runtime.sample_rate_hz > 96000U) ||
         runtime.max_block_frames == 0U ||
         runtime.max_block_frames > kMaxCallbackFrames ||
+        (selected_effect_ == WasapiLiveEffectId::convolution_reverb &&
+         convolution_reverb_pending_ir_.empty()) ||
         !supported_processor_channels(runtime.input_channels) ||
         !supported_processor_channels(runtime.output_channels) ||
         (pedal_compressor_external_sidechain_ && runtime.input_channels != 2U) ||
@@ -976,6 +1023,7 @@ bool WasapiLiveEffectProcessor::configure_runtime(
     std::unique_ptr<RoomReverb> prepared_room_reverb;
     std::unique_ptr<HallReverb> prepared_hall_reverb;
     std::unique_ptr<SpringReverb> prepared_spring_reverb;
+    std::unique_ptr<ConvolutionReverb> prepared_convolution_reverb;
     std::unique_ptr<PlexDelay> prepared_plex_delay;
     std::unique_ptr<RhythmTapDelay> prepared_rhythm_tap_delay;
     std::unique_ptr<Chorus> prepared_chorus;
@@ -1069,6 +1117,18 @@ bool WasapiLiveEffectProcessor::configure_runtime(
         if (selected_effect_ == WasapiLiveEffectId::spring_reverb) {
             prepared_spring_reverb = std::make_unique<SpringReverb>(
                 sample_rate, processing_channels, spring_reverb_config_);
+        }
+        if (selected_effect_ == WasapiLiveEffectId::convolution_reverb) {
+            prepared_convolution_reverb =
+                std::make_unique<ConvolutionReverb>(
+                    sample_rate, processing_channels,
+                    convolution_reverb_parameters_);
+            if (!prepared_convolution_reverb->load_impulse_response(
+                    convolution_reverb_pending_ir_,
+                    convolution_reverb_pending_channels_,
+                    convolution_reverb_pending_sample_rate_)) {
+                return false;
+            }
         }
         if (selected_effect_ == WasapiLiveEffectId::plex_delay) {
             prepared_plex_delay = std::make_unique<PlexDelay>(
@@ -1245,6 +1305,10 @@ bool WasapiLiveEffectProcessor::configure_runtime(
         !chain_.add(*prepared_spring_reverb, true)) {
         return false;
     }
+    if (prepared_convolution_reverb &&
+        !chain_.add(*prepared_convolution_reverb, true)) {
+        return false;
+    }
     if (prepared_plex_delay && !chain_.add(*prepared_plex_delay, true)) {
         return false;
     }
@@ -1351,6 +1415,8 @@ bool WasapiLiveEffectProcessor::configure_runtime(
     room_reverb_ = std::move(prepared_room_reverb);
     hall_reverb_ = std::move(prepared_hall_reverb);
     spring_reverb_ = std::move(prepared_spring_reverb);
+    convolution_reverb_ = std::move(prepared_convolution_reverb);
+    std::vector<float>().swap(convolution_reverb_pending_ir_);
     plex_delay_ = std::move(prepared_plex_delay);
     rhythm_tap_delay_ = std::move(prepared_rhythm_tap_delay);
     rhythm_tap_delay_enabled_requested_.store(true,
