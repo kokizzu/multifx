@@ -1064,12 +1064,16 @@ function requestLooperSlotMessage(type, payload = {}, transfer = []) {
   }
   const requestId = allocateLooperStatusRequestId();
   return new Promise((resolve, reject) => {
+    const boundedTransfer = type === "looper-layer-stage" ||
+      type === "looper-slot-import";
     const timeout = window.setTimeout(() => {
       pendingLooperSlotRequests.delete(requestId);
-      if (type === "looper-layer-stage" && workletNode) {
+      if (boundedTransfer && workletNode) {
         try {
           workletNode.port.postMessage({
-            type: "looper-layer-cancel",
+            type: type === "looper-slot-import"
+              ? "looper-slot-import-cancel"
+              : "looper-layer-cancel",
             requestId,
           });
         } catch {
@@ -1077,7 +1081,7 @@ function requestLooperSlotMessage(type, payload = {}, transfer = []) {
         }
       }
       reject(new Error(`Timed out waiting for Phrase Looper ${type} request ${requestId}.`));
-    }, type === "looper-layer-stage" ? 30000 : 5000);
+    }, boundedTransfer ? 30000 : 5000);
     pendingLooperSlotRequests.set(requestId, { resolve, reject, timeout });
     try {
       workletNode.port.postMessage({ type, requestId, ...payload }, transfer);
@@ -1133,15 +1137,33 @@ async function loadPhraseLooperSlot(slot = Number(looperSlotSelect.value)) {
     channels: Number(lastLooperStatusMessage?.channels) || 2,
     sampleRate: Number(lastLooperStatusMessage?.sampleRate) || audioContext?.sampleRate || 48000,
   };
-  const decoded = decodePhraseLoopWav(record.wav, expected);
+  const decoded = decodePhraseLoopWav(record.wav, {
+    ...expected,
+    copySamples: false,
+  });
   if (record.frames !== decoded.frames || record.channels !== decoded.channels ||
       record.sampleRate !== decoded.sampleRate) {
     throw new Error("Phrase Looper slot metadata does not match its WAV data.");
   }
-  const buffer = decoded.samples.buffer;
+  if (decoded.samples && decoded.samples.buffer !== record.wav) {
+    throw new Error("Phrase Looper slot decoding unexpectedly allocated a second sample buffer.");
+  }
+  const buffer = record.wav;
+  looperSlotStatus.value = `Loading slot ${slot} in bounded AudioWorklet chunks…`;
+  const stagingStartedAt = performance.now();
   const imported = await requestLooperSlotMessage(
-    "looper-slot-import", { samples: buffer }, [buffer],
+    "looper-slot-import",
+    {
+      wav: buffer,
+      dataOffset: decoded.dataOffset,
+      sampleCount: decoded.sampleCount,
+      frames: decoded.frames,
+      channels: decoded.channels,
+      sampleRate: decoded.sampleRate,
+    },
+    [buffer],
   );
+  const stagingElapsedMs = performance.now() - stagingStartedAt;
   lastLooperStatusMessage = {
     ...lastLooperStatusMessage,
     state: 0,
@@ -1155,14 +1177,29 @@ async function loadPhraseLooperSlot(slot = Number(looperSlotSelect.value)) {
   };
   looperStatus.value = `Stopped · ${(imported.frames / imported.sampleRate).toFixed(2)} s`;
   looperReplaceFromPlayheadButton.textContent = "Replace from playhead";
-  looperSlotStatus.value = `Loaded slot ${slot} · ${imported.frames} frames`;
+  looperSlotStatus.value =
+    `Loaded slot ${slot} · ${imported.frames} frames · ${imported.copyChunks} chunks · ` +
+    `max ${imported.maxCallbackBudgetPercent.toFixed(1)}% callback ` +
+    `(${imported.copyTimerResolution})`;
   return {
     slot,
     frames: imported.frames,
     channels: imported.channels,
     sampleRate: imported.sampleRate,
     memoryBytes: imported.effectMemoryBytes,
-    hostCopyMs: imported.copyMs,
+    hostCopyMs: imported.totalCopyMs,
+    stagingElapsedMs,
+    copyChunks: imported.copyChunks,
+    maxChunkSamples: imported.maxChunkSamples,
+    maxChunkCopyMs: imported.maxChunkCopyMs,
+    maxChunkBudgetPercent: imported.maxChunkBudgetPercent,
+    commitMs: imported.commitMs,
+    commitBudgetPercent: imported.commitBudgetPercent,
+    maxCallbackBudgetPercent: imported.maxCallbackBudgetPercent,
+    allocationMs: imported.allocationMs,
+    transferredBytes: imported.transferredBytes,
+    transientBufferBytes: imported.transientBufferBytes,
+    copyTimerResolution: imported.copyTimerResolution,
     storageBytes,
   };
 }
@@ -18202,11 +18239,15 @@ async function runPhraseLooperEditBrowserSmokeTest() {
       throw new Error("Phrase Looper could not clear its loop before restoring the WAV slot.");
     }
     const slotLoad = await loadPhraseLooperSlot(8);
+    const expectedSlotImportChunks = Math.ceil(finalLoopFrames * 2 / 1024);
     if (slotLoad.frames !== finalLoopFrames || slotLoad.memoryBytes !== effectMemoryBytes ||
-        !Number.isFinite(slotLoad.hostCopyMs) ||
-        (timerResolution === "high-resolution" &&
-         slotLoad.hostCopyMs >= 2.666667)) {
-      throw new Error("Phrase Looper WAV slot load changed loop length, fixed memory, or exceeded the copy budget.");
+        slotLoad.copyChunks !== expectedSlotImportChunks ||
+        slotLoad.maxChunkSamples !== 1024 ||
+        slotLoad.transferredBytes !== slotSave.storageBytes ||
+        slotLoad.transientBufferBytes !== slotSave.storageBytes + finalLoopFrames * 2 * 4 ||
+        !Number.isFinite(slotLoad.maxChunkBudgetPercent) ||
+        !Number.isFinite(slotLoad.commitBudgetPercent)) {
+      throw new Error("Phrase Looper WAV slot load must preserve the loop, fixed memory, and bounded-copy accounting.");
     }
     const restoredStatus = await requestLooperStatus("verify WAV slot restore");
     if (restoredStatus.state !== 0 || restoredStatus.frames !== finalLoopFrames) {
@@ -18233,6 +18274,9 @@ async function runPhraseLooperEditBrowserSmokeTest() {
       effectMemoryBytes: slotLoad.memoryBytes,
       saveCopyMs: slotSave.hostCopyMs,
       loadCopyMs: slotLoad.hostCopyMs,
+      loadChunks: slotLoad.copyChunks,
+      loadTransientBufferBytes: slotLoad.transientBufferBytes,
+      loadMaxCallbackBudgetPercent: slotLoad.maxCallbackBudgetPercent,
       copyTimerResolution: timerResolution,
       outputRms: slotOutputRms,
       busyLoadRejected: rejectedBusyLoad,
@@ -18276,12 +18320,34 @@ async function runPhraseLooperEditBrowserSmokeTest() {
     phraseLoopLayerSlotsWritten.push(6);
     maximumSamples = null;
     maximumWav = null;
-    const maximumSlotLoad = await loadPhraseLooperSlot(7);
+    const maximumSlotLoadPromise = loadPhraseLooperSlot(7);
+    for (let attempt = 0; attempt < 200 &&
+         !looperSlotStatus.value.includes("bounded AudioWorklet chunks"); attempt += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+    if (!looperSlotStatus.value.includes("bounded AudioWorklet chunks")) {
+      throw new Error("Phrase Looper maximum slot import did not enter its bounded transfer stage.");
+    }
+    const playDuringMaximumLoad = await clickCommand(
+      1, "reject Play during maximum slot load",
+    );
+    const maximumSlotLoad = await maximumSlotLoadPromise;
+    const expectedMaximumImportChunks = Math.ceil(maximumFrames * 2 / 1024);
     if (maximumSlotLoad.frames !== maximumFrames ||
         maximumSlotLoad.memoryBytes !== effectMemoryBytes ||
-        (timerResolution === "high-resolution" &&
-         maximumSlotLoad.hostCopyMs >= 2.666667)) {
-      throw new Error("Maximum Phrase Looper slot load exceeded fixed memory or the measured copy deadline.");
+        maximumSlotLoad.copyChunks !== expectedMaximumImportChunks ||
+        maximumSlotLoad.maxChunkSamples !== 1024 ||
+        maximumSlotLoad.transferredBytes !== 1_536_044 ||
+        maximumSlotLoad.transientBufferBytes !== 3_072_044 ||
+        !Number.isFinite(maximumSlotLoad.commitMs) ||
+        !Number.isFinite(maximumSlotLoad.stagingElapsedMs) ||
+        !Number.isFinite(maximumSlotLoad.maxCallbackBudgetPercent) ||
+        playDuringMaximumLoad.accepted || playDuringMaximumLoad.state !== 0 ||
+        (maximumSlotLoad.copyTimerResolution === "high-resolution" &&
+         (maximumSlotLoad.maxChunkBudgetPercent >= 100 ||
+          maximumSlotLoad.commitBudgetPercent >= 100 ||
+          maximumSlotLoad.maxCallbackBudgetPercent >= 100))) {
+      throw new Error("Maximum Phrase Looper slot load exceeded fixed memory, chunk bounds, or the callback deadline.");
     }
     const maximumSlotSave = await savePhraseLooperSlot(7);
     if (maximumSlotSave.frames !== maximumFrames ||
@@ -18450,9 +18516,20 @@ async function runPhraseLooperEditBrowserSmokeTest() {
       wavBytes: maximumSlotSave.storageBytes,
       effectMemoryBytes: maximumSlotLoad.memoryBytes,
       loadCopyMs: maximumSlotLoad.hostCopyMs,
+      loadStagingElapsedMs: maximumSlotLoad.stagingElapsedMs,
+      loadChunks: maximumSlotLoad.copyChunks,
+      loadTransientBufferBytes: maximumSlotLoad.transientBufferBytes,
+      loadAllocationMs: maximumSlotLoad.allocationMs,
+      loadTotalCopyCpuMs: maximumSlotLoad.hostCopyMs,
+      loadMaxChunkCopyMs: maximumSlotLoad.maxChunkCopyMs,
+      loadMaxChunkBudgetPercent: maximumSlotLoad.maxChunkBudgetPercent,
+      loadCommitMs: maximumSlotLoad.commitMs,
+      loadCommitBudgetPercent: maximumSlotLoad.commitBudgetPercent,
+      loadMaxCallbackBudgetPercent: maximumSlotLoad.maxCallbackBudgetPercent,
       saveCopyMs: maximumSlotSave.hostCopyMs,
-      copyTimerResolution: timerResolution,
+      copyTimerResolution: maximumSlotLoad.copyTimerResolution,
       localGuitarPlayOutputRms: maximumSlotOutputRms,
+      playRejectedDuringLoad: !playDuringMaximumLoad.accepted,
     };
 
     const cleared = await clickCommand(6, "clear stored loop");

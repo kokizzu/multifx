@@ -409,6 +409,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
     this.chain = 0;
     this.module = null;
     this.pendingLooperLayerImport = null;
+    this.pendingLooperSlotImport = null;
+    this.completedLooperSlotImport = null;
     this.inputIndex = 0;
     this.outputIndex = 0;
     this.stats = config.statsBuffer ? new Int32Array(config.statsBuffer) : null;
@@ -1901,6 +1903,113 @@ class TabletFxProcessor extends AudioWorkletProcessor {
     this.port.postMessage(completion);
   }
 
+  copyPendingLooperSlotImportChunk(frames) {
+    // Read the transferred WAV directly into a bounded WASM scratch buffer.
+    // At most 1,024 samples (4 KiB) are copied in one audio callback.
+    const pending = this.pendingLooperSlotImport;
+    if (!pending) return;
+    const sampleCount = Math.min(1024, pending.sampleCount - pending.offsetSamples);
+    const targetStart = pending.pointer >>> 2;
+    const heap = this.module.HEAPF32;
+    const began = nowMs();
+    if (pending.samples) {
+      for (let index = 0; index < sampleCount; index += 1) {
+        heap[targetStart + pending.offsetSamples + index] =
+          pending.samples[pending.offsetSamples + index];
+      }
+    } else {
+      const byteStart = pending.dataOffset + pending.offsetSamples * 4;
+      for (let index = 0; index < sampleCount; index += 1) {
+        heap[targetStart + pending.offsetSamples + index] =
+          pending.view.getFloat32(byteStart + index * 4, true);
+      }
+    }
+    const elapsedMs = nowMs() - began;
+    const callbackBudgetMs = frames * 1000 /
+      (globalThis.sampleRate || 48000);
+    pending.totalCopyMs += elapsedMs;
+    pending.maxChunkCopyMs = Math.max(pending.maxChunkCopyMs, elapsedMs);
+    pending.maxChunkBudgetPercent = Math.max(
+      pending.maxChunkBudgetPercent,
+      callbackBudgetMs > 0 ? elapsedMs * 100 / callbackBudgetMs : 0,
+    );
+    pending.copyChunks += 1;
+    pending.offsetSamples += sampleCount;
+    if (pending.offsetSamples !== pending.sampleCount) return;
+
+    const commitStartedAt = nowMs();
+    const accepted = this.module._tf_chain_looper_load_samples(
+      this.chain, pending.pointer, pending.sampleCount,
+    ) !== 0;
+    pending.commitMs = nowMs() - commitStartedAt;
+    pending.totalCopyMs += pending.commitMs;
+    pending.commitBudgetPercent = callbackBudgetMs > 0
+      ? pending.commitMs * 100 / callbackBudgetMs
+      : 0;
+    if (!accepted) {
+      this.failPendingLooperSlotImport(
+        "Stop Phrase Looper and use a slot matching this audio channel layout.",
+      );
+      return;
+    }
+
+    this.module._free(pending.pointer);
+    pending.pointer = 0;
+    pending.samples = null;
+    pending.view = null;
+    pending.wav = null;
+    this.pendingLooperSlotImport = null;
+    const completion = pending.completionMessage;
+    completion.frames = this.module._tf_chain_looper_frames(this.chain);
+    completion.channels = this.module._tf_chain_looper_channels(this.chain);
+    completion.sampleRate = globalThis.sampleRate || 48000;
+    completion.copyMs = pending.totalCopyMs;
+    completion.totalCopyMs = pending.totalCopyMs;
+    completion.copyChunks = pending.copyChunks;
+    completion.maxChunkCopyMs = pending.maxChunkCopyMs;
+    completion.maxChunkBudgetPercent = pending.maxChunkBudgetPercent;
+    completion.commitMs = pending.commitMs;
+    completion.commitBudgetPercent = pending.commitBudgetPercent;
+    completion.allocationMs = pending.allocationMs;
+    completion.effectMemoryBytes =
+      this.module._tf_chain_effect_memory_bytes(this.chain, 60);
+    this.completedLooperSlotImport = pending;
+  }
+
+  failPendingLooperSlotImport(error) {
+    const pending = this.pendingLooperSlotImport;
+    if (!pending) return;
+    if (pending.pointer && this.module) this.module._free(pending.pointer);
+    pending.pointer = 0;
+    pending.samples = null;
+    pending.view = null;
+    pending.wav = null;
+    this.pendingLooperSlotImport = null;
+    const failure = pending.failureMessage;
+    failure.error = error;
+    failure.copyMs = pending.totalCopyMs;
+    failure.copyChunks = pending.copyChunks;
+    failure.maxChunkCopyMs = pending.maxChunkCopyMs;
+    failure.maxChunkBudgetPercent = pending.maxChunkBudgetPercent;
+    failure.commitMs = pending.commitMs;
+    failure.commitBudgetPercent = pending.commitBudgetPercent;
+    failure.allocationMs = pending.allocationMs;
+    failure.transferredBytes = pending.transferBytes;
+    failure.transientBufferBytes = pending.transferBytes + pending.sampleCount * 4;
+    this.port.postMessage(failure);
+  }
+
+  cancelPendingLooperSlotImport() {
+    const pending = this.pendingLooperSlotImport;
+    if (!pending) return;
+    if (pending.pointer && this.module) this.module._free(pending.pointer);
+    pending.pointer = 0;
+    pending.samples = null;
+    pending.view = null;
+    pending.wav = null;
+    this.pendingLooperSlotImport = null;
+  }
+
   failPendingLooperLayerImport(error) {
     const pending = this.pendingLooperLayerImport;
     if (!pending) return;
@@ -1918,6 +2027,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       this.active = false;
       this.disposed = true;
       this.pendingLooperLayerImport = null;
+      this.cancelPendingLooperSlotImport();
       if (this.module && this.chain &&
           typeof this.module._tf_chain_destroy === "function") {
         this.module._tf_chain_destroy(this.chain);
@@ -1934,6 +2044,12 @@ class TabletFxProcessor extends AudioWorkletProcessor {
           this.chain, pending.slot,
         );
         this.pendingLooperLayerImport = null;
+      }
+      return;
+    }
+    if (message.type === "looper-slot-import-cancel" && this.ready) {
+      if (this.pendingLooperSlotImport?.requestId === message.requestId) {
+        this.cancelPendingLooperSlotImport();
       }
       return;
     }
@@ -2273,7 +2389,10 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       const blockedWhileLayerLoads = Boolean(
         this.pendingLooperLayerImport && command !== 3,
       );
-      const accepted = !blockedWhileLayerLoads &&
+      const blockedWhileSlotLoads = Boolean(
+        this.pendingLooperSlotImport && command !== 3,
+      );
+      const accepted = !blockedWhileLayerLoads && !blockedWhileSlotLoads &&
         this.module._tf_chain_looper_command(this.chain, command) !== 0;
       this.port.postMessage({
         type: "looper-status",
@@ -2345,45 +2464,86 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         if (pointer) this.module._free(pointer);
       }
     } else if (message.type === "looper-slot-import" && this.ready) {
-      const startedAt = nowMs();
       let pointer = 0;
       try {
-        if (!(message.samples instanceof ArrayBuffer)) {
-          throw new Error("Loop slot data must be a transferred Float32 buffer.");
+        const wav = message.wav;
+        const frames = Number(message.frames);
+        const channels = Number(message.channels);
+        const sampleRate = Number(message.sampleRate);
+        const sampleCount = Number(message.sampleCount);
+        const dataOffset = Number(message.dataOffset);
+        const liveChannels = this.module._tf_chain_looper_channels(this.chain);
+        if (!this.active) {
+          throw new Error("Start processed playback before loading a Phrase Looper slot.");
         }
-        const samples = new Float32Array(message.samples);
-        const channels = this.module._tf_chain_looper_channels(this.chain);
-        if (channels < 1 || channels > 2 || samples.length === 0 ||
-            samples.length % channels !== 0 ||
-            samples.length / channels > 192000) {
+        if (this.pendingLooperLayerImport || this.pendingLooperSlotImport) {
+          throw new Error("Wait for the current Phrase Looper file operation to finish.");
+        }
+        if (this.module._tf_chain_looper_state(this.chain) !== 0) {
+          throw new Error("Stop Phrase Looper before loading a saved loop slot.");
+        }
+        if (!(wav instanceof ArrayBuffer) || !Number.isInteger(frames) ||
+            frames < 1 || frames > 192000 ||
+            !Number.isInteger(channels) || channels !== liveChannels ||
+            !Number.isInteger(sampleRate) ||
+            sampleRate !== (globalThis.sampleRate || 48000) ||
+            !Number.isInteger(sampleCount) || sampleCount !== frames * channels ||
+            !Number.isInteger(dataOffset) || dataOffset < 0 ||
+            dataOffset + sampleCount * Float32Array.BYTES_PER_ELEMENT > wav.byteLength) {
           throw new Error("Loop slot exceeds the fixed four-second DSP capacity.");
         }
-        pointer = this.module._malloc(samples.byteLength);
+        const allocationStartedAt = nowMs();
+        pointer = this.module._malloc(sampleCount * Float32Array.BYTES_PER_ELEMENT);
+        const allocationMs = nowMs() - allocationStartedAt;
         if (!pointer) throw new Error("WASM could not reserve the bounded loop import.");
-        this.module.HEAPF32.set(samples, pointer >>> 2);
-        const accepted = this.module._tf_chain_looper_load_samples(
-          this.chain, pointer, samples.length,
-        ) !== 0;
-        if (!accepted) {
-          throw new Error("Stop Phrase Looper and use a slot matching this audio channel layout.");
-        }
-        this.port.postMessage({
-          type: "looper-slot-imported",
+        const samples = dataOffset % Float32Array.BYTES_PER_ELEMENT === 0
+          ? new Float32Array(wav, dataOffset, sampleCount)
+          : null;
+        this.pendingLooperSlotImport = {
           requestId: message.requestId,
-          accepted: true,
-          frames: this.module._tf_chain_looper_frames(this.chain),
-          channels: this.module._tf_chain_looper_channels(this.chain),
-          sampleRate: globalThis.sampleRate || 48000,
-          copyMs: nowMs() - startedAt,
-          effectMemoryBytes: this.module._tf_chain_effect_memory_bytes(this.chain, 60),
-        });
+          wav,
+          dataOffset,
+          sampleCount,
+          frames,
+          channels,
+          sampleRate,
+          transferBytes: wav.byteLength,
+          samples,
+          view: samples ? null : new DataView(wav),
+          pointer,
+          offsetSamples: 0,
+          copyChunks: 0,
+          totalCopyMs: 0,
+          maxChunkCopyMs: 0,
+          maxChunkBudgetPercent: 0,
+          commitMs: 0,
+          commitBudgetPercent: 0,
+          maxCallbackBudgetPercent: 0,
+          allocationMs,
+          completionMessage: {
+            type: "looper-slot-imported",
+            requestId: message.requestId,
+            accepted: true,
+            copyTimerResolution: hasHighResolutionTimer
+              ? "high-resolution"
+              : "millisecond-fallback",
+            maxChunkSamples: 1024,
+            transferredBytes: wav.byteLength,
+            transientBufferBytes: wav.byteLength + sampleCount * 4,
+          },
+          failureMessage: {
+            type: "looper-slot-imported",
+            requestId: message.requestId,
+            accepted: false,
+          },
+        };
+        pointer = 0;
       } catch (error) {
         this.port.postMessage({
           type: "looper-slot-imported",
           requestId: message.requestId,
           accepted: false,
           error: error instanceof Error ? error.message : String(error),
-          copyMs: nowMs() - startedAt,
         });
       } finally {
         if (pointer) this.module._free(pointer);
@@ -2409,6 +2569,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         }
         if (this.pendingLooperLayerImport) {
           throw new Error("Wait for the current Phrase Looper layer to finish staging.");
+        }
+        if (this.pendingLooperSlotImport) {
+          throw new Error("Wait for the current Phrase Looper slot to finish loading.");
         }
         if (!(wav instanceof ArrayBuffer) || !Number.isInteger(slot) ||
             slot < 1 || slot > 8 || !Number.isInteger(frames) ||
@@ -2496,6 +2659,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
     } else if (message.type === "looper-layer-remove" && this.ready) {
       const slot = Number(message.slot) | 0;
       const accepted = !this.pendingLooperLayerImport &&
+        !this.pendingLooperSlotImport &&
         this.module._tf_chain_looper_remove_saved_file_layer(
           this.chain, slot,
         ) !== 0;
@@ -3453,6 +3617,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       if (this.stats) Atomics.store(this.stats, 1, 1);
       return true;
     }
+    this.copyPendingLooperSlotImportChunk(frames);
 
     const sequence = this.stats ? Atomics.load(this.stats, 0) : 0;
     const ringOffset = this.stats
@@ -3519,6 +3684,23 @@ class TabletFxProcessor extends AudioWorkletProcessor {
     }
 
     const callbackMs = nowMs() - startBlockMs;
+    const slotImportMeasurement = this.pendingLooperSlotImport ||
+      this.completedLooperSlotImport;
+    if (slotImportMeasurement) {
+      const callbackBudgetMs = frames * 1000 /
+        (globalThis.sampleRate || 48000);
+      slotImportMeasurement.maxCallbackBudgetPercent = Math.max(
+        slotImportMeasurement.maxCallbackBudgetPercent,
+        callbackBudgetMs > 0 ? callbackMs * 100 / callbackBudgetMs : 0,
+      );
+    }
+    if (this.completedLooperSlotImport) {
+      const completion = this.completedLooperSlotImport;
+      completion.completionMessage.maxCallbackBudgetPercent =
+        completion.maxCallbackBudgetPercent;
+      this.completedLooperSlotImport = null;
+      this.port.postMessage(completion.completionMessage);
+    }
     if (this.stats) {
       this.stats[ringOffset + EFFECTS.length] = Math.round(callbackMs * 1000000);
       this.stats[ringOffset + EFFECTS.length + 1] = frames;
