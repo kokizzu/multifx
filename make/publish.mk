@@ -423,6 +423,10 @@ test-convolution-reverb:
 	$(PYTHON) scripts/run_cmake.py test --test-filter tabletfx_convolution_reverb_tests
 
 .PHONY: test-convolution-reverb-cli web-test-convolution-ir-multichannel web-test-convolution-ir-aiff
+.PHONY: generate-convolution-ir-opus-fixtures web-test-convolution-ir-opus
+generate-convolution-ir-opus-fixtures:
+	$(PYTHON) scripts/generate_convolution_ir_opus_fixtures.py
+
 test-convolution-reverb-cli:
 	$(PYTHON) scripts/run_cmake.py build
 	$(PYTHON) scripts/test_offline_cli.py --executable build/native/tabletfx_offline
@@ -432,6 +436,9 @@ web-test-convolution-ir-multichannel: test-convolution-reverb test-convolution-r
 
 web-test-convolution-ir-aiff: test-convolution-reverb test-convolution-reverb-cli web-build
 	$(PYTHON) scripts/web.py test-convolution-ir-aiff
+
+web-test-convolution-ir-opus: generate-convolution-ir-opus-fixtures test-convolution-reverb test-convolution-reverb-cli web-build
+	$(PYTHON) scripts/web.py test-convolution-ir-opus
 
 test-pitch-sequence:
 	$(PYTHON) scripts/run_cmake.py test --test-filter tabletfx_pitch_sequence_tests

@@ -1098,6 +1098,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                   stereo_crossover_only: bool = False,
                   convolution_ir_multichannel_only: bool = False,
                   convolution_ir_aiff_only: bool = False,
+                  convolution_ir_opus_only: bool = False,
                   audio_driven_synth_only: bool = False,
                   mono_guitar_synth_arpeggiator_only: bool = False,
                   tone_master_tube_bias_tremolo_only: bool = False,
@@ -1826,6 +1827,22 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             "/__test_cabinet_ir.wav": cabinet_ir_path,
             "/__test_convolution_ir_10s.wav": long_convolution_ir_path,
         }
+        if convolution_ir_opus_only:
+            opus_fixture_dir = ROOT / "testdata" / "convolution_ir_opus"
+            opus_fixtures = {
+                "/__test_convolution_ir_opus_mono.opus": opus_fixture_dir / "mono-pulse.opus",
+                "/__test_convolution_ir_opus_6ch.opus": opus_fixture_dir / "six-channel.opus",
+                "/__test_convolution_ir_opus_8ch.opus": opus_fixture_dir / "eight-channel.opus",
+                "/__test_convolution_ir_opus_over_limit.opus": opus_fixture_dir / "over-10-seconds.opus",
+            }
+            missing_opus_fixtures = [str(path) for path in opus_fixtures.values()
+                                     if not path.is_file()]
+            if missing_opus_fixtures:
+                raise SystemExit(
+                    "Missing Ogg Opus test fixtures; run `make generate-convolution-ir-opus-fixtures`: "
+                    + ", ".join(missing_opus_fixtures)
+                )
+            LocalWebHandler.test_files.update(opus_fixtures)
         if stadium_delay_trails_only:
             LocalWebHandler.test_files["/__test_delay_trails_dry.wav"] = delay_trails_dry_reference_path
         server = ThreadingHTTPServer(("127.0.0.1", 0), LocalWebHandler)
@@ -1862,6 +1879,8 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             url = base_url + "/web/index.html?selftest=convolution-ir-multichannel"
         elif convolution_ir_aiff_only:
             url = base_url + "/web/index.html?selftest=convolution-ir-aiff"
+        elif convolution_ir_opus_only:
+            url = base_url + "/web/index.html?selftest=convolution-ir-opus"
         elif mono_guitar_synth_arpeggiator_only:
             url = base_url + "/web/index.html?selftest=audio-driven-synth"
         elif audio_driven_synth_only:
@@ -2356,7 +2375,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                 chrome, user_data, url, temp_dir / "chrome-stderr.log",
                 mono_guitar_synth_arpeggiator_expression
                 if mono_guitar_synth_arpeggiator_only else
-                None if convolution_ir_multichannel_only or convolution_ir_aiff_only or volume_pan_only or stereo_filter_only or stereo_panner_only or
+                None if convolution_ir_multichannel_only or convolution_ir_aiff_only or convolution_ir_opus_only or volume_pan_only or stereo_filter_only or stereo_panner_only or
                 step_tremolo_only or
                 fractal_bias_trem_only or vibratone_only or uni_verse_vibe_only
                 or mercator_distortion_only
@@ -2387,7 +2406,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                 or rhythm_tap_delay_only
                 or fractal_multitap_capacity_only
                 else stereo_tape_echo_expression,
-                timeout_seconds=60 if shuffling_looper_only or gate_expander_only or
+                timeout_seconds=60 if shuffling_looper_only or gate_expander_only or convolution_ir_opus_only or
                     adaptive_noise_reducer_only or fractal_resonator_input_gain_only or
                     fractal_multitap_capacity_only else 360,
                 post_test_report_key=(
@@ -2654,6 +2673,7 @@ def main() -> None:
         "test-stereo-crossover",
         "test-convolution-ir-multichannel",
         "test-convolution-ir-aiff",
+        "test-convolution-ir-opus",
         "test-essex-vibe",
         "test-mercator-distortion",
         "test-stadium-delay-trails",
@@ -2930,6 +2950,8 @@ def main() -> None:
         browser_test(convolution_ir_multichannel_only=True)
     elif action == "test-convolution-ir-aiff":
         browser_test(convolution_ir_aiff_only=True)
+    elif action == "test-convolution-ir-opus":
+        browser_test(convolution_ir_opus_only=True)
     elif action == "test-mutant-filter":
         browser_test(mutant_filter_only=True)
     elif action == "test-step-tremolo":

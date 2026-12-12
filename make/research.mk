@@ -25,6 +25,13 @@ apply-prime-looper-speed-quantization-ledger:
 research-verify:
 	$(PYTHON) scripts/validate_research_state.py
 
+.PHONY: plan-convolution-ir-opus-checkpoint apply-convolution-ir-opus-checkpoint
+plan-convolution-ir-opus-checkpoint:
+	$(PYTHON) scripts/record_convolution_ir_opus_checkpoint.py plan
+
+apply-convolution-ir-opus-checkpoint:
+	$(PYTHON) scripts/record_convolution_ir_opus_checkpoint.py apply
+
 .PHONY: plan-six-model-source-reconciliation apply-six-model-source-reconciliation
 plan-six-model-source-reconciliation:
 	$(PYTHON) scripts/record_six_model_source_reconciliation.py plan

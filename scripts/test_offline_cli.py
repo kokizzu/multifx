@@ -248,7 +248,23 @@ def check_convolution_reverb(executable: Path) -> None:
             raise AssertionError("AIFF IRs above the explicit 10-second bound must be rejected")
         if "10-second import limit" not in oversized_result.stderr:
             raise AssertionError(f"Unexpected oversized AIFF rejection: {oversized_result.stderr}")
-    print("Convolution Reverb CLI passed: 3-channel WAV and 8-channel uncompressed AIFF select the first two stereo channels; AIFF-C and over-10-second AIFF are rejected")
+        opus_ir = (Path(__file__).resolve().parents[1] / "testdata" /
+                   "convolution_ir_opus" / "mono-pulse.opus")
+        if not opus_ir.is_file():
+            raise AssertionError(f"Missing committed Ogg Opus regression fixture: {opus_ir}")
+        opus_result = subprocess.run(
+            [
+                str(executable), "render", str(stereo_source), str(root / "opus-output.wav"),
+                "--convolution-ir", str(opus_ir),
+            ],
+            capture_output=True,
+            text=True,
+        )
+        if opus_result.returncode == 0:
+            raise AssertionError("Native/offline Convolution Reverb must not claim Ogg Opus support.")
+        if "currently browser-only" not in opus_result.stderr:
+            raise AssertionError(f"Unexpected native Ogg Opus rejection: {opus_result.stderr}")
+    print("Convolution Reverb CLI passed: 3-channel WAV and 8-channel uncompressed AIFF select the first two stereo channels; AIFF-C, over-10-second AIFF, and native Ogg Opus are rejected explicitly")
 
 
 def check_room_reverb(executable: Path) -> None:

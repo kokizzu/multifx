@@ -1,4 +1,5 @@
 import { decodeAiff, decodePcmWave, decodeCabinetIrWave } from "./wav_decoder.js";
+import { inspectOggOpusIR, OGG_OPUS_IR_LIMITS } from "./ogg_opus.js";
 import { runMuffFuzzBrowserSmokeTest as runMuffFuzzBrowserSmokeTestModule } from "./muff_fuzz_smoke.js";
 
 const effectDescriptorManifestPromise = fetch("/web/effect-descriptors.json", { cache: "no-cache" })
@@ -10722,6 +10723,12 @@ async function loadConvolutionIRFile(file) {
   if (!file) return;
   stopSource(true);
   try {
+    const header = new DataView(await file.slice(0, 12).arrayBuffer());
+    const isOggHeader = header.byteLength >= 4 &&
+      header.getUint32(0, false) === 0x4f676753;
+    if (isOggHeader && file.size > OGG_OPUS_IR_LIMITS.maxBytes) {
+      throw new Error(`Ogg Opus IR file exceeds the ${OGG_OPUS_IR_LIMITS.maxBytes}-byte import bound.`);
+    }
     const context = await getAudioContext();
     const bytes = await file.arrayBuffer();
     const signature = new DataView(bytes);
@@ -10731,6 +10738,8 @@ async function loadConvolutionIRFile(file) {
     const formType = signature.byteLength >= 12
       ? signature.getUint32(8, false)
       : 0;
+    const isOgg = signature.byteLength >= 4 &&
+      signature.getUint32(0, false) === 0x4f676753;
     const decodeOptions = {
       maxSourceChannels: 8,
       maxOutputChannels: 2,
@@ -10753,10 +10762,29 @@ async function loadConvolutionIRFile(file) {
       if (!decodedIR) {
         decodedIR = { audio: await context.decodeAudioData(bytes) };
       }
+    } else if (isOgg) {
+      const opusInfo = inspectOggOpusIR(new Uint8Array(bytes));
+      const estimatedTargetFrames = Math.ceil(opusInfo.durationSeconds * context.sampleRate);
+      if (estimatedTargetFrames > MAX_CONVOLUTION_IR_FRAMES) {
+        throw new Error(`Convolution IR is expected to decode to ${estimatedTargetFrames} target-rate frames; this project accepts at most ${MAX_CONVOLUTION_IR_FRAMES}.`);
+      }
+      let audio;
+      try {
+        audio = await context.decodeAudioData(bytes.slice(0));
+      } catch {
+        throw new Error("This browser could not decode the validated Ogg Opus IR; choose WAV/AIF or use a browser with Ogg Opus decoding.");
+      }
+      if (audio.numberOfChannels !== opusInfo.sourceChannels) {
+        throw new Error(`Browser Opus decoder returned ${audio.numberOfChannels} channels for a ${opusInfo.sourceChannels}-channel source; channel selection would be ambiguous.`);
+      }
+      if (audio.duration > 10.01) {
+        throw new Error("Decoded Ogg Opus IR exceeds the 10-second import limit.");
+      }
+      decodedIR = { audio, sourceChannels: opusInfo.sourceChannels };
     } else {
-      throw new Error("Convolution IR must be supported WAV or uncompressed AIFF/AIF.");
+      throw new Error("Convolution IR must be supported WAV, uncompressed AIFF/AIF, or Ogg Opus.");
     }
-    const audio = decodedIR.audio;
+    let audio = decodedIR.audio;
     const sourceChannels = decodedIR.sourceChannels ?? audio.numberOfChannels;
     if (sourceChannels < 1 || sourceChannels > 8) {
       throw new Error(`Convolution IR supports one to eight source channels; this file has ${sourceChannels}.`);
@@ -42582,6 +42610,159 @@ async function runBrowserSelfTest() {
     ]);
       const convolutionIrSelftest =
         new URLSearchParams(location.search).get("selftest");
+      if (convolutionIrSelftest === "convolution-ir-opus") {
+        const fetchFixture = async (path) => {
+          const response = await fetch(path);
+          if (!response.ok) throw new Error(`Browser Opus fixture was not served: ${path}`);
+          return new Uint8Array(await response.arrayBuffer());
+        };
+        const [monoOpusBytes, sixChannelOpusBytes, eightChannelOpusBytes,
+          oversizedOpusBytes] = await Promise.all([
+          fetchFixture("/__test_convolution_ir_opus_mono.opus"),
+          fetchFixture("/__test_convolution_ir_opus_6ch.opus"),
+          fetchFixture("/__test_convolution_ir_opus_8ch.opus"),
+          fetchFixture("/__test_convolution_ir_opus_over_limit.opus"),
+        ]);
+        const monoInfo = inspectOggOpusIR(monoOpusBytes);
+        const sixChannelInfo = inspectOggOpusIR(sixChannelOpusBytes);
+        const eightChannelInfo = inspectOggOpusIR(eightChannelOpusBytes);
+        const audioContext = await getAudioContext();
+        if (monoInfo.sourceChannels !== 1 || monoInfo.framesAt48000Hz > 24000 ||
+            sixChannelInfo.sourceChannels !== 6 || sixChannelInfo.mappingFamily !== 1 ||
+            sixChannelInfo.framesAt48000Hz > 24000 ||
+            eightChannelInfo.sourceChannels !== 8 || eightChannelInfo.mappingFamily !== 1 ||
+            eightChannelInfo.framesAt48000Hz > 24000) {
+          throw new Error("Ogg Opus preflight did not report the bounded fixture channel or duration metadata.");
+        }
+        const verifyMultichannelOpus = async (bytes, expectedChannels, name) => {
+          const decodedSource = await audioContext.decodeAudioData(bytes.buffer.slice(
+            bytes.byteOffset, bytes.byteOffset + bytes.byteLength,
+          ));
+          if (decodedSource.numberOfChannels !== expectedChannels) {
+            throw new Error(`Browser decoded ${decodedSource.numberOfChannels} channels from the ${expectedChannels}-channel Ogg Opus fixture.`);
+          }
+          await loadConvolutionIRFile(new File(
+            [bytes], `browser-convolution-ir-${name}.opus`, { type: "audio/ogg" },
+          ));
+          const loaded = decodedConvolutionIR;
+          if (!loaded || loaded.sourceChannels !== expectedChannels ||
+              loaded.audio.numberOfChannels !== 2 ||
+              !convolutionIrStatus.textContent.includes(`2 ch used of ${expectedChannels}`)) {
+            throw new Error(`The C-Verb Opus picker must select the first two of ${expectedChannels} source channels.`);
+          }
+          for (let channel = 0; channel < 2; channel += 1) {
+            const selected = loaded.audio.getChannelData(channel);
+            const decoded = decodedSource.getChannelData(channel);
+            if (selected.length !== decoded.length ||
+                selected.some((sample, frame) => sample !== decoded[frame])) {
+              throw new Error(`The C-Verb Opus importer changed source channel ${channel} while selecting the first two channels.`);
+            }
+          }
+          return { decodedSource, loaded };
+        };
+        const sixChannelResult = await verifyMultichannelOpus(
+          sixChannelOpusBytes, 6, "6ch",
+        );
+        const eightChannelResult = await verifyMultichannelOpus(
+          eightChannelOpusBytes, 8, "8ch",
+        );
+        const decodedSixChannelSource = sixChannelResult.decodedSource;
+        const decodedEightChannelSource = eightChannelResult.decodedSource;
+        await loadConvolutionIRFile(new File(
+          [monoOpusBytes], "browser-convolution-ir-mono.opus", { type: "audio/ogg" },
+        ));
+        if (!decodedConvolutionIR || decodedConvolutionIR.sourceChannels !== 1 ||
+            decodedConvolutionIR.audio.numberOfChannels !== 1) {
+          throw new Error("The C-Verb Opus picker must preserve a mono source as mono.");
+        }
+        let oversizedRejected = false;
+        try {
+          inspectOggOpusIR(oversizedOpusBytes);
+        } catch (error) {
+          oversizedRejected = String(error).includes("at most 10 seconds");
+        }
+        if (!oversizedRejected) {
+          throw new Error("Ogg Opus IRs longer than 10 seconds must be rejected before browser decoding.");
+        }
+        let truncatedRejected = false;
+        try {
+          inspectOggOpusIR(sixChannelOpusBytes.subarray(0, sixChannelOpusBytes.length - 1));
+        } catch (error) {
+          truncatedRejected = String(error).includes("truncated") || String(error).includes("checksum");
+        }
+        if (!truncatedRejected) throw new Error("Truncated Ogg Opus pages must be rejected before decoding.");
+        let chainedRejected = false;
+        const chainedBytes = new Uint8Array(sixChannelOpusBytes.length + monoOpusBytes.length);
+        chainedBytes.set(sixChannelOpusBytes);
+        chainedBytes.set(monoOpusBytes, sixChannelOpusBytes.length);
+        try {
+          inspectOggOpusIR(chainedBytes);
+        } catch (error) {
+          chainedRejected = String(error).includes("Chained or trailing Ogg streams");
+        }
+        if (!chainedRejected) throw new Error("Chained Ogg Opus streams must be rejected before decoding.");
+        let checksumRejected = false;
+        const corruptBytes = sixChannelOpusBytes.slice();
+        corruptBytes[corruptBytes.length - 1] ^= 0x01;
+        try {
+          inspectOggOpusIR(corruptBytes);
+        } catch (error) {
+          checksumRejected = String(error).includes("checksum");
+        }
+        if (!checksumRejected) throw new Error("Corrupt Ogg Opus page checksums must be rejected before decoding.");
+        let oversizedFileRead = false;
+        let oversizedFileRejected = false;
+        const oversizedFile = {
+          name: "oversized-browser-ir.opus",
+          size: OGG_OPUS_IR_LIMITS.maxBytes + 1,
+          slice(start, end) {
+            if (start !== 0 || end !== 12) {
+              throw new Error("The oversized-file check must read only the 12-byte header.");
+            }
+            return new Blob([new Uint8Array([0x4f, 0x67, 0x67, 0x53])]);
+          },
+          async arrayBuffer() {
+            oversizedFileRead = true;
+            return new ArrayBuffer(0);
+          },
+        };
+        try {
+          await loadConvolutionIRFile(oversizedFile);
+        } catch (error) {
+          oversizedFileRejected = String(error).includes("byte import bound");
+        }
+        if (!oversizedFileRejected || oversizedFileRead) {
+          throw new Error("Oversized Ogg Opus files must be rejected before reading the full file.");
+        }
+        let sizeRejected = false;
+        try {
+          inspectOggOpusIR(new Uint8Array(OGG_OPUS_IR_LIMITS.maxBytes + 1));
+        } catch (error) {
+          sizeRejected = String(error).includes("byte import bound");
+        }
+        if (!sizeRejected) throw new Error("Ogg Opus IR files beyond the import byte bound must be rejected.");
+        testResult.dataset.status = "passed";
+        testResult.textContent = JSON.stringify({
+          result: "passed",
+          browser: navigator.userAgent,
+          monoDurationSeconds: monoInfo.durationSeconds,
+          sixChannelDurationSeconds: sixChannelInfo.durationSeconds,
+          eightChannelDurationSeconds: eightChannelInfo.durationSeconds,
+          sourceChannelCasesVerified: [1, sixChannelResult.loaded.sourceChannels,
+            eightChannelResult.loaded.sourceChannels],
+          channelsUsedForStereoConvolution: 2,
+          decodedSixChannelFrames: decodedSixChannelSource.length,
+          decodedSixChannelPCMBytes: decodedSixChannelSource.length *
+            decodedSixChannelSource.numberOfChannels * Float32Array.BYTES_PER_ELEMENT,
+          decodedEightChannelPCMBytes: decodedEightChannelSource.length *
+            decodedEightChannelSource.numberOfChannels * Float32Array.BYTES_PER_ELEMENT,
+          malformedTruncatedChainedChecksumAndOversizedInputsRejectedBeforeDecode: true,
+          oversizedOpusRejectedBeforeFullFileRead: true,
+          report: convolutionIrStatus.textContent,
+        });
+        document.title = "PASS · C-Verb Ogg Opus browser test";
+        return;
+      }
       const convolutionIrMultichannelSelftest =
         convolutionIrSelftest === "convolution-ir-multichannel" ||
         convolutionIrSelftest === "convolution-ir-aiff";

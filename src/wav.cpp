@@ -396,8 +396,9 @@ AudioBuffer read_convolution_ir(const std::filesystem::path& path) {
         throw std::runtime_error("Compressed AIFF-C is not supported for convolution IRs: " +
                                  path.string());
     }
-    throw std::runtime_error("Convolution IR must be WAV or uncompressed AIFF/AIF: " +
-                             path.string());
+    throw std::runtime_error(
+        "Convolution IR must be WAV or uncompressed AIFF/AIF; Ogg Opus import is "
+        "currently browser-only: " + path.string());
 }
 
 void write_wav_float32(const std::filesystem::path& path, const AudioBuffer& audio) {
