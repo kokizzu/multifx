@@ -11702,9 +11702,9 @@
     "Do not download test audio; use the existing local prerecorded guitar DI fixture."
   ],
   "capability_audit_cursor": {
-    "task": "Flagship effects implementation and capability audit",
+    "task": "Fractal FM9 Standard Delay 16-second ceiling — manual follow-up only",
     "next_device": "Fractal FM9 Mark II Turbo",
-    "next_feature": "Implement a project-authored maximum delay of 16,000 ms on existing Standard Delay ID 21, retaining its 350 ms default and picker membership. Measure ring memory, callback-budget CPU share, latency, and allocations at the current and extended capacities; verify native, prerecorded-guitar browser/WASM, and Windows paths.",
-    "qualification": "The November 2026 Blocks Guide gives a general FM9-family Delay-block maximum of 16 seconds; exact Mark II Turbo applicability and installed firmware remain unknown, and the limit is not established for every Delay algorithm. Treat the project extension as project-authored, not vendor settings, DSP, or sound parity. Preserve the independent expression-volume, footswitch-display, general-research, and manual-check queues."
+    "next_feature": "Manual-only follow-up for the already published project-authored Standard Delay ID 21 extension: verify exact Mark II Turbo and installed-firmware applicability, human listening/physical Fractal comparison, physical Windows output, and sustained Android/Linux/Windows target-device timing. Do not repeat the 16,000 ms implementation.",
+    "qualification": "Implementation commit ecf6ae77ef9f3c63ad38b3cdb2d0461e270447f3 is published and verified. The November 2026 Blocks Guide documents a general FM9-family Delay-block ceiling of 16 seconds, not exact Mark II Turbo applicability or installed firmware. Native, browser/WASM, Windows processor, and MinGW automated checks are complete; only listening and hardware/firmware validation remains in this capability cursor. Continue the separate XR1 continuation cursor and preserve all 19 general research items plus the independent expression-volume and footswitch-display queues."
   }
 }

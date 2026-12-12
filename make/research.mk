@@ -158,6 +158,19 @@ plan-standard-delay-range-checkpoint:
 apply-standard-delay-range-checkpoint:
 	$(PYTHON) scripts/record_standard_delay_range_checkpoint.py apply
 
+.PHONY: plan-standard-delay-cursor-checkpoint apply-standard-delay-cursor-checkpoint verify-standard-delay-cursor-checkpoint test-standard-delay-cursor-checkpoint
+plan-standard-delay-cursor-checkpoint:
+	$(PYTHON) scripts/record_standard_delay_cursor_checkpoint.py plan
+
+apply-standard-delay-cursor-checkpoint:
+	$(PYTHON) scripts/record_standard_delay_cursor_checkpoint.py apply
+
+verify-standard-delay-cursor-checkpoint:
+	$(PYTHON) scripts/record_standard_delay_cursor_checkpoint.py verify
+
+test-standard-delay-cursor-checkpoint:
+	$(PYTHON) scripts/test_standard_delay_cursor_checkpoint.py
+
 .PHONY: plan-fractal-tzf-square-lfo-checkpoint apply-fractal-tzf-square-lfo-checkpoint
 plan-fractal-tzf-square-lfo-checkpoint:
 	$(PYTHON) scripts/record_fractal_tzf_square_lfo_checkpoint.py plan
