@@ -4910,3 +4910,49 @@ full `make -s test` run passed 179/180 CTests; an existing unrelated Poly Sustai
 deadline benchmark recorded one miss under shared-host load. A subsequent
 isolated `make -s test-windows-host` passed all 7/7 tests, including that
 benchmark. No source change was made to that unrelated timing test.
+
+## XR1-inspired Phrase Looper Doubler Level — 2026-12-13
+
+The official [XR1 User Manual V1.1.0 Looper page](https://wiki.xrecer.com/docs/looper/index.html) lists Doubler
+Level at −50 to 0 dB and says a −5 dB value lowers earlier layers by 5 dB on
+each new layer. The manual revision is dated November 2026; it is not evidence
+of installed firmware. It does not specify the control default, per-sample
+formula, live-monitor effect, or availability on Simple Looper.
+
+TabletFX adds this as a project-authored control to its existing Phrase Looper
+ID 60, with a 0 dB neutral default. Each overdub scales the currently stored
+mix by `10^(dB/20)` before adding the new input at the configured Overdub Input
+level. The live monitor path is unchanged. No picker row or active effect count
+is added, and no XR1 UI, firmware, DSP, setting, or sound parity is claimed.
+
+`make -s test-phrase-looper` passes the native looper/slot tests for the neutral
+default, dB conversion/clamping, repeated overdubs, unchanged live monitor,
+undo restoration, fixed storage, finite output, and zero processing
+allocations. The focused browser/WASM Play test passes in HeadlessChrome 151
+with the prerecorded Guitar-TECHS DI. At −50 dB it reports 0.061571 RMS before
+and 0.062902 after a complete overdub (ratio 1.021624); the tolerated ratio
+checks that the fresh pass remains audible while prior audio is strongly
+attenuated. Current browser looper state is 3,072,240 B.
+
+`make -s test-windows-phrase-looper` passes the portable WASAPI route, dB
+configuration bounds, −6.0206 dB stored-sample comparison, and zero callback
+allocations. `make -s windows-cross-build` passes the MinGW build, including the
+Windows host. Physical Windows endpoint playback remains untested.
+
+The `make -s bench-phrase-looper` paired run used an AMD Ryzen 9 5950X Linux
+Release build, 48 kHz stereo, 128-frame callbacks, a 2.666667 ms deadline, 256
+warm-up and 30,000 measured callbacks per profile. At neutral 0 dB, p50/p95/
+p99/p99.9/max callback-budget use was
+0.073125/0.080625/0.094500/0.391500/1.492538%; at −5 dB it was
+0.072750/0.079875/0.094125/0.385912/1.528163%. The p95 difference was −0.000750
+percentage points, within measurement noise; both profiles use the new code
+path, so this comparison does not isolate the change against a pre-feature
+binary. Both had zero deadline misses. Maximum-capacity native/browser state is
+3,072,320/3,072,240 B, +8 B per object versus before this control; the two
+sample buffers remain 3,072,000 B. The control adds no sample buffer, fixed
+latency, or callback allocation. These are desktop-host process measurements,
+not target-device CPU guarantees.
+
+Human listening, physical XR1 comparison, installed firmware and Simple Looper
+applicability, physical Windows endpoint playback, and sustained Android/Linux/
+Windows device timing remain manual checks.

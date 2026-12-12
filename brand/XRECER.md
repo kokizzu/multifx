@@ -147,6 +147,24 @@ budget on the desktop test host. Details and run-to-run variance are in
 [LATENCY_AND_QUALITY.md](../LATENCY_AND_QUALITY.md). This does not claim XR1
 defaults, overdub semantics, DSP, latency, or sound parity.
 
+The same existing Phrase Looper now exposes a project-authored **Doubler
+Level** control at −50…0 dB, defaulting to 0 dB. On each overdub, it scales the
+stored loop mix by `10^(dB/20)` before adding the new input at the existing
+Overdub Input setting. Live overdub monitoring is unchanged. This implements
+the manual's example (at −5 dB, each new layer lowers earlier layers by 5 dB),
+but the manual does not specify the project's exact formula, default,
+monitoring behavior, installed firmware, or Simple Looper applicability. It is
+not a claim of XR1 UI, firmware, DSP, or sound parity.
+
+The control adds 8 B to the existing maximum-capacity state (3,072,320 B
+native / 3,072,240 B browser/WASM); the two loop sample buffers remain
+3,072,000 B. It adds no sample storage, processing allocation, or fixed
+latency. On the AMD Ryzen 9 5950X Release host, the 48 kHz stereo/128-frame
+overdub profile measured 0.080625% p95 and 1.492538% maximum callback-budget
+use at 0 dB, and 0.079875% p95 / 1.528163% maximum at −5 dB. The paired p95
+difference is within timing noise; the benchmark does not isolate a pre-feature
+baseline. Full conditions are in [LATENCY_AND_QUALITY.md](../LATENCY_AND_QUALITY.md).
+
 The accessible XR1 FAQ says the Looper supports overdubbing and has a Quantize
 setting that aligns recording start and end to the selected beat. It allows up
 to four minutes per loop and saving up to eight Loop Files. A preset can contain
