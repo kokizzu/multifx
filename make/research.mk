@@ -487,3 +487,13 @@ apply-stadium-fast-hard-gate-sidechain-ledger:
 
 verify-stadium-fast-hard-gate-sidechain-ledger:
 	$(PYTHON) scripts/record_stadium_fast_hard_gate_sidechain_checkpoint.py verify
+
+.PHONY: plan-stadium-noise-gate-sidechain-ledger apply-stadium-noise-gate-sidechain-ledger verify-stadium-noise-gate-sidechain-ledger
+plan-stadium-noise-gate-sidechain-ledger:
+	$(PYTHON) scripts/record_stadium_noise_gate_sidechain_checkpoint.py plan
+
+apply-stadium-noise-gate-sidechain-ledger:
+	$(PYTHON) scripts/record_stadium_noise_gate_sidechain_checkpoint.py apply
+
+verify-stadium-noise-gate-sidechain-ledger:
+	$(PYTHON) scripts/record_stadium_noise_gate_sidechain_checkpoint.py verify
