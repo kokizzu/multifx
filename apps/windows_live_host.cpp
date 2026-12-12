@@ -94,6 +94,7 @@ void print_usage(const char* executable) {
                  " [--room-reverb-diffuse-percent 0..90]"
                  " [--room-reverb-dispersion on|off]"
                  " [--hall-reverb-diffuse-percent 0..90]"
+                 " [--spring-reverb-wet-tone-db -12..12]"
                  " [--room-reverb-low-eq-db -12..12]"
                  " [--room-reverb-high-eq-db -12..12]"
                  " [--multi-delay-high-cut-slope-db-oct 6|12|18|24|30|36]"
@@ -407,7 +408,8 @@ int main(int argc, char** argv) {
                                         options.chorus,
                                         options.standard_delay,
                                         options.hall_reverb,
-                                        options.prime_bbd_delay);
+                                        options.prime_bbd_delay,
+                                        options.spring_reverb);
     if (!processor.supported()) {
         std::cerr << "Could not prepare effect ID: "
                   << wasapi_live_effect_id(options.selected_effect) << '\n';

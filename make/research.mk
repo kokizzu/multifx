@@ -457,3 +457,23 @@ plan-fractal-lfo1-sync-checkpoint:
 
 apply-fractal-lfo1-sync-checkpoint:
 	$(PYTHON) scripts/record_fractal_lfo1_sync_checkpoint.py apply
+
+.PHONY: plan-fender-spring-wet-tone-docs apply-fender-spring-wet-tone-docs verify-fender-spring-wet-tone-docs
+plan-fender-spring-wet-tone-docs:
+	$(PYTHON) scripts/record_fender_spring_wet_tone_checkpoint.py docs-plan
+
+apply-fender-spring-wet-tone-docs:
+	$(PYTHON) scripts/record_fender_spring_wet_tone_checkpoint.py docs-apply
+
+verify-fender-spring-wet-tone-docs:
+	$(PYTHON) scripts/record_fender_spring_wet_tone_checkpoint.py docs-verify
+
+.PHONY: plan-fender-spring-wet-tone-ledger apply-fender-spring-wet-tone-ledger verify-fender-spring-wet-tone-ledger
+plan-fender-spring-wet-tone-ledger:
+	$(PYTHON) scripts/record_fender_spring_wet_tone_checkpoint.py ledger-plan
+
+apply-fender-spring-wet-tone-ledger:
+	$(PYTHON) scripts/record_fender_spring_wet_tone_checkpoint.py ledger-apply
+
+verify-fender-spring-wet-tone-ledger:
+	$(PYTHON) scripts/record_fender_spring_wet_tone_checkpoint.py ledger-verify

@@ -1024,6 +1024,52 @@ bool test_live_host_option_parser() {
                     plate_tone_bad_high, options, error),
                 "reject Plate Reverb High Tone above +12 dB")) return false;
 
+    constexpr std::array<std::string_view, 2U> spring_reverb_default_args{
+        "--effect", "spring-reverb"};
+    constexpr std::array<std::string_view, 4U> spring_reverb_tone_bounds{
+        "--effect", "spring-reverb", "--spring-reverb-wet-tone-db", "-12"};
+    constexpr std::array<std::string_view, 4U> spring_reverb_tone_maximum{
+        "--effect", "spring-reverb", "--spring-reverb-wet-tone-db", "12"};
+    WasapiLiveHostOptions spring_default_options;
+    WasapiLiveHostOptions spring_minimum_options;
+    WasapiLiveHostOptions spring_maximum_options;
+    if (!expect(parse_wasapi_live_host_options(
+                    spring_reverb_default_args, spring_default_options, error) &&
+                    parse_wasapi_live_host_options(
+                        spring_reverb_tone_bounds, spring_minimum_options, error) &&
+                    parse_wasapi_live_host_options(
+                        spring_reverb_tone_maximum, spring_maximum_options, error) &&
+                    spring_default_options.selected_effect ==
+                        WasapiLiveEffectId::spring_reverb &&
+                    spring_default_options.spring_reverb.wet_tone_db == 0.0F &&
+                    spring_minimum_options.spring_reverb.wet_tone_db == -12.0F &&
+                    spring_maximum_options.spring_reverb.wet_tone_db == 12.0F,
+                "parse Spring Reverb wet Tone default and inclusive bounds")) return false;
+
+    constexpr std::array<std::string_view, 2U> spring_reverb_tone_without_effect{
+        "--spring-reverb-wet-tone-db", "3"};
+    constexpr std::array<std::string_view, 4U> spring_reverb_tone_wrong_effect{
+        "--effect", "hall-reverb", "--spring-reverb-wet-tone-db", "3"};
+    constexpr std::array<std::string_view, 4U> spring_reverb_tone_too_low{
+        "--effect", "spring-reverb", "--spring-reverb-wet-tone-db", "-12.1"};
+    constexpr std::array<std::string_view, 4U> spring_reverb_tone_too_high{
+        "--effect", "spring-reverb", "--spring-reverb-wet-tone-db", "12.1"};
+    constexpr std::array<std::string_view, 4U> spring_reverb_tone_non_finite{
+        "--effect", "spring-reverb", "--spring-reverb-wet-tone-db", "nan"};
+    if (!expect(!parse_wasapi_live_host_options(
+                    spring_reverb_tone_without_effect, options, error) &&
+                    error.find("require --effect spring-reverb") !=
+                        std::string::npos &&
+                    !parse_wasapi_live_host_options(
+                        spring_reverb_tone_wrong_effect, options, error) &&
+                    !parse_wasapi_live_host_options(
+                        spring_reverb_tone_too_low, options, error) &&
+                    !parse_wasapi_live_host_options(
+                        spring_reverb_tone_too_high, options, error) &&
+                    !parse_wasapi_live_host_options(
+                        spring_reverb_tone_non_finite, options, error),
+                "reject Spring Reverb wet Tone without matching effect or valid finite bounds")) return false;
+
     constexpr std::array<std::string_view, 4U> room_reverb_diffuse_max{
         "--effect", "room-reverb",
         "--room-reverb-diffuse-percent", "90"};
@@ -2330,6 +2376,117 @@ bool test_hall_reverb_live_callback() {
                       default_identity_difference == 0.0 &&
                       allocations_before == allocations_after,
                   "Windows live Hall Reverb parses Diffuse, preserves its 72% default, changes the wet response, and allocates nothing in callbacks");
+}
+
+bool test_spring_reverb_live_wet_tone_callback() {
+    using tabletfx::audio::WasapiLiveEffectId;
+    using tabletfx::audio::WasapiLiveEffectProcessor;
+    using tabletfx::audio::WasapiLiveHostOptions;
+    using tabletfx::audio::WasapiRuntimeInfo;
+
+    constexpr WasapiRuntimeInfo runtime{48000U, 128U, 2U, 2U};
+    WasapiLiveHostOptions defaults;
+    defaults.selected_effect = WasapiLiveEffectId::spring_reverb;
+    defaults.spring_reverb.mix = 1.0F;
+    WasapiLiveHostOptions neutral = defaults;
+    WasapiLiveHostOptions dark = defaults;
+    WasapiLiveHostOptions bright = defaults;
+    neutral.spring_reverb.wet_tone_db = 0.0F;
+    dark.spring_reverb.wet_tone_db = -12.0F;
+    bright.spring_reverb.wet_tone_db = 12.0F;
+
+    const auto prepare = [&](const WasapiLiveHostOptions& options) {
+        auto processor = std::make_unique<WasapiLiveEffectProcessor>(
+            options.selected_effect, options.mono_guitar_synth,
+            options.guitar_graphic_eq, options.greer_lightspeed,
+            options.gate_expander, options.adaptive_noise_reducer,
+            options.fractal_chromatic_pitch,
+            options.five_band_parametric_eq,
+            options.manual_thru_zero_flanger, options.prime_drum_machine,
+            options.plate_reverb, options.four_band_resonator,
+            options.multi_delay, options.room_reverb, options.plex_delay,
+            options.four_band_resonator_enabled, options.rhythm_tap_delay,
+            options.chorus, options.standard_delay, options.hall_reverb,
+            options.prime_bbd_delay, options.spring_reverb);
+        if (!processor->supported() ||
+            !processor->configure_global_output_eq(options.output_eq) ||
+            !processor->configure_runtime(runtime)) {
+            return std::unique_ptr<WasapiLiveEffectProcessor>{};
+        }
+        return processor;
+    };
+    auto default_spring = prepare(defaults);
+    auto neutral_spring = prepare(neutral);
+    auto dark_spring = prepare(dark);
+    auto bright_spring = prepare(bright);
+    if (!expect(default_spring && neutral_spring && dark_spring && bright_spring &&
+                    default_spring->spring_reverb_memory_bytes() > 0U,
+                "prepare Windows Spring Reverb tone variants")) {
+        return false;
+    }
+
+    std::array<float, 256U> input{};
+    std::array<float, 256U> default_output{};
+    std::array<float, 256U> neutral_output{};
+    std::array<float, 256U> dark_output{};
+    std::array<float, 256U> bright_output{};
+    double neutral_difference_energy = 0.0;
+    double tone_difference_energy = 0.0;
+    constexpr std::size_t callback_count = 192U;
+    const std::size_t allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    for (std::size_t callback = 0U; callback < callback_count; ++callback) {
+        for (std::size_t frame = 0U; frame < 128U; ++frame) {
+            const std::size_t absolute_frame = callback * 128U + frame;
+            const float phase = 6.28318530717958647692F *
+                static_cast<float>(absolute_frame) / 48000.0F;
+            const float sample = 0.22F * std::sin(phase * 110.0F) +
+                                 0.12F * std::sin(phase * 880.0F) +
+                                 0.08F * std::sin(phase * 4400.0F) +
+                                 0.08F * std::sin(phase * 7000.0F);
+            input[frame * 2U] = sample;
+            input[frame * 2U + 1U] = sample;
+        }
+        WasapiLiveEffectProcessor::process_callback(
+            default_spring.get(), input.data(), 2U, default_output.data(), 2U, 128U);
+        WasapiLiveEffectProcessor::process_callback(
+            neutral_spring.get(), input.data(), 2U, neutral_output.data(), 2U, 128U);
+        WasapiLiveEffectProcessor::process_callback(
+            dark_spring.get(), input.data(), 2U, dark_output.data(), 2U, 128U);
+        WasapiLiveEffectProcessor::process_callback(
+            bright_spring.get(), input.data(), 2U, bright_output.data(), 2U, 128U);
+        for (std::size_t sample = 0U; sample < default_output.size(); ++sample) {
+            if (!std::isfinite(default_output[sample]) ||
+                !std::isfinite(neutral_output[sample]) ||
+                !std::isfinite(dark_output[sample]) ||
+                !std::isfinite(bright_output[sample])) {
+                return expect(false,
+                              "Spring Reverb WASAPI output remains finite");
+            }
+            if (callback >= 24U) {
+                const double neutral_delta =
+                    static_cast<double>(neutral_output[sample]) -
+                    default_output[sample];
+                const double tone_delta =
+                    static_cast<double>(bright_output[sample]) -
+                    dark_output[sample];
+                neutral_difference_energy += neutral_delta * neutral_delta;
+                tone_difference_energy += tone_delta * tone_delta;
+            }
+        }
+    }
+    const std::size_t allocations_after =
+        allocation_count.load(std::memory_order_relaxed);
+    return expect(default_spring->ready() && neutral_spring->ready() &&
+                      dark_spring->ready() && bright_spring->ready() &&
+                      !default_spring->callback_failed() &&
+                      !neutral_spring->callback_failed() &&
+                      !dark_spring->callback_failed() &&
+                      !bright_spring->callback_failed() &&
+                      neutral_difference_energy == 0.0 &&
+                      tone_difference_energy > 1.0e-5 &&
+                      allocations_before == allocations_after,
+                  "Windows live Spring Reverb preserves the neutral default, changes wet tone, reports memory, and allocates nothing in callbacks");
 }
 
 bool test_four_band_resonator_mix_page_live_callback() {
@@ -6862,6 +7019,10 @@ int main(int argc, char** argv) {
                     selected == WasapiLiveEffectId::hall_reverb &&
                     wasapi_live_effect_id(selected) == "hall-reverb",
                 "stable project-authored Hall Reverb ID")) return 1;
+    if (!expect(parse_wasapi_live_effect_id("spring-reverb", selected) &&
+                    selected == WasapiLiveEffectId::spring_reverb &&
+                    wasapi_live_effect_id(selected) == "spring-reverb",
+                "stable project-authored Spring Reverb ID")) return 1;
     if (!expect(parse_wasapi_live_effect_id("plex-delay", selected) &&
                     selected == WasapiLiveEffectId::plex_delay &&
                     wasapi_live_effect_id(selected) == "plex-delay",
@@ -8182,6 +8343,7 @@ int main(int argc, char** argv) {
     if (!test_plex_delay_live_callback()) return 1;
     if (!test_room_reverb_live_callback()) return 1;
     if (!test_hall_reverb_live_callback()) return 1;
+    if (!test_spring_reverb_live_wet_tone_callback()) return 1;
     if (!test_plate_reverb_live_callback()) return 1;
     if (!test_four_band_resonator_mix_page_live_callback()) return 1;
     if (!test_mono_guitar_synth_callback()) return 1;

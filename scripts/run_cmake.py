@@ -769,6 +769,7 @@ def main() -> None:
             "bench-spectral-reverb",
             "bench-chamber-reverb",
             "bench-plate-reverb",
+            "bench-spring-reverb-wet-tone",
             "bench-celestial-reverb",
             "bench-room-reverb-freeze",
             "bench-hall-reverb-diffuse",
@@ -1086,6 +1087,8 @@ def main() -> None:
         bench_chamber_reverb(cmake)
     elif action == "bench-plate-reverb":
         bench_plate_reverb(cmake)
+    elif action == "bench-spring-reverb-wet-tone":
+        bench_spring_reverb_wet_tone(cmake)
     elif action == "bench-celestial-reverb":
         bench_celestial_reverb(cmake)
     elif action == "bench-room-reverb-freeze":
@@ -1289,6 +1292,17 @@ def bench_plate_reverb(cmake: str) -> None:
         "tabletfx_plate_reverb_bench.exe"
         if os.name == "nt"
         else "tabletfx_plate_reverb_bench"
+    )
+    run([str(executable)])
+
+
+def bench_spring_reverb_wet_tone(cmake: str) -> None:
+    build(cmake)
+    print(f"CPU: {cpu_name()}")
+    executable = BUILD_DIR / (
+        "tabletfx_spring_reverb_wet_tone_bench.exe"
+        if os.name == "nt"
+        else "tabletfx_spring_reverb_wet_tone_bench"
     )
     run([str(executable)])
 

@@ -18,6 +18,7 @@ constexpr std::array<float, 3> kDispersionB{-0.36F, -0.51F, -0.64F};
 constexpr float kInputDiffuserCoefficient = 0.62F;
 constexpr float kParameterSmoothingMs = 20.0F;
 constexpr float kMaxInternalSample = 64.0F;
+constexpr float kWetTonePivotHz = 6500.0F;
 
 std::size_t samples_for_ms(float sample_rate, float milliseconds) noexcept {
     const double samples = static_cast<double>(sample_rate) *
@@ -53,6 +54,10 @@ SpringReverb::SpringReverb(float sample_rate, std::uint16_t channels,
     if (channels_ != 1 && channels_ != 2) {
         throw std::invalid_argument("spring reverb supports mono or stereo only");
     }
+    const float wet_tone_pivot_hz =
+        std::min(kWetTonePivotHz, sample_rate_ * 0.45F);
+    wet_tone_alpha_ =
+        std::exp(-6.28318530718F * wet_tone_pivot_hz / sample_rate_);
 
     predelay_capacity_ = samples_for_ms(sample_rate_, 80.0F) + 2;
     std::size_t storage_samples = predelay_capacity_ * channels_;
@@ -86,6 +91,7 @@ SpringReverb::SpringReverb(float sample_rate, std::uint16_t channels,
     scattering_ = target_scattering_;
     wet_mix_ = target_wet_mix_;
     wet_level_ = target_wet_level_;
+    wet_tone_high_gain_ = target_wet_tone_high_gain_;
     for (auto& line : springs_) {
         line.feedback = line.feedback_target;
         line.feedback_step = 0.0F;
@@ -106,6 +112,8 @@ void SpringReverb::update_targets() noexcept {
     target_dwell_drive_ = 0.25F + 2.75F * parameters_.dwell;
     target_wet_mix_ = parameters_.mix;
     target_wet_level_ = std::pow(10.0F, parameters_.level_db / 20.0F);
+    target_wet_tone_high_gain_ =
+        std::pow(10.0F, parameters_.wet_tone_db / 20.0F);
     target_series_parallel_mix_ =
         parameters_.tank_topology == SpringTankTopology::SeriesParallel ? 1.0F : 0.0F;
     target_scattering_ = parameters_.scattering;
@@ -140,6 +148,8 @@ void SpringReverb::update_targets() noexcept {
     dwell_step_ = (target_dwell_drive_ - dwell_drive_) / ramp;
     mix_step_ = (target_wet_mix_ - wet_mix_) / ramp;
     level_step_ = (target_wet_level_ - wet_level_) / ramp;
+    wet_tone_high_gain_step_ =
+        (target_wet_tone_high_gain_ - wet_tone_high_gain_) / ramp;
     series_parallel_mix_step_ =
         (target_series_parallel_mix_ - series_parallel_mix_) / ramp;
     scattering_step_ = (target_scattering_ - scattering_) / ramp;
@@ -166,6 +176,8 @@ void SpringReverb::configure(SpringReverbParameters parameters) noexcept {
     parameters.mix = std::clamp(finite_or(parameters.mix, 0.2F), 0.0F, 1.0F);
     parameters.level_db = std::clamp(finite_or(parameters.level_db, 0.0F),
                                       -24.0F, 12.0F);
+    parameters.wet_tone_db = std::clamp(
+        finite_or(parameters.wet_tone_db, 0.0F), -12.0F, 12.0F);
     parameters.spring_count = std::clamp<std::uint8_t>(parameters.spring_count, 1, 3);
     if (parameters.tank_topology != SpringTankTopology::Parallel &&
         parameters.tank_topology != SpringTankTopology::SeriesParallel) {
@@ -184,6 +196,7 @@ void SpringReverb::advance_parameters() noexcept {
     dwell_drive_ += dwell_step_;
     wet_mix_ += mix_step_;
     wet_level_ += level_step_;
+    wet_tone_high_gain_ += wet_tone_high_gain_step_;
     series_parallel_mix_ += series_parallel_mix_step_;
     scattering_ += scattering_step_;
     for (std::size_t index = 0; index < spring_input_weights_.size(); ++index) {
@@ -198,6 +211,7 @@ void SpringReverb::advance_parameters() noexcept {
         dwell_drive_ = target_dwell_drive_;
         wet_mix_ = target_wet_mix_;
         wet_level_ = target_wet_level_;
+        wet_tone_high_gain_ = target_wet_tone_high_gain_;
         series_parallel_mix_ = target_series_parallel_mix_;
         scattering_ = target_scattering_;
         spring_input_weights_ = target_spring_input_weights_;
@@ -277,6 +291,9 @@ void SpringReverb::process_internal(std::span<float> interleaved,
     const std::size_t frames = interleaved.size() / channels_;
     for (std::size_t frame = 0; frame < frames; ++frame) {
         advance_parameters();
+        const bool wet_tone_active =
+            wet_tone_high_gain_ != 1.0F ||
+            target_wet_tone_high_gain_ != 1.0F;
         const std::size_t frame_offset = frame * channels_;
         for (std::uint16_t channel = 0; channel < channels_; ++channel) {
             const std::size_t sample_index = frame_offset + channel;
@@ -323,6 +340,16 @@ void SpringReverb::process_internal(std::span<float> interleaved,
                     wet += spring_output_weights_[index] * line_output[index];
                 }
             }
+            if (wet_tone_active) {
+                float tone_low =
+                    wet_tone_alpha_ * wet_tone_low_state_[channel] +
+                    (1.0F - wet_tone_alpha_) * wet;
+                if (!std::isfinite(tone_low)) tone_low = 0.0F;
+                wet_tone_low_state_[channel] = tone_low;
+                if (wet_tone_high_gain_ != 1.0F) {
+                    wet = tone_low + (wet - tone_low) * wet_tone_high_gain_;
+                }
+            }
             const float output = bypassed
                                      ? passthrough + wet * wet_mix_ * wet_level_
                                      : dry * (1.0F - wet_mix_) +
@@ -352,6 +379,8 @@ void SpringReverb::reset() noexcept {
     scattering_ = target_scattering_;
     wet_mix_ = target_wet_mix_;
     wet_level_ = target_wet_level_;
+    wet_tone_low_state_.fill(0.0F);
+    wet_tone_high_gain_ = target_wet_tone_high_gain_;
     parameter_ramp_remaining_ = 0;
     bypass_cleared_ = true;
 }

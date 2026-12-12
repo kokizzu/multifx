@@ -29,6 +29,7 @@
 #include "tabletfx/effects/hall_reverb.hpp"
 #include "tabletfx/effects/manual_thru_zero_flanger.hpp"
 #include "tabletfx/effects/plate_reverb.hpp"
+#include "tabletfx/effects/spring_reverb.hpp"
 #include "tabletfx/effects/four_band_resonator.hpp"
 #include "tabletfx/effects/multi_delay.hpp"
 #include "tabletfx/effects/plex_delay.hpp"
@@ -81,6 +82,7 @@ enum class WasapiLiveEffectId : std::uint8_t {
     delay,
     step_tremolo,
     hall_reverb,
+    spring_reverb,
     pitch_sequence,
     stereo_harmonic_tremolo,
     mice_distortion,
@@ -179,7 +181,8 @@ public:
         ChorusParameters chorus_config = {},
         WasapiStandardDelayConfig standard_delay_config = {},
         HallReverbParameters hall_reverb_config = {},
-        PrimeBbdDelayParameters prime_bbd_delay_config = {}) noexcept;
+        PrimeBbdDelayParameters prime_bbd_delay_config = {},
+        SpringReverbParameters spring_reverb_config = {}) noexcept;
 
     [[nodiscard]] bool supported() const noexcept { return supported_; }
     [[nodiscard]] bool configure_runtime(
@@ -288,6 +291,7 @@ public:
     [[nodiscard]] std::size_t multi_delay_memory_bytes() const noexcept;
     [[nodiscard]] std::size_t poly_sustain_memory_bytes() const noexcept;
     [[nodiscard]] std::size_t prime_bbd_delay_memory_bytes() const noexcept;
+    [[nodiscard]] std::size_t spring_reverb_memory_bytes() const noexcept;
     [[nodiscard]] std::size_t phrase_looper_memory_bytes() const noexcept;
     [[nodiscard]] std::size_t formant_filter_memory_bytes() const noexcept;
     [[nodiscard]] std::size_t fractal_diatonic_harmonizer_memory_bytes()
@@ -341,6 +345,7 @@ private:
     MultiDelayParameters multi_delay_config_{};
     RoomReverbParameters room_reverb_config_{};
     HallReverbParameters hall_reverb_config_{};
+    SpringReverbParameters spring_reverb_config_{};
     PlexDelayParameters plex_delay_config_{};
     RhythmTapDelayParameters rhythm_tap_delay_config_{};
     ChorusParameters chorus_config_{};
@@ -366,6 +371,7 @@ private:
     std::unique_ptr<MultiDelay> multi_delay_;
     std::unique_ptr<RoomReverb> room_reverb_;
     std::unique_ptr<HallReverb> hall_reverb_;
+    std::unique_ptr<SpringReverb> spring_reverb_;
     std::unique_ptr<PlexDelay> plex_delay_;
     std::unique_ptr<RhythmTapDelay> rhythm_tap_delay_;
     std::unique_ptr<Chorus> chorus_;

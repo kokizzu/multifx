@@ -852,7 +852,7 @@ const DEFAULT_PARAMETERS = {
   roomReverb: [0, 0.8, 10, 6000, 0.2, 0, 0, 0, -36, -96, 3, 0.5, 80, 20, 68, 0, 0, 0, 500, 0.8, 0.8],
   hallReverb: [3.2, 32, 9000, 100, 0.25, 0, 0, 0, 0, 0, -36, 12, 5, 250, 72],
   plateReverb: [1.8, 0, 7500, 0.82, 0.5, 0.2, 0, 0, 0, 0, 0],
-  springReverb: [2.4, 0, 8000, 0.35, 0.2, 0, 0, 3, 0, 0.35],
+  springReverb: [2.4, 0, 8000, 0.35, 0.2, 0, 0, 3, 0, 0.35, 0],
   autoSwell: [-36, 250, 250, 6, 6, 1],
   rotarySpeaker: [6, 0, 120, 1, 0, 0.12, 0, 0.75, 1, 0.55, 0.5, 0.72,
     800, 450, 0, 0, 0.25, 1, 1, 1, 0, 0],
@@ -4397,7 +4397,7 @@ async function runSpringReverbBrowserSmokeTest(reference, captureView, captureBu
     springReverbCount.value, springReverbTopology.value, springReverbScattering.value,
     springReverbDecay.value, springReverbPreDelay.value, springReverbDamping.value,
     springReverbDwell.value, springReverbMix.value, springReverbLevel.value,
-    springReverbSpillover.checked,
+    springReverbSpillover.checked, springReverbWetTone.value,
   ];
   const previousCategory = effectCategoryFilter.value;
   const measureDifference = (left, right) => {
@@ -4411,6 +4411,8 @@ async function runSpringReverbBrowserSmokeTest(reference, captureView, captureBu
     return { peak, rms: Math.sqrt(squared / Math.max(1, left.length)) };
   };
   const capture = async (label) => {
+    workletNode.port.postMessage({ type: "reset" });
+    await waitForBrowserSmokeWorkletBarrier(false);
     workletNode.port.postMessage({ type: "capture-reset" });
     await waitForBrowserSmokeWorkletBarrier(false);
     Atomics.store(captureView, 0, 0);
@@ -4452,7 +4454,7 @@ async function runSpringReverbBrowserSmokeTest(reference, captureView, captureBu
     }
     if (springReverbCount.value !== "3" || springReverbTopology.value !== "0" ||
         springReverbScattering.value !== "35" || !springReverbScattering.disabled ||
-        DEFAULT_PARAMETERS.springReverb.join(",") !== "2.4,0,8000,0.35,0.2,0,0,3,0,0.35") {
+        DEFAULT_PARAMETERS.springReverb.join(",") !== "2.4,0,8000,0.35,0.2,0,0,3,0,0.35,0") {
       throw new Error("Spring Reverb sane defaults or new project-authored controls changed unexpectedly.");
     }
 
@@ -4474,13 +4476,30 @@ async function runSpringReverbBrowserSmokeTest(reference, captureView, captureBu
     springReverbScattering.value = "90";
     updateSpringReverb();
     if (springReverbScattering.disabled ||
-        DEFAULT_PARAMETERS.springReverb.join(",") !== "2.4,0,8000,0.35,0.2,0,0,2,1,0.9") {
+        DEFAULT_PARAMETERS.springReverb.join(",") !== "2.4,0,8000,0.35,0.2,0,0,2,1,0.9,0") {
       throw new Error("Spring count, topology, and scattering did not serialize to the WASM parameter state.");
     }
     const seriesParallel = await capture("Spring Reverb series-parallel variant");
     const variantChange = measureDifference(seriesParallel, parallel);
     if (variantChange.rms < 1e-6 || variantChange.peak < 1e-5) {
       throw new Error(`Spring Reverb topology controls did not change local guitar DI output: ${JSON.stringify(variantChange)}.`);
+    }
+    springReverbCount.value = "3";
+    springReverbTopology.value = "0";
+    springReverbScattering.value = "35";
+    springReverbMix.value = "100";
+    springReverbWetTone.value = "-12";
+    updateSpringReverb();
+    const darkTone = await capture("Spring Reverb dark wet Tone");
+    springReverbWetTone.value = "12";
+    updateSpringReverb();
+    const brightTone = await capture("Spring Reverb bright wet Tone");
+    const toneChange = measureDifference(brightTone, darkTone);
+    if (toneChange.rms < 1e-6 || toneChange.peak < 1e-5 ||
+        springReverbWetToneValue.value !== "12.0 dB" ||
+        DEFAULT_PARAMETERS.springReverb.join(",") !==
+          "2.4,0,8000,0.35,1,0,0,3,0,0.35,12") {
+      throw new Error(`Spring Reverb Wet Tone did not change local guitar DI output/serialization: ${JSON.stringify(toneChange)}.`);
     }
     return {
       result: "passed",
@@ -4493,6 +4512,7 @@ async function runSpringReverbBrowserSmokeTest(reference, captureView, captureBu
       springMemoryBytes: effectMemory[31],
       parallelVsDry: wetChange,
       seriesParallelVsParallel: variantChange,
+      darkVsBrightWetTone: toneChange,
       settings: DEFAULT_PARAMETERS.springReverb,
     };
   } finally {
@@ -4503,6 +4523,7 @@ async function runSpringReverbBrowserSmokeTest(reference, captureView, captureBu
     springReverbTopology.value = previousValues[1];
     springReverbScattering.value = previousValues[2];
     springReverbSpillover.checked = previousValues[9];
+    springReverbWetTone.value = previousValues[10];
     updateSpringReverb();
     document.querySelectorAll("[data-effect]").forEach((box, index) => {
       box.checked = previousEffects[index];
@@ -6752,6 +6773,8 @@ const springReverbPreDelay = document.querySelector("#spring-reverb-pre-delay-ms
 const springReverbPreDelayValue = document.querySelector("#spring-reverb-pre-delay-value");
 const springReverbDamping = document.querySelector("#spring-reverb-damping-hz");
 const springReverbDampingValue = document.querySelector("#spring-reverb-damping-value");
+const springReverbWetTone = document.querySelector("#spring-reverb-wet-tone-db");
+const springReverbWetToneValue = document.querySelector("#spring-reverb-wet-tone-value");
 const springReverbCount = document.querySelector("#spring-reverb-count");
 const springReverbCountValue = document.querySelector("#spring-reverb-count-value");
 const springReverbTopology = document.querySelector("#spring-reverb-topology");
@@ -15088,6 +15111,7 @@ function updateSpringReverb() {
     Number(springReverbCount.value),
     Number(springReverbTopology.value),
     Number(springReverbScattering.value) / 100,
+    Number(springReverbWetTone.value),
   ];
   springReverbDecayValue.value = `${values[0].toFixed(2)} s`;
   springReverbPreDelayValue.value = `${values[1].toFixed(1)} ms`;
@@ -15099,6 +15123,7 @@ function updateSpringReverb() {
   springReverbCountValue.value = `${values[7]}`;
   springReverbTopologyValue.value = values[8] ? "Series-parallel" : "Parallel";
   springReverbScatteringValue.value = `${Math.round(values[9] * 100)}%`;
+  springReverbWetToneValue.value = `${values[10].toFixed(1)} dB`;
   springReverbScattering.disabled = values[8] === 0;
   DEFAULT_PARAMETERS.springReverb = values;
   if (workletNode) {
@@ -16142,7 +16167,8 @@ for (const input of [plateReverbDecay, plateReverbPreDelay, plateReverbDamping,
 }
 for (const input of [springReverbDecay, springReverbPreDelay, springReverbDamping,
   springReverbCount, springReverbTopology, springReverbScattering,
-  springReverbDwell, springReverbMix, springReverbLevel, springReverbSpillover]) {
+  springReverbDwell, springReverbMix, springReverbLevel, springReverbSpillover,
+  springReverbWetTone]) {
   input.addEventListener("input", updateSpringReverb);
   input.addEventListener("change", updateSpringReverb);
 }
@@ -40690,7 +40716,7 @@ async function runBrowserSelfTest() {
         roomReverb: [0, 0.8, 10, 6000, 0.2, 0, 0, 0, -36, -96, 3, 0.5, 80, 20, 68, 0, 0],
         hallReverb: [3.2, 32, 9000, 100, 0.25, 0, 0, 0, 0, 0, -36, 12, 5, 250, 72],
         plateReverb: [1.8, 0, 7500, 0.82, 0.5, 0.2, 0, 0, 0, 0, 0],
-        springReverb: [2.4, 0, 8000, 0.35, 0.2, 0, 0, 3, 0, 0.35],
+        springReverb: [2.4, 0, 8000, 0.35, 0.2, 0, 0, 3, 0, 0.35, 0],
         autoSwell: [-90, 100, 150, 6, 0, 0.9],
          rotarySpeaker: [6, 0, 120, 1, 0, 0.12, 0.15, 0.75, 1, 0.55, 0.5,
            0.72, 800, 450, 0.4, 0.75, 0.25, 1, 1, 1, 0, 0],
@@ -41011,8 +41037,9 @@ async function runBrowserSelfTest() {
     roomReverbGateRelease.value = "20";
     updateRoomReverb();
     [springReverbDecay.value, springReverbPreDelay.value, springReverbDamping.value,
-      springReverbDwell.value, springReverbMix.value, springReverbLevel.value] =
-      ["2.4", "0", "8000", "35", "20", "0"];
+      springReverbDwell.value, springReverbMix.value, springReverbLevel.value,
+      springReverbWetTone.value] =
+      ["2.4", "0", "8000", "35", "20", "0", "0"];
     springReverbCount.value = "3";
     springReverbTopology.value = "0";
     springReverbScattering.value = "35";

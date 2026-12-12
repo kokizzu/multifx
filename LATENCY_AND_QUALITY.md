@@ -4349,3 +4349,49 @@ allocation, or fixed audio latency. The broader 30,000-callback playback
 profile reports p95 0.001300 ms (0.048750% of budget), with zero deadline
 misses; these isolated desktop processor calls do not predict Android or
 Windows-device performance or any HeadRush DSP use.
+
+## Fender Tone Master Pro Spring Reverb Wet Tone — 2026-12-12
+
+The exact-model Tone Master Pro Model Guide v1.1.100 / Rev. A, printed pp.
+51–52, describes Tone as the treble heard in the reverb for the regular ’63
+and ’65 Spring Reverb models. The ’63 model's Dwell is signal level entering
+the circuit and affects decay length. Fender publishes no numeric ranges or
+defaults. The convolution-only one-per-preset restriction does not establish a
+limit for the regular spring models. Firmware history checked 2026-12-12 lists
+v1.8.87 (2026-11-23), with no spring Tone change in its release notes. The
+current Model Guide H spring table, installed unit firmware, and exact current
+control continuity remain unknown.
+
+TabletFX adds project-authored Wet Tone to existing Reverb ID 31, from −12 to
++12 dB with a neutral 0 dB default. It applies a one-pole 6.5 kHz high shelf to
+the wet return only, with 20 ms parameter smoothing. These range, pivot, law,
+and default values are project choices, not Fender settings or sound parity.
+The active filter reuses existing reverb storage, adds no fixed latency, and
+allocates nothing during processing. At neutral 0 dB the added filter work is
+skipped. At 48 kHz stereo, native Spring Reverb state is 51,828 B (+32 B from
+the prior build); active browser/WASM effect state is 51,652 B (+28 B). The
+Windows host reports the same effect-owned native state through its memory
+accessor; wrapper size is separate.
+
+`make -s bench-spring-reverb-wet-tone` measured an AMD Ryzen 9 5950X Linux
+Release build at 48 kHz stereo and 128-frame callbacks (2.6667 ms budget), with
+3,000 warm-up and 20,000 measured calls per setting. The rows show isolated
+processor-call wall time as a share of one callback deadline, not total device
+CPU or Fender DSP:
+
+| Wet Tone | p50 | p95 | p99 | p99.9 | max | Misses / allocations |
+|---|---:|---:|---:|---:|---:|---:|
+| 0 dB default | 0.744% | 0.936% | 1.178% | 1.469% | 9.691% | 0 / 0 |
+| −12 dB | 0.750% | 0.763% | 0.912% | 1.166% | 5.596% | 0 / 0 |
+| +12 dB | 0.942% | 1.078% | 1.476% | 1.789% | 2.633% | 0 / 0 |
+
+The per-setting p95 variation does not establish a stable incremental CPU cost;
+all three profiles stayed below the 2.6667 ms deadline in this run. The
+HeadlessChrome Play smoke uses the existing local prerecorded Guitar-TECHS DI,
+checks Reverb picker ID 31/display 32 and the 0 dB serialized default, and
+measures peak 0.0156650 and RMS 0.00412287 between −12 and +12 dB captures
+after resetting the reverb state for each capture. Focused native tests,
+the Windows WASAPI parser/callback tests, and the 101-target MinGW build pass.
+Physical Windows playback, human listening, Android/runtime timing, and
+sustained target-device load remain manual. No Fender DSP, settings, or sound
+parity is claimed.

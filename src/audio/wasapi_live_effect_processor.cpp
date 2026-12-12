@@ -123,6 +123,10 @@ bool parse_wasapi_live_effect_id(std::string_view text,
         effect = WasapiLiveEffectId::hall_reverb;
         return true;
     }
+    if (text == "spring-reverb") {
+        effect = WasapiLiveEffectId::spring_reverb;
+        return true;
+    }
     if (text == "plex-delay") {
         effect = WasapiLiveEffectId::plex_delay;
         return true;
@@ -246,6 +250,8 @@ std::string_view wasapi_live_effect_id(WasapiLiveEffectId effect) noexcept {
         return "room-reverb";
     case WasapiLiveEffectId::hall_reverb:
         return "hall-reverb";
+    case WasapiLiveEffectId::spring_reverb:
+        return "spring-reverb";
     case WasapiLiveEffectId::plex_delay:
         return "plex-delay";
     case WasapiLiveEffectId::rhythm_tap_delay:
@@ -307,7 +313,8 @@ WasapiLiveEffectProcessor::WasapiLiveEffectProcessor(
     ChorusParameters chorus_config,
     WasapiStandardDelayConfig standard_delay_config,
     HallReverbParameters hall_reverb_config,
-    PrimeBbdDelayParameters prime_bbd_delay_config) noexcept
+    PrimeBbdDelayParameters prime_bbd_delay_config,
+    SpringReverbParameters spring_reverb_config) noexcept
     : clean_boost_(0.0F, 48000.0F, 10.0F),
       audio_driven_synth_(48000.0F),
       mono_guitar_synth_config_(mono_guitar_synth_config),
@@ -326,6 +333,7 @@ WasapiLiveEffectProcessor::WasapiLiveEffectProcessor(
       multi_delay_config_(multi_delay_config),
       room_reverb_config_(room_reverb_config),
       hall_reverb_config_(hall_reverb_config),
+      spring_reverb_config_(spring_reverb_config),
       plex_delay_config_(plex_delay_config),
       rhythm_tap_delay_config_(rhythm_tap_delay_config),
       chorus_config_(chorus_config),
@@ -762,6 +770,11 @@ std::size_t WasapiLiveEffectProcessor::prime_bbd_delay_memory_bytes()
     return prime_bbd_delay_ ? prime_bbd_delay_->memory_bytes() : 0U;
 }
 
+std::size_t WasapiLiveEffectProcessor::spring_reverb_memory_bytes()
+    const noexcept {
+    return spring_reverb_ ? spring_reverb_->memory_bytes() : 0U;
+}
+
 std::size_t WasapiLiveEffectProcessor::phrase_looper_memory_bytes()
     const noexcept {
     return phrase_looper_ ? phrase_looper_->memory_bytes() : 0U;
@@ -833,6 +846,7 @@ bool WasapiLiveEffectProcessor::configure_runtime(
     std::unique_ptr<MultiDelay> prepared_multi_delay;
     std::unique_ptr<RoomReverb> prepared_room_reverb;
     std::unique_ptr<HallReverb> prepared_hall_reverb;
+    std::unique_ptr<SpringReverb> prepared_spring_reverb;
     std::unique_ptr<PlexDelay> prepared_plex_delay;
     std::unique_ptr<RhythmTapDelay> prepared_rhythm_tap_delay;
     std::unique_ptr<Chorus> prepared_chorus;
@@ -922,6 +936,10 @@ bool WasapiLiveEffectProcessor::configure_runtime(
         if (selected_effect_ == WasapiLiveEffectId::hall_reverb) {
             prepared_hall_reverb = std::make_unique<HallReverb>(
                 sample_rate, processing_channels, hall_reverb_config_);
+        }
+        if (selected_effect_ == WasapiLiveEffectId::spring_reverb) {
+            prepared_spring_reverb = std::make_unique<SpringReverb>(
+                sample_rate, processing_channels, spring_reverb_config_);
         }
         if (selected_effect_ == WasapiLiveEffectId::plex_delay) {
             prepared_plex_delay = std::make_unique<PlexDelay>(
@@ -1091,6 +1109,10 @@ bool WasapiLiveEffectProcessor::configure_runtime(
     if (prepared_hall_reverb && !chain_.add(*prepared_hall_reverb, true)) {
         return false;
     }
+    if (prepared_spring_reverb &&
+        !chain_.add(*prepared_spring_reverb, true)) {
+        return false;
+    }
     if (prepared_plex_delay && !chain_.add(*prepared_plex_delay, true)) {
         return false;
     }
@@ -1193,6 +1215,7 @@ bool WasapiLiveEffectProcessor::configure_runtime(
     multi_delay_ = std::move(prepared_multi_delay);
     room_reverb_ = std::move(prepared_room_reverb);
     hall_reverb_ = std::move(prepared_hall_reverb);
+    spring_reverb_ = std::move(prepared_spring_reverb);
     plex_delay_ = std::move(prepared_plex_delay);
     rhythm_tap_delay_ = std::move(prepared_rhythm_tap_delay);
     rhythm_tap_delay_enabled_requested_.store(true,

@@ -478,7 +478,7 @@ web-test-prime-eleven-reverb: test-prime-eleven-reverb web-build
 web-smoke-prime-eleven-reverb:
 	$(PYTHON) scripts/web.py test-prime-eleven-reverb
 
-.PHONY: test-spring-reverb web-test-spring-reverb web-smoke-spring-reverb
+.PHONY: test-spring-reverb web-test-spring-reverb web-smoke-spring-reverb bench-spring-reverb-wet-tone
 test-spring-reverb:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_spring_reverb_tests --test-filter tabletfx_spring_reverb_tests --verbose
 
@@ -487,6 +487,9 @@ web-test-spring-reverb: test-spring-reverb web-build
 
 web-smoke-spring-reverb:
 	$(PYTHON) scripts/web.py test-spring-reverb
+
+bench-spring-reverb-wet-tone:
+	$(PYTHON) scripts/run_cmake.py bench-spring-reverb-wet-tone
 
 .PHONY: test-room-reverb web-test-room-reverb-tail-modes web-smoke-room-reverb-tail-modes web-test-room-reverb-freeze web-smoke-room-reverb-freeze bench-room-reverb-freeze test-hall-reverb web-test-hall-reverb-ducking web-test-hall-reverb-diffuse bench-hall-reverb-diffuse
 test-room-reverb:

@@ -25,6 +25,7 @@ struct SpringReverbParameters {
     std::uint8_t spring_count = 3;
     SpringTankTopology tank_topology = SpringTankTopology::Parallel;
     float scattering = 0.35F;
+    float wet_tone_db = 0.0F;
 };
 
 // Project-authored spring-style reverb using dispersive feedback delay lines.
@@ -110,6 +111,11 @@ private:
     float wet_level_ = 1.0F;
     float target_wet_level_ = 1.0F;
     float level_step_ = 0.0F;
+    std::array<float, 2> wet_tone_low_state_{};
+    float wet_tone_alpha_ = 0.0F;
+    float wet_tone_high_gain_ = 1.0F;
+    float target_wet_tone_high_gain_ = 1.0F;
+    float wet_tone_high_gain_step_ = 0.0F;
     std::size_t parameter_ramp_total_ = 1;
     std::size_t parameter_ramp_remaining_ = 0;
     bool bypass_cleared_ = true;

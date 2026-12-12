@@ -2061,3 +2061,15 @@ The handoff-named `make comparison-plan` and `make comparison-verify` targets ar
 - [x] Synchronize `brand/HEADRUSH.md`, `FLAGSHIP_EFFECT_COMPARISON.md`, `EFFECTS_MATRIX.md`, `LATENCY_AND_QUALITY.md`, and this checklist; run documentation/research validators and inspect the reviewed diff.
 - [x] Publish the validated implementation checkpoint to verified upstream `main`, record commit `3012475` in `research-state.json`, and confirm upstream `main` at zero ahead/behind after fresh fetch.
 - [ ] Human listening, physical Prime comparison, installed firmware, physical Windows playback, and sustained Android/Linux/Windows target-device timing remain manual or unknown.
+
+## Fender Tone Master Pro Spring Reverb Wet Tone — 2026-12-12
+
+- [x] Verify the exact-model Model Guide v1.1.100 / Rev. A, printed pp. 51–52: regular ’63 and ’65 Spring Reverb list Tone; the guide describes Tone as treble heard in the reverb and ’63 Dwell as circuit-input level affecting decay length. Numeric ranges/defaults are absent. The one-per-preset limit is for convolution reverb only. Firmware history checked 2026-12-12 lists v1.8.87; current Model Guide H spring-table continuity and installed firmware remain unknown.
+- [x] Add project-authored Wet Tone to existing Reverb ID 31, default 0 dB, range −12…+12 dB, using a wet-only one-pole high shelf at a project-selected 6.5 kHz pivot and 20 ms smoothing. Skip the shelf at neutral; preserve dry samples, spring buffers, fixed latency, picker membership, and active model count.
+- [x] `make -s test-spring-reverb` passes default/bounds/invalid-value checks, high/low response, smoothing, exact Mix=0 dry output, spillover with Wet Tone active, and zero process allocation.
+- [x] `make -s web-test-spring-reverb` passes native tests, the browser/WASM build, local prerecorded Guitar-TECHS DI Play, Reverb ID 31/display 32, serialized 0 dB default, tone response, and browser/native chain comparison.
+- [x] `make -s test-windows-host` passes the Windows live-host parser/callback tests, including tone bounds, matching-effect selection, finite output, memory reporting, response, neutral output, and zero callback allocations. `make -s windows-cross-build` links all 101 MinGW targets including the live host.
+- [x] `make -s bench-spring-reverb-wet-tone` measures 0 dB / −12 dB / +12 dB p95 at 0.936% / 0.763% / 1.078% of a 2.6667 ms callback deadline; all profiles have zero deadline misses and process allocations. Native state is 51,828 B (+32 B), active WASM state 51,652 B (+28 B), and fixed latency/storage are unchanged. These are single-run desktop processor timings, not Fender DSP or target-device estimates.
+- [ ] Run final documentation/research/JSON/whitespace verification and inspect the complete staged diff.
+- [ ] Publish implementation and ledger commits to verified upstream `main`, then confirm zero ahead/behind.
+- [ ] Human listening, physical Tone Master Pro comparison, current Guide H/control applicability, installed firmware, physical Windows endpoint playback, and sustained Android/Linux/Windows target-device timing remain manual or unknown.

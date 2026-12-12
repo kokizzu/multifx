@@ -313,6 +313,25 @@ these entries. Fender's current listed firmware is v1.8.87 dated 2026-11-23;
 the installed firmware on any unit is unknown. Do not transfer the convolution
 models' controls or instance constraint to the non-convolution spring models.
 
+The guide describes the ’63 Mixer and ’65 Reverb as the reverb/dry balance. The
+’63 Dwell sets signal level entering the circuit and affects decay length; both
+models list Tone as the amount of treble heard in the reverb and Spillover as
+continuing the reverb after bypass. Its control table gives no numeric ranges
+or defaults.
+Fender's current English Model Guide H is linked in the downloads, but its
+revision and spring tables were not readable in this source pass; the firmware
+history checked 2026-12-12 lists v1.8.87 and does not mention a spring Tone
+change. Installed firmware remains unknown.
+
+TabletFX adds project-authored **Wet Tone** to existing Reverb ID 31: −12…+12
+dB, neutral at 0 dB, applied only to the wet return using a one-pole high shelf
+with a project-selected 6.5 kHz pivot and 20 ms smoothing. The setting changes
+no picker membership, buffer size, or fixed latency. These numeric choices,
+filter law, and response are project design, not Fender settings or sound
+parity. Callback and memory measurements are in
+[`LATENCY_AND_QUALITY.md`](../LATENCY_AND_QUALITY.md); human listening and
+physical Tone Master Pro comparison remain open.
+
 These source entries establish distinct spring and convolution roles, but do
 not establish a project sound or parameter match. See the [Model
 Guide](https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf)

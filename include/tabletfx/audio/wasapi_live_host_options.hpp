@@ -27,6 +27,7 @@ struct WasapiLiveHostOptions {
     MultiDelayParameters multi_delay{};
     RoomReverbParameters room_reverb{};
     HallReverbParameters hall_reverb{};
+    SpringReverbParameters spring_reverb{};
     PlexDelayParameters plex_delay{};
     RhythmTapDelayParameters rhythm_tap_delay{};
     ChorusParameters chorus{};

@@ -291,6 +291,7 @@ bool parse_wasapi_live_host_options(
     bool plex_delay_option_seen = false;
     bool room_reverb_option_seen = false;
     bool hall_reverb_option_seen = false;
+    bool spring_reverb_option_seen = false;
     bool rhythm_tap_option_seen = false;
     bool chorus_option_seen = false;
     bool standard_delay_option_seen = false;
@@ -525,6 +526,21 @@ bool parse_wasapi_live_host_options(
             }
             parsed.hall_reverb.diffuse_percent = value;
             hall_reverb_option_seen = true;
+            continue;
+        }
+        if (option == "--spring-reverb-wet-tone-db") {
+            if (argument >= arguments.size()) {
+                error = "--spring-reverb-wet-tone-db requires a value in -12..12 dB";
+                return false;
+            }
+            float value = 0.0F;
+            if (!parse_float(arguments[argument++], value) ||
+                value < -12.0F || value > 12.0F) {
+                error = "--spring-reverb-wet-tone-db must be in -12..12 dB";
+                return false;
+            }
+            parsed.spring_reverb.wet_tone_db = value;
+            spring_reverb_option_seen = true;
             continue;
         }
         if (option == "--room-reverb-low-eq-db" ||
@@ -2442,6 +2458,11 @@ bool parse_wasapi_live_host_options(
     if (hall_reverb_option_seen &&
         parsed.selected_effect != WasapiLiveEffectId::hall_reverb) {
         error = "Hall Reverb controls require --effect hall-reverb";
+        return false;
+    }
+    if (spring_reverb_option_seen &&
+        parsed.selected_effect != WasapiLiveEffectId::spring_reverb) {
+        error = "Spring Reverb controls require --effect spring-reverb";
         return false;
     }
     if (four_band_resonator_option_seen &&

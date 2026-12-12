@@ -427,6 +427,10 @@ target_link_libraries(tabletfx_chamber_reverb_bench PRIVATE tabletfx_core)
 add_executable(tabletfx_plate_reverb_bench apps/plate_reverb_bench.cpp)
 target_link_libraries(tabletfx_plate_reverb_bench PRIVATE tabletfx_core)
 
+add_executable(tabletfx_spring_reverb_wet_tone_bench
+    apps/spring_reverb_wet_tone_bench.cpp)
+target_link_libraries(tabletfx_spring_reverb_wet_tone_bench PRIVATE tabletfx_core)
+
 add_executable(tabletfx_tone_master_modulated_large_hall_bench
     apps/tone_master_modulated_large_hall_bench.cpp)
 target_link_libraries(tabletfx_tone_master_modulated_large_hall_bench PRIVATE tabletfx_core)

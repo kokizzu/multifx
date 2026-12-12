@@ -5446,7 +5446,8 @@ public:
                                  float level_db, std::uint32_t spillover,
                                  std::uint32_t spring_count,
                                  std::uint32_t tank_topology,
-                                 float scattering) noexcept {
+                                 float scattering,
+                                 float wet_tone_db) noexcept {
         auto* reverb = static_cast<tabletfx::SpringReverb*>(effects_[31].effect.get());
         tabletfx::SpringReverbParameters parameters;
         parameters.decay_seconds = decay_seconds;
@@ -5462,6 +5463,7 @@ public:
                                        ? tabletfx::SpringTankTopology::SeriesParallel
                                        : tabletfx::SpringTankTopology::Parallel;
         parameters.scattering = scattering;
+        parameters.wet_tone_db = wet_tone_db;
         reverb->configure(parameters);
     }
 
@@ -8022,11 +8024,12 @@ TABLETFX_WASM_EXPORT void tf_chain_set_spring_reverb(
     void* opaque, float decay_seconds, float pre_delay_ms, float damping_hz,
     float dwell, float mix, float level_db,
     std::uint32_t spillover, std::uint32_t spring_count,
-    std::uint32_t tank_topology, float scattering) noexcept {
+    std::uint32_t tank_topology, float scattering,
+    float wet_tone_db) noexcept {
     if (opaque != nullptr) {
         as_chain(opaque)->configure_spring_reverb(
             decay_seconds, pre_delay_ms, damping_hz, dwell, mix, level_db,
-            spillover, spring_count, tank_topology, scattering);
+            spillover, spring_count, tank_topology, scattering, wet_tone_db);
     }
 }
 

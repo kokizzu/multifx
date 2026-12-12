@@ -42,12 +42,30 @@ double energy(std::span<const float> audio, std::size_t channels,
     return total;
 }
 
+double frequency_amplitude(std::span<const float> audio,
+                           std::size_t first_frame,
+                           std::size_t last_frame, double frequency_hz,
+                           double sample_rate_hz) {
+    double cosine_sum = 0.0;
+    double sine_sum = 0.0;
+    const std::size_t frame_count = last_frame - first_frame;
+    for (std::size_t frame = first_frame; frame < last_frame; ++frame) {
+        const double phase = 6.2831853071795864769 * frequency_hz *
+                             static_cast<double>(frame) / sample_rate_hz;
+        cosine_sum += static_cast<double>(audio[frame]) * std::cos(phase);
+        sine_sum += static_cast<double>(audio[frame]) * std::sin(phase);
+    }
+    return 2.0 * std::hypot(cosine_sum, sine_sum) /
+           static_cast<double>(frame_count);
+}
+
 void test_defaults_bounds_and_memory() {
     tabletfx::SpringReverb reverb(48000.0F, 2);
     const auto parameters = reverb.parameters();
     require(parameters.decay_seconds == 2.4F && parameters.pre_delay_ms == 0.0F &&
                 parameters.damping_hz == 8000.0F && parameters.dwell == 0.35F &&
                 parameters.mix == 0.2F && parameters.level_db == 0.0F &&
+                parameters.wet_tone_db == 0.0F &&
                 parameters.spring_count == 3 &&
                 parameters.tank_topology == tabletfx::SpringTankTopology::Parallel &&
                 parameters.scattering == 0.35F,
@@ -63,6 +81,7 @@ void test_defaults_bounds_and_memory() {
     extreme.dwell = 4.0F;
     extreme.mix = 3.0F;
     extreme.level_db = 100.0F;
+    extreme.wet_tone_db = 48.0F;
     extreme.spring_count = 9;
     extreme.tank_topology = tabletfx::SpringTankTopology::SeriesParallel;
     extreme.scattering = 2.0F;
@@ -71,6 +90,7 @@ void test_defaults_bounds_and_memory() {
     require(bounded.decay_seconds == 8.0F && bounded.pre_delay_ms == 80.0F &&
                 bounded.damping_hz == 18000.0F && bounded.dwell == 1.0F &&
                 bounded.mix == 1.0F && bounded.level_db == 12.0F &&
+                bounded.wet_tone_db == 12.0F &&
                 bounded.spring_count == 3 && bounded.scattering == 1.0F,
             "spring reverb controls were not clamped to their documented limits");
 
@@ -81,6 +101,7 @@ void test_defaults_bounds_and_memory() {
     invalid.dwell = std::numeric_limits<float>::quiet_NaN();
     invalid.mix = std::numeric_limits<float>::quiet_NaN();
     invalid.level_db = std::numeric_limits<float>::infinity();
+    invalid.wet_tone_db = std::numeric_limits<float>::quiet_NaN();
     invalid.spring_count = 0;
     invalid.tank_topology = static_cast<tabletfx::SpringTankTopology>(255);
     invalid.scattering = std::numeric_limits<float>::quiet_NaN();
@@ -89,6 +110,7 @@ void test_defaults_bounds_and_memory() {
     require(safe.decay_seconds == 2.4F && safe.pre_delay_ms == 0.0F &&
                 safe.damping_hz == 8000.0F && safe.dwell == 0.35F &&
                 safe.mix == 0.2F && safe.level_db == 0.0F && safe.spring_count == 1 &&
+                safe.wet_tone_db == 0.0F &&
                 safe.tank_topology == tabletfx::SpringTankTopology::Parallel &&
                 safe.scattering == 0.35F,
             "non-finite spring reverb controls must fall back to defaults");
@@ -189,6 +211,77 @@ void test_decay_and_damping_change_tail() {
             "higher damping cutoff should retain more high-frequency tail energy");
 }
 
+void test_wet_tone_is_smooth_bounded_and_dry_independent() {
+    using tabletfx::SpringReverb;
+    using tabletfx::SpringReverbParameters;
+
+    SpringReverbParameters parameters;
+    parameters.decay_seconds = 1.8F;
+    parameters.damping_hz = 14000.0F;
+    parameters.mix = 1.0F;
+    SpringReverb neutral(48000.0F, 1, parameters);
+    auto dark_parameters = parameters;
+    dark_parameters.wet_tone_db = -12.0F;
+    SpringReverb dark(48000.0F, 1, dark_parameters);
+    auto bright_parameters = parameters;
+    bright_parameters.wet_tone_db = 12.0F;
+    SpringReverb bright(48000.0F, 1, bright_parameters);
+
+    constexpr std::size_t frame_count = 96000U;
+    std::vector<float> neutral_audio(frame_count);
+    for (std::size_t frame = 0; frame < frame_count; ++frame) {
+        const float position = static_cast<float>(frame);
+        neutral_audio[frame] =
+            0.25F * std::sin(6.28318530718F * 500.0F * position / 48000.0F) +
+            0.25F * std::sin(6.28318530718F * 10000.0F * position / 48000.0F);
+    }
+    auto dark_audio = neutral_audio;
+    auto bright_audio = neutral_audio;
+    neutral.process(neutral_audio, 1U);
+    dark.process(dark_audio, 1U);
+    bright.process(bright_audio, 1U);
+
+    const double neutral_low =
+        frequency_amplitude(neutral_audio, 24000U, 72000U, 500.0, 48000.0);
+    const double dark_low =
+        frequency_amplitude(dark_audio, 24000U, 72000U, 500.0, 48000.0);
+    const double bright_low =
+        frequency_amplitude(bright_audio, 24000U, 72000U, 500.0, 48000.0);
+    const double dark_high =
+        frequency_amplitude(dark_audio, 24000U, 72000U, 10000.0, 48000.0);
+    const double bright_high =
+        frequency_amplitude(bright_audio, 24000U, 72000U, 10000.0, 48000.0);
+    require(dark_high > 0.0 && bright_high > dark_high * 2.0,
+            "wet Tone should audibly change the high-frequency reverb output");
+    require(std::abs(dark_low - neutral_low) < neutral_low * 0.08 &&
+                std::abs(bright_low - neutral_low) < neutral_low * 0.08,
+            "wet Tone should leave low-frequency reverb output substantially unchanged");
+
+    parameters.mix = 0.0F;
+    parameters.wet_tone_db = -12.0F;
+    SpringReverb dry_tone(48000.0F, 1, parameters);
+    std::array<float, 32U> dry_audio{};
+    dry_audio[0] = 0.375F;
+    dry_audio[7] = -0.125F;
+    const auto original = dry_audio;
+    dry_tone.process(dry_audio, 1U);
+    require(dry_audio == original,
+            "wet Tone must not change the dry path when Mix is zero");
+
+    parameters.mix = 1.0F;
+    parameters.wet_tone_db = 0.0F;
+    SpringReverb smoothed(48000.0F, 1, parameters);
+    std::array<float, 4096U> transition{};
+    for (std::size_t frame = 0; frame < transition.size(); ++frame) {
+        transition[frame] = 0.2F * std::sin(0.071F * static_cast<float>(frame));
+    }
+    smoothed.configure(dark_parameters);
+    smoothed.process(transition, 1U);
+    require(std::all_of(transition.begin(), transition.end(),
+                        [](float sample) { return std::isfinite(sample); }),
+            "smoothed wet Tone changes must remain finite");
+}
+
 void test_stereo_isolation_reset_and_channel_guard() {
     tabletfx::SpringReverbParameters parameters;
     parameters.mix = 1.0F;
@@ -286,6 +379,7 @@ void test_bypass_spillover() {
     parameters.decay_seconds = 1.8F;
     parameters.pre_delay_ms = 0.0F;
     parameters.mix = 0.55F;
+    parameters.wet_tone_db = -6.0F;
     auto tails_parameters = parameters;
     tails_parameters.spillover = true;
     tabletfx::SpringReverb no_tails(48000.0F, 1, parameters);
@@ -355,6 +449,7 @@ int main() {
         test_defaults_bounds_and_memory();
         test_response_dry_path_and_wet_predelay();
         test_decay_and_damping_change_tail();
+        test_wet_tone_is_smooth_bounded_and_dry_independent();
         test_stereo_isolation_reset_and_channel_guard();
         test_block_partition_and_invalid_input();
         test_bypass_spillover();
