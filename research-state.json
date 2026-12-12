@@ -4,68 +4,138 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "e244ce7f175da74b6d898805c4294b53a87d7141",
+  "previous_checkpoint_commit": "b52838f015b7445202e5647a1ccbab66bcd13067",
   "latest_audit": {
-    "name": "Fender Tone Master Pro Spring Reverb Wet Tone — project-authored wet-only shelf",
+    "name": "Line 6 Helix Stadium XL Hard Gate synchronized detector route — project-authored Fast Hard Gate sidechain",
     "date": "2026-12-12",
-    "device": "Fender Tone Master Pro; exact-model Model Guide v1.1.100 / Rev. A checked 2026-12-12. Firmware history lists v1.8.87 dated 2026-11-23. The current Model Guide H spring table and installed unit firmware remain unknown.",
-    "feature": "Project-authored Wet Tone control on existing Spring Reverb ID 31; neutral default 0 dB, range −12…+12 dB, wet-only one-pole high shelf with project pivot 6.5 kHz and 20 ms smoothing. No picker row or model membership change.",
-    "category": "Reverb",
-    "picker_index": 31,
-    "display_number": 32,
-    "documented_controls": "The exact-model Model Guide v1.1.100 / Rev. A, printed pp. 51–52, lists ’63 Spring Reverb Mixer, Dwell, Tone, Spillover and ’65 Spring Reverb Reverb, Tone, Spillover. It describes ’63 Dwell as input level into the circuit affecting decay length and Tone as the treble heard in the reverb. Numeric bounds/defaults are not published. The one-per-preset limit is stated for convolution reverbs, including amp-built-in convolution, not for regular spring models. The checked firmware history lists v1.8.87 (2026-11-23), whose notes do not mention spring Tone. Guide H continuity and installed firmware are unknown.",
-    "project_controls": "Wet Tone is project-authored −12…+12 dB with a neutral 0 dB default, applied to the wet return only by a one-pole high shelf at a project-selected 6.5 kHz pivot with 20 ms smoothing. At neutral the extra filter work is skipped. This does not alter dry samples, picker membership, active-model count, spring buffers, fixed latency, or processing allocations. The numeric range, default, pivot, filter law, and audio response are project design, not Fender settings or parity.",
+    "device": "Line 6 Helix Stadium XL comparison; installed hardware firmware unknown.",
+    "feature": "Optional project-authored synchronized external detector route on existing Fast Hard Gate at Dynamics picker ID 128/display 129. Block Input remains default; no new picker row or active-model count change.",
+    "category": "Dynamics",
+    "picker_index": 128,
+    "display_number": 129,
+    "documented_controls": "The current model list identifies Hard Gate as Mono/Stereo, Line 6 Original, first appearing in v1.0. The live Effects manual selector shows v1.4 Rev D / v1.3 Rev B / v1.2 and documents a common Sidechain control for all Dynamics models except Feedbacker; Off/default uses the block input, with Instrument, Mic, Return, USB, and S/PDIF given as examples. The full source list, ranges, Hard Gate-specific settings, detector semantics, and synchronization behavior are not published. The Inputs/Outputs manual documents separate Stadium XL Instrument 1/2 inputs, Mic, S/PDIF, and Returns, but does not map these buses to the sidechain selector. Hardware v1.4.2 release notes dated 2026-10-27 contain no Sidechain-specific entry; installed firmware is unknown.",
+    "project_controls": "Block Input is the default. The optional synchronized stereo route treats Left as mono program and Right as the mono detector, then duplicates the Left program to stereo output. The Windows host rejects mono capture for this route. Browser and Windows selectors expose only Block Input and this project route; it does not select Stadium hardware buses, synchronize independent devices, or claim Line 6 controls, routing, DSP, or sound parity.",
     "verification": {
-      "native": "`make -s test-spring-reverb` passes defaults, finite bounds and fallback, high/low response, smoothing, exact Mix=0 dry samples, spillover while Wet Tone is active, stereo/reset/irregular-block behavior, and zero process allocations.",
-      "browser": "`make -s web-test-spring-reverb` passes the WASM build, HeadlessChrome 151 Play on the existing local prerecorded Guitar-TECHS stereo DI, Reverb ID 31/display 32, serialized 0 dB default, ±12 dB tone response, and browser/native chain comparison. Reset dark/bright captures differ by peak 0.0156650 and RMS 0.00412287; active Spring Reverb WASM state is 51,652 B. This verifies routing and response, not listening quality or Fender parity.",
-      "windows": "`make -s test-windows-host` passes 2/2 processor/parser tests covering effect selection, finite output, Wet Tone response, neutral default, memory reporting, and zero callback allocations. `make -s windows-cross-build` links all 101 MinGW targets, including the Windows live host. Physical Windows endpoint playback is untested.",
-      "performance": "`make -s bench-spring-reverb-wet-tone` on AMD Ryzen 9 5950X Linux Release, 48 kHz stereo/128 frames (2.666667 ms), 3,000 warm-up and 20,000 measured calls/profile: neutral p50/p95/p99/p99.9/max 0.744/0.936/1.178/1.469/9.691%; −12 dB 0.750/0.763/0.912/1.166/5.596%; +12 dB 0.942/1.078/1.476/1.789/2.633% of one callback deadline. All profiles have zero deadline misses and process allocations. Native state is 51,828 B (+32 B); active WASM state is 51,652 B (+28 B). No sample storage or fixed latency was added. A single run does not establish stable incremental CPU cost or predict target-device or Fender DSP.",
-      "documentation": "`brand/FENDER.md`, `FLAGSHIP_EFFECT_COMPARISON.md`, `EFFECTS_MATRIX.md`, `LATENCY_AND_QUALITY.md`, and `IMPLEMENTATION_CHECKLIST.md` record source and firmware scope, project mapping, CPU/memory limits, and remaining manual checks. Documentation/research/JSON/whitespace validation and publication are recorded after the ledger update."
+      "native": "`make -s test-fast-hard-gate` passes the focused CTest 1/1. Gate tests cover default preservation, external detector opening/closing, linked detector equivalence, invalid layout leaving program/state unchanged, reset/bounds, and zero process allocations.",
+      "browser": "`make -s web-test-fast-hard-gate` passes the WASM build (1,380,685 B) and HeadlessChrome 151 Play/capture on the existing local Guitar-TECHS stereo DI, with a test detector on Right. Dynamics ID 128 routes Left program / Right detector and duplicates output exactly (L/R error 0). The browser reports 68 B Fast Hard Gate state, 89,516,596 B for the full active chain, and zero additional audio buffers. This is a route check, not a listening-quality or Line 6 parity result.",
+      "windows": "`make -s test-windows-fast-hard-gate-sidechain` passes the focused parser/callback CTest. On the Linux host it verifies the portable WASAPI processor path, synchronized detector output, mono rejection, and zero callback allocations. `make -s windows-cross-build` passes the MinGW Windows core/live-host build; physical Windows endpoint/UI playback was not run.",
+      "performance": "AMD Ryzen 9 5950X, Linux Release, portable WASAPI processor, 48 kHz stereo, 128 frames (2,666.667 µs deadline), 100 warm-up and 16,000 individually timed callbacks per route. CPU is the measured processor-call time divided by one callback deadline; single-call tail values include host scheduling noise. Block Input p50/p95/p99/p99.9/max is 0.03787/0.03787/0.06713/0.26775/21.10744%; synchronized Right detector is 0.03862/0.03862/0.06338/0.20625/1.00991%. Both routes report 0/16,000 calls over deadline and zero callback allocations. The max values remain below one deadline but are scheduling outliers; paired p95 differences changed direction in earlier runs, so this does not establish a stable marginal CPU cost or device performance.",
+      "memory_latency": "Native Fast Hard Gate state is 88 B and browser/WASM effect state is 68 B. The portable WASAPI processor object is 6,896 B including all members; its 512 B detector scratch is reused, not added for the gate. Browser processing reuses the existing 32,768 B compressor sidechain scratch. No new browser audio buffer, fixed sample latency, or processing allocation is added.",
+      "documentation": "`brand/LINE6.md`, `FLAGSHIP_EFFECT_COMPARISON.md`, `EFFECTS_MATRIX.md`, `LATENCY_AND_QUALITY.md`, `IMPLEMENTATION_CHECKLIST.md`, and `research-state.json` record source revisions, project route semantics, measurements, limitations, and manual checks. `make -s test-docs`, `make -s research-verify`, JSON parsing, and `git diff --check` pass."
     },
     "remaining": [
-      "Current Model Guide H spring-table continuity, installed Tone Master Pro firmware, exact control continuity, and any firmware-specific changes remain unknown.",
-      "Human listening and comparison with a physical Tone Master Pro remain manual; no Fender settings, DSP, or sound parity is claimed.",
-      "Physical Windows endpoint playback and sustained Android/Linux/Windows target-device timing remain untested."
+      "The complete Stadium Sidechain source selector, numeric ranges, Hard Gate-specific threshold/detector behavior, and synchronization semantics are unpublished; installed hardware firmware is unknown.",
+      "Human listening and comparison with a physical Stadium XL remain manual. No Line 6 settings, algorithm, hardware-bus routing, DSP, or sound parity is claimed.",
+      "Physical Windows endpoint playback/UI testing and sustained Android/Linux/Windows target-device timing remain manual."
     ],
     "official_sources": [
       {
-        "title": "Tone Master Pro Model Guide v1.1.100 / Rev. A",
-        "url": "https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf#page=53",
-        "revision": "Exact-model English guide, firmware v1.1.100, printed pp. 51–52; checked 2026-12-12. Documents regular ’63/’65 Spring Reverb controls and qualitative Tone/Dwell roles; it does not publish numeric ranges/defaults."
+        "title": "Helix Stadium model list",
+        "url": "https://line6.com/helix-stadium-models/",
+        "revision": "Current model list checked 2026-12-12; Hard Gate is Mono/Stereo, Line 6 Original, first appearance v1.0."
       },
       {
-        "title": "Tone Master Pro Model Guide H",
-        "url": "https://www.fmicassets.com/Damroot/Original/10146/OM_2274900000_Tone-Master-Pro-Model-Guide-H_EN.pdf",
-        "revision": "Current official guide linked by Fender, but its PDF/effect table was not readable in this source pass; revision and current spring Tone continuity remain unverified."
+        "title": "Helix Stadium Effects manual",
+        "url": "https://manuals.line6.com/en/helix-stadium/live/effect-blocks",
+        "revision": "Live selector shows v1.4 Rev D / v1.3 Rev B / v1.2; checked 2026-12-12. Common Dynamics Sidechain entry excludes Feedbacker; full source list and numeric settings are not published."
       },
       {
-        "title": "Tone Master Pro firmware history",
-        "url": "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates",
-        "revision": "Checked 2026-12-12; latest listed v1.8.87 dated 2026-11-23. Release notes do not mention a spring Tone change; installed hardware firmware is unknown."
+        "title": "Helix Stadium Inputs, Outputs, FX Loops, Splits, and Merge manual",
+        "url": "https://manuals.line6.com/en/helix-stadium/live/input-output-and-mix-blocks",
+        "revision": "Live selector shows v1.4 Rev D / v1.3 Rev B / v1.2; checked 2026-12-12. XL input options are documented, but their mapping to Sidechain choices is not."
+      },
+      {
+        "title": "Helix Stadium 1.4 release notes",
+        "url": "https://kb.line6.com/helix-stadium-1-4-release-notes",
+        "revision": "Hardware v1.4.2 dated 2026-10-27; no Sidechain-specific note. Installed unit firmware is unknown."
       }
     ],
     "official_source": {
       "urls": [
-        "https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf#page=53",
-        "https://www.fmicassets.com/Damroot/Original/10146/OM_2274900000_Tone-Master-Pro-Model-Guide-H_EN.pdf",
-        "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates"
+        "https://line6.com/helix-stadium-models/",
+        "https://manuals.line6.com/en/helix-stadium/live/effect-blocks",
+        "https://manuals.line6.com/en/helix-stadium/live/input-output-and-mix-blocks",
+        "https://kb.line6.com/helix-stadium-1-4-release-notes"
       ]
     },
     "source_urls": [
-      "https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf#page=53",
-      "https://www.fmicassets.com/Damroot/Original/10146/OM_2274900000_Tone-Master-Pro-Model-Guide-H_EN.pdf",
-      "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates"
+      "https://line6.com/helix-stadium-models/",
+      "https://manuals.line6.com/en/helix-stadium/live/effect-blocks",
+      "https://manuals.line6.com/en/helix-stadium/live/input-output-and-mix-blocks",
+      "https://kb.line6.com/helix-stadium-1-4-release-notes"
     ],
-    "qualification": "Project-authored Wet Tone only on existing Spring Reverb ID 31. Do not transfer the project range/default/pivot/filter law to Fender; do not infer sound parity, a convolution limit for regular spring models, Guide H continuity, installed firmware, Fender DSP, or target-device performance. Active model membership is unchanged.",
-    "status": "Implementation/documentation commit e244ce7f175da74b6d898805c4294b53a87d7141 is verified on origin/main at zero ahead/behind. Focused native, local prerecorded-guitar browser/WASM, Windows callback, MinGW, and benchmark checks pass; manual and source qualifications remain recorded."
+    "qualification": "Only the Sidechain concept and its common Dynamics applicability are attributed to Line 6. The project mapping is a synchronized stereo-channel convention and is not the Stadium XL's hardware input selector or verified gate behavior. Do not infer undisclosed sources, bounds, defaults, settings, firmware, DSP, or sound parity. Existing effect membership and active model counts are unchanged.",
+    "status": "Implementation and documentation commit b52838f015b7445202e5647a1ccbab66bcd13067 is verified on origin/main at zero ahead/behind. Native, browser/WASM local-DI, focused portable Windows processor, MinGW, documentation, and research checks pass; physical and listening checks remain open."
   },
   "continuation_cursor": {
     "task": "Flagship effects implementation and capability audit",
     "next_device": "Line 6 Helix Stadium XL",
-    "next_feature": "Audit and implement the project-authored Sidechain route for existing Fast Hard Gate after the Fender Spring Reverb Wet Tone checkpoint is published. The checked Stadium manual documents Sidechain on Dynamics models except Feedbacker, but the full source list, parameter ranges, and hardware behavior remain unknown. Preserve current gate behavior by default and measure native/browser/WASM/Windows callback cost, state, latency, and allocations.",
-    "qualification": "Keep model, source revision, firmware applicability, and parity limits explicit. Do not invent undocumented sources, ranges, defaults, DSP, or sound parity. Continue native, local prerecorded-guitar browser/WASM, Windows, CPU/memory/latency/allocation checks. Preserve the independent expression-volume, footswitch-display, and general-research queues plus manual hardware/listening checks."
+    "next_feature": "Verify and implement the documented common Dynamics Sidechain route for the existing Noise Gate. The current Stadium model list names Noise Gate, and the current Effects manual offers Sidechain for all Dynamics models except Feedbacker, but does not publish the complete source list, ranges, or model-specific behavior. Preserve Block Input by default and reuse the tested synchronized stereo Right-detector mapping only as a project choice.",
+    "qualification": "Keep exact model, source revision, firmware applicability, and parity limits explicit. Do not infer Stadium hardware source mapping, detector semantics, DSP, settings, or sound parity. Continue native/browser-WASM local guitar, Windows, CPU/memory/latency/allocation checks. Preserve independent expression-volume, footswitch-display, and general research queues plus manual hardware/listening checks."
   },
   "completed_checkpoints": [
+    {
+      "name": "Line 6 Helix Stadium XL Hard Gate synchronized detector route — project-authored Fast Hard Gate sidechain",
+      "date": "2026-12-12",
+      "device": "Line 6 Helix Stadium XL comparison; installed hardware firmware unknown.",
+      "feature": "Optional project-authored synchronized external detector route on existing Fast Hard Gate at Dynamics picker ID 128/display 129. Block Input remains default; no new picker row or active-model count change.",
+      "category": "Dynamics",
+      "picker_index": 128,
+      "display_number": 129,
+      "documented_controls": "The current model list identifies Hard Gate as Mono/Stereo, Line 6 Original, first appearing in v1.0. The live Effects manual selector shows v1.4 Rev D / v1.3 Rev B / v1.2 and documents a common Sidechain control for all Dynamics models except Feedbacker; Off/default uses the block input, with Instrument, Mic, Return, USB, and S/PDIF given as examples. The full source list, ranges, Hard Gate-specific settings, detector semantics, and synchronization behavior are not published. The Inputs/Outputs manual documents separate Stadium XL Instrument 1/2 inputs, Mic, S/PDIF, and Returns, but does not map these buses to the sidechain selector. Hardware v1.4.2 release notes dated 2026-10-27 contain no Sidechain-specific entry; installed firmware is unknown.",
+      "project_controls": "Block Input is the default. The optional synchronized stereo route treats Left as mono program and Right as the mono detector, then duplicates the Left program to stereo output. The Windows host rejects mono capture for this route. Browser and Windows selectors expose only Block Input and this project route; it does not select Stadium hardware buses, synchronize independent devices, or claim Line 6 controls, routing, DSP, or sound parity.",
+      "verification": {
+        "native": "`make -s test-fast-hard-gate` passes the focused CTest 1/1. Gate tests cover default preservation, external detector opening/closing, linked detector equivalence, invalid layout leaving program/state unchanged, reset/bounds, and zero process allocations.",
+        "browser": "`make -s web-test-fast-hard-gate` passes the WASM build (1,380,685 B) and HeadlessChrome 151 Play/capture on the existing local Guitar-TECHS stereo DI, with a test detector on Right. Dynamics ID 128 routes Left program / Right detector and duplicates output exactly (L/R error 0). The browser reports 68 B Fast Hard Gate state, 89,516,596 B for the full active chain, and zero additional audio buffers. This is a route check, not a listening-quality or Line 6 parity result.",
+        "windows": "`make -s test-windows-fast-hard-gate-sidechain` passes the focused parser/callback CTest. On the Linux host it verifies the portable WASAPI processor path, synchronized detector output, mono rejection, and zero callback allocations. `make -s windows-cross-build` passes the MinGW Windows core/live-host build; physical Windows endpoint/UI playback was not run.",
+        "performance": "AMD Ryzen 9 5950X, Linux Release, portable WASAPI processor, 48 kHz stereo, 128 frames (2,666.667 µs deadline), 100 warm-up and 16,000 individually timed callbacks per route. CPU is the measured processor-call time divided by one callback deadline; single-call tail values include host scheduling noise. Block Input p50/p95/p99/p99.9/max is 0.03787/0.03787/0.06713/0.26775/21.10744%; synchronized Right detector is 0.03862/0.03862/0.06338/0.20625/1.00991%. Both routes report 0/16,000 calls over deadline and zero callback allocations. The max values remain below one deadline but are scheduling outliers; paired p95 differences changed direction in earlier runs, so this does not establish a stable marginal CPU cost or device performance.",
+        "memory_latency": "Native Fast Hard Gate state is 88 B and browser/WASM effect state is 68 B. The portable WASAPI processor object is 6,896 B including all members; its 512 B detector scratch is reused, not added for the gate. Browser processing reuses the existing 32,768 B compressor sidechain scratch. No new browser audio buffer, fixed sample latency, or processing allocation is added.",
+        "documentation": "`brand/LINE6.md`, `FLAGSHIP_EFFECT_COMPARISON.md`, `EFFECTS_MATRIX.md`, `LATENCY_AND_QUALITY.md`, `IMPLEMENTATION_CHECKLIST.md`, and `research-state.json` record source revisions, project route semantics, measurements, limitations, and manual checks. `make -s test-docs`, `make -s research-verify`, JSON parsing, and `git diff --check` pass."
+      },
+      "remaining": [
+        "The complete Stadium Sidechain source selector, numeric ranges, Hard Gate-specific threshold/detector behavior, and synchronization semantics are unpublished; installed hardware firmware is unknown.",
+        "Human listening and comparison with a physical Stadium XL remain manual. No Line 6 settings, algorithm, hardware-bus routing, DSP, or sound parity is claimed.",
+        "Physical Windows endpoint playback/UI testing and sustained Android/Linux/Windows target-device timing remain manual."
+      ],
+      "official_sources": [
+        {
+          "title": "Helix Stadium model list",
+          "url": "https://line6.com/helix-stadium-models/",
+          "revision": "Current model list checked 2026-12-12; Hard Gate is Mono/Stereo, Line 6 Original, first appearance v1.0."
+        },
+        {
+          "title": "Helix Stadium Effects manual",
+          "url": "https://manuals.line6.com/en/helix-stadium/live/effect-blocks",
+          "revision": "Live selector shows v1.4 Rev D / v1.3 Rev B / v1.2; checked 2026-12-12. Common Dynamics Sidechain entry excludes Feedbacker; full source list and numeric settings are not published."
+        },
+        {
+          "title": "Helix Stadium Inputs, Outputs, FX Loops, Splits, and Merge manual",
+          "url": "https://manuals.line6.com/en/helix-stadium/live/input-output-and-mix-blocks",
+          "revision": "Live selector shows v1.4 Rev D / v1.3 Rev B / v1.2; checked 2026-12-12. XL input options are documented, but their mapping to Sidechain choices is not."
+        },
+        {
+          "title": "Helix Stadium 1.4 release notes",
+          "url": "https://kb.line6.com/helix-stadium-1-4-release-notes",
+          "revision": "Hardware v1.4.2 dated 2026-10-27; no Sidechain-specific note. Installed unit firmware is unknown."
+        }
+      ],
+      "official_source": {
+        "urls": [
+          "https://line6.com/helix-stadium-models/",
+          "https://manuals.line6.com/en/helix-stadium/live/effect-blocks",
+          "https://manuals.line6.com/en/helix-stadium/live/input-output-and-mix-blocks",
+          "https://kb.line6.com/helix-stadium-1-4-release-notes"
+        ]
+      },
+      "source_urls": [
+        "https://line6.com/helix-stadium-models/",
+        "https://manuals.line6.com/en/helix-stadium/live/effect-blocks",
+        "https://manuals.line6.com/en/helix-stadium/live/input-output-and-mix-blocks",
+        "https://kb.line6.com/helix-stadium-1-4-release-notes"
+      ],
+      "qualification": "Only the Sidechain concept and its common Dynamics applicability are attributed to Line 6. The project mapping is a synchronized stereo-channel convention and is not the Stadium XL's hardware input selector or verified gate behavior. Do not infer undisclosed sources, bounds, defaults, settings, firmware, DSP, or sound parity. Existing effect membership and active model counts are unchanged.",
+      "status": "Implementation and documentation commit b52838f015b7445202e5647a1ccbab66bcd13067 is verified on origin/main at zero ahead/behind. Native, browser/WASM local-DI, focused portable Windows processor, MinGW, documentation, and research checks pass; physical and listening checks remain open."
+    },
     {
       "name": "Fender Tone Master Pro Spring Reverb Wet Tone — project-authored wet-only shelf",
       "date": "2026-12-12",
@@ -6661,20 +6731,20 @@
     }
   ],
   "previous_checkpoint": {
-    "name": "HeadRush Prime Looper Quantize Changes — project-authored local bar scheduler",
-    "date": "2026-12-12",
-    "category": "Loop & performance",
-    "picker_index": 60,
-    "display_number": 61,
-    "status": "Implementation/documentation commit 3012475924c39c565baa03fbfc3b7733cc535032 is verified on origin/main at zero ahead/behind. Focused native, local prerecorded-guitar browser/WASM Play, Windows processor, and MinGW checks pass; source and physical-device limits remain recorded."
-  },
-  "current_checkpoint": {
     "name": "Fender Tone Master Pro Spring Reverb Wet Tone — project-authored wet-only shelf",
     "date": "2026-12-12",
     "category": "Reverb",
     "picker_index": 31,
     "display_number": 32,
     "status": "Implementation/documentation commit e244ce7f175da74b6d898805c4294b53a87d7141 is verified on origin/main at zero ahead/behind. Focused native, local prerecorded-guitar browser/WASM, Windows callback, MinGW, and benchmark checks pass; manual and source qualifications remain recorded."
+  },
+  "current_checkpoint": {
+    "name": "Line 6 Helix Stadium XL Hard Gate synchronized detector route — project-authored Fast Hard Gate sidechain",
+    "date": "2026-12-12",
+    "category": "Dynamics",
+    "picker_index": 128,
+    "display_number": 129,
+    "status": "Implementation and documentation commit b52838f015b7445202e5647a1ccbab66bcd13067 is verified on origin/main at zero ahead/behind. Native, browser/WASM local-DI, focused portable Windows processor, MinGW, documentation, and research checks pass; physical and listening checks remain open."
   },
   "next_research": [
     {
@@ -6967,6 +7037,68 @@
     }
   ],
   "active_goal_checkpoints": [
+    {
+      "name": "Line 6 Helix Stadium XL Hard Gate synchronized detector route — project-authored Fast Hard Gate sidechain",
+      "date": "2026-12-12",
+      "device": "Line 6 Helix Stadium XL comparison; installed hardware firmware unknown.",
+      "feature": "Optional project-authored synchronized external detector route on existing Fast Hard Gate at Dynamics picker ID 128/display 129. Block Input remains default; no new picker row or active-model count change.",
+      "category": "Dynamics",
+      "picker_index": 128,
+      "display_number": 129,
+      "documented_controls": "The current model list identifies Hard Gate as Mono/Stereo, Line 6 Original, first appearing in v1.0. The live Effects manual selector shows v1.4 Rev D / v1.3 Rev B / v1.2 and documents a common Sidechain control for all Dynamics models except Feedbacker; Off/default uses the block input, with Instrument, Mic, Return, USB, and S/PDIF given as examples. The full source list, ranges, Hard Gate-specific settings, detector semantics, and synchronization behavior are not published. The Inputs/Outputs manual documents separate Stadium XL Instrument 1/2 inputs, Mic, S/PDIF, and Returns, but does not map these buses to the sidechain selector. Hardware v1.4.2 release notes dated 2026-10-27 contain no Sidechain-specific entry; installed firmware is unknown.",
+      "project_controls": "Block Input is the default. The optional synchronized stereo route treats Left as mono program and Right as the mono detector, then duplicates the Left program to stereo output. The Windows host rejects mono capture for this route. Browser and Windows selectors expose only Block Input and this project route; it does not select Stadium hardware buses, synchronize independent devices, or claim Line 6 controls, routing, DSP, or sound parity.",
+      "verification": {
+        "native": "`make -s test-fast-hard-gate` passes the focused CTest 1/1. Gate tests cover default preservation, external detector opening/closing, linked detector equivalence, invalid layout leaving program/state unchanged, reset/bounds, and zero process allocations.",
+        "browser": "`make -s web-test-fast-hard-gate` passes the WASM build (1,380,685 B) and HeadlessChrome 151 Play/capture on the existing local Guitar-TECHS stereo DI, with a test detector on Right. Dynamics ID 128 routes Left program / Right detector and duplicates output exactly (L/R error 0). The browser reports 68 B Fast Hard Gate state, 89,516,596 B for the full active chain, and zero additional audio buffers. This is a route check, not a listening-quality or Line 6 parity result.",
+        "windows": "`make -s test-windows-fast-hard-gate-sidechain` passes the focused parser/callback CTest. On the Linux host it verifies the portable WASAPI processor path, synchronized detector output, mono rejection, and zero callback allocations. `make -s windows-cross-build` passes the MinGW Windows core/live-host build; physical Windows endpoint/UI playback was not run.",
+        "performance": "AMD Ryzen 9 5950X, Linux Release, portable WASAPI processor, 48 kHz stereo, 128 frames (2,666.667 µs deadline), 100 warm-up and 16,000 individually timed callbacks per route. CPU is the measured processor-call time divided by one callback deadline; single-call tail values include host scheduling noise. Block Input p50/p95/p99/p99.9/max is 0.03787/0.03787/0.06713/0.26775/21.10744%; synchronized Right detector is 0.03862/0.03862/0.06338/0.20625/1.00991%. Both routes report 0/16,000 calls over deadline and zero callback allocations. The max values remain below one deadline but are scheduling outliers; paired p95 differences changed direction in earlier runs, so this does not establish a stable marginal CPU cost or device performance.",
+        "memory_latency": "Native Fast Hard Gate state is 88 B and browser/WASM effect state is 68 B. The portable WASAPI processor object is 6,896 B including all members; its 512 B detector scratch is reused, not added for the gate. Browser processing reuses the existing 32,768 B compressor sidechain scratch. No new browser audio buffer, fixed sample latency, or processing allocation is added.",
+        "documentation": "`brand/LINE6.md`, `FLAGSHIP_EFFECT_COMPARISON.md`, `EFFECTS_MATRIX.md`, `LATENCY_AND_QUALITY.md`, `IMPLEMENTATION_CHECKLIST.md`, and `research-state.json` record source revisions, project route semantics, measurements, limitations, and manual checks. `make -s test-docs`, `make -s research-verify`, JSON parsing, and `git diff --check` pass."
+      },
+      "remaining": [
+        "The complete Stadium Sidechain source selector, numeric ranges, Hard Gate-specific threshold/detector behavior, and synchronization semantics are unpublished; installed hardware firmware is unknown.",
+        "Human listening and comparison with a physical Stadium XL remain manual. No Line 6 settings, algorithm, hardware-bus routing, DSP, or sound parity is claimed.",
+        "Physical Windows endpoint playback/UI testing and sustained Android/Linux/Windows target-device timing remain manual."
+      ],
+      "official_sources": [
+        {
+          "title": "Helix Stadium model list",
+          "url": "https://line6.com/helix-stadium-models/",
+          "revision": "Current model list checked 2026-12-12; Hard Gate is Mono/Stereo, Line 6 Original, first appearance v1.0."
+        },
+        {
+          "title": "Helix Stadium Effects manual",
+          "url": "https://manuals.line6.com/en/helix-stadium/live/effect-blocks",
+          "revision": "Live selector shows v1.4 Rev D / v1.3 Rev B / v1.2; checked 2026-12-12. Common Dynamics Sidechain entry excludes Feedbacker; full source list and numeric settings are not published."
+        },
+        {
+          "title": "Helix Stadium Inputs, Outputs, FX Loops, Splits, and Merge manual",
+          "url": "https://manuals.line6.com/en/helix-stadium/live/input-output-and-mix-blocks",
+          "revision": "Live selector shows v1.4 Rev D / v1.3 Rev B / v1.2; checked 2026-12-12. XL input options are documented, but their mapping to Sidechain choices is not."
+        },
+        {
+          "title": "Helix Stadium 1.4 release notes",
+          "url": "https://kb.line6.com/helix-stadium-1-4-release-notes",
+          "revision": "Hardware v1.4.2 dated 2026-10-27; no Sidechain-specific note. Installed unit firmware is unknown."
+        }
+      ],
+      "official_source": {
+        "urls": [
+          "https://line6.com/helix-stadium-models/",
+          "https://manuals.line6.com/en/helix-stadium/live/effect-blocks",
+          "https://manuals.line6.com/en/helix-stadium/live/input-output-and-mix-blocks",
+          "https://kb.line6.com/helix-stadium-1-4-release-notes"
+        ]
+      },
+      "source_urls": [
+        "https://line6.com/helix-stadium-models/",
+        "https://manuals.line6.com/en/helix-stadium/live/effect-blocks",
+        "https://manuals.line6.com/en/helix-stadium/live/input-output-and-mix-blocks",
+        "https://kb.line6.com/helix-stadium-1-4-release-notes"
+      ],
+      "qualification": "Only the Sidechain concept and its common Dynamics applicability are attributed to Line 6. The project mapping is a synchronized stereo-channel convention and is not the Stadium XL's hardware input selector or verified gate behavior. Do not infer undisclosed sources, bounds, defaults, settings, firmware, DSP, or sound parity. Existing effect membership and active model counts are unchanged.",
+      "status": "Implementation and documentation commit b52838f015b7445202e5647a1ccbab66bcd13067 is verified on origin/main at zero ahead/behind. Native, browser/WASM local-DI, focused portable Windows processor, MinGW, documentation, and research checks pass; physical and listening checks remain open."
+    },
     {
       "name": "Fender Tone Master Pro Spring Reverb Wet Tone — project-authored wet-only shelf",
       "date": "2026-12-12",
@@ -9948,7 +10080,7 @@
   "capability_audit_cursor": {
     "task": "Flagship effects implementation and capability audit",
     "next_device": "Line 6 Helix Stadium XL",
-    "next_feature": "Audit and implement the project-authored Sidechain route for existing Fast Hard Gate after the Fender Spring Reverb Wet Tone checkpoint is published. The checked Stadium manual documents Sidechain on Dynamics models except Feedbacker, but the full source list, parameter ranges, and hardware behavior remain unknown. Preserve current gate behavior by default and measure native/browser/WASM/Windows callback cost, state, latency, and allocations.",
-    "qualification": "Keep model, source revision, firmware applicability, and parity limits explicit. Do not invent undocumented sources, ranges, defaults, DSP, or sound parity. Continue native, local prerecorded-guitar browser/WASM, Windows, CPU/memory/latency/allocation checks. Preserve the independent expression-volume, footswitch-display, and general-research queues plus manual hardware/listening checks."
+    "next_feature": "Verify and implement the documented common Dynamics Sidechain route for the existing Noise Gate. The current Stadium model list names Noise Gate, and the current Effects manual offers Sidechain for all Dynamics models except Feedbacker, but does not publish the complete source list, ranges, or model-specific behavior. Preserve Block Input by default and reuse the tested synchronized stereo Right-detector mapping only as a project choice.",
+    "qualification": "Keep exact model, source revision, firmware applicability, and parity limits explicit. Do not infer Stadium hardware source mapping, detector semantics, DSP, settings, or sound parity. Continue native/browser-WASM local guitar, Windows, CPU/memory/latency/allocation checks. Preserve independent expression-volume, footswitch-display, and general research queues plus manual hardware/listening checks."
   }
 }
