@@ -158,6 +158,26 @@ void stereo_ir_uses_independent_channels_and_mono_ir_duplicates() {
           "mono IR should be duplicated to the right output");
 }
 
+void multichannel_ir_uses_only_its_first_two_channels() {
+    tabletfx::ConvolutionReverbParameters parameters;
+    parameters.mix = 1.0F;
+    tabletfx::ConvolutionReverb effect(48000.0F, 2, parameters);
+    const std::array<float, 9> multichannel_ir{
+        1.0F, 0.5F, 12.0F,
+        0.0F, 0.0F, -8.0F,
+        0.0F, 0.0F, 4.0F,
+    };
+    check(effect.load_impulse_response(multichannel_ir, 3, 48000),
+          "three-channel IR should load using its first two channels");
+
+    std::array<float, 2> stereo_input{1.0F, 1.0F};
+    effect.process(stereo_input, 2);
+    check(near(stereo_input[0], 1.0F),
+          "first IR channel should feed only the left processor channel");
+    check(near(stereo_input[1], 0.5F),
+          "second IR channel should feed only the right processor channel");
+}
+
 void dry_mix_is_aligned_with_convolved_wet_path() {
     tabletfx::ConvolutionReverbParameters parameters;
     parameters.mix = 0.5F;
@@ -291,8 +311,9 @@ void resampling_bounds_and_failed_load_preserve_loaded_ir() {
         1.0F, std::numeric_limits<float>::quiet_NaN()};
     check(!effect.load_impulse_response(invalid_ir, 1, 48000),
           "non-finite IR samples should be rejected");
-    check(!effect.load_impulse_response(half_rate_ir, 3, 48000),
-          "unsupported IR channel count should be rejected");
+    const std::array<float, 9> too_many_channels{};
+    check(!effect.load_impulse_response(too_many_channels, 9, 48000),
+          "IR channel counts above eight should be rejected");
 }
 
 void cverb_duration_limit_accepts_ten_seconds_at_48khz_without_partition_latency() {
@@ -412,6 +433,7 @@ int main() {
     impulse_response_crosses_head_medium_and_tail_boundaries();
     nonuniform_partition_stages_match_time_domain_reference();
     stereo_ir_uses_independent_channels_and_mono_ir_duplicates();
+    multichannel_ir_uses_only_its_first_two_channels();
     dry_mix_is_aligned_with_convolved_wet_path();
     wet_filter_controls_shape_the_convolved_signal();
     bypass_can_preserve_or_clear_the_convolution_tail();

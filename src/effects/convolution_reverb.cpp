@@ -114,7 +114,7 @@ void ConvolutionReverb::configure(ConvolutionReverbParameters parameters) noexce
 bool ConvolutionReverb::load_impulse_response(
     std::span<const float> interleaved, std::uint16_t ir_channels,
     std::uint32_t ir_sample_rate) noexcept {
-    if ((ir_channels != 1 && ir_channels != 2) || ir_sample_rate < 8000 ||
+    if (ir_channels == 0 || ir_channels > 8 || ir_sample_rate < 8000 ||
         ir_sample_rate > 192000 || interleaved.empty() ||
         interleaved.size() % ir_channels != 0) {
         return false;
@@ -154,7 +154,7 @@ bool ConvolutionReverb::load_impulse_response(
         ? 0
         : (tail_frames + kPartitionFrames - 1) / kPartitionFrames;
     const std::uint16_t stored_ir_channels =
-        (ir_channels == 1 || channels_ == 1) ? 1U : 2U;
+        std::min<std::uint16_t>(ir_channels, channels_);
     std::vector<float> head_impulse;
     std::vector<Complex> middle_impulse_spectra;
     std::vector<Complex> middle_input_spectra;

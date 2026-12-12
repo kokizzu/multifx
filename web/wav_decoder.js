@@ -1,4 +1,12 @@
-export function decodePcmWave(audioContext, bytes) {
+export function decodePcmWave(audioContext, bytes, options = {}) {
+  const maxSourceChannels = options.maxSourceChannels ?? 2;
+  const maxOutputChannels = options.maxOutputChannels ?? maxSourceChannels;
+  const withMetadata = options.withMetadata ?? false;
+  if (!Number.isInteger(maxSourceChannels) || maxSourceChannels < 1 ||
+      maxSourceChannels > 8 || !Number.isInteger(maxOutputChannels) ||
+      maxOutputChannels < 1 || maxOutputChannels > maxSourceChannels) {
+    return null;
+  }
   const view = new DataView(bytes);
   if (view.byteLength < 44 || view.getUint32(0, false) !== 0x52494646 ||
       view.getUint32(8, false) !== 0x57415645) {
@@ -29,7 +37,8 @@ export function decodePcmWave(audioContext, bytes) {
   }
 
   const bytesPerSample = bitsPerSample / 8;
-  if ((format !== 1 && format !== 3) || channels < 1 || channels > 2 ||
+  if ((format !== 1 && format !== 3) || channels < 1 ||
+      channels > maxSourceChannels ||
       sampleRate < 8000 || sampleRate > 192000 ||
       ![8, 16, 24, 32].includes(bitsPerSample) ||
       (format === 3 && bitsPerSample !== 32) || dataOffset < 0 ||
@@ -38,8 +47,9 @@ export function decodePcmWave(audioContext, bytes) {
   }
 
   const frames = dataLength / (channels * bytesPerSample);
-  const audio = audioContext.createBuffer(channels, frames, sampleRate);
-  for (let channel = 0; channel < channels; channel += 1) {
+  const outputChannels = Math.min(channels, maxOutputChannels);
+  const audio = audioContext.createBuffer(outputChannels, frames, sampleRate);
+  for (let channel = 0; channel < outputChannels; channel += 1) {
     const output = audio.getChannelData(channel);
     for (let frame = 0; frame < frames; frame += 1) {
       const sampleOffset = dataOffset + (frame * channels + channel) * bytesPerSample;
@@ -62,7 +72,7 @@ export function decodePcmWave(audioContext, bytes) {
       output[frame] = Number.isFinite(sample) ? sample : 0;
     }
   }
-  return audio;
+  return withMetadata ? { audio, sourceChannels: channels } : audio;
 }
 
 export function decodeCabinetIrWave(bytes) {

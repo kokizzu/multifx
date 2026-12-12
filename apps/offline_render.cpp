@@ -4956,7 +4956,7 @@ std::vector<std::unique_ptr<tabletfx::Effect>> make_effects(const Options& optio
         if (!convolution->load_impulse_response(
                 ir.interleaved, ir.channels, ir.sample_rate)) {
             throw std::invalid_argument(
-                 "Convolution IR must be finite mono/stereo WAV and fit the 480000-frame target-rate limit");
+                 "Convolution IR must be finite 1–8-channel WAV and fit the 480000-frame target-rate limit; only the first two channels are used for stereo output");
         }
         effects.push_back(std::move(convolution));
     }

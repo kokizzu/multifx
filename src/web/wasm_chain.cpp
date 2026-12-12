@@ -5285,8 +5285,8 @@ public:
     [[nodiscard]] bool load_convolution_reverb_ir(
         const float* samples, std::uint32_t frames,
         std::uint32_t ir_channels, std::uint32_t ir_sample_rate) noexcept {
-        if (samples == nullptr || frames == 0 ||
-            (ir_channels != 1 && ir_channels != 2) ||
+        if (samples == nullptr || frames == 0 || ir_channels == 0 ||
+            ir_channels > 8 ||
             frames > tabletfx::ConvolutionReverb::maximum_impulse_frames()) {
             return false;
         }

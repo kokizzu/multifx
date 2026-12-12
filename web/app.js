@@ -10724,19 +10724,31 @@ async function loadConvolutionIRFile(file) {
   try {
     const context = await getAudioContext();
     const bytes = await file.arrayBuffer();
-    const audio = decodePcmWave(context, bytes) || await context.decodeAudioData(bytes);
-    if (audio.numberOfChannels < 1 || audio.numberOfChannels > 2) {
-      throw new Error(`Convolution IR must be mono or stereo; this file has ${audio.numberOfChannels} channels.`);
+    const decodedWave = decodePcmWave(context, bytes, {
+      maxSourceChannels: 8,
+      maxOutputChannels: 2,
+      withMetadata: true,
+    });
+    let audio = decodedWave?.audio ?? await context.decodeAudioData(bytes);
+    const sourceChannels = decodedWave?.sourceChannels ?? audio.numberOfChannels;
+    if (sourceChannels < 1 || sourceChannels > 8) {
+      throw new Error(`Convolution IR supports one to eight source channels; this file has ${sourceChannels}.`);
+    }
+    if (audio.numberOfChannels > 2) {
+      const selectedChannels = context.createBuffer(2, audio.length, audio.sampleRate);
+      selectedChannels.copyToChannel(audio.getChannelData(0), 0);
+      selectedChannels.copyToChannel(audio.getChannelData(1), 1);
+      audio = selectedChannels;
     }
     if (audio.length > MAX_CONVOLUTION_IR_FRAMES) {
       throw new Error(`Convolution IR is ${audio.length} frames; this project accepts at most ${MAX_CONVOLUTION_IR_FRAMES} frames.`);
     }
-    decodedConvolutionIR = { audio, fileName: file.name };
+    decodedConvolutionIR = { audio, sourceChannels, fileName: file.name };
     convolutionIRVersion += 1;
     convolutionIRUploadedVersion = -1;
     const duration = audio.length / audio.sampleRate;
     convolutionIrStatus.textContent =
-      `${file.name} · ${audio.numberOfChannels} ch · ${audio.sampleRate} Hz · ${duration.toFixed(3)} s · local only`;
+      `${file.name} · ${audio.numberOfChannels} ch used${sourceChannels > audio.numberOfChannels ? ` of ${sourceChannels}` : ""} · ${audio.sampleRate} Hz · ${duration.toFixed(3)} s · local only`;
     if (workletNode) {
       await processorReady;
       await ensureConvolutionIRLoaded();
@@ -40000,7 +40012,10 @@ async function runBrowserSelfTest() {
            control.min !== minimum || control.max !== maximum) ||
           !convolutionHint.includes("HeadRush DSP") ||
           !convolutionHint.includes("10 s at 48 kHz") ||
-         !convolutionHint.includes("Cross-rig spillover") ||
+          !convolutionHint.includes("Cross-rig spillover") ||
+          !convolutionHint.includes("first two channels") ||
+          !convolutionHint.includes("no fixed algorithmic latency") ||
+          convolutionHint.includes("1,024-frame latency") ||
          convolutionReverbTails.checked) {
        throw new Error("Convolution Reverb must expose its project filter and wet controls, per-block tails toggle, and Prime capability limits.");
      }
@@ -41817,7 +41832,8 @@ async function runBrowserSelfTest() {
     ]);
     testResult.textContent = "Reading local guitar fixture and native reference…";
     if (!inputResponse.ok || !referenceResponse.ok) throw new Error("Browser test fixtures were not served.");
-    const [inputBytes, referenceBytes, tunerBytes, convolutionIRBytes, cabinetIRBytes] = await Promise.all([
+    const [inputBytes, referenceBytes, tunerBytes, convolutionIRBytes,
+      convolutionIRMultichannelBytes, cabinetIRBytes] = await Promise.all([
       inputResponse.arrayBuffer(),
       referenceResponse.arrayBuffer(),
       fetch("/__test_tuner.wav").then((response) => {
@@ -41826,6 +41842,10 @@ async function runBrowserSelfTest() {
       }),
       fetch("/__test_convolution_ir.wav").then((response) => {
         if (!response.ok) throw new Error("Browser convolution IR fixture was not served.");
+        return response.arrayBuffer();
+      }),
+      fetch("/__test_convolution_ir_3ch.wav").then((response) => {
+        if (!response.ok) throw new Error("Browser multichannel convolution IR fixture was not served.");
         return response.arrayBuffer();
       }),
       fetch("/__test_cabinet_ir.wav").then((response) => {
@@ -42519,9 +42539,51 @@ async function runBrowserSelfTest() {
         5000,
       )),
     ]);
-     await loadConvolutionIRFile(new File(
-       [convolutionIRBytes], "browser-convolution-ir.wav", { type: "audio/wav" },
-     ));
+      const convolutionIrMultichannelSelftest =
+        new URLSearchParams(location.search).get("selftest") === "convolution-ir-multichannel";
+      await loadConvolutionIRFile(new File(
+        [convolutionIrMultichannelSelftest ? convolutionIRMultichannelBytes : convolutionIRBytes],
+        convolutionIrMultichannelSelftest ? "browser-convolution-ir-3ch.wav" : "browser-convolution-ir.wav",
+        { type: "audio/wav" },
+      ));
+      if (convolutionIrMultichannelSelftest) {
+        const loaded = decodedConvolutionIR;
+        if (!loaded || loaded.sourceChannels !== 3 || loaded.audio.numberOfChannels !== 2 ||
+            !convolutionIrStatus.textContent.includes("2 ch used of 3")) {
+          throw new Error("The C-Verb file picker must load the first two of three WAV channels and report the selection.");
+        }
+        const createModule = (await import("/build/web/tabletfx_wasm.js")).default;
+        const wasm = await createModule();
+        const chain = wasm._tf_chain_create(48000, 2, 128);
+        if (!chain) throw new Error("Could not create the focused multichannel C-Verb WASM chain.");
+        const sourceIR = new Float32Array([1, 0.5, 12, 0, 0, -8]);
+        const pointer = wasm._malloc(sourceIR.length * Float32Array.BYTES_PER_ELEMENT);
+        if (!pointer) {
+          wasm._tf_chain_destroy(chain);
+          throw new Error("Could not allocate the focused multichannel C-Verb IR buffer.");
+        }
+        try {
+          wasm.HEAPF32.set(sourceIR, pointer >>> 2);
+          if (wasm._tf_chain_load_convolution_reverb_ir(chain, pointer, 2, 3, 48000) !== 1) {
+            throw new Error("The WASM C-Verb API rejected a three-channel WAV IR.");
+          }
+        } finally {
+          wasm._free(pointer);
+          wasm._tf_chain_destroy(chain);
+        }
+        testResult.dataset.status = "passed";
+        testResult.textContent = JSON.stringify({
+          result: "passed",
+          browser: navigator.userAgent,
+          sourceChannels: loaded.sourceChannels,
+          channelsUsed: loaded.audio.numberOfChannels,
+          report: convolutionIrStatus.textContent,
+          wasmChannelsAccepted: 3,
+          input: "local synthetic multichannel WAV fixture",
+        });
+        document.title = "PASS · C-Verb multichannel IR browser test";
+        return;
+      }
       await prepareProcessor(testOptions);
       if (new URLSearchParams(location.search).get("selftest") === "rhythm-tap-delay") {
         testResult.textContent = "Playing local prerecorded guitar through Rhythm Tap Delay and checking bypass difference…";

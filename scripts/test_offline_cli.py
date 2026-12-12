@@ -131,6 +131,44 @@ def check_convolution_reverb(executable: Path) -> None:
         if max(abs(value) for value in values[2:]) > 2.0e-5:
             raise AssertionError("Convolution Reverb produced samples beyond the supplied IR")
 
+        stereo_source = root / "stereo-input.wav"
+        multichannel_impulse = root / "multichannel-user-ir.wav"
+        multichannel_output = root / "multichannel-convolution.wav"
+        write_pcm16_channels(stereo_source, sample_rate, 2,
+                             [32767, 16384] + [0, 0] * partition_frames)
+        write_pcm16_channels(multichannel_impulse, sample_rate, 3,
+                             [16384, 8192, 32767, 8192, 4096, -32768, 0, 0, 32767])
+        multichannel_result = subprocess.run(
+            [
+                str(executable), "render", str(stereo_source), str(multichannel_output),
+                "--convolution-ir", str(multichannel_impulse),
+                "--convolution-reverb-mix", "1",
+                "--convolution-reverb-high-pass-hz", "0",
+                "--convolution-reverb-low-pass-hz", "0",
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        if "processors=1" not in multichannel_result.stdout:
+            raise AssertionError(
+                f"Convolution Reverb CLI did not load the multichannel IR: {multichannel_result.stdout}"
+            )
+        multichannel_bytes = multichannel_output.read_bytes()[44:]
+        multichannel_values = struct.unpack(
+            "<" + "f" * (len(multichannel_bytes) // 4), multichannel_bytes,
+        )
+        expected_first_frame = (
+            32767 / 32768 * 16384 / 32768,
+            16384 / 32768 * 8192 / 32768,
+        )
+        if (abs(multichannel_values[0] - expected_first_frame[0]) > 1.0e-4 or
+                abs(multichannel_values[1] - expected_first_frame[1]) > 1.0e-4):
+            raise AssertionError(
+                "Offline Convolution Reverb must use only the first two of three IR channels; "
+                f"expected {expected_first_frame}, got {multichannel_values[:2]}"
+            )
+
 
 def check_room_reverb(executable: Path) -> None:
     sample_rate = 8000

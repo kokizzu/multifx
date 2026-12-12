@@ -71,8 +71,10 @@ public:
     }
 
     void configure(ConvolutionReverbParameters parameters) noexcept;
-    // IR input is interleaved mono or stereo float PCM. Returns false without
-    // replacing the current IR when shape, rate, length, or samples are invalid.
+    // IR input is interleaved 1–8-channel float PCM. Mono is duplicated to
+    // stereo; only the first two source channels are used for stereo output.
+    // Returns false without replacing the current IR for invalid shape, rate,
+    // length, or samples.
     [[nodiscard]] bool load_impulse_response(std::span<const float> interleaved,
                                              std::uint16_t ir_channels,
                                              std::uint32_t ir_sample_rate) noexcept;

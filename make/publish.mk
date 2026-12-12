@@ -422,6 +422,14 @@ inspect-volume-pan-path:
 test-convolution-reverb:
 	$(PYTHON) scripts/run_cmake.py test --test-filter tabletfx_convolution_reverb_tests
 
+.PHONY: test-convolution-reverb-cli web-test-convolution-ir-multichannel
+test-convolution-reverb-cli:
+	$(PYTHON) scripts/run_cmake.py build
+	$(PYTHON) scripts/test_offline_cli.py --executable build/native/tabletfx_offline
+
+web-test-convolution-ir-multichannel: test-convolution-reverb test-convolution-reverb-cli web-build
+	$(PYTHON) scripts/web.py test-convolution-ir-multichannel
+
 test-pitch-sequence:
 	$(PYTHON) scripts/run_cmake.py test --test-filter tabletfx_pitch_sequence_tests
 

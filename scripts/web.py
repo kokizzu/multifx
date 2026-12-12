@@ -717,6 +717,16 @@ def make_convolution_test_ir(destination: Path, sample_rate: int = 48000) -> Non
         output.writeframes(struct.pack("<4h", *samples))
 
 
+def make_three_channel_convolution_test_ir(destination: Path,
+                                           sample_rate: int = 48000) -> None:
+    samples = (24576, 8192, 32767, 0, 0, -32768)
+    with wave.open(str(destination), "wb") as output:
+        output.setnchannels(3)
+        output.setsampwidth(2)
+        output.setframerate(sample_rate)
+        output.writeframes(struct.pack("<6h", *samples))
+
+
 def make_cabinet_ir_test_wav(destination: Path) -> None:
     """Write the exact mono PCM24/48 kHz/2,048-frame Cabinet IR test shape."""
     frames = 2048
@@ -1069,6 +1079,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                   phrase_looper_only: bool = False,
                   feedbacker_only: bool = False,
                   stereo_crossover_only: bool = False,
+                  convolution_ir_multichannel_only: bool = False,
                   audio_driven_synth_only: bool = False,
                   mono_guitar_synth_arpeggiator_only: bool = False,
                   tone_master_tube_bias_tremolo_only: bool = False,
@@ -1097,6 +1108,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
         plex_delay_input_select_reference_path = temp_dir / "plex-delay-input-select-reference.wav"
         tuner_path = temp_dir / "tuner-a4.wav"
         convolution_ir_path = temp_dir / "convolution-ir.wav"
+        multichannel_convolution_ir_path = temp_dir / "convolution-ir-3ch.wav"
         cabinet_ir_path = temp_dir / "cabinet-ir-pcm24.wav"
         long_convolution_ir_path = temp_dir / "convolution-ir-10s.wav"
         prerecorded_guitar_source = make_prerecorded_guitar_test_audio(
@@ -1293,6 +1305,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             print("Poly Sustain lifecycle check: appended 96,000 zero PCM frames (2 s) after the 48,000-frame prerecorded DI.")
         make_tuner_test_audio(tuner_path)
         make_convolution_test_ir(convolution_ir_path)
+        make_three_channel_convolution_test_ir(multichannel_convolution_ir_path)
         make_cabinet_ir_test_wav(cabinet_ir_path)
         make_long_convolution_test_ir(long_convolution_ir_path)
         make_stereo_tape_echo_impulse(stereo_tape_echo_input_path)
@@ -1780,6 +1793,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             "/__test_plex_delay_input_select_expected.wav": plex_delay_input_select_reference_path,
             "/__test_tuner.wav": tuner_path,
             "/__test_convolution_ir.wav": convolution_ir_path,
+            "/__test_convolution_ir_3ch.wav": multichannel_convolution_ir_path,
             "/__test_cabinet_ir.wav": cabinet_ir_path,
             "/__test_convolution_ir_10s.wav": long_convolution_ir_path,
         }
@@ -1815,6 +1829,8 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             url = base_url + "/web/index.html?selftest=greer-lightspeed"
         elif twelve_string_doubler_only:
             url = base_url + "/web/index.html?selftest=twelve-string-doubler"
+        elif convolution_ir_multichannel_only:
+            url = base_url + "/web/index.html?selftest=convolution-ir-multichannel"
         elif mono_guitar_synth_arpeggiator_only:
             url = base_url + "/web/index.html?selftest=audio-driven-synth"
         elif audio_driven_synth_only:
@@ -2154,6 +2170,20 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             "'Convolution Reverb is not categorized as Reverb');"
             "assert(document.querySelector('#convolution-ir-file')?.closest('.file-picker')?.textContent.includes('480,000 frames'),"
             "'Convolution Reverb UI does not advertise its 480,000-frame IR limit');"
+            "const {decodePcmWave}=await import('/web/wav_decoder.js');"
+            "const threeChannelResponse=await fetch('/__test_convolution_ir_3ch.wav');"
+            "const threeChannelBytes=await threeChannelResponse.arrayBuffer();"
+            "const decoderContext={createBuffer(channels,frames,sampleRate){"
+            "const data=Array.from({length:channels},()=>new Float32Array(frames));"
+            "return {numberOfChannels:channels,length:frames,sampleRate,getChannelData(channel){return data[channel]}}}};"
+            "const decodedThreeChannel=decodePcmWave(decoderContext,threeChannelBytes,{"
+            "maxSourceChannels:8,maxOutputChannels:2,withMetadata:true});"
+            "assert(decodedThreeChannel?.sourceChannels===3&&"
+            "decodedThreeChannel.audio.numberOfChannels===2,"
+            "'C-Verb WAV decoder must select the first two of up to eight source channels');"
+            "assert(Math.abs(decodedThreeChannel.audio.getChannelData(0)[0]-0.75)<1e-6&&"
+            "Math.abs(decodedThreeChannel.audio.getChannelData(1)[0]-0.25)<1e-6,"
+            "'C-Verb WAV decoder did not preserve the first two source channels');"
             "const cverbWorkletSource=await (await fetch('/web/audio-worklet.js')).text();"
             "assert(cverbWorkletSource.includes('frames > 480000'),"
             "'AudioWorklet does not accept the documented 10-second IR limit');"
@@ -2294,7 +2324,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                 chrome, user_data, url, temp_dir / "chrome-stderr.log",
                 mono_guitar_synth_arpeggiator_expression
                 if mono_guitar_synth_arpeggiator_only else
-                None if volume_pan_only or stereo_filter_only or stereo_panner_only or
+                None if convolution_ir_multichannel_only or volume_pan_only or stereo_filter_only or stereo_panner_only or
                 step_tremolo_only or
                 fractal_bias_trem_only or vibratone_only or uni_verse_vibe_only
                 or mercator_distortion_only
@@ -2590,6 +2620,7 @@ def main() -> None:
         "test-five-band-eq",
         "test-volume-pan", "test-volume-pedal", "test-stereo-filter", "test-stereo-panner",
         "test-stereo-crossover",
+        "test-convolution-ir-multichannel",
         "test-essex-vibe",
         "test-mercator-distortion",
         "test-stadium-delay-trails",
@@ -2862,6 +2893,8 @@ def main() -> None:
         browser_test(stereo_panner_only=True)
     elif action == "test-stereo-crossover":
         browser_test(stereo_crossover_only=True)
+    elif action == "test-convolution-ir-multichannel":
+        browser_test(convolution_ir_multichannel_only=True)
     elif action == "test-mutant-filter":
         browser_test(mutant_filter_only=True)
     elif action == "test-step-tremolo":

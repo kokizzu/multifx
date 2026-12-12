@@ -455,10 +455,11 @@ whether its `Wet` control corresponds to a separate wet level, dry/wet Mix, or
 both, so these are role overlaps rather than control equivalence.
 
 The Prime v5.0.0 guide's one-C-Verb-per-rig limit applies to Prime; it does not
-establish a matching TabletFX chain limit. TabletFX accepts mono or stereo WAV
-IRs only, not AIF/OPUS or arbitrary multichannel files, and uses independent
-left/right kernels rather than cross-channel matrix convolution. Its 480,000-
-frame ceiling is 10 seconds at 48 kHz. An earlier project prototype used
+establish a matching TabletFX chain limit. TabletFX accepts supported local WAV
+IRs with one to eight source channels and uses the first two for stereo output;
+it does not import AIF/OPUS or perform cross-channel matrix convolution. Mono
+IRs feed both output channels, while stereo kernels remain independent. Its
+480,000-frame ceiling is 10 seconds at 48 kHz. An earlier project prototype used
 1,024-frame partitions, adding 21.33 ms of algorithmic latency, and its
 79.43% p95 / 108.17% p99.9 callback measurements are historical. The current
 nonuniform overlap-add engine uses a direct 128-frame head, 128-frame middle
