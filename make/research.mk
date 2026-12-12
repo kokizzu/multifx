@@ -189,6 +189,16 @@ apply-xr1-looper-slots-checkpoint:
 test-xr1-looper-slots-checkpoint:
 	$(PYTHON) scripts/test_xr1_looper_slots_checkpoint.py
 
+.PHONY: plan-xr1-phrase-looper-layers-ledger apply-xr1-phrase-looper-layers-ledger verify-xr1-phrase-looper-layers-ledger
+plan-xr1-phrase-looper-layers-ledger:
+	$(PYTHON) scripts/record_xr1_phrase_looper_layers_checkpoint.py plan
+
+apply-xr1-phrase-looper-layers-ledger:
+	$(PYTHON) scripts/record_xr1_phrase_looper_layers_checkpoint.py apply
+
+verify-xr1-phrase-looper-layers-ledger:
+	$(PYTHON) scripts/record_xr1_phrase_looper_layers_checkpoint.py verify
+
 .PHONY: plan-xr1-wow-flutter-wasapi-checkpoint apply-xr1-wow-flutter-wasapi-checkpoint
 plan-xr1-wow-flutter-wasapi-checkpoint:
 	$(PYTHON) scripts/record_xr1_wow_flutter_wasapi_checkpoint.py plan

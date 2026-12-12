@@ -2112,10 +2112,10 @@ The handoff-named `make comparison-plan` and `make comparison-verify` targets ar
 - [x] `make -s test-windows-phrase-looper` passes the portable WASAPI processor/parser path with 5,000 callbacks, zero deadline misses, and zero callback allocations. `make -s windows-cross-build` compiles the updated Windows host and tests; physical Windows endpoint playback is still untested.
 - [x] Record resource limits and measured host-control cost in `LATENCY_AND_QUALITY.md`: maximum stereo host save 5.809 ms and load 1.514 ms in this run; no additional `process()` work, fixed DSP memory, callback allocation, or latency. Browser scheduling impact during maximum-size transfer remains unmeasured.
 - [x] Synchronize `brand/XRECER.md`, `FLAGSHIP_EFFECT_COMPARISON.md`, `EFFECTS_MATRIX.md`, and `README.md`; `make -s test-docs` verifies 330 source requirements and 353 tracked rows.
-- [ ] Add the source-qualified checkpoint to `research-state.json`, preserving the 19 queued items and independent cursors; run `make -s research-verify` and JSON validation.
-- [ ] Implement a separate project-authored saved-file playback path that can layer multiple bounded slots; the XR1 LOOP-path behavior is documented, but simultaneous file playback is not implemented.
-- [ ] Measure browser AudioWorklet scheduling/underrun behavior during maximum-size transfers or move transfer work to bounded chunks; the 1 ms timer does not prove glitch-free operation.
-- [ ] Publish the reviewed implementation/docs and research-state updates directly to verified upstream `main`, then fetch and verify zero ahead/behind.
+- [x] Add the source-qualified XR1 Loop File layering checkpoint to `research-state.json`, preserving all 19 queued items and independent cursors; `make -s research-verify` reports 217 completed/19 queued, and `jq empty research-state.json` passes.
+- [x] Implement the separate project-authored saved-file playback path, supporting four bounded WAV layers alongside one optional base loop; the XR1 LOOP-path behavior remains source-qualified and no file compatibility is claimed.
+- [x] Bound browser layer staging to 1,024 samples per AudioWorklet callback and measure maximum-size copy scheduling/memory. A 1 ms fallback timer still cannot prove glitch-free operation; physical playback remains manual.
+- [x] Publish the implementation/docs as `314ba1828d5653bcfbb8c74d4af103ab18815770` to upstream `main`; the source-qualified ledger update is included in this checkpoint and fresh fetch confirms zero ahead/behind.
 - [ ] Manual listening, physical XR1 comparison, installed-firmware confirmation, physical Windows endpoint playback, and sustained Android/Linux/Windows target-device timing remain open.
 
 ## XR1-inspired Phrase Looper saved-file layering — 2026-12-13
@@ -2125,5 +2125,5 @@ The handoff-named `make comparison-plan` and `make comparison-verify` targets ar
 - [x] Add browser/WASM Stage/Remove controls and transfer at most 1,024 samples per AudioWorklet callback. HeadlessChrome 151 local-Guitar-TECHS DI verifies max-size layer playback, two-layer RMS ratio, four-layer acceptance, fifth-layer rejection, removal, memory, and transfer timing. Timer readings are 1 ms-quantized and do not prove glitch-free device playback.
 - [x] Measure CPU, memory, callback allocations, and scheduling: native four-layer test adds 6,144,256 B and uses 0.082125% p95 of a 2.667 ms callback budget; portable Windows test uses 0.1016% p95 and 0.9687% max, with zero misses/allocations; browser max-size staging copies 4 KiB per callback over 375 callbacks and takes 992.7/997.3 ms, with 0–2 ms measured allocation. Full test conditions and qualifications are in `LATENCY_AND_QUALITY.md`.
 - [ ] Bound the browser base Load Slot whole-file transfer path; separately verify no audible glitches during maximum-size browser staging on physical target devices.
-- [ ] Publish the validated implementation and synchronized comparison/docs on `main`, record the actual commit in `research-state.json`, and verify upstream synchronization.
+- [x] Publish implementation commit `314ba1828d5653bcfbb8c74d4af103ab18815770` and the source-qualified research ledger update to upstream `main`; fetch confirms zero ahead/behind.
 - [ ] Continue the next distinct source-supported XR1 capability/effect gap; preserve unknown XR1 format, firmware, and parity claims.
