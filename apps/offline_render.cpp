@@ -4947,16 +4947,16 @@ std::vector<std::unique_ptr<tabletfx::Effect>> make_effects(const Options& optio
     if (options.convolution_reverb_enabled) {
         if (options.convolution_ir_path.empty()) {
             throw std::invalid_argument(
-                "Convolution Reverb requires --convolution-ir INPUT.wav");
+                "Convolution Reverb requires --convolution-ir INPUT.wav|aif|aiff");
         }
         auto convolution = std::make_unique<tabletfx::ConvolutionReverb>(
             static_cast<float>(sample_rate), channels, options.convolution_reverb);
         const tabletfx::AudioBuffer ir =
-            tabletfx::read_wav(options.convolution_ir_path);
+            tabletfx::read_convolution_ir(options.convolution_ir_path);
         if (!convolution->load_impulse_response(
                 ir.interleaved, ir.channels, ir.sample_rate)) {
             throw std::invalid_argument(
-                 "Convolution IR must be finite 1–8-channel WAV and fit the 480000-frame target-rate limit; only the first two channels are used for stereo output");
+                 "Convolution IR must be finite supported WAV or uncompressed AIFF/AIF, have one to eight source channels, and fit the 480000-frame target-rate limit; only the first two channels are used for stereo output");
         }
         effects.push_back(std::move(convolution));
     }

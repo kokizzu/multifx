@@ -75,6 +75,108 @@ export function decodePcmWave(audioContext, bytes, options = {}) {
   return withMetadata ? { audio, sourceChannels: channels } : audio;
 }
 
+export function decodeAiff(audioContext, bytes, options = {}) {
+  const maxSourceChannels = options.maxSourceChannels ?? 2;
+  const maxOutputChannels = options.maxOutputChannels ?? maxSourceChannels;
+  const withMetadata = options.withMetadata ?? false;
+  if (!Number.isInteger(maxSourceChannels) || maxSourceChannels < 1 ||
+      maxSourceChannels > 8 || !Number.isInteger(maxOutputChannels) ||
+      maxOutputChannels < 1 || maxOutputChannels > maxSourceChannels) {
+    return null;
+  }
+
+  const view = new DataView(bytes);
+  if (view.byteLength < 12 || view.getUint32(0, false) !== 0x464f524d ||
+      view.getUint32(8, false) !== 0x41494646) {
+    return null;
+  }
+  const formEnd = view.getUint32(4, false) + 8;
+  if (formEnd < 12 || formEnd > view.byteLength) return null;
+
+  let channels = 0;
+  let frames = 0;
+  let bitsPerSample = 0;
+  let sampleRate = 0;
+  let dataOffset = -1;
+  let dataLength = 0;
+  let foundCommon = false;
+  let foundSound = false;
+  for (let offset = 12; offset < formEnd;) {
+    if (offset + 8 > formEnd) return null;
+    const id = view.getUint32(offset, false);
+    const length = view.getUint32(offset + 4, false);
+    const body = offset + 8;
+    const end = body + length;
+    const next = end + (length & 1);
+    if (end > formEnd || next > formEnd) return null;
+    if (id === 0x434f4d4d) {
+      if (foundCommon || length < 18) return null;
+      channels = view.getUint16(body, false);
+      frames = view.getUint32(body + 2, false);
+      bitsPerSample = view.getUint16(body + 6, false);
+      const signAndExponent = view.getUint16(body + 8, false);
+      const exponent = signAndExponent & 0x7fff;
+      const mantissaHigh = view.getUint32(body + 10, false);
+      const mantissaLow = view.getUint32(body + 14, false);
+      if ((signAndExponent & 0x8000) !== 0 || exponent === 0x7fff ||
+          (mantissaHigh & 0x80000000) === 0) {
+        return null;
+      }
+      const mantissa = mantissaHigh / 2147483648 +
+        mantissaLow / 9223372036854776000;
+      const rate = mantissa * (2 ** (exponent - 16383));
+      const roundedRate = Math.round(rate);
+      if (!Number.isFinite(rate) || Math.abs(rate - roundedRate) > 0.001) return null;
+      sampleRate = roundedRate;
+      foundCommon = true;
+    } else if (id === 0x53534e44) {
+      if (foundSound || length < 8) return null;
+      const soundOffset = view.getUint32(body, false);
+      if (soundOffset > length - 8) return null;
+      dataOffset = body + 8 + soundOffset;
+      dataLength = length - 8 - soundOffset;
+      foundSound = true;
+    }
+    offset = next;
+  }
+
+  if (!foundCommon || !foundSound || channels < 1 ||
+      channels > maxSourceChannels || frames < 1 ||
+      sampleRate < 8000 || sampleRate > 192000 ||
+      frames > sampleRate * 10 ||
+      ![8, 16, 24, 32].includes(bitsPerSample)) {
+    return null;
+  }
+  const bytesPerSample = bitsPerSample / 8;
+  if (dataLength < frames * channels * bytesPerSample) return null;
+
+  const outputChannels = Math.min(channels, maxOutputChannels);
+  const audio = audioContext.createBuffer(outputChannels, frames, sampleRate);
+  for (let channel = 0; channel < outputChannels; channel += 1) {
+    const output = audio.getChannelData(channel);
+    for (let frame = 0; frame < frames; frame += 1) {
+      const sampleOffset = dataOffset +
+        (frame * channels + channel) * bytesPerSample;
+      let sample;
+      if (bitsPerSample === 8) {
+        sample = view.getInt8(sampleOffset) / 128;
+      } else if (bitsPerSample === 16) {
+        sample = view.getInt16(sampleOffset, false) / 32768;
+      } else if (bitsPerSample === 24) {
+        let integer = (view.getUint8(sampleOffset) << 16) |
+          (view.getUint8(sampleOffset + 1) << 8) |
+          view.getUint8(sampleOffset + 2);
+        if (integer & 0x800000) integer -= 0x1000000;
+        sample = integer / 8388608;
+      } else {
+        sample = view.getInt32(sampleOffset, false) / 2147483648;
+      }
+      output[frame] = Number.isFinite(sample) ? sample : 0;
+    }
+  }
+  return withMetadata ? { audio, sourceChannels: channels } : audio;
+}
+
 export function decodeCabinetIrWave(bytes) {
   const view = new DataView(bytes);
   if (view.byteLength < 12 || view.getUint32(0, false) !== 0x52494646 ||

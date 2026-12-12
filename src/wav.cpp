@@ -1,5 +1,6 @@
 #include "tabletfx/wav.hpp"
 
+#include <algorithm>
 #include <array>
 #include <bit>
 #include <cmath>
@@ -20,6 +21,218 @@ std::uint32_t read_u32(const unsigned char* bytes) noexcept {
            (static_cast<std::uint32_t>(bytes[1]) << 8U) |
            (static_cast<std::uint32_t>(bytes[2]) << 16U) |
            (static_cast<std::uint32_t>(bytes[3]) << 24U);
+}
+
+std::uint16_t read_be_u16(const unsigned char* bytes) noexcept {
+    return static_cast<std::uint16_t>(
+        (static_cast<std::uint16_t>(bytes[0]) << 8U) | bytes[1]);
+}
+
+std::uint32_t read_be_u32(const unsigned char* bytes) noexcept {
+    return (static_cast<std::uint32_t>(bytes[0]) << 24U) |
+           (static_cast<std::uint32_t>(bytes[1]) << 16U) |
+           (static_cast<std::uint32_t>(bytes[2]) << 8U) |
+           static_cast<std::uint32_t>(bytes[3]);
+}
+
+void read_aiff_exact(std::istream& stream, unsigned char* destination,
+                     std::size_t bytes, const std::filesystem::path& path) {
+    stream.read(reinterpret_cast<char*>(destination),
+                static_cast<std::streamsize>(bytes));
+    if (stream.gcount() != static_cast<std::streamsize>(bytes)) {
+        throw std::runtime_error("Truncated AIFF file: " + path.string());
+    }
+}
+
+std::uint32_t parse_aiff_sample_rate(const unsigned char* bytes,
+                                    const std::filesystem::path& path) {
+    const std::uint16_t sign_and_exponent = read_be_u16(bytes);
+    const std::uint16_t exponent = sign_and_exponent & 0x7fffU;
+    const std::uint32_t mantissa_high = read_be_u32(bytes + 2);
+    const std::uint32_t mantissa_low = read_be_u32(bytes + 6);
+    if ((sign_and_exponent & 0x8000U) != 0 || exponent == 0x7fffU ||
+        (mantissa_high & 0x80000000U) == 0) {
+        throw std::runtime_error("Invalid AIFF sample rate: " + path.string());
+    }
+    const long double mantissa =
+        static_cast<long double>(mantissa_high) / 2147483648.0L +
+        static_cast<long double>(mantissa_low) / 9223372036854775808.0L;
+    const long double sample_rate = std::ldexp(
+        mantissa, static_cast<int>(exponent) - 16383);
+    if (!std::isfinite(sample_rate) || sample_rate < 8000.0L ||
+        sample_rate > 192000.0L) {
+        throw std::runtime_error("Unsupported AIFF sample rate: " + path.string());
+    }
+    const long long rounded = std::llround(sample_rate);
+    if (std::abs(sample_rate - static_cast<long double>(rounded)) > 0.001L) {
+        throw std::runtime_error("AIFF sample rate must be an integer: " + path.string());
+    }
+    return static_cast<std::uint32_t>(rounded);
+}
+
+float decode_aiff_sample(const unsigned char* bytes,
+                         std::uint16_t bits_per_sample) noexcept {
+    if (bits_per_sample == 8) {
+        const std::int8_t value = std::bit_cast<std::int8_t>(bytes[0]);
+        return static_cast<float>(value) / 128.0F;
+    }
+    if (bits_per_sample == 16) {
+        const std::int16_t value =
+            std::bit_cast<std::int16_t>(read_be_u16(bytes));
+        return static_cast<float>(value) / 32768.0F;
+    }
+    if (bits_per_sample == 24) {
+        std::uint32_t encoded =
+            (static_cast<std::uint32_t>(bytes[0]) << 16U) |
+            (static_cast<std::uint32_t>(bytes[1]) << 8U) |
+            static_cast<std::uint32_t>(bytes[2]);
+        if ((encoded & 0x00800000U) != 0) {
+            encoded |= 0xff000000U;
+        }
+        return static_cast<float>(std::bit_cast<std::int32_t>(encoded) /
+                                  8388608.0);
+    }
+    const std::int32_t value =
+        std::bit_cast<std::int32_t>(read_be_u32(bytes));
+    return static_cast<float>(static_cast<double>(value) / 2147483648.0);
+}
+
+AudioBuffer read_uncompressed_aiff(std::istream& stream,
+                                   const std::filesystem::path& path) {
+    stream.seekg(0, std::ios::end);
+    const std::streamoff file_length =
+        static_cast<std::streamoff>(stream.tellg());
+    if (file_length < 12) {
+        throw std::runtime_error("AIFF file is too short: " + path.string());
+    }
+    stream.seekg(0, std::ios::beg);
+
+    std::array<unsigned char, 12> header{};
+    read_aiff_exact(stream, header.data(), header.size(), path);
+    const std::uint64_t form_end =
+        static_cast<std::uint64_t>(read_be_u32(header.data() + 4)) + 8U;
+    if (form_end < 12 || form_end > static_cast<std::uint64_t>(file_length) ||
+        std::string(reinterpret_cast<const char*>(header.data()), 4) != "FORM" ||
+        std::string(reinterpret_cast<const char*>(header.data() + 8), 4) != "AIFF") {
+        throw std::runtime_error("Invalid uncompressed AIFF FORM header: " +
+                                 path.string());
+    }
+
+    bool have_common = false;
+    bool have_sound = false;
+    std::uint16_t source_channels = 0;
+    std::uint16_t bits_per_sample = 0;
+    std::uint32_t source_frames = 0;
+    std::uint32_t sample_rate = 0;
+    std::uint64_t sound_offset = 0;
+    std::uint64_t sound_bytes = 0;
+
+    for (std::uint64_t position = 12; position < form_end;) {
+        if (form_end - position < 8) {
+            throw std::runtime_error("Truncated AIFF chunk header: " +
+                                     path.string());
+        }
+        stream.seekg(static_cast<std::streamoff>(position), std::ios::beg);
+        std::array<unsigned char, 8> chunk_header{};
+        read_aiff_exact(stream, chunk_header.data(), chunk_header.size(), path);
+        const std::string chunk_id(
+            reinterpret_cast<const char*>(chunk_header.data()), 4);
+        const std::uint32_t chunk_length = read_be_u32(chunk_header.data() + 4);
+        const std::uint64_t body = position + 8U;
+        const std::uint64_t chunk_end = body + chunk_length;
+        const std::uint64_t next = chunk_end + (chunk_length & 1U);
+        if (chunk_end > form_end || next > form_end) {
+            throw std::runtime_error("AIFF chunk exceeds the FORM boundary: " +
+                                     path.string());
+        }
+
+        if (chunk_id == "COMM") {
+            if (have_common || chunk_length < 18) {
+                throw std::runtime_error("Invalid AIFF COMM chunk: " +
+                                         path.string());
+            }
+            std::array<unsigned char, 18> common{};
+            read_aiff_exact(stream, common.data(), common.size(), path);
+            source_channels = read_be_u16(common.data());
+            source_frames = read_be_u32(common.data() + 2);
+            bits_per_sample = read_be_u16(common.data() + 6);
+            sample_rate = parse_aiff_sample_rate(common.data() + 8, path);
+            have_common = true;
+        } else if (chunk_id == "SSND") {
+            if (have_sound || chunk_length < 8) {
+                throw std::runtime_error("Invalid AIFF SSND chunk: " +
+                                         path.string());
+            }
+            std::array<unsigned char, 8> sound_header{};
+            read_aiff_exact(stream, sound_header.data(), sound_header.size(), path);
+            const std::uint32_t offset = read_be_u32(sound_header.data());
+            if (offset > chunk_length - 8U) {
+                throw std::runtime_error("Invalid AIFF sound offset: " +
+                                         path.string());
+            }
+            sound_offset = body + 8U + offset;
+            sound_bytes = chunk_length - 8U - offset;
+            have_sound = true;
+        }
+        position = next;
+    }
+
+    if (!have_common || !have_sound || source_channels == 0 ||
+        source_channels > 8 || source_frames == 0 ||
+        (bits_per_sample != 8 && bits_per_sample != 16 &&
+         bits_per_sample != 24 && bits_per_sample != 32)) {
+        throw std::runtime_error("Unsupported uncompressed AIFF format: " +
+                                 path.string());
+    }
+    if (static_cast<std::uint64_t>(source_frames) >
+        static_cast<std::uint64_t>(sample_rate) * 10U) {
+        throw std::runtime_error("AIFF convolution IR exceeds the 10-second import limit: " +
+                                 path.string());
+    }
+    const std::uint32_t bytes_per_sample = bits_per_sample / 8U;
+    const std::uint64_t source_frame_bytes =
+        static_cast<std::uint64_t>(source_channels) * bytes_per_sample;
+    const std::uint64_t required_sound_bytes =
+        static_cast<std::uint64_t>(source_frames) * source_frame_bytes;
+    if (sound_bytes < required_sound_bytes) {
+        throw std::runtime_error("AIFF sound data is shorter than its declared frames: " +
+                                 path.string());
+    }
+
+    const std::uint16_t output_channels = std::min<std::uint16_t>(source_channels, 2U);
+    AudioBuffer audio{sample_rate, output_channels, {}};
+    audio.interleaved.resize(static_cast<std::size_t>(source_frames) * output_channels);
+
+    constexpr std::uint32_t block_frames = 4096;
+    const std::size_t block_bytes =
+        static_cast<std::size_t>(block_frames) * source_frame_bytes;
+    std::vector<unsigned char> encoded(block_bytes);
+    stream.seekg(static_cast<std::streamoff>(sound_offset), std::ios::beg);
+    for (std::uint32_t first_frame = 0; first_frame < source_frames;) {
+        const std::uint32_t frames =
+            std::min(block_frames, source_frames - first_frame);
+        const std::size_t bytes = static_cast<std::size_t>(frames) *
+                                  static_cast<std::size_t>(source_frame_bytes);
+        read_aiff_exact(stream, encoded.data(), bytes, path);
+        for (std::uint32_t frame = 0; frame < frames; ++frame) {
+            for (std::uint16_t channel = 0; channel < output_channels; ++channel) {
+                const std::size_t sample_index =
+                    (static_cast<std::size_t>(frame) * source_channels + channel) *
+                    bytes_per_sample;
+                const float sample = decode_aiff_sample(
+                    encoded.data() + sample_index, bits_per_sample);
+                if (!std::isfinite(sample)) {
+                    throw std::runtime_error("AIFF contains a non-finite sample: " +
+                                             path.string());
+                }
+                audio.interleaved[
+                    static_cast<std::size_t>(first_frame + frame) * output_channels +
+                    channel] = sample;
+            }
+        }
+        first_frame += frames;
+    }
+    return audio;
 }
 
 void write_u16(std::ostream& stream, std::uint16_t value) {
@@ -158,6 +371,33 @@ AudioBuffer read_wav(const std::filesystem::path& path) {
         audio.interleaved[i] = sample;
     }
     return audio;
+}
+
+AudioBuffer read_convolution_ir(const std::filesystem::path& path) {
+    std::ifstream stream(path, std::ios::binary);
+    if (!stream) {
+        throw std::runtime_error("Could not open convolution IR: " + path.string());
+    }
+    std::array<char, 12> header{};
+    stream.read(header.data(), static_cast<std::streamsize>(header.size()));
+    if (stream.gcount() != static_cast<std::streamsize>(header.size())) {
+        throw std::runtime_error("Convolution IR file is too short: " + path.string());
+    }
+    const std::string container(header.data(), 4);
+    const std::string form_type(header.data() + 8, 4);
+    if (container == "RIFF" && form_type == "WAVE") {
+        return read_wav(path);
+    }
+    if (container == "FORM" && form_type == "AIFF") {
+        stream.seekg(0, std::ios::beg);
+        return read_uncompressed_aiff(stream, path);
+    }
+    if (container == "FORM" && form_type == "AIFC") {
+        throw std::runtime_error("Compressed AIFF-C is not supported for convolution IRs: " +
+                                 path.string());
+    }
+    throw std::runtime_error("Convolution IR must be WAV or uncompressed AIFF/AIF: " +
+                             path.string());
 }
 
 void write_wav_float32(const std::filesystem::path& path, const AudioBuffer& audio) {

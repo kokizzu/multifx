@@ -727,6 +727,23 @@ def make_three_channel_convolution_test_ir(destination: Path,
         output.writeframes(struct.pack("<6h", *samples))
 
 
+def make_convolution_test_aiff(destination: Path, *, form_type: bytes = b"AIFF",
+                               channels: int = 8, frame_count: int = 2,
+                               samples: tuple[int, ...] =
+                               (24576, 8192, 32767, -32768, 12000, -12000, 8000, -8000,
+                                0, 0, -32768, 32767, -10000, 10000, -6000, 6000)) -> None:
+    if len(form_type) != 4:
+        raise ValueError("AIFF form type must be four bytes")
+    common = struct.pack(">HIH", channels, frame_count, 16) + bytes.fromhex(
+        "400ebb80000000000000",
+    )
+    sound = struct.pack(">II", 0, 0) + struct.pack(">" + "h" * len(samples), *samples)
+    chunks = b"COMM" + struct.pack(">I", len(common)) + common
+    chunks += b"SSND" + struct.pack(">I", len(sound)) + sound
+    body = form_type + chunks
+    destination.write_bytes(b"FORM" + struct.pack(">I", len(body)) + body)
+
+
 def make_cabinet_ir_test_wav(destination: Path) -> None:
     """Write the exact mono PCM24/48 kHz/2,048-frame Cabinet IR test shape."""
     frames = 2048
@@ -1080,6 +1097,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                   feedbacker_only: bool = False,
                   stereo_crossover_only: bool = False,
                   convolution_ir_multichannel_only: bool = False,
+                  convolution_ir_aiff_only: bool = False,
                   audio_driven_synth_only: bool = False,
                   mono_guitar_synth_arpeggiator_only: bool = False,
                   tone_master_tube_bias_tremolo_only: bool = False,
@@ -1109,6 +1127,9 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
         tuner_path = temp_dir / "tuner-a4.wav"
         convolution_ir_path = temp_dir / "convolution-ir.wav"
         multichannel_convolution_ir_path = temp_dir / "convolution-ir-3ch.wav"
+        aiff_convolution_ir_path = temp_dir / "convolution-ir-3ch.aif"
+        aifc_convolution_ir_path = temp_dir / "convolution-ir-compressed.aifc"
+        oversized_aiff_convolution_ir_path = temp_dir / "convolution-ir-oversized.aif"
         cabinet_ir_path = temp_dir / "cabinet-ir-pcm24.wav"
         long_convolution_ir_path = temp_dir / "convolution-ir-10s.wav"
         prerecorded_guitar_source = make_prerecorded_guitar_test_audio(
@@ -1306,6 +1327,11 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
         make_tuner_test_audio(tuner_path)
         make_convolution_test_ir(convolution_ir_path)
         make_three_channel_convolution_test_ir(multichannel_convolution_ir_path)
+        make_convolution_test_aiff(aiff_convolution_ir_path)
+        make_convolution_test_aiff(aifc_convolution_ir_path, form_type=b"AIFC",
+                                   channels=1, frame_count=1, samples=(16384,))
+        make_convolution_test_aiff(oversized_aiff_convolution_ir_path,
+                                   channels=1, frame_count=480001, samples=(16384,))
         make_cabinet_ir_test_wav(cabinet_ir_path)
         make_long_convolution_test_ir(long_convolution_ir_path)
         make_stereo_tape_echo_impulse(stereo_tape_echo_input_path)
@@ -1794,6 +1820,9 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             "/__test_tuner.wav": tuner_path,
             "/__test_convolution_ir.wav": convolution_ir_path,
             "/__test_convolution_ir_3ch.wav": multichannel_convolution_ir_path,
+            "/__test_convolution_ir_3ch.aif": aiff_convolution_ir_path,
+            "/__test_convolution_ir_aifc.aifc": aifc_convolution_ir_path,
+            "/__test_convolution_ir_oversized.aif": oversized_aiff_convolution_ir_path,
             "/__test_cabinet_ir.wav": cabinet_ir_path,
             "/__test_convolution_ir_10s.wav": long_convolution_ir_path,
         }
@@ -1831,6 +1860,8 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             url = base_url + "/web/index.html?selftest=twelve-string-doubler"
         elif convolution_ir_multichannel_only:
             url = base_url + "/web/index.html?selftest=convolution-ir-multichannel"
+        elif convolution_ir_aiff_only:
+            url = base_url + "/web/index.html?selftest=convolution-ir-aiff"
         elif mono_guitar_synth_arpeggiator_only:
             url = base_url + "/web/index.html?selftest=audio-driven-synth"
         elif audio_driven_synth_only:
@@ -2168,8 +2199,9 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             "const cverbRow=document.querySelector('[data-effect=\"58\"]')?.closest('.effect-row');"
             "assert(cverbRow?.dataset.category==='reverb'&&cverbRow.querySelector('.effect-category-tag')?.textContent.trim()==='Reverb',"
             "'Convolution Reverb is not categorized as Reverb');"
-            "assert(document.querySelector('#convolution-ir-file')?.closest('.file-picker')?.textContent.includes('480,000 frames'),"
-            "'Convolution Reverb UI does not advertise its 480,000-frame IR limit');"
+            "assert(document.querySelector('#convolution-ir-file')?.closest('.file-picker')?.textContent.includes('AIFF/AIF')&&"
+            "document.querySelector('#convolution-ir-file')?.closest('.file-picker')?.textContent.includes('first two used'),"
+            "'Convolution Reverb picker does not advertise uncompressed AIFF/AIF and first-two-channel support');"
             "const {decodePcmWave}=await import('/web/wav_decoder.js');"
             "const threeChannelResponse=await fetch('/__test_convolution_ir_3ch.wav');"
             "const threeChannelBytes=await threeChannelResponse.arrayBuffer();"
@@ -2324,7 +2356,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                 chrome, user_data, url, temp_dir / "chrome-stderr.log",
                 mono_guitar_synth_arpeggiator_expression
                 if mono_guitar_synth_arpeggiator_only else
-                None if convolution_ir_multichannel_only or volume_pan_only or stereo_filter_only or stereo_panner_only or
+                None if convolution_ir_multichannel_only or convolution_ir_aiff_only or volume_pan_only or stereo_filter_only or stereo_panner_only or
                 step_tremolo_only or
                 fractal_bias_trem_only or vibratone_only or uni_verse_vibe_only
                 or mercator_distortion_only
@@ -2621,6 +2653,7 @@ def main() -> None:
         "test-volume-pan", "test-volume-pedal", "test-stereo-filter", "test-stereo-panner",
         "test-stereo-crossover",
         "test-convolution-ir-multichannel",
+        "test-convolution-ir-aiff",
         "test-essex-vibe",
         "test-mercator-distortion",
         "test-stadium-delay-trails",
@@ -2895,6 +2928,8 @@ def main() -> None:
         browser_test(stereo_crossover_only=True)
     elif action == "test-convolution-ir-multichannel":
         browser_test(convolution_ir_multichannel_only=True)
+    elif action == "test-convolution-ir-aiff":
+        browser_test(convolution_ir_aiff_only=True)
     elif action == "test-mutant-filter":
         browser_test(mutant_filter_only=True)
     elif action == "test-step-tremolo":

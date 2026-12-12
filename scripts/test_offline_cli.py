@@ -23,6 +23,22 @@ def write_pcm16_channels(path: Path, sample_rate: int, channels: int, samples: l
     path.write_bytes(header + payload)
 
 
+def write_aiff_pcm16_channels(path: Path, channels: int, samples: list[int],
+                              *, frame_count: int | None = None,
+                              form_type: bytes = b"AIFF") -> None:
+    if len(form_type) != 4:
+        raise ValueError("AIFF form type must be four bytes")
+    frames = len(samples) // channels if frame_count is None else frame_count
+    common = struct.pack(">HIH", channels, frames, 16) + bytes.fromhex(
+        "400ebb80000000000000",
+    )
+    sound = struct.pack(">II", 0, 0) + struct.pack(">" + "h" * len(samples), *samples)
+    chunks = b"COMM" + struct.pack(">I", len(common)) + common
+    chunks += b"SSND" + struct.pack(">I", len(sound)) + sound
+    body = form_type + chunks
+    path.write_bytes(b"FORM" + struct.pack(">I", len(body)) + body)
+
+
 def write_pcm16(path: Path, sample_rate: int, samples: list[int]) -> None:
     write_pcm16_channels(path, sample_rate, 1, samples)
 
@@ -168,6 +184,71 @@ def check_convolution_reverb(executable: Path) -> None:
                 "Offline Convolution Reverb must use only the first two of three IR channels; "
                 f"expected {expected_first_frame}, got {multichannel_values[:2]}"
             )
+
+        aiff_impulse = root / "multichannel-user-ir.aif"
+        aiff_output = root / "aiff-convolution.wav"
+        write_aiff_pcm16_channels(
+            aiff_impulse, 8,
+            [16384, 8192, 32767, -32768, 12000, -12000, 8000, -8000,
+             8192, 4096, -32768, 32767, -10000, 10000, -6000, 6000],
+        )
+        aiff_result = subprocess.run(
+            [
+                str(executable), "render", str(stereo_source), str(aiff_output),
+                "--convolution-ir", str(aiff_impulse),
+                "--convolution-reverb-mix", "1",
+                "--convolution-reverb-high-pass-hz", "0",
+                "--convolution-reverb-low-pass-hz", "0",
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        if "processors=1" not in aiff_result.stdout:
+            raise AssertionError(f"Convolution Reverb CLI did not load AIFF: {aiff_result.stdout}")
+        aiff_bytes = aiff_output.read_bytes()[44:]
+        aiff_values = struct.unpack("<" + "f" * (len(aiff_bytes) // 4), aiff_bytes)
+        if (abs(aiff_values[0] - expected_first_frame[0]) > 1.0e-4 or
+                abs(aiff_values[1] - expected_first_frame[1]) > 1.0e-4):
+            raise AssertionError(
+                "Offline Convolution Reverb must read uncompressed AIFF and use its first two channels; "
+                f"expected {expected_first_frame}, got {aiff_values[:2]}"
+            )
+
+        compressed_aiff = root / "compressed-user-ir.aifc"
+        write_aiff_pcm16_channels(
+            compressed_aiff, 1, [16384], form_type=b"AIFC",
+        )
+        compressed_result = subprocess.run(
+            [
+                str(executable), "render", str(stereo_source), str(root / "aifc-output.wav"),
+                "--convolution-ir", str(compressed_aiff),
+            ],
+            capture_output=True,
+            text=True,
+        )
+        if compressed_result.returncode == 0:
+            raise AssertionError("Compressed AIFF-C must not be accepted as supported AIFF")
+        if "Compressed AIFF-C" not in compressed_result.stderr:
+            raise AssertionError(f"Unexpected compressed AIFF-C rejection: {compressed_result.stderr}")
+
+        oversized_aiff = root / "oversized-user-ir.aif"
+        write_aiff_pcm16_channels(
+            oversized_aiff, 1, [16384], frame_count=480001,
+        )
+        oversized_result = subprocess.run(
+            [
+                str(executable), "render", str(stereo_source), str(root / "oversized-output.wav"),
+                "--convolution-ir", str(oversized_aiff),
+            ],
+            capture_output=True,
+            text=True,
+        )
+        if oversized_result.returncode == 0:
+            raise AssertionError("AIFF IRs above the explicit 10-second bound must be rejected")
+        if "10-second import limit" not in oversized_result.stderr:
+            raise AssertionError(f"Unexpected oversized AIFF rejection: {oversized_result.stderr}")
+    print("Convolution Reverb CLI passed: 3-channel WAV and 8-channel uncompressed AIFF select the first two stereo channels; AIFF-C and over-10-second AIFF are rejected")
 
 
 def check_room_reverb(executable: Path) -> None:

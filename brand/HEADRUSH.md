@@ -456,8 +456,12 @@ both, so these are role overlaps rather than control equivalence.
 
 The Prime v5.0.0 guide's one-C-Verb-per-rig limit applies to Prime; it does not
 establish a matching TabletFX chain limit. TabletFX accepts supported local WAV
-IRs with one to eight source channels and uses the first two for stereo output;
-it does not import AIF/OPUS or perform cross-channel matrix convolution. Mono
+and uncompressed AIFF/AIF IRs with one to eight source channels and uses
+the first two for stereo output. AIFF accepts signed PCM 8/16/24/32-bit and is
+capped at 10 seconds; compressed AIFF-C and OPUS are unsupported. The native
+AIFF reader streams in 4,096-frame blocks and retains only selected output
+channels; the browser also creates only the selected one/two-channel
+AudioBuffer. Neither path performs cross-channel matrix convolution. Mono
 IRs feed both output channels, while stereo kernels remain independent. Its
 480,000-frame ceiling is 10 seconds at 48 kHz. An earlier project prototype used
 1,024-frame partitions, adding 21.33 ms of algorithmic latency, and its

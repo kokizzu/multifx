@@ -1,4 +1,4 @@
-import { decodePcmWave, decodeCabinetIrWave } from "./wav_decoder.js";
+import { decodeAiff, decodePcmWave, decodeCabinetIrWave } from "./wav_decoder.js";
 import { runMuffFuzzBrowserSmokeTest as runMuffFuzzBrowserSmokeTestModule } from "./muff_fuzz_smoke.js";
 
 const effectDescriptorManifestPromise = fetch("/web/effect-descriptors.json", { cache: "no-cache" })
@@ -10724,13 +10724,40 @@ async function loadConvolutionIRFile(file) {
   try {
     const context = await getAudioContext();
     const bytes = await file.arrayBuffer();
-    const decodedWave = decodePcmWave(context, bytes, {
+    const signature = new DataView(bytes);
+    const container = signature.byteLength >= 12
+      ? signature.getUint32(0, false)
+      : 0;
+    const formType = signature.byteLength >= 12
+      ? signature.getUint32(8, false)
+      : 0;
+    const decodeOptions = {
       maxSourceChannels: 8,
       maxOutputChannels: 2,
       withMetadata: true,
-    });
-    let audio = decodedWave?.audio ?? await context.decodeAudioData(bytes);
-    const sourceChannels = decodedWave?.sourceChannels ?? audio.numberOfChannels;
+    };
+    let decodedIR;
+    if (container === 0x464f524d) {
+      if (formType === 0x41494643) {
+        throw new Error("Compressed AIFF-C convolution IRs are unsupported; choose uncompressed AIFF/AIF or WAV.");
+      }
+      if (formType !== 0x41494646) {
+        throw new Error("Convolution IR must be supported WAV or uncompressed AIFF/AIF.");
+      }
+      decodedIR = decodeAiff(context, bytes, decodeOptions);
+      if (!decodedIR) {
+        throw new Error("AIFF/AIF IR must be uncompressed PCM, 1–8 channels, 8–192 kHz, and at most 10 seconds.");
+      }
+    } else if (container === 0x52494646 && formType === 0x57415645) {
+      decodedIR = decodePcmWave(context, bytes, decodeOptions);
+      if (!decodedIR) {
+        decodedIR = { audio: await context.decodeAudioData(bytes) };
+      }
+    } else {
+      throw new Error("Convolution IR must be supported WAV or uncompressed AIFF/AIF.");
+    }
+    const audio = decodedIR.audio;
+    const sourceChannels = decodedIR.sourceChannels ?? audio.numberOfChannels;
     if (sourceChannels < 1 || sourceChannels > 8) {
       throw new Error(`Convolution IR supports one to eight source channels; this file has ${sourceChannels}.`);
     }
@@ -10740,8 +10767,9 @@ async function loadConvolutionIRFile(file) {
       selectedChannels.copyToChannel(audio.getChannelData(1), 1);
       audio = selectedChannels;
     }
-    if (audio.length > MAX_CONVOLUTION_IR_FRAMES) {
-      throw new Error(`Convolution IR is ${audio.length} frames; this project accepts at most ${MAX_CONVOLUTION_IR_FRAMES} frames.`);
+    const targetFrames = Math.round(audio.length * context.sampleRate / audio.sampleRate);
+    if (targetFrames > MAX_CONVOLUTION_IR_FRAMES) {
+      throw new Error(`Convolution IR is ${targetFrames} target-rate frames; this project accepts at most ${MAX_CONVOLUTION_IR_FRAMES}.`);
     }
     decodedConvolutionIR = { audio, sourceChannels, fileName: file.name };
     convolutionIRVersion += 1;
@@ -41833,7 +41861,8 @@ async function runBrowserSelfTest() {
     testResult.textContent = "Reading local guitar fixture and native reference…";
     if (!inputResponse.ok || !referenceResponse.ok) throw new Error("Browser test fixtures were not served.");
     const [inputBytes, referenceBytes, tunerBytes, convolutionIRBytes,
-      convolutionIRMultichannelBytes, cabinetIRBytes] = await Promise.all([
+      convolutionIRMultichannelBytes, convolutionIRAiffBytes,
+      convolutionIRAifcBytes, convolutionIROversizedAiffBytes, cabinetIRBytes] = await Promise.all([
       inputResponse.arrayBuffer(),
       referenceResponse.arrayBuffer(),
       fetch("/__test_tuner.wav").then((response) => {
@@ -41846,6 +41875,18 @@ async function runBrowserSelfTest() {
       }),
       fetch("/__test_convolution_ir_3ch.wav").then((response) => {
         if (!response.ok) throw new Error("Browser multichannel convolution IR fixture was not served.");
+        return response.arrayBuffer();
+      }),
+      fetch("/__test_convolution_ir_3ch.aif").then((response) => {
+        if (!response.ok) throw new Error("Browser AIFF convolution IR fixture was not served.");
+        return response.arrayBuffer();
+      }),
+      fetch("/__test_convolution_ir_aifc.aifc").then((response) => {
+        if (!response.ok) throw new Error("Browser compressed-AIFF rejection fixture was not served.");
+        return response.arrayBuffer();
+      }),
+      fetch("/__test_convolution_ir_oversized.aif").then((response) => {
+        if (!response.ok) throw new Error("Browser oversized-AIFF rejection fixture was not served.");
         return response.arrayBuffer();
       }),
       fetch("/__test_cabinet_ir.wav").then((response) => {
@@ -42539,24 +42580,63 @@ async function runBrowserSelfTest() {
         5000,
       )),
     ]);
+      const convolutionIrSelftest =
+        new URLSearchParams(location.search).get("selftest");
       const convolutionIrMultichannelSelftest =
-        new URLSearchParams(location.search).get("selftest") === "convolution-ir-multichannel";
+        convolutionIrSelftest === "convolution-ir-multichannel" ||
+        convolutionIrSelftest === "convolution-ir-aiff";
+      const convolutionIrAiffSelftest = convolutionIrSelftest === "convolution-ir-aiff";
+      const selectedConvolutionIRBytes = convolutionIrAiffSelftest
+        ? convolutionIRAiffBytes
+        : convolutionIrMultichannelSelftest
+          ? convolutionIRMultichannelBytes
+          : convolutionIRBytes;
+      const selectedConvolutionIRName = convolutionIrAiffSelftest
+        ? "browser-convolution-ir-3ch.aif"
+        : convolutionIrMultichannelSelftest
+          ? "browser-convolution-ir-3ch.wav"
+          : "browser-convolution-ir.wav";
       await loadConvolutionIRFile(new File(
-        [convolutionIrMultichannelSelftest ? convolutionIRMultichannelBytes : convolutionIRBytes],
-        convolutionIrMultichannelSelftest ? "browser-convolution-ir-3ch.wav" : "browser-convolution-ir.wav",
-        { type: "audio/wav" },
+        [selectedConvolutionIRBytes],
+        selectedConvolutionIRName,
+        { type: convolutionIrAiffSelftest ? "audio/aiff" : "audio/wav" },
       ));
       if (convolutionIrMultichannelSelftest) {
         const loaded = decodedConvolutionIR;
-        if (!loaded || loaded.sourceChannels !== 3 || loaded.audio.numberOfChannels !== 2 ||
-            !convolutionIrStatus.textContent.includes("2 ch used of 3")) {
-          throw new Error("The C-Verb file picker must load the first two of three WAV channels and report the selection.");
+        const expectedSourceChannels = convolutionIrAiffSelftest ? 8 : 3;
+        if (!loaded || loaded.sourceChannels !== expectedSourceChannels ||
+            loaded.audio.numberOfChannels !== 2 ||
+            !convolutionIrStatus.textContent.includes(`2 ch used of ${expectedSourceChannels}`)) {
+          throw new Error(`The C-Verb file picker must load the first two of ${expectedSourceChannels} source channels and report the selection.`);
+        }
+        if (convolutionIrAiffSelftest) {
+          if (Math.abs(loaded.audio.getChannelData(0)[0] - 0.75) > 1e-6 ||
+              Math.abs(loaded.audio.getChannelData(1)[0] - 0.25) > 1e-6) {
+            throw new Error("The AIFF importer must preserve its first two signed big-endian PCM channels.");
+          }
+          const decodeOptions = {
+            maxSourceChannels: 8,
+            maxOutputChannels: 2,
+            withMetadata: true,
+          };
+          if (decodeAiff(await getAudioContext(), convolutionIRAifcBytes,
+              decodeOptions) !== null) {
+            throw new Error("Compressed AIFF-C must be rejected by the browser IR decoder.");
+          }
+          if (decodeAiff(await getAudioContext(), convolutionIROversizedAiffBytes,
+              decodeOptions) !== null) {
+            throw new Error("AIFF IRs above the explicit ten-second source bound must be rejected before allocation.");
+          }
         }
         const createModule = (await import("/build/web/tabletfx_wasm.js")).default;
         const wasm = await createModule();
         const chain = wasm._tf_chain_create(48000, 2, 128);
         if (!chain) throw new Error("Could not create the focused multichannel C-Verb WASM chain.");
-        const sourceIR = new Float32Array([1, 0.5, 12, 0, 0, -8]);
+        const wasmChannels = convolutionIrAiffSelftest ? 8 : 3;
+        const sourceIR = convolutionIrAiffSelftest
+          ? new Float32Array([1, 0.5, 12, -12, 8, -8, 6, -6,
+            0, 0, -8, 8, -6, 6, -4, 4])
+          : new Float32Array([1, 0.5, 12, 0, 0, -8]);
         const pointer = wasm._malloc(sourceIR.length * Float32Array.BYTES_PER_ELEMENT);
         if (!pointer) {
           wasm._tf_chain_destroy(chain);
@@ -42564,8 +42644,10 @@ async function runBrowserSelfTest() {
         }
         try {
           wasm.HEAPF32.set(sourceIR, pointer >>> 2);
-          if (wasm._tf_chain_load_convolution_reverb_ir(chain, pointer, 2, 3, 48000) !== 1) {
-            throw new Error("The WASM C-Verb API rejected a three-channel WAV IR.");
+          if (wasm._tf_chain_load_convolution_reverb_ir(
+            chain, pointer, 2, wasmChannels, 48000,
+          ) !== 1) {
+            throw new Error(`The WASM C-Verb API rejected a ${wasmChannels}-channel IR.`);
           }
         } finally {
           wasm._free(pointer);
@@ -42578,8 +42660,10 @@ async function runBrowserSelfTest() {
           sourceChannels: loaded.sourceChannels,
           channelsUsed: loaded.audio.numberOfChannels,
           report: convolutionIrStatus.textContent,
-          wasmChannelsAccepted: 3,
-          input: "local synthetic multichannel WAV fixture",
+          wasmChannelsAccepted: wasmChannels,
+          input: convolutionIrAiffSelftest
+            ? "local synthetic uncompressed multichannel AIFF fixture"
+            : "local synthetic multichannel WAV fixture",
         });
         document.title = "PASS · C-Verb multichannel IR browser test";
         return;

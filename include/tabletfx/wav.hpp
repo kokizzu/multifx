@@ -17,6 +17,10 @@ struct AudioBuffer {
 };
 
 [[nodiscard]] AudioBuffer read_wav(const std::filesystem::path& path);
+// Read a supported convolution IR from WAV or uncompressed AIFF/AIF. AIFF
+// input is bounded to ten seconds and at most eight source channels; only its
+// first one or two channels are decoded for the convolver.
+[[nodiscard]] AudioBuffer read_convolution_ir(const std::filesystem::path& path);
 void write_wav_float32(const std::filesystem::path& path, const AudioBuffer& audio);
 
 } // namespace tabletfx
