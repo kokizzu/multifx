@@ -393,6 +393,22 @@ bool parse_wasapi_live_host_options(
             phrase_looper_option_seen = true;
             continue;
         }
+        if (option == "--phrase-looper-doubler-level-db") {
+            if (argument >= arguments.size()) {
+                error = "--phrase-looper-doubler-level-db requires a value in -50..0 dB";
+                return false;
+            }
+            float value = 0.0F;
+            if (!parse_float(arguments[argument++], value) ||
+                value < tabletfx::Looper::kMinimumDoublerLevelDb ||
+                value > tabletfx::Looper::kMaximumDoublerLevelDb) {
+                error = "--phrase-looper-doubler-level-db must be in -50..0 dB";
+                return false;
+            }
+            parsed.phrase_looper.doubler_level_db = value;
+            phrase_looper_option_seen = true;
+            continue;
+        }
         if (option == "--phrase-looper-high-pass-hz" ||
             option == "--phrase-looper-low-pass-hz") {
             if (argument >= arguments.size()) {

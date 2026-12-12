@@ -151,6 +151,106 @@ void print_process_profile(const char* name, Looper& looper) {
               << kMeasuredCallbacks << '\n';
 }
 
+void print_doubler_level_profile() {
+    Looper neutral(kChannels);
+    Looper attenuated(kChannels);
+    record_maximum_loop(neutral);
+    record_maximum_loop(attenuated);
+    attenuated.set_doubler_level_db(-5.0F);
+    if (!neutral.overdub() || !attenuated.overdub()) {
+        throw std::runtime_error(
+            "could not start Doubler Level comparison overdub");
+    }
+
+    std::array<float, kFramesPerCallback * kChannels> neutral_block{};
+    std::array<float, kFramesPerCallback * kChannels> attenuated_block{};
+    std::vector<double> neutral_ms;
+    std::vector<double> attenuated_ms;
+    neutral_ms.reserve(kMeasuredCallbacks);
+    attenuated_ms.reserve(kMeasuredCallbacks);
+    for (std::size_t callback = 0U;
+         callback < kWarmupCallbacks + kMeasuredCallbacks; ++callback) {
+        fill_benchmark_block(neutral_block, callback);
+        fill_benchmark_block(attenuated_block, callback);
+        const auto measure = [](Looper& looper, auto& block) {
+            const auto begin = std::chrono::steady_clock::now();
+            looper.process(block, kChannels);
+            const auto end = std::chrono::steady_clock::now();
+            return std::chrono::duration<double, std::milli>(end - begin)
+                .count();
+        };
+        if (callback < kWarmupCallbacks) {
+            (void)measure(neutral, neutral_block);
+            (void)measure(attenuated, attenuated_block);
+        } else if ((callback & 1U) == 0U) {
+            neutral_ms.push_back(measure(neutral, neutral_block));
+            attenuated_ms.push_back(measure(attenuated, attenuated_block));
+        } else {
+            attenuated_ms.push_back(measure(attenuated, attenuated_block));
+            neutral_ms.push_back(measure(neutral, neutral_block));
+        }
+    }
+    std::sort(neutral_ms.begin(), neutral_ms.end());
+    std::sort(attenuated_ms.begin(), attenuated_ms.end());
+    const double neutral_p50 = percentile(neutral_ms, 0.50);
+    const double neutral_p95 = percentile(neutral_ms, 0.95);
+    const double neutral_p99 = percentile(neutral_ms, 0.99);
+    const double neutral_p999 = percentile(neutral_ms, 0.999);
+    const double neutral_max = neutral_ms.back();
+    const double attenuated_p50 = percentile(attenuated_ms, 0.50);
+    const double attenuated_p95 = percentile(attenuated_ms, 0.95);
+    const double attenuated_p99 = percentile(attenuated_ms, 0.99);
+    const double attenuated_p999 = percentile(attenuated_ms, 0.999);
+    const double attenuated_max = attenuated_ms.back();
+    const auto budget_percent = [](const double duration_ms) {
+        return 100.0 * duration_ms / kCallbackDeadlineMs;
+    };
+    const auto deadline_misses = [](const std::vector<double>& durations) {
+        return static_cast<std::size_t>(std::count_if(
+            durations.begin(), durations.end(), [](const double duration) {
+                return duration > kCallbackDeadlineMs;
+            }));
+    };
+    const std::size_t neutral_memory = neutral.memory_bytes();
+    const std::size_t attenuated_memory = attenuated.memory_bytes();
+    if (neutral_memory != attenuated_memory ||
+        neutral.state() != tabletfx::LooperState::Overdubbing ||
+        attenuated.state() != tabletfx::LooperState::Overdubbing) {
+        throw std::runtime_error(
+            "Doubler Level changed fixed memory or transport state");
+    }
+    std::cout << "Phrase Looper Doubler Level comparison; same maximum-loop "
+                 "overdub workload, paired callback order\n"
+              << "doubler_level_db=-5 sample_rate_hz="
+              << static_cast<unsigned>(kSampleRateHz)
+              << " channels=" << kChannels
+              << " frames_per_callback=" << kFramesPerCallback
+              << " measured_callbacks=" << kMeasuredCallbacks
+              << " callback_deadline_ms=" << std::fixed
+              << std::setprecision(6) << kCallbackDeadlineMs
+              << " neutral_budget_pct_p50/p95/p99/p99_9/max="
+              << budget_percent(neutral_p50) << '/' << budget_percent(neutral_p95)
+              << '/' << budget_percent(neutral_p99) << '/'
+              << budget_percent(neutral_p999) << '/'
+              << budget_percent(neutral_max)
+              << " attenuated_budget_pct_p50/p95/p99/p99_9/max="
+              << budget_percent(attenuated_p50) << '/'
+              << budget_percent(attenuated_p95) << '/'
+              << budget_percent(attenuated_p99) << '/'
+              << budget_percent(attenuated_p999) << '/'
+              << budget_percent(attenuated_max)
+              << " p95_delta_percentage_points="
+              << budget_percent(attenuated_p95) - budget_percent(neutral_p95)
+              << " fixed_memory_bytes_neutral/active=" << neutral_memory
+              << '/' << attenuated_memory
+              << " memory_delta_bytes="
+              << static_cast<long long>(attenuated_memory) -
+                     static_cast<long long>(neutral_memory)
+              << " deadline_misses_neutral/active="
+              << deadline_misses(neutral_ms) << '/'
+              << deadline_misses(attenuated_ms) << '\n';
+}
+
 void print_speed_change_pending_profile() {
     constexpr std::size_t kCaptureFrames = 48'000U;
     constexpr std::size_t kWarmupCallbacks = 32U;
@@ -348,6 +448,8 @@ int main() {
         process_looper.set_playback_level_db(-50.0F);
         print_process_profile("playback_max_loop_minus50db", process_looper);
         process_looper.set_playback_level_db(0.0F);
+
+        print_doubler_level_profile();
 
         if (!process_looper.overdub()) {
             throw std::runtime_error("could not start maximum-loop overdub");

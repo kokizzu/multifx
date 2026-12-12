@@ -65,6 +65,7 @@ void print_usage(const char* executable) {
                  " [--fractal-chromatic-formant-shift-semitones -12..12]"
                  " [--phrase-looper-high-pass-hz 0..20000]"
                  " [--phrase-looper-low-pass-hz 0..20000]"
+                 " [--phrase-looper-doubler-level-db -50..0]"
                  " [--phrase-looper-load-slot 1..8]"
                  " [--phrase-looper-layer-slot 1..8 (repeat up to 4 times)]"
                  " [--phrase-looper-save-slot 1..8]"
@@ -256,7 +257,7 @@ void print_usage(const char* executable) {
               << "Opens the default WASAPI capture/render endpoints in shared mode.\n"
               << "Default: peak-limiter (-1 dBFS ceiling, 80 ms release).\n"
               << "clean-boost is fixed at 0 dB and followed by the same safety limiter.\n"
-              << "phrase-looper reserves a four-second mono/stereo loop before audio starts; HP/LP cutoffs default Off. Press R to record, P to play, S to stop, D to double, and C to cut at the current forward playhead. Loop content is volatile and not saved.\n"
+              << "phrase-looper reserves a four-second mono/stereo loop before audio starts; HP/LP cutoffs default Off. Press R to record, O to overdub, P to play, S to stop, D to double, and C to cut at the current forward playhead. Loop content is volatile and not saved.\n"
               << "audio-driven-synth uses the default envelope filter/waveshaper, followed by the limiter.\n"
               << "prime-drum-machine adds the project-authored 120 BPM rhythm; "
                  "prime-drum-machine-count-in plays one bar before the pattern.\n"
@@ -946,6 +947,8 @@ int main(int argc, char** argv) {
         tabletfx::audio::WasapiLiveEffectId::phrase_looper) {
         std::cout << ", high-pass-hz=" << options.phrase_looper.high_pass_hz
                   << ", low-pass-hz=" << options.phrase_looper.low_pass_hz
+                  << ", doubler-level-db="
+                  << options.phrase_looper.doubler_level_db
                   << ", effect-state-bytes="
                   << processor.phrase_looper_memory_bytes()
                   << " (project-authored choices)";
@@ -1029,6 +1032,7 @@ int main(int argc, char** argv) {
     bool tesselator_space_pressed = false;
     bool poly_sustain_space_pressed = false;
     bool phrase_record_key_pressed = false;
+    bool phrase_overdub_key_pressed = false;
     bool phrase_play_key_pressed = false;
     bool phrase_stop_key_pressed = false;
     bool phrase_double_key_pressed = false;
@@ -1061,7 +1065,7 @@ int main(int argc, char** argv) {
         std::cout << "Prime BBD Delay is active with project-authored settings; no live reconfiguration is supported.\n";
     }
     if (phrase_looper_selected) {
-        std::cout << "Press R to record, P to play, S to stop, D to double, and C to cut at the current forward playhead.\n";
+        std::cout << "Press R to record, O to overdub, P to play, S to stop, D to double, and C to cut at the current forward playhead.\n";
         if (options.phrase_looper_load_slot != 0U) {
             std::cout << "Loaded local WAV slot "
                       << options.phrase_looper_load_slot << ".\n";
@@ -1096,6 +1100,14 @@ int main(int argc, char** argv) {
                 std::cout << "Phrase Looper: record command queued.\n";
             }
             phrase_record_key_pressed = record_pressed;
+            const bool overdub_pressed =
+                (GetAsyncKeyState('O') & 0x8000) != 0;
+            if (overdub_pressed && !phrase_overdub_key_pressed &&
+                processor.request_phrase_looper_command(
+                    tabletfx::audio::WasapiPhraseLooperCommand::overdub)) {
+                std::cout << "Phrase Looper: overdub command queued.\n";
+            }
+            phrase_overdub_key_pressed = overdub_pressed;
             const bool play_pressed =
                 (GetAsyncKeyState('P') & 0x8000) != 0;
             if (play_pressed && !phrase_play_key_pressed &&

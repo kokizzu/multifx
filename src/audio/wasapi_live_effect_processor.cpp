@@ -564,8 +564,11 @@ bool WasapiLiveEffectProcessor::configure_phrase_looper(
         !std::isfinite(parameters.high_pass_hz) ||
         !std::isfinite(parameters.low_pass_hz) ||
         !std::isfinite(parameters.tempo_bpm) ||
+        !std::isfinite(parameters.doubler_level_db) ||
         parameters.high_pass_hz < 0.0F || parameters.high_pass_hz > 20000.0F ||
         parameters.low_pass_hz < 0.0F || parameters.low_pass_hz > 20000.0F ||
+        parameters.doubler_level_db < Looper::kMinimumDoublerLevelDb ||
+        parameters.doubler_level_db > Looper::kMaximumDoublerLevelDb ||
         parameters.tempo_bpm < 40.0F || parameters.tempo_bpm > 300.0F) {
         return false;
     }
@@ -699,7 +702,8 @@ bool WasapiLiveEffectProcessor::request_phrase_looper_command(
          command != WasapiPhraseLooperCommand::half_speed_off &&
          command != WasapiPhraseLooperCommand::half_speed_on &&
          command != WasapiPhraseLooperCommand::double_loop &&
-         command != WasapiPhraseLooperCommand::cut_at_playhead)) {
+         command != WasapiPhraseLooperCommand::cut_at_playhead &&
+         command != WasapiPhraseLooperCommand::overdub)) {
         return false;
     }
     std::uint8_t expected =
@@ -1324,6 +1328,8 @@ bool WasapiLiveEffectProcessor::configure_runtime(
                 phrase_looper_config_.high_pass_hz);
             prepared_phrase_looper->set_high_cut_hz(
                 phrase_looper_config_.low_pass_hz);
+            prepared_phrase_looper->set_doubler_level_db(
+                phrase_looper_config_.doubler_level_db);
             prepared_phrase_looper->set_speed_change_tempo_sync_enabled(
                 phrase_looper_config_.speed_change_tempo_sync);
             prepared_phrase_looper->set_speed_change_quantization_enabled(
@@ -1740,6 +1746,9 @@ void WasapiLiveEffectProcessor::process(
             break;
         case WasapiPhraseLooperCommand::cut_at_playhead:
             (void)phrase_looper_->cut_at_playhead();
+            break;
+        case WasapiPhraseLooperCommand::overdub:
+            (void)phrase_looper_->overdub();
             break;
         case WasapiPhraseLooperCommand::none:
             break;

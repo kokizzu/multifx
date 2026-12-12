@@ -2717,7 +2717,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
     } else if (message.type === "looper-options" && this.ready) {
       this.module._tf_chain_set_looper_options(
         this.chain, message.reverse ? 1 : 0, message.halfSpeed ? 1 : 0,
-        Number(message.overdubLevel), Number(message.playbackLevelDb ?? 0),
+        Number(message.overdubLevel), Number(message.doublerLevelGain ?? 1),
+        Number(message.playbackLevelDb ?? 0),
         Number(message.lowCutHz ?? 0), Number(message.highCutHz ?? 0),
         message.autoRecord ? 1 : 0,
         Number(message.autoRecordThresholdDb),

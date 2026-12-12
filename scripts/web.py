@@ -2528,7 +2528,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             print("Focused project-authored Deluxe Looper browser/WASM -50 dB overdub and prerecorded-guitar Play smoke passed.")
             print(json.dumps(report, indent=2))
         elif phrase_looper_only:
-            print("Focused project-authored Phrase Looper Half Time/Double/Cut browser/WASM local Guitar-TECHS DI Play smoke passed.")
+            print("Focused project-authored Phrase Looper Doubler Level/Half Time/Double/Cut browser/WASM local Guitar-TECHS DI Play smoke passed.")
             print(json.dumps(report, indent=2))
         elif volume_pan_only:
             print("Focused Volume/Pan browser/WASM Play smoke passed.")

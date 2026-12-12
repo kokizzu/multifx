@@ -144,6 +144,7 @@ struct WasapiPhraseLooperConfig {
     bool speed_change_tempo_sync = false;
     bool quantize_speed_changes = false;
     bool half_speed = false;
+    float doubler_level_db = 0.0F;
 };
 
 enum class WasapiPhraseLooperCommand : std::uint8_t {
@@ -155,6 +156,7 @@ enum class WasapiPhraseLooperCommand : std::uint8_t {
     half_speed_on = 5U,
     double_loop = 6U,
     cut_at_playhead = 7U,
+    overdub = 8U,
 };
 
 [[nodiscard]] bool parse_wasapi_live_effect_id(

@@ -843,6 +843,77 @@ void test_overdub_undo_redo_record_replacement_and_clear() {
     require(looper.loop_frames() == 0U, "redo clear must empty the loop");
 }
 
+void test_doubler_level_attenuates_earlier_overdub_layers() {
+    tabletfx::Looper looper(1U);
+    constexpr std::array<float, 2> original{0.1F, 0.2F};
+    constexpr std::array<float, 2> overdub{0.3F, 0.4F};
+    const std::size_t fixed_memory = looper.memory_bytes();
+
+    require(looper.doubler_level_gain() == 1.0F,
+            "Doubler Level should default to neutral 0 dB");
+    looper.set_doubler_level_db(-6.0206F);
+    require(std::abs(looper.doubler_level_gain() - 0.5F) < 1.0e-5F,
+            "Doubler Level should map dB attenuation to a bounded gain");
+    require(looper.memory_bytes() == fixed_memory,
+            "Doubler Level must not add storage or allocate loop buffers");
+    record(looper, original, 1U);
+    looper.set_overdub_level(1.0F);
+    require(looper.overdub(), "Doubler Level fixture should begin overdubbing");
+    std::array<float, 2> input = overdub;
+    looper.process(input, 1U);
+    require(std::abs(input[0] - 0.4F) < 1.0e-6F &&
+                std::abs(input[1] - 0.6F) < 1.0e-6F,
+            "live overdub monitoring should retain the previous loop level");
+    looper.stop();
+
+    std::array<float, 2> rendered{};
+    require(looper.play(), "attenuated overdub should remain playable");
+    looper.process(rendered, 1U);
+    require(std::abs(rendered[0] - 0.35F) < 1.0e-5F &&
+                std::abs(rendered[1] - 0.5F) < 1.0e-5F,
+            "each new overdub should attenuate earlier layers by Doubler Level");
+    require(looper.undo(), "Doubler Level overdub should remain undoable");
+    std::array<float, 2> restored{};
+    require(looper.play(), "undo should restore the original loop");
+    looper.process(restored, 1U);
+    require(restored == original,
+            "undo should restore the unattenuated prior loop exactly");
+
+    tabletfx::Looper repeated(1U);
+    constexpr std::array<float, 2> second_overdub{0.5F, 0.6F};
+    record(repeated, original, 1U);
+    repeated.set_doubler_level_db(-6.0206F);
+    repeated.set_overdub_level(1.0F);
+    require(repeated.overdub(), "first repeated-layer overdub should start");
+    auto repeated_input = overdub;
+    repeated.process(repeated_input, 1U);
+    repeated.stop();
+    require(repeated.overdub(), "second repeated-layer overdub should start");
+    repeated_input = second_overdub;
+    repeated.process(repeated_input, 1U);
+    repeated.stop();
+    std::array<float, 2> repeated_render{};
+    require(repeated.play(), "repeatedly attenuated layers should remain playable");
+    repeated.process(repeated_render, 1U);
+    require(std::abs(repeated_render[0] - 0.675F) < 1.0e-5F &&
+                std::abs(repeated_render[1] - 0.85F) < 1.0e-5F,
+            "each overdub should attenuate the accumulated earlier mix and add the new pass at unity");
+    require(repeated.undo(), "the latest attenuated overdub should remain undoable");
+    std::array<float, 2> repeated_undo{};
+    require(repeated.play(), "undo should restore the earlier composite for playback");
+    repeated.process(repeated_undo, 1U);
+    require(std::abs(repeated_undo[0] - 0.35F) < 1.0e-5F &&
+                std::abs(repeated_undo[1] - 0.5F) < 1.0e-5F,
+            "undo should restore the earlier composite before the latest overdub");
+
+    looper.set_doubler_level_db(-100.0F);
+    require(std::abs(looper.doubler_level_gain() - 0.0031622776F) < 1.0e-7F,
+            "Doubler Level should clamp to the -50 dB lower bound");
+    looper.set_doubler_level_db(std::numeric_limits<float>::quiet_NaN());
+    require(looper.doubler_level_gain() == 1.0F,
+            "non-finite Doubler Level should restore the safe 0 dB default");
+}
+
 void test_double_loop_duplicates_as_two_consecutive_copies() {
     tabletfx::Looper looper(2U);
     constexpr std::array<float, 8> original{
@@ -2228,6 +2299,7 @@ int main() {
         test_single_play_process_does_not_allocate();
         test_half_speed_recording_captures_every_other_input_frame();
         test_overdub_undo_redo_record_replacement_and_clear();
+        test_doubler_level_attenuates_earlier_overdub_layers();
         test_double_loop_duplicates_as_two_consecutive_copies();
         test_double_loop_rejects_empty_busy_and_over_capacity_without_mutation();
         test_double_loop_accepts_exact_capacity_boundary();

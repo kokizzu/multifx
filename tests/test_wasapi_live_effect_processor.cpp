@@ -8391,10 +8391,17 @@ bool test_phrase_looper_windows_route() {
 
     WasapiLiveHostOptions options;
     std::string error;
-    constexpr std::array<std::string_view, 6U> valid_arguments{
+    constexpr std::array<std::string_view, 8U> valid_arguments{
         "--effect", "phrase-looper",
         "--phrase-looper-high-pass-hz", "1000",
-        "--phrase-looper-low-pass-hz", "5000"};
+        "--phrase-looper-low-pass-hz", "5000",
+        "--phrase-looper-doubler-level-db", "-6.0206"};
+    constexpr std::array<std::string_view, 4U> invalid_doubler_level_arguments{
+        "--effect", "phrase-looper",
+        "--phrase-looper-doubler-level-db", "-50.1"};
+    constexpr std::array<std::string_view, 4U> wrong_doubler_route_arguments{
+        "--effect", "clean-boost",
+        "--phrase-looper-doubler-level-db", "-6"};
     constexpr std::array<std::string_view, 4U> invalid_cutoff_arguments{
         "--effect", "phrase-looper", "--phrase-looper-high-pass-hz", "20001"};
     constexpr std::array<std::string_view, 4U> wrong_route_arguments{
@@ -8446,6 +8453,7 @@ bool test_phrase_looper_windows_route() {
                     default_options.phrase_looper.high_pass_hz == 0.0F &&
                     default_options.phrase_looper.low_pass_hz == 0.0F &&
                     default_options.phrase_looper.tempo_bpm == 120.0F &&
+                    default_options.phrase_looper.doubler_level_db == 0.0F &&
                     !default_options.phrase_looper.speed_change_tempo_sync &&
                     !default_options.phrase_looper.quantize_speed_changes &&
                     !default_options.phrase_looper.half_speed,
@@ -8453,7 +8461,9 @@ bool test_phrase_looper_windows_route() {
         !expect(parse_wasapi_live_host_options(valid_arguments, options, error) &&
                     options.selected_effect == WasapiLiveEffectId::phrase_looper &&
                     options.phrase_looper.high_pass_hz == 1000.0F &&
-                    options.phrase_looper.low_pass_hz == 5000.0F,
+                    options.phrase_looper.low_pass_hz == 5000.0F &&
+                    std::abs(options.phrase_looper.doubler_level_db +
+                             6.0206F) < 1.0e-5F,
                 "parse Windows Phrase Looper cutoffs") ||
         !expect(parse_wasapi_live_host_options(
                     quantized_speed_arguments, options, error) &&
@@ -8464,6 +8474,10 @@ bool test_phrase_looper_windows_route() {
                 "parse Windows project-tempo speed-change controls") ||
         !expect(!parse_wasapi_live_host_options(
                     invalid_cutoff_arguments, options, error) &&
+                    !parse_wasapi_live_host_options(
+                        invalid_doubler_level_arguments, options, error) &&
+                    !parse_wasapi_live_host_options(
+                        wrong_doubler_route_arguments, options, error) &&
                     !parse_wasapi_live_host_options(
                         wrong_route_arguments, options, error) &&
                     !parse_wasapi_live_host_options(
@@ -8521,7 +8535,7 @@ bool test_phrase_looper_windows_route() {
 
     WasapiLiveEffectProcessor processor(WasapiLiveEffectId::phrase_looper);
     const tabletfx::audio::WasapiPhraseLooperConfig parameters{
-        1000.0F, 5000.0F, 300.0F, true, true, false};
+        1000.0F, 5000.0F, 300.0F, true, true, false, -6.0206F};
     WasapiLiveEffectProcessor reference(WasapiLiveEffectId::phrase_looper);
     const tabletfx::audio::WasapiPhraseLooperConfig no_filters{};
     const WasapiRuntimeInfo runtime{48000U, 128U, 2U, 2U};
@@ -8692,12 +8706,71 @@ bool test_phrase_looper_windows_route() {
                 "Windows Phrase Looper can stop and snapshot with fixed DSP memory")) {
         return false;
     }
+    if (!expect(reference.stop_phrase_looper_after_backend_stops() &&
+                    processor.request_phrase_looper_command(
+                        WasapiPhraseLooperCommand::half_speed_off),
+                "stop comparison playback and restore full-speed overdub mode")) {
+        return false;
+    }
+    input.fill(0.0F);
+    WasapiLiveEffectProcessor::process_callback(
+        &processor, input.data(), 2U, output.data(), 2U, 128U);
+    if (!expect(processor.request_phrase_looper_command(
+                    WasapiPhraseLooperCommand::overdub) &&
+                    reference.request_phrase_looper_command(
+                        WasapiPhraseLooperCommand::overdub),
+                "queue Windows Phrase Looper Doubler Level overdubs")) {
+        return false;
+    }
+    const auto overdub_allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    for (std::size_t callback = 0U; callback < 32U; ++callback) {
+        WasapiLiveEffectProcessor::process_callback(
+            &processor, input.data(), 2U, output.data(), 2U, 128U);
+        WasapiLiveEffectProcessor::process_callback(
+            &reference, input.data(), 2U, reference_output.data(), 2U, 128U);
+    }
+    const auto overdub_allocations_after =
+        allocation_count.load(std::memory_order_relaxed);
+    if (!expect(processor.stop_phrase_looper_after_backend_stops() &&
+                    reference.stop_phrase_looper_after_backend_stops(),
+                "finish Windows Phrase Looper Doubler Level overdubs")) {
+        return false;
+    }
+    std::vector<float> attenuated_loop;
+    std::vector<float> unattenuated_loop;
+    std::uint16_t attenuated_channels = 0U;
+    std::uint16_t unattenuated_channels = 0U;
+    if (!expect(processor.copy_phrase_looper_samples(
+                        attenuated_loop, attenuated_channels) ==
+                        saved_loop_snapshot.size() &&
+                    reference.copy_phrase_looper_samples(
+                        unattenuated_loop, unattenuated_channels) ==
+                        saved_loop_snapshot.size() &&
+                    attenuated_channels == 2U && unattenuated_channels == 2U,
+                "copy Windows Phrase Looper Doubler Level comparison samples")) {
+        return false;
+    }
+    const float expected_earlier_gain = std::pow(10.0F, -6.0206F / 20.0F);
+    bool attenuated_earlier_layers = true;
+    for (std::size_t index = 0U; index < saved_loop_snapshot.size(); ++index) {
+        if (std::abs(unattenuated_loop[index] - saved_loop_snapshot[index]) >
+                1.0e-6F ||
+            std::abs(attenuated_loop[index] -
+                     saved_loop_snapshot[index] * expected_earlier_gain) >
+                1.0e-6F) {
+            attenuated_earlier_layers = false;
+            break;
+        }
+    }
     return expect(filtered_output_rms > 0.001 &&
                        filtered_output_rms < reference_output_rms * 0.2 &&
                        deadline_misses == 0U && no_allocations &&
                        reference_deadline_misses == 0U &&
+                       overdub_allocations_before == overdub_allocations_after &&
+                       attenuated_earlier_layers &&
                        !processor.callback_failed(),
-                   "Windows Phrase Looper filters pass audio, CPU, and allocation checks");
+                   "Windows Phrase Looper filters and Doubler Level pass audio, CPU, and allocation checks");
 }
 
 bool test_phrase_looper_simultaneous_windows_layers() {

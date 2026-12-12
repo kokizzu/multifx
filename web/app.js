@@ -1016,6 +1016,10 @@ const looperQuantizeSpeedChanges = document.querySelector(
 );
 const looperOverdubLevel = document.querySelector("#looper-overdub-level");
 const looperOverdubLevelValue = document.querySelector("#looper-overdub-level-value");
+const looperDoublerLevelDb = document.querySelector("#looper-doubler-level-db");
+const looperDoublerLevelDbValue = document.querySelector(
+  "#looper-doubler-level-db-value",
+);
 const looperPlaybackLevelDb = document.querySelector("#looper-playback-level-db");
 const looperPlaybackLevelDbValue = document.querySelector(
   "#looper-playback-level-db-value",
@@ -7991,6 +7995,7 @@ function updatePhaseInvertControl() {
 
 function updateLooperOptions() {
   looperOverdubLevelValue.value = `${looperOverdubLevel.value}%`;
+  looperDoublerLevelDbValue.value = `${Number(looperDoublerLevelDb.value)} dB`;
   looperPlaybackLevelDbValue.value = `${Number(looperPlaybackLevelDb.value).toFixed(1).replace(/\.0$/, "")} dB`;
   const maximumLooperCutoffHz = Math.min(
     20000,
@@ -8015,6 +8020,11 @@ function updateLooperOptions() {
       speedChangeTempoSync: looperSpeedTempoSync.checked,
       speedChangeQuantization: looperQuantizeSpeedChanges.checked,
       overdubLevel: Number(looperOverdubLevel.value) / 100,
+      doublerLevelDb: Number(looperDoublerLevelDb.value),
+      doublerLevelGain: Math.pow(
+        10,
+        Number(looperDoublerLevelDb.value) / 20,
+      ),
       playbackLevelDb: Number(looperPlaybackLevelDb.value),
       lowCutHz: Number(looperHighPassHz.value),
       highCutHz: Number(looperLowPassHz.value),
@@ -11549,6 +11559,7 @@ looperHalfSpeed.addEventListener("change", updateLooperOptions);
 looperSpeedTempoSync.addEventListener("change", updateLooperOptions);
 looperQuantizeSpeedChanges.addEventListener("change", updateLooperOptions);
 looperOverdubLevel.addEventListener("input", updateLooperOptions);
+looperDoublerLevelDb.addEventListener("input", updateLooperOptions);
 looperPlaybackLevelDb.addEventListener("input", updateLooperOptions);
 looperHighPassHz.addEventListener("input", updateLooperOptions);
 looperLowPassHz.addEventListener("input", updateLooperOptions);
@@ -17624,6 +17635,7 @@ async function runPhraseLooperEditBrowserSmokeTest() {
     speedChangeTempoSync: looperSpeedTempoSync.checked,
     speedChangeQuantization: looperQuantizeSpeedChanges.checked,
     overdubLevel: looperOverdubLevel.value,
+    doublerLevelDb: looperDoublerLevelDb.value,
     playbackLevelDb: looperPlaybackLevelDb.value,
     highPassHz: looperHighPassHz.value,
     lowPassHz: looperLowPassHz.value,
@@ -17654,6 +17666,9 @@ async function runPhraseLooperEditBrowserSmokeTest() {
   let singlePlayPostOutputRms = 0;
   let playbackLevelUnityRms = 0;
   let playbackLevelAttenuatedRms = 0;
+  let earlierLayerUnityRms = 0;
+  let earlierLayerAttenuatedRms = 0;
+  let earlierLayerRmsRatio = 0;
   let speedChangeWaitMs = 0;
   let speedChangeWasPending = false;
   let phraseLoopSlotSaved = false;
@@ -17798,6 +17813,13 @@ async function runPhraseLooperEditBrowserSmokeTest() {
         looperPlaybackLevelDbValue.value !== "0 dB") {
       throw new Error("Phrase Looper Playback Level must expose −50…0 dB with a unity 0 dB project default.");
     }
+    if (looperDoublerLevelDb.min !== "-50" ||
+        looperDoublerLevelDb.max !== "0" ||
+        looperDoublerLevelDb.step !== "1" ||
+        looperDoublerLevelDb.defaultValue !== "0" ||
+        looperDoublerLevelDbValue.value !== "0 dB") {
+      throw new Error("Phrase Looper Earlier Layers must expose the project-authored −50…0 dB range and neutral default.");
+    }
     if (looperHighPassHz.min !== "0" || looperHighPassHz.max !== "20000" ||
         looperHighPassHz.step !== "100" || looperHighPassHz.defaultValue !== "0" ||
         looperHighPassHzValue.value !== "Off" ||
@@ -17824,6 +17846,7 @@ async function runPhraseLooperEditBrowserSmokeTest() {
     looperSpeedTempoSync.checked = false;
     looperQuantizeSpeedChanges.checked = false;
     looperOverdubLevel.value = "100";
+    looperDoublerLevelDb.value = "0";
     looperPlaybackLevelDb.value = "0";
     looperHighPassHz.value = "0";
     looperLowPassHz.value = "0";
@@ -18017,6 +18040,84 @@ async function runPhraseLooperEditBrowserSmokeTest() {
       throw new Error("Phrase Looper Half Time replacement did not preserve normal-speed take undo.");
     }
     looperHalfSpeed.checked = false;
+    updateLooperOptions();
+
+    const baselineEarlierLayersPlay = await clickCommand(
+      1, "baseline playback for Earlier Layers",
+    );
+    if (!baselineEarlierLayersPlay.accepted ||
+        baselineEarlierLayersPlay.state !== 2) {
+      throw new Error("Phrase Looper could not start baseline Earlier Layers playback.");
+    }
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    earlierLayerUnityRms = readOutputRms();
+    await clickCommand(3, "stop baseline Earlier Layers playback");
+    if (!Number.isFinite(earlierLayerUnityRms) || earlierLayerUnityRms <= 1e-5) {
+      throw new Error("Phrase Looper Earlier Layers baseline was silent.");
+    }
+
+    looperDoublerLevelDb.value = "-50";
+    updateLooperOptions();
+    if (looperDoublerLevelDbValue.value !== "-50 dB") {
+      throw new Error("Phrase Looper Earlier Layers control must display its dB value.");
+    }
+    stopSource(false);
+    const earlierLayerGuitarSource = audioContext.createBufferSource();
+    earlierLayerGuitarSource.buffer = decodedAudio;
+    earlierLayerGuitarSource.loop = true;
+    earlierLayerGuitarSource.connect(workletNode);
+    activeSource = earlierLayerGuitarSource;
+    playbackOffset = 0;
+    playbackStartedAt = audioContext.currentTime;
+    workletNode.port.postMessage({ type: "active", value: true });
+    earlierLayerGuitarSource.start(0, firstActiveFrame / decodedAudio.sampleRate);
+    const earlierLayerOverdub = await clickCommand(
+      2, "-50 dB earlier-layer overdub",
+    );
+    if (!earlierLayerOverdub.accepted || earlierLayerOverdub.state !== 3) {
+      throw new Error("Phrase Looper Earlier Layers setting did not enter overdub mode.");
+    }
+    const finishEarlierLayerOverdub = await clickCommand(
+      10, "finish Earlier Layers overdub at loop wrap",
+    );
+    if (!finishEarlierLayerOverdub.accepted ||
+        finishEarlierLayerOverdub.state !== 3) {
+      throw new Error("Phrase Looper Single Play did not arm an overdub boundary stop.");
+    }
+    await waitForLooperState(0, "finish Earlier Layers overdub at loop wrap");
+    stopSource(false);
+    silenceSource = audioContext.createBufferSource();
+    silenceSource.buffer = silence;
+    silenceSource.loop = true;
+    silenceSource.connect(workletNode);
+    activeSource = silenceSource;
+    playbackOffset = 0;
+    playbackStartedAt = audioContext.currentTime;
+    workletNode.port.postMessage({ type: "active", value: true });
+    silenceSource.start();
+    const attenuatedEarlierLayersPlay = await clickCommand(
+      1, "play Earlier Layers result",
+    );
+    if (!attenuatedEarlierLayersPlay.accepted ||
+        attenuatedEarlierLayersPlay.state !== 2) {
+      throw new Error("Phrase Looper could not play the Earlier Layers result.");
+    }
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    earlierLayerAttenuatedRms = readOutputRms();
+    earlierLayerRmsRatio = earlierLayerAttenuatedRms / earlierLayerUnityRms;
+    await clickCommand(3, "stop Earlier Layers result playback");
+    if (!Number.isFinite(earlierLayerRmsRatio) ||
+        earlierLayerRmsRatio < 0.7 || earlierLayerRmsRatio > 1.3) {
+      throw new Error(`Phrase Looper -50 dB Earlier Layers should suppress the prior loop before adding the new pass; RMS ratio was ${earlierLayerRmsRatio}.`);
+    }
+    const undoEarlierLayerOverdub = await clickCommand(
+      4, "undo Earlier Layers overdub",
+    );
+    if (!undoEarlierLayerOverdub.accepted ||
+        undoEarlierLayerOverdub.frames !== recordedFrames) {
+      throw new Error("Phrase Looper Earlier Layers overdub did not preserve undo.");
+    }
+    looperDoublerLevelDb.value = "0";
     updateLooperOptions();
 
     looperCutKeepPercent.value = "100";
@@ -18698,6 +18799,10 @@ async function runPhraseLooperEditBrowserSmokeTest() {
       singlePlayPostOutputRms,
       cyclicPlayStateAfterTwoPasses: cyclicPlayStatus.state,
       effectMemoryBytes,
+      earlierLayerUnityRms,
+      earlierLayerAttenuatedRms,
+      earlierLayerRmsRatio,
+      earlierLayerControlDb: -50,
       savedLoopSlot: phraseLoopSlotRoundTrip,
       savedLoopLayerStaging: phraseLoopLayerStaging,
       speedChangeWasPending,
@@ -18738,6 +18843,7 @@ async function runPhraseLooperEditBrowserSmokeTest() {
     looperSpeedTempoSync.checked = previousControls.speedChangeTempoSync;
     looperQuantizeSpeedChanges.checked = previousControls.speedChangeQuantization;
     looperOverdubLevel.value = previousControls.overdubLevel;
+    looperDoublerLevelDb.value = previousControls.doublerLevelDb;
     looperPlaybackLevelDb.value = previousControls.playbackLevelDb;
     looperHighPassHz.value = previousControls.highPassHz;
     looperLowPassHz.value = previousControls.lowPassHz;

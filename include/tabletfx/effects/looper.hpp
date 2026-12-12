@@ -57,6 +57,10 @@ enum class LooperState : std::uint8_t {
  * during playback and Cut after Double, but not this copy schedule or the
  * playhead interaction; this implementation does not claim vendor parity:
  * https://wiki.xrecer.com/docs/looper/index.html
+ * The project-authored Doubler Level applies a bounded gain to the previously
+ * accumulated loop on each new overdub. It defaults to 0 dB (no attenuation);
+ * the XR1 manual names a similarly ranged control but does not specify its
+ * precise per-sample implementation or firmware applicability.
  * Optional project-authored auto-record waits while stopped for an input-peak
  * threshold crossing; the crossing frame is included in the replacement loop
  * and the previous loop remains undoable.
@@ -110,6 +114,11 @@ public:
     static constexpr float kMinimumPlaybackLevelDb = -50.0F;
     static constexpr float kMaximumPlaybackLevelDb = 0.0F;
     static constexpr float kDefaultPlaybackLevelDb = 0.0F;
+    static constexpr float kMinimumDoublerLevelDb = -50.0F;
+    static constexpr float kMaximumDoublerLevelDb = 0.0F;
+    static constexpr float kDefaultDoublerLevelDb = 0.0F;
+    static constexpr float kMinimumDoublerLevelGain = 0.00316227766F;
+    static constexpr float kMaximumDoublerLevelGain = 1.0F;
     static constexpr float kMaximumCutoffHz = 20000.0F;
     static constexpr float kDefaultAutoRecordThresholdDb = -36.0F;
     static constexpr float kMinimumAutoRecordThresholdDb = -90.0F;
@@ -396,6 +405,9 @@ public:
     [[nodiscard]] bool half_speed() const noexcept { return half_speed_; }
     [[nodiscard]] bool one_shot() const noexcept { return one_shot_; }
     [[nodiscard]] float overdub_level() const noexcept { return overdub_level_; }
+    [[nodiscard]] float doubler_level_gain() const noexcept {
+        return earlier_layer_gain_;
+    }
     [[nodiscard]] float playback_level_db() const noexcept {
         return playback_level_db_;
     }
@@ -828,6 +840,21 @@ public:
         overdub_level_ = std::isfinite(level)
                              ? std::clamp(level, 0.0F, 1.0F)
                              : 1.0F;
+    }
+    void set_doubler_level_db(float level_db) noexcept {
+        const float bounded = std::isfinite(level_db)
+                                  ? std::clamp(level_db,
+                                               kMinimumDoublerLevelDb,
+                                               kMaximumDoublerLevelDb)
+                                  : kDefaultDoublerLevelDb;
+        set_doubler_level_gain(std::pow(10.0F, bounded / 20.0F));
+    }
+    void set_doubler_level_gain(float gain) noexcept {
+        earlier_layer_gain_ = std::isfinite(gain)
+                                  ? std::clamp(gain,
+                                               kMinimumDoublerLevelGain,
+                                               kMaximumDoublerLevelGain)
+                                  : kMaximumDoublerLevelGain;
     }
     void set_playback_level_db(float level_db) noexcept {
         playback_level_db_ = std::isfinite(level_db)
@@ -1296,7 +1323,8 @@ private:
                     const float input = bounded_sample(interleaved[index]);
                     const float old_loop = active_buffer_[destination + channel];
                     active_buffer_[destination + channel] = bounded_sample(
-                        old_loop + input * overdub_level_);
+                        old_loop * earlier_layer_gain_ +
+                        input * overdub_level_);
                     interleaved[index] = input +
                         filter_loop_return(old_loop, channel) * playback_gain_;
                 }
@@ -1533,6 +1561,7 @@ private:
     bool half_speed_record_phase_ = false;
     double playback_position_ = 0.0;
     float overdub_level_ = 1.0F;
+    float earlier_layer_gain_ = 1.0F;
     float playback_level_db_ = kDefaultPlaybackLevelDb;
     float playback_gain_ = 1.0F;
     float low_cut_hz_ = 0.0F;
