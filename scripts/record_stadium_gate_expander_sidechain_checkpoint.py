@@ -28,6 +28,7 @@ FIRMWARE_NOTES = "https://kb.line6.com/helix-stadium-1-4-release-notes"
 FRACTAL_GUIDE = (
     "https://www.fractalaudio.com/downloads/manuals/fas-guides/"
     "Fractal-Audio-Blocks-Guide.pdf"
+)
 NEXT_FEATURE = (
     "Audit the remaining project Dynamics compressors and limiter for safe "
     "external-detector support. Start with Pedal Compressor ID 5; preserve its "
