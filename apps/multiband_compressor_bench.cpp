@@ -30,6 +30,7 @@ struct Profile {
     const char* name;
     tabletfx::MultibandCompressorParameters parameters;
     bool alternating_level;
+    bool external_detector;
 };
 
 double percentile(const std::vector<double>& sorted, double fraction) {
@@ -61,10 +62,25 @@ std::array<float, kSamples> make_input(bool alternating_level) {
     return input;
 }
 
+std::array<float, kSamples> make_detector() {
+    std::array<float, kSamples> detector{};
+    constexpr float two_pi = 6.28318530717958647692F;
+    for (std::size_t frame = 0U; frame < kFrames; ++frame) {
+        const float phase = static_cast<float>(frame) * two_pi / kSampleRate;
+        const float sample = 0.12F * std::sin(phase * 90.0F) +
+                             0.12F * std::sin(phase * 1000.0F) +
+                             0.12F * std::sin(phase * 8000.0F);
+        detector[frame * kChannels] = sample;
+        detector[frame * kChannels + 1U] = sample * 0.85F;
+    }
+    return detector;
+}
+
 bool run_profile(const Profile& profile) {
     tabletfx::MultibandCompressor effect(
         kSampleRate, kChannels, profile.parameters);
     const auto input = make_input(profile.alternating_level);
+    const auto detector = make_detector();
     std::array<float, kSamples> block{};
     std::vector<double> durations;
     durations.reserve(kMeasuredCallbacks);
@@ -78,7 +94,11 @@ bool run_profile(const Profile& profile) {
         block = input;
         const auto start = std::chrono::steady_clock::now();
         track_process_allocations = true;
-        effect.process(block, kChannels);
+        if (profile.external_detector) {
+            effect.process_with_detector(block, kChannels, detector, kChannels);
+        } else {
+            effect.process(block, kChannels);
+        }
         track_process_allocations = false;
         const auto finish = std::chrono::steady_clock::now();
 
@@ -110,6 +130,8 @@ bool run_profile(const Profile& profile) {
               << " callback_deadline_us=" << std::fixed << std::setprecision(4)
               << kDeadlineUs
               << " processor_state_bytes=" << effect.memory_bytes()
+              << " detector_route="
+              << (profile.external_detector ? "external-right" : "block-input")
               << " fixed_audio_path_latency_frames=0"
               << " process_allocations=" << allocations
               << " deadline_misses=" << deadline_misses
@@ -165,7 +187,15 @@ int main() {
               << " measured callbacks. CPU values are percent of one callback "
               << "deadline, not total-chain or device latency.\n";
 
-    const bool defaults_ok = run_profile({"manual-default", defaults, false});
-    const bool auto_ok = run_profile({"auto-transient", auto_stress, true});
-    return defaults_ok && auto_ok ? 0 : 1;
+    const bool defaults_ok =
+        run_profile({"manual-default", defaults, false, false});
+    const bool defaults_external_ok =
+        run_profile({"manual-default-external", defaults, false, true});
+    const bool auto_ok =
+        run_profile({"auto-transient", auto_stress, true, false});
+    const bool auto_external_ok =
+        run_profile({"auto-transient-external", auto_stress, true, true});
+    return defaults_ok && defaults_external_ok && auto_ok && auto_external_ok
+               ? 0
+               : 1;
 }

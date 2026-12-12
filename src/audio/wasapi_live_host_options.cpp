@@ -311,6 +311,8 @@ bool parse_wasapi_live_host_options(
     bool pedal_compressor_sidechain_option_seen = false;
     bool optical_compressor_sidechain_option_seen = false;
     bool fet_compressor_sidechain_option_seen = false;
+    bool multiband_compressor_sidechain_option_seen = false;
+    bool multiband_compressor_option_seen = false;
     bool compressor_sidechain_option_seen = false;
     bool gate_expander_sidechain_option_seen = false;
     bool noise_gate_option_seen = false;
@@ -462,6 +464,57 @@ bool parse_wasapi_live_host_options(
                 return false;
             }
             fet_compressor_sidechain_option_seen = true;
+            continue;
+        }
+        if (option == "--multiband-compressor-sidechain-source") {
+            if (argument >= arguments.size()) {
+                error = "--multiband-compressor-sidechain-source requires block-input or external-right";
+                return false;
+            }
+            const std::string_view source = arguments[argument++];
+            if (source == "block-input") {
+                parsed.multiband_compressor_external_sidechain = false;
+            } else if (source == "external-right") {
+                parsed.multiband_compressor_external_sidechain = true;
+            } else {
+                error = "--multiband-compressor-sidechain-source must be block-input or external-right";
+                return false;
+            }
+            multiband_compressor_sidechain_option_seen = true;
+            continue;
+        }
+        if (option == "--multiband-low-threshold-db" ||
+            option == "--multiband-mid-threshold-db" ||
+            option == "--multiband-high-threshold-db" ||
+            option == "--multiband-low-ratio" ||
+            option == "--multiband-mid-ratio" ||
+            option == "--multiband-high-ratio") {
+            if (argument >= arguments.size()) {
+                error = std::string(option) + " requires a numeric value";
+                return false;
+            }
+            float value = 0.0F;
+            if (!parse_float(arguments[argument++], value)) {
+                error = std::string(option) + " requires a finite numeric value";
+                return false;
+            }
+            const std::size_t band =
+                option.starts_with("--multiband-low-") ? 0U :
+                option.starts_with("--multiband-mid-") ? 1U : 2U;
+            if (option.ends_with("-threshold-db")) {
+                if (value < -60.0F || value > 0.0F) {
+                    error = std::string(option) + " must be within -60..0 dB";
+                    return false;
+                }
+                parsed.multiband_compressor.bands[band].threshold_db = value;
+            } else {
+                if (value < 1.0F || value > 20.0F) {
+                    error = std::string(option) + " must be within 1..20";
+                    return false;
+                }
+                parsed.multiband_compressor.bands[band].ratio = value;
+            }
+            multiband_compressor_option_seen = true;
             continue;
         }
         if (option == "--gate-expander-sidechain-source") {
@@ -2810,6 +2863,16 @@ bool parse_wasapi_live_host_options(
     if (fet_compressor_sidechain_option_seen &&
         parsed.selected_effect != WasapiLiveEffectId::fet_compressor) {
         error = "FET Compressor sidechain routing requires --effect fet-compressor";
+        return false;
+    }
+    if (multiband_compressor_sidechain_option_seen &&
+        parsed.selected_effect != WasapiLiveEffectId::multiband_compressor) {
+        error = "Multiband Compressor sidechain routing requires --effect multiband-compressor";
+        return false;
+    }
+    if (multiband_compressor_option_seen &&
+        parsed.selected_effect != WasapiLiveEffectId::multiband_compressor) {
+        error = "Multiband Compressor band controls require --effect multiband-compressor";
         return false;
     }
     if (gate_expander_sidechain_option_seen &&

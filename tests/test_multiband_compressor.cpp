@@ -74,6 +74,146 @@ float tone_rms(tabletfx::MultibandCompressorParameters parameters,
     return static_cast<float>(std::sqrt(sum / static_cast<double>(count)));
 }
 
+double component_rms(std::span<const float> interleaved,
+                    std::uint16_t channels, std::size_t channel,
+                    float frequency_hz, float sample_rate) {
+    const std::size_t frames = interleaved.size() / channels;
+    const std::size_t first_frame = frames / 2U;
+    double cosine = 0.0;
+    double sine = 0.0;
+    for (std::size_t frame = first_frame; frame < frames; ++frame) {
+        const double phase = 2.0 * 3.14159265358979323846 *
+            static_cast<double>(frequency_hz) * static_cast<double>(frame) /
+            static_cast<double>(sample_rate);
+        const double sample = interleaved[frame * channels + channel];
+        cosine += sample * std::cos(phase);
+        sine += sample * std::sin(phase);
+    }
+    const double count = static_cast<double>(frames - first_frame);
+    return std::sqrt(cosine * cosine + sine * sine) *
+           std::sqrt(2.0) / count;
+}
+
+void test_external_key_is_split_into_independent_frequency_bands() {
+    constexpr float sample_rate = 48000.0F;
+    constexpr std::size_t frames = 24000U;
+    constexpr std::array<float, 3U> frequencies{80.0F, 1000.0F, 12000.0F};
+
+    for (std::size_t target_band = 0U; target_band < frequencies.size();
+         ++target_band) {
+        auto parameters = neutral_parameters();
+        for (auto& band : parameters.bands) {
+            band.detector = tabletfx::MultibandDetector::Peak;
+        }
+        parameters.bands[target_band].threshold_db = -30.0F;
+        parameters.bands[target_band].ratio = 8.0F;
+        parameters.bands[target_band].attack_ms = 0.1F;
+        parameters.bands[target_band].release_ms = 50.0F;
+
+        tabletfx::MultibandCompressor active(sample_rate, 2U, parameters);
+        tabletfx::MultibandCompressor silent(sample_rate, 2U, parameters);
+        std::vector<float> active_program(frames * 2U);
+        std::vector<float> silent_program(frames * 2U);
+        std::vector<float> active_key(frames);
+        std::vector<float> silent_key(frames, 0.0F);
+        for (std::size_t frame = 0U; frame < frames; ++frame) {
+            float program = 0.0F;
+            for (float frequency : frequencies) {
+                program += 0.01F * std::sin(
+                    2.0F * 3.14159265358979323846F * frequency *
+                    static_cast<float>(frame) / sample_rate);
+            }
+            active_program[frame * 2U] = program;
+            active_program[frame * 2U + 1U] = program * 0.5F;
+            silent_program[frame * 2U] = program;
+            silent_program[frame * 2U + 1U] = program * 0.5F;
+            active_key[frame] = 0.5F * std::sin(
+                2.0F * 3.14159265358979323846F * frequencies[target_band] *
+                static_cast<float>(frame) / sample_rate);
+        }
+
+        tabletfx::Effect& active_route = active;
+        active_route.process_with_detector(
+            active_program, 2U, active_key, 1U);
+        silent.process_with_detector(
+            silent_program, 2U, silent_key, 1U);
+
+        const double active_target = component_rms(
+            active_program, 2U, 0U, frequencies[target_band], sample_rate);
+        const double silent_target = component_rms(
+            silent_program, 2U, 0U, frequencies[target_band], sample_rate);
+        require(active_target < silent_target * 0.65,
+                "the external key did not compress its matching frequency band");
+
+        for (std::size_t other_band = 0U; other_band < frequencies.size();
+             ++other_band) {
+            if (other_band == target_band) continue;
+            const double active_other = component_rms(
+                active_program, 2U, 0U, frequencies[other_band], sample_rate);
+            const double silent_other = component_rms(
+                silent_program, 2U, 0U, frequencies[other_band], sample_rate);
+            require(std::abs(active_other / silent_other - 1.0) < 0.03,
+                    "the external key altered a nonmatching program band");
+        }
+
+        const double active_right = component_rms(
+            active_program, 2U, 1U, frequencies[target_band], sample_rate);
+        require(std::abs(active_right / active_target - 0.5) < 0.015,
+                "external per-band detection broke stereo-linked program gain");
+    }
+}
+
+void test_external_detector_validation_leakage_and_zero_allocations() {
+    auto parameters = neutral_parameters();
+    for (auto& band : parameters.bands) {
+        band.threshold_db = -36.0F;
+        band.ratio = 8.0F;
+        band.attack_ms = 0.1F;
+        band.release_ms = 50.0F;
+        band.detector = tabletfx::MultibandDetector::Peak;
+    }
+    tabletfx::MultibandCompressor rejected(48000.0F, 2U, parameters);
+    tabletfx::MultibandCompressor untouched(48000.0F, 2U, parameters);
+    std::array<float, 8U> zero_program{};
+    std::array<float, 4U> key{0.8F, -0.8F, 0.8F, -0.8F};
+    auto untouched_program = zero_program;
+    rejected.process_with_detector(zero_program, 2U, key, 1U);
+    untouched.process_with_detector(untouched_program, 2U, key, 1U);
+    require(std::all_of(zero_program.begin(), zero_program.end(),
+                        [](float sample) { return sample == 0.0F; }),
+            "the external key leaked into the multiband program output");
+
+    std::array<float, 8U> invalid_program{0.1F, -0.2F, 0.3F, -0.4F,
+                                          0.5F, -0.6F, 0.7F, -0.8F};
+    const auto before = invalid_program;
+    const std::array<float, 3U> short_key{0.4F, 0.2F, -0.3F};
+    rejected.process_with_detector(invalid_program, 2U, short_key, 1U);
+    require(invalid_program == before,
+            "mismatched detector frame counts changed the program samples");
+
+    std::array<float, 8U> resumed{0.1F, -0.2F, 0.3F, -0.4F,
+                                  0.5F, -0.6F, 0.7F, -0.8F};
+    std::array<float, 8U> reference = resumed;
+    rejected.process(resumed, 2U);
+    untouched.process(reference, 2U);
+    require(resumed == reference,
+            "rejected external-key layout changed crossover/envelope state");
+
+    std::array<float, 8U> program{};
+    std::array<float, 4U> detector{};
+    program.fill(0.1F);
+    detector.fill(0.8F);
+    const std::size_t before_allocations =
+        allocation_count.load(std::memory_order_relaxed);
+    for (int iteration = 0; iteration < 100; ++iteration) {
+        rejected.process_with_detector(program, 2U, detector, 1U);
+    }
+    const std::size_t after_allocations =
+        allocation_count.load(std::memory_order_relaxed);
+    require(after_allocations == before_allocations,
+            "external multiband detector processing allocated memory");
+}
+
 void test_neutral_multiband_sum_has_unity_magnitude_and_no_fixed_latency() {
     auto parameters = neutral_parameters();
     tabletfx::MultibandCompressor compressor(48000.0F, 1U, parameters);
@@ -474,6 +614,8 @@ int main() {
         test_auto_attack_release_shortens_on_transients_but_manual_is_unchanged();
         test_crossover_ranges_and_invalid_parameters_are_bounded();
         test_reset_block_invariance_finite_and_bounded_output();
+        test_external_key_is_split_into_independent_frequency_bands();
+        test_external_detector_validation_leakage_and_zero_allocations();
         test_process_does_not_allocate();
         std::cout << "All TabletFX multiband compressor tests passed.\n";
         return 0;

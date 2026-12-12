@@ -131,6 +131,7 @@ def build_web() -> None:
         "_tf_chain_set_pedal_compressor_sidechain_source",
         "_tf_chain_set_optical_compressor_sidechain_source",
         "_tf_chain_set_fet_compressor_sidechain_source",
+        "_tf_chain_set_multiband_compressor_sidechain_source",
         "_tf_chain_set_fast_hard_gate_sidechain_source",
         "_tf_chain_set_noise_gate_sidechain_source",
         "_tf_chain_set_gate_expander_sidechain_source",

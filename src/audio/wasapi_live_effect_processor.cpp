@@ -657,6 +657,26 @@ bool WasapiLiveEffectProcessor::configure_fet_compressor_external_sidechain(
     return true;
 }
 
+bool WasapiLiveEffectProcessor::configure_multiband_compressor(
+    const MultibandCompressorParameters& parameters) noexcept {
+    if (selected_effect_ != WasapiLiveEffectId::multiband_compressor ||
+        ready_.load(std::memory_order_acquire)) {
+        return false;
+    }
+    multiband_compressor_config_ = parameters;
+    return true;
+}
+
+bool WasapiLiveEffectProcessor::configure_multiband_compressor_external_sidechain(
+    bool enabled) noexcept {
+    if (selected_effect_ != WasapiLiveEffectId::multiband_compressor ||
+        ready_.load(std::memory_order_acquire)) {
+        return false;
+    }
+    multiband_compressor_external_sidechain_ = enabled;
+    return true;
+}
+
 bool WasapiLiveEffectProcessor::configure_fast_hard_gate(
     const FastHardGateParameters& parameters,
     bool external_right_detector) noexcept {
@@ -897,6 +917,7 @@ bool WasapiLiveEffectProcessor::configure_runtime(
         (pedal_compressor_external_sidechain_ && runtime.input_channels != 2U) ||
         (optical_compressor_external_sidechain_ && runtime.input_channels != 2U) ||
         (fet_compressor_external_sidechain_ && runtime.input_channels != 2U) ||
+        (multiband_compressor_external_sidechain_ && runtime.input_channels != 2U) ||
         (compressor_external_sidechain_ && runtime.input_channels != 2U) ||
         (fast_hard_gate_external_sidechain_ && runtime.input_channels != 2U) ||
         (noise_gate_external_sidechain_ && runtime.input_channels != 2U) ||
@@ -1158,7 +1179,8 @@ bool WasapiLiveEffectProcessor::configure_runtime(
             break;
         case WasapiLiveEffectId::multiband_compressor:
             prepared_compressor = std::make_unique<MultibandCompressor>(
-                sample_rate, processing_channels);
+                sample_rate, processing_channels,
+                multiband_compressor_config_);
             break;
         default:
             break;
@@ -1547,6 +1569,7 @@ void WasapiLiveEffectProcessor::process(
         (pedal_compressor_external_sidechain_ ||
          optical_compressor_external_sidechain_ ||
          fet_compressor_external_sidechain_ ||
+         multiband_compressor_external_sidechain_ ||
          compressor_external_sidechain_ ||
          fast_hard_gate_external_sidechain_ ||
          noise_gate_external_sidechain_ ||

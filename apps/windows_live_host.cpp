@@ -70,6 +70,10 @@ void print_usage(const char* executable) {
                  " (external-right needs stereo capture: left=program, right=detector)"
                  " [--pedal-compressor-sidechain-source block-input|external-right]"
                  " (project-only external-right requires stereo capture: left=mono program, right=detector)"
+                 " [--multiband-compressor-sidechain-source block-input|external-right]"
+                 " [--multiband-{low|mid|high}-threshold-db -60..0]"
+                 " [--multiband-{low|mid|high}-ratio 1..20]"
+                 " (external-right needs stereo capture: left=mono program, right=per-band detector)"
                  " [--gate-expander-sidechain-source block-input|external-right]"
                  " (external-right needs synchronized stereo capture: left=mono program, right=detector)"
                  " [--fast-hard-gate-sidechain-source block-input|external-right]"
@@ -502,6 +506,15 @@ int main(int argc, char** argv) {
         !processor.configure_fet_compressor_external_sidechain(
             options.fet_compressor_external_sidechain)) {
         std::cerr << "Could not configure FET Compressor detector source before WASAPI startup.\n";
+        return 1;
+    }
+    if (options.selected_effect ==
+            tabletfx::audio::WasapiLiveEffectId::multiband_compressor &&
+        (!processor.configure_multiband_compressor(
+             options.multiband_compressor) ||
+         !processor.configure_multiband_compressor_external_sidechain(
+             options.multiband_compressor_external_sidechain))) {
+        std::cerr << "Could not configure Multiband Compressor before WASAPI startup.\n";
         return 1;
     }
     if (options.fractal_diatonic_external_guide &&

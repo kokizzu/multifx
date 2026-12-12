@@ -87,6 +87,31 @@ float MultibandCompressor::effective_release_ms(std::size_t band) const noexcept
 
 void MultibandCompressor::process(std::span<float> interleaved,
                                   std::uint16_t channels) noexcept {
+    process_impl(interleaved, channels, {}, 0U);
+}
+
+void MultibandCompressor::process_with_detector(
+    std::span<float> interleaved, std::uint16_t channels,
+    std::span<const float> detector,
+    std::uint16_t detector_channels) noexcept {
+    if (detector.empty()) {
+        process(interleaved, channels);
+        return;
+    }
+    if (channels != channels_ || channels == 0U ||
+        interleaved.size() % channels != 0U || detector_channels == 0U ||
+        detector_channels > kMaximumChannels ||
+        detector.size() % detector_channels != 0U ||
+        detector.size() / detector_channels != interleaved.size() / channels) {
+        return;
+    }
+    process_impl(interleaved, channels, detector, detector_channels);
+}
+
+void MultibandCompressor::process_impl(
+    std::span<float> interleaved, std::uint16_t channels,
+    std::span<const float> detector_bus,
+    std::uint16_t detector_channels) noexcept {
     if (channels != channels_ || channels == 0) {
         return;
     }
@@ -100,7 +125,6 @@ void MultibandCompressor::process(std::span<float> interleaved,
     const std::size_t frames = interleaved.size() / channels_;
     for (std::size_t frame = 0; frame < frames; ++frame) {
         std::array<std::array<float, kMaximumChannels>, kBandCount> band_audio{};
-        std::array<float, kBandCount> detector{};
 
         const std::size_t offset = frame * channels_;
         for (std::uint16_t channel = 0; channel < channels_; ++channel) {
@@ -109,43 +133,96 @@ void MultibandCompressor::process(std::span<float> interleaved,
                     ? interleaved[offset + channel]
                     : 0.0F,
                 -kInputLimit, kInputLimit);
-            const float low_band = run_crossover_low(0U, input, channel, 0U);
-            const float above_low = run_crossover_high(0U, input, channel, 0U);
+            const float low_band = run_crossover_low(
+                0U, input, channel, kProgramLowMidPath);
+            const float above_low = run_crossover_high(
+                0U, input, channel, kProgramLowMidPath);
             // Matching the second crossover's all-pass phase path on Low keeps
             // the neutral three-band sum flat after the sequential split.
             band_audio[0U][channel] = run_crossover_allpass(
-                1U, low_band, channel, 0U);
+                1U, low_band, channel, kProgramLowMidPath);
             band_audio[1U][channel] = run_crossover_low(
-                1U, above_low, channel, 1U);
+                1U, above_low, channel, kProgramMidHighPath);
             band_audio[2U][channel] = run_crossover_high(
-                1U, above_low, channel, 1U);
+                1U, above_low, channel, kProgramMidHighPath);
+        }
+
+        std::array<float, kBandCount> detector_levels{};
+        if (detector_bus.empty()) {
+            for (std::size_t band = 0; band < kBandCount; ++band) {
+                float peak = 0.0F;
+                float square_sum = 0.0F;
+                for (std::uint16_t channel = 0; channel < channels_; ++channel) {
+                    const float value = band_audio[band][channel];
+                    peak = std::max(peak, std::abs(value));
+                    square_sum += value * value;
+                }
+                detector_levels[band] =
+                    parameters_.bands[band].detector ==
+                            MultibandDetector::Peak
+                        ? peak
+                        : std::sqrt(square_sum / static_cast<float>(channels_));
+            }
+        } else {
+            std::array<std::array<float, kMaximumChannels>, kBandCount>
+                detector_audio{};
+            for (std::uint16_t detector_channel = 0U;
+                 detector_channel < detector_channels; ++detector_channel) {
+                const float input = std::clamp(
+                    std::isfinite(detector_bus[
+                        frame * detector_channels + detector_channel])
+                        ? detector_bus[
+                              frame * detector_channels + detector_channel]
+                        : 0.0F,
+                    -kInputLimit, kInputLimit);
+                const float low_band = run_crossover_low(
+                    0U, input, detector_channel, kDetectorLowMidPath);
+                const float above_low = run_crossover_high(
+                    0U, input, detector_channel, kDetectorLowMidPath);
+                detector_audio[0U][detector_channel] =
+                    run_crossover_allpass(
+                        1U, low_band, detector_channel,
+                        kDetectorLowMidPath);
+                detector_audio[1U][detector_channel] = run_crossover_low(
+                    1U, above_low, detector_channel,
+                    kDetectorMidHighPath);
+                detector_audio[2U][detector_channel] = run_crossover_high(
+                    1U, above_low, detector_channel,
+                    kDetectorMidHighPath);
+            }
+
+            for (std::size_t band = 0U; band < kBandCount; ++band) {
+                float peak = 0.0F;
+                float square_sum = 0.0F;
+                for (std::uint16_t detector_channel = 0U;
+                     detector_channel < detector_channels;
+                     ++detector_channel) {
+                    const float value = detector_audio[band][detector_channel];
+                    peak = std::max(peak, std::abs(value));
+                    square_sum += value * value;
+                }
+                detector_levels[band] =
+                    parameters_.bands[band].detector ==
+                            MultibandDetector::Peak
+                        ? peak
+                        : std::sqrt(square_sum /
+                                    static_cast<float>(detector_channels));
+            }
         }
 
         for (std::size_t band = 0; band < kBandCount; ++band) {
-            float peak = 0.0F;
-            float square_sum = 0.0F;
-            for (std::uint16_t channel = 0; channel < channels_; ++channel) {
-                const float value = band_audio[band][channel];
-                const float magnitude = std::abs(value);
-                peak = std::max(peak, magnitude);
-                square_sum += value * value;
-            }
-            detector[band] = parameters_.bands[band].detector ==
-                                     MultibandDetector::Peak
-                ? peak
-                : std::sqrt(square_sum / static_cast<float>(channels_));
-
+            const float detector_level = detector_levels[band];
             BandState& state = band_state_[band];
             float transient_strength = 0.0F;
             if (parameters_.auto_attack_release) {
                 state.auto_fast_probe = auto_fast_probe_coefficient_ *
                                             state.auto_fast_probe +
                                         (1.0F - auto_fast_probe_coefficient_) *
-                                            detector[band];
+                                            detector_level;
                 state.auto_slow_probe = auto_slow_probe_coefficient_ *
                                             state.auto_slow_probe +
                                         (1.0F - auto_slow_probe_coefficient_) *
-                                            detector[band];
+                                            detector_level;
                 const float probe_max = std::max(
                     {state.auto_fast_probe, state.auto_slow_probe, 1.0e-4F});
                 const float change = std::abs(state.auto_fast_probe -
@@ -158,8 +235,8 @@ void MultibandCompressor::process(std::span<float> interleaved,
                 transient_strength = state.transient_strength;
             } else {
                 state.transient_strength = 0.0F;
-                state.auto_fast_probe = detector[band];
-                state.auto_slow_probe = detector[band];
+                state.auto_fast_probe = detector_level;
+                state.auto_slow_probe = detector_level;
             }
 
             const MultibandBandParameters& band_parameters =
@@ -168,13 +245,13 @@ void MultibandCompressor::process(std::span<float> interleaved,
                 (1.0F - kMinimumAutoTimeScale) * transient_strength;
             effective_attack_ms_[band] = band_parameters.attack_ms * scale;
             effective_release_ms_[band] = band_parameters.release_ms * scale;
-            const float envelope_coefficient = detector[band] > state.envelope
+            const float envelope_coefficient = detector_level > state.envelope
                 ? time_coefficient_for(attack_coefficient_, band,
                                        transient_strength)
                 : time_coefficient_for(release_coefficient_, band,
                                        transient_strength);
             state.envelope = envelope_coefficient * state.envelope +
-                             (1.0F - envelope_coefficient) * detector[band];
+                             (1.0F - envelope_coefficient) * detector_level;
             if (state.envelope < kDenormalGuard) {
                 state.envelope = 0.0F;
             }

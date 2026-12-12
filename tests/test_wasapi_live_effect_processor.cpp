@@ -6938,6 +6938,247 @@ bool test_fet_compressor_external_sidechain_wasapi_path_and_performance() {
                   "FET Compressor Windows callback paths remain allocation-free");
 }
 
+bool test_multiband_compressor_sidechain_option_parser() {
+    using tabletfx::audio::WasapiLiveEffectId;
+    using tabletfx::audio::WasapiLiveHostOptions;
+    using tabletfx::audio::parse_wasapi_live_host_options;
+
+    WasapiLiveHostOptions options;
+    std::string error;
+    constexpr std::array<std::string_view, 0U> defaults{};
+    constexpr std::array<std::string_view, 12U> external_args{
+        "--effect", "multiband-compressor",
+        "--multiband-compressor-sidechain-source", "external-right",
+        "--multiband-low-threshold-db", "-36",
+        "--multiband-low-ratio", "8",
+        "--multiband-mid-threshold-db", "-42",
+        "--multiband-mid-ratio", "6"};
+    constexpr std::array<std::string_view, 4U> block_args{
+        "--effect", "multiband-compressor",
+        "--multiband-compressor-sidechain-source", "block-input"};
+    constexpr std::array<std::string_view, 4U> wrong_effect_args{
+        "--effect", "peak-limiter",
+        "--multiband-compressor-sidechain-source", "external-right"};
+    constexpr std::array<std::string_view, 4U> invalid_source_args{
+        "--effect", "multiband-compressor",
+        "--multiband-compressor-sidechain-source", "instrument"};
+    constexpr std::array<std::string_view, 4U> invalid_ratio_args{
+        "--effect", "multiband-compressor",
+        "--multiband-low-ratio", "21"};
+    return expect(parse_wasapi_live_host_options(defaults, options, error) &&
+                      !options.multiband_compressor_external_sidechain &&
+                      options.multiband_compressor.bands[0].ratio == 1.0F,
+                  "Multiband Compressor defaults to Block Input and neutral band ratios") &&
+           expect(parse_wasapi_live_host_options(external_args, options, error) &&
+                      options.selected_effect == WasapiLiveEffectId::multiband_compressor &&
+                      options.multiband_compressor_external_sidechain &&
+                      options.multiband_compressor.bands[0].threshold_db == -36.0F &&
+                      options.multiband_compressor.bands[0].ratio == 8.0F &&
+                      options.multiband_compressor.bands[1].threshold_db == -42.0F &&
+                      options.multiband_compressor.bands[1].ratio == 6.0F,
+                  "parse multiband External Right, per-band thresholds, and ratios") &&
+           expect(parse_wasapi_live_host_options(block_args, options, error) &&
+                      !options.multiband_compressor_external_sidechain,
+                  "parse Multiband Compressor Block Input routing") &&
+           expect(!parse_wasapi_live_host_options(wrong_effect_args, options, error) &&
+                      !parse_wasapi_live_host_options(invalid_source_args, options, error) &&
+                      !parse_wasapi_live_host_options(invalid_ratio_args, options, error),
+                  "reject Multiband Compressor routing on another effect, unknown source, or out-of-range ratio");
+}
+
+bool test_multiband_compressor_external_sidechain_wasapi_path_and_performance() {
+    using tabletfx::MultibandCompressor;
+    using tabletfx::MultibandCompressorParameters;
+    using tabletfx::MultibandDetector;
+    using tabletfx::audio::WasapiLiveEffectId;
+    using tabletfx::audio::WasapiLiveEffectProcessor;
+    using tabletfx::audio::WasapiRuntimeInfo;
+
+    constexpr WasapiRuntimeInfo stereo_runtime{48000U, 128U, 2U, 2U};
+    constexpr WasapiRuntimeInfo mono_runtime{48000U, 128U, 1U, 1U};
+    constexpr std::size_t frames = 128U;
+    MultibandCompressorParameters parameters;
+    parameters.low_mid_crossover_hz = 200.0F;
+    parameters.mid_high_crossover_hz = 4000.0F;
+    for (auto& band : parameters.bands) {
+        band.threshold_db = -36.0F;
+        band.ratio = 8.0F;
+        band.knee_db = 0.0F;
+        band.attack_ms = 0.1F;
+        band.release_ms = 50.0F;
+        band.detector = MultibandDetector::Peak;
+    }
+
+    WasapiLiveEffectProcessor routed(WasapiLiveEffectId::multiband_compressor);
+    WasapiLiveEffectProcessor wrong_effect(WasapiLiveEffectId::peak_limiter);
+    WasapiLiveEffectProcessor mono_input(WasapiLiveEffectId::multiband_compressor);
+    if (!expect(routed.configure_multiband_compressor(parameters) &&
+                    routed.configure_multiband_compressor_external_sidechain(true) &&
+                    !wrong_effect.configure_multiband_compressor_external_sidechain(true) &&
+                    mono_input.configure_multiband_compressor_external_sidechain(true) &&
+                    routed.configure_runtime(stereo_runtime) &&
+                    !mono_input.configure_runtime(mono_runtime),
+                "prepare Multiband Compressor External Right and reject mono capture")) {
+        return false;
+    }
+
+    constexpr float two_pi = 6.28318530717958647692F;
+    std::array<float, frames * 2U> input{};
+    std::array<float, frames * 2U> expected{};
+    std::array<float, frames * 2U> no_key_expected{};
+    std::array<float, frames * 2U> output{};
+    std::array<float, frames> detector{};
+    for (std::size_t frame = 0U; frame < frames; ++frame) {
+        const float phase = two_pi * 80.0F * static_cast<float>(frame) / 48000.0F;
+        const float program = 0.005F * std::sin(phase);
+        const float key = 0.5F * std::sin(phase);
+        input[frame * 2U] = program;
+        input[frame * 2U + 1U] = key;
+        expected[frame * 2U] = program;
+        expected[frame * 2U + 1U] = program;
+        no_key_expected[frame * 2U] = program;
+        no_key_expected[frame * 2U + 1U] = program;
+        detector[frame] = key;
+    }
+    MultibandCompressor external_reference(48000.0F, 2U, parameters);
+    external_reference.process_with_detector(expected, 2U, detector, 1U);
+    MultibandCompressor no_key_reference(48000.0F, 2U, parameters);
+    no_key_reference.process(no_key_expected, 2U);
+
+    const std::size_t allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    WasapiLiveEffectProcessor::process_callback(
+        &routed, input.data(), 2U, output.data(), 2U,
+        static_cast<std::uint32_t>(frames));
+    const std::size_t allocations_after =
+        allocation_count.load(std::memory_order_relaxed);
+    double difference_energy = 0.0;
+    double stereo_error = 0.0;
+    double keyed_energy = 0.0;
+    double no_key_energy = 0.0;
+    for (std::size_t sample = 0U; sample < output.size(); ++sample) {
+        const double difference = static_cast<double>(output[sample]) - expected[sample];
+        difference_energy += difference * difference;
+        keyed_energy += static_cast<double>(output[sample]) * output[sample];
+        no_key_energy += static_cast<double>(no_key_expected[sample]) *
+                         no_key_expected[sample];
+    }
+    for (std::size_t frame = 0U; frame < frames; ++frame) {
+        stereo_error = std::max(stereo_error, static_cast<double>(std::abs(
+            output[frame * 2U] - output[frame * 2U + 1U])));
+    }
+    const double difference_rms = std::sqrt(
+        difference_energy / static_cast<double>(output.size()));
+    const double keyed_rms = std::sqrt(keyed_energy / output.size());
+    const double no_key_rms = std::sqrt(no_key_energy / output.size());
+    if (!expect(difference_rms < 1.0e-6 && stereo_error < 1.0e-6 &&
+                    keyed_rms < no_key_rms * 0.8 &&
+                    allocations_before == allocations_after &&
+                    !routed.callback_failed(),
+                "WASAPI Multiband Compressor routes synchronized Right into matching bands without allocation or program leakage")) {
+        return false;
+    }
+
+    WasapiLiveEffectProcessor block_input(WasapiLiveEffectId::multiband_compressor);
+    if (!expect(block_input.configure_multiband_compressor(parameters) &&
+                    block_input.configure_multiband_compressor_external_sidechain(false) &&
+                    block_input.configure_runtime(stereo_runtime),
+                "prepare Multiband Compressor Block Input comparison")) {
+        return false;
+    }
+    std::array<float, frames * 2U> block_expected = input;
+    std::array<float, frames * 2U> block_output{};
+    MultibandCompressor block_reference(48000.0F, 2U, parameters);
+    block_reference.process(block_expected, 2U);
+    WasapiLiveEffectProcessor::process_callback(
+        &block_input, input.data(), 2U, block_output.data(), 2U,
+        static_cast<std::uint32_t>(frames));
+    double block_error_energy = 0.0;
+    for (std::size_t sample = 0U; sample < block_output.size(); ++sample) {
+        const double difference = static_cast<double>(block_output[sample]) -
+                                  block_expected[sample];
+        block_error_energy += difference * difference;
+    }
+    if (!expect(std::sqrt(block_error_energy / block_output.size()) < 1.0e-6 &&
+                    !block_input.callback_failed(),
+                "Multiband Compressor Block Input retains its internal per-band detector")) {
+        return false;
+    }
+
+    WasapiLiveEffectProcessor benchmark_block(WasapiLiveEffectId::multiband_compressor);
+    WasapiLiveEffectProcessor benchmark_external(WasapiLiveEffectId::multiband_compressor);
+    if (!expect(benchmark_block.configure_multiband_compressor(parameters) &&
+                    benchmark_block.configure_multiband_compressor_external_sidechain(false) &&
+                    benchmark_external.configure_multiband_compressor(parameters) &&
+                    benchmark_external.configure_multiband_compressor_external_sidechain(true) &&
+                    benchmark_block.configure_runtime(stereo_runtime) &&
+                    benchmark_external.configure_runtime(stereo_runtime),
+                "prepare Multiband Compressor callback-budget comparators")) {
+        return false;
+    }
+    constexpr std::size_t measured_callbacks = 12000U;
+    std::vector<double> block_us;
+    std::vector<double> external_us;
+    block_us.reserve(measured_callbacks);
+    external_us.reserve(measured_callbacks);
+    const auto run_callback = [&](WasapiLiveEffectProcessor& processor) {
+        WasapiLiveEffectProcessor::process_callback(
+            &processor, input.data(), 2U, output.data(), 2U,
+            static_cast<std::uint32_t>(frames));
+    };
+    for (std::size_t warmup = 0U; warmup < 100U; ++warmup) {
+        run_callback(benchmark_block);
+        run_callback(benchmark_external);
+    }
+    const std::size_t benchmark_allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    const auto benchmark = [&](WasapiLiveEffectProcessor& processor,
+                               std::vector<double>& durations) {
+        for (std::size_t callback = 0U; callback < measured_callbacks; ++callback) {
+            const auto started = std::chrono::steady_clock::now();
+            run_callback(processor);
+            const auto stopped = std::chrono::steady_clock::now();
+            durations.push_back(std::chrono::duration<double, std::micro>(
+                stopped - started).count());
+        }
+    };
+    benchmark(benchmark_block, block_us);
+    benchmark(benchmark_external, external_us);
+    const std::size_t benchmark_allocations_after =
+        allocation_count.load(std::memory_order_relaxed);
+    std::sort(block_us.begin(), block_us.end());
+    std::sort(external_us.begin(), external_us.end());
+    const auto percentile = [](const std::vector<double>& values,
+                               std::size_t per_mille) {
+        const std::size_t index =
+            (values.size() * per_mille + 999U) / 1000U - 1U;
+        return values[index];
+    };
+    const auto misses = [](const std::vector<double>& values, double deadline_us) {
+        return static_cast<std::size_t>(std::count_if(
+            values.begin(), values.end(), [deadline_us](double value) {
+                return value > deadline_us;
+            }));
+    };
+    constexpr double deadline_us = 128.0 * 1'000'000.0 / 48000.0;
+    std::printf(
+        "WASAPI_MULTIBAND_COMPRESSOR_SIDECHAIN effect_bytes=%zu processor_bytes=%zu "
+        "detector_scratch_bytes=%zu block_p95_us=%.3f external_p95_us=%.3f "
+        "block_p95_budget_pct=%.5f external_p95_budget_pct=%.5f "
+        "block_misses=%zu external_misses=%zu callback_allocations=%zu\n",
+        sizeof(MultibandCompressor), sizeof(benchmark_external),
+        sizeof(float) * WasapiLiveEffectProcessor::kMaxCallbackFrames,
+        percentile(block_us, 950U), percentile(external_us, 950U),
+        100.0 * percentile(block_us, 950U) / deadline_us,
+        100.0 * percentile(external_us, 950U) / deadline_us,
+        misses(block_us, deadline_us), misses(external_us, deadline_us),
+        benchmark_allocations_after - benchmark_allocations_before);
+    return expect(benchmark_allocations_before == benchmark_allocations_after &&
+                      !benchmark_block.callback_failed() &&
+                      !benchmark_external.callback_failed(),
+                  "Multiband Compressor Windows block and external detector callbacks remain allocation-free");
+}
+
 bool test_gate_expander_sidechain_option_parser() {
     using tabletfx::audio::WasapiLiveEffectId;
     using tabletfx::audio::WasapiLiveHostOptions;
@@ -8229,6 +8470,12 @@ int main(int argc, char** argv) {
         return 0;
     }
     if (argc == 2 &&
+        std::string_view(argv[1]) == "--multiband-compressor-sidechain-only") {
+        if (!test_multiband_compressor_sidechain_option_parser()) return 1;
+        if (!test_multiband_compressor_external_sidechain_wasapi_path_and_performance()) return 1;
+        return 0;
+    }
+    if (argc == 2 &&
         std::string_view(argv[1]) == "--fast-hard-gate-sidechain-only") {
         if (!test_fast_hard_gate_sidechain_option_parser()) return 1;
         if (!test_fast_hard_gate_external_sidechain_wasapi_path_and_performance()) return 1;
@@ -8287,6 +8534,8 @@ int main(int argc, char** argv) {
     if (!test_optical_compressor_external_sidechain_wasapi_path_and_performance()) return 1;
     if (!test_fet_compressor_sidechain_option_parser()) return 1;
     if (!test_fet_compressor_external_sidechain_wasapi_path_and_performance()) return 1;
+    if (!test_multiband_compressor_sidechain_option_parser()) return 1;
+    if (!test_multiband_compressor_external_sidechain_wasapi_path_and_performance()) return 1;
     if (!test_gate_expander_sidechain_option_parser()) return 1;
     if (!test_gate_expander_external_sidechain_wasapi_path_and_performance()) return 1;
     if (!test_fast_hard_gate_sidechain_option_parser()) return 1;

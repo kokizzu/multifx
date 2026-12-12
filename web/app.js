@@ -848,6 +848,7 @@ const DEFAULT_PARAMETERS = {
   pedalCompressorSidechainSource: 0,
   opticalCompressorSidechainSource: 0,
   fetCompressorSidechainSource: 0,
+  multibandCompressorSidechainSource: 0,
   noiseGateSidechainSource: 0,
   fastHardGateSidechainSource: 0,
   opticalCompressor: [-24, 3, 6, 10, 80, 600, 10, 0],
@@ -4207,6 +4208,79 @@ async function runMultibandCompressorBrowserSmokeTest(reference, captureView, ca
   }
   multibandBypassMode.value = "0";
   updateMultibandCompressor();
+  const sidechainSourceBefore = multibandCompressorSidechainSourceControl.value;
+  const sourceAudio = decodedAudio;
+  const sourceChannelsBefore = preparedChannels;
+  const externalOption = multibandCompressorSidechainSourceControl.querySelector('option[value="1"]');
+  preparedChannels = 1;
+  multibandCompressorSidechainSourceControl.value = "1";
+  updateMultibandCompressorSidechainSource();
+  const monoRouteDisabled = externalOption?.disabled === true &&
+    multibandCompressorSidechainSourceControl.value === "0" &&
+    DEFAULT_PARAMETERS.multibandCompressorSidechainSource === 0;
+  preparedChannels = sourceChannelsBefore;
+  multibandCompressorSidechainSourceControl.value = "0";
+  updateMultibandCompressorSidechainSource();
+  if (!monoRouteDisabled || externalOption?.disabled) {
+    throw new Error("Multiband Compressor External Right must disable itself for mono input and re-enable for stereo.");
+  }
+
+  const guitarLeft = sourceAudio.getChannelData(0);
+  const guitarRight = sourceAudio.getChannelData(1);
+  let guitarLeftPeak = 0;
+  let guitarRightPeak = 0;
+  for (const sample of guitarLeft) guitarLeftPeak = Math.max(guitarLeftPeak, Math.abs(sample));
+  for (const sample of guitarRight) guitarRightPeak = Math.max(guitarRightPeak, Math.abs(sample));
+  if (!(guitarLeftPeak > 1e-6) || !(guitarRightPeak > 1e-6)) {
+    throw new Error("The prerecorded stereo Guitar Techs DI needs active Left program and Right detector channels.");
+  }
+  const program = new Float32Array(guitarLeft.length);
+  const detector = new Float32Array(guitarRight.length);
+  for (let frame = 0; frame < guitarLeft.length; frame += 1) {
+    program[frame] = guitarLeft[frame] * (0.025 / guitarLeftPeak);
+    detector[frame] = guitarRight[frame] * (0.5 / guitarRightPeak);
+  }
+  const makeStereoInput = (includeDetector) => {
+    const buffer = audioContext.createBuffer(2, sourceAudio.length,
+      sourceAudio.sampleRate);
+    buffer.copyToChannel(program, 0);
+    if (includeDetector) buffer.copyToChannel(detector, 1);
+    return buffer;
+  };
+  for (const band of multibandBandControls) {
+    band.threshold.value = "-36";
+    band.ratio.value = "8";
+    band.knee.value = "0";
+    band.attack.value = "0.1";
+    band.release.value = "100";
+    band.level.value = "0";
+    band.detector.value = "0";
+    band.mute.checked = false;
+  }
+  updateMultibandCompressor();
+  effectInput.checked = true;
+  workletNode.port.postMessage({ type: "enable", index: 45, value: true });
+  decodedAudio = makeStereoInput(true);
+  multibandCompressorSidechainSourceControl.value = "1";
+  updateMultibandCompressorSidechainSource();
+  const activeSidechain = metrics(await capture());
+  const activeSidechainMemory = chainMemoryBytes;
+  decodedAudio = makeStereoInput(false);
+  const silentSidechain = metrics(await capture());
+  const silentSidechainMemory = chainMemoryBytes;
+  const sidechainDifference = Math.abs(silentSidechain.rms - activeSidechain.rms);
+  multibandCompressorSidechainSourceControl.value = "0";
+  updateMultibandCompressorSidechainSource();
+  decodedAudio = sourceAudio;
+  preparedChannels = sourceChannelsBefore;
+  multibandCompressorSidechainSourceControl.value = sidechainSourceBefore;
+  updateMultibandCompressorSidechainSource();
+  if (!(silentSidechain.rms > 1e-6) ||
+      !(activeSidechain.rms < silentSidechain.rms * 0.8) ||
+      sidechainDifference < 0.02 * silentSidechain.rms ||
+      activeSidechainMemory !== silentSidechainMemory) {
+    throw new Error(`External Right failed to drive matching MBC detectors without extra chain buffers: active=${JSON.stringify(activeSidechain)}, silent=${JSON.stringify(silentSidechain)}, memories=${activeSidechainMemory}/${silentSidechainMemory}.`);
+  }
   return {
     pickerId: 45,
     displayNumber: 46,
@@ -4220,6 +4294,15 @@ async function runMultibandCompressorBrowserSmokeTest(reference, captureView, ca
     blockLevelPlusSixRmsRatio: plusSix.rms / centerMetrics.rms,
     balanceValues: { right: rightBalanceValue, left: leftBalanceValue },
     bypassModes: { thruRms: thruBypass.rms, muteRms: muteBypass.rms },
+    externalSidechain: {
+      source: "synchronized prerecorded stereo guitar DI; Left program / Right key",
+      activeRms: activeSidechain.rms,
+      silentKeyRms: silentSidechain.rms,
+      keyDifferenceRms: sidechainDifference,
+      chainMemoryBytes: activeSidechainMemory,
+      addedAudioBuffers: 0,
+      monoRouteDisabled,
+    },
   };
 }
 
@@ -6638,6 +6721,7 @@ const compressorSidechainSourceControl = document.querySelector("#compressor-sid
 const pedalCompressorSidechainSourceControl = document.querySelector("#pedal-compressor-sidechain-source");
 const opticalCompressorSidechainSourceControl = document.querySelector("#optical-compressor-sidechain-source");
 const fetCompressorSidechainSourceControl = document.querySelector("#fet-compressor-sidechain-source");
+const multibandCompressorSidechainSourceControl = document.querySelector("#multiband-compressor-sidechain-source");
 const studioCompressorControls = [
   "studio-compressor-threshold-db", "studio-compressor-ratio", "studio-compressor-knee-db",
   "studio-compressor-attack-ms", "studio-compressor-release-ms", "studio-compressor-makeup-db",
@@ -10500,6 +10584,7 @@ async function setupProcessor(testOptions = null) {
   updatePedalCompressorSidechainSource();
   updateOpticalCompressorSidechainSource();
   updateFetCompressorSidechainSource();
+  updateMultibandCompressorSidechainSource();
   updateNoiseGateSidechainSource();
   updateFastHardGateSidechainSource();
   updateGateExpanderSidechainSource();
@@ -14977,6 +15062,21 @@ function updateFetCompressorSidechainSource() {
   }
 }
 
+function updateMultibandCompressorSidechainSource() {
+  const source = Number(multibandCompressorSidechainSourceControl.value);
+  const externalOption = multibandCompressorSidechainSourceControl.querySelector('option[value="1"]');
+  if (externalOption) externalOption.disabled = preparedChannels !== 2;
+  const selectedSource = source === 1 && preparedChannels === 2 ? 1 : 0;
+  multibandCompressorSidechainSourceControl.value = String(selectedSource);
+  DEFAULT_PARAMETERS.multibandCompressorSidechainSource = selectedSource;
+  if (workletNode) {
+    workletNode.port.postMessage({
+      type: "multiband-compressor-sidechain-source",
+      value: selectedSource,
+    });
+  }
+}
+
 pedalCompressorSidechainSourceControl.addEventListener(
   "change", updatePedalCompressorSidechainSource,
 );
@@ -14985,6 +15085,9 @@ opticalCompressorSidechainSourceControl.addEventListener(
 );
 fetCompressorSidechainSourceControl.addEventListener(
   "change", updateFetCompressorSidechainSource,
+);
+multibandCompressorSidechainSourceControl.addEventListener(
+  "change", updateMultibandCompressorSidechainSource,
 );
 
 function updateFetCompressor() {
@@ -16658,6 +16761,7 @@ updateCompressorSidechainSource();
 updatePedalCompressorSidechainSource();
 updateOpticalCompressorSidechainSource();
 updateFetCompressorSidechainSource();
+updateMultibandCompressorSidechainSource();
 updateNoiseGateSidechainSource();
 updateFastHardGateSidechainSource();
 updateGateExpanderSidechainSource();

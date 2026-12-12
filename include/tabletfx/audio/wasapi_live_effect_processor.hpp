@@ -275,6 +275,13 @@ public:
     // Left is mono program and Right is its replacement linked-peak detector.
     [[nodiscard]] bool configure_fet_compressor_external_sidechain(
         bool enabled) noexcept;
+    // Configure the existing project Multiband Compressor before startup.
+    [[nodiscard]] bool configure_multiband_compressor(
+        const MultibandCompressorParameters& parameters) noexcept;
+    // External Right uses a synchronized stereo pair: Left is the mono
+    // program and Right is split into corresponding Low/Mid/High detector bands.
+    [[nodiscard]] bool configure_multiband_compressor_external_sidechain(
+        bool enabled) noexcept;
     // Configure the project Fast Hard Gate before WASAPI startup. External
     // Right uses a synchronized stereo pair: Left is mono program, Right the
     // detector; the gate then emits the program on both output channels.
@@ -472,6 +479,8 @@ private:
     bool pedal_compressor_external_sidechain_ = false;
     bool optical_compressor_external_sidechain_ = false;
     bool fet_compressor_external_sidechain_ = false;
+    MultibandCompressorParameters multiband_compressor_config_{};
+    bool multiband_compressor_external_sidechain_ = false;
     FastHardGateParameters fast_hard_gate_config_{};
     FastHardGate fast_hard_gate_{};
     bool fast_hard_gate_external_sidechain_ = false;

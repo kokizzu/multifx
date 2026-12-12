@@ -391,6 +391,7 @@ bench-poly-sustain:
 .PHONY: test-multiband-compressor web-test-multiband-compressor bench-multiband-compressor test-multiband-publish-selector
 test-multiband-compressor:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_multiband_compressor_tests --test-filter tabletfx_multiband_compressor_tests --verbose
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_wasapi_live_processor_tests --test-filter tabletfx_wasapi_multiband_compressor_sidechain_tests --verbose
 
 web-test-multiband-compressor: test-multiband-compressor web-build
 	$(PYTHON) scripts/web.py test-multiband-compressor

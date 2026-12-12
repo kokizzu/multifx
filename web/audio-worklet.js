@@ -2140,6 +2140,15 @@ class TabletFxProcessor extends AudioWorkletProcessor {
           type: "fet-compressor-sidechain-error", value: message.value,
         });
       }
+    } else if (message.type === "multiband-compressor-sidechain-source" && this.ready) {
+      const accepted = this.module._tf_chain_set_multiband_compressor_sidechain_source(
+        this.chain, Number(message.value) | 0,
+      ) !== 0;
+      if (!accepted) {
+        this.port.postMessage({
+          type: "multiband-compressor-sidechain-error", value: message.value,
+        });
+      }
     } else if (message.type === "compressor-sidechain-source" && this.ready) {
       const accepted = this.module._tf_chain_set_compressor_sidechain_source(
         this.chain, Number(message.value) | 0,

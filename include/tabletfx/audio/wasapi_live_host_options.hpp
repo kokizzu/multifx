@@ -52,6 +52,8 @@ struct WasapiLiveHostOptions {
     bool pedal_compressor_external_sidechain = false;
     bool optical_compressor_external_sidechain = false;
     bool fet_compressor_external_sidechain = false;
+    MultibandCompressorParameters multiband_compressor{};
+    bool multiband_compressor_external_sidechain = false;
     bool compressor_external_sidechain = false;
     FastHardGateParameters fast_hard_gate{};
     bool fast_hard_gate_external_sidechain = false;

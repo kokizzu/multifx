@@ -71,8 +71,11 @@ struct MultibandCompressorParameters {
 // band has a stereo-linked detector and independent compression controls. The
 // linked detector, crossover design, parameter bounds/defaults, and ±4 output
 // safety ceiling are implementation choices, not claims of Fractal Audio
-// algorithm parity. All state is fixed in the object; process() performs no
-// allocations and uses no lookahead buffer.
+// algorithm parity. An optional synchronized detector input is split through
+// the same crossovers and drives each matching band detector without changing
+// the program signal; its extra filter state is reserved in the object even
+// when the route is off. All state is fixed in the object; process() performs
+// no allocations and uses no lookahead buffer.
 class MultibandCompressor final : public Effect {
 public:
     explicit MultibandCompressor(
@@ -103,6 +106,10 @@ public:
 
     void process(std::span<float> interleaved,
                  std::uint16_t channels) noexcept override;
+    void process_with_detector(
+        std::span<float> interleaved, std::uint16_t channels,
+        std::span<const float> detector,
+        std::uint16_t detector_channels) noexcept override;
     void process_bypassed(std::span<float> interleaved,
                           std::uint16_t channels) noexcept override;
     void reset() noexcept override;
@@ -110,8 +117,12 @@ public:
 private:
     static constexpr std::size_t kBandCount = 3;
     static constexpr std::size_t kCrossoverCount = 2;
-    static constexpr std::size_t kCrossoverInputCount = 2;
+    static constexpr std::size_t kCrossoverInputCount = 4;
     static constexpr std::size_t kMaximumChannels = 2;
+    static constexpr std::size_t kProgramLowMidPath = 0;
+    static constexpr std::size_t kProgramMidHighPath = 1;
+    static constexpr std::size_t kDetectorLowMidPath = 2;
+    static constexpr std::size_t kDetectorMidHighPath = 3;
     static constexpr std::size_t kAutoCoefficientSegments = 32;
     static constexpr float kMinimumSampleRate = 8000.0F;
     static constexpr float kMaximumSampleRate = 192000.0F;
@@ -193,6 +204,9 @@ private:
     void prepare_crossover() noexcept;
     void prepare_time_coefficients() noexcept;
     void prepare_band_levels() noexcept;
+    void process_impl(std::span<float> interleaved, std::uint16_t channels,
+                      std::span<const float> detector,
+                      std::uint16_t detector_channels) noexcept;
 
     float sample_rate_ = 48000.0F;
     std::uint16_t channels_ = 2;
