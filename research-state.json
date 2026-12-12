@@ -4,39 +4,70 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "97e665e3a326d760fb4a73035a191634048567dd",
+  "previous_checkpoint_commit": "7f903e4df04ece8163942e062c71f25833643546",
   "latest_audit": {
-    "name": "HeadRush Prime C-Verb — bounded Windows live WASAPI Convolution Reverb",
+    "name": "HeadRush Prime Up Tune — current v5.2 source audit",
     "date": "2026-12-13",
-    "device": "HeadRush Prime C-Verb, based on the v5.0.0 User Guide; the current v5.2.0 notes list no C-Verb change, and installed hardware firmware is unknown.",
-    "feature": "Expose the existing project Convolution Reverb through the Windows live WASAPI host with a measured two-second IR and 48 kHz endpoint bound.",
-    "category": "Reverb",
-    "picker_index": 58,
+    "device": "HeadRush Prime; installed device firmware is unknown.",
+    "feature": "Refresh the exact-model source audit for Up Tune; documentation remains insufficient to justify a separate implementation or control claims.",
+    "category": "Pitch FX source audit",
+    "picker_index": null,
     "display_number": null,
-    "documented_controls": "The exact-model Prime v5.0.0 User Guide §4.4.2 / printed p. 25 documents C-Verb WAV/AIF/OPUS files, first-two-channel handling for multichannel IRs, one instance per rig, a 10-second limit, and CPU use dependent on IR length. The v5.2.0 update notes checked 2026-12-12 list no C-Verb change. The guide does not specify the container mapping family or multichannel downmix.",
-    "project_controls": "The Windows host loads local WAV or uncompressed AIFF/AIF IRs up to two seconds and rejects endpoint rates above 48 kHz. The measured 10-second stereo profile used 15,888,856 B and missed the 2.666667 ms callback deadline twice in 20,000 calls. At the supported two-second 48 kHz stereo maximum, the dense IR state is 3,565,080 B. Ogg Opus remains browser-only.",
-    "status": "Implementation and documentation commit 97e665e3a326d760fb4a73035a191634048567dd is verified on upstream origin/main. Focused WASAPI parser/processor tests, local prerecorded-guitar signal-difference check, MinGW cross-build, native convolver tests, offline CLI, docs, and research verification pass. Physical endpoint playback and listening remain open.",
+    "documented_controls": "The current official Prime product page lists Up Tune as HeadRush Original without a parameter table. Downloads lists the v5.2.0 firmware and User Guide. The v5.2.0 notes (October 2026) describe NAM A2 enhancements, fixes, and general improvements in the current section; the cumulative historical v5.0.0 section records Up Tune's addition. The listed v5.2 guide could not be read in this source reader; the local 2026-12-04 text extraction has generic editing guidance on printed pp. 22–30 and no Up Tune table.",
+    "project_controls": "No code, effect row, or picker membership changed. Existing generic pitch transposition is related functional coverage only.",
+    "status": "Source-audit documentation commit 7f903e4df04ece8163942e062c71f25833643546 is verified on upstream main. No implementation or inventory change is justified by the available Up Tune evidence; undocumented controls remain unknown.",
     "verification": {
-      "wasapi": "make -s test-windows-convolution-reverb and make -s test-windows-host pass. The focused route test verifies option parsing, WAV/AIFF bounds, 96 kHz endpoint rejection, zero-frame impulse response, local 48,000-frame Guitar-TECHS fixture output difference RMS 0.01360366, and zero callback allocations. This is processor coverage, not physical endpoint playback.",
-      "benchmark": "Four Linux Release runs on Ryzen 9 5950X at 48 kHz stereo/128 frames, 3,000 warm-up plus 20,000 measured callbacks each: p95 3.3439%, 3.0905%, 3.1163%, and 2.9408%; maximum 83.5459%, 69.6368%, 72.0091%, and 66.5268%; all had 0/20,000 deadline misses and zero callback allocations. These are processor-call measurements, not a Windows real-time guarantee.",
-      "windows_build": "make -s windows-cross-build passes the MinGW live-host build.",
-      "core": "make -s test-convolution-reverb and make -s test-convolution-reverb-cli pass.",
-      "documentation": "make -s test-docs, make -s research-verify, jq empty research-state.json, and git diff --check pass."
+      "script": "make -s test-prime-v52-manual-audit passes its guarded plan/apply/verify regression tests.",
+      "docs": "make -s test-docs, make -s research-verify, JSON parsing, and git diff --check pass after the ledger update.",
+      "publication": "The documentation checkpoint is on kokizzu/multifx main; the ledger checkpoint is committed and pushed separately."
+    },
+    "official_sources": [
+      {
+        "title": "HeadRush Prime product page",
+        "url": "https://www.headrushfx.com/products/prime/",
+        "revision": "Checked 2026-12-13; Up Tune is labeled HeadRush Original; no parameter table is published."
+      },
+      {
+        "title": "HeadRush Downloads",
+        "url": "https://www.headrushfx.com/downloads",
+        "revision": "Checked 2026-12-13; lists the Prime v5.2.0 updater, firmware notes, and User Guide."
+      },
+      {
+        "title": "HeadRush Prime firmware update instructions",
+        "url": "https://cdn.inmusicbrands.com/Software/SGEE/52/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.2.0.pdf",
+        "revision": "v5.2.0, released October 2026; current-version section covers NAM A2 enhancements/fixes and general improvements. Historical v5.0.0 section records Up Tune's addition."
+      },
+      {
+        "title": "HeadRush Prime User Guide",
+        "url": "https://cdn.inmusicbrands.com/Software/SGEE/52/HeadRush%20Prime%20-%20User%20Guide%20-%20v5.2.0.pdf",
+        "revision": "v5.2.0 is listed by Downloads. Direct PDF unreadable in the current source reader; local text extraction checked 2026-12-04 has generic printed pp. 22–30 and no Up Tune table."
+      }
+    ],
+    "official_source": {
+      "urls": [
+        "https://www.headrushfx.com/products/prime/",
+        "https://www.headrushfx.com/downloads",
+        "https://cdn.inmusicbrands.com/Software/SGEE/52/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.2.0.pdf",
+        "https://cdn.inmusicbrands.com/Software/SGEE/52/HeadRush%20Prime%20-%20User%20Guide%20-%20v5.2.0.pdf"
+      ]
     },
     "source_urls": [
-      "https://cdn.inmusicbrands.com/Software/SGEE/5/HeadRush%20Prime%20-%20User%20Guide%20-%20v5.0.0.pdf",
+      "https://www.headrushfx.com/products/prime/",
+      "https://www.headrushfx.com/downloads",
       "https://cdn.inmusicbrands.com/Software/SGEE/52/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.2.0.pdf",
-      "https://learn.microsoft.com/en-us/windows/win32/medfound/supported-media-formats-in-media-foundation",
-      "https://github.com/kokizzu/multifx/blob/main/LATENCY_AND_QUALITY.md",
-      "https://github.com/kokizzu/multifx/blob/main/IMPLEMENTATION_CHECKLIST.md"
+      "https://cdn.inmusicbrands.com/Software/SGEE/52/HeadRush%20Prime%20-%20User%20Guide%20-%20v5.2.0.pdf"
     ],
-    "qualification": "This is a project-authored Windows host bound selected from measured desktop processor timing and memory, not a Prime limit or a target-device guarantee. The benchmark does not include COM/device scheduling or prove that every Windows endpoint is stable. Physical WASAPI playback and listening remain manual. Windows Opus decoding is not implemented; no codec dependency was added."
+    "qualification": "Do not infer Up Tune interval/range, defaults, Mix, input-note handling or polyphony, tracking quality, latency, DSP, or restrictions from its name, the HeadRush Original label, Drop Tune, related pedals, or a generic pitch shifter. A listed guide is not evidence that its model-specific table was read. Installed firmware remains unknown.",
+    "remaining": [
+      "A readable exact-model Up Tune parameter table or manufacturer clarification is still needed for controls, range, defaults, Mix, note handling, latency, and DSP.",
+      "Prime installed-firmware confirmation, listening, and physical-device comparison remain separate manual checks."
+    ]
   },
   "continuation_cursor": {
     "task": "Flagship effects implementation and capability audit",
-    "next_device": "HeadRush Prime",
-    "next_feature": "Continue the HeadRush Prime source-backed in-chain effect gap audit from the exact-model v5.2.0 documentation. Keep undocumented Up Tune ranges, defaults, tracking, latency, and DSP explicitly unknown; implement only a separately verified feature with focused native, browser/local-guitar, Windows, and resource tests. Physical Windows playback of C-Verb remains a manual check.",
-    "qualification": "Windows live C-Verb accepts WAV or uncompressed AIFF/AIF up to two seconds at endpoint rates up to 48 kHz. The ten-second profile exceeded the callback deadline in two of 20,000 measured calls; four repeated two-second runs had no misses or callback allocations. This is Linux processor timing, not physical Windows endpoint verification. Preserve the independent expression-volume, footswitch-display, general-research, capability-audit, and manual-check queues."
+    "next_device": "XRecer XR1",
+    "next_feature": "Continue the exact-model XR1 V1.1 effect/control gap audit using its current official documentation. Choose the next independently useful feature only where manufacturer evidence is actionable; document model, revision, controls, and unknowns before implementing a distinct tested project gap. Keep XR1 Loop File format/channel behavior and installed firmware unknown where sources do not establish them.",
+    "qualification": "The 2026-12-13 Prime Up Tune source refresh found no manufacturer control table; its controls, defaults, input-note behavior, latency, and DSP remain unknown and no separate effect implementation is justified. Preserve Prime documentation-limited and hardware/manual checks. Preserve the independent expression-volume, footswitch-display, general-research, capability-audit, and manual-check queues."
   },
   "completed_checkpoints": [
     {
@@ -7249,23 +7280,81 @@
         "https://github.com/kokizzu/multifx/blob/main/IMPLEMENTATION_CHECKLIST.md"
       ],
       "qualification": "This is a project-authored Windows host bound selected from measured desktop processor timing and memory, not a Prime limit or a target-device guarantee. The benchmark does not include COM/device scheduling or prove that every Windows endpoint is stable. Physical WASAPI playback and listening remain manual. Windows Opus decoding is not implemented; no codec dependency was added."
+    },
+    {
+      "name": "HeadRush Prime Up Tune — current v5.2 source audit",
+      "date": "2026-12-13",
+      "device": "HeadRush Prime; installed device firmware is unknown.",
+      "feature": "Refresh the exact-model source audit for Up Tune; documentation remains insufficient to justify a separate implementation or control claims.",
+      "category": "Pitch FX source audit",
+      "picker_index": null,
+      "display_number": null,
+      "documented_controls": "The current official Prime product page lists Up Tune as HeadRush Original without a parameter table. Downloads lists the v5.2.0 firmware and User Guide. The v5.2.0 notes (October 2026) describe NAM A2 enhancements, fixes, and general improvements in the current section; the cumulative historical v5.0.0 section records Up Tune's addition. The listed v5.2 guide could not be read in this source reader; the local 2026-12-04 text extraction has generic editing guidance on printed pp. 22–30 and no Up Tune table.",
+      "project_controls": "No code, effect row, or picker membership changed. Existing generic pitch transposition is related functional coverage only.",
+      "status": "Source-audit documentation commit 7f903e4df04ece8163942e062c71f25833643546 is verified on upstream main. No implementation or inventory change is justified by the available Up Tune evidence; undocumented controls remain unknown.",
+      "verification": {
+        "script": "make -s test-prime-v52-manual-audit passes its guarded plan/apply/verify regression tests.",
+        "docs": "make -s test-docs, make -s research-verify, JSON parsing, and git diff --check pass after the ledger update.",
+        "publication": "The documentation checkpoint is on kokizzu/multifx main; the ledger checkpoint is committed and pushed separately."
+      },
+      "official_sources": [
+        {
+          "title": "HeadRush Prime product page",
+          "url": "https://www.headrushfx.com/products/prime/",
+          "revision": "Checked 2026-12-13; Up Tune is labeled HeadRush Original; no parameter table is published."
+        },
+        {
+          "title": "HeadRush Downloads",
+          "url": "https://www.headrushfx.com/downloads",
+          "revision": "Checked 2026-12-13; lists the Prime v5.2.0 updater, firmware notes, and User Guide."
+        },
+        {
+          "title": "HeadRush Prime firmware update instructions",
+          "url": "https://cdn.inmusicbrands.com/Software/SGEE/52/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.2.0.pdf",
+          "revision": "v5.2.0, released October 2026; current-version section covers NAM A2 enhancements/fixes and general improvements. Historical v5.0.0 section records Up Tune's addition."
+        },
+        {
+          "title": "HeadRush Prime User Guide",
+          "url": "https://cdn.inmusicbrands.com/Software/SGEE/52/HeadRush%20Prime%20-%20User%20Guide%20-%20v5.2.0.pdf",
+          "revision": "v5.2.0 is listed by Downloads. Direct PDF unreadable in the current source reader; local text extraction checked 2026-12-04 has generic printed pp. 22–30 and no Up Tune table."
+        }
+      ],
+      "official_source": {
+        "urls": [
+          "https://www.headrushfx.com/products/prime/",
+          "https://www.headrushfx.com/downloads",
+          "https://cdn.inmusicbrands.com/Software/SGEE/52/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.2.0.pdf",
+          "https://cdn.inmusicbrands.com/Software/SGEE/52/HeadRush%20Prime%20-%20User%20Guide%20-%20v5.2.0.pdf"
+        ]
+      },
+      "source_urls": [
+        "https://www.headrushfx.com/products/prime/",
+        "https://www.headrushfx.com/downloads",
+        "https://cdn.inmusicbrands.com/Software/SGEE/52/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.2.0.pdf",
+        "https://cdn.inmusicbrands.com/Software/SGEE/52/HeadRush%20Prime%20-%20User%20Guide%20-%20v5.2.0.pdf"
+      ],
+      "qualification": "Do not infer Up Tune interval/range, defaults, Mix, input-note handling or polyphony, tracking quality, latency, DSP, or restrictions from its name, the HeadRush Original label, Drop Tune, related pedals, or a generic pitch shifter. A listed guide is not evidence that its model-specific table was read. Installed firmware remains unknown.",
+      "remaining": [
+        "A readable exact-model Up Tune parameter table or manufacturer clarification is still needed for controls, range, defaults, Mix, note handling, latency, and DSP.",
+        "Prime installed-firmware confirmation, listening, and physical-device comparison remain separate manual checks."
+      ]
     }
   ],
   "previous_checkpoint": {
-    "name": "HeadRush Prime C-Verb — browser-only bounded Ogg Opus IR import",
-    "date": "2026-12-12",
-    "category": "Reverb",
-    "picker_index": 58,
-    "display_number": null,
-    "status": "Feature implementation commit 82f123252d96053edc5230c75ff3b62da749542b is verified on upstream origin/main. Focused native, offline CLI, browser/WASM, MinGW cross-build, docs, and research checks pass; physical listening and live Windows WASAPI remain open."
-  },
-  "current_checkpoint": {
     "name": "HeadRush Prime C-Verb — bounded Windows live WASAPI Convolution Reverb",
     "date": "2026-12-13",
     "category": "Reverb",
     "picker_index": 58,
     "display_number": null,
     "status": "Implementation and documentation commit 97e665e3a326d760fb4a73035a191634048567dd is verified on upstream origin/main. Focused WASAPI parser/processor tests, local prerecorded-guitar signal-difference check, MinGW cross-build, native convolver tests, offline CLI, docs, and research verification pass. Physical endpoint playback and listening remain open."
+  },
+  "current_checkpoint": {
+    "name": "HeadRush Prime Up Tune — current v5.2 source audit",
+    "date": "2026-12-13",
+    "category": "Pitch FX source audit",
+    "picker_index": null,
+    "display_number": null,
+    "status": "Source-audit documentation commit 7f903e4df04ece8163942e062c71f25833643546 is verified on upstream main. No implementation or inventory change is justified by the available Up Tune evidence; undocumented controls remain unknown."
   },
   "next_research": [
     {
@@ -11143,6 +11232,64 @@
         "https://github.com/kokizzu/multifx/blob/main/IMPLEMENTATION_CHECKLIST.md"
       ],
       "qualification": "This is a project-authored Windows host bound selected from measured desktop processor timing and memory, not a Prime limit or a target-device guarantee. The benchmark does not include COM/device scheduling or prove that every Windows endpoint is stable. Physical WASAPI playback and listening remain manual. Windows Opus decoding is not implemented; no codec dependency was added."
+    },
+    {
+      "name": "HeadRush Prime Up Tune — current v5.2 source audit",
+      "date": "2026-12-13",
+      "device": "HeadRush Prime; installed device firmware is unknown.",
+      "feature": "Refresh the exact-model source audit for Up Tune; documentation remains insufficient to justify a separate implementation or control claims.",
+      "category": "Pitch FX source audit",
+      "picker_index": null,
+      "display_number": null,
+      "documented_controls": "The current official Prime product page lists Up Tune as HeadRush Original without a parameter table. Downloads lists the v5.2.0 firmware and User Guide. The v5.2.0 notes (October 2026) describe NAM A2 enhancements, fixes, and general improvements in the current section; the cumulative historical v5.0.0 section records Up Tune's addition. The listed v5.2 guide could not be read in this source reader; the local 2026-12-04 text extraction has generic editing guidance on printed pp. 22–30 and no Up Tune table.",
+      "project_controls": "No code, effect row, or picker membership changed. Existing generic pitch transposition is related functional coverage only.",
+      "status": "Source-audit documentation commit 7f903e4df04ece8163942e062c71f25833643546 is verified on upstream main. No implementation or inventory change is justified by the available Up Tune evidence; undocumented controls remain unknown.",
+      "verification": {
+        "script": "make -s test-prime-v52-manual-audit passes its guarded plan/apply/verify regression tests.",
+        "docs": "make -s test-docs, make -s research-verify, JSON parsing, and git diff --check pass after the ledger update.",
+        "publication": "The documentation checkpoint is on kokizzu/multifx main; the ledger checkpoint is committed and pushed separately."
+      },
+      "official_sources": [
+        {
+          "title": "HeadRush Prime product page",
+          "url": "https://www.headrushfx.com/products/prime/",
+          "revision": "Checked 2026-12-13; Up Tune is labeled HeadRush Original; no parameter table is published."
+        },
+        {
+          "title": "HeadRush Downloads",
+          "url": "https://www.headrushfx.com/downloads",
+          "revision": "Checked 2026-12-13; lists the Prime v5.2.0 updater, firmware notes, and User Guide."
+        },
+        {
+          "title": "HeadRush Prime firmware update instructions",
+          "url": "https://cdn.inmusicbrands.com/Software/SGEE/52/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.2.0.pdf",
+          "revision": "v5.2.0, released October 2026; current-version section covers NAM A2 enhancements/fixes and general improvements. Historical v5.0.0 section records Up Tune's addition."
+        },
+        {
+          "title": "HeadRush Prime User Guide",
+          "url": "https://cdn.inmusicbrands.com/Software/SGEE/52/HeadRush%20Prime%20-%20User%20Guide%20-%20v5.2.0.pdf",
+          "revision": "v5.2.0 is listed by Downloads. Direct PDF unreadable in the current source reader; local text extraction checked 2026-12-04 has generic printed pp. 22–30 and no Up Tune table."
+        }
+      ],
+      "official_source": {
+        "urls": [
+          "https://www.headrushfx.com/products/prime/",
+          "https://www.headrushfx.com/downloads",
+          "https://cdn.inmusicbrands.com/Software/SGEE/52/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.2.0.pdf",
+          "https://cdn.inmusicbrands.com/Software/SGEE/52/HeadRush%20Prime%20-%20User%20Guide%20-%20v5.2.0.pdf"
+        ]
+      },
+      "source_urls": [
+        "https://www.headrushfx.com/products/prime/",
+        "https://www.headrushfx.com/downloads",
+        "https://cdn.inmusicbrands.com/Software/SGEE/52/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.2.0.pdf",
+        "https://cdn.inmusicbrands.com/Software/SGEE/52/HeadRush%20Prime%20-%20User%20Guide%20-%20v5.2.0.pdf"
+      ],
+      "qualification": "Do not infer Up Tune interval/range, defaults, Mix, input-note handling or polyphony, tracking quality, latency, DSP, or restrictions from its name, the HeadRush Original label, Drop Tune, related pedals, or a generic pitch shifter. A listed guide is not evidence that its model-specific table was read. Installed firmware remains unknown.",
+      "remaining": [
+        "A readable exact-model Up Tune parameter table or manufacturer clarification is still needed for controls, range, defaults, Mix, note handling, latency, and DSP.",
+        "Prime installed-firmware confirmation, listening, and physical-device comparison remain separate manual checks."
+      ]
     }
   ],
   "constraints": [
