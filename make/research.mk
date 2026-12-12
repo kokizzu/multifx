@@ -527,3 +527,13 @@ apply-stadium-optical-compressor-sidechain-ledger:
 
 verify-stadium-optical-compressor-sidechain-ledger:
 	$(PYTHON) scripts/record_stadium_optical_compressor_sidechain_checkpoint.py verify $(if $(OPTICAL_COMPRESSOR_SIDECHAIN_IMPLEMENTATION_COMMIT),--implementation-commit $(OPTICAL_COMPRESSOR_SIDECHAIN_IMPLEMENTATION_COMMIT),)
+
+.PHONY: plan-stadium-fet-compressor-sidechain-ledger apply-stadium-fet-compressor-sidechain-ledger verify-stadium-fet-compressor-sidechain-ledger
+plan-stadium-fet-compressor-sidechain-ledger:
+	$(PYTHON) scripts/record_stadium_fet_compressor_sidechain_checkpoint.py plan $(if $(FET_COMPRESSOR_SIDECHAIN_IMPLEMENTATION_COMMIT),--implementation-commit $(FET_COMPRESSOR_SIDECHAIN_IMPLEMENTATION_COMMIT),)
+
+apply-stadium-fet-compressor-sidechain-ledger:
+	$(PYTHON) scripts/record_stadium_fet_compressor_sidechain_checkpoint.py apply $(if $(FET_COMPRESSOR_SIDECHAIN_IMPLEMENTATION_COMMIT),--implementation-commit $(FET_COMPRESSOR_SIDECHAIN_IMPLEMENTATION_COMMIT),)
+
+verify-stadium-fet-compressor-sidechain-ledger:
+	$(PYTHON) scripts/record_stadium_fet_compressor_sidechain_checkpoint.py verify $(if $(FET_COMPRESSOR_SIDECHAIN_IMPLEMENTATION_COMMIT),--implementation-commit $(FET_COMPRESSOR_SIDECHAIN_IMPLEMENTATION_COMMIT),)
