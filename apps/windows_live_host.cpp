@@ -256,7 +256,7 @@ void print_usage(const char* executable) {
               << "Opens the default WASAPI capture/render endpoints in shared mode.\n"
               << "Default: peak-limiter (-1 dBFS ceiling, 80 ms release).\n"
               << "clean-boost is fixed at 0 dB and followed by the same safety limiter.\n"
-              << "phrase-looper reserves a four-second mono/stereo loop before audio starts; HP/LP cutoffs default Off. Press R to record, P to play, and S to stop. Loop content is volatile and not saved.\n"
+              << "phrase-looper reserves a four-second mono/stereo loop before audio starts; HP/LP cutoffs default Off. Press R to record, P to play, S to stop, D to double, and C to cut at the current forward playhead. Loop content is volatile and not saved.\n"
               << "audio-driven-synth uses the default envelope filter/waveshaper, followed by the limiter.\n"
               << "prime-drum-machine adds the project-authored 120 BPM rhythm; "
                  "prime-drum-machine-count-in plays one bar before the pattern.\n"
@@ -1031,6 +1031,9 @@ int main(int argc, char** argv) {
     bool phrase_record_key_pressed = false;
     bool phrase_play_key_pressed = false;
     bool phrase_stop_key_pressed = false;
+    bool phrase_double_key_pressed = false;
+    bool phrase_cut_key_pressed = false;
+    bool phrase_double_pending_reported = false;
     bool fill_pressed = false;
     bool next_pattern_pressed = false;
     bool ignore_next_pattern_release = false;
@@ -1058,7 +1061,7 @@ int main(int argc, char** argv) {
         std::cout << "Prime BBD Delay is active with project-authored settings; no live reconfiguration is supported.\n";
     }
     if (phrase_looper_selected) {
-        std::cout << "Press R to record, P to play the stored loop, and S to stop.\n";
+        std::cout << "Press R to record, P to play, S to stop, D to double, and C to cut at the current forward playhead.\n";
         if (options.phrase_looper_load_slot != 0U) {
             std::cout << "Loaded local WAV slot "
                       << options.phrase_looper_load_slot << ".\n";
@@ -1109,6 +1112,30 @@ int main(int argc, char** argv) {
                 std::cout << "Phrase Looper: stop command queued.\n";
             }
             phrase_stop_key_pressed = stop_pressed;
+            const bool double_pressed =
+                (GetAsyncKeyState('D') & 0x8000) != 0;
+            if (double_pressed && !phrase_double_key_pressed &&
+                processor.request_phrase_looper_command(
+                    tabletfx::audio::WasapiPhraseLooperCommand::double_loop)) {
+                std::cout << "Phrase Looper: Double command queued.\n";
+            }
+            phrase_double_key_pressed = double_pressed;
+            const bool cut_pressed =
+                (GetAsyncKeyState('C') & 0x8000) != 0;
+            if (cut_pressed && !phrase_cut_key_pressed &&
+                processor.request_phrase_looper_command(
+                    tabletfx::audio::WasapiPhraseLooperCommand::cut_at_playhead)) {
+                std::cout << "Phrase Looper: Cut-at-Playhead command queued.\n";
+            }
+            phrase_cut_key_pressed = cut_pressed;
+            const bool double_pending =
+                processor.phrase_looper_double_pending();
+            if (double_pending != phrase_double_pending_reported) {
+                std::cout << "Phrase Looper: Double copy "
+                          << (double_pending ? "pending" : "complete")
+                          << ".\n";
+                phrase_double_pending_reported = double_pending;
+            }
         }
         if (rhythm_tap_delay_selected) {
             const bool current_bypass_key_pressed =

@@ -2404,6 +2404,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         halfSpeed: this.module._tf_chain_looper_half_speed(this.chain) !== 0,
         speedChangePending:
           this.module._tf_chain_looper_speed_change_pending(this.chain) !== 0,
+        doublePending:
+          this.module._tf_chain_looper_double_pending(this.chain) !== 0,
         effectMemoryBytes: this.module._tf_chain_effect_memory_bytes(this.chain, 60),
         sampleRate: globalThis.sampleRate || 48000,
       });
@@ -2418,6 +2420,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         halfSpeed: this.module._tf_chain_looper_half_speed(this.chain) !== 0,
         speedChangePending:
           this.module._tf_chain_looper_speed_change_pending(this.chain) !== 0,
+        doublePending:
+          this.module._tf_chain_looper_double_pending(this.chain) !== 0,
         effectMemoryBytes: this.module._tf_chain_effect_memory_bytes(this.chain, 60),
         sampleRate: globalThis.sampleRate || 48000,
       });
@@ -2688,6 +2692,25 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         halfSpeed: this.module._tf_chain_looper_half_speed(this.chain) !== 0,
         speedChangePending:
           this.module._tf_chain_looper_speed_change_pending(this.chain) !== 0,
+        doublePending:
+          this.module._tf_chain_looper_double_pending(this.chain) !== 0,
+        effectMemoryBytes: this.module._tf_chain_effect_memory_bytes(this.chain, 60),
+        sampleRate: globalThis.sampleRate || 48000,
+      });
+    } else if (message.type === "looper-cut-at-playhead" && this.ready) {
+      const accepted = this.module._tf_chain_looper_cut_at_playhead(this.chain) !== 0;
+      this.port.postMessage({
+        type: "looper-status",
+        requestId: message.requestId,
+        accepted,
+        state: this.module._tf_chain_looper_state(this.chain),
+        frames: this.module._tf_chain_looper_frames(this.chain),
+        channels: this.module._tf_chain_looper_channels(this.chain),
+        halfSpeed: this.module._tf_chain_looper_half_speed(this.chain) !== 0,
+        speedChangePending:
+          this.module._tf_chain_looper_speed_change_pending(this.chain) !== 0,
+        doublePending:
+          this.module._tf_chain_looper_double_pending(this.chain) !== 0,
         effectMemoryBytes: this.module._tf_chain_effect_memory_bytes(this.chain, 60),
         sampleRate: globalThis.sampleRate || 48000,
       });
@@ -2715,6 +2738,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         halfSpeed: this.module._tf_chain_looper_half_speed(this.chain) !== 0,
         speedChangePending:
           this.module._tf_chain_looper_speed_change_pending(this.chain) !== 0,
+        doublePending:
+          this.module._tf_chain_looper_double_pending(this.chain) !== 0,
         effectMemoryBytes: this.module._tf_chain_effect_memory_bytes(this.chain, 60),
         sampleRate: globalThis.sampleRate || 48000,
       });

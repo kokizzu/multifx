@@ -658,6 +658,10 @@ bool WasapiLiveEffectProcessor::stop_phrase_looper_after_backend_stops()
     return phrase_looper_->state() == LooperState::Stopped;
 }
 
+bool WasapiLiveEffectProcessor::phrase_looper_double_pending() const noexcept {
+    return phrase_looper_double_pending_.load(std::memory_order_acquire);
+}
+
 bool WasapiLiveEffectProcessor::configure_convolution_reverb_ir(
     std::vector<float>&& interleaved, const std::uint16_t ir_channels,
     const std::uint32_t ir_sample_rate,
@@ -693,7 +697,9 @@ bool WasapiLiveEffectProcessor::request_phrase_looper_command(
          command != WasapiPhraseLooperCommand::play &&
          command != WasapiPhraseLooperCommand::stop &&
          command != WasapiPhraseLooperCommand::half_speed_off &&
-         command != WasapiPhraseLooperCommand::half_speed_on)) {
+         command != WasapiPhraseLooperCommand::half_speed_on &&
+         command != WasapiPhraseLooperCommand::double_loop &&
+         command != WasapiPhraseLooperCommand::cut_at_playhead)) {
         return false;
     }
     std::uint8_t expected =
@@ -1592,6 +1598,7 @@ bool WasapiLiveEffectProcessor::configure_runtime(
     compressor_gain_reduction_db_.store(0.0F, std::memory_order_relaxed);
     standard_delay_tempo_request_bpm_.store(0.0F, std::memory_order_relaxed);
     phrase_looper_command_requested_.store(0U, std::memory_order_relaxed);
+    phrase_looper_double_pending_.store(false, std::memory_order_relaxed);
     max_callback_frames_ = runtime.max_block_frames;
     input_channels_ = runtime.input_channels;
     output_channels_ = runtime.output_channels;
@@ -1728,6 +1735,12 @@ void WasapiLiveEffectProcessor::process(
         case WasapiPhraseLooperCommand::half_speed_on:
             phrase_looper_->set_half_speed(true);
             break;
+        case WasapiPhraseLooperCommand::double_loop:
+            (void)phrase_looper_->double_loop();
+            break;
+        case WasapiPhraseLooperCommand::cut_at_playhead:
+            (void)phrase_looper_->cut_at_playhead();
+            break;
         case WasapiPhraseLooperCommand::none:
             break;
         }
@@ -1807,6 +1820,11 @@ void WasapiLiveEffectProcessor::process(
             1U);
     } else if (converted_input.succeeded()) {
         chain_processed = chain_.process(processing, processing_channels);
+    }
+    if (selected_effect_ == WasapiLiveEffectId::phrase_looper &&
+        phrase_looper_) {
+        phrase_looper_double_pending_.store(
+            phrase_looper_->double_pending(), std::memory_order_release);
     }
     if (!converted_input.succeeded() || !global_output_eq_ || !chain_processed) {
         callback_failed_.store(true, std::memory_order_release);

@@ -153,6 +153,8 @@ enum class WasapiPhraseLooperCommand : std::uint8_t {
     stop = 3U,
     half_speed_off = 4U,
     half_speed_on = 5U,
+    double_loop = 6U,
+    cut_at_playhead = 7U,
 };
 
 [[nodiscard]] bool parse_wasapi_live_effect_id(
@@ -277,6 +279,8 @@ public:
         std::uint16_t& channels) const noexcept;
     // Call only after the host has stopped its audio backend.
     [[nodiscard]] bool stop_phrase_looper_after_backend_stops() noexcept;
+    // Atomic status of the bounded playback-time Double copy.
+    [[nodiscard]] bool phrase_looper_double_pending() const noexcept;
     // Install one WAV/AIFF IR before configure_runtime(); source IRs are capped
     // at two seconds. File decoding and convolution preparation happen before
     // the live callback is enabled; runtime endpoints are capped at 48 kHz.
@@ -525,6 +529,7 @@ private:
     std::atomic<float> compressor_gain_reduction_db_{0.0F};
     std::atomic<float> standard_delay_tempo_request_bpm_{0.0F};
     std::atomic<std::uint8_t> phrase_looper_command_requested_{0U};
+    std::atomic<bool> phrase_looper_double_pending_{false};
     WasapiLiveEffectId selected_effect_ = WasapiLiveEffectId::peak_limiter;
     float lfo1_rate_hz_ = 0.8F;
     std::array<float, kMaxCallbackFrames * 2U> processing_scratch_{};

@@ -1038,6 +1038,7 @@ const looperQuantizeTempoBpm = document.querySelector("#looper-quantize-tempo-bp
 const looperCutKeepPercent = document.querySelector("#looper-cut-keep-percent");
 const looperCutKeepPercentValue = document.querySelector("#looper-cut-keep-percent-value");
 const looperKeepPrefixButton = document.querySelector("#looper-keep-prefix");
+const looperCutAtPlayheadButton = document.querySelector("#looper-cut-at-playhead");
 const looperSlotSelect = document.querySelector("#looper-slot-select");
 const looperSlotSaveButton = document.querySelector("#looper-slot-save");
 const looperSlotLoadButton = document.querySelector("#looper-slot-load");
@@ -1173,6 +1174,7 @@ async function loadPhraseLooperSlot(slot = Number(looperSlotSelect.value)) {
     effectMemoryBytes: imported.effectMemoryBytes,
     halfSpeed: false,
     speedChangePending: false,
+    doublePending: false,
     accepted: true,
   };
   looperStatus.value = `Stopped · ${(imported.frames / imported.sampleRate).toFixed(2)} s`;
@@ -1293,7 +1295,8 @@ function scheduleLooperSpeedStatusPoll() {
   if (looperSpeedStatusPollTimer !== null || !workletNode) return;
   looperSpeedStatusPollTimer = window.setTimeout(() => {
     looperSpeedStatusPollTimer = null;
-    if (lastLooperStatusMessage?.speedChangePending && workletNode) {
+    if ((lastLooperStatusMessage?.speedChangePending ||
+         lastLooperStatusMessage?.doublePending) && workletNode) {
       workletNode.port.postMessage({
         type: "looper-status-request",
         requestId: allocateLooperStatusRequestId(),
@@ -8049,6 +8052,17 @@ function sendLooperCut() {
   });
 }
 
+function sendLooperCutAtPlayhead() {
+  if (!workletNode) {
+    looperStatus.value = "Load audio and start processed playback first";
+    return;
+  }
+  workletNode.port.postMessage({
+    type: "looper-cut-at-playhead",
+    requestId: allocateLooperStatusRequestId(),
+  });
+}
+
 function updateDeluxeLooperOptions() {
   const cutFrequency = (control) => {
     let hz = Number(control.value);
@@ -10877,8 +10891,11 @@ async function setupProcessor(testOptions = null) {
                message?.type === "looper-layer-removed") {
       settleLooperSlotRequest(message);
     } else if (message?.type === "looper-status") {
+      const doubleJustCompleted =
+        lastLooperStatusMessage?.doublePending === true &&
+        message.doublePending === false;
       lastLooperStatusMessage = message;
-      if (message.speedChangePending) {
+      if (message.speedChangePending || message.doublePending) {
         scheduleLooperSpeedStatusPoll();
       } else {
         stopLooperSpeedStatusPolling();
@@ -10888,10 +10905,12 @@ async function setupProcessor(testOptions = null) {
       const frames = Number(message.frames) || 0;
       const sampleRate = Number(message.sampleRate) || 48000;
       const length = frames > 0 ? `${(frames / sampleRate).toFixed(2)} s` : "no loop";
-      const speedState = message.speedChangePending
-        ? " · speed change queued"
+      const looperOperationState = message.doublePending
+        ? " · Double in progress"
+        : doubleJustCompleted ? " · Double complete"
+        : message.speedChangePending ? " · speed change queued"
         : message.halfSpeed ? " · Half Time" : "";
-      looperStatus.value = `${state} · ${length}${speedState}${message.accepted ? "" : " · command unavailable"}`;
+      looperStatus.value = `${state} · ${length}${looperOperationState}${message.accepted ? "" : " · command unavailable"}`;
       looperReplaceFromPlayheadButton.textContent = message.state === 4
         ? "Finish replacement"
         : "Replace from playhead";
@@ -11435,6 +11454,7 @@ for (const button of document.querySelectorAll("[data-looper-command]")) {
 
 looperCutKeepPercent.addEventListener("input", updateLooperOptions);
 looperKeepPrefixButton.addEventListener("click", sendLooperCut);
+looperCutAtPlayheadButton.addEventListener("click", sendLooperCutAtPlayhead);
 
 for (const [button, action] of [
   [looperSlotSaveButton, savePhraseLooperSlot],
@@ -17624,6 +17644,11 @@ async function runPhraseLooperEditBrowserSmokeTest() {
   let outputRms = 0;
   let halfTimeOutputRms = 0;
   let halfTimeFrames = 0;
+  let doubleWhilePlayingElapsedMs = 0;
+  let doubleWhilePlayingPendingObserved = false;
+  let doubleWhilePlayingOutputRms = 0;
+  let cutAtPlayheadFrames = 0;
+  let cutAtPlayheadOutputRms = 0;
   let singlePlayOutputRms = 0;
   let singlePlayCompletionMs = 0;
   let singlePlayPostOutputRms = 0;
@@ -17655,17 +17680,24 @@ async function runPhraseLooperEditBrowserSmokeTest() {
     }
     return lastLooperStatusMessage;
   };
-  const requestLooperStatus = async (description) => {
+  const requestLooperStatus = (description) => {
     const requestId = allocateLooperStatusRequestId();
-    workletNode.port.postMessage({ type: "looper-status-request", requestId });
-    const started = performance.now();
-    while (lastLooperStatusMessage?.requestId !== requestId) {
-      if (performance.now() - started > 3000) {
-        throw new Error(`Timed out reading Phrase Looper status for ${description}: ${looperStatus.value}`);
-      }
-      await new Promise((resolve) => setTimeout(resolve, 2));
-    }
-    return lastLooperStatusMessage;
+    return new Promise((resolve, reject) => {
+      const onMessage = (event) => {
+        const status = event.data;
+        if (status?.type !== "looper-status" ||
+            status.requestId !== requestId) return;
+        window.clearTimeout(timeout);
+        workletNode.port.removeEventListener("message", onMessage);
+        resolve(status);
+      };
+      const timeout = window.setTimeout(() => {
+        workletNode.port.removeEventListener("message", onMessage);
+        reject(new Error(`Timed out reading Phrase Looper status for ${description}: ${looperStatus.value}`));
+      }, 3000);
+      workletNode.port.addEventListener("message", onMessage);
+      workletNode.port.postMessage({ type: "looper-status-request", requestId });
+    });
   };
   const waitForLooperState = async (expectedState, description,
                                    onStatus = undefined) => {
@@ -17698,12 +17730,46 @@ async function runPhraseLooperEditBrowserSmokeTest() {
     return Math.sqrt(samples.reduce((sum, sample) => sum + sample * sample, 0) /
       samples.length);
   };
+  const waitForDoubleCompletion = async (expectedFrames) => {
+    const started = performance.now();
+    let pendingObserved = false;
+    while (performance.now() - started <= 10000) {
+      const status = await requestLooperStatus("Double staging completion");
+      pendingObserved ||= status.doublePending === true;
+      if (status.state !== 2) {
+        throw new Error(`Phrase Looper Double interrupted playback while staging: ${looperStatus.value}`);
+      }
+      if (!status.doublePending) {
+        if (status.frames !== expectedFrames) {
+          throw new Error(`Phrase Looper Double completed at ${status.frames} frames; expected ${expectedFrames}.`);
+        }
+        return { status, pendingObserved, elapsedMs: performance.now() - started };
+      }
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+    throw new Error(`Phrase Looper Double did not finish its bounded copy: ${looperStatus.value}`);
+  };
   const clickCut = async (description) => {
     const expectedRequestId = looperStatusRequestSequence >= Number.MAX_SAFE_INTEGER
       ? 1
       : looperStatusRequestSequence + 1;
     looperStatus.value = `Waiting for Phrase Looper ${description}`;
     looperKeepPrefixButton.click();
+    const started = performance.now();
+    while (lastLooperStatusMessage?.requestId !== expectedRequestId) {
+      if (performance.now() - started > 3000) {
+        throw new Error(`Timed out waiting for Phrase Looper ${description}: ${looperStatus.value}`);
+      }
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+    return lastLooperStatusMessage;
+  };
+  const clickCutAtPlayhead = async (description) => {
+    const expectedRequestId = looperStatusRequestSequence >= Number.MAX_SAFE_INTEGER
+      ? 1
+      : looperStatusRequestSequence + 1;
+    looperStatus.value = `Waiting for Phrase Looper ${description}`;
+    looperCutAtPlayheadButton.click();
     const started = performance.now();
     while (lastLooperStatusMessage?.requestId !== expectedRequestId) {
       if (performance.now() - started > 3000) {
@@ -17743,6 +17809,10 @@ async function runPhraseLooperEditBrowserSmokeTest() {
     if (looperReplaceFromPlayheadButton?.dataset.looperCommand !== "9" ||
         looperReplaceFromPlayheadButton.textContent.trim() !== "Replace from playhead") {
       throw new Error("Phrase Looper must expose a separate playhead replacement control.");
+    }
+    if (!looperCutAtPlayheadButton ||
+        looperCutAtPlayheadButton.textContent.trim() !== "Cut at Playhead") {
+      throw new Error("Phrase Looper must expose the separate Cut at Playhead action.");
     }
     if (looperSpeedTempoSync.checked || looperQuantizeSpeedChanges.checked) {
       throw new Error("Phrase Looper speed Tempo Sync and Quantize Changes must default Off.");
@@ -17956,19 +18026,81 @@ async function runPhraseLooperEditBrowserSmokeTest() {
       throw new Error("The 100% Short Cut default must leave the loop unchanged.");
     }
 
-    const doubled = await clickCommand(7, "Double");
-    if (!doubled.accepted || doubled.frames !== recordedFrames * 2) {
-      throw new Error(`Phrase Looper Double did not append one exact loop copy: ${looperStatus.value}`);
+    const playbackBeforeDouble = await clickCommand(1, "play before Double");
+    if (!playbackBeforeDouble.accepted || playbackBeforeDouble.state !== 2) {
+      throw new Error("Phrase Looper could not start playback before Double.");
     }
+    await new Promise((resolve) => setTimeout(resolve, 70));
+    const playbackBeforeDoubleRms = readOutputRms();
+    if (!Number.isFinite(playbackBeforeDoubleRms) ||
+        playbackBeforeDoubleRms <= 1e-5) {
+      throw new Error(`Phrase Looper playback before Double was silent (RMS ${playbackBeforeDoubleRms}).`);
+    }
+    const doubleRequestStartedAt = performance.now();
+    const doubleRequest = await clickCommand(7, "Double while playing");
+    if (!doubleRequest.accepted || doubleRequest.state !== 2 ||
+        !doubleRequest.doublePending) {
+      throw new Error(`Phrase Looper Double while playing must accept and report pending staging: ${looperStatus.value}`);
+    }
+    const doubleCompletion = await waitForDoubleCompletion(recordedFrames * 2);
+    doubleWhilePlayingElapsedMs = performance.now() - doubleRequestStartedAt;
+    doubleWhilePlayingPendingObserved = doubleRequest.doublePending === true ||
+      doubleCompletion.pendingObserved;
+    if (!doubleCompletion.status.accepted ||
+        doubleCompletion.status.state !== 2 ||
+        doubleCompletion.status.doublePending ||
+        doubleCompletion.status.frames !== recordedFrames * 2) {
+      throw new Error("Phrase Looper Double did not report successful completion while playback continued.");
+    }
+    const doubled = doubleCompletion.status;
     const effectMemoryBytes = Number(doubled.effectMemoryBytes);
     if (!Number.isFinite(effectMemoryBytes) || effectMemoryBytes <= 0) {
       throw new Error("Phrase Looper Double did not report fixed memory usage.");
     }
-    const undoDouble = await clickCommand(4, "undo Double");
-    const redoDouble = await clickCommand(5, "redo Double");
+    const doubleOutputAfterCompletion = readOutputRms();
+    if (!Number.isFinite(doubleOutputAfterCompletion) ||
+        doubleOutputAfterCompletion <= 1e-5) {
+      throw new Error(`Phrase Looper Double interrupted audible playback (RMS ${doubleOutputAfterCompletion}).`);
+    }
+    doubleWhilePlayingOutputRms = doubleOutputAfterCompletion;
+    await clickCommand(3, "stop after Double while playing");
+    const undoDouble = await clickCommand(4, "undo Double while playing");
+    const redoDouble = await clickCommand(5, "redo Double while playing");
     if (!undoDouble.accepted || undoDouble.frames !== recordedFrames ||
         !redoDouble.accepted || redoDouble.frames !== recordedFrames * 2) {
-      throw new Error("Phrase Looper Double undo/redo did not preserve the loop length.");
+      throw new Error("Phrase Looper playback-time Double undo/redo did not preserve the loop length.");
+    }
+
+    const playbackBeforeCut = await clickCommand(1, "play before Cut at Playhead");
+    if (!playbackBeforeCut.accepted || playbackBeforeCut.state !== 2) {
+      throw new Error("Phrase Looper could not start playback before Cut at Playhead.");
+    }
+    await new Promise((resolve) => setTimeout(resolve, 70));
+    const playheadCut = await clickCutAtPlayhead("Cut at Playhead");
+    cutAtPlayheadFrames = playheadCut.frames;
+    if (!playheadCut.accepted || playheadCut.state !== 0 ||
+        cutAtPlayheadFrames <= 0 || cutAtPlayheadFrames >= recordedFrames * 2) {
+      throw new Error(`Phrase Looper Cut at Playhead did not retain a nonempty prefix and stop: ${looperStatus.value}`);
+    }
+    const playbackAfterCut = await clickCommand(1, "play after Cut at Playhead");
+    if (!playbackAfterCut.accepted || playbackAfterCut.state !== 2 ||
+        playbackAfterCut.frames !== cutAtPlayheadFrames) {
+      throw new Error("Phrase Looper could not play the prefix retained by Cut at Playhead.");
+    }
+    await new Promise((resolve) => setTimeout(resolve, 70));
+    cutAtPlayheadOutputRms = readOutputRms();
+    if (!Number.isFinite(cutAtPlayheadOutputRms) || cutAtPlayheadOutputRms <= 1e-5) {
+      throw new Error(`Phrase Looper Cut at Playhead playback was silent (RMS ${cutAtPlayheadOutputRms}).`);
+    }
+    await clickCommand(3, "stop after Cut at Playhead playback");
+    const undoPlayheadCut = await clickCommand(4, "undo Cut at Playhead");
+    const redoPlayheadCut = await clickCommand(5, "redo Cut at Playhead");
+    const restoreDoubleAfterPlayheadCut = await clickCommand(4, "restore Double after Cut at Playhead");
+    if (!undoPlayheadCut.accepted || undoPlayheadCut.frames !== recordedFrames * 2 ||
+        !redoPlayheadCut.accepted || redoPlayheadCut.frames !== cutAtPlayheadFrames ||
+        !restoreDoubleAfterPlayheadCut.accepted ||
+        restoreDoubleAfterPlayheadCut.frames !== recordedFrames * 2) {
+      throw new Error("Phrase Looper Cut at Playhead undo/redo did not preserve both loop lengths.");
     }
 
     looperCutKeepPercent.value = "50";
@@ -18545,6 +18677,11 @@ async function runPhraseLooperEditBrowserSmokeTest() {
       halfTimeFrameRatio: halfTimeFrames / recordedFrames,
       halfTimePlayOutputRms: halfTimeOutputRms,
       doubleFrames: doubled.frames,
+      doubleWhilePlayingElapsedMs,
+      doubleWhilePlayingPendingObserved,
+      doubleWhilePlayingOutputRms,
+      cutAtPlayheadFrames,
+      cutAtPlayheadOutputRms,
       cutFrames,
       recutFrames,
       replacementFrames: replacementFinish.frames,

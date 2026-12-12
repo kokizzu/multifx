@@ -48,9 +48,15 @@ enum class LooperState : std::uint8_t {
  * recording starts and recording stops wait for the next selected grid; its
  * choices and timing bounds are project-authored. A monotonic absolute frame
  * clock advances once per valid process block and continues across quantizer
- * toggles and audio resets. The project-authored
- * double_loop() action duplicates the current recorded loop as two consecutive
- * copies; the source documentation does not define its exact semantics.
+ * toggles and audio resets. The project-authored double_loop() action makes a
+ * second copy of the recorded loop. While stopped it copies synchronously;
+ * during forward, full-speed cyclic playback it copies at most 1,024
+ * interleaved samples per process() call while playback continues. The
+ * project-authored cut_at_playhead() keeps the prefix before the current
+ * forward playback cursor and stops. XR1 User Manual V1.1.0 describes Doubler
+ * during playback and Cut after Double, but not this copy schedule or the
+ * playhead interaction; this implementation does not claim vendor parity:
+ * https://wiki.xrecer.com/docs/looper/index.html
  * Optional project-authored auto-record waits while stopped for an input-peak
  * threshold crossing; the crossing frame is included in the replacement loop
  * and the previous loop remains undoable.
@@ -141,6 +147,9 @@ public:
     [[nodiscard]] std::uint16_t channels() const noexcept { return channels_; }
     [[nodiscard]] LooperState state() const noexcept { return state_; }
     [[nodiscard]] std::size_t loop_frames() const noexcept { return loop_frames_; }
+    [[nodiscard]] bool double_pending() const noexcept {
+        return double_pending_;
+    }
 
     // Host-side persistence helpers. Call only while control access is
     // serialized with process(); the browser worklet and WASAPI host do this
@@ -151,7 +160,7 @@ public:
         std::span<float> destination) const noexcept {
         if (state_ != LooperState::Stopped || loop_frames_ == 0U ||
             pending_record_start_ || pending_record_stop_ ||
-            pending_speed_change_) {
+            pending_speed_change_ || double_pending_) {
             return 0U;
         }
         const std::size_t sample_count = loop_frames_ * channels_;
@@ -163,7 +172,8 @@ public:
     [[nodiscard]] bool load_loop_samples(
         std::span<const float> samples) noexcept {
         if (state_ != LooperState::Stopped || pending_record_start_ ||
-            pending_record_stop_ || pending_speed_change_ || samples.empty() ||
+            pending_record_stop_ || pending_speed_change_ || double_pending_ ||
+            samples.empty() ||
             samples.size() % channels_ != 0U) {
             return false;
         }
@@ -215,7 +225,8 @@ public:
         if (slot == 0U || slot > kMaximumSavedLoopFileSlots || frames == 0U ||
             frames > kMaximumFrames || channels != channels_ ||
             sample_rate_hz != quantizer_.sample_rate_hz() ||
-            state_ != LooperState::Stopped || saved_loop_files_playing_) {
+            state_ != LooperState::Stopped || saved_loop_files_playing_ ||
+            double_pending_) {
             return false;
         }
         try {
@@ -467,7 +478,7 @@ public:
 
     // Starts a replacement recording. The prior loop remains undoable.
     [[nodiscard]] bool record() noexcept {
-        if (state_ == LooperState::Recording ||
+        if (double_pending_ || state_ == LooperState::Recording ||
             state_ == LooperState::ShortCutRecording || pending_record_start_) {
             return false;
         }
@@ -477,6 +488,7 @@ public:
 
     // Starts playback at the beginning (or end when reverse is selected).
     [[nodiscard]] bool play() noexcept {
+        if (double_pending_) return false;
         if (loop_frames_ != 0U) {
             if (!start_playback(false)) return false;
         } else {
@@ -502,7 +514,7 @@ public:
     // This is a project-authored interpretation of the XR1 manual's Single
     // Play behavior, not XR1 UI or DSP parity.
     [[nodiscard]] bool single_play() noexcept {
-        if (loop_frames_ == 0U || pending_record_start_ ||
+        if (double_pending_ || loop_frames_ == 0U || pending_record_start_ ||
             state_ == LooperState::ShortCutRecording) {
             return false;
         }
@@ -548,6 +560,7 @@ public:
     // the audio callback. Reverse and Half Time are rejected because the XR1
     // manual does not describe Short Cut behavior in those modes.
     [[nodiscard]] bool short_cut() noexcept {
+        if (double_pending_) return false;
         if (state_ == LooperState::ShortCutRecording) {
             return finish_short_cut_recording();
         }
@@ -572,7 +585,8 @@ public:
 
     // Starts a forward, full-speed overdub of the existing loop.
     [[nodiscard]] bool overdub() noexcept {
-        if (loop_frames_ == 0U || state_ == LooperState::Recording ||
+        if (double_pending_ || loop_frames_ == 0U ||
+            state_ == LooperState::Recording ||
             state_ == LooperState::Overdubbing ||
             state_ == LooperState::ShortCutRecording || pending_record_start_) {
             return false;
@@ -590,7 +604,7 @@ public:
     // Keep a nonempty prefix of the current loop. The cut retains the audio in
     // place and records only the previous length for constant-time undo/redo.
     [[nodiscard]] bool cut_after_frames(std::size_t frames_to_keep) noexcept {
-        if (loop_frames_ == 0U || frames_to_keep == 0U ||
+        if (double_pending_ || loop_frames_ == 0U || frames_to_keep == 0U ||
             frames_to_keep >= loop_frames_ ||
             state_ == LooperState::Recording ||
             state_ == LooperState::Overdubbing ||
@@ -616,16 +630,50 @@ public:
         return true;
     }
 
-    // Doubles a stopped loop by appending a second copy. The fixed history
-    // buffer holds the result, leaving the original loop available to undo.
+    // Project-authored Cut-at-Playhead control. It keeps the forward,
+    // full-speed prefix before the current cursor and stops transport. This
+    // gesture is not specified by the XR1 manual; its position is the cursor
+    // at the serialized control boundary.
+    [[nodiscard]] bool cut_at_playhead() noexcept {
+        if (double_pending_ || state_ != LooperState::Playing ||
+            loop_frames_ == 0U || reverse_ || half_speed_ || one_shot_ ||
+            pending_record_start_ || pending_record_stop_ ||
+            pending_speed_change_ || split_clip_) {
+            return false;
+        }
+        const std::size_t frames_to_keep =
+            static_cast<std::size_t>(playback_position_);
+        return cut_after_frames(frames_to_keep);
+    }
+
+    // Doubles a stopped loop immediately. During forward, full-speed playback,
+    // the same result is copied into the fixed history buffer in bounded
+    // process() chunks so playback can continue without a whole-loop copy in
+    // one real-time callback.
     [[nodiscard]] bool double_loop() noexcept {
-        if (state_ != LooperState::Stopped || pending_record_start_ ||
-            pending_record_stop_ ||
-            loop_frames_ == 0U ||
+        if (double_pending_ || pending_record_start_ || pending_record_stop_ ||
+            pending_speed_change_ || loop_frames_ == 0U ||
             loop_frames_ > kMaximumFrames / 2U) {
             return false;
         }
 
+        if (state_ == LooperState::Playing) {
+            if (reverse_ || half_speed_ || one_shot_ || split_clip_ ||
+                saved_loop_files_playing_) {
+                return false;
+            }
+
+            double_copy_original_frames_ = loop_frames_;
+            double_copy_source_samples_ = loop_frames_ * channels_;
+            double_copy_cursor_samples_ = 0U;
+            undo_available_ = false;
+            redo_available_ = false;
+            short_cut_history_edit_ = false;
+            double_pending_ = true;
+            return true;
+        }
+
+        if (state_ != LooperState::Stopped) return false;
         materialize_split_clip();
 
         const std::size_t original_frames = loop_frames_;
@@ -663,6 +711,7 @@ public:
     }
 
     [[nodiscard]] bool undo() noexcept {
+        if (double_pending_) return false;
         if (state_ == LooperState::ShortCutRecording) return false;
         if (short_cut_history_edit_) {
             if (!split_clip_ || !undo_available_) return false;
@@ -682,6 +731,7 @@ public:
     }
 
     [[nodiscard]] bool redo() noexcept {
+        if (double_pending_) return false;
         if (state_ == LooperState::ShortCutRecording) return false;
         if (short_cut_history_edit_) {
             if (split_clip_ || !redo_available_) return false;
@@ -702,6 +752,7 @@ public:
 
     // Clearing is an undoable edit. Clearing an already empty loop is a no-op.
     [[nodiscard]] bool clear() noexcept {
+        if (double_pending_) return false;
         stop_immediately();
         if (loop_frames_ == 0U) return false;
         snapshot_for_edit();
@@ -721,6 +772,10 @@ public:
         loop_frames_ = 0U;
         history_frames_ = 0U;
         history_is_shared_ = false;
+        double_pending_ = false;
+        double_copy_original_frames_ = 0U;
+        double_copy_source_samples_ = 0U;
+        double_copy_cursor_samples_ = 0U;
         split_clip_ = false;
         short_cut_history_edit_ = false;
         split_start_frame_ = 0U;
@@ -747,8 +802,12 @@ public:
         reset_cutoff_state();
     }
 
-    void set_reverse(bool enabled) noexcept { reverse_ = enabled; }
+    void set_reverse(bool enabled) noexcept {
+        if (double_pending_) return;
+        reverse_ = enabled;
+    }
     void set_half_speed(bool enabled) noexcept {
+        if (double_pending_) return;
         if (pending_speed_change_ && enabled == half_speed_) {
             pending_speed_change_ = false;
             return;
@@ -795,6 +854,7 @@ public:
         reset_cutoff_state();
     }
     void set_auto_record_enabled(bool enabled) noexcept {
+        if (double_pending_) return;
         if (auto_record_enabled_ != enabled) {
             auto_record_above_threshold_ = false;
         }
@@ -818,6 +878,7 @@ public:
             interleaved.size() % channels != 0U) {
             return;
         }
+        advance_pending_double_copy();
         const std::size_t frames = interleaved.size() / channels_;
         const std::uint64_t block_frame_start = quantization_frame_;
         if (state_ == LooperState::Playing && loop_frames_ == 0U &&
@@ -890,6 +951,8 @@ public:
     }
 
 private:
+    static constexpr std::size_t kDoubleCopySamplesPerProcess = 1024U;
+
     struct SavedLoopFileLayer {
         std::size_t slot = 0U;
         std::size_t frames = 0U;
@@ -1073,8 +1136,43 @@ private:
         reset_cutoff_state();
     }
 
+    void advance_pending_double_copy() noexcept {
+        if (!double_pending_ || double_copy_source_samples_ == 0U) return;
+
+        const std::size_t total_samples = double_copy_source_samples_ * 2U;
+        std::size_t budget = std::min(
+            kDoubleCopySamplesPerProcess,
+            total_samples - double_copy_cursor_samples_);
+        while (budget > 0U) {
+            const std::size_t source_offset =
+                double_copy_cursor_samples_ % double_copy_source_samples_;
+            const std::size_t count = std::min(
+                budget, double_copy_source_samples_ - source_offset);
+            std::copy_n(active_buffer_ + source_offset, count,
+                        history_buffer_ + double_copy_cursor_samples_);
+            double_copy_cursor_samples_ += count;
+            budget -= count;
+        }
+
+        if (double_copy_cursor_samples_ != total_samples) return;
+
+        std::swap(active_buffer_, history_buffer_);
+        history_frames_ = double_copy_original_frames_;
+        history_is_shared_ = false;
+        loop_frames_ = double_copy_original_frames_ * 2U;
+        record_position_ = 0U;
+        undo_available_ = true;
+        redo_available_ = false;
+        short_cut_history_edit_ = false;
+        double_pending_ = false;
+        double_copy_original_frames_ = 0U;
+        double_copy_source_samples_ = 0U;
+        double_copy_cursor_samples_ = 0U;
+    }
+
     [[nodiscard]] bool start_playback(bool one_shot) noexcept {
-        if (loop_frames_ == 0U || state_ == LooperState::Recording ||
+        if (double_pending_ || loop_frames_ == 0U ||
+            state_ == LooperState::Recording ||
             state_ == LooperState::ShortCutRecording) return false;
         reset_cutoff_state();
         playback_position_ = reverse_
@@ -1127,7 +1225,8 @@ private:
                 auto_record_above_threshold_ = above_threshold;
             }
             if (state_ == LooperState::Stopped) {
-                if (!auto_record_crossing || pending_record_start_) continue;
+                if (double_pending_ || !auto_record_crossing ||
+                    pending_record_start_) continue;
                 if (quantization_enabled &&
                     !request_recording_at(saturating_add(
                         block_frame_start, static_cast<std::uint64_t>(frame)))) {
@@ -1426,6 +1525,9 @@ private:
     float* history_buffer_;
     std::size_t loop_frames_ = 0U;
     std::size_t history_frames_ = 0U;
+    std::size_t double_copy_original_frames_ = 0U;
+    std::size_t double_copy_source_samples_ = 0U;
+    std::size_t double_copy_cursor_samples_ = 0U;
     bool history_is_shared_ = false;
     std::size_t record_position_ = 0U;
     bool half_speed_record_phase_ = false;
@@ -1454,6 +1556,7 @@ private:
     bool pending_record_stop_play_once_ = false;
     bool pending_speed_change_ = false;
     bool pending_half_speed_ = false;
+    bool double_pending_ = false;
     bool speed_change_tempo_sync_enabled_ = false;
     bool speed_change_quantization_enabled_ = false;
     bool stop_overdub_at_boundary_ = false;

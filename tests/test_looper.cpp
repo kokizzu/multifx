@@ -901,16 +901,34 @@ void test_double_loop_rejects_empty_busy_and_over_capacity_without_mutation() {
     constexpr std::array<float, 3> original{0.1F, -0.2F, 0.3F};
     tabletfx::Looper playing(1U);
     record(playing, original, 1U);
-    require(playing.play(), "busy-state fixture should start playback");
-    require(!playing.double_loop(), "playing loop must not double");
+    require(playing.play_once(), "one-shot fixture should start playback");
+    require(!playing.double_loop(), "one-shot playback must not double");
     require(playing.state() == tabletfx::LooperState::Playing &&
                 playing.loop_frames() == original.size() &&
                 playing.can_undo(),
-            "rejected playing double must preserve transport and history");
+            "rejected one-shot double must preserve transport and history");
     std::array<float, 3> playing_output{};
     playing.process(playing_output, 1U);
     require(playing_output == original,
-            "rejected playing double must preserve loop samples");
+            "rejected one-shot double must preserve loop samples");
+
+    tabletfx::Looper reverse(1U);
+    record(reverse, original, 1U);
+    reverse.set_reverse(true);
+    require(reverse.play(), "reverse fixture should start playback");
+    require(!reverse.double_loop() &&
+                reverse.state() == tabletfx::LooperState::Playing &&
+                reverse.loop_frames() == original.size(),
+            "reverse playback must reject Double without mutation");
+
+    tabletfx::Looper half_speed(1U);
+    record(half_speed, original, 1U);
+    half_speed.set_half_speed(true);
+    require(half_speed.play(), "Half Time fixture should start playback");
+    require(!half_speed.double_loop() &&
+                half_speed.state() == tabletfx::LooperState::Playing &&
+                half_speed.loop_frames() == original.size(),
+            "Half Time playback must reject Double without mutation");
 
     tabletfx::Looper recording(1U);
     record(recording, original, 1U);
@@ -1000,6 +1018,149 @@ void test_double_loop_accepts_exact_capacity_boundary() {
                     "maximum-size Double must retain finite stereo samples");
         }
     }
+}
+
+void test_double_loop_during_playback_is_incremental_and_undoable() {
+    using tabletfx::Looper;
+    using tabletfx::LooperState;
+
+    Looper looper(1U);
+    constexpr std::size_t original_frames = 1'300U;
+    std::array<float, original_frames> original{};
+    for (std::size_t frame = 0U; frame < original.size(); ++frame) {
+        original[frame] = 0.1F + static_cast<float>(frame) * 0.0005F;
+    }
+    record(looper, original, 1U);
+    const std::size_t memory_before = looper.memory_bytes();
+    require(looper.play(), "loop should start before playback Double");
+
+    std::array<float, 7U> before_double{};
+    looper.process(before_double, 1U);
+    for (std::size_t frame = 0U; frame < before_double.size(); ++frame) {
+        require(std::abs(before_double[frame] - original[frame]) < 1.0e-7F,
+                "playback should advance normally before Double");
+    }
+
+    allocation_count.store(0U, std::memory_order_relaxed);
+    count_allocations.store(true, std::memory_order_release);
+    const bool accepted = looper.double_loop();
+    const bool pending_after_start = looper.double_pending();
+    const bool undo_during_copy = looper.undo();
+    const bool redo_during_copy = looper.redo();
+    const bool record_during_copy = looper.record();
+    const bool cut_during_copy = looper.cut_at_playhead();
+    const bool cut_frames_during_copy = looper.cut_after_frames(4U);
+    const bool second_double = looper.double_loop();
+
+    std::array<float, 1U> output{};
+    std::size_t callbacks = 0U;
+    std::size_t playback_frame = before_double.size();
+    while (looper.double_pending() && callbacks < 64U) {
+        output[0] = 0.0F;
+        looper.process(output, 1U);
+        require(std::abs(output[0] - original[playback_frame]) < 1.0e-7F,
+                "playback audio must remain unchanged while Double copies");
+        ++playback_frame;
+        ++callbacks;
+    }
+    const bool pending_after_copy = looper.double_pending();
+    const LooperState state_after_copy = looper.state();
+    const std::size_t frames_after_copy = looper.loop_frames();
+    std::array<float, 1U> after_copy_output{};
+    looper.process(after_copy_output, 1U);
+    const bool playback_cursor_continued =
+        std::abs(after_copy_output[0] - original[playback_frame]) < 1.0e-7F;
+    const bool undo_after_copy = looper.undo();
+    const std::size_t frames_after_undo = looper.loop_frames();
+    const bool redo_after_copy = looper.redo();
+    const std::size_t frames_after_redo = looper.loop_frames();
+    const bool played_after_redo = looper.play();
+    std::array<float, original_frames * 2U> doubled_output{};
+    if (played_after_redo) looper.process(doubled_output, 1U);
+    count_allocations.store(false, std::memory_order_release);
+    const std::size_t allocations =
+        allocation_count.load(std::memory_order_relaxed);
+
+    require(accepted && pending_after_start,
+            "playing Double should start a background bounded copy");
+    require(!undo_during_copy && !redo_during_copy && !record_during_copy &&
+                !cut_during_copy && !cut_frames_during_copy && !second_double,
+            "conflicting edits must be rejected while Double is pending");
+    require(!pending_after_copy && callbacks > 1U,
+            "large playback Double should finish over multiple callbacks");
+    require(state_after_copy == LooperState::Playing &&
+                frames_after_copy == original_frames * 2U,
+            "completed Double must preserve playback and double loop length");
+    require(playback_cursor_continued,
+            "completed Double must continue from the current playback cursor");
+    require(undo_after_copy && frames_after_undo == original_frames,
+            "playback Double should be undoable to the original length");
+    require(redo_after_copy && frames_after_redo == original_frames * 2U,
+            "playback Double should be redoable to the extended length");
+    require(played_after_redo,
+            "redone playback Double should be playable from the start");
+    for (std::size_t frame = 0U; frame < doubled_output.size(); ++frame) {
+        require(std::abs(doubled_output[frame] -
+                         original[frame % original_frames]) < 1.0e-7F,
+                "playback Double must contain two exact consecutive copies");
+    }
+    require(allocations == 0U,
+            "playback Double and its undo/redo must not allocate");
+    require(looper.memory_bytes() == memory_before,
+            "playback Double must reuse the existing fixed loop buffers");
+}
+
+void test_cut_at_playhead_keeps_prefix_and_supports_undo_redo() {
+    using tabletfx::Looper;
+    using tabletfx::LooperState;
+
+    Looper looper(1U);
+    constexpr std::array<float, 12U> original{
+        0.1F, 0.2F, 0.3F, 0.4F, 0.5F, 0.6F,
+        0.7F, 0.8F, 0.9F, 1.0F, 0.11F, 0.12F};
+    record(looper, original, 1U);
+
+    require(looper.play(), "loop should play before a playhead cut");
+    require(!looper.cut_at_playhead(),
+            "playhead cut at the first frame must reject an empty prefix");
+    std::array<float, 5U> played{};
+    looper.process(played, 1U);
+    require(looper.cut_at_playhead(),
+            "playhead cut should accept a nonempty forward prefix");
+    require(looper.state() == LooperState::Stopped &&
+                looper.loop_frames() == played.size(),
+            "playhead cut should keep frames before the cursor and stop");
+    require(looper.undo() && looper.loop_frames() == original.size(),
+            "playhead cut should be undoable");
+    require(looper.redo() && looper.loop_frames() == played.size(),
+            "playhead cut should be redoable");
+
+    std::array<float, 5U> retained{};
+    require(looper.play(), "cut prefix should be playable");
+    looper.process(retained, 1U);
+    for (std::size_t frame = 0U; frame < retained.size(); ++frame) {
+        require(std::abs(retained[frame] - original[frame]) < 1.0e-7F,
+                "playhead cut must preserve the exact retained samples");
+    }
+
+    Looper reverse(1U);
+    record(reverse, original, 1U);
+    reverse.set_reverse(true);
+    require(reverse.play(), "reverse loop should play for rejection test");
+    require(!reverse.cut_at_playhead() &&
+                reverse.state() == LooperState::Playing &&
+                reverse.loop_frames() == original.size(),
+            "playhead cut must reject reverse transport without mutation");
+
+    Looper one_shot(1U);
+    record(one_shot, original, 1U);
+    require(one_shot.play_once(), "one-shot loop should play for rejection test");
+    std::array<float, 2U> one_shot_frames{};
+    one_shot.process(one_shot_frames, 1U);
+    require(!one_shot.cut_at_playhead() &&
+                one_shot.state() == LooperState::Playing &&
+                one_shot.loop_frames() == original.size(),
+            "playhead cut must reject one-shot transport without mutation");
 }
 
 void test_cut_after_frames_boundaries_undo_redo_and_recut() {
@@ -1719,6 +1880,111 @@ void report_recording_budget_profile(bool half_time) {
     looper.stop();
 }
 
+void report_playback_double_budget_profile() {
+    constexpr std::size_t channels = 2U;
+    constexpr std::size_t frames_per_callback = 128U;
+    constexpr std::size_t warmup_callbacks = 128U;
+    constexpr std::size_t baseline_callbacks = 1'024U;
+    constexpr double sample_rate_hz = 48'000.0;
+    constexpr double callback_budget_ms =
+        1'000.0 * static_cast<double>(frames_per_callback) / sample_rate_hz;
+    constexpr std::size_t original_frames =
+        tabletfx::Looper::maximum_frames() / 2U;
+
+    tabletfx::Looper looper(static_cast<std::uint16_t>(channels));
+    record_pattern(looper, original_frames,
+                   static_cast<std::uint16_t>(channels));
+    require(looper.play(), "Double budget profile should start playback");
+
+    std::array<float, frames_per_callback * channels> block{};
+    std::vector<double> baseline_ms;
+    std::vector<double> double_ms;
+    baseline_ms.reserve(baseline_callbacks);
+    double_ms.reserve(1'024U);
+    for (std::size_t callback = 0U;
+         callback < warmup_callbacks + baseline_callbacks; ++callback) {
+        block.fill(0.0F);
+        const auto start = std::chrono::steady_clock::now();
+        looper.process(block, static_cast<std::uint16_t>(channels));
+        const auto end = std::chrono::steady_clock::now();
+        if (callback >= warmup_callbacks) {
+            baseline_ms.push_back(std::chrono::duration<double,
+                std::milli>(end - start).count());
+        }
+    }
+
+    const std::size_t memory_before = looper.memory_bytes();
+    allocation_count.store(0U, std::memory_order_relaxed);
+    count_allocations.store(true, std::memory_order_release);
+    const bool accepted = looper.double_loop();
+    while (looper.double_pending() && double_ms.size() < 1'024U) {
+        block.fill(0.0F);
+        const auto start = std::chrono::steady_clock::now();
+        looper.process(block, static_cast<std::uint16_t>(channels));
+        const auto end = std::chrono::steady_clock::now();
+        double_ms.push_back(std::chrono::duration<double,
+            std::milli>(end - start).count());
+    }
+    count_allocations.store(false, std::memory_order_release);
+    const std::size_t allocations =
+        allocation_count.load(std::memory_order_relaxed);
+
+    require(accepted && !looper.double_pending() &&
+                looper.loop_frames() == original_frames * 2U,
+            "maximum-size playback Double should finish within the callback bound");
+    require(allocations == 0U,
+            "maximum-size playback Double must not allocate in process()");
+    require(looper.memory_bytes() == memory_before,
+            "playback Double must not add fixed DSP memory");
+
+    std::sort(baseline_ms.begin(), baseline_ms.end());
+    std::sort(double_ms.begin(), double_ms.end());
+    const auto percentile = [](const std::vector<double>& samples,
+                               double fraction) {
+        const auto index = static_cast<std::size_t>(
+            std::ceil(fraction * static_cast<double>(samples.size())) - 1.0);
+        return samples[std::min(index, samples.size() - 1U)];
+    };
+    const double baseline_p95 = percentile(baseline_ms, 0.95);
+    const double double_p50 = percentile(double_ms, 0.50);
+    const double double_p95 = percentile(double_ms, 0.95);
+    const double double_p99 = percentile(double_ms, 0.99);
+    const double double_p999 = percentile(double_ms, 0.999);
+    const double double_maximum = double_ms.back();
+    const auto budget_percent = [callback_budget_ms](double duration) {
+        return 100.0 * duration / callback_budget_ms;
+    };
+    const std::size_t deadline_misses = static_cast<std::size_t>(
+        std::count_if(double_ms.begin(), double_ms.end(),
+                      [callback_budget_ms](double duration) {
+                          return duration > callback_budget_ms;
+                      }));
+
+    std::cout << "Phrase Looper playback Double diagnostic"
+              << " source_frames=" << original_frames
+              << " doubled_frames=" << looper.loop_frames()
+              << " copied_samples=" << (original_frames * channels * 2U)
+              << " samples_per_callback=1024"
+              << " copy_callbacks=" << double_ms.size()
+              << " fixed_memory_bytes=" << looper.memory_bytes()
+              << " operation_memory_growth_bytes=0"
+              << " callback_budget_ms=" << std::fixed << std::setprecision(6)
+              << callback_budget_ms
+              << " baseline_p95_budget_percent="
+              << budget_percent(baseline_p95)
+              << " double_budget_percent_p50/p95/p99/p99_9/max="
+              << budget_percent(double_p50) << '/'
+              << budget_percent(double_p95) << '/'
+              << budget_percent(double_p99) << '/'
+              << budget_percent(double_p999) << '/'
+              << budget_percent(double_maximum)
+              << " p95_increment_percentage_points="
+              << budget_percent(double_p95 - baseline_p95)
+              << " deadline_misses=" << deadline_misses << '/'
+              << double_ms.size() << " allocations=" << allocations << '\n';
+    looper.stop();
+}
+
 void report_single_play_budget_profile() {
     constexpr std::size_t channels = 2U;
     constexpr std::size_t frames_per_callback = 128U;
@@ -1965,6 +2231,8 @@ int main() {
         test_double_loop_duplicates_as_two_consecutive_copies();
         test_double_loop_rejects_empty_busy_and_over_capacity_without_mutation();
         test_double_loop_accepts_exact_capacity_boundary();
+        test_double_loop_during_playback_is_incremental_and_undoable();
+        test_cut_at_playhead_keeps_prefix_and_supports_undo_redo();
         test_cut_after_frames_boundaries_undo_redo_and_recut();
         test_cut_after_frames_playback_and_recording_states();
         test_cut_history_transitions_to_later_edits();
@@ -1989,6 +2257,7 @@ int main() {
         report_saved_loop_file_layers_budget_profile();
         report_recording_budget_profile(false);
         report_recording_budget_profile(true);
+        report_playback_double_budget_profile();
         std::cout << "All looper tests passed.\n";
         return 0;
     } catch (const std::exception& error) {

@@ -8837,6 +8837,114 @@ bool test_phrase_looper_simultaneous_windows_layers() {
                   "maximum Windows Phrase Looper layer playback has no callback allocations");
 }
 
+bool test_phrase_looper_windows_double_and_cut_commands() {
+    using tabletfx::audio::WasapiLiveEffectId;
+    using tabletfx::audio::WasapiLiveEffectProcessor;
+    using tabletfx::audio::WasapiPhraseLooperCommand;
+    using tabletfx::audio::WasapiRuntimeInfo;
+
+    constexpr WasapiRuntimeInfo mono_runtime{48000U, 128U, 1U, 1U};
+    constexpr std::size_t source_frames = 1024U;
+    std::vector<float> original(source_frames, 0.0F);
+    for (std::size_t sample = 0U; sample < original.size(); ++sample) {
+        original[sample] = 0.02F + 0.00001F * static_cast<float>(sample);
+    }
+    WasapiLiveEffectProcessor doubled(WasapiLiveEffectId::phrase_looper);
+    if (!expect(doubled.configure_phrase_looper_initial_loop(
+                    std::vector<float>(original), 1U, 48000U) &&
+                    doubled.configure_runtime(mono_runtime),
+                "prepare a mono Windows Phrase Looper for playback Double")) {
+        return false;
+    }
+
+    std::array<float, 128U> input{};
+    std::array<float, 128U> output{};
+    const std::size_t allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    if (!expect(doubled.request_phrase_looper_command(
+                    WasapiPhraseLooperCommand::play),
+                "queue playback through the Windows Phrase Looper command API")) {
+        return false;
+    }
+    WasapiLiveEffectProcessor::process_callback(
+        &doubled, input.data(), 1U, output.data(), 1U, 128U);
+    if (!expect(doubled.request_phrase_looper_command(
+                    WasapiPhraseLooperCommand::double_loop),
+                "queue playback-time Double through the Windows command API")) {
+        return false;
+    }
+    WasapiLiveEffectProcessor::process_callback(
+        &doubled, input.data(), 1U, output.data(), 1U, 128U);
+    const bool remains_pending = doubled.phrase_looper_double_pending();
+    if (!expect(remains_pending &&
+                    std::abs(output[0] - original[128U]) < 1.0e-5F,
+                "playback Double stays pending while the original loop continues")) {
+        return false;
+    }
+    WasapiLiveEffectProcessor::process_callback(
+        &doubled, input.data(), 1U, output.data(), 1U, 128U);
+    if (!expect(!doubled.phrase_looper_double_pending() &&
+                    std::abs(output[0] - original[256U]) < 1.0e-5F &&
+                    doubled.request_phrase_looper_command(
+                        WasapiPhraseLooperCommand::stop),
+                "playback Double completes before the queued Stop")) {
+        return false;
+    }
+    WasapiLiveEffectProcessor::process_callback(
+        &doubled, input.data(), 1U, output.data(), 1U, 128U);
+    const std::size_t callback_allocations =
+        allocation_count.load(std::memory_order_relaxed) - allocations_before;
+    std::vector<float> doubled_samples;
+    std::uint16_t doubled_channels = 0U;
+    if (!expect(callback_allocations == 0U &&
+                    doubled.copy_phrase_looper_samples(
+                        doubled_samples, doubled_channels) ==
+                        original.size() * 2U &&
+                    doubled_channels == 1U,
+                "Windows playback Double leaves two serialized loop passes without callback allocation")) {
+        return false;
+    }
+    for (std::size_t sample = 0U; sample < doubled_samples.size(); ++sample) {
+        if (!expect(std::abs(doubled_samples[sample] -
+                             original[sample % original.size()]) < 1.0e-7F,
+                    "Windows playback Double preserves both exact sample passes")) {
+            return false;
+        }
+    }
+
+    constexpr std::array<float, 4U> cut_source{
+        0.125F, 0.25F, 0.375F, 0.5F};
+    WasapiLiveEffectProcessor cut(WasapiLiveEffectId::phrase_looper);
+    const WasapiRuntimeInfo one_frame_runtime{48000U, 1U, 1U, 1U};
+    if (!expect(cut.configure_phrase_looper_initial_loop(
+                    std::vector<float>(cut_source.begin(), cut_source.end()),
+                    1U, 48000U) &&
+                    cut.configure_runtime(one_frame_runtime) &&
+                    cut.request_phrase_looper_command(
+                        WasapiPhraseLooperCommand::play),
+                "prepare forward playback for Cut-at-Playhead")) {
+        return false;
+    }
+    std::array<float, 1U> one_frame_input{};
+    std::array<float, 1U> one_frame_output{};
+    WasapiLiveEffectProcessor::process_callback(
+        &cut, one_frame_input.data(), 1U, one_frame_output.data(), 1U, 1U);
+    if (!expect(std::abs(one_frame_output[0] - cut_source[0]) < 1.0e-5F &&
+                    cut.request_phrase_looper_command(
+                        WasapiPhraseLooperCommand::cut_at_playhead),
+                "queue Cut-at-Playhead after advancing the processor cursor")) {
+        return false;
+    }
+    WasapiLiveEffectProcessor::process_callback(
+        &cut, one_frame_input.data(), 1U, one_frame_output.data(), 1U, 1U);
+    std::vector<float> cut_samples;
+    std::uint16_t cut_channels = 0U;
+    return expect(cut.copy_phrase_looper_samples(cut_samples, cut_channels) == 1U &&
+                      cut_channels == 1U && cut_samples[0] == cut_source[0] &&
+                      !cut.callback_failed(),
+                  "Windows Cut-at-Playhead keeps the forward prefix and stops playback");
+}
+
 bool test_manual_thru_zero_lfo1_wasapi_path() {
     using tabletfx::ManualThruZeroFlangerParameters;
     using tabletfx::ThruZeroLfoWaveform;
@@ -8987,7 +9095,8 @@ int main(int argc, char** argv) {
 
     if (argc == 2 && std::string_view(argv[1]) == "--phrase-looper-only") {
         if (!test_phrase_looper_windows_route()) return 1;
-        return test_phrase_looper_simultaneous_windows_layers() ? 0 : 1;
+        if (!test_phrase_looper_simultaneous_windows_layers()) return 1;
+        return test_phrase_looper_windows_double_and_cut_commands() ? 0 : 1;
     }
     if (argc == 2 &&
         std::string_view(argv[1]) == "--standard-delay-range-only") {
@@ -10529,6 +10638,7 @@ int main(int argc, char** argv) {
     if (!test_mono_guitar_synth_callback()) return 1;
     if (!test_phrase_looper_windows_route()) return 1;
     if (!test_phrase_looper_simultaneous_windows_layers()) return 1;
+    if (!test_phrase_looper_windows_double_and_cut_commands()) return 1;
     std::puts("WASAPI live host processor tests passed");
     return 0;
 }

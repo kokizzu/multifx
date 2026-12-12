@@ -2435,6 +2435,11 @@ public:
         return looper->cut_after_frames(frames_to_keep);
     }
 
+    [[nodiscard]] bool looper_cut_at_playhead() noexcept {
+        return static_cast<tabletfx::Looper*>(effects_[60].effect.get())
+            ->cut_at_playhead();
+    }
+
     void configure_looper(bool reverse, bool half_speed, float overdub_level,
                           float playback_level_db,
                           float low_cut_hz, float high_cut_hz,
@@ -2552,6 +2557,12 @@ public:
         const auto* looper = static_cast<const tabletfx::Looper*>(
             effects_[60].effect.get());
         return looper->speed_change_pending() ? 1U : 0U;
+    }
+
+    [[nodiscard]] std::uint32_t looper_double_pending() const noexcept {
+        const auto* looper = static_cast<const tabletfx::Looper*>(
+            effects_[60].effect.get());
+        return looper->double_pending() ? 1U : 0U;
     }
 
     [[nodiscard]] bool shuffling_looper_command(std::uint32_t command) noexcept {
@@ -9688,6 +9699,13 @@ TABLETFX_WASM_EXPORT std::uint32_t tf_chain_looper_cut(
     return opaque != nullptr && as_chain(opaque)->looper_cut(keep_percent) ? 1U : 0U;
 }
 
+TABLETFX_WASM_EXPORT std::uint32_t tf_chain_looper_cut_at_playhead(
+    void* opaque) noexcept {
+    return opaque != nullptr && as_chain(opaque)->looper_cut_at_playhead()
+               ? 1U
+               : 0U;
+}
+
 TABLETFX_WASM_EXPORT void tf_chain_set_looper_options(
     void* opaque, std::uint32_t reverse, std::uint32_t half_speed,
     float overdub_level, float playback_level_db,
@@ -9794,6 +9812,11 @@ TABLETFX_WASM_EXPORT std::uint32_t tf_chain_looper_speed_change_pending(
     return opaque == nullptr
                ? 0U
                : as_chain(opaque)->looper_speed_change_pending();
+}
+
+TABLETFX_WASM_EXPORT std::uint32_t tf_chain_looper_double_pending(
+    void* opaque) noexcept {
+    return opaque == nullptr ? 0U : as_chain(opaque)->looper_double_pending();
 }
 
 TABLETFX_WASM_EXPORT std::uint32_t tf_chain_deluxe_looper_command(
