@@ -46,6 +46,7 @@
 #include "tabletfx/effects/xr1_wow_flutter.hpp"
 #include "tabletfx/effects/tesselator_delay.hpp"
 #include "tabletfx/effects/poly_sustain.hpp"
+#include "tabletfx/effects/looper.hpp"
 #include "tabletfx/effects.hpp"
 #include "tabletfx/audio/realtime_effect_chain.hpp"
 
@@ -90,6 +91,7 @@ enum class WasapiLiveEffectId : std::uint8_t {
     tesselator_delay,
     poly_sustain,
     prime_bbd_delay,
+    phrase_looper,
     formant_filter,
     fractal_diatonic_harmonizer,
 };
@@ -121,6 +123,19 @@ struct WasapiStandardDelayConfig {
     bool repeat_filters_enabled = false;
     float repeat_low_cut_hz = 120.0F;
     float repeat_high_cut_hz = 6000.0F;
+};
+
+struct WasapiPhraseLooperConfig {
+    // Project-authored wet loop-return cutoffs; zero means Off.
+    float high_pass_hz = 0.0F;
+    float low_pass_hz = 0.0F;
+};
+
+enum class WasapiPhraseLooperCommand : std::uint8_t {
+    none = 0U,
+    record = 1U,
+    play = 2U,
+    stop = 3U,
 };
 
 [[nodiscard]] bool parse_wasapi_live_effect_id(
@@ -203,6 +218,13 @@ public:
     // Configure the project Prime BBD Delay before WASAPI startup.
     [[nodiscard]] bool configure_prime_bbd_delay(
         const PrimeBbdDelayParameters& parameters) noexcept;
+    // Configure the project Phrase Looper before WASAPI startup.
+    [[nodiscard]] bool configure_phrase_looper(
+        const WasapiPhraseLooperConfig& parameters) noexcept;
+    // Queue Record, Play, or Stop for the WASAPI callback; no control action
+    // copies loop buffers or allocates in the callback.
+    [[nodiscard]] bool request_phrase_looper_command(
+        WasapiPhraseLooperCommand command) noexcept;
     // Configure the project Formant Filter before WASAPI startup. Expression
     // position is a static software input supplied by host options, not a
     // physical controller/MIDI event route.
@@ -256,6 +278,7 @@ public:
     [[nodiscard]] std::size_t multi_delay_memory_bytes() const noexcept;
     [[nodiscard]] std::size_t poly_sustain_memory_bytes() const noexcept;
     [[nodiscard]] std::size_t prime_bbd_delay_memory_bytes() const noexcept;
+    [[nodiscard]] std::size_t phrase_looper_memory_bytes() const noexcept;
     [[nodiscard]] std::size_t formant_filter_memory_bytes() const noexcept;
     [[nodiscard]] std::size_t fractal_diatonic_harmonizer_memory_bytes()
         const noexcept;
@@ -323,6 +346,7 @@ private:
     TesselatorParameters tesselator_delay_config_{};
     effects::PolySustainParameters poly_sustain_config_{};
     PrimeBbdDelayParameters prime_bbd_delay_config_{};
+    WasapiPhraseLooperConfig phrase_looper_config_{};
     FormantFilterParameters formant_filter_config_{};
     effects::FractalDiatonicHarmonizerConfig fractal_diatonic_config_{};
     effects::DrumMachineParameters drum_machine_config_{};
@@ -346,6 +370,7 @@ private:
     std::unique_ptr<TesselatorDelay> tesselator_delay_;
     std::unique_ptr<effects::PolySustain> poly_sustain_;
     std::unique_ptr<PrimeBbdDelay> prime_bbd_delay_;
+    std::unique_ptr<Looper> phrase_looper_;
     std::unique_ptr<FormantFilter> formant_filter_;
     std::unique_ptr<effects::FractalDiatonicHarmonizer>
         fractal_diatonic_harmonizer_;
@@ -373,6 +398,7 @@ private:
     RealtimeEffectChain chain_;
     std::atomic<float> compressor_gain_reduction_db_{0.0F};
     std::atomic<float> standard_delay_tempo_request_bpm_{0.0F};
+    std::atomic<std::uint8_t> phrase_looper_command_requested_{0U};
     WasapiLiveEffectId selected_effect_ = WasapiLiveEffectId::peak_limiter;
     std::array<float, kMaxCallbackFrames * 2U> processing_scratch_{};
     std::atomic<bool> ready_{false};
@@ -390,5 +416,7 @@ static_assert(std::atomic<bool>::is_always_lock_free,
               "WASAPI callback status atomics must be lock-free");
 static_assert(std::atomic<float>::is_always_lock_free,
               "WASAPI compressor-meter atomics must be lock-free");
+static_assert(std::atomic<std::uint8_t>::is_always_lock_free,
+              "WASAPI Phrase Looper command atomics must be lock-free");
 
 } // namespace tabletfx::audio

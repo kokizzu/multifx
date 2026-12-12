@@ -999,6 +999,14 @@ const looperPlaybackLevelDb = document.querySelector("#looper-playback-level-db"
 const looperPlaybackLevelDbValue = document.querySelector(
   "#looper-playback-level-db-value",
 );
+const looperHighPassHz = document.querySelector("#looper-high-pass-hz");
+const looperHighPassHzValue = document.querySelector(
+  "#looper-high-pass-hz-value",
+);
+const looperLowPassHz = document.querySelector("#looper-low-pass-hz");
+const looperLowPassHzValue = document.querySelector(
+  "#looper-low-pass-hz-value",
+);
 const looperAutoRecord = document.querySelector("#looper-auto-record");
 const looperAutoRecordThreshold = document.querySelector(
   "#looper-auto-record-threshold-db",
@@ -7586,6 +7594,15 @@ function updatePhaseInvertControl() {
 function updateLooperOptions() {
   looperOverdubLevelValue.value = `${looperOverdubLevel.value}%`;
   looperPlaybackLevelDbValue.value = `${Number(looperPlaybackLevelDb.value).toFixed(1).replace(/\.0$/, "")} dB`;
+  const maximumLooperCutoffHz = Math.min(
+    20000,
+    0.45 * (audioContext?.sampleRate ?? 48000),
+  );
+  const formatLooperCutoff = (value) => Number(value) <= 0
+    ? "Off"
+    : `${Math.round(Math.min(Number(value), maximumLooperCutoffHz))} Hz`;
+  looperHighPassHzValue.value = formatLooperCutoff(looperHighPassHz.value);
+  looperLowPassHzValue.value = formatLooperCutoff(looperLowPassHz.value);
   looperCutKeepPercentValue.value = `${Number(looperCutKeepPercent.value)}%`;
   looperAutoRecordThreshold.parentElement.querySelector("output").value =
     `${Number(looperAutoRecordThreshold.value)} dBFS`;
@@ -7599,6 +7616,8 @@ function updateLooperOptions() {
       halfSpeed: looperHalfSpeed.checked,
       overdubLevel: Number(looperOverdubLevel.value) / 100,
       playbackLevelDb: Number(looperPlaybackLevelDb.value),
+      lowCutHz: Number(looperHighPassHz.value),
+      highCutHz: Number(looperLowPassHz.value),
       autoRecord: looperAutoRecord.checked,
       autoRecordThresholdDb: Number(looperAutoRecordThreshold.value),
       quantizationEnabled: looperQuantizeRecording.checked,
@@ -10994,6 +11013,8 @@ looperReverse.addEventListener("change", updateLooperOptions);
 looperHalfSpeed.addEventListener("change", updateLooperOptions);
 looperOverdubLevel.addEventListener("input", updateLooperOptions);
 looperPlaybackLevelDb.addEventListener("input", updateLooperOptions);
+looperHighPassHz.addEventListener("input", updateLooperOptions);
+looperLowPassHz.addEventListener("input", updateLooperOptions);
 looperAutoRecord.addEventListener("change", updateLooperOptions);
 looperAutoRecordThreshold.addEventListener("input", updateLooperOptions);
 looperQuantizeRecording.addEventListener("change", updateLooperOptions);
@@ -16878,6 +16899,8 @@ async function runPhraseLooperEditBrowserSmokeTest() {
     halfSpeed: looperHalfSpeed.checked,
     overdubLevel: looperOverdubLevel.value,
     playbackLevelDb: looperPlaybackLevelDb.value,
+    highPassHz: looperHighPassHz.value,
+    lowPassHz: looperLowPassHz.value,
     autoRecord: looperAutoRecord.checked,
     thresholdDb: looperAutoRecordThreshold.value,
     quantize: looperQuantizeRecording.checked,
@@ -16990,6 +17013,14 @@ async function runPhraseLooperEditBrowserSmokeTest() {
         looperPlaybackLevelDbValue.value !== "0 dB") {
       throw new Error("Phrase Looper Playback Level must expose −50…0 dB with a unity 0 dB project default.");
     }
+    if (looperHighPassHz.min !== "0" || looperHighPassHz.max !== "20000" ||
+        looperHighPassHz.step !== "100" || looperHighPassHz.defaultValue !== "0" ||
+        looperHighPassHzValue.value !== "Off" ||
+        looperLowPassHz.min !== "0" || looperLowPassHz.max !== "20000" ||
+        looperLowPassHz.step !== "100" || looperLowPassHz.defaultValue !== "0" ||
+        looperLowPassHzValue.value !== "Off") {
+      throw new Error("Phrase Looper project HP/LP controls must default Off and expose the documented project range.");
+    }
     if (looperReplaceFromPlayheadButton?.dataset.looperCommand !== "9" ||
         looperReplaceFromPlayheadButton.textContent.trim() !== "Replace from playhead") {
       throw new Error("Phrase Looper must expose a separate playhead replacement control.");
@@ -17000,6 +17031,8 @@ async function runPhraseLooperEditBrowserSmokeTest() {
     looperHalfSpeed.checked = false;
     looperOverdubLevel.value = "100";
     looperPlaybackLevelDb.value = "0";
+    looperHighPassHz.value = "0";
+    looperLowPassHz.value = "0";
     looperAutoRecord.checked = false;
     looperAutoRecordThreshold.value = "-36";
     looperQuantizeRecording.checked = false;
@@ -17357,6 +17390,41 @@ async function runPhraseLooperEditBrowserSmokeTest() {
       throw new Error(`Phrase Looper −20 dB Playback Level should yield about 0.1× RMS; observed ${playbackLevelRatio}.`);
     }
     await clickCommand(3, "stop attenuated playback");
+
+    looperPlaybackLevelDb.value = "0";
+    looperHighPassHz.value = "1200";
+    looperLowPassHz.value = "0";
+    updateLooperOptions();
+    if (looperHighPassHzValue.value !== "1200 Hz") {
+      throw new Error("Phrase Looper High Pass must display the selected cutoff.");
+    }
+    const highPassPlay = await clickCommand(1, "Play with High Pass");
+    if (!highPassPlay.accepted || highPassPlay.state !== 2) {
+      throw new Error("Phrase Looper did not start with High Pass enabled.");
+    }
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    const highPassOutputRms = readOutputRms();
+    if (!Number.isFinite(highPassOutputRms) || highPassOutputRms >= outputRms * 0.9) {
+      throw new Error(`Phrase Looper High Pass did not reduce loop-return RMS (${highPassOutputRms} vs ${outputRms}).`);
+    }
+    await clickCommand(3, "stop High Pass playback");
+
+    looperHighPassHz.value = "0";
+    looperLowPassHz.value = "100";
+    updateLooperOptions();
+    if (looperLowPassHzValue.value !== "100 Hz") {
+      throw new Error("Phrase Looper Low Pass must display the selected cutoff.");
+    }
+    const lowPassPlay = await clickCommand(1, "Play with Low Pass");
+    if (!lowPassPlay.accepted || lowPassPlay.state !== 2) {
+      throw new Error("Phrase Looper did not start with Low Pass enabled.");
+    }
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    const lowPassOutputRms = readOutputRms();
+    if (!Number.isFinite(lowPassOutputRms) || lowPassOutputRms >= outputRms * 0.85) {
+      throw new Error(`Phrase Looper Low Pass did not reduce loop-return RMS (${lowPassOutputRms} vs ${outputRms}).`);
+    }
+    await clickCommand(3, "stop Low Pass playback");
     const cleared = await clickCommand(6, "clear stored loop");
     if (!cleared.accepted || cleared.frames !== 0) {
       throw new Error("Phrase Looper test cleanup failed to clear its captured loop.");
@@ -17390,6 +17458,8 @@ async function runPhraseLooperEditBrowserSmokeTest() {
       playbackLevelUnityRms,
       playbackLevelAttenuatedRms,
       playbackLevelRatio: playbackLevelAttenuatedRms / playbackLevelUnityRms,
+      highPassOutputRms,
+      lowPassOutputRms,
     };
   } finally {
     stopSource(false);
@@ -17405,6 +17475,8 @@ async function runPhraseLooperEditBrowserSmokeTest() {
     looperHalfSpeed.checked = previousControls.halfSpeed;
     looperOverdubLevel.value = previousControls.overdubLevel;
     looperPlaybackLevelDb.value = previousControls.playbackLevelDb;
+    looperHighPassHz.value = previousControls.highPassHz;
+    looperLowPassHz.value = previousControls.lowPassHz;
     looperAutoRecord.checked = previousControls.autoRecord;
     looperAutoRecordThreshold.value = previousControls.thresholdDb;
     looperQuantizeRecording.checked = previousControls.quantize;

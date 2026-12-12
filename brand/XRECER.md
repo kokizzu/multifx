@@ -197,6 +197,41 @@ and cleared the loop. This verifies the project UI/processor path only; XR1
 hardware comparison, firmware-specific behavior, and algorithm parity remain
 open.
 
+### High Pass and Low Pass
+
+The exact-model XR1 User Manual V1.1.0 (dated November 2026) lists High Pass
+and Low Pass under Looper parameters. High Pass reduces frequencies below the
+selected frequency; Low Pass reduces frequencies above it. The manual does not
+publish cutoff ranges, defaults, filter slope/topology, signal placement, or
+model-specific firmware applicability. V1.1.0 is a manual revision, not
+evidence of installed firmware. [XR1 Looper manual](https://wiki.xrecer.com/docs/looper/index.html) ·
+[manual revision](https://wiki.xrecer.com/docs/intro/index.html)
+
+TabletFX maps those roles to project-authored controls on its existing Phrase
+Looper at picker ID 60. Both controls use 0–20,000 Hz, with 0 meaning Off and
+Off as the default; the active ceiling is the lesser of 20,000 Hz and 0.45 ×
+the configured sample rate. The browser sliders step in 100 Hz. The project
+uses one-pole high-pass and low-pass filters on the wet loop return during
+playback and overdub monitoring. The live input/dry path and samples written
+into the loop remain unchanged. These ranges, defaults, filter design, and
+placement are project choices, not XR1 settings or DSP parity.
+
+The two filters add 40 B to the prior Phrase Looper state: 3,072,264 B native
+stereo total at maximum capacity, including 3,072,000 B for the unchanged two
+sample buffers; the active browser/WASM effect reports 3,072,200 B. They add no
+sample buffer, fixed latency, or process allocation. `make -s test-phrase-looper`
+checks cutoff bounds, sample-rate clamping, response, and allocation-free
+processing. `make -s web-test-phrase-looper` passes with the existing prerecorded
+Guitar-TECHS DI fixture; its latest capture reports 0.068275 RMS at unity,
+0.011852 with High Pass, and 0.038620 with Low Pass. The Windows WASAPI
+processor route preallocates storage before audio starts and uses lock-free
+Record/Play/Stop commands. Five Linux-host 5,000-callback paired diagnostics
+give median p95 use of 0.076125% active versus 0.063000% Off of the 2.666667 ms
+callback budget (median +0.013125 percentage points); the observed p95
+increment range was +0.010125 to +0.042000 points, with scheduling variation.
+All five runs had zero deadline misses and allocations. This processor-path
+diagnostic is not physical Windows device timing. [Measured details](../LATENCY_AND_QUALITY.md)
+
 ### Half Time
 
 The official XR1 User Manual V1.1.0 Looper page says Half Time plays back and

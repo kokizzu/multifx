@@ -183,6 +183,10 @@ bool parse_wasapi_live_effect_id(std::string_view text,
         effect = WasapiLiveEffectId::prime_bbd_delay;
         return true;
     }
+    if (text == "phrase-looper") {
+        effect = WasapiLiveEffectId::phrase_looper;
+        return true;
+    }
     if (text == "formant-filter") {
         effect = WasapiLiveEffectId::formant_filter;
         return true;
@@ -272,6 +276,8 @@ std::string_view wasapi_live_effect_id(WasapiLiveEffectId effect) noexcept {
         return "poly-sustain";
     case WasapiLiveEffectId::prime_bbd_delay:
         return "prime-bbd-delay";
+    case WasapiLiveEffectId::phrase_looper:
+        return "phrase-looper";
     case WasapiLiveEffectId::formant_filter:
         return "formant-filter";
     case WasapiLiveEffectId::fractal_diatonic_harmonizer:
@@ -502,6 +508,36 @@ bool WasapiLiveEffectProcessor::configure_prime_bbd_delay(
     return true;
 }
 
+bool WasapiLiveEffectProcessor::configure_phrase_looper(
+    const WasapiPhraseLooperConfig& parameters) noexcept {
+    if (selected_effect_ != WasapiLiveEffectId::phrase_looper ||
+        ready_.load(std::memory_order_acquire) ||
+        !std::isfinite(parameters.high_pass_hz) ||
+        !std::isfinite(parameters.low_pass_hz) ||
+        parameters.high_pass_hz < 0.0F || parameters.high_pass_hz > 20000.0F ||
+        parameters.low_pass_hz < 0.0F || parameters.low_pass_hz > 20000.0F) {
+        return false;
+    }
+    phrase_looper_config_ = parameters;
+    return true;
+}
+
+bool WasapiLiveEffectProcessor::request_phrase_looper_command(
+    const WasapiPhraseLooperCommand command) noexcept {
+    if (selected_effect_ != WasapiLiveEffectId::phrase_looper ||
+        !ready_.load(std::memory_order_acquire) ||
+        (command != WasapiPhraseLooperCommand::record &&
+         command != WasapiPhraseLooperCommand::play &&
+         command != WasapiPhraseLooperCommand::stop)) {
+        return false;
+    }
+    std::uint8_t expected =
+        static_cast<std::uint8_t>(WasapiPhraseLooperCommand::none);
+    return phrase_looper_command_requested_.compare_exchange_strong(
+        expected, static_cast<std::uint8_t>(command),
+        std::memory_order_release, std::memory_order_relaxed);
+}
+
 bool WasapiLiveEffectProcessor::configure_formant_filter(
     const FormantFilterParameters& parameters) noexcept {
     if (selected_effect_ != WasapiLiveEffectId::formant_filter ||
@@ -710,6 +746,11 @@ std::size_t WasapiLiveEffectProcessor::prime_bbd_delay_memory_bytes()
     return prime_bbd_delay_ ? prime_bbd_delay_->memory_bytes() : 0U;
 }
 
+std::size_t WasapiLiveEffectProcessor::phrase_looper_memory_bytes()
+    const noexcept {
+    return phrase_looper_ ? phrase_looper_->memory_bytes() : 0U;
+}
+
 std::size_t WasapiLiveEffectProcessor::formant_filter_memory_bytes()
     const noexcept {
     return formant_filter_ ? formant_filter_->memory_bytes() : 0U;
@@ -789,6 +830,7 @@ bool WasapiLiveEffectProcessor::configure_runtime(
     std::unique_ptr<TesselatorDelay> prepared_tesselator_delay;
     std::unique_ptr<effects::PolySustain> prepared_poly_sustain;
     std::unique_ptr<PrimeBbdDelay> prepared_prime_bbd_delay;
+    std::unique_ptr<Looper> prepared_phrase_looper;
     std::unique_ptr<FormantFilter> prepared_formant_filter;
     std::unique_ptr<effects::FractalDiatonicHarmonizer>
         prepared_fractal_diatonic_harmonizer;
@@ -935,6 +977,15 @@ bool WasapiLiveEffectProcessor::configure_runtime(
         if (selected_effect_ == WasapiLiveEffectId::prime_bbd_delay) {
             prepared_prime_bbd_delay = std::make_unique<PrimeBbdDelay>(
                 sample_rate, prime_bbd_delay_config_);
+        }
+        if (selected_effect_ == WasapiLiveEffectId::phrase_looper) {
+            prepared_phrase_looper = std::make_unique<Looper>(
+                processing_channels);
+            prepared_phrase_looper->set_quantization_sample_rate(sample_rate);
+            prepared_phrase_looper->set_low_cut_hz(
+                phrase_looper_config_.high_pass_hz);
+            prepared_phrase_looper->set_high_cut_hz(
+                phrase_looper_config_.low_pass_hz);
         }
         if (selected_effect_ == WasapiLiveEffectId::formant_filter) {
             prepared_formant_filter = std::make_unique<FormantFilter>(
@@ -1086,6 +1137,10 @@ bool WasapiLiveEffectProcessor::configure_runtime(
         !chain_.add(*prepared_fractal_diatonic_harmonizer, true)) {
         return false;
     }
+    if (prepared_phrase_looper &&
+        !chain_.add(*prepared_phrase_looper, true)) {
+        return false;
+    }
     if (prepared_compressor && !chain_.add(*prepared_compressor, true)) {
         return false;
     }
@@ -1131,6 +1186,7 @@ bool WasapiLiveEffectProcessor::configure_runtime(
     tesselator_delay_ = std::move(prepared_tesselator_delay);
     poly_sustain_ = std::move(prepared_poly_sustain);
     prime_bbd_delay_ = std::move(prepared_prime_bbd_delay);
+    phrase_looper_ = std::move(prepared_phrase_looper);
     formant_filter_ = std::move(prepared_formant_filter);
     fractal_diatonic_harmonizer_ =
         std::move(prepared_fractal_diatonic_harmonizer);
@@ -1161,6 +1217,7 @@ bool WasapiLiveEffectProcessor::configure_runtime(
     prime_drum_outro_requested_.store(false, std::memory_order_relaxed);
     compressor_gain_reduction_db_.store(0.0F, std::memory_order_relaxed);
     standard_delay_tempo_request_bpm_.store(0.0F, std::memory_order_relaxed);
+    phrase_looper_command_requested_.store(0U, std::memory_order_relaxed);
     max_callback_frames_ = runtime.max_block_frames;
     input_channels_ = runtime.input_channels;
     output_channels_ = runtime.output_channels;
@@ -1273,6 +1330,26 @@ void WasapiLiveEffectProcessor::process(
                 return;
             }
             poly_sustain_enabled_applied_ = requested;
+        }
+    }
+    if (selected_effect_ == WasapiLiveEffectId::phrase_looper &&
+        phrase_looper_) {
+        const auto command = static_cast<WasapiPhraseLooperCommand>(
+            phrase_looper_command_requested_.exchange(
+                static_cast<std::uint8_t>(WasapiPhraseLooperCommand::none),
+                std::memory_order_acq_rel));
+        switch (command) {
+        case WasapiPhraseLooperCommand::record:
+            (void)phrase_looper_->record();
+            break;
+        case WasapiPhraseLooperCommand::play:
+            (void)phrase_looper_->play();
+            break;
+        case WasapiPhraseLooperCommand::stop:
+            phrase_looper_->stop();
+            break;
+        case WasapiPhraseLooperCommand::none:
+            break;
         }
     }
     if (drum_machine_selected && drum_machine_) {

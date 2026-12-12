@@ -217,6 +217,92 @@ void test_playback_level_range_and_loop_return_only() {
             "playback level processing must not allocate");
 }
 
+void test_project_phrase_looper_cut_filters() {
+    tabletfx::Looper defaults(1U);
+    require(defaults.low_cut_hz() == 0.0F &&
+                defaults.high_cut_hz() == 0.0F,
+            "Phrase Looper HP/LP must default Off");
+    const std::size_t memory_before = defaults.memory_bytes();
+    defaults.set_low_cut_hz(900.0F);
+    defaults.set_high_cut_hz(8000.0F);
+    require(defaults.low_cut_hz() == 900.0F &&
+                defaults.high_cut_hz() == 8000.0F,
+            "project-authored loop-return cutoffs must retain valid values");
+    require(defaults.memory_bytes() == memory_before,
+            "HP/LP controls must not add audio storage");
+
+    defaults.set_quantization_sample_rate(8000.0);
+    defaults.set_low_cut_hz(20000.0F);
+    defaults.set_high_cut_hz(20000.0F);
+    require(defaults.maximum_cutoff_hz() == 3600.0F &&
+                defaults.low_cut_hz() == 3600.0F &&
+                defaults.high_cut_hz() == 3600.0F,
+            "cutoffs must clamp below Nyquist at the active sample rate");
+    defaults.set_low_cut_hz(std::numeric_limits<float>::quiet_NaN());
+    defaults.set_high_cut_hz(-10.0F);
+    require(defaults.low_cut_hz() == 0.0F &&
+                defaults.high_cut_hz() == 0.0F,
+            "non-finite and below-Off cutoff values must select Off");
+
+    const auto playback_rms = [](const float frequency_hz,
+                                 const bool high_pass,
+                                 const bool low_pass) {
+        constexpr std::size_t kFrames = 8192U;
+        constexpr float kSampleRate = 48000.0F;
+        tabletfx::Looper looper(1U);
+        looper.set_quantization_sample_rate(kSampleRate);
+        std::vector<float> source(kFrames);
+        constexpr float kTwoPi = 6.2831853071795864769F;
+        for (std::size_t frame = 0U; frame < kFrames; ++frame) {
+            source[frame] = 0.5F * std::sin(
+                kTwoPi * frequency_hz * static_cast<float>(frame) /
+                kSampleRate);
+        }
+        record(looper, source, 1U);
+        if (high_pass) looper.set_low_cut_hz(1000.0F);
+        if (low_pass) looper.set_high_cut_hz(1000.0F);
+        require(looper.play(), "filtered test loop should start playback");
+        std::vector<float> output(kFrames, 0.0F);
+        looper.process(output, 1U);
+        double sum_squares = 0.0;
+        constexpr std::size_t kSettlingFrames = 2048U;
+        for (std::size_t frame = kSettlingFrames; frame < kFrames; ++frame) {
+            const double sample = output[frame];
+            sum_squares += sample * sample;
+        }
+        const std::size_t measured_frames = kFrames - kSettlingFrames;
+        return static_cast<float>(std::sqrt(
+            sum_squares / static_cast<double>(measured_frames)));
+    };
+
+    const float high_pass_low_frequency = playback_rms(80.0F, true, false);
+    const float high_pass_high_frequency = playback_rms(5000.0F, true, false);
+    require(high_pass_low_frequency < 0.12F &&
+                high_pass_high_frequency > 0.30F,
+            "High Pass must reduce low frequencies in the loop return");
+
+    const float low_pass_low_frequency = playback_rms(100.0F, false, true);
+    const float low_pass_high_frequency = playback_rms(6000.0F, false, true);
+    require(low_pass_low_frequency > 0.30F &&
+                low_pass_high_frequency < 0.20F,
+            "Low Pass must reduce high frequencies in the loop return");
+
+    tabletfx::Looper allocation_free(2U);
+    constexpr std::array<float, 8> stereo_source{
+        0.2F, -0.2F, 0.4F, -0.4F, 0.3F, -0.3F, 0.1F, -0.1F};
+    record(allocation_free, stereo_source, 2U);
+    allocation_free.set_low_cut_hz(120.0F);
+    allocation_free.set_high_cut_hz(8000.0F);
+    require(allocation_free.play(), "stereo filtered loop should start");
+    std::array<float, 128> block{};
+    allocation_count.store(0U, std::memory_order_relaxed);
+    count_allocations.store(true, std::memory_order_release);
+    allocation_free.process(block, 2U);
+    count_allocations.store(false, std::memory_order_release);
+    require(allocation_count.load(std::memory_order_relaxed) == 0U,
+            "Phrase Looper HP/LP processing must not allocate");
+}
+
 void test_play_once_forward_reverse_and_dry_passthrough() {
     constexpr std::array<float, 4> source{0.1F, 0.2F, 0.3F, 0.4F};
     constexpr std::array<float, 7> input{
@@ -1453,6 +1539,7 @@ int main() {
         test_stereo_isolation_and_dry_passthrough();
         test_reverse_and_half_speed_interpolation();
         test_playback_level_range_and_loop_return_only();
+        test_project_phrase_looper_cut_filters();
         test_play_once_forward_reverse_and_dry_passthrough();
         test_play_once_half_speed_and_callback_splits();
         test_play_once_process_does_not_allocate();

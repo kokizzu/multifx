@@ -40,7 +40,7 @@ void print_usage(const char* executable) {
                  "stereo-harmonic-tremolo|mice-distortion|"
                  "tone-master-tube-bias-tremolo|stadium-feedbacker|"
                  "barber-pole-phaser|xr1-wow-flutter|tesselator-delay|"
-                 "poly-sustain|prime-bbd-delay]"
+                 "poly-sustain|prime-bbd-delay|phrase-looper]"
                  " [--rhythm-tap-input-gain-db -24..12]"
                  " [--rhythm-tap-balance-percent -100..100]"
                  " [--mono-guitar-synth-arpeggiator on|off]"
@@ -57,6 +57,8 @@ void print_usage(const char* executable) {
                  " [--fractal-chromatic-input-gain-db -24..12]"
                  " [--fractal-chromatic-formant-correction on|off]"
                  " [--fractal-chromatic-formant-shift-semitones -12..12]"
+                 " [--phrase-looper-high-pass-hz 0..20000]"
+                 " [--phrase-looper-low-pass-hz 0..20000]"
                  " [--formant-filter-control-expression]"
                  " [--formant-filter-expression-position 0..1]"
                  " (startup software position only; no physical/MIDI input route)"
@@ -215,6 +217,7 @@ void print_usage(const char* executable) {
               << "Opens the default WASAPI capture/render endpoints in shared mode.\n"
               << "Default: peak-limiter (-1 dBFS ceiling, 80 ms release).\n"
               << "clean-boost is fixed at 0 dB and followed by the same safety limiter.\n"
+              << "phrase-looper reserves a four-second mono/stereo loop before audio starts; HP/LP cutoffs default Off. Press R to record, P to play, and S to stop. Loop content is volatile and not saved.\n"
               << "audio-driven-synth uses the default envelope filter/waveshaper, followed by the limiter.\n"
               << "prime-drum-machine adds the project-authored 120 BPM rhythm; "
                  "prime-drum-machine-count-in plays one bar before the pattern.\n"
@@ -409,6 +412,12 @@ int main(int argc, char** argv) {
     }
     if (!processor.configure_global_output_eq(options.output_eq)) {
         std::cerr << "Could not configure output EQ before WASAPI startup.\n";
+        return 1;
+    }
+    if (options.selected_effect ==
+            tabletfx::audio::WasapiLiveEffectId::phrase_looper &&
+        !processor.configure_phrase_looper(options.phrase_looper)) {
+        std::cerr << "Could not configure Phrase Looper before WASAPI startup.\n";
         return 1;
     }
     if (options.selected_effect ==
@@ -681,6 +690,8 @@ int main(int argc, char** argv) {
         tabletfx::audio::WasapiLiveEffectId::poly_sustain;
     const bool prime_bbd_delay_selected = options.selected_effect ==
         tabletfx::audio::WasapiLiveEffectId::prime_bbd_delay;
+    const bool phrase_looper_selected = options.selected_effect ==
+        tabletfx::audio::WasapiLiveEffectId::phrase_looper;
     if (prime_bbd_delay_selected) {
         const auto& delay = options.prime_bbd_delay;
         std::cout << ", mode="
@@ -729,6 +740,14 @@ int main(int argc, char** argv) {
                           : "off")
                   << ", formant-shift-semitones="
                   << options.fractal_chromatic_pitch.formant_shift_semitones;
+    }
+    if (options.selected_effect ==
+        tabletfx::audio::WasapiLiveEffectId::phrase_looper) {
+        std::cout << ", high-pass-hz=" << options.phrase_looper.high_pass_hz
+                  << ", low-pass-hz=" << options.phrase_looper.low_pass_hz
+                  << ", effect-state-bytes="
+                  << processor.phrase_looper_memory_bytes()
+                  << " (project-authored choices)";
     }
     if (options.selected_effect ==
         tabletfx::audio::WasapiLiveEffectId::five_band_parametric_eq) {
@@ -808,6 +827,9 @@ int main(int argc, char** argv) {
     bool rhythm_tap_delay_enabled = true;
     bool tesselator_space_pressed = false;
     bool poly_sustain_space_pressed = false;
+    bool phrase_record_key_pressed = false;
+    bool phrase_play_key_pressed = false;
+    bool phrase_stop_key_pressed = false;
     bool fill_pressed = false;
     bool next_pattern_pressed = false;
     bool ignore_next_pattern_release = false;
@@ -834,12 +856,41 @@ int main(int argc, char** argv) {
     if (prime_bbd_delay_selected) {
         std::cout << "Prime BBD Delay is active with project-authored settings; no live reconfiguration is supported.\n";
     }
+    if (phrase_looper_selected) {
+        std::cout << "Press R to record, P to play the stored loop, and S to stop.\n";
+    }
 
     TapTempoEstimator delay_tap_estimator;
     bool delay_tap_key_pressed = false;
 
     while (stop_requested == 0 && backend.running() &&
            !processor.callback_failed()) {
+        if (phrase_looper_selected) {
+            const bool record_pressed =
+                (GetAsyncKeyState('R') & 0x8000) != 0;
+            if (record_pressed && !phrase_record_key_pressed &&
+                processor.request_phrase_looper_command(
+                    tabletfx::audio::WasapiPhraseLooperCommand::record)) {
+                std::cout << "Phrase Looper: record command queued.\n";
+            }
+            phrase_record_key_pressed = record_pressed;
+            const bool play_pressed =
+                (GetAsyncKeyState('P') & 0x8000) != 0;
+            if (play_pressed && !phrase_play_key_pressed &&
+                processor.request_phrase_looper_command(
+                    tabletfx::audio::WasapiPhraseLooperCommand::play)) {
+                std::cout << "Phrase Looper: play command queued.\n";
+            }
+            phrase_play_key_pressed = play_pressed;
+            const bool stop_pressed =
+                (GetAsyncKeyState('S') & 0x8000) != 0;
+            if (stop_pressed && !phrase_stop_key_pressed &&
+                processor.request_phrase_looper_command(
+                    tabletfx::audio::WasapiPhraseLooperCommand::stop)) {
+                std::cout << "Phrase Looper: stop command queued.\n";
+            }
+            phrase_stop_key_pressed = stop_pressed;
+        }
         if (rhythm_tap_delay_selected) {
             const bool current_bypass_key_pressed =
                 (GetAsyncKeyState('B') & 0x8000) != 0;

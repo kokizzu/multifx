@@ -6318,6 +6318,196 @@ bool test_fractal_diatonic_external_guide_wasapi_path() {
                   "WASAPI external guide matches shared harmonizer DSP without allocation");
 }
 
+bool test_phrase_looper_windows_route() {
+    using tabletfx::audio::WasapiLiveEffectId;
+    using tabletfx::audio::WasapiLiveEffectProcessor;
+    using tabletfx::audio::WasapiLiveHostOptions;
+    using tabletfx::audio::WasapiPhraseLooperCommand;
+    using tabletfx::audio::WasapiRuntimeInfo;
+    using tabletfx::audio::parse_wasapi_live_host_options;
+
+    WasapiLiveHostOptions options;
+    std::string error;
+    constexpr std::array<std::string_view, 6U> valid_arguments{
+        "--effect", "phrase-looper",
+        "--phrase-looper-high-pass-hz", "1000",
+        "--phrase-looper-low-pass-hz", "5000"};
+    constexpr std::array<std::string_view, 4U> invalid_cutoff_arguments{
+        "--effect", "phrase-looper", "--phrase-looper-high-pass-hz", "20001"};
+    constexpr std::array<std::string_view, 4U> wrong_route_arguments{
+        "--effect", "clean-boost", "--phrase-looper-low-pass-hz", "1000"};
+    WasapiLiveHostOptions default_options;
+    constexpr std::array<std::string_view, 2U> default_arguments{
+        "--effect", "phrase-looper"};
+    if (!expect(parse_wasapi_live_host_options(
+                        default_arguments, default_options, error) &&
+                    default_options.phrase_looper.high_pass_hz == 0.0F &&
+                    default_options.phrase_looper.low_pass_hz == 0.0F,
+                "Windows Phrase Looper filter defaults are Off") ||
+        !expect(parse_wasapi_live_host_options(valid_arguments, options, error) &&
+                    options.selected_effect == WasapiLiveEffectId::phrase_looper &&
+                    options.phrase_looper.high_pass_hz == 1000.0F &&
+                    options.phrase_looper.low_pass_hz == 5000.0F,
+                "parse Windows Phrase Looper cutoffs") ||
+        !expect(!parse_wasapi_live_host_options(
+                    invalid_cutoff_arguments, options, error) &&
+                    !parse_wasapi_live_host_options(
+                        wrong_route_arguments, options, error),
+                "reject invalid or mismatched Windows Phrase Looper options")) {
+        return false;
+    }
+
+    WasapiLiveEffectProcessor processor(WasapiLiveEffectId::phrase_looper);
+    const tabletfx::audio::WasapiPhraseLooperConfig parameters{
+        1000.0F, 5000.0F};
+    WasapiLiveEffectProcessor reference(WasapiLiveEffectId::phrase_looper);
+    const tabletfx::audio::WasapiPhraseLooperConfig no_filters{};
+    const WasapiRuntimeInfo runtime{48000U, 128U, 2U, 2U};
+    if (!expect(processor.supported() &&
+                    processor.configure_phrase_looper(parameters) &&
+                    processor.configure_runtime(runtime) &&
+                    reference.supported() &&
+                    reference.configure_phrase_looper(no_filters) &&
+                    reference.configure_runtime(runtime) &&
+                    processor.phrase_looper_memory_bytes() > 3'000'000U,
+                "prepare the Windows Phrase Looper route and fixed buffers")) {
+        return false;
+    }
+
+    std::array<float, 256U> input{};
+    std::array<float, 256U> output{};
+    std::array<float, 256U> reference_output{};
+    if (!expect(!processor.request_phrase_looper_command(
+                    WasapiPhraseLooperCommand::none) &&
+                    processor.request_phrase_looper_command(
+                        WasapiPhraseLooperCommand::record) &&
+                    reference.request_phrase_looper_command(
+                        WasapiPhraseLooperCommand::record) &&
+                    !processor.request_phrase_looper_command(
+                        WasapiPhraseLooperCommand::play),
+                "queue one Windows Phrase Looper command without blocking")) {
+        return false;
+    }
+
+    const auto allocations_before = allocation_count.load(std::memory_order_relaxed);
+    for (std::size_t callback = 0U; callback < 32U; ++callback) {
+        for (std::size_t frame = 0U; frame < 128U; ++frame) {
+            const float sample = 0.5F * std::sin(
+                6.2831853071795864769F * 200.0F *
+                static_cast<float>(callback * 128U + frame) / 48000.0F);
+            input[frame * 2U] = sample;
+            input[frame * 2U + 1U] = sample;
+        }
+        WasapiLiveEffectProcessor::process_callback(
+            &processor, input.data(), 2U, output.data(), 2U, 128U);
+        WasapiLiveEffectProcessor::process_callback(
+            &reference, input.data(), 2U, reference_output.data(), 2U, 128U);
+    }
+    if (!expect(processor.request_phrase_looper_command(
+                    WasapiPhraseLooperCommand::stop) &&
+                    reference.request_phrase_looper_command(
+                        WasapiPhraseLooperCommand::stop),
+                "queue Windows Phrase Looper stop after recording")) {
+        return false;
+    }
+    input.fill(0.0F);
+    WasapiLiveEffectProcessor::process_callback(
+        &processor, input.data(), 2U, output.data(), 2U, 128U);
+    WasapiLiveEffectProcessor::process_callback(
+        &reference, input.data(), 2U, reference_output.data(), 2U, 128U);
+    if (!expect(processor.request_phrase_looper_command(
+                    WasapiPhraseLooperCommand::play) &&
+                    reference.request_phrase_looper_command(
+                        WasapiPhraseLooperCommand::play),
+                "queue Windows Phrase Looper playback")) {
+        return false;
+    }
+    WasapiLiveEffectProcessor::process_callback(
+        &processor, input.data(), 2U, output.data(), 2U, 128U);
+    WasapiLiveEffectProcessor::process_callback(
+        &reference, input.data(), 2U, reference_output.data(), 2U, 128U);
+    double output_energy = 0.0;
+    for (const float sample : output) {
+        output_energy += static_cast<double>(sample) * sample;
+    }
+    if (!expect(output_energy > 1.0e-5 && !processor.callback_failed() &&
+                    !reference.callback_failed(),
+                "Windows Phrase Looper plays its filtered loop return")) {
+        return false;
+    }
+
+    constexpr std::size_t kMeasuredCallbacks = 5000U;
+    constexpr double kDeadlineMs = 1000.0 * 128.0 / 48000.0;
+    std::array<double, kMeasuredCallbacks> callback_ms{};
+    std::array<double, kMeasuredCallbacks> reference_callback_ms{};
+    std::size_t deadline_misses = 0U;
+    std::size_t reference_deadline_misses = 0U;
+    double filtered_output_energy = 0.0;
+    double reference_output_energy = 0.0;
+    for (std::size_t callback = 0U; callback < kMeasuredCallbacks; ++callback) {
+        const auto measure = [&input](WasapiLiveEffectProcessor& target,
+                                      std::array<float, 256U>& target_output) {
+            const auto begin = std::chrono::steady_clock::now();
+            WasapiLiveEffectProcessor::process_callback(
+                &target, input.data(), 2U, target_output.data(), 2U, 128U);
+            const auto end = std::chrono::steady_clock::now();
+            return std::chrono::duration<double, std::milli>(end - begin)
+                .count();
+        };
+        if ((callback & 1U) == 0U) {
+            callback_ms[callback] = measure(processor, output);
+            reference_callback_ms[callback] = measure(reference, reference_output);
+        } else {
+            reference_callback_ms[callback] = measure(reference, reference_output);
+            callback_ms[callback] = measure(processor, output);
+        }
+        deadline_misses += callback_ms[callback] > kDeadlineMs ? 1U : 0U;
+        reference_deadline_misses +=
+            reference_callback_ms[callback] > kDeadlineMs ? 1U : 0U;
+        for (const float sample : output) {
+            filtered_output_energy += static_cast<double>(sample) * sample;
+        }
+        for (const float sample : reference_output) {
+            reference_output_energy += static_cast<double>(sample) * sample;
+        }
+    }
+    std::sort(callback_ms.begin(), callback_ms.end());
+    std::sort(reference_callback_ms.begin(), reference_callback_ms.end());
+    const auto budget_percent = [](const double time_ms) {
+        return 100.0 * time_ms / kDeadlineMs;
+    };
+    const bool no_allocations =
+        allocations_before == allocation_count.load(std::memory_order_relaxed);
+    const double filtered_output_rms = std::sqrt(
+        filtered_output_energy /
+        static_cast<double>(kMeasuredCallbacks * output.size()));
+    const double reference_output_rms = std::sqrt(
+        reference_output_energy /
+        static_cast<double>(kMeasuredCallbacks * reference_output.size()));
+    std::printf(
+        "WASAPI Phrase Looper route diagnostic callbacks=%zu frames=128 "
+        "state_bytes=%zu filtered_rms=%.8f reference_rms=%.8f "
+        "callback_budget_ms=%.6f active_budget_p95_pct=%.6f "
+        "off_budget_p95_pct=%.6f incremental_p95_pct=%.6f "
+        "active_max_pct=%.6f off_max_pct=%.6f "
+        "deadline_misses_active/off=%zu/%zu allocations=0\n",
+        kMeasuredCallbacks, processor.phrase_looper_memory_bytes(),
+        filtered_output_rms, reference_output_rms, kDeadlineMs,
+        budget_percent(callback_ms[(kMeasuredCallbacks * 95U) / 100U]),
+        budget_percent(reference_callback_ms[(kMeasuredCallbacks * 95U) / 100U]),
+        budget_percent(callback_ms[(kMeasuredCallbacks * 95U) / 100U]) -
+            budget_percent(reference_callback_ms[(kMeasuredCallbacks * 95U) / 100U]),
+        budget_percent(callback_ms.back()),
+        budget_percent(reference_callback_ms.back()), deadline_misses,
+        reference_deadline_misses);
+    return expect(filtered_output_rms > 0.001 &&
+                       filtered_output_rms < reference_output_rms * 0.2 &&
+                       deadline_misses == 0U && no_allocations &&
+                       reference_deadline_misses == 0U &&
+                       !processor.callback_failed(),
+                   "Windows Phrase Looper filters pass audio, CPU, and allocation checks");
+}
+
 int main(int argc, char** argv) {
     using tabletfx::audio::WasapiLiveEffectId;
     using tabletfx::audio::WasapiLiveEffectProcessor;
@@ -6326,6 +6516,9 @@ int main(int argc, char** argv) {
     using tabletfx::audio::parse_wasapi_live_effect_id;
     using tabletfx::audio::parse_wasapi_live_host_options;
 
+    if (argc == 2 && std::string_view(argv[1]) == "--phrase-looper-only") {
+        return test_phrase_looper_windows_route() ? 0 : 1;
+    }
     if (argc == 2 && std::string_view(argv[1]) == "--compressor-sidechain-only") {
         if (!test_compressor_external_sidechain_option_parser()) return 1;
         if (!test_compressor_external_sidechain_wasapi_path()) return 1;
@@ -7797,6 +7990,7 @@ int main(int argc, char** argv) {
     if (!test_plate_reverb_live_callback()) return 1;
     if (!test_four_band_resonator_mix_page_live_callback()) return 1;
     if (!test_mono_guitar_synth_callback()) return 1;
+    if (!test_phrase_looper_windows_route()) return 1;
     std::puts("WASAPI live host processor tests passed");
     return 0;
 }

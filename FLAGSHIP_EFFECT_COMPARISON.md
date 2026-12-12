@@ -455,6 +455,18 @@ The official product page and Download Center link the User Manual to the XRecer
 
 The official XR1 User Manual is revision V1.1.0 (November 2026), and its Effects List names algorithms and categories but does not publish per-algorithm parameter tables, numeric ranges/defaults, or model-specific behavior and performance. The Signal Chain page supplies shared control definitions only. Thus names such as Ducking Delay, ShimmerVerb, Whammy, or Japanese Dual Chorus are inventory leads, not implementation specifications. Existing generic effect coverage is not XR1-specific parity; no new DSP is justified from the names alone. The manual revision is not installed firmware, which remains unknown.
 
+The exact-model XR1 User Manual V1.1.0 (November 2026) also lists Phrase Looper
+High Pass and Low Pass, describing their frequency-reduction roles without
+numeric bounds/defaults, slope/topology, or placement. TabletFX adds
+project-authored Off-by-default one-pole cuts to the existing Phrase Looper at
+ID 60: each spans 0–20 kHz (effective cap 0.45 × sample rate), filtering only
+the wet loop return while leaving live dry input and stored audio untouched.
+They add 40 B to the prior core state, no sample buffer, fixed latency, or
+processing allocation. The native/browser and Windows processor-path tests and
+CPU measurements are recorded in `brand/XRECER.md` and
+`LATENCY_AND_QUALITY.md`; no XR1 defaults, topology, firmware, DSP, or sound
+parity is claimed. [XR1 Looper manual](https://wiki.xrecer.com/docs/looper/index.html)
+
 ## Line 6 Helix Stadium XL Dimension W control mapping (2026-11-27)
 
 Line 6's 1.4 release notes list Dimension W under Modulation and document Version C (1985 pedal) or D (1979 rack), Modes 1–4 plus 1+2/1+3/1+4/2+3/2+4/3+4, Mix, and Level. Higher single-mode numbers give more effect; paired modes give deeper modulation; Mix runs from 0% effect to 100% wet. The release notes publish no numeric Version/Mode/Level ranges or defaults. The current owner-manual landing page renders v1.4 Rev E / firmware 1.4.1; a separate v1.4 Rev D artifact could not be verified, so the 1.4 release notes are the control source used here. Later 1.4.1/1.4.2 notes list unrelated fixes and no Dimension W change. [Helix Stadium 1.4 release notes](https://kb.line6.com/helix-stadium-1-4-release-notes) · [current Stadium manual](https://manuals.line6.com/en/helix-stadium/live) · [current model list](https://line6.com/helix-stadium-models/)

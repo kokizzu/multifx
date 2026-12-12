@@ -1934,6 +1934,17 @@ The six-model comparison and unresolved source gaps are tracked in `FLAGSHIP_EFF
 
 The handoff-named `make comparison-plan` and `make comparison-verify` targets are not defined in this checkout. The affected comparison rows were reviewed directly and `make -s test-docs` passes.
 
+## XR1 Phrase Looper High Pass and Low Pass — 2026-12-12
+
+- [x] Recheck the exact-model XR1 User Manual V1.1.0 Looper page and intro revision: it names High Pass and Low Pass and describes which side of the selected frequency is reduced. Numeric bounds/defaults, filter slope/topology, placement, and installed firmware remain unknown.
+- [x] Add project-authored 0–20 kHz Off-by-default cutoffs to existing Phrase Looper ID 60. Use one-pole filters on the wet loop return during playback/overdub monitoring; keep live dry input and stored loop samples unchanged. No picker row or sample buffer is added.
+- [x] `make -s test-phrase-looper` passes native bounds, sample-rate cap, frequency-response, unchanged-storage, and zero-allocation checks.
+- [x] `make -s web-test-phrase-looper` passes HeadlessChrome 151 with the existing local prerecorded Guitar-TECHS DI and checks both cutoff controls. The first rerun exposed a time-gated Low Pass RMS threshold; lowering the test cutoff to 100 Hz made the capture regression pass (unity RMS 0.068275, High Pass 0.011852, Low Pass 0.038620).
+- [x] Five Windows processor-path diagnostics pass 5,000 paired active/Off callbacks each. Median p95 is 0.076125% active vs 0.063000% Off of a 2.666667 ms callback budget (+0.013125 percentage points); observed increments range +0.010125…+0.042000 points. Every run has zero deadline misses/allocations. These Linux-host processor measurements are not physical WASAPI timing.
+- [x] `make -s test-windows-host` passes both WASAPI CTests, including Phrase Looper parser validation, audible filtered playback, zero deadline misses, and zero allocations. `make -s windows-cross-build` links all 108 MinGW targets, including the live host and processor tests. The 3,072,264 B native state, 3,072,200 B WASM state, and five-run callback-budget analysis are in `LATENCY_AND_QUALITY.md`; physical Windows audio remains untested.
+- [ ] Synchronize the canonical XRecer record, flagship comparison, effects matrix, research state, and this checklist; run required documentation/research checks, commit, push, and verify upstream `main`.
+- [ ] Human listening, XR1 hardware comparison, installed firmware confirmation, physical Windows playback, and sustained Android/Linux/Windows device timing remain manual or unknown.
+
 ## Fractal FM9-family Multi-Delay Low/High Cut slopes — 2026-12-11
 
 - [x] Verify the November 2026 Blocks Guide, printed p. 65 / PDF p. 66: Multi-Delay EQ lists Low Cut, Low Cut Slope, High Cut, and High Cut Slope; slope range is 6–36 dB/octave and EQ affects the delay sound, not dry audio. Defaults are unpublished. Exact FM9 Mark II Turbo applicability and installed firmware remain unknown.

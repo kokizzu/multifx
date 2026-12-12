@@ -2289,6 +2289,7 @@ public:
 
     void configure_looper(bool reverse, bool half_speed, float overdub_level,
                           float playback_level_db,
+                          float low_cut_hz, float high_cut_hz,
                           bool auto_record_enabled,
                           float auto_record_threshold_db,
                           bool quantization_enabled, double quantization_bpm,
@@ -2299,6 +2300,8 @@ public:
         looper->set_half_speed(half_speed);
         looper->set_overdub_level(overdub_level);
         looper->set_playback_level_db(playback_level_db);
+        looper->set_low_cut_hz(low_cut_hz);
+        looper->set_high_cut_hz(high_cut_hz);
         looper->set_auto_record_enabled(auto_record_enabled);
         looper->set_auto_record_threshold_db(auto_record_threshold_db);
         looper->set_quantization_sample_rate(quantization_sample_rate_hz);
@@ -9367,6 +9370,7 @@ TABLETFX_WASM_EXPORT std::uint32_t tf_chain_looper_cut(
 TABLETFX_WASM_EXPORT void tf_chain_set_looper_options(
     void* opaque, std::uint32_t reverse, std::uint32_t half_speed,
     float overdub_level, float playback_level_db,
+    float low_cut_hz, float high_cut_hz,
     std::uint32_t auto_record_enabled,
     float auto_record_threshold_db, std::uint32_t quantization_enabled,
     double quantization_bpm, std::uint32_t quantization_subdivision,
@@ -9375,6 +9379,8 @@ TABLETFX_WASM_EXPORT void tf_chain_set_looper_options(
         as_chain(opaque)->configure_looper(reverse != 0U, half_speed != 0U,
                                            overdub_level,
                                            playback_level_db,
+                                           low_cut_hz,
+                                           high_cut_hz,
                                            auto_record_enabled != 0U,
                                            auto_record_threshold_db,
                                            quantization_enabled != 0U,

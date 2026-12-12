@@ -302,6 +302,7 @@ bool parse_wasapi_live_host_options(
     bool tesselator_delay_option_seen = false;
     bool poly_sustain_option_seen = false;
     bool prime_bbd_delay_option_seen = false;
+    bool phrase_looper_option_seen = false;
     bool pitch_sequence_option_seen = false;
     bool formant_filter_option_seen = false;
     bool compressor_sidechain_option_seen = false;
@@ -318,6 +319,26 @@ bool parse_wasapi_live_host_options(
                 error = "--effect requires a supported effect ID";
                 return false;
             }
+            continue;
+        }
+        if (option == "--phrase-looper-high-pass-hz" ||
+            option == "--phrase-looper-low-pass-hz") {
+            if (argument >= arguments.size()) {
+                error = std::string(option) + " requires a value in 0..20000 Hz";
+                return false;
+            }
+            float value = 0.0F;
+            if (!parse_float(arguments[argument++], value) ||
+                value < 0.0F || value > 20000.0F) {
+                error = std::string(option) + " must be in 0..20000 Hz";
+                return false;
+            }
+            if (option == "--phrase-looper-high-pass-hz") {
+                parsed.phrase_looper.high_pass_hz = value;
+            } else {
+                parsed.phrase_looper.low_pass_hz = value;
+            }
+            phrase_looper_option_seen = true;
             continue;
         }
         if (option == "--compressor-sidechain-source") {
@@ -2443,6 +2464,11 @@ bool parse_wasapi_live_host_options(
     if (prime_bbd_delay_option_seen &&
         parsed.selected_effect != WasapiLiveEffectId::prime_bbd_delay) {
         error = "Prime BBD Delay controls require --effect prime-bbd-delay";
+        return false;
+    }
+    if (phrase_looper_option_seen &&
+        parsed.selected_effect != WasapiLiveEffectId::phrase_looper) {
+        error = "Phrase Looper cutoff options require --effect phrase-looper";
         return false;
     }
     if (formant_filter_option_seen &&

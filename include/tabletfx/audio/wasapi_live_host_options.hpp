@@ -40,6 +40,7 @@ struct WasapiLiveHostOptions {
     TesselatorParameters tesselator_delay{};
     effects::PolySustainParameters poly_sustain{};
     PrimeBbdDelayParameters prime_bbd_delay{};
+    WasapiPhraseLooperConfig phrase_looper{};
     effects::PitchSequenceParameters pitch_sequence{};
     FormantFilterParameters formant_filter{};
     bool compressor_external_sidechain = false;

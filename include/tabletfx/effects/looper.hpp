@@ -5,6 +5,7 @@
 #include "tabletfx/effect.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -92,6 +93,7 @@ public:
     static constexpr float kMinimumPlaybackLevelDb = -50.0F;
     static constexpr float kMaximumPlaybackLevelDb = 0.0F;
     static constexpr float kDefaultPlaybackLevelDb = 0.0F;
+    static constexpr float kMaximumCutoffHz = 20000.0F;
     static constexpr float kDefaultAutoRecordThresholdDb = -36.0F;
     static constexpr float kMinimumAutoRecordThresholdDb = -90.0F;
     static constexpr float kMaximumAutoRecordThresholdDb = 0.0F;
@@ -133,6 +135,13 @@ public:
     [[nodiscard]] float playback_level_db() const noexcept {
         return playback_level_db_;
     }
+    [[nodiscard]] float low_cut_hz() const noexcept { return low_cut_hz_; }
+    [[nodiscard]] float high_cut_hz() const noexcept { return high_cut_hz_; }
+    [[nodiscard]] float maximum_cutoff_hz() const noexcept {
+        return std::min(kMaximumCutoffHz,
+                        0.45F * static_cast<float>(
+                                    quantizer_.sample_rate_hz()));
+    }
     [[nodiscard]] bool auto_record_enabled() const noexcept {
         return auto_record_enabled_;
     }
@@ -163,7 +172,14 @@ public:
         pending_record_stop_play_once_ = false;
     }
     void set_quantization_sample_rate(double sample_rate_hz) noexcept {
+        const std::uint32_t previous_sample_rate =
+            quantizer_.sample_rate_hz();
         quantizer_.set_sample_rate(sample_rate_hz);
+        if (quantizer_.sample_rate_hz() == previous_sample_rate) return;
+        low_cut_hz_ = std::min(low_cut_hz_, maximum_cutoff_hz());
+        high_cut_hz_ = std::min(high_cut_hz_, maximum_cutoff_hz());
+        update_cutoff_coefficients();
+        reset_cutoff_state();
     }
     void set_quantization_bpm(double bpm) noexcept {
         quantizer_.set_bpm(bpm);
@@ -276,6 +292,7 @@ public:
             return false;
         }
         snapshot_for_edit();
+        reset_cutoff_state();
         record_position_ = 0U;
         playback_position_ = 0.0;
         one_shot_ = false;
@@ -439,6 +456,7 @@ public:
         stop_overdub_at_boundary_ = false;
         undo_available_ = false;
         redo_available_ = false;
+        reset_cutoff_state();
     }
 
     void set_reverse(bool enabled) noexcept { reverse_ = enabled; }
@@ -455,6 +473,22 @@ public:
                                               kMaximumPlaybackLevelDb)
                                  : kDefaultPlaybackLevelDb;
         playback_gain_ = std::pow(10.0F, playback_level_db_ / 20.0F);
+    }
+    // Project-authored loop-return filters. Zero disables each filter;
+    // source documentation does not publish frequency ranges or defaults.
+    void set_low_cut_hz(float frequency_hz) noexcept {
+        const float bounded = bounded_cutoff(frequency_hz);
+        if (low_cut_hz_ == bounded) return;
+        low_cut_hz_ = bounded;
+        update_cutoff_coefficients();
+        reset_cutoff_state();
+    }
+    void set_high_cut_hz(float frequency_hz) noexcept {
+        const float bounded = bounded_cutoff(frequency_hz);
+        if (high_cut_hz_ == bounded) return;
+        high_cut_hz_ = bounded;
+        update_cutoff_coefficients();
+        reset_cutoff_state();
     }
     void set_auto_record_enabled(bool enabled) noexcept {
         if (auto_record_enabled_ != enabled) {
@@ -588,11 +622,13 @@ private:
         half_speed_record_phase_ = false;
         one_shot_ = false;
         short_cut_capture_frames_ = 0U;
+        reset_cutoff_state();
     }
 
     [[nodiscard]] bool start_playback(bool one_shot) noexcept {
         if (loop_frames_ == 0U || state_ == LooperState::Recording ||
             state_ == LooperState::ShortCutRecording) return false;
+        reset_cutoff_state();
         playback_position_ = reverse_
                                  ? static_cast<double>(loop_frames_ - 1U)
                                  : 0.0;
@@ -713,7 +749,8 @@ private:
                     const float old_loop = active_buffer_[destination + channel];
                     active_buffer_[destination + channel] = bounded_sample(
                         old_loop + input * overdub_level_);
-                    interleaved[index] = input + old_loop * playback_gain_;
+                    interleaved[index] = input +
+                        filter_loop_return(old_loop, channel) * playback_gain_;
                 }
                 ++record_position_;
                 if (record_position_ == loop_frames_) {
@@ -741,6 +778,54 @@ private:
     [[nodiscard]] static float bounded_sample(float sample) noexcept {
         if (!std::isfinite(sample)) return 0.0F;
         return std::clamp(sample, -kSafetyCeiling, kSafetyCeiling);
+    }
+
+    [[nodiscard]] float bounded_cutoff(float frequency_hz) const noexcept {
+        if (!std::isfinite(frequency_hz) || frequency_hz <= 0.0F) return 0.0F;
+        return std::min(frequency_hz, maximum_cutoff_hz());
+    }
+
+    void update_cutoff_coefficients() noexcept {
+        const float sample_rate =
+            static_cast<float>(quantizer_.sample_rate_hz());
+        if (low_cut_hz_ > 0.0F) {
+            const float ratio = 6.2831853071795864769F * low_cut_hz_ /
+                               sample_rate;
+            high_pass_coefficient_ = 1.0F / (1.0F + ratio);
+        } else {
+            high_pass_coefficient_ = 1.0F;
+        }
+        if (high_cut_hz_ > 0.0F) {
+            const float ratio = 6.2831853071795864769F * high_cut_hz_ /
+                               sample_rate;
+            low_pass_coefficient_ = 1.0F - std::exp(-ratio);
+        } else {
+            low_pass_coefficient_ = 1.0F;
+        }
+    }
+
+    void reset_cutoff_state() noexcept {
+        high_pass_previous_input_.fill(0.0F);
+        high_pass_previous_output_.fill(0.0F);
+        low_pass_output_.fill(0.0F);
+    }
+
+    [[nodiscard]] float filter_loop_return(float sample,
+                                           std::size_t channel) noexcept {
+        if (low_cut_hz_ > 0.0F) {
+            const float output = high_pass_coefficient_ *
+                (high_pass_previous_output_[channel] + sample -
+                 high_pass_previous_input_[channel]);
+            high_pass_previous_input_[channel] = sample;
+            high_pass_previous_output_[channel] = output;
+            sample = output;
+        }
+        if (high_cut_hz_ > 0.0F) {
+            low_pass_output_[channel] += low_pass_coefficient_ *
+                (sample - low_pass_output_[channel]);
+            sample = low_pass_output_[channel];
+        }
+        return sample;
     }
 
     void snapshot_for_edit() noexcept {
@@ -857,8 +942,9 @@ private:
             const float input = std::isfinite(interleaved[index])
                                     ? interleaved[index]
                                     : 0.0F;
-            interleaved[index] =
-                input + loop_sample(frame, channel) * playback_gain_;
+            interleaved[index] = input +
+                filter_loop_return(loop_sample(frame, channel), channel) *
+                    playback_gain_;
         }
 
         const double step = half_speed_ ? 0.5 : 1.0;
@@ -897,6 +983,13 @@ private:
     float overdub_level_ = 1.0F;
     float playback_level_db_ = kDefaultPlaybackLevelDb;
     float playback_gain_ = 1.0F;
+    float low_cut_hz_ = 0.0F;
+    float high_cut_hz_ = 0.0F;
+    float high_pass_coefficient_ = 1.0F;
+    float low_pass_coefficient_ = 1.0F;
+    std::array<float, kMaximumChannels> high_pass_previous_input_{};
+    std::array<float, kMaximumChannels> high_pass_previous_output_{};
+    std::array<float, kMaximumChannels> low_pass_output_{};
     float auto_record_threshold_db_ = kDefaultAutoRecordThresholdDb;
     float auto_record_threshold_amplitude_ =
         std::pow(10.0F, kDefaultAutoRecordThresholdDb / 20.0F);

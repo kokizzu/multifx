@@ -3840,6 +3840,47 @@ The first run includes host scheduling outliers, including one deadline miss in 
 
 The HeadlessChrome 151 / WASM browser test used the existing local prerecorded Guitar-TECHS DI, then replayed the captured phrase through the same picker path with silent live input. The latest −20 dB capture measured 0.0062768 RMS versus 0.0674190 at unity (ratio 0.09310; expected approximately 0.1, with capture-window variation). Native coverage verifies exact sample scaling, −50…0 dB clamping, non-finite input handling, overdub-monitoring separation, preserved stored overdub audio, and zero process allocations. The browser reports 3,072,160 B effect memory, +8 B from the prior state. The 102-target Windows MinGW build and WASAPI live-host processor regression pass; they do not constitute physical Windows device playback or XR1 hardware verification. No XR1 defaults, control law, DSP, sound, or firmware parity is claimed.
 
+## XR1 Phrase Looper High Pass and Low Pass — 2026-12-12
+
+The XR1 User Manual V1.1.0 (November 2026) Looper page names High Pass and
+Low Pass and says each reduces frequencies on one side of its selected
+frequency. It does not publish numerical bounds/defaults, filter slope or
+topology, or signal placement; the manual date does not establish installed
+firmware. TabletFX adds project-authored 0–20,000 Hz cuts to existing Phrase
+Looper ID 60, default Off, with an effective maximum of min(20,000 Hz, 0.45 ×
+sample rate). Its one-pole filters affect only the wet loop return during
+playback and overdub monitoring. Live input and stored loop samples are
+unchanged. The browser slider step is 100 Hz. The controls add no fixed latency,
+loop buffer, or `process()` allocation.
+
+At maximum stereo capacity the two existing sample buffers account for
+3,072,000 B; total native looper state is 3,072,264 B (+40 B from the prior
+Playback-Level state). Active browser/WASM effect memory is 3,072,200 B (+40 B).
+Native tests check Off defaults, valid and invalid cutoffs, the 0.45 × sample
+rate cap, high/low frequency response, unchanged sample storage, and zero
+processing allocations. HeadlessChrome 151 used the existing local prerecorded
+Guitar-TECHS DI through Play at 48 kHz stereo: the latest unity loop-return RMS
+was 0.0682748, High Pass at 1,200 Hz produced 0.0118517, and Low Pass at 100 Hz
+produced 0.0386199. Browser capture-window timing varies, so these values show
+the controls reach the playback route rather than defining a transfer curve or
+listening-quality score. Active WASM looper memory was 3,072,200 B.
+
+The Windows host exposes startup options `--phrase-looper-high-pass-hz` and
+`--phrase-looper-low-pass-hz` (0 means Off), prepares the fixed loop buffers
+before stream start, and queues Record/Play/Stop via a lock-free byte atomic.
+On a Linux test host, five 5,000-callback paired processor-route runs used
+48 kHz stereo and 128 frames per callback (2.666667 ms deadline). Median p95
+callback time was 0.076125% of budget with both cuts active (1,000 Hz HP and
+5,000 Hz LP) and 0.063000% with both Off, a median paired p95 difference of
+0.013125 percentage points (about 0.35 μs per callback budget). Across the five
+runs, active p95 ranged 0.056625–0.238875%, Off p95 0.046500–0.196875%, and
+paired p95 differences +0.010125…+0.042000 points; the first high observation
+and run-to-run spread show host timing variation. All runs had zero deadline
+misses and callback allocations. These processor timings do not measure the
+physical WASAPI endpoint, whole-chain CPU, target-device load, or XRecer's DSP.
+`make -s test-windows-host` and the 108-target MinGW build pass; physical Windows
+playback remains manual.
+
 ## Fractal Multi-Delay Low/High Cut slopes — 2026-12-11
 
 The project-authored slope controls are on the existing Multi-Delay at Delay picker ID 72. Native and WASM defaults are 6 dB/octave on both cut filters; this follows the Fractal Blocks Guide's documented 6–36 dB/octave range while preserving the previous one-pole response exactly. Settings step by 6 dB/octave through 36. The source publishes no defaults. Both filters affect only the wet delay path. The project uses fixed, precomputed Butterworth cascade sections for steeper settings, with no heap use or coefficient calculations in `process()`. It adds no delay storage or fixed path latency and allocates nothing while processing.

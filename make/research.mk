@@ -136,6 +136,13 @@ plan-xr1-playback-level-checkpoint:
 apply-xr1-playback-level-checkpoint:
 	$(PYTHON) scripts/record_xr1_playback_level_checkpoint.py apply
 
+.PHONY: plan-xr1-looper-cut-filters-checkpoint apply-xr1-looper-cut-filters-checkpoint
+plan-xr1-looper-cut-filters-checkpoint:
+	$(PYTHON) scripts/record_xr1_looper_cut_filters_checkpoint.py plan
+
+apply-xr1-looper-cut-filters-checkpoint:
+	$(PYTHON) scripts/record_xr1_looper_cut_filters_checkpoint.py apply
+
 .PHONY: plan-xr1-wow-flutter-wasapi-checkpoint apply-xr1-wow-flutter-wasapi-checkpoint
 plan-xr1-wow-flutter-wasapi-checkpoint:
 	$(PYTHON) scripts/record_xr1_wow_flutter_wasapi_checkpoint.py plan
