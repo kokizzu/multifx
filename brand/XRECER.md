@@ -292,6 +292,43 @@ effect memory is 3,072,160 B, up 8 B from the prior build; it adds no sample
 buffer, callback allocation, or fixed latency. The isolated desktop timing
 and its limitations are recorded in [LATENCY_AND_QUALITY.md](../LATENCY_AND_QUALITY.md).
 
+### Double while playing and Cut at Playhead
+
+The official [XR1 User Manual V1.1.0 Looper page](https://wiki.xrecer.com/docs/looper/index.html)
+(manual dated November 2026; checked 2026-12-13) says Doubler can be tapped
+during playback to double the loop and extend playback. After doubling, Cut
+deletes audio after a selected point so the result need not be an exact multiple
+of the original loop. The manual does not specify the Cut gesture, how its point
+is selected, transport behavior after cutting, the control's applicability to
+Simple Looper, or installed-firmware applicability. V1.1.0 is a manual revision,
+not installed-firmware evidence.
+
+TabletFX adds project-authored Double-while-playing to the existing Phrase
+Looper ID 60. During forward, full-speed cyclic playback, the second copy is
+written into the existing preallocated history buffer at no more than 1,024
+interleaved samples per audio callback. Playback audio and cursor continue while
+the copy is pending; completion extends the loop and leaves it undoable. Empty,
+reverse, half-speed, one-shot, split-clip, busy, and over-capacity states reject
+the operation. The separate **Cut at Playhead** action retains the samples
+before the current forward playback cursor and stops transport; it does not
+record a replacement suffix. This interaction is a project choice and does not
+claim the XR1's unspecified Cut gesture or transport behavior.
+
+The operation reuses both loop buffers and adds no sample storage, runtime
+allocation, or fixed algorithmic latency. At maximum stereo capacity the native
+state is 3,072,312 B (+24 B over the previous build), and the active browser/WASM
+effect reports 3,072,232 B (+16 B). Native, browser/WASM with prerecorded
+Guitar-TECHS DI, portable WASAPI processor, and MinGW cross-build checks pass.
+The latest AMD Ryzen 9 5950X Release diagnostic at 48 kHz stereo / 128 frames
+(2.666667 ms budget) copied a maximum 96,000-frame loop in 375 callbacks at
+1,024 samples per callback. Playback Double used 0.100500% p95 of the callback
+budget versus 0.074625% baseline (+0.025875 percentage points); it had zero
+deadline misses and zero allocations. HeadlessChrome 151 doubled 65,536 recorded
+frames to 131,072 while remaining audible, then verified an audible 4,096-frame
+Cut-at-Playhead prefix and undo/redo. These desktop/browser results do not prove
+physical device timing or glitch-free operation. See
+[measured details](../LATENCY_AND_QUALITY.md).
+
 ### Wow Flutter
 
 The [XR1 User Manual V1.1.0 effect list](https://wiki.xrecer.com/docs/effect-list/index.html),

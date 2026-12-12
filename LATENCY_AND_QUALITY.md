@@ -4859,3 +4859,54 @@ figures are coarse and do not establish deadline margin or glitch-free physical
 playback. `transientBufferBytes` counts the WAV and explicit scratch payload only;
 WebAssembly linear-memory high-water growth/retention after `_free` was not measured.
 Physical listening and Android/Linux/Windows target-device timing remain manual.
+
+## XR1-inspired Phrase Looper playback Double and Cut at Playhead — 2026-12-13
+
+The official [XR1 User Manual V1.1.0 Looper page](https://wiki.xrecer.com/docs/looper/index.html) (revision dated
+November 2026) documents Doubler during playback and says it extends the
+playback time. After doubling, Cut deletes audio after a selected point. It does
+not define the Cut gesture, point-selection method, resulting transport state,
+applicability to Simple Looper, or installed firmware. The project's separate
+**Cut at Playhead** operation keeps the prefix up to the current playback cursor
+and stops; this is a project-authored interaction, not an XR1 parity claim.
+
+Project Double during forward, full-speed cyclic playback copies the original
+loop into the already allocated history buffer in bounded chunks of at most
+1,024 interleaved samples per `process()` call. Playback continues during the
+copy. Completion swaps the buffers, extends the logical loop length, and keeps
+the original undoable. The project rejects unsupported reverse, half-speed,
+one-shot, split-clip, busy, empty, and over-capacity states. Cut-at-Playhead
+retains samples in place; both actions add no sample storage or fixed
+algorithmic latency. The new operation/status fields add 24 B to the native
+maximum-capacity stereo object (3,072,312 B total) and 16 B to active browser/WASM
+state (3,072,232 B). The copy adds no runtime allocation or memory growth.
+
+`make -s test-phrase-looper` passes boundary, playback-continuity, output-sample,
+undo/redo, zero-allocation, and fixed-memory checks. On an AMD Ryzen 9 5950X
+Release build at 48 kHz stereo / 128 frames (2.666667 ms callback budget), the
+maximum 96,000-frame loop creates a 192,000-frame result by copying 384,000
+samples over 375 callbacks. The latest isolated run measured baseline/Double
+p50/p95/p99/p99.9/max at 0.001125/0.074625/0.089250/0.114000/0.114000% and
+0.085125/0.100500/0.113250/0.753038/0.753038% of the callback budget; p95
+increment was 0.025875 percentage points, with zero misses and allocations.
+These are single-host process timings, not target-device guarantees.
+
+`make -s web-test-phrase-looper` passes in HeadlessChrome 151 using the local
+prerecorded Guitar-TECHS DI. It records 65,536 frames, doubles to 131,072 while
+reporting pending work and audible output (RMS 0.03012); the browser command
+completed in 678.395 ms. Cut at Playhead retained 4,096 frames with audible
+output (RMS 0.06510), and undo/redo passed. The reported active WASM looper
+memory was 3,072,232 B. Browser elapsed time is command-test wall time and does
+not measure callback cost or physical audio latency.
+
+`make -s test-windows-phrase-looper` passes portable WASAPI command routing,
+playback preservation, exact duplicated samples, Cut prefix, and zero callback
+allocations. `make -s windows-cross-build` passes, including the Windows live
+host. The focused WASAPI processor test does not separately time the new copy
+command; the native core benchmark above measures the shared bounded copy path.
+Physical Windows endpoint playback, listening, installed XR1 firmware, and
+sustained Android/Linux/Windows target-device timing remain manual. The latest
+full `make -s test` run passed 179/180 CTests; an existing unrelated Poly Sustain
+deadline benchmark recorded one miss under shared-host load. A subsequent
+isolated `make -s test-windows-host` passed all 7/7 tests, including that
+benchmark. No source change was made to that unrelated timing test.

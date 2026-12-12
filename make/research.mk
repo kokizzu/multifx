@@ -209,6 +209,19 @@ apply-xr1-phrase-looper-base-import-checkpoint:
 verify-xr1-phrase-looper-base-import-checkpoint:
 	$(PYTHON) scripts/record_xr1_phrase_looper_base_import_checkpoint.py verify
 
+.PHONY: plan-xr1-phrase-looper-double-cut apply-xr1-phrase-looper-double-cut verify-xr1-phrase-looper-double-cut test-xr1-phrase-looper-double-cut
+plan-xr1-phrase-looper-double-cut:
+	$(PYTHON) scripts/record_xr1_phrase_looper_double_cut_checkpoint.py plan
+
+apply-xr1-phrase-looper-double-cut:
+	$(PYTHON) scripts/record_xr1_phrase_looper_double_cut_checkpoint.py apply
+
+verify-xr1-phrase-looper-double-cut:
+	$(PYTHON) scripts/record_xr1_phrase_looper_double_cut_checkpoint.py verify
+
+test-xr1-phrase-looper-double-cut:
+	$(PYTHON) scripts/test_xr1_phrase_looper_double_cut_checkpoint.py
+
 .PHONY: plan-xr1-wow-flutter-wasapi-checkpoint apply-xr1-wow-flutter-wasapi-checkpoint
 plan-xr1-wow-flutter-wasapi-checkpoint:
 	$(PYTHON) scripts/record_xr1_wow_flutter_wasapi_checkpoint.py plan

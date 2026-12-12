@@ -4,31 +4,32 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "78073f0a6abc0bbe8b0d27855567ac66c7741e06",
+  "previous_checkpoint_commit": "06534c414c91bee179237fc4f5b980fd2e3f32f3",
   "latest_audit": {
-    "name": "XRecer XR1 Loop Files — bounded browser base-slot import",
+    "name": "XRecer XR1 Phrase Looper Double while playing and Cut at Playhead",
     "date": "2026-12-13",
-    "device": "XRecer XR1; installed firmware and actual Loop File encoding/channel layout unknown.",
-    "feature": "Bounded browser base WAV-slot import for existing Phrase Looper ID 60; no new DSP effect, picker row, or active-model-count change.",
+    "device": "XRecer XR1, User Manual V1.1.0 dated November 2026; installed firmware and Simple Looper applicability unknown.",
+    "feature": "Project-authored playback Double and Cut at Playhead on existing Phrase Looper ID 60; no new picker row or active model-count change.",
     "category": "Loop & performance",
     "picker_index": 60,
     "display_number": 61,
-    "documented_controls": "The exact-model XR1 User Manual V1.1.0 Looper page describes up to eight saved Loop Files and adding a saved file to a LOOP path. The Signal Chain page says several saved files can be layered. The official FAQ says one Looper or Simple Looper block per preset and up to four minutes per loop. The manual/FAQ do not specify Loop File format, channel layout, or stereo duration. V1.1.0 is a manual revision, not evidence of installed firmware.",
-    "project_controls": "Eight project-authored IEEE float32 WAV slots remain mono/stereo, 8–192 kHz, 1–192,000 frames, with exact processor-rate/channel matching and no resampling. The stopped Phrase Looper can stage up to four distinct saved-file layers alongside one optional recorded/base loop. Layers restart at frame zero on ordinary Play, wrap independently, and use 1/sqrt(N) layer normalization. Native/Windows files are prepared before playback; browser transfers at most 1,024 samples per AudioWorklet callback. This does not claim XR1 file compatibility, preset linkage, or its four-minute capacity. Browser base Load Slot also transfers the original WAV without a second decoded sample-data buffer and writes at most 1,024 samples per AudioWorklet callback. Its maximum stereo import spans 375 callbacks and uses 3,072,044 B of transferred WAV plus WASM scratch payload.",
-    "status": "Implementation commit 78073f0a6abc0bbe8b0d27855567ac66c7741e06 is published on upstream origin/main and verified at zero ahead/behind. Native and HeadlessChrome/WASM local-guitar tests pass; browser import copies at most 1,024 samples per callback, blocks Play while pending, and retains fixed Phrase Looper memory. Documentation/research checks are recorded in this checkpoint; the 1 ms timer fallback remains too coarse to prove physical glitch-free behavior.",
+    "documented_controls": "The official V1.1.0 Looper page says Doubler can be tapped during playback to double the loop and extend playback. After doubling, Cut deletes audio after a chosen point. It does not define the Cut gesture, point-selection method, resulting transport state, applicability to Simple Looper, or installed firmware. The introduction page identifies V1.1.0 as the November 2026 manual revision.",
+    "project_controls": "During forward, full-speed cyclic playback, Double copies the original loop into the existing history buffer at no more than 1,024 interleaved samples per process callback while playback output and cursor continue. On completion it extends the loop and remains undoable. The separate Cut at Playhead operation retains the prefix before the current forward cursor and stops; it is project-authored and is not asserted to match XR1 Cut interaction or transport. Reverse, half-speed, one-shot, split-clip, busy, empty, pending-conflict, and over-capacity states reject the action.",
+    "status": "Implementation commit 06534c414c91bee179237fc4f5b980fd2e3f32f3 is published on upstream origin/main. Native, HeadlessChrome/WASM local-guitar, portable WASAPI processor, MinGW, and documentation/research checks pass. Full make test passed 179/180 CTests because the unrelated existing Poly Sustain timing benchmark recorded one deadline miss under shared-host load; the subsequent isolated make test-windows-host passed all 7/7 tests. Manual listening and target-device timing remain open.",
     "verification": {
-      "native": "make -s test-phrase-looper passes slot and core tests, including maximum stereo capacity, layer bounds, exact rate/channel checks, incremental transfer, host-vector adoption, invalid-sample sanitization, additive base mixing, independent wrap, four-layer acceptance, fifth-layer rejection, removal, and zero callback allocations. Latest 10,000-callback max-size test at 48 kHz stereo/128 frames reports base/active/added memory 3,072,288/9,216,544/6,144,256 B; p95 callback-budget use 0.001125%/0.082125%, with zero deadline misses.",
-      "browser": "make -s web-test-phrase-looper passes in HeadlessChrome 151 using prerecorded Guitar-TECHS DI; maximum-size layers play alone and together, two-layer RMS ratio is near sqrt(2), four layers are accepted, a fifth is rejected, and removal releases sample buffers. Each maximum stereo WAV is 1,536,044 B; transfer copies at most 1,024 samples/4 KiB per callback over 375 callbacks. First/second stage took 992.7/997.3 ms end-to-end. Worklet timer falls back to 1 ms; measured chunk maximum was 1 ms and one-time allocation 0/2 ms, which does not prove glitch-free playback. Base Load Slot now transfers the original WAV without a second decoded sample-data buffer and copies at most 1,024 samples per AudioWorklet callback. The maximum stereo file completes 375 chunks in 997.855 ms at 48 kHz/128 frames, uses 3,072,044 B of transferred WAV+scratch payload, and leaves fixed browser looper memory at 3,072,216 B. The latest 1 ms-fallback run reports 6 ms total copy/commit CPU time, 37.5% maximum chunk/commit/full-callback budget share, rejects Play while loading, and verifies post-load Guitar-TECHS DI playback. This timer resolution does not prove glitch-free device playback.",
-      "windows": "make -s test-windows-phrase-looper passes 5,000 portable WASAPI processor callbacks with four maximum-size layers, zero deadline misses, and zero callback allocations. Base/active/added memory is 3,072,288/9,216,544/6,144,256 B; p95 callback-budget use 0.0199%/0.1016%, layered maximum 0.9687%. Physical Windows endpoint playback remains untested.",
-      "windows_cross_build": "make -s windows-cross-build succeeds, including the updated Windows live host.",
-      "performance": "On AMD Ryzen 9 5950X Release at 48 kHz stereo/128 frames (2.666667 ms budget), the native 10,000-callback test measured 0.082125% p95 with four full-size layers versus 0.001125% base, zero misses, and zero allocations. A separate 5,000-callback portable Windows processor run measured 0.1016% p95 and 0.9687% maximum with four layers, zero misses, and zero allocations. Browser transfer is chunk-bounded but timer precision is only 1 ms. These are desktop/test-host results, not Android/Linux/Windows target-device guarantees. Browser base import uses 375 bounded callbacks for a 192,000-frame stereo loop; the 3,072,044 B figure counts the transferred 1,536,044 B WAV and 1,536,000 B WASM scratch. The 1 ms timer fallback makes callback and summed-copy figures coarse; WebAssembly linear-memory high-water growth/retention after freeing scratch was not measured.",
-      "memory_latency": "Four maximum stereo layers add 6,144,000 sample bytes plus 256 B metadata in the 64-bit native build; the portable WASAPI memory delta is 6,144,256 B. Browser measurements show 144 B fixed array metadata for two maximum-size layers. A layer's transferred 1,536,044-byte WAV and 1,536,000-byte destination coexist during staging. Steady-state processing adds no allocations or fixed latency. Browser fixed Phrase Looper effect memory remains 3,072,216 B before optional layers. Base-slot import adds no DSP or fixed algorithmic latency; its explicit transient payload is 3,072,044 B at maximum stereo capacity.",
-      "documentation": "README.md, brand/XRECER.md, EFFECTS_MATRIX.md, FLAGSHIP_EFFECT_COMPARISON.md, IMPLEMENTATION_CHECKLIST.md, and LATENCY_AND_QUALITY.md are synchronized. make -s test-docs passes 330 source requirements/353 tracked rows; make -s research-verify, jq empty research-state.json, and git diff --check pass after this ledger update. The base-import README, model/comparison/matrix records, browser help, implementation checklist, and latency note are synchronized; `make -s test-docs`, `make -s research-verify`, `jq empty research-state.json`, and `git diff --check` pass."
+      "native": "make -s test-phrase-looper passes the new playback Double/Cut boundaries, exact duplicated samples, continued playback cursor, undo/redo, max-capacity reuse, and zero-allocation tests. The max stereo processor object reports 3,072,312 B; the operation grows no runtime memory.",
+      "browser": "make -s web-test-phrase-looper passes in HeadlessChrome 151 with prerecorded Guitar-TECHS DI. It records 65,536 frames, reports playback Double pending, then doubles to 131,072 audible frames; command elapsed time was 678.395 ms. Cut at Playhead retained an audible 4,096-frame prefix and undo/redo passed. Active browser/WASM looper memory was 3,072,232 B. Browser command wall time is not callback latency.",
+      "windows": "make -s test-windows-phrase-looper passes portable WASAPI command routing, audible playback preservation, exact doubled samples, Cut prefix behavior, and zero callback allocations. The focused route does not separately time the copy operation. Physical Windows endpoint playback remains untested.",
+      "windows_cross_build": "make -s windows-cross-build passes, including the Windows live host and processor code.",
+      "performance": "AMD Ryzen 9 5950X Linux Release, 48 kHz stereo, 128 frames, 2.666667 ms callback budget. The maximum 96,000-frame source copies 384,000 interleaved samples over 375 callbacks, capped at 1,024 samples/callback. Baseline p50/p95/p99/p99.9/max was 0.001125/0.074625/0.089250/0.114000/0.114000% of budget; Double was 0.085125/0.100500/0.113250/0.753038/0.753038%. The p95 increment was 0.025875 percentage points, with zero misses and allocations. This single-host process benchmark is not target-device CPU performance.",
+      "memory_latency": "Native/browser maximum-capacity stereo looper state is 3,072,312/3,072,232 B, +24/+16 B over the pre-change build. The two sample buffers remain 3,072,000 B; Double reuses them, Cut retains samples in place, and the operations add no sample storage, runtime allocation, fixed algorithmic latency, or measured runtime memory growth.",
+      "full_suite": "make -s test passed documentation, 13 fixture tests, 6 descriptor tests, Chrome startup, and 179/180 CTests. The unrelated existing tabletfx_wasapi_live_effect_processor_tests Poly Sustain benchmark recorded 1/20,000 deadline misses under shared-host load. A subsequent make -s test-windows-host passed all 7/7 selected tests, including this benchmark. No unrelated test/source change was made.",
+      "documentation": "brand/XRECER.md, FLAGSHIP_EFFECT_COMPARISON.md, EFFECTS_MATRIX.md, LATENCY_AND_QUALITY.md, IMPLEMENTATION_CHECKLIST.md, and research-state.json are synchronized. make -s test-docs, make -s research-verify, JSON parsing, and git diff --check pass. Independent cursors and all 19 queued research items remain unchanged."
     },
     "remaining": [
-      "Manual listening during maximum-size browser base-slot loading and layer staging, physical Windows endpoint playback, and sustained Android/Linux/Windows target-device timing remain open; the 1 ms timer does not prove glitch-free behavior.",
-      "XR1 Loop File format, channel layout, preset linkage, four-minute project support, and installed firmware remain unspecified; no XR1 file/DSP/latency/sound parity is claimed.",
-      "Continue the exact-model XRecer XR1 V1.1 effect/control gap audit and implement the next distinct feature only where current documentation supports a useful testable gap."
+      "Human listening, physical XR1 comparison, installed hardware firmware and Simple Looper applicability remain unknown.",
+      "Physical Windows endpoint playback and sustained Android/Linux/Windows target-device timing remain manual.",
+      "XR1's exact Cut gesture, point-selection method, post-cut transport behavior, and parity with the project Cut-at-Playhead action remain unspecified."
     ],
     "official_sources": [
       {
@@ -45,27 +46,34 @@
         "title": "XRecer XR1 official FAQ",
         "url": "https://www.xrecer.com/pages/faq",
         "revision": "Checked 2026-12-13. States one Looper or Simple Looper block per preset, up to four minutes per loop, and up to eight files; does not specify format or channel configuration."
+      },
+      {
+        "title": "XRecer XR1 User Manual — introduction/revision",
+        "url": "https://wiki.xrecer.com/docs/intro/index.html",
+        "revision": "V1.1.0, November 2026; checked 2026-12-13. Identifies the version and date of the manual revision, not installed hardware firmware."
       }
     ],
     "source_urls": [
       "https://wiki.xrecer.com/docs/looper/index.html",
       "https://wiki.xrecer.com/docs/fx-chain/index.html",
-      "https://www.xrecer.com/pages/faq"
+      "https://www.xrecer.com/pages/faq",
+      "https://wiki.xrecer.com/docs/intro/index.html"
     ],
     "official_source": {
       "urls": [
         "https://wiki.xrecer.com/docs/looper/index.html",
         "https://wiki.xrecer.com/docs/fx-chain/index.html",
-        "https://www.xrecer.com/pages/faq"
+        "https://www.xrecer.com/pages/faq",
+        "https://wiki.xrecer.com/docs/intro/index.html"
       ]
     },
-    "qualification": "This checkpoint improves only the browser import path for the project-authored Phrase Looper WAV slots. It does not transfer project format, limits, resource measurements, or behavior to XR1. The XR1 manual revision is not installed-firmware evidence. No XR1 format, DSP, latency, sound, or UI parity is claimed; no new active model or picker row was added."
+    "qualification": "Project-authored playback-time copy and prefix-retaining Cut-at-Playhead controls for existing Phrase Looper ID 60. The manual establishes only that Doubler can extend playback and Cut deletes audio after a point; it does not establish the project's gestures, chunking, transport state, memory, CPU, latency, or exact behavior. No XR1 firmware, UI, DSP, settings, or sound parity is claimed; no active model or picker-row count changes."
   },
   "continuation_cursor": {
     "task": "Flagship effects implementation and capability audit",
     "next_device": "XRecer XR1",
-    "next_feature": "Continue the exact-model XRecer XR1 V1.1 effect/control gap audit from current manufacturer documentation; implement the next distinct useful gap only where the evidence supports one. Keep Loop File encoding, channel layout, installed firmware, and four-minute project capacity unknown.",
-    "qualification": "The existing project WAV slots support one base loop plus up to four saved-file layers. Browser base and layer transfers use 1,024-sample chunks; the timing fallback is 1 ms and does not prove glitch-free physical playback. Preserve the independent expression-volume, footswitch-display, capability, general-research, and manual-check queues."
+    "next_feature": "Continue the exact-model XRecer XR1 effect/control gap audit from the current V1.1.0 documentation. Inspect distinct source-supported controls after Double/Cut; do not infer undocumented gestures or firmware behavior.",
+    "qualification": "The project-authored Phrase Looper uses fixed four-second 48 kHz capacity, preallocated buffers, bounded playback Double, and a project-specific Cut-at-Playhead action. Manual Cut semantics remain unspecified. Preserve the independent expression-volume, footswitch-display, capability-audit, general-research, and manual-check queues."
   },
   "completed_checkpoints": [
     {
@@ -7504,23 +7512,87 @@
         ]
       },
       "qualification": "This checkpoint improves only the browser import path for the project-authored Phrase Looper WAV slots. It does not transfer project format, limits, resource measurements, or behavior to XR1. The XR1 manual revision is not installed-firmware evidence. No XR1 format, DSP, latency, sound, or UI parity is claimed; no new active model or picker row was added."
+    },
+    {
+      "name": "XRecer XR1 Phrase Looper Double while playing and Cut at Playhead",
+      "date": "2026-12-13",
+      "device": "XRecer XR1, User Manual V1.1.0 dated November 2026; installed firmware and Simple Looper applicability unknown.",
+      "feature": "Project-authored playback Double and Cut at Playhead on existing Phrase Looper ID 60; no new picker row or active model-count change.",
+      "category": "Loop & performance",
+      "picker_index": 60,
+      "display_number": 61,
+      "documented_controls": "The official V1.1.0 Looper page says Doubler can be tapped during playback to double the loop and extend playback. After doubling, Cut deletes audio after a chosen point. It does not define the Cut gesture, point-selection method, resulting transport state, applicability to Simple Looper, or installed firmware. The introduction page identifies V1.1.0 as the November 2026 manual revision.",
+      "project_controls": "During forward, full-speed cyclic playback, Double copies the original loop into the existing history buffer at no more than 1,024 interleaved samples per process callback while playback output and cursor continue. On completion it extends the loop and remains undoable. The separate Cut at Playhead operation retains the prefix before the current forward cursor and stops; it is project-authored and is not asserted to match XR1 Cut interaction or transport. Reverse, half-speed, one-shot, split-clip, busy, empty, pending-conflict, and over-capacity states reject the action.",
+      "status": "Implementation commit 06534c414c91bee179237fc4f5b980fd2e3f32f3 is published on upstream origin/main. Native, HeadlessChrome/WASM local-guitar, portable WASAPI processor, MinGW, and documentation/research checks pass. Full make test passed 179/180 CTests because the unrelated existing Poly Sustain timing benchmark recorded one deadline miss under shared-host load; the subsequent isolated make test-windows-host passed all 7/7 tests. Manual listening and target-device timing remain open.",
+      "verification": {
+        "native": "make -s test-phrase-looper passes the new playback Double/Cut boundaries, exact duplicated samples, continued playback cursor, undo/redo, max-capacity reuse, and zero-allocation tests. The max stereo processor object reports 3,072,312 B; the operation grows no runtime memory.",
+        "browser": "make -s web-test-phrase-looper passes in HeadlessChrome 151 with prerecorded Guitar-TECHS DI. It records 65,536 frames, reports playback Double pending, then doubles to 131,072 audible frames; command elapsed time was 678.395 ms. Cut at Playhead retained an audible 4,096-frame prefix and undo/redo passed. Active browser/WASM looper memory was 3,072,232 B. Browser command wall time is not callback latency.",
+        "windows": "make -s test-windows-phrase-looper passes portable WASAPI command routing, audible playback preservation, exact doubled samples, Cut prefix behavior, and zero callback allocations. The focused route does not separately time the copy operation. Physical Windows endpoint playback remains untested.",
+        "windows_cross_build": "make -s windows-cross-build passes, including the Windows live host and processor code.",
+        "performance": "AMD Ryzen 9 5950X Linux Release, 48 kHz stereo, 128 frames, 2.666667 ms callback budget. The maximum 96,000-frame source copies 384,000 interleaved samples over 375 callbacks, capped at 1,024 samples/callback. Baseline p50/p95/p99/p99.9/max was 0.001125/0.074625/0.089250/0.114000/0.114000% of budget; Double was 0.085125/0.100500/0.113250/0.753038/0.753038%. The p95 increment was 0.025875 percentage points, with zero misses and allocations. This single-host process benchmark is not target-device CPU performance.",
+        "memory_latency": "Native/browser maximum-capacity stereo looper state is 3,072,312/3,072,232 B, +24/+16 B over the pre-change build. The two sample buffers remain 3,072,000 B; Double reuses them, Cut retains samples in place, and the operations add no sample storage, runtime allocation, fixed algorithmic latency, or measured runtime memory growth.",
+        "full_suite": "make -s test passed documentation, 13 fixture tests, 6 descriptor tests, Chrome startup, and 179/180 CTests. The unrelated existing tabletfx_wasapi_live_effect_processor_tests Poly Sustain benchmark recorded 1/20,000 deadline misses under shared-host load. A subsequent make -s test-windows-host passed all 7/7 selected tests, including this benchmark. No unrelated test/source change was made.",
+        "documentation": "brand/XRECER.md, FLAGSHIP_EFFECT_COMPARISON.md, EFFECTS_MATRIX.md, LATENCY_AND_QUALITY.md, IMPLEMENTATION_CHECKLIST.md, and research-state.json are synchronized. make -s test-docs, make -s research-verify, JSON parsing, and git diff --check pass. Independent cursors and all 19 queued research items remain unchanged."
+      },
+      "remaining": [
+        "Human listening, physical XR1 comparison, installed hardware firmware and Simple Looper applicability remain unknown.",
+        "Physical Windows endpoint playback and sustained Android/Linux/Windows target-device timing remain manual.",
+        "XR1's exact Cut gesture, point-selection method, post-cut transport behavior, and parity with the project Cut-at-Playhead action remain unspecified."
+      ],
+      "official_sources": [
+        {
+          "title": "XRecer XR1 User Manual V1.1.0 — Looper page",
+          "url": "https://wiki.xrecer.com/docs/looper/index.html",
+          "revision": "V1.1.0, November 2026 manual revision; checked 2026-12-13. Describes up to eight Loop Files and adding a file to a LOOP path; exact format/channel layout are not specified."
+        },
+        {
+          "title": "XRecer XR1 User Manual V1.1.0 — Signal Chain page",
+          "url": "https://wiki.xrecer.com/docs/fx-chain/index.html",
+          "revision": "V1.1.0, November 2026 manual revision; checked 2026-12-13. Says several saved Loop Files can be layered on the LOOP path."
+        },
+        {
+          "title": "XRecer XR1 official FAQ",
+          "url": "https://www.xrecer.com/pages/faq",
+          "revision": "Checked 2026-12-13. States one Looper or Simple Looper block per preset, up to four minutes per loop, and up to eight files; does not specify format or channel configuration."
+        },
+        {
+          "title": "XRecer XR1 User Manual — introduction/revision",
+          "url": "https://wiki.xrecer.com/docs/intro/index.html",
+          "revision": "V1.1.0, November 2026; checked 2026-12-13. Identifies the version and date of the manual revision, not installed hardware firmware."
+        }
+      ],
+      "source_urls": [
+        "https://wiki.xrecer.com/docs/looper/index.html",
+        "https://wiki.xrecer.com/docs/fx-chain/index.html",
+        "https://www.xrecer.com/pages/faq",
+        "https://wiki.xrecer.com/docs/intro/index.html"
+      ],
+      "official_source": {
+        "urls": [
+          "https://wiki.xrecer.com/docs/looper/index.html",
+          "https://wiki.xrecer.com/docs/fx-chain/index.html",
+          "https://www.xrecer.com/pages/faq",
+          "https://wiki.xrecer.com/docs/intro/index.html"
+        ]
+      },
+      "qualification": "Project-authored playback-time copy and prefix-retaining Cut-at-Playhead controls for existing Phrase Looper ID 60. The manual establishes only that Doubler can extend playback and Cut deletes audio after a point; it does not establish the project's gestures, chunking, transport state, memory, CPU, latency, or exact behavior. No XR1 firmware, UI, DSP, settings, or sound parity is claimed; no active model or picker-row count changes."
     }
   ],
   "previous_checkpoint": {
-    "name": "XRecer XR1 Loop Files — Phrase Looper saved-file layering",
-    "date": "2026-12-13",
-    "category": "Loop & performance",
-    "picker_index": 60,
-    "display_number": 61,
-    "status": "Implementation/docs commit 314ba1828d5653bcfbb8c74d4af103ab18815770 is verified on upstream origin/main at zero ahead/behind. Native, HeadlessChrome/WASM local-guitar, portable Windows processor, MinGW, documentation, and diff checks pass. Browser base Load Slot still uses the earlier whole-file transfer path; physical-device glitch-free staging remains unverified."
-  },
-  "current_checkpoint": {
     "name": "XRecer XR1 Loop Files — bounded browser base-slot import",
     "date": "2026-12-13",
     "category": "Loop & performance",
     "picker_index": 60,
     "display_number": 61,
     "status": "Implementation commit 78073f0a6abc0bbe8b0d27855567ac66c7741e06 is published on upstream origin/main and verified at zero ahead/behind. Native and HeadlessChrome/WASM local-guitar tests pass; browser import copies at most 1,024 samples per callback, blocks Play while pending, and retains fixed Phrase Looper memory. Documentation/research checks are recorded in this checkpoint; the 1 ms timer fallback remains too coarse to prove physical glitch-free behavior."
+  },
+  "current_checkpoint": {
+    "name": "XRecer XR1 Phrase Looper Double while playing and Cut at Playhead",
+    "date": "2026-12-13",
+    "category": "Loop & performance",
+    "picker_index": 60,
+    "display_number": 61,
+    "status": "Implementation commit 06534c414c91bee179237fc4f5b980fd2e3f32f3 is published on upstream origin/main. Native, HeadlessChrome/WASM local-guitar, portable WASAPI processor, MinGW, and documentation/research checks pass. Full make test passed 179/180 CTests because the unrelated existing Poly Sustain timing benchmark recorded one deadline miss under shared-host load; the subsequent isolated make test-windows-host passed all 7/7 tests. Manual listening and target-device timing remain open."
   },
   "next_research": [
     {
@@ -11467,7 +11539,7 @@
       "display_number": 61,
       "documented_controls": "The exact-model XR1 User Manual V1.1.0 Looper page describes up to eight saved Loop Files and adding a saved file to a LOOP path. The Signal Chain page says several saved files can be layered. The official FAQ says one Looper or Simple Looper block per preset and up to four minutes per loop. The manual/FAQ do not specify Loop File format, channel layout, or stereo duration. V1.1.0 is a manual revision, not evidence of installed firmware.",
       "project_controls": "TabletFX stores eight project-authored IEEE float32 WAV slots, mono or stereo, 8–192 kHz, 1–192,000 frames, with exact processor-rate/channel matching and no resampling. Load/save require stopped transport. Native/Windows file I/O is outside the callback; browser storage uses IndexedDB. Only one file is loaded into Phrase Looper at a time. This is not XR1 file compatibility, its four-minute limit, preset linkage, or simultaneous layering.",
-      "status": "Implementation commit 78073f0a6abc0bbe8b0d27855567ac66c7741e06 is published on upstream origin/main and verified at zero ahead/behind. Native and HeadlessChrome/WASM local-guitar tests pass; browser import copies at most 1,024 samples per callback, blocks Play while pending, and retains fixed Phrase Looper memory. Documentation/research checks are recorded in this checkpoint; the 1 ms timer fallback remains too coarse to prove physical glitch-free behavior.",
+      "status": "Implementation commit 06534c414c91bee179237fc4f5b980fd2e3f32f3 is published on upstream origin/main. Native, HeadlessChrome/WASM local-guitar, portable WASAPI processor, MinGW, and documentation/research checks pass. Full make test passed 179/180 CTests because the unrelated existing Poly Sustain timing benchmark recorded one deadline miss under shared-host load; the subsequent isolated make test-windows-host passed all 7/7 tests. Manual listening and target-device timing remain open.",
       "verification": {
         "native": "make -s test-phrase-looper passes slot and Phrase Looper tests, including maximum 192,000-frame stereo round-trip, corrupt/oversized WAV rejection, rate/channel mismatch, stopped-only save/load, undo restoration, and zero process allocations. The maximum file is 1,536,044 B; native fixed stereo DSP state remains 3,072,280 B. Latest host-control save/load was 6.051/1.618 ms.",
         "browser": "make -s web-test-phrase-looper passes in HeadlessChrome 151 using the local prerecorded Guitar-TECHS DI, categorized Phrase Looper ID 60, IndexedDB round-trip, stopped-only load, maximum-size slot save/load, and audible Play capture (RMS 0.0498586 in the maximum-capacity local-guitar check). Browser effect memory remains 3,072,216 B. The message handler copies on the worklet thread outside process(); its timer falls back to 1 ms and does not establish glitch-free maximum-size transfer or temporary-memory bounds.",
@@ -11476,9 +11548,9 @@
         "documentation": "brand/XRECER.md, FLAGSHIP_EFFECT_COMPARISON.md, EFFECTS_MATRIX.md, README.md, IMPLEMENTATION_CHECKLIST.md, and LATENCY_AND_QUALITY.md describe the source scope, project limits, performance, and remaining work. make -s test-docs passes 330 source requirements and 353 tracked rows; make -s research-verify and JSON/diff checks pass after this ledger update."
       },
       "remaining": [
-        "Manual listening during maximum-size browser base-slot loading and layer staging, physical Windows endpoint playback, and sustained Android/Linux/Windows target-device timing remain open; the 1 ms timer does not prove glitch-free behavior.",
-        "XR1 Loop File format, channel layout, preset linkage, four-minute project support, and installed firmware remain unspecified; no XR1 file/DSP/latency/sound parity is claimed.",
-        "Continue the exact-model XRecer XR1 V1.1 effect/control gap audit and implement the next distinct feature only where current documentation supports a useful testable gap."
+        "Human listening, physical XR1 comparison, installed hardware firmware and Simple Looper applicability remain unknown.",
+        "Physical Windows endpoint playback and sustained Android/Linux/Windows target-device timing remain manual.",
+        "XR1's exact Cut gesture, point-selection method, post-cut transport behavior, and parity with the project Cut-at-Playhead action remain unspecified."
       ],
       "official_sources": [
         {
@@ -11509,7 +11581,7 @@
           "https://www.xrecer.com/pages/faq"
         ]
       },
-      "qualification": "This checkpoint improves only the browser import path for the project-authored Phrase Looper WAV slots. It does not transfer project format, limits, resource measurements, or behavior to XR1. The XR1 manual revision is not installed-firmware evidence. No XR1 format, DSP, latency, sound, or UI parity is claimed; no new active model or picker row was added."
+      "qualification": "Project-authored playback-time copy and prefix-retaining Cut-at-Playhead controls for existing Phrase Looper ID 60. The manual establishes only that Doubler can extend playback and Cut deletes audio after a point; it does not establish the project's gestures, chunking, transport state, memory, CPU, latency, or exact behavior. No XR1 firmware, UI, DSP, settings, or sound parity is claimed; no active model or picker-row count changes."
     }
   ],
   "constraints": [
