@@ -149,31 +149,37 @@ bool GateExpander::is_modern() const noexcept {
 }
 
 float GateExpander::detector_sample(float left, float right,
-                                   std::uint16_t channels) noexcept {
+                                   std::uint16_t channels,
+                                   bool external_detector) noexcept {
     std::array<float, 2> input{std::isfinite(left) ? left : 0.0F,
                                channels > 1U && std::isfinite(right) ? right : 0.0F};
     std::array<float, 2> filtered{};
+    auto& low_cut_state = external_detector ? external_low_cut_state_
+                                            : low_cut_state_;
+    auto& high_cut_state = external_detector ? external_high_cut_state_
+                                             : high_cut_state_;
     for (std::uint16_t channel = 0; channel < channels; ++channel) {
-        const float low = low_cut_coefficient_ * low_cut_state_[channel] +
+        const float low = low_cut_coefficient_ * low_cut_state[channel] +
                           (1.0F - low_cut_coefficient_) * input[channel];
-        low_cut_state_[channel] = low;
+        low_cut_state[channel] = low;
         const float high_passed = input[channel] - low;
-        const float band = high_cut_coefficient_ * high_cut_state_[channel] +
+        const float band = high_cut_coefficient_ * high_cut_state[channel] +
                            (1.0F - high_cut_coefficient_) * high_passed;
-        high_cut_state_[channel] = band;
+        high_cut_state[channel] = band;
         filtered[channel] = band;
     }
 
     std::array<float, 2> selected{};
     std::uint16_t selected_count = 0U;
-    if (parameters_.sidechain == GateExpanderSidechain::Left) {
-        selected[selected_count++] = filtered[0];
-    } else if (parameters_.sidechain == GateExpanderSidechain::Right) {
-        selected[selected_count++] = filtered[channels > 1U ? 1U : 0U];
-    } else {
+    if (external_detector ||
+        parameters_.sidechain == GateExpanderSidechain::BlockLPlusR) {
         for (std::uint16_t channel = 0; channel < channels; ++channel) {
             selected[selected_count++] = filtered[channel];
         }
+    } else if (parameters_.sidechain == GateExpanderSidechain::Left) {
+        selected[selected_count++] = filtered[0];
+    } else if (parameters_.sidechain == GateExpanderSidechain::Right) {
+        selected[selected_count++] = filtered[channels > 1U ? 1U : 0U];
     }
 
     float detected = 0.0F;
@@ -223,15 +229,49 @@ float GateExpander::target_gain(float envelope) const noexcept {
 
 void GateExpander::process(std::span<float> interleaved,
                            std::uint16_t channels) noexcept {
+    process_impl(interleaved, channels, {}, 0U, false);
+}
+
+void GateExpander::process_with_detector(
+    std::span<float> interleaved, std::uint16_t channels,
+    std::span<const float> detector,
+    std::uint16_t detector_channels) noexcept {
+    if ((channels != 1U && channels != 2U) ||
+        interleaved.size() % channels != 0U ||
+        (detector_channels != 1U && detector_channels != 2U) ||
+        detector.size() % detector_channels != 0U ||
+        interleaved.size() / channels != detector.size() / detector_channels) {
+        return;
+    }
+    process_impl(interleaved, channels, detector, detector_channels, true);
+}
+
+void GateExpander::process_impl(std::span<float> interleaved,
+                                std::uint16_t channels,
+                                std::span<const float> detector,
+                                std::uint16_t detector_channels,
+                                bool use_external_detector) noexcept {
     if (channels != 1U && channels != 2U) return;
     const std::size_t frames = interleaved.size() / channels;
     for (std::size_t frame = 0; frame < frames; ++frame) {
         const std::size_t offset = frame * channels;
-        const float left = std::isfinite(interleaved[offset]) ? interleaved[offset] : 0.0F;
-        const float right = channels > 1U && std::isfinite(interleaved[offset + 1U])
-                                ? interleaved[offset + 1U]
-                                : 0.0F;
-        const float envelope = detector_sample(left, right, channels);
+        const std::size_t detector_offset = frame * detector_channels;
+        const float detector_left = use_external_detector
+                                        ? detector[detector_offset]
+                                        : interleaved[offset];
+        const float detector_right = use_external_detector
+                                         ? (detector_channels > 1U
+                                                ? detector[detector_offset + 1U]
+                                                : 0.0F)
+                                         : (channels > 1U
+                                                ? interleaved[offset + 1U]
+                                                : 0.0F);
+        const std::uint16_t active_detector_channels = use_external_detector
+                                                           ? detector_channels
+                                                           : channels;
+        const float envelope = detector_sample(
+            detector_left, detector_right, active_detector_channels,
+            use_external_detector);
         if (is_gate()) {
             if (envelope >= threshold_linear_) {
                 gate_open_ = true;
@@ -260,6 +300,8 @@ void GateExpander::process(std::span<float> interleaved,
 void GateExpander::reset() noexcept {
     low_cut_state_.fill(0.0F);
     high_cut_state_.fill(0.0F);
+    external_low_cut_state_.fill(0.0F);
+    external_high_cut_state_.fill(0.0F);
     peak_envelope_ = 0.0F;
     rms_power_ = 0.0F;
     gate_open_ = false;

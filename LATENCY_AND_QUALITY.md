@@ -3531,6 +3531,49 @@ The Release benchmark used an AMD Ryzen 9 5950X, 48 kHz stereo, 128-frame callba
 
 Both maxima remained below one callback budget, with the larger tail in the repeat run illustrating host-scheduling variation. These are isolated desktop measurements, not target-device CPU or Fractal DSP percentages. `make test-gate-expander`, `make web-test-gate-expander`, `make test-windows-host`, and `make windows-cross-build` pass. Human listening, physical device/Windows playback, Android/Linux/Windows target-device timing, exact Mark II Turbo applicability, and installed firmware remain open. No Fractal DSP, settings, or sound parity is claimed.
 
+### External synchronized detector route (2026-12-12)
+
+The optional project-authored **External Right** route uses a synchronized
+stereo input: Left is mono program audio, Right is a mono detector, and the
+processed program is duplicated to stereo output. Block Input remains the
+default. It uses the same configured Peak/RMS detector, cuts, envelope, and
+gain path; its low/high-cut filter state is separate from the in-block source.
+The route adds 16 B of persistent detector-filter state: 160 B native versus
+144 B before the route, and 140 B active WASM versus 124 B before. It adds no
+fixed latency, callback allocation, or audio buffer. The browser reuses its
+existing 32,768 B detector scratch, and the Windows processor reuses its 512 B
+scratch. The tested Windows `WasapiLiveEffectProcessor` object is 6,928 B;
+this is object storage, not total process memory.
+
+HeadlessChrome 151 Play/capture on the existing local stereo Guitar-TECHS DI
+measured output RMS of 5.62e−9 for Block Input, 3.55e−4 for an active external
+detector, and 2.40e−5 for a silent external detector. The maximum left/right
+output difference was 0. The whole active browser chain reported 89,516,744 B;
+that is not incremental Gate/Expander memory.
+
+Two sequential native Release runs used an AMD Ryzen 9 5950X, 48 kHz stereo,
+128-frame callbacks (2.6667 ms deadline), with 3,000 warm-up and 20,000 measured
+calls per profile. The external-route timer includes the frame-wise L/R split
+into preallocated program/detector arrays; the block route copies its input
+before the timer. Both profiles allocate nothing in the effect and had 0/20,000
+deadline misses.
+
+| Profile | Run | p50 / p95 / p99 / p99.9 / max callback-budget use (%) | Native state | Fixed latency |
+|---|---:|---:|---:|---:|
+| Block Input | 1 | 0.1350 / 0.1373 / 0.1407 / 0.5667 / 1.5282 | 160 B | 0 frames |
+| External Right | 1 | 0.1061 / 0.1088 / 0.1140 / 0.5002 / 1.1963 | 160 B | 0 frames |
+| Block Input | 2 | 0.0611 / 0.0612 / 0.1054 / 0.2561 / 1.0635 | 160 B | 0 frames |
+| External Right | 2 | 0.0521 / 0.0529 / 0.0866 / 0.2779 / 0.6806 | 160 B | 0 frames |
+
+Across these two runs, p95 varied substantially with host scheduling. The
+external profile also filters one detector channel while Block Input filters
+both program channels, so the difference is not a controlled marginal-cost
+estimate. These values are software callback-budget shares, not hardware DSP
+percentages or device guarantees. The focused Windows portable-host check ran
+16,000 callbacks with 0 allocations and 0 deadline misses; its External Right
+p95 was 1.540 μs (0.05775% of the 2,666.667 μs budget). Physical Windows
+playback and target-device timing remain untested.
+
 ## Tone Master Pro EQ-5 band bypass role — project-authored ID 59 control (2026-12-09)
 
 The Tone Master Pro Model Guide H, printed p. 120, lists per-band BYPASS and

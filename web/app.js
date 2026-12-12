@@ -638,6 +638,7 @@ const DEFAULT_PARAMETERS = {
   noiseGate: [-60, -72, 3, 2, 20, 80],
   fastHardGate: [-55, -96, 4, 0.2, 35, 30],
   gateExpander: [2, -45, 2, -72, 2, 100, 20, 6, 1, 0, 20, 20000],
+  gateExpanderSidechainSource: 0,
   adaptiveNoiseReducer: [0, 75, -36, 250],
   plexVerb: [0.5, 3, 25, 0],
   shimmerVerb: [1, 3, 3, 0, 0, 0, 0],
@@ -1966,6 +1967,7 @@ const gateExpanderHold = document.querySelector("#gate-expander-hold-ms");
 const gateExpanderKnee = document.querySelector("#gate-expander-knee-db");
 const gateExpanderDetector = document.querySelector("#gate-expander-detector");
 const gateExpanderSidechain = document.querySelector("#gate-expander-sidechain");
+const gateExpanderDetectorRouteControl = document.querySelector("#gate-expander-detector-route");
 const gateExpanderLowCut = document.querySelector("#gate-expander-low-cut-hz");
 const gateExpanderHighCut = document.querySelector("#gate-expander-high-cut-hz");
 const gateExpanderControls = [gateExpanderMode, gateExpanderThreshold, gateExpanderRatio,
@@ -10491,6 +10493,7 @@ async function setupProcessor(testOptions = null) {
   preparedChannels = channels;
   updateNoiseGateSidechainSource();
   updateFastHardGateSidechainSource();
+  updateGateExpanderSidechainSource();
   workletNode.port.onmessage = (event) => {
     const message = event.data;
     if (message?.type === "ready") {
@@ -12056,6 +12059,27 @@ for (const control of gateExpanderControls) {
   control.addEventListener("input", updateGateExpander);
   control.addEventListener("change", updateGateExpander);
 }
+
+function updateGateExpanderSidechainSource() {
+  const source = Number(gateExpanderDetectorRouteControl.value);
+  const externalOption = gateExpanderDetectorRouteControl.querySelector('option[value="1"]');
+  if (externalOption) externalOption.disabled = preparedChannels !== 2;
+  const selectedSource = source === 1 && preparedChannels === 2 ? 1 : 0;
+  gateExpanderDetectorRouteControl.value = String(selectedSource);
+  document.querySelector("#gate-expander-detector-route-value").value =
+    selectedSource === 1 ? "External synchronized stereo" : "Block input (default)";
+  DEFAULT_PARAMETERS.gateExpanderSidechainSource = selectedSource;
+  if (workletNode) {
+    workletNode.port.postMessage({
+      type: "gate-expander-sidechain-source",
+      value: selectedSource,
+    });
+  }
+}
+
+gateExpanderDetectorRouteControl.addEventListener(
+  "change", updateGateExpanderSidechainSource,
+);
 
 function updateAdaptiveNoiseReducer() {
   refreshEffectDescriptorParameterBounds(audioContext?.sampleRate ?? 48000);
@@ -16569,6 +16593,7 @@ updateStudioCompressor();
 updateCompressorSidechainSource();
 updateNoiseGateSidechainSource();
 updateFastHardGateSidechainSource();
+updateGateExpanderSidechainSource();
 updateOpticalCompressor();
 updateFetCompressor();
 updateGuitarGraphicEQ();
@@ -31123,11 +31148,13 @@ async function runGateExpanderBrowserSmokeTest(reference, captureView, captureBu
   const previousSearch = effectSearch.value;
   const previousControls = gateExpanderControls.map((control) => control.value);
   const previousParameters = [...DEFAULT_PARAMETERS.gateExpander];
+  const previousDetectorRoute = gateExpanderDetectorRouteControl.value;
+  const previousDecodedAudio = decodedAudio;
   try {
     await processorReady;
     if (!workletNode || !decodedAudio || !audioContext || !reference ||
-        reference.channels !== decodedAudio.numberOfChannels) {
-      throw new Error("Gate/Expander smoke requires the local prerecorded guitar DI fixture.");
+        reference.channels !== 2 || decodedAudio.numberOfChannels !== 2) {
+      throw new Error("Gate/Expander smoke requires the local stereo prerecorded guitar DI fixture.");
     }
     const row = document.querySelector(`[data-effect="${effectIndex}"]`)?.closest(".effect-row");
     const initialState = {
@@ -31137,6 +31164,7 @@ async function runGateExpanderBrowserSmokeTest(reference, captureView, captureBu
       controlCount: gateExpanderControls.length,
       enabled: previousEffectState[effectIndex],
       parameters: previousParameters,
+      detectorRoute: gateExpanderDetectorRouteControl.value,
       memoryBytes: effectMemory[effectIndex],
     };
     if (!row || row.dataset.category !== "dynamics" ||
@@ -31144,6 +31172,9 @@ async function runGateExpanderBrowserSmokeTest(reference, captureView, captureBu
         !EFFECT_NAMES[effectIndex]?.startsWith("Gate / Expander · project-authored") ||
         gateExpanderControls.length !== 12 || previousEffectState[effectIndex] ||
         previousParameters.join(",") !== "2,-45,2,-72,2,100,20,6,1,0,20,20000" ||
+        gateExpanderDetectorRouteControl.value !== "0" ||
+        gateExpanderDetectorRouteControl.querySelector('option[value="1"]')?.disabled ||
+        DEFAULT_PARAMETERS.gateExpanderSidechainSource !== 0 ||
         effectMemory[effectIndex] !== 0) {
       throw new Error(`Gate/Expander category, defaults, or lazy-memory state is invalid: ${JSON.stringify(initialState)}`);
     }
@@ -31166,6 +31197,7 @@ async function runGateExpanderBrowserSmokeTest(reference, captureView, captureBu
       [gateExpanderMode, ["0", "1", "2", "3"]],
       [gateExpanderDetector, ["0", "1"]],
       [gateExpanderSidechain, ["0", "1", "2"]],
+      [gateExpanderDetectorRouteControl, ["0", "1"]],
     ]) {
       if (control.tagName !== "SELECT" ||
           [...control.options].map((option) => option.value).join(",") !== values.join(",")) {
@@ -31263,6 +31295,80 @@ async function runGateExpanderBrowserSmokeTest(reference, captureView, captureBu
         !(activeEffectStateBytes > 0 && activeEffectStateBytes <= descriptor.nativeStateBytes)) {
       throw new Error(`Gate/Expander Play, output change, or active-memory report failed (dry=${dryRms}, gated=${gatedRms}, relative difference=${relativeDifferenceRms}, memory=${activeEffectStateBytes}).`);
     }
+
+    const guitar = previousDecodedAudio.getChannelData(0);
+    const program = new Float32Array(guitar.length);
+    const detectorInput = new Float32Array(guitar.length);
+    for (let frame = 0; frame < guitar.length; frame += 1) {
+      program[frame] = guitar[frame] * 0.02;
+      detectorInput[frame] = 0.5 * Math.sin(
+        2 * Math.PI * 440 * frame / previousDecodedAudio.sampleRate,
+      );
+    }
+    const makeStereoInput = (right) => {
+      const input = audioContext.createBuffer(
+        2, previousDecodedAudio.length, previousDecodedAudio.sampleRate,
+      );
+      input.copyToChannel(program, 0);
+      input.copyToChannel(right, 1);
+      return input;
+    };
+    const blockInput = makeStereoInput(program);
+    const activeDetectorInput = makeStereoInput(detectorInput);
+    const silentDetectorInput = makeStereoInput(new Float32Array(guitar.length));
+    [3, -30, 2, -96, 0.05, 10, 0, 6, 0, 2, 20, 20000]
+      .forEach((value, index) => { gateExpanderControls[index].value = String(value); });
+    updateGateExpander();
+
+    decodedAudio = blockInput;
+    gateExpanderDetectorRouteControl.value = "0";
+    updateGateExpanderSidechainSource();
+    const blockDetectorOutput = await capture(true);
+    decodedAudio = activeDetectorInput;
+    gateExpanderDetectorRouteControl.value = "1";
+    updateGateExpanderSidechainSource();
+    const activeExternalOutput = await capture(true);
+    decodedAudio = silentDetectorInput;
+    gateExpanderDetectorRouteControl.value = "1";
+    updateGateExpanderSidechainSource();
+    const silentExternalOutput = await capture(true);
+    let blockDetectorSquares = 0;
+    let activeExternalSquares = 0;
+    let silentExternalSquares = 0;
+    let externalStereoError = 0;
+    for (let frame = 0; frame < activeExternalOutput.length / 2; frame += 1) {
+      const offset = frame * 2;
+      const blockLeft = blockDetectorOutput[offset];
+      const blockRight = blockDetectorOutput[offset + 1];
+      const activeLeft = activeExternalOutput[offset];
+      const activeRight = activeExternalOutput[offset + 1];
+      const silentLeft = silentExternalOutput[offset];
+      const silentRight = silentExternalOutput[offset + 1];
+      if (![blockLeft, blockRight, activeLeft, activeRight,
+        silentLeft, silentRight].every(Number.isFinite)) {
+        throw new Error("Gate/Expander synchronized-detector playback returned non-finite samples.");
+      }
+      blockDetectorSquares += blockLeft * blockLeft;
+      activeExternalSquares += activeLeft * activeLeft;
+      silentExternalSquares += silentLeft * silentLeft;
+      externalStereoError = Math.max(
+        externalStereoError, Math.abs(activeLeft - activeRight),
+        Math.abs(silentLeft - silentRight),
+      );
+    }
+    const detectorFrames = Math.max(1, activeExternalOutput.length / 2);
+    const blockDetectorRms = Math.sqrt(blockDetectorSquares / detectorFrames);
+    const activeExternalRms = Math.sqrt(activeExternalSquares / detectorFrames);
+    const silentExternalRms = Math.sqrt(silentExternalSquares / detectorFrames);
+    if (!(activeExternalRms > 1e-6) ||
+        activeExternalRms < Math.max(
+          1e-6, blockDetectorRms * 2, silentExternalRms * 2,
+        ) ||
+        externalStereoError > 1e-6) {
+      throw new Error(`Gate/Expander external Right detector route failed: ${JSON.stringify({
+        blockDetectorRms, activeExternalRms, silentExternalRms, externalStereoError,
+      })}`);
+    }
     return {
       category: "Dynamics",
       effectId: effectIndex,
@@ -31274,6 +31380,13 @@ async function runGateExpanderBrowserSmokeTest(reference, captureView, captureBu
       dryRms,
       gatedRms,
       relativeDifferenceRms,
+      externalSidechain: {
+        source: "synchronized stereo Right detector; Left guitar DI program",
+        blockInputRms: blockDetectorRms,
+        activeDetectorRms: activeExternalRms,
+        silentDetectorRms: silentExternalRms,
+        duplicatedProgramStereoError: externalStereoError,
+      },
       activeEffectStateBytes,
       chainMemoryBytes,
       addedAudioBuffers: 0,
@@ -31281,6 +31394,7 @@ async function runGateExpanderBrowserSmokeTest(reference, captureView, captureBu
     };
   } finally {
     stopSource(false);
+    decodedAudio = previousDecodedAudio;
     document.querySelectorAll("[data-effect]").forEach((box, index) => {
       box.checked = previousEffectState[index];
       workletNode?.port.postMessage({ type: "enable", index, value: previousEffectState[index] });
@@ -31290,6 +31404,8 @@ async function runGateExpanderBrowserSmokeTest(reference, captureView, captureBu
     });
     DEFAULT_PARAMETERS.gateExpander = previousParameters;
     updateGateExpander();
+    gateExpanderDetectorRouteControl.value = previousDetectorRoute;
+    updateGateExpanderSidechainSource();
     effectCategoryFilter.value = previousCategory;
     effectSearch.value = previousSearch;
     updateEffectBrowser();

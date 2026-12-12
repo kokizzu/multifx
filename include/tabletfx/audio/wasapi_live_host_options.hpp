@@ -16,6 +16,7 @@ struct WasapiLiveHostOptions {
     WasapiGuitarGraphicEQConfig guitar_graphic_eq{};
     GreerLightspeedParameters greer_lightspeed{};
     GateExpanderParameters gate_expander{};
+    bool gate_expander_external_sidechain = false;
     NoiseGateParameters noise_gate{};
     bool noise_gate_external_sidechain = false;
     AdaptiveNoiseReducerParameters adaptive_noise_reducer{};

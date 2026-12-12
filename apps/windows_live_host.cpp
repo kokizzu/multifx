@@ -68,6 +68,8 @@ void print_usage(const char* executable) {
                  " (external-right defaults Learn on; use off to keep the manual key)"
                  " [--compressor-sidechain-source block-input|external-right]"
                  " (external-right needs stereo capture: left=program, right=detector)"
+                 " [--gate-expander-sidechain-source block-input|external-right]"
+                 " (external-right needs synchronized stereo capture: left=mono program, right=detector)"
                  " [--fast-hard-gate-sidechain-source block-input|external-right]"
                  " [--fast-hard-gate-threshold-db -120..0]"
                  " [--fast-hard-gate-floor-db -120..0]"
@@ -449,6 +451,13 @@ int main(int argc, char** argv) {
             tabletfx::audio::WasapiLiveEffectId::formant_filter &&
         !processor.configure_formant_filter(options.formant_filter)) {
         std::cerr << "Could not configure Formant Filter before WASAPI startup.\n";
+        return 1;
+    }
+    if (options.selected_effect ==
+            tabletfx::audio::WasapiLiveEffectId::gate_expander &&
+        !processor.configure_gate_expander_external_sidechain(
+            options.gate_expander_external_sidechain)) {
+        std::cerr << "Could not configure Gate/Expander detector source before WASAPI startup.\n";
         return 1;
     }
     if (options.selected_effect ==

@@ -1620,6 +1620,13 @@
           <span>Sidechain source</span><output id="gate-expander-sidechain-value" for="gate-expander-sidechain">Left + Right</output>
           <select id="gate-expander-sidechain" data-effect-descriptor="gate-expander" data-effect-parameter="sidechain"><option value="0" selected>Left + Right</option><option value="1">Left</option><option value="2">Right</option></select>
         </label>
+        <label class="mix-control" for="gate-expander-detector-route">
+          <span>Detector input route</span><output id="gate-expander-detector-route-value" for="gate-expander-detector-route">Block input (default)</output>
+          <select id="gate-expander-detector-route" aria-describedby="gate-expander-detector-route-note">
+            <option value="0" selected>Block input (default)</option>
+            <option value="1">Synchronized stereo · L program / R detector</option>
+          </select>
+        </label>
         <label class="mix-control" for="gate-expander-low-cut-hz">
           <span>Detector low cut</span><output id="gate-expander-low-cut-value" for="gate-expander-low-cut-hz">20 Hz</output>
           <input id="gate-expander-low-cut-hz" data-effect-descriptor="gate-expander" data-effect-parameter="low_cut_hz" type="range" min="20" max="2000" step="1" value="20">
@@ -1629,7 +1636,7 @@
           <input id="gate-expander-high-cut-hz" data-effect-descriptor="gate-expander" data-effect-parameter="high_cut_hz" type="range" min="1000" max="20000" step="10" value="20000">
         </label>
       </div>
-      <p class="help-text">These controls are project-authored interpretations of documented Fractal control roles. The detector sidechain is derived from this mono/stereo signal; no separate input or vendor DSP parity is claimed.</p>
+      <p id="gate-expander-detector-route-note" class="help-text">These controls are project-authored interpretations of documented Fractal control roles. In Block input mode, Sidechain source selects this block’s Left + Right, Left, or Right detector. External synchronized stereo instead uses Left as mono program and Right as the mono detector, then duplicates the processed program to stereo output; it requires a stereo input. This project route does not select Stadium hardware inputs or claim vendor settings, DSP, or sound parity.</p>
       <div class="gain-controls">
         <label class="mix-control" for="plex-verb-size">
           <span>Feedback reverb size</span><output id="plex-verb-size-value" for="plex-verb-size">0.50</output>

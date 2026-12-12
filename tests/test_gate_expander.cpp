@@ -222,6 +222,60 @@ void test_detector_source_and_filter_are_detector_only() {
             "sidechain filters must not filter the audio output itself");
 }
 
+void test_external_detector_controls_linked_program_and_rejects_bad_layouts() {
+    tabletfx::GateExpanderParameters parameters;
+    parameters.mode = tabletfx::GateExpanderMode::ClassicGate;
+    parameters.threshold_db = -20.0F;
+    parameters.attenuation_db = -40.0F;
+    parameters.attack_ms = 0.05F;
+    parameters.release_ms = 1.0F;
+    parameters.hold_ms = 0.0F;
+    parameters.detector = tabletfx::GateExpanderDetector::Peak;
+    // The ordinary in-block selector must not replace the explicit bus.
+    parameters.sidechain = tabletfx::GateExpanderSidechain::Right;
+
+    std::array<float, 512> program{};
+    std::array<float, 256> loud_detector{};
+    std::array<float, 256> silent_detector{};
+    for (std::size_t frame = 0U; frame < loud_detector.size(); ++frame) {
+        const float sample = frame % 2U == 0U ? 0.5F : -0.5F;
+        loud_detector[frame] = sample;
+        program[frame * 2U] = 0.02F;
+        program[frame * 2U + 1U] = 0.02F;
+    }
+
+    auto external_program = program;
+    tabletfx::GateExpander external_gate(48000.0F, parameters);
+    external_gate.process_with_detector(external_program, 2U, loud_detector, 1U);
+    require(std::abs(external_program[external_program.size() - 2U] - 0.02F) <
+                    1.0e-6F &&
+                std::abs(external_program.back() - 0.02F) < 1.0e-6F,
+            "external detector must control gain while leaving the linked stereo program as output");
+
+    auto closed_program = program;
+    tabletfx::GateExpander closed_gate(48000.0F, parameters);
+    closed_gate.process_with_detector(closed_program, 2U, silent_detector, 1U);
+    require(closed_program.back() < 0.001F,
+            "a silent external detector must keep the gate closed even when program audio is present");
+
+    auto invalid_then_valid = program;
+    const auto invalid_original = invalid_then_valid;
+    const std::array<float, 2U> short_detector{0.5F, -0.5F};
+    tabletfx::GateExpander invalid_gate(48000.0F, parameters);
+    invalid_gate.process_with_detector(invalid_then_valid, 2U,
+                                       short_detector, 1U);
+    require(invalid_then_valid == invalid_original,
+            "a mismatched detector frame count must leave program audio untouched");
+    invalid_gate.process_with_detector(invalid_then_valid, 2U,
+                                       loud_detector, 1U);
+    auto valid_reference = program;
+    tabletfx::GateExpander reference_gate(48000.0F, parameters);
+    reference_gate.process_with_detector(valid_reference, 2U,
+                                         loud_detector, 1U);
+    require(invalid_then_valid == valid_reference,
+            "rejecting a mismatched detector must not advance filter or gate state");
+}
+
 void test_partition_reset_nonfinite_and_channel_safety() {
     tabletfx::GateExpanderParameters parameters;
     parameters.mode = tabletfx::GateExpanderMode::ModernExpander;
@@ -275,6 +329,19 @@ void test_processing_allocates_nothing_and_latency_is_zero() {
     for (unsigned block = 0; block < 100; ++block) effect.process(audio, 2);
     const std::size_t after = allocation_count.load(std::memory_order_relaxed);
     require(before == after, "process() allocated memory");
+
+    std::array<float, 512> stereo{};
+    std::array<float, 256> detector{};
+    detector.fill(0.2F);
+    const std::size_t detector_before =
+        allocation_count.load(std::memory_order_relaxed);
+    for (unsigned block = 0; block < 100; ++block) {
+        effect.process_with_detector(stereo, 2U, detector, 1U);
+    }
+    const std::size_t detector_after =
+        allocation_count.load(std::memory_order_relaxed);
+    require(detector_before == detector_after,
+            "external-detector processing allocated memory");
     require(tabletfx::kGateExpanderDescriptor.fixed_latency_frames == 0U &&
                 !tabletfx::kGateExpanderDescriptor.process_allocates &&
                 !tabletfx::kGateExpanderDescriptor.process_uses_locks,
@@ -290,6 +357,7 @@ int main() {
         test_modern_soft_knee_is_smooth_near_threshold();
         test_gate_attenuation_and_hold();
         test_detector_source_and_filter_are_detector_only();
+        test_external_detector_controls_linked_program_and_rejects_bad_layouts();
         test_partition_reset_nonfinite_and_channel_safety();
         test_processing_allocates_nothing_and_latency_is_zero();
         std::cout << "Gate/Expander tests passed\n";

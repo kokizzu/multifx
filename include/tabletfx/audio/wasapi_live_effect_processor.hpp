@@ -274,6 +274,10 @@ public:
     [[nodiscard]] bool configure_noise_gate(
         const NoiseGateParameters& parameters,
         bool external_right_detector = false) noexcept;
+    // Select a synchronized stereo capture pair for the project Gate/Expander:
+    // Left is mono program and Right is the external mono detector.
+    [[nodiscard]] bool configure_gate_expander_external_sidechain(
+        bool enabled) noexcept;
     // Queue one project band bypass change. The audio callback consumes it and
     // applies FiveBandParametricEQ's 5 ms crossfade on its own thread.
     [[nodiscard]] bool set_five_band_eq_band_enabled(
@@ -458,6 +462,7 @@ private:
     bool fast_hard_gate_external_sidechain_ = false;
     std::unique_ptr<NoiseGateState> noise_gate_;
     bool noise_gate_external_sidechain_ = false;
+    bool gate_expander_external_sidechain_ = false;
     bool fractal_diatonic_external_guide_ = false;
     std::array<float, kMaxCallbackFrames> compressor_detector_scratch_{};
     bool supported_ = false;

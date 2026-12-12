@@ -309,6 +309,7 @@ bool parse_wasapi_live_host_options(
     bool pitch_sequence_option_seen = false;
     bool formant_filter_option_seen = false;
     bool compressor_sidechain_option_seen = false;
+    bool gate_expander_sidechain_option_seen = false;
     bool noise_gate_option_seen = false;
     bool fast_hard_gate_option_seen = false;
     bool fast_hard_gate_sidechain_option_seen = false;
@@ -407,6 +408,23 @@ bool parse_wasapi_live_host_options(
                 return false;
             }
             compressor_sidechain_option_seen = true;
+            continue;
+        }
+        if (option == "--gate-expander-sidechain-source") {
+            if (argument >= arguments.size()) {
+                error = "--gate-expander-sidechain-source requires block-input or external-right";
+                return false;
+            }
+            const std::string_view source = arguments[argument++];
+            if (source == "block-input") {
+                parsed.gate_expander_external_sidechain = false;
+            } else if (source == "external-right") {
+                parsed.gate_expander_external_sidechain = true;
+            } else {
+                error = "--gate-expander-sidechain-source must be block-input or external-right";
+                return false;
+            }
+            gate_expander_sidechain_option_seen = true;
             continue;
         }
         if (option == "--fast-hard-gate-sidechain-source") {
@@ -2723,6 +2741,11 @@ bool parse_wasapi_live_host_options(
     if (compressor_sidechain_option_seen &&
         parsed.selected_effect != WasapiLiveEffectId::compressor) {
         error = "Compressor sidechain controls require --effect compressor";
+        return false;
+    }
+    if (gate_expander_sidechain_option_seen &&
+        parsed.selected_effect != WasapiLiveEffectId::gate_expander) {
+        error = "Gate/Expander sidechain routing requires --effect gate-expander";
         return false;
     }
     if (noise_gate_option_seen &&

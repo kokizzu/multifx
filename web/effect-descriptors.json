@@ -118,7 +118,7 @@
       "categoryLabel": "Dynamics",
       "channelSupport": "mono-and-stereo",
       "fixedLatencyFrames": 0,
-      "nativeStateBytes": 144,
+      "nativeStateBytes": 160,
       "defaultParameterSmoothingMs": 0,
       "processAllocates": false,
       "processUsesLocks": false,

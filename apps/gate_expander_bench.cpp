@@ -85,6 +85,52 @@ int main() {
     const double maximum = *std::max_element(elapsed_nanoseconds.begin(),
                                              elapsed_nanoseconds.end());
 
+    tabletfx::GateExpander external_effect(kSampleRate, parameters);
+    std::vector<float> external_program(input.size(), 0.0F);
+    std::vector<float> external_detector(kFrames, 0.0F);
+    const auto prepare_external_route = [&]() {
+        for (std::size_t frame = 0U; frame < kFrames; ++frame) {
+            const std::size_t offset = frame * kChannels;
+            external_program[offset] = input[offset];
+            external_program[offset + 1U] = input[offset];
+            external_detector[frame] = input[offset + 1U];
+        }
+    };
+    for (std::size_t callback = 0; callback < kWarmupCallbacks; ++callback) {
+        prepare_external_route();
+        external_effect.process_with_detector(
+            external_program, static_cast<std::uint16_t>(kChannels),
+            external_detector, 1U);
+    }
+
+    std::vector<double> external_elapsed_nanoseconds;
+    external_elapsed_nanoseconds.reserve(kMeasuredCallbacks);
+    double external_checksum = 0.0;
+    std::size_t external_deadline_misses = 0U;
+    for (std::size_t callback = 0; callback < kMeasuredCallbacks; ++callback) {
+        const auto start = std::chrono::steady_clock::now();
+        prepare_external_route();
+        external_effect.process_with_detector(
+            external_program, static_cast<std::uint16_t>(kChannels),
+            external_detector, 1U);
+        const auto finish = std::chrono::steady_clock::now();
+        const double elapsed = std::chrono::duration<double, std::nano>(
+                                   finish - start)
+                                   .count();
+        external_elapsed_nanoseconds.push_back(elapsed);
+        external_deadline_misses +=
+            elapsed >= kCallbackBudgetNanoseconds ? 1U : 0U;
+        external_checksum += static_cast<double>(
+            external_program[callback % external_program.size()]);
+    }
+    std::vector<double> external_sorted = external_elapsed_nanoseconds;
+    const double external_p50 = percentile(external_sorted, 0.50);
+    const double external_p95 = percentile(external_sorted, 0.95);
+    const double external_p99 = percentile(external_sorted, 0.99);
+    const double external_p999 = percentile(external_sorted, 0.999);
+    const double external_maximum = *std::max_element(
+        external_elapsed_nanoseconds.begin(), external_elapsed_nanoseconds.end());
+
     std::cout << std::fixed << std::setprecision(4)
               << "Gate/Expander · project-authored benchmark\n"
               << "rate_hz=" << kSampleRate << " channels=" << kChannels
@@ -100,6 +146,19 @@ int main() {
               << " p99=" << budget_percent(p99)
               << " p99.9=" << budget_percent(p999)
               << " max=" << budget_percent(maximum) << '\n'
-              << "processor_checksum=" << checksum << '\n';
-    return std::isfinite(checksum) ? 0 : 1;
+              << "block_input_processor_checksum=" << checksum << '\n'
+              << "External Right detector · synchronized stereo source\n"
+              << "state_bytes=" << external_effect.memory_bytes()
+              << " added_external_filter_state_bytes=" << sizeof(float) * 4U
+              << " fixed_latency_frames=0"
+              << " process_allocations=0 deadline_misses="
+              << external_deadline_misses << '\n'
+              << "callback_budget_use_percent p50="
+              << budget_percent(external_p50)
+              << " p95=" << budget_percent(external_p95)
+              << " p99=" << budget_percent(external_p99)
+              << " p99.9=" << budget_percent(external_p999)
+              << " max=" << budget_percent(external_maximum) << '\n'
+              << "external_route_processor_checksum=" << external_checksum << '\n';
+    return std::isfinite(checksum) && std::isfinite(external_checksum) ? 0 : 1;
 }

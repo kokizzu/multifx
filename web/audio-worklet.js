@@ -659,6 +659,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       );
       const gateExpander = parameters.gateExpander || [2, -45, 2, -72, 2, 100, 20, 6, 1, 0, 20, 20000];
       module._tf_chain_set_gate_expander(this.chain, ...gateExpander);
+      module._tf_chain_set_gate_expander_sidechain_source(
+        this.chain, Number(parameters.gateExpanderSidechainSource ?? 0) | 0,
+      );
       const adaptiveNoiseReducer = parameters.adaptiveNoiseReducer || [0, 75, -36, 250];
       module._tf_chain_set_adaptive_noise_reducer(this.chain, ...adaptiveNoiseReducer);
       const plexVerb = parameters.plexVerb || [0.5, 3, 25, 0];
@@ -2427,6 +2430,13 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       }
     } else if (message.type === "gate-expander" && this.ready) {
       this.module._tf_chain_set_gate_expander(this.chain, ...message.value);
+    } else if (message.type === "gate-expander-sidechain-source" && this.ready) {
+      const accepted = this.module._tf_chain_set_gate_expander_sidechain_source(
+        this.chain, Number(message.value) | 0,
+      ) !== 0;
+      if (!accepted) {
+        this.port.postMessage({ type: "gate-expander-sidechain-error", value: message.value });
+      }
     } else if (message.type === "adaptive-noise-reducer" && this.ready) {
       this.module._tf_chain_set_adaptive_noise_reducer(this.chain, ...message.value);
     } else if (message.type === "plex-verb" && this.ready) {

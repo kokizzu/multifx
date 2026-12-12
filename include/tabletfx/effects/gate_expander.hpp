@@ -66,19 +66,30 @@ public:
 
     void process(std::span<float> interleaved,
                  std::uint16_t channels) noexcept override;
+    void process_with_detector(std::span<float> interleaved,
+                               std::uint16_t channels,
+                               std::span<const float> detector,
+                               std::uint16_t detector_channels) noexcept override;
     void reset() noexcept override;
 
 private:
     [[nodiscard]] bool is_gate() const noexcept;
     [[nodiscard]] bool is_modern() const noexcept;
     [[nodiscard]] float detector_sample(float left, float right,
-                                        std::uint16_t channels) noexcept;
+                                        std::uint16_t channels,
+                                        bool external_detector) noexcept;
     [[nodiscard]] float target_gain(float envelope) const noexcept;
+    void process_impl(std::span<float> interleaved, std::uint16_t channels,
+                      std::span<const float> detector,
+                      std::uint16_t detector_channels,
+                      bool use_external_detector) noexcept;
 
     float sample_rate_ = 48000.0F;
     GateExpanderParameters parameters_{};
     std::array<float, 2> low_cut_state_{};
     std::array<float, 2> high_cut_state_{};
+    std::array<float, 2> external_low_cut_state_{};
+    std::array<float, 2> external_high_cut_state_{};
     float peak_envelope_ = 0.0F;
     float rms_power_ = 0.0F;
     float gain_ = 1.0F;
@@ -135,7 +146,7 @@ inline constexpr EffectDescriptor kGateExpanderDescriptor{
     0.0F,
     false,
     false,
-    "The selected sidechain is derived from the current mono/stereo block; no separate input is exposed.",
+    "Block Input is the default detector source; an optional project-authored synchronized external detector route is available.",
 };
 
 } // namespace tabletfx

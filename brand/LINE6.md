@@ -237,6 +237,31 @@ settings, DSP, or sound parity. Human listening and physical-device checks
 remain open; measured project memory, CPU, allocations, and latency are in
 `LATENCY_AND_QUALITY.md`.
 
+### Gate/Expander external detector route (2026-12-12)
+
+The current [Helix Stadium Effects manual](https://manuals.line6.com/en/helix-stadium/live/effect-blocks)
+selector identifies v1.4 Rev D and describes Sidechain as a common Dynamics
+control for every model except Feedbacker. Off is the default block-input
+source; Instrument, Mic, Return, USB, and S/PDIF are examples. The manual does
+not publish the complete source list or model-specific ranges. This is
+category-level evidence only; it does not establish controls or routing for
+TabletFX's Gate/Expander, which remains a project-authored Fractal-informed
+processor rather than a Line 6 model.
+
+TabletFX now exposes a separate, optional **External Right** source for its
+existing Gate/Expander at Dynamics ID 158 / display 159. With one synchronized
+stereo input, Left is mono program audio and Right is the mono detector; the
+processed Left program is duplicated to stereo output. **Block Input** remains
+the default and retains the existing block-channel detector selection. The
+external source reuses the effect's project detector type/filter/envelope/gain
+path, with separate filter state. Browser/WASM and the Windows live host use
+preallocated detector scratch; Windows rejects mono capture for this route.
+This does not select the Stadium's Instrument/Mic/Return/USB/S/PDIF hardware
+buses, synchronize separate devices, or claim Line 6 controls, routing, DSP, or
+sound parity. Automated checks and project CPU/memory/latency results are
+recorded in `LATENCY_AND_QUALITY.md`; human listening and physical-device
+checks remain open.
+
 ## Helix Stadium — common Trails behavior
 
 The current Helix Stadium Effects manual selector identifies this documentation as v1.4 Rev D. Its Common Effect Parameters table defines **Trails** at the block level: **Off** instantly mutes delay repeats or reverb decays when the block is bypassed; **On** lets them fade naturally after bypass or when a different snapshot is selected. The entry gives no default and does not enumerate which individual effect models expose the parameter, so it should not be treated as proof that every delay or reverb—including Simple Delay—has a Trails control. [Helix Stadium Effects manual, v1.4 Rev D](https://manuals.line6.com/en/helix-stadium/live/effect-blocks)
