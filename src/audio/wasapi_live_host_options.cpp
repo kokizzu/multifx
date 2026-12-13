@@ -2690,6 +2690,27 @@ bool parse_wasapi_live_host_options(
             fractal_chromatic_pitch_option_seen = true;
             continue;
         }
+        if (option == "--fractal-chromatic-voice-mix") {
+            unsigned voice = 0U;
+            float value = 0.0F;
+            if (argument + 1U >= arguments.size() ||
+                !parse_unsigned(arguments[argument++], voice) ||
+                !parse_float(arguments[argument++], value)) {
+                error = "--fractal-chromatic-voice-mix requires a voice 1..4 and mix 0..1";
+                return false;
+            }
+            if (voice < 1U || voice > 4U) {
+                error = "--fractal-chromatic-voice-mix voice must be within 1..4";
+                return false;
+            }
+            if (value < 0.0F || value > 1.0F) {
+                error = "--fractal-chromatic-voice-mix must be within 0..1";
+                return false;
+            }
+            parsed.fractal_chromatic_pitch.voices[voice - 1U].mix = value;
+            fractal_chromatic_pitch_option_seen = true;
+            continue;
+        }
         if (option == "--fractal-chromatic-low-cut-hz" ||
             option == "--fractal-chromatic-high-cut-hz" ||
             option == "--fractal-chromatic-formant-shift-semitones" ||

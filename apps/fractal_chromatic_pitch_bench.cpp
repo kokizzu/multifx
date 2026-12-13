@@ -43,7 +43,8 @@ tabletfx::FractalChromaticPitchParameters make_parameters(
     tabletfx::FractalChromaticPitchMode mode, float low_cut_hz,
     float high_cut_hz, bool formant_correction_enabled = false,
     float formant_shift_semitones = 0.0F, float mix = 1.0F,
-    bool kill_dry = false, float input_gain_db = 0.0F) {
+    bool kill_dry = false, float input_gain_db = 0.0F,
+    float voice_mix = 1.0F) {
     tabletfx::FractalChromaticPitchParameters parameters{};
     parameters.mode = mode;
     parameters.stereo_input = true;
@@ -66,6 +67,7 @@ tabletfx::FractalChromaticPitchParameters make_parameters(
         parameters.voices[voice].detune_cents =
             voice % 2U == 0U ? 5.0F : -5.0F;
         parameters.voices[voice].level_db = -6.0F;
+        parameters.voices[voice].mix = voice_mix;
         parameters.voices[voice].pan_percent =
             static_cast<float>(voice) * 50.0F - 75.0F;
         if (mode == tabletfx::FractalChromaticPitchMode::QuadDelay) {
@@ -86,14 +88,15 @@ PairedMeasurement measure_pair(tabletfx::FractalChromaticPitchMode mode,
                                bool formant_correction_enabled = false,
                                float formant_shift_semitones = 0.0F,
                                float mix = 1.0F, bool kill_dry = false,
-                               float input_gain_db = 0.0F) {
+                               float input_gain_db = 0.0F,
+                               float voice_mix = 1.0F) {
     tabletfx::FractalChromaticPitch bypassed_effect(
         kSampleRate, make_parameters(mode, 0.0F, 0.0F, false, 0.0F, mix));
     tabletfx::FractalChromaticPitch filtered_effect(
         kSampleRate, make_parameters(mode, low_cut_hz, high_cut_hz,
                                      formant_correction_enabled,
                                      formant_shift_semitones, mix, kill_dry,
-                                     input_gain_db));
+                                     input_gain_db, voice_mix));
     const std::size_t channels = 2U;
     const std::size_t sample_count = kFramesPerCallback * channels;
     std::vector<float> input(sample_count);
@@ -313,6 +316,16 @@ void run_case(tabletfx::FractalChromaticPitchMode mode) {
                       kInputGainMeasurementDb);
     print_delta(mode_name, "input_gain_plus6db_minus_0db_mix50",
                 input_gain_measurement.filtered_minus_bypassed_percent);
+
+    const PairedMeasurement voice_mix_measurement = measure_pair(
+        mode, 0.0F, 0.0F, budget_microseconds, false, 0.0F, 1.0F,
+        false, 0.0F, 0.5F);
+    print_measurement(mode_name, "voice_mix_100", 0.0F, 0.0F,
+                      voice_mix_measurement.bypassed);
+    print_measurement(mode_name, "voice_mix_50", 0.0F, 0.0F,
+                      voice_mix_measurement.filtered);
+    print_delta(mode_name, "voice_mix_50_minus_100",
+                voice_mix_measurement.filtered_minus_bypassed_percent);
 }
 
 } // namespace

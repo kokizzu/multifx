@@ -4584,18 +4584,24 @@ public:
         const float* values, std::uint32_t value_count) noexcept {
         constexpr std::uint32_t kLegacyParameterCount = 44U;
         constexpr std::uint32_t kKillDryParameterCount = 45U;
-        constexpr std::uint32_t kParameterCount = 46U;
+        constexpr std::uint32_t kInputGainParameterCount = 46U;
+        constexpr std::uint32_t kVoiceMixParameterCount = 50U;
         if (values == nullptr ||
             (value_count != kLegacyParameterCount &&
              value_count != kKillDryParameterCount &&
-             value_count != kParameterCount)) return;
+             value_count != kInputGainParameterCount &&
+             value_count != kVoiceMixParameterCount)) return;
         std::copy_n(values, value_count,
                     fractal_chromatic_pitch_parameters_.begin());
         if (value_count == kLegacyParameterCount) {
             fractal_chromatic_pitch_parameters_[44] = 0.0F;
         }
-        if (value_count < kParameterCount) {
+        if (value_count < kInputGainParameterCount) {
             fractal_chromatic_pitch_parameters_[45] = 0.0F;
+        }
+        if (value_count < kVoiceMixParameterCount) {
+            std::fill(fractal_chromatic_pitch_parameters_.begin() + 46,
+                      fractal_chromatic_pitch_parameters_.end(), 1.0F);
         }
         fractal_chromatic_pitch_parameters_valid_ = true;
         if (!ensure_fractal_chromatic_pitch()) return;
@@ -4804,6 +4810,8 @@ public:
                 fractal_chromatic_pitch_parameters_[offset + 5U];
             voice_parameters.delay_tempo_beats =
                 fractal_chromatic_pitch_parameters_[offset + 6U];
+            voice_parameters.mix =
+                fractal_chromatic_pitch_parameters_[46U + voice];
         }
         fractal_chromatic_pitch_->set_parameters(parameters);
     }
@@ -7790,7 +7798,7 @@ private:
         fractal_custom_shifter_;
     tabletfx::effects::FractalCustomShifterConfig
         fractal_custom_shifter_config_{};
-    std::array<float, 46> fractal_chromatic_pitch_parameters_{};
+    std::array<float, 50> fractal_chromatic_pitch_parameters_{};
     bool fractal_chromatic_pitch_parameters_valid_ = false;
     bool output_gain_enabled_ = true;
     bool output_limiter_enabled_ = true;

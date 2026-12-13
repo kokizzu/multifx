@@ -2055,3 +2055,24 @@ MinGW compiles the Windows host. Performance spread and memory accounting are
 recorded in [`LATENCY_AND_QUALITY.md`](LATENCY_AND_QUALITY.md). Listening,
 physical Windows playback, Prime firmware, and exact vendor control semantics
 remain unresolved.
+
+## Fractal FM9-family Chromatic Pitch per-voice Mix — project-authored partial PIT-16 (2026-12-13)
+
+The November 2026 Blocks Guide names Mix on the Pitch Mix page but does not
+publish a per-voice blend law, numeric range/default, or smoothing time. The
+project's existing Pitch ID 112 now has 0–100% wet Mix on each active voice,
+defaulting to 100%, with a 5 ms sample-linear ramp. It blends against the
+existing shifter's 256-sample latency-aligned dry path; this control adds no
+buffer, fixed latency, or callback allocation. This is a project-authored
+control, not Fractal settings, DSP, or sound parity.
+
+Native, HeadlessChrome/WASM Play with the local Guitar-TECHS DI, Windows host
+tests, and MinGW cross-build pass. At 48 kHz stereo/128 frames, one Ryzen 9
+5950X Release run reports native state 2,789,272 B and active WASM effect
+memory 2,771,644 B. Mix-50 p95 processor-call use was 19.350% Dual, 29.363%
+Quad, and 43.875% Quad Delay of the 2.667 ms callback budget. Quad Delay had
+49/20,000 wall deadline misses at Mix 50% and 67/20,000 at Mix 100%; its
+paired p95 delta was noisy. Existing Formant Correction is also not shown
+deadline-safe in four-voice modes. See `LATENCY_AND_QUALITY.md` for the full
+table and limitations. Selectable quality/latency profiles and a persisted
+stable backend identity are still open under PIT-16.

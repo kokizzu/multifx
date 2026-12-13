@@ -11242,6 +11242,101 @@ int main(int argc, char** argv) {
         using tabletfx::audio::WasapiLiveHostOptions;
         using tabletfx::audio::parse_wasapi_live_host_options;
 
+        WasapiLiveHostOptions voice_mix_options;
+        std::string option_error;
+        constexpr std::array<std::string_view, 5U> voice_mix_args{
+            "--effect", "fractal-chromatic-pitch",
+            "--fractal-chromatic-voice-mix", "1", "0.5"};
+        if (!expect(parse_wasapi_live_host_options(
+                        voice_mix_args, voice_mix_options, option_error) &&
+                        voice_mix_options.fractal_chromatic_pitch.voices[0].mix ==
+                            0.5F &&
+                        voice_mix_options.fractal_chromatic_pitch.voices[1].mix ==
+                            1.0F,
+                    "parse a Windows per-voice Mix while preserving other full-wet defaults")) return 1;
+        constexpr std::array<std::string_view, 5U> bad_voice_mix_args{
+            "--effect", "fractal-chromatic-pitch",
+            "--fractal-chromatic-voice-mix", "5", "0.5"};
+        constexpr std::array<std::string_view, 5U> bad_voice_mix_value_args{
+            "--effect", "fractal-chromatic-pitch",
+            "--fractal-chromatic-voice-mix", "2", "1.1"};
+        constexpr std::array<std::string_view, 4U> missing_voice_mix_value_args{
+            "--effect", "fractal-chromatic-pitch",
+            "--fractal-chromatic-voice-mix", "2"};
+        if (!expect(!parse_wasapi_live_host_options(
+                        bad_voice_mix_args, voice_mix_options, option_error) &&
+                        !parse_wasapi_live_host_options(
+                            bad_voice_mix_value_args, voice_mix_options,
+                            option_error) &&
+                        !parse_wasapi_live_host_options(
+                            missing_voice_mix_value_args, voice_mix_options,
+                            option_error),
+                    "reject out-of-range or incomplete Windows per-voice Mix arguments")) return 1;
+
+        tabletfx::FractalChromaticPitchParameters full_wet_parameters;
+        full_wet_parameters.mix = 1.0F;
+        auto half_voice_parameters = voice_mix_options.fractal_chromatic_pitch;
+        half_voice_parameters.mix = 1.0F;
+        WasapiLiveEffectProcessor full_wet(
+            WasapiLiveEffectId::fractal_chromatic_pitch, {}, {}, {}, {}, {},
+            full_wet_parameters);
+        WasapiLiveEffectProcessor half_voice(
+            voice_mix_options.selected_effect, {}, {}, {}, {}, {},
+            half_voice_parameters);
+        constexpr WasapiRuntimeInfo runtime{48000U, 128U, 2U, 2U};
+        if (!expect(full_wet.configure_runtime(runtime) &&
+                        half_voice.configure_runtime(runtime),
+                    "prepare Windows Fractal Chromatic per-voice Mix processors")) return 1;
+
+        std::array<float, 256U> input{};
+        std::array<float, 256U> full_output{};
+        std::array<float, 256U> half_output{};
+        double difference_energy = 0.0;
+        bool finite_output = true;
+        const auto allocations_before =
+            allocation_count.load(std::memory_order_relaxed);
+        for (std::size_t callback = 0U; callback < 256U; ++callback) {
+            for (std::size_t frame = 0U; frame < 128U; ++frame) {
+                const double absolute_frame =
+                    static_cast<double>(callback * 128U + frame);
+                const float sample = static_cast<float>(
+                    0.12 * std::sin(6.28318530717958647692 * 220.0 *
+                                    absolute_frame / 48000.0) +
+                    0.06 * std::sin(6.28318530717958647692 * 440.0 *
+                                    absolute_frame / 48000.0));
+                input[frame * 2U] = sample;
+                input[frame * 2U + 1U] = sample;
+            }
+            WasapiLiveEffectProcessor::process_callback(
+                &full_wet, input.data(), 2U, full_output.data(), 2U, 128U);
+            WasapiLiveEffectProcessor::process_callback(
+                &half_voice, input.data(), 2U, half_output.data(), 2U, 128U);
+            if (callback >= 32U) {
+                for (std::size_t index = 0U; index < half_output.size(); ++index) {
+                    finite_output = finite_output &&
+                        std::isfinite(full_output[index]) &&
+                        std::isfinite(half_output[index]);
+                    const double difference =
+                        static_cast<double>(half_output[index]) -
+                        full_output[index];
+                    difference_energy += difference * difference;
+                }
+            }
+        }
+        const auto allocations_after =
+            allocation_count.load(std::memory_order_relaxed);
+        if (!expect(finite_output && difference_energy > 1.0e-4 &&
+                        allocations_before == allocations_after &&
+                        full_wet.ready() && half_voice.ready() &&
+                        !full_wet.callback_failed() &&
+                        !half_voice.callback_failed(),
+                    "Windows per-voice Mix changes stereo audio without callback allocations")) return 1;
+    }
+
+    {
+        using tabletfx::audio::WasapiLiveHostOptions;
+        using tabletfx::audio::parse_wasapi_live_host_options;
+
         WasapiLiveHostOptions input_gain_options;
         std::string option_error;
         constexpr std::array<std::string_view, 4U> input_gain_args{

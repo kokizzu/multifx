@@ -650,6 +650,16 @@ sound parity. The separate Custom Shifter at ID 146 also has project-authored
 formant-envelope controls; neither implementation establishes the other's
 hardware behavior.
 
+**Pitch per-voice Mix (project-authored; 2026-12-13):** the November 2026
+Blocks Guide's Pitch Mix page names Mix but does not publish a per-voice blend
+law, smoothing time, or numeric default. The project adds a 0–100% wet control
+to each active Pitch ID 112 voice, with 100% default to preserve the existing
+shifted-voice output. Changes ramp sample-by-sample over 5 ms against the
+shifter's existing latency-aligned dry path. The control adds no audio buffer,
+fixed latency, or processing allocation. It does not claim Fractal mix law,
+settings, DSP, or sound parity. Exact FM9 Mark II Turbo applicability and
+installed firmware remain unknown.
+
 The matched Release benchmark for Formant Correction used `std::clock()`
 process CPU time and counted deadline misses separately with wall time. It
 observed 1–3 wall misses per 20,000 callbacks in Correction-On Quad profiles;

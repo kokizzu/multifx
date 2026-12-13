@@ -26,6 +26,7 @@ constexpr float kMinWetCutHz = 0.0F;
 constexpr float kMaxWetCutHz = 20000.0F;
 constexpr float kPi = 3.14159265358979323846F;
 constexpr float kDryGainRampMilliseconds = 5.0F;
+constexpr float kVoiceMixRampMilliseconds = 5.0F;
 
 float finite_or(float value, float fallback) noexcept {
     return std::isfinite(value) ? value : fallback;
@@ -57,6 +58,12 @@ float safe_signal(float value) noexcept {
 
 std::size_t voice_count_for_mode(FractalChromaticPitchMode mode) noexcept {
     return mode == FractalChromaticPitchMode::Dual ? 2U : 4U;
+}
+
+std::uint32_t voice_mix_ramp_frames(float sample_rate) noexcept {
+    return std::max<std::uint32_t>(
+        1U, static_cast<std::uint32_t>(std::lround(
+                sample_rate * kVoiceMixRampMilliseconds / 1000.0F)));
 }
 
 float dry_gain_for(const FractalChromaticPitchParameters& parameters) noexcept {
@@ -97,6 +104,11 @@ void FractalChromaticPitch::configure(
     update_wet_filter_coefficients();
     update_lfo_rate();
     rebuild_voice_states();
+    for (std::size_t voice = 0U; voice < voice_state_.size(); ++voice) {
+        if (pitch_shifters_[voice]) {
+            pitch_shifters_[voice]->set_mix(parameters_.voices[voice].mix);
+        }
+    }
 }
 
 bool FractalChromaticPitch::ensure_pitch_shifters(
@@ -182,6 +194,13 @@ void FractalChromaticPitch::set_parameters(
     }
     parameters_ = sanitize(parameters);
     input_gain_ = db_to_linear(parameters_.input_gain_db);
+    const std::uint32_t mix_ramp_frames = voice_mix_ramp_frames(sample_rate_);
+    for (std::size_t voice = 0U; voice < voice_state_.size(); ++voice) {
+        if (pitch_shifters_[voice]) {
+            pitch_shifters_[voice]->set_mix_smoothed(
+                parameters_.voices[voice].mix, mix_ramp_frames);
+        }
+    }
     update_dry_gain_target(previous_dry_gain, previous_kill_dry);
     update_wet_filter_coefficients();
     rebuild_voice_states();
@@ -223,6 +242,8 @@ void FractalChromaticPitch::rebuild_voice_state_realtime(
     const auto& parameters = parameters_.voices[index];
     auto& state = voice_state_[index];
     if (pitch_shifters_[index]) {
+        pitch_shifters_[index]->set_mix_smoothed(
+            parameters.mix, voice_mix_ramp_frames(sample_rate_));
         pitch_shifters_[index]->set_formant_controls(
             parameters_.formant_correction_enabled,
             parameters_.formant_correction_enabled
@@ -331,6 +352,7 @@ FractalChromaticPitchParameters FractalChromaticPitch::sanitize(
         voice.feedback = clamp_finite(voice.feedback, 0.0F, 0.0F, 0.9F);
         voice.delay_tempo_beats = clamp_finite(
             voice.delay_tempo_beats, 0.0F, 0.0F, 16.0F);
+        voice.mix = clamp_finite(voice.mix, 1.0F, 0.0F, 1.0F);
     }
     parameters.mix = clamp_finite(parameters.mix, 0.35F, kMinMix, kMaxMix);
     parameters.input_gain_db = clamp_finite(

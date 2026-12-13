@@ -5292,3 +5292,53 @@ behavior; focused browser/WASM playback, Windows processor tests, and the
 MinGW build pass. Physical Windows playback, human listening, and sustained
 Android/Linux/Windows target-device timing remain manual. No Fender or Fractal
 parameters, algorithms, tracking, DSP, or sound parity is claimed.
+
+## Fractal Chromatic Pitch per-voice wet Mix — partial PIT-16 (2026-12-13)
+
+Each active voice on project-authored Pitch ID 112 now has a 0–100% wet Mix,
+default 100%, so the previous fully shifted-voice output is preserved. A
+sample-linear 5 ms ramp applies when the parameter changes. The shifter's
+internal dry blend uses its existing latency-aligned dry ring; the Fractal
+block's direct dry path remains immediate. The new control adds no ring,
+buffer, fixed algorithmic latency, or `process()` allocation. Wet shifter
+latency remains 256 samples / 5.333 ms at 48 kHz; the fixed STFT analysis
+window remains 2,048 samples / 42.667 ms and the processing hop is 64 samples.
+
+The Release benchmark was built for Ryzen 9 5950X and uses 48 kHz stereo,
+128-frame callbacks (2.6667 ms budget), 2,000 warm-up and 20,000 measured
+callbacks per profile. Its input is deterministic generated audio; separate
+browser/WASM tests use local prerecorded Guitar-TECHS DI. CPU percentages below
+are `std::clock()` processor-call time divided by one callback deadline; wall
+deadline misses are measured separately. Native state is 2,789,272 B (+80 B
+from the prior published 2,789,192 B). The browser reports 2,771,644 B active
+effect memory (+64 B from 2,771,580 B).
+
+| Mode | Voice Mix | p50 | p95 | p99 | p99.9 | Max | Wall misses |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Dual Chromatic | 100% | 12.863% | 19.312% | 33.900% | 50.250% | 60.675% | 0/20,000 |
+| Dual Chromatic | 50% | 12.825% | 19.350% | 33.712% | 50.475% | 63.825% | 0/20,000 |
+| Quad Chromatic | 100% | 23.138% | 29.475% | 32.925% | 41.400% | 45.825% | 0/20,000 |
+| Quad Chromatic | 50% | 23.175% | 29.363% | 32.888% | 41.175% | 46.088% | 0/20,000 |
+| Quad Chromatic Delay | 100% | 28.088% | 43.875% | 79.500% | 119.062% | 143.363% | 67/20,000 |
+| Quad Chromatic Delay | 50% | 27.938% | 43.875% | 78.975% | 116.138% | 145.988% | 49/20,000 |
+
+The paired p95 50%-minus-100% deltas were +2.700, +1.463, and +8.138
+percentage points respectively; paired p50 deltas were 0.000, 0.000, and
+−0.113 points. This is a single run and the Quad Delay tail is noisy; it does
+not establish a stable marginal CPU cost or a deadline guarantee. Existing
+Formant Correction profiles had Dual wall misses 3/1, Quad 499/334, and Quad
+Delay 29/30 for neutral/+12-semitone shift. The higher quad formant processing
+cost is not caused by the new Mix control, and those modes are not shown
+deadline-safe; Formant Correction remains Off by default.
+
+The current engine is the vendored MIT-licensed
+`third_party/stft-pitch-shift` implementation using `stftpitchshift::RFFT`,
+`STFT<double>`, and `StftPitchShiftCore<double>`. Its vendored Git tree is
+`9095a1f818252c327d74a69679e4bed3b367358c`; no upstream release/tag is recorded
+in the vendored directory. This records source identity, but the project does
+not yet serialize a backend ID/version or quality-profile version in presets.
+PIT-16 remains incomplete until a selectable, validated quality/latency profile
+and stable persisted backend identity are implemented. Native focused tests,
+HeadlessChrome/WASM Play and chain comparison, Windows host tests, and the
+MinGW build pass; human listening and sustained Android/Linux/Windows device
+measurements remain separate.

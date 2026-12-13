@@ -288,6 +288,27 @@ void PolyPitchShifter::set_mix(float mix) noexcept {
     update_effective_mix();
 }
 
+void PolyPitchShifter::set_mix_smoothed(
+    float mix, std::uint32_t ramp_frames) noexcept {
+    if (!std::isfinite(mix)) return;
+    mix_ = std::clamp(mix, 0.0F, 1.0F);
+    const float offset = global_mix_enabled_
+        ? global_mix_offset_percentage_points_ * 0.01F
+        : 0.0F;
+    const float target = std::clamp(mix_ + offset, 0.0F, 1.0F);
+    if (target == effective_mix_target_) return;
+    effective_mix_target_ = target;
+    if (ramp_frames == 0U || target == effective_mix_) {
+        effective_mix_ = target;
+        mix_ramp_step_ = 0.0F;
+        mix_ramp_remaining_ = 0U;
+        return;
+    }
+    mix_ramp_step_ = (target - effective_mix_) /
+                      static_cast<float>(ramp_frames);
+    mix_ramp_remaining_ = ramp_frames;
+}
+
 void PolyPitchShifter::set_level_db(float level_db) noexcept {
     if (!std::isfinite(level_db)) return;
     level_db_ = std::clamp(level_db, kMinimumLevelDb, kMaximumLevelDb);
@@ -332,7 +353,10 @@ void PolyPitchShifter::update_effective_mix() noexcept {
     const float offset = global_mix_enabled_
         ? global_mix_offset_percentage_points_ * 0.01F
         : 0.0F;
-    effective_mix_ = std::clamp(mix_ + offset, 0.0F, 1.0F);
+    effective_mix_target_ = std::clamp(mix_ + offset, 0.0F, 1.0F);
+    effective_mix_ = effective_mix_target_;
+    mix_ramp_step_ = 0.0F;
+    mix_ramp_remaining_ = 0U;
 }
 
 void PolyPitchShifter::process(std::span<float> interleaved,
@@ -343,6 +367,14 @@ void PolyPitchShifter::process(std::span<float> interleaved,
 
     const std::size_t total_frames = interleaved.size() / channels_;
     for (std::size_t frame = 0; frame < total_frames; ++frame) {
+        if (mix_ramp_remaining_ > 0U) {
+            effective_mix_ += mix_ramp_step_;
+            if (--mix_ramp_remaining_ == 0U) {
+                effective_mix_ = effective_mix_target_;
+                mix_ramp_step_ = 0.0F;
+            }
+        }
+        const float frame_mix = effective_mix_;
         const std::size_t dry_offset = impl_->dry_delay_head * channels_;
         const std::size_t output_offset = impl_->output_head * channels_;
         for (std::uint16_t channel = 0; channel < channels_; ++channel) {
@@ -354,13 +386,13 @@ void PolyPitchShifter::process(std::span<float> interleaved,
                 input;
 
             const float wet = impl_->output_queue[output_offset + channel];
-            if (effective_mix_ >= 1.0F) {
+            if (frame_mix >= 1.0F) {
                 interleaved[sample_index] = wet;
-            } else if (effective_mix_ <= 0.0F) {
+            } else if (frame_mix <= 0.0F) {
                 interleaved[sample_index] = dry;
             } else {
-                interleaved[sample_index] = effective_mix_ * wet +
-                    (1.0F - effective_mix_) * dry;
+                interleaved[sample_index] = frame_mix * wet +
+                    (1.0F - frame_mix) * dry;
             }
             if (level_db_ != 0.0F) {
                 interleaved[sample_index] *= level_gain_;

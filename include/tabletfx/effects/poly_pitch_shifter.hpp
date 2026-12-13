@@ -72,6 +72,9 @@ public:
 
     void set_pitch_semitones(float semitones) noexcept;
     void set_mix(float mix) noexcept;
+    // Project-authored, latency-aligned mix ramp. Existing callers retain the
+    // immediate set_mix() behavior; multi-voice controls may request smoothing.
+    void set_mix_smoothed(float mix, std::uint32_t ramp_frames) noexcept;
     void set_level_db(float level_db) noexcept;
     // Project-authored spectral-envelope controls. Formant correction uses a
     // 1 ms cepstral lifter; the shift rescales that envelope independently of
@@ -93,6 +96,9 @@ private:
     float pitch_semitones_ = 0.0F;
     float mix_ = 1.0F;
     float effective_mix_ = 1.0F;
+    float effective_mix_target_ = 1.0F;
+    float mix_ramp_step_ = 0.0F;
+    std::uint32_t mix_ramp_remaining_ = 0U;
     float level_db_ = 0.0F;
     float level_gain_ = 1.0F;
     bool formant_correction_enabled_ = false;

@@ -60,6 +60,7 @@ void print_usage(const char* executable) {
                  " [--fractal-chromatic-low-cut-hz 0..20000]"
                  " [--fractal-chromatic-high-cut-hz 0..20000]"
                  " [--fractal-chromatic-kill-dry on|off]"
+                 " [--fractal-chromatic-voice-mix 1..4 0..1]"
                  " [--fractal-chromatic-input-gain-db -24..12]"
                  " [--fractal-chromatic-formant-correction on|off]"
                  " [--fractal-chromatic-formant-shift-semitones -12..12]"
@@ -340,6 +341,10 @@ void print_usage(const char* executable) {
                  "Kill Dry defaults off; when on, it removes the direct signal "
                  "while preserving Mix-scaled wet output, with a 5 ms de-click "
                  "transition and no added fixed latency. "
+                 "Per-voice Mix defaults to 100% and blends each shifted voice "
+                 "with its latency-aligned dry signal; changes ramp over 5 ms "
+                 "without added latency. Select it with "
+                 "--fractal-chromatic-voice-mix <1..4> <0..1>. "
                  "Project Formant Correction defaults off; Formant Shift defaults "
                  "0 semitones and spans -12..12, inactive unless Correction is on. "
                  "Input Gain defaults to 0 dB and spans the project-authored "
@@ -1005,6 +1010,11 @@ int main(int argc, char** argv) {
                           : "off")
                   << ", formant-shift-semitones="
                   << options.fractal_chromatic_pitch.formant_shift_semitones;
+        for (std::size_t voice = 0U;
+             voice < options.fractal_chromatic_pitch.voices.size(); ++voice) {
+            std::cout << ", voice-" << (voice + 1U) << "-mix="
+                      << options.fractal_chromatic_pitch.voices[voice].mix;
+        }
     }
     if (options.selected_effect ==
         tabletfx::audio::WasapiLiveEffectId::poly_pitch_shifter) {

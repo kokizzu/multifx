@@ -911,6 +911,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
            1, 0, 0.35, 0, 0.5, 120, 0, 0,
             1, 1, 1, 1,
             0, 0, 0, 0,
+           0, 0, 1, 1, 1, 1,
         ],
       );
       this.configureFractalDiatonicHarmonizer(parameters.fractalDiatonicHarmonizer || {
@@ -1659,7 +1660,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
 
   configureFractalChromaticPitch(values) {
     if (!this.module || !this.chain || !Array.isArray(values) ||
-        ![44, 45, 46].includes(values.length)) {
+        ![44, 45, 46, 50].includes(values.length)) {
       return;
     }
     const pointer = this.module._malloc(values.length * Float32Array.BYTES_PER_ELEMENT);

@@ -35,6 +35,9 @@ struct FractalChromaticPitchVoiceParameters {
     // Zero selects the manual Delay value. Positive values select a project
     // subset of the guide's shared rhythmic divisions, measured in beats.
     float delay_tempo_beats = 0.0F;
+    // Project-authored per-voice wet blend. The full-wet default preserves the
+    // existing sound; changes are smoothed over 5 ms without adding latency.
+    float mix = 1.0F;
 };
 
 struct FractalChromaticPitchParameters {

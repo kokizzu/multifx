@@ -219,6 +219,106 @@ void test_mix_zero_is_transparent() {
     assert(audio == original);
 }
 
+void test_per_voice_mix_defaults_bounds_and_uses_aligned_dry_signal() {
+    auto parameters = one_voice(12.0F);
+    assert(parameters.voices[0].mix == 1.0F);
+
+    auto out_of_bounds = parameters;
+    out_of_bounds.voices[0].mix = -0.5F;
+    out_of_bounds.voices[1].mix = 1.5F;
+    out_of_bounds.voices[2].mix = std::numeric_limits<float>::quiet_NaN();
+    const auto bounded = FractalChromaticPitch::sanitize(out_of_bounds);
+    assert(bounded.voices[0].mix == 0.0F);
+    assert(bounded.voices[1].mix == 1.0F);
+    assert(bounded.voices[2].mix == 1.0F);
+
+    auto dry_parameters = parameters;
+    dry_parameters.voices[0].mix = 0.0F;
+    auto half_parameters = parameters;
+    half_parameters.voices[0].mix = 0.5F;
+    auto wet_parameters = parameters;
+    wet_parameters.voices[0].mix = 1.0F;
+
+    FractalChromaticPitch dry_effect(kSampleRate, dry_parameters);
+    FractalChromaticPitch half_effect(kSampleRate, half_parameters);
+    FractalChromaticPitch wet_effect(kSampleRate, wet_parameters);
+    auto dry = sine(48000U, 220.0F);
+    auto half = dry;
+    auto wet = dry;
+    dry_effect.process(dry, 1U);
+    half_effect.process(half, 1U);
+    wet_effect.process(wet, 1U);
+
+    double squared_error = 0.0;
+    double squared_signal = 0.0;
+    for (std::size_t frame = 6000U; frame < 45000U; ++frame) {
+        const float expected = 0.5F * (dry[frame] + wet[frame]);
+        const double error = static_cast<double>(half[frame] - expected);
+        squared_error += error * error;
+        squared_signal += static_cast<double>(expected) * expected;
+    }
+    const double relative_rms_error = std::sqrt(
+        squared_error / std::max(squared_signal, 1.0e-20));
+    assert(relative_rms_error < 1.0e-5);
+}
+
+void test_per_voice_mix_updates_ramp_for_five_ms_without_allocations() {
+    constexpr std::size_t kSplitFrame = 8192U;
+    constexpr std::size_t kRampFrames = 240U;
+    auto dry_parameters = one_voice(12.0F);
+    dry_parameters.voices[0].mix = 0.0F;
+    auto wet_parameters = dry_parameters;
+    wet_parameters.voices[0].mix = 1.0F;
+
+    FractalChromaticPitch transitioning(kSampleRate, dry_parameters);
+    FractalChromaticPitch dry_reference(kSampleRate, dry_parameters);
+    FractalChromaticPitch wet_reference(kSampleRate, wet_parameters);
+    auto source = sine(2U * kSplitFrame, 220.0F);
+    auto changed = source;
+    auto dry = source;
+    auto wet = source;
+    const auto first_changed = std::span<float>(changed).first(kSplitFrame);
+    const auto first_dry = std::span<float>(dry).first(kSplitFrame);
+    const auto first_wet = std::span<float>(wet).first(kSplitFrame);
+    transitioning.process(first_changed, 1U);
+    dry_reference.process(first_dry, 1U);
+    wet_reference.process(first_wet, 1U);
+
+    auto target_parameters = dry_parameters;
+    target_parameters.voices[0].mix = 1.0F;
+    g_tracked_allocations.store(0U, std::memory_order_relaxed);
+    g_track_allocations.store(true, std::memory_order_relaxed);
+    const bool updated = transitioning.set_parameters_realtime(
+        target_parameters);
+    transitioning.process(
+        std::span<float>(changed).subspan(kSplitFrame), 1U);
+    g_track_allocations.store(false, std::memory_order_relaxed);
+    dry_reference.process(
+        std::span<float>(dry).subspan(kSplitFrame), 1U);
+    wet_reference.process(
+        std::span<float>(wet).subspan(kSplitFrame), 1U);
+    assert(updated);
+    assert(g_tracked_allocations.load(std::memory_order_relaxed) == 0U);
+
+    double ramp_error = 0.0;
+    double ramp_signal = 0.0;
+    for (std::size_t frame = 0U; frame < kRampFrames; ++frame) {
+        const std::size_t index = kSplitFrame + frame;
+        const float mix = static_cast<float>(frame + 1U) /
+                          static_cast<float>(kRampFrames);
+        const float expected = dry[index] + mix * (wet[index] - dry[index]);
+        const double error = static_cast<double>(changed[index] - expected);
+        ramp_error += error * error;
+        ramp_signal += static_cast<double>(expected) * expected;
+    }
+    assert(std::sqrt(ramp_error / std::max(ramp_signal, 1.0e-20)) < 1.0e-5);
+    for (std::size_t frame = kRampFrames; frame < kRampFrames + 1024U;
+         ++frame) {
+        const std::size_t index = kSplitFrame + frame;
+        assert(std::abs(changed[index] - wet[index]) < 1.0e-6F);
+    }
+}
+
 void test_input_gain_changes_only_the_wet_signal() {
     auto neutral_parameters = one_voice(0.0F);
     neutral_parameters.mix = 0.5F;
@@ -1193,6 +1293,8 @@ void test_reset_replays_identically_and_memory_is_bounded() {
 
 int main() {
     test_mix_zero_is_transparent();
+    test_per_voice_mix_defaults_bounds_and_uses_aligned_dry_signal();
+    test_per_voice_mix_updates_ramp_for_five_ms_without_allocations();
     test_input_gain_changes_only_the_wet_signal();
     test_wet_low_and_high_cut_attenuate_their_bands();
     test_wet_filter_state_is_independent_per_stereo_channel();
