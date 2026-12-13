@@ -2294,7 +2294,7 @@ The handoff-named `make comparison-plan` and `make comparison-verify` targets ar
 - [x] Published implementation/docs `5fb64656c93601832c949e6155cec8df025b2925` on verified `main`; this checkpoint records the research state and next LFO task, with a fresh fetch at zero ahead/behind.
 - [x] Enable the guide-listed LFO on the project All-Pass Cascade, default Off, using existing project LFO controls and logarithmic Frequency-to-Modulation-Frequency sweep. Native/browser/WASM/Windows tests prove modulation and shared-core parity; state stays 39,256 B, added latency/state/allocations are zero. LFO 1/12-stage p95: 0.3206% / 0.8190% of one callback, 0/20,000 misses.
 - [x] Published validated All-Pass LFO implementation/docs `f5d148b7f72379da5928845e8c46c775951f30f0` on verified `main`; research ledger and continuation cursor are recorded, and fresh fetch confirms zero ahead/behind.
-- [ ] Publish the validated All-Pass Feedback implementation/docs and research ledger on verified `main`, then confirm zero ahead/behind.
+- [x] Published validated All-Pass Feedback implementation/docs `37c2ccd7f1edc3cd00ab026d8dcc01eccaa74f07` on verified `main`; the source/performance ledger and cursor are recorded, and fresh fetch confirms zero ahead/behind.
 - [ ] Human listening, exact Mark II Turbo applicability/installed firmware, physical Windows endpoint playback, and sustained Android/Linux/Windows target-device timing remain manual.
 
 ## HeadRush Prime Looper 2× Playback Speed — 2026-12-14

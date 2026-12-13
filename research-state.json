@@ -4,68 +4,61 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "f5d148b7f72379da5928845e8c46c775951f30f0",
+  "previous_checkpoint_commit": "37c2ccd7f1edc3cd00ab026d8dcc01eccaa74f07",
   "latest_audit": {
-    "name": "HeadRush Prime Looper 2× Playback Speed — Phrase Looper ID 60",
+    "name": "Fractal FM9-family All-Pass Feedback — Stereo Filter ID 96",
     "date": "2026-12-14",
-    "device": "HeadRush Prime. Official Downloads page checked 2026-12-14 lists v5.2 User Guide/firmware; inspectable guide is v4.1.0; installed firmware is unknown.",
-    "feature": "Project-authored playback-only 2× speed on existing Phrase Looper ID 60, alongside mutually exclusive Half Time and Normal modes. No picker or active inventory change.",
-    "category": "Loop & performance",
-    "picker_index": 60,
-    "display_number": 61,
-    "documented_controls": "The exact-model Prime User Guide v4.1.0 §4.14 (printed p. 47 / PDF p. 46) documents 1/2 Speed and 2X Speed. The current Downloads page lists a v5.2 guide, whose feature pages were not readable in this source pass. Cumulative v5.2.0 notes (October 2026) retain the v4.0.0 Quantize Changes history: when Looper Global Tempo Sync is enabled, Speed Change applies at the next measure downbeat. The current guide details and compared unit's installed firmware remain unknown.",
-    "project_controls": "Normal is the default. Half Time preserves the project's prior interpretation: capture every other input frame and playback at half speed. 2× captures at normal rate and advances two stored frames per output frame; it is playback-only and not pitch-preserving. The three modes are mutually exclusive. With project-authored Speed Tempo Sync and Quantize Changes both enabled, active mode changes queue to a local 4/4 measure using 40–300 BPM (120 default); stopped changes are immediate. No shared song-position/MIDI clock or Prime behavior/settings/DSP/sound parity is claimed.",
+    "device": "Fractal FM9-family comparison candidate; exact Mark II Turbo applicability and installed firmware are unknown.",
+    "feature": "Implement the Blocks Guide-named All-Pass Feedback role on the existing project All-Pass Cascade within Stereo Filter picker ID 96, without adding an effect row or changing existing delay-All-Pass/FeedbackComb controls.",
+    "category": "Filters & wah",
+    "picker_index": 96,
+    "display_number": 97,
+    "documented_controls": "The November 2026 Fractal Audio Systems Blocks Guide, printed p. 45 / PDF p. 46, lists All-Pass Order 1–12 and says Gain is replaced by Feedback. It does not provide the Feedback law, topology, numeric range/default, DSP meter usage, or latency. The guide cover names FM9; the FM9 Downloads page describes the linked guide as Axe-Fx III/FM3 material and lists v12.0 for Original/Turbo without naming Mark II Turbo separately. Exact applicability and installed firmware remain unknown.",
+    "project_controls": "Separate project-authored coefficient −0.95…+0.95, zero default, feeding the previous cascade output into the cascade input. This chosen one-sample recursive topology is not a Fractal implementation claim. FeedbackComb and the legacy delay-based All-Pass continue using the existing `feedback` parameter. The feedback history is two fixed float values for stereo; its coefficient is bounded and finite-recovered. No new picker membership is added.",
     "verification": {
-      "native": "make -s test-phrase-looper passes native default, forward/reverse, one-shot, full-rate capture, mutually exclusive speed modes, quantized switching, fixed-memory, and zero-allocation coverage.",
-      "browser_wasm": "make -s web-test-phrase-looper passes HeadlessChrome 151 with the existing local prerecorded Guitar-TECHS stereo DI through browser/WASM Play/capture. The test verifies the categorized control default, pending quantized 2× request and application, output, and unchanged 3,072,248 B active looper memory.",
-      "windows": "make -s test-phrase-looper-wasapi passes the Windows startup-option/command parser and processor route (5,000 callbacks, 0 misses and 0 allocations). make -s windows-cross-build links all 115 MinGW targets, including the Windows live host and Phrase Looper benchmark. Physical Windows endpoint playback is not tested.",
-      "performance": "AMD Ryzen 9 5950X Linux Release; same maximum 4-second stereo loop; 48 kHz, 128 frames (2.666667 ms deadline), 256 warm-up and 30,000 measured callbacks/mode. 1× p50/p95/p99/p99.9/max = 0.063375/0.108375/0.134250/0.430875/2.486700%; 2× = 0.064875/0.105000/0.130875/0.411750/14.219625%; each 0/30,000 deadline misses. The 2× max is a host-timing outlier; p95 differences are noise-sized. Native/WASM memory is 3,072,336/3,072,248 B and unchanged across modes, with no added buffer, fixed latency, or process allocation. These desktop timings do not predict device performance or HeadRush DSP use.",
-      "documentation": "Official source revisions, current v5.2 PDF readability/firmware limits, project-mode distinctions, measurements, UI scope and remaining manual checks are recorded in brand/HEADRUSH.md, FLAGSHIP_EFFECT_COMPARISON.md, EFFECTS_MATRIX.md, web/index.html, LATENCY_AND_QUALITY.md, IMPLEMENTATION_CHECKLIST.md, and research-state.json."
+      "native": "make -s test-stereo-filter passes. Focused tests verify zero-default neutrality, legacy feedback isolation, positive and negative output changes, ±0.95 bounds, 12-stage maximum-feedback finite output, deterministic reset, unchanged memory across stage count, and zero process allocations.",
+      "browser_wasm": "make -s web-test-stereo-filter passes in HeadlessChrome 151 with the existing local 48 kHz stereo Guitar-TECHS direct-input recording. The 38-value API carries the separate feedback control; Play/capture verifies the visible default-zero control and a distinct nonzero-feedback output.",
+      "windows": "make -s test-windows-stereo-filter passes the bounded CLI parser and portable WASAPI processor callback. Nonzero feedback versus zero feedback produces difference RMS 0.07910909, each callback matches the shared StereoFilter core with 0.00000000 RMS error, fixed reported state is 39,264 B, and callback allocations are zero. The MinGW cross-build completes all 115/115 targets.",
+      "performance": "AMD Ryzen 9 5950X Release; 48 kHz stereo/128 frames, 2.666667 ms callback budget, 3,000 warm-up and 20,000 measured calls per profile. All eight All-Pass profiles have 0/20,000 deadline misses and 39,264 B state. At matched 250 Hz–5 kHz controls, feedback 0.65 p95 is 0.1830% / 0.4271% at one/twelve stages; zero-feedback controls are 0.1860% / 0.4313%. These one-run percentile deltas vary with host scheduling and do not establish a stable incremental CPU cost. Feedback adds 8 B to the earlier 39,256 B All-Pass state, no per-stage memory, buffer, process allocation, or fixed signal-path latency. This is processor-call timing, not Fractal DSP or a device guarantee.",
+      "documentation": "make -s verify-stereo-filter-allpass-docs, make -s test-docs, make -s research-verify, jq empty research-state.json, and git diff --check pass. Source scope and exact Mark II Turbo/installed-firmware limits remain explicit."
     },
     "remaining": [
-      "The current official v5.2 guide is listed, but its feature pages were not readable in this source pass; exact v5.2 looper details and installed firmware remain unknown.",
-      "Human listening and comparison with a physical Prime remain manual.",
-      "Physical Windows endpoint playback and sustained Android/Linux/Windows target-device timing remain untested.",
-      "Project-authored control timing, settings, DSP, and sound are not claimed to match Prime."
+      "Human listening and physical FM9 comparison remain manual.",
+      "Exact FM9 Mark II Turbo guide/firmware applicability and installed firmware remain unknown.",
+      "Physical Windows endpoint playback and sustained Android/Linux/Windows device timing remain manual.",
+      "The project-authored recurrence/range/default do not claim Fractal topology, settings, DSP, or sound parity."
     ],
     "official_sources": [
       {
-        "title": "HeadRush Downloads — current Prime guide and firmware listing",
-        "url": "https://www.headrushfx.com/downloads.html",
-        "revision": "Checked 2026-12-14; lists Prime User Guide v5.2 and firmware v5.2. Installed device firmware is unknown."
+        "title": "Fractal Audio Systems Blocks Guide",
+        "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=46",
+        "revision": "November 2026; All-Pass, printed p. 45 / PDF p. 46; Order 1–12, Feedback control named, no law/range/default/DSP/latency supplied; exact Mark II Turbo applicability unknown."
       },
       {
-        "title": "HeadRush Prime User Guide v4.1.0",
-        "url": "https://cdn.inmusicbrands.com/Software/SGEE/HeadRush%20Prime%20-%20User%20Guide%20-%20v4.1.0.pdf",
-        "revision": "Exact-model guide §4.14, printed p. 47 / PDF p. 46, checked 2026-12-14; documents 1/2 Speed and 2X Speed. This does not establish installed firmware or v5.2 continuity."
+        "title": "Fractal FM9 Downloads and firmware compatibility",
+        "url": "https://www.fractalaudio.com/fm9-downloads/",
+        "revision": "Checked 2026-12-14; linked guide scope says Axe-Fx III/FM3 and firmware v12.0 lists Original/Turbo without a separate Mark II Turbo entry."
       },
       {
-        "title": "HeadRush Prime Firmware Update Instructions v5.2.0",
-        "url": "https://cdn.inmusicbrands.com/Software/SGEE/52/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.2.0.pdf",
-        "revision": "Cumulative firmware notes released October 2026; historical v4.0.0 entry says Quantize Changes applies Speed Change at the next measure downbeat with Looper Global Tempo Sync on. Absence of a new entry does not prove unchanged behavior."
+        "title": "Fractal FM9 Mark II Turbo product page",
+        "url": "https://shop.fractalaudio.com/products/fm9-mark-ii-turbo-amp-modeler-multi-fx-floor-unit",
+        "revision": "Model identity reference only; guide/firmware applicability remains unresolved."
       }
     ],
-    "official_source": {
-      "urls": [
-        "https://www.headrushfx.com/downloads.html",
-        "https://cdn.inmusicbrands.com/Software/SGEE/HeadRush%20Prime%20-%20User%20Guide%20-%20v4.1.0.pdf",
-        "https://cdn.inmusicbrands.com/Software/SGEE/52/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.2.0.pdf"
-      ]
-    },
     "source_urls": [
-      "https://www.headrushfx.com/downloads.html",
-      "https://cdn.inmusicbrands.com/Software/SGEE/HeadRush%20Prime%20-%20User%20Guide%20-%20v4.1.0.pdf",
-      "https://cdn.inmusicbrands.com/Software/SGEE/52/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.2.0.pdf"
+      "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=46",
+      "https://www.fractalaudio.com/fm9-downloads/",
+      "https://shop.fractalaudio.com/products/fm9-mark-ii-turbo-amp-modeler-multi-fx-floor-unit"
     ],
-    "qualification": "Documented Prime controls justify only a project-authored 2× looper playback mode and the previously recorded quantization behavior class. Preserve current v5.2 guide/installed-firmware uncertainty. No Prime settings, firmware continuity, timing, DSP, or sound parity is claimed.",
-    "status": "Implementation/docs commit b626d83625b2347d1ea805bffc96b09ee07f8d0a is published and verified on origin/main. Focused native, browser/WASM local-guitar, Windows processor, MinGW, benchmark, documentation, research, and whitespace checks pass; manual and exact firmware/source qualifications remain recorded.",
-    "implementation_commit": "b626d83625b2347d1ea805bffc96b09ee07f8d0a"
+    "qualification": "Fractal documents the Feedback control name only. Coefficient, recurrence, defaults, DSP, latency, and output are project-authored. Preserve model and firmware uncertainty; do not infer Fractal topology, DSP use, settings, or sound parity.",
+    "implementation_commit": "37c2ccd7f1edc3cd00ab026d8dcc01eccaa74f07",
+    "status": "Implementation/docs commit 37c2ccd7f1edc3cd00ab026d8dcc01eccaa74f07 is published and verified on origin/main. Native, local-guitar browser/WASM Play, portable Windows parser/callback, MinGW, performance, documentation, and research checks pass; only recorded manual checks and exact model/firmware qualifications remain for this checkpoint."
   },
   "continuation_cursor": {
     "task": "Flagship effects implementation and capability audit",
     "next_device": "Remaining source-supported flagship effects queue",
-    "next_feature": "After publishing and recording the verified Prime 2× playback-speed checkpoint, continue the next independently useful source-supported flagship control with categorized placement, safe defaults, prerecorded-guitar native/browser-WASM/Windows coverage, and CPU/memory/latency/allocation measurements. Preserve the 19-item research queue and exact model/firmware limits.",
-    "qualification": "Prime 2× implementation/docs commit b626d83625b2347d1ea805bffc96b09ee07f8d0a is verified on origin/main. Continue the independent source-supported flagship queue; preserve exact model/firmware limits and the separate expression-volume, footswitch-display, capability-audit, XR1, and 19-item general-research queues."
+    "next_feature": "Continue the independent source-supported flagship effects queue after the All-Pass Feedback checkpoint. Select independently useful manufacturer-documented controls, keep the categorized picker and existing model membership, and verify native, browser/WASM prerecorded-guitar Play, Windows, CPU, memory, latency, and allocation behavior. Preserve exact model/firmware qualifications and all separate research queues.",
+    "qualification": "All-Pass Feedback implementation/docs 37c2ccd7f1edc3cd00ab026d8dcc01eccaa74f07 are published and verified on origin/main. Continue the independent source-supported flagship queue; preserve exact model/firmware gaps and separate expression-volume, footswitch-display, capability-audit, XR1, and 19-item general-research queues."
   },
   "completed_checkpoints": [
     {
@@ -8503,23 +8496,72 @@
       "qualification": "Documented Prime controls justify only a project-authored 2× looper playback mode and the previously recorded quantization behavior class. Preserve current v5.2 guide/installed-firmware uncertainty. No Prime settings, firmware continuity, timing, DSP, or sound parity is claimed.",
       "status": "Implementation/docs commit b626d83625b2347d1ea805bffc96b09ee07f8d0a is published and verified on origin/main. Focused native, browser/WASM local-guitar, Windows processor, MinGW, benchmark, documentation, research, and whitespace checks pass; manual and exact firmware/source qualifications remain recorded.",
       "implementation_commit": "b626d83625b2347d1ea805bffc96b09ee07f8d0a"
+    },
+    {
+      "name": "Fractal FM9-family All-Pass Feedback — Stereo Filter ID 96",
+      "date": "2026-12-14",
+      "device": "Fractal FM9-family comparison candidate; exact Mark II Turbo applicability and installed firmware are unknown.",
+      "feature": "Implement the Blocks Guide-named All-Pass Feedback role on the existing project All-Pass Cascade within Stereo Filter picker ID 96, without adding an effect row or changing existing delay-All-Pass/FeedbackComb controls.",
+      "category": "Filters & wah",
+      "picker_index": 96,
+      "display_number": 97,
+      "documented_controls": "The November 2026 Fractal Audio Systems Blocks Guide, printed p. 45 / PDF p. 46, lists All-Pass Order 1–12 and says Gain is replaced by Feedback. It does not provide the Feedback law, topology, numeric range/default, DSP meter usage, or latency. The guide cover names FM9; the FM9 Downloads page describes the linked guide as Axe-Fx III/FM3 material and lists v12.0 for Original/Turbo without naming Mark II Turbo separately. Exact applicability and installed firmware remain unknown.",
+      "project_controls": "Separate project-authored coefficient −0.95…+0.95, zero default, feeding the previous cascade output into the cascade input. This chosen one-sample recursive topology is not a Fractal implementation claim. FeedbackComb and the legacy delay-based All-Pass continue using the existing `feedback` parameter. The feedback history is two fixed float values for stereo; its coefficient is bounded and finite-recovered. No new picker membership is added.",
+      "verification": {
+        "native": "make -s test-stereo-filter passes. Focused tests verify zero-default neutrality, legacy feedback isolation, positive and negative output changes, ±0.95 bounds, 12-stage maximum-feedback finite output, deterministic reset, unchanged memory across stage count, and zero process allocations.",
+        "browser_wasm": "make -s web-test-stereo-filter passes in HeadlessChrome 151 with the existing local 48 kHz stereo Guitar-TECHS direct-input recording. The 38-value API carries the separate feedback control; Play/capture verifies the visible default-zero control and a distinct nonzero-feedback output.",
+        "windows": "make -s test-windows-stereo-filter passes the bounded CLI parser and portable WASAPI processor callback. Nonzero feedback versus zero feedback produces difference RMS 0.07910909, each callback matches the shared StereoFilter core with 0.00000000 RMS error, fixed reported state is 39,264 B, and callback allocations are zero. The MinGW cross-build completes all 115/115 targets.",
+        "performance": "AMD Ryzen 9 5950X Release; 48 kHz stereo/128 frames, 2.666667 ms callback budget, 3,000 warm-up and 20,000 measured calls per profile. All eight All-Pass profiles have 0/20,000 deadline misses and 39,264 B state. At matched 250 Hz–5 kHz controls, feedback 0.65 p95 is 0.1830% / 0.4271% at one/twelve stages; zero-feedback controls are 0.1860% / 0.4313%. These one-run percentile deltas vary with host scheduling and do not establish a stable incremental CPU cost. Feedback adds 8 B to the earlier 39,256 B All-Pass state, no per-stage memory, buffer, process allocation, or fixed signal-path latency. This is processor-call timing, not Fractal DSP or a device guarantee.",
+        "documentation": "make -s verify-stereo-filter-allpass-docs, make -s test-docs, make -s research-verify, jq empty research-state.json, and git diff --check pass. Source scope and exact Mark II Turbo/installed-firmware limits remain explicit."
+      },
+      "remaining": [
+        "Human listening and physical FM9 comparison remain manual.",
+        "Exact FM9 Mark II Turbo guide/firmware applicability and installed firmware remain unknown.",
+        "Physical Windows endpoint playback and sustained Android/Linux/Windows device timing remain manual.",
+        "The project-authored recurrence/range/default do not claim Fractal topology, settings, DSP, or sound parity."
+      ],
+      "official_sources": [
+        {
+          "title": "Fractal Audio Systems Blocks Guide",
+          "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=46",
+          "revision": "November 2026; All-Pass, printed p. 45 / PDF p. 46; Order 1–12, Feedback control named, no law/range/default/DSP/latency supplied; exact Mark II Turbo applicability unknown."
+        },
+        {
+          "title": "Fractal FM9 Downloads and firmware compatibility",
+          "url": "https://www.fractalaudio.com/fm9-downloads/",
+          "revision": "Checked 2026-12-14; linked guide scope says Axe-Fx III/FM3 and firmware v12.0 lists Original/Turbo without a separate Mark II Turbo entry."
+        },
+        {
+          "title": "Fractal FM9 Mark II Turbo product page",
+          "url": "https://shop.fractalaudio.com/products/fm9-mark-ii-turbo-amp-modeler-multi-fx-floor-unit",
+          "revision": "Model identity reference only; guide/firmware applicability remains unresolved."
+        }
+      ],
+      "source_urls": [
+        "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=46",
+        "https://www.fractalaudio.com/fm9-downloads/",
+        "https://shop.fractalaudio.com/products/fm9-mark-ii-turbo-amp-modeler-multi-fx-floor-unit"
+      ],
+      "qualification": "Fractal documents the Feedback control name only. Coefficient, recurrence, defaults, DSP, latency, and output are project-authored. Preserve model and firmware uncertainty; do not infer Fractal topology, DSP use, settings, or sound parity.",
+      "implementation_commit": "37c2ccd7f1edc3cd00ab026d8dcc01eccaa74f07",
+      "status": "Implementation/docs commit 37c2ccd7f1edc3cd00ab026d8dcc01eccaa74f07 is published and verified on origin/main. Native, local-guitar browser/WASM Play, portable Windows parser/callback, MinGW, performance, documentation, and research checks pass; only recorded manual checks and exact model/firmware qualifications remain for this checkpoint."
     }
   ],
   "previous_checkpoint": {
-    "name": "Fractal FM9-family All-Pass LFO — Stereo Filter ID 96",
-    "date": "2026-12-14",
-    "category": "Filters & wah",
-    "picker_index": 96,
-    "display_number": 97,
-    "status": "Implementation/docs commit f5d148b7f72379da5928845e8c46c775951f30f0 is published and verified on origin/main at zero ahead/behind. Focused native, browser/WASM local-guitar, portable Windows, MinGW, documentation, and performance checks pass; only the recorded manual and exact model/firmware scope qualifications remain for this checkpoint."
-  },
-  "current_checkpoint": {
     "name": "HeadRush Prime Looper 2× Playback Speed — Phrase Looper ID 60",
     "date": "2026-12-14",
     "category": "Loop & performance",
     "picker_index": 60,
     "display_number": 61,
     "status": "Implementation/docs commit b626d83625b2347d1ea805bffc96b09ee07f8d0a is published and verified on origin/main. Focused native, browser/WASM local-guitar, Windows processor, MinGW, benchmark, documentation, research, and whitespace checks pass; manual and exact firmware/source qualifications remain recorded."
+  },
+  "current_checkpoint": {
+    "name": "Fractal FM9-family All-Pass Feedback — Stereo Filter ID 96",
+    "date": "2026-12-14",
+    "category": "Filters & wah",
+    "picker_index": 96,
+    "display_number": 97,
+    "status": "Implementation/docs commit 37c2ccd7f1edc3cd00ab026d8dcc01eccaa74f07 is published and verified on origin/main. Native, local-guitar browser/WASM Play, portable Windows parser/callback, MinGW, performance, documentation, and research checks pass; only recorded manual checks and exact model/firmware qualifications remain for this checkpoint."
   },
   "next_research": [
     {
@@ -13160,6 +13202,55 @@
       "qualification": "Fractal documents LFO availability only; all project LFO routing, sweep law, controls, ranges, defaults, DSP, latency, and output are project-authored. Preserve the model and firmware uncertainty.",
       "implementation_commit": "f5d148b7f72379da5928845e8c46c775951f30f0",
       "status": "Implementation/docs commit f5d148b7f72379da5928845e8c46c775951f30f0 is published and verified on origin/main at zero ahead/behind. Focused native, browser/WASM local-guitar, portable Windows, MinGW, documentation, and performance checks pass; only the recorded manual and exact model/firmware scope qualifications remain for this checkpoint."
+    },
+    {
+      "name": "Fractal FM9-family All-Pass Feedback — Stereo Filter ID 96",
+      "date": "2026-12-14",
+      "device": "Fractal FM9-family comparison candidate; exact Mark II Turbo applicability and installed firmware are unknown.",
+      "feature": "Implement the Blocks Guide-named All-Pass Feedback role on the existing project All-Pass Cascade within Stereo Filter picker ID 96, without adding an effect row or changing existing delay-All-Pass/FeedbackComb controls.",
+      "category": "Filters & wah",
+      "picker_index": 96,
+      "display_number": 97,
+      "documented_controls": "The November 2026 Fractal Audio Systems Blocks Guide, printed p. 45 / PDF p. 46, lists All-Pass Order 1–12 and says Gain is replaced by Feedback. It does not provide the Feedback law, topology, numeric range/default, DSP meter usage, or latency. The guide cover names FM9; the FM9 Downloads page describes the linked guide as Axe-Fx III/FM3 material and lists v12.0 for Original/Turbo without naming Mark II Turbo separately. Exact applicability and installed firmware remain unknown.",
+      "project_controls": "Separate project-authored coefficient −0.95…+0.95, zero default, feeding the previous cascade output into the cascade input. This chosen one-sample recursive topology is not a Fractal implementation claim. FeedbackComb and the legacy delay-based All-Pass continue using the existing `feedback` parameter. The feedback history is two fixed float values for stereo; its coefficient is bounded and finite-recovered. No new picker membership is added.",
+      "verification": {
+        "native": "make -s test-stereo-filter passes. Focused tests verify zero-default neutrality, legacy feedback isolation, positive and negative output changes, ±0.95 bounds, 12-stage maximum-feedback finite output, deterministic reset, unchanged memory across stage count, and zero process allocations.",
+        "browser_wasm": "make -s web-test-stereo-filter passes in HeadlessChrome 151 with the existing local 48 kHz stereo Guitar-TECHS direct-input recording. The 38-value API carries the separate feedback control; Play/capture verifies the visible default-zero control and a distinct nonzero-feedback output.",
+        "windows": "make -s test-windows-stereo-filter passes the bounded CLI parser and portable WASAPI processor callback. Nonzero feedback versus zero feedback produces difference RMS 0.07910909, each callback matches the shared StereoFilter core with 0.00000000 RMS error, fixed reported state is 39,264 B, and callback allocations are zero. The MinGW cross-build completes all 115/115 targets.",
+        "performance": "AMD Ryzen 9 5950X Release; 48 kHz stereo/128 frames, 2.666667 ms callback budget, 3,000 warm-up and 20,000 measured calls per profile. All eight All-Pass profiles have 0/20,000 deadline misses and 39,264 B state. At matched 250 Hz–5 kHz controls, feedback 0.65 p95 is 0.1830% / 0.4271% at one/twelve stages; zero-feedback controls are 0.1860% / 0.4313%. These one-run percentile deltas vary with host scheduling and do not establish a stable incremental CPU cost. Feedback adds 8 B to the earlier 39,256 B All-Pass state, no per-stage memory, buffer, process allocation, or fixed signal-path latency. This is processor-call timing, not Fractal DSP or a device guarantee.",
+        "documentation": "make -s verify-stereo-filter-allpass-docs, make -s test-docs, make -s research-verify, jq empty research-state.json, and git diff --check pass. Source scope and exact Mark II Turbo/installed-firmware limits remain explicit."
+      },
+      "remaining": [
+        "Human listening and physical FM9 comparison remain manual.",
+        "Exact FM9 Mark II Turbo guide/firmware applicability and installed firmware remain unknown.",
+        "Physical Windows endpoint playback and sustained Android/Linux/Windows device timing remain manual.",
+        "The project-authored recurrence/range/default do not claim Fractal topology, settings, DSP, or sound parity."
+      ],
+      "official_sources": [
+        {
+          "title": "Fractal Audio Systems Blocks Guide",
+          "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=46",
+          "revision": "November 2026; All-Pass, printed p. 45 / PDF p. 46; Order 1–12, Feedback control named, no law/range/default/DSP/latency supplied; exact Mark II Turbo applicability unknown."
+        },
+        {
+          "title": "Fractal FM9 Downloads and firmware compatibility",
+          "url": "https://www.fractalaudio.com/fm9-downloads/",
+          "revision": "Checked 2026-12-14; linked guide scope says Axe-Fx III/FM3 and firmware v12.0 lists Original/Turbo without a separate Mark II Turbo entry."
+        },
+        {
+          "title": "Fractal FM9 Mark II Turbo product page",
+          "url": "https://shop.fractalaudio.com/products/fm9-mark-ii-turbo-amp-modeler-multi-fx-floor-unit",
+          "revision": "Model identity reference only; guide/firmware applicability remains unresolved."
+        }
+      ],
+      "source_urls": [
+        "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=46",
+        "https://www.fractalaudio.com/fm9-downloads/",
+        "https://shop.fractalaudio.com/products/fm9-mark-ii-turbo-amp-modeler-multi-fx-floor-unit"
+      ],
+      "qualification": "Fractal documents the Feedback control name only. Coefficient, recurrence, defaults, DSP, latency, and output are project-authored. Preserve model and firmware uncertainty; do not infer Fractal topology, DSP use, settings, or sound parity.",
+      "implementation_commit": "37c2ccd7f1edc3cd00ab026d8dcc01eccaa74f07",
+      "status": "Implementation/docs commit 37c2ccd7f1edc3cd00ab026d8dcc01eccaa74f07 is published and verified on origin/main. Native, local-guitar browser/WASM Play, portable Windows parser/callback, MinGW, performance, documentation, and research checks pass; only recorded manual checks and exact model/firmware qualifications remain for this checkpoint."
     }
   ],
   "constraints": [
