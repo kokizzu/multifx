@@ -65,6 +65,7 @@ struct WasapiLiveHostOptions {
     std::size_t phrase_looper_layer_slot_count = 0U;
     effects::PitchSequenceParameters pitch_sequence{};
     FormantFilterParameters formant_filter{};
+    StereoFilterParameters stereo_filter{};
     bool pedal_compressor_external_sidechain = false;
     bool optical_compressor_external_sidechain = false;
     bool fet_compressor_external_sidechain = false;

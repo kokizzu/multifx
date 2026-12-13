@@ -4,7 +4,7 @@ PYTHON ?= python3
 	test-pitch-ring-mod \
 	audio-fixtures-plan audio-fixtures-fetch audio-fixtures-verify audio-fixtures-inspect \
 	test-audio-fixtures test-web-chrome-startup windows-cross-build web-toolchain-bootstrap web-toolchain-verify \
-test-windows-host test-windows-block-mix test-windows-poly-pitch-shifter test-windows-convolution-reverb test-windows-phrase-looper test-windows-compressor-sidechain \
+test-windows-host test-windows-block-mix test-windows-poly-pitch-shifter test-windows-stereo-filter test-windows-convolution-reverb test-windows-phrase-looper test-windows-compressor-sidechain \
 	test-windows-pedal-compressor-sidechain test-windows-optical-compressor-sidechain \
 	test-windows-fet-compressor-sidechain \
 	test-windows-auto-swell-sidechain \
@@ -104,6 +104,9 @@ test-windows-block-mix:
 
 test-windows-poly-pitch-shifter:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_wasapi_live_processor_tests --test-filter '^tabletfx_wasapi_poly_pitch_shifter_tests$$' --verbose
+
+test-windows-stereo-filter:
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_wasapi_live_processor_tests --test-filter '^tabletfx_wasapi_stereo_filter_tests$$' --verbose
 
 test-windows-convolution-reverb:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_wasapi_live_processor_tests --test-filter '^tabletfx_wasapi_convolution_reverb_tests$$' --verbose

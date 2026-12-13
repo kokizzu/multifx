@@ -1297,6 +1297,8 @@ add_test(NAME tabletfx_sweep_delay_goose_parity_tests
         COMMAND tabletfx_wasapi_live_processor_tests --block-mix-only)
     add_test(NAME tabletfx_wasapi_poly_pitch_shifter_tests
         COMMAND tabletfx_wasapi_live_processor_tests --poly-pitch-shifter-only)
+    add_test(NAME tabletfx_wasapi_stereo_filter_tests
+        COMMAND tabletfx_wasapi_live_processor_tests --stereo-filter-only)
     add_test(NAME tabletfx_wasapi_convolution_reverb_tests
         COMMAND tabletfx_wasapi_live_processor_tests --convolution-reverb-only)
     add_test(NAME tabletfx_wasapi_standard_delay_range_tests

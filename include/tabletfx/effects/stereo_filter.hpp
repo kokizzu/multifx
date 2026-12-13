@@ -35,6 +35,10 @@ enum class StereoFilterType : std::uint8_t {
     // Direct envelope-driven resonant filter with selectable block or raw
     // chain-input detection.
     TouchWahFilter,
+    // Project-authored biquad all-pass cascade with a bounded stage count.
+    // Kept separate from the legacy delay-based Allpass type so its existing
+    // sound remains available and unchanged.
+    AllpassCascade,
 };
 
 enum class StereoFilterMode : std::uint8_t {
@@ -73,6 +77,7 @@ struct StereoFilterParameters {
     StereoFilterType type = StereoFilterType::Lowpass;
     float frequency_hz = 1000.0F;
     std::uint8_t order = 2;
+    std::uint8_t allpass_stages = 1;
     float q = 0.707F;
     // The November 2026 Fractal Audio Systems Blocks Guide (Filter > Ladder)
     // describes Resonance as cutoff emphasis toward self-oscillation, Drive as
@@ -139,6 +144,8 @@ struct StereoFilterParameters {
  * filter types and controls but does not specify numeric limits/defaults for
  * every control. In particular, comb and allpass implementations here are
  * bounded feedback/feed-forward delay filters chosen to expose those controls.
+ * The legacy delay-based Allpass remains available; AllpassCascade is a
+ * separate project-authored cascade of second-order digital all-pass sections.
  *
  * Supports mono/stereo interleaved float audio. Delay-line storage is allocated
  * during construction; process() performs no allocation. Four-pole modes are
@@ -169,7 +176,7 @@ public:
     void reset() noexcept override;
 
 private:
-    static constexpr std::size_t kMaximumPasses = 4U;
+    static constexpr std::size_t kMaximumPasses = 12U;
     static constexpr std::size_t kCoefficientUpdateFrames = 16U;
 
     struct BiquadCoefficients {

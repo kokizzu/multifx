@@ -30,7 +30,18 @@ struct Profile {
     tabletfx::StereoFilterType type;
     float delay_time_ms;
     float depth;
+    std::uint8_t allpass_stages = 1U;
 };
+
+std::string_view type_name(tabletfx::StereoFilterType type) {
+    switch (type) {
+    case tabletfx::StereoFilterType::Lowpass: return "Lowpass";
+    case tabletfx::StereoFilterType::FeedForwardComb: return "FeedForwardComb";
+    case tabletfx::StereoFilterType::FeedbackComb: return "FeedbackComb";
+    case tabletfx::StereoFilterType::AllpassCascade: return "AllpassCascade";
+    default: return "Other";
+    }
+}
 
 void print_percentile(std::string_view label,
                       const std::vector<double>& sorted,
@@ -47,6 +58,7 @@ void benchmark(const Profile& profile) {
     parameters.type = profile.type;
     parameters.delay_time_ms = profile.delay_time_ms;
     parameters.depth = profile.depth;
+    parameters.allpass_stages = profile.allpass_stages;
     tabletfx::StereoFilter effect(kSampleRate, parameters);
 
     std::array<float, kSamplesPerCallback> source{};
@@ -85,11 +97,10 @@ void benchmark(const Profile& profile) {
             return nanoseconds > kCallbackBudgetNanoseconds;
         }));
     std::cout << std::fixed << std::setprecision(4)
-              << profile.name << " type="
-              << (profile.type == tabletfx::StereoFilterType::FeedForwardComb
-                      ? "FeedForwardComb"
-                      : (profile.type == tabletfx::StereoFilterType::Lowpass
-                             ? "Lowpass" : "FeedbackComb"))
+              << profile.name << " type=" << type_name(profile.type)
+              << " allpass_stages="
+              << (profile.type == tabletfx::StereoFilterType::AllpassCascade
+                      ? static_cast<unsigned>(profile.allpass_stages) : 0U)
               << " delay_ms=" << profile.delay_time_ms
               << " depth=" << profile.depth
               << " callbacks=" << kMeasuredCallbacks
@@ -118,5 +129,11 @@ int main() {
                40.0F, 1.0F});
     benchmark({"zero-delay-max-depth", tabletfx::StereoFilterType::FeedForwardComb,
                0.0F, 1.0F});
+    benchmark({"allpass-cascade-one-stage",
+               tabletfx::StereoFilterType::AllpassCascade,
+               5.0F, 0.5F, 1U});
+    benchmark({"allpass-cascade-twelve-stages",
+               tabletfx::StereoFilterType::AllpassCascade,
+               5.0F, 0.5F, 12U});
     return 0;
 }

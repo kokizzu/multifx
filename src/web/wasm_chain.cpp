@@ -3542,7 +3542,8 @@ public:
 
     void configure_stereo_filter(const float* values,
                                  std::uint32_t value_count) noexcept {
-        if (values == nullptr || (value_count != 35U && value_count != 36U)) {
+        if (values == nullptr || (value_count != 35U && value_count != 36U &&
+                                  value_count != 37U)) {
             return;
         }
         const auto enum_index = [](float value, std::uint32_t maximum) noexcept {
@@ -3552,7 +3553,7 @@ public:
         };
         tabletfx::StereoFilterParameters parameters;
         parameters.type = static_cast<tabletfx::StereoFilterType>(
-            enum_index(values[0], 19U));
+            enum_index(values[0], 20U));
         parameters.frequency_hz = values[1];
         parameters.order = static_cast<std::uint8_t>(enum_index(values[2], 4U));
         parameters.q = values[3];
@@ -3593,10 +3594,14 @@ public:
         parameters.ladder_order = static_cast<std::uint8_t>(
             enum_index(values[33], 4U));
         parameters.mix_percent = values[34];
-        if (value_count == 36U) {
+        if (value_count >= 36U) {
             parameters.detector_source =
                 static_cast<tabletfx::StereoFilterDetectorSource>(
                     enum_index(values[35], 1U));
+        }
+        if (value_count == 37U) {
+            parameters.allpass_stages = static_cast<std::uint8_t>(
+                enum_index(values[36], 12U));
         }
         stereo_filter_->set_parameters(parameters);
     }

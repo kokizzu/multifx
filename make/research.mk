@@ -822,3 +822,14 @@ apply-grunt-boost-checkpoint:
 
 verify-grunt-boost-checkpoint:
 	$(PYTHON) scripts/record_grunt_boost_checkpoint.py verify
+
+# Stereo Filter All-Pass research and performance documentation.
+.PHONY: plan-stereo-filter-allpass-docs apply-stereo-filter-allpass-docs verify-stereo-filter-allpass-docs
+plan-stereo-filter-allpass-docs:
+	$(PYTHON) scripts/update_stereo_filter_allpass_docs.py plan
+
+apply-stereo-filter-allpass-docs:
+	$(PYTHON) scripts/update_stereo_filter_allpass_docs.py apply
+
+verify-stereo-filter-allpass-docs:
+	$(PYTHON) scripts/update_stereo_filter_allpass_docs.py verify

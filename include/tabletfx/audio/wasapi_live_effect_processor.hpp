@@ -42,6 +42,7 @@
 #include "tabletfx/effects/prime_bbd_delay.hpp"
 #include "tabletfx/effects/studio_pan_delay.hpp"
 #include "tabletfx/effects/formant_filter.hpp"
+#include "tabletfx/effects/stereo_filter.hpp"
 #include "tabletfx/effects/ten_tap_delay.hpp"
 #include "tabletfx/effects/five_band_eq.hpp"
 #include "tabletfx/effects/xr1_global_eq.hpp"
@@ -110,6 +111,7 @@ enum class WasapiLiveEffectId : std::uint8_t {
     noise_gate,
     fast_hard_gate,
     convolution_reverb,
+    stereo_filter,
 };
 
 struct WasapiGuitarGraphicEQConfig {
@@ -335,6 +337,9 @@ public:
     // physical controller/MIDI event route.
     [[nodiscard]] bool configure_formant_filter(
         const FormantFilterParameters& parameters) noexcept;
+    // Configure the project Stereo Filter before WASAPI startup.
+    [[nodiscard]] bool configure_stereo_filter(
+        const StereoFilterParameters& parameters) noexcept;
     // Select a synchronized stereo capture pair for the project Fractal-family
     // harmonizer: channel 0 is the vocal program and channel 1 is a monophonic
     // guitar root-note guide. Both channels must come from one WASAPI endpoint.
@@ -442,6 +447,7 @@ public:
     }
     [[nodiscard]] std::size_t phrase_looper_memory_bytes() const noexcept;
     [[nodiscard]] std::size_t formant_filter_memory_bytes() const noexcept;
+    [[nodiscard]] std::size_t stereo_filter_memory_bytes() const noexcept;
     [[nodiscard]] std::size_t fractal_diatonic_harmonizer_memory_bytes()
         const noexcept;
     // Latest compressor attenuation snapshot, excluding makeup/output gain.
@@ -518,6 +524,7 @@ private:
     StudioPanDelayParameters studio_pan_delay_config_{};
     WasapiPhraseLooperConfig phrase_looper_config_{};
     FormantFilterParameters formant_filter_config_{};
+    StereoFilterParameters stereo_filter_config_{};
     effects::FractalDiatonicHarmonizerConfig fractal_diatonic_config_{};
     effects::DrumMachineParameters drum_machine_config_{};
     std::unique_ptr<ManualThruZeroFlanger> manual_thru_zero_flanger_;
@@ -556,6 +563,7 @@ private:
         phrase_looper_pending_layers_{};
     std::size_t phrase_looper_pending_layer_count_ = 0U;
     std::unique_ptr<FormantFilter> formant_filter_;
+    std::unique_ptr<StereoFilter> stereo_filter_;
     std::unique_ptr<effects::FractalDiatonicHarmonizer>
         fractal_diatonic_harmonizer_;
     effects::PitchSequenceParameters pitch_sequence_config_{};

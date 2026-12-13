@@ -355,6 +355,7 @@ bool parse_wasapi_live_host_options(
     bool phrase_looper_slot_directory_seen = false;
     bool pitch_sequence_option_seen = false;
     bool formant_filter_option_seen = false;
+    bool stereo_filter_option_seen = false;
     bool auto_swell_sidechain_option_seen = false;
     bool pedal_compressor_sidechain_option_seen = false;
     bool optical_compressor_sidechain_option_seen = false;
@@ -900,6 +901,23 @@ bool parse_wasapi_live_host_options(
             parsed.formant_filter.control_expression_position = value;
             parsed.formant_filter.three_vowel_morph = true;
             formant_filter_option_seen = true;
+            continue;
+        }
+        if (option == "--stereo-filter-allpass-stages") {
+            if (argument >= arguments.size()) {
+                error = "--stereo-filter-allpass-stages requires a value in 1..12";
+                return false;
+            }
+            unsigned value = 0U;
+            if (!parse_unsigned(arguments[argument++], value) ||
+                value < 1U || value > 12U) {
+                error = "--stereo-filter-allpass-stages must be in 1..12";
+                return false;
+            }
+            parsed.stereo_filter.type = StereoFilterType::AllpassCascade;
+            parsed.stereo_filter.allpass_stages =
+                static_cast<std::uint8_t>(value);
+            stereo_filter_option_seen = true;
             continue;
         }
         if (option == "--plate-low-tone-db" ||
@@ -3299,6 +3317,11 @@ bool parse_wasapi_live_host_options(
     if (formant_filter_option_seen &&
         parsed.selected_effect != WasapiLiveEffectId::formant_filter) {
         error = "Formant Filter expression controls require --effect formant-filter";
+        return false;
+    }
+    if (stereo_filter_option_seen &&
+        parsed.selected_effect != WasapiLiveEffectId::stereo_filter) {
+        error = "Stereo Filter All-Pass stages require --effect stereo-filter";
         return false;
     }
     if (compressor_sidechain_option_seen &&

@@ -5530,3 +5530,18 @@ limitation in this run. Human listening, exact Tone Master Pro comparison,
 installed firmware, physical Windows endpoint playback, and sustained
 target-device timing remain manual; the project effect does not claim Fender
 DSP or sound parity.
+
+## Fractal FM9-family All-Pass Order — processor and callback profile (2026-12-14)
+
+The November 2026 Fractal Blocks Guide, printed p. 45 / PDF p. 46, documents All-Pass Order as 1–12 stages. It says All-Pass replaces Gain with Feedback, but gives no implementation equation, numeric Feedback range/default, DSP meter value, or latency. The guide cover names FM9; the current FM9 Downloads page describes the linked guide as covering Axe-Fx III/FM3 and lists v12.0 for Original/Turbo, not Mark II Turbo separately. Exact model and installed-firmware applicability remain unknown.
+
+The existing project-authored Stereo Filter at picker ID 96 now has a separate All-Pass Cascade type, leaving the original delay-based All-Pass unchanged. Each selected stage is a second-order digital biquad all-pass. Stage count defaults to one and is bounded to 1–12. This maps only the documented stage count; project equations, frequency/Q controls, and sound do not claim Fractal parity. The 12-stage maximum increases fixed native Stereo Filter state from 38,968 B to 39,256 B (+288 B for the enlarged fixed coefficient/state arrays); one versus twelve selected stages use the same 39,256 B. No new ring, variable per-stage allocation, process allocation, or fixed path latency is introduced.
+
+The benchmark measured one `StereoFilter::process()` call on AMD Ryzen 9 5950X, GCC Release, 48 kHz stereo, 128 frames (2.666667 ms callback budget), 3,000 warm-up calls and 20,000 measured calls per profile. Percentages are measured processor-call time divided by the callback budget, not a vendor DSP meter.
+
+| Profile | Native state | p50 | p95 | p99 | p99.9 | Max | Deadline misses |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| All-Pass Cascade, 1 stage | 39,256 B | 0.1568% | 0.1613% | 0.2798% | 0.4890% | 1.7265% | 0/20,000 |
+| All-Pass Cascade, 12 stages | 39,256 B | 0.3788% | 0.3829% | 0.7155% | 0.9690% | 1.3695% | 0/20,000 |
+
+The 12-stage profile's p95 was 10.21 µs, 0.3829% of one callback budget, versus 4.30 µs / 0.1613% at one stage. Both profiles stayed below the measured callback deadline in this run. Host timing varies and does not establish Android/Linux/Windows device performance, whole-chain load, or Fractal DSP usage. Focused native tests verify magnitude response, stage-dependent phase, bounds, fixed memory, and zero processing allocations. HeadlessChrome 151 Play/capture from the existing local Guitar-TECHS stereo DI verifies UI-to-WASM stage routing and distinct bounded output. Portable WASAPI tests verify the `--effect stereo-filter --stereo-filter-allpass-stages 1..12` path, shared-core output, fixed memory, and zero callback allocations; MinGW cross-build verifies Windows compilation. Physical Windows playback and human listening remain manual.

@@ -227,6 +227,10 @@ bool parse_wasapi_live_effect_id(std::string_view text,
         effect = WasapiLiveEffectId::convolution_reverb;
         return true;
     }
+    if (text == "stereo-filter") {
+        effect = WasapiLiveEffectId::stereo_filter;
+        return true;
+    }
     return false;
 }
 
@@ -330,6 +334,8 @@ std::string_view wasapi_live_effect_id(WasapiLiveEffectId effect) noexcept {
         return "fast-hard-gate";
     case WasapiLiveEffectId::convolution_reverb:
         return "convolution-reverb";
+    case WasapiLiveEffectId::stereo_filter:
+        return "stereo-filter";
     }
     return {};
 }
@@ -818,6 +824,16 @@ bool WasapiLiveEffectProcessor::configure_formant_filter(
     return true;
 }
 
+bool WasapiLiveEffectProcessor::configure_stereo_filter(
+    const StereoFilterParameters& parameters) noexcept {
+    if (selected_effect_ != WasapiLiveEffectId::stereo_filter ||
+        ready_.load(std::memory_order_acquire)) {
+        return false;
+    }
+    stereo_filter_config_ = parameters;
+    return true;
+}
+
 bool WasapiLiveEffectProcessor::configure_fractal_diatonic_external_guide(
     const bool enabled) noexcept {
     if (selected_effect_ !=
@@ -1185,6 +1201,11 @@ std::size_t WasapiLiveEffectProcessor::formant_filter_memory_bytes()
     return formant_filter_ ? formant_filter_->memory_bytes() : 0U;
 }
 
+std::size_t WasapiLiveEffectProcessor::stereo_filter_memory_bytes()
+    const noexcept {
+    return stereo_filter_ ? stereo_filter_->memory_bytes() : 0U;
+}
+
 std::size_t WasapiLiveEffectProcessor::fractal_diatonic_harmonizer_memory_bytes()
     const noexcept {
     return fractal_diatonic_harmonizer_
@@ -1307,6 +1328,7 @@ bool WasapiLiveEffectProcessor::configure_runtime(
     std::unique_ptr<StudioPanDelay> prepared_studio_pan_delay;
     std::unique_ptr<Looper> prepared_phrase_looper;
     std::unique_ptr<FormantFilter> prepared_formant_filter;
+    std::unique_ptr<StereoFilter> prepared_stereo_filter;
     std::unique_ptr<effects::FractalDiatonicHarmonizer>
         prepared_fractal_diatonic_harmonizer;
     std::unique_ptr<Effect> prepared_compressor;
@@ -1525,6 +1547,10 @@ bool WasapiLiveEffectProcessor::configure_runtime(
             prepared_formant_filter = std::make_unique<FormantFilter>(
                 sample_rate, formant_filter_config_);
         }
+        if (selected_effect_ == WasapiLiveEffectId::stereo_filter) {
+            prepared_stereo_filter = std::make_unique<StereoFilter>(
+                sample_rate, stereo_filter_config_);
+        }
         if (selected_effect_ ==
             WasapiLiveEffectId::fractal_diatonic_harmonizer) {
             prepared_fractal_diatonic_harmonizer =
@@ -1688,6 +1714,10 @@ bool WasapiLiveEffectProcessor::configure_runtime(
         !chain_.add(*prepared_formant_filter, true)) {
         return false;
     }
+    if (prepared_stereo_filter &&
+        !chain_.add(*prepared_stereo_filter, true)) {
+        return false;
+    }
     if (prepared_fractal_diatonic_harmonizer &&
         !chain_.add(*prepared_fractal_diatonic_harmonizer, true)) {
         return false;
@@ -1764,6 +1794,7 @@ bool WasapiLiveEffectProcessor::configure_runtime(
     studio_pan_delay_ = std::move(prepared_studio_pan_delay);
     phrase_looper_ = std::move(prepared_phrase_looper);
     formant_filter_ = std::move(prepared_formant_filter);
+    stereo_filter_ = std::move(prepared_stereo_filter);
     fractal_diatonic_harmonizer_ =
         std::move(prepared_fractal_diatonic_harmonizer);
     poly_sustain_enabled_requested_.store(false, std::memory_order_relaxed);

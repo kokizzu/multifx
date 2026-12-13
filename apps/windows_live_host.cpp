@@ -79,6 +79,7 @@ void print_usage(const char* executable) {
                  " [--formant-filter-control-expression]"
                  " [--formant-filter-expression-position 0..1]"
                  " (startup software position only; no physical/MIDI input route)"
+                 " [--stereo-filter-allpass-stages 1..12]"
                  " [--fractal-diatonic-guide-source internal|external-right]"
                  " (external-right requires one stereo capture endpoint: left=vocal/program, right=monophonic guitar root guide)"
                  " [--fractal-diatonic-learn on|off]"
@@ -557,6 +558,12 @@ int main(int argc, char** argv) {
             tabletfx::audio::WasapiLiveEffectId::formant_filter &&
         !processor.configure_formant_filter(options.formant_filter)) {
         std::cerr << "Could not configure Formant Filter before WASAPI startup.\n";
+        return 1;
+    }
+    if (options.selected_effect ==
+            tabletfx::audio::WasapiLiveEffectId::stereo_filter &&
+        !processor.configure_stereo_filter(options.stereo_filter)) {
+        std::cerr << "Could not configure Stereo Filter before WASAPI startup.\n";
         return 1;
     }
     if (options.selected_effect ==

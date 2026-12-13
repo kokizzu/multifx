@@ -10153,6 +10153,152 @@ bool test_block_mix_wasapi_route_and_performance() {
                   "Windows reduced Block Mix adds no callback allocation or invalid audio");
 }
 
+bool test_stereo_filter_wasapi_option_parser() {
+    using tabletfx::StereoFilterType;
+    using tabletfx::audio::WasapiLiveEffectId;
+    using tabletfx::audio::WasapiLiveHostOptions;
+    using tabletfx::audio::parse_wasapi_live_effect_id;
+    using tabletfx::audio::parse_wasapi_live_host_options;
+    using tabletfx::audio::wasapi_live_effect_id;
+
+    WasapiLiveEffectId effect = WasapiLiveEffectId::peak_limiter;
+    if (!expect(parse_wasapi_live_effect_id("stereo-filter", effect) &&
+                    effect == WasapiLiveEffectId::stereo_filter &&
+                    wasapi_live_effect_id(effect) == "stereo-filter",
+                "Windows exposes the stable Stereo Filter route ID")) {
+        return false;
+    }
+
+    constexpr std::array<std::string_view, 4U> valid_args{
+        "--effect", "stereo-filter",
+        "--stereo-filter-allpass-stages", "12"};
+    constexpr std::array<std::string_view, 4U> lower_bound_args{
+        "--effect", "stereo-filter",
+        "--stereo-filter-allpass-stages", "0"};
+    constexpr std::array<std::string_view, 4U> upper_bound_args{
+        "--effect", "stereo-filter",
+        "--stereo-filter-allpass-stages", "13"};
+    constexpr std::array<std::string_view, 4U> wrong_effect_args{
+        "--effect", "peak-limiter",
+        "--stereo-filter-allpass-stages", "4"};
+
+    WasapiLiveHostOptions options;
+    std::string error;
+    if (!expect(parse_wasapi_live_host_options(valid_args, options, error) &&
+                    options.selected_effect == WasapiLiveEffectId::stereo_filter &&
+                    options.stereo_filter.type == StereoFilterType::AllpassCascade &&
+                    options.stereo_filter.allpass_stages == 12U,
+                "parse the bounded Windows All-Pass cascade stage count")) {
+        return false;
+    }
+
+    if (!expect(!parse_wasapi_live_host_options(lower_bound_args, options, error) &&
+                    !parse_wasapi_live_host_options(upper_bound_args, options, error) &&
+                    !parse_wasapi_live_host_options(wrong_effect_args, options, error),
+                "reject out-of-range or mismatched Windows All-Pass options")) {
+        return false;
+    }
+
+    constexpr std::array<std::string_view, 2U> default_args{
+        "--effect", "stereo-filter"};
+    return expect(parse_wasapi_live_host_options(default_args, options, error) &&
+                      options.stereo_filter.type == StereoFilterType::Lowpass &&
+                      options.stereo_filter.allpass_stages == 1U,
+                  "Windows Stereo Filter starts with a neutral low-pass configuration and one-stage control default");
+}
+
+bool test_stereo_filter_wasapi_route_and_performance() {
+    using tabletfx::StereoFilter;
+    using tabletfx::StereoFilterParameters;
+    using tabletfx::StereoFilterType;
+    using tabletfx::audio::WasapiLiveEffectId;
+    using tabletfx::audio::WasapiLiveEffectProcessor;
+    using tabletfx::audio::WasapiRuntimeInfo;
+
+    constexpr WasapiRuntimeInfo runtime{48000U, 128U, 2U, 2U};
+    StereoFilterParameters one_stage_parameters;
+    one_stage_parameters.type = StereoFilterType::AllpassCascade;
+    one_stage_parameters.frequency_hz = 1200.0F;
+    one_stage_parameters.allpass_stages = 1U;
+    StereoFilterParameters twelve_stage_parameters = one_stage_parameters;
+    twelve_stage_parameters.allpass_stages = 12U;
+
+    WasapiLiveEffectProcessor one_stage(WasapiLiveEffectId::stereo_filter);
+    WasapiLiveEffectProcessor twelve_stages(WasapiLiveEffectId::stereo_filter);
+    WasapiLiveEffectProcessor wrong_effect(WasapiLiveEffectId::peak_limiter);
+    if (!expect(one_stage.supported() && twelve_stages.supported() &&
+                    one_stage.configure_stereo_filter(one_stage_parameters) &&
+                    twelve_stages.configure_stereo_filter(twelve_stage_parameters) &&
+                    !wrong_effect.configure_stereo_filter(one_stage_parameters) &&
+                    one_stage.configure_runtime(runtime) &&
+                    twelve_stages.configure_runtime(runtime) &&
+                    one_stage.stereo_filter_memory_bytes() > 0U &&
+                    one_stage.stereo_filter_memory_bytes() ==
+                        twelve_stages.stereo_filter_memory_bytes() &&
+                    !one_stage.configure_stereo_filter(twelve_stage_parameters),
+                "prepare fixed-memory Stereo Filter state before WASAPI starts")) {
+        return false;
+    }
+
+    StereoFilter reference(48000.0F, twelve_stage_parameters);
+    std::array<float, 256U> input{};
+    std::array<float, 256U> one_output{};
+    std::array<float, 256U> twelve_output{};
+    std::array<float, 256U> expected_output{};
+    double difference_energy = 0.0;
+    double reference_error_energy = 0.0;
+    constexpr std::size_t callback_count = 128U;
+
+    const std::size_t allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    for (std::size_t callback = 0U; callback < callback_count; ++callback) {
+        for (std::size_t frame = 0U; frame < 128U; ++frame) {
+            const double absolute_frame =
+                static_cast<double>(callback * 128U + frame);
+            const float sample = static_cast<float>(0.25 * std::sin(
+                6.28318530717958647692 * 440.0 * absolute_frame / 48000.0));
+            input[frame * 2U] = sample;
+            input[frame * 2U + 1U] = -0.7F * sample;
+        }
+        auto expected = input;
+        reference.process(expected, 2U);
+        WasapiLiveEffectProcessor::process_callback(
+            &one_stage, input.data(), 2U, one_output.data(), 2U, 128U);
+        WasapiLiveEffectProcessor::process_callback(
+            &twelve_stages, input.data(), 2U, twelve_output.data(), 2U, 128U);
+        for (std::size_t sample = 0U; sample < input.size(); ++sample) {
+            const double delta =
+                static_cast<double>(one_output[sample]) - twelve_output[sample];
+            const double reference_error =
+                static_cast<double>(twelve_output[sample]) - expected[sample];
+            difference_energy += delta * delta;
+            reference_error_energy += reference_error * reference_error;
+        }
+    }
+    const std::size_t allocations_after =
+        allocation_count.load(std::memory_order_relaxed);
+    const double total_samples =
+        static_cast<double>(callback_count * input.size());
+    const double difference_rms = std::sqrt(difference_energy / total_samples);
+    const double reference_error_rms =
+        std::sqrt(reference_error_energy / total_samples);
+
+    std::printf(
+        "WASAPI_STEREO_FILTER stages=1/12 frames=128 channels=2 sample_rate=48000 "
+        "one_stage_bytes=%zu twelve_stage_bytes=%zu "
+        "phase_difference_rms=%.8f shared_dsp_error_rms=%.8f "
+        "callback_allocations=%zu\n",
+        one_stage.stereo_filter_memory_bytes(),
+        twelve_stages.stereo_filter_memory_bytes(), difference_rms,
+        reference_error_rms, allocations_after - allocations_before);
+
+    return expect(difference_rms > 0.01 && reference_error_rms < 1.0e-5 &&
+                      allocations_before == allocations_after &&
+                      !one_stage.callback_failed() &&
+                      !twelve_stages.callback_failed(),
+                  "Windows callbacks render the selected all-pass cascade with no allocation and shared-core output");
+}
+
 bool test_poly_pitch_shifter_wasapi_option_parser() {
     using tabletfx::audio::WasapiLiveEffectId;
     using tabletfx::audio::WasapiLiveHostOptions;
@@ -10556,6 +10702,12 @@ int main(int argc, char** argv) {
                    ? 0
                    : 1;
     }
+    if (argc == 2 && std::string_view(argv[1]) == "--stereo-filter-only") {
+        return test_stereo_filter_wasapi_option_parser() &&
+                       test_stereo_filter_wasapi_route_and_performance()
+                   ? 0
+                   : 1;
+    }
     using tabletfx::audio::WasapiLiveEffectId;
     using tabletfx::audio::WasapiLiveEffectProcessor;
     using tabletfx::audio::WasapiLiveHostOptions;
@@ -10670,6 +10822,8 @@ int main(int argc, char** argv) {
     if (!test_pitch_sequence_wasapi_path()) return 1;
     if (!test_formant_filter_wasapi_option_parser()) return 1;
     if (!test_formant_filter_wasapi_path()) return 1;
+    if (!test_stereo_filter_wasapi_option_parser()) return 1;
+    if (!test_stereo_filter_wasapi_route_and_performance()) return 1;
     if (!test_compressor_external_sidechain_option_parser()) return 1;
     if (!test_compressor_external_sidechain_wasapi_path()) return 1;
     if (!test_pedal_compressor_sidechain_option_parser()) return 1;

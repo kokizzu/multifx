@@ -75,6 +75,9 @@ void StereoFilter::set_parameters(StereoFilterParameters parameters) noexcept {
     parameters.frequency_hz = bounded(parameters.frequency_hz, 1000.0F,
                                        minimum_frequency, maximum_frequency);
     parameters.order = parameters.order == 4U ? 4U : 2U;
+    parameters.allpass_stages = static_cast<std::uint8_t>(std::clamp(
+        static_cast<unsigned>(parameters.allpass_stages), 1U,
+        static_cast<unsigned>(kMaximumPasses)));
     parameters.q = bounded(parameters.q, 0.707F, 0.1F, 12.0F);
     parameters.ladder_resonance = bounded(parameters.ladder_resonance, 0.25F,
                                           0.0F, 1.0F);
@@ -213,6 +216,7 @@ void StereoFilter::process_with_detector(
                          parameters_.type != StereoFilterType::FeedForwardComb &&
                          parameters_.type != StereoFilterType::FeedbackComb &&
                          parameters_.type != StereoFilterType::Allpass &&
+                         parameters_.type != StereoFilterType::AllpassCascade &&
                          parameters_.type != StereoFilterType::Null;
 
     for (std::size_t frame = 0; frame < frames; ++frame) {
@@ -430,6 +434,7 @@ StereoFilterType StereoFilter::sanitize_type(StereoFilterType type) noexcept {
     case StereoFilterType::LadderFilter:
     case StereoFilterType::TouchLadderFilter:
     case StereoFilterType::TouchWahFilter:
+    case StereoFilterType::AllpassCascade:
         return type;
     }
     return StereoFilterType::Lowpass;
@@ -498,6 +503,14 @@ void StereoFilter::rebuild_coefficients(float frequency_hz) noexcept {
         return;
     }
     pass_count_ = make_coefficients(frequency_hz, coefficients_);
+    if (parameters_.type == StereoFilterType::AllpassCascade &&
+        pass_count_ > 0U) {
+        for (std::size_t pass = 1U; pass < parameters_.allpass_stages; ++pass) {
+            coefficients_[pass] = coefficients_[0];
+        }
+        pass_count_ = parameters_.allpass_stages;
+        return;
+    }
     if (parameters_.order == 4U && pass_count_ > 0U &&
         pass_count_ <= kMaximumPasses / 2U) {
         const std::size_t first_count = pass_count_;
@@ -642,6 +655,11 @@ std::size_t StereoFilter::make_coefficients(
         coefficients[0] = normalize(1.0F, -2.0F * cosine, 1.0F,
                                     1.0F + alpha, -2.0F * cosine,
                                     1.0F - alpha);
+        return 1U;
+    case StereoFilterType::AllpassCascade:
+        coefficients[0] = normalize(1.0F - alpha, -2.0F * cosine,
+                                    1.0F + alpha, 1.0F + alpha,
+                                    -2.0F * cosine, 1.0F - alpha);
         return 1U;
     case StereoFilterType::TiltEq:
         coefficients[0] = shelf(false, -parameters_.gain_db * 0.5F);

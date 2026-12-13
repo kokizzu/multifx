@@ -50,6 +50,7 @@ void test_defaults_bounds_and_memory() {
     require(filter.id() == "stereo-filter", "stable effect ID changed");
     require(defaults.type == tabletfx::StereoFilterType::Lowpass &&
                 defaults.frequency_hz == 1000.0F && defaults.order == 2U &&
+                defaults.allpass_stages == 1U &&
                 defaults.q == 0.707F && defaults.gain_db == 0.0F &&
                 defaults.low_cut_hz == 0.0F && defaults.high_cut_hz == 0.0F &&
                 !defaults.lfo_enabled,
@@ -61,6 +62,7 @@ void test_defaults_bounds_and_memory() {
     parameters.type = static_cast<tabletfx::StereoFilterType>(255U);
     parameters.frequency_hz = 100000.0F;
     parameters.order = 3U;
+    parameters.allpass_stages = 0U;
     parameters.q = -2.0F;
     parameters.gain_db = 50.0F;
     parameters.low_cut_hz = -5.0F;
@@ -82,6 +84,7 @@ void test_defaults_bounds_and_memory() {
     const auto actual = filter.parameters();
     require(actual.type == tabletfx::StereoFilterType::Lowpass &&
                 actual.frequency_hz == 20000.0F && actual.order == 2U &&
+                actual.allpass_stages == 1U &&
                 actual.q == 0.1F && actual.gain_db == 24.0F &&
                 actual.low_cut_hz == 0.0F && actual.high_cut_hz == 20000.0F &&
                 actual.pan_left_percent == -100.0F &&
@@ -186,6 +189,63 @@ void test_comb_and_allpass_delay_controls() {
     }
     require(std::abs(output[delayed_sample]) > 0.1F,
             "allpass did not use its documented delay/feedback control roles");
+}
+
+void test_allpass_cascade_stage_count() {
+    constexpr float sample_rate = 48000.0F;
+    constexpr std::size_t frames = 48000U;
+    constexpr std::size_t warmup = 12000U;
+
+    tabletfx::StereoFilterParameters parameters;
+    parameters.type = tabletfx::StereoFilterType::AllpassCascade;
+    parameters.frequency_hz = 1200.0F;
+    parameters.q = 0.707F;
+    parameters.allpass_stages = 1U;
+    tabletfx::StereoFilter one_stage(sample_rate, parameters);
+    auto one_stage_audio = tone(sample_rate, 440.0F, frames);
+    const float input_rms = rms(one_stage_audio, warmup);
+    one_stage.process(one_stage_audio, 1U);
+    const std::size_t one_stage_memory = one_stage.memory_bytes();
+    require(one_stage.parameters().allpass_stages == 1U &&
+                std::abs(rms(one_stage_audio, warmup) - input_rms) < 1.0e-4F,
+            "one-stage all-pass did not preserve sinusoid magnitude");
+
+    parameters.allpass_stages = 12U;
+    tabletfx::StereoFilter twelve_stages(sample_rate, parameters);
+    auto twelve_stage_audio = tone(sample_rate, 440.0F, frames);
+    twelve_stages.process(twelve_stage_audio, 1U);
+    require(twelve_stages.parameters().allpass_stages == 12U &&
+                std::abs(rms(twelve_stage_audio, warmup) - input_rms) < 1.0e-4F,
+            "twelve-stage all-pass did not preserve sinusoid magnitude");
+    double difference_sum = 0.0;
+    for (std::size_t frame = warmup; frame < frames; ++frame) {
+        const double difference = static_cast<double>(one_stage_audio[frame]) -
+                                  twelve_stage_audio[frame];
+        difference_sum += difference * difference;
+    }
+    const float difference_rms = static_cast<float>(std::sqrt(
+        difference_sum / static_cast<double>(frames - warmup)));
+    require(difference_rms > 0.05F,
+            "all-pass stage count did not change the phase response");
+    require(one_stage_memory == twelve_stages.memory_bytes(),
+            "all-pass stage count allocated additional filter state");
+
+    parameters.allpass_stages = 255U;
+    twelve_stages.set_parameters(parameters);
+    require(twelve_stages.parameters().allpass_stages == 12U,
+            "all-pass stage count exceeded the supported maximum");
+    parameters.allpass_stages = 0U;
+    twelve_stages.set_parameters(parameters);
+    require(twelve_stages.parameters().allpass_stages == 1U,
+            "all-pass stage count fell below one stage");
+
+    std::array<float, 256U> callback{};
+    allocation_count.store(0U, std::memory_order_relaxed);
+    count_allocations.store(true, std::memory_order_relaxed);
+    twelve_stages.process(callback, 2U);
+    count_allocations.store(false, std::memory_order_relaxed);
+    require(allocation_count.load(std::memory_order_relaxed) == 0U,
+            "all-pass cascade allocated in process()");
 }
 
 void test_fractal_comb_time_bounds_and_zero_time_feedforward_tap() {
@@ -1045,6 +1105,7 @@ int main() {
         test_defaults_bounds_and_memory();
         test_lowpass_highpass_and_fourth_order();
         test_comb_and_allpass_delay_controls();
+        test_allpass_cascade_stage_count();
         test_fractal_comb_time_bounds_and_zero_time_feedforward_tap();
         test_stereo_pan_phase_balance_and_mono();
         test_lfo_and_optional_cut_filters();
