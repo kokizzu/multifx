@@ -70,6 +70,16 @@ apply-fender-studio-delay-tap-tempo-checkpoint:
 verify-fender-studio-delay-tap-tempo-checkpoint:
 	$(PYTHON) scripts/record_fender_studio_delay_tap_tempo_checkpoint.py verify
 
+.PHONY: plan-prime-block-mix-checkpoint apply-prime-block-mix-checkpoint verify-prime-block-mix-checkpoint
+plan-prime-block-mix-checkpoint:
+	$(PYTHON) scripts/record_prime_block_mix_checkpoint.py plan
+
+apply-prime-block-mix-checkpoint:
+	$(PYTHON) scripts/record_prime_block_mix_checkpoint.py apply
+
+verify-prime-block-mix-checkpoint:
+	$(PYTHON) scripts/record_prime_block_mix_checkpoint.py verify
+
 .PHONY: plan-convolution-ir-opus-checkpoint apply-convolution-ir-opus-checkpoint
 plan-convolution-ir-opus-checkpoint:
 	$(PYTHON) scripts/record_convolution_ir_opus_checkpoint.py plan

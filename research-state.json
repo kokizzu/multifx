@@ -4,64 +4,112 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "28fe6b71163f38d83eab08e66b7fd07e7aa470f1",
+  "previous_checkpoint_commit": "6e83608e3e2adf634f65aa7ff60bacb52e4fc9b8",
   "latest_audit": {
-    "name": "Fender Tone Master Pro Studio Delay Tap Tempo — browser and Windows UI",
+    "name": "HeadRush Prime Advanced Block Edit Block Mix — project-authored linear blend",
     "date": "2026-12-13",
-    "device": "Fender Tone Master Pro; installed device firmware is unknown.",
-    "feature": "Add project-authored Tap Tempo controls to the existing Studio Pan Delay at Delay picker ID 123 in browser/WASM and the Windows WASAPI live host; no new effect row or DSP algorithm.",
-    "category": "Delay",
-    "picker_index": 123,
-    "display_number": 124,
-    "documented_controls": "Tone Master Pro Model Guide v1.1.100 / Rev. A, printed p. 50, lists Studio Delay Tap Division and says it selects a subdivision of current tempo. It publishes no numeric tap limits, division choices/defaults, estimator, transition, DSP, or latency. The newer linked Guide-H PDF could not be read.",
-    "project_controls": "Browser Tap Tempo uses up to four intervals, accepts 200–3,000 ms (20–300 BPM), resets after invalid spacing, and selects existing tempo sync. Windows WASAPI accepts T-key taps for the selected Studio Pan Delay and consumes the resulting BPM through an atomic request. These controls do not claim Fender's Seamless Tap Tempo behavior.",
+    "device": "HeadRush Prime; official v5.2.0 materials are currently listed; compared device firmware is unknown.",
+    "feature": "Add a project-authored linear wet/dry mix control to existing enabled effect-chain stages across native, browser/WASM, and the Windows WASAPI selected-effect host; do not add a picker row or effect algorithm.",
+    "category": "Advanced Block Edit / per-block control",
+    "documented_controls": "The cumulative official Prime v5.2.0 notes record Block Mix as a v5.0.0 Advanced Block Edit addition for blending block input and output, and reproduce the v5.1.0 Phase Invert cancellation note. The v5.2-specific section does not restate Block Mix or explicitly establish unchanged behavior. Numeric bounds/default, blend law, processing placement, bypass/tail behavior, DSP, latency, and installed firmware are unknown.",
+    "project_controls": "Project-authored linear 0–100% processed blend, default 100%. Enabled effects continue processing at 0%; bypass uses existing bypass/tail handling. Browser controls are category-grouped for existing stages, excluding final Output Level and Peak Limiter. Windows WASAPI supports a startup-only percentage for the selected effect. No new row or vendor parity.",
+    "implementation_commit": "6e83608e3e2adf634f65aa7ff60bacb52e4fc9b8",
     "verification": {
-      "sources": "Exact-model Model Guide v1.1.100 / Rev. A, printed p. 50 (PDF p. 52), plus the official firmware history checked 2026-12-13. Fender lists v1.8.45 as introducing global Seamless Tap Tempo Delay, v1.8.58 as adding Pro Control access, and v1.8.87 (2026-11-23) as current. The newer linked Guide-H PDF remains unread; installed hardware firmware is unknown.",
-      "browser": "make -s web-test-studio-pan-delay passed HeadlessChrome 151 Play/capture on 48,000 local prerecorded stereo Guitar-TECHS DI frames. Taps yielded 100 BPM, changed captured output from the 120 BPM reference by RMS 0.0278815, and invalid spacing reset the estimate. Active WASM effect state is 768,400 B (including the existing 768,016 B ring); no new effect state or fixed latency.",
-      "windows": "make -s test-windows-host passed 7/7 selected CTest cases. The Studio Pan Delay test exercises parser/default/bounds, selected-effect routing, atomic tap-tempo handoff, 48,000-frame guitar processing, shared-DSP parity, and zero callback allocations.",
-      "windows_callback": "At 48 kHz stereo/128 frames (2.6667 ms), p95/p99/max callback use was 0.1478/0.2441/5.3529%; 0/10,000 deadline misses, 0 allocations, 768,472 B effect-owned state, and zero fixed latency. The local guitar fixture had 0.01373241 RMS wet/dry difference and zero shared-DSP error.",
-      "windows_cross_build": "make -s windows-cross-build linked the MinGW WASAPI live host and test executable. This does not verify physical Windows endpoint playback.",
-      "benchmark": "The existing shared Studio Pan Delay DSP benchmark is recorded in LATENCY_AND_QUALITY.md; 19 profiles used 0.1313–0.2689% p95 callback budget with zero misses per 20,000 calls. This tap UI adds no per-sample DSP, delay ring, effect state, or fixed latency."
+      "sources": "Checked the official HeadRush Downloads page on 2026-12-13; it lists Prime v5.2 updater, User Guide, and firmware notes. The cumulative v5.2.0 notes identify v5.2.0 as latest, dated October 2026, and retain historical v5.0.0 Block Mix and v5.1.0 Phase Invert entries. The v5.2 change section does not specify Block Mix retention or behavior.",
+      "native": "make -s test-block-mix passes the native offline DSP suite. It verifies 100/50/0% output, default and bounds, no-scratch rejection before audio mutation, bypass/tail behavior, state advancement at 0%, detector/guide processing, and zero process allocations. The fixed portable-chain configuration snapshot is 8 bytes for eight stages.",
+      "browser": "make -s web-test-prime-block-mix passes HeadlessChrome 151 Play/capture on 48,000 local prerecorded stereo Guitar-TECHS DI frames. It verifies 17 categorized picker groups, Volume Pedal ID 1, default and master-stage exclusions, and 0/50/100% capture RMS ratios 1.000000/0.497034/0.00001583. UI and worklet state are each 160 B; the WASM block table is 160 B. No extra audio buffer or fixed sample latency is added.",
+      "windows": "make -s test-windows-block-mix passes the parser, selected Clean Boost stage route, startup bounds, master-limiter rejection, local 48 kHz stereo processing, and callback allocation checks. Five repeated p95 comparisons of 50% vs the feature-enabled 100% path ranged from 0.05658 to 0.32604 us (0.00212–0.01223% of a 2.667 ms deadline); timing noise dominates this small delta. The processor reserves 1,024 B scratch and allocates zero times in the callback. The benchmark does not count deadline misses.",
+      "windows_cross_build": "make -s windows-cross-build links the MinGW Windows WASAPI host and test executable; physical Windows endpoint playback remains untested.",
+      "memory_latency": "WASM keeps a 160 B per-stage table; browser UI and AudioWorklet each keep 160 B, 480 B total mix-control arrays. The whole-chain WASM memory report is 94,893,308 B and is not incremental feature storage. The browser uses existing audio buffers. WASAPI reserves 1,024 B fixed scratch; the native chain adds one byte of atomic mix metadata per configured stage and an 8-byte stack snapshot for its eight-stage capacity. No fixed sample latency or callback allocation is added."
     },
     "remaining": [
-      "Physical Windows endpoint and Android/Linux device playback, human listening, and sustained target-device timing remain manual.",
-      "Fender's current Guide-H Studio Delay table, installed firmware, model eligibility, transition details, and DSP remain unknown.",
-      "The project does not claim Fender settings, seamless behavior, DSP, or sound parity."
+      "The official notes do not publish Prime numeric bounds/default, blend curve, exact processing position, bypass/tail coverage, DSP, or latency; the compared device's installed firmware is unknown.",
+      "Human listening, physical Prime comparison, physical Windows endpoint playback, and sustained Android/Linux/Windows target-device timing remain manual.",
+      "The project linear blend is original role coverage and makes no HeadRush control, algorithm, DSP, or sound-parity claim."
     ],
     "official_sources": [
       {
-        "title": "Tone Master Pro Model Guide v1.1.100 / Rev. A",
-        "url": "https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf#page=52",
-        "revision": "Printed p. 50 (PDF p. 52); Studio Delay lists Tap Division. The linked newer Guide-H PDF was not readable."
+        "title": "HeadRush Downloads — Prime v5.2 materials",
+        "url": "https://www.headrushfx.com/downloads.html",
+        "revision": "Checked 2026-12-13; current page lists the Prime v5.2 updater, firmware notes, and User Guide. Listing does not identify the compared unit's installed firmware."
       },
       {
-        "title": "Tone Master Pro firmware and Pro Control updates",
-        "url": "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates",
-        "revision": "Checked 2026-12-13: v1.8.45 introduced global Seamless Tap Tempo Delay; v1.8.58 added Pro Control access; current listed v1.8.87 is dated 2026-11-23. Installed firmware is unknown."
+        "title": "HeadRush Prime Firmware Update Instructions v5.2.0",
+        "url": "https://cdn.inmusicbrands.com/Software/SGEE/52/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.2.0.pdf",
+        "revision": "Latest firmware version 5.2.0, release date October 2026. Cumulative history: v5.0.0 introduced Advanced Block Edit Block Mix for wet/dry blend of block input/output; historical v5.1.0 entry adds Phase Invert for cancellation scenarios. The v5.2-specific changes do not restate Block Mix."
       },
       {
-        "title": "Current Tone Master Pro Model Guide download",
-        "url": "https://www.fmicassets.com/Damroot/Original/10146/OM_2274900000_Tone-Master-Pro-Model-Guide-H_EN.pdf",
-        "revision": "Guide-H PDF is linked from Fender downloads; revision and Studio Delay table remain unread."
+        "title": "HeadRush Prime Firmware Update Instructions v5.1.0",
+        "url": "https://cdn.inmusicbrands.com/Software/SGEE/51/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.1.0.pdf",
+        "revision": "August 2026; adds Phase Invert to Advanced Block Edit to address phase cancellations when using Block Mix and in other scenarios. Does not publish Block Mix values or implementation details."
       }
     ],
     "official_source": {
       "urls": [
-        "https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf#page=52",
-        "https://www.fmicassets.com/Damroot/Original/10146/OM_2274900000_Tone-Master-Pro-Model-Guide-H_EN.pdf",
-        "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates"
+        "https://www.headrushfx.com/downloads.html",
+        "https://cdn.inmusicbrands.com/Software/SGEE/52/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.2.0.pdf",
+        "https://cdn.inmusicbrands.com/Software/SGEE/51/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.1.0.pdf"
       ]
     },
-    "qualification": "The project button and Windows T-key behavior are original UI controls for the existing Delay ID 123. They reuse the existing tempo-sync DSP; Fender's global preference does not establish this model's eligibility or algorithm. No effect row, audio storage, processing allocation, fixed latency, or vendor-parity claim is added.",
-    "status": "Implementation commit 28fe6b71163f38d83eab08e66b7fd07e7aa470f1 is on the verified primary branch; browser/WASM, Windows processor/parser, MinGW, and callback checks pass. The synchronized documentation and research record preserve source and manual-test limits."
+    "qualification": "HeadRush release notes establish only the broad input/output wet/dry role and Phase Invert cancellation use case; they do not establish numeric settings, curve, placement, bypass/tail scope, DSP, latency, or unchanged v5.2 behavior. The project's default, bounds, linear law, processing behavior, master-stage exclusions, and performance numbers are project-authored.",
+    "status": "Implementation commit 6e83608e3e2adf634f65aa7ff60bacb52e4fc9b8 is verified on upstream main. Native, HeadlessChrome local-guitar Play/capture, focused Windows processor, and MinGW cross-build checks pass; source, memory, benchmark variation, and manual limits are recorded."
   },
   "continuation_cursor": {
     "task": "Flagship effects implementation and capability audit",
     "next_device": "Independent flagship effects queue",
-    "next_feature": "Review HeadRush Prime per-stage Block Mix as project-authored behavior; verify exact source language and quantify buffer/copy costs before implementation. Keep the Stadium 3 OSC Synth blocked on exact controls and preserve XR1, Fractal, expression-volume, footswitch-display, capability-audit, and general-research queues.",
-    "qualification": "Fender Studio Delay Tap Tempo UI/WASM and Windows WASAPI coverage is published; vendor transition parity, current Guide-H table, installed firmware, and physical device checks remain open. Continue with the next source-supported independent control, preserving all separate audit cursors and queued research."
+    "next_feature": "Select the next independent, source-supported flagship control from the current implementation checklist and comparison. Keep the Line 6 Stadium 3 OSC Synth controls blocked until an exact parameter source is available; preserve XR1, Fractal, expression-volume, footswitch-display, capability-audit, and general-research queues.",
+    "qualification": "Prime-inspired project Block Mix is implemented and automated-tested across native, browser/WASM, and Windows host paths; official Prime values and hardware behavior remain unknown. Continue selecting source-supported independent work and preserve all separate research cursors and the 19-item queue."
   },
   "completed_checkpoints": [
+    {
+      "name": "HeadRush Prime Advanced Block Edit Block Mix — project-authored linear blend",
+      "date": "2026-12-13",
+      "device": "HeadRush Prime; official v5.2.0 materials are currently listed; compared device firmware is unknown.",
+      "feature": "Add a project-authored linear wet/dry mix control to existing enabled effect-chain stages across native, browser/WASM, and the Windows WASAPI selected-effect host; do not add a picker row or effect algorithm.",
+      "category": "Advanced Block Edit / per-block control",
+      "documented_controls": "The cumulative official Prime v5.2.0 notes record Block Mix as a v5.0.0 Advanced Block Edit addition for blending block input and output, and reproduce the v5.1.0 Phase Invert cancellation note. The v5.2-specific section does not restate Block Mix or explicitly establish unchanged behavior. Numeric bounds/default, blend law, processing placement, bypass/tail behavior, DSP, latency, and installed firmware are unknown.",
+      "project_controls": "Project-authored linear 0–100% processed blend, default 100%. Enabled effects continue processing at 0%; bypass uses existing bypass/tail handling. Browser controls are category-grouped for existing stages, excluding final Output Level and Peak Limiter. Windows WASAPI supports a startup-only percentage for the selected effect. No new row or vendor parity.",
+      "implementation_commit": "6e83608e3e2adf634f65aa7ff60bacb52e4fc9b8",
+      "verification": {
+        "sources": "Checked the official HeadRush Downloads page on 2026-12-13; it lists Prime v5.2 updater, User Guide, and firmware notes. The cumulative v5.2.0 notes identify v5.2.0 as latest, dated October 2026, and retain historical v5.0.0 Block Mix and v5.1.0 Phase Invert entries. The v5.2 change section does not specify Block Mix retention or behavior.",
+        "native": "make -s test-block-mix passes the native offline DSP suite. It verifies 100/50/0% output, default and bounds, no-scratch rejection before audio mutation, bypass/tail behavior, state advancement at 0%, detector/guide processing, and zero process allocations. The fixed portable-chain configuration snapshot is 8 bytes for eight stages.",
+        "browser": "make -s web-test-prime-block-mix passes HeadlessChrome 151 Play/capture on 48,000 local prerecorded stereo Guitar-TECHS DI frames. It verifies 17 categorized picker groups, Volume Pedal ID 1, default and master-stage exclusions, and 0/50/100% capture RMS ratios 1.000000/0.497034/0.00001583. UI and worklet state are each 160 B; the WASM block table is 160 B. No extra audio buffer or fixed sample latency is added.",
+        "windows": "make -s test-windows-block-mix passes the parser, selected Clean Boost stage route, startup bounds, master-limiter rejection, local 48 kHz stereo processing, and callback allocation checks. Five repeated p95 comparisons of 50% vs the feature-enabled 100% path ranged from 0.05658 to 0.32604 us (0.00212–0.01223% of a 2.667 ms deadline); timing noise dominates this small delta. The processor reserves 1,024 B scratch and allocates zero times in the callback. The benchmark does not count deadline misses.",
+        "windows_cross_build": "make -s windows-cross-build links the MinGW Windows WASAPI host and test executable; physical Windows endpoint playback remains untested.",
+        "memory_latency": "WASM keeps a 160 B per-stage table; browser UI and AudioWorklet each keep 160 B, 480 B total mix-control arrays. The whole-chain WASM memory report is 94,893,308 B and is not incremental feature storage. The browser uses existing audio buffers. WASAPI reserves 1,024 B fixed scratch; the native chain adds one byte of atomic mix metadata per configured stage and an 8-byte stack snapshot for its eight-stage capacity. No fixed sample latency or callback allocation is added."
+      },
+      "remaining": [
+        "The official notes do not publish Prime numeric bounds/default, blend curve, exact processing position, bypass/tail coverage, DSP, or latency; the compared device's installed firmware is unknown.",
+        "Human listening, physical Prime comparison, physical Windows endpoint playback, and sustained Android/Linux/Windows target-device timing remain manual.",
+        "The project linear blend is original role coverage and makes no HeadRush control, algorithm, DSP, or sound-parity claim."
+      ],
+      "official_sources": [
+        {
+          "title": "HeadRush Downloads — Prime v5.2 materials",
+          "url": "https://www.headrushfx.com/downloads.html",
+          "revision": "Checked 2026-12-13; current page lists the Prime v5.2 updater, firmware notes, and User Guide. Listing does not identify the compared unit's installed firmware."
+        },
+        {
+          "title": "HeadRush Prime Firmware Update Instructions v5.2.0",
+          "url": "https://cdn.inmusicbrands.com/Software/SGEE/52/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.2.0.pdf",
+          "revision": "Latest firmware version 5.2.0, release date October 2026. Cumulative history: v5.0.0 introduced Advanced Block Edit Block Mix for wet/dry blend of block input/output; historical v5.1.0 entry adds Phase Invert for cancellation scenarios. The v5.2-specific changes do not restate Block Mix."
+        },
+        {
+          "title": "HeadRush Prime Firmware Update Instructions v5.1.0",
+          "url": "https://cdn.inmusicbrands.com/Software/SGEE/51/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.1.0.pdf",
+          "revision": "August 2026; adds Phase Invert to Advanced Block Edit to address phase cancellations when using Block Mix and in other scenarios. Does not publish Block Mix values or implementation details."
+        }
+      ],
+      "official_source": {
+        "urls": [
+          "https://www.headrushfx.com/downloads.html",
+          "https://cdn.inmusicbrands.com/Software/SGEE/52/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.2.0.pdf",
+          "https://cdn.inmusicbrands.com/Software/SGEE/51/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.1.0.pdf"
+        ]
+      },
+      "qualification": "HeadRush release notes establish only the broad input/output wet/dry role and Phase Invert cancellation use case; they do not establish numeric settings, curve, placement, bypass/tail scope, DSP, latency, or unchanged v5.2 behavior. The project's default, bounds, linear law, processing behavior, master-stage exclusions, and performance numbers are project-authored.",
+      "status": "Implementation commit 6e83608e3e2adf634f65aa7ff60bacb52e4fc9b8 is verified on upstream main. Native, HeadlessChrome local-guitar Play/capture, focused Windows processor, and MinGW cross-build checks pass; source, memory, benchmark variation, and manual limits are recorded."
+    },
     {
       "name": "Fender Tone Master Pro Studio Delay Tap Tempo — browser and Windows UI",
       "date": "2026-12-13",
@@ -8087,18 +8135,18 @@
     }
   ],
   "previous_checkpoint": {
-    "name": "Line 6 Helix Stadium XL synth, reverb, and looper source recheck",
-    "date": "2026-12-13",
-    "category": "source audit",
-    "status": "Source-audit documentation commit 9b57b336d1a2d38bdc5cf81a77099946e4a83f80 is verified on upstream main. Current Line 6 manuals and release notes were rechecked, and `make -s test-docs` passes. No processor code, picker membership, or active model count changed. The exact 3 OSC Synth controls and behavior, installed firmware, physical Looper playback, and human listening remain unverified."
-  },
-  "current_checkpoint": {
     "name": "Fender Tone Master Pro Studio Delay Tap Tempo — browser and Windows UI",
     "date": "2026-12-13",
     "category": "Delay",
     "picker_index": 123,
     "display_number": 124,
     "status": "Implementation commit 28fe6b71163f38d83eab08e66b7fd07e7aa470f1 is on the verified primary branch; browser/WASM, Windows processor/parser, MinGW, and callback checks pass. The synchronized documentation and research record preserve source and manual-test limits."
+  },
+  "current_checkpoint": {
+    "name": "HeadRush Prime Advanced Block Edit Block Mix — project-authored linear blend",
+    "date": "2026-12-13",
+    "category": "Advanced Block Edit / per-block control",
+    "status": "Implementation commit 6e83608e3e2adf634f65aa7ff60bacb52e4fc9b8 is verified on upstream main. Native, HeadlessChrome local-guitar Play/capture, focused Windows processor, and MinGW cross-build checks pass; source, memory, benchmark variation, and manual limits are recorded."
   },
   "next_research": [
     {
@@ -8391,6 +8439,15 @@
     }
   ],
   "active_goal_checkpoints": [
+    {
+      "name": "HeadRush Prime Advanced Block Edit Block Mix — project-authored linear blend",
+      "date": "2026-12-13",
+      "device": "HeadRush Prime; official v5.2.0 materials are currently listed; compared device firmware is unknown.",
+      "feature": "Add a project-authored linear wet/dry mix control to existing enabled effect-chain stages across native, browser/WASM, and the Windows WASAPI selected-effect host; do not add a picker row or effect algorithm.",
+      "category": "Advanced Block Edit / per-block control",
+      "implementation_commit": "6e83608e3e2adf634f65aa7ff60bacb52e4fc9b8",
+      "status": "Implementation commit 6e83608e3e2adf634f65aa7ff60bacb52e4fc9b8 is verified on upstream main. Native, HeadlessChrome local-guitar Play/capture, focused Windows processor, and MinGW cross-build checks pass; source, memory, benchmark variation, and manual limits are recorded."
+    },
     {
       "name": "Fender Tone Master Pro Studio Delay Tap Tempo — browser and Windows UI",
       "date": "2026-12-13",

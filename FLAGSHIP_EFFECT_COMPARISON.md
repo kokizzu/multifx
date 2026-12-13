@@ -2024,3 +2024,34 @@ This follow-up checks only the documented gaps below; it is not a fresh complete
 - [x] Implement and measure a project-authored 16,000 ms maximum for Standard Delay ID 21, preserving its 350 ms default, Delay category, picker ID, and active model count. Native exact-frame and allocation tests, offline CLI 16-second echo test, local prerecorded-guitar browser/WASM Play/capture, portable Windows processor tests, and MinGW cross-build pass. At 48 kHz stereo the ring grows 5,376,000 B; one 20,000-call desktop run reports 0.315% default-time and 0.294% full-time p95 of the 2.667 ms callback budget, with zero deadline misses/allocations. The guide provides a general FM9-family block limit only; it does not establish every algorithm or exact Mark II Turbo applicability. Full metrics and caveats: `LATENCY_AND_QUALITY.md`.
 - [x] Preserve the independent research queues: Fender global Tap Tempo, the chord-preserving synth requirement, named Prime control gaps, persistent XR1 Loop Files, and exact model/firmware applicability remain separately tracked.
 - [x] Recheck current Line 6 Helix Stadium synth, reverb, and looper sources on 2026-12-13. The Effects selector shows v1.4 Rev D / v1.3 Rev B / v1.2 and explains that its common parameter table is not a per-model control table. The v1.4 release note names `3 OSC Synth` `FltPreset` only in a value-4 lock bug; its meaning/options/defaults and synth tracking/polyphony remain unknown. The catalogue distinguishes this Stereo synth from the two free-running generators. Current reverb notes add no model-specific control table. The Looper manual records one block per preset, mono/stereo capacities, same-type/path preset continuity, volatile loops, and control names; the catalogue says Loopers function only on Stadium Family hardware. Existing project mappings remain project-authored; no new processor is justified. See the canonical [Line 6 record](brand/LINE6.md). Exact device controls, installed firmware, and physical Looper behavior remain unverified.
+
+## HeadRush Prime Advanced Block Edit Block Mix — project-authored behavior (2026-12-13)
+
+Prime's cumulative v5.2.0 firmware notes record Block Mix as a v5.0.0 addition
+to Advanced Block Edit, described as blending a block's input and output
+signals. The v5.1.0 notes add Phase Invert for cancellation cases involving
+Block Mix. The v5.2.0-specific changes do not restate this control or explicitly
+confirm its retained behavior; the listed v5.2.0 release and the compared
+device's installed firmware are separate facts. Neither notes set supplies
+numeric bounds/default, blend curve, exact signal position, bypass/tail scope,
+DSP, or latency. [Prime Downloads](https://www.headrushfx.com/downloads.html) · [cumulative v5.2.0 firmware
+notes](https://cdn.inmusicbrands.com/Software/SGEE/52/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.2.0.pdf) · [v5.1.0 notes](https://cdn.inmusicbrands.com/Software/SGEE/51/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.1.0.pdf)
+
+TabletFX adds a project-authored linear blend to existing enabled stages,
+0–100% processed with 100% default. At 0%, an enabled effect continues
+processing while its original stage input is sent downstream; ordinary
+bypass/tail handling remains. The browser exposes category-grouped controls
+for existing effect rows, excluding final Output Level and Peak Limiter. The
+Windows WASAPI CLI supports the selected block at startup. This is editing
+control coverage only; it does not add an effect or increase picker inventory
+and does not claim HeadRush control, DSP, or sound parity.
+
+Native tests verify endpoints, linear midpoint, insufficient-scratch
+preflight, bypass behavior, state advancement at 0%, and detector/guide routes.
+HeadlessChrome 151 Play/capture on the local Guitar-TECHS stereo DI verifies
+the categorized selector and 0/50/100% blend. Focused WASAPI tests cover
+parsing, selected-block routing, fixed memory, and zero callback allocations;
+MinGW compiles the Windows host. Performance spread and memory accounting are
+recorded in [`LATENCY_AND_QUALITY.md`](LATENCY_AND_QUALITY.md). Listening,
+physical Windows playback, Prime firmware, and exact vendor control semantics
+remain unresolved.

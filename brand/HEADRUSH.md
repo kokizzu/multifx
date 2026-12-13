@@ -21,6 +21,31 @@ sources do not establish a control matrix for each.
 
 ## Prime
 
+### Advanced Block Edit Block Mix — project-authored control (2026-12-13)
+
+The official [Prime Downloads page](https://www.headrushfx.com/downloads.html) currently lists the v5.2
+firmware updater, release notes, and User Guide. The cumulative [v5.2.0
+notes](https://cdn.inmusicbrands.com/Software/SGEE/52/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.2.0.pdf), dated October 2026, record that v5.0.0 added Block Mix
+to Advanced Block Edit for blending a block's input and output signals. The
+v5.1.0 history adds Phase Invert to address phase cancellation when using
+Block Mix. The v5.2-specific change list does not revisit Block Mix; the
+historical entry does not confirm unchanged behavior on a particular unit.
+The notes do not publish numeric bounds, default, blend law, processing
+placement, bypass/tail behavior, DSP cost, or latency. The compared Prime's
+installed firmware is unknown.
+
+TabletFX adds a project-authored linear wet/dry control to existing enabled
+signal-chain stages: 0–100% processed signal, default 100%. At 0%, the effect
+still processes so its state advances; bypass continues through the existing
+bypass/tail path. The browser groups existing targets by effect category and
+does not add picker rows. The final Output Level and Peak Limiter master stages
+are excluded. Windows WASAPI exposes a startup-only `--block-mix-percent`
+option for its selected effect. The enabled stage's original input uses
+caller-owned scratch; the browser reuses its existing audio work/output
+buffers. No vendor numeric, transition, algorithm, DSP, or sound parity is
+claimed. See the [implementation measurements](../LATENCY_AND_QUALITY.md).
+
+
 ### Prime Looper Quantize Changes — project-authored mapping (2026-12-12)
 
 HeadRush's [current downloads page](https://www.headrushfx.com/downloads.html) lists the Prime v5.2 User

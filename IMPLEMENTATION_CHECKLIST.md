@@ -1481,6 +1481,17 @@ Total source requirements: 327; approved additions: 12.
 - [x] `make bench-headrush-phase-invert` on AMD Ryzen 9 5950X Release, 48 kHz stereo/128 frames (2.667 ms deadline), 3,000 warm-up and 20,000 measured callbacks, reports callback-budget CPU p50/p95/p99/p99.9/max of 0.001500/0.001875/0.002625/0.003375/0.324750%. Native helper state is 8 B, the packed 122-stage enable/invert masks are 16 B, there are no process allocations, no fixed audio latency, and no deadline misses. The max is a scheduler outlier; the benchmark measures the full sample-wise helper, not the incremental cost inside the entire chain.
 - [ ] Human listening, physical Prime comparison, installed firmware, Windows runtime/audio-interface use, and target-device timing remain manual or broader host work. Do not claim Prime DSP, control semantics, settings, or sound parity.
 
+
+
+## HeadRush Prime Advanced Block Edit Block Mix — 2026-12-13
+
+- [x] Recheck official exact-model sources: the current Downloads page lists Prime v5.2 materials; cumulative v5.2.0 notes say v5.0.0 introduced Block Mix for a block's input/output wet/dry blend and reproduce the v5.1.0 Phase Invert change. The v5.2-specific section does not restate Block Mix or explicitly establish unchanged behavior. Numeric bounds/default, curve, signal position, bypass/tails, DSP, latency, and installed firmware remain unknown.
+- [x] Implement project-authored linear 0–100% per-stage mix, 100% processed default, in the native real-time chain, browser/WASM categorized UI, and Windows WASAPI selected-effect startup option. Keep enabled effects processing at 0%; preserve normal bypass/tail behavior; reuse existing browser buffers; exclude the final Output Level and Peak Limiter. No picker row or model-count change.
+- [x] `make -s test-block-mix` passes native checks for dry/wet endpoints, midpoint, validation, scratch preflight, no mutation on preflight failure, bypass/tail handling, state advancement at 0%, and detector/guide processing.
+- [x] `make -s web-test-prime-block-mix` passes HeadlessChrome 151 with prerecorded Guitar-TECHS stereo DI, checks categorized controls and captures 0/50/100% wet ratios 1.000000/0.497034/0.00001583. Added buffers and fixed latency are both zero.
+- [x] `make -s test-windows-block-mix` passes five repeated focused processor runs; the latest five 50%-vs-100% p95 deltas span 0.05658–0.32604 µs (0.00212–0.01223% of 2.667 ms). Fixed scratch is 1,024 B and callback allocations are zero. `make -s windows-cross-build` links the Windows live host and test executable; physical Windows runtime is not established.
+- [ ] Manually listen and compare with a Prime; verify its installed firmware and actual Block Mix limits/default/curve, placement, bypass/tail behavior, and interaction with Phase Invert. Test the physical Windows audio endpoint and sustained Android/Linux/Windows target-device timing. Do not claim HeadRush parity.
+
 ## Fender Tone Master Pro — Modulated Small Hall (2026-11-26)
 
 - [x] Verify the exact Model Guide v1.1.100 / Rev. A, printed p. 55: Modulated Small Hall builds on Small Hall with modulation and lists Level, Decay, Dwell, Diffuse, Rate, Depth, High Cut, Low Cut, and Spillover. The guide supplies control roles but no numeric ranges/defaults, modulation topology, DSP, or latency. Firmware history checked through v1.8.87 dated 2026-11-23; installed firmware is unknown.

@@ -5209,3 +5209,50 @@ UI cost, estimate a Tone Master Pro DSP meter, or predict Android/Windows
 target-device load. Physical endpoint testing, human listening, Fender
 comparison, current Guide-H parameter continuity, and installed firmware
 remain unknown or manual. No Fender settings, DSP, or sound parity is claimed.
+
+## HeadRush Prime Advanced Block Edit Block Mix — project-authored blend (2026-12-13)
+
+The project control mixes each enabled stage's saved input with its processed
+output. It defaults to 100% processed and uses a linear 0–100% wet range. At
+0%, the enabled effect still runs and advances internal state. Bypassed stages
+retain existing bypass/tail behavior. No new picker entry or effect algorithm
+is added. The browser omits the final Output Level and Peak Limiter master
+stages; the Windows WASAPI CLI applies its startup setting to the selected
+effect only.
+
+`make -s test-block-mix` passes the native offline DSP suite, including
+0/50/100% values, invalid values and stage indices, rejection before audio
+mutation when scratch is short, ordinary bypass/tail behavior, processing at
+0%, and detector/guide dispatch. The per-callback configuration snapshot is
+8 bytes on the fixed eight-stage portable chain; it ensures the preflight and
+the eventual blend use the same atomically read settings. No process-time
+allocation or locking is introduced.
+
+`make -s web-test-prime-block-mix` passes HeadlessChrome 151 Play/capture on
+48,000 frames of local prerecorded stereo Guitar-TECHS DI. The browser checks
+all 17 effect-category groups and keeps the target effect at existing Volume
+Pedal ID 1. With its processed output attenuated for the test, captured RMS
+ratios were 1.000000 at 0% wet, 0.497034 at 50%, and 0.00001583 at 100%. The
+browser exposes no mix control on final Output Level and Peak Limiter. The UI
+and AudioWorklet each keep 160 bytes of per-stage values, while the WASM chain
+keeps another 160-byte table (480 bytes total control state); the reported
+94,893,308 B is the whole existing WASM chain memory, not incremental feature
+memory. No extra audio buffer or fixed sample latency is added; the browser
+uses its existing `work_` and `output_` buffers.
+
+`make -s test-windows-block-mix` passes the focused portable WASAPI processor
+test. Five consecutive Ryzen-hosted 48 kHz stereo / 128-frame comparisons
+(2.667 ms callback budget) measured the 50%-mix p95 delta from the same
+feature-enabled 100%-mix path at 0.05658–0.32604 µs, or 0.00212–0.01223% of
+that budget. This range is small enough that host timing noise dominates; it
+is not a stable estimate of total feature overhead relative to the prior
+build. The comparison reports 1,024 B fixed processor scratch and zero
+callback allocations. It does not count deadline misses. `make -s
+windows-cross-build` links the MinGW WASAPI host and test executable.
+
+These are isolated processor and browser checks, not physical Windows
+playback or device DSP measurements. Human listening, sustained target-device
+timing, the compared Prime's installed firmware, and Prime's actual numeric
+range/default/blend law/bypass and tail details remain unverified. The official
+notes do not publish those values, and no HeadRush settings, DSP, or sound
+parity is claimed.

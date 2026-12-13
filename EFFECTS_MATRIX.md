@@ -1,5 +1,19 @@
 # Effects matrix
 
+
+**HeadRush Prime Advanced Block Edit Block Mix (2026-12-13):** The official
+cumulative v5.2.0 notes record Block Mix as a v5.0.0 wet/dry control and the
+v5.1.0 notes add Phase Invert for cancellation scenarios; numeric limits,
+defaults, curve, bypass behavior, DSP, and latency are unpublished, and
+installed firmware is unknown. TabletFX adds a project-authored linear
+0–100% per-stage control (100% default) to existing categorized rows, with no
+new effect or inventory change. The final Output Level/Peak Limiter stages are
+excluded. Browser Play, native, Windows processor, and MinGW checks pass;
+isolated 50%-mix incremental p95 readings vary from 0.0566 to 0.3260 µs
+(0.0021–0.0122% of a 2.667 ms callback), so the small delta is below stable
+measurement resolution. Memory and limits are in `LATENCY_AND_QUALITY.md` and
+`FLAGSHIP_EFFECT_COMPARISON.md`; no HeadRush parity is claimed.
+
 **Prime C-Verb Windows live-host checkpoint (2026-12-13):** Windows WASAPI accepts local WAV or uncompressed AIFF/AIF IRs up to two seconds and endpoint rates up to 48 kHz. The unrestricted 10-second stereo profile used 15,888,856 B and missed two of 20,000 callbacks; the dense supported two-second stereo IR uses 3,565,080 B. Four repeated Linux Release runs at 48 kHz stereo/128 frames had zero deadline misses and zero callback allocations (p95 2.9408–3.3439%; maximum 66.5268–83.5459% of the 2.666667 ms budget). Browser/WASM Ogg Opus import is bounded and separate from native/offline and Windows live WAV/AIFF paths. These processor-call checks do not verify physical endpoint playback or listening.
 
 **Fractal FM9-family Formant Control expression source (2026-12-12):** The November 2026 Blocks Guide, printed p. 51, permits assigning Formant Control to an LFO, expression pedal, or another modifier source; it publishes no Formant-specific range/default, DSP cost, or latency. The existing Formant Filter ID 43 keeps Manual as its default and now offers a project-authored software Expression input mapping heel 0% to toe 100%, with the existing 10 ms transition. Browser/WASM supports interactive slider changes; the offline and Windows host paths accept a static startup position. No physical controller/MIDI input route or Fractal modifier/algorithm/settings/DSP parity is claimed. Native, CLI, local prerecorded-guitar browser Play, and Windows/MinGW verification and callback CPU/memory measurements are in `IMPLEMENTATION_CHECKLIST.md` and `LATENCY_AND_QUALITY.md`; human/device checks remain open.
