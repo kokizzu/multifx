@@ -667,6 +667,45 @@ def make_prerecorded_guitar_test_audio(
     return str(source_path)
 
 
+def make_prerecorded_mono_guitar_note_test_audio(
+    destination: Path, duration_seconds: float = 1.0,
+) -> str | None:
+    """Use a clean local E2 guitar note, duplicated to stereo for pitch tests."""
+    source_path = (
+        ROOT / "testdata" / "reference_audio" / "egfxset-clean"
+        / "Clean" / "Bridge" / "6-0.wav"
+    )
+    if not source_path.is_file():
+        return None
+
+    with wave.open(str(source_path), "rb") as source:
+        if (source.getcomptype() != "NONE" or source.getnchannels() != 1 or
+                source.getframerate() != 48000):
+            return None
+        sample_width = source.getsampwidth()
+        frame_count = min(
+            source.getnframes(), max(1, round(48000 * duration_seconds)),
+        )
+        mono_frames = source.readframes(frame_count)
+    if (sample_width not in (2, 3, 4) or
+            len(mono_frames) != frame_count * sample_width):
+        return None
+
+    stereo_frames = bytearray(frame_count * sample_width * 2)
+    for frame in range(frame_count):
+        sample = mono_frames[frame * sample_width:(frame + 1) * sample_width]
+        left = frame * sample_width * 2
+        stereo_frames[left:left + sample_width] = sample
+        stereo_frames[left + sample_width:left + sample_width * 2] = sample
+
+    with wave.open(str(destination), "wb") as output:
+        output.setnchannels(2)
+        output.setsampwidth(sample_width)
+        output.setframerate(48000)
+        output.writeframes(stereo_frames)
+    return str(source_path)
+
+
 def append_pcm_silence(path: Path, extra_frames: int) -> None:
     """Append real zero-valued PCM frames for post-input effect-tail checks."""
     with wave.open(str(path), "rb") as source:
@@ -1150,11 +1189,15 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
         oversized_aiff_convolution_ir_path = temp_dir / "convolution-ir-oversized.aif"
         cabinet_ir_path = temp_dir / "cabinet-ir-pcm24.wav"
         long_convolution_ir_path = temp_dir / "convolution-ir-10s.wav"
-        prerecorded_guitar_source = make_prerecorded_guitar_test_audio(
-            input_path, duration_seconds=(
-                4.2 if prime_drum_machine_only else
-                3.0 if mono_guitar_synth_arpeggiator_only else 1.0
-            ),
+        prerecorded_guitar_source = (
+            make_prerecorded_mono_guitar_note_test_audio(input_path)
+            if fractal_diatonic_harmonizer_only else
+            make_prerecorded_guitar_test_audio(
+                input_path, duration_seconds=(
+                    4.2 if prime_drum_machine_only else
+                    3.0 if mono_guitar_synth_arpeggiator_only else 1.0
+                ),
+            )
         )
         if (fractal_poly_pitch_only or fractal_global_mix_delay_only or
                 standard_delay_range_only or delay_tap_tempo_only or

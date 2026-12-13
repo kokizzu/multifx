@@ -25,6 +25,11 @@ struct FractalDiatonicVoiceParameters {
     float feedback = 0.0F;
 };
 
+enum class FractalDiatonicPitchQuantizeMode : std::uint8_t {
+    Smooth,
+    Stepped,
+};
+
 struct FractalDiatonicHarmonizerConfig {
     // The Fractal Audio Blocks Guide (November 2026, printed pp. 76 and 80;
     // https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf)
@@ -44,6 +49,11 @@ struct FractalDiatonicHarmonizerConfig {
     int key = 0;
     DiatonicScale scale = DiatonicScale::Major;
     bool learn = false;
+    // Project-authored mapping of the documented Smooth/Stepped role. Smooth
+    // preserves the existing behavior; Stepped cancels the detected note's
+    // fractional semitone offset in each generated non-unison harmony voice.
+    FractalDiatonicPitchQuantizeMode pitch_quantize_mode =
+        FractalDiatonicPitchQuantizeMode::Smooth;
     float mix = 0.5F;
     // Project-authored glide bounds/default; the Fractal guide names Glide
     // Time but does not publish its numeric range or default.

@@ -8910,6 +8910,15 @@ bool test_fractal_diatonic_guide_option_parser() {
         "--effect", "fractal-diatonic-harmonizer",
         "--fractal-diatonic-guide-source", "external-right",
         "--fractal-diatonic-learn", "off"};
+    constexpr std::array<std::string_view, 4U> stepped_quantize_args{
+        "--effect", "fractal-diatonic-harmonizer",
+        "--fractal-diatonic-quantize", "stepped"};
+    constexpr std::array<std::string_view, 4U> smooth_quantize_args{
+        "--effect", "fractal-diatonic-harmonizer",
+        "--fractal-diatonic-quantize", "smooth"};
+    constexpr std::array<std::string_view, 4U> invalid_quantize_args{
+        "--effect", "fractal-diatonic-harmonizer",
+        "--fractal-diatonic-quantize", "polyphonic"};
     constexpr std::array<std::string_view, 4U> invalid_source_args{
         "--effect", "fractal-diatonic-harmonizer",
         "--fractal-diatonic-guide-source", "second-device"};
@@ -8919,14 +8928,19 @@ bool test_fractal_diatonic_guide_option_parser() {
     constexpr std::array<std::string_view, 4U> wrong_learn_effect_args{
         "--effect", "peak-limiter",
         "--fractal-diatonic-learn", "on"};
+    constexpr std::array<std::string_view, 4U> wrong_quantize_effect_args{
+        "--effect", "peak-limiter",
+        "--fractal-diatonic-quantize", "stepped"};
     constexpr std::array<std::string_view, 3U> missing_source_args{
         "--effect", "fractal-diatonic-harmonizer",
         "--fractal-diatonic-guide-source"};
     if (!expect(parse_wasapi_live_host_options(defaults, options, error) &&
                     options.selected_effect == WasapiLiveEffectId::peak_limiter &&
                     !options.fractal_diatonic_external_guide &&
-                    !options.fractal_diatonic_harmonizer.learn,
-                "keep external guide and Learn disabled by default") ||
+                    !options.fractal_diatonic_harmonizer.learn &&
+                    options.fractal_diatonic_harmonizer.pitch_quantize_mode ==
+                        tabletfx::effects::FractalDiatonicPitchQuantizeMode::Smooth,
+                "keep external guide and Learn disabled and Smooth selected by default") ||
         !expect(parse_wasapi_live_host_options(
                     selected_effect, options, error) &&
                     options.selected_effect ==
@@ -8950,10 +8964,23 @@ bool test_fractal_diatonic_guide_option_parser() {
                     options.fractal_diatonic_external_guide &&
                     !options.fractal_diatonic_harmonizer.learn,
                 "allow explicit Learn off to retain the manual key") ||
+        !expect(parse_wasapi_live_host_options(
+                    stepped_quantize_args, options, error) &&
+                    options.fractal_diatonic_harmonizer.pitch_quantize_mode ==
+                        tabletfx::effects::FractalDiatonicPitchQuantizeMode::Stepped,
+                "parse stepped Diatonic pitch quantization") ||
+        !expect(parse_wasapi_live_host_options(
+                    smooth_quantize_args, options, error) &&
+                    options.fractal_diatonic_harmonizer.pitch_quantize_mode ==
+                        tabletfx::effects::FractalDiatonicPitchQuantizeMode::Smooth,
+                "parse smooth Diatonic pitch quantization") ||
         !expect(!parse_wasapi_live_host_options(invalid_source_args, options, error) &&
+                    !parse_wasapi_live_host_options(invalid_quantize_args, options, error) &&
                     !parse_wasapi_live_host_options(wrong_effect_args, options, error) &&
                     !parse_wasapi_live_host_options(
                         wrong_learn_effect_args, options, error) &&
+                    !parse_wasapi_live_host_options(
+                        wrong_quantize_effect_args, options, error) &&
                     !parse_wasapi_live_host_options(missing_source_args, options, error),
                 "reject invalid, missing, or wrong-effect guide routes")) {
         return false;
@@ -8981,6 +9008,8 @@ bool test_fractal_diatonic_external_guide_wasapi_path() {
 
     FractalDiatonicHarmonizerConfig config;
     config.learn = true;
+    config.pitch_quantize_mode =
+        tabletfx::effects::FractalDiatonicPitchQuantizeMode::Stepped;
     if (!expect(processor.configure_fractal_diatonic_harmonizer(config) &&
                     processor.configure_fractal_diatonic_external_guide(true) &&
                     !wrong_effect.configure_fractal_diatonic_external_guide(true) &&

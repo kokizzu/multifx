@@ -15,6 +15,8 @@ namespace {
 
 using Harmonizer = tabletfx::effects::FractalDiatonicHarmonizer;
 using Config = tabletfx::effects::FractalDiatonicHarmonizerConfig;
+using QuantizeMode =
+    tabletfx::effects::FractalDiatonicPitchQuantizeMode;
 
 constexpr float kSampleRate = 48000.0F;
 constexpr std::uint16_t kChannels = 2U;
@@ -134,10 +136,11 @@ double percentile(const std::vector<double>& sorted, double fraction) {
     return sorted[index];
 }
 
-void run_profile(const Profile& profile) {
+void run_profile(const Profile& profile, QuantizeMode quantize_mode) {
     Harmonizer effect(kSampleRate, kChannels);
     Config config = effect.config();
     config.voice_count = profile.voices;
+    config.pitch_quantize_mode = quantize_mode;
     for (std::size_t voice = 0U; voice < config.voices.size(); ++voice) {
         config.voices[voice].level = voice < profile.voices
             ? 0.35F
@@ -194,7 +197,9 @@ void run_profile(const Profile& profile) {
         return 100.0 * duration_ns / kCallbackDeadlineNs;
     };
 
-    std::cout << profile.name << ": voices=" << static_cast<unsigned>(profile.voices)
+    std::cout << profile.name << "-"
+              << (quantize_mode == QuantizeMode::Stepped ? "stepped" : "smooth")
+              << ": voices=" << static_cast<unsigned>(profile.voices)
               << " delay_ms=" << profile.delay_ms
               << " input_hz=" << profile.input_hz
               << " rate=" << static_cast<unsigned>(kSampleRate)
@@ -232,7 +237,8 @@ int main() {
              Profile{"dual-low-E-2s-delay", 2U, 2000.0F, 82.4069},
              Profile{"quad-low-E-2s-delay", 4U, 2000.0F, 82.4069},
          }) {
-        run_profile(profile);
+        run_profile(profile, QuantizeMode::Smooth);
+        run_profile(profile, QuantizeMode::Stepped);
     }
     return 0;
 }

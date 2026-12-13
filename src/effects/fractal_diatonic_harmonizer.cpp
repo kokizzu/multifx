@@ -295,6 +295,13 @@ FractalDiatonicHarmonizerConfig FractalDiatonicHarmonizer::sanitize(
     if (!valid_scale(result.scale)) {
         result.scale = DiatonicScale::Major;
     }
+    if (result.pitch_quantize_mode !=
+            FractalDiatonicPitchQuantizeMode::Smooth &&
+        result.pitch_quantize_mode !=
+            FractalDiatonicPitchQuantizeMode::Stepped) {
+        result.pitch_quantize_mode =
+            FractalDiatonicPitchQuantizeMode::Smooth;
+    }
     if (!std::isfinite(result.mix)) {
         result.mix = 0.5F;
     }
@@ -466,8 +473,13 @@ void FractalDiatonicHarmonizer::update_harmonies(
             target_midi = DiatonicHarmonizer::harmony_midi_note(
                 input_midi, config_.key, config_.scale, steps);
         }
-        target_shift_semitones_[voice] =
-            static_cast<float>(target_midi - input_midi);
+        const bool stepped_harmony =
+            config_.pitch_quantize_mode ==
+                FractalDiatonicPitchQuantizeMode::Stepped &&
+            steps != 0;
+        target_shift_semitones_[voice] = stepped_harmony
+            ? static_cast<float>(target_midi) - midi_value
+            : static_cast<float>(target_midi - input_midi);
         if (config_.glide_ms <= 0.0F) {
             current_shift_semitones_[voice] = target_shift_semitones_[voice];
         } else {

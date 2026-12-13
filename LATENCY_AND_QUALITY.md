@@ -5593,3 +5593,22 @@ The benchmark measured one `StereoFilter::process()` call on AMD Ryzen 9 5950X, 
 | All-Pass Cascade, 12 stages, feedback +0.65 | 39,264 B | 0.4009% | 0.4271% | 0.5775% | 0.8003% | 1.4862% | 0/20,000 |
 
 The feedback-on and matched feedback-zero rows use the same one/twelve-stage settings and 250 Hz–5 kHz endpoints. This run's p95 values differ by 0.0030/0.0042 percentage points at one/twelve stages (0.1830% vs 0.1860%; 0.4271% vs 0.4313%); this does not indicate a consistent incremental feedback cost. All eight All-Pass profiles stayed below the 2.667 ms deadline with 0/20,000 misses. Desktop timings do not establish Android/Linux/Windows device performance, whole-chain load, or Fractal DSP usage. Focused native tests verify magnitude response, stage-dependent phase, positive/negative feedback, bounds, reset determinism, fixed memory, and zero processing allocations. HeadlessChrome 151 Play/capture from the existing local Guitar-TECHS stereo DI verifies UI-to-WASM stage/LFO/feedback routing and distinct bounded output. Portable WASAPI tests verify the `--effect stereo-filter` route, bounded All-Pass stage/feedback/LFO parser options, feedback-on/off output difference, exact shared-core parity, fixed memory, and zero callback allocations; MinGW cross-build verifies Windows compilation. Physical Windows playback and human listening remain manual.
+
+## Fractal FM9-family Diatonic Pitch Quantize mode (2026-12-14)
+
+The project-authored Smooth/Stepped selector is added to the existing Diatonic Harmony processor, Pitch ID 115. Smooth preserves the prior behavior. Stepped adjusts only the generated non-unison harmony shift using one fractional-semitone subtraction during a tracker update; no per-sample branch, second tracker, buffer, or process allocation is added. Native state remains 745,416 B with no voice delay; two 2-second delay lines use 1,513,424 B and four use 2,281,432 B, independent of mode. The focused browser test reports the same 740,452 B active effect state in each mode. Added fixed latency is zero: the shared pitch shifter still buffers 256 frames / 5.333 ms at 48 kHz, and conservative tracker-plus-shifter response bounds remain 21.333 ms at 220 Hz and 29.333 ms at low E. The pre-existing ≤20 ms response target is not met.
+
+An AMD Ryzen 9 5950X Release run measured paired 48 kHz stereo/128-frame processor calls (2.667 ms deadline; 2,000 warm-up and 5,000 measured callbacks per mode/profile). Values are percentages of one desktop callback budget, not Fractal DSP-meter values, full-chain CPU, or device guarantees.
+
+| Profile | State | Smooth p95 | Stepped p95 | Smooth / stepped deadline misses |
+|---|---:|---:|---:|---:|
+| Dual, 220 Hz, no delay | 745,416 B | 18.779% | 16.449% | 0 / 0 of 5,000 |
+| Dual, low E, no delay | 745,416 B | 19.092% | 18.345% | 0 / 0 of 5,000 |
+| Quad, 220 Hz, no delay | 745,416 B | 29.817% | 27.126% | 0 / 0 of 5,000 |
+| Quad, low E, no delay | 745,416 B | 33.113% | 30.861% | 1 / 0 of 5,000 |
+| Dual, 220 Hz, two 2 s delays | 1,513,424 B | 17.225% | 18.707% | 1 / 0 of 5,000 |
+| Quad, 220 Hz, four 2 s delays | 2,281,432 B | 26.596% | 38.301% | 0 / 0 of 5,000 |
+| Dual, low E, two 2 s delays | 1,513,424 B | 19.645% | 20.803% | 0 / 0 of 5,000 |
+| Quad, low E, four 2 s delays | 2,281,432 B | 31.801% | 42.905% | 0 / 1 of 5,000 |
+
+The one-run p95 deltas change direction across profiles and are not a reliable estimate of incremental mode cost. The selected local EGFxSet `Clean/Bridge/6-0.wav` browser/WASM test verifies processor routing and a Smooth-to-Stepped capture difference of 0.1563486 RMS. Focused native tests verify bent-note behavior, sanitization, unchanged unison, memory bounds, and process allocation behavior; focused portable WASAPI tests and MinGW build cover Windows configuration and processing. Manual listening, physical Windows playback, exact FM9 Mark II Turbo applicability/installed firmware, and sustained target-device timing remain open. This is project-authored role coverage and not Fractal DSP, tracking, or sound parity.

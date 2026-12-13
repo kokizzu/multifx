@@ -93,6 +93,19 @@ apply-prime-block-mix-checkpoint:
 verify-prime-block-mix-checkpoint:
 	$(PYTHON) scripts/record_prime_block_mix_checkpoint.py verify
 
+.PHONY: plan-fractal-diatonic-quantize-checkpoint apply-fractal-diatonic-quantize-docs apply-fractal-diatonic-quantize-state verify-fractal-diatonic-quantize-checkpoint
+plan-fractal-diatonic-quantize-checkpoint:
+	$(PYTHON) scripts/record_fractal_diatonic_quantize_checkpoint.py plan
+
+apply-fractal-diatonic-quantize-docs:
+	$(PYTHON) scripts/record_fractal_diatonic_quantize_checkpoint.py apply-docs
+
+apply-fractal-diatonic-quantize-state:
+	$(PYTHON) scripts/record_fractal_diatonic_quantize_checkpoint.py apply-state
+
+verify-fractal-diatonic-quantize-checkpoint:
+	$(PYTHON) scripts/record_fractal_diatonic_quantize_checkpoint.py verify
+
 .PHONY: plan-convolution-ir-opus-checkpoint apply-convolution-ir-opus-checkpoint
 plan-convolution-ir-opus-checkpoint:
 	$(PYTHON) scripts/record_convolution_ir_opus_checkpoint.py plan

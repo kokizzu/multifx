@@ -4660,7 +4660,7 @@ public:
 
     void configure_fractal_diatonic(int voice_count, int key, int scale,
                                     float mix, float glide_ms,
-                                    int learn) noexcept {
+                                    int learn, int pitch_quantize_mode) noexcept {
         auto& config = fractal_diatonic_harmonizer_config_;
         config.voice_count = static_cast<std::uint8_t>(
             std::clamp(voice_count, 1, 4));
@@ -4670,6 +4670,9 @@ public:
         config.mix = mix;
         config.glide_ms = glide_ms;
         config.learn = learn != 0;
+        config.pitch_quantize_mode = pitch_quantize_mode == 1
+            ? tabletfx::effects::FractalDiatonicPitchQuantizeMode::Stepped
+            : tabletfx::effects::FractalDiatonicPitchQuantizeMode::Smooth;
         if (fractal_diatonic_harmonizer_) {
             fractal_diatonic_harmonizer_->configure(config);
             config = fractal_diatonic_harmonizer_->config();
@@ -9303,10 +9306,11 @@ TABLETFX_WASM_EXPORT void tf_chain_set_fractal_chromatic_pitch(
 
 TABLETFX_WASM_EXPORT void tf_chain_set_fractal_diatonic(
     void* opaque, int voice_count, int key, int scale, float mix,
-    float glide_ms, int learn) noexcept {
+    float glide_ms, int learn, int pitch_quantize_mode) noexcept {
     if (opaque != nullptr) {
         as_chain(opaque)->configure_fractal_diatonic(
-            voice_count, key, scale, mix, glide_ms, learn);
+            voice_count, key, scale, mix, glide_ms, learn,
+            pitch_quantize_mode);
     }
 }
 

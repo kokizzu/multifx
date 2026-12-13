@@ -716,6 +716,7 @@ const DEFAULT_PARAMETERS = {
   ],
   fractalDiatonicHarmonizer: {
     voiceCount: 2, key: 0, scale: 0, mix: 0.5, glideMs: 0, learn: false,
+    pitchQuantize: "smooth",
     customScaleCount: 7, customScaleNotes: [0, 2, 4, 5, 7, 9, 11, 0],
     voices: [
       { harmonySteps: 2, detuneCents: 0, level: 0.4, pan: -0.3, delayMs: 0, feedback: 0 },
@@ -1370,6 +1371,9 @@ const fractalDiatonicGlobalControls = [
   document.querySelector("#fractal-diatonic-glide-ms"),
   document.querySelector("#fractal-diatonic-learn"),
 ];
+const fractalDiatonicPitchQuantize = document.querySelector(
+  "#fractal-diatonic-pitch-quantize",
+);
 const fractalDiatonicGuideSource = document.querySelector(
   "#fractal-diatonic-guide-source",
 );
@@ -13284,6 +13288,7 @@ function updateFractalDiatonicHarmonizer() {
     mix: Number(fractalDiatonicGlobalControls[3].value) / 100,
     glideMs: Number(fractalDiatonicGlobalControls[4].value),
     learn: externalGuide || fractalDiatonicGlobalControls[5].checked,
+    pitchQuantize: fractalDiatonicPitchQuantize.value,
     externalGuide,
     customScaleCount: Number(fractalDiatonicCustomScaleCount.value),
     customScaleNotes: fractalDiatonicCustomScaleNotes.map((control) => Number(control.value)),
@@ -13310,7 +13315,8 @@ function updateFractalDiatonicHarmonizer() {
   }
 }
 
-for (const control of [...fractalDiatonicGlobalControls, fractalDiatonicCustomScaleCount,
+for (const control of [...fractalDiatonicGlobalControls, fractalDiatonicPitchQuantize,
+  fractalDiatonicCustomScaleCount,
   fractalDiatonicGuideSource, ...fractalDiatonicCustomScaleNotes,
   ...fractalDiatonicHarmonizerControls]) {
   control.addEventListener("input", updateFractalDiatonicHarmonizer);
@@ -36943,6 +36949,7 @@ async function runFractalDiatonicHarmonizerBrowserSmokeTest(reference, captureVi
   const previousEffectState = enabledEffects();
   const controls = [
     ...fractalDiatonicGlobalControls,
+    fractalDiatonicPitchQuantize,
     fractalDiatonicGuideSource,
     fractalDiatonicCustomScaleCount,
     ...fractalDiatonicCustomScaleNotes,
@@ -36976,6 +36983,8 @@ async function runFractalDiatonicHarmonizerBrowserSmokeTest(reference, captureVi
         row.querySelector(".effect-category-tag")?.textContent.trim() !== "Pitch" ||
         !row.querySelector(".effect-name")?.textContent.includes("Diatonic Harmony") ||
         !checkbox || checkbox.checked || fractalDiatonicGlobalControls.length !== 6 ||
+        fractalDiatonicPitchQuantize.value !== "smooth" ||
+        defaults.pitchQuantize !== "smooth" ||
         fractalDiatonicHarmonizerControls.length !== 24 ||
         fractalDiatonicCustomScaleNotes.length !== 8 ||
         effectMemory.length !== EFFECT_NAMES.length || effectMemory[effectIndex] !== 0 ||
@@ -37026,6 +37035,25 @@ async function runFractalDiatonicHarmonizerBrowserSmokeTest(reference, captureVi
     if (!(effectMemory[effectIndex] > 500_000 && effectMemory[effectIndex] < 2_500_000)) {
       throw new Error(`Diatonic Harmony memory was not reported in its expected fixed-delay-off range: ${effectMemory[effectIndex]} bytes.`);
     }
+
+    fractalDiatonicPitchQuantize.value = "stepped";
+    updateFractalDiatonicHarmonizer();
+    const stepped = await capture();
+    let quantizeDifferenceSquares = 0;
+    for (let index = 0; index < Math.min(dual.length, stepped.length); index += 1) {
+      const delta = dual[index] - stepped[index];
+      quantizeDifferenceSquares += delta * delta;
+    }
+    const quantizeDifferenceRms = Math.sqrt(
+      quantizeDifferenceSquares / Math.max(1, Math.min(dual.length, stepped.length)),
+    );
+    const quantizeConfig = postedMessages.filter((message) =>
+      message.type === "fractal-diatonic-harmonizer").at(-1)?.value;
+    if (quantizeConfig?.pitchQuantize !== "stepped" || quantizeDifferenceRms < 1e-5) {
+      throw new Error(`Diatonic Pitch Quantize did not reach the local guitar Play path: mode=${quantizeConfig?.pitchQuantize}, difference=${quantizeDifferenceRms}.`);
+    }
+    fractalDiatonicPitchQuantize.value = "smooth";
+    updateFractalDiatonicHarmonizer();
 
     fractalDiatonicGlobalControls[0].value = "4";
     fractalDiatonicGlobalControls[2].value = "13";
@@ -37126,6 +37154,7 @@ async function runFractalDiatonicHarmonizerBrowserSmokeTest(reference, captureVi
       effectMemoryBytes: effectMemory[effectIndex],
       guitarDifferenceRms,
       voiceAndScaleDifferenceRms: settingsDifferenceRms,
+      quantizeDifferenceRms,
       synchronizedRootGuideDifferenceRms: guideDifferenceRms,
       synchronizedRootGuidePeak: guidePeak,
       synchronizedRootGuideHz: guideFrequency,

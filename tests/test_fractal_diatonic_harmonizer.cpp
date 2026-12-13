@@ -152,6 +152,9 @@ void test_defaults_scale_mapping_and_latency() {
             "stable project effect ID changed");
     require(defaults.voice_count == 2U,
             "safe default should activate two voices");
+    require(defaults.pitch_quantize_mode ==
+                tabletfx::effects::FractalDiatonicPitchQuantizeMode::Smooth,
+            "smooth quantize should preserve existing default behavior");
     require(defaults.voices[0].harmony_steps == 2 &&
                 defaults.voices[1].harmony_steps == 4,
             "safe default should form project-authored third/fifth voices");
@@ -192,6 +195,8 @@ void test_configuration_bounds_and_validation() {
     config.scale = static_cast<Scale>(255U);
     config.mix = std::numeric_limits<float>::quiet_NaN();
     config.glide_ms = 1000.0F;
+    config.pitch_quantize_mode =
+        static_cast<tabletfx::effects::FractalDiatonicPitchQuantizeMode>(255U);
     config.custom_scale_note_count = 2U;
     config.custom_scale_notes = {11U, 0U, 0U, 0U, 0U, 0U, 0U, 0U};
     config.voices[0] = {-99, 100.0F, 4.0F, -2.0F, 2500.0F, 2.0F};
@@ -202,6 +207,9 @@ void test_configuration_bounds_and_validation() {
             "invalid voice count/key/scale must fall back safely");
     require(bounded.mix == 0.5F && bounded.glide_ms == 500.0F,
             "global controls must sanitize finite ranges and NaN");
+    require(bounded.pitch_quantize_mode ==
+                tabletfx::effects::FractalDiatonicPitchQuantizeMode::Smooth,
+            "invalid pitch quantize mode must fall back to smooth");
     require(bounded.custom_scale_note_count == 4U &&
                 bounded.custom_scale_notes[0] == 8U &&
                 bounded.custom_scale_notes[1] == 9U &&
@@ -228,6 +236,65 @@ void test_configuration_bounds_and_validation() {
     require(effect.config().custom_scale_note_count == 7U &&
                 effect.config().custom_scale_notes[6] == 11U,
             "custom scale setter must retain all active notes");
+}
+
+void test_smooth_and_stepped_pitch_quantize() {
+    using Quantize = tabletfx::effects::FractalDiatonicPitchQuantizeMode;
+    constexpr double input_hz = 440.0 * 1.0145453349375237;  // A4 + 25 cents
+    constexpr double smooth_hz = input_hz * 1.189207115002721; // +3 semitones
+    constexpr double stepped_hz = 523.2511306011972;  // C5
+    constexpr std::size_t start_frame = 24000U;
+    constexpr std::size_t measure_frames = 36000U;
+    auto configured = [](Quantize mode) {
+        Config config;
+        config.voice_count = 2U;
+        config.key = 0;
+        config.scale = Scale::Major;
+        config.mix = 1.0F;
+        config.glide_ms = 0.0F;
+        config.pitch_quantize_mode = mode;
+        config.voices[0] = {2, 0.0F, 1.0F, 0.0F, 0.0F, 0.0F};
+        config.voices[1] = {0, 0.0F, 0.0F, 0.0F, 0.0F, 0.0F};
+        config.voices[2].level = 0.0F;
+        config.voices[3].level = 0.0F;
+        return config;
+    };
+
+    Harmonizer smooth;
+    smooth.configure(configured(Quantize::Smooth));
+    const auto smooth_output = render_tone(smooth, input_hz, 96000U);
+    Harmonizer stepped;
+    stepped.configure(configured(Quantize::Stepped));
+    const auto stepped_output = render_tone(stepped, input_hz, 96000U);
+
+    const double smooth_at_bent_note = amplitude_near(
+        smooth_output, smooth_hz, start_frame, measure_frames);
+    const double smooth_at_scale_note = amplitude_near(
+        smooth_output, stepped_hz, start_frame, measure_frames);
+    const double stepped_at_scale_note = amplitude_near(
+        stepped_output, stepped_hz, start_frame, measure_frames);
+    const double stepped_at_bent_note = amplitude_near(
+        stepped_output, smooth_hz, start_frame, measure_frames);
+    require(smooth_at_bent_note > smooth_at_scale_note * 1.5,
+            "smooth mode must preserve input bend in the generated harmony");
+    require(stepped_at_scale_note > stepped_at_bent_note * 1.5,
+            "stepped mode must snap the generated harmony to its scale note");
+
+    Config unison_config = configured(Quantize::Smooth);
+    unison_config.voices[0].harmony_steps = 0;
+    unison_config.voices[1].harmony_steps = 0;
+    unison_config.voices[1].level = 0.0F;
+    Harmonizer smooth_unison;
+    smooth_unison.configure(unison_config);
+    const auto smooth_unison_output = render_tone(
+        smooth_unison, input_hz, 96000U);
+    unison_config.pitch_quantize_mode = Quantize::Stepped;
+    Harmonizer stepped_unison;
+    stepped_unison.configure(unison_config);
+    const auto stepped_unison_output = render_tone(
+        stepped_unison, input_hz, 96000U);
+    require(smooth_unison_output == stepped_unison_output,
+            "stepped mode must leave unison voices unchanged");
 }
 
 void test_dual_quad_modes_and_pitch_tracking() {
@@ -594,14 +661,30 @@ void test_delay_memory_and_no_process_allocations() {
             "first delay use should reserve its two-second voice ring outside process");
 
     std::array<float, kBlockFrames * 2U> block{};
-    allocation_count.store(0U, std::memory_order_relaxed);
-    count_allocations.store(true, std::memory_order_relaxed);
-    for (unsigned iteration = 0U; iteration < 12U; ++iteration) {
-        effect.process(block, 2U);
-    }
-    count_allocations.store(false, std::memory_order_relaxed);
-    require(allocation_count.load(std::memory_order_relaxed) == 0U,
-            "audio process must not allocate after delay setup");
+    const auto process_pitch_tone = [&] {
+        double phase = 0.0;
+        allocation_count.store(0U, std::memory_order_relaxed);
+        count_allocations.store(true, std::memory_order_relaxed);
+        for (unsigned iteration = 0U; iteration < 12U; ++iteration) {
+            for (std::size_t frame = 0U; frame < kBlockFrames; ++frame) {
+                const float sample = static_cast<float>(0.2 * std::sin(phase));
+                phase += 2.0 * kPi * 220.0 / kSampleRate;
+                if (phase >= 2.0 * kPi) phase -= 2.0 * kPi;
+                block[frame * 2U] = sample;
+                block[frame * 2U + 1U] = sample;
+            }
+            effect.process(block, 2U);
+        }
+        count_allocations.store(false, std::memory_order_relaxed);
+        return allocation_count.load(std::memory_order_relaxed);
+    };
+    require(process_pitch_tone() == 0U,
+            "Smooth audio processing must not allocate after delay setup");
+    config.pitch_quantize_mode =
+        tabletfx::effects::FractalDiatonicPitchQuantizeMode::Stepped;
+    effect.configure(config);
+    require(process_pitch_tone() == 0U,
+            "Stepped pitch updates must not allocate after delay setup");
 }
 
 void test_custom_scale_and_key_learning() {
@@ -794,6 +877,7 @@ int main() {
     try {
         test_defaults_scale_mapping_and_latency();
         test_configuration_bounds_and_validation();
+        test_smooth_and_stepped_pitch_quantize();
         test_dual_quad_modes_and_pitch_tracking();
         test_tonal_output_mix_alignment_and_safe_state();
         test_delay_memory_and_no_process_allocations();

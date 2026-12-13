@@ -370,6 +370,7 @@ bool parse_wasapi_live_host_options(
     bool fast_hard_gate_floor_option_seen = false;
     bool fractal_diatonic_guide_option_seen = false;
     bool fractal_diatonic_learn_option_seen = false;
+    bool fractal_diatonic_quantize_option_seen = false;
     bool lfo1_rate_option_seen = false;
     bool convolution_ir_option_seen = false;
     bool grunt_boost_option_seen = false;
@@ -883,6 +884,25 @@ bool parse_wasapi_live_host_options(
                 return false;
             }
             fractal_diatonic_learn_option_seen = true;
+            continue;
+        }
+        if (option == "--fractal-diatonic-quantize") {
+            if (argument >= arguments.size()) {
+                error = "--fractal-diatonic-quantize requires smooth or stepped";
+                return false;
+            }
+            const std::string_view mode = arguments[argument++];
+            if (mode == "smooth") {
+                parsed.fractal_diatonic_harmonizer.pitch_quantize_mode =
+                    tabletfx::effects::FractalDiatonicPitchQuantizeMode::Smooth;
+            } else if (mode == "stepped") {
+                parsed.fractal_diatonic_harmonizer.pitch_quantize_mode =
+                    tabletfx::effects::FractalDiatonicPitchQuantizeMode::Stepped;
+            } else {
+                error = "--fractal-diatonic-quantize must be smooth or stepped";
+                return false;
+            }
+            fractal_diatonic_quantize_option_seen = true;
             continue;
         }
         if (option == "--formant-filter-control-expression") {
@@ -3461,6 +3481,13 @@ bool parse_wasapi_live_host_options(
         parsed.selected_effect !=
             WasapiLiveEffectId::fractal_diatonic_harmonizer) {
         error = "Fractal Diatonic Learn requires "
+                "--effect fractal-diatonic-harmonizer";
+        return false;
+    }
+    if (fractal_diatonic_quantize_option_seen &&
+        parsed.selected_effect !=
+            WasapiLiveEffectId::fractal_diatonic_harmonizer) {
+        error = "Fractal Diatonic Pitch Quantize requires "
                 "--effect fractal-diatonic-harmonizer";
         return false;
     }
