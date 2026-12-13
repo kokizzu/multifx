@@ -44,6 +44,19 @@ float rms(std::span<const float> audio, std::size_t begin) {
         sum / static_cast<double>(audio.size() - begin)));
 }
 
+float difference_rms(std::span<const float> left,
+                     std::span<const float> right,
+                     std::size_t begin) {
+    const std::size_t end = std::min(left.size(), right.size());
+    if (begin >= end) return 0.0F;
+    double sum = 0.0;
+    for (std::size_t index = begin; index < end; ++index) {
+        const double difference = static_cast<double>(left[index]) - right[index];
+        sum += difference * difference;
+    }
+    return static_cast<float>(std::sqrt(sum / static_cast<double>(end - begin)));
+}
+
 void test_defaults_bounds_and_memory() {
     tabletfx::StereoFilter filter;
     const auto defaults = filter.parameters();
@@ -52,6 +65,7 @@ void test_defaults_bounds_and_memory() {
                 defaults.frequency_hz == 1000.0F && defaults.order == 2U &&
                 defaults.allpass_stages == 1U &&
                 defaults.q == 0.707F && defaults.gain_db == 0.0F &&
+                defaults.feedback == 0.5F && defaults.allpass_feedback == 0.0F &&
                 defaults.low_cut_hz == 0.0F && defaults.high_cut_hz == 0.0F &&
                 !defaults.lfo_enabled,
             "project-authored defaults changed");
@@ -73,6 +87,7 @@ void test_defaults_bounds_and_memory() {
     parameters.delay_time_ms = 200.0F;
     parameters.depth = 2.0F;
     parameters.feedback = 2.0F;
+    parameters.allpass_feedback = 2.0F;
     parameters.level_db = 20.0F;
     parameters.balance_percent = -200.0F;
     parameters.lfo_shape = static_cast<tabletfx::StereoFilterLfoShape>(9U);
@@ -91,7 +106,8 @@ void test_defaults_bounds_and_memory() {
                 actual.pan_right_percent == 100.0F &&
                 actual.phase_invert == tabletfx::StereoFilterPhaseInvert::None &&
                 actual.delay_time_ms == 50.0F && actual.depth == 1.0F &&
-                actual.feedback == 0.95F && actual.level_db == 12.0F &&
+                actual.feedback == 0.95F && actual.allpass_feedback == 0.95F &&
+                actual.level_db == 12.0F &&
                 actual.balance_percent == -100.0F &&
                 actual.lfo_shape == tabletfx::StereoFilterLfoShape::Sine &&
                 actual.lfo_rate_hz == 20.0F &&
@@ -99,6 +115,11 @@ void test_defaults_bounds_and_memory() {
                 actual.mod_frequency_hz == 20000.0F &&
                 actual.lfo_quantize_steps == 32U,
             "project-authored controls were not bounded or sanitized");
+
+    parameters.allpass_feedback = -2.0F;
+    filter.set_parameters(parameters);
+    require(filter.parameters().allpass_feedback == -0.95F,
+            "negative All-Pass feedback exceeded its safe bound");
 
     parameters.frequency_hz = std::numeric_limits<float>::quiet_NaN();
     parameters.q = std::numeric_limits<float>::infinity();
@@ -246,6 +267,75 @@ void test_allpass_cascade_stage_count() {
     count_allocations.store(false, std::memory_order_relaxed);
     require(allocation_count.load(std::memory_order_relaxed) == 0U,
             "all-pass cascade allocated in process()");
+}
+
+void test_allpass_cascade_feedback() {
+    constexpr float sample_rate = 48000.0F;
+    constexpr std::size_t frames = 24000U;
+    constexpr std::size_t warmup = 2048U;
+    tabletfx::StereoFilterParameters parameters;
+    parameters.type = tabletfx::StereoFilterType::AllpassCascade;
+    parameters.frequency_hz = 900.0F;
+    parameters.q = 0.707F;
+    parameters.allpass_stages = 6U;
+    parameters.feedback = 0.5F;
+    parameters.allpass_feedback = 0.0F;
+    tabletfx::StereoFilter dry_feedback(sample_rate, parameters);
+    auto dry_audio = tone(sample_rate, 440.0F, frames);
+    dry_feedback.process(dry_audio, 1U);
+
+    auto legacy_feedback_zero = parameters;
+    legacy_feedback_zero.feedback = 0.0F;
+    tabletfx::StereoFilter legacy_feedback_ignored(sample_rate,
+                                                   legacy_feedback_zero);
+    auto legacy_feedback_audio = tone(sample_rate, 440.0F, frames);
+    legacy_feedback_ignored.process(legacy_feedback_audio, 1U);
+    require(difference_rms(dry_audio, legacy_feedback_audio, warmup) < 1.0e-7F,
+            "legacy feedback changed the All-Pass Cascade output");
+
+    parameters.allpass_feedback = 0.65F;
+    tabletfx::StereoFilter positive_feedback(sample_rate, parameters);
+    auto positive_audio = tone(sample_rate, 440.0F, frames);
+    positive_feedback.process(positive_audio, 1U);
+    require(difference_rms(positive_audio, dry_audio, warmup) > 1.0e-4F,
+            "positive All-Pass Cascade feedback did not alter the response");
+
+    parameters.allpass_feedback = -0.65F;
+    tabletfx::StereoFilter negative_feedback(sample_rate, parameters);
+    auto negative_audio = tone(sample_rate, 440.0F, frames);
+    negative_feedback.process(negative_audio, 1U);
+    require(difference_rms(negative_audio, dry_audio, warmup) > 1.0e-4F &&
+                difference_rms(negative_audio, positive_audio, warmup) > 1.0e-4F,
+            "negative All-Pass Cascade feedback did not alter the response");
+
+    parameters.allpass_stages = 12U;
+    parameters.allpass_feedback = 0.95F;
+    tabletfx::StereoFilter bounded_feedback(sample_rate, parameters);
+    std::array<float, 8192U> stress{};
+    stress.fill(0.25F);
+    allocation_count.store(0U, std::memory_order_relaxed);
+    count_allocations.store(true, std::memory_order_relaxed);
+    bounded_feedback.process(stress, 1U);
+    count_allocations.store(false, std::memory_order_relaxed);
+    require(bounded_feedback.parameters().allpass_feedback == 0.95F,
+            "maximum project All-Pass feedback was not retained");
+    require(allocation_count.load(std::memory_order_relaxed) == 0U,
+            "All-Pass feedback allocated during processing");
+    for (float sample : stress) {
+        require(std::isfinite(sample) && std::abs(sample) <= 8.0F,
+                "maximum-stage All-Pass feedback became invalid or unbounded");
+    }
+
+    auto repeat = tone(sample_rate, 440.0F, frames);
+    bounded_feedback.reset();
+    bounded_feedback.process(repeat, 1U);
+    tabletfx::StereoFilter fresh_feedback(sample_rate, parameters);
+    auto fresh_audio = tone(sample_rate, 440.0F, frames);
+    fresh_feedback.process(fresh_audio, 1U);
+    for (std::size_t frame = 0U; frame < repeat.size(); ++frame) {
+        require(std::abs(repeat[frame] - fresh_audio[frame]) < 1.0e-7F,
+                "All-Pass feedback reset did not restore deterministic output");
+    }
 }
 
 void test_allpass_cascade_lfo() {
@@ -1149,6 +1239,7 @@ int main() {
         test_lowpass_highpass_and_fourth_order();
         test_comb_and_allpass_delay_controls();
         test_allpass_cascade_stage_count();
+        test_allpass_cascade_feedback();
         test_allpass_cascade_lfo();
         test_fractal_comb_time_bounds_and_zero_time_feedforward_tap();
         test_stereo_pan_phase_balance_and_mono();

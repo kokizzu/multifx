@@ -3553,7 +3553,7 @@ public:
     void configure_stereo_filter(const float* values,
                                  std::uint32_t value_count) noexcept {
         if (values == nullptr || (value_count != 35U && value_count != 36U &&
-                                  value_count != 37U)) {
+                                  value_count != 37U && value_count != 38U)) {
             return;
         }
         const auto enum_index = [](float value, std::uint32_t maximum) noexcept {
@@ -3609,9 +3609,12 @@ public:
                 static_cast<tabletfx::StereoFilterDetectorSource>(
                     enum_index(values[35], 1U));
         }
-        if (value_count == 37U) {
+        if (value_count >= 37U) {
             parameters.allpass_stages = static_cast<std::uint8_t>(
                 enum_index(values[36], 12U));
+        }
+        if (value_count >= 38U) {
+            parameters.allpass_feedback = values[37];
         }
         stereo_filter_->set_parameters(parameters);
     }

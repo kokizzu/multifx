@@ -62,6 +62,10 @@ void StereoFilter::set_parameters(StereoFilterParameters parameters) noexcept {
     const float saved_lfo_phase = lfo_phase_;
     const std::uint32_t saved_lfo_cycle = lfo_cycle_;
     parameters.type = sanitize_type(parameters.type);
+    if (previous_type != parameters.type ||
+        parameters.type != StereoFilterType::AllpassCascade) {
+        allpass_cascade_feedback_states_.fill(0.0F);
+    }
     const bool swept_type = parameters.type == StereoFilterType::AutoWah ||
                             parameters.type == StereoFilterType::EnvelopeFilter ||
                             parameters.type == StereoFilterType::TouchLadderFilter ||
@@ -105,6 +109,9 @@ void StereoFilter::set_parameters(StereoFilterParameters parameters) noexcept {
     parameters.depth = bounded(parameters.depth, 0.5F, 0.0F, 1.0F);
     parameters.feedback = bounded(parameters.feedback, 0.5F,
                                    -kMaximumFeedback, kMaximumFeedback);
+    parameters.allpass_feedback = bounded(parameters.allpass_feedback, 0.0F,
+                                           -kMaximumFeedback,
+                                           kMaximumFeedback);
     parameters.level_db = bounded(parameters.level_db, 0.0F, -24.0F, 12.0F);
     parameters.balance_percent = bounded(parameters.balance_percent, 0.0F,
                                          -100.0F, 100.0F);
@@ -326,6 +333,19 @@ void StereoFilter::process_with_detector(
             case StereoFilterType::Allpass:
                 output = process_allpass(input, channel);
                 break;
+            case StereoFilterType::AllpassCascade:
+                // The Fractal guide names an All-Pass Feedback control but
+                // does not document its topology. This project-authored form
+                // feeds the previous cascade output back into its input.
+                output = input + parameters_.allpass_feedback *
+                    allpass_cascade_feedback_states_[channel];
+                output = safe_sample(output);
+                for (std::size_t pass = 0; pass < pass_count_; ++pass) {
+                    output = process_biquad(output, channel, pass);
+                }
+                allpass_cascade_feedback_states_[channel] =
+                    safe_sample(output);
+                break;
             case StereoFilterType::LadderFilter:
             case StereoFilterType::TouchLadderFilter:
                 output = process_ladder(input, channel);
@@ -387,6 +407,7 @@ void StereoFilter::reset() noexcept {
     for (auto& channel : biquad_states_) {
         channel.fill(BiquadState{});
     }
+    allpass_cascade_feedback_states_.fill(0.0F);
     for (auto& channel : ladder_states_) {
         channel.fill(0.0F);
     }

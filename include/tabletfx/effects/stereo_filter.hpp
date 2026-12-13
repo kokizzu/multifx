@@ -105,6 +105,10 @@ struct StereoFilterParameters {
     float delay_time_ms = 5.0F;
     float depth = 0.5F;
     float feedback = 0.5F;
+    // Project-authored All-Pass Cascade feedback; the Fractal guide names the
+    // control but does not define its law, range, or default. Kept separate
+    // from legacy comb/delay-All-Pass feedback so the neutral default is zero.
+    float allpass_feedback = 0.0F;
     float level_db = 0.0F;
     float balance_percent = 0.0F;
     bool lfo_enabled = false;
@@ -234,6 +238,7 @@ private:
     std::array<BiquadCoefficients, kMaximumPasses> coefficients_{};
     std::size_t pass_count_ = 1U;
     std::array<std::array<BiquadState, kMaximumPasses>, 2> biquad_states_{};
+    std::array<float, 2> allpass_cascade_feedback_states_{};
     std::array<std::array<float, 4>, 2> ladder_states_{};
     std::array<float, 2> ladder_bass_comp_states_{};
     std::array<FirstOrderState, 2> low_cut_states_{};

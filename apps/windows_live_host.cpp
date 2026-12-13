@@ -81,6 +81,7 @@ void print_usage(const char* executable) {
                  " [--formant-filter-expression-position 0..1]"
                  " (startup software position only; no physical/MIDI input route)"
                  " [--stereo-filter-allpass-stages 1..12]"
+                 " [--stereo-filter-allpass-feedback -0.95..0.95]"
                  " [--stereo-filter-allpass-lfo on|off]"
                  " [--stereo-filter-allpass-lfo-rate-hz 0.05..20]"
                  " [--stereo-filter-allpass-frequency-hz 20..20000]"

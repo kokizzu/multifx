@@ -925,6 +925,19 @@ bool parse_wasapi_live_host_options(
             stereo_filter_option_seen = true;
             continue;
         }
+        if (option == "--stereo-filter-allpass-feedback") {
+            float value = 0.0F;
+            if (argument >= arguments.size() ||
+                !parse_float(arguments[argument++], value) ||
+                value < -0.95F || value > 0.95F) {
+                error = "--stereo-filter-allpass-feedback must be in -0.95..0.95";
+                return false;
+            }
+            parsed.stereo_filter.type = StereoFilterType::AllpassCascade;
+            parsed.stereo_filter.allpass_feedback = value;
+            stereo_filter_option_seen = true;
+            continue;
+        }
         if (option == "--stereo-filter-allpass-lfo") {
             bool enabled = false;
             if (argument >= arguments.size() ||
@@ -3374,7 +3387,7 @@ bool parse_wasapi_live_host_options(
     }
     if (stereo_filter_option_seen &&
         parsed.selected_effect != WasapiLiveEffectId::stereo_filter) {
-        error = "Stereo Filter All-Pass stages require --effect stereo-filter";
+        error = "Stereo Filter All-Pass options require --effect stereo-filter";
         return false;
     }
     if (compressor_sidechain_option_seen &&
