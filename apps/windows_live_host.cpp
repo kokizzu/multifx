@@ -106,6 +106,7 @@ void print_usage(const char* executable) {
                  " [--auto-swell-sidechain-source block-input|external-right]"
                  " (external-right needs synchronized stereo capture: left=mono program, right=swell detector)"
                  " [--lfo1-rate-hz 0.05..8]"
+                 " [--block-mix-percent 0..100]"
                  " [--manual-thru-zero-flanger-mode off|auto|manual]"
                  " [--manual-thru-zero-flanger-lfo1-sync on|off]"
                  " [--manual-thru-zero-flanger-lfo-waveform sine|triangle|square]"
@@ -503,6 +504,10 @@ int main(int argc, char** argv) {
     }
     if (!processor.configure_lfo1_rate_hz(options.lfo1_rate_hz)) {
         std::cerr << "Could not configure shared LFO1 rate before WASAPI startup.\n";
+        return 1;
+    }
+    if (!processor.configure_block_mix_percent(options.block_mix_percent)) {
+        std::cerr << "Could not configure block mix before WASAPI startup.\n";
         return 1;
     }
     if (!processor.configure_global_output_eq(options.output_eq)) {

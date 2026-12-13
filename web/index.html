@@ -93,18 +93,24 @@
           <output id="effect-count" class="effect-count" aria-live="polite">101 of 101</output>
       </div>
       <p id="effects-browse-note" class="effects-browse-note">Browse by effect type or name. Filtering keeps the current signal-chain order and settings.</p>
-      <section class="effect-parameter-group" aria-label="HeadRush Prime Advanced Block Edit">
-        <h3>HeadRush Prime · Advanced Block Edit</h3>
+      <section class="effect-parameter-group" aria-label="HeadRush Prime Advanced Block Edit project controls">
+        <h3>HeadRush Prime · Advanced Block Edit concepts</h3>
         <div class="gain-controls">
           <label class="mix-control" for="phase-invert-target">
             <span>Target block · grouped by category</span>
             <select id="phase-invert-target" aria-describedby="phase-invert-note"></select>
+          </label>
+          <label class="mix-control" for="block-mix-percent">
+            <span>Project Block Mix · processed</span>
+            <output id="block-mix-percent-value" for="block-mix-percent">100%</output>
+            <input id="block-mix-percent" type="range" min="0" max="100" step="1" value="100" aria-describedby="block-mix-note">
           </label>
           <label class="toggle-control" for="phase-invert-enabled">
             <input id="phase-invert-enabled" type="checkbox">
             Invert enabled block output polarity
           </label>
         </div>
+        <p id="block-mix-note" class="hint">Project-authored per-stage linear blend: 0% keeps the stage input, 100% uses its processed output. Default 100%. The enabled effect continues processing at 0%; bypass keeps its normal tail behavior. Mix is applied to the processed branch after this project’s Phase Invert control, with no added fixed latency or per-block audio buffer. Output Level and Peak Limiter are final master stages and do not expose this control. This does not assert HeadRush’s numeric range, default, blend law, or DSP behavior.</p>
         <p id="phase-invert-note" class="hint">Off by default. The project applies polarity inversion after the selected enabled block on every channel. The setting is dormant while that block is bypassed; it adds no buffer or fixed delay.</p>
       </section>
       <section class="effect-parameter-group global-output-setting" aria-labelledby="prime-global-eq-title">

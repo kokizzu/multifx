@@ -406,6 +406,17 @@ bool parse_wasapi_live_host_options(
             lfo1_rate_option_seen = true;
             continue;
         }
+        if (option == "--block-mix-percent") {
+            unsigned value = 0U;
+            if (argument >= arguments.size() ||
+                !parse_unsigned(arguments[argument++], value) ||
+                value > 100U) {
+                error = "--block-mix-percent must be within 0..100";
+                return false;
+            }
+            parsed.block_mix_percent = value;
+            continue;
+        }
         if (option == "--phrase-looper-tempo-sync") {
             parsed.phrase_looper.speed_change_tempo_sync = true;
             phrase_looper_option_seen = true;

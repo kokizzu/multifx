@@ -1,4 +1,5 @@
 #include "tabletfx/effect.hpp"
+#include "tabletfx/audio/block_mix.hpp"
 #include "tabletfx/audio/lfo1_controller.hpp"
 #include "tabletfx/channel_conversion.hpp"
 #include "tabletfx/effects.hpp"
@@ -214,6 +215,8 @@ public:
               tabletfx::StudioPanDelayParameters{.bypass = true})),
           essex_vibe_(std::make_unique<tabletfx::EssexVibe>(
               static_cast<float>(sample_rate))) {
+        block_mix_percentages_.fill(
+            tabletfx::audio::kDefaultBlockMixPercent);
         tabletfx::XR1GlobalEQParameters output_eq_defaults;
         output_eq_defaults.bypass = true;
         xr1_global_output_eq_.configure(output_eq_defaults);
@@ -1287,6 +1290,13 @@ public:
         return true;
     }
 
+    [[nodiscard]] bool set_block_mix_percent(
+        std::uint32_t index, std::uint32_t wet_percent) noexcept {
+        if (index >= effect_count() || wet_percent > 100U) return false;
+        block_mix_percentages_[index] = static_cast<std::uint8_t>(wet_percent);
+        return true;
+    }
+
     [[nodiscard]] std::uint32_t begin(std::uint32_t frames) noexcept {
         if (frames == 0 || frames > max_frames_) {
             frames_ = 0;
@@ -1343,23 +1353,49 @@ public:
 
     void process_effect(std::uint32_t index) noexcept {
         if (frames_ == 0) return;
-        process_effect_impl(index);
-
         const bool pipeline_effect = index < effects_.size();
         const bool extra_effect = index >= 96U && index < effect_count();
-        if ((!pipeline_effect && !extra_effect) ||
-            !phase_inverted(index) || !stage_enabled(index)) {
-            return;
+        const bool four_osc_generator = index == 108U;
+        const bool mixable_stage = pipeline_effect || extra_effect;
+        const std::uint8_t wet_percent =
+            mixable_stage ? block_mix_percentages_[index]
+                          : tabletfx::audio::kDefaultBlockMixPercent;
+        const bool mix_stage = mixable_stage && stage_enabled(index) &&
+                               wet_percent <
+                                   tabletfx::audio::kDefaultBlockMixPercent;
+        const bool audio_in_work = pipeline_effect || four_osc_generator;
+        float* const audio = audio_in_work ? work_.data() : output_.data();
+        float* const scratch = audio_in_work ? output_.data() : work_.data();
+        const std::size_t samples = static_cast<std::size_t>(frames_) * channels_;
+        if (mix_stage) std::copy_n(audio, samples, scratch);
+
+        process_effect_impl(index);
+
+        if ((pipeline_effect || extra_effect) && phase_inverted(index) &&
+            stage_enabled(index)) {
+            if (four_osc_generator) {
+                phase_invert_.process(
+                    std::span<float>(work_.data(), samples), channels_);
+                if (!mix_stage) {
+                    phase_invert_.process(
+                        std::span<float>(dry_.data(), samples), channels_);
+                }
+            } else if (pipeline_effect) {
+                phase_invert_.process(
+                    std::span<float>(work_.data(), samples), channels_);
+            } else {
+                phase_invert_.process(
+                    std::span<float>(output_.data(), samples), channels_);
+            }
         }
 
-        const std::size_t samples = static_cast<std::size_t>(frames_) * channels_;
-        if (index == 108U) {
-            phase_invert_.process(std::span<float>(work_.data(), samples), channels_);
-            phase_invert_.process(std::span<float>(dry_.data(), samples), channels_);
-        } else if (pipeline_effect) {
-            phase_invert_.process(std::span<float>(work_.data(), samples), channels_);
-        } else {
-            phase_invert_.process(std::span<float>(output_.data(), samples), channels_);
+        if (mix_stage) {
+            (void)tabletfx::audio::apply_linear_block_mix(
+                std::span<const float>(scratch, samples),
+                std::span<float>(audio, samples), wet_percent);
+            if (four_osc_generator) {
+                std::copy_n(work_.begin(), samples, dry_.begin());
+            }
         }
     }
 
@@ -7592,6 +7628,7 @@ private:
     std::vector<float> work_;
     std::vector<float> output_;
     std::vector<float> compressor_external_detector_;
+    std::array<std::uint8_t, 160U> block_mix_percentages_{};
     std::unique_ptr<tabletfx::StereoFilter> stereo_filter_;
     std::unique_ptr<tabletfx::StepTremolo> step_tremolo_;
     std::unique_ptr<tabletfx::DeluxeLooper> deluxe_looper_;
@@ -7913,6 +7950,14 @@ TABLETFX_WASM_EXPORT std::uint32_t tf_chain_set_phase_invert(
     void* opaque, std::uint32_t index, std::uint32_t enabled) noexcept {
     return opaque != nullptr &&
                    as_chain(opaque)->set_phase_invert(index, enabled != 0)
+               ? 1U
+               : 0U;
+}
+
+TABLETFX_WASM_EXPORT std::uint32_t tf_chain_set_block_mix_percent(
+    void* opaque, std::uint32_t index, std::uint32_t wet_percent) noexcept {
+    return opaque != nullptr &&
+                   as_chain(opaque)->set_block_mix_percent(index, wet_percent)
                ? 1U
                : 0U;
 }

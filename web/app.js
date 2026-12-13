@@ -478,6 +478,7 @@ const EFFECT_NAMES = [
   "Adaptive Mains Hum Reducer · project-authored",
 ];
 const phaseInvertByEffect = new Uint8Array(EFFECT_NAMES.length);
+const blockMixPercentByEffect = new Uint8Array(EFFECT_NAMES.length).fill(100);
 function makeDefaultPrimeGlobalEqParameters() {
   const makeBus = () => ({
     eqOn: false, levelDb: 0, lowBandMode: 0, highBandMode: 0,
@@ -994,6 +995,8 @@ const effectCategoryFilter = document.querySelector("#effect-category-filter");
 const effectSearch = document.querySelector("#effect-search");
 const phaseInvertTarget = document.querySelector("#phase-invert-target");
 const phaseInvertEnabled = document.querySelector("#phase-invert-enabled");
+const blockMixPercent = document.querySelector("#block-mix-percent");
+const blockMixPercentValue = document.querySelector("#block-mix-percent-value");
 const effectsList = document.querySelector("#effects-list");
 const effectCount = document.querySelector("#effect-count");
 const effectsEmpty = document.querySelector("#effects-empty");
@@ -7999,6 +8002,29 @@ function populatePhaseInvertTargets() {
 function updatePhaseInvertControl() {
   const index = Number(phaseInvertTarget.value);
   phaseInvertEnabled.checked = phaseInvertByEffect[index] === 1;
+  syncBlockMixControl();
+}
+
+function syncBlockMixControl() {
+  const index = Number(phaseInvertTarget.value);
+  if (!Number.isInteger(index) || index < 0 ||
+      index >= blockMixPercentByEffect.length) return;
+  const percent = blockMixPercentByEffect[index];
+  blockMixPercent.value = String(percent);
+  const supportedStage = index !== 94 && index !== 95;
+  blockMixPercent.disabled = !supportedStage;
+  blockMixPercentValue.value = supportedStage ? `${percent}%` : "N/A";
+}
+
+function updateBlockMixControl() {
+  const index = Number(phaseInvertTarget.value);
+  const percent = Number(blockMixPercent.value);
+  if (!Number.isInteger(index) || index < 0 ||
+      index >= blockMixPercentByEffect.length ||
+      !Number.isInteger(percent) || percent < 0 || percent > 100) return;
+  blockMixPercentByEffect[index] = percent;
+  blockMixPercentValue.value = `${percent}%`;
+  workletNode?.port.postMessage({ type: "block-mix", index, value: percent });
 }
 
 function updateLooperOptions() {
@@ -10828,6 +10854,8 @@ async function setupProcessor(testOptions = null) {
     channels,
     enabled: testOptions?.enabled || enabledEffects(),
     phaseInvert: testOptions?.phaseInvert || phaseInvertByEffect.slice(),
+    blockMixPercentages: testOptions?.blockMixPercentages ||
+      blockMixPercentByEffect.slice(),
     mix: Number(wetMix.value) / 100,
     inputMuted: testOptions?.inputMuted ?? inputMute.checked,
     globalBypass: testOptions?.globalBypass ?? globalBypass.checked,
@@ -11789,6 +11817,8 @@ effectSearch.addEventListener("input", updateEffectBrowser);
 updateEffectBrowser();
 populatePhaseInvertTargets();
 phaseInvertTarget.addEventListener("change", updatePhaseInvertControl);
+blockMixPercent.addEventListener("input", updateBlockMixControl);
+syncBlockMixControl();
 phaseInvertEnabled.addEventListener("change", () => {
   const index = Number(phaseInvertTarget.value);
   if (!Number.isInteger(index) || index < 0 || index >= phaseInvertByEffect.length) return;
@@ -12285,6 +12315,177 @@ async function runPrimeGlobalEqBrowserSmokeTest({
     updateEffectBrowser();
     workletNode?.port.postMessage({ type: "reset" });
     workletNode?.port.postMessage({ type: "capture-reset" });
+  }
+}
+
+async function runPrimeBlockMixBrowserSmokeTest({
+  reference, captureView, captureBuffer, waitForCapture, effectRows,
+}) {
+  const previousEffects = enabledEffects();
+  const previousPhase = phaseInvertByEffect.slice();
+  const previousBlockMix = blockMixPercentByEffect.slice();
+  const previousVolumePedal = [...DEFAULT_PARAMETERS.volumePedal];
+  const previousCategory = effectCategoryFilter.value;
+  const previousSearch = effectSearch.value;
+  const previousTarget = phaseInvertTarget.value;
+  const sampleCount = reference.samples.length;
+  let barrierSequence = 0;
+
+  const waitForWorkletBarrier = () => new Promise((resolve, reject) => {
+    const token = `prime-block-mix-${++barrierSequence}`;
+    const timeout = setTimeout(() => {
+      workletNode.port.removeEventListener("message", onMessage);
+      reject(new Error("Timed out waiting for Prime Block Mix worklet synchronization."));
+    }, 5000);
+    const onMessage = (event) => {
+      if (event.data?.type !== "test-barrier-ack" || event.data.token !== token) return;
+      clearTimeout(timeout);
+      workletNode.port.removeEventListener("message", onMessage);
+      resolve();
+    };
+    workletNode.port.addEventListener("message", onMessage);
+    workletNode.port.postMessage({ type: "test-barrier", token });
+  });
+
+  const setWetPercent = async (percent) => {
+    blockMixPercent.value = String(percent);
+    blockMixPercent.dispatchEvent(new Event("input", { bubbles: true }));
+    await waitForWorkletBarrier();
+    if (blockMixPercentValue.value !== `${percent}%` ||
+        blockMixPercentByEffect[1] !== percent) {
+      throw new Error(`The selected Volume Pedal block did not retain ${percent}% Mix.`);
+    }
+  };
+
+  const capture = async (label) => {
+    workletNode.port.postMessage({ type: "reset" });
+    workletNode.port.postMessage({ type: "capture-reset" });
+    await waitForWorkletBarrier();
+    Atomics.store(captureView, 0, 0);
+    Atomics.store(captureView, 1, 0);
+    playbackOffset = 0;
+    playButton.click();
+    await Promise.race([
+      playTask,
+      new Promise((_, reject) => setTimeout(
+        () => reject(new Error(`Timed out starting ${label} playback from the local guitar DI.`)),
+        5000,
+      )),
+    ]);
+    await waitForCapture(captureView, sampleCount);
+    stopSource(false);
+    return new Float32Array(captureBuffer).slice(0, sampleCount);
+  };
+
+  const rms = (samples) => {
+    let energy = 0;
+    for (const sample of samples) {
+      if (!Number.isFinite(sample)) throw new Error("Block Mix emitted non-finite audio.");
+      energy += sample * sample;
+    }
+    return Math.sqrt(energy / Math.max(1, samples.length));
+  };
+
+  try {
+    await processorReady;
+    if (!workletNode || !decodedAudio || !audioContext || reference.channels !== 2 ||
+        decodedAudio.numberOfChannels !== 2 || effectRows.length !== EFFECT_NAMES.length) {
+      throw new Error("Prime Block Mix browser test requires local stereo prerecorded guitar DI.");
+    }
+    const targetRows = [...phaseInvertTarget.options];
+    const groups = [...phaseInvertTarget.querySelectorAll("optgroup")];
+    if (targetRows.length !== EFFECT_NAMES.length || groups.length < 2 ||
+        !groups.some((group) => group.label === "Utility" &&
+          [...group.querySelectorAll("option")].some((option) => option.value === "1"))) {
+      throw new Error("Advanced Block Edit must categorize the Volume Pedal target.");
+    }
+    if (!effectRows[1]?.querySelector(".effect-name")?.textContent
+      .toLowerCase().includes("volume pedal")) {
+      throw new Error("Volume Pedal must remain at effect ID 1 for its wet-mute test.");
+    }
+    if (!blockMixPercentByEffect.every((value) => value === 100)) {
+      throw new Error("Per-block Mix must default to 100% processed signal.");
+    }
+
+    phaseInvertTarget.value = "1";
+    updatePhaseInvertControl();
+    if (blockMixPercent.disabled || blockMixPercent.value !== "100") {
+      throw new Error("The Volume Pedal Block Mix slider must be enabled at 100% by default.");
+    }
+    for (const outputStage of ["94", "95"]) {
+      phaseInvertTarget.value = outputStage;
+      updatePhaseInvertControl();
+      if (!blockMixPercent.disabled) {
+        throw new Error("Final Output Level and Peak Limiter must not expose per-block Mix.");
+      }
+    }
+    phaseInvertTarget.value = "1";
+    updatePhaseInvertControl();
+
+    effectRows.forEach((row, index) => {
+      const checkbox = row.querySelector("[data-effect]");
+      const enabled = index === 1;
+      if (checkbox) checkbox.checked = enabled;
+      phaseInvertByEffect[index] = 0;
+      blockMixPercentByEffect[index] = 100;
+      workletNode.port.postMessage({ type: "enable", index, value: enabled });
+      workletNode.port.postMessage({ type: "phase-invert", index, value: false });
+      workletNode.port.postMessage({ type: "block-mix", index, value: 100 });
+    });
+    DEFAULT_PARAMETERS.volumePedal = [0.5, -96, -96, 0];
+    workletNode.port.postMessage({
+      type: "volume-pedal", value: DEFAULT_PARAMETERS.volumePedal,
+    });
+    await waitForWorkletBarrier();
+
+    await setWetPercent(0);
+    const dryOnly = await capture("0% processed Mix");
+    await setWetPercent(50);
+    const halfWet = await capture("50% processed Mix");
+    await setWetPercent(100);
+    const fullyWet = await capture("100% processed Mix");
+    const dryRms = rms(dryOnly);
+    const halfRatio = rms(halfWet) / Math.max(dryRms, 1e-12);
+    const wetRatio = rms(fullyWet) / Math.max(dryRms, 1e-12);
+    if (dryRms < 1e-5 || Math.abs(halfRatio - 0.5) > 0.025 || wetRatio > 0.0002) {
+      throw new Error(`Linear wet blend failed (dry RMS ${dryRms}, half ratio ${halfRatio}, wet ratio ${wetRatio}).`);
+    }
+
+    return {
+      browserPlaybackProfileOnly: true,
+      pickerGroups: groups.map((group) => group.label),
+      targetEffectId: 1,
+      wetRatios: { zero: 1, fiftyPercent: halfRatio, oneHundredPercent: wetRatio },
+      processorMemoryBytes: chainMemoryBytes,
+      browserStateBytes: blockMixPercentByEffect.byteLength,
+      extraAudioBufferBytes: 0,
+      fixedSampleLatencyAdded: 0,
+    };
+  } finally {
+    stopSource(false);
+    DEFAULT_PARAMETERS.volumePedal = previousVolumePedal;
+    workletNode?.port.postMessage({ type: "volume-pedal", value: previousVolumePedal });
+    effectRows.forEach((row, index) => {
+      const checkbox = row.querySelector("[data-effect]");
+      if (checkbox) checkbox.checked = previousEffects[index];
+      phaseInvertByEffect[index] = previousPhase[index];
+      blockMixPercentByEffect[index] = previousBlockMix[index];
+      workletNode?.port.postMessage({ type: "enable", index, value: previousEffects[index] });
+      workletNode?.port.postMessage({
+        type: "phase-invert", index, value: previousPhase[index] !== 0,
+      });
+      workletNode?.port.postMessage({
+        type: "block-mix", index, value: previousBlockMix[index],
+      });
+    });
+    effectCategoryFilter.value = previousCategory;
+    effectSearch.value = previousSearch;
+    updateEffectBrowser();
+    phaseInvertTarget.value = previousTarget;
+    updatePhaseInvertControl();
+    workletNode?.port.postMessage({ type: "reset" });
+    workletNode?.port.postMessage({ type: "capture-reset" });
+    if (workletNode) await waitForWorkletBarrier();
   }
 }
 
@@ -31899,7 +32100,8 @@ async function runHeadRushPhaseInvertBrowserSmokeTest(reference, captureView, ca
       defaultOff: true,
       activeRelativeRms,
       bypassRelativeRms,
-      browserStateBytes: phaseInvertByEffect.byteLength,
+      browserStateBytes: phaseInvertByEffect.byteLength +
+        blockMixPercentByEffect.byteLength,
       chainMemoryBytes,
     };
   } finally {
@@ -44994,6 +45196,24 @@ async function runBrowserSelfTest() {
         testResult.dataset.status = "passed";
         testResult.textContent = JSON.stringify(focusedReport);
         document.title = "PASS · TabletFX Prime Global EQ browser test";
+        return;
+      }
+      if (new URLSearchParams(location.search).get("selftest") === "prime-block-mix") {
+        testResult.textContent = "Checking categorized Prime-inspired Block Mix with local guitar Play/capture…";
+        const primeBlockMixSmoke = await runPrimeBlockMixBrowserSmokeTest({
+          reference, captureView, captureBuffer, waitForCapture, effectRows,
+        });
+        const focusedReport = {
+          result: "passed",
+          browser: navigator.userAgent,
+          sampleRate: audioContext.sampleRate,
+          channels: reference.channels,
+          frames: reference.frames,
+          primeBlockMix: primeBlockMixSmoke,
+        };
+        testResult.dataset.status = "passed";
+        testResult.textContent = JSON.stringify(focusedReport);
+        document.title = "PASS · TabletFX Prime Block Mix browser test";
         return;
       }
       if (new URLSearchParams(location.search).get("selftest") === "xr1-global-output-eq") {

@@ -15,6 +15,8 @@ struct WasapiLiveHostOptions {
     std::string convolution_ir_path;
     // Chain-level shared phase source for effects opting into LFO1 routing.
     float lfo1_rate_hz = 0.8F;
+    // Project-authored wet mix for the selected Windows effect block.
+    unsigned block_mix_percent = 100U;
     effects::MonoGuitarSynthConfig mono_guitar_synth{};
     WasapiGuitarGraphicEQConfig guitar_graphic_eq{};
     GreerLightspeedParameters greer_lightspeed{};

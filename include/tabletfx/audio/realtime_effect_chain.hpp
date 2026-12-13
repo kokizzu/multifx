@@ -1,5 +1,6 @@
 #pragma once
 
+#include "tabletfx/audio/block_mix.hpp"
 #include "tabletfx/audio/lfo1_controller.hpp"
 #include "tabletfx/effect.hpp"
 
@@ -81,25 +82,36 @@ public:
         return true;
     }
 
+    // Set a project-authored per-block linear wet/dry blend. The control is
+    // lock-free and defaults to 100% processed signal.
+    [[nodiscard]] bool set_block_mix_percent(
+        std::size_t index, std::uint32_t wet_percent) noexcept {
+        if (index >= stage_count_ || wet_percent > 100U) {
+            return false;
+        }
+        stages_[index].block_mix_percent.store(
+            static_cast<std::uint8_t>(wet_percent),
+            std::memory_order_release);
+        return true;
+    }
+
+    [[nodiscard]] std::uint8_t block_mix_percent(
+        std::size_t index) const noexcept {
+        return index < stage_count_
+            ? stages_[index].block_mix_percent.load(std::memory_order_acquire)
+            : kDefaultBlockMixPercent;
+    }
+
     // Only mono and stereo are accepted. Invalid layouts leave audio unchanged.
     // The method performs no allocation, locking, or waiting.
     [[nodiscard]] bool process(std::span<float> interleaved,
-                               std::uint16_t channels) noexcept {
-        if ((channels != 1U && channels != 2U) ||
-            interleaved.size() % channels != 0U) {
-            return false;
-        }
-        const Lfo1Block lfo1 = lfo1_controller_.begin_block(
-            interleaved.size() / channels);
-        for (std::size_t index = 0U; index < stage_count_; ++index) {
-            Stage& stage = stages_[index];
-            if (stage.enabled.load(std::memory_order_acquire)) {
-                stage.effect->process_with_lfo1(interleaved, channels, lfo1);
-            } else {
-                stage.effect->process_bypassed(interleaved, channels);
-            }
-        }
-        return true;
+                               std::uint16_t channels,
+                               std::span<float> dry_scratch = {}) noexcept {
+        return process_stages(
+            interleaved, channels, dry_scratch,
+            [&](Effect& effect, const Lfo1Block& lfo1) noexcept {
+                effect.process_with_lfo1(interleaved, channels, lfo1);
+            });
     }
 
     // Process a synchronized external detector bus alongside the program
@@ -110,7 +122,8 @@ public:
     [[nodiscard]] bool process_with_detector(
         std::span<float> interleaved, std::uint16_t channels,
         std::span<const float> detector,
-        std::uint16_t detector_channels) noexcept {
+        std::uint16_t detector_channels,
+        std::span<float> dry_scratch = {}) noexcept {
         if ((channels != 1U && channels != 2U) ||
             interleaved.size() % channels != 0U ||
             (detector_channels != 1U && detector_channels != 2U) ||
@@ -119,18 +132,12 @@ public:
                 detector.size() / detector_channels) {
             return false;
         }
-        const Lfo1Block lfo1 = lfo1_controller_.begin_block(
-            interleaved.size() / channels);
-        for (std::size_t index = 0U; index < stage_count_; ++index) {
-            Stage& stage = stages_[index];
-            if (stage.enabled.load(std::memory_order_acquire)) {
-                stage.effect->process_with_detector_and_lfo1(
+        return process_stages(
+            interleaved, channels, dry_scratch,
+            [&](Effect& effect, const Lfo1Block& lfo1) noexcept {
+                effect.process_with_detector_and_lfo1(
                     interleaved, channels, detector, detector_channels, lfo1);
-            } else {
-                stage.effect->process_bypassed(interleaved, channels);
-            }
-        }
-        return true;
+            });
     }
 
     // Process a program stream with a synchronized guide stream. The guide is
@@ -140,7 +147,8 @@ public:
     [[nodiscard]] bool process_with_guide(
         std::span<float> interleaved, std::uint16_t channels,
         std::span<const float> guide,
-        std::uint16_t guide_channels) noexcept {
+        std::uint16_t guide_channels,
+        std::span<float> dry_scratch = {}) noexcept {
         if ((channels != 1U && channels != 2U) ||
             interleaved.size() % channels != 0U ||
             (guide_channels != 1U && guide_channels != 2U) ||
@@ -149,18 +157,12 @@ public:
                 guide.size() / guide_channels) {
             return false;
         }
-        const Lfo1Block lfo1 = lfo1_controller_.begin_block(
-            interleaved.size() / channels);
-        for (std::size_t index = 0U; index < stage_count_; ++index) {
-            Stage& stage = stages_[index];
-            if (stage.enabled.load(std::memory_order_acquire)) {
-                stage.effect->process_with_guide_and_lfo1(
+        return process_stages(
+            interleaved, channels, dry_scratch,
+            [&](Effect& effect, const Lfo1Block& lfo1) noexcept {
+                effect.process_with_guide_and_lfo1(
                     interleaved, channels, guide, guide_channels, lfo1);
-            } else {
-                stage.effect->process_bypassed(interleaved, channels);
-            }
-        }
-        return true;
+            });
     }
 
     void reset() noexcept {
@@ -178,10 +180,66 @@ public:
     }
 
 private:
+    static constexpr std::uint8_t kEnabledStageFlag = 0x80U;
+    static constexpr std::uint8_t kStageMixPercentMask = 0x7fU;
+
     struct Stage final {
         Effect* effect = nullptr;
         std::atomic<bool> enabled{false};
+        std::atomic<std::uint8_t> block_mix_percent{
+            kDefaultBlockMixPercent};
     };
+
+    template <typename ProcessEnabled>
+    [[nodiscard]] bool process_stages(
+        std::span<float> interleaved, std::uint16_t channels,
+        std::span<float> dry_scratch,
+        ProcessEnabled&& process_enabled) noexcept {
+        if ((channels != 1U && channels != 2U) ||
+            interleaved.size() % channels != 0U) {
+            return false;
+        }
+        const std::size_t samples = interleaved.size();
+        std::array<std::uint8_t, kMaxStages> stage_state{};
+        for (std::size_t index = 0U; index < stage_count_; ++index) {
+            const Stage& stage = stages_[index];
+            const bool enabled =
+                stage.enabled.load(std::memory_order_acquire);
+            const std::uint8_t wet_percent =
+                stage.block_mix_percent.load(std::memory_order_acquire);
+            stage_state[index] = static_cast<std::uint8_t>(
+                (enabled ? kEnabledStageFlag : 0U) | wet_percent);
+            if (enabled && wet_percent < kDefaultBlockMixPercent &&
+                dry_scratch.size() < samples) {
+                return false;
+            }
+        }
+
+        const Lfo1Block lfo1 = lfo1_controller_.begin_block(
+            interleaved.size() / channels);
+        for (std::size_t index = 0U; index < stage_count_; ++index) {
+            Stage& stage = stages_[index];
+            const std::uint8_t state = stage_state[index];
+            if ((state & kEnabledStageFlag) != 0U) {
+                const std::uint8_t wet_percent =
+                    static_cast<std::uint8_t>(state & kStageMixPercentMask);
+                if (wet_percent < kDefaultBlockMixPercent) {
+                    std::copy(interleaved.begin(), interleaved.end(),
+                              dry_scratch.begin());
+                }
+                process_enabled(*stage.effect, lfo1);
+                if (wet_percent < kDefaultBlockMixPercent &&
+                    !apply_linear_block_mix(
+                        std::span<const float>(dry_scratch.data(), samples),
+                        interleaved, wet_percent)) {
+                    return false;
+                }
+            } else {
+                stage.effect->process_bypassed(interleaved, channels);
+            }
+        }
+        return true;
+    }
 
     std::array<Stage, kMaxStages> stages_{};
     std::size_t stage_count_ = 0U;

@@ -124,6 +124,13 @@ bench-prime-global-eq:
 web-test-prime-global-eq: web-build
 	$(PYTHON) scripts/web.py test-prime-global-eq
 
+.PHONY: test-block-mix web-test-prime-block-mix
+test-block-mix:
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_tests --test-filter '^tabletfx_tests$$' --verbose
+
+web-test-prime-block-mix: test-block-mix web-build
+	$(PYTHON) scripts/web.py test-prime-block-mix
+
 .PHONY: test-xr1-global-output-eq web-test-xr1-global-output-eq bench-xr1-global-output-eq
 test-xr1-global-output-eq:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_xr1_global_eq_tests --test-filter '^tabletfx_xr1_global_eq_tests$$' --verbose

@@ -223,18 +223,103 @@ void test_realtime_effect_chain_rejects_invalid_layout_without_mutation() {
     require(!bounded.add(effects.back()), "real-time chain exceeded its fixed stage capacity");
 }
 
+void test_realtime_effect_chain_per_block_mix() {
+    using tabletfx::audio::RealtimeEffectChain;
+    tabletfx::audio::RealtimeEffectChain chain;
+    TestChainEffect effect(2.0F);
+    require(chain.add(effect, true), "block-mix chain setup failed");
+    require(chain.block_mix_percent(0U) == 100U,
+            "block mix must default to 100% processed signal");
+    require(!chain.set_block_mix_percent(0U, 101U) &&
+                !chain.set_block_mix_percent(1U, 50U),
+            "block mix accepted an invalid percentage or stage");
+
+    std::array<float, 4U> samples{0.25F, -0.5F, 0.75F, -1.0F};
+    const auto dry = samples;
+    require(chain.process(samples, 2U),
+            "100% block mix should not require a dry scratch buffer");
+    require(samples == std::array<float, 4U>{0.5F, -1.0F, 1.5F, -2.0F},
+            "100% block mix changed the processed signal");
+
+    require(chain.set_block_mix_percent(0U, 50U),
+            "chain could not set 50% block mix");
+    samples = dry;
+    require(!chain.process(samples, 2U) && samples == dry,
+            "a reduced mix without scratch must reject before changing audio");
+    std::array<float, 4U> scratch{};
+    require(chain.process(samples, 2U, scratch),
+            "chain rejected a reduced mix with sufficient scratch");
+    require(samples == std::array<float, 4U>{0.375F, -0.75F, 1.125F, -1.5F},
+            "50% block mix did not linearly blend dry and processed audio");
+
+    require(chain.set_block_mix_percent(0U, 0U),
+            "chain could not set 0% block mix");
+    samples = dry;
+    require(chain.process(samples, 2U, scratch) && samples == dry,
+            "0% block mix did not restore the stage input");
+    require(effect.process_calls == 3U,
+            "0% block mix must continue advancing the enabled effect state");
+
+    require(chain.set_block_mix_percent(0U, 50U) &&
+                chain.set_enabled(0U, false),
+            "could not prepare bypass/tail behavior check");
+    samples = dry;
+    require(chain.process(samples, 2U) && samples == dry &&
+                effect.bypassed_calls == 1U,
+            "bypassed block mix changed ordinary bypass/tail handling");
+
+    std::array<float, 2U> output{2.0F, 3.0F};
+    const std::array<float, 2U> input{1.0F, -1.0F};
+    const auto unchanged_wet = output;
+    require(tabletfx::audio::apply_linear_block_mix(input, output, 50U) &&
+                output == std::array<float, 2U>{1.5F, 1.0F},
+            "linear block mix helper returned the wrong midpoint");
+    require(tabletfx::audio::apply_linear_block_mix(input, output, 0U) &&
+                output == input,
+            "linear block mix helper failed at 0% wet");
+    output = unchanged_wet;
+    require(tabletfx::audio::apply_linear_block_mix(input, output, 100U) &&
+                output == unchanged_wet,
+            "linear block mix helper failed its 100% no-op");
+    require(!tabletfx::audio::apply_linear_block_mix(input, output, 101U) &&
+                !tabletfx::audio::apply_linear_block_mix(
+                    std::span<const float>(input).first(1U), output, 50U),
+            "linear block mix helper accepted invalid inputs");
+
+    tabletfx::audio::RealtimeEffectChain guided_chain;
+    TestChainEffect guided_effect(2.0F);
+    require(guided_chain.add(guided_effect, true) &&
+                guided_chain.set_block_mix_percent(0U, 50U),
+            "guided block-mix chain setup failed");
+    const std::array<float, 4U> detector{0.1F, 0.2F, 0.3F, 0.4F};
+    samples = dry;
+    require(guided_chain.process_with_detector(
+                samples, 2U, detector, 2U, scratch) &&
+                samples == std::array<float, 4U>{0.375F, -0.75F, 1.125F, -1.5F},
+            "external-detector block mix did not blend processed audio");
+    samples = dry;
+    require(guided_chain.process_with_guide(
+                samples, 2U, detector, 2U, scratch) &&
+                samples == std::array<float, 4U>{0.375F, -0.75F, 1.125F, -1.5F},
+            "guide-bus block mix did not blend processed audio");
+}
+
 void test_realtime_effect_chain_processing_allocates_nothing() {
     tabletfx::audio::RealtimeEffectChain chain;
     TestChainEffect first(1.01F);
     TestChainEffect second(0.99F);
     require(chain.add(first, true) && chain.add(second, true),
             "real-time chain setup failed");
+    require(chain.set_block_mix_percent(0U, 50U) &&
+                chain.set_block_mix_percent(1U, 0U),
+            "real-time chain could not configure reduced block mixes");
     std::array<float, 256U> samples{};
+    std::array<float, 256U> scratch{};
     samples.fill(0.1F);
     const auto before = allocation_count.load(std::memory_order_relaxed);
     bool processed = true;
     for (std::size_t block = 0U; block < 500U; ++block) {
-        processed = chain.process(samples, 2U) && processed;
+        processed = chain.process(samples, 2U, scratch) && processed;
     }
     const auto after = allocation_count.load(std::memory_order_relaxed);
     require(processed, "real-time chain rejected a fixed stereo block");
@@ -349,6 +434,7 @@ int main() {
         test_wav_float_round_trip();
         test_realtime_effect_chain_defaults_and_bypass();
         test_realtime_effect_chain_rejects_invalid_layout_without_mutation();
+        test_realtime_effect_chain_per_block_mix();
         test_realtime_effect_chain_processing_allocates_nothing();
         test_realtime_effect_chain_lfo1_shares_phase_across_stages();
         test_realtime_effect_chain_synchronized_guide_dispatch();

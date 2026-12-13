@@ -396,6 +396,7 @@ bool test_live_host_option_parser() {
     std::string error;
     if (!expect(options.output_eq.bypass &&
                     options.lfo1_rate_hz == 0.8F &&
+                    options.block_mix_percent == 100U &&
                     !options.mono_guitar_synth.arpeggiator_enabled &&
                     options.greer_lightspeed.drive == 0.25F &&
                     options.greer_lightspeed.freq == 0.5F &&
@@ -454,6 +455,27 @@ bool test_live_host_option_parser() {
                         options.five_band_parametric_eq.bands.end(),
                         [](const auto& band) { return band.enabled; }),
                 "Windows output EQ starts bypassed and Five-band EQ starts enabled")) return false;
+
+    constexpr std::array<std::string_view, 4U> block_mix_midpoint_args{
+        "--effect", "clean-boost", "--block-mix-percent", "50"};
+    constexpr std::array<std::string_view, 4U> block_mix_minimum_args{
+        "--effect", "clean-boost", "--block-mix-percent", "0"};
+    constexpr std::array<std::string_view, 4U> block_mix_maximum_args{
+        "--effect", "clean-boost", "--block-mix-percent", "100"};
+    constexpr std::array<std::string_view, 4U> block_mix_invalid_args{
+        "--effect", "clean-boost", "--block-mix-percent", "101"};
+    if (!expect(parse_wasapi_live_host_options(
+                    block_mix_midpoint_args, options, error) &&
+                    options.block_mix_percent == 50U &&
+                    parse_wasapi_live_host_options(
+                        block_mix_minimum_args, options, error) &&
+                    options.block_mix_percent == 0U &&
+                    parse_wasapi_live_host_options(
+                        block_mix_maximum_args, options, error) &&
+                    options.block_mix_percent == 100U &&
+                    !parse_wasapi_live_host_options(
+                        block_mix_invalid_args, options, error),
+                "parse Windows per-block Mix from 0 through 100%")) return false;
 
     constexpr std::array<std::string_view, 6U> lfo1_flanger_args{
         "--effect", "manual-thru-zero-flanger",
@@ -9943,11 +9965,106 @@ bool test_manual_thru_zero_lfo1_wasapi_path() {
                   "WASAPI Manual TZF LFO1 routing changes output only when enabled, using configured rate without callback allocations");
 }
 
+bool test_block_mix_wasapi_route_and_performance() {
+    using tabletfx::audio::WasapiLiveEffectId;
+    using tabletfx::audio::WasapiLiveEffectProcessor;
+    using tabletfx::audio::WasapiRuntimeInfo;
+
+    constexpr WasapiRuntimeInfo runtime{48000U, 128U, 2U, 2U};
+    WasapiLiveEffectProcessor baseline(WasapiLiveEffectId::clean_boost);
+    WasapiLiveEffectProcessor mixed(WasapiLiveEffectId::clean_boost);
+    if (!expect(baseline.supported() && mixed.supported() &&
+                    baseline.configure_block_mix_percent(100U) &&
+                    mixed.configure_block_mix_percent(50U) &&
+                    !mixed.configure_block_mix_percent(101U) &&
+                    baseline.configure_runtime(runtime) &&
+                    mixed.configure_runtime(runtime) &&
+                    !mixed.configure_block_mix_percent(25U),
+                "configure the selected Windows block before callback startup")) {
+        return false;
+    }
+
+    WasapiLiveEffectProcessor output_limiter(WasapiLiveEffectId::peak_limiter);
+    if (!expect(!output_limiter.configure_block_mix_percent(50U),
+                "reject block mix on the separate final master limiter")) {
+        return false;
+    }
+
+    constexpr std::size_t kSamplesPerCallback = 256U;
+    constexpr std::size_t kBatchCount = 24U;
+    constexpr std::size_t kCallbacksPerBatch = 512U;
+    std::array<float, kSamplesPerCallback> input{};
+    std::array<float, kSamplesPerCallback> baseline_output{};
+    std::array<float, kSamplesPerCallback> mixed_output{};
+    input.fill(0.05F);
+    for (std::size_t call = 0U; call < 256U; ++call) {
+        WasapiLiveEffectProcessor::process_callback(
+            &baseline, input.data(), 2U, baseline_output.data(), 2U, 128U);
+        WasapiLiveEffectProcessor::process_callback(
+            &mixed, input.data(), 2U, mixed_output.data(), 2U, 128U);
+    }
+
+    std::array<double, kBatchCount> baseline_us{};
+    std::array<double, kBatchCount> mixed_us{};
+    const auto allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    for (std::size_t batch = 0U; batch < kBatchCount; ++batch) {
+        auto started = std::chrono::steady_clock::now();
+        for (std::size_t call = 0U; call < kCallbacksPerBatch; ++call) {
+            WasapiLiveEffectProcessor::process_callback(
+                &baseline, input.data(), 2U, baseline_output.data(), 2U, 128U);
+        }
+        baseline_us[batch] = std::chrono::duration<double, std::micro>(
+            std::chrono::steady_clock::now() - started).count() /
+            static_cast<double>(kCallbacksPerBatch);
+
+        started = std::chrono::steady_clock::now();
+        for (std::size_t call = 0U; call < kCallbacksPerBatch; ++call) {
+            WasapiLiveEffectProcessor::process_callback(
+                &mixed, input.data(), 2U, mixed_output.data(), 2U, 128U);
+        }
+        mixed_us[batch] = std::chrono::duration<double, std::micro>(
+            std::chrono::steady_clock::now() - started).count() /
+            static_cast<double>(kCallbacksPerBatch);
+    }
+    const auto allocations_after =
+        allocation_count.load(std::memory_order_relaxed);
+    std::sort(baseline_us.begin(), baseline_us.end());
+    std::sort(mixed_us.begin(), mixed_us.end());
+    const std::size_t p95_index =
+        (kBatchCount * 95U + 99U) / 100U - 1U;
+    const double baseline_p95_us = baseline_us[p95_index];
+    const double mixed_p95_us = mixed_us[p95_index];
+    const double incremental_p95_us = mixed_p95_us - baseline_p95_us;
+    const double callback_budget_us = 128000000.0 / 48000.0;
+    const double incremental_budget_percent =
+        std::max(0.0, incremental_p95_us) / callback_budget_us * 100.0;
+    std::printf(
+        "WASAPI_BLOCK_MIX frames=128 channels=2 sample_rate=48000 "
+        "baseline_p95_us=%.5f mix50_p95_us=%.5f incremental_p95_us=%.5f "
+        "incremental_callback_budget_percent=%.5f scratch_bytes=%zu "
+        "callback_allocations=%zu\n",
+        baseline_p95_us, mixed_p95_us, incremental_p95_us,
+        incremental_budget_percent,
+        sizeof(float) * WasapiLiveEffectProcessor::kMaxCallbackFrames * 2U,
+        allocations_after - allocations_before);
+
+    return expect(allocations_before == allocations_after &&
+                      !baseline.callback_failed() && !mixed.callback_failed() &&
+                      std::all_of(mixed_output.begin(), mixed_output.end(),
+                                  [](float sample) { return std::isfinite(sample); }),
+                  "Windows reduced Block Mix adds no callback allocation or invalid audio");
+}
+
 int main(int argc, char** argv) {
     if (argc == 2 &&
         std::string_view(argv[1]) == "--convolution-reverb-only") {
         if (!test_convolution_effect_id_parser()) return 1;
         return test_convolution_reverb_live_wasapi_route() ? 0 : 1;
+    }
+    if (argc == 2 && std::string_view(argv[1]) == "--block-mix-only") {
+        if (!test_live_host_option_parser()) return 1;
+        return test_block_mix_wasapi_route_and_performance() ? 0 : 1;
     }
     using tabletfx::audio::WasapiLiveEffectId;
     using tabletfx::audio::WasapiLiveEffectProcessor;
@@ -10033,6 +10150,7 @@ int main(int argc, char** argv) {
     using tabletfx::audio::wasapi_live_effect_id;
 
     if (!test_live_host_option_parser()) return 1;
+    if (!test_block_mix_wasapi_route_and_performance()) return 1;
     if (!test_manual_thru_zero_lfo1_wasapi_path()) return 1;
     if (!test_stereo_harmonic_tremolo_option_parser()) return 1;
     if (!test_stereo_harmonic_tremolo_wasapi_path()) return 1;

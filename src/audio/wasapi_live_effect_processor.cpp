@@ -460,6 +460,18 @@ bool WasapiLiveEffectProcessor::configure_lfo1_rate_hz(
     return true;
 }
 
+bool WasapiLiveEffectProcessor::configure_block_mix_percent(
+    const std::uint32_t wet_percent) noexcept {
+    if (!supported_ || ready_.load(std::memory_order_acquire) ||
+        wet_percent > 100U ||
+        (selected_effect_ == WasapiLiveEffectId::peak_limiter &&
+         wet_percent != kDefaultBlockMixPercent)) {
+        return false;
+    }
+    block_mix_percent_ = static_cast<std::uint8_t>(wet_percent);
+    return true;
+}
+
 bool WasapiLiveEffectProcessor::configure_step_tremolo(
     const StepTremoloParameters& parameters) noexcept {
     if (selected_effect_ != WasapiLiveEffectId::step_tremolo ||
@@ -1585,6 +1597,13 @@ bool WasapiLiveEffectProcessor::configure_runtime(
         !chain_.add(fast_hard_gate_, true)) {
         return false;
     }
+    if (chain_.size() > 0U) {
+        if (!chain_.set_block_mix_percent(0U, block_mix_percent_)) {
+            return false;
+        }
+    } else if (block_mix_percent_ != kDefaultBlockMixPercent) {
+        return false;
+    }
     if (selected_effect_ == WasapiLiveEffectId::audio_driven_synth) {
         audio_driven_synth_.configure(sample_rate,
                                       audio_driven_synth_.parameters());
@@ -1890,7 +1909,7 @@ void WasapiLiveEffectProcessor::process(
         chain_processed = chain_.process_with_detector(
             processing, processing_channels,
             std::span<const float>(compressor_detector_scratch_.data(), frames),
-            1U);
+            1U, std::span<float>(block_mix_scratch_.data(), processing_samples));
     } else if (converted_input.succeeded() &&
                fractal_diatonic_external_guide_) {
         if (processing_channels != 2U || input_channels != 2U) {
@@ -1907,9 +1926,11 @@ void WasapiLiveEffectProcessor::process(
         chain_processed = chain_.process_with_guide(
             processing, processing_channels,
             std::span<const float>(compressor_detector_scratch_.data(), frames),
-            1U);
+            1U, std::span<float>(block_mix_scratch_.data(), processing_samples));
     } else if (converted_input.succeeded()) {
-        chain_processed = chain_.process(processing, processing_channels);
+        chain_processed = chain_.process(
+            processing, processing_channels,
+            std::span<float>(block_mix_scratch_.data(), processing_samples));
     }
     if (selected_effect_ == WasapiLiveEffectId::phrase_looper &&
         phrase_looper_) {

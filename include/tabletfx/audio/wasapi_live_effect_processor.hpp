@@ -219,6 +219,10 @@ public:
         const WasapiRuntimeInfo& runtime) noexcept;
     // Configure the shared phase source before the WASAPI callback starts.
     [[nodiscard]] bool configure_lfo1_rate_hz(float rate_hz) noexcept;
+    // Configure the selected effect block's project-authored wet mix before
+    // the WASAPI callback starts. The default is 100% processed signal.
+    [[nodiscard]] bool configure_block_mix_percent(
+        std::uint32_t wet_percent) noexcept;
     // Thread-safe tempo request consumed by the WASAPI callback. The callback
     // retargets the existing Delay ring without allocating or blocking.
     [[nodiscard]] bool set_delay_tap_tempo_bpm(float bpm) noexcept;
@@ -553,6 +557,8 @@ private:
     WasapiLiveEffectId selected_effect_ = WasapiLiveEffectId::peak_limiter;
     float lfo1_rate_hz_ = 0.8F;
     std::array<float, kMaxCallbackFrames * 2U> processing_scratch_{};
+    std::array<float, kMaxCallbackFrames * 2U> block_mix_scratch_{};
+    std::uint8_t block_mix_percent_ = kDefaultBlockMixPercent;
     std::atomic<bool> ready_{false};
     std::atomic<bool> callback_failed_{false};
     std::uint32_t max_callback_frames_ = 0U;

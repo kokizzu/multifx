@@ -432,6 +432,17 @@ class TabletFxProcessor extends AudioWorkletProcessor {
     this.phaseInvert = config.phaseInvert
       ? Uint8Array.from(config.phaseInvert, (value) => value ? 1 : 0)
       : new Uint8Array(EFFECTS.length);
+    const requestedBlockMix = config.blockMixPercentages;
+    this.blockMixPercentages = (Array.isArray(requestedBlockMix) ||
+        ArrayBuffer.isView(requestedBlockMix)) &&
+        requestedBlockMix.length === EFFECTS.length
+      ? Uint8Array.from(requestedBlockMix, (value) => {
+        const percent = Number(value);
+        return Number.isFinite(percent)
+          ? Math.max(0, Math.min(100, Math.round(percent)))
+          : 100;
+      })
+      : new Uint8Array(EFFECTS.length).fill(100);
     this.initialMix = Number.isFinite(config.mix) ? config.mix : 1;
 
     this.port.onmessage = (event) => this.onMessage(event.data);
@@ -471,6 +482,11 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       this.outputIndex = module._tf_chain_output_buffer(this.chain) >>> 2;
       for (let i = 0; i < EFFECTS.length; i += 1) {
         module._tf_chain_set_enabled(this.chain, i, this.enabled[i] ? 1 : 0);
+        if (!module._tf_chain_set_block_mix_percent(
+          this.chain, i, this.blockMixPercentages[i],
+        )) {
+          this.port.postMessage({ type: "block-mix-error", index: i });
+        }
         if (this.phaseInvert[i] &&
             !module._tf_chain_set_phase_invert(this.chain, i, 1)) {
           this.port.postMessage({ type: "phase-invert-error", index: i });
@@ -2290,6 +2306,21 @@ class TabletFxProcessor extends AudioWorkletProcessor {
             type: "phase-invert-state", index, value: this.phaseInvert[index] !== 0,
           });
         }
+      }
+    } else if (message.type === "block-mix" && this.ready) {
+      const index = Number(message.index);
+      const wetPercent = Number(message.value);
+      if (Number.isInteger(index) && index >= 0 && index < EFFECTS.length &&
+          Number.isInteger(wetPercent) && wetPercent >= 0 && wetPercent <= 100 &&
+          this.module._tf_chain_set_block_mix_percent(
+            this.chain, index, wetPercent,
+          )) {
+        this.blockMixPercentages[index] = wetPercent;
+        this.port.postMessage({
+          type: "block-mix-state", index, value: wetPercent,
+        });
+      } else {
+        this.port.postMessage({ type: "block-mix-error", index });
       }
     } else if (message.type === "mix" && this.ready) {
       this.module._tf_chain_set_mix(this.chain, Number(message.value));
