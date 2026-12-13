@@ -34284,6 +34284,178 @@ async function runStadiumDynamicsSidechainBrowserSmokeTest(reference, captureVie
   }
 }
 
+async function runStadiumTapPhaserBrowserSmokeTest(reference, captureView, captureBuffer) {
+  const previousEffectState = enabledEffects();
+  const previousCategory = effectCategoryFilter.value;
+  const previousSearch = effectSearch.value;
+  const previousDecodedAudio = decodedAudio;
+  const previousControls = [phaserRate.value, phaserTapDivision.value,
+    phaserTempoBpm.value, phaserMinimum.value, phaserMaximum.value,
+    phaserFeedback.value, phaserStages.value, phaserMix.value,
+    phaserStereo.checked, phaserGlobalMixEnabled.checked,
+    phaserGlobalMixOffset.value];
+  const previousParameters = DEFAULT_PARAMETERS.phaser.slice();
+  try {
+    await processorReady;
+    if (!workletNode || !decodedAudio || !audioContext ||
+        decodedAudio.numberOfChannels !== 2 || reference.channels !== 2 ||
+        decodedAudio.duration < 0.9) {
+      throw new Error("Stadium TAP-to-Phaser smoke requires at least 0.9 seconds of local prerecorded stereo guitar DI.");
+    }
+    effectCategoryFilter.value = "modulation";
+    updateEffectBrowser();
+    const row = document.querySelector('input[data-effect="18"]')?.closest(".effect-row");
+    if (!row || row.dataset.category !== "modulation" ||
+        !row.querySelector(".effect-name")?.textContent.includes("Phaser") ||
+        phaserTapDivision.value !== "free" || phaserRate.value !== "0.5" ||
+        !modulationTap || modulationTap.disabled ||
+        DEFAULT_PARAMETERS.phaser.length !== 12 || !(effectMemory[18] > 0)) {
+      throw new Error("Phaser must remain in Modulation with its free-rate default and the global TAP control ready.");
+    }
+
+    await audioContext.resume();
+    stopSource(false);
+    phaserRate.value = "1.25";
+    phaserTapDivision.value = "free";
+    phaserTempoBpm.value = "120";
+    phaserMinimum.value = "250";
+    phaserMaximum.value = "1600";
+    phaserFeedback.value = "0.25";
+    phaserStages.value = "6";
+    phaserMix.value = "1";
+    phaserStereo.checked = false;
+    phaserGlobalMixEnabled.checked = false;
+    phaserGlobalMixOffset.value = "0";
+    updatePhaser();
+    const testEnabled = previousEffectState.map((_, index) => index === 0 || index === 18);
+    [...document.querySelectorAll("[data-effect]")].forEach((box, index) => {
+      box.checked = testEnabled[index];
+      workletNode.port.postMessage({ type: "enable", index, value: testEnabled[index] });
+    });
+    await waitForBrowserSmokeWorkletBarrier(false);
+
+    const capture = async (tapDuringPlayback) => {
+      await stopBrowserSmokePlaybackAndWait();
+      workletNode.port.postMessage({ type: "capture-reset" });
+      Atomics.store(captureView, 0, 0);
+      Atomics.store(captureView, 1, 0);
+      playbackOffset = 0;
+      playButton.click();
+      await Promise.race([
+        playTask,
+        new Promise((_, reject) => setTimeout(
+          () => reject(new Error("Timed out starting Stadium TAP-to-Phaser guitar playback.")), 5000,
+        )),
+      ]);
+
+      let tapAcknowledgedByWorklet = false;
+      let tapSampleOffset = null;
+      if (tapDuringPlayback) {
+        const thresholdSamples = Math.floor(audioContext.sampleRate * 0.25) * reference.channels;
+        const tapDeadline = performance.now() + 5000;
+        while (Atomics.load(captureView, 0) < thresholdSamples) {
+          if (performance.now() > tapDeadline) {
+            throw new Error("TAP-to-Phaser smoke did not reach its guitar playback trigger point.");
+          }
+          await new Promise((resolve) => setTimeout(resolve, 4));
+        }
+        const tapAcknowledged = new Promise((resolve, reject) => {
+          const port = workletNode.port;
+          const timeout = setTimeout(() => {
+            port.removeEventListener("message", onMessage);
+            reject(new Error("The visible TAP control was not acknowledged by the active WASM worklet."));
+          }, 1000);
+          const onMessage = (event) => {
+            if (event.data?.type !== "modulation-tap-reset") return;
+            clearTimeout(timeout);
+            port.removeEventListener("message", onMessage);
+            resolve(true);
+          };
+          port.addEventListener("message", onMessage);
+        });
+        modulationTap.click();
+        await tapAcknowledged;
+        tapAcknowledgedByWorklet = true;
+        tapSampleOffset = Atomics.load(captureView, 0);
+      }
+
+      await waitForCapture(captureView, reference.samples.length);
+      stopSource(false);
+      const output = new Float32Array(captureBuffer).slice(0, reference.samples.length);
+      for (let index = 0; index < output.length; index += 1) {
+        if (!Number.isFinite(output[index])) {
+          throw new Error(`Stadium TAP-to-Phaser output is non-finite at interleaved sample ${index}.`);
+        }
+      }
+      return { output, tapAcknowledgedByWorklet, tapSampleOffset };
+    };
+
+    const withoutTap = await capture(false);
+    const withTap = await capture(true);
+    const firstComparedSample = Math.max(
+      Math.floor(audioContext.sampleRate * 0.4) * reference.channels,
+      (withTap.tapSampleOffset ?? 0) + 256 * reference.channels,
+    );
+    let differenceSquares = 0;
+    let outputSquares = 0;
+    let comparedSamples = 0;
+    for (let index = firstComparedSample; index < withoutTap.output.length; index += 1) {
+      const sample = withTap.output[index];
+      const difference = sample - withoutTap.output[index];
+      differenceSquares += difference * difference;
+      outputSquares += withoutTap.output[index] * withoutTap.output[index];
+      comparedSamples += 1;
+    }
+    const differenceRms = Math.sqrt(differenceSquares / Math.max(1, comparedSamples));
+    const baselineRms = Math.sqrt(outputSquares / Math.max(1, comparedSamples));
+    const relativeDifferenceRms = differenceRms / Math.max(baselineRms, 1e-12);
+    if (!withTap.tapAcknowledgedByWorklet || comparedSamples < reference.channels * 1024 ||
+        baselineRms < 1e-5 || differenceRms < 1e-6 || relativeDifferenceRms < 0.001) {
+      throw new Error(
+        `TAP was not shown to change live Phaser output: relative RMS ${relativeDifferenceRms}.`,
+      );
+    }
+    return {
+      category: "Modulation",
+      effectId: 18,
+      enabledEffectIds: [0, 18],
+      manufacturerResetPhase: "unspecified",
+      projectResetPhaseDegrees: 0,
+      defaultFreeRateHz: 0.5,
+      testRateHz: 1.25,
+      tapAcknowledgedByWasmWorklet: withTap.tapAcknowledgedByWorklet,
+      tapCapturedSampleOffset: withTap.tapSampleOffset,
+      comparedSamples,
+      baselineRms,
+      tapVersusNoTapDifferenceRms: differenceRms,
+      relativeDifferenceRms,
+      activeEffectStateBytes: effectMemory[18],
+      addedProcessorStateBytes: 0,
+      addedFixedLatencyFrames: 0,
+    };
+  } finally {
+    await stopBrowserSmokePlaybackAndWait().catch(() => {});
+    decodedAudio = previousDecodedAudio;
+    [phaserRate.value, phaserTapDivision.value, phaserTempoBpm.value,
+      phaserMinimum.value, phaserMaximum.value, phaserFeedback.value,
+      phaserStages.value, phaserMix.value, phaserStereo.checked,
+      phaserGlobalMixEnabled.checked, phaserGlobalMixOffset.value] = previousControls;
+    updatePhaser();
+    DEFAULT_PARAMETERS.phaser = previousParameters;
+    [...document.querySelectorAll("[data-effect]")].forEach((box, index) => {
+      box.checked = previousEffectState[index];
+      workletNode?.port.postMessage({
+        type: "enable", index, value: previousEffectState[index],
+      });
+    });
+    effectCategoryFilter.value = previousCategory;
+    effectSearch.value = previousSearch;
+    updateEffectBrowser();
+    workletNode?.port.postMessage({ type: "reset" });
+    workletNode?.port.postMessage({ type: "capture-reset" });
+  }
+}
+
 async function runAutoSwellSidechainBrowserSmokeTest(reference, captureView, captureBuffer) {
   const previousEffectState = enabledEffects();
   const previousCategory = effectCategoryFilter.value;
@@ -45886,6 +46058,24 @@ async function runBrowserSelfTest() {
           testResult.dataset.status = "passed";
           testResult.textContent = JSON.stringify(focusedReport);
           document.title = "PASS · TabletFX Dynamics Sidechain browser test";
+          return;
+        }
+        if (new URLSearchParams(location.search).get("selftest") === "stadium-tap-phaser") {
+          testResult.textContent = "Checking visible TAP reset against live Phaser output on local guitar DI…";
+          const tapPhaserSmoke = await runStadiumTapPhaserBrowserSmokeTest(
+            reference, captureView, captureBuffer,
+          );
+          const focusedReport = {
+            result: "passed",
+            browser: navigator.userAgent,
+            sampleRate: audioContext.sampleRate,
+            channels: reference.channels,
+            frames: reference.frames,
+            stadiumTapPhaser: tapPhaserSmoke,
+          };
+          testResult.dataset.status = "passed";
+          testResult.textContent = JSON.stringify(focusedReport);
+          document.title = "PASS · TabletFX Stadium TAP-to-Phaser browser test";
           return;
         }
         if (new URLSearchParams(location.search).get("selftest") === "stadium-delay-trails") {

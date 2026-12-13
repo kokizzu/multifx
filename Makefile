@@ -8,6 +8,7 @@ PYTHON ?= python3
 	test-windows-pedal-compressor-sidechain test-windows-optical-compressor-sidechain \
 	test-windows-fet-compressor-sidechain \
 	test-windows-auto-swell-sidechain \
+	test-stadium-tap-phaser web-test-stadium-tap-phaser \
 	test-windows-fast-hard-gate-sidechain \
 	test-windows-fractal-diatonic-guide \
 	web-build web-browser-test web-test web-test-mono-guitar-synth-arpeggiator \

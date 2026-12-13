@@ -1012,6 +1012,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                   prime_bbd_delay_only: bool = False,
                  stadium_delay_trails_only: bool = False,
                  stadium_dynamics_sidechain_only: bool = False,
+                 stadium_tap_phaser_only: bool = False,
                  fender_stereo_flanger_phase_only: bool = False,
                  fender_flanger_tap_division_only: bool = False,
                  fender_phaser_90_tap_division_only: bool = False,
@@ -1243,6 +1244,10 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             raise SystemExit(
                 "Focused FET Compressor sidechain browser test requires the local prerecorded stereo Guitar-TECHS DI fixture."
             )
+        if stadium_tap_phaser_only and prerecorded_guitar_source is None:
+            raise SystemExit(
+                "Focused Stadium TAP-to-Phaser browser test requires the local prerecorded stereo Guitar-TECHS DI fixture."
+            )
         if prerecorded_guitar_source is None:
             if (fractal_resonator_input_gain_only or fractal_resonator_effect_only
                     or fractal_three_voice_synth_mix_only
@@ -1296,6 +1301,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                     or stereo_panner_only or formant_control_lfo_only
                     or headrush_drop_tune_only or headrush_phase_invert_only
                     or stadium_dynamics_sidechain_only
+                    or stadium_tap_phaser_only
                     or fender_stereo_flanger_phase_only
                     or fender_flanger_tap_division_only
                     or fender_phaser_90_tap_division_only
@@ -1982,6 +1988,8 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             url = base_url + "/web/index.html?selftest=stadium-delay-trails"
         elif stadium_dynamics_sidechain_only:
             url = base_url + "/web/index.html?selftest=stadium-dynamics-sidechain"
+        elif stadium_tap_phaser_only:
+            url = base_url + "/web/index.html?selftest=stadium-tap-phaser"
         elif formant_control_lfo_only:
             url = base_url + "/web/index.html?selftest=formant-control-lfo"
         elif volume_pedal_only:
@@ -2546,6 +2554,9 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
         elif stadium_dynamics_sidechain_only:
             print("Focused Stadium Dynamics sidechain browser/WASM local-guitar Play smoke passed.")
             print(json.dumps(report, indent=2))
+        elif stadium_tap_phaser_only:
+            print("Focused Stadium TAP-to-Phaser browser/WASM local-guitar Play smoke passed.")
+            print(json.dumps(report, indent=2))
         elif step_tremolo_only:
             print("Focused Step Tremolo browser/WASM local-guitar Play smoke passed.")
             print(json.dumps(report, indent=2))
@@ -2687,6 +2698,7 @@ def main() -> None:
         "test-mercator-distortion",
         "test-stadium-delay-trails",
         "test-stadium-dynamics-sidechain",
+        "test-stadium-tap-phaser",
         "test-formant-control-lfo",
         "test-headrush-drop-tune",
         "test-headrush-phase-invert",
@@ -2913,6 +2925,8 @@ def main() -> None:
         browser_test(essex_vibe_only=True)
     elif action == "test-stadium-dynamics-sidechain":
         browser_test(stadium_dynamics_sidechain_only=True)
+    elif action == "test-stadium-tap-phaser":
+        browser_test(stadium_tap_phaser_only=True)
     elif action == "test-formant-control-lfo":
         browser_test(formant_control_lfo_only=True)
     elif action == "test-headrush-drop-tune":

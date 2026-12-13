@@ -171,6 +171,13 @@ web-test-auto-swell-sidechain: test-auto-swell web-build
 bench-auto-swell-sidechain:
 	$(PYTHON) scripts/run_cmake.py bench-auto-swell-sidechain
 
+.PHONY: test-stadium-tap-phaser web-test-stadium-tap-phaser
+test-stadium-tap-phaser:
+	$(PYTHON) scripts/run_cmake.py test --test-filter '^tabletfx_phaser_tests$$'
+
+web-test-stadium-tap-phaser: test-stadium-tap-phaser web-build
+	$(PYTHON) scripts/web.py test-stadium-tap-phaser
+
 .PHONY: web-test-noise-gate-sidechain
 web-test-noise-gate-sidechain: test-noise-gate web-build
 	$(PYTHON) scripts/web.py test-noise-gate-sidechain
