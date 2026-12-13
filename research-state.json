@@ -4,53 +4,144 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "ed9b692e678b083a84f9e1cbd4cd83025b62d2b1",
+  "previous_checkpoint_commit": "9b57b336d1a2d38bdc5cf81a77099946e4a83f80",
   "latest_audit": {
-    "name": "Line 6 Helix Stadium TAP-to-Phaser live browser regression",
+    "name": "Line 6 Helix Stadium XL synth, reverb, and looper source recheck",
     "date": "2026-12-13",
-    "device": "Line 6 Helix Stadium global Speed/Rate TAP behavior; manufacturer firmware applicability and installed firmware are unknown.",
-    "feature": "Verify the existing project-authored global TAP event against the categorized Phaser at Modulation picker ID 18 using local guitar audio through the browser/WASM Play path. No effect row or processor behavior is added by this regression.",
-    "category": "global performance control",
-    "picker_index": 18,
-    "documented_controls": "The live Helix Stadium Effects manual selector lists v1.4 Rev D, v1.3 Rev B, and v1.2. Its common Speed/Rate entry says one TAP press resets modulation for LFO-based effects, including tremolos and rotary speakers. It publishes no exact reset phase or numeric setting; installed firmware is unknown.",
-    "project_controls": "The global TAP event calls phase-only hooks on the current chain. The Phaser starts at the project-authored 0-degree sine phase while preserving its all-pass/feedback history. This is not a Line 6 phase, settings, DSP, or sound-parity claim. The event adds no processor state, per-sample work, audio buffer, or fixed latency. Other LFO processors remain outside the current reset hook coverage.",
+    "device": "Line 6 Helix Stadium Family and full Stadium Native model list; current device firmware is unknown.",
+    "feature": "Recheck exact-source synth, reverb, and looper behavior and identify only source-backed gaps. No DSP or picker change.",
+    "category": "source audit",
+    "documented_controls": "The live Effects manual selector shows v1.4 Rev D / v1.3 Rev B / v1.2 and says a common-parameter table is used because individual effect parameters would require numerous pages. The v1.4 release notes name 3 OSC Synth FltPreset only in a bug note saying it could lock to value 4. The manual does not define that parameter. The current Looper page lists the three looper models, control roles, capacities, and preset-continuity rule.",
+    "project_controls": "Existing categorized generators and reverb/looper controls remain project-authored role coverage. No new processor, picker row, or active model membership is justified by the checked sources.",
     "verification": {
-      "native": "`make -s test-stadium-tap-phaser` passes the focused CTest `tabletfx_phaser_tests`, including the previously verified phase-restart and retained-history cases.",
-      "browser": "`make -s web-test-stadium-tap-phaser` passes in HeadlessChrome 151 with 48 kHz, 48,000-frame local prerecorded Guitar-TECHS stereo DI. Phaser ID 18 remains in Modulation with the 0.5 Hz free-rate default. During normal Play, the visible TAP command is acknowledged by the WASM worklet at interleaved sample 24,576. Over 57,600 post-TAP interleaved samples, the baseline RMS is 0.0347478, TAP-versus-no-TAP difference RMS is 0.0474826, and relative difference RMS is 1.36649. Active Phaser state is 348 B; this reset adds 0 state and 0 fixed latency frames.",
-      "windows_cross_build": "`make -s windows-cross-build` passes the MinGW core and offline-renderer build. This is compile coverage, not physical Windows audio playback.",
-      "documentation": "`make -s test-docs` verifies 330 source requirements / 353 tracked rows. `make -s research-verify`, `jq empty research-state.json`, and `git diff --check` pass.",
-      "performance": "No standalone CPU benchmark was run for the one-shot TAP event. The existing reset uses no new processor state, per-sample work, allocation, or latency."
+      "sources": "On 2026-12-13, checked the live Effects manual selector, current model catalogue, v1.4 release notes, August 17, 2026 3 Note Generator tutorial, and live Looper manual. Manual revisions, release versions, and installed hardware firmware are kept separate.",
+      "synth": "The catalogue lists 3 OSC Synth as Stereo, a Line 6 Original first appearing in v1.0. Only 3 Note Generator and 4 OSC Generator are footnoted as free-running without an instrument and off by default. The tutorial demonstrates 3 Note Generator only. FltPreset's meaning, options, range, default, input-note behavior, DSP, and latency remain unknown.",
+      "reverb_and_looper": "The Effects manual provides shared reverb roles, not per-model control tables. The Looper manual documents one block per preset, capacities, volatility, cross-preset continuity, and control names; the catalogue says Looper models function only on Stadium Family hardware. Existing project documentation already records the control-role coverage and project choices.",
+      "documentation": "brand/LINE6.md, FLAGSHIP_EFFECT_COMPARISON.md, and IMPLEMENTATION_CHECKLIST.md record the recheck and preserve the unresolved source and device questions. `make -s test-docs` validates the Markdown source references and checklist."
     },
     "remaining": [
-      "Manufacturer reset phase, settings, and sound behavior are unspecified; no Line 6 parity is claimed.",
-      "Human listening, physical hardware comparison, and sustained Android/Linux/Windows target-device timing remain manual.",
-      "Broader TAP reset coverage for other project LFO processors remains open."
+      "Exact 3 OSC Synth controls, valid FltPreset choices/default, tracking, polyphony, DSP, and latency require an exact parameter view or a new official per-model table.",
+      "Installed Stadium hardware/Native firmware, physical Looper behavior, human listening, and target-device timing remain unverified or manual.",
+      "No Stadium settings, algorithm, DSP, latency, or sound parity is claimed for project-authored effects."
     ],
     "official_sources": [
       {
         "title": "Helix Stadium Effects manual",
         "url": "https://manuals.line6.com/en/helix-stadium/live/effect-blocks",
-        "revision": "Live Effects selector shows v1.4 Rev D / v1.3 Rev B / v1.2; checked 2026-12-13. Common Speed/Rate text documents a TAP reset for LFO-based effects without specifying exact phase."
+        "revision": "Live selector shows v1.4 Rev D / v1.3 Rev B / v1.2; checked 2026-12-13. The common table is not a model-specific parameter table and directs parameter inspection to Home > Edit."
+      },
+      {
+        "title": "Helix Stadium model catalogue",
+        "url": "https://line6.com/helix-stadium-models/",
+        "revision": "Current catalogue checked 2026-12-13. Lists 3 OSC Synth, 3 Note Generator, 4 OSC Generator, and says Loopers function only on Stadium Family devices."
+      },
+      {
+        "title": "Helix Stadium 1.4 Release Notes",
+        "url": "https://kb.line6.com/helix-stadium-1-4-release-notes",
+        "revision": "Checked 2026-12-13. Lists hardware v1.4.2 (2026-10-27), hardware v1.4.1 (2026-10-20), and Native v1.4.1 (2026-10-29); its v1.4 bug notes mention 3 OSC Synth FltPreset could lock to value 4. This is not a parameter specification or installed-firmware evidence."
+      },
+      {
+        "title": "Helix Stadium Looper manual",
+        "url": "https://manuals.line6.com/en/helix-stadium/live/looper-block",
+        "revision": "Live selector shows v1.4 Rev D / v1.3 Rev B / v1.2; checked 2026-12-13. Documents model capacities, control roles, volatile loops, and same-type/mode/path continuity."
+      },
+      {
+        "title": "Perfect Practice with Helix Stadium Part 2",
+        "url": "https://blog.line6.com/2026/08/17/perfect-practice-with-helix-stadium-part-2-creating-drones-and-harmony-beds/",
+        "revision": "Official Line 6 tutorial dated 2026-08-17; demonstrates 3 Note Generator, not 3 OSC Synth, and is not a complete parameter table."
       }
     ],
     "official_source": {
       "urls": [
-        "https://manuals.line6.com/en/helix-stadium/live/effect-blocks"
+        "https://manuals.line6.com/en/helix-stadium/live/effect-blocks",
+        "https://manuals.line6.com/en/helix-stadium/live/looper-block",
+        "https://line6.com/helix-stadium-models/",
+        "https://kb.line6.com/helix-stadium-1-4-release-notes",
+        "https://blog.line6.com/2026/08/17/perfect-practice-with-helix-stadium-part-2-creating-drones-and-harmony-beds/"
       ]
     },
     "source_urls": [
-      "https://manuals.line6.com/en/helix-stadium/live/effect-blocks"
+      "https://manuals.line6.com/en/helix-stadium/live/effect-blocks",
+      "https://manuals.line6.com/en/helix-stadium/live/looper-block",
+      "https://line6.com/helix-stadium-models/",
+      "https://kb.line6.com/helix-stadium-1-4-release-notes",
+      "https://blog.line6.com/2026/08/17/perfect-practice-with-helix-stadium-part-2-creating-drones-and-harmony-beds/"
     ],
-    "qualification": "This checkpoint verifies TabletFX's own Phaser response to its global TAP action. The manual does not specify the reset phase; the project's 0-degree phase is not evidence of Line 6 settings or algorithm parity.",
-    "status": "Browser regression and documentation commit ed9b692e678b083a84f9e1cbd4cd83025b62d2b1 is verified on upstream main. The focused native Phaser test, HeadlessChrome 151 local Guitar-TECHS stereo-DI Play/capture test, MinGW cross-build, documentation validator, research validator, and whitespace checks pass. The project reset phase is verified; the manufacturer's exact phase remains unspecified. Listening and target-device checks remain manual."
+    "qualification": "The source recheck found no new processor behavior that can be implemented without guessing. FltPreset is only a parameter name and value-4 lock bug. Generator roles do not establish 3 OSC Synth input behavior. Common reverb controls and Looper capacities do not establish exact algorithm settings or parity. Manual revision does not establish firmware installed on any device.",
+    "status": "Source-audit documentation commit 9b57b336d1a2d38bdc5cf81a77099946e4a83f80 is verified on upstream main. Current Line 6 manuals and release notes were rechecked, and `make -s test-docs` passes. No processor code, picker membership, or active model count changed. The exact 3 OSC Synth controls and behavior, installed firmware, physical Looper playback, and human listening remain unverified."
   },
   "continuation_cursor": {
     "task": "Flagship effects implementation and capability audit",
-    "next_device": "Line 6 Helix Stadium XL",
-    "next_feature": "Continue the exact-source Line 6 Helix Stadium XL audit at the remaining synth, reverb, looper, and block-behavior gaps. Recheck the live manuals and model list before selecting another control. The current Effects manual only supplies common parameters for many models; do not infer model-specific controls or synth behavior from category names. Preserve the XR1 source follow-up and independent Fractal, expression-volume, footswitch-display, and general research cursors.",
-    "qualification": "TAP-to-Phaser is verified as project behavior: the live browser acknowledges the visible command and produces a distinct Phaser capture. The Line 6 manual leaves reset phase unspecified. Continue the remaining Stadium exact-source audit; preserve capability and independent research queues plus manual/device checks."
+    "next_device": "Independent flagship effects queue",
+    "next_feature": "Continue with the next independent, source-supported effect or control in the existing flagship checklist. Keep the Stadium 3 OSC Synth blocked on an exact parameter view or official per-model table; do not infer its behavior from FltPreset, the generators, or other Helix synths. Preserve the XR1, Fractal, expression-volume, footswitch-display, capability-audit, and 19-item general research queues.",
+    "qualification": "The current Stadium synth/reverb/looper source recheck is complete. No new source-backed processor change was identified. Exact 3 OSC Synth controls and device behavior remain unknown; resume with the next independent source-supported flagship gap, preserving all separate research and capability cursors."
   },
   "completed_checkpoints": [
+    {
+      "name": "Line 6 Helix Stadium XL synth, reverb, and looper source recheck",
+      "date": "2026-12-13",
+      "device": "Line 6 Helix Stadium Family and full Stadium Native model list; current device firmware is unknown.",
+      "feature": "Recheck exact-source synth, reverb, and looper behavior and identify only source-backed gaps. No DSP or picker change.",
+      "category": "source audit",
+      "documented_controls": "The live Effects manual selector shows v1.4 Rev D / v1.3 Rev B / v1.2 and says a common-parameter table is used because individual effect parameters would require numerous pages. The v1.4 release notes name 3 OSC Synth FltPreset only in a bug note saying it could lock to value 4. The manual does not define that parameter. The current Looper page lists the three looper models, control roles, capacities, and preset-continuity rule.",
+      "project_controls": "Existing categorized generators and reverb/looper controls remain project-authored role coverage. No new processor, picker row, or active model membership is justified by the checked sources.",
+      "verification": {
+        "sources": "On 2026-12-13, checked the live Effects manual selector, current model catalogue, v1.4 release notes, August 17, 2026 3 Note Generator tutorial, and live Looper manual. Manual revisions, release versions, and installed hardware firmware are kept separate.",
+        "synth": "The catalogue lists 3 OSC Synth as Stereo, a Line 6 Original first appearing in v1.0. Only 3 Note Generator and 4 OSC Generator are footnoted as free-running without an instrument and off by default. The tutorial demonstrates 3 Note Generator only. FltPreset's meaning, options, range, default, input-note behavior, DSP, and latency remain unknown.",
+        "reverb_and_looper": "The Effects manual provides shared reverb roles, not per-model control tables. The Looper manual documents one block per preset, capacities, volatility, cross-preset continuity, and control names; the catalogue says Looper models function only on Stadium Family hardware. Existing project documentation already records the control-role coverage and project choices.",
+        "documentation": "brand/LINE6.md, FLAGSHIP_EFFECT_COMPARISON.md, and IMPLEMENTATION_CHECKLIST.md record the recheck and preserve the unresolved source and device questions. `make -s test-docs` validates the Markdown source references and checklist."
+      },
+      "remaining": [
+        "Exact 3 OSC Synth controls, valid FltPreset choices/default, tracking, polyphony, DSP, and latency require an exact parameter view or a new official per-model table.",
+        "Installed Stadium hardware/Native firmware, physical Looper behavior, human listening, and target-device timing remain unverified or manual.",
+        "No Stadium settings, algorithm, DSP, latency, or sound parity is claimed for project-authored effects."
+      ],
+      "official_sources": [
+        {
+          "title": "Helix Stadium Effects manual",
+          "url": "https://manuals.line6.com/en/helix-stadium/live/effect-blocks",
+          "revision": "Live selector shows v1.4 Rev D / v1.3 Rev B / v1.2; checked 2026-12-13. The common table is not a model-specific parameter table and directs parameter inspection to Home > Edit."
+        },
+        {
+          "title": "Helix Stadium model catalogue",
+          "url": "https://line6.com/helix-stadium-models/",
+          "revision": "Current catalogue checked 2026-12-13. Lists 3 OSC Synth, 3 Note Generator, 4 OSC Generator, and says Loopers function only on Stadium Family devices."
+        },
+        {
+          "title": "Helix Stadium 1.4 Release Notes",
+          "url": "https://kb.line6.com/helix-stadium-1-4-release-notes",
+          "revision": "Checked 2026-12-13. Lists hardware v1.4.2 (2026-10-27), hardware v1.4.1 (2026-10-20), and Native v1.4.1 (2026-10-29); its v1.4 bug notes mention 3 OSC Synth FltPreset could lock to value 4. This is not a parameter specification or installed-firmware evidence."
+        },
+        {
+          "title": "Helix Stadium Looper manual",
+          "url": "https://manuals.line6.com/en/helix-stadium/live/looper-block",
+          "revision": "Live selector shows v1.4 Rev D / v1.3 Rev B / v1.2; checked 2026-12-13. Documents model capacities, control roles, volatile loops, and same-type/mode/path continuity."
+        },
+        {
+          "title": "Perfect Practice with Helix Stadium Part 2",
+          "url": "https://blog.line6.com/2026/08/17/perfect-practice-with-helix-stadium-part-2-creating-drones-and-harmony-beds/",
+          "revision": "Official Line 6 tutorial dated 2026-08-17; demonstrates 3 Note Generator, not 3 OSC Synth, and is not a complete parameter table."
+        }
+      ],
+      "official_source": {
+        "urls": [
+          "https://manuals.line6.com/en/helix-stadium/live/effect-blocks",
+          "https://manuals.line6.com/en/helix-stadium/live/looper-block",
+          "https://line6.com/helix-stadium-models/",
+          "https://kb.line6.com/helix-stadium-1-4-release-notes",
+          "https://blog.line6.com/2026/08/17/perfect-practice-with-helix-stadium-part-2-creating-drones-and-harmony-beds/"
+        ]
+      },
+      "source_urls": [
+        "https://manuals.line6.com/en/helix-stadium/live/effect-blocks",
+        "https://manuals.line6.com/en/helix-stadium/live/looper-block",
+        "https://line6.com/helix-stadium-models/",
+        "https://kb.line6.com/helix-stadium-1-4-release-notes",
+        "https://blog.line6.com/2026/08/17/perfect-practice-with-helix-stadium-part-2-creating-drones-and-harmony-beds/"
+      ],
+      "qualification": "The source recheck found no new processor behavior that can be implemented without guessing. FltPreset is only a parameter name and value-4 lock bug. Generator roles do not establish 3 OSC Synth input behavior. Common reverb controls and Looper capacities do not establish exact algorithm settings or parity. Manual revision does not establish firmware installed on any device.",
+      "status": "Source-audit documentation commit 9b57b336d1a2d38bdc5cf81a77099946e4a83f80 is verified on upstream main. Current Line 6 manuals and release notes were rechecked, and `make -s test-docs` passes. No processor code, picker membership, or active model count changed. The exact 3 OSC Synth controls and behavior, installed firmware, physical Looper playback, and human listening remain unverified."
+    },
     {
       "name": "Line 6 Helix Stadium TAP-to-Phaser live browser regression",
       "date": "2026-12-13",
@@ -7961,18 +8052,17 @@
     }
   ],
   "previous_checkpoint": {
-    "name": "Line 6 Helix Stadium XL Auto Swell detector route — project-authored External Right key",
-    "date": "2026-12-13",
-    "category": "Dynamics",
-    "picker_index": 32,
-    "status": "Implementation and documentation commit 42c15193f22972ca19d9f0c0d69dd40b714b8663 is verified on upstream main. The full `make -s test` suite passes 182/182 CTests, 13 audio-fixture safety checks, 6 descriptor checks, Chrome startup, and documentation validation. Focused local-Guitar-TECHS browser/WASM Play/capture, Windows processor tests, the 117-target MinGW build, isolated CPU benchmark, research validation, and whitespace checks pass. Physical playback and listening remain manual."
-  },
-  "current_checkpoint": {
     "name": "Line 6 Helix Stadium TAP-to-Phaser live browser regression",
     "date": "2026-12-13",
     "category": "global performance control",
     "picker_index": 18,
     "status": "Browser regression and documentation commit ed9b692e678b083a84f9e1cbd4cd83025b62d2b1 is verified on upstream main. The focused native Phaser test, HeadlessChrome 151 local Guitar-TECHS stereo-DI Play/capture test, MinGW cross-build, documentation validator, research validator, and whitespace checks pass. The project reset phase is verified; the manufacturer's exact phase remains unspecified. Listening and target-device checks remain manual."
+  },
+  "current_checkpoint": {
+    "name": "Line 6 Helix Stadium XL synth, reverb, and looper source recheck",
+    "date": "2026-12-13",
+    "category": "source audit",
+    "status": "Source-audit documentation commit 9b57b336d1a2d38bdc5cf81a77099946e4a83f80 is verified on upstream main. Current Line 6 manuals and release notes were rechecked, and `make -s test-docs` passes. No processor code, picker membership, or active model count changed. The exact 3 OSC Synth controls and behavior, installed firmware, physical Looper playback, and human listening remain unverified."
   },
   "next_research": [
     {
@@ -8265,6 +8355,71 @@
     }
   ],
   "active_goal_checkpoints": [
+    {
+      "name": "Line 6 Helix Stadium XL synth, reverb, and looper source recheck",
+      "date": "2026-12-13",
+      "device": "Line 6 Helix Stadium Family and full Stadium Native model list; current device firmware is unknown.",
+      "feature": "Recheck exact-source synth, reverb, and looper behavior and identify only source-backed gaps. No DSP or picker change.",
+      "category": "source audit",
+      "documented_controls": "The live Effects manual selector shows v1.4 Rev D / v1.3 Rev B / v1.2 and says a common-parameter table is used because individual effect parameters would require numerous pages. The v1.4 release notes name 3 OSC Synth FltPreset only in a bug note saying it could lock to value 4. The manual does not define that parameter. The current Looper page lists the three looper models, control roles, capacities, and preset-continuity rule.",
+      "project_controls": "Existing categorized generators and reverb/looper controls remain project-authored role coverage. No new processor, picker row, or active model membership is justified by the checked sources.",
+      "verification": {
+        "sources": "On 2026-12-13, checked the live Effects manual selector, current model catalogue, v1.4 release notes, August 17, 2026 3 Note Generator tutorial, and live Looper manual. Manual revisions, release versions, and installed hardware firmware are kept separate.",
+        "synth": "The catalogue lists 3 OSC Synth as Stereo, a Line 6 Original first appearing in v1.0. Only 3 Note Generator and 4 OSC Generator are footnoted as free-running without an instrument and off by default. The tutorial demonstrates 3 Note Generator only. FltPreset's meaning, options, range, default, input-note behavior, DSP, and latency remain unknown.",
+        "reverb_and_looper": "The Effects manual provides shared reverb roles, not per-model control tables. The Looper manual documents one block per preset, capacities, volatility, cross-preset continuity, and control names; the catalogue says Looper models function only on Stadium Family hardware. Existing project documentation already records the control-role coverage and project choices.",
+        "documentation": "brand/LINE6.md, FLAGSHIP_EFFECT_COMPARISON.md, and IMPLEMENTATION_CHECKLIST.md record the recheck and preserve the unresolved source and device questions. `make -s test-docs` validates the Markdown source references and checklist."
+      },
+      "remaining": [
+        "Exact 3 OSC Synth controls, valid FltPreset choices/default, tracking, polyphony, DSP, and latency require an exact parameter view or a new official per-model table.",
+        "Installed Stadium hardware/Native firmware, physical Looper behavior, human listening, and target-device timing remain unverified or manual.",
+        "No Stadium settings, algorithm, DSP, latency, or sound parity is claimed for project-authored effects."
+      ],
+      "official_sources": [
+        {
+          "title": "Helix Stadium Effects manual",
+          "url": "https://manuals.line6.com/en/helix-stadium/live/effect-blocks",
+          "revision": "Live selector shows v1.4 Rev D / v1.3 Rev B / v1.2; checked 2026-12-13. The common table is not a model-specific parameter table and directs parameter inspection to Home > Edit."
+        },
+        {
+          "title": "Helix Stadium model catalogue",
+          "url": "https://line6.com/helix-stadium-models/",
+          "revision": "Current catalogue checked 2026-12-13. Lists 3 OSC Synth, 3 Note Generator, 4 OSC Generator, and says Loopers function only on Stadium Family devices."
+        },
+        {
+          "title": "Helix Stadium 1.4 Release Notes",
+          "url": "https://kb.line6.com/helix-stadium-1-4-release-notes",
+          "revision": "Checked 2026-12-13. Lists hardware v1.4.2 (2026-10-27), hardware v1.4.1 (2026-10-20), and Native v1.4.1 (2026-10-29); its v1.4 bug notes mention 3 OSC Synth FltPreset could lock to value 4. This is not a parameter specification or installed-firmware evidence."
+        },
+        {
+          "title": "Helix Stadium Looper manual",
+          "url": "https://manuals.line6.com/en/helix-stadium/live/looper-block",
+          "revision": "Live selector shows v1.4 Rev D / v1.3 Rev B / v1.2; checked 2026-12-13. Documents model capacities, control roles, volatile loops, and same-type/mode/path continuity."
+        },
+        {
+          "title": "Perfect Practice with Helix Stadium Part 2",
+          "url": "https://blog.line6.com/2026/08/17/perfect-practice-with-helix-stadium-part-2-creating-drones-and-harmony-beds/",
+          "revision": "Official Line 6 tutorial dated 2026-08-17; demonstrates 3 Note Generator, not 3 OSC Synth, and is not a complete parameter table."
+        }
+      ],
+      "official_source": {
+        "urls": [
+          "https://manuals.line6.com/en/helix-stadium/live/effect-blocks",
+          "https://manuals.line6.com/en/helix-stadium/live/looper-block",
+          "https://line6.com/helix-stadium-models/",
+          "https://kb.line6.com/helix-stadium-1-4-release-notes",
+          "https://blog.line6.com/2026/08/17/perfect-practice-with-helix-stadium-part-2-creating-drones-and-harmony-beds/"
+        ]
+      },
+      "source_urls": [
+        "https://manuals.line6.com/en/helix-stadium/live/effect-blocks",
+        "https://manuals.line6.com/en/helix-stadium/live/looper-block",
+        "https://line6.com/helix-stadium-models/",
+        "https://kb.line6.com/helix-stadium-1-4-release-notes",
+        "https://blog.line6.com/2026/08/17/perfect-practice-with-helix-stadium-part-2-creating-drones-and-harmony-beds/"
+      ],
+      "qualification": "The source recheck found no new processor behavior that can be implemented without guessing. FltPreset is only a parameter name and value-4 lock bug. Generator roles do not establish 3 OSC Synth input behavior. Common reverb controls and Looper capacities do not establish exact algorithm settings or parity. Manual revision does not establish firmware installed on any device.",
+      "status": "Source-audit documentation commit 9b57b336d1a2d38bdc5cf81a77099946e4a83f80 is verified on upstream main. Current Line 6 manuals and release notes were rechecked, and `make -s test-docs` passes. No processor code, picker membership, or active model count changed. The exact 3 OSC Synth controls and behavior, installed firmware, physical Looper playback, and human listening remain unverified."
+    },
     {
       "name": "Line 6 Helix Stadium TAP-to-Phaser live browser regression",
       "date": "2026-12-13",
