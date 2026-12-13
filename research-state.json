@@ -4,37 +4,36 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "f06493d7ec209555cdbccae331373d5362f01199",
+  "previous_checkpoint_commit": "a18b47829a748073ecd0821271ade57ed87ad7cb",
   "latest_audit": {
-    "name": "XRecer XR1 Phrase Looper Double during overdubbing — project-authored mapping",
+    "name": "XRecer XR1 Phrase Looper Double during first-pass recording — project-authored mapping",
     "date": "2026-12-13",
-    "device": "XRecer XR1 User Manual V1.1.0 Looper page checked 2026-12-13; installed firmware and Simple Looper applicability unknown.",
-    "feature": "Project-authored Double during overdubbing on existing Phrase Looper ID 60; no new picker row or active model-count change.",
+    "device": "XRecer XR1 User Manual V1.1.0 dated November 2026; Simple Looper applicability and installed firmware unknown.",
+    "feature": "Project-authored first-pass Double on existing Phrase Looper ID 60; no new picker row or active model-count change.",
     "category": "Loop & performance",
     "picker_index": 60,
     "display_number": 61,
-    "documented_controls": "The official XR1 User Manual V1.1.0 Looper page says that if an overdub runs longer than the original loop, Doubler repeats the original loop automatically to match; its example records a four-bar melody over a one-bar loop. It says Cut can delete audio after a selected point. Exact extension/stop mechanics, Simple Looper applicability, and installed firmware are not established.",
-    "project_controls": "Existing Phrase Looper ID 60 has a project-authored Double-during-overdub action. It arms extension for the next loop boundary, repeats the pre-overdub loop under appended captured input, and grows the logical loop after each complete pass. Stop mid-extension retains only captured frames; capacity stops at its boundary. No XR1 UI, setting, firmware, DSP, or sound parity is claimed.",
-    "status": "Implementation commit f06493d7ec209555cdbccae331373d5362f01199 is published on upstream origin/main. Native, HeadlessChrome/WASM local-guitar, focused WASAPI processor, MinGW, and paired callback benchmark checks pass. Source-qualified comparison, checklist, and research records pass; human listening and physical-device checks remain open.",
+    "documented_controls": "The official XR1 User Manual V1.1.0 Looper page says Double during first-pass recording finishes and saves the take, starts playback, and begins an overdub. It says Quantize aligns record start and end to the selected beat. The official FAQ says a preset has one looper block, either Looper or Simple Looper, but does not specify whether this Double control is available on Simple Looper. The manual revision is not installed-firmware evidence.",
+    "project_controls": "Phrase Looper ID 60 implements a project-authored first-pass Double. With project Quantize disabled, recording ends at the command; with it enabled, recording stops at the next configured boundary. The project copies the undo snapshot to its existing history buffer in chunks of at most 16,384 interleaved float samples (65,536 B) per process callback, then begins overdubbing. A 191,999-frame maximum stereo take requires 24 callbacks (up to 64 ms at 48 kHz/128-frame callbacks). Incoming audio remains unchanged during staging. This adds no fixed audio latency but delays the start of overdubbing. It is not XR1 timing, DSP, UI, or sound parity.",
+    "status": "Implementation commit a18b47829a748073ecd0821271ade57ed87ad7cb is published on upstream origin/main. Native, HeadlessChrome/WASM local Guitar-TECHS DI, portable WASAPI processor, MinGW, and callback-budget checks pass. Source-qualified documentation and research content pass the documentation and ledger validators. Physical listening and device checks remain open.",
     "verification": {
-      "native": "make -s test-phrase-looper passes long-overdub repeated-base capture, geometric extension, Single Play boundary stop, undo, mid-extension truncation, full-capacity initialization, fixed memory, and zero process allocations. Maximum stereo native state is 3,072,328 B.",
-      "browser": "make -s web-test-phrase-looper passes HeadlessChrome 151 with local prerecorded Guitar-TECHS DI. The regression captures 65,536 frames, extends to 131,072, verifies undo/redo frame counts, and checks unchanged 3,072,248 B browser/WASM effect memory. This is automated browser playback/capture coverage, not a human listening score.",
-      "windows": "make -s test-phrase-looper-wasapi passes the Windows processor command route, repeated-base sample checks, and zero callback allocations. Physical Windows endpoint playback remains untested.",
+      "native": "make -s test-phrase-looper passes first-pass Double save/overdub, undo, near-capacity stereo preservation, exact 24-callback snapshot staging, zero process allocations, unchanged fixed memory, quantized stop boundary, and Stop cancellation retaining the recorded take. Maximum native state is 3,072,336 B.",
+      "browser": "make -s web-test-phrase-looper passes HeadlessChrome 151 with the local prerecorded Guitar-TECHS DI in the categorized Loop & performance Phrase Looper ID 60. The regression exercises first-pass Double, observed pending snapshot staging, transition to overdubbing, and the subsequent looper transport/Play capture checks. Browser effect state remains 3,072,248 B. This is automated functional playback coverage, not human listening.",
+      "windows": "make -s test-phrase-looper-wasapi passes the portable Windows processor route for first-pass Double, captured and overdub sample values, fixed memory, and zero callback allocations. Physical Windows endpoint playback remains untested.",
       "windows_cross_build": "make -s windows-cross-build passes the MinGW build.",
-      "performance": "AMD Ryzen 9 5950X Linux Release, 48 kHz stereo, 128 frames, 2.666667 ms deadline; paired run with 64 warm-up and 1,400 measured callbacks per profile. At 24,000 source frames, baseline p50/p95/p99/p99.9/max callback-budget use was 0.033000/0.039000/0.039375/0.040500/0.202163%; armed long-overdub extension measured 0.037125/0.042750/0.043125/0.046875/0.231750%. The p95 delta was +0.003750 percentage points; both profiles had zero deadline misses. The extension profile had 96,000 committed frames while recording the following extension.",
-      "memory_latency": "The feature adds 8 B of native and browser/WASM state: 3,072,328 B native and 3,072,248 B WASM at maximum stereo capacity. The two fixed sample buffers remain 3,072,000 B. No sample storage, processing allocation, or fixed algorithmic latency is added.",
-      "documentation": "brand/XRECER.md, FLAGSHIP_EFFECT_COMPARISON.md, EFFECTS_MATRIX.md, README.md, LATENCY_AND_QUALITY.md, IMPLEMENTATION_CHECKLIST.md, and research-state.json record the exact-model manual behavior, project mapping, measurements, and remaining manual checks. Independent cursors and all 19 queued research items are preserved."
+      "performance": "AMD Ryzen 9 5950X Linux Release, 48 kHz stereo, 128 frames, 2.666667 ms deadline; paired 24-callback baseline and maximum near-capacity snapshot. Latest baseline p50/p95/p99/p99.9/max budget use was 0.001125/0.024750/0.029625/0.029625/0.029625%; staged use was 0.758663/1.688325/1.719788/1.719788/1.719788%; p95 delta +1.663575 percentage points. Both had zero misses. A preceding 24-callback repeat measured staged p95/max at 2.694825/2.714325%, also without misses; the short paired profile shows host timing variation and is not a whole-chain/device guarantee.",
+      "memory_latency": "Current maximum-capacity state is 3,072,336 B native and 3,072,248 B browser/WASM. Relative to the previous published checkpoint, this change adds 8 B native and 0 B WASM; the two fixed loop buffers remain 3,072,000 B. No sample storage or fixed algorithmic latency is added. Native tests confirm zero allocations in process().",
+      "documentation": "brand/XRECER.md, FLAGSHIP_EFFECT_COMPARISON.md, EFFECTS_MATRIX.md, README.md, LATENCY_AND_QUALITY.md, IMPLEMENTATION_CHECKLIST.md, and research-state.json record the V1.1.0 first-pass Double behavior, project mapping, performance, memory, and unresolved firmware/Simple Looper applicability. `make -s test-docs` verifies 330 source requirements / 353 tracked rows; `make -s research-verify` verifies 222 completed / 19 queued; valid JSON, the dedicated checkpoint verifier, and `git diff --check` pass."
     },
     "remaining": [
-      "The manual does not specify exact extension/stop mechanics or establish Simple Looper applicability; installed firmware remains unknown.",
-      "Human listening, physical XR1 comparison, physical Windows endpoint playback, and sustained Android/Linux/Windows target-device timing remain manual.",
-      "Continue the exact-model XR1 V1.1 effect/control audit after this looper workflow."
+      "The manual does not establish whether first-pass Double is available on Simple Looper; installed firmware remains unknown.",
+      "Human listening, physical XR1 comparison, physical Windows endpoint playback, and sustained Android/Linux/Windows target-device timing remain manual."
     ],
     "official_sources": [
       {
         "title": "XRecer XR1 User Manual V1.1.0 — Looper page",
         "url": "https://wiki.xrecer.com/docs/looper/index.html",
-        "revision": "XRecer XR1 User Manual V1.1.0 Looper page; checked 2026-12-13. Documents Doubler repeating the original loop when an overdub outlasts it (four bars over one bar example) and Cut after doubling; does not establish exact project mechanics, Simple Looper applicability, or installed firmware."
+        "revision": "Official XR1 User Manual V1.1.0 Looper page; checked 2026-12-13. Documents first-pass Double finish/save, playback start, and overdub start; Quantize aligns recording start/end. Does not establish Simple Looper applicability or installed firmware."
       },
       {
         "title": "XRecer XR1 User Manual V1.1.0 — Signal Chain page",
@@ -44,12 +43,12 @@
       {
         "title": "XRecer XR1 official FAQ",
         "url": "https://www.xrecer.com/pages/faq",
-        "revision": "Checked 2026-12-13. States one Looper or Simple Looper block per preset, up to four minutes per loop, and up to eight files; does not specify format or channel configuration."
+        "revision": "Official XRecer XR1 FAQ; checked 2026-12-13. States one looper block per preset, either Looper or Simple Looper, and Quantize aligns record start/end. Does not specify Double control applicability to Simple Looper or installed firmware."
       },
       {
         "title": "XRecer XR1 User Manual — introduction/revision",
         "url": "https://wiki.xrecer.com/docs/intro/index.html",
-        "revision": "XRecer XR1 User Manual introduction; V1.1.0 dated November 2026, checked 2026-12-13. Manual revision date, not installed hardware firmware."
+        "revision": "Official XR1 User Manual introduction; V1.1.0 dated November 2026, checked 2026-12-13. Manual revision date, not installed hardware firmware."
       }
     ],
     "source_urls": [
@@ -66,13 +65,13 @@
         "https://wiki.xrecer.com/docs/intro/index.html"
       ]
     },
-    "qualification": "The XR1 manual documents automatic original-loop repetition during an overdub that outlasts the loop and a four-bars-over-one-bar example, but not the project's boundary-by-boundary extension, stop/capacity behavior, DSP, or firmware. The project implementation is limited to Phrase Looper ID 60. No XR1 UI, settings, firmware, DSP, or sound parity is claimed; Simple Looper applicability and installed firmware remain unknown."
+    "qualification": "The XR1 User Manual V1.1.0 documents first-pass Double as finish/save, playback start, and overdub start, but not TabletFX's bounded undo snapshot, control delay, callback cost, or target-device behavior. Quantize behavior is described only as aligning start/end to a selected beat. The project mapping is limited to existing Phrase Looper ID 60; Simple Looper applicability and installed firmware remain unknown. No XR1 UI, timing beyond the quoted sequence, settings, firmware, DSP, or sound parity is claimed."
   },
   "continuation_cursor": {
     "task": "Flagship effects implementation and capability audit",
     "next_device": "XRecer XR1",
-    "next_feature": "Continue the exact-model XR1 V1.1 control audit after Double during overdubbing: verify whether Doubler applies to Simple Looper, then inspect the remaining source-supported control gaps. Do not infer settings, installed firmware, or parity.",
-    "qualification": "The XR1 V1.1.0 manual says Doubler repeats the original loop when an overdub outlasts it, with a four-bars-over-one-bar example; exact project mechanics, Simple Looper applicability, and installed firmware remain unknown. Preserve separate expression-volume, footswitch-display, capability-audit, general-research, and manual-check queues."
+    "next_feature": "Continue the exact-model XR1 V1.1 effect/control audit after first-pass Double. Check for an official Simple Looper control-specific source, then investigate remaining named XR1 effects/controls without inferring from category totals. Keep exact model, manual revision, firmware, and unknowns explicit.",
+    "qualification": "The V1.1.0 Looper page documents first-pass Double as finish/save, playback start, and overdub start. The FAQ says each preset has one Looper or Simple Looper block but does not establish whether this control applies to Simple Looper; installed firmware remains unknown. Preserve separate expression-volume, footswitch-display, capability-audit, general-research, and manual-check queues."
   },
   "completed_checkpoints": [
     {
@@ -7700,23 +7699,85 @@
         ]
       },
       "qualification": "The XR1 manual documents automatic original-loop repetition during an overdub that outlasts the loop and a four-bars-over-one-bar example, but not the project's boundary-by-boundary extension, stop/capacity behavior, DSP, or firmware. The project implementation is limited to Phrase Looper ID 60. No XR1 UI, settings, firmware, DSP, or sound parity is claimed; Simple Looper applicability and installed firmware remain unknown."
+    },
+    {
+      "name": "XRecer XR1 Phrase Looper Double during first-pass recording — project-authored mapping",
+      "date": "2026-12-13",
+      "device": "XRecer XR1 User Manual V1.1.0 dated November 2026; Simple Looper applicability and installed firmware unknown.",
+      "feature": "Project-authored first-pass Double on existing Phrase Looper ID 60; no new picker row or active model-count change.",
+      "category": "Loop & performance",
+      "picker_index": 60,
+      "display_number": 61,
+      "documented_controls": "The official XR1 User Manual V1.1.0 Looper page says Double during first-pass recording finishes and saves the take, starts playback, and begins an overdub. It says Quantize aligns record start and end to the selected beat. The official FAQ says a preset has one looper block, either Looper or Simple Looper, but does not specify whether this Double control is available on Simple Looper. The manual revision is not installed-firmware evidence.",
+      "project_controls": "Phrase Looper ID 60 implements a project-authored first-pass Double. With project Quantize disabled, recording ends at the command; with it enabled, recording stops at the next configured boundary. The project copies the undo snapshot to its existing history buffer in chunks of at most 16,384 interleaved float samples (65,536 B) per process callback, then begins overdubbing. A 191,999-frame maximum stereo take requires 24 callbacks (up to 64 ms at 48 kHz/128-frame callbacks). Incoming audio remains unchanged during staging. This adds no fixed audio latency but delays the start of overdubbing. It is not XR1 timing, DSP, UI, or sound parity.",
+      "status": "Implementation commit a18b47829a748073ecd0821271ade57ed87ad7cb is published on upstream origin/main. Native, HeadlessChrome/WASM local Guitar-TECHS DI, portable WASAPI processor, MinGW, and callback-budget checks pass. Source-qualified documentation and research content pass the documentation and ledger validators. Physical listening and device checks remain open.",
+      "verification": {
+        "native": "make -s test-phrase-looper passes first-pass Double save/overdub, undo, near-capacity stereo preservation, exact 24-callback snapshot staging, zero process allocations, unchanged fixed memory, quantized stop boundary, and Stop cancellation retaining the recorded take. Maximum native state is 3,072,336 B.",
+        "browser": "make -s web-test-phrase-looper passes HeadlessChrome 151 with the local prerecorded Guitar-TECHS DI in the categorized Loop & performance Phrase Looper ID 60. The regression exercises first-pass Double, observed pending snapshot staging, transition to overdubbing, and the subsequent looper transport/Play capture checks. Browser effect state remains 3,072,248 B. This is automated functional playback coverage, not human listening.",
+        "windows": "make -s test-phrase-looper-wasapi passes the portable Windows processor route for first-pass Double, captured and overdub sample values, fixed memory, and zero callback allocations. Physical Windows endpoint playback remains untested.",
+        "windows_cross_build": "make -s windows-cross-build passes the MinGW build.",
+        "performance": "AMD Ryzen 9 5950X Linux Release, 48 kHz stereo, 128 frames, 2.666667 ms deadline; paired 24-callback baseline and maximum near-capacity snapshot. Latest baseline p50/p95/p99/p99.9/max budget use was 0.001125/0.024750/0.029625/0.029625/0.029625%; staged use was 0.758663/1.688325/1.719788/1.719788/1.719788%; p95 delta +1.663575 percentage points. Both had zero misses. A preceding 24-callback repeat measured staged p95/max at 2.694825/2.714325%, also without misses; the short paired profile shows host timing variation and is not a whole-chain/device guarantee.",
+        "memory_latency": "Current maximum-capacity state is 3,072,336 B native and 3,072,248 B browser/WASM. Relative to the previous published checkpoint, this change adds 8 B native and 0 B WASM; the two fixed loop buffers remain 3,072,000 B. No sample storage or fixed algorithmic latency is added. Native tests confirm zero allocations in process().",
+        "documentation": "brand/XRECER.md, FLAGSHIP_EFFECT_COMPARISON.md, EFFECTS_MATRIX.md, README.md, LATENCY_AND_QUALITY.md, IMPLEMENTATION_CHECKLIST.md, and research-state.json record the V1.1.0 first-pass Double behavior, project mapping, performance, memory, and unresolved firmware/Simple Looper applicability. `make -s test-docs` verifies 330 source requirements / 353 tracked rows; `make -s research-verify` verifies 222 completed / 19 queued; valid JSON, the dedicated checkpoint verifier, and `git diff --check` pass."
+      },
+      "remaining": [
+        "The manual does not establish whether first-pass Double is available on Simple Looper; installed firmware remains unknown.",
+        "Human listening, physical XR1 comparison, physical Windows endpoint playback, and sustained Android/Linux/Windows target-device timing remain manual."
+      ],
+      "official_sources": [
+        {
+          "title": "XRecer XR1 User Manual V1.1.0 — Looper page",
+          "url": "https://wiki.xrecer.com/docs/looper/index.html",
+          "revision": "Official XR1 User Manual V1.1.0 Looper page; checked 2026-12-13. Documents first-pass Double finish/save, playback start, and overdub start; Quantize aligns recording start/end. Does not establish Simple Looper applicability or installed firmware."
+        },
+        {
+          "title": "XRecer XR1 User Manual V1.1.0 — Signal Chain page",
+          "url": "https://wiki.xrecer.com/docs/fx-chain/index.html",
+          "revision": "V1.1.0, November 2026 manual revision; checked 2026-12-13. Says several saved Loop Files can be layered on the LOOP path."
+        },
+        {
+          "title": "XRecer XR1 official FAQ",
+          "url": "https://www.xrecer.com/pages/faq",
+          "revision": "Official XRecer XR1 FAQ; checked 2026-12-13. States one looper block per preset, either Looper or Simple Looper, and Quantize aligns record start/end. Does not specify Double control applicability to Simple Looper or installed firmware."
+        },
+        {
+          "title": "XRecer XR1 User Manual — introduction/revision",
+          "url": "https://wiki.xrecer.com/docs/intro/index.html",
+          "revision": "Official XR1 User Manual introduction; V1.1.0 dated November 2026, checked 2026-12-13. Manual revision date, not installed hardware firmware."
+        }
+      ],
+      "source_urls": [
+        "https://wiki.xrecer.com/docs/looper/index.html",
+        "https://wiki.xrecer.com/docs/fx-chain/index.html",
+        "https://www.xrecer.com/pages/faq",
+        "https://wiki.xrecer.com/docs/intro/index.html"
+      ],
+      "official_source": {
+        "urls": [
+          "https://wiki.xrecer.com/docs/looper/index.html",
+          "https://wiki.xrecer.com/docs/fx-chain/index.html",
+          "https://www.xrecer.com/pages/faq",
+          "https://wiki.xrecer.com/docs/intro/index.html"
+        ]
+      },
+      "qualification": "The XR1 User Manual V1.1.0 documents first-pass Double as finish/save, playback start, and overdub start, but not TabletFX's bounded undo snapshot, control delay, callback cost, or target-device behavior. Quantize behavior is described only as aligning start/end to a selected beat. The project mapping is limited to existing Phrase Looper ID 60; Simple Looper applicability and installed firmware remain unknown. No XR1 UI, timing beyond the quoted sequence, settings, firmware, DSP, or sound parity is claimed."
     }
   ],
   "previous_checkpoint": {
-    "name": "XRecer XR1 Phrase Looper Doubler Level — project-authored mapping",
-    "date": "2026-12-13",
-    "category": "Loop & performance",
-    "picker_index": 60,
-    "display_number": 61,
-    "status": "Implementation commit 724613c930be3bbc37629179e1ee3a690b744757 is published on upstream origin/main. Native, HeadlessChrome/WASM local-guitar, portable WASAPI processor, MinGW, and paired callback benchmark checks pass. The source-qualified docs and research-ledger checks pass; human listening and physical-device checks remain open."
-  },
-  "current_checkpoint": {
     "name": "XRecer XR1 Phrase Looper Double during overdubbing — project-authored mapping",
     "date": "2026-12-13",
     "category": "Loop & performance",
     "picker_index": 60,
     "display_number": 61,
     "status": "Implementation commit f06493d7ec209555cdbccae331373d5362f01199 is published on upstream origin/main. Native, HeadlessChrome/WASM local-guitar, focused WASAPI processor, MinGW, and paired callback benchmark checks pass. Source-qualified comparison, checklist, and research records pass; human listening and physical-device checks remain open."
+  },
+  "current_checkpoint": {
+    "name": "XRecer XR1 Phrase Looper Double during first-pass recording — project-authored mapping",
+    "date": "2026-12-13",
+    "category": "Loop & performance",
+    "picker_index": 60,
+    "display_number": 61,
+    "status": "Implementation commit a18b47829a748073ecd0821271ade57ed87ad7cb is published on upstream origin/main. Native, HeadlessChrome/WASM local Guitar-TECHS DI, portable WASAPI processor, MinGW, and callback-budget checks pass. Source-qualified documentation and research content pass the documentation and ledger validators. Physical listening and device checks remain open."
   },
   "next_research": [
     {
@@ -11749,6 +11810,56 @@
           "title": "XRecer XR1 User Manual — introduction/revision",
           "url": "https://wiki.xrecer.com/docs/intro/index.html",
           "revision": "XRecer XR1 User Manual introduction; V1.1.0 dated November 2026, checked 2026-12-13. Manual revision date, not installed hardware firmware."
+        }
+      ],
+      "source_urls": [
+        "https://wiki.xrecer.com/docs/looper/index.html",
+        "https://wiki.xrecer.com/docs/fx-chain/index.html",
+        "https://www.xrecer.com/pages/faq",
+        "https://wiki.xrecer.com/docs/intro/index.html"
+      ]
+    },
+    {
+      "name": "XRecer XR1 Phrase Looper Double during first-pass recording — project-authored mapping",
+      "feature": "Project-authored first-pass Double on existing Phrase Looper ID 60; no new picker row or active model-count change.",
+      "category": "Loop & performance",
+      "picker_index": 60,
+      "display_number": 61,
+      "status": "Implementation commit a18b47829a748073ecd0821271ade57ed87ad7cb is published on upstream origin/main. Native, HeadlessChrome/WASM local Guitar-TECHS DI, portable WASAPI processor, MinGW, and callback-budget checks pass. Source-qualified documentation and research content pass the documentation and ledger validators. Physical listening and device checks remain open.",
+      "verification": {
+        "native": "make -s test-phrase-looper passes first-pass Double save/overdub, undo, near-capacity stereo preservation, exact 24-callback snapshot staging, zero process allocations, unchanged fixed memory, quantized stop boundary, and Stop cancellation retaining the recorded take. Maximum native state is 3,072,336 B.",
+        "browser": "make -s web-test-phrase-looper passes HeadlessChrome 151 with the local prerecorded Guitar-TECHS DI in the categorized Loop & performance Phrase Looper ID 60. The regression exercises first-pass Double, observed pending snapshot staging, transition to overdubbing, and the subsequent looper transport/Play capture checks. Browser effect state remains 3,072,248 B. This is automated functional playback coverage, not human listening.",
+        "windows": "make -s test-phrase-looper-wasapi passes the portable Windows processor route for first-pass Double, captured and overdub sample values, fixed memory, and zero callback allocations. Physical Windows endpoint playback remains untested.",
+        "windows_cross_build": "make -s windows-cross-build passes the MinGW build.",
+        "performance": "AMD Ryzen 9 5950X Linux Release, 48 kHz stereo, 128 frames, 2.666667 ms deadline; paired 24-callback baseline and maximum near-capacity snapshot. Latest baseline p50/p95/p99/p99.9/max budget use was 0.001125/0.024750/0.029625/0.029625/0.029625%; staged use was 0.758663/1.688325/1.719788/1.719788/1.719788%; p95 delta +1.663575 percentage points. Both had zero misses. A preceding 24-callback repeat measured staged p95/max at 2.694825/2.714325%, also without misses; the short paired profile shows host timing variation and is not a whole-chain/device guarantee.",
+        "memory_latency": "Current maximum-capacity state is 3,072,336 B native and 3,072,248 B browser/WASM. Relative to the previous published checkpoint, this change adds 8 B native and 0 B WASM; the two fixed loop buffers remain 3,072,000 B. No sample storage or fixed algorithmic latency is added. Native tests confirm zero allocations in process().",
+        "documentation": "brand/XRECER.md, FLAGSHIP_EFFECT_COMPARISON.md, EFFECTS_MATRIX.md, README.md, LATENCY_AND_QUALITY.md, IMPLEMENTATION_CHECKLIST.md, and research-state.json record the V1.1.0 first-pass Double behavior, project mapping, performance, memory, and unresolved firmware/Simple Looper applicability. `make -s test-docs` verifies 330 source requirements / 353 tracked rows; `make -s research-verify` verifies 222 completed / 19 queued; valid JSON, the dedicated checkpoint verifier, and `git diff --check` pass."
+      },
+      "remaining": [
+        "The manual does not establish whether first-pass Double is available on Simple Looper; installed firmware remains unknown.",
+        "Human listening, physical XR1 comparison, physical Windows endpoint playback, and sustained Android/Linux/Windows target-device timing remain manual."
+      ],
+      "qualification": "The XR1 User Manual V1.1.0 documents first-pass Double as finish/save, playback start, and overdub start, but not TabletFX's bounded undo snapshot, control delay, callback cost, or target-device behavior. Quantize behavior is described only as aligning start/end to a selected beat. The project mapping is limited to existing Phrase Looper ID 60; Simple Looper applicability and installed firmware remain unknown. No XR1 UI, timing beyond the quoted sequence, settings, firmware, DSP, or sound parity is claimed.",
+      "official_sources": [
+        {
+          "title": "XRecer XR1 User Manual V1.1.0 — Looper page",
+          "url": "https://wiki.xrecer.com/docs/looper/index.html",
+          "revision": "Official XR1 User Manual V1.1.0 Looper page; checked 2026-12-13. Documents first-pass Double finish/save, playback start, and overdub start; Quantize aligns recording start/end. Does not establish Simple Looper applicability or installed firmware."
+        },
+        {
+          "title": "XRecer XR1 User Manual V1.1.0 — Signal Chain page",
+          "url": "https://wiki.xrecer.com/docs/fx-chain/index.html",
+          "revision": "V1.1.0, November 2026 manual revision; checked 2026-12-13. Says several saved Loop Files can be layered on the LOOP path."
+        },
+        {
+          "title": "XRecer XR1 official FAQ",
+          "url": "https://www.xrecer.com/pages/faq",
+          "revision": "Official XRecer XR1 FAQ; checked 2026-12-13. States one looper block per preset, either Looper or Simple Looper, and Quantize aligns record start/end. Does not specify Double control applicability to Simple Looper or installed firmware."
+        },
+        {
+          "title": "XRecer XR1 User Manual — introduction/revision",
+          "url": "https://wiki.xrecer.com/docs/intro/index.html",
+          "revision": "Official XR1 User Manual introduction; V1.1.0 dated November 2026, checked 2026-12-13. Manual revision date, not installed hardware firmware."
         }
       ],
       "source_urls": [

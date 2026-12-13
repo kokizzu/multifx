@@ -185,6 +185,33 @@ Short Cut is different from the project Phrase Looper's prefix-trim Keep control
 TabletFX's project-authored Single Play transport is separately tested; it does
 not claim XR1 UI, DSP, or sound parity.
 
+### XR1 Phrase Looper Double during first-pass recording
+
+The official [XR1 User Manual V1.1.0 Looper page](https://wiki.xrecer.com/docs/looper/index.html) documents
+Double during first-pass recording: finish and save the take, start playback,
+and begin an overdub. The same page says Quantize aligns recording start and
+end to a selected beat. The [official FAQ](https://www.xrecer.com/pages/faq) says a preset contains one
+looper block, either Looper or Simple Looper, but does not establish whether
+this Double behavior applies to Simple Looper. V1.1.0 is the manual revision,
+not evidence of installed firmware.
+
+TabletFX maps this to the existing Phrase Looper ID 60 without adding a picker
+row. With project Quantize off, Double stops the first-pass take immediately;
+when it is on, recording ends at the next configured boundary. The project
+copies the undo snapshot into its fixed history buffer in chunks of at most
+16,384 interleaved float samples (65,536 B) per audio callback, then begins the
+overdub. At the 191,999-frame maximum stereo take, staging uses 24 callbacks,
+or up to 64 ms at 48 kHz with 128-frame callbacks. Live input remains unchanged
+during staging; this adds no fixed audio latency, but the overdub starts after
+the snapshot work completes. These are project choices, not XR1 timing or DSP
+parity. Installed firmware and Simple Looper applicability remain unknown.
+
+The implementation adds no sample storage. Maximum stereo state is 3,072,336 B
+native (+8 B from the previous published checkpoint) and 3,072,248 B in
+browser/WASM (unchanged); both fixed loop buffers remain 3,072,000 B. See
+[LATENCY_AND_QUALITY.md](../LATENCY_AND_QUALITY.md) for automated checks and
+the callback-budget measurement.
+
 TabletFX also has a separate, project-authored **Replace from playhead**
 two-tap command: during forward, full-speed cyclic playback the first tap
 pauses the old loop and records a new suffix from the current position; the

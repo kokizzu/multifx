@@ -2162,3 +2162,13 @@ The handoff-named `make comparison-plan` and `make comparison-verify` targets ar
 - [x] Synchronize XR1 brand, flagship comparison, effect matrix, README, latency notes, research ledger, and this checklist; preserve 19 queued research items and independent cursors.
 - [x] Publish implementation commit `f06493d7ec209555cdbccae331373d5362f01199` and source-qualified documentation/research checkpoint to verified upstream `main`; verify zero ahead/behind.
 - [ ] Human listening, physical XR1 behavior, installed firmware and Simple Looper applicability, physical Windows endpoint playback, and sustained Android/Linux/Windows target-device timing remain open.
+
+## XR1 Phrase Looper Double during first-pass recording — 2026-12-13
+
+- [x] Recheck the official XR1 V1.1.0 Looper page: first-pass Double finishes/saves the take, starts playback, and begins overdubbing; Quantize aligns recording start/end to a selected beat. The FAQ allows one Looper or Simple Looper block per preset but does not establish control applicability. Installed firmware remains unknown.
+- [x] Add project-authored Double during first-pass recording to existing Phrase Looper ID 60, with no new picker row or active-model count. Project Quantize waits until the configured stop boundary; otherwise recording stops on the command. Stage the undo snapshot in at most 16,384 interleaved samples / 65,536 B per callback, then begin overdubbing.
+- [x] `make -s test-phrase-looper` passes native first-pass, undo, near-capacity stereo, exact 24-callback stage, zero-allocation, fixed-memory, quantized-boundary, and Stop-cancel tests.
+- [x] `make -s web-test-phrase-looper` passes HeadlessChrome 151 with local Guitar-TECHS DI, exercising the categorized picker and first-pass Double transition. `make -s test-phrase-looper-wasapi` passes the portable Windows processor sample/allocation checks; `make -s windows-cross-build` passes MinGW.
+- [x] Measure near-capacity 48 kHz stereo/128-frame callback cost on Ryzen 9 5950X Release: latest staged p50/p95/p99/p99.9/max is 0.758663/1.688325/1.719788/1.719788/1.719788% of 2.666667 ms; zero deadline misses. Staging is at most 24 callbacks / 64 ms; state is 3,072,336 B native (+8 B) / 3,072,248 B WASM (unchanged), with no new sample storage or fixed latency.
+- [x] `make -s test-docs` passes 330 source requirements / 353 tracked rows; `make -s research-verify` verifies 222 completed / 19 queued; the dedicated checkpoint verifier, JSON parsing, and `git diff --check` pass.
+- [ ] Manual listening, physical XR1 and Windows endpoint comparison, exact Simple Looper applicability, installed firmware, and sustained Android/Linux/Windows target-device timing remain open.

@@ -5004,3 +5004,60 @@ maximum stereo capacity) over the prior build. The two sample buffers remain
 algorithmic latency. Human listening, physical XR1 behavior, installed
 firmware/Simple Looper applicability, physical Windows output, and sustained
 Android/Linux/Windows device timing remain manual checks.
+
+## XR1 Phrase Looper Double during first-pass recording — 2026-12-13
+
+The official [XR1 User Manual V1.1.0 Looper page](https://wiki.xrecer.com/docs/looper/index.html) says that Double
+during the first pass finishes and saves the recording, starts playback, and
+begins an overdub. It also says Quantize aligns record start and end to the
+selected beat. The [official FAQ](https://www.xrecer.com/pages/faq) says a preset contains one looper
+block, either Looper or Simple Looper, but does not specify whether this control
+is available on Simple Looper. The manual revision is dated November 2026; the
+installed hardware firmware remains unknown.
+
+TabletFX adds a project-authored Double command to existing Phrase Looper ID 60;
+it adds no effect row or active-model count. With project Quantize disabled, the
+take ends at the command. When enabled, it continues to the next configured
+boundary. To preserve one-step undo without a full-loop copy in a single audio
+callback, the looper copies the first-pass snapshot to its fixed history buffer
+in chunks of at most 16,384 interleaved float samples (65,536 B) per
+`process()` callback, then starts overdubbing. A maximum-capacity recording
+automatically ends before the command can be accepted, so the largest
+recordable source is 191,999 frames. At stereo, the snapshot has 383,998
+samples and takes 24 callbacks. At 48 kHz with 128-frame callbacks, this is up
+to 64 ms of control staging. During staging the looper leaves incoming audio
+unchanged; the delay is before overdubbing starts and does not add fixed audio
+latency. If project Quantize is enabled, waiting for its selected stop boundary
+comes before snapshot staging and is additional to this duration.
+
+`make -s test-phrase-looper` passes native first-pass transition, undo,
+near-capacity two-channel preservation, exact staging-callback count,
+allocation-free processing, fixed-memory, quantized-boundary, and Stop-cancel
+coverage. `make -s web-test-phrase-looper` passes HeadlessChrome 151 with local
+prerecorded Guitar-TECHS DI through the categorized Loop & performance route;
+it exercises first-pass Double, bounded pending-state completion, and the
+subsequent overdub transport alongside the existing Play/capture regressions.
+`make -s test-phrase-looper-wasapi` passes the portable Windows processor route,
+including sample output and zero callback allocations. `make -s
+windows-cross-build` passes the MinGW build. Physical Windows endpoint playback
+remains untested.
+
+On an AMD Ryzen 9 5950X Linux Release build, the paired callback benchmark used
+48 kHz stereo, 128-frame callbacks, and a 2.666667 ms deadline. It paired
+24 stopped baseline callbacks with the 24 callbacks required for the maximum
+near-capacity snapshot. In the latest run, baseline p50/p95/p99/p99.9/max use
+was 0.001125/0.024750/0.029625/0.029625/0.029625% of the deadline; staged use
+was 0.758663/1.688325/1.719788/1.719788/1.719788%. The p95 increase was
+1.663575 percentage points, with zero misses in both sets. A prior 24-callback
+repeat measured staged p95/max at 2.694825/2.714325%, also with zero misses;
+these small paired runs show host timing variation and are not device or
+whole-chain CPU guarantees. Native tests observe zero process allocations.
+
+At maximum stereo capacity, the current state is 3,072,336 B native and
+3,072,248 B browser/WASM; compared with the previous published checkpoint this
+adds 8 B native and 0 B in WASM. The two fixed loop buffers remain 3,072,000 B.
+No sample storage or fixed algorithmic latency is added. The copy work is
+bounded, but target-device callback headroom, physical Windows playback, human
+listening, exact Simple Looper applicability, and installed firmware remain
+unverified. No XR1 UI, behavior beyond the cited manual statement, DSP, setting,
+firmware, or sound parity is claimed.
