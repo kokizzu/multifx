@@ -4,9 +4,11 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <bit>
 #include <cmath>
 #include <cstddef>
 #include <cstdlib>
+#include <cstdint>
 #include <iostream>
 #include <limits>
 #include <new>
@@ -47,6 +49,7 @@ void test_defaults_bounds_and_owned_memory() {
     require(defaults.decay_seconds == 3.2F && defaults.pre_delay_ms == 32.0F &&
                 defaults.damping_hz == 9000.0F && defaults.low_cut_hz == 100.0F &&
                 defaults.mix == 0.25F && defaults.level_db == 0.0F &&
+                defaults.hall_size_percent == 100.0F &&
                 defaults.diffuse_percent == 72.0F &&
                 !defaults.global_mix_enabled && defaults.global_mix_offset == 0.0F &&
                 !defaults.ducking_enabled && defaults.ducking_threshold_db == -36.0F &&
@@ -55,8 +58,8 @@ void test_defaults_bounds_and_owned_memory() {
                 defaults.ducking_release_ms == 250.0F,
             "Hall reverb defaults changed unexpectedly");
     require(reverb.id() == "hall-reverb", "Hall reverb id changed unexpectedly");
-    require(reverb.memory_bytes() > sizeof(reverb) && reverb.memory_bytes() < 210000,
-            "stereo Hall reverb should stay fixed and below 210 kB at 48 kHz");
+    require(reverb.memory_bytes() > sizeof(reverb) && reverb.memory_bytes() < 280000,
+            "stereo Hall reverb should stay fixed and below 280 kB at 48 kHz");
 
     tabletfx::HallReverbParameters extreme;
     extreme.decay_seconds = 100.0F;
@@ -65,6 +68,7 @@ void test_defaults_bounds_and_owned_memory() {
     extreme.low_cut_hz = 100000.0F;
     extreme.mix = 3.0F;
     extreme.level_db = 50.0F;
+    extreme.hall_size_percent = 200.0F;
     extreme.diffuse_percent = 100.0F;
     extreme.global_mix_offset = 100.0F;
     extreme.ducking_enabled = true;
@@ -77,6 +81,7 @@ void test_defaults_bounds_and_owned_memory() {
     require(bounded.decay_seconds == 12.0F && bounded.pre_delay_ms == 120.0F &&
                 bounded.damping_hz == 18000.0F && bounded.low_cut_hz == 1500.0F &&
                 bounded.mix == 1.0F && bounded.level_db == 12.0F &&
+                bounded.hall_size_percent == 150.0F &&
                 bounded.diffuse_percent == 90.0F &&
                 bounded.global_mix_offset == 50.0F && bounded.ducking_enabled &&
                 bounded.ducking_threshold_db == 0.0F &&
@@ -85,6 +90,12 @@ void test_defaults_bounds_and_owned_memory() {
                 bounded.ducking_release_ms == 2000.0F,
             "Hall reverb controls were not clamped to documented safe ranges");
 
+    auto below_minimum = extreme;
+    below_minimum.hall_size_percent = -20.0F;
+    reverb.configure(below_minimum);
+    require(reverb.parameters().hall_size_percent == 50.0F,
+            "Hall Size below range must clamp to 50 percent");
+
     tabletfx::HallReverbParameters invalid;
     invalid.decay_seconds = std::numeric_limits<float>::quiet_NaN();
     invalid.pre_delay_ms = std::numeric_limits<float>::infinity();
@@ -92,6 +103,7 @@ void test_defaults_bounds_and_owned_memory() {
     invalid.low_cut_hz = std::numeric_limits<float>::quiet_NaN();
     invalid.mix = std::numeric_limits<float>::quiet_NaN();
     invalid.level_db = std::numeric_limits<float>::infinity();
+    invalid.hall_size_percent = std::numeric_limits<float>::quiet_NaN();
     invalid.diffuse_percent = std::numeric_limits<float>::quiet_NaN();
     invalid.ducking_threshold_db = std::numeric_limits<float>::quiet_NaN();
     invalid.ducking_amount_db = std::numeric_limits<float>::infinity();
@@ -103,6 +115,7 @@ void test_defaults_bounds_and_owned_memory() {
     require(safe.decay_seconds == 3.2F && safe.pre_delay_ms == 32.0F &&
                 safe.damping_hz == 9000.0F && safe.low_cut_hz == 100.0F &&
                 safe.mix == 0.25F && safe.level_db == 0.0F &&
+                safe.hall_size_percent == 100.0F &&
                 safe.diffuse_percent == 72.0F &&
                 safe.global_mix_offset == 0.0F &&
                 safe.ducking_threshold_db == -36.0F &&
@@ -110,6 +123,122 @@ void test_defaults_bounds_and_owned_memory() {
                 safe.ducking_attack_ms == 5.0F &&
                 safe.ducking_release_ms == 250.0F,
             "non-finite Hall reverb controls must fall back to defaults");
+}
+
+void test_default_matches_pre_size_legacy_reference() {
+    tabletfx::HallReverbParameters parameters;
+    parameters.pre_delay_ms = 0.0F;
+    parameters.mix = 0.73F;
+    parameters.decay_seconds = 2.4F;
+    tabletfx::HallReverb reverb(48000.0F, 1U, parameters);
+    std::vector<float> audio(24000U, 0.0F);
+    audio[0] = 0.8F;
+    for (std::size_t i = 101U; i < audio.size(); i += 173U) {
+        audio[i] = static_cast<float>(static_cast<int>(i % 19U) - 9) * 0.001F;
+    }
+    reverb.process(audio, 1U);
+    std::uint64_t hash = 1469598103934665603ULL;
+    for (const float sample : audio) {
+        hash ^= std::bit_cast<std::uint32_t>(sample);
+        hash *= 1099511628211ULL;
+    }
+    require(hash == 11343643918663910496ULL,
+            "default Hall Size must preserve the pre-size processor output bit-for-bit");
+}
+
+void test_hall_size_default_identity_and_bounded_reflection_timing() {
+    tabletfx::HallReverbParameters base_parameters;
+    base_parameters.pre_delay_ms = 0.0F;
+    base_parameters.mix = 1.0F;
+    base_parameters.decay_seconds = 2.4F;
+
+    auto explicit_default_parameters = base_parameters;
+    explicit_default_parameters.hall_size_percent = 100.0F;
+    auto small_parameters = base_parameters;
+    small_parameters.hall_size_percent = 50.0F;
+    auto large_parameters = base_parameters;
+    large_parameters.hall_size_percent = 150.0F;
+
+    tabletfx::HallReverb default_size(48000.0F, 1, base_parameters);
+    tabletfx::HallReverb explicit_default(48000.0F, 1,
+                                           explicit_default_parameters);
+    tabletfx::HallReverb small(48000.0F, 1, small_parameters);
+    tabletfx::HallReverb large(48000.0F, 1, large_parameters);
+
+    std::vector<float> source(12000U, 0.0F);
+    source[0] = 0.8F;
+    auto default_audio = source;
+    auto explicit_audio = source;
+    auto small_audio = source;
+    auto large_audio = source;
+    default_size.process(default_audio, 1U);
+    explicit_default.process(explicit_audio, 1U);
+    small.process(small_audio, 1U);
+    large.process(large_audio, 1U);
+
+    require(default_audio == explicit_audio,
+            "default Hall Size must match an explicit project size of 100 percent exactly");
+    const auto default_onset = first_nonzero(default_audio);
+    const auto small_onset = first_nonzero(small_audio);
+    const auto large_onset = first_nonzero(large_audio);
+    require(small_onset < default_onset && default_onset < large_onset,
+            "smaller/larger Hall Size must shorten/lengthen the first wet reflection");
+    require(energy(small_audio, 1U, 0U, small_audio.size()) > 0.0 &&
+                energy(large_audio, 1U, 0U, large_audio.size()) > 0.0,
+            "both bounded Hall Size endpoints must produce a finite wet response");
+    require(std::all_of(small_audio.begin(), small_audio.end(), [](float sample) {
+                return std::isfinite(sample);
+            }) &&
+                std::all_of(large_audio.begin(), large_audio.end(), [](float sample) {
+                    return std::isfinite(sample);
+                }),
+            "bounded Hall Size endpoints must remain finite");
+    require(small.memory_bytes() == default_size.memory_bytes() &&
+                large.memory_bytes() == default_size.memory_bytes(),
+            "Hall Size must use the same construction-time storage at every setting");
+
+    base_parameters.mix = 0.35F;
+    tabletfx::HallReverb dry_path(48000.0F, 1, base_parameters);
+    std::array<float, 1U> impulse{0.4F};
+    dry_path.process(impulse, 1U);
+    require(std::abs(impulse[0] - 0.4F * (1.0F - base_parameters.mix)) < 1.0e-6F,
+            "Hall Size must not add fixed dry-path latency");
+}
+
+void test_hall_size_smoothing_is_callback_partition_invariant() {
+    tabletfx::HallReverbParameters parameters;
+    parameters.pre_delay_ms = 0.0F;
+    parameters.spillover = true;
+    tabletfx::HallReverb contiguous(44100.0F, 2U, parameters);
+    tabletfx::HallReverb partitioned(44100.0F, 2U, parameters);
+    std::vector<float> source(12037U * 2U);
+    for (std::size_t frame = 0U; frame < source.size() / 2U; ++frame) {
+        const float sample = 0.3F * std::sin(0.023F * static_cast<float>(frame));
+        source[frame * 2U] = sample;
+        source[frame * 2U + 1U] = -0.6F * sample;
+    }
+    auto whole = source;
+    auto split = source;
+    contiguous.process(std::span<float>(whole.data(), 137U * 2U), 2U);
+    partitioned.process(std::span<float>(split.data(), 137U * 2U), 2U);
+    parameters.hall_size_percent = 150.0F;
+    contiguous.configure(parameters);
+    partitioned.configure(parameters);
+    contiguous.process(std::span<float>(whole.data() + 137U * 2U,
+                                        whole.size() - 137U * 2U), 2U);
+    constexpr std::array<std::size_t, 6U> block_sizes{1U, 17U, 3U, 64U, 11U, 29U};
+    std::size_t frame = 137U;
+    std::size_t block = 0U;
+    while (frame < split.size() / 2U) {
+        const std::size_t count = std::min(block_sizes[block % block_sizes.size()],
+                                           split.size() / 2U - frame);
+        partitioned.process(std::span<float>(split.data() + frame * 2U,
+                                             count * 2U), 2U);
+        frame += count;
+        ++block;
+    }
+    require(whole == split,
+            "Hall Size smoothing must not depend on callback partitioning");
 }
 
 void test_diffuse_default_and_range_change_only_wet_response() {
@@ -469,6 +598,7 @@ void test_stereo_isolation_reset_and_channel_guard() {
     tabletfx::HallReverbParameters parameters;
     parameters.pre_delay_ms = 0.0F;
     parameters.mix = 1.0F;
+    parameters.hall_size_percent = 150.0F;
     tabletfx::HallReverb reverb(48000.0F, 2, parameters);
     std::vector<float> stereo(8192 * 2, 0.0F);
     stereo[0] = 0.5F;
@@ -559,6 +689,9 @@ void test_process_does_not_allocate() {
     }
     const auto before = allocation_count.load(std::memory_order_relaxed);
     reverb.process(audio, 2);
+    parameters.hall_size_percent = 150.0F;
+    reverb.configure(parameters);
+    reverb.process(audio, 2);
     reverb.process_bypassed(audio, 2);
     const auto after = allocation_count.load(std::memory_order_relaxed);
     require(after == before, "Hall reverb processing allocated memory");
@@ -618,6 +751,9 @@ void operator delete[](void* memory, std::size_t) noexcept { std::free(memory); 
 int main() {
     try {
         test_defaults_bounds_and_owned_memory();
+        test_default_matches_pre_size_legacy_reference();
+        test_hall_size_default_identity_and_bounded_reflection_timing();
+        test_hall_size_smoothing_is_callback_partition_invariant();
         test_diffuse_default_and_range_change_only_wet_response();
         test_diffuse_smoothing_is_callback_partition_invariant();
         test_wet_ducking_reduces_reverb_and_recovers_after_phrases();

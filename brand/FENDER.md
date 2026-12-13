@@ -44,6 +44,29 @@ claim. Native, browser/WASM local-guitar Play, Windows live-host, and
 benchmark evidence is in `IMPLEMENTATION_CHECKLIST.md` and
 `LATENCY_AND_QUALITY.md`.
 
+### Large Hall Size — project-authored Hall Reverb control (2026-12-13)
+
+The same exact-model Model Guide v1.1.100 / Rev. A, printed p. 53, lists Hall
+Size for Large Hall and describes it as adjusting the size of hall reverb
+reflections. It publishes no numeric range/default, mapping, algorithm,
+topology, DSP cost, or latency. The current firmware-history page lists
+v1.8.87 dated 2026-11-23; its release entry does not identify a Hall Size
+change. This does not establish unchanged behavior or installed firmware, and
+current Guide H applicability remains unverified.
+
+TabletFX adds a project-authored 50–150% control to the existing Hall Reverb
+at Reverb picker ID 29 / display 30; 100% reproduces the pre-control output
+bit-for-bit. The implementation scales the existing comb and diffuser
+reflection times, adjusts comb feedback to preserve the selected decay, and
+ramps changes over 20 ms. Fixed buffers are allocated during construction for
+the maximum setting: 267,508 B native and 267,204 B active browser/WASM state
+at 48 kHz stereo. This adds 73,704 B native / 73,624 B browser state relative
+to the prior build, but no picker row, fixed dry-path latency, or process-time
+allocation. The control is role-inspired, not Fender settings, topology, DSP,
+or sound parity. Native, browser/WASM local-guitar Play, Windows-host,
+MinGW-build, and callback-budget evidence is recorded in
+`IMPLEMENTATION_CHECKLIST.md` and `LATENCY_AND_QUALITY.md`.
+
 ### Large Plate High/Low Tone shelves (REV-03, 2026-12-10)
 
 The exact-model [Model Guide v1.1.100 / Rev. A](https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf#page=56),

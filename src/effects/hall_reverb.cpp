@@ -15,6 +15,9 @@ constexpr float kStereoDelayOffsetMs = 0.61F;
 constexpr float kDiffuserCoefficient = 0.72F;
 constexpr float kDefaultDiffusePercent = 72.0F;
 constexpr float kMaximumDiffusePercent = 90.0F;
+constexpr float kDefaultHallSizePercent = 100.0F;
+constexpr float kMinimumHallSizePercent = 50.0F;
+constexpr float kMaximumHallSizePercent = 150.0F;
 constexpr float kParameterSmoothingMs = 20.0F;
 constexpr float kMaxInternalSample = 64.0F;
 constexpr float kPiTimesTwo = 6.28318530718F;
@@ -33,6 +36,21 @@ std::size_t wrap_subtract(std::size_t index, std::size_t amount,
                           std::size_t capacity) noexcept {
     amount %= capacity;
     return index >= amount ? index - amount : capacity - (amount - index);
+}
+
+float read_scaled_delay(const std::vector<float>& storage, std::size_t offset,
+                        std::size_t index, std::size_t capacity,
+                        float delay_samples) noexcept {
+    const float bounded_delay = std::clamp(
+        delay_samples, 1.0F, static_cast<float>(capacity - 2));
+    const auto whole = static_cast<std::size_t>(bounded_delay);
+    const float fraction = bounded_delay - static_cast<float>(whole);
+    const std::size_t newer = wrap_subtract(index, whole, capacity);
+    const float newer_sample = storage[offset + newer];
+    if (fraction == 0.0F) return newer_sample;
+    const std::size_t older = wrap_subtract(index, whole + 1, capacity);
+    return newer_sample * (1.0F - fraction) +
+           storage[offset + older] * fraction;
 }
 
 } // namespace
@@ -56,13 +74,17 @@ HallReverb::HallReverb(float sample_rate, std::uint16_t channels,
         for (std::size_t index = 0; index < kHallCombMs.size(); ++index) {
             auto& line = combs_[static_cast<std::size_t>(channel) * kHallCombMs.size() + index];
             line.offset = storage_samples;
-            line.length = samples_for_ms(sample_rate_, kHallCombMs[index] + stereo_offset);
+            line.nominal_length =
+                samples_for_ms(sample_rate_, kHallCombMs[index] + stereo_offset);
+            line.length = (line.nominal_length * 3U + 1U) / 2U + 2U;
             storage_samples += line.length;
         }
         for (std::size_t index = 0; index < kHallDiffuserMs.size(); ++index) {
             auto& line = diffusers_[static_cast<std::size_t>(channel) * kHallDiffuserMs.size() + index];
             line.offset = storage_samples;
-            line.length = samples_for_ms(sample_rate_, kHallDiffuserMs[index] + stereo_offset);
+            line.nominal_length =
+                samples_for_ms(sample_rate_, kHallDiffuserMs[index] + stereo_offset);
+            line.length = (line.nominal_length * 3U + 1U) / 2U + 2U;
             storage_samples += line.length;
         }
     }
@@ -74,6 +96,7 @@ HallReverb::HallReverb(float sample_rate, std::uint16_t channels,
     highcut_alpha_ = target_highcut_alpha_;
     predelay_samples_ = target_predelay_samples_;
     mix_ = target_mix_;
+    hall_size_scale_ = target_hall_size_scale_;
     diffuser_coefficient_ = target_diffuser_coefficient_;
     level_ = target_level_;
     for (auto& line : combs_) {
@@ -100,6 +123,9 @@ void HallReverb::configure(HallReverbParameters parameters) noexcept {
         std::min(18000.0F, sample_rate_ * 0.45F));
     parameters.mix = std::clamp(finite_or(parameters.mix, 0.25F), 0.0F, 1.0F);
     parameters.level_db = std::clamp(finite_or(parameters.level_db, 0.0F), -24.0F, 12.0F);
+    parameters.hall_size_percent = std::clamp(
+        finite_or(parameters.hall_size_percent, kDefaultHallSizePercent),
+        kMinimumHallSizePercent, kMaximumHallSizePercent);
     parameters.diffuse_percent = std::clamp(
         finite_or(parameters.diffuse_percent, kDefaultDiffusePercent),
         0.0F, kMaximumDiffusePercent);
@@ -126,6 +152,7 @@ void HallReverb::update_targets() noexcept {
         std::exp(-kPiTimesTwo * parameters_.damping_hz / sample_rate_);
     target_predelay_samples_ = parameters_.pre_delay_ms * sample_rate_ / 1000.0F;
     target_mix_ = parameters_.mix;
+    target_hall_size_scale_ = parameters_.hall_size_percent * 0.01F;
     target_diffuser_coefficient_ = parameters_.diffuse_percent * 0.01F;
     if (parameters_.diffuse_percent == kDefaultDiffusePercent) {
         target_diffuser_coefficient_ = kDiffuserCoefficient;
@@ -145,7 +172,9 @@ void HallReverb::update_targets() noexcept {
     for (std::uint16_t channel = 0; channel < channels_; ++channel) {
         for (std::size_t index = 0; index < kHallCombMs.size(); ++index) {
             auto& line = combs_[static_cast<std::size_t>(channel) * kHallCombMs.size() + index];
-            const float delay_seconds = static_cast<float>(line.length) / sample_rate_;
+            const float delay_seconds =
+                static_cast<float>(line.nominal_length) * target_hall_size_scale_ /
+                sample_rate_;
             line.feedback_target = std::min(
                 0.995F, std::pow(10.0F, -3.0F * delay_seconds / target_decay_seconds_));
         }
@@ -161,6 +190,7 @@ void HallReverb::update_targets() noexcept {
     highcut_step_ = (target_highcut_alpha_ - highcut_alpha_) / ramp;
     predelay_step_ = (target_predelay_samples_ - predelay_samples_) / ramp;
     mix_step_ = (target_mix_ - mix_) / ramp;
+    hall_size_scale_step_ = (target_hall_size_scale_ - hall_size_scale_) / ramp;
     diffuser_coefficient_step_ =
         (target_diffuser_coefficient_ - diffuser_coefficient_) / ramp;
     level_step_ = (target_level_ - level_) / ramp;
@@ -175,6 +205,7 @@ void HallReverb::advance_parameters() noexcept {
     highcut_alpha_ += highcut_step_;
     predelay_samples_ += predelay_step_;
     mix_ += mix_step_;
+    hall_size_scale_ += hall_size_scale_step_;
     diffuser_coefficient_ += diffuser_coefficient_step_;
     level_ += level_step_;
     for (auto& line : combs_) line.feedback += line.feedback_step;
@@ -184,6 +215,7 @@ void HallReverb::advance_parameters() noexcept {
         highcut_alpha_ = target_highcut_alpha_;
         predelay_samples_ = target_predelay_samples_;
         mix_ = target_mix_;
+        hall_size_scale_ = target_hall_size_scale_;
         diffuser_coefficient_ = target_diffuser_coefficient_;
         level_ = target_level_;
         for (auto& line : combs_) line.feedback = line.feedback_target;
@@ -206,8 +238,11 @@ float HallReverb::read_predelay(std::uint16_t channel, float input) noexcept {
     return result;
 }
 
-float HallReverb::process_comb(DelayLine& line, float input) noexcept {
-    const float delayed = storage_[line.offset + line.index];
+float HallReverb::process_comb(DelayLine& line, float input,
+                               float size_scale) noexcept {
+    const float delay_samples = static_cast<float>(line.nominal_length) * size_scale;
+    const float delayed = read_scaled_delay(storage_, line.offset, line.index,
+                                            line.length, delay_samples);
     line.damping_state = highcut_alpha_ * line.damping_state +
                          (1.0F - highcut_alpha_) * delayed;
     float write = input + line.feedback * line.damping_state;
@@ -218,8 +253,11 @@ float HallReverb::process_comb(DelayLine& line, float input) noexcept {
     return delayed;
 }
 
-float HallReverb::process_diffuser(DelayLine& line, float input) noexcept {
-    const float delayed = storage_[line.offset + line.index];
+float HallReverb::process_diffuser(DelayLine& line, float input,
+                                   float size_scale) noexcept {
+    const float delay_samples = static_cast<float>(line.nominal_length) * size_scale;
+    const float delayed = read_scaled_delay(storage_, line.offset, line.index,
+                                            line.length, delay_samples);
     const float output = delayed - diffuser_coefficient_ * input;
     float write = input + diffuser_coefficient_ * output;
     if (!std::isfinite(write)) write = 0.0F;
@@ -292,13 +330,16 @@ void HallReverb::process_internal(std::span<float> interleaved,
             float wet = 0.0F;
             const std::size_t comb_offset = static_cast<std::size_t>(channel) * kHallCombMs.size();
             for (std::size_t index = 0; index < kHallCombMs.size(); ++index) {
-                wet += process_comb(combs_[comb_offset + index], input);
+                wet += process_comb(combs_[comb_offset + index], input,
+                                    hall_size_scale_);
             }
             wet /= static_cast<float>(kHallCombMs.size());
             const std::size_t diffuser_offset =
                 static_cast<std::size_t>(channel) * kHallDiffuserMs.size();
-            wet = process_diffuser(diffusers_[diffuser_offset], wet);
-            wet = process_diffuser(diffusers_[diffuser_offset + 1], wet);
+            wet = process_diffuser(diffusers_[diffuser_offset], wet,
+                                   hall_size_scale_);
+            wet = process_diffuser(diffusers_[diffuser_offset + 1], wet,
+                                   hall_size_scale_);
             wet *= wet_duck_gain;
 
             const float output = bypassed ? passthrough + wet * mix_ * level_
@@ -325,6 +366,7 @@ void HallReverb::reset() noexcept {
     highcut_alpha_ = target_highcut_alpha_;
     predelay_samples_ = target_predelay_samples_;
     mix_ = target_mix_;
+    hall_size_scale_ = target_hall_size_scale_;
     diffuser_coefficient_ = target_diffuser_coefficient_;
     level_ = target_level_;
     parameter_ramp_remaining_ = 0;

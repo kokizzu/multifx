@@ -30,6 +30,9 @@ struct HallReverbParameters {
     // Project-authored control for the existing two allpass diffuser stages.
     // 72% maps to the prior fixed 0.72 coefficient; this is not a Fender range.
     float diffuse_percent = 72.0F;
+    // Project-authored control for scaling the Hall reflection times. This is
+    // not a published Fender parameter range or calibrated sound match.
+    float hall_size_percent = 100.0F;
 };
 
 // Project-authored, algorithmic Hall reverb. The dry path has no added
@@ -53,6 +56,8 @@ public:
 private:
     struct DelayLine {
         std::size_t offset = 0;
+        std::size_t nominal_length = 1;
+        // Fixed ring capacity sized for the full supported Hall Size range.
         std::size_t length = 1;
         std::size_t index = 0;
         float damping_state = 0.0F;
@@ -65,8 +70,10 @@ private:
     void advance_parameters() noexcept;
     void process_internal(std::span<float> interleaved, bool bypassed) noexcept;
     [[nodiscard]] float read_predelay(std::uint16_t channel, float input) noexcept;
-    [[nodiscard]] float process_comb(DelayLine& line, float input) noexcept;
-    [[nodiscard]] float process_diffuser(DelayLine& line, float input) noexcept;
+    [[nodiscard]] float process_comb(DelayLine& line, float input,
+                                     float size_scale) noexcept;
+    [[nodiscard]] float process_diffuser(DelayLine& line, float input,
+                                        float size_scale) noexcept;
 
     float sample_rate_;
     std::uint16_t channels_;
@@ -80,6 +87,8 @@ private:
     float target_predelay_samples_ = 0.0F;
     float mix_ = 0.25F;
     float target_mix_ = 0.25F;
+    float hall_size_scale_ = 1.0F;
+    float target_hall_size_scale_ = 1.0F;
     float diffuser_coefficient_ = 0.72F;
     float target_diffuser_coefficient_ = 0.72F;
     float level_ = 1.0F;
@@ -93,6 +102,7 @@ private:
     float highcut_step_ = 0.0F;
     float predelay_step_ = 0.0F;
     float mix_step_ = 0.0F;
+    float hall_size_scale_step_ = 0.0F;
     float diffuser_coefficient_step_ = 0.0F;
     float level_step_ = 0.0F;
     std::size_t parameter_ramp_remaining_ = 0;

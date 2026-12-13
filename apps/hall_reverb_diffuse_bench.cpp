@@ -29,6 +29,7 @@ std::atomic<std::size_t> process_allocations{0U};
 struct Profile {
     std::string_view name;
     float diffuse_percent;
+    float hall_size_percent;
 };
 
 double percentile(const std::vector<double>& sorted, double fraction) {
@@ -56,6 +57,7 @@ bool run_profile(const Profile& profile,
                  const std::array<float, kBlockSamples>& source) {
     tabletfx::HallReverbParameters parameters;
     parameters.diffuse_percent = profile.diffuse_percent;
+    parameters.hall_size_percent = profile.hall_size_percent;
     tabletfx::HallReverb effect(kSampleRate, kChannels, parameters);
     std::array<float, kBlockSamples> block{};
     std::vector<double> durations_us;
@@ -103,6 +105,7 @@ bool run_profile(const Profile& profile,
 
     std::cout << "profile=" << profile.name
               << " diffuse_percent=" << profile.diffuse_percent
+              << " hall_size_percent=" << profile.hall_size_percent
               << " sample_rate_hz=" << static_cast<unsigned>(kSampleRate)
               << " block_frames=" << kBlockFrames
               << " channels=" << kChannels
@@ -156,14 +159,18 @@ void operator delete(void* memory, std::size_t) noexcept { std::free(memory); }
 void operator delete[](void* memory, std::size_t) noexcept { std::free(memory); }
 
 int main() {
-    std::cout << "Project-authored Hall Reverb Diffuse measurement; 48 kHz stereo, "
+    std::cout << "Project-authored Hall Reverb Diffuse/Size measurement; 48 kHz stereo, "
                  "128-frame callbacks (2.667 ms deadline), "
               << kWarmupCallbacks << " warm-up and " << kMeasuredCallbacks
               << " measured callbacks per profile. Timings are Linux processor-call "
                  "measurements, not Windows device or Fender DSP measurements.\n";
     const auto source = guitar_input();
-    constexpr std::array<Profile, 3U> profiles{{
-        {"default", 72.0F}, {"minimum", 0.0F}, {"maximum", 90.0F},
+    constexpr std::array<Profile, 5U> profiles{{
+        {"default", 72.0F, 100.0F},
+        {"size-minimum", 72.0F, 50.0F},
+        {"size-maximum", 72.0F, 150.0F},
+        {"diffuse-minimum", 0.0F, 100.0F},
+        {"diffuse-maximum", 90.0F, 100.0F},
     }};
     bool okay = true;
     for (const auto& profile : profiles) {

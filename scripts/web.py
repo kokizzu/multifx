@@ -2467,7 +2467,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             print("Focused project Feedback Reverb browser/WASM local-guitar Play and reset smoke passed.")
             print(json.dumps(report, indent=2))
         elif hall_reverb_ducking_only:
-            print("Focused Hall Reverb wet-ducking browser/WASM local-guitar Play, control serialization, and tail smoke passed.")
+            print("Focused Hall Reverb Size, wet-ducking, browser/WASM local-guitar Play, control serialization, and tail smoke passed.")
             print(json.dumps(report, indent=2))
         elif room_reverb_tail_modes_only:
             print("Focused Room Reverb Off/Hold/Stack/Gated browser/WASM local-guitar Play checks passed.")

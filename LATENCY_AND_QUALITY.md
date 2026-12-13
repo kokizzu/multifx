@@ -4486,6 +4486,22 @@ The project-authored 0–90% Diffuse setting changes the coefficient of the Hall
 
 The three-run median default p50/p95/p99/p99.9/max is 0.197/0.323/0.386/0.621/5.993% of the callback deadline. Maximum call time varied substantially between runs, showing host scheduling sensitivity; no profile missed a callback deadline. Current native effect state is 193,820 B, a +16 B object increase over the immediately preceding Hall build. The browser reports 193,580 B active WASM Hall state; there is no additional diffuser delay line or fixed-latency buffer. These measurements do not predict full-chain CPU use, Windows/Android/Linux device timing, or Fender DSP load.
 
+## Fender Tone Master Pro Large Hall Size — CPU and memory (2026-12-13)
+
+Hall Size is project-authored 50–150%, default 100%, and scales the existing comb/diffuser reflection times. Comb feedback is retargeted to preserve the selected decay; parameter changes use the existing 20 ms ramp. Fixed rings are allocated during construction for 150% capacity. At 48 kHz stereo the effect owns 267,508 B native (+73,704 B from the preceding 193,804 B build) and the active browser/WASM effect reports 267,204 B (+73,624 B from 193,580 B). This adds no fixed dry-path latency, picker row, or `process()` allocation. No Fender DSP or settings are inferred.
+
+`make -s bench-hall-reverb-size` measures the isolated native processor on an AMD Ryzen 9 5950X Release build with 48 kHz stereo, 128-frame callbacks (2.666667 ms deadline), 2,000 warm-up and 20,000 measured callbacks per profile. One run began under heavy host load (1/5/15-minute load averages 25.52/24.65/20.41); use it as an observed stress sample, not a stable size-delta comparison. All five profiles produced finite output, zero counted process allocations, and zero deadline misses.
+
+| Profile | State | p50 | p95 | p99 | p99.9 | Max | Misses / allocations |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Hall Size 100% / Diffuse 72% | 267,508 B | 0.402% | 0.974% | 1.905% | 2.432% | 8.434% | 0 / 0 |
+| Hall Size 50% / Diffuse 72% | 267,508 B | 0.442% | 0.939% | 1.821% | 2.322% | 7.955% | 0 / 0 |
+| Hall Size 150% / Diffuse 72% | 267,508 B | 0.443% | 0.747% | 0.850% | 1.335% | 3.957% | 0 / 0 |
+| Hall Size 100% / Diffuse 0% | 267,508 B | 0.401% | 0.718% | 0.894% | 1.330% | 4.034% | 0 / 0 |
+| Hall Size 100% / Diffuse 90% | 267,508 B | 0.405% | 0.743% | 1.017% | 1.536% | 4.829% | 0 / 0 |
+
+The benchmark covers the complete Hall processor, not an incremental processor stage: the feature changes an existing Hall block. Current callback use stays below 1% p95 and below 2.5% p99.9 in this run. The irregular max-call values and active unrelated workloads show host scheduling sensitivity; the 50/100/150% p95 ordering does not establish a reliable incremental DSP cost. These CPU shares are not Fender measurements or target-device guarantees.
+
 ## XRecer XR1 Wow Flutter Windows WASAPI route — CPU and memory (2026-12-11)
 
 This change exposes the existing project-authored Wow Flutter ID 150 in the Windows live host; it does not change its algorithm, picker entry, defaults, or browser/WASM path. The exact-model XR1 User Manual V1.1.0 lists Wow Flutter under Modulation but publishes no model-specific controls, bounds, defaults, topology, DSP use, or latency. Host flags reuse the existing project ranges and defaults and must be selected with `--effect xr1-wow-flutter`; they do not establish XR1 settings or sound parity. The wet tap remains centered at 2 ms with up to ±1.5 ms variation, while the dry path has zero fixed added frames.

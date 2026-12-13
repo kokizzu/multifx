@@ -164,6 +164,16 @@ plan-fender-hall-diffuse-checkpoint:
 apply-fender-hall-diffuse-checkpoint:
 	$(PYTHON) scripts/record_fender_hall_diffuse_checkpoint.py apply
 
+.PHONY: plan-fender-hall-size-checkpoint apply-fender-hall-size-checkpoint verify-fender-hall-size-checkpoint
+plan-fender-hall-size-checkpoint:
+	$(PYTHON) scripts/record_fender_hall_size_checkpoint.py plan
+
+apply-fender-hall-size-checkpoint:
+	$(PYTHON) scripts/record_fender_hall_size_checkpoint.py apply
+
+verify-fender-hall-size-checkpoint:
+	$(PYTHON) scripts/record_fender_hall_size_checkpoint.py verify
+
 .PHONY: plan-fractal-plex-delay-lfo-checkpoint apply-fractal-plex-delay-lfo-checkpoint
 plan-fractal-plex-delay-lfo-checkpoint:
 	$(PYTHON) scripts/record_fractal_plex_delay_lfo_checkpoint.py plan

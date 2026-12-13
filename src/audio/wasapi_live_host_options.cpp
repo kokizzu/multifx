@@ -962,6 +962,21 @@ bool parse_wasapi_live_host_options(
             hall_reverb_option_seen = true;
             continue;
         }
+        if (option == "--hall-reverb-size-percent") {
+            if (argument >= arguments.size()) {
+                error = "--hall-reverb-size-percent requires a value in 50..150";
+                return false;
+            }
+            float value = 0.0F;
+            if (!parse_float(arguments[argument++], value) ||
+                value < 50.0F || value > 150.0F) {
+                error = "--hall-reverb-size-percent must be in 50..150";
+                return false;
+            }
+            parsed.hall_reverb.hall_size_percent = value;
+            hall_reverb_option_seen = true;
+            continue;
+        }
         if (option == "--spring-reverb-wet-tone-db") {
             if (argument >= arguments.size()) {
                 error = "--spring-reverb-wet-tone-db requires a value in -12..12 dB";
