@@ -27,6 +27,19 @@ apply-stadium-tap-phaser-checkpoint:
 verify-stadium-tap-phaser-checkpoint:
 	$(PYTHON) scripts/record_stadium_tap_phaser_checkpoint.py verify
 
+.PHONY: plan-stadium-source-audit-checkpoint apply-stadium-source-audit-checkpoint verify-stadium-source-audit-checkpoint test-stadium-source-audit-checkpoint
+plan-stadium-source-audit-checkpoint:
+	$(PYTHON) scripts/record_stadium_source_audit_checkpoint.py plan
+
+apply-stadium-source-audit-checkpoint:
+	$(PYTHON) scripts/record_stadium_source_audit_checkpoint.py apply
+
+verify-stadium-source-audit-checkpoint:
+	$(PYTHON) scripts/record_stadium_source_audit_checkpoint.py verify
+
+test-stadium-source-audit-checkpoint:
+	$(PYTHON) scripts/test_stadium_source_audit_checkpoint.py
+
 .PHONY: plan-prime-looper-speed-quantization apply-prime-looper-speed-quantization
 .PHONY: plan-prime-looper-speed-quantization-ledger apply-prime-looper-speed-quantization-ledger
 plan-prime-looper-speed-quantization:

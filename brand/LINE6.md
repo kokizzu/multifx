@@ -375,6 +375,58 @@ TabletFX has a separate project-authored four-oscillator Synth source; Line 6
 does not publish that model's parameter table, oscillator behavior, ranges,
 DSP cost, or latency. Do not treat it as a guitar tracker or MIDI input.
 
+### Stadium synth, reverb, and looper source recheck — 2026-12-13
+
+The live [Effects manual](https://manuals.line6.com/en/helix-stadium/live/effect-blocks)
+selector offers v1.4 Rev D, v1.3 Rev B, and v1.2. It says that documenting the
+individual parameters for all effect models would take numerous pages, gives
+common parameter roles, and directs users to inspect parameter descriptions in
+Home > Edit. Those shared roles do not identify a control's presence or numeric
+settings on a specific model. The release-notes page separately lists Stadium
+hardware v1.4.2 (2026-10-27), hardware v1.4.1 (2026-10-20), and Native v1.4.1
+(2026-10-29); none establishes firmware installed on a particular unit.
+
+The [model catalogue](https://line6.com/helix-stadium-models/) lists `3 OSC
+Synth` as Stereo, a Line 6 Original first appearing in v1.0. It separately lists
+`3 Note Generator` and `4 OSC Generator` as Mono/Stereo models and explicitly
+marks only those two generators as producing sound without an instrument input
+and defaulting off. The August 17, 2026 [Line 6 drone tutorial](https://blog.line6.com/2026/08/17/perfect-practice-with-helix-stadium-part-2-creating-drones-and-harmony-beds/)
+demonstrates Input None, oscillator shape, per-voice note/octave/level, and
+snapshot assignments for `3 Note Generator`; it is an example workflow, not a
+full parameter table for that generator or `3 OSC Synth`.
+
+The [v1.4 release notes](https://kb.line6.com/helix-stadium-1-4-release-notes)
+name `3 OSC Synth`'s `FltPreset` parameter in a bug note: it could become locked
+to value 4. This establishes a parameter name and an observed failure value
+only. The source does not define its meaning, choices, valid range, default,
+input-note tracking, polyphony, DSP cost, or latency. Do not infer these from
+the model name, the two generators, or other Helix synths. No additional
+Stadium synth processor or picker entry is justified by the checked evidence.
+
+For Reverb, the live Effects manual gives shared roles such as Speed/Rate,
+Decay, Predelay, Mix, Level, cuts, and Trails; it does not supply per-model
+control tables, numeric settings, full algorithm descriptions, DSP use, or
+latency for the named Stadium reverbs. Existing TabletFX mappings remain
+project-authored control-role coverage, not Stadium settings or parity.
+
+The live [Looper manual](https://manuals.line6.com/en/helix-stadium/live/looper-block)
+documents Deluxe, 1 Switch, and Shuffling Loopers in mono/stereo and one Looper
+block per preset. At full speed Deluxe and 1 Switch allow 120 seconds mono or
+60 seconds stereo; Shuffling allows 60 seconds mono or 30 seconds stereo.
+Deluxe and 1 Switch double those durations at half speed; Shuffling has no
+half-speed mode. Loops are cleared at power-off and persist across presets only
+when the next preset uses the same Looper type, mono/stereo mode, and path. The
+manual lists Playback, Overdub, Low Cut, and High Cut for Deluxe/1 Switch, and
+the additional Shuffling sequence/slice controls; many numeric bounds and
+defaults remain unspecified. The model catalogue says Looper models function
+only on Helix Stadium Family devices, so Native alone cannot verify their
+physical behavior. Existing project comparison and checklist entries retain
+these control names, capacity limits, and project-specific choices.
+
+This recheck found no new source-backed processor change. Exact `3 OSC Synth`
+controls and behavior, device firmware, Stadium hardware playback, and human
+listening remain unverified.
+
 ### Seven-band Parametric EQ — source rechecked 2026-12-10
 
 The [Stadium model catalogue](https://line6.com/helix-stadium-models/)
