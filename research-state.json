@@ -4,36 +4,34 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "2fc16919200e3499f2c8d659c812e7c561b569eb",
+  "previous_checkpoint_commit": "f5b28a79847e22aaa149112c878868ed31e52efa",
   "latest_audit": {
-    "name": "Fender Tone Master Pro — continuous polyphonic Pedal Shifter",
+    "name": "Fractal FM9-family Sweep Delay — November 2026 source revision audit",
     "date": "2026-12-13",
-    "device": "Fender Tone Master Pro; exact Model Guide v1.1.100 / Rev. A, printed p. 68; installed hardware firmware is unknown.",
-    "feature": "Qualify continuous polyphonic pitch position on the existing Pitch index 22 shifter and expose that processor through the Windows WASAPI live host.",
-    "category": "Pitch / expression",
-    "picker_index": 22,
-    "display_number": null,
-    "documented_controls": "The Model Guide says PITCH selects one of 10 intervals at maximum POSITION, with unison at minimum and the selected interval at maximum. The guide does not publish interval names, numeric bounds/defaults, or the sweep curve.",
-    "project_controls": "TabletFX reuses its existing wet-only polyphonic STFT shifter with a project-authored continuous target range and 0–100% position. Browser uses the software slider; the Windows live host accepts target, position, Mix, and Level options and moves position with Left/Right keys. No external expression/MIDI input is connected.",
-    "implementation_commit": "2fc16919200e3499f2c8d659c812e7c561b569eb",
-    "status": "Implementation and documentation commit 2fc16919200e3499f2c8d659c812e7c561b569eb is verified on upstream origin/main. Focused native, HeadlessChrome local-guitar Play/capture, Windows processor, and MinGW cross-build checks pass; CPU, memory, latency, and remaining device limits are recorded in the repository documentation.",
+    "device": "Fractal FM9 Mark II Turbo comparison candidate; the November 2026 guide cover names FM9, but the FM9 Downloads page's linked-guide scope text omits FM9. Installed firmware is unknown.",
+    "feature": "Refresh exact-model Sweep Delay source evidence against the current official November 2026 Blocks Guide; correct stale revision wording without changing project DSP or picker membership.",
+    "category": "Delay source audit",
+    "picker_index": 42,
+    "documented_controls": "Printed p. 34 / PDF p. 35 describes Stereo Delay plus an LFO-driven stereo filter after the delay outputs. It lists Start Freq, Stop Freq, Resonance, Filter Type (LOWPASS/BANDPASS/HIGHPASS; BANDPASS default), Sweep Type, Sweep Rate, Sweep Tempo, and Sweep Phase. Sweep-specific bounds/defaults and block-specific Sweep Type choices are not published.",
+    "project_controls": "Existing project-authored Sweep Delay ID 42 remains unchanged. Its ranges, defaults, LFO timing, filter coefficients, and DSP are documented as project choices, not Fractal settings or parity.",
+    "status": "The source revision and scope wording are reconciled in the canonical Fractal record, flagship comparison, research summary, implementation checklist, and effects matrix. No code, picker, or inventory change was justified; the redundant untracked C++ draft remains preserved and untouched.",
     "verification": {
-      "native": "make -s test-fender-pedal-shifter and make -s test-windows-poly-pitch-shifter pass. The 48,000-frame Guitar-TECHS DI test exercises a continuous 0–100% position sweep and reports zero RMS reference error, zero callback allocations, and 5.333 ms algorithm latency.",
-      "browser": "make -s -o web-build web-test-fender-pedal-shifter passes on HeadlessChrome 151 at 48 kHz stereo with the local Guitar-TECHS DI. Heel, midpoint, toe, continuous sweep, and 50% wet/dry Mix are checked; midpoint Mix RMS error after the 4,096-frame startup window is 7.5319e-10.",
-      "windows": "make -s windows-cross-build compiles the MinGW Windows host and processor test executable. The focused portable processor test is Linux-hosted and does not verify a physical WASAPI endpoint.",
-      "resources": "Ryzen 9 5950X, GCC 13.3.0 Release, 48 kHz stereo / 128 frames: 5,120 individually timed processor callbacks measured p50/p95/p99/p99.9/max at 18.886/24.463/27.261/35.047/92.497% of the 2.667 ms budget, with 0/5,120 deadline misses and zero allocations. The effect owns 496,104 B; the WASAPI processor object is 9,576 B. This is a Linux processor-call measurement, not Windows device timing."
+      "sources": "Verified the official November 2026 guide cover, printed p. 34 / PDF p. 35 control text, current FM9 Downloads wording and v12.0 listing, and exact Mark II Turbo product page on 2026-12-13.",
+      "documentation": "make -s test-docs passes 328 source requirements and 353 tracked rows. make -s research-verify passes 231 completed checkpoints and 19 queued items. jq empty research-state.json and git diff --check pass.",
+      "draft_review": "Read-only review confirms the untracked C++ Sweep Delay draft is a duplicate, unintegrated processor with different project settings. It remains untouched; the integrated Goose ID 42 is the published implementation."
     },
     "source_urls": [
-      "https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf",
-      "https://github.com/kokizzu/multifx/blob/main/IMPLEMENTATION_CHECKLIST.md",
-      "https://github.com/kokizzu/multifx/blob/main/LATENCY_AND_QUALITY.md"
+      "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=35",
+      "https://www.fractalaudio.com/fm9-downloads/",
+      "https://shop.fractalaudio.com/products/fm9-mark-ii-turbo-amp-modeler-multi-fx-floor-unit",
+      "https://github.com/kokizzu/multifx/blob/main/FLAGSHIP_EFFECT_COMPARISON.md",
+      "https://github.com/kokizzu/multifx/blob/main/IMPLEMENTATION_CHECKLIST.md"
     ],
     "remaining": [
-      "Human listening and physical guitar tests remain manual.",
-      "Windows WASAPI device playback, external expression/MIDI input, and sustained Android/Linux/Windows device timing are not verified by the portable processor tests or MinGW compilation.",
-      "No Fender interval-list, numeric parameter, DSP, or sound parity is claimed."
+      "Resolve the guide-cover versus FM9 Downloads guide-scope wording if Fractal publishes clarification.",
+      "Confirm exact FM9 Mark II Turbo applicability and installed firmware; human listening, physical Windows endpoint playback, and sustained Android/Linux/Windows timing remain manual."
     ],
-    "qualification": "This is project-authored polyphonic transposition using an existing shifter; the Windows position control is keyboard-operated until a separate physical expression/MIDI route is implemented. The processor test runs on Linux and does not represent WASAPI scheduler or endpoint latency."
+    "qualification": "The November 2026 guide cover includes FM9, but its official FM9 Downloads description says the linked guide covers Axe-Fx III/FM3. The same page lists firmware v12.0 for FM9 Original/Turbo and does not separately name Mark II Turbo. Do not claim exact product/firmware applicability, undocumented ranges/defaults, DSP, settings, or sound parity."
   },
   "continuation_cursor": {
     "task": "Flagship effects implementation and capability audit",
@@ -42,6 +40,56 @@
     "qualification": "Prime-inspired project Block Mix is implemented and automated-tested across native, browser/WASM, and Windows host paths; official Prime values and hardware behavior remain unknown. Continue selecting source-supported independent work and preserve all separate research cursors and the 19-item queue."
   },
   "completed_checkpoints": [
+    {
+      "name": "Fractal FM9-family Sweep Delay — November 2026 source revision audit",
+      "date": "2026-12-13",
+      "device": "Fractal FM9 Mark II Turbo comparison candidate; guide cover and FM9 Downloads page differ in stated product scope; installed firmware is unknown.",
+      "feature": "Refresh exact-model Sweep Delay evidence against the current official Blocks Guide and reconcile stale June 2023 citation wording; no DSP or picker change.",
+      "category": "Delay source audit",
+      "picker_index": 42,
+      "documented_controls": "The November 2026 guide, printed p. 34 / PDF p. 35, documents Stereo Delay plus an LFO-driven stereo filter after delay outputs and lists Start Freq, Stop Freq, Resonance, Filter Type (LOWPASS/BANDPASS/HIGHPASS; BANDPASS default), Sweep Type, Sweep Rate, Sweep Tempo, and Sweep Phase. It does not state sweep-specific numeric bounds/defaults or the block-specific Sweep Type choices.",
+      "project_controls": "Project-authored Sweep Delay ID 42 and its existing controls, default, Goose implementation, and measurements are unchanged. No Fractal algorithm, settings, DSP, or sound parity is claimed.",
+      "status": "The current source revision and conflicting scope wording are recorded in the Fractal brand record, flagship comparison, research summary, implementation checklist, and effects matrix. No processor, picker membership, or inventory change was warranted. The redundant untracked C++ draft remains untouched.",
+      "verification": {
+        "sources": "Verified the official guide cover, Sweep Delay page, FM9 Downloads guide description and v12.0 listing, and Mark II Turbo product page on 2026-12-13.",
+        "documentation": "make -s test-docs passes 328 source requirements and 353 tracked rows. make -s research-verify passes 231 completed checkpoints and 19 queued items. jq empty research-state.json and git diff --check pass.",
+        "implementation": "No DSP code changed; native/browser/Windows performance tests were not rerun for this documentation-only source correction."
+      },
+      "official_sources": [
+        {
+          "title": "Fractal Audio Blocks Guide",
+          "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=35",
+          "revision": "November 2026 cover; Sweep Delay printed p. 34 / PDF p. 35; cover names FM9."
+        },
+        {
+          "title": "FM9 Downloads",
+          "url": "https://www.fractalaudio.com/fm9-downloads/",
+          "revision": "Checked 2026-12-13; page describes linked guide as covering Axe-Fx III/FM3 and lists firmware v12.0 for FM9 Original/Turbo only."
+        },
+        {
+          "title": "FM9 Mark II Turbo product page",
+          "url": "https://shop.fractalaudio.com/products/fm9-mark-ii-turbo-amp-modeler-multi-fx-floor-unit",
+          "revision": "Exact comparison candidate; does not establish the guide applicability or installed firmware."
+        }
+      ],
+      "official_source": {
+        "urls": [
+          "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=35",
+          "https://www.fractalaudio.com/fm9-downloads/",
+          "https://shop.fractalaudio.com/products/fm9-mark-ii-turbo-amp-modeler-multi-fx-floor-unit"
+        ]
+      },
+      "source_urls": [
+        "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=35",
+        "https://www.fractalaudio.com/fm9-downloads/",
+        "https://shop.fractalaudio.com/products/fm9-mark-ii-turbo-amp-modeler-multi-fx-floor-unit"
+      ],
+      "remaining": [
+        "Clarification of the guide-cover versus FM9 Downloads scope wording is unavailable.",
+        "Exact Mark II Turbo applicability, installed firmware, human listening, physical Windows endpoint playback, and sustained target-device timing remain open."
+      ],
+      "qualification": "Preserve the source-scope conflict and exact-model/firmware uncertainty. Do not inherit numerical ranges, defaults, general LFO waveform choices, DSP behavior, settings, or sound parity from related Fractal models or project-authored Sweep Delay controls."
+    },
     {
       "name": "Fender Tone Master Pro — continuous polyphonic Pedal Shifter",
       "date": "2026-12-13",
@@ -8146,18 +8194,17 @@
     }
   ],
   "previous_checkpoint": {
-    "name": "HeadRush Prime Advanced Block Edit Block Mix — project-authored linear blend",
-    "date": "2026-12-13",
-    "category": "Advanced Block Edit / per-block control",
-    "status": "Implementation commit 6e83608e3e2adf634f65aa7ff60bacb52e4fc9b8 is verified on upstream main. Native, HeadlessChrome local-guitar Play/capture, focused Windows processor, and MinGW cross-build checks pass; source, memory, benchmark variation, and manual limits are recorded."
-  },
-  "current_checkpoint": {
     "name": "Fender Tone Master Pro — continuous polyphonic Pedal Shifter",
     "date": "2026-12-13",
     "category": "Pitch / expression",
-    "picker_index": 22,
-    "display_number": null,
-    "status": "Implementation and documentation commit 2fc16919200e3499f2c8d659c812e7c561b569eb is verified on upstream origin/main. Focused native, HeadlessChrome local-guitar Play/capture, Windows processor, and MinGW cross-build checks pass; CPU, memory, latency, and remaining device limits are recorded in the repository documentation."
+    "status": "Previous saved checkpoint; implementation commit 2fc16919200e3499f2c8d659c812e7c561b569eb remains published."
+  },
+  "current_checkpoint": {
+    "name": "Fractal FM9-family Sweep Delay — November 2026 source revision audit",
+    "date": "2026-12-13",
+    "category": "Delay source audit",
+    "picker_index": 42,
+    "status": "Current guide revision and scope discrepancy are documented; project-authored Sweep Delay ID 42 and all picker membership remain unchanged. `make -s test-docs` passes 328 source requirements / 353 rows; `make -s research-verify` passes 231 completed / 19 queued; JSON and whitespace checks pass. Publication remains to verify."
   },
   "next_research": [
     {

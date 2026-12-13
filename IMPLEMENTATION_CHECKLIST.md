@@ -2246,3 +2246,12 @@ The handoff-named `make comparison-plan` and `make comparison-verify` targets ar
 - [ ] Qualify at least one profile against the pitch-quality and latency requirements in `GOAL.md`; none is currently demonstrated deadline-safe. Repeat under a controlled idle host after examining the extreme timing variation.
 - [ ] Save the stable backend ID/version and selected profile per preset across native, browser/WASM, and Windows. The web app currently has no general preset save/load path; do not substitute a global browser preference for per-preset storage.
 - [ ] Human listening, owned-hardware comparison, physical Windows endpoint playback, and sustained Android/Linux/Windows target-device timing remain manual after automated profile and preset work is resolved.
+
+## Fractal FM9-family Sweep Delay source revision recheck (2026-12-13)
+
+- [x] Verify the current official Blocks Guide's November 2026 cover and Sweep Delay control page (printed p. 34 / PDF p. 35). Refresh the flagship comparison and research summary; preserve the earlier June 2023 citation as historical rather than calling it current.
+- [x] Record the source-scope discrepancy: the guide cover names FM9, while the FM9 Downloads page says the guide covers Axe-Fx III/FM3. The same download page lists firmware v12.0 for FM9 Original/Turbo, not Mark II Turbo separately; exact comparison-model applicability and installed firmware remain unknown.
+- [x] No DSP, picker, or inventory change. The production Sweep Delay remains project-authored ID 42 with documented Goose parity/performance; the redundant untracked C++ draft remains untouched.
+- [x] `make -s test-docs` passes 328 source requirements / 353 tracked rows; `make -s research-verify` passes 231 completed checkpoints / 19 queued items; `jq empty research-state.json` and `git diff --check` pass. Native/browser/Windows processor tests were not rerun because this was a documentation-only source correction.
+- [ ] Commit and push the source revision update to verified `main`; then verify the upstream commit and zero ahead/behind.
+- [ ] Human listening, exact Mark II Turbo and installed-firmware confirmation, Windows endpoint playback, and sustained Android/Linux/Windows device timing remain manual.
