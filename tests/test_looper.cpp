@@ -914,6 +914,134 @@ void test_doubler_level_attenuates_earlier_overdub_layers() {
             "non-finite Doubler Level should restore the safe 0 dB default");
 }
 
+void test_doubler_extends_a_long_overdub_from_the_original_loop() {
+    tabletfx::Looper looper(1U);
+    constexpr std::array<float, 1> original{0.1F};
+    constexpr std::array<float, 1> first_pass{0.3F};
+    constexpr std::array<float, 1> second_pass{0.4F};
+    constexpr std::array<float, 1> third_pass{0.5F};
+    constexpr std::array<float, 1> fourth_pass{0.6F};
+    const std::size_t fixed_memory = looper.memory_bytes();
+    record(looper, original, 1U);
+    looper.set_overdub_level(1.0F);
+    require(looper.overdub(), "long-take fixture should enter overdub");
+
+    count_allocations.store(true, std::memory_order_relaxed);
+    const bool double_accepted = looper.double_loop();
+    std::array<float, 1> first_pass_monitor = first_pass;
+    looper.process(first_pass_monitor, 1U);
+    const std::size_t frames_after_first_pass = looper.loop_frames();
+    const bool first_pass_continues =
+        looper.state() == tabletfx::LooperState::Overdubbing;
+
+    std::array<float, 1> second_pass_monitor = second_pass;
+    looper.process(second_pass_monitor, 1U);
+    const std::size_t frames_after_second_pass = looper.loop_frames();
+
+    std::array<float, 1> third_pass_monitor = third_pass;
+    looper.process(third_pass_monitor, 1U);
+    const bool stop_queued = looper.single_play();
+    std::array<float, 1> fourth_pass_monitor = fourth_pass;
+    looper.process(fourth_pass_monitor, 1U);
+    const bool stopped_at_extended_boundary =
+        looper.state() == tabletfx::LooperState::Stopped;
+    const std::size_t allocations_during_edit =
+        allocation_count.load(std::memory_order_relaxed);
+    count_allocations.store(false, std::memory_order_relaxed);
+
+    require(double_accepted,
+            "Double during overdub should arm repeated-base extension");
+    require(first_pass_continues &&
+                frames_after_first_pass == original.size(),
+            "armed long overdub should retain the completed loop until its repeated pass is captured");
+    require(frames_after_second_pass == 2U,
+            "a four-pass take should extend geometrically again after its second pass");
+    require(std::abs(second_pass_monitor[0] - 0.5F) < 1.0e-6F,
+            "extended overdub monitoring should repeat the original loop");
+    require(stop_queued,
+            "Single Play should queue a stop at the extended pass boundary");
+    require(stopped_at_extended_boundary && looper.loop_frames() == 4U,
+            "Stop should finish the extended overdub at its next boundary");
+    require(allocations_during_edit == 0U,
+            "long-overdub extension must not allocate in the audio path");
+    require(looper.memory_bytes() == fixed_memory,
+            "long-overdub extension must reuse the fixed loop buffers");
+
+    std::array<float, 4> rendered{};
+    require(looper.play(), "extended overdub should remain playable");
+    looper.process(rendered, 1U);
+    constexpr std::array<float, 4> expected{0.4F, 0.5F, 0.6F, 0.7F};
+    for (std::size_t frame = 0U; frame < rendered.size(); ++frame) {
+        require(std::abs(rendered[frame] - expected[frame]) < 1.0e-6F,
+                "four-pass audio should repeat the pre-overdub loop, then capture each take segment");
+    }
+    require(looper.undo(), "extended overdub should remain undoable");
+    std::array<float, 1> restored{};
+    require(looper.play(), "undo should restore the original loop length");
+    looper.process(restored, 1U);
+    require(restored == original,
+            "undo should restore the unextended original loop exactly");
+
+    tabletfx::Looper partial(1U);
+    record(partial, original, 1U);
+    require(partial.overdub() && partial.double_loop(),
+            "partial-take fixture should arm long-overdub extension");
+    std::array<float, 1> partial_first = first_pass;
+    partial.process(partial_first, 1U);
+    std::array<float, 1> partial_extension{0.8F};
+    partial.process(partial_extension, 1U);
+    partial.stop();
+    require(partial.loop_frames() == 2U,
+            "stopping mid-extension should trim to captured frames only");
+    std::array<float, 2> partial_render{};
+    require(partial.play(), "trimmed long overdub should remain playable");
+    partial.process(partial_render, 1U);
+    require(std::abs(partial_render[0] - 0.4F) < 1.0e-6F &&
+                std::abs(partial_render[1] - 0.9F) < 1.0e-6F,
+            "stopping mid-extension must not expose unwritten or uninitialized samples");
+
+    tabletfx::Looper capped(1U);
+    const std::size_t capacity_source_frames =
+        tabletfx::Looper::maximum_frames() / 2U;
+    record_pattern(capped, capacity_source_frames, 1U);
+    require(capped.overdub() && capped.double_loop(),
+            "capacity fixture should arm long-overdub extension");
+    std::array<float, 128> capacity_block{};
+    capacity_block.fill(0.01F);
+    const std::size_t capacity_memory = capped.memory_bytes();
+    const std::size_t capacity_allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    count_allocations.store(true, std::memory_order_relaxed);
+    for (std::size_t frame = 0U; frame < capacity_source_frames;
+         frame += capacity_block.size()) {
+        capacity_block.fill(0.01F);
+        capped.process(capacity_block, 1U);
+    }
+    for (std::size_t frame = 0U; frame < capacity_source_frames;
+         frame += capacity_block.size()) {
+        capacity_block.fill(0.01F);
+        capped.process(capacity_block, 1U);
+    }
+    const std::size_t capacity_allocations =
+        allocation_count.load(std::memory_order_relaxed) -
+        capacity_allocations_before;
+    count_allocations.store(false, std::memory_order_relaxed);
+    require(capped.state() == tabletfx::LooperState::Stopped &&
+                capped.loop_frames() == tabletfx::Looper::maximum_frames(),
+            "armed Double should stop cleanly after capturing the fixed capacity");
+    require(capacity_allocations == 0U &&
+                capped.memory_bytes() == capacity_memory,
+            "capacity extension should reuse fixed memory without callback allocations");
+    capped.set_reverse(true);
+    require(capped.play(), "full-capacity repeated loop should remain playable");
+    std::array<float, 1> capacity_tail{};
+    capped.process(capacity_tail, 1U);
+    const float expected_tail =
+        loop_pattern(capacity_source_frames - 1U, 0U) + 0.01F;
+    require(std::abs(capacity_tail[0] - expected_tail) < 1.0e-6F,
+            "full-capacity extension should fully capture its repeated tail");
+}
+
 void test_double_loop_duplicates_as_two_consecutive_copies() {
     tabletfx::Looper looper(2U);
     constexpr std::array<float, 8> original{
@@ -1016,17 +1144,18 @@ void test_double_loop_rejects_empty_busy_and_over_capacity_without_mutation() {
     tabletfx::Looper overdubbing(1U);
     record(overdubbing, original, 1U);
     require(overdubbing.overdub(), "busy-state fixture should start overdub");
-    require(!overdubbing.double_loop(), "overdubbing loop must not double");
+    require(overdubbing.double_loop(),
+            "overdubbing loop should accept the long-take Double arm");
     require(overdubbing.state() == tabletfx::LooperState::Overdubbing &&
                 overdubbing.loop_frames() == original.size() &&
                 overdubbing.can_undo(),
-            "rejected overdub double must preserve transport and history");
-    require(overdubbing.undo(), "rejected overdub double must preserve undo");
+            "overdub Double should arm without changing transport or history");
+    require(overdubbing.undo(), "overdub Double should preserve undo");
     std::array<float, 3> overdub_restored{};
     require(overdubbing.play(), "restored loop should be playable");
     overdubbing.process(overdub_restored, 1U);
     require(overdub_restored == original,
-            "rejected overdub double must preserve the original samples");
+            "undo should discard an armed but unextended overdub");
 
     tabletfx::Looper too_long(1U);
     const std::size_t over_limit =
@@ -2300,6 +2429,7 @@ int main() {
         test_half_speed_recording_captures_every_other_input_frame();
         test_overdub_undo_redo_record_replacement_and_clear();
         test_doubler_level_attenuates_earlier_overdub_layers();
+        test_doubler_extends_a_long_overdub_from_the_original_loop();
         test_double_loop_duplicates_as_two_consecutive_copies();
         test_double_loop_rejects_empty_busy_and_over_capacity_without_mutation();
         test_double_loop_accepts_exact_capacity_boundary();

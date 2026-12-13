@@ -251,6 +251,102 @@ void print_doubler_level_profile() {
               << deadline_misses(attenuated_ms) << '\n';
 }
 
+void print_long_overdub_doubler_profile() {
+    constexpr std::size_t kSourceFrames = Looper::maximum_frames() / 8U;
+    constexpr std::size_t kWarmupCallbacks = 64U;
+    constexpr std::size_t kMeasuredCallbacks = 1'400U;
+    Looper baseline(kChannels);
+    Looper extended(kChannels);
+    record_loop(baseline, kSourceFrames);
+    record_loop(extended, kSourceFrames);
+    if (!baseline.overdub() || !extended.overdub() ||
+        !extended.double_loop()) {
+        throw std::runtime_error("could not start long-overdub Double profile");
+    }
+
+    std::array<float, kFramesPerCallback * kChannels> baseline_block{};
+    std::array<float, kFramesPerCallback * kChannels> extended_block{};
+    std::vector<double> baseline_ms;
+    std::vector<double> extended_ms;
+    baseline_ms.reserve(kMeasuredCallbacks);
+    extended_ms.reserve(kMeasuredCallbacks);
+    for (std::size_t callback = 0U;
+         callback < kWarmupCallbacks + kMeasuredCallbacks; ++callback) {
+        fill_benchmark_block(baseline_block, callback);
+        fill_benchmark_block(extended_block, callback);
+        const auto measure = [](Looper& looper, auto& block) {
+            const auto begin = std::chrono::steady_clock::now();
+            looper.process(block, kChannels);
+            const auto end = std::chrono::steady_clock::now();
+            return std::chrono::duration<double, std::milli>(end - begin)
+                .count();
+        };
+        if (callback < kWarmupCallbacks) {
+            (void)measure(baseline, baseline_block);
+            (void)measure(extended, extended_block);
+        } else if ((callback & 1U) == 0U) {
+            baseline_ms.push_back(measure(baseline, baseline_block));
+            extended_ms.push_back(measure(extended, extended_block));
+        } else {
+            extended_ms.push_back(measure(extended, extended_block));
+            baseline_ms.push_back(measure(baseline, baseline_block));
+        }
+    }
+    std::sort(baseline_ms.begin(), baseline_ms.end());
+    std::sort(extended_ms.begin(), extended_ms.end());
+    const auto budget_percent = [](const double duration_ms) {
+        return 100.0 * duration_ms / kCallbackDeadlineMs;
+    };
+    const auto deadline_misses = [](const std::vector<double>& durations) {
+        return static_cast<std::size_t>(std::count_if(
+            durations.begin(), durations.end(), [](const double duration) {
+                return duration > kCallbackDeadlineMs;
+            }));
+    };
+    const std::size_t baseline_memory = baseline.memory_bytes();
+    const std::size_t extended_memory = extended.memory_bytes();
+    if (baseline.state() != tabletfx::LooperState::Overdubbing ||
+        extended.state() != tabletfx::LooperState::Overdubbing ||
+        baseline_memory != extended_memory ||
+        extended.loop_frames() < kSourceFrames * 2U) {
+        throw std::runtime_error(
+            "long-overdub Double profile did not extend within fixed memory");
+    }
+
+    const double baseline_p95 = percentile(baseline_ms, 0.95);
+    const double extended_p95 = percentile(extended_ms, 0.95);
+    const double baseline_p999 = percentile(baseline_ms, 0.999);
+    const double extended_p999 = percentile(extended_ms, 0.999);
+    std::cout << "Phrase Looper long-overdub Double comparison; paired 48 kHz "
+                 "stereo callback workload\n"
+              << "source_frames=" << kSourceFrames
+              << " extended_frames=" << extended.loop_frames()
+              << " frames_per_callback=" << kFramesPerCallback
+              << " warmup_callbacks=" << kWarmupCallbacks
+              << " measured_callbacks=" << kMeasuredCallbacks
+              << " callback_deadline_ms=" << std::fixed
+              << std::setprecision(6) << kCallbackDeadlineMs
+              << " baseline_budget_pct_p50/p95/p99/p99_9/max="
+              << budget_percent(percentile(baseline_ms, 0.50)) << '/'
+              << budget_percent(baseline_p95) << '/'
+              << budget_percent(percentile(baseline_ms, 0.99)) << '/'
+              << budget_percent(baseline_p999) << '/'
+              << budget_percent(baseline_ms.back())
+              << " extended_budget_pct_p50/p95/p99/p99_9/max="
+              << budget_percent(percentile(extended_ms, 0.50)) << '/'
+              << budget_percent(extended_p95) << '/'
+              << budget_percent(percentile(extended_ms, 0.99)) << '/'
+              << budget_percent(extended_p999) << '/'
+              << budget_percent(extended_ms.back())
+              << " p95_delta_percentage_points="
+              << budget_percent(extended_p95) - budget_percent(baseline_p95)
+              << " fixed_memory_bytes_baseline/extended="
+              << baseline_memory << '/' << extended_memory
+              << " deadline_misses_baseline/extended="
+              << deadline_misses(baseline_ms) << '/'
+              << deadline_misses(extended_ms) << '\n';
+}
+
 void print_speed_change_pending_profile() {
     constexpr std::size_t kCaptureFrames = 48'000U;
     constexpr std::size_t kWarmupCallbacks = 32U;
@@ -450,6 +546,7 @@ int main() {
         process_looper.set_playback_level_db(0.0F);
 
         print_doubler_level_profile();
+        print_long_overdub_doubler_profile();
 
         if (!process_looper.overdub()) {
             throw std::runtime_error("could not start maximum-loop overdub");

@@ -60,7 +60,11 @@ enum class LooperState : std::uint8_t {
  * The project-authored Doubler Level applies a bounded gain to the previously
  * accumulated loop on each new overdub. It defaults to 0 dB (no attenuation);
  * the XR1 manual names a similarly ranged control but does not specify its
- * precise per-sample implementation or firmware applicability.
+ * precise per-sample implementation or firmware applicability. Double can be
+ * armed during overdubbing to extend a longer take: each completed loop adds
+ * another repeated copy of the pre-overdub loop, with the take captured into
+ * the new region. Extension reuses the fixed buffers, grows geometrically up
+ * to capacity, and stops at capacity rather than wrapping or allocating.
  * Optional project-authored auto-record waits while stopped for an input-peak
  * threshold crossing; the crossing frame is included in the replacement loop
  * and the previous loop remains undoable.
@@ -218,6 +222,8 @@ public:
         half_speed_ = false;
         one_shot_ = false;
         stop_overdub_at_boundary_ = false;
+        overdub_double_armed_ = false;
+        overdub_extension_target_frames_ = 0U;
         auto_record_above_threshold_ = false;
         state_ = LooperState::Stopped;
         reset_cutoff_state();
@@ -609,6 +615,8 @@ public:
         playback_position_ = 0.0;
         one_shot_ = false;
         stop_overdub_at_boundary_ = false;
+        overdub_double_armed_ = false;
+        overdub_extension_target_frames_ = 0U;
         state_ = LooperState::Overdubbing;
         return true;
     }
@@ -661,13 +669,23 @@ public:
     // Doubles a stopped loop immediately. During forward, full-speed playback,
     // the same result is copied into the fixed history buffer in bounded
     // process() chunks so playback can continue without a whole-loop copy in
-    // one real-time callback.
+    // one real-time callback. During overdubbing it arms automatic extension
+    // at each loop boundary; appended samples repeat the pre-overdub loop.
     [[nodiscard]] bool double_loop() noexcept {
         if (double_pending_ || pending_record_start_ || pending_record_stop_ ||
-            pending_speed_change_ || loop_frames_ == 0U ||
-            loop_frames_ > kMaximumFrames / 2U) {
+            pending_speed_change_ || loop_frames_ == 0U) {
             return false;
         }
+
+        if (state_ == LooperState::Overdubbing) {
+            if (overdub_double_armed_ || loop_frames_ >= kMaximumFrames) {
+                return false;
+            }
+            overdub_double_armed_ = true;
+            return true;
+        }
+
+        if (loop_frames_ > kMaximumFrames / 2U) return false;
 
         if (state_ == LooperState::Playing) {
             if (reverse_ || half_speed_ || one_shot_ || split_clip_ ||
@@ -707,6 +725,12 @@ public:
 
     void stop() noexcept {
         saved_loop_files_playing_ = false;
+        if (state_ == LooperState::Overdubbing && overdub_double_armed_ &&
+            overdub_extension_target_frames_ > loop_frames_) {
+            loop_frames_ = std::max(
+                loop_frames_,
+                std::min(record_position_, overdub_extension_target_frames_));
+        }
         if (pending_record_start_) pending_record_start_ = false;
         if (state_ == LooperState::Recording && quantizer_.enabled()) {
             if (pending_record_stop_) return;
@@ -809,6 +833,8 @@ public:
         half_speed_ = false;
         one_shot_ = false;
         stop_overdub_at_boundary_ = false;
+        overdub_double_armed_ = false;
+        overdub_extension_target_frames_ = 0U;
         undo_available_ = false;
         redo_available_ = false;
         reset_cutoff_state();
@@ -1154,6 +1180,8 @@ private:
         pending_record_stop_ = false;
         pending_record_stop_play_once_ = false;
         stop_overdub_at_boundary_ = false;
+        overdub_double_armed_ = false;
+        overdub_extension_target_frames_ = 0U;
         state_ = LooperState::Stopped;
         saved_loop_files_playing_ = false;
         record_position_ = 0U;
@@ -1207,6 +1235,8 @@ private:
                                  : 0.0;
         one_shot_ = one_shot;
         stop_overdub_at_boundary_ = false;
+        overdub_double_armed_ = false;
+        overdub_extension_target_frames_ = 0U;
         state_ = LooperState::Playing;
         return true;
     }
@@ -1318,10 +1348,17 @@ private:
 
             if (state_ == LooperState::Overdubbing) {
                 const std::size_t destination = record_position_ * channels_;
+                const bool repeated_base = overdub_double_armed_ &&
+                    history_frames_ > 0U && record_position_ >= history_frames_;
+                const std::size_t repeated_base_frame = repeated_base
+                    ? record_position_ % history_frames_
+                    : 0U;
                 for (std::size_t channel = 0U; channel < channels_; ++channel) {
                     const std::size_t index = sample_offset + channel;
                     const float input = bounded_sample(interleaved[index]);
-                    const float old_loop = active_buffer_[destination + channel];
+                    const float old_loop = repeated_base
+                        ? history_buffer_[repeated_base_frame * channels_ + channel]
+                        : active_buffer_[destination + channel];
                     active_buffer_[destination + channel] = bounded_sample(
                         old_loop * earlier_layer_gain_ +
                         input * overdub_level_);
@@ -1329,11 +1366,31 @@ private:
                         filter_loop_return(old_loop, channel) * playback_gain_;
                 }
                 ++record_position_;
-                if (record_position_ == loop_frames_) {
-                    record_position_ = 0U;
+                const std::size_t overdub_boundary =
+                    overdub_extension_target_frames_ > loop_frames_
+                        ? overdub_extension_target_frames_
+                        : loop_frames_;
+                if (record_position_ == overdub_boundary) {
+                    if (overdub_extension_target_frames_ > loop_frames_) {
+                        loop_frames_ = overdub_extension_target_frames_;
+                        overdub_extension_target_frames_ = 0U;
+                    }
                     if (stop_overdub_at_boundary_) {
                         stop_overdub_at_boundary_ = false;
+                        overdub_double_armed_ = false;
                         state_ = LooperState::Stopped;
+                    } else if (overdub_double_armed_) {
+                        if (loop_frames_ >= kMaximumFrames) {
+                            overdub_double_armed_ = false;
+                            state_ = LooperState::Stopped;
+                        } else {
+                            overdub_extension_target_frames_ =
+                                loop_frames_ <= kMaximumFrames / 2U
+                                    ? loop_frames_ * 2U
+                                : kMaximumFrames;
+                        }
+                    } else {
+                        record_position_ = 0U;
                     }
                 }
                 continue;
@@ -1421,6 +1478,8 @@ private:
         pending_record_stop_ = false;
         pending_record_stop_play_once_ = false;
         stop_overdub_at_boundary_ = false;
+        overdub_double_armed_ = false;
+        overdub_extension_target_frames_ = 0U;
         std::swap(active_buffer_, history_buffer_);
         history_frames_ = loop_frames_;
         history_is_shared_ = false;
@@ -1586,9 +1645,11 @@ private:
     bool pending_speed_change_ = false;
     bool pending_half_speed_ = false;
     bool double_pending_ = false;
+    std::size_t overdub_extension_target_frames_ = 0U;
     bool speed_change_tempo_sync_enabled_ = false;
     bool speed_change_quantization_enabled_ = false;
     bool stop_overdub_at_boundary_ = false;
+    bool overdub_double_armed_ = false;
     bool auto_record_enabled_ = false;
     bool auto_record_above_threshold_ = false;
     bool reverse_ = false;

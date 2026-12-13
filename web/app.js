@@ -17656,6 +17656,8 @@ async function runPhraseLooperEditBrowserSmokeTest() {
   let outputRms = 0;
   let halfTimeOutputRms = 0;
   let halfTimeFrames = 0;
+  let longOverdubFrames = 0;
+  let longOverdubMemoryBytes = 0;
   let doubleWhilePlayingElapsedMs = 0;
   let doubleWhilePlayingPendingObserved = false;
   let doubleWhilePlayingOutputRms = 0;
@@ -17738,6 +17740,18 @@ async function runPhraseLooperEditBrowserSmokeTest() {
       await new Promise((resolve) => setTimeout(resolve, 5));
     }
     throw new Error(`Timed out waiting for Phrase Looper samples for ${description}: ${looperStatus.value}`);
+  };
+  const waitForLooperOverdubFrames = async (minimumFrames, description) => {
+    const started = performance.now();
+    while (performance.now() - started <= 8000) {
+      const status = await requestLooperStatus(description);
+      if (status.state !== 3) {
+        throw new Error(`Phrase Looper left Overdubbing before ${description}: ${looperStatus.value}`);
+      }
+      if (status.frames >= minimumFrames) return status;
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+    throw new Error(`Timed out waiting for Phrase Looper ${description}: ${looperStatus.value}`);
   };
   const readOutputRms = () => {
     const samples = new Float32Array(analyser.fftSize);
@@ -17915,6 +17929,37 @@ async function runPhraseLooperEditBrowserSmokeTest() {
     const stopped = await clickCommand(3, "stop recorded loop");
     if (stopped.state !== 0 || stopped.frames !== recordedFrames) {
       throw new Error("Phrase Looper did not stop with the recorded loop retained.");
+    }
+    const memoryBeforeLongOverdub = Number(stopped.effectMemoryBytes);
+    const longOverdubStart = await clickCommand(2, "start long overdub");
+    if (!longOverdubStart.accepted || longOverdubStart.state !== 3) {
+      throw new Error("Phrase Looper could not start the long-overdub Double check.");
+    }
+    const longOverdubDouble = await clickCommand(7, "Double during overdub");
+    if (!longOverdubDouble.accepted || longOverdubDouble.state !== 3) {
+      throw new Error("Phrase Looper Double did not arm during overdubbing.");
+    }
+    const longOverdubExtended = await waitForLooperOverdubFrames(
+      recordedFrames * 2, "long-overdub repeated-base extension",
+    );
+    if (longOverdubExtended.frames < recordedFrames * 2) {
+      throw new Error("Phrase Looper Double did not extend the loop after the longer take.");
+    }
+    const longOverdubStopped = await clickCommand(3, "stop long overdub");
+    longOverdubFrames = longOverdubStopped.frames;
+    longOverdubMemoryBytes = Number(longOverdubStopped.effectMemoryBytes);
+    if (longOverdubStopped.state !== 0 ||
+        longOverdubFrames < recordedFrames * 2 ||
+        longOverdubMemoryBytes !== memoryBeforeLongOverdub) {
+      throw new Error("Phrase Looper long-overdub Double must preserve captured audio without growing fixed memory.");
+    }
+    const longOverdubUndo = await clickCommand(4, "undo long overdub Double");
+    const longOverdubRedo = await clickCommand(5, "redo long overdub Double");
+    const longOverdubRestore = await clickCommand(4, "restore source loop after long overdub test");
+    if (!longOverdubUndo.accepted || longOverdubUndo.frames !== recordedFrames ||
+        !longOverdubRedo.accepted || longOverdubRedo.frames !== longOverdubFrames ||
+        !longOverdubRestore.accepted || longOverdubRestore.frames !== recordedFrames) {
+      throw new Error("Phrase Looper long-overdub Double undo/redo did not restore captured and source lengths.");
     }
 
     looperQuantizeTempoBpm.value = "300";
@@ -18774,6 +18819,8 @@ async function runPhraseLooperEditBrowserSmokeTest() {
       result: "passed",
       localFixture: "prerecorded Guitar-TECHS DI",
       recordedFrames,
+      longOverdubFrames,
+      longOverdubMemoryBytes,
       halfTimeFrames,
       halfTimeFrameRatio: halfTimeFrames / recordedFrames,
       halfTimePlayOutputRms: halfTimeOutputRms,

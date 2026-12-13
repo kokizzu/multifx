@@ -8985,10 +8985,79 @@ bool test_phrase_looper_windows_double_and_cut_commands() {
         }
     }
 
+    constexpr std::array<float, 2U> overdub_original{0.1F, 0.2F};
+    WasapiLiveEffectProcessor overdub_double(
+        WasapiLiveEffectId::phrase_looper);
+    const WasapiRuntimeInfo one_frame_runtime{48000U, 1U, 1U, 1U};
+    if (!expect(overdub_double.configure_phrase_looper_initial_loop(
+                    std::vector<float>(overdub_original.begin(),
+                                       overdub_original.end()),
+                    1U, 48000U) &&
+                    overdub_double.configure_runtime(one_frame_runtime),
+                "prepare a mono Windows Phrase Looper for overdub Double")) {
+        return false;
+    }
+    std::array<float, 1U> overdub_input{};
+    std::array<float, 1U> overdub_output{};
+    const std::size_t overdub_allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    if (!expect(overdub_double.request_phrase_looper_command(
+                    WasapiPhraseLooperCommand::overdub),
+                "queue overdub through the Windows command API")) {
+        return false;
+    }
+    overdub_input[0] = 0.3F;
+    WasapiLiveEffectProcessor::process_callback(
+        &overdub_double, overdub_input.data(), 1U, overdub_output.data(), 1U,
+        1U);
+    if (!expect(overdub_double.request_phrase_looper_command(
+                    WasapiPhraseLooperCommand::double_loop),
+                "queue long-overdub Double through the Windows command API")) {
+        return false;
+    }
+    overdub_input[0] = 0.4F;
+    WasapiLiveEffectProcessor::process_callback(
+        &overdub_double, overdub_input.data(), 1U, overdub_output.data(), 1U,
+        1U);
+    overdub_input[0] = 0.5F;
+    WasapiLiveEffectProcessor::process_callback(
+        &overdub_double, overdub_input.data(), 1U, overdub_output.data(), 1U,
+        1U);
+    overdub_input[0] = 0.6F;
+    WasapiLiveEffectProcessor::process_callback(
+        &overdub_double, overdub_input.data(), 1U, overdub_output.data(), 1U,
+        1U);
+    const bool stop_accepted = overdub_double.request_phrase_looper_command(
+        WasapiPhraseLooperCommand::stop);
+    WasapiLiveEffectProcessor::process_callback(
+        &overdub_double, overdub_input.data(), 1U, overdub_output.data(), 1U,
+        1U);
+    const std::size_t overdub_callback_allocations =
+        allocation_count.load(std::memory_order_relaxed) -
+        overdub_allocations_before;
+    std::vector<float> overdub_samples;
+    std::uint16_t overdub_channels = 0U;
+    if (!expect(stop_accepted && overdub_callback_allocations == 0U &&
+                    overdub_double.copy_phrase_looper_samples(
+                        overdub_samples, overdub_channels) == 4U &&
+                    overdub_channels == 1U &&
+                    !overdub_double.callback_failed(),
+                "Windows overdub Double extends through repeated passes without callback allocation")) {
+        return false;
+    }
+    constexpr std::array<float, 4U> overdub_expected{
+        0.4F, 0.6F, 0.6F, 0.8F};
+    for (std::size_t sample = 0U; sample < overdub_expected.size(); ++sample) {
+        if (!expect(std::abs(overdub_samples[sample] -
+                             overdub_expected[sample]) < 1.0e-6F,
+                    "Windows overdub Double repeats the original and captures the appended audio")) {
+            return false;
+        }
+    }
+
     constexpr std::array<float, 4U> cut_source{
         0.125F, 0.25F, 0.375F, 0.5F};
     WasapiLiveEffectProcessor cut(WasapiLiveEffectId::phrase_looper);
-    const WasapiRuntimeInfo one_frame_runtime{48000U, 1U, 1U, 1U};
     if (!expect(cut.configure_phrase_looper_initial_loop(
                     std::vector<float>(cut_source.begin(), cut_source.end()),
                     1U, 48000U) &&
