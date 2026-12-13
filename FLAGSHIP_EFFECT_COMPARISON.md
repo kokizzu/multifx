@@ -2074,5 +2074,7 @@ Quad, and 43.875% Quad Delay of the 2.667 ms callback budget. Quad Delay had
 49/20,000 wall deadline misses at Mix 50% and 67/20,000 at Mix 100%; its
 paired p95 delta was noisy. Existing Formant Correction is also not shown
 deadline-safe in four-voice modes. See `LATENCY_AND_QUALITY.md` for the full
-table and limitations. Selectable quality/latency profiles and a persisted
-stable backend identity are still open under PIT-16.
+table and limitations. The shared core exposes a queryable fixed-profile
+descriptor (backend ID/tree, profile ID, window/block/hop, reported latency).
+Selectable quality/latency profiles and preset persistence of that identity
+remain open under PIT-16.

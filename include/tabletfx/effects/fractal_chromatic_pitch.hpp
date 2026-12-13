@@ -108,6 +108,11 @@ struct FractalChromaticPitchParameters {
 // fixed latency. The dual/quad names do not imply vendor parity.
 class FractalChromaticPitch final : public Effect {
 public:
+    [[nodiscard]] static constexpr PolyPitchShifterProfileInfo profile_info()
+        noexcept {
+        return PolyPitchShifter::profile_info();
+    }
+
     // At 48 kHz the project STFT shifter reports 5.333 ms wet algorithmic
     // latency. The dry path remains immediate; per-voice delay follows pitch.
     explicit FractalChromaticPitch(

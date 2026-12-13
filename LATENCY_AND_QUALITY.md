@@ -5335,10 +5335,18 @@ The current engine is the vendored MIT-licensed
 `third_party/stft-pitch-shift` implementation using `stftpitchshift::RFFT`,
 `STFT<double>`, and `StftPitchShiftCore<double>`. Its vendored Git tree is
 `9095a1f818252c327d74a69679e4bed3b367358c`; no upstream release/tag is recorded
-in the vendored directory. This records source identity, but the project does
-not yet serialize a backend ID/version or quality-profile version in presets.
-PIT-16 remains incomplete until a selectable, validated quality/latency profile
-and stable persisted backend identity are implemented. Native focused tests,
-HeadlessChrome/WASM Play and chain comparison, Windows host tests, and the
-MinGW build pass; human listening and sustained Android/Linux/Windows device
-measurements remain separate.
+in the vendored directory. `PolyPitchShifter::profile_info()` and
+`FractalChromaticPitch::profile_info()` now expose that stable backend ID/tree,
+the fixed profile ID, and its window/block/hop/reported-latency values from the
+shared core. The descriptor is compile-time metadata and adds no processor
+state or callback work. The project still has no general preset serializer, so
+this identity is queryable but not saved in presets. PIT-16 remains incomplete
+until selectable, validated quality/latency profiles and preset persistence are
+implemented. Native focused tests and HeadlessChrome/WASM Play and chain
+comparison pass. The focused `make -s test-windows-poly-pitch-shifter` test
+and MinGW cross-build pass. The broader `make -s test-windows-host` target
+rebuilt all 308 targets, then 2/7 host checks failed in unrelated Tesselator
+deadline and Optical Compressor sidechain timing tests; the other five passed.
+The first browser attempt timed out during Chrome DevTools startup while a
+separate Chrome job was consuming CPU; its retry passed. Human listening and
+sustained Android/Linux/Windows device measurements remain separate.

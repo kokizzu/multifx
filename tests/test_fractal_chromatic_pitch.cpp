@@ -219,6 +219,23 @@ void test_mix_zero_is_transparent() {
     assert(audio == original);
 }
 
+void test_pitch_backend_and_fixed_profile_identity() {
+    const auto profile = tabletfx::FractalChromaticPitch::profile_info();
+    assert(profile.backend_id ==
+           "tabletfx.stft-pitch-shift.rfft-phase-vocoder");
+    assert(profile.backend_version ==
+           "git-tree-9095a1f818252c327d74a69679e4bed3b367358c");
+    assert(profile.profile_id == "stft-2048-window-128-block-64-hop-v1");
+    assert(profile.analysis_window_samples == 2048U);
+    assert(profile.processing_block_samples == 128U);
+    assert(profile.analysis_hop_samples == 64U);
+    assert(profile.algorithmic_latency_samples == 256U);
+    const auto shifter_profile = tabletfx::PolyPitchShifter::profile_info();
+    assert(profile.backend_id == shifter_profile.backend_id);
+    assert(profile.backend_version == shifter_profile.backend_version);
+    assert(profile.profile_id == shifter_profile.profile_id);
+}
+
 void test_per_voice_mix_defaults_bounds_and_uses_aligned_dry_signal() {
     auto parameters = one_voice(12.0F);
     assert(parameters.voices[0].mix == 1.0F);
@@ -1293,6 +1310,7 @@ void test_reset_replays_identically_and_memory_is_bounded() {
 
 int main() {
     test_mix_zero_is_transparent();
+    test_pitch_backend_and_fixed_profile_identity();
     test_per_voice_mix_defaults_bounds_and_uses_aligned_dry_signal();
     test_per_voice_mix_updates_ramp_for_five_ms_without_allocations();
     test_input_gain_changes_only_the_wet_signal();

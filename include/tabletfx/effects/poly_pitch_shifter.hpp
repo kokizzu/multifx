@@ -5,8 +5,19 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <string_view>
 
 namespace tabletfx {
+
+struct PolyPitchShifterProfileInfo {
+    std::string_view backend_id;
+    std::string_view backend_version;
+    std::string_view profile_id;
+    std::uint32_t analysis_window_samples;
+    std::uint32_t processing_block_samples;
+    std::uint32_t analysis_hop_samples;
+    std::uint32_t algorithmic_latency_samples;
+};
 
 // Polyphonic pitch transposition using the pinned stftPitchShift engine.
 // FFT/window state is prepared in the constructor; process() uses fixed-size
@@ -21,6 +32,22 @@ namespace tabletfx {
 // firmware and exact Mark II Turbo applicability are unknown.
 class PolyPitchShifter final : public Effect {
 public:
+    // This is the only currently supported profile. The backend version is
+    // the Git tree hash of the vendored implementation, not an upstream tag.
+    // Update it whenever third_party/stft-pitch-shift changes.
+    [[nodiscard]] static constexpr PolyPitchShifterProfileInfo profile_info()
+        noexcept {
+        return {
+            "tabletfx.stft-pitch-shift.rfft-phase-vocoder",
+            "git-tree-9095a1f818252c327d74a69679e4bed3b367358c",
+            "stft-2048-window-128-block-64-hop-v1",
+            2048U,
+            128U,
+            64U,
+            256U,
+        };
+    }
+
     explicit PolyPitchShifter(float sample_rate = 48000.0F,
                               std::uint16_t channels = 2,
                               float max_shift_semitones = 12.0F);
