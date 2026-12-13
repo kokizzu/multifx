@@ -31,6 +31,7 @@ struct WasapiLiveHostOptions {
     FractalChromaticPitchParameters fractal_chromatic_pitch{};
     WasapiPolyPitchShifterConfig poly_pitch_shifter{};
     WasapiFiveBandParametricEQConfig five_band_parametric_eq{};
+    FlangerParameters flanger{};
     ManualThruZeroFlangerParameters manual_thru_zero_flanger{};
     effects::DrumMachineParameters prime_drum_machine{};
     PlateReverbParameters plate_reverb{};

@@ -54,6 +54,7 @@ void test_defaults_bounds_and_memory() {
                 defaults.right_channel_phase_degrees == 180.0F &&
                 defaults.smoothing_ms == 10.0F &&
                 defaults.auto_depth == tabletfx::FlangerAutoDepth::Off &&
+                defaults.lfo_quantize_steps == 0U &&
                 flanger.effective_depth_ms() == defaults.depth_ms,
             "sane flanger defaults changed");
     require(flanger.memory_bytes() == sizeof(flanger) + 1156U * sizeof(float),
@@ -72,6 +73,7 @@ void test_defaults_bounds_and_memory() {
     parameters.global_mix_enabled = true;
     parameters.global_mix_offset = 2.0F;
     parameters.auto_depth = tabletfx::FlangerAutoDepth::High;
+    parameters.lfo_quantize_steps = 17U;
     flanger.set_parameters(parameters);
     const auto bounds = flanger.parameters();
     require(bounds.rate_hz == 8.0F && bounds.base_delay_ms == 10.0F &&
@@ -82,8 +84,14 @@ void test_defaults_bounds_and_memory() {
                 bounds.smoothing_ms == 1000.0F && bounds.color == 0.9F &&
                 bounds.global_mix_enabled && bounds.global_mix_offset == 0.5F &&
                 bounds.auto_depth == tabletfx::FlangerAutoDepth::High &&
+                bounds.lfo_quantize_steps == 16U &&
                 flanger.effective_mix() == 0.5F,
             "flanger bounds or invalid polarity fallback changed");
+
+    parameters.lfo_quantize_steps = 1U;
+    flanger.set_parameters(parameters);
+    require(flanger.parameters().lfo_quantize_steps == 0U,
+            "one-step LFO quantize must normalize to Off");
 
     parameters = {};
     parameters.rate_hz = std::numeric_limits<float>::quiet_NaN();
@@ -110,6 +118,111 @@ void test_defaults_bounds_and_memory() {
                 !finite.global_mix_enabled &&
                 finite.auto_depth == tabletfx::FlangerAutoDepth::Off,
             "non-finite flanger parameters did not use safe defaults");
+}
+
+void test_lfo_quantize_is_off_by_default_and_phase_bins_change_audio() {
+    tabletfx::FlangerParameters parameters;
+    parameters.rate_hz = 4.0F;
+    parameters.base_delay_ms = 3.0F;
+    parameters.depth_ms = 1.2F;
+    parameters.feedback = 0.0F;
+    parameters.mix = 0.5F;
+    parameters.smoothing_ms = 0.0F;
+
+    constexpr std::size_t frames = 48000U;
+    constexpr std::uint16_t channels = 2U;
+    std::vector<float> source(frames * channels);
+    for (std::size_t frame = 0U; frame < frames; ++frame) {
+        const float phase = static_cast<float>(frame) * 2.0F * 3.14159265358979323846F *
+                            220.0F / 48000.0F;
+        const float sample = 0.4F * std::sin(phase);
+        source[frame * channels] = sample;
+        source[frame * channels + 1U] = sample;
+    }
+
+    const auto render = [&](std::uint8_t steps) {
+        auto selected = parameters;
+        selected.lfo_quantize_steps = steps;
+        tabletfx::Flanger flanger(48000.0F, channels, selected);
+        auto output = source;
+        flanger.process(output, channels);
+        return output;
+    };
+    const auto off = render(0U);
+    const auto explicit_off = render(0U);
+    require(off == explicit_off,
+            "LFO Quantize Off must preserve deterministic default output");
+    const auto two_steps = render(2U);
+    const auto eight_steps = render(8U);
+    const auto sixteen_steps = render(16U);
+    const auto rms_difference = [](const std::vector<float>& left,
+                                   const std::vector<float>& right) {
+        double squared = 0.0;
+        for (std::size_t i = 0U; i < left.size(); ++i) {
+            const double difference = static_cast<double>(left[i]) - right[i];
+            squared += difference * difference;
+        }
+        return std::sqrt(squared / static_cast<double>(left.size()));
+    };
+    require(rms_difference(off, two_steps) > 1.0e-5 &&
+                rms_difference(off, eight_steps) > 1.0e-5 &&
+                rms_difference(off, sixteen_steps) > 1.0e-5 &&
+                rms_difference(two_steps, eight_steps) > 1.0e-5 &&
+                rms_difference(two_steps, sixteen_steps) > 1.0e-5 &&
+                rms_difference(eight_steps, sixteen_steps) > 1.0e-5,
+            "project LFO phase-bin counts must produce distinct flanger audio");
+}
+
+void test_lfo_quantize_runtime_enable_keeps_current_phase() {
+    tabletfx::FlangerParameters smooth_parameters;
+    smooth_parameters.rate_hz = 4.0F;
+    smooth_parameters.base_delay_ms = 3.0F;
+    smooth_parameters.depth_ms = 1.2F;
+    smooth_parameters.feedback = 0.0F;
+    smooth_parameters.mix = 1.0F;
+    smooth_parameters.smoothing_ms = 0.0F;
+
+    auto quantized_parameters = smooth_parameters;
+    quantized_parameters.lfo_quantize_steps = 2U;
+    tabletfx::Flanger activated(48000.0F, 2U, smooth_parameters);
+    tabletfx::Flanger reference(48000.0F, 2U, quantized_parameters);
+
+    constexpr std::size_t warmup_frames = 7200U;
+    constexpr std::size_t compare_frames = 2048U;
+    const auto make_input = [](std::size_t first_frame, std::size_t frames) {
+        std::vector<float> input(frames * 2U);
+        for (std::size_t frame = 0U; frame < frames; ++frame) {
+            const float phase = static_cast<float>(first_frame + frame) *
+                2.0F * 3.14159265358979323846F * 220.0F / 48000.0F;
+            const float sample = 0.4F * std::sin(phase);
+            input[frame * 2U] = sample;
+            input[frame * 2U + 1U] = sample;
+        }
+        return input;
+    };
+
+    auto warmup = make_input(0U, warmup_frames);
+    activated.process(warmup, 2U);
+    warmup = make_input(0U, warmup_frames);
+    reference.process(warmup, 2U);
+
+    activated.set_parameters(quantized_parameters);
+    auto actual = make_input(warmup_frames, compare_frames);
+    auto expected = actual;
+    activated.process(actual, 2U);
+    reference.process(expected, 2U);
+
+    double squared_error = 0.0;
+    double squared_reference = 0.0;
+    for (std::size_t sample = 0U; sample < actual.size(); ++sample) {
+        const double error = static_cast<double>(actual[sample]) - expected[sample];
+        squared_error += error * error;
+        squared_reference += static_cast<double>(expected[sample]) * expected[sample];
+    }
+    const double rms_error = std::sqrt(squared_error / actual.size());
+    const double reference_rms = std::sqrt(squared_reference / expected.size());
+    require(reference_rms > 1.0e-3 && rms_error < 1.0e-4,
+            "enabling LFO Quantize must capture the current oscillator phase");
 }
 
 void test_auto_depth_is_off_by_default_and_scales_with_rate() {
@@ -697,6 +810,8 @@ void operator delete[](void* memory, std::size_t) noexcept { std::free(memory); 
 int main() {
     try {
         test_defaults_bounds_and_memory();
+        test_lfo_quantize_is_off_by_default_and_phase_bins_change_audio();
+        test_lfo_quantize_runtime_enable_keeps_current_phase();
         test_auto_depth_is_off_by_default_and_scales_with_rate();
         test_global_mix_offset_is_opt_in_clamped_and_mode_scoped();
         test_filter_mode_legacy_identity_and_shared_memory();

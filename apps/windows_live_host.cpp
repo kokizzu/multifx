@@ -38,7 +38,7 @@ void print_usage(const char* executable) {
                  "prime-drum-machine|prime-drum-machine-count-in|"
                  "mono-guitar-synth|guitar-graphic-eq|greer-lightspeed|gate-expander|"
                  "adaptive-noise-reducer|fractal-chromatic-pitch|poly-pitch-shifter|"
-                 "five-band-parametric-eq|manual-thru-zero-flanger|plate-reverb|"
+                 "five-band-parametric-eq|flanger|manual-thru-zero-flanger|plate-reverb|"
                  "four-band-resonator|formant-filter|fractal-diatonic-harmonizer|"
                  "multi-delay|room-reverb|hall-reverb|plex-delay|"
                  "rhythm-tap-delay|chorus|delay|step-tremolo|pitch-sequence|"
@@ -121,6 +121,7 @@ void print_usage(const char* executable) {
                  " (external-right needs synchronized stereo capture: left=mono program, right=swell detector)"
                  " [--lfo1-rate-hz 0.05..8]"
                  " [--block-mix-percent 0..100]"
+                 " [--flanger-lfo-quantize-steps 0|2..16]"
                  " [--manual-thru-zero-flanger-mode off|auto|manual]"
                  " [--manual-thru-zero-flanger-lfo1-sync on|off]"
                  " [--manual-thru-zero-flanger-lfo-waveform sine|triangle|square]"
@@ -513,6 +514,11 @@ int main(int argc, char** argv) {
                                         options.hall_reverb,
                                         options.prime_bbd_delay,
                                         options.spring_reverb);
+    if (options.selected_effect == WasapiLiveEffectId::flanger &&
+        !processor.configure_flanger(options.flanger)) {
+        std::cerr << "Could not configure generic Flanger.\n";
+        return 1;
+    }
     if (!processor.supported()) {
         std::cerr << "Could not prepare effect ID: "
                   << wasapi_live_effect_id(options.selected_effect) << '\n';
@@ -874,6 +880,12 @@ int main(int argc, char** argv) {
                   << ", lfo_rate_hz=" << flanger.lfo_rate_hz
                   << ", lfo1_rate_hz=" << options.lfo1_rate_hz
                   << ", lfo1_sync=" << (flanger.lfo1_sync ? "on" : "off");
+    }
+    if (options.selected_effect ==
+        tabletfx::audio::WasapiLiveEffectId::flanger) {
+        const auto steps = options.flanger.lfo_quantize_steps;
+        std::cout << ", lfo_quantize_steps="
+                  << (steps == 0U ? "off" : std::to_string(steps));
     }
     if (options.selected_effect ==
         tabletfx::audio::WasapiLiveEffectId::chorus) {

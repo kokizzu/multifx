@@ -324,6 +324,7 @@ bool parse_wasapi_live_host_options(
     bool adaptive_noise_reducer_option_seen = false;
     bool fractal_chromatic_pitch_option_seen = false;
     bool poly_pitch_shifter_option_seen = false;
+    bool flanger_lfo_quantize_option_seen = false;
     bool manual_thru_zero_flanger_option_seen = false;
     bool five_band_eq_option_seen = false;
     bool prime_drum_machine_option_seen = false;
@@ -2953,6 +2954,19 @@ bool parse_wasapi_live_host_options(
             poly_pitch_shifter_option_seen = true;
             continue;
         }
+        if (option == "--flanger-lfo-quantize-steps") {
+            unsigned steps = 0U;
+            if (argument >= arguments.size() ||
+                !parse_unsigned(arguments[argument++], steps) ||
+                (steps != 0U && (steps < 2U || steps > 16U))) {
+                error = "--flanger-lfo-quantize-steps requires 0 or 2..16";
+                return false;
+            }
+            parsed.flanger.lfo_quantize_steps =
+                static_cast<std::uint8_t>(steps);
+            flanger_lfo_quantize_option_seen = true;
+            continue;
+        }
         if (option == "--manual-thru-zero-flanger-mode") {
             if (argument >= arguments.size()) {
                 error = "--manual-thru-zero-flanger-mode requires off, auto, or manual";
@@ -3254,6 +3268,11 @@ bool parse_wasapi_live_host_options(
         parsed.selected_effect != WasapiLiveEffectId::manual_thru_zero_flanger) {
         error = "Manual Through-Zero Flanger controls require "
                 "--effect manual-thru-zero-flanger";
+        return false;
+    }
+    if (flanger_lfo_quantize_option_seen &&
+        parsed.selected_effect != WasapiLiveEffectId::flanger) {
+        error = "Flanger LFO Quantize requires --effect flanger";
         return false;
     }
     if (five_band_eq_option_seen &&

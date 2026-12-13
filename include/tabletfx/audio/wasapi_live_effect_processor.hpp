@@ -33,6 +33,7 @@
 #include "tabletfx/effects/fractal_diatonic_harmonizer.hpp"
 #include "tabletfx/effects/poly_pitch_shifter.hpp"
 #include "tabletfx/effects/hall_reverb.hpp"
+#include "tabletfx/effects/flanger.hpp"
 #include "tabletfx/effects/manual_thru_zero_flanger.hpp"
 #include "tabletfx/effects/plate_reverb.hpp"
 #include "tabletfx/effects/spring_reverb.hpp"
@@ -81,6 +82,7 @@ enum class WasapiLiveEffectId : std::uint8_t {
     fractal_chromatic_pitch,
     poly_pitch_shifter,
     five_band_parametric_eq,
+    flanger,
     manual_thru_zero_flanger,
     plate_reverb,
     four_band_resonator,
@@ -263,6 +265,9 @@ public:
     // Configure the project Step Tremolo before configure_runtime().
     [[nodiscard]] bool configure_step_tremolo(
         const StepTremoloParameters& parameters) noexcept;
+    // Configure the generic Flanger before WASAPI startup.
+    [[nodiscard]] bool configure_flanger(
+        const FlangerParameters& parameters) noexcept;
     // Configure the project Pitch Sequence before configure_runtime().
     [[nodiscard]] bool configure_pitch_sequence(
         const effects::PitchSequenceParameters& parameters) noexcept;
@@ -502,6 +507,7 @@ private:
     float poly_pitch_shifter_position_applied_ = 0.0F;
     WasapiFiveBandParametricEQConfig five_band_eq_config_{};
     std::unique_ptr<FiveBandParametricEQ> five_band_eq_;
+    FlangerParameters flanger_config_{};
     ManualThruZeroFlangerParameters manual_thru_zero_flanger_config_{};
     PlateReverbParameters plate_reverb_config_{};
     FourBandResonatorParameters four_band_resonator_config_{};
@@ -531,6 +537,7 @@ private:
     StereoFilterParameters stereo_filter_config_{};
     effects::FractalDiatonicHarmonizerConfig fractal_diatonic_config_{};
     effects::DrumMachineParameters drum_machine_config_{};
+    std::unique_ptr<Flanger> flanger_;
     std::unique_ptr<ManualThruZeroFlanger> manual_thru_zero_flanger_;
     std::unique_ptr<PlateReverb> plate_reverb_;
     std::unique_ptr<FourBandResonator> four_band_resonator_;

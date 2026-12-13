@@ -89,7 +89,27 @@ void Flanger::set_parameters(FlangerParameters parameters) noexcept {
                                       1000.0F);
     parameters.global_mix_offset = bounded(parameters.global_mix_offset, 0.0F,
                                             -0.5F, 0.5F);
+    if (parameters.lfo_quantize_steps == 1U) {
+        parameters.lfo_quantize_steps = 0U;
+    } else if (parameters.lfo_quantize_steps > 16U) {
+        parameters.lfo_quantize_steps = 16U;
+    }
+    const bool quantize_was_enabled = parameters_.lfo_quantize_steps >= 2U;
+    const bool quantize_is_enabled = parameters.lfo_quantize_steps >= 2U;
+    if (!quantize_was_enabled && quantize_is_enabled) {
+        lfo_phase_cycles_ = phase_cycles_from_sine_cosine(
+            sine_phase_, cosine_phase_);
+        right_phase_cycles_ = phase_cycles_from_sine_cosine(
+            right_phase_sine_, right_phase_cosine_);
+    }
+    if (parameters_.lfo_quantize_steps != parameters.lfo_quantize_steps) {
+        reset_lfo_quantize_state();
+    }
     parameters_ = parameters;
+    target_right_phase_cycles_ =
+        parameters_.right_channel_phase_degrees >= 360.0F
+            ? 0.0F
+            : parameters_.right_channel_phase_degrees / 360.0F;
     if (parameters_.right_channel_phase_degrees == 180.0F) {
         target_right_phase_sine_ = 0.0F;
         target_right_phase_cosine_ = -1.0F;
@@ -178,6 +198,37 @@ FlangerAutoDepth Flanger::sanitize_auto_depth(
     return FlangerAutoDepth::Off;
 }
 
+float Flanger::phase_cycles_from_sine_cosine(float sine,
+                                             float cosine) noexcept {
+    float cycles = std::atan2(sine, cosine) / kTwoPi;
+    if (cycles < 0.0F) cycles += 1.0F;
+    if (cycles >= 1.0F) cycles -= 1.0F;
+    return cycles;
+}
+
+float Flanger::cached_quantized_lfo_value(std::uint16_t channel,
+                                          float phase_cycles) noexcept {
+    if (channel >= lfo_quantize_bins_.size() ||
+        parameters_.lfo_quantize_steps < 2U) {
+        return sine_phase_;
+    }
+    if (phase_cycles >= 1.0F) {
+        phase_cycles -= 1.0F;
+    } else if (phase_cycles < 0.0F) {
+        phase_cycles += 1.0F;
+    }
+    const int steps = static_cast<int>(parameters_.lfo_quantize_steps);
+    int bin = static_cast<int>(phase_cycles * static_cast<float>(steps));
+    if (bin < 0 || bin >= steps) bin = 0;
+    if (lfo_quantize_bins_[channel] != static_cast<std::int8_t>(bin)) {
+        lfo_quantize_bins_[channel] = static_cast<std::int8_t>(bin);
+        const float center_phase =
+            (static_cast<float>(bin) + 0.5F) / static_cast<float>(steps);
+        lfo_quantize_values_[channel] = std::sin(center_phase * kTwoPi);
+    }
+    return lfo_quantize_values_[channel];
+}
+
 float Flanger::filter_delay_ms(float rate_setting) noexcept {
     // The guide describes different static tonalities at different Rate
     // positions but publishes no mapping. This linear 0.5..10 ms mapping is a
@@ -238,6 +289,12 @@ void Flanger::process(std::span<float> interleaved,
                                 right_phase_cosine_ * right_phase_sine_step_;
             right_phase_cosine_ = right_phase_cosine_ * right_phase_cosine_step_ -
                                   old_right_phase_sine * right_phase_sine_step_;
+            right_phase_cycles_ += right_phase_cycles_step_;
+            if (right_phase_cycles_ >= 1.0F) {
+                right_phase_cycles_ -= 1.0F;
+            } else if (right_phase_cycles_ < 0.0F) {
+                right_phase_cycles_ += 1.0F;
+            }
             --ramp_remaining_;
             if (ramp_remaining_ == 0) {
                 current_base_delay_ms_ = target_base_delay_ms_;
@@ -246,21 +303,32 @@ void Flanger::process(std::span<float> interleaved,
                 current_mix_ = target_mix_;
                 right_phase_sine_ = target_right_phase_sine_;
                 right_phase_cosine_ = target_right_phase_cosine_;
+                right_phase_cycles_ = target_right_phase_cycles_;
                 base_delay_step_ = 0.0F;
                 depth_step_ = 0.0F;
                 feedback_step_ = 0.0F;
                 mix_step_ = 0.0F;
                 right_phase_sine_step_ = 0.0F;
                 right_phase_cosine_step_ = 1.0F;
+                right_phase_cycles_step_ = 0.0F;
             }
         }
 
         const float base_delay = current_base_delay_ms_ * samples_per_ms;
         const float modulation_depth = current_depth_ms_ * samples_per_ms;
+        const bool quantize_lfo =
+            parameters_.lfo_quantize_steps >= 2U &&
+            parameters_.mode == FlangerMode::Flanger;
+        const float left_modulation = quantize_lfo
+            ? cached_quantized_lfo_value(0U, lfo_phase_cycles_)
+            : sine_phase_;
         float right_modulation = sine_phase_;
         if (parameters_.mode == FlangerMode::Flanger && channels_ > 1) {
-            right_modulation = sine_phase_ * right_phase_cosine_ +
-                               cosine_phase_ * right_phase_sine_;
+            right_modulation = quantize_lfo
+                ? cached_quantized_lfo_value(
+                    1U, lfo_phase_cycles_ + right_phase_cycles_)
+                : sine_phase_ * right_phase_cosine_ +
+                      cosine_phase_ * right_phase_sine_;
         }
         const std::size_t write_offset = write_frame_ * channels_;
         const std::size_t input_offset = frame * channels_;
@@ -271,7 +339,9 @@ void Flanger::process(std::span<float> interleaved,
                                     : 0.0F;
             float delay = base_delay;
             if (parameters_.mode == FlangerMode::Flanger) {
-                const float modulation = channel == 0 ? sine_phase_ : right_modulation;
+                const float modulation = channel == 0
+                    ? left_modulation
+                    : right_modulation;
                 delay = std::clamp(base_delay + modulation_depth * modulation,
                                    1.0F,
                                    static_cast<float>(capacity_frames_ - 2));
@@ -315,6 +385,8 @@ void Flanger::reset() noexcept {
     write_frame_ = 0;
     sine_phase_ = 0.0F;
     cosine_phase_ = 1.0F;
+    lfo_phase_cycles_ = 0.0F;
+    reset_lfo_quantize_state();
     normalization_counter_ = 0;
     retarget(true);
 }
@@ -328,6 +400,7 @@ void Flanger::prepare_rate() noexcept {
     const float step = kTwoPi * effective_rate_hz() / sample_rate_;
     sine_increment_ = std::sin(step);
     cosine_increment_ = std::cos(step);
+    lfo_phase_cycles_step_ = step / kTwoPi;
 }
 
 void Flanger::retarget(bool immediate) noexcept {
@@ -338,12 +411,14 @@ void Flanger::retarget(bool immediate) noexcept {
         current_mix_ = target_mix_;
         right_phase_sine_ = target_right_phase_sine_;
         right_phase_cosine_ = target_right_phase_cosine_;
+        right_phase_cycles_ = target_right_phase_cycles_;
         base_delay_step_ = 0.0F;
         depth_step_ = 0.0F;
         feedback_step_ = 0.0F;
         mix_step_ = 0.0F;
         right_phase_sine_step_ = 0.0F;
         right_phase_cosine_step_ = 1.0F;
+        right_phase_cycles_step_ = 0.0F;
         ramp_remaining_ = 0;
         return;
     }
@@ -368,9 +443,14 @@ void Flanger::retarget(bool immediate) noexcept {
     const float phase_step = std::atan2(phase_cross, phase_dot) / denominator;
     right_phase_sine_step_ = std::sin(phase_step);
     right_phase_cosine_step_ = std::cos(phase_step);
+    right_phase_cycles_step_ = phase_step / (kTwoPi * denominator);
 }
 
 void Flanger::advance_modulator() noexcept {
+    if (parameters_.lfo_quantize_steps >= 2U) {
+        lfo_phase_cycles_ += lfo_phase_cycles_step_;
+        if (lfo_phase_cycles_ >= 1.0F) lfo_phase_cycles_ -= 1.0F;
+    }
     const float old_sine = sine_phase_;
     sine_phase_ = old_sine * cosine_increment_ +
                   cosine_phase_ * sine_increment_;
@@ -389,6 +469,11 @@ void Flanger::advance_modulator() noexcept {
         }
         normalization_counter_ = 0;
     }
+}
+
+void Flanger::reset_lfo_quantize_state() noexcept {
+    lfo_quantize_bins_.fill(-1);
+    lfo_quantize_values_.fill(0.0F);
 }
 
 } // namespace tabletfx

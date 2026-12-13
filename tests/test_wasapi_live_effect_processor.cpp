@@ -10151,6 +10151,104 @@ bool test_manual_thru_zero_lfo1_wasapi_path() {
                   "WASAPI Manual TZF LFO1 routing changes output only when enabled, using configured rate without callback allocations");
 }
 
+bool test_fractal_flanger_lfo_quantize_wasapi_path() {
+    using tabletfx::FlangerParameters;
+    using tabletfx::audio::WasapiLiveEffectId;
+    using tabletfx::audio::WasapiLiveEffectProcessor;
+    using tabletfx::audio::WasapiLiveHostOptions;
+    using tabletfx::audio::WasapiRuntimeInfo;
+    using tabletfx::audio::parse_wasapi_live_host_options;
+
+    constexpr std::array<std::string_view, 4U> valid_args{
+        "--effect", "flanger", "--flanger-lfo-quantize-steps", "8"};
+    WasapiLiveHostOptions options;
+    std::string error;
+    if (!expect(parse_wasapi_live_host_options(valid_args, options, error) &&
+                    options.selected_effect == WasapiLiveEffectId::flanger &&
+                    options.flanger.lfo_quantize_steps == 8U,
+                "parse project Flanger quantizer for the Windows host")) {
+        return false;
+    }
+    constexpr std::array<std::string_view, 4U> one_step_args{
+        "--effect", "flanger", "--flanger-lfo-quantize-steps", "1"};
+    constexpr std::array<std::string_view, 4U> too_many_args{
+        "--effect", "flanger", "--flanger-lfo-quantize-steps", "17"};
+    constexpr std::array<std::string_view, 4U> wrong_effect_args{
+        "--effect", "chorus", "--flanger-lfo-quantize-steps", "8"};
+    if (!expect(!parse_wasapi_live_host_options(one_step_args, options, error) &&
+                    !parse_wasapi_live_host_options(too_many_args, options, error) &&
+                    !parse_wasapi_live_host_options(wrong_effect_args, options, error),
+                "reject invalid or mismatched Windows Flanger quantizer arguments")) {
+        return false;
+    }
+
+    constexpr WasapiRuntimeInfo runtime{48000U, 128U, 2U, 2U};
+    FlangerParameters smooth_parameters = options.flanger;
+    smooth_parameters.lfo_quantize_steps = 0U;
+    smooth_parameters.rate_hz = 4.0F;
+    smooth_parameters.base_delay_ms = 3.0F;
+    smooth_parameters.depth_ms = 1.2F;
+    smooth_parameters.feedback = 0.0F;
+    smooth_parameters.mix = 0.65F;
+    smooth_parameters.smoothing_ms = 0.0F;
+    FlangerParameters quantized_parameters = smooth_parameters;
+    quantized_parameters.lfo_quantize_steps = 8U;
+    WasapiLiveEffectProcessor smooth(WasapiLiveEffectId::flanger);
+    WasapiLiveEffectProcessor quantized(WasapiLiveEffectId::flanger);
+    if (!expect(smooth.supported() && quantized.supported() &&
+                    smooth.configure_flanger(smooth_parameters) &&
+                    quantized.configure_flanger(quantized_parameters) &&
+                    smooth.configure_runtime(runtime) &&
+                    quantized.configure_runtime(runtime),
+                "prepare smooth and quantized generic Flanger for WASAPI")) {
+        return false;
+    }
+
+    constexpr std::size_t frames = 128U;
+    constexpr std::size_t callbacks = 256U;
+    constexpr float two_pi = 6.28318530717958647692F;
+    std::array<float, frames * 2U> input{};
+    std::array<float, frames * 2U> smooth_output{};
+    std::array<float, frames * 2U> quantized_output{};
+    double difference_energy = 0.0;
+    std::size_t sample_count = 0U;
+    bool finite = true;
+    const std::size_t allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    for (std::size_t callback = 0U; callback < callbacks; ++callback) {
+        for (std::size_t frame = 0U; frame < frames; ++frame) {
+            const std::size_t absolute_frame = callback * frames + frame;
+            const float phase = two_pi * 110.0F *
+                static_cast<float>(absolute_frame) / 48000.0F;
+            input[frame * 2U] = 0.2F * std::sin(phase) +
+                                0.08F * std::sin(phase * 2.7F);
+            input[frame * 2U + 1U] = 0.19F * std::sin(phase + 0.13F) +
+                                     0.07F * std::sin(phase * 2.3F + 0.2F);
+        }
+        WasapiLiveEffectProcessor::process_callback(
+            &smooth, input.data(), 2U, smooth_output.data(), 2U, frames);
+        WasapiLiveEffectProcessor::process_callback(
+            &quantized, input.data(), 2U, quantized_output.data(), 2U, frames);
+        for (std::size_t sample = 0U; sample < input.size(); ++sample) {
+            finite = finite && std::isfinite(smooth_output[sample]) &&
+                     std::isfinite(quantized_output[sample]);
+            const double difference =
+                static_cast<double>(smooth_output[sample]) -
+                quantized_output[sample];
+            difference_energy += difference * difference;
+            ++sample_count;
+        }
+    }
+    const std::size_t allocations_after =
+        allocation_count.load(std::memory_order_relaxed);
+    const double difference_rms = std::sqrt(
+        difference_energy / static_cast<double>(sample_count));
+    return expect(finite && difference_rms > 1.0e-5 &&
+                      allocations_before == allocations_after &&
+                      !smooth.callback_failed() && !quantized.callback_failed(),
+                  "WASAPI generic Flanger quantization changes finite stereo audio without callback allocation");
+}
+
 bool test_block_mix_wasapi_route_and_performance() {
     using tabletfx::audio::WasapiLiveEffectId;
     using tabletfx::audio::WasapiLiveEffectProcessor;
@@ -10999,6 +11097,10 @@ bool test_grunt_boost_wasapi_options_and_route() {
 }
 
 int main(int argc, char** argv) {
+    if (argc == 2 &&
+        std::string_view(argv[1]) == "--flanger-lfo-quantize-only") {
+        return test_fractal_flanger_lfo_quantize_wasapi_path() ? 0 : 1;
+    }
     if (argc == 2 && std::string_view(argv[1]) == "--grunt-boost-only") {
         return test_grunt_boost_wasapi_effect_id() &&
                        test_grunt_boost_wasapi_options_and_route()
@@ -11117,6 +11219,7 @@ int main(int argc, char** argv) {
     if (!test_live_host_option_parser()) return 1;
     if (!test_block_mix_wasapi_route_and_performance()) return 1;
     if (!test_manual_thru_zero_lfo1_wasapi_path()) return 1;
+    if (!test_fractal_flanger_lfo_quantize_wasapi_path()) return 1;
     if (!test_stereo_harmonic_tremolo_option_parser()) return 1;
     if (!test_stereo_harmonic_tremolo_wasapi_path()) return 1;
     if (!test_mice_distortion_option_parser()) return 1;

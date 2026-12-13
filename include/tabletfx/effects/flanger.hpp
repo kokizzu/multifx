@@ -3,6 +3,7 @@
 #include "tabletfx/effect.hpp"
 #include "tabletfx/effects/delay_timing.hpp"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <span>
@@ -60,6 +61,11 @@ struct FlangerParameters {
     // applied only when parameters change, never per audio sample. Off preserves
     // the existing output. Applicability to FM9 Mark II Turbo is unverified.
     FlangerAutoDepth auto_depth = FlangerAutoDepth::Off;
+    // Project-authored phase-bin quantization. Fractal's November 2026 guide
+    // describes stepped Flanger LFO motion similar to sample-and-hold, but
+    // gives no range/default/mapping. Off preserves the smooth LFO; 2–16 steps
+    // are project choices, not Fractal settings or sound parity.
+    std::uint8_t lfo_quantize_steps = 0U;
 };
 
 // Project-authored short sine-LFO modulated delay flanger. Filter mode uses a
@@ -107,11 +113,16 @@ private:
     [[nodiscard]] static FlangerMode sanitize_mode(FlangerMode mode) noexcept;
     [[nodiscard]] static FlangerAutoDepth sanitize_auto_depth(
         FlangerAutoDepth auto_depth) noexcept;
+    [[nodiscard]] static float phase_cycles_from_sine_cosine(
+        float sine, float cosine) noexcept;
     [[nodiscard]] static float filter_delay_ms(float rate_setting) noexcept;
     [[nodiscard]] static float beats_for_tap_division(DelayDivision division) noexcept;
+    [[nodiscard]] float cached_quantized_lfo_value(
+        std::uint16_t channel, float phase_cycles) noexcept;
     void prepare_rate() noexcept;
     void retarget(bool immediate) noexcept;
     void advance_modulator() noexcept;
+    void reset_lfo_quantize_state() noexcept;
 
     float sample_rate_ = 48000.0F;
     std::uint16_t channels_ = 2;
@@ -129,6 +140,13 @@ private:
     float target_right_phase_cosine_ = -1.0F;
     float right_phase_sine_step_ = 0.0F;
     float right_phase_cosine_step_ = 1.0F;
+    float lfo_phase_cycles_ = 0.0F;
+    float right_phase_cycles_ = 0.5F;
+    float target_right_phase_cycles_ = 0.5F;
+    float right_phase_cycles_step_ = 0.0F;
+    float lfo_phase_cycles_step_ = 0.0F;
+    std::array<std::int8_t, 2U> lfo_quantize_bins_{{-1, -1}};
+    std::array<float, 2U> lfo_quantize_values_{};
     float target_base_delay_ms_ = 2.0F;
     float target_depth_ms_ = 1.0F;
     float target_feedback_ = 0.35F;

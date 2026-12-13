@@ -338,6 +338,30 @@ web-test-fractal-global-mix-flanger: test-fractal-global-mix-flanger web-build
 bench-fractal-global-mix-flanger:
 	$(PYTHON) scripts/run_cmake.py bench-fractal-global-mix-flanger
 
+.PHONY: test-fractal-flanger-lfo-quantize web-test-fractal-flanger-lfo-quantize bench-fractal-flanger-lfo-quantize test-windows-fractal-flanger-lfo-quantize
+test-fractal-flanger-lfo-quantize:
+	$(PYTHON) scripts/run_cmake.py test --test-filter tabletfx_flanger_tests
+	$(PYTHON) scripts/test_offline_cli.py --executable build/native/tabletfx_offline
+
+test-windows-fractal-flanger-lfo-quantize:
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_wasapi_live_processor_tests --test-filter '^tabletfx_wasapi_flanger_lfo_quantize_tests$$' --verbose
+
+web-test-fractal-flanger-lfo-quantize: test-fractal-flanger-lfo-quantize web-build
+	$(PYTHON) scripts/web.py test-fractal-global-mix-flanger
+
+bench-fractal-flanger-lfo-quantize:
+	$(PYTHON) scripts/run_cmake.py bench-fractal-global-mix-flanger
+
+.PHONY: plan-record-fractal-flanger-lfo-quantize record-fractal-flanger-lfo-quantize verify-record-fractal-flanger-lfo-quantize
+plan-record-fractal-flanger-lfo-quantize:
+	$(PYTHON) scripts/record_fractal_flanger_lfo_quantize_state.py plan
+
+record-fractal-flanger-lfo-quantize:
+	$(PYTHON) scripts/record_fractal_flanger_lfo_quantize_state.py apply
+
+verify-record-fractal-flanger-lfo-quantize:
+	$(PYTHON) scripts/record_fractal_flanger_lfo_quantize_state.py verify
+
 .PHONY: publish-plan-fractal-global-mix-flanger
 publish-plan-fractal-global-mix-flanger:
 	$(PYTHON) scripts/publish_checkpoint.py plan --checkpoint fractal-global-mix-flanger

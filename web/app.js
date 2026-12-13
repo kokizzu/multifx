@@ -6874,6 +6874,8 @@ const flangerRateValue = document.querySelector("#flanger-rate-value");
 const flangerRateLabel = document.querySelector("#flanger-rate-label");
 const flangerMode = document.querySelector("#flanger-mode");
 const flangerAutoDepth = document.querySelector("#flanger-auto-depth");
+const flangerLfoQuantize = document.querySelector("#flanger-lfo-quantize");
+const flangerLfoQuantizeValue = document.querySelector("#flanger-lfo-quantize-value");
 const flangerColor = document.querySelector("#flanger-color");
 const flangerColorValue = document.querySelector("#flanger-color-value");
 const flangerDelay = document.querySelector("#flanger-delay-ms");
@@ -15340,6 +15342,7 @@ function updateFlanger() {
   const globalMixEnabled = flangerGlobalMixEnabled.checked;
   const globalMixOffset = Number(flangerGlobalMixOffset.value) / 100;
   const autoDepth = Number(flangerAutoDepth.value);
+  const lfoQuantizeSteps = Number(flangerLfoQuantize.value);
   const freeRateHz = Number(flangerRate.value);
   const synchronizedRateHz = Math.min(
     80,
@@ -15351,6 +15354,7 @@ function updateFlanger() {
   flangerDelay.disabled = filterMode;
   flangerDepth.disabled = filterMode;
   flangerAutoDepth.disabled = filterMode;
+  flangerLfoQuantize.disabled = filterMode;
   flangerFeedback.disabled = filterMode;
   flangerPolarity.disabled = filterMode;
   flangerRightPhase.disabled = filterMode;
@@ -15367,6 +15371,7 @@ function updateFlanger() {
   DEFAULT_PARAMETERS.flanger = values;
   DEFAULT_PARAMETERS.flangerGlobalMix = [globalMixEnabled ? 1 : 0, globalMixOffset];
   DEFAULT_PARAMETERS.flangerAutoDepth = autoDepth;
+  DEFAULT_PARAMETERS.flangerLfoQuantize = lfoQuantizeSteps;
   flangerRateValue.value = filterMode
     ? `${freeRateHz.toFixed(2)} · tone`
     : tempoSync
@@ -15381,10 +15386,13 @@ function updateFlanger() {
   flangerColorValue.value = `${Math.round(Number(flangerColor.value) * 100)}%`;
   const globalMixOffsetPoints = Math.round(globalMixOffset * 100);
   flangerGlobalMixOffsetValue.value = `${globalMixOffsetPoints > 0 ? "+" : ""}${globalMixOffsetPoints} pp`;
+  flangerLfoQuantizeValue.value = lfoQuantizeSteps === 0
+    ? "Off"
+    : `${lfoQuantizeSteps} steps`;
   if (workletNode) {
     workletNode.port.postMessage({
       type: "flanger", value: [...values, globalMixEnabled ? 1 : 0,
-        globalMixOffset, autoDepth],
+        globalMixOffset, autoDepth, lfoQuantizeSteps],
     });
   }
 }
@@ -15392,7 +15400,8 @@ function updateFlanger() {
 for (const control of [flangerRate, flangerDelay, flangerDepth, flangerFeedback,
   flangerPolarity, flangerRightPhase, flangerMix, flangerTapDivision,
   flangerTempoBpm, flangerMode, flangerColor,
-  flangerGlobalMixEnabled, flangerGlobalMixOffset, flangerAutoDepth]) {
+  flangerGlobalMixEnabled, flangerGlobalMixOffset, flangerAutoDepth,
+  flangerLfoQuantize]) {
   control.addEventListener("input", updateFlanger);
   control.addEventListener("change", updateFlanger);
 }
@@ -31329,7 +31338,7 @@ async function runFractalGlobalMixFlangerBrowserSmokeTest(reference, captureView
   const previousControls = [flangerRate.value, flangerDelay.value,
     flangerDepth.value, flangerMode.value, flangerAutoDepth.value,
     flangerMix.value, flangerGlobalMixEnabled.checked,
-    flangerGlobalMixOffset.value];
+    flangerGlobalMixOffset.value, flangerLfoQuantize.value];
   try {
     await processorReady;
     if (!workletNode || !decodedAudio || !audioContext ||
@@ -31347,6 +31356,12 @@ async function runFractalGlobalMixFlangerBrowserSmokeTest(reference, captureView
         flangerGlobalMixOffset.min !== "-50" || flangerGlobalMixOffset.max !== "50" ||
         flangerGlobalMixOffsetValue.value !== "0 pp" ||
         JSON.stringify(DEFAULT_PARAMETERS.flangerGlobalMix) !== "[0,0]" ||
+        flangerLfoQuantize.value !== "0" || flangerLfoQuantize.disabled ||
+        flangerLfoQuantize.options.length !== 16 ||
+        [...flangerLfoQuantize.options].some((option, index) =>
+          option.value !== (index === 0 ? "0" : String(index + 1))) ||
+        DEFAULT_PARAMETERS.flangerLfoQuantize !== 0 ||
+        flangerLfoQuantizeValue.value !== "Off" ||
          flangerAutoDepth.value !== "0" ||
          DEFAULT_PARAMETERS.flangerAutoDepth !== 0 || flangerAutoDepth.disabled ||
         !(effectMemory[17] > 0)) {
@@ -31400,11 +31415,13 @@ async function runFractalGlobalMixFlangerBrowserSmokeTest(reference, captureView
       });
     });
 
-    const captureAt = async (baseMix, enabled, offsetPoints, autoDepth = 0) => {
+    const captureAt = async (baseMix, enabled, offsetPoints, autoDepth = 0,
+      lfoQuantizeSteps = 0) => {
       flangerMix.value = String(baseMix);
       flangerGlobalMixEnabled.checked = enabled;
       flangerGlobalMixOffset.value = String(offsetPoints);
       flangerAutoDepth.value = String(autoDepth);
+      flangerLfoQuantize.value = String(lfoQuantizeSteps);
       updateFlanger();
       const expected = [enabled ? 1 : 0, offsetPoints / 100];
       if (JSON.stringify(DEFAULT_PARAMETERS.flangerGlobalMix) !==
@@ -31415,6 +31432,11 @@ async function runFractalGlobalMixFlangerBrowserSmokeTest(reference, captureView
       }
       if (DEFAULT_PARAMETERS.flangerAutoDepth !== autoDepth) {
         throw new Error("Flanger Auto Depth selection did not update the project parameter state.");
+      }
+      if (DEFAULT_PARAMETERS.flangerLfoQuantize !== lfoQuantizeSteps ||
+          flangerLfoQuantizeValue.value !==
+            (lfoQuantizeSteps === 0 ? "Off" : `${lfoQuantizeSteps} steps`)) {
+        throw new Error("Flanger LFO Quantize selection did not update project parameter state.");
       }
       await waitForWorkletBarrier();
       workletNode.port.postMessage({ type: "reset" });
@@ -31481,10 +31503,23 @@ async function runFractalGlobalMixFlangerBrowserSmokeTest(reference, captureView
         !profilesAreDistinct) {
       throw new Error(`Auto Depth project profiles did not produce distinct output: ${autoDepthDifferences.join(", ")}.`);
     }
+    const quantizeCaptures = [];
+    for (const steps of [0, 2, 8, 16]) {
+      quantizeCaptures.push(await captureAt(0.35, false, 0, 0, steps));
+    }
+    const quantizeDifferences = quantizeCaptures.slice(1).map((capture) =>
+      rmsDifference(quantizeCaptures[0], capture));
+    const quantizeProfilesAreDistinct = quantizeCaptures.every((capture, index) =>
+      quantizeCaptures.slice(index + 1).every((other) =>
+        rmsDifference(capture, other) > 1e-5));
+    if (quantizeDifferences.some((difference) => difference < 1e-5) ||
+        !quantizeProfilesAreDistinct) {
+      throw new Error(`Project Flanger LFO Quantize phases did not produce distinct guitar output: ${quantizeDifferences.join(", ")}.`);
+    }
     flangerMode.value = "filter";
     updateFlanger();
-    if (!flangerAutoDepth.disabled) {
-      throw new Error("Auto Depth must be disabled for static Filter mode.");
+    if (!flangerAutoDepth.disabled || !flangerLfoQuantize.disabled) {
+      throw new Error("Auto Depth and LFO Quantize must be disabled for static Filter mode.");
     }
     flangerMode.value = "flanger";
     updateFlanger();
@@ -31502,6 +31537,9 @@ async function runFractalGlobalMixFlangerBrowserSmokeTest(reference, captureView
       autoDepthProjectProfiles: ["Off", "Low", "Medium", "High"],
       autoDepthProfileRmsDifferenceFromOff: autoDepthDifferences,
       autoDepthDistinctProfiles: profilesAreDistinct,
+      lfoQuantizeStepCounts: [2, 8, 16],
+      lfoQuantizeRmsDifferenceFromOff: quantizeDifferences,
+      lfoQuantizeDistinctProfiles: quantizeProfilesAreDistinct,
       effectMemoryBytes: effectMemory[17],
       addedAudioBuffers: 0,
     };
@@ -31509,7 +31547,8 @@ async function runFractalGlobalMixFlangerBrowserSmokeTest(reference, captureView
     stopSource(false);
     [flangerRate.value, flangerDelay.value, flangerDepth.value,
       flangerMode.value, flangerAutoDepth.value, flangerMix.value,
-      flangerGlobalMixEnabled.checked, flangerGlobalMixOffset.value] = previousControls;
+      flangerGlobalMixEnabled.checked, flangerGlobalMixOffset.value,
+      flangerLfoQuantize.value] = previousControls;
     updateFlanger();
     [...document.querySelectorAll("[data-effect]")].forEach((box, index) => {
       box.checked = previousEffectState[index];

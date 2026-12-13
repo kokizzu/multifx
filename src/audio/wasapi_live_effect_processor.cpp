@@ -107,6 +107,10 @@ bool parse_wasapi_live_effect_id(std::string_view text,
         effect = WasapiLiveEffectId::five_band_parametric_eq;
         return true;
     }
+    if (text == "flanger") {
+        effect = WasapiLiveEffectId::flanger;
+        return true;
+    }
     if (text == "manual-thru-zero-flanger") {
         effect = WasapiLiveEffectId::manual_thru_zero_flanger;
         return true;
@@ -276,6 +280,8 @@ std::string_view wasapi_live_effect_id(WasapiLiveEffectId effect) noexcept {
         return "five-band-parametric-eq";
     case WasapiLiveEffectId::manual_thru_zero_flanger:
         return "manual-thru-zero-flanger";
+    case WasapiLiveEffectId::flanger:
+        return "flanger";
     case WasapiLiveEffectId::plate_reverb:
         return "plate-reverb";
     case WasapiLiveEffectId::four_band_resonator:
@@ -542,6 +548,16 @@ bool WasapiLiveEffectProcessor::configure_step_tremolo(
         return false;
     }
     step_tremolo_config_ = parameters;
+    return true;
+}
+
+bool WasapiLiveEffectProcessor::configure_flanger(
+    const FlangerParameters& parameters) noexcept {
+    if (selected_effect_ != WasapiLiveEffectId::flanger ||
+        ready_.load(std::memory_order_acquire)) {
+        return false;
+    }
+    flanger_config_ = parameters;
     return true;
 }
 
@@ -1305,6 +1321,7 @@ bool WasapiLiveEffectProcessor::configure_runtime(
     std::unique_ptr<FractalChromaticPitch> prepared_fractal_chromatic_pitch;
     std::unique_ptr<PolyPitchShifter> prepared_poly_pitch_shifter;
     std::unique_ptr<FiveBandParametricEQ> prepared_five_band_eq;
+    std::unique_ptr<Flanger> prepared_flanger;
     std::unique_ptr<ManualThruZeroFlanger> prepared_manual_thru_zero_flanger;
     std::unique_ptr<PlateReverb> prepared_plate_reverb;
     std::unique_ptr<FourBandResonator> prepared_four_band_resonator;
@@ -1395,6 +1412,10 @@ bool WasapiLiveEffectProcessor::configure_runtime(
             prepared_five_band_eq = std::make_unique<FiveBandParametricEQ>(
                 sample_rate, processing_channels);
             prepared_five_band_eq->configure(five_band_eq_config_.bands);
+        }
+        if (selected_effect_ == WasapiLiveEffectId::flanger) {
+            prepared_flanger = std::make_unique<Flanger>(
+                sample_rate, processing_channels, flanger_config_);
         }
         if (selected_effect_ == WasapiLiveEffectId::manual_thru_zero_flanger) {
             prepared_manual_thru_zero_flanger =
@@ -1620,6 +1641,9 @@ bool WasapiLiveEffectProcessor::configure_runtime(
     if (prepared_five_band_eq && !chain_.add(*prepared_five_band_eq, true)) {
         return false;
     }
+    if (prepared_flanger && !chain_.add(*prepared_flanger, true)) {
+        return false;
+    }
     if (prepared_manual_thru_zero_flanger &&
         !chain_.add(*prepared_manual_thru_zero_flanger, true)) {
         return false;
@@ -1769,6 +1793,7 @@ bool WasapiLiveEffectProcessor::configure_runtime(
         poly_pitch_shifter_config_.expression_position,
         std::memory_order_relaxed);
     five_band_eq_ = std::move(prepared_five_band_eq);
+    flanger_ = std::move(prepared_flanger);
     manual_thru_zero_flanger_ =
         std::move(prepared_manual_thru_zero_flanger);
     plate_reverb_ = std::move(prepared_plate_reverb);

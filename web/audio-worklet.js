@@ -952,8 +952,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       const flanger = parameters.flanger || [0.25, 2, 1, 0.35, 0, 0.35, 180, 0, 120, 4, 0, 0.35];
       const flangerGlobalMix = parameters.flangerGlobalMix || [0, 0];
       const flangerAutoDepth = Number(parameters.flangerAutoDepth ?? 0);
+      const flangerLfoQuantize = Number(parameters.flangerLfoQuantize ?? 0);
       module._tf_chain_set_flanger(this.chain, ...flanger, ...flangerGlobalMix,
-        flangerAutoDepth);
+        flangerAutoDepth, flangerLfoQuantize);
       const phaser = Array.from(
         parameters.phaser || [0.5, 250, 1600, 0.2, 4, 0.5, 0, 120, 4, 1, 0, 0],
       );

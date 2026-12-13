@@ -5634,3 +5634,24 @@ The one-run Ryzen 9 5950X GCC Release benchmark used 48 kHz stereo/128-frame cal
 This single profile-order run does not isolate a reliable CPU delta for quantization; host scheduling and benchmark variability remain. Quantize adds no memory or fixed latency and the test reports no callback allocations. These are isolated desktop processor-call measurements, not whole-chain, target-device, or Fractal DSP guarantees. Human listening, physical output, exact model/firmware applicability, and sustained device timing remain open.
 
 Sources: [November 2026 Blocks Guide, printed p. 45 / PDF p. 46](https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=46); [FM9 Downloads and firmware](https://www.fractalaudio.com/fm9-downloads/).
+
+## Fractal FM9-family generic Flanger LFO Quantize — processor and callback profile (2026-12-14)
+
+The November 2026 Fractal Blocks Guide, printed Flanger p. 50, describes LFO Quantize as producing flat LFO stages similar to sample-and-hold. It does not publish a step range, default, phase-bin method, DSP-meter value, or latency. The current Downloads page identifies the linked guide as Axe-Fx III/FM3 material and lists v12.0 for FM9 Original/Turbo without a separate Mark II Turbo listing. Applicability to FM9 Mark II Turbo and installed firmware remain unknown.
+
+The existing generic Modulation Flanger at ID 17 adds a project-authored Off-default 2–16 phase-bin control. Each channel caches the sine value at its current phase-bin center and recalculates only when entering another bin. Runtime activation captures the current oscillator phase. It adds 32 B to native state (4,880 B total, from 4,848 B) and 32 B to the focused browser/WASM effect report (4,844 B total, from 4,812 B). No delay buffer, fixed path latency, or processing allocation is added.
+
+`make -s web-test-fractal-flanger-lfo-quantize` passed the native Flanger CTest/offline CLI checks and HeadlessChrome 151 browser/WASM Play on the existing local Guitar-TECHS stereo direct-input recording (48 kHz, 48,000 frames). The project 2/8/16-bin captures differed from Off by RMS 0.0047349/0.0019785/0.0009882; focused effect memory is 4,844 B and the test adds no audio buffer. The focused portable Windows WASAPI parser/processor test passes; `make -s windows-cross-build` builds all 107 MinGW targets.
+
+`make -s bench-fractal-flanger-lfo-quantize` ran three times on AMD Ryzen 9 5950X GCC Release at 48 kHz stereo, 128 frames/callback (2.666667 ms budget), 3,000 warm-up calls and 20,000 measured calls/profile/run. The table reports the median p95 and min–max range across those three runs for the whole Flanger processor as a share of one callback budget:
+
+| Project phase-bin profile | Median p95 (range) | Native state | Deadline misses / allocations per run |
+|---|---:|---:|---:|
+| Off | 0.119% (0.108–0.158%) | 4,880 B | 0 / 0 |
+| 2 bins | 0.146% (0.120–0.177%) | 4,880 B | 0 / 0 |
+| 8 bins | 0.143% (0.136–0.206%) | 4,880 B | 0 / 0 |
+| 16 bins | 0.121% (0.095–0.142%) | 4,880 B | 0 / 0 |
+
+The quantized medians differ from Off by 0.002–0.027 percentage points of the callback budget, while the observed ranges overlap and the 16-bin median is close to Off. Timing variability means this is not a stable incremental CPU estimate. These are isolated desktop processor-call measurements, not total-chain load, mobile performance, or a Fractal DSP meter. Human listening, physical device comparison, exact model/firmware applicability, Windows endpoint playback, and sustained target-device timing remain open.
+
+Sources: [November 2026 Blocks Guide, printed Flanger p. 50](https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=50) · [FM9 Downloads and firmware](https://www.fractalaudio.com/fm9-downloads/).
