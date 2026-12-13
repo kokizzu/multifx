@@ -37,7 +37,7 @@ void print_usage(const char* executable) {
                  "optical-compressor|fet-compressor|multiband-compressor|audio-driven-synth|"
                  "prime-drum-machine|prime-drum-machine-count-in|"
                  "mono-guitar-synth|guitar-graphic-eq|greer-lightspeed|gate-expander|"
-                 "adaptive-noise-reducer|fractal-chromatic-pitch|"
+                 "adaptive-noise-reducer|fractal-chromatic-pitch|poly-pitch-shifter|"
                  "five-band-parametric-eq|manual-thru-zero-flanger|plate-reverb|"
                  "four-band-resonator|formant-filter|fractal-diatonic-harmonizer|"
                  "multi-delay|room-reverb|hall-reverb|plex-delay|"
@@ -63,6 +63,9 @@ void print_usage(const char* executable) {
                  " [--fractal-chromatic-input-gain-db -24..12]"
                  " [--fractal-chromatic-formant-correction on|off]"
                  " [--fractal-chromatic-formant-shift-semitones -12..12]"
+                 " [--poly-pitch-target-semitones -24..24]"
+                 " [--poly-pitch-position 0..1] [--poly-pitch-mix 0..1]"
+                 " [--poly-pitch-level-db -24..12]"
                  " [--phrase-looper-high-pass-hz 0..20000]"
                  " [--phrase-looper-low-pass-hz 0..20000]"
                  " [--phrase-looper-doubler-level-db -50..0]"
@@ -344,6 +347,9 @@ void print_usage(const char* executable) {
                  "signal or internal Dual feedback returns. "
                  "These formant controls are project-authored and do not claim "
                  "Fractal algorithm or sound parity.\n"
+              << "poly-pitch-shifter is a project-authored continuous polyphonic "
+                 "pitch effect. Defaults: +12 semitones, heel position, fully wet, "
+                 "0 dB level. Press Left/Right to change position by 2%.\n"
               << "manual-thru-zero-flanger is the project-authored through-zero "
                  "modulation effect. Tempo sync defaults off; project default "
                  "tempo/division are 120 BPM and quarter note. Example: select "
@@ -508,6 +514,11 @@ int main(int argc, char** argv) {
     }
     if (!processor.configure_block_mix_percent(options.block_mix_percent)) {
         std::cerr << "Could not configure block mix before WASAPI startup.\n";
+        return 1;
+    }
+    if (options.selected_effect == WasapiLiveEffectId::poly_pitch_shifter &&
+        !processor.configure_poly_pitch_shifter(options.poly_pitch_shifter)) {
+        std::cerr << "Could not configure Poly Pitch Shifter before WASAPI startup.\n";
         return 1;
     }
     if (!processor.configure_global_output_eq(options.output_eq)) {
@@ -921,6 +932,8 @@ int main(int argc, char** argv) {
         tabletfx::audio::WasapiLiveEffectId::tesselator_delay;
     const bool poly_sustain_selected = options.selected_effect ==
         tabletfx::audio::WasapiLiveEffectId::poly_sustain;
+    const bool poly_pitch_shifter_selected = options.selected_effect ==
+        tabletfx::audio::WasapiLiveEffectId::poly_pitch_shifter;
     const bool prime_bbd_delay_selected = options.selected_effect ==
         tabletfx::audio::WasapiLiveEffectId::prime_bbd_delay;
     const bool studio_pan_delay_selected = options.selected_effect ==
@@ -992,6 +1005,20 @@ int main(int argc, char** argv) {
                           : "off")
                   << ", formant-shift-semitones="
                   << options.fractal_chromatic_pitch.formant_shift_semitones;
+    }
+    if (options.selected_effect ==
+        tabletfx::audio::WasapiLiveEffectId::poly_pitch_shifter) {
+        std::cout << ", target-semitones="
+                  << options.poly_pitch_shifter.target_semitones
+                  << ", position-percent="
+                  << options.poly_pitch_shifter.expression_position * 100.0F
+                  << ", mix=" << options.poly_pitch_shifter.mix
+                  << ", level-db=" << options.poly_pitch_shifter.level_db
+                  << ", effect-state-bytes="
+                  << processor.poly_pitch_shifter_memory_bytes()
+                  << ", algorithmic-latency-ms="
+                  << processor.poly_pitch_shifter_latency_ms()
+                  << " (project-authored DSP)";
     }
     if (options.selected_effect ==
         tabletfx::audio::WasapiLiveEffectId::phrase_looper) {
@@ -1081,6 +1108,10 @@ int main(int argc, char** argv) {
     bool rhythm_tap_delay_enabled = true;
     bool tesselator_space_pressed = false;
     bool poly_sustain_space_pressed = false;
+    bool poly_pitch_left_pressed = false;
+    bool poly_pitch_right_pressed = false;
+    float poly_pitch_position = options.poly_pitch_shifter.expression_position;
+    auto poly_pitch_next_repeat = std::chrono::steady_clock::now();
     bool phrase_record_key_pressed = false;
     bool phrase_overdub_key_pressed = false;
     bool phrase_play_key_pressed = false;
@@ -1111,6 +1142,9 @@ int main(int argc, char** argv) {
     }
     if (poly_sustain_selected) {
         std::cout << "Poly Sustain captures while bypassed. Hold Space to sustain the captured chord; release Space to start its decay tail.\n";
+    }
+    if (poly_pitch_shifter_selected) {
+        std::cout << "Poly Pitch Shifter: press or hold Left/Right to sweep expression position; changes apply at the next audio callback.\n";
     }
     if (prime_bbd_delay_selected) {
         std::cout << "Prime BBD Delay is active with project-authored settings; no live reconfiguration is supported.\n";
@@ -1257,6 +1291,40 @@ int main(int argc, char** argv) {
                 processor.set_poly_sustain_enabled(current_space_pressed)) {
                 poly_sustain_space_pressed = current_space_pressed;
             }
+        if (poly_pitch_shifter_selected) {
+            const bool left_pressed =
+                (GetAsyncKeyState(VK_LEFT) & 0x8000) != 0;
+            const bool right_pressed =
+                (GetAsyncKeyState(VK_RIGHT) & 0x8000) != 0;
+            const bool left_edge = left_pressed && !poly_pitch_left_pressed;
+            const bool right_edge = right_pressed && !poly_pitch_right_pressed;
+            const auto now = std::chrono::steady_clock::now();
+            bool moved = false;
+            if (left_edge || right_edge) {
+                poly_pitch_position += left_edge ? -0.02F : 0.02F;
+                poly_pitch_next_repeat = now + std::chrono::milliseconds(300);
+                moved = true;
+            } else if ((left_pressed || right_pressed) &&
+                       now >= poly_pitch_next_repeat) {
+                poly_pitch_position += left_pressed ? -0.02F : 0.02F;
+                poly_pitch_next_repeat = now + std::chrono::milliseconds(75);
+                moved = true;
+            }
+            poly_pitch_position = std::clamp(poly_pitch_position, 0.0F, 1.0F);
+            if (moved && processor.set_poly_pitch_shifter_position(
+                             poly_pitch_position)) {
+                std::cout << "Poly Pitch Shifter position: "
+                          << std::fixed << std::setprecision(0)
+                          << poly_pitch_position * 100.0F << "% ("
+                          << std::showpos << std::setprecision(2)
+                          << options.poly_pitch_shifter.target_semitones *
+                                 poly_pitch_position
+                          << std::noshowpos << std::defaultfloat
+                          << " semitones).\n";
+            }
+            poly_pitch_left_pressed = left_pressed;
+            poly_pitch_right_pressed = right_pressed;
+        }
         }
         if (prime_drum_machine_selected) {
             const bool space_pressed = (GetAsyncKeyState(VK_SPACE) & 0x8000) != 0;

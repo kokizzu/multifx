@@ -10056,6 +10056,262 @@ bool test_block_mix_wasapi_route_and_performance() {
                   "Windows reduced Block Mix adds no callback allocation or invalid audio");
 }
 
+bool test_poly_pitch_shifter_wasapi_option_parser() {
+    using tabletfx::audio::WasapiLiveEffectId;
+    using tabletfx::audio::WasapiLiveHostOptions;
+    using tabletfx::audio::parse_wasapi_live_effect_id;
+    using tabletfx::audio::parse_wasapi_live_host_options;
+    using tabletfx::audio::wasapi_live_effect_id;
+
+    WasapiLiveEffectId effect = WasapiLiveEffectId::peak_limiter;
+    if (!expect(parse_wasapi_live_effect_id("poly-pitch-shifter", effect) &&
+                    effect == WasapiLiveEffectId::poly_pitch_shifter &&
+                    wasapi_live_effect_id(effect) == "poly-pitch-shifter",
+                "Windows exposes the stable Poly Pitch Shifter route ID")) {
+        return false;
+    }
+    constexpr std::array<std::string_view, 10U> valid_args{
+        "--effect", "poly-pitch-shifter",
+        "--poly-pitch-target-semitones", "-24",
+        "--poly-pitch-position", "0.5",
+        "--poly-pitch-mix", "0.75",
+        "--poly-pitch-level-db", "-6"};
+    constexpr std::array<std::string_view, 4U> out_of_range_args{
+        "--effect", "poly-pitch-shifter",
+        "--poly-pitch-position", "1.01"};
+    constexpr std::array<std::string_view, 4U> mismatched_effect_args{
+        "--effect", "peak-limiter",
+        "--poly-pitch-target-semitones", "12"};
+    WasapiLiveHostOptions options;
+    std::string error;
+    if (!expect(parse_wasapi_live_host_options(valid_args, options, error) &&
+                    options.selected_effect ==
+                        WasapiLiveEffectId::poly_pitch_shifter &&
+                    options.poly_pitch_shifter.target_semitones == -24.0F &&
+                    options.poly_pitch_shifter.expression_position == 0.5F &&
+                    options.poly_pitch_shifter.mix == 0.75F &&
+                    options.poly_pitch_shifter.level_db == -6.0F,
+                "parse bounded Poly Pitch Shifter startup options")) {
+        return false;
+    }
+    if (!expect(!parse_wasapi_live_host_options(
+                        out_of_range_args, options, error) &&
+                    !parse_wasapi_live_host_options(
+                        mismatched_effect_args, options, error),
+                "reject out-of-range and mismatched Poly Pitch controls")) {
+        return false;
+    }
+    constexpr std::array<std::string_view, 2U> default_args{
+        "--effect", "poly-pitch-shifter"};
+    return expect(parse_wasapi_live_host_options(default_args, options, error) &&
+                      options.poly_pitch_shifter.target_semitones == 12.0F &&
+                      options.poly_pitch_shifter.expression_position == 0.0F &&
+                      options.poly_pitch_shifter.mix == 1.0F &&
+                      options.poly_pitch_shifter.level_db == 0.0F,
+                  "Poly Pitch Shifter starts at a safe, documented heel default");
+}
+
+bool test_poly_pitch_shifter_wasapi_route_and_performance() {
+    using tabletfx::PolyPitchShifter;
+    using tabletfx::audio::WasapiLiveEffectId;
+    using tabletfx::audio::WasapiLiveEffectProcessor;
+    using tabletfx::audio::WasapiPolyPitchShifterConfig;
+    using tabletfx::audio::WasapiRuntimeInfo;
+
+    constexpr WasapiRuntimeInfo runtime{48000U, 128U, 2U, 2U};
+    WasapiLiveEffectProcessor processor(
+        WasapiLiveEffectId::poly_pitch_shifter);
+    WasapiPolyPitchShifterConfig config;
+    if (!expect(processor.supported() &&
+                    !processor.set_poly_pitch_shifter_position(0.5F) &&
+                    processor.configure_poly_pitch_shifter(config) &&
+                    !processor.configure_poly_pitch_shifter(
+                        WasapiPolyPitchShifterConfig{25.0F, 0.0F, 1.0F, 0.0F}) &&
+                    processor.configure_runtime(runtime),
+                "prepare Poly Pitch Shifter controls before WASAPI starts")) {
+        return false;
+    }
+    const std::size_t effect_bytes =
+        processor.poly_pitch_shifter_memory_bytes();
+    const float latency_ms = processor.poly_pitch_shifter_latency_ms();
+    if (!expect(effect_bytes > 0U && latency_ms > 5.0F && latency_ms < 6.0F &&
+                    !processor.configure_poly_pitch_shifter(config) &&
+                    processor.set_poly_pitch_shifter_position(0.0F) &&
+                    !processor.set_poly_pitch_shifter_position(1.01F),
+                "report shifter memory/latency and bound lock-free position requests")) {
+        return false;
+    }
+
+    std::vector<float> guitar_samples;
+    bool fixture_found = false;
+    if (!load_guitar_techs_fixture(guitar_samples, fixture_found) ||
+        !fixture_found || guitar_samples.empty()) {
+        return expect(false,
+                      "load the local prerecorded Guitar-TECHS DI chord sweep fixture");
+    }
+
+    PolyPitchShifter reference(runtime.sample_rate_hz, runtime.output_channels,
+                               24.0F);
+    reference.set_expression_position(config.target_semitones, 0.0F);
+    reference.set_mix(config.mix);
+    reference.set_level_db(config.level_db);
+    std::array<float, 256U> input{};
+    std::array<float, 256U> expected{};
+    std::array<float, 256U> output{};
+    const std::size_t frames = guitar_samples.size() / 2U;
+    const std::size_t callbacks = (frames + 127U) / 128U;
+    double squared_error = 0.0;
+    double shifted_energy = 0.0;
+    std::size_t compared_samples = 0U;
+    for (std::size_t callback = 0U; callback < callbacks; ++callback) {
+        const float position = callbacks > 1U
+            ? static_cast<float>(callback) /
+                  static_cast<float>(callbacks - 1U)
+            : 0.0F;
+        if (!processor.set_poly_pitch_shifter_position(position)) {
+            return expect(false, "queue each continuous WASAPI pedal position");
+        }
+        reference.set_expression_position(config.target_semitones, position);
+        input.fill(0.0F);
+        expected.fill(0.0F);
+        const std::size_t block_frames = std::min<std::size_t>(
+            128U, frames - callback * 128U);
+        for (std::size_t frame = 0U; frame < block_frames; ++frame) {
+            const std::size_t sample = (callback * 128U + frame) * 2U;
+            input[frame * 2U] = guitar_samples[sample] * 0.05F;
+            input[frame * 2U + 1U] = guitar_samples[sample + 1U] * 0.05F;
+            expected[frame * 2U] = input[frame * 2U];
+            expected[frame * 2U + 1U] = input[frame * 2U + 1U];
+        }
+        reference.process(std::span<float>(expected.data(), block_frames * 2U),
+                          runtime.output_channels);
+        WasapiLiveEffectProcessor::process_callback(
+            &processor, input.data(), runtime.input_channels,
+            output.data(), runtime.output_channels,
+            static_cast<std::uint32_t>(block_frames));
+        for (std::size_t sample = 0U; sample < block_frames * 2U; ++sample) {
+            if (!std::isfinite(output[sample])) {
+                return expect(false,
+                              "continuous Windows guitar sweep remains finite");
+            }
+            const double error = static_cast<double>(output[sample]) -
+                                 expected[sample];
+            squared_error += error * error;
+            const double shifted = static_cast<double>(expected[sample]) -
+                                   input[sample];
+            shifted_energy += shifted * shifted;
+            ++compared_samples;
+        }
+    }
+    const double rms_error = std::sqrt(
+        squared_error / static_cast<double>(compared_samples));
+    const double shifted_rms = std::sqrt(
+        shifted_energy / static_cast<double>(compared_samples));
+    if (!expect(rms_error < 2.0e-5 && shifted_rms > 1.0e-5 &&
+                    !processor.callback_failed(),
+                "live WASAPI position sweep matches the polyphonic DSP reference on prerecorded guitar")) {
+        return false;
+    }
+
+    WasapiLiveEffectProcessor baseline(WasapiLiveEffectId::clean_boost);
+    if (!expect(baseline.configure_runtime(runtime) &&
+                    processor.set_poly_pitch_shifter_position(1.0F),
+                "prepare baseline and maximum-shift performance route")) {
+        return false;
+    }
+    input.fill(0.05F);
+    for (std::size_t warmup = 0U; warmup < 300U; ++warmup) {
+        WasapiLiveEffectProcessor::process_callback(
+            &baseline, input.data(), 2U, expected.data(), 2U, 128U);
+        WasapiLiveEffectProcessor::process_callback(
+            &processor, input.data(), 2U, output.data(), 2U, 128U);
+    }
+    constexpr std::size_t kBatchCount = 20U;
+    constexpr std::size_t kCallbacksPerBatch = 256U;
+    constexpr std::size_t kMeasuredCallbacks = kBatchCount * kCallbacksPerBatch;
+    std::array<double, kMeasuredCallbacks> baseline_us{};
+    std::array<double, kMeasuredCallbacks> pitch_us{};
+    std::size_t baseline_deadline_misses = 0U;
+    std::size_t pitch_deadline_misses = 0U;
+    const double callback_budget_us = 1000000.0 * runtime.max_block_frames /
+                                     runtime.sample_rate_hz;
+    const std::size_t allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    for (std::size_t batch = 0U; batch < kBatchCount; ++batch) {
+        for (std::size_t call = 0U; call < kCallbacksPerBatch; ++call) {
+            const std::size_t measured = batch * kCallbacksPerBatch + call;
+            auto started = std::chrono::steady_clock::now();
+            WasapiLiveEffectProcessor::process_callback(
+                &baseline, input.data(), 2U, expected.data(), 2U, 128U);
+            baseline_us[measured] = std::chrono::duration<double, std::micro>(
+                std::chrono::steady_clock::now() - started).count();
+            baseline_deadline_misses +=
+                baseline_us[measured] > callback_budget_us ? 1U : 0U;
+
+            started = std::chrono::steady_clock::now();
+            WasapiLiveEffectProcessor::process_callback(
+                &processor, input.data(), 2U, output.data(), 2U, 128U);
+            pitch_us[measured] = std::chrono::duration<double, std::micro>(
+                std::chrono::steady_clock::now() - started).count();
+            pitch_deadline_misses +=
+                pitch_us[measured] > callback_budget_us ? 1U : 0U;
+        }
+    }
+    const std::size_t allocations_after =
+        allocation_count.load(std::memory_order_relaxed);
+    std::sort(baseline_us.begin(), baseline_us.end());
+    std::sort(pitch_us.begin(), pitch_us.end());
+    const auto percentile_callback_budget = [&](const auto& durations,
+                                                 std::size_t numerator,
+                                                 std::size_t denominator) {
+        const std::size_t index = std::min<std::size_t>(
+            kMeasuredCallbacks - 1U,
+            (numerator * kMeasuredCallbacks + denominator - 1U) /
+                    denominator - 1U);
+        return durations[index] / callback_budget_us * 100.0;
+    };
+    const double baseline_p50_percent = percentile_callback_budget(
+        baseline_us, 50U, 100U);
+    const double baseline_p95_percent = percentile_callback_budget(
+        baseline_us, 95U, 100U);
+    const double baseline_p99_percent = percentile_callback_budget(
+        baseline_us, 99U, 100U);
+    const double baseline_p999_percent = percentile_callback_budget(
+        baseline_us, 999U, 1000U);
+    const double baseline_max_percent = baseline_us.back() /
+                                        callback_budget_us * 100.0;
+    const double pitch_p50_percent = percentile_callback_budget(
+        pitch_us, 50U, 100U);
+    const double pitch_p95_percent = percentile_callback_budget(
+        pitch_us, 95U, 100U);
+    const double pitch_p99_percent = percentile_callback_budget(
+        pitch_us, 99U, 100U);
+    const double pitch_p999_percent = percentile_callback_budget(
+        pitch_us, 999U, 1000U);
+    const double pitch_max_percent = pitch_us.back() /
+                                     callback_budget_us * 100.0;
+    std::printf(
+        "WASAPI_POLY_PITCH frames=%u sample_rate=%u fixture_frames=%zu "
+        "latency_ms=%.4f effect_state_bytes=%zu processor_bytes=%zu "
+        "baseline_p50/p95/p99/p99.9/max_callback_budget_pct=%.3f/%.3f/%.3f/%.3f/%.3f "
+        "pitch_p50/p95/p99/p99.9/max_callback_budget_pct=%.3f/%.3f/%.3f/%.3f/%.3f "
+        "deadline_misses_baseline=%zu pitch=%zu "
+        "callback_allocations=%zu rms_reference_error=%.9f sweep_rms=%.8f\n",
+        runtime.max_block_frames, runtime.sample_rate_hz, frames, latency_ms,
+        effect_bytes, sizeof(processor), baseline_p50_percent,
+        baseline_p95_percent, baseline_p99_percent, baseline_p999_percent,
+        baseline_max_percent, pitch_p50_percent, pitch_p95_percent,
+        pitch_p99_percent, pitch_p999_percent, pitch_max_percent,
+        baseline_deadline_misses, pitch_deadline_misses,
+        allocations_after - allocations_before,
+        rms_error, shifted_rms);
+    return expect(allocations_before == allocations_after &&
+                      pitch_p95_percent < 100.0 &&
+                      !processor.callback_failed() &&
+                      !baseline.callback_failed(),
+                  "Poly Pitch Shifter meets the measured 128-frame callback budget without allocation");
+}
+
 int main(int argc, char** argv) {
     if (argc == 2 &&
         std::string_view(argv[1]) == "--convolution-reverb-only") {
@@ -10065,6 +10321,13 @@ int main(int argc, char** argv) {
     if (argc == 2 && std::string_view(argv[1]) == "--block-mix-only") {
         if (!test_live_host_option_parser()) return 1;
         return test_block_mix_wasapi_route_and_performance() ? 0 : 1;
+    }
+    if (argc == 2 &&
+        std::string_view(argv[1]) == "--poly-pitch-shifter-only") {
+        return test_poly_pitch_shifter_wasapi_option_parser() &&
+                       test_poly_pitch_shifter_wasapi_route_and_performance()
+                   ? 0
+                   : 1;
     }
     using tabletfx::audio::WasapiLiveEffectId;
     using tabletfx::audio::WasapiLiveEffectProcessor;

@@ -95,6 +95,10 @@ bool parse_wasapi_live_effect_id(std::string_view text,
         effect = WasapiLiveEffectId::fractal_chromatic_pitch;
         return true;
     }
+    if (text == "poly-pitch-shifter") {
+        effect = WasapiLiveEffectId::poly_pitch_shifter;
+        return true;
+    }
     if (text == "five-band-parametric-eq") {
         effect = WasapiLiveEffectId::five_band_parametric_eq;
         return true;
@@ -256,6 +260,8 @@ std::string_view wasapi_live_effect_id(WasapiLiveEffectId effect) noexcept {
         return "adaptive-noise-reducer";
     case WasapiLiveEffectId::fractal_chromatic_pitch:
         return "fractal-chromatic-pitch";
+    case WasapiLiveEffectId::poly_pitch_shifter:
+        return "poly-pitch-shifter";
     case WasapiLiveEffectId::five_band_parametric_eq:
         return "five-band-parametric-eq";
     case WasapiLiveEffectId::manual_thru_zero_flanger:
@@ -469,6 +475,38 @@ bool WasapiLiveEffectProcessor::configure_block_mix_percent(
         return false;
     }
     block_mix_percent_ = static_cast<std::uint8_t>(wet_percent);
+    return true;
+}
+
+bool WasapiLiveEffectProcessor::configure_poly_pitch_shifter(
+    const WasapiPolyPitchShifterConfig& config) noexcept {
+    if (!supported_ ||
+        selected_effect_ != WasapiLiveEffectId::poly_pitch_shifter ||
+        ready_.load(std::memory_order_acquire) ||
+        !std::isfinite(config.target_semitones) ||
+        !std::isfinite(config.expression_position) ||
+        !std::isfinite(config.mix) || !std::isfinite(config.level_db) ||
+        config.target_semitones < -24.0F ||
+        config.target_semitones > 24.0F ||
+        config.expression_position < 0.0F ||
+        config.expression_position > 1.0F || config.mix < 0.0F ||
+        config.mix > 1.0F || config.level_db < -24.0F ||
+        config.level_db > 12.0F) {
+        return false;
+    }
+    poly_pitch_shifter_config_ = config;
+    return true;
+}
+
+bool WasapiLiveEffectProcessor::set_poly_pitch_shifter_position(
+    const float position) noexcept {
+    if (selected_effect_ != WasapiLiveEffectId::poly_pitch_shifter ||
+        !ready_.load(std::memory_order_acquire) ||
+        !std::isfinite(position) || position < 0.0F || position > 1.0F) {
+        return false;
+    }
+    poly_pitch_shifter_position_requested_.store(
+        position, std::memory_order_release);
     return true;
 }
 
@@ -1087,6 +1125,17 @@ std::size_t WasapiLiveEffectProcessor::convolution_reverb_impulse_frames()
     return convolution_reverb_ ? convolution_reverb_->impulse_frames() : 0U;
 }
 
+std::size_t WasapiLiveEffectProcessor::poly_pitch_shifter_memory_bytes()
+    const noexcept {
+    return poly_pitch_shifter_ ? poly_pitch_shifter_->memory_bytes() : 0U;
+}
+
+float WasapiLiveEffectProcessor::poly_pitch_shifter_latency_ms()
+    const noexcept {
+    return poly_pitch_shifter_ ? poly_pitch_shifter_->algorithmic_latency_ms()
+                               : 0.0F;
+}
+
 std::size_t WasapiLiveEffectProcessor::standard_delay_memory_bytes()
     const noexcept {
     return standard_delay_ ? standard_delay_->memory_bytes() : 0U;
@@ -1198,6 +1247,7 @@ bool WasapiLiveEffectProcessor::configure_runtime(
     std::unique_ptr<GuitarGraphicEQ> prepared_guitar_graphic_eq;
     std::unique_ptr<GreerLightspeed> prepared_greer_lightspeed;
     std::unique_ptr<FractalChromaticPitch> prepared_fractal_chromatic_pitch;
+    std::unique_ptr<PolyPitchShifter> prepared_poly_pitch_shifter;
     std::unique_ptr<FiveBandParametricEQ> prepared_five_band_eq;
     std::unique_ptr<ManualThruZeroFlanger> prepared_manual_thru_zero_flanger;
     std::unique_ptr<PlateReverb> prepared_plate_reverb;
@@ -1266,6 +1316,18 @@ bool WasapiLiveEffectProcessor::configure_runtime(
             prepared_fractal_chromatic_pitch =
                 std::make_unique<FractalChromaticPitch>(
                     sample_rate, fractal_chromatic_pitch_config_);
+        }
+        if (selected_effect_ == WasapiLiveEffectId::poly_pitch_shifter) {
+            prepared_poly_pitch_shifter =
+                std::make_unique<PolyPitchShifter>(
+                    sample_rate, processing_channels, 24.0F);
+            prepared_poly_pitch_shifter->set_expression_position(
+                poly_pitch_shifter_config_.target_semitones,
+                poly_pitch_shifter_config_.expression_position);
+            prepared_poly_pitch_shifter->set_mix(
+                poly_pitch_shifter_config_.mix);
+            prepared_poly_pitch_shifter->set_level_db(
+                poly_pitch_shifter_config_.level_db);
         }
         if (selected_effect_ == WasapiLiveEffectId::five_band_parametric_eq) {
             prepared_five_band_eq = std::make_unique<FiveBandParametricEQ>(
@@ -1477,6 +1539,10 @@ bool WasapiLiveEffectProcessor::configure_runtime(
         !chain_.add(*prepared_fractal_chromatic_pitch, true)) {
         return false;
     }
+    if (prepared_poly_pitch_shifter &&
+        !chain_.add(*prepared_poly_pitch_shifter, true)) {
+        return false;
+    }
     if (prepared_five_band_eq && !chain_.add(*prepared_five_band_eq, true)) {
         return false;
     }
@@ -1617,6 +1683,12 @@ bool WasapiLiveEffectProcessor::configure_runtime(
     guitar_graphic_eq_ = std::move(prepared_guitar_graphic_eq);
     greer_lightspeed_ = std::move(prepared_greer_lightspeed);
     fractal_chromatic_pitch_ = std::move(prepared_fractal_chromatic_pitch);
+    poly_pitch_shifter_ = std::move(prepared_poly_pitch_shifter);
+    poly_pitch_shifter_position_applied_ =
+        poly_pitch_shifter_config_.expression_position;
+    poly_pitch_shifter_position_requested_.store(
+        poly_pitch_shifter_config_.expression_position,
+        std::memory_order_relaxed);
     five_band_eq_ = std::move(prepared_five_band_eq);
     manual_thru_zero_flanger_ =
         std::move(prepared_manual_thru_zero_flanger);
@@ -1782,6 +1854,18 @@ void WasapiLiveEffectProcessor::process(
                                               processing_samples);
     const auto converted_input = convert_channels(
         input, input_channels, processing, processing_channels);
+    if (selected_effect_ == WasapiLiveEffectId::poly_pitch_shifter &&
+        poly_pitch_shifter_) {
+        const float requested_position =
+            poly_pitch_shifter_position_requested_.load(
+                std::memory_order_acquire);
+        if (requested_position != poly_pitch_shifter_position_applied_) {
+            poly_pitch_shifter_->set_expression_position(
+                poly_pitch_shifter_config_.target_semitones,
+                requested_position);
+            poly_pitch_shifter_position_applied_ = requested_position;
+        }
+    }
     if (selected_effect_ == WasapiLiveEffectId::five_band_parametric_eq &&
         five_band_eq_) {
         for (std::size_t band = 0U;

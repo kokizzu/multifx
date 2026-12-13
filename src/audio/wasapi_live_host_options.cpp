@@ -323,6 +323,7 @@ bool parse_wasapi_live_host_options(
     bool greer_lightspeed_option_seen = false;
     bool adaptive_noise_reducer_option_seen = false;
     bool fractal_chromatic_pitch_option_seen = false;
+    bool poly_pitch_shifter_option_seen = false;
     bool manual_thru_zero_flanger_option_seen = false;
     bool five_band_eq_option_seen = false;
     bool prime_drum_machine_option_seen = false;
@@ -2732,6 +2733,42 @@ bool parse_wasapi_live_host_options(
             fractal_chromatic_pitch_option_seen = true;
             continue;
         }
+        if (option == "--poly-pitch-target-semitones" ||
+            option == "--poly-pitch-position" ||
+            option == "--poly-pitch-mix" ||
+            option == "--poly-pitch-level-db") {
+            float value = 0.0F;
+            if (argument >= arguments.size() ||
+                !parse_float(arguments[argument++], value)) {
+                error = std::string(option) + " requires a finite numeric value";
+                return false;
+            }
+            float* target = nullptr;
+            float minimum = 0.0F;
+            float maximum = 1.0F;
+            if (option == "--poly-pitch-target-semitones") {
+                target = &parsed.poly_pitch_shifter.target_semitones;
+                minimum = -24.0F;
+                maximum = 24.0F;
+            } else if (option == "--poly-pitch-position") {
+                target = &parsed.poly_pitch_shifter.expression_position;
+            } else if (option == "--poly-pitch-mix") {
+                target = &parsed.poly_pitch_shifter.mix;
+            } else {
+                target = &parsed.poly_pitch_shifter.level_db;
+                minimum = -24.0F;
+                maximum = 12.0F;
+            }
+            if (value < minimum || value > maximum) {
+                error = std::string(option) + " must be within " +
+                        std::to_string(minimum) + ".." +
+                        std::to_string(maximum);
+                return false;
+            }
+            *target = value;
+            poly_pitch_shifter_option_seen = true;
+            continue;
+        }
         if (option == "--manual-thru-zero-flanger-mode") {
             if (argument >= arguments.size()) {
                 error = "--manual-thru-zero-flanger-mode requires off, auto, or manual";
@@ -3006,6 +3043,11 @@ bool parse_wasapi_live_host_options(
         parsed.selected_effect != WasapiLiveEffectId::fractal_chromatic_pitch) {
         error = "Fractal Chromatic Pitch controls require "
                 "--effect fractal-chromatic-pitch";
+        return false;
+    }
+    if (poly_pitch_shifter_option_seen &&
+        parsed.selected_effect != WasapiLiveEffectId::poly_pitch_shifter) {
+        error = "Poly Pitch Shifter controls require --effect poly-pitch-shifter";
         return false;
     }
     if (parsed.selected_effect == WasapiLiveEffectId::convolution_reverb) {

@@ -30,6 +30,7 @@
 #include "tabletfx/effects/adaptive_noise_reducer.hpp"
 #include "tabletfx/effects/fractal_chromatic_pitch.hpp"
 #include "tabletfx/effects/fractal_diatonic_harmonizer.hpp"
+#include "tabletfx/effects/poly_pitch_shifter.hpp"
 #include "tabletfx/effects/hall_reverb.hpp"
 #include "tabletfx/effects/manual_thru_zero_flanger.hpp"
 #include "tabletfx/effects/plate_reverb.hpp"
@@ -75,6 +76,7 @@ enum class WasapiLiveEffectId : std::uint8_t {
     gate_expander,
     adaptive_noise_reducer,
     fractal_chromatic_pitch,
+    poly_pitch_shifter,
     five_band_parametric_eq,
     manual_thru_zero_flanger,
     plate_reverb,
@@ -126,6 +128,14 @@ struct WasapiFiveBandParametricEQConfig {
         {3500.0F, 0.0F, 0.707F},
         {8000.0F, 0.0F, 0.707F},
     }};
+};
+
+struct WasapiPolyPitchShifterConfig {
+    // Project defaults: +12 semitones, expression heel, fully wet, unity level.
+    float target_semitones = 12.0F;
+    float expression_position = 0.0F;
+    float mix = 1.0F;
+    float level_db = 0.0F;
 };
 
 struct WasapiStandardDelayConfig {
@@ -223,6 +233,12 @@ public:
     // the WASAPI callback starts. The default is 100% processed signal.
     [[nodiscard]] bool configure_block_mix_percent(
         std::uint32_t wet_percent) noexcept;
+    // Configure the selected Poly Pitch Shifter before runtime startup.
+    [[nodiscard]] bool configure_poly_pitch_shifter(
+        const WasapiPolyPitchShifterConfig& config) noexcept;
+    // Lock-free expression request consumed at a callback boundary.
+    [[nodiscard]] bool set_poly_pitch_shifter_position(
+        float position) noexcept;
     // Thread-safe tempo request consumed by the WASAPI callback. The callback
     // retargets the existing Delay ring without allocating or blocking.
     [[nodiscard]] bool set_delay_tap_tempo_bpm(float bpm) noexcept;
@@ -403,6 +419,8 @@ public:
     [[nodiscard]] std::size_t spring_reverb_memory_bytes() const noexcept;
     [[nodiscard]] std::size_t convolution_reverb_memory_bytes() const noexcept;
     [[nodiscard]] std::size_t convolution_reverb_impulse_frames() const noexcept;
+    [[nodiscard]] std::size_t poly_pitch_shifter_memory_bytes() const noexcept;
+    [[nodiscard]] float poly_pitch_shifter_latency_ms() const noexcept;
     [[nodiscard]] std::size_t standard_delay_memory_bytes() const noexcept;
     [[nodiscard]] float standard_delay_time_ms() const noexcept;
     [[nodiscard]] std::size_t fast_hard_gate_memory_bytes() const noexcept {
@@ -459,6 +477,10 @@ private:
     AdaptiveNoiseReducer adaptive_noise_reducer_{48000.0F};
     FractalChromaticPitchParameters fractal_chromatic_pitch_config_{};
     std::unique_ptr<FractalChromaticPitch> fractal_chromatic_pitch_;
+    WasapiPolyPitchShifterConfig poly_pitch_shifter_config_{};
+    std::unique_ptr<PolyPitchShifter> poly_pitch_shifter_;
+    std::atomic<float> poly_pitch_shifter_position_requested_{0.0F};
+    float poly_pitch_shifter_position_applied_ = 0.0F;
     WasapiFiveBandParametricEQConfig five_band_eq_config_{};
     std::unique_ptr<FiveBandParametricEQ> five_band_eq_;
     ManualThruZeroFlangerParameters manual_thru_zero_flanger_config_{};

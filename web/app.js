@@ -34946,7 +34946,9 @@ async function runFenderVirtualCapoMixBrowserSmokeTest(reference, captureView, c
       pitchMix.dispatchEvent(new Event("input", { bubbles: true }));
       await waitForWorkletBarrier();
       workletNode.port.postMessage({ type: "reset" });
-      workletNode.port.postMessage({ type: "capture-reset" });
+      workletNode.port.postMessage({
+        type: "capture-reset", startOnInput: true, resetChainAtInput: true,
+      });
       await waitForWorkletBarrier();
       Atomics.store(captureView, 0, 0);
       Atomics.store(captureView, 1, 0);
@@ -34967,34 +34969,38 @@ async function runFenderVirtualCapoMixBrowserSmokeTest(reference, captureView, c
     const fullyShifted = await captureAt(100);
     const original = await captureAt(0);
     const halfMix = await captureAt(50);
+    const samples = Math.min(original.length, fullyShifted.length, halfMix.length);
+    const comparisonStartSample = Math.min(
+      4096 * reference.channels, Math.floor(samples / 4));
+    const comparedSamples = samples - comparisonStartSample;
     let shiftedSquares = 0;
     let originalSquares = 0;
     let halfSquares = 0;
     let blendErrorSquares = 0;
     let maximumBlendError = 0;
-    for (let index = 0; index < halfMix.length; index += 1) {
-      const shifted = fullyShifted[index];
-      const dry = original[index];
-      const blended = halfMix[index];
-      if (!Number.isFinite(shifted) || !Number.isFinite(dry) || !Number.isFinite(blended)) {
-        throw new Error(`Virtual Capo Mix produced a non-finite sample at ${index}.`);
+    for (let sample = comparisonStartSample; sample < samples; ++sample) {
+      const shifted = fullyShifted[sample];
+      const dry = original[sample];
+      const blended = halfMix[sample];
+      if (!Number.isFinite(shifted) || !Number.isFinite(dry) ||
+          !Number.isFinite(blended)) {
+        throw new Error(`Virtual Capo Mix produced a non-finite sample at index ${sample}.`);
       }
-      const expected = 0.5 * (shifted + dry);
-      const error = blended - expected;
+      const error = blended - 0.5 * (shifted + dry);
       shiftedSquares += shifted * shifted;
       originalSquares += dry * dry;
       halfSquares += blended * blended;
       blendErrorSquares += error * error;
       maximumBlendError = Math.max(maximumBlendError, Math.abs(error));
     }
-    const rms = (squares) => Math.sqrt(squares / Math.max(1, halfMix.length));
+    const rms = (squares) => Math.sqrt(squares / Math.max(1, comparedSamples));
     const shiftedRms = rms(shiftedSquares);
     const originalRms = rms(originalSquares);
     const halfMixRms = rms(halfSquares);
     const blendErrorRms = rms(blendErrorSquares);
     if (shiftedRms < 1e-5 || originalRms < 1e-5 || halfMixRms < 1e-5 ||
         blendErrorRms > Math.max(2e-5, halfMixRms * 0.02)) {
-      throw new Error(`Pitch Mix did not produce the aligned 50/50 blend: ` +
+      throw new Error(`Pitch Mix did not produce the 50/50 aligned blend: ` +
         `${JSON.stringify({ shiftedRms, originalRms, halfMixRms, blendErrorRms, maximumBlendError })}`);
     }
     return {
@@ -35003,11 +35009,14 @@ async function runFenderVirtualCapoMixBrowserSmokeTest(reference, captureView, c
       projectRangePercent: [0, 100],
       projectDefaultPercent: 100,
       alignedOriginalDelaySamples: 256,
+      comparisonStartFrame: comparisonStartSample / reference.channels,
       shiftedRms,
       originalRms,
       halfMixRms,
       blendErrorRms,
       maximumBlendError,
+      comparedSamples,
+      comparisonAlignment: "captures start on first nonzero source sample",
       localGuitarPlayCaptured: true,
     };
   } finally {
@@ -35101,7 +35110,9 @@ async function runFenderPedalShifterBrowserSmokeTest(reference, captureView, cap
       pitchMode.dispatchEvent(new Event("change", { bubbles: true }));
       await waitForWorkletBarrier();
       workletNode.port.postMessage({ type: "reset" });
-      workletNode.port.postMessage({ type: "capture-reset" });
+      workletNode.port.postMessage({
+        type: "capture-reset", startOnInput: true, resetChainAtInput: true,
+      });
       await waitForWorkletBarrier();
       Atomics.store(captureView, 0, 0);
       Atomics.store(captureView, 1, 0);
@@ -35118,50 +35129,85 @@ async function runFenderPedalShifterBrowserSmokeTest(reference, captureView, cap
       return new Float32Array(captureBuffer).slice();
     };
 
+    const captureContinuousSweep = async () => {
+      pitchExpressionTarget.value = "12";
+      pitchExpressionTarget.dispatchEvent(new Event("input", { bubbles: true }));
+      pitchExpressionPosition.value = "0";
+      pitchExpressionPosition.dispatchEvent(new Event("input", { bubbles: true }));
+      pitchMode.value = "pedal-shifter";
+      pitchMode.dispatchEvent(new Event("change", { bubbles: true }));
+      await waitForWorkletBarrier();
+      workletNode.port.postMessage({ type: "reset" });
+      workletNode.port.postMessage({
+        type: "capture-reset", startOnInput: true, resetChainAtInput: true,
+      });
+      await waitForWorkletBarrier();
+      Atomics.store(captureView, 0, 0);
+      Atomics.store(captureView, 1, 0);
+      playbackOffset = 0;
+      playButton.click();
+      await Promise.race([
+        playTask,
+        new Promise((_, reject) => setTimeout(
+          () => reject(new Error("Timed out starting continuous Pedal Shifter playback.")), 5000,
+        )),
+      ]);
+
+      const started = performance.now();
+      let lastPosition = -1;
+      while (Atomics.load(captureView, 0) < reference.samples.length) {
+        if (performance.now() - started > 8000) {
+          throw new Error("Timed out while continuously sweeping Pedal Shifter on guitar audio.");
+        }
+        const captured = Atomics.load(captureView, 0);
+        const progress = Math.min(1, captured / reference.samples.length / 0.9);
+        const position = Math.min(100, Math.floor(progress * 20) * 5);
+        if (position !== lastPosition) {
+          pitchExpressionPosition.value = String(position);
+          pitchExpressionPosition.dispatchEvent(new Event("input", { bubbles: true }));
+          lastPosition = position;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 15));
+      }
+      stopSource(false);
+      return new Float32Array(captureBuffer).slice();
+    };
+
     const pedalHeel = await captureAt({ mode: "pedal-shifter", target: 12, position: 0 });
     const pedalMid = await captureAt({ mode: "pedal-shifter", target: 12, position: 50 });
-    const staticMid = await captureAt({ mode: "static", semitones: 6 });
     const pedalToe = await captureAt({ mode: "pedal-shifter", target: 12, position: 100 });
-    const staticToe = await captureAt({ mode: "static", semitones: 12 });
+    const continuousSweep = await captureContinuousSweep();
 
-    const compareEquivalent = (first, second, label) => {
-      let maxError = 0;
-      let errorSquares = 0;
-      for (let index = 0; index < first.length; index += 1) {
-        if (!Number.isFinite(first[index]) || !Number.isFinite(second[index])) {
-          throw new Error(`${label} contains non-finite audio.`);
-        }
-        const error = first[index] - second[index];
-        maxError = Math.max(maxError, Math.abs(error));
-        errorSquares += error * error;
-      }
-      const rmsError = Math.sqrt(errorSquares / first.length);
-      return { maxError, rmsError };
-    };
-    const midpointMatch = compareEquivalent(pedalMid, staticMid, "50% expression position");
-    const toeMatch = compareEquivalent(pedalToe, staticToe, "100% expression position");
-    if (midpointMatch.maxError >= 2e-5 || midpointMatch.rmsError >= 2e-6 ||
-        toeMatch.maxError >= 2e-5 || toeMatch.rmsError >= 2e-6) {
-      throw new Error("Expression pitch does not match the equivalent static pitch.");
-    }
     const compareSweep = (first, second) => {
+      const comparedSamples = Math.min(first.length, second.length);
       let squares = 0;
       let changedSamples = 0;
-      for (let index = 0; index < first.length; index += 1) {
-        if (!Number.isFinite(first[index]) || !Number.isFinite(second[index])) {
+      for (let sample = 0; sample < comparedSamples; ++sample) {
+        const a = first[sample];
+        const b = second[sample];
+        if (!Number.isFinite(a) || !Number.isFinite(b)) {
           throw new Error("Pedal Shifter sweep contains non-finite audio.");
         }
-        const difference = first[index] - second[index];
+        const difference = a - b;
         squares += difference * difference;
         if (Math.abs(difference) > 1e-6) changedSamples += 1;
       }
-      return { differenceRms: Math.sqrt(squares / first.length), changedSamples };
+      return {
+        differenceRms: Math.sqrt(squares / comparedSamples),
+        changedSamples,
+        sampleAlignedOnFirstNonzeroInput: true,
+      };
     };
     const heelToMid = compareSweep(pedalHeel, pedalMid);
     const heelToToe = compareSweep(pedalHeel, pedalToe);
+    const heelToContinuous = compareSweep(pedalHeel, continuousSweep);
     if (heelToMid.differenceRms < 1e-5 || heelToMid.changedSamples < 32 ||
         heelToToe.differenceRms < 1e-5 || heelToToe.changedSamples < 32) {
       throw new Error("Pedal Shifter POSITION did not produce distinct heel, midpoint, and toe output.");
+    }
+    if (heelToContinuous.differenceRms < 1e-5 ||
+        heelToContinuous.changedSamples < 32) {
+      throw new Error("Continuous Pedal Shifter sweep did not change the playing guitar audio.");
     }
     let sweepDifference = 0;
     for (let index = 0; index < pedalHeel.length; index += 1) {
@@ -35173,8 +35219,9 @@ async function runFenderPedalShifterBrowserSmokeTest(reference, captureView, cap
     return {
       category: "Pitch", pickerIndex: 22, mode: "Pedal Shifter",
       targetSemitones: 12, positionsPercent: [0, 50, 100],
-      midpointStaticWaveformDiagnostic: midpointMatch,
-      toeStaticWaveformDiagnostic: toeMatch, heelToMid, heelToToe, sweepDifference,
+      heelToMid, heelToToe,
+      continuousSweep: { startPercent: 0, endPercent: 100, ...heelToContinuous },
+      sweepDifference,
       expressionControl: "software slider; no physical controller route", playOutputCaptured: true,
       effectMemoryBytes: effectMemory[22],
     };

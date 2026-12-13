@@ -769,6 +769,17 @@ plan-prime-convolution-wasapi-checkpoint:
 apply-prime-convolution-wasapi-checkpoint:
 	$(PYTHON) scripts/record_prime_convolution_wasapi_checkpoint.py apply
 
+# Fender Tone Master Pro continuous polyphonic Pedal Shifter checkpoint.
+.PHONY: plan-poly-pitch-shifter-checkpoint apply-poly-pitch-shifter-checkpoint verify-poly-pitch-shifter-checkpoint
+plan-poly-pitch-shifter-checkpoint:
+	$(PYTHON) scripts/record_poly_pitch_shifter_checkpoint.py plan
+
+apply-poly-pitch-shifter-checkpoint:
+	$(PYTHON) scripts/record_poly_pitch_shifter_checkpoint.py apply
+
+verify-poly-pitch-shifter-checkpoint:
+	$(PYTHON) scripts/record_poly_pitch_shifter_checkpoint.py verify
+
 # Keep current Prime C-Verb platform limits synchronized across comparison docs.
 .PHONY: plan-prime-convolution-platform-docs apply-prime-convolution-platform-docs verify-prime-convolution-platform-docs
 plan-prime-convolution-platform-docs:

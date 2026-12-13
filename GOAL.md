@@ -618,7 +618,7 @@ Reference coverage: Helix poly effects; Zoom's separate poly/mono/harmony entrie
 - [ ] **PIT-09 · P1** Key/scale-aware monophonic harmony.
 - [ ] **PIT-10 · P2** Two-voice intelligent harmony and user-defined scales.
 - [ ] **PIT-11 · P1** Expression-controlled pitch bend/whammy; label its verified mono/poly behavior.
-- [ ] **PIT-12 · P2** Polyphonic continuous bend if it passes chord/latency tests.
+- [x] **PIT-12 · P2** Polyphonic continuous bend passes automated chord-rich guitar, continuous-position, latency, memory, and allocation checks using the existing Pitch index 22 shifter. Browser/WASM Play and the Windows WASAPI selected-effect route are covered; measured CPU and remaining physical-device limits are in `IMPLEMENTATION_CHECKLIST.md` and `LATENCY_AND_QUALITY.md`. This is project-authored transposition, not Fender algorithm or sound parity; external expression/MIDI input is not connected.
 - [x] **PIT-13 · P1** Twelve-string-style doubling with documented limitations. The current project-authored short modulated-delay doubler is Pitch ID 152, not note-aware twelve-course emulation; automated coverage and CPU/memory results are in `IMPLEMENTATION_CHECKLIST.md` and `LATENCY_AND_QUALITY.md`.
 - [ ] **PIT-14 · P2** Pitch sequencer/arpeggiated intervals.
 - [x] **PIT-15 · P2** Project-authored Formant Correction/Shift on Chromatic Pitch ID 112 and Custom Shifter ID 146, with independent native tests; the Fractal November 2026 Blocks Guide informs the controls, but exact FM9 Mark II Turbo applicability, installed firmware, and algorithm parity remain unknown. Browser Play, Windows host/parser, MinGW, memory, latency, and desktop CPU results are in `IMPLEMENTATION_CHECKLIST.md` and `LATENCY_AND_QUALITY.md`.
