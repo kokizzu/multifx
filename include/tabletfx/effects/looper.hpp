@@ -669,13 +669,14 @@ public:
         return cut_after_frames(frames_to_keep);
     }
 
-    // Doubles a stopped loop immediately. During first-pass recording, Double
-    // finishes the take and starts an undoable overdub after a bounded snapshot
-    // copy. During forward, full-speed playback, the same result is copied into
-    // the fixed history buffer in bounded process() chunks so playback can
-    // continue without a whole-loop copy in one real-time callback. During
-    // overdubbing it arms automatic extension at each loop boundary; appended
-    // samples repeat the pre-overdub loop.
+    // A stopped loop is doubled through bounded process() chunks while it
+    // stays stopped. During first-pass recording, Double finishes the take and
+    // starts an undoable overdub after a bounded snapshot copy. During forward,
+    // full-speed playback, the same result is copied into the fixed history
+    // buffer in bounded process() chunks so playback can continue without a
+    // whole-loop copy in one real-time callback. During overdubbing it arms
+    // automatic extension at each loop boundary; appended samples repeat the
+    // pre-overdub loop.
     [[nodiscard]] bool double_loop() noexcept {
         if (double_pending_ || pending_record_start_ || pending_record_stop_ ||
             pending_speed_change_ || loop_frames_ == 0U) {
@@ -725,22 +726,12 @@ public:
         }
 
         if (state_ != LooperState::Stopped) return false;
-        materialize_split_clip();
-
-        const std::size_t original_frames = loop_frames_;
-        const std::size_t original_samples = original_frames * channels_;
-        std::copy_n(active_buffer_, original_samples, history_buffer_);
-        std::copy_n(active_buffer_, original_samples,
-                    history_buffer_ + original_samples);
-        std::swap(active_buffer_, history_buffer_);
-        history_frames_ = original_frames;
-        history_is_shared_ = false;
-        loop_frames_ = original_frames * 2U;
-        record_position_ = 0U;
-        playback_position_ = 0.0;
-        undo_available_ = true;
+        double_copy_original_frames_ = loop_frames_;
+        double_copy_source_samples_ = loop_frames_ * channels_;
+        double_copy_cursor_samples_ = 0U;
+        undo_available_ = false;
         redo_available_ = false;
-        short_cut_history_edit_ = false;
+        double_pending_ = true;
         return true;
     }
 
@@ -1263,6 +1254,76 @@ private:
         }
 
         const std::size_t total_samples = double_copy_source_samples_ * 2U;
+        if (state_ == LooperState::Stopped) {
+            std::size_t budget = std::min(
+                kFirstPassSnapshotSamplesPerProcess,
+                total_samples - double_copy_cursor_samples_);
+            const std::size_t split_start_sample =
+                split_start_frame_ * channels_;
+            const std::size_t split_end_frame = std::min(
+                split_start_frame_ + split_replacement_frames_, loop_frames_);
+            const std::size_t split_end_sample = split_end_frame * channels_;
+
+            while (budget > 0U) {
+                if (double_copy_cursor_samples_ < double_copy_source_samples_) {
+                    const std::size_t source_offset =
+                        double_copy_cursor_samples_;
+                    const float* source = active_buffer_ + source_offset;
+                    std::size_t count = std::min(
+                        budget,
+                        double_copy_source_samples_ - source_offset);
+                    if (split_clip_ && source_offset < split_end_sample &&
+                        source_offset >= split_start_sample) {
+                        source = history_buffer_ + source_offset;
+                        count = std::min(count,
+                                         split_end_sample - source_offset);
+                    } else if (split_clip_ &&
+                               source_offset < split_start_sample) {
+                        count = std::min(count,
+                                         split_start_sample - source_offset);
+                    }
+                    std::copy_n(source, count,
+                                history_buffer_ + double_copy_cursor_samples_);
+                    double_copy_cursor_samples_ += count;
+                    budget -= count;
+                    if (double_copy_cursor_samples_ ==
+                        double_copy_source_samples_) {
+                        split_clip_ = false;
+                        short_cut_history_edit_ = false;
+                        split_start_frame_ = 0U;
+                        split_replacement_frames_ = 0U;
+                    }
+                    continue;
+                }
+
+                const std::size_t source_offset =
+                    double_copy_cursor_samples_ - double_copy_source_samples_;
+                const std::size_t count = std::min(
+                    budget, total_samples - double_copy_cursor_samples_);
+                std::copy_n(history_buffer_ + source_offset, count,
+                            history_buffer_ + double_copy_cursor_samples_);
+                double_copy_cursor_samples_ += count;
+                budget -= count;
+            }
+
+            if (double_copy_cursor_samples_ != total_samples) return;
+
+            std::swap(active_buffer_, history_buffer_);
+            history_frames_ = double_copy_original_frames_;
+            history_is_shared_ = false;
+            loop_frames_ = double_copy_original_frames_ * 2U;
+            record_position_ = 0U;
+            playback_position_ = 0.0;
+            undo_available_ = true;
+            redo_available_ = false;
+            short_cut_history_edit_ = false;
+            double_pending_ = false;
+            double_copy_original_frames_ = 0U;
+            double_copy_source_samples_ = 0U;
+            double_copy_cursor_samples_ = 0U;
+            return;
+        }
+
         std::size_t budget = std::min(
             kDoubleCopySamplesPerProcess,
             total_samples - double_copy_cursor_samples_);

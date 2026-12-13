@@ -17661,6 +17661,9 @@ async function runPhraseLooperEditBrowserSmokeTest() {
   let doubleWhilePlayingElapsedMs = 0;
   let doubleWhilePlayingPendingObserved = false;
   let doubleWhilePlayingOutputRms = 0;
+  let stoppedDoubleElapsedMs = 0;
+  let stoppedDoublePendingObserved = false;
+  let stoppedDoubleOutputRms = 0;
   let cutAtPlayheadFrames = 0;
   let cutAtPlayheadOutputRms = 0;
   let singlePlayOutputRms = 0;
@@ -17759,14 +17762,14 @@ async function runPhraseLooperEditBrowserSmokeTest() {
     return Math.sqrt(samples.reduce((sum, sample) => sum + sample * sample, 0) /
       samples.length);
   };
-  const waitForDoubleCompletion = async (expectedFrames) => {
+  const waitForDoubleCompletion = async (expectedFrames, expectedState = 2) => {
     const started = performance.now();
     let pendingObserved = false;
     while (performance.now() - started <= 10000) {
       const status = await requestLooperStatus("Double staging completion");
       pendingObserved ||= status.doublePending === true;
-      if (status.state !== 2) {
-        throw new Error(`Phrase Looper Double interrupted playback while staging: ${looperStatus.value}`);
+      if (status.state !== expectedState) {
+        throw new Error(`Phrase Looper Double changed transport state while staging: ${looperStatus.value}`);
       }
       if (!status.doublePending) {
         if (status.frames !== expectedFrames) {
@@ -18266,6 +18269,48 @@ async function runPhraseLooperEditBrowserSmokeTest() {
         !redoDouble.accepted || redoDouble.frames !== recordedFrames * 2) {
       throw new Error("Phrase Looper playback-time Double undo/redo did not preserve the loop length.");
     }
+
+    const sourceForStoppedDouble = await clickCommand(
+      4, "restore original loop before stopped Double",
+    );
+    if (!sourceForStoppedDouble.accepted ||
+        sourceForStoppedDouble.frames !== recordedFrames) {
+      throw new Error("Phrase Looper could not restore the original length before stopped Double.");
+    }
+    const stoppedDoubleStartedAt = performance.now();
+    const stoppedDoubleRequest = await clickCommand(7, "Double while stopped");
+    if (!stoppedDoubleRequest.accepted || stoppedDoubleRequest.state !== 0 ||
+        !stoppedDoubleRequest.doublePending ||
+        stoppedDoubleRequest.frames !== recordedFrames) {
+      throw new Error(`Phrase Looper stopped Double must remain stopped and report bounded staging: ${looperStatus.value}`);
+    }
+    const stoppedDoubleCompletion = await waitForDoubleCompletion(
+      recordedFrames * 2, 0,
+    );
+    stoppedDoubleElapsedMs = performance.now() - stoppedDoubleStartedAt;
+    stoppedDoublePendingObserved = stoppedDoubleRequest.doublePending === true ||
+      stoppedDoubleCompletion.pendingObserved;
+    if (!stoppedDoubleCompletion.status.accepted ||
+        stoppedDoubleCompletion.status.state !== 0 ||
+        stoppedDoubleCompletion.status.doublePending ||
+        stoppedDoubleCompletion.status.frames !== recordedFrames * 2 ||
+        Number(stoppedDoubleCompletion.status.effectMemoryBytes) !==
+          effectMemoryBytes) {
+      throw new Error("Phrase Looper stopped Double did not complete within the fixed memory bound.");
+    }
+    const stoppedDoublePlay = await clickCommand(
+      1, "play completed stopped Double",
+    );
+    if (!stoppedDoublePlay.accepted || stoppedDoublePlay.state !== 2) {
+      throw new Error("Phrase Looper could not play the completed stopped Double.");
+    }
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    stoppedDoubleOutputRms = readOutputRms();
+    if (!Number.isFinite(stoppedDoubleOutputRms) ||
+        stoppedDoubleOutputRms <= 1e-5) {
+      throw new Error(`Phrase Looper stopped Double playback was silent (RMS ${stoppedDoubleOutputRms}).`);
+    }
+    await clickCommand(3, "stop completed stopped Double");
 
     const playbackBeforeCut = await clickCommand(1, "play before Cut at Playhead");
     if (!playbackBeforeCut.accepted || playbackBeforeCut.state !== 2) {
@@ -18878,6 +18923,9 @@ async function runPhraseLooperEditBrowserSmokeTest() {
       doubleWhilePlayingElapsedMs,
       doubleWhilePlayingPendingObserved,
       doubleWhilePlayingOutputRms,
+      stoppedDoubleElapsedMs,
+      stoppedDoublePendingObserved,
+      stoppedDoubleOutputRms,
       cutAtPlayheadFrames,
       cutAtPlayheadOutputRms,
       cutFrames,

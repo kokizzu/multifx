@@ -67,6 +67,22 @@ void record_pattern(tabletfx::Looper& looper, std::size_t frames,
     looper.stop();
 }
 
+std::size_t finish_pending_double(tabletfx::Looper& looper,
+                                  std::uint16_t channels) {
+    std::array<float, 256U> block{};
+    const std::size_t samples_per_block = 128U * channels;
+    std::size_t callbacks = 0U;
+    while (looper.double_pending() && callbacks < 64U) {
+        block.fill(0.0F);
+        looper.process(std::span<float>(block.data(), samples_per_block),
+                       channels);
+        ++callbacks;
+    }
+    require(!looper.double_pending(),
+            "stopped Double should complete within the fixed callback bound");
+    return callbacks;
+}
+
 void test_identity_bounds_and_constructor_validation() {
     tabletfx::Looper stereo;
     require(stereo.id() == "phrase-looper", "looper ID must be stable");
@@ -1052,8 +1068,14 @@ void test_double_loop_duplicates_as_two_consecutive_copies() {
 
     require(looper.double_loop(), "stopped nonempty loop should double");
     require(looper.state() == tabletfx::LooperState::Stopped &&
+                looper.double_pending() &&
+                looper.loop_frames() == original.size() / 2U,
+            "stopped Double should stage while keeping transport and take unchanged");
+    require(!looper.play() && !looper.undo(),
+            "transport and history edits should wait for stopped Double staging");
+    require(finish_pending_double(looper, 2U) == 1U &&
                 looper.loop_frames() == 8U,
-            "doubling must keep transport stopped and double the frame count");
+            "small stopped Double should finish in one bounded callback");
     require(looper.can_undo() && !looper.can_redo(),
             "doubling should create one undo and clear redo history");
 
@@ -1380,6 +1402,11 @@ void test_double_loop_accepts_exact_capacity_boundary() {
     allocation_count.store(0U, std::memory_order_relaxed);
     count_allocations.store(true, std::memory_order_release);
     const bool doubled = looper.double_loop();
+    const bool pending_before_copy = looper.double_pending() &&
+        looper.loop_frames() == half_capacity && !looper.undo();
+    const std::size_t copy_callbacks = finish_pending_double(looper, 2U);
+    const bool completed_at_capacity = !looper.double_pending() &&
+        looper.loop_frames() == tabletfx::Looper::maximum_frames();
     const bool undone = looper.undo();
     const std::size_t frames_after_undo = looper.loop_frames();
     const bool redone = looper.redo();
@@ -1390,6 +1417,9 @@ void test_double_loop_accepts_exact_capacity_boundary() {
 
     require(doubled,
             "loop at half capacity should double to exact capacity");
+    require(pending_before_copy && completed_at_capacity &&
+                copy_callbacks == 24U,
+            "maximum stopped Double should copy 16,384 samples per callback and finish in 24 callbacks");
     require(frames_after_redo == tabletfx::Looper::maximum_frames(),
             "boundary double must fill but not exceed fixed capacity");
     require(undone, "boundary double should be undoable");
@@ -1645,6 +1675,8 @@ void test_cut_history_transitions_to_later_edits() {
     require(looper.cut_after_frames(3U), "initial prefix cut should succeed");
     require(looper.double_loop(),
             "double should work on a previously cut loop");
+    require(finish_pending_double(looper, 1U) == 1U,
+            "small stopped Double after a prefix cut should finish in one callback");
     require(looper.loop_frames() == 6U,
             "double should append the cut prefix to itself");
     require(looper.undo() && looper.loop_frames() == 3U,
@@ -1747,6 +1779,22 @@ void test_short_cut_replaces_from_playhead_and_is_undoable() {
         replacement[0], replacement[1], replacement[2]};
     require(output == expected,
             "playback should combine the untouched prefix and replacement audio");
+
+    looper.stop();
+    require(looper.double_loop() && looper.double_pending(),
+            "stopped Double should accept a split replacement loop");
+    require(finish_pending_double(looper, 1U) == 1U &&
+                looper.loop_frames() == 10U,
+            "split replacement Double should finish without synchronous materialization");
+    std::array<float, 10U> doubled_replacement{};
+    require(looper.copy_loop_samples(doubled_replacement) ==
+                doubled_replacement.size(),
+            "completed split replacement Double should be snapshot-readable");
+    for (std::size_t frame = 0U; frame < expected.size(); ++frame) {
+        require(doubled_replacement[frame] == expected[frame] &&
+                    doubled_replacement[frame + expected.size()] == expected[frame],
+                "split replacement Double should repeat the logical loop exactly");
+    }
 }
 
 void test_short_cut_rejects_unsupported_transport_and_does_not_allocate() {

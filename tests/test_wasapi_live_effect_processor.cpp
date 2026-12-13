@@ -8985,6 +8985,74 @@ bool test_phrase_looper_windows_double_and_cut_commands() {
         }
     }
 
+    constexpr std::size_t stopped_source_frames = 8193U;
+    std::vector<float> stopped_source(stopped_source_frames);
+    for (std::size_t frame = 0U; frame < stopped_source_frames; ++frame) {
+        stopped_source[frame] = 0.03F +
+            0.000001F * static_cast<float>(frame % 1000U);
+    }
+    WasapiLiveEffectProcessor stopped_double(
+        WasapiLiveEffectId::phrase_looper);
+    if (!expect(stopped_double.configure_phrase_looper_initial_loop(
+                    std::move(stopped_source), 1U, 48000U) &&
+                    stopped_double.configure_runtime(mono_runtime),
+                "prepare a mono Windows Phrase Looper for stopped Double")) {
+        return false;
+    }
+    const std::size_t stopped_double_memory =
+        stopped_double.phrase_looper_memory_bytes();
+    input.fill(0.0F);
+    output.fill(0.0F);
+    std::vector<float> unavailable_snapshot(stopped_source_frames);
+    const std::size_t stopped_double_allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    if (!expect(stopped_double.request_phrase_looper_command(
+                    WasapiPhraseLooperCommand::double_loop),
+                "queue stopped Double through the Windows command API")) {
+        return false;
+    }
+    WasapiLiveEffectProcessor::process_callback(
+        &stopped_double, input.data(), 1U, output.data(), 1U, 128U);
+    const bool first_copy_callback_pending =
+        stopped_double.phrase_looper_double_pending();
+    std::uint16_t unavailable_channels = 0U;
+    const std::size_t copied_while_pending =
+        stopped_double.copy_phrase_looper_samples(
+            unavailable_snapshot, unavailable_channels);
+    WasapiLiveEffectProcessor::process_callback(
+        &stopped_double, input.data(), 1U, output.data(), 1U, 128U);
+    const std::size_t stopped_double_callback_allocations =
+        allocation_count.load(std::memory_order_relaxed) -
+        stopped_double_allocations_before;
+    std::vector<float> stopped_doubled_samples;
+    std::uint16_t stopped_doubled_channels = 0U;
+    const std::size_t stopped_doubled_sample_count =
+        stopped_double.copy_phrase_looper_samples(
+            stopped_doubled_samples, stopped_doubled_channels);
+    if (!expect(first_copy_callback_pending && copied_while_pending == 0U &&
+                    !stopped_double.phrase_looper_double_pending() &&
+                    stopped_double_callback_allocations == 0U &&
+                    stopped_double.phrase_looper_memory_bytes() ==
+                        stopped_double_memory &&
+                    !stopped_double.callback_failed() &&
+                    output == input && stopped_doubled_channels == 1U &&
+                    stopped_doubled_sample_count ==
+                        stopped_source_frames * 2U,
+                "Windows stopped Double copies in bounded callbacks without allocation or sample-memory growth")) {
+        return false;
+    }
+    for (std::size_t sample = 0U; sample < stopped_doubled_sample_count;
+         ++sample) {
+        if (!expect(std::abs(stopped_doubled_samples[sample] -
+                             0.03F - 0.000001F *
+                                 static_cast<float>((sample %
+                                                     stopped_source_frames) %
+                                                    1000U)) < 1.0e-6F,
+                    "Windows stopped Double repeats the exact source samples")) {
+            return false;
+        }
+    }
+
     constexpr std::array<float, 2U> overdub_original{0.1F, 0.2F};
     const WasapiRuntimeInfo one_frame_runtime{48000U, 1U, 1U, 1U};
     WasapiLiveEffectProcessor first_pass_double(
@@ -9304,6 +9372,10 @@ int main(int argc, char** argv) {
     if (argc == 2 && std::string_view(argv[1]) == "--phrase-looper-only") {
         if (!test_phrase_looper_windows_route()) return 1;
         if (!test_phrase_looper_simultaneous_windows_layers()) return 1;
+        return test_phrase_looper_windows_double_and_cut_commands() ? 0 : 1;
+    }
+    if (argc == 2 &&
+        std::string_view(argv[1]) == "--phrase-looper-double-only") {
         return test_phrase_looper_windows_double_and_cut_commands() ? 0 : 1;
     }
     if (argc == 2 &&

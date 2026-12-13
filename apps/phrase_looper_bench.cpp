@@ -593,23 +593,71 @@ int main() {
         Looper looper(kChannels);
         record_maximum_double_source(looper);
         const std::size_t memory_before = looper.memory_bytes();
-        std::vector<double> durations_ms;
-        durations_ms.reserve(kMeasuredOperations);
+        constexpr std::size_t kCopySamplesPerCallback = 16U * 1024U;
+        const std::size_t expected_copy_callbacks =
+            (2U * kSourceFrames * kChannels + kCopySamplesPerCallback - 1U) /
+            kCopySamplesPerCallback;
+        std::vector<double> command_ms;
+        std::vector<double> baseline_callback_ms;
+        std::vector<double> staged_callback_ms;
+        command_ms.reserve(kMeasuredOperations);
+        baseline_callback_ms.reserve(kMeasuredOperations *
+                                     expected_copy_callbacks);
+        staged_callback_ms.reserve(kMeasuredOperations *
+                                   expected_copy_callbacks);
+        std::array<float, kFramesPerCallback * kChannels> block{};
+        std::size_t observed_copy_callbacks = 0U;
 
         for (std::size_t operation = 0U;
              operation < kWarmupOperations + kMeasuredOperations;
              ++operation) {
+            for (std::size_t callback = 0U;
+                 callback < expected_copy_callbacks; ++callback) {
+                block.fill(0.0F);
+                const auto callback_begin = std::chrono::steady_clock::now();
+                looper.process(block, kChannels);
+                const auto callback_end = std::chrono::steady_clock::now();
+                if (operation >= kWarmupOperations) {
+                    baseline_callback_ms.push_back(
+                        std::chrono::duration<double, std::milli>(
+                            callback_end - callback_begin).count());
+                }
+            }
+
             const auto begin = std::chrono::steady_clock::now();
             const bool doubled = looper.double_loop();
             const auto end = std::chrono::steady_clock::now();
-            if (!doubled || looper.loop_frames() != Looper::maximum_frames()) {
-                throw std::runtime_error("maximum-size Double failed");
+            if (!doubled || !looper.double_pending() ||
+                looper.loop_frames() != kSourceFrames) {
+                throw std::runtime_error(
+                    "maximum-size stopped Double did not enter pending staging");
             }
             if (operation >= kWarmupOperations) {
-                durations_ms.push_back(
+                command_ms.push_back(
                     std::chrono::duration<double, std::milli>(end - begin)
                         .count());
             }
+
+            std::size_t copy_callbacks = 0U;
+            while (looper.double_pending() && copy_callbacks < 64U) {
+                block.fill(0.0F);
+                const auto callback_begin = std::chrono::steady_clock::now();
+                looper.process(block, kChannels);
+                const auto callback_end = std::chrono::steady_clock::now();
+                if (operation >= kWarmupOperations) {
+                    staged_callback_ms.push_back(
+                        std::chrono::duration<double, std::milli>(
+                            callback_end - callback_begin).count());
+                }
+                ++copy_callbacks;
+            }
+            if (copy_callbacks != expected_copy_callbacks ||
+                looper.double_pending() ||
+                looper.loop_frames() != Looper::maximum_frames()) {
+                throw std::runtime_error(
+                    "maximum-size stopped Double exceeded its fixed copy bound");
+            }
+            observed_copy_callbacks = copy_callbacks;
             if (!looper.undo() || looper.loop_frames() != kSourceFrames) {
                 throw std::runtime_error("maximum-size Double undo failed");
             }
@@ -618,21 +666,25 @@ int main() {
             }
         }
 
-        std::sort(durations_ms.begin(), durations_ms.end());
-        const double p50 = percentile(durations_ms, 0.50);
-        const double p95 = percentile(durations_ms, 0.95);
-        const double p99 = percentile(durations_ms, 0.99);
-        const double maximum = durations_ms.back();
+        std::sort(command_ms.begin(), command_ms.end());
+        std::sort(baseline_callback_ms.begin(), baseline_callback_ms.end());
+        std::sort(staged_callback_ms.begin(), staged_callback_ms.end());
+        const double command_p50 = percentile(command_ms, 0.50);
+        const double command_p95 = percentile(command_ms, 0.95);
+        const double command_p99 = percentile(command_ms, 0.99);
+        const double command_max = command_ms.back();
         const std::size_t deadline_misses = static_cast<std::size_t>(
-            std::count_if(durations_ms.begin(), durations_ms.end(),
+            std::count_if(staged_callback_ms.begin(), staged_callback_ms.end(),
                           [](const double duration) {
                               return duration > kCallbackDeadlineMs;
                           }));
+        const auto budget_percent = [](const double duration_ms) {
+            return duration_ms / kCallbackDeadlineMs * 100.0;
+        };
         const std::size_t sample_storage_bytes =
             2U * Looper::maximum_frames() * kChannels * sizeof(float);
 
-        std::cout << "Phrase Looper one-time Double benchmark; desktop command "
-                     "timing only, separate from steady-state process() cost\n"
+        std::cout << "Phrase Looper stopped Double benchmark; desktop command and bounded callback timing\n"
                   << "sample_rate_hz=" << static_cast<unsigned>(kSampleRateHz)
                   << " channels=" << kChannels
                   << " source_frames=" << kSourceFrames
@@ -645,14 +697,28 @@ int main() {
                   << " callback_deadline_ms=" << std::setprecision(4)
                   << kCallbackDeadlineMs
                   << " measured_operations=" << kMeasuredOperations
-                  << " double_ms_p50=" << p50
-                  << " double_ms_p95=" << p95
-                  << " double_ms_p99=" << p99
-                  << " double_ms_max=" << maximum
-                  << " max_deadline_percent="
-                  << (100.0 * maximum / kCallbackDeadlineMs)
+                  << " copy_samples_per_callback="
+                  << kCopySamplesPerCallback
+                  << " copy_callbacks=" << observed_copy_callbacks
+                  << " command_ms_p50/p95/p99/max=" << std::setprecision(6)
+                  << command_p50 << '/' << command_p95 << '/' << command_p99
+                  << '/' << command_max
+                  << " baseline_callback_budget_pct_p50/p95/p99/p99_9/max="
+                  << budget_percent(percentile(baseline_callback_ms, 0.50))
+                  << '/' << budget_percent(percentile(baseline_callback_ms, 0.95))
+                  << '/' << budget_percent(percentile(baseline_callback_ms, 0.99))
+                  << '/' << budget_percent(percentile(baseline_callback_ms, 0.999))
+                  << '/' << budget_percent(baseline_callback_ms.back())
+                  << " staged_callback_budget_pct_p50/p95/p99/p99_9/max="
+                  << budget_percent(percentile(staged_callback_ms, 0.50))
+                  << '/' << budget_percent(percentile(staged_callback_ms, 0.95))
+                  << '/' << budget_percent(percentile(staged_callback_ms, 0.99))
+                  << '/' << budget_percent(percentile(staged_callback_ms, 0.999))
+                  << '/' << budget_percent(staged_callback_ms.back())
                   << " deadline_misses=" << deadline_misses << '/'
-                  << kMeasuredOperations << '\n';
+                  << staged_callback_ms.size()
+                  << " fixed_memory_bytes=" << memory_before
+                  << " memory_growth_bytes=0\n";
 
         Looper process_looper(kChannels);
         record_maximum_loop(process_looper);
