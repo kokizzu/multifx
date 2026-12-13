@@ -17778,6 +17778,25 @@ async function runPhraseLooperEditBrowserSmokeTest() {
     }
     throw new Error(`Phrase Looper Double did not finish its bounded copy: ${looperStatus.value}`);
   };
+  const waitForFirstPassDoubleCompletion = async (expectedFrames) => {
+    const started = performance.now();
+    let pendingObserved = false;
+    while (performance.now() - started <= 10000) {
+      const status = await requestLooperStatus("first-pass Double snapshot");
+      pendingObserved ||= status.doublePending === true;
+      if (!status.doublePending) {
+        if (status.state !== 3 || status.frames !== expectedFrames) {
+          throw new Error(`Phrase Looper first-pass Double completed in state ${status.state} at ${status.frames} frames; expected overdubbing at ${expectedFrames}.`);
+        }
+        return { status, pendingObserved };
+      }
+      if (status.state !== 0 && status.state !== 3) {
+        throw new Error(`Phrase Looper left its saved loop while staging first-pass Double: ${looperStatus.value}`);
+      }
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+    throw new Error(`Phrase Looper first-pass Double did not finish its bounded snapshot: ${looperStatus.value}`);
+  };
   const clickCut = async (description) => {
     const expectedRequestId = looperStatusRequestSequence >= Number.MAX_SAFE_INTEGER
       ? 1
@@ -17901,15 +17920,46 @@ async function runPhraseLooperEditBrowserSmokeTest() {
     if (recording.state !== 1) {
       await waitForLooperState(1, "sample-count record start");
     }
-    const busyDouble = await clickCommand(7, "Double rejection during recording");
-    if (busyDouble.accepted) {
-      throw new Error("Phrase Looper Double must reject while a recording is active.");
-    }
+    const firstPassMinimumFrames = 8192;
+    await waitForLooperFrames(firstPassMinimumFrames,
+      "first-pass Double source loop");
     looperCutKeepPercent.value = "50";
     updateLooperOptions();
     const busyCut = await clickCut("Short Cut rejection during recording");
     if (busyCut.accepted) {
       throw new Error("Phrase Looper Short Cut must reject while a recording is active.");
+    }
+
+    const firstPassMemoryBytes = Number(recording.effectMemoryBytes);
+    const firstPassDouble = await clickCommand(7,
+      "Double during first-pass recording");
+    if (!firstPassDouble.accepted ||
+        (firstPassDouble.state !== 0 && firstPassDouble.state !== 3)) {
+      throw new Error(`Phrase Looper first-pass Double did not save the take: ${looperStatus.value}`);
+    }
+    const firstPassLength = firstPassDouble.frames;
+    const firstPassDoubleCompletion =
+      await waitForFirstPassDoubleCompletion(firstPassLength);
+    if (Number(firstPassDoubleCompletion.status.effectMemoryBytes) !==
+        firstPassMemoryBytes) {
+      throw new Error("Phrase Looper first-pass Double changed fixed effect memory.");
+    }
+    const stopFirstPassDouble = await clickCommand(10,
+      "Single Play stop after first-pass Double");
+    if (!stopFirstPassDouble.accepted) {
+      throw new Error("Phrase Looper Single Play could not finish the first-pass Double overdub.");
+    }
+    await waitForLooperState(0,
+      "first-pass Double overdub boundary stop");
+
+    const recordingReplacement = await clickCommand(0,
+      "sample-count replacement recording");
+    if (!recordingReplacement.accepted ||
+        (recordingReplacement.state !== 1 && recordingReplacement.state !== 0)) {
+      throw new Error(`Phrase Looper could not start its full-length replacement recording: ${looperStatus.value}`);
+    }
+    if (recordingReplacement.state === 0) {
+      await waitForLooperState(1, "sample-count replacement record start");
     }
 
     const normalCaptureTargetFrames = 65536;
@@ -18107,15 +18157,15 @@ async function runPhraseLooperEditBrowserSmokeTest() {
       throw new Error("Phrase Looper Earlier Layers control must display its dB value.");
     }
     stopSource(false);
-    const earlierLayerGuitarSource = audioContext.createBufferSource();
-    earlierLayerGuitarSource.buffer = decodedAudio;
-    earlierLayerGuitarSource.loop = true;
-    earlierLayerGuitarSource.connect(workletNode);
-    activeSource = earlierLayerGuitarSource;
+    silenceSource = audioContext.createBufferSource();
+    silenceSource.buffer = silence;
+    silenceSource.loop = true;
+    silenceSource.connect(workletNode);
+    activeSource = silenceSource;
     playbackOffset = 0;
     playbackStartedAt = audioContext.currentTime;
     workletNode.port.postMessage({ type: "active", value: true });
-    earlierLayerGuitarSource.start(0, firstActiveFrame / decodedAudio.sampleRate);
+    silenceSource.start();
     const earlierLayerOverdub = await clickCommand(
       2, "-50 dB earlier-layer overdub",
     );
@@ -18152,8 +18202,8 @@ async function runPhraseLooperEditBrowserSmokeTest() {
     earlierLayerRmsRatio = earlierLayerAttenuatedRms / earlierLayerUnityRms;
     await clickCommand(3, "stop Earlier Layers result playback");
     if (!Number.isFinite(earlierLayerRmsRatio) ||
-        earlierLayerRmsRatio < 0.7 || earlierLayerRmsRatio > 1.3) {
-      throw new Error(`Phrase Looper -50 dB Earlier Layers should suppress the prior loop before adding the new pass; RMS ratio was ${earlierLayerRmsRatio}.`);
+        earlierLayerRmsRatio < 0.0001 || earlierLayerRmsRatio > 0.1) {
+      throw new Error(`Phrase Looper -50 dB Earlier Layers should strongly attenuate the stored loop with silent overdub input; RMS ratio was ${earlierLayerRmsRatio}.`);
     }
     const undoEarlierLayerOverdub = await clickCommand(
       4, "undo Earlier Layers overdub",

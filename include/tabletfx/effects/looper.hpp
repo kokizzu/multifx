@@ -161,7 +161,7 @@ public:
     [[nodiscard]] LooperState state() const noexcept { return state_; }
     [[nodiscard]] std::size_t loop_frames() const noexcept { return loop_frames_; }
     [[nodiscard]] bool double_pending() const noexcept {
-        return double_pending_;
+        return double_pending_ || pending_record_stop_overdub_;
     }
 
     // Host-side persistence helpers. Call only while control access is
@@ -216,6 +216,7 @@ public:
         pending_record_start_ = false;
         pending_record_stop_ = false;
         pending_record_stop_play_once_ = false;
+        pending_record_stop_overdub_ = false;
         pending_speed_change_ = false;
         pending_half_speed_ = false;
         reverse_ = false;
@@ -461,6 +462,7 @@ public:
         pending_record_start_ = false;
         pending_record_stop_ = false;
         pending_record_stop_play_once_ = false;
+        pending_record_stop_overdub_ = false;
     }
     void set_quantization_sample_rate(double sample_rate_hz) noexcept {
         const std::uint32_t previous_sample_rate =
@@ -547,6 +549,7 @@ public:
             return true;
         case LooperState::Recording:
             if (pending_record_stop_) {
+                if (pending_record_stop_overdub_) return false;
                 pending_record_stop_play_once_ = true;
                 return true;
             }
@@ -666,15 +669,33 @@ public:
         return cut_after_frames(frames_to_keep);
     }
 
-    // Doubles a stopped loop immediately. During forward, full-speed playback,
-    // the same result is copied into the fixed history buffer in bounded
-    // process() chunks so playback can continue without a whole-loop copy in
-    // one real-time callback. During overdubbing it arms automatic extension
-    // at each loop boundary; appended samples repeat the pre-overdub loop.
+    // Doubles a stopped loop immediately. During first-pass recording, Double
+    // finishes the take and starts an undoable overdub after a bounded snapshot
+    // copy. During forward, full-speed playback, the same result is copied into
+    // the fixed history buffer in bounded process() chunks so playback can
+    // continue without a whole-loop copy in one real-time callback. During
+    // overdubbing it arms automatic extension at each loop boundary; appended
+    // samples repeat the pre-overdub loop.
     [[nodiscard]] bool double_loop() noexcept {
         if (double_pending_ || pending_record_start_ || pending_record_stop_ ||
             pending_speed_change_ || loop_frames_ == 0U) {
             return false;
+        }
+
+        if (state_ == LooperState::Recording) {
+            if (quantizer_.enabled()) {
+                const std::uint64_t frames_until_boundary =
+                    quantizer_.frames_until_next_boundary(quantization_frame_);
+                if (frames_until_boundary > 0U) {
+                    pending_record_stop_ = true;
+                    pending_record_stop_overdub_ = true;
+                    pending_record_stop_frame_ = saturating_add(
+                        quantization_frame_, frames_until_boundary);
+                    return true;
+                }
+            }
+            finish_recording_for_double_overdub();
+            return true;
         }
 
         if (state_ == LooperState::Overdubbing) {
@@ -809,6 +830,7 @@ public:
         history_frames_ = 0U;
         history_is_shared_ = false;
         double_pending_ = false;
+        first_pass_double_copy_pending_ = false;
         double_copy_original_frames_ = 0U;
         double_copy_source_samples_ = 0U;
         double_copy_cursor_samples_ = 0U;
@@ -826,6 +848,7 @@ public:
         pending_record_start_ = false;
         pending_record_stop_ = false;
         pending_record_stop_play_once_ = false;
+        pending_record_stop_overdub_ = false;
         pending_speed_change_ = false;
         state_ = LooperState::Stopped;
         auto_record_above_threshold_ = false;
@@ -1005,6 +1028,8 @@ public:
 
 private:
     static constexpr std::size_t kDoubleCopySamplesPerProcess = 1024U;
+    static constexpr std::size_t kFirstPassSnapshotSamplesPerProcess =
+        16U * 1024U;
 
     struct SavedLoopFileLayer {
         std::size_t slot = 0U;
@@ -1137,7 +1162,9 @@ private:
         }
         if (pending_record_stop_ &&
             absolute_frame >= pending_record_stop_frame_) {
-            if (pending_record_stop_play_once_) {
+            if (pending_record_stop_overdub_) {
+                finish_recording_for_double_overdub();
+            } else if (pending_record_stop_play_once_) {
                 finish_recording_for_playback(true);
             } else {
                 stop_immediately();
@@ -1179,6 +1206,14 @@ private:
         pending_record_start_ = false;
         pending_record_stop_ = false;
         pending_record_stop_play_once_ = false;
+        pending_record_stop_overdub_ = false;
+        if (first_pass_double_copy_pending_) {
+            first_pass_double_copy_pending_ = false;
+            double_pending_ = false;
+            double_copy_original_frames_ = 0U;
+            double_copy_source_samples_ = 0U;
+            double_copy_cursor_samples_ = 0U;
+        }
         stop_overdub_at_boundary_ = false;
         overdub_double_armed_ = false;
         overdub_extension_target_frames_ = 0U;
@@ -1193,6 +1228,39 @@ private:
 
     void advance_pending_double_copy() noexcept {
         if (!double_pending_ || double_copy_source_samples_ == 0U) return;
+
+        if (first_pass_double_copy_pending_) {
+            const std::size_t remaining_samples =
+                double_copy_source_samples_ - double_copy_cursor_samples_;
+            const std::size_t budget = std::min(
+                kFirstPassSnapshotSamplesPerProcess, remaining_samples);
+            std::copy_n(active_buffer_ + double_copy_cursor_samples_, budget,
+                        history_buffer_ + double_copy_cursor_samples_);
+            double_copy_cursor_samples_ += budget;
+            if (double_copy_cursor_samples_ != double_copy_source_samples_) {
+                return;
+            }
+
+            history_frames_ = double_copy_original_frames_;
+            history_is_shared_ = false;
+            undo_available_ = true;
+            redo_available_ = false;
+            short_cut_history_edit_ = false;
+            record_position_ = 0U;
+            playback_position_ = 0.0;
+            one_shot_ = false;
+            stop_overdub_at_boundary_ = false;
+            overdub_double_armed_ = false;
+            overdub_extension_target_frames_ = 0U;
+            first_pass_double_copy_pending_ = false;
+            double_pending_ = false;
+            double_copy_original_frames_ = 0U;
+            double_copy_source_samples_ = 0U;
+            double_copy_cursor_samples_ = 0U;
+            reset_cutoff_state();
+            state_ = LooperState::Overdubbing;
+            return;
+        }
 
         const std::size_t total_samples = double_copy_source_samples_ * 2U;
         std::size_t budget = std::min(
@@ -1244,11 +1312,32 @@ private:
     void finish_recording_for_playback(bool one_shot) noexcept {
         pending_record_stop_ = false;
         pending_record_stop_play_once_ = false;
+        pending_record_stop_overdub_ = false;
         state_ = LooperState::Stopped;
         record_position_ = 0U;
         half_speed_record_phase_ = false;
         one_shot_ = false;
         if (loop_frames_ > 0U) (void)start_playback(one_shot);
+    }
+
+    void finish_recording_for_double_overdub() noexcept {
+        pending_record_stop_ = false;
+        pending_record_stop_play_once_ = false;
+        pending_record_stop_overdub_ = false;
+        state_ = LooperState::Stopped;
+        record_position_ = 0U;
+        half_speed_record_phase_ = false;
+        one_shot_ = false;
+        if (loop_frames_ == 0U) return;
+
+        double_copy_original_frames_ = loop_frames_;
+        double_copy_source_samples_ = loop_frames_ * channels_;
+        double_copy_cursor_samples_ = 0U;
+        first_pass_double_copy_pending_ = true;
+        double_pending_ = true;
+        undo_available_ = false;
+        redo_available_ = false;
+        short_cut_history_edit_ = false;
     }
 
     void finish_one_shot() noexcept {
@@ -1295,9 +1384,13 @@ private:
             }
             if (state_ == LooperState::Recording) {
                 if (loop_frames_ >= kMaximumFrames) {
-                    finish_recording_for_playback(
-                        pending_record_stop_play_once_);
-                    render_playback_frame(interleaved, sample_offset);
+                    if (pending_record_stop_overdub_) {
+                        finish_recording_for_double_overdub();
+                    } else {
+                        finish_recording_for_playback(
+                            pending_record_stop_play_once_);
+                        render_playback_frame(interleaved, sample_offset);
+                    }
                     continue;
                 }
                 // The XR1 Looper guide says Half Time records and plays back
@@ -1320,8 +1413,12 @@ private:
                 }
                 ++loop_frames_;
                 if (loop_frames_ == kMaximumFrames) {
-                    finish_recording_for_playback(
-                        pending_record_stop_play_once_);
+                    if (pending_record_stop_overdub_) {
+                        finish_recording_for_double_overdub();
+                    } else {
+                        finish_recording_for_playback(
+                            pending_record_stop_play_once_);
+                    }
                 }
                 continue;
             }
@@ -1477,6 +1574,7 @@ private:
         pending_record_start_ = false;
         pending_record_stop_ = false;
         pending_record_stop_play_once_ = false;
+        pending_record_stop_overdub_ = false;
         stop_overdub_at_boundary_ = false;
         overdub_double_armed_ = false;
         overdub_extension_target_frames_ = 0U;
@@ -1642,9 +1740,11 @@ private:
     bool pending_record_start_ = false;
     bool pending_record_stop_ = false;
     bool pending_record_stop_play_once_ = false;
+    bool pending_record_stop_overdub_ = false;
     bool pending_speed_change_ = false;
     bool pending_half_speed_ = false;
     bool double_pending_ = false;
+    bool first_pass_double_copy_pending_ = false;
     std::size_t overdub_extension_target_frames_ = 0U;
     bool speed_change_tempo_sync_enabled_ = false;
     bool speed_change_quantization_enabled_ = false;

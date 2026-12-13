@@ -44,6 +44,8 @@ float loop_pattern(std::size_t frame, std::size_t channel) {
     return channel == 0U ? value : -value;
 }
 
+void configure_short_quantization(tabletfx::Looper& looper);
+
 void record_pattern(tabletfx::Looper& looper, std::size_t frames,
                     std::uint16_t channels) {
     require(looper.record(), "pattern recording should start");
@@ -1087,6 +1089,199 @@ void test_double_loop_duplicates_as_two_consecutive_copies() {
                         1.0e-7F,
                 "redo must restore both copies");
     }
+}
+
+void test_double_during_first_pass_saves_and_starts_overdub() {
+    tabletfx::Looper looper(1U);
+    constexpr std::array<float, 3U> first_pass{0.1F, 0.2F, 0.3F};
+    constexpr std::array<float, 3U> overdub_input{0.01F, 0.02F, 0.03F};
+    const std::size_t fixed_memory = looper.memory_bytes();
+    require(looper.record(), "first-pass Double fixture should begin recording");
+    std::array<float, 3U> recorded = first_pass;
+    looper.process(recorded, 1U);
+    require(looper.state() == tabletfx::LooperState::Recording &&
+                looper.loop_frames() == first_pass.size(),
+            "first-pass fixture should contain a saved loop before Double");
+
+    count_allocations.store(true, std::memory_order_relaxed);
+    const bool accepted = looper.double_loop();
+    std::array<float, 3U> monitored = overdub_input;
+    looper.process(monitored, 1U);
+    const std::size_t allocations =
+        allocation_count.load(std::memory_order_relaxed);
+    count_allocations.store(false, std::memory_order_relaxed);
+
+    require(accepted && looper.state() == tabletfx::LooperState::Overdubbing &&
+                looper.loop_frames() == first_pass.size(),
+            "Double during first-pass recording should save the take and begin overdubbing");
+    for (std::size_t frame = 0U; frame < first_pass.size(); ++frame) {
+        require(std::abs(monitored[frame] -
+                         (first_pass[frame] + overdub_input[frame])) < 1.0e-6F,
+                "first-pass Double should monitor the saved loop under the new overdub");
+    }
+    require(allocations == 0U && looper.memory_bytes() == fixed_memory,
+            "first-pass Double should reuse fixed buffers without callback allocation");
+
+    require(looper.single_play(),
+            "Single Play should stop the first-pass Double overdub at its boundary");
+    std::array<float, 3U> finish_overdub{};
+    looper.process(finish_overdub, 1U);
+    require(looper.state() == tabletfx::LooperState::Stopped,
+            "Single Play should complete and stop the new overdub pass");
+    require(looper.undo(), "the first-pass Double overdub should remain undoable");
+    require(looper.play(), "undo should restore the first-pass recording");
+    std::array<float, 3U> restored{};
+    looper.process(restored, 1U);
+    require(restored == first_pass,
+            "undo after first-pass Double should restore the recorded take");
+}
+
+void test_first_pass_double_snapshot_is_bounded_and_undoable_at_capacity() {
+    using tabletfx::Looper;
+    using tabletfx::LooperState;
+    constexpr std::size_t channels = 2U;
+    constexpr std::size_t frames_per_callback = 128U;
+    constexpr std::size_t test_frames = Looper::maximum_frames() - 1U;
+    constexpr std::size_t expected_copy_callbacks =
+        (test_frames * channels + 16U * 1024U - 1U) /
+        (16U * 1024U);
+    Looper looper(static_cast<std::uint16_t>(channels));
+    std::array<float, frames_per_callback * channels> capture{};
+    require(looper.record(), "maximum first-pass fixture should begin recording");
+    for (std::size_t offset = 0U; offset < test_frames;) {
+        const std::size_t frames = std::min(
+            frames_per_callback, test_frames - offset);
+        for (std::size_t frame = 0U; frame < frames; ++frame) {
+            const float sample = 0.1F +
+                static_cast<float>((offset + frame) % 101U) * 0.0001F;
+            capture[frame * channels] = sample;
+            capture[frame * channels + 1U] = -sample;
+        }
+        looper.process(
+            std::span<float>(capture.data(), frames * channels),
+            static_cast<std::uint16_t>(channels));
+        offset += frames;
+    }
+    const std::size_t fixed_memory = looper.memory_bytes();
+    require(looper.state() == LooperState::Recording &&
+                looper.loop_frames() == test_frames &&
+                looper.double_loop() && looper.double_pending(),
+            "near-capacity first-pass Double should enter bounded snapshot staging");
+
+    std::array<float, frames_per_callback * channels> silent{};
+    std::size_t copy_callbacks = 0U;
+    allocation_count.store(0U, std::memory_order_relaxed);
+    count_allocations.store(true, std::memory_order_release);
+    while (looper.double_pending() &&
+           copy_callbacks <= expected_copy_callbacks) {
+        looper.process(silent, static_cast<std::uint16_t>(channels));
+        ++copy_callbacks;
+    }
+    count_allocations.store(false, std::memory_order_release);
+
+    require(copy_callbacks == expected_copy_callbacks &&
+                looper.state() == LooperState::Overdubbing &&
+                looper.loop_frames() == test_frames &&
+                !looper.double_pending(),
+            "near-capacity first-pass Double should finish its exact bounded snapshot before overdubbing");
+    require(allocation_count.load(std::memory_order_relaxed) == 0U &&
+                looper.memory_bytes() == fixed_memory,
+            "bounded first-pass snapshot should allocate nothing and reuse fixed storage");
+    looper.stop();
+    require(looper.undo() && looper.play(),
+            "near-capacity first-pass Double overdub should undo to the saved take");
+    std::array<float, frames_per_callback * channels> restored{};
+    looper.process(restored, static_cast<std::uint16_t>(channels));
+    for (std::size_t frame = 0U; frame < frames_per_callback; ++frame) {
+        const float expected = 0.1F +
+            static_cast<float>(frame % 101U) * 0.0001F;
+        require(std::abs(restored[frame * channels] - expected) < 1.0e-6F &&
+                    std::abs(restored[frame * channels + 1U] + expected) <
+                        1.0e-6F,
+                "bounded first-pass snapshot should preserve both channel samples for undo");
+    }
+}
+
+void test_stop_cancels_first_pass_double_snapshot_without_losing_take() {
+    using tabletfx::Looper;
+    using tabletfx::LooperState;
+    constexpr std::size_t source_frames = 16U * 1024U + 1U;
+    Looper looper(1U);
+    std::array<float, 128U> input{};
+    require(looper.record(), "snapshot cancellation fixture should start recording");
+    for (std::size_t offset = 0U; offset < source_frames;) {
+        const std::size_t frames =
+            std::min(input.size(), source_frames - offset);
+        for (std::size_t frame = 0U; frame < frames; ++frame) {
+            input[frame] = 0.2F +
+                static_cast<float>((offset + frame) % 37U) * 0.001F;
+        }
+        looper.process(std::span<float>(input.data(), frames), 1U);
+        offset += frames;
+    }
+    const std::size_t fixed_memory = looper.memory_bytes();
+    require(looper.double_loop() && looper.double_pending(),
+            "snapshot cancellation fixture should enter staged Double");
+
+    input.fill(0.0F);
+    looper.process(input, 1U);
+    require(looper.double_pending() &&
+                looper.state() == LooperState::Stopped &&
+                looper.loop_frames() == source_frames,
+            "one callback should leave the near-capacity source pending");
+    looper.stop();
+    require(!looper.double_pending() &&
+                looper.state() == LooperState::Stopped &&
+                looper.loop_frames() == source_frames &&
+                looper.memory_bytes() == fixed_memory,
+            "Stop should cancel snapshot staging while retaining the recorded take");
+
+    require(looper.play(), "the retained take should remain playable after cancel");
+    std::array<float, 1U> output{};
+    looper.process(output, 1U);
+    const float expected = 0.2F;
+    require(std::abs(output[0] - expected) < 1.0e-6F,
+            "cancelled snapshot should preserve the original first sample");
+}
+
+void test_quantized_first_pass_double_waits_for_record_stop_boundary() {
+    using tabletfx::Looper;
+    using tabletfx::LooperState;
+    Looper looper(1U);
+    configure_short_quantization(looper);
+    require(looper.record(), "quantized Double fixture should start at frame zero");
+    std::array<float, 4U> first_pass{0.1F, 0.2F, 0.3F, 0.4F};
+    looper.process(first_pass, 1U);
+    require(looper.double_loop() && looper.double_pending() &&
+                looper.state() == LooperState::Recording,
+            "quantized first-pass Double should remain recording until the selected boundary");
+
+    std::array<float, 263U> until_boundary{};
+    looper.process(until_boundary, 1U);
+    require(looper.state() == LooperState::Recording &&
+                looper.loop_frames() == 267U && looper.double_pending(),
+            "quantized first-pass Double should capture through frame 266 before boundary frame 267");
+    std::array<float, 1U> boundary{};
+    looper.process(boundary, 1U);
+    require(looper.state() == LooperState::Stopped &&
+                looper.loop_frames() == 267U && looper.double_pending(),
+            "quantized first-pass Double should stop on the selected boundary before snapshot staging");
+    std::array<float, 1U> staging{};
+    looper.process(staging, 1U);
+    require(looper.state() == LooperState::Overdubbing &&
+                looper.loop_frames() == 267U && !looper.double_pending(),
+            "quantized first-pass Double should begin overdubbing after its undo snapshot is ready");
+
+    Looper cancelled(1U);
+    configure_short_quantization(cancelled);
+    require(cancelled.record(), "cancellation fixture should start recording");
+    cancelled.process(first_pass, 1U);
+    require(cancelled.double_loop() && cancelled.double_pending(),
+            "quantized cancellation fixture should queue Double");
+    cancelled.set_quantization_enabled(false);
+    require(!cancelled.double_pending() &&
+                cancelled.state() == LooperState::Recording,
+            "disabling quantization should cancel the queued first-pass Double boundary");
 }
 
 void test_double_loop_rejects_empty_busy_and_over_capacity_without_mutation() {
@@ -2430,6 +2625,10 @@ int main() {
         test_overdub_undo_redo_record_replacement_and_clear();
         test_doubler_level_attenuates_earlier_overdub_layers();
         test_doubler_extends_a_long_overdub_from_the_original_loop();
+        test_double_during_first_pass_saves_and_starts_overdub();
+        test_first_pass_double_snapshot_is_bounded_and_undoable_at_capacity();
+        test_stop_cancels_first_pass_double_snapshot_without_losing_take();
+        test_quantized_first_pass_double_waits_for_record_stop_boundary();
         test_double_loop_duplicates_as_two_consecutive_copies();
         test_double_loop_rejects_empty_busy_and_over_capacity_without_mutation();
         test_double_loop_accepts_exact_capacity_boundary();

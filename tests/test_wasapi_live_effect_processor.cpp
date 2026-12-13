@@ -8986,9 +8986,75 @@ bool test_phrase_looper_windows_double_and_cut_commands() {
     }
 
     constexpr std::array<float, 2U> overdub_original{0.1F, 0.2F};
+    const WasapiRuntimeInfo one_frame_runtime{48000U, 1U, 1U, 1U};
+    WasapiLiveEffectProcessor first_pass_double(
+        WasapiLiveEffectId::phrase_looper);
+    if (!expect(first_pass_double.configure_runtime(one_frame_runtime),
+                "prepare a mono Windows Phrase Looper for first-pass Double")) {
+        return false;
+    }
+    std::array<float, 1U> first_pass_input{};
+    std::array<float, 1U> first_pass_output{};
+    const std::size_t first_pass_memory =
+        first_pass_double.phrase_looper_memory_bytes();
+    if (!expect(first_pass_double.request_phrase_looper_command(
+                    WasapiPhraseLooperCommand::record),
+                "queue first-pass recording through the Windows command API")) {
+        return false;
+    }
+    first_pass_input[0] = 0.1F;
+    WasapiLiveEffectProcessor::process_callback(
+        &first_pass_double, first_pass_input.data(), 1U,
+        first_pass_output.data(), 1U, 1U);
+    first_pass_input[0] = 0.2F;
+    WasapiLiveEffectProcessor::process_callback(
+        &first_pass_double, first_pass_input.data(), 1U,
+        first_pass_output.data(), 1U, 1U);
+    const std::size_t first_pass_allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    if (!expect(first_pass_double.request_phrase_looper_command(
+                    WasapiPhraseLooperCommand::double_loop),
+                "queue first-pass Double through the Windows command API")) {
+        return false;
+    }
+    first_pass_input[0] = 0.01F;
+    WasapiLiveEffectProcessor::process_callback(
+        &first_pass_double, first_pass_input.data(), 1U,
+        first_pass_output.data(), 1U, 1U);
+    const std::size_t first_pass_callback_allocations =
+        allocation_count.load(std::memory_order_relaxed) -
+        first_pass_allocations_before;
+    if (!expect(first_pass_callback_allocations == 0U &&
+                    !first_pass_double.phrase_looper_double_pending() &&
+                    first_pass_double.phrase_looper_memory_bytes() ==
+                        first_pass_memory &&
+                    !first_pass_double.callback_failed() &&
+                    std::abs(first_pass_output[0] - 0.11F) < 1.0e-6F,
+                "Windows first-pass Double starts its undoable overdub without callback allocation or added memory")) {
+        return false;
+    }
+    if (!expect(first_pass_double.request_phrase_looper_command(
+                    WasapiPhraseLooperCommand::stop),
+                "queue stop after Windows first-pass Double")) {
+        return false;
+    }
+    first_pass_input[0] = 0.0F;
+    WasapiLiveEffectProcessor::process_callback(
+        &first_pass_double, first_pass_input.data(), 1U,
+        first_pass_output.data(), 1U, 1U);
+    std::vector<float> first_pass_samples;
+    std::uint16_t first_pass_channels = 0U;
+    if (!expect(first_pass_double.copy_phrase_looper_samples(
+                    first_pass_samples, first_pass_channels) == 2U &&
+                    first_pass_channels == 1U &&
+                    std::abs(first_pass_samples[0] - 0.11F) < 1.0e-6F &&
+                    std::abs(first_pass_samples[1] - 0.2F) < 1.0e-6F,
+                "Windows first-pass Double should retain captured loop content and its first overdub")) {
+        return false;
+    }
+
     WasapiLiveEffectProcessor overdub_double(
         WasapiLiveEffectId::phrase_looper);
-    const WasapiRuntimeInfo one_frame_runtime{48000U, 1U, 1U, 1U};
     if (!expect(overdub_double.configure_phrase_looper_initial_loop(
                     std::vector<float>(overdub_original.begin(),
                                        overdub_original.end()),

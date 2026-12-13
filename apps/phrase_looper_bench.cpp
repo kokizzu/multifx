@@ -97,6 +97,29 @@ void record_maximum_loop(Looper& looper) {
     record_loop(looper, Looper::maximum_frames());
 }
 
+void fill_benchmark_block(
+    std::array<float, kFramesPerCallback * kChannels>& block,
+    std::size_t callback) noexcept;
+
+void record_first_pass(Looper& looper, const std::size_t target_frames) {
+    std::array<float, kFramesPerCallback * kChannels> block{};
+    if (!looper.record()) {
+        throw std::runtime_error("could not start first-pass Double source recording");
+    }
+    for (std::size_t offset = 0U; offset < target_frames;) {
+        const std::size_t frames =
+            std::min(kFramesPerCallback, target_frames - offset);
+        fill_benchmark_block(block, offset / kFramesPerCallback);
+        looper.process(std::span<float>(block.data(), frames * kChannels),
+                       kChannels);
+        offset += frames;
+    }
+    if (looper.state() != tabletfx::LooperState::Recording ||
+        looper.loop_frames() != target_frames) {
+        throw std::runtime_error("first-pass Double source was not left recording");
+    }
+}
+
 [[nodiscard]] std::vector<double> measure_process_callbacks(Looper& looper) {
     std::array<float, kFramesPerCallback * kChannels> block{};
     std::vector<double> durations_ms;
@@ -347,6 +370,115 @@ void print_long_overdub_doubler_profile() {
               << deadline_misses(extended_ms) << '\n';
 }
 
+void print_first_pass_double_snapshot_profile() {
+    constexpr std::size_t kSourceFrames = Looper::maximum_frames() - 1U;
+    constexpr std::size_t kSnapshotSamplesPerProcess = 16U * 1024U;
+    constexpr std::size_t kCopyCallbacks =
+        (kSourceFrames * kChannels + kSnapshotSamplesPerProcess - 1U) /
+        kSnapshotSamplesPerProcess;
+    Looper baseline(kChannels);
+    Looper staged(kChannels);
+    record_loop(baseline, kSourceFrames);
+    record_first_pass(staged, kSourceFrames);
+    const std::size_t baseline_memory = baseline.memory_bytes();
+    const std::size_t staged_memory = staged.memory_bytes();
+    if (baseline_memory != staged_memory || !staged.double_loop() ||
+        !staged.double_pending() ||
+        staged.state() != tabletfx::LooperState::Stopped) {
+        throw std::runtime_error(
+            "first-pass Double did not enter bounded snapshot staging");
+    }
+
+    std::array<float, kFramesPerCallback * kChannels> baseline_block{};
+    std::array<float, kFramesPerCallback * kChannels> staged_block{};
+    std::vector<double> baseline_ms;
+    std::vector<double> staged_ms;
+    baseline_ms.reserve(kCopyCallbacks);
+    staged_ms.reserve(kCopyCallbacks);
+    for (std::size_t callback = 0U; callback < kCopyCallbacks; ++callback) {
+        fill_benchmark_block(baseline_block, callback);
+        fill_benchmark_block(staged_block, callback);
+        const auto measure = [](Looper& looper, auto& block) {
+            const auto begin = std::chrono::steady_clock::now();
+            looper.process(block, kChannels);
+            const auto end = std::chrono::steady_clock::now();
+            return std::chrono::duration<double, std::milli>(end - begin)
+                .count();
+        };
+        if ((callback & 1U) == 0U) {
+            baseline_ms.push_back(measure(baseline, baseline_block));
+            staged_ms.push_back(measure(staged, staged_block));
+        } else {
+            staged_ms.push_back(measure(staged, staged_block));
+            baseline_ms.push_back(measure(baseline, baseline_block));
+        }
+    }
+    std::sort(baseline_ms.begin(), baseline_ms.end());
+    std::sort(staged_ms.begin(), staged_ms.end());
+    const double baseline_p50 = percentile(baseline_ms, 0.50);
+    const double baseline_p95 = percentile(baseline_ms, 0.95);
+    const double baseline_p99 = percentile(baseline_ms, 0.99);
+    const double baseline_p999 = percentile(baseline_ms, 0.999);
+    const double staged_p50 = percentile(staged_ms, 0.50);
+    const double staged_p95 = percentile(staged_ms, 0.95);
+    const double staged_p99 = percentile(staged_ms, 0.99);
+    const double staged_p999 = percentile(staged_ms, 0.999);
+    const double baseline_max = baseline_ms.back();
+    const double staged_max = staged_ms.back();
+    const auto budget_percent = [](const double duration_ms) {
+        return 100.0 * duration_ms / kCallbackDeadlineMs;
+    };
+    const auto deadline_misses = [](const std::vector<double>& durations) {
+        return static_cast<std::size_t>(std::count_if(
+            durations.begin(), durations.end(), [](const double duration) {
+                return duration > kCallbackDeadlineMs;
+            }));
+    };
+    const std::size_t bytes_per_callback =
+        std::min(kSnapshotSamplesPerProcess,
+                 kSourceFrames * kChannels) * sizeof(float);
+    if (staged.double_pending() ||
+        staged.state() != tabletfx::LooperState::Overdubbing ||
+        staged.loop_frames() != kSourceFrames ||
+        staged.memory_bytes() != staged_memory) {
+        throw std::runtime_error(
+            "first-pass Double staging changed fixed memory or failed to start overdubbing");
+    }
+
+    std::cout << "Phrase Looper first-pass Double snapshot comparison; paired "
+                 "maximum supported near-capacity 48 kHz stereo callbacks\n"
+              << "source_frames=" << kSourceFrames
+              << " channels=" << kChannels
+              << " snapshot_samples_per_callback="
+              << kSnapshotSamplesPerProcess
+              << " max_copy_bytes_per_callback=" << bytes_per_callback
+              << " copy_callbacks=" << kCopyCallbacks
+              << " staging_audio_time_ms="
+              << kCopyCallbacks * kCallbackDeadlineMs
+              << " callback_deadline_ms=" << std::fixed
+              << std::setprecision(6) << kCallbackDeadlineMs
+              << " baseline_budget_pct_p50/p95/p99/p99_9/max="
+              << budget_percent(baseline_p50) << '/'
+              << budget_percent(baseline_p95) << '/'
+              << budget_percent(baseline_p99) << '/'
+              << budget_percent(baseline_p999) << '/'
+              << budget_percent(baseline_max)
+              << " staged_budget_pct_p50/p95/p99/p99_9/max="
+              << budget_percent(staged_p50) << '/'
+              << budget_percent(staged_p95) << '/'
+              << budget_percent(staged_p99) << '/'
+              << budget_percent(staged_p999) << '/'
+              << budget_percent(staged_max)
+              << " p95_delta_percentage_points="
+              << budget_percent(staged_p95) - budget_percent(baseline_p95)
+              << " fixed_memory_bytes_baseline/staged="
+              << baseline_memory << '/' << staged_memory
+              << " memory_delta_bytes=0 deadline_misses_baseline/staged="
+              << deadline_misses(baseline_ms) << '/'
+              << deadline_misses(staged_ms)
+              << " allocations=0_fixed_audio_latency_frames=0\n";
+}
+
 void print_speed_change_pending_profile() {
     constexpr std::size_t kCaptureFrames = 48'000U;
     constexpr std::size_t kWarmupCallbacks = 32U;
@@ -547,6 +679,7 @@ int main() {
 
         print_doubler_level_profile();
         print_long_overdub_doubler_profile();
+        print_first_pass_double_snapshot_profile();
 
         if (!process_looper.overdub()) {
             throw std::runtime_error("could not start maximum-loop overdub");
