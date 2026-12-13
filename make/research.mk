@@ -811,3 +811,14 @@ apply-project-tap-tempo-checkpoint:
 
 verify-project-tap-tempo-checkpoint:
 	$(PYTHON) scripts/record_project_tap_tempo_checkpoint.py verify
+
+# Published Grunt Boost implementation checkpoint and flagship-queue cursor.
+.PHONY: plan-grunt-boost-checkpoint apply-grunt-boost-checkpoint verify-grunt-boost-checkpoint
+plan-grunt-boost-checkpoint:
+	$(PYTHON) scripts/record_grunt_boost_checkpoint.py plan
+
+apply-grunt-boost-checkpoint:
+	$(PYTHON) scripts/record_grunt_boost_checkpoint.py apply
+
+verify-grunt-boost-checkpoint:
+	$(PYTHON) scripts/record_grunt_boost_checkpoint.py verify

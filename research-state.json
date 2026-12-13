@@ -1,61 +1,58 @@
 {
   "schema_version": 1,
-  "updated": "2026-12-13",
+  "updated": "2026-12-14",
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "f8f2bfbe6b7f2a167c9762092da47146f5ab0de8",
+  "previous_checkpoint_commit": "d3034821dbb5d0ba15d69258f31df1b47d165ba8",
   "latest_audit": {
-    "name": "Fender Tone Master Pro Tap Tempo source coverage — shared project BPM controller",
-    "date": "2026-12-13",
-    "device": "Fender Tone Master Pro comparison candidate; installed firmware is unknown.",
-    "feature": "Add a browser session-level shared BPM controller to existing Standard Delay ID 21 and Studio Pan Delay ID 123; keep picker membership and both processors unchanged.",
-    "category": "Delay control",
-    "picker_index": 21,
-    "display_number": 22,
-    "related_picker_indices": [
-      123
-    ],
-    "documented_controls": "Fender's official firmware history checked 2026-12-13 lists v1.8.45 as introducing the global Seamless Tap Tempo Delay preference, v1.8.58 as adding Pro Control access, and v1.8.87 (2026-11-23) as the current listed release. The exact-model Model Guide v1.1.100 / Rev. A, printed p. 50, lists Studio Delay Tap Division as selecting a subdivision of current tempo. Fender publishes no estimator, BPM bounds/defaults, eligible delay-model list, sync-switch behavior, transition, DSP, or latency; the newer linked Guide-H Studio Delay table and installed firmware remain unknown.",
-    "project_controls": "The browser session-level Project Tempo control accepts 20–300 BPM (default 120) and uses a rolling median of up to four 200–3,000 ms tap intervals. It writes BPM to the existing Standard Delay ID 21 and Studio Pan Delay ID 123, preserving each sync switch and note division. Existing block-local tap controls also update the shared BPM and retain their local sync behavior. The value is not saved per preset; no other tempo-synced effects are linked. The Windows WASAPI T-key route dispatches to the selected delay only because that host runs one effect at a time. No processor, audio stage, ring, fixed latency, callback code, or per-sample DSP is added.",
+    "name": "Fender Tone Master Pro Grunt Boost — project-authored processor",
+    "date": "2026-12-14",
+    "device": "Fender Tone Master Pro comparison candidate; installed hardware firmware is unknown.",
+    "feature": "Add disabled-by-default Grunt Boost at Drive & fuzz ID 160 / display 161 across the shared native, browser/WASM, and Windows host paths; preserve active instrument inventory.",
+    "category": "Drive & fuzz",
+    "picker_index": 160,
+    "display_number": 161,
+    "documented_controls": "Fender's current update article describes Grunt as a single-knob high-gain boost that tightens low end and reaches +20 dB. The official firmware history lists introduction in v1.8.45 (2026-06-03) and current listed v1.8.87 (2026-11-23). Checked 2026-12-14; Fender does not specify the exact control name, numeric curve/default, filter cutoff, DSP, or latency. Installed firmware is unknown.",
+    "project_controls": "Project-authored 0–20 dB gain with neutral 0 dB default, disabled in the chain by default, and a project-selected one-pole high-pass that is bypassed at 0 dB and rises linearly to 120 Hz at +20 dB. Gain and filter coefficient ramp over 10 ms. Native state is 64 B; active WASM state is 56 B; fixed latency is zero frames; process is allocation- and lock-free. These numeric choices, filter, and DSP do not claim Fender settings or sound parity.",
     "verification": {
-      "sources": "Previously checked official Tone Master Pro Model Guide v1.1.100 / Rev. A, printed p. 50, and Fender firmware history; source revision, current listed firmware, Guide-H gap, and installed firmware remain qualified in brand/FENDER.md.",
-      "browser": "make -s web-test-project-tap-tempo passes HeadlessChrome 151 with local prerecorded Guitar-TECHS stereo DI at 48 kHz. It checks the rolling median, 20/300 BPM boundaries, too-fast/too-slow/invalid resets, both local tap paths, sync/division independence, and Play/capture at 120 versus 100 BPM. The output difference is RMS 0.00776198 over 47,040 frames; active WASM memory is 6,144,648 B Standard Delay and 768,400 B Studio Pan Delay, with 0 B growth when tempo changes.",
-      "windows": "make -s test-windows-host passes 7/7 selected CTests, including the shared selected-delay T-key dispatch, invalid bounds/wrong-effect rejection, guitar callback output, and zero callback allocations. The full Studio Pan Delay callback benchmark is 0.1538/0.2666/0.4916% p95/p99/max of a 2.667 ms budget with 0/10,000 misses; it is not an isolated tempo-control cost.",
-      "windows_cross_build": "make -s windows-cross-build links the MinGW WASAPI live host and processor tests; physical Windows endpoint playback remains unverified.",
-      "performance": "No new effect or per-sample DSP is added, so there is no incremental effect-DSP percentage. BPM changes add 0 B to either active browser effect state. Main-thread browser control event cost and physical target-device timing were not measured.",
-      "documentation": "Brand, effects matrix, flagship comparison, implementation checklist, and LATENCY_AND_QUALITY.md record the scope and limitations. make -s test-docs, make -s research-verify, jq empty research-state.json, and git diff --check are required before publication."
+      "native_windows_processor": "make -s test-grunt-boost passes the focused native regression and the portable WASAPI parser/route regression on Linux. It covers the stable effect ID, 0 dB default, inclusive 0..20 dB bounds, invalid/wrong-effect rejection, audible output, and zero callback allocations.",
+      "browser": "make -s web-test-grunt-boost passes descriptor validation, the WASM build, and HeadlessChrome 151 local prerecorded Guitar-TECHS stereo-DI Play/capture at 48 kHz over 48,000 frames. ID 160 is disabled at 0 dB by default; neutral maximum sample difference is 5.56e-15; at +12 dB dry/boosted/difference RMS is 0.0444025/0.1558318/0.1182979. Active state is 56 B and fixed latency is zero. This is project routing/curve coverage, not listening quality or Fender parity.",
+      "windows_cross_build": "make -s windows-cross-build passes all 116 configured MinGW targets, including the Windows live host and processor test executable. The portable WASAPI test runs on Linux; Wine is unavailable, so the cross-compiled test executable and a physical Windows endpoint were not run.",
+      "performance": "Five alternating C++/Goose runs on AMD Ryzen 9 5950X, 48 kHz stereo/128-frame callbacks, 512 warm-up and 20,000 measured callbacks per run, passed 2e-6 sample parity and reported 0/100,000 deadline misses for each gain/backend profile. C++ p95 uses 0.0154% of the 2.666667 ms budget at 0 dB and 0.0214% at +20 dB; Goose uses 0.0146% and 0.0323%. C++ is 290 ns faster at +20 dB p95 and remains the production implementation. Goose remains benchmark-only. Maxima are scheduler- sensitive and these isolated desktop call times are not device or whole-chain DSP.",
+      "documentation": "brand/FENDER.md, EFFECTS_MATRIX.md, FLAGSHIP_EFFECT_COMPARISON.md, README.md, LATENCY_AND_QUALITY.md, and IMPLEMENTATION_CHECKLIST.md record source scope, controls, memory, latency, measurements, and limitations. make -s test-docs, make -s inspect-effect-picker, and git diff --check pass; the picker reports 161 categorized rows and Grunt Boost in Drive & fuzz.",
+      "broad_suite": "The full make -s test run reached 183/186. Three unrelated timing-sensitive tests missed deadlines under host load: Poly Sustain 7/20,000, maximum-length convolution 89/20,000, and Optical Compressor 2/16,000. Focused Grunt, Windows processor, and browser/WASM checks pass."
     },
     "remaining": [
-      "Human listening, physical Tone Master Pro comparison, and physical Windows endpoint playback remain manual.",
-      "The browser BPM value is not saved per preset; general preset save/load is not implemented.",
-      "Fender's exact delay eligibility, algorithm, numeric behavior, current Guide-H Studio Delay controls, and installed firmware remain unknown.",
-      "Other tempo-synced effects are not linked to this controller; sustained Android/Linux/Windows device timing remains manual."
+      "Human listening and exact Tone Master Pro comparison remain manual.",
+      "Installed firmware applicability, Android integration/device playback, physical Windows endpoint playback, and sustained Android/Linux/Windows timing remain unverified.",
+      "Fender does not publish the Grunt gain curve, filter, DSP, or latency in the checked sources; no vendor settings or sound parity is claimed."
     ],
     "official_sources": [
       {
-        "title": "Tone Master Pro Model Guide v1.1.100 / Rev. A",
-        "url": "https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf#page=52",
-        "revision": "Exact-model guide, printed p. 50 / PDF p. 52; lists Studio Delay Tap Division. The newer linked Guide-H Studio Delay table remains unread."
+        "title": "Tone Master Pro firmware update article",
+        "url": "https://www.fender.com/articles/instruments/the-latest-tone-master-pro-update-is-here",
+        "revision": "Checked 2026-12-14; describes the single-knob Grunt Boost, low-end tightening, and up to +20 dB."
       },
       {
         "title": "Fender Tone Master Pro firmware and Pro Control app updates",
         "url": "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates",
-        "revision": "Checked 2026-12-13: v1.8.45 introduced the global preference, v1.8.58 added Pro Control access, and current listed v1.8.87 is dated 2026-11-23. Installed firmware is unknown."
+        "revision": "Checked 2026-12-14; Grunt Boost introduction listed in v1.8.45 dated 2026-06-03; current listed v1.8.87 is dated 2026-11-23. Installed firmware is unknown."
       }
     ],
     "source_urls": [
-      "https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf#page=52",
+      "https://www.fender.com/articles/instruments/the-latest-tone-master-pro-update-is-here",
       "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates"
     ],
-    "qualification": "This is a project-authored BPM controller for two existing delay blocks, not a Fender behavior implementation. Preserve the unpublished Fender estimator, model eligibility, bounds/defaults, transition, DSP, and sound behavior as unknown; preserve the newer Guide-H and installed-firmware gaps. The browser control does not persist per preset or reach other tempo-synced effects. Windows T-key input affects the selected delay only.",
-    "status": "Implementation and documentation commit f8f2bfbe6b7f2a167c9762092da47146f5ab0de8 is verified on origin/main at zero ahead/behind. Automated browser, Windows host, and MinGW checks pass; only the listed manual checks and vendor unknowns remain."
+    "qualification": "Grunt Boost's commercial description motivates this independent project-authored processor, but does not establish its circuit, filter, gain law, default, DSP, latency, or sound. Preserve the exact-model firmware and platform/device limitations above.",
+    "implementation_commit": "d3034821dbb5d0ba15d69258f31df1b47d165ba8",
+    "status": "Implementation and documentation commit d3034821dbb5d0ba15d69258f31df1b47d165ba8 is published and verified on origin/main at zero ahead/behind. Focused native, portable Windows processor, browser/WASM, and MinGW checks pass; broad-suite timing misses and the listed manual/platform/source unknowns remain."
   },
   "continuation_cursor": {
     "task": "Flagship effects implementation and capability audit",
-    "next_device": "Independent flagship effects queue",
-    "next_feature": "Select the next independent, source-supported flagship control from the current implementation checklist and comparison. Keep the Line 6 Stadium 3 OSC Synth controls blocked until an exact parameter source is available; preserve XR1, Fractal, expression-volume, footswitch-display, capability-audit, and general-research queues.",
-    "qualification": "Prime-inspired project Block Mix is implemented and automated-tested across native, browser/WASM, and Windows host paths; official Prime values and hardware behavior remain unknown. Continue selecting source-supported independent work and preserve all separate research cursors and the 19-item queue."
+    "next_device": "Fractal FM9 Mark II Turbo — All-Pass Order control",
+    "next_feature": "Fractal FM9 Mark II Turbo comparison candidate: audit the documented All-Pass filter Order/stage count on existing Stereo Filter ID 96, confirm exact model and installed-firmware applicability, then implement the source-supported project control with native, browser/WASM, and Windows coverage if the current sources support it. Preserve the remaining Fractal source-scope and device/firmware qualifications.",
+    "qualification": "Grunt Boost implementation d3034821dbb5d0ba15d69258f31df1b47d165ba8 is published and verified on origin/main. Continue with the source-supported All-Pass stage-count control on existing Stereo Filter ID 96 after rechecking the exact Fractal Blocks Guide and current applicability. Keep the independent expression-volume, footswitch-display, capability-audit, XR1, Fractal source-scope, and 19-item general-research queues."
   },
   "completed_checkpoints": [
     {
@@ -8296,23 +8293,66 @@
       ],
       "qualification": "This is a project-authored BPM controller for two existing delay blocks, not a Fender behavior implementation. Preserve the unpublished Fender estimator, model eligibility, bounds/defaults, transition, DSP, and sound behavior as unknown; preserve the newer Guide-H and installed-firmware gaps. The browser control does not persist per preset or reach other tempo-synced effects. Windows T-key input affects the selected delay only.",
       "status": "Implementation and documentation commit f8f2bfbe6b7f2a167c9762092da47146f5ab0de8 is verified on origin/main at zero ahead/behind. Automated browser, Windows host, and MinGW checks pass; only the listed manual checks and vendor unknowns remain."
+    },
+    {
+      "name": "Fender Tone Master Pro Grunt Boost — project-authored processor",
+      "date": "2026-12-14",
+      "device": "Fender Tone Master Pro comparison candidate; installed hardware firmware is unknown.",
+      "feature": "Add disabled-by-default Grunt Boost at Drive & fuzz ID 160 / display 161 across the shared native, browser/WASM, and Windows host paths; preserve active instrument inventory.",
+      "category": "Drive & fuzz",
+      "picker_index": 160,
+      "display_number": 161,
+      "documented_controls": "Fender's current update article describes Grunt as a single-knob high-gain boost that tightens low end and reaches +20 dB. The official firmware history lists introduction in v1.8.45 (2026-06-03) and current listed v1.8.87 (2026-11-23). Checked 2026-12-14; Fender does not specify the exact control name, numeric curve/default, filter cutoff, DSP, or latency. Installed firmware is unknown.",
+      "project_controls": "Project-authored 0–20 dB gain with neutral 0 dB default, disabled in the chain by default, and a project-selected one-pole high-pass that is bypassed at 0 dB and rises linearly to 120 Hz at +20 dB. Gain and filter coefficient ramp over 10 ms. Native state is 64 B; active WASM state is 56 B; fixed latency is zero frames; process is allocation- and lock-free. These numeric choices, filter, and DSP do not claim Fender settings or sound parity.",
+      "verification": {
+        "native_windows_processor": "make -s test-grunt-boost passes the focused native regression and the portable WASAPI parser/route regression on Linux. It covers the stable effect ID, 0 dB default, inclusive 0..20 dB bounds, invalid/wrong-effect rejection, audible output, and zero callback allocations.",
+        "browser": "make -s web-test-grunt-boost passes descriptor validation, the WASM build, and HeadlessChrome 151 local prerecorded Guitar-TECHS stereo-DI Play/capture at 48 kHz over 48,000 frames. ID 160 is disabled at 0 dB by default; neutral maximum sample difference is 5.56e-15; at +12 dB dry/boosted/difference RMS is 0.0444025/0.1558318/0.1182979. Active state is 56 B and fixed latency is zero. This is project routing/curve coverage, not listening quality or Fender parity.",
+        "windows_cross_build": "make -s windows-cross-build passes all 116 configured MinGW targets, including the Windows live host and processor test executable. The portable WASAPI test runs on Linux; Wine is unavailable, so the cross-compiled test executable and a physical Windows endpoint were not run.",
+        "performance": "Five alternating C++/Goose runs on AMD Ryzen 9 5950X, 48 kHz stereo/128-frame callbacks, 512 warm-up and 20,000 measured callbacks per run, passed 2e-6 sample parity and reported 0/100,000 deadline misses for each gain/backend profile. C++ p95 uses 0.0154% of the 2.666667 ms budget at 0 dB and 0.0214% at +20 dB; Goose uses 0.0146% and 0.0323%. C++ is 290 ns faster at +20 dB p95 and remains the production implementation. Goose remains benchmark-only. Maxima are scheduler- sensitive and these isolated desktop call times are not device or whole-chain DSP.",
+        "documentation": "brand/FENDER.md, EFFECTS_MATRIX.md, FLAGSHIP_EFFECT_COMPARISON.md, README.md, LATENCY_AND_QUALITY.md, and IMPLEMENTATION_CHECKLIST.md record source scope, controls, memory, latency, measurements, and limitations. make -s test-docs, make -s inspect-effect-picker, and git diff --check pass; the picker reports 161 categorized rows and Grunt Boost in Drive & fuzz.",
+        "broad_suite": "The full make -s test run reached 183/186. Three unrelated timing-sensitive tests missed deadlines under host load: Poly Sustain 7/20,000, maximum-length convolution 89/20,000, and Optical Compressor 2/16,000. Focused Grunt, Windows processor, and browser/WASM checks pass."
+      },
+      "remaining": [
+        "Human listening and exact Tone Master Pro comparison remain manual.",
+        "Installed firmware applicability, Android integration/device playback, physical Windows endpoint playback, and sustained Android/Linux/Windows timing remain unverified.",
+        "Fender does not publish the Grunt gain curve, filter, DSP, or latency in the checked sources; no vendor settings or sound parity is claimed."
+      ],
+      "official_sources": [
+        {
+          "title": "Tone Master Pro firmware update article",
+          "url": "https://www.fender.com/articles/instruments/the-latest-tone-master-pro-update-is-here",
+          "revision": "Checked 2026-12-14; describes the single-knob Grunt Boost, low-end tightening, and up to +20 dB."
+        },
+        {
+          "title": "Fender Tone Master Pro firmware and Pro Control app updates",
+          "url": "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates",
+          "revision": "Checked 2026-12-14; Grunt Boost introduction listed in v1.8.45 dated 2026-06-03; current listed v1.8.87 is dated 2026-11-23. Installed firmware is unknown."
+        }
+      ],
+      "source_urls": [
+        "https://www.fender.com/articles/instruments/the-latest-tone-master-pro-update-is-here",
+        "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates"
+      ],
+      "qualification": "Grunt Boost's commercial description motivates this independent project-authored processor, but does not establish its circuit, filter, gain law, default, DSP, latency, or sound. Preserve the exact-model firmware and platform/device limitations above.",
+      "implementation_commit": "d3034821dbb5d0ba15d69258f31df1b47d165ba8",
+      "status": "Implementation and documentation commit d3034821dbb5d0ba15d69258f31df1b47d165ba8 is published and verified on origin/main at zero ahead/behind. Focused native, portable Windows processor, browser/WASM, and MinGW checks pass; broad-suite timing misses and the listed manual/platform/source unknowns remain."
     }
   ],
   "previous_checkpoint": {
-    "name": "Fender Tone Master Pro Large Hall Size — project-authored Hall Reverb control",
-    "date": "2026-12-13",
-    "category": "Reverb control",
-    "picker_index": 29,
-    "display_number": 30,
-    "status": "Implementation commit fe4fb1d410e95abd4140c3580437baecc6441be2 is verified on origin/main at zero ahead/behind. Automated checks pass; only manual listening/device and source-applicability checks remain."
-  },
-  "current_checkpoint": {
     "name": "Fender Tone Master Pro Tap Tempo source coverage — shared project BPM controller",
     "date": "2026-12-13",
     "category": "Delay control",
     "picker_index": 21,
     "display_number": 22,
     "status": "Implementation and documentation commit f8f2bfbe6b7f2a167c9762092da47146f5ab0de8 is verified on origin/main at zero ahead/behind. Automated browser, Windows host, and MinGW checks pass; only the listed manual checks and vendor unknowns remain."
+  },
+  "current_checkpoint": {
+    "name": "Fender Tone Master Pro Grunt Boost — project-authored processor",
+    "date": "2026-12-14",
+    "category": "Drive & fuzz",
+    "picker_index": 160,
+    "display_number": 161,
+    "status": "Implementation and documentation commit d3034821dbb5d0ba15d69258f31df1b47d165ba8 is published and verified on origin/main at zero ahead/behind. Focused native, portable Windows processor, browser/WASM, and MinGW checks pass; broad-suite timing misses and the listed manual/platform/source unknowns remain."
   },
   "next_research": [
     {
@@ -12812,6 +12852,49 @@
       ],
       "qualification": "This is a project-authored BPM controller for two existing delay blocks, not a Fender behavior implementation. Preserve the unpublished Fender estimator, model eligibility, bounds/defaults, transition, DSP, and sound behavior as unknown; preserve the newer Guide-H and installed-firmware gaps. The browser control does not persist per preset or reach other tempo-synced effects. Windows T-key input affects the selected delay only.",
       "status": "Implementation and documentation commit f8f2bfbe6b7f2a167c9762092da47146f5ab0de8 is verified on origin/main at zero ahead/behind. Automated browser, Windows host, and MinGW checks pass; only the listed manual checks and vendor unknowns remain."
+    },
+    {
+      "name": "Fender Tone Master Pro Grunt Boost — project-authored processor",
+      "date": "2026-12-14",
+      "device": "Fender Tone Master Pro comparison candidate; installed hardware firmware is unknown.",
+      "feature": "Add disabled-by-default Grunt Boost at Drive & fuzz ID 160 / display 161 across the shared native, browser/WASM, and Windows host paths; preserve active instrument inventory.",
+      "category": "Drive & fuzz",
+      "picker_index": 160,
+      "display_number": 161,
+      "documented_controls": "Fender's current update article describes Grunt as a single-knob high-gain boost that tightens low end and reaches +20 dB. The official firmware history lists introduction in v1.8.45 (2026-06-03) and current listed v1.8.87 (2026-11-23). Checked 2026-12-14; Fender does not specify the exact control name, numeric curve/default, filter cutoff, DSP, or latency. Installed firmware is unknown.",
+      "project_controls": "Project-authored 0–20 dB gain with neutral 0 dB default, disabled in the chain by default, and a project-selected one-pole high-pass that is bypassed at 0 dB and rises linearly to 120 Hz at +20 dB. Gain and filter coefficient ramp over 10 ms. Native state is 64 B; active WASM state is 56 B; fixed latency is zero frames; process is allocation- and lock-free. These numeric choices, filter, and DSP do not claim Fender settings or sound parity.",
+      "verification": {
+        "native_windows_processor": "make -s test-grunt-boost passes the focused native regression and the portable WASAPI parser/route regression on Linux. It covers the stable effect ID, 0 dB default, inclusive 0..20 dB bounds, invalid/wrong-effect rejection, audible output, and zero callback allocations.",
+        "browser": "make -s web-test-grunt-boost passes descriptor validation, the WASM build, and HeadlessChrome 151 local prerecorded Guitar-TECHS stereo-DI Play/capture at 48 kHz over 48,000 frames. ID 160 is disabled at 0 dB by default; neutral maximum sample difference is 5.56e-15; at +12 dB dry/boosted/difference RMS is 0.0444025/0.1558318/0.1182979. Active state is 56 B and fixed latency is zero. This is project routing/curve coverage, not listening quality or Fender parity.",
+        "windows_cross_build": "make -s windows-cross-build passes all 116 configured MinGW targets, including the Windows live host and processor test executable. The portable WASAPI test runs on Linux; Wine is unavailable, so the cross-compiled test executable and a physical Windows endpoint were not run.",
+        "performance": "Five alternating C++/Goose runs on AMD Ryzen 9 5950X, 48 kHz stereo/128-frame callbacks, 512 warm-up and 20,000 measured callbacks per run, passed 2e-6 sample parity and reported 0/100,000 deadline misses for each gain/backend profile. C++ p95 uses 0.0154% of the 2.666667 ms budget at 0 dB and 0.0214% at +20 dB; Goose uses 0.0146% and 0.0323%. C++ is 290 ns faster at +20 dB p95 and remains the production implementation. Goose remains benchmark-only. Maxima are scheduler- sensitive and these isolated desktop call times are not device or whole-chain DSP.",
+        "documentation": "brand/FENDER.md, EFFECTS_MATRIX.md, FLAGSHIP_EFFECT_COMPARISON.md, README.md, LATENCY_AND_QUALITY.md, and IMPLEMENTATION_CHECKLIST.md record source scope, controls, memory, latency, measurements, and limitations. make -s test-docs, make -s inspect-effect-picker, and git diff --check pass; the picker reports 161 categorized rows and Grunt Boost in Drive & fuzz.",
+        "broad_suite": "The full make -s test run reached 183/186. Three unrelated timing-sensitive tests missed deadlines under host load: Poly Sustain 7/20,000, maximum-length convolution 89/20,000, and Optical Compressor 2/16,000. Focused Grunt, Windows processor, and browser/WASM checks pass."
+      },
+      "remaining": [
+        "Human listening and exact Tone Master Pro comparison remain manual.",
+        "Installed firmware applicability, Android integration/device playback, physical Windows endpoint playback, and sustained Android/Linux/Windows timing remain unverified.",
+        "Fender does not publish the Grunt gain curve, filter, DSP, or latency in the checked sources; no vendor settings or sound parity is claimed."
+      ],
+      "official_sources": [
+        {
+          "title": "Tone Master Pro firmware update article",
+          "url": "https://www.fender.com/articles/instruments/the-latest-tone-master-pro-update-is-here",
+          "revision": "Checked 2026-12-14; describes the single-knob Grunt Boost, low-end tightening, and up to +20 dB."
+        },
+        {
+          "title": "Fender Tone Master Pro firmware and Pro Control app updates",
+          "url": "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates",
+          "revision": "Checked 2026-12-14; Grunt Boost introduction listed in v1.8.45 dated 2026-06-03; current listed v1.8.87 is dated 2026-11-23. Installed firmware is unknown."
+        }
+      ],
+      "source_urls": [
+        "https://www.fender.com/articles/instruments/the-latest-tone-master-pro-update-is-here",
+        "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates"
+      ],
+      "qualification": "Grunt Boost's commercial description motivates this independent project-authored processor, but does not establish its circuit, filter, gain law, default, DSP, latency, or sound. Preserve the exact-model firmware and platform/device limitations above.",
+      "implementation_commit": "d3034821dbb5d0ba15d69258f31df1b47d165ba8",
+      "status": "Implementation and documentation commit d3034821dbb5d0ba15d69258f31df1b47d165ba8 is published and verified on origin/main at zero ahead/behind. Focused native, portable Windows processor, browser/WASM, and MinGW checks pass; broad-suite timing misses and the listed manual/platform/source unknowns remain."
     }
   ],
   "constraints": [
