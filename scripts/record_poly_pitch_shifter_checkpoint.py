@@ -251,7 +251,7 @@ def main() -> int:
         temporary.write("\n")
         temporary_path = Path(temporary.name)
     os.replace(temporary_path, STATE_PATH)
-    verify_state(result, head)
+    verify_state(result)
     print("Recorded the published PIT-12 checkpoint without advancing other queues.")
     return 0
 
