@@ -5264,3 +5264,31 @@ timing, the compared Prime's installed firmware, and Prime's actual numeric
 range/default/blend law/bypass and tail details remain unverified. The official
 notes do not publish those values, and no HeadRush settings, DSP, or sound
 parity is claimed.
+
+## PIT-14 Pitch Sequence and Pitch Arpeggiator recheck (2026-12-13)
+
+Two `make -s bench` runs measured the existing Pitch Sequence and
+Pitch Arpeggiator on an AMD Ryzen 9 5950X (x86_64, GNU C++ 13.3.0) in Release mode. Each run used 48 kHz
+stereo, 128-frame callbacks (2.6667 ms budget), 2,000 warm-up blocks and 5,000
+measured blocks. The benchmark's input is a deterministic generated sample
+block, not the prerecorded DI; separate browser and Windows route tests use the
+existing local Guitar-TECHS DI. Percentages are processor-call elapsed time as
+a share of one callback deadline, not whole-chain CPU or device measurements.
+
+| Processor profile | Run | p50 % | p95 % | p99 % | p99.9 % | Max % | Native state bytes | Algorithm latency |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Pitch Sequence, Pitch/Glitch/Freeze | 1 | 13.4460 | 20.5194 | 31.1360 | 40.8037 | 62.5581 | 544,568 | 5.333 ms |
+| Pitch Sequence, Pitch/Glitch/Freeze | 2 | 14.2084 | 21.3808 | 41.4518 | 58.1165 | 61.7781 | 544,568 | 5.333 ms |
+| Pitch Arpeggiator, eight active steps | 1 | 16.5188 | 23.9894 | 40.3061 | 73.3640 | 107.5762 | 1,026,992 | about 5.333 ms shifter buffer |
+| Pitch Arpeggiator, eight active steps | 2 | 16.5428 | 24.0112 | 32.7669 | 56.1960 | 84.2850 | 1,026,992 | about 5.333 ms shifter buffer |
+
+The first Arpeggiator run's maximum exceeded the callback deadline; the repeat
+did not. Keep both readings: this demonstrates host-timing variability and
+does not establish sustained deadline safety. The Arpeggiator's estimated
+first-note response remains about 26.7 ms at 48 kHz, before host/device
+buffering. Pitch Sequence reports 5.333 ms pitch-shifter algorithm buffering.
+The native effect tests verify bounds, reset/partition behavior, and allocation
+behavior; focused browser/WASM playback, Windows processor tests, and the
+MinGW build pass. Physical Windows playback, human listening, and sustained
+Android/Linux/Windows target-device timing remain manual. No Fender or Fractal
+parameters, algorithms, tracking, DSP, or sound parity is claimed.
