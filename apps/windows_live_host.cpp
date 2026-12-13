@@ -45,7 +45,7 @@ void print_usage(const char* executable) {
                  "stereo-harmonic-tremolo|mice-distortion|"
                  "tone-master-tube-bias-tremolo|stadium-feedbacker|"
                  "barber-pole-phaser|xr1-wow-flutter|tesselator-delay|"
-                 "poly-sustain|prime-bbd-delay|phrase-looper|noise-gate|fast-hard-gate|"
+                 "poly-sustain|prime-bbd-delay|studio-pan-delay|phrase-looper|noise-gate|fast-hard-gate|"
                  "convolution-reverb] [--convolution-ir IR.wav|aif|aiff]"
                  " [--rhythm-tap-input-gain-db -24..12]"
                  " [--rhythm-tap-balance-percent -100..100]"
@@ -240,6 +240,21 @@ void print_usage(const char* executable) {
                  " [--prime-bbd-mode classic|mod]"
                  " [--prime-bbd-delay-ms 1..2000]"
                  " [--prime-bbd-feedback 0..1] [--prime-bbd-mix 0..1]"
+                 " [--studio-pan-delay-time-ms 30..2000]"
+                 " [--studio-pan-delay-tempo-sync on|off]"
+                 " [--studio-pan-delay-tempo-bpm 20..300]"
+                 " [--studio-pan-delay-tap-division whole|dotted-half|half|dotted-quarter|quarter|quarter-triplet|dotted-eighth|eighth|eighth-triplet|dotted-sixteenth|sixteenth|sixteenth-triplet|dotted-thirty-second|thirty-second|dotted-sixty-fourth|sixty-fourth]"
+                 " [--studio-pan-delay-feedback 0..0.9] [--studio-pan-delay-mix 0..1]"
+                 " [--studio-pan-delay-low-cut-hz 0..20000]"
+                 " [--studio-pan-delay-high-cut-hz 0..20000]"
+                 " [--studio-pan-delay-mod-rate-hz 0.05..10]"
+                 " [--studio-pan-delay-mod-depth-ms 0..10]"
+                 " [--studio-pan-delay-mod-mode sine|triangle|random|triggered]"
+                 " [--studio-pan-delay-spillover on|off]"
+                 " [--studio-pan-delay-pan-rate-hz 0.05..20]"
+                 " [--studio-pan-delay-pan-depth 0..1]"
+                 " [--studio-pan-delay-pan-mode sine|triangle|envelope]"
+                 " [--studio-pan-delay-bypass active|bypassed]"
                  " [--guitar-eq-layout 5|7|10]"
                  " [--guitar-eq-q-mode constant|variable]"
                  " [--guitar-eq-master-q 0.25..4]"
@@ -272,8 +287,8 @@ void print_usage(const char* executable) {
               << "Prime Drum Machine Next Pattern is project-authored: hold N "
                  "with Bridge or Fill Hold to use the selected hold behavior; "
                  "a second tap within 350 ms requests the project Outro.\n"
-              << "standard Delay tempo is project-authored: press T twice or more "
-                 "to tap tempo; accepted taps are 20–300 BPM.\n"
+              << "standard Delay and Studio Pan Delay tap tempo are project-authored: "
+                 "press T twice or more; accepted taps are 20–300 BPM.\n"
               << "hall-reverb Diffuse is project-authored; its 72% default preserves "
                  "the prior 0.72 coefficient, with a 0..90% range.\n"
               << "mono-guitar-synth tracks a monophonic guitar input and adds a "
@@ -654,6 +669,12 @@ int main(int argc, char** argv) {
         std::cerr << "Could not configure Prime BBD Delay before WASAPI startup.\n";
         return 1;
     }
+    if (options.selected_effect ==
+            tabletfx::audio::WasapiLiveEffectId::studio_pan_delay &&
+        !processor.configure_studio_pan_delay(options.studio_pan_delay)) {
+        std::cerr << "Could not configure Studio Pan Delay before WASAPI startup.\n";
+        return 1;
+    }
 
     std::signal(SIGINT, request_stop);
     std::signal(SIGTERM, request_stop);
@@ -897,6 +918,8 @@ int main(int argc, char** argv) {
         tabletfx::audio::WasapiLiveEffectId::poly_sustain;
     const bool prime_bbd_delay_selected = options.selected_effect ==
         tabletfx::audio::WasapiLiveEffectId::prime_bbd_delay;
+    const bool studio_pan_delay_selected = options.selected_effect ==
+        tabletfx::audio::WasapiLiveEffectId::studio_pan_delay;
     const bool phrase_looper_selected = options.selected_effect ==
         tabletfx::audio::WasapiLiveEffectId::phrase_looper;
     if (prime_bbd_delay_selected) {
@@ -910,6 +933,19 @@ int main(int argc, char** argv) {
                   << ", effect-state-bytes="
                   << processor.prime_bbd_delay_memory_bytes()
                   << " (project-authored choices)";
+    }
+    if (studio_pan_delay_selected) {
+        const auto& delay = options.studio_pan_delay;
+        std::cout << ", time-ms=" << delay.delay_time_ms
+                  << ", tempo-sync=" << (delay.tempo_sync ? "on" : "off")
+                  << ", tempo-bpm=" << delay.tempo_bpm
+                  << ", feedback=" << delay.feedback
+                  << ", mix=" << delay.mix
+                  << ", bypass=" << (delay.bypass ? "on" : "off")
+                  << ", spillover=" << (delay.spillover ? "on" : "off")
+                  << ", effect-state-bytes="
+                  << processor.studio_pan_delay_memory_bytes()
+                  << " (project-authored DSP; no Fender parity claim)";
     }
     if (rhythm_tap_delay_selected) {
         std::cout << ", bypass-mode="
@@ -1058,8 +1094,9 @@ int main(int argc, char** argv) {
         std::cout << "Press F to trigger the selected Prime Drum Machine fill.\n";
         std::cout << "Hold N for Next Pattern; release N to finish a project bridge.\n";
     }
-    if (standard_delay_selected) {
-        std::cout << "Press T to tap tempo for the standard Delay.\n";
+    if (standard_delay_selected || studio_pan_delay_selected) {
+        std::cout << "Press T to tap tempo for the selected delay; project timing uses "
+                     "200–3,000 ms spacing and the median of up to four intervals.\n";
     }
     if (rhythm_tap_delay_selected) {
         std::cout << "Press B to toggle Rhythm Tap Delay; MUTE FX IN preserves series tails.\n";
@@ -1172,7 +1209,7 @@ int main(int argc, char** argv) {
             }
             rhythm_tap_bypass_key_pressed = current_bypass_key_pressed;
         }
-        if (standard_delay_selected) {
+        if (standard_delay_selected || studio_pan_delay_selected) {
             const bool current_tap_pressed =
                 (GetAsyncKeyState('T') & 0x8000) != 0;
             if (current_tap_pressed && !delay_tap_key_pressed) {
@@ -1189,8 +1226,12 @@ int main(int argc, char** argv) {
                     std::cout << "Tap Tempo: too fast; tap within 20–300 BPM.\n";
                 } else if (result == TapTempoResult::too_slow) {
                     std::cout << "Tap Tempo: reset; tap within 20–300 BPM.\n";
-                } else if (processor.set_delay_tap_tempo_bpm(
-                               static_cast<float>(bpm))) {
+                } else if ((standard_delay_selected &&
+                            processor.set_delay_tap_tempo_bpm(
+                                static_cast<float>(bpm))) ||
+                           (studio_pan_delay_selected &&
+                            processor.set_studio_pan_delay_tap_tempo_bpm(
+                                static_cast<float>(bpm)))) {
                     std::cout << "Tap Tempo: " << bpm << " BPM.\n";
                 }
             }

@@ -7531,6 +7531,12 @@ const studioPanDelaySpillover = document.querySelector("#studio-pan-delay-spillo
 const studioPanDelayTempoSync = document.querySelector("#studio-pan-delay-tempo-sync");
 const studioPanDelayTempoBpm = document.querySelector("#studio-pan-delay-tempo-bpm");
 const studioPanDelayTapDivision = document.querySelector("#studio-pan-delay-tap-division");
+const studioPanDelayTapButton = document.querySelector("#studio-pan-delay-tap-tempo");
+const studioPanDelayTapStatus = document.querySelector("#studio-pan-delay-tap-status");
+const studioPanDelayTapTimes = [];
+const STUDIO_PAN_DELAY_TAP_MIN_INTERVAL_MS = 60000 / 300;
+const STUDIO_PAN_DELAY_TAP_MAX_INTERVAL_MS = 60000 / 20;
+const STUDIO_PAN_DELAY_TAP_MAX_INTERVAL_COUNT = 4;
 const essexVibeControls = [
   document.querySelector("#essex-vibe-rate"),
   document.querySelector("#essex-vibe-depth"),
@@ -16405,6 +16411,46 @@ function updateStudioPanDelay() {
   }
 }
 
+function recordStudioPanDelayTap(nowMs = performance.now()) {
+  if (!Number.isFinite(nowMs)) return null;
+  const previousTapMs = studioPanDelayTapTimes.at(-1);
+  if (previousTapMs !== undefined) {
+    const intervalMs = nowMs - previousTapMs;
+    if (!Number.isFinite(intervalMs) ||
+        intervalMs < STUDIO_PAN_DELAY_TAP_MIN_INTERVAL_MS ||
+        intervalMs > STUDIO_PAN_DELAY_TAP_MAX_INTERVAL_MS) {
+      studioPanDelayTapTimes.length = 0;
+      studioPanDelayTapTimes.push(nowMs);
+      studioPanDelayTapStatus.value = "Tap again to set 20–300 BPM";
+      return null;
+    }
+  }
+  studioPanDelayTapTimes.push(nowMs);
+  while (studioPanDelayTapTimes.length >
+         STUDIO_PAN_DELAY_TAP_MAX_INTERVAL_COUNT + 1) {
+    studioPanDelayTapTimes.shift();
+  }
+  if (studioPanDelayTapTimes.length < 2) {
+    studioPanDelayTapStatus.value = "Tap again to set 20–300 BPM";
+    return null;
+  }
+  const intervals = [];
+  for (let index = 1; index < studioPanDelayTapTimes.length; index += 1) {
+    intervals.push(studioPanDelayTapTimes[index] - studioPanDelayTapTimes[index - 1]);
+  }
+  intervals.sort((left, right) => left - right);
+  const middle = Math.floor(intervals.length / 2);
+  const medianIntervalMs = intervals.length % 2 === 0
+    ? (intervals[middle - 1] + intervals[middle]) / 2
+    : intervals[middle];
+  const bpm = Math.max(20, Math.min(300, Math.round(60000 / medianIntervalMs)));
+  studioPanDelayTempoSync.checked = true;
+  studioPanDelayTempoBpm.value = String(bpm);
+  updateStudioPanDelay();
+  studioPanDelayTapStatus.value = `${bpm} BPM`;
+  return bpm;
+}
+
 function updateEssexVibe() {
   const tempoSync = Number(essexVibeControls[6].value) === 1;
   const tempoBpm = Number(essexVibeControls[7].value);
@@ -16940,6 +16986,15 @@ for (const control of [studioPanDelayTempoSync, studioPanDelayTempoBpm,
 for (const control of studioPanDelayModControls) {
   control.addEventListener("input", updateStudioPanDelay);
   control.addEventListener("change", updateStudioPanDelay);
+}
+studioPanDelayTapButton.addEventListener("click", () => {
+  recordStudioPanDelayTap();
+});
+for (const control of [studioPanDelayTempoSync, studioPanDelayTempoBpm]) {
+  control.addEventListener("change", () => {
+    studioPanDelayTapTimes.length = 0;
+    studioPanDelayTapStatus.value = "Tap twice to set 20–300 BPM";
+  });
 }
 for (const control of essexVibeControls) {
   control.addEventListener("input", updateEssexVibe);
@@ -39735,6 +39790,8 @@ async function runStudioPanDelayBrowserSmokeTest(
   const previousTempoSync = studioPanDelayTempoSync.checked;
   const previousTempoBpm = studioPanDelayTempoBpm.value;
   const previousTapDivision = studioPanDelayTapDivision.value;
+  const previousTapTimes = [...studioPanDelayTapTimes];
+  const previousTapStatus = studioPanDelayTapStatus.value;
   const previousParameters = [...DEFAULT_PARAMETERS.studioPanDelay];
   const previousCategory = effectCategoryFilter.value;
   const previousSearch = effectSearch.value;
@@ -39751,6 +39808,9 @@ async function runStudioPanDelayBrowserSmokeTest(
         row.querySelector(".effect-category-tag")?.textContent.trim() !== "Delay" ||
         !row.querySelector(".effect-name")?.textContent.startsWith("Studio Pan Delay") ||
         !checkbox || checkbox.checked || studioPanDelayControls.length !== 8 ||
+        !studioPanDelayTapButton ||
+        studioPanDelayTapButton.textContent.trim() !== "Tap Tempo" ||
+        !studioPanDelayTapStatus ||
         studioPanDelayModControls.length !== 3 || studioPanDelaySpillover.checked ||
         EFFECT_NAMES.length <= effectIndex || effectMemory.length !== EFFECT_NAMES.length ||
         DEFAULT_PARAMETERS.studioPanDelay.join(",") !== "350,0.25,0.25,0.5,0.75,0,0,0,0,120,4,0.8,0,0,0" ||
@@ -39947,6 +40007,26 @@ async function runStudioPanDelayBrowserSmokeTest(
         manualRestoreDifference.peak > 0.000001) {
       throw new Error(`Studio Delay tempo-sync/legacy parity check failed: legacy=${defaultLegacyParity.rms}/${defaultLegacyParity.peak}, sync=${tempoSyncDifference.rms}/${tempoSyncDifference.peak}, restored=${manualRestoreDifference.rms}/${manualRestoreDifference.peak}.`);
     }
+    studioPanDelayTapTimes.length = 0;
+    studioPanDelayTapStatus.value = "Tap twice to set 20–300 BPM";
+    const firstTapBpm = recordStudioPanDelayTap(10000);
+    const secondTapBpm = recordStudioPanDelayTap(10600);
+    recordStudioPanDelayTap(11200);
+    recordStudioPanDelayTap(11900);
+    const rollingMedianBpm = recordStudioPanDelayTap(12500);
+    const tapSyncedParameters = [...DEFAULT_PARAMETERS.studioPanDelay];
+    const tapSynced = await capture(tapSyncedParameters);
+    const tapTempoDifference = difference(tapSynced, tempoSynced);
+    studioPanDelayTapTimes.length = 0;
+    const tooFastTap = recordStudioPanDelayTap(20000);
+    const outOfRangeTapBpm = recordStudioPanDelayTap(20150);
+    if (firstTapBpm !== null || secondTapBpm !== 100 ||
+        rollingMedianBpm !== 100 || tapSyncedParameters[8] !== 1 ||
+        tapSyncedParameters[9] !== 100 ||
+        !(tapTempoDifference.rms > 0.00001) || tooFastTap !== null ||
+        outOfRangeTapBpm !== null || studioPanDelayTapTimes.length !== 1) {
+      throw new Error(`Studio Pan Delay project Tap Tempo check failed: first=${firstTapBpm}, second=${secondTapBpm}, median=${rollingMedianBpm}, params=${tapSyncedParameters.slice(8, 11)}, audioDifference=${tapTempoDifference.rms}, fast=${tooFastTap}, outOfRange=${outOfRangeTapBpm}, retainedTaps=${studioPanDelayTapTimes.length}.`);
+    }
     const dry = await capture([80, 0.3, 0, 1.5, 1, 1]);
     const wetParameters = [80, 0.3, 0.65, 1.5, 1, 1];
     const wet = await capture(wetParameters);
@@ -40073,6 +40153,9 @@ async function runStudioPanDelayBrowserSmokeTest(
       tempoSyncTapDivision: expectedTapDivisions[syncedParameters[10]],
       tempoSyncDifferenceRms: tempoSyncDifference.rms,
       tempoSyncDifferencePeak: tempoSyncDifference.peak,
+      tappedTempoBpm: rollingMedianBpm,
+      tappedTempoAudioDifferenceRms: tapTempoDifference.rms,
+      tapTempoInvalidSpacingResets: true,
       retainedManualDelayMs: retainedManualParameters[0],
       manualRestoreDifferenceRms: manualRestoreDifference.rms,
       manualRestoreDifferencePeak: manualRestoreDifference.peak,
@@ -40089,6 +40172,9 @@ async function runStudioPanDelayBrowserSmokeTest(
     studioPanDelayTempoSync.checked = previousTempoSync;
     studioPanDelayTempoBpm.value = previousTempoBpm;
     studioPanDelayTapDivision.value = previousTapDivision;
+    studioPanDelayTapTimes.length = 0;
+    studioPanDelayTapTimes.push(...previousTapTimes);
+    studioPanDelayTapStatus.value = previousTapStatus;
     DEFAULT_PARAMETERS.studioPanDelay = previousParameters;
     updateStudioPanDelay();
     effectCategoryFilter.value = previousCategory;

@@ -51,6 +51,7 @@ struct WasapiLiveHostOptions {
     TesselatorParameters tesselator_delay{};
     effects::PolySustainParameters poly_sustain{};
     PrimeBbdDelayParameters prime_bbd_delay{};
+    StudioPanDelayParameters studio_pan_delay{};
     WasapiPhraseLooperConfig phrase_looper{};
     std::string phrase_looper_slot_directory = "phrase-loop-slots";
     unsigned phrase_looper_load_slot = 0U;

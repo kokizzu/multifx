@@ -187,6 +187,10 @@ bool parse_wasapi_live_effect_id(std::string_view text,
         effect = WasapiLiveEffectId::prime_bbd_delay;
         return true;
     }
+    if (text == "studio-pan-delay") {
+        effect = WasapiLiveEffectId::studio_pan_delay;
+        return true;
+    }
     if (text == "phrase-looper") {
         effect = WasapiLiveEffectId::phrase_looper;
         return true;
@@ -298,6 +302,8 @@ std::string_view wasapi_live_effect_id(WasapiLiveEffectId effect) noexcept {
         return "poly-sustain";
     case WasapiLiveEffectId::prime_bbd_delay:
         return "prime-bbd-delay";
+    case WasapiLiveEffectId::studio_pan_delay:
+        return "studio-pan-delay";
     case WasapiLiveEffectId::phrase_looper:
         return "phrase-looper";
     case WasapiLiveEffectId::formant_filter:
@@ -564,6 +570,16 @@ bool WasapiLiveEffectProcessor::configure_prime_bbd_delay(
         return false;
     }
     prime_bbd_delay_config_ = parameters;
+    return true;
+}
+
+bool WasapiLiveEffectProcessor::configure_studio_pan_delay(
+    const StudioPanDelayParameters& parameters) noexcept {
+    if (selected_effect_ != WasapiLiveEffectId::studio_pan_delay ||
+        ready_.load(std::memory_order_acquire)) {
+        return false;
+    }
+    studio_pan_delay_config_ = parameters;
     return true;
 }
 
@@ -918,6 +934,18 @@ bool WasapiLiveEffectProcessor::set_delay_tap_tempo_bpm(
     return true;
 }
 
+bool WasapiLiveEffectProcessor::set_studio_pan_delay_tap_tempo_bpm(
+    const float bpm) noexcept {
+    if (selected_effect_ != WasapiLiveEffectId::studio_pan_delay ||
+        !std::isfinite(bpm) || bpm < 20.0F || bpm > 300.0F ||
+        !ready_.load(std::memory_order_acquire)) {
+        return false;
+    }
+    studio_pan_delay_tempo_request_bpm_.store(
+        bpm, std::memory_order_release);
+    return true;
+}
+
 bool WasapiLiveEffectProcessor::set_prime_drum_machine_accent_pressed(
     const bool pressed) noexcept {
     if ((selected_effect_ != WasapiLiveEffectId::prime_drum_machine &&
@@ -1025,6 +1053,11 @@ std::size_t WasapiLiveEffectProcessor::poly_sustain_memory_bytes()
 std::size_t WasapiLiveEffectProcessor::prime_bbd_delay_memory_bytes()
     const noexcept {
     return prime_bbd_delay_ ? prime_bbd_delay_->memory_bytes() : 0U;
+}
+
+std::size_t WasapiLiveEffectProcessor::studio_pan_delay_memory_bytes()
+    const noexcept {
+    return studio_pan_delay_ ? studio_pan_delay_->memory_bytes() : 0U;
 }
 
 std::size_t WasapiLiveEffectProcessor::spring_reverb_memory_bytes()
@@ -1178,6 +1211,7 @@ bool WasapiLiveEffectProcessor::configure_runtime(
     std::unique_ptr<TesselatorDelay> prepared_tesselator_delay;
     std::unique_ptr<effects::PolySustain> prepared_poly_sustain;
     std::unique_ptr<PrimeBbdDelay> prepared_prime_bbd_delay;
+    std::unique_ptr<StudioPanDelay> prepared_studio_pan_delay;
     std::unique_ptr<Looper> prepared_phrase_looper;
     std::unique_ptr<FormantFilter> prepared_formant_filter;
     std::unique_ptr<effects::FractalDiatonicHarmonizer>
@@ -1343,6 +1377,10 @@ bool WasapiLiveEffectProcessor::configure_runtime(
         if (selected_effect_ == WasapiLiveEffectId::prime_bbd_delay) {
             prepared_prime_bbd_delay = std::make_unique<PrimeBbdDelay>(
                 sample_rate, prime_bbd_delay_config_);
+        }
+        if (selected_effect_ == WasapiLiveEffectId::studio_pan_delay) {
+            prepared_studio_pan_delay = std::make_unique<StudioPanDelay>(
+                sample_rate, studio_pan_delay_config_);
         }
         if (selected_effect_ == WasapiLiveEffectId::phrase_looper) {
             prepared_phrase_looper = std::make_unique<Looper>(
@@ -1524,6 +1562,10 @@ bool WasapiLiveEffectProcessor::configure_runtime(
         !chain_.add(*prepared_prime_bbd_delay, true)) {
         return false;
     }
+    if (prepared_studio_pan_delay &&
+        !chain_.add(*prepared_studio_pan_delay, true)) {
+        return false;
+    }
     if (prepared_formant_filter &&
         !chain_.add(*prepared_formant_filter, true)) {
         return false;
@@ -1587,6 +1629,7 @@ bool WasapiLiveEffectProcessor::configure_runtime(
     tesselator_delay_ = std::move(prepared_tesselator_delay);
     poly_sustain_ = std::move(prepared_poly_sustain);
     prime_bbd_delay_ = std::move(prepared_prime_bbd_delay);
+    studio_pan_delay_ = std::move(prepared_studio_pan_delay);
     phrase_looper_ = std::move(prepared_phrase_looper);
     formant_filter_ = std::move(prepared_formant_filter);
     fractal_diatonic_harmonizer_ =
@@ -1629,6 +1672,8 @@ bool WasapiLiveEffectProcessor::configure_runtime(
     prime_drum_outro_requested_.store(false, std::memory_order_relaxed);
     compressor_gain_reduction_db_.store(0.0F, std::memory_order_relaxed);
     standard_delay_tempo_request_bpm_.store(0.0F, std::memory_order_relaxed);
+    studio_pan_delay_tempo_request_bpm_.store(
+        0.0F, std::memory_order_relaxed);
     phrase_looper_command_requested_.store(0U, std::memory_order_relaxed);
     phrase_looper_double_pending_.store(false, std::memory_order_relaxed);
     max_callback_frames_ = runtime.max_block_frames;
@@ -1688,6 +1733,15 @@ void WasapiLiveEffectProcessor::process(
             standard_delay_->configure_tempo(
                 requested_bpm, standard_delay_config_.tap_division,
                 0.25F, 0.25F);
+        }
+    }
+    if (selected_effect_ == WasapiLiveEffectId::studio_pan_delay &&
+        studio_pan_delay_) {
+        const float requested_bpm = studio_pan_delay_tempo_request_bpm_.exchange(
+            0.0F, std::memory_order_acq_rel);
+        if (requested_bpm >= 20.0F && requested_bpm <= 300.0F) {
+            studio_pan_delay_->set_tempo_sync(true);
+            studio_pan_delay_->set_tempo_bpm(requested_bpm);
         }
     }
 

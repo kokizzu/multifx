@@ -78,6 +78,47 @@ bool parse_rhythm_tap_division(std::string_view text,
     return true;
 }
 
+bool parse_studio_delay_tap_division(
+    std::string_view text, StudioDelayTapDivision& division) noexcept {
+    if (text == "whole") division = StudioDelayTapDivision::Whole;
+    else if (text == "dotted-half") division = StudioDelayTapDivision::DottedHalf;
+    else if (text == "half") division = StudioDelayTapDivision::Half;
+    else if (text == "dotted-quarter") division = StudioDelayTapDivision::DottedQuarter;
+    else if (text == "quarter") division = StudioDelayTapDivision::Quarter;
+    else if (text == "quarter-triplet") division = StudioDelayTapDivision::QuarterTriplet;
+    else if (text == "dotted-eighth") division = StudioDelayTapDivision::DottedEighth;
+    else if (text == "eighth") division = StudioDelayTapDivision::Eighth;
+    else if (text == "eighth-triplet") division = StudioDelayTapDivision::EighthTriplet;
+    else if (text == "dotted-sixteenth") division = StudioDelayTapDivision::DottedSixteenth;
+    else if (text == "sixteenth") division = StudioDelayTapDivision::Sixteenth;
+    else if (text == "sixteenth-triplet") division = StudioDelayTapDivision::SixteenthTriplet;
+    else if (text == "dotted-thirty-second") division = StudioDelayTapDivision::DottedThirtySecond;
+    else if (text == "thirty-second") division = StudioDelayTapDivision::ThirtySecond;
+    else if (text == "dotted-sixty-fourth") division = StudioDelayTapDivision::DottedSixtyFourth;
+    else if (text == "sixty-fourth") division = StudioDelayTapDivision::SixtyFourth;
+    else return false;
+    return true;
+}
+
+bool parse_studio_delay_mod_mode(
+    std::string_view text, StudioDelayModMode& mode) noexcept {
+    if (text == "sine") mode = StudioDelayModMode::Sine;
+    else if (text == "triangle") mode = StudioDelayModMode::Triangle;
+    else if (text == "random") mode = StudioDelayModMode::Random;
+    else if (text == "triggered") mode = StudioDelayModMode::Triggered;
+    else return false;
+    return true;
+}
+
+bool parse_studio_delay_pan_mode(
+    std::string_view text, StudioDelayPanMode& mode) noexcept {
+    if (text == "sine") mode = StudioDelayPanMode::Sine;
+    else if (text == "triangle") mode = StudioDelayPanMode::Triangle;
+    else if (text == "envelope") mode = StudioDelayPanMode::Envelope;
+    else return false;
+    return true;
+}
+
 bool parse_float(std::string_view text, float& value) {
     if (text.empty()) return false;
     const std::string terminated(text);
@@ -305,6 +346,7 @@ bool parse_wasapi_live_host_options(
     bool tesselator_delay_option_seen = false;
     bool poly_sustain_option_seen = false;
     bool prime_bbd_delay_option_seen = false;
+    bool studio_pan_delay_option_seen = false;
     bool phrase_looper_option_seen = false;
     bool phrase_looper_load_slot_seen = false;
     bool phrase_looper_save_slot_seen = false;
@@ -2103,6 +2145,144 @@ bool parse_wasapi_live_host_options(
             prime_bbd_delay_option_seen = true;
             continue;
         }
+        if (option == "--studio-pan-delay-tempo-sync" ||
+            option == "--studio-pan-delay-spillover") {
+            bool value = false;
+            if (argument >= arguments.size() ||
+                !parse_boolean(arguments[argument++], value)) {
+                error = std::string(option) + " requires on or off";
+                return false;
+            }
+            if (option == "--studio-pan-delay-tempo-sync") {
+                parsed.studio_pan_delay.tempo_sync = value;
+            } else {
+                parsed.studio_pan_delay.spillover = value;
+            }
+            studio_pan_delay_option_seen = true;
+            continue;
+        }
+        if (option == "--studio-pan-delay-bypass") {
+            bool bypassed = false;
+            if (argument >= arguments.size() ||
+                !parse_bypass(arguments[argument++], bypassed)) {
+                error = "--studio-pan-delay-bypass requires active or bypassed";
+                return false;
+            }
+            parsed.studio_pan_delay.bypass = bypassed;
+            studio_pan_delay_option_seen = true;
+            continue;
+        }
+        if (option == "--studio-pan-delay-tap-division") {
+            if (argument >= arguments.size() ||
+                !parse_studio_delay_tap_division(
+                    arguments[argument++],
+                    parsed.studio_pan_delay.tap_division)) {
+                error = "--studio-pan-delay-tap-division requires a supported division";
+                return false;
+            }
+            studio_pan_delay_option_seen = true;
+            continue;
+        }
+        if (option == "--studio-pan-delay-mod-mode") {
+            if (argument >= arguments.size() ||
+                !parse_studio_delay_mod_mode(
+                    arguments[argument++], parsed.studio_pan_delay.mod_mode)) {
+                error = "--studio-pan-delay-mod-mode requires sine, triangle, random, or triggered";
+                return false;
+            }
+            studio_pan_delay_option_seen = true;
+            continue;
+        }
+        if (option == "--studio-pan-delay-pan-mode") {
+            if (argument >= arguments.size() ||
+                !parse_studio_delay_pan_mode(
+                    arguments[argument++], parsed.studio_pan_delay.pan_mode)) {
+                error = "--studio-pan-delay-pan-mode requires sine, triangle, or envelope";
+                return false;
+            }
+            studio_pan_delay_option_seen = true;
+            continue;
+        }
+        if (option == "--studio-pan-delay-time-ms" ||
+            option == "--studio-pan-delay-tempo-bpm" ||
+            option == "--studio-pan-delay-feedback" ||
+            option == "--studio-pan-delay-mix" ||
+            option == "--studio-pan-delay-low-cut-hz" ||
+            option == "--studio-pan-delay-high-cut-hz" ||
+            option == "--studio-pan-delay-mod-rate-hz" ||
+            option == "--studio-pan-delay-mod-depth-ms" ||
+            option == "--studio-pan-delay-pan-rate-hz" ||
+            option == "--studio-pan-delay-pan-depth") {
+            float value = 0.0F;
+            if (argument >= arguments.size() ||
+                !parse_float(arguments[argument++], value)) {
+                error = std::string(option) + " requires a finite numeric value";
+                return false;
+            }
+            if (option == "--studio-pan-delay-time-ms") {
+                if (value < 30.0F || value > 2000.0F) {
+                    error = "--studio-pan-delay-time-ms must be within 30..2000 ms";
+                    return false;
+                }
+                parsed.studio_pan_delay.delay_time_ms = value;
+            } else if (option == "--studio-pan-delay-tempo-bpm") {
+                if (value < 20.0F || value > 300.0F) {
+                    error = "--studio-pan-delay-tempo-bpm must be within 20..300 BPM";
+                    return false;
+                }
+                parsed.studio_pan_delay.tempo_bpm = value;
+            } else if (option == "--studio-pan-delay-feedback") {
+                if (value < 0.0F || value > 0.9F) {
+                    error = "--studio-pan-delay-feedback must be within 0..0.9";
+                    return false;
+                }
+                parsed.studio_pan_delay.feedback = value;
+            } else if (option == "--studio-pan-delay-mix") {
+                if (value < 0.0F || value > 1.0F) {
+                    error = "--studio-pan-delay-mix must be within 0..1";
+                    return false;
+                }
+                parsed.studio_pan_delay.mix = value;
+            } else if (option == "--studio-pan-delay-low-cut-hz") {
+                if (value < 0.0F || value > 20000.0F) {
+                    error = "--studio-pan-delay-low-cut-hz must be within 0..20000 Hz";
+                    return false;
+                }
+                parsed.studio_pan_delay.low_cut_hz = value;
+            } else if (option == "--studio-pan-delay-high-cut-hz") {
+                if (value < 0.0F || value > 20000.0F) {
+                    error = "--studio-pan-delay-high-cut-hz must be within 0..20000 Hz";
+                    return false;
+                }
+                parsed.studio_pan_delay.high_cut_hz = value;
+            } else if (option == "--studio-pan-delay-mod-rate-hz") {
+                if (value < 0.05F || value > 10.0F) {
+                    error = "--studio-pan-delay-mod-rate-hz must be within 0.05..10 Hz";
+                    return false;
+                }
+                parsed.studio_pan_delay.mod_rate_hz = value;
+            } else if (option == "--studio-pan-delay-mod-depth-ms") {
+                if (value < 0.0F || value > 10.0F) {
+                    error = "--studio-pan-delay-mod-depth-ms must be within 0..10 ms";
+                    return false;
+                }
+                parsed.studio_pan_delay.mod_depth_ms = value;
+            } else if (option == "--studio-pan-delay-pan-rate-hz") {
+                if (value < 0.05F || value > 20.0F) {
+                    error = "--studio-pan-delay-pan-rate-hz must be within 0.05..20 Hz";
+                    return false;
+                }
+                parsed.studio_pan_delay.pan_rate_hz = value;
+            } else {
+                if (value < 0.0F || value > 1.0F) {
+                    error = "--studio-pan-delay-pan-depth must be within 0..1";
+                    return false;
+                }
+                parsed.studio_pan_delay.pan_depth = value;
+            }
+            studio_pan_delay_option_seen = true;
+            continue;
+        }
         if (option == "--prime-bbd-delay-ms" ||
             option == "--prime-bbd-feedback" ||
             option == "--prime-bbd-mix") {
@@ -2960,6 +3140,11 @@ bool parse_wasapi_live_host_options(
     if (prime_bbd_delay_option_seen &&
         parsed.selected_effect != WasapiLiveEffectId::prime_bbd_delay) {
         error = "Prime BBD Delay controls require --effect prime-bbd-delay";
+        return false;
+    }
+    if (studio_pan_delay_option_seen &&
+        parsed.selected_effect != WasapiLiveEffectId::studio_pan_delay) {
+        error = "Studio Pan Delay controls require --effect studio-pan-delay";
         return false;
     }
     if (phrase_looper_option_seen &&

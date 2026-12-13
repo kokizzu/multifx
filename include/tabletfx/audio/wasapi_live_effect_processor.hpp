@@ -38,6 +38,7 @@
 #include "tabletfx/effects/multi_delay.hpp"
 #include "tabletfx/effects/plex_delay.hpp"
 #include "tabletfx/effects/prime_bbd_delay.hpp"
+#include "tabletfx/effects/studio_pan_delay.hpp"
 #include "tabletfx/effects/formant_filter.hpp"
 #include "tabletfx/effects/ten_tap_delay.hpp"
 #include "tabletfx/effects/five_band_eq.hpp"
@@ -97,6 +98,7 @@ enum class WasapiLiveEffectId : std::uint8_t {
     tesselator_delay,
     poly_sustain,
     prime_bbd_delay,
+    studio_pan_delay,
     phrase_looper,
     formant_filter,
     fractal_diatonic_harmonizer,
@@ -220,6 +222,8 @@ public:
     // Thread-safe tempo request consumed by the WASAPI callback. The callback
     // retargets the existing Delay ring without allocating or blocking.
     [[nodiscard]] bool set_delay_tap_tempo_bpm(float bpm) noexcept;
+    // Lock-free project tap-tempo request; enables tempo sync on the callback.
+    [[nodiscard]] bool set_studio_pan_delay_tap_tempo_bpm(float bpm) noexcept;
     // Configure before configure_runtime(); live callback mutation is rejected.
     [[nodiscard]] bool configure_global_output_eq(
         const XR1GlobalEQParameters& parameters) noexcept;
@@ -259,6 +263,9 @@ public:
     // Configure the project Prime BBD Delay before WASAPI startup.
     [[nodiscard]] bool configure_prime_bbd_delay(
         const PrimeBbdDelayParameters& parameters) noexcept;
+    // Configure the project Studio Pan Delay before WASAPI startup.
+    [[nodiscard]] bool configure_studio_pan_delay(
+        const StudioPanDelayParameters& parameters) noexcept;
     // Configure the project Phrase Looper before WASAPI startup.
     [[nodiscard]] bool configure_phrase_looper(
         const WasapiPhraseLooperConfig& parameters) noexcept;
@@ -388,6 +395,7 @@ public:
     [[nodiscard]] std::size_t multi_delay_memory_bytes() const noexcept;
     [[nodiscard]] std::size_t poly_sustain_memory_bytes() const noexcept;
     [[nodiscard]] std::size_t prime_bbd_delay_memory_bytes() const noexcept;
+    [[nodiscard]] std::size_t studio_pan_delay_memory_bytes() const noexcept;
     [[nodiscard]] std::size_t spring_reverb_memory_bytes() const noexcept;
     [[nodiscard]] std::size_t convolution_reverb_memory_bytes() const noexcept;
     [[nodiscard]] std::size_t convolution_reverb_impulse_frames() const noexcept;
@@ -472,6 +480,7 @@ private:
     TesselatorParameters tesselator_delay_config_{};
     effects::PolySustainParameters poly_sustain_config_{};
     PrimeBbdDelayParameters prime_bbd_delay_config_{};
+    StudioPanDelayParameters studio_pan_delay_config_{};
     WasapiPhraseLooperConfig phrase_looper_config_{};
     FormantFilterParameters formant_filter_config_{};
     effects::FractalDiatonicHarmonizerConfig fractal_diatonic_config_{};
@@ -502,6 +511,7 @@ private:
     std::unique_ptr<TesselatorDelay> tesselator_delay_;
     std::unique_ptr<effects::PolySustain> poly_sustain_;
     std::unique_ptr<PrimeBbdDelay> prime_bbd_delay_;
+    std::unique_ptr<StudioPanDelay> studio_pan_delay_;
     std::unique_ptr<Looper> phrase_looper_;
     std::vector<float> phrase_looper_pending_loop_;
     std::uint16_t phrase_looper_pending_channels_ = 0U;
@@ -537,6 +547,7 @@ private:
     RealtimeEffectChain chain_;
     std::atomic<float> compressor_gain_reduction_db_{0.0F};
     std::atomic<float> standard_delay_tempo_request_bpm_{0.0F};
+    std::atomic<float> studio_pan_delay_tempo_request_bpm_{0.0F};
     std::atomic<std::uint8_t> phrase_looper_command_requested_{0U};
     std::atomic<bool> phrase_looper_double_pending_{false};
     WasapiLiveEffectId selected_effect_ = WasapiLiveEffectId::peak_limiter;

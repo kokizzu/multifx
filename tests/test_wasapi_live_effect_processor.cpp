@@ -14,6 +14,7 @@
 #include "tabletfx/effects/tesselator_delay.hpp"
 #include "tabletfx/effects/poly_sustain.hpp"
 #include "tabletfx/effects/prime_bbd_delay.hpp"
+#include "tabletfx/effects/studio_pan_delay.hpp"
 #include "tabletfx/effects/peak_limiter.hpp"
 #include "tabletfx/effects/xr1_wow_flutter.hpp"
 
@@ -5381,6 +5382,454 @@ bool test_prime_bbd_wasapi_path_and_performance() {
                   "prerecorded guitar produces the shared Prime BBD output without allocation");
 }
 
+bool test_studio_pan_delay_wasapi_option_parser() {
+    using tabletfx::StudioDelayModMode;
+    using tabletfx::StudioDelayPanMode;
+    using tabletfx::StudioDelayTapDivision;
+    using tabletfx::StudioPanDelayParameters;
+    using tabletfx::audio::WasapiLiveEffectId;
+    using tabletfx::audio::WasapiLiveHostOptions;
+    using tabletfx::audio::parse_wasapi_live_effect_id;
+    using tabletfx::audio::parse_wasapi_live_host_options;
+    using tabletfx::audio::wasapi_live_effect_id;
+
+    WasapiLiveHostOptions options;
+    std::string error;
+    constexpr std::array<std::string_view, 2U> default_arguments{
+        "--effect", "studio-pan-delay"};
+    const StudioPanDelayParameters defaults{};
+    WasapiLiveEffectId effect = WasapiLiveEffectId::peak_limiter;
+    if (!expect(parse_wasapi_live_effect_id("studio-pan-delay", effect) &&
+                    effect == WasapiLiveEffectId::studio_pan_delay &&
+                    wasapi_live_effect_id(effect) == "studio-pan-delay" &&
+                    parse_wasapi_live_host_options(
+                        default_arguments, options, error) &&
+                    options.selected_effect ==
+                        WasapiLiveEffectId::studio_pan_delay &&
+                    options.studio_pan_delay.delay_time_ms ==
+                        defaults.delay_time_ms &&
+                    options.studio_pan_delay.feedback == defaults.feedback &&
+                    options.studio_pan_delay.mix == defaults.mix &&
+                    options.studio_pan_delay.pan_rate_hz ==
+                        defaults.pan_rate_hz &&
+                    options.studio_pan_delay.mod_rate_hz ==
+                        defaults.mod_rate_hz &&
+                    !options.studio_pan_delay.tempo_sync &&
+                    !options.studio_pan_delay.bypass &&
+                    !options.studio_pan_delay.spillover,
+                "select Studio Pan Delay ID 123 with existing project defaults")) {
+        return false;
+    }
+
+    constexpr std::array<std::string_view, 22U> configured_arguments{
+        "--effect", "studio-pan-delay",
+        "--studio-pan-delay-time-ms", "2000",
+        "--studio-pan-delay-tempo-sync", "on",
+        "--studio-pan-delay-tempo-bpm", "240",
+        "--studio-pan-delay-tap-division", "dotted-sixty-fourth",
+        "--studio-pan-delay-feedback", "0.9",
+        "--studio-pan-delay-mix", "0",
+        "--studio-pan-delay-mod-mode", "triggered",
+        "--studio-pan-delay-pan-mode", "envelope",
+        "--studio-pan-delay-spillover", "on",
+        "--studio-pan-delay-bypass", "bypassed"};
+    if (!expect(parse_wasapi_live_host_options(
+                    configured_arguments, options, error) &&
+                    options.studio_pan_delay.delay_time_ms == 2000.0F &&
+                    options.studio_pan_delay.tempo_sync &&
+                    options.studio_pan_delay.tempo_bpm == 240.0F &&
+                    options.studio_pan_delay.tap_division ==
+                        StudioDelayTapDivision::DottedSixtyFourth &&
+                    options.studio_pan_delay.feedback == 0.9F &&
+                    options.studio_pan_delay.mix == 0.0F &&
+                    options.studio_pan_delay.mod_mode ==
+                        StudioDelayModMode::Triggered &&
+                    options.studio_pan_delay.pan_mode ==
+                        StudioDelayPanMode::Envelope &&
+                    options.studio_pan_delay.spillover &&
+                    options.studio_pan_delay.bypass,
+                "parse Studio Pan Delay beat, modulation, pan, and bypass controls")) {
+        return false;
+    }
+
+    constexpr std::array<std::string_view, 4U> wrong_effect{
+        "--effect", "peak-limiter", "--studio-pan-delay-mix", "0.5"};
+    constexpr std::array<std::string_view, 4U> bad_time{
+        "--effect", "studio-pan-delay", "--studio-pan-delay-time-ms", "2001"};
+    constexpr std::array<std::string_view, 4U> bad_division{
+        "--effect", "studio-pan-delay", "--studio-pan-delay-tap-division", "free"};
+    constexpr std::array<std::string_view, 4U> bad_bypass{
+        "--effect", "studio-pan-delay", "--studio-pan-delay-bypass", "on"};
+    return expect(!parse_wasapi_live_host_options(wrong_effect, options, error) &&
+                      !parse_wasapi_live_host_options(bad_time, options, error) &&
+                      !parse_wasapi_live_host_options(bad_division, options, error) &&
+                      !parse_wasapi_live_host_options(bad_bypass, options, error),
+                  "reject misplaced Studio Pan Delay options and invalid values");
+}
+
+bool test_studio_pan_delay_wasapi_path_and_performance() {
+    using tabletfx::PeakLimiter;
+    using tabletfx::StudioPanDelay;
+    using tabletfx::StudioPanDelayParameters;
+    using tabletfx::audio::RealtimeEffectChain;
+    using tabletfx::audio::WasapiLiveEffectId;
+    using tabletfx::audio::WasapiLiveEffectProcessor;
+    using tabletfx::audio::WasapiRuntimeInfo;
+
+    constexpr WasapiRuntimeInfo runtime{48000U, 128U, 2U, 2U};
+    constexpr double deadline_us = 128.0 * 1000000.0 / 48000.0;
+    const StudioPanDelayParameters parameters{};
+    WasapiLiveEffectProcessor processor(WasapiLiveEffectId::studio_pan_delay);
+    WasapiLiveEffectProcessor wrong_effect(WasapiLiveEffectId::peak_limiter);
+    if (!expect(processor.supported() &&
+                    processor.configure_studio_pan_delay(parameters) &&
+                    !wrong_effect.configure_studio_pan_delay(parameters) &&
+                    processor.configure_runtime(runtime) &&
+                    !processor.configure_studio_pan_delay(parameters),
+                "configure Studio Pan Delay before WASAPI startup only")) {
+        return false;
+    }
+
+    StudioPanDelay reference(48000.0F, parameters);
+    if (!expect(processor.studio_pan_delay_memory_bytes() ==
+                    reference.memory_bytes() &&
+                    processor.studio_pan_delay_memory_bytes() >=
+                        700U * 1024U &&
+                    processor.studio_pan_delay_memory_bytes() <
+                        1024U * 1024U &&
+                    reference.fixed_latency_frames() == 0U,
+                "report preallocated two-second stereo ring and zero dry-path latency")) {
+        return false;
+    }
+
+    RealtimeEffectChain reference_chain;
+    PeakLimiter reference_limiter(48000.0F, -1.0F, 80.0F);
+    if (!expect(reference_chain.add(reference, true) &&
+                    reference_chain.add(reference_limiter, true),
+                "prepare matching Studio Pan Delay reference chain")) {
+        return false;
+    }
+
+    std::array<float, 256U> input{};
+    std::array<float, 256U> expected{};
+    std::array<float, 256U> actual{};
+    constexpr double pi = 3.14159265358979323846;
+    double difference_energy = 0.0;
+    double shared_dsp_error_energy = 0.0;
+    std::size_t compared_samples = 0U;
+    const std::size_t allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    for (std::size_t callback = 0U; callback < 400U; ++callback) {
+        for (std::size_t frame = 0U; frame < 128U; ++frame) {
+            const double absolute_frame =
+                static_cast<double>(callback * 128U + frame);
+            const float sample = static_cast<float>(
+                0.08 * std::sin(2.0 * pi * 196.0 * absolute_frame / 48000.0) +
+                0.035 * std::sin(2.0 * pi * 659.0 * absolute_frame / 48000.0));
+            input[frame * 2U] = sample;
+            input[frame * 2U + 1U] = sample;
+        }
+        expected = input;
+        if (!reference_chain.process(expected, 2U)) return false;
+        WasapiLiveEffectProcessor::process_callback(
+            &processor, input.data(), 2U, actual.data(), 2U, 128U);
+        for (std::size_t sample = 0U; sample < input.size(); ++sample) {
+            const double error = actual[sample] - expected[sample];
+            shared_dsp_error_energy += error * error;
+            if (callback >= 200U) {
+                const double effect_delta = actual[sample] - input[sample];
+                difference_energy += effect_delta * effect_delta;
+                ++compared_samples;
+            }
+        }
+    }
+    const std::size_t allocations_after =
+        allocation_count.load(std::memory_order_relaxed);
+    const double wet_difference_rms =
+        std::sqrt(difference_energy / static_cast<double>(compared_samples));
+    const double shared_dsp_error_rms = std::sqrt(
+        shared_dsp_error_energy / static_cast<double>(400U * input.size()));
+    if (!expect(wet_difference_rms > 1.0e-4 &&
+                    shared_dsp_error_rms < 1.0e-6 &&
+                    allocations_before == allocations_after &&
+                    !processor.callback_failed(),
+                "Studio Pan Delay renders wet output and matches shared DSP without allocation")) {
+        return false;
+    }
+
+    StudioPanDelayParameters bypass_parameters = parameters;
+    bypass_parameters.bypass = true;
+    WasapiLiveEffectProcessor bypass_processor(
+        WasapiLiveEffectId::studio_pan_delay);
+    if (!expect(bypass_processor.configure_studio_pan_delay(bypass_parameters) &&
+                    bypass_processor.configure_runtime(runtime),
+                "prepare project Studio Pan Delay bypass path")) {
+        return false;
+    }
+    input.fill(0.025F);
+    const std::size_t bypass_allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    WasapiLiveEffectProcessor::process_callback(
+        &bypass_processor, input.data(), 2U, actual.data(), 2U, 128U);
+    const std::size_t bypass_allocations_after =
+        allocation_count.load(std::memory_order_relaxed);
+    if (!expect(std::all_of(actual.begin(), actual.end(), [](float sample) {
+                    return std::fabs(sample - 0.025F) < 1.0e-6F;
+                }) &&
+                    bypass_allocations_before == bypass_allocations_after &&
+                    !bypass_processor.callback_failed(),
+                "WASAPI Studio Pan Delay hard bypass passes dry input without allocation")) {
+        return false;
+    }
+
+    tabletfx::audio::TapTempoEstimator tap_estimator;
+    unsigned tapped_bpm = 0U;
+    if (!expect(tap_estimator.tap(10000U, tapped_bpm) ==
+                        tabletfx::audio::TapTempoResult::first_tap &&
+                    tap_estimator.tap(10500U, tapped_bpm) ==
+                        tabletfx::audio::TapTempoResult::accepted &&
+                    tapped_bpm == 120U &&
+                    tap_estimator.tap(10970U, tapped_bpm) ==
+                        tabletfx::audio::TapTempoResult::accepted &&
+                    tapped_bpm == 124U &&
+                    tap_estimator.tap(11460U, tapped_bpm) ==
+                        tabletfx::audio::TapTempoResult::accepted &&
+                    tapped_bpm == 122U &&
+                    tap_estimator.tap(11960U, tapped_bpm) ==
+                        tabletfx::audio::TapTempoResult::accepted &&
+                    tapped_bpm == 121U &&
+                    tap_estimator.tap(12430U, tapped_bpm) ==
+                        tabletfx::audio::TapTempoResult::accepted &&
+                    tapped_bpm == 125U,
+                "Windows tap tempo uses 200–3,000 ms bounds and rolling median of four intervals")) {
+        return false;
+    }
+    tabletfx::audio::TapTempoEstimator interval_bounds;
+    if (!expect(interval_bounds.tap(0U, tapped_bpm) ==
+                        tabletfx::audio::TapTempoResult::first_tap &&
+                    interval_bounds.tap(199U, tapped_bpm) ==
+                        tabletfx::audio::TapTempoResult::too_fast &&
+                    interval_bounds.tap(399U, tapped_bpm) ==
+                        tabletfx::audio::TapTempoResult::accepted &&
+                    tapped_bpm == 300U &&
+                    interval_bounds.tap(3400U, tapped_bpm) ==
+                        tabletfx::audio::TapTempoResult::too_slow,
+                "tap tempo accepts exact 300 BPM boundary and rejects slow taps")) {
+        return false;
+    }
+    interval_bounds.reset();
+    if (!expect(interval_bounds.tap(0U, tapped_bpm) ==
+                        tabletfx::audio::TapTempoResult::first_tap &&
+                    interval_bounds.tap(3000U, tapped_bpm) ==
+                        tabletfx::audio::TapTempoResult::accepted &&
+                    tapped_bpm == 20U &&
+                    interval_bounds.tap(6201U, tapped_bpm) ==
+                        tabletfx::audio::TapTempoResult::too_slow,
+                "tap tempo accepts exact 20 BPM boundary and rejects stale taps")) {
+        return false;
+    }
+
+    StudioPanDelayParameters tap_parameters = parameters;
+    tap_parameters.tempo_sync = true;
+    tap_parameters.tempo_bpm = 100.0F;
+    WasapiLiveEffectProcessor tap_processor(
+        WasapiLiveEffectId::studio_pan_delay);
+    WasapiLiveEffectProcessor tap_wrong_effect(
+        WasapiLiveEffectId::peak_limiter);
+    if (!expect(tap_processor.configure_studio_pan_delay(tap_parameters) &&
+                    tap_processor.configure_runtime(runtime) &&
+                    !tap_wrong_effect.set_studio_pan_delay_tap_tempo_bpm(120.0F) &&
+                    !tap_processor.set_studio_pan_delay_tap_tempo_bpm(19.0F) &&
+                    !tap_processor.set_studio_pan_delay_tap_tempo_bpm(301.0F) &&
+                    tap_processor.set_studio_pan_delay_tap_tempo_bpm(120.0F),
+                "queue bounded Studio Pan Delay tempo taps without blocking")) {
+        return false;
+    }
+    StudioPanDelayParameters tapped_reference_parameters = parameters;
+    tapped_reference_parameters.tempo_sync = true;
+    tapped_reference_parameters.tempo_bpm = 120.0F;
+    StudioPanDelay tapped_reference(48000.0F, tapped_reference_parameters);
+    RealtimeEffectChain tapped_reference_chain;
+    PeakLimiter tapped_reference_limiter(48000.0F, -1.0F, 80.0F);
+    if (!expect(tapped_reference_chain.add(tapped_reference, true) &&
+                    tapped_reference_chain.add(tapped_reference_limiter, true),
+                "prepare 120 BPM Studio Pan Delay tap reference")) {
+        return false;
+    }
+    input.fill(0.0F);
+    for (std::size_t callback = 0U; callback < 12U; ++callback) {
+        expected = input;
+        if (!tapped_reference_chain.process(expected, 2U)) return false;
+        WasapiLiveEffectProcessor::process_callback(
+            &tap_processor, input.data(), 2U, actual.data(), 2U, 128U);
+    }
+    double tapped_error_energy = 0.0;
+    double tapped_wet_energy = 0.0;
+    const std::size_t tapped_allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    for (std::size_t callback = 0U; callback < 400U; ++callback) {
+        for (std::size_t frame = 0U; frame < 128U; ++frame) {
+            const double absolute_frame =
+                static_cast<double>(callback * 128U + frame);
+            const float sample = static_cast<float>(
+                0.08 * std::sin(2.0 * pi * 220.0 * absolute_frame / 48000.0));
+            input[frame * 2U] = sample;
+            input[frame * 2U + 1U] = sample;
+        }
+        expected = input;
+        if (!tapped_reference_chain.process(expected, 2U)) return false;
+        WasapiLiveEffectProcessor::process_callback(
+            &tap_processor, input.data(), 2U, actual.data(), 2U, 128U);
+        for (std::size_t sample = 0U; sample < input.size(); ++sample) {
+            const double error = actual[sample] - expected[sample];
+            tapped_error_energy += error * error;
+            const double wet = actual[sample] - input[sample];
+            tapped_wet_energy += wet * wet;
+        }
+    }
+    const std::size_t tapped_allocations_after =
+        allocation_count.load(std::memory_order_relaxed);
+    const double tapped_error_rms = std::sqrt(
+        tapped_error_energy / static_cast<double>(400U * input.size()));
+    const double tapped_wet_rms = std::sqrt(
+        tapped_wet_energy / static_cast<double>(400U * input.size()));
+    if (!expect(tapped_error_rms < 1.0e-6 && tapped_wet_rms > 1.0e-4 &&
+                    tapped_allocations_before == tapped_allocations_after &&
+                    !tap_processor.callback_failed(),
+                "queued tap tempo retargets the active delay and callback stays allocation-free")) {
+        return false;
+    }
+
+    constexpr std::size_t warmup_callbacks = 256U;
+    constexpr std::size_t measured_callbacks = 10000U;
+    std::array<double, measured_callbacks> route_us{};
+    std::array<double, measured_callbacks> baseline_us{};
+    std::array<float, 256U> steady_input{};
+    steady_input.fill(0.05F);
+    WasapiLiveEffectProcessor benchmark(WasapiLiveEffectId::studio_pan_delay);
+    WasapiLiveEffectProcessor baseline(WasapiLiveEffectId::peak_limiter);
+    if (!expect(benchmark.configure_studio_pan_delay(parameters) &&
+                    benchmark.configure_runtime(runtime) &&
+                    baseline.configure_runtime(runtime),
+                "prepare paired Studio Pan Delay and limiter benchmark routes")) {
+        return false;
+    }
+    for (std::size_t callback = 0U; callback < warmup_callbacks; ++callback) {
+        WasapiLiveEffectProcessor::process_callback(
+            &benchmark, steady_input.data(), 2U, actual.data(), 2U, 128U);
+        WasapiLiveEffectProcessor::process_callback(
+            &baseline, steady_input.data(), 2U, actual.data(), 2U, 128U);
+    }
+    const std::size_t benchmark_allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    std::size_t deadline_misses = 0U;
+    for (std::size_t callback = 0U; callback < measured_callbacks; ++callback) {
+        const auto measure = [&](WasapiLiveEffectProcessor& target) {
+            const auto start = std::chrono::steady_clock::now();
+            WasapiLiveEffectProcessor::process_callback(
+                &target, steady_input.data(), 2U, actual.data(), 2U, 128U);
+            const auto stop = std::chrono::steady_clock::now();
+            return std::chrono::duration<double, std::micro>(stop - start).count();
+        };
+        if ((callback & 1U) == 0U) {
+            baseline_us[callback] = measure(baseline);
+            route_us[callback] = measure(benchmark);
+        } else {
+            route_us[callback] = measure(benchmark);
+            baseline_us[callback] = measure(baseline);
+        }
+        deadline_misses += route_us[callback] > deadline_us ? 1U : 0U;
+    }
+    const std::size_t benchmark_allocations_after =
+        allocation_count.load(std::memory_order_relaxed);
+    std::sort(route_us.begin(), route_us.end());
+    std::sort(baseline_us.begin(), baseline_us.end());
+    const auto percentile = [](const auto& values, std::size_t percent) {
+        return values[(values.size() * percent + 99U) / 100U - 1U];
+    };
+    const double route_p95_pct = 100.0 * percentile(route_us, 95U) / deadline_us;
+    const double route_p99_pct = 100.0 * percentile(route_us, 99U) / deadline_us;
+    const double baseline_p95_pct =
+        100.0 * percentile(baseline_us, 95U) / deadline_us;
+    std::printf(
+        "WASAPI_LIVE_STUDIO_PAN_DELAY_BENCH frames=128 sample_rate=48000 "
+        "measured_callbacks=%zu deadline_us=%.3f effect_state_bytes=%zu "
+        "callback_p95_p99_max_pct=%.4f/%.4f/%.4f baseline_p95_pct=%.4f "
+        "deadline_misses=%zu/%zu callback_allocations=%zu\n",
+        measured_callbacks, deadline_us,
+        benchmark.studio_pan_delay_memory_bytes(), route_p95_pct,
+        route_p99_pct, 100.0 * route_us.back() / deadline_us,
+        baseline_p95_pct, deadline_misses, measured_callbacks,
+        benchmark_allocations_after - benchmark_allocations_before);
+    if (!expect(route_p95_pct < 10.0 &&
+                    benchmark_allocations_before == benchmark_allocations_after &&
+                    !benchmark.callback_failed() && !baseline.callback_failed(),
+                "Studio Pan Delay stays under 10% p95 callback budget with no callback allocations")) {
+        return false;
+    }
+
+    std::vector<float> fixture_samples;
+    bool fixture_found = false;
+    if (!load_guitar_techs_fixture(fixture_samples, fixture_found)) {
+        return expect(false,
+                      "decode local Guitar-TECHS stereo DI for Studio Pan Delay");
+    }
+    if (!fixture_found) {
+        std::puts("WASAPI_LIVE_STUDIO_PAN_DELAY_GUITAR_FIXTURE_SKIPPED reason=local Guitar-TECHS fixture unavailable");
+        return true;
+    }
+    WasapiLiveEffectProcessor fixture_processor(
+        WasapiLiveEffectId::studio_pan_delay);
+    StudioPanDelay fixture_reference(48000.0F, parameters);
+    RealtimeEffectChain fixture_reference_chain;
+    PeakLimiter fixture_limiter(48000.0F, -1.0F, 80.0F);
+    if (!expect(fixture_processor.configure_studio_pan_delay(parameters) &&
+                    fixture_processor.configure_runtime(runtime) &&
+                    fixture_reference_chain.add(fixture_reference, true) &&
+                    fixture_reference_chain.add(fixture_limiter, true),
+                "prepare Studio Pan Delay for local prerecorded guitar")) {
+        return false;
+    }
+    double fixture_wet_energy = 0.0;
+    double fixture_error_energy = 0.0;
+    const std::size_t fixture_allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    for (std::size_t offset = 0U; offset < fixture_samples.size();
+         offset += input.size()) {
+        std::copy_n(fixture_samples.begin() +
+                        static_cast<std::ptrdiff_t>(offset),
+                    input.size(), input.begin());
+        expected = input;
+        if (!fixture_reference_chain.process(expected, 2U)) return false;
+        WasapiLiveEffectProcessor::process_callback(
+            &fixture_processor, input.data(), 2U, actual.data(), 2U, 128U);
+        for (std::size_t sample = 0U; sample < input.size(); ++sample) {
+            const double error = actual[sample] - expected[sample];
+            fixture_error_energy += error * error;
+            const double wet = actual[sample] - input[sample];
+            fixture_wet_energy += wet * wet;
+        }
+    }
+    const std::size_t fixture_allocations_after =
+        allocation_count.load(std::memory_order_relaxed);
+    const double fixture_sample_count =
+        static_cast<double>(fixture_samples.size());
+    const double fixture_wet_rms =
+        std::sqrt(fixture_wet_energy / fixture_sample_count);
+    const double fixture_error_rms =
+        std::sqrt(fixture_error_energy / fixture_sample_count);
+    std::printf(
+        "WASAPI_LIVE_STUDIO_PAN_DELAY_GUITAR_FIXTURE frames=%zu "
+        "wet_difference_rms=%.8f shared_dsp_error_rms=%.8f "
+        "callback_allocations=%zu\n",
+        fixture_samples.size() / 2U, fixture_wet_rms, fixture_error_rms,
+        fixture_allocations_after - fixture_allocations_before);
+    return expect(fixture_wet_rms > 1.0e-4 && fixture_error_rms < 1.0e-6 &&
+                      fixture_allocations_before == fixture_allocations_after &&
+                      !fixture_processor.callback_failed(),
+                  "prerecorded guitar produces shared Studio Pan Delay output without allocation");
+}
+
 bool test_stadium_feedbacker_option_parser() {
     using tabletfx::audio::WasapiLiveEffectId;
     using tabletfx::audio::WasapiLiveHostOptions;
@@ -9599,6 +10048,8 @@ int main(int argc, char** argv) {
     if (!test_poly_sustain_wasapi_path_and_performance()) return 1;
     if (!test_prime_bbd_wasapi_option_parser()) return 1;
     if (!test_prime_bbd_wasapi_path_and_performance()) return 1;
+    if (!test_studio_pan_delay_wasapi_option_parser()) return 1;
+    if (!test_studio_pan_delay_wasapi_path_and_performance()) return 1;
     if (!test_stadium_feedbacker_option_parser()) return 1;
     if (!test_stadium_feedbacker_controls()) return 1;
     if (!test_stadium_feedbacker_wasapi_path()) return 1;
