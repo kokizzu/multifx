@@ -212,6 +212,42 @@ browser/WASM (unchanged); both fixed loop buffers remain 3,072,000 B. See
 [LATENCY_AND_QUALITY.md](../LATENCY_AND_QUALITY.md) for automated checks and
 the callback-budget measurement.
 
+
+
+### XR1 Phrase Looper Double while stopped
+
+The exact-model [XR1 User Manual V1.1.0 Looper page](https://wiki.xrecer.com/docs/looper/index.html), checked
+2026-12-13, distinguishes four Doubler states. While stopped it doubles the
+recorded loop by repeating it; while playing it doubles the loop and extends
+playback; during the first pass it finishes and saves, starts playback, and
+begins an overdub; during an overlong overdub it repeats the original loop to
+match. After doubling, Cut deletes audio after a selected point. The [official
+FAQ](https://www.xrecer.com/pages/faq) says a preset holds one Looper or Simple Looper block but does
+not say whether the stopped Double control is available on Simple Looper.
+V1.1.0 is a manual revision, not evidence of installed firmware.
+
+TabletFX maps stopped Double to the existing Phrase Looper ID 60, with no new
+picker row or active-model-count change. The command starts bounded staging;
+transport remains stopped and the original frame count remains visible until
+the new loop is complete. During staging, input remains dry, Play and history
+edits are rejected, and the fixed history buffer receives at most 16,384
+interleaved float samples (65,536 B) per `process()` callback. At the maximum
+96,000-frame stereo source, producing 192,000 frames copies 384,000 samples in
+24 callbacks (up to 64 ms at 48 kHz with 128-frame callbacks). Completion
+swaps the existing buffers, doubles the loop, and makes the original undoable.
+
+The latest Ryzen 9 5950X Release run measured stopped-Double callback-budget
+use p50/p95/p99/p99.9/max of 0.057750/0.226125/0.487913/1.147538/6.185025%
+against a 2.666667 ms callback deadline, with 0 misses across 2,424 staging
+callbacks. One earlier run had a single over-deadline sample; its repeat had no
+misses, so retain the run-to-run qualification in
+[`LATENCY_AND_QUALITY.md`](../LATENCY_AND_QUALITY.md). Fixed memory stayed
+3,072,336 B native and 3,072,248 B browser/WASM; the two sample buffers remain
+3,072,000 B. The change adds no sample storage, callback allocation, or fixed
+algorithmic latency. These are project measurements, not XR1 CPU, latency, DSP,
+or sound parity. Installed firmware, Simple Looper applicability, physical
+listening, and target-device timing remain unknown.
+
 TabletFX also has a separate, project-authored **Replace from playhead**
 two-tap command: during forward, full-speed cyclic playback the first tap
 pauses the old loop and records a new suffix from the current position; the

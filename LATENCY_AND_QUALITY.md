@@ -5061,3 +5061,61 @@ bounded, but target-device callback headroom, physical Windows playback, human
 listening, exact Simple Looper applicability, and installed firmware remain
 unverified. No XR1 UI, behavior beyond the cited manual statement, DSP, setting,
 firmware, or sound parity is claimed.
+
+## XR1-inspired Phrase Looper Double while stopped — 2026-12-13
+
+The exact-model [XR1 User Manual V1.1.0 Looper page](https://wiki.xrecer.com/docs/looper/index.html), checked
+2026-12-13, says stopped Double repeats the recorded loop to double its length.
+It separately documents Double while playing (extend loop/playback), first-pass
+Double (finish/save, start playback, begin overdub), overlong-overdub Double
+(repeat the original loop), and Cut after Double. The manual page does not say
+which states apply to Simple Looper. The [official FAQ](https://www.xrecer.com/pages/faq) says each
+preset can hold one Looper or Simple Looper block but provides no per-control
+variant mapping. V1.1.0 is the manual revision, not installed-firmware evidence.
+
+TabletFX implements stopped Double as a project-authored staged operation on
+existing Phrase Looper ID 60. The command marks the operation pending while
+leaving transport stopped and the prior frame count unchanged. Input remains
+dry, and Play, undo, redo, clear, and other state edits are rejected until
+copying finishes. The existing history buffer receives no more than 16,384
+interleaved float samples (65,536 B) per `process()` callback. A full 96,000-frame
+stereo source creates a 192,000-frame loop by copying 384,000 samples across 24
+callbacks. At 48 kHz and 128 frames per callback this is 64 ms of audio callback
+time; it is control staging, not added fixed audio latency. Completion swaps the
+buffers and makes the original take undoable.
+
+`make -s test-phrase-looper` passes native sample-exact stopped Double, stopped
+transport and pending-state rejection, exact maximum 24-callback completion,
+undo/redo, split replacement audio, unchanged fixed memory, and zero callback
+allocations. `make -s test-phrase-looper-double-wasapi` passes the isolated
+portable Windows processor regression: pending is observed after the first
+copy callback, the 8,193-frame mono source becomes an exact duplicate in two
+callbacks, output remains dry, memory stays fixed, and callback allocations
+remain zero. `make -s web-test-phrase-looper` passes HeadlessChrome 151 with the
+local prerecorded Guitar-TECHS DI: stopped staging was observed, completed in
+48.665 ms of browser test wall time, and the resulting Play output RMS was
+0.035038 at 48 kHz stereo. Browser elapsed time is not callback latency or a
+physical playback measurement. `make -s windows-cross-build` compiles all 114
+MinGW targets including the Windows host and test executable; it does not run on
+a physical Windows endpoint.
+
+On AMD Ryzen 9 5950X Linux Release, 48 kHz stereo/128-frame callbacks provide a
+2.666667 ms deadline. The latest 101-operation run measured stopped-Double
+p50/p95/p99/p99.9/max at
+0.057750/0.226125/0.487913/1.147538/6.185025% of the deadline with zero misses
+across 2,424 staged callbacks. Double command-call p50/p95/p99/max was
+0.000020/0.000030/0.000180/0.000720 ms. The copy bound remained 16,384 samples
+per callback; 24 callbacks completed each maximum stereo copy. Fixed memory
+was 3,072,336 B, with 0 B growth; the two sample buffers total 3,072,000 B.
+There were no new allocations or fixed algorithmic-latency frames. One earlier
+stopped-Double benchmark run had one over-deadline sample (p50/p95/p99/p99.9/max
+0.054375/0.076875/0.282000/0.579000/119.988638%, 1/2,424 misses); the repeat
+had no misses. The same broad benchmark also had one unrelated maximum-playback
+−50 dB timing outlier in that run. These are processor-call measurements from
+one desktop, not total-chain CPU use or Android, Windows, Linux-device, or XR1
+DSP guarantees.
+
+Manual listening, physical XR1 comparison, Simple Looper applicability,
+installed firmware, physical Windows playback, and sustained Android/Linux/
+Windows target-device callback timing remain unverified. No manufacturer UI,
+settings, firmware, DSP, latency, or sound parity is claimed.
