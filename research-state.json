@@ -6,61 +6,102 @@
   "workflow": "flagship-effects-categorized",
   "previous_checkpoint_commit": "37c2ccd7f1edc3cd00ab026d8dcc01eccaa74f07",
   "latest_audit": {
-    "name": "Fractal FM9-family All-Pass Feedback — Stereo Filter ID 96",
+    "name": "Fractal FM9-family Diatonic Pitch Quantize — Pitch ID 115",
     "date": "2026-12-14",
-    "device": "Fractal FM9-family comparison candidate; exact Mark II Turbo applicability and installed firmware are unknown.",
-    "feature": "Implement the Blocks Guide-named All-Pass Feedback role on the existing project All-Pass Cascade within Stereo Filter picker ID 96, without adding an effect row or changing existing delay-All-Pass/FeedbackComb controls.",
-    "category": "Filters & wah",
-    "picker_index": 96,
-    "display_number": 97,
-    "documented_controls": "The November 2026 Fractal Audio Systems Blocks Guide, printed p. 45 / PDF p. 46, lists All-Pass Order 1–12 and says Gain is replaced by Feedback. It does not provide the Feedback law, topology, numeric range/default, DSP meter usage, or latency. The guide cover names FM9; the FM9 Downloads page describes the linked guide as Axe-Fx III/FM3 material and lists v12.0 for Original/Turbo without naming Mark II Turbo separately. Exact applicability and installed firmware remain unknown.",
-    "project_controls": "Separate project-authored coefficient −0.95…+0.95, zero default, feeding the previous cascade output into the cascade input. This chosen one-sample recursive topology is not a Fractal implementation claim. FeedbackComb and the legacy delay-based All-Pass continue using the existing `feedback` parameter. The feedback history is two fixed float values for stereo; its coefficient is bounded and finite-recovered. No new picker membership is added.",
+    "device": "Fractal FM9-family comparison candidate; November 2026 Blocks Guide, printed p. 77 / PDF p. 78. Exact FM9 Mark II Turbo applicability and installed firmware are unknown.",
+    "feature": "Implement the documented Smooth/Stepped Diatonic Pitch Quantize roles on existing project Pitch ID 115 without changing picker membership or claiming Fractal DSP/control-law parity.",
+    "category": "Pitch",
+    "picker_index": 115,
+    "display_number": 116,
+    "documented_controls": "The November 2026 Blocks Guide describes Smooth as following bends/vibrato and Stepped as snapping generated harmony to the nearest note. It identifies Diatonic Harmony as monophonic but does not publish tracking quality, algorithm, latency, DSP use, or numeric defaults. Guide/firmware applicability to FM9 Mark II Turbo and installed firmware are unverified.",
+    "project_controls": "Project-authored Smooth (default, preserving prior behavior) and Stepped. Stepped counter-shifts the detected fractional semitone offset only on generated non-unison voices; input and unison are unchanged. Reuses the existing monophonic tracker/shifter and adds no buffer, allocation, or fixed latency.",
     "verification": {
-      "native": "make -s test-stereo-filter passes. Focused tests verify zero-default neutrality, legacy feedback isolation, positive and negative output changes, ±0.95 bounds, 12-stage maximum-feedback finite output, deterministic reset, unchanged memory across stage count, and zero process allocations.",
-      "browser_wasm": "make -s web-test-stereo-filter passes in HeadlessChrome 151 with the existing local 48 kHz stereo Guitar-TECHS direct-input recording. The 38-value API carries the separate feedback control; Play/capture verifies the visible default-zero control and a distinct nonzero-feedback output.",
-      "windows": "make -s test-windows-stereo-filter passes the bounded CLI parser and portable WASAPI processor callback. Nonzero feedback versus zero feedback produces difference RMS 0.07910909, each callback matches the shared StereoFilter core with 0.00000000 RMS error, fixed reported state is 39,264 B, and callback allocations are zero. The MinGW cross-build completes all 115/115 targets.",
-      "performance": "AMD Ryzen 9 5950X Release; 48 kHz stereo/128 frames, 2.666667 ms callback budget, 3,000 warm-up and 20,000 measured calls per profile. All eight All-Pass profiles have 0/20,000 deadline misses and 39,264 B state. At matched 250 Hz–5 kHz controls, feedback 0.65 p95 is 0.1830% / 0.4271% at one/twelve stages; zero-feedback controls are 0.1860% / 0.4313%. These one-run percentile deltas vary with host scheduling and do not establish a stable incremental CPU cost. Feedback adds 8 B to the earlier 39,256 B All-Pass state, no per-stage memory, buffer, process allocation, or fixed signal-path latency. This is processor-call timing, not Fractal DSP or a device guarantee.",
-      "documentation": "make -s verify-stereo-filter-allpass-docs, make -s test-docs, make -s research-verify, jq empty research-state.json, and git diff --check pass. Source scope and exact Mark II Turbo/installed-firmware limits remain explicit."
+      "native": "make -s test-fractal-diatonic-harmonizer passes Fractal chromatic/diatonic tests, including bend-preserving Smooth, Stepped scale-note snapping, invalid-mode fallback, safe default, and unchanged unison.",
+      "browser_wasm": "make -s web-test-fractal-diatonic-harmonizer passes in HeadlessChrome 151 at 48 kHz stereo using local EGFxSet Clean/Bridge/6-0.wav guitar DI. Smooth/Stepped capture RMS difference is 0.15634859813709717; active effect state is 740,452 B in both modes.",
+      "windows": "make -s test-windows-fractal-diatonic-guide passes the portable WASAPI parser and processor path with Stepped selected, zero callback allocations, and 745,416 B effect state. Physical Windows endpoint playback remains untested.",
+      "mingw": "make -s windows-cross-build completes all 116 MinGW targets, including the live WASAPI host and Fractal Diatonic benchmark.",
+      "resources": "Ryzen 9 5950X Release; 48 kHz stereo/128 frames, 2,000 warm-up and 5,000 timed callbacks/profile. No-delay Dual/Quad p95 callback use is 18.779/16.449%, 19.092/18.345%, 29.817/27.126%, and 33.113/30.861% for Smooth/Stepped (mid/low-E). Paired mode deltas change direction across profiles and are not a reliable incremental CPU estimate. State is identical between modes: 745,416 B no delay, 1,513,424 B with two 2-second lines, and 2,281,432 B with four. Added fixed latency is zero; inherited shifter buffer is 256 frames/5.333 ms; conservative tracker bounds are 21.333 ms at 220 Hz and 29.333 ms at low E. One quad/low-E no-delay Smooth and one quad/low-E four-delay Stepped callback exceeded budget in 5,000-call runs.",
+      "documentation": "make -s test-docs, make -s research-verify, jq empty research-state.json, and git diff --check pass after the state record is applied."
     },
     "remaining": [
+      "The pre-existing provisional <=20 ms response target remains unmet; recorded clean-guitar DI note acceptance was 34.667-61.333 ms including shifter latency.",
       "Human listening and physical FM9 comparison remain manual.",
       "Exact FM9 Mark II Turbo guide/firmware applicability and installed firmware remain unknown.",
-      "Physical Windows endpoint playback and sustained Android/Linux/Windows device timing remain manual.",
-      "The project-authored recurrence/range/default do not claim Fractal topology, settings, DSP, or sound parity."
+      "Physical Windows endpoint playback and sustained Android/Linux/Windows target-device timing remain manual.",
+      "The project mapping does not claim Fractal algorithm, settings, tracking quality, DSP, or sound parity."
     ],
     "official_sources": [
       {
         "title": "Fractal Audio Systems Blocks Guide",
-        "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=46",
-        "revision": "November 2026; All-Pass, printed p. 45 / PDF p. 46; Order 1–12, Feedback control named, no law/range/default/DSP/latency supplied; exact Mark II Turbo applicability unknown."
+        "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=78",
+        "revision": "November 2026; Diatonic Pitch Quantize, printed p. 77 / PDF p. 78; Smooth follows bends/vibrato and Stepped snaps generated harmony to the nearest note."
       },
       {
         "title": "Fractal FM9 Downloads and firmware compatibility",
         "url": "https://www.fractalaudio.com/fm9-downloads/",
         "revision": "Checked 2026-12-14; linked guide scope says Axe-Fx III/FM3 and firmware v12.0 lists Original/Turbo without a separate Mark II Turbo entry."
-      },
-      {
-        "title": "Fractal FM9 Mark II Turbo product page",
-        "url": "https://shop.fractalaudio.com/products/fm9-mark-ii-turbo-amp-modeler-multi-fx-floor-unit",
-        "revision": "Model identity reference only; guide/firmware applicability remains unresolved."
       }
     ],
     "source_urls": [
-      "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=46",
-      "https://www.fractalaudio.com/fm9-downloads/",
-      "https://shop.fractalaudio.com/products/fm9-mark-ii-turbo-amp-modeler-multi-fx-floor-unit"
+      "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=78",
+      "https://www.fractalaudio.com/fm9-downloads/"
     ],
-    "qualification": "Fractal documents the Feedback control name only. Coefficient, recurrence, defaults, DSP, latency, and output are project-authored. Preserve model and firmware uncertainty; do not infer Fractal topology, DSP use, settings, or sound parity.",
-    "implementation_commit": "37c2ccd7f1edc3cd00ab026d8dcc01eccaa74f07",
-    "status": "Implementation/docs commit 37c2ccd7f1edc3cd00ab026d8dcc01eccaa74f07 is published and verified on origin/main. Native, local-guitar browser/WASM Play, portable Windows parser/callback, MinGW, performance, documentation, and research checks pass; only recorded manual checks and exact model/firmware qualifications remain for this checkpoint."
+    "qualification": "This is project-authored role coverage on an existing monophonic tracker/shifter. Preserve exact model and firmware uncertainty; do not infer Fractal polyphonic synth behavior, DSP, tracking quality, settings, or sound parity.",
+    "implementation_commit": "4f4cbb191dfebef70ad30c68bba8a626c2663c77",
+    "status": "Implementation/docs commit 4f4cbb191dfebef70ad30c68bba8a626c2663c77 is published and verified on origin/main. Native, local-guitar browser/WASM Play, focused Windows parser/processor, MinGW, performance, documentation, and research checks pass; listening and exact model/firmware/device qualifications remain recorded."
   },
   "continuation_cursor": {
     "task": "Flagship effects implementation and capability audit",
     "next_device": "Remaining source-supported flagship effects queue",
-    "next_feature": "Continue the independent source-supported flagship effects queue after the All-Pass Feedback checkpoint. Select independently useful manufacturer-documented controls, keep the categorized picker and existing model membership, and verify native, browser/WASM prerecorded-guitar Play, Windows, CPU, memory, latency, and allocation behavior. Preserve exact model/firmware qualifications and all separate research queues.",
-    "qualification": "All-Pass Feedback implementation/docs 37c2ccd7f1edc3cd00ab026d8dcc01eccaa74f07 are published and verified on origin/main. Continue the independent source-supported flagship queue; preserve exact model/firmware gaps and separate expression-volume, footswitch-display, capability-audit, XR1, and 19-item general-research queues."
+    "next_feature": "Continue the independent source-supported flagship effects queue after the Fractal Diatonic Pitch Quantize checkpoint. Keep picker membership stable; verify native, browser/WASM prerecorded-guitar Play, Windows, CPU, memory, latency, and allocation behavior. Preserve exact model/firmware qualifications and the separate research queues.",
+    "qualification": "Fractal FM9-family Diatonic Pitch Quantize — Pitch ID 115 implementation/docs commit 4f4cbb191dfebef70ad30c68bba8a626c2663c77 is published and recorded. Continue the independent flagship queue; preserve the unmet Diatonic response-time target, exact FM9 Mark II Turbo/firmware uncertainty, manual checks, and all separate expression-volume, footswitch-display, capability-audit, XR1, and 19-item general-research queues."
   },
   "completed_checkpoints": [
+    {
+      "name": "Fractal FM9-family Diatonic Pitch Quantize — Pitch ID 115",
+      "date": "2026-12-14",
+      "device": "Fractal FM9-family comparison candidate; November 2026 Blocks Guide, printed p. 77 / PDF p. 78. Exact FM9 Mark II Turbo applicability and installed firmware are unknown.",
+      "feature": "Implement the documented Smooth/Stepped Diatonic Pitch Quantize roles on existing project Pitch ID 115 without changing picker membership or claiming Fractal DSP/control-law parity.",
+      "category": "Pitch",
+      "picker_index": 115,
+      "display_number": 116,
+      "documented_controls": "The November 2026 Blocks Guide describes Smooth as following bends/vibrato and Stepped as snapping generated harmony to the nearest note. It identifies Diatonic Harmony as monophonic but does not publish tracking quality, algorithm, latency, DSP use, or numeric defaults. Guide/firmware applicability to FM9 Mark II Turbo and installed firmware are unverified.",
+      "project_controls": "Project-authored Smooth (default, preserving prior behavior) and Stepped. Stepped counter-shifts the detected fractional semitone offset only on generated non-unison voices; input and unison are unchanged. Reuses the existing monophonic tracker/shifter and adds no buffer, allocation, or fixed latency.",
+      "verification": {
+        "native": "make -s test-fractal-diatonic-harmonizer passes Fractal chromatic/diatonic tests, including bend-preserving Smooth, Stepped scale-note snapping, invalid-mode fallback, safe default, and unchanged unison.",
+        "browser_wasm": "make -s web-test-fractal-diatonic-harmonizer passes in HeadlessChrome 151 at 48 kHz stereo using local EGFxSet Clean/Bridge/6-0.wav guitar DI. Smooth/Stepped capture RMS difference is 0.15634859813709717; active effect state is 740,452 B in both modes.",
+        "windows": "make -s test-windows-fractal-diatonic-guide passes the portable WASAPI parser and processor path with Stepped selected, zero callback allocations, and 745,416 B effect state. Physical Windows endpoint playback remains untested.",
+        "mingw": "make -s windows-cross-build completes all 116 MinGW targets, including the live WASAPI host and Fractal Diatonic benchmark.",
+        "resources": "Ryzen 9 5950X Release; 48 kHz stereo/128 frames, 2,000 warm-up and 5,000 timed callbacks/profile. No-delay Dual/Quad p95 callback use is 18.779/16.449%, 19.092/18.345%, 29.817/27.126%, and 33.113/30.861% for Smooth/Stepped (mid/low-E). Paired mode deltas change direction across profiles and are not a reliable incremental CPU estimate. State is identical between modes: 745,416 B no delay, 1,513,424 B with two 2-second lines, and 2,281,432 B with four. Added fixed latency is zero; inherited shifter buffer is 256 frames/5.333 ms; conservative tracker bounds are 21.333 ms at 220 Hz and 29.333 ms at low E. One quad/low-E no-delay Smooth and one quad/low-E four-delay Stepped callback exceeded budget in 5,000-call runs.",
+        "documentation": "make -s test-docs, make -s research-verify, jq empty research-state.json, and git diff --check pass after the state record is applied."
+      },
+      "remaining": [
+        "The pre-existing provisional <=20 ms response target remains unmet; recorded clean-guitar DI note acceptance was 34.667-61.333 ms including shifter latency.",
+        "Human listening and physical FM9 comparison remain manual.",
+        "Exact FM9 Mark II Turbo guide/firmware applicability and installed firmware remain unknown.",
+        "Physical Windows endpoint playback and sustained Android/Linux/Windows target-device timing remain manual.",
+        "The project mapping does not claim Fractal algorithm, settings, tracking quality, DSP, or sound parity."
+      ],
+      "official_sources": [
+        {
+          "title": "Fractal Audio Systems Blocks Guide",
+          "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=78",
+          "revision": "November 2026; Diatonic Pitch Quantize, printed p. 77 / PDF p. 78; Smooth follows bends/vibrato and Stepped snaps generated harmony to the nearest note."
+        },
+        {
+          "title": "Fractal FM9 Downloads and firmware compatibility",
+          "url": "https://www.fractalaudio.com/fm9-downloads/",
+          "revision": "Checked 2026-12-14; linked guide scope says Axe-Fx III/FM3 and firmware v12.0 lists Original/Turbo without a separate Mark II Turbo entry."
+        }
+      ],
+      "source_urls": [
+        "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=78",
+        "https://www.fractalaudio.com/fm9-downloads/"
+      ],
+      "qualification": "This is project-authored role coverage on an existing monophonic tracker/shifter. Preserve exact model and firmware uncertainty; do not infer Fractal polyphonic synth behavior, DSP, tracking quality, settings, or sound parity.",
+      "implementation_commit": "4f4cbb191dfebef70ad30c68bba8a626c2663c77",
+      "status": "Implementation/docs commit 4f4cbb191dfebef70ad30c68bba8a626c2663c77 is published and verified on origin/main. Native, local-guitar browser/WASM Play, focused Windows parser/processor, MinGW, performance, documentation, and research checks pass; listening and exact model/firmware/device qualifications remain recorded."
+    },
     {
       "name": "Fractal FM9-family Sweep Delay — November 2026 source revision audit",
       "date": "2026-12-13",
@@ -8548,20 +8589,20 @@
     }
   ],
   "previous_checkpoint": {
-    "name": "HeadRush Prime Looper 2× Playback Speed — Phrase Looper ID 60",
-    "date": "2026-12-14",
-    "category": "Loop & performance",
-    "picker_index": 60,
-    "display_number": 61,
-    "status": "Implementation/docs commit b626d83625b2347d1ea805bffc96b09ee07f8d0a is published and verified on origin/main. Focused native, browser/WASM local-guitar, Windows processor, MinGW, benchmark, documentation, research, and whitespace checks pass; manual and exact firmware/source qualifications remain recorded."
-  },
-  "current_checkpoint": {
     "name": "Fractal FM9-family All-Pass Feedback — Stereo Filter ID 96",
     "date": "2026-12-14",
     "category": "Filters & wah",
     "picker_index": 96,
     "display_number": 97,
     "status": "Implementation/docs commit 37c2ccd7f1edc3cd00ab026d8dcc01eccaa74f07 is published and verified on origin/main. Native, local-guitar browser/WASM Play, portable Windows parser/callback, MinGW, performance, documentation, and research checks pass; only recorded manual checks and exact model/firmware qualifications remain for this checkpoint."
+  },
+  "current_checkpoint": {
+    "name": "Fractal FM9-family Diatonic Pitch Quantize — Pitch ID 115",
+    "date": "2026-12-14",
+    "category": "Pitch",
+    "picker_index": 115,
+    "display_number": 116,
+    "status": "Implementation/docs commit 4f4cbb191dfebef70ad30c68bba8a626c2663c77 is published and verified on origin/main. Native, local-guitar browser/WASM Play, focused Windows parser/processor, MinGW, performance, documentation, and research checks pass; listening and exact model/firmware/device qualifications remain recorded."
   },
   "next_research": [
     {
@@ -8854,6 +8895,35 @@
     }
   ],
   "active_goal_checkpoints": [
+    {
+      "name": "Fractal FM9-family Diatonic Pitch Quantize — Pitch ID 115",
+      "date": "2026-12-14",
+      "device": "Fractal FM9-family comparison candidate; November 2026 Blocks Guide, printed p. 77 / PDF p. 78. Exact FM9 Mark II Turbo applicability and installed firmware are unknown.",
+      "feature": "Implement the documented Smooth/Stepped Diatonic Pitch Quantize roles on existing project Pitch ID 115 without changing picker membership or claiming Fractal DSP/control-law parity.",
+      "category": "Pitch",
+      "picker_index": 115,
+      "display_number": 116,
+      "documented_controls": "The November 2026 Blocks Guide describes Smooth as following bends/vibrato and Stepped as snapping generated harmony to the nearest note. It identifies Diatonic Harmony as monophonic but does not publish tracking quality, algorithm, latency, DSP use, or numeric defaults. Guide/firmware applicability to FM9 Mark II Turbo and installed firmware are unverified.",
+      "project_controls": "Project-authored Smooth (default, preserving prior behavior) and Stepped. Stepped counter-shifts the detected fractional semitone offset only on generated non-unison voices; input and unison are unchanged. Reuses the existing monophonic tracker/shifter and adds no buffer, allocation, or fixed latency.",
+      "verification": {
+        "native": "make -s test-fractal-diatonic-harmonizer passes Fractal chromatic/diatonic tests, including bend-preserving Smooth, Stepped scale-note snapping, invalid-mode fallback, safe default, and unchanged unison.",
+        "browser_wasm": "make -s web-test-fractal-diatonic-harmonizer passes in HeadlessChrome 151 at 48 kHz stereo using local EGFxSet Clean/Bridge/6-0.wav guitar DI. Smooth/Stepped capture RMS difference is 0.15634859813709717; active effect state is 740,452 B in both modes.",
+        "windows": "make -s test-windows-fractal-diatonic-guide passes the portable WASAPI parser and processor path with Stepped selected, zero callback allocations, and 745,416 B effect state. Physical Windows endpoint playback remains untested.",
+        "mingw": "make -s windows-cross-build completes all 116 MinGW targets, including the live WASAPI host and Fractal Diatonic benchmark.",
+        "resources": "Ryzen 9 5950X Release; 48 kHz stereo/128 frames, 2,000 warm-up and 5,000 timed callbacks/profile. No-delay Dual/Quad p95 callback use is 18.779/16.449%, 19.092/18.345%, 29.817/27.126%, and 33.113/30.861% for Smooth/Stepped (mid/low-E). Paired mode deltas change direction across profiles and are not a reliable incremental CPU estimate. State is identical between modes: 745,416 B no delay, 1,513,424 B with two 2-second lines, and 2,281,432 B with four. Added fixed latency is zero; inherited shifter buffer is 256 frames/5.333 ms; conservative tracker bounds are 21.333 ms at 220 Hz and 29.333 ms at low E. One quad/low-E no-delay Smooth and one quad/low-E four-delay Stepped callback exceeded budget in 5,000-call runs.",
+        "documentation": "make -s test-docs, make -s research-verify, jq empty research-state.json, and git diff --check pass after the state record is applied."
+      },
+      "remaining": [
+        "The pre-existing provisional <=20 ms response target remains unmet; recorded clean-guitar DI note acceptance was 34.667-61.333 ms including shifter latency.",
+        "Human listening and physical FM9 comparison remain manual.",
+        "Exact FM9 Mark II Turbo guide/firmware applicability and installed firmware remain unknown.",
+        "Physical Windows endpoint playback and sustained Android/Linux/Windows target-device timing remain manual.",
+        "The project mapping does not claim Fractal algorithm, settings, tracking quality, DSP, or sound parity."
+      ],
+      "qualification": "This is project-authored role coverage on an existing monophonic tracker/shifter. Preserve exact model and firmware uncertainty; do not infer Fractal polyphonic synth behavior, DSP, tracking quality, settings, or sound parity.",
+      "implementation_commit": "4f4cbb191dfebef70ad30c68bba8a626c2663c77",
+      "status": "Implementation/docs commit 4f4cbb191dfebef70ad30c68bba8a626c2663c77 is published and verified on origin/main. Native, local-guitar browser/WASM Play, focused Windows parser/processor, MinGW, performance, documentation, and research checks pass; listening and exact model/firmware/device qualifications remain recorded."
+    },
     {
       "name": "Fender Tone Master Pro — continuous polyphonic Pedal Shifter",
       "date": "2026-12-13",
