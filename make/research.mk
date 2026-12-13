@@ -833,3 +833,14 @@ apply-stereo-filter-allpass-docs:
 
 verify-stereo-filter-allpass-docs:
 	$(PYTHON) scripts/update_stereo_filter_allpass_docs.py verify
+
+# Published Stereo Filter All-Pass research ledger checkpoint.
+.PHONY: plan-stereo-filter-allpass-checkpoint apply-stereo-filter-allpass-checkpoint verify-stereo-filter-allpass-checkpoint
+plan-stereo-filter-allpass-checkpoint:
+	$(PYTHON) scripts/record_stereo_filter_allpass_checkpoint.py plan
+
+apply-stereo-filter-allpass-checkpoint:
+	$(PYTHON) scripts/record_stereo_filter_allpass_checkpoint.py apply
+
+verify-stereo-filter-allpass-checkpoint:
+	$(PYTHON) scripts/record_stereo_filter_allpass_checkpoint.py verify
