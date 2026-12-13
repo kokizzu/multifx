@@ -16,13 +16,6 @@
 namespace tabletfx {
 namespace {
 
-constexpr std::size_t kDftSize = 1024;
-constexpr std::size_t kAnalysisSamples = 2 * kDftSize;
-constexpr std::size_t kProcessFrames = 128;
-constexpr std::size_t kOverlap = 2;
-constexpr std::size_t kAnalysisHop = kProcessFrames / kOverlap;
-constexpr std::size_t kProcessorBufferSamples = kAnalysisSamples + kProcessFrames;
-constexpr std::size_t kOutputQueueFrames = 2 * kProcessFrames;
 constexpr float kMinimumLevelDb = -24.0F;
 constexpr float kMaximumLevelDb = 12.0F;
 constexpr float kMinimumFormantShiftSemitones = -12.0F;
@@ -54,6 +47,16 @@ float checked_max_shift(float semitones) {
     return semitones;
 }
 
+PolyPitchShifterProfile checked_profile(PolyPitchShifterProfile profile) noexcept {
+    switch (profile) {
+    case PolyPitchShifterProfile::EcoV1:
+    case PolyPitchShifterProfile::BalancedV1:
+    case PolyPitchShifterProfile::HighQualityV1:
+        return profile;
+    }
+    return PolyPitchShifterProfile::BalancedV1;
+}
+
 } // namespace
 
 struct PolyPitchShifter::Impl {
@@ -62,13 +65,19 @@ struct PolyPitchShifter::Impl {
         using Transform = stftpitchshift::STFT<double>;
 
         ChannelProcessor(std::shared_ptr<stftpitchshift::FFT> fft,
-                         double sample_rate)
-            : input(kProcessorBufferSamples, 0.0),
-              output(kProcessorBufferSamples, 0.0),
-              transform(fft, std::make_tuple(kAnalysisSamples, kProcessFrames),
-                        kAnalysisHop),
-              core(std::move(fft), std::make_tuple(kAnalysisSamples, kProcessFrames),
-                   kAnalysisHop, sample_rate) {
+                         double sample_rate, std::size_t analysis_frame_count,
+                         std::size_t process_frame_count,
+                         std::size_t analysis_hop_frames)
+            : analysis_frames(analysis_frame_count),
+              process_frames(process_frame_count),
+              input(analysis_frame_count + process_frame_count, 0.0),
+              output(analysis_frame_count + process_frame_count, 0.0),
+              transform(fft, std::make_tuple(analysis_frame_count,
+                                             process_frame_count),
+                        analysis_hop_frames),
+              core(std::move(fft), std::make_tuple(analysis_frame_count,
+                                                   process_frame_count),
+                   analysis_hop_frames, sample_rate) {
             core.factors(factor);
             prewarm();
         }
@@ -92,12 +101,12 @@ struct PolyPitchShifter::Impl {
             core.reset();
         }
 
-        void process(std::span<const float, kProcessFrames> source,
-                     std::span<float, kProcessFrames> destination) {
-            std::copy(input.begin() + static_cast<std::ptrdiff_t>(kProcessFrames),
+        void process(std::span<const float> source,
+                     std::span<float> destination) {
+            std::copy(input.begin() + static_cast<std::ptrdiff_t>(process_frames),
                       input.end(), input.begin());
             std::transform(source.begin(), source.end(),
-                           input.begin() + static_cast<std::ptrdiff_t>(kAnalysisSamples),
+                           input.begin() + static_cast<std::ptrdiff_t>(analysis_frames),
                            [](float value) { return static_cast<double>(value); });
 
             transform(input, output, [this](std::span<std::complex<double>> spectrum) {
@@ -105,40 +114,43 @@ struct PolyPitchShifter::Impl {
             });
 
             const auto output_begin = output.begin() +
-                static_cast<std::ptrdiff_t>(kAnalysisSamples - kProcessFrames);
+                static_cast<std::ptrdiff_t>(analysis_frames - process_frames);
             std::transform(output_begin, output_begin +
-                               static_cast<std::ptrdiff_t>(kProcessFrames),
+                               static_cast<std::ptrdiff_t>(process_frames),
                            destination.begin(),
                            [](double value) {
                                return std::isfinite(value) ? static_cast<float>(value) : 0.0F;
                            });
 
-            std::copy(output.begin() + static_cast<std::ptrdiff_t>(kProcessFrames),
+            std::copy(output.begin() + static_cast<std::ptrdiff_t>(process_frames),
                       output.end(), output.begin());
-            std::fill(output.begin() + static_cast<std::ptrdiff_t>(kAnalysisSamples),
+            std::fill(output.begin() + static_cast<std::ptrdiff_t>(analysis_frames),
                       output.end(), 0.0);
         }
 
         std::size_t storage_bytes() const noexcept {
-            constexpr std::size_t bins = kAnalysisSamples / 2 + 1;
+            const std::size_t bins = analysis_frames / 2 + 1;
             const std::size_t channel_buffers =
                 2 * input.capacity() * sizeof(double) +
-                2 * kAnalysisSamples * sizeof(double) +
-                kAnalysisSamples * sizeof(double) +
+                2 * analysis_frames * sizeof(double) +
+                analysis_frames * sizeof(double) +
                 bins * sizeof(std::complex<double>) +
                 3 * bins * sizeof(double) +
                 bins * sizeof(double) +
                 bins * sizeof(std::complex<double>) +
-                kAnalysisSamples * sizeof(double) +
+                analysis_frames * sizeof(double) +
                 bins * sizeof(std::complex<double>) +
                 sizeof(factor[0]);
             return sizeof(*this) + channel_buffers;
         }
 
+        std::size_t analysis_frames;
+        std::size_t process_frames;
+
     private:
         void prewarm() {
-            std::array<double, kProcessorBufferSamples> warm_input{};
-            std::array<double, kProcessorBufferSamples> warm_output{};
+            std::vector<double> warm_input(input.size(), 0.0);
+            std::vector<double> warm_output(output.size(), 0.0);
             transform(warm_input, warm_output,
                       [this](std::span<std::complex<double>> spectrum) {
                           core.shiftpitch(spectrum);
@@ -153,12 +165,25 @@ struct PolyPitchShifter::Impl {
         std::vector<double> factor{1.0};
     };
 
-    explicit Impl(float sample_rate, std::uint16_t channel_count)
-        : channels(channel_count), fft(std::make_shared<stftpitchshift::RFFT>()) {
+    explicit Impl(float sample_rate, std::uint16_t channel_count,
+                  PolyPitchShifterProfile profile)
+        : channels(channel_count),
+          analysis_frames(PolyPitchShifter::profile_info(profile).analysis_window_samples),
+          process_frames(PolyPitchShifter::profile_info(profile).processing_block_samples),
+          analysis_hop(PolyPitchShifter::profile_info(profile).analysis_hop_samples),
+          output_queue_frames(2 * process_frames),
+          fft(std::make_shared<stftpitchshift::RFFT>()),
+          input_block(process_frames * channels, 0.0F),
+          output_block(process_frames * channels, 0.0F),
+          channel_input(process_frames, 0.0F),
+          channel_output(process_frames, 0.0F),
+          output_queue(output_queue_frames * channels, 0.0F),
+          dry_delay(output_queue_frames * channels, 0.0F) {
         for (std::uint16_t channel = 0; channel < channels; ++channel) {
-            processors[channel] = std::make_unique<ChannelProcessor>(fft, sample_rate);
+            processors[channel] = std::make_unique<ChannelProcessor>(
+                fft, sample_rate, analysis_frames, process_frames, analysis_hop);
         }
-        output_count = kProcessFrames;
+        output_count = process_frames;
     }
 
     void set_factor(double factor) {
@@ -179,31 +204,34 @@ struct PolyPitchShifter::Impl {
         for (std::uint16_t channel = 0; channel < channels; ++channel) {
             processors[channel]->reset();
         }
-        input_block.fill(0.0F);
-        output_block.fill(0.0F);
-        channel_input.fill(0.0F);
-        channel_output.fill(0.0F);
-        output_queue.fill(0.0F);
-        dry_delay.fill(0.0F);
+        std::fill(input_block.begin(), input_block.end(), 0.0F);
+        std::fill(output_block.begin(), output_block.end(), 0.0F);
+        std::fill(channel_input.begin(), channel_input.end(), 0.0F);
+        std::fill(channel_output.begin(), channel_output.end(), 0.0F);
+        std::fill(output_queue.begin(), output_queue.end(), 0.0F);
+        std::fill(dry_delay.begin(), dry_delay.end(), 0.0F);
         input_count = 0;
         output_head = 0;
-        output_count = kProcessFrames;
+        output_count = process_frames;
         dry_delay_head = 0;
     }
 
     void process_block() {
         for (std::uint16_t channel = 0; channel < channels; ++channel) {
-            for (std::size_t frame = 0; frame < kProcessFrames; ++frame) {
+            for (std::size_t frame = 0; frame < process_frames; ++frame) {
                 channel_input[frame] = input_block[frame * channels + channel];
             }
-            processors[channel]->process(channel_input, channel_output);
-            for (std::size_t frame = 0; frame < kProcessFrames; ++frame) {
+            processors[channel]->process(
+                std::span<const float>(channel_input.data(), process_frames),
+                std::span<float>(channel_output.data(), process_frames));
+            for (std::size_t frame = 0; frame < process_frames; ++frame) {
                 output_block[frame * channels + channel] = channel_output[frame];
             }
         }
 
-        for (std::size_t frame = 0; frame < kProcessFrames; ++frame) {
-            const std::size_t tail = (output_head + output_count) % kOutputQueueFrames;
+        for (std::size_t frame = 0; frame < process_frames; ++frame) {
+            const std::size_t tail =
+                (output_head + output_count) % output_queue_frames;
             for (std::uint16_t channel = 0; channel < channels; ++channel) {
                 output_queue[tail * channels + channel] =
                     output_block[frame * channels + channel];
@@ -217,21 +245,31 @@ struct PolyPitchShifter::Impl {
         for (std::uint16_t channel = 0; channel < channels; ++channel) {
             total += processors[channel]->storage_bytes();
         }
-        constexpr std::size_t fft_size = kAnalysisSamples / 2;
+        const std::size_t fft_size = analysis_frames / 2;
         total += fft_size * (sizeof(std::complex<double>) + sizeof(std::size_t) +
                              6 * sizeof(std::complex<double>));
+        total += input_block.capacity() * sizeof(float) +
+                 output_block.capacity() * sizeof(float) +
+                 channel_input.capacity() * sizeof(float) +
+                 channel_output.capacity() * sizeof(float) +
+                 output_queue.capacity() * sizeof(float) +
+                 dry_delay.capacity() * sizeof(float);
         return total;
     }
 
     std::uint16_t channels;
+    std::size_t analysis_frames;
+    std::size_t process_frames;
+    std::size_t analysis_hop;
+    std::size_t output_queue_frames;
     std::shared_ptr<stftpitchshift::FFT> fft;
     std::array<std::unique_ptr<ChannelProcessor>, 2> processors{};
-    std::array<float, kProcessFrames * 2> input_block{};
-    std::array<float, kProcessFrames * 2> output_block{};
-    std::array<float, kProcessFrames> channel_input{};
-    std::array<float, kProcessFrames> channel_output{};
-    std::array<float, kOutputQueueFrames * 2> output_queue{};
-    std::array<float, kOutputQueueFrames * 2> dry_delay{};
+    std::vector<float> input_block;
+    std::vector<float> output_block;
+    std::vector<float> channel_input;
+    std::vector<float> channel_output;
+    std::vector<float> output_queue;
+    std::vector<float> dry_delay;
     std::size_t input_count = 0;
     std::size_t output_head = 0;
     std::size_t output_count = 0;
@@ -239,11 +277,15 @@ struct PolyPitchShifter::Impl {
 };
 
 PolyPitchShifter::PolyPitchShifter(float sample_rate, std::uint16_t channels,
-                                   float max_shift_semitones)
+                                   float max_shift_semitones,
+                                   PolyPitchShifterProfile profile)
     : impl_(std::make_unique<Impl>(checked_sample_rate(sample_rate),
-                                  checked_channels(channels))),
-      sample_rate_(sample_rate), channels_(channels),
-      max_shift_semitones_(checked_max_shift(max_shift_semitones)) {}
+                                  checked_channels(channels),
+                                  checked_profile(profile))),
+      sample_rate_(checked_sample_rate(sample_rate)),
+      channels_(checked_channels(channels)),
+      max_shift_semitones_(checked_max_shift(max_shift_semitones)),
+      profile_(checked_profile(profile)) {}
 
 PolyPitchShifter::~PolyPitchShifter() = default;
 
@@ -252,15 +294,17 @@ std::size_t PolyPitchShifter::memory_bytes() const noexcept {
 }
 
 float PolyPitchShifter::algorithmic_latency_ms() const noexcept {
-    return 1000.0F * static_cast<float>(2 * kProcessFrames) / sample_rate_;
+    return 1000.0F * static_cast<float>(
+        PolyPitchShifter::profile_info(profile_).algorithmic_latency_samples) /
+        sample_rate_;
 }
 
 std::uint32_t PolyPitchShifter::analysis_block_samples() const noexcept {
-    return static_cast<std::uint32_t>(kAnalysisSamples);
+    return profile_info(profile_).analysis_window_samples;
 }
 
 std::uint32_t PolyPitchShifter::analysis_interval_samples() const noexcept {
-    return static_cast<std::uint32_t>(kAnalysisHop);
+    return profile_info(profile_).analysis_hop_samples;
 }
 
 void PolyPitchShifter::set_expression_position(float target_semitones,
@@ -399,14 +443,16 @@ void PolyPitchShifter::process(std::span<float> interleaved,
             }
         }
         ++impl_->input_count;
-        if (impl_->input_count == kProcessFrames) {
+        if (impl_->input_count == impl_->process_frames) {
             impl_->process_block();
             impl_->input_count = 0;
         }
 
-        impl_->output_head = (impl_->output_head + 1) % kOutputQueueFrames;
+        impl_->output_head =
+            (impl_->output_head + 1) % impl_->output_queue_frames;
         --impl_->output_count;
-        impl_->dry_delay_head = (impl_->dry_delay_head + 1) % kOutputQueueFrames;
+        impl_->dry_delay_head =
+            (impl_->dry_delay_head + 1) % impl_->output_queue_frames;
     }
 }
 

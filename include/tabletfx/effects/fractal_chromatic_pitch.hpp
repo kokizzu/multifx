@@ -42,6 +42,10 @@ struct FractalChromaticPitchVoiceParameters {
 
 struct FractalChromaticPitchParameters {
     FractalChromaticPitchMode mode = FractalChromaticPitchMode::Dual;
+    // Project-authored pitch-shifter quality/latency profile. BalancedV1
+    // preserves the established default; profile changes rebuild shifters
+    // during non-realtime configuration.
+    PolyPitchShifterProfile profile = PolyPitchShifterProfile::BalancedV1;
     // A project-authored starting harmony: +7 and -12 semitones, each at -9 dB.
     std::array<FractalChromaticPitchVoiceParameters, 4> voices{{
         {true, 7.0F, 0.0F, 0.0F, -9.0F, -35.0F},
@@ -112,6 +116,10 @@ public:
         noexcept {
         return PolyPitchShifter::profile_info();
     }
+    [[nodiscard]] static constexpr PolyPitchShifterProfileInfo profile_info(
+        PolyPitchShifterProfile profile) noexcept {
+        return PolyPitchShifter::profile_info(profile);
+    }
 
     // At 48 kHz the project STFT shifter reports 5.333 ms wet algorithmic
     // latency. The dry path remains immediate; per-voice delay follows pitch.
@@ -169,7 +177,8 @@ private:
     static constexpr std::size_t kPitchUpdateFrames = 128U;
 
     void rebuild_voice_states() noexcept;
-    [[nodiscard]] bool ensure_pitch_shifters(std::size_t voices) noexcept;
+    [[nodiscard]] bool ensure_pitch_shifters(
+        std::size_t voices, PolyPitchShifterProfile profile) noexcept;
     [[nodiscard]] bool ensure_post_delay_storage(
         std::size_t frames, std::uint8_t voice_mask) noexcept;
     [[nodiscard]] std::uint8_t post_delay_voice_mask(

@@ -897,6 +897,36 @@ bool test_live_host_option_parser() {
                     options.fractal_chromatic_pitch.input_gain_db < 6.1F,
                 "parse Fractal Chromatic Pitch Input Gain from Windows CLI")) return false;
 
+    constexpr std::array<std::string_view, 4U> fractal_pitch_eco_profile_args{
+        "--effect", "fractal-chromatic-pitch",
+        "--fractal-chromatic-profile", "eco"};
+    constexpr std::array<std::string_view, 4U> fractal_pitch_balanced_profile_args{
+        "--effect", "fractal-chromatic-pitch",
+        "--fractal-chromatic-profile", "balanced"};
+    constexpr std::array<std::string_view, 4U> fractal_pitch_high_profile_args{
+        "--effect", "fractal-chromatic-pitch",
+        "--fractal-chromatic-profile", "high-quality"};
+    if (!expect(parse_wasapi_live_host_options(
+                    fractal_pitch_eco_profile_args, options, error) &&
+                    options.fractal_chromatic_pitch.profile ==
+                        tabletfx::PolyPitchShifterProfile::EcoV1 &&
+                parse_wasapi_live_host_options(
+                    fractal_pitch_balanced_profile_args, options, error) &&
+                    options.fractal_chromatic_pitch.profile ==
+                        tabletfx::PolyPitchShifterProfile::BalancedV1 &&
+                parse_wasapi_live_host_options(
+                    fractal_pitch_high_profile_args, options, error) &&
+                    options.fractal_chromatic_pitch.profile ==
+                        tabletfx::PolyPitchShifterProfile::HighQualityV1,
+                "parse all Fractal Chromatic pitch profiles from Windows CLI")) return false;
+
+    constexpr std::array<std::string_view, 4U> fractal_pitch_bad_profile_args{
+        "--effect", "fractal-chromatic-pitch",
+        "--fractal-chromatic-profile", "turbo"};
+    if (!expect(!parse_wasapi_live_host_options(
+                    fractal_pitch_bad_profile_args, options, error),
+                "reject an unknown Fractal Chromatic pitch profile")) return false;
+
     constexpr std::array<std::string_view, 4U> fractal_pitch_input_gain_bad_low{
         "--effect", "fractal-chromatic-pitch",
         "--fractal-chromatic-input-gain-db", "-24.1"};

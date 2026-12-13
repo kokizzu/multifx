@@ -9,6 +9,12 @@
 
 namespace tabletfx {
 
+enum class PolyPitchShifterProfile : std::uint8_t {
+    EcoV1,
+    BalancedV1,
+    HighQualityV1,
+};
+
 struct PolyPitchShifterProfileInfo {
     std::string_view backend_id;
     std::string_view backend_version;
@@ -32,11 +38,40 @@ struct PolyPitchShifterProfileInfo {
 // firmware and exact Mark II Turbo applicability are unknown.
 class PolyPitchShifter final : public Effect {
 public:
-    // This is the only currently supported profile. The backend version is
-    // the Git tree hash of the vendored implementation, not an upstream tag.
-    // Update it whenever third_party/stft-pitch-shift changes.
+    // The backend version is the Git tree hash of the vendored implementation,
+    // not an upstream tag. Update it whenever third_party/stft-pitch-shift
+    // changes. Profile settings are project-authored quality/latency choices.
     [[nodiscard]] static constexpr PolyPitchShifterProfileInfo profile_info()
         noexcept {
+        return profile_info(PolyPitchShifterProfile::BalancedV1);
+    }
+
+    [[nodiscard]] static constexpr PolyPitchShifterProfileInfo profile_info(
+        PolyPitchShifterProfile profile) noexcept {
+        switch (profile) {
+        case PolyPitchShifterProfile::EcoV1:
+            return {
+                "tabletfx.stft-pitch-shift.rfft-phase-vocoder",
+                "git-tree-9095a1f818252c327d74a69679e4bed3b367358c",
+                "stft-1024-window-64-block-32-hop-v1",
+                1024U,
+                64U,
+                32U,
+                128U,
+            };
+        case PolyPitchShifterProfile::HighQualityV1:
+            return {
+                "tabletfx.stft-pitch-shift.rfft-phase-vocoder",
+                "git-tree-9095a1f818252c327d74a69679e4bed3b367358c",
+                "stft-4096-window-256-block-128-hop-v1",
+                4096U,
+                256U,
+                128U,
+                512U,
+            };
+        case PolyPitchShifterProfile::BalancedV1:
+            break;
+        }
         return {
             "tabletfx.stft-pitch-shift.rfft-phase-vocoder",
             "git-tree-9095a1f818252c327d74a69679e4bed3b367358c",
@@ -50,7 +85,9 @@ public:
 
     explicit PolyPitchShifter(float sample_rate = 48000.0F,
                               std::uint16_t channels = 2,
-                              float max_shift_semitones = 12.0F);
+                              float max_shift_semitones = 12.0F,
+                              PolyPitchShifterProfile profile =
+                                  PolyPitchShifterProfile::BalancedV1);
     ~PolyPitchShifter() override;
 
     PolyPitchShifter(const PolyPitchShifter&) = delete;
@@ -83,6 +120,9 @@ public:
         return max_shift_semitones_;
     }
     [[nodiscard]] float sample_rate() const noexcept { return sample_rate_; }
+    [[nodiscard]] PolyPitchShifterProfile profile() const noexcept {
+        return profile_;
+    }
     [[nodiscard]] std::uint16_t channels() const noexcept { return channels_; }
     [[nodiscard]] float algorithmic_latency_ms() const noexcept;
     [[nodiscard]] std::uint32_t analysis_block_samples() const noexcept;
@@ -120,6 +160,7 @@ private:
     float sample_rate_;
     std::uint16_t channels_;
     float max_shift_semitones_;
+    PolyPitchShifterProfile profile_;
     float pitch_semitones_ = 0.0F;
     float mix_ = 1.0F;
     float effective_mix_ = 1.0F;

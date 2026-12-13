@@ -699,7 +699,7 @@ inspect-effect-publish-diff-fractal-custom-shifter:
 	$(PYTHON) scripts/inspect_effect_publish_diff.py fractal-custom-shifter
 
 
-.PHONY: test-fractal-chromatic-pitch web-test-fractal-chromatic-pitch web-smoke-fractal-chromatic-pitch bench-fractal-chromatic-pitch
+.PHONY: test-fractal-chromatic-pitch web-test-fractal-chromatic-pitch web-smoke-fractal-chromatic-pitch bench-fractal-chromatic-pitch bench-fractal-chromatic-pitch-profiles
 test-fractal-chromatic-pitch:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_fractal_chromatic_pitch_tests --test-filter tabletfx_fractal_chromatic_pitch_tests --verbose
 
@@ -711,6 +711,9 @@ web-smoke-fractal-chromatic-pitch: web-build
 
 bench-fractal-chromatic-pitch:
 	$(PYTHON) scripts/run_cmake.py bench-fractal-chromatic-pitch
+
+bench-fractal-chromatic-pitch-profiles:
+	$(PYTHON) scripts/run_cmake.py bench-fractal-chromatic-pitch-profiles
 
 .PHONY: inspect-phrase-looper-benchmark
 .PHONY: inspect-xr1-checkpoint-selector

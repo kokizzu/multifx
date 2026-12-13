@@ -5337,12 +5337,11 @@ The current engine is the vendored MIT-licensed
 `9095a1f818252c327d74a69679e4bed3b367358c`; no upstream release/tag is recorded
 in the vendored directory. `PolyPitchShifter::profile_info()` and
 `FractalChromaticPitch::profile_info()` now expose that stable backend ID/tree,
-the fixed profile ID, and its window/block/hop/reported-latency values from the
+the selected versioned profile ID, and its window/block/hop/reported-latency values from the
 shared core. The descriptor is compile-time metadata and adds no processor
 state or callback work. The project still has no general preset serializer, so
-this identity is queryable but not saved in presets. PIT-16 remains incomplete
-until selectable, validated quality/latency profiles and preset persistence are
-implemented. Native focused tests and HeadlessChrome/WASM Play and chain
+this identity and selected profile are not saved per preset. Native focused
+tests and HeadlessChrome/WASM Play and chain
 comparison pass. The focused `make -s test-windows-poly-pitch-shifter` test
 and MinGW cross-build pass. The broader `make -s test-windows-host` target
 rebuilt all 308 targets, then 2/7 host checks failed in unrelated Tesselator
@@ -5350,3 +5349,64 @@ deadline and Optical Compressor sidechain timing tests; the other five passed.
 The first browser attempt timed out during Chrome DevTools startup while a
 separate Chrome job was consuming CPU; its retry passed. Human listening and
 sustained Android/Linux/Windows device measurements remain separate.
+
+### Selectable STFT quality/latency profiles — PIT-16 follow-up (2026-12-13)
+
+The same vendored backend now offers three explicitly versioned project profiles.
+The browser control defaults to Balanced, labels each profile's reported wet
+latency, and blocks profile changes during playback. The Windows WASAPI CLI
+accepts `--fractal-chromatic-profile eco|balanced|high-quality`; native callers
+select the enum in `FractalChromaticPitchParameters`. Invalid enum values fall
+back to Balanced. Profile changes rebuild prepared shifters off the callback;
+the realtime parameter path rejects profile changes without altering the
+current configuration. No voice count, picker row, or default changed.
+
+| Profile ID | STFT window / block / hop | Reported wet latency at 48 kHz | Native one-/four-voice memory | Browser active-effect memory |
+| --- | ---: | ---: | ---: | ---: |
+| `stft-1024-window-64-block-32-hop-v1` (Eco) | 1024 / 64 / 32 samples | 128 samples / 2.667 ms | 155,656 / 623,224 B | 2,149,452 B |
+| `stft-2048-window-128-block-64-hop-v1` (Balanced, default) | 2048 / 128 / 64 samples | 256 samples / 5.333 ms | 310,280 / 1,241,720 B | 2,759,756 B |
+| `stft-4096-window-256-block-128-hop-v1` (High Quality) | 4096 / 256 / 128 samples | 512 samples / 10.667 ms | 619,528 / 2,478,712 B | 3,980,364 B |
+
+The engine version remains vendored Git tree
+`9095a1f818252c327d74a69679e4bed3b367358c` under backend ID
+`tabletfx.stft-pitch-shift.rfft-phase-vocoder`. The analysis window describes
+transient spreading and is not the reported fixed wet delay. Focused native
+tests verify all profiles' descriptors, ±12-semitone sine accuracy, impulse
+latency bounds, memory scaling, and zero callback allocations. The local
+Guitar-TECHS stereo DI browser/WASM test captures Play output under all three
+profiles, compares the shared DSP against native output, and confirms profile
+changes are blocked while playing. A focused Windows host test covers each CLI
+profile plus rejection of an unknown value; the MinGW cross-build compiles the
+live-host executable. Browser active-effect means in the latest capture were
+57.63% Eco, 59.43% Balanced, and 65.91% High Quality of the measured browser
+callback budget; observed peaks were 150%, 150%, and 337.5%. Browser peaks
+include startup/measurement spikes and are not device DSP figures.
+
+The Release native benchmark used Ryzen 9 5950X, 48 kHz stereo, 128-frame
+callbacks (2,666.67 µs budget), 2,000 warm-up and 20,000 measured callbacks per
+profile. CPU columns are processor-call `std::clock()` time as a percentage of
+one callback budget; wall misses are counted separately. The three sequential
+runs show substantial scheduling/tail variation, and every profile missed the
+wall deadline in at least two of three runs. These results do not qualify any
+profile as deadline-safe and are not Android, Windows-device, whole-chain, or
+manufacturer DSP measurements.
+
+| Run | Profile | p50 | p95 | p99 | p99.9 | Max | Wall misses |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | Eco | 22.54% | 34.05% | 36.00% | 42.83% | 45.15% | 3/20,000 |
+| 1 | Balanced | 23.70% | 27.90% | 31.46% | 37.31% | 77.93% | 0/20,000 |
+| 1 | High Quality | 6.79% | 57.68% | 63.90% | 76.50% | 194.96% | 6/20,000 |
+| 2 | Eco | 25.39% | 38.81% | 45.26% | 60.83% | 115.12% | 4/20,000 |
+| 2 | Balanced | 31.88% | 56.18% | 58.28% | 111.79% | 197.40% | 29/20,000 |
+| 2 | High Quality | 5.78% | 82.20% | 118.24% | 150.49% | 297.71% | 387/20,000 |
+| 3 | Eco | 22.99% | 49.05% | 71.17% | 100.39% | 105.56% | 24/20,000 |
+| 3 | Balanced | 25.01% | 35.77% | 65.25% | 102.15% | 149.81% | 24/20,000 |
+| 3 | High Quality | 5.40% | 76.46% | 122.59% | 155.06% | 290.03% | 415/20,000 |
+
+Keep Balanced as the default, but do not describe it or the other profiles as
+qualified for realtime use based on these data. High Quality is explicitly
+labelled as potentially missing deadlines. The web app has no general preset
+save/load path, so stable backend/profile identity persistence remains open;
+adding a global browser preference would not satisfy per-preset storage. Manual
+listening, owned-hardware comparison, physical Windows playback, and sustained
+Android/Linux/Windows target-device measurements remain separate.

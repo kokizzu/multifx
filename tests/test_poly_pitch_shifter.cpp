@@ -215,7 +215,7 @@ void test_neutral_default_latency_and_memory() {
     require(shifter.pitch_semitones() == 0.0F,
             "sane default must be neutral pitch");
     require(shifter.analysis_block_samples() == 2048,
-            "analysis window does not match the selected low-latency profile");
+            "analysis window does not match the balanced default profile");
     require(shifter.analysis_interval_samples() == 64,
             "48 kHz analysis interval does not match the selected profile");
     require(std::abs(shifter.algorithmic_latency_ms() -
@@ -243,6 +243,79 @@ void test_neutral_default_latency_and_memory() {
 
     std::cout << "Pitch latency: " << shifter.algorithmic_latency_ms()
               << " ms; state: " << shifter.memory_bytes() << " bytes\n";
+}
+
+void test_versioned_profiles_report_latency_and_preserve_pitch_accuracy() {
+    using Profile = tabletfx::PolyPitchShifterProfile;
+    struct ProfileCase {
+        Profile profile;
+        const char* id;
+        std::uint32_t window_frames;
+        std::uint32_t block_frames;
+        std::uint32_t hop_frames;
+        std::uint32_t latency_frames;
+    };
+    constexpr std::array<ProfileCase, 3> profiles{{
+        {Profile::EcoV1, "stft-1024-window-64-block-32-hop-v1",
+         1024U, 64U, 32U, 128U},
+        {Profile::BalancedV1, "stft-2048-window-128-block-64-hop-v1",
+         2048U, 128U, 64U, 256U},
+        {Profile::HighQualityV1, "stft-4096-window-256-block-128-hop-v1",
+         4096U, 256U, 128U, 512U},
+    }};
+
+    for (const auto& item : profiles) {
+        const auto info = tabletfx::PolyPitchShifter::profile_info(item.profile);
+        require(info.profile_id == item.id,
+                "profile ID is not versioned or does not match its settings");
+        require(info.analysis_window_samples == item.window_frames &&
+                    info.processing_block_samples == item.block_frames &&
+                    info.analysis_hop_samples == item.hop_frames &&
+                    info.algorithmic_latency_samples == item.latency_frames,
+                "profile descriptor does not match its configured dimensions");
+
+        tabletfx::PolyPitchShifter shifter(kSampleRate, 1, 12.0F, item.profile);
+        require(shifter.profile() == item.profile,
+                "constructor did not retain the selected profile");
+        require(shifter.analysis_block_samples() == item.window_frames &&
+                    shifter.analysis_interval_samples() == item.hop_frames,
+                "processor does not use the selected analysis dimensions");
+        require(std::abs(shifter.algorithmic_latency_ms() -
+                         1000.0F * static_cast<float>(item.latency_frames) /
+                             kSampleRate) < 0.001F,
+                "processor latency does not match the selected profile");
+
+        shifter.set_pitch_semitones(12.0F);
+        constexpr double low_e_hz = 82.4069;
+        constexpr double expected_hz = 164.8138;
+        const auto output = render_tones(shifter, {low_e_hz}, 1, 1.5);
+        const double measured_hz = peak_frequency_near(output, expected_hz);
+        const double cents = 1200.0 * std::log2(measured_hz / expected_hz);
+        require(std::abs(cents) <= 5.0,
+                "profile pitch error exceeds the 5-cent steady-tone target");
+        require(amplitude_near(output, expected_hz) > 0.025,
+                "profile lost the low-E octave-up tone");
+
+        std::array<float, kBlockFrames> block{};
+        for (std::size_t frame = 0; frame < block.size(); ++frame) {
+            block[frame] = static_cast<float>(0.2 * std::sin(
+                2.0 * kPi * low_e_hz * static_cast<double>(frame) /
+                kSampleRate));
+        }
+        allocation_count.store(0, std::memory_order_release);
+        count_allocations.store(true, std::memory_order_release);
+        for (std::size_t callback = 0; callback < 64; ++callback) {
+            shifter.process(block, 1);
+        }
+        count_allocations.store(false, std::memory_order_release);
+        require(allocation_count.load(std::memory_order_acquire) == 0,
+                "profile processing allocated inside the audio callback");
+        std::cout << "Pitch profile " << item.id << ": window="
+                  << item.window_frames << " block=" << item.block_frames
+                  << " latency_samples=" << item.latency_frames
+                  << " state_bytes=" << shifter.memory_bytes()
+                  << " steady_tone_error_cents=" << cents << '\n';
+    }
 }
 
 void test_wider_pitch_range_is_opt_in_and_per_instance() {
@@ -507,32 +580,43 @@ void test_reset_matches_fresh_instance() {
 }
 
 void test_impulse_latency_is_bounded_by_reported_delay() {
-    tabletfx::PolyPitchShifter shifter(kSampleRate, 1);
-    constexpr std::size_t total_frames = 2048;
-    constexpr std::size_t reported_samples = 256;
-    std::array<float, kBlockFrames> block{};
-    std::vector<float> output(total_frames, 0.0F);
-    for (std::size_t offset = 0; offset < total_frames; offset += kBlockFrames) {
-        block.fill(0.0F);
-        if (offset == 0) block[0] = 1.0F;
-        shifter.process(block, 1);
-        std::copy(block.begin(), block.end(),
-                  output.begin() + static_cast<std::ptrdiff_t>(offset));
+    using Profile = tabletfx::PolyPitchShifterProfile;
+    for (const auto profile : {Profile::EcoV1, Profile::BalancedV1,
+                               Profile::HighQualityV1}) {
+        tabletfx::PolyPitchShifter shifter(kSampleRate, 1, 12.0F, profile);
+        const auto info = tabletfx::PolyPitchShifter::profile_info(profile);
+        const std::size_t total_frames = info.analysis_window_samples +
+            info.algorithmic_latency_samples + 4 * kBlockFrames;
+        std::array<float, kBlockFrames> block{};
+        std::vector<float> output(total_frames, 0.0F);
+        for (std::size_t offset = 0; offset < total_frames;
+             offset += kBlockFrames) {
+            block.fill(0.0F);
+            if (offset == 0) block[0] = 1.0F;
+            shifter.process(block, 1);
+            std::copy(block.begin(), block.end(),
+                      output.begin() + static_cast<std::ptrdiff_t>(offset));
+        }
+        const auto first = std::find_if(output.begin(), output.end(), [](float value) {
+            return std::abs(value) > 1.0e-7F;
+        });
+        const auto peak = std::max_element(output.begin(), output.end(), [](float lhs, float rhs) {
+            return std::abs(lhs) < std::abs(rhs);
+        });
+        require(first != output.end(), "neutral pitch path lost the impulse");
+        const auto first_sample =
+            static_cast<std::size_t>(std::distance(output.begin(), first));
+        const auto peak_sample =
+            static_cast<std::size_t>(std::distance(output.begin(), peak));
+        const auto reported_samples = info.algorithmic_latency_samples;
+        require(first_sample >= info.processing_block_samples &&
+                    first_sample <= reported_samples + info.processing_block_samples,
+                "first pitch output fell outside the reported latency window");
+        require(peak_sample >= reported_samples - info.processing_block_samples &&
+                    peak_sample <= reported_samples +
+                        2 * info.processing_block_samples,
+                "neutral pitch impulse peak fell outside the reported latency window");
     }
-    const auto first = std::find_if(output.begin(), output.end(), [](float value) {
-        return std::abs(value) > 1.0e-7F;
-    });
-    const auto peak = std::max_element(output.begin(), output.end(), [](float lhs, float rhs) {
-        return std::abs(lhs) < std::abs(rhs);
-    });
-    require(first != output.end(), "neutral pitch path lost the impulse");
-    const auto first_sample = static_cast<std::size_t>(std::distance(output.begin(), first));
-    const auto peak_sample = static_cast<std::size_t>(std::distance(output.begin(), peak));
-    require(first_sample >= kBlockFrames && first_sample <= reported_samples + kBlockFrames,
-            "first pitch output fell outside the reported latency window");
-    require(peak_sample >= reported_samples - kBlockFrames &&
-                peak_sample <= reported_samples + 2 * kBlockFrames,
-            "neutral pitch impulse peak fell outside the reported latency window");
 }
 
 void test_mix_range_default_and_aligned_dry_path() {
@@ -744,6 +828,7 @@ void operator delete[](void* memory, std::size_t) noexcept { std::free(memory); 
 int main() {
     try {
         test_neutral_default_latency_and_memory();
+        test_versioned_profiles_report_latency_and_preserve_pitch_accuracy();
         test_post_mix_level_default_identity_and_sanitization();
         test_post_mix_level_positive_and_negative_gain();
         test_post_mix_level_partition_continuity();

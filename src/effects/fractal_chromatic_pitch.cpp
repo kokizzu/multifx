@@ -94,10 +94,10 @@ void FractalChromaticPitch::configure(
         reserved_voice_count_, voice_count_for_mode(parameters_.mode));
     const auto maximum_delay_frames = static_cast<std::size_t>(
         std::ceil(sample_rate_ * kMaxDelayMs / 1000.0F)) + 2U;
-    if (!ensure_pitch_shifters(required_voices) ||
-        !ensure_post_delay_storage(
+    if (!ensure_post_delay_storage(
             maximum_delay_frames,
-            post_delay_voice_mask(parameters_, required_voices))) {
+            post_delay_voice_mask(parameters_, required_voices)) ||
+        !ensure_pitch_shifters(required_voices, parameters_.profile)) {
         return;
     }
     reserved_voice_count_ = static_cast<std::uint8_t>(required_voices);
@@ -112,14 +112,16 @@ void FractalChromaticPitch::configure(
 }
 
 bool FractalChromaticPitch::ensure_pitch_shifters(
-    std::size_t voices) noexcept {
+    std::size_t voices, PolyPitchShifterProfile profile) noexcept {
     if (voices > pitch_shifters_.size()) return false;
     std::array<std::unique_ptr<PolyPitchShifter>, 4> pending{};
     try {
         for (std::size_t voice = 0U; voice < voices; ++voice) {
-            if (pitch_shifters_[voice]) continue;
+            if (pitch_shifters_[voice] &&
+                pitch_shifters_[voice]->profile() == profile) continue;
             pending[voice] =
-                std::make_unique<PolyPitchShifter>(sample_rate_, 1U, 60.0F);
+                std::make_unique<PolyPitchShifter>(sample_rate_, 1U, 60.0F,
+                                                   profile);
             pending[voice]->set_mix(1.0F);
         }
     } catch (...) {
@@ -177,10 +179,10 @@ void FractalChromaticPitch::set_parameters(
         reserved_voice_count_, voice_count_for_mode(parameters.mode));
     const auto maximum_delay_frames = static_cast<std::size_t>(
         std::ceil(sample_rate_ * kMaxDelayMs / 1000.0F)) + 2U;
-    if (!ensure_pitch_shifters(required_voices) ||
-        !ensure_post_delay_storage(
+    if (!ensure_post_delay_storage(
             maximum_delay_frames,
-            post_delay_voice_mask(parameters, required_voices))) {
+            post_delay_voice_mask(parameters, required_voices)) ||
+        !ensure_pitch_shifters(required_voices, parameters.profile)) {
         return;
     }
     reserved_voice_count_ = static_cast<std::uint8_t>(required_voices);
@@ -208,12 +210,18 @@ void FractalChromaticPitch::set_parameters(
 
 bool FractalChromaticPitch::can_rebuild_voice_states_realtime(
     const FractalChromaticPitchParameters& parameters) const noexcept {
+    for (const auto& shifter : pitch_shifters_) {
+        if (shifter && shifter->profile() != parameters.profile) return false;
+    }
     const std::size_t active_voices = parameters.mode ==
                                               FractalChromaticPitchMode::Dual
                                           ? 2U
                                           : 4U;
     for (std::size_t voice = 0U; voice < active_voices; ++voice) {
-        if (!pitch_shifters_[voice]) return false;
+        if (!pitch_shifters_[voice] ||
+            pitch_shifters_[voice]->profile() != parameters.profile) {
+            return false;
+        }
     }
     for (std::size_t voice = 0; voice < parameters.voices.size(); ++voice) {
         const auto& requested = parameters.voices[voice];
@@ -333,6 +341,15 @@ bool FractalChromaticPitch::set_voice_formant_controls_realtime(
 
 FractalChromaticPitchParameters FractalChromaticPitch::sanitize(
     FractalChromaticPitchParameters parameters) noexcept {
+    switch (parameters.profile) {
+    case PolyPitchShifterProfile::EcoV1:
+    case PolyPitchShifterProfile::BalancedV1:
+    case PolyPitchShifterProfile::HighQualityV1:
+        break;
+    default:
+        parameters.profile = PolyPitchShifterProfile::BalancedV1;
+        break;
+    }
     if (parameters.mode != FractalChromaticPitchMode::Dual &&
         parameters.mode != FractalChromaticPitchMode::Quad &&
         parameters.mode != FractalChromaticPitchMode::QuadDelay) {

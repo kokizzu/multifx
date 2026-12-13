@@ -57,6 +57,7 @@ void print_usage(const char* executable) {
                  " [--noise-reducer-strength 0..100]"
                  " [--noise-reducer-learn-below-dbfs -72..-12]"
                  " [--noise-reducer-quiet-hold-ms 50..2000]"
+                 " [--fractal-chromatic-profile eco|balanced|high-quality]"
                  " [--fractal-chromatic-low-cut-hz 0..20000]"
                  " [--fractal-chromatic-high-cut-hz 0..20000]"
                  " [--fractal-chromatic-kill-dry on|off]"
@@ -335,7 +336,10 @@ void print_usage(const char* executable) {
                  "during quiet input; defaults are 50 Hz, 75%, -36 dBFS, 250 ms. "
                  "Musical partials near mains harmonics can be affected.\n"
               << "fractal-chromatic-pitch uses the project STFT pitch shifter "
-                 "(5.333 ms reported wet latency at 48 kHz); optional first-order "
+                 "(Balanced default, 5.333 ms reported wet latency at 48 kHz); "
+                 "--fractal-chromatic-profile selects Eco (2.667 ms), Balanced "
+                 "(5.333 ms), or High Quality (10.667 ms). High Quality has not "
+                 "passed four-voice realtime deadline checks. Optional first-order "
                  "Low Cut and High Cut affect wet pitch voices only and default "
                  "off. Cutoffs use 0..20000 Hz, with 0 bypassing the filter. "
                  "Kill Dry defaults off; when on, it removes the direct signal "
@@ -996,6 +1000,14 @@ int main(int argc, char** argv) {
     }
     if (options.selected_effect ==
         tabletfx::audio::WasapiLiveEffectId::fractal_chromatic_pitch) {
+        const auto profile = options.fractal_chromatic_pitch.profile;
+        const char* profile_name =
+            profile == tabletfx::PolyPitchShifterProfile::EcoV1
+                ? "eco"
+            : profile == tabletfx::PolyPitchShifterProfile::HighQualityV1
+                ? "high-quality"
+                : "balanced";
+        std::cout << ", pitch-profile=" << profile_name;
         std::cout << ", low-cut-hz="
                   << options.fractal_chromatic_pitch.low_cut_hz
                   << ", high-cut-hz="

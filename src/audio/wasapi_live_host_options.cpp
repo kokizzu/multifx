@@ -2679,6 +2679,28 @@ bool parse_wasapi_live_host_options(
             fractal_chromatic_pitch_option_seen = true;
             continue;
         }
+        if (option == "--fractal-chromatic-profile") {
+            if (argument >= arguments.size()) {
+                error = "--fractal-chromatic-profile requires eco, balanced, or high-quality";
+                return false;
+            }
+            const std::string_view profile = arguments[argument++];
+            if (profile == "eco") {
+                parsed.fractal_chromatic_pitch.profile =
+                    PolyPitchShifterProfile::EcoV1;
+            } else if (profile == "balanced") {
+                parsed.fractal_chromatic_pitch.profile =
+                    PolyPitchShifterProfile::BalancedV1;
+            } else if (profile == "high-quality") {
+                parsed.fractal_chromatic_pitch.profile =
+                    PolyPitchShifterProfile::HighQualityV1;
+            } else {
+                error = "--fractal-chromatic-profile requires eco, balanced, or high-quality";
+                return false;
+            }
+            fractal_chromatic_pitch_option_seen = true;
+            continue;
+        }
         if (option == "--fractal-chromatic-kill-dry") {
             bool enabled = false;
             if (argument >= arguments.size() ||

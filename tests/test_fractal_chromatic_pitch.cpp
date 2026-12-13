@@ -236,6 +236,54 @@ void test_pitch_backend_and_fixed_profile_identity() {
     assert(profile.profile_id == shifter_profile.profile_id);
 }
 
+void test_selectable_pitch_profiles_rebuild_only_during_setup() {
+    using Profile = tabletfx::PolyPitchShifterProfile;
+    auto parameters = one_voice(12.0F);
+    FractalChromaticPitch effect(kSampleRate, parameters, 2U, false);
+    Profile configured_profile = Profile::BalancedV1;
+    assert(effect.parameters().profile == configured_profile);
+    const std::size_t balanced_memory = effect.memory_bytes();
+
+    for (const auto profile : {Profile::EcoV1, Profile::HighQualityV1}) {
+        auto realtime_parameters = effect.parameters();
+        realtime_parameters.profile = profile;
+        g_tracked_allocations.store(0U, std::memory_order_relaxed);
+        g_track_allocations.store(true, std::memory_order_relaxed);
+        const bool realtime_applied =
+            effect.set_parameters_realtime(realtime_parameters);
+        g_track_allocations.store(false, std::memory_order_relaxed);
+        assert(!realtime_applied);
+        assert(g_tracked_allocations.load(std::memory_order_relaxed) == 0U);
+        assert(effect.parameters().profile == configured_profile);
+
+        effect.set_parameters(realtime_parameters);
+        assert(effect.parameters().profile == profile);
+        configured_profile = profile;
+        const auto info = FractalChromaticPitch::profile_info(profile);
+        assert(info.profile_id ==
+               tabletfx::PolyPitchShifter::profile_info(profile).profile_id);
+        const std::size_t selected_memory = effect.memory_bytes();
+        if (profile == Profile::EcoV1) {
+            assert(selected_memory < balanced_memory);
+        } else {
+            assert(selected_memory > balanced_memory);
+        }
+
+        auto audio = sine(8192U, 110.0F);
+        g_tracked_allocations.store(0U, std::memory_order_relaxed);
+        g_track_allocations.store(true, std::memory_order_relaxed);
+        effect.process(audio, 1U);
+        g_track_allocations.store(false, std::memory_order_relaxed);
+        assert(g_tracked_allocations.load(std::memory_order_relaxed) == 0U);
+        for (const float sample : audio) assert(std::isfinite(sample));
+    }
+
+    auto invalid = effect.parameters();
+    invalid.profile = static_cast<Profile>(255U);
+    assert(FractalChromaticPitch::sanitize(invalid).profile ==
+           Profile::BalancedV1);
+}
+
 void test_per_voice_mix_defaults_bounds_and_uses_aligned_dry_signal() {
     auto parameters = one_voice(12.0F);
     assert(parameters.voices[0].mix == 1.0F);
@@ -1311,6 +1359,7 @@ void test_reset_replays_identically_and_memory_is_bounded() {
 int main() {
     test_mix_zero_is_transparent();
     test_pitch_backend_and_fixed_profile_identity();
+    test_selectable_pitch_profiles_rebuild_only_during_setup();
     test_per_voice_mix_defaults_bounds_and_uses_aligned_dry_signal();
     test_per_voice_mix_updates_ramp_for_five_ms_without_allocations();
     test_input_gain_changes_only_the_wet_signal();

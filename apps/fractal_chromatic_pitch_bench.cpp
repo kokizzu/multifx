@@ -231,6 +231,80 @@ void print_delta(const char* mode_name, const char* profile_name,
               << '\n';
 }
 
+void run_quality_profile_case(tabletfx::PolyPitchShifterProfile profile) {
+    constexpr double kCallbackBudgetUs =
+        static_cast<double>(kFramesPerCallback) * 1.0e6 / kSampleRate;
+    constexpr std::size_t kChannels = 1U;
+    const auto info = tabletfx::PolyPitchShifter::profile_info(profile);
+    tabletfx::FractalChromaticPitchParameters parameters{};
+    parameters.mode = tabletfx::FractalChromaticPitchMode::Quad;
+    parameters.profile = profile;
+    parameters.mix = 1.0F;
+    for (auto& voice : parameters.voices) {
+        voice.enabled = true;
+        voice.shift_semitones = 7.0F;
+        voice.level_db = -6.0F;
+        voice.mix = 1.0F;
+    }
+    tabletfx::FractalChromaticPitch effect(kSampleRate, parameters, 4U, false);
+    std::vector<float> block(kFramesPerCallback * kChannels, 0.0F);
+    std::vector<double> cpu_percent;
+    cpu_percent.reserve(kCallbacks);
+    std::size_t deadline_misses = 0U;
+    std::size_t frame_cursor = 0U;
+    const auto prepare_block = [&] {
+        for (std::size_t frame = 0U; frame < kFramesPerCallback; ++frame) {
+            block[frame] = std::sin(
+                2.0F * kPi * 110.0F *
+                static_cast<float>(frame_cursor + frame) / kSampleRate);
+        }
+        frame_cursor += kFramesPerCallback;
+    };
+    for (std::size_t callback = 0U; callback < kWarmupCallbacks; ++callback) {
+        prepare_block();
+        effect.process(block, kChannels);
+    }
+    for (std::size_t callback = 0U; callback < kCallbacks; ++callback) {
+        prepare_block();
+        const auto cpu_begin = std::clock();
+        const auto wall_begin = Clock::now();
+        effect.process(block, kChannels);
+        const auto wall_end = Clock::now();
+        const auto cpu_end = std::clock();
+        const double cpu_us = static_cast<double>(cpu_end - cpu_begin) *
+                              1.0e6 / static_cast<double>(CLOCKS_PER_SEC);
+        const double wall_us = std::chrono::duration<double, std::micro>(
+                                   wall_end - wall_begin).count();
+        cpu_percent.push_back(cpu_us * 100.0 / kCallbackBudgetUs);
+        if (wall_us > kCallbackBudgetUs) ++deadline_misses;
+    }
+    std::sort(cpu_percent.begin(), cpu_percent.end());
+    tabletfx::PolyPitchShifter memory_reference(kSampleRate, 1U, 60.0F,
+                                                profile);
+    std::cout << "profile=" << info.profile_id
+              << " backend=" << info.backend_id
+              << " version=" << info.backend_version
+              << " voices=4 sample_rate_hz=" << kSampleRate
+              << " frames_per_callback=" << kFramesPerCallback
+              << " callback_budget_us=" << std::fixed << std::setprecision(2)
+              << kCallbackBudgetUs << " warmup_callbacks=" << kWarmupCallbacks
+              << " measured_callbacks=" << kCallbacks
+              << " analysis_window_samples=" << info.analysis_window_samples
+              << " block_samples=" << info.processing_block_samples
+              << " hop_samples=" << info.analysis_hop_samples
+              << " reported_wet_latency_ms="
+              << memory_reference.algorithmic_latency_ms()
+              << " one_voice_memory_bytes=" << memory_reference.memory_bytes()
+              << " four_voice_effect_memory_bytes=" << effect.memory_bytes()
+              << " cpu_p50_pct=" << percentile(cpu_percent, 0.50)
+              << " cpu_p95_pct=" << percentile(cpu_percent, 0.95)
+              << " cpu_p99_pct=" << percentile(cpu_percent, 0.99)
+              << " cpu_p99_9_pct=" << percentile(cpu_percent, 0.999)
+              << " cpu_max_pct=" << cpu_percent.back()
+              << " deadline_misses=" << deadline_misses << '/' << kCallbacks
+              << '\n';
+}
+
 void run_case(tabletfx::FractalChromaticPitchMode mode) {
     constexpr float kRepresentativeLowCutHz = 200.0F;
     constexpr float kRepresentativeHighCutHz = 8000.0F;
@@ -330,7 +404,16 @@ void run_case(tabletfx::FractalChromaticPitchMode mode) {
 
 } // namespace
 
-int main() {
+int main(int argc, char** argv) {
+    if (argc == 2 && std::string_view(argv[1]) == "--profiles-only") {
+        run_quality_profile_case(tabletfx::PolyPitchShifterProfile::EcoV1);
+        run_quality_profile_case(tabletfx::PolyPitchShifterProfile::BalancedV1);
+        run_quality_profile_case(tabletfx::PolyPitchShifterProfile::HighQualityV1);
+        return 0;
+    }
+    run_quality_profile_case(tabletfx::PolyPitchShifterProfile::EcoV1);
+    run_quality_profile_case(tabletfx::PolyPitchShifterProfile::BalancedV1);
+    run_quality_profile_case(tabletfx::PolyPitchShifterProfile::HighQualityV1);
     run_case(tabletfx::FractalChromaticPitchMode::Dual);
     run_case(tabletfx::FractalChromaticPitchMode::Quad);
     run_case(tabletfx::FractalChromaticPitchMode::QuadDelay);
