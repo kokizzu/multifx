@@ -58,13 +58,14 @@
       "https://cdn.inmusicbrands.com/Software/SGEE/52/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.2.0.pdf"
     ],
     "qualification": "Documented Prime controls justify only a project-authored 2× looper playback mode and the previously recorded quantization behavior class. Preserve current v5.2 guide/installed-firmware uncertainty. No Prime settings, firmware continuity, timing, DSP, or sound parity is claimed.",
-    "status": "Validated in the local working tree; native, browser/WASM, Windows, benchmark, and documentation checks pass. The verified implementation commit will be recorded after publication."
+    "status": "Implementation/docs commit b626d83625b2347d1ea805bffc96b09ee07f8d0a is published and verified on origin/main. Focused native, browser/WASM local-guitar, Windows processor, MinGW, benchmark, documentation, research, and whitespace checks pass; manual and exact firmware/source qualifications remain recorded.",
+    "implementation_commit": "b626d83625b2347d1ea805bffc96b09ee07f8d0a"
   },
   "continuation_cursor": {
     "task": "Flagship effects implementation and capability audit",
     "next_device": "Remaining source-supported flagship effects queue",
     "next_feature": "After publishing and recording the verified Prime 2× playback-speed checkpoint, continue the next independently useful source-supported flagship control with categorized placement, safe defaults, prerecorded-guitar native/browser-WASM/Windows coverage, and CPU/memory/latency/allocation measurements. Preserve the 19-item research queue and exact model/firmware limits.",
-    "qualification": "Prime 2× playback speed is project-authored; v4.1.0 manual evidence and v5.2/current-firmware uncertainty are explicit. The local implementation is validated; its commit identity is recorded only after upstream verification. Preserve separate expression-volume, footswitch-display, capability-audit, XR1, and 19-item general-research queues."
+    "qualification": "Prime 2× implementation/docs commit b626d83625b2347d1ea805bffc96b09ee07f8d0a is verified on origin/main. Continue the independent source-supported flagship queue; preserve exact model/firmware limits and the separate expression-volume, footswitch-display, capability-audit, XR1, and 19-item general-research queues."
   },
   "completed_checkpoints": [
     {
@@ -8500,7 +8501,8 @@
         "https://cdn.inmusicbrands.com/Software/SGEE/52/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.2.0.pdf"
       ],
       "qualification": "Documented Prime controls justify only a project-authored 2× looper playback mode and the previously recorded quantization behavior class. Preserve current v5.2 guide/installed-firmware uncertainty. No Prime settings, firmware continuity, timing, DSP, or sound parity is claimed.",
-      "status": "Validated in the local working tree; native, browser/WASM, Windows, benchmark, and documentation checks pass. The verified implementation commit will be recorded after publication."
+      "status": "Implementation/docs commit b626d83625b2347d1ea805bffc96b09ee07f8d0a is published and verified on origin/main. Focused native, browser/WASM local-guitar, Windows processor, MinGW, benchmark, documentation, research, and whitespace checks pass; manual and exact firmware/source qualifications remain recorded.",
+      "implementation_commit": "b626d83625b2347d1ea805bffc96b09ee07f8d0a"
     }
   ],
   "previous_checkpoint": {
@@ -8517,7 +8519,7 @@
     "category": "Loop & performance",
     "picker_index": 60,
     "display_number": 61,
-    "status": "Validated in the local working tree; native, browser/WASM, Windows, benchmark, and documentation checks pass. The verified implementation commit will be recorded after publication."
+    "status": "Implementation/docs commit b626d83625b2347d1ea805bffc96b09ee07f8d0a is published and verified on origin/main. Focused native, browser/WASM local-guitar, Windows processor, MinGW, benchmark, documentation, research, and whitespace checks pass; manual and exact firmware/source qualifications remain recorded."
   },
   "next_research": [
     {
