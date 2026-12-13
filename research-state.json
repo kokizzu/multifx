@@ -4,45 +4,45 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "5fb64656c93601832c949e6155cec8df025b2925",
+  "previous_checkpoint_commit": "f5d148b7f72379da5928845e8c46c775951f30f0",
   "latest_audit": {
-    "name": "Fractal FM9-family All-Pass Order — Stereo Filter ID 96",
+    "name": "Fractal FM9-family All-Pass LFO — Stereo Filter ID 96",
     "date": "2026-12-14",
     "device": "Fractal FM9-family comparison candidate; exact Mark II Turbo applicability and installed firmware are unknown.",
-    "feature": "Map the documented 1–12 All-Pass Order stage count to a separate project-authored All-Pass Cascade in the existing Stereo Filter at picker ID 96; preserve the legacy delay-based All-Pass and active picker membership.",
+    "feature": "Enable the documented LFO availability on the project-authored All-Pass Cascade in the existing Stereo Filter at picker ID 96, with an Off default, shared project LFO controls, and no new picker membership.",
     "category": "Filters & wah",
     "picker_index": 96,
     "display_number": 97,
-    "documented_controls": "The November 2026 Fractal Audio Systems Blocks Guide, printed p. 45 / PDF p. 46, documents All-Pass Order 1–12, says All-Pass replaces Gain with Feedback, and notes LFO availability. It gives no all-pass equation, topology, numeric default, DSP, or latency. The guide cover names FM9; the FM9 Downloads page describes the linked guide as Axe-Fx III/FM3 material and lists v12.0 for Original/Turbo without naming Mark II Turbo separately. Exact applicability and installed firmware remain unknown.",
-    "project_controls": "Project-authored 1–12 repeated second-order digital biquad all-pass sections, default one stage, separate from the existing delay-based All-Pass. Only stage count is mapped. The guide's Feedback control, internal topology, settings, DSP, and sound parity are not implemented or claimed. Fixed Stereo Filter state is 39,256 B at 48 kHz stereo (+288 B for fixed array capacity); selecting stages adds no memory, fixed latency, or process allocation.",
+    "documented_controls": "The November 2026 Fractal Audio Systems Blocks Guide, printed p. 45 / PDF p. 46, states LFO is available for All-Pass. It provides no LFO target, rate, waveform, depth, sweep law, numeric bounds/defaults, DSP cost, or latency. The guide cover names FM9; the FM9 Downloads page describes the linked guide as Axe-Fx III/FM3 material and lists v12.0 for Original/Turbo without naming Mark II Turbo separately. Exact applicability and installed firmware remain unknown.",
+    "project_controls": "The existing All-Pass Cascade reuses the project's optional shared LFO, Off by default. Free rate is 0.05–20 Hz (0.5 Hz default); project Sine, Triangle, Square, Saw Up, Saw Down, and Random shapes plus existing duty and step quantization remain available. Cutoff sweeps logarithmically from Frequency (1,000 Hz default) to Modulation Frequency (4,000 Hz default), refreshing coefficients every 16 frames. These mappings, ranges, and defaults do not claim Fractal settings or sound parity. Enabling LFO adds 0 B state, no buffer, no fixed latency, and no processing allocations.",
     "verification": {
-      "native": "make -s test-stereo-filter passes the focused native test. It verifies the one-stage default, 1..12 bounds, magnitude preservation, phase change by stage count, fixed memory, and zero process allocations.",
-      "browser_wasm": "make -s web-test-stereo-filter rebuilds WASM and passes HeadlessChrome 151 local Guitar-TECHS DI Play/capture. One- and twelve-stage controls reach WASM and produce distinct bounded output.",
-      "windows": "make -s test-windows-stereo-filter passes the portable WASAPI parser/callback test; it verifies 1..12 bounds, shared-core output, equal fixed memory, and zero callback allocations. make -s windows-cross-build passes all 115 configured MinGW targets, including the Windows host and test executable. No physical Windows endpoint was run.",
-      "performance": "AMD Ryzen 9 5950X Release, 48 kHz stereo/128 frames, 3,000 warm-up and 20,000 measured calls per profile. One stage: p50/p95/p99/p99.9/max 0.1568/0.1613/0.2798/0.4890/1.7265% of a 2.666667 ms callback budget, 0/20,000 misses. Twelve stages: 0.3788/0.3829/0.7155/0.9690/1.3695%, 0/20,000 misses. These are isolated processor-call measurements, not vendor DSP or target-device guarantees.",
-      "documentation": "make -s verify-stereo-filter-allpass-docs verifies the Fractal brand page, flagship comparison, latency report, implementation checklist, and effect matrix. make -s test-docs and make -s research-verify pass; JSON parsing and git diff --check pass."
+      "native": "make -s test-stereo-filter passes. The All-Pass LFO regression proves bounded finite signal changes against static operation, equal fixed state, and zero process-time allocation.",
+      "browser_wasm": "make -s web-test-stereo-filter passes with HeadlessChrome 151, rebuilt WASM, and the existing local Guitar-TECHS stereo DI. The test verifies the All-Pass stage control, disabled-by-default LFO UI, UI-to-Worklet configuration, stage-dependent output, and LFO-on/off output difference during Play/capture.",
+      "windows": "make -s test-windows-stereo-filter passes. It verifies bounded All-Pass LFO options, static/LFO callback output difference RMS 0.22266204, exact shared-core parity (both RMS errors 0.00000000), equal 39,256 B state, and zero callback allocations. make -s windows-cross-build passes all 101 configured MinGW targets, including the Windows live host and processor test executable. No physical Windows endpoint was run.",
+      "performance": "AMD Ryzen 9 5950X Release, 48 kHz stereo/128 frames (2.666667 ms budget), 3,000 warm-up and 20,000 measured processor calls per profile. One stage static/LFO p95 is 0.3053% / 0.3206% of budget; twelve stages static/LFO is 0.7414% / 0.8190%. All four profiles have 0/20,000 deadline misses. Native state is 39,256 B for all stage counts and LFO states; fixed latency and processing allocation are zero. These are isolated desktop processor-call measurements, not device or vendor DSP figures.",
+      "documentation": "make -s verify-stereo-filter-allpass-docs, make -s test-docs, make -s research-verify, jq empty research-state.json, and git diff --check pass. All-Pass manufacturer scope, exact Mark II Turbo applicability, and installed firmware remain qualified."
     },
     "remaining": [
       "Human listening and exact FM9 Mark II Turbo comparison remain manual.",
-      "Confirm exact model applicability and installed firmware; the available Fractal sources do not establish either.",
+      "Exact Mark II Turbo documentation/firmware applicability and installed firmware remain unverified.",
       "Physical Windows endpoint playback and sustained Android/Linux/Windows device timing remain manual.",
-      "The independent project-authored cascade does not claim Fractal Feedback behavior, topology, DSP, settings, or sound parity."
+      "The project LFO mapping does not claim Fractal control law, DSP, settings, or sound parity."
     ],
     "official_sources": [
       {
         "title": "Fractal Audio Systems Blocks Guide",
         "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=46",
-        "revision": "November 2026; All-Pass, printed p. 45 / PDF p. 46; Order 1–12, Gain replaced by Feedback, LFO available. Exact Mark II Turbo applicability unknown."
+        "revision": "November 2026; All-Pass, printed p. 45 / PDF p. 46; states LFO is available but gives no mapping or values. Exact Mark II Turbo applicability unknown."
       },
       {
         "title": "Fractal FM9 Downloads and firmware compatibility",
         "url": "https://www.fractalaudio.com/fm9-downloads/",
-        "revision": "Checked 2026-12-14; linked guide scope says Axe-Fx III/FM3 and firmware v12.0 lists Original/Turbo, without a separate Mark II Turbo entry."
+        "revision": "Checked 2026-12-14; linked guide scope says Axe-Fx III/FM3 and firmware v12.0 lists Original/Turbo without a separate Mark II Turbo entry."
       },
       {
         "title": "Fractal FM9 Mark II Turbo product page",
         "url": "https://shop.fractalaudio.com/products/fm9-mark-ii-turbo-amp-modeler-multi-fx-floor-unit",
-        "revision": "Model identity reference only; does not resolve the guide/firmware applicability gap."
+        "revision": "Model identity reference only; guide/firmware applicability remains unresolved."
       }
     ],
     "source_urls": [
@@ -50,15 +50,15 @@
       "https://www.fractalaudio.com/fm9-downloads/",
       "https://shop.fractalaudio.com/products/fm9-mark-ii-turbo-amp-modeler-multi-fx-floor-unit"
     ],
-    "qualification": "The guide documents stage count and LFO availability, not the cascade equation, Feedback control law, control defaults, DSP, latency, or sound. Keep this as a project-authored effect and preserve the exact model/firmware uncertainty.",
-    "implementation_commit": "5fb64656c93601832c949e6155cec8df025b2925",
-    "status": "Implementation/docs commit 5fb64656c93601832c949e6155cec8df025b2925 is published and verified on origin/main at zero ahead/behind. Focused native, browser/WASM, portable Windows, MinGW, documentation, and benchmark checks pass; only the recorded manual/source scope and device qualifications remain for this checkpoint."
+    "qualification": "Fractal documents LFO availability only; all project LFO routing, sweep law, controls, ranges, defaults, DSP, latency, and output are project-authored. Preserve the model and firmware uncertainty.",
+    "implementation_commit": "f5d148b7f72379da5928845e8c46c775951f30f0",
+    "status": "Implementation/docs commit f5d148b7f72379da5928845e8c46c775951f30f0 is published and verified on origin/main at zero ahead/behind. Focused native, browser/WASM local-guitar, portable Windows, MinGW, documentation, and performance checks pass; only the recorded manual and exact model/firmware scope qualifications remain for this checkpoint."
   },
   "continuation_cursor": {
     "task": "Flagship effects implementation and capability audit",
-    "next_device": "Fractal FM9-family Stereo Filter All-Pass LFO control",
-    "next_feature": "Enable the documented available LFO control on the project-authored All-Pass Cascade in existing Stereo Filter ID 96 using the shared project LFO path. Keep numeric mapping project-authored, add native/browser/WASM/Windows regression coverage, and measure CPU percentage and state/latency; preserve Fractal model/firmware uncertainty.",
-    "qualification": "All-Pass stage-count implementation/docs 5fb64656c93601832c949e6155cec8df025b2925 are published and verified on origin/main. The documented LFO-available control is the next bounded project-authored extension; Fractal numeric mapping and exact Mark II Turbo/firmware applicability remain unknown. Preserve the independent expression-volume, footswitch-display, capability-audit, XR1, source-scope, and 19-item general-research queues."
+    "next_device": "Remaining source-supported flagship effects queue",
+    "next_feature": "Continue the independent source-supported flagship effects queue from current canonical manufacturer evidence and implementation records. Select the next independently useful control with specific source support, categorized picker placement, sensible defaults, native/browser-WASM prerecorded-guitar/Windows coverage, and CPU/memory/latency/allocation measurements. Keep exact model/firmware gaps, Stadium 3 OSC parameter gaps, XR1 gaps, and the separate research queues explicit.",
+    "qualification": "All-Pass LFO implementation/docs f5d148b7f72379da5928845e8c46c775951f30f0 are published and verified on origin/main. Continue with the next independent source-supported flagship effect; preserve exact model/firmware gaps and separate expression-volume, footswitch-display, capability-audit, XR1, and 19-item general-research queues."
   },
   "completed_checkpoints": [
     {
@@ -8391,23 +8391,72 @@
       "qualification": "The guide documents stage count and LFO availability, not the cascade equation, Feedback control law, control defaults, DSP, latency, or sound. Keep this as a project-authored effect and preserve the exact model/firmware uncertainty.",
       "implementation_commit": "5fb64656c93601832c949e6155cec8df025b2925",
       "status": "Implementation/docs commit 5fb64656c93601832c949e6155cec8df025b2925 is published and verified on origin/main at zero ahead/behind. Focused native, browser/WASM, portable Windows, MinGW, documentation, and benchmark checks pass; only the recorded manual/source scope and device qualifications remain for this checkpoint."
+    },
+    {
+      "name": "Fractal FM9-family All-Pass LFO — Stereo Filter ID 96",
+      "date": "2026-12-14",
+      "device": "Fractal FM9-family comparison candidate; exact Mark II Turbo applicability and installed firmware are unknown.",
+      "feature": "Enable the documented LFO availability on the project-authored All-Pass Cascade in the existing Stereo Filter at picker ID 96, with an Off default, shared project LFO controls, and no new picker membership.",
+      "category": "Filters & wah",
+      "picker_index": 96,
+      "display_number": 97,
+      "documented_controls": "The November 2026 Fractal Audio Systems Blocks Guide, printed p. 45 / PDF p. 46, states LFO is available for All-Pass. It provides no LFO target, rate, waveform, depth, sweep law, numeric bounds/defaults, DSP cost, or latency. The guide cover names FM9; the FM9 Downloads page describes the linked guide as Axe-Fx III/FM3 material and lists v12.0 for Original/Turbo without naming Mark II Turbo separately. Exact applicability and installed firmware remain unknown.",
+      "project_controls": "The existing All-Pass Cascade reuses the project's optional shared LFO, Off by default. Free rate is 0.05–20 Hz (0.5 Hz default); project Sine, Triangle, Square, Saw Up, Saw Down, and Random shapes plus existing duty and step quantization remain available. Cutoff sweeps logarithmically from Frequency (1,000 Hz default) to Modulation Frequency (4,000 Hz default), refreshing coefficients every 16 frames. These mappings, ranges, and defaults do not claim Fractal settings or sound parity. Enabling LFO adds 0 B state, no buffer, no fixed latency, and no processing allocations.",
+      "verification": {
+        "native": "make -s test-stereo-filter passes. The All-Pass LFO regression proves bounded finite signal changes against static operation, equal fixed state, and zero process-time allocation.",
+        "browser_wasm": "make -s web-test-stereo-filter passes with HeadlessChrome 151, rebuilt WASM, and the existing local Guitar-TECHS stereo DI. The test verifies the All-Pass stage control, disabled-by-default LFO UI, UI-to-Worklet configuration, stage-dependent output, and LFO-on/off output difference during Play/capture.",
+        "windows": "make -s test-windows-stereo-filter passes. It verifies bounded All-Pass LFO options, static/LFO callback output difference RMS 0.22266204, exact shared-core parity (both RMS errors 0.00000000), equal 39,256 B state, and zero callback allocations. make -s windows-cross-build passes all 101 configured MinGW targets, including the Windows live host and processor test executable. No physical Windows endpoint was run.",
+        "performance": "AMD Ryzen 9 5950X Release, 48 kHz stereo/128 frames (2.666667 ms budget), 3,000 warm-up and 20,000 measured processor calls per profile. One stage static/LFO p95 is 0.3053% / 0.3206% of budget; twelve stages static/LFO is 0.7414% / 0.8190%. All four profiles have 0/20,000 deadline misses. Native state is 39,256 B for all stage counts and LFO states; fixed latency and processing allocation are zero. These are isolated desktop processor-call measurements, not device or vendor DSP figures.",
+        "documentation": "make -s verify-stereo-filter-allpass-docs, make -s test-docs, make -s research-verify, jq empty research-state.json, and git diff --check pass. All-Pass manufacturer scope, exact Mark II Turbo applicability, and installed firmware remain qualified."
+      },
+      "remaining": [
+        "Human listening and exact FM9 Mark II Turbo comparison remain manual.",
+        "Exact Mark II Turbo documentation/firmware applicability and installed firmware remain unverified.",
+        "Physical Windows endpoint playback and sustained Android/Linux/Windows device timing remain manual.",
+        "The project LFO mapping does not claim Fractal control law, DSP, settings, or sound parity."
+      ],
+      "official_sources": [
+        {
+          "title": "Fractal Audio Systems Blocks Guide",
+          "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=46",
+          "revision": "November 2026; All-Pass, printed p. 45 / PDF p. 46; states LFO is available but gives no mapping or values. Exact Mark II Turbo applicability unknown."
+        },
+        {
+          "title": "Fractal FM9 Downloads and firmware compatibility",
+          "url": "https://www.fractalaudio.com/fm9-downloads/",
+          "revision": "Checked 2026-12-14; linked guide scope says Axe-Fx III/FM3 and firmware v12.0 lists Original/Turbo without a separate Mark II Turbo entry."
+        },
+        {
+          "title": "Fractal FM9 Mark II Turbo product page",
+          "url": "https://shop.fractalaudio.com/products/fm9-mark-ii-turbo-amp-modeler-multi-fx-floor-unit",
+          "revision": "Model identity reference only; guide/firmware applicability remains unresolved."
+        }
+      ],
+      "source_urls": [
+        "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=46",
+        "https://www.fractalaudio.com/fm9-downloads/",
+        "https://shop.fractalaudio.com/products/fm9-mark-ii-turbo-amp-modeler-multi-fx-floor-unit"
+      ],
+      "qualification": "Fractal documents LFO availability only; all project LFO routing, sweep law, controls, ranges, defaults, DSP, latency, and output are project-authored. Preserve the model and firmware uncertainty.",
+      "implementation_commit": "f5d148b7f72379da5928845e8c46c775951f30f0",
+      "status": "Implementation/docs commit f5d148b7f72379da5928845e8c46c775951f30f0 is published and verified on origin/main at zero ahead/behind. Focused native, browser/WASM local-guitar, portable Windows, MinGW, documentation, and performance checks pass; only the recorded manual and exact model/firmware scope qualifications remain for this checkpoint."
     }
   ],
   "previous_checkpoint": {
-    "name": "Fender Tone Master Pro Grunt Boost — project-authored processor",
-    "date": "2026-12-14",
-    "category": "Drive & fuzz",
-    "picker_index": 160,
-    "display_number": 161,
-    "status": "Implementation and documentation commit d3034821dbb5d0ba15d69258f31df1b47d165ba8 is published and verified on origin/main at zero ahead/behind. Focused native, portable Windows processor, browser/WASM, and MinGW checks pass; broad-suite timing misses and the listed manual/platform/source unknowns remain."
-  },
-  "current_checkpoint": {
     "name": "Fractal FM9-family All-Pass Order — Stereo Filter ID 96",
     "date": "2026-12-14",
     "category": "Filters & wah",
     "picker_index": 96,
     "display_number": 97,
     "status": "Implementation/docs commit 5fb64656c93601832c949e6155cec8df025b2925 is published and verified on origin/main at zero ahead/behind. Focused native, browser/WASM, portable Windows, MinGW, documentation, and benchmark checks pass; only the recorded manual/source scope and device qualifications remain for this checkpoint."
+  },
+  "current_checkpoint": {
+    "name": "Fractal FM9-family All-Pass LFO — Stereo Filter ID 96",
+    "date": "2026-12-14",
+    "category": "Filters & wah",
+    "picker_index": 96,
+    "display_number": 97,
+    "status": "Implementation/docs commit f5d148b7f72379da5928845e8c46c775951f30f0 is published and verified on origin/main at zero ahead/behind. Focused native, browser/WASM local-guitar, portable Windows, MinGW, documentation, and performance checks pass; only the recorded manual and exact model/firmware scope qualifications remain for this checkpoint."
   },
   "next_research": [
     {
@@ -12999,6 +13048,55 @@
       "qualification": "The guide documents stage count and LFO availability, not the cascade equation, Feedback control law, control defaults, DSP, latency, or sound. Keep this as a project-authored effect and preserve the exact model/firmware uncertainty.",
       "implementation_commit": "5fb64656c93601832c949e6155cec8df025b2925",
       "status": "Implementation/docs commit 5fb64656c93601832c949e6155cec8df025b2925 is published and verified on origin/main at zero ahead/behind. Focused native, browser/WASM, portable Windows, MinGW, documentation, and benchmark checks pass; only the recorded manual/source scope and device qualifications remain for this checkpoint."
+    },
+    {
+      "name": "Fractal FM9-family All-Pass LFO — Stereo Filter ID 96",
+      "date": "2026-12-14",
+      "device": "Fractal FM9-family comparison candidate; exact Mark II Turbo applicability and installed firmware are unknown.",
+      "feature": "Enable the documented LFO availability on the project-authored All-Pass Cascade in the existing Stereo Filter at picker ID 96, with an Off default, shared project LFO controls, and no new picker membership.",
+      "category": "Filters & wah",
+      "picker_index": 96,
+      "display_number": 97,
+      "documented_controls": "The November 2026 Fractal Audio Systems Blocks Guide, printed p. 45 / PDF p. 46, states LFO is available for All-Pass. It provides no LFO target, rate, waveform, depth, sweep law, numeric bounds/defaults, DSP cost, or latency. The guide cover names FM9; the FM9 Downloads page describes the linked guide as Axe-Fx III/FM3 material and lists v12.0 for Original/Turbo without naming Mark II Turbo separately. Exact applicability and installed firmware remain unknown.",
+      "project_controls": "The existing All-Pass Cascade reuses the project's optional shared LFO, Off by default. Free rate is 0.05–20 Hz (0.5 Hz default); project Sine, Triangle, Square, Saw Up, Saw Down, and Random shapes plus existing duty and step quantization remain available. Cutoff sweeps logarithmically from Frequency (1,000 Hz default) to Modulation Frequency (4,000 Hz default), refreshing coefficients every 16 frames. These mappings, ranges, and defaults do not claim Fractal settings or sound parity. Enabling LFO adds 0 B state, no buffer, no fixed latency, and no processing allocations.",
+      "verification": {
+        "native": "make -s test-stereo-filter passes. The All-Pass LFO regression proves bounded finite signal changes against static operation, equal fixed state, and zero process-time allocation.",
+        "browser_wasm": "make -s web-test-stereo-filter passes with HeadlessChrome 151, rebuilt WASM, and the existing local Guitar-TECHS stereo DI. The test verifies the All-Pass stage control, disabled-by-default LFO UI, UI-to-Worklet configuration, stage-dependent output, and LFO-on/off output difference during Play/capture.",
+        "windows": "make -s test-windows-stereo-filter passes. It verifies bounded All-Pass LFO options, static/LFO callback output difference RMS 0.22266204, exact shared-core parity (both RMS errors 0.00000000), equal 39,256 B state, and zero callback allocations. make -s windows-cross-build passes all 101 configured MinGW targets, including the Windows live host and processor test executable. No physical Windows endpoint was run.",
+        "performance": "AMD Ryzen 9 5950X Release, 48 kHz stereo/128 frames (2.666667 ms budget), 3,000 warm-up and 20,000 measured processor calls per profile. One stage static/LFO p95 is 0.3053% / 0.3206% of budget; twelve stages static/LFO is 0.7414% / 0.8190%. All four profiles have 0/20,000 deadline misses. Native state is 39,256 B for all stage counts and LFO states; fixed latency and processing allocation are zero. These are isolated desktop processor-call measurements, not device or vendor DSP figures.",
+        "documentation": "make -s verify-stereo-filter-allpass-docs, make -s test-docs, make -s research-verify, jq empty research-state.json, and git diff --check pass. All-Pass manufacturer scope, exact Mark II Turbo applicability, and installed firmware remain qualified."
+      },
+      "remaining": [
+        "Human listening and exact FM9 Mark II Turbo comparison remain manual.",
+        "Exact Mark II Turbo documentation/firmware applicability and installed firmware remain unverified.",
+        "Physical Windows endpoint playback and sustained Android/Linux/Windows device timing remain manual.",
+        "The project LFO mapping does not claim Fractal control law, DSP, settings, or sound parity."
+      ],
+      "official_sources": [
+        {
+          "title": "Fractal Audio Systems Blocks Guide",
+          "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=46",
+          "revision": "November 2026; All-Pass, printed p. 45 / PDF p. 46; states LFO is available but gives no mapping or values. Exact Mark II Turbo applicability unknown."
+        },
+        {
+          "title": "Fractal FM9 Downloads and firmware compatibility",
+          "url": "https://www.fractalaudio.com/fm9-downloads/",
+          "revision": "Checked 2026-12-14; linked guide scope says Axe-Fx III/FM3 and firmware v12.0 lists Original/Turbo without a separate Mark II Turbo entry."
+        },
+        {
+          "title": "Fractal FM9 Mark II Turbo product page",
+          "url": "https://shop.fractalaudio.com/products/fm9-mark-ii-turbo-amp-modeler-multi-fx-floor-unit",
+          "revision": "Model identity reference only; guide/firmware applicability remains unresolved."
+        }
+      ],
+      "source_urls": [
+        "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=46",
+        "https://www.fractalaudio.com/fm9-downloads/",
+        "https://shop.fractalaudio.com/products/fm9-mark-ii-turbo-amp-modeler-multi-fx-floor-unit"
+      ],
+      "qualification": "Fractal documents LFO availability only; all project LFO routing, sweep law, controls, ranges, defaults, DSP, latency, and output are project-authored. Preserve the model and firmware uncertainty.",
+      "implementation_commit": "f5d148b7f72379da5928845e8c46c775951f30f0",
+      "status": "Implementation/docs commit f5d148b7f72379da5928845e8c46c775951f30f0 is published and verified on origin/main at zero ahead/behind. Focused native, browser/WASM local-guitar, portable Windows, MinGW, documentation, and performance checks pass; only the recorded manual and exact model/firmware scope qualifications remain for this checkpoint."
     }
   ],
   "constraints": [

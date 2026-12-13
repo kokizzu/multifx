@@ -844,3 +844,14 @@ apply-stereo-filter-allpass-checkpoint:
 
 verify-stereo-filter-allpass-checkpoint:
 	$(PYTHON) scripts/record_stereo_filter_allpass_checkpoint.py verify
+
+# Published Stereo Filter All-Pass LFO research ledger checkpoint.
+.PHONY: plan-stereo-filter-allpass-lfo-checkpoint apply-stereo-filter-allpass-lfo-checkpoint verify-stereo-filter-allpass-lfo-checkpoint
+plan-stereo-filter-allpass-lfo-checkpoint:
+	$(PYTHON) scripts/record_stereo_filter_allpass_lfo_checkpoint.py plan
+
+apply-stereo-filter-allpass-lfo-checkpoint:
+	$(PYTHON) scripts/record_stereo_filter_allpass_lfo_checkpoint.py apply
+
+verify-stereo-filter-allpass-lfo-checkpoint:
+	$(PYTHON) scripts/record_stereo_filter_allpass_lfo_checkpoint.py verify
