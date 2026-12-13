@@ -632,6 +632,36 @@
       ]
     },
     {
+      "id": "grunt-boost-project-authored",
+      "name": "Grunt Boost (project-authored)",
+      "categoryKey": "drive",
+      "categoryLabel": "Drive & fuzz",
+      "channelSupport": "mono-and-stereo",
+      "fixedLatencyFrames": 0,
+      "nativeStateBytes": 64,
+      "defaultParameterSmoothingMs": 10,
+      "processAllocates": false,
+      "processUsesLocks": false,
+      "parameters": [
+        {
+          "key": "gain_db",
+          "label": "Boost",
+          "unit": "dB",
+          "kind": "continuous",
+          "default": 0,
+          "minimum": 0,
+          "maximum": 20,
+          "step": 0.1,
+          "smoothing": "effect-controlled",
+          "maximumRule": "fixed",
+          "sampleRateMaximumFraction": 0,
+          "maximumParameterKey": "",
+          "editorVisible": true,
+          "rangeCaveat": "Project-authored gain range and mapping; Fender documents up to +20 dB."
+        }
+      ]
+    },
+    {
       "id": "mice-distortion",
       "name": "Mice Distortion",
       "categoryKey": "drive",

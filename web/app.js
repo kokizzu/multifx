@@ -476,6 +476,7 @@ const EFFECT_NAMES = [
   "Lightspeed · project-authored, no Greer/Fender DSP or sound parity",
   "Gate / Expander · project-authored",
   "Adaptive Mains Hum Reducer · project-authored",
+  "Grunt Boost · project-authored, no Fender parity",
 ];
 const phaseInvertByEffect = new Uint8Array(EFFECT_NAMES.length);
 const blockMixPercentByEffect = new Uint8Array(EFFECT_NAMES.length).fill(100);
@@ -626,6 +627,7 @@ const DEFAULT_PARAMETERS = {
   chamberReverb: [0.22, 1.35, 8, 0.75, 0.72, 0.40, 8000, 80, 0, 0,
     1, 0, 0, 2, 0, 0],
   greerLightspeed: [0.25, 0.5, 0, 10],
+  gruntBoostDb: 0,
   stereoCrossover: {
     frequencyHz: 500,
     frequencyMultiplier: "x1",
@@ -1638,6 +1640,7 @@ const greerLightspeedControls = [
   document.querySelector("#greer-lightspeed-loudness-db"),
   document.querySelector("#greer-lightspeed-smoothing-ms"),
 ];
+const gruntBoostControl = document.querySelector("#grunt-boost-db");
 const twelveStringDoublerControls = [
   document.querySelector("#twelve-string-doubler-wet-percent"),
   document.querySelector("#twelve-string-doubler-delay-ms"),
@@ -7946,7 +7949,7 @@ function verifyEffectDescriptorEditorMetadata() {
       }
     }
   }
-  if (visibleCount !== 58) throw new Error(`Expected 58 visible descriptor controls; found ${visibleCount}.`);
+  if (visibleCount !== 59) throw new Error(`Expected 59 visible descriptor controls; found ${visibleCount}.`);
 
   const tremolo = effectDescriptorsById.get("stereo-harmonic-tremolo");
   const crossover = tremolo.parameters.find((parameter) => parameter.key === "crossover_hz");
@@ -13772,6 +13775,18 @@ for (const control of greerLightspeedControls) {
   control.addEventListener("change", updateGreerLightspeed);
 }
 updateGreerLightspeed();
+
+function updateGruntBoost() {
+  const value = Number(gruntBoostControl.value);
+  DEFAULT_PARAMETERS.gruntBoostDb = value;
+  gruntBoostControl.parentElement.querySelector("output").value =
+    `${value.toFixed(1)} dB`;
+  workletNode?.port.postMessage({ type: "grunt-boost", value });
+}
+
+gruntBoostControl.addEventListener("input", updateGruntBoost);
+gruntBoostControl.addEventListener("change", updateGruntBoost);
+updateGruntBoost();
 
 function updateTwelveStringDoubler() {
   const values = [
@@ -25449,8 +25464,8 @@ async function runGreerLightspeedBrowserSmokeTest(reference, captureView, captur
       Number(effectRow.querySelector("[data-effect]")?.dataset.effect));
     const descriptor = effectDescriptorsById.get("greer-lightspeed-project-authored");
     const note = document.querySelector("[data-greer-lightspeed-note]")?.textContent ?? "";
-    if (EFFECT_NAMES.length !== 160 || rows.length !== 160 ||
-        effectMemory.length !== 160 || ids.some((id, index) => id !== index) ||
+    if (EFFECT_NAMES.length !== 161 || rows.length !== 161 ||
+        effectMemory.length !== 161 || ids.some((id, index) => id !== index) ||
         !EFFECT_NAMES[effectIndex]?.startsWith("Lightspeed · project-authored") ||
         row?.dataset.category !== "drive" ||
         row?.dataset.effectDescriptor !== "greer-lightspeed-project-authored" ||
@@ -25591,6 +25606,144 @@ async function runGreerLightspeedBrowserSmokeTest(reference, captureView, captur
     });
     DEFAULT_PARAMETERS.greerLightspeed = previousParameters;
     updateGreerLightspeed();
+    document.querySelectorAll("[data-effect]").forEach((box, index) => {
+      box.checked = previousEffectState[index];
+      workletNode?.port.postMessage({ type: "enable", index, value: previousEffectState[index] });
+    });
+    effectCategoryFilter.value = previousCategory;
+    effectSearch.value = previousSearch;
+    updateEffectBrowser();
+    workletNode?.port.postMessage({ type: "reset" });
+    workletNode?.port.postMessage({ type: "capture-reset" });
+  }
+}
+
+async function runGruntBoostBrowserSmokeTest(reference, captureView, captureBuffer) {
+  const effectIndex = 160;
+  const descriptor = effectDescriptorsById.get("grunt-boost-project-authored");
+  const previousEffectState = enabledEffects();
+  const previousCategory = effectCategoryFilter.value;
+  const previousSearch = effectSearch.value;
+  const previousControl = gruntBoostControl.value;
+  const previousParameter = DEFAULT_PARAMETERS.gruntBoostDb;
+  try {
+    await processorReady;
+    if (!workletNode || !decodedAudio || !audioContext || !reference ||
+        decodedAudio.numberOfChannels !== 2 || reference.channels !== 2 ||
+        decodedAudio.sampleRate !== 48000) {
+      throw new Error("Grunt Boost smoke requires local stereo guitar DI at 48 kHz.");
+    }
+    const rows = [...effectsList.querySelectorAll(".effect-row")];
+    const row = document.querySelector(`[data-effect="${effectIndex}"]`)?.closest(".effect-row");
+    const ids = rows.map((effectRow) =>
+      Number(effectRow.querySelector("[data-effect]")?.dataset.effect));
+    if (EFFECT_NAMES.length !== 161 || rows.length !== 161 ||
+        effectMemory.length !== 161 || ids.some((id, index) => id !== index) ||
+        !EFFECT_NAMES[effectIndex]?.startsWith("Grunt Boost · project-authored") ||
+        row?.dataset.category !== "drive" ||
+        row?.dataset.effectDescriptor !== "grunt-boost-project-authored" ||
+        row.querySelector(".effect-number")?.textContent.trim() !== "161" ||
+        row.querySelector(".effect-category-tag")?.textContent.trim() !== "Drive & fuzz" ||
+        row.querySelector("[data-effect]")?.checked ||
+        row.querySelector("[data-effect]")?.defaultChecked ||
+        gruntBoostControl.min !== "0" || gruntBoostControl.max !== "20" ||
+        gruntBoostControl.step !== "0.1" || previousControl !== "0" ||
+        previousParameter !== 0 || effectMemory[effectIndex] !== 0 ||
+        descriptor?.categoryKey !== "drive" || descriptor?.fixedLatencyFrames !== 0 ||
+        descriptor?.processAllocates !== false || descriptor?.processUsesLocks !== false ||
+        !document.querySelector("[data-grunt-boost-note]")?.textContent.toLowerCase()
+          .includes("no fender dsp, parameter, or sound parity")) {
+      throw new Error("Grunt Boost category, safe defaults, descriptor, or processing contract is invalid.");
+    }
+    effectCategoryFilter.value = "drive";
+    effectSearch.value = "grunt boost";
+    updateEffectBrowser();
+    if (row.hidden) throw new Error("The Drive & fuzz picker cannot find Grunt Boost.");
+    await audioContext.resume();
+    stopSource(false);
+    let barrierSequence = 0;
+    const capture = async (enabled) => {
+      updateGruntBoost();
+      document.querySelectorAll("[data-effect]").forEach((box, index) => {
+        box.checked = index === 0 || (enabled && index === effectIndex);
+        workletNode.port.postMessage({ type: "enable", index, value: box.checked });
+      });
+      await waitForWorkletBarrier(
+        workletNode.port, `grunt-boost-config-${++barrierSequence}`,
+      );
+      const output = await captureLocalGuitarForNewEffect(
+        "Grunt Boost", reference, captureView, captureBuffer,
+      );
+      if (output.length !== reference.samples.length ||
+          output.some((sample) => !Number.isFinite(sample))) {
+        throw new Error("Grunt Boost Play capture has invalid length or non-finite audio.");
+      }
+      return output;
+    };
+    gruntBoostControl.value = "0";
+    updateGruntBoost();
+    const dry = await capture(false);
+    const neutral = await capture(true);
+    let neutralMaximumDifference = 0;
+    for (let index = 0; index < dry.length; index += 1) {
+      neutralMaximumDifference = Math.max(
+        neutralMaximumDifference, Math.abs(dry[index] - neutral[index]),
+      );
+    }
+    if (neutralMaximumDifference > 1e-7) {
+      throw new Error(`The 0 dB Grunt Boost default altered guitar audio (${neutralMaximumDifference}).`);
+    }
+    gruntBoostControl.value = "12";
+    updateGruntBoost();
+    const boosted = await capture(true);
+    let drySquares = 0;
+    let boostedSquares = 0;
+    let differenceSquares = 0;
+    for (let index = 0; index < dry.length; index += 1) {
+      drySquares += dry[index] * dry[index];
+      boostedSquares += boosted[index] * boosted[index];
+      const difference = boosted[index] - dry[index];
+      differenceSquares += difference * difference;
+    }
+    const dryRms = Math.sqrt(drySquares / Math.max(1, dry.length));
+    const boostedRms = Math.sqrt(boostedSquares / Math.max(1, boosted.length));
+    const differenceRms = Math.sqrt(differenceSquares / Math.max(1, dry.length));
+    const activeEffectStateBytes = await new Promise((resolve, reject) => {
+      const token = `grunt-boost-memory-${Date.now()}`;
+      const timeout = setTimeout(() => {
+        workletNode.port.removeEventListener("message", onMessage);
+        reject(new Error("Timed out reading active Grunt Boost memory."));
+      }, 5000);
+      const onMessage = (event) => {
+        if (event.data?.type !== "test-effect-memory-result" || event.data.token !== token) return;
+        clearTimeout(timeout);
+        workletNode.port.removeEventListener("message", onMessage);
+        resolve(Number(event.data.bytes));
+      };
+      workletNode.port.addEventListener("message", onMessage);
+      workletNode.port.postMessage({ type: "test-effect-memory", token, index: effectIndex });
+    });
+    if (dryRms <= 1e-6 || boostedRms <= dryRms || differenceRms <= 1e-6 ||
+        activeEffectStateBytes <= 0 ||
+        activeEffectStateBytes > descriptor.nativeStateBytes ||
+        DEFAULT_PARAMETERS.gruntBoostDb !== 12) {
+      throw new Error(`Grunt Boost Play, 12 dB change, or memory failed (dry=${dryRms}, boosted=${boostedRms}, difference=${differenceRms}, memory=${activeEffectStateBytes}).`);
+    }
+    return {
+      effectIndex,
+      category: "Drive & fuzz",
+      defaultGainDb: 0,
+      testGainDb: 12,
+      fixedLatencyFrames: descriptor.fixedLatencyFrames,
+      activeEffectStateBytes,
+      captureMetrics: { dryRms, boostedRms, differenceRms, neutralMaximumDifference },
+      FenderDspOrSoundParity: false,
+    };
+  } finally {
+    stopSource(false);
+    gruntBoostControl.value = previousControl;
+    DEFAULT_PARAMETERS.gruntBoostDb = previousParameter;
+    updateGruntBoost();
     document.querySelectorAll("[data-effect]").forEach((box, index) => {
       box.checked = previousEffectState[index];
       workletNode?.port.postMessage({ type: "enable", index, value: previousEffectState[index] });
@@ -25973,8 +26126,8 @@ async function runToneMasterTubeBiasTremoloBrowserSmokeTest(reference, captureVi
     const checkbox = row?.querySelector("[data-effect]");
     const ids = rows.map((effectRow) =>
       Number(effectRow.querySelector("[data-effect]")?.dataset.effect));
-    if (EFFECT_NAMES.length !== 160 || rows.length !== 160 ||
-        effectMemory.length !== 160 || ids.some((id, index) => id !== index) ||
+    if (EFFECT_NAMES.length !== 161 || rows.length !== 161 ||
+        effectMemory.length !== 161 || ids.some((id, index) => id !== index) ||
         !EFFECT_NAMES[effectIndex]?.startsWith("Tube Bias Tremolo") ||
         row?.dataset.category !== "modulation" ||
         row.querySelector(".effect-number")?.textContent.trim() !== "155" ||
@@ -26189,8 +26342,8 @@ async function runSpectralReverbBrowserSmokeTest(reference, captureView, capture
     const checkbox = row?.querySelector("[data-effect]");
     const ids = rows.map((effectRow) =>
       Number(effectRow.querySelector("[data-effect]")?.dataset.effect));
-    if (EFFECT_NAMES.length !== 160 || rows.length !== 160 ||
-        effectMemory.length !== 160 || ids.some((id, index) => id !== index) ||
+    if (EFFECT_NAMES.length !== 161 || rows.length !== 161 ||
+        effectMemory.length !== 161 || ids.some((id, index) => id !== index) ||
         !EFFECT_NAMES[effectIndex]?.startsWith("Spectral Reverb · project-authored") ||
         row?.dataset.category !== "reverb" ||
         row.querySelector(".effect-number")?.textContent.trim() !== "156" ||
@@ -26373,8 +26526,8 @@ async function runChamberReverbBrowserSmokeTest(reference, captureView, captureB
     const checkbox = row?.querySelector("[data-effect]");
     const ids = rows.map((effectRow) =>
       Number(effectRow.querySelector("[data-effect]")?.dataset.effect));
-    if (EFFECT_NAMES.length !== 160 || rows.length !== 160 ||
-        effectMemory.length !== 160 || ids.some((id, index) => id !== index) ||
+    if (EFFECT_NAMES.length !== 161 || rows.length !== 161 ||
+        effectMemory.length !== 161 || ids.some((id, index) => id !== index) ||
         !EFFECT_NAMES[effectIndex]?.startsWith("Chamber Reverb · project-authored") ||
         row?.dataset.category !== "reverb" ||
         row.querySelector(".effect-number")?.textContent.trim() !== "157" ||
@@ -32530,7 +32683,7 @@ async function runFastHardGateBrowserSmokeTest(reference, captureView, captureBu
       floorMaximum: fastHardGateFloor.max,
       sidechainSource: previousSidechainSource,
     };
-    if (EFFECT_NAMES.length !== 160 || rows.length !== 160 ||
+    if (EFFECT_NAMES.length !== 161 || rows.length !== 161 ||
         effectMemory.length !== EFFECT_NAMES.length || ids.some((id, index) => id !== index) ||
         !row || row.dataset.category !== "dynamics" ||
         row.querySelector(".effect-category-tag")?.textContent.trim() !== "Dynamics" ||
@@ -43628,10 +43781,10 @@ async function runBrowserSelfTest() {
     effectCategoryFilter.dispatchEvent(new Event("change", { bubbles: true }));
     const driveIds = effectRows.filter((row) => !row.hidden)
       .map((row) => Number(row.querySelector("[data-effect]").dataset.effect));
-      if (driveIds.join(",") !== "9,10,11,12,13,14,46,70,73,80,82,85,88,89,130,142,151,157" ||
-          effectCount.value !== `18 of ${effectRows.length}` ||
+      if (driveIds.join(",") !== "9,10,11,12,13,14,46,70,73,80,82,85,88,89,130,142,151,157,160" ||
+          effectCount.value !== `19 of ${effectRows.length}` ||
         JSON.stringify(enabledEffects()) !== JSON.stringify(initialEffectState)) {
-      throw new Error("The Drive & fuzz filter must include the distortion, boost, fuzz, crusher, and three-stage processors while preserving the current chain state.");
+      throw new Error("The Drive & fuzz filter must include the Grunt Boost, distortion, fuzz, crusher, and three-stage processors while preserving the current chain state.");
     }
     const originalMercatorParameters = [...DEFAULT_PARAMETERS.mercatorDistortion];
     mercatorDistortionControls[0].value = "0.62";
@@ -44497,6 +44650,8 @@ async function runBrowserSelfTest() {
     parityEnabled[158] = false;
     // Adaptive Mains Hum Reducer has focused local Play/WASM coverage, not an offline CLI stage.
     parityEnabled[159] = false;
+    // Grunt Boost has focused local Play/WASM coverage, not an offline CLI stage.
+    parityEnabled[160] = false;
     const activeProcessorIndices = parityEnabled
         .map((enabled, index) => enabled && index > 0 && index !== 94 && index !== 95
         ? index : -1)
@@ -45499,6 +45654,23 @@ async function runBrowserSelfTest() {
           greerLightspeed: smoke,
         });
         document.title = "PASS · Lightspeed browser test";
+        return;
+      }
+      if (new URLSearchParams(location.search).get("selftest") === "grunt-boost") {
+        testResult.textContent = "Playing local guitar DI through project-authored Grunt Boost…";
+        const smoke = await runGruntBoostBrowserSmokeTest(
+          reference, captureView, captureBuffer,
+        );
+        testResult.dataset.status = "passed";
+        testResult.textContent = JSON.stringify({
+          result: "passed",
+          browser: navigator.userAgent,
+          sampleRate: audioContext.sampleRate,
+          channels: reference.channels,
+          frames: reference.frames,
+          gruntBoost: smoke,
+        });
+        document.title = "PASS · Grunt Boost browser test";
         return;
       }
       if (new URLSearchParams(location.search).get("selftest") === "twelve-string-doubler") {

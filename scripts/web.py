@@ -294,6 +294,7 @@ def build_web() -> None:
         "_tf_chain_set_rock_box_boost",
         "_tf_chain_set_mice_distortion",
         "_tf_chain_set_greer_lightspeed",
+        "_tf_chain_set_grunt_boost",
         "_tf_chain_set_stereo_crossover",
         "_tf_chain_set_convolution_reverb",
         "_tf_chain_load_convolution_reverb_ir",
@@ -490,6 +491,7 @@ def build_web() -> None:
         str(ROOT / "src" / "effects" / "rock_box_boost.cpp"),
         str(ROOT / "src" / "effects" / "mice_distortion.cpp"),
         str(ROOT / "src" / "effects" / "greer_lightspeed.cpp"),
+        str(ROOT / "src" / "effects" / "grunt_boost.cpp"),
         str(ROOT / "src" / "effects" / "twelve_string_doubler.cpp"),
         str(ROOT / "src" / "effects" / "audio_driven_synth.cpp"),
         str(ROOT / "src" / "effects" / "tone_master_tube_bias_tremolo.cpp"),
@@ -1077,6 +1079,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                   xr1_wow_flutter_only: bool = False,
                   mice_distortion_only: bool = False,
                   greer_lightspeed_only: bool = False,
+                  grunt_boost_only: bool = False,
                   twelve_string_doubler_only: bool = False,
                   cabinet_ir_filters_only: bool = False,
                   muff_fuzz_only: bool = False,
@@ -1196,6 +1199,10 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             raise SystemExit(
                 "Focused Twelve-String Doubler browser test requires the local prerecorded guitar DI fixture."
             )
+        if grunt_boost_only and prerecorded_guitar_source is None:
+            raise SystemExit(
+                "Focused Grunt Boost browser test requires the local prerecorded guitar DI fixture."
+            )
         if audio_driven_synth_only and prerecorded_guitar_source is None:
             raise SystemExit(
                 "Focused Audio-Driven Synth browser test requires the local prerecorded guitar DI fixture."
@@ -1274,6 +1281,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                       or xr1_wow_flutter_only
                       or mice_distortion_only
                       or greer_lightspeed_only
+                      or grunt_boost_only
                       or twelve_string_doubler_only
                       or audio_driven_synth_only
                       or tone_master_tube_bias_tremolo_only
@@ -1893,6 +1901,8 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             url = base_url + "/web/index.html?selftest=mice-distortion"
         elif greer_lightspeed_only:
             url = base_url + "/web/index.html?selftest=greer-lightspeed"
+        elif grunt_boost_only:
+            url = base_url + "/web/index.html?selftest=grunt-boost"
         elif twelve_string_doubler_only:
             url = base_url + "/web/index.html?selftest=twelve-string-doubler"
         elif convolution_ir_multichannel_only:
@@ -2414,6 +2424,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                 or project_shimmer_verb_only or xr1_wow_flutter_only
                 or mice_distortion_only
                 or greer_lightspeed_only
+                or grunt_boost_only
                 or twelve_string_doubler_only
                 or audio_driven_synth_only
                 or tone_master_tube_bias_tremolo_only
@@ -2487,6 +2498,9 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             print(json.dumps(report, indent=2))
         elif greer_lightspeed_only:
             print("Focused project-authored Lightspeed browser/WASM local-guitar Play, control, and memory smoke passed (no Greer/Fender DSP or sound parity claim).")
+            print(json.dumps(report, indent=2))
+        elif grunt_boost_only:
+            print("Focused project-authored Grunt Boost browser/WASM local-guitar Play, neutral-default, control, and memory smoke passed (no Fender DSP or sound parity claim).")
             print(json.dumps(report, indent=2))
         elif twelve_string_doubler_only:
             print("Focused project-authored Twelve-String Doubler browser/WASM local-guitar Play, control, and memory smoke passed (no Line 6 DSP/sound parity claim).")
@@ -2775,6 +2789,7 @@ def main() -> None:
         "test-xr1-wow-flutter",
         "test-mice-distortion",
         "test-greer-lightspeed",
+        "test-grunt-boost",
         "test-twelve-string-doubler",
         "test-audio-driven-synth",
         "test-mono-guitar-synth-arpeggiator",
@@ -2874,6 +2889,8 @@ def main() -> None:
         browser_test(mice_distortion_only=True)
     elif action == "test-greer-lightspeed":
         browser_test(greer_lightspeed_only=True)
+    elif action == "test-grunt-boost":
+        browser_test(grunt_boost_only=True)
     elif action == "test-twelve-string-doubler":
         browser_test(twelve_string_doubler_only=True)
     elif action == "test-audio-driven-synth":

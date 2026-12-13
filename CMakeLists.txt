@@ -20,6 +20,7 @@ add_library(tabletfx_core
     src/parallel_mixer.cpp
     src/tuner.cpp
     src/effects/clean_boost.cpp
+    src/effects/grunt_boost.cpp
     src/effects/chorus.cpp
     src/effects/tone_master_pro_3d_chorus.cpp
     src/effects/fractal_surround_delay.cpp
@@ -176,9 +177,67 @@ else()
     target_compile_options(tabletfx_core PRIVATE -Wall -Wextra -Wpedantic -Wconversion -Wshadow)
 endif()
 
-# Keep the generated Goose kernel out of the shipping core until its measured
-# callback cost justifies adopting it; tests and the language benchmark compare
-# it with the production C++ implementation.
+# Goose is an optional benchmark reference for the production C++ Grunt Boost
+# implementation. Its checked-in generated C allows that benchmark to build
+# offline; no Goose runtime is linked into core, WASM, or Windows products.
+set(TABLETFX_GRUNT_BOOST_GOOSE_SOURCE
+    "${CMAKE_CURRENT_SOURCE_DIR}/dsp/grunt_boost.goose")
+set(TABLETFX_GRUNT_BOOST_GOOSE_C
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/effects/generated/grunt_boost_goose.c")
+set(TABLETFX_GRUNT_BOOST_GOOSE_H
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/effects/generated/grunt_boost_goose.h")
+set(TABLETFX_GOOSE_COMPILER "" CACHE FILEPATH
+    "Optional Goose compiler used to regenerate Grunt Boost's checked-in C kernel")
+if(NOT TABLETFX_GOOSE_COMPILER)
+    find_program(TABLETFX_DISCOVERED_GOOSE_COMPILER NAMES goose
+        HINTS
+            "$ENV{HOME}/.local/bin"
+            "$ENV{HOME}/go/bin")
+    if(TABLETFX_DISCOVERED_GOOSE_COMPILER)
+        set(TABLETFX_GOOSE_COMPILER "${TABLETFX_DISCOVERED_GOOSE_COMPILER}")
+    endif()
+endif()
+if(TABLETFX_GOOSE_COMPILER)
+    add_custom_command(
+        OUTPUT "${TABLETFX_GRUNT_BOOST_GOOSE_C}"
+               "${TABLETFX_GRUNT_BOOST_GOOSE_H}"
+        COMMAND "${TABLETFX_GOOSE_COMPILER}" --offline --standalone
+                --header "${TABLETFX_GRUNT_BOOST_GOOSE_H}"
+                -o "${TABLETFX_GRUNT_BOOST_GOOSE_C}"
+                "dsp/grunt_boost.goose"
+        DEPENDS "${TABLETFX_GRUNT_BOOST_GOOSE_SOURCE}"
+        COMMENT "Generating the Grunt Boost Goose C kernel"
+        WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+        VERBATIM)
+    set_source_files_properties("${TABLETFX_GRUNT_BOOST_GOOSE_C}"
+        PROPERTIES GENERATED TRUE)
+elseif(NOT EXISTS "${TABLETFX_GRUNT_BOOST_GOOSE_C}" OR
+       NOT EXISTS "${TABLETFX_GRUNT_BOOST_GOOSE_H}")
+    message(FATAL_ERROR
+        "Grunt Boost generated Goose C files are missing and no Goose compiler was found")
+endif()
+add_library(tabletfx_grunt_boost_goose_kernel EXCLUDE_FROM_ALL STATIC
+    "${TABLETFX_GRUNT_BOOST_GOOSE_C}")
+target_include_directories(tabletfx_grunt_boost_goose_kernel
+    PUBLIC src/effects/generated)
+target_compile_definitions(tabletfx_grunt_boost_goose_kernel PRIVATE
+    goose_init=tfx_grunt_boost_goose_init
+    goose_exit=tfx_grunt_boost_goose_exit)
+if(TABLETFX_GOOSE_COMPILER)
+    add_custom_target(tabletfx_grunt_boost_goose_codegen DEPENDS
+        "${TABLETFX_GRUNT_BOOST_GOOSE_C}"
+        "${TABLETFX_GRUNT_BOOST_GOOSE_H}")
+    add_dependencies(tabletfx_grunt_boost_goose_kernel
+        tabletfx_grunt_boost_goose_codegen)
+endif()
+if(MSVC)
+    target_compile_options(tabletfx_grunt_boost_goose_kernel PRIVATE /W0)
+else()
+    target_compile_options(tabletfx_grunt_boost_goose_kernel PRIVATE -w)
+endif()
+# Keep the separate Greer Lightspeed Goose comparison kernel out of the core;
+# Greer's production processor is C++, and its tests/benchmark compare the
+# experimental generated kernel against that implementation.
 add_library(tabletfx_greer_lightspeed_goose_reference STATIC
     src/effects/generated/greer_lightspeed_goose.c)
 target_include_directories(tabletfx_greer_lightspeed_goose_reference
@@ -195,6 +254,14 @@ endif()
 add_executable(tabletfx_greer_lightspeed_bench apps/greer_lightspeed_bench.cpp)
 target_link_libraries(tabletfx_greer_lightspeed_bench
     PRIVATE tabletfx_core tabletfx_greer_lightspeed_goose_reference)
+
+add_executable(tabletfx_grunt_boost_bench EXCLUDE_FROM_ALL
+    apps/grunt_boost_bench.cpp)
+target_link_libraries(tabletfx_grunt_boost_bench
+    PRIVATE tabletfx_core tabletfx_grunt_boost_goose_kernel)
+target_compile_definitions(tabletfx_grunt_boost_bench PRIVATE
+    goose_init=tfx_grunt_boost_goose_init
+    goose_exit=tfx_grunt_boost_goose_exit)
 
 add_executable(tabletfx_fractal_global_mix_delay_bench
     apps/fractal_global_mix_delay_bench.cpp)
@@ -617,6 +684,10 @@ add_test(NAME tabletfx_prime_global_eq_tests COMMAND tabletfx_prime_global_eq_te
     add_executable(tabletfx_clean_boost_tests tests/test_clean_boost.cpp)
     target_link_libraries(tabletfx_clean_boost_tests PRIVATE tabletfx_core)
     add_test(NAME tabletfx_clean_boost_tests COMMAND tabletfx_clean_boost_tests)
+
+    add_executable(tabletfx_grunt_boost_tests tests/test_grunt_boost.cpp)
+    target_link_libraries(tabletfx_grunt_boost_tests PRIVATE tabletfx_core)
+    add_test(NAME tabletfx_grunt_boost_tests COMMAND tabletfx_grunt_boost_tests)
 
     add_executable(tabletfx_chorus_tests tests/test_chorus.cpp)
     target_link_libraries(tabletfx_chorus_tests PRIVATE tabletfx_core)
@@ -1220,6 +1291,8 @@ add_test(NAME tabletfx_sweep_delay_goose_parity_tests
 
     add_test(NAME tabletfx_wasapi_live_effect_processor_tests
         COMMAND tabletfx_wasapi_live_processor_tests)
+    add_test(NAME tabletfx_wasapi_grunt_boost_tests
+        COMMAND tabletfx_wasapi_live_processor_tests --grunt-boost-only)
     add_test(NAME tabletfx_wasapi_block_mix_tests
         COMMAND tabletfx_wasapi_live_processor_tests --block-mix-only)
     add_test(NAME tabletfx_wasapi_poly_pitch_shifter_tests

@@ -81,6 +81,7 @@ EFFECTS.push("chamber-reverb");
 EFFECTS.push("greer-lightspeed");
 EFFECTS.push("gate-expander");
 EFFECTS.push("adaptive-noise-reducer");
+EFFECTS.push("grunt-boost");
 const EFFECT_PIPELINE_EFFECT_COUNT = 96;
 const FIRST_EXTRA_EFFECT_INDEX = 96;
 const OUTPUT_LEVEL_INDEX = 94;
@@ -696,6 +697,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       );
       const adaptiveNoiseReducer = parameters.adaptiveNoiseReducer || [0, 75, -36, 250];
       module._tf_chain_set_adaptive_noise_reducer(this.chain, ...adaptiveNoiseReducer);
+      module._tf_chain_set_grunt_boost(
+        this.chain, Number(parameters.gruntBoostDb ?? 0),
+      );
       const plexVerb = parameters.plexVerb || [0.5, 3, 25, 0];
       module._tf_chain_set_plex_verb(this.chain, ...plexVerb);
        const shimmerVerb = parameters.shimmerVerb || [1, 3, 3, 0, 0, 0, 0];
@@ -1345,6 +1349,13 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       this.chain, Number(values[0]), Number(values[1]),
       Number(values[2]), Number(values[3]),
     );
+  }
+
+  configureGruntBoost(value) {
+    if (!this.module || !this.chain || !Number.isFinite(Number(value))) {
+      return;
+    }
+    this.module._tf_chain_set_grunt_boost(this.chain, Number(value));
   }
 
   configureTwelveStringDoubler(values) {
@@ -3237,6 +3248,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       this.module._tf_chain_set_chamber_reverb(this.chain, ...message.value);
     } else if (message.type === "greer-lightspeed" && this.ready) {
       this.configureGreerLightspeed(message.value);
+    } else if (message.type === "grunt-boost" && this.ready) {
+      this.configureGruntBoost(message.value);
     } else if (message.type === "stereo-crossover" && this.ready) {
       this.configureStereoCrossover(message.value);
     } else if (message.type === "convolution-reverb" && this.ready) {

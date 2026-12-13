@@ -107,6 +107,7 @@
 #include "tabletfx/effects/octave_fuzz.hpp"
 #include "tabletfx/effects/rock_box_dist.hpp"
 #include "tabletfx/effects/greer_lightspeed.hpp"
+#include "tabletfx/effects/grunt_boost.hpp"
 #include "tabletfx/effects/mice_distortion.hpp"
 #include "tabletfx/effects/twelve_string_doubler.hpp"
 #include "tabletfx/effects/audio_driven_synth.hpp"
@@ -535,7 +536,7 @@ public:
     }
 
     [[nodiscard]] std::size_t effect_count() const noexcept {
-        return effects_.size() + 66; // Optional IDs through 159 are exposed here.
+        return effects_.size() + 67; // Optional IDs through 160 are exposed here.
     }
 
     bool acoustic_simulator_enabled_ = false;
@@ -1181,6 +1182,24 @@ public:
             if (!enabled && adaptive_noise_reducer_) {
                 adaptive_noise_reducer_->reset();
                 adaptive_noise_reducer_.reset();
+            }
+            return true;
+        }
+        if (index == 160U) {
+            if (enabled && !grunt_boost_) {
+                try {
+                    grunt_boost_ = std::make_unique<tabletfx::GruntBoost>(
+                        static_cast<float>(sample_rate_),
+                        grunt_boost_parameters_);
+                } catch (...) {
+                    grunt_boost_enabled_ = false;
+                    return false;
+                }
+            }
+            grunt_boost_enabled_ = enabled;
+            if (!enabled && grunt_boost_) {
+                grunt_boost_->reset();
+                grunt_boost_.reset();
             }
             return true;
         }
@@ -1966,6 +1985,13 @@ public:
             }
             return;
         }
+        if (index == 160U) {
+            if (grunt_boost_enabled_ && grunt_boost_) {
+                grunt_boost_->process(
+                    std::span<float>(output_.data(), samples), channels_);
+            }
+            return;
+        }
         if (index >= effects_.size()) {
             return;
         }
@@ -2145,6 +2171,7 @@ public:
         if (greer_lightspeed_) greer_lightspeed_->reset();
         if (gate_expander_) gate_expander_->reset();
         if (adaptive_noise_reducer_) adaptive_noise_reducer_->reset();
+        if (grunt_boost_) grunt_boost_->reset();
         if (reverse_reverb_) reverse_reverb_->reset();
         if (barber_pole_phaser_) barber_pole_phaser_->reset();
         studio_pan_delay_->reset();
@@ -5259,6 +5286,14 @@ public:
         }
     }
 
+    void configure_grunt_boost(float gain_db) noexcept {
+        grunt_boost_parameters_.gain_db = gain_db;
+        if (grunt_boost_) {
+            grunt_boost_->set_parameters(grunt_boost_parameters_);
+            grunt_boost_parameters_ = grunt_boost_->parameters();
+        }
+    }
+
     void configure_twelve_string_doubler(float wet_level, float delay_ms,
                                          float detune_depth_ms,
                                          float rate_hz) noexcept {
@@ -6742,6 +6777,7 @@ public:
         if (spectral_reverb_) bytes += spectral_reverb_->memory_bytes();
         if (chamber_reverb_) bytes += chamber_reverb_->memory_bytes();
         if (greer_lightspeed_) bytes += greer_lightspeed_->memory_bytes();
+        if (grunt_boost_) bytes += grunt_boost_->memory_bytes();
         if (gate_expander_) bytes += gate_expander_->memory_bytes();
         if (adaptive_noise_reducer_) {
             bytes += adaptive_noise_reducer_->memory_bytes();
@@ -7169,6 +7205,12 @@ public:
                        ? std::numeric_limits<std::uint32_t>::max()
                        : static_cast<std::uint32_t>(bytes);
         }
+        if (index == 160U && grunt_boost_) {
+            const std::size_t bytes = grunt_boost_->memory_bytes();
+            return bytes > std::numeric_limits<std::uint32_t>::max()
+                       ? std::numeric_limits<std::uint32_t>::max()
+                       : static_cast<std::uint32_t>(bytes);
+        }
         if (index >= effects_.size()) {
             return 0;
         }
@@ -7260,6 +7302,7 @@ private:
         case 158U: return gate_expander_ != nullptr && gate_expander_enabled_;
         case 159U: return adaptive_noise_reducer_ != nullptr &&
                           adaptive_noise_reducer_enabled_;
+        case 160U: return grunt_boost_ != nullptr && grunt_boost_enabled_;
         default: return false;
         }
     }
@@ -7649,7 +7692,7 @@ private:
     std::vector<float> work_;
     std::vector<float> output_;
     std::vector<float> compressor_external_detector_;
-    std::array<std::uint8_t, 160U> block_mix_percentages_{};
+    std::array<std::uint8_t, 161U> block_mix_percentages_{};
     std::unique_ptr<tabletfx::StereoFilter> stereo_filter_;
     std::unique_ptr<tabletfx::StepTremolo> step_tremolo_;
     std::unique_ptr<tabletfx::DeluxeLooper> deluxe_looper_;
@@ -7778,6 +7821,9 @@ private:
     std::unique_ptr<tabletfx::GreerLightspeed> greer_lightspeed_;
     tabletfx::GreerLightspeedParameters greer_lightspeed_parameters_{};
     bool greer_lightspeed_enabled_ = false;
+    std::unique_ptr<tabletfx::GruntBoost> grunt_boost_;
+    tabletfx::GruntBoostParameters grunt_boost_parameters_{};
+    bool grunt_boost_enabled_ = false;
     std::unique_ptr<tabletfx::GateExpander> gate_expander_;
     tabletfx::GateExpanderParameters gate_expander_parameters_{};
     bool gate_expander_enabled_ = false;
@@ -9457,6 +9503,13 @@ TABLETFX_WASM_EXPORT void tf_chain_set_greer_lightspeed(
     if (opaque != nullptr) {
         as_chain(opaque)->configure_greer_lightspeed(
             drive, freq, loudness_db, smoothing_ms);
+    }
+}
+
+TABLETFX_WASM_EXPORT void tf_chain_set_grunt_boost(
+    void* opaque, float gain_db) noexcept {
+    if (opaque != nullptr) {
+        as_chain(opaque)->configure_grunt_boost(gain_db);
     }
 }
 

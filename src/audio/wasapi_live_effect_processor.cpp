@@ -35,6 +35,10 @@ bool parse_wasapi_live_effect_id(std::string_view text,
         effect = WasapiLiveEffectId::clean_boost;
         return true;
     }
+    if (text == "grunt-boost-project-authored") {
+        effect = WasapiLiveEffectId::grunt_boost_project_authored;
+        return true;
+    }
     if (text == "peak-limiter") {
         effect = WasapiLiveEffectId::peak_limiter;
         return true;
@@ -230,6 +234,8 @@ std::string_view wasapi_live_effect_id(WasapiLiveEffectId effect) noexcept {
     switch (effect) {
     case WasapiLiveEffectId::clean_boost:
         return "clean-boost";
+    case WasapiLiveEffectId::grunt_boost_project_authored:
+        return "grunt-boost-project-authored";
     case WasapiLiveEffectId::peak_limiter:
         return "peak-limiter";
     case WasapiLiveEffectId::pedal_compressor:
@@ -475,6 +481,19 @@ bool WasapiLiveEffectProcessor::configure_block_mix_percent(
         return false;
     }
     block_mix_percent_ = static_cast<std::uint8_t>(wet_percent);
+    return true;
+}
+
+bool WasapiLiveEffectProcessor::configure_grunt_boost(
+    const GruntBoostParameters& parameters) noexcept {
+    if (!supported_ ||
+        selected_effect_ != WasapiLiveEffectId::grunt_boost_project_authored ||
+        ready_.load(std::memory_order_acquire) ||
+        !std::isfinite(parameters.gain_db) || parameters.gain_db < 0.0F ||
+        parameters.gain_db > 20.0F) {
+        return false;
+    }
+    grunt_boost_parameters_ = parameters;
     return true;
 }
 
@@ -1256,6 +1275,7 @@ bool WasapiLiveEffectProcessor::configure_runtime(
     std::unique_ptr<XR1GlobalEQ> prepared_output_eq;
     std::unique_ptr<effects::MonoGuitarSynth> prepared_mono_guitar_synth;
     std::unique_ptr<GuitarGraphicEQ> prepared_guitar_graphic_eq;
+    std::unique_ptr<GruntBoost> prepared_grunt_boost;
     std::unique_ptr<GreerLightspeed> prepared_greer_lightspeed;
     std::unique_ptr<FractalChromaticPitch> prepared_fractal_chromatic_pitch;
     std::unique_ptr<PolyPitchShifter> prepared_poly_pitch_shifter;
@@ -1322,6 +1342,11 @@ bool WasapiLiveEffectProcessor::configure_runtime(
         if (selected_effect_ == WasapiLiveEffectId::greer_lightspeed) {
             prepared_greer_lightspeed = std::make_unique<GreerLightspeed>(
                 sample_rate, greer_lightspeed_config_);
+        }
+        if (selected_effect_ ==
+            WasapiLiveEffectId::grunt_boost_project_authored) {
+            prepared_grunt_boost = std::make_unique<GruntBoost>(
+                sample_rate, grunt_boost_parameters_);
         }
         if (selected_effect_ == WasapiLiveEffectId::fractal_chromatic_pitch) {
             prepared_fractal_chromatic_pitch =
@@ -1546,6 +1571,10 @@ bool WasapiLiveEffectProcessor::configure_runtime(
         !chain_.add(*prepared_greer_lightspeed, true)) {
         return false;
     }
+    if (prepared_grunt_boost &&
+        !chain_.add(*prepared_grunt_boost, true)) {
+        return false;
+    }
     if (prepared_fractal_chromatic_pitch &&
         !chain_.add(*prepared_fractal_chromatic_pitch, true)) {
         return false;
@@ -1690,6 +1719,7 @@ bool WasapiLiveEffectProcessor::configure_runtime(
     peak_limiter_.configure(sample_rate, kLimiterCeilingDb,
                             kLimiterReleaseMs);
     global_output_eq_ = std::move(prepared_output_eq);
+    grunt_boost_ = std::move(prepared_grunt_boost);
     mono_guitar_synth_ = std::move(prepared_mono_guitar_synth);
     guitar_graphic_eq_ = std::move(prepared_guitar_graphic_eq);
     greer_lightspeed_ = std::move(prepared_greer_lightspeed);

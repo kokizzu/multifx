@@ -3,6 +3,7 @@
 #include "tabletfx/effects/adaptive_noise_reducer.hpp"
 #include "tabletfx/effects/audio_driven_synth.hpp"
 #include "tabletfx/effects/greer_lightspeed.hpp"
+#include "tabletfx/effects/grunt_boost.hpp"
 #include "tabletfx/effects/mice_distortion.hpp"
 #include "tabletfx/effects/rock_box_boost.hpp"
 #include "tabletfx/effects/rock_box_dist.hpp"
@@ -157,6 +158,7 @@ int main() {
         &tabletfx::kAdaptiveNoiseReducerDescriptor,
         &tabletfx::kAudioDrivenSynthDescriptor,
         &tabletfx::kGreerLightspeedDescriptor,
+        &tabletfx::kGruntBoostDescriptor,
         &tabletfx::kMiceDistortionDescriptor,
         &tabletfx::kRockBoxBoostDescriptor,
         &tabletfx::kRockBoxDistortionDescriptor,

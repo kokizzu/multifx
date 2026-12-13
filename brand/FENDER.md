@@ -226,6 +226,22 @@ Sources: [Tone Master Pro firmware history](https://support.fender.com/hc/en-us/
 (v1.8.85 rebrand; current listed v1.8.87) · [Greer Lightspeed Owner's Manual](https://cdn.shopify.com/s/files/1/0267/1537/files/LIGHTSPEED-MANUAL-mid.pdf?v=1767410264)
 (©2026, p. 4) · [Greer Lightspeed product page](https://www.greeramps.com/products/lightspeed).
 
+### Grunt Boost — Tone Master Pro (2026-12-14 source check)
+
+Fender's release notes list Grunt Boost as a new Stompbox effect in Tone Master
+Pro firmware v1.8.45 (2026-06-03). Its current firmware page lists v1.8.87
+(2026-11-23); that later release does not call out a Grunt change. Fender's
+update article describes Grunt as a single-knob high-gain boost that tightens
+the low end and provides up to +20 dB. Neither source specifies the knob's
+printed name, taper, default, low-end filter curve/cutoff, circuit or digital
+algorithm, DSP use, latency, or channel behavior. The v1.8.45 introduction is
+not evidence of the firmware installed on any unit.
+
+Sources: [Tone Master Pro update article](https://www.fender.com/articles/instruments/the-latest-tone-master-pro-update-is-here)
+(single-knob, low-end tightening, up to +20 dB) · [Tone Master Pro firmware
+history](https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates)
+(v1.8.45 effect listing; current listed v1.8.87 dated 2026-11-23).
+
 ### EQ-5 Parametric band bypass controls (EQ-5, 2026-12-09)
 
 The exact-model Tone Master Pro Model Guide H, printed p. 120, lists a per-band

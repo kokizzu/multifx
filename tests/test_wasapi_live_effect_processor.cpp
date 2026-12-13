@@ -10409,7 +10409,137 @@ bool test_poly_pitch_shifter_wasapi_route_and_performance() {
                   "Poly Pitch Shifter meets the measured 128-frame callback budget without allocation");
 }
 
+bool test_grunt_boost_wasapi_effect_id() {
+    using tabletfx::audio::WasapiLiveEffectId;
+    using tabletfx::audio::parse_wasapi_live_effect_id;
+    using tabletfx::audio::wasapi_live_effect_id;
+
+    WasapiLiveEffectId selected = WasapiLiveEffectId::clean_boost;
+    return expect(
+        parse_wasapi_live_effect_id("grunt-boost-project-authored", selected) &&
+            wasapi_live_effect_id(selected) == "grunt-boost-project-authored",
+        "stable Windows Grunt Boost effect ID");
+}
+
+bool test_grunt_boost_wasapi_options_and_route() {
+    using tabletfx::GruntBoostParameters;
+    using tabletfx::audio::WasapiLiveEffectId;
+    using tabletfx::audio::WasapiLiveEffectProcessor;
+    using tabletfx::audio::WasapiLiveHostOptions;
+    using tabletfx::audio::WasapiRuntimeInfo;
+    using tabletfx::audio::parse_wasapi_live_host_options;
+
+    constexpr std::array<std::string_view, 2U> defaults{
+        "--effect", "grunt-boost-project-authored"};
+    constexpr std::array<std::string_view, 4U> minimum{
+        "--effect", "grunt-boost-project-authored", "--grunt-boost-db", "0"};
+    constexpr std::array<std::string_view, 4U> maximum{
+        "--effect", "grunt-boost-project-authored", "--grunt-boost-db", "20"};
+    constexpr std::array<std::string_view, 4U> below_minimum{
+        "--effect", "grunt-boost-project-authored", "--grunt-boost-db", "-0.01"};
+    constexpr std::array<std::string_view, 4U> above_maximum{
+        "--effect", "grunt-boost-project-authored", "--grunt-boost-db", "20.01"};
+    constexpr std::array<std::string_view, 4U> non_finite{
+        "--effect", "grunt-boost-project-authored", "--grunt-boost-db", "nan"};
+    constexpr std::array<std::string_view, 4U> wrong_effect{
+        "--effect", "peak-limiter", "--grunt-boost-db", "6"};
+
+    WasapiLiveHostOptions options;
+    std::string error;
+    if (!expect(parse_wasapi_live_host_options(defaults, options, error) &&
+                    options.selected_effect ==
+                        WasapiLiveEffectId::grunt_boost_project_authored &&
+                    options.grunt_boost.gain_db == 0.0F,
+                "Windows Grunt Boost defaults to 0 dB")) {
+        return false;
+    }
+    if (!expect(parse_wasapi_live_host_options(minimum, options, error) &&
+                    options.grunt_boost.gain_db == 0.0F &&
+                    parse_wasapi_live_host_options(maximum, options, error) &&
+                    options.grunt_boost.gain_db == 20.0F,
+                "Windows Grunt Boost accepts its inclusive 0..20 dB bounds")) {
+        return false;
+    }
+    if (!expect(!parse_wasapi_live_host_options(below_minimum, options, error) &&
+                    !parse_wasapi_live_host_options(above_maximum, options, error) &&
+                    !parse_wasapi_live_host_options(non_finite, options, error) &&
+                    !parse_wasapi_live_host_options(wrong_effect, options, error),
+                "Windows Grunt Boost rejects out-of-range and mismatched options")) {
+        return false;
+    }
+
+    WasapiLiveEffectProcessor wrong_processor(WasapiLiveEffectId::peak_limiter);
+    GruntBoostParameters parameters{};
+    parameters.gain_db = 12.0F;
+    if (!expect(!wrong_processor.configure_grunt_boost(parameters),
+                "reject Grunt Boost configuration for another Windows effect")) {
+        return false;
+    }
+    WasapiLiveEffectProcessor invalid_processor(
+        WasapiLiveEffectId::grunt_boost_project_authored);
+    parameters.gain_db = 20.01F;
+    if (!expect(!invalid_processor.configure_grunt_boost(parameters),
+                "reject invalid Grunt Boost processor gain")) {
+        return false;
+    }
+
+    parameters.gain_db = 12.0F;
+    WasapiLiveEffectProcessor boosted(
+        WasapiLiveEffectId::grunt_boost_project_authored);
+    WasapiLiveEffectProcessor baseline(WasapiLiveEffectId::peak_limiter);
+    constexpr WasapiRuntimeInfo runtime{48000U, 128U, 2U, 2U};
+    if (!expect(boosted.supported() &&
+                    boosted.configure_grunt_boost(parameters) &&
+                    boosted.configure_runtime(runtime) &&
+                    baseline.configure_runtime(runtime),
+                "prepare the Grunt Boost Windows callback route")) {
+        return false;
+    }
+
+    std::array<float, 256U> input{};
+    std::array<float, 256U> boosted_output{};
+    std::array<float, 256U> baseline_output{};
+    double boosted_energy = 0.0;
+    double baseline_energy = 0.0;
+    allocation_count.store(0U, std::memory_order_relaxed);
+    const auto allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    for (std::size_t callback = 0U; callback < 48U; ++callback) {
+        for (std::size_t frame = 0U; frame < 128U; ++frame) {
+            const double absolute_frame =
+                static_cast<double>(callback * 128U + frame);
+            const float sample = static_cast<float>(0.05 * std::sin(
+                6.28318530717958647692 * 440.0 * absolute_frame /
+                static_cast<double>(runtime.sample_rate_hz)));
+            input[frame * 2U] = sample;
+            input[frame * 2U + 1U] = sample;
+        }
+        WasapiLiveEffectProcessor::process_callback(
+            &boosted, input.data(), 2U, boosted_output.data(), 2U, 128U);
+        WasapiLiveEffectProcessor::process_callback(
+            &baseline, input.data(), 2U, baseline_output.data(), 2U, 128U);
+        for (std::size_t sample = 0U; sample < boosted_output.size(); ++sample) {
+            boosted_energy += static_cast<double>(boosted_output[sample]) *
+                              static_cast<double>(boosted_output[sample]);
+            baseline_energy += static_cast<double>(baseline_output[sample]) *
+                               static_cast<double>(baseline_output[sample]);
+        }
+    }
+    const auto allocations_after =
+        allocation_count.load(std::memory_order_relaxed);
+    return expect(boosted_energy > baseline_energy * 3.0 &&
+                      allocations_before == allocations_after &&
+                      !boosted.callback_failed() && !baseline.callback_failed(),
+                  "Grunt Boost is audible with zero WASAPI callback allocations");
+}
+
 int main(int argc, char** argv) {
+    if (argc == 2 && std::string_view(argv[1]) == "--grunt-boost-only") {
+        return test_grunt_boost_wasapi_effect_id() &&
+                       test_grunt_boost_wasapi_options_and_route()
+                   ? 0
+                   : 1;
+    }
     if (argc == 2 &&
         std::string_view(argv[1]) == "--convolution-reverb-only") {
         if (!test_convolution_effect_id_parser()) return 1;
@@ -10432,6 +10562,9 @@ int main(int argc, char** argv) {
     using tabletfx::audio::WasapiRuntimeInfo;
     using tabletfx::audio::parse_wasapi_live_effect_id;
     using tabletfx::audio::parse_wasapi_live_host_options;
+
+    if (!test_grunt_boost_wasapi_effect_id() ||
+        !test_grunt_boost_wasapi_options_and_route()) return 1;
 
     if (argc == 2 && std::string_view(argv[1]) == "--phrase-looper-only") {
         if (!test_phrase_looper_windows_route()) return 1;

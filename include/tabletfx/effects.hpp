@@ -23,6 +23,7 @@
 #include "tabletfx/effects/optical_tremolo.hpp"
 #include "tabletfx/effects/rock_box_dist.hpp"
 #include "tabletfx/effects/greer_lightspeed.hpp"
+#include "tabletfx/effects/grunt_boost.hpp"
 #include "tabletfx/effects/mice_distortion.hpp"
 #include "tabletfx/effects/twelve_string_doubler.hpp"
 #include "tabletfx/effects/rock_box_boost.hpp"

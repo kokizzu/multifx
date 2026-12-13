@@ -836,6 +836,20 @@ web-smoke-greer-lightspeed:
 bench-greer-lightspeed:
 	$(PYTHON) scripts/run_cmake.py bench-greer-lightspeed
 
+.PHONY: test-grunt-boost web-test-grunt-boost web-smoke-grunt-boost bench-grunt-boost
+test-grunt-boost:
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_grunt_boost_tests --test-filter '^tabletfx_grunt_boost_tests$$' --verbose
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_wasapi_live_processor_tests --test-filter '^tabletfx_wasapi_grunt_boost_tests$$' --verbose
+
+web-test-grunt-boost: test-grunt-boost web-build
+	$(PYTHON) scripts/web.py test-grunt-boost
+
+web-smoke-grunt-boost:
+	$(PYTHON) scripts/web.py test-grunt-boost
+
+bench-grunt-boost:
+	$(PYTHON) scripts/run_cmake.py bench-grunt-boost
+
 .PHONY: test-twelve-string-doubler web-test-twelve-string-doubler web-smoke-twelve-string-doubler bench-twelve-string-doubler
 test-twelve-string-doubler:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_twelve_string_doubler_tests --test-filter '^tabletfx_twelve_string_doubler_tests$$' --verbose

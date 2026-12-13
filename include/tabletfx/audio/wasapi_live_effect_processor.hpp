@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "tabletfx/effects/clean_boost.hpp"
+#include "tabletfx/effects/grunt_boost.hpp"
 #include "tabletfx/effects/auto_swell.hpp"
 #include "tabletfx/effects/chorus.hpp"
 #include "tabletfx/effects/audio_driven_synth.hpp"
@@ -61,6 +62,7 @@ namespace tabletfx::audio {
 
 enum class WasapiLiveEffectId : std::uint8_t {
     clean_boost,
+    grunt_boost_project_authored,
     peak_limiter,
     pedal_compressor,
     compressor,
@@ -233,6 +235,9 @@ public:
     // the WASAPI callback starts. The default is 100% processed signal.
     [[nodiscard]] bool configure_block_mix_percent(
         std::uint32_t wet_percent) noexcept;
+    // Configure Grunt Boost gain before configure_runtime().
+    [[nodiscard]] bool configure_grunt_boost(
+        const GruntBoostParameters& parameters) noexcept;
     // Configure the selected Poly Pitch Shifter before runtime startup.
     [[nodiscard]] bool configure_poly_pitch_shifter(
         const WasapiPolyPitchShifterConfig& config) noexcept;
@@ -466,6 +471,8 @@ private:
                  std::uint32_t frames) noexcept;
 
     CleanBoost clean_boost_;
+    GruntBoostParameters grunt_boost_parameters_{};
+    std::unique_ptr<GruntBoost> grunt_boost_;
     AudioDrivenSynth audio_driven_synth_;
     std::unique_ptr<effects::MonoGuitarSynth> mono_guitar_synth_;
     effects::MonoGuitarSynthConfig mono_guitar_synth_config_{};

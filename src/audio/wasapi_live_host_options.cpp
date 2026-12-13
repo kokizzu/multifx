@@ -371,6 +371,7 @@ bool parse_wasapi_live_host_options(
     bool fractal_diatonic_learn_option_seen = false;
     bool lfo1_rate_option_seen = false;
     bool convolution_ir_option_seen = false;
+    bool grunt_boost_option_seen = false;
     std::array<bool, GuitarGraphicEQ::kMaximumBands> guitar_eq_band_seen{};
 
     for (std::size_t argument = 0U; argument < arguments.size();) {
@@ -382,6 +383,18 @@ bool parse_wasapi_live_host_options(
                 error = "--effect requires a supported effect ID";
                 return false;
             }
+            continue;
+        }
+        if (option == "--grunt-boost-db") {
+            float value = 0.0F;
+            if (argument >= arguments.size() ||
+                !parse_float(arguments[argument++], value) ||
+                value < 0.0F || value > 20.0F) {
+                error = "--grunt-boost-db must be within 0..20 dB";
+                return false;
+            }
+            parsed.grunt_boost.gain_db = value;
+            grunt_boost_option_seen = true;
             continue;
         }
         if (option == "--convolution-ir") {
@@ -3080,6 +3093,13 @@ bool parse_wasapi_live_host_options(
     if (arpeggiator_option_seen &&
         parsed.selected_effect != WasapiLiveEffectId::mono_guitar_synth) {
         error = "--mono-guitar-synth-arpeggiator requires --effect mono-guitar-synth";
+        return false;
+    }
+    if (grunt_boost_option_seen &&
+        parsed.selected_effect !=
+            WasapiLiveEffectId::grunt_boost_project_authored) {
+        error = "Grunt Boost gain requires "
+                "--effect grunt-boost-project-authored";
         return false;
     }
     if (guitar_eq_option_seen &&

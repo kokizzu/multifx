@@ -210,6 +210,20 @@ def bench_greer_lightspeed(cmake: str) -> None:
     run([str(executable)])
 
 
+def bench_grunt_boost(cmake: str) -> None:
+    configure(cmake)
+    print(f"CPU: {cpu_name()}")
+    run([cmake, "--build", str(BUILD_DIR), "--target",
+         "tabletfx_grunt_boost_bench", "--parallel",
+         str(min(4, os.cpu_count() or 1))])
+    executable = BUILD_DIR / (
+        "tabletfx_grunt_boost_bench.exe"
+        if os.name == "nt"
+        else "tabletfx_grunt_boost_bench"
+    )
+    run([str(executable)])
+
+
 def bench_twelve_string_doubler(cmake: str) -> None:
     build(cmake)
     print(f"CPU: {cpu_name()}")
@@ -841,6 +855,7 @@ def main() -> None:
                    "bench-muff-fuzz",
             "bench-mice-distortion",
             "bench-greer-lightspeed",
+            "bench-grunt-boost",
             "bench-twelve-string-doubler",
             "bench-audio-driven-synth",
             "bench-mono-guitar-synth-arpeggiator",
@@ -958,6 +973,8 @@ def main() -> None:
         bench_mice_distortion(cmake)
     elif action == "bench-greer-lightspeed":
         bench_greer_lightspeed(cmake)
+    elif action == "bench-grunt-boost":
+        bench_grunt_boost(cmake)
     elif action == "bench-twelve-string-doubler":
         bench_twelve_string_doubler(cmake)
     elif action == "bench-audio-driven-synth":

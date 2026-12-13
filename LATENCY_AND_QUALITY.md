@@ -5463,3 +5463,70 @@ increment. `make -s windows-cross-build` links the MinGW live host and tests.
 Physical Windows playback, listening, and Android/Linux/Windows target-device
 timing remain manual. These project controls do not establish Fender's
 Seamless Tap Tempo algorithm, eligibility, DSP, or sound.
+
+## Fender Tone Master Pro Grunt Boost — project-authored processor (2026-12-14)
+
+The project-authored Grunt Boost is a disabled-by-default Drive & fuzz effect
+at picker ID 160 / display 161. It accepts 0–20 dB, with 0 dB as a neutral
+default. Its project-selected one-pole high-pass rises linearly from bypass at
+0 dB to 120 Hz at +20 dB; gain and coefficient changes ramp over 10 ms. The
+parameter curve, cutoff, smoothing, and DSP are not Fender settings. The
+processor is stereo/mono, uses 64 B of native state, adds zero fixed sample
+latency, performs no process-time allocation or locking, and reports 64 B of
+active browser/WASM effect state.
+
+The current Fender article describes Grunt as a single-knob boost that
+tightens low end and reaches +20 dB. Firmware history dates its introduction
+to v1.8.45 (2026-06-03) and currently lists v1.8.87 (2026-11-23). No checked
+Fender source specifies the exact curve, cutoff, DSP, latency, or control
+default; installed hardware firmware is unknown. See `brand/FENDER.md` for
+source revisions and links.
+
+The production C++ processor was measured against an equivalent Goose
+reference on AMD Ryzen 9 5950X, 48 kHz stereo, 128-frame callbacks (2.666667
+ms budget), 512 warm-up and 20,000 measured callbacks in each of five
+alternating backend runs. The fixed input combined stereo 82.41 Hz and 997 Hz
+sines. C++/Goose output parity passed a 2e−6 maximum-sample tolerance and
+checksums matched for each tested gain. Percentiles are per-effect
+`process()` elapsed time; percentages below divide them by one callback
+budget. They are isolated desktop processor-call measurements, not whole-chain
+or device DSP usage.
+
+| Gain | Backend | p50 / p95 / p99 / p99.9 / max (ns) | p95 of callback budget | max of callback budget | Deadline misses | State | `new` calls during processing |
+|---:|---|---:|---:|---:|---:|---:|---:|---:|
+| 0 dB | C++ production | 320 / 410 / 720 / 791 / 30,350 | 0.0154% | 1.14% | 0 / 100,000 | 64 B | 0 |
+| 0 dB | Goose reference | 340 / 390 / 460 / 520 / 11,911 | 0.0146% | 0.45% | 0 / 100,000 | 52 B | 0 |
+| 20 dB | C++ production | 570 / 570 / 940 / 1,080 / 36,051 | 0.0214% | 1.35% | 0 / 100,000 | 64 B | 0 |
+| 20 dB | Goose reference | 670 / 860 / 1,060 / 2,540 / 38,612 | 0.0323% | 1.45% | 0 / 100,000 | 52 B | 0 |
+
+Goose was 20 ns faster at the neutral 0 dB p95; C++ was 290 ns faster at +20
+dB p95. The maxima include scheduler-sensitive outliers and do not establish
+a stable real-time guarantee. The opt-in Goose benchmark's one-time runtime
+initialization measured 92 μs and its explicit requested runtime payload is
+estimated at 65,704 B (64 KiB alternate signal stack, 128 B stack, and 40 B
+registry, excluding allocator overhead); it also changes process-wide signal,
+alternate-stack, and stdout-buffering state. The Grunt Goose kernel remains
+benchmark-only. The separate existing Fractal Sweep Delay Goose path is not
+changed by this decision.
+
+`make -s test-grunt-boost` passes the focused native regression and portable
+WASAPI processor checks. `make -s web-test-grunt-boost` passes the descriptor
+manifest, WASM build, and HeadlessChrome 151 local-Guitar-TECHS DI Play path at
+48 kHz stereo over 48,000 frames. Picker ID 160 is disabled at 0 dB by default;
+the 0 dB browser capture differs from dry by at most 5.56e−15, while +12 dB
+produces dry/boosted/difference RMS values 0.0444025 / 0.1558318 / 0.1182979.
+The active browser effect reports 56 B and fixed latency remains 0 frames.
+This verifies routing and the project curve, not listening quality or Fender
+parity.
+
+`make -s windows-cross-build` passes 116/116 MinGW targets, including the
+Windows live host and processor test executable. The portable WASAPI processor
+regression passes on Linux; Wine is unavailable here, so the cross-compiled
+Windows test executable itself was not run. The full native suite reached
+183/186 tests; three timing-sensitive checks missed deadlines under load: Poly
+Sustain 7/20,000, maximum-length convolution 89/20,000, and Optical Compressor
+2/16,000. Those failures are outside Grunt Boost and remain a broad-suite
+limitation in this run. Human listening, exact Tone Master Pro comparison,
+installed firmware, physical Windows endpoint playback, and sustained
+target-device timing remain manual; the project effect does not claim Fender
+DSP or sound parity.

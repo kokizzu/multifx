@@ -33,7 +33,7 @@ void request_stop(int) noexcept {
 
 void print_usage(const char* executable) {
     std::cout << "Usage: " << executable
-              << " [--effect clean-boost|peak-limiter|pedal-compressor|compressor|"
+              << " [--effect clean-boost|grunt-boost-project-authored|peak-limiter|pedal-compressor|compressor|"
                  "optical-compressor|fet-compressor|multiband-compressor|audio-driven-synth|"
                  "prime-drum-machine|prime-drum-machine-count-in|"
                  "mono-guitar-synth|guitar-graphic-eq|greer-lightspeed|gate-expander|"
@@ -47,6 +47,7 @@ void print_usage(const char* executable) {
                  "barber-pole-phaser|xr1-wow-flutter|tesselator-delay|"
                  "poly-sustain|prime-bbd-delay|studio-pan-delay|phrase-looper|noise-gate|fast-hard-gate|"
                  "convolution-reverb] [--convolution-ir IR.wav|aif|aiff]"
+                 " [--grunt-boost-db 0..20]"
                  " [--rhythm-tap-input-gain-db -24..12]"
                  " [--rhythm-tap-balance-percent -100..100]"
                  " [--mono-guitar-synth-arpeggiator on|off]"
@@ -281,6 +282,7 @@ void print_usage(const char* executable) {
               << "Opens the default WASAPI capture/render endpoints in shared mode.\n"
               << "Default: peak-limiter (-1 dBFS ceiling, 80 ms release).\n"
               << "clean-boost is fixed at 0 dB and followed by the same safety limiter.\n"
+              << "grunt-boost-project-authored accepts 0..20 dB and is followed by the same safety limiter.\n"
               << "phrase-looper reserves a four-second mono/stereo loop before audio starts; HP/LP cutoffs default Off. Press R to record, O to overdub, P to play, S to stop, D to double, and C to cut at the current forward playhead. Loop content is volatile and not saved.\n"
               << "audio-driven-synth uses the default envelope filter/waveshaper, followed by the limiter.\n"
               << "prime-drum-machine adds the project-authored 120 BPM rhythm; "
@@ -528,6 +530,12 @@ int main(int argc, char** argv) {
     }
     if (!processor.configure_block_mix_percent(options.block_mix_percent)) {
         std::cerr << "Could not configure block mix before WASAPI startup.\n";
+        return 1;
+    }
+    if (options.selected_effect ==
+            WasapiLiveEffectId::grunt_boost_project_authored &&
+        !processor.configure_grunt_boost(options.grunt_boost)) {
+        std::cerr << "Could not configure Grunt Boost before WASAPI startup.\n";
         return 1;
     }
     if (options.selected_effect == WasapiLiveEffectId::poly_pitch_shifter &&
@@ -790,6 +798,10 @@ int main(int argc, char** argv) {
               << " ch, block-cap=" << runtime.max_block_frames
               << " frames, output_eq="
               << (options.output_eq.bypass ? "bypassed" : "active");
+    if (options.selected_effect ==
+        WasapiLiveEffectId::grunt_boost_project_authored) {
+        std::cout << ", gain_db=" << options.grunt_boost.gain_db;
+    }
     if (options.selected_effect ==
         WasapiLiveEffectId::convolution_reverb) {
         std::cout << ", ir_frames="
