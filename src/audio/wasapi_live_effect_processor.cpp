@@ -670,7 +670,8 @@ bool WasapiLiveEffectProcessor::configure_phrase_looper(
         parameters.low_pass_hz < 0.0F || parameters.low_pass_hz > 20000.0F ||
         parameters.doubler_level_db < Looper::kMinimumDoublerLevelDb ||
         parameters.doubler_level_db > Looper::kMaximumDoublerLevelDb ||
-        parameters.tempo_bpm < 40.0F || parameters.tempo_bpm > 300.0F) {
+        parameters.tempo_bpm < 40.0F || parameters.tempo_bpm > 300.0F ||
+        (parameters.half_speed && parameters.double_speed)) {
         return false;
     }
     phrase_looper_config_ = parameters;
@@ -804,7 +805,10 @@ bool WasapiLiveEffectProcessor::request_phrase_looper_command(
          command != WasapiPhraseLooperCommand::half_speed_on &&
          command != WasapiPhraseLooperCommand::double_loop &&
          command != WasapiPhraseLooperCommand::cut_at_playhead &&
-         command != WasapiPhraseLooperCommand::overdub)) {
+         command != WasapiPhraseLooperCommand::overdub &&
+         command != WasapiPhraseLooperCommand::normal_speed &&
+         command != WasapiPhraseLooperCommand::double_speed_off &&
+         command != WasapiPhraseLooperCommand::double_speed_on)) {
         return false;
     }
     std::uint8_t expected =
@@ -1530,8 +1534,12 @@ bool WasapiLiveEffectProcessor::configure_runtime(
                 phrase_looper_config_.speed_change_tempo_sync);
             prepared_phrase_looper->set_speed_change_quantization_enabled(
                 phrase_looper_config_.quantize_speed_changes);
-            prepared_phrase_looper->set_half_speed(
-                phrase_looper_config_.half_speed);
+            prepared_phrase_looper->set_playback_speed(
+                phrase_looper_config_.double_speed
+                    ? LooperSpeed::Double
+                    : phrase_looper_config_.half_speed
+                          ? LooperSpeed::Half
+                          : LooperSpeed::Normal);
             for (std::size_t index = 0U;
                  index < phrase_looper_pending_layer_count_; ++index) {
                 PendingPhraseLooperLayer& pending =
@@ -2004,6 +2012,15 @@ void WasapiLiveEffectProcessor::process(
             break;
         case WasapiPhraseLooperCommand::overdub:
             (void)phrase_looper_->overdub();
+            break;
+        case WasapiPhraseLooperCommand::normal_speed:
+            phrase_looper_->set_playback_speed(LooperSpeed::Normal);
+            break;
+        case WasapiPhraseLooperCommand::double_speed_off:
+            phrase_looper_->set_double_speed(false);
+            break;
+        case WasapiPhraseLooperCommand::double_speed_on:
+            phrase_looper_->set_double_speed(true);
             break;
         case WasapiPhraseLooperCommand::none:
             break;

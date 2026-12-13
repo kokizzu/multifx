@@ -229,6 +229,7 @@ def build_web() -> None:
         "_tf_chain_looper_remove_saved_file_layer",
         "_tf_chain_looper_saved_file_layer_count",
         "_tf_chain_looper_half_speed",
+        "_tf_chain_looper_double_speed",
         "_tf_chain_looper_speed_change_pending",
         "_tf_chain_deluxe_looper_command",
         "_tf_chain_set_deluxe_looper_options",

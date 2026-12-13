@@ -4659,6 +4659,48 @@ profile reports p95 0.001300 ms (0.048750% of budget), with zero deadline
 misses; these isolated desktop processor calls do not predict Android or
 Windows-device performance or any HeadRush DSP use.
 
+## Phrase Looper Prime-inspired 2× Speed — 2026-12-14
+
+The exact-model Prime User Guide v4.1.0 §4.14 (printed p. 47 / PDF p. 46)
+documents separate 1/2 Speed and 2X Speed looper controls. HeadRush's current
+Downloads page lists the Prime v5.2 guide and firmware (checked 2026-12-14), but the
+v5.2 guide PDF feature pages could not be read in this source pass. Cumulative
+v5.2.0 notes retain Quantize Changes as a v4.0.0 feature: when Looper Global
+Tempo Sync is enabled, Speed Change takes effect at the next measure downbeat.
+Neither source confirms the compared unit's installed firmware or proves
+unchanged behavior in v5.2.
+
+Project-authored Phrase Looper ID 60 adds mutually exclusive Half Time, Normal,
+and 2× playback modes; Normal is the default. Half Time captures every other
+input frame and plays at half speed. 2× records every input frame at normal
+rate, then advances two stored frames per output frame; the resulting time
+compression also raises pitch. With the existing Speed Tempo Sync and Quantize
+Changes options enabled, requests between any modes wait for the next local 4/4
+measure; both options remain Off by default. This local scheduler has no shared
+song-position/MIDI clock and is not a Prime timing, settings, DSP, or sound
+match. The mode adds no sample storage, fixed latency, or `process()` allocation.
+
+`make -s bench-phrase-looper` on an AMD Ryzen 9 5950X Linux Release build
+measured the same maximum four-second stereo loop at 48 kHz, 128 frames per
+callback, and a 2.666667 ms budget. Each profile measured 30,000 callbacks after
+256 warm-up callbacks. At 1×, p50/p95/p99/p99.9/max use was
+0.063375/0.108375/0.134250/0.430875/2.486700% of budget; at 2× it was
+0.064875/0.105000/0.130875/0.411750/14.219625%. Both had 0/30,000 deadline
+misses. The 2× maximum includes a host-timing outlier; its p95 was effectively
+the same as 1×, so the small difference is not evidence of a speedup. Fixed
+memory stayed 3,072,336 B native and 3,072,248 B WASM; toggling modes adds no
+buffer or per-mode memory. No project-stage latency was added; no HeadRush DSP
+percentage or target-device timing is inferred.
+
+`make -s web-test-phrase-looper` passed HeadlessChrome 151 with the existing
+prerecorded Guitar-TECHS stereo DI through browser/WASM Play and capture. It
+verified the category/control default, a pending quantized 2× request and its
+application, output, and unchanged 3,072,248 B looper memory. The focused
+Windows processor test passed 5,000 callbacks with zero deadline misses and
+allocations, and `make -s windows-cross-build` linked all 115 MinGW targets,
+including the live host. Physical listening, a Windows audio endpoint, installed
+firmware, and sustained Android/Linux/Windows timing remain manual or unknown.
+
 ## Fender Tone Master Pro Spring Reverb Wet Tone — 2026-12-12
 
 The exact-model Tone Master Pro Model Guide v1.1.100 / Rev. A, printed pp.

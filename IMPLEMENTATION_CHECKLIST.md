@@ -2293,3 +2293,14 @@ The handoff-named `make comparison-plan` and `make comparison-verify` targets ar
 - [x] Enable the guide-listed LFO on the project All-Pass Cascade, default Off, using existing project LFO controls and logarithmic Frequency-to-Modulation-Frequency sweep. Native/browser/WASM/Windows tests prove modulation and shared-core parity; state stays 39,256 B, added latency/state/allocations are zero. LFO 1/12-stage p95: 0.3206% / 0.8190% of one callback, 0/20,000 misses.
 - [x] Published validated All-Pass LFO implementation/docs `f5d148b7f72379da5928845e8c46c775951f30f0` on verified `main`; research ledger and continuation cursor are recorded, and fresh fetch confirms zero ahead/behind.
 - [ ] Human listening, exact Mark II Turbo applicability/installed firmware, physical Windows endpoint playback, and sustained Android/Linux/Windows target-device timing remain manual.
+
+## HeadRush Prime Looper 2× Playback Speed — 2026-12-14
+
+- [x] Verify the official HeadRush Downloads page lists Prime v5.2 guide/firmware, inspect the current v5.2.0 notes, and retain the exact-model v4.1.0 manual evidence and current-guide/installed-firmware limits.
+- [x] Add project-authored playback-only 2× speed to existing Phrase Looper ID 60. Keep Normal as the default; keep Half Time capture/playback distinct; preserve the independent record grid, local beat scheduler, and instrument membership.
+- [x] `make -s test-phrase-looper` passes native default, forward/reverse, one-shot, full-rate capture, mutually exclusive speed modes, quantized switching, fixed-memory, and zero-allocation coverage.
+- [x] `make -s web-test-phrase-looper` passes HeadlessChrome 151 browser/WASM Play using the existing local prerecorded Guitar-TECHS stereo DI; it verifies quantized 2× switching, output, and unchanged active looper memory.
+- [x] `make -s test-phrase-looper-wasapi` passes focused Windows startup-option/command and processor checks (5,000 callbacks, zero deadline misses/allocations); `make -s windows-cross-build` links all 115 MinGW targets.
+- [x] `make -s bench-phrase-looper` on Ryzen 9 5950X Release, 48 kHz stereo/128 frames, measures 30,000 callbacks per mode: p95 is 0.108375% (1×) / 0.105000% (2×) of the 2.667 ms budget, with 0/30,000 misses. State is 3,072,336 B native / 3,072,248 B WASM and unchanged by speed selection; no buffer, fixed latency, or process allocation is added. The 2× max has a host-timing outlier (14.219625% of budget), so no speedup is claimed.
+- [x] Synchronize brand/comparison/matrix/help/latency/checklist/research-state files and run their validators before publishing.
+- [ ] Human listening, physical Prime comparison, installed firmware confirmation, physical Windows endpoint playback, and sustained Android/Linux/Windows target-device timing remain manual or unknown.

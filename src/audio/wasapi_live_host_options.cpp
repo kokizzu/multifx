@@ -447,6 +447,11 @@ bool parse_wasapi_live_host_options(
             phrase_looper_option_seen = true;
             continue;
         }
+        if (option == "--phrase-looper-double-speed") {
+            parsed.phrase_looper.double_speed = true;
+            phrase_looper_option_seen = true;
+            continue;
+        }
         if (option == "--phrase-looper-tempo-bpm") {
             if (argument >= arguments.size()) {
                 error = "--phrase-looper-tempo-bpm requires a value in 40..300 BPM";
@@ -3342,6 +3347,11 @@ bool parse_wasapi_live_host_options(
     if (phrase_looper_option_seen &&
         parsed.selected_effect != WasapiLiveEffectId::phrase_looper) {
         error = "Phrase Looper cutoff options require --effect phrase-looper";
+        return false;
+    }
+    if (parsed.phrase_looper.half_speed &&
+        parsed.phrase_looper.double_speed) {
+        error = "Phrase Looper half-speed and double-speed options are mutually exclusive";
         return false;
     }
     if ((phrase_looper_load_slot_seen || phrase_looper_save_slot_seen ||

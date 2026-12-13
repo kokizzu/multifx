@@ -2449,6 +2449,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         frames: this.module._tf_chain_looper_frames(this.chain),
         channels: this.module._tf_chain_looper_channels(this.chain),
         halfSpeed: this.module._tf_chain_looper_half_speed(this.chain) !== 0,
+        doubleSpeed: this.module._tf_chain_looper_double_speed(this.chain) !== 0,
         speedChangePending:
           this.module._tf_chain_looper_speed_change_pending(this.chain) !== 0,
         doublePending:
@@ -2465,6 +2466,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         frames: this.module._tf_chain_looper_frames(this.chain),
         channels: this.module._tf_chain_looper_channels(this.chain),
         halfSpeed: this.module._tf_chain_looper_half_speed(this.chain) !== 0,
+        doubleSpeed: this.module._tf_chain_looper_double_speed(this.chain) !== 0,
         speedChangePending:
           this.module._tf_chain_looper_speed_change_pending(this.chain) !== 0,
         doublePending:
@@ -2737,6 +2739,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         frames: this.module._tf_chain_looper_frames(this.chain),
         channels: this.module._tf_chain_looper_channels(this.chain),
         halfSpeed: this.module._tf_chain_looper_half_speed(this.chain) !== 0,
+        doubleSpeed: this.module._tf_chain_looper_double_speed(this.chain) !== 0,
         speedChangePending:
           this.module._tf_chain_looper_speed_change_pending(this.chain) !== 0,
         doublePending:
@@ -2754,6 +2757,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         frames: this.module._tf_chain_looper_frames(this.chain),
         channels: this.module._tf_chain_looper_channels(this.chain),
         halfSpeed: this.module._tf_chain_looper_half_speed(this.chain) !== 0,
+        doubleSpeed: this.module._tf_chain_looper_double_speed(this.chain) !== 0,
         speedChangePending:
           this.module._tf_chain_looper_speed_change_pending(this.chain) !== 0,
         doublePending:
@@ -2764,6 +2768,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
     } else if (message.type === "looper-options" && this.ready) {
       this.module._tf_chain_set_looper_options(
         this.chain, message.reverse ? 1 : 0, message.halfSpeed ? 1 : 0,
+        message.doubleSpeed ? 1 : 0,
         Number(message.overdubLevel), Number(message.doublerLevelGain ?? 1),
         Number(message.playbackLevelDb ?? 0),
         Number(message.lowCutHz ?? 0), Number(message.highCutHz ?? 0),
@@ -2784,6 +2789,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         frames: this.module._tf_chain_looper_frames(this.chain),
         channels: this.module._tf_chain_looper_channels(this.chain),
         halfSpeed: this.module._tf_chain_looper_half_speed(this.chain) !== 0,
+        doubleSpeed: this.module._tf_chain_looper_double_speed(this.chain) !== 0,
         speedChangePending:
           this.module._tf_chain_looper_speed_change_pending(this.chain) !== 0,
         doublePending:

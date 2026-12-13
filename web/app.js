@@ -1016,6 +1016,7 @@ const shufflingLooperOneSwitchStatus = document.querySelector(
 );
 const looperReverse = document.querySelector("#looper-reverse");
 const looperHalfSpeed = document.querySelector("#looper-half-speed");
+const looperDoubleSpeed = document.querySelector("#looper-double-speed");
 const looperSpeedTempoSync = document.querySelector("#looper-speed-tempo-sync");
 const looperQuantizeSpeedChanges = document.querySelector(
   "#looper-quantize-speed-changes",
@@ -1183,6 +1184,7 @@ async function loadPhraseLooperSlot(slot = Number(looperSlotSelect.value)) {
     sampleRate: imported.sampleRate,
     effectMemoryBytes: imported.effectMemoryBytes,
     halfSpeed: false,
+    doubleSpeed: false,
     speedChangePending: false,
     doublePending: false,
     accepted: true,
@@ -8070,6 +8072,7 @@ function updateLooperOptions() {
       type: "looper-options",
       reverse: looperReverse.checked,
       halfSpeed: looperHalfSpeed.checked,
+      doubleSpeed: looperDoubleSpeed.checked,
       speedChangeTempoSync: looperSpeedTempoSync.checked,
       speedChangeQuantization: looperQuantizeSpeedChanges.checked,
       overdubLevel: Number(looperOverdubLevel.value) / 100,
@@ -10987,6 +10990,7 @@ async function setupProcessor(testOptions = null) {
         ? " · Double in progress"
         : doubleJustCompleted ? " · Double complete"
         : message.speedChangePending ? " · speed change queued"
+        : message.doubleSpeed ? " · 2× Speed"
         : message.halfSpeed ? " · Half Time" : "";
       looperStatus.value = `${state} · ${length}${looperOperationState}${message.accepted ? "" : " · command unavailable"}`;
       looperReplaceFromPlayheadButton.textContent = message.state === 4
@@ -11623,7 +11627,14 @@ for (const button of document.querySelectorAll("[data-shuffling-looper-command]"
 }
 
 looperReverse.addEventListener("change", updateLooperOptions);
-looperHalfSpeed.addEventListener("change", updateLooperOptions);
+looperHalfSpeed.addEventListener("change", () => {
+  if (looperHalfSpeed.checked) looperDoubleSpeed.checked = false;
+  updateLooperOptions();
+});
+looperDoubleSpeed.addEventListener("change", () => {
+  if (looperDoubleSpeed.checked) looperHalfSpeed.checked = false;
+  updateLooperOptions();
+});
 looperSpeedTempoSync.addEventListener("change", updateLooperOptions);
 looperQuantizeSpeedChanges.addEventListener("change", updateLooperOptions);
 looperOverdubLevel.addEventListener("input", updateLooperOptions);
@@ -17817,6 +17828,7 @@ async function runPhraseLooperAutoRecordBrowserSmokeTest() {
   const previousOptions = {
     reverse: looperReverse.checked,
     halfSpeed: looperHalfSpeed.checked,
+    doubleSpeed: looperDoubleSpeed.checked,
     overdubLevel: looperOverdubLevel.value,
     autoRecord: looperAutoRecord.checked,
     thresholdDb: looperAutoRecordThreshold.value,
@@ -17835,6 +17847,7 @@ async function runPhraseLooperAutoRecordBrowserSmokeTest() {
 
     looperReverse.checked = false;
     looperHalfSpeed.checked = false;
+    looperDoubleSpeed.checked = false;
     looperOverdubLevel.value = "100";
     looperAutoRecordThreshold.value = "-90";
     looperAutoRecord.checked = true;
@@ -17886,6 +17899,7 @@ async function runPhraseLooperAutoRecordBrowserSmokeTest() {
     if (workletNode && !loopCleared) sendLooperCommand(6);
     looperReverse.checked = previousOptions.reverse;
     looperHalfSpeed.checked = previousOptions.halfSpeed;
+    looperDoubleSpeed.checked = previousOptions.doubleSpeed;
     looperOverdubLevel.value = previousOptions.overdubLevel;
     looperAutoRecord.checked = previousOptions.autoRecord;
     looperAutoRecordThreshold.value = previousOptions.thresholdDb;
@@ -17909,6 +17923,7 @@ async function runPhraseLooperQuantizationBrowserSmokeTest() {
   const previousOptions = {
     reverse: looperReverse.checked,
     halfSpeed: looperHalfSpeed.checked,
+    doubleSpeed: looperDoubleSpeed.checked,
     speedChangeTempoSync: looperSpeedTempoSync.checked,
     speedChangeQuantization: looperQuantizeSpeedChanges.checked,
     overdubLevel: looperOverdubLevel.value,
@@ -17933,6 +17948,7 @@ async function runPhraseLooperQuantizationBrowserSmokeTest() {
       .map((option) => option.value).join(",");
     if (looperQuantizeRecording.checked ||
         looperSpeedTempoSync.checked || looperQuantizeSpeedChanges.checked ||
+        looperDoubleSpeed.checked ||
         looperQuantizeSubdivision.value !== "0" ||
         looperQuantizeTempoBpm.value !== "120" ||
         subdivisionValues !== "0,1,2,3,4" ||
@@ -17952,7 +17968,8 @@ async function runPhraseLooperQuantizationBrowserSmokeTest() {
         defaultOptions.quantizationSubdivision !== 0 ||
         defaultOptions.sampleRateHz !== audioContext.sampleRate ||
         defaultOptions.speedChangeTempoSync !== false ||
-        defaultOptions.speedChangeQuantization !== false) {
+        defaultOptions.speedChangeQuantization !== false ||
+        defaultOptions.doubleSpeed !== false) {
       throw new Error("Phrase Looper default quantization controls must reach the WASM setup message.");
     }
     looperQuantizeRecording.checked = true;
@@ -17960,13 +17977,16 @@ async function runPhraseLooperQuantizationBrowserSmokeTest() {
     looperQuantizeTempoBpm.value = "300";
     looperSpeedTempoSync.checked = true;
     looperQuantizeSpeedChanges.checked = true;
+    looperHalfSpeed.checked = false;
+    looperDoubleSpeed.checked = true;
     updateLooperOptions();
     const enabledOptions = capturedOptions.at(-1);
     if (enabledOptions?.quantizationEnabled !== true ||
         enabledOptions.quantizationBpm !== 300 ||
         enabledOptions.quantizationSubdivision !== 4 ||
         enabledOptions.speedChangeTempoSync !== true ||
-        enabledOptions.speedChangeQuantization !== true) {
+        enabledOptions.speedChangeQuantization !== true ||
+        enabledOptions.doubleSpeed !== true) {
       throw new Error("Phrase Looper quantization controls must send the selected beat grid and tempo to WASM.");
     }
     workletNode = realWorkletNode;
@@ -17975,6 +17995,7 @@ async function runPhraseLooperQuantizationBrowserSmokeTest() {
     stopSource(false);
     looperReverse.checked = false;
     looperHalfSpeed.checked = false;
+    looperDoubleSpeed.checked = false;
     looperSpeedTempoSync.checked = false;
     looperQuantizeSpeedChanges.checked = false;
     looperOverdubLevel.value = "100";
@@ -18044,6 +18065,7 @@ async function runPhraseLooperQuantizationBrowserSmokeTest() {
     if (workletNode && !loopCleared) sendLooperCommand(6);
     looperReverse.checked = previousOptions.reverse;
     looperHalfSpeed.checked = previousOptions.halfSpeed;
+    looperDoubleSpeed.checked = previousOptions.doubleSpeed;
     looperSpeedTempoSync.checked = previousOptions.speedChangeTempoSync;
     looperQuantizeSpeedChanges.checked = previousOptions.speedChangeQuantization;
     looperOverdubLevel.value = previousOptions.overdubLevel;
@@ -18072,6 +18094,7 @@ async function runPhraseLooperEditBrowserSmokeTest() {
   const previousControls = {
     reverse: looperReverse.checked,
     halfSpeed: looperHalfSpeed.checked,
+    doubleSpeed: looperDoubleSpeed.checked,
     speedChangeTempoSync: looperSpeedTempoSync.checked,
     speedChangeQuantization: looperQuantizeSpeedChanges.checked,
     overdubLevel: looperOverdubLevel.value,
@@ -18114,6 +18137,9 @@ async function runPhraseLooperEditBrowserSmokeTest() {
   let earlierLayerUnityRms = 0;
   let earlierLayerAttenuatedRms = 0;
   let earlierLayerRmsRatio = 0;
+  let doubleSpeedChangeWasPending = false;
+  let doubleSpeedChangeWaitMs = 0;
+  let doubleSpeedMemoryBytes = 0;
   let speedChangeWaitMs = 0;
   let speedChangeWasPending = false;
   let phraseLoopSlotSaved = false;
@@ -18315,10 +18341,14 @@ async function runPhraseLooperEditBrowserSmokeTest() {
     if (looperSpeedTempoSync.checked || looperQuantizeSpeedChanges.checked) {
       throw new Error("Phrase Looper speed Tempo Sync and Quantize Changes must default Off.");
     }
+    if (looperDoubleSpeed.checked || looperDoubleSpeed.defaultChecked) {
+      throw new Error("Phrase Looper 2x playback speed must default Off.");
+    }
     await audioContext.resume();
     stopSource(false);
     looperReverse.checked = false;
     looperHalfSpeed.checked = false;
+    looperDoubleSpeed.checked = false;
     looperSpeedTempoSync.checked = false;
     looperQuantizeSpeedChanges.checked = false;
     looperOverdubLevel.value = "100";
@@ -18461,6 +18491,38 @@ async function runPhraseLooperEditBrowserSmokeTest() {
     const fullSpeedPlay = await clickCommand(1, "full-speed playback before Quantize Changes");
     if (!fullSpeedPlay.accepted || fullSpeedPlay.state !== 2) {
       throw new Error("Phrase Looper could not start full-speed playback for the Quantize Changes check.");
+    }
+    looperHalfSpeed.checked = false;
+    looperDoubleSpeed.checked = true;
+    updateLooperOptions();
+    let doubleSpeedStatus = await requestLooperStatus("2x Quantize Changes request");
+    doubleSpeedChangeWasPending = doubleSpeedStatus.speedChangePending === true;
+    if (!doubleSpeedChangeWasPending && doubleSpeedStatus.doubleSpeed !== true) {
+      throw new Error("Phrase Looper did not queue or apply the requested 2x speed change.");
+    }
+    const doubleSpeedChangeStartedAt = performance.now();
+    while (doubleSpeedStatus.speedChangePending ||
+           doubleSpeedStatus.doubleSpeed !== true) {
+      if (performance.now() - doubleSpeedChangeStartedAt > 1800) {
+        throw new Error("Phrase Looper 2x Quantize Changes did not reach the next project bar.");
+      }
+      await new Promise((resolve) => setTimeout(resolve, 8));
+      doubleSpeedStatus = await requestLooperStatus("2x Quantize Changes downbeat");
+    }
+    doubleSpeedChangeWaitMs = performance.now() - doubleSpeedChangeStartedAt;
+    doubleSpeedMemoryBytes = Number(doubleSpeedStatus.effectMemoryBytes);
+    if (doubleSpeedStatus.state !== 2 || doubleSpeedStatus.halfSpeed ||
+        doubleSpeedMemoryBytes !== Number(fullSpeedPlay.effectMemoryBytes) ||
+        !looperStatus.value.includes("2× Speed")) {
+      throw new Error("Phrase Looper 2x Speed must apply during playback without extra loop storage.");
+    }
+    await clickCommand(3, "stop 2x Quantize Changes playback");
+    looperDoubleSpeed.checked = false;
+    updateLooperOptions();
+
+    const halfSpeedPlay = await clickCommand(1, "full-speed playback before Half Time Quantize Changes");
+    if (!halfSpeedPlay.accepted || halfSpeedPlay.state !== 2) {
+      throw new Error("Phrase Looper could not restart at normal speed for the Half Time Quantize Changes check.");
     }
     looperHalfSpeed.checked = true;
     updateLooperOptions();
@@ -19392,6 +19454,9 @@ async function runPhraseLooperEditBrowserSmokeTest() {
       savedLoopLayerStaging: phraseLoopLayerStaging,
       speedChangeWasPending,
       speedChangeWaitMs,
+      doubleSpeedChangeWasPending,
+      doubleSpeedChangeWaitMs,
+      doubleSpeedMemoryBytes,
       playOutputRms: outputRms,
       playbackLevelUnityRms,
       playbackLevelAttenuatedRms,
@@ -19425,6 +19490,7 @@ async function runPhraseLooperEditBrowserSmokeTest() {
     }
     looperReverse.checked = previousControls.reverse;
     looperHalfSpeed.checked = previousControls.halfSpeed;
+    looperDoubleSpeed.checked = previousControls.doubleSpeed;
     looperSpeedTempoSync.checked = previousControls.speedChangeTempoSync;
     looperQuantizeSpeedChanges.checked = previousControls.speedChangeQuantization;
     looperOverdubLevel.value = previousControls.overdubLevel;

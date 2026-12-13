@@ -362,6 +362,76 @@ void test_reverse_and_half_speed_interpolation() {
     }
 }
 
+void test_double_speed_playback_and_capture_defaults() {
+    using tabletfx::Looper;
+
+    constexpr std::array<float, 4U> source{0.1F, 0.2F, 0.3F, 0.4F};
+    Looper normal(1U);
+    require(!normal.half_speed() && !normal.double_speed(),
+            "Phrase Looper playback speed must default to normal");
+
+    Looper forward(1U);
+    record(forward, source, 1U);
+    forward.set_double_speed(true);
+    require(forward.double_speed() && !forward.half_speed(),
+            "2x speed must be distinct from Half Time");
+    require(forward.play(), "2x forward loop should start playback");
+    const std::size_t forward_memory_bytes = forward.memory_bytes();
+    std::array<float, 4U> forward_output{};
+    allocation_count.store(0U, std::memory_order_relaxed);
+    count_allocations.store(true, std::memory_order_release);
+    forward.process(forward_output, 1U);
+    count_allocations.store(false, std::memory_order_release);
+    constexpr std::array<float, 4U> expected_forward{0.1F, 0.3F, 0.1F, 0.3F};
+    for (std::size_t frame = 0U; frame < expected_forward.size(); ++frame) {
+        require(std::abs(forward_output[frame] - expected_forward[frame]) <
+                    1.0e-6F,
+                "2x playback should advance by two source frames and wrap");
+    }
+    require(allocation_count.load(std::memory_order_relaxed) == 0U &&
+                forward.memory_bytes() == forward_memory_bytes,
+            "2x playback must not allocate or add loop storage");
+
+    Looper reverse(1U);
+    record(reverse, source, 1U);
+    reverse.set_reverse(true);
+    reverse.set_double_speed(true);
+    require(reverse.play(), "2x reverse loop should start playback");
+    std::array<float, 4U> reverse_output{};
+    reverse.process(reverse_output, 1U);
+    constexpr std::array<float, 4U> expected_reverse{0.4F, 0.2F, 0.4F, 0.2F};
+    for (std::size_t frame = 0U; frame < expected_reverse.size(); ++frame) {
+        require(std::abs(reverse_output[frame] - expected_reverse[frame]) <
+                    1.0e-6F,
+                "2x reverse playback should advance by two source frames and wrap");
+    }
+
+    Looper one_shot(1U);
+    record(one_shot, source, 1U);
+    one_shot.set_double_speed(true);
+    require(one_shot.play_once(), "2x loop should start one-shot playback");
+    std::array<float, 5U> one_shot_output{};
+    one_shot.process(one_shot_output, 1U);
+    constexpr std::array<float, 5U> expected_one_shot{0.1F, 0.3F, 0.0F, 0.0F, 0.0F};
+    require(one_shot_output == expected_one_shot &&
+                one_shot.state() == tabletfx::LooperState::Stopped,
+            "2x one-shot should visit alternate frames and stop at one loop boundary");
+
+    Looper double_capture(1U);
+    double_capture.set_double_speed(true);
+    record(double_capture, source, 1U);
+    require(double_capture.loop_frames() == source.size() &&
+                double_capture.double_speed(),
+            "2x playback mode must record every input frame at normal capture rate");
+
+    double_capture.set_half_speed(true);
+    require(double_capture.half_speed() && !double_capture.double_speed(),
+            "selecting Half Time must clear the mutually exclusive 2x mode");
+    double_capture.set_double_speed(true);
+    require(double_capture.double_speed() && !double_capture.half_speed(),
+            "selecting 2x must clear the mutually exclusive Half Time mode");
+}
+
 void test_playback_level_range_and_loop_return_only() {
     tabletfx::Looper mono(1U);
     require(mono.playback_level_db() == 0.0F,
@@ -2079,10 +2149,26 @@ void test_speed_change_quantization_waits_for_project_measure_boundary() {
                 quantized.state() == LooperState::Playing,
             "queued speed must apply at the next 4/4 downbeat without stopping playback");
 
+    quantized.set_double_speed(true);
+    require(quantized.half_speed() && !quantized.double_speed() &&
+                quantized.speed_change_pending(),
+            "queued 2x speed must preserve Half Time until its measure boundary");
+    std::array<float, 15'999U> before_double_measure{};
+    quantized.process(before_double_measure, 1U);
+    require(quantized.half_speed() && !quantized.double_speed() &&
+                quantized.speed_change_pending(),
+            "queued 2x speed must remain unchanged through the prior sample");
+    quantized.process(downbeat, 1U);
+    require(quantized.double_speed() && !quantized.half_speed() &&
+                !quantized.speed_change_pending() &&
+                quantized.state() == LooperState::Playing,
+            "queued 2x speed must apply at the next project measure boundary");
+
     quantized.stop();
-    quantized.set_half_speed(false);
-    require(!quantized.half_speed() && !quantized.speed_change_pending(),
-            "speed changes while stopped must update the next-play setting immediately");
+    quantized.set_double_speed(false);
+    require(!quantized.double_speed() && !quantized.half_speed() &&
+                !quantized.speed_change_pending(),
+            "normal speed should update the next-play setting immediately while stopped");
 }
 
 void test_speed_change_quantization_replaces_or_flushes_pending_request() {
@@ -2662,6 +2748,7 @@ int main() {
         test_mono_stereo_record_play_and_layout_guard();
         test_stereo_isolation_and_dry_passthrough();
         test_reverse_and_half_speed_interpolation();
+        test_double_speed_playback_and_capture_defaults();
         test_playback_level_range_and_loop_return_only();
         test_project_phrase_looper_cut_filters();
         test_play_once_forward_reverse_and_dry_passthrough();

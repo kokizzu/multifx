@@ -54,6 +54,19 @@ plan-prime-looper-speed-quantization-ledger:
 apply-prime-looper-speed-quantization-ledger:
 	$(PYTHON) scripts/record_prime_looper_speed_quantization.py ledger-apply
 
+.PHONY: plan-prime-looper-double-speed-checkpoint apply-prime-looper-double-speed-checkpoint verify-prime-looper-double-speed-checkpoint record-published-prime-looper-double-speed-checkpoint
+plan-prime-looper-double-speed-checkpoint:
+	$(PYTHON) scripts/update_prime_looper_double_speed.py plan
+
+apply-prime-looper-double-speed-checkpoint:
+	$(PYTHON) scripts/update_prime_looper_double_speed.py apply
+
+verify-prime-looper-double-speed-checkpoint:
+	$(PYTHON) scripts/update_prime_looper_double_speed.py verify
+
+record-published-prime-looper-double-speed-checkpoint:
+	$(PYTHON) scripts/update_prime_looper_double_speed.py record-published $(PRIME_LOOPER_DOUBLE_SPEED_IMPLEMENTATION_COMMIT)
+
 .PHONY: research-verify
 research-verify:
 	$(PYTHON) scripts/validate_research_state.py

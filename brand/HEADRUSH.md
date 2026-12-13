@@ -74,6 +74,40 @@ parity. The project adds 16 B of fixed state, no sample storage, no callback
 allocation, and no fixed audio latency.
 
 
+### Prime Looper 2× Speed — project-authored addition (2026-12-14)
+
+HeadRush's [current downloads page](https://www.headrushfx.com/downloads.html) lists the Prime v5.2 User
+Guide and firmware updater (checked 2026-12-14). The official v5.2 guide PDF is
+listed but its feature pages were not readable in this source pass. The
+inspectable official [Prime User Guide v4.1.0](https://cdn.inmusicbrands.com/Software/SGEE/HeadRush%20Prime%20-%20User%20Guide%20-%20v4.1.0.pdf), §4.14 (printed
+p. 47 / PDF p. 46), documents the 1/2 Speed and 2X Speed controls. The
+cumulative [v5.2.0 firmware notes](https://cdn.inmusicbrands.com/Software/SGEE/52/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.2.0.pdf), released October 2026,
+retain the v4.0.0 Quantize Changes entry: with Looper Global Tempo Sync enabled,
+Speed Change applies at the next measure downbeat. The current guide and notes
+do not establish that the compared device runs v5.2 or that all behavior is
+unchanged; installed firmware remains unknown.
+
+TabletFX adds project-authored 2× playback speed to the existing Phrase Looper
+(picker ID 60), with Normal as the default and Half Time, Normal, and 2× modes
+mutually exclusive. Half Time keeps the existing project interpretation of
+capturing every other input frame and playing at half speed. The new 2× mode
+records every input frame normally, then advances two stored frames per output
+frame; it is playback-only and does not preserve pitch. With both existing
+Speed Tempo Sync and Quantize Changes enabled, active requests between any of
+the three modes queue to the next local 4/4 measure; stopped changes apply
+immediately. The local scheduler uses project BPM (40–300, 120 default) and
+has no shared song-position or MIDI-clock input. It does not claim Prime timing,
+settings, DSP, or sound parity.
+
+Native and browser speed changes reuse the existing fixed loop buffers. Native
+maximum-loop state is 3,072,336 B and active WASM state is 3,072,248 B in both
+Normal and 2× modes. The change adds no sample storage, fixed algorithmic
+latency, or process-time allocation. On Ryzen 9 5950X Release at 48 kHz stereo
+with 128-frame callbacks, 30,000-call p95 use is 0.108375% at 1× and 0.105000%
+at 2× (0/30,000 deadline misses in either profile); these are desktop
+processor timings, not HeadRush DSP or target-device measurements.
+
+
 ### BBD Delay and Windows host route (2026-12-12)
 
 The current Prime product page describes BBD Delay as inspired by the EHX

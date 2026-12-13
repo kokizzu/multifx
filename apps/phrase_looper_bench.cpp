@@ -739,6 +739,9 @@ int main() {
             throw std::runtime_error("could not start maximum-loop playback");
         }
         print_process_profile("playback_max_loop_0db", process_looper);
+        process_looper.set_double_speed(true);
+        print_process_profile("playback_max_loop_2x", process_looper);
+        process_looper.set_double_speed(false);
         process_looper.set_playback_level_db(-50.0F);
         print_process_profile("playback_max_loop_minus50db", process_looper);
         process_looper.set_playback_level_db(0.0F);

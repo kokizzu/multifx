@@ -9116,6 +9116,11 @@ bool test_phrase_looper_windows_route() {
         "--effect", "phrase-looper", "--phrase-looper-tempo-sync",
         "--phrase-looper-quantize-changes", "--phrase-looper-tempo-bpm", "300",
         "--phrase-looper-half-speed"};
+    constexpr std::array<std::string_view, 3U> double_speed_arguments{
+        "--effect", "phrase-looper", "--phrase-looper-double-speed"};
+    constexpr std::array<std::string_view, 4U> conflicting_speed_arguments{
+        "--effect", "phrase-looper", "--phrase-looper-half-speed",
+        "--phrase-looper-double-speed"};
     constexpr std::array<std::string_view, 6U> invalid_tempo_arguments{
         "--effect", "phrase-looper", "--phrase-looper-tempo-bpm", "301",
         "--phrase-looper-tempo-sync", "--phrase-looper-quantize-changes"};
@@ -9162,7 +9167,8 @@ bool test_phrase_looper_windows_route() {
                     default_options.phrase_looper.doubler_level_db == 0.0F &&
                     !default_options.phrase_looper.speed_change_tempo_sync &&
                     !default_options.phrase_looper.quantize_speed_changes &&
-                    !default_options.phrase_looper.half_speed,
+                    !default_options.phrase_looper.half_speed &&
+                    !default_options.phrase_looper.double_speed,
                 "Windows Phrase Looper filter defaults are Off") ||
         !expect(parse_wasapi_live_host_options(valid_arguments, options, error) &&
                     options.selected_effect == WasapiLiveEffectId::phrase_looper &&
@@ -9178,8 +9184,15 @@ bool test_phrase_looper_windows_route() {
                     options.phrase_looper.quantize_speed_changes &&
                     options.phrase_looper.half_speed,
                 "parse Windows project-tempo speed-change controls") ||
+        !expect(parse_wasapi_live_host_options(
+                    double_speed_arguments, options, error) &&
+                    options.phrase_looper.double_speed &&
+                    !options.phrase_looper.half_speed,
+                "parse Windows Phrase Looper 2x playback option") ||
         !expect(!parse_wasapi_live_host_options(
                     invalid_cutoff_arguments, options, error) &&
+                    !parse_wasapi_live_host_options(
+                        conflicting_speed_arguments, options, error) &&
                     !parse_wasapi_live_host_options(
                         invalid_doubler_level_arguments, options, error) &&
                     !parse_wasapi_live_host_options(
@@ -9621,6 +9634,53 @@ bool test_phrase_looper_windows_double_and_cut_commands() {
     using tabletfx::audio::WasapiLiveEffectProcessor;
     using tabletfx::audio::WasapiPhraseLooperCommand;
     using tabletfx::audio::WasapiRuntimeInfo;
+
+    constexpr std::array<float, 4U> speed_source{0.1F, 0.2F, 0.3F, 0.4F};
+    WasapiLiveEffectProcessor speed_player(WasapiLiveEffectId::phrase_looper);
+    if (!expect(speed_player.configure_phrase_looper_initial_loop(
+                    std::vector<float>(speed_source.begin(), speed_source.end()),
+                    1U, 48000U) &&
+                    speed_player.configure_runtime(
+                        WasapiRuntimeInfo{48000U, 128U, 1U, 1U}),
+                "prepare a Windows Phrase Looper for 2x speed playback")) {
+        return false;
+    }
+    std::array<float, 128U> speed_input{};
+    std::array<float, 128U> speed_output{};
+    if (!expect(speed_player.request_phrase_looper_command(
+                    WasapiPhraseLooperCommand::double_speed_on),
+                "queue Windows Phrase Looper 2x playback speed")) {
+        return false;
+    }
+    WasapiLiveEffectProcessor::process_callback(
+        &speed_player, speed_input.data(), 1U, speed_output.data(), 1U, 1U);
+    if (!expect(speed_player.request_phrase_looper_command(
+                    WasapiPhraseLooperCommand::play),
+                "queue Windows Phrase Looper 2x playback")) {
+        return false;
+    }
+    WasapiLiveEffectProcessor::process_callback(
+        &speed_player, speed_input.data(), 1U, speed_output.data(), 1U, 4U);
+    constexpr std::array<float, 4U> expected_speed{0.1F, 0.3F, 0.1F, 0.3F};
+    for (std::size_t frame = 0U; frame < expected_speed.size(); ++frame) {
+        if (!expect(std::abs(speed_output[frame] - expected_speed[frame]) <
+                        1.0e-6F,
+                    "Windows Phrase Looper 2x command advances two loop frames")) {
+            return false;
+        }
+    }
+    if (!expect(speed_player.request_phrase_looper_command(
+                    WasapiPhraseLooperCommand::normal_speed),
+                "queue Windows Phrase Looper return to normal speed")) {
+        return false;
+    }
+    WasapiLiveEffectProcessor::process_callback(
+        &speed_player, speed_input.data(), 1U, speed_output.data(), 1U, 1U);
+    if (!expect(std::abs(speed_output[0] - 0.1F) < 1.0e-6F &&
+                    !speed_player.callback_failed(),
+                "Windows Phrase Looper normal-speed command restores 1x stepping")) {
+        return false;
+    }
 
     constexpr WasapiRuntimeInfo mono_runtime{48000U, 128U, 1U, 1U};
     constexpr std::size_t source_frames = 1024U;

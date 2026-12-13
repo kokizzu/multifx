@@ -27,6 +27,12 @@ enum class LooperState : std::uint8_t {
     ShortCutRecording,
 };
 
+enum class LooperSpeed : std::uint8_t {
+    Half,
+    Normal,
+    Double,
+};
+
 /*
  * A small project-authored mono/stereo phrase looper. At 48 kHz, stereo
  * capacity is four seconds. A second equally sized buffer supports one-level
@@ -218,9 +224,9 @@ public:
         pending_record_stop_play_once_ = false;
         pending_record_stop_overdub_ = false;
         pending_speed_change_ = false;
-        pending_half_speed_ = false;
+        pending_playback_speed_ = LooperSpeed::Normal;
         reverse_ = false;
-        half_speed_ = false;
+        playback_speed_ = LooperSpeed::Normal;
         one_shot_ = false;
         stop_overdub_at_boundary_ = false;
         overdub_double_armed_ = false;
@@ -409,7 +415,15 @@ public:
     [[nodiscard]] bool can_undo() const noexcept { return undo_available_; }
     [[nodiscard]] bool can_redo() const noexcept { return redo_available_; }
     [[nodiscard]] bool reverse() const noexcept { return reverse_; }
-    [[nodiscard]] bool half_speed() const noexcept { return half_speed_; }
+    [[nodiscard]] bool half_speed() const noexcept {
+        return playback_speed_ == LooperSpeed::Half;
+    }
+    [[nodiscard]] bool double_speed() const noexcept {
+        return playback_speed_ == LooperSpeed::Double;
+    }
+    [[nodiscard]] LooperSpeed playback_speed() const noexcept {
+        return playback_speed_;
+    }
     [[nodiscard]] bool one_shot() const noexcept { return one_shot_; }
     [[nodiscard]] float overdub_level() const noexcept { return overdub_level_; }
     [[nodiscard]] float doubler_level_gain() const noexcept {
@@ -586,7 +600,8 @@ public:
             return finish_short_cut_recording();
         }
         if (state_ != LooperState::Playing || loop_frames_ == 0U || reverse_ ||
-            half_speed_ || one_shot_ || pending_record_start_ ||
+            playback_speed_ != LooperSpeed::Normal || one_shot_ ||
+            pending_record_start_ ||
             pending_record_stop_) {
             return false;
         }
@@ -659,7 +674,8 @@ public:
     // at the serialized control boundary.
     [[nodiscard]] bool cut_at_playhead() noexcept {
         if (double_pending_ || state_ != LooperState::Playing ||
-            loop_frames_ == 0U || reverse_ || half_speed_ || one_shot_ ||
+            loop_frames_ == 0U || reverse_ ||
+            playback_speed_ != LooperSpeed::Normal || one_shot_ ||
             pending_record_start_ || pending_record_stop_ ||
             pending_speed_change_ || split_clip_) {
             return false;
@@ -710,7 +726,8 @@ public:
         if (loop_frames_ > kMaximumFrames / 2U) return false;
 
         if (state_ == LooperState::Playing) {
-            if (reverse_ || half_speed_ || one_shot_ || split_clip_ ||
+            if (reverse_ || playback_speed_ != LooperSpeed::Normal ||
+                one_shot_ || split_clip_ ||
                 saved_loop_files_playing_) {
                 return false;
             }
@@ -807,7 +824,7 @@ public:
         loop_frames_ = 0U;
         playback_position_ = 0.0;
         reverse_ = false;
-        half_speed_ = false;
+        playback_speed_ = LooperSpeed::Normal;
         return true;
     }
 
@@ -844,7 +861,7 @@ public:
         state_ = LooperState::Stopped;
         auto_record_above_threshold_ = false;
         reverse_ = false;
-        half_speed_ = false;
+        playback_speed_ = LooperSpeed::Normal;
         one_shot_ = false;
         stop_overdub_at_boundary_ = false;
         overdub_double_armed_ = false;
@@ -859,21 +876,32 @@ public:
         reverse_ = enabled;
     }
     void set_half_speed(bool enabled) noexcept {
+        set_playback_speed(enabled ? LooperSpeed::Half : LooperSpeed::Normal);
+    }
+    void set_double_speed(bool enabled) noexcept {
+        set_playback_speed(enabled ? LooperSpeed::Double : LooperSpeed::Normal);
+    }
+    void set_playback_speed(LooperSpeed requested) noexcept {
         if (double_pending_) return;
-        if (pending_speed_change_ && enabled == half_speed_) {
+        if (requested != LooperSpeed::Half &&
+            requested != LooperSpeed::Normal &&
+            requested != LooperSpeed::Double) {
+            requested = LooperSpeed::Normal;
+        }
+        if (pending_speed_change_ && requested == playback_speed_) {
             pending_speed_change_ = false;
             return;
         }
-        if (enabled == half_speed_) return;
+        if (requested == playback_speed_) return;
         if (speed_change_tempo_sync_enabled_ &&
             speed_change_quantization_enabled_ &&
             state_ != LooperState::Stopped) {
-            pending_half_speed_ = enabled;
+            pending_playback_speed_ = requested;
             pending_speed_change_ = true;
             schedule_pending_speed_change();
             return;
         }
-        half_speed_ = enabled;
+        playback_speed_ = requested;
         pending_speed_change_ = false;
     }
     void set_overdub_level(float level) noexcept {
@@ -1188,7 +1216,7 @@ private:
 
     void apply_pending_speed_change() noexcept {
         if (!pending_speed_change_) return;
-        half_speed_ = pending_half_speed_;
+        playback_speed_ = pending_playback_speed_;
         pending_speed_change_ = false;
     }
 
@@ -1458,7 +1486,7 @@ private:
                 // at half speed but does not describe its resampling. This
                 // project interpretation captures every other input frame;
                 // playback already advances by half a frame per output frame.
-                if (half_speed_) {
+                if (playback_speed_ == LooperSpeed::Half) {
                     if (half_speed_record_phase_) {
                         half_speed_record_phase_ = false;
                         continue;
@@ -1741,7 +1769,11 @@ private:
                     playback_gain_;
         }
 
-        const double step = half_speed_ ? 0.5 : 1.0;
+        const double step = playback_speed_ == LooperSpeed::Half
+                                ? 0.5
+                                : playback_speed_ == LooperSpeed::Double
+                                      ? 2.0
+                                      : 1.0;
         if (reverse_) {
             playback_position_ -= step;
             if (playback_position_ < 0.0) {
@@ -1803,7 +1835,7 @@ private:
     bool pending_record_stop_play_once_ = false;
     bool pending_record_stop_overdub_ = false;
     bool pending_speed_change_ = false;
-    bool pending_half_speed_ = false;
+    LooperSpeed pending_playback_speed_ = LooperSpeed::Normal;
     bool double_pending_ = false;
     bool first_pass_double_copy_pending_ = false;
     std::size_t overdub_extension_target_frames_ = 0U;
@@ -1814,7 +1846,7 @@ private:
     bool auto_record_enabled_ = false;
     bool auto_record_above_threshold_ = false;
     bool reverse_ = false;
-    bool half_speed_ = false;
+    LooperSpeed playback_speed_ = LooperSpeed::Normal;
     bool one_shot_ = false;
     bool saved_loop_files_playing_ = false;
     bool undo_available_ = false;

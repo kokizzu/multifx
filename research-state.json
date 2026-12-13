@@ -6,59 +6,65 @@
   "workflow": "flagship-effects-categorized",
   "previous_checkpoint_commit": "f5d148b7f72379da5928845e8c46c775951f30f0",
   "latest_audit": {
-    "name": "Fractal FM9-family All-Pass LFO — Stereo Filter ID 96",
+    "name": "HeadRush Prime Looper 2× Playback Speed — Phrase Looper ID 60",
     "date": "2026-12-14",
-    "device": "Fractal FM9-family comparison candidate; exact Mark II Turbo applicability and installed firmware are unknown.",
-    "feature": "Enable the documented LFO availability on the project-authored All-Pass Cascade in the existing Stereo Filter at picker ID 96, with an Off default, shared project LFO controls, and no new picker membership.",
-    "category": "Filters & wah",
-    "picker_index": 96,
-    "display_number": 97,
-    "documented_controls": "The November 2026 Fractal Audio Systems Blocks Guide, printed p. 45 / PDF p. 46, states LFO is available for All-Pass. It provides no LFO target, rate, waveform, depth, sweep law, numeric bounds/defaults, DSP cost, or latency. The guide cover names FM9; the FM9 Downloads page describes the linked guide as Axe-Fx III/FM3 material and lists v12.0 for Original/Turbo without naming Mark II Turbo separately. Exact applicability and installed firmware remain unknown.",
-    "project_controls": "The existing All-Pass Cascade reuses the project's optional shared LFO, Off by default. Free rate is 0.05–20 Hz (0.5 Hz default); project Sine, Triangle, Square, Saw Up, Saw Down, and Random shapes plus existing duty and step quantization remain available. Cutoff sweeps logarithmically from Frequency (1,000 Hz default) to Modulation Frequency (4,000 Hz default), refreshing coefficients every 16 frames. These mappings, ranges, and defaults do not claim Fractal settings or sound parity. Enabling LFO adds 0 B state, no buffer, no fixed latency, and no processing allocations.",
+    "device": "HeadRush Prime. Official Downloads page checked 2026-12-14 lists v5.2 User Guide/firmware; inspectable guide is v4.1.0; installed firmware is unknown.",
+    "feature": "Project-authored playback-only 2× speed on existing Phrase Looper ID 60, alongside mutually exclusive Half Time and Normal modes. No picker or active inventory change.",
+    "category": "Loop & performance",
+    "picker_index": 60,
+    "display_number": 61,
+    "documented_controls": "The exact-model Prime User Guide v4.1.0 §4.14 (printed p. 47 / PDF p. 46) documents 1/2 Speed and 2X Speed. The current Downloads page lists a v5.2 guide, whose feature pages were not readable in this source pass. Cumulative v5.2.0 notes (October 2026) retain the v4.0.0 Quantize Changes history: when Looper Global Tempo Sync is enabled, Speed Change applies at the next measure downbeat. The current guide details and compared unit's installed firmware remain unknown.",
+    "project_controls": "Normal is the default. Half Time preserves the project's prior interpretation: capture every other input frame and playback at half speed. 2× captures at normal rate and advances two stored frames per output frame; it is playback-only and not pitch-preserving. The three modes are mutually exclusive. With project-authored Speed Tempo Sync and Quantize Changes both enabled, active mode changes queue to a local 4/4 measure using 40–300 BPM (120 default); stopped changes are immediate. No shared song-position/MIDI clock or Prime behavior/settings/DSP/sound parity is claimed.",
     "verification": {
-      "native": "make -s test-stereo-filter passes. The All-Pass LFO regression proves bounded finite signal changes against static operation, equal fixed state, and zero process-time allocation.",
-      "browser_wasm": "make -s web-test-stereo-filter passes with HeadlessChrome 151, rebuilt WASM, and the existing local Guitar-TECHS stereo DI. The test verifies the All-Pass stage control, disabled-by-default LFO UI, UI-to-Worklet configuration, stage-dependent output, and LFO-on/off output difference during Play/capture.",
-      "windows": "make -s test-windows-stereo-filter passes. It verifies bounded All-Pass LFO options, static/LFO callback output difference RMS 0.22266204, exact shared-core parity (both RMS errors 0.00000000), equal 39,256 B state, and zero callback allocations. make -s windows-cross-build passes all 101 configured MinGW targets, including the Windows live host and processor test executable. No physical Windows endpoint was run.",
-      "performance": "AMD Ryzen 9 5950X Release, 48 kHz stereo/128 frames (2.666667 ms budget), 3,000 warm-up and 20,000 measured processor calls per profile. One stage static/LFO p95 is 0.3053% / 0.3206% of budget; twelve stages static/LFO is 0.7414% / 0.8190%. All four profiles have 0/20,000 deadline misses. Native state is 39,256 B for all stage counts and LFO states; fixed latency and processing allocation are zero. These are isolated desktop processor-call measurements, not device or vendor DSP figures.",
-      "documentation": "make -s verify-stereo-filter-allpass-docs, make -s test-docs, make -s research-verify, jq empty research-state.json, and git diff --check pass. All-Pass manufacturer scope, exact Mark II Turbo applicability, and installed firmware remain qualified."
+      "native": "make -s test-phrase-looper passes native default, forward/reverse, one-shot, full-rate capture, mutually exclusive speed modes, quantized switching, fixed-memory, and zero-allocation coverage.",
+      "browser_wasm": "make -s web-test-phrase-looper passes HeadlessChrome 151 with the existing local prerecorded Guitar-TECHS stereo DI through browser/WASM Play/capture. The test verifies the categorized control default, pending quantized 2× request and application, output, and unchanged 3,072,248 B active looper memory.",
+      "windows": "make -s test-phrase-looper-wasapi passes the Windows startup-option/command parser and processor route (5,000 callbacks, 0 misses and 0 allocations). make -s windows-cross-build links all 115 MinGW targets, including the Windows live host and Phrase Looper benchmark. Physical Windows endpoint playback is not tested.",
+      "performance": "AMD Ryzen 9 5950X Linux Release; same maximum 4-second stereo loop; 48 kHz, 128 frames (2.666667 ms deadline), 256 warm-up and 30,000 measured callbacks/mode. 1× p50/p95/p99/p99.9/max = 0.063375/0.108375/0.134250/0.430875/2.486700%; 2× = 0.064875/0.105000/0.130875/0.411750/14.219625%; each 0/30,000 deadline misses. The 2× max is a host-timing outlier; p95 differences are noise-sized. Native/WASM memory is 3,072,336/3,072,248 B and unchanged across modes, with no added buffer, fixed latency, or process allocation. These desktop timings do not predict device performance or HeadRush DSP use.",
+      "documentation": "Official source revisions, current v5.2 PDF readability/firmware limits, project-mode distinctions, measurements, UI scope and remaining manual checks are recorded in brand/HEADRUSH.md, FLAGSHIP_EFFECT_COMPARISON.md, EFFECTS_MATRIX.md, web/index.html, LATENCY_AND_QUALITY.md, IMPLEMENTATION_CHECKLIST.md, and research-state.json."
     },
     "remaining": [
-      "Human listening and exact FM9 Mark II Turbo comparison remain manual.",
-      "Exact Mark II Turbo documentation/firmware applicability and installed firmware remain unverified.",
-      "Physical Windows endpoint playback and sustained Android/Linux/Windows device timing remain manual.",
-      "The project LFO mapping does not claim Fractal control law, DSP, settings, or sound parity."
+      "The current official v5.2 guide is listed, but its feature pages were not readable in this source pass; exact v5.2 looper details and installed firmware remain unknown.",
+      "Human listening and comparison with a physical Prime remain manual.",
+      "Physical Windows endpoint playback and sustained Android/Linux/Windows target-device timing remain untested.",
+      "Project-authored control timing, settings, DSP, and sound are not claimed to match Prime."
     ],
     "official_sources": [
       {
-        "title": "Fractal Audio Systems Blocks Guide",
-        "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=46",
-        "revision": "November 2026; All-Pass, printed p. 45 / PDF p. 46; states LFO is available but gives no mapping or values. Exact Mark II Turbo applicability unknown."
+        "title": "HeadRush Downloads — current Prime guide and firmware listing",
+        "url": "https://www.headrushfx.com/downloads.html",
+        "revision": "Checked 2026-12-14; lists Prime User Guide v5.2 and firmware v5.2. Installed device firmware is unknown."
       },
       {
-        "title": "Fractal FM9 Downloads and firmware compatibility",
-        "url": "https://www.fractalaudio.com/fm9-downloads/",
-        "revision": "Checked 2026-12-14; linked guide scope says Axe-Fx III/FM3 and firmware v12.0 lists Original/Turbo without a separate Mark II Turbo entry."
+        "title": "HeadRush Prime User Guide v4.1.0",
+        "url": "https://cdn.inmusicbrands.com/Software/SGEE/HeadRush%20Prime%20-%20User%20Guide%20-%20v4.1.0.pdf",
+        "revision": "Exact-model guide §4.14, printed p. 47 / PDF p. 46, checked 2026-12-14; documents 1/2 Speed and 2X Speed. This does not establish installed firmware or v5.2 continuity."
       },
       {
-        "title": "Fractal FM9 Mark II Turbo product page",
-        "url": "https://shop.fractalaudio.com/products/fm9-mark-ii-turbo-amp-modeler-multi-fx-floor-unit",
-        "revision": "Model identity reference only; guide/firmware applicability remains unresolved."
+        "title": "HeadRush Prime Firmware Update Instructions v5.2.0",
+        "url": "https://cdn.inmusicbrands.com/Software/SGEE/52/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.2.0.pdf",
+        "revision": "Cumulative firmware notes released October 2026; historical v4.0.0 entry says Quantize Changes applies Speed Change at the next measure downbeat with Looper Global Tempo Sync on. Absence of a new entry does not prove unchanged behavior."
       }
     ],
+    "official_source": {
+      "urls": [
+        "https://www.headrushfx.com/downloads.html",
+        "https://cdn.inmusicbrands.com/Software/SGEE/HeadRush%20Prime%20-%20User%20Guide%20-%20v4.1.0.pdf",
+        "https://cdn.inmusicbrands.com/Software/SGEE/52/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.2.0.pdf"
+      ]
+    },
     "source_urls": [
-      "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=46",
-      "https://www.fractalaudio.com/fm9-downloads/",
-      "https://shop.fractalaudio.com/products/fm9-mark-ii-turbo-amp-modeler-multi-fx-floor-unit"
+      "https://www.headrushfx.com/downloads.html",
+      "https://cdn.inmusicbrands.com/Software/SGEE/HeadRush%20Prime%20-%20User%20Guide%20-%20v4.1.0.pdf",
+      "https://cdn.inmusicbrands.com/Software/SGEE/52/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.2.0.pdf"
     ],
-    "qualification": "Fractal documents LFO availability only; all project LFO routing, sweep law, controls, ranges, defaults, DSP, latency, and output are project-authored. Preserve the model and firmware uncertainty.",
-    "implementation_commit": "f5d148b7f72379da5928845e8c46c775951f30f0",
-    "status": "Implementation/docs commit f5d148b7f72379da5928845e8c46c775951f30f0 is published and verified on origin/main at zero ahead/behind. Focused native, browser/WASM local-guitar, portable Windows, MinGW, documentation, and performance checks pass; only the recorded manual and exact model/firmware scope qualifications remain for this checkpoint."
+    "qualification": "Documented Prime controls justify only a project-authored 2× looper playback mode and the previously recorded quantization behavior class. Preserve current v5.2 guide/installed-firmware uncertainty. No Prime settings, firmware continuity, timing, DSP, or sound parity is claimed.",
+    "status": "Validated in the local working tree; native, browser/WASM, Windows, benchmark, and documentation checks pass. The verified implementation commit will be recorded after publication."
   },
   "continuation_cursor": {
     "task": "Flagship effects implementation and capability audit",
     "next_device": "Remaining source-supported flagship effects queue",
-    "next_feature": "Continue the independent source-supported flagship effects queue from current canonical manufacturer evidence and implementation records. Select the next independently useful control with specific source support, categorized picker placement, sensible defaults, native/browser-WASM prerecorded-guitar/Windows coverage, and CPU/memory/latency/allocation measurements. Keep exact model/firmware gaps, Stadium 3 OSC parameter gaps, XR1 gaps, and the separate research queues explicit.",
-    "qualification": "All-Pass LFO implementation/docs f5d148b7f72379da5928845e8c46c775951f30f0 are published and verified on origin/main. Continue with the next independent source-supported flagship effect; preserve exact model/firmware gaps and separate expression-volume, footswitch-display, capability-audit, XR1, and 19-item general-research queues."
+    "next_feature": "After publishing and recording the verified Prime 2× playback-speed checkpoint, continue the next independently useful source-supported flagship control with categorized placement, safe defaults, prerecorded-guitar native/browser-WASM/Windows coverage, and CPU/memory/latency/allocation measurements. Preserve the 19-item research queue and exact model/firmware limits.",
+    "qualification": "Prime 2× playback speed is project-authored; v4.1.0 manual evidence and v5.2/current-firmware uncertainty are explicit. The local implementation is validated; its commit identity is recorded only after upstream verification. Preserve separate expression-volume, footswitch-display, capability-audit, XR1, and 19-item general-research queues."
   },
   "completed_checkpoints": [
     {
@@ -8440,23 +8446,78 @@
       "qualification": "Fractal documents LFO availability only; all project LFO routing, sweep law, controls, ranges, defaults, DSP, latency, and output are project-authored. Preserve the model and firmware uncertainty.",
       "implementation_commit": "f5d148b7f72379da5928845e8c46c775951f30f0",
       "status": "Implementation/docs commit f5d148b7f72379da5928845e8c46c775951f30f0 is published and verified on origin/main at zero ahead/behind. Focused native, browser/WASM local-guitar, portable Windows, MinGW, documentation, and performance checks pass; only the recorded manual and exact model/firmware scope qualifications remain for this checkpoint."
+    },
+    {
+      "name": "HeadRush Prime Looper 2× Playback Speed — Phrase Looper ID 60",
+      "date": "2026-12-14",
+      "device": "HeadRush Prime. Official Downloads page checked 2026-12-14 lists v5.2 User Guide/firmware; inspectable guide is v4.1.0; installed firmware is unknown.",
+      "feature": "Project-authored playback-only 2× speed on existing Phrase Looper ID 60, alongside mutually exclusive Half Time and Normal modes. No picker or active inventory change.",
+      "category": "Loop & performance",
+      "picker_index": 60,
+      "display_number": 61,
+      "documented_controls": "The exact-model Prime User Guide v4.1.0 §4.14 (printed p. 47 / PDF p. 46) documents 1/2 Speed and 2X Speed. The current Downloads page lists a v5.2 guide, whose feature pages were not readable in this source pass. Cumulative v5.2.0 notes (October 2026) retain the v4.0.0 Quantize Changes history: when Looper Global Tempo Sync is enabled, Speed Change applies at the next measure downbeat. The current guide details and compared unit's installed firmware remain unknown.",
+      "project_controls": "Normal is the default. Half Time preserves the project's prior interpretation: capture every other input frame and playback at half speed. 2× captures at normal rate and advances two stored frames per output frame; it is playback-only and not pitch-preserving. The three modes are mutually exclusive. With project-authored Speed Tempo Sync and Quantize Changes both enabled, active mode changes queue to a local 4/4 measure using 40–300 BPM (120 default); stopped changes are immediate. No shared song-position/MIDI clock or Prime behavior/settings/DSP/sound parity is claimed.",
+      "verification": {
+        "native": "make -s test-phrase-looper passes native default, forward/reverse, one-shot, full-rate capture, mutually exclusive speed modes, quantized switching, fixed-memory, and zero-allocation coverage.",
+        "browser_wasm": "make -s web-test-phrase-looper passes HeadlessChrome 151 with the existing local prerecorded Guitar-TECHS stereo DI through browser/WASM Play/capture. The test verifies the categorized control default, pending quantized 2× request and application, output, and unchanged 3,072,248 B active looper memory.",
+        "windows": "make -s test-phrase-looper-wasapi passes the Windows startup-option/command parser and processor route (5,000 callbacks, 0 misses and 0 allocations). make -s windows-cross-build links all 115 MinGW targets, including the Windows live host and Phrase Looper benchmark. Physical Windows endpoint playback is not tested.",
+        "performance": "AMD Ryzen 9 5950X Linux Release; same maximum 4-second stereo loop; 48 kHz, 128 frames (2.666667 ms deadline), 256 warm-up and 30,000 measured callbacks/mode. 1× p50/p95/p99/p99.9/max = 0.063375/0.108375/0.134250/0.430875/2.486700%; 2× = 0.064875/0.105000/0.130875/0.411750/14.219625%; each 0/30,000 deadline misses. The 2× max is a host-timing outlier; p95 differences are noise-sized. Native/WASM memory is 3,072,336/3,072,248 B and unchanged across modes, with no added buffer, fixed latency, or process allocation. These desktop timings do not predict device performance or HeadRush DSP use.",
+        "documentation": "Official source revisions, current v5.2 PDF readability/firmware limits, project-mode distinctions, measurements, UI scope and remaining manual checks are recorded in brand/HEADRUSH.md, FLAGSHIP_EFFECT_COMPARISON.md, EFFECTS_MATRIX.md, web/index.html, LATENCY_AND_QUALITY.md, IMPLEMENTATION_CHECKLIST.md, and research-state.json."
+      },
+      "remaining": [
+        "The current official v5.2 guide is listed, but its feature pages were not readable in this source pass; exact v5.2 looper details and installed firmware remain unknown.",
+        "Human listening and comparison with a physical Prime remain manual.",
+        "Physical Windows endpoint playback and sustained Android/Linux/Windows target-device timing remain untested.",
+        "Project-authored control timing, settings, DSP, and sound are not claimed to match Prime."
+      ],
+      "official_sources": [
+        {
+          "title": "HeadRush Downloads — current Prime guide and firmware listing",
+          "url": "https://www.headrushfx.com/downloads.html",
+          "revision": "Checked 2026-12-14; lists Prime User Guide v5.2 and firmware v5.2. Installed device firmware is unknown."
+        },
+        {
+          "title": "HeadRush Prime User Guide v4.1.0",
+          "url": "https://cdn.inmusicbrands.com/Software/SGEE/HeadRush%20Prime%20-%20User%20Guide%20-%20v4.1.0.pdf",
+          "revision": "Exact-model guide §4.14, printed p. 47 / PDF p. 46, checked 2026-12-14; documents 1/2 Speed and 2X Speed. This does not establish installed firmware or v5.2 continuity."
+        },
+        {
+          "title": "HeadRush Prime Firmware Update Instructions v5.2.0",
+          "url": "https://cdn.inmusicbrands.com/Software/SGEE/52/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.2.0.pdf",
+          "revision": "Cumulative firmware notes released October 2026; historical v4.0.0 entry says Quantize Changes applies Speed Change at the next measure downbeat with Looper Global Tempo Sync on. Absence of a new entry does not prove unchanged behavior."
+        }
+      ],
+      "official_source": {
+        "urls": [
+          "https://www.headrushfx.com/downloads.html",
+          "https://cdn.inmusicbrands.com/Software/SGEE/HeadRush%20Prime%20-%20User%20Guide%20-%20v4.1.0.pdf",
+          "https://cdn.inmusicbrands.com/Software/SGEE/52/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.2.0.pdf"
+        ]
+      },
+      "source_urls": [
+        "https://www.headrushfx.com/downloads.html",
+        "https://cdn.inmusicbrands.com/Software/SGEE/HeadRush%20Prime%20-%20User%20Guide%20-%20v4.1.0.pdf",
+        "https://cdn.inmusicbrands.com/Software/SGEE/52/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.2.0.pdf"
+      ],
+      "qualification": "Documented Prime controls justify only a project-authored 2× looper playback mode and the previously recorded quantization behavior class. Preserve current v5.2 guide/installed-firmware uncertainty. No Prime settings, firmware continuity, timing, DSP, or sound parity is claimed.",
+      "status": "Validated in the local working tree; native, browser/WASM, Windows, benchmark, and documentation checks pass. The verified implementation commit will be recorded after publication."
     }
   ],
   "previous_checkpoint": {
-    "name": "Fractal FM9-family All-Pass Order — Stereo Filter ID 96",
-    "date": "2026-12-14",
-    "category": "Filters & wah",
-    "picker_index": 96,
-    "display_number": 97,
-    "status": "Implementation/docs commit 5fb64656c93601832c949e6155cec8df025b2925 is published and verified on origin/main at zero ahead/behind. Focused native, browser/WASM, portable Windows, MinGW, documentation, and benchmark checks pass; only the recorded manual/source scope and device qualifications remain for this checkpoint."
-  },
-  "current_checkpoint": {
     "name": "Fractal FM9-family All-Pass LFO — Stereo Filter ID 96",
     "date": "2026-12-14",
     "category": "Filters & wah",
     "picker_index": 96,
     "display_number": 97,
     "status": "Implementation/docs commit f5d148b7f72379da5928845e8c46c775951f30f0 is published and verified on origin/main at zero ahead/behind. Focused native, browser/WASM local-guitar, portable Windows, MinGW, documentation, and performance checks pass; only the recorded manual and exact model/firmware scope qualifications remain for this checkpoint."
+  },
+  "current_checkpoint": {
+    "name": "HeadRush Prime Looper 2× Playback Speed — Phrase Looper ID 60",
+    "date": "2026-12-14",
+    "category": "Loop & performance",
+    "picker_index": 60,
+    "display_number": 61,
+    "status": "Validated in the local working tree; native, browser/WASM, Windows, benchmark, and documentation checks pass. The verified implementation commit will be recorded after publication."
   },
   "next_research": [
     {

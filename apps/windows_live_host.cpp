@@ -71,6 +71,7 @@ void print_usage(const char* executable) {
                  " [--poly-pitch-level-db -24..12]"
                  " [--phrase-looper-high-pass-hz 0..20000]"
                  " [--phrase-looper-low-pass-hz 0..20000]"
+                 " [--phrase-looper-half-speed|--phrase-looper-double-speed]"
                  " [--phrase-looper-doubler-level-db -50..0]"
                  " [--phrase-looper-load-slot 1..8]"
                  " [--phrase-looper-layer-slot 1..8 (repeat up to 4 times)]"
@@ -288,7 +289,7 @@ void print_usage(const char* executable) {
               << "Default: peak-limiter (-1 dBFS ceiling, 80 ms release).\n"
               << "clean-boost is fixed at 0 dB and followed by the same safety limiter.\n"
               << "grunt-boost-project-authored accepts 0..20 dB and is followed by the same safety limiter.\n"
-              << "phrase-looper reserves a four-second mono/stereo loop before audio starts; HP/LP cutoffs default Off. Press R to record, O to overdub, P to play, S to stop, D to double, and C to cut at the current forward playhead. Loop content is volatile and not saved.\n"
+              << "phrase-looper reserves a four-second mono/stereo loop before audio starts; HP/LP cutoffs default Off. Press R to record, O to overdub, P to play, S to stop, D to double, H for Half Time, X for 2x playback speed, N for normal speed, and C to cut at the current forward playhead. Loop content is volatile and not saved.\n"
               << "audio-driven-synth uses the default envelope filter/waveshaper, followed by the limiter.\n"
               << "prime-drum-machine adds the project-authored 120 BPM rhythm; "
                  "prime-drum-machine-count-in plays one bar before the pattern.\n"
@@ -1168,6 +1169,9 @@ int main(int argc, char** argv) {
     bool phrase_stop_key_pressed = false;
     bool phrase_double_key_pressed = false;
     bool phrase_cut_key_pressed = false;
+    bool phrase_half_speed_key_pressed = false;
+    bool phrase_double_speed_key_pressed = false;
+    bool phrase_normal_speed_key_pressed = false;
     bool phrase_double_pending_reported = false;
     bool fill_pressed = false;
     bool next_pattern_pressed = false;
@@ -1268,6 +1272,30 @@ int main(int argc, char** argv) {
                 std::cout << "Phrase Looper: Double command queued.\n";
             }
             phrase_double_key_pressed = double_pressed;
+            const bool half_speed_pressed =
+                (GetAsyncKeyState('H') & 0x8000) != 0;
+            if (half_speed_pressed && !phrase_half_speed_key_pressed &&
+                processor.request_phrase_looper_command(
+                    tabletfx::audio::WasapiPhraseLooperCommand::half_speed_on)) {
+                std::cout << "Phrase Looper: Half Time queued.\n";
+            }
+            phrase_half_speed_key_pressed = half_speed_pressed;
+            const bool double_speed_pressed =
+                (GetAsyncKeyState('X') & 0x8000) != 0;
+            if (double_speed_pressed && !phrase_double_speed_key_pressed &&
+                processor.request_phrase_looper_command(
+                    tabletfx::audio::WasapiPhraseLooperCommand::double_speed_on)) {
+                std::cout << "Phrase Looper: 2x playback speed queued.\n";
+            }
+            phrase_double_speed_key_pressed = double_speed_pressed;
+            const bool normal_speed_pressed =
+                (GetAsyncKeyState('N') & 0x8000) != 0;
+            if (normal_speed_pressed && !phrase_normal_speed_key_pressed &&
+                processor.request_phrase_looper_command(
+                    tabletfx::audio::WasapiPhraseLooperCommand::normal_speed)) {
+                std::cout << "Phrase Looper: normal speed queued.\n";
+            }
+            phrase_normal_speed_key_pressed = normal_speed_pressed;
             const bool cut_pressed =
                 (GetAsyncKeyState('C') & 0x8000) != 0;
             if (cut_pressed && !phrase_cut_key_pressed &&
