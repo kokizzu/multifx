@@ -4,34 +4,47 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "f5b28a79847e22aaa149112c878868ed31e52efa",
+  "previous_checkpoint_commit": "fe4fb1d410e95abd4140c3580437baecc6441be2",
   "latest_audit": {
-    "name": "Fractal FM9-family Sweep Delay — November 2026 source revision audit",
+    "name": "Fender Tone Master Pro Large Hall Size — project-authored Hall Reverb control",
     "date": "2026-12-13",
-    "device": "Fractal FM9 Mark II Turbo comparison candidate; the November 2026 guide cover names FM9, but the FM9 Downloads page's linked-guide scope text omits FM9. Installed firmware is unknown.",
-    "feature": "Refresh exact-model Sweep Delay source evidence against the current official November 2026 Blocks Guide; correct stale revision wording without changing project DSP or picker membership.",
-    "category": "Delay source audit",
-    "picker_index": 42,
-    "documented_controls": "Printed p. 34 / PDF p. 35 describes Stereo Delay plus an LFO-driven stereo filter after the delay outputs. It lists Start Freq, Stop Freq, Resonance, Filter Type (LOWPASS/BANDPASS/HIGHPASS; BANDPASS default), Sweep Type, Sweep Rate, Sweep Tempo, and Sweep Phase. Sweep-specific bounds/defaults and block-specific Sweep Type choices are not published.",
-    "project_controls": "Existing project-authored Sweep Delay ID 42 remains unchanged. Its ranges, defaults, LFO timing, filter coefficients, and DSP are documented as project choices, not Fractal settings or parity.",
-    "status": "The source revision and scope wording are reconciled in the canonical Fractal record, flagship comparison, research summary, implementation checklist, and effects matrix. Documentation commit f486dc8d8dd9a18c13881ed82e5f685333ff21b8 is verified on upstream main. No code, picker, or inventory change was justified; the redundant untracked C++ draft remains preserved and untouched.",
+    "device": "Fender Tone Master Pro; current Guide H applicability and installed firmware remain unknown.",
+    "feature": "Project-authored Hall Size on existing Hall Reverb at Reverb picker ID 29 / display 30; no new picker row or active-model-count change.",
+    "category": "Reverb control",
+    "picker_index": 29,
+    "display_number": 30,
+    "documented_controls": "The exact-model Tone Master Pro Model Guide v1.1.100 / Rev. A, printed p. 53, lists Hall Size for Large Hall and describes it as adjusting the size of hall reverb reflections. The guide publishes no numeric range/default, mapping, algorithm, topology, DSP cost, or latency. The current official firmware page lists v1.8.87 dated 2026-11-23; its current entry does not identify a Hall Size change. This does not establish unchanged behavior or installed firmware. Current Guide H applicability remains unknown.",
+    "project_controls": "Project-authored Hall Size is 50–150%, default 100%; the default reproduces the pre-control output bit-for-bit. It scales existing comb/diffuser reflection times, retargets comb feedback to preserve selected decay, and uses the existing 20 ms parameter ramp. Construction-time storage covers the maximum setting: 267,508 B native and 267,204 B active browser/WASM at 48 kHz stereo (+73,704/+73,624 B). No picker row, added fixed dry latency, or process allocation. These are project choices and measurements, not Fender settings, topology, DSP, or sound parity.",
+    "status": "Implementation commit fe4fb1d410e95abd4140c3580437baecc6441be2 is verified on origin/main at zero ahead/behind. Automated checks pass; only manual listening/device and source-applicability checks remain.",
     "verification": {
-      "sources": "Verified the official November 2026 guide cover, printed p. 34 / PDF p. 35 control text, current FM9 Downloads wording and v12.0 listing, and exact Mark II Turbo product page on 2026-12-13.",
-      "documentation": "make -s test-docs passes 328 source requirements and 353 tracked rows. make -s research-verify passes 231 completed checkpoints and 19 queued items. jq empty research-state.json and git diff --check pass.",
-      "draft_review": "Read-only review confirms the untracked C++ Sweep Delay draft is a duplicate, unintegrated processor with different project settings. It remains untouched; the integrated Goose ID 42 is the published implementation."
+      "native": "make -s test-hall-reverb passes the old-output fingerprint, default identity, bounds/non-finite fallback, 50/150% response, smoothing/partition invariance, fixed storage, finite output, reset, and zero process allocations.",
+      "browser": "make -s web-test-hall-reverb-size passes browser/WASM Play on existing local prerecorded Guitar-TECHS stereo DI through Reverb ID 29. The UI serializes 50/150%; repeated 100% versus 150% Play captures differ by RMS 0.0109676–0.0200338 across 34,816–36,864 samples. Active Hall state is 267,204 B. This is a routing/output smoke, not listening quality or Fender parity.",
+      "windows": "make -s test-five-band-eq passes the portable WASAPI processor regression, including size default/bounds, different 50/150% output, finite callback samples, and zero callback allocations. make -s windows-cross-build builds the MinGW Windows host/tests in 106 steps; physical Windows playback remains untested.",
+      "performance": "make -s bench-hall-reverb-size, AMD Ryzen 9 5950X Release, 48 kHz stereo/128 frames, 2,000 warm-up and 20,000 callbacks/profile. One run began at host load averages 25.52/24.65/20.41. The complete Hall processor at Size 100%/Diffuse 72% used 0.402/0.974/1.905/2.432/8.434% p50/p95/p99/p99.9/max of the 2.667 ms deadline; Size 50% and 150% p95 were 0.939% and 0.747%. All profiles had zero misses and allocations. Host contention makes the setting-to-setting CPU delta inconclusive; these are not Fender DSP or device estimates.",
+      "documentation": "EFFECTS_MATRIX.md, FLAGSHIP_EFFECT_COMPARISON.md, IMPLEMENTATION_CHECKLIST.md, LATENCY_AND_QUALITY.md, RESEARCH.md, brand/FENDER.md, and research-state.json record the source limits, control, memory, and performance. Documentation/research validators and git diff --check pass after the ledger update."
     },
-    "source_urls": [
-      "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=35",
-      "https://www.fractalaudio.com/fm9-downloads/",
-      "https://shop.fractalaudio.com/products/fm9-mark-ii-turbo-amp-modeler-multi-fx-floor-unit",
-      "https://github.com/kokizzu/multifx/blob/main/FLAGSHIP_EFFECT_COMPARISON.md",
-      "https://github.com/kokizzu/multifx/blob/main/IMPLEMENTATION_CHECKLIST.md"
-    ],
     "remaining": [
-      "Resolve the guide-cover versus FM9 Downloads guide-scope wording if Fractal publishes clarification.",
-      "Confirm exact FM9 Mark II Turbo applicability and installed firmware; human listening, physical Windows endpoint playback, and sustained Android/Linux/Windows timing remain manual."
+      "Human listening and comparison with a physical Tone Master Pro remain manual.",
+      "Current Guide H applicability and installed hardware firmware are unknown.",
+      "Physical Windows playback and sustained Android/Linux/Windows target-device timing remain manual."
     ],
-    "qualification": "The November 2026 guide cover includes FM9, but its official FM9 Downloads description says the linked guide covers Axe-Fx III/FM3. The same page lists firmware v12.0 for FM9 Original/Turbo and does not separately name Mark II Turbo. Do not claim exact product/firmware applicability, undocumented ranges/defaults, DSP, settings, or sound parity."
+    "official_sources": [
+      {
+        "title": "Tone Master Pro Model Guide v1.1.100 / Rev. A",
+        "url": "https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf#page=55",
+        "revision": "Exact-model guide, printed p. 53 / PDF p. 55; checked 2026-12-13. Large Hall lists Hall Size as adjusting reverb-reflection size; numeric range/default and implementation details are unpublished."
+      },
+      {
+        "title": "Fender Tone Master Pro firmware and Pro Control app updates",
+        "url": "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates",
+        "revision": "Checked 2026-12-13. Lists v1.8.87 dated 2026-11-23; its current release entry does not identify a Hall Size change. Installed firmware remains unknown."
+      }
+    ],
+    "source_urls": [
+      "https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf#page=55",
+      "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates"
+    ],
+    "qualification": "Hall Size is a project-authored role mapping on the existing Hall Reverb. Do not transfer its range, default, delay scaling, feedback law, DSP, latency, or sound to Fender hardware. The source publishes none of those implementation details. Current Guide H applicability and installed firmware remain unknown; picker membership and declared active model count are unchanged."
   },
   "continuation_cursor": {
     "task": "Flagship effects implementation and capability audit",
@@ -8191,20 +8204,63 @@
         "https://www.xrecer.com/pages/faq",
         "https://wiki.xrecer.com/docs/intro/index.html"
       ]
+    },
+    {
+      "name": "Fender Tone Master Pro Large Hall Size — project-authored Hall Reverb control",
+      "date": "2026-12-13",
+      "device": "Fender Tone Master Pro; current Guide H applicability and installed firmware remain unknown.",
+      "feature": "Project-authored Hall Size on existing Hall Reverb at Reverb picker ID 29 / display 30; no new picker row or active-model-count change.",
+      "category": "Reverb control",
+      "picker_index": 29,
+      "display_number": 30,
+      "documented_controls": "The exact-model Tone Master Pro Model Guide v1.1.100 / Rev. A, printed p. 53, lists Hall Size for Large Hall and describes it as adjusting the size of hall reverb reflections. The guide publishes no numeric range/default, mapping, algorithm, topology, DSP cost, or latency. The current official firmware page lists v1.8.87 dated 2026-11-23; its current entry does not identify a Hall Size change. This does not establish unchanged behavior or installed firmware. Current Guide H applicability remains unknown.",
+      "project_controls": "Project-authored Hall Size is 50–150%, default 100%; the default reproduces the pre-control output bit-for-bit. It scales existing comb/diffuser reflection times, retargets comb feedback to preserve selected decay, and uses the existing 20 ms parameter ramp. Construction-time storage covers the maximum setting: 267,508 B native and 267,204 B active browser/WASM at 48 kHz stereo (+73,704/+73,624 B). No picker row, added fixed dry latency, or process allocation. These are project choices and measurements, not Fender settings, topology, DSP, or sound parity.",
+      "status": "Implementation commit fe4fb1d410e95abd4140c3580437baecc6441be2 is verified on origin/main at zero ahead/behind. Automated checks pass; only manual listening/device and source-applicability checks remain.",
+      "verification": {
+        "native": "make -s test-hall-reverb passes the old-output fingerprint, default identity, bounds/non-finite fallback, 50/150% response, smoothing/partition invariance, fixed storage, finite output, reset, and zero process allocations.",
+        "browser": "make -s web-test-hall-reverb-size passes browser/WASM Play on existing local prerecorded Guitar-TECHS stereo DI through Reverb ID 29. The UI serializes 50/150%; repeated 100% versus 150% Play captures differ by RMS 0.0109676–0.0200338 across 34,816–36,864 samples. Active Hall state is 267,204 B. This is a routing/output smoke, not listening quality or Fender parity.",
+        "windows": "make -s test-five-band-eq passes the portable WASAPI processor regression, including size default/bounds, different 50/150% output, finite callback samples, and zero callback allocations. make -s windows-cross-build builds the MinGW Windows host/tests in 106 steps; physical Windows playback remains untested.",
+        "performance": "make -s bench-hall-reverb-size, AMD Ryzen 9 5950X Release, 48 kHz stereo/128 frames, 2,000 warm-up and 20,000 callbacks/profile. One run began at host load averages 25.52/24.65/20.41. The complete Hall processor at Size 100%/Diffuse 72% used 0.402/0.974/1.905/2.432/8.434% p50/p95/p99/p99.9/max of the 2.667 ms deadline; Size 50% and 150% p95 were 0.939% and 0.747%. All profiles had zero misses and allocations. Host contention makes the setting-to-setting CPU delta inconclusive; these are not Fender DSP or device estimates.",
+        "documentation": "EFFECTS_MATRIX.md, FLAGSHIP_EFFECT_COMPARISON.md, IMPLEMENTATION_CHECKLIST.md, LATENCY_AND_QUALITY.md, RESEARCH.md, brand/FENDER.md, and research-state.json record the source limits, control, memory, and performance. Documentation/research validators and git diff --check pass after the ledger update."
+      },
+      "remaining": [
+        "Human listening and comparison with a physical Tone Master Pro remain manual.",
+        "Current Guide H applicability and installed hardware firmware are unknown.",
+        "Physical Windows playback and sustained Android/Linux/Windows target-device timing remain manual."
+      ],
+      "official_sources": [
+        {
+          "title": "Tone Master Pro Model Guide v1.1.100 / Rev. A",
+          "url": "https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf#page=55",
+          "revision": "Exact-model guide, printed p. 53 / PDF p. 55; checked 2026-12-13. Large Hall lists Hall Size as adjusting reverb-reflection size; numeric range/default and implementation details are unpublished."
+        },
+        {
+          "title": "Fender Tone Master Pro firmware and Pro Control app updates",
+          "url": "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates",
+          "revision": "Checked 2026-12-13. Lists v1.8.87 dated 2026-11-23; its current release entry does not identify a Hall Size change. Installed firmware remains unknown."
+        }
+      ],
+      "source_urls": [
+        "https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf#page=55",
+        "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates"
+      ],
+      "qualification": "Hall Size is a project-authored role mapping on the existing Hall Reverb. Do not transfer its range, default, delay scaling, feedback law, DSP, latency, or sound to Fender hardware. The source publishes none of those implementation details. Current Guide H applicability and installed firmware remain unknown; picker membership and declared active model count are unchanged."
     }
   ],
   "previous_checkpoint": {
-    "name": "Fender Tone Master Pro — continuous polyphonic Pedal Shifter",
-    "date": "2026-12-13",
-    "category": "Pitch / expression",
-    "status": "Previous saved checkpoint; implementation commit 2fc16919200e3499f2c8d659c812e7c561b569eb remains published."
-  },
-  "current_checkpoint": {
     "name": "Fractal FM9-family Sweep Delay — November 2026 source revision audit",
     "date": "2026-12-13",
     "category": "Delay source audit",
     "picker_index": 42,
     "status": "Current guide revision and scope discrepancy are documented; project-authored Sweep Delay ID 42 and all picker membership remain unchanged. Documentation commit f486dc8d8dd9a18c13881ed82e5f685333ff21b8 is verified on upstream main. `make -s test-docs` passes 328 source requirements / 353 rows; `make -s research-verify` passes 231 completed / 19 queued; JSON and whitespace checks pass."
+  },
+  "current_checkpoint": {
+    "name": "Fender Tone Master Pro Large Hall Size — project-authored Hall Reverb control",
+    "date": "2026-12-13",
+    "category": "Reverb control",
+    "picker_index": 29,
+    "display_number": 30,
+    "status": "Implementation commit fe4fb1d410e95abd4140c3580437baecc6441be2 is verified on origin/main at zero ahead/behind. Automated checks pass; only manual listening/device and source-applicability checks remain."
   },
   "next_research": [
     {
@@ -12617,6 +12673,47 @@
         "https://www.xrecer.com/pages/faq",
         "https://wiki.xrecer.com/docs/intro/index.html"
       ]
+    },
+    {
+      "name": "Fender Tone Master Pro Large Hall Size — project-authored Hall Reverb control",
+      "date": "2026-12-13",
+      "device": "Fender Tone Master Pro; current Guide H applicability and installed firmware remain unknown.",
+      "feature": "Project-authored Hall Size on existing Hall Reverb at Reverb picker ID 29 / display 30; no new picker row or active-model-count change.",
+      "category": "Reverb control",
+      "picker_index": 29,
+      "display_number": 30,
+      "documented_controls": "The exact-model Tone Master Pro Model Guide v1.1.100 / Rev. A, printed p. 53, lists Hall Size for Large Hall and describes it as adjusting the size of hall reverb reflections. The guide publishes no numeric range/default, mapping, algorithm, topology, DSP cost, or latency. The current official firmware page lists v1.8.87 dated 2026-11-23; its current entry does not identify a Hall Size change. This does not establish unchanged behavior or installed firmware. Current Guide H applicability remains unknown.",
+      "project_controls": "Project-authored Hall Size is 50–150%, default 100%; the default reproduces the pre-control output bit-for-bit. It scales existing comb/diffuser reflection times, retargets comb feedback to preserve selected decay, and uses the existing 20 ms parameter ramp. Construction-time storage covers the maximum setting: 267,508 B native and 267,204 B active browser/WASM at 48 kHz stereo (+73,704/+73,624 B). No picker row, added fixed dry latency, or process allocation. These are project choices and measurements, not Fender settings, topology, DSP, or sound parity.",
+      "status": "Implementation commit fe4fb1d410e95abd4140c3580437baecc6441be2 is verified on origin/main at zero ahead/behind. Automated checks pass; only manual listening/device and source-applicability checks remain.",
+      "verification": {
+        "native": "make -s test-hall-reverb passes the old-output fingerprint, default identity, bounds/non-finite fallback, 50/150% response, smoothing/partition invariance, fixed storage, finite output, reset, and zero process allocations.",
+        "browser": "make -s web-test-hall-reverb-size passes browser/WASM Play on existing local prerecorded Guitar-TECHS stereo DI through Reverb ID 29. The UI serializes 50/150%; repeated 100% versus 150% Play captures differ by RMS 0.0109676–0.0200338 across 34,816–36,864 samples. Active Hall state is 267,204 B. This is a routing/output smoke, not listening quality or Fender parity.",
+        "windows": "make -s test-five-band-eq passes the portable WASAPI processor regression, including size default/bounds, different 50/150% output, finite callback samples, and zero callback allocations. make -s windows-cross-build builds the MinGW Windows host/tests in 106 steps; physical Windows playback remains untested.",
+        "performance": "make -s bench-hall-reverb-size, AMD Ryzen 9 5950X Release, 48 kHz stereo/128 frames, 2,000 warm-up and 20,000 callbacks/profile. One run began at host load averages 25.52/24.65/20.41. The complete Hall processor at Size 100%/Diffuse 72% used 0.402/0.974/1.905/2.432/8.434% p50/p95/p99/p99.9/max of the 2.667 ms deadline; Size 50% and 150% p95 were 0.939% and 0.747%. All profiles had zero misses and allocations. Host contention makes the setting-to-setting CPU delta inconclusive; these are not Fender DSP or device estimates.",
+        "documentation": "EFFECTS_MATRIX.md, FLAGSHIP_EFFECT_COMPARISON.md, IMPLEMENTATION_CHECKLIST.md, LATENCY_AND_QUALITY.md, RESEARCH.md, brand/FENDER.md, and research-state.json record the source limits, control, memory, and performance. Documentation/research validators and git diff --check pass after the ledger update."
+      },
+      "remaining": [
+        "Human listening and comparison with a physical Tone Master Pro remain manual.",
+        "Current Guide H applicability and installed hardware firmware are unknown.",
+        "Physical Windows playback and sustained Android/Linux/Windows target-device timing remain manual."
+      ],
+      "official_sources": [
+        {
+          "title": "Tone Master Pro Model Guide v1.1.100 / Rev. A",
+          "url": "https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf#page=55",
+          "revision": "Exact-model guide, printed p. 53 / PDF p. 55; checked 2026-12-13. Large Hall lists Hall Size as adjusting reverb-reflection size; numeric range/default and implementation details are unpublished."
+        },
+        {
+          "title": "Fender Tone Master Pro firmware and Pro Control app updates",
+          "url": "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates",
+          "revision": "Checked 2026-12-13. Lists v1.8.87 dated 2026-11-23; its current release entry does not identify a Hall Size change. Installed firmware remains unknown."
+        }
+      ],
+      "source_urls": [
+        "https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf#page=55",
+        "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates"
+      ],
+      "qualification": "Hall Size is a project-authored role mapping on the existing Hall Reverb. Do not transfer its range, default, delay scaling, feedback law, DSP, latency, or sound to Fender hardware. The source publishes none of those implementation details. Current Guide H applicability and installed firmware remain unknown; picker membership and declared active model count are unchanged."
     }
   ],
   "constraints": [
