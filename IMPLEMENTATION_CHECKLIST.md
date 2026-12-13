@@ -2199,3 +2199,8 @@ The handoff-named `make comparison-plan` and `make comparison-verify` targets ar
 - [x] Recheck Reverb's common parameter roles and Looper's one-block-per-preset rule, mono/stereo capacities, power-off clearing, cross-preset type/mode/path condition, and named control roles. The official model catalogue says Loopers function only on Stadium Family hardware. Existing project coverage and its project-authored settings remain qualified; no missing source-backed change was identified.
 - [x] No processor code, picker membership, or active model count changed. `make -s test-docs`, research-ledger verification, the checkpoint helper tests, JSON parsing, and whitespace validation are recorded with the published source-audit checkpoint.
 - [ ] Obtain an exact 3 OSC Synth parameter view or a new official per-model control table before implementing this model. The current sources do not reveal its controls or input-note behavior; installed firmware and physical Looper/listening checks remain separate manual work.
+
+## Fractal Chromatic Pitch Tracking source-page correction — 2026-12-13
+
+- [x] Verify the November 2026 Blocks Guide's Pitch Tracking definition against its printed page footer and correct the comparison citation to printed p. 77 / PDF p. 78. The p. 76 feedback table remains a separate citation; no processor behavior changed. The exact model/firmware applicability and detector algorithm/latency remain unresolved.
+- [x] `make -s test-docs`, `make -s research-verify`, JSON parsing, and `git diff --check` pass; the corrected source note is pushed with its research ledger checkpoint.
