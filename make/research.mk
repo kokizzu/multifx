@@ -248,6 +248,19 @@ verify-xr1-phrase-looper-doubler-level-checkpoint:
 test-xr1-phrase-looper-doubler-level-checkpoint:
 	$(PYTHON) scripts/test_xr1_phrase_looper_doubler_level_checkpoint.py
 
+.PHONY: plan-xr1-long-overdub-checkpoint apply-xr1-long-overdub-checkpoint verify-xr1-long-overdub-checkpoint test-xr1-long-overdub-checkpoint
+plan-xr1-long-overdub-checkpoint:
+	$(PYTHON) scripts/record_xr1_long_overdub_checkpoint.py plan
+
+apply-xr1-long-overdub-checkpoint:
+	$(PYTHON) scripts/record_xr1_long_overdub_checkpoint.py apply
+
+verify-xr1-long-overdub-checkpoint:
+	$(PYTHON) scripts/record_xr1_long_overdub_checkpoint.py verify
+
+test-xr1-long-overdub-checkpoint:
+	$(PYTHON) scripts/test_xr1_long_overdub_checkpoint.py
+
 .PHONY: plan-xr1-wow-flutter-wasapi-checkpoint apply-xr1-wow-flutter-wasapi-checkpoint
 plan-xr1-wow-flutter-wasapi-checkpoint:
 	$(PYTHON) scripts/record_xr1_wow_flutter_wasapi_checkpoint.py plan

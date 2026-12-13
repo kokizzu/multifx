@@ -2150,3 +2150,15 @@ The handoff-named `make comparison-plan` and `make comparison-verify` targets ar
 - [x] Synchronize XR1 brand, flagship comparison, matrix, README, latency notes, checklist, and research state; preserve the independent capability cursor and all 19 general research items. Documentation, research, JSON, helper, and whitespace checks pass.
 - [x] Publish implementation commit `724613c930be3bbc37629179e1ee3a690b744757` and this source-qualified documentation/research checkpoint to upstream `main`; fresh fetch confirms zero ahead/behind.
 - [ ] Manual listening, physical XR1 comparison, installed firmware and Simple Looper applicability, physical Windows endpoint playback, and sustained Android/Linux/Windows target-device timing remain open.
+
+## XR1 Phrase Looper Double during overdubbing — 2026-12-13
+
+- [x] Recheck the exact-model XR1 V1.1.0 Looper page: if overdubbing outlasts the original loop, Doubler repeats the original loop to match; the manual gives a four-bars-over-one-bar example. Exact extension/stop mechanics, installed firmware, and Simple Looper applicability remain unknown.
+- [x] Implement project-authored Double during overdubbing in existing Phrase Looper ID 60; repeat the pre-overdub loop under appended input, extend only after full passes, retain captured frames on partial stop, and stop at fixed capacity. No new picker row or active model-count change.
+- [x] `make -s test-phrase-looper` passes native repeated-base, extension, Single Play boundary, undo, partial stop, full-capacity tail, fixed-memory, and zero-allocation coverage.
+- [x] `make -s web-test-phrase-looper` passes HeadlessChrome/WASM using local prerecorded Guitar-TECHS DI: 65,536 to 131,072 frames, undo/redo restoration, and unchanged 3,072,248 B effect state.
+- [x] `make -s test-phrase-looper-wasapi` and `make -s windows-cross-build` pass the Windows processor command path, sample checks, zero callback allocations, and MinGW build. Physical Windows endpoint playback remains manual.
+- [x] Paired 48 kHz stereo/128-frame Ryzen 9 5950X Release benchmark: 0.039000% baseline and 0.042750% extended p95 callback budget (+0.003750 percentage points), zero misses, and 3,072,328 B fixed native state; WASM state 3,072,248 B. No added sample storage or fixed latency.
+- [x] Synchronize XR1 brand, flagship comparison, effect matrix, README, latency notes, research ledger, and this checklist; preserve 19 queued research items and independent cursors.
+- [x] Publish implementation commit `f06493d7ec209555cdbccae331373d5362f01199` and source-qualified documentation/research checkpoint to verified upstream `main`; verify zero ahead/behind.
+- [ ] Human listening, physical XR1 behavior, installed firmware and Simple Looper applicability, physical Windows endpoint playback, and sustained Android/Linux/Windows target-device timing remain open.

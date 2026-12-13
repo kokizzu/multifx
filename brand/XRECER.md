@@ -347,6 +347,33 @@ Cut-at-Playhead prefix and undo/redo. These desktop/browser results do not prove
 physical device timing or glitch-free operation. See
 [measured details](../LATENCY_AND_QUALITY.md).
 
+### Double during overdubbing
+
+The official [XR1 User Manual V1.1.0 Looper page](https://wiki.xrecer.com/docs/looper/index.html), checked
+2026-12-13, says that when an overdub runs longer than the original loop,
+Doubler repeats the original loop automatically to match; its example records a
+four-bar melody over a one-bar loop. It also says Cut can then delete audio
+after a selected point. The manual does not specify the exact extension and
+stop mechanics, Simple Looper applicability, installed firmware, or DSP.
+V1.1.0 is the manual revision, not evidence of installed firmware.
+
+TabletFX adds a project-authored Double-during-overdub command to the existing
+Phrase Looper ID 60. It arms extension for the next loop boundary, repeats the
+pre-overdub loop under each appended pass, and captures new input into that
+region. The loop grows geometrically only after a pass has been captured. Stop
+mid-extension retains only captured frames; reaching fixed capacity stops at
+the boundary. This does not claim XR1 controls, firmware, DSP, or sound parity.
+
+The implementation reuses its two preallocated buffers: no sample storage,
+processing allocation, or fixed audio latency is added. Current maximum stereo
+state is 3,072,328 B native / 3,072,248 B browser/WASM, with 3,072,000 B held by
+the loop buffers. In a paired Ryzen 9 5950X Release callback run, long-overdub
+extension measured 0.042750% p95 of the 2.666667 ms callback budget versus
+0.039000% baseline (+0.003750 percentage points), with zero misses. Native,
+HeadlessChrome/WASM local-guitar, focused WASAPI processor, and MinGW checks
+pass. See [measured details](../LATENCY_AND_QUALITY.md); desktop measurements do
+not predict physical-device timing.
+
 ### Wow Flutter
 
 The [XR1 User Manual V1.1.0 effect list](https://wiki.xrecer.com/docs/effect-list/index.html),

@@ -4956,3 +4956,51 @@ not target-device CPU guarantees.
 Human listening, physical XR1 comparison, installed firmware and Simple Looper
 applicability, physical Windows endpoint playback, and sustained Android/Linux/
 Windows device timing remain manual checks.
+
+## XR1-inspired Phrase Looper Double during overdubbing — 2026-12-13
+
+The official [XR1 User Manual V1.1.0 Looper page](https://wiki.xrecer.com/docs/looper/index.html) says that when
+an overdub runs longer than the original loop, Doubler repeats the original
+loop automatically to match. Its example records a four-bar melody over a
+one-bar loop. The manual also says Cut can remove audio after a selected point,
+but it does not publish exact extension/stop mechanics, Simple Looper
+applicability, DSP, or installed-firmware applicability. The manual revision is
+not proof of installed firmware.
+
+TabletFX implements a project-authored Double-during-overdub action on existing
+Phrase Looper ID 60. The action arms extension at the next loop boundary; the
+stored pre-overdub loop is repeated while fresh input is captured into appended
+regions. The logical loop length grows after each complete pass. Stopping
+mid-extension retains only captured frames; reaching the fixed 192,000-frame
+capacity stops at the boundary. This is an independent project mapping, not XR1
+control, firmware, DSP, UI, or sound parity.
+
+`make -s test-phrase-looper` passes native coverage for repeated-base audio,
+extension and Single Play boundaries, undo, immediate partial stop, fully
+initialized capacity tail, fixed memory, and zero process allocations. The
+HeadlessChrome 151/WASM local prerecorded Guitar-TECHS DI regression captures
+65,536 frames, extends to 131,072, confirms undo/redo lengths, and verifies
+unchanged browser effect memory (3,072,248 B). The focused
+`make -s test-phrase-looper-wasapi` target passes the Windows processor command
+path, repeated base samples, and zero callback allocations. The
+`make -s windows-cross-build` MinGW build passes; physical Windows endpoint
+playback remains untested.
+
+The paired `make -s bench-phrase-looper` measurement used an AMD Ryzen 9 5950X
+Linux Release build, 48 kHz stereo, 128-frame callbacks, a 2.666667 ms deadline,
+64 warm-up callbacks, and 1,400 measured callbacks per profile. The 24,000-frame
+source loop was measured in baseline overdub and armed long-overdub extension;
+the latter had 96,000 logical frames while capturing the next extension. The
+baseline p50/p95/p99/p99.9/max was
+0.033000/0.039000/0.039375/0.040500/0.202163% of budget; extension measured
+0.037125/0.042750/0.043125/0.046875/0.231750%. The paired p95 delta was
++0.003750 percentage points. Both had zero deadline misses and fixed state of
+3,072,328 B. This is a desktop processor-call measurement, not an XR1 or
+target-device DSP guarantee.
+
+The feature adds 8 B of native and WASM state (3,072,328 B / 3,072,248 B at
+maximum stereo capacity) over the prior build. The two sample buffers remain
+3,072,000 B. It adds no sample storage, callback allocation, or fixed
+algorithmic latency. Human listening, physical XR1 behavior, installed
+firmware/Simple Looper applicability, physical Windows output, and sustained
+Android/Linux/Windows device timing remain manual checks.
