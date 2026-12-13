@@ -17,6 +17,16 @@ apply-stadium-auto-swell-sidechain-checkpoint:
 verify-stadium-auto-swell-sidechain-checkpoint:
 	$(PYTHON) scripts/record_stadium_auto_swell_sidechain_checkpoint.py verify
 
+.PHONY: plan-stadium-tap-phaser-checkpoint apply-stadium-tap-phaser-checkpoint verify-stadium-tap-phaser-checkpoint
+plan-stadium-tap-phaser-checkpoint:
+	$(PYTHON) scripts/record_stadium_tap_phaser_checkpoint.py plan
+
+apply-stadium-tap-phaser-checkpoint:
+	$(PYTHON) scripts/record_stadium_tap_phaser_checkpoint.py apply
+
+verify-stadium-tap-phaser-checkpoint:
+	$(PYTHON) scripts/record_stadium_tap_phaser_checkpoint.py verify
+
 .PHONY: plan-prime-looper-speed-quantization apply-prime-looper-speed-quantization
 .PHONY: plan-prime-looper-speed-quantization-ledger apply-prime-looper-speed-quantization-ledger
 plan-prime-looper-speed-quantization:
