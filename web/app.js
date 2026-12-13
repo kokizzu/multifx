@@ -38109,10 +38109,64 @@ async function runStereoFilterBrowserSmokeTest(reference, captureView, captureBu
       stopSource(false);
       return new Float32Array(captureBuffer).slice();
     };
+    const captureLfoQuantizedLowpass = async (steps) => {
+      stereoFilterControls[0].value = "1";
+      stereoFilterControls[1].value = "180";
+      stereoFilterControls[3].value = "4";
+      stereoFilterControls[15].checked = true;
+      stereoFilterControls[16].value = "0";
+      stereoFilterControls[17].value = "1";
+      stereoFilterControls[18].value = "50";
+      stereoFilterControls[19].value = "10000";
+      stereoFilterControls[20].value = String(steps);
+      stereoFilterControls[21].value = "0";
+      stereoFilterControls[23].checked = false;
+      updateStereoFilterOptions();
+      const postedConfiguration = [...postedStereoFilterMessages].reverse().find(
+        (message) => message.type === "stereo-filter" &&
+          message.value?.length === 38 && message.value?.[0] === 1 &&
+          message.value?.[15] === 1 && message.value?.[16] === 0 &&
+          message.value?.[20] === steps,
+      );
+      if (!postedConfiguration) {
+        throw new Error(`Stereo Filter LFO Quantize setting ${steps} did not reach the Worklet API.`);
+      }
+      workletNode.port.postMessage({ type: "reset" });
+      workletNode.port.postMessage({ type: "capture-reset" });
+      Atomics.store(captureView, 0, 0);
+      Atomics.store(captureView, 1, 0);
+      playbackOffset = 0;
+      playButton.click();
+      await waitForCapture(captureView, reference.samples.length);
+      stopSource(false);
+      return new Float32Array(captureBuffer).slice();
+    };
     const allpassOneStage = await captureAllpass(1);
     const allpassTwelveStages = await captureAllpass(12);
     const allpassOneStageLfo = await captureAllpass(1, true);
     const allpassOneStageFeedback = await captureAllpass(1, false, 0.65);
+    const lowpassLfoQuantize16 = await captureLfoQuantizedLowpass(16);
+    const lowpassLfoQuantize17 = await captureLfoQuantizedLowpass(17);
+    const lowpassLfoQuantize32 = await captureLfoQuantizedLowpass(32);
+    const quantizedLfoDifferenceRms = (left, right) => {
+      const count = Math.min(left.length, right.length, reference.samples.length);
+      let squares = 0;
+      for (let sample = 0; sample < count; sample += 1) {
+        const difference = left[sample] - right[sample];
+        squares += difference * difference;
+      }
+      return Math.sqrt(squares / Math.max(1, count));
+    };
+    const lfoQuantize17DifferenceRms = quantizedLfoDifferenceRms(
+      lowpassLfoQuantize16, lowpassLfoQuantize17);
+    const lfoQuantize32DifferenceRms = quantizedLfoDifferenceRms(
+      lowpassLfoQuantize16, lowpassLfoQuantize32);
+    if (!Number.isFinite(lfoQuantize17DifferenceRms) ||
+        lfoQuantize17DifferenceRms < 1e-5 ||
+        !Number.isFinite(lfoQuantize32DifferenceRms) ||
+        lfoQuantize32DifferenceRms < 1e-5) {
+      throw new Error(`Stereo Filter LFO Quantize values 17/32 did not produce distinct local-guitar WASM output from 16 steps (${lfoQuantize17DifferenceRms}/${lfoQuantize32DifferenceRms}).`);
+    }
     let allpassDifferenceSquares = 0;
     let allpassOneSquares = 0;
     let allpassTwelveSquares = 0;
@@ -38213,7 +38267,8 @@ async function runStereoFilterBrowserSmokeTest(reference, captureView, captureBu
       type: stereoFilterControls[0].selectedOptions[0]?.textContent ?? "unknown",
       enabledEffectIndex: 96, playOutputCaptured: true,
       peak, activeSamples, differenceRms, detectorSourceDifferenceRms,
-      detectorSourceCaptureAttempts };
+      detectorSourceCaptureAttempts,
+      lfoQuantize17DifferenceRms, lfoQuantize32DifferenceRms };
   } finally {
     stopSource(false);
     if (workletNode) {

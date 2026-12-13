@@ -892,3 +892,24 @@ apply-stereo-filter-allpass-feedback-checkpoint:
 
 verify-stereo-filter-allpass-feedback-checkpoint:
 	$(PYTHON) scripts/record_stereo_filter_allpass_feedback_checkpoint.py verify
+
+# Stereo Filter LFO Quantize bridge documentation and publication checkpoint.
+.PHONY: plan-stereo-filter-lfo-quantize-bridge \
+	apply-stereo-filter-lfo-quantize-bridge-docs \
+	apply-stereo-filter-lfo-quantize-bridge-state \
+	verify-stereo-filter-lfo-quantize-bridge-docs \
+	verify-stereo-filter-lfo-quantize-bridge-checkpoint
+plan-stereo-filter-lfo-quantize-bridge:
+	$(PYTHON) scripts/record_stereo_filter_lfo_quantize_bridge_checkpoint.py plan
+
+apply-stereo-filter-lfo-quantize-bridge-docs:
+	$(PYTHON) scripts/record_stereo_filter_lfo_quantize_bridge_checkpoint.py apply-docs
+
+apply-stereo-filter-lfo-quantize-bridge-state:
+	$(PYTHON) scripts/record_stereo_filter_lfo_quantize_bridge_checkpoint.py apply-state
+
+verify-stereo-filter-lfo-quantize-bridge-docs:
+	$(PYTHON) scripts/record_stereo_filter_lfo_quantize_bridge_checkpoint.py verify-docs
+
+verify-stereo-filter-lfo-quantize-bridge-checkpoint:
+	$(PYTHON) scripts/record_stereo_filter_lfo_quantize_bridge_checkpoint.py verify-state

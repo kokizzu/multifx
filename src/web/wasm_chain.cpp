@@ -3586,7 +3586,7 @@ public:
         parameters.lfo_duty_percent = values[18];
         parameters.mod_frequency_hz = values[19];
         parameters.lfo_quantize_steps = static_cast<std::uint8_t>(
-            enum_index(values[20], 16U));
+            enum_index(values[20], 32U));
         parameters.mode = static_cast<tabletfx::StereoFilterMode>(
             enum_index(values[21], 3U));
         parameters.sweep_shape = values[22];

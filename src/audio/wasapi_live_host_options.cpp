@@ -970,6 +970,20 @@ bool parse_wasapi_live_host_options(
             stereo_filter_option_seen = true;
             continue;
         }
+        if (option == "--stereo-filter-allpass-lfo-quantize-steps") {
+            unsigned value = 0U;
+            if (argument >= arguments.size() ||
+                !parse_unsigned(arguments[argument++], value) ||
+                value > 32U || value == 1U) {
+                error = "--stereo-filter-allpass-lfo-quantize-steps must be 0 or 2..32";
+                return false;
+            }
+            parsed.stereo_filter.type = StereoFilterType::AllpassCascade;
+            parsed.stereo_filter.lfo_quantize_steps =
+                static_cast<std::uint8_t>(value);
+            stereo_filter_option_seen = true;
+            continue;
+        }
         if (option == "--stereo-filter-allpass-lfo-rate-hz") {
             float value = 0.0F;
             if (argument >= arguments.size() ||

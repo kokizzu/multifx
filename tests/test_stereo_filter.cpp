@@ -505,6 +505,39 @@ void test_lfo_and_optional_cut_filters() {
     }
 }
 
+void test_lfo_quantize_changes_smooth_modulation() {
+    constexpr float sample_rate = 48000.0F;
+    constexpr std::size_t frames = 96000U;
+    constexpr std::size_t warmup = 12000U;
+    tabletfx::StereoFilterParameters parameters;
+    parameters.type = tabletfx::StereoFilterType::Lowpass;
+    parameters.frequency_hz = 180.0F;
+    parameters.mod_frequency_hz = 10000.0F;
+    parameters.lfo_enabled = true;
+    parameters.lfo_shape = tabletfx::StereoFilterLfoShape::Sine;
+    parameters.lfo_rate_hz = 1.0F;
+    parameters.lfo_quantize_steps = 0U;
+    tabletfx::StereoFilter smooth(sample_rate, parameters);
+    auto smooth_audio = tone(sample_rate, 1500.0F, frames);
+    smooth.process(smooth_audio, 1U);
+
+    const std::size_t expected_memory = smooth.memory_bytes();
+    for (const std::uint8_t steps : {2U, 8U, 17U, 32U}) {
+        parameters.lfo_quantize_steps = steps;
+        tabletfx::StereoFilter quantized(sample_rate, parameters);
+        auto quantized_audio = tone(sample_rate, 1500.0F, frames);
+        quantized.process(quantized_audio, 1U);
+        require(quantized.memory_bytes() == expected_memory,
+                "LFO quantization changed fixed processor memory");
+        require(difference_rms(quantized_audio, smooth_audio, warmup) > 1.0e-4F,
+                "quantized smooth LFO did not change its filter sweep");
+        for (const float sample : quantized_audio) {
+            require(std::isfinite(sample),
+                    "quantized LFO produced a non-finite sample");
+        }
+    }
+}
+
 void test_auto_wah_automatically_sweeps_filter_mode() {
     constexpr float sample_rate = 48000.0F;
     constexpr std::size_t frames = 96000U;
@@ -1244,6 +1277,7 @@ int main() {
         test_fractal_comb_time_bounds_and_zero_time_feedforward_tap();
         test_stereo_pan_phase_balance_and_mono();
         test_lfo_and_optional_cut_filters();
+        test_lfo_quantize_changes_smooth_modulation();
         test_auto_wah_automatically_sweeps_filter_mode();
         test_envelope_filter_tracks_input_level_without_lfo();
         test_ladder_filter_controls();

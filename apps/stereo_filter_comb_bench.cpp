@@ -36,6 +36,7 @@ struct Profile {
     float frequency_hz = 1000.0F;
     float mod_frequency_hz = 4000.0F;
     float allpass_feedback = 0.0F;
+    std::uint8_t lfo_quantize_steps = 0U;
 };
 
 std::string_view type_name(tabletfx::StereoFilterType type) {
@@ -69,6 +70,7 @@ void benchmark(const Profile& profile) {
     parameters.frequency_hz = profile.frequency_hz;
     parameters.mod_frequency_hz = profile.mod_frequency_hz;
     parameters.allpass_feedback = profile.allpass_feedback;
+    parameters.lfo_quantize_steps = profile.lfo_quantize_steps;
     tabletfx::StereoFilter effect(kSampleRate, parameters);
 
     std::array<float, kSamplesPerCallback> source{};
@@ -113,6 +115,8 @@ void benchmark(const Profile& profile) {
                       ? static_cast<unsigned>(profile.allpass_stages) : 0U)
               << " lfo_enabled=" << (profile.lfo_enabled ? "on" : "off")
               << " lfo_rate_hz=" << profile.lfo_rate_hz
+              << " lfo_quantize_steps="
+              << static_cast<unsigned>(profile.lfo_quantize_steps)
               << " frequency_hz=" << profile.frequency_hz
               << " mod_frequency_hz=" << profile.mod_frequency_hz
               << " allpass_feedback=" << profile.allpass_feedback
@@ -156,6 +160,18 @@ int main() {
     benchmark({"allpass-cascade-twelve-stages-lfo",
                tabletfx::StereoFilterType::AllpassCascade,
                5.0F, 0.5F, 12U, true, 1.0F, 250.0F, 5000.0F});
+    benchmark({"allpass-cascade-one-stage-lfo-quantize-2",
+               tabletfx::StereoFilterType::AllpassCascade,
+               5.0F, 0.5F, 1U, true, 1.0F, 250.0F, 5000.0F, 0.0F, 2U});
+    benchmark({"allpass-cascade-one-stage-lfo-quantize-8",
+               tabletfx::StereoFilterType::AllpassCascade,
+               5.0F, 0.5F, 1U, true, 1.0F, 250.0F, 5000.0F, 0.0F, 8U});
+    benchmark({"allpass-cascade-one-stage-lfo-quantize-16",
+               tabletfx::StereoFilterType::AllpassCascade,
+               5.0F, 0.5F, 1U, true, 1.0F, 250.0F, 5000.0F, 0.0F, 16U});
+    benchmark({"allpass-cascade-one-stage-lfo-quantize-32",
+               tabletfx::StereoFilterType::AllpassCascade,
+               5.0F, 0.5F, 1U, true, 1.0F, 250.0F, 5000.0F, 0.0F, 32U});
     benchmark({"allpass-cascade-one-stage-feedback-0.00-control",
                tabletfx::StereoFilterType::AllpassCascade,
                5.0F, 0.5F, 1U, false, 0.5F, 250.0F, 5000.0F});

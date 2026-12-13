@@ -1,5 +1,7 @@
 # Effects matrix
 
+**Fractal FM9-family Filter LFO Quantize bridge (2026-12-14):** The November 2026 Blocks Guide (printed p. 45 / PDF p. 46) says stepped LFO Quantize is available on standard Filter types, All-Pass, and Ladder Filter, but gives no range, default, phase-bin mapping, DSP, or latency. Existing project Stereo Filter ID 96 keeps Off as its default and uses project-authored 2–32 steps; its WebAssembly bridge now preserves values 17–32 instead of clamping them at 16. Native, local Guitar-TECHS DI browser/WASM Play, portable Windows, and MinGW checks pass. State remains 39,264 B, with no added fixed latency or callback allocation. A single Ryzen 9 5950X run measured 0.2910% smooth and 0.3075–0.3236% quantized one-stage p95 callback use, but does not establish incremental CPU cost. Exact Mark II Turbo applicability, installed firmware, listening, physical output, and device timing remain open; this is not Fractal DSP or sound parity.
+
 
 **HeadRush Prime Advanced Block Edit Block Mix (2026-12-13):** The official
 cumulative v5.2.0 notes record Block Mix as a v5.0.0 wet/dry control and the

@@ -10258,11 +10258,12 @@ bool test_stereo_filter_wasapi_option_parser() {
         return false;
     }
 
-    constexpr std::array<std::string_view, 14U> valid_args{
+    constexpr std::array<std::string_view, 16U> valid_args{
         "--effect", "stereo-filter",
         "--stereo-filter-allpass-stages", "12",
         "--stereo-filter-allpass-feedback", "0.65",
         "--stereo-filter-allpass-lfo", "on",
+        "--stereo-filter-allpass-lfo-quantize-steps", "32",
         "--stereo-filter-allpass-lfo-rate-hz", "1.5",
         "--stereo-filter-allpass-frequency-hz", "250",
         "--stereo-filter-allpass-mod-frequency-hz", "5000"};
@@ -10281,6 +10282,12 @@ bool test_stereo_filter_wasapi_option_parser() {
     constexpr std::array<std::string_view, 4U> invalid_allpass_feedback_args{
         "--effect", "stereo-filter",
         "--stereo-filter-allpass-feedback", "0.96"};
+    constexpr std::array<std::string_view, 4U> invalid_lfo_quantize_args{
+        "--effect", "stereo-filter",
+        "--stereo-filter-allpass-lfo-quantize-steps", "33"};
+    constexpr std::array<std::string_view, 4U> invalid_lfo_quantize_one_args{
+        "--effect", "stereo-filter",
+        "--stereo-filter-allpass-lfo-quantize-steps", "1"};
 
     WasapiLiveHostOptions options;
     std::string error;
@@ -10290,6 +10297,7 @@ bool test_stereo_filter_wasapi_option_parser() {
                     options.stereo_filter.allpass_stages == 12U &&
                     options.stereo_filter.allpass_feedback == 0.65F &&
                     options.stereo_filter.lfo_enabled &&
+                    options.stereo_filter.lfo_quantize_steps == 32U &&
                     options.stereo_filter.lfo_rate_hz == 1.5F &&
                     options.stereo_filter.frequency_hz == 250.0F &&
                     options.stereo_filter.mod_frequency_hz == 5000.0F,
@@ -10302,6 +10310,10 @@ bool test_stereo_filter_wasapi_option_parser() {
                     !parse_wasapi_live_host_options(wrong_effect_args, options, error) &&
                     !parse_wasapi_live_host_options(invalid_lfo_rate_args, options, error) &&
                     !parse_wasapi_live_host_options(invalid_allpass_feedback_args,
+                                                    options, error) &&
+                    !parse_wasapi_live_host_options(invalid_lfo_quantize_args,
+                                                    options, error) &&
+                    !parse_wasapi_live_host_options(invalid_lfo_quantize_one_args,
                                                     options, error),
                 "reject out-of-range or mismatched Windows All-Pass options")) {
         return false;
@@ -10314,6 +10326,7 @@ bool test_stereo_filter_wasapi_option_parser() {
                       options.stereo_filter.allpass_stages == 1U &&
                       options.stereo_filter.allpass_feedback == 0.0F &&
                       !options.stereo_filter.lfo_enabled &&
+                      options.stereo_filter.lfo_quantize_steps == 0U &&
                       options.stereo_filter.lfo_rate_hz == 0.5F,
                   "Windows Stereo Filter defaults to low-pass and keeps its All-Pass LFO disabled");
 }
@@ -10512,6 +10525,97 @@ bool test_stereo_filter_wasapi_route_and_performance() {
                       !allpass_lfo.callback_failed() &&
                       !allpass_zero_feedback.callback_failed(),
                   "Windows callbacks render All-Pass feedback and LFO with no allocation and shared-core parity");
+}
+
+bool test_stereo_filter_wasapi_lfo_quantize_parity() {
+    using tabletfx::StereoFilter;
+    using tabletfx::StereoFilterParameters;
+    using tabletfx::StereoFilterType;
+    using tabletfx::audio::WasapiLiveEffectId;
+    using tabletfx::audio::WasapiLiveEffectProcessor;
+    using tabletfx::audio::WasapiRuntimeInfo;
+
+    constexpr WasapiRuntimeInfo runtime{48000U, 128U, 2U, 2U};
+    StereoFilterParameters smooth_parameters;
+    smooth_parameters.type = StereoFilterType::AllpassCascade;
+    smooth_parameters.frequency_hz = 250.0F;
+    smooth_parameters.mod_frequency_hz = 5000.0F;
+    smooth_parameters.allpass_stages = 4U;
+    smooth_parameters.lfo_enabled = true;
+    smooth_parameters.lfo_rate_hz = 1.0F;
+    smooth_parameters.lfo_quantize_steps = 0U;
+    auto quantized_parameters = smooth_parameters;
+    quantized_parameters.lfo_quantize_steps = 32U;
+
+    WasapiLiveEffectProcessor smooth(WasapiLiveEffectId::stereo_filter);
+    WasapiLiveEffectProcessor quantized(WasapiLiveEffectId::stereo_filter);
+    if (!expect(smooth.configure_stereo_filter(smooth_parameters) &&
+                    quantized.configure_stereo_filter(quantized_parameters) &&
+                    smooth.configure_runtime(runtime) &&
+                    quantized.configure_runtime(runtime) &&
+                    smooth.stereo_filter_memory_bytes() ==
+                        quantized.stereo_filter_memory_bytes(),
+                "prepare smooth and 32-step All-Pass LFO routes with equal fixed memory")) {
+        return false;
+    }
+
+    StereoFilter smooth_reference(48000.0F, smooth_parameters);
+    StereoFilter quantized_reference(48000.0F, quantized_parameters);
+    std::array<float, 256U> input{};
+    std::array<float, 256U> smooth_output{};
+    std::array<float, 256U> quantized_output{};
+    double reference_error_energy = 0.0;
+    double mode_difference_energy = 0.0;
+    constexpr std::size_t callback_count = 128U;
+    const std::size_t allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    for (std::size_t callback = 0U; callback < callback_count; ++callback) {
+        for (std::size_t frame = 0U; frame < 128U; ++frame) {
+            const double absolute_frame =
+                static_cast<double>(callback * 128U + frame);
+            const float sample = static_cast<float>(0.25 * std::sin(
+                6.28318530717958647692 * 440.0 * absolute_frame / 48000.0));
+            input[frame * 2U] = sample;
+            input[frame * 2U + 1U] = -0.7F * sample;
+        }
+        auto expected_smooth = input;
+        auto expected_quantized = input;
+        smooth_reference.process(expected_smooth, 2U);
+        quantized_reference.process(expected_quantized, 2U);
+        WasapiLiveEffectProcessor::process_callback(
+            &smooth, input.data(), 2U, smooth_output.data(), 2U, 128U);
+        WasapiLiveEffectProcessor::process_callback(
+            &quantized, input.data(), 2U, quantized_output.data(), 2U, 128U);
+        for (std::size_t sample = 0U; sample < input.size(); ++sample) {
+            const double smooth_error =
+                static_cast<double>(smooth_output[sample]) - expected_smooth[sample];
+            const double quantized_error =
+                static_cast<double>(quantized_output[sample]) - expected_quantized[sample];
+            const double mode_difference =
+                static_cast<double>(smooth_output[sample]) - quantized_output[sample];
+            reference_error_energy += smooth_error * smooth_error +
+                                      quantized_error * quantized_error;
+            mode_difference_energy += mode_difference * mode_difference;
+        }
+    }
+    const std::size_t allocations_after =
+        allocation_count.load(std::memory_order_relaxed);
+    const double total_samples =
+        static_cast<double>(callback_count * input.size());
+    const double reference_error_rms =
+        std::sqrt(reference_error_energy / (2.0 * total_samples));
+    const double mode_difference_rms =
+        std::sqrt(mode_difference_energy / total_samples);
+    std::printf(
+        "WASAPI_STEREO_FILTER_LFO_QUANTIZE steps=0/32 memory_bytes=%zu "
+        "shared_core_error_rms=%.9f mode_difference_rms=%.9f "
+        "callback_allocations=%zu\n",
+        quantized.stereo_filter_memory_bytes(), reference_error_rms,
+        mode_difference_rms, allocations_after - allocations_before);
+    return expect(reference_error_rms < 1.0e-5 && mode_difference_rms > 1.0e-5 &&
+                      allocations_before == allocations_after &&
+                      !smooth.callback_failed() && !quantized.callback_failed(),
+                  "Windows Stereo Filter LFO Quantize matches shared core with no callback allocation");
 }
 
 bool test_poly_pitch_shifter_wasapi_option_parser() {
@@ -10919,7 +11023,8 @@ int main(int argc, char** argv) {
     }
     if (argc == 2 && std::string_view(argv[1]) == "--stereo-filter-only") {
         return test_stereo_filter_wasapi_option_parser() &&
-                       test_stereo_filter_wasapi_route_and_performance()
+                       test_stereo_filter_wasapi_route_and_performance() &&
+                       test_stereo_filter_wasapi_lfo_quantize_parity()
                    ? 0
                    : 1;
     }
@@ -11039,6 +11144,7 @@ int main(int argc, char** argv) {
     if (!test_formant_filter_wasapi_path()) return 1;
     if (!test_stereo_filter_wasapi_option_parser()) return 1;
     if (!test_stereo_filter_wasapi_route_and_performance()) return 1;
+    if (!test_stereo_filter_wasapi_lfo_quantize_parity()) return 1;
     if (!test_compressor_external_sidechain_option_parser()) return 1;
     if (!test_compressor_external_sidechain_wasapi_path()) return 1;
     if (!test_pedal_compressor_sidechain_option_parser()) return 1;

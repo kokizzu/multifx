@@ -5612,3 +5612,25 @@ An AMD Ryzen 9 5950X Release run measured paired 48 kHz stereo/128-frame process
 | Quad, low E, four 2 s delays | 2,281,432 B | 31.801% | 42.905% | 0 / 1 of 5,000 |
 
 The one-run p95 deltas change direction across profiles and are not a reliable estimate of incremental mode cost. The selected local EGFxSet `Clean/Bridge/6-0.wav` browser/WASM test verifies processor routing and a Smooth-to-Stepped capture difference of 0.1563486 RMS. Focused native tests verify bent-note behavior, sanitization, unchanged unison, memory bounds, and process allocation behavior; focused portable WASAPI tests and MinGW build cover Windows configuration and processing. Manual listening, physical Windows playback, exact FM9 Mark II Turbo applicability/installed firmware, and sustained target-device timing remain open. This is project-authored role coverage and not Fractal DSP, tracking, or sound parity.
+
+## Fractal FM9-family Stereo Filter LFO Quantize bridge — processor and callback profile (2026-12-14)
+
+The November 2026 Fractal Blocks Guide, printed p. 45 / PDF p. 46, says Filter LFO Quantize creates stepped effects similar to sample-and-hold and lists the LFO for standard Filter types, All-Pass, and Ladder Filter. It publishes no step range, default, phase-bin mapping, DSP meter value, or latency. FM9 is named in the guide's PDF cover and product table. The current FM9 Downloads page lists v12.0 for Original/Turbo but not Mark II Turbo separately and describes the linked guide as covering Axe-Fx III/FM3. Exact Mark II Turbo applicability and installed firmware remain unknown.
+
+The existing Stereo Filter stays at picker ID 96. TabletFX's project-authored quantizer remains Off by default and accepts 2–32 steps. The core computes floor(clamp(phase, 0, 1) × (steps−1)) / (steps−1); the range and phase mapping are project choices. The WASM configuration value at index 20 was capped at 16 and is now capped at 32. This fixes delivery only: it adds no state, audio buffer, fixed latency, or processing allocation. Native state remains 39,264 B at 48 kHz stereo.
+
+HeadlessChrome 151 Play/capture used the existing local Guitar-TECHS direct-input WAV, 48 kHz stereo, 48,000 frames. It verified that 17 and 32 reached the 38-value Worklet configuration and measured RMS differences of 2.0484879 and 1.8751233 against 16 steps in this run. The portable Windows processor test reports 39,264 B state, zero shared-core RMS error, a 0.05990577 RMS smooth/32-step output difference, and zero callback allocations. The MinGW build completed all 8 configured targets, including the Windows live host and processor tests.
+
+The one-run Ryzen 9 5950X GCC Release benchmark used 48 kHz stereo/128-frame callbacks (2.666667 ms budget), 3,000 warm-up callbacks, and 20,000 measured callbacks/profile. Values are whole Stereo Filter processor time divided by one callback budget; they are not vendor DSP-meter readings.
+
+| One-stage All-Pass profile | p95 | Fixed state | Deadline misses |
+|---|---:|---:|---:|
+| Smooth LFO, Quantize Off | 0.2910% | 39,264 B | 0/20,000 |
+| LFO Quantize 2 | 0.3075% | 39,264 B | 0/20,000 |
+| LFO Quantize 8 | 0.3236% | 39,264 B | 0/20,000 |
+| LFO Quantize 16 | 0.3083% | 39,264 B | 0/20,000 |
+| LFO Quantize 32 | 0.3210% | 39,264 B | 0/20,000 |
+
+This single profile-order run does not isolate a reliable CPU delta for quantization; host scheduling and benchmark variability remain. Quantize adds no memory or fixed latency and the test reports no callback allocations. These are isolated desktop processor-call measurements, not whole-chain, target-device, or Fractal DSP guarantees. Human listening, physical output, exact model/firmware applicability, and sustained device timing remain open.
+
+Sources: [November 2026 Blocks Guide, printed p. 45 / PDF p. 46](https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=46); [FM9 Downloads and firmware](https://www.fractalaudio.com/fm9-downloads/).
