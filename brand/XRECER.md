@@ -13,7 +13,7 @@ shared labels to every named reverb without inspecting its controls.
 
 ## XR1
 
-### Effect model inventory and IR Loader (checked 2026-12-09)
+### Effect model inventory and IR Loader (current page checked 2026-12-13; manual V1.1.0)
 
 The exact-model [User Manual V1.1.0](https://wiki.xrecer.com/docs/intro/index.html)
 and its [Effects List](https://wiki.xrecer.com/docs/effect-list/index.html) are
@@ -24,26 +24,22 @@ variants as unique algorithms or inherit settings from the referenced gear.
 
 | Category in the manual | Listed model names |
 |---|---|
+| Vocal | Harmoniser; X Air; X Comp; X Console EQ; X De-esser; X Enhancer; X Limiter; X Mic Pre |
 | EQ | 5 Band EQ; Simple EQ; XEQ; XEQ Pro |
 | Filter | Envelope Filter; Envelope Sweep |
-| Delay | Analog Carbon; Analog Delay; Analog Modern; BBD Delay; Digital Delay; Digital Modern; Digital Vintage; Drive Delay; Dual Delay; Ducking Delay; Ping Pong Delay; Reverse Delay; Tape Delay; Tape Delay Vintage; Tape Delay Modern; Ambience Delay |
-| Reverb | Room; Hall; Plate Pro; VintageVerb; Holy Verb; Hall Pro; Room Pro; Spring Pro; Spring Pro-Stereo; StudioVerb; ShimmerVerb; MassiveVerb; HyperVerb; SpaceVerb |
-| Pitch | Whammy; Octaver; Pitch Shifter; Drop Tuner |
-| Modulation | Big Stone; Japanese Dual Chorus; Auto Filter; Chorus Engine; Chorus; Down Bit Chorus; Ez Flanger; Flanger; Harmonic Tremolo; Modern Flanger; Modern Phaser; Modern Tremolo; Phaser SS; Pitched Vibrato; Rock Phaser; Rotary; Tremolo; Unison; Vibrato MD; Vintage Vibrato; Wow Flutter |
-| Dynamics | Comp 1176; LA-2A; EZ Comp; All Comp; Compressor Pro; ExFET Comp; Opt Comp; Noise Gate Pro; Noise Gate; Noise Reduction; Simple Gate |
-| Parametric Overdrive | 1891 Drive; Golden Ray; Master OD1; Big Muff; Tone Scream 88; Blues Builder; OC Drive; Pure Booster; Shred Distortion; Blonde Drive; Horseman Drive |
-| Advance Overdrive | BBreaker Pro; BluesDrive 2; Cab Drive; Grey 250; Myth Drive; OverDrive 1+; Plex Pro; Screamer 9; SuperDrive 1; Texas Ranger; X-AC Boos; Diode Grunge; Distortion Plus; Fire Box; Fuzz Bender; Master DS1; Metal Tone; Mice Distortion; Race Drive; X-BB Pre |
-| Wah | Cry Baby Wah; Baby Wah; UK Wah; Fassel Wah; Auto Wah |
-| Volume | Pan; Volume pedal; Gain |
-| IR Loader | Single IR - Cab |
+| Delay | Analog Delay Carbon; Analog Delay Carbon-Stereo; Analog Delay; Analog Delay-Stereo; Analog Delay Modern; Analog Delay Modern-Stereo; BBD Delay; BBD Delay-Stereo; Digital Delay; Digital Delay-Stereo; Digital Delay Modern; Digital Delay Modern-Stereo; Digital Delay Vintage; Digital Delay Vintage-Stereo; Drive Delay; Drive Delay-Stereo; Dual Delay; Dual Delay-Stereo; Ducking Delay; Ducking Delay-Stereo; Ping Pong Delay; Reverse Delay; Reverse Delay-Stereo; Tape Delay; Tape Delay-Stereo; Tape Delay Vintage; Tape Delay Vintage-Stereo; Tape Delay Modern; Tape Delay Modern-Stereo; Ambience Delay; Ambience Delay-Stereo |
+| Reverb | Hall; Plate Pro; Vintage Verb; Holy Verb; Hall Pro; Room Pro; Spring Pro; Spring Pro-Stereo; Studio Verb; Shimmer Verb; Massive Verb; Hyper Verb; Space Verb; Color Cloud; Concert Hall |
+| Pitch | Wham; Octaver; Pitch Shifter; Drop Tuner |
+| Modulation | Big Stone; Big Stone-Stereo; Japanese Dual Chorus; Japanese Dual Chorus-Stereo; JUN Chorus; JUN Chorus-Stereo; Auto Filter; Auto Filter-Stereo; Chorus Engine; Chorus Engine-Stereo; Down Bit Chorus; Down Bit Chorus-Stereo; Ez Flanger; Ez Flanger-Stereo; Flanger; Flanger-Stereo; Harmonic Tremolo; Harmonic Tremolo-Stereo; Modern Flanger; Modern Flanger-Stereo; Modern Phaser; Modern Phaser-Stereo; Modern Tremolo; Modern Tremolo-Stereo; Phaser SS; Phaser SS-Stereo; Pitched Vibrato; Pitched Vibrato-Stereo; Rock Phaser; Rock Phaser-Stereo; Rotary; Rotary-Stereo; Tremolo; Tremolo-Stereo; Unison; Unison-Stereo; Vintage Vibrato; Vintage Vibrato-Stereo; Wow Flutter; Wow Flutter-Stereo; CE Chorus; CE Chorus-Stereo; Resonant Chorus; Resonant Chorus-Stereo; BBD Chorus; BBD Chorus-Stereo; Fuzz Chorus; Fuzz Chorus-Stereo; Dimension Chorus; Dimension Chorus-Stereo; Tri Chorus; Tri Chorus-Stereo; Detune Chorus; Detune Chorus-Stereo |
+| Dynamics | Comp 7611; Comp 7611-Stereo; Comp 2A; Comp 2A-Stereo; EZ Comp; EZ Comp-Stereo; All Comp; All Comp-Stereo; Compressor Pro; ExFET Comp; ExFET Comp-Stereo; Opt Comp; Opt Comp-Stereo; Noise Gate Pro; Noise Gate; Noise Reduction; Simple Gate |
+| Parametric Overdrive | 1891 Drive; Golden Ray; Master OD1; Giant Muff; Blues Builder; Pure Booster; Blonde Drive; Horseman Drive |
+| Advance Overdrive | BBreaker Pro; Blues Drive 2; Grey 250; OverDrive 1+; Plex Pro; Screamer 9; Super Drive 1; X - AC Boost; Diode Grunge; Distortion Plus; Fire Box; Fuzz Bender; Master DS1; Metal Tone; Mice Distortion; Race Drive; X - BB Pre; Angry Charles; Evening Glory; Eternal Drive; Face Fuzz; Silver Horse; Jun Ray; KOT Single; OC Drive; Precision Drive; Screamer 8; Screamer 8 Mod; Treble Booster; Riot; X - EP; X - RC |
+| Wah | Crying Wah; Baby Wah; UK Wah; Fassel Wah; Auto Wah |
+| Volume | Volume; Gain |
+| IR Loader | IR Loader |
 | FX Loop | FX LOOP 1; FX LOOP 2; FX LOOP 1/2; SEND 1; SEND 2; SEND 1/2; RETURN 1; RETURN 2; RETURN 1/2 |
 
-The model list identifies Big Stone as based on Electro-Harmonix Small Stone,
-Japanese Dual Chorus on Roland Juno-6, several named drive references, and
-several BigSky-derived reverbs. These are reference names only, not evidence of
-the XR1 implementations matching those products. The FAQ's aggregate count of
-111 effect-model entries plus four IR Loader and nine FX Loop entries includes
-mono/stereo/dual variants; it is not a count of unique algorithms.
+The live Effects List is a name/reference catalogue, not a model-level control table. It identifies some reference products, but does not publish each model's parameters, numeric bounds/defaults, topology, DSP cost, latency, or firmware applicability. Mono/stereo rows are listed as named; the page says those versions share an original. This refresh supersedes the table checked 2026-12-09 while retaining its model-specific qualifications below. The current table transcribes 182 effect rows (Vocal through Volume, including listed variants), plus one IR Loader and nine FX Loop rows. The FAQ separately states 111 effect-model entries, four IR Loader entries, and nine FX Loop entries. The sources do not define a shared counting method or reconcile those totals; do not treat either aggregate as a unique-algorithm or confirmed installed-model count. Big Stone/Juno/CE and named drive/reverb references identify inspirations only, not circuit, algorithm, setting, DSP, or sound parity.
 
 The [IR Loader page](https://wiki.xrecer.com/docs/ir-loader/index.html) says
 imported `.wav` IR length is truncated to 2,048 samples and names Bypass, IR

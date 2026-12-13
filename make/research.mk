@@ -281,6 +281,19 @@ apply-xr1-stopped-double-checkpoint:
 verify-xr1-stopped-double-checkpoint:
 	$(PYTHON) scripts/record_xr1_stopped_double_checkpoint.py verify
 
+.PHONY: plan-xr1-effect-list-refresh apply-xr1-effect-list-refresh verify-xr1-effect-list-refresh test-xr1-effect-list-refresh
+plan-xr1-effect-list-refresh:
+	$(PYTHON) scripts/record_xr1_effect_list_refresh.py plan
+
+apply-xr1-effect-list-refresh:
+	$(PYTHON) scripts/record_xr1_effect_list_refresh.py apply
+
+verify-xr1-effect-list-refresh:
+	$(PYTHON) scripts/record_xr1_effect_list_refresh.py verify
+
+test-xr1-effect-list-refresh:
+	$(PYTHON) scripts/record_xr1_effect_list_refresh.py test
+
 .PHONY: plan-xr1-wow-flutter-wasapi-checkpoint apply-xr1-wow-flutter-wasapi-checkpoint
 plan-xr1-wow-flutter-wasapi-checkpoint:
 	$(PYTHON) scripts/record_xr1_wow_flutter_wasapi_checkpoint.py plan

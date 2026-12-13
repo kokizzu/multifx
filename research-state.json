@@ -4,74 +4,75 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "0fe5cb66b6565fdb7568d2a615e45ec0197249cb",
+  "previous_checkpoint_commit": "de6b0a5c60f8bf49eb1c0b4064fc0e494c9f050d",
   "latest_audit": {
-    "name": "XRecer XR1 Phrase Looper Double while stopped — project-authored bounded staging",
+    "name": "XRecer XR1 V1.1.0 Effects List refresh and control-scope audit",
     "date": "2026-12-13",
-    "device": "XRecer XR1 User Manual V1.1.0 dated November 2026; Simple Looper applicability and installed firmware unknown.",
-    "feature": "Project-authored stopped Double on existing Phrase Looper ID 60; no new picker row or active model-count change.",
-    "category": "Loop & performance",
-    "picker_index": 60,
-    "display_number": 61,
-    "documented_controls": "The official XR1 User Manual V1.1.0 Looper page says stopped Double repeats the recorded loop to double its length. The same page distinguishes playback Double (double length and extend playback), first-pass Double (finish/save, start playback and begin overdub), and overlong-overdub Double (repeat the original loop). It documents Cut after doubling as deletion after a selected point. The FAQ says a preset holds one Looper or Simple Looper block but does not establish control-specific Simple Looper applicability. V1.1.0 is a manual revision, not installed-firmware evidence.",
-    "project_controls": "Existing Phrase Looper ID 60 implements project-authored stopped Double with no picker/model-count change. The command marks a pending copy while keeping transport stopped, the previous frame count visible, and live input dry. Play and history edits are rejected until completion. The existing history buffer receives at most 16,384 interleaved float samples (65,536 B) per process callback; maximum 96,000-frame stereo input becomes 192,000 frames by copying 384,000 samples over 24 callbacks (64 ms of 48 kHz/128-frame callback time). Completion swaps existing buffers and makes the original undoable. No XR1 implementation or timing parity is claimed.",
-    "status": "Implementation commit 0fe5cb66b6565fdb7568d2a615e45ec0197249cb is published and verified on upstream origin/main. Native looper tests, the isolated portable WASAPI stopped-Double regression, HeadlessChrome 151 Guitar-TECHS DI Play/capture, MinGW cross-build, and stopped-Double benchmark pass. Source-qualified documentation, research ledger, JSON, and whitespace checks pass. Human listening and physical/device checks remain open.",
+    "device": "XRecer XR1 User Manual V1.1.0 dated November 2026; current web pages checked 2026-12-13; installed firmware unknown.",
+    "feature": "Refresh the current categorized XR1 model-name inventory and audit the available per-model control evidence; no DSP/model implementation.",
+    "category": "Source audit",
+    "documented_controls": "Effects List supplies names and reference products only. Generic Signal Chain pages define parameter roles without model mapping. The Looper page enumerates Looper controls; neither it nor the FAQ specifies whether those controls apply to Simple Looper.",
+    "status": "The exact-model XR1 Effects List inventory is refreshed from live V1.1.0 manual content. It supplies names/references only, not model-level parameters or algorithms; no additional XR1 effect is responsibly implementable from this source-only audit. Simple Looper applicability, installed firmware, and FAQ/list count reconciliation remain unknown.",
     "verification": {
-      "native": "make -s test-phrase-looper passes exact stopped Double output, pending/stopped state, play/undo rejection during staging, exact maximum 24-callback completion, undo/redo, split Short Cut replacement source, fixed memory, and zero process allocations. Maximum native state is 3,072,336 B.",
-      "browser": "make -s web-test-phrase-looper passes HeadlessChrome 151 with local prerecorded Guitar-TECHS DI. The browser test observes stopped Double pending and stopped, completes in 48.665 ms wall time, then verifies audible Play output RMS 0.035038. Browser effect memory remains 3,072,248 B; elapsed time is not callback latency or physical playback.",
-      "windows": "make -s test-phrase-looper-double-wasapi passes the isolated portable Windows processor regression. It observes pending after one callback, duplicates 8,193 mono frames exactly over two callbacks, keeps output dry, preserves fixed memory, and performs zero callback allocations.",
-      "windows_cross_build": "make -s windows-cross-build completes all 114 MinGW build targets, including the WASAPI processor test executable. This is a compile check, not physical Windows runtime playback.",
-      "performance": "AMD Ryzen 9 5950X Linux Release, 48 kHz stereo, 128 frames, 2.666667 ms deadline; 101 measured maximum-size operations and 2,424 staged callbacks. Latest stopped-Double p50/p95/p99/p99.9/max callback-budget use was 0.057750/0.226125/0.487913/1.147538/6.185025%, with 0/2,424 deadline misses. Double command-call p50/p95/p99/max was 0.000020/0.000030/0.000180/0.000720 ms. A previous run's staged values were 0.054375/0.076875/0.282000/0.579000/119.988638%, with one miss; its other profiles also recorded a maximum-playback −50 dB outlier. These are single-host processor-call timings, not whole-chain or device guarantees.",
-      "memory_latency": "Maximum state remains 3,072,336 B native / 3,072,248 B browser/WASM, with 3,072,000 B in the two sample buffers. The new path adds no sample storage, callback allocation, fixed memory growth, or fixed algorithmic latency.",
-      "documentation": "brand/XRECER.md, FLAGSHIP_EFFECT_COMPARISON.md, EFFECTS_MATRIX.md, README.md, LATENCY_AND_QUALITY.md, IMPLEMENTATION_CHECKLIST.md, and research-state.json record the exact-model V1.1.0 stopped Double behavior, project mapping, callback-bound performance, memory, run variation, and unresolved firmware/Simple Looper/device checks. `make -s test-docs`, `make -s research-verify` (223 completed / 19 queued), the dedicated checkpoint verifier, valid JSON, and `git diff --check` pass."
+      "source_scope": "On 2026-12-13, checked the V1.1.0 manual revision page and current Effects List, Signal Chain, Looper, and official FAQ. The inventory has 182 named effect rows through Volume plus one IR Loader and nine FX Loop rows. The FAQ says 111 effect-model entries, four IR Loader entries, and nine FX Loop entries, without defining count method/version or reconciling the live list. The generic Signal Chain definitions do not provide per-model controls. The Looper chapter enumerates Looper controls but does not identify their Simple Looper applicability.",
+      "implementation": "No DSP, picker, or active model membership changed; no named model behavior was inferred from a reference product.",
+      "documentation": "brand/XRECER.md, FLAGSHIP_EFFECT_COMPARISON.md, IMPLEMENTATION_CHECKLIST.md, and research-state.json refresh the exact current names and preserve model-control, Simple Looper, firmware, and count-method qualifications."
     },
     "remaining": [
-      "The manual and FAQ do not establish stopped Double availability on Simple Looper; installed firmware remains unknown.",
-      "Human listening, physical XR1 comparison, physical Windows endpoint playback, and sustained Android/Linux/Windows target-device timing remain manual."
+      "No model-specific controls, defaults, ranges, topology, DSP, or latency were located for the remaining Effects List names; await exact documentation or device UI evidence.",
+      "Simple Looper control applicability, installed firmware, and FAQ-versus-Effects-List count reconciliation remain unknown.",
+      "Human listening, owned-device comparison, physical Windows playback, and sustained Android/Linux/Windows target-device timing remain manual."
     ],
+    "qualification": "The refreshed list records names and reference products, not proof of feature implementations or model parity. Do not infer algorithm, parameter range/default, circuit, topology, polyphony, latency, DSP, firmware, or sound behavior from a name or reference. Treat the FAQ/list count discrepancy and Simple Looper control scope as unknown.",
     "official_sources": [
       {
-        "title": "XRecer XR1 User Manual V1.1.0 — Looper page",
-        "url": "https://wiki.xrecer.com/docs/looper/index.html",
-        "revision": "Official XRecer XR1 User Manual V1.1.0 Looper page; checked 2026-12-13. Documents stopped Doubler repeating the loop, plus distinct playback, first-pass, and overlong-overdub behavior. Does not identify Simple Looper control coverage or installed firmware."
+        "title": "XRecer XR1 User Manual V1.1.0 — Effects List",
+        "url": "https://wiki.xrecer.com/docs/effect-list/index.html",
+        "revision": "V1.1.0 dated November 2026; live page checked 2026-12-13. Lists model names and reference products only; no per-model numeric parameter table, topology, DSP, latency, or installed firmware evidence."
       },
       {
-        "title": "XRecer XR1 User Manual V1.1.0 — Signal Chain page",
+        "title": "XRecer XR1 User Manual V1.1.0 — Signal Chain",
         "url": "https://wiki.xrecer.com/docs/fx-chain/index.html",
-        "revision": "V1.1.0, November 2026 manual revision; checked 2026-12-13. Says several saved Loop Files can be layered on the LOOP path."
+        "revision": "V1.1.0 dated November 2026; checked 2026-12-13. Defines generic parameter roles, not mappings/ranges/defaults for each named algorithm."
+      },
+      {
+        "title": "XRecer XR1 User Manual V1.1.0 — Looper",
+        "url": "https://wiki.xrecer.com/docs/looper/index.html",
+        "revision": "V1.1.0 dated November 2026; checked 2026-12-13. Lists Looper controls but does not map them to Simple Looper."
       },
       {
         "title": "XRecer XR1 official FAQ",
         "url": "https://www.xrecer.com/pages/faq",
-        "revision": "Official XRecer XR1 FAQ; checked 2026-12-13. Says each preset has one Looper or Simple Looper block and up to four minutes per loop/eight Loop Files. Does not state whether stopped Double is available on Simple Looper or identify installed firmware."
+        "revision": "Checked 2026-12-13. Says one Looper or Simple Looper block per preset and publishes aggregate model counts without a count-method reconciliation."
       },
       {
-        "title": "XRecer XR1 User Manual — introduction/revision",
+        "title": "XRecer XR1 User Manual — revision",
         "url": "https://wiki.xrecer.com/docs/intro/index.html",
-        "revision": "Official XR1 User Manual introduction; V1.1.0 dated November 2026, checked 2026-12-13. Manual revision date, not installed hardware firmware."
+        "revision": "V1.1.0 dated November 2026; checked 2026-12-13. Manual revision only, not installed device firmware."
       }
-    ],
-    "source_urls": [
-      "https://wiki.xrecer.com/docs/looper/index.html",
-      "https://wiki.xrecer.com/docs/fx-chain/index.html",
-      "https://www.xrecer.com/pages/faq",
-      "https://wiki.xrecer.com/docs/intro/index.html"
     ],
     "official_source": {
       "urls": [
-        "https://wiki.xrecer.com/docs/looper/index.html",
+        "https://wiki.xrecer.com/docs/effect-list/index.html",
         "https://wiki.xrecer.com/docs/fx-chain/index.html",
+        "https://wiki.xrecer.com/docs/looper/index.html",
         "https://www.xrecer.com/pages/faq",
         "https://wiki.xrecer.com/docs/intro/index.html"
       ]
     },
-    "qualification": "The XR1 User Manual V1.1.0 documents stopped Double as repeating the recorded loop, but not TabletFX's pending UI, bounded copy, undo mapping, callback cost, memory, or target-device behavior. The project implementation is limited to Phrase Looper ID 60. The manual/FAQ do not establish Simple Looper control applicability, and installed firmware is unknown. No XR1 UI, settings, firmware, DSP, latency, or sound parity is claimed."
+    "source_urls": [
+      "https://wiki.xrecer.com/docs/effect-list/index.html",
+      "https://wiki.xrecer.com/docs/fx-chain/index.html",
+      "https://wiki.xrecer.com/docs/looper/index.html",
+      "https://www.xrecer.com/pages/faq",
+      "https://wiki.xrecer.com/docs/intro/index.html"
+    ]
   },
   "continuation_cursor": {
     "task": "Flagship effects implementation and capability audit",
-    "next_device": "XRecer XR1",
-    "next_feature": "Continue the exact-model XR1 V1.1 effect/control audit after stopped Double. Check for an official Simple Looper control-specific source, then inspect the remaining named XR1 effects/controls without inferring from aggregate category counts. Keep the exact model, manual revision, firmware, and unknowns explicit.",
-    "qualification": "The V1.1.0 Looper page documents stopped Double as repeating the loop and distinguishes playback, first-pass, and overlong-overdub Double. The FAQ allows one Looper or Simple Looper per preset but does not map controls to variants; installed firmware remains unknown. Preserve separate expression-volume, footswitch-display, capability-audit, general-research, and manual-check queues."
+    "next_device": "Line 6 Helix Stadium XL",
+    "next_feature": "Continue the independent flagship audit at the remaining exact-source Stadium Sidechain, synth, reverb, looper, and block behavior gaps already recorded in research-state.json. Choose the next control with a readable model-level source and no existing project coverage. XR1's current Effects List names are refreshed, but no additional per-model control is documented; return only if XRecer publishes model-level settings or device UI evidence.",
+    "qualification": "XR1 V1.1.0 Effects List and generic Signal Chain pages were rechecked 2026-12-13: model names/reference products only, no per-model controls. The FAQ's 111 effect/four IR loader counts do not reconcile with 182 listed effect rows/one IR Loader; count method is unknown. Simple Looper controls and installed firmware are unknown. Preserve separate expression-volume, footswitch-display, general research, and manual-check queues."
   },
   "completed_checkpoints": [
     {
@@ -7823,23 +7824,84 @@
         ]
       },
       "qualification": "The XR1 User Manual V1.1.0 documents stopped Double as repeating the recorded loop, but not TabletFX's pending UI, bounded copy, undo mapping, callback cost, memory, or target-device behavior. The project implementation is limited to Phrase Looper ID 60. The manual/FAQ do not establish Simple Looper control applicability, and installed firmware is unknown. No XR1 UI, settings, firmware, DSP, latency, or sound parity is claimed."
+    },
+    {
+      "name": "XRecer XR1 V1.1.0 Effects List refresh and control-scope audit",
+      "date": "2026-12-13",
+      "device": "XRecer XR1 User Manual V1.1.0 dated November 2026; current web pages checked 2026-12-13; installed firmware unknown.",
+      "feature": "Refresh the current categorized XR1 model-name inventory and audit the available per-model control evidence; no DSP/model implementation.",
+      "category": "Source audit",
+      "documented_controls": "Effects List supplies names and reference products only. Generic Signal Chain pages define parameter roles without model mapping. The Looper page enumerates Looper controls; neither it nor the FAQ specifies whether those controls apply to Simple Looper.",
+      "status": "The exact-model XR1 Effects List inventory is refreshed from live V1.1.0 manual content. It supplies names/references only, not model-level parameters or algorithms; no additional XR1 effect is responsibly implementable from this source-only audit. Simple Looper applicability, installed firmware, and FAQ/list count reconciliation remain unknown.",
+      "verification": {
+        "source_scope": "On 2026-12-13, checked the V1.1.0 manual revision page and current Effects List, Signal Chain, Looper, and official FAQ. The inventory has 182 named effect rows through Volume plus one IR Loader and nine FX Loop rows. The FAQ says 111 effect-model entries, four IR Loader entries, and nine FX Loop entries, without defining count method/version or reconciling the live list. The generic Signal Chain definitions do not provide per-model controls. The Looper chapter enumerates Looper controls but does not identify their Simple Looper applicability.",
+        "implementation": "No DSP, picker, or active model membership changed; no named model behavior was inferred from a reference product.",
+        "documentation": "brand/XRECER.md, FLAGSHIP_EFFECT_COMPARISON.md, IMPLEMENTATION_CHECKLIST.md, and research-state.json refresh the exact current names and preserve model-control, Simple Looper, firmware, and count-method qualifications."
+      },
+      "remaining": [
+        "No model-specific controls, defaults, ranges, topology, DSP, or latency were located for the remaining Effects List names; await exact documentation or device UI evidence.",
+        "Simple Looper control applicability, installed firmware, and FAQ-versus-Effects-List count reconciliation remain unknown.",
+        "Human listening, owned-device comparison, physical Windows playback, and sustained Android/Linux/Windows target-device timing remain manual."
+      ],
+      "qualification": "The refreshed list records names and reference products, not proof of feature implementations or model parity. Do not infer algorithm, parameter range/default, circuit, topology, polyphony, latency, DSP, firmware, or sound behavior from a name or reference. Treat the FAQ/list count discrepancy and Simple Looper control scope as unknown.",
+      "official_sources": [
+        {
+          "title": "XRecer XR1 User Manual V1.1.0 — Effects List",
+          "url": "https://wiki.xrecer.com/docs/effect-list/index.html",
+          "revision": "V1.1.0 dated November 2026; live page checked 2026-12-13. Lists model names and reference products only; no per-model numeric parameter table, topology, DSP, latency, or installed firmware evidence."
+        },
+        {
+          "title": "XRecer XR1 User Manual V1.1.0 — Signal Chain",
+          "url": "https://wiki.xrecer.com/docs/fx-chain/index.html",
+          "revision": "V1.1.0 dated November 2026; checked 2026-12-13. Defines generic parameter roles, not mappings/ranges/defaults for each named algorithm."
+        },
+        {
+          "title": "XRecer XR1 User Manual V1.1.0 — Looper",
+          "url": "https://wiki.xrecer.com/docs/looper/index.html",
+          "revision": "V1.1.0 dated November 2026; checked 2026-12-13. Lists Looper controls but does not map them to Simple Looper."
+        },
+        {
+          "title": "XRecer XR1 official FAQ",
+          "url": "https://www.xrecer.com/pages/faq",
+          "revision": "Checked 2026-12-13. Says one Looper or Simple Looper block per preset and publishes aggregate model counts without a count-method reconciliation."
+        },
+        {
+          "title": "XRecer XR1 User Manual — revision",
+          "url": "https://wiki.xrecer.com/docs/intro/index.html",
+          "revision": "V1.1.0 dated November 2026; checked 2026-12-13. Manual revision only, not installed device firmware."
+        }
+      ],
+      "official_source": {
+        "urls": [
+          "https://wiki.xrecer.com/docs/effect-list/index.html",
+          "https://wiki.xrecer.com/docs/fx-chain/index.html",
+          "https://wiki.xrecer.com/docs/looper/index.html",
+          "https://www.xrecer.com/pages/faq",
+          "https://wiki.xrecer.com/docs/intro/index.html"
+        ]
+      },
+      "source_urls": [
+        "https://wiki.xrecer.com/docs/effect-list/index.html",
+        "https://wiki.xrecer.com/docs/fx-chain/index.html",
+        "https://wiki.xrecer.com/docs/looper/index.html",
+        "https://www.xrecer.com/pages/faq",
+        "https://wiki.xrecer.com/docs/intro/index.html"
+      ]
     }
   ],
   "previous_checkpoint": {
-    "name": "XRecer XR1 Phrase Looper Double during first-pass recording — project-authored mapping",
-    "date": "2026-12-13",
-    "category": "Loop & performance",
-    "picker_index": 60,
-    "display_number": 61,
-    "status": "Implementation commit a18b47829a748073ecd0821271ade57ed87ad7cb is published on upstream origin/main. Native, HeadlessChrome/WASM local Guitar-TECHS DI, portable WASAPI processor, MinGW, and callback-budget checks pass. Source-qualified documentation and research content pass the documentation and ledger validators. Physical listening and device checks remain open."
-  },
-  "current_checkpoint": {
     "name": "XRecer XR1 Phrase Looper Double while stopped — project-authored bounded staging",
     "date": "2026-12-13",
     "category": "Loop & performance",
     "picker_index": 60,
     "display_number": 61,
     "status": "Implementation commit 0fe5cb66b6565fdb7568d2a615e45ec0197249cb is published and verified on upstream origin/main. Native looper tests, the isolated portable WASAPI stopped-Double regression, HeadlessChrome 151 Guitar-TECHS DI Play/capture, MinGW cross-build, and stopped-Double benchmark pass. Source-qualified documentation, research ledger, JSON, and whitespace checks pass. Human listening and physical/device checks remain open."
+  },
+  "current_checkpoint": {
+    "name": "XRecer XR1 V1.1.0 Effects List refresh and control-scope audit",
+    "date": "2026-12-13",
+    "category": "Source audit",
+    "status": "The exact-model XR1 Effects List inventory is refreshed from live V1.1.0 manual content. It supplies names/references only, not model-level parameters or algorithms; no additional XR1 effect is responsibly implementable from this source-only audit. Simple Looper applicability, installed firmware, and FAQ/list count reconciliation remain unknown."
   },
   "next_research": [
     {
@@ -11977,6 +12039,69 @@
       "source_urls": [
         "https://wiki.xrecer.com/docs/looper/index.html",
         "https://wiki.xrecer.com/docs/fx-chain/index.html",
+        "https://www.xrecer.com/pages/faq",
+        "https://wiki.xrecer.com/docs/intro/index.html"
+      ]
+    },
+    {
+      "name": "XRecer XR1 V1.1.0 Effects List refresh and control-scope audit",
+      "date": "2026-12-13",
+      "device": "XRecer XR1 User Manual V1.1.0 dated November 2026; current web pages checked 2026-12-13; installed firmware unknown.",
+      "feature": "Refresh the current categorized XR1 model-name inventory and audit the available per-model control evidence; no DSP/model implementation.",
+      "category": "Source audit",
+      "documented_controls": "Effects List supplies names and reference products only. Generic Signal Chain pages define parameter roles without model mapping. The Looper page enumerates Looper controls; neither it nor the FAQ specifies whether those controls apply to Simple Looper.",
+      "status": "The exact-model XR1 Effects List inventory is refreshed from live V1.1.0 manual content. It supplies names/references only, not model-level parameters or algorithms; no additional XR1 effect is responsibly implementable from this source-only audit. Simple Looper applicability, installed firmware, and FAQ/list count reconciliation remain unknown.",
+      "verification": {
+        "source_scope": "On 2026-12-13, checked the V1.1.0 manual revision page and current Effects List, Signal Chain, Looper, and official FAQ. The inventory has 182 named effect rows through Volume plus one IR Loader and nine FX Loop rows. The FAQ says 111 effect-model entries, four IR Loader entries, and nine FX Loop entries, without defining count method/version or reconciling the live list. The generic Signal Chain definitions do not provide per-model controls. The Looper chapter enumerates Looper controls but does not identify their Simple Looper applicability.",
+        "implementation": "No DSP, picker, or active model membership changed; no named model behavior was inferred from a reference product.",
+        "documentation": "brand/XRECER.md, FLAGSHIP_EFFECT_COMPARISON.md, IMPLEMENTATION_CHECKLIST.md, and research-state.json refresh the exact current names and preserve model-control, Simple Looper, firmware, and count-method qualifications."
+      },
+      "remaining": [
+        "No model-specific controls, defaults, ranges, topology, DSP, or latency were located for the remaining Effects List names; await exact documentation or device UI evidence.",
+        "Simple Looper control applicability, installed firmware, and FAQ-versus-Effects-List count reconciliation remain unknown.",
+        "Human listening, owned-device comparison, physical Windows playback, and sustained Android/Linux/Windows target-device timing remain manual."
+      ],
+      "qualification": "The refreshed list records names and reference products, not proof of feature implementations or model parity. Do not infer algorithm, parameter range/default, circuit, topology, polyphony, latency, DSP, firmware, or sound behavior from a name or reference. Treat the FAQ/list count discrepancy and Simple Looper control scope as unknown.",
+      "official_sources": [
+        {
+          "title": "XRecer XR1 User Manual V1.1.0 — Effects List",
+          "url": "https://wiki.xrecer.com/docs/effect-list/index.html",
+          "revision": "V1.1.0 dated November 2026; live page checked 2026-12-13. Lists model names and reference products only; no per-model numeric parameter table, topology, DSP, latency, or installed firmware evidence."
+        },
+        {
+          "title": "XRecer XR1 User Manual V1.1.0 — Signal Chain",
+          "url": "https://wiki.xrecer.com/docs/fx-chain/index.html",
+          "revision": "V1.1.0 dated November 2026; checked 2026-12-13. Defines generic parameter roles, not mappings/ranges/defaults for each named algorithm."
+        },
+        {
+          "title": "XRecer XR1 User Manual V1.1.0 — Looper",
+          "url": "https://wiki.xrecer.com/docs/looper/index.html",
+          "revision": "V1.1.0 dated November 2026; checked 2026-12-13. Lists Looper controls but does not map them to Simple Looper."
+        },
+        {
+          "title": "XRecer XR1 official FAQ",
+          "url": "https://www.xrecer.com/pages/faq",
+          "revision": "Checked 2026-12-13. Says one Looper or Simple Looper block per preset and publishes aggregate model counts without a count-method reconciliation."
+        },
+        {
+          "title": "XRecer XR1 User Manual — revision",
+          "url": "https://wiki.xrecer.com/docs/intro/index.html",
+          "revision": "V1.1.0 dated November 2026; checked 2026-12-13. Manual revision only, not installed device firmware."
+        }
+      ],
+      "official_source": {
+        "urls": [
+          "https://wiki.xrecer.com/docs/effect-list/index.html",
+          "https://wiki.xrecer.com/docs/fx-chain/index.html",
+          "https://wiki.xrecer.com/docs/looper/index.html",
+          "https://www.xrecer.com/pages/faq",
+          "https://wiki.xrecer.com/docs/intro/index.html"
+        ]
+      },
+      "source_urls": [
+        "https://wiki.xrecer.com/docs/effect-list/index.html",
+        "https://wiki.xrecer.com/docs/fx-chain/index.html",
+        "https://wiki.xrecer.com/docs/looper/index.html",
         "https://www.xrecer.com/pages/faq",
         "https://wiki.xrecer.com/docs/intro/index.html"
       ]
