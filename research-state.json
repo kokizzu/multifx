@@ -4,79 +4,114 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "9b57b336d1a2d38bdc5cf81a77099946e4a83f80",
+  "previous_checkpoint_commit": "28fe6b71163f38d83eab08e66b7fd07e7aa470f1",
   "latest_audit": {
-    "name": "Line 6 Helix Stadium XL synth, reverb, and looper source recheck",
+    "name": "Fender Tone Master Pro Studio Delay Tap Tempo — browser and Windows UI",
     "date": "2026-12-13",
-    "device": "Line 6 Helix Stadium Family and full Stadium Native model list; current device firmware is unknown.",
-    "feature": "Recheck exact-source synth, reverb, and looper behavior and identify only source-backed gaps. No DSP or picker change.",
-    "category": "source audit",
-    "documented_controls": "The live Effects manual selector shows v1.4 Rev D / v1.3 Rev B / v1.2 and says a common-parameter table is used because individual effect parameters would require numerous pages. The v1.4 release notes name 3 OSC Synth FltPreset only in a bug note saying it could lock to value 4. The manual does not define that parameter. The current Looper page lists the three looper models, control roles, capacities, and preset-continuity rule.",
-    "project_controls": "Existing categorized generators and reverb/looper controls remain project-authored role coverage. No new processor, picker row, or active model membership is justified by the checked sources.",
+    "device": "Fender Tone Master Pro; installed device firmware is unknown.",
+    "feature": "Add project-authored Tap Tempo controls to the existing Studio Pan Delay at Delay picker ID 123 in browser/WASM and the Windows WASAPI live host; no new effect row or DSP algorithm.",
+    "category": "Delay",
+    "picker_index": 123,
+    "display_number": 124,
+    "documented_controls": "Tone Master Pro Model Guide v1.1.100 / Rev. A, printed p. 50, lists Studio Delay Tap Division and says it selects a subdivision of current tempo. It publishes no numeric tap limits, division choices/defaults, estimator, transition, DSP, or latency. The newer linked Guide-H PDF could not be read.",
+    "project_controls": "Browser Tap Tempo uses up to four intervals, accepts 200–3,000 ms (20–300 BPM), resets after invalid spacing, and selects existing tempo sync. Windows WASAPI accepts T-key taps for the selected Studio Pan Delay and consumes the resulting BPM through an atomic request. These controls do not claim Fender's Seamless Tap Tempo behavior.",
     "verification": {
-      "sources": "On 2026-12-13, checked the live Effects manual selector, current model catalogue, v1.4 release notes, August 17, 2026 3 Note Generator tutorial, and live Looper manual. Manual revisions, release versions, and installed hardware firmware are kept separate.",
-      "synth": "The catalogue lists 3 OSC Synth as Stereo, a Line 6 Original first appearing in v1.0. Only 3 Note Generator and 4 OSC Generator are footnoted as free-running without an instrument and off by default. The tutorial demonstrates 3 Note Generator only. FltPreset's meaning, options, range, default, input-note behavior, DSP, and latency remain unknown.",
-      "reverb_and_looper": "The Effects manual provides shared reverb roles, not per-model control tables. The Looper manual documents one block per preset, capacities, volatility, cross-preset continuity, and control names; the catalogue says Looper models function only on Stadium Family hardware. Existing project documentation already records the control-role coverage and project choices.",
-      "documentation": "brand/LINE6.md, FLAGSHIP_EFFECT_COMPARISON.md, and IMPLEMENTATION_CHECKLIST.md record the recheck and preserve the unresolved source and device questions. `make -s test-docs` validates the Markdown source references and checklist."
+      "sources": "Exact-model Model Guide v1.1.100 / Rev. A, printed p. 50 (PDF p. 52), plus the official firmware history checked 2026-12-13. Fender lists v1.8.45 as introducing global Seamless Tap Tempo Delay, v1.8.58 as adding Pro Control access, and v1.8.87 (2026-11-23) as current. The newer linked Guide-H PDF remains unread; installed hardware firmware is unknown.",
+      "browser": "make -s web-test-studio-pan-delay passed HeadlessChrome 151 Play/capture on 48,000 local prerecorded stereo Guitar-TECHS DI frames. Taps yielded 100 BPM, changed captured output from the 120 BPM reference by RMS 0.0278815, and invalid spacing reset the estimate. Active WASM effect state is 768,400 B (including the existing 768,016 B ring); no new effect state or fixed latency.",
+      "windows": "make -s test-windows-host passed 7/7 selected CTest cases. The Studio Pan Delay test exercises parser/default/bounds, selected-effect routing, atomic tap-tempo handoff, 48,000-frame guitar processing, shared-DSP parity, and zero callback allocations.",
+      "windows_callback": "At 48 kHz stereo/128 frames (2.6667 ms), p95/p99/max callback use was 0.1478/0.2441/5.3529%; 0/10,000 deadline misses, 0 allocations, 768,472 B effect-owned state, and zero fixed latency. The local guitar fixture had 0.01373241 RMS wet/dry difference and zero shared-DSP error.",
+      "windows_cross_build": "make -s windows-cross-build linked the MinGW WASAPI live host and test executable. This does not verify physical Windows endpoint playback.",
+      "benchmark": "The existing shared Studio Pan Delay DSP benchmark is recorded in LATENCY_AND_QUALITY.md; 19 profiles used 0.1313–0.2689% p95 callback budget with zero misses per 20,000 calls. This tap UI adds no per-sample DSP, delay ring, effect state, or fixed latency."
     },
     "remaining": [
-      "Exact 3 OSC Synth controls, valid FltPreset choices/default, tracking, polyphony, DSP, and latency require an exact parameter view or a new official per-model table.",
-      "Installed Stadium hardware/Native firmware, physical Looper behavior, human listening, and target-device timing remain unverified or manual.",
-      "No Stadium settings, algorithm, DSP, latency, or sound parity is claimed for project-authored effects."
+      "Physical Windows endpoint and Android/Linux device playback, human listening, and sustained target-device timing remain manual.",
+      "Fender's current Guide-H Studio Delay table, installed firmware, model eligibility, transition details, and DSP remain unknown.",
+      "The project does not claim Fender settings, seamless behavior, DSP, or sound parity."
     ],
     "official_sources": [
       {
-        "title": "Helix Stadium Effects manual",
-        "url": "https://manuals.line6.com/en/helix-stadium/live/effect-blocks",
-        "revision": "Live selector shows v1.4 Rev D / v1.3 Rev B / v1.2; checked 2026-12-13. The common table is not a model-specific parameter table and directs parameter inspection to Home > Edit."
+        "title": "Tone Master Pro Model Guide v1.1.100 / Rev. A",
+        "url": "https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf#page=52",
+        "revision": "Printed p. 50 (PDF p. 52); Studio Delay lists Tap Division. The linked newer Guide-H PDF was not readable."
       },
       {
-        "title": "Helix Stadium model catalogue",
-        "url": "https://line6.com/helix-stadium-models/",
-        "revision": "Current catalogue checked 2026-12-13. Lists 3 OSC Synth, 3 Note Generator, 4 OSC Generator, and says Loopers function only on Stadium Family devices."
+        "title": "Tone Master Pro firmware and Pro Control updates",
+        "url": "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates",
+        "revision": "Checked 2026-12-13: v1.8.45 introduced global Seamless Tap Tempo Delay; v1.8.58 added Pro Control access; current listed v1.8.87 is dated 2026-11-23. Installed firmware is unknown."
       },
       {
-        "title": "Helix Stadium 1.4 Release Notes",
-        "url": "https://kb.line6.com/helix-stadium-1-4-release-notes",
-        "revision": "Checked 2026-12-13. Lists hardware v1.4.2 (2026-10-27), hardware v1.4.1 (2026-10-20), and Native v1.4.1 (2026-10-29); its v1.4 bug notes mention 3 OSC Synth FltPreset could lock to value 4. This is not a parameter specification or installed-firmware evidence."
-      },
-      {
-        "title": "Helix Stadium Looper manual",
-        "url": "https://manuals.line6.com/en/helix-stadium/live/looper-block",
-        "revision": "Live selector shows v1.4 Rev D / v1.3 Rev B / v1.2; checked 2026-12-13. Documents model capacities, control roles, volatile loops, and same-type/mode/path continuity."
-      },
-      {
-        "title": "Perfect Practice with Helix Stadium Part 2",
-        "url": "https://blog.line6.com/2026/08/17/perfect-practice-with-helix-stadium-part-2-creating-drones-and-harmony-beds/",
-        "revision": "Official Line 6 tutorial dated 2026-08-17; demonstrates 3 Note Generator, not 3 OSC Synth, and is not a complete parameter table."
+        "title": "Current Tone Master Pro Model Guide download",
+        "url": "https://www.fmicassets.com/Damroot/Original/10146/OM_2274900000_Tone-Master-Pro-Model-Guide-H_EN.pdf",
+        "revision": "Guide-H PDF is linked from Fender downloads; revision and Studio Delay table remain unread."
       }
     ],
     "official_source": {
       "urls": [
-        "https://manuals.line6.com/en/helix-stadium/live/effect-blocks",
-        "https://manuals.line6.com/en/helix-stadium/live/looper-block",
-        "https://line6.com/helix-stadium-models/",
-        "https://kb.line6.com/helix-stadium-1-4-release-notes",
-        "https://blog.line6.com/2026/08/17/perfect-practice-with-helix-stadium-part-2-creating-drones-and-harmony-beds/"
+        "https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf#page=52",
+        "https://www.fmicassets.com/Damroot/Original/10146/OM_2274900000_Tone-Master-Pro-Model-Guide-H_EN.pdf",
+        "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates"
       ]
     },
-    "source_urls": [
-      "https://manuals.line6.com/en/helix-stadium/live/effect-blocks",
-      "https://manuals.line6.com/en/helix-stadium/live/looper-block",
-      "https://line6.com/helix-stadium-models/",
-      "https://kb.line6.com/helix-stadium-1-4-release-notes",
-      "https://blog.line6.com/2026/08/17/perfect-practice-with-helix-stadium-part-2-creating-drones-and-harmony-beds/"
-    ],
-    "qualification": "The source recheck found no new processor behavior that can be implemented without guessing. FltPreset is only a parameter name and value-4 lock bug. Generator roles do not establish 3 OSC Synth input behavior. Common reverb controls and Looper capacities do not establish exact algorithm settings or parity. Manual revision does not establish firmware installed on any device.",
-    "status": "Source-audit documentation commit 9b57b336d1a2d38bdc5cf81a77099946e4a83f80 is verified on upstream main. Current Line 6 manuals and release notes were rechecked, and `make -s test-docs` passes. No processor code, picker membership, or active model count changed. The exact 3 OSC Synth controls and behavior, installed firmware, physical Looper playback, and human listening remain unverified."
+    "qualification": "The project button and Windows T-key behavior are original UI controls for the existing Delay ID 123. They reuse the existing tempo-sync DSP; Fender's global preference does not establish this model's eligibility or algorithm. No effect row, audio storage, processing allocation, fixed latency, or vendor-parity claim is added.",
+    "status": "Implementation commit 28fe6b71163f38d83eab08e66b7fd07e7aa470f1 is on the verified primary branch; browser/WASM, Windows processor/parser, MinGW, and callback checks pass. The synchronized documentation and research record preserve source and manual-test limits."
   },
   "continuation_cursor": {
     "task": "Flagship effects implementation and capability audit",
     "next_device": "Independent flagship effects queue",
-    "next_feature": "Continue with the next independent, source-supported effect or control in the existing flagship checklist. Keep the Stadium 3 OSC Synth blocked on an exact parameter view or official per-model table; do not infer its behavior from FltPreset, the generators, or other Helix synths. Preserve the XR1, Fractal, expression-volume, footswitch-display, capability-audit, and 19-item general research queues.",
-    "qualification": "The current Stadium synth/reverb/looper source recheck is complete. No new source-backed processor change was identified. Exact 3 OSC Synth controls and device behavior remain unknown; resume with the next independent source-supported flagship gap, preserving all separate research and capability cursors."
+    "next_feature": "Review HeadRush Prime per-stage Block Mix as project-authored behavior; verify exact source language and quantify buffer/copy costs before implementation. Keep the Stadium 3 OSC Synth blocked on exact controls and preserve XR1, Fractal, expression-volume, footswitch-display, capability-audit, and general-research queues.",
+    "qualification": "Fender Studio Delay Tap Tempo UI/WASM and Windows WASAPI coverage is published; vendor transition parity, current Guide-H table, installed firmware, and physical device checks remain open. Continue with the next source-supported independent control, preserving all separate audit cursors and queued research."
   },
   "completed_checkpoints": [
+    {
+      "name": "Fender Tone Master Pro Studio Delay Tap Tempo — browser and Windows UI",
+      "date": "2026-12-13",
+      "device": "Fender Tone Master Pro; installed device firmware is unknown.",
+      "feature": "Add project-authored Tap Tempo controls to the existing Studio Pan Delay at Delay picker ID 123 in browser/WASM and the Windows WASAPI live host; no new effect row or DSP algorithm.",
+      "category": "Delay",
+      "picker_index": 123,
+      "display_number": 124,
+      "documented_controls": "Tone Master Pro Model Guide v1.1.100 / Rev. A, printed p. 50, lists Studio Delay Tap Division and says it selects a subdivision of current tempo. It publishes no numeric tap limits, division choices/defaults, estimator, transition, DSP, or latency. The newer linked Guide-H PDF could not be read.",
+      "project_controls": "Browser Tap Tempo uses up to four intervals, accepts 200–3,000 ms (20–300 BPM), resets after invalid spacing, and selects existing tempo sync. Windows WASAPI accepts T-key taps for the selected Studio Pan Delay and consumes the resulting BPM through an atomic request. These controls do not claim Fender's Seamless Tap Tempo behavior.",
+      "verification": {
+        "sources": "Exact-model Model Guide v1.1.100 / Rev. A, printed p. 50 (PDF p. 52), plus the official firmware history checked 2026-12-13. Fender lists v1.8.45 as introducing global Seamless Tap Tempo Delay, v1.8.58 as adding Pro Control access, and v1.8.87 (2026-11-23) as current. The newer linked Guide-H PDF remains unread; installed hardware firmware is unknown.",
+        "browser": "make -s web-test-studio-pan-delay passed HeadlessChrome 151 Play/capture on 48,000 local prerecorded stereo Guitar-TECHS DI frames. Taps yielded 100 BPM, changed captured output from the 120 BPM reference by RMS 0.0278815, and invalid spacing reset the estimate. Active WASM effect state is 768,400 B (including the existing 768,016 B ring); no new effect state or fixed latency.",
+        "windows": "make -s test-windows-host passed 7/7 selected CTest cases. The Studio Pan Delay test exercises parser/default/bounds, selected-effect routing, atomic tap-tempo handoff, 48,000-frame guitar processing, shared-DSP parity, and zero callback allocations.",
+        "windows_callback": "At 48 kHz stereo/128 frames (2.6667 ms), p95/p99/max callback use was 0.1478/0.2441/5.3529%; 0/10,000 deadline misses, 0 allocations, 768,472 B effect-owned state, and zero fixed latency. The local guitar fixture had 0.01373241 RMS wet/dry difference and zero shared-DSP error.",
+        "windows_cross_build": "make -s windows-cross-build linked the MinGW WASAPI live host and test executable. This does not verify physical Windows endpoint playback.",
+        "benchmark": "The existing shared Studio Pan Delay DSP benchmark is recorded in LATENCY_AND_QUALITY.md; 19 profiles used 0.1313–0.2689% p95 callback budget with zero misses per 20,000 calls. This tap UI adds no per-sample DSP, delay ring, effect state, or fixed latency."
+      },
+      "remaining": [
+        "Physical Windows endpoint and Android/Linux device playback, human listening, and sustained target-device timing remain manual.",
+        "Fender's current Guide-H Studio Delay table, installed firmware, model eligibility, transition details, and DSP remain unknown.",
+        "The project does not claim Fender settings, seamless behavior, DSP, or sound parity."
+      ],
+      "official_sources": [
+        {
+          "title": "Tone Master Pro Model Guide v1.1.100 / Rev. A",
+          "url": "https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf#page=52",
+          "revision": "Printed p. 50 (PDF p. 52); Studio Delay lists Tap Division. The linked newer Guide-H PDF was not readable."
+        },
+        {
+          "title": "Tone Master Pro firmware and Pro Control updates",
+          "url": "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates",
+          "revision": "Checked 2026-12-13: v1.8.45 introduced global Seamless Tap Tempo Delay; v1.8.58 added Pro Control access; current listed v1.8.87 is dated 2026-11-23. Installed firmware is unknown."
+        },
+        {
+          "title": "Current Tone Master Pro Model Guide download",
+          "url": "https://www.fmicassets.com/Damroot/Original/10146/OM_2274900000_Tone-Master-Pro-Model-Guide-H_EN.pdf",
+          "revision": "Guide-H PDF is linked from Fender downloads; revision and Studio Delay table remain unread."
+        }
+      ],
+      "official_source": {
+        "urls": [
+          "https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf#page=52",
+          "https://www.fmicassets.com/Damroot/Original/10146/OM_2274900000_Tone-Master-Pro-Model-Guide-H_EN.pdf",
+          "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates"
+        ]
+      },
+      "qualification": "The project button and Windows T-key behavior are original UI controls for the existing Delay ID 123. They reuse the existing tempo-sync DSP; Fender's global preference does not establish this model's eligibility or algorithm. No effect row, audio storage, processing allocation, fixed latency, or vendor-parity claim is added.",
+      "status": "Implementation commit 28fe6b71163f38d83eab08e66b7fd07e7aa470f1 is on the verified primary branch; browser/WASM, Windows processor/parser, MinGW, and callback checks pass. The synchronized documentation and research record preserve source and manual-test limits."
+    },
     {
       "name": "Line 6 Helix Stadium XL synth, reverb, and looper source recheck",
       "date": "2026-12-13",
@@ -8052,17 +8087,18 @@
     }
   ],
   "previous_checkpoint": {
-    "name": "Line 6 Helix Stadium TAP-to-Phaser live browser regression",
-    "date": "2026-12-13",
-    "category": "global performance control",
-    "picker_index": 18,
-    "status": "Browser regression and documentation commit ed9b692e678b083a84f9e1cbd4cd83025b62d2b1 is verified on upstream main. The focused native Phaser test, HeadlessChrome 151 local Guitar-TECHS stereo-DI Play/capture test, MinGW cross-build, documentation validator, research validator, and whitespace checks pass. The project reset phase is verified; the manufacturer's exact phase remains unspecified. Listening and target-device checks remain manual."
-  },
-  "current_checkpoint": {
     "name": "Line 6 Helix Stadium XL synth, reverb, and looper source recheck",
     "date": "2026-12-13",
     "category": "source audit",
     "status": "Source-audit documentation commit 9b57b336d1a2d38bdc5cf81a77099946e4a83f80 is verified on upstream main. Current Line 6 manuals and release notes were rechecked, and `make -s test-docs` passes. No processor code, picker membership, or active model count changed. The exact 3 OSC Synth controls and behavior, installed firmware, physical Looper playback, and human listening remain unverified."
+  },
+  "current_checkpoint": {
+    "name": "Fender Tone Master Pro Studio Delay Tap Tempo — browser and Windows UI",
+    "date": "2026-12-13",
+    "category": "Delay",
+    "picker_index": 123,
+    "display_number": 124,
+    "status": "Implementation commit 28fe6b71163f38d83eab08e66b7fd07e7aa470f1 is on the verified primary branch; browser/WASM, Windows processor/parser, MinGW, and callback checks pass. The synchronized documentation and research record preserve source and manual-test limits."
   },
   "next_research": [
     {
@@ -8355,6 +8391,16 @@
     }
   ],
   "active_goal_checkpoints": [
+    {
+      "name": "Fender Tone Master Pro Studio Delay Tap Tempo — browser and Windows UI",
+      "date": "2026-12-13",
+      "device": "Fender Tone Master Pro; installed device firmware is unknown.",
+      "feature": "Add project-authored Tap Tempo controls to the existing Studio Pan Delay at Delay picker ID 123 in browser/WASM and the Windows WASAPI live host; no new effect row or DSP algorithm.",
+      "category": "Delay",
+      "picker_index": 123,
+      "display_number": 124,
+      "status": "Implementation commit 28fe6b71163f38d83eab08e66b7fd07e7aa470f1 is on the verified primary branch; browser/WASM, Windows processor/parser, MinGW, and callback checks pass. The synchronized documentation and research record preserve source and manual-test limits."
+    },
     {
       "name": "Line 6 Helix Stadium XL synth, reverb, and looper source recheck",
       "date": "2026-12-13",

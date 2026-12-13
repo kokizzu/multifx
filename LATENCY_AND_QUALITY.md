@@ -5168,3 +5168,44 @@ stable marginal CPU estimate, a whole-chain cost, or a tablet/phone/device
 guarantee. The route has no additional processor state, audio buffer,
 callback allocation, or algorithmic latency; benchmark detector scratch was
 512 B and the chain's reusable scratch cost did not change.
+
+
+## Fender Studio Pan Delay Tap Tempo UI and Windows host — 2026-12-13
+
+This adds input controls to the existing Delay-category Studio Pan Delay at
+picker ID 123; it does not add an effect or alter the delay algorithm. The
+browser button uses a rolling median of up to four tap intervals, accepts
+200–3,000 ms (20–300 BPM), resets its estimate after invalid spacing, and
+enables the existing tempo-sync path. The Windows WASAPI host uses the same
+fixed-storage tap estimator on the T key and sends BPM to the audio callback
+through an atomic request. Tap calculation stays outside the audio callback.
+
+`make -s web-test-studio-pan-delay` passed HeadlessChrome 151 Play/capture on
+48,000 frames of local prerecorded stereo Guitar-TECHS DI. Five taps yielded
+100 BPM; the captured output differed from the 120 BPM reference (RMS
+0.0278815), and invalid spacing reset the estimate. The existing active
+browser/WASM effect state is 768,400 B, including its 768,016 B stereo delay
+ring; tap controls add no effect state. Native active state is 768,472 B.
+Fixed audio-path latency remains zero and native processing allocates nothing.
+
+`make -s test-windows-host` passed 7/7 selected CTest cases, including the new
+Studio Pan Delay parser, processor, tap handoff, boundary, and fixture checks.
+At 48 kHz stereo/128 frames (2.6667 ms callback budget), the WASAPI test
+measured p95/p99/max at 0.1478/0.2441/5.3529% of budget with 0/10,000 missed
+deadlines and zero callback allocations. The 48,000-frame guitar fixture
+differed from dry at RMS 0.01373241 and matched the shared DSP with zero RMS
+error. Effect-owned state was 768,472 B; fixed latency was zero. `make -s
+windows-cross-build` linked the MinGW live host and test executable. This is
+cross-build evidence, not physical Windows endpoint playback.
+
+`make -s bench-studio-pan-delay` measured the shared native processor on an
+AMD Ryzen 9 5950X Release build at 48 kHz stereo/128 frames (2.6667 ms
+deadline), 2,000 warm-up, and 20,000 callbacks per profile. Across 19 active,
+tempo-sync, filter, modulation, and bypass profiles, p95 callback use ranged
+from 0.1313% to 0.2689%; all profiles had 0/20,000 missed deadlines. The
+largest individual callback was 26.9988% of budget and still completed before
+the deadline. These whole-processor desktop measurements do not isolate tap
+UI cost, estimate a Tone Master Pro DSP meter, or predict Android/Windows
+target-device load. Physical endpoint testing, human listening, Fender
+comparison, current Guide-H parameter continuity, and installed firmware
+remain unknown or manual. No Fender settings, DSP, or sound parity is claimed.

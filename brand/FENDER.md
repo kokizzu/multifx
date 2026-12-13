@@ -107,6 +107,35 @@ The checked source does not describe the tap estimator, supported tap interval/B
 
 TabletFX adds a project-authored Tap Tempo button for the existing standard Delay at ID 21 only. Its browser/WASM control uses monotonic tap timestamps, a rolling median of up to four intervals, and a project range of 20–300 BPM; the first tap starts measurement and an interval outside 200–3,000 ms clears the current estimate. A valid estimate selects the existing Tempo Sync mode. Retargeting reuses Delay's 10 ms delay-head transition and ring, preserving echoes already in flight. No all-delays global assignment or named Tone Master Pro delay-model coverage is claimed. On Windows, the browser UI uses WebAudio/WASM and the WASAPI host accepts T-key taps when standard Delay is selected. The native estimator has fixed storage, and the audio callback consumes tempo requests without allocation or locks. Memory, callback load, platform checks, and remaining manual work are recorded in `LATENCY_AND_QUALITY.md`.
 
+### Studio Delay Tap Tempo UI (2026-12-13)
+
+The exact-model [Tone Master Pro Model Guide v1.1.100 / Rev. A](https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf#page=52),
+printed p. 50, lists `Tap Division` as a Studio Delay control and describes
+selecting a subdivision of the current tempo. It publishes no tap interval,
+BPM range, division list, default, estimator, transition, DSP, or latency.
+Fender's current downloads link a newer [Guide-H PDF](https://www.fmicassets.com/Damroot/Original/10146/OM_2274900000_Tone-Master-Pro-Model-Guide-H_EN.pdf), but its
+revision and Studio Delay table could not be read; do not infer its contents.
+
+Fender's [firmware history](https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates), checked 2026-12-13, lists v1.8.45
+(2026-06-03) as introducing the global `Seamless Tap Tempo Delay` preference;
+the release note initially said Pro Control could not change it. Firmware
+v1.8.58 (2026-07-15) added that preference to Pro Control. The page currently
+lists v1.8.87 (2026-11-23), whose notes do not name another Studio Delay
+change. This global preference does not identify eligible delay models or
+explain their tap algorithms; installed Tone Master Pro firmware is unknown.
+
+TabletFX adds a project-authored `Tap Tempo` button to the existing Studio Pan
+Delay at Delay picker ID 123. It estimates a rolling median of up to four
+intervals, accepts 200–3,000 ms (20–300 BPM), clears the estimate on an invalid
+interval, and selects the existing tempo-sync mode. The Windows WASAPI live
+host accepts T-key taps when `studio-pan-delay` is selected; the callback
+consumes a bounded atomic tempo request and adds no mutex, allocation, delay
+ring, effect state, or fixed latency. This is project behavior, not Fender's
+`Seamless` transition or a claim that every Fender delay supports it. Browser,
+Windows host, CPU, and memory checks are recorded in
+`IMPLEMENTATION_CHECKLIST.md` and `LATENCY_AND_QUALITY.md`; listening and
+physical-device checks remain manual.
+
 ### Step Tremolo project coverage and Windows host (2026-12-11)
 
 Fender's official [firmware history](https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates), checked 2026-12-11, records Step Tremolo in v1.8.45 (2026-06-03), a step-effects crash fix in v1.8.58 (2026-07-15), and v1.8.87 (2026-11-23) as the current listed release. The notes do not publish Step Tremolo's parameter table, ranges, defaults, DSP, or tempo behavior. Installed Tone Master Pro firmware is unknown.

@@ -58,6 +58,18 @@ apply-prime-looper-speed-quantization-ledger:
 research-verify:
 	$(PYTHON) scripts/validate_research_state.py
 
+.PHONY: plan-fender-studio-delay-tap-tempo-checkpoint
+.PHONY: apply-fender-studio-delay-tap-tempo-checkpoint
+.PHONY: verify-fender-studio-delay-tap-tempo-checkpoint
+plan-fender-studio-delay-tap-tempo-checkpoint:
+	$(PYTHON) scripts/record_fender_studio_delay_tap_tempo_checkpoint.py plan
+
+apply-fender-studio-delay-tap-tempo-checkpoint:
+	$(PYTHON) scripts/record_fender_studio_delay_tap_tempo_checkpoint.py apply
+
+verify-fender-studio-delay-tap-tempo-checkpoint:
+	$(PYTHON) scripts/record_fender_studio_delay_tap_tempo_checkpoint.py verify
+
 .PHONY: plan-convolution-ir-opus-checkpoint apply-convolution-ir-opus-checkpoint
 plan-convolution-ir-opus-checkpoint:
 	$(PYTHON) scripts/record_convolution_ir_opus_checkpoint.py plan
