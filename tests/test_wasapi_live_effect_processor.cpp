@@ -10169,9 +10169,13 @@ bool test_stereo_filter_wasapi_option_parser() {
         return false;
     }
 
-    constexpr std::array<std::string_view, 4U> valid_args{
+    constexpr std::array<std::string_view, 12U> valid_args{
         "--effect", "stereo-filter",
-        "--stereo-filter-allpass-stages", "12"};
+        "--stereo-filter-allpass-stages", "12",
+        "--stereo-filter-allpass-lfo", "on",
+        "--stereo-filter-allpass-lfo-rate-hz", "1.5",
+        "--stereo-filter-allpass-frequency-hz", "250",
+        "--stereo-filter-allpass-mod-frequency-hz", "5000"};
     constexpr std::array<std::string_view, 4U> lower_bound_args{
         "--effect", "stereo-filter",
         "--stereo-filter-allpass-stages", "0"};
@@ -10181,20 +10185,28 @@ bool test_stereo_filter_wasapi_option_parser() {
     constexpr std::array<std::string_view, 4U> wrong_effect_args{
         "--effect", "peak-limiter",
         "--stereo-filter-allpass-stages", "4"};
+    constexpr std::array<std::string_view, 4U> invalid_lfo_rate_args{
+        "--effect", "stereo-filter",
+        "--stereo-filter-allpass-lfo-rate-hz", "20.01"};
 
     WasapiLiveHostOptions options;
     std::string error;
     if (!expect(parse_wasapi_live_host_options(valid_args, options, error) &&
                     options.selected_effect == WasapiLiveEffectId::stereo_filter &&
                     options.stereo_filter.type == StereoFilterType::AllpassCascade &&
-                    options.stereo_filter.allpass_stages == 12U,
-                "parse the bounded Windows All-Pass cascade stage count")) {
+                    options.stereo_filter.allpass_stages == 12U &&
+                    options.stereo_filter.lfo_enabled &&
+                    options.stereo_filter.lfo_rate_hz == 1.5F &&
+                    options.stereo_filter.frequency_hz == 250.0F &&
+                    options.stereo_filter.mod_frequency_hz == 5000.0F,
+                "parse Windows All-Pass stage count and bounded LFO controls")) {
         return false;
     }
 
     if (!expect(!parse_wasapi_live_host_options(lower_bound_args, options, error) &&
                     !parse_wasapi_live_host_options(upper_bound_args, options, error) &&
-                    !parse_wasapi_live_host_options(wrong_effect_args, options, error),
+                    !parse_wasapi_live_host_options(wrong_effect_args, options, error) &&
+                    !parse_wasapi_live_host_options(invalid_lfo_rate_args, options, error),
                 "reject out-of-range or mismatched Windows All-Pass options")) {
         return false;
     }
@@ -10203,8 +10215,10 @@ bool test_stereo_filter_wasapi_option_parser() {
         "--effect", "stereo-filter"};
     return expect(parse_wasapi_live_host_options(default_args, options, error) &&
                       options.stereo_filter.type == StereoFilterType::Lowpass &&
-                      options.stereo_filter.allpass_stages == 1U,
-                  "Windows Stereo Filter starts with a neutral low-pass configuration and one-stage control default");
+                      options.stereo_filter.allpass_stages == 1U &&
+                      !options.stereo_filter.lfo_enabled &&
+                      options.stereo_filter.lfo_rate_hz == 0.5F,
+                  "Windows Stereo Filter defaults to low-pass and keeps its All-Pass LFO disabled");
 }
 
 bool test_stereo_filter_wasapi_route_and_performance() {
@@ -10222,19 +10236,35 @@ bool test_stereo_filter_wasapi_route_and_performance() {
     one_stage_parameters.allpass_stages = 1U;
     StereoFilterParameters twelve_stage_parameters = one_stage_parameters;
     twelve_stage_parameters.allpass_stages = 12U;
+    StereoFilterParameters allpass_lfo_parameters = one_stage_parameters;
+    allpass_lfo_parameters.frequency_hz = 250.0F;
+    allpass_lfo_parameters.mod_frequency_hz = 5000.0F;
+    allpass_lfo_parameters.lfo_enabled = true;
+    allpass_lfo_parameters.lfo_rate_hz = 1.0F;
+    StereoFilterParameters allpass_static_parameters = allpass_lfo_parameters;
+    allpass_static_parameters.lfo_enabled = false;
 
     WasapiLiveEffectProcessor one_stage(WasapiLiveEffectId::stereo_filter);
     WasapiLiveEffectProcessor twelve_stages(WasapiLiveEffectId::stereo_filter);
+    WasapiLiveEffectProcessor allpass_static(WasapiLiveEffectId::stereo_filter);
+    WasapiLiveEffectProcessor allpass_lfo(WasapiLiveEffectId::stereo_filter);
     WasapiLiveEffectProcessor wrong_effect(WasapiLiveEffectId::peak_limiter);
     if (!expect(one_stage.supported() && twelve_stages.supported() &&
+                    allpass_static.supported() && allpass_lfo.supported() &&
                     one_stage.configure_stereo_filter(one_stage_parameters) &&
                     twelve_stages.configure_stereo_filter(twelve_stage_parameters) &&
+                    allpass_static.configure_stereo_filter(allpass_static_parameters) &&
+                    allpass_lfo.configure_stereo_filter(allpass_lfo_parameters) &&
                     !wrong_effect.configure_stereo_filter(one_stage_parameters) &&
                     one_stage.configure_runtime(runtime) &&
                     twelve_stages.configure_runtime(runtime) &&
+                    allpass_static.configure_runtime(runtime) &&
+                    allpass_lfo.configure_runtime(runtime) &&
                     one_stage.stereo_filter_memory_bytes() > 0U &&
                     one_stage.stereo_filter_memory_bytes() ==
                         twelve_stages.stereo_filter_memory_bytes() &&
+                    allpass_static.stereo_filter_memory_bytes() ==
+                        allpass_lfo.stereo_filter_memory_bytes() &&
                     !one_stage.configure_stereo_filter(twelve_stage_parameters),
                 "prepare fixed-memory Stereo Filter state before WASAPI starts")) {
         return false;
@@ -10247,6 +10277,13 @@ bool test_stereo_filter_wasapi_route_and_performance() {
     std::array<float, 256U> expected_output{};
     double difference_energy = 0.0;
     double reference_error_energy = 0.0;
+    double allpass_lfo_difference_energy = 0.0;
+    double allpass_static_reference_error_energy = 0.0;
+    double allpass_lfo_reference_error_energy = 0.0;
+    StereoFilter allpass_static_reference(48000.0F, allpass_static_parameters);
+    StereoFilter allpass_lfo_reference(48000.0F, allpass_lfo_parameters);
+    std::array<float, 256U> allpass_static_output{};
+    std::array<float, 256U> allpass_lfo_output{};
     constexpr std::size_t callback_count = 128U;
 
     const std::size_t allocations_before =
@@ -10262,10 +10299,19 @@ bool test_stereo_filter_wasapi_route_and_performance() {
         }
         auto expected = input;
         reference.process(expected, 2U);
+        auto lfo_static_expected = input;
+        auto lfo_expected = input;
+        allpass_static_reference.process(lfo_static_expected, 2U);
+        allpass_lfo_reference.process(lfo_expected, 2U);
         WasapiLiveEffectProcessor::process_callback(
             &one_stage, input.data(), 2U, one_output.data(), 2U, 128U);
         WasapiLiveEffectProcessor::process_callback(
             &twelve_stages, input.data(), 2U, twelve_output.data(), 2U, 128U);
+        WasapiLiveEffectProcessor::process_callback(
+            &allpass_static, input.data(), 2U, allpass_static_output.data(), 2U,
+            128U);
+        WasapiLiveEffectProcessor::process_callback(
+            &allpass_lfo, input.data(), 2U, allpass_lfo_output.data(), 2U, 128U);
         for (std::size_t sample = 0U; sample < input.size(); ++sample) {
             const double delta =
                 static_cast<double>(one_output[sample]) - twelve_output[sample];
@@ -10273,6 +10319,20 @@ bool test_stereo_filter_wasapi_route_and_performance() {
                 static_cast<double>(twelve_output[sample]) - expected[sample];
             difference_energy += delta * delta;
             reference_error_energy += reference_error * reference_error;
+            const double lfo_delta =
+                static_cast<double>(allpass_lfo_output[sample]) -
+                allpass_static_output[sample];
+            const double lfo_reference_error =
+                static_cast<double>(allpass_lfo_output[sample]) -
+                lfo_expected[sample];
+            const double static_reference_error =
+                static_cast<double>(allpass_static_output[sample]) -
+                lfo_static_expected[sample];
+            allpass_lfo_difference_energy += lfo_delta * lfo_delta;
+            allpass_static_reference_error_energy +=
+                static_reference_error * static_reference_error;
+            allpass_lfo_reference_error_energy +=
+                lfo_reference_error * lfo_reference_error;
         }
     }
     const std::size_t allocations_after =
@@ -10282,21 +10342,36 @@ bool test_stereo_filter_wasapi_route_and_performance() {
     const double difference_rms = std::sqrt(difference_energy / total_samples);
     const double reference_error_rms =
         std::sqrt(reference_error_energy / total_samples);
+    const double allpass_lfo_difference_rms =
+        std::sqrt(allpass_lfo_difference_energy / total_samples);
+    const double allpass_static_reference_error_rms =
+        std::sqrt(allpass_static_reference_error_energy / total_samples);
+    const double allpass_lfo_reference_error_rms =
+        std::sqrt(allpass_lfo_reference_error_energy / total_samples);
 
     std::printf(
         "WASAPI_STEREO_FILTER stages=1/12 frames=128 channels=2 sample_rate=48000 "
         "one_stage_bytes=%zu twelve_stage_bytes=%zu "
         "phase_difference_rms=%.8f shared_dsp_error_rms=%.8f "
+        "allpass_lfo_static_difference_rms=%.8f "
+        "allpass_static_dsp_error_rms=%.8f allpass_lfo_dsp_error_rms=%.8f "
         "callback_allocations=%zu\n",
         one_stage.stereo_filter_memory_bytes(),
         twelve_stages.stereo_filter_memory_bytes(), difference_rms,
-        reference_error_rms, allocations_after - allocations_before);
+        reference_error_rms, allpass_lfo_difference_rms,
+        allpass_static_reference_error_rms, allpass_lfo_reference_error_rms,
+        allocations_after - allocations_before);
 
     return expect(difference_rms > 0.01 && reference_error_rms < 1.0e-5 &&
+                      allpass_lfo_difference_rms > 1.0e-4 &&
+                      allpass_static_reference_error_rms < 1.0e-5 &&
+                      allpass_lfo_reference_error_rms < 1.0e-5 &&
                       allocations_before == allocations_after &&
                       !one_stage.callback_failed() &&
-                      !twelve_stages.callback_failed(),
-                  "Windows callbacks render the selected all-pass cascade with no allocation and shared-core output");
+                      !twelve_stages.callback_failed() &&
+                      !allpass_static.callback_failed() &&
+                      !allpass_lfo.callback_failed(),
+                  "Windows callbacks render static and LFO all-pass output with no allocation and shared-core parity");
 }
 
 bool test_poly_pitch_shifter_wasapi_option_parser() {

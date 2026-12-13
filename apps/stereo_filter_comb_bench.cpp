@@ -31,6 +31,10 @@ struct Profile {
     float delay_time_ms;
     float depth;
     std::uint8_t allpass_stages = 1U;
+    bool lfo_enabled = false;
+    float lfo_rate_hz = 0.5F;
+    float frequency_hz = 1000.0F;
+    float mod_frequency_hz = 4000.0F;
 };
 
 std::string_view type_name(tabletfx::StereoFilterType type) {
@@ -59,6 +63,10 @@ void benchmark(const Profile& profile) {
     parameters.delay_time_ms = profile.delay_time_ms;
     parameters.depth = profile.depth;
     parameters.allpass_stages = profile.allpass_stages;
+    parameters.lfo_enabled = profile.lfo_enabled;
+    parameters.lfo_rate_hz = profile.lfo_rate_hz;
+    parameters.frequency_hz = profile.frequency_hz;
+    parameters.mod_frequency_hz = profile.mod_frequency_hz;
     tabletfx::StereoFilter effect(kSampleRate, parameters);
 
     std::array<float, kSamplesPerCallback> source{};
@@ -101,6 +109,10 @@ void benchmark(const Profile& profile) {
               << " allpass_stages="
               << (profile.type == tabletfx::StereoFilterType::AllpassCascade
                       ? static_cast<unsigned>(profile.allpass_stages) : 0U)
+              << " lfo_enabled=" << (profile.lfo_enabled ? "on" : "off")
+              << " lfo_rate_hz=" << profile.lfo_rate_hz
+              << " frequency_hz=" << profile.frequency_hz
+              << " mod_frequency_hz=" << profile.mod_frequency_hz
               << " delay_ms=" << profile.delay_time_ms
               << " depth=" << profile.depth
               << " callbacks=" << kMeasuredCallbacks
@@ -135,5 +147,11 @@ int main() {
     benchmark({"allpass-cascade-twelve-stages",
                tabletfx::StereoFilterType::AllpassCascade,
                5.0F, 0.5F, 12U});
+    benchmark({"allpass-cascade-one-stage-lfo",
+               tabletfx::StereoFilterType::AllpassCascade,
+               5.0F, 0.5F, 1U, true, 1.0F, 250.0F, 5000.0F});
+    benchmark({"allpass-cascade-twelve-stages-lfo",
+               tabletfx::StereoFilterType::AllpassCascade,
+               5.0F, 0.5F, 12U, true, 1.0F, 250.0F, 5000.0F});
     return 0;
 }

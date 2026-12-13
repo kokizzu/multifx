@@ -248,6 +248,49 @@ void test_allpass_cascade_stage_count() {
             "all-pass cascade allocated in process()");
 }
 
+void test_allpass_cascade_lfo() {
+    constexpr float sample_rate = 48000.0F;
+    constexpr std::size_t frames = 48000U;
+    constexpr std::size_t warmup = 8192U;
+
+    tabletfx::StereoFilterParameters static_parameters;
+    static_parameters.type = tabletfx::StereoFilterType::AllpassCascade;
+    static_parameters.frequency_hz = 250.0F;
+    static_parameters.mod_frequency_hz = 5000.0F;
+    static_parameters.allpass_stages = 4U;
+    tabletfx::StereoFilterParameters lfo_parameters = static_parameters;
+    lfo_parameters.lfo_enabled = true;
+    lfo_parameters.lfo_rate_hz = 1.0F;
+
+    tabletfx::StereoFilter static_filter(sample_rate, static_parameters);
+    tabletfx::StereoFilter lfo_filter(sample_rate, lfo_parameters);
+    auto static_audio = tone(sample_rate, 440.0F, frames);
+    auto lfo_audio = tone(sample_rate, 440.0F, frames);
+    static_filter.process(static_audio, 1U);
+
+    allocation_count.store(0U, std::memory_order_relaxed);
+    count_allocations.store(true, std::memory_order_relaxed);
+    lfo_filter.process(lfo_audio, 1U);
+    count_allocations.store(false, std::memory_order_relaxed);
+
+    double difference_energy = 0.0;
+    for (std::size_t frame = warmup; frame < frames; ++frame) {
+        require(std::isfinite(lfo_audio[frame]),
+                "All-Pass Cascade LFO produced a non-finite sample");
+        const double difference =
+            static_cast<double>(static_audio[frame]) - lfo_audio[frame];
+        difference_energy += difference * difference;
+    }
+    const double difference_rms = std::sqrt(
+        difference_energy / static_cast<double>(frames - warmup));
+    require(difference_rms > 1.0e-3,
+            "All-Pass Cascade LFO did not modulate the phase response");
+    require(static_filter.memory_bytes() == lfo_filter.memory_bytes(),
+            "All-Pass Cascade LFO changed fixed processor memory");
+    require(allocation_count.load(std::memory_order_relaxed) == 0U,
+            "All-Pass Cascade LFO allocated during process()");
+}
+
 void test_fractal_comb_time_bounds_and_zero_time_feedforward_tap() {
     constexpr float sample_rate = 48000.0F;
     tabletfx::StereoFilterParameters parameters;
@@ -1106,6 +1149,7 @@ int main() {
         test_lowpass_highpass_and_fourth_order();
         test_comb_and_allpass_delay_controls();
         test_allpass_cascade_stage_count();
+        test_allpass_cascade_lfo();
         test_fractal_comb_time_bounds_and_zero_time_feedforward_tap();
         test_stereo_pan_phase_balance_and_mono();
         test_lfo_and_optional_cut_filters();

@@ -920,6 +920,49 @@ bool parse_wasapi_live_host_options(
             stereo_filter_option_seen = true;
             continue;
         }
+        if (option == "--stereo-filter-allpass-lfo") {
+            bool enabled = false;
+            if (argument >= arguments.size() ||
+                !parse_boolean(arguments[argument++], enabled)) {
+                error = "--stereo-filter-allpass-lfo requires on or off";
+                return false;
+            }
+            parsed.stereo_filter.type = StereoFilterType::AllpassCascade;
+            parsed.stereo_filter.lfo_enabled = enabled;
+            stereo_filter_option_seen = true;
+            continue;
+        }
+        if (option == "--stereo-filter-allpass-lfo-rate-hz") {
+            float value = 0.0F;
+            if (argument >= arguments.size() ||
+                !parse_float(arguments[argument++], value) ||
+                value < 0.05F || value > 20.0F) {
+                error = "--stereo-filter-allpass-lfo-rate-hz must be in 0.05..20 Hz";
+                return false;
+            }
+            parsed.stereo_filter.type = StereoFilterType::AllpassCascade;
+            parsed.stereo_filter.lfo_rate_hz = value;
+            stereo_filter_option_seen = true;
+            continue;
+        }
+        if (option == "--stereo-filter-allpass-frequency-hz" ||
+            option == "--stereo-filter-allpass-mod-frequency-hz") {
+            float value = 0.0F;
+            if (argument >= arguments.size() ||
+                !parse_float(arguments[argument++], value) ||
+                value < 20.0F || value > 20000.0F) {
+                error = std::string(option) + " must be in 20..20000 Hz";
+                return false;
+            }
+            parsed.stereo_filter.type = StereoFilterType::AllpassCascade;
+            if (option == "--stereo-filter-allpass-frequency-hz") {
+                parsed.stereo_filter.frequency_hz = value;
+            } else {
+                parsed.stereo_filter.mod_frequency_hz = value;
+            }
+            stereo_filter_option_seen = true;
+            continue;
+        }
         if (option == "--plate-low-tone-db" ||
             option == "--plate-high-tone-db" ||
             option == "--plate-low-damp-db") {

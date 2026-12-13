@@ -216,7 +216,6 @@ void StereoFilter::process_with_detector(
                          parameters_.type != StereoFilterType::FeedForwardComb &&
                          parameters_.type != StereoFilterType::FeedbackComb &&
                          parameters_.type != StereoFilterType::Allpass &&
-                         parameters_.type != StereoFilterType::AllpassCascade &&
                          parameters_.type != StereoFilterType::Null;
 
     for (std::size_t frame = 0; frame < frames; ++frame) {

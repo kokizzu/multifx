@@ -9169,7 +9169,7 @@ function updateStereoFilterOptions() {
   modFrequencySpan.textContent = hasEnvelopeSweep ? "Stop frequency" : "Modulation frequency";
   stereoFilterControls[3].parentElement.querySelector("span").textContent =
     hasEnvelopeSweep ? "Resonance" : "Q";
-  const hasNoLfo = isComb || isDelayAllpass || isAllpassCascade ||
+  const hasNoLfo = isComb || isDelayAllpass ||
     isEnvelopeFilter || isTouchLadderFilter || isTouchWahFilter;
   stereoFilterControls[15].parentElement.hidden = hasEnvelopeSweep || hasNoLfo;
   stereoFilterControls[16].parentElement.hidden = hasNoLfo;
@@ -37850,6 +37850,7 @@ async function runStereoFilterBrowserSmokeTest(reference, captureView, captureBu
       throw new Error("Touch-Wah MIX mode or its project blend control is missing.");
     }
     stereoFilterControls[0].value = "20";
+    stereoFilterControls[15].checked = false;
     stereoFilterControls[36].value = "12";
     updateStereoFilterOptions();
     const postedAllpassCascade = [...postedStereoFilterMessages].reverse().find(
@@ -37863,9 +37864,15 @@ async function runStereoFilterBrowserSmokeTest(reference, captureView, captureBu
         !stereoFilterControls[4].parentElement.hidden ||
         !stereoFilterControls[10].parentElement.hidden ||
         !stereoFilterControls[12].parentElement.hidden ||
-        !stereoFilterControls[15].parentElement.hidden ||
+        stereoFilterControls[15].parentElement.hidden ||
+        stereoFilterControls[16].parentElement.hidden ||
+        stereoFilterControls[17].parentElement.hidden ||
+        stereoFilterControls[18].parentElement.hidden ||
+        stereoFilterControls[19].parentElement.hidden ||
+        stereoFilterControls[20].parentElement.hidden ||
+        postedAllpassCascade.value[15] !== 0 ||
         postedAllpassCascade.value[36] !== 12) {
-      throw new Error("All-Pass Cascade did not expose and send its bounded stage control.");
+      throw new Error(`All-Pass Cascade did not expose its stage control and disabled-by-default LFO controls (hidden=${[15, 16, 17, 18, 19, 20, 36].map((index) => `${index}:${stereoFilterControls[index].parentElement.hidden}`).join(",")}, enabled=${postedAllpassCascade?.value[15]}, stages=${postedAllpassCascade?.value[36]}).`);
     }
     stereoFilterControls[0].value = "19";
     stereoFilterControls[36].value = "1";
@@ -37971,17 +37978,23 @@ async function runStereoFilterBrowserSmokeTest(reference, captureView, captureBu
       throw new Error(`Physical Input did not change captured Touch-Wah output after ${detectorSourceCaptureAttempts} capture attempts (difference RMS ${detectorSourceDifferenceRms}).`);
     }
 
-    const captureAllpass = async (stages) => {
+    const captureAllpass = async (stages, lfoEnabled = false) => {
       stereoFilterControls[0].value = "20";
+      stereoFilterControls[1].value = "250";
+      stereoFilterControls[15].checked = lfoEnabled;
+      stereoFilterControls[17].value = "1";
+      stereoFilterControls[19].value = "5000";
       stereoFilterControls[36].value = String(stages);
       updateStereoFilterOptions();
       const postedStages = [...postedStereoFilterMessages].reverse().find(
         (message) => message.type === "stereo-filter" &&
           message.value?.length === 37 && message.value?.[0] === 20 &&
+          message.value?.[15] === Number(lfoEnabled) &&
+          message.value?.[17] === 1 && message.value?.[19] === 5000 &&
           message.value?.[36] === stages,
       );
       if (!postedStages) {
-        throw new Error(`All-Pass Cascade stage count ${stages} did not reach the Worklet.`);
+        throw new Error(`All-Pass Cascade stage count/LFO ${stages}/${lfoEnabled} did not reach the Worklet.`);
       }
       workletNode.port.postMessage({ type: "reset" });
       workletNode.port.postMessage({ type: "capture-reset" });
@@ -37995,9 +38008,13 @@ async function runStereoFilterBrowserSmokeTest(reference, captureView, captureBu
     };
     const allpassOneStage = await captureAllpass(1);
     const allpassTwelveStages = await captureAllpass(12);
+    const allpassOneStageLfo = await captureAllpass(1, true);
     let allpassDifferenceSquares = 0;
     let allpassOneSquares = 0;
     let allpassTwelveSquares = 0;
+    let allpassLfoDifferenceSquares = 0;
+    const allpassLfoSamples = Math.min(allpassOneStage.length,
+      allpassOneStageLfo.length, reference.samples.length);
     const allpassSamples = Math.min(allpassOneStage.length,
       allpassTwelveStages.length, reference.samples.length);
     for (let sample = 0; sample < allpassSamples; sample += 1) {
@@ -38007,16 +38024,25 @@ async function runStereoFilterBrowserSmokeTest(reference, captureView, captureBu
       allpassOneSquares += one * one;
       allpassTwelveSquares += twelve * twelve;
     }
+    for (let sample = 0; sample < allpassLfoSamples; sample += 1) {
+      const delta = allpassOneStage[sample] - allpassOneStageLfo[sample];
+      allpassLfoDifferenceSquares += delta * delta;
+    }
     const allpassDifferenceRms = Math.sqrt(
       allpassDifferenceSquares / Math.max(1, allpassSamples));
     const allpassOneRms = Math.sqrt(allpassOneSquares / Math.max(1, allpassSamples));
     const allpassTwelveRms = Math.sqrt(allpassTwelveSquares / Math.max(1, allpassSamples));
+    const allpassLfoDifferenceRms = Math.sqrt(
+      allpassLfoDifferenceSquares / Math.max(1, allpassLfoSamples));
     if (!Number.isFinite(allpassDifferenceRms) ||
         allpassDifferenceRms < 1e-5 ||
+        !Number.isFinite(allpassLfoDifferenceRms) ||
+        allpassLfoDifferenceRms < 1e-5 ||
         Math.abs(allpassTwelveRms - allpassOneRms) > allpassOneRms * 0.2) {
-      throw new Error(`All-Pass Cascade playback did not produce bounded, stage-dependent output (difference ${allpassDifferenceRms}, RMS ${allpassOneRms}/${allpassTwelveRms}).`);
+      throw new Error(`All-Pass Cascade playback did not produce bounded, stage- and LFO-dependent output (stage difference ${allpassDifferenceRms}, LFO difference ${allpassLfoDifferenceRms}, RMS ${allpassOneRms}/${allpassTwelveRms}).`);
     }
 
+    stereoFilterControls[15].checked = false;
     stereoFilterControls[0].value = "9";
     stereoFilterControls[10].value = "10";
     stereoFilterControls[11].value = "0.5";
