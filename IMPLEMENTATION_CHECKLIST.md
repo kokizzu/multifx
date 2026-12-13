@@ -2325,6 +2325,6 @@ The handoff-named `make comparison-plan` and `make comparison-verify` targets ar
 - [x] make -s test-windows-stereo-filter passes option bounds/default and shared-core callback parity; 39,264 B state, 0.05990577 RMS mode difference, zero shared-core error, and zero callback allocations. make -s windows-cross-build builds all 8 configured MinGW targets.
 - [x] make -s bench-stereo-filter-allpass measured 20,000 callbacks/profile on Ryzen 9 5950X Release. One-stage p95 was 0.2910% smooth and 0.3075–0.3236% at 2–32 steps; state stayed 39,264 B with zero misses. This single run cannot resolve incremental CPU cost; no state, fixed latency, or allocations were added.
 - [x] Update the Fractal brand record, flagship comparison, effects matrix, and latency report. Documentation retains project-authored range/mapping and exact model/firmware uncertainty.
-- [ ] Publish the validated bridge implementation and documentation to verified origin/main; fetch and confirm zero ahead/behind.
-- [ ] Record this checkpoint and advance only the flagship cursor after the implementation/docs commit reaches origin/main; preserve all 19 general research items.
+- [x] Published implementation/docs commit e9b0f426047b7696bb6b1babbaba6da2164ead4d on verified origin/main; a fresh fetch confirms zero ahead/behind.
+- [x] Record this checkpoint and advance only the flagship cursor; all 19 independent general research items remain queued.
 - [ ] Human listening, physical comparison, exact Mark II Turbo applicability/installed firmware, physical Windows endpoint playback, and sustained Android/Linux/Windows device timing remain manual.

@@ -148,6 +148,24 @@ def write_atomic(path: Path, content: str) -> None:
     os.replace(staged, path)
 
 
+def rendered_block(relative: Path, block: str) -> str:
+    if relative != Path("IMPLEMENTATION_CHECKLIST.md"):
+        return block
+    state = json.loads((ROOT / "research-state.json").read_text(encoding="utf-8"))
+    if state.get("current_checkpoint", {}).get("name") != NAME:
+        return block
+    commit = state.get("latest_audit", {}).get("implementation_commit")
+    if not commit:
+        raise SystemExit("Published implementation commit is missing from the ledger")
+    published = (
+        f"- [x] Published implementation/docs commit {commit} on verified "
+        "origin/main; a fresh fetch confirms zero ahead/behind."
+    )
+    return block.replace(PUBLICATION_PENDING, published, 1).replace(
+        STATE_PENDING, STATE_APPLIED, 1
+    )
+
+
 def plan_docs() -> None:
     for relative, (marker, _) in DOCS.items():
         path = ROOT / relative
@@ -176,11 +194,12 @@ def plan_docs() -> None:
 
 def append_or_verify(path: Path, marker: str, block: str) -> None:
     text = path.read_text(encoding="utf-8")
+    expected = rendered_block(path.relative_to(ROOT), block)
     if marker in text:
-        if text.count(marker) != 1 or block.strip() not in text:
+        if text.count(marker) != 1 or expected.strip() not in text:
             raise SystemExit(f"Conflicting or duplicate checkpoint section: {path}")
         return
-    write_atomic(path, text.rstrip() + "\n\n" + block.strip() + "\n")
+    write_atomic(path, text.rstrip() + "\n\n" + expected.strip() + "\n")
 
 
 def matrix_or_verify(path: Path) -> None:
@@ -209,7 +228,8 @@ def apply_docs() -> None:
 def verify_docs() -> None:
     for relative, (marker, block) in DOCS.items():
         text = (ROOT / relative).read_text(encoding="utf-8")
-        if text.count(marker) != 1 or block.strip() not in text:
+        expected = rendered_block(relative, block)
+        if text.count(marker) != 1 or expected.strip() not in text:
             raise SystemExit(f"Checkpoint document does not match: {relative}")
         print(f"verified: {relative}")
     matrix = (ROOT / "EFFECTS_MATRIX.md").read_text(encoding="utf-8")
