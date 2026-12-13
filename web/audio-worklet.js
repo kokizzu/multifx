@@ -534,6 +534,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
        module._tf_chain_set_spring_reverb(this.chain, ...springReverb);
        const autoSwell = parameters.autoSwell || [-36, 250, 250, 6, 6, 1];
        module._tf_chain_set_auto_swell(this.chain, ...autoSwell);
+        module._tf_chain_set_auto_swell_sidechain_source(
+          this.chain, Number(parameters.autoSwellSidechainSource ?? 0) | 0,
+        );
         const rotarySpeaker = parameters.rotarySpeaker || [6, 0, 120, 1, 0, 0.12, 0,
           0.75, 1, 0.55, 0.5, 0.72, 800, 450, 0, 0, 0.25, 1, 1, 1, 0, 0];
         module._tf_chain_set_rotary_speaker(this.chain, ...rotarySpeaker);
@@ -2883,6 +2886,13 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       this.module._tf_chain_set_spring_reverb(this.chain, ...message.value);
     } else if (message.type === "auto-swell" && this.ready) {
       this.module._tf_chain_set_auto_swell(this.chain, ...message.value);
+    } else if (message.type === "auto-swell-sidechain-source" && this.ready) {
+      const accepted = this.module._tf_chain_set_auto_swell_sidechain_source(
+        this.chain, Number(message.value) | 0,
+      ) !== 0;
+      if (!accepted) {
+        this.port.postMessage({ type: "auto-swell-sidechain-error", value: message.value });
+      }
     } else if (message.type === "rotary-speaker" && this.ready) {
       this.module._tf_chain_set_rotary_speaker(this.chain, ...message.value);
     } else if (message.type === "ring-modulator" && this.ready) {

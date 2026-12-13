@@ -330,6 +330,17 @@ def bench_compressor_gain_reduction(cmake: str) -> None:
     run([str(executable)])
 
 
+def bench_auto_swell_sidechain(cmake: str) -> None:
+    build(cmake)
+    print(f"CPU: {cpu_name()}")
+    executable = BUILD_DIR / (
+        "tabletfx_auto_swell_sidechain_bench.exe"
+        if os.name == "nt"
+        else "tabletfx_auto_swell_sidechain_bench"
+    )
+    run([str(executable)])
+
+
 def bench_fast_hard_gate(cmake: str) -> None:
     build(cmake)
     print(f"CPU: {cpu_name()}")
@@ -791,6 +802,7 @@ def main() -> None:
                   "bench-pitch-ring-mod", "bench-headrush-phaser-stereo",
                   "bench-stadium-dynamics-sidechain",
                   "bench-compressor-gain-reduction",
+            "bench-auto-swell-sidechain",
             "bench-fast-hard-gate",
             "bench-gate-expander",
             "bench-adaptive-noise-reducer",
@@ -981,6 +993,8 @@ def main() -> None:
         bench_stadium_dynamics_sidechain(cmake)
     elif action == "bench-compressor-gain-reduction":
         bench_compressor_gain_reduction(cmake)
+    elif action == "bench-auto-swell-sidechain":
+        bench_auto_swell_sidechain(cmake)
     elif action == "bench-fast-hard-gate":
         bench_fast_hard_gate(cmake)
     elif action == "bench-gate-expander":

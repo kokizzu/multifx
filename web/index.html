@@ -466,7 +466,9 @@
           <label class="mix-control" for="auto-swell-taper"><span>Taper</span><select id="auto-swell-taper"><option value="0">Linear</option><option value="1">Log 30A</option><option value="2">Log 20A</option><option value="3">Log 15A</option><option value="4">Log 10A</option><option value="5">Log 5A</option><option value="6" selected>S-taper</option></select></label>
           <label class="mix-control" for="auto-swell-volume"><span>Volume</span><output id="auto-swell-volume-value" for="auto-swell-volume">100%</output><input id="auto-swell-volume" type="range" min="0" max="200" step="1" value="100"></label>
         </div>
-        <p class="hint">Control names follow Fractal's documented Auto Swell controls. This project's detector, taper curves, numeric ranges, and DSP are project-authored; the guide does not publish exact taper curves or numeric control limits.</p>
+        <label class="mix-control" for="auto-swell-sidechain-source"><span>Detector source</span><select id="auto-swell-sidechain-source" aria-describedby="auto-swell-sidechain-note"><option value="0" selected>Block input (default)</option><option value="1">External synchronized stereo · L program / R detector</option></select></label>
+        <p class="hint">Control names follow Fractal's documented Auto Swell controls. This project's detector, taper curves, numeric ranges, and DSP are project-authored; the guide does not publish exact taper curves or numeric control limits. External Right uses one synchronized stereo stream: Left is mono program, Right is the mono swell detector, and the processed program is copied to stereo output. It requires stereo input; mono input disables the route. This does not claim Line 6 hardware-bus routing, settings, DSP, or sound parity.</p>
+        <span id="auto-swell-sidechain-note" class="sr-only">Block Input is the default. External Right requires synchronized stereo input.</span>
       </div>
       <div class="effect-parameter-group" aria-label="Rotary speaker controls">
         <h3>Rotary speaker · project-authored</h3>

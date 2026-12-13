@@ -161,6 +161,16 @@ test-fast-hard-gate:
 test-noise-gate:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_noise_gate_tests --test-filter '^tabletfx_noise_gate_tests$$'
 
+.PHONY: test-auto-swell web-test-auto-swell-sidechain bench-auto-swell-sidechain
+test-auto-swell:
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_auto_swell_tests --test-filter '^tabletfx_auto_swell_tests$$' --verbose
+
+web-test-auto-swell-sidechain: test-auto-swell web-build
+	$(PYTHON) scripts/web.py test-stadium-dynamics-sidechain
+
+bench-auto-swell-sidechain:
+	$(PYTHON) scripts/run_cmake.py bench-auto-swell-sidechain
+
 .PHONY: web-test-noise-gate-sidechain
 web-test-noise-gate-sidechain: test-noise-gate web-build
 	$(PYTHON) scripts/web.py test-noise-gate-sidechain

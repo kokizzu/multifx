@@ -1305,6 +1305,8 @@ public:
             fast_hard_gate_enabled_ && fast_hard_gate_external_sidechain_;
         const bool noise_gate_sidechain_enabled =
             effects_[4].enabled && noise_gate_external_sidechain_;
+        const bool auto_swell_sidechain_enabled =
+            effects_[32].enabled && auto_swell_external_sidechain_;
         const bool pedal_compressor_sidechain_enabled =
             effects_[5].enabled && pedal_compressor_external_sidechain_;
         const bool optical_compressor_sidechain_enabled =
@@ -1318,6 +1320,7 @@ public:
         if (compressor_external_sidechain_ || fractal_guide_enabled ||
             fast_hard_gate_sidechain_enabled ||
             noise_gate_sidechain_enabled ||
+            auto_swell_sidechain_enabled ||
             pedal_compressor_sidechain_enabled ||
             optical_compressor_sidechain_enabled ||
             fet_compressor_sidechain_enabled ||
@@ -1967,6 +1970,12 @@ public:
                 std::span<const float>(compressor_external_detector_.data(),
                                        frames_),
                 1U);
+        } else if (index == 32U && auto_swell_external_sidechain_) {
+            effects_[index].effect->process_with_detector(
+                audio, channels_,
+                std::span<const float>(compressor_external_detector_.data(),
+                                       frames_),
+                1U);
         } else {
             effects_[index].effect->process_with_lfo1(audio, channels_,
                                                        lfo1_block_);
@@ -2295,6 +2304,15 @@ public:
             return false;
         }
         noise_gate_external_sidechain_ = source == 1U;
+        return true;
+    }
+
+    [[nodiscard]] bool set_auto_swell_sidechain_source(
+        std::uint32_t source) noexcept {
+        if (source > 1U || (source == 1U && channels_ != 2U)) {
+            return false;
+        }
+        auto_swell_external_sidechain_ = source == 1U;
         return true;
     }
 
@@ -7564,6 +7582,7 @@ private:
     bool fet_compressor_external_sidechain_ = false;
     bool multiband_compressor_external_sidechain_ = false;
     bool noise_gate_external_sidechain_ = false;
+    bool auto_swell_external_sidechain_ = false;
     bool fast_hard_gate_external_sidechain_ = false;
     bool gate_expander_external_sidechain_ = false;
     bool fractal_diatonic_external_guide_ = false;
@@ -8182,6 +8201,14 @@ TABLETFX_WASM_EXPORT std::uint32_t tf_chain_set_noise_gate_sidechain_source(
     void* opaque, std::uint32_t source) noexcept {
     return opaque != nullptr &&
             as_chain(opaque)->set_noise_gate_sidechain_source(source)
+        ? 1U
+        : 0U;
+}
+
+TABLETFX_WASM_EXPORT std::uint32_t tf_chain_set_auto_swell_sidechain_source(
+    void* opaque, std::uint32_t source) noexcept {
+    return opaque != nullptr &&
+            as_chain(opaque)->set_auto_swell_sidechain_source(source)
         ? 1U
         : 0U;
 }

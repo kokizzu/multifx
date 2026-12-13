@@ -199,6 +199,10 @@ bool parse_wasapi_live_effect_id(std::string_view text,
         effect = WasapiLiveEffectId::fractal_diatonic_harmonizer;
         return true;
     }
+    if (text == "auto-swell") {
+        effect = WasapiLiveEffectId::auto_swell;
+        return true;
+    }
     if (text == "fast-hard-gate") {
         effect = WasapiLiveEffectId::fast_hard_gate;
         return true;
@@ -300,6 +304,8 @@ std::string_view wasapi_live_effect_id(WasapiLiveEffectId effect) noexcept {
         return "formant-filter";
     case WasapiLiveEffectId::fractal_diatonic_harmonizer:
         return "fractal-diatonic-harmonizer";
+    case WasapiLiveEffectId::auto_swell:
+        return "auto-swell";
     case WasapiLiveEffectId::noise_gate:
         return "noise-gate";
     case WasapiLiveEffectId::fast_hard_gate:
@@ -391,6 +397,10 @@ WasapiLiveEffectProcessor::WasapiLiveEffectProcessor(
             noise_gate_.reset();
             return;
         }
+    }
+    if (effect == WasapiLiveEffectId::auto_swell &&
+        !chain_.add(auto_swell_, true)) {
+        return;
     }
     if (effect == WasapiLiveEffectId::guitar_graphic_eq &&
         (!supported_guitar_graphic_eq_layout(guitar_graphic_eq_config_.layout) ||
@@ -839,6 +849,18 @@ bool WasapiLiveEffectProcessor::configure_gate_expander_external_sidechain(
     return true;
 }
 
+bool WasapiLiveEffectProcessor::configure_auto_swell(
+    const AutoSwellParameters& parameters,
+    const bool external_right_detector) noexcept {
+    if (selected_effect_ != WasapiLiveEffectId::auto_swell ||
+        ready_.load(std::memory_order_acquire)) {
+        return false;
+    }
+    auto_swell_config_ = parameters;
+    auto_swell_external_sidechain_ = external_right_detector;
+    return true;
+}
+
 bool WasapiLiveEffectProcessor::set_five_band_eq_band_enabled(
     std::size_t band, bool enabled) noexcept {
     if (selected_effect_ != WasapiLiveEffectId::five_band_parametric_eq ||
@@ -1072,6 +1094,7 @@ bool WasapiLiveEffectProcessor::configure_runtime(
         (compressor_external_sidechain_ && runtime.input_channels != 2U) ||
         (fast_hard_gate_external_sidechain_ && runtime.input_channels != 2U) ||
         (noise_gate_external_sidechain_ && runtime.input_channels != 2U) ||
+        (auto_swell_external_sidechain_ && runtime.input_channels != 2U) ||
         (gate_expander_external_sidechain_ && runtime.input_channels != 2U) ||
         (fractal_diatonic_external_guide_ && runtime.input_channels != 2U)) {
         return false;
@@ -1089,6 +1112,9 @@ bool WasapiLiveEffectProcessor::configure_runtime(
     }
     if (selected_effect_ == WasapiLiveEffectId::noise_gate) {
         noise_gate_->effect.configure(sample_rate, noise_gate_->parameters);
+    }
+    if (selected_effect_ == WasapiLiveEffectId::auto_swell) {
+        auto_swell_.configure(sample_rate, auto_swell_config_);
     }
     if (selected_effect_ == WasapiLiveEffectId::adaptive_noise_reducer) {
         adaptive_noise_reducer_.configure(sample_rate,
@@ -1795,6 +1821,7 @@ void WasapiLiveEffectProcessor::process(
          compressor_external_sidechain_ ||
          fast_hard_gate_external_sidechain_ ||
          noise_gate_external_sidechain_ ||
+         auto_swell_external_sidechain_ ||
          gate_expander_external_sidechain_)) {
         if (processing_channels != 2U || input_channels != 2U) {
             callback_failed_.store(true, std::memory_order_release);

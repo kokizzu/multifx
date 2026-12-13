@@ -7,6 +7,7 @@ PYTHON ?= python3
 	test-windows-host test-windows-convolution-reverb test-windows-phrase-looper test-windows-compressor-sidechain \
 	test-windows-pedal-compressor-sidechain test-windows-optical-compressor-sidechain \
 	test-windows-fet-compressor-sidechain \
+	test-windows-auto-swell-sidechain \
 	test-windows-fast-hard-gate-sidechain \
 	test-windows-fractal-diatonic-guide \
 	web-build web-browser-test web-test web-test-mono-guitar-synth-arpeggiator \
@@ -120,6 +121,9 @@ test-windows-fast-hard-gate-sidechain:
 
 test-windows-noise-gate-sidechain:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_wasapi_live_processor_tests --test-filter '^tabletfx_wasapi_noise_gate_sidechain_tests$$' --verbose
+
+test-windows-auto-swell-sidechain:
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_wasapi_live_processor_tests --test-filter '^tabletfx_wasapi_auto_swell_sidechain_tests$$' --verbose
 
 test-windows-fractal-diatonic-guide:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_wasapi_live_processor_tests --test-filter '^tabletfx_wasapi_fractal_diatonic_guide_tests$$' --verbose

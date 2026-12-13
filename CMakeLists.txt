@@ -328,6 +328,10 @@ add_executable(tabletfx_compressor_gain_reduction_bench
     apps/compressor_gain_reduction_bench.cpp)
 target_link_libraries(tabletfx_compressor_gain_reduction_bench PRIVATE tabletfx_core)
 
+add_executable(tabletfx_auto_swell_sidechain_bench
+    apps/auto_swell_sidechain_bench.cpp)
+target_link_libraries(tabletfx_auto_swell_sidechain_bench PRIVATE tabletfx_core)
+
 add_executable(tabletfx_fast_hard_gate_bench apps/fast_hard_gate_bench.cpp)
 target_link_libraries(tabletfx_fast_hard_gate_bench PRIVATE tabletfx_core)
 
@@ -1238,6 +1242,8 @@ add_test(NAME tabletfx_sweep_delay_goose_parity_tests
         COMMAND tabletfx_wasapi_live_processor_tests --fast-hard-gate-sidechain-only)
     add_test(NAME tabletfx_wasapi_noise_gate_sidechain_tests
         COMMAND tabletfx_wasapi_live_processor_tests --noise-gate-sidechain-only)
+    add_test(NAME tabletfx_wasapi_auto_swell_sidechain_tests
+        COMMAND tabletfx_wasapi_live_processor_tests --auto-swell-sidechain-only)
     add_test(NAME tabletfx_wasapi_fractal_diatonic_guide_tests
         COMMAND tabletfx_wasapi_live_processor_tests --fractal-diatonic-guide-only)
 

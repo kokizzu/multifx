@@ -7,6 +7,16 @@ record-euclidean-checkpoint:
 record-prime-drum-machine-checkpoint:
 	$(PYTHON) scripts/record_euclidean_checkpoint.py prime-drum-machine
 
+.PHONY: plan-stadium-auto-swell-sidechain-checkpoint apply-stadium-auto-swell-sidechain-checkpoint verify-stadium-auto-swell-sidechain-checkpoint
+plan-stadium-auto-swell-sidechain-checkpoint:
+	$(PYTHON) scripts/record_stadium_auto_swell_sidechain_checkpoint.py plan
+
+apply-stadium-auto-swell-sidechain-checkpoint:
+	$(PYTHON) scripts/record_stadium_auto_swell_sidechain_checkpoint.py apply
+
+verify-stadium-auto-swell-sidechain-checkpoint:
+	$(PYTHON) scripts/record_stadium_auto_swell_sidechain_checkpoint.py verify
+
 .PHONY: plan-prime-looper-speed-quantization apply-prime-looper-speed-quantization
 .PHONY: plan-prime-looper-speed-quantization-ledger apply-prime-looper-speed-quantization-ledger
 plan-prime-looper-speed-quantization:

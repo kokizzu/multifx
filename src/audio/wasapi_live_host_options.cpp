@@ -312,6 +312,7 @@ bool parse_wasapi_live_host_options(
     bool phrase_looper_slot_directory_seen = false;
     bool pitch_sequence_option_seen = false;
     bool formant_filter_option_seen = false;
+    bool auto_swell_sidechain_option_seen = false;
     bool pedal_compressor_sidechain_option_seen = false;
     bool optical_compressor_sidechain_option_seen = false;
     bool fet_compressor_sidechain_option_seen = false;
@@ -620,6 +621,23 @@ bool parse_wasapi_live_host_options(
                 return false;
             }
             gate_expander_sidechain_option_seen = true;
+            continue;
+        }
+        if (option == "--auto-swell-sidechain-source") {
+            if (argument >= arguments.size()) {
+                error = "--auto-swell-sidechain-source requires block-input or external-right";
+                return false;
+            }
+            const std::string_view source = arguments[argument++];
+            if (source == "block-input") {
+                parsed.auto_swell_external_sidechain = false;
+            } else if (source == "external-right") {
+                parsed.auto_swell_external_sidechain = true;
+            } else {
+                error = "--auto-swell-sidechain-source must be block-input or external-right";
+                return false;
+            }
+            auto_swell_sidechain_option_seen = true;
             continue;
         }
         if (option == "--fast-hard-gate-sidechain-source") {
@@ -3000,6 +3018,11 @@ bool parse_wasapi_live_host_options(
     if (gate_expander_sidechain_option_seen &&
         parsed.selected_effect != WasapiLiveEffectId::gate_expander) {
         error = "Gate/Expander sidechain routing requires --effect gate-expander";
+        return false;
+    }
+    if (auto_swell_sidechain_option_seen &&
+        parsed.selected_effect != WasapiLiveEffectId::auto_swell) {
+        error = "Auto Swell sidechain routing requires --effect auto-swell";
         return false;
     }
     if (noise_gate_option_seen &&

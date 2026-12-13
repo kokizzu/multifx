@@ -20,6 +20,8 @@ struct WasapiLiveHostOptions {
     GreerLightspeedParameters greer_lightspeed{};
     GateExpanderParameters gate_expander{};
     bool gate_expander_external_sidechain = false;
+    AutoSwellParameters auto_swell{};
+    bool auto_swell_external_sidechain = false;
     NoiseGateParameters noise_gate{};
     bool noise_gate_external_sidechain = false;
     AdaptiveNoiseReducerParameters adaptive_noise_reducer{};

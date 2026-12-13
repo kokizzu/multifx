@@ -134,6 +134,7 @@ def build_web() -> None:
         "_tf_chain_set_multiband_compressor_sidechain_source",
         "_tf_chain_set_fast_hard_gate_sidechain_source",
         "_tf_chain_set_noise_gate_sidechain_source",
+        "_tf_chain_set_auto_swell_sidechain_source",
         "_tf_chain_set_gate_expander_sidechain_source",
         "_tf_chain_set_optical_compressor", "_tf_chain_set_fet_compressor",
         "_tf_chain_set_guitar_graphic_eq", "_tf_chain_set_bass_graphic_eq",
@@ -2227,7 +2228,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             "assert(cverbRow?.dataset.category==='reverb'&&cverbRow.querySelector('.effect-category-tag')?.textContent.trim()==='Reverb',"
             "'Convolution Reverb is not categorized as Reverb');"
             "assert(document.querySelector('#convolution-ir-file')?.closest('.file-picker')?.textContent.includes('AIFF/AIF')&&"
-            "document.querySelector('#convolution-ir-file')?.closest('.file-picker')?.textContent.includes('first two used'),"
+            "document.querySelector('#convolution-ir-file')?.closest('.file-picker')?.textContent.includes('first two stored channels used'),"
             "'Convolution Reverb picker does not advertise uncompressed AIFF/AIF and first-two-channel support');"
             "const {decodePcmWave}=await import('/web/wav_decoder.js');"
             "const threeChannelResponse=await fetch('/__test_convolution_ir_3ch.wav');"

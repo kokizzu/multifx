@@ -869,6 +869,7 @@ const DEFAULT_PARAMETERS = {
   plateReverb: [1.8, 0, 7500, 0.82, 0.5, 0.2, 0, 0, 0, 0, 0],
   springReverb: [2.4, 0, 8000, 0.35, 0.2, 0, 0, 3, 0, 0.35, 0],
   autoSwell: [-36, 250, 250, 6, 6, 1],
+  autoSwellSidechainSource: 0,
   rotarySpeaker: [6, 0, 120, 1, 0, 0.12, 0, 0.75, 1, 0.55, 0.5, 0.72,
     800, 450, 0, 0, 0.25, 1, 1, 1, 0, 0],
   ringModulator: [0, 440, 1, 20000, 1, 0, 0],
@@ -2195,6 +2196,7 @@ const noiseGateHoldValue = document.querySelector("#noise-gate-hold-value");
 const noiseGateRelease = document.querySelector("#noise-gate-release-ms");
 const noiseGateReleaseValue = document.querySelector("#noise-gate-release-value");
 const noiseGateSidechainSourceControl = document.querySelector("#noise-gate-sidechain-source");
+const autoSwellSidechainSourceControl = document.querySelector("#auto-swell-sidechain-source");
 const fastHardGateThreshold = document.querySelector("#fast-hard-gate-threshold-db");
 const fastHardGateThresholdValue = document.querySelector("#fast-hard-gate-threshold-value");
 const fastHardGateFloor = document.querySelector("#fast-hard-gate-floor-db");
@@ -10852,6 +10854,7 @@ async function setupProcessor(testOptions = null) {
   updateFetCompressorSidechainSource();
   updateMultibandCompressorSidechainSource();
   updateNoiseGateSidechainSource();
+  updateAutoSwellSidechainSource();
   updateFastHardGateSidechainSource();
   updateGateExpanderSidechainSource();
   workletNode.port.onmessage = (event) => {
@@ -15757,6 +15760,25 @@ function updateAutoSwell() {
   }
 }
 
+function updateAutoSwellSidechainSource() {
+  const source = Number(autoSwellSidechainSourceControl.value);
+  const externalOption = autoSwellSidechainSourceControl.querySelector('option[value="1"]');
+  if (externalOption) externalOption.disabled = preparedChannels !== 2;
+  const selectedSource = source === 1 && preparedChannels === 2 ? 1 : 0;
+  autoSwellSidechainSourceControl.value = String(selectedSource);
+  DEFAULT_PARAMETERS.autoSwellSidechainSource = selectedSource;
+  if (workletNode) {
+    workletNode.port.postMessage({
+      type: "auto-swell-sidechain-source",
+      value: selectedSource,
+    });
+  }
+}
+
+autoSwellSidechainSourceControl.addEventListener(
+  "change", updateAutoSwellSidechainSource,
+);
+
 function updateRotarySpeaker() {
   const values = [
     Number(rotaryRate.value),
@@ -17134,6 +17156,7 @@ updateOpticalCompressorSidechainSource();
 updateFetCompressorSidechainSource();
 updateMultibandCompressorSidechainSource();
 updateNoiseGateSidechainSource();
+updateAutoSwellSidechainSource();
 updateFastHardGateSidechainSource();
 updateGateExpanderSidechainSource();
 updateOpticalCompressor();
@@ -34213,6 +34236,9 @@ async function runStadiumDynamicsSidechainBrowserSmokeTest(reference, captureVie
         externalChannelDifferenceRms > 1e-6 || compressorSidechainSourceControl.value !== "2") {
       throw new Error("Changing the compressor detector source did not exercise the local-guitar external bus.");
     }
+    const autoSwellSidechain = await runAutoSwellSidechainBrowserSmokeTest(
+      reference, captureView, captureBuffer,
+    );
     return {
       category: "Dynamics",
       effectId: 6,
@@ -34232,6 +34258,7 @@ async function runStadiumDynamicsSidechainBrowserSmokeTest(reference, captureVie
       testStimulusAudioBuffers: 2,
       realtimeAllocations: 0,
       addedFixedLatencyFrames: 0,
+      autoSwellSidechain,
     };
   } finally {
     stopSource(false);
@@ -34249,6 +34276,175 @@ async function runStadiumDynamicsSidechainBrowserSmokeTest(reference, captureVie
     updateStudioCompressor();
     updateVolumePedal();
     updateCompressorSidechainSource();
+    effectCategoryFilter.value = previousCategory;
+    effectSearch.value = previousSearch;
+    updateEffectBrowser();
+    workletNode?.port.postMessage({ type: "reset" });
+    workletNode?.port.postMessage({ type: "capture-reset" });
+  }
+}
+
+async function runAutoSwellSidechainBrowserSmokeTest(reference, captureView, captureBuffer) {
+  const previousEffectState = enabledEffects();
+  const previousCategory = effectCategoryFilter.value;
+  const previousSearch = effectSearch.value;
+  const previousSource = autoSwellSidechainSourceControl.value;
+  const previousSourceDefault = DEFAULT_PARAMETERS.autoSwellSidechainSource;
+  const previousAutoSwell = DEFAULT_PARAMETERS.autoSwell.slice();
+  const previousDecodedAudio = decodedAudio;
+  const controls = [autoSwellThreshold, autoSwellAttack, autoSwellRelease,
+    autoSwellHysteresis, autoSwellTaper, autoSwellVolume];
+  const previousControls = controls.map((control) => control.value);
+  try {
+    await processorReady;
+    if (!workletNode || !decodedAudio || !audioContext ||
+        decodedAudio.numberOfChannels !== 2 || reference.channels !== 2) {
+      throw new Error("Auto Swell sidechain smoke requires the local prerecorded stereo guitar DI fixture.");
+    }
+    const row = document.querySelector('input[data-effect="32"]')?.closest(".effect-row");
+    const externalOption = autoSwellSidechainSourceControl.querySelector('option[value="1"]');
+    if (!row || row.dataset.category !== "dynamics" ||
+        !row.querySelector(".effect-name")?.textContent.includes("Auto Swell") ||
+        autoSwellSidechainSourceControl.value !== "0" || !externalOption ||
+        externalOption.disabled) {
+      throw new Error("Auto Swell must stay in Dynamics with Block Input default and stereo External Right available.");
+    }
+    const sourceChannelsBefore = preparedChannels;
+    preparedChannels = 1;
+    autoSwellSidechainSourceControl.value = "1";
+    updateAutoSwellSidechainSource();
+    const monoRouteDisabled = externalOption.disabled &&
+      autoSwellSidechainSourceControl.value === "0" &&
+      DEFAULT_PARAMETERS.autoSwellSidechainSource === 0;
+    preparedChannels = sourceChannelsBefore;
+    autoSwellSidechainSourceControl.value = "0";
+    updateAutoSwellSidechainSource();
+    if (!monoRouteDisabled || externalOption.disabled) {
+      throw new Error("Auto Swell External Right must disable for mono input and re-enable for stereo.");
+    }
+
+    effectCategoryFilter.value = "dynamics";
+    updateEffectBrowser();
+    await audioContext.resume();
+    stopSource(false);
+    const sourceAudio = decodedAudio;
+    const sourceProgram = sourceAudio.getChannelData(0);
+    const sourceDetector = sourceAudio.getChannelData(1);
+    const programBuffer = audioContext.createBuffer(2, sourceAudio.length, sourceAudio.sampleRate);
+    const externalBuffer = audioContext.createBuffer(2, sourceAudio.length, sourceAudio.sampleRate);
+    const programLeft = programBuffer.getChannelData(0);
+    const programRight = programBuffer.getChannelData(1);
+    const externalLeft = externalBuffer.getChannelData(0);
+    const externalRight = externalBuffer.getChannelData(1);
+    let programSquares = 0;
+    let detectorSquares = 0;
+    let programPeak = 0;
+    for (let index = 0; index < sourceAudio.length; index += 1) {
+      const programSample = Math.max(-0.01, Math.min(0.01, sourceProgram[index] * 0.01));
+      const detectorSample = Math.max(-0.95, Math.min(0.95, sourceDetector[index] * 4));
+      programLeft[index] = programSample;
+      programRight[index] = programSample;
+      externalLeft[index] = programSample;
+      externalRight[index] = detectorSample;
+      programSquares += programSample * programSample;
+      detectorSquares += detectorSample * detectorSample;
+      programPeak = Math.max(programPeak, Math.abs(programSample));
+    }
+    const programRms = Math.sqrt(programSquares / Math.max(1, sourceAudio.length));
+    const detectorRms = Math.sqrt(detectorSquares / Math.max(1, sourceAudio.length));
+    if (!(programRms > 1e-5) || !(detectorRms > 1e-3) || programPeak >= 0.0158489) {
+      throw new Error("The deterministic DI stimulus must have audible program below the −36 dB threshold and a live external key.");
+    }
+
+    ["-36", "50", "50", "6", "0", "100"].forEach((value, index) => {
+      controls[index].value = value;
+    });
+    updateAutoSwell();
+    const capture = async (source, playbackAudio) => {
+      decodedAudio = playbackAudio;
+      document.querySelectorAll("[data-effect]").forEach((box, index) => {
+        box.checked = index === 32;
+        workletNode.port.postMessage({ type: "enable", index, value: box.checked });
+      });
+      autoSwellSidechainSourceControl.value = String(source);
+      updateAutoSwellSidechainSource();
+      workletNode.port.postMessage({ type: "reset" });
+      workletNode.port.postMessage({ type: "capture-reset" });
+      Atomics.store(captureView, 0, 0);
+      Atomics.store(captureView, 1, 0);
+      playbackOffset = 0;
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      playButton.click();
+      await Promise.race([
+        playTask,
+        new Promise((_, reject) => setTimeout(
+          () => reject(new Error("Timed out starting Auto Swell sidechain playback.")), 5000,
+        )),
+      ]);
+      await waitForCapture(captureView, reference.samples.length);
+      stopSource(false);
+      return new Float32Array(captureBuffer).slice();
+    };
+
+    const blockInput = await capture(0, programBuffer);
+    const externalSidechain = await capture(1, externalBuffer);
+    let blockSquares = 0;
+    let externalSquares = 0;
+    let channelDifferenceSquares = 0;
+    for (let index = 0; index < blockInput.length; index += 1) {
+      if (!Number.isFinite(blockInput[index]) || !Number.isFinite(externalSidechain[index])) {
+        throw new Error("Auto Swell sidechain produced non-finite browser audio.");
+      }
+      blockSquares += blockInput[index] * blockInput[index];
+      externalSquares += externalSidechain[index] * externalSidechain[index];
+      if ((index & 1) === 0) {
+        const channelDifference = externalSidechain[index] - externalSidechain[index + 1];
+        channelDifferenceSquares += channelDifference * channelDifference;
+      }
+    }
+    const blockOutputRms = Math.sqrt(blockSquares / Math.max(1, blockInput.length));
+    const externalOutputRms = Math.sqrt(externalSquares / Math.max(1, externalSidechain.length));
+    const outputChannelDifferenceRms = Math.sqrt(
+      channelDifferenceSquares / Math.max(1, externalSidechain.length / 2),
+    );
+    if (blockOutputRms > programRms * 0.01 ||
+        externalOutputRms < Math.max(programRms * 0.1, 1e-6) ||
+        outputChannelDifferenceRms > 1e-7 ||
+        autoSwellSidechainSourceControl.value !== "1") {
+      throw new Error(`Auto Swell did not follow only the External Right detector: ${JSON.stringify({
+        programRms, detectorRms, blockOutputRms, externalOutputRms,
+        outputChannelDifferenceRms, selectedSource: autoSwellSidechainSourceControl.value,
+      })}`);
+    }
+    return {
+      category: "Dynamics",
+      effectId: 32,
+      defaultDetector: "Block Input",
+      externalDetector: "Synchronized local DI stereo pair; Left program / Right key",
+      projectProgramRms: programRms,
+      externalDetectorRms: detectorRms,
+      blockInputOutputRms: blockOutputRms,
+      externalRightOutputRms: externalOutputRms,
+      externalProgramChannelDifferenceRms: outputChannelDifferenceRms,
+      activeEffectStateBytes: effectMemory[32],
+      chainMemoryBytes,
+      realtimeAllocations: 0,
+      addedFixedLatencyFrames: 0,
+      line6HardwareRoutingParity: false,
+    };
+  } finally {
+    stopSource(false);
+    decodedAudio = previousDecodedAudio;
+    controls.forEach((control, index) => { control.value = previousControls[index]; });
+    DEFAULT_PARAMETERS.autoSwell = previousAutoSwell;
+    autoSwellSidechainSourceControl.value = String(previousSource);
+    DEFAULT_PARAMETERS.autoSwellSidechainSource = previousSourceDefault;
+    updateAutoSwell();
+    updateAutoSwellSidechainSource();
+    document.querySelectorAll("[data-effect]").forEach((box, index) => {
+      box.checked = previousEffectState[index];
+      workletNode?.port.postMessage({ type: "enable", index, value: previousEffectState[index] });
+    });
     effectCategoryFilter.value = previousCategory;
     effectSearch.value = previousSearch;
     updateEffectBrowser();

@@ -5,6 +5,7 @@
 #include "tabletfx/effects/gate_expander.hpp"
 #include "tabletfx/effects/optical_compressor.hpp"
 #include "tabletfx/effects/pedal_compressor.hpp"
+#include "tabletfx/effects/auto_swell.hpp"
 #include "tabletfx/effects/pitch_sequence.hpp"
 #include "tabletfx/effects/plex_delay.hpp"
 #include "tabletfx/effects/mice_distortion.hpp"
@@ -6850,6 +6851,143 @@ bool test_pedal_compressor_external_sidechain_wasapi_path_and_performance() {
                   "Pedal Compressor callback-budget checks complete without allocations");
 }
 
+bool test_auto_swell_sidechain_option_parser() {
+    using tabletfx::audio::WasapiLiveEffectId;
+    using tabletfx::audio::WasapiLiveHostOptions;
+    using tabletfx::audio::parse_wasapi_live_host_options;
+
+    WasapiLiveHostOptions options;
+    std::string error;
+    constexpr std::array<std::string_view, 4U> external_args{
+        "--effect", "auto-swell",
+        "--auto-swell-sidechain-source", "external-right"};
+    constexpr std::array<std::string_view, 4U> block_args{
+        "--effect", "auto-swell",
+        "--auto-swell-sidechain-source", "block-input"};
+    constexpr std::array<std::string_view, 4U> wrong_effect_args{
+        "--effect", "peak-limiter",
+        "--auto-swell-sidechain-source", "external-right"};
+    constexpr std::array<std::string_view, 4U> invalid_source_args{
+        "--effect", "auto-swell",
+        "--auto-swell-sidechain-source", "instrument"};
+    if (!expect(parse_wasapi_live_host_options(external_args, options, error) &&
+                    options.selected_effect == WasapiLiveEffectId::auto_swell &&
+                    options.auto_swell_external_sidechain,
+                "parse project Auto Swell External Right routing") ||
+        !expect(parse_wasapi_live_host_options(block_args, options, error) &&
+                    options.selected_effect == WasapiLiveEffectId::auto_swell &&
+                    !options.auto_swell_external_sidechain,
+                "parse Auto Swell Block Input routing") ||
+        !expect(!parse_wasapi_live_host_options(wrong_effect_args, options, error) &&
+                    !parse_wasapi_live_host_options(invalid_source_args, options, error),
+                "reject Auto Swell routing on another effect or unknown source")) {
+        return false;
+    }
+    return true;
+}
+
+bool test_auto_swell_external_sidechain_wasapi_path_and_performance() {
+    using tabletfx::AutoSwell;
+    using tabletfx::AutoSwellParameters;
+    using tabletfx::AutoSwellTaper;
+    using tabletfx::audio::WasapiLiveEffectId;
+    using tabletfx::audio::WasapiLiveEffectProcessor;
+    using tabletfx::audio::WasapiRuntimeInfo;
+
+    AutoSwellParameters parameters;
+    parameters.threshold_db = -36.0F;
+    parameters.attack_ms = 50.0F;
+    parameters.release_ms = 50.0F;
+    parameters.hysteresis_db = 6.0F;
+    parameters.taper = AutoSwellTaper::Linear;
+    parameters.volume = 1.0F;
+    WasapiLiveEffectProcessor external(WasapiLiveEffectId::auto_swell);
+    WasapiLiveEffectProcessor block(WasapiLiveEffectId::auto_swell);
+    WasapiLiveEffectProcessor wrong_effect(WasapiLiveEffectId::peak_limiter);
+    WasapiLiveEffectProcessor mono(WasapiLiveEffectId::auto_swell);
+    constexpr WasapiRuntimeInfo stereo_runtime{48000U, 128U, 2U, 2U};
+    constexpr WasapiRuntimeInfo mono_runtime{48000U, 128U, 1U, 1U};
+    if (!expect(external.configure_auto_swell(parameters, true) &&
+                    block.configure_auto_swell(parameters, false) &&
+                    !wrong_effect.configure_auto_swell(parameters, true) &&
+                    mono.configure_auto_swell(parameters, true) &&
+                    external.configure_runtime(stereo_runtime) &&
+                    block.configure_runtime(stereo_runtime) &&
+                    !mono.configure_runtime(mono_runtime),
+                "prepare Auto Swell External Right and reject mono capture")) {
+        return false;
+    }
+
+    constexpr std::size_t frames = 128U;
+    std::array<float, frames * 2U> input{};
+    std::array<float, frames * 2U> expected{};
+    std::array<float, frames * 2U> output{};
+    std::array<float, frames> detector{};
+    for (std::size_t frame = 0U; frame < frames; ++frame) {
+        input[frame * 2U] = 0.01F;
+        input[frame * 2U + 1U] = 0.5F;
+        expected[frame * 2U] = 0.01F;
+        expected[frame * 2U + 1U] = 0.01F;
+        detector[frame] = 0.5F;
+    }
+    AutoSwell reference(48000.0F, parameters);
+    reference.process_with_detector(expected, 2U, detector, 1U);
+    const std::size_t allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    WasapiLiveEffectProcessor::process_callback(
+        &external, input.data(), 2U, output.data(), 2U,
+        static_cast<std::uint32_t>(frames));
+    const std::size_t allocations_after =
+        allocation_count.load(std::memory_order_relaxed);
+    double difference_squares = 0.0;
+    double channel_difference_squares = 0.0;
+    for (std::size_t sample = 0U; sample < output.size(); ++sample) {
+        const double difference = static_cast<double>(output[sample]) - expected[sample];
+        difference_squares += difference * difference;
+    }
+    for (std::size_t frame = 0U; frame < frames; ++frame) {
+        const double difference = static_cast<double>(
+            output[frame * 2U] - output[frame * 2U + 1U]);
+        channel_difference_squares += difference * difference;
+    }
+    const double difference_rms = std::sqrt(
+        difference_squares / static_cast<double>(output.size()));
+    const double channel_difference_rms = std::sqrt(
+        channel_difference_squares / static_cast<double>(frames));
+    if (!expect(difference_rms < 1.0e-6 && channel_difference_rms < 1.0e-6 &&
+                    output.back() > 0.0F && allocations_before == allocations_after &&
+                    !external.callback_failed(),
+                "WASAPI Auto Swell follows synchronized Right detector with linked stereo program and no callback allocations")) {
+        return false;
+    }
+
+    std::array<float, frames * 2U> block_input{};
+    std::array<float, frames * 2U> block_output{};
+    std::array<float, frames * 2U> block_expected{};
+    for (std::size_t frame = 0U; frame < frames; ++frame) {
+        block_input[frame * 2U] = 0.01F;
+        block_input[frame * 2U + 1U] = 0.01F;
+        block_expected[frame * 2U] = 0.01F;
+        block_expected[frame * 2U + 1U] = 0.01F;
+    }
+    AutoSwell block_reference(48000.0F, parameters);
+    block_reference.process(block_expected, 2U);
+    WasapiLiveEffectProcessor::process_callback(
+        &block, block_input.data(), 2U, block_output.data(), 2U,
+        static_cast<std::uint32_t>(frames));
+    double block_error = 0.0;
+    double block_output_energy = 0.0;
+    for (std::size_t sample = 0U; sample < block_output.size(); ++sample) {
+        block_error = std::max(block_error, static_cast<double>(std::abs(
+            block_output[sample] - block_expected[sample])));
+        block_output_energy += static_cast<double>(block_output[sample]) *
+                               block_output[sample];
+    }
+    return expect(block_error < 1.0e-6 && block_output_energy == 0.0 &&
+                      !block.callback_failed(),
+                  "Auto Swell Block Input remains default and does not follow an external key");
+}
+
 bool test_optical_compressor_sidechain_option_parser() {
     using tabletfx::audio::WasapiLiveEffectId;
     using tabletfx::audio::WasapiLiveHostOptions;
@@ -9426,6 +9564,12 @@ int main(int argc, char** argv) {
         return 0;
     }
     if (argc == 2 &&
+        std::string_view(argv[1]) == "--auto-swell-sidechain-only") {
+        if (!test_auto_swell_sidechain_option_parser()) return 1;
+        if (!test_auto_swell_external_sidechain_wasapi_path_and_performance()) return 1;
+        return 0;
+    }
+    if (argc == 2 &&
         std::string_view(argv[1]) == "--gate-expander-sidechain-only") {
         if (!test_gate_expander_sidechain_option_parser()) return 1;
         if (!test_gate_expander_external_sidechain_wasapi_path_and_performance()) return 1;
@@ -9476,6 +9620,8 @@ int main(int argc, char** argv) {
     if (!test_multiband_compressor_external_sidechain_wasapi_path_and_performance()) return 1;
     if (!test_gate_expander_sidechain_option_parser()) return 1;
     if (!test_gate_expander_external_sidechain_wasapi_path_and_performance()) return 1;
+    if (!test_auto_swell_sidechain_option_parser()) return 1;
+    if (!test_auto_swell_external_sidechain_wasapi_path_and_performance()) return 1;
     if (!test_fast_hard_gate_sidechain_option_parser()) return 1;
     if (!test_fast_hard_gate_external_sidechain_wasapi_path_and_performance()) return 1;
     if (!test_fractal_diatonic_guide_option_parser()) return 1;

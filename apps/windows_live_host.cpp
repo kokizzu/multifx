@@ -103,6 +103,8 @@ void print_usage(const char* executable) {
                  " [--noise-gate-hold-ms 0..5000]"
                  " [--noise-gate-release-ms 0..5000]"
                  " (external-right needs stereo capture: left=mono program, right=detector; output duplicates the program)"
+                 " [--auto-swell-sidechain-source block-input|external-right]"
+                 " (external-right needs synchronized stereo capture: left=mono program, right=swell detector)"
                  " [--lfo1-rate-hz 0.05..8]"
                  " [--manual-thru-zero-flanger-mode off|auto|manual]"
                  " [--manual-thru-zero-flanger-lfo1-sync on|off]"
@@ -525,6 +527,13 @@ int main(int argc, char** argv) {
             options.noise_gate,
             options.noise_gate_external_sidechain)) {
         std::cerr << "Could not configure Noise Gate before WASAPI startup.\n";
+        return 1;
+    }
+    if (options.selected_effect ==
+            tabletfx::audio::WasapiLiveEffectId::auto_swell &&
+        !processor.configure_auto_swell(
+            options.auto_swell, options.auto_swell_external_sidechain)) {
+        std::cerr << "Could not configure Auto Swell detector source before WASAPI startup.\n";
         return 1;
     }
     if (options.compressor_external_sidechain &&

@@ -305,7 +305,25 @@ convention, parameters, routing, DSP, or sound. Browser/WASM and Windows reuse
 preallocated detector scratch; Windows rejects mono capture. Results and
 remaining manual checks are in `LATENCY_AND_QUALITY.md`.
 
-Sources checked 2026-12-12: the [Stadium Effects manual](https://manuals.line6.com/en/helix-stadium/live/effect-blocks), live selector v1.4 Rev D / v1.3 Rev B / v1.2; the [Stadium model list](https://line6.com/helix-stadium-models/); and [hardware v1.4 release notes](https://kb.line6.com/helix-stadium-1-4-release-notes), listing v1.4.2 dated 2026-10-27. The checked release notes have no Sidechain-specific entry; installed firmware is unknown.
+The [Stadium model catalogue](https://line6.com/helix-stadium-models/) lists
+Auto Swell as a Mono/Stereo Dynamics model first appearing in firmware 1.0.
+The shared Effects manual says Sidechain is offered for Dynamics models except
+Feedbacker. Its explanation specifically names compressor/limiter/gate
+thresholds, however, and gives no Autoswell-specific parameter table or
+detector description. The project audit added an optional External Right key to
+the existing project-authored Auto Swell at Dynamics ID 32 as a useful local
+implementation of that broad category-level concept; whether the Stadium
+Autoswell model uses its Sidechain field this way remains undocumented. Block
+Input remains the default. One synchronized stereo stream carries mono program
+on Left and the swell detector on Right; the program is duplicated to stereo
+output. This is not evidence of Stadium model controls, hardware input wiring,
+DSP, or sound behavior. Project state is 1,104 B native / 1,100 B active WASM;
+the route reuses existing detector scratch without added effect state, process
+allocation, or fixed latency. HeadlessChrome local-DI capture, Windows
+processor tests, and measured CPU results are in `EFFECTS_MATRIX.md` and
+`LATENCY_AND_QUALITY.md`; physical playback and listening remain open.
+
+Sources rechecked 2026-12-13: the [Stadium Effects manual](https://manuals.line6.com/en/helix-stadium/live/effect-blocks), live selector v1.4 Rev D / v1.3 Rev B / v1.2; the [Stadium model list](https://line6.com/helix-stadium-models/), listing Mono/Stereo Autoswell from firmware 1.0; and [hardware v1.4 release notes](https://kb.line6.com/helix-stadium-1-4-release-notes), listing v1.4.2 dated 2026-10-27. The checked release notes have no Sidechain-specific entry; installed firmware is unknown.
 
 ## Helix Stadium — common Trails behavior
 

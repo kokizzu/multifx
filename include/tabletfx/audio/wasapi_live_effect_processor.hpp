@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "tabletfx/effects/clean_boost.hpp"
+#include "tabletfx/effects/auto_swell.hpp"
 #include "tabletfx/effects/chorus.hpp"
 #include "tabletfx/effects/audio_driven_synth.hpp"
 #include "tabletfx/effects/convolution_reverb.hpp"
@@ -99,6 +100,7 @@ enum class WasapiLiveEffectId : std::uint8_t {
     phrase_looper,
     formant_filter,
     fractal_diatonic_harmonizer,
+    auto_swell,
     noise_gate,
     fast_hard_gate,
     convolution_reverb,
@@ -345,6 +347,11 @@ public:
     // Left is mono program and Right is the external mono detector.
     [[nodiscard]] bool configure_gate_expander_external_sidechain(
         bool enabled) noexcept;
+    // Configure project Auto Swell. External Right uses one synchronized
+    // stereo stream: Left is mono program and Right is its swell detector.
+    [[nodiscard]] bool configure_auto_swell(
+        const AutoSwellParameters& parameters,
+        bool external_right_detector = false) noexcept;
     // Queue one project band bypass change. The audio callback consumes it and
     // applies FiveBandParametricEQ's 5 ms crossfade on its own thread.
     [[nodiscard]] bool set_five_band_eq_band_enabled(
@@ -552,6 +559,9 @@ private:
     std::unique_ptr<NoiseGateState> noise_gate_;
     bool noise_gate_external_sidechain_ = false;
     bool gate_expander_external_sidechain_ = false;
+    AutoSwellParameters auto_swell_config_{};
+    AutoSwell auto_swell_{};
+    bool auto_swell_external_sidechain_ = false;
     bool fractal_diatonic_external_guide_ = false;
     std::array<float, kMaxCallbackFrames> compressor_detector_scratch_{};
     bool supported_ = false;

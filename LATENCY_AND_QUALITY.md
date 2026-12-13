@@ -5119,3 +5119,52 @@ Manual listening, physical XR1 comparison, Simple Looper applicability,
 installed firmware, physical Windows playback, and sustained Android/Linux/
 Windows target-device callback timing remain unverified. No manufacturer UI,
 settings, firmware, DSP, latency, or sound parity is claimed.
+
+## Auto Swell External Right detector route (project-authored; 2026-12-13)
+
+The current [Stadium Effects manual](https://manuals.line6.com/en/helix-stadium/live/effect-blocks)
+selector lists v1.4 Rev D / v1.3 Rev B / v1.2. It says Sidechain is a shared Dynamics control except Feedbacker and
+defaults to block input, but its explanation names compressor/limiter/gate
+thresholds and does not state how Autoswell uses this field. The Stadium
+[model catalogue](https://line6.com/helix-stadium-models/) lists Autoswell as a
+Mono/Stereo Dynamics effect first appearing in firmware 1.0. Hardware [v1.4.2
+release notes](https://kb.line6.com/helix-stadium-1-4-release-notes) dated
+2026-10-27 have no Sidechain-specific entry; the installed firmware is unknown.
+TabletFX's new optional route is project-authored: one
+synchronized stereo stream carries mono program on Left and the detector on
+Right, and processed program is duplicated to stereo. Block Input remains the
+default. It does not claim Stadium hardware bus wiring, a complete source map,
+settings, DSP, or sound parity.
+
+The HeadlessChrome 151 browser/WASM Play test used 48,000 frames from the local
+prerecorded Guitar-TECHS stereo DI. With the program deliberately below the
+project's −36 dB threshold, Block Input produced 0 RMS; External Right opened
+the envelope and produced 0.0001351 RMS from 0.0004703 program RMS. Output L/R
+difference was 0. The active Auto Swell occupies 1,100 B in WASM; reported
+whole-chain memory was 94,893,148 B. Switching to External Right adds no
+effect-owned state, WASM audio buffer, process allocation, or fixed latency
+frames. The route reuses the existing 32,768 B browser detector scratch. The
+focused Windows processor test passes the stereo route, mono rejection,
+Block Input default, shared DSP, and zero callback-allocation checks; the
+Windows host reuses its existing 512 B detector scratch. Physical Windows
+playback remains untested.
+
+The Linux Release isolated benchmark ran on an AMD Ryzen 9 5950X at 48 kHz
+stereo with 128-frame callbacks and a 2.666667 ms deadline. Each profile used
+3,000 warm-up and 20,000 measured callbacks. External Right timing includes
+copying the Right key into fixed scratch and replacing the second program
+channel with Left before processing; Block Input uses the ordinary processor
+path. Percentages are processor-plus-routing time divided by one callback
+budget:
+
+| Detector mode | p50 | p95 | p99 | p99.9 | Max | Effect state | Allocations | Deadline misses |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Block Input (default) | 0.05288% | 0.05513% | 0.05625% | 0.27938% | 0.36713% | 1,104 B native | 0 | 0/20,000 |
+| External Right | 0.05363% | 0.05588% | 0.05700% | 0.29550% | 0.64613% | 1,104 B native | 0 | 0/20,000 |
+
+The measured p95 difference was +0.00075 percentage points in this paired
+run. This small desktop measurement is scheduling-sensitive and is not a
+stable marginal CPU estimate, a whole-chain cost, or a tablet/phone/device
+guarantee. The route has no additional processor state, audio buffer,
+callback allocation, or algorithmic latency; benchmark detector scratch was
+512 B and the chain's reusable scratch cost did not change.

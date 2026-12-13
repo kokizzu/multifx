@@ -125,6 +125,105 @@ void test_short_gap_retrigger_restarts_attack() {
             "a retrigger during release must begin a fresh slow attack");
 }
 
+void test_synchronized_detector_drives_stereo_program_gain() {
+    auto parameters = test_parameters();
+    parameters.threshold_db = -20.0F;
+    parameters.attack_ms = 50.0F;
+    parameters.release_ms = 50.0F;
+    tabletfx::AutoSwell swell(8000.0F, parameters);
+
+    std::array<float, 400> program{};
+    for (std::size_t frame = 0; frame < program.size() / 2U; ++frame) {
+        program[frame * 2U] = 0.04F;
+        program[frame * 2U + 1U] = -0.02F;
+    }
+    std::array<float, 200> detector{};
+    detector.fill(0.5F);
+
+    swell.process_with_detector(program, 2U, detector, 1U);
+    require(swell.is_swell_active() && swell.current_envelope() > 0.1F,
+            "the separate detector did not trigger the swell envelope");
+    require(swell.current_gain_linear() > 0.45F &&
+                swell.current_gain_linear() < 0.55F,
+            "the attack should track the separate detector's sustained onset");
+    require(std::abs(program[program.size() - 2U] -
+                     0.04F * swell.current_gain_linear()) < 1.0e-6F &&
+                std::abs(program.back() +
+                         0.02F * swell.current_gain_linear()) < 1.0e-6F,
+            "the detector signal replaced or altered the stereo program balance");
+
+    std::array<float, 16000> releasing_program{};
+    for (std::size_t frame = 0; frame < releasing_program.size() / 2U; ++frame) {
+        releasing_program[frame * 2U] = 0.04F;
+        releasing_program[frame * 2U + 1U] = -0.02F;
+    }
+    std::array<float, 8000> silent_detector{};
+    swell.process_with_detector(releasing_program, 2U, silent_detector, 1U);
+    require(!swell.is_swell_active() && swell.current_gain_linear() == 0.0F,
+            "the separate detector did not release and rearm the envelope");
+    require(releasing_program[releasing_program.size() - 2U] == 0.0F &&
+                releasing_program.back() == 0.0F,
+            "the program should fade to silence when its detector releases");
+}
+
+void test_invalid_detector_inputs_are_rejected_without_mutation() {
+    auto parameters = test_parameters();
+    tabletfx::AutoSwell swell(8000.0F, parameters);
+    std::array<float, 400> onset_program{};
+    for (std::size_t frame = 0; frame < onset_program.size() / 2U; ++frame) {
+        onset_program[frame * 2U] = 0.04F;
+        onset_program[frame * 2U + 1U] = -0.02F;
+    }
+    std::array<float, 200> onset_detector{};
+    onset_detector.fill(0.5F);
+    swell.process_with_detector(onset_program, 2U, onset_detector, 1U);
+    require(swell.is_swell_active(),
+            "test setup did not establish external detector state");
+    const float envelope_before = swell.current_envelope();
+    const float gain_before = swell.current_gain_linear();
+
+    const std::array<float, 4> original{0.25F, -0.125F, 0.5F, -0.25F};
+    std::array<float, 4> program = original;
+    const std::array<float, 1> short_detector{0.5F};
+
+    swell.process_with_detector(program, 2U, short_detector, 1U);
+    require(program == original && swell.is_swell_active() &&
+                swell.current_envelope() == envelope_before &&
+                swell.current_gain_linear() == gain_before,
+            "a mismatched detector must leave audio and processor state unchanged");
+
+    const std::array<float, 2> detector{0.5F, 0.5F};
+    std::span<float> partial_program(program.data(), 3U);
+    swell.process_with_detector(partial_program, 2U, detector, 1U);
+    require(program == original && swell.is_swell_active() &&
+                swell.current_envelope() == envelope_before &&
+                swell.current_gain_linear() == gain_before,
+            "an incomplete program frame must not mutate input or state");
+
+    swell.process_with_detector(program, 0U, detector, 1U);
+    require(program == original && swell.is_swell_active() &&
+                swell.current_envelope() == envelope_before &&
+                swell.current_gain_linear() == gain_before,
+            "zero-channel input must not mutate input or state");
+
+    swell.process_with_detector(program, 2U, detector, 3U);
+    require(program == original && swell.is_swell_active() &&
+                swell.current_envelope() == envelope_before &&
+                swell.current_gain_linear() == gain_before,
+            "an unsupported detector channel count must not mutate input or state");
+
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+    const std::array<float, 2> nonfinite_detector{nan,
+        std::numeric_limits<float>::infinity()};
+    tabletfx::AutoSwell sanitizer(8000.0F, parameters);
+    program = original;
+    sanitizer.process_with_detector(program, 2U, nonfinite_detector, 1U);
+    require(!sanitizer.is_swell_active() &&
+                sanitizer.current_envelope() == 0.0F &&
+                program == std::array<float, 4>{0.0F, 0.0F, 0.0F, 0.0F},
+            "non-finite detector samples must act as silence without poisoning output");
+}
+
 void test_tapers_and_volume() {
     auto parameters = test_parameters();
     parameters.attack_ms = 100.0F;
@@ -234,6 +333,21 @@ void test_variable_blocks_and_no_audio_thread_allocations() {
     for (float sample : audio) {
         require(std::isfinite(sample), "Auto Swell emitted a non-finite sample");
     }
+
+    tabletfx::AutoSwell external(8000.0F, parameters);
+    std::array<float, 512> program{};
+    std::array<float, 256> detector{};
+    program.fill(0.25F);
+    detector.fill(0.5F);
+    const std::size_t external_before =
+        allocation_count.load(std::memory_order_relaxed);
+    for (int iteration = 0; iteration < 100; ++iteration) {
+        external.process_with_detector(program, 2U, detector, 1U);
+    }
+    const std::size_t external_after =
+        allocation_count.load(std::memory_order_relaxed);
+    require(external_after == external_before,
+            "Auto Swell external detector processing allocated memory");
 }
 
 } // namespace
@@ -265,6 +379,8 @@ int main() {
         test_threshold_attack_and_stereo_link();
         test_hysteresis_and_release();
         test_short_gap_retrigger_restarts_attack();
+        test_synchronized_detector_drives_stereo_program_gain();
+        test_invalid_detector_inputs_are_rejected_without_mutation();
         test_tapers_and_volume();
         test_reconfiguration_keeps_active_envelope();
         test_parameter_bounds_and_nonfinite_values();

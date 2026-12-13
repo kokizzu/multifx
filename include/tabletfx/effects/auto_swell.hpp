@@ -60,6 +60,10 @@ public:
     void configure(float sample_rate, AutoSwellParameters parameters) noexcept;
     void process(std::span<float> interleaved,
                  std::uint16_t channels) noexcept override;
+    void process_with_detector(std::span<float> interleaved,
+                               std::uint16_t channels,
+                               std::span<const float> detector,
+                               std::uint16_t detector_channels) noexcept override;
     void reset() noexcept override;
 
 private:
@@ -72,6 +76,10 @@ private:
                                            float position) noexcept;
     [[nodiscard]] float lookup_taper(float position) const noexcept;
     void build_taper_table() noexcept;
+    void process_impl(std::span<float> interleaved, std::uint16_t channels,
+                      std::span<const float> detector,
+                      std::uint16_t detector_channels,
+                      bool use_external_detector) noexcept;
 
     float sample_rate_ = 48000.0F;
     AutoSwellParameters parameters_{};

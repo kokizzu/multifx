@@ -463,6 +463,25 @@ checks pass. The route adds no effect state, buffer, process allocation, or
 fixed latency; CPU and memory details remain in `EFFECTS_MATRIX.md` and
 `LATENCY_AND_QUALITY.md`. Human listening and physical playback remain open.
 
+The official [model catalogue](https://line6.com/helix-stadium-models/) lists
+Auto Swell as a Mono/Stereo Dynamics effect first appearing in firmware 1.0.
+TabletFX's existing project-authored Auto
+Swell (Dynamics ID 32) now has an optional External Right detector route, with
+Block Input still selected by default. Its synchronized stereo convention uses
+Left as mono program and Right as the swell detector, then duplicates the
+processed program to stereo. This project route is inspired only by the
+category-level Sidechain entry in the [Effects manual](https://manuals.line6.com/en/helix-stadium/live/effect-blocks),
+which offers it for Dynamics models except Feedbacker. The explanation concerns
+compressor/limiter/gate threshold response; it does not say how Stadium
+Autoswell uses the setting. The checked material does not publish a complete
+source selector, numeric ranges, hardware-bus mapping, or synchronization
+behavior. The project route adds no effect state, buffer, process allocation,
+or fixed latency, and does not claim Line 6 controls, DSP, settings, or sound
+parity. The checked [hardware v1.4.2 release notes](https://kb.line6.com/helix-stadium-1-4-release-notes)
+do not mention a Sidechain change. Focused verification and CPU measurements
+are recorded in `EFFECTS_MATRIX.md` and `LATENCY_AND_QUALITY.md`; physical
+playback and human listening remain open.
+
 ## XRecer XR1 FX Loop routing gap (2026-11-27)
 
 The live [XRecer FAQ](https://www.xrecer.com/pages/faq), checked 2026-11-27, documents two external effects loops with SEND 1/2 and RETURN 1/2. It says an FX Loop block can adjust send level, return level, and the dry/returned mix. The [XR1 product page](https://www.xrecer.com/products/xr1) still says “3 Mono/Stereo FX Loops,” so the count and exact loop variants conflict across the manufacturer's pages. The FAQ's physical I/O description and the product-page statement do not establish a third send/return pair. The linked manual portal did not expose readable manual content in this audit.
