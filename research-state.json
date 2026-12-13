@@ -4,77 +4,126 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "de6b0a5c60f8bf49eb1c0b4064fc0e494c9f050d",
+  "previous_checkpoint_commit": "42c15193f22972ca19d9f0c0d69dd40b714b8663",
   "latest_audit": {
-    "name": "XRecer XR1 V1.1.0 Effects List refresh and control-scope audit",
+    "name": "Line 6 Helix Stadium XL Auto Swell detector route — project-authored External Right key",
     "date": "2026-12-13",
-    "device": "XRecer XR1 User Manual V1.1.0 dated November 2026; current web pages checked 2026-12-13; installed firmware unknown.",
-    "feature": "Refresh the current categorized XR1 model-name inventory and audit the available per-model control evidence; no DSP/model implementation.",
-    "category": "Source audit",
-    "documented_controls": "Effects List supplies names and reference products only. Generic Signal Chain pages define parameter roles without model mapping. The Looper page enumerates Looper controls; neither it nor the FAQ specifies whether those controls apply to Simple Looper.",
-    "status": "The exact-model XR1 Effects List inventory is refreshed from live V1.1.0 manual content. It supplies names/references only, not model-level parameters or algorithms; no additional XR1 effect is responsibly implementable from this source-only audit. Simple Looper applicability, installed firmware, and FAQ/list count reconciliation remain unknown.",
+    "device": "Line 6 Helix Stadium XL category-level Dynamics Sidechain comparison; the listed Stadium Autoswell model is not being claimed as an implementation target or parity reference; installed firmware is unknown.",
+    "feature": "Optional project-authored synchronized External Right detector route on existing Auto Swell at Dynamics picker ID 32. Block Input remains default; effect membership and active-model count are unchanged.",
+    "category": "Dynamics",
+    "picker_index": 32,
+    "documented_controls": "The current Stadium Effects manual selector lists v1.4 Rev D / v1.3 Rev B / v1.2. Its common parameter description says Sidechain is offered for Dynamics except Feedbacker and defaults Off to block input, with Instrument, Mic, Return, USB, and S/PDIF examples. Its explanation specifically discusses compressor/limiter/gate Threshold response and gives no Autoswell-specific parameter table. The model catalogue lists Mono/Stereo Autoswell first appearing in firmware 1.0. Hardware v1.4.2 notes dated 2026-10-27 have no Sidechain-specific entry. These sources do not establish how the Stadium Autoswell model consumes Sidechain, its full source selector, ranges, or independent-bus synchronization; installed firmware is unknown.",
+    "project_controls": "The existing project-authored Auto Swell retains Block Input as its default, threshold −36 dB, attack/release 250 ms, hysteresis 6 dB, S-taper, and 100% volume. Optional External Right uses one synchronized stereo stream: Left is mono program, Right is the swell detector, and processed program is duplicated to stereo. It replaces only the onset detector source; it adds no effect-owned state, audio buffer, process allocation, or fixed latency. This is a project routing convention, not a claim of Stadium model identity, hardware-bus wiring, controls, DSP, settings, or sound parity.",
     "verification": {
-      "source_scope": "On 2026-12-13, checked the V1.1.0 manual revision page and current Effects List, Signal Chain, Looper, and official FAQ. The inventory has 182 named effect rows through Volume plus one IR Loader and nine FX Loop rows. The FAQ says 111 effect-model entries, four IR Loader entries, and nine FX Loop entries, without defining count method/version or reconciling the live list. The generic Signal Chain definitions do not provide per-model controls. The Looper chapter enumerates Looper controls but does not identify their Simple Looper applicability.",
-      "implementation": "No DSP, picker, or active model membership changed; no named model behavior was inferred from a reference product.",
-      "documentation": "brand/XRECER.md, FLAGSHIP_EFFECT_COMPARISON.md, IMPLEMENTATION_CHECKLIST.md, and research-state.json refresh the exact current names and preserve model-control, Simple Looper, firmware, and count-method qualifications."
+      "native": "`make -s test-auto-swell` passes the CMake-registered native Auto Swell tests, including external-key response, unchanged Block Input behavior, malformed-layout/state protection, stereo linking, finite recovery, and zero process allocations.",
+      "browser": "`make -s web-test-auto-swell-sidechain` passes HeadlessChrome 151 with 48,000 frames from the local prerecorded Guitar-TECHS stereo DI through the categorized Dynamics picker and normal Play/capture path. Below-threshold Block Input RMS is 0; External Right output RMS is 0.0001351249 from program RMS 0.0004702685; output L/R difference RMS is 0. The active effect is 1,100 B, the whole chain is 94,893,148 B, callback allocations are 0, and the route adds 0 fixed frames. The test verifies the mono UI disable/fallback and keeps the default at Block Input.",
+      "windows": "`make -s test-windows-auto-swell-sidechain` passes the portable WASAPI parser/runtime regression for defaults, stereo-only External Right routing, shared Auto Swell DSP, mono rejection, and zero callback allocations.",
+      "windows_cross_build": "`make -s windows-cross-build` passes all 117 MinGW targets, including the Windows live host and portable WASAPI processor.",
+      "full_suite": "`make -s test` passes 182/182 CTests, 13 audio-fixture safety tests, 6 effect-descriptor tests, Chrome startup, and documentation validation.",
+      "performance": "AMD Ryzen 9 5950X Linux Release, 48 kHz stereo/128 frames (2.666667 ms deadline), 3,000 warm-up and 20,000 measured callbacks. Block Input p50/p95/p99/p99.9/max is 0.05288/0.05513/0.05625/0.27938/0.36713% of one callback deadline. External Right, including fixed-scratch R-key extraction and L-program duplication, is 0.05363/0.05588/0.05700/0.29550/0.64613%. Both had zero deadline misses and process allocations. The +0.00075 percentage-point p95 difference is scheduling-sensitive and is not a device or stable marginal-cost estimate.",
+      "memory_latency": "Auto Swell state is 1,104 B native / 1,100 B active WASM. The project route adds 0 effect state, audio buffers, callback allocations, or fixed frames. Browser routing reuses the existing 32,768 B shared detector scratch inside the 94,893,148 B whole-chain allocation; Windows reuses its existing 512 B detector scratch. These host values are not incremental device DSP or memory guarantees.",
+      "documentation": "`brand/LINE6.md`, `FLAGSHIP_EFFECT_COMPARISON.md`, `EFFECTS_MATRIX.md`, `LATENCY_AND_QUALITY.md`, and `IMPLEMENTATION_CHECKLIST.md` record model-list inclusion, common Sidechain evidence, the Autoswell-specific ambiguity, project-only behavior, measurements, and manual limits. `make -s test-docs` verifies 330 source requirements / 353 tracked rows; `make -s research-verify` and `git diff --check` pass."
     },
     "remaining": [
-      "No model-specific controls, defaults, ranges, topology, DSP, or latency were located for the remaining Effects List names; await exact documentation or device UI evidence.",
-      "Simple Looper control applicability, installed firmware, and FAQ-versus-Effects-List count reconciliation remain unknown.",
-      "Human listening, owned-device comparison, physical Windows playback, and sustained Android/Linux/Windows target-device timing remain manual."
+      "Line 6 does not explain whether Autoswell uses the shared Sidechain parameter as a retrigger input, publish its model-specific control table or complete source selector, or document source synchronization. The project route must not be treated as proof of Stadium behavior.",
+      "The full Stadium hardware bus mapping, installed firmware, physical Windows playback, human listening, and sustained Android/Linux/Windows target-device timing remain unknown or manual.",
+      "Other exact-source Stadium synth, reverb, looper, and block-behavior gaps remain queued; no controls should be inferred from the model list alone."
     ],
-    "qualification": "The refreshed list records names and reference products, not proof of feature implementations or model parity. Do not infer algorithm, parameter range/default, circuit, topology, polyphony, latency, DSP, firmware, or sound behavior from a name or reference. Treat the FAQ/list count discrepancy and Simple Looper control scope as unknown.",
     "official_sources": [
       {
-        "title": "XRecer XR1 User Manual V1.1.0 — Effects List",
-        "url": "https://wiki.xrecer.com/docs/effect-list/index.html",
-        "revision": "V1.1.0 dated November 2026; live page checked 2026-12-13. Lists model names and reference products only; no per-model numeric parameter table, topology, DSP, latency, or installed firmware evidence."
+        "title": "Helix Stadium Effects manual",
+        "url": "https://manuals.line6.com/en/helix-stadium/live/effect-blocks",
+        "revision": "Live selector shows v1.4 Rev D / v1.3 Rev B / v1.2; checked 2026-12-13. Common Sidechain entry excludes Feedbacker and describes compressor/limiter/gate Threshold response; no Autoswell-specific table is provided."
       },
       {
-        "title": "XRecer XR1 User Manual V1.1.0 — Signal Chain",
-        "url": "https://wiki.xrecer.com/docs/fx-chain/index.html",
-        "revision": "V1.1.0 dated November 2026; checked 2026-12-13. Defines generic parameter roles, not mappings/ranges/defaults for each named algorithm."
+        "title": "Helix Stadium model list",
+        "url": "https://line6.com/helix-stadium-models/",
+        "revision": "Live catalogue checked 2026-12-13: Autoswell is Mono/Stereo, Line 6 Original, first appearance firmware 1.0."
       },
       {
-        "title": "XRecer XR1 User Manual V1.1.0 — Looper",
-        "url": "https://wiki.xrecer.com/docs/looper/index.html",
-        "revision": "V1.1.0 dated November 2026; checked 2026-12-13. Lists Looper controls but does not map them to Simple Looper."
-      },
-      {
-        "title": "XRecer XR1 official FAQ",
-        "url": "https://www.xrecer.com/pages/faq",
-        "revision": "Checked 2026-12-13. Says one Looper or Simple Looper block per preset and publishes aggregate model counts without a count-method reconciliation."
-      },
-      {
-        "title": "XRecer XR1 User Manual — revision",
-        "url": "https://wiki.xrecer.com/docs/intro/index.html",
-        "revision": "V1.1.0 dated November 2026; checked 2026-12-13. Manual revision only, not installed device firmware."
+        "title": "Helix Stadium 1.4 release notes",
+        "url": "https://kb.line6.com/helix-stadium-1-4-release-notes",
+        "revision": "Hardware v1.4.2 dated 2026-10-27; no Sidechain-specific entry. Installed device firmware is unknown."
       }
     ],
     "official_source": {
       "urls": [
-        "https://wiki.xrecer.com/docs/effect-list/index.html",
-        "https://wiki.xrecer.com/docs/fx-chain/index.html",
-        "https://wiki.xrecer.com/docs/looper/index.html",
-        "https://www.xrecer.com/pages/faq",
-        "https://wiki.xrecer.com/docs/intro/index.html"
+        "https://manuals.line6.com/en/helix-stadium/live/effect-blocks",
+        "https://line6.com/helix-stadium-models/",
+        "https://kb.line6.com/helix-stadium-1-4-release-notes"
       ]
     },
     "source_urls": [
-      "https://wiki.xrecer.com/docs/effect-list/index.html",
-      "https://wiki.xrecer.com/docs/fx-chain/index.html",
-      "https://wiki.xrecer.com/docs/looper/index.html",
-      "https://www.xrecer.com/pages/faq",
-      "https://wiki.xrecer.com/docs/intro/index.html"
-    ]
+      "https://manuals.line6.com/en/helix-stadium/live/effect-blocks",
+      "https://line6.com/helix-stadium-models/",
+      "https://kb.line6.com/helix-stadium-1-4-release-notes"
+    ],
+    "qualification": "Line 6 documents a category-level Dynamics Sidechain choice and lists Autoswell as a Dynamics model, but the explanatory text is specific to compressor/limiter/gate thresholds and does not establish Autoswell behavior. The TabletFX route is therefore project-authored only, preserves Block Input by default, and does not claim Line 6 hardware routing or algorithm/control/DSP/settings/sound parity.",
+    "status": "Implementation and documentation commit 42c15193f22972ca19d9f0c0d69dd40b714b8663 is verified on upstream main. The full `make -s test` suite passes 182/182 CTests, 13 audio-fixture safety checks, 6 descriptor checks, Chrome startup, and documentation validation. Focused local-Guitar-TECHS browser/WASM Play/capture, Windows processor tests, the 117-target MinGW build, isolated CPU benchmark, research validation, and whitespace checks pass. Physical playback and listening remain manual."
   },
   "continuation_cursor": {
     "task": "Flagship effects implementation and capability audit",
     "next_device": "Line 6 Helix Stadium XL",
-    "next_feature": "Continue the independent flagship audit at the remaining exact-source Stadium Sidechain, synth, reverb, looper, and block behavior gaps already recorded in research-state.json. Choose the next control with a readable model-level source and no existing project coverage. XR1's current Effects List names are refreshed, but no additional per-model control is documented; return only if XRecer publishes model-level settings or device UI evidence.",
-    "qualification": "XR1 V1.1.0 Effects List and generic Signal Chain pages were rechecked 2026-12-13: model names/reference products only, no per-model controls. The FAQ's 111 effect/four IR loader counts do not reconcile with 182 listed effect rows/one IR Loader; count method is unknown. Simple Looper controls and installed firmware are unknown. Preserve separate expression-volume, footswitch-display, general research, and manual-check queues."
+    "next_feature": "Continue the exact-source Line 6 Helix Stadium XL audit at the remaining synth, reverb, looper, and block-behavior gaps. Recheck the live manuals and model list before selecting another control. The current Effects manual only supplies common parameters for many models; do not infer model-specific controls or synth behavior from category names. Preserve the XR1 source follow-up and independent Fractal, expression-volume, footswitch-display, and general research cursors.",
+    "qualification": "Auto Swell ID 32 External Right is implemented as a project-authored detector route. The common Stadium Sidechain text and Autoswell model-list row do not establish that model's sidechain behavior. Continue source verification for the remaining exact-model gaps; preserve capability_audit_cursor, next_research, XR1 follow-up, and all manual/device checks."
   },
   "completed_checkpoints": [
+    {
+      "name": "Line 6 Helix Stadium XL Auto Swell detector route — project-authored External Right key",
+      "date": "2026-12-13",
+      "device": "Line 6 Helix Stadium XL category-level Dynamics Sidechain comparison; the listed Stadium Autoswell model is not being claimed as an implementation target or parity reference; installed firmware is unknown.",
+      "feature": "Optional project-authored synchronized External Right detector route on existing Auto Swell at Dynamics picker ID 32. Block Input remains default; effect membership and active-model count are unchanged.",
+      "category": "Dynamics",
+      "picker_index": 32,
+      "documented_controls": "The current Stadium Effects manual selector lists v1.4 Rev D / v1.3 Rev B / v1.2. Its common parameter description says Sidechain is offered for Dynamics except Feedbacker and defaults Off to block input, with Instrument, Mic, Return, USB, and S/PDIF examples. Its explanation specifically discusses compressor/limiter/gate Threshold response and gives no Autoswell-specific parameter table. The model catalogue lists Mono/Stereo Autoswell first appearing in firmware 1.0. Hardware v1.4.2 notes dated 2026-10-27 have no Sidechain-specific entry. These sources do not establish how the Stadium Autoswell model consumes Sidechain, its full source selector, ranges, or independent-bus synchronization; installed firmware is unknown.",
+      "project_controls": "The existing project-authored Auto Swell retains Block Input as its default, threshold −36 dB, attack/release 250 ms, hysteresis 6 dB, S-taper, and 100% volume. Optional External Right uses one synchronized stereo stream: Left is mono program, Right is the swell detector, and processed program is duplicated to stereo. It replaces only the onset detector source; it adds no effect-owned state, audio buffer, process allocation, or fixed latency. This is a project routing convention, not a claim of Stadium model identity, hardware-bus wiring, controls, DSP, settings, or sound parity.",
+      "verification": {
+        "native": "`make -s test-auto-swell` passes the CMake-registered native Auto Swell tests, including external-key response, unchanged Block Input behavior, malformed-layout/state protection, stereo linking, finite recovery, and zero process allocations.",
+        "browser": "`make -s web-test-auto-swell-sidechain` passes HeadlessChrome 151 with 48,000 frames from the local prerecorded Guitar-TECHS stereo DI through the categorized Dynamics picker and normal Play/capture path. Below-threshold Block Input RMS is 0; External Right output RMS is 0.0001351249 from program RMS 0.0004702685; output L/R difference RMS is 0. The active effect is 1,100 B, the whole chain is 94,893,148 B, callback allocations are 0, and the route adds 0 fixed frames. The test verifies the mono UI disable/fallback and keeps the default at Block Input.",
+        "windows": "`make -s test-windows-auto-swell-sidechain` passes the portable WASAPI parser/runtime regression for defaults, stereo-only External Right routing, shared Auto Swell DSP, mono rejection, and zero callback allocations.",
+        "windows_cross_build": "`make -s windows-cross-build` passes all 117 MinGW targets, including the Windows live host and portable WASAPI processor.",
+        "full_suite": "`make -s test` passes 182/182 CTests, 13 audio-fixture safety tests, 6 effect-descriptor tests, Chrome startup, and documentation validation.",
+        "performance": "AMD Ryzen 9 5950X Linux Release, 48 kHz stereo/128 frames (2.666667 ms deadline), 3,000 warm-up and 20,000 measured callbacks. Block Input p50/p95/p99/p99.9/max is 0.05288/0.05513/0.05625/0.27938/0.36713% of one callback deadline. External Right, including fixed-scratch R-key extraction and L-program duplication, is 0.05363/0.05588/0.05700/0.29550/0.64613%. Both had zero deadline misses and process allocations. The +0.00075 percentage-point p95 difference is scheduling-sensitive and is not a device or stable marginal-cost estimate.",
+        "memory_latency": "Auto Swell state is 1,104 B native / 1,100 B active WASM. The project route adds 0 effect state, audio buffers, callback allocations, or fixed frames. Browser routing reuses the existing 32,768 B shared detector scratch inside the 94,893,148 B whole-chain allocation; Windows reuses its existing 512 B detector scratch. These host values are not incremental device DSP or memory guarantees.",
+        "documentation": "`brand/LINE6.md`, `FLAGSHIP_EFFECT_COMPARISON.md`, `EFFECTS_MATRIX.md`, `LATENCY_AND_QUALITY.md`, and `IMPLEMENTATION_CHECKLIST.md` record model-list inclusion, common Sidechain evidence, the Autoswell-specific ambiguity, project-only behavior, measurements, and manual limits. `make -s test-docs` verifies 330 source requirements / 353 tracked rows; `make -s research-verify` and `git diff --check` pass."
+      },
+      "remaining": [
+        "Line 6 does not explain whether Autoswell uses the shared Sidechain parameter as a retrigger input, publish its model-specific control table or complete source selector, or document source synchronization. The project route must not be treated as proof of Stadium behavior.",
+        "The full Stadium hardware bus mapping, installed firmware, physical Windows playback, human listening, and sustained Android/Linux/Windows target-device timing remain unknown or manual.",
+        "Other exact-source Stadium synth, reverb, looper, and block-behavior gaps remain queued; no controls should be inferred from the model list alone."
+      ],
+      "official_sources": [
+        {
+          "title": "Helix Stadium Effects manual",
+          "url": "https://manuals.line6.com/en/helix-stadium/live/effect-blocks",
+          "revision": "Live selector shows v1.4 Rev D / v1.3 Rev B / v1.2; checked 2026-12-13. Common Sidechain entry excludes Feedbacker and describes compressor/limiter/gate Threshold response; no Autoswell-specific table is provided."
+        },
+        {
+          "title": "Helix Stadium model list",
+          "url": "https://line6.com/helix-stadium-models/",
+          "revision": "Live catalogue checked 2026-12-13: Autoswell is Mono/Stereo, Line 6 Original, first appearance firmware 1.0."
+        },
+        {
+          "title": "Helix Stadium 1.4 release notes",
+          "url": "https://kb.line6.com/helix-stadium-1-4-release-notes",
+          "revision": "Hardware v1.4.2 dated 2026-10-27; no Sidechain-specific entry. Installed device firmware is unknown."
+        }
+      ],
+      "official_source": {
+        "urls": [
+          "https://manuals.line6.com/en/helix-stadium/live/effect-blocks",
+          "https://line6.com/helix-stadium-models/",
+          "https://kb.line6.com/helix-stadium-1-4-release-notes"
+        ]
+      },
+      "source_urls": [
+        "https://manuals.line6.com/en/helix-stadium/live/effect-blocks",
+        "https://line6.com/helix-stadium-models/",
+        "https://kb.line6.com/helix-stadium-1-4-release-notes"
+      ],
+      "qualification": "Line 6 documents a category-level Dynamics Sidechain choice and lists Autoswell as a Dynamics model, but the explanatory text is specific to compressor/limiter/gate thresholds and does not establish Autoswell behavior. The TabletFX route is therefore project-authored only, preserves Block Input by default, and does not claim Line 6 hardware routing or algorithm/control/DSP/settings/sound parity.",
+      "status": "Implementation and documentation commit 42c15193f22972ca19d9f0c0d69dd40b714b8663 is verified on upstream main. The full `make -s test` suite passes 182/182 CTests, 13 audio-fixture safety checks, 6 descriptor checks, Chrome startup, and documentation validation. Focused local-Guitar-TECHS browser/WASM Play/capture, Windows processor tests, the 117-target MinGW build, isolated CPU benchmark, research validation, and whitespace checks pass. Physical playback and listening remain manual."
+    },
     {
       "name": "Fractal FM9-family Multiband Compressor per-band External Right detector — project-authored",
       "date": "2026-12-12",
@@ -7890,18 +7939,17 @@
     }
   ],
   "previous_checkpoint": {
-    "name": "XRecer XR1 Phrase Looper Double while stopped — project-authored bounded staging",
-    "date": "2026-12-13",
-    "category": "Loop & performance",
-    "picker_index": 60,
-    "display_number": 61,
-    "status": "Implementation commit 0fe5cb66b6565fdb7568d2a615e45ec0197249cb is published and verified on upstream origin/main. Native looper tests, the isolated portable WASAPI stopped-Double regression, HeadlessChrome 151 Guitar-TECHS DI Play/capture, MinGW cross-build, and stopped-Double benchmark pass. Source-qualified documentation, research ledger, JSON, and whitespace checks pass. Human listening and physical/device checks remain open."
-  },
-  "current_checkpoint": {
     "name": "XRecer XR1 V1.1.0 Effects List refresh and control-scope audit",
     "date": "2026-12-13",
     "category": "Source audit",
     "status": "The exact-model XR1 Effects List inventory is refreshed from live V1.1.0 manual content. It supplies names/references only, not model-level parameters or algorithms; no additional XR1 effect is responsibly implementable from this source-only audit. Simple Looper applicability, installed firmware, and FAQ/list count reconciliation remain unknown."
+  },
+  "current_checkpoint": {
+    "name": "Line 6 Helix Stadium XL Auto Swell detector route — project-authored External Right key",
+    "date": "2026-12-13",
+    "category": "Dynamics",
+    "picker_index": 32,
+    "status": "Implementation and documentation commit 42c15193f22972ca19d9f0c0d69dd40b714b8663 is verified on upstream main. The full `make -s test` suite passes 182/182 CTests, 13 audio-fixture safety checks, 6 descriptor checks, Chrome startup, and documentation validation. Focused local-Guitar-TECHS browser/WASM Play/capture, Windows processor tests, the 117-target MinGW build, isolated CPU benchmark, research validation, and whitespace checks pass. Physical playback and listening remain manual."
   },
   "next_research": [
     {
@@ -8194,6 +8242,62 @@
     }
   ],
   "active_goal_checkpoints": [
+    {
+      "name": "Line 6 Helix Stadium XL Auto Swell detector route — project-authored External Right key",
+      "date": "2026-12-13",
+      "device": "Line 6 Helix Stadium XL category-level Dynamics Sidechain comparison; the listed Stadium Autoswell model is not being claimed as an implementation target or parity reference; installed firmware is unknown.",
+      "feature": "Optional project-authored synchronized External Right detector route on existing Auto Swell at Dynamics picker ID 32. Block Input remains default; effect membership and active-model count are unchanged.",
+      "category": "Dynamics",
+      "picker_index": 32,
+      "documented_controls": "The current Stadium Effects manual selector lists v1.4 Rev D / v1.3 Rev B / v1.2. Its common parameter description says Sidechain is offered for Dynamics except Feedbacker and defaults Off to block input, with Instrument, Mic, Return, USB, and S/PDIF examples. Its explanation specifically discusses compressor/limiter/gate Threshold response and gives no Autoswell-specific parameter table. The model catalogue lists Mono/Stereo Autoswell first appearing in firmware 1.0. Hardware v1.4.2 notes dated 2026-10-27 have no Sidechain-specific entry. These sources do not establish how the Stadium Autoswell model consumes Sidechain, its full source selector, ranges, or independent-bus synchronization; installed firmware is unknown.",
+      "project_controls": "The existing project-authored Auto Swell retains Block Input as its default, threshold −36 dB, attack/release 250 ms, hysteresis 6 dB, S-taper, and 100% volume. Optional External Right uses one synchronized stereo stream: Left is mono program, Right is the swell detector, and processed program is duplicated to stereo. It replaces only the onset detector source; it adds no effect-owned state, audio buffer, process allocation, or fixed latency. This is a project routing convention, not a claim of Stadium model identity, hardware-bus wiring, controls, DSP, settings, or sound parity.",
+      "verification": {
+        "native": "`make -s test-auto-swell` passes the CMake-registered native Auto Swell tests, including external-key response, unchanged Block Input behavior, malformed-layout/state protection, stereo linking, finite recovery, and zero process allocations.",
+        "browser": "`make -s web-test-auto-swell-sidechain` passes HeadlessChrome 151 with 48,000 frames from the local prerecorded Guitar-TECHS stereo DI through the categorized Dynamics picker and normal Play/capture path. Below-threshold Block Input RMS is 0; External Right output RMS is 0.0001351249 from program RMS 0.0004702685; output L/R difference RMS is 0. The active effect is 1,100 B, the whole chain is 94,893,148 B, callback allocations are 0, and the route adds 0 fixed frames. The test verifies the mono UI disable/fallback and keeps the default at Block Input.",
+        "windows": "`make -s test-windows-auto-swell-sidechain` passes the portable WASAPI parser/runtime regression for defaults, stereo-only External Right routing, shared Auto Swell DSP, mono rejection, and zero callback allocations.",
+        "windows_cross_build": "`make -s windows-cross-build` passes all 117 MinGW targets, including the Windows live host and portable WASAPI processor.",
+        "full_suite": "`make -s test` passes 182/182 CTests, 13 audio-fixture safety tests, 6 effect-descriptor tests, Chrome startup, and documentation validation.",
+        "performance": "AMD Ryzen 9 5950X Linux Release, 48 kHz stereo/128 frames (2.666667 ms deadline), 3,000 warm-up and 20,000 measured callbacks. Block Input p50/p95/p99/p99.9/max is 0.05288/0.05513/0.05625/0.27938/0.36713% of one callback deadline. External Right, including fixed-scratch R-key extraction and L-program duplication, is 0.05363/0.05588/0.05700/0.29550/0.64613%. Both had zero deadline misses and process allocations. The +0.00075 percentage-point p95 difference is scheduling-sensitive and is not a device or stable marginal-cost estimate.",
+        "memory_latency": "Auto Swell state is 1,104 B native / 1,100 B active WASM. The project route adds 0 effect state, audio buffers, callback allocations, or fixed frames. Browser routing reuses the existing 32,768 B shared detector scratch inside the 94,893,148 B whole-chain allocation; Windows reuses its existing 512 B detector scratch. These host values are not incremental device DSP or memory guarantees.",
+        "documentation": "`brand/LINE6.md`, `FLAGSHIP_EFFECT_COMPARISON.md`, `EFFECTS_MATRIX.md`, `LATENCY_AND_QUALITY.md`, and `IMPLEMENTATION_CHECKLIST.md` record model-list inclusion, common Sidechain evidence, the Autoswell-specific ambiguity, project-only behavior, measurements, and manual limits. `make -s test-docs` verifies 330 source requirements / 353 tracked rows; `make -s research-verify` and `git diff --check` pass."
+      },
+      "remaining": [
+        "Line 6 does not explain whether Autoswell uses the shared Sidechain parameter as a retrigger input, publish its model-specific control table or complete source selector, or document source synchronization. The project route must not be treated as proof of Stadium behavior.",
+        "The full Stadium hardware bus mapping, installed firmware, physical Windows playback, human listening, and sustained Android/Linux/Windows target-device timing remain unknown or manual.",
+        "Other exact-source Stadium synth, reverb, looper, and block-behavior gaps remain queued; no controls should be inferred from the model list alone."
+      ],
+      "official_sources": [
+        {
+          "title": "Helix Stadium Effects manual",
+          "url": "https://manuals.line6.com/en/helix-stadium/live/effect-blocks",
+          "revision": "Live selector shows v1.4 Rev D / v1.3 Rev B / v1.2; checked 2026-12-13. Common Sidechain entry excludes Feedbacker and describes compressor/limiter/gate Threshold response; no Autoswell-specific table is provided."
+        },
+        {
+          "title": "Helix Stadium model list",
+          "url": "https://line6.com/helix-stadium-models/",
+          "revision": "Live catalogue checked 2026-12-13: Autoswell is Mono/Stereo, Line 6 Original, first appearance firmware 1.0."
+        },
+        {
+          "title": "Helix Stadium 1.4 release notes",
+          "url": "https://kb.line6.com/helix-stadium-1-4-release-notes",
+          "revision": "Hardware v1.4.2 dated 2026-10-27; no Sidechain-specific entry. Installed device firmware is unknown."
+        }
+      ],
+      "official_source": {
+        "urls": [
+          "https://manuals.line6.com/en/helix-stadium/live/effect-blocks",
+          "https://line6.com/helix-stadium-models/",
+          "https://kb.line6.com/helix-stadium-1-4-release-notes"
+        ]
+      },
+      "source_urls": [
+        "https://manuals.line6.com/en/helix-stadium/live/effect-blocks",
+        "https://line6.com/helix-stadium-models/",
+        "https://kb.line6.com/helix-stadium-1-4-release-notes"
+      ],
+      "qualification": "Line 6 documents a category-level Dynamics Sidechain choice and lists Autoswell as a Dynamics model, but the explanatory text is specific to compressor/limiter/gate thresholds and does not establish Autoswell behavior. The TabletFX route is therefore project-authored only, preserves Block Input by default, and does not claim Line 6 hardware routing or algorithm/control/DSP/settings/sound parity.",
+      "status": "Implementation and documentation commit 42c15193f22972ca19d9f0c0d69dd40b714b8663 is verified on upstream main. The full `make -s test` suite passes 182/182 CTests, 13 audio-fixture safety checks, 6 descriptor checks, Chrome startup, and documentation validation. Focused local-Guitar-TECHS browser/WASM Play/capture, Windows processor tests, the 117-target MinGW build, isolated CPU benchmark, research validation, and whitespace checks pass. Physical playback and listening remain manual."
+    },
     {
       "name": "Fractal FM9-family Multiband Compressor per-band External Right detector — project-authored",
       "date": "2026-12-12",
