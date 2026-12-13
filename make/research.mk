@@ -800,3 +800,14 @@ apply-prime-convolution-platform-docs:
 
 verify-prime-convolution-platform-docs:
 	$(PYTHON) scripts/update_prime_convolution_platform_docs.py verify
+
+# Shared browser Project Tap Tempo checkpoint for Standard and Studio Pan Delay.
+.PHONY: plan-project-tap-tempo-checkpoint apply-project-tap-tempo-checkpoint verify-project-tap-tempo-checkpoint
+plan-project-tap-tempo-checkpoint:
+	$(PYTHON) scripts/record_project_tap_tempo_checkpoint.py plan
+
+apply-project-tap-tempo-checkpoint:
+	$(PYTHON) scripts/record_project_tap_tempo_checkpoint.py apply
+
+verify-project-tap-tempo-checkpoint:
+	$(PYTHON) scripts/record_project_tap_tempo_checkpoint.py verify

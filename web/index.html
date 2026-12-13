@@ -59,6 +59,15 @@
       <div class="signal-control-toggles" aria-label="Signal controls">
         <label><input id="global-bypass" type="checkbox"> Global bypass</label>
         <label><input id="input-mute" type="checkbox"> Input mute</label>
+        <div class="project-tempo-control" aria-label="Shared Project Tap Tempo">
+          <label for="project-tempo-bpm">
+            <span>Project Tempo · Standard + Studio Pan</span>
+            <output id="project-tempo-bpm-value" for="project-tempo-bpm">120 BPM</output>
+            <input id="project-tempo-bpm" type="range" min="20" max="300" step="1" value="120">
+          </label>
+          <button class="button" id="project-tempo-tap" type="button" aria-describedby="project-tempo-status">Tap Tempo</button>
+          <output id="project-tempo-status" aria-live="polite">Updates both BPM values; each delay keeps its own sync switch and division.</output>
+        </div>
         <button class="button" id="modulation-tap" type="button"
           aria-label="Tap to reset Tremolo and Rotary modulation phase"
           title="Resets the project Tremolo and Rotary LFO phase; does not set tempo" disabled>TAP · reset modulation</button>

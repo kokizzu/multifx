@@ -128,7 +128,7 @@ Fender's official [firmware history](https://support.fender.com/hc/en-us/article
 
 The checked source does not describe the tap estimator, supported tap interval/BPM range, tempo default, delay-model eligibility, transition algorithm, echo-history behavior, DSP, or latency. “Seamless” is Fender's feature label; it is not evidence for TabletFX's transition design.
 
-TabletFX adds a project-authored Tap Tempo button for the existing standard Delay at ID 21 only. Its browser/WASM control uses monotonic tap timestamps, a rolling median of up to four intervals, and a project range of 20–300 BPM; the first tap starts measurement and an interval outside 200–3,000 ms clears the current estimate. A valid estimate selects the existing Tempo Sync mode. Retargeting reuses Delay's 10 ms delay-head transition and ring, preserving echoes already in flight. No all-delays global assignment or named Tone Master Pro delay-model coverage is claimed. On Windows, the browser UI uses WebAudio/WASM and the WASAPI host accepts T-key taps when standard Delay is selected. The native estimator has fixed storage, and the audio callback consumes tempo requests without allocation or locks. Memory, callback load, platform checks, and remaining manual work are recorded in `LATENCY_AND_QUALITY.md`.
+TabletFX now has a session-level Project Tempo control in the browser/WASM app. It accepts project-authored 20–300 BPM values, estimates tapped tempo from the rolling median of up to four 200–3,000 ms intervals, and updates BPM on existing standard Delay ID 21 and Studio Pan Delay ID 123. The shared control does not enable or disable either block's tempo-sync switch or change its note division. The two block-local Tap Tempo buttons also update the shared BPM; each retains its existing local behavior of engaging the tapped block's sync mode. Standard Delay retargeting reuses its 10 ms delay-head transition and ring, preserving echoes already in flight. The shared value is browser-session state, not saved per preset; the application has no general preset save/load path. Other tempo-synced effects are not linked, and no all-delays global assignment or named Tone Master Pro model coverage is claimed. On Windows, the WASAPI host accepts T-key taps for the selected Standard or Studio Pan Delay, one effect at a time; this is not a simultaneous full-chain Project Tempo controller. The existing callback consumes tempo requests without allocation or locks. Memory, callback load, platform checks, and remaining manual work are recorded in `LATENCY_AND_QUALITY.md`.
 
 ### Studio Delay Tap Tempo UI (2026-12-13)
 
@@ -147,15 +147,20 @@ lists v1.8.87 (2026-11-23), whose notes do not name another Studio Delay
 change. This global preference does not identify eligible delay models or
 explain their tap algorithms; installed Tone Master Pro firmware is unknown.
 
-TabletFX adds a project-authored `Tap Tempo` button to the existing Studio Pan
+TabletFX retains a block-local `Tap Tempo` button on the existing Studio Pan
 Delay at Delay picker ID 123. It estimates a rolling median of up to four
 intervals, accepts 200–3,000 ms (20–300 BPM), clears the estimate on an invalid
-interval, and selects the existing tempo-sync mode. The Windows WASAPI live
-host accepts T-key taps when `studio-pan-delay` is selected; the callback
-consumes a bounded atomic tempo request and adds no mutex, allocation, delay
-ring, effect state, or fixed latency. This is project behavior, not Fender's
-`Seamless` transition or a claim that every Fender delay supports it. Browser,
-Windows host, CPU, and memory checks are recorded in
+interval, and enables this block's existing tempo-sync mode. Its BPM also
+updates the browser session's shared Project Tempo value and Standard Delay;
+their sync switches and divisions remain independent. The separate shared
+Project Tempo tap changes both BPM values without changing either sync switch
+or division. This controller is session state, not saved per preset, and does
+not link other tempo-synced effects. The Windows WASAPI live host accepts
+T-key taps for the selected Standard or Studio Pan Delay, one effect at a
+time. Its callback consumes a bounded atomic tempo request and adds no mutex,
+allocation, delay ring, effect state, or fixed latency. This is project
+behavior, not Fender's `Seamless` transition or a claim that every Fender
+delay supports it. Browser, Windows host, CPU, and memory checks are recorded in
 `IMPLEMENTATION_CHECKLIST.md` and `LATENCY_AND_QUALITY.md`; listening and
 physical-device checks remain manual.
 

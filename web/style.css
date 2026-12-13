@@ -51,6 +51,12 @@ h2 { margin-bottom: 0; font-size: 1.12rem; letter-spacing: -0.02em; }
 .signal-control-toggles { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 14px; color: #c7d1dd; font-size: 0.8rem; }
 .signal-control-toggles label { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
 .signal-control-toggles input { width: 18px; height: 18px; accent-color: #6ad7bd; }
+.project-tempo-control { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; max-width: 100%; padding: 7px 10px; border: 1px solid #344354; border-radius: 9px; background: #111821; }
+.project-tempo-control label { display: grid; grid-template-columns: auto auto; align-items: center; gap: 2px 8px; color: #c7d1dd; font-size: 0.72rem; }
+.project-tempo-control label span { grid-column: 1 / -1; font-weight: 650; }
+.project-tempo-control output { color: #8fe2cb; text-align: right; font-variant-numeric: tabular-nums; }
+.project-tempo-control input { grid-column: 1 / -1; width: min(220px, 56vw); }
+.project-tempo-control > output { max-width: 330px; color: #aeb9c6; font-size: 0.68rem; line-height: 1.35; }
 .progress-track { height: 4px; margin-top: 16px; overflow: hidden; border-radius: 8px; background: #2b3542; }
 .progress-track span { display: block; width: 0; height: 100%; border-radius: inherit; background: #6ad7bd; transition: width 80ms linear; }
 .hint { margin: 12px 0 0; font-size: 0.75rem; line-height: 1.5; }

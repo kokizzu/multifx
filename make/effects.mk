@@ -6,6 +6,9 @@ web-test-studio-pan-delay: web-build
 .PHONY: web-test-delay-tap-tempo
 web-test-delay-tap-tempo: test-fractal-global-mix-delay web-build
 	$(PYTHON) scripts/web.py test-delay-tap-tempo
+.PHONY: web-test-project-tap-tempo
+web-test-project-tap-tempo: test-fractal-global-mix-delay web-build
+	$(PYTHON) scripts/web.py test-project-tap-tempo
 test-euclidean-delay:
 	$(PYTHON) scripts/run_cmake.py test --test-filter tabletfx_euclidean_delay_tests
 

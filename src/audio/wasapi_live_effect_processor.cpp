@@ -996,6 +996,17 @@ bool WasapiLiveEffectProcessor::set_studio_pan_delay_tap_tempo_bpm(
     return true;
 }
 
+bool WasapiLiveEffectProcessor::set_project_tap_tempo_bpm(
+    const float bpm) noexcept {
+    if (selected_effect_ == WasapiLiveEffectId::delay) {
+        return set_delay_tap_tempo_bpm(bpm);
+    }
+    if (selected_effect_ == WasapiLiveEffectId::studio_pan_delay) {
+        return set_studio_pan_delay_tap_tempo_bpm(bpm);
+    }
+    return false;
+}
+
 bool WasapiLiveEffectProcessor::set_prime_drum_machine_accent_pressed(
     const bool pressed) noexcept {
     if ((selected_effect_ != WasapiLiveEffectId::prime_drum_machine &&

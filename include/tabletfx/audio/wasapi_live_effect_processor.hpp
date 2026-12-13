@@ -244,6 +244,8 @@ public:
     [[nodiscard]] bool set_delay_tap_tempo_bpm(float bpm) noexcept;
     // Lock-free project tap-tempo request; enables tempo sync on the callback.
     [[nodiscard]] bool set_studio_pan_delay_tap_tempo_bpm(float bpm) noexcept;
+    // Shared T-key route for the selected Standard or Studio Pan Delay block.
+    [[nodiscard]] bool set_project_tap_tempo_bpm(float bpm) noexcept;
     // Configure before configure_runtime(); live callback mutation is rejected.
     [[nodiscard]] bool configure_global_output_eq(
         const XR1GlobalEQParameters& parameters) noexcept;

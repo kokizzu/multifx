@@ -5426,3 +5426,40 @@ save/load path, so stable backend/profile identity persistence remains open;
 adding a global browser preference would not satisfy per-preset storage. Manual
 listening, owned-hardware comparison, physical Windows playback, and sustained
 Android/Linux/Windows target-device measurements remain separate.
+
+## Shared Project Tap Tempo — Standard and Studio Pan Delay (2026-12-13)
+
+The browser/WASM UI has one session-level BPM slider and tap button for the
+existing Standard Delay ID 21 and Studio Pan Delay ID 123. The project range
+is 20–300 BPM (default 120); taps use a rolling median of up to four 200–3,000
+ms intervals. Invalid spacing starts a fresh estimate. Shared BPM updates do
+not toggle either delay's tempo-sync setting or alter its note division. The
+existing per-delay Tap Tempo buttons also update the shared BPM while retaining
+their local behavior. This state is not saved per preset, and other
+tempo-synchronized effects are not linked.
+
+`make -s web-test-project-tap-tempo` passes on HeadlessChrome 151 with the
+existing 48 kHz stereo local Guitar-TECHS DI. The test verifies the first tap,
+rolling median, exact 20/300 BPM boundaries, invalid-tap resets, per-delay sync
+and division preservation, and both local buttons' shared-BPM propagation. It
+then captures 47,040 stereo frames through both delays at 120 and 100 BPM; the
+output difference is RMS 0.00776198 and peak 0.02819535. Active browser memory
+is 6,144,648 B for Standard Delay at the current 16-second ring setting and
+768,400 B for Studio Pan Delay. The shared BPM change grows neither state
+(0 B delta each).
+
+No effect, audio-processing stage, buffer, or delay ring is added. The UI sends
+the new BPM through existing worklet parameter messages; no per-sample DSP or
+new callback code is added, so there is no incremental effect-DSP percentage
+to report. The browser's main-thread slider/tap event cost was not benchmarked.
+On Windows the existing T-key estimator now uses one shared processor dispatch
+for the selected Standard or Studio Pan Delay; the WASAPI host runs one effect
+at a time and does not fan out to a simultaneous chain. `make -s test-windows-host`
+passes 7/7 selected tests with zero callback allocations.
+Its existing full Studio Pan Delay callback benchmark measured
+0.1538/0.2666/0.4916% p95/p99/max of the 2.667 ms budget with 0/10,000
+deadline misses; that is whole-effect cost, not an isolated tempo-control
+increment. `make -s windows-cross-build` links the MinGW live host and tests.
+Physical Windows playback, listening, and Android/Linux/Windows target-device
+timing remain manual. These project controls do not establish Fender's
+Seamless Tap Tempo algorithm, eligibility, DSP, or sound.

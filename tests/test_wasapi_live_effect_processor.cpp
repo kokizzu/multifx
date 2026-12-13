@@ -1948,8 +1948,8 @@ bool test_standard_delay_live_tap_tempo() {
                     baseline.configure_runtime(runtime) &&
                     tapped.configure_runtime(runtime) &&
                     !tapped.set_delay_tap_tempo_bpm(19.0F) &&
-                    tapped.set_delay_tap_tempo_bpm(120.0F),
-                "prepare standard Delay and queue a valid tap tempo")) return false;
+                    tapped.set_project_tap_tempo_bpm(120.0F),
+                "prepare standard Delay and queue a shared Project Tempo")) return false;
 
     std::array<float, 256U> input{};
     std::array<float, 256U> baseline_output{};
@@ -5755,10 +5755,13 @@ bool test_studio_pan_delay_wasapi_path_and_performance() {
     if (!expect(tap_processor.configure_studio_pan_delay(tap_parameters) &&
                     tap_processor.configure_runtime(runtime) &&
                     !tap_wrong_effect.set_studio_pan_delay_tap_tempo_bpm(120.0F) &&
+                    !tap_wrong_effect.set_project_tap_tempo_bpm(120.0F) &&
                     !tap_processor.set_studio_pan_delay_tap_tempo_bpm(19.0F) &&
                     !tap_processor.set_studio_pan_delay_tap_tempo_bpm(301.0F) &&
-                    tap_processor.set_studio_pan_delay_tap_tempo_bpm(120.0F),
-                "queue bounded Studio Pan Delay tempo taps without blocking")) {
+                    !tap_processor.set_project_tap_tempo_bpm(19.0F) &&
+                    !tap_processor.set_project_tap_tempo_bpm(301.0F) &&
+                    tap_processor.set_project_tap_tempo_bpm(120.0F),
+                "queue bounded shared Studio Pan Delay Project Tempo without blocking")) {
         return false;
     }
     StudioPanDelayParameters tapped_reference_parameters = parameters;

@@ -6958,6 +6958,15 @@ const delayBpm = document.querySelector("#delay-tempo-bpm");
 const delayBpmValue = document.querySelector("#delay-tempo-bpm-value");
 const delayTapTempoButton = document.querySelector("#delay-tap-tempo");
 const delayTapTempoStatus = document.querySelector("#delay-tap-tempo-status");
+const projectTempoBpm = document.querySelector("#project-tempo-bpm");
+const projectTempoBpmValue = document.querySelector("#project-tempo-bpm-value");
+const projectTempoTapButton = document.querySelector("#project-tempo-tap");
+const projectTempoStatus = document.querySelector("#project-tempo-status");
+const projectTempoTapTimes = [];
+const PROJECT_TEMPO_MIN_INTERVAL_MS = 200;
+const PROJECT_TEMPO_MAX_INTERVAL_MS = 3000;
+const PROJECT_TEMPO_MAX_INTERVAL_COUNT = 4;
+let projectTempoClock = () => performance.now();
 let delayTapLastTimeMs = null;
 const delayTapIntervalsMs = [];
 let delayTapClock = () => performance.now();
@@ -15480,9 +15489,9 @@ function recordDelayTap(timestampMs) {
     ? (sortedIntervals[middleIndex - 1] + sortedIntervals[middleIndex]) / 2
     : sortedIntervals[middleIndex];
   const bpm = Math.round(60000 / medianIntervalMs);
-  delayBpm.value = String(bpm);
   delayMode.value = "tempo";
-  updateDelay();
+  delayPreset.value = "custom";
+  applyProjectTempoBpm(bpm, { source: "standard-tap" });
   delayTapTempoStatus.textContent = `${bpm} BPM · tap again to refine`;
   return bpm;
 }
@@ -16667,6 +16676,68 @@ function updateStudioPanDelay() {
   }
 }
 
+function applyProjectTempoBpm(value, { source = "manual" } = {}) {
+  const numericBpm = Number(value);
+  if (!Number.isFinite(numericBpm)) return null;
+  const bpm = Math.max(20, Math.min(300, Math.round(numericBpm)));
+  projectTempoBpm.value = String(bpm);
+  projectTempoBpmValue.value = `${bpm} BPM`;
+  delayBpm.value = String(bpm);
+  studioPanDelayTempoBpm.value = String(bpm);
+  if (source !== "project-tap") projectTempoTapTimes.length = 0;
+  updateDelay(true);
+  updateStudioPanDelay();
+  if (source === "project-tap") {
+    projectTempoStatus.value = `${bpm} BPM · sync switches and divisions unchanged`;
+  } else {
+    projectTempoStatus.value = `${bpm} BPM · shared across Standard and Studio Pan Delay`;
+  }
+  return bpm;
+}
+
+function recordProjectTempoTap(timestampMs) {
+  if (!Number.isFinite(timestampMs)) {
+    projectTempoTapTimes.length = 0;
+    projectTempoStatus.value = "Invalid tap · tap again to set 20–300 BPM";
+    return null;
+  }
+  const previousTapMs = projectTempoTapTimes.at(-1);
+  if (previousTapMs !== undefined) {
+    const intervalMs = timestampMs - previousTapMs;
+    if (!Number.isFinite(intervalMs) ||
+        intervalMs < PROJECT_TEMPO_MIN_INTERVAL_MS ||
+        intervalMs > PROJECT_TEMPO_MAX_INTERVAL_MS) {
+      projectTempoTapTimes.length = 0;
+      projectTempoTapTimes.push(timestampMs);
+      projectTempoStatus.value = intervalMs < PROJECT_TEMPO_MIN_INTERVAL_MS
+        ? "Too fast · tap within 20–300 BPM"
+        : "Tempo reset · tap within 20–300 BPM";
+      return null;
+    }
+  }
+  projectTempoTapTimes.push(timestampMs);
+  while (projectTempoTapTimes.length > PROJECT_TEMPO_MAX_INTERVAL_COUNT + 1) {
+    projectTempoTapTimes.shift();
+  }
+  if (projectTempoTapTimes.length < 2) {
+    projectTempoStatus.value = "Tap again · 20–300 BPM";
+    return null;
+  }
+  const intervals = [];
+  for (let index = 1; index < projectTempoTapTimes.length; index += 1) {
+    intervals.push(projectTempoTapTimes[index] - projectTempoTapTimes[index - 1]);
+  }
+  intervals.sort((left, right) => left - right);
+  const middle = Math.floor(intervals.length / 2);
+  const medianIntervalMs = intervals.length % 2 === 0
+    ? (intervals[middle - 1] + intervals[middle]) / 2
+    : intervals[middle];
+  const bpm = applyProjectTempoBpm(60000 / medianIntervalMs, {
+    source: "project-tap",
+  });
+  return bpm;
+}
+
 function recordStudioPanDelayTap(nowMs = performance.now()) {
   if (!Number.isFinite(nowMs)) return null;
   const previousTapMs = studioPanDelayTapTimes.at(-1);
@@ -16701,8 +16772,7 @@ function recordStudioPanDelayTap(nowMs = performance.now()) {
     : intervals[middle];
   const bpm = Math.max(20, Math.min(300, Math.round(60000 / medianIntervalMs)));
   studioPanDelayTempoSync.checked = true;
-  studioPanDelayTempoBpm.value = String(bpm);
-  updateStudioPanDelay();
+  applyProjectTempoBpm(bpm, { source: "studio-tap" });
   studioPanDelayTapStatus.value = `${bpm} BPM`;
   return bpm;
 }
@@ -17235,7 +17305,7 @@ for (const control of studioPanDelayControls) {
   control.addEventListener("input", updateStudioPanDelay);
   control.addEventListener("change", updateStudioPanDelay);
 }
-for (const control of [studioPanDelayTempoSync, studioPanDelayTempoBpm,
+for (const control of [studioPanDelayTempoSync,
   studioPanDelayTapDivision, studioPanDelaySpillover]) {
   control.addEventListener("input", updateStudioPanDelay);
   control.addEventListener("change", updateStudioPanDelay);
@@ -17546,12 +17616,19 @@ for (const controls of delayMultiTapInputs) {
     control.addEventListener("change", updateDelayMultiTap);
   }
 }
-for (const control of [delayMode, delayMs, delayBpm, delayDivision, delayFeedback, delayMix,
+for (const control of [delayMode, delayMs, delayDivision, delayFeedback, delayMix,
   delayRepeatFiltersEnabled, delayRepeatLowCut, delayRepeatHighCut,
   delayGlobalMixEnabled, delayGlobalMixOffset]) {
   control.addEventListener("input", () => updateDelay());
   control.addEventListener("change", () => updateDelay());
 }
+for (const control of [projectTempoBpm, delayBpm, studioPanDelayTempoBpm]) {
+  control.addEventListener("input", () => applyProjectTempoBpm(control.value));
+  control.addEventListener("change", () => applyProjectTempoBpm(control.value));
+}
+projectTempoTapButton.addEventListener("click", () => {
+  recordProjectTempoTap(projectTempoClock());
+});
 delayTapTempoButton.addEventListener("click", () => recordDelayTap(delayTapClock()));
 
 setInterval(() => {
@@ -39925,6 +40002,355 @@ async function runStandardDelayRangeBrowserSmokeTest(
   }
 }
 
+async function runProjectTapTempoBrowserSmokeTest(
+  reference, captureView, captureBuffer,
+) {
+  const standardEffectIndex = 21;
+  const studioEffectIndex = 123;
+  const previousEffectState = enabledEffects();
+  const previous = {
+    projectBpm: projectTempoBpm?.value,
+    projectBpmOutput: projectTempoBpmValue?.value,
+    projectStatus: projectTempoStatus?.value,
+    projectTapTimes: [...projectTempoTapTimes],
+    projectClock: projectTempoClock,
+    delayPreset: delayPreset.value,
+    delayMode: delayMode.value,
+    delayMs: delayMs.value,
+    delayBpm: delayBpm.value,
+    delayDivision: delayDivision.value,
+    delayFeedback: delayFeedback.value,
+    delayMix: delayMix.value,
+    delayRepeatFiltersEnabled: delayRepeatFiltersEnabled.checked,
+    delayRepeatLowCut: delayRepeatLowCut.value,
+    delayRepeatHighCut: delayRepeatHighCut.value,
+    delayGlobalMixEnabled: delayGlobalMixEnabled.checked,
+    delayGlobalMixOffset: delayGlobalMixOffset.value,
+    delayTrails: delayTrailsOnBypass.checked,
+    delayTapLastTime: delayTapLastTimeMs,
+    delayTapIntervals: [...delayTapIntervalsMs],
+    delayTapStatus: delayTapTempoStatus.textContent,
+    delayTapClock,
+    studioControls: studioPanDelayControls.map((control) => control.value),
+    studioModControls: studioPanDelayModControls.map((control) => control.value),
+    studioSpillover: studioPanDelaySpillover.checked,
+    studioTempoSync: studioPanDelayTempoSync.checked,
+    studioTempoBpm: studioPanDelayTempoBpm.value,
+    studioTapDivision: studioPanDelayTapDivision.value,
+    studioTapTimes: [...studioPanDelayTapTimes],
+    studioTapStatus: studioPanDelayTapStatus.value,
+    category: effectCategoryFilter.value,
+    search: effectSearch.value,
+  };
+  try {
+    await processorReady;
+    if (!workletNode || !decodedAudio || !audioContext ||
+        !projectTempoBpm || !projectTempoBpmValue || !projectTempoTapButton ||
+        !projectTempoStatus || reference.channels !== 2 ||
+        decodedAudio.numberOfChannels !== 2) {
+      throw new Error("Project Tap Tempo smoke requires its controls and the local stereo guitar DI fixture.");
+    }
+    const standardRow = document.querySelector(
+      `[data-effect="${standardEffectIndex}"]`,
+    )?.closest(".effect-row");
+    const studioRow = document.querySelector(
+      `[data-effect="${studioEffectIndex}"]`,
+    )?.closest(".effect-row");
+    if (projectTempoBpm.type !== "range" || projectTempoBpm.min !== "20" ||
+        projectTempoBpm.max !== "300" || projectTempoBpm.step !== "1" ||
+        projectTempoBpm.value !== "120" ||
+        projectTempoStatus.getAttribute("aria-live") !== "polite" ||
+        !standardRow || !studioRow || standardRow.dataset.category !== "delay" ||
+        studioRow.dataset.category !== "delay") {
+      throw new Error("Shared tempo bounds, default, status, or Delay picker membership changed.");
+    }
+
+    delayMode.value = "free";
+    delayBpm.value = "120";
+    delayDivision.value = "4";
+    studioPanDelayTempoSync.checked = false;
+    studioPanDelayTempoBpm.value = "120";
+    studioPanDelayTapDivision.value = "7";
+    updateDelay(true);
+    updateStudioPanDelay();
+
+    projectTempoBpm.value = "150";
+    projectTempoBpm.dispatchEvent(new Event("input", { bubbles: true }));
+    if (delayBpm.value !== "150" || studioPanDelayTempoBpm.value !== "150" ||
+        delayMode.value !== "free" || studioPanDelayTempoSync.checked ||
+        delayDivision.value !== "4" || studioPanDelayTapDivision.value !== "7" ||
+        DEFAULT_PARAMETERS.delayTempo.join(",") !== "0,150,4" ||
+        DEFAULT_PARAMETERS.studioPanDelay[8] !== 0 ||
+        DEFAULT_PARAMETERS.studioPanDelay[9] !== 150 ||
+        DEFAULT_PARAMETERS.studioPanDelay[10] !== 7) {
+      throw new Error("Manual project BPM must update both delays without enabling sync or changing divisions.");
+    }
+    const clickTaps = (timestamps) => {
+      let timestampIndex = 0;
+      projectTempoClock = () => timestamps[timestampIndex++];
+      projectTempoTapTimes.length = 0;
+      const readings = [];
+      for (const _timestamp of timestamps) {
+        projectTempoTapButton.click();
+        readings.push({
+          bpm: Number(projectTempoBpm.value),
+          status: projectTempoStatus.value,
+          standardSync: delayMode.value === "tempo",
+          studioSync: studioPanDelayTempoSync.checked,
+          standardDivision: delayDivision.value,
+          studioDivision: studioPanDelayTapDivision.value,
+        });
+      }
+      return readings;
+    };
+    const rollingTaps = clickTaps([1000, 1600, 2200, 2700, 3300]);
+    const maximumTempoTap = clickTaps([0, 200]).at(-1);
+    const minimumTempoTap = clickTaps([0, 3000]).at(-1);
+    const tooFastTempoTap = clickTaps([0, 199, 699]);
+    const tooSlowTempoTap = clickTaps([0, 3001, 3501]);
+    projectTempoClock = () => Number.NaN;
+    projectTempoTapTimes.length = 0;
+    projectTempoTapButton.click();
+    const invalidTapStatus = projectTempoStatus.value;
+    if (rollingTaps.map((tap) => tap.bpm).join(",") !== "150,100,100,100,100" ||
+        maximumTempoTap.bpm !== 300 || minimumTempoTap.bpm !== 20 ||
+        !tooFastTempoTap[1].status.startsWith("Too fast") ||
+        tooFastTempoTap[2].bpm !== 120 ||
+        !tooSlowTempoTap[1].status.startsWith("Tempo reset") ||
+        tooSlowTempoTap[2].bpm !== 120 ||
+        !invalidTapStatus.startsWith("Invalid tap") ||
+        rollingTaps.some((tap) => tap.standardSync || tap.studioSync ||
+          tap.standardDivision !== "4" || tap.studioDivision !== "7")) {
+      throw new Error(`Project Tap Tempo rolling median, boundaries, reset, or independent-sync behavior failed: ${JSON.stringify({ rollingTaps, maximumTempoTap, minimumTempoTap, tooFastTempoTap, tooSlowTempoTap, invalidTapStatus })}.`);
+    }
+
+    let standardTapIndex = 0;
+    delayTapClock = () => [10000, 10600][standardTapIndex++];
+    resetDelayTapTempo();
+    delayTapTempoButton.click();
+    delayTapTempoButton.click();
+    const standardTapState = {
+      projectBpm: projectTempoBpm.value,
+      standardBpm: delayBpm.value,
+      studioBpm: studioPanDelayTempoBpm.value,
+      standardSync: delayMode.value === "tempo",
+      studioSync: studioPanDelayTempoSync.checked,
+      standardDivision: delayDivision.value,
+      studioDivision: studioPanDelayTapDivision.value,
+    };
+    if (standardTapState.projectBpm !== "100" ||
+        standardTapState.standardBpm !== "100" ||
+        standardTapState.studioBpm !== "100" ||
+        !standardTapState.standardSync || standardTapState.studioSync ||
+        standardTapState.standardDivision !== "4" ||
+        standardTapState.studioDivision !== "7") {
+      throw new Error(`Standard Delay's local tap did not update the shared BPM while retaining independent sync: ${JSON.stringify(standardTapState)}.`);
+    }
+
+    studioPanDelayTempoSync.checked = false;
+    delayMode.value = "free";
+    studioPanDelayTapTimes.length = 0;
+    const firstStudioTap = recordStudioPanDelayTap(20000);
+    const studioTapBpm = recordStudioPanDelayTap(20600);
+    const studioTapState = {
+      projectBpm: projectTempoBpm.value,
+      standardBpm: delayBpm.value,
+      studioBpm: studioPanDelayTempoBpm.value,
+      standardSync: delayMode.value === "tempo",
+      studioSync: studioPanDelayTempoSync.checked,
+      standardDivision: delayDivision.value,
+      studioDivision: studioPanDelayTapDivision.value,
+    };
+    if (firstStudioTap !== null || studioTapBpm !== 100 ||
+        studioTapState.projectBpm !== "100" ||
+        studioTapState.standardBpm !== "100" ||
+        studioTapState.studioBpm !== "100" || studioTapState.standardSync ||
+        !studioTapState.studioSync || studioTapState.standardDivision !== "4" ||
+        studioTapState.studioDivision !== "7") {
+      throw new Error(`Studio Pan Delay's local tap did not update shared BPM independently: ${JSON.stringify(studioTapState)}.`);
+    }
+
+    await audioContext.resume();
+    stopSource(false);
+    delayPreset.value = "custom";
+    delayMode.value = "tempo";
+    delayBpm.value = "120";
+    delayDivision.value = "4";
+    delayFeedback.value = "0.35";
+    delayMix.value = "1";
+    studioPanDelayControls[0].value = "350";
+    studioPanDelayControls[1].value = "0.3";
+    studioPanDelayControls[2].value = "65";
+    studioPanDelayControls[3].value = "0.5";
+    studioPanDelayControls[4].value = "75";
+    studioPanDelayControls[5].value = "0";
+    studioPanDelayControls[6].value = "0";
+    studioPanDelayControls[7].value = "0";
+    studioPanDelayTempoSync.checked = true;
+    studioPanDelayTempoBpm.value = "120";
+    studioPanDelayTapDivision.value = "7";
+    updateDelay(true);
+    updateStudioPanDelay();
+    [...document.querySelectorAll("[data-effect]")].forEach((box) => {
+      const effectIndex = Number(box.dataset.effect);
+      const enabled = effectIndex === 0 || effectIndex === standardEffectIndex ||
+        effectIndex === studioEffectIndex;
+      box.checked = enabled;
+      workletNode.port.postMessage({
+        type: "enable", index: effectIndex, value: enabled,
+      });
+    });
+    const captureSamples = Math.min(
+      reference.samples.length,
+      Math.floor(audioContext.sampleRate * 0.98) * reference.channels,
+    );
+    const captureAtTempo = async (bpm) => {
+      projectTempoBpm.value = String(bpm);
+      projectTempoBpm.dispatchEvent(new Event("input", { bubbles: true }));
+      if (delayMode.value !== "tempo" ||
+          !studioPanDelayTempoSync.checked || delayDivision.value !== "4" ||
+          studioPanDelayTapDivision.value !== "7" ||
+          DEFAULT_PARAMETERS.delayTempo.join(",") !== `1,${bpm},4` ||
+          DEFAULT_PARAMETERS.studioPanDelay[8] !== 1 ||
+          DEFAULT_PARAMETERS.studioPanDelay[9] !== bpm ||
+          DEFAULT_PARAMETERS.studioPanDelay[10] !== 7) {
+        throw new Error("Shared tempo changed an effect sync switch or note division during playback setup.");
+      }
+      await waitForBrowserSmokeWorkletBarrier(false);
+      workletNode.port.postMessage({ type: "reset" });
+      workletNode.port.postMessage({
+        type: "capture-reset", startOnInput: true, resetChainAtInput: true,
+      });
+      await waitForBrowserSmokeWorkletBarrier(false);
+      Atomics.store(captureView, 0, 0);
+      Atomics.store(captureView, 1, 0);
+      playbackOffset = 0;
+      playButton.click();
+      await Promise.race([
+        playTask,
+        new Promise((_, reject) => setTimeout(
+          () => reject(new Error("Timed out starting shared Project Tempo guitar playback.")),
+          5000,
+        )),
+      ]);
+      await waitForCapture(captureView, captureSamples);
+      await stopBrowserSmokePlaybackAndWait();
+      return new Float32Array(captureBuffer).slice(0, captureSamples);
+    };
+    const outputAt120 = await captureAtTempo(120);
+    const effectMemoryAt120 = [
+      effectMemory[standardEffectIndex], effectMemory[studioEffectIndex],
+    ];
+    const outputAt100 = await captureAtTempo(100);
+    const effectMemoryAt100 = [
+      effectMemory[standardEffectIndex], effectMemory[studioEffectIndex],
+    ];
+    const sampleCount = Math.min(outputAt120.length, outputAt100.length);
+    let differenceSquares = 0;
+    let outputPeak = 0;
+    let finiteOutput = true;
+    for (let index = 0; index < sampleCount; index += 1) {
+      const before = outputAt120[index];
+      const after = outputAt100[index];
+      finiteOutput &&= Number.isFinite(before) && Number.isFinite(after);
+      outputPeak = Math.max(outputPeak, Math.abs(before), Math.abs(after));
+      const difference = before - after;
+      differenceSquares += difference * difference;
+    }
+    const playbackDifferenceRms = Math.sqrt(
+      differenceSquares / Math.max(1, sampleCount),
+    );
+    if (!finiteOutput || outputPeak < 0.001 || playbackDifferenceRms < 1.0e-5 ||
+        effectMemoryAt120.some((value, index) => value !== effectMemoryAt100[index])) {
+      throw new Error(`Shared Project Tempo Play/capture failed: peak=${outputPeak}, differenceRms=${playbackDifferenceRms}, memory=${effectMemoryAt120}/${effectMemoryAt100}.`);
+    }
+    return {
+      effects: [
+        { index: standardEffectIndex, category: standardRow.dataset.category },
+        { index: studioEffectIndex, category: studioRow.dataset.category },
+      ],
+      rollingBpm: rollingTaps.map((tap) => tap.bpm),
+      bpmBoundaries: [minimumTempoTap.bpm, maximumTempoTap.bpm],
+      invalidTapStatuses: [tooFastTempoTap[1].status, tooSlowTempoTap[1].status,
+        invalidTapStatus],
+      localTapPropagation: { standard: standardTapState, studio: studioTapState },
+      independentSyncAndDivisions: {
+        standard: { sync: true, division: 4 },
+        studioPan: { sync: true, division: 7 },
+      },
+      localGuitarPlayback: {
+        browser: navigator.userAgent,
+        sampleRate: audioContext.sampleRate,
+        channels: reference.channels,
+        frames: Math.floor(sampleCount / reference.channels),
+        outputPeak,
+        differenceRms120vs100: playbackDifferenceRms,
+      },
+      activeEffectMemoryBytes: effectMemoryAt120,
+      tempoChangeMemoryDeltaBytes: effectMemoryAt100.map(
+        (value, index) => value - effectMemoryAt120[index],
+      ),
+    };
+  } finally {
+    stopSource(false);
+    delayPreset.value = previous.delayPreset;
+    delayMode.value = previous.delayMode;
+    delayMs.value = previous.delayMs;
+    delayBpm.value = previous.delayBpm;
+    delayDivision.value = previous.delayDivision;
+    delayFeedback.value = previous.delayFeedback;
+    delayMix.value = previous.delayMix;
+    delayRepeatFiltersEnabled.checked = previous.delayRepeatFiltersEnabled;
+    delayRepeatLowCut.value = previous.delayRepeatLowCut;
+    delayRepeatHighCut.value = previous.delayRepeatHighCut;
+    delayGlobalMixEnabled.checked = previous.delayGlobalMixEnabled;
+    delayGlobalMixOffset.value = previous.delayGlobalMixOffset;
+    delayTrailsOnBypass.checked = previous.delayTrails;
+    delayTapLastTimeMs = previous.delayTapLastTime;
+    delayTapIntervalsMs.length = 0;
+    delayTapIntervalsMs.push(...previous.delayTapIntervals);
+    delayTapTempoStatus.textContent = previous.delayTapStatus;
+    delayTapClock = previous.delayTapClock;
+    studioPanDelayControls.forEach((control, index) => {
+      control.value = previous.studioControls[index];
+    });
+    studioPanDelayModControls.forEach((control, index) => {
+      control.value = previous.studioModControls[index];
+    });
+    studioPanDelaySpillover.checked = previous.studioSpillover;
+    studioPanDelayTempoSync.checked = previous.studioTempoSync;
+    studioPanDelayTempoBpm.value = previous.studioTempoBpm;
+    studioPanDelayTapDivision.value = previous.studioTapDivision;
+    studioPanDelayTapTimes.length = 0;
+    studioPanDelayTapTimes.push(...previous.studioTapTimes);
+    studioPanDelayTapStatus.value = previous.studioTapStatus;
+    projectTempoBpm.value = previous.projectBpm;
+    projectTempoBpmValue.value = previous.projectBpmOutput;
+    projectTempoStatus.value = previous.projectStatus;
+    projectTempoTapTimes.length = 0;
+    projectTempoTapTimes.push(...previous.projectTapTimes);
+    projectTempoClock = previous.projectClock;
+    updateDelay(true);
+    updateStudioPanDelay();
+    if (workletNode) {
+      [...document.querySelectorAll("[data-effect]")].forEach((box) => {
+        const effectIndex = Number(box.dataset.effect);
+        const enabled = previousEffectState[effectIndex];
+        box.checked = enabled;
+        workletNode.port.postMessage({
+          type: "enable", index: effectIndex, value: enabled,
+        });
+      });
+      workletNode.port.postMessage({ type: "reset" });
+      workletNode.port.postMessage({ type: "capture-reset" });
+    }
+    effectCategoryFilter.value = previous.category;
+    effectSearch.value = previous.search;
+    updateEffectBrowser();
+    if (workletNode) await waitForBrowserSmokeWorkletBarrier(false);
+  }
+}
+
 async function runStandardDelayTempoDivisionBrowserSmokeTest(
   reference, captureView, captureBuffer,
 ) {
@@ -41669,7 +42095,7 @@ async function runBrowserSelfTest() {
     }
     const knownCategories = new Set([...effectCategoryFilter.options].map((option) => option.value));
         const expectedEffectIds = Array.from({ length: EFFECT_NAMES.length }, (_, index) => index);
-    const focusedEffectOnly = ["studio-pan-delay", "essex-vibe", "stadium-dynamics-sidechain", "fast-hard-gate", "gate-expander", "adaptive-noise-reducer", "fractal-plex-verb", "fractal-plex-detune", "fractal-plex-time-lfo", "cabinet-ir-filters", "muff-fuzz", "glooper", "deluxe-looper", "phrase-looper", "shuffling-looper", "fractal-tremolo-start-phase", "ladder-filter", "stereo-harmonic-tremolo", "step-tremolo", "heliosphere-delay", "dynamic-bloom", "crystal-echoes", "crisscross-delay", "tesselator-delay", "acoustic-simulator", "porta-box424", "prime-eleven-reverb", "spring-reverb", "room-reverb-tail-modes", "reverse-reverb", "prime-bbd-delay", "feedbacker", "project-shimmer-verb", "xr1-wow-flutter", "mice-distortion", "audio-driven-synth", "tone-master-tube-bias-tremolo", "synth-texture-reverb", "five-band-eq", "prime-drum-machine", "fractal-global-mix-delay", "delay-tap-tempo", "fractal-multitap-global-mix", "fractal-resonator", "fractal-resonator-input-gain", "fractal-chromatic-pitch", "compressor-gain-reduction", "pedal-compressor-sidechain", "optical-compressor-sidechain", "fet-compressor-sidechain", "rhythm-tap-delay", "fractal-tzf-auto"].includes(
+    const focusedEffectOnly = ["studio-pan-delay", "essex-vibe", "stadium-dynamics-sidechain", "fast-hard-gate", "gate-expander", "adaptive-noise-reducer", "fractal-plex-verb", "fractal-plex-detune", "fractal-plex-time-lfo", "cabinet-ir-filters", "muff-fuzz", "glooper", "deluxe-looper", "phrase-looper", "shuffling-looper", "fractal-tremolo-start-phase", "ladder-filter", "stereo-harmonic-tremolo", "step-tremolo", "heliosphere-delay", "dynamic-bloom", "crystal-echoes", "crisscross-delay", "tesselator-delay", "acoustic-simulator", "porta-box424", "prime-eleven-reverb", "spring-reverb", "room-reverb-tail-modes", "reverse-reverb", "prime-bbd-delay", "feedbacker", "project-shimmer-verb", "xr1-wow-flutter", "mice-distortion", "audio-driven-synth", "tone-master-tube-bias-tremolo", "synth-texture-reverb", "five-band-eq", "prime-drum-machine", "fractal-global-mix-delay", "delay-tap-tempo", "project-tap-tempo", "fractal-multitap-global-mix", "fractal-resonator", "fractal-resonator-input-gain", "fractal-chromatic-pitch", "compressor-gain-reduction", "pedal-compressor-sidechain", "optical-compressor-sidechain", "fet-compressor-sidechain", "rhythm-tap-delay", "fractal-tzf-auto"].includes(
       new URLSearchParams(location.search).get("selftest"),
     ) || new URLSearchParams(location.search).get("selftest") === "noise-gate-sidechain" ||
       new URLSearchParams(location.search).get("selftest") === "optical-compressor-sidechain" ||
@@ -47723,6 +48149,21 @@ async function runBrowserSelfTest() {
           standardDelayRange,
         });
         document.title = "PASS · TabletFX Standard Delay 16-second browser test";
+        return;
+      }
+      if (new URLSearchParams(location.search).get("selftest") === "project-tap-tempo") {
+        testResult.textContent = "Playing local guitar through Standard and Studio Pan Delay at two shared tempos…";
+        const projectTempoSmoke = await runProjectTapTempoBrowserSmokeTest(
+          reference, captureView, captureBuffer,
+        );
+        testResult.dataset.status = "passed";
+        testResult.textContent = JSON.stringify({
+          result: "passed",
+          browser: navigator.userAgent,
+          localFixture: "prerecorded guitar DI",
+          projectTapTempo: projectTempoSmoke,
+        });
+        document.title = "PASS · TabletFX Project Tap Tempo browser test";
         return;
       }
       if (new URLSearchParams(location.search).get("selftest") === "delay-tap-tempo") {

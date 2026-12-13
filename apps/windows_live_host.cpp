@@ -1158,7 +1158,8 @@ int main(int argc, char** argv) {
         std::cout << "Hold N for Next Pattern; release N to finish a project bridge.\n";
     }
     if (standard_delay_selected || studio_pan_delay_selected) {
-        std::cout << "Press T to tap tempo for the selected delay; project timing uses "
+        std::cout << "Press T to set Project Tempo for the selected delay; "
+                     "this WASAPI host runs one effect at a time and uses "
                      "200–3,000 ms spacing and the median of up to four intervals.\n";
     }
     if (rhythm_tap_delay_selected) {
@@ -1292,12 +1293,8 @@ int main(int argc, char** argv) {
                     std::cout << "Tap Tempo: too fast; tap within 20–300 BPM.\n";
                 } else if (result == TapTempoResult::too_slow) {
                     std::cout << "Tap Tempo: reset; tap within 20–300 BPM.\n";
-                } else if ((standard_delay_selected &&
-                            processor.set_delay_tap_tempo_bpm(
-                                static_cast<float>(bpm))) ||
-                           (studio_pan_delay_selected &&
-                            processor.set_studio_pan_delay_tap_tempo_bpm(
-                                static_cast<float>(bpm)))) {
+                } else if (processor.set_project_tap_tempo_bpm(
+                               static_cast<float>(bpm))) {
                     std::cout << "Tap Tempo: " << bpm << " BPM.\n";
                 }
             }
