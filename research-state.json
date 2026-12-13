@@ -14,7 +14,7 @@
     "picker_index": 42,
     "documented_controls": "Printed p. 34 / PDF p. 35 describes Stereo Delay plus an LFO-driven stereo filter after the delay outputs. It lists Start Freq, Stop Freq, Resonance, Filter Type (LOWPASS/BANDPASS/HIGHPASS; BANDPASS default), Sweep Type, Sweep Rate, Sweep Tempo, and Sweep Phase. Sweep-specific bounds/defaults and block-specific Sweep Type choices are not published.",
     "project_controls": "Existing project-authored Sweep Delay ID 42 remains unchanged. Its ranges, defaults, LFO timing, filter coefficients, and DSP are documented as project choices, not Fractal settings or parity.",
-    "status": "The source revision and scope wording are reconciled in the canonical Fractal record, flagship comparison, research summary, implementation checklist, and effects matrix. No code, picker, or inventory change was justified; the redundant untracked C++ draft remains preserved and untouched.",
+    "status": "The source revision and scope wording are reconciled in the canonical Fractal record, flagship comparison, research summary, implementation checklist, and effects matrix. Documentation commit f486dc8d8dd9a18c13881ed82e5f685333ff21b8 is verified on upstream main. No code, picker, or inventory change was justified; the redundant untracked C++ draft remains preserved and untouched.",
     "verification": {
       "sources": "Verified the official November 2026 guide cover, printed p. 34 / PDF p. 35 control text, current FM9 Downloads wording and v12.0 listing, and exact Mark II Turbo product page on 2026-12-13.",
       "documentation": "make -s test-docs passes 328 source requirements and 353 tracked rows. make -s research-verify passes 231 completed checkpoints and 19 queued items. jq empty research-state.json and git diff --check pass.",
@@ -8204,7 +8204,7 @@
     "date": "2026-12-13",
     "category": "Delay source audit",
     "picker_index": 42,
-    "status": "Current guide revision and scope discrepancy are documented; project-authored Sweep Delay ID 42 and all picker membership remain unchanged. `make -s test-docs` passes 328 source requirements / 353 rows; `make -s research-verify` passes 231 completed / 19 queued; JSON and whitespace checks pass. Publication remains to verify."
+    "status": "Current guide revision and scope discrepancy are documented; project-authored Sweep Delay ID 42 and all picker membership remain unchanged. Documentation commit f486dc8d8dd9a18c13881ed82e5f685333ff21b8 is verified on upstream main. `make -s test-docs` passes 328 source requirements / 353 rows; `make -s research-verify` passes 231 completed / 19 queued; JSON and whitespace checks pass."
   },
   "next_research": [
     {
