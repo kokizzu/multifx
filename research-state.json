@@ -4,56 +4,56 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "4f4cbb191dfebef70ad30c68bba8a626c2663c77",
+  "previous_checkpoint_commit": "e9b0f426047b7696bb6b1babbaba6da2164ead4d",
   "latest_audit": {
-    "name": "Fractal FM9-family Filter LFO Quantize delivery — Stereo Filter ID 96",
+    "name": "Fractal FM9-family generic Flanger LFO Quantize — Modulation ID 17",
     "date": "2026-12-14",
-    "device": "Fractal FM9-family comparison candidate; November 2026 Blocks Guide, printed p. 45 / PDF p. 46. Exact Mark II Turbo applicability and installed firmware are unknown.",
-    "feature": "Correct the existing Stereo Filter ID 96 WebAssembly LFO Quantize bridge maximum from 16 to 32 without changing picker membership.",
-    "category": "Filters & wah",
-    "picker_index": 96,
-    "display_number": 97,
-    "documented_controls": "The November 2026 Blocks Guide says Filter LFO Quantize creates stepped effects similar to sample-and-hold and lists the LFO on standard Filter types, All-Pass, and Ladder Filter. It provides no step range, default, phase-bin mapping, DSP percentage, or latency. The PDF identifies FM9; the current Downloads page describes the linked guide as Axe-Fx III/FM3 and lists v12.0 for Original/Turbo without a separate Mark II Turbo entry. Exact applicability and installed firmware remain unknown.",
-    "project_controls": "The existing project-authored Stereo Filter control remains Off by default and offers 2–32 steps. The core maps phase to floor(clamp(phase, 0, 1) × (steps−1)) / (steps−1). The WASM configuration at index 20 previously clamped to 16 and now clamps to 32. No picker row, processor state, fixed latency, or callback allocation is added; the mapping/range are not Fractal parity.",
+    "device": "Fractal FM9-family comparison candidate; November 2026 Blocks Guide, printed Flanger p. 50. Exact FM9 Mark II Turbo applicability and installed firmware are unknown.",
+    "feature": "Add project-authored LFO Quantize to existing generic Modulation Flanger ID 17 without changing picker membership or claiming Fractal settings, DSP, or sound parity.",
+    "category": "Modulation",
+    "picker_index": 17,
+    "display_number": 18,
+    "documented_controls": "The November 2026 Blocks Guide describes Flanger LFO Quantize as turning smooth LFO motion into flat stages similar to sample-and-hold. It publishes no range, step values, default, phase-bin method, DSP percentage, or latency. The current FM9 Downloads page describes the linked guide as Axe-Fx III/FM3 material and lists firmware v12.0 for Original/Turbo, without separately naming Mark II Turbo.",
+    "project_controls": "Off is the default; project-authored phase-bin choices are 2–16. Each channel holds the sine value at its current bin center and recomputes only when entering another bin. Runtime activation captures the current oscillator phase. One normalizes to Off and values above 16 clamp to 16. No picker row, delay buffer, fixed path latency, or process allocation is added. Native stereo state grows by 32 B (4,880 B total from 4,848 B); focused browser/WASM effect memory grows by 32 B (4,844 B total from 4,812 B).",
     "verification": {
-      "native": "make -s test-stereo-filter passes the native sine-LFO 2/8/17/32 step regression with finite output and unchanged fixed state.",
-      "browser_wasm": "make -s web-test-stereo-filter passes in HeadlessChrome 151 with the existing local Guitar-TECHS stereo DI at 48 kHz and 48,000 frames. Values 17 and 32 reach the 38-value Worklet configuration; this run measured 2.0484878665 and 1.8751233166 RMS difference versus 16.",
-      "windows": "make -s test-windows-stereo-filter passes parser bounds/default and portable WASAPI callback tests: 39,264 B state, 0.059905770 RMS smooth/32-step difference, zero shared-core error, and zero callback allocations. Physical Windows endpoint playback remains untested.",
-      "mingw": "make -s windows-cross-build completes all 8 configured MinGW targets, including the Windows host and processor tests.",
-      "resources": "AMD Ryzen 9 5950X GCC Release, 48 kHz stereo/128 frames (2.666667 ms budget), 3,000 warm-up and 20,000 measured callbacks/profile. One-stage All-Pass LFO p95 is 0.2910% smooth; quantized profiles are 0.3075% / 0.3236% / 0.3083% / 0.3210% at 2/8/16/32. All have 0/20,000 misses and 39,264 B fixed state. The single profile-order run does not isolate a reliable incremental CPU delta. Added memory, fixed latency, and process allocations are zero.",
-      "documentation": "make -s verify-stereo-filter-lfo-quantize-bridge-docs, make -s test-docs, make -s research-verify, jq empty research-state.json, and git diff --check pass."
+      "native": "make -s test-fractal-flanger-lfo-quantize passes focused native Flanger tests, including Off/default, bounds, distinct phase-bin outputs, and runtime activation phase continuity, plus offline CLI checks.",
+      "browser_wasm": "make -s web-test-fractal-flanger-lfo-quantize passes HeadlessChrome 151 Play/capture with the existing local Guitar-TECHS stereo DI at 48 kHz/48,000 frames. RMS differences from Off are 0.0047349/0.0019785/0.0009882 for 2/8/16 bins; focused effect memory is 4,844 B and no audio buffer is added.",
+      "windows": "make -s test-windows-fractal-flanger-lfo-quantize passes the portable WASAPI option parser and processor test with zero callback allocations. Physical Windows endpoint playback is untested.",
+      "mingw": "make -s windows-cross-build completes all 107 MinGW targets, including the live host and processor tests.",
+      "resources": "AMD Ryzen 9 5950X GCC Release, 48 kHz stereo/128 frames (2.666667 ms budget), 3,000 warm-up and 20,000 measured callbacks/profile/run, repeated three times. Median p95 callback use/range is 0.119% (0.108–0.158%) / 0.146% (0.120–0.177%) / 0.143% (0.136–0.206%) / 0.121% (0.095–0.142%) for Off/2/8/16 bins. Each profile has 4,880 B native state, zero process allocations, and 0/20,000 deadline misses/run. Overlapping ranges do not establish an incremental CPU estimate or device guarantee; added fixed path latency is zero.",
+      "documentation": "make -s test-docs verifies 328 source requirements / 353 tracked rows; make -s research-verify verifies the pre-record state (240 completed / 19 queued); jq empty research-state.json and git diff --check pass. The requested brand-sort-test target is not defined in this checkout."
     },
     "remaining": [
-      "Human listening and physical comparison remain manual.",
+      "Human listening and physical FM9 comparison remain manual.",
       "Exact FM9 Mark II Turbo applicability and installed firmware remain unknown.",
-      "Physical Windows endpoint playback and sustained Android/Linux/Windows device timing remain manual.",
-      "Project range and phase-bin mapping do not claim Fractal settings, DSP, or sound parity."
+      "Physical Windows endpoint playback and sustained Android/Linux/Windows target-device timing remain manual.",
+      "The project range and phase-bin mapping do not claim Fractal settings, DSP, or sound parity."
     ],
     "official_sources": [
       {
         "title": "Fractal Audio Systems Blocks Guide",
-        "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=46",
-        "revision": "November 2026; printed p. 45 / PDF p. 46; describes stepped LFO Quantize and identifies standard Filter types, All-Pass, and Ladder Filter. No quantizer range/default/mapping. Guide PDF names FM9; exact Mark II Turbo applicability unknown."
+        "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=50",
+        "revision": "November 2026; printed Flanger p. 50; describes stepped LFO motion similar to sample-and-hold, without a step range, default, phase-bin mapping, DSP use, or latency."
       },
       {
         "title": "Fractal FM9 Downloads and firmware compatibility",
         "url": "https://www.fractalaudio.com/fm9-downloads/",
-        "revision": "Checked 2026-12-14; lists firmware v12.0 for FM9 Original/Turbo and describes the linked guide as Axe-Fx III/FM3 material; Mark II Turbo is not listed separately."
+        "revision": "Checked 2026-12-14; page describes the linked guide as covering Axe-Fx III/FM3 and lists firmware v12.0 for FM9 Original/Turbo, not Mark II Turbo separately."
       }
     ],
     "source_urls": [
-      "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=46",
+      "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=50",
       "https://www.fractalaudio.com/fm9-downloads/"
     ],
-    "qualification": "The source documents qualitative Filter LFO Quantize availability only. The project-authored 2–32 range and phase-bin mapping are not Fractal controls, settings, DSP, or sound parity. Preserve exact model and firmware uncertainty.",
-    "implementation_commit": "e9b0f426047b7696bb6b1babbaba6da2164ead4d",
-    "status": "Implementation/docs commit e9b0f426047b7696bb6b1babbaba6da2164ead4d is published and verified on origin/main at zero ahead/behind. Native, local-guitar browser/WASM Play, portable Windows, MinGW, resource, documentation, and research checks pass; only the recorded manual and exact model/firmware qualifications remain."
+    "qualification": "Project-authored phase-bin behavior on existing generic Flanger ID 17. Preserve exact model/firmware uncertainty; do not claim Fractal algorithm, settings, DSP, latency, or sound parity.",
+    "implementation_commit": "fa3465628b331648c90b42f8f7ffd6ee3c8b4bdb",
+    "status": "Implementation/docs commit fa3465628b331648c90b42f8f7ffd6ee3c8b4bdb is published and verified on origin/main. Native, local-guitar browser/WASM, focused Windows, MinGW, resource, documentation, and research checks pass; manual listening, physical playback, and exact model/firmware qualifications remain."
   },
   "continuation_cursor": {
     "task": "Flagship effects implementation and capability audit",
     "next_device": "Fractal FM9-family generic Flanger",
-    "next_feature": "Continue with project-authored LFO Quantize on the existing generic Flanger at Modulation ID 17. Keep Off as the default and the 2–16 project phase-bin range, with native, local prerecorded-guitar browser/WASM, Windows, and resource checks. The November 2026 guide gives no numeric range, default, or phase-bin algorithm; exact Mark II Turbo applicability and installed firmware remain unknown.",
-    "qualification": "Fractal FM9-family Filter LFO Quantize delivery — Stereo Filter ID 96 implementation/docs commit e9b0f426047b7696bb6b1babbaba6da2164ead4d is published and verified on origin/main. Continue with the source-supported generic Flanger LFO Quantize item; preserve exact model/firmware gaps, manual checks, the independent 19-item general research queue, and all expression, footswitch-display, capability-audit, and other research cursors."
+    "next_feature": "Continue with the source-supported LFO High Cut control on the existing generic Modulation Flanger ID 17. The November 2026 Blocks Guide, printed p. 50, says it rounds sharp LFO transitions and warns that saw, square, and random shapes may click without damping. It gives 50 Hz as basically unfiltered but no lower bound/default or filter law; verify exact details before implementation. Preserve the 19-item general queue and all separate expression, footswitch-display, capability-audit, and other research cursors.",
+    "qualification": "Fractal FM9-family generic Flanger LFO Quantize — Modulation ID 17 implementation/docs commit fa3465628b331648c90b42f8f7ffd6ee3c8b4bdb is published and verified on origin/main. Continue with the documented Flanger LFO High Cut gap; preserve the independent 19-item general queue and all separate research cursors."
   },
   "completed_checkpoints": [
     {
@@ -8629,60 +8629,103 @@
       "qualification": "The source documents qualitative Filter LFO Quantize availability only. The project-authored 2–32 range and phase-bin mapping are not Fractal controls, settings, DSP, or sound parity. Preserve exact model and firmware uncertainty.",
       "implementation_commit": "e9b0f426047b7696bb6b1babbaba6da2164ead4d",
       "status": "Implementation/docs commit e9b0f426047b7696bb6b1babbaba6da2164ead4d is published and verified on origin/main at zero ahead/behind. Native, local-guitar browser/WASM Play, portable Windows, MinGW, resource, documentation, and research checks pass; only the recorded manual and exact model/firmware qualifications remain."
+    },
+    {
+      "name": "Fractal FM9-family generic Flanger LFO Quantize — Modulation ID 17",
+      "date": "2026-12-14",
+      "device": "Fractal FM9-family comparison candidate; November 2026 Blocks Guide, printed Flanger p. 50. Exact FM9 Mark II Turbo applicability and installed firmware are unknown.",
+      "feature": "Add project-authored LFO Quantize to existing generic Modulation Flanger ID 17 without changing picker membership or claiming Fractal settings, DSP, or sound parity.",
+      "category": "Modulation",
+      "picker_index": 17,
+      "display_number": 18,
+      "documented_controls": "The November 2026 Blocks Guide describes Flanger LFO Quantize as turning smooth LFO motion into flat stages similar to sample-and-hold. It publishes no range, step values, default, phase-bin method, DSP percentage, or latency. The current FM9 Downloads page describes the linked guide as Axe-Fx III/FM3 material and lists firmware v12.0 for Original/Turbo, without separately naming Mark II Turbo.",
+      "project_controls": "Off is the default; project-authored phase-bin choices are 2–16. Each channel holds the sine value at its current bin center and recomputes only when entering another bin. Runtime activation captures the current oscillator phase. One normalizes to Off and values above 16 clamp to 16. No picker row, delay buffer, fixed path latency, or process allocation is added. Native stereo state grows by 32 B (4,880 B total from 4,848 B); focused browser/WASM effect memory grows by 32 B (4,844 B total from 4,812 B).",
+      "verification": {
+        "native": "make -s test-fractal-flanger-lfo-quantize passes focused native Flanger tests, including Off/default, bounds, distinct phase-bin outputs, and runtime activation phase continuity, plus offline CLI checks.",
+        "browser_wasm": "make -s web-test-fractal-flanger-lfo-quantize passes HeadlessChrome 151 Play/capture with the existing local Guitar-TECHS stereo DI at 48 kHz/48,000 frames. RMS differences from Off are 0.0047349/0.0019785/0.0009882 for 2/8/16 bins; focused effect memory is 4,844 B and no audio buffer is added.",
+        "windows": "make -s test-windows-fractal-flanger-lfo-quantize passes the portable WASAPI option parser and processor test with zero callback allocations. Physical Windows endpoint playback is untested.",
+        "mingw": "make -s windows-cross-build completes all 107 MinGW targets, including the live host and processor tests.",
+        "resources": "AMD Ryzen 9 5950X GCC Release, 48 kHz stereo/128 frames (2.666667 ms budget), 3,000 warm-up and 20,000 measured callbacks/profile/run, repeated three times. Median p95 callback use/range is 0.119% (0.108–0.158%) / 0.146% (0.120–0.177%) / 0.143% (0.136–0.206%) / 0.121% (0.095–0.142%) for Off/2/8/16 bins. Each profile has 4,880 B native state, zero process allocations, and 0/20,000 deadline misses/run. Overlapping ranges do not establish an incremental CPU estimate or device guarantee; added fixed path latency is zero.",
+        "documentation": "make -s test-docs verifies 328 source requirements / 353 tracked rows; make -s research-verify verifies the pre-record state (240 completed / 19 queued); jq empty research-state.json and git diff --check pass. The requested brand-sort-test target is not defined in this checkout."
+      },
+      "remaining": [
+        "Human listening and physical FM9 comparison remain manual.",
+        "Exact FM9 Mark II Turbo applicability and installed firmware remain unknown.",
+        "Physical Windows endpoint playback and sustained Android/Linux/Windows target-device timing remain manual.",
+        "The project range and phase-bin mapping do not claim Fractal settings, DSP, or sound parity."
+      ],
+      "official_sources": [
+        {
+          "title": "Fractal Audio Systems Blocks Guide",
+          "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=50",
+          "revision": "November 2026; printed Flanger p. 50; describes stepped LFO motion similar to sample-and-hold, without a step range, default, phase-bin mapping, DSP use, or latency."
+        },
+        {
+          "title": "Fractal FM9 Downloads and firmware compatibility",
+          "url": "https://www.fractalaudio.com/fm9-downloads/",
+          "revision": "Checked 2026-12-14; page describes the linked guide as covering Axe-Fx III/FM3 and lists firmware v12.0 for FM9 Original/Turbo, not Mark II Turbo separately."
+        }
+      ],
+      "source_urls": [
+        "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=50",
+        "https://www.fractalaudio.com/fm9-downloads/"
+      ],
+      "qualification": "Project-authored phase-bin behavior on existing generic Flanger ID 17. Preserve exact model/firmware uncertainty; do not claim Fractal algorithm, settings, DSP, latency, or sound parity.",
+      "implementation_commit": "fa3465628b331648c90b42f8f7ffd6ee3c8b4bdb",
+      "status": "Implementation/docs commit fa3465628b331648c90b42f8f7ffd6ee3c8b4bdb is published and verified on origin/main. Native, local-guitar browser/WASM, focused Windows, MinGW, resource, documentation, and research checks pass; manual listening, physical playback, and exact model/firmware qualifications remain."
     }
   ],
   "previous_checkpoint": {
-    "name": "Fractal FM9-family Diatonic Pitch Quantize — Pitch ID 115",
+    "name": "Fractal FM9-family Filter LFO Quantize delivery — Stereo Filter ID 96",
     "date": "2026-12-14",
-    "device": "Fractal FM9-family comparison candidate; November 2026 Blocks Guide, printed p. 77 / PDF p. 78. Exact FM9 Mark II Turbo applicability and installed firmware are unknown.",
-    "feature": "Implement the documented Smooth/Stepped Diatonic Pitch Quantize roles on existing project Pitch ID 115 without changing picker membership or claiming Fractal DSP/control-law parity.",
-    "category": "Pitch",
-    "picker_index": 115,
-    "display_number": 116,
-    "documented_controls": "The November 2026 Blocks Guide describes Smooth as following bends/vibrato and Stepped as snapping generated harmony to the nearest note. It identifies Diatonic Harmony as monophonic but does not publish tracking quality, algorithm, latency, DSP use, or numeric defaults. Guide/firmware applicability to FM9 Mark II Turbo and installed firmware are unverified.",
-    "project_controls": "Project-authored Smooth (default, preserving prior behavior) and Stepped. Stepped counter-shifts the detected fractional semitone offset only on generated non-unison voices; input and unison are unchanged. Reuses the existing monophonic tracker/shifter and adds no buffer, allocation, or fixed latency.",
+    "device": "Fractal FM9-family comparison candidate; November 2026 Blocks Guide, printed p. 45 / PDF p. 46. Exact Mark II Turbo applicability and installed firmware are unknown.",
+    "feature": "Correct the existing Stereo Filter ID 96 WebAssembly LFO Quantize bridge maximum from 16 to 32 without changing picker membership.",
+    "category": "Filters & wah",
+    "picker_index": 96,
+    "display_number": 97,
+    "documented_controls": "The November 2026 Blocks Guide says Filter LFO Quantize creates stepped effects similar to sample-and-hold and lists the LFO on standard Filter types, All-Pass, and Ladder Filter. It provides no step range, default, phase-bin mapping, DSP percentage, or latency. The PDF identifies FM9; the current Downloads page describes the linked guide as Axe-Fx III/FM3 and lists v12.0 for Original/Turbo without a separate Mark II Turbo entry. Exact applicability and installed firmware remain unknown.",
+    "project_controls": "The existing project-authored Stereo Filter control remains Off by default and offers 2–32 steps. The core maps phase to floor(clamp(phase, 0, 1) × (steps−1)) / (steps−1). The WASM configuration at index 20 previously clamped to 16 and now clamps to 32. No picker row, processor state, fixed latency, or callback allocation is added; the mapping/range are not Fractal parity.",
     "verification": {
-      "native": "make -s test-fractal-diatonic-harmonizer passes Fractal chromatic/diatonic tests, including bend-preserving Smooth, Stepped scale-note snapping, invalid-mode fallback, safe default, and unchanged unison.",
-      "browser_wasm": "make -s web-test-fractal-diatonic-harmonizer passes in HeadlessChrome 151 at 48 kHz stereo using local EGFxSet Clean/Bridge/6-0.wav guitar DI. Smooth/Stepped capture RMS difference is 0.15634859813709717; active effect state is 740,452 B in both modes.",
-      "windows": "make -s test-windows-fractal-diatonic-guide passes the portable WASAPI parser and processor path with Stepped selected, zero callback allocations, and 745,416 B effect state. Physical Windows endpoint playback remains untested.",
-      "mingw": "make -s windows-cross-build completes all 116 MinGW targets, including the live WASAPI host and Fractal Diatonic benchmark.",
-      "resources": "Ryzen 9 5950X Release; 48 kHz stereo/128 frames, 2,000 warm-up and 5,000 timed callbacks/profile. No-delay Dual/Quad p95 callback use is 18.779/16.449%, 19.092/18.345%, 29.817/27.126%, and 33.113/30.861% for Smooth/Stepped (mid/low-E). Paired mode deltas change direction across profiles and are not a reliable incremental CPU estimate. State is identical between modes: 745,416 B no delay, 1,513,424 B with two 2-second lines, and 2,281,432 B with four. Added fixed latency is zero; inherited shifter buffer is 256 frames/5.333 ms; conservative tracker bounds are 21.333 ms at 220 Hz and 29.333 ms at low E. One quad/low-E no-delay Smooth and one quad/low-E four-delay Stepped callback exceeded budget in 5,000-call runs.",
-      "documentation": "make -s test-docs, make -s research-verify, jq empty research-state.json, and git diff --check pass after the state record is applied."
+      "native": "make -s test-stereo-filter passes the native sine-LFO 2/8/17/32 step regression with finite output and unchanged fixed state.",
+      "browser_wasm": "make -s web-test-stereo-filter passes in HeadlessChrome 151 with the existing local Guitar-TECHS stereo DI at 48 kHz and 48,000 frames. Values 17 and 32 reach the 38-value Worklet configuration; this run measured 2.0484878665 and 1.8751233166 RMS difference versus 16.",
+      "windows": "make -s test-windows-stereo-filter passes parser bounds/default and portable WASAPI callback tests: 39,264 B state, 0.059905770 RMS smooth/32-step difference, zero shared-core error, and zero callback allocations. Physical Windows endpoint playback remains untested.",
+      "mingw": "make -s windows-cross-build completes all 8 configured MinGW targets, including the Windows host and processor tests.",
+      "resources": "AMD Ryzen 9 5950X GCC Release, 48 kHz stereo/128 frames (2.666667 ms budget), 3,000 warm-up and 20,000 measured callbacks/profile. One-stage All-Pass LFO p95 is 0.2910% smooth; quantized profiles are 0.3075% / 0.3236% / 0.3083% / 0.3210% at 2/8/16/32. All have 0/20,000 misses and 39,264 B fixed state. The single profile-order run does not isolate a reliable incremental CPU delta. Added memory, fixed latency, and process allocations are zero.",
+      "documentation": "make -s verify-stereo-filter-lfo-quantize-bridge-docs, make -s test-docs, make -s research-verify, jq empty research-state.json, and git diff --check pass."
     },
     "remaining": [
-      "The pre-existing provisional <=20 ms response target remains unmet; recorded clean-guitar DI note acceptance was 34.667-61.333 ms including shifter latency.",
-      "Human listening and physical FM9 comparison remain manual.",
-      "Exact FM9 Mark II Turbo guide/firmware applicability and installed firmware remain unknown.",
-      "Physical Windows endpoint playback and sustained Android/Linux/Windows target-device timing remain manual.",
-      "The project mapping does not claim Fractal algorithm, settings, tracking quality, DSP, or sound parity."
+      "Human listening and physical comparison remain manual.",
+      "Exact FM9 Mark II Turbo applicability and installed firmware remain unknown.",
+      "Physical Windows endpoint playback and sustained Android/Linux/Windows device timing remain manual.",
+      "Project range and phase-bin mapping do not claim Fractal settings, DSP, or sound parity."
     ],
     "official_sources": [
       {
         "title": "Fractal Audio Systems Blocks Guide",
-        "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=78",
-        "revision": "November 2026; Diatonic Pitch Quantize, printed p. 77 / PDF p. 78; Smooth follows bends/vibrato and Stepped snaps generated harmony to the nearest note."
+        "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=46",
+        "revision": "November 2026; printed p. 45 / PDF p. 46; describes stepped LFO Quantize and identifies standard Filter types, All-Pass, and Ladder Filter. No quantizer range/default/mapping. Guide PDF names FM9; exact Mark II Turbo applicability unknown."
       },
       {
         "title": "Fractal FM9 Downloads and firmware compatibility",
         "url": "https://www.fractalaudio.com/fm9-downloads/",
-        "revision": "Checked 2026-12-14; linked guide scope says Axe-Fx III/FM3 and firmware v12.0 lists Original/Turbo without a separate Mark II Turbo entry."
+        "revision": "Checked 2026-12-14; lists firmware v12.0 for FM9 Original/Turbo and describes the linked guide as Axe-Fx III/FM3 material; Mark II Turbo is not listed separately."
       }
     ],
     "source_urls": [
-      "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=78",
+      "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=46",
       "https://www.fractalaudio.com/fm9-downloads/"
     ],
-    "qualification": "This is project-authored role coverage on an existing monophonic tracker/shifter. Preserve exact model and firmware uncertainty; do not infer Fractal polyphonic synth behavior, DSP, tracking quality, settings, or sound parity.",
-    "implementation_commit": "4f4cbb191dfebef70ad30c68bba8a626c2663c77",
-    "status": "Implementation/docs commit 4f4cbb191dfebef70ad30c68bba8a626c2663c77 is published and verified on origin/main. Native, local-guitar browser/WASM Play, focused Windows parser/processor, MinGW, performance, documentation, and research checks pass; listening and exact model/firmware/device qualifications remain recorded."
+    "qualification": "The source documents qualitative Filter LFO Quantize availability only. The project-authored 2–32 range and phase-bin mapping are not Fractal controls, settings, DSP, or sound parity. Preserve exact model and firmware uncertainty.",
+    "implementation_commit": "e9b0f426047b7696bb6b1babbaba6da2164ead4d",
+    "status": "Implementation/docs commit e9b0f426047b7696bb6b1babbaba6da2164ead4d is published and verified on origin/main at zero ahead/behind. Native, local-guitar browser/WASM Play, portable Windows, MinGW, resource, documentation, and research checks pass; only the recorded manual and exact model/firmware qualifications remain."
   },
   "current_checkpoint": {
-    "name": "Fractal FM9-family Filter LFO Quantize delivery — Stereo Filter ID 96",
+    "name": "Fractal FM9-family generic Flanger LFO Quantize — Modulation ID 17",
     "date": "2026-12-14",
-    "category": "Filters & wah",
-    "picker_index": 96,
-    "display_number": 97,
-    "status": "Implementation/docs commit e9b0f426047b7696bb6b1babbaba6da2164ead4d is published and verified on origin/main at zero ahead/behind. Native, local-guitar browser/WASM Play, portable Windows, MinGW, resource, documentation, and research checks pass; only the recorded manual and exact model/firmware qualifications remain."
+    "category": "Modulation",
+    "picker_index": 17,
+    "display_number": 18,
+    "status": "Implementation/docs commit fa3465628b331648c90b42f8f7ffd6ee3c8b4bdb is published and verified on origin/main. Native, local-guitar browser/WASM, focused Windows, MinGW, resource, documentation, and research checks pass; manual listening, physical playback, and exact model/firmware qualifications remain."
   },
   "next_research": [
     {
@@ -13445,6 +13488,50 @@
       "qualification": "The source documents qualitative Filter LFO Quantize availability only. The project-authored 2–32 range and phase-bin mapping are not Fractal controls, settings, DSP, or sound parity. Preserve exact model and firmware uncertainty.",
       "implementation_commit": "e9b0f426047b7696bb6b1babbaba6da2164ead4d",
       "status": "Implementation/docs commit e9b0f426047b7696bb6b1babbaba6da2164ead4d is published and verified on origin/main at zero ahead/behind. Native, local-guitar browser/WASM Play, portable Windows, MinGW, resource, documentation, and research checks pass; only the recorded manual and exact model/firmware qualifications remain."
+    },
+    {
+      "name": "Fractal FM9-family generic Flanger LFO Quantize — Modulation ID 17",
+      "date": "2026-12-14",
+      "device": "Fractal FM9-family comparison candidate; November 2026 Blocks Guide, printed Flanger p. 50. Exact FM9 Mark II Turbo applicability and installed firmware are unknown.",
+      "feature": "Add project-authored LFO Quantize to existing generic Modulation Flanger ID 17 without changing picker membership or claiming Fractal settings, DSP, or sound parity.",
+      "category": "Modulation",
+      "picker_index": 17,
+      "display_number": 18,
+      "documented_controls": "The November 2026 Blocks Guide describes Flanger LFO Quantize as turning smooth LFO motion into flat stages similar to sample-and-hold. It publishes no range, step values, default, phase-bin method, DSP percentage, or latency. The current FM9 Downloads page describes the linked guide as Axe-Fx III/FM3 material and lists firmware v12.0 for Original/Turbo, without separately naming Mark II Turbo.",
+      "project_controls": "Off is the default; project-authored phase-bin choices are 2–16. Each channel holds the sine value at its current bin center and recomputes only when entering another bin. Runtime activation captures the current oscillator phase. One normalizes to Off and values above 16 clamp to 16. No picker row, delay buffer, fixed path latency, or process allocation is added. Native stereo state grows by 32 B (4,880 B total from 4,848 B); focused browser/WASM effect memory grows by 32 B (4,844 B total from 4,812 B).",
+      "verification": {
+        "native": "make -s test-fractal-flanger-lfo-quantize passes focused native Flanger tests, including Off/default, bounds, distinct phase-bin outputs, and runtime activation phase continuity, plus offline CLI checks.",
+        "browser_wasm": "make -s web-test-fractal-flanger-lfo-quantize passes HeadlessChrome 151 Play/capture with the existing local Guitar-TECHS stereo DI at 48 kHz/48,000 frames. RMS differences from Off are 0.0047349/0.0019785/0.0009882 for 2/8/16 bins; focused effect memory is 4,844 B and no audio buffer is added.",
+        "windows": "make -s test-windows-fractal-flanger-lfo-quantize passes the portable WASAPI option parser and processor test with zero callback allocations. Physical Windows endpoint playback is untested.",
+        "mingw": "make -s windows-cross-build completes all 107 MinGW targets, including the live host and processor tests.",
+        "resources": "AMD Ryzen 9 5950X GCC Release, 48 kHz stereo/128 frames (2.666667 ms budget), 3,000 warm-up and 20,000 measured callbacks/profile/run, repeated three times. Median p95 callback use/range is 0.119% (0.108–0.158%) / 0.146% (0.120–0.177%) / 0.143% (0.136–0.206%) / 0.121% (0.095–0.142%) for Off/2/8/16 bins. Each profile has 4,880 B native state, zero process allocations, and 0/20,000 deadline misses/run. Overlapping ranges do not establish an incremental CPU estimate or device guarantee; added fixed path latency is zero.",
+        "documentation": "make -s test-docs verifies 328 source requirements / 353 tracked rows; make -s research-verify verifies the pre-record state (240 completed / 19 queued); jq empty research-state.json and git diff --check pass. The requested brand-sort-test target is not defined in this checkout."
+      },
+      "remaining": [
+        "Human listening and physical FM9 comparison remain manual.",
+        "Exact FM9 Mark II Turbo applicability and installed firmware remain unknown.",
+        "Physical Windows endpoint playback and sustained Android/Linux/Windows target-device timing remain manual.",
+        "The project range and phase-bin mapping do not claim Fractal settings, DSP, or sound parity."
+      ],
+      "official_sources": [
+        {
+          "title": "Fractal Audio Systems Blocks Guide",
+          "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=50",
+          "revision": "November 2026; printed Flanger p. 50; describes stepped LFO motion similar to sample-and-hold, without a step range, default, phase-bin mapping, DSP use, or latency."
+        },
+        {
+          "title": "Fractal FM9 Downloads and firmware compatibility",
+          "url": "https://www.fractalaudio.com/fm9-downloads/",
+          "revision": "Checked 2026-12-14; page describes the linked guide as covering Axe-Fx III/FM3 and lists firmware v12.0 for FM9 Original/Turbo, not Mark II Turbo separately."
+        }
+      ],
+      "source_urls": [
+        "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=50",
+        "https://www.fractalaudio.com/fm9-downloads/"
+      ],
+      "qualification": "Project-authored phase-bin behavior on existing generic Flanger ID 17. Preserve exact model/firmware uncertainty; do not claim Fractal algorithm, settings, DSP, latency, or sound parity.",
+      "implementation_commit": "fa3465628b331648c90b42f8f7ffd6ee3c8b4bdb",
+      "status": "Implementation/docs commit fa3465628b331648c90b42f8f7ffd6ee3c8b4bdb is published and verified on origin/main. Native, local-guitar browser/WASM, focused Windows, MinGW, resource, documentation, and research checks pass; manual listening, physical playback, and exact model/firmware qualifications remain."
     }
   ],
   "constraints": [
