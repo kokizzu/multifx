@@ -295,6 +295,16 @@ apply-fender-hall-eq-checkpoint:
 verify-fender-hall-eq-checkpoint:
 	$(PYTHON) scripts/record_fender_hall_eq_checkpoint.py verify
 
+.PHONY: plan-fractal-three-voice-synth-wasapi-checkpoint apply-fractal-three-voice-synth-wasapi-checkpoint verify-fractal-three-voice-synth-wasapi-checkpoint
+plan-fractal-three-voice-synth-wasapi-checkpoint:
+	$(PYTHON) scripts/record_fractal_three_voice_synth_wasapi_checkpoint.py plan
+
+apply-fractal-three-voice-synth-wasapi-checkpoint:
+	$(PYTHON) scripts/record_fractal_three_voice_synth_wasapi_checkpoint.py apply
+
+verify-fractal-three-voice-synth-wasapi-checkpoint:
+	$(PYTHON) scripts/record_fractal_three_voice_synth_wasapi_checkpoint.py verify
+
 .PHONY: test-glooper-pitch-shift-checkpoint plan-glooper-pitch-shift-checkpoint apply-glooper-pitch-shift-checkpoint verify-glooper-pitch-shift-checkpoint
 test-glooper-pitch-shift-checkpoint:
 	$(PYTHON) scripts/test_glooper_pitch_shift_checkpoint.py

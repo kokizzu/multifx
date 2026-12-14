@@ -4,59 +4,54 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "8e4d27fcdbec0d315e639990727e79f2102d2d71",
+  "previous_checkpoint_commit": "35edf31620862222d943a471bb6732818e1fac7a",
   "latest_audit": {
-    "name": "Fender Tone Master Pro Large Hall High/Low EQ — project-authored Hall Reverb mapping",
+    "name": "Fractal FM9-family Three-Voice Synth — Windows WASAPI live-host route",
     "date": "2026-12-14",
-    "device": "Fender Tone Master Pro; current Model Guide H revision/applicability and installed firmware remain unknown.",
-    "feature": "Project-authored wet-reflection Low/High EQ on existing Reverb picker ID 29 / display 30; no new picker row or active-model-count change.",
-    "category": "Reverb",
-    "picker_index": 29,
-    "display_number": 30,
-    "documented_controls": "The exact-model Tone Master Pro Model Guide v1.1.100 / Rev. A, printed p. 53, lists HIGH EQ and LOW EQ for Large Hall and says they adjust high and low frequencies of the reverb reflections. It does not publish ranges, defaults, filter shape, pivots, processing placement, DSP use, or latency. The official firmware/app page checked 2026-12-14 lists firmware v1.8.87 (2026-11-23), Pro Control v1.8.11.10280 for Windows and v1.8.11.10267 for macOS; current release notes do not identify a Large Hall EQ change. This does not prove unchanged behavior or installed firmware. The current Guide H PDF could not be inspected, so its revision and applicability remain unknown.",
-    "project_controls": "Project-authored one-pole complementary Low/High shelves apply to wet reflections after the diffuser and before ducking/mix. Each ranges −12…+12 dB with a neutral 0 dB default; coefficient frequencies are 250 Hz (Low) and 5 kHz (High), and changes reuse the existing 20 ms ramp. Exact neutral output and direct audio remain unchanged. Native/active-WASM complete effect state is 267,564/267,260 B at 48 kHz stereo (+56 B in each path), with no added delay buffer, fixed latency, or processing allocation. These are project choices, not Fender ranges, filters, placement, settings, DSP, or sound parity.",
-    "status": "Implementation commit 8e4d27fcdbec0d315e639990727e79f2102d2d71 is verified on origin/main at zero ahead/behind. Automated native, browser/WASM, Windows-host, MinGW, performance, and docs checks pass; only manual listening/device and current-guide applicability checks remain.",
+    "device": "Fractal FM9-family Blocks Guide; exact FM9 Mark II Turbo applicability and installed firmware remain unknown.",
+    "feature": "Expose existing project Pitch ID 78 in the Windows WASAPI live host; preserve picker membership and existing DSP.",
+    "category": "Pitch / Windows host route",
+    "picker_index": 78,
+    "display_number": 79,
+    "documented_controls": "The November 2026 Fractal Blocks Guide, printed pp. 4 and 102, describes the Synth's three-oscillator monophonic tracking, global Guitar/Bass range, per-voice controls, Mix/Level/Balance, Bypass Mode, and Global Mix. The guide does not publish most bounds/defaults, exact Synth bypass choices, DSP cost, or latency. FM9 downloads list v12.0 for Original/Turbo without a separate Mark II Turbo entry; installed firmware is unknown.",
+    "project_controls": "The Windows live host selects existing Pitch ID 78 with --effect fractal-three-voice-synth and accepts project-authored tracking, voice, output Level, Mix, Balance, Global Mix, and THRU/MUTE bypass options. It configures the existing Synth before callback processing, preserves the Guitar/Sawtooth/50%-Mix default and 96 kHz ceiling, and adds no picker row, DSP stage, effect state, fixed sample latency, or callback allocation. The existing effect-memory accessor reports 1,030,632 B at 48 kHz. This is project-authored DSP with no Fractal settings, algorithm, or sound parity.",
+    "status": "Implementation/docs commit 35edf31620862222d943a471bb6732818e1fac7a is verified on origin/main at zero ahead/behind; automated checks pass, while a controlled low-load CPU rerun and physical device/firmware checks remain open.",
     "verification": {
-      "native": "make -s test-hall-reverb passes defaults/bounds/non-finite fallback, exact neutral identity, dry-path identity, wet response, low/high frequency selectivity, smoothed callback partitioning, finite output, reset, fixed memory, and zero process allocations.",
-      "browser": "make -s web-test-hall-reverb-eq passes HeadlessChrome browser/WASM Play/capture with the existing local prerecorded Guitar-TECHS stereo DI through Reverb ID 29. UI serializes ±12 dB endpoints. +6 dB Low/−6 dB High differs from neutral capture by RMS 0.0099975 over 33,792 samples; active Hall state is 267,260 B. This verifies routing/output change, not listening quality or Fender parity.",
-      "windows": "make -s test-windows-host passes 7/7 selected tests, including Hall EQ option bounds and rejection, response change, finite output, and zero callback allocations. make -s windows-cross-build compiles all 107 MinGW steps including core, live host, offline renderer, processor tests, and benchmark. Physical Windows output is untested.",
-      "performance": "Three AMD Ryzen 9 5950X Release runs at 48 kHz stereo / 128 frames (2.666667 ms callback deadline), 2,000 warm-up and 20,000 measured callbacks/profile. Complete Hall p95 uses 0.491–0.722% of the callback budget for independent Low/High endpoint settings and both at +12 dB. All tested profiles have 0/20,000 deadline misses and zero process allocations; the maximum measured call used 17.652% of the budget. Run variation overlaps neutral, so no stable marginal CPU cost is claimed. Whole effect memory is 267,564 B native / 267,260 B active WASM; added fixed dry latency is 0 frames. These are desktop processor-call measurements, not Fender DSP or target-device estimates.",
-      "documentation": "brand/FENDER.md, FLAGSHIP_EFFECT_COMPARISON.md, EFFECTS_MATRIX.md, LATENCY_AND_QUALITY.md, IMPLEMENTATION_CHECKLIST.md, and this research record document source revision, controls, project mapping, measurements, qualifications, and manual checks. make -s test-docs reports 328 source requirements / 353 tracked rows; make -s research-verify and jq empty research-state.json pass after applying this record; git diff --check passes."
+      "focused": "make -s test-windows-fractal-three-voice-synth passes default and CLI settings, range/effect validation, the 96 kHz ceiling, local prerecorded Guitar-TECHS DI processing, THRU/MUTE behavior, stable state, and zero callback allocations.",
+      "windows": "make -s test-windows-host passes the selected WASAPI host regression set; make -s windows-cross-build compiles the MinGW Windows host and test executable. Neither executes the Windows audio endpoint on this Linux host.",
+      "performance": "Four 48 kHz stereo/128-frame Linux Release processor runs with cycled local Guitar-TECHS DI and 3,000 warm-up / 20,000 measured callbacks reports p50/p95/p99/p99.9/max ranges 11.4460-12.1998/15.6597-16.4551/17.6724-27.4511/21.7532-41.1971/43.7630-90.5113% of the 2.6667 ms callback budget; all runs have 0/20,000 wall-deadline misses and zero callback allocations. Builds/tests overlapped these measurements, so timing is preliminary. A separate deterministic F#0 core benchmark reports p95/p99 14.7169/17.3806%, also with zero misses and allocations. These are desktop processor timings, not stable incremental route overhead or Fractal DSP use.",
+      "documentation": "brand/FRACTAL.md, FLAGSHIP_EFFECT_COMPARISON.md, EFFECTS_MATRIX.md, LATENCY_AND_QUALITY.md, IMPLEMENTATION_CHECKLIST.md, and this record preserve the exact guide revision, firmware limits, project mapping, memory/CPU measurements, and manual checks."
     },
     "remaining": [
-      "Human listening and comparison against a physical Tone Master Pro remain manual.",
-      "The current Guide H revision/control applicability and installed hardware firmware remain unknown.",
+      "Repeat the active-route CPU profile during a controlled low-load window; the four recorded runs overlapped builds/tests and are preliminary.",
+      "Human listening and physical comparison with an FM9-family device remain manual.",
+      "Exact FM9 Mark II Turbo guide/firmware applicability and installed firmware remain unknown.",
       "Physical Windows endpoint playback and sustained Android/Linux/Windows target-device timing remain manual."
     ],
     "official_sources": [
       {
-        "title": "Tone Master Pro Model Guide v1.1.100 / Rev. A",
-        "url": "https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf#page=55",
-        "revision": "Exact-model guide, printed p. 53 / PDF p. 55; checked 2026-12-14. Large Hall HIGH EQ adjusts high frequencies and LOW EQ adjusts low frequencies of reverb reflections. No numeric ranges/defaults, filter curves/pivots, placement, DSP, or latency are stated."
+        "title": "Fractal Audio Systems Blocks Guide",
+        "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
+        "revision": "November 2026, printed pp. 4 and 102; the same revision and applicability qualifications are recorded in brand/FRACTAL.md."
       },
       {
-        "title": "Fender Tone Master Pro Model Guide H",
-        "url": "https://www.fmicassets.com/Damroot/Original/10146/OM_2274900000_Tone-Master-Pro-Model-Guide-H_EN.pdf",
-        "revision": "Current Fender-linked PDF URL checked 2026-12-14; available reader did not expose its contents, so revision and current Large Hall control applicability remain unknown."
-      },
-      {
-        "title": "Fender Tone Master Pro Firmware and Pro Control App Updates",
-        "url": "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates",
-        "revision": "Checked 2026-12-14. Current page lists firmware v1.8.87 dated 2026-11-23, Pro Control v1.8.11.10280 for Windows and v1.8.11.10267 for macOS; current release notes do not identify a Large Hall EQ change. Installed firmware is unknown."
+        "title": "FM9 Downloads and firmware applicability",
+        "url": "https://www.fractalaudio.com/fm9-downloads/",
+        "revision": "Checked 2026-12-14 in the existing source record; firmware v12.0 is listed for Original/Turbo, not Mark II Turbo separately. Installed firmware is unknown."
       }
     ],
     "source_urls": [
-      "https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf#page=55",
-      "https://www.fmicassets.com/Damroot/Original/10146/OM_2274900000_Tone-Master-Pro-Model-Guide-H_EN.pdf",
-      "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates"
+      "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=5",
+      "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=103",
+      "https://www.fractalaudio.com/fm9-downloads/"
     ],
-    "qualification": "This is a project-authored role mapping on existing Hall Reverb ID 29 / display 30. Fender publishes only the high/low reflection roles, not the project ranges, defaults, filter curves, coefficient frequencies, placement, DSP, or latency. Do not infer settings or sound parity. Current Guide H applicability and installed firmware remain unknown; inventory membership is unchanged."
+    "qualification": "This is a Windows live-host route for an existing project effect, not a new picker entry or DSP implementation. Project controls and measurements do not establish Fractal settings, algorithm, DSP, latency, or sound parity. Physical Windows playback, human listening, exact Mark II Turbo applicability, installed firmware, and target-device timing remain unverified."
   },
   "continuation_cursor": {
     "task": "Flagship effects implementation and capability audit",
     "next_device": "Select next source-supported flagship effect",
     "next_feature": "Select the next source-supported flagship effect from documented model coverage gaps; verify exact-model evidence before implementation, and preserve the independent 19-item general research queue and all other cursors.",
-    "qualification": "Fender Tone Master Pro Large Hall High/Low EQ — project-authored Hall Reverb mapping implementation/docs commit 8e4d27fcdbec0d315e639990727e79f2102d2d71 is published and verified on origin/main. Select the next source-supported flagship effect from documented coverage gaps; preserve the independent 19-item general research queue and all other cursors."
+    "qualification": "Fractal FM9-family Three-Voice Synth — Windows WASAPI live-host route implementation/docs commit 35edf31620862222d943a471bb6732818e1fac7a is published and verified on origin/main. Continue the flagship coverage audit; preserve the independent 19-item general research queue and all other cursors."
   },
   "completed_checkpoints": [
     {
@@ -9271,23 +9266,104 @@
         "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates"
       ],
       "qualification": "This is a project-authored role mapping on existing Hall Reverb ID 29 / display 30. Fender publishes only the high/low reflection roles, not the project ranges, defaults, filter curves, coefficient frequencies, placement, DSP, or latency. Do not infer settings or sound parity. Current Guide H applicability and installed firmware remain unknown; inventory membership is unchanged."
+    },
+    {
+      "name": "Fractal FM9-family Three-Voice Synth — Windows WASAPI live-host route",
+      "date": "2026-12-14",
+      "device": "Fractal FM9-family Blocks Guide; exact FM9 Mark II Turbo applicability and installed firmware remain unknown.",
+      "feature": "Expose existing project Pitch ID 78 in the Windows WASAPI live host; preserve picker membership and existing DSP.",
+      "category": "Pitch / Windows host route",
+      "picker_index": 78,
+      "display_number": 79,
+      "documented_controls": "The November 2026 Fractal Blocks Guide, printed pp. 4 and 102, describes the Synth's three-oscillator monophonic tracking, global Guitar/Bass range, per-voice controls, Mix/Level/Balance, Bypass Mode, and Global Mix. The guide does not publish most bounds/defaults, exact Synth bypass choices, DSP cost, or latency. FM9 downloads list v12.0 for Original/Turbo without a separate Mark II Turbo entry; installed firmware is unknown.",
+      "project_controls": "The Windows live host selects existing Pitch ID 78 with --effect fractal-three-voice-synth and accepts project-authored tracking, voice, output Level, Mix, Balance, Global Mix, and THRU/MUTE bypass options. It configures the existing Synth before callback processing, preserves the Guitar/Sawtooth/50%-Mix default and 96 kHz ceiling, and adds no picker row, DSP stage, effect state, fixed sample latency, or callback allocation. The existing effect-memory accessor reports 1,030,632 B at 48 kHz. This is project-authored DSP with no Fractal settings, algorithm, or sound parity.",
+      "status": "Implementation/docs commit 35edf31620862222d943a471bb6732818e1fac7a is verified on origin/main at zero ahead/behind; automated checks pass, while a controlled low-load CPU rerun and physical device/firmware checks remain open.",
+      "verification": {
+        "focused": "make -s test-windows-fractal-three-voice-synth passes default and CLI settings, range/effect validation, the 96 kHz ceiling, local prerecorded Guitar-TECHS DI processing, THRU/MUTE behavior, stable state, and zero callback allocations.",
+        "windows": "make -s test-windows-host passes the selected WASAPI host regression set; make -s windows-cross-build compiles the MinGW Windows host and test executable. Neither executes the Windows audio endpoint on this Linux host.",
+        "performance": "Four 48 kHz stereo/128-frame Linux Release processor runs with cycled local Guitar-TECHS DI and 3,000 warm-up / 20,000 measured callbacks reports p50/p95/p99/p99.9/max ranges 11.4460-12.1998/15.6597-16.4551/17.6724-27.4511/21.7532-41.1971/43.7630-90.5113% of the 2.6667 ms callback budget; all runs have 0/20,000 wall-deadline misses and zero callback allocations. Builds/tests overlapped these measurements, so timing is preliminary. A separate deterministic F#0 core benchmark reports p95/p99 14.7169/17.3806%, also with zero misses and allocations. These are desktop processor timings, not stable incremental route overhead or Fractal DSP use.",
+        "documentation": "brand/FRACTAL.md, FLAGSHIP_EFFECT_COMPARISON.md, EFFECTS_MATRIX.md, LATENCY_AND_QUALITY.md, IMPLEMENTATION_CHECKLIST.md, and this record preserve the exact guide revision, firmware limits, project mapping, memory/CPU measurements, and manual checks."
+      },
+      "remaining": [
+        "Repeat the active-route CPU profile during a controlled low-load window; the four recorded runs overlapped builds/tests and are preliminary.",
+        "Human listening and physical comparison with an FM9-family device remain manual.",
+        "Exact FM9 Mark II Turbo guide/firmware applicability and installed firmware remain unknown.",
+        "Physical Windows endpoint playback and sustained Android/Linux/Windows target-device timing remain manual."
+      ],
+      "official_sources": [
+        {
+          "title": "Fractal Audio Systems Blocks Guide",
+          "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
+          "revision": "November 2026, printed pp. 4 and 102; the same revision and applicability qualifications are recorded in brand/FRACTAL.md."
+        },
+        {
+          "title": "FM9 Downloads and firmware applicability",
+          "url": "https://www.fractalaudio.com/fm9-downloads/",
+          "revision": "Checked 2026-12-14 in the existing source record; firmware v12.0 is listed for Original/Turbo, not Mark II Turbo separately. Installed firmware is unknown."
+        }
+      ],
+      "source_urls": [
+        "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=5",
+        "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=103",
+        "https://www.fractalaudio.com/fm9-downloads/"
+      ],
+      "qualification": "This is a Windows live-host route for an existing project effect, not a new picker entry or DSP implementation. Project controls and measurements do not establish Fractal settings, algorithm, DSP, latency, or sound parity. Physical Windows playback, human listening, exact Mark II Turbo applicability, installed firmware, and target-device timing remain unverified."
     }
   ],
   "previous_checkpoint": {
-    "name": "Fractal FM9-family Chromatic Pitch Tracking/Detector Source — documented gap",
-    "date": "2026-12-14",
-    "category": "Pitch",
-    "picker_index": 112,
-    "display_number": 113,
-    "status": "Published source-gap audit 635186972e99a7a3426a0ac5af24fc3f45eb4367. The documentation is complete for the available evidence; no project selector/tracker is implemented. Continue at Fender Tone Master Pro Large Hall High/Low EQ."
-  },
-  "current_checkpoint": {
     "name": "Fender Tone Master Pro Large Hall High/Low EQ — project-authored Hall Reverb mapping",
     "date": "2026-12-14",
+    "device": "Fender Tone Master Pro; current Model Guide H revision/applicability and installed firmware remain unknown.",
+    "feature": "Project-authored wet-reflection Low/High EQ on existing Reverb picker ID 29 / display 30; no new picker row or active-model-count change.",
     "category": "Reverb",
     "picker_index": 29,
     "display_number": 30,
-    "status": "Implementation commit 8e4d27fcdbec0d315e639990727e79f2102d2d71 is verified on origin/main at zero ahead/behind. Automated native, browser/WASM, Windows-host, MinGW, performance, and docs checks pass; only manual listening/device and current-guide applicability checks remain."
+    "documented_controls": "The exact-model Tone Master Pro Model Guide v1.1.100 / Rev. A, printed p. 53, lists HIGH EQ and LOW EQ for Large Hall and says they adjust high and low frequencies of the reverb reflections. It does not publish ranges, defaults, filter shape, pivots, processing placement, DSP use, or latency. The official firmware/app page checked 2026-12-14 lists firmware v1.8.87 (2026-11-23), Pro Control v1.8.11.10280 for Windows and v1.8.11.10267 for macOS; current release notes do not identify a Large Hall EQ change. This does not prove unchanged behavior or installed firmware. The current Guide H PDF could not be inspected, so its revision and applicability remain unknown.",
+    "project_controls": "Project-authored one-pole complementary Low/High shelves apply to wet reflections after the diffuser and before ducking/mix. Each ranges −12…+12 dB with a neutral 0 dB default; coefficient frequencies are 250 Hz (Low) and 5 kHz (High), and changes reuse the existing 20 ms ramp. Exact neutral output and direct audio remain unchanged. Native/active-WASM complete effect state is 267,564/267,260 B at 48 kHz stereo (+56 B in each path), with no added delay buffer, fixed latency, or processing allocation. These are project choices, not Fender ranges, filters, placement, settings, DSP, or sound parity.",
+    "status": "Implementation commit 8e4d27fcdbec0d315e639990727e79f2102d2d71 is verified on origin/main at zero ahead/behind. Automated native, browser/WASM, Windows-host, MinGW, performance, and docs checks pass; only manual listening/device and current-guide applicability checks remain.",
+    "verification": {
+      "native": "make -s test-hall-reverb passes defaults/bounds/non-finite fallback, exact neutral identity, dry-path identity, wet response, low/high frequency selectivity, smoothed callback partitioning, finite output, reset, fixed memory, and zero process allocations.",
+      "browser": "make -s web-test-hall-reverb-eq passes HeadlessChrome browser/WASM Play/capture with the existing local prerecorded Guitar-TECHS stereo DI through Reverb ID 29. UI serializes ±12 dB endpoints. +6 dB Low/−6 dB High differs from neutral capture by RMS 0.0099975 over 33,792 samples; active Hall state is 267,260 B. This verifies routing/output change, not listening quality or Fender parity.",
+      "windows": "make -s test-windows-host passes 7/7 selected tests, including Hall EQ option bounds and rejection, response change, finite output, and zero callback allocations. make -s windows-cross-build compiles all 107 MinGW steps including core, live host, offline renderer, processor tests, and benchmark. Physical Windows output is untested.",
+      "performance": "Three AMD Ryzen 9 5950X Release runs at 48 kHz stereo / 128 frames (2.666667 ms callback deadline), 2,000 warm-up and 20,000 measured callbacks/profile. Complete Hall p95 uses 0.491–0.722% of the callback budget for independent Low/High endpoint settings and both at +12 dB. All tested profiles have 0/20,000 deadline misses and zero process allocations; the maximum measured call used 17.652% of the budget. Run variation overlaps neutral, so no stable marginal CPU cost is claimed. Whole effect memory is 267,564 B native / 267,260 B active WASM; added fixed dry latency is 0 frames. These are desktop processor-call measurements, not Fender DSP or target-device estimates.",
+      "documentation": "brand/FENDER.md, FLAGSHIP_EFFECT_COMPARISON.md, EFFECTS_MATRIX.md, LATENCY_AND_QUALITY.md, IMPLEMENTATION_CHECKLIST.md, and this research record document source revision, controls, project mapping, measurements, qualifications, and manual checks. make -s test-docs reports 328 source requirements / 353 tracked rows; make -s research-verify and jq empty research-state.json pass after applying this record; git diff --check passes."
+    },
+    "remaining": [
+      "Human listening and comparison against a physical Tone Master Pro remain manual.",
+      "The current Guide H revision/control applicability and installed hardware firmware remain unknown.",
+      "Physical Windows endpoint playback and sustained Android/Linux/Windows target-device timing remain manual."
+    ],
+    "official_sources": [
+      {
+        "title": "Tone Master Pro Model Guide v1.1.100 / Rev. A",
+        "url": "https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf#page=55",
+        "revision": "Exact-model guide, printed p. 53 / PDF p. 55; checked 2026-12-14. Large Hall HIGH EQ adjusts high frequencies and LOW EQ adjusts low frequencies of reverb reflections. No numeric ranges/defaults, filter curves/pivots, placement, DSP, or latency are stated."
+      },
+      {
+        "title": "Fender Tone Master Pro Model Guide H",
+        "url": "https://www.fmicassets.com/Damroot/Original/10146/OM_2274900000_Tone-Master-Pro-Model-Guide-H_EN.pdf",
+        "revision": "Current Fender-linked PDF URL checked 2026-12-14; available reader did not expose its contents, so revision and current Large Hall control applicability remain unknown."
+      },
+      {
+        "title": "Fender Tone Master Pro Firmware and Pro Control App Updates",
+        "url": "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates",
+        "revision": "Checked 2026-12-14. Current page lists firmware v1.8.87 dated 2026-11-23, Pro Control v1.8.11.10280 for Windows and v1.8.11.10267 for macOS; current release notes do not identify a Large Hall EQ change. Installed firmware is unknown."
+      }
+    ],
+    "source_urls": [
+      "https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf#page=55",
+      "https://www.fmicassets.com/Damroot/Original/10146/OM_2274900000_Tone-Master-Pro-Model-Guide-H_EN.pdf",
+      "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates"
+    ],
+    "qualification": "This is a project-authored role mapping on existing Hall Reverb ID 29 / display 30. Fender publishes only the high/low reflection roles, not the project ranges, defaults, filter curves, coefficient frequencies, placement, DSP, or latency. Do not infer settings or sound parity. Current Guide H applicability and installed firmware remain unknown; inventory membership is unchanged."
+  },
+  "current_checkpoint": {
+    "name": "Fractal FM9-family Three-Voice Synth — Windows WASAPI live-host route",
+    "date": "2026-12-14",
+    "category": "Pitch / Windows host route",
+    "picker_index": 78,
+    "display_number": 79,
+    "status": "Implementation/docs commit 35edf31620862222d943a471bb6732818e1fac7a is verified on origin/main at zero ahead/behind; automated checks pass, while a controlled low-load CPU rerun and physical device/firmware checks remain open."
   },
   "next_research": [
     {
@@ -14655,6 +14731,48 @@
         "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates"
       ],
       "qualification": "This is a project-authored role mapping on existing Hall Reverb ID 29 / display 30. Fender publishes only the high/low reflection roles, not the project ranges, defaults, filter curves, coefficient frequencies, placement, DSP, or latency. Do not infer settings or sound parity. Current Guide H applicability and installed firmware remain unknown; inventory membership is unchanged."
+    },
+    {
+      "name": "Fractal FM9-family Three-Voice Synth — Windows WASAPI live-host route",
+      "date": "2026-12-14",
+      "device": "Fractal FM9-family Blocks Guide; exact FM9 Mark II Turbo applicability and installed firmware remain unknown.",
+      "feature": "Expose existing project Pitch ID 78 in the Windows WASAPI live host; preserve picker membership and existing DSP.",
+      "category": "Pitch / Windows host route",
+      "picker_index": 78,
+      "display_number": 79,
+      "documented_controls": "The November 2026 Fractal Blocks Guide, printed pp. 4 and 102, describes the Synth's three-oscillator monophonic tracking, global Guitar/Bass range, per-voice controls, Mix/Level/Balance, Bypass Mode, and Global Mix. The guide does not publish most bounds/defaults, exact Synth bypass choices, DSP cost, or latency. FM9 downloads list v12.0 for Original/Turbo without a separate Mark II Turbo entry; installed firmware is unknown.",
+      "project_controls": "The Windows live host selects existing Pitch ID 78 with --effect fractal-three-voice-synth and accepts project-authored tracking, voice, output Level, Mix, Balance, Global Mix, and THRU/MUTE bypass options. It configures the existing Synth before callback processing, preserves the Guitar/Sawtooth/50%-Mix default and 96 kHz ceiling, and adds no picker row, DSP stage, effect state, fixed sample latency, or callback allocation. The existing effect-memory accessor reports 1,030,632 B at 48 kHz. This is project-authored DSP with no Fractal settings, algorithm, or sound parity.",
+      "status": "Implementation/docs commit 35edf31620862222d943a471bb6732818e1fac7a is verified on origin/main at zero ahead/behind; automated checks pass, while a controlled low-load CPU rerun and physical device/firmware checks remain open.",
+      "verification": {
+        "focused": "make -s test-windows-fractal-three-voice-synth passes default and CLI settings, range/effect validation, the 96 kHz ceiling, local prerecorded Guitar-TECHS DI processing, THRU/MUTE behavior, stable state, and zero callback allocations.",
+        "windows": "make -s test-windows-host passes the selected WASAPI host regression set; make -s windows-cross-build compiles the MinGW Windows host and test executable. Neither executes the Windows audio endpoint on this Linux host.",
+        "performance": "Four 48 kHz stereo/128-frame Linux Release processor runs with cycled local Guitar-TECHS DI and 3,000 warm-up / 20,000 measured callbacks reports p50/p95/p99/p99.9/max ranges 11.4460-12.1998/15.6597-16.4551/17.6724-27.4511/21.7532-41.1971/43.7630-90.5113% of the 2.6667 ms callback budget; all runs have 0/20,000 wall-deadline misses and zero callback allocations. Builds/tests overlapped these measurements, so timing is preliminary. A separate deterministic F#0 core benchmark reports p95/p99 14.7169/17.3806%, also with zero misses and allocations. These are desktop processor timings, not stable incremental route overhead or Fractal DSP use.",
+        "documentation": "brand/FRACTAL.md, FLAGSHIP_EFFECT_COMPARISON.md, EFFECTS_MATRIX.md, LATENCY_AND_QUALITY.md, IMPLEMENTATION_CHECKLIST.md, and this record preserve the exact guide revision, firmware limits, project mapping, memory/CPU measurements, and manual checks."
+      },
+      "remaining": [
+        "Repeat the active-route CPU profile during a controlled low-load window; the four recorded runs overlapped builds/tests and are preliminary.",
+        "Human listening and physical comparison with an FM9-family device remain manual.",
+        "Exact FM9 Mark II Turbo guide/firmware applicability and installed firmware remain unknown.",
+        "Physical Windows endpoint playback and sustained Android/Linux/Windows target-device timing remain manual."
+      ],
+      "official_sources": [
+        {
+          "title": "Fractal Audio Systems Blocks Guide",
+          "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
+          "revision": "November 2026, printed pp. 4 and 102; the same revision and applicability qualifications are recorded in brand/FRACTAL.md."
+        },
+        {
+          "title": "FM9 Downloads and firmware applicability",
+          "url": "https://www.fractalaudio.com/fm9-downloads/",
+          "revision": "Checked 2026-12-14 in the existing source record; firmware v12.0 is listed for Original/Turbo, not Mark II Turbo separately. Installed firmware is unknown."
+        }
+      ],
+      "source_urls": [
+        "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=5",
+        "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=103",
+        "https://www.fractalaudio.com/fm9-downloads/"
+      ],
+      "qualification": "This is a Windows live-host route for an existing project effect, not a new picker entry or DSP implementation. Project controls and measurements do not establish Fractal settings, algorithm, DSP, latency, or sound parity. Physical Windows playback, human listening, exact Mark II Turbo applicability, installed firmware, and target-device timing remain unverified."
     }
   ],
   "constraints": [
