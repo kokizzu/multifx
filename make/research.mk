@@ -1052,3 +1052,22 @@ verify-fractal-random-filter-docs:
 
 verify-fractal-random-filter-checkpoint:
 	$(PYTHON) scripts/record_fractal_random_filter_checkpoint.py verify-state
+
+# Treble Booster implementation documentation and post-publication ledger.
+.PHONY: plan-treble-booster-checkpoint apply-treble-booster-docs \
+	verify-treble-booster-docs apply-treble-booster-state \
+	verify-treble-booster-checkpoint
+plan-treble-booster-checkpoint:
+	$(PYTHON) scripts/record_treble_booster_checkpoint.py plan
+
+apply-treble-booster-docs:
+	$(PYTHON) scripts/record_treble_booster_checkpoint.py apply-docs
+
+verify-treble-booster-docs:
+	$(PYTHON) scripts/record_treble_booster_checkpoint.py verify-docs
+
+apply-treble-booster-state:
+	$(PYTHON) scripts/record_treble_booster_checkpoint.py apply-state
+
+verify-treble-booster-checkpoint:
+	$(PYTHON) scripts/record_treble_booster_checkpoint.py verify-state

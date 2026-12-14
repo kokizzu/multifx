@@ -5937,3 +5937,61 @@ Three sequential Release runs used an AMD Ryzen 9 5950X, 48 kHz stereo, 128-fram
 | Random, 32 steps | 0.4320% | 0.4046–0.4736% | 39,264 B | 0/20,000 each run |
 
 The p95 ranges overlap, so these runs do not establish a reliable incremental CPU cost for Random or Quantize. Native and Windows callback tests report zero processing allocations; the filter adds no buffer or fixed sample latency. These isolated processor-call timings are not whole-chain performance or target-device guarantees. Human listening, physical Windows playback, exact model/firmware applicability, and sustained Android/Linux/Windows timing remain open.
+
+## XR1 / HeadRush Treble Booster — processor and callback profile (2026-12-15)
+
+The XR1 User Manual V1.1.0 (November 2026) names Treble Booster under Advance
+Overdrive and cites Dallas Rangemaster. The HeadRush Prime product page also
+lists Treble Booster and its Rangemaster inspiration. The checked sources do
+not specify model controls, numeric bounds/defaults, circuit or digital
+topology, DSP cost, latency, or installed hardware firmware. These project
+measurements are not vendor DSP-meter readings.
+
+The project-authored Drive & fuzz effect is stable ID `treble-booster`, picker
+index 161 / display 162, disabled by default. It implements a one-pole
+high-pass followed by linear boost, dry/wet blend, and output trim. Defaults
+are 500 Hz, +6 dB, 0 dB, 100% mix, and 10 ms parameter smoothing; ranges are
+200–1,800 Hz, 0–18 dB, −24…+12 dB, 0–100%, and 0–100 ms. These are not XR1,
+HeadRush, or Rangemaster settings. No nonlinear clipping/circuit model is
+implemented. Native processor state is 104 B; active browser/WASM state is
+96 B; fixed latency is 0 frames; callback allocations and locks are zero.
+
+The matched Release benchmark compares the production C++ `process(span,
+channels)` implementation with an isolated Goose reference at the same wrapper
+boundary. Both use the same two-channel 128-frame input, parameter profile,
+filter state, and smoothing. Each backend/profile has five alternating runs of
+512 warm-up and 20,000 measured callbacks on an AMD Ryzen 9 5950X Linux host at
+48 kHz stereo. Each callback has a 2.666667 ms deadline. Median-of-run
+percentiles and the maximum observed callback are:
+
+| Profile | Backend | State | p50 | p95 | p99 | p99.9 | Max | Deadline misses / 100,000 | Callback allocations |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Defaults | C++ production | 104 B | 0.032250% | 0.032625% | 0.044625% | 0.061125% | 0.695663% | 0 | 0 |
+| Defaults | Goose reference | 96 B | 0.041625% | 0.042000% | 0.058500% | 0.227625% | 0.667875% | 0 | 0 |
+| Maximum project gain | C++ production | 104 B | 0.032250% | 0.032625% | 0.042750% | 0.052125% | 0.342000% | 0 | 0 |
+| Maximum project gain | Goose reference | 96 B | 0.042750% | 0.044250% | 0.057750% | 0.205875% | 0.603750% | 0 | 0 |
+
+At p95, C++ was 250 ns faster at defaults and 310 ns faster at maximum
+project gain in these runs; Goose used 8 B less per-instance state. The
+maximum is the largest single measured processor call across the five runs;
+it includes scheduler-sensitive outliers. The output parity check reports
+0 maximum sample error (tolerance 2e−6) and matching callback checksums. Goose
+startup/runtime work is outside the callback measurements, and its generated
+reference remains excluded from production, WASM, and Windows targets. The
+earlier unpaired C++-only probe is not combined with this matched comparison.
+These processor-call budget shares do not predict whole-app CPU or sustained
+Android/Linux/Windows device performance.
+
+`make -s test-treble-booster`, `make -s web-test-treble-booster`,
+`make -s test-windows-treble-booster`, `make -s windows-cross-build`,
+`make -s bench-treble-booster-language`, and `make -s test-docs` pass. The
+browser test uses the existing local Guitar-TECHS DI file at 48 kHz stereo for
+48,000 frames; dry RMS is 0.0444025, the default active effect changes RMS by
+0.0440489, and cutoff/boost changes produce difference RMS 0.0197492 / 0.0229894.
+It reports 96 B active WASM state and zero fixed latency. The focused MinGW
+cross-build compiles the shared C++/WASAPI route; it does not execute a
+physical Windows audio endpoint. Human listening, device comparison, and
+sustained target-device timing remain manual.
+
+Sources: [XR1 Effects List](https://wiki.xrecer.com/docs/effect-list/index.html); [XR1 User Manual revision](https://wiki.xrecer.com/docs/intro/index.html);
+[HeadRush Prime product page](https://www.headrushfx.com/products/prime/), checked 2026-12-15.

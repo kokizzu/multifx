@@ -25,6 +25,7 @@
 #include "tabletfx/effects/greer_lightspeed.hpp"
 #include "tabletfx/effects/grunt_boost.hpp"
 #include "tabletfx/effects/mice_distortion.hpp"
+#include "tabletfx/effects/treble_booster.hpp"
 #include "tabletfx/effects/twelve_string_doubler.hpp"
 #include "tabletfx/effects/rock_box_boost.hpp"
 #include "tabletfx/effects/stereo_panner.hpp"

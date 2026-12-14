@@ -867,6 +867,20 @@ web-test-mice-distortion: test-mice-distortion web-build
 bench-mice-distortion:
 	$(PYTHON) scripts/run_cmake.py bench-mice-distortion
 
+.PHONY: test-treble-booster web-test-treble-booster bench-treble-booster bench-treble-booster-language
+test-treble-booster:
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_treble_booster_tests --test-filter '^tabletfx_treble_booster_tests$$' --verbose
+
+web-test-treble-booster: test-treble-booster web-build
+	$(PYTHON) scripts/web.py test-treble-booster
+
+bench-treble-booster:
+	$(PYTHON) scripts/run_cmake.py bench-treble-booster
+
+# Opt-in Goose-vs-C++ comparison; Goose remains excluded from production targets.
+bench-treble-booster-language:
+	$(PYTHON) scripts/run_cmake.py bench-treble-booster-language
+
 .PHONY: test-greer-lightspeed web-test-greer-lightspeed web-smoke-greer-lightspeed
 test-greer-lightspeed:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_greer_lightspeed_tests --test-filter '^tabletfx_greer_lightspeed_tests$$' --verbose

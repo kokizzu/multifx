@@ -574,6 +574,7 @@ bool parse_wasapi_live_host_options(
     bool lfo1_rate_option_seen = false;
     bool convolution_ir_option_seen = false;
     bool grunt_boost_option_seen = false;
+    bool treble_booster_option_seen = false;
     bool fractal_three_voice_synth_option_seen = false;
     std::array<bool, GuitarGraphicEQ::kMaximumBands> guitar_eq_band_seen{};
 
@@ -612,6 +613,51 @@ bool parse_wasapi_live_host_options(
             }
             parsed.grunt_boost.gain_db = value;
             grunt_boost_option_seen = true;
+            continue;
+        }
+        if (option == "--treble-booster-cutoff-hz" ||
+            option == "--treble-booster-boost-db" ||
+            option == "--treble-booster-level-db" ||
+            option == "--treble-booster-mix" ||
+            option == "--treble-booster-smoothing-ms") {
+            float value = 0.0F;
+            if (argument >= arguments.size() ||
+                !parse_float(arguments[argument++], value)) {
+                error = std::string(option) + " requires a finite numeric value";
+                return false;
+            }
+            if (option == "--treble-booster-cutoff-hz") {
+                if (value < 200.0F || value > 1800.0F) {
+                    error = "--treble-booster-cutoff-hz must be within 200..1800 Hz";
+                    return false;
+                }
+                parsed.treble_booster.cutoff_hz = value;
+            } else if (option == "--treble-booster-boost-db") {
+                if (value < 0.0F || value > 18.0F) {
+                    error = "--treble-booster-boost-db must be within 0..18 dB";
+                    return false;
+                }
+                parsed.treble_booster.boost_db = value;
+            } else if (option == "--treble-booster-level-db") {
+                if (value < -24.0F || value > 12.0F) {
+                    error = "--treble-booster-level-db must be within -24..12 dB";
+                    return false;
+                }
+                parsed.treble_booster.level_db = value;
+            } else if (option == "--treble-booster-mix") {
+                if (value < 0.0F || value > 1.0F) {
+                    error = "--treble-booster-mix must be within 0..1";
+                    return false;
+                }
+                parsed.treble_booster.mix = value;
+            } else {
+                if (value < 0.0F || value > 100.0F) {
+                    error = "--treble-booster-smoothing-ms must be within 0..100 ms";
+                    return false;
+                }
+                parsed.treble_booster.smoothing_ms = value;
+            }
+            treble_booster_option_seen = true;
             continue;
         }
         if (option == "--convolution-ir") {
@@ -3665,6 +3711,11 @@ bool parse_wasapi_live_host_options(
             WasapiLiveEffectId::grunt_boost_project_authored) {
         error = "Grunt Boost gain requires "
                 "--effect grunt-boost-project-authored";
+        return false;
+    }
+    if (treble_booster_option_seen &&
+        parsed.selected_effect != WasapiLiveEffectId::treble_booster) {
+        error = "Treble Booster options require --effect treble-booster";
         return false;
     }
     if (guitar_eq_option_seen &&

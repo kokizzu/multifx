@@ -124,6 +124,7 @@ def build_web() -> None:
         "_tf_chain_input_buffer", "_tf_chain_work_buffer",
         "_tf_chain_output_buffer", "_tf_chain_memory_bytes",
         "_tf_chain_effect_memory_bytes", "_tf_chain_set_enabled",
+        "_tf_chain_set_treble_booster",
         "_tf_chain_set_phase_invert", "_tf_chain_set_block_mix_percent",
         "_tf_chain_set_mix",
         "_tf_chain_begin", "_tf_chain_process_effect", "_tf_chain_finish",
@@ -495,6 +496,7 @@ def build_web() -> None:
         str(ROOT / "src" / "effects" / "rock_box_dist.cpp"),
         str(ROOT / "src" / "effects" / "rock_box_boost.cpp"),
         str(ROOT / "src" / "effects" / "mice_distortion.cpp"),
+        str(ROOT / "src" / "effects" / "treble_booster.cpp"),
         str(ROOT / "src" / "effects" / "greer_lightspeed.cpp"),
         str(ROOT / "src" / "effects" / "grunt_boost.cpp"),
         str(ROOT / "src" / "effects" / "twelve_string_doubler.cpp"),
@@ -1126,6 +1128,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                   celestial_reverb_only: bool = False,
                   xr1_wow_flutter_only: bool = False,
                   mice_distortion_only: bool = False,
+                  treble_booster_only: bool = False,
                   greer_lightspeed_only: bool = False,
                   grunt_boost_only: bool = False,
                   twelve_string_doubler_only: bool = False,
@@ -1333,6 +1336,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                       or celestial_reverb_only
                       or xr1_wow_flutter_only
                       or mice_distortion_only
+                      or treble_booster_only
                       or greer_lightspeed_only
                       or grunt_boost_only
                       or twelve_string_doubler_only
@@ -1954,6 +1958,8 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             url = base_url + "/web/index.html?selftest=xr1-wow-flutter"
         elif mice_distortion_only:
             url = base_url + "/web/index.html?selftest=mice-distortion"
+        elif treble_booster_only:
+            url = base_url + "/web/index.html?selftest=treble-booster"
         elif greer_lightspeed_only:
             url = base_url + "/web/index.html?selftest=greer-lightspeed"
         elif grunt_boost_only:
@@ -2486,6 +2492,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                 or fractal_surround_delay_only or fractal_plex_verb_only
                 or project_shimmer_verb_only or xr1_wow_flutter_only
                 or mice_distortion_only
+                or treble_booster_only
                 or greer_lightspeed_only
                 or grunt_boost_only
                 or twelve_string_doubler_only
@@ -2508,6 +2515,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                 or fractal_flanger_lfo_random_only
                 else stereo_tape_echo_expression,
                 timeout_seconds=60 if shuffling_looper_only or gate_expander_only or convolution_ir_opus_only or
+                    treble_booster_only or
                     adaptive_noise_reducer_only or fractal_resonator_input_gain_only or
                     fractal_multitap_capacity_only else 360,
                 post_test_report_key=(
@@ -2559,6 +2567,9 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             print(json.dumps(report, indent=2))
         elif mice_distortion_only:
             print("Focused project-authored Mice Distortion browser/WASM local-guitar Play, control, and memory smoke passed (no XR1/RAT DSP or sound parity claim).")
+            print(json.dumps(report, indent=2))
+        elif treble_booster_only:
+            print("Focused project-authored Treble Booster browser/WASM local-guitar Play, control, and memory smoke passed (no XRecer/Rangemaster DSP or sound parity claim).")
             print(json.dumps(report, indent=2))
         elif greer_lightspeed_only:
             print("Focused project-authored Lightspeed browser/WASM local-guitar Play, control, and memory smoke passed (no Greer/Fender DSP or sound parity claim).")
@@ -2859,6 +2870,7 @@ def main() -> None:
         "test-celestial-reverb",
         "test-xr1-wow-flutter",
         "test-mice-distortion",
+        "test-treble-booster",
         "test-greer-lightspeed",
         "test-grunt-boost",
         "test-twelve-string-doubler",
@@ -2958,6 +2970,8 @@ def main() -> None:
         browser_test(xr1_wow_flutter_only=True)
     elif action == "test-mice-distortion":
         browser_test(mice_distortion_only=True)
+    elif action == "test-treble-booster":
+        browser_test(treble_booster_only=True)
     elif action == "test-greer-lightspeed":
         browser_test(greer_lightspeed_only=True)
     elif action == "test-grunt-boost":

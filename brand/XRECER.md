@@ -121,6 +121,27 @@ with zero added sample latency. Linux Release callback p95/p99/max used
 deadline misses or allocations. The MinGW host/test build passes; physical
 Windows endpoint playback and target-device timing remain manual.
 
+### Treble Booster (DRV-02)
+
+The XR1 User Manual V1.1.0 (November 2026) Effects List places **Treble
+Booster** under **Advance Overdrive** and labels its reference **Dallas®
+Rangemaster**. The list publishes no model-specific controls, numeric values,
+DSP cost, latency, or firmware requirement/applicability. This name/reference
+does not establish circuit topology, hardware behavior, or installed firmware.
+[Effects List](https://wiki.xrecer.com/docs/effect-list/index.html) · [manual
+revision](https://wiki.xrecer.com/docs/intro/index.html)
+
+TabletFX's project-authored effect has stable ID `treble-booster` and appears
+as picker row 162 in the **Drive & fuzz** category. Its DSP is a one-pole
+high-pass filter followed by linear boost and dry/wet mixing; it adds no
+saturation and makes no Rangemaster circuit, sound, or settings-parity claim.
+It has zero fixed audio latency and 104 bytes of processor state. Project
+controls (not XRecer settings) are:
+cutoff 500 Hz (200–1,800 Hz), boost +6 dB (0–18 dB), output level 0 dB
+(−24…+12 dB), Mix 100% (0–100%), and smoothing 10 ms (0–100 ms). The processor
+benchmark measures this isolated callback against its 48 kHz stereo, 128-frame
+budget; its percentages are not total application CPU. Matched C++/Goose callback measurements and their limited scope are in the [latency report](../LATENCY_AND_QUALITY.md).
+
 ### Looper and Doubler Level
 
 The XR1 User Manual V1.1.0 Looper page documents a **Doubler Level** range of

@@ -82,6 +82,7 @@ EFFECTS.push("greer-lightspeed");
 EFFECTS.push("gate-expander");
 EFFECTS.push("adaptive-noise-reducer");
 EFFECTS.push("grunt-boost");
+EFFECTS.push("treble-booster");
 const EFFECT_PIPELINE_EFFECT_COUNT = 96;
 const FIRST_EXTRA_EFFECT_INDEX = 96;
 const OUTPUT_LEVEL_INDEX = 94;
@@ -720,6 +721,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       module._tf_chain_set_grunt_boost(
         this.chain, Number(parameters.gruntBoostDb ?? 0),
       );
+      this.configureTrebleBooster(parameters.trebleBooster ||
+        [500, 6, 0, 1, 10]);
       const plexVerb = parameters.plexVerb || [0.5, 3, 25, 0];
       module._tf_chain_set_plex_verb(this.chain, ...plexVerb);
        const shimmerVerb = parameters.shimmerVerb || [1, 3, 3, 0, 0, 0, 0];
@@ -1383,6 +1386,16 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       return;
     }
     this.module._tf_chain_set_grunt_boost(this.chain, Number(value));
+  }
+
+  configureTrebleBooster(values) {
+    if (!this.module || !this.chain || !Array.isArray(values) || values.length !== 5) {
+      return;
+    }
+    this.module._tf_chain_set_treble_booster(
+      this.chain, 161, Number(values[0]), Number(values[1]), Number(values[2]),
+      Number(values[3]), Number(values[4]),
+    );
   }
 
   configureTwelveStringDoubler(values) {
@@ -3300,6 +3313,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       this.configureGreerLightspeed(message.value);
     } else if (message.type === "grunt-boost" && this.ready) {
       this.configureGruntBoost(message.value);
+    } else if (message.type === "treble-booster" && this.ready) {
+      this.configureTrebleBooster(message.value);
     } else if (message.type === "stereo-crossover" && this.ready) {
       this.configureStereoCrossover(message.value);
     } else if (message.type === "convolution-reverb" && this.ready) {

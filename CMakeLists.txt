@@ -63,6 +63,7 @@ add_library(tabletfx_core
     src/effects/rock_box_dist.cpp
     src/effects/greer_lightspeed.cpp
     src/effects/mice_distortion.cpp
+    src/effects/treble_booster.cpp
     src/effects/twelve_string_doubler.cpp
     src/effects/rock_box_boost.cpp
     src/effects/stereo_panner.cpp
@@ -263,6 +264,60 @@ target_compile_definitions(tabletfx_grunt_boost_bench PRIVATE
     goose_init=tfx_grunt_boost_goose_init
     goose_exit=tfx_grunt_boost_goose_exit)
 
+# The Goose Treble Booster reference is opt-in benchmark code only. The shared
+# production C++ processor remains the sole native, WASM, and Windows path.
+set(TABLETFX_TREBLE_BOOSTER_GOOSE_SOURCE
+    "${CMAKE_CURRENT_SOURCE_DIR}/dsp/treble_booster.goose")
+set(TABLETFX_TREBLE_BOOSTER_GOOSE_C
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/effects/generated/treble_booster_goose.c")
+set(TABLETFX_TREBLE_BOOSTER_GOOSE_H
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/effects/generated/treble_booster_goose.h")
+if(TABLETFX_GOOSE_COMPILER)
+    add_custom_command(
+        OUTPUT "${TABLETFX_TREBLE_BOOSTER_GOOSE_C}"
+               "${TABLETFX_TREBLE_BOOSTER_GOOSE_H}"
+        COMMAND "${TABLETFX_GOOSE_COMPILER}" --offline --standalone
+                --header "${TABLETFX_TREBLE_BOOSTER_GOOSE_H}"
+                -o "${TABLETFX_TREBLE_BOOSTER_GOOSE_C}"
+                "dsp/treble_booster.goose"
+        DEPENDS "${TABLETFX_TREBLE_BOOSTER_GOOSE_SOURCE}"
+        COMMENT "Generating the Treble Booster Goose reference kernel"
+        WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+        VERBATIM)
+    set_source_files_properties("${TABLETFX_TREBLE_BOOSTER_GOOSE_C}"
+        PROPERTIES GENERATED TRUE)
+elseif(NOT EXISTS "${TABLETFX_TREBLE_BOOSTER_GOOSE_C}" OR
+       NOT EXISTS "${TABLETFX_TREBLE_BOOSTER_GOOSE_H}")
+    message(FATAL_ERROR
+        "Treble Booster generated Goose reference files are missing and no Goose compiler was found")
+endif()
+add_library(tabletfx_treble_booster_goose_kernel EXCLUDE_FROM_ALL STATIC
+    "${TABLETFX_TREBLE_BOOSTER_GOOSE_C}")
+target_include_directories(tabletfx_treble_booster_goose_kernel
+    PUBLIC src/effects/generated)
+target_compile_definitions(tabletfx_treble_booster_goose_kernel PRIVATE
+    goose_init=tfx_treble_booster_goose_init
+    goose_exit=tfx_treble_booster_goose_exit)
+if(TABLETFX_GOOSE_COMPILER)
+    add_custom_target(tabletfx_treble_booster_goose_codegen DEPENDS
+        "${TABLETFX_TREBLE_BOOSTER_GOOSE_C}"
+        "${TABLETFX_TREBLE_BOOSTER_GOOSE_H}")
+    add_dependencies(tabletfx_treble_booster_goose_kernel
+        tabletfx_treble_booster_goose_codegen)
+endif()
+if(MSVC)
+    target_compile_options(tabletfx_treble_booster_goose_kernel PRIVATE /W0)
+else()
+    target_compile_options(tabletfx_treble_booster_goose_kernel PRIVATE -w)
+endif()
+add_executable(tabletfx_treble_booster_language_bench EXCLUDE_FROM_ALL
+    apps/treble_booster_language_bench.cpp)
+target_link_libraries(tabletfx_treble_booster_language_bench
+    PRIVATE tabletfx_core tabletfx_treble_booster_goose_kernel)
+target_compile_definitions(tabletfx_treble_booster_language_bench PRIVATE
+    goose_init=tfx_treble_booster_goose_init
+    goose_exit=tfx_treble_booster_goose_exit)
+
 add_executable(tabletfx_fractal_global_mix_delay_bench
     apps/fractal_global_mix_delay_bench.cpp)
 target_link_libraries(tabletfx_fractal_global_mix_delay_bench PRIVATE tabletfx_core)
@@ -305,6 +360,13 @@ add_executable(tabletfx_wasapi_live_processor_tests
 target_link_libraries(tabletfx_wasapi_live_processor_tests
     PRIVATE tabletfx_wasapi_live_processor)
 target_compile_definitions(tabletfx_wasapi_live_processor_tests PRIVATE
+    TABLETFX_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+
+add_executable(tabletfx_wasapi_treble_booster_tests
+    tests/test_wasapi_treble_booster.cpp)
+target_link_libraries(tabletfx_wasapi_treble_booster_tests
+    PRIVATE tabletfx_wasapi_live_processor)
+target_compile_definitions(tabletfx_wasapi_treble_booster_tests PRIVATE
     TABLETFX_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
 
 add_executable(tabletfx_wasapi_stereo_filter_random_lfo_tests
@@ -557,6 +619,9 @@ target_link_libraries(tabletfx_muff_fuzz_bench PRIVATE tabletfx_core)
 
 add_executable(tabletfx_mice_distortion_bench apps/mice_distortion_bench.cpp)
 target_link_libraries(tabletfx_mice_distortion_bench PRIVATE tabletfx_core)
+
+add_executable(tabletfx_treble_booster_bench apps/treble_booster_bench.cpp)
+target_link_libraries(tabletfx_treble_booster_bench PRIVATE tabletfx_core)
 add_executable(tabletfx_twelve_string_doubler_bench apps/twelve_string_doubler_bench.cpp)
 target_link_libraries(tabletfx_twelve_string_doubler_bench PRIVATE tabletfx_core)
 add_executable(tabletfx_audio_driven_synth_bench apps/audio_driven_synth_bench.cpp)
@@ -601,6 +666,10 @@ if(BUILD_TESTING)
     add_executable(tabletfx_mice_distortion_tests tests/test_mice_distortion.cpp)
     target_link_libraries(tabletfx_mice_distortion_tests PRIVATE tabletfx_core)
     add_test(NAME tabletfx_mice_distortion_tests COMMAND tabletfx_mice_distortion_tests)
+
+    add_executable(tabletfx_treble_booster_tests tests/test_treble_booster.cpp)
+    target_link_libraries(tabletfx_treble_booster_tests PRIVATE tabletfx_core)
+    add_test(NAME tabletfx_treble_booster_tests COMMAND tabletfx_treble_booster_tests)
 
     add_executable(tabletfx_twelve_string_doubler_tests tests/test_twelve_string_doubler.cpp)
     target_link_libraries(tabletfx_twelve_string_doubler_tests PRIVATE tabletfx_core)
@@ -1312,6 +1381,8 @@ add_test(NAME tabletfx_sweep_delay_goose_parity_tests
 
     add_test(NAME tabletfx_wasapi_live_effect_processor_tests
         COMMAND tabletfx_wasapi_live_processor_tests)
+    add_test(NAME tabletfx_wasapi_treble_booster_tests
+        COMMAND tabletfx_wasapi_treble_booster_tests)
     add_test(NAME tabletfx_wasapi_stereo_filter_random_lfo_tests
         COMMAND tabletfx_wasapi_stereo_filter_random_lfo_tests)
     add_test(NAME tabletfx_wasapi_fractal_three_voice_synth_tests

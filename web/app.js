@@ -477,6 +477,7 @@ const EFFECT_NAMES = [
   "Gate / Expander · project-authored",
   "Adaptive Mains Hum Reducer · project-authored",
   "Grunt Boost · project-authored, no Fender parity",
+  "Treble Booster · project-authored high-pass boost, no Rangemaster parity",
 ];
 const phaseInvertByEffect = new Uint8Array(EFFECT_NAMES.length);
 const blockMixPercentByEffect = new Uint8Array(EFFECT_NAMES.length).fill(100);
@@ -628,6 +629,7 @@ const DEFAULT_PARAMETERS = {
     1, 0, 0, 2, 0, 0],
   greerLightspeed: [0.25, 0.5, 0, 10],
   gruntBoostDb: 0,
+  trebleBooster: [500, 6, 0, 1, 10],
   stereoCrossover: {
     frequencyHz: 500,
     frequencyMultiplier: "x1",
@@ -1658,6 +1660,13 @@ const greerLightspeedControls = [
   document.querySelector("#greer-lightspeed-smoothing-ms"),
 ];
 const gruntBoostControl = document.querySelector("#grunt-boost-db");
+const trebleBoosterControls = [
+  document.querySelector("#treble-booster-cutoff-hz"),
+  document.querySelector("#treble-booster-boost-db"),
+  document.querySelector("#treble-booster-level-db"),
+  document.querySelector("#treble-booster-mix-percent"),
+  document.querySelector("#treble-booster-smoothing-ms"),
+];
 const twelveStringDoublerControls = [
   document.querySelector("#twelve-string-doubler-wet-percent"),
   document.querySelector("#twelve-string-doubler-delay-ms"),
@@ -7986,7 +7995,7 @@ function verifyEffectDescriptorEditorMetadata() {
       }
     }
   }
-  if (visibleCount !== 59) throw new Error(`Expected 59 visible descriptor controls; found ${visibleCount}.`);
+  if (visibleCount !== 64) throw new Error(`Expected 64 visible descriptor controls; found ${visibleCount}.`);
 
   const tremolo = effectDescriptorsById.get("stereo-harmonic-tremolo");
   const crossover = tremolo.parameters.find((parameter) => parameter.key === "crossover_hz");
@@ -14043,6 +14052,30 @@ function updateGruntBoost() {
 gruntBoostControl.addEventListener("input", updateGruntBoost);
 gruntBoostControl.addEventListener("change", updateGruntBoost);
 updateGruntBoost();
+
+function updateTrebleBooster() {
+  const values = trebleBoosterControls.map((control) =>
+    Number(control.value) /
+      (control.dataset.effectParameterScale === "100" ? 100 : 1));
+  DEFAULT_PARAMETERS.trebleBooster = values;
+  trebleBoosterControls[0].parentElement.querySelector("output").value =
+    `${values[0].toFixed(0)} Hz`;
+  trebleBoosterControls[1].parentElement.querySelector("output").value =
+    `${values[1].toFixed(1)} dB`;
+  trebleBoosterControls[2].parentElement.querySelector("output").value =
+    `${values[2].toFixed(1)} dB`;
+  trebleBoosterControls[3].parentElement.querySelector("output").value =
+    `${Math.round(values[3] * 100)}%`;
+  trebleBoosterControls[4].parentElement.querySelector("output").value =
+    `${values[4].toFixed(0)} ms`;
+  workletNode?.port.postMessage({ type: "treble-booster", value: values });
+}
+
+for (const control of trebleBoosterControls) {
+  control.addEventListener("input", updateTrebleBooster);
+  control.addEventListener("change", updateTrebleBooster);
+}
+updateTrebleBooster();
 
 function updateTwelveStringDoubler() {
   const values = [
@@ -25877,8 +25910,8 @@ async function runGreerLightspeedBrowserSmokeTest(reference, captureView, captur
       Number(effectRow.querySelector("[data-effect]")?.dataset.effect));
     const descriptor = effectDescriptorsById.get("greer-lightspeed-project-authored");
     const note = document.querySelector("[data-greer-lightspeed-note]")?.textContent ?? "";
-    if (EFFECT_NAMES.length !== 161 || rows.length !== 161 ||
-        effectMemory.length !== 161 || ids.some((id, index) => id !== index) ||
+    if (EFFECT_NAMES.length !== 162 || rows.length !== 162 ||
+        effectMemory.length !== 162 || ids.some((id, index) => id !== index) ||
         !EFFECT_NAMES[effectIndex]?.startsWith("Lightspeed · project-authored") ||
         row?.dataset.category !== "drive" ||
         row?.dataset.effectDescriptor !== "greer-lightspeed-project-authored" ||
@@ -26050,8 +26083,8 @@ async function runGruntBoostBrowserSmokeTest(reference, captureView, captureBuff
     const row = document.querySelector(`[data-effect="${effectIndex}"]`)?.closest(".effect-row");
     const ids = rows.map((effectRow) =>
       Number(effectRow.querySelector("[data-effect]")?.dataset.effect));
-    if (EFFECT_NAMES.length !== 161 || rows.length !== 161 ||
-        effectMemory.length !== 161 || ids.some((id, index) => id !== index) ||
+    if (EFFECT_NAMES.length !== 162 || rows.length !== 162 ||
+        effectMemory.length !== 162 || ids.some((id, index) => id !== index) ||
         !EFFECT_NAMES[effectIndex]?.startsWith("Grunt Boost · project-authored") ||
         row?.dataset.category !== "drive" ||
         row?.dataset.effectDescriptor !== "grunt-boost-project-authored" ||
@@ -26160,6 +26193,205 @@ async function runGruntBoostBrowserSmokeTest(reference, captureView, captureBuff
     document.querySelectorAll("[data-effect]").forEach((box, index) => {
       box.checked = previousEffectState[index];
       workletNode?.port.postMessage({ type: "enable", index, value: previousEffectState[index] });
+    });
+    effectCategoryFilter.value = previousCategory;
+    effectSearch.value = previousSearch;
+    updateEffectBrowser();
+    workletNode?.port.postMessage({ type: "reset" });
+    workletNode?.port.postMessage({ type: "capture-reset" });
+  }
+}
+
+async function runTrebleBoosterBrowserSmokeTest(reference, captureView, captureBuffer) {
+  const effectIndex = 161;
+  const descriptor = effectDescriptorsById.get("treble-booster");
+  const previousEffectState = enabledEffects();
+  const previousCategory = effectCategoryFilter.value;
+  const previousSearch = effectSearch.value;
+  const previousControls = trebleBoosterControls.map((control) => control.value);
+  const previousParameters = [...DEFAULT_PARAMETERS.trebleBooster];
+  const previousMiceControls = miceDistortionControls.map((control) => control.value);
+  const previousMiceParameters = [...DEFAULT_PARAMETERS.miceDistortion];
+  try {
+    await processorReady;
+    if (!workletNode || !decodedAudio || !audioContext || !reference ||
+        decodedAudio.numberOfChannels !== 2 || reference.channels !== 2 ||
+        decodedAudio.sampleRate !== 48000) {
+      throw new Error("Treble Booster smoke requires local stereo guitar DI at 48 kHz.");
+    }
+    const rows = [...effectsList.querySelectorAll(".effect-row")];
+    const row = document.querySelector(`[data-effect="${effectIndex}"]`)?.closest(".effect-row");
+    const ids = rows.map((effectRow) =>
+      Number(effectRow.querySelector("[data-effect]")?.dataset.effect));
+    const note = document.querySelector("[data-treble-booster-note]")?.textContent ?? "";
+    if (EFFECT_NAMES.length !== 162 || rows.length !== 162 ||
+        effectMemory.length !== 162 || ids.some((id, index) => id !== index) ||
+        !EFFECT_NAMES[effectIndex]?.startsWith("Treble Booster · project-authored") ||
+        row?.dataset.category !== "drive" ||
+        row?.dataset.effectDescriptor !== "treble-booster" ||
+        row.querySelector(".effect-number")?.textContent.trim() !== "162" ||
+        row.querySelector(".effect-category-tag")?.textContent.trim() !== "Drive & fuzz" ||
+        row.querySelector("[data-effect]")?.checked ||
+        row.querySelector("[data-effect]")?.defaultChecked ||
+        trebleBoosterControls.length !== 5 ||
+        trebleBoosterControls.some((control) => control.disabled) ||
+        previousParameters.join(",") !== "500,6,0,1,10" ||
+        effectMemory[effectIndex] !== 0 ||
+        descriptor?.categoryKey !== "drive" ||
+        descriptor?.fixedLatencyFrames !== 0 ||
+        descriptor?.processAllocates !== false ||
+        descriptor?.processUsesLocks !== false ||
+        descriptor?.parameters.length !== 5 ||
+        descriptor?.parameters.map((parameter) => parameter.key).join(",") !==
+          "cutoff_hz,boost_db,level_db,mix,smoothing_ms" ||
+        descriptor?.parameters[0].step !== 10 ||
+        descriptor?.parameters[0].default !== 500 ||
+        descriptor?.parameters[1].step !== 0.1 ||
+        descriptor?.parameters[3].default !== 1 ||
+        !note.includes("no Rangemaster or XR1 DSP or sound parity") ||
+        !note.includes("publishes no model-specific controls")) {
+      throw new Error("Treble Booster picker, disabled default, source qualification, or editable controls are invalid.");
+    }
+    for (const [control, minimum, maximum, step] of [
+      [trebleBoosterControls[0], "200", "1800", "10"],
+      [trebleBoosterControls[1], "0", "18", "0.1"],
+      [trebleBoosterControls[2], "-24", "12", "0.1"],
+      [trebleBoosterControls[3], "0", "100", "1"],
+      [trebleBoosterControls[4], "0", "100", "1"],
+    ]) {
+      if (control.min !== minimum || control.max !== maximum || control.step !== step) {
+        throw new Error(`Treble Booster control bounds mismatch for ${control.id}.`);
+      }
+    }
+
+    const existingControl = miceDistortionControls[0];
+    const editableProbe = Math.abs(Number(existingControl.value) - 0.36) < 0.001
+      ? "0.37" : "0.36";
+    existingControl.value = editableProbe;
+    existingControl.dispatchEvent(new Event("input", { bubbles: true }));
+    if (Math.abs(DEFAULT_PARAMETERS.miceDistortion[0] - Number(editableProbe)) > 1e-6) {
+      throw new Error("An existing Drive & fuzz control stopped accepting independent edits.");
+    }
+    miceDistortionControls.forEach((control, index) => {
+      control.value = previousMiceControls[index];
+    });
+    DEFAULT_PARAMETERS.miceDistortion = previousMiceParameters;
+    updateMiceDistortion();
+
+    effectCategoryFilter.value = "drive";
+    effectSearch.value = "treble booster";
+    updateEffectBrowser();
+    if (row.hidden) throw new Error("The Drive & fuzz picker cannot find Treble Booster.");
+    await audioContext.resume();
+    stopSource(false);
+
+    let barrierSequence = 0;
+    const setParameters = (values) => {
+      trebleBoosterControls[0].value = String(values[0]);
+      trebleBoosterControls[1].value = String(values[1]);
+      trebleBoosterControls[2].value = String(values[2]);
+      trebleBoosterControls[3].value = String(values[3] * 100);
+      trebleBoosterControls[4].value = String(values[4]);
+      updateTrebleBooster();
+    };
+    const capture = async (values, enabled) => {
+      setParameters(values);
+      document.querySelectorAll("[data-effect]").forEach((box, index) => {
+        box.checked = index === 0 || (enabled && index === effectIndex);
+        workletNode.port.postMessage({
+          type: "enable", index, value: box.checked,
+        });
+      });
+      await waitForWorkletBarrier(
+        workletNode.port, `treble-booster-config-${++barrierSequence}`,
+      );
+      const output = await captureLocalGuitarForNewEffect(
+        "Treble Booster", reference, captureView, captureBuffer,
+      );
+      if (output.length !== reference.samples.length ||
+          output.some((sample) => !Number.isFinite(sample))) {
+        throw new Error("Treble Booster Play capture has invalid length or non-finite audio.");
+      }
+      return output;
+    };
+    const differenceRms = (left, right) => {
+      let squares = 0;
+      for (let index = 0; index < left.length; index += 1) {
+        const difference = left[index] - right[index];
+        squares += difference * difference;
+      }
+      return Math.sqrt(squares / Math.max(1, left.length));
+    };
+    const rms = (samples) => Math.sqrt(
+      samples.reduce((sum, sample) => sum + sample * sample, 0) /
+        Math.max(1, samples.length),
+    );
+    const defaults = [500, 6, 0, 1, 10];
+    const cutoffChanged = [1500, 6, 0, 1, 10];
+    const boostChanged = [1500, 16, 0, 1, 10];
+    const dry = await capture(defaults, false);
+    const baseline = await capture(defaults, true);
+    const cutoffOutput = await capture(cutoffChanged, true);
+    const boostOutput = await capture(boostChanged, true);
+    const dryRms = rms(dry);
+    const baselineDifferenceRms = differenceRms(baseline, dry);
+    const cutoffDifferenceRms = differenceRms(cutoffOutput, baseline);
+    const boostDifferenceRms = differenceRms(boostOutput, cutoffOutput);
+    const activeEffectStateBytes = await new Promise((resolve, reject) => {
+      const token = `treble-booster-memory-${Date.now()}`;
+      const timeout = setTimeout(() => {
+        workletNode.port.removeEventListener("message", onMessage);
+        reject(new Error("Timed out reading active Treble Booster memory."));
+      }, 5000);
+      const onMessage = (event) => {
+        if (event.data?.type !== "test-effect-memory-result" ||
+            event.data.token !== token) return;
+        clearTimeout(timeout);
+        workletNode.port.removeEventListener("message", onMessage);
+        resolve(Number(event.data.bytes));
+      };
+      workletNode.port.addEventListener("message", onMessage);
+      workletNode.port.postMessage({
+        type: "test-effect-memory", token, index: effectIndex,
+      });
+    });
+    if (dryRms <= 1e-6 || baselineDifferenceRms <= 1e-6 ||
+        cutoffDifferenceRms <= 1e-6 || boostDifferenceRms <= 1e-6 ||
+        activeEffectStateBytes <= 0 || activeEffectStateBytes > 1024 ||
+        DEFAULT_PARAMETERS.trebleBooster.join(",") !== "1500,16,0,1,10") {
+      throw new Error(`Treble Booster local Play/capture, cutoff/boost response, or bounded memory failed (dryRms=${dryRms}, baselineDifferenceRms=${baselineDifferenceRms}, cutoffDifferenceRms=${cutoffDifferenceRms}, boostDifferenceRms=${boostDifferenceRms}, memory=${activeEffectStateBytes}).`);
+    }
+    return {
+      effectIndex,
+      category: "Drive & fuzz",
+      defaults,
+      descriptorNativeStateBytes: descriptor.nativeStateBytes,
+      testedParameters: { cutoffChanged, boostChanged },
+      fixedLatencyFrames: 0,
+      activeEffectStateBytes,
+      captureMetrics: {
+        dryRms, baselineDifferenceRms, cutoffDifferenceRms, boostDifferenceRms,
+      },
+      existingDriveControlEditable: true,
+      RangemasterOrXr1DspOrSoundParity: false,
+    };
+  } finally {
+    stopSource(false);
+    trebleBoosterControls.forEach((control, index) => {
+      control.value = previousControls[index];
+    });
+    DEFAULT_PARAMETERS.trebleBooster = previousParameters;
+    updateTrebleBooster();
+    miceDistortionControls.forEach((control, index) => {
+      control.value = previousMiceControls[index];
+    });
+    DEFAULT_PARAMETERS.miceDistortion = previousMiceParameters;
+    updateMiceDistortion();
+    document.querySelectorAll("[data-effect]").forEach((box, index) => {
+      box.checked = previousEffectState[index];
+      workletNode?.port.postMessage({
+        type: "enable", index, value: previousEffectState[index],
+      });
     });
     effectCategoryFilter.value = previousCategory;
     effectSearch.value = previousSearch;
@@ -26539,8 +26771,8 @@ async function runToneMasterTubeBiasTremoloBrowserSmokeTest(reference, captureVi
     const checkbox = row?.querySelector("[data-effect]");
     const ids = rows.map((effectRow) =>
       Number(effectRow.querySelector("[data-effect]")?.dataset.effect));
-    if (EFFECT_NAMES.length !== 161 || rows.length !== 161 ||
-        effectMemory.length !== 161 || ids.some((id, index) => id !== index) ||
+    if (EFFECT_NAMES.length !== 162 || rows.length !== 162 ||
+        effectMemory.length !== 162 || ids.some((id, index) => id !== index) ||
         !EFFECT_NAMES[effectIndex]?.startsWith("Tube Bias Tremolo") ||
         row?.dataset.category !== "modulation" ||
         row.querySelector(".effect-number")?.textContent.trim() !== "155" ||
@@ -26755,8 +26987,8 @@ async function runSpectralReverbBrowserSmokeTest(reference, captureView, capture
     const checkbox = row?.querySelector("[data-effect]");
     const ids = rows.map((effectRow) =>
       Number(effectRow.querySelector("[data-effect]")?.dataset.effect));
-    if (EFFECT_NAMES.length !== 161 || rows.length !== 161 ||
-        effectMemory.length !== 161 || ids.some((id, index) => id !== index) ||
+    if (EFFECT_NAMES.length !== 162 || rows.length !== 162 ||
+        effectMemory.length !== 162 || ids.some((id, index) => id !== index) ||
         !EFFECT_NAMES[effectIndex]?.startsWith("Spectral Reverb · project-authored") ||
         row?.dataset.category !== "reverb" ||
         row.querySelector(".effect-number")?.textContent.trim() !== "156" ||
@@ -26939,8 +27171,8 @@ async function runChamberReverbBrowserSmokeTest(reference, captureView, captureB
     const checkbox = row?.querySelector("[data-effect]");
     const ids = rows.map((effectRow) =>
       Number(effectRow.querySelector("[data-effect]")?.dataset.effect));
-    if (EFFECT_NAMES.length !== 161 || rows.length !== 161 ||
-        effectMemory.length !== 161 || ids.some((id, index) => id !== index) ||
+    if (EFFECT_NAMES.length !== 162 || rows.length !== 162 ||
+        effectMemory.length !== 162 || ids.some((id, index) => id !== index) ||
         !EFFECT_NAMES[effectIndex]?.startsWith("Chamber Reverb · project-authored") ||
         row?.dataset.category !== "reverb" ||
         row.querySelector(".effect-number")?.textContent.trim() !== "157" ||
@@ -33358,7 +33590,7 @@ async function runFastHardGateBrowserSmokeTest(reference, captureView, captureBu
       floorMaximum: fastHardGateFloor.max,
       sidechainSource: previousSidechainSource,
     };
-    if (EFFECT_NAMES.length !== 161 || rows.length !== 161 ||
+    if (EFFECT_NAMES.length !== 162 || rows.length !== 162 ||
         effectMemory.length !== EFFECT_NAMES.length || ids.some((id, index) => id !== index) ||
         !row || row.dataset.category !== "dynamics" ||
         row.querySelector(".effect-category-tag")?.textContent.trim() !== "Dynamics" ||
@@ -43349,7 +43581,7 @@ async function runBrowserSelfTest() {
     }
     const knownCategories = new Set([...effectCategoryFilter.options].map((option) => option.value));
         const expectedEffectIds = Array.from({ length: EFFECT_NAMES.length }, (_, index) => index);
-    const focusedEffectOnly = ["studio-pan-delay", "essex-vibe", "stadium-dynamics-sidechain", "fast-hard-gate", "gate-expander", "adaptive-noise-reducer", "fractal-plex-verb", "fractal-plex-detune", "fractal-plex-time-lfo", "cabinet-ir-filters", "muff-fuzz", "glooper", "deluxe-looper", "phrase-looper", "shuffling-looper", "fractal-tremolo-start-phase", "ladder-filter", "stereo-harmonic-tremolo", "step-tremolo", "heliosphere-delay", "dynamic-bloom", "crystal-echoes", "crisscross-delay", "tesselator-delay", "acoustic-simulator", "porta-box424", "prime-eleven-reverb", "spring-reverb", "room-reverb-tail-modes", "reverse-reverb", "prime-bbd-delay", "feedbacker", "project-shimmer-verb", "xr1-wow-flutter", "mice-distortion", "audio-driven-synth", "tone-master-tube-bias-tremolo", "synth-texture-reverb", "five-band-eq", "prime-drum-machine", "fractal-global-mix-delay", "delay-tap-tempo", "project-tap-tempo", "fractal-multitap-global-mix", "fractal-resonator", "fractal-resonator-input-gain", "fractal-chromatic-pitch", "compressor-gain-reduction", "pedal-compressor-sidechain", "optical-compressor-sidechain", "fet-compressor-sidechain", "rhythm-tap-delay", "fractal-tzf-auto"].includes(
+    const focusedEffectOnly = ["studio-pan-delay", "essex-vibe", "stadium-dynamics-sidechain", "fast-hard-gate", "gate-expander", "adaptive-noise-reducer", "fractal-plex-verb", "fractal-plex-detune", "fractal-plex-time-lfo", "cabinet-ir-filters", "muff-fuzz", "glooper", "deluxe-looper", "phrase-looper", "shuffling-looper", "fractal-tremolo-start-phase", "ladder-filter", "stereo-harmonic-tremolo", "step-tremolo", "heliosphere-delay", "dynamic-bloom", "crystal-echoes", "crisscross-delay", "tesselator-delay", "acoustic-simulator", "porta-box424", "prime-eleven-reverb", "spring-reverb", "room-reverb-tail-modes", "reverse-reverb", "prime-bbd-delay", "feedbacker", "project-shimmer-verb", "xr1-wow-flutter", "mice-distortion", "treble-booster", "audio-driven-synth", "tone-master-tube-bias-tremolo", "synth-texture-reverb", "five-band-eq", "prime-drum-machine", "fractal-global-mix-delay", "delay-tap-tempo", "project-tap-tempo", "fractal-multitap-global-mix", "fractal-resonator", "fractal-resonator-input-gain", "fractal-chromatic-pitch", "compressor-gain-reduction", "pedal-compressor-sidechain", "optical-compressor-sidechain", "fet-compressor-sidechain", "rhythm-tap-delay", "fractal-tzf-auto"].includes(
       new URLSearchParams(location.search).get("selftest"),
     ) || new URLSearchParams(location.search).get("selftest") === "noise-gate-sidechain" ||
       new URLSearchParams(location.search).get("selftest") === "optical-compressor-sidechain" ||
@@ -44882,10 +45114,10 @@ async function runBrowserSelfTest() {
     effectCategoryFilter.dispatchEvent(new Event("change", { bubbles: true }));
     const driveIds = effectRows.filter((row) => !row.hidden)
       .map((row) => Number(row.querySelector("[data-effect]").dataset.effect));
-      if (driveIds.join(",") !== "9,10,11,12,13,14,46,70,73,80,82,85,88,89,130,142,151,157,160" ||
-          effectCount.value !== `19 of ${effectRows.length}` ||
+      if (driveIds.join(",") !== "9,10,11,12,13,14,46,70,73,80,82,85,88,89,130,142,151,157,160,161" ||
+          effectCount.value !== `20 of ${effectRows.length}` ||
         JSON.stringify(enabledEffects()) !== JSON.stringify(initialEffectState)) {
-      throw new Error("The Drive & fuzz filter must include the Grunt Boost, distortion, fuzz, crusher, and three-stage processors while preserving the current chain state.");
+      throw new Error("The Drive & fuzz filter must include Treble/Grunt Boost, distortion, fuzz, crusher, and three-stage processors while preserving the current chain state.");
     }
     const originalMercatorParameters = [...DEFAULT_PARAMETERS.mercatorDistortion];
     mercatorDistortionControls[0].value = "0.62";
@@ -45753,6 +45985,8 @@ async function runBrowserSelfTest() {
     parityEnabled[159] = false;
     // Grunt Boost has focused local Play/WASM coverage, not an offline CLI stage.
     parityEnabled[160] = false;
+    // Treble Booster has focused local Play/WASM coverage, not an offline CLI stage.
+    parityEnabled[161] = false;
     const activeProcessorIndices = parityEnabled
         .map((enabled, index) => enabled && index > 0 && index !== 94 && index !== 95
         ? index : -1)
@@ -46738,6 +46972,23 @@ async function runBrowserSelfTest() {
           miceDistortion: smoke,
         });
         document.title = "PASS · Mice Distortion browser test";
+        return;
+      }
+      if (new URLSearchParams(location.search).get("selftest") === "treble-booster") {
+        testResult.textContent = "Playing local guitar DI through project-authored Treble Booster…";
+        const smoke = await runTrebleBoosterBrowserSmokeTest(
+          reference, captureView, captureBuffer,
+        );
+        testResult.dataset.status = "passed";
+        testResult.textContent = JSON.stringify({
+          result: "passed",
+          browser: navigator.userAgent,
+          sampleRate: audioContext.sampleRate,
+          channels: reference.channels,
+          frames: reference.frames,
+          trebleBooster: smoke,
+        });
+        document.title = "PASS · Treble Booster browser test";
         return;
       }
       if (new URLSearchParams(location.search).get("selftest") === "greer-lightspeed") {
@@ -49771,6 +50022,10 @@ async function runBrowserSelfTest() {
     const miceDistortionSmoke = await runMiceDistortionBrowserSmokeTest(
       reference, captureView, captureBuffer,
     );
+    testResult.textContent = "Checking Treble Booster cutoff and boost on local guitar audio…";
+    const trebleBoosterSmoke = await runTrebleBoosterBrowserSmokeTest(
+      reference, captureView, captureBuffer,
+    );
     testResult.textContent = "Checking Stereo Panner playback on local stereo guitar audio…";
     const stereoPannerSmoke = await runStereoPannerBrowserSmokeTest(
       reference, captureView, captureBuffer,
@@ -50069,6 +50324,7 @@ async function runBrowserSelfTest() {
          octaveFuzz: octaveFuzzSmoke,
       rockBoxBoost: rockBoxBoostSmoke,
       miceDistortion: miceDistortionSmoke,
+      trebleBooster: trebleBoosterSmoke,
       stereoPanner: stereoPannerSmoke,
       headRushBbdMode: headRushBbdModeSmoke,
       stereoCrossover: stereoCrossoverSmoke,

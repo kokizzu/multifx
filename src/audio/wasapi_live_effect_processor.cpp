@@ -39,6 +39,10 @@ bool parse_wasapi_live_effect_id(std::string_view text,
         effect = WasapiLiveEffectId::grunt_boost_project_authored;
         return true;
     }
+    if (text == "treble-booster") {
+        effect = WasapiLiveEffectId::treble_booster;
+        return true;
+    }
     if (text == "peak-limiter") {
         effect = WasapiLiveEffectId::peak_limiter;
         return true;
@@ -252,6 +256,8 @@ std::string_view wasapi_live_effect_id(WasapiLiveEffectId effect) noexcept {
         return "clean-boost";
     case WasapiLiveEffectId::grunt_boost_project_authored:
         return "grunt-boost-project-authored";
+    case WasapiLiveEffectId::treble_booster:
+        return "treble-booster";
     case WasapiLiveEffectId::peak_limiter:
         return "peak-limiter";
     case WasapiLiveEffectId::pedal_compressor:
@@ -534,6 +540,27 @@ bool WasapiLiveEffectProcessor::configure_grunt_boost(
         return false;
     }
     grunt_boost_parameters_ = parameters;
+    return true;
+}
+
+bool WasapiLiveEffectProcessor::configure_treble_booster(
+    const TrebleBoosterParameters& parameters) noexcept {
+    if (!supported_ ||
+        selected_effect_ != WasapiLiveEffectId::treble_booster ||
+        ready_.load(std::memory_order_acquire) ||
+        !std::isfinite(parameters.cutoff_hz) ||
+        !std::isfinite(parameters.boost_db) ||
+        !std::isfinite(parameters.level_db) ||
+        !std::isfinite(parameters.mix) ||
+        !std::isfinite(parameters.smoothing_ms) ||
+        parameters.cutoff_hz < 200.0F || parameters.cutoff_hz > 1800.0F ||
+        parameters.boost_db < 0.0F || parameters.boost_db > 18.0F ||
+        parameters.level_db < -24.0F || parameters.level_db > 12.0F ||
+        parameters.mix < 0.0F || parameters.mix > 1.0F ||
+        parameters.smoothing_ms < 0.0F || parameters.smoothing_ms > 100.0F) {
+        return false;
+    }
+    treble_booster_parameters_ = parameters;
     return true;
 }
 
@@ -1306,6 +1333,11 @@ std::size_t WasapiLiveEffectProcessor::stereo_filter_memory_bytes()
     return stereo_filter_ ? stereo_filter_->memory_bytes() : 0U;
 }
 
+std::size_t WasapiLiveEffectProcessor::treble_booster_memory_bytes()
+    const noexcept {
+    return treble_booster_ ? treble_booster_->memory_bytes() : 0U;
+}
+
 std::size_t WasapiLiveEffectProcessor::fractal_diatonic_harmonizer_memory_bytes()
     const noexcept {
     return fractal_diatonic_harmonizer_
@@ -1410,6 +1442,7 @@ bool WasapiLiveEffectProcessor::configure_runtime(
         prepared_fractal_three_voice_synth;
     std::unique_ptr<GuitarGraphicEQ> prepared_guitar_graphic_eq;
     std::unique_ptr<GruntBoost> prepared_grunt_boost;
+    std::unique_ptr<TrebleBooster> prepared_treble_booster;
     std::unique_ptr<GreerLightspeed> prepared_greer_lightspeed;
     std::unique_ptr<FractalChromaticPitch> prepared_fractal_chromatic_pitch;
     std::unique_ptr<PolyPitchShifter> prepared_poly_pitch_shifter;
@@ -1490,6 +1523,10 @@ bool WasapiLiveEffectProcessor::configure_runtime(
             WasapiLiveEffectId::grunt_boost_project_authored) {
             prepared_grunt_boost = std::make_unique<GruntBoost>(
                 sample_rate, grunt_boost_parameters_);
+        }
+        if (selected_effect_ == WasapiLiveEffectId::treble_booster) {
+            prepared_treble_booster = std::make_unique<TrebleBooster>(
+                sample_rate, treble_booster_parameters_);
         }
         if (selected_effect_ == WasapiLiveEffectId::fractal_chromatic_pitch) {
             prepared_fractal_chromatic_pitch =
@@ -1741,6 +1778,10 @@ bool WasapiLiveEffectProcessor::configure_runtime(
         !chain_.add(*prepared_grunt_boost, true)) {
         return false;
     }
+    if (prepared_treble_booster &&
+        !chain_.add(*prepared_treble_booster, true)) {
+        return false;
+    }
     if (prepared_fractal_chromatic_pitch &&
         !chain_.add(*prepared_fractal_chromatic_pitch,
                     !fractal_chromatic_pitch_bypassed_)) {
@@ -1897,6 +1938,7 @@ bool WasapiLiveEffectProcessor::configure_runtime(
                             kLimiterReleaseMs);
     global_output_eq_ = std::move(prepared_output_eq);
     grunt_boost_ = std::move(prepared_grunt_boost);
+    treble_booster_ = std::move(prepared_treble_booster);
     mono_guitar_synth_ = std::move(prepared_mono_guitar_synth);
     fractal_three_voice_synth_ =
         std::move(prepared_fractal_three_voice_synth);

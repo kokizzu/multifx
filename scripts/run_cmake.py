@@ -196,6 +196,34 @@ def bench_mice_distortion(cmake: str) -> None:
     run([str(executable)])
 
 
+def bench_treble_booster(cmake: str) -> None:
+    configure(cmake)
+    print(f"CPU: {cpu_name()}")
+    run([cmake, "--build", str(BUILD_DIR), "--target",
+         "tabletfx_treble_booster_bench", "--parallel",
+         str(min(4, os.cpu_count() or 1))])
+    executable = BUILD_DIR / (
+        "tabletfx_treble_booster_bench.exe"
+        if os.name == "nt"
+        else "tabletfx_treble_booster_bench"
+    )
+    run([str(executable)])
+
+
+def bench_treble_booster_language(cmake: str) -> None:
+    configure(cmake)
+    print(f"CPU: {cpu_name()}")
+    run([cmake, "--build", str(BUILD_DIR), "--target",
+         "tabletfx_treble_booster_language_bench", "--parallel",
+         str(min(4, os.cpu_count() or 1))])
+    executable = BUILD_DIR / (
+        "tabletfx_treble_booster_language_bench.exe"
+        if os.name == "nt"
+        else "tabletfx_treble_booster_language_bench"
+    )
+    run([str(executable)])
+
+
 def bench_greer_lightspeed(cmake: str) -> None:
     configure(cmake)
     print(f"CPU: {cpu_name()}")
@@ -884,6 +912,8 @@ def main() -> None:
                    "bench-mercator-distortion",
                    "bench-muff-fuzz",
             "bench-mice-distortion",
+            "bench-treble-booster",
+            "bench-treble-booster-language",
             "bench-greer-lightspeed",
             "bench-grunt-boost",
             "bench-twelve-string-doubler",
@@ -1001,6 +1031,10 @@ def main() -> None:
         bench_muff_fuzz(cmake)
     elif action == "bench-mice-distortion":
         bench_mice_distortion(cmake)
+    elif action == "bench-treble-booster":
+        bench_treble_booster(cmake)
+    elif action == "bench-treble-booster-language":
+        bench_treble_booster_language(cmake)
     elif action == "bench-greer-lightspeed":
         bench_greer_lightspeed(cmake)
     elif action == "bench-grunt-boost":

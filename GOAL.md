@@ -503,7 +503,7 @@ Reference coverage: Helix/BOSS/Zoom filtering, HeadRush EQ/filter, Fender EQ and
 Reference coverage: major drive families across all researched manufacturers; variants below are generic targets. [C2, C4, C7, C9, C11, C14, C19]
 
 - [ ] **DRV-01 · P0** Clean boost.
-- [ ] **DRV-02 · P1** Treble booster.
+- [x] **DRV-02 · P1** Treble booster.
 - [ ] **DRV-03 · P0** Low-gain transparent-style overdrive.
 - [ ] **DRV-04 · P0** Mid-focused soft-clipping overdrive.
 - [ ] **DRV-05 · P1** Asymmetric-clipping overdrive.

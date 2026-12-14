@@ -33,7 +33,7 @@ void request_stop(int) noexcept {
 
 void print_usage(const char* executable) {
     std::cout << "Usage: " << executable
-              << " [--effect clean-boost|grunt-boost-project-authored|peak-limiter|pedal-compressor|compressor|"
+              << " [--effect clean-boost|grunt-boost-project-authored|treble-booster|peak-limiter|pedal-compressor|compressor|"
                  "optical-compressor|fet-compressor|multiband-compressor|audio-driven-synth|"
                  "prime-drum-machine|prime-drum-machine-count-in|"
                  "mono-guitar-synth|fractal-three-voice-synth|guitar-graphic-eq|greer-lightspeed|gate-expander|"
@@ -48,6 +48,11 @@ void print_usage(const char* executable) {
                  "poly-sustain|prime-bbd-delay|studio-pan-delay|phrase-looper|glooper|noise-gate|fast-hard-gate|"
                  "convolution-reverb] [--convolution-ir IR.wav|aif|aiff]"
                  " [--grunt-boost-db 0..20]"
+                 " [--treble-booster-cutoff-hz 200..1800]"
+                 " [--treble-booster-boost-db 0..18]"
+                 " [--treble-booster-level-db -24..12]"
+                 " [--treble-booster-mix 0..1]"
+                 " [--treble-booster-smoothing-ms 0..100]"
                  " [--rhythm-tap-input-gain-db -24..12]"
                  " [--rhythm-tap-balance-percent -100..100]"
                  " [--mono-guitar-synth-arpeggiator on|off]"
@@ -556,6 +561,11 @@ int main(int argc, char** argv) {
                                         options.hall_reverb,
                                         options.prime_bbd_delay,
                                         options.spring_reverb);
+    if (options.selected_effect == WasapiLiveEffectId::treble_booster &&
+        !processor.configure_treble_booster(options.treble_booster)) {
+        std::cerr << "Could not configure Treble Booster before WASAPI startup.\n";
+        return 1;
+    }
     if (options.selected_effect ==
             WasapiLiveEffectId::fractal_three_voice_synth &&
         !processor.configure_fractal_three_voice_synth(
@@ -892,6 +902,16 @@ int main(int argc, char** argv) {
     if (options.selected_effect ==
         WasapiLiveEffectId::grunt_boost_project_authored) {
         std::cout << ", gain_db=" << options.grunt_boost.gain_db;
+    }
+    if (options.selected_effect == WasapiLiveEffectId::treble_booster) {
+        std::cout << ", cutoff_hz=" << options.treble_booster.cutoff_hz
+                  << ", boost_db=" << options.treble_booster.boost_db
+                  << ", level_db=" << options.treble_booster.level_db
+                  << ", mix=" << options.treble_booster.mix
+                  << ", smoothing_ms="
+                  << options.treble_booster.smoothing_ms
+                  << ", effect_state_bytes="
+                  << processor.treble_booster_memory_bytes();
     }
     if (options.selected_effect ==
         WasapiLiveEffectId::convolution_reverb) {

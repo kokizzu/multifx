@@ -12,6 +12,7 @@
 
 #include "tabletfx/effects/clean_boost.hpp"
 #include "tabletfx/effects/grunt_boost.hpp"
+#include "tabletfx/effects/treble_booster.hpp"
 #include "tabletfx/effects/auto_swell.hpp"
 #include "tabletfx/effects/chorus.hpp"
 #include "tabletfx/effects/audio_driven_synth.hpp"
@@ -119,6 +120,7 @@ enum class WasapiLiveEffectId : std::uint8_t {
     convolution_reverb,
     stereo_filter,
     fractal_three_voice_synth,
+    treble_booster,
 };
 
 struct WasapiGuitarGraphicEQConfig {
@@ -267,6 +269,9 @@ public:
     // Configure Grunt Boost gain before configure_runtime().
     [[nodiscard]] bool configure_grunt_boost(
         const GruntBoostParameters& parameters) noexcept;
+    // Configure project Treble Booster parameters before WASAPI startup.
+    [[nodiscard]] bool configure_treble_booster(
+        const TrebleBoosterParameters& parameters) noexcept;
     // Configure the selected Poly Pitch Shifter before runtime startup.
     [[nodiscard]] bool configure_poly_pitch_shifter(
         const WasapiPolyPitchShifterConfig& config) noexcept;
@@ -497,6 +502,7 @@ public:
         const noexcept;
     [[nodiscard]] std::size_t formant_filter_memory_bytes() const noexcept;
     [[nodiscard]] std::size_t stereo_filter_memory_bytes() const noexcept;
+    [[nodiscard]] std::size_t treble_booster_memory_bytes() const noexcept;
     [[nodiscard]] std::size_t fractal_diatonic_harmonizer_memory_bytes()
         const noexcept;
     [[nodiscard]] std::size_t fractal_three_voice_synth_memory_bytes()
@@ -530,6 +536,8 @@ private:
     CleanBoost clean_boost_;
     GruntBoostParameters grunt_boost_parameters_{};
     std::unique_ptr<GruntBoost> grunt_boost_;
+    TrebleBoosterParameters treble_booster_parameters_{};
+    std::unique_ptr<TrebleBooster> treble_booster_;
     AudioDrivenSynth audio_driven_synth_;
     std::unique_ptr<effects::MonoGuitarSynth> mono_guitar_synth_;
     effects::MonoGuitarSynthConfig mono_guitar_synth_config_{};

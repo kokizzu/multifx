@@ -110,6 +110,7 @@
 #include "tabletfx/effects/greer_lightspeed.hpp"
 #include "tabletfx/effects/grunt_boost.hpp"
 #include "tabletfx/effects/mice_distortion.hpp"
+#include "tabletfx/effects/treble_booster.hpp"
 #include "tabletfx/effects/twelve_string_doubler.hpp"
 #include "tabletfx/effects/audio_driven_synth.hpp"
 #include "tabletfx/effects/tone_master_tube_bias_tremolo.hpp"
@@ -537,7 +538,7 @@ public:
     }
 
     [[nodiscard]] std::size_t effect_count() const noexcept {
-        return effects_.size() + 67; // Optional IDs through 160 are exposed here.
+        return effects_.size() + 68; // Optional IDs through 161 are exposed here.
     }
 
     bool acoustic_simulator_enabled_ = false;
@@ -1203,6 +1204,24 @@ public:
             if (!enabled && grunt_boost_) {
                 grunt_boost_->reset();
                 grunt_boost_.reset();
+            }
+            return true;
+        }
+        if (index == 161U) {
+            if (enabled && !treble_booster_) {
+                try {
+                    treble_booster_ = std::make_unique<tabletfx::TrebleBooster>(
+                        static_cast<float>(sample_rate_),
+                        treble_booster_parameters_);
+                } catch (...) {
+                    treble_booster_enabled_ = false;
+                    return false;
+                }
+            }
+            treble_booster_enabled_ = enabled;
+            if (!enabled && treble_booster_) {
+                treble_booster_->reset();
+                treble_booster_.reset();
             }
             return true;
         }
@@ -2001,6 +2020,13 @@ public:
             }
             return;
         }
+        if (index == 161U) {
+            if (treble_booster_enabled_ && treble_booster_) {
+                treble_booster_->process(
+                    std::span<float>(output_.data(), samples), channels_);
+            }
+            return;
+        }
         if (index >= effects_.size()) {
             return;
         }
@@ -2212,6 +2238,7 @@ public:
         if (gate_expander_) gate_expander_->reset();
         if (adaptive_noise_reducer_) adaptive_noise_reducer_->reset();
         if (grunt_boost_) grunt_boost_->reset();
+        if (treble_booster_) treble_booster_->reset();
         if (reverse_reverb_) reverse_reverb_->reset();
         if (barber_pole_phaser_) barber_pole_phaser_->reset();
         studio_pan_delay_->reset();
@@ -5394,6 +5421,19 @@ public:
         }
     }
 
+    void configure_treble_booster(std::uint32_t index, float cutoff_hz,
+                                  float boost_db, float level_db, float mix,
+                                  float smoothing_ms) noexcept {
+        if (index != 161U) return;
+        treble_booster_parameters_ = {
+            cutoff_hz, boost_db, level_db, mix, smoothing_ms,
+        };
+        if (treble_booster_) {
+            treble_booster_->configure(treble_booster_parameters_);
+            treble_booster_parameters_ = treble_booster_->parameters();
+        }
+    }
+
     void configure_twelve_string_doubler(float wet_level, float delay_ms,
                                          float detune_depth_ms,
                                          float rate_hz) noexcept {
@@ -6898,6 +6938,7 @@ public:
         if (chamber_reverb_) bytes += chamber_reverb_->memory_bytes();
         if (greer_lightspeed_) bytes += greer_lightspeed_->memory_bytes();
         if (grunt_boost_) bytes += grunt_boost_->memory_bytes();
+        if (treble_booster_) bytes += treble_booster_->memory_bytes();
         if (gate_expander_) bytes += gate_expander_->memory_bytes();
         if (adaptive_noise_reducer_) {
             bytes += adaptive_noise_reducer_->memory_bytes();
@@ -7332,6 +7373,12 @@ public:
                        ? std::numeric_limits<std::uint32_t>::max()
                        : static_cast<std::uint32_t>(bytes);
         }
+        if (index == 161U && treble_booster_) {
+            const std::size_t bytes = treble_booster_->memory_bytes();
+            return bytes > std::numeric_limits<std::uint32_t>::max()
+                          ? std::numeric_limits<std::uint32_t>::max()
+                          : static_cast<std::uint32_t>(bytes);
+        }
         if (index >= effects_.size()) {
             return 0;
         }
@@ -7424,6 +7471,7 @@ private:
         case 159U: return adaptive_noise_reducer_ != nullptr &&
                           adaptive_noise_reducer_enabled_;
         case 160U: return grunt_boost_ != nullptr && grunt_boost_enabled_;
+        case 161U: return treble_booster_ != nullptr && treble_booster_enabled_;
         default: return false;
         }
     }
@@ -7947,6 +7995,9 @@ private:
     std::unique_ptr<tabletfx::GruntBoost> grunt_boost_;
     tabletfx::GruntBoostParameters grunt_boost_parameters_{};
     bool grunt_boost_enabled_ = false;
+    std::unique_ptr<tabletfx::TrebleBooster> treble_booster_;
+    tabletfx::TrebleBoosterParameters treble_booster_parameters_{};
+    bool treble_booster_enabled_ = false;
     std::unique_ptr<tabletfx::GateExpander> gate_expander_;
     tabletfx::GateExpanderParameters gate_expander_parameters_{};
     bool gate_expander_enabled_ = false;
@@ -9658,6 +9709,15 @@ TABLETFX_WASM_EXPORT void tf_chain_set_grunt_boost(
     void* opaque, float gain_db) noexcept {
     if (opaque != nullptr) {
         as_chain(opaque)->configure_grunt_boost(gain_db);
+    }
+}
+
+TABLETFX_WASM_EXPORT void tf_chain_set_treble_booster(
+    void* opaque, std::uint32_t index, float cutoff_hz, float boost_db,
+    float level_db, float mix, float smoothing_ms) noexcept {
+    if (opaque != nullptr) {
+        as_chain(opaque)->configure_treble_booster(
+            index, cutoff_hz, boost_db, level_db, mix, smoothing_ms);
     }
 }
 
