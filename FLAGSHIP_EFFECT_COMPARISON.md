@@ -1716,6 +1716,29 @@ stable incremental-cost claim and is not Fender DSP usage. No Fender settings
 or sound parity is inferred. See `brand/FENDER.md`, `EFFECTS_MATRIX.md`,
 `IMPLEMENTATION_CHECKLIST.md`, and `LATENCY_AND_QUALITY.md`.
 
+## Fender Tone Master Pro Large Hall Mod Depth — existing Hall Reverb mapping (2026-12-15)
+
+The exact-model Model Guide v1.1.100 / Rev. A, printed p. 53 / PDF p. 55,
+lists MOD DEPTH for Large Hall and says it adjusts modulation depth in the
+reverb trail. No rate, numeric bounds/default, waveform, topology, placement,
+DSP cost, or latency is published. Firmware history checked 2026-12-15 lists
+v1.8.87 (2026-11-23) and its current notes do not mention this control; Guide H
+applicability and installed firmware remain unknown. [Model Guide](https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf#page=55)
+· [Firmware history](https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates)
+
+TabletFX maps this broad control role to project-authored 0–100% late
+modulation on the existing Hall Reverb ID 29 / display 30, default 0%. It
+modulates six late comb read positions with a fixed 0.25 Hz LFO, up to ±3 ms
+excursion, and a 20 ms parameter ramp. Zero depth preserves the existing
+unmodulated output exactly; the direct path remains immediate. The added
+control costs 24 B of native and active-WASM state, with no delay buffer,
+picker row, fixed latency, or `process()` allocation. Five Linux Release runs
+measure median whole-Hall p95 shares of 0.590% at 0% depth and 0.651% at 100%,
+with overlapping per-run ranges; no stable incremental CPU cost is claimed.
+These implementation parameters are project choices, not Fender settings,
+DSP, topology, or sound parity. Automated checks and manual limitations are
+recorded in `IMPLEMENTATION_CHECKLIST.md` and `LATENCY_AND_QUALITY.md`.
+
 ## Line 6 Helix Stadium XL — Euclidean Delay (2026-11-28)
 
 The [current Stadium model catalogue](https://line6.com/helix-stadium-models/), checked 2026-11-28, lists a Mono/Stereo Euclidean Delay as a Line 6 Original effect first appearing in version 1.0. The live Stadium Effects manual displays v1.4 Rev D; it documents common Delay controls but provides no Euclidean-specific parameter table. Stadium hardware release notes list v1.4.1 (2026-10-20) and v1.4.2 (2026-10-27); neither names a Euclidean Delay change, and installed device firmware is unknown. The same release page separately lists Native v1.4.1 (2026-10-29), which is not hardware firmware. Stadium XL and Floor share effect blocks according to the [Blocks manual](https://manuals.line6.com/en/helix-stadium/live/the-blocks).

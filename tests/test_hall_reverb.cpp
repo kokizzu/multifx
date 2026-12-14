@@ -579,6 +579,130 @@ void test_project_dispersion_is_default_off_wet_only_and_partition_invariant() {
             "Hall Dispersion must not delay or color the dry path");
 }
 
+void test_project_mod_depth_is_default_off_wet_only_and_partition_invariant() {
+    tabletfx::HallReverbParameters base;
+    base.pre_delay_ms = 0.0F;
+    base.low_cut_hz = 20.0F;
+    base.mix = 1.0F;
+    base.decay_seconds = 2.4F;
+    base.spillover = true;
+    tabletfx::HallReverb implicit_off(48000.0F, 1U, base);
+    require(implicit_off.parameters().modulation_depth_percent == 0.0F,
+            "project Hall Mod Depth must default to zero");
+
+    auto explicit_off_parameters = base;
+    explicit_off_parameters.modulation_depth_percent = 0.0F;
+    tabletfx::HallReverb explicit_off(48000.0F, 1U,
+                                      explicit_off_parameters);
+    auto maximum_parameters = base;
+    maximum_parameters.modulation_depth_percent = 100.0F;
+    tabletfx::HallReverb maximum_depth(48000.0F, 1U, maximum_parameters);
+    require(implicit_off.memory_bytes() == explicit_off.memory_bytes() &&
+                implicit_off.memory_bytes() == maximum_depth.memory_bytes(),
+            "Hall Mod Depth uses fixed memory at all settings");
+
+    std::vector<float> source(32768U, 0.0F);
+    for (std::size_t frame = 0U; frame < 4096U; ++frame) {
+        const float phase = 6.28318530718F * 180.0F *
+                            static_cast<float>(frame) / 48000.0F;
+        source[frame] = 0.28F * std::sin(phase) +
+                        0.12F * std::sin(phase * (4200.0F / 180.0F));
+    }
+    source[0] += 0.35F;
+    auto implicit_audio = source;
+    auto explicit_audio = source;
+    auto modulated_audio = source;
+    implicit_off.process(implicit_audio, 1U);
+    explicit_off.process(explicit_audio, 1U);
+    maximum_depth.process(modulated_audio, 1U);
+    require(implicit_audio == explicit_audio,
+            "zero Hall Mod Depth must preserve the default output exactly");
+    double difference_energy = 0.0;
+    for (std::size_t index = 0U; index < modulated_audio.size(); ++index) {
+        require(std::isfinite(modulated_audio[index]),
+                "maximum project Hall Mod Depth must keep output finite");
+        const double difference = modulated_audio[index] - implicit_audio[index];
+        difference_energy += difference * difference;
+    }
+    require(difference_energy > 1.0e-6,
+            "project Hall Mod Depth must change the wet reverb tail");
+
+    tabletfx::HallReverbParameters bounded = base;
+    bounded.modulation_depth_percent = 150.0F;
+    maximum_depth.configure(bounded);
+    require(maximum_depth.parameters().modulation_depth_percent == 100.0F,
+            "Hall Mod Depth above range must clamp to 100 percent");
+    bounded.modulation_depth_percent = -1.0F;
+    maximum_depth.configure(bounded);
+    require(maximum_depth.parameters().modulation_depth_percent == 0.0F,
+            "Hall Mod Depth below range must clamp to zero");
+    bounded.modulation_depth_percent =
+        std::numeric_limits<float>::quiet_NaN();
+    maximum_depth.configure(bounded);
+    require(maximum_depth.parameters().modulation_depth_percent == 0.0F,
+            "non-finite Hall Mod Depth must fall back to zero");
+
+    auto dry_parameters = base;
+    dry_parameters.mix = 0.0F;
+    tabletfx::HallReverb dry(48000.0F, 1U, dry_parameters);
+    dry_parameters.modulation_depth_percent = 100.0F;
+    tabletfx::HallReverb dry_modulated(48000.0F, 1U, dry_parameters);
+    auto dry_input = source;
+    auto dry_output = source;
+    dry.process(dry_input, 1U);
+    dry_modulated.process(dry_output, 1U);
+    require(dry_input == source && dry_output == source,
+            "Hall Mod Depth must not delay or color the dry path");
+
+    tabletfx::HallReverb contiguous(44100.0F, 2U, base);
+    tabletfx::HallReverb partitioned(44100.0F, 2U, base);
+    std::vector<float> stereo_source(12037U * 2U);
+    for (std::size_t frame = 0U; frame < stereo_source.size() / 2U; ++frame) {
+        const float sample = 0.25F * std::sin(0.019F * static_cast<float>(frame));
+        stereo_source[frame * 2U] = sample;
+        stereo_source[frame * 2U + 1U] = -0.6F * sample;
+    }
+    auto whole = stereo_source;
+    auto split = stereo_source;
+    contiguous.process(std::span<float>(whole.data(), 137U * 2U), 2U);
+    partitioned.process(std::span<float>(split.data(), 137U * 2U), 2U);
+    auto switch_on = base;
+    switch_on.modulation_depth_percent = 100.0F;
+    contiguous.configure(switch_on);
+    partitioned.configure(switch_on);
+    contiguous.process(std::span<float>(whole.data() + 137U * 2U,
+                                       whole.size() - 137U * 2U), 2U);
+    constexpr std::array<std::size_t, 6U> block_sizes{1U, 17U, 3U, 64U, 11U, 29U};
+    std::size_t frame = 137U;
+    std::size_t block = 0U;
+    while (frame < split.size() / 2U) {
+        const std::size_t count = std::min(block_sizes[block % block_sizes.size()],
+                                           split.size() / 2U - frame);
+        partitioned.process(std::span<float>(split.data() + frame * 2U,
+                                             count * 2U), 2U);
+        frame += count;
+        ++block;
+    }
+    require(whole == split,
+            "Hall Mod Depth smoothing and LFO phase must be callback-partition invariant");
+}
+
+void test_project_mod_depth_processing_does_not_allocate() {
+    tabletfx::HallReverbParameters parameters;
+    parameters.modulation_depth_percent = 100.0F;
+    parameters.dispersion_enabled = true;
+    tabletfx::HallReverb reverb(48000.0F, 2U, parameters);
+    std::array<float, 1024U> audio{};
+    for (std::size_t sample = 0U; sample < audio.size(); ++sample) {
+        audio[sample] = 0.2F * std::sin(0.031F * static_cast<float>(sample));
+    }
+    const auto before = allocation_count.load(std::memory_order_relaxed);
+    reverb.process(audio, 2U);
+    const auto after = allocation_count.load(std::memory_order_relaxed);
+    require(before == after,
+            "active Hall Mod Depth processing must not allocate");
+}
+
 void test_wet_ducking_reduces_reverb_and_recovers_after_phrases() {
     tabletfx::HallReverbParameters plain_parameters;
     plain_parameters.pre_delay_ms = 0.0F;
@@ -1021,6 +1145,8 @@ int main() {
         test_diffuse_default_and_range_change_only_wet_response();
         test_diffuse_smoothing_is_callback_partition_invariant();
         test_project_dispersion_is_default_off_wet_only_and_partition_invariant();
+        test_project_mod_depth_is_default_off_wet_only_and_partition_invariant();
+        test_project_mod_depth_processing_does_not_allocate();
         test_wet_ducking_reduces_reverb_and_recovers_after_phrases();
         test_wet_ducking_is_stereo_linked_and_keeps_dry_path_immediate();
         test_ducking_state_clears_on_no_tail_bypass_and_spills_when_enabled();

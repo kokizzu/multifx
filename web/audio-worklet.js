@@ -561,13 +561,14 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       module._tf_chain_set_shelf_tilt_eq(this.chain, ...shelfTiltEQ);
        const roomReverb = parameters.roomReverb || [0, 0.8, 10, 6000, 0.2, 0, 0, 0, -36, -96, 3, 0.5, 80, 20, 68, 0, 0, 0, 500, 0.8, 0.8, 0];
        module._tf_chain_set_room_reverb(this.chain, ...roomReverb);
-       const hallReverb = parameters.hallReverb || [3.2, 32, 9000, 100, 0.25, 0, 0, 0, 0, 0, -36, 12, 5, 250, 72, 100, 0, 0];
+       const hallReverb = parameters.hallReverb || [3.2, 32, 9000, 100, 0.25, 0, 0, 0, 0, 0, -36, 12, 5, 250, 72, 100, 0, 0, 0, 0];
        const hallReverbDiffuse = Number.isFinite(hallReverb[14]) ? hallReverb[14] : 72;
        const hallReverbSize = Number.isFinite(hallReverb[15]) ? hallReverb[15] : 100;
        const hallReverbLowEq = Number.isFinite(hallReverb[16]) ? hallReverb[16] : 0;
        const hallReverbHighEq = Number.isFinite(hallReverb[17]) ? hallReverb[17] : 0;
        const hallReverbDispersion = Number.isFinite(hallReverb[18]) ? hallReverb[18] : 0;
-       module._tf_chain_set_hall_reverb(this.chain, ...hallReverb.slice(0, 14), hallReverbDiffuse, hallReverbSize, hallReverbLowEq, hallReverbHighEq, hallReverbDispersion);
+       const hallReverbModulationDepth = Number.isFinite(hallReverb[19]) ? hallReverb[19] : 0;
+       module._tf_chain_set_hall_reverb(this.chain, ...hallReverb.slice(0, 14), hallReverbDiffuse, hallReverbSize, hallReverbLowEq, hallReverbHighEq, hallReverbDispersion, hallReverbModulationDepth);
         const plateReverb = parameters.plateReverb || [1.8, 0, 7500, 0.82, 0.5, 0.2, 0, 0, 0, 0, 0];
         module._tf_chain_set_plate_reverb(this.chain, ...plateReverb);
        const springReverb = parameters.springReverb || [2.4, 0, 8000, 0.35, 0.2, 0, 0, 3, 0, 0.35, 0];

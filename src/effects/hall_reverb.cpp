@@ -23,6 +23,10 @@ constexpr float kHighEqPivotHz = 5000.0F;
 constexpr float kMaximumEqGainDb = 12.0F;
 constexpr float kDispersionLowpassHz = 250.0F;
 constexpr float kDispersionDelayMs = 4.0F;
+constexpr float kHallModulationRateHz = 0.25F;
+constexpr float kMaximumHallModulationDepthMs = 3.0F;
+constexpr float kHalf = 0.5F;
+constexpr float kSineSixtyDegrees = 0.86602540378F;
 constexpr float kParameterSmoothingMs = 20.0F;
 constexpr float kMaxInternalSample = 64.0F;
 constexpr float kPiTimesTwo = 6.28318530718F;
@@ -116,6 +120,7 @@ HallReverb::HallReverb(float sample_rate, std::uint16_t channels,
     high_eq_gain_ = target_high_eq_gain_;
     level_ = target_level_;
     dispersion_mix_ = target_dispersion_mix_;
+    modulation_depth_samples_ = target_modulation_depth_samples_;
     dispersion_active_ = target_dispersion_mix_ > 0.0F;
     for (auto& line : combs_) {
         line.feedback = line.feedback_target;
@@ -154,6 +159,8 @@ void HallReverb::configure(HallReverbParameters parameters) noexcept {
     parameters.high_eq_db = std::clamp(
         finite_or(parameters.high_eq_db, 0.0F), -kMaximumEqGainDb,
         kMaximumEqGainDb);
+    parameters.modulation_depth_percent = std::clamp(
+        finite_or(parameters.modulation_depth_percent, 0.0F), 0.0F, 100.0F);
     parameters.global_mix_offset = std::clamp(
         finite_or(parameters.global_mix_offset, 0.0F), -50.0F, 50.0F);
     parameters.ducking_threshold_db = std::clamp(
@@ -191,6 +198,10 @@ void HallReverb::update_targets() noexcept {
     target_high_eq_gain_ = std::pow(10.0F, parameters_.high_eq_db / 20.0F);
     dispersion_alpha_ = std::exp(-kPiTimesTwo * kDispersionLowpassHz / sample_rate_);
     target_dispersion_mix_ = parameters_.dispersion_enabled ? 1.0F : 0.0F;
+    target_modulation_depth_samples_ =
+        parameters_.modulation_depth_percent * 0.01F *
+        kMaximumHallModulationDepthMs * sample_rate_ / 1000.0F;
+    modulation_phase_increment_ = kPiTimesTwo * kHallModulationRateHz / sample_rate_;
     const bool requested_wet_eq = parameters_.low_eq_db != 0.0F ||
                                   parameters_.high_eq_db != 0.0F;
     if (requested_wet_eq && !wet_eq_active_) {
@@ -239,6 +250,8 @@ void HallReverb::update_targets() noexcept {
     low_eq_gain_step_ = (target_low_eq_gain_ - low_eq_gain_) / ramp;
     high_eq_gain_step_ = (target_high_eq_gain_ - high_eq_gain_) / ramp;
     dispersion_step_ = (target_dispersion_mix_ - dispersion_mix_) / ramp;
+    modulation_depth_step_ =
+        (target_modulation_depth_samples_ - modulation_depth_samples_) / ramp;
     level_step_ = (target_level_ - level_) / ramp;
     for (auto& line : combs_) {
         line.feedback_step = (line.feedback_target - line.feedback) / ramp;
@@ -256,6 +269,7 @@ void HallReverb::advance_parameters() noexcept {
     low_eq_gain_ += low_eq_gain_step_;
     high_eq_gain_ += high_eq_gain_step_;
     dispersion_mix_ += dispersion_step_;
+    modulation_depth_samples_ += modulation_depth_step_;
     level_ += level_step_;
     for (auto& line : combs_) line.feedback += line.feedback_step;
     --parameter_ramp_remaining_;
@@ -269,6 +283,7 @@ void HallReverb::advance_parameters() noexcept {
         low_eq_gain_ = target_low_eq_gain_;
         high_eq_gain_ = target_high_eq_gain_;
         dispersion_mix_ = target_dispersion_mix_;
+        modulation_depth_samples_ = target_modulation_depth_samples_;
         dispersion_active_ = target_dispersion_mix_ > 0.0F;
         level_ = target_level_;
         for (auto& line : combs_) line.feedback = line.feedback_target;
@@ -298,8 +313,12 @@ float HallReverb::read_predelay(std::uint16_t channel, float input) noexcept {
 }
 
 float HallReverb::process_comb(DelayLine& line, float input,
-                               float size_scale) noexcept {
-    const float delay_samples = static_cast<float>(line.nominal_length) * size_scale;
+                               float size_scale,
+                               float modulation_offset_samples) noexcept {
+    float delay_samples = static_cast<float>(line.nominal_length) * size_scale;
+    if (modulation_offset_samples != 0.0F) {
+        delay_samples += modulation_offset_samples;
+    }
     const float delayed = read_scaled_delay(storage_, line.offset, line.index,
                                             line.length, delay_samples);
     line.damping_state = highcut_alpha_ * line.damping_state +
@@ -348,9 +367,28 @@ void HallReverb::process_bypassed(std::span<float> interleaved,
 void HallReverb::process_internal(std::span<float> interleaved,
                                   bool bypassed) noexcept {
     const std::size_t frames = interleaved.size() / channels_;
+    std::array<float, kHallCombMs.size()> modulation_offsets{};
+    bool modulation_offsets_active = false;
     for (std::size_t frame = 0; frame < frames; ++frame) {
         advance_parameters();
         const std::size_t frame_offset = frame * channels_;
+        if (modulation_depth_samples_ > 0.0F) {
+            const float phase_sine = std::sin(modulation_phase_);
+            const float phase_cosine = std::cos(modulation_phase_);
+            const float half_sine = kHalf * phase_sine;
+            const float sixty_cosine = kSineSixtyDegrees * phase_cosine;
+            const float depth = modulation_depth_samples_;
+            modulation_offsets[0] = phase_sine * depth;
+            modulation_offsets[1] = (half_sine + sixty_cosine) * depth;
+            modulation_offsets[2] = (-half_sine + sixty_cosine) * depth;
+            modulation_offsets[3] = -phase_sine * depth;
+            modulation_offsets[4] = (-half_sine - sixty_cosine) * depth;
+            modulation_offsets[5] = (half_sine - sixty_cosine) * depth;
+            modulation_offsets_active = true;
+        } else if (modulation_offsets_active) {
+            modulation_offsets.fill(0.0F);
+            modulation_offsets_active = false;
+        }
         float wet_duck_gain = 1.0F;
         if (parameters_.ducking_enabled) {
             float detector = 0.0F;
@@ -390,7 +428,7 @@ void HallReverb::process_internal(std::span<float> interleaved,
             const std::size_t comb_offset = static_cast<std::size_t>(channel) * kHallCombMs.size();
             for (std::size_t index = 0; index < kHallCombMs.size(); ++index) {
                 wet += process_comb(combs_[comb_offset + index], input,
-                                    hall_size_scale_);
+                                    hall_size_scale_, modulation_offsets[index]);
             }
             wet /= static_cast<float>(kHallCombMs.size());
             const std::size_t diffuser_offset =
@@ -456,6 +494,12 @@ void HallReverb::process_internal(std::span<float> interleaved,
                                           : dry * (1.0F - mix_) + wet * mix_ * level_;
             interleaved[sample_index] = std::isfinite(output) ? output : 0.0F;
         }
+        if (modulation_depth_samples_ > 0.0F) {
+            modulation_phase_ += modulation_phase_increment_;
+            if (modulation_phase_ >= kPiTimesTwo) {
+                modulation_phase_ -= kPiTimesTwo;
+            }
+        }
     }
 }
 
@@ -486,6 +530,8 @@ void HallReverb::reset() noexcept {
     low_eq_gain_ = target_low_eq_gain_;
     high_eq_gain_ = target_high_eq_gain_;
     dispersion_mix_ = target_dispersion_mix_;
+    modulation_phase_ = 0.0F;
+    modulation_depth_samples_ = target_modulation_depth_samples_;
     dispersion_active_ = target_dispersion_mix_ > 0.0F;
     level_ = target_level_;
     wet_eq_active_ = target_low_eq_gain_ != 1.0F ||

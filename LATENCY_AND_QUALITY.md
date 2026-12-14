@@ -4648,6 +4648,41 @@ finite output, zero callback allocations, and 0/20,000 deadline misses. Do not
 use these desktop figures as Windows/Android/Linux device guarantees or Fender
 DSP estimates. Target-device timing and listening remain manual.
 
+## Fender Tone Master Pro Large Hall Mod Depth — CPU and memory (2026-12-15)
+
+The exact-model Model Guide v1.1.100 / Rev. A, printed p. 53 / PDF p. 55,
+lists Large Hall MOD DEPTH and describes it as adjusting modulation depth in
+the reverb trail. It publishes no rate, numeric range/default, waveform,
+topology, DSP, or latency. Current Guide H applicability and installed device
+firmware remain unknown. TabletFX maps the broad role to project-authored
+0–100% late modulation on Hall Reverb ID 29, default 0%, with a fixed 0.25 Hz
+LFO, up to ±3 ms excursion on six late comb read positions, and a 20 ms
+parameter ramp. Zero depth preserves output exactly; the dry path has zero
+added frames. It allocates no delay buffer and performs no process-time
+allocation. Complete state is 269,220 B native / 268,884 B active WASM at
+48 kHz stereo, +24 B from the preceding Hall build.
+
+`make -s bench-hall-reverb-mod-depth` was measured in five serial Linux Release
+runs on an AMD Ryzen 9 5950X, using 2,000 warm-up and 20,000 measured 48 kHz
+stereo callbacks per profile, 128 frames each (2.666667 ms deadline). Values
+are the complete Hall processor call time as a share of one callback budget,
+not a Fender DSP meter.
+
+| Mod depth | Median p50 | Median p95 | Median p99 | Median p99.9 | p95 run range | State | Misses / allocations per run |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0% (default) | 0.444% | 0.590% | 0.758% | 1.010% | 0.489–0.738% | 269,220 B | 0 / 0 |
+| 100% | 0.553% | 0.651% | 0.962% | 1.232% | 0.556–0.813% | 269,220 B | 0 / 0 |
+
+The median p95 difference is 0.061 percentage points, about 1.63 microseconds
+of the callback budget. The ranges overlap and scheduler/clock variation is
+visible, so these five runs do not establish a stable incremental CPU cost.
+All ten profiles produced finite output with 0/20,000 deadline misses and zero
+callback allocations. Browser/WASM reported 268,884 B active Hall state and
+changed the local Guitar-TECHS DI Play capture between 0% and 100% without
+changing state size. These desktop processor-call results do not predict
+Windows endpoint scheduling, Android/Linux/Windows target devices, or Fender
+DSP usage. Human listening and physical playback remain manual.
+
 ## XRecer XR1 Wow Flutter Windows WASAPI route — CPU and memory (2026-12-11)
 
 This change exposes the existing project-authored Wow Flutter ID 150 in the Windows live host; it does not change its algorithm, picker entry, defaults, or browser/WASM path. The exact-model XR1 User Manual V1.1.0 lists Wow Flutter under Modulation but publishes no model-specific controls, bounds, defaults, topology, DSP use, or latency. Host flags reuse the existing project ranges and defaults and must be selected with `--effect xr1-wow-flutter`; they do not establish XR1 settings or sound parity. The wet tap remains centered at 2 ms with up to ±1.5 ms variation, while the dry path has zero fixed added frames.

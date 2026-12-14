@@ -33,6 +33,7 @@ struct Profile {
     float low_eq_db;
     float high_eq_db;
     bool dispersion_enabled;
+    float modulation_depth_percent;
 };
 
 double percentile(const std::vector<double>& sorted, double fraction) {
@@ -64,6 +65,7 @@ bool run_profile(const Profile& profile,
     parameters.low_eq_db = profile.low_eq_db;
     parameters.high_eq_db = profile.high_eq_db;
     parameters.dispersion_enabled = profile.dispersion_enabled;
+    parameters.modulation_depth_percent = profile.modulation_depth_percent;
     tabletfx::HallReverb effect(kSampleRate, kChannels, parameters);
     std::array<float, kBlockSamples> block{};
     std::vector<double> durations_us;
@@ -116,6 +118,8 @@ bool run_profile(const Profile& profile,
               << " high_eq_db=" << profile.high_eq_db
               << " dispersion_enabled="
               << (profile.dispersion_enabled ? "true" : "false")
+              << " modulation_depth_percent="
+              << profile.modulation_depth_percent
               << " sample_rate_hz=" << static_cast<unsigned>(kSampleRate)
               << " block_frames=" << kBlockFrames
               << " channels=" << kChannels
@@ -175,18 +179,19 @@ int main() {
               << " measured callbacks per profile. Timings are Linux processor-call "
                  "measurements, not Windows device or Fender DSP measurements.\n";
     const auto source = guitar_input();
-    constexpr std::array<Profile, 11U> profiles{{
-        {"default", 72.0F, 100.0F, 0.0F, 0.0F, false},
-        {"dispersion-on", 72.0F, 100.0F, 0.0F, 0.0F, true},
-        {"size-minimum", 72.0F, 50.0F, 0.0F, 0.0F, false},
-        {"size-maximum", 72.0F, 150.0F, 0.0F, 0.0F, false},
-        {"diffuse-minimum", 0.0F, 100.0F, 0.0F, 0.0F, false},
-        {"diffuse-maximum", 90.0F, 100.0F, 0.0F, 0.0F, false},
-        {"low-eq-minimum", 72.0F, 100.0F, -12.0F, 0.0F, false},
-        {"low-eq-maximum", 72.0F, 100.0F, 12.0F, 0.0F, false},
-        {"high-eq-minimum", 72.0F, 100.0F, 0.0F, -12.0F, false},
-        {"high-eq-maximum", 72.0F, 100.0F, 0.0F, 12.0F, false},
-        {"both-eq-maximum", 72.0F, 100.0F, 12.0F, 12.0F, false},
+    constexpr std::array<Profile, 12U> profiles{{
+        {"default", 72.0F, 100.0F, 0.0F, 0.0F, false, 0.0F},
+        {"dispersion-on", 72.0F, 100.0F, 0.0F, 0.0F, true, 0.0F},
+        {"size-minimum", 72.0F, 50.0F, 0.0F, 0.0F, false, 0.0F},
+        {"size-maximum", 72.0F, 150.0F, 0.0F, 0.0F, false, 0.0F},
+        {"diffuse-minimum", 0.0F, 100.0F, 0.0F, 0.0F, false, 0.0F},
+        {"diffuse-maximum", 90.0F, 100.0F, 0.0F, 0.0F, false, 0.0F},
+        {"low-eq-minimum", 72.0F, 100.0F, -12.0F, 0.0F, false, 0.0F},
+        {"low-eq-maximum", 72.0F, 100.0F, 12.0F, 0.0F, false, 0.0F},
+        {"high-eq-minimum", 72.0F, 100.0F, 0.0F, -12.0F, false, 0.0F},
+        {"high-eq-maximum", 72.0F, 100.0F, 0.0F, 12.0F, false, 0.0F},
+        {"both-eq-maximum", 72.0F, 100.0F, 12.0F, 12.0F, false, 0.0F},
+        {"modulation-maximum", 72.0F, 100.0F, 0.0F, 0.0F, false, 100.0F},
     }};
     bool okay = true;
     for (const auto& profile : profiles) {

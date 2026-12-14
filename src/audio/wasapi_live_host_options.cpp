@@ -1608,6 +1608,21 @@ bool parse_wasapi_live_host_options(
             hall_reverb_option_seen = true;
             continue;
         }
+        if (option == "--hall-reverb-mod-depth-percent") {
+            if (argument >= arguments.size()) {
+                error = "--hall-reverb-mod-depth-percent requires a value in 0..100";
+                return false;
+            }
+            float value = 0.0F;
+            if (!parse_float(arguments[argument++], value) ||
+                value < 0.0F || value > 100.0F) {
+                error = "--hall-reverb-mod-depth-percent must be in 0..100";
+                return false;
+            }
+            parsed.hall_reverb.modulation_depth_percent = value;
+            hall_reverb_option_seen = true;
+            continue;
+        }
         if (option == "--spring-reverb-wet-tone-db") {
             if (argument >= arguments.size()) {
                 error = "--spring-reverb-wet-tone-db requires a value in -12..12 dB";

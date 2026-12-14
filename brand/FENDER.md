@@ -131,6 +131,28 @@ DSP usage or device guarantees. Native, browser/WASM local-guitar Play,
 portable Windows-host, and MinGW evidence plus manual limitations are in
 `IMPLEMENTATION_CHECKLIST.md` and `LATENCY_AND_QUALITY.md`.
 
+### Large Hall Mod Depth — project-authored Hall Reverb control (2026-12-15)
+
+The exact-model [Tone Master Pro Model Guide v1.1.100 / Rev. A](https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf#page=55),
+printed p. 53, lists MOD DEPTH for Large Hall and describes it as adjusting
+the modulation depth of the reverb trail. It gives no rate, range/default,
+waveform, topology, placement, DSP use, or latency. Firmware history checked
+2026-12-15 lists v1.8.87 dated 2026-11-23; its current notes do not mention
+Large Hall Mod Depth. Current Guide H applicability and installed hardware
+firmware remain unknown.
+
+TabletFX adds project-authored late modulation depth to existing Hall Reverb
+ID 29 / display 30: 0–100%, default 0%, fixed 0.25 Hz modulation with up to
+±3 ms excursion on six late comb read positions, and the existing 20 ms
+parameter ramp. Zero depth preserves the unmodulated output exactly. No new
+picker row or delay buffer is added; the direct path remains immediate and
+`process()` does not allocate. This does not claim Fender's rate, bounds,
+topology, DSP, settings, or sound parity. At 48 kHz stereo the control adds
+24 B to complete native and active WASM state. Five Linux Release runs measured
+median whole-Hall p95 shares of 0.590% at 0% and 0.651% at 100%; overlapping
+run ranges make incremental CPU cost inconclusive. Test and manual limitations
+are in `IMPLEMENTATION_CHECKLIST.md` and `LATENCY_AND_QUALITY.md`.
+
 ### Large Plate High/Low Tone shelves (REV-03, 2026-12-10)
 
 The exact-model [Model Guide v1.1.100 / Rev. A](https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf#page=56),

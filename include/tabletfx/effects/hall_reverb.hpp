@@ -41,6 +41,10 @@ struct HallReverbParameters {
     // Project-authored wet-tail low-frequency dispersion. Its crossover,
     // delay, and smoothing are implementation choices, not Fender settings.
     bool dispersion_enabled = false;
+    // Project-authored modulation of late comb read positions. The range,
+    // fixed rate, and delay excursion are implementation choices, not Fender
+    // settings; zero preserves the unmodulated output.
+    float modulation_depth_percent = 0.0F;
 };
 
 // Project-authored, algorithmic Hall reverb. The dry path has no added
@@ -79,7 +83,8 @@ private:
     void process_internal(std::span<float> interleaved, bool bypassed) noexcept;
     [[nodiscard]] float read_predelay(std::uint16_t channel, float input) noexcept;
     [[nodiscard]] float process_comb(DelayLine& line, float input,
-                                     float size_scale) noexcept;
+                                     float size_scale,
+                                     float modulation_offset_samples) noexcept;
     [[nodiscard]] float process_diffuser(DelayLine& line, float input,
                                         float size_scale) noexcept;
 
@@ -108,6 +113,10 @@ private:
     float dispersion_alpha_ = 0.0F;
     float dispersion_mix_ = 0.0F;
     float target_dispersion_mix_ = 0.0F;
+    float modulation_phase_ = 0.0F;
+    float modulation_phase_increment_ = 0.0F;
+    float modulation_depth_samples_ = 0.0F;
+    float target_modulation_depth_samples_ = 0.0F;
     float level_ = 1.0F;
     float target_level_ = 1.0F;
     float ducking_threshold_ = 0.015848932F;
@@ -124,6 +133,7 @@ private:
     float low_eq_gain_step_ = 0.0F;
     float high_eq_gain_step_ = 0.0F;
     float dispersion_step_ = 0.0F;
+    float modulation_depth_step_ = 0.0F;
     float level_step_ = 0.0F;
     std::size_t parameter_ramp_remaining_ = 0;
     std::size_t parameter_ramp_total_ = 1;
