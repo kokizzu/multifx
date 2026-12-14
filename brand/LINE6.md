@@ -423,9 +423,38 @@ only on Helix Stadium Family devices, so Native alone cannot verify their
 physical behavior. Existing project comparison and checklist entries retain
 these control names, capacity limits, and project-specific choices.
 
-This recheck found no new source-backed processor change. Exact `3 OSC Synth`
-controls and behavior, device firmware, Stadium hardware playback, and human
-listening remain unverified.
+This source recheck found no new Stadium processor parameters to implement.
+Exact `3 OSC Synth` controls and behavior, device firmware, Stadium hardware
+playback, and human listening remain unverified.
+
+### Stadium Shuffling Looper — Windows live-host route (2026-12-15)
+
+The existing project-authored Shuffling Looper at Loop & performance ID 65 is
+now available through the Windows WASAPI live host. This adds no picker row or
+active-model membership. It is disabled by default. The host maps R to Record,
+E to Finish recording + Play, P to Play, Z to Randomize, S to Stop, and C to
+Clear. These explicit project controls do not reproduce Stadium's
+single-switch press/double-press/hold gestures.
+
+The route exposes the project's existing slice, sequence, probability,
+smoothing, drift, playback, cutoff, interval, quantization, and tempo options.
+Its defaults and bounds are project-authored. The selected four-second stereo
+loop is allocated before callbacks, callback commands use one lock-free command
+slot, the supported sample-rate ceiling is 96 kHz, and processing callbacks
+allocate nothing. At 48 kHz stereo the effect state is 1,537,488 B and its
+algorithmic latency is zero frames. Three Linux-hosted WASAPI-processor runs
+measured active p95 at 0.0776%, 0.1823%, and 0.0814% of a 2.667 ms callback
+budget; the median was 0.0814%, with a 0.0551% median increment over the
+peak-limiter baseline. The higher run is retained as a load-sensitive outlier.
+These desktop processor timings do not predict a physical Windows endpoint or
+Stadium DSP cost.
+
+The focused regression uses the existing prerecorded Guitar-TECHS DI fixture
+and covers parser limits, sample-rate rejection, recording, sliced playback,
+randomize, stop, replay, clear, memory, and callback allocations. The focused
+test, the WASAPI host group, and MinGW host/test builds pass. Physical Windows
+endpoint playback, human listening, installed Stadium firmware, and device
+timing remain manual; no Line 6 controls, DSP, or sound parity is claimed.
 
 ### Seven-band Parametric EQ — source rechecked 2026-12-10
 

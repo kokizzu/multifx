@@ -69,6 +69,7 @@ struct WasapiLiveHostOptions {
         phrase_looper_layer_slots{};
     std::size_t phrase_looper_layer_slot_count = 0U;
     WasapiGlooperConfig glooper{};
+    effects::ShufflingLooperParameters shuffling_looper{};
     effects::PitchSequenceParameters pitch_sequence{};
     FormantFilterParameters formant_filter{};
     StereoFilterParameters stereo_filter{};

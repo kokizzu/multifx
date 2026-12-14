@@ -9341,6 +9341,261 @@ bool test_fractal_diatonic_external_guide_wasapi_path() {
                   "WASAPI external guide matches shared harmonizer DSP without allocation");
 }
 
+bool test_shuffling_looper_windows_route() {
+    using tabletfx::audio::WasapiLiveEffectId;
+    using tabletfx::audio::WasapiLiveEffectProcessor;
+    using tabletfx::audio::WasapiLiveHostOptions;
+    using tabletfx::audio::WasapiRuntimeInfo;
+    using tabletfx::audio::WasapiShufflingLooperCommand;
+    using tabletfx::audio::parse_wasapi_live_effect_id;
+    using tabletfx::audio::parse_wasapi_live_host_options;
+    using tabletfx::audio::wasapi_live_effect_id;
+    using tabletfx::effects::ShufflingLooper;
+    using tabletfx::effects::ShufflingLooperParameters;
+
+    WasapiLiveEffectId effect = WasapiLiveEffectId::peak_limiter;
+    WasapiLiveHostOptions options;
+    std::string error;
+    constexpr std::array<std::string_view, 2U> defaults{
+        "--effect", "shuffling-looper"};
+    constexpr std::array<std::string_view, 32U> configured{
+        "--effect", "shuffling-looper",
+        "--shuffling-looper-slices", "12",
+        "--shuffling-looper-sequence-length", "16",
+        "--shuffling-looper-shuffle", "0.25",
+        "--shuffling-looper-pitch-probability", "0.1",
+        "--shuffling-looper-reverse-probability", "0.2",
+        "--shuffling-looper-repeat-probability", "0.3",
+        "--shuffling-looper-smoothing", "0.4",
+        "--shuffling-looper-sequence-drift", "0.5",
+        "--shuffling-looper-playback", "0.6",
+        "--shuffling-looper-low-cut-hz", "80",
+        "--shuffling-looper-high-cut-hz", "9000",
+        "--shuffling-looper-interval1-semitones", "-7",
+        "--shuffling-looper-interval2-semitones", "5",
+        "--shuffling-looper-quantize", "on",
+        "--shuffling-looper-tempo-bpm", "95"};
+    constexpr std::array<std::string_view, 4U> invalid_slice_count{
+        "--effect", "shuffling-looper", "--shuffling-looper-slices", "1"};
+    constexpr std::array<std::string_view, 4U> invalid_cutoff{
+        "--effect", "shuffling-looper", "--shuffling-looper-low-cut-hz", "19"};
+    constexpr std::array<std::string_view, 4U> wrong_effect{
+        "--effect", "clean-boost", "--shuffling-looper-playback", "0.5"};
+    constexpr std::array<std::string_view, 4U> non_finite_playback{
+        "--effect", "shuffling-looper", "--shuffling-looper-playback", "nan"};
+    if (!expect(parse_wasapi_live_effect_id("shuffling-looper", effect) &&
+                    wasapi_live_effect_id(effect) == "shuffling-looper" &&
+                    parse_wasapi_live_host_options(defaults, options, error) &&
+                    options.selected_effect == WasapiLiveEffectId::shuffling_looper &&
+                    options.shuffling_looper.slices == 8U &&
+                    options.shuffling_looper.sequence_length == 8U &&
+                    options.shuffling_looper.playback == 0.7F &&
+                    !options.shuffling_looper.quantize_recording &&
+                    parse_wasapi_live_host_options(configured, options, error) &&
+                    options.shuffling_looper.slices == 12U &&
+                    options.shuffling_looper.sequence_length == 16U &&
+                    options.shuffling_looper.shuffle == 0.25F &&
+                    options.shuffling_looper.pitch_probability == 0.1F &&
+                    options.shuffling_looper.reverse_probability == 0.2F &&
+                    options.shuffling_looper.repeat_probability == 0.3F &&
+                    options.shuffling_looper.smoothing == 0.4F &&
+                    options.shuffling_looper.sequence_drift == 0.5F &&
+                    options.shuffling_looper.playback == 0.6F &&
+                    options.shuffling_looper.low_cut_hz == 80.0F &&
+                    options.shuffling_looper.high_cut_hz == 9000.0F &&
+                    options.shuffling_looper.interval1_semitones == -7 &&
+                    options.shuffling_looper.interval2_semitones == 5 &&
+                    options.shuffling_looper.quantize_recording &&
+                    options.shuffling_looper.tempo_bpm == 95.0F &&
+                    !parse_wasapi_live_host_options(
+                        invalid_slice_count, options, error) &&
+                    !parse_wasapi_live_host_options(
+                        invalid_cutoff, options, error) &&
+                    !parse_wasapi_live_host_options(wrong_effect, options, error) &&
+                    !parse_wasapi_live_host_options(
+                        non_finite_playback, options, error),
+                "parse default and bounded Shuffling Looper controls and reject invalid routes")) {
+        return false;
+    }
+
+    WasapiLiveEffectProcessor wrong_route(WasapiLiveEffectId::clean_boost);
+    if (!expect(!wrong_route.configure_shuffling_looper(
+                        ShufflingLooperParameters{}) &&
+                    !wrong_route.request_shuffling_looper_command(
+                        WasapiShufflingLooperCommand::record),
+                "reject Shuffling Looper configuration and transport on another route")) {
+        return false;
+    }
+    WasapiLiveEffectProcessor over_rate(WasapiLiveEffectId::shuffling_looper);
+    if (!expect(!over_rate.configure_runtime(
+                    WasapiRuntimeInfo{96001U, 128U, 2U, 2U}) &&
+                    !over_rate.ready(),
+                "reject Shuffling Looper runtime above its 96 kHz limit")) {
+        return false;
+    }
+
+    std::vector<float> guitar_samples;
+    bool fixture_found = false;
+    if (!load_guitar_techs_fixture(guitar_samples, fixture_found) ||
+        !fixture_found || guitar_samples.size() < 48000U * 2U) {
+        return expect(false,
+            "load one second of local Guitar-TECHS DI for the Windows Shuffling Looper");
+    }
+    constexpr WasapiRuntimeInfo runtime{48000U, 128U, 2U, 2U};
+    WasapiLiveEffectProcessor processor(WasapiLiveEffectId::shuffling_looper);
+    ShufflingLooperParameters parameters;
+    if (!expect(processor.supported() &&
+                    processor.configure_shuffling_looper(parameters) &&
+                    processor.configure_runtime(runtime),
+                "prepare the default four-second Windows Shuffling Looper before audio starts")) {
+        return false;
+    }
+    const std::size_t expected_memory = sizeof(ShufflingLooper) +
+        ShufflingLooper::kDefaultCapacityFramesAt48k * 2U * sizeof(float);
+    if (!expect(processor.shuffling_looper_memory_bytes() == expected_memory &&
+                    !processor.request_shuffling_looper_command(
+                        WasapiShufflingLooperCommand::none) &&
+                    processor.request_shuffling_looper_command(
+                        WasapiShufflingLooperCommand::record) &&
+                    !processor.request_shuffling_looper_command(
+                        WasapiShufflingLooperCommand::stop_recording),
+                "report fixed stereo state and reject invalid or overlapping transport requests")) {
+        return false;
+    }
+
+    std::array<float, 256U> block_output{};
+    std::array<float, 256U> silence{};
+    constexpr std::size_t kCaptureFrames = 48000U;
+    allocation_count.store(0U, std::memory_order_relaxed);
+    const std::size_t allocations_before = allocation_count.load(
+        std::memory_order_relaxed);
+    for (std::size_t offset = 0U; offset < kCaptureFrames; offset += 128U) {
+        WasapiLiveEffectProcessor::process_callback(
+            &processor, guitar_samples.data() + offset * 2U, 2U,
+            block_output.data(), 2U, 128U);
+    }
+    if (!expect(processor.request_shuffling_looper_command(
+                    WasapiShufflingLooperCommand::stop_recording),
+                "queue end of Shuffling Looper recording")) {
+        return false;
+    }
+    WasapiLiveEffectProcessor::process_callback(
+        &processor, silence.data(), 2U, block_output.data(), 2U, 128U);
+    const std::array<float, 256U> first_playback = block_output;
+    double playback_energy = 0.0;
+    for (const float sample : block_output) {
+        playback_energy += static_cast<double>(sample) * sample;
+    }
+    if (!expect(processor.request_shuffling_looper_command(
+                    WasapiShufflingLooperCommand::randomize),
+                "queue Shuffling Looper sequence randomization")) {
+        return false;
+    }
+    WasapiLiveEffectProcessor::process_callback(
+        &processor, silence.data(), 2U, block_output.data(), 2U, 128U);
+    double randomized_energy = 0.0;
+    for (const float sample : block_output) {
+        randomized_energy += static_cast<double>(sample) * sample;
+    }
+    double randomize_difference_energy = 0.0;
+    for (std::size_t sample = 0U; sample < block_output.size(); ++sample) {
+        const double difference = static_cast<double>(block_output[sample]) -
+            first_playback[sample];
+        randomize_difference_energy += difference * difference;
+    }
+    const std::size_t transport_callback_allocations = allocation_count.load(
+        std::memory_order_relaxed);
+
+    WasapiLiveEffectProcessor baseline(WasapiLiveEffectId::peak_limiter);
+    if (!expect(baseline.configure_runtime(runtime),
+                "prepare the equivalent peak-limiter callback baseline")) {
+        return false;
+    }
+    constexpr std::size_t kMeasuredCallbacks = 2000U;
+    std::vector<double> callback_us;
+    callback_us.reserve(kMeasuredCallbacks);
+    const auto measure = [&](WasapiLiveEffectProcessor& measured) {
+        callback_us.clear();
+        for (std::size_t call = 0U; call < 64U; ++call) {
+            WasapiLiveEffectProcessor::process_callback(
+                &measured, guitar_samples.data(), 2U,
+                block_output.data(), 2U, 128U);
+        }
+        for (std::size_t call = 0U; call < kMeasuredCallbacks; ++call) {
+            const auto start = std::chrono::steady_clock::now();
+            WasapiLiveEffectProcessor::process_callback(
+                &measured, guitar_samples.data(), 2U,
+                block_output.data(), 2U, 128U);
+            callback_us.push_back(std::chrono::duration<double, std::micro>(
+                std::chrono::steady_clock::now() - start).count());
+        }
+        std::sort(callback_us.begin(), callback_us.end());
+        return callback_us[(callback_us.size() * 95U) / 100U];
+    };
+    allocation_count.store(0U, std::memory_order_relaxed);
+    const double baseline_p95_us = measure(baseline);
+    const double active_p95_us = measure(processor);
+    const std::size_t allocations_after = allocation_count.load(
+        std::memory_order_relaxed);
+    const double callback_budget_us = 128.0 * 1000000.0 / 48000.0;
+    std::printf(
+        "WASAPI_SHUFFLING_LOOPER fixture=local-guitar-techs frames=%zu "
+        "state_bytes=%zu baseline_p95_us=%.3f active_p95_us=%.3f "
+        "baseline_p95_budget_percent=%.4f active_p95_budget_percent=%.4f "
+        "incremental_p95_budget_percent=%.4f algorithmic_latency_frames=0 "
+        "callback_allocations=%zu\n",
+        kCaptureFrames, processor.shuffling_looper_memory_bytes(),
+        baseline_p95_us, active_p95_us,
+        100.0 * baseline_p95_us / callback_budget_us,
+        100.0 * active_p95_us / callback_budget_us,
+        100.0 * std::max(0.0, active_p95_us - baseline_p95_us) /
+            callback_budget_us,
+        allocations_after - allocations_before);
+
+    if (!expect(processor.request_shuffling_looper_command(
+                    WasapiShufflingLooperCommand::stop),
+                "queue Shuffling Looper stop")) {
+        return false;
+    }
+    for (std::size_t call = 0U; call < 16U; ++call) {
+        WasapiLiveEffectProcessor::process_callback(
+            &processor, silence.data(), 2U, block_output.data(), 2U, 128U);
+    }
+    if (!expect(processor.request_shuffling_looper_command(
+                    WasapiShufflingLooperCommand::play),
+                "queue Shuffling Looper replay")) {
+        return false;
+    }
+    WasapiLiveEffectProcessor::process_callback(
+        &processor, silence.data(), 2U, block_output.data(), 2U, 128U);
+    double replay_energy = 0.0;
+    for (const float sample : block_output) {
+        replay_energy += static_cast<double>(sample) * sample;
+    }
+    if (!expect(processor.request_shuffling_looper_command(
+                    WasapiShufflingLooperCommand::clear),
+                "queue Shuffling Looper clear")) {
+        return false;
+    }
+    WasapiLiveEffectProcessor::process_callback(
+        &processor, silence.data(), 2U, block_output.data(), 2U, 128U);
+    const bool clear_output_is_silent = std::all_of(
+        block_output.begin(), block_output.end(),
+        [](const float sample) { return sample == 0.0F; });
+    const std::size_t final_allocations = allocation_count.load(
+        std::memory_order_relaxed);
+    return expect(playback_energy > 1.0e-5 && randomized_energy > 1.0e-5 &&
+                      randomize_difference_energy > 1.0e-6 &&
+                      replay_energy > 1.0e-5 && clear_output_is_silent &&
+                      transport_callback_allocations == 0U &&
+                      allocations_before == allocations_after &&
+                      allocations_before == final_allocations &&
+                      processor.shuffling_looper_memory_bytes() == expected_memory &&
+                      processor.ready() && !processor.callback_failed() &&
+                      !baseline.callback_failed(),
+                  "Windows Shuffling Looper records, slices, randomizes, stops, replays, clears, and allocates nothing in callbacks");
+}
+
 bool test_glooper_windows_route() {
     using tabletfx::audio::WasapiGlooperCommand;
     using tabletfx::audio::WasapiGlooperConfig;
@@ -12024,6 +12279,10 @@ bool test_fractal_pitch_bypass_wasapi_path() {
 }
 
 int main(int argc, char** argv) {
+    if (argc == 2 &&
+        std::string_view(argv[1]) == "--shuffling-looper-only") {
+        return test_shuffling_looper_windows_route() ? 0 : 1;
+    }
     if (argc == 2 && std::string_view(argv[1]) == "--glooper-only") {
         return test_glooper_windows_route() ? 0 : 1;
     }

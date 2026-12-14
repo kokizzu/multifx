@@ -46,7 +46,7 @@ void print_usage(const char* executable) {
                  "tone-master-tube-bias-tremolo|stadium-feedbacker|"
                  "barber-pole-phaser|xr1-wow-flutter|tesselator-delay|"
                  "poly-sustain|prime-bbd-delay|studio-pan-delay|phrase-looper|glooper|noise-gate|fast-hard-gate|"
-                 "convolution-reverb] [--convolution-ir IR.wav|aif|aiff]"
+                 "convolution-reverb|shuffling-looper] [--convolution-ir IR.wav|aif|aiff]"
                  " [--grunt-boost-db 0..20]"
                  " [--treble-booster-cutoff-hz 200..1800]"
                  " [--treble-booster-boost-db 0..18]"
@@ -98,6 +98,13 @@ void print_usage(const char* executable) {
                  " [--phrase-looper-save-slot 1..8]"
                  " [--phrase-looper-slot-directory PATH]"
                  " [--glooper-pitch-shift-semitones -12..12]"
+                 " [--shuffling-looper-slices 2..16]"
+                 " [--shuffling-looper-sequence-length 1..32]"
+                 " [--shuffling-looper-{shuffle|pitch-probability|reverse-probability|repeat-probability|smoothing|sequence-drift|playback} 0..1]"
+                 " [--shuffling-looper-{low-cut-hz|high-cut-hz} 0|20..20000]"
+                 " [--shuffling-looper-interval{1|2}-semitones -12..12]"
+                 " [--shuffling-looper-quantize on|off]"
+                 " [--shuffling-looper-tempo-bpm 40..300]"
                  " [--formant-filter-control-expression]"
                  " [--formant-filter-expression-position 0..1]"
                  " (startup software position only; no physical/MIDI input route)"
@@ -327,6 +334,7 @@ void print_usage(const char* executable) {
               << "grunt-boost-project-authored accepts 0..20 dB and is followed by the same safety limiter.\n"
               << "phrase-looper reserves a four-second mono/stereo loop before audio starts; HP/LP cutoffs default Off. Press R to record, O to overdub, P to play, S to stop, D to double, H for Half Time, X for 2x playback speed, N for normal speed, and C to cut at the current forward playhead. Loop content is volatile and not saved.\n"
               << "glooper provides two project-authored lanes; select 1/2 then press R to record, P to play, S to stop, or C to clear. Pitch shift is shared across loop returns; active pitch adds wet-loop latency.\n"
+              << "shuffling-looper reserves a four-second mono/stereo buffer before audio starts. Press R to record, E to finish recording and start sliced playback, P to replay, Z to randomize, S to stop, and C to clear. Parameter bounds/defaults are project-authored; no Line 6 DSP or control parity is claimed.\n"
               << "audio-driven-synth uses the default envelope filter/waveshaper, followed by the limiter.\n"
               << "prime-drum-machine adds the project-authored 120 BPM rhythm; "
                  "prime-drum-machine-count-in plays one bar before the pattern.\n"
@@ -647,6 +655,12 @@ int main(int argc, char** argv) {
             tabletfx::audio::WasapiLiveEffectId::glooper &&
         !processor.configure_glooper(options.glooper)) {
         std::cerr << "Could not configure Glooper before WASAPI startup.\n";
+        return 1;
+    }
+    if (options.selected_effect ==
+            tabletfx::audio::WasapiLiveEffectId::shuffling_looper &&
+        !processor.configure_shuffling_looper(options.shuffling_looper)) {
+        std::cerr << "Could not configure Shuffling Looper before WASAPI startup.\n";
         return 1;
     }
     if (options.selected_effect ==
@@ -1114,6 +1128,8 @@ int main(int argc, char** argv) {
         tabletfx::audio::WasapiLiveEffectId::phrase_looper;
     const bool glooper_selected = options.selected_effect ==
         tabletfx::audio::WasapiLiveEffectId::glooper;
+    const bool shuffling_looper_selected = options.selected_effect ==
+        tabletfx::audio::WasapiLiveEffectId::shuffling_looper;
     if (prime_bbd_delay_selected) {
         const auto& delay = options.prime_bbd_delay;
         std::cout << ", mode="
@@ -1227,6 +1243,17 @@ int main(int argc, char** argv) {
                   << processor.glooper_algorithmic_latency_frames()
                   << " (project-authored settings)";
     }
+    if (shuffling_looper_selected) {
+        std::cout << ", slices=" << static_cast<unsigned>(
+                          options.shuffling_looper.slices)
+                  << ", sequence-length=" << static_cast<unsigned>(
+                          options.shuffling_looper.sequence_length)
+                  << ", playback=" << options.shuffling_looper.playback
+                  << ", effect-state-bytes="
+                  << processor.shuffling_looper_memory_bytes()
+                  << ", algorithmic-latency-frames=0"
+                  << " (project-authored settings)";
+    }
     if (options.selected_effect ==
         tabletfx::audio::WasapiLiveEffectId::five_band_parametric_eq) {
         std::cout << ", band-enabled=";
@@ -1327,6 +1354,12 @@ int main(int argc, char** argv) {
     bool glooper_stop_key_pressed = false;
     bool glooper_clear_key_pressed = false;
     std::size_t glooper_selected_lane = 0U;
+    bool shuffling_record_key_pressed = false;
+    bool shuffling_finish_recording_key_pressed = false;
+    bool shuffling_play_key_pressed = false;
+    bool shuffling_randomize_key_pressed = false;
+    bool shuffling_stop_key_pressed = false;
+    bool shuffling_clear_key_pressed = false;
     bool fill_pressed = false;
     bool next_pattern_pressed = false;
     bool ignore_next_pattern_release = false;
@@ -1383,6 +1416,9 @@ int main(int argc, char** argv) {
     if (glooper_selected) {
         std::cout << "Glooper pitch is shared across both loop returns; live dry guitar stays immediate.\n"
                      "Select lane 1/2, then press R to record, P to play, S to stop, or C to clear.\n";
+    }
+    if (shuffling_looper_selected) {
+        std::cout << "Press R to record, E to finish recording and start sliced playback, P to replay, Z to randomize, S to stop, or C to clear. The four-second loop buffer is volatile.\n";
     }
 
     TapTempoEstimator delay_tap_estimator;
@@ -1528,6 +1564,35 @@ int main(int argc, char** argv) {
                           << " clear queued.\n";
             }
             glooper_clear_key_pressed = clear_pressed;
+        }
+        if (shuffling_looper_selected) {
+            const auto dispatch_shuffling = [&](const int key,
+                                                bool& was_pressed,
+                                                const tabletfx::audio::WasapiShufflingLooperCommand command,
+                                                const char* label) {
+                const bool pressed = (GetAsyncKeyState(key) & 0x8000) != 0;
+                if (pressed && !was_pressed &&
+                    processor.request_shuffling_looper_command(command)) {
+                    std::cout << "Shuffling Looper: " << label
+                              << " command queued.\n";
+                }
+                was_pressed = pressed;
+            };
+            dispatch_shuffling('R', shuffling_record_key_pressed,
+                tabletfx::audio::WasapiShufflingLooperCommand::record,
+                "record");
+            dispatch_shuffling('E', shuffling_finish_recording_key_pressed,
+                tabletfx::audio::WasapiShufflingLooperCommand::stop_recording,
+                "finish recording/play");
+            dispatch_shuffling('P', shuffling_play_key_pressed,
+                tabletfx::audio::WasapiShufflingLooperCommand::play, "play");
+            dispatch_shuffling('Z', shuffling_randomize_key_pressed,
+                tabletfx::audio::WasapiShufflingLooperCommand::randomize,
+                "randomize");
+            dispatch_shuffling('S', shuffling_stop_key_pressed,
+                tabletfx::audio::WasapiShufflingLooperCommand::stop, "stop");
+            dispatch_shuffling('C', shuffling_clear_key_pressed,
+                tabletfx::audio::WasapiShufflingLooperCommand::clear, "clear");
         }
         if (rhythm_tap_delay_selected) {
             const bool current_bypass_key_pressed =

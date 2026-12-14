@@ -6080,3 +6080,39 @@ sustained target-device timing remain manual.
 
 Sources: [XR1 Effects List](https://wiki.xrecer.com/docs/effect-list/index.html); [XR1 User Manual revision](https://wiki.xrecer.com/docs/intro/index.html);
 [HeadRush Prime product page](https://www.headrushfx.com/products/prime/), checked 2026-12-15.
+
+## Stadium Shuffling Looper — Windows live-processor route (2026-12-15)
+
+The existing project-authored Shuffling Looper is now selectable in the
+Windows WASAPI live host. It preallocates the existing four-second stereo loop
+before callbacks begin, queues record/finish/play/randomize/stop/clear actions
+through one lock-free command slot, and retains the native effect's 96 kHz
+runtime ceiling. The host exposes its existing project parameters through
+bounded startup options. Defaults remain eight slices, eight sequence steps,
+50% shuffle, zero pitch/reverse/repeat probabilities, zero smoothing/drift,
+70% loop playback, cuts off, and quantization off at 120 BPM. These are
+project-authored settings; the current Stadium manual does not publish most
+numeric defaults/ranges or a model parameter table.
+
+The Linux Release regression drives the same portable WASAPI processor with
+one second of local prerecorded Guitar-TECHS DI, records a loop, renders sliced
+playback, randomizes, stops, replays, and clears. The prepared effect state is
+1,537,488 B at 48 kHz stereo, fixed algorithmic latency is zero frames, and
+record/playback/transport callbacks allocate zero times. A 128-frame callback
+has a 2.667 ms budget. Across three 2,000-callback runs, p95 time was:
+
+| Run | Peak-limiter baseline p95 | Active Shuffling Looper p95 | Increment over baseline | Effect memory | Callback allocations |
+|---|---:|---:|---:|---:|---:|
+| 1 | 0.600 µs / 0.0225% | 2.070 µs / 0.0776% | 0.0551% | 1,537,488 B | 0 |
+| 2 | 0.521 µs / 0.0195% | 4.861 µs / 0.1823% | 0.1628% | 1,537,488 B | 0 |
+| 3 | 0.800 µs / 0.0300% | 2.170 µs / 0.0814% | 0.0514% | 1,537,488 B | 0 |
+
+Two runs measured 0.0776–0.0814% of the callback budget at active p95; the
+third was a higher 0.1823% outlier. The three-run median is 0.0814% active and
+0.0551% incremental p95 budget share. The measurements were taken on an AMD
+Ryzen 9 5950X Linux desktop while other desktop services were active (load
+average 2.84/3.22/3.97 at 05:36 SGT); treat the result as a callback-cost
+estimate, not a stable whole-application CPU percentage. The shared Windows
+host and test executable build with MinGW, but no physical Windows endpoint
+was available for listening or device-latency measurement. These values are
+not Line 6 DSP-meter readings, Stadium hardware timing, or sound parity.

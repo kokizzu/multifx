@@ -247,6 +247,10 @@ bool parse_wasapi_live_effect_id(std::string_view text,
         effect = WasapiLiveEffectId::stereo_filter;
         return true;
     }
+    if (text == "shuffling-looper") {
+        effect = WasapiLiveEffectId::shuffling_looper;
+        return true;
+    }
     return false;
 }
 
@@ -360,6 +364,8 @@ std::string_view wasapi_live_effect_id(WasapiLiveEffectId effect) noexcept {
         return "convolution-reverb";
     case WasapiLiveEffectId::stereo_filter:
         return "stereo-filter";
+    case WasapiLiveEffectId::shuffling_looper:
+        return "shuffling-looper";
     }
     return {};
 }
@@ -777,6 +783,70 @@ bool WasapiLiveEffectProcessor::request_glooper_command(
         ((lane + 1U) << 4U) | static_cast<std::uint8_t>(command));
     glooper_command_requested_.store(packed, std::memory_order_release);
     return true;
+}
+
+bool WasapiLiveEffectProcessor::configure_shuffling_looper(
+    const effects::ShufflingLooperParameters& parameters) noexcept {
+    const auto valid_cut = [](const float hz) noexcept {
+        return hz == 0.0F ||
+               (hz >= effects::ShufflingLooper::kMinimumCutHz &&
+                hz <= effects::ShufflingLooper::kMaximumCutHz);
+    };
+    if (selected_effect_ != WasapiLiveEffectId::shuffling_looper ||
+        ready_.load(std::memory_order_acquire) ||
+        parameters.slices < 2U ||
+        parameters.slices > effects::ShufflingLooper::kMaximumSlices ||
+        parameters.sequence_length == 0U ||
+        parameters.sequence_length >
+            effects::ShufflingLooper::kMaximumSequenceSteps ||
+        !std::isfinite(parameters.shuffle) || parameters.shuffle < 0.0F ||
+        parameters.shuffle > 1.0F ||
+        !std::isfinite(parameters.pitch_probability) ||
+        parameters.pitch_probability < 0.0F ||
+        parameters.pitch_probability > 1.0F ||
+        !std::isfinite(parameters.reverse_probability) ||
+        parameters.reverse_probability < 0.0F ||
+        parameters.reverse_probability > 1.0F ||
+        !std::isfinite(parameters.repeat_probability) ||
+        parameters.repeat_probability < 0.0F ||
+        parameters.repeat_probability > 1.0F ||
+        !std::isfinite(parameters.smoothing) || parameters.smoothing < 0.0F ||
+        parameters.smoothing > 1.0F ||
+        !std::isfinite(parameters.sequence_drift) ||
+        parameters.sequence_drift < 0.0F || parameters.sequence_drift > 1.0F ||
+        !std::isfinite(parameters.playback) || parameters.playback < 0.0F ||
+        parameters.playback > 1.0F || !valid_cut(parameters.low_cut_hz) ||
+        !valid_cut(parameters.high_cut_hz) ||
+        parameters.interval1_semitones < -12 ||
+        parameters.interval1_semitones > 12 ||
+        parameters.interval2_semitones < -12 ||
+        parameters.interval2_semitones > 12 ||
+        !std::isfinite(parameters.tempo_bpm) ||
+        parameters.tempo_bpm < effects::ShufflingLooper::kMinimumTempoBpm ||
+        parameters.tempo_bpm > effects::ShufflingLooper::kMaximumTempoBpm) {
+        return false;
+    }
+    shuffling_looper_config_ = parameters;
+    return true;
+}
+
+bool WasapiLiveEffectProcessor::request_shuffling_looper_command(
+    const WasapiShufflingLooperCommand command) noexcept {
+    if (selected_effect_ != WasapiLiveEffectId::shuffling_looper ||
+        !ready_.load(std::memory_order_acquire) ||
+        command < WasapiShufflingLooperCommand::record ||
+        command > WasapiShufflingLooperCommand::clear) {
+        return false;
+    }
+    std::uint8_t expected = 0U;
+    return shuffling_looper_command_requested_.compare_exchange_strong(
+        expected, static_cast<std::uint8_t>(command),
+        std::memory_order_release, std::memory_order_relaxed);
+}
+
+std::size_t WasapiLiveEffectProcessor::shuffling_looper_memory_bytes()
+    const noexcept {
+    return shuffling_looper_ ? shuffling_looper_->memory_bytes() : 0U;
 }
 
 bool WasapiLiveEffectProcessor::configure_phrase_looper_initial_loop(
@@ -1385,6 +1455,8 @@ bool WasapiLiveEffectProcessor::configure_runtime(
          runtime.sample_rate_hz > 96000U) ||
         (selected_effect_ == WasapiLiveEffectId::glooper &&
          runtime.sample_rate_hz > 96000U) ||
+        (selected_effect_ == WasapiLiveEffectId::shuffling_looper &&
+         runtime.sample_rate_hz > 96000U) ||
         runtime.max_block_frames == 0U ||
         runtime.max_block_frames > kMaxCallbackFrames ||
         (selected_effect_ == WasapiLiveEffectId::convolution_reverb &&
@@ -1491,6 +1563,7 @@ bool WasapiLiveEffectProcessor::configure_runtime(
     std::unique_ptr<StudioPanDelay> prepared_studio_pan_delay;
     std::unique_ptr<Looper> prepared_phrase_looper;
     std::unique_ptr<effects::Glooper> prepared_glooper;
+    std::unique_ptr<effects::ShufflingLooper> prepared_shuffling_looper;
     std::unique_ptr<FormantFilter> prepared_formant_filter;
     std::unique_ptr<StereoFilter> prepared_stereo_filter;
     std::unique_ptr<effects::FractalDiatonicHarmonizer>
@@ -1731,6 +1804,12 @@ bool WasapiLiveEffectProcessor::configure_runtime(
             prepared_glooper->set_pitch_shift_semitones(
                 glooper_config_.pitch_shift_semitones);
         }
+        if (selected_effect_ == WasapiLiveEffectId::shuffling_looper) {
+            prepared_shuffling_looper =
+                std::make_unique<effects::ShufflingLooper>(
+                    sample_rate, processing_channels);
+            prepared_shuffling_looper->configure(shuffling_looper_config_);
+        }
         if (selected_effect_ == WasapiLiveEffectId::formant_filter) {
             prepared_formant_filter = std::make_unique<FormantFilter>(
                 sample_rate, formant_filter_config_);
@@ -1930,6 +2009,10 @@ bool WasapiLiveEffectProcessor::configure_runtime(
     if (prepared_glooper && !chain_.add(*prepared_glooper, true)) {
         return false;
     }
+    if (prepared_shuffling_looper &&
+        !chain_.add(*prepared_shuffling_looper, true)) {
+        return false;
+    }
     if (prepared_compressor && !chain_.add(*prepared_compressor, true)) {
         return false;
     }
@@ -2002,6 +2085,7 @@ bool WasapiLiveEffectProcessor::configure_runtime(
     studio_pan_delay_ = std::move(prepared_studio_pan_delay);
     phrase_looper_ = std::move(prepared_phrase_looper);
     glooper_ = std::move(prepared_glooper);
+    shuffling_looper_ = std::move(prepared_shuffling_looper);
     formant_filter_ = std::move(prepared_formant_filter);
     stereo_filter_ = std::move(prepared_stereo_filter);
     fractal_diatonic_harmonizer_ =
@@ -2048,6 +2132,7 @@ bool WasapiLiveEffectProcessor::configure_runtime(
         0.0F, std::memory_order_relaxed);
     phrase_looper_command_requested_.store(0U, std::memory_order_relaxed);
     glooper_command_requested_.store(0U, std::memory_order_relaxed);
+    shuffling_looper_command_requested_.store(0U, std::memory_order_relaxed);
     phrase_looper_double_pending_.store(false, std::memory_order_relaxed);
     max_callback_frames_ = runtime.max_block_frames;
     input_channels_ = runtime.input_channels;
@@ -2251,6 +2336,34 @@ void WasapiLiveEffectProcessor::process(
             case WasapiGlooperCommand::none:
                 break;
             }
+        }
+    }
+    if (selected_effect_ == WasapiLiveEffectId::shuffling_looper &&
+        shuffling_looper_) {
+        const auto command = static_cast<WasapiShufflingLooperCommand>(
+            shuffling_looper_command_requested_.exchange(
+                0U, std::memory_order_acq_rel));
+        switch (command) {
+        case WasapiShufflingLooperCommand::record:
+            (void)shuffling_looper_->record();
+            break;
+        case WasapiShufflingLooperCommand::stop_recording:
+            (void)shuffling_looper_->stop_recording();
+            break;
+        case WasapiShufflingLooperCommand::play:
+            (void)shuffling_looper_->play();
+            break;
+        case WasapiShufflingLooperCommand::stop:
+            shuffling_looper_->stop();
+            break;
+        case WasapiShufflingLooperCommand::randomize:
+            (void)shuffling_looper_->randomize_sequence();
+            break;
+        case WasapiShufflingLooperCommand::clear:
+            (void)shuffling_looper_->clear();
+            break;
+        case WasapiShufflingLooperCommand::none:
+            break;
         }
     }
     if (drum_machine_selected && drum_machine_) {

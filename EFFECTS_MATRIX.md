@@ -481,6 +481,14 @@ An XR1-inspired recording option is now available on this Shuffling Looper: Off 
 
 
 
+Windows live-host coverage (2026-12-15): the existing project-authored ID 65 is
+available in the Windows WASAPI host with explicit record, finish-and-play,
+play, randomize, stop, and clear commands. This route is project UI/control
+coverage, not Stadium single-switch gesture emulation. Focused prerecorded-DI
+processor tests and the MinGW host/test build pass; physical Windows endpoint
+playback and device timing remain unverified. The callback CPU and memory
+measurements are recorded in `LATENCY_AND_QUALITY.md`.
+
 ## Ten-Tap Delay (Delay)
 
 The November 2026 Fractal Audio Blocks Guide (printed pp. 103–104) covers FM9 and documents Ten-Tap Delay and separate Rhythm Tap Delay. Ten-Tap offers 1–10 echoes; Delay Time/Tempo, Number Of Taps, Decay, Shuffle, Spread, Ratio, Pan Shape/Alpha, Low/High Cut, and per-tap levels from −80 to +20 dB. The guide says Mono mode allows twice as much delay per tap, but does not publish a general time maximum or numeric ranges/defaults for the other parameters. The official FM9 downloads page lists firmware v12.0 for FM9 Original and FM9 Turbo; it does not separately name the Mk II Turbo, and installed firmware is unknown.

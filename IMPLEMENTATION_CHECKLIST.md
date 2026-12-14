@@ -2328,6 +2328,13 @@ The handoff-named `make comparison-plan` and `make comparison-verify` targets ar
 - [x] No processor code, picker membership, or active model count changed. `make -s test-docs`, research-ledger verification, the checkpoint helper tests, JSON parsing, and whitespace validation are recorded with the published source-audit checkpoint.
 - [ ] Obtain an exact 3 OSC Synth parameter view or a new official per-model control table before implementing this model. The current sources do not reveal its controls or input-note behavior; installed firmware and physical Looper/listening checks remain separate manual work.
 
+## Line 6 Helix Stadium Shuffling Looper — Windows WASAPI host (2026-12-15)
+
+- [x] Expose the existing project-authored Shuffling Looper at Loop & performance ID 65 in the Windows live host, disabled by default. Record, Finish recording + Play, Play, Randomize, Stop, and Clear are explicit project controls; they do not reproduce Stadium single-switch gestures. No picker row or active-model membership changed.
+- [x] Test the option parser, option bounds, wrong-effect rejection, sample-rate ceiling, lock-free command queue, recording, sliced playback, randomize, stop, replay, clear, fixed memory, and callback allocations with local prerecorded Guitar-TECHS DI. `make -s test-windows-shuffling-looper` passes 1/1, `make -s test-windows-host` passes 9/9, and `make -s windows-cross-build` compiles the Windows host and tests with MinGW.
+- [x] Measure 48 kHz stereo / 128-frame callbacks against the limiter baseline in three 2,000-callback runs. Active p95 is 0.0776%, 0.1823%, and 0.0814% of the 2.667 ms budget; median active is 0.0814%, median incremental is 0.0551%. Effect state is 1,537,488 B, algorithmic latency is 0 frames, and callback allocations are zero. The load-sensitive outlier and Linux-hosted measurement limitation are in `LATENCY_AND_QUALITY.md`.
+- [ ] Play and listen through a physical Windows WASAPI endpoint; compare behavior on Stadium hardware and verify installed firmware. The automated portable-processor test and MinGW build do not establish device playback or Line 6 DSP/settings/sound parity.
+
 ## Fractal Chromatic Pitch Tracking source-page correction — 2026-12-13
 
 - [x] Verify the November 2026 Blocks Guide's Pitch Tracking definition against its printed page footer and correct the comparison citation to printed p. 77 / PDF p. 78. The p. 76 feedback table remains a separate citation; no processor behavior changed. The exact model/firmware applicability and detector algorithm/latency remain unresolved.

@@ -553,6 +553,7 @@ bool parse_wasapi_live_host_options(
     bool studio_pan_delay_option_seen = false;
     bool phrase_looper_option_seen = false;
     bool glooper_option_seen = false;
+    bool shuffling_looper_option_seen = false;
     bool phrase_looper_load_slot_seen = false;
     bool phrase_looper_save_slot_seen = false;
     bool phrase_looper_layer_slot_seen = false;
@@ -763,6 +764,121 @@ bool parse_wasapi_live_host_options(
             }
             parsed.glooper.pitch_shift_semitones = value;
             glooper_option_seen = true;
+            continue;
+        }
+        if (option == "--shuffling-looper-slices" ||
+            option == "--shuffling-looper-sequence-length") {
+            unsigned value = 0U;
+            const unsigned minimum =
+                option == "--shuffling-looper-slices" ? 2U : 1U;
+            const unsigned maximum =
+                option == "--shuffling-looper-slices" ? 16U : 32U;
+            if (argument >= arguments.size() ||
+                !parse_unsigned(arguments[argument++], value) ||
+                value < minimum || value > maximum) {
+                error = std::string(option) + " must be in " +
+                    std::to_string(minimum) + ".." +
+                    std::to_string(maximum);
+                return false;
+            }
+            if (option == "--shuffling-looper-slices") {
+                parsed.shuffling_looper.slices =
+                    static_cast<std::uint8_t>(value);
+            } else {
+                parsed.shuffling_looper.sequence_length =
+                    static_cast<std::uint8_t>(value);
+            }
+            shuffling_looper_option_seen = true;
+            continue;
+        }
+        if (option == "--shuffling-looper-interval1-semitones" ||
+            option == "--shuffling-looper-interval2-semitones") {
+            int value = 0;
+            if (argument >= arguments.size() ||
+                !parse_signed(arguments[argument++], value) ||
+                value < -12 || value > 12) {
+                error = std::string(option) + " must be in -12..12 semitones";
+                return false;
+            }
+            if (option == "--shuffling-looper-interval1-semitones") {
+                parsed.shuffling_looper.interval1_semitones =
+                    static_cast<std::int8_t>(value);
+            } else {
+                parsed.shuffling_looper.interval2_semitones =
+                    static_cast<std::int8_t>(value);
+            }
+            shuffling_looper_option_seen = true;
+            continue;
+        }
+        if (option == "--shuffling-looper-quantize") {
+            if (argument >= arguments.size() ||
+                !parse_boolean(arguments[argument++],
+                               parsed.shuffling_looper.quantize_recording)) {
+                error = "--shuffling-looper-quantize requires on or off";
+                return false;
+            }
+            shuffling_looper_option_seen = true;
+            continue;
+        }
+        if (option == "--shuffling-looper-shuffle" ||
+            option == "--shuffling-looper-pitch-probability" ||
+            option == "--shuffling-looper-reverse-probability" ||
+            option == "--shuffling-looper-repeat-probability" ||
+            option == "--shuffling-looper-smoothing" ||
+            option == "--shuffling-looper-sequence-drift" ||
+            option == "--shuffling-looper-playback" ||
+            option == "--shuffling-looper-low-cut-hz" ||
+            option == "--shuffling-looper-high-cut-hz" ||
+            option == "--shuffling-looper-tempo-bpm") {
+            float value = 0.0F;
+            if (argument >= arguments.size() ||
+                !parse_float(arguments[argument++], value)) {
+                error = std::string(option) + " requires a numeric value";
+                return false;
+            }
+            if (option == "--shuffling-looper-tempo-bpm") {
+                if (value < effects::ShufflingLooper::kMinimumTempoBpm ||
+                    value > effects::ShufflingLooper::kMaximumTempoBpm) {
+                    error = "--shuffling-looper-tempo-bpm must be in 40..300 BPM";
+                    return false;
+                }
+                parsed.shuffling_looper.tempo_bpm = value;
+            } else if (option == "--shuffling-looper-low-cut-hz" ||
+                       option == "--shuffling-looper-high-cut-hz") {
+                if (value != 0.0F &&
+                    (value < effects::ShufflingLooper::kMinimumCutHz ||
+                     value > effects::ShufflingLooper::kMaximumCutHz)) {
+                    error = std::string(option) +
+                        " must be Off (0) or in 20..20000 Hz";
+                    return false;
+                }
+                if (option == "--shuffling-looper-low-cut-hz") {
+                    parsed.shuffling_looper.low_cut_hz = value;
+                } else {
+                    parsed.shuffling_looper.high_cut_hz = value;
+                }
+            } else {
+                if (value < 0.0F || value > 1.0F) {
+                    error = std::string(option) + " must be in 0..1";
+                    return false;
+                }
+                if (option == "--shuffling-looper-shuffle") {
+                    parsed.shuffling_looper.shuffle = value;
+                } else if (option == "--shuffling-looper-pitch-probability") {
+                    parsed.shuffling_looper.pitch_probability = value;
+                } else if (option == "--shuffling-looper-reverse-probability") {
+                    parsed.shuffling_looper.reverse_probability = value;
+                } else if (option == "--shuffling-looper-repeat-probability") {
+                    parsed.shuffling_looper.repeat_probability = value;
+                } else if (option == "--shuffling-looper-smoothing") {
+                    parsed.shuffling_looper.smoothing = value;
+                } else if (option == "--shuffling-looper-sequence-drift") {
+                    parsed.shuffling_looper.sequence_drift = value;
+                } else {
+                    parsed.shuffling_looper.playback = value;
+                }
+            }
+            shuffling_looper_option_seen = true;
             continue;
         }
         if (option == "--phrase-looper-high-pass-hz" ||
@@ -3946,6 +4062,11 @@ bool parse_wasapi_live_host_options(
     if (glooper_option_seen &&
         parsed.selected_effect != WasapiLiveEffectId::glooper) {
         error = "Glooper pitch options require --effect glooper";
+        return false;
+    }
+    if (shuffling_looper_option_seen &&
+        parsed.selected_effect != WasapiLiveEffectId::shuffling_looper) {
+        error = "Shuffling Looper controls require --effect shuffling-looper";
         return false;
     }
     if (parsed.phrase_looper.half_speed &&

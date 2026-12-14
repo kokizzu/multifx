@@ -121,6 +121,7 @@ enum class WasapiLiveEffectId : std::uint8_t {
     stereo_filter,
     fractal_three_voice_synth,
     treble_booster,
+    shuffling_looper,
 };
 
 struct WasapiGuitarGraphicEQConfig {
@@ -186,6 +187,16 @@ enum class WasapiGlooperCommand : std::uint8_t {
     play = 2U,
     stop = 3U,
     clear = 4U,
+};
+
+enum class WasapiShufflingLooperCommand : std::uint8_t {
+    none = 0U,
+    record = 1U,
+    stop_recording = 2U,
+    play = 3U,
+    stop = 4U,
+    randomize = 5U,
+    clear = 6U,
 };
 
 enum class WasapiPhraseLooperCommand : std::uint8_t {
@@ -342,6 +353,16 @@ public:
     // Queue one bounded lane transport command for the WASAPI callback.
     [[nodiscard]] bool request_glooper_command(
         std::size_t lane, WasapiGlooperCommand command) noexcept;
+    // Configure the project Shuffling Looper before WASAPI startup. Its loop
+    // buffer is allocated off the audio callback at the fixed four-second
+    // default capacity.
+    [[nodiscard]] bool configure_shuffling_looper(
+        const effects::ShufflingLooperParameters& parameters) noexcept;
+    // Queue one transport action. The single-slot lock-free queue rejects a
+    // second pending request instead of replacing an earlier command.
+    [[nodiscard]] bool request_shuffling_looper_command(
+        WasapiShufflingLooperCommand command) noexcept;
+    [[nodiscard]] std::size_t shuffling_looper_memory_bytes() const noexcept;
     // Supply one bounded, already-decoded WAV slot before configure_runtime().
     // Decoding and file access stay on the host thread; the prepared Looper
     // copies into its preallocated buffers before the callback is enabled.
@@ -592,6 +613,7 @@ private:
     StudioPanDelayParameters studio_pan_delay_config_{};
     WasapiPhraseLooperConfig phrase_looper_config_{};
     WasapiGlooperConfig glooper_config_{};
+    effects::ShufflingLooperParameters shuffling_looper_config_{};
     FormantFilterParameters formant_filter_config_{};
     StereoFilterParameters stereo_filter_config_{};
     effects::FractalDiatonicHarmonizerConfig fractal_diatonic_config_{};
@@ -626,6 +648,7 @@ private:
     std::unique_ptr<StudioPanDelay> studio_pan_delay_;
     std::unique_ptr<Looper> phrase_looper_;
     std::unique_ptr<effects::Glooper> glooper_;
+    std::unique_ptr<effects::ShufflingLooper> shuffling_looper_;
     std::vector<float> phrase_looper_pending_loop_;
     std::uint16_t phrase_looper_pending_channels_ = 0U;
     std::uint32_t phrase_looper_pending_sample_rate_hz_ = 0U;
@@ -666,6 +689,7 @@ private:
     std::atomic<float> studio_pan_delay_tempo_request_bpm_{0.0F};
     std::atomic<std::uint8_t> phrase_looper_command_requested_{0U};
     std::atomic<std::uint8_t> glooper_command_requested_{0U};
+    std::atomic<std::uint8_t> shuffling_looper_command_requested_{0U};
     std::atomic<bool> phrase_looper_double_pending_{false};
     WasapiLiveEffectId selected_effect_ = WasapiLiveEffectId::peak_limiter;
     float lfo1_rate_hz_ = 0.8F;
@@ -703,6 +727,6 @@ static_assert(std::atomic<bool>::is_always_lock_free,
 static_assert(std::atomic<float>::is_always_lock_free,
               "WASAPI compressor-meter atomics must be lock-free");
 static_assert(std::atomic<std::uint8_t>::is_always_lock_free,
-              "WASAPI Phrase Looper command atomics must be lock-free");
+              "WASAPI transport command atomics must be lock-free");
 
 } // namespace tabletfx::audio
