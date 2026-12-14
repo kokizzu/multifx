@@ -18,9 +18,11 @@ active-route p50/p95/p99/p99.9/maximum ranges were
 of the 2.6667 ms callback budget. Every run had 0/20,000 wall-deadline misses,
 zero callback allocations, and 1,030,632 B reported effect state. A separate
 single-run deterministic F♯0 core benchmark measured p95/p99 at 14.7169/17.3806%
-with zero allocations and deadline misses. The three Synth runs show host timing
-spread; neither measurement establishes incremental WASAPI overhead,
-target-device performance, or Fractal DSP usage.
+with zero allocations and deadline misses. The four measured route runs show host
+timing spread and overlapped native checks and MinGW compilation; treat their
+percentiles as preliminary until repeated in a controlled low-load window. Neither
+measurement establishes incremental WASAPI overhead, target-device performance,
+or Fractal DSP usage.
 Focused CTest and the MinGW Windows host/test cross-build pass.
 
 ## HeadRush Prime Vocal Harmony synchronized root-guide route (2026-12-12)
