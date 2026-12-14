@@ -209,6 +209,17 @@ test-stadium-tap-phaser:
 web-test-stadium-tap-phaser: test-stadium-tap-phaser web-build
 	$(PYTHON) scripts/web.py test-stadium-tap-phaser
 
+.PHONY: test-stadium-tap-chorus web-test-stadium-tap-chorus
+test-stadium-tap-chorus:
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_chorus_tests --test-filter '^tabletfx_chorus_tests$$'
+
+web-test-stadium-tap-chorus: test-stadium-tap-chorus web-build
+	$(PYTHON) scripts/web.py test-stadium-tap-chorus
+
+.PHONY: test-windows-stadium-tap-chorus
+test-windows-stadium-tap-chorus:
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_wasapi_stadium_tap_chorus_tests --test-filter '^tabletfx_wasapi_stadium_tap_chorus_tests$$' --verbose
+
 .PHONY: web-test-noise-gate-sidechain
 web-test-noise-gate-sidechain: test-noise-gate web-build
 	$(PYTHON) scripts/web.py test-noise-gate-sidechain

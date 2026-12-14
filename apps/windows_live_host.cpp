@@ -1120,6 +1120,8 @@ int main(int argc, char** argv) {
         tabletfx::audio::WasapiLiveEffectId::poly_sustain;
     const bool poly_pitch_shifter_selected = options.selected_effect ==
         tabletfx::audio::WasapiLiveEffectId::poly_pitch_shifter;
+    const bool chorus_selected = options.selected_effect ==
+        tabletfx::audio::WasapiLiveEffectId::chorus;
     const bool prime_bbd_delay_selected = options.selected_effect ==
         tabletfx::audio::WasapiLiveEffectId::prime_bbd_delay;
     const bool studio_pan_delay_selected = options.selected_effect ==
@@ -1377,6 +1379,9 @@ int main(int argc, char** argv) {
                      "this WASAPI host runs one effect at a time and uses "
                      "200–3,000 ms spacing and the median of up to four intervals.\n";
     }
+    if (chorus_selected) {
+        std::cout << "Press M to reset the Chorus modulation phase at the next audio callback; this is separate from tap tempo.\n";
+    }
     if (rhythm_tap_delay_selected) {
         std::cout << "Press B to toggle Rhythm Tap Delay; MUTE FX IN preserves series tails.\n";
     }
@@ -1423,9 +1428,19 @@ int main(int argc, char** argv) {
 
     TapTempoEstimator delay_tap_estimator;
     bool delay_tap_key_pressed = false;
+    bool chorus_phase_reset_key_pressed = false;
 
     while (stop_requested == 0 && backend.running() &&
            !processor.callback_failed()) {
+        if (chorus_selected) {
+            const bool reset_pressed =
+                (GetAsyncKeyState('M') & 0x8000) != 0;
+            if (reset_pressed && !chorus_phase_reset_key_pressed &&
+                processor.request_chorus_modulation_phase_reset()) {
+                std::cout << "Chorus modulation phase reset queued for the next callback.\n";
+            }
+            chorus_phase_reset_key_pressed = reset_pressed;
+        }
         if (phrase_looper_selected) {
             const bool record_pressed =
                 (GetAsyncKeyState('R') & 0x8000) != 0;

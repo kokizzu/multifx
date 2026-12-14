@@ -904,6 +904,92 @@ void test_lfo1_sync_uses_shared_phase_and_rate_without_allocations() {
     }
 }
 
+void test_phase_reset_restarts_local_lfo_without_clearing_effect_state() {
+    constexpr float sample_rate = 48000.0F;
+    constexpr std::uint16_t channels = 1U;
+    tabletfx::ChorusParameters parameters;
+    parameters.rate_hz = 1.25F;
+    parameters.mix = 0.4F;
+    parameters.smoothing_ms = 100.0F;
+    parameters.low_cut_hz = 120.0F;
+    parameters.high_cut_hz = 9000.0F;
+
+    tabletfx::Chorus reset_a(sample_rate, channels, parameters);
+    tabletfx::Chorus no_reset(sample_rate, channels, parameters);
+    tabletfx::Chorus reset_b(sample_rate, channels, parameters);
+    const std::size_t initial_memory = reset_a.memory_bytes();
+    parameters.mix = 1.0F;
+    reset_a.set_parameters(parameters);
+    no_reset.set_parameters(parameters);
+    reset_b.set_parameters(parameters);
+    const auto history = sine_tone(277.0F, 4096U, channels);
+    auto history_a = history;
+    auto history_without_reset = history;
+    auto history_b = history;
+    reset_a.process(history_a, channels);
+    no_reset.process(history_without_reset, channels);
+    reset_b.process(history_b, channels);
+
+    const auto parameters_before_reset = reset_a.parameters();
+    const float mix_before_reset = reset_a.current_mix();
+    const std::size_t before_allocations =
+        allocation_count.load(std::memory_order_relaxed);
+    reset_a.reset_modulation_phase();
+    reset_b.reset_modulation_phase();
+    const std::size_t after_allocations =
+        allocation_count.load(std::memory_order_relaxed);
+    require(before_allocations == after_allocations,
+            "Chorus modulation phase reset allocated memory");
+    require(reset_a.memory_bytes() == initial_memory &&
+                reset_b.memory_bytes() == initial_memory,
+            "Chorus modulation phase reset changed its fixed memory");
+    require(reset_a.parameters().rate_hz == parameters_before_reset.rate_hz &&
+                reset_a.parameters().mix == parameters_before_reset.mix &&
+                reset_a.parameters().low_cut_hz ==
+                    parameters_before_reset.low_cut_hz &&
+                reset_a.parameters().high_cut_hz ==
+                    parameters_before_reset.high_cut_hz,
+            "Chorus modulation phase reset changed effect parameters");
+    require(reset_a.current_mix() == mix_before_reset,
+            "Chorus modulation phase reset changed an active mix ramp");
+
+    std::vector<float> ramp_probe(128U * channels, 0.25F);
+    auto ramp_probe_b = ramp_probe;
+    auto ramp_probe_c = ramp_probe;
+    reset_a.process(ramp_probe, channels);
+    no_reset.process(ramp_probe_b, channels);
+    reset_b.process(ramp_probe_c, channels);
+    require(reset_a.current_mix() > mix_before_reset &&
+                reset_a.current_mix() == no_reset.current_mix() &&
+                reset_a.current_mix() == reset_b.current_mix(),
+            "Chorus phase reset interrupted its active smoothing ramp");
+
+    const auto probe = sine_tone(431.0F, 2048U, channels);
+    auto output_a = probe;
+    auto output_without_reset = probe;
+    auto output_b = probe;
+    reset_a.process(output_a, channels);
+    no_reset.process(output_without_reset, channels);
+    reset_b.process(output_b, channels);
+    require(output_a == output_b,
+            "Chorus phase reset did not restart the local LFO deterministically");
+    double difference_square_sum = 0.0;
+    for (std::size_t index = 0U; index < output_a.size(); ++index) {
+        const double difference = static_cast<double>(output_a[index]) -
+                                  output_without_reset[index];
+        difference_square_sum += difference * difference;
+    }
+    const double phase_difference_rms = std::sqrt(
+        difference_square_sum / static_cast<double>(output_a.size()));
+    require(phase_difference_rms > 1.0e-5,
+            "Chorus TAP phase reset did not change the local LFO phase");
+
+    std::vector<float> tail(1024U * channels, 0.0F);
+    reset_a.process(tail, channels);
+    require(rms_after(tail, 0U, channels) > 1.0e-5,
+            "Chorus phase reset cleared its buffered delay history");
+}
+
 void test_invalid_construction() {
     bool rejected_rate = false;
     try {
@@ -958,6 +1044,7 @@ int main() {
         test_parameter_ramp_block_invariance_and_reset();
         test_project_phase_reverse_modes();
         test_lfo1_sync_uses_shared_phase_and_rate_without_allocations();
+        test_phase_reset_restarts_local_lfo_without_clearing_effect_state();
         test_invalid_samples_and_zero_process_allocations();
         test_invalid_construction();
         std::cout << "All TabletFX chorus tests passed.\n";

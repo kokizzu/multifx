@@ -36183,6 +36183,189 @@ async function runStadiumTapPhaserBrowserSmokeTest(reference, captureView, captu
   }
 }
 
+async function runStadiumTapChorusBrowserSmokeTest(reference, captureView, captureBuffer) {
+  const previousEffectState = enabledEffects();
+  const previousCategory = effectCategoryFilter.value;
+  const previousSearch = effectSearch.value;
+  const previousDecodedAudio = decodedAudio;
+  const previousControls = [chorusRate.value, chorusTempoMode.value,
+    chorusTempoBpm.value, chorusMinimumDelay.value, chorusDelayRange.value,
+    chorusMix.value, chorusNumberOfVoices.value, chorusLowCut.value,
+    chorusHighCut.value, chorusStereoWidth.value, chorusPhaseReverse.value,
+    chorusGlobalMixEnabled.checked, chorusGlobalMixOffset.value];
+  const previousParameters = DEFAULT_PARAMETERS.chorus.slice();
+  const previousTone = DEFAULT_PARAMETERS.chorusTone.slice();
+  const previousGlobalMix = DEFAULT_PARAMETERS.chorusGlobalMix.slice();
+  const previousLfo1Sync = DEFAULT_PARAMETERS.chorusLfo1Sync;
+  try {
+    await processorReady;
+    if (!workletNode || !decodedAudio || !audioContext ||
+        decodedAudio.numberOfChannels !== 2 || reference.channels !== 2 ||
+        decodedAudio.duration < 0.9) {
+      throw new Error("Stadium TAP-to-Chorus smoke requires at least 0.9 seconds of local prerecorded stereo guitar DI.");
+    }
+    effectCategoryFilter.value = "modulation";
+    updateEffectBrowser();
+    const row = document.querySelector('input[data-effect="16"]')?.closest(".effect-row");
+    if (!row || row.dataset.category !== "modulation" ||
+        !row.querySelector(".effect-name")?.textContent.includes("Chorus") ||
+        chorusTempoMode.value !== "free" || chorusRate.value !== "0.8" ||
+        DEFAULT_PARAMETERS.chorusLfo1Sync !== 0 ||
+        !modulationTap || modulationTap.disabled ||
+        DEFAULT_PARAMETERS.chorus.length !== 7 || !(effectMemory[16] > 0)) {
+      throw new Error("Chorus must remain in Modulation with its free-rate default and the global TAP control ready.");
+    }
+
+    await audioContext.resume();
+    stopSource(false);
+    chorusTempoMode.value = "free";
+    chorusRate.value = "1.25";
+    chorusTempoBpm.value = "120";
+    chorusMinimumDelay.value = "8";
+    chorusDelayRange.value = "14";
+    chorusMix.value = "1";
+    chorusNumberOfVoices.value = "1";
+    chorusLowCut.value = "0";
+    chorusHighCut.value = "0";
+    chorusStereoWidth.value = "1";
+    chorusPhaseReverse.value = "0";
+    chorusGlobalMixEnabled.checked = false;
+    chorusGlobalMixOffset.value = "0";
+    updateChorus();
+    const testEnabled = previousEffectState.map((_, index) => index === 0 || index === 16);
+    [...document.querySelectorAll("[data-effect]")].forEach((box, index) => {
+      box.checked = testEnabled[index];
+      workletNode.port.postMessage({ type: "enable", index, value: testEnabled[index] });
+    });
+    await waitForBrowserSmokeWorkletBarrier(false);
+
+    const capture = async (tapDuringPlayback) => {
+      await stopBrowserSmokePlaybackAndWait();
+      workletNode.port.postMessage({ type: "capture-reset" });
+      Atomics.store(captureView, 0, 0);
+      Atomics.store(captureView, 1, 0);
+      playbackOffset = 0;
+      playButton.click();
+      await Promise.race([
+        playTask,
+        new Promise((_, reject) => setTimeout(
+          () => reject(new Error("Timed out starting Stadium TAP-to-Chorus guitar playback.")), 5000,
+        )),
+      ]);
+
+      let tapAcknowledgedByWorklet = false;
+      let tapSampleOffset = null;
+      if (tapDuringPlayback) {
+        const thresholdSamples = Math.floor(audioContext.sampleRate * 0.25) * reference.channels;
+        const tapDeadline = performance.now() + 5000;
+        while (Atomics.load(captureView, 0) < thresholdSamples) {
+          if (performance.now() > tapDeadline) {
+            throw new Error("TAP-to-Chorus smoke did not reach its guitar playback trigger point.");
+          }
+          await new Promise((resolve) => setTimeout(resolve, 4));
+        }
+        const tapAcknowledged = new Promise((resolve, reject) => {
+          const port = workletNode.port;
+          const timeout = setTimeout(() => {
+            port.removeEventListener("message", onMessage);
+            reject(new Error("The visible TAP control was not acknowledged by the active WASM worklet."));
+          }, 1000);
+          const onMessage = (event) => {
+            if (event.data?.type !== "modulation-tap-reset") return;
+            clearTimeout(timeout);
+            port.removeEventListener("message", onMessage);
+            resolve(true);
+          };
+          port.addEventListener("message", onMessage);
+        });
+        modulationTap.click();
+        await tapAcknowledged;
+        tapAcknowledgedByWorklet = true;
+        tapSampleOffset = Atomics.load(captureView, 0);
+      }
+
+      await waitForCapture(captureView, reference.samples.length);
+      stopSource(false);
+      const output = new Float32Array(captureBuffer).slice(0, reference.samples.length);
+      for (let index = 0; index < output.length; index += 1) {
+        if (!Number.isFinite(output[index])) {
+          throw new Error(`Stadium TAP-to-Chorus output is non-finite at interleaved sample ${index}.`);
+        }
+      }
+      return { output, tapAcknowledgedByWorklet, tapSampleOffset };
+    };
+
+    const withoutTap = await capture(false);
+    const withTap = await capture(true);
+    const firstComparedSample = Math.max(
+      Math.floor(audioContext.sampleRate * 0.4) * reference.channels,
+      (withTap.tapSampleOffset ?? 0) + 256 * reference.channels,
+    );
+    let differenceSquares = 0;
+    let outputSquares = 0;
+    let comparedSamples = 0;
+    for (let index = firstComparedSample; index < withoutTap.output.length; index += 1) {
+      const sample = withTap.output[index];
+      const difference = sample - withoutTap.output[index];
+      differenceSquares += difference * difference;
+      outputSquares += withoutTap.output[index] * withoutTap.output[index];
+      comparedSamples += 1;
+    }
+    const differenceRms = Math.sqrt(differenceSquares / Math.max(1, comparedSamples));
+    const baselineRms = Math.sqrt(outputSquares / Math.max(1, comparedSamples));
+    const relativeDifferenceRms = differenceRms / Math.max(baselineRms, 1e-12);
+    if (!withTap.tapAcknowledgedByWorklet || comparedSamples < reference.channels * 1024 ||
+        baselineRms < 1e-5 || differenceRms < 1e-6 || relativeDifferenceRms < 0.001) {
+      throw new Error(
+        `TAP was not shown to change live Chorus output: relative RMS ${relativeDifferenceRms}.`,
+      );
+    }
+    return {
+      category: "Modulation",
+      effectId: 16,
+      enabledEffectIds: [0, 16],
+      manufacturerResetPhase: "unspecified",
+      projectResetPhaseDegrees: 0,
+      defaultFreeRateHz: 0.8,
+      testRateHz: 1.25,
+      tapAcknowledgedByWasmWorklet: withTap.tapAcknowledgedByWorklet,
+      tapCapturedSampleOffset: withTap.tapSampleOffset,
+      comparedSamples,
+      baselineRms,
+      tapVersusNoTapDifferenceRms: differenceRms,
+      relativeDifferenceRms,
+      activeEffectStateBytes: effectMemory[16],
+      addedProcessorStateBytes: 0,
+      addedFixedLatencyFrames: 0,
+      addedPerSampleProcessing: false,
+    };
+  } finally {
+    await stopBrowserSmokePlaybackAndWait().catch(() => {});
+    decodedAudio = previousDecodedAudio;
+    [chorusRate.value, chorusTempoMode.value, chorusTempoBpm.value,
+      chorusMinimumDelay.value, chorusDelayRange.value, chorusMix.value,
+      chorusNumberOfVoices.value, chorusLowCut.value, chorusHighCut.value,
+      chorusStereoWidth.value, chorusPhaseReverse.value,
+      chorusGlobalMixEnabled.checked, chorusGlobalMixOffset.value] = previousControls;
+    updateChorus();
+    DEFAULT_PARAMETERS.chorus = previousParameters;
+    DEFAULT_PARAMETERS.chorusTone = previousTone;
+    DEFAULT_PARAMETERS.chorusGlobalMix = previousGlobalMix;
+    DEFAULT_PARAMETERS.chorusLfo1Sync = previousLfo1Sync;
+    [...document.querySelectorAll("[data-effect]")].forEach((box, index) => {
+      box.checked = previousEffectState[index];
+      workletNode?.port.postMessage({
+        type: "enable", index, value: previousEffectState[index],
+      });
+    });
+    effectCategoryFilter.value = previousCategory;
+    effectSearch.value = previousSearch;
+    updateEffectBrowser();
+    workletNode?.port.postMessage({ type: "reset" });
+    workletNode?.port.postMessage({ type: "capture-reset" });
+  }
+}
+
 async function runAutoSwellSidechainBrowserSmokeTest(reference, captureView, captureBuffer) {
   const previousEffectState = enabledEffects();
   const previousCategory = effectCategoryFilter.value;
@@ -43798,6 +43981,7 @@ async function runBrowserSelfTest() {
   testResult.dataset.status = "running";
   testResult.textContent = "Running browser audio test…";
   let stadiumTapResetSmoke = null;
+  let stadiumTapChorusSmoke = null;
   let toneMasterPro3DChorusSmoke = null;
   let fractalSurroundDelaySmoke = null;
   let fenderMemoryDelaySmoke = null;
@@ -43828,7 +44012,8 @@ async function runBrowserSelfTest() {
       new URLSearchParams(location.search).get("selftest"),
     ) || new URLSearchParams(location.search).get("selftest") === "noise-gate-sidechain" ||
       new URLSearchParams(location.search).get("selftest") === "optical-compressor-sidechain" ||
-      new URLSearchParams(location.search).get("selftest") === "fet-compressor-sidechain";
+      new URLSearchParams(location.search).get("selftest") === "fet-compressor-sidechain" ||
+      new URLSearchParams(location.search).get("selftest") === "stadium-tap-chorus";
     const multibandCompressorFocusedOnly =
       new URLSearchParams(location.search).get("selftest") === "multiband-compressor";
         if (!focusedEffectOnly && !multibandCompressorFocusedOnly && (EFFECT_NAMES.length !== effectRows.length ||
@@ -48950,7 +49135,7 @@ async function runBrowserSelfTest() {
           stadiumTapResetSmoke = {
             control: "TAP · reset modulation",
             acknowledgedByWasmWorklet: true,
-            targets: ["Tremolo", "Rotary Speaker"],
+            targets: ["Chorus", "Phaser", "Tremolo", "Rotary Speaker"],
             addedProcessorStateBytes: 0,
             perSampleProcessing: false,
           };
@@ -48989,6 +49174,24 @@ async function runBrowserSelfTest() {
           testResult.dataset.status = "passed";
           testResult.textContent = JSON.stringify(focusedReport);
           document.title = "PASS · TabletFX Stadium TAP-to-Phaser browser test";
+          return;
+        }
+        if (new URLSearchParams(location.search).get("selftest") === "stadium-tap-chorus") {
+          testResult.textContent = "Checking visible TAP reset against live Chorus output on local guitar DI…";
+          stadiumTapChorusSmoke = await runStadiumTapChorusBrowserSmokeTest(
+            reference, captureView, captureBuffer,
+          );
+          const focusedReport = {
+            result: "passed",
+            browser: navigator.userAgent,
+            sampleRate: audioContext.sampleRate,
+            channels: reference.channels,
+            frames: reference.frames,
+            stadiumTapChorus: stadiumTapChorusSmoke,
+          };
+          testResult.dataset.status = "passed";
+          testResult.textContent = JSON.stringify(focusedReport);
+          document.title = "PASS · TabletFX Stadium TAP-to-Chorus browser test";
           return;
         }
         if (new URLSearchParams(location.search).get("selftest") === "stadium-delay-trails") {
@@ -50682,6 +50885,7 @@ async function runBrowserSelfTest() {
       volumePan: volumePanSmoke,
       stepTremolo: stepTremoloSmoke,
       stadiumTapReset: stadiumTapResetSmoke,
+      stadiumTapChorus: stadiumTapChorusSmoke,
       toneMasterPro3DChorus: toneMasterPro3DChorusSmoke,
       fractalSurroundDelay: fractalSurroundDelaySmoke,
       fenderMemoryDelay: fenderMemoryDelaySmoke,

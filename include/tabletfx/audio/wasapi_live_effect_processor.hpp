@@ -296,6 +296,9 @@ public:
     [[nodiscard]] bool set_studio_pan_delay_tap_tempo_bpm(float bpm) noexcept;
     // Shared T-key route for the selected Standard or Studio Pan Delay block.
     [[nodiscard]] bool set_project_tap_tempo_bpm(float bpm) noexcept;
+    // Queue a Chorus phase-only reset for the next WASAPI callback. This is
+    // separate from tap-tempo measurement and does not allocate or block.
+    [[nodiscard]] bool request_chorus_modulation_phase_reset() noexcept;
     // Configure before configure_runtime(); live callback mutation is rejected.
     [[nodiscard]] bool configure_global_output_eq(
         const XR1GlobalEQParameters& parameters) noexcept;
@@ -687,6 +690,7 @@ private:
     std::atomic<float> compressor_gain_reduction_db_{0.0F};
     std::atomic<float> standard_delay_tempo_request_bpm_{0.0F};
     std::atomic<float> studio_pan_delay_tempo_request_bpm_{0.0F};
+    std::atomic<bool> chorus_modulation_phase_reset_requested_{false};
     std::atomic<std::uint8_t> phrase_looper_command_requested_{0U};
     std::atomic<std::uint8_t> glooper_command_requested_{0U};
     std::atomic<std::uint8_t> shuffling_looper_command_requested_{0U};

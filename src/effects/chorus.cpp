@@ -331,15 +331,19 @@ void Chorus::process_with_guide_and_lfo1(
     process_with_lfo1(interleaved, channels, lfo1);
 }
 
+void Chorus::reset_modulation_phase() noexcept {
+    sine_phase_ = 0.0F;
+    cosine_phase_ = 1.0F;
+    normalization_counter_ = 0U;
+}
+
 void Chorus::reset() noexcept {
     std::fill(storage_.begin(), storage_.end(), 0.0F);
     low_cut_previous_input_.fill(0.0F);
     low_cut_previous_output_.fill(0.0F);
     high_cut_previous_output_.fill(0.0F);
     write_frame_ = 0;
-    sine_phase_ = 0.0F;
-    cosine_phase_ = 1.0F;
-    normalization_counter_ = 0;
+    reset_modulation_phase();
     retarget(true);
 }
 

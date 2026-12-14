@@ -83,6 +83,7 @@ public:
         std::span<float> interleaved, std::uint16_t channels,
         std::span<const float> guide, std::uint16_t guide_channels,
         const Lfo1Block& lfo1) noexcept override;
+    void reset_modulation_phase() noexcept override;
     void reset() noexcept override;
 
 private:

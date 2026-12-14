@@ -34,6 +34,12 @@ pp. 39–40.
 
 ## Helix Stadium XL
 
+### Global TAP modulation reset — Chorus coverage (2026-12-15)
+
+The live Helix Stadium Effects manual selector reads `v1.4 Rev D / v1.3 Rev B / v1.2`. Its common Speed/Rate entry says one TAP press resets modulation in LFO-based effects and gives tremolos and rotary speakers as examples. The manual also lists Chorus in the Modulation category, but does not explicitly name Chorus as a TAP target or specify its reset phase. It publishes no phase angle or numeric setting, and installed firmware is unknown. [Effects manual, Common Effect Parameters](https://manuals.line6.com/en/helix-stadium/live/effect-blocks)
+
+TabletFX now routes its global TAP action to the existing Chorus at Modulation picker ID 16. The project hook starts its local LFO at 0° and preserves delay/filter history, controls, and active smoothing ramps. This local oscillator reset is separate from Chorus's shared LFO1 synchronization. It does not measure tempo or change the rate, and it adds no Chorus DSP state or per-sample work. The Windows host carries the request in a lock-free atomic control flag. These are project choices, not evidence of Stadium phase, DSP, or sound parity.
+
 ### Shimmer and octave-down pitch evidence (REV-10, 2026-12-08)
 
 The current Helix Stadium catalogue lists Mono and Stereo **Shimmer** models,

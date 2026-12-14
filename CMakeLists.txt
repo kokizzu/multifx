@@ -362,6 +362,11 @@ target_link_libraries(tabletfx_wasapi_live_processor_tests
 target_compile_definitions(tabletfx_wasapi_live_processor_tests PRIVATE
     TABLETFX_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
 
+add_executable(tabletfx_wasapi_stadium_tap_chorus_tests
+    tests/test_wasapi_stadium_tap_chorus.cpp)
+target_link_libraries(tabletfx_wasapi_stadium_tap_chorus_tests
+    PRIVATE tabletfx_wasapi_live_processor)
+
 add_executable(tabletfx_wasapi_treble_booster_tests
     tests/test_wasapi_treble_booster.cpp)
 target_link_libraries(tabletfx_wasapi_treble_booster_tests
@@ -1392,6 +1397,8 @@ add_test(NAME tabletfx_sweep_delay_goose_parity_tests
 
     add_test(NAME tabletfx_wasapi_live_effect_processor_tests
         COMMAND tabletfx_wasapi_live_processor_tests)
+    add_test(NAME tabletfx_wasapi_stadium_tap_chorus_tests
+        COMMAND tabletfx_wasapi_stadium_tap_chorus_tests)
     add_test(NAME tabletfx_wasapi_treble_booster_tests
         COMMAND tabletfx_wasapi_treble_booster_tests)
     add_test(NAME tabletfx_wasapi_hall_dispersion_tests

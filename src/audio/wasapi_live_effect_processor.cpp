@@ -1229,6 +1229,17 @@ bool WasapiLiveEffectProcessor::set_project_tap_tempo_bpm(
     return false;
 }
 
+bool WasapiLiveEffectProcessor::request_chorus_modulation_phase_reset()
+    noexcept {
+    if (selected_effect_ != WasapiLiveEffectId::chorus ||
+        !ready_.load(std::memory_order_acquire)) {
+        return false;
+    }
+    chorus_modulation_phase_reset_requested_.store(
+        true, std::memory_order_release);
+    return true;
+}
+
 bool WasapiLiveEffectProcessor::set_prime_drum_machine_accent_pressed(
     const bool pressed) noexcept {
     if ((selected_effect_ != WasapiLiveEffectId::prime_drum_machine &&
@@ -2133,6 +2144,8 @@ bool WasapiLiveEffectProcessor::configure_runtime(
     phrase_looper_command_requested_.store(0U, std::memory_order_relaxed);
     glooper_command_requested_.store(0U, std::memory_order_relaxed);
     shuffling_looper_command_requested_.store(0U, std::memory_order_relaxed);
+    chorus_modulation_phase_reset_requested_.store(
+        false, std::memory_order_relaxed);
     phrase_looper_double_pending_.store(false, std::memory_order_relaxed);
     max_callback_frames_ = runtime.max_block_frames;
     input_channels_ = runtime.input_channels;
@@ -2182,6 +2195,12 @@ void WasapiLiveEffectProcessor::process(
         !supported_processor_channels(output_channels)) {
         callback_failed_.store(true, std::memory_order_release);
         return;
+    }
+
+    if (selected_effect_ == WasapiLiveEffectId::chorus &&
+        chorus_modulation_phase_reset_requested_.exchange(
+            false, std::memory_order_acq_rel)) {
+        chain_.reset_modulation_phase();
     }
 
     if (selected_effect_ == WasapiLiveEffectId::delay && standard_delay_) {

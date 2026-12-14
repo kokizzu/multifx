@@ -50,6 +50,19 @@ apply-stadium-tap-phaser-checkpoint:
 verify-stadium-tap-phaser-checkpoint:
 	$(PYTHON) scripts/record_stadium_tap_phaser_checkpoint.py verify
 
+.PHONY: plan-stadium-tap-chorus-checkpoint apply-stadium-tap-chorus-checkpoint verify-stadium-tap-chorus-checkpoint test-stadium-tap-chorus-checkpoint
+plan-stadium-tap-chorus-checkpoint:
+	$(PYTHON) scripts/record_stadium_tap_chorus_checkpoint.py plan
+
+apply-stadium-tap-chorus-checkpoint:
+	$(PYTHON) scripts/record_stadium_tap_chorus_checkpoint.py apply
+
+verify-stadium-tap-chorus-checkpoint:
+	$(PYTHON) scripts/record_stadium_tap_chorus_checkpoint.py verify
+
+test-stadium-tap-chorus-checkpoint:
+	$(PYTHON) scripts/record_stadium_tap_chorus_checkpoint.py test
+
 .PHONY: plan-stadium-source-audit-checkpoint apply-stadium-source-audit-checkpoint verify-stadium-source-audit-checkpoint test-stadium-source-audit-checkpoint
 plan-stadium-source-audit-checkpoint:
 	$(PYTHON) scripts/record_stadium_source_audit_checkpoint.py plan
