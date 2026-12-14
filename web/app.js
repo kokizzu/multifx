@@ -590,7 +590,7 @@ function loadXR1GlobalOutputEqProfileState() {
 
 const DEFAULT_PARAMETERS = {
   volumePan: [1, -96, 0, 0, 0, 0, -100, 100, 0, 0, 0],
-  stereoFilter: [1, 1000, 2, 0.707, 0, 0, 0, -100, 100, 0, 5, 0.5, 0.5, 0, 0, 0, 0, 0.5, 50, 4000, 0, 0, 1, 0, 120, 1, -36, 5, 80, 0, 0.25, 0, 0, 4, 50],
+  stereoFilter: [1, 1000, 2, 0.707, 0, 0, 0, -100, 100, 0, 5, 0.5, 0.5, 0, 0, 0, 0, 0.5, 50, 4000, 0, 0, 1, 0, 120, 1, -36, 5, 80, 0, 0.25, 0, 0, 4, 50, 0, 1, 0, 0],
   stepTremolo: [4, 0.75, 8, 1, 0.75, 0.5, 0.75, 1, 0.75, 0.5, 0.75, 1, 0.75, 0.5, 0.75, 1, 0.75, 0.5, 0.75, 4],
   octaveDivider: [1, 0.45, -0.25, 0.2, 0.25, 0.65, 1],
   doubleTake: [2, 0.25, 0.55, 0.85, 0.15, 0],
@@ -6710,6 +6710,7 @@ const stereoFilterControls = [
   document.querySelector("#stereo-filter-detector-source"),
   document.querySelector("#stereo-filter-allpass-stages"),
   document.querySelector("#stereo-filter-allpass-feedback"),
+  document.querySelector("#stereo-filter-lfo-astable-beta"),
 ];
 const multiDelayLineControls = [...document.querySelectorAll("[data-multi-delay-line]")]
   .map((row) => Object.fromEntries(
@@ -9219,10 +9220,11 @@ function updateStereoFilterOptions() {
     hasEnvelopeSweep ? "Resonance" : "Q";
   const hasNoLfo = isComb || isDelayAllpass ||
     isEnvelopeFilter || isTouchLadderFilter || isTouchWahFilter;
+  const isAstableLfo = Number(stereoFilterControls[16].value) === 9;
   stereoFilterControls[15].parentElement.hidden = hasEnvelopeSweep || hasNoLfo;
   stereoFilterControls[16].parentElement.hidden = hasNoLfo;
   stereoFilterControls[17].parentElement.hidden = hasNoLfo;
-  stereoFilterControls[18].parentElement.hidden = hasNoLfo;
+  stereoFilterControls[18].parentElement.hidden = hasNoLfo || isAstableLfo;
   stereoFilterControls[19].parentElement.hidden = hasNoLfo;
   stereoFilterControls[20].parentElement.hidden = hasNoLfo;
   stereoFilterControls[21].parentElement.hidden = !hasEnvelopeSweep && !isLadderFamily;
@@ -9244,6 +9246,7 @@ function updateStereoFilterOptions() {
   stereoFilterControls[34].parentElement.hidden = !isTouchWahMixMode;
   stereoFilterControls[35].parentElement.hidden = !hasTouchDetectorSource;
   stereoFilterControls[37].parentElement.hidden = !isAllpassCascade;
+  stereoFilterControls[38].parentElement.hidden = hasNoLfo || !isAstableLfo;
   const ladderHighpassOption = stereoFilterControls[21].querySelector('option[value="2"]');
   ladderHighpassOption.disabled = isLadderFamily;
   if (isLadderFamily && Number(stereoFilterControls[21].value) === 2) {
@@ -9291,6 +9294,7 @@ function updateStereoFilterOptions() {
     Number(stereoFilterControls[35].value),
     Number(stereoFilterControls[36].value),
     Number(stereoFilterControls[37].value),
+    Number(stereoFilterControls[38].value),
   ];
   DEFAULT_PARAMETERS.stereoFilter = values;
   const displays = [
@@ -9336,6 +9340,7 @@ function updateStereoFilterOptions() {
     stereoFilterControls[35].selectedOptions[0]?.textContent ?? values[35],
     `${values[36]} stage${values[36] === 1 ? "" : "s"}`,
     values[37].toFixed(2),
+    `${values[38].toFixed(2)} β`,
   ];
   stereoFilterControls.forEach((control, index) => {
     const output = control.parentElement.querySelector("output");
@@ -38875,22 +38880,23 @@ async function runStereoFilterBrowserSmokeTest(reference, captureView, captureBu
     stereoFilterControls[29].value = "0";
     stereoFilterControls[35].value = "0";
     updateStereoFilterOptions();
-    if (DEFAULT_PARAMETERS.stereoFilter.length !== 38 ||
+    if (DEFAULT_PARAMETERS.stereoFilter.length !== 39 ||
         DEFAULT_PARAMETERS.stereoFilter[0] !== 15 ||
         DEFAULT_PARAMETERS.stereoFilter[1] !== 300 ||
         DEFAULT_PARAMETERS.stereoFilter[2] !== 4 ||
         DEFAULT_PARAMETERS.stereoFilter[35] !== 0 ||
         DEFAULT_PARAMETERS.stereoFilter[36] !== 1 ||
         DEFAULT_PARAMETERS.stereoFilter[37] !== 0 ||
+        DEFAULT_PARAMETERS.stereoFilter[38] !== 0 ||
         !stereoFilterControls[35].parentElement.hidden) {
-      throw new Error("Stereo Filter controls did not produce the expected 38-value API vector with a hidden Block Input default.");
+      throw new Error("Stereo Filter controls did not produce the expected 39-value API vector with a hidden Block Input default.");
     }
     stereoFilterControls[0].value = "9";
     stereoFilterControls[10].value = "41";
     updateStereoFilterOptions();
     const postedFeedforwardBounds = [...postedStereoFilterMessages].reverse().find(
       (message) => message.type === "stereo-filter" &&
-        message.value?.length === 38 && message.value?.[0] === 9,
+        message.value?.length === 39 && message.value?.[0] === 9,
     );
     if (!postedFeedforwardBounds ||
         stereoFilterControls[10].min !== "0" ||
@@ -38903,7 +38909,7 @@ async function runStereoFilterBrowserSmokeTest(reference, captureView, captureBu
     updateStereoFilterOptions();
     const postedFeedforwardZero = [...postedStereoFilterMessages].reverse().find(
       (message) => message.type === "stereo-filter" &&
-        message.value?.length === 38 && message.value?.[0] === 9,
+        message.value?.length === 39 && message.value?.[0] === 9,
     );
     if (!postedFeedforwardZero || postedFeedforwardZero.value[10] !== 0) {
       throw new Error("Feedforward Comb did not send the documented zero-ms endpoint to WASM.");
@@ -38912,7 +38918,7 @@ async function runStereoFilterBrowserSmokeTest(reference, captureView, captureBu
     updateStereoFilterOptions();
     const postedFeedbackBounds = [...postedStereoFilterMessages].reverse().find(
       (message) => message.type === "stereo-filter" &&
-        message.value?.length === 38 && message.value?.[0] === 10,
+        message.value?.length === 39 && message.value?.[0] === 10,
     );
     if (!postedFeedbackBounds ||
         stereoFilterControls[10].min !== "0" ||
@@ -38928,7 +38934,7 @@ async function runStereoFilterBrowserSmokeTest(reference, captureView, captureBu
     updateStereoFilterOptions();
     const postedEnvelopeFilter = postedStereoFilterMessages.find(
       (message) => message.type === "stereo-filter" &&
-        message.value?.length === 38 && message.value?.[0] === 16,
+        message.value?.length === 39 && message.value?.[0] === 16,
     );
     if (!postedEnvelopeFilter || !stereoFilterControls[15].disabled ||
         stereoFilterControls[26].parentElement.hidden ||
@@ -38938,7 +38944,7 @@ async function runStereoFilterBrowserSmokeTest(reference, captureView, captureBu
         postedEnvelopeFilter.value[27] !== 5 ||
         postedEnvelopeFilter.value[28] !== 80 ||
         postedEnvelopeFilter.value[29] !== 0) {
-      throw new Error("Envelope Filter controls did not reach the 38-value Worklet API.");
+      throw new Error("Envelope Filter controls did not reach the 39-value Worklet API.");
     }
     stereoFilterControls[0].value = "17";
     stereoFilterControls[1].value = "700";
@@ -38952,7 +38958,7 @@ async function runStereoFilterBrowserSmokeTest(reference, captureView, captureBu
     updateStereoFilterOptions();
     const postedLadderFilter = postedStereoFilterMessages.find(
       (message) => message.type === "stereo-filter" &&
-        message.value?.length === 38 && message.value?.[0] === 17,
+        message.value?.length === 39 && message.value?.[0] === 17,
     );
     if (!postedLadderFilter ||
         stereoFilterControls[2].parentElement.hidden !== true ||
@@ -38972,7 +38978,7 @@ async function runStereoFilterBrowserSmokeTest(reference, captureView, captureBu
         postedLadderFilter.value[32] !== 0.55 ||
         postedLadderFilter.value[33] !== 2 ||
         postedLadderFilter.value[35] !== 0) {
-      throw new Error("Ladder Filter mode and project controls did not reach the 38-value Worklet API.");
+      throw new Error("Ladder Filter mode and project controls did not reach the 39-value Worklet API.");
     }
     stereoFilterControls[0].value = "18";
     stereoFilterControls[1].value = "100";
@@ -38987,7 +38993,7 @@ async function runStereoFilterBrowserSmokeTest(reference, captureView, captureBu
     updateStereoFilterOptions();
     const postedTouchLadder = postedStereoFilterMessages.find(
       (message) => message.type === "stereo-filter" &&
-        message.value?.length === 38 && message.value?.[0] === 18,
+        message.value?.length === 39 && message.value?.[0] === 18,
     );
     if (!postedTouchLadder ||
         !stereoFilterControls[15].disabled ||
@@ -39009,7 +39015,7 @@ async function runStereoFilterBrowserSmokeTest(reference, captureView, captureBu
         postedTouchLadder.value[28] !== 100 ||
         postedTouchLadder.value[29] !== 0.25 ||
         postedTouchLadder.value[35] !== 1) {
-      throw new Error("Touch-Ladder envelope, detector source, and shared Ladder controls did not reach the 38-value Worklet API.");
+      throw new Error("Touch-Ladder envelope, detector source, and shared Ladder controls did not reach the 39-value Worklet API.");
     }
     stereoFilterControls[0].value = "19";
     stereoFilterControls[1].value = "100";
@@ -39024,7 +39030,7 @@ async function runStereoFilterBrowserSmokeTest(reference, captureView, captureBu
     updateStereoFilterOptions();
     const postedTouchWah = postedStereoFilterMessages.find(
       (message) => message.type === "stereo-filter" &&
-        message.value?.length === 38 && message.value?.[0] === 19,
+        message.value?.length === 39 && message.value?.[0] === 19,
     );
     if (!postedTouchWah ||
         !stereoFilterControls[15].disabled ||
@@ -39044,14 +39050,14 @@ async function runStereoFilterBrowserSmokeTest(reference, captureView, captureBu
         postedTouchWah.value[28] !== 100 ||
         postedTouchWah.value[29] !== 0.25 ||
         postedTouchWah.value[35] !== 1) {
-      throw new Error("Touch-Wah mode, detector source, and direct-envelope controls did not reach the 38-value Worklet API.");
+      throw new Error("Touch-Wah mode, detector source, and direct-envelope controls did not reach the 39-value Worklet API.");
     }
     stereoFilterControls[21].value = "3";
     stereoFilterControls[34].value = "50";
     updateStereoFilterOptions();
     const postedTouchWahMix = postedStereoFilterMessages.find(
       (message) => message.type === "stereo-filter" &&
-        message.value?.length === 38 && message.value?.[0] === 19 &&
+        message.value?.length === 39 && message.value?.[0] === 19 &&
         message.value?.[21] === 3,
     );
     if (!postedTouchWahMix ||
@@ -39066,7 +39072,7 @@ async function runStereoFilterBrowserSmokeTest(reference, captureView, captureBu
     updateStereoFilterOptions();
     const postedAllpassCascade = [...postedStereoFilterMessages].reverse().find(
       (message) => message.type === "stereo-filter" &&
-        message.value?.length === 38 && message.value?.[0] === 20,
+        message.value?.length === 39 && message.value?.[0] === 20,
     );
     if (!postedAllpassCascade ||
         stereoFilterControls[36].parentElement.hidden ||
@@ -39111,7 +39117,7 @@ async function runStereoFilterBrowserSmokeTest(reference, captureView, captureBu
     }
     const postedConfiguration = postedStereoFilterMessages.find(
       (message) => message.type === "stereo-filter" &&
-        message.value?.length === 38 && message.value?.[0] === 19 &&
+        message.value?.length === 39 && message.value?.[0] === 19 &&
         message.value?.[21] === 3,
     );
     const postedEnable = postedStereoFilterMessages.find(
@@ -39123,10 +39129,10 @@ async function runStereoFilterBrowserSmokeTest(reference, captureView, captureBu
     const expectedStereoFilter = [
       19, 100, 4, 4, 0, 0, 0, -100, 100, 0, 5, 0.5, 0.5, 0, 0,
       0, 1, 2, 50, 10000, 0, 3, 2, 0, 120, 1, -24, 10, 100, 0.25,
-      0.65, 0.35, 0.55, 2, 50, 1, 1, 0,
+      0.65, 0.35, 0.55, 2, 50, 1, 1, 0, 0,
     ];
     if (JSON.stringify(postedConfiguration.value) !== JSON.stringify(expectedStereoFilter)) {
-      throw new Error("Stereo Filter Worklet message does not match the 38-value Touch-Wah API order.");
+      throw new Error("Stereo Filter Worklet message does not match the 39-value Touch-Wah API order.");
     }
     const inputSquares = decodedAudio.getChannelData(0).reduce(
       (sum, sample) => sum + sample * sample, 0);
@@ -39148,7 +39154,7 @@ async function runStereoFilterBrowserSmokeTest(reference, captureView, captureBu
       updateStereoFilterOptions();
       const postedSourceConfiguration = [...postedStereoFilterMessages].reverse().find(
         (message) => message.type === "stereo-filter" &&
-          message.value?.length === 38 && message.value?.[0] === 19 &&
+          message.value?.length === 39 && message.value?.[0] === 19 &&
           message.value?.[35] === source,
       );
       if (!postedSourceConfiguration) {
@@ -39202,7 +39208,7 @@ async function runStereoFilterBrowserSmokeTest(reference, captureView, captureBu
       updateStereoFilterOptions();
       const postedStages = [...postedStereoFilterMessages].reverse().find(
         (message) => message.type === "stereo-filter" &&
-          message.value?.length === 38 && message.value?.[0] === 20 &&
+          message.value?.length === 39 && message.value?.[0] === 20 &&
           message.value?.[15] === Number(lfoEnabled) &&
           message.value?.[17] === 1 && message.value?.[19] === 5000 &&
           message.value?.[36] === stages && message.value?.[37] === feedback,
@@ -39220,7 +39226,8 @@ async function runStereoFilterBrowserSmokeTest(reference, captureView, captureBu
       stopSource(false);
       return new Float32Array(captureBuffer).slice();
     };
-    const captureLfoQuantizedLowpass = async (steps, shape = 0, rateHz = 1) => {
+    const captureLfoQuantizedLowpass = async (steps, shape = 0, rateHz = 1,
+      astableBeta = 0) => {
       stereoFilterControls[0].value = "1";
       stereoFilterControls[1].value = "180";
       stereoFilterControls[3].value = "4";
@@ -39228,6 +39235,7 @@ async function runStereoFilterBrowserSmokeTest(reference, captureView, captureBu
       stereoFilterControls[16].value = String(shape);
       stereoFilterControls[17].value = String(rateHz);
       stereoFilterControls[18].value = "50";
+      stereoFilterControls[38].value = String(astableBeta);
       stereoFilterControls[19].value = "10000";
       stereoFilterControls[20].value = String(steps);
       stereoFilterControls[21].value = "0";
@@ -39235,12 +39243,15 @@ async function runStereoFilterBrowserSmokeTest(reference, captureView, captureBu
       updateStereoFilterOptions();
       const postedConfiguration = [...postedStereoFilterMessages].reverse().find(
         (message) => message.type === "stereo-filter" &&
-          message.value?.length === 38 && message.value?.[0] === 1 &&
+          message.value?.length === 39 && message.value?.[0] === 1 &&
           message.value?.[15] === 1 && message.value?.[16] === shape &&
-          message.value?.[17] === rateHz && message.value?.[20] === steps,
+          message.value?.[17] === rateHz && message.value?.[20] === steps &&
+          message.value?.[38] === astableBeta,
       );
-      if (!postedConfiguration) {
-        throw new Error(`Stereo Filter LFO shape/rate/Quantize ${shape}/${rateHz}/${steps} did not reach the Worklet API.`);
+      if (!postedConfiguration ||
+          stereoFilterControls[18].parentElement.hidden !== (shape === 9) ||
+          stereoFilterControls[38].parentElement.hidden !== (shape !== 9)) {
+        throw new Error(`Stereo Filter LFO shape/rate/Quantize/Beta ${shape}/${rateHz}/${steps}/${astableBeta} did not reach the Worklet API or show the matching Astable controls.`);
       }
       workletNode.port.postMessage({ type: "reset" });
       workletNode.port.postMessage({ type: "capture-reset" });
@@ -39261,6 +39272,11 @@ async function runStereoFilterBrowserSmokeTest(reference, captureView, captureBu
     const lowpassLfoQuantize32 = await captureLfoQuantizedLowpass(32);
     const lowpassRandomLfoQuantize17 = await captureLfoQuantizedLowpass(17, 5);
     const lowpassRandomLfoQuantize32 = await captureLfoQuantizedLowpass(32, 5);
+    const lowpassLogLfo = await captureLfoQuantizedLowpass(16, 6);
+    const lowpassExponentialLfo = await captureLfoQuantizedLowpass(16, 7);
+    const lowpassTrapezoidLfo = await captureLfoQuantizedLowpass(16, 8);
+    const lowpassAstableBeta0 = await captureLfoQuantizedLowpass(16, 9, 1, 0);
+    const lowpassAstableBeta1 = await captureLfoQuantizedLowpass(16, 9, 1, 1);
     const quantizedLfoDifferenceRms = (left, right) => {
       const count = Math.min(left.length, right.length, reference.samples.length);
       let squares = 0;
@@ -39278,6 +39294,17 @@ async function runStereoFilterBrowserSmokeTest(reference, captureView, captureBu
       lowpassRandomLfoQuantize17, lowpassLfoQuantize17);
     const randomLfoQuantize32DifferenceRms = quantizedLfoDifferenceRms(
       lowpassRandomLfoQuantize17, lowpassRandomLfoQuantize32);
+    const documentedLfoShapeDifferences = {
+      log: quantizedLfoDifferenceRms(lowpassLfoQuantize16, lowpassLogLfo),
+      exponential: quantizedLfoDifferenceRms(
+        lowpassLfoQuantize16, lowpassExponentialLfo),
+      trapezoid: quantizedLfoDifferenceRms(
+        lowpassLfoQuantize16, lowpassTrapezoidLfo),
+      astable: quantizedLfoDifferenceRms(
+        lowpassLfoQuantize16, lowpassAstableBeta0),
+      astableBeta: quantizedLfoDifferenceRms(
+        lowpassAstableBeta0, lowpassAstableBeta1),
+    };
     if (!Number.isFinite(lfoQuantize17DifferenceRms) ||
         lfoQuantize17DifferenceRms < 1e-5 ||
         !Number.isFinite(lfoQuantize32DifferenceRms) ||
@@ -39285,8 +39312,10 @@ async function runStereoFilterBrowserSmokeTest(reference, captureView, captureBu
         !Number.isFinite(randomLfoVsSineDifferenceRms) ||
         randomLfoVsSineDifferenceRms < 1e-5 ||
         !Number.isFinite(randomLfoQuantize32DifferenceRms) ||
-        randomLfoQuantize32DifferenceRms < 1e-5) {
-      throw new Error(`Stereo Filter smooth/quantized and Random-LFO settings did not produce distinct local-guitar WASM output (steps ${lfoQuantize17DifferenceRms}/${lfoQuantize32DifferenceRms}, Random-vs-Sine ${randomLfoVsSineDifferenceRms}, Random 17-vs-32 ${randomLfoQuantize32DifferenceRms}).`);
+        randomLfoQuantize32DifferenceRms < 1e-5 ||
+        Object.values(documentedLfoShapeDifferences).some((difference) =>
+          !Number.isFinite(difference) || difference < 1e-5)) {
+      throw new Error(`Stereo Filter smooth/quantized, Random, and new Fractal-chart LFO settings did not produce distinct local-guitar WASM output (steps ${lfoQuantize17DifferenceRms}/${lfoQuantize32DifferenceRms}, Random-vs-Sine ${randomLfoVsSineDifferenceRms}, Random 17-vs-32 ${randomLfoQuantize32DifferenceRms}, new shapes ${JSON.stringify(documentedLfoShapeDifferences)}).`);
     }
     let allpassDifferenceSquares = 0;
     let allpassOneSquares = 0;
@@ -39340,7 +39369,7 @@ async function runStereoFilterBrowserSmokeTest(reference, captureView, captureBu
     updateStereoFilterOptions();
     const postedFeedforwardPlayback = [...postedStereoFilterMessages].reverse().find(
       (message) => message.type === "stereo-filter" &&
-        message.value?.length === 38 && message.value?.[0] === 9 &&
+        message.value?.length === 39 && message.value?.[0] === 9 &&
         message.value?.[10] === 10 && message.value?.[11] === 0.5,
     );
     if (!postedFeedforwardPlayback) {
@@ -39390,7 +39419,8 @@ async function runStereoFilterBrowserSmokeTest(reference, captureView, captureBu
       peak, activeSamples, differenceRms, detectorSourceDifferenceRms,
       detectorSourceCaptureAttempts,
       lfoQuantize17DifferenceRms, lfoQuantize32DifferenceRms,
-      randomLfoVsSineDifferenceRms, randomLfoQuantize32DifferenceRms };
+      randomLfoVsSineDifferenceRms, randomLfoQuantize32DifferenceRms,
+      documentedLfoShapeDifferences };
   } finally {
     stopSource(false);
     if (workletNode) {

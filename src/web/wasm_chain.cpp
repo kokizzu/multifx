@@ -3620,7 +3620,8 @@ public:
     void configure_stereo_filter(const float* values,
                                  std::uint32_t value_count) noexcept {
         if (values == nullptr || (value_count != 35U && value_count != 36U &&
-                                  value_count != 37U && value_count != 38U)) {
+                                  value_count != 37U && value_count != 38U &&
+                                  value_count != 39U)) {
             return;
         }
         const auto enum_index = [](float value, std::uint32_t maximum) noexcept {
@@ -3648,7 +3649,7 @@ public:
         parameters.balance_percent = values[14];
         parameters.lfo_enabled = std::isfinite(values[15]) && values[15] >= 0.5F;
         parameters.lfo_shape = static_cast<tabletfx::StereoFilterLfoShape>(
-            enum_index(values[16], 5U));
+            enum_index(values[16], 9U));
         parameters.lfo_rate_hz = values[17];
         parameters.lfo_duty_percent = values[18];
         parameters.mod_frequency_hz = values[19];
@@ -3682,6 +3683,9 @@ public:
         }
         if (value_count >= 38U) {
             parameters.allpass_feedback = values[37];
+        }
+        if (value_count >= 39U) {
+            parameters.lfo_astable_beta = values[38];
         }
         stereo_filter_->set_parameters(parameters);
     }

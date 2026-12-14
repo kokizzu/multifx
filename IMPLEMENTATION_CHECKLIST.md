@@ -2526,10 +2526,10 @@ The handoff-named `make comparison-plan` and `make comparison-verify` targets ar
 
 ## EQF-17 — Fractal Filter LFO waveform families at Stereo Filter ID 96 (2026-12-15)
 
-- [ ] Verify the November 2026 Blocks Guide Filter LFO description and waveform chart; preserve the guide/firmware applicability qualification for FM9 Mark II Turbo.
+- [x] Verify the November 2026 Blocks Guide: Filter LFO controls/scope at printed p. 45 / PDF p. 46; waveform chart at printed p. 111 / PDF p. 112. It names Log, Exponential, Trapezoid, and Astable and gives Astable Beta instead of Duty, without equations or numeric Beta bounds/default. Guide coverage for FM9 Mark II Turbo and installed firmware remain unverified.
 - [x] Add project-authored Log, Exponential, Trapezoid, and Astable waves to the native Stereo Filter core at existing Filters & wah ID 96. Astable Beta defaults to 0 (triangle-like); Sine and LFO Off remain defaults, with no picker entry.
 - [x] Pass `make -s test-stereo-filter`: deterministic, finite, bounded shape responses; Astable Beta endpoint and zero-Beta triangle behavior; fixed memory and zero processing allocations. The initial run caught the test's old invalid-enum value (9 is now Astable); corrected to 255 and reran successfully.
-- [ ] Pass `make -s web-test-stereo-filter` with the local Guitar-TECHS DI Play/capture and verify the 39-value WASM configuration path.
+- [x] Pass `make -s web-test-stereo-filter` in HeadlessChrome 151 with local Guitar-TECHS DI at 48 kHz, stereo, 48,000 frames. Play/capture passed with 39-value WASM configuration; Log/Exponential/Trapezoid/Astable and Beta 0-vs-1 all changed the capture (RMS differences 2.4093/3.2228/3.5109/2.6320/3.2787). The first run stopped on an outdated 38-value Touch-Wah assertion; corrected the expected vector/message and the second run passed.
 - [ ] Pass `make -s test-windows-stereo-filter-random-lfo` for shape/Beta argument bounds and shared-core callback behavior, then `make -s windows-cross-build`.
 - [ ] Measure 48 kHz stereo/128-frame callback shares for the existing Sine baseline and each new shape; record memory, allocations, misses, duration, and host/load qualification.
 - [ ] Update Fractal brand, flagship comparison, Effects Matrix, latency report, EQF-17, and source/performance ledger without claiming vendor waveform equations, DSP, or sound parity.
