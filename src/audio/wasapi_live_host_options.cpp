@@ -34,6 +34,10 @@ bool parse_stereo_filter_lfo_shape(
     else if (text == "saw-up") shape = StereoFilterLfoShape::SawUp;
     else if (text == "saw-down") shape = StereoFilterLfoShape::SawDown;
     else if (text == "random") shape = StereoFilterLfoShape::Random;
+    else if (text == "log") shape = StereoFilterLfoShape::Log;
+    else if (text == "exponential") shape = StereoFilterLfoShape::Exponential;
+    else if (text == "trapezoid") shape = StereoFilterLfoShape::Trapezoid;
+    else if (text == "astable") shape = StereoFilterLfoShape::Astable;
     else return false;
     return true;
 }
@@ -1307,9 +1311,21 @@ bool parse_wasapi_live_host_options(
             if (argument >= arguments.size() ||
                 !parse_stereo_filter_lfo_shape(
                     arguments[argument++], parsed.stereo_filter.lfo_shape)) {
-                error = "--stereo-filter-lfo-shape must be sine, triangle, square, saw-up, saw-down, or random";
+                error = "--stereo-filter-lfo-shape must be sine, triangle, square, saw-up, saw-down, random, log, exponential, trapezoid, or astable";
                 return false;
             }
+            stereo_filter_option_seen = true;
+            continue;
+        }
+        if (option == "--stereo-filter-lfo-beta") {
+            float value = 0.0F;
+            if (argument >= arguments.size() ||
+                !parse_float(arguments[argument++], value) ||
+                value < 0.0F || value > 1.0F) {
+                error = "--stereo-filter-lfo-beta must be finite and in 0..1";
+                return false;
+            }
+            parsed.stereo_filter.lfo_astable_beta = value;
             stereo_filter_option_seen = true;
             continue;
         }
