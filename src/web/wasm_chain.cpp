@@ -5570,7 +5570,9 @@ public:
         parameters.lfo_high_cut_hz = lfo_high_cut_hz;
         parameters.lfo_waveform = lfo_waveform == 1U
             ? tabletfx::FlangerLfoWaveform::Square
-            : tabletfx::FlangerLfoWaveform::Sine;
+            : lfo_waveform == 2U
+                ? tabletfx::FlangerLfoWaveform::Triangle
+                : tabletfx::FlangerLfoWaveform::Sine;
         static_cast<tabletfx::Flanger*>(effects_[17].effect.get())
             ->set_parameters(parameters);
     }

@@ -5656,6 +5656,26 @@ The quantized medians differ from Off by 0.002–0.027 percentage points of the 
 
 Sources: [November 2026 Blocks Guide, printed Flanger p. 50](https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=50) · [FM9 Downloads and firmware](https://www.fractalaudio.com/fm9-downloads/).
 
+## Fractal FM9-family generic Flanger Triangle LFO — 2026-12-14
+
+The November 2026 Blocks Guide lists Triangle in its shared waveform table as a symmetrical linear rise/fall at normal 50% duty (printed p. 111), and identifies Flanger LFO Type on printed p. 49. It notes that Triangle's constant slopes can sound square-like when modulating delay time. The source does not establish the exact current Flanger menu, Triangle-specific Quantize/High Cut interactions, DSP, or latency. The FM9 Downloads page describes the linked guide as Axe-Fx III/FM3 material and lists v12.0 for Original/Turbo without a separate Mark II Turbo entry; exact applicability and installed firmware remain unknown.
+
+The project-authored Triangle option uses the existing generic Modulation Flanger ID 17, with Sine still the default. It reuses the current phase-cycle accumulator, stereo offset, High Cut smoother, and phase-bin Quantize cache; Quantize support for Triangle is a project choice. No processor state, audio buffer, delay storage, fixed path latency, or processing allocation is added. State remains 4,896 B native and 4,864 B focused WASM.
+
+`make -s test-fractal-flanger-lfo-triangle` passes native and offline CLI checks, including waveform, stereo offset, Quantize, High Cut, finite output, phase continuity across Sine/Triangle/Square changes, deterministic reset, and zero processing allocations. `make -s web-test-fractal-flanger-lfo-triangle` passes HeadlessChrome 151 Play/capture on local prerecorded Guitar-TECHS stereo DI (48 kHz, 48,000 frames): Triangle High Cut at 2 Hz differs from the 50 Hz unfiltered Triangle by RMS 0.0059865, and 8-step Quantize differs from unquantized Triangle by RMS 0.0011449. Focused Windows option/processor tests pass, as does the 107-target MinGW cross-build; this is not physical Windows endpoint playback.
+
+Four post-build benchmark runs on AMD Ryzen 9 5950X GCC Release used 48 kHz stereo, 128-frame callbacks (2.666667 ms budget), 3,000 warm-up calls, and 20,000 measured calls per profile/run. The first sample overlapped a 264-target link rebuild and is excluded; the four listed runs include a host-loaded outlier. These are whole-Flanger p95 callback-budget shares, not isolated incremental cost:
+
+| Triangle profile | Median p95 share | Observed p95 range | Native state | Added fixed latency | Allocations / deadline misses per run |
+|---|---:|---:|---:|---:|---:|
+| 50 Hz High Cut (bypass) | 0.073% | 0.071–0.171% | 4,896 B | 0 frames | 0 / 0 |
+| 2 Hz High Cut | 0.079% | 0.076–0.194% | 4,896 B | 0 frames | 0 / 0 |
+| 8-step Quantize, 2 Hz High Cut | 0.085% | 0.082–0.229% | 4,896 B | 0 frames | 0 / 0 |
+
+The ranges overlap and vary with host scheduling, so they do not quantify Triangle's incremental CPU cost or predict tablet/phone load. Human listening, physical Fractal comparison, exact FM9 Mark II Turbo applicability, installed firmware, physical Windows endpoint playback, and sustained target-device timing remain open. No Fractal DSP, latency, or sound parity is claimed.
+
+Sources: [November 2026 Blocks Guide, printed Flanger p. 49 and shared waveform reference p. 111](https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf) · [FM9 Downloads and firmware](https://www.fractalaudio.com/fm9-downloads/).
+
 ## Fractal FM9-family generic Flanger LFO Square — 2026-12-14
 
 The November 2026 Blocks Guide, printed p. 49, says Flanger LFO Type selects a waveform. Its shared reference on printed p. 111 includes Square in its normal 50%-duty form and warns that a square LFO without effective slope can click while modulating delay time unless damped. The Flanger page (printed p. 50) says High Cut rounds sharp LFO transitions and warns that Square can click or pop without damping. The guide does not publish exact type choices, a Square model, DSP percentage, or latency. Its cover names FM9, while the current Downloads page describes the linked guide as Axe-Fx III/FM3 material and lists v12.0 for Original/Turbo without naming Mark II Turbo separately. Exact Mark II Turbo applicability and installed firmware remain unknown.

@@ -65,6 +65,7 @@ std::string_view lfo_waveform_name(tabletfx::FlangerLfoWaveform value) {
     switch (value) {
     case tabletfx::FlangerLfoWaveform::Sine: return "sine";
     case tabletfx::FlangerLfoWaveform::Square: return "square";
+    case tabletfx::FlangerLfoWaveform::Triangle: return "triangle";
     }
     return "invalid";
 }
@@ -233,7 +234,32 @@ int main() {
         parameters.lfo_high_cut_hz = square_high_cut_hz[i];
         square_ok = run_profile(square_names[i], parameters) && square_ok;
     }
-    return disabled_ok && enabled_ok && auto_depth_ok && quantize_ok && high_cut_ok && square_ok
+    constexpr std::array<float, 2> triangle_high_cut_hz{50.0F, 2.0F};
+    constexpr std::array<std::string_view, 2> triangle_names{
+        "flanger_triangle_lfo_50_hz_unfiltered",
+        "flanger_triangle_lfo_2_hz_high_cut",
+    };
+    bool triangle_ok = true;
+    for (std::size_t i = 0; i < triangle_high_cut_hz.size(); ++i) {
+        tabletfx::FlangerParameters parameters;
+        parameters.rate_hz = 4.0F;
+        parameters.base_delay_ms = 3.0F;
+        parameters.depth_ms = 1.2F;
+        parameters.lfo_waveform = tabletfx::FlangerLfoWaveform::Triangle;
+        parameters.lfo_high_cut_hz = triangle_high_cut_hz[i];
+        triangle_ok = run_profile(triangle_names[i], parameters) && triangle_ok;
+    }
+    tabletfx::FlangerParameters quantized_triangle;
+    quantized_triangle.rate_hz = 4.0F;
+    quantized_triangle.base_delay_ms = 3.0F;
+    quantized_triangle.depth_ms = 1.2F;
+    quantized_triangle.lfo_waveform = tabletfx::FlangerLfoWaveform::Triangle;
+    quantized_triangle.lfo_quantize_steps = 8U;
+    quantized_triangle.lfo_high_cut_hz = 2.0F;
+    triangle_ok = run_profile("flanger_triangle_lfo_8_steps_2_hz_high_cut",
+                              quantized_triangle) && triangle_ok;
+    return disabled_ok && enabled_ok && auto_depth_ok && quantize_ok && high_cut_ok &&
+           square_ok && triangle_ok
         ? 0
         : 1;
 }

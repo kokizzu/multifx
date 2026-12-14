@@ -31374,8 +31374,9 @@ async function runFractalGlobalMixFlangerBrowserSmokeTest(reference, captureView
         flangerGlobalMixOffsetValue.value !== "0 pp" ||
         JSON.stringify(DEFAULT_PARAMETERS.flangerGlobalMix) !== "[0,0]" ||
         flangerLfoWaveform.value !== "0" || flangerLfoWaveform.disabled ||
-        flangerLfoWaveform.options.length !== 2 ||
+        flangerLfoWaveform.options.length !== 3 ||
         flangerLfoWaveform.options[1].value !== "1" ||
+        flangerLfoWaveform.options[2].value !== "2" ||
         DEFAULT_PARAMETERS.flangerLfoWaveform !== 0 ||
         flangerLfoQuantize.value !== "0" || flangerLfoQuantize.disabled ||
         flangerLfoQuantize.options.length !== 16 ||
@@ -31569,6 +31570,19 @@ async function runFractalGlobalMixFlangerBrowserSmokeTest(reference, captureView
         flangerLfoQuantizeValue.value !== "Not used for Square") {
       throw new Error(`Project Square LFO did not produce distinct local guitar output or disable phase-bin quantization: ${squareLfoDifference}.`);
     }
+    const triangleUnfilteredLfo = await captureAt(0.35, false, 0, 0, 0, 50, 2);
+    const triangleLfo = await captureAt(0.35, false, 0, 0, 0, 2, 2);
+    const triangleHighCutDifference = rmsDifference(
+      triangleUnfilteredLfo, triangleLfo);
+    const triangleQuantizedLfo = await captureAt(0.35, false, 0, 0, 8, 2, 2);
+    const triangleQuantizeDifference = rmsDifference(
+      triangleLfo, triangleQuantizedLfo);
+    if (triangleHighCutDifference < 1e-5 ||
+        triangleQuantizeDifference < 1e-5 ||
+        flangerLfoQuantize.disabled ||
+        flangerLfoQuantizeValue.value !== "8 steps") {
+      throw new Error(`Project Triangle LFO did not respond to High Cut and phase-bin Quantize: High Cut RMS ${triangleHighCutDifference}, Quantize RMS ${triangleQuantizeDifference}.`);
+    }
     flangerMode.value = "filter";
     updateFlanger();
     if (!flangerAutoDepth.disabled || !flangerLfoQuantize.disabled ||
@@ -31597,10 +31611,13 @@ async function runFractalGlobalMixFlangerBrowserSmokeTest(reference, captureView
       lfoHighCutProjectRangeHz: [1, 50],
       lfoHighCutUnfilteredDefaultHz: 50,
       lfoHighCutRmsDifferenceAt2Hz: highCutDifference,
-      lfoWaveformChoices: ["Sine", "Square"],
+      lfoWaveformChoices: ["Sine", "Square", "Triangle"],
       lfoSquareDutyPercent: 50,
       squareLfoRmsDifferenceFromSineAt2Hz: squareLfoDifference,
       lfoSquareQuantizeControlDisabled: true,
+      triangleLfoRmsDifferenceFromUnfilteredAt2Hz: triangleHighCutDifference,
+      triangleQuantizeRmsDifferenceAtEightSteps: triangleQuantizeDifference,
+      triangleLfoQuantizeControlEnabled: true,
       effectMemoryBytes: effectMemory[17],
       addedAudioBuffers: 0,
     };

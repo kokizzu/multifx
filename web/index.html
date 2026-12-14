@@ -3980,9 +3980,10 @@
           <select id="flanger-lfo-waveform">
             <option value="0" selected>Sine · default</option>
             <option value="1">Square · 50% duty</option>
+            <option value="2">Triangle · linear rise/fall</option>
           </select>
         </label>
-        <p class="hint">Square is a project-authored 50%-duty LFO option. Lower LFO High Cut to soften its transitions; Fractal warns undamped square modulation can click.</p>
+        <p class="hint">Square and Triangle are project-authored LFO options. High Cut rounds sharp transitions; Quantize can step Triangle into phase bins. Fractal notes that Triangle's constant delay-modulation slopes can sound square-like. These controls do not claim Fractal settings or sound parity.</p>
         <label class="mix-control" for="flanger-lfo-quantize">
           <span>LFO Quantize · project phase bins</span><output id="flanger-lfo-quantize-value" for="flanger-lfo-quantize">Off</output>
           <select id="flanger-lfo-quantize"><option value="0" selected>Off</option><option value="2">2 steps</option><option value="3">3 steps</option><option value="4">4 steps</option><option value="5">5 steps</option><option value="6">6 steps</option><option value="7">7 steps</option><option value="8">8 steps</option><option value="9">9 steps</option><option value="10">10 steps</option><option value="11">11 steps</option><option value="12">12 steps</option><option value="13">13 steps</option><option value="14">14 steps</option><option value="15">15 steps</option><option value="16">16 steps</option></select>

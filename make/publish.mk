@@ -400,6 +400,30 @@ web-test-fractal-flanger-lfo-square: test-fractal-flanger-lfo-square web-build
 bench-fractal-flanger-lfo-square:
 	$(PYTHON) scripts/run_cmake.py bench-fractal-global-mix-flanger
 
+.PHONY: test-fractal-flanger-lfo-triangle web-test-fractal-flanger-lfo-triangle bench-fractal-flanger-lfo-triangle test-windows-fractal-flanger-lfo-triangle
+test-fractal-flanger-lfo-triangle:
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_flanger_tests --test-filter '^tabletfx_flanger_tests$$'
+	$(PYTHON) scripts/test_offline_cli.py --executable build/native/tabletfx_offline
+
+test-windows-fractal-flanger-lfo-triangle:
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_wasapi_live_processor_tests --test-filter '^tabletfx_wasapi_flanger_lfo_quantize_tests$$' --verbose
+
+web-test-fractal-flanger-lfo-triangle: test-fractal-flanger-lfo-triangle web-build
+	$(PYTHON) scripts/web.py test-fractal-global-mix-flanger
+
+bench-fractal-flanger-lfo-triangle:
+	$(PYTHON) scripts/run_cmake.py bench-fractal-global-mix-flanger
+
+.PHONY: plan-record-fractal-flanger-lfo-triangle record-fractal-flanger-lfo-triangle verify-record-fractal-flanger-lfo-triangle
+plan-record-fractal-flanger-lfo-triangle:
+	$(PYTHON) scripts/record_fractal_flanger_lfo_triangle_state.py plan
+
+record-fractal-flanger-lfo-triangle:
+	$(PYTHON) scripts/record_fractal_flanger_lfo_triangle_state.py apply
+
+verify-record-fractal-flanger-lfo-triangle:
+	$(PYTHON) scripts/record_fractal_flanger_lfo_triangle_state.py verify
+
 .PHONY: plan-record-fractal-flanger-lfo-quantize record-fractal-flanger-lfo-quantize verify-record-fractal-flanger-lfo-quantize
 plan-record-fractal-flanger-lfo-quantize:
 	$(PYTHON) scripts/record_fractal_flanger_lfo_quantize_state.py plan

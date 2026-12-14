@@ -122,6 +122,7 @@ void print_usage(const char* executable) {
                  " [--lfo1-rate-hz 0.05..8]"
                  " [--block-mix-percent 0..100]"
                  " [--flanger-lfo-quantize-steps 0|2..16]"
+                 " [--flanger-lfo-waveform sine|square|triangle]"
                  " [--manual-thru-zero-flanger-mode off|auto|manual]"
                  " [--manual-thru-zero-flanger-lfo1-sync on|off]"
                  " [--manual-thru-zero-flanger-lfo-waveform sine|triangle|square]"

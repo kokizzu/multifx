@@ -208,6 +208,169 @@ void test_square_lfo_is_opt_in_smoothed_and_stereo_aware() {
             "Square LFO must retain the configured stereo phase offset");
 }
 
+void test_triangle_lfo_is_opt_in_smoothed_quantized_stereo_aware_and_phase_continuous() {
+    using tabletfx::Flanger;
+    using tabletfx::FlangerLfoWaveform;
+    using tabletfx::FlangerParameters;
+
+    FlangerParameters parameters;
+    parameters.rate_hz = 4.0F;
+    parameters.base_delay_ms = 3.0F;
+    parameters.depth_ms = 1.2F;
+    parameters.feedback = 0.0F;
+    parameters.mix = 1.0F;
+    parameters.smoothing_ms = 0.0F;
+    const auto triangle = FlangerLfoWaveform::Triangle;
+
+    constexpr std::size_t frames = 48000U;
+    constexpr std::uint16_t channels = 2U;
+    std::vector<float> source(frames * channels);
+    for (std::size_t frame = 0U; frame < frames; ++frame) {
+        const float phase = static_cast<float>(frame) *
+            2.0F * 3.14159265358979323846F * 110.0F / 48000.0F;
+        const float sample = 0.24F * std::sin(phase) +
+                             0.08F * std::sin(phase * 2.0F);
+        source[frame * channels] = sample;
+        source[frame * channels + 1U] = sample;
+    }
+
+    const auto render = [&](FlangerLfoWaveform waveform,
+                            float high_cut_hz,
+                            std::uint8_t quantize_steps,
+                            float right_phase_degrees = 180.0F) {
+        auto selected = parameters;
+        selected.lfo_waveform = waveform;
+        selected.lfo_high_cut_hz = high_cut_hz;
+        selected.lfo_quantize_steps = quantize_steps;
+        selected.right_channel_phase_degrees = right_phase_degrees;
+        Flanger flanger(48000.0F, channels, selected);
+        auto output = source;
+        const std::size_t allocations_before =
+            allocation_count.load(std::memory_order_relaxed);
+        flanger.process(output, channels);
+        const auto process_allocations =
+            allocation_count.load(std::memory_order_relaxed) - allocations_before;
+        require(process_allocations == 0U,
+                "Triangle LFO processing allocated " +
+                    std::to_string(process_allocations) + " times");
+        require(std::all_of(output.begin(), output.end(),
+                            [](float sample) { return std::isfinite(sample); }),
+                "Triangle LFO output must remain finite");
+        return output;
+    };
+    const auto rms_difference = [](const std::vector<float>& left,
+                                   const std::vector<float>& right) {
+        double squared = 0.0;
+        for (std::size_t sample = 0U; sample < left.size(); ++sample) {
+            const double difference = static_cast<double>(left[sample]) -
+                                      static_cast<double>(right[sample]);
+            squared += difference * difference;
+        }
+        return std::sqrt(squared / static_cast<double>(left.size()));
+    };
+
+    const auto sine = render(FlangerLfoWaveform::Sine, 50.0F, 0U);
+    const auto triangle_unfiltered = render(triangle, 50.0F, 0U);
+    const auto triangle_damped = render(triangle, 2.0F, 0U);
+    require(rms_difference(sine, triangle_unfiltered) > 1.0e-4,
+            "opt-in Triangle LFO must differ from the default Sine on guitar-like audio");
+    require(rms_difference(triangle_unfiltered, triangle_damped) > 1.0e-5,
+            "lower LFO High Cut must smooth the Triangle LFO");
+
+    const auto triangle_two_steps = render(triangle, 50.0F, 2U);
+    const auto triangle_eight_steps = render(triangle, 50.0F, 8U);
+    const auto triangle_sixteen_steps = render(triangle, 50.0F, 16U);
+    require(rms_difference(triangle_unfiltered, triangle_two_steps) > 1.0e-5 &&
+                rms_difference(triangle_two_steps, triangle_eight_steps) > 1.0e-5 &&
+                rms_difference(triangle_eight_steps, triangle_sixteen_steps) > 1.0e-5,
+            "Triangle phase-bin choices must produce distinct audio");
+
+    const auto triangle_mono_phase = render(triangle, 2.0F, 0U, 0.0F);
+    const auto triangle_stereo_phase = render(triangle, 2.0F, 0U, 180.0F);
+    require(rms_difference(triangle_mono_phase, triangle_stereo_phase) > 1.0e-5,
+            "Triangle LFO must retain the configured stereo phase offset");
+
+    auto switched_parameters = parameters;
+    Flanger switched(48000.0F, channels, switched_parameters);
+    auto direct_triangle_parameters = parameters;
+    direct_triangle_parameters.lfo_waveform = triangle;
+    Flanger direct_triangle(48000.0F, channels, direct_triangle_parameters);
+    constexpr std::size_t prefix_frames = 1024U;
+    std::vector<float> silence(prefix_frames * channels, 0.0F);
+    switched.process(silence, channels);
+    direct_triangle.process(silence, channels);
+    switched_parameters.lfo_waveform = triangle;
+    switched.set_parameters(switched_parameters);
+
+    constexpr std::size_t tail_frames = 4096U;
+    std::vector<float> switched_tail(tail_frames * channels);
+    for (std::size_t frame = 0U; frame < tail_frames; ++frame) {
+        const float phase = static_cast<float>(prefix_frames + frame) *
+            2.0F * 3.14159265358979323846F * 110.0F / 48000.0F;
+        const float sample = 0.24F * std::sin(phase) +
+                             0.08F * std::sin(phase * 2.0F);
+        switched_tail[frame * channels] = sample;
+        switched_tail[frame * channels + 1U] = sample;
+    }
+    auto direct_tail = switched_tail;
+    const auto phase_test_input = switched_tail;
+    switched.process(switched_tail, channels);
+    direct_triangle.process(direct_tail, channels);
+    require(rms_difference(switched_tail, direct_tail) < 1.0e-4,
+            "switching from Sine to Triangle must preserve LFO phase");
+
+    auto square_parameters = parameters;
+    square_parameters.lfo_waveform = FlangerLfoWaveform::Square;
+    Flanger direct_sine(48000.0F, channels, parameters);
+    Flanger direct_square(48000.0F, channels, square_parameters);
+    auto phase_prefix_sine = silence;
+    auto phase_prefix_square = silence;
+    direct_sine.process(phase_prefix_sine, channels);
+    direct_square.process(phase_prefix_square, channels);
+    auto phase_block_sine = phase_test_input;
+    auto phase_block_square = phase_test_input;
+    direct_sine.process(phase_block_sine, channels);
+    direct_square.process(phase_block_square, channels);
+
+    constexpr std::size_t transition_frames = 2048U;
+    std::vector<float> transition_input(transition_frames * channels);
+    for (std::size_t frame = 0U; frame < transition_frames; ++frame) {
+        const float phase = static_cast<float>(prefix_frames + tail_frames + frame) *
+            2.0F * 3.14159265358979323846F * 110.0F / 48000.0F;
+        const float sample = 0.24F * std::sin(phase) +
+                             0.08F * std::sin(phase * 2.0F);
+        transition_input[frame * channels] = sample;
+        transition_input[frame * channels + 1U] = sample;
+    }
+    switched_parameters.lfo_waveform = FlangerLfoWaveform::Sine;
+    switched.set_parameters(switched_parameters);
+    auto switched_sine = transition_input;
+    auto expected_sine = transition_input;
+    switched.process(switched_sine, channels);
+    direct_sine.process(expected_sine, channels);
+    auto square_phase_block = transition_input;
+    direct_square.process(square_phase_block, channels);
+    require(rms_difference(switched_sine, expected_sine) < 1.0e-4,
+            "switching from Triangle to Sine must preserve LFO phase");
+
+    switched_parameters.lfo_waveform = FlangerLfoWaveform::Square;
+    switched.set_parameters(switched_parameters);
+    auto switched_square = transition_input;
+    auto expected_square = transition_input;
+    switched.process(switched_square, channels);
+    direct_square.process(expected_square, channels);
+    require(rms_difference(switched_square, expected_square) < 1.0e-4,
+            "switching from Triangle to Square must preserve LFO phase");
+
+    switched_parameters.lfo_waveform = triangle;
+    switched.set_parameters(switched_parameters);
+    switched.reset();
+    auto reset_tail = source;
+    switched.process(reset_tail, channels);
+    require(reset_tail == triangle_unfiltered,
+            "Triangle LFO reset must restore deterministic initial phase and audio");
+}
+
 void test_lfo_high_cut_defaults_unfiltered_and_smooths_the_sine_lfo() {
     tabletfx::FlangerParameters parameters;
     parameters.rate_hz = 4.0F;
@@ -971,6 +1134,7 @@ int main() {
         test_defaults_bounds_and_memory();
         test_lfo_high_cut_defaults_unfiltered_and_smooths_the_sine_lfo();
         test_square_lfo_is_opt_in_smoothed_and_stereo_aware();
+        test_triangle_lfo_is_opt_in_smoothed_quantized_stereo_aware_and_phase_continuous();
         test_lfo_quantize_is_off_by_default_and_phase_bins_change_audio();
         test_lfo_quantize_runtime_enable_keeps_current_phase();
         test_auto_depth_is_off_by_default_and_scales_with_rate();
