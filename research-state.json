@@ -4,41 +4,41 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "ee6391ea4e0105b2f9982f8bd92cf0010533231a",
+  "previous_checkpoint_commit": "d2fe99fa1b7b219e0872e50865b358eff8fcc6fc",
   "latest_audit": {
-    "name": "Fractal FM9-family Chromatic Pitch Block Level — Pitch ID 112",
+    "name": "Fractal FM9-family Chromatic Pitch Global Mix — Pitch ID 112",
     "date": "2026-12-14",
-    "device": "Fractal FM9-family Pitch block; the November 2026 Blocks Guide names FM9, but the FM9 Downloads page describes the linked guide as Axe-Fx III/FM3 material and lists v12.0 only for Original/Turbo. Exact Mark II Turbo applicability and installed firmware are unknown.",
-    "feature": "Add a project-authored overall output Level to existing Pitch ID 112, preserving picker membership and prior neutral 0 dB behavior.",
+    "device": "Fractal FM9-family Pitch block. The November 2026 Blocks Guide cover names FM9, while the live FM9 Downloads page describes the linked guide as Axe-Fx III/FM3 material and lists firmware v12.0 for Original/Turbo. Exact Mark II Turbo applicability and installed firmware are unknown.",
+    "feature": "Add an opt-in, project-authored effect-local Global Mix offset to existing Chromatic Pitch ID 112 without changing picker membership.",
     "category": "Pitch",
     "picker_index": 112,
     "display_number": 113,
-    "documented_controls": "The November 2026 Blocks Guide's Common Mix/Level Parameters section (printed p. 4 / PDF p. 5) defines Level as the block's overall output level. The Pitch Mix page (printed p. 86 / PDF p. 87) lists Level. No Pitch-specific numeric range or default is published. The guide cover names FM9, while the live FM9 Downloads page (checked 2026-12-14) describes the linked guide as Axe-Fx III/FM3 material and lists firmware v12.0 for FM9 Original/Turbo without naming Mark II Turbo separately.",
-    "project_controls": "Project-authored Block Level is −24…+12 dB, neutral 0 dB default, applied after the wet/dry sum and Balance to mono and stereo output. Changes use a 5 ms linear gain ramp. Unity skips the multiply; active processing adds one multiply per mono sample or two per stereo frame. It adds no buffer, fixed latency, delay storage, or process-time allocation. Browser/WASM appends the control at parameter index 52 and preserves earlier payload lengths. These values and the ramp are project choices, not Fractal settings.",
+    "documented_controls": "The November 2026 Blocks Guide Common Mix/Level page (printed p. 4 / PDF p. 5) defines Global Mix as a switch applying a ±50% offset from the shared Effects Mix parameter in SETUP: Global. Pitch is listed among the supported blocks; the Pitch Mix page is printed p. 86 / PDF p. 87. The Pitch-specific combination equation is not stated. The live FM9 Downloads page, checked 2026-12-14, describes the linked guide as Axe-Fx III/FM3 material and lists v12.0 for FM9 Original/Turbo without naming Mark II Turbo separately.",
+    "project_controls": "Project-authored switch defaults Off; offset range is −50…+50 percentage points with default 0. When enabled, the project adds offset/100 to the stored base Mix and clamps the effective result to [0, 1]. Base Mix is unchanged. The setting is effect-local, not the shared Effects Mix control, a cross-preset assignment, or general preset persistence. Browser/WASM indices 53/54 carry enable and offset while shorter legacy payloads remain accepted. This is not Fractal settings, DSP, or sound parity.",
     "verification": {
-      "native": "make -s test-fractal-chromatic-pitch passes (1/1 CTest), covering 0 dB default, finite fallback, −24/+12 dB clamps, exact neutral identity, mono/stereo gain, 5 ms ramp, real-time parameter updates, memory, and no process allocations.",
-      "browser_wasm": "make -s web-smoke-fractal-chromatic-pitch passes HeadlessChrome 151 at 48 kHz on the existing local prerecorded Guitar-TECHS stereo DI through normal Play/capture (16 captures). The WASM payload carries −6 dB; measured output gain is 0.501187205 versus expected 0.501187234 (absolute error 2.82e-8), with 2,759,784 B prepared effect state. Whole-Pitch browser mean callback-budget shares in that run are 58.53%/59.90%/80.97% for Eco/Balanced/High Quality and peaks 150%/187.5%/300%; these short host readings include scheduling noise and do not isolate Block Level cost.",
-      "windows": "make -s test-windows-fractal-chromatic-pitch-balance passes the focused Windows option-parser and WASAPI processor test (1/1), including bounds and −6 dB stereo gain with zero callback allocations.",
-      "mingw": "make -s windows-cross-build passes for the live Windows host; all 117 MinGW targets had been compiled for this feature, and the publication recheck reported no work. This is cross-compilation, not physical Windows playback.",
-      "resources": "Three paired AMD Ryzen 9 5950X GCC Release runs use four-voice Balanced Pitch at 48 kHz stereo/128 frames, a 2.666667 ms callback budget, 2,000 warm-ups and 20,000 measured callbacks/profile. Whole-effect unity/−6 dB p95 shares are 30.04/29.96%, 27.90/28.09%, and 27.94/27.86%; absolute p95 differences are −0.08/+0.19/−0.08 points, while p95 of paired callback deltas is +2.59/+1.35/+1.09 points. Deadline misses are 17/9, 0/0, and 0/0 per 20,000. Whole-effect p95 ranges overlap; timing noise prevents an isolated incremental CPU or deadline-safe claim. State is 2,777,784 B native and 2,759,784 B active WASM (+24/+16 B over Balance); no added fixed latency or processing allocations. Existing Balanced wet latency is 5.333 ms at 48 kHz; dry remains immediate. These are host callback shares, not Fractal DSP-meter percentages or device guarantees.",
-      "documentation": "brand/FRACTAL.md, FLAGSHIP_EFFECT_COMPARISON.md, EFFECTS_MATRIX.md, LATENCY_AND_QUALITY.md, and IMPLEMENTATION_CHECKLIST.md record the source qualification, project control, CPU/memory/latency, browser observations, and manual checks. make -s test-docs verifies 328 source requirements / 353 tracked rows; research verification passed at 249 completed / 19 queued before the record and 250 completed / 19 queued after applying it."
+      "native": "make -s test-fractal-chromatic-pitch passes; tests cover Off/0 defaults, ±50 bounds, nonfinite fallback, base-Mix preservation, effective output, clamping, realtime parameter updates, fixed memory, and zero processing allocations. The same target also verifies initial Block Level is applied when the effect is constructed.",
+      "browser_wasm": "make -s web-test-fractal-chromatic-pitch passes HeadlessChrome 151 with the existing local prerecorded Guitar-TECHS stereo DI at 48 kHz through normal Play/capture. UI bounds/default and payload mapping for base Mix 35%, enabled, and +20 points pass; output is finite and nonzero with RMS 0.016339376766096037. Active WASM effect state is 2,759,792 B. The test does not claim repeat-capture equivalence because pitch-shifter captures vary between runs.",
+      "windows": "make -s test-windows-fractal-chromatic-pitch-global-mix passes 2/2 focused parser and WASAPI route CTests. Base 35% plus 20 points matches direct Mix 55%, remains finite, and makes zero callback allocations. make -s test-windows-fractal-chromatic-pitch-balance also passes the existing Balance/Block Level path after its target was corrected to rebuild the test executable.",
+      "mingw": "make -s windows-cross-build compiles all 117 MinGW targets, including the Windows host, benchmark, and WASAPI processor test. Cross-compilation does not verify physical Windows endpoint playback.",
+      "resources": "Three paired AMD Ryzen 9 5950X Release runs used four-voice Balanced Pitch at 48 kHz stereo/128 frames (2.666667 ms budget), 2,000 warmups, and 20,000 measured callbacks/setting. Whole-effect Off/On p50/p95/p99/p99.9/max shares were 25.88/37.31/64.88/136.12/150.64% and 25.88/37.05/63.19/130.95/159.23% (run 1); 25.35/36.11/57.49/125.44/157.76% and 25.39/36.15/59.59/124.35/141.94% (run 2); 25.39/36.26/74.40/132.56/158.66% and 25.43/36.23/78.60/132.71/159.90% (run 3). Paired p95 deltas were +6.22/+5.93/+6.15 points; wall misses were 135/125, 90/94, and 141/154 per 20,000. Host load averages were 24.87/20.07/13.31 over 1/5/15 minutes. Timing does not establish a stable incremental cost or deadline safety. Native state is 2,777,792 B and active WASM state 2,759,792 B (+8 B from Block Level); no additional fixed latency, buffer, or process allocation. Existing Balanced wet latency remains 5.333 ms; dry remains immediate. These callback shares are not Fractal DSP-meter percentages or device guarantees.",
+      "documentation": "brand/FRACTAL.md, FLAGSHIP_EFFECT_COMPARISON.md, EFFECTS_MATRIX.md, LATENCY_AND_QUALITY.md, and IMPLEMENTATION_CHECKLIST.md record the source qualification, local mapping, payload indices, performance, and remaining manual checks. make -s test-docs, make -s research-verify, jq empty research-state.json, and git diff --check pass after ledger publication. The full make -s test passes 193/193 CTests."
     },
     "remaining": [
-      "Human listening, physical FM9 comparison, and physical Windows endpoint playback remain manual.",
-      "Exact FM9 Mark II Turbo applicability and installed firmware remain unknown.",
-      "Sustained Android/Linux/Windows target-device timing remains manual; desktop callback shares do not establish hardware DSP use or real-time guarantees.",
-      "Pitch Mix Bypass Mode and Global Mix remain separate source-backed controls; general preset save/load persistence is not implemented."
+      "The Pitch-specific Global Mix combination equation remains unpublished; the project mapping is additive percentage points and does not recreate shared global assignment or preset persistence.",
+      "Exact FM9 Mark II Turbo guide/firmware applicability and installed firmware remain unknown.",
+      "Human listening, physical FM9/Windows playback, and sustained Android/Linux/Windows target-device measurements remain manual.",
+      "Pitch Mix Bypass Mode choices are the next source-audit item."
     ],
     "official_sources": [
       {
         "title": "Fractal Audio Systems Blocks Guide",
         "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
-        "revision": "November 2026; cover names FM9. Common Level definition is printed p. 4 / PDF p. 5; Pitch Mix lists Level at printed p. 86 / PDF p. 87; checked 2026-12-14."
+        "revision": "November 2026; cover names FM9. Common Mix/Level and Global Mix definition printed p. 4 / PDF p. 5; Pitch Mix page printed p. 86 / PDF p. 87; checked 2026-12-14."
       },
       {
         "title": "Fractal FM9 Downloads and firmware compatibility",
         "url": "https://www.fractalaudio.com/fm9-downloads/",
-        "revision": "Checked 2026-12-14; the page describes the linked Blocks Guide as Axe-Fx III/FM3 material and firmware v12.0 as compatible with FM9 Original/Turbo, without a separate Mark II Turbo entry."
+        "revision": "Checked 2026-12-14; page describes the linked Blocks Guide as Axe-Fx III/FM3 material and firmware v12.0 as compatible with FM9 Original/Turbo, without a separate Mark II Turbo listing."
       }
     ],
     "source_urls": [
@@ -46,15 +46,15 @@
       "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=87",
       "https://www.fractalaudio.com/fm9-downloads/"
     ],
-    "qualification": "The guide documents the Level role and its presence on Pitch Mix but does not publish a Pitch-specific range/default or a feature-introduction firmware. The −24…+12 dB range, 0 dB default, 5 ms ramp, placement, multiply count, and resource measurements describe TabletFX only. Do not infer Mark II Turbo applicability, Fractal settings, DSP percentage, or sound parity.",
-    "implementation_commit": "ee6391ea4e0105b2f9982f8bd92cf0010533231a",
-    "status": "Implementation/docs commit ee6391ea4e0105b2f9982f8bd92cf0010533231a is published and verified on origin/main. Native, local-guitar browser/WASM Play, focused Windows processor/parser, MinGW, docs, research, and performance checks pass; the listed manual, firmware, and exact-model qualifications remain."
+    "qualification": "Fractal documents the Global Mix role, shared setting, approximate ±50% offset range, and inclusion on Pitch, but not Pitch's combination equation. The additive percentage-point mapping and local switch are project choices. Do not infer exact Mark II Turbo applicability, installed firmware, Fractal DSP use, or hardware behavior from this implementation.",
+    "implementation_commit": "d2fe99fa1b7b219e0872e50865b358eff8fcc6fc",
+    "status": "Implementation/docs commit d2fe99fa1b7b219e0872e50865b358eff8fcc6fc is published and verified on origin/main. Native, local-guitar browser/WASM Play, focused Windows parser/processor, MinGW, full native tests, docs, and research checks pass; source, model, firmware, and manual qualifications remain."
   },
   "continuation_cursor": {
     "task": "Flagship effects implementation and capability audit",
     "next_device": "Fractal FM9 family — Pitch Mix controls",
-    "next_feature": "Continue the source-backed Fractal Pitch Mix audit after Block Level: check the Pitch-specific Bypass Mode options and Global Mix scope/law in official documents, then implement an eligible documented control on existing Pitch ID 112. Preserve picker membership, exact Mark II Turbo/firmware uncertainty, the independent 19-item research queue, and all other cursors.",
-    "qualification": "Fractal FM9-family Chromatic Pitch Block Level — Pitch ID 112 implementation/docs commit ee6391ea4e0105b2f9982f8bd92cf0010533231a is published and recorded. Continue by checking exact-model Pitch Mix Bypass Mode and Global Mix documentation; preserve the Mark II Turbo/firmware uncertainty, all manual hardware checks, picker membership, and the independent 19-item research, expression-volume, footswitch-display, capability-audit, and XR1 cursors."
+    "next_feature": "Continue the Fractal Pitch Mix audit after Global Mix: verify which Bypass Mode choices the exact Pitch block documents and whether their behavior is specified; implement only source-supported choices on existing Pitch ID 112. If Pitch-specific choices remain unpublished, retain the gap and move to another eligible source-backed flagship feature. Preserve picker membership, exact Mark II Turbo/firmware uncertainty, the independent 19-item research queue, and all other cursors.",
+    "qualification": "Fractal FM9-family Chromatic Pitch Global Mix — Pitch ID 112 implementation/docs commit d2fe99fa1b7b219e0872e50865b358eff8fcc6fc is published and recorded. Continue with exact Pitch Mix Bypass Mode choices; preserve the Mark II Turbo/firmware uncertainty, manual hardware checks, picker membership, and the independent 19-item research, expression-volume, footswitch-display, capability-audit, and XR1 cursors."
   },
   "completed_checkpoints": [
     {
@@ -9076,21 +9076,68 @@
       "qualification": "The guide documents the Level role and its presence on Pitch Mix but does not publish a Pitch-specific range/default or a feature-introduction firmware. The −24…+12 dB range, 0 dB default, 5 ms ramp, placement, multiply count, and resource measurements describe TabletFX only. Do not infer Mark II Turbo applicability, Fractal settings, DSP percentage, or sound parity.",
       "implementation_commit": "ee6391ea4e0105b2f9982f8bd92cf0010533231a",
       "status": "Implementation/docs commit ee6391ea4e0105b2f9982f8bd92cf0010533231a is published and verified on origin/main. Native, local-guitar browser/WASM Play, focused Windows processor/parser, MinGW, docs, research, and performance checks pass; the listed manual, firmware, and exact-model qualifications remain."
+    },
+    {
+      "name": "Fractal FM9-family Chromatic Pitch Global Mix — Pitch ID 112",
+      "date": "2026-12-14",
+      "device": "Fractal FM9-family Pitch block. The November 2026 Blocks Guide cover names FM9, while the live FM9 Downloads page describes the linked guide as Axe-Fx III/FM3 material and lists firmware v12.0 for Original/Turbo. Exact Mark II Turbo applicability and installed firmware are unknown.",
+      "feature": "Add an opt-in, project-authored effect-local Global Mix offset to existing Chromatic Pitch ID 112 without changing picker membership.",
+      "category": "Pitch",
+      "picker_index": 112,
+      "display_number": 113,
+      "documented_controls": "The November 2026 Blocks Guide Common Mix/Level page (printed p. 4 / PDF p. 5) defines Global Mix as a switch applying a ±50% offset from the shared Effects Mix parameter in SETUP: Global. Pitch is listed among the supported blocks; the Pitch Mix page is printed p. 86 / PDF p. 87. The Pitch-specific combination equation is not stated. The live FM9 Downloads page, checked 2026-12-14, describes the linked guide as Axe-Fx III/FM3 material and lists v12.0 for FM9 Original/Turbo without naming Mark II Turbo separately.",
+      "project_controls": "Project-authored switch defaults Off; offset range is −50…+50 percentage points with default 0. When enabled, the project adds offset/100 to the stored base Mix and clamps the effective result to [0, 1]. Base Mix is unchanged. The setting is effect-local, not the shared Effects Mix control, a cross-preset assignment, or general preset persistence. Browser/WASM indices 53/54 carry enable and offset while shorter legacy payloads remain accepted. This is not Fractal settings, DSP, or sound parity.",
+      "verification": {
+        "native": "make -s test-fractal-chromatic-pitch passes; tests cover Off/0 defaults, ±50 bounds, nonfinite fallback, base-Mix preservation, effective output, clamping, realtime parameter updates, fixed memory, and zero processing allocations. The same target also verifies initial Block Level is applied when the effect is constructed.",
+        "browser_wasm": "make -s web-test-fractal-chromatic-pitch passes HeadlessChrome 151 with the existing local prerecorded Guitar-TECHS stereo DI at 48 kHz through normal Play/capture. UI bounds/default and payload mapping for base Mix 35%, enabled, and +20 points pass; output is finite and nonzero with RMS 0.016339376766096037. Active WASM effect state is 2,759,792 B. The test does not claim repeat-capture equivalence because pitch-shifter captures vary between runs.",
+        "windows": "make -s test-windows-fractal-chromatic-pitch-global-mix passes 2/2 focused parser and WASAPI route CTests. Base 35% plus 20 points matches direct Mix 55%, remains finite, and makes zero callback allocations. make -s test-windows-fractal-chromatic-pitch-balance also passes the existing Balance/Block Level path after its target was corrected to rebuild the test executable.",
+        "mingw": "make -s windows-cross-build compiles all 117 MinGW targets, including the Windows host, benchmark, and WASAPI processor test. Cross-compilation does not verify physical Windows endpoint playback.",
+        "resources": "Three paired AMD Ryzen 9 5950X Release runs used four-voice Balanced Pitch at 48 kHz stereo/128 frames (2.666667 ms budget), 2,000 warmups, and 20,000 measured callbacks/setting. Whole-effect Off/On p50/p95/p99/p99.9/max shares were 25.88/37.31/64.88/136.12/150.64% and 25.88/37.05/63.19/130.95/159.23% (run 1); 25.35/36.11/57.49/125.44/157.76% and 25.39/36.15/59.59/124.35/141.94% (run 2); 25.39/36.26/74.40/132.56/158.66% and 25.43/36.23/78.60/132.71/159.90% (run 3). Paired p95 deltas were +6.22/+5.93/+6.15 points; wall misses were 135/125, 90/94, and 141/154 per 20,000. Host load averages were 24.87/20.07/13.31 over 1/5/15 minutes. Timing does not establish a stable incremental cost or deadline safety. Native state is 2,777,792 B and active WASM state 2,759,792 B (+8 B from Block Level); no additional fixed latency, buffer, or process allocation. Existing Balanced wet latency remains 5.333 ms; dry remains immediate. These callback shares are not Fractal DSP-meter percentages or device guarantees.",
+        "documentation": "brand/FRACTAL.md, FLAGSHIP_EFFECT_COMPARISON.md, EFFECTS_MATRIX.md, LATENCY_AND_QUALITY.md, and IMPLEMENTATION_CHECKLIST.md record the source qualification, local mapping, payload indices, performance, and remaining manual checks. make -s test-docs, make -s research-verify, jq empty research-state.json, and git diff --check pass after ledger publication. The full make -s test passes 193/193 CTests."
+      },
+      "remaining": [
+        "The Pitch-specific Global Mix combination equation remains unpublished; the project mapping is additive percentage points and does not recreate shared global assignment or preset persistence.",
+        "Exact FM9 Mark II Turbo guide/firmware applicability and installed firmware remain unknown.",
+        "Human listening, physical FM9/Windows playback, and sustained Android/Linux/Windows target-device measurements remain manual.",
+        "Pitch Mix Bypass Mode choices are the next source-audit item."
+      ],
+      "official_sources": [
+        {
+          "title": "Fractal Audio Systems Blocks Guide",
+          "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
+          "revision": "November 2026; cover names FM9. Common Mix/Level and Global Mix definition printed p. 4 / PDF p. 5; Pitch Mix page printed p. 86 / PDF p. 87; checked 2026-12-14."
+        },
+        {
+          "title": "Fractal FM9 Downloads and firmware compatibility",
+          "url": "https://www.fractalaudio.com/fm9-downloads/",
+          "revision": "Checked 2026-12-14; page describes the linked Blocks Guide as Axe-Fx III/FM3 material and firmware v12.0 as compatible with FM9 Original/Turbo, without a separate Mark II Turbo listing."
+        }
+      ],
+      "source_urls": [
+        "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=5",
+        "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=87",
+        "https://www.fractalaudio.com/fm9-downloads/"
+      ],
+      "qualification": "Fractal documents the Global Mix role, shared setting, approximate ±50% offset range, and inclusion on Pitch, but not Pitch's combination equation. The additive percentage-point mapping and local switch are project choices. Do not infer exact Mark II Turbo applicability, installed firmware, Fractal DSP use, or hardware behavior from this implementation.",
+      "implementation_commit": "d2fe99fa1b7b219e0872e50865b358eff8fcc6fc",
+      "status": "Implementation/docs commit d2fe99fa1b7b219e0872e50865b358eff8fcc6fc is published and verified on origin/main. Native, local-guitar browser/WASM Play, focused Windows parser/processor, MinGW, full native tests, docs, and research checks pass; source, model, firmware, and manual qualifications remain."
     }
   ],
   "previous_checkpoint": {
-    "name": "HeadRush Prime Rig Width — project-authored global output control",
-    "date": "2026-12-14",
-    "category": "Global output",
-    "status": "Implementation/docs commit 885446c03010c729eedfad7c44b16e018d0d3f83 is published and verified on origin/main at zero ahead/behind. Native, local-DI browser/WASM, portable Windows, MinGW, docs, and performance checks pass; the dual-mono fixture, exact v5.2 behavior, firmware, physical routing/listening, and sustained device timing remain open."
-  },
-  "current_checkpoint": {
     "name": "Fractal FM9-family Chromatic Pitch Block Level — Pitch ID 112",
     "date": "2026-12-14",
     "category": "Pitch",
     "picker_index": 112,
     "display_number": 113,
     "status": "Implementation/docs commit ee6391ea4e0105b2f9982f8bd92cf0010533231a is published and verified on origin/main. Native, local-guitar browser/WASM Play, focused Windows processor/parser, MinGW, docs, research, and performance checks pass; the listed manual, firmware, and exact-model qualifications remain."
+  },
+  "current_checkpoint": {
+    "name": "Fractal FM9-family Chromatic Pitch Global Mix — Pitch ID 112",
+    "date": "2026-12-14",
+    "category": "Pitch",
+    "picker_index": 112,
+    "display_number": 113,
+    "status": "Implementation/docs commit d2fe99fa1b7b219e0872e50865b358eff8fcc6fc is published and verified on origin/main. Native, local-guitar browser/WASM Play, focused Windows parser/processor, MinGW, full native tests, docs, and research checks pass; source, model, firmware, and manual qualifications remain."
   },
   "next_research": [
     {
@@ -14265,6 +14312,51 @@
       "qualification": "The guide documents the Level role and its presence on Pitch Mix but does not publish a Pitch-specific range/default or a feature-introduction firmware. The −24…+12 dB range, 0 dB default, 5 ms ramp, placement, multiply count, and resource measurements describe TabletFX only. Do not infer Mark II Turbo applicability, Fractal settings, DSP percentage, or sound parity.",
       "implementation_commit": "ee6391ea4e0105b2f9982f8bd92cf0010533231a",
       "status": "Implementation/docs commit ee6391ea4e0105b2f9982f8bd92cf0010533231a is published and verified on origin/main. Native, local-guitar browser/WASM Play, focused Windows processor/parser, MinGW, docs, research, and performance checks pass; the listed manual, firmware, and exact-model qualifications remain."
+    },
+    {
+      "name": "Fractal FM9-family Chromatic Pitch Global Mix — Pitch ID 112",
+      "date": "2026-12-14",
+      "device": "Fractal FM9-family Pitch block. The November 2026 Blocks Guide cover names FM9, while the live FM9 Downloads page describes the linked guide as Axe-Fx III/FM3 material and lists firmware v12.0 for Original/Turbo. Exact Mark II Turbo applicability and installed firmware are unknown.",
+      "feature": "Add an opt-in, project-authored effect-local Global Mix offset to existing Chromatic Pitch ID 112 without changing picker membership.",
+      "category": "Pitch",
+      "picker_index": 112,
+      "display_number": 113,
+      "documented_controls": "The November 2026 Blocks Guide Common Mix/Level page (printed p. 4 / PDF p. 5) defines Global Mix as a switch applying a ±50% offset from the shared Effects Mix parameter in SETUP: Global. Pitch is listed among the supported blocks; the Pitch Mix page is printed p. 86 / PDF p. 87. The Pitch-specific combination equation is not stated. The live FM9 Downloads page, checked 2026-12-14, describes the linked guide as Axe-Fx III/FM3 material and lists v12.0 for FM9 Original/Turbo without naming Mark II Turbo separately.",
+      "project_controls": "Project-authored switch defaults Off; offset range is −50…+50 percentage points with default 0. When enabled, the project adds offset/100 to the stored base Mix and clamps the effective result to [0, 1]. Base Mix is unchanged. The setting is effect-local, not the shared Effects Mix control, a cross-preset assignment, or general preset persistence. Browser/WASM indices 53/54 carry enable and offset while shorter legacy payloads remain accepted. This is not Fractal settings, DSP, or sound parity.",
+      "verification": {
+        "native": "make -s test-fractal-chromatic-pitch passes; tests cover Off/0 defaults, ±50 bounds, nonfinite fallback, base-Mix preservation, effective output, clamping, realtime parameter updates, fixed memory, and zero processing allocations. The same target also verifies initial Block Level is applied when the effect is constructed.",
+        "browser_wasm": "make -s web-test-fractal-chromatic-pitch passes HeadlessChrome 151 with the existing local prerecorded Guitar-TECHS stereo DI at 48 kHz through normal Play/capture. UI bounds/default and payload mapping for base Mix 35%, enabled, and +20 points pass; output is finite and nonzero with RMS 0.016339376766096037. Active WASM effect state is 2,759,792 B. The test does not claim repeat-capture equivalence because pitch-shifter captures vary between runs.",
+        "windows": "make -s test-windows-fractal-chromatic-pitch-global-mix passes 2/2 focused parser and WASAPI route CTests. Base 35% plus 20 points matches direct Mix 55%, remains finite, and makes zero callback allocations. make -s test-windows-fractal-chromatic-pitch-balance also passes the existing Balance/Block Level path after its target was corrected to rebuild the test executable.",
+        "mingw": "make -s windows-cross-build compiles all 117 MinGW targets, including the Windows host, benchmark, and WASAPI processor test. Cross-compilation does not verify physical Windows endpoint playback.",
+        "resources": "Three paired AMD Ryzen 9 5950X Release runs used four-voice Balanced Pitch at 48 kHz stereo/128 frames (2.666667 ms budget), 2,000 warmups, and 20,000 measured callbacks/setting. Whole-effect Off/On p50/p95/p99/p99.9/max shares were 25.88/37.31/64.88/136.12/150.64% and 25.88/37.05/63.19/130.95/159.23% (run 1); 25.35/36.11/57.49/125.44/157.76% and 25.39/36.15/59.59/124.35/141.94% (run 2); 25.39/36.26/74.40/132.56/158.66% and 25.43/36.23/78.60/132.71/159.90% (run 3). Paired p95 deltas were +6.22/+5.93/+6.15 points; wall misses were 135/125, 90/94, and 141/154 per 20,000. Host load averages were 24.87/20.07/13.31 over 1/5/15 minutes. Timing does not establish a stable incremental cost or deadline safety. Native state is 2,777,792 B and active WASM state 2,759,792 B (+8 B from Block Level); no additional fixed latency, buffer, or process allocation. Existing Balanced wet latency remains 5.333 ms; dry remains immediate. These callback shares are not Fractal DSP-meter percentages or device guarantees.",
+        "documentation": "brand/FRACTAL.md, FLAGSHIP_EFFECT_COMPARISON.md, EFFECTS_MATRIX.md, LATENCY_AND_QUALITY.md, and IMPLEMENTATION_CHECKLIST.md record the source qualification, local mapping, payload indices, performance, and remaining manual checks. make -s test-docs, make -s research-verify, jq empty research-state.json, and git diff --check pass after ledger publication. The full make -s test passes 193/193 CTests."
+      },
+      "remaining": [
+        "The Pitch-specific Global Mix combination equation remains unpublished; the project mapping is additive percentage points and does not recreate shared global assignment or preset persistence.",
+        "Exact FM9 Mark II Turbo guide/firmware applicability and installed firmware remain unknown.",
+        "Human listening, physical FM9/Windows playback, and sustained Android/Linux/Windows target-device measurements remain manual.",
+        "Pitch Mix Bypass Mode choices are the next source-audit item."
+      ],
+      "official_sources": [
+        {
+          "title": "Fractal Audio Systems Blocks Guide",
+          "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
+          "revision": "November 2026; cover names FM9. Common Mix/Level and Global Mix definition printed p. 4 / PDF p. 5; Pitch Mix page printed p. 86 / PDF p. 87; checked 2026-12-14."
+        },
+        {
+          "title": "Fractal FM9 Downloads and firmware compatibility",
+          "url": "https://www.fractalaudio.com/fm9-downloads/",
+          "revision": "Checked 2026-12-14; page describes the linked Blocks Guide as Axe-Fx III/FM3 material and firmware v12.0 as compatible with FM9 Original/Turbo, without a separate Mark II Turbo listing."
+        }
+      ],
+      "source_urls": [
+        "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=5",
+        "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=87",
+        "https://www.fractalaudio.com/fm9-downloads/"
+      ],
+      "qualification": "Fractal documents the Global Mix role, shared setting, approximate ±50% offset range, and inclusion on Pitch, but not Pitch's combination equation. The additive percentage-point mapping and local switch are project choices. Do not infer exact Mark II Turbo applicability, installed firmware, Fractal DSP use, or hardware behavior from this implementation.",
+      "implementation_commit": "d2fe99fa1b7b219e0872e50865b358eff8fcc6fc",
+      "status": "Implementation/docs commit d2fe99fa1b7b219e0872e50865b358eff8fcc6fc is published and verified on origin/main. Native, local-guitar browser/WASM Play, focused Windows parser/processor, MinGW, full native tests, docs, and research checks pass; source, model, firmware, and manual qualifications remain."
     }
   ],
   "constraints": [
