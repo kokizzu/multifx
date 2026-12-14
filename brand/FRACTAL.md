@@ -607,6 +607,26 @@ profile had zero processing allocations and deadline misses. Reported native
 state increased by 8 B to 1,030,408 B. No new buffer or fixed sample-path
 latency was added. Desktop timing is not target-device performance.
 
+**Windows WASAPI live-host route (2026-12-14):** Existing project Pitch ID 78
+can now be selected with `--effect fractal-three-voice-synth`. Startup options
+cover the project Guitar/Bass range, all three voices' waveform/tracking and
+numeric controls, output Level, Mix, Balance, Global Mix, and bypass state/mode;
+startup reports the chosen tracking mode, Mix, bypass state/mode, and effect
+memory. The route creates and configures the existing Synth before callback
+processing, retains its 96 kHz ceiling, and adds no picker row, DSP stage,
+effect-state bytes, fixed audio-path frames, or callback allocations. The
+focused 48 kHz stereo Guitar-TECHS DI test reports 1,030,632 B through the
+current effect-memory accessor. Four Linux Release runs of the whole active
+processor measured p50/p95/p99/p99.9/maximum ranges of
+11.4460–12.1998/15.6597–16.4551/17.6724–27.4511/21.7532–41.1971/43.7630–90.5113%
+of the 2.6667 ms callback budget. All had 0/20,000 deadline misses and zero
+callback allocations. The related deterministic F♯0 core benchmark reports
+14.7169% p95 and 17.3806% p99. These are desktop processor measurements, not an
+incremental route-cost comparison, Fractal DSP, or device guarantee. Focused
+CTest and the MinGW Windows host/test build pass; physical Windows endpoint
+playback remains unverified. The source/control and firmware applicability
+qualifications above remain unchanged.
+
 ### Dual / Quad Chromatic — Pitch
 
 The November 2026 Fractal Audio Blocks Guide, pp. 76–79, describes Dual

@@ -20,6 +20,7 @@
 #include "tabletfx/effects/fet_compressor.hpp"
 #include "tabletfx/effects/multiband_compressor.hpp"
 #include "tabletfx/effects/mono_guitar_synth.hpp"
+#include "tabletfx/effects/fractal_three_voice_synth.hpp"
 #include "tabletfx/effects/optical_compressor.hpp"
 #include "tabletfx/effects/pedal_compressor.hpp"
 #include "tabletfx/effects/prime_drum_machine.hpp"
@@ -117,6 +118,7 @@ enum class WasapiLiveEffectId : std::uint8_t {
     fast_hard_gate,
     convolution_reverb,
     stereo_filter,
+    fractal_three_voice_synth,
 };
 
 struct WasapiGuitarGraphicEQConfig {
@@ -385,6 +387,10 @@ public:
     // Configure project-authored Fractal Diatonic settings before runtime.
     [[nodiscard]] bool configure_fractal_diatonic_harmonizer(
         const effects::FractalDiatonicHarmonizerConfig& parameters) noexcept;
+    // Configure the project three-voice Synth before WASAPI startup.
+    [[nodiscard]] bool configure_fractal_three_voice_synth(
+        const effects::FractalThreeVoiceSynthConfig& parameters,
+        bool bypassed = false) noexcept;
     // Select a synchronized stereo capture pair for the project compressor:
     // channel 0 is the mono program signal and channel 1 is the detector.
     [[nodiscard]] bool configure_compressor_external_sidechain(
@@ -493,6 +499,8 @@ public:
     [[nodiscard]] std::size_t stereo_filter_memory_bytes() const noexcept;
     [[nodiscard]] std::size_t fractal_diatonic_harmonizer_memory_bytes()
         const noexcept;
+    [[nodiscard]] std::size_t fractal_three_voice_synth_memory_bytes()
+        const noexcept;
     // Latest compressor attenuation snapshot, excluding makeup/output gain.
     // The audio callback publishes it with a lock-free atomic store.
     [[nodiscard]] float compressor_gain_reduction_db() const noexcept {
@@ -525,6 +533,10 @@ private:
     AudioDrivenSynth audio_driven_synth_;
     std::unique_ptr<effects::MonoGuitarSynth> mono_guitar_synth_;
     effects::MonoGuitarSynthConfig mono_guitar_synth_config_{};
+    effects::FractalThreeVoiceSynthConfig fractal_three_voice_synth_config_{};
+    bool fractal_three_voice_synth_bypassed_ = false;
+    std::unique_ptr<effects::FractalThreeVoiceSynth>
+        fractal_three_voice_synth_;
     std::unique_ptr<GuitarGraphicEQ> guitar_graphic_eq_;
     WasapiGuitarGraphicEQConfig guitar_graphic_eq_config_{};
     std::unique_ptr<GreerLightspeed> greer_lightspeed_;

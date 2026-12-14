@@ -1,5 +1,28 @@
 # Latency, quality, and DSP-load protocol
 
+## Fractal FM9-family Three-Voice Synth Windows WASAPI route (2026-12-14)
+
+The Windows host now exposes the existing project Synth at Pitch ID 78 as
+`--effect fractal-three-voice-synth`, using the current project config and
+per-voice controls during startup. It adds no new DSP stage, effect state,
+callback allocation, or fixed sample-path latency. The route retains the
+existing 96 kHz maximum. Physical Windows endpoint playback has not been run.
+
+The focused Linux Release WASAPI processor test processed a local prerecorded
+48 kHz stereo Guitar-TECHS DI (48,000 frames), then cycled its 128-frame blocks
+through 3,000 warm-up and 20,000 measured callbacks. This configured run used
+Bass tracking and the parsed project CLI settings; the test also separately
+checks the unchanged Guitar/Sawtooth/50%-Mix default. Across four runs,
+active-route p50/p95/p99/p99.9/maximum ranges were
+11.4460–12.1998/15.6597–16.4551/17.6724–27.4511/21.7532–41.1971/43.7630–90.5113%
+of the 2.6667 ms callback budget. Every run had 0/20,000 wall-deadline misses,
+zero callback allocations, and 1,030,632 B reported effect state. A separate
+single-run deterministic F♯0 core benchmark measured p95/p99 at 14.7169/17.3806%
+with zero allocations and deadline misses. The three Synth runs show host timing
+spread; neither measurement establishes incremental WASAPI overhead,
+target-device performance, or Fractal DSP usage.
+Focused CTest and the MinGW Windows host/test cross-build pass.
+
 ## HeadRush Prime Vocal Harmony synchronized root-guide route (2026-12-12)
 
 The project-authored Diatonic Harmonizer at Pitch picker index 115 now accepts
@@ -622,7 +645,7 @@ Two Release benchmark runs on AMD Ryzen 9 5950X used 48 kHz stereo, 128-frame ca
 | Active five-band · 2 | 1,680 B | 0 samples | 0.202 / 0.180 / 0.325 / 0.468 / 2.015 / 61.176 | 0 / 50,000 |
 | Active five-band · 3 | 1,680 B | 0 samples | 0.116 / 0.109 / 0.137 / 0.208 / 0.411 / 19.995 | 0 / 50,000 |
 
-Across three runs, active p95 used 0.137–0.325% and p99.9 used 0.411–2.015% of the desktop deadline. All profiles had zero measured deadline misses across 150,000 callbacks each. Large isolated maxima (19.995–99.503%) are host scheduling outliers, remained below one deadline, and do not indicate steady processor cost.
+Across four runs, active p95 used 0.137–0.325% and p99.9 used 0.411–2.015% of the desktop deadline. All profiles had zero measured deadline misses across 150,000 callbacks each. Large isolated maxima (19.995–99.503%) are host scheduling outliers, remained below one deadline, and do not indicate steady processor cost.
 
 The Windows live-effect processor now prepares the same EQ before callback readiness and processes it after the selected effect, before the safety limiter. The console host accepts repeated `--output-eq-band` arguments and an optional `--output-eq-bypass` setting; it rejects out-of-range values before opening the stream. On the Linux test host, five `make test-windows-host` runs measured 64 batches of 128 callbacks at 48 kHz stereo/128 frames (2.6667 ms deadline), alternating active and bypassed processor runs after warm-up. The measured processor object is 2,512 B plus a 1,680 B heap-allocated EQ object; allocator metadata is excluded. Tests verify that processing adds no callback allocations. This is a synthetic processor-path benchmark, not a WASAPI device or Windows CPU measurement.
 

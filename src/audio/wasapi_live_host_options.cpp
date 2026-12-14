@@ -2,6 +2,7 @@
 
 #include "tabletfx/audio/lfo1_controller.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cerrno>
 #include <charconv>
@@ -309,6 +310,188 @@ bool parse_assignment(std::string_view text,
     return true;
 }
 
+bool parse_fractal_three_voice_synth_setting(
+    const std::string_view option,
+    const std::string_view value,
+    effects::FractalThreeVoiceSynthConfig& config,
+    bool& bypassed,
+    std::string& error) {
+    constexpr std::string_view prefix = "--fractal-three-voice-synth-";
+    const std::string_view setting = option.substr(prefix.size());
+    if (setting == "tracking-mode") {
+        if (value == "guitar") {
+            config.tracking_mode = effects::FractalSynthTrackingMode::Guitar;
+        } else if (value == "bass") {
+            config.tracking_mode = effects::FractalSynthTrackingMode::Bass;
+        } else {
+            error = "Fractal Synth tracking mode must be guitar or bass";
+            return false;
+        }
+        return true;
+    }
+    if (setting == "global-mix") {
+        if (!parse_boolean(value, config.global_mix_enabled)) {
+            error = "Fractal Synth Global Mix must be on or off";
+            return false;
+        }
+        return true;
+    }
+    if (setting == "bypassed") {
+        if (!parse_boolean(value, bypassed)) {
+            error = "Fractal Synth bypass must be on or off";
+            return false;
+        }
+        return true;
+    }
+    if (setting == "bypass-mode") {
+        if (value == "thru") {
+            config.bypass_mode = effects::FractalSynthBypassMode::Thru;
+        } else if (value == "mute") {
+            config.bypass_mode = effects::FractalSynthBypassMode::Mute;
+        } else {
+            error = "Fractal Synth bypass mode must be thru or mute";
+            return false;
+        }
+        return true;
+    }
+
+    float number = 0.0F;
+    if (setting == "output-level-db" || setting == "mix" ||
+        setting == "balance" ||
+        setting == "global-mix-offset-percentage-points") {
+        if (!parse_float(value, number)) {
+            error = "Fractal Synth numeric option requires a finite number";
+            return false;
+        }
+        if (setting == "output-level-db") {
+            if (number < -24.0F || number > 12.0F) {
+                error = "Fractal Synth output level must be within -24..12 dB";
+                return false;
+            }
+            config.output_level_db = number;
+        } else if (setting == "mix") {
+            if (number < 0.0F || number > 1.0F) {
+                error = "Fractal Synth Mix must be within 0..1";
+                return false;
+            }
+            config.mix = number;
+        } else if (setting == "balance") {
+            if (number < -100.0F || number > 100.0F) {
+                error = "Fractal Synth Balance must be within -100..100";
+                return false;
+            }
+            config.balance = number;
+        } else {
+            if (number < -50.0F || number > 50.0F) {
+                error = "Fractal Synth Global Mix offset must be within -50..50 pp";
+                return false;
+            }
+            config.global_mix_offset_percentage_points = number;
+        }
+        return true;
+    }
+
+    if (!setting.starts_with("voice-") || setting.size() < 9U ||
+        setting[6] < '1' || setting[6] > '3' || setting[7] != '-') {
+        error = "Fractal Synth voice options must use voice-1 through voice-3";
+        return false;
+    }
+    auto& voice = config.voices[static_cast<std::size_t>(setting[6] - '1')];
+    const std::string_view field = setting.substr(8U);
+    if (field == "waveform") {
+        using Waveform = effects::FractalSynthWaveform;
+        if (value == "sine") voice.waveform = Waveform::Sine;
+        else if (value == "triangle") voice.waveform = Waveform::Triangle;
+        else if (value == "square") voice.waveform = Waveform::Square;
+        else if (value == "sawtooth") voice.waveform = Waveform::Sawtooth;
+        else if (value == "random") voice.waveform = Waveform::Random;
+        else if (value == "white-noise") voice.waveform = Waveform::WhiteNoise;
+        else if (value == "pink-noise") voice.waveform = Waveform::PinkNoise;
+        else if (value == "off") voice.waveform = Waveform::Off;
+        else {
+            error = "Fractal Synth waveform must be sine, triangle, square, "
+                    "sawtooth, random, white-noise, pink-noise, or off";
+            return false;
+        }
+        return true;
+    }
+    if (field == "tracking") {
+        using Tracking = effects::FractalSynthTracking;
+        if (value == "off") voice.tracking = Tracking::Off;
+        else if (value == "envelope-only") voice.tracking = Tracking::EnvelopeOnly;
+        else if (value == "pitch-envelope") {
+            voice.tracking = Tracking::PitchAndEnvelope;
+        } else if (value == "quantize") {
+            voice.tracking = Tracking::Quantize;
+        } else {
+            error = "Fractal Synth tracking must be off, envelope-only, "
+                    "pitch-envelope, or quantize";
+            return false;
+        }
+        return true;
+    }
+    if (!parse_float(value, number)) {
+        error = "Fractal Synth voice numeric option requires a finite number";
+        return false;
+    }
+    if (field == "frequency-hz") {
+        if (number < 20.0F || number > 2000.0F) {
+            error = "Fractal Synth voice frequency must be within 20..2000 Hz";
+            return false;
+        }
+        voice.frequency_hz = number;
+    } else if (field == "shift-semitones") {
+        voice.shift_semitones = static_cast<int>(std::lround(
+            std::clamp(number, -24.0F, 24.0F)));
+    } else if (field == "tune-cents") {
+        if (number < -50.0F || number > 50.0F) {
+            error = "Fractal Synth voice Tune must be within -50..50 cents";
+            return false;
+        }
+        voice.tune_cents = number;
+    } else if (field == "duty-cycle") {
+        if (number < 0.05F || number > 0.95F) {
+            error = "Fractal Synth voice Duty Cycle must be within 0.05..0.95";
+            return false;
+        }
+        voice.duty_cycle = number;
+    } else if (field == "pan") {
+        if (number < -1.0F || number > 1.0F) {
+            error = "Fractal Synth voice Pan must be within -1..1";
+            return false;
+        }
+        voice.pan = number;
+    } else if (field == "filter-frequency-hz") {
+        if (number < 20.0F || number > 20000.0F) {
+            error = "Fractal Synth voice Filter Frequency must be within 20..20000 Hz";
+            return false;
+        }
+        voice.filter_frequency_hz = number;
+    } else if (field == "filter-q") {
+        if (number < 0.25F || number > 12.0F) {
+            error = "Fractal Synth voice Filter Q must be within 0.25..12";
+            return false;
+        }
+        voice.filter_q = number;
+    } else if (field == "attack-ms") {
+        if (number < 0.0F || number > 2000.0F) {
+            error = "Fractal Synth voice Attack must be within 0..2000 ms";
+            return false;
+        }
+        voice.attack_ms = number;
+    } else if (field == "level") {
+        if (number < 0.0F || number > 1.0F) {
+            error = "Fractal Synth voice Level must be within 0..1";
+            return false;
+        }
+        voice.level = number;
+    } else {
+        error = "Unknown Fractal Three-Voice Synth option";
+        return false;
+    }
+    return true;
+}
+
 } // namespace
 
 bool parse_wasapi_live_host_options(
@@ -378,6 +561,7 @@ bool parse_wasapi_live_host_options(
     bool lfo1_rate_option_seen = false;
     bool convolution_ir_option_seen = false;
     bool grunt_boost_option_seen = false;
+    bool fractal_three_voice_synth_option_seen = false;
     std::array<bool, GuitarGraphicEQ::kMaximumBands> guitar_eq_band_seen{};
 
     for (std::size_t argument = 0U; argument < arguments.size();) {
@@ -389,6 +573,20 @@ bool parse_wasapi_live_host_options(
                 error = "--effect requires a supported effect ID";
                 return false;
             }
+            continue;
+        }
+        if (option.starts_with("--fractal-three-voice-synth-")) {
+            if (argument >= arguments.size()) {
+                error = "Fractal Three-Voice Synth option requires a value";
+                return false;
+            }
+            if (!parse_fractal_three_voice_synth_setting(
+                    option, arguments[argument++],
+                    parsed.fractal_three_voice_synth,
+                    parsed.fractal_three_voice_synth_bypassed, error)) {
+                return false;
+            }
+            fractal_three_voice_synth_option_seen = true;
             continue;
         }
         if (option == "--grunt-boost-db") {
@@ -3680,6 +3878,12 @@ bool parse_wasapi_live_host_options(
     if (parsed.fast_hard_gate.floor_db >
         parsed.fast_hard_gate.threshold_db) {
         error = "Fast Hard Gate Closed Floor must not exceed Threshold";
+        return false;
+    }
+    if (fractal_three_voice_synth_option_seen &&
+        parsed.selected_effect != WasapiLiveEffectId::fractal_three_voice_synth) {
+        error = "Fractal Three-Voice Synth controls require "
+                "--effect fractal-three-voice-synth";
         return false;
     }
     if (fractal_diatonic_guide_option_seen &&

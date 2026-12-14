@@ -79,6 +79,10 @@ bool parse_wasapi_live_effect_id(std::string_view text,
         effect = WasapiLiveEffectId::mono_guitar_synth;
         return true;
     }
+    if (text == "fractal-three-voice-synth") {
+        effect = WasapiLiveEffectId::fractal_three_voice_synth;
+        return true;
+    }
     if (text == "guitar-graphic-eq") {
         effect = WasapiLiveEffectId::guitar_graphic_eq;
         return true;
@@ -268,6 +272,8 @@ std::string_view wasapi_live_effect_id(WasapiLiveEffectId effect) noexcept {
         return "prime-drum-machine-count-in";
     case WasapiLiveEffectId::mono_guitar_synth:
         return "mono-guitar-synth";
+    case WasapiLiveEffectId::fractal_three_voice_synth:
+        return "fractal-three-voice-synth";
     case WasapiLiveEffectId::guitar_graphic_eq:
         return "guitar-graphic-eq";
     case WasapiLiveEffectId::greer_lightspeed:
@@ -928,6 +934,18 @@ bool WasapiLiveEffectProcessor::configure_fractal_diatonic_harmonizer(
     return true;
 }
 
+bool WasapiLiveEffectProcessor::configure_fractal_three_voice_synth(
+    const effects::FractalThreeVoiceSynthConfig& parameters,
+    const bool bypassed) noexcept {
+    if (selected_effect_ != WasapiLiveEffectId::fractal_three_voice_synth ||
+        ready_.load(std::memory_order_acquire)) {
+        return false;
+    }
+    fractal_three_voice_synth_config_ = parameters;
+    fractal_three_voice_synth_bypassed_ = bypassed;
+    return true;
+}
+
 bool WasapiLiveEffectProcessor::configure_compressor_external_sidechain(
     bool enabled) noexcept {
     if (selected_effect_ != WasapiLiveEffectId::compressor ||
@@ -1295,6 +1313,13 @@ std::size_t WasapiLiveEffectProcessor::fractal_diatonic_harmonizer_memory_bytes(
         : 0U;
 }
 
+std::size_t WasapiLiveEffectProcessor::fractal_three_voice_synth_memory_bytes()
+    const noexcept {
+    return fractal_three_voice_synth_
+        ? fractal_three_voice_synth_->memory_bytes()
+        : 0U;
+}
+
 bool WasapiLiveEffectProcessor::configure_runtime(
     const WasapiRuntimeInfo& runtime) noexcept {
     if (!supported_ || ready_.load(std::memory_order_acquire) ||
@@ -1303,6 +1328,8 @@ bool WasapiLiveEffectProcessor::configure_runtime(
         (selected_effect_ == WasapiLiveEffectId::convolution_reverb &&
          runtime.sample_rate_hz > kMaximumConvolutionSampleRateHz) ||
         (selected_effect_ == WasapiLiveEffectId::mono_guitar_synth &&
+         runtime.sample_rate_hz > 96000U) ||
+        (selected_effect_ == WasapiLiveEffectId::fractal_three_voice_synth &&
          runtime.sample_rate_hz > 96000U) ||
         (selected_effect_ == WasapiLiveEffectId::pitch_sequence &&
          runtime.sample_rate_hz > 96000U) ||
@@ -1379,6 +1406,8 @@ bool WasapiLiveEffectProcessor::configure_runtime(
 
     std::unique_ptr<XR1GlobalEQ> prepared_output_eq;
     std::unique_ptr<effects::MonoGuitarSynth> prepared_mono_guitar_synth;
+    std::unique_ptr<effects::FractalThreeVoiceSynth>
+        prepared_fractal_three_voice_synth;
     std::unique_ptr<GuitarGraphicEQ> prepared_guitar_graphic_eq;
     std::unique_ptr<GruntBoost> prepared_grunt_boost;
     std::unique_ptr<GreerLightspeed> prepared_greer_lightspeed;
@@ -1426,6 +1455,12 @@ bool WasapiLiveEffectProcessor::configure_runtime(
             prepared_mono_guitar_synth =
                 std::make_unique<effects::MonoGuitarSynth>(
                     sample_rate, mono_guitar_synth_config_);
+        }
+        if (selected_effect_ ==
+            WasapiLiveEffectId::fractal_three_voice_synth) {
+            prepared_fractal_three_voice_synth =
+                std::make_unique<effects::FractalThreeVoiceSynth>(
+                    sample_rate, fractal_three_voice_synth_config_);
         }
         if (selected_effect_ == WasapiLiveEffectId::guitar_graphic_eq) {
             prepared_guitar_graphic_eq = std::make_unique<GuitarGraphicEQ>(
@@ -1689,6 +1724,11 @@ bool WasapiLiveEffectProcessor::configure_runtime(
         !chain_.add(*prepared_mono_guitar_synth, true)) {
         return false;
     }
+    if (prepared_fractal_three_voice_synth &&
+        !chain_.add(*prepared_fractal_three_voice_synth,
+                    !fractal_three_voice_synth_bypassed_)) {
+        return false;
+    }
     if (prepared_guitar_graphic_eq &&
         !chain_.add(*prepared_guitar_graphic_eq, guitar_graphic_eq_active)) {
         return false;
@@ -1858,6 +1898,8 @@ bool WasapiLiveEffectProcessor::configure_runtime(
     global_output_eq_ = std::move(prepared_output_eq);
     grunt_boost_ = std::move(prepared_grunt_boost);
     mono_guitar_synth_ = std::move(prepared_mono_guitar_synth);
+    fractal_three_voice_synth_ =
+        std::move(prepared_fractal_three_voice_synth);
     guitar_graphic_eq_ = std::move(prepared_guitar_graphic_eq);
     greer_lightspeed_ = std::move(prepared_greer_lightspeed);
     fractal_chromatic_pitch_ = std::move(prepared_fractal_chromatic_pitch);

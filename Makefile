@@ -11,6 +11,7 @@ test-windows-host test-windows-block-mix test-windows-poly-pitch-shifter test-wi
 	test-stadium-tap-phaser web-test-stadium-tap-phaser \
 	test-windows-fast-hard-gate-sidechain \
 	test-windows-fractal-diatonic-guide \
+	test-windows-fractal-three-voice-synth \
 	web-build web-browser-test web-test web-test-mono-guitar-synth-arpeggiator \
 	web-test-mercator-distortion web-serve diff-check bench-pitch-ring-mod \
 	bench-mercator-distortion bench-muff-fuzz
@@ -97,7 +98,7 @@ windows-cross-build:
 	$(PYTHON) scripts/run_cmake.py windows-build
 
 test-windows-host:
-	$(PYTHON) scripts/run_cmake.py test --test-filter '^(tabletfx_wasapi_live_effect_processor_tests|tabletfx_wasapi_compressor_sidechain_tests|tabletfx_wasapi_pedal_compressor_sidechain_tests|tabletfx_wasapi_optical_compressor_sidechain_tests|tabletfx_wasapi_fet_compressor_sidechain_tests|tabletfx_wasapi_fast_hard_gate_sidechain_tests|tabletfx_wasapi_noise_gate_sidechain_tests)$$' --verbose
+	$(PYTHON) scripts/run_cmake.py test --test-filter '^(tabletfx_wasapi_live_effect_processor_tests|tabletfx_wasapi_fractal_three_voice_synth_tests|tabletfx_wasapi_compressor_sidechain_tests|tabletfx_wasapi_pedal_compressor_sidechain_tests|tabletfx_wasapi_optical_compressor_sidechain_tests|tabletfx_wasapi_fet_compressor_sidechain_tests|tabletfx_wasapi_fast_hard_gate_sidechain_tests|tabletfx_wasapi_noise_gate_sidechain_tests)$$' --verbose
 
 test-windows-block-mix:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_wasapi_live_processor_tests --test-filter '^tabletfx_wasapi_block_mix_tests$$' --verbose
@@ -140,6 +141,9 @@ test-windows-auto-swell-sidechain:
 
 test-windows-fractal-diatonic-guide:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_wasapi_live_processor_tests --test-filter '^tabletfx_wasapi_fractal_diatonic_guide_tests$$' --verbose
+
+test-windows-fractal-three-voice-synth:
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_wasapi_fractal_three_voice_synth_tests --test-filter '^tabletfx_wasapi_fractal_three_voice_synth_tests$$' --verbose
 
 web-toolchain-bootstrap:
 	$(PYTHON) scripts/web.py bootstrap-toolchain

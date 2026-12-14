@@ -36,7 +36,7 @@ void print_usage(const char* executable) {
               << " [--effect clean-boost|grunt-boost-project-authored|peak-limiter|pedal-compressor|compressor|"
                  "optical-compressor|fet-compressor|multiband-compressor|audio-driven-synth|"
                  "prime-drum-machine|prime-drum-machine-count-in|"
-                 "mono-guitar-synth|guitar-graphic-eq|greer-lightspeed|gate-expander|"
+                 "mono-guitar-synth|fractal-three-voice-synth|guitar-graphic-eq|greer-lightspeed|gate-expander|"
                  "adaptive-noise-reducer|fractal-chromatic-pitch|poly-pitch-shifter|"
                  "five-band-parametric-eq|flanger|manual-thru-zero-flanger|plate-reverb|"
                  "four-band-resonator|formant-filter|fractal-diatonic-harmonizer|"
@@ -51,6 +51,15 @@ void print_usage(const char* executable) {
                  " [--rhythm-tap-input-gain-db -24..12]"
                  " [--rhythm-tap-balance-percent -100..100]"
                  " [--mono-guitar-synth-arpeggiator on|off]"
+                 " [--fractal-three-voice-synth-tracking-mode guitar|bass]"
+                 " [--fractal-three-voice-synth-output-level-db -24..12]"
+                 " [--fractal-three-voice-synth-mix 0..1]"
+                 " [--fractal-three-voice-synth-balance -100..100]"
+                 " [--fractal-three-voice-synth-global-mix on|off]"
+                 " [--fractal-three-voice-synth-global-mix-offset-percentage-points -50..50]"
+                 " [--fractal-three-voice-synth-bypass-mode thru|mute]"
+                 " [--fractal-three-voice-synth-bypassed on|off]"
+                 " [--fractal-three-voice-synth-voice-1..3-{waveform|tracking|frequency-hz|shift-semitones|tune-cents|duty-cycle|pan|filter-frequency-hz|filter-q|attack-ms|level} value]"
                  " [--lightspeed-drive 0..1] [--lightspeed-freq 0..1]"
                  " [--lightspeed-loudness-db -12..12]"
                  " [--lightspeed-smoothing-ms 0..100]"
@@ -326,6 +335,9 @@ void print_usage(const char* executable) {
                  "role-inspired control, not a Fender parameter or DSP claim.\n"
               << "mono-guitar-synth tracks a monophonic guitar input and adds a "
                  "generated synth voice; its arpeggiator defaults off.\n"
+              << "fractal-three-voice-synth routes the existing project three-oscillator "
+                 "monophonic guitar Synth; tracking, voices and Mix settings are "
+                 "project-authored and do not claim Fractal settings, DSP or sound parity.\n"
               << "pitch-sequence uses the project-authored Pitch/Glitch/sample-loop "
                  "Freeze processor; its sequence defaults stopped, and all controls "
                  "are project settings, not Fender parameter or sound parity.\n"
@@ -538,6 +550,14 @@ int main(int argc, char** argv) {
                                         options.hall_reverb,
                                         options.prime_bbd_delay,
                                         options.spring_reverb);
+    if (options.selected_effect ==
+            WasapiLiveEffectId::fractal_three_voice_synth &&
+        !processor.configure_fractal_three_voice_synth(
+            options.fractal_three_voice_synth,
+            options.fractal_three_voice_synth_bypassed)) {
+        std::cerr << "Could not configure Fractal Three-Voice Synth before WASAPI startup.\n";
+        return 1;
+    }
     if (options.selected_effect ==
             WasapiLiveEffectId::fractal_chromatic_pitch &&
         !processor.configure_fractal_chromatic_pitch_bypassed(
@@ -846,6 +866,9 @@ int main(int argc, char** argv) {
         } else if (options.selected_effect ==
                    WasapiLiveEffectId::mono_guitar_synth) {
             std::cerr << "; mono-guitar-synth supports at most 96 kHz";
+        } else if (options.selected_effect ==
+                   WasapiLiveEffectId::fractal_three_voice_synth) {
+            std::cerr << "; fractal-three-voice-synth supports at most 96 kHz";
         }
         std::cerr << ".\n";
         return 1;
@@ -870,6 +893,24 @@ int main(int argc, char** argv) {
                   << processor.convolution_reverb_impulse_frames()
                   << ", ir_memory_bytes="
                   << processor.convolution_reverb_memory_bytes();
+    }
+    if (options.selected_effect ==
+        WasapiLiveEffectId::fractal_three_voice_synth) {
+        std::cout << ", effect_state_bytes="
+                  << processor.fractal_three_voice_synth_memory_bytes()
+                  << ", tracking_mode="
+                  << (options.fractal_three_voice_synth.tracking_mode ==
+                              tabletfx::effects::FractalSynthTrackingMode::Bass
+                          ? "bass"
+                          : "guitar")
+                  << ", mix=" << options.fractal_three_voice_synth.mix
+                  << ", bypassed="
+                  << (options.fractal_three_voice_synth_bypassed ? "yes" : "no")
+                  << ", bypass_mode="
+                  << (options.fractal_three_voice_synth.bypass_mode ==
+                              tabletfx::effects::FractalSynthBypassMode::Mute
+                          ? "mute"
+                          : "thru");
     }
     if (options.selected_effect ==
         tabletfx::audio::WasapiLiveEffectId::mono_guitar_synth) {

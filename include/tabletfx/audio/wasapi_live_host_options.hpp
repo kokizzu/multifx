@@ -19,6 +19,8 @@ struct WasapiLiveHostOptions {
     // Project-authored wet mix for the selected Windows effect block.
     unsigned block_mix_percent = 100U;
     effects::MonoGuitarSynthConfig mono_guitar_synth{};
+    effects::FractalThreeVoiceSynthConfig fractal_three_voice_synth{};
+    bool fractal_three_voice_synth_bypassed = false;
     WasapiGuitarGraphicEQConfig guitar_graphic_eq{};
     GreerLightspeedParameters greer_lightspeed{};
     GateExpanderParameters gate_expander{};
