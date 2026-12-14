@@ -207,6 +207,10 @@ bool parse_wasapi_live_effect_id(std::string_view text,
         effect = WasapiLiveEffectId::phrase_looper;
         return true;
     }
+    if (text == "glooper") {
+        effect = WasapiLiveEffectId::glooper;
+        return true;
+    }
     if (text == "formant-filter") {
         effect = WasapiLiveEffectId::formant_filter;
         return true;
@@ -328,6 +332,8 @@ std::string_view wasapi_live_effect_id(WasapiLiveEffectId effect) noexcept {
         return "studio-pan-delay";
     case WasapiLiveEffectId::phrase_looper:
         return "phrase-looper";
+    case WasapiLiveEffectId::glooper:
+        return "glooper";
     case WasapiLiveEffectId::formant_filter:
         return "formant-filter";
     case WasapiLiveEffectId::fractal_diatonic_harmonizer:
@@ -691,6 +697,36 @@ bool WasapiLiveEffectProcessor::configure_phrase_looper(
         return false;
     }
     phrase_looper_config_ = parameters;
+    return true;
+}
+
+bool WasapiLiveEffectProcessor::configure_glooper(
+    const WasapiGlooperConfig& parameters) noexcept {
+    if (selected_effect_ != WasapiLiveEffectId::glooper ||
+        ready_.load(std::memory_order_acquire) ||
+        !std::isfinite(parameters.pitch_shift_semitones) ||
+        parameters.pitch_shift_semitones <
+            effects::Glooper::kMinimumPitchShiftSemitones ||
+        parameters.pitch_shift_semitones >
+            effects::Glooper::kMaximumPitchShiftSemitones) {
+        return false;
+    }
+    glooper_config_ = parameters;
+    return true;
+}
+
+bool WasapiLiveEffectProcessor::request_glooper_command(
+    const std::size_t lane, const WasapiGlooperCommand command) noexcept {
+    if (selected_effect_ != WasapiLiveEffectId::glooper ||
+        !ready_.load(std::memory_order_acquire) ||
+        lane >= effects::Glooper::kLaneCount ||
+        command < WasapiGlooperCommand::record ||
+        command > WasapiGlooperCommand::clear) {
+        return false;
+    }
+    const std::uint8_t packed = static_cast<std::uint8_t>(
+        ((lane + 1U) << 4U) | static_cast<std::uint8_t>(command));
+    glooper_command_requested_.store(packed, std::memory_order_release);
     return true;
 }
 
@@ -1216,6 +1252,16 @@ std::size_t WasapiLiveEffectProcessor::phrase_looper_memory_bytes()
     return phrase_looper_ ? phrase_looper_->memory_bytes() : 0U;
 }
 
+std::size_t WasapiLiveEffectProcessor::glooper_memory_bytes()
+    const noexcept {
+    return glooper_ ? glooper_->memory_bytes() : 0U;
+}
+
+std::uint32_t WasapiLiveEffectProcessor::glooper_algorithmic_latency_frames()
+    const noexcept {
+    return glooper_ ? glooper_->algorithmic_latency_frames() : 0U;
+}
+
 std::size_t WasapiLiveEffectProcessor::formant_filter_memory_bytes()
     const noexcept {
     return formant_filter_ ? formant_filter_->memory_bytes() : 0U;
@@ -1245,6 +1291,8 @@ bool WasapiLiveEffectProcessor::configure_runtime(
         (selected_effect_ == WasapiLiveEffectId::pitch_sequence &&
          runtime.sample_rate_hz > 96000U) ||
         (selected_effect_ == WasapiLiveEffectId::poly_sustain &&
+         runtime.sample_rate_hz > 96000U) ||
+        (selected_effect_ == WasapiLiveEffectId::glooper &&
          runtime.sample_rate_hz > 96000U) ||
         runtime.max_block_frames == 0U ||
         runtime.max_block_frames > kMaxCallbackFrames ||
@@ -1348,6 +1396,7 @@ bool WasapiLiveEffectProcessor::configure_runtime(
     std::unique_ptr<PrimeBbdDelay> prepared_prime_bbd_delay;
     std::unique_ptr<StudioPanDelay> prepared_studio_pan_delay;
     std::unique_ptr<Looper> prepared_phrase_looper;
+    std::unique_ptr<effects::Glooper> prepared_glooper;
     std::unique_ptr<FormantFilter> prepared_formant_filter;
     std::unique_ptr<StereoFilter> prepared_stereo_filter;
     std::unique_ptr<effects::FractalDiatonicHarmonizer>
@@ -1572,6 +1621,12 @@ bool WasapiLiveEffectProcessor::configure_runtime(
                 }
             }
         }
+        if (selected_effect_ == WasapiLiveEffectId::glooper) {
+            prepared_glooper = std::make_unique<effects::Glooper>(
+                sample_rate, processing_channels);
+            prepared_glooper->set_pitch_shift_semitones(
+                glooper_config_.pitch_shift_semitones);
+        }
         if (selected_effect_ == WasapiLiveEffectId::formant_filter) {
             prepared_formant_filter = std::make_unique<FormantFilter>(
                 sample_rate, formant_filter_config_);
@@ -1758,6 +1813,9 @@ bool WasapiLiveEffectProcessor::configure_runtime(
         !chain_.add(*prepared_phrase_looper, true)) {
         return false;
     }
+    if (prepared_glooper && !chain_.add(*prepared_glooper, true)) {
+        return false;
+    }
     if (prepared_compressor && !chain_.add(*prepared_compressor, true)) {
         return false;
     }
@@ -1826,6 +1884,7 @@ bool WasapiLiveEffectProcessor::configure_runtime(
     prime_bbd_delay_ = std::move(prepared_prime_bbd_delay);
     studio_pan_delay_ = std::move(prepared_studio_pan_delay);
     phrase_looper_ = std::move(prepared_phrase_looper);
+    glooper_ = std::move(prepared_glooper);
     formant_filter_ = std::move(prepared_formant_filter);
     stereo_filter_ = std::move(prepared_stereo_filter);
     fractal_diatonic_harmonizer_ =
@@ -1871,6 +1930,7 @@ bool WasapiLiveEffectProcessor::configure_runtime(
     studio_pan_delay_tempo_request_bpm_.store(
         0.0F, std::memory_order_relaxed);
     phrase_looper_command_requested_.store(0U, std::memory_order_relaxed);
+    glooper_command_requested_.store(0U, std::memory_order_relaxed);
     phrase_looper_double_pending_.store(false, std::memory_order_relaxed);
     max_callback_frames_ = runtime.max_block_frames;
     input_channels_ = runtime.input_channels;
@@ -2049,6 +2109,31 @@ void WasapiLiveEffectProcessor::process(
             break;
         case WasapiPhraseLooperCommand::none:
             break;
+        }
+    }
+    if (selected_effect_ == WasapiLiveEffectId::glooper && glooper_) {
+        const std::uint8_t packed = glooper_command_requested_.exchange(
+            0U, std::memory_order_acq_rel);
+        const std::uint8_t lane_code = packed >> 4U;
+        const auto command = static_cast<WasapiGlooperCommand>(packed & 0x0FU);
+        if (lane_code >= 1U && lane_code <= effects::Glooper::kLaneCount) {
+            const std::size_t lane = static_cast<std::size_t>(lane_code - 1U);
+            switch (command) {
+            case WasapiGlooperCommand::record:
+                (void)glooper_->record(lane);
+                break;
+            case WasapiGlooperCommand::play:
+                (void)glooper_->play(lane);
+                break;
+            case WasapiGlooperCommand::stop:
+                glooper_->stop(lane);
+                break;
+            case WasapiGlooperCommand::clear:
+                (void)glooper_->clear(lane);
+                break;
+            case WasapiGlooperCommand::none:
+                break;
+            }
         }
     }
     if (drum_machine_selected && drum_machine_) {

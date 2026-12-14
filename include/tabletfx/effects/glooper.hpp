@@ -1,6 +1,7 @@
 #pragma once
 
 #include "tabletfx/effect.hpp"
+#include "tabletfx/effects/poly_pitch_shifter.hpp"
 
 #include <array>
 #include <cstddef>
@@ -44,10 +45,14 @@ struct GlooperLaneParameters {
  * At 48 kHz stereo, the two fixed loop buffers own 1,536,000 bytes in total.
  * All storage is allocated once in the constructor. process() performs no
  * allocation, locking, or deferred buffer growth. Recording passes the dry
- * input immediately, and playback is mixed into that same frame, so the
- * processor adds zero fixed latency. A rate change uses linear resampling;
- * faster/slower playback therefore changes pitch and is not pitch-preserving
- * time stretching. Rates above 1 may skip source samples and alias.
+ * input immediately, and the neutral pitch setting mixes playback into that
+ * same frame, so it adds zero latency. The optional shared ±12-semitone pitch
+ * control uses the existing project Eco STFT shifter on the summed loop
+ * return only; it adds 128 samples of wet loop latency at 48 kHz while leaving
+ * the live dry input immediate. This does not claim Fender controls or DSP.
+ * A rate change uses linear resampling; faster/slower playback therefore
+ * changes pitch and is not pitch-preserving time stretching. Rates above 1 may
+ * skip source samples and alias.
  *
  * Recording destructively replaces that lane's previous loop. Reaching the
  * fixed capacity automatically finalizes the recording and starts playback.
@@ -68,6 +73,9 @@ public:
     static constexpr float kMaximumTimeSeconds = kLaneDurationSeconds;
     static constexpr float kMinimumPlaybackRate = 0.25F;
     static constexpr float kMaximumPlaybackRate = 4.0F;
+    static constexpr float kMinimumPitchShiftSemitones = -12.0F;
+    static constexpr float kMaximumPitchShiftSemitones = 12.0F;
+    static constexpr std::size_t kPitchShiftProcessFrames = 128U;
     static constexpr float kMinimumLevel = 0.0F;
     static constexpr float kMaximumLevel = 1.0F;
     static constexpr std::uint16_t kMinimumChannels = 1U;
@@ -100,6 +108,19 @@ public:
     [[nodiscard]] static constexpr std::size_t fixed_latency_frames() noexcept {
         return 0U;
     }
+    [[nodiscard]] static constexpr std::uint32_t
+    pitch_shift_algorithmic_latency_frames() noexcept {
+        return PolyPitchShifter::profile_info(
+            PolyPitchShifterProfile::EcoV1).algorithmic_latency_samples;
+    }
+    [[nodiscard]] std::uint32_t algorithmic_latency_frames() const noexcept {
+        return pitch_shift_semitones_ == 0.0F
+                   ? 0U
+                   : pitch_shift_algorithmic_latency_frames();
+    }
+    [[nodiscard]] float pitch_shift_semitones() const noexcept {
+        return pitch_shift_semitones_;
+    }
 
     [[nodiscard]] GlooperLaneState state(std::size_t lane) const noexcept;
     [[nodiscard]] std::size_t loop_frames(std::size_t lane) const noexcept;
@@ -127,6 +148,9 @@ public:
     // Non-finite values retain their previous setting; finite values clamp to
     // the project-authored bounds.
     void set_playback_rate(std::size_t lane, float rate) noexcept;
+    // Pitch affects the summed loop return, not live dry input or lane speed.
+    // The project-authored range is ±12 semitones; zero bypasses the shifter.
+    void set_pitch_shift_semitones(float semitones) noexcept;
     void set_level(std::size_t lane, float level) noexcept;
     void set_reverse(std::size_t lane, bool reverse) noexcept;
     // Freezing during capture finalizes the portion captured so far. Frozen
@@ -164,7 +188,13 @@ private:
     const std::uint16_t channels_;
     std::size_t capacity_frames_ = 0U;
     std::unique_ptr<float[]> samples_;
+    std::unique_ptr<PolyPitchShifter> pitch_shifter_;
     std::array<Lane, kLaneCount> lanes_{};
+    std::array<float, kPitchShiftProcessFrames * kMaximumChannels>
+        pitch_shift_scratch_{};
+    float pitch_shift_semitones_ = 0.0F;
+
+    void process_pitch_shifted(std::span<float> interleaved) noexcept;
 };
 
 }  // namespace tabletfx::effects

@@ -1089,6 +1089,24 @@ The fresh Ryzen 9 5950X Release benchmark used 48 kHz stereo, 128-frame callback
 
 The benchmark does not emit an average. The observed p50 changes versus the previously recorded run are +0.0007, +0.0019, +0.0022, +0.0832, −0.0003, and +0.0030 percentage points in profile order. Since these are separate host runs with scheduler-sensitive tails, this is not a controlled attribution of added CPU to the Time branch; the current measurement shows callback-budget cost, not total-chain DSP use. The checked Windows MinGW cross-build also passes; native Windows UI/runtime, manual listening, physical-device comparison, and target-device CPU/latency remain open.
 
+## Glooper-inspired shared loop-return pitch shift (2026-12-14)
+
+Fender's official feature article describes Glooper loops that can be adjusted, pitch-shifted, frozen, and reversed. The official U.S. firmware history, checked 2026-12-14, lists v1.8.87 dated 2026-11-23 and records Glooper's introduction in v1.4.71 dated 2024-11-20; its current release note does not mention a Glooper change. This does not establish unchanged behavior or installed firmware. Fender publishes no Glooper algorithm, pitch range/default, latency, or DSP figure. TabletFX's shared ±12-semitone control (default 0) is project-authored and uses the existing Eco STFT pitch shifter after summing both loop lanes. It does not alter loop playback rate/duration or pitch-shift the live dry path. Zero semitones bypasses the shifter and retains immediate output; active pitch reports 128 samples of latency on the wet loop return (2.667 ms at 48 kHz). One shared instance avoids the memory and processing cost of a separate shifter on each lane.
+
+At 48 kHz stereo, the native Glooper object reports 1,786,200 B, up 250,072 B from the prior 1,536,128 B native state; 1,536,000 B remains the two loop sample buffers. The focused browser/WASM effect reports 1,783,508 B. Construction prepares the pitch-shifter state; `process()` adds no allocations. At neutral pitch, the measured profile skips the shifter work.
+
+The isolated native benchmark ran on an AMD Ryzen 9 5950X 16-Core Processor, Release build, 48 kHz stereo, 128-frame callbacks (2.6667 ms deadline), 3,000 warm-up calls, and 20,000 measured calls/profile. Percentages are wall time as a share of that single callback deadline, not manufacturer DSP or whole-chain use. Every profile had zero deadline misses:
+
+| Profile | p50 | p95 | p99 | p99.9 | Max | Misses |
+|---|---:|---:|---:|---:|---:|---:|
+| Two-lane playback, neutral pitch | 0.1448% | 0.1452% | 0.2276% | 0.4718% | 0.8899% | 0/20,000 |
+| Two-lane playback, +12 semitones | 10.7973% | 13.2874% | 14.7484% | 18.8004% | 29.2932% | 0/20,000 |
+| Two-lane playback, −12 semitones | 11.5252% | 12.8913% | 15.0777% | 18.5716% | 35.6638% | 0/20,000 |
+
+The latest run measured the active Eco pitch path at 12.9–13.3% p95 and 18.6–18.8% p99.9 of the desktop callback budget; maximum callbacks reached 29.3% (+12) and 35.7% (−12), with no miss in 20,000 calls. Against the same-run two-lane playback baseline, this is a material CPU increase. A prior independent run recorded 14.0–14.1% active p95; scheduler-sensitive results vary, so these isolated desktop measurements are not target-device guarantees. Sustained Android, Linux audio-device, and Windows device load is unmeasured. Native tests verify both pitch directions against 220 Hz test tones, loop duration/rate retention, bounds, reported latency, and zero process allocations. HeadlessChrome 151 played local Guitar-TECHS stereo DI through the visible browser Record/Finish/Play flow; at +12 semitones the captured output differed from the unshifted loop capture by RMS 0.102501, and the test read the 1,783,508 B per-effect WASM memory. This verifies routing and signal change, not listening quality or Fender parity.
+
+`make test-glooper`, `make web-test-glooper`, the focused Windows route/parser test, and `make windows-cross-build` cover native, browser/WASM, and compile/runtime-call paths. A portable Windows processor test is not physical Windows endpoint playback. Human listening, the exact current Model Guide-H applicability, installed firmware, physical Windows output, and sustained target-device timing remain manual or unknown.
+
 ## Fractal FM9-family Plex Verb role coverage — project-authored feedback reverb (2026-11-30)
 
 The November 2026 [Blocks Guide](https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf), printed pp. 87–90, describes Plex Verb as a type inside Plex Delay and names Reverb Size and Decay Time; it publishes no numeric bounds/defaults or separate topology. The PDF cover lists FM9, though the FM9 Downloads page describes the guide as covering Axe-Fx III/FM3. The project uses Size 0–1 (0.5), Decay 0.2–12 s (3 s), Mix 0–100% (25%), disabled by default. These are project-authored controls, not Fractal values.

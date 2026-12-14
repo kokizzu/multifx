@@ -503,7 +503,7 @@ web-test-muff-fuzz: test-muff-fuzz web-build
 
 .PHONY: test-glooper web-test-glooper bench-glooper
 test-glooper:
-	$(PYTHON) scripts/run_cmake.py test --test-filter tabletfx_glooper_tests
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_glooper_tests --test-filter '^tabletfx_glooper_tests$$'
 
 web-test-glooper: test-glooper web-build
 	$(PYTHON) scripts/web.py test-glooper

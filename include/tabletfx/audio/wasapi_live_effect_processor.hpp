@@ -57,6 +57,7 @@
 #include "tabletfx/effects/tesselator_delay.hpp"
 #include "tabletfx/effects/poly_sustain.hpp"
 #include "tabletfx/effects/looper.hpp"
+#include "tabletfx/effects/glooper.hpp"
 #include "tabletfx/effects.hpp"
 #include "tabletfx/audio/realtime_effect_chain.hpp"
 
@@ -107,6 +108,7 @@ enum class WasapiLiveEffectId : std::uint8_t {
     prime_bbd_delay,
     studio_pan_delay,
     phrase_looper,
+    glooper,
     formant_filter,
     fractal_diatonic_harmonizer,
     auto_swell,
@@ -166,6 +168,19 @@ struct WasapiPhraseLooperConfig {
     bool half_speed = false;
     float doubler_level_db = 0.0F;
     bool double_speed = false;
+};
+
+struct WasapiGlooperConfig {
+    // Project-authored shared shift on the summed two-lane loop return.
+    float pitch_shift_semitones = 0.0F;
+};
+
+enum class WasapiGlooperCommand : std::uint8_t {
+    none = 0U,
+    record = 1U,
+    play = 2U,
+    stop = 3U,
+    clear = 4U,
 };
 
 enum class WasapiPhraseLooperCommand : std::uint8_t {
@@ -307,6 +322,12 @@ public:
     // Configure the project Phrase Looper before WASAPI startup.
     [[nodiscard]] bool configure_phrase_looper(
         const WasapiPhraseLooperConfig& parameters) noexcept;
+    // Configure project-authored shared Glooper pitch before startup.
+    [[nodiscard]] bool configure_glooper(
+        const WasapiGlooperConfig& parameters) noexcept;
+    // Queue one bounded lane transport command for the WASAPI callback.
+    [[nodiscard]] bool request_glooper_command(
+        std::size_t lane, WasapiGlooperCommand command) noexcept;
     // Supply one bounded, already-decoded WAV slot before configure_runtime().
     // Decoding and file access stay on the host thread; the prepared Looper
     // copies into its preallocated buffers before the callback is enabled.
@@ -455,6 +476,9 @@ public:
                    : 0U;
     }
     [[nodiscard]] std::size_t phrase_looper_memory_bytes() const noexcept;
+    [[nodiscard]] std::size_t glooper_memory_bytes() const noexcept;
+    [[nodiscard]] std::uint32_t glooper_algorithmic_latency_frames()
+        const noexcept;
     [[nodiscard]] std::size_t formant_filter_memory_bytes() const noexcept;
     [[nodiscard]] std::size_t stereo_filter_memory_bytes() const noexcept;
     [[nodiscard]] std::size_t fractal_diatonic_harmonizer_memory_bytes()
@@ -533,6 +557,7 @@ private:
     PrimeBbdDelayParameters prime_bbd_delay_config_{};
     StudioPanDelayParameters studio_pan_delay_config_{};
     WasapiPhraseLooperConfig phrase_looper_config_{};
+    WasapiGlooperConfig glooper_config_{};
     FormantFilterParameters formant_filter_config_{};
     StereoFilterParameters stereo_filter_config_{};
     effects::FractalDiatonicHarmonizerConfig fractal_diatonic_config_{};
@@ -566,6 +591,7 @@ private:
     std::unique_ptr<PrimeBbdDelay> prime_bbd_delay_;
     std::unique_ptr<StudioPanDelay> studio_pan_delay_;
     std::unique_ptr<Looper> phrase_looper_;
+    std::unique_ptr<effects::Glooper> glooper_;
     std::vector<float> phrase_looper_pending_loop_;
     std::uint16_t phrase_looper_pending_channels_ = 0U;
     std::uint32_t phrase_looper_pending_sample_rate_hz_ = 0U;
@@ -603,6 +629,7 @@ private:
     std::atomic<float> standard_delay_tempo_request_bpm_{0.0F};
     std::atomic<float> studio_pan_delay_tempo_request_bpm_{0.0F};
     std::atomic<std::uint8_t> phrase_looper_command_requested_{0U};
+    std::atomic<std::uint8_t> glooper_command_requested_{0U};
     std::atomic<bool> phrase_looper_double_pending_{false};
     WasapiLiveEffectId selected_effect_ = WasapiLiveEffectId::peak_limiter;
     float lfo1_rate_hz_ = 0.8F;

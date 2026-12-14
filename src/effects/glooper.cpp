@@ -19,14 +19,18 @@ Glooper::Glooper(const float sample_rate, const std::uint16_t channels)
                        static_cast<double>(kLaneDurationSeconds)))),
       samples_(std::make_unique<float[]>(
           capacity_frames_ * kLaneCount *
-          static_cast<std::size_t>(channels_))) {}
+          static_cast<std::size_t>(channels_))),
+      pitch_shifter_(std::make_unique<PolyPitchShifter>(
+          sample_rate_, channels_, kMaximumPitchShiftSemitones,
+          PolyPitchShifterProfile::EcoV1)) {}
 
 std::string_view Glooper::id() const noexcept {
     return "glooper-inspired";
 }
 
 std::size_t Glooper::memory_bytes() const noexcept {
-    return sizeof(*this) + storage_bytes();
+    return sizeof(*this) + storage_bytes() +
+           (pitch_shifter_ ? pitch_shifter_->memory_bytes() : 0U);
 }
 
 GlooperLaneState Glooper::state(const std::size_t lane) const noexcept {
@@ -115,6 +119,20 @@ void Glooper::set_playback_rate(const std::size_t lane,
         std::clamp(rate, kMinimumPlaybackRate, kMaximumPlaybackRate);
 }
 
+void Glooper::set_pitch_shift_semitones(const float semitones) noexcept {
+    if (!std::isfinite(semitones)) return;
+    const float bounded = std::clamp(
+        semitones, kMinimumPitchShiftSemitones,
+        kMaximumPitchShiftSemitones);
+    if (bounded == pitch_shift_semitones_) return;
+    if ((pitch_shift_semitones_ == 0.0F) != (bounded == 0.0F) &&
+        pitch_shifter_) {
+        pitch_shifter_->reset();
+    }
+    pitch_shift_semitones_ = bounded;
+    if (pitch_shifter_) pitch_shifter_->set_pitch_semitones(bounded);
+}
+
 void Glooper::set_time_seconds(const std::size_t lane,
                               const float seconds) noexcept {
     if (!valid_lane(lane) || !std::isfinite(seconds)) return;
@@ -177,6 +195,7 @@ void Glooper::reset() noexcept {
         current.parameters.frozen = false;
         current.parameters.overdub = false;
     }
+    if (pitch_shifter_) pitch_shifter_->reset();
 }
 
 void Glooper::process(std::span<float> interleaved,
@@ -184,6 +203,11 @@ void Glooper::process(std::span<float> interleaved,
     if (channels != channels_ || channels == 0U ||
         interleaved.size() < static_cast<std::size_t>(channels) ||
         interleaved.size() % channels_ != 0U) {
+        return;
+    }
+
+    if (pitch_shift_semitones_ != 0.0F && pitch_shifter_) {
+        process_pitch_shifted(interleaved);
         return;
     }
 
@@ -252,6 +276,97 @@ void Glooper::process(std::span<float> interleaved,
                     current.playhead += loop_length;
                 } while (current.playhead < 0.0);
             }
+        }
+    }
+}
+
+void Glooper::process_pitch_shifted(
+    const std::span<float> interleaved) noexcept {
+    const std::size_t total_frames = interleaved.size() / channels_;
+    for (std::size_t block_start = 0U; block_start < total_frames;
+         block_start += kPitchShiftProcessFrames) {
+        const std::size_t block_frames = std::min(
+            kPitchShiftProcessFrames, total_frames - block_start);
+        const std::size_t block_samples = block_frames * channels_;
+        std::span<float> loop_return(pitch_shift_scratch_.data(), block_samples);
+        std::fill(loop_return.begin(), loop_return.end(), 0.0F);
+
+        for (std::size_t frame = 0U; frame < block_frames; ++frame) {
+            const std::size_t frame_offset = (block_start + frame) * channels_;
+            const std::size_t loop_offset = frame * channels_;
+            std::array<float, kMaximumChannels> dry{};
+            for (std::size_t channel = 0U; channel < channels_; ++channel) {
+                const float sample = interleaved[frame_offset + channel];
+                dry[channel] = std::isfinite(sample)
+                    ? std::clamp(sample, -kSampleCeiling, kSampleCeiling)
+                    : 0.0F;
+                interleaved[frame_offset + channel] = dry[channel];
+            }
+
+            for (std::size_t lane = 0U; lane < kLaneCount; ++lane) {
+                auto& current = lanes_[lane];
+                if (current.state == GlooperLaneState::Recording) {
+                    if (current.loop_frames >= current.recording_limit_frames) {
+                        finish_recording(lane);
+                        continue;
+                    }
+                    float* const data = lane_samples(lane);
+                    const std::size_t sample_offset = current.loop_frames *
+                        static_cast<std::size_t>(channels_);
+                    for (std::size_t channel = 0U; channel < channels_; ++channel) {
+                        data[sample_offset + channel] = dry[channel];
+                    }
+                    ++current.loop_frames;
+                    if (current.loop_frames >= current.recording_limit_frames) {
+                        finish_recording(lane);
+                    }
+                    continue;
+                }
+                if (current.state != GlooperLaneState::Playing ||
+                    current.loop_frames == 0U) {
+                    continue;
+                }
+
+                std::array<float, kMaximumChannels> loop_sample{};
+                for (std::size_t channel = 0U; channel < channels_; ++channel) {
+                    loop_sample[channel] = read_sample(
+                        lane, current.playhead, channel);
+                }
+                if (current.parameters.overdub && !current.parameters.frozen) {
+                    write_overdub(
+                        lane, current.playhead,
+                        std::span<const float>(dry.data(), channels_));
+                }
+                for (std::size_t channel = 0U; channel < channels_; ++channel) {
+                    loop_return[loop_offset + channel] +=
+                        loop_sample[channel] * current.parameters.level;
+                }
+
+                const double direction = current.parameters.reverse ? -1.0 : 1.0;
+                current.playhead += direction *
+                    static_cast<double>(current.parameters.playback_rate);
+                const double loop_length = static_cast<double>(current.loop_frames);
+                if (current.playhead >= loop_length) {
+                    do {
+                        current.playhead -= loop_length;
+                    } while (current.playhead >= loop_length);
+                } else if (current.playhead < 0.0) {
+                    do {
+                        current.playhead += loop_length;
+                    } while (current.playhead < 0.0);
+                }
+            }
+        }
+
+        for (float& sample : loop_return) {
+            sample = std::clamp(sample, -kSampleCeiling, kSampleCeiling);
+        }
+        pitch_shifter_->process(loop_return, channels_);
+        for (std::size_t sample = 0U; sample < block_samples; ++sample) {
+            const std::size_t frame_offset = block_start * channels_ + sample;
+            interleaved[frame_offset] = std::clamp(
+                interleaved[frame_offset] + loop_return[sample],
+                -kSampleCeiling, kSampleCeiling);
         }
     }
 }

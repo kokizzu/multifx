@@ -12,6 +12,7 @@
 #include <new>
 #include <span>
 #include <stdexcept>
+#include <vector>
 
 namespace {
 
@@ -49,9 +50,9 @@ void test_defaults_bounds_and_fixed_memory() {
             "each lane should have two seconds of capture capacity");
     require(looper.storage_bytes() == 1536000U,
             "two stereo lanes should use 1,536,000 bytes at 48 kHz");
-    require(looper.memory_bytes() ==
+    require(looper.memory_bytes() >
                 sizeof(Glooper) + looper.storage_bytes(),
-            "reported memory should include the fixed loop storage");
+            "reported memory should include loop and pitch-shifter storage");
     require(Glooper::fixed_latency_frames() == 0U,
             "looper should add no fixed latency");
     require(looper.state(0U) == GlooperLaneState::Empty &&
@@ -364,6 +365,108 @@ void test_finite_recovery_invalid_layout_and_zero_fixed_latency() {
             "capturing and playing must not add fixed audio-path latency");
 }
 
+void test_pitch_shift_controls_and_reported_latency() {
+    Glooper looper(48000.0F, 2U);
+    require(looper.pitch_shift_semitones() == 0.0F,
+            "shared loop pitch should default to neutral");
+    require(looper.algorithmic_latency_frames() == 0U,
+            "neutral loop pitch should preserve the zero-latency path");
+
+    looper.set_pitch_shift_semitones(24.0F);
+    require(looper.pitch_shift_semitones() == 12.0F,
+            "positive loop pitch should clamp to the project range");
+    require(looper.algorithmic_latency_frames() ==
+                Glooper::pitch_shift_algorithmic_latency_frames(),
+            "active loop pitch should report the selected profile latency");
+    looper.set_pitch_shift_semitones(-24.0F);
+    require(looper.pitch_shift_semitones() == -12.0F,
+            "negative loop pitch should clamp to the project range");
+    looper.set_pitch_shift_semitones(std::numeric_limits<float>::quiet_NaN());
+    require(looper.pitch_shift_semitones() == -12.0F,
+            "a non-finite loop pitch should retain its previous value");
+    looper.set_pitch_shift_semitones(0.0F);
+    require(looper.algorithmic_latency_frames() == 0U,
+            "returning to neutral should restore the zero-latency path");
+    require(looper.memory_bytes() > sizeof(Glooper) + looper.storage_bytes(),
+            "memory reporting should include the prepared pitch shifter");
+}
+
+void test_pitch_shift_changes_pitch_without_changing_loop_transport() {
+    constexpr double kPi = 3.14159265358979323846;
+    constexpr std::size_t kCapturedFrames = 48000U;
+    constexpr std::size_t kAnalysisStart = 4096U;
+    constexpr std::size_t kAnalysisFrames = 8192U;
+    Glooper looper(48000.0F, 1U);
+    std::vector<float> source(kCapturedFrames);
+    double phase = 0.0;
+    const double increment = 2.0 * kPi * 220.0 / 48000.0;
+    for (float& sample : source) {
+        sample = static_cast<float>(0.2 * std::sin(phase));
+        phase += increment;
+        if (phase >= 2.0 * kPi) phase -= 2.0 * kPi;
+    }
+    capture(looper, 0U, source, 1U);
+    looper.set_level(0U, 1.0F);
+    looper.set_pitch_shift_semitones(12.0F);
+    require(looper.play(0U), "captured lane should play with active pitch shift");
+    require(looper.loop_frames(0U) == kCapturedFrames &&
+                looper.parameters(0U).playback_rate == 1.0F,
+            "pitch adjustment must not alter captured duration or playback rate");
+
+    std::vector<float> output(kAnalysisStart + kAnalysisFrames);
+    std::array<float, 128> block{};
+    std::size_t rendered = 0U;
+    while (rendered < output.size()) {
+        const std::size_t frames = std::min(
+            block.size(), output.size() - rendered);
+        std::fill_n(block.begin(), frames, 0.0F);
+        looper.process(std::span<float>(block.data(), frames), 1U);
+        std::copy_n(block.data(), frames, output.data() + rendered);
+        rendered += frames;
+    }
+
+    std::size_t upward_zero_crossings = 0U;
+    const std::size_t analysis_end = kAnalysisStart + kAnalysisFrames;
+    for (std::size_t index = kAnalysisStart + 1U;
+         index < analysis_end; ++index) {
+        if (output[index - 1U] <= 0.0F && output[index] > 0.0F) {
+            ++upward_zero_crossings;
+        }
+    }
+    const float measured_hz = static_cast<float>(upward_zero_crossings) *
+        48000.0F / static_cast<float>(kAnalysisFrames);
+    require(measured_hz > 400.0F && measured_hz < 480.0F,
+            "+12 semitones should raise the loop tone from 220 Hz to about 440 Hz");
+    require(looper.loop_frames(0U) == kCapturedFrames,
+            "pitch shifting must preserve loop frame count after playback");
+
+    looper.set_pitch_shift_semitones(-12.0F);
+    require(looper.play(0U), "captured lane should restart at negative pitch");
+    rendered = 0U;
+    while (rendered < output.size()) {
+        const std::size_t frames = std::min(
+            block.size(), output.size() - rendered);
+        std::fill_n(block.begin(), frames, 0.0F);
+        looper.process(std::span<float>(block.data(), frames), 1U);
+        std::copy_n(block.data(), frames, output.data() + rendered);
+        rendered += frames;
+    }
+    upward_zero_crossings = 0U;
+    for (std::size_t index = kAnalysisStart + 1U;
+         index < analysis_end; ++index) {
+        if (output[index - 1U] <= 0.0F && output[index] > 0.0F) {
+            ++upward_zero_crossings;
+        }
+    }
+    const float lowered_hz = static_cast<float>(upward_zero_crossings) *
+        48000.0F / static_cast<float>(kAnalysisFrames);
+    require(lowered_hz > 90.0F && lowered_hz < 130.0F,
+            "-12 semitones should lower the loop tone from 220 Hz to about 110 Hz");
+    require(looper.loop_frames(0U) == kCapturedFrames &&
+                looper.parameters(0U).playback_rate == 1.0F,
+            "negative pitch shift must also preserve loop duration and playback rate");
+}
+
 void test_process_does_not_allocate() {
     Glooper looper(48000.0F, 2U);
     const std::array<float, 8> source{
@@ -377,6 +480,16 @@ void test_process_does_not_allocate() {
     count_allocations.store(false, std::memory_order_release);
     require(allocation_count.load(std::memory_order_relaxed) == 0U,
             "process() must not allocate");
+
+    looper.set_pitch_shift_semitones(-7.0F);
+    require(looper.play(0U), "loop should restart for active pitch allocation check");
+    std::array<float, 256> shifted_output{};
+    allocation_count.store(0U, std::memory_order_relaxed);
+    count_allocations.store(true, std::memory_order_release);
+    looper.process(shifted_output, 2U);
+    count_allocations.store(false, std::memory_order_release);
+    require(allocation_count.load(std::memory_order_relaxed) == 0U,
+            "active pitch process() must not allocate");
 }
 
 }  // namespace
@@ -416,6 +529,8 @@ int main() {
         test_one_frame_loop_wraps_for_fractional_and_maximum_rates();
         test_reset_is_deterministic_and_clears_loops();
         test_finite_recovery_invalid_layout_and_zero_fixed_latency();
+        test_pitch_shift_controls_and_reported_latency();
+        test_pitch_shift_changes_pitch_without_changing_loop_transport();
         test_process_does_not_allocate();
         std::fprintf(stdout, "All TabletFX Glooper-inspired tests passed.\n");
         return 0;

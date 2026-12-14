@@ -2256,7 +2256,11 @@
           <input id="muff-fuzz-mids" type="range" min="0" max="1" step="0.01" value="0.5">
         </label>
       </div>
-      <p class="hint">Two-Lane Glooper-Inspired Looper is a project-authored design. Fender's Tone Master Pro firmware v1.4.71 announcement says Glooper can use multiple loops at different speeds, adjust, pitch-shift, freeze, and reverse; Fender does not publish its lane count, controls, numeric ranges, defaults, loop limits, or DSP. This implementation chooses two independent lanes, up to two seconds per lane, playback rate 0.25–4×, and zero fixed latency. Variable-rate playback changes pitch; it does not preserve pitch while changing speed. These are not Fender settings or parity claims.</p>
+      <p class="hint">Two-Lane Glooper-Inspired Looper is a project-authored design. Fender's Tone Master Pro firmware v1.4.71 announcement says Glooper can use multiple loops at different speeds, adjust, pitch-shift, freeze, and reverse; Fender does not publish its lane count, controls, numeric ranges, defaults, loop limits, algorithm, or DSP. This implementation chooses two independent lanes, up to two seconds per lane, playback rate 0.25–4×, and a shared ±12-semitone shift on the summed loop return. Zero semitones preserves the immediate loop path. Active pitch shift adds 128 samples (2.67 ms at 48 kHz) to the wet loop return; the live dry guitar remains immediate. Playback rate still changes pitch and duration. These are project choices, not Fender settings or parity claims.</p>
+      <label class="mix-control" for="glooper-pitch-semitones">
+        <span>Shared loop pitch · −12–+12 semitones</span><output id="glooper-pitch-semitones-value" for="glooper-pitch-semitones">0 st</output>
+        <input id="glooper-pitch-semitones" type="range" min="-12" max="12" step="1" value="0">
+      </label>
       <div class="gain-controls" aria-label="Glooper-inspired lane 1 controls">
         <h3>Loop lane 1 · project-authored</h3>
         <label class="mix-control" for="glooper-lane-0-rate">

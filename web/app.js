@@ -660,7 +660,7 @@ const DEFAULT_PARAMETERS = {
   highGainDistortion: [0.75, 100, 9000, 5200, -9, 1],
   roundFuzz: [0.55, -6, 0.85],
   muffFuzz: [0.65, 0, 0.5, 0, 0.5],
-  glooper: [1, 0.5, 0, 0, 0, 1, 0.5, 0, 0, 0, 2, 2],
+  glooper: [1, 0.5, 0, 0, 0, 1, 0.5, 0, 0, 0, 2, 2, 0],
   ladderFilter: [0, 1, 0, 0, 1000, 220, 2400, 0.2, 0, 0, 1, 0.5, 0, 50, 0.5, 5, 80, 0.2, 5, 10],
   limiter: [-1, 80],
   wah: [0.5, 350, 2200, 4, 0],
@@ -2410,6 +2410,10 @@ const glooperLaneControls = [0, 1].map((lane) => ({
   levelValue: document.querySelector(`#glooper-lane-${lane}-level-value`),
   timeValue: document.querySelector(`#glooper-lane-${lane}-time-value`),
 }));
+const glooperPitchShift = document.querySelector("#glooper-pitch-semitones");
+const glooperPitchShiftValue = document.querySelector(
+  "#glooper-pitch-semitones-value",
+);
 const tunerReference = document.querySelector("#tuner-reference-hz");
 const tunerReferenceValue = document.querySelector("#tuner-reference-value");
 const tunerMuteOutput = document.querySelector("#tuner-mute-output");
@@ -14213,7 +14217,10 @@ function updateGlooperParameters(requestId = undefined) {
     Number(lane.frozen.checked), Number(lane.overdub.checked),
   ]);
   values.push(...glooperLaneControls.map((lane) => Number(lane.time.value)));
+  values.push(Number(glooperPitchShift.value));
   DEFAULT_PARAMETERS.glooper = values;
+  const pitchShift = Number(glooperPitchShift.value);
+  glooperPitchShiftValue.value = `${pitchShift > 0 ? "+" : ""}${pitchShift} st`;
   glooperLaneControls.forEach((lane) => {
     lane.rateValue.value = `${Number(lane.rate.value).toFixed(2)}×`;
     lane.levelValue.value = `${Math.round(Number(lane.level.value) * 100)}%`;
@@ -14257,6 +14264,8 @@ for (const lane of glooperLaneControls) {
     control.addEventListener("change", updateGlooperParameters);
   }
 }
+glooperPitchShift.addEventListener("input", updateGlooperParameters);
+glooperPitchShift.addEventListener("change", updateGlooperParameters);
 
 function updateTremolo() {
   const waveform = { sine: 0, triangle: 1, square: 2 }[tremoloWaveform.value] ?? 0;
@@ -32794,6 +32803,7 @@ async function runGlooperBrowserSmokeTest(reference, captureView, captureBuffer)
   const previousCategory = effectCategoryFilter.value;
   const previousSearch = effectSearch.value;
   const previousParameters = [...DEFAULT_PARAMETERS.glooper];
+  const previousPitchShift = glooperPitchShift.value;
   const previousControls = glooperLaneControls.map((lane) => ({
     rate: lane.rate.value, level: lane.level.value,
     time: lane.time.value,
@@ -32807,7 +32817,9 @@ async function runGlooperBrowserSmokeTest(reference, captureView, captureBuffer)
         !checkbox || row.dataset.category !== "loop" ||
         row.querySelector(".effect-category-tag")?.textContent.trim() !== "Loop & performance" ||
         document.querySelectorAll(".effect-row").length !== EFFECT_NAMES.length || EFFECT_NAMES[131] !== "Two-Lane Glooper-Inspired Looper · project-authored" ||
-        DEFAULT_PARAMETERS.glooper.join(",") !== "1,0.5,0,0,0,1,0.5,0,0,0,2,2" ||
+        DEFAULT_PARAMETERS.glooper.join(",") !== "1,0.5,0,0,0,1,0.5,0,0,0,2,2,0" ||
+        glooperPitchShift.min !== "-12" || glooperPitchShift.max !== "12" ||
+        glooperPitchShift.value !== "0" ||
         glooperLaneControls.some((lane) =>
           lane.time.min !== "0.25" || lane.time.max !== "2" || lane.time.value !== "2")) {
         throw new Error("Glooper browser test requires the current categorized picker and local prerecorded stereo guitar DI.");
@@ -32830,6 +32842,7 @@ async function runGlooperBrowserSmokeTest(reference, captureView, captureBuffer)
     glooperLaneControls[0].overdub.checked = false;
     glooperLaneControls[1].level.value = "0";
     glooperLaneControls[1].time.value = "1.25";
+    glooperPitchShift.value = "0";
     const glooperParametersRequestId = `glooper-time-${Date.now()}`;
     const appliedParameters = new Promise((resolve, reject) => {
       const onMessage = (event) => {
@@ -32848,14 +32861,41 @@ async function runGlooperBrowserSmokeTest(reference, captureView, captureBuffer)
     });
     updateGlooperParameters(glooperParametersRequestId);
     const wasmedGlooperParameters = await appliedParameters;
-    if (DEFAULT_PARAMETERS.glooper.length !== 12 ||
+    if (DEFAULT_PARAMETERS.glooper.length !== 13 ||
         DEFAULT_PARAMETERS.glooper[10] !== 0.25 ||
         DEFAULT_PARAMETERS.glooper[11] !== 1.25 ||
         !Array.isArray(wasmedGlooperParameters) ||
-        wasmedGlooperParameters.length !== 12 ||
+        wasmedGlooperParameters.length !== 13 ||
         wasmedGlooperParameters[10] !== 0.25 ||
-        wasmedGlooperParameters[11] !== 1.25) {
-      throw new Error("Distinct Glooper Time settings must reach the WASM setter after the existing ten lane controls.");
+        wasmedGlooperParameters[11] !== 1.25 ||
+        DEFAULT_PARAMETERS.glooper[12] !== 0 ||
+        wasmedGlooperParameters[12] !== 0) {
+      throw new Error("Distinct Glooper Time and neutral pitch settings must reach the WASM setter after the ten lane controls.");
+    }
+    const glooperMemoryToken = `glooper-memory-${Date.now()}`;
+    const glooperMemoryResult = new Promise((resolve, reject) => {
+      const onMessage = (event) => {
+        if (event.data?.type !== "test-effect-memory-result" ||
+            event.data.token !== glooperMemoryToken ||
+            event.data.index !== 131) return;
+        clearTimeout(timeout);
+        workletNode.port.removeEventListener("message", onMessage);
+        resolve(Number(event.data.bytes));
+      };
+      const timeout = setTimeout(() => {
+        workletNode.port.removeEventListener("message", onMessage);
+        reject(new Error("Timed out reading the standalone WASM Glooper memory."));
+      }, 5000);
+      workletNode.port.addEventListener("message", onMessage);
+      workletNode.port.start();
+    });
+    workletNode.port.postMessage({
+      type: "test-effect-memory", index: 131, token: glooperMemoryToken,
+    });
+    const glooperEffectMemoryBytes = await glooperMemoryResult;
+    if (!Number.isSafeInteger(glooperEffectMemoryBytes) ||
+        glooperEffectMemoryBytes <= 0) {
+      throw new Error(`WASM Glooper per-effect memory must be reported, got ${glooperEffectMemoryBytes}.`);
     }
     workletNode.port.postMessage({ type: "reset" });
     workletNode.port.postMessage({ type: "capture-reset" });
@@ -32882,7 +32922,36 @@ async function runGlooperBrowserSmokeTest(reference, captureView, captureBuffer)
     playButton.click();
     await playTask;
     await waitForCapture(captureView, reference.samples.length);
-    const loopCapture = new Float32Array(captureBuffer);
+    const loopCapture = Float32Array.from(new Float32Array(captureBuffer));
+    stopSource(false);
+
+    glooperPitchShift.value = "12";
+    const pitchParametersRequestId = `glooper-pitch-${Date.now()}`;
+    const appliedPitchParameters = new Promise((resolve, reject) => {
+      const onMessage = (event) => {
+        if (event.data?.type !== "glooper-parameters-applied" ||
+            event.data.requestId !== pitchParametersRequestId) return;
+        clearTimeout(timeout);
+        workletNode.port.removeEventListener("message", onMessage);
+        resolve(event.data.values);
+      };
+      const timeout = setTimeout(() => {
+        workletNode.port.removeEventListener("message", onMessage);
+        reject(new Error("Timed out waiting for the WASM Glooper pitch receipt."));
+      }, 5000);
+      workletNode.port.addEventListener("message", onMessage);
+      workletNode.port.start();
+    });
+    updateGlooperParameters(pitchParametersRequestId);
+    const wasmedPitchParameters = await appliedPitchParameters;
+    playLoopButton.click();
+    await waitForBrowserSmokeWorkletBarrier(false);
+    workletNode.port.postMessage({ type: "capture-reset" });
+    playbackOffset = 0;
+    playButton.click();
+    await playTask;
+    await waitForCapture(captureView, reference.samples.length);
+    const shiftedCapture = Float32Array.from(new Float32Array(captureBuffer));
     stopSource(false);
 
     const compareSamples = Math.min(
@@ -32901,6 +32970,22 @@ async function runGlooperBrowserSmokeTest(reference, captureView, captureBuffer)
     if (!Number.isFinite(differenceRms) || differenceRms < 1e-5 || differencePeak < 1e-4) {
       throw new Error(`Glooper Play test did not capture audible loop output (RMS difference ${differenceRms}, peak ${differencePeak}).`);
     }
+    let shiftedDifferenceEnergy = 0;
+    const shiftedCompareSamples = Math.min(
+      loopCapture.length, shiftedCapture.length,
+      Math.floor(audioContext.sampleRate * 0.25) * reference.channels,
+    );
+    for (let index = 0; index < shiftedCompareSamples; index += 1) {
+      const difference = shiftedCapture[index] - loopCapture[index];
+      shiftedDifferenceEnergy += difference * difference;
+    }
+    const shiftedDifferenceRms = shiftedCompareSamples > 0
+      ? Math.sqrt(shiftedDifferenceEnergy / shiftedCompareSamples) : 0;
+    if (!Number.isFinite(shiftedDifferenceRms) || shiftedDifferenceRms < 1e-4 ||
+        wasmedPitchParameters[12] !== 12 ||
+        DEFAULT_PARAMETERS.glooper[12] !== 12) {
+      throw new Error(`Glooper's +12-semitone setting did not produce a distinct WASM Play capture (RMS difference ${shiftedDifferenceRms}).`);
+    }
     return {
       category: "Loop & performance",
       targetEffectId: 131,
@@ -32910,12 +32995,15 @@ async function runGlooperBrowserSmokeTest(reference, captureView, captureBuffer)
       timeBounds: glooperLaneControls.map((lane) => [
         Number(lane.time.min), Number(lane.time.max),
       ]),
-      timeSeconds: DEFAULT_PARAMETERS.glooper.slice(10),
-      wasmAppliedTimeSeconds: wasmedGlooperParameters.slice(10),
+      timeSeconds: DEFAULT_PARAMETERS.glooper.slice(10, 12),
+      wasmAppliedTimeSeconds: wasmedGlooperParameters.slice(10, 12),
+      pitchShiftSemitones: wasmedPitchParameters[12],
       dryCaptureSamples: dryCapture.length,
       loopCaptureSamples: loopCapture.length,
       playbackDifferenceRms: differenceRms,
       playbackDifferencePeak: differencePeak,
+      shiftedDifferenceRms,
+      glooperEffectMemoryBytes,
       chainMemoryBytes,
       wasmMemoryBytes,
     };
@@ -32935,6 +33023,7 @@ async function runGlooperBrowserSmokeTest(reference, captureView, captureBuffer)
       lane.frozen.checked = previousControls[index].frozen;
       lane.overdub.checked = previousControls[index].overdub;
     });
+    glooperPitchShift.value = previousPitchShift;
     DEFAULT_PARAMETERS.glooper = previousParameters;
     updateGlooperParameters();
     effectCategoryFilter.value = previousCategory;
@@ -42929,7 +43018,7 @@ async function runBrowserSelfTest() {
                          !EFFECT_NAMES[131]?.startsWith("Two-Lane Glooper-Inspired Looper · project-authored") ||
                          effectRows[131]?.dataset.category !== "loop" ||
                          effectRows[131]?.querySelector(".effect-category-tag")?.textContent !== "Loop & performance" ||
-                          DEFAULT_PARAMETERS.glooper.join(",") !== "1,0.5,0,0,0,1,0.5,0,0,0,2,2" ||
+                          DEFAULT_PARAMETERS.glooper.join(",") !== "1,0.5,0,0,0,1,0.5,0,0,0,2,2,0" ||
                           glooperLaneControls.length !== 2 || initialEffectState[131] ||
                           !EFFECT_NAMES[132]?.startsWith("Ladder Filter / Touch-Ladder · project-authored") ||
                           effectRows[132]?.dataset.category !== "filter" ||

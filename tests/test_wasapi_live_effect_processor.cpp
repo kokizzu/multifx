@@ -9116,6 +9116,174 @@ bool test_fractal_diatonic_external_guide_wasapi_path() {
                   "WASAPI external guide matches shared harmonizer DSP without allocation");
 }
 
+bool test_glooper_windows_route() {
+    using tabletfx::audio::WasapiGlooperCommand;
+    using tabletfx::audio::WasapiGlooperConfig;
+    using tabletfx::audio::WasapiLiveEffectId;
+    using tabletfx::audio::WasapiLiveEffectProcessor;
+    using tabletfx::audio::WasapiLiveHostOptions;
+    using tabletfx::audio::WasapiRuntimeInfo;
+    using tabletfx::audio::parse_wasapi_live_effect_id;
+    using tabletfx::audio::parse_wasapi_live_host_options;
+    using tabletfx::audio::wasapi_live_effect_id;
+
+    WasapiLiveEffectId effect = WasapiLiveEffectId::peak_limiter;
+    WasapiLiveHostOptions options;
+    std::string error;
+    constexpr std::array<std::string_view, 2U> default_arguments{
+        "--effect", "glooper"};
+    constexpr std::array<std::string_view, 4U> shifted_arguments{
+        "--effect", "glooper", "--glooper-pitch-shift-semitones", "12"};
+    constexpr std::array<std::string_view, 4U> negative_shift_arguments{
+        "--effect", "glooper", "--glooper-pitch-shift-semitones", "-12"};
+    constexpr std::array<std::string_view, 4U> invalid_shift_arguments{
+        "--effect", "glooper", "--glooper-pitch-shift-semitones", "12.1"};
+    constexpr std::array<std::string_view, 4U> wrong_route_arguments{
+        "--effect", "clean-boost", "--glooper-pitch-shift-semitones", "5"};
+    if (!expect(parse_wasapi_live_effect_id("glooper", effect) &&
+                    wasapi_live_effect_id(effect) == "glooper" &&
+                    parse_wasapi_live_host_options(
+                        default_arguments, options, error) &&
+                    options.selected_effect == WasapiLiveEffectId::glooper &&
+                    options.glooper.pitch_shift_semitones == 0.0F &&
+                    parse_wasapi_live_host_options(
+                        shifted_arguments, options, error) &&
+                    options.glooper.pitch_shift_semitones == 12.0F &&
+                    parse_wasapi_live_host_options(
+                        negative_shift_arguments, options, error) &&
+                    options.glooper.pitch_shift_semitones == -12.0F &&
+                    !parse_wasapi_live_host_options(
+                        invalid_shift_arguments, options, error) &&
+                    !parse_wasapi_live_host_options(
+                        wrong_route_arguments, options, error),
+                "parse bounded Windows Glooper pitch options and reject invalid routes")) {
+        return false;
+    }
+
+    WasapiLiveEffectProcessor wrong_route(WasapiLiveEffectId::clean_boost);
+    if (!expect(!wrong_route.configure_glooper(WasapiGlooperConfig{}) &&
+                    !wrong_route.request_glooper_command(
+                        0U, WasapiGlooperCommand::record),
+                "reject Glooper setup and transport on another Windows effect")) {
+        return false;
+    }
+
+    std::vector<float> guitar_samples;
+    bool guitar_fixture_found = false;
+    if (!load_guitar_techs_fixture(guitar_samples, guitar_fixture_found)) {
+        return expect(false, "decode the local Guitar-TECHS DI fixture for Glooper");
+    }
+    if (!guitar_fixture_found) {
+        constexpr double kTwoPi = 6.28318530717958647692;
+        guitar_samples.resize(48000U * 2U);
+        for (std::size_t frame = 0U; frame < 48000U; ++frame) {
+            const float sample = static_cast<float>(0.1 * std::sin(
+                kTwoPi * 220.0 * static_cast<double>(frame) / 48000.0));
+            guitar_samples[frame * 2U] = sample;
+            guitar_samples[frame * 2U + 1U] = sample;
+        }
+    }
+    constexpr WasapiRuntimeInfo runtime{48000U, 128U, 2U, 2U};
+    const std::size_t frames = guitar_samples.size() / 2U;
+    std::vector<float> neutral_output(guitar_samples.size(), 0.0F);
+    std::vector<float> shifted_output(guitar_samples.size(), 0.0F);
+    std::size_t neutral_memory_bytes = 0U;
+    std::size_t shifted_memory_bytes = 0U;
+
+    const auto render = [&](const float semitones,
+                            std::vector<float>& captured) -> bool {
+        WasapiLiveEffectProcessor processor(WasapiLiveEffectId::glooper);
+        const WasapiGlooperConfig config{semitones};
+        if (!processor.supported() ||
+            !processor.configure_glooper(config) ||
+            !processor.configure_runtime(runtime)) {
+            return expect(false, "prepare the Windows Glooper route before callbacks");
+        }
+        const std::size_t state_bytes = processor.glooper_memory_bytes();
+        const std::uint32_t latency_frames =
+            processor.glooper_algorithmic_latency_frames();
+        (semitones == 0.0F ? neutral_memory_bytes : shifted_memory_bytes) =
+            state_bytes;
+        if (!expect(state_bytes > 1536000U &&
+                        latency_frames == (semitones == 0.0F ? 0U : 128U),
+                    "report prepared Glooper state and selected pitch latency")) {
+            return false;
+        }
+        if (!expect(!processor.request_glooper_command(
+                        tabletfx::effects::Glooper::kLaneCount,
+                        WasapiGlooperCommand::record),
+                    "reject an out-of-range Glooper lane command")) {
+            return false;
+        }
+
+        std::array<float, 256U> block_output{};
+        std::array<float, 256U> silence{};
+        if (!expect(processor.request_glooper_command(
+                        0U, WasapiGlooperCommand::record),
+                    "queue Glooper lane 1 recording")) {
+            return false;
+        }
+        allocation_count.store(0U, std::memory_order_relaxed);
+        const auto allocations_before = allocation_count.load(
+            std::memory_order_relaxed);
+        for (std::size_t offset = 0U; offset < frames; offset += 128U) {
+            WasapiLiveEffectProcessor::process_callback(
+                &processor, guitar_samples.data() + offset * 2U, 2U,
+                block_output.data(), 2U, 128U);
+        }
+        if (!expect(processor.request_glooper_command(
+                        0U, WasapiGlooperCommand::stop),
+                    "queue Glooper lane 1 finalization")) {
+            return false;
+        }
+        WasapiLiveEffectProcessor::process_callback(
+            &processor, silence.data(), 2U, block_output.data(), 2U, 128U);
+        if (!expect(processor.request_glooper_command(
+                        0U, WasapiGlooperCommand::play),
+                    "queue Glooper lane 1 playback")) {
+            return false;
+        }
+        for (std::size_t offset = 0U; offset < frames; offset += 128U) {
+            WasapiLiveEffectProcessor::process_callback(
+                &processor, silence.data(), 2U,
+                captured.data() + offset * 2U, 2U, 128U);
+        }
+        const auto allocations_after = allocation_count.load(
+            std::memory_order_relaxed);
+        double output_energy = 0.0;
+        for (const float sample : captured) {
+            output_energy += static_cast<double>(sample) * sample;
+        }
+        if (!expect(processor.ready() && !processor.callback_failed() &&
+                        allocations_before == allocations_after &&
+                        output_energy > 1.0e-4,
+                    "Windows Glooper records and plays guitar with zero callback allocations")) {
+            return false;
+        }
+        return true;
+    };
+
+    if (!render(0.0F, neutral_output) ||
+        !render(12.0F, shifted_output)) {
+        return false;
+    }
+    double shift_difference_energy = 0.0;
+    for (std::size_t sample = 0U; sample < neutral_output.size(); ++sample) {
+        const double difference =
+            static_cast<double>(shifted_output[sample]) - neutral_output[sample];
+        shift_difference_energy += difference * difference;
+    }
+    const double shift_difference_rms = std::sqrt(
+        shift_difference_energy / static_cast<double>(neutral_output.size()));
+    std::printf("WASAPI_LIVE_GLOOPER fixture=%s frames=%zu neutral_bytes=%zu shifted_bytes=%zu neutral_latency_frames=0 shifted_latency_frames=128 shifted_difference_rms=%.8f\n",
+                guitar_fixture_found ? "Guitar-TECHS-DI" : "generated-fallback",
+                frames, neutral_memory_bytes, shifted_memory_bytes,
+                shift_difference_rms);
+    return expect(std::isfinite(shift_difference_rms) &&
+                      shift_difference_rms > 1.0e-4,
+                  "Windows Glooper shared +12-semitone shift changes the summed loop return");
+}
+
 bool test_phrase_looper_windows_route() {
     using tabletfx::audio::WasapiLiveEffectId;
     using tabletfx::audio::WasapiLiveEffectProcessor;
@@ -11330,6 +11498,9 @@ bool test_grunt_boost_wasapi_options_and_route() {
 }
 
 int main(int argc, char** argv) {
+    if (argc == 2 && std::string_view(argv[1]) == "--glooper-only") {
+        return test_glooper_windows_route() ? 0 : 1;
+    }
     if (argc == 2 &&
         std::string_view(argv[1]) == "--flanger-lfo-waveforms-only") {
         return test_fractal_flanger_lfo_waveforms_wasapi_path() ? 0 : 1;
@@ -13030,6 +13201,7 @@ int main(int argc, char** argv) {
     if (!test_plate_reverb_live_callback()) return 1;
     if (!test_four_band_resonator_mix_page_live_callback()) return 1;
     if (!test_mono_guitar_synth_callback()) return 1;
+    if (!test_glooper_windows_route()) return 1;
     if (!test_phrase_looper_windows_route()) return 1;
     if (!test_phrase_looper_simultaneous_windows_layers()) return 1;
     if (!test_phrase_looper_windows_double_and_cut_commands()) return 1;

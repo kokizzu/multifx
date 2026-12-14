@@ -21,8 +21,8 @@ using tabletfx::effects::GlooperLaneState;
 constexpr float kSampleRate = 48000.0F;
 constexpr std::uint16_t kChannels = 2U;
 constexpr std::size_t kFramesPerCallback = 128U;
-constexpr std::size_t kWarmupCallbacks = 1000U;
-constexpr std::size_t kMeasuredCallbacks = 5000U;
+constexpr std::size_t kWarmupCallbacks = 3000U;
+constexpr std::size_t kMeasuredCallbacks = 20000U;
 constexpr double kPi = 3.14159265358979323846;
 constexpr double kCallbackDeadlineNs =
     static_cast<double>(kFramesPerCallback) /
@@ -32,15 +32,19 @@ enum class Profile {
     EmptyBypassed,
     Recording,
     Playback,
+    PitchShift,
+    PitchShiftDown,
     Overdub,
     Reverse,
     Frozen,
 };
 
-constexpr std::array<Profile, 6> kProfiles{
+constexpr std::array<Profile, 8> kProfiles{
     Profile::EmptyBypassed,
     Profile::Recording,
     Profile::Playback,
+    Profile::PitchShift,
+    Profile::PitchShiftDown,
     Profile::Overdub,
     Profile::Reverse,
     Profile::Frozen,
@@ -52,6 +56,8 @@ constexpr std::array<Profile, 6> kProfiles{
         case Profile::EmptyBypassed: return "empty-bypassed-equivalent";
         case Profile::Recording: return "recording-two-lanes";
         case Profile::Playback: return "playback-two-lanes-different-rates";
+        case Profile::PitchShift: return "playback-two-lanes-plus-12-semitones";
+        case Profile::PitchShiftDown: return "playback-two-lanes-minus-12-semitones";
         case Profile::Overdub: return "overdub-two-lanes";
         case Profile::Reverse: return "reverse-and-forward-playback";
         case Profile::Frozen: return "frozen-playback";
@@ -113,14 +119,21 @@ void prepare_profile(
 
     effect.set_level(0U, 0.6F);
     effect.set_level(1U, 0.6F);
-    effect.set_playback_rate(0U, profile == Profile::Playback ? 1.0F : 1.25F);
-    effect.set_playback_rate(1U, profile == Profile::Playback ? 1.75F : 0.8F);
+    const bool playback_rates = profile == Profile::Playback ||
+                                profile == Profile::PitchShift ||
+                                profile == Profile::PitchShiftDown;
+    effect.set_playback_rate(0U, playback_rates ? 1.0F : 1.25F);
+    effect.set_playback_rate(1U, playback_rates ? 1.75F : 0.8F);
     effect.set_reverse(0U, profile == Profile::Reverse ||
                                profile == Profile::Frozen);
     effect.set_reverse(1U, false);
 
     capture_short_loop(effect, 0U, block, phase);
     capture_short_loop(effect, 1U, block, phase);
+    if (profile == Profile::PitchShift || profile == Profile::PitchShiftDown) {
+        effect.set_pitch_shift_semitones(
+            profile == Profile::PitchShift ? 12.0F : -12.0F);
+    }
 
     if (profile == Profile::Overdub) {
         effect.set_overdub(0U, true);

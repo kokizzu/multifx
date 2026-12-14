@@ -708,7 +708,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         module._tf_chain_set_xr1_wow_flutter(this.chain, ...xr1WowFlutter);
       const muffFuzz = parameters.muffFuzz || [0.65, 0, 0.5, 0, 0.5];
       module._tf_chain_set_muff_fuzz(this.chain, ...muffFuzz);
-      const glooper = parameters.glooper || [1, 0.5, 0, 0, 0, 1, 0.5, 0, 0, 0, 2, 2];
+      const glooper = parameters.glooper || [1, 0.5, 0, 0, 0, 1, 0.5, 0, 0, 0, 2, 2, 0];
       module._tf_chain_set_glooper(this.chain, ...glooper);
       const ladderFilter = parameters.ladderFilter || [0, 1, 0, 0, 1000, 220, 2400, 0.2, 0, 0, 1, 0.5, 0, 50, 0.5, 5, 80, 0.2, 5, 10];
       module._tf_chain_set_ladder_filter(this.chain, ...ladderFilter);

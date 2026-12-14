@@ -7361,6 +7361,7 @@ public:
             glooper_->set_frozen(lane, values[offset + 3U] != 0.0F);
             glooper_->set_overdub(lane, values[offset + 4U] != 0.0F);
         }
+        glooper_->set_pitch_shift_semitones(values[12U]);
     }
 
     void configure_ladder_filter(const float* values) noexcept {
@@ -7787,9 +7788,9 @@ private:
     bool muff_fuzz_enabled_ = false;
     std::unique_ptr<tabletfx::effects::Glooper> glooper_;
     bool glooper_enabled_ = false;
-    std::array<float, 12> glooper_parameters_{
+    std::array<float, 13> glooper_parameters_{
         1.0F, 0.5F, 0.0F, 0.0F, 0.0F,
-        1.0F, 0.5F, 0.0F, 0.0F, 0.0F, 2.0F, 2.0F};
+        1.0F, 0.5F, 0.0F, 0.0F, 0.0F, 2.0F, 2.0F, 0.0F};
     std::unique_ptr<tabletfx::LadderFilter> ladder_filter_;
     bool ladder_filter_enabled_ = false;
     tabletfx::LadderFilterParameters ladder_filter_current_parameters_{};
@@ -8686,13 +8687,14 @@ TABLETFX_WASM_EXPORT void tf_chain_set_glooper(
     float lane0_frozen, float lane0_overdub,
     float lane1_rate, float lane1_level, float lane1_reverse,
     float lane1_frozen, float lane1_overdub,
-    float lane0_time_seconds, float lane1_time_seconds) noexcept {
+    float lane0_time_seconds, float lane1_time_seconds,
+    float pitch_shift_semitones) noexcept {
     if (opaque != nullptr) {
-        const std::array<float, 12> values{
+        const std::array<float, 13> values{
             lane0_rate, lane0_level, lane0_reverse, lane0_frozen,
             lane0_overdub, lane1_rate, lane1_level, lane1_reverse,
             lane1_frozen, lane1_overdub,
-            lane0_time_seconds, lane1_time_seconds};
+            lane0_time_seconds, lane1_time_seconds, pitch_shift_semitones};
         as_chain(opaque)->configure_glooper(values.data());
     }
 }

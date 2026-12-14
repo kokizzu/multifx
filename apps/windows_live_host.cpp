@@ -45,7 +45,7 @@ void print_usage(const char* executable) {
                  "stereo-harmonic-tremolo|mice-distortion|"
                  "tone-master-tube-bias-tremolo|stadium-feedbacker|"
                  "barber-pole-phaser|xr1-wow-flutter|tesselator-delay|"
-                 "poly-sustain|prime-bbd-delay|studio-pan-delay|phrase-looper|noise-gate|fast-hard-gate|"
+                 "poly-sustain|prime-bbd-delay|studio-pan-delay|phrase-looper|glooper|noise-gate|fast-hard-gate|"
                  "convolution-reverb] [--convolution-ir IR.wav|aif|aiff]"
                  " [--grunt-boost-db 0..20]"
                  " [--rhythm-tap-input-gain-db -24..12]"
@@ -77,6 +77,7 @@ void print_usage(const char* executable) {
                  " [--phrase-looper-layer-slot 1..8 (repeat up to 4 times)]"
                  " [--phrase-looper-save-slot 1..8]"
                  " [--phrase-looper-slot-directory PATH]"
+                 " [--glooper-pitch-shift-semitones -12..12]"
                  " [--formant-filter-control-expression]"
                  " [--formant-filter-expression-position 0..1]"
                  " (startup software position only; no physical/MIDI input route)"
@@ -294,6 +295,7 @@ void print_usage(const char* executable) {
               << "clean-boost is fixed at 0 dB and followed by the same safety limiter.\n"
               << "grunt-boost-project-authored accepts 0..20 dB and is followed by the same safety limiter.\n"
               << "phrase-looper reserves a four-second mono/stereo loop before audio starts; HP/LP cutoffs default Off. Press R to record, O to overdub, P to play, S to stop, D to double, H for Half Time, X for 2x playback speed, N for normal speed, and C to cut at the current forward playhead. Loop content is volatile and not saved.\n"
+              << "glooper provides two project-authored lanes; select 1/2 then press R to record, P to play, S to stop, or C to clear. Pitch shift is shared across loop returns; active pitch adds wet-loop latency.\n"
               << "audio-driven-synth uses the default envelope filter/waveshaper, followed by the limiter.\n"
               << "prime-drum-machine adds the project-authored 120 BPM rhythm; "
                  "prime-drum-machine-count-in plays one bar before the pattern.\n"
@@ -566,6 +568,12 @@ int main(int argc, char** argv) {
             tabletfx::audio::WasapiLiveEffectId::phrase_looper &&
         !processor.configure_phrase_looper(options.phrase_looper)) {
         std::cerr << "Could not configure Phrase Looper before WASAPI startup.\n";
+        return 1;
+    }
+    if (options.selected_effect ==
+            tabletfx::audio::WasapiLiveEffectId::glooper &&
+        !processor.configure_glooper(options.glooper)) {
+        std::cerr << "Could not configure Glooper before WASAPI startup.\n";
         return 1;
     }
     if (options.selected_effect ==
@@ -993,6 +1001,8 @@ int main(int argc, char** argv) {
         tabletfx::audio::WasapiLiveEffectId::studio_pan_delay;
     const bool phrase_looper_selected = options.selected_effect ==
         tabletfx::audio::WasapiLiveEffectId::phrase_looper;
+    const bool glooper_selected = options.selected_effect ==
+        tabletfx::audio::WasapiLiveEffectId::glooper;
     if (prime_bbd_delay_selected) {
         const auto& delay = options.prime_bbd_delay;
         std::cout << ", mode="
@@ -1096,6 +1106,14 @@ int main(int argc, char** argv) {
                   << processor.phrase_looper_memory_bytes()
                   << " (project-authored choices)";
     }
+    if (glooper_selected) {
+        std::cout << ", shared-loop-pitch-semitones="
+                  << options.glooper.pitch_shift_semitones
+                  << ", effect-state-bytes=" << processor.glooper_memory_bytes()
+                  << ", wet-loop-latency-frames="
+                  << processor.glooper_algorithmic_latency_frames()
+                  << " (project-authored settings)";
+    }
     if (options.selected_effect ==
         tabletfx::audio::WasapiLiveEffectId::five_band_parametric_eq) {
         std::cout << ", band-enabled=";
@@ -1188,6 +1206,13 @@ int main(int argc, char** argv) {
     bool phrase_double_speed_key_pressed = false;
     bool phrase_normal_speed_key_pressed = false;
     bool phrase_double_pending_reported = false;
+    bool glooper_lane_one_key_pressed = false;
+    bool glooper_lane_two_key_pressed = false;
+    bool glooper_record_key_pressed = false;
+    bool glooper_play_key_pressed = false;
+    bool glooper_stop_key_pressed = false;
+    bool glooper_clear_key_pressed = false;
+    std::size_t glooper_selected_lane = 0U;
     bool fill_pressed = false;
     bool next_pattern_pressed = false;
     bool ignore_next_pattern_release = false;
@@ -1239,6 +1264,10 @@ int main(int argc, char** argv) {
             std::cout << "Slot " << options.phrase_looper_save_slot
                       << " will be saved after the WASAPI backend stops.\n";
         }
+    }
+    if (glooper_selected) {
+        std::cout << "Glooper pitch is shared across both loop returns; live dry guitar stays immediate.\n"
+                     "Select lane 1/2, then press R to record, P to play, S to stop, or C to clear.\n";
     }
 
     TapTempoEstimator delay_tap_estimator;
@@ -1327,6 +1356,63 @@ int main(int argc, char** argv) {
                           << ".\n";
                 phrase_double_pending_reported = double_pending;
             }
+        }
+        if (glooper_selected) {
+            const bool lane_one_pressed =
+                (GetAsyncKeyState('1') & 0x8000) != 0;
+            if (lane_one_pressed && !glooper_lane_one_key_pressed) {
+                glooper_selected_lane = 0U;
+                std::cout << "Glooper: selected lane 1.\n";
+            }
+            glooper_lane_one_key_pressed = lane_one_pressed;
+            const bool lane_two_pressed =
+                (GetAsyncKeyState('2') & 0x8000) != 0;
+            if (lane_two_pressed && !glooper_lane_two_key_pressed) {
+                glooper_selected_lane = 1U;
+                std::cout << "Glooper: selected lane 2.\n";
+            }
+            glooper_lane_two_key_pressed = lane_two_pressed;
+
+            const bool record_pressed =
+                (GetAsyncKeyState('R') & 0x8000) != 0;
+            if (record_pressed && !glooper_record_key_pressed &&
+                processor.request_glooper_command(
+                    glooper_selected_lane,
+                    tabletfx::audio::WasapiGlooperCommand::record)) {
+                std::cout << "Glooper: lane " << (glooper_selected_lane + 1U)
+                          << " record queued.\n";
+            }
+            glooper_record_key_pressed = record_pressed;
+            const bool play_pressed =
+                (GetAsyncKeyState('P') & 0x8000) != 0;
+            if (play_pressed && !glooper_play_key_pressed &&
+                processor.request_glooper_command(
+                    glooper_selected_lane,
+                    tabletfx::audio::WasapiGlooperCommand::play)) {
+                std::cout << "Glooper: lane " << (glooper_selected_lane + 1U)
+                          << " play queued.\n";
+            }
+            glooper_play_key_pressed = play_pressed;
+            const bool stop_pressed =
+                (GetAsyncKeyState('S') & 0x8000) != 0;
+            if (stop_pressed && !glooper_stop_key_pressed &&
+                processor.request_glooper_command(
+                    glooper_selected_lane,
+                    tabletfx::audio::WasapiGlooperCommand::stop)) {
+                std::cout << "Glooper: lane " << (glooper_selected_lane + 1U)
+                          << " stop queued.\n";
+            }
+            glooper_stop_key_pressed = stop_pressed;
+            const bool clear_pressed =
+                (GetAsyncKeyState('C') & 0x8000) != 0;
+            if (clear_pressed && !glooper_clear_key_pressed &&
+                processor.request_glooper_command(
+                    glooper_selected_lane,
+                    tabletfx::audio::WasapiGlooperCommand::clear)) {
+                std::cout << "Glooper: lane " << (glooper_selected_lane + 1U)
+                          << " clear queued.\n";
+            }
+            glooper_clear_key_pressed = clear_pressed;
         }
         if (rhythm_tap_delay_selected) {
             const bool current_bypass_key_pressed =

@@ -200,6 +200,19 @@ apply-fender-hall-size-checkpoint:
 verify-fender-hall-size-checkpoint:
 	$(PYTHON) scripts/record_fender_hall_size_checkpoint.py verify
 
+.PHONY: test-glooper-pitch-shift-checkpoint plan-glooper-pitch-shift-checkpoint apply-glooper-pitch-shift-checkpoint verify-glooper-pitch-shift-checkpoint
+test-glooper-pitch-shift-checkpoint:
+	$(PYTHON) scripts/test_glooper_pitch_shift_checkpoint.py
+
+plan-glooper-pitch-shift-checkpoint:
+	$(PYTHON) scripts/record_glooper_pitch_shift_checkpoint.py plan
+
+apply-glooper-pitch-shift-checkpoint:
+	$(PYTHON) scripts/record_glooper_pitch_shift_checkpoint.py apply $(GLOOPER_PITCH_IMPLEMENTATION_COMMIT)
+
+verify-glooper-pitch-shift-checkpoint:
+	$(PYTHON) scripts/record_glooper_pitch_shift_checkpoint.py verify $(GLOOPER_PITCH_IMPLEMENTATION_COMMIT)
+
 .PHONY: plan-fractal-plex-delay-lfo-checkpoint apply-fractal-plex-delay-lfo-checkpoint
 plan-fractal-plex-delay-lfo-checkpoint:
 	$(PYTHON) scripts/record_fractal_plex_delay_lfo_checkpoint.py plan

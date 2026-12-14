@@ -352,6 +352,7 @@ bool parse_wasapi_live_host_options(
     bool prime_bbd_delay_option_seen = false;
     bool studio_pan_delay_option_seen = false;
     bool phrase_looper_option_seen = false;
+    bool glooper_option_seen = false;
     bool phrase_looper_load_slot_seen = false;
     bool phrase_looper_save_slot_seen = false;
     bool phrase_looper_layer_slot_seen = false;
@@ -485,6 +486,22 @@ bool parse_wasapi_live_host_options(
             }
             parsed.phrase_looper.doubler_level_db = value;
             phrase_looper_option_seen = true;
+            continue;
+        }
+        if (option == "--glooper-pitch-shift-semitones") {
+            if (argument >= arguments.size()) {
+                error = "--glooper-pitch-shift-semitones requires a value in -12..12";
+                return false;
+            }
+            float value = 0.0F;
+            if (!parse_float(arguments[argument++], value) ||
+                value < tabletfx::effects::Glooper::kMinimumPitchShiftSemitones ||
+                value > tabletfx::effects::Glooper::kMaximumPitchShiftSemitones) {
+                error = "--glooper-pitch-shift-semitones must be in -12..12";
+                return false;
+            }
+            parsed.glooper.pitch_shift_semitones = value;
+            glooper_option_seen = true;
             continue;
         }
         if (option == "--phrase-looper-high-pass-hz" ||
@@ -3463,6 +3480,11 @@ bool parse_wasapi_live_host_options(
     if (phrase_looper_option_seen &&
         parsed.selected_effect != WasapiLiveEffectId::phrase_looper) {
         error = "Phrase Looper cutoff options require --effect phrase-looper";
+        return false;
+    }
+    if (glooper_option_seen &&
+        parsed.selected_effect != WasapiLiveEffectId::glooper) {
+        error = "Glooper pitch options require --effect glooper";
         return false;
     }
     if (parsed.phrase_looper.half_speed &&
