@@ -5542,7 +5542,8 @@ public:
                            float global_mix_offset,
                            std::uint32_t auto_depth,
                            std::uint32_t lfo_quantize_steps,
-                           float lfo_high_cut_hz) noexcept {
+                           float lfo_high_cut_hz,
+                           std::uint32_t lfo_waveform) noexcept {
         tabletfx::FlangerParameters parameters;
         parameters.rate_hz = rate_hz;
         parameters.tempo_sync = tempo_sync != 0U;
@@ -5567,6 +5568,9 @@ public:
         parameters.lfo_quantize_steps = static_cast<std::uint8_t>(
             std::min<std::uint32_t>(lfo_quantize_steps, 16U));
         parameters.lfo_high_cut_hz = lfo_high_cut_hz;
+        parameters.lfo_waveform = lfo_waveform == 1U
+            ? tabletfx::FlangerLfoWaveform::Square
+            : tabletfx::FlangerLfoWaveform::Sine;
         static_cast<tabletfx::Flanger*>(effects_[17].effect.get())
             ->set_parameters(parameters);
     }
@@ -9760,7 +9764,7 @@ TABLETFX_WASM_EXPORT void tf_chain_set_flanger(
     float color, std::uint32_t global_mix_enabled,
     float global_mix_offset, std::uint32_t auto_depth,
     std::uint32_t lfo_quantize_steps,
-    float lfo_high_cut_hz) noexcept {
+    float lfo_high_cut_hz, std::uint32_t lfo_waveform) noexcept {
     if (opaque != nullptr) {
         as_chain(opaque)->configure_flanger(rate_hz, base_delay_ms, depth_ms,
                                             feedback, feedback_polarity, mix,
@@ -9769,7 +9773,8 @@ TABLETFX_WASM_EXPORT void tf_chain_set_flanger(
                                             mode, color, global_mix_enabled,
                                             global_mix_offset, auto_depth,
                                             lfo_quantize_steps,
-                                            lfo_high_cut_hz);
+                                            lfo_high_cut_hz,
+                                            lfo_waveform);
     }
 }
 

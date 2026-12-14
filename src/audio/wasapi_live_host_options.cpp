@@ -326,6 +326,7 @@ bool parse_wasapi_live_host_options(
     bool poly_pitch_shifter_option_seen = false;
     bool flanger_lfo_quantize_option_seen = false;
     bool flanger_lfo_high_cut_option_seen = false;
+    bool flanger_lfo_waveform_option_seen = false;
     bool manual_thru_zero_flanger_option_seen = false;
     bool five_band_eq_option_seen = false;
     bool prime_drum_machine_option_seen = false;
@@ -2981,6 +2982,23 @@ bool parse_wasapi_live_host_options(
             flanger_lfo_high_cut_option_seen = true;
             continue;
         }
+        if (option == "--flanger-lfo-waveform") {
+            if (argument >= arguments.size()) {
+                error = "--flanger-lfo-waveform requires sine or square";
+                return false;
+            }
+            const std::string_view value = arguments[argument++];
+            if (value == "sine") {
+                parsed.flanger.lfo_waveform = FlangerLfoWaveform::Sine;
+            } else if (value == "square") {
+                parsed.flanger.lfo_waveform = FlangerLfoWaveform::Square;
+            } else {
+                error = "--flanger-lfo-waveform requires sine or square";
+                return false;
+            }
+            flanger_lfo_waveform_option_seen = true;
+            continue;
+        }
         if (option == "--manual-thru-zero-flanger-mode") {
             if (argument >= arguments.size()) {
                 error = "--manual-thru-zero-flanger-mode requires off, auto, or manual";
@@ -3292,6 +3310,11 @@ bool parse_wasapi_live_host_options(
     if (flanger_lfo_high_cut_option_seen &&
         parsed.selected_effect != WasapiLiveEffectId::flanger) {
         error = "Flanger LFO High Cut requires --effect flanger";
+        return false;
+    }
+    if (flanger_lfo_waveform_option_seen &&
+        parsed.selected_effect != WasapiLiveEffectId::flanger) {
+        error = "Flanger LFO waveform requires --effect flanger";
         return false;
     }
     if (five_band_eq_option_seen &&

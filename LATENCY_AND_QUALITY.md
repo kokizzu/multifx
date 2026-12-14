@@ -5656,6 +5656,25 @@ The quantized medians differ from Off by 0.002–0.027 percentage points of the 
 
 Sources: [November 2026 Blocks Guide, printed Flanger p. 50](https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=50) · [FM9 Downloads and firmware](https://www.fractalaudio.com/fm9-downloads/).
 
+## Fractal FM9-family generic Flanger LFO Square — 2026-12-14
+
+The November 2026 Blocks Guide, printed p. 49, says Flanger LFO Type selects a waveform. Its shared reference on printed p. 111 includes Square in its normal 50%-duty form and warns that a square LFO without effective slope can click while modulating delay time unless damped. The Flanger page (printed p. 50) says High Cut rounds sharp LFO transitions and warns that Square can click or pop without damping. The guide does not publish exact type choices, a Square model, DSP percentage, or latency. Its cover names FM9, while the current Downloads page describes the linked guide as Axe-Fx III/FM3 material and lists v12.0 for Original/Turbo without naming Mark II Turbo separately. Exact Mark II Turbo applicability and installed firmware remain unknown.
+
+The existing generic Modulation Flanger ID 17 now has an opt-in project-authored fixed-50%-duty Square LFO; Sine remains the default. The existing 1–50 Hz project one-pole High Cut smooths the selected waveform; the 50 Hz endpoint bypasses smoothing. Phase-bin Quantize is disabled and bypassed for Square. No picker row, delay storage, buffer, fixed latency, or processing allocation is added. Native state is 4,896 B (+8 B from the preceding 4,888 B generic Flanger); focused WASM effect memory is 4,864 B (+4 B from 4,860 B). The duty, mapping, defaults, and damping law are project choices, not Fractal settings, DSP, or sound parity.
+
+`make -s test-fractal-flanger-lfo-square` and `make -s test-windows-fractal-flanger-lfo-square` pass native and portable Windows checks; `make -s web-test-fractal-flanger-lfo-square` passes HeadlessChrome 151 Play/capture on the existing prerecorded Guitar-TECHS stereo DI at 48 kHz/48,000 frames, where Square/2 Hz High Cut differs from Sine by RMS 0.0039337. `make -s windows-cross-build` builds all 107 MinGW targets. Three Ryzen 9 5950X Release runs at 48 kHz stereo/128 frames (2.667 ms budget), with 3,000 warm-ups and 20,000 measured calls/profile/run, report the following p95 shares of one callback budget for the whole Flanger:
+
+| LFO waveform | High Cut | Median p95 | Observed p95 range | State | Fixed latency added | Allocations / deadline misses |
+|---|---:|---:|---:|---:|---:|---:|
+| Sine | 50 Hz | 2.070 μs / 0.078% | 1.581–2.241 μs / 0.059–0.084% | 4,896 B native; 4,864 B focused WASM | 0 frames | 0 / 0 per run |
+| Square | 50 Hz | 2.380 μs / 0.089% | 1.530–2.600 μs / 0.057–0.098% | 4,896 B native; 4,864 B focused WASM | 0 frames | 0 / 0 per run |
+| Sine | 2 Hz | 2.471 μs / 0.093% | 1.731–3.130 μs / 0.065–0.117% | 4,896 B native; 4,864 B focused WASM | 0 frames | 0 / 0 per run |
+| Square | 2 Hz | 1.760 μs / 0.066% | 1.750–2.500 μs / 0.066–0.094% | 4,896 B native; 4,864 B focused WASM | 0 frames | 0 / 0 per run |
+
+The host was contended during the measurements (load averages near 11, four active FFmpeg jobs plus OBS/ClickHouse). The run ranges overlap and do not isolate a reliable incremental waveform CPU cost. These are desktop processor-call shares, not a Fractal DSP meter or device prediction. Human listening, physical comparison, exact Mark II Turbo applicability, installed firmware, physical Windows endpoint playback, and sustained target-device timing remain open.
+
+Sources: [November 2026 Blocks Guide, printed pp. 49–50 and 111](https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf) · [FM9 Downloads and firmware](https://www.fractalaudio.com/fm9-downloads/).
+
 ## Fractal FM9-family generic Flanger LFO High Cut — 2026-12-14
 
 Three Release benchmark runs on an AMD Ryzen 9 5950X used 48 kHz stereo, 128-frame callbacks (2.666667 ms deadline), 3,000 warm-up calls and 20,000 measured calls per profile. The timings cover the complete generic Flanger, so they do not isolate the smoother's incremental cost.

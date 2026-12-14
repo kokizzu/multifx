@@ -61,6 +61,14 @@ std::string_view auto_depth_name(tabletfx::FlangerAutoDepth value) {
     return "invalid";
 }
 
+std::string_view lfo_waveform_name(tabletfx::FlangerLfoWaveform value) {
+    switch (value) {
+    case tabletfx::FlangerLfoWaveform::Sine: return "sine";
+    case tabletfx::FlangerLfoWaveform::Square: return "square";
+    }
+    return "invalid";
+}
+
 bool run_profile(std::string_view name, tabletfx::FlangerParameters parameters) {
     tabletfx::Flanger flanger(kSampleRate, kChannels, parameters);
     std::array<float, kBlockSamples> source{};
@@ -118,6 +126,7 @@ bool run_profile(std::string_view name, tabletfx::FlangerParameters parameters) 
               << " auto_depth_profile=" << auto_depth_name(parameters.auto_depth)
               << " lfo_quantize_steps=" << static_cast<unsigned>(parameters.lfo_quantize_steps)
               << " lfo_high_cut_hz=" << parameters.lfo_high_cut_hz
+              << " lfo_waveform=" << lfo_waveform_name(parameters.lfo_waveform)
               << " effective_depth_ms=" << effective_depth_ms
               << " memory_bytes=" << flanger.memory_bytes()
               << " fixed_added_latency_frames=0"
@@ -209,7 +218,22 @@ int main() {
         parameters.lfo_high_cut_hz = high_cut_hz[i];
         high_cut_ok = run_profile(high_cut_names[i], parameters) && high_cut_ok;
     }
-    return disabled_ok && enabled_ok && auto_depth_ok && quantize_ok && high_cut_ok
+    constexpr std::array<float, 2> square_high_cut_hz{50.0F, 2.0F};
+    constexpr std::array<std::string_view, 2> square_names{
+        "flanger_square_lfo_50_hz_unfiltered",
+        "flanger_square_lfo_2_hz_high_cut",
+    };
+    bool square_ok = true;
+    for (std::size_t i = 0; i < square_high_cut_hz.size(); ++i) {
+        tabletfx::FlangerParameters parameters;
+        parameters.rate_hz = 4.0F;
+        parameters.base_delay_ms = 3.0F;
+        parameters.depth_ms = 1.2F;
+        parameters.lfo_waveform = tabletfx::FlangerLfoWaveform::Square;
+        parameters.lfo_high_cut_hz = square_high_cut_hz[i];
+        square_ok = run_profile(square_names[i], parameters) && square_ok;
+    }
+    return disabled_ok && enabled_ok && auto_depth_ok && quantize_ok && high_cut_ok && square_ok
         ? 0
         : 1;
 }

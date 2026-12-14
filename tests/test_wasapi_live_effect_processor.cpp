@@ -10177,6 +10177,16 @@ bool test_fractal_flanger_lfo_quantize_wasapi_path() {
                 "parse project Flanger LFO High Cut for the Windows host")) {
         return false;
     }
+    constexpr std::array<std::string_view, 4U> valid_square_waveform_args{
+        "--effect", "flanger", "--flanger-lfo-waveform", "square"};
+    if (!expect(parse_wasapi_live_host_options(
+                    valid_square_waveform_args, options, error) &&
+                    options.selected_effect == WasapiLiveEffectId::flanger &&
+                    options.flanger.lfo_waveform ==
+                        tabletfx::FlangerLfoWaveform::Square,
+                "parse project Square Flanger LFO for the Windows host")) {
+        return false;
+    }
     constexpr std::array<std::string_view, 4U> one_step_args{
         "--effect", "flanger", "--flanger-lfo-quantize-steps", "1"};
     constexpr std::array<std::string_view, 4U> too_many_args{
@@ -10189,19 +10199,28 @@ bool test_fractal_flanger_lfo_quantize_wasapi_path() {
         "--effect", "flanger", "--flanger-lfo-high-cut-hz", "50.1"};
     constexpr std::array<std::string_view, 4U> wrong_high_cut_effect_args{
         "--effect", "chorus", "--flanger-lfo-high-cut-hz", "2"};
+    constexpr std::array<std::string_view, 4U> invalid_waveform_args{
+        "--effect", "flanger", "--flanger-lfo-waveform", "triangle"};
+    constexpr std::array<std::string_view, 4U> wrong_waveform_effect_args{
+        "--effect", "chorus", "--flanger-lfo-waveform", "square"};
     if (!expect(!parse_wasapi_live_host_options(one_step_args, options, error) &&
                     !parse_wasapi_live_host_options(too_many_args, options, error) &&
                     !parse_wasapi_live_host_options(wrong_effect_args, options, error) &&
                     !parse_wasapi_live_host_options(below_high_cut_args, options, error) &&
                     !parse_wasapi_live_host_options(above_high_cut_args, options, error) &&
                     !parse_wasapi_live_host_options(
-                        wrong_high_cut_effect_args, options, error),
+                        wrong_high_cut_effect_args, options, error) &&
+                    !parse_wasapi_live_host_options(
+                        invalid_waveform_args, options, error) &&
+                    !parse_wasapi_live_host_options(
+                        wrong_waveform_effect_args, options, error),
                 "reject invalid or mismatched Windows Flanger LFO arguments")) {
         return false;
     }
 
     constexpr WasapiRuntimeInfo runtime{48000U, 128U, 2U, 2U};
     FlangerParameters smooth_parameters = options.flanger;
+    smooth_parameters.lfo_waveform = tabletfx::FlangerLfoWaveform::Sine;
     smooth_parameters.lfo_quantize_steps = 0U;
     smooth_parameters.rate_hz = 4.0F;
     smooth_parameters.base_delay_ms = 3.0F;
@@ -10214,17 +10233,23 @@ bool test_fractal_flanger_lfo_quantize_wasapi_path() {
     quantized_parameters.lfo_quantize_steps = 8U;
     FlangerParameters high_cut_parameters = smooth_parameters;
     high_cut_parameters.lfo_high_cut_hz = 2.0F;
+    FlangerParameters square_parameters = high_cut_parameters;
+    square_parameters.lfo_waveform = tabletfx::FlangerLfoWaveform::Square;
     WasapiLiveEffectProcessor smooth(WasapiLiveEffectId::flanger);
     WasapiLiveEffectProcessor quantized(WasapiLiveEffectId::flanger);
     WasapiLiveEffectProcessor high_cut(WasapiLiveEffectId::flanger);
+    WasapiLiveEffectProcessor square(WasapiLiveEffectId::flanger);
     if (!expect(smooth.supported() && quantized.supported() && high_cut.supported() &&
+                    square.supported() &&
                     smooth.configure_flanger(smooth_parameters) &&
                     quantized.configure_flanger(quantized_parameters) &&
                     high_cut.configure_flanger(high_cut_parameters) &&
+                    square.configure_flanger(square_parameters) &&
                     smooth.configure_runtime(runtime) &&
                     quantized.configure_runtime(runtime) &&
-                    high_cut.configure_runtime(runtime),
-                "prepare smooth, quantized, and high-cut generic Flanger for WASAPI")) {
+                    high_cut.configure_runtime(runtime) &&
+                    square.configure_runtime(runtime),
+                "prepare smooth, quantized, high-cut, and Square generic Flanger for WASAPI")) {
         return false;
     }
 
@@ -10235,8 +10260,10 @@ bool test_fractal_flanger_lfo_quantize_wasapi_path() {
     std::array<float, frames * 2U> smooth_output{};
     std::array<float, frames * 2U> quantized_output{};
     std::array<float, frames * 2U> high_cut_output{};
+    std::array<float, frames * 2U> square_output{};
     double difference_energy = 0.0;
     double high_cut_difference_energy = 0.0;
+    double square_difference_energy = 0.0;
     std::size_t sample_count = 0U;
     bool finite = true;
     const std::size_t allocations_before =
@@ -10257,10 +10284,13 @@ bool test_fractal_flanger_lfo_quantize_wasapi_path() {
             &quantized, input.data(), 2U, quantized_output.data(), 2U, frames);
         WasapiLiveEffectProcessor::process_callback(
             &high_cut, input.data(), 2U, high_cut_output.data(), 2U, frames);
+        WasapiLiveEffectProcessor::process_callback(
+            &square, input.data(), 2U, square_output.data(), 2U, frames);
         for (std::size_t sample = 0U; sample < input.size(); ++sample) {
             finite = finite && std::isfinite(smooth_output[sample]) &&
                      std::isfinite(quantized_output[sample]) &&
-                     std::isfinite(high_cut_output[sample]);
+                     std::isfinite(high_cut_output[sample]) &&
+                     std::isfinite(square_output[sample]);
             const double difference =
                 static_cast<double>(smooth_output[sample]) -
                 quantized_output[sample];
@@ -10268,6 +10298,9 @@ bool test_fractal_flanger_lfo_quantize_wasapi_path() {
             const double high_cut_difference =
                 static_cast<double>(smooth_output[sample]) - high_cut_output[sample];
             high_cut_difference_energy += high_cut_difference * high_cut_difference;
+            const double square_difference =
+                static_cast<double>(high_cut_output[sample]) - square_output[sample];
+            square_difference_energy += square_difference * square_difference;
             ++sample_count;
         }
     }
@@ -10277,12 +10310,15 @@ bool test_fractal_flanger_lfo_quantize_wasapi_path() {
         difference_energy / static_cast<double>(sample_count));
     const double high_cut_difference_rms = std::sqrt(
         high_cut_difference_energy / static_cast<double>(sample_count));
+    const double square_difference_rms = std::sqrt(
+        square_difference_energy / static_cast<double>(sample_count));
     return expect(finite && difference_rms > 1.0e-5 &&
                       high_cut_difference_rms > 1.0e-5 &&
+                      square_difference_rms > 1.0e-4 &&
                       allocations_before == allocations_after &&
                       !smooth.callback_failed() && !quantized.callback_failed() &&
-                      !high_cut.callback_failed(),
-                  "WASAPI generic Flanger LFO Quantize and High Cut change finite stereo audio without callback allocation");
+                      !high_cut.callback_failed() && !square.callback_failed(),
+                  "WASAPI generic Flanger LFO Quantize, High Cut, and Square change finite stereo audio without callback allocation");
 }
 
 bool test_block_mix_wasapi_route_and_performance() {

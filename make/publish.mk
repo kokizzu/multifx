@@ -17,6 +17,7 @@ PUBLISH_CHECKPOINTS += fender-studio-delay-repeat-eq
 PUBLISH_CHECKPOINTS += studio-delay-tempo-sync
 PUBLISH_CHECKPOINTS += fractal-tremolo-ducking-core-fix
 PUBLISH_CHECKPOINTS += fractal-flanger-lfo-high-cut
+PUBLISH_CHECKPOINTS += fractal-flanger-lfo-square
 PUBLISH_CHECKPOINTS += fender-volume-pedal-mute
 PUBLISH_CHECKPOINTS += fm9-formant-control-lfo
 PUBLISH_CHECKPOINTS += headrush-prime-drop-tune
@@ -362,6 +363,16 @@ record-fractal-flanger-lfo-high-cut:
 verify-record-fractal-flanger-lfo-high-cut:
 	$(PYTHON) scripts/record_fractal_flanger_lfo_high_cut_state.py verify
 
+.PHONY: plan-record-fractal-flanger-lfo-square record-fractal-flanger-lfo-square verify-record-fractal-flanger-lfo-square
+plan-record-fractal-flanger-lfo-square:
+	$(PYTHON) scripts/record_fractal_flanger_lfo_square_state.py plan
+
+record-fractal-flanger-lfo-square:
+	$(PYTHON) scripts/record_fractal_flanger_lfo_square_state.py apply
+
+verify-record-fractal-flanger-lfo-square:
+	$(PYTHON) scripts/record_fractal_flanger_lfo_square_state.py verify
+
 .PHONY: test-fractal-flanger-lfo-high-cut web-test-fractal-flanger-lfo-high-cut bench-fractal-flanger-lfo-high-cut test-windows-fractal-flanger-lfo-high-cut
 test-fractal-flanger-lfo-high-cut:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_flanger_tests --test-filter '^tabletfx_flanger_tests$$'
@@ -373,6 +384,20 @@ web-test-fractal-flanger-lfo-high-cut: test-fractal-flanger-lfo-high-cut web-bui
 	$(PYTHON) scripts/web.py test-fractal-global-mix-flanger
 
 bench-fractal-flanger-lfo-high-cut:
+	$(PYTHON) scripts/run_cmake.py bench-fractal-global-mix-flanger
+
+.PHONY: test-fractal-flanger-lfo-square web-test-fractal-flanger-lfo-square bench-fractal-flanger-lfo-square test-windows-fractal-flanger-lfo-square
+test-fractal-flanger-lfo-square:
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_flanger_tests --test-filter '^tabletfx_flanger_tests$$'
+	$(PYTHON) scripts/test_offline_cli.py --executable build/native/tabletfx_offline
+
+test-windows-fractal-flanger-lfo-square:
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_wasapi_live_processor_tests --test-filter '^tabletfx_wasapi_flanger_lfo_quantize_tests$$' --verbose
+
+web-test-fractal-flanger-lfo-square: test-fractal-flanger-lfo-square web-build
+	$(PYTHON) scripts/web.py test-fractal-global-mix-flanger
+
+bench-fractal-flanger-lfo-square:
 	$(PYTHON) scripts/run_cmake.py bench-fractal-global-mix-flanger
 
 .PHONY: plan-record-fractal-flanger-lfo-quantize record-fractal-flanger-lfo-quantize verify-record-fractal-flanger-lfo-quantize

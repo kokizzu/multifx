@@ -59,6 +59,7 @@ void Flanger::set_parameters(FlangerParameters parameters) noexcept {
     const bool was_filter_mode = parameters_.mode == FlangerMode::Filter;
     parameters.rate_hz = bounded(parameters.rate_hz, 0.25F, 0.05F, 8.0F);
     parameters.mode = sanitize_mode(parameters.mode);
+    parameters.lfo_waveform = sanitize_lfo_waveform(parameters.lfo_waveform);
     parameters.auto_depth = sanitize_auto_depth(parameters.auto_depth);
     parameters.color = bounded(parameters.color, 0.35F, 0.0F,
                                kFilterMaximumColor);
@@ -98,8 +99,10 @@ void Flanger::set_parameters(FlangerParameters parameters) noexcept {
     }
     parameters.lfo_high_cut_hz = bounded(
         parameters.lfo_high_cut_hz, 50.0F, 1.0F, 50.0F);
-    const bool quantize_was_enabled = parameters_.lfo_quantize_steps >= 2U;
-    const bool quantize_is_enabled = parameters.lfo_quantize_steps >= 2U;
+    const bool quantize_was_enabled = parameters_.lfo_quantize_steps >= 2U &&
+        parameters_.lfo_waveform == FlangerLfoWaveform::Sine;
+    const bool quantize_is_enabled = parameters.lfo_quantize_steps >= 2U &&
+        parameters.lfo_waveform == FlangerLfoWaveform::Sine;
     if (!quantize_was_enabled && quantize_is_enabled) {
         lfo_phase_cycles_ = phase_cycles_from_sine_cosine(
             sine_phase_, cosine_phase_);
@@ -204,6 +207,16 @@ FlangerMode Flanger::sanitize_mode(FlangerMode mode) noexcept {
     return FlangerMode::Flanger;
 }
 
+FlangerLfoWaveform Flanger::sanitize_lfo_waveform(
+    FlangerLfoWaveform waveform) noexcept {
+    switch (waveform) {
+    case FlangerLfoWaveform::Sine:
+    case FlangerLfoWaveform::Square:
+        return waveform;
+    }
+    return FlangerLfoWaveform::Sine;
+}
+
 FlangerAutoDepth Flanger::sanitize_auto_depth(
     FlangerAutoDepth auto_depth) noexcept {
     switch (auto_depth) {
@@ -242,7 +255,10 @@ float Flanger::cached_quantized_lfo_value(std::uint16_t channel,
         lfo_quantize_bins_[channel] = static_cast<std::int8_t>(bin);
         const float center_phase =
             (static_cast<float>(bin) + 0.5F) / static_cast<float>(steps);
-        lfo_quantize_values_[channel] = std::sin(center_phase * kTwoPi);
+        lfo_quantize_values_[channel] =
+            parameters_.lfo_waveform == FlangerLfoWaveform::Square
+                ? (center_phase < 0.5F ? 1.0F : -1.0F)
+                : std::sin(center_phase * kTwoPi);
     }
     return lfo_quantize_values_[channel];
 }
@@ -336,17 +352,25 @@ void Flanger::process(std::span<float> interleaved,
         const float modulation_depth = current_depth_ms_ * samples_per_ms;
         const bool quantize_lfo =
             parameters_.lfo_quantize_steps >= 2U &&
+            parameters_.lfo_waveform == FlangerLfoWaveform::Sine &&
+            parameters_.mode == FlangerMode::Flanger;
+        const bool square_lfo =
+            parameters_.lfo_waveform == FlangerLfoWaveform::Square &&
             parameters_.mode == FlangerMode::Flanger;
         float left_modulation = quantize_lfo
             ? cached_quantized_lfo_value(0U, lfo_phase_cycles_)
-            : sine_phase_;
-        float right_modulation = sine_phase_;
+            : square_lfo ? (sine_phase_ >= 0.0F ? 1.0F : -1.0F)
+                         : sine_phase_;
+        float right_modulation = square_lfo ? left_modulation : sine_phase_;
         if (parameters_.mode == FlangerMode::Flanger && channels_ > 1) {
             right_modulation = quantize_lfo
                 ? cached_quantized_lfo_value(
                     1U, lfo_phase_cycles_ + right_phase_cycles_)
-                : sine_phase_ * right_phase_cosine_ +
-                      cosine_phase_ * right_phase_sine_;
+                : square_lfo
+                    ? (sine_phase_ * right_phase_cosine_ +
+                       cosine_phase_ * right_phase_sine_ >= 0.0F ? 1.0F : -1.0F)
+                    : sine_phase_ * right_phase_cosine_ +
+                          cosine_phase_ * right_phase_sine_;
         }
         if (parameters_.mode == FlangerMode::Flanger &&
             lfo_high_cut_alpha_ < 1.0F) {
@@ -477,7 +501,8 @@ void Flanger::retarget(bool immediate) noexcept {
 }
 
 void Flanger::advance_modulator() noexcept {
-    if (parameters_.lfo_quantize_steps >= 2U) {
+    if (parameters_.lfo_quantize_steps >= 2U &&
+        parameters_.lfo_waveform == FlangerLfoWaveform::Sine) {
         lfo_phase_cycles_ += lfo_phase_cycles_step_;
         if (lfo_phase_cycles_ >= 1.0F) lfo_phase_cycles_ -= 1.0F;
     }
@@ -508,16 +533,22 @@ void Flanger::reset_lfo_quantize_state() noexcept {
 
 void Flanger::reset_lfo_high_cut_state() noexcept {
     const bool quantize_lfo = parameters_.lfo_quantize_steps >= 2U &&
+                              parameters_.lfo_waveform == FlangerLfoWaveform::Sine &&
                               parameters_.mode == FlangerMode::Flanger;
+    const bool square_lfo = parameters_.lfo_waveform == FlangerLfoWaveform::Square &&
+                            parameters_.mode == FlangerMode::Flanger;
     lfo_high_cut_state_[0] = quantize_lfo
         ? cached_quantized_lfo_value(0U, lfo_phase_cycles_)
-        : sine_phase_;
+        : square_lfo ? (sine_phase_ >= 0.0F ? 1.0F : -1.0F) : sine_phase_;
     if (channels_ > 1) {
         lfo_high_cut_state_[1] = quantize_lfo
             ? cached_quantized_lfo_value(
                   1U, lfo_phase_cycles_ + right_phase_cycles_)
-            : sine_phase_ * right_phase_cosine_ +
-                  cosine_phase_ * right_phase_sine_;
+            : square_lfo
+                ? (sine_phase_ * right_phase_cosine_ +
+                   cosine_phase_ * right_phase_sine_ >= 0.0F ? 1.0F : -1.0F)
+                : sine_phase_ * right_phase_cosine_ +
+                      cosine_phase_ * right_phase_sine_;
     } else {
         lfo_high_cut_state_[1] = 0.0F;
     }

@@ -3975,6 +3975,14 @@
             <option value="3">High</option>
           </select>
         </label>
+        <label class="mix-control" for="flanger-lfo-waveform">
+          <span>LFO waveform · project option</span>
+          <select id="flanger-lfo-waveform">
+            <option value="0" selected>Sine · default</option>
+            <option value="1">Square · 50% duty</option>
+          </select>
+        </label>
+        <p class="hint">Square is a project-authored 50%-duty LFO option. Lower LFO High Cut to soften its transitions; Fractal warns undamped square modulation can click.</p>
         <label class="mix-control" for="flanger-lfo-quantize">
           <span>LFO Quantize · project phase bins</span><output id="flanger-lfo-quantize-value" for="flanger-lfo-quantize">Off</output>
           <select id="flanger-lfo-quantize"><option value="0" selected>Off</option><option value="2">2 steps</option><option value="3">3 steps</option><option value="4">4 steps</option><option value="5">5 steps</option><option value="6">6 steps</option><option value="7">7 steps</option><option value="8">8 steps</option><option value="9">9 steps</option><option value="10">10 steps</option><option value="11">11 steps</option><option value="12">12 steps</option><option value="13">13 steps</option><option value="14">14 steps</option><option value="15">15 steps</option><option value="16">16 steps</option></select>
@@ -3984,7 +3992,7 @@
           <span>LFO High Cut · project range 1–50 Hz</span><output id="flanger-lfo-high-cut-value" for="flanger-lfo-high-cut">50.0 Hz</output>
           <input id="flanger-lfo-high-cut" type="range" min="1" max="50" step="0.1" value="50">
         </label>
-        <p class="hint">50 Hz bypasses the project one-pole LFO smoother. Lower values filter the existing sine LFO; abrupt saw, square, and random shapes are not implemented on this Flanger.</p>
+        <p class="hint">50 Hz bypasses the project one-pole LFO smoother. Lower values soften the selected LFO; Square can click at 50 Hz.</p>
         <label class="mix-control" for="flanger-feedback">
           <span>Feedback amount</span><output id="flanger-feedback-value" for="flanger-feedback">35%</output>
           <input id="flanger-feedback" type="range" min="0" max="0.9" step="0.01" value="0.35">

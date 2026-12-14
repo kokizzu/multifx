@@ -21,6 +21,11 @@ enum class FlangerMode : std::uint8_t {
     Filter,
 };
 
+enum class FlangerLfoWaveform : std::uint8_t {
+    Sine,
+    Square,
+};
+
 enum class FlangerAutoDepth : std::uint8_t {
     Off,
     Low,
@@ -70,6 +75,10 @@ struct FlangerParameters {
     // default, or filter law. This project uses a one-pole smoother over
     // 1..50 Hz; 50 Hz is the unfiltered, backward-compatible default.
     float lfo_high_cut_hz = 50.0F;
+    // Project-authored 50%-duty Square option. Sine remains the default.
+    // Square ignores the phase-bin quantizer (which is only meaningful for
+    // smooth waveforms) and relies on LFO High Cut to soften transitions.
+    FlangerLfoWaveform lfo_waveform = FlangerLfoWaveform::Sine;
 };
 
 // Project-authored short sine-LFO modulated delay flanger. Filter mode uses a
@@ -115,6 +124,8 @@ private:
                                        float minimum, float maximum) noexcept;
     [[nodiscard]] static bool valid_tap_division(DelayDivision division) noexcept;
     [[nodiscard]] static FlangerMode sanitize_mode(FlangerMode mode) noexcept;
+    [[nodiscard]] static FlangerLfoWaveform sanitize_lfo_waveform(
+        FlangerLfoWaveform waveform) noexcept;
     [[nodiscard]] static FlangerAutoDepth sanitize_auto_depth(
         FlangerAutoDepth auto_depth) noexcept;
     [[nodiscard]] static float phase_cycles_from_sine_cosine(

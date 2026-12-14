@@ -56,6 +56,7 @@ void test_defaults_bounds_and_memory() {
                 defaults.auto_depth == tabletfx::FlangerAutoDepth::Off &&
                 defaults.lfo_quantize_steps == 0U &&
                 defaults.lfo_high_cut_hz == 50.0F &&
+                defaults.lfo_waveform == tabletfx::FlangerLfoWaveform::Sine &&
                 flanger.effective_depth_ms() == defaults.depth_ms,
             "sane flanger defaults changed");
     require(flanger.memory_bytes() == sizeof(flanger) + 1156U * sizeof(float),
@@ -76,6 +77,7 @@ void test_defaults_bounds_and_memory() {
     parameters.auto_depth = tabletfx::FlangerAutoDepth::High;
     parameters.lfo_quantize_steps = 17U;
     parameters.lfo_high_cut_hz = 0.5F;
+    parameters.lfo_waveform = static_cast<tabletfx::FlangerLfoWaveform>(99);
     flanger.set_parameters(parameters);
     const auto bounds = flanger.parameters();
     require(bounds.rate_hz == 8.0F && bounds.base_delay_ms == 10.0F &&
@@ -88,6 +90,7 @@ void test_defaults_bounds_and_memory() {
                 bounds.auto_depth == tabletfx::FlangerAutoDepth::High &&
                 bounds.lfo_quantize_steps == 16U &&
                 bounds.lfo_high_cut_hz == 1.0F &&
+                bounds.lfo_waveform == tabletfx::FlangerLfoWaveform::Sine &&
                 flanger.effective_mix() == 0.5F,
             "flanger bounds or invalid polarity fallback changed");
 
@@ -128,6 +131,81 @@ void test_defaults_bounds_and_memory() {
                 finite.auto_depth == tabletfx::FlangerAutoDepth::Off &&
                 finite.lfo_high_cut_hz == 50.0F,
             "non-finite flanger parameters did not use safe defaults");
+}
+
+void test_square_lfo_is_opt_in_smoothed_and_stereo_aware() {
+    tabletfx::FlangerParameters parameters;
+    parameters.rate_hz = 4.0F;
+    parameters.base_delay_ms = 3.0F;
+    parameters.depth_ms = 1.2F;
+    parameters.feedback = 0.0F;
+    parameters.mix = 1.0F;
+    parameters.smoothing_ms = 0.0F;
+
+    constexpr std::size_t frames = 48000U;
+    constexpr std::uint16_t channels = 2U;
+    std::vector<float> source(frames * channels);
+    for (std::size_t frame = 0U; frame < frames; ++frame) {
+        const float phase = static_cast<float>(frame) *
+            2.0F * 3.14159265358979323846F * 110.0F / 48000.0F;
+        const float sample = 0.24F * std::sin(phase) +
+                             0.08F * std::sin(phase * 2.0F);
+        source[frame * channels] = sample;
+        source[frame * channels + 1U] = sample;
+    }
+
+    const auto render = [&](tabletfx::FlangerLfoWaveform waveform,
+                            float high_cut_hz,
+                            float right_phase_degrees = 180.0F) {
+        auto selected = parameters;
+        selected.lfo_waveform = waveform;
+        selected.lfo_high_cut_hz = high_cut_hz;
+        selected.right_channel_phase_degrees = right_phase_degrees;
+        tabletfx::Flanger flanger(48000.0F, channels, selected);
+        auto output = source;
+        const std::size_t allocations_before =
+            allocation_count.load(std::memory_order_relaxed);
+        flanger.process(output, channels);
+        const bool no_process_allocations =
+            allocation_count.load(std::memory_order_relaxed) == allocations_before;
+        require(no_process_allocations,
+                "Square LFO Flanger processing must not allocate");
+        require(std::all_of(output.begin(), output.end(),
+                            [](float sample) { return std::isfinite(sample); }),
+                "Square LFO Flanger output must remain finite");
+        return output;
+    };
+
+    const auto default_sine = render(tabletfx::FlangerLfoWaveform::Sine, 50.0F);
+    const auto explicit_sine = render(tabletfx::FlangerLfoWaveform::Sine, 50.0F);
+    require(default_sine == explicit_sine,
+            "explicit Sine must preserve the Flanger's existing default output");
+
+    const auto square_unfiltered = render(tabletfx::FlangerLfoWaveform::Square,
+                                          50.0F);
+    const auto square_damped = render(tabletfx::FlangerLfoWaveform::Square, 2.0F);
+    const auto sine_vs_square = [&](const std::vector<float>& left,
+                                    const std::vector<float>& right) {
+        double squared_difference = 0.0;
+        for (std::size_t sample = 0U; sample < left.size(); ++sample) {
+            const double difference = static_cast<double>(left[sample]) -
+                                      static_cast<double>(right[sample]);
+            squared_difference += difference * difference;
+        }
+        return std::sqrt(squared_difference /
+                         static_cast<double>(left.size()));
+    };
+    require(sine_vs_square(default_sine, square_unfiltered) > 1.0e-4,
+            "opt-in Square LFO must change the guitar-like stereo output");
+    require(sine_vs_square(square_unfiltered, square_damped) > 1.0e-5,
+            "lower LFO High Cut must smooth the Square LFO's modulation edges");
+
+    const auto square_mono_phase = render(tabletfx::FlangerLfoWaveform::Square,
+                                          2.0F, 0.0F);
+    const auto square_stereo_phase = render(tabletfx::FlangerLfoWaveform::Square,
+                                            2.0F, 180.0F);
+    require(sine_vs_square(square_mono_phase, square_stereo_phase) > 1.0e-5,
+            "Square LFO must retain the configured stereo phase offset");
 }
 
 void test_lfo_high_cut_defaults_unfiltered_and_smooths_the_sine_lfo() {
@@ -892,6 +970,7 @@ int main() {
     try {
         test_defaults_bounds_and_memory();
         test_lfo_high_cut_defaults_unfiltered_and_smooths_the_sine_lfo();
+        test_square_lfo_is_opt_in_smoothed_and_stereo_aware();
         test_lfo_quantize_is_off_by_default_and_phase_bins_change_audio();
         test_lfo_quantize_runtime_enable_keeps_current_phase();
         test_auto_depth_is_off_by_default_and_scales_with_rate();
