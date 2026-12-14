@@ -4,56 +4,56 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "6035f7a9ce14f0ccb6d3c7e2f8ad291fdf007552",
+  "previous_checkpoint_commit": "24c2a9b0074f50634b6bd46689af19386e523b9f",
   "latest_audit": {
-    "name": "Fractal FM9-family generic Flanger Random LFO — Modulation ID 17",
+    "name": "Fender Tone Master Pro Glooper shared loop-return pitch shift — project-authored",
     "date": "2026-12-14",
-    "device": "Fractal FM9-family comparison candidate; November 2026 Blocks Guide, printed Flanger LFO Type p. 49, LFO High Cut p. 50, and shared Random waveform reference p. 111. Exact FM9 Mark II Turbo applicability and installed firmware are unknown.",
-    "feature": "Add opt-in project-authored deterministic bipolar sample-and-hold Random to existing generic Modulation Flanger ID 17; keep Sine as default and preserve picker membership.",
-    "category": "Modulation",
-    "picker_index": 17,
-    "display_number": 18,
-    "documented_controls": "The November 2026 Blocks Guide lists Random in the shared waveform reference (printed p. 111), says Flanger LFO Type selects a waveform (p. 49), and warns Random can click/pop without damping; LFO High Cut rounds sharp transitions and is basically unfiltered at 50 Hz (p. 50). The guide does not publish the Random distribution, cadence, reseeding, exact current Flanger menu, DSP, or latency. The FM9 Downloads page describes the linked guide as Axe-Fx III/FM3 material and lists v12.0 for Original/Turbo, without a separate Mark II Turbo entry.",
-    "project_controls": "Project-authored fixed-seed xorshift32 generates one bipolar value per complete normalized LFO cycle; it is held for the cycle and shared by both stereo channels, so stereo phase is ignored. Reset repeats the same sequence. Existing High Cut smooths transitions; phase-bin Quantize is bypassed and disabled. Sine remains default. The PRNG/value state adds 8 B: native effect memory is 4,904 B and focused WASM effect memory is 4,872 B. No new delay buffer, fixed latency, or callback allocation is introduced. No Fractal settings, DSP, or sound parity is claimed.",
+    "device": "Fender Tone Master Pro; current U.S. firmware page lists v1.8.87 dated 2026-11-23. Installed hardware firmware is unknown.",
+    "feature": "Add a project-authored shared ±12-semitone shift on the summed loop return of existing Glooper-inspired Loop & performance ID 131 / display 132; preserve picker membership and disabled default.",
+    "category": "Loop & performance",
+    "picker_index": 131,
+    "display_number": 132,
+    "documented_controls": "Fender's official feature article describes Glooper as multiple loops at different speeds that can be adjusted, pitch-shifted, frozen, and reversed. The official U.S. firmware history records the feature in v1.4.71 dated 2024-11-20 and, checked 2026-12-14, lists v1.8.87 dated 2026-11-23. The current note does not mention a Glooper change; this does not establish unchanged behavior or installed firmware. Fender does not publish a Glooper-specific pitch range/default, algorithm, latency, DSP, exact loop count/capacity, or complete control table. The linked current Model Guide H body could not be inspected.",
+    "project_controls": "The project adds a shared −12…+12 semitone control, default 0, after summing both lane returns. It uses one existing Eco STFT PolyPitch Shifter instance; zero bypasses its processing, and active pitch does not change lane rate/duration or affect live dry guitar. At 48 kHz the wet loop return reports 128 samples (2.667 ms) of pitch latency while the live dry path remains immediate. At 48 kHz stereo native Glooper state is 1,786,200 B (1,536,000 B loop storage); focused browser/WASM effect state is 1,783,508 B. The real-time process path makes no allocations. These are project choices and measurements, not Fender settings, DSP, algorithm, latency, or sound parity.",
     "verification": {
-      "native": "make -s test-fractal-flanger-lfo-random passes focused native Flanger tests and offline CLI fixtures. Coverage includes Sine default, deterministic reset, one held value per LFO cycle and a new value on the next cycle, stereo sharing, ignored phase and Quantize, High Cut response, finite output, and zero process allocations.",
-      "browser_wasm": "make -s web-test-fractal-flanger-lfo-random passes HeadlessChrome 151 on the existing local prerecorded Guitar-TECHS stereo DI at 48 kHz/48,000 frames with five actual Play/capture runs. Sine vs. Random RMS is 0.0075076424; Random at 50 vs. 2 Hz High Cut is 0.0021030561; ignored Quantize and stereo-phase differences are both zero. The browser reports 4,872 B effect memory.",
-      "windows": "make -s test-windows-fractal-flanger-lfo-random passes the portable Windows option/parser and callback-processor test with finite output and zero callback allocations. Physical Windows endpoint playback is untested.",
-      "mingw": "make -s windows-cross-build completes all 107 MinGW targets, including the Windows live host, Flanger benchmark, and tests.",
-      "resources": "Three AMD Ryzen 9 5950X GCC Release runs at 48 kHz stereo/128 frames (2.666667 ms budget), with 3,000 warm-up and 20,000 measured calls/profile/run, report whole-Flanger Random p95 callback shares of 0.067% (0.054–0.076%) at 50 Hz, 0.081% (0.056–0.113%) at 2 Hz High Cut, and 0.060% (0.056–0.110%) with 8-step Quantize requested but ignored. All three profiles had zero process allocations and 0/20,000 deadline misses in every run. Native/WASM effect memory is 4,904/4,872 B, with no new buffer or added fixed latency. Overlapping run-to-run ranges do not isolate incremental CPU cost or predict device load.",
-      "documentation": "Canonical Fractal notes, selected Flanger comparison row and checkpoint, effects matrix, latency report, and implementation checklist were updated. Documentation, research-state, JSON, and whitespace checks are recorded in the publication checklist."
+      "native": "make -s test-glooper passes. Coverage includes default/range and reported latency, +12 and −12 semitone response on a 220 Hz loop, unchanged loop frame count/playback rate, and zero allocations during active process calls.",
+      "browser_wasm": "make -s web-test-glooper passes HeadlessChrome 151 using local prerecorded Guitar-TECHS stereo DI at 48 kHz. The visible Record, Finish/Play, loop Play, and app Play path returns +12 semitones to WASM and produces shifted-vs-neutral capture RMS difference 0.102501. The browser test reads 1,783,508 B per-effect state; the 95,031,060 B chain and 100,663,296 B heap are separate totals.",
+      "windows": "make -s test-windows-glooper passes the portable WASAPI CLI/parser and shared-core callback test on local 48 kHz Guitar-TECHS DI. It covers default/±12 bounds, loop record/stop/play, neutral vs +12 output difference, 1,786,200 B state, 0 vs 128 frames reported latency, and zero callback allocations. make -s test-windows-host also passes all seven selected Windows processor CTest cases.",
+      "mingw": "make -s windows-cross-build passes all 115 configured MinGW build steps, including the live WASAPI host and processor test executable. This compile/link check is not physical Windows endpoint playback.",
+      "performance": "make -s bench-glooper on AMD Ryzen 9 5950X Release, 48 kHz stereo, 128-frame/2.666667 ms callbacks, 3,000 warm-up and 20,000 measured calls/profile. Neutral two-lane playback p50/p95/p99/p99.9/max is 0.1448/0.1452/0.2276/0.4718/0.8899%; +12 is 10.7973/13.2874/14.7484/18.8004/29.2932%; −12 is 11.5252/12.8913/15.0777/18.5716/35.6638%. Each profile has 0/20,000 deadline misses. A prior independent run measured active p95 at 14.1289% (+12) and 14.0370% (−12). Latest active p95 is 12.9–13.3% and p99.9 is 18.6–18.8% of this desktop callback budget; these isolated timings are not target-device or total-chain estimates.",
+      "documentation": "brand/FENDER.md, FLAGSHIP_EFFECT_COMPARISON.md, EFFECTS_MATRIX.md, LATENCY_AND_QUALITY.md, and IMPLEMENTATION_CHECKLIST.md retain the vendor qualifications and project controls/resources."
     },
     "remaining": [
-      "The exact current Flanger type menu, Random distribution, update cadence, and reseeding are not established by the checked vendor documentation.",
-      "Exact FM9 Mark II Turbo applicability and installed firmware remain unknown.",
-      "Human listening, physical Fractal comparison, Windows endpoint playback, and sustained Android/Linux/Windows device timing remain manual.",
-      "Project-authored generator, mapping, controls, and measurements do not claim Fractal settings, DSP, latency, or sound parity."
+      "Human listening and comparison with a physical Tone Master Pro remain manual.",
+      "Exact current Model Guide H applicability and installed hardware firmware are unknown.",
+      "Physical Windows endpoint playback and sustained Android/Linux/Windows device timing remain manual.",
+      "Fender publishes no matching Glooper algorithm, parameter mapping, DSP, or latency specification; no parity is claimed."
     ],
     "official_sources": [
       {
-        "title": "Fractal Audio Systems Blocks Guide",
-        "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=111",
-        "revision": "November 2026; printed Flanger LFO Type p. 49, LFO High Cut p. 50, and shared Random waveform reference p. 111. The source does not specify the Random generator, exact current menu, numeric DSP, or latency."
+        "title": "What's New With Tone Master Pro's Firmware Update (Now with Bass)",
+        "url": "https://www.fender.com/articles/instruments/tone-master-pro-firmware-update",
+        "revision": "Checked 2026-12-14. Describes Glooper qualitatively as multiple loops at different speeds that can be adjusted, pitch-shifted, frozen, and reversed; it gives no controls, range/default, algorithm, latency, or DSP details."
       },
       {
-        "title": "Fractal FM9 Downloads and firmware compatibility",
-        "url": "https://www.fractalaudio.com/fm9-downloads/",
-        "revision": "Checked 2026-12-14; linked guide described as Axe-Fx III/FM3 material; firmware v12.0 lists Original/Turbo, not Mark II Turbo separately. Installed firmware is unknown."
+        "title": "Fender Tone Master Pro Firmware and Pro Control App Updates",
+        "url": "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates",
+        "revision": "Checked 2026-12-14. Records Glooper in v1.4.71 dated 2024-11-20; current U.S. entry is v1.8.87 dated 2026-11-23 and does not mention a Glooper change. Installed firmware is unknown."
       }
     ],
     "source_urls": [
-      "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=111",
-      "https://www.fractalaudio.com/fm9-downloads/"
+      "https://www.fender.com/articles/instruments/tone-master-pro-firmware-update",
+      "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates"
     ],
-    "qualification": "Project-authored deterministic sample-and-hold Random LFO on existing generic Flanger ID 17. Preserve exact model/firmware uncertainty; do not claim Fractal algorithm, settings, DSP, latency, or sound parity.",
-    "implementation_commit": "7beed3245b4e3290df33bab017d00b45a30b8760",
-    "status": "Implementation/docs commit 7beed3245b4e3290df33bab017d00b45a30b8760 is published and verified on origin/main. Native/offline, local-guitar browser/WASM, focused Windows, MinGW, resource, and documentation checks pass; listening, physical playback, and model/firmware qualifications remain."
+    "qualification": "The shared pitch control and all implementation measurements are project-authored. Preserve unknown exact Guide-H applicability and installed firmware; do not claim Fender algorithm, settings, DSP, latency, or sound parity.",
+    "implementation_commit": "24c2a9b0074f50634b6bd46689af19386e523b9f",
+    "status": "Implementation/docs commit 24c2a9b0074f50634b6bd46689af19386e523b9f is published and verified on origin/main at zero ahead/behind. Native, local-DI browser/WASM, portable Windows, MinGW, and desktop resource checks pass; the listed manual listening/device/source checks remain open."
   },
   "continuation_cursor": {
     "task": "Flagship effects implementation and capability audit",
     "next_device": "Select next source-supported flagship effect",
     "next_feature": "Select the next source-supported flagship effect from documented model coverage gaps; verify exact-model evidence before implementation, and preserve the independent 19-item general research queue and all other cursors.",
-    "qualification": "Fractal FM9-family generic Flanger Random LFO — Modulation ID 17 implementation/docs commit 7beed3245b4e3290df33bab017d00b45a30b8760 is published and verified on origin/main. Select the next source-supported flagship effect from documented coverage gaps; preserve the independent 19-item general research queue and all other cursors."
+    "qualification": "Fender Tone Master Pro Glooper shared loop-return pitch shift — project-authored implementation/docs commit 24c2a9b0074f50634b6bd46689af19386e523b9f is published and verified on origin/main. Select the next source-supported flagship effect; preserve the independent 19-item general research queue and all other cursors."
   },
   "completed_checkpoints": [
     {
@@ -8893,59 +8893,67 @@
       "qualification": "Project-authored deterministic sample-and-hold Random LFO on existing generic Flanger ID 17. Preserve exact model/firmware uncertainty; do not claim Fractal algorithm, settings, DSP, latency, or sound parity.",
       "implementation_commit": "7beed3245b4e3290df33bab017d00b45a30b8760",
       "status": "Implementation/docs commit 7beed3245b4e3290df33bab017d00b45a30b8760 is published and verified on origin/main. Native/offline, local-guitar browser/WASM, focused Windows, MinGW, resource, and documentation checks pass; listening, physical playback, and model/firmware qualifications remain."
+    },
+    {
+      "name": "Fender Tone Master Pro Glooper shared loop-return pitch shift — project-authored",
+      "date": "2026-12-14",
+      "device": "Fender Tone Master Pro; current U.S. firmware page lists v1.8.87 dated 2026-11-23. Installed hardware firmware is unknown.",
+      "feature": "Add a project-authored shared ±12-semitone shift on the summed loop return of existing Glooper-inspired Loop & performance ID 131 / display 132; preserve picker membership and disabled default.",
+      "category": "Loop & performance",
+      "picker_index": 131,
+      "display_number": 132,
+      "documented_controls": "Fender's official feature article describes Glooper as multiple loops at different speeds that can be adjusted, pitch-shifted, frozen, and reversed. The official U.S. firmware history records the feature in v1.4.71 dated 2024-11-20 and, checked 2026-12-14, lists v1.8.87 dated 2026-11-23. The current note does not mention a Glooper change; this does not establish unchanged behavior or installed firmware. Fender does not publish a Glooper-specific pitch range/default, algorithm, latency, DSP, exact loop count/capacity, or complete control table. The linked current Model Guide H body could not be inspected.",
+      "project_controls": "The project adds a shared −12…+12 semitone control, default 0, after summing both lane returns. It uses one existing Eco STFT PolyPitch Shifter instance; zero bypasses its processing, and active pitch does not change lane rate/duration or affect live dry guitar. At 48 kHz the wet loop return reports 128 samples (2.667 ms) of pitch latency while the live dry path remains immediate. At 48 kHz stereo native Glooper state is 1,786,200 B (1,536,000 B loop storage); focused browser/WASM effect state is 1,783,508 B. The real-time process path makes no allocations. These are project choices and measurements, not Fender settings, DSP, algorithm, latency, or sound parity.",
+      "verification": {
+        "native": "make -s test-glooper passes. Coverage includes default/range and reported latency, +12 and −12 semitone response on a 220 Hz loop, unchanged loop frame count/playback rate, and zero allocations during active process calls.",
+        "browser_wasm": "make -s web-test-glooper passes HeadlessChrome 151 using local prerecorded Guitar-TECHS stereo DI at 48 kHz. The visible Record, Finish/Play, loop Play, and app Play path returns +12 semitones to WASM and produces shifted-vs-neutral capture RMS difference 0.102501. The browser test reads 1,783,508 B per-effect state; the 95,031,060 B chain and 100,663,296 B heap are separate totals.",
+        "windows": "make -s test-windows-glooper passes the portable WASAPI CLI/parser and shared-core callback test on local 48 kHz Guitar-TECHS DI. It covers default/±12 bounds, loop record/stop/play, neutral vs +12 output difference, 1,786,200 B state, 0 vs 128 frames reported latency, and zero callback allocations. make -s test-windows-host also passes all seven selected Windows processor CTest cases.",
+        "mingw": "make -s windows-cross-build passes all 115 configured MinGW build steps, including the live WASAPI host and processor test executable. This compile/link check is not physical Windows endpoint playback.",
+        "performance": "make -s bench-glooper on AMD Ryzen 9 5950X Release, 48 kHz stereo, 128-frame/2.666667 ms callbacks, 3,000 warm-up and 20,000 measured calls/profile. Neutral two-lane playback p50/p95/p99/p99.9/max is 0.1448/0.1452/0.2276/0.4718/0.8899%; +12 is 10.7973/13.2874/14.7484/18.8004/29.2932%; −12 is 11.5252/12.8913/15.0777/18.5716/35.6638%. Each profile has 0/20,000 deadline misses. A prior independent run measured active p95 at 14.1289% (+12) and 14.0370% (−12). Latest active p95 is 12.9–13.3% and p99.9 is 18.6–18.8% of this desktop callback budget; these isolated timings are not target-device or total-chain estimates.",
+        "documentation": "brand/FENDER.md, FLAGSHIP_EFFECT_COMPARISON.md, EFFECTS_MATRIX.md, LATENCY_AND_QUALITY.md, and IMPLEMENTATION_CHECKLIST.md retain the vendor qualifications and project controls/resources."
+      },
+      "remaining": [
+        "Human listening and comparison with a physical Tone Master Pro remain manual.",
+        "Exact current Model Guide H applicability and installed hardware firmware are unknown.",
+        "Physical Windows endpoint playback and sustained Android/Linux/Windows device timing remain manual.",
+        "Fender publishes no matching Glooper algorithm, parameter mapping, DSP, or latency specification; no parity is claimed."
+      ],
+      "official_sources": [
+        {
+          "title": "What's New With Tone Master Pro's Firmware Update (Now with Bass)",
+          "url": "https://www.fender.com/articles/instruments/tone-master-pro-firmware-update",
+          "revision": "Checked 2026-12-14. Describes Glooper qualitatively as multiple loops at different speeds that can be adjusted, pitch-shifted, frozen, and reversed; it gives no controls, range/default, algorithm, latency, or DSP details."
+        },
+        {
+          "title": "Fender Tone Master Pro Firmware and Pro Control App Updates",
+          "url": "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates",
+          "revision": "Checked 2026-12-14. Records Glooper in v1.4.71 dated 2024-11-20; current U.S. entry is v1.8.87 dated 2026-11-23 and does not mention a Glooper change. Installed firmware is unknown."
+        }
+      ],
+      "source_urls": [
+        "https://www.fender.com/articles/instruments/tone-master-pro-firmware-update",
+        "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates"
+      ],
+      "qualification": "The shared pitch control and all implementation measurements are project-authored. Preserve unknown exact Guide-H applicability and installed firmware; do not claim Fender algorithm, settings, DSP, latency, or sound parity.",
+      "implementation_commit": "24c2a9b0074f50634b6bd46689af19386e523b9f",
+      "status": "Implementation/docs commit 24c2a9b0074f50634b6bd46689af19386e523b9f is published and verified on origin/main at zero ahead/behind. Native, local-DI browser/WASM, portable Windows, MinGW, and desktop resource checks pass; the listed manual listening/device/source checks remain open."
     }
   ],
   "previous_checkpoint": {
-    "name": "Fractal FM9-family generic Flanger Saw Up/Down LFO — Modulation ID 17",
-    "date": "2026-12-14",
-    "device": "Fractal FM9-family comparison candidate; November 2026 Blocks Guide, printed Flanger LFO Type p. 49, LFO High Cut p. 50, and shared waveform reference p. 111. Exact FM9 Mark II Turbo applicability and installed firmware are unknown.",
-    "feature": "Add opt-in project-authored rising Saw Up and falling Saw Down LFOs to existing generic Modulation Flanger ID 17; retain Sine as default and preserve picker membership.",
-    "category": "Modulation",
-    "picker_index": 17,
-    "display_number": 18,
-    "documented_controls": "The November 2026 Blocks Guide, printed p. 49, says Flanger LFO Type selects a waveform. Its shared reference, p. 111, lists Saw Up and Saw Down. Printed p. 50 says LFO High Cut rounds sharp transitions, is basically unfiltered at 50 Hz, and may prevent saw/square/random waveforms from clicking or popping; slower rates may require lower cutoff. The guide does not establish the exact current Flanger menu, numeric DSP, or latency. The FM9 Downloads page describes the linked guide as Axe-Fx III/FM3 material and lists v12.0 for Original/Turbo, not Mark II Turbo separately.",
-    "project_controls": "Existing generic Modulation Flanger ID 17 adds opt-in rising Saw Up and falling Saw Down ramps; Sine remains the default. They reuse the existing normalized phase-cycle accumulator, stereo phase offset, one-pole High Cut smoother, and phase-bin Quantize cache. Quantize support and waveform mapping are project choices. No picker row, processor state, delay storage, audio buffer, fixed latency, or processing allocation is added. State remains 4,896 B native and 4,864 B focused WASM. No Fractal settings, DSP, or sound parity is claimed.",
-    "verification": {
-      "native": "make -s test-fractal-flanger-lfo-saw passes the focused native Flanger test and offline CLI suite. Coverage includes Sine/Saw distinction, High Cut, opposite saw directions, Quantize, stereo phase, phase-continuous waveform transitions, deterministic reset, finite output, and zero process allocations.",
-      "browser_wasm": "make -s web-test-fractal-flanger-lfo-saw passes HeadlessChrome 151 Play/capture on existing local prerecorded Guitar-TECHS stereo DI at 48 kHz/48,000 frames. Sine vs unfiltered Saw Up RMS is 0.0096693; Saw Up at 50 vs 2 Hz High Cut is 0.0057418; Saw Up vs Saw Down at 2 Hz is 0.0066645; 8-step Quantize vs unquantized Saw Up at 2 Hz is 0.0005640. Focused effect state is 4,864 B.",
-      "windows": "make -s test-windows-fractal-flanger-lfo-saw passes the portable Windows option/parser and callback-processor tests with finite output and zero callback allocations. Physical Windows endpoint playback is untested.",
-      "mingw": "make -s windows-cross-build passes all 107 MinGW targets, including the Windows live host and benchmark.",
-      "resources": "Three post-build AMD Ryzen 9 5950X GCC Release runs at 48 kHz stereo/128 frames (2.666667 ms budget), 3,000 warm-up and 20,000 measured calls per profile. Whole-Flanger p95 callback-budget shares and ranges are in LATENCY_AND_QUALITY.md. All profiles have zero allocations and 0/20,000 deadline misses; native state is 4,896 B. Host load was high and p95 ranges overlap, so no stable incremental waveform cost or device estimate is established. Added fixed latency is zero.",
-      "documentation": "Canonical Fractal notes, flagship comparison, effects matrix, latency report, and implementation checklist were updated. Documentation, research-state, JSON, and whitespace checks are recorded in the commit/checklist."
-    },
-    "remaining": [
-      "Exact current Flanger type-menu availability and saw-specific vendor controls remain undocumented.",
-      "Exact FM9 Mark II Turbo source applicability and installed firmware remain unknown.",
-      "Human listening, physical Fractal comparison, Windows endpoint playback, and sustained Android/Linux/Windows device timing remain manual.",
-      "Project waveform, Quantize interaction, controls, and measurements do not claim Fractal settings, DSP, latency, or sound parity."
-    ],
-    "official_sources": [
-      {
-        "title": "Fractal Audio Systems Blocks Guide",
-        "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=111",
-        "revision": "November 2026; printed Flanger LFO Type p. 49, LFO High Cut p. 50, and shared waveform reference p. 111. Exact current Flanger menu, numeric DSP, and latency are not published."
-      },
-      {
-        "title": "Fractal FM9 Downloads and firmware compatibility",
-        "url": "https://www.fractalaudio.com/fm9-downloads/",
-        "revision": "Checked 2026-12-14; linked guide described as Axe-Fx III/FM3 material; firmware v12.0 lists Original/Turbo, not Mark II Turbo separately. Installed firmware is unknown."
-      }
-    ],
-    "source_urls": [
-      "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=111",
-      "https://www.fractalaudio.com/fm9-downloads/"
-    ],
-    "qualification": "Project-authored rising/falling Saw LFOs on existing generic Flanger ID 17. Preserve exact model/firmware uncertainty; do not claim Fractal algorithm, settings, DSP, latency, or sound parity.",
-    "implementation_commit": "6035f7a9ce14f0ccb6d3c7e2f8ad291fdf007552",
-    "status": "Implementation/docs commit 6035f7a9ce14f0ccb6d3c7e2f8ad291fdf007552 is published and verified on origin/main. Native/offline, local-guitar browser/WASM, focused Windows, MinGW, resource, and documentation checks pass; listening, physical playback, and model/firmware qualifications remain."
-  },
-  "current_checkpoint": {
     "name": "Fractal FM9-family generic Flanger Random LFO — Modulation ID 17",
     "date": "2026-12-14",
     "category": "Modulation",
     "picker_index": 17,
     "display_number": 18,
     "status": "Implementation/docs commit 7beed3245b4e3290df33bab017d00b45a30b8760 is published and verified on origin/main. Native/offline, local-guitar browser/WASM, focused Windows, MinGW, resource, and documentation checks pass; listening, physical playback, and model/firmware qualifications remain."
+  },
+  "current_checkpoint": {
+    "name": "Fender Tone Master Pro Glooper shared loop-return pitch shift — project-authored",
+    "date": "2026-12-14",
+    "category": "Loop & performance",
+    "picker_index": 131,
+    "display_number": 132,
+    "status": "Implementation/docs commit 24c2a9b0074f50634b6bd46689af19386e523b9f is published and verified on origin/main at zero ahead/behind. Native, local-DI browser/WASM, portable Windows, MinGW, and desktop resource checks pass; the listed manual listening/device/source checks remain open."
   },
   "next_research": [
     {
@@ -13972,6 +13980,16 @@
       "qualification": "Project-authored deterministic sample-and-hold Random LFO on existing generic Flanger ID 17. Preserve exact model/firmware uncertainty; do not claim Fractal algorithm, settings, DSP, latency, or sound parity.",
       "implementation_commit": "7beed3245b4e3290df33bab017d00b45a30b8760",
       "status": "Implementation/docs commit 7beed3245b4e3290df33bab017d00b45a30b8760 is published and verified on origin/main. Native/offline, local-guitar browser/WASM, focused Windows, MinGW, resource, and documentation checks pass; listening, physical playback, and model/firmware qualifications remain."
+    },
+    {
+      "name": "Fender Tone Master Pro Glooper shared loop-return pitch shift — project-authored",
+      "date": "2026-12-14",
+      "device": "Fender Tone Master Pro; current U.S. firmware page lists v1.8.87 dated 2026-11-23. Installed hardware firmware is unknown.",
+      "feature": "Add a project-authored shared ±12-semitone shift on the summed loop return of existing Glooper-inspired Loop & performance ID 131 / display 132; preserve picker membership and disabled default.",
+      "category": "Loop & performance",
+      "picker_index": 131,
+      "display_number": 132,
+      "status": "Implementation/docs commit 24c2a9b0074f50634b6bd46689af19386e523b9f is published and verified on origin/main at zero ahead/behind. Native, local-DI browser/WASM, portable Windows, MinGW, and desktop resource checks pass; the listed manual listening/device/source checks remain open."
     }
   ],
   "constraints": [
