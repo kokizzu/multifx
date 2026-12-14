@@ -15,6 +15,12 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 STATE_PATH = ROOT / "research-state.json"
 EXPECTED_CURRENT = "Fractal FM9-family Chromatic Pitch Tracking/Detector Source — documented gap"
+NEXT_FEATURE = (
+    "Select the next source-supported flagship effect from documented model "
+    "coverage gaps; verify exact-model evidence before implementation, and "
+    "preserve the independent 19-item general research queue and all other "
+    "cursors."
+)
 CHECKPOINT = {
     "name": "Fender Tone Master Pro Large Hall High/Low EQ — project-authored Hall Reverb mapping",
     "date": "2026-12-14",
@@ -101,7 +107,9 @@ def insert_or_replace(records: list, value: dict) -> None:
 
 def updated_state(state: dict, head: str) -> dict:
     current = state.get("current_checkpoint")
-    if not isinstance(current, dict) or current.get("name") != EXPECTED_CURRENT:
+    if not isinstance(current, dict) or current.get("name") not in (
+        EXPECTED_CURRENT, CHECKPOINT["name"]
+    ):
         raise ValueError("research-state current checkpoint changed; inspect and reconcile before recording Hall EQ")
     if not isinstance(state.get("completed_checkpoints"), list):
         raise ValueError("completed_checkpoints must remain a list")
@@ -109,28 +117,48 @@ def updated_state(state: dict, head: str) -> dict:
         raise ValueError("active_goal_checkpoints must remain a list")
 
     result = copy.deepcopy(state)
-    previous = copy.deepcopy(current)
-    if not any(
-        isinstance(item, dict) and item.get("name") == previous.get("name")
-        and item.get("date") == previous.get("date")
-        for item in result["completed_checkpoints"]
-    ):
-        result["completed_checkpoints"].append(copy.deepcopy(previous))
-    checkpoint = copy.deepcopy(CHECKPOINT)
-    checkpoint["status"] = (
-        f"Implementation commit {head} is verified on origin/main at zero ahead/behind. "
-        "Automated native, browser/WASM, Windows-host, MinGW, performance, and docs checks pass; only manual listening/device and current-guide applicability checks remain."
+    if current.get("name") == EXPECTED_CURRENT:
+        previous = copy.deepcopy(current)
+        if not any(
+            isinstance(item, dict) and item.get("name") == previous.get("name")
+            and item.get("date") == previous.get("date")
+            for item in result["completed_checkpoints"]
+        ):
+            result["completed_checkpoints"].append(copy.deepcopy(previous))
+        checkpoint = copy.deepcopy(CHECKPOINT)
+        checkpoint["status"] = (
+            f"Implementation commit {head} is verified on origin/main at zero ahead/behind. "
+            "Automated native, browser/WASM, Windows-host, MinGW, performance, and docs checks pass; only manual listening/device and current-guide applicability checks remain."
+        )
+        insert_or_replace(result["completed_checkpoints"], checkpoint)
+        insert_or_replace(result["active_goal_checkpoints"], checkpoint)
+        result["updated"] = checkpoint["date"]
+        result["previous_checkpoint_commit"] = head
+        result["previous_checkpoint"] = previous
+        result["current_checkpoint"] = {
+            key: checkpoint[key]
+            for key in ("name", "date", "category", "picker_index", "display_number", "status")
+        }
+        result["latest_audit"] = checkpoint
+    else:
+        latest = result.get("latest_audit", {})
+        if latest.get("name") != CHECKPOINT["name"]:
+            raise ValueError("Hall EQ is current but latest_audit differs; inspect before reconciling")
+
+    cursor = result.get("continuation_cursor")
+    if not isinstance(cursor, dict):
+        raise ValueError("continuation_cursor must remain an object")
+    cursor["task"] = "Flagship effects implementation and capability audit"
+    cursor["next_device"] = "Select next source-supported flagship effect"
+    cursor["next_feature"] = NEXT_FEATURE
+    cursor["qualification"] = (
+        f"{CHECKPOINT['name']} implementation/docs commit {head} is published and "
+        "verified on origin/main. Select the next source-supported flagship effect "
+        "from documented coverage gaps; preserve the independent 19-item general "
+        "research queue and all other cursors."
     )
-    insert_or_replace(result["completed_checkpoints"], checkpoint)
-    insert_or_replace(result["active_goal_checkpoints"], checkpoint)
-    result["updated"] = checkpoint["date"]
-    result["previous_checkpoint_commit"] = head
-    result["previous_checkpoint"] = previous
-    result["current_checkpoint"] = {
-        key: checkpoint[key]
-        for key in ("name", "date", "category", "picker_index", "display_number", "status")
-    }
-    result["latest_audit"] = checkpoint
+    if len(result.get("next_research", [])) != 19:
+        raise ValueError("independent 19-item general research queue changed")
     return result
 
 
@@ -152,6 +180,13 @@ def verify_state(state: dict) -> None:
     latest = state.get("latest_audit", {})
     if current.get("name") != name or latest.get("name") != name:
         raise ValueError("current_checkpoint/latest_audit do not identify Hall EQ")
+    cursor = state.get("continuation_cursor", {})
+    if cursor.get("next_device") != "Select next source-supported flagship effect":
+        raise ValueError("continuation_cursor was not advanced beyond Hall EQ")
+    if cursor.get("next_feature") != NEXT_FEATURE:
+        raise ValueError("continuation_cursor next feature differs")
+    if len(state.get("next_research", [])) != 19:
+        raise ValueError("independent 19-item general research queue changed")
     for list_name in ("completed_checkpoints", "active_goal_checkpoints"):
         if not any(
             isinstance(item, dict) and item.get("name") == name
