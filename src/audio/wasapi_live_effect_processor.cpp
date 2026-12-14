@@ -478,6 +478,12 @@ bool WasapiLiveEffectProcessor::configure_global_output_eq(
     return true;
 }
 
+bool WasapiLiveEffectProcessor::configure_prime_rig_width(
+    const float width_percent) noexcept {
+    return supported_ && !ready_.load(std::memory_order_acquire) &&
+           prime_rig_width_.configure(width_percent);
+}
+
 bool WasapiLiveEffectProcessor::configure_lfo1_rate_hz(
     const float rate_hz) noexcept {
     if (!supported_ || ready_.load(std::memory_order_acquire) ||
@@ -2228,6 +2234,9 @@ void WasapiLiveEffectProcessor::process(
         compressor_effect_ ? compressor_effect_->gain_reduction_db() : 0.0F,
         std::memory_order_relaxed);
     global_output_eq_->process(processing, processing_channels);
+    prime_rig_width_.process(
+        std::span<float>(processing_scratch_.data(), processing_samples),
+        processing_channels);
     peak_limiter_.process(processing, processing_channels);
 
     const auto converted_output = convert_channels(

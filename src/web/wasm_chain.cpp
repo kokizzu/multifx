@@ -9,6 +9,7 @@
 #include "tabletfx/effects/synth_texture_reverb.hpp"
 #include "tabletfx/effects/prime_drum_machine.hpp"
 #include "tabletfx/effects/prime_global_eq.hpp"
+#include "tabletfx/effects/prime_rig_width.hpp"
 #include "tabletfx/effects/resonator.hpp"
 #include "tabletfx/effects/studio_pan_delay.hpp"
 #include "tabletfx/effects/dynamic_bloom.hpp"
@@ -2125,6 +2126,37 @@ public:
         const std::size_t samples = static_cast<std::size_t>(frames_) * channels_;
         xr1_global_output_eq_.process(
             std::span<float>(output_.data(), samples), channels_);
+    }
+
+    void process_prime_rig_width() noexcept {
+        if (frames_ == 0U) return;
+        const std::size_t samples = static_cast<std::size_t>(frames_) * channels_;
+        prime_rig_width_.process(
+            std::span<float>(output_.data(), samples), channels_);
+    }
+
+    [[nodiscard]] bool set_prime_rig_width(float width_percent) noexcept {
+        return prime_rig_width_.configure(width_percent);
+    }
+
+    [[nodiscard]] std::uint32_t prime_rig_width_memory_bytes() const noexcept {
+        return static_cast<std::uint32_t>(prime_rig_width_.memory_bytes());
+    }
+
+    [[nodiscard]] std::uint32_t prime_rig_width_self_test() const noexcept {
+        tabletfx::PrimeRigWidth width;
+        std::array<float, 2U> full_width{0.25F, -0.75F};
+        const auto original = full_width;
+        width.process(full_width, 2U);
+        if (full_width != original) return 1U;
+        std::array<float, 2U> stereo{1.0F, -1.0F};
+        if (!width.configure(50.0F)) return 2U;
+        width.process(stereo, 2U);
+        if (stereo[0] != 0.5F || stereo[1] != -0.5F) return 3U;
+        if (!width.configure(0.0F)) return 4U;
+        width.process(stereo, 2U);
+        if (stereo[0] != 0.0F || stereo[1] != 0.0F) return 5U;
+        return 0U;
     }
 
     void reset() noexcept {
@@ -6845,6 +6877,7 @@ public:
         bytes += eq5_graphic_.memory_bytes();
         bytes += xr1_global_eq_.memory_bytes();
         bytes += xr1_global_output_eq_.memory_bytes();
+        bytes += prime_rig_width_.memory_bytes();
         bytes += stadium_seven_band_peq_.memory_bytes();
         bytes += optical_tremolo_->memory_bytes();
         bytes += fractal_bias_trem_.memory_bytes();
@@ -7760,6 +7793,7 @@ private:
     tabletfx::EQ5Graphic eq5_graphic_;
     tabletfx::XR1GlobalEQ xr1_global_eq_;
     tabletfx::XR1GlobalEQ xr1_global_output_eq_;
+    tabletfx::PrimeRigWidth prime_rig_width_;
     tabletfx::StadiumSevenBandParametricEQ stadium_seven_band_peq_;
     std::unique_ptr<tabletfx::OpticalTremolo> optical_tremolo_;
     tabletfx::BiasTrem fractal_bias_trem_;
@@ -8195,6 +8229,27 @@ TABLETFX_WASM_EXPORT std::uint32_t tf_chain_xr1_global_output_eq_memory_bytes(
     return opaque == nullptr
                ? 0U
                : as_chain(opaque)->xr1_global_output_eq_memory_bytes();
+}
+
+TABLETFX_WASM_EXPORT void tf_chain_process_prime_rig_width(
+    void* opaque) noexcept {
+    if (opaque != nullptr) {
+        as_chain(opaque)->process_prime_rig_width();
+    }
+}
+
+TABLETFX_WASM_EXPORT std::uint32_t tf_chain_prime_rig_width_memory_bytes(
+    void* opaque) noexcept {
+    return opaque == nullptr
+               ? 0U
+               : as_chain(opaque)->prime_rig_width_memory_bytes();
+}
+
+TABLETFX_WASM_EXPORT std::uint32_t tf_chain_prime_rig_width_self_test(
+    void* opaque) noexcept {
+    return opaque == nullptr
+               ? 1U
+               : as_chain(opaque)->prime_rig_width_self_test();
 }
 
 TABLETFX_WASM_EXPORT void tf_chain_process_output_limiter(void* opaque) noexcept {
@@ -9720,6 +9775,14 @@ TABLETFX_WASM_EXPORT void tf_chain_set_xr1_global_output_eq(
     if (opaque != nullptr) {
         as_chain(opaque)->configure_xr1_global_output_eq(values, value_count);
     }
+}
+
+TABLETFX_WASM_EXPORT int tf_chain_set_prime_rig_width(
+    void* opaque, float width_percent) noexcept {
+    return opaque != nullptr &&
+                   as_chain(opaque)->set_prime_rig_width(width_percent)
+               ? 1
+               : 0;
 }
 
 TABLETFX_WASM_EXPORT void tf_chain_set_stadium_seven_band_peq(

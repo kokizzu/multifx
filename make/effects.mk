@@ -123,9 +123,26 @@ bench-fractal-tremolo-ducking:
 .PHONY: bench-prime-global-eq
 bench-prime-global-eq:
 	python3 scripts/run_cmake.py bench-prime-global-eq
+
+.PHONY: bench-prime-rig-width
+bench-prime-rig-width:
+	$(PYTHON) scripts/run_cmake.py bench-prime-rig-width
+
+.PHONY: test-prime-rig-width
+test-prime-rig-width:
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_prime_rig_width_tests --test-filter '^tabletfx_prime_rig_width_tests$$' --verbose
+
+.PHONY: test-windows-prime-rig-width
+test-windows-prime-rig-width:
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_wasapi_live_processor_tests --test-filter '^tabletfx_wasapi_live_effect_processor_tests$$' --verbose
+
 .PHONY: web-test-prime-global-eq
 web-test-prime-global-eq: web-build
 	$(PYTHON) scripts/web.py test-prime-global-eq
+
+.PHONY: web-test-prime-rig-width
+web-test-prime-rig-width: test-prime-rig-width web-build
+	$(PYTHON) scripts/web.py test-prime-rig-width
 
 .PHONY: test-block-mix web-test-prime-block-mix
 test-block-mix:

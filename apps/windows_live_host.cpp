@@ -289,6 +289,7 @@ void print_usage(const char* executable) {
                  " [--prime-drum-fill-mask 0..15]"
                  " [--prime-drum-fixed-fill 1..4]"
                  " [--output-eq-bypass on|off]"
+                 " [--prime-rig-width 0..100]"
                  " [--output-eq-band 1-5 <type> <assignment> <gain-db>"
                  " <frequency-hz> <q> <bypassed|active>]...\n"
               << "Opens the default WASAPI capture/render endpoints in shared mode.\n"
@@ -444,6 +445,7 @@ void print_usage(const char* executable) {
                  "assignments: stereo, left, right. Gain: -12..12 dB, frequency: "
                  "20..20000 Hz (also capped by the live sample rate), Q: 0.25..10.\n"
               << "Example: --output-eq-band 3 peak stereo 4 1000 0.707 active\n"
+              << "Rig Width is project-authored: 0% sums stereo to mono; 100% passes stereo unchanged.\n"
               << "convolution-reverb loads WAV or uncompressed AIFF/AIF via "
                  "--convolution-ir; the Windows live route limits IRs to 2 seconds "
                  "and endpoint rates to 48 kHz. Ogg Opus remains browser-only.\n"
@@ -566,6 +568,10 @@ int main(int argc, char** argv) {
     }
     if (!processor.configure_global_output_eq(options.output_eq)) {
         std::cerr << "Could not configure output EQ before WASAPI startup.\n";
+        return 1;
+    }
+    if (!processor.configure_prime_rig_width(options.prime_rig_width_percent)) {
+        std::cerr << "Could not configure Prime Rig Width before WASAPI startup.\n";
         return 1;
     }
     if (options.selected_effect ==
@@ -830,7 +836,8 @@ int main(int argc, char** argv) {
               << " ch, output=" << runtime.output_channels
               << " ch, block-cap=" << runtime.max_block_frames
               << " frames, output_eq="
-              << (options.output_eq.bypass ? "bypassed" : "active");
+              << (options.output_eq.bypass ? "bypassed" : "active")
+              << ", prime_rig_width=" << options.prime_rig_width_percent << "%";
     if (options.selected_effect ==
         WasapiLiveEffectId::grunt_boost_project_authored) {
         std::cout << ", gain_db=" << options.grunt_boost.gain_db;

@@ -3237,6 +3237,18 @@ bool parse_wasapi_live_host_options(
             master_bypass_explicit = true;
             continue;
         }
+        if (option == "--prime-rig-width") {
+            float width_percent = 0.0F;
+            if (argument >= arguments.size() ||
+                !parse_float(arguments[argument++], width_percent) ||
+                width_percent < PrimeRigWidth::kMinimumPercent ||
+                width_percent > PrimeRigWidth::kMaximumPercent) {
+                error = "--prime-rig-width requires a percentage from 0 to 100";
+                return false;
+            }
+            parsed.prime_rig_width_percent = width_percent;
+            continue;
+        }
         if (option == "--output-eq-band") {
             if (arguments.size() - argument < 7U) {
                 error = "--output-eq-band requires index, type, assignment, gain, frequency, Q, and bypass";

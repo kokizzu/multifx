@@ -1248,6 +1248,30 @@ bool test_live_host_option_parser() {
                     greer_freq_not_finite, options, error),
                 "reject non-finite Lightspeed control values")) return false;
 
+    if (!expect(options.prime_rig_width_percent == 100.0F,
+                "Windows Rig Width defaults to the safe 100% no-op")) return false;
+    constexpr std::array<std::string_view, 2U> rig_width_mono{
+        "--prime-rig-width", "0"};
+    if (!expect(parse_wasapi_live_host_options(rig_width_mono, options, error) &&
+                    options.prime_rig_width_percent == 0.0F,
+                "parse the Prime Rig Width mono endpoint")) return false;
+    constexpr std::array<std::string_view, 2U> rig_width_midpoint{
+        "--prime-rig-width", "50"};
+    if (!expect(parse_wasapi_live_host_options(
+                    rig_width_midpoint, options, error) &&
+                    options.prime_rig_width_percent == 50.0F,
+                "parse a project Rig Width intermediate value")) return false;
+    constexpr std::array<std::string_view, 2U> rig_width_invalid{
+        "--prime-rig-width", "100.1"};
+    if (!expect(!parse_wasapi_live_host_options(
+                    rig_width_invalid, options, error),
+                "reject out-of-range Prime Rig Width")) return false;
+    constexpr std::array<std::string_view, 2U> rig_width_not_finite{
+        "--prime-rig-width", "nan"};
+    if (!expect(!parse_wasapi_live_host_options(
+                    rig_width_not_finite, options, error),
+                "reject non-finite Prime Rig Width")) return false;
+
     constexpr std::array<std::string_view, 10U> active_band_args{
         "--effect", "clean-boost", "--output-eq-band", "3", "peak",
         "left", "4", "1000", "0.707", "active"};
@@ -13245,6 +13269,58 @@ int main(int argc, char** argv) {
                     "output EQ boost precedes the final -1 dBFS safety limiter")) return 1;
     }
 
+    {
+        WasapiLiveEffectProcessor processor;
+        if (!expect(processor.configure_prime_rig_width(0.0F),
+                    "configure Prime Rig Width before runtime")) return 1;
+        if (!expect(processor.prime_rig_width_memory_bytes() ==
+                        sizeof(tabletfx::PrimeRigWidth),
+                    "Prime Rig Width reports its fixed scalar state")) return 1;
+        if (!expect(processor.configure_runtime(
+                        WasapiRuntimeInfo{48000U, 128U, 2U, 2U}),
+                    "configure Prime Rig Width stereo runtime")) return 1;
+
+        std::array<float, 256U> input{};
+        std::array<float, 256U> output{};
+        for (std::size_t frame = 0U; frame < 128U; ++frame) {
+            input[frame * 2U] = 0.2F;
+            input[frame * 2U + 1U] = 0.4F;
+        }
+        const auto allocations_before = allocation_count.load(
+            std::memory_order_relaxed);
+        for (std::size_t callback = 0U; callback < 8U; ++callback) {
+            WasapiLiveEffectProcessor::process_callback(
+                &processor, input.data(), 2U, output.data(), 2U, 128U);
+        }
+        const auto allocations_after = allocation_count.load(
+            std::memory_order_relaxed);
+        bool mono = true;
+        for (std::size_t frame = 0U; frame < 128U; ++frame) {
+            mono = mono && output[frame * 2U] == output[frame * 2U + 1U];
+        }
+        if (!expect(mono && std::abs(output[254U] - 0.3F) < 1.0e-5F &&
+                        allocations_before == allocations_after &&
+                        !processor.callback_failed(),
+                    "Windows 0% output sums stereo to mono without callback allocations")) return 1;
+        if (!expect(!processor.configure_prime_rig_width(50.0F),
+                    "reject Rig Width reconfiguration after runtime starts")) return 1;
+    }
+
+    {
+        WasapiLiveEffectProcessor processor;
+        if (!expect(processor.configure_prime_rig_width(50.0F) &&
+                        processor.configure_runtime(
+                            WasapiRuntimeInfo{48000U, 128U, 2U, 2U}),
+                    "configure Windows intermediate Rig Width")) return 1;
+        const std::array<float, 2U> input{0.2F, 0.4F};
+        std::array<float, 2U> output{};
+        WasapiLiveEffectProcessor::process_callback(
+            &processor, input.data(), 2U, output.data(), 2U, 1U);
+        if (!expect(std::abs(output[0] - 0.25F) < 1.0e-5F &&
+                        std::abs(output[1] - 0.35F) < 1.0e-5F &&
+                        !processor.callback_failed(),
+                    "Windows midpoint linearly scales the stereo side signal")) return 1;
+    }
     {
         WasapiLiveEffectProcessor processor;
         const WasapiRuntimeInfo stereo_to_mono{48000U, 128U, 2U, 1U};

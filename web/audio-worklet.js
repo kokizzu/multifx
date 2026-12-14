@@ -423,6 +423,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
     this.captureStartOnInput = false;
     this.captureStarted = true;
     this.resetChainAtCaptureStart = false;
+    this.primeRigWidthPercent = Number(config.primeRigWidthPercent ?? 100);
     this.testScheduledEffectEnable = null;
     this.tunerGeneration = 0;
     this.tunerReading = { valid: false, midiNote: -1, frequencyHz: 0, cents: 0, confidence: 0 };
@@ -455,6 +456,14 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         this.port.postMessage({ type: "error", message: "Could not allocate the audio chain." });
         return;
       }
+      if (module._tf_chain_set_prime_rig_width(
+        this.chain, this.primeRigWidthPercent,
+      ) !== 1) {
+        this.port.postMessage({
+          type: "error", message: "WASM rejected the project Rig Width setting.",
+        });
+        return;
+      }
       const chainEffectCount = module._tf_chain_effect_count(this.chain);
       if (chainEffectCount !== EFFECTS.length) {
         this.port.postMessage({
@@ -476,6 +485,15 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         this.port.postMessage({
           type: "error",
           message: `WASM parallel routing self-test failed (${parallelRoutingTest}).`,
+        });
+        return;
+      }
+      const primeRigWidthSelfTest =
+        module._tf_chain_prime_rig_width_self_test(this.chain);
+      if (primeRigWidthSelfTest !== 0) {
+        this.port.postMessage({
+          type: "error",
+          message: `WASM Prime Rig Width self-test failed (${primeRigWidthSelfTest}).`,
         });
         return;
       }
@@ -1052,6 +1070,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         parallelRoutingTest: true,
         effectMemoryBytes,
         tunerMemoryBytes: module._tf_chain_tuner_memory_bytes(this.chain),
+        primeRigWidthMemoryBytes:
+          module._tf_chain_prime_rig_width_memory_bytes(this.chain),
+        primeRigWidthSelfTest,
         xr1GlobalOutputEQMemoryBytes:
           module._tf_chain_xr1_global_output_eq_memory_bytes(this.chain),
         timerResolution: hasHighResolutionTimer ? "high-resolution" : "millisecond-fallback",
@@ -2095,6 +2116,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         type: "test-barrier-ack",
         token: message.token,
         active: this.active,
+        primeRigWidthPercent: this.primeRigWidthPercent,
       });
       return;
     }
@@ -2362,6 +2384,21 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       this.module._tf_chain_ramp_output_gain(this.chain, Number(message.value));
     } else if (message.type === "prime-global-eq" && this.ready) {
       configurePrimeGlobalEq(this.module, this.chain, message.value || {});
+    } else if (message.type === "prime-rig-width") {
+      const widthPercent = Number(message.value);
+      if (!Number.isFinite(widthPercent) || widthPercent < 0 || widthPercent > 100) {
+        this.port.postMessage({ type: "prime-rig-width-error" });
+      } else {
+        if (this.module && this.chain) {
+          if (this.module._tf_chain_set_prime_rig_width(
+            this.chain, widthPercent,
+          ) !== 1) {
+            this.port.postMessage({ type: "prime-rig-width-error" });
+            return;
+          }
+        }
+        this.primeRigWidthPercent = widthPercent;
+      }
     } else if (message.type === "pitch-semitones" && this.ready) {
       this.module._tf_chain_set_pitch(this.chain, Number(message.value));
     } else if (message.type === "pitch-mix" && this.ready) {
@@ -3453,6 +3490,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       module._tf_chain_process_output_gain(chain);
       module._tf_chain_process_prime_global_eq(chain);
       module._tf_chain_process_xr1_global_output_eq(chain);
+      module._tf_chain_process_prime_rig_width(chain);
       module._tf_chain_process_output_limiter(chain);
       return {
         output: module.HEAPF32.slice(outputIndex, outputIndex + input.length),
@@ -3752,6 +3790,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       this.stats[ringOffset + XR1_GLOBAL_OUTPUT_EQ_TIME] =
         Math.round(xr1GlobalOutputEqElapsedMs * 1000000);
     }
+    this.module._tf_chain_process_prime_rig_width(this.chain);
     const limiterStartMs = nowMs();
     this.module._tf_chain_process_output_limiter(this.chain);
     const limiterElapsedMs = nowMs() - limiterStartMs;

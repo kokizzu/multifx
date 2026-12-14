@@ -23,6 +23,7 @@
 #include "tabletfx/effects/optical_compressor.hpp"
 #include "tabletfx/effects/pedal_compressor.hpp"
 #include "tabletfx/effects/prime_drum_machine.hpp"
+#include "tabletfx/effects/prime_rig_width.hpp"
 #include "tabletfx/effects/peak_limiter.hpp"
 #include "tabletfx/effects/guitar_graphic_eq.hpp"
 #include "tabletfx/effects/greer_lightspeed.hpp"
@@ -277,6 +278,9 @@ public:
     // Configure before configure_runtime(); live callback mutation is rejected.
     [[nodiscard]] bool configure_global_output_eq(
         const XR1GlobalEQParameters& parameters) noexcept;
+    // Configure project-authored stereo output width before runtime startup.
+    [[nodiscard]] bool configure_prime_rig_width(
+        float width_percent) noexcept;
     // Configure the project Step Tremolo before configure_runtime().
     [[nodiscard]] bool configure_step_tremolo(
         const StepTremoloParameters& parameters) noexcept;
@@ -444,6 +448,9 @@ public:
         bool pressed) noexcept;
     [[nodiscard]] bool request_prime_drum_machine_outro() noexcept;
     [[nodiscard]] std::size_t global_output_eq_memory_bytes() const noexcept;
+    [[nodiscard]] std::size_t prime_rig_width_memory_bytes() const noexcept {
+        return prime_rig_width_.memory_bytes();
+    }
     [[nodiscard]] std::size_t pitch_sequence_memory_bytes() const noexcept;
     [[nodiscard]] std::size_t stereo_harmonic_tremolo_memory_bytes()
         const noexcept;
@@ -623,6 +630,7 @@ private:
     std::atomic<bool> prime_drum_outro_requested_{false};
     std::unique_ptr<XR1GlobalEQ> global_output_eq_;
     XR1GlobalEQParameters global_output_eq_parameters_{};
+    PrimeRigWidth prime_rig_width_{};
     PeakLimiter peak_limiter_;
     RealtimeEffectChain chain_;
     std::atomic<float> compressor_gain_reduction_db_{0.0F};

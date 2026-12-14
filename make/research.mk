@@ -7,6 +7,16 @@ record-euclidean-checkpoint:
 record-prime-drum-machine-checkpoint:
 	$(PYTHON) scripts/record_euclidean_checkpoint.py prime-drum-machine
 
+.PHONY: plan-prime-rig-width-checkpoint apply-prime-rig-width-checkpoint verify-prime-rig-width-checkpoint
+plan-prime-rig-width-checkpoint:
+	$(PYTHON) scripts/record_prime_rig_width_checkpoint.py plan
+
+apply-prime-rig-width-checkpoint:
+	$(PYTHON) scripts/record_prime_rig_width_checkpoint.py apply
+
+verify-prime-rig-width-checkpoint:
+	$(PYTHON) scripts/record_prime_rig_width_checkpoint.py verify
+
 .PHONY: plan-stadium-auto-swell-sidechain-checkpoint apply-stadium-auto-swell-sidechain-checkpoint verify-stadium-auto-swell-sidechain-checkpoint
 plan-stadium-auto-swell-sidechain-checkpoint:
 	$(PYTHON) scripts/record_stadium_auto_swell_sidechain_checkpoint.py plan

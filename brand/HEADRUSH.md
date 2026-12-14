@@ -21,6 +21,12 @@ sources do not establish a control matrix for each.
 
 ## Prime
 
+### Rig Width — project-authored global output control (2026-12-14)
+
+The inspectable official [Prime User Guide v4.1.0](https://cdn.inmusicbrands.com/Software/SGEE/HeadRush%20Prime%20-%20User%20Guide%20-%20v4.1.0.pdf#page=19), §4.3.3 (printed p. 20), says Rig Width affects stereo signals only, with 0% producing mono and 100% using the full stereo field; mono signals are unaffected. It does not state the complete numeric bounds or intermediate response curve. Its §4.4.2 `Out (Guitar/Vocal)` description (printed p. 27) places Rig Width among output settings; it does not establish headphone or alternate-output coverage. The [current Downloads page](https://www.headrushfx.com/downloads) lists the v5.2 guide and firmware; the accessible v5.2.0 update notes do not revisit Rig Width, so unchanged v5.2 behavior is not established. Installed Prime firmware, DSP cost, and latency are unknown.
+
+TabletFX adds a project-authored global output-width control outside the effect picker. Its project range is 0–100%: 0% sums stereo to mono, 100% is an exact no-op, and intermediate values linearly scale the mid/side signal. The browser and Windows WASAPI selected-effect host expose it; Windows accepts startup-only `--prime-rig-width 0..100`. Mono input is unchanged. This implementation adds 4 B of width state, no audio buffer, no processing allocation, and zero fixed sample latency. Its range and linear mapping between the manual's stated endpoints are project choices, not Prime settings or sound parity. The available local Guitar-TECHS test file is dual-mono, so browser playback verifies the mono endpoint but cannot demonstrate width changes on a stereo guitar recording; synthetic native/WASM tests cover the width math. See the [measurements](../LATENCY_AND_QUALITY.md).
+
 ### Advanced Block Edit Block Mix — project-authored control (2026-12-13)
 
 The official [Prime Downloads page](https://www.headrushfx.com/downloads.html) currently lists the v5.2

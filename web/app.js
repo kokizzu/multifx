@@ -645,6 +645,7 @@ const DEFAULT_PARAMETERS = {
   inputGainDb: 0,
   outputGainDb: 0,
   primeGlobalEq: makeDefaultPrimeGlobalEqParameters(),
+  primeRigWidthPercent: 100,
   volumePedal: [1, -96, 0, 1],
   noiseGate: [-60, -72, 3, 2, 20, 80],
   fastHardGate: [-55, -96, 4, 0.2, 35, 30],
@@ -2181,6 +2182,9 @@ const primeGlobalEqBrowserProfile = document.querySelector("#prime-global-eq-bro
 const primeGlobalEqProfileContainer = document.querySelector("#prime-global-eq-profile-controls");
 const primeGlobalEqReset = document.querySelector("#prime-global-eq-reset");
 const primeGlobalEqProfileControls = {};
+const primeRigWidthControl = document.querySelector("#prime-rig-width");
+const primeRigWidthValue = document.querySelector("#prime-rig-width-value");
+const primeRigWidthReset = document.querySelector("#prime-rig-width-reset");
 const pitchMode = document.querySelector("#pitch-mode");
 const pitchSemitones = document.querySelector("#pitch-semitones");
 const pitchSemitonesLabel = document.querySelector("#pitch-semitones-label");
@@ -7716,6 +7720,8 @@ let audioContext = null;
 let decodedAudio = null;
 let workletAdded = false;
 let workletNode = null;
+let primeRigWidthMemoryBytes = 0;
+let primeRigWidthSelfTestResult = -1;
 let playbackActivationSequence = 0;
 let processorReady = Promise.resolve();
 let processorSetupTask = null;
@@ -10918,6 +10924,7 @@ async function setupProcessor(testOptions = null) {
     tunerReferenceHz: testOptions?.tunerReferenceHz ?? Number(tunerReference.value),
     tunerMuted: testOptions?.tunerMuted ?? tunerMuteOutput.checked,
     parameters: testOptions?.parameters || DEFAULT_PARAMETERS,
+    primeRigWidthPercent: Number(DEFAULT_PARAMETERS.primeRigWidthPercent),
   };
   if (statsBuffer) processorOptions.statsBuffer = statsBuffer;
   if (testOptions?.captureBuffer) processorOptions.captureBuffer = testOptions.captureBuffer;
@@ -10954,6 +10961,8 @@ async function setupProcessor(testOptions = null) {
       effectMemory = message.effectMemoryBytes;
       tunerMemoryBytes = message.tunerMemoryBytes || 0;
       xr1GlobalOutputEQMemoryBytes = message.xr1GlobalOutputEQMemoryBytes || 0;
+      primeRigWidthMemoryBytes = message.primeRigWidthMemoryBytes || 0;
+      primeRigWidthSelfTestResult = message.primeRigWidthSelfTest ?? -1;
       timerResolution = message.timerResolution || "unknown";
       modulationTap.disabled = false;
       timerResolutionNote.hidden = timerResolution === "high-resolution";
@@ -12179,6 +12188,24 @@ primeGlobalEqReset.addEventListener("click", () => {
 });
 buildPrimeGlobalEqProfileControls();
 
+function updatePrimeRigWidthParameterState() {
+  const widthPercent = Number(primeRigWidthControl.value);
+  DEFAULT_PARAMETERS.primeRigWidthPercent = widthPercent;
+  primeRigWidthValue.value = `${widthPercent}%`;
+  if (workletNode) {
+    workletNode.port.postMessage({ type: "prime-rig-width", value: widthPercent });
+  }
+}
+
+primeRigWidthControl.value = String(DEFAULT_PARAMETERS.primeRigWidthPercent);
+primeRigWidthValue.value = `${DEFAULT_PARAMETERS.primeRigWidthPercent}%`;
+primeRigWidthControl.addEventListener("input", updatePrimeRigWidthParameterState);
+primeRigWidthReset.addEventListener("click", () => {
+  DEFAULT_PARAMETERS.primeRigWidthPercent = 100;
+  primeRigWidthControl.value = "100";
+  updatePrimeRigWidthParameterState();
+});
+
 async function runPrimeGlobalEqBrowserSmokeTest({
   reference, captureView, captureBuffer, waitForCapture, effectRows,
 }) {
@@ -12376,6 +12403,163 @@ async function runPrimeGlobalEqBrowserSmokeTest({
     effectCategoryFilter.value = previousCategory;
     effectSearch.value = previousSearch;
     updateEffectBrowser();
+    workletNode?.port.postMessage({ type: "reset" });
+    workletNode?.port.postMessage({ type: "capture-reset" });
+  }
+}
+
+async function runPrimeRigWidthBrowserSmokeTest({
+  reference, captureView, captureBuffer, waitForCapture, effectRows,
+}) {
+  const previousEffects = enabledEffects();
+  const previousPhase = phaseInvertByEffect.slice();
+  const previousWidthPercent = DEFAULT_PARAMETERS.primeRigWidthPercent;
+  const samplesToCapture = reference.samples.length;
+  let barrierSequence = 0;
+
+  const waitForWorkletBarrier = () => new Promise((resolve, reject) => {
+    const token = `prime-rig-width-${++barrierSequence}`;
+    const timeout = setTimeout(() => {
+      workletNode.port.removeEventListener("message", onMessage);
+      reject(new Error("Timed out waiting for Prime Rig Width worklet synchronization."));
+    }, 5000);
+    const onMessage = (event) => {
+      if (event.data?.type !== "test-barrier-ack" || event.data.token !== token) return;
+      clearTimeout(timeout);
+      workletNode.port.removeEventListener("message", onMessage);
+      resolve(event.data);
+    };
+    workletNode.port.addEventListener("message", onMessage);
+    workletNode.port.postMessage({ type: "test-barrier", token });
+  });
+  const setWidth = async (widthPercent) => {
+    primeRigWidthControl.value = String(widthPercent);
+    primeRigWidthControl.dispatchEvent(new Event("input", { bubbles: true }));
+    const result = await waitForWorkletBarrier();
+    if (result.primeRigWidthPercent !== widthPercent) {
+      throw new Error(
+        `Audio worklet did not apply ${widthPercent}% Rig Width (reported ${result.primeRigWidthPercent}%).`,
+      );
+    }
+  };
+  const captureCurrent = async (label) => {
+    workletNode.port.postMessage({ type: "reset" });
+    workletNode.port.postMessage({ type: "capture-reset" });
+    await waitForWorkletBarrier();
+    Atomics.store(captureView, 0, 0);
+    Atomics.store(captureView, 1, 0);
+    playbackOffset = 0;
+    playButton.click();
+    await Promise.race([
+      playTask,
+      new Promise((_, reject) => setTimeout(
+        () => reject(new Error(`Timed out starting ${label} playback from the local guitar DI.`)),
+        5000,
+      )),
+    ]);
+    await waitForCapture(captureView, samplesToCapture);
+    stopSource(false);
+    return new Float32Array(captureBuffer).slice(0, samplesToCapture);
+  };
+
+  try {
+    await processorReady;
+    if (!workletNode || !decodedAudio || !audioContext || reference.channels !== 2 ||
+        decodedAudio.numberOfChannels !== 2 || effectRows.length !== EFFECT_NAMES.length) {
+      throw new Error("Prime Rig Width browser test requires the stereo prerecorded guitar DI and current picker.");
+    }
+    if (DEFAULT_PARAMETERS.primeRigWidthPercent !== 100 ||
+        Number(primeRigWidthControl.value) !== 100 ||
+        primeRigWidthMemoryBytes !== 4 || primeRigWidthSelfTestResult !== 0) {
+      throw new Error(
+        `Rig Width must start at 100%, report 4 B fixed state, and pass the WASM probe (value=${DEFAULT_PARAMETERS.primeRigWidthPercent}, memory=${primeRigWidthMemoryBytes}, selfTest=${primeRigWidthSelfTestResult}).`,
+      );
+    }
+
+    effectRows.forEach((row, index) => {
+      const box = row.querySelector("[data-effect]");
+      if (box) box.checked = false;
+      phaseInvertByEffect[index] = 0;
+      workletNode.port.postMessage({ type: "enable", index, value: false });
+      workletNode.port.postMessage({ type: "phase-invert", index, value: false });
+    });
+    await waitForWorkletBarrier();
+
+    await setWidth(100);
+    const fullWidth = await captureCurrent("100% Prime Rig Width");
+    let fullSideEnergy = 0;
+    for (let frame = 0; frame < fullWidth.length / 2; frame += 1) {
+      const offset = frame * 2;
+      const side = fullWidth[offset] - fullWidth[offset + 1];
+      fullSideEnergy += side * side;
+    }
+    await setWidth(0);
+    const monoOutput = await captureCurrent("0% Prime Rig Width");
+    let monoDifference = 0;
+    for (let frame = 0; frame < monoOutput.length / 2; frame += 1) {
+      monoDifference = Math.max(
+        monoDifference,
+        Math.abs(monoOutput[frame * 2] - monoOutput[frame * 2 + 1]),
+      );
+    }
+    if (monoDifference > 2e-5) {
+      throw new Error(`0% failed to produce mono stereo output (${monoDifference}).`);
+    }
+
+    await setWidth(50);
+    const halfWidth = await captureCurrent("50% Prime Rig Width");
+    let halfSideEnergy = 0;
+    for (let frame = 0; frame < fullWidth.length / 2; frame += 1) {
+      const offset = frame * 2;
+      const halfSide = halfWidth[offset] - halfWidth[offset + 1];
+      halfSideEnergy += halfSide * halfSide;
+    }
+    const fixtureHasStereoSideSignal = fullSideEnergy > 1e-12;
+    const sideRatio = fixtureHasStereoSideSignal
+      ? Math.sqrt(halfSideEnergy / fullSideEnergy)
+      : null;
+    if (fixtureHasStereoSideSignal && Math.abs(sideRatio - 0.5) > 0.04) {
+      throw new Error(`50% did not halve the side signal (${sideRatio}).`);
+    }
+
+    primeRigWidthControl.value = "25";
+    primeRigWidthControl.dispatchEvent(new Event("input", { bubbles: true }));
+    primeRigWidthReset.click();
+    const resetState = await waitForWorkletBarrier();
+    if (DEFAULT_PARAMETERS.primeRigWidthPercent !== 100 ||
+        Number(primeRigWidthControl.value) !== 100 ||
+        resetState.primeRigWidthPercent !== 100) {
+      throw new Error(
+        `Reset did not restore 100% in the UI and audio worklet (worker=${resetState.primeRigWidthPercent}%).`,
+      );
+    }
+    return {
+      result: "passed",
+      browserPlaybackProfileOnly: true,
+      headphoneCoverage: "unknown",
+      monoEndpointMaximumChannelDifference: monoDifference,
+      fixtureHasStereoSideSignal,
+      midpointSideSignalRatio: sideRatio,
+      wasmSyntheticStereoProbe: "passed",
+      resetWorkerWidthPercent: resetState.primeRigWidthPercent,
+      processorMemoryBytes: primeRigWidthMemoryBytes,
+      addedAudioBufferBytes: 0,
+      fixedSampleLatencyAdded: 0,
+    };
+  } finally {
+    stopSource(false);
+    DEFAULT_PARAMETERS.primeRigWidthPercent = previousWidthPercent;
+    primeRigWidthControl.value = String(previousWidthPercent);
+    updatePrimeRigWidthParameterState();
+    effectRows.forEach((row, index) => {
+      const box = row.querySelector("[data-effect]");
+      if (box) box.checked = previousEffects[index];
+      phaseInvertByEffect[index] = previousPhase[index];
+      workletNode?.port.postMessage({ "type": "enable", index, "value": previousEffects[index] });
+      workletNode?.port.postMessage({
+        type: "phase-invert", index, value: previousPhase[index] !== 0,
+      });
+    });
     workletNode?.port.postMessage({ type: "reset" });
     workletNode?.port.postMessage({ type: "capture-reset" });
   }
@@ -46746,6 +46930,24 @@ async function runBrowserSelfTest() {
         testResult.dataset.status = "passed";
         testResult.textContent = JSON.stringify(focusedReport);
         document.title = "PASS · TabletFX Prime Global EQ browser test";
+        return;
+      }
+      if (new URLSearchParams(location.search).get("selftest") === "prime-rig-width") {
+        testResult.textContent = "Checking Prime Rig Width with local guitar playback…";
+        const primeRigWidthSmoke = await runPrimeRigWidthBrowserSmokeTest({
+          reference, captureView, captureBuffer, waitForCapture, effectRows,
+        });
+        const focusedReport = {
+          result: "passed",
+          browser: navigator.userAgent,
+          sampleRate: audioContext.sampleRate,
+          channels: reference.channels,
+          frames: reference.frames,
+          primeRigWidth: primeRigWidthSmoke,
+        };
+        testResult.dataset.status = "passed";
+        testResult.textContent = JSON.stringify(focusedReport);
+        document.title = "PASS · TabletFX Prime Rig Width browser test";
         return;
       }
       if (new URLSearchParams(location.search).get("selftest") === "prime-block-mix") {

@@ -308,6 +308,10 @@ def build_web() -> None:
         "_tf_chain_set_xr1_global_eq",
         "_tf_chain_set_xr1_global_output_eq",
         "_tf_chain_xr1_global_output_eq_memory_bytes",
+        "_tf_chain_set_prime_rig_width",
+        "_tf_chain_process_prime_rig_width",
+        "_tf_chain_prime_rig_width_memory_bytes",
+        "_tf_chain_prime_rig_width_self_test",
         "_tf_chain_set_stadium_seven_band_peq",
         "_tf_chain_set_optical_tremolo",
         "_tf_chain_set_fractal_bias_trem",
@@ -1052,6 +1056,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                  headrush_phase_invert_only: bool = False,
                  prime_block_mix_only: bool = False,
                  prime_global_eq_only: bool = False,
+                 prime_rig_width_only: bool = False,
                  xr1_global_output_eq_only: bool = False,
                   prime_bbd_delay_only: bool = False,
                  stadium_delay_trails_only: bool = False,
@@ -1213,9 +1218,10 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             raise SystemExit(
                 "Focused pitch/Global Mix browser test requires the local prerecorded guitar DI fixture."
             )
-        if (prime_global_eq_only or prime_block_mix_only) and prerecorded_guitar_source is None:
+        if (prime_global_eq_only or prime_block_mix_only or
+                prime_rig_width_only) and prerecorded_guitar_source is None:
             raise SystemExit(
-                "Focused Prime Global EQ / Block Mix browser test requires the local prerecorded guitar DI fixture."
+                "Focused Prime Global EQ / Block Mix / Rig Width browser test requires the local prerecorded guitar DI fixture."
             )
         if xr1_global_output_eq_only and prerecorded_guitar_source is None:
             raise SystemExit(
@@ -2089,6 +2095,8 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             url = base_url + "/web/index.html?selftest=fractal-chorus-controls"
         elif prime_global_eq_only:
             url = base_url + "/web/index.html?selftest=prime-global-eq"
+        elif prime_rig_width_only:
+            url = base_url + "/web/index.html?selftest=prime-rig-width"
         elif prime_block_mix_only:
             url = base_url + "/web/index.html?selftest=prime-block-mix"
         elif xr1_global_output_eq_only:
@@ -2786,6 +2794,7 @@ def main() -> None:
         "test-fender-flanger-tap-division",
         "test-fender-phaser-90-tap-division",
         "test-prime-global-eq",
+        "test-prime-rig-width",
         "test-xr1-global-output-eq",
         "test-prime-bbd-delay", "test-feedbacker",
         "test-fractal-chorus-tempo",
@@ -3135,6 +3144,8 @@ def main() -> None:
         browser_test(fractal_megatap_global_mix_only=True)
     elif action == "test-prime-global-eq":
         browser_test(prime_global_eq_only=True)
+    elif action == "test-prime-rig-width":
+        browser_test(prime_rig_width_only=True)
     elif action == "test-prime-block-mix":
         browser_test(prime_block_mix_only=True)
     elif action == "test-xr1-global-output-eq":

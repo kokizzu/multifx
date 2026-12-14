@@ -313,6 +313,9 @@ target_link_libraries(tabletfx_xr1_global_eq_bench PRIVATE tabletfx_core)
 add_executable(tabletfx_prime_global_eq_bench apps/prime_global_eq_bench.cpp)
 target_link_libraries(tabletfx_prime_global_eq_bench PRIVATE tabletfx_core)
 
+add_executable(tabletfx_prime_rig_width_bench apps/prime_rig_width_bench.cpp)
+target_link_libraries(tabletfx_prime_rig_width_bench PRIVATE tabletfx_core)
+
 add_executable(tabletfx_fender_virtual_capo_mix_bench
     apps/fender_virtual_capo_mix_bench.cpp)
 target_link_libraries(tabletfx_fender_virtual_capo_mix_bench PRIVATE tabletfx_core)
@@ -630,6 +633,12 @@ if(BUILD_TESTING)
 add_executable(tabletfx_prime_global_eq_tests tests/test_prime_global_eq.cpp)
 target_link_libraries(tabletfx_prime_global_eq_tests PRIVATE tabletfx_core)
 add_test(NAME tabletfx_prime_global_eq_tests COMMAND tabletfx_prime_global_eq_tests)
+
+    add_executable(tabletfx_prime_rig_width_tests
+        tests/test_prime_rig_width.cpp)
+    target_link_libraries(tabletfx_prime_rig_width_tests PRIVATE tabletfx_core)
+    add_test(NAME tabletfx_prime_rig_width_tests
+        COMMAND tabletfx_prime_rig_width_tests)
 
     add_executable(tabletfx_filter_tests tests/test_filters.cpp)
     target_link_libraries(tabletfx_filter_tests PRIVATE tabletfx_core)
