@@ -4632,12 +4632,14 @@ public:
         constexpr std::uint32_t kInputGainParameterCount = 46U;
         constexpr std::uint32_t kVoiceMixParameterCount = 50U;
         constexpr std::uint32_t kProfileParameterCount = 51U;
+        constexpr std::uint32_t kBalanceParameterCount = 52U;
         if (values == nullptr ||
             (value_count != kLegacyParameterCount &&
              value_count != kKillDryParameterCount &&
              value_count != kInputGainParameterCount &&
              value_count != kVoiceMixParameterCount &&
-             value_count != kProfileParameterCount)) return;
+             value_count != kProfileParameterCount &&
+             value_count != kBalanceParameterCount)) return;
         std::copy_n(values, value_count,
                     fractal_chromatic_pitch_parameters_.begin());
         if (value_count == kLegacyParameterCount) {
@@ -4652,6 +4654,9 @@ public:
         }
         if (value_count < kProfileParameterCount) {
             fractal_chromatic_pitch_parameters_[50] = 1.0F;
+        }
+        if (value_count < kBalanceParameterCount) {
+            fractal_chromatic_pitch_parameters_[51] = 0.0F;
         }
         fractal_chromatic_pitch_parameters_valid_ = true;
         if (!ensure_fractal_chromatic_pitch()) return;
@@ -4842,6 +4847,7 @@ public:
         parameters.kill_dry =
             fractal_chromatic_pitch_parameters_[44] >= 0.5F;
         parameters.input_gain_db = fractal_chromatic_pitch_parameters_[45];
+        parameters.balance_percent = fractal_chromatic_pitch_parameters_[51];
         const float profile = fractal_chromatic_pitch_parameters_[50];
         parameters.profile = profile < 0.5F
                                  ? tabletfx::PolyPitchShifterProfile::EcoV1
@@ -7896,7 +7902,7 @@ private:
         fractal_custom_shifter_;
     tabletfx::effects::FractalCustomShifterConfig
         fractal_custom_shifter_config_{};
-    std::array<float, 51> fractal_chromatic_pitch_parameters_{};
+    std::array<float, 52> fractal_chromatic_pitch_parameters_{};
     bool fractal_chromatic_pitch_parameters_valid_ = false;
     bool output_gain_enabled_ = true;
     bool output_limiter_enabled_ = true;

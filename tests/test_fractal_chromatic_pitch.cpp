@@ -1010,6 +1010,95 @@ void test_parameter_bounds_and_nonfinite_audio() {
     }
 }
 
+void test_balance_defaults_bounds_and_stereo_dry_wet_without_latency() {
+    FractalChromaticPitchParameters defaults{};
+    assert(defaults.balance_percent == 0.0F);
+
+    auto invalid = defaults;
+    invalid.balance_percent = 150.0F;
+    assert(FractalChromaticPitch::sanitize(invalid).balance_percent == 100.0F);
+    invalid.balance_percent = -150.0F;
+    assert(FractalChromaticPitch::sanitize(invalid).balance_percent == -100.0F);
+    invalid.balance_percent = std::numeric_limits<float>::quiet_NaN();
+    assert(FractalChromaticPitch::sanitize(invalid).balance_percent == 0.0F);
+
+    constexpr std::size_t kFrames = 8192U;
+    const auto render_stereo = [](float balance_percent, float mix) {
+        auto parameters = one_voice(0.0F);
+        parameters.mode = FractalChromaticPitchMode::Quad;
+        parameters.stereo_input = true;
+        parameters.voices[0].enabled = true;
+        parameters.voices[0].level_db = 0.0F;
+        parameters.voices[0].pan_percent = -100.0F;
+        parameters.voices[1].enabled = true;
+        parameters.voices[1].shift_semitones = 0.0F;
+        parameters.voices[1].level_db = 0.0F;
+        parameters.voices[1].pan_percent = 100.0F;
+        parameters.mix = mix;
+        parameters.balance_percent = balance_percent;
+        FractalChromaticPitch effect(kSampleRate, parameters);
+        std::vector<float> audio(kFrames * 2U);
+        for (std::size_t frame = 0U; frame < kFrames; ++frame) {
+            const float time = static_cast<float>(frame) / kSampleRate;
+            audio[frame * 2U] = 0.2F * std::sin(2.0F * kPi * 220.0F * time);
+            audio[frame * 2U + 1U] =
+                0.2F * std::sin(2.0F * kPi * 330.0F * time);
+        }
+        effect.process(audio, 2U);
+        return audio;
+    };
+
+    const auto dry_center = render_stereo(0.0F, 0.0F);
+    const auto dry_left = render_stereo(-100.0F, 0.0F);
+    const auto dry_right = render_stereo(100.0F, 0.0F);
+    const auto wet_center = render_stereo(0.0F, 1.0F);
+    const auto wet_left = render_stereo(-100.0F, 1.0F);
+    const auto wet_right = render_stereo(100.0F, 1.0F);
+    double wet_left_energy = 0.0;
+    double wet_right_energy = 0.0;
+    for (std::size_t frame = 0U; frame < kFrames; ++frame) {
+        const auto offset = frame * 2U;
+        assert(std::abs(dry_left[offset] - dry_center[offset]) < 1.0e-6F);
+        assert(std::abs(dry_left[offset + 1U]) < 1.0e-6F);
+        assert(std::abs(dry_right[offset]) < 1.0e-6F);
+        assert(std::abs(dry_right[offset + 1U] - dry_center[offset + 1U]) <
+               1.0e-6F);
+        assert(std::abs(wet_left[offset] - wet_center[offset]) < 1.0e-6F);
+        assert(std::abs(wet_left[offset + 1U]) < 1.0e-6F);
+        assert(std::abs(wet_right[offset]) < 1.0e-6F);
+        assert(std::abs(wet_right[offset + 1U] - wet_center[offset + 1U]) <
+               1.0e-6F);
+        if (frame >= 2048U) {
+            wet_left_energy += static_cast<double>(wet_center[offset]) *
+                               wet_center[offset];
+            wet_right_energy += static_cast<double>(wet_center[offset + 1U]) *
+                                wet_center[offset + 1U];
+        }
+    }
+    assert(wet_left_energy > 1.0);
+    assert(wet_right_energy > 1.0);
+
+    auto mono_center_parameters = one_voice(0.0F);
+    mono_center_parameters.mix = 0.0F;
+    auto mono_balanced_parameters = mono_center_parameters;
+    mono_balanced_parameters.balance_percent = 100.0F;
+    FractalChromaticPitch mono_center(kSampleRate, mono_center_parameters);
+    FractalChromaticPitch mono_balanced(kSampleRate, mono_balanced_parameters);
+    auto mono_center_audio = sine(2048U, 220.0F);
+    auto mono_balanced_audio = mono_center_audio;
+    mono_center.process(mono_center_audio, 1U);
+    mono_balanced.process(mono_balanced_audio, 1U);
+    assert(mono_balanced_audio == mono_center_audio);
+
+    auto immediate_parameters = one_voice(0.0F);
+    immediate_parameters.mix = 0.0F;
+    immediate_parameters.balance_percent = -100.0F;
+    FractalChromaticPitch immediate(kSampleRate, immediate_parameters);
+    std::array<float, 2U> impulse{1.0F, 0.5F};
+    immediate.process(impulse, 2U);
+    assert(impulse[0] == 1.0F && impulse[1] == 0.0F);
+}
+
 void test_master_pitch_delay_pan_and_feedback_scaling() {
     {
         auto parameters = one_voice(12.0F);
@@ -1379,6 +1468,7 @@ int main() {
     test_formant_controls_do_not_add_fixed_latency();
     test_formant_controls_reach_every_active_voice();
     test_parameter_bounds_and_nonfinite_audio();
+    test_balance_defaults_bounds_and_stereo_dry_wet_without_latency();
     test_master_pitch_delay_pan_and_feedback_scaling();
     test_dual_feedback_crossfeeds_and_quad_ignores_it();
     test_dual_feedback_repeats_shifted_pitch_cumulatively_in_mono();

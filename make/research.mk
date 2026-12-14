@@ -106,6 +106,19 @@ apply-fractal-diatonic-quantize-state:
 verify-fractal-diatonic-quantize-checkpoint:
 	$(PYTHON) scripts/record_fractal_diatonic_quantize_checkpoint.py verify
 
+.PHONY: plan-fractal-chromatic-pitch-balance-checkpoint apply-fractal-chromatic-pitch-balance-docs apply-fractal-chromatic-pitch-balance-state verify-fractal-chromatic-pitch-balance-checkpoint
+plan-fractal-chromatic-pitch-balance-checkpoint:
+	$(PYTHON) scripts/record_fractal_chromatic_pitch_balance_checkpoint.py plan
+
+apply-fractal-chromatic-pitch-balance-docs:
+	$(PYTHON) scripts/record_fractal_chromatic_pitch_balance_checkpoint.py apply-docs
+
+apply-fractal-chromatic-pitch-balance-state:
+	$(PYTHON) scripts/record_fractal_chromatic_pitch_balance_checkpoint.py apply-state
+
+verify-fractal-chromatic-pitch-balance-checkpoint:
+	$(PYTHON) scripts/record_fractal_chromatic_pitch_balance_checkpoint.py verify
+
 .PHONY: plan-convolution-ir-opus-checkpoint apply-convolution-ir-opus-checkpoint
 plan-convolution-ir-opus-checkpoint:
 	$(PYTHON) scripts/record_convolution_ir_opus_checkpoint.py plan

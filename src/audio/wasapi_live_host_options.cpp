@@ -2897,7 +2897,8 @@ bool parse_wasapi_live_host_options(
         if (option == "--fractal-chromatic-low-cut-hz" ||
             option == "--fractal-chromatic-high-cut-hz" ||
             option == "--fractal-chromatic-formant-shift-semitones" ||
-            option == "--fractal-chromatic-input-gain-db") {
+            option == "--fractal-chromatic-input-gain-db" ||
+            option == "--fractal-chromatic-balance-percent") {
             float value = 0.0F;
             if (argument >= arguments.size() ||
                 !parse_float(arguments[argument++], value)) {
@@ -2921,6 +2922,16 @@ bool parse_wasapi_live_host_options(
                     return false;
                 }
                 parsed.fractal_chromatic_pitch.input_gain_db = value;
+                fractal_chromatic_pitch_option_seen = true;
+                continue;
+            }
+            if (option == "--fractal-chromatic-balance-percent") {
+                if (value < -100.0F || value > 100.0F) {
+                    error = std::string(option) +
+                            " must be within the project-authored -100..100% range";
+                    return false;
+                }
+                parsed.fractal_chromatic_pitch.balance_percent = value;
                 fractal_chromatic_pitch_option_seen = true;
                 continue;
             }

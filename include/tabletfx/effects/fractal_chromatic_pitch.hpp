@@ -65,6 +65,10 @@ struct FractalChromaticPitchParameters {
     // removed while the existing Mix-scaled shifted signal remains active.
     bool kill_dry = false;
     float master_level_db = 0.0F;
+    // Fractal lists Balance on the common Pitch Mix page but gives no range,
+    // default, or curve. This project uses centered 0% and linear opposite-
+    // channel attenuation over -100..+100% on stereo output only.
+    float balance_percent = 0.0F;
     // Project-authored master scalars based on the documented Fractal roles.
     // Fractal's numeric bounds/defaults are not published in the Blocks Guide.
     float master_pan_scale = 1.0F;
@@ -188,6 +192,7 @@ private:
         const FractalChromaticPitchParameters& parameters) const noexcept;
     void rebuild_voice_state_realtime(std::size_t voice) noexcept;
     void update_wet_filter_coefficients() noexcept;
+    void update_output_balance_gains() noexcept;
     void update_dry_gain_target(float previous_target,
                                 bool previous_kill_dry) noexcept;
     [[nodiscard]] float filter_wet_sample(float input, std::size_t channel,
@@ -213,6 +218,8 @@ private:
     std::array<std::unique_ptr<PolyPitchShifter>, 4> pitch_shifters_{};
     std::array<std::vector<float>, 4> post_delay_history_{};
     float master_level_ = 1.0F;
+    float output_balance_left_gain_ = 1.0F;
+    float output_balance_right_gain_ = 1.0F;
     std::array<float, 2> feedback_last_{};
     float lfo_sine_ = 0.0F;
     float lfo_cosine_ = 1.0F;

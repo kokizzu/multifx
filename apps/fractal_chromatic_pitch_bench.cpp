@@ -44,11 +44,13 @@ tabletfx::FractalChromaticPitchParameters make_parameters(
     float high_cut_hz, bool formant_correction_enabled = false,
     float formant_shift_semitones = 0.0F, float mix = 1.0F,
     bool kill_dry = false, float input_gain_db = 0.0F,
-    float voice_mix = 1.0F) {
+    float voice_mix = 1.0F, float balance_percent = 0.0F) {
     tabletfx::FractalChromaticPitchParameters parameters{};
     parameters.mode = mode;
+    parameters.profile = tabletfx::PolyPitchShifterProfile::BalancedV1;
     parameters.stereo_input = true;
     parameters.mix = mix;
+    parameters.balance_percent = balance_percent;
     parameters.kill_dry = kill_dry;
     parameters.input_gain_db = input_gain_db;
     parameters.lfo_rate_hz = 10.0F;
@@ -89,14 +91,16 @@ PairedMeasurement measure_pair(tabletfx::FractalChromaticPitchMode mode,
                                float formant_shift_semitones = 0.0F,
                                float mix = 1.0F, bool kill_dry = false,
                                float input_gain_db = 0.0F,
-                               float voice_mix = 1.0F) {
+                               float voice_mix = 1.0F,
+                               float balance_percent = 0.0F) {
     tabletfx::FractalChromaticPitch bypassed_effect(
         kSampleRate, make_parameters(mode, 0.0F, 0.0F, false, 0.0F, mix));
     tabletfx::FractalChromaticPitch filtered_effect(
         kSampleRate, make_parameters(mode, low_cut_hz, high_cut_hz,
                                      formant_correction_enabled,
                                      formant_shift_semitones, mix, kill_dry,
-                                     input_gain_db, voice_mix));
+                                     input_gain_db, voice_mix,
+                                     balance_percent));
     const std::size_t channels = 2U;
     const std::size_t sample_count = kFramesPerCallback * channels;
     std::vector<float> input(sample_count);
@@ -402,9 +406,52 @@ void run_case(tabletfx::FractalChromaticPitchMode mode) {
                 voice_mix_measurement.filtered_minus_bypassed_percent);
 }
 
+void run_balance_case() {
+    constexpr double kCallbackBudgetUs =
+        static_cast<double>(kFramesPerCallback) * 1.0e6 / kSampleRate;
+    const auto measurement = measure_pair(
+        tabletfx::FractalChromaticPitchMode::Quad, 0.0F, 0.0F,
+        kCallbackBudgetUs, false, 0.0F, 1.0F, false, 0.0F, 1.0F, 100.0F);
+    const tabletfx::PolyPitchShifter pitch_reference(
+        kSampleRate, 1U, 60.0F,
+        tabletfx::PolyPitchShifterProfile::BalancedV1);
+    std::cout << "mode=quad description=\"Quad Chromatic Pitch\""
+              << " profile=balance_endpoints sample_rate_hz=" << kSampleRate
+              << " frames_per_callback=" << kFramesPerCallback
+              << " callback_budget_us=" << std::fixed << std::setprecision(2)
+              << kCallbackBudgetUs << " warmup_callbacks=" << kWarmupCallbacks
+              << " measured_callbacks=" << kCallbacks
+              << " reported_wet_latency_ms="
+              << pitch_reference.algorithmic_latency_ms()
+              << " balance_percent=0/100"
+              << " memory_bytes_center=" << measurement.bypassed.memory_bytes
+              << " memory_bytes_right=" << measurement.filtered.memory_bytes
+              << " cpu_center_p50_pct="
+              << percentile(measurement.bypassed.callback_percent, 0.50)
+              << " cpu_center_p95_pct="
+              << percentile(measurement.bypassed.callback_percent, 0.95)
+              << " cpu_right_p50_pct="
+              << percentile(measurement.filtered.callback_percent, 0.50)
+              << " cpu_right_p95_pct="
+              << percentile(measurement.filtered.callback_percent, 0.95)
+              << " paired_cpu_p50_pct_points="
+              << percentile(measurement.filtered_minus_bypassed_percent, 0.50)
+              << " paired_cpu_p95_pct_points="
+              << percentile(measurement.filtered_minus_bypassed_percent, 0.95)
+              << " deadline_misses_center="
+              << measurement.bypassed.deadline_misses << '/' << kCallbacks
+              << " deadline_misses_right="
+              << measurement.filtered.deadline_misses << '/' << kCallbacks
+              << '\n';
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
+    if (argc == 2 && std::string_view(argv[1]) == "--balance-only") {
+        run_balance_case();
+        return 0;
+    }
     if (argc == 2 && std::string_view(argv[1]) == "--profiles-only") {
         run_quality_profile_case(tabletfx::PolyPitchShifterProfile::EcoV1);
         run_quality_profile_case(tabletfx::PolyPitchShifterProfile::BalancedV1);

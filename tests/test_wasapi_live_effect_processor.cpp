@@ -897,6 +897,31 @@ bool test_live_host_option_parser() {
                     options.fractal_chromatic_pitch.input_gain_db < 6.1F,
                 "parse Fractal Chromatic Pitch Input Gain from Windows CLI")) return false;
 
+    constexpr std::array<std::string_view, 4U> fractal_pitch_balance_args{
+        "--effect", "fractal-chromatic-pitch",
+        "--fractal-chromatic-balance-percent", "-65"};
+    constexpr std::array<std::string_view, 4U> fractal_pitch_balance_bound_args{
+        "--effect", "fractal-chromatic-pitch",
+        "--fractal-chromatic-balance-percent", "100"};
+    constexpr std::array<std::string_view, 4U> fractal_pitch_balance_out_of_range_args{
+        "--effect", "fractal-chromatic-pitch",
+        "--fractal-chromatic-balance-percent", "100.1"};
+    constexpr std::array<std::string_view, 2U> fractal_pitch_balance_without_effect{
+        "--fractal-chromatic-balance-percent", "50"};
+    if (!expect(parse_wasapi_live_host_options(
+                    fractal_pitch_balance_args, options, error) &&
+                    options.fractal_chromatic_pitch.balance_percent == -65.0F &&
+                    parse_wasapi_live_host_options(
+                        fractal_pitch_balance_bound_args, options, error) &&
+                    options.fractal_chromatic_pitch.balance_percent == 100.0F &&
+                    !parse_wasapi_live_host_options(
+                        fractal_pitch_balance_out_of_range_args, options, error) &&
+                    !parse_wasapi_live_host_options(
+                        fractal_pitch_balance_without_effect, options, error) &&
+                    error.find("require --effect fractal-chromatic-pitch") !=
+                        std::string::npos,
+                "parse and bound Fractal Chromatic Pitch Balance in Windows CLI")) return false;
+
     constexpr std::array<std::string_view, 4U> fractal_pitch_eco_profile_args{
         "--effect", "fractal-chromatic-pitch",
         "--fractal-chromatic-profile", "eco"};
@@ -11497,6 +11522,87 @@ bool test_grunt_boost_wasapi_options_and_route() {
                   "Grunt Boost is audible with zero WASAPI callback allocations");
 }
 
+bool test_fractal_pitch_balance_wasapi_path() {
+    using tabletfx::FractalChromaticPitchParameters;
+    using tabletfx::audio::WasapiLiveEffectId;
+    using tabletfx::audio::WasapiLiveEffectProcessor;
+    using tabletfx::audio::WasapiLiveHostOptions;
+    using tabletfx::audio::WasapiRuntimeInfo;
+    using tabletfx::audio::parse_wasapi_live_host_options;
+
+    constexpr std::array<std::string_view, 4U> balance_args{
+        "--effect", "fractal-chromatic-pitch",
+        "--fractal-chromatic-balance-percent", "-65"};
+    WasapiLiveHostOptions parsed;
+    std::string error;
+    if (!expect(parse_wasapi_live_host_options(balance_args, parsed, error) &&
+                    parsed.selected_effect ==
+                        WasapiLiveEffectId::fractal_chromatic_pitch &&
+                    parsed.fractal_chromatic_pitch.balance_percent == -65.0F,
+                "parse Fractal Pitch Balance before Windows processing")) {
+        return false;
+    }
+
+    FractalChromaticPitchParameters center_parameters;
+    center_parameters.mix = 0.0F;
+    auto left_parameters = center_parameters;
+    left_parameters.balance_percent = -100.0F;
+    auto right_parameters = center_parameters;
+    right_parameters.balance_percent = 100.0F;
+    WasapiLiveEffectProcessor center(
+        WasapiLiveEffectId::fractal_chromatic_pitch, {}, {}, {}, {}, {},
+        center_parameters);
+    WasapiLiveEffectProcessor left(
+        WasapiLiveEffectId::fractal_chromatic_pitch, {}, {}, {}, {}, {},
+        left_parameters);
+    WasapiLiveEffectProcessor right(
+        WasapiLiveEffectId::fractal_chromatic_pitch, {}, {}, {}, {}, {},
+        right_parameters);
+    constexpr WasapiRuntimeInfo runtime{48000U, 128U, 2U, 2U};
+    if (!expect(center.configure_runtime(runtime) &&
+                    left.configure_runtime(runtime) &&
+                    right.configure_runtime(runtime),
+                "prepare Fractal Pitch Balance Windows callback profiles")) {
+        return false;
+    }
+    std::array<float, 256U> input{};
+    std::array<float, 256U> center_output{};
+    std::array<float, 256U> left_output{};
+    std::array<float, 256U> right_output{};
+    for (std::size_t frame = 0U; frame < 128U; ++frame) {
+        input[frame * 2U] = 0.25F;
+        input[frame * 2U + 1U] = -0.15F;
+    }
+    const auto allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    for (std::size_t callback = 0U; callback < 64U; ++callback) {
+        WasapiLiveEffectProcessor::process_callback(
+            &center, input.data(), 2U, center_output.data(), 2U, 128U);
+        WasapiLiveEffectProcessor::process_callback(
+            &left, input.data(), 2U, left_output.data(), 2U, 128U);
+        WasapiLiveEffectProcessor::process_callback(
+            &right, input.data(), 2U, right_output.data(), 2U, 128U);
+    }
+    const auto allocations_after =
+        allocation_count.load(std::memory_order_relaxed);
+    bool endpoint_routing = true;
+    for (std::size_t frame = 0U; frame < 128U; ++frame) {
+        const auto offset = frame * 2U;
+        endpoint_routing = endpoint_routing &&
+            center_output[offset] == input[offset] &&
+            center_output[offset + 1U] == input[offset + 1U] &&
+            left_output[offset] == input[offset] &&
+            left_output[offset + 1U] == 0.0F &&
+            right_output[offset] == 0.0F &&
+            right_output[offset + 1U] == input[offset + 1U];
+    }
+    return expect(endpoint_routing && allocations_before == allocations_after &&
+                      center.ready() && left.ready() && right.ready() &&
+                      !center.callback_failed() && !left.callback_failed() &&
+                      !right.callback_failed(),
+                  "Windows Fractal Pitch Balance controls output stereo channels immediately without callback allocations");
+}
+
 int main(int argc, char** argv) {
     if (argc == 2 && std::string_view(argv[1]) == "--glooper-only") {
         return test_glooper_windows_route() ? 0 : 1;
@@ -11617,6 +11723,10 @@ int main(int argc, char** argv) {
         if (!test_fractal_diatonic_guide_option_parser()) return 1;
         if (!test_fractal_diatonic_external_guide_wasapi_path()) return 1;
         return 0;
+    }
+    if (argc == 2 &&
+        std::string_view(argv[1]) == "--fractal-pitch-balance-only") {
+        return test_fractal_pitch_balance_wasapi_path() ? 0 : 1;
     }
     using tabletfx::audio::wasapi_live_effect_id;
 

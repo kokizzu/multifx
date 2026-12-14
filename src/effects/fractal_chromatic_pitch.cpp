@@ -102,6 +102,7 @@ void FractalChromaticPitch::configure(
     }
     reserved_voice_count_ = static_cast<std::uint8_t>(required_voices);
     update_wet_filter_coefficients();
+    update_output_balance_gains();
     update_lfo_rate();
     rebuild_voice_states();
     for (std::size_t voice = 0U; voice < voice_state_.size(); ++voice) {
@@ -196,6 +197,7 @@ void FractalChromaticPitch::set_parameters(
     }
     parameters_ = sanitize(parameters);
     input_gain_ = db_to_linear(parameters_.input_gain_db);
+    update_output_balance_gains();
     const std::uint32_t mix_ramp_frames = voice_mix_ramp_frames(sample_rate_);
     for (std::size_t voice = 0U; voice < voice_state_.size(); ++voice) {
         if (pitch_shifters_[voice]) {
@@ -293,6 +295,7 @@ bool FractalChromaticPitch::set_parameters_realtime(
     }
     parameters_ = parameters;
     input_gain_ = db_to_linear(parameters_.input_gain_db);
+    update_output_balance_gains();
     update_dry_gain_target(previous_dry_gain, previous_kill_dry);
     update_wet_filter_coefficients();
     for (std::size_t voice = 0; voice < voice_state_.size(); ++voice) {
@@ -376,6 +379,8 @@ FractalChromaticPitchParameters FractalChromaticPitch::sanitize(
         parameters.input_gain_db, 0.0F, kMinInputGainDb, kMaxInputGainDb);
     parameters.master_level_db = clamp_finite(parameters.master_level_db, 0.0F,
                                               kMinLevelDb, kMaxLevelDb);
+    parameters.balance_percent = clamp_finite(
+        parameters.balance_percent, 0.0F, -100.0F, 100.0F);
     parameters.master_pan_scale = clamp_finite(
         parameters.master_pan_scale, 1.0F, -2.0F, 2.0F);
     parameters.master_feedback_scale = clamp_finite(
@@ -459,6 +464,12 @@ void FractalChromaticPitch::update_wet_filter_coefficients() noexcept {
         parameters_.low_cut_hz, sample_rate_);
     wet_high_cut_alpha_ = one_pole_lowpass_alpha(
         parameters_.high_cut_hz, sample_rate_);
+}
+
+void FractalChromaticPitch::update_output_balance_gains() noexcept {
+    const float balance = parameters_.balance_percent * 0.01F;
+    output_balance_left_gain_ = balance > 0.0F ? 1.0F - balance : 1.0F;
+    output_balance_right_gain_ = balance < 0.0F ? 1.0F + balance : 1.0F;
 }
 
 void FractalChromaticPitch::update_dry_gain_target(
@@ -588,6 +599,7 @@ void FractalChromaticPitch::process(std::span<float> interleaved,
     const float mix = parameters_.mix;
     const float input_gain = input_gain_;
     const bool input_gain_enabled = input_gain != 1.0F;
+    const bool output_balance_enabled = parameters_.balance_percent != 0.0F;
     const float target_dry_gain = dry_gain_for(parameters_);
     float dry_gain = dry_gain_;
     std::uint32_t dry_gain_ramp_remaining = dry_gain_ramp_remaining_;
@@ -727,10 +739,14 @@ void FractalChromaticPitch::process(std::span<float> interleaved,
                 wet_left, 0U, low_cut_enabled, high_cut_enabled);
             wet_right = filter_wet_sample(
                 wet_right, 1U, low_cut_enabled, high_cut_enabled);
-            interleaved[offset] = safe_signal(dry_left * dry_gain +
-                                               wet_left * mix);
-            interleaved[offset + 1U] = safe_signal(dry_right * dry_gain +
-                                                    wet_right * mix);
+            float output_left = dry_left * dry_gain + wet_left * mix;
+            float output_right = dry_right * dry_gain + wet_right * mix;
+            if (output_balance_enabled) {
+                output_left *= output_balance_left_gain_;
+                output_right *= output_balance_right_gain_;
+            }
+            interleaved[offset] = safe_signal(output_left);
+            interleaved[offset + 1U] = safe_signal(output_right);
         }
     }
     dry_gain_ = dry_gain;

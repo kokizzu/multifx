@@ -5768,3 +5768,22 @@ Three Release benchmark runs on an AMD Ryzen 9 5950X used 48 kHz stereo, 128-fra
 The profiles' p95 ranges overlap, and the smoothed profile was not consistently slower. These runs therefore do not resolve a reliable CPU delta. Adding the control increases reported effect state by 8 B native and 16 B in focused WASM versus the preceding generic Flanger checkpoint; it adds no audio buffer or process allocation. The values are isolated desktop measurements and do not predict mobile or full-chain performance. Physical Windows playback, human listening, exact model/firmware applicability, and sustained Android/Linux/Windows device measurements remain open.
 
 Sources: [November 2026 Blocks Guide, printed Flanger p. 50](https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=50) · [FM9 Downloads and firmware](https://www.fractalaudio.com/fm9-downloads/).
+
+## Fractal FM9-family Chromatic Pitch Balance (2026-12-14)
+
+The project-authored Balance control is added to the existing Fractal-inspired Chromatic Pitch at Pitch ID 112. It defaults to centered 0%, accepts −100…+100%, and linearly attenuates only the opposite stereo channel after the wet/dry sum; mono is unchanged. The guide documents the role and wet/dry coverage, not these numeric bounds, curve, or default. Parameter updates cache the gains. Centered output skips balance multiplies; active stereo Balance uses two multiplies per frame. The control adds no delay storage, fixed latency, or `process()` allocation. The project shifter's Balanced profile still reports 5.333 ms wet latency at 48 kHz; the immediate dry path is unchanged. Browser payload index 51 carries Balance and remains backwards-compatible with prior shorter vectors.
+
+HeadlessChrome 151 at 48 kHz used the existing local prerecorded Guitar-TECHS stereo DI and the normal Play/capture path. Each of two runs collected sixteen captures verifying the parameter route and stereo endpoint behavior. Current active WASM effect memory is 2,759,768 B and does not change as Balance moves. The two runs' short captured callback samples reported center/left-favor/right-favor mean use of 31.89/31.25/33.64% and 32.58/31.61/31.79%, respectively; peak use was 75% in each profile for both runs. The variation is a browser-host observation, not a sustained device measurement.
+
+The native paired benchmark uses the full four-voice Balanced Chromatic Pitch mode, 48 kHz stereo, 128-frame blocks, a 2.666667 ms budget, 2,000 warm-up blocks, and 20,000 measured blocks. It reports processor CPU time as a share of one callback budget and measures wall deadline misses separately:
+
+| Ryzen 9 5950X Release run | Center p50 / p95 | Full-right p50 / p95 | Paired p50 / p95 delta | Deadline misses, center / right | Native memory, center / right |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1 | 24.49 / 28.35% | 24.45 / 28.35% | −0.04 / +1.09 points | 0 / 0 of 20,000 | 2,777,760 / 2,777,760 B |
+| 2 | 30.79 / 42.79% | 30.79 / 42.56% | −0.04 / +3.98 points | 5 / 9 of 20,000 | 2,777,760 / 2,777,760 B |
+| 3 | 31.61 / 43.12% | 31.54 / 43.09% | 0.00 / +4.76 points | 1 / 1 of 20,000 | 2,777,760 / 2,777,760 B |
+| 4 | 22.84 / 25.69% | 22.80 / 25.54% | −0.04 / +1.01 points | 0 / 0 of 20,000 | 2,777,760 / 2,777,760 B |
+
+The run-to-run spread and deadline misses in some matched settings occur under the same workload; these data do not show a stable incremental Balance cost or qualify four-voice real-time safety on this host. The same `make -s bench-fractal-chromatic-pitch-balance` target can reproduce the pair. No Fractal DSP percentage, hardware parity, or device guarantee is inferred. `make -s test-fractal-chromatic-pitch`, `make -s web-test-fractal-chromatic-pitch`, `make -s test-windows-fractal-chromatic-pitch-balance`, and `make -s windows-cross-build` pass. The broader Windows host suite also recorded one unrelated Poly Sustain deadline assertion miss (2/20,000) under load; the focused Balance suite passes. Physical listening/playback and sustained Android/Linux/Windows target-device timing remain manual.
+
+Sources: [November 2026 Blocks Guide, common Balance definition](https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=5) · [Pitch Mix page](https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=87) · [FM9 Downloads and firmware](https://www.fractalaudio.com/fm9-downloads/).
