@@ -7,6 +7,19 @@ record-euclidean-checkpoint:
 record-prime-drum-machine-checkpoint:
 	$(PYTHON) scripts/record_euclidean_checkpoint.py prime-drum-machine
 
+.PHONY: plan-prime-drum-mute-checkpoint apply-prime-drum-mute-checkpoint verify-prime-drum-mute-checkpoint test-prime-drum-mute-checkpoint
+plan-prime-drum-mute-checkpoint:
+	$(PYTHON) scripts/record_prime_drum_mute_checkpoint.py plan
+
+apply-prime-drum-mute-checkpoint:
+	$(PYTHON) scripts/record_prime_drum_mute_checkpoint.py apply
+
+verify-prime-drum-mute-checkpoint:
+	$(PYTHON) scripts/record_prime_drum_mute_checkpoint.py verify
+
+test-prime-drum-mute-checkpoint:
+	$(PYTHON) scripts/record_prime_drum_mute_checkpoint.py test
+
 .PHONY: plan-prime-rig-width-checkpoint apply-prime-rig-width-checkpoint verify-prime-rig-width-checkpoint
 plan-prime-rig-width-checkpoint:
 	$(PYTHON) scripts/record_prime_rig_width_checkpoint.py plan

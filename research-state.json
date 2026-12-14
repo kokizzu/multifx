@@ -4,68 +4,63 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "9a1540d5f8267791bc76d9a69d5f06542e4ebdfe",
+  "previous_checkpoint_commit": "22875e8f80c272c42d1159ecb84a3ae70c54888c",
   "latest_audit": {
-    "name": "Fractal FM9-family Filter LFO waveform families — Stereo Filter ID 96",
+    "name": "HeadRush Prime Drum Machine hold-to-mute — project-authored control",
     "date": "2026-12-15",
-    "device": "Fractal FM9 family; the November 2026 Blocks Guide names FM9, but the current Downloads page describes the linked guide as Axe-Fx III/FM3 material and lists firmware v12.0 for FM9 Original/Turbo without separately naming Mark II Turbo. Exact Mark II Turbo applicability and installed firmware remain unknown.",
-    "feature": "Project-authored Log, Exponential, Trapezoid, and Astable Filter LFO shapes at existing Stereo Filter picker ID 96; no picker or active-model-count change.",
-    "category": "Filters & wah",
-    "picker_index": 96,
-    "display_number": 97,
-    "documented_controls": "The November 2026 Blocks Guide, printed p. 45 / PDF p. 46, describes Filter LFO Type, Rate, Duty, Tempo, Quantize, Frequency, and Mod Freq and says the LFO applies to standard Filter types, All-Pass, and Ladder Filter. Its shared waveform chart, printed p. 111 / PDF p. 112, lists Log, Exponential, Trapezoid, and Astable. Astable has its own Beta instead of Duty; the guide gives qualitative shape descriptions but no numeric Beta bounds/default or equations.",
-    "project_controls": "The existing Stereo Filter ID 96 exposes project-authored Log, descending Exponential, Trapezoid, and Astable shapes. Astable Beta is 0–1, default 0; the project LFO remains Off by default and Sine remains the default shape. Beta 0 is triangle-like; Beta 1 uses quarter-cycle holds around a smooth rise. No picker row is added. Project curves, bounds, and defaults are not reverse-engineered Fractal behavior.",
-    "implementation_commits": [
-      "f3271f42f9909a02571353f480770514bd032daa",
-      "5a51411d8f43542eac0565104c4f1785adf3cc2e",
-      "039d2f72ed6dd5557582c734791c0ab21d87c9e5",
-      "f14fb5c847015b4f862135b369426cb5cd5cdce1"
-    ],
-    "implementation_commit": "f14fb5c847015b4f862135b369426cb5cd5cdce1",
+    "device": "HeadRush Prime; accessible User Guide v5.0.0 and current support article checked 2026-12-15; installed firmware unknown.",
+    "feature": "Project-authored momentary generated-voice mute on existing Drum Machine picker ID 127 / display 128 in Loop & performance; no picker row or active-model-count change.",
+    "category": "Loop & performance",
+    "picker_index": 127,
+    "display_number": 128,
+    "documented_controls": "Prime User Guide v5.0.0 §4.11.2 (printed p. 45) says to hold MUTE to temporarily mute Drum Machine output; Stop is separate. The current HeadRush support article maps MIDI CC #46 to Drum Machine - Mute. The official Downloads page lists a v5.2 guide, but its relevant body was not text-verifiable here; v5.2 release notes do not establish the exact mute release edge or interactions with Count-In, Fill, or Next Pattern. Installed Prime firmware is unknown.",
+    "project_controls": "A project-authored hold control suppresses generated drum voices while preserving guitar input and pattern progression. Browser pointer/key, pointer cancellation/lost capture, focus-loss, and assistive-click release paths are tested. Windows WASAPI live host uses hold M; Space continues to trigger Accent. The effect is disabled by default; no new picker row, effect buffer, or generator algorithm is added. No HeadRush settings, DSP, or sound parity is claimed.",
+    "implementation_commit": "22875e8f80c272c42d1159ecb84a3ae70c54888c",
+    "status": "Implementation/docs commit 22875e8f80c272c42d1159ecb84a3ae70c54888c is published and verified on upstream main. Automated checks pass; physical listening, device playback, and exact v5.2 behavior remain open.",
     "verification": {
-      "native": "make -s test-stereo-filter passes 1/1 focused CTest with finite/bounded deterministic shape checks, Astable Beta endpoint behavior, stable memory, and zero process allocations; the public-header rebuild compiled 305 native targets.",
-      "browser_wasm": "make -s web-test-stereo-filter passes HeadlessChrome 151 local Guitar-TECHS stereo DI Play/capture at 48 kHz / 48,000 frames with the 39-value WASM path. Log, Exponential, Trapezoid, Astable Beta 0, and Beta 0-vs-1 capture RMS differences from their comparisons are 2.4093, 3.2228, 3.5109, 2.6320, and 3.2787.",
-      "windows": "make -s test-windows-stereo-filter-random-lfo passes 1/1 CTest. Log/Exponential/Trapezoid/Astable shared-core RMS error is zero; stable state is 39,272 B with zero callback allocations. Physical Windows playback remains manual.",
-      "mingw": "make -s windows-cross-build completes all 125 MinGW targets, including the live host and focused test; this is compile coverage, not physical Windows playback.",
-      "resources": "One preliminary AMD Ryzen 9 5950X Release run at 48 kHz stereo/128 frames (2.6667 ms budget), 3,000 warm-ups, and 20,000 measured callbacks/profile. Whole-effect callback-time budget shares: p50 0.1763–0.1815%, p95 0.2711–0.4208%, p99 0.3128–0.4755%, p99.9 0.5306–1.1884%, max 2.2670–6.4104%. Profiles: Sine 0.1785/0.4208/0.4755/1.1884/5.0495%; Log 0.1815/0.2850/0.3199/0.5790/4.5571%; Exponential 0.1763/0.2903/0.3184/0.5625/5.1305%; Trapezoid 0.1767/0.2955/0.3221/0.6038/6.4104%; Astable Beta 0 0.1770/0.2711/0.3128/0.5306/2.2670%; Beta 1 0.1785/0.3131/0.3252/0.5989/5.7212% (p50/p95/p99/p99.9/max). Host load was 22.01/18.03/14.32; six timed loops total 0.6570 s, excluding warm-up/sorting/build/startup. All profiles had 0/20,000 callback-budget misses, zero allocations, and 39,272 B fixed state (+8 B versus the prior 39,264 B state). High load and overlapping tails do not establish incremental cost; these are desktop whole-effect shares, not Fractal DSP-meter values or target-device guarantees.",
-      "documentation": "make -s test-docs passes 326 source requirements / 353 tracked rows. Source-qualified brand, flagship comparison, Effects Matrix, latency report, and checklist updates are in f14fb5c8; git diff --check passes."
+      "native": "make -s test-prime-drum-machine passes the focused CTest. Held mute preserves nonzero stereo guitar input exactly, then generated drum energy returns after release; non-finite input recovery remains covered.",
+      "browser_wasm": "make -s web-test-prime-drum-machine passes HeadlessChrome 151 at 48 kHz with local prerecorded stereo Guitar-TECHS DI. Muted-vs-dry RMS is 0; resumed-vs-dry RMS is 0.0242131491 after a 0.213333 s hold. Browser regressions verify pointer cancellation, Space key release, focus-loss release, assistive-click release, categorized picker ID 127, disabled default, memory, and zero fixed latency.",
+      "windows": "make -s test-windows-prime-drum-machine passes the WASAPI processor regression: 1,050 muted callbacks preserve stereo guitar input, drum pattern resumes after unmute, and callback allocations remain zero. The Windows live host exposes hold M; Space remains Accent.",
+      "mingw": "make -s windows-cross-build passes and compiles the Windows live host and WASAPI test with the mute route. Physical Windows endpoint playback remains manual.",
+      "resources": "Ryzen 9 5950X Release, 48 kHz stereo/128 frames, 2.666667 ms callback budget, 10,000 calls/profile: Drum Machine native state 49,576 B; browser active state 49,560 B and disabled state 0 B; zero processing allocations and zero deadline misses in every profile. Default whole-generator p50/p95/p99/p99.9/max is 0.195/0.198/0.260/0.479/1.928% of budget. This is not a matched muted/unmuted test and does not isolate the mute branch or Windows atomic overhead; no incremental CPU percentage is claimed.",
+      "full_suite": "make -s test passes 199/199 CTests, 13 fixture-safety tests, 6 effect-descriptor checks, docs validation, and browser startup. make -s test-docs verifies 326 source requirements / 353 tracked rows; make -s research-verify, jq empty research-state.json, and git diff --check pass.",
+      "picker": "make -s inspect-effect-picker reports 162 categorized rows; existing Drum Machine ID 127 remains in Loop & performance and inventory is unchanged."
     },
     "remaining": [
-      "Repeat the six-profile benchmark during a controlled low-load window; the available run was under high host load and does not establish incremental shape cost.",
-      "Human listening and physical FM9 comparison remain manual.",
-      "Exact FM9 Mark II Turbo applicability and installed firmware remain unknown.",
-      "Physical Windows playback and sustained Android/Linux/Windows target-device timing remain manual."
+      "Human listening and comparison with a physical Prime.",
+      "Physical Windows endpoint playback and sustained Android/Linux/Windows device timing.",
+      "Exact Prime v5.2 mute release timing and Count-In/Fill/Next Pattern interactions; installed firmware is unknown.",
+      "The mute-specific incremental CPU cost is not isolated by the whole-generator benchmark."
     ],
     "official_sources": [
       {
-        "title": "Fractal Audio Systems Blocks Guide, Filter LFO",
-        "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=46",
-        "revision": "November 2026; printed p. 45 / PDF p. 46; checked 2026-12-15."
+        "title": "HeadRush Prime User Guide v5.0.0, §4.11.2",
+        "url": "https://cdn.inmusicbrands.com/Software/SGEE/5/HeadRush%20Prime%20-%20User%20Guide%20-%20v5.0.0.pdf",
+        "revision": "Printed p. 45; checked 2026-12-15. Hold MUTE to temporarily mute Drum Machine output; Stop is separate."
       },
       {
-        "title": "Fractal Audio Systems Blocks Guide, shared LFO waveform chart",
-        "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=112",
-        "revision": "November 2026; printed p. 111 / PDF p. 112; checked 2026-12-15."
+        "title": "HeadRush Drum Machine setup and troubleshooting",
+        "url": "https://support.headrushfx.com/en/support/solutions/articles/69000875010-headrush-fx-drum-machine-setup-and-troubleshooting",
+        "revision": "Current official support article checked 2026-12-15; maps MIDI CC #46 to Drum Machine - Mute."
       },
       {
-        "title": "FM9 Downloads and firmware compatibility",
-        "url": "https://www.fractalaudio.com/fm9-downloads/",
-        "revision": "Checked 2026-12-15; linked guide described as Axe-Fx III/FM3; v12.0 lists FM9 Original/Turbo without separately naming Mark II Turbo; installed firmware unknown."
+        "title": "HeadRush Downloads",
+        "url": "https://www.headrushfx.com/downloads.html",
+        "revision": "Checked 2026-12-15; lists v5.2 guide/firmware materials. The relevant v5.2 guide body was not text-verifiable in this audit."
       }
     ],
     "source_urls": [
-      "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=46",
-      "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=112",
-      "https://www.fractalaudio.com/fm9-downloads/"
+      "https://cdn.inmusicbrands.com/Software/SGEE/5/HeadRush%20Prime%20-%20User%20Guide%20-%20v5.0.0.pdf",
+      "https://support.headrushfx.com/en/support/solutions/articles/69000875010-headrush-fx-drum-machine-setup-and-troubleshooting",
+      "https://www.headrushfx.com/downloads.html"
     ],
-    "qualification": "Project-authored curves at existing Stereo Filter ID 96, not a new model or Fractal setting/equation/DSP/sound match. Preserve the source, high-load benchmark, and exact-model/firmware limits.",
-    "status": "Native, browser/WASM, focused Windows, 125-target MinGW, benchmark, and documentation work is published through f14fb5c847015b4f862135b369426cb5cd5cdce1 on upstream main. Research-state validation is recorded in this checkpoint; low-load benchmark repetition and physical/model/firmware checks remain open."
+    "qualification": "Project-authored momentary control on the existing Drum Machine ID 127; guitar input and pattern progression continue under mute. No picker or active-model-count change. Prime v5.2 mute timing/interactions, installed firmware, physical output behavior, hardware DSP, settings, and sound parity are not established."
   },
   "continuation_cursor": {
     "task": "Flagship effects implementation and capability audit",
-    "next_device": "HeadRush Prime",
-    "next_feature": "Audit and implement project-authored hold-to-mute for the existing HeadRush Prime-inspired Drum Machine at picker ID 127. Current support docs and the accessible Prime v5.0.0 guide support a hold action that temporarily silences Drum Machine output; release timing, Count-In, Fill, pattern-transition, and v5.2 guide-body behavior remain unverified. Preserve all independent queues and device/model cursors.",
-    "qualification": "EQF-17 implementation and documentation through f14fb5c847015b4f862135b369426cb5cd5cdce1 are published on upstream main. Continue with Prime Drum Machine Mute; the accessible v5.0.0 guide and current support article describe a hold action, while v5.2 guide-body behavior and release/interactions remain uncertain. Preserve the independent 19-item research queue and every other cursor."
+    "next_device": "Fender Tone Master Pro",
+    "next_feature": "Continue with the documented Fender gaps, prioritizing independent left/right timing and tap divisions for the existing Memory Delay; preserve linked timing as its default and do not copy Studio Delay bounds. Then continue source-backed Line 6 Stadium, Fractal, Melofty, and XRecer gaps one tested feature checkpoint at a time.",
+    "qualification": "Prime Drum Machine Mute implementation/docs 22875e8f80c272c42d1159ecb84a3ae70c54888c are published on upstream main. The v5.0 guide and current support article support hold-to-mute; exact release/interactions and v5.2 guide-body behavior remain unverified. Preserve the independent 19-item research queue and every other cursor."
   },
   "completed_checkpoints": [
     {
@@ -9483,62 +9478,122 @@
       ],
       "qualification": "Project-authored curves at existing Stereo Filter ID 96, not a new model or Fractal setting/equation/DSP/sound match. Preserve the source, high-load benchmark, and exact-model/firmware limits.",
       "status": "Native, browser/WASM, focused Windows, 125-target MinGW, benchmark, and documentation work is published through f14fb5c847015b4f862135b369426cb5cd5cdce1 on upstream main. Research-state validation is recorded in this checkpoint; low-load benchmark repetition and physical/model/firmware checks remain open."
+    },
+    {
+      "name": "HeadRush Prime Drum Machine hold-to-mute — project-authored control",
+      "date": "2026-12-15",
+      "device": "HeadRush Prime; accessible User Guide v5.0.0 and current support article checked 2026-12-15; installed firmware unknown.",
+      "feature": "Project-authored momentary generated-voice mute on existing Drum Machine picker ID 127 / display 128 in Loop & performance; no picker row or active-model-count change.",
+      "category": "Loop & performance",
+      "picker_index": 127,
+      "display_number": 128,
+      "documented_controls": "Prime User Guide v5.0.0 §4.11.2 (printed p. 45) says to hold MUTE to temporarily mute Drum Machine output; Stop is separate. The current HeadRush support article maps MIDI CC #46 to Drum Machine - Mute. The official Downloads page lists a v5.2 guide, but its relevant body was not text-verifiable here; v5.2 release notes do not establish the exact mute release edge or interactions with Count-In, Fill, or Next Pattern. Installed Prime firmware is unknown.",
+      "project_controls": "A project-authored hold control suppresses generated drum voices while preserving guitar input and pattern progression. Browser pointer/key, pointer cancellation/lost capture, focus-loss, and assistive-click release paths are tested. Windows WASAPI live host uses hold M; Space continues to trigger Accent. The effect is disabled by default; no new picker row, effect buffer, or generator algorithm is added. No HeadRush settings, DSP, or sound parity is claimed.",
+      "implementation_commit": "22875e8f80c272c42d1159ecb84a3ae70c54888c",
+      "status": "Implementation/docs commit 22875e8f80c272c42d1159ecb84a3ae70c54888c is published and verified on upstream main. Automated checks pass; physical listening, device playback, and exact v5.2 behavior remain open.",
+      "verification": {
+        "native": "make -s test-prime-drum-machine passes the focused CTest. Held mute preserves nonzero stereo guitar input exactly, then generated drum energy returns after release; non-finite input recovery remains covered.",
+        "browser_wasm": "make -s web-test-prime-drum-machine passes HeadlessChrome 151 at 48 kHz with local prerecorded stereo Guitar-TECHS DI. Muted-vs-dry RMS is 0; resumed-vs-dry RMS is 0.0242131491 after a 0.213333 s hold. Browser regressions verify pointer cancellation, Space key release, focus-loss release, assistive-click release, categorized picker ID 127, disabled default, memory, and zero fixed latency.",
+        "windows": "make -s test-windows-prime-drum-machine passes the WASAPI processor regression: 1,050 muted callbacks preserve stereo guitar input, drum pattern resumes after unmute, and callback allocations remain zero. The Windows live host exposes hold M; Space remains Accent.",
+        "mingw": "make -s windows-cross-build passes and compiles the Windows live host and WASAPI test with the mute route. Physical Windows endpoint playback remains manual.",
+        "resources": "Ryzen 9 5950X Release, 48 kHz stereo/128 frames, 2.666667 ms callback budget, 10,000 calls/profile: Drum Machine native state 49,576 B; browser active state 49,560 B and disabled state 0 B; zero processing allocations and zero deadline misses in every profile. Default whole-generator p50/p95/p99/p99.9/max is 0.195/0.198/0.260/0.479/1.928% of budget. This is not a matched muted/unmuted test and does not isolate the mute branch or Windows atomic overhead; no incremental CPU percentage is claimed.",
+        "full_suite": "make -s test passes 199/199 CTests, 13 fixture-safety tests, 6 effect-descriptor checks, docs validation, and browser startup. make -s test-docs verifies 326 source requirements / 353 tracked rows; make -s research-verify, jq empty research-state.json, and git diff --check pass.",
+        "picker": "make -s inspect-effect-picker reports 162 categorized rows; existing Drum Machine ID 127 remains in Loop & performance and inventory is unchanged."
+      },
+      "remaining": [
+        "Human listening and comparison with a physical Prime.",
+        "Physical Windows endpoint playback and sustained Android/Linux/Windows device timing.",
+        "Exact Prime v5.2 mute release timing and Count-In/Fill/Next Pattern interactions; installed firmware is unknown.",
+        "The mute-specific incremental CPU cost is not isolated by the whole-generator benchmark."
+      ],
+      "official_sources": [
+        {
+          "title": "HeadRush Prime User Guide v5.0.0, §4.11.2",
+          "url": "https://cdn.inmusicbrands.com/Software/SGEE/5/HeadRush%20Prime%20-%20User%20Guide%20-%20v5.0.0.pdf",
+          "revision": "Printed p. 45; checked 2026-12-15. Hold MUTE to temporarily mute Drum Machine output; Stop is separate."
+        },
+        {
+          "title": "HeadRush Drum Machine setup and troubleshooting",
+          "url": "https://support.headrushfx.com/en/support/solutions/articles/69000875010-headrush-fx-drum-machine-setup-and-troubleshooting",
+          "revision": "Current official support article checked 2026-12-15; maps MIDI CC #46 to Drum Machine - Mute."
+        },
+        {
+          "title": "HeadRush Downloads",
+          "url": "https://www.headrushfx.com/downloads.html",
+          "revision": "Checked 2026-12-15; lists v5.2 guide/firmware materials. The relevant v5.2 guide body was not text-verifiable in this audit."
+        }
+      ],
+      "source_urls": [
+        "https://cdn.inmusicbrands.com/Software/SGEE/5/HeadRush%20Prime%20-%20User%20Guide%20-%20v5.0.0.pdf",
+        "https://support.headrushfx.com/en/support/solutions/articles/69000875010-headrush-fx-drum-machine-setup-and-troubleshooting",
+        "https://www.headrushfx.com/downloads.html"
+      ],
+      "qualification": "Project-authored momentary control on the existing Drum Machine ID 127; guitar input and pattern progression continue under mute. No picker or active-model-count change. Prime v5.2 mute timing/interactions, installed firmware, physical output behavior, hardware DSP, settings, and sound parity are not established."
     }
   ],
   "previous_checkpoint": {
-    "name": "Fender Tone Master Pro Large Hall Dispersion — project-authored Hall Reverb mapping",
-    "date": "2026-12-15",
-    "device": "Fender Tone Master Pro; current Model Guide H applicability and installed device firmware remain unknown.",
-    "feature": "Project-authored wet low-frequency tail dispersion on existing Hall Reverb ID 29 / display 30; no new picker row or active-model count change.",
-    "category": "Reverb",
-    "picker_index": 29,
-    "display_number": 30,
-    "documented_controls": "The exact-model Tone Master Pro Model Guide v1.1.100 / Rev. A, printed p. 53 / PDF p. 55, lists the Large Hall DISPERSION SWITCH and says it adjusts the amount of delay applied to low frequencies in the reverb trail. It publishes no amount/range, default, resolution, split/filter law, topology, placement, DSP use, or latency. Fender firmware history checked 2026-12-15 lists v1.8.87 dated 2026-11-23; its current notes do not mention this control. That does not establish unchanged behavior or installed firmware. The current official Guide H PDF could not be inspected, so current guide applicability remains unknown.",
-    "project_controls": "Project-authored, default-Off wet-tail control: one-pole 250 Hz split, fixed 4 ms delay on the low component, immediate high remainder, and a 20 ms blend ramp. The direct dry signal remains immediate; only the wet low component is delayed. The ring is fixed and allocated at construction in both switch states; processing allocates nothing, and the settled Off path skips the added per-sample work. At 48 kHz stereo, complete state is 269,196 B native / 268,860 B active WASM, an increase of 1,632 / 1,600 B from the previous Hall EQ state. These are project choices, not Fender settings, DSP, topology, or parity.",
-    "status": "Implementation/docs commit 9a1540d5f8267791bc76d9a69d5f06542e4ebdfe is published and verified on origin/main. Automated native, browser/WASM, portable Windows, MinGW, performance, and documentation checks pass; manual listening/device checks remain open.",
-    "verification": {
-      "native": "make -s test-hall-reverb passes exact default-Off output identity, enabled wet response, dry-path identity, stereo block-partition invariance, fixed preallocated memory, finite output, and zero process allocations.",
-      "browser_wasm": "make -s web-test-hall-reverb-dispersion passes HeadlessChrome 151 UI/WASM serialization and local Guitar-TECHS stereo-DI Play/capture. Off is the default; On changes captured output with RMS difference 0.0068118886 over 34,816 samples. Active Hall state is 268,860 B.",
-      "windows": "make -s test-windows-hall-reverb-dispersion passes portable WASAPI flag parsing/validation, local prerecorded guitar processing, fixed state, unchanged dry route, finite output, and zero callback allocations. make -s windows-cross-build compiles the MinGW Windows host and tests; physical Windows endpoint playback remains untested.",
-      "performance": "Five serial AMD Ryzen 9 5950X Linux Release runs use 48 kHz stereo, 128-frame callbacks (2.666667 ms deadline), 2,000 warm-up and 20,000 measured calls/profile. Median whole-Hall p50/p95 shares are 0.413%/0.419% Off and 0.499%/0.504% On. Run p95 ranges are 0.417–1.096% Off and 0.502–1.112% On. Their median p95 difference is 2.26 us / 0.085 percentage points, but the ranges overlap under observed CPU contention, so no stable incremental CPU cost is claimed. All ten profiles have finite output, 0/20,000 deadline misses, and zero allocations. These are desktop processor-call shares, not Fender DSP or target-device guarantees.",
-      "documentation": "brand/FENDER.md, FLAGSHIP_EFFECT_COMPARISON.md, EFFECTS_MATRIX.md, README.md, LATENCY_AND_QUALITY.md, and IMPLEMENTATION_CHECKLIST.md record the exact source revision, project mapping, measurements, limitations, and remaining manual checks."
-    },
-    "remaining": [
-      "Human listening and comparison with a physical Tone Master Pro.",
-      "Current Guide H revision/control applicability and installed firmware remain unknown.",
-      "Physical Windows endpoint playback and sustained Android/Linux/Windows target-device timing."
-    ],
-    "official_sources": [
-      {
-        "title": "Tone Master Pro Model Guide v1.1.100 / Rev. A",
-        "url": "https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf#page=55",
-        "revision": "Exact-model guide, printed p. 53 / PDF p. 55; checked 2026-12-15. Large Hall Dispersion Switch adjusts low-frequency delay in the reverb trail; no numeric or implementation details are given."
-      },
-      {
-        "title": "Fender Tone Master Pro Model Guide H",
-        "url": "https://www.fmicassets.com/Damroot/Original/10146/OM_2274900000_Tone-Master-Pro-Model-Guide-H_EN.pdf",
-        "revision": "Current official PDF URL checked 2026-12-15; its contents were not inspectable, so revision and current Large Hall applicability remain unknown."
-      },
-      {
-        "title": "Fender Tone Master Pro Firmware and Pro Control App Updates",
-        "url": "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates",
-        "revision": "Checked 2026-12-15. Lists v1.8.87 dated 2026-11-23; current notes do not mention Large Hall Dispersion. Installed firmware is unknown."
-      }
-    ],
-    "source_urls": [
-      "https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf#page=55",
-      "https://www.fmicassets.com/Damroot/Original/10146/OM_2274900000_Tone-Master-Pro-Model-Guide-H_EN.pdf",
-      "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates"
-    ],
-    "qualification": "This is a project-authored role mapping on existing Hall Reverb ID 29 / display 30. Fender publishes only the low-frequency tail-delay role, not the project split, delay, ramp, setting, topology, DSP, latency, or sound. Current Guide H applicability and installed firmware remain unknown; active picker membership is unchanged."
-  },
-  "current_checkpoint": {
     "name": "Fractal FM9-family Filter LFO waveform families — Stereo Filter ID 96",
     "date": "2026-12-15",
+    "device": "Fractal FM9 family; the November 2026 Blocks Guide names FM9, but the current Downloads page describes the linked guide as Axe-Fx III/FM3 material and lists firmware v12.0 for FM9 Original/Turbo without separately naming Mark II Turbo. Exact Mark II Turbo applicability and installed firmware remain unknown.",
+    "feature": "Project-authored Log, Exponential, Trapezoid, and Astable Filter LFO shapes at existing Stereo Filter picker ID 96; no picker or active-model-count change.",
     "category": "Filters & wah",
     "picker_index": 96,
     "display_number": 97,
+    "documented_controls": "The November 2026 Blocks Guide, printed p. 45 / PDF p. 46, describes Filter LFO Type, Rate, Duty, Tempo, Quantize, Frequency, and Mod Freq and says the LFO applies to standard Filter types, All-Pass, and Ladder Filter. Its shared waveform chart, printed p. 111 / PDF p. 112, lists Log, Exponential, Trapezoid, and Astable. Astable has its own Beta instead of Duty; the guide gives qualitative shape descriptions but no numeric Beta bounds/default or equations.",
+    "project_controls": "The existing Stereo Filter ID 96 exposes project-authored Log, descending Exponential, Trapezoid, and Astable shapes. Astable Beta is 0–1, default 0; the project LFO remains Off by default and Sine remains the default shape. Beta 0 is triangle-like; Beta 1 uses quarter-cycle holds around a smooth rise. No picker row is added. Project curves, bounds, and defaults are not reverse-engineered Fractal behavior.",
+    "implementation_commits": [
+      "f3271f42f9909a02571353f480770514bd032daa",
+      "5a51411d8f43542eac0565104c4f1785adf3cc2e",
+      "039d2f72ed6dd5557582c734791c0ab21d87c9e5",
+      "f14fb5c847015b4f862135b369426cb5cd5cdce1"
+    ],
+    "implementation_commit": "f14fb5c847015b4f862135b369426cb5cd5cdce1",
+    "verification": {
+      "native": "make -s test-stereo-filter passes 1/1 focused CTest with finite/bounded deterministic shape checks, Astable Beta endpoint behavior, stable memory, and zero process allocations; the public-header rebuild compiled 305 native targets.",
+      "browser_wasm": "make -s web-test-stereo-filter passes HeadlessChrome 151 local Guitar-TECHS stereo DI Play/capture at 48 kHz / 48,000 frames with the 39-value WASM path. Log, Exponential, Trapezoid, Astable Beta 0, and Beta 0-vs-1 capture RMS differences from their comparisons are 2.4093, 3.2228, 3.5109, 2.6320, and 3.2787.",
+      "windows": "make -s test-windows-stereo-filter-random-lfo passes 1/1 CTest. Log/Exponential/Trapezoid/Astable shared-core RMS error is zero; stable state is 39,272 B with zero callback allocations. Physical Windows playback remains manual.",
+      "mingw": "make -s windows-cross-build completes all 125 MinGW targets, including the live host and focused test; this is compile coverage, not physical Windows playback.",
+      "resources": "One preliminary AMD Ryzen 9 5950X Release run at 48 kHz stereo/128 frames (2.6667 ms budget), 3,000 warm-ups, and 20,000 measured callbacks/profile. Whole-effect callback-time budget shares: p50 0.1763–0.1815%, p95 0.2711–0.4208%, p99 0.3128–0.4755%, p99.9 0.5306–1.1884%, max 2.2670–6.4104%. Profiles: Sine 0.1785/0.4208/0.4755/1.1884/5.0495%; Log 0.1815/0.2850/0.3199/0.5790/4.5571%; Exponential 0.1763/0.2903/0.3184/0.5625/5.1305%; Trapezoid 0.1767/0.2955/0.3221/0.6038/6.4104%; Astable Beta 0 0.1770/0.2711/0.3128/0.5306/2.2670%; Beta 1 0.1785/0.3131/0.3252/0.5989/5.7212% (p50/p95/p99/p99.9/max). Host load was 22.01/18.03/14.32; six timed loops total 0.6570 s, excluding warm-up/sorting/build/startup. All profiles had 0/20,000 callback-budget misses, zero allocations, and 39,272 B fixed state (+8 B versus the prior 39,264 B state). High load and overlapping tails do not establish incremental cost; these are desktop whole-effect shares, not Fractal DSP-meter values or target-device guarantees.",
+      "documentation": "make -s test-docs passes 326 source requirements / 353 tracked rows. Source-qualified brand, flagship comparison, Effects Matrix, latency report, and checklist updates are in f14fb5c8; git diff --check passes."
+    },
+    "remaining": [
+      "Repeat the six-profile benchmark during a controlled low-load window; the available run was under high host load and does not establish incremental shape cost.",
+      "Human listening and physical FM9 comparison remain manual.",
+      "Exact FM9 Mark II Turbo applicability and installed firmware remain unknown.",
+      "Physical Windows playback and sustained Android/Linux/Windows target-device timing remain manual."
+    ],
+    "official_sources": [
+      {
+        "title": "Fractal Audio Systems Blocks Guide, Filter LFO",
+        "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=46",
+        "revision": "November 2026; printed p. 45 / PDF p. 46; checked 2026-12-15."
+      },
+      {
+        "title": "Fractal Audio Systems Blocks Guide, shared LFO waveform chart",
+        "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=112",
+        "revision": "November 2026; printed p. 111 / PDF p. 112; checked 2026-12-15."
+      },
+      {
+        "title": "FM9 Downloads and firmware compatibility",
+        "url": "https://www.fractalaudio.com/fm9-downloads/",
+        "revision": "Checked 2026-12-15; linked guide described as Axe-Fx III/FM3; v12.0 lists FM9 Original/Turbo without separately naming Mark II Turbo; installed firmware unknown."
+      }
+    ],
+    "source_urls": [
+      "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=46",
+      "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=112",
+      "https://www.fractalaudio.com/fm9-downloads/"
+    ],
+    "qualification": "Project-authored curves at existing Stereo Filter ID 96, not a new model or Fractal setting/equation/DSP/sound match. Preserve the source, high-load benchmark, and exact-model/firmware limits.",
     "status": "Native, browser/WASM, focused Windows, 125-target MinGW, benchmark, and documentation work is published through f14fb5c847015b4f862135b369426cb5cd5cdce1 on upstream main. Research-state validation is recorded in this checkpoint; low-load benchmark repetition and physical/model/firmware checks remain open."
+  },
+  "current_checkpoint": {
+    "name": "HeadRush Prime Drum Machine hold-to-mute — project-authored control",
+    "date": "2026-12-15",
+    "category": "Loop & performance",
+    "picker_index": 127,
+    "display_number": 128,
+    "status": "Implementation/docs commit 22875e8f80c272c42d1159ecb84a3ae70c54888c is published and verified on upstream main. Automated checks pass; physical listening, device playback, and exact v5.2 behavior remain open."
   },
   "next_research": [
     {
@@ -15151,6 +15206,57 @@
       ],
       "qualification": "Project-authored curves at existing Stereo Filter ID 96, not a new model or Fractal setting/equation/DSP/sound match. Preserve the source, high-load benchmark, and exact-model/firmware limits.",
       "status": "Native, browser/WASM, focused Windows, 125-target MinGW, benchmark, and documentation work is published through f14fb5c847015b4f862135b369426cb5cd5cdce1 on upstream main. Research-state validation is recorded in this checkpoint; low-load benchmark repetition and physical/model/firmware checks remain open."
+    },
+    {
+      "name": "HeadRush Prime Drum Machine hold-to-mute — project-authored control",
+      "date": "2026-12-15",
+      "device": "HeadRush Prime; accessible User Guide v5.0.0 and current support article checked 2026-12-15; installed firmware unknown.",
+      "feature": "Project-authored momentary generated-voice mute on existing Drum Machine picker ID 127 / display 128 in Loop & performance; no picker row or active-model-count change.",
+      "category": "Loop & performance",
+      "picker_index": 127,
+      "display_number": 128,
+      "documented_controls": "Prime User Guide v5.0.0 §4.11.2 (printed p. 45) says to hold MUTE to temporarily mute Drum Machine output; Stop is separate. The current HeadRush support article maps MIDI CC #46 to Drum Machine - Mute. The official Downloads page lists a v5.2 guide, but its relevant body was not text-verifiable here; v5.2 release notes do not establish the exact mute release edge or interactions with Count-In, Fill, or Next Pattern. Installed Prime firmware is unknown.",
+      "project_controls": "A project-authored hold control suppresses generated drum voices while preserving guitar input and pattern progression. Browser pointer/key, pointer cancellation/lost capture, focus-loss, and assistive-click release paths are tested. Windows WASAPI live host uses hold M; Space continues to trigger Accent. The effect is disabled by default; no new picker row, effect buffer, or generator algorithm is added. No HeadRush settings, DSP, or sound parity is claimed.",
+      "implementation_commit": "22875e8f80c272c42d1159ecb84a3ae70c54888c",
+      "status": "Implementation/docs commit 22875e8f80c272c42d1159ecb84a3ae70c54888c is published and verified on upstream main. Automated checks pass; physical listening, device playback, and exact v5.2 behavior remain open.",
+      "verification": {
+        "native": "make -s test-prime-drum-machine passes the focused CTest. Held mute preserves nonzero stereo guitar input exactly, then generated drum energy returns after release; non-finite input recovery remains covered.",
+        "browser_wasm": "make -s web-test-prime-drum-machine passes HeadlessChrome 151 at 48 kHz with local prerecorded stereo Guitar-TECHS DI. Muted-vs-dry RMS is 0; resumed-vs-dry RMS is 0.0242131491 after a 0.213333 s hold. Browser regressions verify pointer cancellation, Space key release, focus-loss release, assistive-click release, categorized picker ID 127, disabled default, memory, and zero fixed latency.",
+        "windows": "make -s test-windows-prime-drum-machine passes the WASAPI processor regression: 1,050 muted callbacks preserve stereo guitar input, drum pattern resumes after unmute, and callback allocations remain zero. The Windows live host exposes hold M; Space remains Accent.",
+        "mingw": "make -s windows-cross-build passes and compiles the Windows live host and WASAPI test with the mute route. Physical Windows endpoint playback remains manual.",
+        "resources": "Ryzen 9 5950X Release, 48 kHz stereo/128 frames, 2.666667 ms callback budget, 10,000 calls/profile: Drum Machine native state 49,576 B; browser active state 49,560 B and disabled state 0 B; zero processing allocations and zero deadline misses in every profile. Default whole-generator p50/p95/p99/p99.9/max is 0.195/0.198/0.260/0.479/1.928% of budget. This is not a matched muted/unmuted test and does not isolate the mute branch or Windows atomic overhead; no incremental CPU percentage is claimed.",
+        "full_suite": "make -s test passes 199/199 CTests, 13 fixture-safety tests, 6 effect-descriptor checks, docs validation, and browser startup. make -s test-docs verifies 326 source requirements / 353 tracked rows; make -s research-verify, jq empty research-state.json, and git diff --check pass.",
+        "picker": "make -s inspect-effect-picker reports 162 categorized rows; existing Drum Machine ID 127 remains in Loop & performance and inventory is unchanged."
+      },
+      "remaining": [
+        "Human listening and comparison with a physical Prime.",
+        "Physical Windows endpoint playback and sustained Android/Linux/Windows device timing.",
+        "Exact Prime v5.2 mute release timing and Count-In/Fill/Next Pattern interactions; installed firmware is unknown.",
+        "The mute-specific incremental CPU cost is not isolated by the whole-generator benchmark."
+      ],
+      "official_sources": [
+        {
+          "title": "HeadRush Prime User Guide v5.0.0, §4.11.2",
+          "url": "https://cdn.inmusicbrands.com/Software/SGEE/5/HeadRush%20Prime%20-%20User%20Guide%20-%20v5.0.0.pdf",
+          "revision": "Printed p. 45; checked 2026-12-15. Hold MUTE to temporarily mute Drum Machine output; Stop is separate."
+        },
+        {
+          "title": "HeadRush Drum Machine setup and troubleshooting",
+          "url": "https://support.headrushfx.com/en/support/solutions/articles/69000875010-headrush-fx-drum-machine-setup-and-troubleshooting",
+          "revision": "Current official support article checked 2026-12-15; maps MIDI CC #46 to Drum Machine - Mute."
+        },
+        {
+          "title": "HeadRush Downloads",
+          "url": "https://www.headrushfx.com/downloads.html",
+          "revision": "Checked 2026-12-15; lists v5.2 guide/firmware materials. The relevant v5.2 guide body was not text-verifiable in this audit."
+        }
+      ],
+      "source_urls": [
+        "https://cdn.inmusicbrands.com/Software/SGEE/5/HeadRush%20Prime%20-%20User%20Guide%20-%20v5.0.0.pdf",
+        "https://support.headrushfx.com/en/support/solutions/articles/69000875010-headrush-fx-drum-machine-setup-and-troubleshooting",
+        "https://www.headrushfx.com/downloads.html"
+      ],
+      "qualification": "Project-authored momentary control on the existing Drum Machine ID 127; guitar input and pattern progression continue under mute. No picker or active-model-count change. Prime v5.2 mute timing/interactions, installed firmware, physical output behavior, hardware DSP, settings, and sound parity are not established."
     }
   ],
   "constraints": [
