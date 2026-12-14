@@ -4,62 +4,62 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "35edf31620862222d943a471bb6732818e1fac7a",
+  "previous_checkpoint_commit": "12b301a34793a6175d3ca23f8214796f5ca9cf88",
   "latest_audit": {
-    "name": "Fractal FM9-family Random Filter LFO — Stereo Filter ID 96",
+    "name": "XR1 and HeadRush Treble Booster — project-authored Drive & fuzz ID 161",
     "date": "2026-12-15",
-    "device": "Fractal FM9-family Blocks Guide; exact FM9 Mark II Turbo applicability and installed firmware remain unknown.",
-    "feature": "Implement and validate the project-authored sample-and-hold Random LFO role on the existing Stereo Filter ID 96, including Windows live-host controls; preserve categorized picker membership.",
-    "category": "Filters & wah",
-    "picker_index": 96,
-    "display_number": 97,
-    "documented_controls": "The November 2026 Blocks Guide, printed p. 45 / PDF p. 46, says Filter LFO Type selects a waveform and Quantize creates stepped sample-and-hold-like motion. The shared waveform reference, printed p. 111 / PDF p. 112, lists Random and says phase has no effect on Random. Random distribution/cadence in a Filter, quantizer bounds/default/mapping, DSP, and latency are not published. FM9 Downloads describes the linked guide as Axe-Fx III/FM3 material and lists v12.0 for Original/Turbo without naming Mark II Turbo separately; exact applicability and installed firmware are unknown.",
-    "project_controls": "Existing Stereo Filter ID 96 uses deterministic project-authored per-cycle Random cutoff modulation; LFO is disabled and Sine is the shape default. Quantize is Off by default and accepts 2–32 project-authored steps. Windows CLI exposes enable, shape, rate, Frequency, Mod Frequency, and quantize step controls. No picker row, buffer, fixed latency, processing allocation, or state increase is added; state remains 39,264 B at 48 kHz stereo. This is not Fractal distribution, mapping, settings, DSP, or sound parity.",
+    "device": "XRecer XR1 User Manual V1.1.0 and HeadRush Prime product page; hardware firmware and device applicability remain unknown.",
+    "feature": "Add a disabled-by-default project-authored Treble Booster to the categorized Drive & fuzz picker and compare C++ with Goose at the matched processor callback boundary.",
+    "category": "Drive & fuzz",
+    "picker_index": 161,
+    "display_number": 162,
+    "documented_controls": "The XR1 V1.1.0 Effects List (November 2026) lists Treble Booster under Advance Overdrive and references Dallas Rangemaster. The current HeadRush Prime product page lists Treble Booster and its Rangemaster inspiration. Neither publishes model controls, numeric settings, DSP cost, or latency; installed hardware firmware is unknown.",
+    "project_controls": "Project-authored one-pole high-pass, linear boost, output trim, dry/wet blend, and control smoothing. Defaults 500 Hz / +6 dB / 0 dB / 100% / 10 ms; project-only bounds 200–1,800 Hz / 0–18 dB / −24…+12 dB / 0–100% / 0–100 ms. Stable picker ID 161/display 162; disabled by default. No Rangemaster circuit or sound parity.",
     "verification": {
-      "native": "make -s test-stereo-filter passes 1/1 CTest; Random regression covers finite output, deterministic reset, per-cycle variation, quantized/smooth distinction, unchanged memory, and zero process allocations.",
-      "browser_wasm": "make -s web-test-stereo-filter passes HeadlessChrome 151 Play/capture with existing local Guitar-TECHS stereo DI at 48 kHz / 48,000 frames. Random-vs-Sine RMS difference 3.5890757445; Random 17-vs-32 RMS difference 3.1052853655; 17/32 reach the 38-value Worklet payload.",
-      "windows": "make -s test-windows-stereo-filter-random-lfo passes portable WASAPI options and callback: 39,264 B state, 0.07008593 RMS versus static, 0.000000000 shared-core RMS error, zero callback allocations. Physical Windows endpoint playback is not run on this Linux host.",
-      "mingw": "make -s windows-cross-build compiles all 10 changed MinGW targets, including Windows live host, parser, test executable, and benchmark.",
-      "resources": "Three sequential Ryzen 9 5950X Release runs, 48 kHz stereo/128 frames, 3,000 warm-up and 20,000 measured callbacks/profile/run. Median p95 callback shares: 0.3866% static, 0.4406% Sine LFO, 0.4271% Random Off, 0.4346% Random/8, 0.4320% Random/32. Across-run p95 ranges overlap; host load was high (~26–30), so incremental cost is unresolved. All modes have 0/20,000 deadline misses, 39,264 B state, no new fixed latency/buffer, and zero processing allocations.",
-      "documentation": "Focused checkpoint script verifies the canonical Fractal record, flagship comparison, Effects Matrix, latency report, Goal, implementation checklist, and research record. make -s test-docs, make -s research-verify, jq empty research-state.json, and git diff --check pass after the ledger update."
+      "native": "make -s test-treble-booster passes response, bounds, reset, mono/stereo, invalid-audio recovery, and zero-process-allocation checks. Native state 104 B; fixed latency 0 frames.",
+      "browser_wasm": "make -s web-test-treble-booster passes HeadlessChrome 151 local Guitar-TECHS DI Play/capture at 48 kHz stereo/48,000 frames. Active WASM state 96 B; cutoff and boost controls change finite output; fixed latency 0 frames.",
+      "windows": "make -s test-windows-treble-booster passes portable WASAPI option/callback tests on local guitar DI; callback state is stable with zero observed callback allocations. Physical Windows endpoint playback remains untested.",
+      "mingw": "make -s windows-cross-build compiles 125/125 MinGW targets, including the C++ effect, Windows live host, and test executable. This does not run physical Windows audio.",
+      "language_performance": "make -s bench-treble-booster-language passes parity with zero maximum-sample error at a 2e-6 tolerance and matching checksums. Five alternating 20,000-callback runs/profile on AMD Ryzen 9 5950X Release, 48 kHz stereo/128 frames, 2.666667 ms budget: default C++/Goose median p95 870/1,120 ns (0.032625%/0.042000%), maximum-project-gain 870/1,180 ns (0.032625%/0.044250%). Across 100,000 measured callbacks/backend/profile: zero allocations and zero deadline misses. State 104 B C++ / 96 B Goose. Full percentile table and limitations are in LATENCY_AND_QUALITY.md.",
+      "documentation": "Focused checkpoint script verifies README, GOAL, canonical XR1 record, flagship comparison, Effects Matrix, implementation checklist, and latency report. make -s test-docs, make -s inspect-effect-picker, effect descriptor manifest verification, make -s research-verify, and git diff --check pass after ledger publication. No workflow files are touched."
     },
     "remaining": [
-      "Human listening and physical comparison remain manual.",
-      "Exact FM9 Mark II Turbo applicability and installed firmware remain unknown.",
+      "Human listening and physical comparison with XR1/HeadRush hardware remain manual.",
       "Physical Windows endpoint playback and sustained Android/Linux/Windows target-device timing remain manual.",
-      "The manufacturer does not publish the Filter Random distribution/cadence, numeric quantizer settings, DSP use, or latency; project values are not Fractal parity."
+      "Exact installed XR1/Prime firmware applicability and vendor controls, numeric settings, DSP cost, latency, circuit topology, and sound remain unknown.",
+      "The matched desktop measurements are isolated processor calls and do not predict total application CPU or device performance."
     ],
     "official_sources": [
       {
-        "title": "Fractal Audio Systems Blocks Guide, Filter LFO",
-        "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=46",
-        "revision": "November 2026; printed p. 45 / PDF p. 46; checked 2026-12-15."
+        "title": "XRecer XR1 Effects List",
+        "url": "https://wiki.xrecer.com/docs/effect-list/index.html",
+        "revision": "XR1 User Manual V1.1.0, November 2026; Treble Booster under Advance Overdrive, based on Dallas Rangemaster; checked 2026-12-15."
       },
       {
-        "title": "Fractal Audio Systems Blocks Guide, shared LFO waveform reference",
-        "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=112",
-        "revision": "November 2026; printed p. 111 / PDF p. 112; Random listed, LFO phase has no effect on Random; checked 2026-12-15."
+        "title": "XRecer XR1 User Manual revision page",
+        "url": "https://wiki.xrecer.com/docs/intro/index.html",
+        "revision": "V1.1.0, November 2026; hardware firmware remains unknown; checked 2026-12-15."
       },
       {
-        "title": "FM9 Downloads and firmware compatibility",
-        "url": "https://www.fractalaudio.com/fm9-downloads/",
-        "revision": "Checked 2026-12-15; linked guide is described as Axe-Fx III/FM3; v12.0 lists FM9 Original/Turbo without separately listing Mark II Turbo; installed firmware unknown."
+        "title": "HeadRush Prime product page",
+        "url": "https://www.headrushfx.com/products/prime/",
+        "revision": "Current product page checked 2026-12-15; lists Treble Booster in Overdrive and identifies Rangemaster inspiration; no control table."
       }
     ],
     "source_urls": [
-      "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=46",
-      "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=112",
-      "https://www.fractalaudio.com/fm9-downloads/"
+      "https://wiki.xrecer.com/docs/effect-list/index.html",
+      "https://wiki.xrecer.com/docs/intro/index.html",
+      "https://www.headrushfx.com/products/prime/"
     ],
-    "qualification": "This is project-authored behavior on existing Stereo Filter ID 96, not a new model or Fractal setting/DSP/sound match. Preserve manufacturer and firmware uncertainty; physical listening/device work remains open.",
-    "implementation_commit": "12b301a34793a6175d3ca23f8214796f5ca9cf88",
-    "status": "Implementation/docs commit 12b301a34793a6175d3ca23f8214796f5ca9cf88 is published and verified on origin/main; native, browser/WASM, Windows processor, MinGW, resource, docs, and research checks pass. Manual listening and device/model/firmware checks remain open."
+    "qualification": "A new project-authored processing effect, not a new supported commercial model membership. Source lists establish names/inspiration only. All controls/DSP are project-authored; no XRecer, HeadRush, or Rangemaster algorithm/settings/DSP/latency/sound parity is claimed.",
+    "implementation_commit": "6eac5efbd12b3d341ddb3d2844bc768216e49085",
+    "status": "Implementation/docs commit 6eac5efbd12b3d341ddb3d2844bc768216e49085 is published and verified on origin/main; native, browser/WASM, Windows processor, MinGW, matched C++/Goose, resource, and docs checks pass. Human listening and device/firmware checks remain open."
   },
   "continuation_cursor": {
     "task": "Flagship effects implementation and capability audit",
     "next_device": "Source-supported flagship effects queue",
-    "next_feature": "Continue with the next in-scope source-supported effect gap from the main goal/checklist; preserve the independent 19-item general research queue and all footswitch, expression, capability-audit, and model-specific cursors.",
-    "qualification": "Fractal FM9-family Random Filter LFO — Stereo Filter ID 96 implementation/docs commit 12b301a34793a6175d3ca23f8214796f5ca9cf88 is published and verified on origin/main. EQF-15 software work is complete; continue other in-scope flagship tasks and preserve all manual checks and independent research cursors."
+    "next_feature": "Fender Tone Master Pro Large Hall Reverb Dispersion Switch on existing Hall Reverb ID 29; use only source-described low-frequency reverb-tail delay and keep all numeric values project-authored. Preserve the independent 19-item research queue and all other cursors.",
+    "qualification": "XR1 and HeadRush Treble Booster — project-authored Drive & fuzz ID 161 implementation/docs commit 6eac5efbd12b3d341ddb3d2844bc768216e49085 is published and verified on origin/main. DRV-02 software work is complete; listening/device checks remain open. Continue with the next source-supported flagship gap and preserve all independent queues."
   },
   "completed_checkpoints": [
     {
@@ -9366,57 +9366,115 @@
       "qualification": "This is project-authored behavior on existing Stereo Filter ID 96, not a new model or Fractal setting/DSP/sound match. Preserve manufacturer and firmware uncertainty; physical listening/device work remains open.",
       "implementation_commit": "12b301a34793a6175d3ca23f8214796f5ca9cf88",
       "status": "Implementation/docs commit 12b301a34793a6175d3ca23f8214796f5ca9cf88 is published and verified on origin/main; native, browser/WASM, Windows processor, MinGW, resource, docs, and research checks pass. Manual listening and device/model/firmware checks remain open."
+    },
+    {
+      "name": "XR1 and HeadRush Treble Booster — project-authored Drive & fuzz ID 161",
+      "date": "2026-12-15",
+      "device": "XRecer XR1 User Manual V1.1.0 and HeadRush Prime product page; hardware firmware and device applicability remain unknown.",
+      "feature": "Add a disabled-by-default project-authored Treble Booster to the categorized Drive & fuzz picker and compare C++ with Goose at the matched processor callback boundary.",
+      "category": "Drive & fuzz",
+      "picker_index": 161,
+      "display_number": 162,
+      "documented_controls": "The XR1 V1.1.0 Effects List (November 2026) lists Treble Booster under Advance Overdrive and references Dallas Rangemaster. The current HeadRush Prime product page lists Treble Booster and its Rangemaster inspiration. Neither publishes model controls, numeric settings, DSP cost, or latency; installed hardware firmware is unknown.",
+      "project_controls": "Project-authored one-pole high-pass, linear boost, output trim, dry/wet blend, and control smoothing. Defaults 500 Hz / +6 dB / 0 dB / 100% / 10 ms; project-only bounds 200–1,800 Hz / 0–18 dB / −24…+12 dB / 0–100% / 0–100 ms. Stable picker ID 161/display 162; disabled by default. No Rangemaster circuit or sound parity.",
+      "verification": {
+        "native": "make -s test-treble-booster passes response, bounds, reset, mono/stereo, invalid-audio recovery, and zero-process-allocation checks. Native state 104 B; fixed latency 0 frames.",
+        "browser_wasm": "make -s web-test-treble-booster passes HeadlessChrome 151 local Guitar-TECHS DI Play/capture at 48 kHz stereo/48,000 frames. Active WASM state 96 B; cutoff and boost controls change finite output; fixed latency 0 frames.",
+        "windows": "make -s test-windows-treble-booster passes portable WASAPI option/callback tests on local guitar DI; callback state is stable with zero observed callback allocations. Physical Windows endpoint playback remains untested.",
+        "mingw": "make -s windows-cross-build compiles 125/125 MinGW targets, including the C++ effect, Windows live host, and test executable. This does not run physical Windows audio.",
+        "language_performance": "make -s bench-treble-booster-language passes parity with zero maximum-sample error at a 2e-6 tolerance and matching checksums. Five alternating 20,000-callback runs/profile on AMD Ryzen 9 5950X Release, 48 kHz stereo/128 frames, 2.666667 ms budget: default C++/Goose median p95 870/1,120 ns (0.032625%/0.042000%), maximum-project-gain 870/1,180 ns (0.032625%/0.044250%). Across 100,000 measured callbacks/backend/profile: zero allocations and zero deadline misses. State 104 B C++ / 96 B Goose. Full percentile table and limitations are in LATENCY_AND_QUALITY.md.",
+        "documentation": "Focused checkpoint script verifies README, GOAL, canonical XR1 record, flagship comparison, Effects Matrix, implementation checklist, and latency report. make -s test-docs, make -s inspect-effect-picker, effect descriptor manifest verification, make -s research-verify, and git diff --check pass after ledger publication. No workflow files are touched."
+      },
+      "remaining": [
+        "Human listening and physical comparison with XR1/HeadRush hardware remain manual.",
+        "Physical Windows endpoint playback and sustained Android/Linux/Windows target-device timing remain manual.",
+        "Exact installed XR1/Prime firmware applicability and vendor controls, numeric settings, DSP cost, latency, circuit topology, and sound remain unknown.",
+        "The matched desktop measurements are isolated processor calls and do not predict total application CPU or device performance."
+      ],
+      "official_sources": [
+        {
+          "title": "XRecer XR1 Effects List",
+          "url": "https://wiki.xrecer.com/docs/effect-list/index.html",
+          "revision": "XR1 User Manual V1.1.0, November 2026; Treble Booster under Advance Overdrive, based on Dallas Rangemaster; checked 2026-12-15."
+        },
+        {
+          "title": "XRecer XR1 User Manual revision page",
+          "url": "https://wiki.xrecer.com/docs/intro/index.html",
+          "revision": "V1.1.0, November 2026; hardware firmware remains unknown; checked 2026-12-15."
+        },
+        {
+          "title": "HeadRush Prime product page",
+          "url": "https://www.headrushfx.com/products/prime/",
+          "revision": "Current product page checked 2026-12-15; lists Treble Booster in Overdrive and identifies Rangemaster inspiration; no control table."
+        }
+      ],
+      "source_urls": [
+        "https://wiki.xrecer.com/docs/effect-list/index.html",
+        "https://wiki.xrecer.com/docs/intro/index.html",
+        "https://www.headrushfx.com/products/prime/"
+      ],
+      "qualification": "A new project-authored processing effect, not a new supported commercial model membership. Source lists establish names/inspiration only. All controls/DSP are project-authored; no XRecer, HeadRush, or Rangemaster algorithm/settings/DSP/latency/sound parity is claimed.",
+      "implementation_commit": "6eac5efbd12b3d341ddb3d2844bc768216e49085",
+      "status": "Implementation/docs commit 6eac5efbd12b3d341ddb3d2844bc768216e49085 is published and verified on origin/main; native, browser/WASM, Windows processor, MinGW, matched C++/Goose, resource, and docs checks pass. Human listening and device/firmware checks remain open."
     }
   ],
   "previous_checkpoint": {
-    "name": "Fractal FM9-family Three-Voice Synth — Windows WASAPI live-host route",
-    "date": "2026-12-14",
-    "device": "Fractal FM9-family Blocks Guide; exact FM9 Mark II Turbo applicability and installed firmware remain unknown.",
-    "feature": "Expose existing project Pitch ID 78 in the Windows WASAPI live host; preserve picker membership and existing DSP.",
-    "category": "Pitch / Windows host route",
-    "picker_index": 78,
-    "display_number": 79,
-    "documented_controls": "The November 2026 Fractal Blocks Guide, printed pp. 4 and 102, describes the Synth's three-oscillator monophonic tracking, global Guitar/Bass range, per-voice controls, Mix/Level/Balance, Bypass Mode, and Global Mix. The guide does not publish most bounds/defaults, exact Synth bypass choices, DSP cost, or latency. FM9 downloads list v12.0 for Original/Turbo without a separate Mark II Turbo entry; installed firmware is unknown.",
-    "project_controls": "The Windows live host selects existing Pitch ID 78 with --effect fractal-three-voice-synth and accepts project-authored tracking, voice, output Level, Mix, Balance, Global Mix, and THRU/MUTE bypass options. It configures the existing Synth before callback processing, preserves the Guitar/Sawtooth/50%-Mix default and 96 kHz ceiling, and adds no picker row, DSP stage, effect state, fixed sample latency, or callback allocation. The existing effect-memory accessor reports 1,030,632 B at 48 kHz. This is project-authored DSP with no Fractal settings, algorithm, or sound parity.",
-    "status": "Implementation/docs commit 35edf31620862222d943a471bb6732818e1fac7a is verified on origin/main at zero ahead/behind; automated checks pass, while a controlled low-load CPU rerun and physical device/firmware checks remain open.",
-    "verification": {
-      "focused": "make -s test-windows-fractal-three-voice-synth passes default and CLI settings, range/effect validation, the 96 kHz ceiling, local prerecorded Guitar-TECHS DI processing, THRU/MUTE behavior, stable state, and zero callback allocations.",
-      "windows": "make -s test-windows-host passes the selected WASAPI host regression set; make -s windows-cross-build compiles the MinGW Windows host and test executable. Neither executes the Windows audio endpoint on this Linux host.",
-      "performance": "Four 48 kHz stereo/128-frame Linux Release processor runs with cycled local Guitar-TECHS DI and 3,000 warm-up / 20,000 measured callbacks reports p50/p95/p99/p99.9/max ranges 11.4460-12.1998/15.6597-16.4551/17.6724-27.4511/21.7532-41.1971/43.7630-90.5113% of the 2.6667 ms callback budget; all runs have 0/20,000 wall-deadline misses and zero callback allocations. Builds/tests overlapped these measurements, so timing is preliminary. A separate deterministic F#0 core benchmark reports p95/p99 14.7169/17.3806%, also with zero misses and allocations. These are desktop processor timings, not stable incremental route overhead or Fractal DSP use.",
-      "documentation": "brand/FRACTAL.md, FLAGSHIP_EFFECT_COMPARISON.md, EFFECTS_MATRIX.md, LATENCY_AND_QUALITY.md, IMPLEMENTATION_CHECKLIST.md, and this record preserve the exact guide revision, firmware limits, project mapping, memory/CPU measurements, and manual checks."
-    },
-    "remaining": [
-      "Repeat the active-route CPU profile during a controlled low-load window; the four recorded runs overlapped builds/tests and are preliminary.",
-      "Human listening and physical comparison with an FM9-family device remain manual.",
-      "Exact FM9 Mark II Turbo guide/firmware applicability and installed firmware remain unknown.",
-      "Physical Windows endpoint playback and sustained Android/Linux/Windows target-device timing remain manual."
-    ],
-    "official_sources": [
-      {
-        "title": "Fractal Audio Systems Blocks Guide",
-        "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
-        "revision": "November 2026, printed pp. 4 and 102; the same revision and applicability qualifications are recorded in brand/FRACTAL.md."
-      },
-      {
-        "title": "FM9 Downloads and firmware applicability",
-        "url": "https://www.fractalaudio.com/fm9-downloads/",
-        "revision": "Checked 2026-12-14 in the existing source record; firmware v12.0 is listed for Original/Turbo, not Mark II Turbo separately. Installed firmware is unknown."
-      }
-    ],
-    "source_urls": [
-      "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=5",
-      "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=103",
-      "https://www.fractalaudio.com/fm9-downloads/"
-    ],
-    "qualification": "This is a Windows live-host route for an existing project effect, not a new picker entry or DSP implementation. Project controls and measurements do not establish Fractal settings, algorithm, DSP, latency, or sound parity. Physical Windows playback, human listening, exact Mark II Turbo applicability, installed firmware, and target-device timing remain unverified."
-  },
-  "current_checkpoint": {
     "name": "Fractal FM9-family Random Filter LFO — Stereo Filter ID 96",
     "date": "2026-12-15",
+    "device": "Fractal FM9-family Blocks Guide; exact FM9 Mark II Turbo applicability and installed firmware remain unknown.",
+    "feature": "Implement and validate the project-authored sample-and-hold Random LFO role on the existing Stereo Filter ID 96, including Windows live-host controls; preserve categorized picker membership.",
     "category": "Filters & wah",
     "picker_index": 96,
     "display_number": 97,
+    "documented_controls": "The November 2026 Blocks Guide, printed p. 45 / PDF p. 46, says Filter LFO Type selects a waveform and Quantize creates stepped sample-and-hold-like motion. The shared waveform reference, printed p. 111 / PDF p. 112, lists Random and says phase has no effect on Random. Random distribution/cadence in a Filter, quantizer bounds/default/mapping, DSP, and latency are not published. FM9 Downloads describes the linked guide as Axe-Fx III/FM3 material and lists v12.0 for Original/Turbo without naming Mark II Turbo separately; exact applicability and installed firmware are unknown.",
+    "project_controls": "Existing Stereo Filter ID 96 uses deterministic project-authored per-cycle Random cutoff modulation; LFO is disabled and Sine is the shape default. Quantize is Off by default and accepts 2–32 project-authored steps. Windows CLI exposes enable, shape, rate, Frequency, Mod Frequency, and quantize step controls. No picker row, buffer, fixed latency, processing allocation, or state increase is added; state remains 39,264 B at 48 kHz stereo. This is not Fractal distribution, mapping, settings, DSP, or sound parity.",
+    "verification": {
+      "native": "make -s test-stereo-filter passes 1/1 CTest; Random regression covers finite output, deterministic reset, per-cycle variation, quantized/smooth distinction, unchanged memory, and zero process allocations.",
+      "browser_wasm": "make -s web-test-stereo-filter passes HeadlessChrome 151 Play/capture with existing local Guitar-TECHS stereo DI at 48 kHz / 48,000 frames. Random-vs-Sine RMS difference 3.5890757445; Random 17-vs-32 RMS difference 3.1052853655; 17/32 reach the 38-value Worklet payload.",
+      "windows": "make -s test-windows-stereo-filter-random-lfo passes portable WASAPI options and callback: 39,264 B state, 0.07008593 RMS versus static, 0.000000000 shared-core RMS error, zero callback allocations. Physical Windows endpoint playback is not run on this Linux host.",
+      "mingw": "make -s windows-cross-build compiles all 10 changed MinGW targets, including Windows live host, parser, test executable, and benchmark.",
+      "resources": "Three sequential Ryzen 9 5950X Release runs, 48 kHz stereo/128 frames, 3,000 warm-up and 20,000 measured callbacks/profile/run. Median p95 callback shares: 0.3866% static, 0.4406% Sine LFO, 0.4271% Random Off, 0.4346% Random/8, 0.4320% Random/32. Across-run p95 ranges overlap; host load was high (~26–30), so incremental cost is unresolved. All modes have 0/20,000 deadline misses, 39,264 B state, no new fixed latency/buffer, and zero processing allocations.",
+      "documentation": "Focused checkpoint script verifies the canonical Fractal record, flagship comparison, Effects Matrix, latency report, Goal, implementation checklist, and research record. make -s test-docs, make -s research-verify, jq empty research-state.json, and git diff --check pass after the ledger update."
+    },
+    "remaining": [
+      "Human listening and physical comparison remain manual.",
+      "Exact FM9 Mark II Turbo applicability and installed firmware remain unknown.",
+      "Physical Windows endpoint playback and sustained Android/Linux/Windows target-device timing remain manual.",
+      "The manufacturer does not publish the Filter Random distribution/cadence, numeric quantizer settings, DSP use, or latency; project values are not Fractal parity."
+    ],
+    "official_sources": [
+      {
+        "title": "Fractal Audio Systems Blocks Guide, Filter LFO",
+        "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=46",
+        "revision": "November 2026; printed p. 45 / PDF p. 46; checked 2026-12-15."
+      },
+      {
+        "title": "Fractal Audio Systems Blocks Guide, shared LFO waveform reference",
+        "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=112",
+        "revision": "November 2026; printed p. 111 / PDF p. 112; Random listed, LFO phase has no effect on Random; checked 2026-12-15."
+      },
+      {
+        "title": "FM9 Downloads and firmware compatibility",
+        "url": "https://www.fractalaudio.com/fm9-downloads/",
+        "revision": "Checked 2026-12-15; linked guide is described as Axe-Fx III/FM3; v12.0 lists FM9 Original/Turbo without separately listing Mark II Turbo; installed firmware unknown."
+      }
+    ],
+    "source_urls": [
+      "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=46",
+      "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=112",
+      "https://www.fractalaudio.com/fm9-downloads/"
+    ],
+    "qualification": "This is project-authored behavior on existing Stereo Filter ID 96, not a new model or Fractal setting/DSP/sound match. Preserve manufacturer and firmware uncertainty; physical listening/device work remains open.",
+    "implementation_commit": "12b301a34793a6175d3ca23f8214796f5ca9cf88",
     "status": "Implementation/docs commit 12b301a34793a6175d3ca23f8214796f5ca9cf88 is published and verified on origin/main; native, browser/WASM, Windows processor, MinGW, resource, docs, and research checks pass. Manual listening and device/model/firmware checks remain open."
+  },
+  "current_checkpoint": {
+    "name": "XR1 and HeadRush Treble Booster — project-authored Drive & fuzz ID 161",
+    "date": "2026-12-15",
+    "category": "Drive & fuzz",
+    "picker_index": 161,
+    "display_number": 162,
+    "status": "Implementation/docs commit 6eac5efbd12b3d341ddb3d2844bc768216e49085 is published and verified on origin/main; native, browser/WASM, Windows processor, MinGW, matched C++/Goose, resource, and docs checks pass. Human listening and device/firmware checks remain open."
   },
   "next_research": [
     {
@@ -14876,6 +14934,56 @@
       "qualification": "This is project-authored behavior on existing Stereo Filter ID 96, not a new model or Fractal setting/DSP/sound match. Preserve manufacturer and firmware uncertainty; physical listening/device work remains open.",
       "implementation_commit": "12b301a34793a6175d3ca23f8214796f5ca9cf88",
       "status": "Implementation/docs commit 12b301a34793a6175d3ca23f8214796f5ca9cf88 is published and verified on origin/main; native, browser/WASM, Windows processor, MinGW, resource, docs, and research checks pass. Manual listening and device/model/firmware checks remain open."
+    },
+    {
+      "name": "XR1 and HeadRush Treble Booster — project-authored Drive & fuzz ID 161",
+      "date": "2026-12-15",
+      "device": "XRecer XR1 User Manual V1.1.0 and HeadRush Prime product page; hardware firmware and device applicability remain unknown.",
+      "feature": "Add a disabled-by-default project-authored Treble Booster to the categorized Drive & fuzz picker and compare C++ with Goose at the matched processor callback boundary.",
+      "category": "Drive & fuzz",
+      "picker_index": 161,
+      "display_number": 162,
+      "documented_controls": "The XR1 V1.1.0 Effects List (November 2026) lists Treble Booster under Advance Overdrive and references Dallas Rangemaster. The current HeadRush Prime product page lists Treble Booster and its Rangemaster inspiration. Neither publishes model controls, numeric settings, DSP cost, or latency; installed hardware firmware is unknown.",
+      "project_controls": "Project-authored one-pole high-pass, linear boost, output trim, dry/wet blend, and control smoothing. Defaults 500 Hz / +6 dB / 0 dB / 100% / 10 ms; project-only bounds 200–1,800 Hz / 0–18 dB / −24…+12 dB / 0–100% / 0–100 ms. Stable picker ID 161/display 162; disabled by default. No Rangemaster circuit or sound parity.",
+      "verification": {
+        "native": "make -s test-treble-booster passes response, bounds, reset, mono/stereo, invalid-audio recovery, and zero-process-allocation checks. Native state 104 B; fixed latency 0 frames.",
+        "browser_wasm": "make -s web-test-treble-booster passes HeadlessChrome 151 local Guitar-TECHS DI Play/capture at 48 kHz stereo/48,000 frames. Active WASM state 96 B; cutoff and boost controls change finite output; fixed latency 0 frames.",
+        "windows": "make -s test-windows-treble-booster passes portable WASAPI option/callback tests on local guitar DI; callback state is stable with zero observed callback allocations. Physical Windows endpoint playback remains untested.",
+        "mingw": "make -s windows-cross-build compiles 125/125 MinGW targets, including the C++ effect, Windows live host, and test executable. This does not run physical Windows audio.",
+        "language_performance": "make -s bench-treble-booster-language passes parity with zero maximum-sample error at a 2e-6 tolerance and matching checksums. Five alternating 20,000-callback runs/profile on AMD Ryzen 9 5950X Release, 48 kHz stereo/128 frames, 2.666667 ms budget: default C++/Goose median p95 870/1,120 ns (0.032625%/0.042000%), maximum-project-gain 870/1,180 ns (0.032625%/0.044250%). Across 100,000 measured callbacks/backend/profile: zero allocations and zero deadline misses. State 104 B C++ / 96 B Goose. Full percentile table and limitations are in LATENCY_AND_QUALITY.md.",
+        "documentation": "Focused checkpoint script verifies README, GOAL, canonical XR1 record, flagship comparison, Effects Matrix, implementation checklist, and latency report. make -s test-docs, make -s inspect-effect-picker, effect descriptor manifest verification, make -s research-verify, and git diff --check pass after ledger publication. No workflow files are touched."
+      },
+      "remaining": [
+        "Human listening and physical comparison with XR1/HeadRush hardware remain manual.",
+        "Physical Windows endpoint playback and sustained Android/Linux/Windows target-device timing remain manual.",
+        "Exact installed XR1/Prime firmware applicability and vendor controls, numeric settings, DSP cost, latency, circuit topology, and sound remain unknown.",
+        "The matched desktop measurements are isolated processor calls and do not predict total application CPU or device performance."
+      ],
+      "official_sources": [
+        {
+          "title": "XRecer XR1 Effects List",
+          "url": "https://wiki.xrecer.com/docs/effect-list/index.html",
+          "revision": "XR1 User Manual V1.1.0, November 2026; Treble Booster under Advance Overdrive, based on Dallas Rangemaster; checked 2026-12-15."
+        },
+        {
+          "title": "XRecer XR1 User Manual revision page",
+          "url": "https://wiki.xrecer.com/docs/intro/index.html",
+          "revision": "V1.1.0, November 2026; hardware firmware remains unknown; checked 2026-12-15."
+        },
+        {
+          "title": "HeadRush Prime product page",
+          "url": "https://www.headrushfx.com/products/prime/",
+          "revision": "Current product page checked 2026-12-15; lists Treble Booster in Overdrive and identifies Rangemaster inspiration; no control table."
+        }
+      ],
+      "source_urls": [
+        "https://wiki.xrecer.com/docs/effect-list/index.html",
+        "https://wiki.xrecer.com/docs/intro/index.html",
+        "https://www.headrushfx.com/products/prime/"
+      ],
+      "qualification": "A new project-authored processing effect, not a new supported commercial model membership. Source lists establish names/inspiration only. All controls/DSP are project-authored; no XRecer, HeadRush, or Rangemaster algorithm/settings/DSP/latency/sound parity is claimed.",
+      "implementation_commit": "6eac5efbd12b3d341ddb3d2844bc768216e49085",
+      "status": "Implementation/docs commit 6eac5efbd12b3d341ddb3d2844bc768216e49085 is published and verified on origin/main; native, browser/WASM, Windows processor, MinGW, matched C++/Goose, resource, and docs checks pass. Human listening and device/firmware checks remain open."
     }
   ],
   "constraints": [
