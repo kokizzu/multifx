@@ -4,56 +4,53 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "12b301a34793a6175d3ca23f8214796f5ca9cf88",
+  "previous_checkpoint_commit": "9a1540d5f8267791bc76d9a69d5f06542e4ebdfe",
   "latest_audit": {
-    "name": "XR1 and HeadRush Treble Booster — project-authored Drive & fuzz ID 161",
+    "name": "Fender Tone Master Pro Large Hall Dispersion — project-authored Hall Reverb mapping",
     "date": "2026-12-15",
-    "device": "XRecer XR1 User Manual V1.1.0 and HeadRush Prime product page; hardware firmware and device applicability remain unknown.",
-    "feature": "Add a disabled-by-default project-authored Treble Booster to the categorized Drive & fuzz picker and compare C++ with Goose at the matched processor callback boundary.",
-    "category": "Drive & fuzz",
-    "picker_index": 161,
-    "display_number": 162,
-    "documented_controls": "The XR1 V1.1.0 Effects List (November 2026) lists Treble Booster under Advance Overdrive and references Dallas Rangemaster. The current HeadRush Prime product page lists Treble Booster and its Rangemaster inspiration. Neither publishes model controls, numeric settings, DSP cost, or latency; installed hardware firmware is unknown.",
-    "project_controls": "Project-authored one-pole high-pass, linear boost, output trim, dry/wet blend, and control smoothing. Defaults 500 Hz / +6 dB / 0 dB / 100% / 10 ms; project-only bounds 200–1,800 Hz / 0–18 dB / −24…+12 dB / 0–100% / 0–100 ms. Stable picker ID 161/display 162; disabled by default. No Rangemaster circuit or sound parity.",
+    "device": "Fender Tone Master Pro; current Model Guide H applicability and installed device firmware remain unknown.",
+    "feature": "Project-authored wet low-frequency tail dispersion on existing Hall Reverb ID 29 / display 30; no new picker row or active-model count change.",
+    "category": "Reverb",
+    "picker_index": 29,
+    "display_number": 30,
+    "documented_controls": "The exact-model Tone Master Pro Model Guide v1.1.100 / Rev. A, printed p. 53 / PDF p. 55, lists the Large Hall DISPERSION SWITCH and says it adjusts the amount of delay applied to low frequencies in the reverb trail. It publishes no amount/range, default, resolution, split/filter law, topology, placement, DSP use, or latency. Fender firmware history checked 2026-12-15 lists v1.8.87 dated 2026-11-23; its current notes do not mention this control. That does not establish unchanged behavior or installed firmware. The current official Guide H PDF could not be inspected, so current guide applicability remains unknown.",
+    "project_controls": "Project-authored, default-Off wet-tail control: one-pole 250 Hz split, fixed 4 ms delay on the low component, immediate high remainder, and a 20 ms blend ramp. The direct dry signal remains immediate; only the wet low component is delayed. The ring is fixed and allocated at construction in both switch states; processing allocates nothing, and the settled Off path skips the added per-sample work. At 48 kHz stereo, complete state is 269,196 B native / 268,860 B active WASM, an increase of 1,632 / 1,600 B from the previous Hall EQ state. These are project choices, not Fender settings, DSP, topology, or parity.",
+    "status": "Implementation/docs commit 9a1540d5f8267791bc76d9a69d5f06542e4ebdfe is published and verified on origin/main. Automated native, browser/WASM, portable Windows, MinGW, performance, and documentation checks pass; manual listening/device checks remain open.",
     "verification": {
-      "native": "make -s test-treble-booster passes response, bounds, reset, mono/stereo, invalid-audio recovery, and zero-process-allocation checks. Native state 104 B; fixed latency 0 frames.",
-      "browser_wasm": "make -s web-test-treble-booster passes HeadlessChrome 151 local Guitar-TECHS DI Play/capture at 48 kHz stereo/48,000 frames. Active WASM state 96 B; cutoff and boost controls change finite output; fixed latency 0 frames.",
-      "windows": "make -s test-windows-treble-booster passes portable WASAPI option/callback tests on local guitar DI; callback state is stable with zero observed callback allocations. Physical Windows endpoint playback remains untested.",
-      "mingw": "make -s windows-cross-build compiles 125/125 MinGW targets, including the C++ effect, Windows live host, and test executable. This does not run physical Windows audio.",
-      "language_performance": "make -s bench-treble-booster-language passes parity with zero maximum-sample error at a 2e-6 tolerance and matching checksums. Five alternating 20,000-callback runs/profile on AMD Ryzen 9 5950X Release, 48 kHz stereo/128 frames, 2.666667 ms budget: default C++/Goose median p95 870/1,120 ns (0.032625%/0.042000%), maximum-project-gain 870/1,180 ns (0.032625%/0.044250%). Across 100,000 measured callbacks/backend/profile: zero allocations and zero deadline misses. State 104 B C++ / 96 B Goose. Full percentile table and limitations are in LATENCY_AND_QUALITY.md.",
-      "documentation": "Focused checkpoint script verifies README, GOAL, canonical XR1 record, flagship comparison, Effects Matrix, implementation checklist, and latency report. make -s test-docs, make -s inspect-effect-picker, effect descriptor manifest verification, make -s research-verify, and git diff --check pass after ledger publication. No workflow files are touched."
+      "native": "make -s test-hall-reverb passes exact default-Off output identity, enabled wet response, dry-path identity, stereo block-partition invariance, fixed preallocated memory, finite output, and zero process allocations.",
+      "browser_wasm": "make -s web-test-hall-reverb-dispersion passes HeadlessChrome 151 UI/WASM serialization and local Guitar-TECHS stereo-DI Play/capture. Off is the default; On changes captured output with RMS difference 0.0068118886 over 34,816 samples. Active Hall state is 268,860 B.",
+      "windows": "make -s test-windows-hall-reverb-dispersion passes portable WASAPI flag parsing/validation, local prerecorded guitar processing, fixed state, unchanged dry route, finite output, and zero callback allocations. make -s windows-cross-build compiles the MinGW Windows host and tests; physical Windows endpoint playback remains untested.",
+      "performance": "Five serial AMD Ryzen 9 5950X Linux Release runs use 48 kHz stereo, 128-frame callbacks (2.666667 ms deadline), 2,000 warm-up and 20,000 measured calls/profile. Median whole-Hall p50/p95 shares are 0.413%/0.419% Off and 0.499%/0.504% On. Run p95 ranges are 0.417–1.096% Off and 0.502–1.112% On. Their median p95 difference is 2.26 us / 0.085 percentage points, but the ranges overlap under observed CPU contention, so no stable incremental CPU cost is claimed. All ten profiles have finite output, 0/20,000 deadline misses, and zero allocations. These are desktop processor-call shares, not Fender DSP or target-device guarantees.",
+      "documentation": "brand/FENDER.md, FLAGSHIP_EFFECT_COMPARISON.md, EFFECTS_MATRIX.md, README.md, LATENCY_AND_QUALITY.md, and IMPLEMENTATION_CHECKLIST.md record the exact source revision, project mapping, measurements, limitations, and remaining manual checks."
     },
     "remaining": [
-      "Human listening and physical comparison with XR1/HeadRush hardware remain manual.",
-      "Physical Windows endpoint playback and sustained Android/Linux/Windows target-device timing remain manual.",
-      "Exact installed XR1/Prime firmware applicability and vendor controls, numeric settings, DSP cost, latency, circuit topology, and sound remain unknown.",
-      "The matched desktop measurements are isolated processor calls and do not predict total application CPU or device performance."
+      "Human listening and comparison with a physical Tone Master Pro.",
+      "Current Guide H revision/control applicability and installed firmware remain unknown.",
+      "Physical Windows endpoint playback and sustained Android/Linux/Windows target-device timing."
     ],
     "official_sources": [
       {
-        "title": "XRecer XR1 Effects List",
-        "url": "https://wiki.xrecer.com/docs/effect-list/index.html",
-        "revision": "XR1 User Manual V1.1.0, November 2026; Treble Booster under Advance Overdrive, based on Dallas Rangemaster; checked 2026-12-15."
+        "title": "Tone Master Pro Model Guide v1.1.100 / Rev. A",
+        "url": "https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf#page=55",
+        "revision": "Exact-model guide, printed p. 53 / PDF p. 55; checked 2026-12-15. Large Hall Dispersion Switch adjusts low-frequency delay in the reverb trail; no numeric or implementation details are given."
       },
       {
-        "title": "XRecer XR1 User Manual revision page",
-        "url": "https://wiki.xrecer.com/docs/intro/index.html",
-        "revision": "V1.1.0, November 2026; hardware firmware remains unknown; checked 2026-12-15."
+        "title": "Fender Tone Master Pro Model Guide H",
+        "url": "https://www.fmicassets.com/Damroot/Original/10146/OM_2274900000_Tone-Master-Pro-Model-Guide-H_EN.pdf",
+        "revision": "Current official PDF URL checked 2026-12-15; its contents were not inspectable, so revision and current Large Hall applicability remain unknown."
       },
       {
-        "title": "HeadRush Prime product page",
-        "url": "https://www.headrushfx.com/products/prime/",
-        "revision": "Current product page checked 2026-12-15; lists Treble Booster in Overdrive and identifies Rangemaster inspiration; no control table."
+        "title": "Fender Tone Master Pro Firmware and Pro Control App Updates",
+        "url": "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates",
+        "revision": "Checked 2026-12-15. Lists v1.8.87 dated 2026-11-23; current notes do not mention Large Hall Dispersion. Installed firmware is unknown."
       }
     ],
     "source_urls": [
-      "https://wiki.xrecer.com/docs/effect-list/index.html",
-      "https://wiki.xrecer.com/docs/intro/index.html",
-      "https://www.headrushfx.com/products/prime/"
+      "https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf#page=55",
+      "https://www.fmicassets.com/Damroot/Original/10146/OM_2274900000_Tone-Master-Pro-Model-Guide-H_EN.pdf",
+      "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates"
     ],
-    "qualification": "A new project-authored processing effect, not a new supported commercial model membership. Source lists establish names/inspiration only. All controls/DSP are project-authored; no XRecer, HeadRush, or Rangemaster algorithm/settings/DSP/latency/sound parity is claimed.",
-    "implementation_commit": "6eac5efbd12b3d341ddb3d2844bc768216e49085",
-    "status": "Implementation/docs commit 6eac5efbd12b3d341ddb3d2844bc768216e49085 is published and verified on origin/main; native, browser/WASM, Windows processor, MinGW, matched C++/Goose, resource, and docs checks pass. Human listening and device/firmware checks remain open."
+    "qualification": "This is a project-authored role mapping on existing Hall Reverb ID 29 / display 30. Fender publishes only the low-frequency tail-delay role, not the project split, delay, ramp, setting, topology, DSP, latency, or sound. Current Guide H applicability and installed firmware remain unknown; active picker membership is unchanged."
   },
   "continuation_cursor": {
     "task": "Flagship effects implementation and capability audit",
@@ -9370,111 +9367,74 @@
     {
       "name": "XR1 and HeadRush Treble Booster — project-authored Drive & fuzz ID 161",
       "date": "2026-12-15",
-      "device": "XRecer XR1 User Manual V1.1.0 and HeadRush Prime product page; hardware firmware and device applicability remain unknown.",
-      "feature": "Add a disabled-by-default project-authored Treble Booster to the categorized Drive & fuzz picker and compare C++ with Goose at the matched processor callback boundary.",
       "category": "Drive & fuzz",
       "picker_index": 161,
       "display_number": 162,
-      "documented_controls": "The XR1 V1.1.0 Effects List (November 2026) lists Treble Booster under Advance Overdrive and references Dallas Rangemaster. The current HeadRush Prime product page lists Treble Booster and its Rangemaster inspiration. Neither publishes model controls, numeric settings, DSP cost, or latency; installed hardware firmware is unknown.",
-      "project_controls": "Project-authored one-pole high-pass, linear boost, output trim, dry/wet blend, and control smoothing. Defaults 500 Hz / +6 dB / 0 dB / 100% / 10 ms; project-only bounds 200–1,800 Hz / 0–18 dB / −24…+12 dB / 0–100% / 0–100 ms. Stable picker ID 161/display 162; disabled by default. No Rangemaster circuit or sound parity.",
+      "status": "Implementation/docs commit 6eac5efbd12b3d341ddb3d2844bc768216e49085 is published and verified on origin/main; native, browser/WASM, Windows processor, MinGW, matched C++/Goose, resource, and docs checks pass. Human listening and device/firmware checks remain open."
+    },
+    {
+      "name": "Fender Tone Master Pro Large Hall Dispersion — project-authored Hall Reverb mapping",
+      "date": "2026-12-15",
+      "device": "Fender Tone Master Pro; current Model Guide H applicability and installed device firmware remain unknown.",
+      "feature": "Project-authored wet low-frequency tail dispersion on existing Hall Reverb ID 29 / display 30; no new picker row or active-model count change.",
+      "category": "Reverb",
+      "picker_index": 29,
+      "display_number": 30,
+      "documented_controls": "The exact-model Tone Master Pro Model Guide v1.1.100 / Rev. A, printed p. 53 / PDF p. 55, lists the Large Hall DISPERSION SWITCH and says it adjusts the amount of delay applied to low frequencies in the reverb trail. It publishes no amount/range, default, resolution, split/filter law, topology, placement, DSP use, or latency. Fender firmware history checked 2026-12-15 lists v1.8.87 dated 2026-11-23; its current notes do not mention this control. That does not establish unchanged behavior or installed firmware. The current official Guide H PDF could not be inspected, so current guide applicability remains unknown.",
+      "project_controls": "Project-authored, default-Off wet-tail control: one-pole 250 Hz split, fixed 4 ms delay on the low component, immediate high remainder, and a 20 ms blend ramp. The direct dry signal remains immediate; only the wet low component is delayed. The ring is fixed and allocated at construction in both switch states; processing allocates nothing, and the settled Off path skips the added per-sample work. At 48 kHz stereo, complete state is 269,196 B native / 268,860 B active WASM, an increase of 1,632 / 1,600 B from the previous Hall EQ state. These are project choices, not Fender settings, DSP, topology, or parity.",
+      "status": "Implementation/docs commit 9a1540d5f8267791bc76d9a69d5f06542e4ebdfe is published and verified on origin/main. Automated native, browser/WASM, portable Windows, MinGW, performance, and documentation checks pass; manual listening/device checks remain open.",
       "verification": {
-        "native": "make -s test-treble-booster passes response, bounds, reset, mono/stereo, invalid-audio recovery, and zero-process-allocation checks. Native state 104 B; fixed latency 0 frames.",
-        "browser_wasm": "make -s web-test-treble-booster passes HeadlessChrome 151 local Guitar-TECHS DI Play/capture at 48 kHz stereo/48,000 frames. Active WASM state 96 B; cutoff and boost controls change finite output; fixed latency 0 frames.",
-        "windows": "make -s test-windows-treble-booster passes portable WASAPI option/callback tests on local guitar DI; callback state is stable with zero observed callback allocations. Physical Windows endpoint playback remains untested.",
-        "mingw": "make -s windows-cross-build compiles 125/125 MinGW targets, including the C++ effect, Windows live host, and test executable. This does not run physical Windows audio.",
-        "language_performance": "make -s bench-treble-booster-language passes parity with zero maximum-sample error at a 2e-6 tolerance and matching checksums. Five alternating 20,000-callback runs/profile on AMD Ryzen 9 5950X Release, 48 kHz stereo/128 frames, 2.666667 ms budget: default C++/Goose median p95 870/1,120 ns (0.032625%/0.042000%), maximum-project-gain 870/1,180 ns (0.032625%/0.044250%). Across 100,000 measured callbacks/backend/profile: zero allocations and zero deadline misses. State 104 B C++ / 96 B Goose. Full percentile table and limitations are in LATENCY_AND_QUALITY.md.",
-        "documentation": "Focused checkpoint script verifies README, GOAL, canonical XR1 record, flagship comparison, Effects Matrix, implementation checklist, and latency report. make -s test-docs, make -s inspect-effect-picker, effect descriptor manifest verification, make -s research-verify, and git diff --check pass after ledger publication. No workflow files are touched."
+        "native": "make -s test-hall-reverb passes exact default-Off output identity, enabled wet response, dry-path identity, stereo block-partition invariance, fixed preallocated memory, finite output, and zero process allocations.",
+        "browser_wasm": "make -s web-test-hall-reverb-dispersion passes HeadlessChrome 151 UI/WASM serialization and local Guitar-TECHS stereo-DI Play/capture. Off is the default; On changes captured output with RMS difference 0.0068118886 over 34,816 samples. Active Hall state is 268,860 B.",
+        "windows": "make -s test-windows-hall-reverb-dispersion passes portable WASAPI flag parsing/validation, local prerecorded guitar processing, fixed state, unchanged dry route, finite output, and zero callback allocations. make -s windows-cross-build compiles the MinGW Windows host and tests; physical Windows endpoint playback remains untested.",
+        "performance": "Five serial AMD Ryzen 9 5950X Linux Release runs use 48 kHz stereo, 128-frame callbacks (2.666667 ms deadline), 2,000 warm-up and 20,000 measured calls/profile. Median whole-Hall p50/p95 shares are 0.413%/0.419% Off and 0.499%/0.504% On. Run p95 ranges are 0.417–1.096% Off and 0.502–1.112% On. Their median p95 difference is 2.26 us / 0.085 percentage points, but the ranges overlap under observed CPU contention, so no stable incremental CPU cost is claimed. All ten profiles have finite output, 0/20,000 deadline misses, and zero allocations. These are desktop processor-call shares, not Fender DSP or target-device guarantees.",
+        "documentation": "brand/FENDER.md, FLAGSHIP_EFFECT_COMPARISON.md, EFFECTS_MATRIX.md, README.md, LATENCY_AND_QUALITY.md, and IMPLEMENTATION_CHECKLIST.md record the exact source revision, project mapping, measurements, limitations, and remaining manual checks."
       },
       "remaining": [
-        "Human listening and physical comparison with XR1/HeadRush hardware remain manual.",
-        "Physical Windows endpoint playback and sustained Android/Linux/Windows target-device timing remain manual.",
-        "Exact installed XR1/Prime firmware applicability and vendor controls, numeric settings, DSP cost, latency, circuit topology, and sound remain unknown.",
-        "The matched desktop measurements are isolated processor calls and do not predict total application CPU or device performance."
+        "Human listening and comparison with a physical Tone Master Pro.",
+        "Current Guide H revision/control applicability and installed firmware remain unknown.",
+        "Physical Windows endpoint playback and sustained Android/Linux/Windows target-device timing."
       ],
       "official_sources": [
         {
-          "title": "XRecer XR1 Effects List",
-          "url": "https://wiki.xrecer.com/docs/effect-list/index.html",
-          "revision": "XR1 User Manual V1.1.0, November 2026; Treble Booster under Advance Overdrive, based on Dallas Rangemaster; checked 2026-12-15."
+          "title": "Tone Master Pro Model Guide v1.1.100 / Rev. A",
+          "url": "https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf#page=55",
+          "revision": "Exact-model guide, printed p. 53 / PDF p. 55; checked 2026-12-15. Large Hall Dispersion Switch adjusts low-frequency delay in the reverb trail; no numeric or implementation details are given."
         },
         {
-          "title": "XRecer XR1 User Manual revision page",
-          "url": "https://wiki.xrecer.com/docs/intro/index.html",
-          "revision": "V1.1.0, November 2026; hardware firmware remains unknown; checked 2026-12-15."
+          "title": "Fender Tone Master Pro Model Guide H",
+          "url": "https://www.fmicassets.com/Damroot/Original/10146/OM_2274900000_Tone-Master-Pro-Model-Guide-H_EN.pdf",
+          "revision": "Current official PDF URL checked 2026-12-15; its contents were not inspectable, so revision and current Large Hall applicability remain unknown."
         },
         {
-          "title": "HeadRush Prime product page",
-          "url": "https://www.headrushfx.com/products/prime/",
-          "revision": "Current product page checked 2026-12-15; lists Treble Booster in Overdrive and identifies Rangemaster inspiration; no control table."
+          "title": "Fender Tone Master Pro Firmware and Pro Control App Updates",
+          "url": "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates",
+          "revision": "Checked 2026-12-15. Lists v1.8.87 dated 2026-11-23; current notes do not mention Large Hall Dispersion. Installed firmware is unknown."
         }
       ],
       "source_urls": [
-        "https://wiki.xrecer.com/docs/effect-list/index.html",
-        "https://wiki.xrecer.com/docs/intro/index.html",
-        "https://www.headrushfx.com/products/prime/"
+        "https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf#page=55",
+        "https://www.fmicassets.com/Damroot/Original/10146/OM_2274900000_Tone-Master-Pro-Model-Guide-H_EN.pdf",
+        "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates"
       ],
-      "qualification": "A new project-authored processing effect, not a new supported commercial model membership. Source lists establish names/inspiration only. All controls/DSP are project-authored; no XRecer, HeadRush, or Rangemaster algorithm/settings/DSP/latency/sound parity is claimed.",
-      "implementation_commit": "6eac5efbd12b3d341ddb3d2844bc768216e49085",
-      "status": "Implementation/docs commit 6eac5efbd12b3d341ddb3d2844bc768216e49085 is published and verified on origin/main; native, browser/WASM, Windows processor, MinGW, matched C++/Goose, resource, and docs checks pass. Human listening and device/firmware checks remain open."
+      "qualification": "This is a project-authored role mapping on existing Hall Reverb ID 29 / display 30. Fender publishes only the low-frequency tail-delay role, not the project split, delay, ramp, setting, topology, DSP, latency, or sound. Current Guide H applicability and installed firmware remain unknown; active picker membership is unchanged."
     }
   ],
   "previous_checkpoint": {
-    "name": "Fractal FM9-family Random Filter LFO — Stereo Filter ID 96",
-    "date": "2026-12-15",
-    "device": "Fractal FM9-family Blocks Guide; exact FM9 Mark II Turbo applicability and installed firmware remain unknown.",
-    "feature": "Implement and validate the project-authored sample-and-hold Random LFO role on the existing Stereo Filter ID 96, including Windows live-host controls; preserve categorized picker membership.",
-    "category": "Filters & wah",
-    "picker_index": 96,
-    "display_number": 97,
-    "documented_controls": "The November 2026 Blocks Guide, printed p. 45 / PDF p. 46, says Filter LFO Type selects a waveform and Quantize creates stepped sample-and-hold-like motion. The shared waveform reference, printed p. 111 / PDF p. 112, lists Random and says phase has no effect on Random. Random distribution/cadence in a Filter, quantizer bounds/default/mapping, DSP, and latency are not published. FM9 Downloads describes the linked guide as Axe-Fx III/FM3 material and lists v12.0 for Original/Turbo without naming Mark II Turbo separately; exact applicability and installed firmware are unknown.",
-    "project_controls": "Existing Stereo Filter ID 96 uses deterministic project-authored per-cycle Random cutoff modulation; LFO is disabled and Sine is the shape default. Quantize is Off by default and accepts 2–32 project-authored steps. Windows CLI exposes enable, shape, rate, Frequency, Mod Frequency, and quantize step controls. No picker row, buffer, fixed latency, processing allocation, or state increase is added; state remains 39,264 B at 48 kHz stereo. This is not Fractal distribution, mapping, settings, DSP, or sound parity.",
-    "verification": {
-      "native": "make -s test-stereo-filter passes 1/1 CTest; Random regression covers finite output, deterministic reset, per-cycle variation, quantized/smooth distinction, unchanged memory, and zero process allocations.",
-      "browser_wasm": "make -s web-test-stereo-filter passes HeadlessChrome 151 Play/capture with existing local Guitar-TECHS stereo DI at 48 kHz / 48,000 frames. Random-vs-Sine RMS difference 3.5890757445; Random 17-vs-32 RMS difference 3.1052853655; 17/32 reach the 38-value Worklet payload.",
-      "windows": "make -s test-windows-stereo-filter-random-lfo passes portable WASAPI options and callback: 39,264 B state, 0.07008593 RMS versus static, 0.000000000 shared-core RMS error, zero callback allocations. Physical Windows endpoint playback is not run on this Linux host.",
-      "mingw": "make -s windows-cross-build compiles all 10 changed MinGW targets, including Windows live host, parser, test executable, and benchmark.",
-      "resources": "Three sequential Ryzen 9 5950X Release runs, 48 kHz stereo/128 frames, 3,000 warm-up and 20,000 measured callbacks/profile/run. Median p95 callback shares: 0.3866% static, 0.4406% Sine LFO, 0.4271% Random Off, 0.4346% Random/8, 0.4320% Random/32. Across-run p95 ranges overlap; host load was high (~26–30), so incremental cost is unresolved. All modes have 0/20,000 deadline misses, 39,264 B state, no new fixed latency/buffer, and zero processing allocations.",
-      "documentation": "Focused checkpoint script verifies the canonical Fractal record, flagship comparison, Effects Matrix, latency report, Goal, implementation checklist, and research record. make -s test-docs, make -s research-verify, jq empty research-state.json, and git diff --check pass after the ledger update."
-    },
-    "remaining": [
-      "Human listening and physical comparison remain manual.",
-      "Exact FM9 Mark II Turbo applicability and installed firmware remain unknown.",
-      "Physical Windows endpoint playback and sustained Android/Linux/Windows target-device timing remain manual.",
-      "The manufacturer does not publish the Filter Random distribution/cadence, numeric quantizer settings, DSP use, or latency; project values are not Fractal parity."
-    ],
-    "official_sources": [
-      {
-        "title": "Fractal Audio Systems Blocks Guide, Filter LFO",
-        "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=46",
-        "revision": "November 2026; printed p. 45 / PDF p. 46; checked 2026-12-15."
-      },
-      {
-        "title": "Fractal Audio Systems Blocks Guide, shared LFO waveform reference",
-        "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=112",
-        "revision": "November 2026; printed p. 111 / PDF p. 112; Random listed, LFO phase has no effect on Random; checked 2026-12-15."
-      },
-      {
-        "title": "FM9 Downloads and firmware compatibility",
-        "url": "https://www.fractalaudio.com/fm9-downloads/",
-        "revision": "Checked 2026-12-15; linked guide is described as Axe-Fx III/FM3; v12.0 lists FM9 Original/Turbo without separately listing Mark II Turbo; installed firmware unknown."
-      }
-    ],
-    "source_urls": [
-      "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=46",
-      "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=112",
-      "https://www.fractalaudio.com/fm9-downloads/"
-    ],
-    "qualification": "This is project-authored behavior on existing Stereo Filter ID 96, not a new model or Fractal setting/DSP/sound match. Preserve manufacturer and firmware uncertainty; physical listening/device work remains open.",
-    "implementation_commit": "12b301a34793a6175d3ca23f8214796f5ca9cf88",
-    "status": "Implementation/docs commit 12b301a34793a6175d3ca23f8214796f5ca9cf88 is published and verified on origin/main; native, browser/WASM, Windows processor, MinGW, resource, docs, and research checks pass. Manual listening and device/model/firmware checks remain open."
-  },
-  "current_checkpoint": {
     "name": "XR1 and HeadRush Treble Booster — project-authored Drive & fuzz ID 161",
     "date": "2026-12-15",
     "category": "Drive & fuzz",
     "picker_index": 161,
     "display_number": 162,
     "status": "Implementation/docs commit 6eac5efbd12b3d341ddb3d2844bc768216e49085 is published and verified on origin/main; native, browser/WASM, Windows processor, MinGW, matched C++/Goose, resource, and docs checks pass. Human listening and device/firmware checks remain open."
+  },
+  "current_checkpoint": {
+    "name": "Fender Tone Master Pro Large Hall Dispersion — project-authored Hall Reverb mapping",
+    "date": "2026-12-15",
+    "category": "Reverb",
+    "picker_index": 29,
+    "display_number": 30,
+    "status": "Implementation/docs commit 9a1540d5f8267791bc76d9a69d5f06542e4ebdfe is published and verified on origin/main. Automated native, browser/WASM, portable Windows, MinGW, performance, and documentation checks pass; manual listening/device checks remain open."
   },
   "next_research": [
     {
@@ -14984,6 +14944,53 @@
       "qualification": "A new project-authored processing effect, not a new supported commercial model membership. Source lists establish names/inspiration only. All controls/DSP are project-authored; no XRecer, HeadRush, or Rangemaster algorithm/settings/DSP/latency/sound parity is claimed.",
       "implementation_commit": "6eac5efbd12b3d341ddb3d2844bc768216e49085",
       "status": "Implementation/docs commit 6eac5efbd12b3d341ddb3d2844bc768216e49085 is published and verified on origin/main; native, browser/WASM, Windows processor, MinGW, matched C++/Goose, resource, and docs checks pass. Human listening and device/firmware checks remain open."
+    },
+    {
+      "name": "Fender Tone Master Pro Large Hall Dispersion — project-authored Hall Reverb mapping",
+      "date": "2026-12-15",
+      "device": "Fender Tone Master Pro; current Model Guide H applicability and installed device firmware remain unknown.",
+      "feature": "Project-authored wet low-frequency tail dispersion on existing Hall Reverb ID 29 / display 30; no new picker row or active-model count change.",
+      "category": "Reverb",
+      "picker_index": 29,
+      "display_number": 30,
+      "documented_controls": "The exact-model Tone Master Pro Model Guide v1.1.100 / Rev. A, printed p. 53 / PDF p. 55, lists the Large Hall DISPERSION SWITCH and says it adjusts the amount of delay applied to low frequencies in the reverb trail. It publishes no amount/range, default, resolution, split/filter law, topology, placement, DSP use, or latency. Fender firmware history checked 2026-12-15 lists v1.8.87 dated 2026-11-23; its current notes do not mention this control. That does not establish unchanged behavior or installed firmware. The current official Guide H PDF could not be inspected, so current guide applicability remains unknown.",
+      "project_controls": "Project-authored, default-Off wet-tail control: one-pole 250 Hz split, fixed 4 ms delay on the low component, immediate high remainder, and a 20 ms blend ramp. The direct dry signal remains immediate; only the wet low component is delayed. The ring is fixed and allocated at construction in both switch states; processing allocates nothing, and the settled Off path skips the added per-sample work. At 48 kHz stereo, complete state is 269,196 B native / 268,860 B active WASM, an increase of 1,632 / 1,600 B from the previous Hall EQ state. These are project choices, not Fender settings, DSP, topology, or parity.",
+      "status": "Implementation/docs commit 9a1540d5f8267791bc76d9a69d5f06542e4ebdfe is published and verified on origin/main. Automated native, browser/WASM, portable Windows, MinGW, performance, and documentation checks pass; manual listening/device checks remain open.",
+      "verification": {
+        "native": "make -s test-hall-reverb passes exact default-Off output identity, enabled wet response, dry-path identity, stereo block-partition invariance, fixed preallocated memory, finite output, and zero process allocations.",
+        "browser_wasm": "make -s web-test-hall-reverb-dispersion passes HeadlessChrome 151 UI/WASM serialization and local Guitar-TECHS stereo-DI Play/capture. Off is the default; On changes captured output with RMS difference 0.0068118886 over 34,816 samples. Active Hall state is 268,860 B.",
+        "windows": "make -s test-windows-hall-reverb-dispersion passes portable WASAPI flag parsing/validation, local prerecorded guitar processing, fixed state, unchanged dry route, finite output, and zero callback allocations. make -s windows-cross-build compiles the MinGW Windows host and tests; physical Windows endpoint playback remains untested.",
+        "performance": "Five serial AMD Ryzen 9 5950X Linux Release runs use 48 kHz stereo, 128-frame callbacks (2.666667 ms deadline), 2,000 warm-up and 20,000 measured calls/profile. Median whole-Hall p50/p95 shares are 0.413%/0.419% Off and 0.499%/0.504% On. Run p95 ranges are 0.417–1.096% Off and 0.502–1.112% On. Their median p95 difference is 2.26 us / 0.085 percentage points, but the ranges overlap under observed CPU contention, so no stable incremental CPU cost is claimed. All ten profiles have finite output, 0/20,000 deadline misses, and zero allocations. These are desktop processor-call shares, not Fender DSP or target-device guarantees.",
+        "documentation": "brand/FENDER.md, FLAGSHIP_EFFECT_COMPARISON.md, EFFECTS_MATRIX.md, README.md, LATENCY_AND_QUALITY.md, and IMPLEMENTATION_CHECKLIST.md record the exact source revision, project mapping, measurements, limitations, and remaining manual checks."
+      },
+      "remaining": [
+        "Human listening and comparison with a physical Tone Master Pro.",
+        "Current Guide H revision/control applicability and installed firmware remain unknown.",
+        "Physical Windows endpoint playback and sustained Android/Linux/Windows target-device timing."
+      ],
+      "official_sources": [
+        {
+          "title": "Tone Master Pro Model Guide v1.1.100 / Rev. A",
+          "url": "https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf#page=55",
+          "revision": "Exact-model guide, printed p. 53 / PDF p. 55; checked 2026-12-15. Large Hall Dispersion Switch adjusts low-frequency delay in the reverb trail; no numeric or implementation details are given."
+        },
+        {
+          "title": "Fender Tone Master Pro Model Guide H",
+          "url": "https://www.fmicassets.com/Damroot/Original/10146/OM_2274900000_Tone-Master-Pro-Model-Guide-H_EN.pdf",
+          "revision": "Current official PDF URL checked 2026-12-15; its contents were not inspectable, so revision and current Large Hall applicability remain unknown."
+        },
+        {
+          "title": "Fender Tone Master Pro Firmware and Pro Control App Updates",
+          "url": "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates",
+          "revision": "Checked 2026-12-15. Lists v1.8.87 dated 2026-11-23; current notes do not mention Large Hall Dispersion. Installed firmware is unknown."
+        }
+      ],
+      "source_urls": [
+        "https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf#page=55",
+        "https://www.fmicassets.com/Damroot/Original/10146/OM_2274900000_Tone-Master-Pro-Model-Guide-H_EN.pdf",
+        "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates"
+      ],
+      "qualification": "This is a project-authored role mapping on existing Hall Reverb ID 29 / display 30. Fender publishes only the low-frequency tail-delay role, not the project split, delay, ramp, setting, topology, DSP, latency, or sound. Current Guide H applicability and installed firmware remain unknown; active picker membership is unchanged."
     }
   ],
   "constraints": [
