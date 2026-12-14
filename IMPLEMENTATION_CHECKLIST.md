@@ -2535,5 +2535,5 @@ The handoff-named `make comparison-plan` and `make comparison-verify` targets ar
 - [x] Publish source-qualified Fractal brand, flagship comparison, Effects Matrix, latency report, and EQF-17 checklist updates in `f14fb5c8`; `make -s test-docs` passes (326 requirements / 353 rows), with no vendor waveform equations, DSP, or sound parity claimed.
 - [x] Record EQF-17 in `research-state.json`; the ledger validates 259 completed / 136 active / 19 queued, and preserves the independent queue plus the capability-audit cursor.
 - [x] Verify EQF-17 with 5/5 checkpoint regression tests, `make -s verify-fractal-filter-waveforms-checkpoint`, `make -s research-verify` (259 / 19), `make -s test-docs` (326 / 353), `make -s inspect-effect-picker` (162 rows), `jq empty research-state.json`, and `git diff --check`.
-- [ ] Publish the validated research ledger/checklist update to verified `origin/main`; fetch and confirm zero ahead/behind.
+- [x] Publish EQF-17 research ledger/checklist commit `61e8d2787f82f6a7ccda14802cfd8ae33d38186f` to verified `origin/main`; a fresh fetch confirms zero ahead/behind.
 - [ ] Manual listening, physical Windows playback, exact FM9 Mark II Turbo/installed firmware applicability, and sustained Android/Linux/Windows device timing.
