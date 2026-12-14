@@ -237,17 +237,27 @@ def verify(commit: str) -> None:
 
 def self_test(state: dict[str, object]) -> None:
     original = json.dumps(state, ensure_ascii=False, sort_keys=True)
-    updated = update_state(state, "test-only-implementation-commit")
+    source = copy.deepcopy(state)
+    if source.get("latest_audit", {}).get("name") == NAME:
+        source["current_checkpoint"] = copy.deepcopy(source["previous_checkpoint"])
+        source["latest_audit"] = {"name": PREVIOUS_NAME}
+        source["previous_checkpoint_commit"] = (
+            "5bb772629424ded3d3fe634a7091f895dfeedf49"
+        )
+        for key in ("completed_checkpoints", "active_goal_checkpoints"):
+            source[key] = [item for item in source[key] if item.get("name") != NAME]
+    baseline = copy.deepcopy(source)
+    updated = update_state(source, "test-only-implementation-commit")
     assert json.dumps(state, ensure_ascii=False, sort_keys=True) == original
     assert updated["latest_audit"]["name"] == NAME
     assert updated["completed_checkpoints"][0]["name"] == NAME
     assert updated["active_goal_checkpoints"][0]["name"] == NAME
     assert updated["current_checkpoint"]["picker_index"] == 16
-    assert updated["previous_checkpoint"] == state["current_checkpoint"]
+    assert updated["previous_checkpoint"] == baseline["current_checkpoint"]
     assert updated["previous_checkpoint_commit"] == "test-only-implementation-commit"
-    assert updated["next_research"] == state["next_research"]
-    assert len(updated["completed_checkpoints"]) == len(state["completed_checkpoints"]) + 1
-    assert len(updated["active_goal_checkpoints"]) == len(state["active_goal_checkpoints"]) + 1
+    assert updated["next_research"] == baseline["next_research"]
+    assert len(updated["completed_checkpoints"]) == len(baseline["completed_checkpoints"]) + 1
+    assert len(updated["active_goal_checkpoints"]) == len(baseline["active_goal_checkpoints"]) + 1
     assert updated["continuation_cursor"]["next_feature"] == NEXT_FEATURE
 
 
