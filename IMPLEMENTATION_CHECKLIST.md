@@ -443,8 +443,8 @@ Status marks in the first column mean: [x] implemented and verified, [~] partial
 - [x] `make -s test-windows-fractal-flanger-lfo-square` passes portable Windows option/parser and processor checks; `make -s windows-cross-build` completes the Windows MinGW build (96 targets rebuilt incrementally; earlier full build completed 107/107).
 - [x] Three Ryzen 9 5950X Release runs, 48 kHz stereo/128 frames, 3,000 warm-up and 20,000 measured calls/profile/run, report median p95/range for the whole Flanger: Sine/50 Hz 0.078% (0.059–0.084%), Square/50 Hz 0.089% (0.057–0.098%), Sine/2 Hz 0.093% (0.065–0.117%), Square/2 Hz 0.066% (0.066–0.094%). The host was busy; ranges overlap and do not establish incremental CPU cost. Every profile has zero callback allocations and deadline misses. No added fixed latency; desktop measurements do not predict device load.
 - [x] Synchronize canonical Fractal notes, flagship comparison, effects matrix, latency report, and implementation checklist without changing picker membership.
-- [ ] Publish the validated implementation/docs on verified upstream `main`, then fetch and confirm zero ahead/behind.
-- [ ] Record this completed checkpoint in `research-state.json` and advance only the flagship cursor; preserve the 19-item general queue and all independent cursors.
+- [x] Published implementation/docs commit 60337ae8214c009df8351cb91069f7c46039b9b7 on verified upstream `main`; a fresh fetch confirms zero ahead/behind.
+- [x] Recorded this checkpoint in `research-state.json` with 243 completed checkpoints; advanced only the flagship cursor and preserved the 19-item general queue.
 - [ ] Human listening, physical Fractal comparison, exact Mark II Turbo applicability/installed firmware, physical Windows endpoint playback, and sustained Android/Linux/Windows device timing remain manual. No Fractal settings, DSP, or sound parity is claimed.
 
 ## HeadRush Prime Drum Machine — categorized project-authored generator (2026-11-28)
