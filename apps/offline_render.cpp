@@ -2928,6 +2928,46 @@ Options parse_options(int argc, char** argv, int first) {
             options.flanger_enabled = true;
             continue;
         }
+        if (key == "--flanger-lfo-waveform") {
+            if (i + 1 >= argc) {
+                throw std::invalid_argument("Missing value for --flanger-lfo-waveform");
+            }
+            const std::string_view value(argv[++i]);
+            if (value == "sine") {
+                options.flanger.lfo_waveform =
+                    tabletfx::FlangerLfoWaveform::Sine;
+            } else if (value == "square") {
+                options.flanger.lfo_waveform =
+                    tabletfx::FlangerLfoWaveform::Square;
+            } else if (value == "triangle") {
+                options.flanger.lfo_waveform =
+                    tabletfx::FlangerLfoWaveform::Triangle;
+            } else if (value == "saw-up") {
+                options.flanger.lfo_waveform =
+                    tabletfx::FlangerLfoWaveform::SawUp;
+            } else if (value == "saw-down") {
+                options.flanger.lfo_waveform =
+                    tabletfx::FlangerLfoWaveform::SawDown;
+            } else {
+                throw std::invalid_argument(
+                    "Flanger LFO waveform must be sine, square, triangle, saw-up, or saw-down");
+            }
+            options.flanger_enabled = true;
+            continue;
+        }
+        if (key == "--flanger-lfo-high-cut-hz") {
+            if (i + 1 >= argc) {
+                throw std::invalid_argument("Missing value for --flanger-lfo-high-cut-hz");
+            }
+            options.flanger.lfo_high_cut_hz = parse_float(key, argv[++i]);
+            if (options.flanger.lfo_high_cut_hz < 1.0F ||
+                options.flanger.lfo_high_cut_hz > 50.0F) {
+                throw std::invalid_argument(
+                    "Flanger LFO High Cut must be within 1..50 Hz");
+            }
+            options.flanger_enabled = true;
+            continue;
+        }
         if (key == "--flanger-mode") {
             if (i + 1 >= argc) {
                 throw std::invalid_argument("Missing value for --flanger-mode");
@@ -6984,6 +7024,8 @@ void print_usage() {
                   " [--flanger-delay-ms ms]"
                   " [--flanger-depth-ms ms] [--flanger-feedback 0..0.9]"
                   " [--flanger-feedback-polarity positive|negative] [--flanger-mix 0..1]"
+                  " [--flanger-lfo-waveform sine|square|triangle|saw-up|saw-down]"
+                  " [--flanger-lfo-high-cut-hz 1..50]"
                   " [--manual-thru-zero-flanger]"
                   " [--manual-thru-zero-flanger-minimum-time-ms 0.340..19.990]"
                   " [--manual-thru-zero-flanger-maximum-time-ms 0.350..20]"

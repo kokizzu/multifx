@@ -5572,6 +5572,10 @@ public:
             ? tabletfx::FlangerLfoWaveform::Square
             : lfo_waveform == 2U
                 ? tabletfx::FlangerLfoWaveform::Triangle
+                : lfo_waveform == 3U
+                    ? tabletfx::FlangerLfoWaveform::SawUp
+                    : lfo_waveform == 4U
+                        ? tabletfx::FlangerLfoWaveform::SawDown
                 : tabletfx::FlangerLfoWaveform::Sine;
         static_cast<tabletfx::Flanger*>(effects_[17].effect.get())
             ->set_parameters(parameters);

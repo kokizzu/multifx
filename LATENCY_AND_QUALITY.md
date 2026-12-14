@@ -5676,6 +5676,29 @@ The ranges overlap and vary with host scheduling, so they do not quantify Triang
 
 Sources: [November 2026 Blocks Guide, printed Flanger p. 49 and shared waveform reference p. 111](https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf) · [FM9 Downloads and firmware](https://www.fractalaudio.com/fm9-downloads/).
 
+## Fractal FM9-family generic Flanger Saw Up/Down LFO — 2026-12-14
+
+The November 2026 Fractal Blocks Guide lists Saw Up and Saw Down in the shared modulation-waveform reference (printed p. 111). It says Flanger LFO Type selects the waveform (p. 49), and describes LFO High Cut as rounding sharp transitions, basically unfiltered at 50 Hz, and useful to prevent saw/square/random clicks or pops (p. 50). It gives no numeric DSP-meter use or latency. The FM9 Downloads page describes the linked guide as Axe-Fx III/FM3 material and lists v12.0 for FM9 Original/Turbo without a separate Mark II Turbo entry; exact applicability and installed firmware remain unknown.
+
+The project-authored Saw Up and Saw Down options reuse the existing generic Modulation Flanger ID 17 state, phase offset, High Cut smoother, and Quantize cache. Sine remains default; no extra state, buffer, fixed latency, or process allocation is added. Native state is 4,896 B and focused WASM state is 4,864 B. HeadlessChrome 151 Play/capture on local prerecorded Guitar-TECHS stereo DI (48 kHz, 48,000 frames) measured RMS differences of 0.0096693 (Sine vs. unfiltered Saw Up), 0.0057418 (Saw Up 50 vs. 2 Hz High Cut), 0.0066645 (Saw Up vs. Saw Down at 2 Hz), and 0.0005640 (Saw Up unquantized vs. 8 steps at 2 Hz).
+
+Three AMD Ryzen 9 5950X Release runs used 48 kHz stereo, 128-frame callbacks (2.666667 ms deadline), 3,000 warm-up calls and 20,000 measured calls/profile/run. Values are p95 use of one callback budget for the complete Flanger, not isolated saw cost:
+
+| LFO profile | Median p95 | Observed p95 range | State | Added fixed latency | Allocations / deadline misses per run |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Sine, 50 Hz High Cut | 0.065% | 0.065–0.099% | 4,896 B | 0 frames | 0 / 0 |
+| Sine, 2 Hz High Cut | 0.071% | 0.070–0.088% | 4,896 B | 0 frames | 0 / 0 |
+| Saw Up, 50 Hz High Cut | 0.064% | 0.061–0.108% | 4,896 B | 0 frames | 0 / 0 |
+| Saw Up, 2 Hz High Cut | 0.071% | 0.067–0.113% | 4,896 B | 0 frames | 0 / 0 |
+| Saw Up, 8 steps, 2 Hz | 0.083% | 0.078–0.125% | 4,896 B | 0 frames | 0 / 0 |
+| Saw Down, 50 Hz High Cut | 0.080% | 0.064–0.111% | 4,896 B | 0 frames | 0 / 0 |
+| Saw Down, 2 Hz High Cut | 0.108% | 0.086–0.127% | 4,896 B | 0 frames | 0 / 0 |
+| Saw Down, 8 steps, 2 Hz | 0.083% | 0.078–0.157% | 4,896 B | 0 frames | 0 / 0 |
+
+The host was heavily contended during these runs (1/5/15-minute load averages ranged 11.21–17.76 / 17.20–19.29 / 17.13–17.76). The profiles' p95 ranges overlap and vary, so they do not establish a stable incremental waveform CPU cost or predict device load. These measurements are not a Fractal DSP-meter reading. Physical Windows endpoint playback, human listening, exact model/firmware applicability, and sustained Android/Linux/Windows target-device timing remain open.
+
+Sources: [November 2026 Blocks Guide, printed Flanger pp. 49–50 and shared waveform reference p. 111](https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf) · [FM9 Downloads and firmware](https://www.fractalaudio.com/fm9-downloads/).
+
 ## Fractal FM9-family generic Flanger LFO Square — 2026-12-14
 
 The November 2026 Blocks Guide, printed p. 49, says Flanger LFO Type selects a waveform. Its shared reference on printed p. 111 includes Square in its normal 50%-duty form and warns that a square LFO without effective slope can click while modulating delay time unless damped. The Flanger page (printed p. 50) says High Cut rounds sharp LFO transitions and warns that Square can click or pop without damping. The guide does not publish exact type choices, a Square model, DSP percentage, or latency. Its cover names FM9, while the current Downloads page describes the linked guide as Axe-Fx III/FM3 material and lists v12.0 for Original/Turbo without naming Mark II Turbo separately. Exact Mark II Turbo applicability and installed firmware remain unknown.

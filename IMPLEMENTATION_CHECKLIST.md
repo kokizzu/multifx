@@ -459,6 +459,18 @@ Status marks in the first column mean: [x] implemented and verified, [~] partial
 - [x] Recorded this checkpoint in `research-state.json` with 244 completed checkpoints; advanced only the flagship cursor and preserved the 19-item general queue plus all independent cursors.
 - [ ] Human listening, physical Fractal comparison, exact Mark II Turbo applicability/installed firmware, physical Windows endpoint playback, and sustained Android/Linux/Windows device timing remain manual. No Fractal settings, DSP, or sound parity is claimed.
 
+## Fractal FM9-family generic Flanger Saw Up/Down LFO — Modulation ID 17 (2026-12-14)
+
+- [x] Checked the November 2026 Blocks Guide (printed Flanger pp. 49–50 and shared waveform reference p. 111): Saw Up/Down are shared modulation shapes; High Cut rounds sharp transitions, 50 Hz is basically unfiltered, and saws can click/pop without damping. The guide does not publish numeric DSP or latency. The FM9 Downloads page describes Axe-Fx III/FM3 guide scope and lists v12.0 for Original/Turbo without separately naming Mark II Turbo; exact applicability and installed firmware remain unknown.
+- [x] Added opt-in project-authored rising Saw Up and falling Saw Down LFOs to generic Modulation Flanger ID 17. Sine remains default, picker membership is unchanged, and the saws reuse existing phase, stereo offset, High Cut, and Quantize state. No additional state, buffer, fixed latency, or callback allocation is added; state remains 4,896 B native / 4,864 B focused WASM. No Fractal settings, DSP, or sound parity is claimed.
+- [x] `make -s test-fractal-flanger-lfo-saw` passes the native Flanger test and offline CLI suite, including Sine/Saw distinction, High Cut, saw direction, Quantize, stereo phase, phase-continuous transitions, deterministic reset, finite output, and zero process allocations.
+- [x] `make -s web-test-fractal-flanger-lfo-saw` passes HeadlessChrome 151 Play/capture on local prerecorded Guitar-TECHS stereo DI (48 kHz/48,000 frames), checking Modulation category, Sine default, Saw Up/Down, High Cut, and Quantize. `make -s test-windows-fractal-flanger-lfo-saw` passes the portable Windows parser/processor test; `make -s windows-cross-build` builds all 107 MinGW targets. Physical Windows endpoint playback remains untested.
+- [x] Three Ryzen 9 5950X Release runs (48 kHz stereo/128 frames, 2.666667 ms budget, 3,000 warm-ups/20,000 callbacks per profile) report zero allocations and deadline misses. Whole-Flanger p95 medians/ranges are documented in `LATENCY_AND_QUALITY.md`; the host load was high, ranges overlap, and incremental CPU cost/device load remain unresolved.
+- [x] Synchronized the canonical Fractal record, flagship comparison, effect matrix, latency report, and implementation checklist without changing picker membership.
+- [ ] Publish the validated implementation/docs commit to verified upstream `main`, fetch it, and confirm zero ahead/behind.
+- [ ] Record this checkpoint in `research-state.json`, advance only the flagship cursor, and preserve all independent queues.
+- [ ] Human listening, physical Fractal comparison, exact Mark II Turbo applicability/installed firmware, physical Windows endpoint playback, and sustained Android/Linux/Windows device timing remain manual. Do not claim vendor settings, DSP, or sound parity.
+
 ## HeadRush Prime Drum Machine — categorized project-authored generator (2026-11-28)
 
 - [x] Checked Prime User Guide v5.0.0 §§4.11.2–4.11.5 (printed pp. 44–47), cumulative v5.2.0 firmware notes, and the official Drum Machine support article. The guide names pattern/count-in, tempo/fill, Accent, kit, and style controls, but does not publish numeric ranges/defaults. The listed v5.2.0 release does not establish installed device firmware.

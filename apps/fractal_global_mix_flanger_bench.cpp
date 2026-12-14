@@ -66,6 +66,8 @@ std::string_view lfo_waveform_name(tabletfx::FlangerLfoWaveform value) {
     case tabletfx::FlangerLfoWaveform::Sine: return "sine";
     case tabletfx::FlangerLfoWaveform::Square: return "square";
     case tabletfx::FlangerLfoWaveform::Triangle: return "triangle";
+    case tabletfx::FlangerLfoWaveform::SawUp: return "saw-up";
+    case tabletfx::FlangerLfoWaveform::SawDown: return "saw-down";
     }
     return "invalid";
 }
@@ -258,8 +260,40 @@ int main() {
     quantized_triangle.lfo_high_cut_hz = 2.0F;
     triangle_ok = run_profile("flanger_triangle_lfo_8_steps_2_hz_high_cut",
                               quantized_triangle) && triangle_ok;
+    constexpr std::array<tabletfx::FlangerLfoWaveform, 2> saw_waveforms{
+        tabletfx::FlangerLfoWaveform::SawUp,
+        tabletfx::FlangerLfoWaveform::SawDown,
+    };
+    bool saw_ok = true;
+    for (std::size_t i = 0U; i < saw_waveforms.size(); ++i) {
+        for (const float high_cut : {50.0F, 2.0F}) {
+            tabletfx::FlangerParameters parameters;
+            parameters.rate_hz = 4.0F;
+            parameters.base_delay_ms = 3.0F;
+            parameters.depth_ms = 1.2F;
+            parameters.lfo_waveform = saw_waveforms[i];
+            parameters.lfo_high_cut_hz = high_cut;
+            const std::string_view profile_name = high_cut == 50.0F
+                ? (i == 0U ? "flanger_saw_up_50_hz_unfiltered"
+                           : "flanger_saw_down_50_hz_unfiltered")
+                : (i == 0U ? "flanger_saw_up_2_hz_high_cut"
+                           : "flanger_saw_down_2_hz_high_cut");
+            saw_ok = run_profile(profile_name, parameters) && saw_ok;
+        }
+        tabletfx::FlangerParameters quantized_saw;
+        quantized_saw.rate_hz = 4.0F;
+        quantized_saw.base_delay_ms = 3.0F;
+        quantized_saw.depth_ms = 1.2F;
+        quantized_saw.lfo_waveform = saw_waveforms[i];
+        quantized_saw.lfo_quantize_steps = 8U;
+        quantized_saw.lfo_high_cut_hz = 2.0F;
+        const std::string_view quantized_profile = i == 0U
+            ? "flanger_saw_up_8_steps_2_hz_high_cut"
+            : "flanger_saw_down_8_steps_2_hz_high_cut";
+        saw_ok = run_profile(quantized_profile, quantized_saw) && saw_ok;
+    }
     return disabled_ok && enabled_ok && auto_depth_ok && quantize_ok && high_cut_ok &&
-           square_ok && triangle_ok
+           square_ok && triangle_ok && saw_ok
         ? 0
         : 1;
 }

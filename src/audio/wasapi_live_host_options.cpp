@@ -2984,7 +2984,7 @@ bool parse_wasapi_live_host_options(
         }
         if (option == "--flanger-lfo-waveform") {
             if (argument >= arguments.size()) {
-                error = "--flanger-lfo-waveform requires sine, square, or triangle";
+                error = "--flanger-lfo-waveform requires sine, square, triangle, saw-up, or saw-down";
                 return false;
             }
             const std::string_view value = arguments[argument++];
@@ -2994,8 +2994,12 @@ bool parse_wasapi_live_host_options(
                 parsed.flanger.lfo_waveform = FlangerLfoWaveform::Square;
             } else if (value == "triangle") {
                 parsed.flanger.lfo_waveform = FlangerLfoWaveform::Triangle;
+            } else if (value == "saw-up") {
+                parsed.flanger.lfo_waveform = FlangerLfoWaveform::SawUp;
+            } else if (value == "saw-down") {
+                parsed.flanger.lfo_waveform = FlangerLfoWaveform::SawDown;
             } else {
-                error = "--flanger-lfo-waveform requires sine, square, or triangle";
+                error = "--flanger-lfo-waveform requires sine, square, triangle, saw-up, or saw-down";
                 return false;
             }
             flanger_lfo_waveform_option_seen = true;

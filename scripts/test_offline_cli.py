@@ -2413,6 +2413,31 @@ def check_flanger(executable: Path) -> None:
                 f"Flanger right-channel phase option did not change stereo output: RMS {difference_rms}"
             )
 
+        def render_lfo(output_path: Path, waveform: str, high_cut_hz: str) -> tuple[float, ...]:
+            subprocess.run(
+                [str(executable), "render", str(stereo_source), str(output_path),
+                 "--flanger-rate-hz", "4", "--flanger-delay-ms", "3",
+                 "--flanger-depth-ms", "1.2", "--flanger-feedback", "0",
+                 "--flanger-mix", "1", "--flanger-lfo-waveform", waveform,
+                 "--flanger-lfo-high-cut-hz", high_cut_hz],
+                capture_output=True, text=True, check=True,
+            )
+            payload = output_path.read_bytes()[44:]
+            return struct.unpack("<" + "f" * (len(payload) // 4), payload)
+
+        sine_lfo = render_lfo(root / "sine-lfo.wav", "sine", "50")
+        saw_up = render_lfo(root / "saw-up.wav", "saw-up", "2")
+        saw_up_unfiltered = render_lfo(root / "saw-up-unfiltered.wav", "saw-up", "50")
+        saw_down = render_lfo(root / "saw-down.wav", "saw-down", "2")
+        def rms(left: tuple[float, ...], right: tuple[float, ...]) -> float:
+            return math.sqrt(sum(
+                (a - b) ** 2 for a, b in zip(left, right, strict=True)
+            ) / len(left))
+        if (rms(sine_lfo, saw_up) < 1e-4 or
+                rms(saw_up, saw_down) < 1e-5 or
+                rms(saw_up_unfiltered, saw_up) < 1e-5):
+            raise AssertionError("Flanger saw-up/down options or High Cut did not change stereo output")
+
         def render_tempo(output_path: Path, *, sync: bool, bpm: int,
                          division: str = "quarter") -> tuple[float, ...]:
             subprocess.run(

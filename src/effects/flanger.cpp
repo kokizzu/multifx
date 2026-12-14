@@ -21,8 +21,23 @@ float triangle_lfo_value(float phase_cycles) noexcept {
     return 1.0F - 4.0F * std::abs(shifted - 0.5F);
 }
 
+float saw_lfo_value(FlangerLfoWaveform waveform, float phase_cycles) noexcept {
+    // The left/right sum spans less than two cycles, so one wrap is sufficient.
+    if (phase_cycles >= 1.0F) phase_cycles -= 1.0F;
+    else if (phase_cycles < 0.0F) phase_cycles += 1.0F;
+    return waveform == FlangerLfoWaveform::SawUp
+        ? (2.0F * phase_cycles - 1.0F)
+        : (1.0F - 2.0F * phase_cycles);
+}
+
+bool is_phase_cycle_waveform(FlangerLfoWaveform waveform) noexcept {
+    return waveform == FlangerLfoWaveform::Triangle ||
+        waveform == FlangerLfoWaveform::SawUp ||
+        waveform == FlangerLfoWaveform::SawDown;
+}
+
 bool flanger_lfo_uses_phase_cycles(const FlangerParameters& parameters) noexcept {
-    return parameters.lfo_waveform == FlangerLfoWaveform::Triangle ||
+    return is_phase_cycle_waveform(parameters.lfo_waveform) ||
         (parameters.lfo_waveform == FlangerLfoWaveform::Sine &&
          parameters.lfo_quantize_steps >= 2U);
 }
@@ -131,8 +146,7 @@ void Flanger::set_parameters(FlangerParameters parameters) noexcept {
         right_phase_cycles_ = phase_cycles_from_sine_cosine(
             right_phase_sine_, right_phase_cosine_);
     }
-    if (parameters_.lfo_waveform == FlangerLfoWaveform::Triangle &&
-        parameters.lfo_waveform != FlangerLfoWaveform::Triangle) {
+    if (phase_cycles_were_active && !phase_cycles_are_active) {
         const float phase_radians = lfo_phase_cycles_ * kTwoPi;
         sine_phase_ = std::sin(phase_radians);
         cosine_phase_ = std::cos(phase_radians);
@@ -242,6 +256,8 @@ FlangerLfoWaveform Flanger::sanitize_lfo_waveform(
     case FlangerLfoWaveform::Sine:
     case FlangerLfoWaveform::Square:
     case FlangerLfoWaveform::Triangle:
+    case FlangerLfoWaveform::SawUp:
+    case FlangerLfoWaveform::SawDown:
         return waveform;
     }
     return FlangerLfoWaveform::Sine;
@@ -285,12 +301,23 @@ float Flanger::cached_quantized_lfo_value(std::uint16_t channel,
         lfo_quantize_bins_[channel] = static_cast<std::int8_t>(bin);
         const float center_phase =
             (static_cast<float>(bin) + 0.5F) / static_cast<float>(steps);
-        lfo_quantize_values_[channel] =
-            parameters_.lfo_waveform == FlangerLfoWaveform::Triangle
-                ? triangle_lfo_value(center_phase)
-                : parameters_.lfo_waveform == FlangerLfoWaveform::Square
-                    ? (center_phase < 0.5F ? 1.0F : -1.0F)
-                    : std::sin(center_phase * kTwoPi);
+        switch (parameters_.lfo_waveform) {
+        case FlangerLfoWaveform::Triangle:
+            lfo_quantize_values_[channel] = triangle_lfo_value(center_phase);
+            break;
+        case FlangerLfoWaveform::SawUp:
+        case FlangerLfoWaveform::SawDown:
+            lfo_quantize_values_[channel] =
+                saw_lfo_value(parameters_.lfo_waveform, center_phase);
+            break;
+        case FlangerLfoWaveform::Square:
+            lfo_quantize_values_[channel] = center_phase < 0.5F ? 1.0F : -1.0F;
+            break;
+        case FlangerLfoWaveform::Sine:
+        default:
+            lfo_quantize_values_[channel] = std::sin(center_phase * kTwoPi);
+            break;
+        }
     }
     return lfo_quantize_values_[channel];
 }
@@ -389,23 +416,29 @@ void Flanger::process(std::span<float> interleaved,
         const bool square_lfo =
             parameters_.lfo_waveform == FlangerLfoWaveform::Square &&
             parameters_.mode == FlangerMode::Flanger;
-        const bool triangle_lfo =
-            parameters_.lfo_waveform == FlangerLfoWaveform::Triangle &&
+        const bool phase_cycle_lfo =
+            is_phase_cycle_waveform(parameters_.lfo_waveform) &&
             parameters_.mode == FlangerMode::Flanger;
         float left_modulation = quantize_lfo
             ? cached_quantized_lfo_value(0U, lfo_phase_cycles_)
-            : triangle_lfo ? triangle_lfo_value(lfo_phase_cycles_)
+            : phase_cycle_lfo
+                ? parameters_.lfo_waveform == FlangerLfoWaveform::Triangle
+                    ? triangle_lfo_value(lfo_phase_cycles_)
+                    : saw_lfo_value(parameters_.lfo_waveform, lfo_phase_cycles_)
             : square_lfo ? (sine_phase_ >= 0.0F ? 1.0F : -1.0F)
                          : sine_phase_;
-        float right_modulation = triangle_lfo || square_lfo
+        float right_modulation = phase_cycle_lfo || square_lfo
             ? left_modulation
             : sine_phase_;
         if (parameters_.mode == FlangerMode::Flanger && channels_ > 1) {
             right_modulation = quantize_lfo
                 ? cached_quantized_lfo_value(
                     1U, lfo_phase_cycles_ + right_phase_cycles_)
-                : triangle_lfo
-                    ? triangle_lfo_value(lfo_phase_cycles_ + right_phase_cycles_)
+                : phase_cycle_lfo
+                    ? parameters_.lfo_waveform == FlangerLfoWaveform::Triangle
+                        ? triangle_lfo_value(lfo_phase_cycles_ + right_phase_cycles_)
+                        : saw_lfo_value(parameters_.lfo_waveform,
+                                        lfo_phase_cycles_ + right_phase_cycles_)
                 : square_lfo
                     ? (sine_phase_ * right_phase_cosine_ +
                        cosine_phase_ * right_phase_sine_ >= 0.0F ? 1.0F : -1.0F)
@@ -541,14 +574,13 @@ void Flanger::retarget(bool immediate) noexcept {
 }
 
 void Flanger::advance_modulator() noexcept {
-    const bool triangle_lfo =
-        parameters_.lfo_waveform == FlangerLfoWaveform::Triangle;
-    if (triangle_lfo || (parameters_.lfo_quantize_steps >= 2U &&
-                         parameters_.lfo_waveform == FlangerLfoWaveform::Sine)) {
+    const bool phase_cycle_lfo = is_phase_cycle_waveform(parameters_.lfo_waveform);
+    if (phase_cycle_lfo || (parameters_.lfo_quantize_steps >= 2U &&
+                            parameters_.lfo_waveform == FlangerLfoWaveform::Sine)) {
         lfo_phase_cycles_ += lfo_phase_cycles_step_;
         if (lfo_phase_cycles_ >= 1.0F) lfo_phase_cycles_ -= 1.0F;
     }
-    if (triangle_lfo) return;
+    if (phase_cycle_lfo) return;
     const float old_sine = sine_phase_;
     sine_phase_ = old_sine * cosine_increment_ +
                   cosine_phase_ * sine_increment_;
@@ -580,19 +612,25 @@ void Flanger::reset_lfo_high_cut_state() noexcept {
                               parameters_.mode == FlangerMode::Flanger;
     const bool square_lfo = parameters_.lfo_waveform == FlangerLfoWaveform::Square &&
                             parameters_.mode == FlangerMode::Flanger;
-    const bool triangle_lfo =
-        parameters_.lfo_waveform == FlangerLfoWaveform::Triangle &&
+    const bool phase_cycle_lfo =
+        is_phase_cycle_waveform(parameters_.lfo_waveform) &&
         parameters_.mode == FlangerMode::Flanger;
     lfo_high_cut_state_[0] = quantize_lfo
         ? cached_quantized_lfo_value(0U, lfo_phase_cycles_)
-        : triangle_lfo ? triangle_lfo_value(lfo_phase_cycles_)
+        : phase_cycle_lfo
+            ? parameters_.lfo_waveform == FlangerLfoWaveform::Triangle
+                ? triangle_lfo_value(lfo_phase_cycles_)
+                : saw_lfo_value(parameters_.lfo_waveform, lfo_phase_cycles_)
         : square_lfo ? (sine_phase_ >= 0.0F ? 1.0F : -1.0F) : sine_phase_;
     if (channels_ > 1) {
         lfo_high_cut_state_[1] = quantize_lfo
             ? cached_quantized_lfo_value(
                   1U, lfo_phase_cycles_ + right_phase_cycles_)
-            : triangle_lfo
-                ? triangle_lfo_value(lfo_phase_cycles_ + right_phase_cycles_)
+            : phase_cycle_lfo
+                ? parameters_.lfo_waveform == FlangerLfoWaveform::Triangle
+                    ? triangle_lfo_value(lfo_phase_cycles_ + right_phase_cycles_)
+                    : saw_lfo_value(parameters_.lfo_waveform,
+                                    lfo_phase_cycles_ + right_phase_cycles_)
             : square_lfo
                 ? (sine_phase_ * right_phase_cosine_ +
                    cosine_phase_ * right_phase_sine_ >= 0.0F ? 1.0F : -1.0F)

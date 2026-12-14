@@ -10197,6 +10197,21 @@ bool test_fractal_flanger_lfo_quantize_wasapi_path() {
                 "parse project Triangle Flanger LFO for the Windows host")) {
         return false;
     }
+    constexpr std::array<std::string_view, 4U> valid_saw_up_waveform_args{
+        "--effect", "flanger", "--flanger-lfo-waveform", "saw-up"};
+    constexpr std::array<std::string_view, 4U> valid_saw_down_waveform_args{
+        "--effect", "flanger", "--flanger-lfo-waveform", "saw-down"};
+    if (!expect(parse_wasapi_live_host_options(
+                    valid_saw_up_waveform_args, options, error) &&
+                    options.flanger.lfo_waveform ==
+                        tabletfx::FlangerLfoWaveform::SawUp &&
+                    parse_wasapi_live_host_options(
+                        valid_saw_down_waveform_args, options, error) &&
+                    options.flanger.lfo_waveform ==
+                        tabletfx::FlangerLfoWaveform::SawDown,
+                "parse project Saw Up and Saw Down Flanger LFOs for the Windows host")) {
+        return false;
+    }
     constexpr std::array<std::string_view, 4U> one_step_args{
         "--effect", "flanger", "--flanger-lfo-quantize-steps", "1"};
     constexpr std::array<std::string_view, 4U> too_many_args{
@@ -10249,28 +10264,44 @@ bool test_fractal_flanger_lfo_quantize_wasapi_path() {
     triangle_parameters.lfo_waveform = tabletfx::FlangerLfoWaveform::Triangle;
     FlangerParameters quantized_triangle_parameters = triangle_parameters;
     quantized_triangle_parameters.lfo_quantize_steps = 8U;
+    FlangerParameters saw_up_parameters = high_cut_parameters;
+    saw_up_parameters.lfo_waveform = tabletfx::FlangerLfoWaveform::SawUp;
+    FlangerParameters saw_down_parameters = high_cut_parameters;
+    saw_down_parameters.lfo_waveform = tabletfx::FlangerLfoWaveform::SawDown;
+    FlangerParameters quantized_saw_parameters = saw_up_parameters;
+    quantized_saw_parameters.lfo_quantize_steps = 8U;
     WasapiLiveEffectProcessor smooth(WasapiLiveEffectId::flanger);
     WasapiLiveEffectProcessor quantized(WasapiLiveEffectId::flanger);
     WasapiLiveEffectProcessor high_cut(WasapiLiveEffectId::flanger);
     WasapiLiveEffectProcessor square(WasapiLiveEffectId::flanger);
     WasapiLiveEffectProcessor triangle(WasapiLiveEffectId::flanger);
     WasapiLiveEffectProcessor quantized_triangle(WasapiLiveEffectId::flanger);
+    WasapiLiveEffectProcessor saw_up(WasapiLiveEffectId::flanger);
+    WasapiLiveEffectProcessor saw_down(WasapiLiveEffectId::flanger);
+    WasapiLiveEffectProcessor quantized_saw(WasapiLiveEffectId::flanger);
     if (!expect(smooth.supported() && quantized.supported() && high_cut.supported() &&
                     square.supported() && triangle.supported() &&
-                    quantized_triangle.supported() &&
+                    quantized_triangle.supported() && saw_up.supported() &&
+                    saw_down.supported() && quantized_saw.supported() &&
                     smooth.configure_flanger(smooth_parameters) &&
                     quantized.configure_flanger(quantized_parameters) &&
                     high_cut.configure_flanger(high_cut_parameters) &&
                     square.configure_flanger(square_parameters) &&
                     triangle.configure_flanger(triangle_parameters) &&
                     quantized_triangle.configure_flanger(quantized_triangle_parameters) &&
+                    saw_up.configure_flanger(saw_up_parameters) &&
+                    saw_down.configure_flanger(saw_down_parameters) &&
+                    quantized_saw.configure_flanger(quantized_saw_parameters) &&
                     smooth.configure_runtime(runtime) &&
                     quantized.configure_runtime(runtime) &&
                     high_cut.configure_runtime(runtime) &&
                     square.configure_runtime(runtime) &&
                     triangle.configure_runtime(runtime) &&
-                    quantized_triangle.configure_runtime(runtime),
-                "prepare smooth, quantized, high-cut, Square, and Triangle generic Flanger for WASAPI")) {
+                    quantized_triangle.configure_runtime(runtime) &&
+                    saw_up.configure_runtime(runtime) &&
+                    saw_down.configure_runtime(runtime) &&
+                    quantized_saw.configure_runtime(runtime),
+                "prepare smooth, quantized, high-cut, Square, Triangle, and saw generic Flanger for WASAPI")) {
         return false;
     }
 
@@ -10284,11 +10315,17 @@ bool test_fractal_flanger_lfo_quantize_wasapi_path() {
     std::array<float, frames * 2U> square_output{};
     std::array<float, frames * 2U> triangle_output{};
     std::array<float, frames * 2U> quantized_triangle_output{};
+    std::array<float, frames * 2U> saw_up_output{};
+    std::array<float, frames * 2U> saw_down_output{};
+    std::array<float, frames * 2U> quantized_saw_output{};
     double difference_energy = 0.0;
     double high_cut_difference_energy = 0.0;
     double square_difference_energy = 0.0;
     double triangle_difference_energy = 0.0;
     double triangle_quantize_difference_energy = 0.0;
+    double saw_up_difference_energy = 0.0;
+    double saw_direction_difference_energy = 0.0;
+    double saw_quantize_difference_energy = 0.0;
     std::size_t sample_count = 0U;
     bool finite = true;
     const std::size_t allocations_before =
@@ -10316,13 +10353,23 @@ bool test_fractal_flanger_lfo_quantize_wasapi_path() {
         WasapiLiveEffectProcessor::process_callback(
             &quantized_triangle, input.data(), 2U,
             quantized_triangle_output.data(), 2U, frames);
+        WasapiLiveEffectProcessor::process_callback(
+            &saw_up, input.data(), 2U, saw_up_output.data(), 2U, frames);
+        WasapiLiveEffectProcessor::process_callback(
+            &saw_down, input.data(), 2U, saw_down_output.data(), 2U, frames);
+        WasapiLiveEffectProcessor::process_callback(
+            &quantized_saw, input.data(), 2U,
+            quantized_saw_output.data(), 2U, frames);
         for (std::size_t sample = 0U; sample < input.size(); ++sample) {
             finite = finite && std::isfinite(smooth_output[sample]) &&
                      std::isfinite(quantized_output[sample]) &&
                      std::isfinite(high_cut_output[sample]) &&
                      std::isfinite(square_output[sample]) &&
                      std::isfinite(triangle_output[sample]) &&
-                     std::isfinite(quantized_triangle_output[sample]);
+                     std::isfinite(quantized_triangle_output[sample]) &&
+                     std::isfinite(saw_up_output[sample]) &&
+                     std::isfinite(saw_down_output[sample]) &&
+                     std::isfinite(quantized_saw_output[sample]);
             const double difference =
                 static_cast<double>(smooth_output[sample]) -
                 quantized_output[sample];
@@ -10341,6 +10388,18 @@ bool test_fractal_flanger_lfo_quantize_wasapi_path() {
                 quantized_triangle_output[sample];
             triangle_quantize_difference_energy +=
                 triangle_quantize_difference * triangle_quantize_difference;
+            const double saw_up_difference =
+                static_cast<double>(high_cut_output[sample]) - saw_up_output[sample];
+            saw_up_difference_energy += saw_up_difference * saw_up_difference;
+            const double saw_direction_difference =
+                static_cast<double>(saw_up_output[sample]) - saw_down_output[sample];
+            saw_direction_difference_energy +=
+                saw_direction_difference * saw_direction_difference;
+            const double saw_quantize_difference =
+                static_cast<double>(saw_up_output[sample]) -
+                quantized_saw_output[sample];
+            saw_quantize_difference_energy +=
+                saw_quantize_difference * saw_quantize_difference;
             ++sample_count;
         }
     }
@@ -10356,17 +10415,28 @@ bool test_fractal_flanger_lfo_quantize_wasapi_path() {
         triangle_difference_energy / static_cast<double>(sample_count));
     const double triangle_quantize_difference_rms = std::sqrt(
         triangle_quantize_difference_energy / static_cast<double>(sample_count));
+    const double saw_up_difference_rms = std::sqrt(
+        saw_up_difference_energy / static_cast<double>(sample_count));
+    const double saw_direction_difference_rms = std::sqrt(
+        saw_direction_difference_energy / static_cast<double>(sample_count));
+    const double saw_quantize_difference_rms = std::sqrt(
+        saw_quantize_difference_energy / static_cast<double>(sample_count));
     return expect(finite && difference_rms > 1.0e-5 &&
                       high_cut_difference_rms > 1.0e-5 &&
                       square_difference_rms > 1.0e-4 &&
                       triangle_difference_rms > 1.0e-4 &&
                       triangle_quantize_difference_rms > 1.0e-5 &&
+                      saw_up_difference_rms > 1.0e-4 &&
+                      saw_direction_difference_rms > 1.0e-5 &&
+                      saw_quantize_difference_rms > 1.0e-5 &&
                       allocations_before == allocations_after &&
                       !smooth.callback_failed() && !quantized.callback_failed() &&
                       !high_cut.callback_failed() && !square.callback_failed() &&
                       !triangle.callback_failed() &&
-                      !quantized_triangle.callback_failed(),
-                  "WASAPI generic Flanger LFO Quantize, High Cut, Square, and Triangle change finite stereo audio without callback allocation");
+                      !quantized_triangle.callback_failed() &&
+                      !saw_up.callback_failed() && !saw_down.callback_failed() &&
+                      !quantized_saw.callback_failed(),
+                  "WASAPI generic Flanger LFO Quantize, High Cut, Square, Triangle, and Saw Up/Down change finite stereo audio without callback allocation");
 }
 
 bool test_block_mix_wasapi_route_and_performance() {

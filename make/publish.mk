@@ -424,6 +424,41 @@ record-fractal-flanger-lfo-triangle:
 verify-record-fractal-flanger-lfo-triangle:
 	$(PYTHON) scripts/record_fractal_flanger_lfo_triangle_state.py verify
 
+.PHONY: test-fractal-flanger-lfo-saw web-test-fractal-flanger-lfo-saw bench-fractal-flanger-lfo-saw test-windows-fractal-flanger-lfo-saw
+test-fractal-flanger-lfo-saw:
+	$(PYTHON) scripts/run_cmake.py build --build-target tabletfx_offline
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_flanger_tests --test-filter '^tabletfx_flanger_tests$$'
+	$(PYTHON) scripts/test_offline_cli.py --executable build/native/tabletfx_offline
+
+test-windows-fractal-flanger-lfo-saw:
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_wasapi_live_processor_tests --test-filter '^tabletfx_wasapi_flanger_lfo_quantize_tests$$' --verbose
+
+web-test-fractal-flanger-lfo-saw: test-fractal-flanger-lfo-saw web-build
+	$(PYTHON) scripts/web.py test-fractal-flanger-lfo-saw
+
+bench-fractal-flanger-lfo-saw:
+	$(PYTHON) scripts/run_cmake.py bench-fractal-global-mix-flanger
+
+.PHONY: plan-update-fractal-flanger-lfo-saw-docs update-fractal-flanger-lfo-saw-docs verify-update-fractal-flanger-lfo-saw-docs
+plan-update-fractal-flanger-lfo-saw-docs:
+	$(PYTHON) scripts/update_fractal_flanger_lfo_saw_docs.py plan
+
+update-fractal-flanger-lfo-saw-docs:
+	$(PYTHON) scripts/update_fractal_flanger_lfo_saw_docs.py apply
+
+verify-update-fractal-flanger-lfo-saw-docs:
+	$(PYTHON) scripts/update_fractal_flanger_lfo_saw_docs.py verify
+
+.PHONY: plan-record-fractal-flanger-lfo-saw record-fractal-flanger-lfo-saw verify-record-fractal-flanger-lfo-saw
+plan-record-fractal-flanger-lfo-saw:
+	$(PYTHON) scripts/record_fractal_flanger_lfo_saw_state.py plan
+
+record-fractal-flanger-lfo-saw:
+	$(PYTHON) scripts/record_fractal_flanger_lfo_saw_state.py apply
+
+verify-record-fractal-flanger-lfo-saw:
+	$(PYTHON) scripts/record_fractal_flanger_lfo_saw_state.py verify
+
 .PHONY: plan-record-fractal-flanger-lfo-quantize record-fractal-flanger-lfo-quantize verify-record-fractal-flanger-lfo-quantize
 plan-record-fractal-flanger-lfo-quantize:
 	$(PYTHON) scripts/record_fractal_flanger_lfo_quantize_state.py plan

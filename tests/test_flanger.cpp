@@ -208,6 +208,155 @@ void test_square_lfo_is_opt_in_smoothed_and_stereo_aware() {
             "Square LFO must retain the configured stereo phase offset");
 }
 
+void test_saw_lfo_variants_are_opt_in_smoothed_quantized_and_phase_continuous() {
+    using tabletfx::Flanger;
+    using tabletfx::FlangerLfoWaveform;
+    using tabletfx::FlangerParameters;
+
+    FlangerParameters parameters;
+    parameters.rate_hz = 4.0F;
+    parameters.base_delay_ms = 3.0F;
+    parameters.depth_ms = 1.2F;
+    parameters.feedback = 0.0F;
+    parameters.mix = 1.0F;
+    parameters.smoothing_ms = 0.0F;
+
+    constexpr std::size_t frames = 48000U;
+    constexpr std::uint16_t channels = 2U;
+    std::vector<float> source(frames * channels);
+    for (std::size_t frame = 0U; frame < frames; ++frame) {
+        const float phase = static_cast<float>(frame) *
+            2.0F * 3.14159265358979323846F * 110.0F / 48000.0F;
+        const float sample = 0.24F * std::sin(phase) +
+                             0.08F * std::sin(phase * 2.0F);
+        source[frame * channels] = sample;
+        source[frame * channels + 1U] = sample;
+    }
+
+    const auto render = [&](FlangerLfoWaveform waveform, float high_cut_hz,
+                            std::uint8_t quantize_steps = 0U,
+                            float right_phase_degrees = 180.0F) {
+        auto selected = parameters;
+        selected.lfo_waveform = waveform;
+        selected.lfo_high_cut_hz = high_cut_hz;
+        selected.lfo_quantize_steps = quantize_steps;
+        selected.right_channel_phase_degrees = right_phase_degrees;
+        Flanger flanger(48000.0F, channels, selected);
+        auto output = source;
+        const std::size_t before = allocation_count.load(std::memory_order_relaxed);
+        flanger.process(output, channels);
+        const std::size_t after = allocation_count.load(std::memory_order_relaxed);
+        require(after == before,
+                "Saw LFO processing must not allocate");
+        require(std::all_of(output.begin(), output.end(),
+                            [](float sample) { return std::isfinite(sample); }),
+                "Saw LFO output must remain finite");
+        return output;
+    };
+    const auto rms_difference = [](const std::vector<float>& left,
+                                   const std::vector<float>& right) {
+        double squared = 0.0;
+        for (std::size_t sample = 0U; sample < left.size(); ++sample) {
+            const double difference = static_cast<double>(left[sample]) -
+                                      static_cast<double>(right[sample]);
+            squared += difference * difference;
+        }
+        return std::sqrt(squared / static_cast<double>(left.size()));
+    };
+
+    const auto sine = render(FlangerLfoWaveform::Sine, 50.0F);
+    const auto saw_up = render(FlangerLfoWaveform::SawUp, 50.0F);
+    const auto saw_up_damped = render(FlangerLfoWaveform::SawUp, 2.0F);
+    const auto saw_down = render(FlangerLfoWaveform::SawDown, 2.0F);
+    const auto saw_up_quantized = render(FlangerLfoWaveform::SawUp, 2.0F, 8U);
+    require(rms_difference(sine, saw_up) > 1.0e-4,
+            "Saw Up must be an opt-in change from the default Sine");
+    require(rms_difference(saw_up, saw_up_damped) > 1.0e-5,
+            "LFO High Cut must smooth the Saw Up wrap discontinuity");
+    require(rms_difference(saw_up_damped, saw_down) > 1.0e-5,
+            "Saw Up and Saw Down must ramp in opposite directions");
+    require(rms_difference(saw_up_damped, saw_up_quantized) > 1.0e-5,
+            "Saw phase-bin Quantize must produce a distinct stepped output");
+    const auto saw_mono_phase = render(FlangerLfoWaveform::SawUp, 2.0F, 0U, 0.0F);
+    require(rms_difference(saw_mono_phase, saw_up_damped) > 1.0e-5,
+            "Saw LFO must retain the configured stereo phase offset");
+
+    auto switched_parameters = parameters;
+    Flanger switched(48000.0F, channels, switched_parameters);
+    auto saw_up_parameters = parameters;
+    saw_up_parameters.lfo_waveform = FlangerLfoWaveform::SawUp;
+    Flanger saw_up_reference(48000.0F, channels, saw_up_parameters);
+    auto saw_down_parameters = parameters;
+    saw_down_parameters.lfo_waveform = FlangerLfoWaveform::SawDown;
+    Flanger saw_down_reference(48000.0F, channels, saw_down_parameters);
+    Flanger sine_reference(48000.0F, channels, parameters);
+    constexpr std::size_t prefix_frames = 1024U;
+    std::vector<float> silence(prefix_frames * channels, 0.0F);
+    switched.process(silence, channels);
+    saw_up_reference.process(silence, channels);
+    saw_down_reference.process(silence, channels);
+    sine_reference.process(silence, channels);
+
+    auto make_input = [&](std::size_t start_frame, std::size_t count) {
+        std::vector<float> input(count * channels);
+        for (std::size_t frame = 0U; frame < count; ++frame) {
+            const float phase = static_cast<float>(start_frame + frame) *
+                2.0F * 3.14159265358979323846F * 110.0F / 48000.0F;
+            const float sample = 0.24F * std::sin(phase) +
+                                 0.08F * std::sin(phase * 2.0F);
+            input[frame * channels] = sample;
+            input[frame * channels + 1U] = sample;
+        }
+        return input;
+    };
+    constexpr std::size_t first_transition_frames = 4096U;
+    switched_parameters.lfo_waveform = FlangerLfoWaveform::SawUp;
+    switched.set_parameters(switched_parameters);
+    auto first_block = make_input(prefix_frames, first_transition_frames);
+    auto saw_up_block = first_block;
+    auto saw_down_advance = first_block;
+    auto sine_advance = first_block;
+    switched.process(first_block, channels);
+    saw_up_reference.process(saw_up_block, channels);
+    saw_down_reference.process(saw_down_advance, channels);
+    sine_reference.process(sine_advance, channels);
+    require(rms_difference(first_block, saw_up_block) < 1.0e-4,
+            "switching from Sine to Saw Up must preserve LFO phase");
+
+    switched_parameters.lfo_waveform = FlangerLfoWaveform::SawDown;
+    switched.set_parameters(switched_parameters);
+    auto second_block = make_input(prefix_frames + first_transition_frames, 2048U);
+    auto saw_down_block = second_block;
+    auto saw_up_advance = second_block;
+    auto sine_advance_two = second_block;
+    switched.process(second_block, channels);
+    saw_down_reference.process(saw_down_block, channels);
+    saw_up_reference.process(saw_up_advance, channels);
+    sine_reference.process(sine_advance_two, channels);
+    require(rms_difference(second_block, saw_down_block) < 1.0e-4,
+            "switching from Saw Up to Saw Down must preserve LFO phase");
+
+    switched_parameters.lfo_waveform = FlangerLfoWaveform::Sine;
+    switched.set_parameters(switched_parameters);
+    auto third_block = make_input(prefix_frames + first_transition_frames + 2048U,
+                                  2048U);
+    auto sine_block = third_block;
+    switched.process(third_block, channels);
+    sine_reference.process(sine_block, channels);
+    require(rms_difference(third_block, sine_block) < 1.0e-4,
+            "switching from Saw Down to Sine must preserve LFO phase");
+
+    switched_parameters.lfo_waveform = FlangerLfoWaveform::SawDown;
+    switched_parameters.lfo_high_cut_hz = 2.0F;
+    switched.set_parameters(switched_parameters);
+    switched.reset();
+    auto reset_output = source;
+    switched.process(reset_output, channels);
+    const auto reset_reference = render(FlangerLfoWaveform::SawDown, 2.0F);
+    require(reset_output == reset_reference,
+            "Saw Down reset must restore deterministic initial phase and audio");
+}
+
 void test_triangle_lfo_is_opt_in_smoothed_quantized_stereo_aware_and_phase_continuous() {
     using tabletfx::Flanger;
     using tabletfx::FlangerLfoWaveform;
@@ -1134,6 +1283,7 @@ int main() {
         test_defaults_bounds_and_memory();
         test_lfo_high_cut_defaults_unfiltered_and_smooths_the_sine_lfo();
         test_square_lfo_is_opt_in_smoothed_and_stereo_aware();
+        test_saw_lfo_variants_are_opt_in_smoothed_quantized_and_phase_continuous();
         test_triangle_lfo_is_opt_in_smoothed_quantized_stereo_aware_and_phase_continuous();
         test_lfo_quantize_is_off_by_default_and_phase_bins_change_audio();
         test_lfo_quantize_runtime_enable_keeps_current_phase();

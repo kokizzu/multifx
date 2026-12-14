@@ -31374,9 +31374,11 @@ async function runFractalGlobalMixFlangerBrowserSmokeTest(reference, captureView
         flangerGlobalMixOffsetValue.value !== "0 pp" ||
         JSON.stringify(DEFAULT_PARAMETERS.flangerGlobalMix) !== "[0,0]" ||
         flangerLfoWaveform.value !== "0" || flangerLfoWaveform.disabled ||
-        flangerLfoWaveform.options.length !== 3 ||
+        flangerLfoWaveform.options.length !== 5 ||
         flangerLfoWaveform.options[1].value !== "1" ||
         flangerLfoWaveform.options[2].value !== "2" ||
+        flangerLfoWaveform.options[3].value !== "3" ||
+        flangerLfoWaveform.options[4].value !== "4" ||
         DEFAULT_PARAMETERS.flangerLfoWaveform !== 0 ||
         flangerLfoQuantize.value !== "0" || flangerLfoQuantize.disabled ||
         flangerLfoQuantize.options.length !== 16 ||
@@ -31515,6 +31517,38 @@ async function runFractalGlobalMixFlangerBrowserSmokeTest(reference, captureView
       }
       return Math.sqrt(squared / Math.max(1, left.length));
     };
+    if (new URLSearchParams(location.search).get("selftest") ===
+        "fractal-flanger-lfo-saw") {
+      flangerRate.value = "4";
+      flangerDepth.value = "1.2";
+      const sineLfo = await captureAt(0.35, false, 0, 0, 0, 50, 0);
+      const sawUpUnfilteredLfo = await captureAt(0.35, false, 0, 0, 0, 50, 3);
+      const sawUpLfo = await captureAt(0.35, false, 0, 0, 0, 2, 3);
+      const sawDownLfo = await captureAt(0.35, false, 0, 0, 0, 2, 4);
+      const sawQuantizedLfo = await captureAt(0.35, false, 0, 0, 8, 2, 3);
+      const sawUnfilteredDifference = rmsDifference(sineLfo, sawUpUnfilteredLfo);
+      const sawHighCutDifference = rmsDifference(sawUpUnfilteredLfo, sawUpLfo);
+      const sawDirectionDifference = rmsDifference(sawUpLfo, sawDownLfo);
+      const sawQuantizeDifference = rmsDifference(sawUpLfo, sawQuantizedLfo);
+      if (sawUnfilteredDifference < 1e-4 || sawHighCutDifference < 1e-5 ||
+          sawDirectionDifference < 1e-5 || sawQuantizeDifference < 1e-5 ||
+          flangerLfoQuantize.disabled ||
+          flangerLfoQuantizeValue.value !== "8 steps") {
+        throw new Error(`Saw Up/Down project LFO did not change local guitar output or respond to High Cut/Quantize: Sine RMS ${sawUnfilteredDifference}, High Cut RMS ${sawHighCutDifference}, direction RMS ${sawDirectionDifference}, Quantize RMS ${sawQuantizeDifference}.`);
+      }
+      return {
+        category: "Modulation",
+        effectId: 17,
+        waveformChoices: [...flangerLfoWaveform.options].map((option) => option.textContent.trim()),
+        sineVsSawUpRms: sawUnfilteredDifference,
+        sawUpHighCutRms: sawHighCutDifference,
+        sawUpVsDownRms: sawDirectionDifference,
+        sawQuantizeRms: sawQuantizeDifference,
+        sawQuantizeEnabled: !flangerLfoQuantize.disabled,
+        effectMemoryBytes: effectMemory[17],
+        localPlayCaptures: 5,
+      };
+    }
     const noOffset = await captureAt(0.3, false, 0);
     const disabledOffset = await captureAt(0.3, false, 20);
     const enabledOffset = await captureAt(0.3, true, 20);
@@ -31583,6 +31617,18 @@ async function runFractalGlobalMixFlangerBrowserSmokeTest(reference, captureView
         flangerLfoQuantizeValue.value !== "8 steps") {
       throw new Error(`Project Triangle LFO did not respond to High Cut and phase-bin Quantize: High Cut RMS ${triangleHighCutDifference}, Quantize RMS ${triangleQuantizeDifference}.`);
     }
+    const sawUpUnfilteredLfo = await captureAt(0.35, false, 0, 0, 0, 50, 3);
+    const sawUpLfo = await captureAt(0.35, false, 0, 0, 0, 2, 3);
+    const sawDownLfo = await captureAt(0.35, false, 0, 0, 0, 2, 4);
+    const sawQuantizedLfo = await captureAt(0.35, false, 0, 0, 8, 2, 3);
+    const sawHighCutDifference = rmsDifference(sawUpUnfilteredLfo, sawUpLfo);
+    const sawDirectionDifference = rmsDifference(sawUpLfo, sawDownLfo);
+    const sawQuantizeDifference = rmsDifference(sawUpLfo, sawQuantizedLfo);
+    if (sawHighCutDifference < 1e-5 || sawDirectionDifference < 1e-5 ||
+        sawQuantizeDifference < 1e-5 || flangerLfoQuantize.disabled ||
+        flangerLfoQuantizeValue.value !== "8 steps") {
+      throw new Error(`Project Saw Up/Down LFOs did not respond to High Cut, direction, and phase-bin Quantize: High Cut RMS ${sawHighCutDifference}, direction RMS ${sawDirectionDifference}, Quantize RMS ${sawQuantizeDifference}.`);
+    }
     flangerMode.value = "filter";
     updateFlanger();
     if (!flangerAutoDepth.disabled || !flangerLfoQuantize.disabled ||
@@ -31611,13 +31657,17 @@ async function runFractalGlobalMixFlangerBrowserSmokeTest(reference, captureView
       lfoHighCutProjectRangeHz: [1, 50],
       lfoHighCutUnfilteredDefaultHz: 50,
       lfoHighCutRmsDifferenceAt2Hz: highCutDifference,
-      lfoWaveformChoices: ["Sine", "Square", "Triangle"],
+      lfoWaveformChoices: ["Sine", "Square", "Triangle", "Saw Up", "Saw Down"],
       lfoSquareDutyPercent: 50,
       squareLfoRmsDifferenceFromSineAt2Hz: squareLfoDifference,
       lfoSquareQuantizeControlDisabled: true,
       triangleLfoRmsDifferenceFromUnfilteredAt2Hz: triangleHighCutDifference,
       triangleQuantizeRmsDifferenceAtEightSteps: triangleQuantizeDifference,
       triangleLfoQuantizeControlEnabled: true,
+      sawHighCutRmsDifferenceAt2Hz: sawHighCutDifference,
+      sawUpVsDownRmsDifferenceAt2Hz: sawDirectionDifference,
+      sawQuantizeRmsDifferenceAtEightSteps: sawQuantizeDifference,
+      sawLfoQuantizeControlEnabled: true,
       effectMemoryBytes: effectMemory[17],
       addedAudioBuffers: 0,
     };
@@ -47853,6 +47903,24 @@ async function runBrowserSelfTest() {
           testResult.dataset.status = "passed";
           testResult.textContent = JSON.stringify(focusedReport);
           document.title = "PASS · TabletFX Flanger browser test";
+          return;
+        }
+        if (new URLSearchParams(location.search).get("selftest") === "fractal-flanger-lfo-saw") {
+          testResult.textContent = "Checking project Saw Up/Down Flanger LFOs with local guitar audio…";
+          const sawLfoSmoke = await runFractalGlobalMixFlangerBrowserSmokeTest(
+            reference, captureView, captureBuffer,
+          );
+          const focusedReport = {
+            result: "passed",
+            browser: navigator.userAgent,
+            sampleRate: audioContext.sampleRate,
+            channels: reference.channels,
+            frames: reference.frames,
+            flangerLfoSaw: sawLfoSmoke,
+          };
+          testResult.dataset.status = "passed";
+          testResult.textContent = JSON.stringify(focusedReport);
+          document.title = "PASS · TabletFX Flanger LFO saw browser test";
           return;
         }
         if (new URLSearchParams(location.search).get("selftest") === "pitch-sequence-glide") {

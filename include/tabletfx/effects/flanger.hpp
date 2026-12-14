@@ -25,6 +25,8 @@ enum class FlangerLfoWaveform : std::uint8_t {
     Sine,
     Square,
     Triangle,
+    SawUp,
+    SawDown,
 };
 
 enum class FlangerAutoDepth : std::uint8_t {
@@ -76,9 +78,9 @@ struct FlangerParameters {
     // default, or filter law. This project uses a one-pole smoother over
     // 1..50 Hz; 50 Hz is the unfiltered, backward-compatible default.
     float lfo_high_cut_hz = 50.0F;
-    // Project-authored fixed-50%-duty Square and linear Triangle options. Sine
-    // remains the default. Square ignores phase-bin Quantize; Triangle supports
-    // it as sample-and-hold-like steps and uses the existing High Cut smoother.
+    // Project-authored fixed-50%-duty Square, linear Triangle, and linear Saw
+    // options. Sine remains the default. Square ignores phase-bin Quantize;
+    // Triangle and saws use the existing phase-bin cache and High Cut smoother.
     FlangerLfoWaveform lfo_waveform = FlangerLfoWaveform::Sine;
 };
 
