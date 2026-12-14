@@ -467,8 +467,8 @@ Status marks in the first column mean: [x] implemented and verified, [~] partial
 - [x] `make -s web-test-fractal-flanger-lfo-saw` passes HeadlessChrome 151 Play/capture on local prerecorded Guitar-TECHS stereo DI (48 kHz/48,000 frames), checking Modulation category, Sine default, Saw Up/Down, High Cut, and Quantize. `make -s test-windows-fractal-flanger-lfo-saw` passes the portable Windows parser/processor test; `make -s windows-cross-build` builds all 107 MinGW targets. Physical Windows endpoint playback remains untested.
 - [x] Three Ryzen 9 5950X Release runs (48 kHz stereo/128 frames, 2.666667 ms budget, 3,000 warm-ups/20,000 callbacks per profile) report zero allocations and deadline misses. Whole-Flanger p95 medians/ranges are documented in `LATENCY_AND_QUALITY.md`; the host load was high, ranges overlap, and incremental CPU cost/device load remain unresolved.
 - [x] Synchronized the canonical Fractal record, flagship comparison, effect matrix, latency report, and implementation checklist without changing picker membership.
-- [ ] Publish the validated implementation/docs commit to verified upstream `main`, fetch it, and confirm zero ahead/behind.
-- [ ] Record this checkpoint in `research-state.json`, advance only the flagship cursor, and preserve all independent queues.
+- [x] Published implementation/docs commit 6035f7a9ce14f0ccb6d3c7e2f8ad291fdf007552 on verified upstream `main`; a fresh fetch confirms zero ahead/behind.
+- [x] Recorded this checkpoint in `research-state.json` with 245 completed checkpoints; advanced only the flagship cursor and preserved the 19-item general queue plus all independent cursors.
 - [ ] Human listening, physical Fractal comparison, exact Mark II Turbo applicability/installed firmware, physical Windows endpoint playback, and sustained Android/Linux/Windows device timing remain manual. Do not claim vendor settings, DSP, or sound parity.
 
 ## HeadRush Prime Drum Machine — categorized project-authored generator (2026-11-28)

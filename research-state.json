@@ -4,36 +4,36 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "60337ae8214c009df8351cb91069f7c46039b9b7",
+  "previous_checkpoint_commit": "68be541afbc4cba283e93483146347a158496199",
   "latest_audit": {
-    "name": "Fractal FM9-family generic Flanger LFO Triangle — Modulation ID 17",
+    "name": "Fractal FM9-family generic Flanger Saw Up/Down LFO — Modulation ID 17",
     "date": "2026-12-14",
-    "device": "Fractal FM9-family comparison candidate; November 2026 Blocks Guide, printed Flanger LFO Type p. 49 and shared waveform reference p. 111. Exact FM9 Mark II Turbo applicability and installed firmware are unknown.",
-    "feature": "Add an opt-in, project-authored symmetrical linear Triangle LFO to existing generic Modulation Flanger ID 17; retain Sine as default and preserve picker membership.",
+    "device": "Fractal FM9-family comparison candidate; November 2026 Blocks Guide, printed Flanger LFO Type p. 49, LFO High Cut p. 50, and shared waveform reference p. 111. Exact FM9 Mark II Turbo applicability and installed firmware are unknown.",
+    "feature": "Add opt-in project-authored rising Saw Up and falling Saw Down LFOs to existing generic Modulation Flanger ID 17; retain Sine as default and preserve picker membership.",
     "category": "Modulation",
     "picker_index": 17,
     "display_number": 18,
-    "documented_controls": "The November 2026 Blocks Guide, printed p. 49, says Flanger LFO Type selects a waveform. Its shared waveform table, p. 111, lists Triangle as a symmetrical linear rise/fall at normal 50% duty and notes that its constant slopes can sound square-like when modulating delay time. The guide does not establish the exact current Flanger menu, Triangle-specific Quantize/High Cut interactions, DSP, or latency. The FM9 Downloads page describes the linked guide as Axe-Fx III/FM3 material and lists v12.0 for Original/Turbo, not Mark II Turbo separately.",
-    "project_controls": "Existing generic Modulation Flanger ID 17 adds an opt-in project-authored Triangle; Sine remains the default. It reuses the existing normalized phase-cycle accumulator, stereo phase offset, one-pole High Cut smoother, and phase-bin Quantize cache. Quantize support and waveform mapping are project choices. No picker row, processor state, delay storage, audio buffer, fixed latency, or processing allocation is added. State remains 4,896 B native and 4,864 B focused WASM. No Fractal settings, DSP, or sound parity is claimed.",
+    "documented_controls": "The November 2026 Blocks Guide, printed p. 49, says Flanger LFO Type selects a waveform. Its shared reference, p. 111, lists Saw Up and Saw Down. Printed p. 50 says LFO High Cut rounds sharp transitions, is basically unfiltered at 50 Hz, and may prevent saw/square/random waveforms from clicking or popping; slower rates may require lower cutoff. The guide does not establish the exact current Flanger menu, numeric DSP, or latency. The FM9 Downloads page describes the linked guide as Axe-Fx III/FM3 material and lists v12.0 for Original/Turbo, not Mark II Turbo separately.",
+    "project_controls": "Existing generic Modulation Flanger ID 17 adds opt-in rising Saw Up and falling Saw Down ramps; Sine remains the default. They reuse the existing normalized phase-cycle accumulator, stereo phase offset, one-pole High Cut smoother, and phase-bin Quantize cache. Quantize support and waveform mapping are project choices. No picker row, processor state, delay storage, audio buffer, fixed latency, or processing allocation is added. State remains 4,896 B native and 4,864 B focused WASM. No Fractal settings, DSP, or sound parity is claimed.",
     "verification": {
-      "native": "make -s test-fractal-flanger-lfo-triangle passes the focused native Flanger test and offline CLI suite. Coverage includes High Cut, 2/8/16 phase bins, stereo phase, Sine-to-Triangle and Triangle-to-Sine/Square phase continuity, reset determinism, finite output, and zero process allocations.",
-      "browser_wasm": "make -s web-test-fractal-flanger-lfo-triangle passes HeadlessChrome 151 Play/capture on existing local prerecorded Guitar-TECHS stereo DI at 48 kHz/48,000 frames. Triangle 2 Hz High Cut differs from the 50 Hz unfiltered shape by RMS 0.005986459929892478; 8-step Quantize differs from unquantized Triangle by RMS 0.0011449448083471509. Focused effect state is 4,864 B.",
-      "windows": "make -s test-windows-fractal-flanger-lfo-triangle passes the portable Windows option/parser and callback-processor tests with finite output and zero callback allocations. Physical Windows endpoint playback is untested.",
+      "native": "make -s test-fractal-flanger-lfo-saw passes the focused native Flanger test and offline CLI suite. Coverage includes Sine/Saw distinction, High Cut, opposite saw directions, Quantize, stereo phase, phase-continuous waveform transitions, deterministic reset, finite output, and zero process allocations.",
+      "browser_wasm": "make -s web-test-fractal-flanger-lfo-saw passes HeadlessChrome 151 Play/capture on existing local prerecorded Guitar-TECHS stereo DI at 48 kHz/48,000 frames. Sine vs unfiltered Saw Up RMS is 0.0096693; Saw Up at 50 vs 2 Hz High Cut is 0.0057418; Saw Up vs Saw Down at 2 Hz is 0.0066645; 8-step Quantize vs unquantized Saw Up at 2 Hz is 0.0005640. Focused effect state is 4,864 B.",
+      "windows": "make -s test-windows-fractal-flanger-lfo-saw passes the portable Windows option/parser and callback-processor tests with finite output and zero callback allocations. Physical Windows endpoint playback is untested.",
       "mingw": "make -s windows-cross-build passes all 107 MinGW targets, including the Windows live host and benchmark.",
-      "resources": "Four post-build AMD Ryzen 9 5950X GCC Release runs at 48 kHz stereo/128 frames (2.666667 ms budget), 3,000 warm-up and 20,000 measured calls per profile/run. The first sample overlapped a 264-target link rebuild and is excluded; the four post-build runs include one host-loaded outlier. Whole-Flanger p95 callback-budget shares: Triangle/50 Hz median 0.073% (0.071–0.171%), Triangle/2 Hz 0.079% (0.076–0.194%), and Triangle/8-step/2 Hz 0.085% (0.082–0.229%). All profiles have zero allocations and 0/20,000 deadline misses. Timing spread does not establish an incremental CPU estimate or device load. Added fixed latency is zero; native/WASM state is unchanged from Square.",
-      "documentation": "Canonical Fractal notes, flagship comparison, effects matrix, latency report, and implementation checklist were updated. Final make test-docs, make research-verify, JSON parsing, and git diff --check results are recorded in the commit/checklist."
+      "resources": "Three post-build AMD Ryzen 9 5950X GCC Release runs at 48 kHz stereo/128 frames (2.666667 ms budget), 3,000 warm-up and 20,000 measured calls per profile. Whole-Flanger p95 callback-budget shares and ranges are in LATENCY_AND_QUALITY.md. All profiles have zero allocations and 0/20,000 deadline misses; native state is 4,896 B. Host load was high and p95 ranges overlap, so no stable incremental waveform cost or device estimate is established. Added fixed latency is zero.",
+      "documentation": "Canonical Fractal notes, flagship comparison, effects matrix, latency report, and implementation checklist were updated. Documentation, research-state, JSON, and whitespace checks are recorded in the commit/checklist."
     },
     "remaining": [
-      "Exact current Flanger type-menu availability and Triangle-specific vendor controls remain undocumented.",
+      "Exact current Flanger type-menu availability and saw-specific vendor controls remain undocumented.",
       "Exact FM9 Mark II Turbo source applicability and installed firmware remain unknown.",
-      "Human listening, physical comparison, Windows endpoint playback, and sustained Android/Linux/Windows device timing remain manual.",
+      "Human listening, physical Fractal comparison, Windows endpoint playback, and sustained Android/Linux/Windows device timing remain manual.",
       "Project waveform, Quantize interaction, controls, and measurements do not claim Fractal settings, DSP, latency, or sound parity."
     ],
     "official_sources": [
       {
         "title": "Fractal Audio Systems Blocks Guide",
         "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=111",
-        "revision": "November 2026; printed Flanger LFO Type p. 49 and shared LFO waveform reference p. 111. Triangle duty/shape description is shared; exact Flanger menu, interaction details, DSP, and latency are not published."
+        "revision": "November 2026; printed Flanger LFO Type p. 49, LFO High Cut p. 50, and shared waveform reference p. 111. Exact current Flanger menu, numeric DSP, and latency are not published."
       },
       {
         "title": "Fractal FM9 Downloads and firmware compatibility",
@@ -45,15 +45,15 @@
       "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=111",
       "https://www.fractalaudio.com/fm9-downloads/"
     ],
-    "qualification": "Project-authored linear Triangle LFO on existing generic Flanger ID 17. Preserve exact model/firmware uncertainty; do not claim Fractal algorithm, settings, DSP, latency, or sound parity.",
-    "implementation_commit": "68be541afbc4cba283e93483146347a158496199",
-    "status": "Implementation/docs commit 68be541afbc4cba283e93483146347a158496199 is published and verified on origin/main. Native/offline, local-guitar browser/WASM, focused Windows, MinGW, resource, and documentation checks pass; listening, physical playback, and model/firmware qualifications remain."
+    "qualification": "Project-authored rising/falling Saw LFOs on existing generic Flanger ID 17. Preserve exact model/firmware uncertainty; do not claim Fractal algorithm, settings, DSP, latency, or sound parity.",
+    "implementation_commit": "6035f7a9ce14f0ccb6d3c7e2f8ad291fdf007552",
+    "status": "Implementation/docs commit 6035f7a9ce14f0ccb6d3c7e2f8ad291fdf007552 is published and verified on origin/main. Native/offline, local-guitar browser/WASM, focused Windows, MinGW, resource, and documentation checks pass; listening, physical playback, and model/firmware qualifications remain."
   },
   "continuation_cursor": {
     "task": "Flagship effects implementation and capability audit",
     "next_device": "Select next source-supported flagship effect",
     "next_feature": "Select the next source-supported flagship effect from documented model coverage gaps; verify exact-model evidence before implementation, and preserve the independent 19-item general research queue and all other cursors.",
-    "qualification": "Fractal FM9-family generic Flanger LFO Triangle — Modulation ID 17 implementation/docs commit 68be541afbc4cba283e93483146347a158496199 is published and verified on origin/main. Select the next source-supported flagship effect from documented coverage gaps; preserve the independent 19-item general research queue and all other cursors."
+    "qualification": "Fractal FM9-family generic Flanger Saw Up/Down LFO — Modulation ID 17 implementation/docs commit 6035f7a9ce14f0ccb6d3c7e2f8ad291fdf007552 is published and verified on origin/main. Select the next source-supported flagship effect from documented coverage gaps; preserve the independent 19-item general research queue and all other cursors."
   },
   "completed_checkpoints": [
     {
@@ -8805,59 +8805,103 @@
       "qualification": "Project-authored linear Triangle LFO on existing generic Flanger ID 17. Preserve exact model/firmware uncertainty; do not claim Fractal algorithm, settings, DSP, latency, or sound parity.",
       "implementation_commit": "68be541afbc4cba283e93483146347a158496199",
       "status": "Implementation/docs commit 68be541afbc4cba283e93483146347a158496199 is published and verified on origin/main. Native/offline, local-guitar browser/WASM, focused Windows, MinGW, resource, and documentation checks pass; listening, physical playback, and model/firmware qualifications remain."
+    },
+    {
+      "name": "Fractal FM9-family generic Flanger Saw Up/Down LFO — Modulation ID 17",
+      "date": "2026-12-14",
+      "device": "Fractal FM9-family comparison candidate; November 2026 Blocks Guide, printed Flanger LFO Type p. 49, LFO High Cut p. 50, and shared waveform reference p. 111. Exact FM9 Mark II Turbo applicability and installed firmware are unknown.",
+      "feature": "Add opt-in project-authored rising Saw Up and falling Saw Down LFOs to existing generic Modulation Flanger ID 17; retain Sine as default and preserve picker membership.",
+      "category": "Modulation",
+      "picker_index": 17,
+      "display_number": 18,
+      "documented_controls": "The November 2026 Blocks Guide, printed p. 49, says Flanger LFO Type selects a waveform. Its shared reference, p. 111, lists Saw Up and Saw Down. Printed p. 50 says LFO High Cut rounds sharp transitions, is basically unfiltered at 50 Hz, and may prevent saw/square/random waveforms from clicking or popping; slower rates may require lower cutoff. The guide does not establish the exact current Flanger menu, numeric DSP, or latency. The FM9 Downloads page describes the linked guide as Axe-Fx III/FM3 material and lists v12.0 for Original/Turbo, not Mark II Turbo separately.",
+      "project_controls": "Existing generic Modulation Flanger ID 17 adds opt-in rising Saw Up and falling Saw Down ramps; Sine remains the default. They reuse the existing normalized phase-cycle accumulator, stereo phase offset, one-pole High Cut smoother, and phase-bin Quantize cache. Quantize support and waveform mapping are project choices. No picker row, processor state, delay storage, audio buffer, fixed latency, or processing allocation is added. State remains 4,896 B native and 4,864 B focused WASM. No Fractal settings, DSP, or sound parity is claimed.",
+      "verification": {
+        "native": "make -s test-fractal-flanger-lfo-saw passes the focused native Flanger test and offline CLI suite. Coverage includes Sine/Saw distinction, High Cut, opposite saw directions, Quantize, stereo phase, phase-continuous waveform transitions, deterministic reset, finite output, and zero process allocations.",
+        "browser_wasm": "make -s web-test-fractal-flanger-lfo-saw passes HeadlessChrome 151 Play/capture on existing local prerecorded Guitar-TECHS stereo DI at 48 kHz/48,000 frames. Sine vs unfiltered Saw Up RMS is 0.0096693; Saw Up at 50 vs 2 Hz High Cut is 0.0057418; Saw Up vs Saw Down at 2 Hz is 0.0066645; 8-step Quantize vs unquantized Saw Up at 2 Hz is 0.0005640. Focused effect state is 4,864 B.",
+        "windows": "make -s test-windows-fractal-flanger-lfo-saw passes the portable Windows option/parser and callback-processor tests with finite output and zero callback allocations. Physical Windows endpoint playback is untested.",
+        "mingw": "make -s windows-cross-build passes all 107 MinGW targets, including the Windows live host and benchmark.",
+        "resources": "Three post-build AMD Ryzen 9 5950X GCC Release runs at 48 kHz stereo/128 frames (2.666667 ms budget), 3,000 warm-up and 20,000 measured calls per profile. Whole-Flanger p95 callback-budget shares and ranges are in LATENCY_AND_QUALITY.md. All profiles have zero allocations and 0/20,000 deadline misses; native state is 4,896 B. Host load was high and p95 ranges overlap, so no stable incremental waveform cost or device estimate is established. Added fixed latency is zero.",
+        "documentation": "Canonical Fractal notes, flagship comparison, effects matrix, latency report, and implementation checklist were updated. Documentation, research-state, JSON, and whitespace checks are recorded in the commit/checklist."
+      },
+      "remaining": [
+        "Exact current Flanger type-menu availability and saw-specific vendor controls remain undocumented.",
+        "Exact FM9 Mark II Turbo source applicability and installed firmware remain unknown.",
+        "Human listening, physical Fractal comparison, Windows endpoint playback, and sustained Android/Linux/Windows device timing remain manual.",
+        "Project waveform, Quantize interaction, controls, and measurements do not claim Fractal settings, DSP, latency, or sound parity."
+      ],
+      "official_sources": [
+        {
+          "title": "Fractal Audio Systems Blocks Guide",
+          "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=111",
+          "revision": "November 2026; printed Flanger LFO Type p. 49, LFO High Cut p. 50, and shared waveform reference p. 111. Exact current Flanger menu, numeric DSP, and latency are not published."
+        },
+        {
+          "title": "Fractal FM9 Downloads and firmware compatibility",
+          "url": "https://www.fractalaudio.com/fm9-downloads/",
+          "revision": "Checked 2026-12-14; linked guide described as Axe-Fx III/FM3 material; firmware v12.0 lists Original/Turbo, not Mark II Turbo separately. Installed firmware is unknown."
+        }
+      ],
+      "source_urls": [
+        "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=111",
+        "https://www.fractalaudio.com/fm9-downloads/"
+      ],
+      "qualification": "Project-authored rising/falling Saw LFOs on existing generic Flanger ID 17. Preserve exact model/firmware uncertainty; do not claim Fractal algorithm, settings, DSP, latency, or sound parity.",
+      "implementation_commit": "6035f7a9ce14f0ccb6d3c7e2f8ad291fdf007552",
+      "status": "Implementation/docs commit 6035f7a9ce14f0ccb6d3c7e2f8ad291fdf007552 is published and verified on origin/main. Native/offline, local-guitar browser/WASM, focused Windows, MinGW, resource, and documentation checks pass; listening, physical playback, and model/firmware qualifications remain."
     }
   ],
   "previous_checkpoint": {
-    "name": "Fractal FM9-family generic Flanger LFO Square — Modulation ID 17",
+    "name": "Fractal FM9-family generic Flanger LFO Triangle — Modulation ID 17",
     "date": "2026-12-14",
-    "device": "Fractal FM9-family comparison candidate; November 2026 Blocks Guide, printed Flanger pp. 49–50 and shared waveform reference p. 111. Exact FM9 Mark II Turbo applicability and installed firmware are unknown.",
-    "feature": "Add an opt-in, project-authored fixed-50%-duty Square LFO to existing generic Modulation Flanger ID 17; retain Sine as default and preserve picker membership.",
+    "device": "Fractal FM9-family comparison candidate; November 2026 Blocks Guide, printed Flanger LFO Type p. 49 and shared waveform reference p. 111. Exact FM9 Mark II Turbo applicability and installed firmware are unknown.",
+    "feature": "Add an opt-in, project-authored symmetrical linear Triangle LFO to existing generic Modulation Flanger ID 17; retain Sine as default and preserve picker membership.",
     "category": "Modulation",
     "picker_index": 17,
     "display_number": 18,
-    "documented_controls": "The November 2026 Blocks Guide says Flanger LFO Type selects a waveform (printed p. 49), describes LFO High Cut rounding sharp transitions and warns square modulation can click or pop when it changes delay time (p. 50), and lists Square in its shared waveform reference at normal 50% duty (p. 111). It does not establish the exact current Flanger type menu, a model-specific Square implementation, numeric DSP cost, or latency. The FM9 Downloads page describes the linked guide as Axe-Fx III/FM3 material and lists v12.0 for Original/Turbo without separately naming Mark II Turbo.",
-    "project_controls": "The existing generic Modulation Flanger ID 17 adds an opt-in fixed-50%-duty Square LFO; Sine remains default. Existing project 1–50 Hz one-pole High Cut smooths Square transitions; phase-bin Quantize is disabled and bypassed for Square. No picker row, delay storage, audio buffer, fixed latency, or processing allocation is added. Native state is 4,896 B (+8 B from the previous checkpoint) and focused WASM effect memory is 4,864 B (+4 B). Waveform mapping, duty, damping, values, and defaults are project choices, not Fractal settings, DSP, or sound parity.",
+    "documented_controls": "The November 2026 Blocks Guide, printed p. 49, says Flanger LFO Type selects a waveform. Its shared waveform table, p. 111, lists Triangle as a symmetrical linear rise/fall at normal 50% duty and notes that its constant slopes can sound square-like when modulating delay time. The guide does not establish the exact current Flanger menu, Triangle-specific Quantize/High Cut interactions, DSP, or latency. The FM9 Downloads page describes the linked guide as Axe-Fx III/FM3 material and lists v12.0 for Original/Turbo, not Mark II Turbo separately.",
+    "project_controls": "Existing generic Modulation Flanger ID 17 adds an opt-in project-authored Triangle; Sine remains the default. It reuses the existing normalized phase-cycle accumulator, stereo phase offset, one-pole High Cut smoother, and phase-bin Quantize cache. Quantize support and waveform mapping are project choices. No picker row, processor state, delay storage, audio buffer, fixed latency, or processing allocation is added. State remains 4,896 B native and 4,864 B focused WASM. No Fractal settings, DSP, or sound parity is claimed.",
     "verification": {
-      "native": "make -s test-fractal-flanger-lfo-square passes the focused native Flanger tests and offline CLI regression. Tests cover the Sine default, Square distinction, High Cut damping, stereo phase, finite audio, invalid-value fallback, and zero process allocations.",
-      "browser_wasm": "make -s web-test-fractal-flanger-lfo-square passes HeadlessChrome 151 Play/capture on existing local Guitar-TECHS stereo DI at 48 kHz/48,000 frames. Square/2 Hz High Cut differs from Sine by RMS 0.003933700377188348; focused WASM effect memory is 4,864 B.",
-      "windows": "make -s test-windows-fractal-flanger-lfo-square passes the portable Windows option/parser and callback-processor tests, including guitar-like signal response, finite output, and zero allocations. Physical Windows endpoint playback remains untested.",
-      "mingw": "make -s windows-cross-build passes: the final code change rebuilt 96 MinGW targets, following a full 107/107-target build before the final small C++ optimization.",
-      "resources": "Three AMD Ryzen 9 5950X GCC Release runs at 48 kHz stereo/128 frames (2.666667 ms budget), 3,000 warm-up and 20,000 measured calls per profile/run. Median p95 and run range for the whole Flanger: Sine/50 Hz 2.070 us (1.581–2.241 us), 0.078% (0.059–0.084%); Square/50 Hz 2.380 us (1.530–2.600 us), 0.089% (0.057–0.098%); Sine/2 Hz 2.471 us (1.731–3.130 us), 0.093% (0.065–0.117%); Square/2 Hz 1.760 us (1.750–2.500 us), 0.066% (0.066–0.094%). Every profile has zero allocations and 0/20,000 deadline misses. The host was contended (load near 11, four FFmpeg jobs plus OBS/ClickHouse); overlapping ranges do not establish incremental CPU cost. These are desktop whole-processor shares, not a vendor DSP reading or target-device estimate. Added fixed latency is zero.",
-      "documentation": "Source citations, exact model/firmware qualifications, canonical brand notes, flagship comparison, effects matrix, latency report, and implementation checklist were updated. make -s test-docs, make -s research-verify, jq empty research-state.json, and git diff --check pass before recording. The requested comparison-verify and brand-sort-test targets are absent from the Makefiles; no comparison inventory or brand filename ordering changed in this checkpoint."
+      "native": "make -s test-fractal-flanger-lfo-triangle passes the focused native Flanger test and offline CLI suite. Coverage includes High Cut, 2/8/16 phase bins, stereo phase, Sine-to-Triangle and Triangle-to-Sine/Square phase continuity, reset determinism, finite output, and zero process allocations.",
+      "browser_wasm": "make -s web-test-fractal-flanger-lfo-triangle passes HeadlessChrome 151 Play/capture on existing local prerecorded Guitar-TECHS stereo DI at 48 kHz/48,000 frames. Triangle 2 Hz High Cut differs from the 50 Hz unfiltered shape by RMS 0.005986459929892478; 8-step Quantize differs from unquantized Triangle by RMS 0.0011449448083471509. Focused effect state is 4,864 B.",
+      "windows": "make -s test-windows-fractal-flanger-lfo-triangle passes the portable Windows option/parser and callback-processor tests with finite output and zero callback allocations. Physical Windows endpoint playback is untested.",
+      "mingw": "make -s windows-cross-build passes all 107 MinGW targets, including the Windows live host and benchmark.",
+      "resources": "Four post-build AMD Ryzen 9 5950X GCC Release runs at 48 kHz stereo/128 frames (2.666667 ms budget), 3,000 warm-up and 20,000 measured calls per profile/run. The first sample overlapped a 264-target link rebuild and is excluded; the four post-build runs include one host-loaded outlier. Whole-Flanger p95 callback-budget shares: Triangle/50 Hz median 0.073% (0.071–0.171%), Triangle/2 Hz 0.079% (0.076–0.194%), and Triangle/8-step/2 Hz 0.085% (0.082–0.229%). All profiles have zero allocations and 0/20,000 deadline misses. Timing spread does not establish an incremental CPU estimate or device load. Added fixed latency is zero; native/WASM state is unchanged from Square.",
+      "documentation": "Canonical Fractal notes, flagship comparison, effects matrix, latency report, and implementation checklist were updated. Final make test-docs, make research-verify, JSON parsing, and git diff --check results are recorded in the commit/checklist."
     },
     "remaining": [
-      "Human listening and physical FM9 comparison remain manual.",
-      "Exact FM9 Mark II Turbo guide applicability and installed firmware remain unknown.",
-      "Physical Windows endpoint playback and sustained Android/Linux/Windows target-device timing remain manual.",
-      "Project waveform mapping, duty, controls, and measurements do not claim Fractal settings, DSP, or sound parity."
+      "Exact current Flanger type-menu availability and Triangle-specific vendor controls remain undocumented.",
+      "Exact FM9 Mark II Turbo source applicability and installed firmware remain unknown.",
+      "Human listening, physical comparison, Windows endpoint playback, and sustained Android/Linux/Windows device timing remain manual.",
+      "Project waveform, Quantize interaction, controls, and measurements do not claim Fractal settings, DSP, latency, or sound parity."
     ],
     "official_sources": [
       {
         "title": "Fractal Audio Systems Blocks Guide",
-        "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=49",
-        "revision": "November 2026; printed Flanger LFO Type p. 49, LFO High Cut p. 50, shared LFO waveform reference p. 111. Exact current Flanger choices, Square-specific settings, DSP, and latency are not published."
+        "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=111",
+        "revision": "November 2026; printed Flanger LFO Type p. 49 and shared LFO waveform reference p. 111. Triangle duty/shape description is shared; exact Flanger menu, interaction details, DSP, and latency are not published."
       },
       {
         "title": "Fractal FM9 Downloads and firmware compatibility",
         "url": "https://www.fractalaudio.com/fm9-downloads/",
-        "revision": "Checked 2026-12-14; linked guide described as Axe-Fx III/FM3 material; firmware v12.0 lists Original/Turbo, not Mark II Turbo separately."
+        "revision": "Checked 2026-12-14; linked guide described as Axe-Fx III/FM3 material; firmware v12.0 lists Original/Turbo, not Mark II Turbo separately. Installed firmware is unknown."
       }
     ],
     "source_urls": [
-      "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=49",
+      "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=111",
       "https://www.fractalaudio.com/fm9-downloads/"
     ],
-    "qualification": "Project-authored fixed-duty Square waveform on existing generic Flanger ID 17. Preserve exact model/firmware uncertainty; do not claim Fractal algorithm, settings, DSP, latency, or sound parity.",
-    "implementation_commit": "60337ae8214c009df8351cb91069f7c46039b9b7",
-    "status": "Implementation/docs commit 60337ae8214c009df8351cb91069f7c46039b9b7 is published and verified on origin/main. Native/offline, local-guitar browser/WASM, focused Windows, MinGW, resource, and documentation checks pass; manual listening, physical playback, and model/firmware qualifications remain."
+    "qualification": "Project-authored linear Triangle LFO on existing generic Flanger ID 17. Preserve exact model/firmware uncertainty; do not claim Fractal algorithm, settings, DSP, latency, or sound parity.",
+    "implementation_commit": "68be541afbc4cba283e93483146347a158496199",
+    "status": "Implementation/docs commit 68be541afbc4cba283e93483146347a158496199 is published and verified on origin/main. Native/offline, local-guitar browser/WASM, focused Windows, MinGW, resource, and documentation checks pass; listening, physical playback, and model/firmware qualifications remain."
   },
   "current_checkpoint": {
-    "name": "Fractal FM9-family generic Flanger LFO Triangle — Modulation ID 17",
+    "name": "Fractal FM9-family generic Flanger Saw Up/Down LFO — Modulation ID 17",
     "date": "2026-12-14",
     "category": "Modulation",
     "picker_index": 17,
     "display_number": 18,
-    "status": "Implementation/docs commit 68be541afbc4cba283e93483146347a158496199 is published and verified on origin/main. Native/offline, local-guitar browser/WASM, focused Windows, MinGW, resource, and documentation checks pass; listening, physical playback, and model/firmware qualifications remain."
+    "status": "Implementation/docs commit 6035f7a9ce14f0ccb6d3c7e2f8ad291fdf007552 is published and verified on origin/main. Native/offline, local-guitar browser/WASM, focused Windows, MinGW, resource, and documentation checks pass; listening, physical playback, and model/firmware qualifications remain."
   },
   "next_research": [
     {
@@ -13796,6 +13840,50 @@
       "qualification": "Project-authored linear Triangle LFO on existing generic Flanger ID 17. Preserve exact model/firmware uncertainty; do not claim Fractal algorithm, settings, DSP, latency, or sound parity.",
       "implementation_commit": "68be541afbc4cba283e93483146347a158496199",
       "status": "Implementation/docs commit 68be541afbc4cba283e93483146347a158496199 is published and verified on origin/main. Native/offline, local-guitar browser/WASM, focused Windows, MinGW, resource, and documentation checks pass; listening, physical playback, and model/firmware qualifications remain."
+    },
+    {
+      "name": "Fractal FM9-family generic Flanger Saw Up/Down LFO — Modulation ID 17",
+      "date": "2026-12-14",
+      "device": "Fractal FM9-family comparison candidate; November 2026 Blocks Guide, printed Flanger LFO Type p. 49, LFO High Cut p. 50, and shared waveform reference p. 111. Exact FM9 Mark II Turbo applicability and installed firmware are unknown.",
+      "feature": "Add opt-in project-authored rising Saw Up and falling Saw Down LFOs to existing generic Modulation Flanger ID 17; retain Sine as default and preserve picker membership.",
+      "category": "Modulation",
+      "picker_index": 17,
+      "display_number": 18,
+      "documented_controls": "The November 2026 Blocks Guide, printed p. 49, says Flanger LFO Type selects a waveform. Its shared reference, p. 111, lists Saw Up and Saw Down. Printed p. 50 says LFO High Cut rounds sharp transitions, is basically unfiltered at 50 Hz, and may prevent saw/square/random waveforms from clicking or popping; slower rates may require lower cutoff. The guide does not establish the exact current Flanger menu, numeric DSP, or latency. The FM9 Downloads page describes the linked guide as Axe-Fx III/FM3 material and lists v12.0 for Original/Turbo, not Mark II Turbo separately.",
+      "project_controls": "Existing generic Modulation Flanger ID 17 adds opt-in rising Saw Up and falling Saw Down ramps; Sine remains the default. They reuse the existing normalized phase-cycle accumulator, stereo phase offset, one-pole High Cut smoother, and phase-bin Quantize cache. Quantize support and waveform mapping are project choices. No picker row, processor state, delay storage, audio buffer, fixed latency, or processing allocation is added. State remains 4,896 B native and 4,864 B focused WASM. No Fractal settings, DSP, or sound parity is claimed.",
+      "verification": {
+        "native": "make -s test-fractal-flanger-lfo-saw passes the focused native Flanger test and offline CLI suite. Coverage includes Sine/Saw distinction, High Cut, opposite saw directions, Quantize, stereo phase, phase-continuous waveform transitions, deterministic reset, finite output, and zero process allocations.",
+        "browser_wasm": "make -s web-test-fractal-flanger-lfo-saw passes HeadlessChrome 151 Play/capture on existing local prerecorded Guitar-TECHS stereo DI at 48 kHz/48,000 frames. Sine vs unfiltered Saw Up RMS is 0.0096693; Saw Up at 50 vs 2 Hz High Cut is 0.0057418; Saw Up vs Saw Down at 2 Hz is 0.0066645; 8-step Quantize vs unquantized Saw Up at 2 Hz is 0.0005640. Focused effect state is 4,864 B.",
+        "windows": "make -s test-windows-fractal-flanger-lfo-saw passes the portable Windows option/parser and callback-processor tests with finite output and zero callback allocations. Physical Windows endpoint playback is untested.",
+        "mingw": "make -s windows-cross-build passes all 107 MinGW targets, including the Windows live host and benchmark.",
+        "resources": "Three post-build AMD Ryzen 9 5950X GCC Release runs at 48 kHz stereo/128 frames (2.666667 ms budget), 3,000 warm-up and 20,000 measured calls per profile. Whole-Flanger p95 callback-budget shares and ranges are in LATENCY_AND_QUALITY.md. All profiles have zero allocations and 0/20,000 deadline misses; native state is 4,896 B. Host load was high and p95 ranges overlap, so no stable incremental waveform cost or device estimate is established. Added fixed latency is zero.",
+        "documentation": "Canonical Fractal notes, flagship comparison, effects matrix, latency report, and implementation checklist were updated. Documentation, research-state, JSON, and whitespace checks are recorded in the commit/checklist."
+      },
+      "remaining": [
+        "Exact current Flanger type-menu availability and saw-specific vendor controls remain undocumented.",
+        "Exact FM9 Mark II Turbo source applicability and installed firmware remain unknown.",
+        "Human listening, physical Fractal comparison, Windows endpoint playback, and sustained Android/Linux/Windows device timing remain manual.",
+        "Project waveform, Quantize interaction, controls, and measurements do not claim Fractal settings, DSP, latency, or sound parity."
+      ],
+      "official_sources": [
+        {
+          "title": "Fractal Audio Systems Blocks Guide",
+          "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=111",
+          "revision": "November 2026; printed Flanger LFO Type p. 49, LFO High Cut p. 50, and shared waveform reference p. 111. Exact current Flanger menu, numeric DSP, and latency are not published."
+        },
+        {
+          "title": "Fractal FM9 Downloads and firmware compatibility",
+          "url": "https://www.fractalaudio.com/fm9-downloads/",
+          "revision": "Checked 2026-12-14; linked guide described as Axe-Fx III/FM3 material; firmware v12.0 lists Original/Turbo, not Mark II Turbo separately. Installed firmware is unknown."
+        }
+      ],
+      "source_urls": [
+        "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=111",
+        "https://www.fractalaudio.com/fm9-downloads/"
+      ],
+      "qualification": "Project-authored rising/falling Saw LFOs on existing generic Flanger ID 17. Preserve exact model/firmware uncertainty; do not claim Fractal algorithm, settings, DSP, latency, or sound parity.",
+      "implementation_commit": "6035f7a9ce14f0ccb6d3c7e2f8ad291fdf007552",
+      "status": "Implementation/docs commit 6035f7a9ce14f0ccb6d3c7e2f8ad291fdf007552 is published and verified on origin/main. Native/offline, local-guitar browser/WASM, focused Windows, MinGW, resource, and documentation checks pass; listening, physical playback, and model/firmware qualifications remain."
     }
   ],
   "constraints": [
