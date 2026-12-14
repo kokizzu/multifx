@@ -495,7 +495,7 @@ Reference coverage: Helix/BOSS/Zoom filtering, HeadRush EQ/filter, Fender EQ and
 - [ ] **EQF-12 · P1** Resonant low/band/high-pass filter with envelope/LFO control.
 - [ ] **EQF-13 · P1** Vowel/formant filter and humanizer-style movement.
 - [ ] **EQF-14 · P1** Step/sequenced filter.
-- [ ] **EQF-15 · P2** Sample-and-hold random filter.
+- [x] **EQF-15 · P2** Sample-and-hold random filter.
 - [ ] **EQF-16 · P1** Wah plus distortion compound preset with editable underlying blocks.
 
 ### 10.4 Boost, drive, distortion, fuzz, and degradation

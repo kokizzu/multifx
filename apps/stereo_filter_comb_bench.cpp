@@ -37,6 +37,8 @@ struct Profile {
     float mod_frequency_hz = 4000.0F;
     float allpass_feedback = 0.0F;
     std::uint8_t lfo_quantize_steps = 0U;
+    tabletfx::StereoFilterLfoShape lfo_shape =
+        tabletfx::StereoFilterLfoShape::Sine;
 };
 
 std::string_view type_name(tabletfx::StereoFilterType type) {
@@ -47,6 +49,18 @@ std::string_view type_name(tabletfx::StereoFilterType type) {
     case tabletfx::StereoFilterType::AllpassCascade: return "AllpassCascade";
     default: return "Other";
     }
+}
+
+std::string_view lfo_shape_name(tabletfx::StereoFilterLfoShape shape) {
+    switch (shape) {
+    case tabletfx::StereoFilterLfoShape::Sine: return "sine";
+    case tabletfx::StereoFilterLfoShape::Triangle: return "triangle";
+    case tabletfx::StereoFilterLfoShape::Square: return "square";
+    case tabletfx::StereoFilterLfoShape::SawUp: return "saw-up";
+    case tabletfx::StereoFilterLfoShape::SawDown: return "saw-down";
+    case tabletfx::StereoFilterLfoShape::Random: return "random";
+    }
+    return "unknown";
 }
 
 void print_percentile(std::string_view label,
@@ -66,6 +80,7 @@ void benchmark(const Profile& profile) {
     parameters.depth = profile.depth;
     parameters.allpass_stages = profile.allpass_stages;
     parameters.lfo_enabled = profile.lfo_enabled;
+    parameters.lfo_shape = profile.lfo_shape;
     parameters.lfo_rate_hz = profile.lfo_rate_hz;
     parameters.frequency_hz = profile.frequency_hz;
     parameters.mod_frequency_hz = profile.mod_frequency_hz;
@@ -114,6 +129,7 @@ void benchmark(const Profile& profile) {
               << (profile.type == tabletfx::StereoFilterType::AllpassCascade
                       ? static_cast<unsigned>(profile.allpass_stages) : 0U)
               << " lfo_enabled=" << (profile.lfo_enabled ? "on" : "off")
+              << " lfo_shape=" << lfo_shape_name(profile.lfo_shape)
               << " lfo_rate_hz=" << profile.lfo_rate_hz
               << " lfo_quantize_steps="
               << static_cast<unsigned>(profile.lfo_quantize_steps)
@@ -184,5 +200,24 @@ int main() {
     benchmark({"allpass-cascade-twelve-stages-feedback-0.65",
                tabletfx::StereoFilterType::AllpassCascade,
                5.0F, 0.5F, 12U, false, 0.5F, 250.0F, 5000.0F, 0.65F});
+    benchmark({"lowpass-static-reference",
+               tabletfx::StereoFilterType::Lowpass,
+               5.0F, 0.5F, 1U, false, 10.0F, 180.0F, 14000.0F});
+    benchmark({"lowpass-lfo-sine",
+               tabletfx::StereoFilterType::Lowpass,
+               5.0F, 0.5F, 1U, true, 10.0F, 180.0F, 14000.0F,
+               0.0F, 0U, tabletfx::StereoFilterLfoShape::Sine});
+    benchmark({"lowpass-lfo-random",
+               tabletfx::StereoFilterType::Lowpass,
+               5.0F, 0.5F, 1U, true, 10.0F, 180.0F, 14000.0F,
+               0.0F, 0U, tabletfx::StereoFilterLfoShape::Random});
+    benchmark({"lowpass-lfo-random-quantize-8",
+               tabletfx::StereoFilterType::Lowpass,
+               5.0F, 0.5F, 1U, true, 10.0F, 180.0F, 14000.0F,
+               0.0F, 8U, tabletfx::StereoFilterLfoShape::Random});
+    benchmark({"lowpass-lfo-random-quantize-32",
+               tabletfx::StereoFilterType::Lowpass,
+               5.0F, 0.5F, 1U, true, 10.0F, 180.0F, 14000.0F,
+               0.0F, 32U, tabletfx::StereoFilterLfoShape::Random});
     return 0;
 }

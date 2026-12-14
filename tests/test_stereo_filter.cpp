@@ -538,6 +538,66 @@ void test_lfo_quantize_changes_smooth_modulation() {
     }
 }
 
+void test_random_lfo_quantized_sample_and_hold() {
+    constexpr float sample_rate = 48000.0F;
+    constexpr std::size_t cycle_frames = 4800U;
+    constexpr std::size_t cycle_count = 6U;
+    constexpr std::size_t frames = cycle_frames * cycle_count;
+    constexpr std::size_t edge_trim = 256U;
+
+    tabletfx::StereoFilterParameters parameters;
+    parameters.type = tabletfx::StereoFilterType::Lowpass;
+    parameters.frequency_hz = 180.0F;
+    parameters.mod_frequency_hz = 14000.0F;
+    parameters.lfo_enabled = true;
+    parameters.lfo_shape = tabletfx::StereoFilterLfoShape::Random;
+    parameters.lfo_rate_hz = 10.0F;
+    parameters.lfo_quantize_steps = 8U;
+
+    tabletfx::StereoFilter quantized(sample_rate, parameters);
+    auto quantized_audio = tone(sample_rate, 4000.0F, frames);
+    const std::size_t fixed_memory = quantized.memory_bytes();
+    allocation_count.store(0U, std::memory_order_relaxed);
+    count_allocations.store(true, std::memory_order_relaxed);
+    quantized.process(quantized_audio, 1U);
+    count_allocations.store(false, std::memory_order_relaxed);
+
+    require(allocation_count.load(std::memory_order_relaxed) == 0U,
+            "Random LFO quantization allocated during process()");
+    require(quantized.memory_bytes() == fixed_memory,
+            "Random LFO quantization changed fixed processor memory");
+    for (const float sample : quantized_audio) {
+        require(std::isfinite(sample),
+                "Random LFO quantization produced a non-finite sample");
+    }
+
+    std::array<float, cycle_count - 1U> cycle_levels{};
+    for (std::size_t cycle = 1U; cycle < cycle_count; ++cycle) {
+        const std::size_t start = cycle * cycle_frames + edge_trim;
+        const auto stable_cycle = std::span<const float>(
+            quantized_audio.data() + start, cycle_frames - 2U * edge_trim);
+        cycle_levels[cycle - 1U] = rms(stable_cycle, 0U);
+    }
+    const auto [minimum_level, maximum_level] = std::minmax_element(
+        cycle_levels.begin(), cycle_levels.end());
+    require(*maximum_level - *minimum_level > 1.0e-3F,
+            "Random LFO did not hold different quantized cutoff levels per cycle");
+
+    tabletfx::StereoFilter replay(sample_rate, parameters);
+    auto replay_audio = tone(sample_rate, 4000.0F, frames);
+    replay.process(replay_audio, 1U);
+    require(difference_rms(quantized_audio, replay_audio, 0U) < 1.0e-7F,
+            "Random LFO sequence changed across identical resets");
+
+    parameters.lfo_quantize_steps = 0U;
+    tabletfx::StereoFilter smooth_random(sample_rate, parameters);
+    auto smooth_audio = tone(sample_rate, 4000.0F, frames);
+    smooth_random.process(smooth_audio, 1U);
+    require(difference_rms(quantized_audio, smooth_audio, cycle_frames) >
+                1.0e-4F,
+            "Random LFO quantization did not change the filter output");
+}
+
 void test_auto_wah_automatically_sweeps_filter_mode() {
     constexpr float sample_rate = 48000.0F;
     constexpr std::size_t frames = 96000U;
@@ -1278,6 +1338,7 @@ int main() {
         test_stereo_pan_phase_balance_and_mono();
         test_lfo_and_optional_cut_filters();
         test_lfo_quantize_changes_smooth_modulation();
+        test_random_lfo_quantized_sample_and_hold();
         test_auto_wah_automatically_sweeps_filter_mode();
         test_envelope_filter_tracks_input_level_without_lfo();
         test_ladder_filter_controls();

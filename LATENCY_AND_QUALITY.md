@@ -5919,3 +5919,21 @@ TabletFX implements a project-authored 0–100% linear mid/side control. It defa
 `make -s test-prime-rig-width`, `make -s web-test-prime-rig-width`, `make -s test-windows-prime-rig-width`, and `make -s windows-cross-build` pass. The browser test uses local prerecorded Guitar-TECHS DI at 48 kHz stereo; the audio file is dual-mono, so the browser Play path verifies the 0% mono endpoint and acknowledged UI/worklet reset but cannot demonstrate width change on stereo program material. Synthetic native/WASM tests verify exact 100% passthrough, linear 50%, and mono 0%. Physical headphone/output routing, listening, installed firmware, and sustained Android/Linux/Windows device timing remain manual or unknown.
 
 Sources: [Prime User Guide v4.1.0, §4.3.3 (printed p. 20)](https://cdn.inmusicbrands.com/Software/SGEE/HeadRush%20Prime%20-%20User%20Guide%20-%20v4.1.0.pdf#page=19) · [Prime Downloads](https://www.headrushfx.com/downloads) · [Prime firmware notes v5.2.0](https://cdn.inmusicbrands.com/Software/SGEE/52/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.2.0.pdf).
+
+## Fractal FM9-family Random Filter LFO — processor and callback profile (2026-12-15)
+
+The November 2026 Blocks Guide describes Filter LFO waveform selection and sample-and-hold-like Quantize (printed p. 45 / PDF p. 46); its shared waveform chart lists Random and states that phase has no effect on Random (printed p. 111 / PDF p. 112). It publishes no Filter Random distribution/cadence, quantizer range/default/mapping, DSP-meter value, or latency. The Downloads page currently describes the linked guide as Axe-Fx III/FM3 material and lists firmware v12.0 for FM9 Original/Turbo without naming Mark II Turbo separately. Exact applicability and installed firmware are unknown.
+
+The project uses the existing Filters & wah Stereo Filter at ID 96. Its deterministic Random value is held per LFO cycle; Sine remains the default shape and the LFO is disabled by default. Quantize is Off by default with a project-authored range of 2–32; its existing mapping is `floor(clamp(position, 0, 1) × (steps−1)) / (steps−1)`. Random plus quantization constrains the held cutoff positions. No picker membership, delay buffer, fixed latency, state memory, or processing allocation is added. Native and portable Windows test paths report 39,264 B effect state.
+
+Three sequential Release runs used an AMD Ryzen 9 5950X, 48 kHz stereo, 128-frame callbacks (2.666667 ms budget), 3,000 warm-up and 20,000 measured callbacks per profile. The host load average was approximately 26–30 during the run sequence; these desktop figures are preliminary and are not Fractal DSP-meter readings.
+
+| Low-pass profile (180 Hz–14 kHz, 10 Hz LFO where enabled) | Median p95 callback budget | Across-run p95 range | State | Deadline misses |
+|---|---:|---:|---:|---:|
+| Static reference | 0.3866% | 0.3642–0.3987% | 39,264 B | 0/20,000 each run |
+| Sine LFO | 0.4406% | 0.4234–0.4594% | 39,264 B | 0/20,000 each run |
+| Random, Quantize Off | 0.4271% | 0.3949–0.4305% | 39,264 B | 0/20,000 each run |
+| Random, 8 steps | 0.4346% | 0.4238–0.4729% | 39,264 B | 0/20,000 each run |
+| Random, 32 steps | 0.4320% | 0.4046–0.4736% | 39,264 B | 0/20,000 each run |
+
+The p95 ranges overlap, so these runs do not establish a reliable incremental CPU cost for Random or Quantize. Native and Windows callback tests report zero processing allocations; the filter adds no buffer or fixed sample latency. These isolated processor-call timings are not whole-chain performance or target-device guarantees. Human listening, physical Windows playback, exact model/firmware applicability, and sustained Android/Linux/Windows timing remain open.

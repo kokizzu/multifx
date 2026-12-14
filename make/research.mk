@@ -1031,3 +1031,24 @@ verify-stereo-filter-lfo-quantize-bridge-docs:
 
 verify-stereo-filter-lfo-quantize-bridge-checkpoint:
 	$(PYTHON) scripts/record_stereo_filter_lfo_quantize_bridge_checkpoint.py verify-state
+
+# Fractal Random Filter LFO documentation and publication checkpoint.
+.PHONY: plan-fractal-random-filter-checkpoint \
+	apply-fractal-random-filter-docs \
+	apply-fractal-random-filter-state \
+	verify-fractal-random-filter-docs \
+	verify-fractal-random-filter-checkpoint
+plan-fractal-random-filter-checkpoint:
+	$(PYTHON) scripts/record_fractal_random_filter_checkpoint.py plan
+
+apply-fractal-random-filter-docs:
+	$(PYTHON) scripts/record_fractal_random_filter_checkpoint.py apply-docs
+
+apply-fractal-random-filter-state:
+	$(PYTHON) scripts/record_fractal_random_filter_checkpoint.py apply-state
+
+verify-fractal-random-filter-docs:
+	$(PYTHON) scripts/record_fractal_random_filter_checkpoint.py verify-docs
+
+verify-fractal-random-filter-checkpoint:
+	$(PYTHON) scripts/record_fractal_random_filter_checkpoint.py verify-state

@@ -4,7 +4,7 @@ PYTHON ?= python3
 	test-pitch-ring-mod \
 	audio-fixtures-plan audio-fixtures-fetch audio-fixtures-verify audio-fixtures-inspect \
 	test-audio-fixtures test-web-chrome-startup windows-cross-build web-toolchain-bootstrap web-toolchain-verify \
-test-windows-host test-windows-block-mix test-windows-poly-pitch-shifter test-windows-stereo-filter test-windows-convolution-reverb test-windows-phrase-looper test-windows-glooper test-windows-compressor-sidechain \
+test-windows-host test-windows-block-mix test-windows-poly-pitch-shifter test-windows-stereo-filter test-windows-stereo-filter-random-lfo test-windows-convolution-reverb test-windows-phrase-looper test-windows-glooper test-windows-compressor-sidechain \
 	test-windows-pedal-compressor-sidechain test-windows-optical-compressor-sidechain \
 	test-windows-fet-compressor-sidechain \
 	test-windows-auto-swell-sidechain \

@@ -25,6 +25,19 @@ bool parse_boolean(std::string_view text, bool& value) noexcept {
     return false;
 }
 
+bool parse_stereo_filter_lfo_shape(
+    const std::string_view text,
+    StereoFilterLfoShape& shape) noexcept {
+    if (text == "sine") shape = StereoFilterLfoShape::Sine;
+    else if (text == "triangle") shape = StereoFilterLfoShape::Triangle;
+    else if (text == "square") shape = StereoFilterLfoShape::Square;
+    else if (text == "saw-up") shape = StereoFilterLfoShape::SawUp;
+    else if (text == "saw-down") shape = StereoFilterLfoShape::SawDown;
+    else if (text == "random") shape = StereoFilterLfoShape::Random;
+    else return false;
+    return true;
+}
+
 bool parse_bypass(std::string_view text, bool& bypassed) noexcept {
     if (text == "bypassed") {
         bypassed = true;
@@ -1230,6 +1243,69 @@ bool parse_wasapi_live_host_options(
             } else {
                 parsed.stereo_filter.mod_frequency_hz = value;
             }
+            stereo_filter_option_seen = true;
+            continue;
+        }
+        if (option == "--stereo-filter-lfo") {
+            bool enabled = false;
+            if (argument >= arguments.size() ||
+                !parse_boolean(arguments[argument++], enabled)) {
+                error = "--stereo-filter-lfo requires on or off";
+                return false;
+            }
+            parsed.stereo_filter.lfo_enabled = enabled;
+            stereo_filter_option_seen = true;
+            continue;
+        }
+        if (option == "--stereo-filter-lfo-shape") {
+            if (argument >= arguments.size() ||
+                !parse_stereo_filter_lfo_shape(
+                    arguments[argument++], parsed.stereo_filter.lfo_shape)) {
+                error = "--stereo-filter-lfo-shape must be sine, triangle, square, saw-up, saw-down, or random";
+                return false;
+            }
+            stereo_filter_option_seen = true;
+            continue;
+        }
+        if (option == "--stereo-filter-lfo-rate-hz") {
+            float value = 0.0F;
+            if (argument >= arguments.size() ||
+                !parse_float(arguments[argument++], value) ||
+                value < 0.05F || value > 20.0F) {
+                error = "--stereo-filter-lfo-rate-hz must be in 0.05..20 Hz";
+                return false;
+            }
+            parsed.stereo_filter.lfo_rate_hz = value;
+            stereo_filter_option_seen = true;
+            continue;
+        }
+        if (option == "--stereo-filter-frequency-hz" ||
+            option == "--stereo-filter-mod-frequency-hz") {
+            float value = 0.0F;
+            if (argument >= arguments.size() ||
+                !parse_float(arguments[argument++], value) ||
+                value < 20.0F || value > 20000.0F) {
+                error = std::string(option) + " must be in 20..20000 Hz";
+                return false;
+            }
+            if (option == "--stereo-filter-frequency-hz") {
+                parsed.stereo_filter.frequency_hz = value;
+            } else {
+                parsed.stereo_filter.mod_frequency_hz = value;
+            }
+            stereo_filter_option_seen = true;
+            continue;
+        }
+        if (option == "--stereo-filter-lfo-quantize-steps") {
+            unsigned value = 0U;
+            if (argument >= arguments.size() ||
+                !parse_unsigned(arguments[argument++], value) ||
+                value > 32U || value == 1U) {
+                error = "--stereo-filter-lfo-quantize-steps must be 0 or 2..32";
+                return false;
+            }
+            parsed.stereo_filter.lfo_quantize_steps =
+                static_cast<std::uint8_t>(value);
             stereo_filter_option_seen = true;
             continue;
         }
@@ -3817,7 +3893,7 @@ bool parse_wasapi_live_host_options(
     }
     if (stereo_filter_option_seen &&
         parsed.selected_effect != WasapiLiveEffectId::stereo_filter) {
-        error = "Stereo Filter All-Pass options require --effect stereo-filter";
+        error = "Stereo Filter options require --effect stereo-filter";
         return false;
     }
     if (compressor_sidechain_option_seen &&
