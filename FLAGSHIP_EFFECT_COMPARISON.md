@@ -414,6 +414,26 @@ continuity, installed firmware, and target-device timing remain open.
 See `brand/HEADRUSH.md`, `IMPLEMENTATION_CHECKLIST.md`, and
 `LATENCY_AND_QUALITY.md` for source qualifications, tests, and measurements.
 
+### HeadRush Prime Drum Machine hold-to-mute — project-authored (2026-12-15)
+
+Prime User Guide v5.0.0 §4.11.2 (printed p. 45) says to hold MUTE to
+temporarily mute Drum Machine output, while the current HeadRush support article
+maps MIDI CC #46 to Drum Machine - Mute. The listed v5.2 guide body was not
+text-verifiable; release edge, interaction with Count-In/fills/pattern changes,
+and installed firmware are unknown. TabletFX adds a project-authored momentary
+control to the existing generator at Loop & performance ID 127. It mutes only
+generated drum voices; guitar input and pattern progression continue. Pointer,
+keyboard, focus-loss, and assistive-click paths release safely. HeadlessChrome
+151 on local stereo Guitar-TECHS DI measured muted-vs-dry RMS 0 and resumed-vs-
+dry RMS 0.024213 after a 213 ms hold. Active memory remains 49,576 B native /
+49,560 B WASM, disabled memory 0 B, with zero fixed latency and processing
+allocations. The full generator's default p95 is 0.198% of a 2.667 ms callback
+budget, but this benchmark does not isolate mute-control CPU cost. The Windows
+live host uses hold M for mute while Space continues to trigger the accent.
+Native, Windows WASAPI, browser/WASM, and MinGW checks pass; physical listening and
+Prime/Windows device checks remain manual. No Prime timing, DSP, settings, or
+sound parity is claimed.
+
 ## Fractal FM9-family Resonator block (2026-11-27)
 
 The current November 2026 Fractal Blocks Guide, linked from FM9 Downloads, describes four parallel feedback delays and four corresponding bandpass filters (printed p. 92). It documents Manual frequencies of 100–10,000 Hz, Chordal mode with named major/minor/dominant/diminished/augmented qualities, and a 50–5,000 Hz chord-root Frequency. It also names Master Frequency/Level/Pan/Feedback/Q, Input Mode, Frequency 1–4, Feedback 1–4, Filter Location 1–4, Filter Q 1–4, Level 1–4, Pan 1–4, and Mix-page controls. The guide describes resonant/metallic harmony from non-melodic sources; this does not establish a pitch-tracked synth. [November 2026 Blocks Guide](https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf) · [FM9 Downloads and firmware applicability](https://www.fractalaudio.com/fm9-downloads/)

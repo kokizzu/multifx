@@ -468,23 +468,34 @@ void test_generates_audible_finite_stereo_and_mono_output() {
 void test_silence_mute_and_input_safety() {
     DrumMachineParameters parameters;
     parameters.mix = 1.0F;
-    DrumMachine muted(kSampleRate, 1U, parameters);
+    parameters.reverb = 0.0F;
+    DrumMachine muted(kSampleRate, 2U, parameters);
     muted.set_running(true);
     muted.set_muted(true);
-    std::array<float, 4096U> silent{};
-    muted.process(silent, 1U);
-    for (const float sample : silent) {
-        assert(sample == 0.0F);
+    std::array<float, 4096U> muted_guitar{};
+    muted_guitar.fill(0.125F);
+    const auto dry_guitar = muted_guitar;
+    muted.process(muted_guitar, 2U);
+    assert(muted_guitar == dry_guitar);
+
+    muted.set_muted(false);
+    std::array<float, 96000U> unmuted_guitar{};
+    unmuted_guitar.fill(0.125F);
+    muted.process(unmuted_guitar, 2U);
+    double drum_energy = 0.0;
+    for (const float sample : unmuted_guitar) {
+        const double drum = static_cast<double>(sample) - 0.125;
+        drum_energy += drum * drum;
     }
+    assert(drum_energy > 0.01);
 
     std::array<float, 64U> unsafe{};
     unsafe.fill(std::numeric_limits<float>::quiet_NaN());
-    muted.set_muted(false);
-    muted.process(unsafe, 1U);
+    muted.process(unsafe, 2U);
     assert(all_finite(unsafe));
 
     unsafe.fill(std::numeric_limits<float>::infinity());
-    muted.process(unsafe, 1U);
+    muted.process(unsafe, 2U);
     assert(all_finite(unsafe));
 
     std::array<float, 16U> unsupported{};

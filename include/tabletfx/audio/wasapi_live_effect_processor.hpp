@@ -453,6 +453,9 @@ public:
     // accent only when the selected project One-Shot setting is off.
     [[nodiscard]] bool set_prime_drum_machine_accent_pressed(
         bool pressed) noexcept;
+    // Queue a project Drum Machine output mute from the host thread. The
+    // callback applies it to generated voices without locking or allocating.
+    [[nodiscard]] bool set_prime_drum_machine_muted(bool muted) noexcept;
     // Queue a single project Drum Machine Fill from the host thread. The audio
     // callback consumes this flag without taking a lock or allocating.
     [[nodiscard]] bool request_prime_drum_machine_fill() noexcept;
@@ -648,6 +651,7 @@ private:
     std::unique_ptr<effects::DrumMachine> drum_machine_;
     std::atomic<bool> prime_drum_accent_requested_pressed_{false};
     bool prime_drum_accent_applied_pressed_ = false;
+    std::atomic<bool> prime_drum_muted_requested_{false};
     std::atomic<bool> prime_drum_fill_requested_{false};
     std::atomic<bool> prime_drum_next_pattern_requested_pressed_{false};
     bool prime_drum_next_pattern_applied_pressed_ = false;

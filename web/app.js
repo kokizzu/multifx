@@ -7671,6 +7671,7 @@ const primeDrumMachineStart = document.querySelector("#prime-drum-machine-start"
 const primeDrumMachineCountInStart = document.querySelector("#prime-drum-machine-count-in-start");
 const primeDrumMachineStop = document.querySelector("#prime-drum-machine-stop");
 const primeDrumMachineVariation = document.querySelector("#prime-drum-machine-variation");
+const primeDrumMachineMute = document.querySelector("#prime-drum-machine-mute");
 const primeDrumMachineAccent = document.querySelector("#prime-drum-machine-accent");
 const primeDrumMachineFill = document.querySelector("#prime-drum-machine-fill");
 const primeDrumMachineNextPattern = document.querySelector(
@@ -17288,6 +17289,7 @@ function sendPrimeDrumMachineCommand(control, value = 1) {
     return;
   }
   if ((control === 0 && value !== 0) || control === 5 ||
+      (control === 1 && value !== 0) ||
       (control === 6 && value !== 0) || (control === 8 && value !== 0)) {
     const checkbox = document.querySelector('[data-effect="127"]');
     if (checkbox && !checkbox.checked) {
@@ -17304,6 +17306,10 @@ function sendPrimeDrumMachineCommand(control, value = 1) {
       : "Stopped; the short drum tail will decay.";
   } else if (control === 5) {
     primeDrumMachineStatus.value = "One-bar Count-In armed; press Play to hear the project click and pattern.";
+  } else if (control === 1) {
+    primeDrumMachineStatus.value = value
+      ? "Drum Machine output muted while held; pattern playback continues."
+      : "Drum Machine output unmuted.";
   } else if (control === 8) {
     primeDrumMachineStatus.value = "Project-authored Outro queued for the next bar line.";
   }
@@ -17697,6 +17703,51 @@ primeDrumMachineStop.addEventListener("click", () =>
   sendPrimeDrumMachineCommand(0, 0));
 primeDrumMachineVariation.addEventListener("change", () =>
   sendPrimeDrumMachineCommand(2, primeDrumMachineVariation.checked ? 1 : 0));
+let primeDrumMachineMuteHeld = false;
+let primeDrumMachineMuteSuppressClick = false;
+const pressPrimeDrumMachineMute = () => {
+  if (primeDrumMachineMuteHeld) return;
+  primeDrumMachineMuteHeld = true;
+  sendPrimeDrumMachineCommand(1, 1);
+};
+const releasePrimeDrumMachineMute = () => {
+  if (!primeDrumMachineMuteHeld) return;
+  primeDrumMachineMuteHeld = false;
+  sendPrimeDrumMachineCommand(1, 0);
+};
+primeDrumMachineMute.addEventListener("pointerdown", (event) => {
+  if (event.button !== 0) return;
+  event.preventDefault();
+  try {
+    primeDrumMachineMute.setPointerCapture(event.pointerId);
+  } catch {}
+  pressPrimeDrumMachineMute();
+});
+primeDrumMachineMute.addEventListener("pointerup", releasePrimeDrumMachineMute);
+primeDrumMachineMute.addEventListener("pointercancel", releasePrimeDrumMachineMute);
+primeDrumMachineMute.addEventListener("lostpointercapture", releasePrimeDrumMachineMute);
+primeDrumMachineMute.addEventListener("keydown", (event) => {
+  if (event.key !== " " && event.key !== "Enter") return;
+  primeDrumMachineMuteSuppressClick = false;
+  event.preventDefault();
+  pressPrimeDrumMachineMute();
+});
+primeDrumMachineMute.addEventListener("keyup", (event) => {
+  if (event.key !== " " && event.key !== "Enter") return;
+  event.preventDefault();
+  releasePrimeDrumMachineMute();
+  primeDrumMachineMuteSuppressClick = true;
+  setTimeout(() => { primeDrumMachineMuteSuppressClick = false; }, 0);
+});
+primeDrumMachineMute.addEventListener("blur", releasePrimeDrumMachineMute);
+// Assistive technology can synthesize a click without a matching key-up or
+// pointer-up; give that activation a brief momentary hold before release.
+primeDrumMachineMute.addEventListener("click", (event) => {
+  if (event.detail !== 0 || primeDrumMachineMuteHeld ||
+      primeDrumMachineMuteSuppressClick) return;
+  pressPrimeDrumMachineMute();
+  setTimeout(releasePrimeDrumMachineMute, PRIME_DRUM_MACHINE_ACCESSIBLE_TAP_MS);
+});
 let primeDrumMachineAccentHeld = false;
 let primeDrumMachineAccentSuppressClick = false;
 const PRIME_DRUM_MACHINE_ACCESSIBLE_TAP_MS = 60;
@@ -47615,6 +47666,8 @@ async function runBrowserSelfTest() {
             !reference || reference.channels !== 2 || !row || row.dataset.category !== "loop" ||
             row.querySelector(".effect-category-tag")?.textContent.trim() !== "Loop & performance" ||
             primeDrumMachineCountInStart?.textContent.trim() !== "Count-In + Start (1 bar)" ||
+            !primeDrumMachineMute ||
+            primeDrumMachineMute.textContent.trim() !== "Mute drums (hold)" ||
             !primeDrumMachineNextPattern ||
             !EFFECT_NAMES[127]?.startsWith("Drum Machine · project-authored patterns") ||
             DEFAULT_PARAMETERS.primeDrumMachine.join(",") !==
@@ -47666,6 +47719,7 @@ async function runBrowserSelfTest() {
         let captureSequence = 0;
         let memorySequence = 0;
         let accentReleaseSampleOffset = null;
+        let drumMuteSampleRange = null;
         const dispatchNextPatternPointer = async (token, suffix, type) => {
           const pointerId = 800 + ++captureSequence;
           primeDrumMachineNextPattern.dispatchEvent(new PointerEvent(type, {
@@ -47693,8 +47747,10 @@ async function runBrowserSelfTest() {
                               accentTap = false, fillTap = false,
                               nextPatternGesture = null,
                               resetChainAtInput = false,
-                              loopPlayback = false) => {
+                              loopPlayback = false,
+                              muteHold = false) => {
           accentReleaseSampleOffset = null;
+          drumMuteSampleRange = null;
           setEffectState(state);
           const token = `prime-drum-machine-${++captureSequence}`;
           await waitForBarrier(token);
@@ -47756,6 +47812,29 @@ async function runBrowserSelfTest() {
               primeDrumMachineAccent.click();
               await waitForBarrier(`${token}-accent`);
             }
+          }
+          if (muteHold) {
+            await waitForCapture(captureView, reference.channels);
+            const pointerId = 272;
+            primeDrumMachineMute.dispatchEvent(new PointerEvent("pointerdown", {
+              bubbles: true, button: 0, pointerId,
+            }));
+            await waitForBarrier(`${token}-mute-down`);
+            const muteStartSamples = Atomics.load(captureView, 0);
+            await waitForCapture(
+              captureView,
+              muteStartSamples + Math.ceil(0.2 * audioContext.sampleRate) *
+                reference.channels,
+            );
+            const muteEndSamples = Atomics.load(captureView, 0);
+            primeDrumMachineMute.dispatchEvent(new PointerEvent("pointerup", {
+              bubbles: true, button: 0, pointerId,
+            }));
+            await waitForBarrier(`${token}-mute-up`);
+            drumMuteSampleRange = [
+              muteStartSamples / (reference.channels * audioContext.sampleRate),
+              muteEndSamples / (reference.channels * audioContext.sampleRate),
+            ];
           }
           if (fillTap) {
             await waitForCapture(captureView, reference.channels);
@@ -47926,6 +48005,69 @@ async function runBrowserSelfTest() {
           const activeDifference = rmsDifference(dry, active);
           if (stoppedIdentity > 1e-7 || activeDifference < 1e-5 || activeMemory < 40000) {
             throw new Error(`Drum Machine behavior failed: stopped identity ${stoppedIdentity}, active RMS difference ${activeDifference}, memory ${activeMemory} B.`);
+          }
+          const mutedHold = await capture(
+            stoppedState, 1.0, 0, false, false, null, false, false, true,
+          );
+          if (!drumMuteSampleRange) {
+            throw new Error("Pointer hold did not record a Drum Machine mute interval.");
+          }
+          const [muteStartSeconds, muteEndSeconds] = drumMuteSampleRange;
+          const mutedHoldVsDry = bestAlignedRmsDifference(
+            samplesBetweenFrames(mutedHold, muteStartSeconds, muteEndSeconds),
+            samplesBetweenFrames(dry, muteStartSeconds, muteEndSeconds), 512,
+          ).difference;
+          const resumedHoldDifference = bestAlignedRmsDifference(
+            samplesBetweenFrames(mutedHold, muteEndSeconds + 0.02, 0.95),
+            samplesBetweenFrames(dry, muteEndSeconds + 0.02, 0.95), 512,
+          ).difference;
+          const muteReleaseStatus = primeDrumMachineStatus.value;
+          if (muteEndSeconds - muteStartSeconds < 0.19 ||
+              !Number.isFinite(mutedHoldVsDry) || mutedHoldVsDry > 2e-4 ||
+              !Number.isFinite(resumedHoldDifference) ||
+              resumedHoldDifference < 1e-5 ||
+              muteReleaseStatus !== "Drum Machine output unmuted.") {
+            throw new Error(`Hold-to-mute scope or release failed: muted-vs-dry RMS ${mutedHoldVsDry}, resumed-vs-dry RMS ${resumedHoldDifference}, interval ${muteEndSeconds - muteStartSeconds}s, status ${muteReleaseStatus}.`);
+          }
+          const mutePointerEvent = (type) => new PointerEvent(type, {
+            bubbles: true, button: 0, pointerId: 273,
+          });
+          primeDrumMachineMute.dispatchEvent(mutePointerEvent("pointerdown"));
+          const pointerCancelHeld = primeDrumMachineMuteHeld &&
+            primeDrumMachineStatus.value.startsWith("Drum Machine output muted");
+          primeDrumMachineMute.dispatchEvent(mutePointerEvent("pointercancel"));
+          const pointerCancelReleased = !primeDrumMachineMuteHeld &&
+            primeDrumMachineStatus.value === "Drum Machine output unmuted.";
+
+          primeDrumMachineMute.dispatchEvent(new KeyboardEvent("keydown", {
+            bubbles: true, cancelable: true, key: " ",
+          }));
+          const keyboardHeld = primeDrumMachineMuteHeld;
+          primeDrumMachineMute.dispatchEvent(new KeyboardEvent("keyup", {
+            bubbles: true, cancelable: true, key: " ",
+          }));
+          const keyboardReleased = !primeDrumMachineMuteHeld &&
+            primeDrumMachineStatus.value === "Drum Machine output unmuted.";
+          await new Promise((resolve) => setTimeout(resolve, 0));
+
+          primeDrumMachineMute.dispatchEvent(mutePointerEvent("pointerdown"));
+          primeDrumMachineMute.dispatchEvent(new Event("blur"));
+          const blurReleased = !primeDrumMachineMuteHeld &&
+            primeDrumMachineStatus.value === "Drum Machine output unmuted.";
+
+          primeDrumMachineMute.dispatchEvent(new MouseEvent("click", {
+            bubbles: true, cancelable: true, detail: 0,
+          }));
+          const accessibleClickHeld = primeDrumMachineMuteHeld;
+          await new Promise((resolve) => setTimeout(
+            resolve, PRIME_DRUM_MACHINE_ACCESSIBLE_TAP_MS + 20,
+          ));
+          const accessibleClickReleased = !primeDrumMachineMuteHeld &&
+            primeDrumMachineStatus.value === "Drum Machine output unmuted.";
+          if (!pointerCancelHeld || !pointerCancelReleased || !keyboardHeld ||
+              !keyboardReleased || !blurReleased || !accessibleClickHeld ||
+              !accessibleClickReleased) {
+            throw new Error(`Mute release interaction failed: pointer=${pointerCancelHeld}/${pointerCancelReleased}, keyboard=${keyboardHeld}/${keyboardReleased}, blur=${blurReleased}, accessible-click=${accessibleClickHeld}/${accessibleClickReleased}.`);
           }
           primeDrumMachineControls[19].value = "1";
           primeDrumMachineControls[20].checked = true;
@@ -48265,6 +48407,12 @@ async function runBrowserSelfTest() {
             activePatternRmsDifference: activeDifference,
             projectAutoTempoPopBpm: 100,
             autoFillRmsDifference: autoFillDifference,
+            muteHold: {
+              mutedVsDryRms: mutedHoldVsDry,
+              resumedVsDryRms: resumedHoldDifference,
+              heldSeconds: muteEndSeconds - muteStartSeconds,
+              releasedStatus: muteReleaseStatus,
+            },
             fixedFillTwoVsThreeRmsDifference: fixedFillDifference,
             singleEnabledRoundRobinFillRmsDifference: roundRobinFillDifference,
             singleEnabledRandomFillRmsDifference: randomFillDifference,

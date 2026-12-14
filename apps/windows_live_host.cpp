@@ -1301,6 +1301,7 @@ int main(int argc, char** argv) {
     std::cout << ". Press Ctrl+C to stop.\n";
 
     bool accent_pressed = false;
+    bool drum_mute_pressed = false;
     bool rhythm_tap_bypass_key_pressed = false;
     bool rhythm_tap_delay_enabled = true;
     bool tesselator_space_pressed = false;
@@ -1333,6 +1334,7 @@ int main(int argc, char** argv) {
     auto last_next_pattern_tap = std::chrono::steady_clock::time_point::min();
     auto next_compressor_meter_update = std::chrono::steady_clock::now();
     if (prime_drum_machine_selected) {
+        std::cout << "Hold M to mute generated drums while the pattern continues.\n";
         std::cout << "Hold Space to trigger the Prime Drum Machine accent.\n";
         std::cout << "Press F to trigger the selected Prime Drum Machine fill.\n";
         std::cout << "Hold N for Next Pattern; release N to finish a project bridge.\n";
@@ -1616,6 +1618,13 @@ int main(int argc, char** argv) {
         }
         }
         if (prime_drum_machine_selected) {
+            const bool current_drum_mute_pressed =
+                (GetAsyncKeyState('M') & 0x8000) != 0;
+            if (current_drum_mute_pressed != drum_mute_pressed) {
+                (void)processor.set_prime_drum_machine_muted(
+                    current_drum_mute_pressed);
+                drum_mute_pressed = current_drum_mute_pressed;
+            }
             const bool space_pressed = (GetAsyncKeyState(VK_SPACE) & 0x8000) != 0;
             if (space_pressed != accent_pressed) {
                 (void)processor.set_prime_drum_machine_accent_pressed(

@@ -87,6 +87,10 @@ bench-celestial-reverb:
 test-prime-drum-machine:
 	$(PYTHON) scripts/run_cmake.py test --test-filter tabletfx_prime_drum_machine_tests
 
+.PHONY: test-windows-prime-drum-machine
+test-windows-prime-drum-machine:
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_wasapi_live_processor_tests --test-filter '^tabletfx_wasapi_live_effect_processor_tests$$' --verbose
+
 web-test-prime-drum-machine: test-prime-drum-machine web-build
 	$(PYTHON) scripts/web.py test-prime-drum-machine
 

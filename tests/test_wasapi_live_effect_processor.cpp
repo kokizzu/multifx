@@ -13532,6 +13532,55 @@ int main(int argc, char** argv) {
     }
 
     {
+        tabletfx::effects::DrumMachineParameters mute_parameters;
+        mute_parameters.mix = 1.0F;
+        mute_parameters.intensity = 1.0F;
+        mute_parameters.reverb = 0.0F;
+        WasapiLiveEffectProcessor processor(
+            WasapiLiveEffectId::prime_drum_machine, {}, {}, {}, {}, {}, {}, {},
+            {}, mute_parameters);
+        const WasapiRuntimeInfo stereo_runtime{48000U, 128U, 2U, 2U};
+        if (!expect(processor.supported() &&
+                        processor.configure_runtime(stereo_runtime) &&
+                        processor.set_prime_drum_machine_muted(true),
+                    "configure Windows Drum Machine hold-to-mute route")) return 1;
+
+        std::array<float, 256U> input{};
+        std::array<float, 256U> output{};
+        input.fill(0.125F);
+        allocation_count.store(0U, std::memory_order_relaxed);
+        double muted_input_error = 0.0;
+        for (std::size_t callback = 0U; callback < 1050U; ++callback) {
+            WasapiLiveEffectProcessor::process_callback(
+                &processor, input.data(), 2U, output.data(), 2U, 128U);
+            for (std::size_t sample = 0U; sample < output.size(); ++sample) {
+                const double difference =
+                    static_cast<double>(output[sample]) - input[sample];
+                muted_input_error += difference * difference;
+            }
+        }
+        if (!expect(muted_input_error < 1.0e-8 &&
+                        !processor.callback_failed(),
+                    "Windows Drum Machine mute suppresses generated voices while preserving stereo input")) return 1;
+
+        if (!expect(processor.set_prime_drum_machine_muted(false),
+                    "queue Windows Drum Machine unmute from host thread")) return 1;
+        double resumed_drum_energy = 0.0;
+        for (std::size_t callback = 0U; callback < 128U; ++callback) {
+            WasapiLiveEffectProcessor::process_callback(
+                &processor, input.data(), 2U, output.data(), 2U, 128U);
+            for (const float sample : output) {
+                const double drum = static_cast<double>(sample) - 0.125;
+                resumed_drum_energy += drum * drum;
+            }
+        }
+        if (!expect(resumed_drum_energy > 0.01 &&
+                        allocation_count.load(std::memory_order_relaxed) == 0U &&
+                        !processor.callback_failed(),
+                    "Windows Drum Machine resumes pattern audio after release without callback allocations")) return 1;
+    }
+
+    {
         tabletfx::effects::DrumMachineParameters next_pattern_parameters;
         next_pattern_parameters.mix = 1.0F;
         next_pattern_parameters.intensity = 1.0F;

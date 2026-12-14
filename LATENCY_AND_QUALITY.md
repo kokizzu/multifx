@@ -4026,6 +4026,36 @@ processor-call benchmark is not Prime DSP or target-device performance.
 pass. Human listening, physical Prime/Windows playback, v5.2 control
 continuity, installed firmware, and target-device timing remain open.
 
+### Project Drum Machine hold-to-mute (2026-12-15)
+
+This is a momentary control on the existing project-authored ID 127 generator,
+not a new effect. It suppresses generated drum voices while preserving the
+incoming guitar and pattern progression. The effect already had a mute state;
+the browser control uses its existing WASM control route. Windows adds one
+lock-free atomic mute-state load per audio callback; its live host uses hold M
+for mute while Space remains the accent key. It reuses the existing effect
+state. No audio buffer, fixed algorithmic latency, or processing
+allocation is added. State remains 49,576 B native and 49,560 B active WASM;
+disabled browser state is 0 B.
+
+`make -s bench-prime-drum-machine` on an AMD Ryzen 9 5950X Release build at
+48 kHz stereo / 128-frame callbacks (2.666667 ms budget), 10,000 callbacks per
+profile, measured default whole-generator p50/p95/p99/p99.9/max as
+0.195/0.198/0.260/0.479/1.928% of the callback budget. It had zero misses and
+zero processing allocations; all eleven additional fill/accent/Count-In profiles
+also had zero misses and allocations. This benchmark is not a matched muted vs.
+unmuted test and does not isolate the incremental cost of the Windows atomic or
+mute branch. No new per-sample algorithm was introduced. These desktop
+processor measurements are not a whole-chain or target-device guarantee.
+
+HeadlessChrome 151 at 48 kHz using the local prerecorded stereo Guitar-TECHS
+DI measured RMS difference 0 while mute was held and 0.02421315 vs. the dry
+reference after a 213 ms hold/release. Focused native and Windows WASAPI tests
+verify guitar passthrough, resumed generated audio, and zero callback
+allocations. Device playback, human listening, physical Prime comparison, and
+sustained target-device timing remain open; the Prime v5.2 guide body and exact
+release/interactions remain unverified.
+
 ## Fractal FM9-family Multi-Delay feedback BPF and Filter LFO — 2026-12-10
 
 `make -s bench-fractal-multitap-global-mix` measured matched project-authored

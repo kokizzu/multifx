@@ -364,6 +364,37 @@ Sources:
 - [Prime firmware update notes v5.2.0](https://cdn.inmusicbrands.com/Software/SGEE/52/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.2.0.pdf)
 - [Current HeadRush Downloads](https://www.headrushfx.com/downloads)
 
+### Drum Machine hold-to-mute (2026-12-15)
+
+Prime User Guide v5.0.0 §4.11.2 (printed p. 45) says to hold the **MUTE**
+footswitch to temporarily mute the Drum Machine output; Stop is a separate
+action. The current HeadRush Drum Machine support article identifies MIDI CC
+#46 as **Drum Machine - Mute**. The official Downloads page lists the v5.2
+guide and update notes, but the current guide's relevant body text was not
+verifiable in the accessible copy, and the cumulative v5.2 notes do not define
+mute release timing or interactions with Count-In, Fill, or Next Pattern.
+Installed Prime firmware is unknown. These sources establish a hold-style
+mute action and a MIDI control number, not the precise release edge or routing
+scope of the hardware output.
+
+TabletFX adds a project-authored momentary **Mute drums (hold)** control to the
+existing Drum Machine at Loop & performance ID 127. It suppresses generated
+drum voices while leaving the incoming guitar signal and pattern progression
+running, then unmutes on release. Browser pointer cancellation/lost capture,
+focus loss, keyboard Space/Enter, and assistive-technology click activation
+release the control safely. The Windows live host uses hold M to mute; Space
+remains the accent trigger. This is not a new picker effect and does not claim Prime
+mute timing, DSP, settings, or sound parity. Automated signal-path and resource
+checks are recorded in `IMPLEMENTATION_CHECKLIST.md` and
+`LATENCY_AND_QUALITY.md`; physical Prime/Windows playback and listening remain
+manual.
+
+Sources:
+
+- [Prime User Guide v5.0.0, §4.11.2 (PDF)](https://cdn.inmusicbrands.com/Software/SGEE/5/HeadRush%20Prime%20-%20User%20Guide%20-%20v5.0.0.pdf)
+- [HeadRush Drum Machine setup and troubleshooting](https://support.headrushfx.com/en/support/solutions/articles/69000875010-headrush-fx-drum-machine-setup-and-troubleshooting)
+- [HeadRush Prime downloads and v5.2 materials](https://www.headrushfx.com/downloads.html)
+
 ### Eleven Reverb
 
 The official Prime effect list includes **Eleven Reverb**. The Prime User Guide v5.0.0 names these controls: **Decay**, **Tone**, **Pre-Delay**, **Mix**, and **Tails**. Values visible in the guide are screen examples; they do not establish parameter bounds or defaults. No numeric ranges or defaults were verified for these controls.

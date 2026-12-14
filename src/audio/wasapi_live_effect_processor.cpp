@@ -1171,6 +1171,17 @@ bool WasapiLiveEffectProcessor::set_prime_drum_machine_accent_pressed(
     return true;
 }
 
+bool WasapiLiveEffectProcessor::set_prime_drum_machine_muted(
+    const bool muted) noexcept {
+    if ((selected_effect_ != WasapiLiveEffectId::prime_drum_machine &&
+         selected_effect_ != WasapiLiveEffectId::prime_drum_machine_count_in) ||
+        !ready_.load(std::memory_order_acquire)) {
+        return false;
+    }
+    prime_drum_muted_requested_.store(muted, std::memory_order_release);
+    return true;
+}
+
 bool WasapiLiveEffectProcessor::request_prime_drum_machine_fill() noexcept {
     if ((selected_effect_ != WasapiLiveEffectId::prime_drum_machine &&
          selected_effect_ != WasapiLiveEffectId::prime_drum_machine_count_in) ||
@@ -2243,6 +2254,8 @@ void WasapiLiveEffectProcessor::process(
         }
     }
     if (drum_machine_selected && drum_machine_) {
+        drum_machine_->set_muted(prime_drum_muted_requested_.load(
+            std::memory_order_acquire));
         if (prime_drum_fill_requested_.exchange(
                 false, std::memory_order_acq_rel)) {
             drum_machine_->trigger_fill();
