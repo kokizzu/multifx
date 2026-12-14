@@ -4,63 +4,62 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "ae39035ac0402207ba8e021325869d67500eac28",
+  "previous_checkpoint_commit": "635186972e99a7a3426a0ac5af24fc3f45eb4367",
   "latest_audit": {
-    "name": "Fractal FM9-family Chromatic Pitch Bypass Mode — Pitch ID 112",
+    "name": "Fractal FM9-family Chromatic Pitch Tracking/Detector Source — documented gap",
     "date": "2026-12-14",
-    "device": "Fractal FM9-family Pitch block. The November 2026 Blocks Guide cover names FM9; the live FM9 Downloads page describes the linked guide as Axe-Fx III/FM3 material and lists firmware v12.0 for Original/Turbo. The FM9 Owner's Manual v3.x is dated August 17, 2022 and covers Original/Turbo. Exact Mark II Turbo applicability and installed firmware are unknown.",
-    "feature": "Implement two source-named project-authored Pitch Bypass Mode behaviors on existing Chromatic Pitch ID 112 without changing picker membership.",
+    "device": "Fractal FM9-family Pitch block. The November 2026 Blocks Guide cover names FM9, while the live FM9 Downloads page describes the linked guide as Axe-Fx III/FM3 and lists v12.0 for Original/Turbo, not Mark II Turbo separately. The linked FM9 Owner's Manual is v3.x dated 2022-08-17. Exact Mark II Turbo applicability and installed firmware remain unknown.",
+    "feature": "Recheck Chromatic Pitch Tracking and Detector Source roles, record the project implementation gap, and preserve the existing fixed-shift row.",
     "category": "Pitch",
     "picker_index": 112,
     "display_number": 113,
-    "documented_controls": "The November 2026 Blocks Guide common Bypass Mode definitions (printed p. 4 / PDF p. 5) describe THRU as a complete shunt and MUTE FX IN as muting effect inputs while dry and tails continue. The Guide says available modes vary by block; the Pitch Mix page (printed p. 86 / PDF p. 87) lists Bypass Mode but not its choices. The FM9 Owner's Manual v3.x (Original/Turbo, August 17, 2022), printed p. 59, specifically suggests MUTE FX IN or another option such as THRU for Pitch depending on type/settings. It does not publish an exhaustive type-specific menu.",
-    "project_controls": "Project-authored THRU is the default and passes bypassed audio unchanged. MUTE FX IN sends zero new samples to the pitch processor while retaining the project's dry Mix path and stored Quad Chromatic Delay tails; project Input Gain does not change dry signal. Browser/WASM appends the choice at index 55 of the 56-value vector and accepts earlier vectors. Windows startup options select the mode and bypass state. No saved-preset state, Fractal settings, DSP, or sound parity is claimed.",
+    "documented_controls": "The Guide (printed p. 77 / PDF p. 78) says Chromatic types can optimize tracking for single NOTES or CHORDS but gives no detector algorithm, numeric mode default, quality, or latency. Its distinct Tracking splice-length parameter is for Whammy and Virtual Capo. Detector Source is Block In or physical Input 1/2/3/4; Block In can track Pitch-block input tails and feedback, whereas the numbered input tap is unaffected by preceding preset effects. The Input/Output page (printed p. 5 / PDF p. 6) maps each numbered Input block to its corresponding physical input. Detune and Crystal do not use Detector Source.",
+    "project_controls": "No new control is exposed. Pitch ID 112 is fixed-shift processing without an input-note tracker or independently selectable physical Input 1–4 detector bus. A NOTES/CHORDS toggle or physical-source selector would be cosmetic without a separately designed tracker and host routing.",
     "verification": {
-      "native": "make -s test-fractal-chromatic-pitch passes exact THRU identity with non-neutral controls, invalid enum fallback, 65% dry output at 35% Mix, retained warmed Quad Delay tail, Input Gain isolation, stable memory, and zero process allocations.",
-      "browser_wasm": "HeadlessChrome 151 make -s -o web-build web-test-fractal-chromatic-pitch-bypass passes the existing local Guitar-TECHS stereo DI at 48 kHz through normal Play/capture for both modes (48,000 frames each). THRU RMS is 0.0348275; MUTE FX IN RMS is 0.0229256 versus expected 0.0226379 at 65% dry, absolute error 0.0002877 within the 5% allowance. Active effect memory is unchanged; the browser/native chain comparison passes.",
-      "windows": "make -s test-windows-fractal-chromatic-pitch-bypass passes the focused WASAPI parser/startup-route CTest (1/1), including THRU identity, MUTE FX IN dry Mix, Input Gain isolation, finite output, and zero callback allocations. This does not test a physical Windows endpoint.",
-      "mingw": "make -s windows-cross-build passes all 117 MinGW targets, including the Windows host, WASAPI processor, and Pitch benchmark.",
-      "resources": "Four sequential AMD Ryzen 9 5950X Linux Release runs used four-voice Quad Chromatic Delay at 48 kHz stereo/128 frames (2.666667 ms callback budget), 2,000 warmups, and 20,000 measured callbacks/mode. Whole-effect CPU-time p50/p95/p99/p99.9/max ranges: active 23.29–23.78/29.40–30.08/32.33–37.16/40.01–45.00/45.41–58.73%; MUTE FX IN 17.40–17.55/21.86–22.54/23.29–28.01/31.16–41.44/33.64–50.89%; THRU 0.04/0.04/0.04/0.04–0.19/0.34–0.71%. One active run had two wall-time deadline misses; every other mode/run had zero. The active-minus-MUTE p95 differences across separate runs are 7.16–7.69 points and do not isolate incremental bypass cost. Native state is 2,777,792 B in all modes with zero measured memory delta. Existing Balanced wet latency is 5.333 ms at 48 kHz and dry is immediate; native tests verify allocation-free processing. These are desktop processor-call shares, not Fractal DSP-meter percentages or device guarantees.",
-      "documentation": "brand/FRACTAL.md, FLAGSHIP_EFFECT_COMPARISON.md, EFFECTS_MATRIX.md, LATENCY_AND_QUALITY.md, IMPLEMENTATION_CHECKLIST.md, and this ledger record the evidence, project behavior, resources, and remaining uncertainties. make -s test-docs, make -s research-verify, jq empty research-state.json, and git diff --check pass."
+      "source": "Rechecked the official November 2026 Blocks Guide printed pp. 5 and 76–77 (PDF pp. 6 and 77–78) and the live FM9 Downloads page on 2026-12-14. The page lists firmware v12.0 dated 2026-07-07 for Original/Turbo, without separately naming Mark II Turbo.",
+      "project": "Read-only code review of FractalChromaticPitch, PolyPitchShifter, the two existing monophonic trackers, and current effect/audio routes confirmed no NOTES/CHORDS mode or selectable four-physical-input detector route for Pitch ID 112. No source code or picker membership changed.",
+      "documentation": "brand/FRACTAL.md, FLAGSHIP_EFFECT_COMPARISON.md, and IMPLEMENTATION_CHECKLIST.md record the source recheck and gap. The documentation-only audit is published in 635186972e99a7a3426a0ac5af24fc3f45eb4367. make -s test-docs, make -s research-verify, jq empty research-state.json, and git diff --check validate the record.",
+      "resources": "No DSP implementation was added; CPU, memory, allocation, and latency are unchanged. Do not report this documentation checkpoint as an implemented tracking or detector feature."
     },
     "remaining": [
-      "The exhaustive type-specific Pitch Bypass Mode list and exact behavior across all Pitch types/settings remain unpublished.",
-      "Exact FM9 Mark II Turbo applicability and installed firmware remain unknown.",
-      "Human listening, physical FM9 menu/mode confirmation, physical Windows endpoint playback, and sustained Android/Linux/Windows device timing remain manual.",
-      "No Fractal DSP-meter share, algorithm, settings, or sound parity is established by the project implementation or desktop benchmark."
+      "Fractal's NOTES/CHORDS detector algorithm, numeric defaults, tracking quality, latency, DSP use, and exact mode behavior remain unpublished in the checked guide.",
+      "The project has no Chromatic Pitch input-note tracker or independent physical Input 1–4 detector bus; any future implementation needs a real tracker and host-routing design.",
+      "The FM9 guide/download metadata conflict remains, firmware v12.0 does not separately name Mark II Turbo, and installed hardware firmware is unknown.",
+      "Human listening, hardware comparison, and target-device timing remain manual; no Fractal tracking, detector, DSP, or sound parity is claimed."
     ],
     "official_sources": [
       {
         "title": "Fractal Audio Systems Blocks Guide",
-        "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
-        "revision": "November 2026; cover names FM9. Common Bypass Mode definitions printed p. 4 / PDF p. 5; Pitch Mix page printed p. 86 / PDF p. 87; checked 2026-12-14."
+        "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=78",
+        "revision": "November 2026; printed p. 77 / PDF p. 78 for tracking/detector roles; printed p. 5 / PDF p. 6 for numbered Input blocks; checked 2026-12-14."
       },
       {
-        "title": "FM9 Owner's Manual v3.x",
-        "url": "https://www.fractalaudio.com/downloads/manuals/FM9/FM9-Owners-Manual.pdf",
-        "revision": "August 17, 2022, v3.x, Original/Turbo; Bypass and Level section printed p. 59; checked 2026-12-14."
-      },
-      {
-        "title": "FM9 Downloads and firmware compatibility",
+        "title": "FM9 Downloads and firmware",
         "url": "https://www.fractalaudio.com/fm9-downloads/",
-        "revision": "Live page checked 2026-12-14; linked guide described as Axe-Fx III/FM3 material; firmware v12.0 lists FM9 Original/Turbo without separately naming Mark II Turbo."
+        "revision": "Live page checked 2026-12-14; linked guide described as covering Axe-Fx III/FM3; firmware v12.0 dated 2026-07-07 is listed for FM9 Original/Turbo, not Mark II Turbo separately."
       }
     ],
     "source_urls": [
-      "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=5",
-      "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=87",
-      "https://www.fractalaudio.com/downloads/manuals/FM9/FM9-Owners-Manual.pdf#page=64",
+      "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=78",
+      "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=7",
       "https://www.fractalaudio.com/fm9-downloads/"
     ],
-    "qualification": "Fractal's model manual names MUTE FX IN and THRU as possible Pitch approaches, but the exhaustive type-specific menu and behavior are not published. The two behaviors, default, path handling, and implementation are project choices. Do not infer Mark II Turbo applicability, installed firmware, Fractal DSP usage, hardware behavior, or sound parity.",
-    "implementation_commit": "ae39035ac0402207ba8e021325869d67500eac28",
-    "status": "Implementation/docs commit ae39035ac0402207ba8e021325869d67500eac28 is published on origin/main. Native, local Guitar-TECHS browser/WASM Play/capture, focused Windows parser/processor, all 117 MinGW targets, and the four-run CPU/memory benchmark pass. Documentation and research checks pass; the exhaustive Pitch mode list, exact Mark II Turbo/firmware applicability, and physical/device checks remain open."
+    "official_source": {
+      "urls": [
+        "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=78",
+        "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=7",
+        "https://www.fractalaudio.com/fm9-downloads/"
+      ]
+    },
+    "qualification": "The existing documentation already records the source roles; this dated recheck confirms them and makes the physical-input distinction explicit. NOTES/CHORDS is not polyphonic synthesis. The guide does not specify an algorithm, quality, defaults, DSP, or latency. Physical Input 1–4 is not the project's single pre-effect audio sample. Do not infer exact Mark II Turbo applicability or installed firmware.",
+    "documentation_commit": "635186972e99a7a3426a0ac5af24fc3f45eb4367",
+    "status": "Published source-gap audit 635186972e99a7a3426a0ac5af24fc3f45eb4367. The documentation is complete for the available evidence; no project selector/tracker is implemented. Continue at Fender Tone Master Pro Large Hall High/Low EQ."
   },
   "continuation_cursor": {
     "task": "Flagship effects implementation and capability audit",
-    "next_device": "Fractal FM9 Mark II Turbo — Pitch Tracking/Detector Source",
-    "next_feature": "Audit the November 2026 Blocks Guide's Chromatic Pitch Tracking and Detector Source roles against exact FM9 product and firmware documentation. Keep NOTES versus CHORDS tracking separate from polyphonic synthesis, and Block In versus physical Input 1–4 routing. Implement only a bounded project choice supported by sources; otherwise record the gap and continue to another eligible source-backed flagship feature. Preserve picker membership, the Mark II Turbo/installed-firmware uncertainty, and the independent research, expression-volume, footswitch-display, capability-audit, and XR1 cursors.",
-    "qualification": "Fractal FM9-family Chromatic Pitch Bypass Mode — Pitch ID 112 implementation/docs commit ae39035ac0402207ba8e021325869d67500eac28 is published and recorded. The exhaustive Pitch bypass menu and exact model/firmware applicability remain unknown. Continue the separate Pitch Tracking/Detector Source audit only with exact-model evidence; preserve picker membership and the independent research, expression-volume, footswitch-display, capability-audit, and XR1 cursors."
+    "next_device": "Fender Tone Master Pro — Large Hall High/Low EQ",
+    "next_feature": "Audit Fender Tone Master Pro Large Hall High EQ and Low EQ against the inspectable v1.1.100 / Rev. A Model Guide and current firmware history. The current Guide H PDF is 252,466,827 bytes and cannot be inspected by the document reader; keep that revision and installed-firmware uncertainty explicit. If no newer source is readable, implement the documented frequency-shaping roles as project-authored wet-only EQ on existing Hall Reverb ID 29, with neutral defaults and measured CPU, memory, latency, and allocation behavior. Preserve picker counts.",
+    "qualification": "Fractal FM9-family Chromatic Pitch Tracking/Detector Source — documented gap source recheck and documented implementation gap were recorded in 635186972e99a7a3426a0ac5af24fc3f45eb4367. The guide lacks the NOTES/CHORDS algorithm, quality, defaults, and latency; the project has no input-note tracker or selectable physical Input 1–4 bus for Pitch ID 112. Next verify Fender's Large Hall High/Low EQ with exact-model sources; preserve the oversized Guide H and installed-firmware uncertainties, plus all independent cursors."
   },
   "completed_checkpoints": [
     {
@@ -9178,23 +9177,116 @@
       "qualification": "Fractal's model manual names MUTE FX IN and THRU as possible Pitch approaches, but the exhaustive type-specific menu and behavior are not published. The two behaviors, default, path handling, and implementation are project choices. Do not infer Mark II Turbo applicability, installed firmware, Fractal DSP usage, hardware behavior, or sound parity.",
       "implementation_commit": "ae39035ac0402207ba8e021325869d67500eac28",
       "status": "Implementation/docs commit ae39035ac0402207ba8e021325869d67500eac28 is published on origin/main. Native, local Guitar-TECHS browser/WASM Play/capture, focused Windows parser/processor, all 117 MinGW targets, and the four-run CPU/memory benchmark pass. Documentation and research checks pass; the exhaustive Pitch mode list, exact Mark II Turbo/firmware applicability, and physical/device checks remain open."
+    },
+    {
+      "name": "Fractal FM9-family Chromatic Pitch Tracking/Detector Source — documented gap",
+      "date": "2026-12-14",
+      "device": "Fractal FM9-family Pitch block. The November 2026 Blocks Guide cover names FM9, while the live FM9 Downloads page describes the linked guide as Axe-Fx III/FM3 and lists v12.0 for Original/Turbo, not Mark II Turbo separately. The linked FM9 Owner's Manual is v3.x dated 2022-08-17. Exact Mark II Turbo applicability and installed firmware remain unknown.",
+      "feature": "Recheck Chromatic Pitch Tracking and Detector Source roles, record the project implementation gap, and preserve the existing fixed-shift row.",
+      "category": "Pitch",
+      "picker_index": 112,
+      "display_number": 113,
+      "documented_controls": "The Guide (printed p. 77 / PDF p. 78) says Chromatic types can optimize tracking for single NOTES or CHORDS but gives no detector algorithm, numeric mode default, quality, or latency. Its distinct Tracking splice-length parameter is for Whammy and Virtual Capo. Detector Source is Block In or physical Input 1/2/3/4; Block In can track Pitch-block input tails and feedback, whereas the numbered input tap is unaffected by preceding preset effects. The Input/Output page (printed p. 5 / PDF p. 6) maps each numbered Input block to its corresponding physical input. Detune and Crystal do not use Detector Source.",
+      "project_controls": "No new control is exposed. Pitch ID 112 is fixed-shift processing without an input-note tracker or independently selectable physical Input 1–4 detector bus. A NOTES/CHORDS toggle or physical-source selector would be cosmetic without a separately designed tracker and host routing.",
+      "verification": {
+        "source": "Rechecked the official November 2026 Blocks Guide printed pp. 5 and 76–77 (PDF pp. 6 and 77–78) and the live FM9 Downloads page on 2026-12-14. The page lists firmware v12.0 dated 2026-07-07 for Original/Turbo, without separately naming Mark II Turbo.",
+        "project": "Read-only code review of FractalChromaticPitch, PolyPitchShifter, the two existing monophonic trackers, and current effect/audio routes confirmed no NOTES/CHORDS mode or selectable four-physical-input detector route for Pitch ID 112. No source code or picker membership changed.",
+        "documentation": "brand/FRACTAL.md, FLAGSHIP_EFFECT_COMPARISON.md, and IMPLEMENTATION_CHECKLIST.md record the source recheck and gap. The documentation-only audit is published in 635186972e99a7a3426a0ac5af24fc3f45eb4367. make -s test-docs, make -s research-verify, jq empty research-state.json, and git diff --check validate the record.",
+        "resources": "No DSP implementation was added; CPU, memory, allocation, and latency are unchanged. Do not report this documentation checkpoint as an implemented tracking or detector feature."
+      },
+      "remaining": [
+        "Fractal's NOTES/CHORDS detector algorithm, numeric defaults, tracking quality, latency, DSP use, and exact mode behavior remain unpublished in the checked guide.",
+        "The project has no Chromatic Pitch input-note tracker or independent physical Input 1–4 detector bus; any future implementation needs a real tracker and host-routing design.",
+        "The FM9 guide/download metadata conflict remains, firmware v12.0 does not separately name Mark II Turbo, and installed hardware firmware is unknown.",
+        "Human listening, hardware comparison, and target-device timing remain manual; no Fractal tracking, detector, DSP, or sound parity is claimed."
+      ],
+      "official_sources": [
+        {
+          "title": "Fractal Audio Systems Blocks Guide",
+          "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=78",
+          "revision": "November 2026; printed p. 77 / PDF p. 78 for tracking/detector roles; printed p. 5 / PDF p. 6 for numbered Input blocks; checked 2026-12-14."
+        },
+        {
+          "title": "FM9 Downloads and firmware",
+          "url": "https://www.fractalaudio.com/fm9-downloads/",
+          "revision": "Live page checked 2026-12-14; linked guide described as covering Axe-Fx III/FM3; firmware v12.0 dated 2026-07-07 is listed for FM9 Original/Turbo, not Mark II Turbo separately."
+        }
+      ],
+      "source_urls": [
+        "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=78",
+        "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=7",
+        "https://www.fractalaudio.com/fm9-downloads/"
+      ],
+      "official_source": {
+        "urls": [
+          "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=78",
+          "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=7",
+          "https://www.fractalaudio.com/fm9-downloads/"
+        ]
+      },
+      "qualification": "The existing documentation already records the source roles; this dated recheck confirms them and makes the physical-input distinction explicit. NOTES/CHORDS is not polyphonic synthesis. The guide does not specify an algorithm, quality, defaults, DSP, or latency. Physical Input 1–4 is not the project's single pre-effect audio sample. Do not infer exact Mark II Turbo applicability or installed firmware.",
+      "documentation_commit": "635186972e99a7a3426a0ac5af24fc3f45eb4367",
+      "status": "Published source-gap audit 635186972e99a7a3426a0ac5af24fc3f45eb4367. The documentation is complete for the available evidence; no project selector/tracker is implemented. Continue at Fender Tone Master Pro Large Hall High/Low EQ."
     }
   ],
   "previous_checkpoint": {
-    "name": "Fractal FM9-family Chromatic Pitch Global Mix — Pitch ID 112",
-    "date": "2026-12-14",
-    "category": "Pitch",
-    "picker_index": 112,
-    "display_number": 113,
-    "status": "Implementation/docs commit d2fe99fa1b7b219e0872e50865b358eff8fcc6fc is published and verified on origin/main. Native, local-guitar browser/WASM Play, focused Windows parser/processor, MinGW, full native tests, docs, and research checks pass; source, model, firmware, and manual qualifications remain."
-  },
-  "current_checkpoint": {
     "name": "Fractal FM9-family Chromatic Pitch Bypass Mode — Pitch ID 112",
     "date": "2026-12-14",
+    "device": "Fractal FM9-family Pitch block. The November 2026 Blocks Guide cover names FM9; the live FM9 Downloads page describes the linked guide as Axe-Fx III/FM3 material and lists firmware v12.0 for Original/Turbo. The FM9 Owner's Manual v3.x is dated August 17, 2022 and covers Original/Turbo. Exact Mark II Turbo applicability and installed firmware are unknown.",
+    "feature": "Implement two source-named project-authored Pitch Bypass Mode behaviors on existing Chromatic Pitch ID 112 without changing picker membership.",
     "category": "Pitch",
     "picker_index": 112,
     "display_number": 113,
+    "documented_controls": "The November 2026 Blocks Guide common Bypass Mode definitions (printed p. 4 / PDF p. 5) describe THRU as a complete shunt and MUTE FX IN as muting effect inputs while dry and tails continue. The Guide says available modes vary by block; the Pitch Mix page (printed p. 86 / PDF p. 87) lists Bypass Mode but not its choices. The FM9 Owner's Manual v3.x (Original/Turbo, August 17, 2022), printed p. 59, specifically suggests MUTE FX IN or another option such as THRU for Pitch depending on type/settings. It does not publish an exhaustive type-specific menu.",
+    "project_controls": "Project-authored THRU is the default and passes bypassed audio unchanged. MUTE FX IN sends zero new samples to the pitch processor while retaining the project's dry Mix path and stored Quad Chromatic Delay tails; project Input Gain does not change dry signal. Browser/WASM appends the choice at index 55 of the 56-value vector and accepts earlier vectors. Windows startup options select the mode and bypass state. No saved-preset state, Fractal settings, DSP, or sound parity is claimed.",
+    "verification": {
+      "native": "make -s test-fractal-chromatic-pitch passes exact THRU identity with non-neutral controls, invalid enum fallback, 65% dry output at 35% Mix, retained warmed Quad Delay tail, Input Gain isolation, stable memory, and zero process allocations.",
+      "browser_wasm": "HeadlessChrome 151 make -s -o web-build web-test-fractal-chromatic-pitch-bypass passes the existing local Guitar-TECHS stereo DI at 48 kHz through normal Play/capture for both modes (48,000 frames each). THRU RMS is 0.0348275; MUTE FX IN RMS is 0.0229256 versus expected 0.0226379 at 65% dry, absolute error 0.0002877 within the 5% allowance. Active effect memory is unchanged; the browser/native chain comparison passes.",
+      "windows": "make -s test-windows-fractal-chromatic-pitch-bypass passes the focused WASAPI parser/startup-route CTest (1/1), including THRU identity, MUTE FX IN dry Mix, Input Gain isolation, finite output, and zero callback allocations. This does not test a physical Windows endpoint.",
+      "mingw": "make -s windows-cross-build passes all 117 MinGW targets, including the Windows host, WASAPI processor, and Pitch benchmark.",
+      "resources": "Four sequential AMD Ryzen 9 5950X Linux Release runs used four-voice Quad Chromatic Delay at 48 kHz stereo/128 frames (2.666667 ms callback budget), 2,000 warmups, and 20,000 measured callbacks/mode. Whole-effect CPU-time p50/p95/p99/p99.9/max ranges: active 23.29–23.78/29.40–30.08/32.33–37.16/40.01–45.00/45.41–58.73%; MUTE FX IN 17.40–17.55/21.86–22.54/23.29–28.01/31.16–41.44/33.64–50.89%; THRU 0.04/0.04/0.04/0.04–0.19/0.34–0.71%. One active run had two wall-time deadline misses; every other mode/run had zero. The active-minus-MUTE p95 differences across separate runs are 7.16–7.69 points and do not isolate incremental bypass cost. Native state is 2,777,792 B in all modes with zero measured memory delta. Existing Balanced wet latency is 5.333 ms at 48 kHz and dry is immediate; native tests verify allocation-free processing. These are desktop processor-call shares, not Fractal DSP-meter percentages or device guarantees.",
+      "documentation": "brand/FRACTAL.md, FLAGSHIP_EFFECT_COMPARISON.md, EFFECTS_MATRIX.md, LATENCY_AND_QUALITY.md, IMPLEMENTATION_CHECKLIST.md, and this ledger record the evidence, project behavior, resources, and remaining uncertainties. make -s test-docs, make -s research-verify, jq empty research-state.json, and git diff --check pass."
+    },
+    "remaining": [
+      "The exhaustive type-specific Pitch Bypass Mode list and exact behavior across all Pitch types/settings remain unpublished.",
+      "Exact FM9 Mark II Turbo applicability and installed firmware remain unknown.",
+      "Human listening, physical FM9 menu/mode confirmation, physical Windows endpoint playback, and sustained Android/Linux/Windows device timing remain manual.",
+      "No Fractal DSP-meter share, algorithm, settings, or sound parity is established by the project implementation or desktop benchmark."
+    ],
+    "official_sources": [
+      {
+        "title": "Fractal Audio Systems Blocks Guide",
+        "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
+        "revision": "November 2026; cover names FM9. Common Bypass Mode definitions printed p. 4 / PDF p. 5; Pitch Mix page printed p. 86 / PDF p. 87; checked 2026-12-14."
+      },
+      {
+        "title": "FM9 Owner's Manual v3.x",
+        "url": "https://www.fractalaudio.com/downloads/manuals/FM9/FM9-Owners-Manual.pdf",
+        "revision": "August 17, 2022, v3.x, Original/Turbo; Bypass and Level section printed p. 59; checked 2026-12-14."
+      },
+      {
+        "title": "FM9 Downloads and firmware compatibility",
+        "url": "https://www.fractalaudio.com/fm9-downloads/",
+        "revision": "Live page checked 2026-12-14; linked guide described as Axe-Fx III/FM3 material; firmware v12.0 lists FM9 Original/Turbo without separately naming Mark II Turbo."
+      }
+    ],
+    "source_urls": [
+      "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=5",
+      "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=87",
+      "https://www.fractalaudio.com/downloads/manuals/FM9/FM9-Owners-Manual.pdf#page=64",
+      "https://www.fractalaudio.com/fm9-downloads/"
+    ],
+    "qualification": "Fractal's model manual names MUTE FX IN and THRU as possible Pitch approaches, but the exhaustive type-specific menu and behavior are not published. The two behaviors, default, path handling, and implementation are project choices. Do not infer Mark II Turbo applicability, installed firmware, Fractal DSP usage, hardware behavior, or sound parity.",
+    "implementation_commit": "ae39035ac0402207ba8e021325869d67500eac28",
     "status": "Implementation/docs commit ae39035ac0402207ba8e021325869d67500eac28 is published on origin/main. Native, local Guitar-TECHS browser/WASM Play/capture, focused Windows parser/processor, all 117 MinGW targets, and the four-run CPU/memory benchmark pass. Documentation and research checks pass; the exhaustive Pitch mode list, exact Mark II Turbo/firmware applicability, and physical/device checks remain open."
+  },
+  "current_checkpoint": {
+    "name": "Fractal FM9-family Chromatic Pitch Tracking/Detector Source — documented gap",
+    "date": "2026-12-14",
+    "category": "Pitch",
+    "picker_index": 112,
+    "display_number": 113,
+    "status": "Published source-gap audit 635186972e99a7a3426a0ac5af24fc3f45eb4367. The documentation is complete for the available evidence; no project selector/tracker is implemented. Continue at Fender Tone Master Pro Large Hall High/Low EQ."
   },
   "next_research": [
     {
@@ -14465,6 +14557,56 @@
       "qualification": "Fractal's model manual names MUTE FX IN and THRU as possible Pitch approaches, but the exhaustive type-specific menu and behavior are not published. The two behaviors, default, path handling, and implementation are project choices. Do not infer Mark II Turbo applicability, installed firmware, Fractal DSP usage, hardware behavior, or sound parity.",
       "implementation_commit": "ae39035ac0402207ba8e021325869d67500eac28",
       "status": "Implementation/docs commit ae39035ac0402207ba8e021325869d67500eac28 is published on origin/main. Native, local Guitar-TECHS browser/WASM Play/capture, focused Windows parser/processor, all 117 MinGW targets, and the four-run CPU/memory benchmark pass. Documentation and research checks pass; the exhaustive Pitch mode list, exact Mark II Turbo/firmware applicability, and physical/device checks remain open."
+    },
+    {
+      "name": "Fractal FM9-family Chromatic Pitch Tracking/Detector Source — documented gap",
+      "date": "2026-12-14",
+      "device": "Fractal FM9-family Pitch block. The November 2026 Blocks Guide cover names FM9, while the live FM9 Downloads page describes the linked guide as Axe-Fx III/FM3 and lists v12.0 for Original/Turbo, not Mark II Turbo separately. The linked FM9 Owner's Manual is v3.x dated 2022-08-17. Exact Mark II Turbo applicability and installed firmware remain unknown.",
+      "feature": "Recheck Chromatic Pitch Tracking and Detector Source roles, record the project implementation gap, and preserve the existing fixed-shift row.",
+      "category": "Pitch",
+      "picker_index": 112,
+      "display_number": 113,
+      "documented_controls": "The Guide (printed p. 77 / PDF p. 78) says Chromatic types can optimize tracking for single NOTES or CHORDS but gives no detector algorithm, numeric mode default, quality, or latency. Its distinct Tracking splice-length parameter is for Whammy and Virtual Capo. Detector Source is Block In or physical Input 1/2/3/4; Block In can track Pitch-block input tails and feedback, whereas the numbered input tap is unaffected by preceding preset effects. The Input/Output page (printed p. 5 / PDF p. 6) maps each numbered Input block to its corresponding physical input. Detune and Crystal do not use Detector Source.",
+      "project_controls": "No new control is exposed. Pitch ID 112 is fixed-shift processing without an input-note tracker or independently selectable physical Input 1–4 detector bus. A NOTES/CHORDS toggle or physical-source selector would be cosmetic without a separately designed tracker and host routing.",
+      "verification": {
+        "source": "Rechecked the official November 2026 Blocks Guide printed pp. 5 and 76–77 (PDF pp. 6 and 77–78) and the live FM9 Downloads page on 2026-12-14. The page lists firmware v12.0 dated 2026-07-07 for Original/Turbo, without separately naming Mark II Turbo.",
+        "project": "Read-only code review of FractalChromaticPitch, PolyPitchShifter, the two existing monophonic trackers, and current effect/audio routes confirmed no NOTES/CHORDS mode or selectable four-physical-input detector route for Pitch ID 112. No source code or picker membership changed.",
+        "documentation": "brand/FRACTAL.md, FLAGSHIP_EFFECT_COMPARISON.md, and IMPLEMENTATION_CHECKLIST.md record the source recheck and gap. The documentation-only audit is published in 635186972e99a7a3426a0ac5af24fc3f45eb4367. make -s test-docs, make -s research-verify, jq empty research-state.json, and git diff --check validate the record.",
+        "resources": "No DSP implementation was added; CPU, memory, allocation, and latency are unchanged. Do not report this documentation checkpoint as an implemented tracking or detector feature."
+      },
+      "remaining": [
+        "Fractal's NOTES/CHORDS detector algorithm, numeric defaults, tracking quality, latency, DSP use, and exact mode behavior remain unpublished in the checked guide.",
+        "The project has no Chromatic Pitch input-note tracker or independent physical Input 1–4 detector bus; any future implementation needs a real tracker and host-routing design.",
+        "The FM9 guide/download metadata conflict remains, firmware v12.0 does not separately name Mark II Turbo, and installed hardware firmware is unknown.",
+        "Human listening, hardware comparison, and target-device timing remain manual; no Fractal tracking, detector, DSP, or sound parity is claimed."
+      ],
+      "official_sources": [
+        {
+          "title": "Fractal Audio Systems Blocks Guide",
+          "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=78",
+          "revision": "November 2026; printed p. 77 / PDF p. 78 for tracking/detector roles; printed p. 5 / PDF p. 6 for numbered Input blocks; checked 2026-12-14."
+        },
+        {
+          "title": "FM9 Downloads and firmware",
+          "url": "https://www.fractalaudio.com/fm9-downloads/",
+          "revision": "Live page checked 2026-12-14; linked guide described as covering Axe-Fx III/FM3; firmware v12.0 dated 2026-07-07 is listed for FM9 Original/Turbo, not Mark II Turbo separately."
+        }
+      ],
+      "source_urls": [
+        "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=78",
+        "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=7",
+        "https://www.fractalaudio.com/fm9-downloads/"
+      ],
+      "official_source": {
+        "urls": [
+          "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=78",
+          "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=7",
+          "https://www.fractalaudio.com/fm9-downloads/"
+        ]
+      },
+      "qualification": "The existing documentation already records the source roles; this dated recheck confirms them and makes the physical-input distinction explicit. NOTES/CHORDS is not polyphonic synthesis. The guide does not specify an algorithm, quality, defaults, DSP, or latency. Physical Input 1–4 is not the project's single pre-effect audio sample. Do not infer exact Mark II Turbo applicability or installed firmware.",
+      "documentation_commit": "635186972e99a7a3426a0ac5af24fc3f45eb4367",
+      "status": "Published source-gap audit 635186972e99a7a3426a0ac5af24fc3f45eb4367. The documentation is complete for the available evidence; no project selector/tracker is implemented. Continue at Fender Tone Master Pro Large Hall High/Low EQ."
     }
   ],
   "constraints": [
