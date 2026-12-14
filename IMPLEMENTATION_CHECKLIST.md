@@ -2495,6 +2495,6 @@ The handoff-named `make comparison-plan` and `make comparison-verify` targets ar
 - [x] `make -s test-windows-stereo-filter-random-lfo`: portable parser/callback CTest passes; 39,264 B state, 0.07008593 RMS versus static, zero shared-core error and zero callback allocations. `make -s windows-cross-build` rebuilds all 10 changed MinGW targets successfully.
 - [x] Three matched Release benchmark runs record 20,000 callbacks/profile/run, 0/20,000 deadline misses, 39,264 B state, and zero process allocations; median p95 is 0.4271% Random Off, 0.4346% at 8 steps, and 0.4320% at 32 steps. Host load was high and p95 ranges overlap; no stable incremental CPU claim is made.
 - [x] Update the Fractal brand record, flagship comparison, Effects Matrix, latency report, EQF goal, and implementation checklist with source and project qualifications.
-- [ ] Publish the validated EQF-15 implementation and comparison updates to verified origin/main; fetch and confirm zero ahead/behind.
-- [ ] Record the source-qualified checkpoint after the implementation commit reaches origin/main; preserve all 19 independent general research items and the other cursors.
+- [x] Published implementation/docs commit 12b301a34793a6175d3ca23f8214796f5ca9cf88 on verified origin/main; a fresh fetch confirms zero ahead/behind.
+- [x] Record the source-qualified checkpoint; all 19 independent general research items and the other cursors remain preserved.
 - [ ] Human listening; physical Windows endpoint playback; exact FM9 Mark II Turbo applicability and installed firmware; sustained Android/Linux/Windows device timing.

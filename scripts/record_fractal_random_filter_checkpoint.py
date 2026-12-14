@@ -7,6 +7,7 @@ import copy
 import json
 import os
 from pathlib import Path
+import re
 import stat
 import subprocess
 import sys
@@ -280,6 +281,18 @@ def upsert(records: list[dict], record: dict) -> None:
         records.append(copy.deepcopy(record))
 
 
+def prior_implementation_commit(state: dict, previous: dict) -> str:
+    recorded = state.get("previous_checkpoint_commit")
+    if recorded:
+        return recorded
+    recorded = previous.get("implementation_commit")
+    if recorded:
+        return recorded
+    status = previous.get("status", "")
+    match = re.search(r"\b([0-9a-f]{40})\b", status)
+    return match.group(1) if match else ""
+
+
 def make_record(commit: str) -> dict:
     return {
         "name": NAME,
@@ -336,8 +349,11 @@ def apply_state() -> None:
         raise SystemExit(f"Implementation/docs must be published before ledger update: HEAD={commit}, FETCH_HEAD={fetched}")
     if git("rev-parse", "--abbrev-ref", "HEAD") != "main":
         raise SystemExit("Expected the verified primary branch main")
-    previous = copy.deepcopy(state.get("latest_audit", current))
-    previous_commit = previous.get("implementation_commit", "")
+    if current.get("name") == NAME:
+        previous = copy.deepcopy(state.get("previous_checkpoint", {}))
+    else:
+        previous = copy.deepcopy(state.get("latest_audit", current))
+    previous_commit = prior_implementation_commit(state, previous)
     record = make_record(commit)
     upsert(state["completed_checkpoints"], previous)
     upsert(state["completed_checkpoints"], record)
@@ -380,6 +396,11 @@ def verify_state() -> None:
     subprocess.run(["git", "merge-base", "--is-ancestor", commit, upstream], cwd=ROOT, check=True)
     if state.get("current_checkpoint", {}).get("name") != NAME:
         raise SystemExit("Current checkpoint does not match EQF-15")
+    previous = state.get("previous_checkpoint", {})
+    previous_commit = state.get("previous_checkpoint_commit", "")
+    match = re.search(r"\b([0-9a-f]{40})\b", previous.get("status", ""))
+    if match and previous_commit != match.group(1):
+        raise SystemExit("Previous published checkpoint commit pointer was not preserved")
     if len(state.get("next_research", [])) != 19:
         raise SystemExit("Independent general research queue changed")
     checklist = (ROOT / "IMPLEMENTATION_CHECKLIST.md").read_text(encoding="utf-8")
