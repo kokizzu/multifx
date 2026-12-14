@@ -156,6 +156,8 @@ void print_usage(const char* executable) {
                  " [--room-reverb-dispersion on|off]"
                  " [--hall-reverb-diffuse-percent 0..90]"
                  " [--hall-reverb-size-percent 50..150]"
+                 " [--hall-reverb-low-eq-db -12..12]"
+                 " [--hall-reverb-high-eq-db -12..12]"
                  " [--spring-reverb-wet-tone-db -12..12]"
                  " [--room-reverb-low-eq-db -12..12]"
                  " [--room-reverb-high-eq-db -12..12]"

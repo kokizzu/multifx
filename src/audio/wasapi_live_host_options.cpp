@@ -1123,6 +1123,26 @@ bool parse_wasapi_live_host_options(
             hall_reverb_option_seen = true;
             continue;
         }
+        if (option == "--hall-reverb-low-eq-db" ||
+            option == "--hall-reverb-high-eq-db") {
+            if (argument >= arguments.size()) {
+                error = std::string(option) + " requires a value in -12..12 dB";
+                return false;
+            }
+            float value = 0.0F;
+            if (!parse_float(arguments[argument++], value) ||
+                value < -12.0F || value > 12.0F) {
+                error = std::string(option) + " must be in -12..12 dB";
+                return false;
+            }
+            if (option == "--hall-reverb-low-eq-db") {
+                parsed.hall_reverb.low_eq_db = value;
+            } else {
+                parsed.hall_reverb.high_eq_db = value;
+            }
+            hall_reverb_option_seen = true;
+            continue;
+        }
         if (option == "--spring-reverb-wet-tone-db") {
             if (argument >= arguments.size()) {
                 error = "--spring-reverb-wet-tone-db requires a value in -12..12 dB";

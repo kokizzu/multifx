@@ -4520,6 +4520,43 @@ Hall Size is project-authored 50–150%, default 100%, and scales the existing c
 
 The benchmark covers the complete Hall processor, not an incremental processor stage: the feature changes an existing Hall block. Current callback use stays below 1% p95 and below 2.5% p99.9 in this run. The irregular max-call values and active unrelated workloads show host scheduling sensitivity; the 50/100/150% p95 ordering does not establish a reliable incremental DSP cost. These CPU shares are not Fender measurements or target-device guarantees.
 
+## Fender Tone Master Pro Large Hall High/Low EQ — CPU and memory (2026-12-14)
+
+The EQ controls are project-authored one-pole complementary shelves applied to
+wet reflections after the diffuser. At 48 kHz, Low and High use project
+coefficient frequencies of 250 Hz and 5 kHz; the High coefficient is clamped
+to 0.4×sample rate. Both range ±12 dB, default to
+neutral, and reuse the existing 20 ms parameter ramp. The dry path and exact
+neutral output are unchanged. At 48 kHz stereo, complete effect state is
+267,564 B native / 267,260 B active WASM, +56 B on each path; no extra delay
+buffer, fixed latency, or processing allocation is introduced.
+
+`make -s bench-hall-reverb-eq` measures the complete Hall processor on an AMD
+Ryzen 9 5950X Linux Release build at 48 kHz stereo / 128-frame callbacks
+(2.666667 ms deadline), with 2,000 warm-up and 20,000 measured callbacks per
+profile. Each of three runs covered neutral, both independent EQ endpoints,
+and both shelves at +12 dB. Values below are medians across the three runs, as
+percentages of one callback deadline. All ten profiles in every run produced
+finite output, zero counted process allocations, and zero missed deadlines.
+
+| Profile | p50 | p95 | p99 | p99.9 | Median of run maxima | Misses / allocations per run |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Neutral, 0 / 0 dB | 0.414% | 0.419% | 0.689% | 0.882% | 1.467% | 0 / 0 |
+| Low EQ −12 dB | 0.485% | 0.491% | 0.713% | 0.797% | 1.418% | 0 / 0 |
+| Low EQ +12 dB | 0.485% | 0.603% | 0.768% | 1.028% | 1.847% | 0 / 0 |
+| High EQ −12 dB | 0.485% | 0.601% | 0.797% | 1.019% | 2.756% | 0 / 0 |
+| High EQ +12 dB | 0.485% | 0.609% | 0.763% | 0.985% | 1.777% | 0 / 0 |
+| Low/High EQ both +12 dB | 0.485% | 0.667% | 0.814% | 1.073% | 2.265% | 0 / 0 |
+
+Per-run p95 ranged 0.416–0.524% for neutral and 0.491–0.722% among the EQ
+endpoint/combined profiles. These overlapping ranges and occasional long
+single-call scheduler outliers mean the profile differences do not establish
+a stable marginal DSP cost. The largest observed single call across all ten
+profiles used 17.652% of the budget and still did not miss its deadline. These
+are desktop processor calls, not full-chain, Windows/Android/Linux device, or
+Fender DSP estimates.
+
+
 ## XRecer XR1 Wow Flutter Windows WASAPI route — CPU and memory (2026-12-11)
 
 This change exposes the existing project-authored Wow Flutter ID 150 in the Windows live host; it does not change its algorithm, picker entry, defaults, or browser/WASM path. The exact-model XR1 User Manual V1.1.0 lists Wow Flutter under Modulation but publishes no model-specific controls, bounds, defaults, topology, DSP use, or latency. Host flags reuse the existing project ranges and defaults and must be selected with `--effect xr1-wow-flutter`; they do not establish XR1 settings or sound parity. The wet tap remains centered at 2 ms with up to ±1.5 ms variation, while the dry path has zero fixed added frames.

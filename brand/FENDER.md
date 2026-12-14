@@ -67,6 +67,34 @@ or sound parity. Native, browser/WASM local-guitar Play, Windows-host,
 MinGW-build, and callback-budget evidence is recorded in
 `IMPLEMENTATION_CHECKLIST.md` and `LATENCY_AND_QUALITY.md`.
 
+### Large Hall High/Low EQ — project-authored Hall Reverb controls (2026-12-14)
+
+The exact-model [Tone Master Pro Model Guide v1.1.100 / Rev. A](https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf#page=55),
+printed p. 53, lists HIGH EQ and LOW EQ for Large Hall and says they adjust the
+high and low frequencies of the reverb reflections. The guide does not publish
+numeric ranges, defaults, filter curves, pivots, internal placement, DSP cost,
+or latency. The [current Fender firmware/app history](https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates) lists
+firmware v1.8.87 (2026-11-23) and Pro Control v1.8.11.10280 for Windows /
+v1.8.11.10267 for macOS; its current release notes do not identify a Large
+Hall EQ change. That is not proof of unchanged behavior or installed firmware.
+The newer Model Guide H PDF could not be inspected, so its revision and control
+applicability remain unknown.
+
+TabletFX adds project-authored Low EQ and High EQ controls to the existing
+categorized Hall Reverb at Reverb ID 29 / display 30. Both default to 0 dB and
+range from −12 to +12 dB. They are one-pole complementary shelves on the wet
+reflections, using project coefficient frequencies of 250 Hz (Low) and 5 kHz
+(High) at 48 kHz; the High coefficient is clamped to 0.4×sample rate. They
+reuse the existing 20 ms ramp. They run after the diffuser and before wet
+ducking/mix; the direct path is untouched, and 0 dB bypasses the added filters
+exactly. These ranges, frequencies, filter shape, placement, and defaults are
+project choices, not Fender specifications or sound parity. No picker row,
+fixed latency, or processing allocation is added. The two stereo filter states
+increase complete effect state by 56 B: 267,564 B native and 267,260 B active
+browser/WASM state at 48 kHz stereo. Automated evidence and callback-budget
+measurements are in `IMPLEMENTATION_CHECKLIST.md` and `LATENCY_AND_QUALITY.md`.
+
+
 ### Large Plate High/Low Tone shelves (REV-03, 2026-12-10)
 
 The exact-model [Model Guide v1.1.100 / Rev. A](https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf#page=56),

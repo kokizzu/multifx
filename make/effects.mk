@@ -564,7 +564,7 @@ web-smoke-spring-reverb:
 bench-spring-reverb-wet-tone:
 	$(PYTHON) scripts/run_cmake.py bench-spring-reverb-wet-tone
 
-.PHONY: test-room-reverb web-test-room-reverb-tail-modes web-smoke-room-reverb-tail-modes web-test-room-reverb-freeze web-smoke-room-reverb-freeze bench-room-reverb-freeze test-hall-reverb web-test-hall-reverb-ducking web-test-hall-reverb-diffuse web-test-hall-reverb-size bench-hall-reverb-diffuse bench-hall-reverb-size
+.PHONY: test-room-reverb web-test-room-reverb-tail-modes web-smoke-room-reverb-tail-modes web-test-room-reverb-freeze web-smoke-room-reverb-freeze bench-room-reverb-freeze test-hall-reverb web-test-hall-reverb-ducking web-test-hall-reverb-diffuse web-test-hall-reverb-size web-test-hall-reverb-eq bench-hall-reverb-diffuse bench-hall-reverb-size bench-hall-reverb-eq update-fender-hall-eq-docs
 test-room-reverb:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_room_reverb_tests --test-filter tabletfx_room_reverb_tests --verbose
 
@@ -592,10 +592,17 @@ web-test-hall-reverb-diffuse: test-hall-reverb web-build
 
 web-test-hall-reverb-size: web-test-hall-reverb-ducking
 
+web-test-hall-reverb-eq: web-test-hall-reverb-size
+
 bench-hall-reverb-diffuse:
 	$(PYTHON) scripts/run_cmake.py bench-hall-reverb-diffuse
 
 bench-hall-reverb-size: bench-hall-reverb-diffuse
+
+bench-hall-reverb-eq: bench-hall-reverb-size
+
+update-fender-hall-eq-docs:
+	$(PYTHON) scripts/update_fender_hall_eq_docs.py
 
 .PHONY: bench-shimmer-reverb
 bench-shimmer-reverb:

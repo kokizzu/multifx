@@ -30,6 +30,8 @@ struct Profile {
     std::string_view name;
     float diffuse_percent;
     float hall_size_percent;
+    float low_eq_db;
+    float high_eq_db;
 };
 
 double percentile(const std::vector<double>& sorted, double fraction) {
@@ -58,6 +60,8 @@ bool run_profile(const Profile& profile,
     tabletfx::HallReverbParameters parameters;
     parameters.diffuse_percent = profile.diffuse_percent;
     parameters.hall_size_percent = profile.hall_size_percent;
+    parameters.low_eq_db = profile.low_eq_db;
+    parameters.high_eq_db = profile.high_eq_db;
     tabletfx::HallReverb effect(kSampleRate, kChannels, parameters);
     std::array<float, kBlockSamples> block{};
     std::vector<double> durations_us;
@@ -106,6 +110,8 @@ bool run_profile(const Profile& profile,
     std::cout << "profile=" << profile.name
               << " diffuse_percent=" << profile.diffuse_percent
               << " hall_size_percent=" << profile.hall_size_percent
+              << " low_eq_db=" << profile.low_eq_db
+              << " high_eq_db=" << profile.high_eq_db
               << " sample_rate_hz=" << static_cast<unsigned>(kSampleRate)
               << " block_frames=" << kBlockFrames
               << " channels=" << kChannels
@@ -159,18 +165,23 @@ void operator delete(void* memory, std::size_t) noexcept { std::free(memory); }
 void operator delete[](void* memory, std::size_t) noexcept { std::free(memory); }
 
 int main() {
-    std::cout << "Project-authored Hall Reverb Diffuse/Size measurement; 48 kHz stereo, "
+    std::cout << "Project-authored complete Hall Reverb measurement; 48 kHz stereo, "
                  "128-frame callbacks (2.667 ms deadline), "
               << kWarmupCallbacks << " warm-up and " << kMeasuredCallbacks
               << " measured callbacks per profile. Timings are Linux processor-call "
                  "measurements, not Windows device or Fender DSP measurements.\n";
     const auto source = guitar_input();
-    constexpr std::array<Profile, 5U> profiles{{
-        {"default", 72.0F, 100.0F},
-        {"size-minimum", 72.0F, 50.0F},
-        {"size-maximum", 72.0F, 150.0F},
-        {"diffuse-minimum", 0.0F, 100.0F},
-        {"diffuse-maximum", 90.0F, 100.0F},
+    constexpr std::array<Profile, 10U> profiles{{
+        {"default", 72.0F, 100.0F, 0.0F, 0.0F},
+        {"size-minimum", 72.0F, 50.0F, 0.0F, 0.0F},
+        {"size-maximum", 72.0F, 150.0F, 0.0F, 0.0F},
+        {"diffuse-minimum", 0.0F, 100.0F, 0.0F, 0.0F},
+        {"diffuse-maximum", 90.0F, 100.0F, 0.0F, 0.0F},
+        {"low-eq-minimum", 72.0F, 100.0F, -12.0F, 0.0F},
+        {"low-eq-maximum", 72.0F, 100.0F, 12.0F, 0.0F},
+        {"high-eq-minimum", 72.0F, 100.0F, 0.0F, -12.0F},
+        {"high-eq-maximum", 72.0F, 100.0F, 0.0F, 12.0F},
+        {"both-eq-maximum", 72.0F, 100.0F, 12.0F, 12.0F},
     }};
     bool okay = true;
     for (const auto& profile : profiles) {

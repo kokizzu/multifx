@@ -1615,6 +1615,30 @@ The same guide also lists Hall Size for Large Hall and describes it as adjusting
 
 TabletFX exposes project-authored Diffuse and Hall Size controls on its existing categorized Hall Reverb (Reverb ID 29 / display 30). Diffuse remains 0–90%, default 72%, exactly retaining the former 0.72 coefficient on the two allpass stages. Hall Size is 50–150%, default 100%, and the default reproduces the pre-control output bit-for-bit. It scales the existing comb/diffuser reflection times and retargets feedback to preserve decay, with 20 ms smoothing. No new row or fixed dry latency is added; construction-time maximum-size storage increases native/active-WASM memory by 73,704/73,624 B to 267,508/267,204 B and processing remains allocation-free. These are project choices, not Fender numeric settings, algorithm, topology, DSP, or sound parity. Native, HeadlessChrome local Guitar-TECHS DI Play/WASM, Windows host, MinGW, and callback-budget measurements are recorded in `IMPLEMENTATION_CHECKLIST.md` and `LATENCY_AND_QUALITY.md`.
 
+The guide also lists HIGH EQ and LOW EQ for Large Hall, describing them as
+adjusting the high and low frequencies of the reverb reflections. It publishes
+no ranges, defaults, filter curves, pivots, placement, DSP, or latency. The
+official firmware/app page currently lists firmware v1.8.87 (2026-11-23) and
+Pro Control v1.8.11.10280 (Windows) / v1.8.11.10267 (macOS); the current notes
+do not identify a Large Hall EQ change. The newer Model Guide H PDF remains
+unreadable here, and installed firmware is unknown. [Model Guide](https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf#page=55) · [firmware/app history](https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates)
+
+TabletFX adds project-authored wet-reflection Low/High shelves to existing
+Reverb ID 29 / display 30: ±12 dB, 0 dB defaults, 250 Hz / 5 kHz project
+coefficient frequencies at 48 kHz (High clamped to 0.4×sample rate), one-pole
+complementary filters, and the existing
+20 ms ramp. Neutral output is exact and the direct path is unchanged. At
+48 kHz stereo, complete effect state is 267,564 B native / 267,260 B active
+WASM (+56 B each), with no new delay buffer, fixed latency, or process
+allocation. The whole Hall processor measured 0.491–0.722% p95 of a
+2.667 ms Linux callback budget across three Release runs with each EQ at an
+endpoint and both at +12 dB; all tested profiles had zero deadline misses and
+allocations. Run variability prevents claiming a stable incremental CPU cost.
+This is not Fender settings, topology, DSP, or sound parity. Test and remaining
+manual evidence are in `IMPLEMENTATION_CHECKLIST.md` and
+`LATENCY_AND_QUALITY.md`.
+
+
 ## Line 6 Helix Stadium XL — Euclidean Delay (2026-11-28)
 
 The [current Stadium model catalogue](https://line6.com/helix-stadium-models/), checked 2026-11-28, lists a Mono/Stereo Euclidean Delay as a Line 6 Original effect first appearing in version 1.0. The live Stadium Effects manual displays v1.4 Rev D; it documents common Delay controls but provides no Euclidean-specific parameter table. Stadium hardware release notes list v1.4.1 (2026-10-20) and v1.4.2 (2026-10-27); neither names a Euclidean Delay change, and installed device firmware is unknown. The same release page separately lists Native v1.4.1 (2026-10-29), which is not hardware firmware. Stadium XL and Floor share effect blocks according to the [Blocks manual](https://manuals.line6.com/en/helix-stadium/live/the-blocks).

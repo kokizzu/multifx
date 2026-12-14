@@ -3,6 +3,7 @@
 #include "tabletfx/effect.hpp"
 
 #include <array>
+#include <cstdint>
 #include <vector>
 
 namespace tabletfx {
@@ -33,6 +34,10 @@ struct HallReverbParameters {
     // Project-authored control for scaling the Hall reflection times. This is
     // not a published Fender parameter range or calibrated sound match.
     float hall_size_percent = 100.0F;
+    // Project-authored first-order shelves on wet reflections. The ranges,
+    // coefficient frequencies, curve, and defaults are not Fender settings.
+    float low_eq_db = 0.0F;
+    float high_eq_db = 0.0F;
 };
 
 // Project-authored, algorithmic Hall reverb. The dry path has no added
@@ -91,6 +96,12 @@ private:
     float target_hall_size_scale_ = 1.0F;
     float diffuser_coefficient_ = 0.72F;
     float target_diffuser_coefficient_ = 0.72F;
+    float low_eq_alpha_ = 0.0F;
+    float high_eq_alpha_ = 0.0F;
+    float low_eq_gain_ = 1.0F;
+    float target_low_eq_gain_ = 1.0F;
+    float high_eq_gain_ = 1.0F;
+    float target_high_eq_gain_ = 1.0F;
     float level_ = 1.0F;
     float target_level_ = 1.0F;
     float ducking_threshold_ = 0.015848932F;
@@ -104,6 +115,8 @@ private:
     float mix_step_ = 0.0F;
     float hall_size_scale_step_ = 0.0F;
     float diffuser_coefficient_step_ = 0.0F;
+    float low_eq_gain_step_ = 0.0F;
+    float high_eq_gain_step_ = 0.0F;
     float level_step_ = 0.0F;
     std::size_t parameter_ramp_remaining_ = 0;
     std::size_t parameter_ramp_total_ = 1;
@@ -113,8 +126,12 @@ private:
     std::array<std::size_t, 2> predelay_index_{};
     std::array<float, 2> input_previous_{};
     std::array<float, 2> highpass_previous_{};
+    std::array<float, 2> low_eq_state_{};
+    std::array<float, 2> high_eq_state_{};
     std::array<DelayLine, 12> combs_{};
     std::array<DelayLine, 4> diffusers_{};
+    bool wet_eq_active_ = false;
+    std::uint8_t wet_eq_reseed_mask_ = 0U;
     bool bypass_cleared_ = true;
 };
 

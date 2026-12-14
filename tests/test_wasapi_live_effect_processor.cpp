@@ -2769,6 +2769,22 @@ bool test_hall_reverb_live_callback() {
         "--effect", "hall-reverb", "--hall-reverb-size-percent", "nan"};
     constexpr std::array<std::string_view, 4U> hall_size_wrong_effect_args{
         "--effect", "plate-reverb", "--hall-reverb-size-percent", "100"};
+    constexpr std::array<std::string_view, 4U> hall_low_eq_minimum_args{
+        "--effect", "hall-reverb", "--hall-reverb-low-eq-db", "-12"};
+    constexpr std::array<std::string_view, 4U> hall_low_eq_maximum_args{
+        "--effect", "hall-reverb", "--hall-reverb-low-eq-db", "12"};
+    constexpr std::array<std::string_view, 4U> hall_high_eq_minimum_args{
+        "--effect", "hall-reverb", "--hall-reverb-high-eq-db", "-12"};
+    constexpr std::array<std::string_view, 4U> hall_high_eq_maximum_args{
+        "--effect", "hall-reverb", "--hall-reverb-high-eq-db", "12"};
+    constexpr std::array<std::string_view, 4U> hall_low_eq_too_low_args{
+        "--effect", "hall-reverb", "--hall-reverb-low-eq-db", "-12.1"};
+    constexpr std::array<std::string_view, 4U> hall_high_eq_too_high_args{
+        "--effect", "hall-reverb", "--hall-reverb-high-eq-db", "12.1"};
+    constexpr std::array<std::string_view, 4U> hall_high_eq_non_finite_args{
+        "--effect", "hall-reverb", "--hall-reverb-high-eq-db", "nan"};
+    constexpr std::array<std::string_view, 4U> hall_low_eq_wrong_effect_args{
+        "--effect", "plate-reverb", "--hall-reverb-low-eq-db", "6"};
 
     WasapiLiveHostOptions defaults;
     WasapiLiveHostOptions explicit_default;
@@ -2777,6 +2793,10 @@ bool test_hall_reverb_live_callback() {
     WasapiLiveHostOptions hall_size_default;
     WasapiLiveHostOptions hall_size_minimum;
     WasapiLiveHostOptions hall_size_maximum;
+    WasapiLiveHostOptions hall_low_eq_minimum;
+    WasapiLiveHostOptions hall_low_eq_maximum;
+    WasapiLiveHostOptions hall_high_eq_minimum;
+    WasapiLiveHostOptions hall_high_eq_maximum;
     std::string error;
     if (!expect(parse_wasapi_live_host_options(default_args, defaults, error) &&
                     parse_wasapi_live_host_options(
@@ -2790,8 +2810,16 @@ bool test_hall_reverb_live_callback() {
                     parse_wasapi_live_host_options(
                         hall_size_minimum_args, hall_size_minimum, error) &&
                     parse_wasapi_live_host_options(
-                        hall_size_maximum_args, hall_size_maximum, error),
-                "parse Hall Reverb defaults and bounded Diffuse/Size values")) {
+                        hall_size_maximum_args, hall_size_maximum, error) &&
+                    parse_wasapi_live_host_options(
+                        hall_low_eq_minimum_args, hall_low_eq_minimum, error) &&
+                    parse_wasapi_live_host_options(
+                        hall_low_eq_maximum_args, hall_low_eq_maximum, error) &&
+                    parse_wasapi_live_host_options(
+                        hall_high_eq_minimum_args, hall_high_eq_minimum, error) &&
+                    parse_wasapi_live_host_options(
+                        hall_high_eq_maximum_args, hall_high_eq_maximum, error),
+                "parse Hall Reverb defaults and bounded Diffuse/Size/EQ values")) {
         return false;
     }
     if (!expect(!parse_wasapi_live_host_options(too_high_args, defaults, error) &&
@@ -2806,8 +2834,16 @@ bool test_hall_reverb_live_callback() {
                     !parse_wasapi_live_host_options(
                         hall_size_non_finite_args, defaults, error) &&
                     !parse_wasapi_live_host_options(
-                        hall_size_wrong_effect_args, defaults, error),
-                "reject invalid Hall Diffuse/Size and unrelated-effect options")) {
+                            hall_size_wrong_effect_args, defaults, error) &&
+                        !parse_wasapi_live_host_options(
+                            hall_low_eq_too_low_args, defaults, error) &&
+                        !parse_wasapi_live_host_options(
+                            hall_high_eq_too_high_args, defaults, error) &&
+                        !parse_wasapi_live_host_options(
+                            hall_high_eq_non_finite_args, defaults, error) &&
+                        !parse_wasapi_live_host_options(
+                            hall_low_eq_wrong_effect_args, defaults, error),
+                "reject invalid Hall Diffuse/Size/EQ and unrelated-effect options")) {
         return false;
     }
     defaults.hall_reverb.mix = 0.75F;
@@ -2817,6 +2853,10 @@ bool test_hall_reverb_live_callback() {
     hall_size_default.hall_reverb.mix = 0.75F;
     hall_size_minimum.hall_reverb.mix = 0.75F;
     hall_size_maximum.hall_reverb.mix = 0.75F;
+    hall_low_eq_minimum.hall_reverb.mix = 0.75F;
+    hall_low_eq_maximum.hall_reverb.mix = 0.75F;
+    hall_high_eq_minimum.hall_reverb.mix = 0.75F;
+    hall_high_eq_maximum.hall_reverb.mix = 0.75F;
 
     const auto prepare = [&](const WasapiLiveHostOptions& options) {
         auto processor = std::make_unique<WasapiLiveEffectProcessor>(
@@ -2844,8 +2884,14 @@ bool test_hall_reverb_live_callback() {
     auto default_size_hall = prepare(hall_size_default);
     auto minimum_size_hall = prepare(hall_size_minimum);
     auto maximum_size_hall = prepare(hall_size_maximum);
+    auto minimum_low_eq_hall = prepare(hall_low_eq_minimum);
+    auto maximum_low_eq_hall = prepare(hall_low_eq_maximum);
+    auto minimum_high_eq_hall = prepare(hall_high_eq_minimum);
+    auto maximum_high_eq_hall = prepare(hall_high_eq_maximum);
     if (!expect(default_hall && explicit_default_hall && shallow_hall && dense_hall &&
-                    default_size_hall && minimum_size_hall && maximum_size_hall,
+                    default_size_hall && minimum_size_hall && maximum_size_hall &&
+                    minimum_low_eq_hall && maximum_low_eq_hall &&
+                    minimum_high_eq_hall && maximum_high_eq_hall,
                 "prepare Hall Reverb variants for the WASAPI callback")) {
         return false;
     }
@@ -2858,8 +2904,14 @@ bool test_hall_reverb_live_callback() {
     std::array<float, 256U> default_size_output{};
     std::array<float, 256U> minimum_size_output{};
     std::array<float, 256U> maximum_size_output{};
+    std::array<float, 256U> minimum_low_eq_output{};
+    std::array<float, 256U> maximum_low_eq_output{};
+    std::array<float, 256U> minimum_high_eq_output{};
+    std::array<float, 256U> maximum_high_eq_output{};
     double diffusion_difference_energy = 0.0;
     double size_difference_energy = 0.0;
+    double low_eq_difference_energy = 0.0;
+    double high_eq_difference_energy = 0.0;
     double default_identity_difference = 0.0;
     constexpr std::size_t callback_count = 192U;
     const std::size_t allocations_before =
@@ -2893,6 +2945,18 @@ bool test_hall_reverb_live_callback() {
         WasapiLiveEffectProcessor::process_callback(
             maximum_size_hall.get(), input.data(), 2U,
             maximum_size_output.data(), 2U, 128U);
+        WasapiLiveEffectProcessor::process_callback(
+            minimum_low_eq_hall.get(), input.data(), 2U,
+            minimum_low_eq_output.data(), 2U, 128U);
+        WasapiLiveEffectProcessor::process_callback(
+            maximum_low_eq_hall.get(), input.data(), 2U,
+            maximum_low_eq_output.data(), 2U, 128U);
+        WasapiLiveEffectProcessor::process_callback(
+            minimum_high_eq_hall.get(), input.data(), 2U,
+            minimum_high_eq_output.data(), 2U, 128U);
+        WasapiLiveEffectProcessor::process_callback(
+            maximum_high_eq_hall.get(), input.data(), 2U,
+            maximum_high_eq_output.data(), 2U, 128U);
         for (std::size_t sample = 0U; sample < default_output.size(); ++sample) {
             if (!std::isfinite(default_output[sample]) ||
                 !std::isfinite(explicit_default_output[sample]) ||
@@ -2900,7 +2964,11 @@ bool test_hall_reverb_live_callback() {
                 !std::isfinite(dense_output[sample]) ||
                 !std::isfinite(default_size_output[sample]) ||
                 !std::isfinite(minimum_size_output[sample]) ||
-                !std::isfinite(maximum_size_output[sample])) {
+                !std::isfinite(maximum_size_output[sample]) ||
+                !std::isfinite(minimum_low_eq_output[sample]) ||
+                !std::isfinite(maximum_low_eq_output[sample]) ||
+                !std::isfinite(minimum_high_eq_output[sample]) ||
+                !std::isfinite(maximum_high_eq_output[sample])) {
                 return expect(false, "Hall Reverb WASAPI output remains finite");
             }
             if (callback >= 24U) {
@@ -2916,6 +2984,14 @@ bool test_hall_reverb_live_callback() {
                     static_cast<double>(maximum_size_output[sample]) -
                     static_cast<double>(minimum_size_output[sample]);
                 size_difference_energy += size_delta * size_delta;
+                const double low_eq_delta =
+                    static_cast<double>(maximum_low_eq_output[sample]) -
+                    static_cast<double>(minimum_low_eq_output[sample]);
+                low_eq_difference_energy += low_eq_delta * low_eq_delta;
+                const double high_eq_delta =
+                    static_cast<double>(maximum_high_eq_output[sample]) -
+                    static_cast<double>(minimum_high_eq_output[sample]);
+                high_eq_difference_energy += high_eq_delta * high_eq_delta;
             }
         }
     }
@@ -2924,7 +3000,9 @@ bool test_hall_reverb_live_callback() {
     return expect(default_hall->ready() && explicit_default_hall->ready() &&
                       shallow_hall->ready() && dense_hall->ready() &&
                       default_size_hall->ready() && minimum_size_hall->ready() &&
-                      maximum_size_hall->ready() &&
+                      maximum_size_hall->ready() && minimum_low_eq_hall->ready() &&
+                      maximum_low_eq_hall->ready() && minimum_high_eq_hall->ready() &&
+                      maximum_high_eq_hall->ready() &&
                       !default_hall->callback_failed() &&
                       !explicit_default_hall->callback_failed() &&
                       !shallow_hall->callback_failed() &&
@@ -2932,11 +3010,17 @@ bool test_hall_reverb_live_callback() {
                       !default_size_hall->callback_failed() &&
                       !minimum_size_hall->callback_failed() &&
                       !maximum_size_hall->callback_failed() &&
+                      !minimum_low_eq_hall->callback_failed() &&
+                      !maximum_low_eq_hall->callback_failed() &&
+                      !minimum_high_eq_hall->callback_failed() &&
+                      !maximum_high_eq_hall->callback_failed() &&
                       diffusion_difference_energy > 1.0e-5 &&
                       size_difference_energy > 1.0e-5 &&
+                      low_eq_difference_energy > 1.0e-5 &&
+                      high_eq_difference_energy > 1.0e-5 &&
                       default_identity_difference == 0.0 &&
                       allocations_before == allocations_after,
-                  "Windows live Hall Reverb parses bounded Diffuse/Size, preserves the 72%/100% defaults, changes both wet responses, and allocates nothing in callbacks");
+                  "Windows live Hall Reverb parses bounded Diffuse/Size/EQ, preserves neutral defaults, changes each wet response, and allocates nothing in callbacks");
 }
 
 bool test_spring_reverb_live_wet_tone_callback() {

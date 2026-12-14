@@ -873,7 +873,7 @@ const DEFAULT_PARAMETERS = {
   bassGraphicEQ: [1, 0, 0, 0, 0, 0, 0, 0],
   shelfTiltEQ: [0, 1000, 0],
   roomReverb: [0, 0.8, 10, 6000, 0.2, 0, 0, 0, -36, -96, 3, 0.5, 80, 20, 68, 0, 0, 0, 500, 0.8, 0.8],
-  hallReverb: [3.2, 32, 9000, 100, 0.25, 0, 0, 0, 0, 0, -36, 12, 5, 250, 72, 100],
+  hallReverb: [3.2, 32, 9000, 100, 0.25, 0, 0, 0, 0, 0, -36, 12, 5, 250, 72, 100, 0, 0],
   plateReverb: [1.8, 0, 7500, 0.82, 0.5, 0.2, 0, 0, 0, 0, 0],
   springReverb: [2.4, 0, 8000, 0.35, 0.2, 0, 0, 3, 0, 0.35, 0],
   autoSwell: [-36, 250, 250, 6, 6, 1],
@@ -7144,6 +7144,10 @@ const hallReverbDiffuse = document.querySelector("#hall-reverb-diffuse-percent")
 const hallReverbDiffuseValue = document.querySelector("#hall-reverb-diffuse-value");
 const hallReverbSize = document.querySelector("#hall-reverb-size-percent");
 const hallReverbSizeValue = document.querySelector("#hall-reverb-size-value");
+const hallReverbLowEq = document.querySelector("#hall-reverb-low-eq-db");
+const hallReverbLowEqValue = document.querySelector("#hall-reverb-low-eq-value");
+const hallReverbHighEq = document.querySelector("#hall-reverb-high-eq-db");
+const hallReverbHighEqValue = document.querySelector("#hall-reverb-high-eq-value");
 const plateReverbDecay = document.querySelector("#plate-reverb-decay-seconds");
 const plateReverbDecayValue = document.querySelector("#plate-reverb-decay-value");
 const plateReverbPreDelay = document.querySelector("#plate-reverb-pre-delay-ms");
@@ -16219,6 +16223,8 @@ function updateHallReverb() {
     Number(hallReverbDuckingRelease.value),
     Number(hallReverbDiffuse.value),
     Number(hallReverbSize.value),
+    Number(hallReverbLowEq.value),
+    Number(hallReverbHighEq.value),
   ];
   hallReverbDecayValue.value = `${values[0].toFixed(2)} s`;
   hallReverbPreDelayValue.value = `${values[1].toFixed(1)} ms`;
@@ -16235,6 +16241,8 @@ function updateHallReverb() {
   hallReverbDuckingReleaseValue.value = `${values[13].toFixed(0)} ms`;
   hallReverbDiffuseValue.value = `${values[14].toFixed(0)}%`;
   hallReverbSizeValue.value = `${values[15].toFixed(0)}%`;
+  hallReverbLowEqValue.value = `${values[16].toFixed(1)} dB`;
+  hallReverbHighEqValue.value = `${values[17].toFixed(1)} dB`;
   DEFAULT_PARAMETERS.hallReverb = values;
   if (workletNode) {
     workletNode.port.postMessage({ type: "hall-reverb", value: values });
@@ -17449,7 +17457,7 @@ for (const input of [hallReverbDecay, hallReverbPreDelay, hallReverbDamping,
   hallReverbGlobalMixOffset, hallReverbLevel, hallReverbSpillover,
   hallReverbDuckingEnabled, hallReverbDuckingThreshold, hallReverbDuckingAmount,
   hallReverbDuckingAttack, hallReverbDuckingRelease, hallReverbDiffuse,
-  hallReverbSize]) {
+  hallReverbSize, hallReverbLowEq, hallReverbHighEq]) {
   input.addEventListener("input", updateHallReverb);
   input.addEventListener("change", updateHallReverb);
 }
@@ -23709,6 +23717,7 @@ async function runReverbBypassTailsBrowserSmokeTest(reference, captureView, capt
     "hall-reverb-damping-hz", "hall-reverb-low-cut-hz",
     "hall-reverb-diffuse-percent", "hall-reverb-mix",
     "hall-reverb-size-percent",
+    "hall-reverb-low-eq-db", "hall-reverb-high-eq-db",
     "hall-reverb-global-mix-enabled", "hall-reverb-global-mix-offset",
     "hall-reverb-level-db", "hall-reverb-ducking-enabled",
     "hall-reverb-ducking-threshold-db", "hall-reverb-ducking-amount-db",
@@ -23772,7 +23781,8 @@ async function runReverbBypassTailsBrowserSmokeTest(reference, captureView, capt
         duckingMessage.value[9] !== 1 || duckingMessage.value[10] !== -36 ||
         duckingMessage.value[11] !== 12 || duckingMessage.value[12] !== 5 ||
         duckingMessage.value[13] !== 250 || duckingMessage.value[14] !== 72 ||
-        duckingMessage.value[15] !== 100) {
+        duckingMessage.value[15] !== 100 || duckingMessage.value[16] !== 0 ||
+        duckingMessage.value[17] !== 0) {
       throw new Error(`Hall wet-ducking controls did not serialize through the worklet: ${JSON.stringify(duckingMessage)}.`);
     }
     hallReverbDiffuse.value = "0";
@@ -23797,6 +23807,28 @@ async function runReverbBypassTailsBrowserSmokeTest(reference, captureView, capt
       throw new Error("Hall Size maximum did not serialize to the WASM worklet.");
     }
     hallReverbSize.value = "100";
+    hallReverbLowEq.value = "-12";
+    updateHallReverb();
+    if (messages.at(-1)?.value[16] !== -12) {
+      throw new Error("Hall Low EQ minimum did not serialize to the WASM worklet.");
+    }
+    hallReverbLowEq.value = "12";
+    updateHallReverb();
+    if (messages.at(-1)?.value[16] !== 12) {
+      throw new Error("Hall Low EQ maximum did not serialize to the WASM worklet.");
+    }
+    hallReverbHighEq.value = "-12";
+    updateHallReverb();
+    if (messages.at(-1)?.value[17] !== -12) {
+      throw new Error("Hall High EQ minimum did not serialize to the WASM worklet.");
+    }
+    hallReverbHighEq.value = "12";
+    updateHallReverb();
+    if (messages.at(-1)?.value[17] !== 12) {
+      throw new Error("Hall High EQ maximum did not serialize to the WASM worklet.");
+    }
+    hallReverbLowEq.value = "0";
+    hallReverbHighEq.value = "0";
     updateHallReverb();
     workletNode = previousWorklet;
     roomControls[0].value = "0";
@@ -23942,6 +23974,48 @@ async function runReverbBypassTailsBrowserSmokeTest(reference, captureView, capt
     hallReverbDiffuse.value = "72";
     updateHallReverb();
 
+    hallReverbLowEq.value = "6";
+    hallReverbHighEq.value = "-6";
+    updateHallReverb();
+    workletNode.port.postMessage({ type: "reset" });
+    workletNode.port.postMessage({ type: "capture-reset" });
+    Atomics.store(captureView, 0, 0);
+    Atomics.store(captureView, 1, 0);
+    playbackOffset = firstActiveFrame / decodedAudio.sampleRate;
+    playButton.click();
+    await Promise.race([
+      playTask,
+      new Promise((_, reject) => setTimeout(
+        () => reject(new Error("Timed out starting the local guitar DI Hall EQ comparison.")), 5000,
+      )),
+    ]);
+    await new Promise((resolve) => setTimeout(resolve, 350));
+    source = activeSource;
+    if (!source) throw new Error("Play did not create a source for the Hall EQ comparison.");
+    source.onended = null;
+    try { source.stop(); } catch { /* The bounded DI segment already ended. */ }
+    try { source.disconnect(); } catch { /* Already disconnected. */ }
+    activeSource = null;
+    const eqCapturedSamples = Math.min(
+      Atomics.load(captureView, 0), captureBuffer.byteLength / Float32Array.BYTES_PER_ELEMENT,
+    );
+    const eqAudio = new Float32Array(captureBuffer, 0, eqCapturedSamples);
+    let hallEqDifferenceSquares = 0;
+    const hallEqComparedSamples = Math.min(defaultSizeSamples.length, eqAudio.length);
+    for (let index = 0; index < hallEqComparedSamples; index += 1) {
+      const difference = defaultSizeSamples[index] - eqAudio[index];
+      hallEqDifferenceSquares += difference * difference;
+    }
+    const hallEqDifferenceRms = Math.sqrt(
+      hallEqDifferenceSquares / Math.max(1, hallEqComparedSamples),
+    );
+    if (hallEqComparedSamples < 1024 || hallEqDifferenceRms < 1e-7) {
+      throw new Error(`Hall High/Low EQ must change local guitar DI Play output (RMS ${hallEqDifferenceRms}, samples ${hallEqComparedSamples}).`);
+    }
+    hallReverbLowEq.value = "0";
+    hallReverbHighEq.value = "0";
+    updateHallReverb();
+
     reverbRows[28].checked = false;
     workletNode.port.postMessage({ type: "enable", index: 28, value: false });
     reverbRows[29].checked = false;
@@ -24070,7 +24144,7 @@ async function runReverbBypassTailsBrowserSmokeTest(reference, captureView, capt
       result: "passed",
       localGuitarDi: true,
       playButton: true,
-      uiWasmSerialization: [...tailCases.map(({ message }) => message), "hall-reverb-ducking", "hall-reverb-diffuse", "hall-reverb-size"],
+      uiWasmSerialization: [...tailCases.map(({ message }) => message), "hall-reverb-ducking", "hall-reverb-diffuse", "hall-reverb-size", "hall-reverb-wet-eq"],
       enabledEffectIndices: [28, 29],
       wetDucking: {
         enabled: true,
@@ -24090,6 +24164,12 @@ async function runReverbBypassTailsBrowserSmokeTest(reference, captureView, capt
         testedPercent: 150,
         playOutputDifferenceRms: hallSizeDifferenceRms,
         comparedSamples: hallSizeComparedSamples,
+      },
+      wetEQ: {
+        lowEqDb: 6,
+        highEqDb: -6,
+        playOutputDifferenceRms: hallEqDifferenceRms,
+        comparedSamples: hallEqComparedSamples,
       },
       activeCapturedSamples,
       activePeak,
@@ -45747,7 +45827,7 @@ async function runBrowserSelfTest() {
         bassGraphicEQ: [1, -1, 0.5, 2, -2, 0.5, 1, -0.5],
         shelfTiltEQ: [2, 1200, 2],
         roomReverb: [0, 0.8, 10, 6000, 0.2, 0, 0, 0, -36, -96, 3, 0.5, 80, 20, 68, 0, 0],
-        hallReverb: [3.2, 32, 9000, 100, 0.25, 0, 0, 0, 0, 0, -36, 12, 5, 250, 72, 100],
+        hallReverb: [3.2, 32, 9000, 100, 0.25, 0, 0, 0, 0, 0, -36, 12, 5, 250, 72, 100, 0, 0],
         plateReverb: [1.8, 0, 7500, 0.82, 0.5, 0.2, 0, 0, 0, 0, 0],
         springReverb: [2.4, 0, 8000, 0.35, 0.2, 0, 0, 3, 0, 0.35, 0],
         autoSwell: [-90, 100, 150, 6, 0, 0.9],

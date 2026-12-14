@@ -5834,7 +5834,8 @@ public:
                                float ducking_attack_ms,
                                float ducking_release_ms,
                                float diffuse_percent,
-                               float hall_size_percent) noexcept {
+                               float hall_size_percent,
+                               float low_eq_db, float high_eq_db) noexcept {
         auto* reverb = static_cast<tabletfx::HallReverb*>(effects_[29].effect.get());
         tabletfx::HallReverbParameters parameters;
         parameters.decay_seconds = decay_seconds;
@@ -5853,6 +5854,8 @@ public:
         parameters.ducking_release_ms = ducking_release_ms;
         parameters.diffuse_percent = diffuse_percent;
         parameters.hall_size_percent = hall_size_percent;
+        parameters.low_eq_db = low_eq_db;
+        parameters.high_eq_db = high_eq_db;
         reverb->configure(parameters);
     }
 
@@ -8555,13 +8558,15 @@ TABLETFX_WASM_EXPORT void tf_chain_set_hall_reverb(
     float global_mix_offset, std::uint32_t ducking_enabled,
     float ducking_threshold_db, float ducking_amount_db,
     float ducking_attack_ms, float ducking_release_ms,
-    float diffuse_percent, float hall_size_percent) noexcept {
+    float diffuse_percent, float hall_size_percent,
+    float low_eq_db, float high_eq_db) noexcept {
     if (opaque != nullptr) {
         as_chain(opaque)->configure_hall_reverb(
             decay_seconds, pre_delay_ms, damping_hz, low_cut_hz, mix, level_db,
             spillover, global_mix_enabled, global_mix_offset, ducking_enabled,
             ducking_threshold_db, ducking_amount_db, ducking_attack_ms,
-            ducking_release_ms, diffuse_percent, hall_size_percent);
+            ducking_release_ms, diffuse_percent, hall_size_percent,
+            low_eq_db, high_eq_db);
     }
 }
 

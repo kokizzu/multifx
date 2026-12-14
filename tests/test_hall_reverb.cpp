@@ -51,6 +51,7 @@ void test_defaults_bounds_and_owned_memory() {
                 defaults.mix == 0.25F && defaults.level_db == 0.0F &&
                 defaults.hall_size_percent == 100.0F &&
                 defaults.diffuse_percent == 72.0F &&
+                defaults.low_eq_db == 0.0F && defaults.high_eq_db == 0.0F &&
                 !defaults.global_mix_enabled && defaults.global_mix_offset == 0.0F &&
                 !defaults.ducking_enabled && defaults.ducking_threshold_db == -36.0F &&
                 defaults.ducking_amount_db == 12.0F &&
@@ -70,6 +71,8 @@ void test_defaults_bounds_and_owned_memory() {
     extreme.level_db = 50.0F;
     extreme.hall_size_percent = 200.0F;
     extreme.diffuse_percent = 100.0F;
+    extreme.low_eq_db = 20.0F;
+    extreme.high_eq_db = -20.0F;
     extreme.global_mix_offset = 100.0F;
     extreme.ducking_enabled = true;
     extreme.ducking_threshold_db = 12.0F;
@@ -83,6 +86,7 @@ void test_defaults_bounds_and_owned_memory() {
                 bounded.mix == 1.0F && bounded.level_db == 12.0F &&
                 bounded.hall_size_percent == 150.0F &&
                 bounded.diffuse_percent == 90.0F &&
+                bounded.low_eq_db == 12.0F && bounded.high_eq_db == -12.0F &&
                 bounded.global_mix_offset == 50.0F && bounded.ducking_enabled &&
                 bounded.ducking_threshold_db == 0.0F &&
                 bounded.ducking_amount_db == 24.0F &&
@@ -105,6 +109,8 @@ void test_defaults_bounds_and_owned_memory() {
     invalid.level_db = std::numeric_limits<float>::infinity();
     invalid.hall_size_percent = std::numeric_limits<float>::quiet_NaN();
     invalid.diffuse_percent = std::numeric_limits<float>::quiet_NaN();
+    invalid.low_eq_db = std::numeric_limits<float>::infinity();
+    invalid.high_eq_db = std::numeric_limits<float>::quiet_NaN();
     invalid.ducking_threshold_db = std::numeric_limits<float>::quiet_NaN();
     invalid.ducking_amount_db = std::numeric_limits<float>::infinity();
     invalid.ducking_attack_ms = std::numeric_limits<float>::quiet_NaN();
@@ -117,12 +123,167 @@ void test_defaults_bounds_and_owned_memory() {
                 safe.mix == 0.25F && safe.level_db == 0.0F &&
                 safe.hall_size_percent == 100.0F &&
                 safe.diffuse_percent == 72.0F &&
+                safe.low_eq_db == 0.0F && safe.high_eq_db == 0.0F &&
                 safe.global_mix_offset == 0.0F &&
                 safe.ducking_threshold_db == -36.0F &&
                 safe.ducking_amount_db == 12.0F &&
                 safe.ducking_attack_ms == 5.0F &&
                 safe.ducking_release_ms == 250.0F,
             "non-finite Hall reverb controls must fall back to defaults");
+}
+
+void test_project_wet_eq_is_neutral_and_only_changes_reflections() {
+    tabletfx::HallReverbParameters base;
+    base.pre_delay_ms = 0.0F;
+    base.decay_seconds = 2.4F;
+    base.mix = 1.0F;
+    tabletfx::HallReverb implicit_neutral(48000.0F, 1U, base);
+    auto explicit_neutral_parameters = base;
+    explicit_neutral_parameters.low_eq_db = 0.0F;
+    explicit_neutral_parameters.high_eq_db = 0.0F;
+    tabletfx::HallReverb explicit_neutral(48000.0F, 1U,
+                                           explicit_neutral_parameters);
+
+    auto low_boost_parameters = base;
+    low_boost_parameters.low_eq_db = 12.0F;
+    auto high_cut_parameters = base;
+    high_cut_parameters.high_eq_db = -12.0F;
+    tabletfx::HallReverb low_boost(48000.0F, 1U, low_boost_parameters);
+    tabletfx::HallReverb high_cut(48000.0F, 1U, high_cut_parameters);
+
+    std::vector<float> source(32768U, 0.0F);
+    for (std::size_t frame = 0U; frame < 384U; ++frame) {
+        const float phase = 6.28318530718F * 180.0F *
+                            static_cast<float>(frame) / 48000.0F;
+        source[frame] = 0.55F * std::sin(phase) +
+                        0.12F * std::sin(phase * 17.0F);
+    }
+    source[0] += 0.25F;
+    auto implicit_audio = source;
+    auto explicit_audio = source;
+    auto low_boost_audio = source;
+    auto high_cut_audio = source;
+    implicit_neutral.process(implicit_audio, 1U);
+    explicit_neutral.process(explicit_audio, 1U);
+    low_boost.process(low_boost_audio, 1U);
+    high_cut.process(high_cut_audio, 1U);
+
+    require(implicit_audio == explicit_audio,
+            "neutral project EQ must preserve the default Hall output exactly");
+    const double low_difference = energy(low_boost_audio, 1U, 0U,
+                                         low_boost_audio.size());
+    const double high_difference = energy(high_cut_audio, 1U, 0U,
+                                          high_cut_audio.size());
+    require(std::abs(low_difference - energy(implicit_audio, 1U, 0U,
+                                             implicit_audio.size())) > 1.0e-6 &&
+                std::abs(high_difference - energy(implicit_audio, 1U, 0U,
+                                                  implicit_audio.size())) > 1.0e-6,
+            "bounded project Low/High EQ must change the wet reflection output");
+    require(std::all_of(low_boost_audio.begin(), low_boost_audio.end(),
+                        [](float sample) { return std::isfinite(sample); }) &&
+                std::all_of(high_cut_audio.begin(), high_cut_audio.end(),
+                            [](float sample) { return std::isfinite(sample); }),
+            "bounded project Low/High EQ must keep wet output finite");
+    require(low_boost.memory_bytes() == implicit_neutral.memory_bytes() &&
+                high_cut.memory_bytes() == implicit_neutral.memory_bytes(),
+            "project EQ settings must reuse the same fixed Hall storage");
+
+    base.mix = 0.0F;
+    auto dry_eq_parameters = base;
+    dry_eq_parameters.low_eq_db = 12.0F;
+    dry_eq_parameters.high_eq_db = -12.0F;
+    tabletfx::HallReverb dry_neutral(48000.0F, 1U, base);
+    tabletfx::HallReverb dry_equalized(48000.0F, 1U, dry_eq_parameters);
+    auto dry_reference = source;
+    auto dry_changed = source;
+    dry_neutral.process(dry_reference, 1U);
+    dry_equalized.process(dry_changed, 1U);
+    require(dry_reference == dry_changed,
+            "project High/Low EQ must leave the dry path bit-identical");
+}
+
+void test_project_wet_eq_is_frequency_selective() {
+    constexpr float sample_rate = 48000.0F;
+    constexpr std::size_t tone_frames = 8192U;
+    constexpr std::size_t total_frames = 32768U;
+    const auto render_tone = [](float frequency_hz,
+                                tabletfx::HallReverbParameters parameters) {
+        parameters.pre_delay_ms = 0.0F;
+        parameters.low_cut_hz = 20.0F;
+        parameters.damping_hz = 18000.0F;
+        parameters.mix = 1.0F;
+        tabletfx::HallReverb effect(sample_rate, 1U, parameters);
+        std::vector<float> audio(total_frames, 0.0F);
+        for (std::size_t frame = 0U; frame < tone_frames; ++frame) {
+            const float phase = 6.28318530718F * frequency_hz *
+                                static_cast<float>(frame) / sample_rate;
+            audio[frame] = 0.4F * std::sin(phase);
+        }
+        effect.process(audio, 1U);
+        return audio;
+    };
+    tabletfx::HallReverbParameters neutral;
+    auto low_boost = neutral;
+    low_boost.low_eq_db = 12.0F;
+    auto high_boost = neutral;
+    high_boost.high_eq_db = 12.0F;
+
+    const auto neutral_low = render_tone(120.0F, neutral);
+    const auto low_boost_low = render_tone(120.0F, low_boost);
+    const auto high_boost_low = render_tone(120.0F, high_boost);
+    const auto neutral_high = render_tone(6000.0F, neutral);
+    const auto low_boost_high = render_tone(6000.0F, low_boost);
+    const auto high_boost_high = render_tone(6000.0F, high_boost);
+    const auto rms_ratio = [](const std::vector<float>& changed,
+                              const std::vector<float>& reference) {
+        const double reference_energy = energy(reference, 1U, 0U,
+                                               reference.size());
+        return std::sqrt(energy(changed, 1U, 0U, changed.size()) /
+                         reference_energy);
+    };
+
+    require(rms_ratio(low_boost_low, neutral_low) >
+                rms_ratio(high_boost_low, neutral_low) * 1.5 &&
+                rms_ratio(high_boost_high, neutral_high) >
+                rms_ratio(low_boost_high, neutral_high) * 1.5,
+            "project Low/High shelves must respond more strongly in their respective bands");
+}
+
+void test_project_wet_eq_mid_tail_activation_reseeds_each_channel() {
+    tabletfx::HallReverbParameters parameters;
+    parameters.pre_delay_ms = 0.0F;
+    parameters.mix = 1.0F;
+    parameters.spillover = true;
+    tabletfx::HallReverb reference(48000.0F, 2U, parameters);
+    tabletfx::HallReverb effect(48000.0F, 2U, parameters);
+
+    constexpr std::size_t history_frames = 12000U;
+    std::vector<float> history(history_frames * 2U);
+    for (std::size_t frame = 0U; frame < history_frames; ++frame) {
+        const float sample = 0.3F * std::sin(0.037F * static_cast<float>(frame));
+        history[frame * 2U] = sample;
+        history[frame * 2U + 1U] = sample;
+    }
+    auto effect_history = history;
+    reference.process(history, 2U);
+    effect.process(effect_history, 2U);
+
+    parameters.low_eq_db = 9.0F;
+    parameters.high_eq_db = -5.0F;
+    effect.configure(parameters);
+    std::array<float, 2U> neutral_output{};
+    std::array<float, 2U> equalized_output{};
+    reference.process(neutral_output, 2U);
+    effect.process(equalized_output, 2U);
+    require(std::abs(neutral_output[0]) > 1.0e-7F &&
+                std::abs(neutral_output[1]) > 1.0e-7F,
+            "mid-tail stereo regression needs nonzero wet output in both channels");
+    const float left_response =
+        (equalized_output[0] - neutral_output[0]) / neutral_output[0];
+    const float right_response =
+        (equalized_output[1] - neutral_output[1]) / neutral_output[1];
+    require(std::abs(left_response - right_response) < 1.0e-5F,
+            "enabling wet EQ mid-tail must reseed each stereo channel independently");
 }
 
 void test_default_matches_pre_size_legacy_reference() {
@@ -222,6 +383,8 @@ void test_hall_size_smoothing_is_callback_partition_invariant() {
     contiguous.process(std::span<float>(whole.data(), 137U * 2U), 2U);
     partitioned.process(std::span<float>(split.data(), 137U * 2U), 2U);
     parameters.hall_size_percent = 150.0F;
+    parameters.low_eq_db = -8.0F;
+    parameters.high_eq_db = 6.0F;
     contiguous.configure(parameters);
     partitioned.configure(parameters);
     contiguous.process(std::span<float>(whole.data() + 137U * 2U,
@@ -599,6 +762,8 @@ void test_stereo_isolation_reset_and_channel_guard() {
     parameters.pre_delay_ms = 0.0F;
     parameters.mix = 1.0F;
     parameters.hall_size_percent = 150.0F;
+    parameters.low_eq_db = 6.0F;
+    parameters.high_eq_db = -4.0F;
     tabletfx::HallReverb reverb(48000.0F, 2, parameters);
     std::vector<float> stereo(8192 * 2, 0.0F);
     stereo[0] = 0.5F;
@@ -681,6 +846,8 @@ void test_process_does_not_allocate() {
     tabletfx::HallReverbParameters parameters;
     parameters.spillover = true;
     parameters.ducking_enabled = true;
+    parameters.low_eq_db = 6.0F;
+    parameters.high_eq_db = -3.0F;
     tabletfx::HallReverb reverb(48000.0F, 2, parameters);
     std::array<float, 1024> audio{};
     for (std::size_t frame = 0; frame < audio.size() / 2; ++frame) {
@@ -754,6 +921,9 @@ int main() {
         test_default_matches_pre_size_legacy_reference();
         test_hall_size_default_identity_and_bounded_reflection_timing();
         test_hall_size_smoothing_is_callback_partition_invariant();
+        test_project_wet_eq_is_neutral_and_only_changes_reflections();
+        test_project_wet_eq_is_frequency_selective();
+        test_project_wet_eq_mid_tail_activation_reseeds_each_channel();
         test_diffuse_default_and_range_change_only_wet_response();
         test_diffuse_smoothing_is_callback_partition_invariant();
         test_wet_ducking_reduces_reverb_and_recovers_after_phrases();
