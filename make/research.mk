@@ -63,6 +63,19 @@ verify-stadium-source-audit-checkpoint:
 test-stadium-source-audit-checkpoint:
 	$(PYTHON) scripts/test_stadium_source_audit_checkpoint.py
 
+.PHONY: plan-stadium-shuffling-looper-wasapi-checkpoint apply-stadium-shuffling-looper-wasapi-checkpoint verify-stadium-shuffling-looper-wasapi-checkpoint test-stadium-shuffling-looper-wasapi-checkpoint
+plan-stadium-shuffling-looper-wasapi-checkpoint:
+	$(PYTHON) scripts/record_stadium_shuffling_looper_wasapi_checkpoint.py plan
+
+apply-stadium-shuffling-looper-wasapi-checkpoint:
+	$(PYTHON) scripts/record_stadium_shuffling_looper_wasapi_checkpoint.py apply
+
+verify-stadium-shuffling-looper-wasapi-checkpoint:
+	$(PYTHON) scripts/record_stadium_shuffling_looper_wasapi_checkpoint.py verify
+
+test-stadium-shuffling-looper-wasapi-checkpoint:
+	$(PYTHON) scripts/record_stadium_shuffling_looper_wasapi_checkpoint.py test
+
 .PHONY: plan-prime-looper-speed-quantization apply-prime-looper-speed-quantization
 .PHONY: plan-prime-looper-speed-quantization-ledger apply-prime-looper-speed-quantization-ledger
 plan-prime-looper-speed-quantization:

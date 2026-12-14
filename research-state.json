@@ -4,63 +4,60 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "22875e8f80c272c42d1159ecb84a3ae70c54888c",
+  "previous_checkpoint_commit": "5bb772629424ded3d3fe634a7091f895dfeedf49",
   "latest_audit": {
-    "name": "HeadRush Prime Drum Machine hold-to-mute — project-authored control",
+    "name": "Line 6 Helix Stadium Shuffling Looper — Windows WASAPI live-host route",
     "date": "2026-12-15",
-    "device": "HeadRush Prime; accessible User Guide v5.0.0 and current support article checked 2026-12-15; installed firmware unknown.",
-    "feature": "Project-authored momentary generated-voice mute on existing Drum Machine picker ID 127 / display 128 in Loop & performance; no picker row or active-model-count change.",
+    "device": "Line 6 Helix Stadium XL; the live Looper manual selector offers v1.4 Rev D, v1.3 Rev B, and v1.2. The manual cover/footer and hardware release notes use additional revision labels; installed device firmware is unknown.",
+    "feature": "Expose the existing project-authored Shuffling Looper at Loop & performance ID 65 through the Windows WASAPI live host; no picker row or active-model membership change.",
     "category": "Loop & performance",
-    "picker_index": 127,
-    "display_number": 128,
-    "documented_controls": "Prime User Guide v5.0.0 §4.11.2 (printed p. 45) says to hold MUTE to temporarily mute Drum Machine output; Stop is separate. The current HeadRush support article maps MIDI CC #46 to Drum Machine - Mute. The official Downloads page lists a v5.2 guide, but its relevant body was not text-verifiable here; v5.2 release notes do not establish the exact mute release edge or interactions with Count-In, Fill, or Next Pattern. Installed Prime firmware is unknown.",
-    "project_controls": "A project-authored hold control suppresses generated drum voices while preserving guitar input and pattern progression. Browser pointer/key, pointer cancellation/lost capture, focus-loss, and assistive-click release paths are tested. Windows WASAPI live host uses hold M; Space continues to trigger Accent. The effect is disabled by default; no new picker row, effect buffer, or generator algorithm is added. No HeadRush settings, DSP, or sound parity is claimed.",
-    "implementation_commit": "22875e8f80c272c42d1159ecb84a3ae70c54888c",
-    "status": "Implementation/docs commit 22875e8f80c272c42d1159ecb84a3ae70c54888c is published and verified on upstream main. Automated checks pass; physical listening, device playback, and exact v5.2 behavior remain open.",
+    "picker_index": 65,
+    "display_number": 66,
+    "documented_controls": "The current Stadium Looper manual names Slices, SeqLength, Shuffle, Pitch, Reverse, Repeat, Smoothing, Seq Drift, Playback, Low Cut, High Cut, and Interval 1/2. It documents the Shuffling Looper's 60-second mono / 30-second stereo full-speed capacity, one Looper block per preset, volatile loop data, and no half-speed Shuffling mode. Many model-specific bounds/defaults remain unpublished; manual revision labels do not establish installed firmware.",
+    "project_controls": "The disabled-by-default Windows route uses explicit project commands: R Record, E Finish recording + Play, P Play, Z Randomize, S Stop, C Clear. They do not reproduce Stadium's single-switch gestures. Existing project parameters are bounded at startup. The four-second stereo loop is preallocated before audio callbacks; a single lock-free command slot rejects overlapping requests. At 48 kHz stereo state is 1,537,488 B; algorithmic latency is zero frames; callbacks allocate nothing.",
+    "implementation_commit": "5bb772629424ded3d3fe634a7091f895dfeedf49",
+    "status": "Implementation/docs commit 5bb772629424ded3d3fe634a7091f895dfeedf49 is verified on origin/main at zero ahead/behind. Focused portable WASAPI tests, the 9-test Windows-host group, MinGW build, documentation validation, and research verification pass. Physical endpoint playback and listening remain manual.",
     "verification": {
-      "native": "make -s test-prime-drum-machine passes the focused CTest. Held mute preserves nonzero stereo guitar input exactly, then generated drum energy returns after release; non-finite input recovery remains covered.",
-      "browser_wasm": "make -s web-test-prime-drum-machine passes HeadlessChrome 151 at 48 kHz with local prerecorded stereo Guitar-TECHS DI. Muted-vs-dry RMS is 0; resumed-vs-dry RMS is 0.0242131491 after a 0.213333 s hold. Browser regressions verify pointer cancellation, Space key release, focus-loss release, assistive-click release, categorized picker ID 127, disabled default, memory, and zero fixed latency.",
-      "windows": "make -s test-windows-prime-drum-machine passes the WASAPI processor regression: 1,050 muted callbacks preserve stereo guitar input, drum pattern resumes after unmute, and callback allocations remain zero. The Windows live host exposes hold M; Space remains Accent.",
-      "mingw": "make -s windows-cross-build passes and compiles the Windows live host and WASAPI test with the mute route. Physical Windows endpoint playback remains manual.",
-      "resources": "Ryzen 9 5950X Release, 48 kHz stereo/128 frames, 2.666667 ms callback budget, 10,000 calls/profile: Drum Machine native state 49,576 B; browser active state 49,560 B and disabled state 0 B; zero processing allocations and zero deadline misses in every profile. Default whole-generator p50/p95/p99/p99.9/max is 0.195/0.198/0.260/0.479/1.928% of budget. This is not a matched muted/unmuted test and does not isolate the mute branch or Windows atomic overhead; no incremental CPU percentage is claimed.",
-      "full_suite": "make -s test passes 199/199 CTests, 13 fixture-safety tests, 6 effect-descriptor checks, docs validation, and browser startup. make -s test-docs verifies 326 source requirements / 353 tracked rows; make -s research-verify, jq empty research-state.json, and git diff --check pass.",
-      "picker": "make -s inspect-effect-picker reports 162 categorized rows; existing Drum Machine ID 127 remains in Loop & performance and inventory is unchanged."
+      "focused_wasapi": "make -s test-windows-shuffling-looper passes 1/1 using one second of the existing local prerecorded Guitar-TECHS DI. Coverage includes defaults, all startup parameters, invalid bounds/NaN/wrong route, rejection above 96 kHz, lock-free command behavior, record, sliced playback, randomize, stop, replay, clear, stable 1,537,488 B state, and zero callback allocations.",
+      "host_group": "make -s test-windows-host passes 9/9 CTests.",
+      "mingw": "make -s windows-cross-build compiles the Windows host and test executable.",
+      "resources": "AMD Ryzen 9 5950X Linux Release, 48 kHz stereo/128 frames (2.667 ms), three runs of 2,000 callbacks against the peak-limiter baseline. Active p95 was 0.0776%, 0.1823%, and 0.0814% of budget; median active p95 0.0814%, median incremental p95 0.0551%; zero callback allocations. The 0.1823% run is retained as a load-sensitive outlier. These processor-call measurements do not establish Windows endpoint scheduling or device performance.",
+      "documentation": "make -s test-docs verifies 326 source requirements and 353 tracked rows; make -s research-verify, jq empty research-state.json, and git diff --check pass. The requested brand-sort-test target is absent from this checkout's Makefiles."
     },
     "remaining": [
-      "Human listening and comparison with a physical Prime.",
-      "Physical Windows endpoint playback and sustained Android/Linux/Windows device timing.",
-      "Exact Prime v5.2 mute release timing and Count-In/Fill/Next Pattern interactions; installed firmware is unknown.",
-      "The mute-specific incremental CPU cost is not isolated by the whole-generator benchmark."
+      "Physical Windows WASAPI endpoint playback and human listening.",
+      "Physical Stadium comparison, installed firmware confirmation, and sustained device timing.",
+      "Exact Stadium model-specific Shuffling numeric defaults/bounds and hardware control parity remain unknown."
     ],
     "official_sources": [
       {
-        "title": "HeadRush Prime User Guide v5.0.0, §4.11.2",
-        "url": "https://cdn.inmusicbrands.com/Software/SGEE/5/HeadRush%20Prime%20-%20User%20Guide%20-%20v5.0.0.pdf",
-        "revision": "Printed p. 45; checked 2026-12-15. Hold MUTE to temporarily mute Drum Machine output; Stop is separate."
+        "title": "Helix Stadium live Looper manual",
+        "url": "https://manuals.line6.com/en/helix-stadium/live/looper-block",
+        "revision": "Selector offers v1.4 Rev D / v1.3 Rev B / v1.2; checked 2026-12-13. The manual documents capacities, block constraints, named controls, and volatile loop data; many Shuffling model bounds/defaults are absent."
       },
       {
-        "title": "HeadRush Drum Machine setup and troubleshooting",
-        "url": "https://support.headrushfx.com/en/support/solutions/articles/69000875010-headrush-fx-drum-machine-setup-and-troubleshooting",
-        "revision": "Current official support article checked 2026-12-15; maps MIDI CC #46 to Drum Machine - Mute."
+        "title": "Helix Stadium effects manual",
+        "url": "https://manuals.line6.com/en/helix-stadium/live/effect-blocks",
+        "revision": "Selector checked 2026-12-13. Common control roles do not establish Shuffling model-specific numeric settings."
       },
       {
-        "title": "HeadRush Downloads",
-        "url": "https://www.headrushfx.com/downloads.html",
-        "revision": "Checked 2026-12-15; lists v5.2 guide/firmware materials. The relevant v5.2 guide body was not text-verifiable in this audit."
+        "title": "Helix Stadium model catalogue",
+        "url": "https://line6.com/helix-stadium-models/",
+        "revision": "Checked 2026-12-13; Looper models are listed as hardware-only."
       }
     ],
     "source_urls": [
-      "https://cdn.inmusicbrands.com/Software/SGEE/5/HeadRush%20Prime%20-%20User%20Guide%20-%20v5.0.0.pdf",
-      "https://support.headrushfx.com/en/support/solutions/articles/69000875010-headrush-fx-drum-machine-setup-and-troubleshooting",
-      "https://www.headrushfx.com/downloads.html"
+      "https://manuals.line6.com/en/helix-stadium/live/looper-block",
+      "https://manuals.line6.com/en/helix-stadium/live/effect-blocks",
+      "https://line6.com/helix-stadium-models/"
     ],
-    "qualification": "Project-authored momentary control on the existing Drum Machine ID 127; guitar input and pattern progression continue under mute. No picker or active-model-count change. Prime v5.2 mute timing/interactions, installed firmware, physical output behavior, hardware DSP, settings, and sound parity are not established."
+    "qualification": "This is project-authored host/control coverage on the existing ID 65, not Line 6 parameter, gesture, DSP, timing, or sound parity. Automated tests use the portable processor on Linux and MinGW compiles the Windows route; neither proves physical WASAPI endpoint playback."
   },
   "continuation_cursor": {
     "task": "Flagship effects implementation and capability audit",
-    "next_device": "Fender Tone Master Pro",
-    "next_feature": "Continue with the documented Fender gaps, prioritizing independent left/right timing and tap divisions for the existing Memory Delay; preserve linked timing as its default and do not copy Studio Delay bounds. Then continue source-backed Line 6 Stadium, Fractal, Melofty, and XRecer gaps one tested feature checkpoint at a time.",
-    "qualification": "Prime Drum Machine Mute implementation/docs 22875e8f80c272c42d1159ecb84a3ae70c54888c are published on upstream main. The v5.0 guide and current support article support hold-to-mute; exact release/interactions and v5.2 guide-body behavior remain unverified. Preserve the independent 19-item research queue and every other cursor."
+    "next_device": "Line 6 Helix Stadium XL",
+    "next_feature": "Continue the source-backed flagship-effects audit one independent feature at a time. The exact Stadium 3 OSC Synth parameter view remains blocked; do not infer its controls from the model name, 3 Note Generator, or 4 OSC Generator. Select the next effect whose exact-model source supports useful implementation, and preserve the separate XR1, Fractal, expression-volume, footswitch-display, capability, and general-research queues.",
+    "qualification": "The Windows Shuffling Looper route is published as project-authored ID 65 coverage. The Stadium manual's selector/revision labels and installed device firmware remain separate. The exact 3 OSC Synth parameter table is still absent; do not infer its controls or note behavior. Continue with another exact-source-supported feature and preserve the independent 19-item research queue and capability/expression/display cursors."
   },
   "completed_checkpoints": [
     {
@@ -9529,71 +9526,71 @@
         "https://www.headrushfx.com/downloads.html"
       ],
       "qualification": "Project-authored momentary control on the existing Drum Machine ID 127; guitar input and pattern progression continue under mute. No picker or active-model-count change. Prime v5.2 mute timing/interactions, installed firmware, physical output behavior, hardware DSP, settings, and sound parity are not established."
+    },
+    {
+      "name": "Line 6 Helix Stadium Shuffling Looper — Windows WASAPI live-host route",
+      "date": "2026-12-15",
+      "device": "Line 6 Helix Stadium XL; the live Looper manual selector offers v1.4 Rev D, v1.3 Rev B, and v1.2. The manual cover/footer and hardware release notes use additional revision labels; installed device firmware is unknown.",
+      "feature": "Expose the existing project-authored Shuffling Looper at Loop & performance ID 65 through the Windows WASAPI live host; no picker row or active-model membership change.",
+      "category": "Loop & performance",
+      "picker_index": 65,
+      "display_number": 66,
+      "documented_controls": "The current Stadium Looper manual names Slices, SeqLength, Shuffle, Pitch, Reverse, Repeat, Smoothing, Seq Drift, Playback, Low Cut, High Cut, and Interval 1/2. It documents the Shuffling Looper's 60-second mono / 30-second stereo full-speed capacity, one Looper block per preset, volatile loop data, and no half-speed Shuffling mode. Many model-specific bounds/defaults remain unpublished; manual revision labels do not establish installed firmware.",
+      "project_controls": "The disabled-by-default Windows route uses explicit project commands: R Record, E Finish recording + Play, P Play, Z Randomize, S Stop, C Clear. They do not reproduce Stadium's single-switch gestures. Existing project parameters are bounded at startup. The four-second stereo loop is preallocated before audio callbacks; a single lock-free command slot rejects overlapping requests. At 48 kHz stereo state is 1,537,488 B; algorithmic latency is zero frames; callbacks allocate nothing.",
+      "implementation_commit": "5bb772629424ded3d3fe634a7091f895dfeedf49",
+      "status": "Implementation/docs commit 5bb772629424ded3d3fe634a7091f895dfeedf49 is verified on origin/main at zero ahead/behind. Focused portable WASAPI tests, the 9-test Windows-host group, MinGW build, documentation validation, and research verification pass. Physical endpoint playback and listening remain manual.",
+      "verification": {
+        "focused_wasapi": "make -s test-windows-shuffling-looper passes 1/1 using one second of the existing local prerecorded Guitar-TECHS DI. Coverage includes defaults, all startup parameters, invalid bounds/NaN/wrong route, rejection above 96 kHz, lock-free command behavior, record, sliced playback, randomize, stop, replay, clear, stable 1,537,488 B state, and zero callback allocations.",
+        "host_group": "make -s test-windows-host passes 9/9 CTests.",
+        "mingw": "make -s windows-cross-build compiles the Windows host and test executable.",
+        "resources": "AMD Ryzen 9 5950X Linux Release, 48 kHz stereo/128 frames (2.667 ms), three runs of 2,000 callbacks against the peak-limiter baseline. Active p95 was 0.0776%, 0.1823%, and 0.0814% of budget; median active p95 0.0814%, median incremental p95 0.0551%; zero callback allocations. The 0.1823% run is retained as a load-sensitive outlier. These processor-call measurements do not establish Windows endpoint scheduling or device performance.",
+        "documentation": "make -s test-docs verifies 326 source requirements and 353 tracked rows; make -s research-verify, jq empty research-state.json, and git diff --check pass. The requested brand-sort-test target is absent from this checkout's Makefiles."
+      },
+      "remaining": [
+        "Physical Windows WASAPI endpoint playback and human listening.",
+        "Physical Stadium comparison, installed firmware confirmation, and sustained device timing.",
+        "Exact Stadium model-specific Shuffling numeric defaults/bounds and hardware control parity remain unknown."
+      ],
+      "official_sources": [
+        {
+          "title": "Helix Stadium live Looper manual",
+          "url": "https://manuals.line6.com/en/helix-stadium/live/looper-block",
+          "revision": "Selector offers v1.4 Rev D / v1.3 Rev B / v1.2; checked 2026-12-13. The manual documents capacities, block constraints, named controls, and volatile loop data; many Shuffling model bounds/defaults are absent."
+        },
+        {
+          "title": "Helix Stadium effects manual",
+          "url": "https://manuals.line6.com/en/helix-stadium/live/effect-blocks",
+          "revision": "Selector checked 2026-12-13. Common control roles do not establish Shuffling model-specific numeric settings."
+        },
+        {
+          "title": "Helix Stadium model catalogue",
+          "url": "https://line6.com/helix-stadium-models/",
+          "revision": "Checked 2026-12-13; Looper models are listed as hardware-only."
+        }
+      ],
+      "source_urls": [
+        "https://manuals.line6.com/en/helix-stadium/live/looper-block",
+        "https://manuals.line6.com/en/helix-stadium/live/effect-blocks",
+        "https://line6.com/helix-stadium-models/"
+      ],
+      "qualification": "This is project-authored host/control coverage on the existing ID 65, not Line 6 parameter, gesture, DSP, timing, or sound parity. Automated tests use the portable processor on Linux and MinGW compiles the Windows route; neither proves physical WASAPI endpoint playback."
     }
   ],
   "previous_checkpoint": {
-    "name": "Fractal FM9-family Filter LFO waveform families — Stereo Filter ID 96",
-    "date": "2026-12-15",
-    "device": "Fractal FM9 family; the November 2026 Blocks Guide names FM9, but the current Downloads page describes the linked guide as Axe-Fx III/FM3 material and lists firmware v12.0 for FM9 Original/Turbo without separately naming Mark II Turbo. Exact Mark II Turbo applicability and installed firmware remain unknown.",
-    "feature": "Project-authored Log, Exponential, Trapezoid, and Astable Filter LFO shapes at existing Stereo Filter picker ID 96; no picker or active-model-count change.",
-    "category": "Filters & wah",
-    "picker_index": 96,
-    "display_number": 97,
-    "documented_controls": "The November 2026 Blocks Guide, printed p. 45 / PDF p. 46, describes Filter LFO Type, Rate, Duty, Tempo, Quantize, Frequency, and Mod Freq and says the LFO applies to standard Filter types, All-Pass, and Ladder Filter. Its shared waveform chart, printed p. 111 / PDF p. 112, lists Log, Exponential, Trapezoid, and Astable. Astable has its own Beta instead of Duty; the guide gives qualitative shape descriptions but no numeric Beta bounds/default or equations.",
-    "project_controls": "The existing Stereo Filter ID 96 exposes project-authored Log, descending Exponential, Trapezoid, and Astable shapes. Astable Beta is 0–1, default 0; the project LFO remains Off by default and Sine remains the default shape. Beta 0 is triangle-like; Beta 1 uses quarter-cycle holds around a smooth rise. No picker row is added. Project curves, bounds, and defaults are not reverse-engineered Fractal behavior.",
-    "implementation_commits": [
-      "f3271f42f9909a02571353f480770514bd032daa",
-      "5a51411d8f43542eac0565104c4f1785adf3cc2e",
-      "039d2f72ed6dd5557582c734791c0ab21d87c9e5",
-      "f14fb5c847015b4f862135b369426cb5cd5cdce1"
-    ],
-    "implementation_commit": "f14fb5c847015b4f862135b369426cb5cd5cdce1",
-    "verification": {
-      "native": "make -s test-stereo-filter passes 1/1 focused CTest with finite/bounded deterministic shape checks, Astable Beta endpoint behavior, stable memory, and zero process allocations; the public-header rebuild compiled 305 native targets.",
-      "browser_wasm": "make -s web-test-stereo-filter passes HeadlessChrome 151 local Guitar-TECHS stereo DI Play/capture at 48 kHz / 48,000 frames with the 39-value WASM path. Log, Exponential, Trapezoid, Astable Beta 0, and Beta 0-vs-1 capture RMS differences from their comparisons are 2.4093, 3.2228, 3.5109, 2.6320, and 3.2787.",
-      "windows": "make -s test-windows-stereo-filter-random-lfo passes 1/1 CTest. Log/Exponential/Trapezoid/Astable shared-core RMS error is zero; stable state is 39,272 B with zero callback allocations. Physical Windows playback remains manual.",
-      "mingw": "make -s windows-cross-build completes all 125 MinGW targets, including the live host and focused test; this is compile coverage, not physical Windows playback.",
-      "resources": "One preliminary AMD Ryzen 9 5950X Release run at 48 kHz stereo/128 frames (2.6667 ms budget), 3,000 warm-ups, and 20,000 measured callbacks/profile. Whole-effect callback-time budget shares: p50 0.1763–0.1815%, p95 0.2711–0.4208%, p99 0.3128–0.4755%, p99.9 0.5306–1.1884%, max 2.2670–6.4104%. Profiles: Sine 0.1785/0.4208/0.4755/1.1884/5.0495%; Log 0.1815/0.2850/0.3199/0.5790/4.5571%; Exponential 0.1763/0.2903/0.3184/0.5625/5.1305%; Trapezoid 0.1767/0.2955/0.3221/0.6038/6.4104%; Astable Beta 0 0.1770/0.2711/0.3128/0.5306/2.2670%; Beta 1 0.1785/0.3131/0.3252/0.5989/5.7212% (p50/p95/p99/p99.9/max). Host load was 22.01/18.03/14.32; six timed loops total 0.6570 s, excluding warm-up/sorting/build/startup. All profiles had 0/20,000 callback-budget misses, zero allocations, and 39,272 B fixed state (+8 B versus the prior 39,264 B state). High load and overlapping tails do not establish incremental cost; these are desktop whole-effect shares, not Fractal DSP-meter values or target-device guarantees.",
-      "documentation": "make -s test-docs passes 326 source requirements / 353 tracked rows. Source-qualified brand, flagship comparison, Effects Matrix, latency report, and checklist updates are in f14fb5c8; git diff --check passes."
-    },
-    "remaining": [
-      "Repeat the six-profile benchmark during a controlled low-load window; the available run was under high host load and does not establish incremental shape cost.",
-      "Human listening and physical FM9 comparison remain manual.",
-      "Exact FM9 Mark II Turbo applicability and installed firmware remain unknown.",
-      "Physical Windows playback and sustained Android/Linux/Windows target-device timing remain manual."
-    ],
-    "official_sources": [
-      {
-        "title": "Fractal Audio Systems Blocks Guide, Filter LFO",
-        "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=46",
-        "revision": "November 2026; printed p. 45 / PDF p. 46; checked 2026-12-15."
-      },
-      {
-        "title": "Fractal Audio Systems Blocks Guide, shared LFO waveform chart",
-        "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=112",
-        "revision": "November 2026; printed p. 111 / PDF p. 112; checked 2026-12-15."
-      },
-      {
-        "title": "FM9 Downloads and firmware compatibility",
-        "url": "https://www.fractalaudio.com/fm9-downloads/",
-        "revision": "Checked 2026-12-15; linked guide described as Axe-Fx III/FM3; v12.0 lists FM9 Original/Turbo without separately naming Mark II Turbo; installed firmware unknown."
-      }
-    ],
-    "source_urls": [
-      "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=46",
-      "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=112",
-      "https://www.fractalaudio.com/fm9-downloads/"
-    ],
-    "qualification": "Project-authored curves at existing Stereo Filter ID 96, not a new model or Fractal setting/equation/DSP/sound match. Preserve the source, high-load benchmark, and exact-model/firmware limits.",
-    "status": "Native, browser/WASM, focused Windows, 125-target MinGW, benchmark, and documentation work is published through f14fb5c847015b4f862135b369426cb5cd5cdce1 on upstream main. Research-state validation is recorded in this checkpoint; low-load benchmark repetition and physical/model/firmware checks remain open."
-  },
-  "current_checkpoint": {
     "name": "HeadRush Prime Drum Machine hold-to-mute — project-authored control",
     "date": "2026-12-15",
     "category": "Loop & performance",
     "picker_index": 127,
     "display_number": 128,
     "status": "Implementation/docs commit 22875e8f80c272c42d1159ecb84a3ae70c54888c is published and verified on upstream main. Automated checks pass; physical listening, device playback, and exact v5.2 behavior remain open."
+  },
+  "current_checkpoint": {
+    "name": "Line 6 Helix Stadium Shuffling Looper — Windows WASAPI live-host route",
+    "date": "2026-12-15",
+    "category": "Loop & performance",
+    "picker_index": 65,
+    "display_number": 66,
+    "status": "Implementation/docs commit 5bb772629424ded3d3fe634a7091f895dfeedf49 is verified on origin/main at zero ahead/behind. Focused portable WASAPI tests, the 9-test Windows-host group, MinGW build, documentation validation, and research verification pass. Physical endpoint playback and listening remain manual."
   },
   "next_research": [
     {
@@ -15257,6 +15254,54 @@
         "https://www.headrushfx.com/downloads.html"
       ],
       "qualification": "Project-authored momentary control on the existing Drum Machine ID 127; guitar input and pattern progression continue under mute. No picker or active-model-count change. Prime v5.2 mute timing/interactions, installed firmware, physical output behavior, hardware DSP, settings, and sound parity are not established."
+    },
+    {
+      "name": "Line 6 Helix Stadium Shuffling Looper — Windows WASAPI live-host route",
+      "date": "2026-12-15",
+      "device": "Line 6 Helix Stadium XL; the live Looper manual selector offers v1.4 Rev D, v1.3 Rev B, and v1.2. The manual cover/footer and hardware release notes use additional revision labels; installed device firmware is unknown.",
+      "feature": "Expose the existing project-authored Shuffling Looper at Loop & performance ID 65 through the Windows WASAPI live host; no picker row or active-model membership change.",
+      "category": "Loop & performance",
+      "picker_index": 65,
+      "display_number": 66,
+      "documented_controls": "The current Stadium Looper manual names Slices, SeqLength, Shuffle, Pitch, Reverse, Repeat, Smoothing, Seq Drift, Playback, Low Cut, High Cut, and Interval 1/2. It documents the Shuffling Looper's 60-second mono / 30-second stereo full-speed capacity, one Looper block per preset, volatile loop data, and no half-speed Shuffling mode. Many model-specific bounds/defaults remain unpublished; manual revision labels do not establish installed firmware.",
+      "project_controls": "The disabled-by-default Windows route uses explicit project commands: R Record, E Finish recording + Play, P Play, Z Randomize, S Stop, C Clear. They do not reproduce Stadium's single-switch gestures. Existing project parameters are bounded at startup. The four-second stereo loop is preallocated before audio callbacks; a single lock-free command slot rejects overlapping requests. At 48 kHz stereo state is 1,537,488 B; algorithmic latency is zero frames; callbacks allocate nothing.",
+      "implementation_commit": "5bb772629424ded3d3fe634a7091f895dfeedf49",
+      "status": "Implementation/docs commit 5bb772629424ded3d3fe634a7091f895dfeedf49 is verified on origin/main at zero ahead/behind. Focused portable WASAPI tests, the 9-test Windows-host group, MinGW build, documentation validation, and research verification pass. Physical endpoint playback and listening remain manual.",
+      "verification": {
+        "focused_wasapi": "make -s test-windows-shuffling-looper passes 1/1 using one second of the existing local prerecorded Guitar-TECHS DI. Coverage includes defaults, all startup parameters, invalid bounds/NaN/wrong route, rejection above 96 kHz, lock-free command behavior, record, sliced playback, randomize, stop, replay, clear, stable 1,537,488 B state, and zero callback allocations.",
+        "host_group": "make -s test-windows-host passes 9/9 CTests.",
+        "mingw": "make -s windows-cross-build compiles the Windows host and test executable.",
+        "resources": "AMD Ryzen 9 5950X Linux Release, 48 kHz stereo/128 frames (2.667 ms), three runs of 2,000 callbacks against the peak-limiter baseline. Active p95 was 0.0776%, 0.1823%, and 0.0814% of budget; median active p95 0.0814%, median incremental p95 0.0551%; zero callback allocations. The 0.1823% run is retained as a load-sensitive outlier. These processor-call measurements do not establish Windows endpoint scheduling or device performance.",
+        "documentation": "make -s test-docs verifies 326 source requirements and 353 tracked rows; make -s research-verify, jq empty research-state.json, and git diff --check pass. The requested brand-sort-test target is absent from this checkout's Makefiles."
+      },
+      "remaining": [
+        "Physical Windows WASAPI endpoint playback and human listening.",
+        "Physical Stadium comparison, installed firmware confirmation, and sustained device timing.",
+        "Exact Stadium model-specific Shuffling numeric defaults/bounds and hardware control parity remain unknown."
+      ],
+      "official_sources": [
+        {
+          "title": "Helix Stadium live Looper manual",
+          "url": "https://manuals.line6.com/en/helix-stadium/live/looper-block",
+          "revision": "Selector offers v1.4 Rev D / v1.3 Rev B / v1.2; checked 2026-12-13. The manual documents capacities, block constraints, named controls, and volatile loop data; many Shuffling model bounds/defaults are absent."
+        },
+        {
+          "title": "Helix Stadium effects manual",
+          "url": "https://manuals.line6.com/en/helix-stadium/live/effect-blocks",
+          "revision": "Selector checked 2026-12-13. Common control roles do not establish Shuffling model-specific numeric settings."
+        },
+        {
+          "title": "Helix Stadium model catalogue",
+          "url": "https://line6.com/helix-stadium-models/",
+          "revision": "Checked 2026-12-13; Looper models are listed as hardware-only."
+        }
+      ],
+      "source_urls": [
+        "https://manuals.line6.com/en/helix-stadium/live/looper-block",
+        "https://manuals.line6.com/en/helix-stadium/live/effect-blocks",
+        "https://line6.com/helix-stadium-models/"
+      ],
+      "qualification": "This is project-authored host/control coverage on the existing ID 65, not Line 6 parameter, gesture, DSP, timing, or sound parity. Automated tests use the portable processor on Linux and MinGW compiles the Windows route; neither proves physical WASAPI endpoint playback."
     }
   ],
   "constraints": [
