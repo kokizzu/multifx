@@ -27,6 +27,7 @@ enum class FlangerLfoWaveform : std::uint8_t {
     Triangle,
     SawUp,
     SawDown,
+    Random,
 };
 
 enum class FlangerAutoDepth : std::uint8_t {
@@ -78,9 +79,11 @@ struct FlangerParameters {
     // default, or filter law. This project uses a one-pole smoother over
     // 1..50 Hz; 50 Hz is the unfiltered, backward-compatible default.
     float lfo_high_cut_hz = 50.0F;
-    // Project-authored fixed-50%-duty Square, linear Triangle, and linear Saw
-    // options. Sine remains the default. Square ignores phase-bin Quantize;
-    // Triangle and saws use the existing phase-bin cache and High Cut smoother.
+    // Project-authored fixed-50%-duty Square, linear Triangle, linear Saw, and
+    // deterministic sample-and-hold Random options. Sine remains the default.
+    // Square and Random ignore phase-bin Quantize; Triangle and saws use the
+    // existing phase-bin cache and High Cut smoother. Random uses one shared
+    // bipolar value per LFO cycle and ignores stereo phase.
     FlangerLfoWaveform lfo_waveform = FlangerLfoWaveform::Sine;
 };
 
@@ -141,6 +144,7 @@ private:
     void retarget(bool immediate) noexcept;
     void advance_modulator() noexcept;
     void reset_lfo_quantize_state() noexcept;
+    void reset_lfo_random_state() noexcept;
     void reset_lfo_high_cut_state() noexcept;
 
     float sample_rate_ = 48000.0F;
@@ -167,6 +171,8 @@ private:
     std::array<std::int8_t, 2U> lfo_quantize_bins_{{-1, -1}};
     std::array<float, 2U> lfo_quantize_values_{};
     std::array<float, 2U> lfo_high_cut_state_{};
+    std::uint32_t lfo_random_state_ = 0x6D2B79F5U;
+    float lfo_random_value_ = 0.0F;
     float target_base_delay_ms_ = 2.0F;
     float target_depth_ms_ = 1.0F;
     float target_feedback_ = 0.35F;

@@ -2948,9 +2948,12 @@ Options parse_options(int argc, char** argv, int first) {
             } else if (value == "saw-down") {
                 options.flanger.lfo_waveform =
                     tabletfx::FlangerLfoWaveform::SawDown;
+            } else if (value == "random") {
+                options.flanger.lfo_waveform =
+                    tabletfx::FlangerLfoWaveform::Random;
             } else {
                 throw std::invalid_argument(
-                    "Flanger LFO waveform must be sine, square, triangle, saw-up, or saw-down");
+                    "Flanger LFO waveform must be sine, square, triangle, saw-up, saw-down, or random");
             }
             options.flanger_enabled = true;
             continue;
@@ -2965,6 +2968,20 @@ Options parse_options(int argc, char** argv, int first) {
                 throw std::invalid_argument(
                     "Flanger LFO High Cut must be within 1..50 Hz");
             }
+            options.flanger_enabled = true;
+            continue;
+        }
+        if (key == "--flanger-lfo-quantize-steps") {
+            if (i + 1 >= argc) {
+                throw std::invalid_argument("Missing value for --flanger-lfo-quantize-steps");
+            }
+            const std::uint32_t steps = parse_unsigned_integer(key, argv[++i]);
+            if (steps != 0U && (steps < 2U || steps > 16U)) {
+                throw std::invalid_argument(
+                    "Flanger LFO Quantize requires 0 or 2..16 steps");
+            }
+            options.flanger.lfo_quantize_steps =
+                static_cast<std::uint8_t>(steps);
             options.flanger_enabled = true;
             continue;
         }
@@ -7024,8 +7041,9 @@ void print_usage() {
                   " [--flanger-delay-ms ms]"
                   " [--flanger-depth-ms ms] [--flanger-feedback 0..0.9]"
                   " [--flanger-feedback-polarity positive|negative] [--flanger-mix 0..1]"
-                  " [--flanger-lfo-waveform sine|square|triangle|saw-up|saw-down]"
+                  " [--flanger-lfo-waveform sine|square|triangle|saw-up|saw-down|random]"
                   " [--flanger-lfo-high-cut-hz 1..50]"
+                  " [--flanger-lfo-quantize-steps 0|2..16]"
                   " [--manual-thru-zero-flanger]"
                   " [--manual-thru-zero-flanger-minimum-time-ms 0.340..19.990]"
                   " [--manual-thru-zero-flanger-maximum-time-ms 0.350..20]"

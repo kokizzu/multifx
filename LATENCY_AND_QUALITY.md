@@ -5699,6 +5699,26 @@ The host was heavily contended during these runs (1/5/15-minute load averages ra
 
 Sources: [November 2026 Blocks Guide, printed Flanger pp. 49–50 and shared waveform reference p. 111](https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf) · [FM9 Downloads and firmware](https://www.fractalaudio.com/fm9-downloads/).
 
+## Fractal FM9-family generic Flanger Random LFO — 2026-12-14
+
+The November 2026 Blocks Guide lists Random in its shared waveform reference (printed p. 111), and the Flanger section says LFO Type selects the waveform (p. 49). It warns that abrupt Random, Square, or saw changes can click/pop without damping and describes LFO High Cut as rounding sharp transitions; 50 Hz is basically unfiltered (p. 50). It publishes no Random distribution, update/reseed rule, numeric DSP, or latency. The current FM9 Downloads page describes the linked guide as Axe-Fx III/FM3 material and lists v12.0 for Original/Turbo without a separate Mark II Turbo entry; exact applicability and installed firmware remain unknown.
+
+The project-authored Random option uses one fixed-seed xorshift32-generated bipolar value per full LFO cycle, shared by both channels; stereo phase is ignored and reset repeats the sequence. Existing High Cut smooths transitions; Quantize is bypassed. Sine stays default. The 8-byte state raises memory from 4,896/4,864 B to 4,904 B native / 4,872 B focused WASM. It adds no audio buffer, fixed latency, or processing allocation. The generator and behavior do not claim Fractal settings, DSP, or sound parity.
+
+HeadlessChrome 151 Play/capture on local prerecorded Guitar-TECHS stereo DI (48 kHz, 48,000 frames) reports RMS 0.00750764 (Sine vs. Random), 0.00210306 (Random at 50 vs. 2 Hz High Cut), and exactly 0 for both ignored Quantize and ignored stereo-phase comparisons. Five captures pass. The native, offline, portable Windows processor, and 107-target MinGW checks pass.
+
+Three Ryzen 9 5950X Release runs used 48 kHz stereo, 128-frame callbacks (2.666667 ms deadline), 3,000 warm-up calls, and 20,000 measured calls/profile/run. The percentages below cover the complete Flanger, not isolated Random cost:
+
+| Random profile | Median p95 | Observed p95 range | State | Added fixed latency | Allocations / deadline misses per run |
+|---|---:|---:|---:|---:|---:|
+| 50 Hz High Cut (unfiltered) | 0.067% | 0.054–0.076% | 4,904 B native; 4,872 B focused WASM | 0 frames | 0 / 0 |
+| 2 Hz High Cut | 0.081% | 0.056–0.113% | 4,904 B native; 4,872 B focused WASM | 0 frames | 0 / 0 |
+| 8-step Quantize requested (ignored), 2 Hz High Cut | 0.060% | 0.056–0.110% | 4,904 B native; 4,872 B focused WASM | 0 frames | 0 / 0 |
+
+The overlapping, variable p95 ranges do not establish an incremental waveform CPU cost. These are isolated desktop processor-call measurements, not a Fractal DSP-meter reading or device guarantee. Physical Windows endpoint playback, human listening, exact model/firmware applicability, and sustained Android/Linux/Windows target-device timing remain open.
+
+Sources: [November 2026 Blocks Guide, printed Flanger pp. 49–50 and shared waveform reference p. 111](https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf) · [FM9 Downloads and firmware](https://www.fractalaudio.com/fm9-downloads/).
+
 ## Fractal FM9-family generic Flanger LFO Square — 2026-12-14
 
 The November 2026 Blocks Guide, printed p. 49, says Flanger LFO Type selects a waveform. Its shared reference on printed p. 111 includes Square in its normal 50%-duty form and warns that a square LFO without effective slope can click while modulating delay time unless damped. The Flanger page (printed p. 50) says High Cut rounds sharp LFO transitions and warns that Square can click or pop without damping. The guide does not publish exact type choices, a Square model, DSP percentage, or latency. Its cover names FM9, while the current Downloads page describes the linked guide as Axe-Fx III/FM3 material and lists v12.0 for Original/Turbo without naming Mark II Turbo separately. Exact Mark II Turbo applicability and installed firmware remain unknown.

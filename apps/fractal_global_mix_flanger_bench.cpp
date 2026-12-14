@@ -68,6 +68,7 @@ std::string_view lfo_waveform_name(tabletfx::FlangerLfoWaveform value) {
     case tabletfx::FlangerLfoWaveform::Triangle: return "triangle";
     case tabletfx::FlangerLfoWaveform::SawUp: return "saw-up";
     case tabletfx::FlangerLfoWaveform::SawDown: return "saw-down";
+    case tabletfx::FlangerLfoWaveform::Random: return "random";
     }
     return "invalid";
 }
@@ -292,8 +293,32 @@ int main() {
             : "flanger_saw_down_8_steps_2_hz_high_cut";
         saw_ok = run_profile(quantized_profile, quantized_saw) && saw_ok;
     }
+    constexpr std::array<float, 2> random_high_cut_hz{50.0F, 2.0F};
+    constexpr std::array<std::string_view, 2> random_names{
+        "flanger_random_lfo_50_hz_unfiltered",
+        "flanger_random_lfo_2_hz_high_cut",
+    };
+    bool random_ok = true;
+    for (std::size_t i = 0U; i < random_high_cut_hz.size(); ++i) {
+        tabletfx::FlangerParameters parameters;
+        parameters.rate_hz = 4.0F;
+        parameters.base_delay_ms = 3.0F;
+        parameters.depth_ms = 1.2F;
+        parameters.lfo_waveform = tabletfx::FlangerLfoWaveform::Random;
+        parameters.lfo_high_cut_hz = random_high_cut_hz[i];
+        random_ok = run_profile(random_names[i], parameters) && random_ok;
+    }
+    tabletfx::FlangerParameters random_quantize_ignored;
+    random_quantize_ignored.rate_hz = 4.0F;
+    random_quantize_ignored.base_delay_ms = 3.0F;
+    random_quantize_ignored.depth_ms = 1.2F;
+    random_quantize_ignored.lfo_waveform = tabletfx::FlangerLfoWaveform::Random;
+    random_quantize_ignored.lfo_quantize_steps = 8U;
+    random_quantize_ignored.lfo_high_cut_hz = 2.0F;
+    random_ok = run_profile("flanger_random_lfo_8_steps_ignored_2_hz_high_cut",
+                            random_quantize_ignored) && random_ok;
     return disabled_ok && enabled_ok && auto_depth_ok && quantize_ok && high_cut_ok &&
-           square_ok && triangle_ok && saw_ok
+           square_ok && triangle_ok && saw_ok && random_ok
         ? 0
         : 1;
 }

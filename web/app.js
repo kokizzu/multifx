@@ -15348,7 +15348,8 @@ function updateFlanger() {
   const globalMixOffset = Number(flangerGlobalMixOffset.value) / 100;
   const autoDepth = Number(flangerAutoDepth.value);
   const lfoWaveform = Number(flangerLfoWaveform.value);
-  const lfoQuantizeSteps = lfoWaveform === 1
+  const lfoQuantizeUnavailable = lfoWaveform === 1 || lfoWaveform === 5;
+  const lfoQuantizeSteps = lfoQuantizeUnavailable
     ? 0 : Number(flangerLfoQuantize.value);
   const lfoHighCutHz = Number(flangerLfoHighCut.value);
   const freeRateHz = Number(flangerRate.value);
@@ -15363,7 +15364,7 @@ function updateFlanger() {
   flangerDepth.disabled = filterMode;
   flangerAutoDepth.disabled = filterMode;
   flangerLfoWaveform.disabled = filterMode;
-  flangerLfoQuantize.disabled = filterMode || lfoWaveform === 1;
+  flangerLfoQuantize.disabled = filterMode || lfoQuantizeUnavailable;
   flangerLfoHighCut.disabled = filterMode;
   flangerFeedback.disabled = filterMode;
   flangerPolarity.disabled = filterMode;
@@ -15400,6 +15401,8 @@ function updateFlanger() {
   flangerGlobalMixOffsetValue.value = `${globalMixOffsetPoints > 0 ? "+" : ""}${globalMixOffsetPoints} pp`;
   flangerLfoQuantizeValue.value = lfoWaveform === 1
     ? "Not used for Square"
+    : lfoWaveform === 5
+    ? "Not used for Random"
     : lfoQuantizeSteps === 0
     ? "Off"
     : `${lfoQuantizeSteps} steps`;
@@ -31355,7 +31358,8 @@ async function runFractalGlobalMixFlangerBrowserSmokeTest(reference, captureView
     flangerDepth.value, flangerMode.value, flangerAutoDepth.value,
     flangerMix.value, flangerGlobalMixEnabled.checked,
     flangerGlobalMixOffset.value, flangerLfoQuantize.value,
-    flangerLfoHighCut.value, flangerLfoWaveform.value];
+    flangerLfoHighCut.value, flangerLfoWaveform.value,
+    flangerRightPhase.value];
   try {
     await processorReady;
     if (!workletNode || !decodedAudio || !audioContext ||
@@ -31374,11 +31378,12 @@ async function runFractalGlobalMixFlangerBrowserSmokeTest(reference, captureView
         flangerGlobalMixOffsetValue.value !== "0 pp" ||
         JSON.stringify(DEFAULT_PARAMETERS.flangerGlobalMix) !== "[0,0]" ||
         flangerLfoWaveform.value !== "0" || flangerLfoWaveform.disabled ||
-        flangerLfoWaveform.options.length !== 5 ||
+        flangerLfoWaveform.options.length !== 6 ||
         flangerLfoWaveform.options[1].value !== "1" ||
         flangerLfoWaveform.options[2].value !== "2" ||
         flangerLfoWaveform.options[3].value !== "3" ||
         flangerLfoWaveform.options[4].value !== "4" ||
+        flangerLfoWaveform.options[5].value !== "5" ||
         DEFAULT_PARAMETERS.flangerLfoWaveform !== 0 ||
         flangerLfoQuantize.value !== "0" || flangerLfoQuantize.disabled ||
         flangerLfoQuantize.options.length !== 16 ||
@@ -31445,7 +31450,8 @@ async function runFractalGlobalMixFlangerBrowserSmokeTest(reference, captureView
     });
 
     const captureAt = async (baseMix, enabled, offsetPoints, autoDepth = 0,
-      lfoQuantizeSteps = 0, lfoHighCutHz = 50, lfoWaveform = 0) => {
+      lfoQuantizeSteps = 0, lfoHighCutHz = 50, lfoWaveform = 0,
+      rightPhaseDegrees = Number(flangerRightPhase.value)) => {
       flangerMix.value = String(baseMix);
       flangerGlobalMixEnabled.checked = enabled;
       flangerGlobalMixOffset.value = String(offsetPoints);
@@ -31453,8 +31459,10 @@ async function runFractalGlobalMixFlangerBrowserSmokeTest(reference, captureView
       flangerLfoQuantize.value = String(lfoQuantizeSteps);
       flangerLfoHighCut.value = String(lfoHighCutHz);
       flangerLfoWaveform.value = String(lfoWaveform);
+      flangerRightPhase.value = String(rightPhaseDegrees);
       updateFlanger();
-      const effectiveLfoQuantizeSteps = lfoWaveform === 1
+      const quantizeUnavailable = lfoWaveform === 1 || lfoWaveform === 5;
+      const effectiveLfoQuantizeSteps = quantizeUnavailable
         ? 0 : lfoQuantizeSteps;
       const expected = [enabled ? 1 : 0, offsetPoints / 100];
       if (JSON.stringify(DEFAULT_PARAMETERS.flangerGlobalMix) !==
@@ -31469,9 +31477,10 @@ async function runFractalGlobalMixFlangerBrowserSmokeTest(reference, captureView
       if (DEFAULT_PARAMETERS.flangerLfoQuantize !== effectiveLfoQuantizeSteps ||
           flangerLfoQuantizeValue.value !==
             (lfoWaveform === 1 ? "Not used for Square"
+              : lfoWaveform === 5 ? "Not used for Random"
               : effectiveLfoQuantizeSteps === 0 ? "Off"
                 : `${effectiveLfoQuantizeSteps} steps`) ||
-          flangerLfoQuantize.disabled !== (lfoWaveform === 1)) {
+          flangerLfoQuantize.disabled !== quantizeUnavailable) {
         throw new Error("Flanger LFO Quantize selection did not update project parameter state.");
       }
       if (DEFAULT_PARAMETERS.flangerLfoWaveform !== lfoWaveform ||
@@ -31517,6 +31526,39 @@ async function runFractalGlobalMixFlangerBrowserSmokeTest(reference, captureView
       }
       return Math.sqrt(squared / Math.max(1, left.length));
     };
+    if (new URLSearchParams(location.search).get("selftest") ===
+        "fractal-flanger-lfo-random") {
+      flangerRate.value = "4";
+      flangerDepth.value = "1.2";
+      const sineLfo = await captureAt(0.35, false, 0, 0, 0, 50, 0);
+      const randomLfo = await captureAt(0.35, false, 0, 0, 0, 50, 5, 180);
+      const randomSmoothedLfo = await captureAt(0.35, false, 0, 0, 0, 2, 5, 180);
+      const randomQuantizedLfo = await captureAt(0.35, false, 0, 0, 8, 50, 5, 180);
+      const randomPhaseZeroLfo = await captureAt(0.35, false, 0, 0, 0, 50, 5, 0);
+      const waveformDifference = rmsDifference(sineLfo, randomLfo);
+      const highCutDifference = rmsDifference(randomLfo, randomSmoothedLfo);
+      const ignoredQuantizeDifference = rmsDifference(randomLfo, randomQuantizedLfo);
+      const ignoredPhaseDifference = rmsDifference(randomLfo, randomPhaseZeroLfo);
+      if (waveformDifference < 1e-4 || highCutDifference < 1e-5 ||
+          ignoredQuantizeDifference > 1e-7 || ignoredPhaseDifference > 1e-7 ||
+          flangerLfoQuantize.disabled !== true ||
+          flangerLfoQuantizeValue.value !== "Not used for Random") {
+        throw new Error(`Random LFO local guitar test failed: Sine RMS ${waveformDifference}, High Cut RMS ${highCutDifference}, Quantize RMS ${ignoredQuantizeDifference}, phase RMS ${ignoredPhaseDifference}.`);
+      }
+      return {
+        category: "Modulation",
+        effectId: 17,
+        waveform: "project-authored deterministic Random sample-and-hold",
+        defaultWaveform: "Sine",
+        sineVsRandomRms: waveformDifference,
+        randomHighCutRms: highCutDifference,
+        ignoredQuantizeRms: ignoredQuantizeDifference,
+        ignoredStereoPhaseRms: ignoredPhaseDifference,
+        quantizeDisabled: flangerLfoQuantize.disabled,
+        effectMemoryBytes: effectMemory[17],
+        localPlayCaptures: 5,
+      };
+    }
     if (new URLSearchParams(location.search).get("selftest") ===
         "fractal-flanger-lfo-saw") {
       flangerRate.value = "4";
@@ -31677,7 +31719,7 @@ async function runFractalGlobalMixFlangerBrowserSmokeTest(reference, captureView
       flangerMode.value, flangerAutoDepth.value, flangerMix.value,
       flangerGlobalMixEnabled.checked, flangerGlobalMixOffset.value,
       flangerLfoQuantize.value, flangerLfoHighCut.value,
-      flangerLfoWaveform.value] = previousControls;
+      flangerLfoWaveform.value, flangerRightPhase.value] = previousControls;
     updateFlanger();
     [...document.querySelectorAll("[data-effect]")].forEach((box, index) => {
       box.checked = previousEffectState[index];
@@ -47921,6 +47963,24 @@ async function runBrowserSelfTest() {
           testResult.dataset.status = "passed";
           testResult.textContent = JSON.stringify(focusedReport);
           document.title = "PASS · TabletFX Flanger LFO saw browser test";
+          return;
+        }
+        if (new URLSearchParams(location.search).get("selftest") === "fractal-flanger-lfo-random") {
+          testResult.textContent = "Checking project Random Flanger LFO with local guitar audio…";
+          const randomLfoSmoke = await runFractalGlobalMixFlangerBrowserSmokeTest(
+            reference, captureView, captureBuffer,
+          );
+          const focusedReport = {
+            result: "passed",
+            browser: navigator.userAgent,
+            sampleRate: audioContext.sampleRate,
+            channels: reference.channels,
+            frames: reference.frames,
+            flangerLfoRandom: randomLfoSmoke,
+          };
+          testResult.dataset.status = "passed";
+          testResult.textContent = JSON.stringify(focusedReport);
+          document.title = "PASS · TabletFX Flanger LFO Random browser test";
           return;
         }
         if (new URLSearchParams(location.search).get("selftest") === "pitch-sequence-glide") {

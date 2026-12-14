@@ -1064,6 +1064,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                  fractal_global_mix_chorus_only: bool = False,
                  fractal_global_mix_flanger_only: bool = False,
                  fractal_flanger_lfo_saw_only: bool = False,
+                 fractal_flanger_lfo_random_only: bool = False,
                   pitch_sequence_glide_only: bool = False,
                   fender_tremolo_controls_only: bool = False,
                   fender_tremolo_lfo_clip_only: bool = False,
@@ -1366,6 +1367,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                     or fractal_chorus_tempo_only
                     or fractal_global_mix_flanger_only
                     or fractal_flanger_lfo_saw_only
+                    or fractal_flanger_lfo_random_only
                     or fender_harmonic_tremolo_mode_only
                     or fractal_tzf_auto_only):
                 raise SystemExit(
@@ -2101,6 +2103,8 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             url = base_url + "/web/index.html?selftest=fractal-global-mix-flanger"
         elif fractal_flanger_lfo_saw_only:
             url = base_url + "/web/index.html?selftest=fractal-flanger-lfo-saw"
+        elif fractal_flanger_lfo_random_only:
+            url = base_url + "/web/index.html?selftest=fractal-flanger-lfo-random"
         elif pitch_sequence_glide_only:
             url = base_url + "/web/index.html?selftest=pitch-sequence-glide"
         elif fender_tremolo_controls_only:
@@ -2490,6 +2494,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                 or fet_compressor_sidechain_only
                 or rhythm_tap_delay_only
                 or fractal_multitap_capacity_only
+                or fractal_flanger_lfo_random_only
                 else stereo_tape_echo_expression,
                 timeout_seconds=60 if shuffling_looper_only or gate_expander_only or convolution_ir_opus_only or
                     adaptive_noise_reducer_only or fractal_resonator_input_gain_only or
@@ -2558,6 +2563,9 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             print(json.dumps(report, indent=2))
         elif audio_driven_synth_only:
             print("Focused project-authored Audio-Driven Synth Filter browser/WASM local-guitar Play, parameter, and memory smoke passed (no oscillator tracking or vendor DSP/sound parity claim).")
+            print(json.dumps(report, indent=2))
+        elif fractal_flanger_lfo_random_only:
+            print("Focused project-authored Random Flanger LFO browser/WASM local-guitar Play/capture smoke passed.")
             print(json.dumps(report, indent=2))
         elif tone_master_tube_bias_tremolo_only:
             print("Focused project-authored Tube Bias Tremolo browser/WASM local-guitar Play, control, and memory smoke passed (no Fender DSP/sound parity claim).")
@@ -2784,6 +2792,7 @@ def main() -> None:
         "test-fractal-global-mix-chorus",
         "test-fractal-global-mix-flanger",
         "test-fractal-flanger-lfo-saw",
+        "test-fractal-flanger-lfo-random",
         "test-pitch-sequence-glide",
         "test-fender-tremolo-controls",
         "test-fender-tremolo-lfo-clip",
@@ -3024,6 +3033,8 @@ def main() -> None:
         browser_test(fractal_global_mix_flanger_only=True)
     elif action == "test-fractal-flanger-lfo-saw":
         browser_test(fractal_flanger_lfo_saw_only=True)
+    elif action == "test-fractal-flanger-lfo-random":
+        browser_test(fractal_flanger_lfo_random_only=True)
     elif action == "test-pitch-sequence-glide":
         browser_test(pitch_sequence_glide_only=True)
     elif action == "test-fender-tremolo-controls":

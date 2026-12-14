@@ -36,8 +36,22 @@ bool is_phase_cycle_waveform(FlangerLfoWaveform waveform) noexcept {
         waveform == FlangerLfoWaveform::SawDown;
 }
 
+float next_random_lfo_value(std::uint32_t& state) noexcept {
+    // Xorshift32 is deterministic, has no setup or allocation cost, and only
+    // runs when this sample-and-hold LFO crosses a cycle boundary.
+    state ^= state << 13U;
+    state ^= state >> 17U;
+    state ^= state << 5U;
+    return static_cast<float>(state >> 8U) * (2.0F / 16777216.0F) - 1.0F;
+}
+
+bool is_random_lfo(FlangerLfoWaveform waveform) noexcept {
+    return waveform == FlangerLfoWaveform::Random;
+}
+
 bool flanger_lfo_uses_phase_cycles(const FlangerParameters& parameters) noexcept {
     return is_phase_cycle_waveform(parameters.lfo_waveform) ||
+        is_random_lfo(parameters.lfo_waveform) ||
         (parameters.lfo_waveform == FlangerLfoWaveform::Sine &&
          parameters.lfo_quantize_steps >= 2U);
 }
@@ -87,6 +101,7 @@ Flanger::Flanger(float sample_rate, std::uint16_t channels,
     }
     capacity_frames_ = static_cast<std::size_t>(frames) + 2;
     storage_.assign(capacity_frames_ * channels_, 0.0F);
+    reset_lfo_random_state();
     set_parameters(parameters);
     retarget(true);
 }
@@ -258,6 +273,7 @@ FlangerLfoWaveform Flanger::sanitize_lfo_waveform(
     case FlangerLfoWaveform::Triangle:
     case FlangerLfoWaveform::SawUp:
     case FlangerLfoWaveform::SawDown:
+    case FlangerLfoWaveform::Random:
         return waveform;
     }
     return FlangerLfoWaveform::Sine;
@@ -412,14 +428,19 @@ void Flanger::process(std::span<float> interleaved,
         const bool quantize_lfo =
             parameters_.lfo_quantize_steps >= 2U &&
             parameters_.lfo_waveform != FlangerLfoWaveform::Square &&
+            !is_random_lfo(parameters_.lfo_waveform) &&
             parameters_.mode == FlangerMode::Flanger;
         const bool square_lfo =
             parameters_.lfo_waveform == FlangerLfoWaveform::Square &&
             parameters_.mode == FlangerMode::Flanger;
+        const bool random_lfo = is_random_lfo(parameters_.lfo_waveform) &&
+                                parameters_.mode == FlangerMode::Flanger;
         const bool phase_cycle_lfo =
             is_phase_cycle_waveform(parameters_.lfo_waveform) &&
             parameters_.mode == FlangerMode::Flanger;
-        float left_modulation = quantize_lfo
+        float left_modulation = random_lfo
+            ? lfo_random_value_
+            : quantize_lfo
             ? cached_quantized_lfo_value(0U, lfo_phase_cycles_)
             : phase_cycle_lfo
                 ? parameters_.lfo_waveform == FlangerLfoWaveform::Triangle
@@ -427,11 +448,13 @@ void Flanger::process(std::span<float> interleaved,
                     : saw_lfo_value(parameters_.lfo_waveform, lfo_phase_cycles_)
             : square_lfo ? (sine_phase_ >= 0.0F ? 1.0F : -1.0F)
                          : sine_phase_;
-        float right_modulation = phase_cycle_lfo || square_lfo
+        float right_modulation = phase_cycle_lfo || square_lfo || random_lfo
             ? left_modulation
             : sine_phase_;
         if (parameters_.mode == FlangerMode::Flanger && channels_ > 1) {
-            right_modulation = quantize_lfo
+            right_modulation = random_lfo
+                ? lfo_random_value_
+                : quantize_lfo
                 ? cached_quantized_lfo_value(
                     1U, lfo_phase_cycles_ + right_phase_cycles_)
                 : phase_cycle_lfo
@@ -513,6 +536,7 @@ void Flanger::reset() noexcept {
     cosine_phase_ = 1.0F;
     lfo_phase_cycles_ = 0.0F;
     reset_lfo_quantize_state();
+    reset_lfo_random_state();
     reset_lfo_high_cut_state();
     normalization_counter_ = 0;
     retarget(true);
@@ -575,12 +599,19 @@ void Flanger::retarget(bool immediate) noexcept {
 
 void Flanger::advance_modulator() noexcept {
     const bool phase_cycle_lfo = is_phase_cycle_waveform(parameters_.lfo_waveform);
-    if (phase_cycle_lfo || (parameters_.lfo_quantize_steps >= 2U &&
+    const bool random_lfo = is_random_lfo(parameters_.lfo_waveform);
+    if (phase_cycle_lfo || random_lfo ||
+        (parameters_.lfo_quantize_steps >= 2U &&
                             parameters_.lfo_waveform == FlangerLfoWaveform::Sine)) {
         lfo_phase_cycles_ += lfo_phase_cycles_step_;
-        if (lfo_phase_cycles_ >= 1.0F) lfo_phase_cycles_ -= 1.0F;
+        if (lfo_phase_cycles_ >= 1.0F) {
+            lfo_phase_cycles_ -= 1.0F;
+            if (random_lfo) {
+                lfo_random_value_ = next_random_lfo_value(lfo_random_state_);
+            }
+        }
     }
-    if (phase_cycle_lfo) return;
+    if (phase_cycle_lfo || random_lfo) return;
     const float old_sine = sine_phase_;
     sine_phase_ = old_sine * cosine_increment_ +
                   cosine_phase_ * sine_increment_;
@@ -606,16 +637,26 @@ void Flanger::reset_lfo_quantize_state() noexcept {
     lfo_quantize_values_.fill(0.0F);
 }
 
+void Flanger::reset_lfo_random_state() noexcept {
+    lfo_random_state_ = 0x6D2B79F5U;
+    lfo_random_value_ = next_random_lfo_value(lfo_random_state_);
+}
+
 void Flanger::reset_lfo_high_cut_state() noexcept {
     const bool quantize_lfo = parameters_.lfo_quantize_steps >= 2U &&
                               parameters_.lfo_waveform != FlangerLfoWaveform::Square &&
+                              !is_random_lfo(parameters_.lfo_waveform) &&
                               parameters_.mode == FlangerMode::Flanger;
     const bool square_lfo = parameters_.lfo_waveform == FlangerLfoWaveform::Square &&
+                            parameters_.mode == FlangerMode::Flanger;
+    const bool random_lfo = is_random_lfo(parameters_.lfo_waveform) &&
                             parameters_.mode == FlangerMode::Flanger;
     const bool phase_cycle_lfo =
         is_phase_cycle_waveform(parameters_.lfo_waveform) &&
         parameters_.mode == FlangerMode::Flanger;
-    lfo_high_cut_state_[0] = quantize_lfo
+    lfo_high_cut_state_[0] = random_lfo
+        ? lfo_random_value_
+        : quantize_lfo
         ? cached_quantized_lfo_value(0U, lfo_phase_cycles_)
         : phase_cycle_lfo
             ? parameters_.lfo_waveform == FlangerLfoWaveform::Triangle
@@ -623,7 +664,9 @@ void Flanger::reset_lfo_high_cut_state() noexcept {
                 : saw_lfo_value(parameters_.lfo_waveform, lfo_phase_cycles_)
         : square_lfo ? (sine_phase_ >= 0.0F ? 1.0F : -1.0F) : sine_phase_;
     if (channels_ > 1) {
-        lfo_high_cut_state_[1] = quantize_lfo
+        lfo_high_cut_state_[1] = random_lfo
+            ? lfo_random_value_
+            : quantize_lfo
             ? cached_quantized_lfo_value(
                   1U, lfo_phase_cycles_ + right_phase_cycles_)
             : phase_cycle_lfo

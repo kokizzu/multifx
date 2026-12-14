@@ -5576,7 +5576,9 @@ public:
                     ? tabletfx::FlangerLfoWaveform::SawUp
                     : lfo_waveform == 4U
                         ? tabletfx::FlangerLfoWaveform::SawDown
-                : tabletfx::FlangerLfoWaveform::Sine;
+                        : lfo_waveform == 5U
+                            ? tabletfx::FlangerLfoWaveform::Random
+                            : tabletfx::FlangerLfoWaveform::Sine;
         static_cast<tabletfx::Flanger*>(effects_[17].effect.get())
             ->set_parameters(parameters);
     }

@@ -2438,6 +2438,51 @@ def check_flanger(executable: Path) -> None:
                 rms(saw_up_unfiltered, saw_up) < 1e-5):
             raise AssertionError("Flanger saw-up/down options or High Cut did not change stereo output")
 
+        random_source = root / "random-flanger-source.wav"
+        random_source_samples = [
+            round(11000 * math.sin(2.0 * math.pi * 120.0 * frame / sample_rate))
+            if channel == 0 else
+            round(9000 * math.sin(2.0 * math.pi * 120.0 * frame / sample_rate + 0.37)
+                  + 1500 * math.sin(2.0 * math.pi * 240.0 * frame / sample_rate))
+            for frame in range(sample_rate) for channel in range(2)
+        ]
+        write_pcm16_channels(random_source, sample_rate, 2, random_source_samples)
+
+        def render_random_lfo(output_path: Path, *, waveform: str,
+                              high_cut_hz: str = "50", phase_degrees: str = "180",
+                              quantize_steps: str = "0") -> tuple[float, ...]:
+            subprocess.run(
+                [str(executable), "render", str(random_source), str(output_path),
+                 "--flanger-rate-hz", "4", "--flanger-delay-ms", "3",
+                 "--flanger-depth-ms", "1.2", "--flanger-feedback", "0",
+                 "--flanger-mix", "1", "--flanger-lfo-waveform", waveform,
+                 "--flanger-lfo-high-cut-hz", high_cut_hz,
+                 "--flanger-right-phase-degrees", phase_degrees,
+                 "--flanger-lfo-quantize-steps", quantize_steps],
+                capture_output=True, text=True, check=True,
+            )
+            payload = output_path.read_bytes()[44:]
+            return struct.unpack("<" + "f" * (len(payload) // 4), payload)
+
+        random_sine = render_random_lfo(root / "random-sine.wav", waveform="sine")
+        random_unfiltered = render_random_lfo(root / "random-unfiltered.wav", waveform="random")
+        random_high_cut = render_random_lfo(
+            root / "random-high-cut.wav", waveform="random", high_cut_hz="2")
+        random_phase_zero = render_random_lfo(
+            root / "random-phase-zero.wav", waveform="random", phase_degrees="0")
+        random_quantized = render_random_lfo(
+            root / "random-quantized.wav", waveform="random", quantize_steps="8")
+        random_repeat = render_random_lfo(root / "random-repeat.wav", waveform="random")
+        if (rms(random_sine, random_unfiltered) < 1e-4 or
+                rms(random_unfiltered, random_high_cut) < 1e-5 or
+                random_unfiltered != random_phase_zero or
+                random_unfiltered != random_quantized or
+                random_unfiltered != random_repeat):
+            raise AssertionError(
+                "Random Flanger LFO must differ from Sine, respond to High Cut, "
+                "ignore phase/Quantize, and repeat deterministically"
+            )
+
         def render_tempo(output_path: Path, *, sync: bool, bpm: int,
                          division: str = "quarter") -> tuple[float, ...]:
             subprocess.run(

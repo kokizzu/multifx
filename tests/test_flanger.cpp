@@ -357,6 +357,120 @@ void test_saw_lfo_variants_are_opt_in_smoothed_quantized_and_phase_continuous() 
             "Saw Down reset must restore deterministic initial phase and audio");
 }
 
+void test_random_lfo_is_deterministic_sample_hold_phase_independent_and_smoothed() {
+    using tabletfx::Flanger;
+    using tabletfx::FlangerLfoWaveform;
+    using tabletfx::FlangerParameters;
+    constexpr auto random_waveform = static_cast<FlangerLfoWaveform>(5);
+    constexpr std::uint16_t channels = 2U;
+    constexpr std::size_t frames = 60000U;
+
+    FlangerParameters parameters;
+    parameters.rate_hz = 1.0F;
+    parameters.base_delay_ms = 4.0F;
+    parameters.depth_ms = 2.0F;
+    parameters.feedback = 0.0F;
+    parameters.mix = 1.0F;
+    parameters.smoothing_ms = 0.0F;
+    std::vector<float> source(frames * channels);
+    for (std::size_t frame = 0U; frame < frames; ++frame) {
+        const float phase = static_cast<float>(frame) *
+            2.0F * 3.14159265358979323846F * 120.0F / 48000.0F;
+        source[frame * channels] = 0.22F * std::sin(phase);
+        source[frame * channels + 1U] = 0.17F * std::sin(phase + 0.37F);
+    }
+
+    const auto render = [&](FlangerLfoWaveform waveform, float high_cut_hz,
+                            std::uint8_t quantize_steps = 0U,
+                            float right_phase_degrees = 180.0F) {
+        auto selected = parameters;
+        selected.lfo_waveform = waveform;
+        selected.lfo_high_cut_hz = high_cut_hz;
+        selected.lfo_quantize_steps = quantize_steps;
+        selected.right_channel_phase_degrees = right_phase_degrees;
+        Flanger flanger(48000.0F, channels, selected);
+        auto output = source;
+        const auto allocations_before =
+            allocation_count.load(std::memory_order_relaxed);
+        flanger.process(output, channels);
+        const auto allocations_after =
+            allocation_count.load(std::memory_order_relaxed);
+        require(allocations_after == allocations_before,
+                "Random LFO processing must not allocate");
+        require(std::all_of(output.begin(), output.end(),
+                            [](float sample) { return std::isfinite(sample); }),
+                "Random LFO output must remain finite");
+        return output;
+    };
+    const auto rms_difference = [](const std::vector<float>& left,
+                                   const std::vector<float>& right) {
+        double squared = 0.0;
+        for (std::size_t sample = 0U; sample < left.size(); ++sample) {
+            const double difference = static_cast<double>(left[sample]) -
+                                      static_cast<double>(right[sample]);
+            squared += difference * difference;
+        }
+        return std::sqrt(squared / static_cast<double>(left.size()));
+    };
+
+    const auto sine = render(FlangerLfoWaveform::Sine, 50.0F);
+    const auto random = render(random_waveform, 50.0F);
+    const auto random_smoothed = render(random_waveform, 2.0F);
+    const auto random_quantized = render(random_waveform, 50.0F, 8U);
+    const auto random_phase_zero = render(random_waveform, 50.0F, 0U, 0.0F);
+    const auto random_phase_opposite = render(random_waveform, 50.0F, 0U, 180.0F);
+    require(rms_difference(sine, random) > 1.0e-4,
+            "Random LFO must be an opt-in change from the default Sine");
+    require(rms_difference(random, random_smoothed) > 1.0e-5,
+            "LFO High Cut must smooth Random LFO cycle transitions");
+    require(random == random_quantized,
+            "Random LFO must ignore phase-bin Quantize");
+    require(random_phase_zero == random_phase_opposite,
+            "Random LFO must ignore the stereo phase offset");
+
+    auto deterministic = Flanger(48000.0F, channels,
+                                 [&] {
+                                     auto selected = parameters;
+                                     selected.lfo_waveform = random_waveform;
+                                     return selected;
+                                 }());
+    auto first_render = source;
+    auto after_reset = source;
+    deterministic.process(first_render, channels);
+    deterministic.reset();
+    deterministic.process(after_reset, channels);
+    require(first_render == after_reset,
+            "Random LFO reset must restart its deterministic sequence");
+
+    auto random_parameters = parameters;
+    random_parameters.lfo_waveform = random_waveform;
+    Flanger held(48000.0F, channels, random_parameters);
+    auto held_output = source;
+    held.process(held_output, channels);
+    const auto segment_rms = [&](std::size_t left_start,
+                                 std::size_t right_start) {
+        double squared = 0.0;
+        constexpr std::size_t segment_frames = 4800U;
+        for (std::size_t frame = 0U; frame < segment_frames; ++frame) {
+            for (std::size_t channel = 0U; channel < channels; ++channel) {
+                const float left = held_output[(left_start + frame) * channels + channel];
+                const float right = held_output[(right_start + frame) * channels + channel];
+                const double difference = static_cast<double>(left) -
+                                          static_cast<double>(right);
+                squared += difference * difference;
+            }
+        }
+        return std::sqrt(squared /
+                         static_cast<double>(segment_frames * channels));
+    };
+    require(segment_rms(4800U, 16800U) < 1.0e-5 &&
+                segment_rms(16800U, 28800U) < 1.0e-5 &&
+                segment_rms(28800U, 40800U) < 1.0e-5,
+            "Random LFO must hold one value throughout each cycle");
+    require(segment_rms(4800U, 52800U) > 1.0e-5,
+            "Random LFO must advance to a new held value at a cycle boundary");
+}
+
 void test_triangle_lfo_is_opt_in_smoothed_quantized_stereo_aware_and_phase_continuous() {
     using tabletfx::Flanger;
     using tabletfx::FlangerLfoWaveform;
@@ -1284,6 +1398,7 @@ int main() {
         test_lfo_high_cut_defaults_unfiltered_and_smooths_the_sine_lfo();
         test_square_lfo_is_opt_in_smoothed_and_stereo_aware();
         test_saw_lfo_variants_are_opt_in_smoothed_quantized_and_phase_continuous();
+        test_random_lfo_is_deterministic_sample_hold_phase_independent_and_smoothed();
         test_triangle_lfo_is_opt_in_smoothed_quantized_stereo_aware_and_phase_continuous();
         test_lfo_quantize_is_off_by_default_and_phase_bins_change_audio();
         test_lfo_quantize_runtime_enable_keeps_current_phase();
