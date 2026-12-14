@@ -6,56 +6,102 @@
   "workflow": "flagship-effects-categorized",
   "previous_checkpoint_commit": "24c2a9b0074f50634b6bd46689af19386e523b9f",
   "latest_audit": {
-    "name": "Fender Tone Master Pro Glooper shared loop-return pitch shift — project-authored",
+    "name": "Fractal FM9-family Chromatic Pitch Balance — Pitch ID 112",
     "date": "2026-12-14",
-    "device": "Fender Tone Master Pro; current U.S. firmware page lists v1.8.87 dated 2026-11-23. Installed hardware firmware is unknown.",
-    "feature": "Add a project-authored shared ±12-semitone shift on the summed loop return of existing Glooper-inspired Loop & performance ID 131 / display 132; preserve picker membership and disabled default.",
-    "category": "Loop & performance",
-    "picker_index": 131,
-    "display_number": 132,
-    "documented_controls": "Fender's official feature article describes Glooper as multiple loops at different speeds that can be adjusted, pitch-shifted, frozen, and reversed. The official U.S. firmware history records the feature in v1.4.71 dated 2024-11-20 and, checked 2026-12-14, lists v1.8.87 dated 2026-11-23. The current note does not mention a Glooper change; this does not establish unchanged behavior or installed firmware. Fender does not publish a Glooper-specific pitch range/default, algorithm, latency, DSP, exact loop count/capacity, or complete control table. The linked current Model Guide H body could not be inspected.",
-    "project_controls": "The project adds a shared −12…+12 semitone control, default 0, after summing both lane returns. It uses one existing Eco STFT PolyPitch Shifter instance; zero bypasses its processing, and active pitch does not change lane rate/duration or affect live dry guitar. At 48 kHz the wet loop return reports 128 samples (2.667 ms) of pitch latency while the live dry path remains immediate. At 48 kHz stereo native Glooper state is 1,786,200 B (1,536,000 B loop storage); focused browser/WASM effect state is 1,783,508 B. The real-time process path makes no allocations. These are project choices and measurements, not Fender settings, DSP, algorithm, latency, or sound parity.",
+    "device": "Fractal FM9-family Blocks Guide; exact FM9 Mark II Turbo applicability and installed firmware are unknown.",
+    "feature": "Add documented Balance role coverage to existing project Pitch ID 112 without changing picker membership or claiming Fractal control-law/DSP parity.",
+    "category": "Pitch",
+    "picker_index": 112,
+    "display_number": 113,
+    "documented_controls": "November 2026 Blocks Guide common Mix/Level section: Balance attenuates the opposite output channel and affects wet and dry. Pitch Mix page lists Balance. Pitch-specific range, default, curve and mono behavior are not published. FM9 Downloads currently says the linked guide covers Axe-Fx III/FM3 and lists v12.0 for Original/Turbo, not Mark II Turbo separately.",
+    "project_controls": "Centered 0% default, −100…+100% range, linear opposite-channel attenuation after combined wet/dry output, positive favors right, negative favors left, endpoint mute, mono unchanged. Gains are cached; center skips multiplies; noncenter stereo uses two multiplies per frame. Appended browser/WASM payload index 51, accepting prior shorter vectors. No added buffer, fixed latency, or process allocation.",
     "verification": {
-      "native": "make -s test-glooper passes. Coverage includes default/range and reported latency, +12 and −12 semitone response on a 220 Hz loop, unchanged loop frame count/playback rate, and zero allocations during active process calls.",
-      "browser_wasm": "make -s web-test-glooper passes HeadlessChrome 151 using local prerecorded Guitar-TECHS stereo DI at 48 kHz. The visible Record, Finish/Play, loop Play, and app Play path returns +12 semitones to WASM and produces shifted-vs-neutral capture RMS difference 0.102501. The browser test reads 1,783,508 B per-effect state; the 95,031,060 B chain and 100,663,296 B heap are separate totals.",
-      "windows": "make -s test-windows-glooper passes the portable WASAPI CLI/parser and shared-core callback test on local 48 kHz Guitar-TECHS DI. It covers default/±12 bounds, loop record/stop/play, neutral vs +12 output difference, 1,786,200 B state, 0 vs 128 frames reported latency, and zero callback allocations. make -s test-windows-host also passes all seven selected Windows processor CTest cases.",
-      "mingw": "make -s windows-cross-build passes all 115 configured MinGW build steps, including the live WASAPI host and processor test executable. This compile/link check is not physical Windows endpoint playback.",
-      "performance": "make -s bench-glooper on AMD Ryzen 9 5950X Release, 48 kHz stereo, 128-frame/2.666667 ms callbacks, 3,000 warm-up and 20,000 measured calls/profile. Neutral two-lane playback p50/p95/p99/p99.9/max is 0.1448/0.1452/0.2276/0.4718/0.8899%; +12 is 10.7973/13.2874/14.7484/18.8004/29.2932%; −12 is 11.5252/12.8913/15.0777/18.5716/35.6638%. Each profile has 0/20,000 deadline misses. A prior independent run measured active p95 at 14.1289% (+12) and 14.0370% (−12). Latest active p95 is 12.9–13.3% and p99.9 is 18.6–18.8% of this desktop callback budget; these isolated timings are not target-device or total-chain estimates.",
-      "documentation": "brand/FENDER.md, FLAGSHIP_EFFECT_COMPARISON.md, EFFECTS_MATRIX.md, LATENCY_AND_QUALITY.md, and IMPLEMENTATION_CHECKLIST.md retain the vendor qualifications and project controls/resources."
+      "native": "make -s test-fractal-chromatic-pitch passes defaults, sanitization, stereo dry/wet endpoints, mono unchanged, immediate dry response, and existing processing tests.",
+      "browser_wasm": "Two make -s web-test-fractal-chromatic-pitch runs pass in HeadlessChrome 151 at 48 kHz using local prerecorded Guitar-TECHS stereo DI and normal Play/capture; each collects 16 captures verifying the UI route and endpoints. Active-effect memory is 2,759,768 B. Short captured callback means at center/favor-left/favor-right were 31.89/31.25/33.64% and 32.58/31.61/31.79%; peak use was 75% in each profile in both runs. These vary and are browser-host observations, not sustained device measurements.",
+      "windows": "make -s test-windows-fractal-chromatic-pitch-balance passes CLI bounds and the focused WASAPI processor path for center/left/right routing, no callback failure, and zero callback allocations. Broader make -s test-windows-host had one Poly Sustain timing assertion miss (2/20,000); focused Balance tests pass.",
+      "mingw": "make -s windows-cross-build passes all 116 MinGW targets, including shared pitch core, benchmark, WASAPI parser, and Windows host.",
+      "resources": "Four paired native Release runs on AMD Ryzen 9 5950X; 48 kHz stereo, 128 frames, 2.666667 ms budget, 2,000 warm-up and 20,000 measured callbacks. Current benchmark memory is 2,777,760 B in both center and full-right settings. p50 paired CPU deltas are −0.04/−0.04/0.00/−0.04 callback-budget percentage points; p95 deltas +1.09/+3.98/+4.76/+1.01 points. Center/right p95 values vary 25.54–43.12%; misses center/right are 0/0, 5/9, 1/1, and 0/0. Host variability prevents a stable incremental cost or deadline-safe claim. Project Balance adds zero fixed latency; Balanced profile retains 5.333 ms wet latency at 48 kHz; dry is immediate.",
+      "documentation": "make -s test-docs, make -s research-verify, jq empty research-state.json, and git diff --check pass after the published checkpoint is recorded."
     },
     "remaining": [
-      "Human listening and comparison with a physical Tone Master Pro remain manual.",
-      "Exact current Model Guide H applicability and installed hardware firmware are unknown.",
-      "Physical Windows endpoint playback and sustained Android/Linux/Windows device timing remain manual.",
-      "Fender publishes no matching Glooper algorithm, parameter mapping, DSP, or latency specification; no parity is claimed."
+      "Human listening, physical FM9 comparison, and physical Windows endpoint playback remain manual.",
+      "Exact FM9 Mark II Turbo guide/firmware applicability and installed firmware remain unknown.",
+      "Sustained Android/Linux/Windows target-device timing remains manual; desktop callback figures do not establish Fractal DSP use or device guarantees.",
+      "Dedicated Pitch Mix Level, Bypass Mode, Global Mix, and preset persistence remain separate unresolved controls/tasks."
     ],
     "official_sources": [
       {
-        "title": "What's New With Tone Master Pro's Firmware Update (Now with Bass)",
-        "url": "https://www.fender.com/articles/instruments/tone-master-pro-firmware-update",
-        "revision": "Checked 2026-12-14. Describes Glooper qualitatively as multiple loops at different speeds that can be adjusted, pitch-shifted, frozen, and reversed; it gives no controls, range/default, algorithm, latency, or DSP details."
+        "title": "Fractal Audio Systems Blocks Guide",
+        "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
+        "revision": "November 2026. Common Mix/Level Balance definition, printed p. 4 / PDF p. 5; Pitch Mix page, printed p. 86 / PDF p. 87; checked 2026-12-14."
       },
       {
-        "title": "Fender Tone Master Pro Firmware and Pro Control App Updates",
-        "url": "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates",
-        "revision": "Checked 2026-12-14. Records Glooper in v1.4.71 dated 2024-11-20; current U.S. entry is v1.8.87 dated 2026-11-23 and does not mention a Glooper change. Installed firmware is unknown."
+        "title": "Fractal FM9 Downloads and firmware compatibility",
+        "url": "https://www.fractalaudio.com/fm9-downloads/",
+        "revision": "Checked 2026-12-14; page describes linked Blocks Guide scope as Axe-Fx III/FM3 and firmware v12.0 for FM9 Original/Turbo without a separate Mark II Turbo entry."
       }
     ],
     "source_urls": [
-      "https://www.fender.com/articles/instruments/tone-master-pro-firmware-update",
-      "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates"
+      "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=5",
+      "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=87",
+      "https://www.fractalaudio.com/fm9-downloads/"
     ],
-    "qualification": "The shared pitch control and all implementation measurements are project-authored. Preserve unknown exact Guide-H applicability and installed firmware; do not claim Fender algorithm, settings, DSP, latency, or sound parity.",
-    "implementation_commit": "24c2a9b0074f50634b6bd46689af19386e523b9f",
-    "status": "Implementation/docs commit 24c2a9b0074f50634b6bd46689af19386e523b9f is published and verified on origin/main at zero ahead/behind. Native, local-DI browser/WASM, portable Windows, MinGW, and desktop resource checks pass; the listed manual listening/device/source checks remain open."
+    "qualification": "All numeric Balance behavior is project-authored. The common guide documents opposite-channel attenuation affecting wet and dry but does not establish this implementation's curve, bounds, default, mono behavior, DSP, settings, firmware applicability, or sound parity.",
+    "implementation_commit": "31ef25f2ffdd6f4e7f0b8a4af1ae0b72df3ebbc0",
+    "status": "Implementation/docs commit 31ef25f2ffdd6f4e7f0b8a4af1ae0b72df3ebbc0 is published and verified on origin/main; the research ledger is then updated separately. Automated native, local-DI browser/WASM, focused Windows, MinGW, performance, docs and research checks are recorded. Manual/device and exact-model qualifications remain open."
   },
   "continuation_cursor": {
     "task": "Flagship effects implementation and capability audit",
-    "next_device": "Select next source-supported flagship effect",
-    "next_feature": "Select the next source-supported flagship effect from documented model coverage gaps; verify exact-model evidence before implementation, and preserve the independent 19-item general research queue and all other cursors.",
-    "qualification": "Fender Tone Master Pro Glooper shared loop-return pitch shift — project-authored implementation/docs commit 24c2a9b0074f50634b6bd46689af19386e523b9f is published and verified on origin/main. Select the next source-supported flagship effect; preserve the independent 19-item general research queue and all other cursors."
+    "next_device": "Select the next source-supported flagship effect gap",
+    "next_feature": "Continue the existing source-backed flagship queue after Fractal Chromatic Pitch Balance. Preserve picker membership, verify exact-model sources, and record native/browser/WASM local-guitar playback/Windows checks, DSP percentage, memory, latency, and allocations. Keep the independent 19-item research queue and all other cursors unchanged.",
+    "qualification": "Fractal FM9-family Chromatic Pitch Balance — Pitch ID 112 implementation/docs commit 31ef25f2ffdd6f4e7f0b8a4af1ae0b72df3ebbc0 is published and recorded. The four-voice pitch path has host timing outliers; do not claim stable incremental Balance cost or real-time safety. Continue the next source-supported flagship gap while preserving manual checks, exact model/firmware uncertainty, expression-volume, footswitch-display, capability-audit, and general research queues."
   },
   "completed_checkpoints": [
+    {
+      "name": "Fractal FM9-family Chromatic Pitch Balance — Pitch ID 112",
+      "date": "2026-12-14",
+      "device": "Fractal FM9-family Blocks Guide; exact FM9 Mark II Turbo applicability and installed firmware are unknown.",
+      "feature": "Add documented Balance role coverage to existing project Pitch ID 112 without changing picker membership or claiming Fractal control-law/DSP parity.",
+      "category": "Pitch",
+      "picker_index": 112,
+      "display_number": 113,
+      "documented_controls": "November 2026 Blocks Guide common Mix/Level section: Balance attenuates the opposite output channel and affects wet and dry. Pitch Mix page lists Balance. Pitch-specific range, default, curve and mono behavior are not published. FM9 Downloads currently says the linked guide covers Axe-Fx III/FM3 and lists v12.0 for Original/Turbo, not Mark II Turbo separately.",
+      "project_controls": "Centered 0% default, −100…+100% range, linear opposite-channel attenuation after combined wet/dry output, positive favors right, negative favors left, endpoint mute, mono unchanged. Gains are cached; center skips multiplies; noncenter stereo uses two multiplies per frame. Appended browser/WASM payload index 51, accepting prior shorter vectors. No added buffer, fixed latency, or process allocation.",
+      "verification": {
+        "native": "make -s test-fractal-chromatic-pitch passes defaults, sanitization, stereo dry/wet endpoints, mono unchanged, immediate dry response, and existing processing tests.",
+        "browser_wasm": "Two make -s web-test-fractal-chromatic-pitch runs pass in HeadlessChrome 151 at 48 kHz using local prerecorded Guitar-TECHS stereo DI and normal Play/capture; each collects 16 captures verifying the UI route and endpoints. Active-effect memory is 2,759,768 B. Short captured callback means at center/favor-left/favor-right were 31.89/31.25/33.64% and 32.58/31.61/31.79%; peak use was 75% in each profile in both runs. These vary and are browser-host observations, not sustained device measurements.",
+        "windows": "make -s test-windows-fractal-chromatic-pitch-balance passes CLI bounds and the focused WASAPI processor path for center/left/right routing, no callback failure, and zero callback allocations. Broader make -s test-windows-host had one Poly Sustain timing assertion miss (2/20,000); focused Balance tests pass.",
+        "mingw": "make -s windows-cross-build passes all 116 MinGW targets, including shared pitch core, benchmark, WASAPI parser, and Windows host.",
+        "resources": "Four paired native Release runs on AMD Ryzen 9 5950X; 48 kHz stereo, 128 frames, 2.666667 ms budget, 2,000 warm-up and 20,000 measured callbacks. Current benchmark memory is 2,777,760 B in both center and full-right settings. p50 paired CPU deltas are −0.04/−0.04/0.00/−0.04 callback-budget percentage points; p95 deltas +1.09/+3.98/+4.76/+1.01 points. Center/right p95 values vary 25.54–43.12%; misses center/right are 0/0, 5/9, 1/1, and 0/0. Host variability prevents a stable incremental cost or deadline-safe claim. Project Balance adds zero fixed latency; Balanced profile retains 5.333 ms wet latency at 48 kHz; dry is immediate.",
+        "documentation": "make -s test-docs, make -s research-verify, jq empty research-state.json, and git diff --check pass after the published checkpoint is recorded."
+      },
+      "remaining": [
+        "Human listening, physical FM9 comparison, and physical Windows endpoint playback remain manual.",
+        "Exact FM9 Mark II Turbo guide/firmware applicability and installed firmware remain unknown.",
+        "Sustained Android/Linux/Windows target-device timing remains manual; desktop callback figures do not establish Fractal DSP use or device guarantees.",
+        "Dedicated Pitch Mix Level, Bypass Mode, Global Mix, and preset persistence remain separate unresolved controls/tasks."
+      ],
+      "official_sources": [
+        {
+          "title": "Fractal Audio Systems Blocks Guide",
+          "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
+          "revision": "November 2026. Common Mix/Level Balance definition, printed p. 4 / PDF p. 5; Pitch Mix page, printed p. 86 / PDF p. 87; checked 2026-12-14."
+        },
+        {
+          "title": "Fractal FM9 Downloads and firmware compatibility",
+          "url": "https://www.fractalaudio.com/fm9-downloads/",
+          "revision": "Checked 2026-12-14; page describes linked Blocks Guide scope as Axe-Fx III/FM3 and firmware v12.0 for FM9 Original/Turbo without a separate Mark II Turbo entry."
+        }
+      ],
+      "source_urls": [
+        "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=5",
+        "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=87",
+        "https://www.fractalaudio.com/fm9-downloads/"
+      ],
+      "qualification": "All numeric Balance behavior is project-authored. The common guide documents opposite-channel attenuation affecting wet and dry but does not establish this implementation's curve, bounds, default, mono behavior, DSP, settings, firmware applicability, or sound parity.",
+      "implementation_commit": "31ef25f2ffdd6f4e7f0b8a4af1ae0b72df3ebbc0",
+      "status": "Implementation/docs commit 31ef25f2ffdd6f4e7f0b8a4af1ae0b72df3ebbc0 is published and verified on origin/main; the research ledger is then updated separately. Automated native, local-DI browser/WASM, focused Windows, MinGW, performance, docs and research checks are recorded. Manual/device and exact-model qualifications remain open."
+    },
     {
       "name": "Fractal FM9-family Diatonic Pitch Quantize — Pitch ID 115",
       "date": "2026-12-14",
@@ -8940,20 +8986,20 @@
     }
   ],
   "previous_checkpoint": {
-    "name": "Fractal FM9-family generic Flanger Random LFO — Modulation ID 17",
-    "date": "2026-12-14",
-    "category": "Modulation",
-    "picker_index": 17,
-    "display_number": 18,
-    "status": "Implementation/docs commit 7beed3245b4e3290df33bab017d00b45a30b8760 is published and verified on origin/main. Native/offline, local-guitar browser/WASM, focused Windows, MinGW, resource, and documentation checks pass; listening, physical playback, and model/firmware qualifications remain."
-  },
-  "current_checkpoint": {
     "name": "Fender Tone Master Pro Glooper shared loop-return pitch shift — project-authored",
     "date": "2026-12-14",
     "category": "Loop & performance",
     "picker_index": 131,
     "display_number": 132,
     "status": "Implementation/docs commit 24c2a9b0074f50634b6bd46689af19386e523b9f is published and verified on origin/main at zero ahead/behind. Native, local-DI browser/WASM, portable Windows, MinGW, and desktop resource checks pass; the listed manual listening/device/source checks remain open."
+  },
+  "current_checkpoint": {
+    "name": "Fractal FM9-family Chromatic Pitch Balance — Pitch ID 112",
+    "date": "2026-12-14",
+    "category": "Pitch",
+    "picker_index": 112,
+    "display_number": 113,
+    "status": "Implementation/docs commit 31ef25f2ffdd6f4e7f0b8a4af1ae0b72df3ebbc0 is published and verified on origin/main; the research ledger is then updated separately. Automated native, local-DI browser/WASM, focused Windows, MinGW, performance, docs and research checks are recorded. Manual/device and exact-model qualifications remain open."
   },
   "next_research": [
     {
@@ -9246,6 +9292,51 @@
     }
   ],
   "active_goal_checkpoints": [
+    {
+      "name": "Fractal FM9-family Chromatic Pitch Balance — Pitch ID 112",
+      "date": "2026-12-14",
+      "device": "Fractal FM9-family Blocks Guide; exact FM9 Mark II Turbo applicability and installed firmware are unknown.",
+      "feature": "Add documented Balance role coverage to existing project Pitch ID 112 without changing picker membership or claiming Fractal control-law/DSP parity.",
+      "category": "Pitch",
+      "picker_index": 112,
+      "display_number": 113,
+      "documented_controls": "November 2026 Blocks Guide common Mix/Level section: Balance attenuates the opposite output channel and affects wet and dry. Pitch Mix page lists Balance. Pitch-specific range, default, curve and mono behavior are not published. FM9 Downloads currently says the linked guide covers Axe-Fx III/FM3 and lists v12.0 for Original/Turbo, not Mark II Turbo separately.",
+      "project_controls": "Centered 0% default, −100…+100% range, linear opposite-channel attenuation after combined wet/dry output, positive favors right, negative favors left, endpoint mute, mono unchanged. Gains are cached; center skips multiplies; noncenter stereo uses two multiplies per frame. Appended browser/WASM payload index 51, accepting prior shorter vectors. No added buffer, fixed latency, or process allocation.",
+      "verification": {
+        "native": "make -s test-fractal-chromatic-pitch passes defaults, sanitization, stereo dry/wet endpoints, mono unchanged, immediate dry response, and existing processing tests.",
+        "browser_wasm": "Two make -s web-test-fractal-chromatic-pitch runs pass in HeadlessChrome 151 at 48 kHz using local prerecorded Guitar-TECHS stereo DI and normal Play/capture; each collects 16 captures verifying the UI route and endpoints. Active-effect memory is 2,759,768 B. Short captured callback means at center/favor-left/favor-right were 31.89/31.25/33.64% and 32.58/31.61/31.79%; peak use was 75% in each profile in both runs. These vary and are browser-host observations, not sustained device measurements.",
+        "windows": "make -s test-windows-fractal-chromatic-pitch-balance passes CLI bounds and the focused WASAPI processor path for center/left/right routing, no callback failure, and zero callback allocations. Broader make -s test-windows-host had one Poly Sustain timing assertion miss (2/20,000); focused Balance tests pass.",
+        "mingw": "make -s windows-cross-build passes all 116 MinGW targets, including shared pitch core, benchmark, WASAPI parser, and Windows host.",
+        "resources": "Four paired native Release runs on AMD Ryzen 9 5950X; 48 kHz stereo, 128 frames, 2.666667 ms budget, 2,000 warm-up and 20,000 measured callbacks. Current benchmark memory is 2,777,760 B in both center and full-right settings. p50 paired CPU deltas are −0.04/−0.04/0.00/−0.04 callback-budget percentage points; p95 deltas +1.09/+3.98/+4.76/+1.01 points. Center/right p95 values vary 25.54–43.12%; misses center/right are 0/0, 5/9, 1/1, and 0/0. Host variability prevents a stable incremental cost or deadline-safe claim. Project Balance adds zero fixed latency; Balanced profile retains 5.333 ms wet latency at 48 kHz; dry is immediate.",
+        "documentation": "make -s test-docs, make -s research-verify, jq empty research-state.json, and git diff --check pass after the published checkpoint is recorded."
+      },
+      "remaining": [
+        "Human listening, physical FM9 comparison, and physical Windows endpoint playback remain manual.",
+        "Exact FM9 Mark II Turbo guide/firmware applicability and installed firmware remain unknown.",
+        "Sustained Android/Linux/Windows target-device timing remains manual; desktop callback figures do not establish Fractal DSP use or device guarantees.",
+        "Dedicated Pitch Mix Level, Bypass Mode, Global Mix, and preset persistence remain separate unresolved controls/tasks."
+      ],
+      "official_sources": [
+        {
+          "title": "Fractal Audio Systems Blocks Guide",
+          "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
+          "revision": "November 2026. Common Mix/Level Balance definition, printed p. 4 / PDF p. 5; Pitch Mix page, printed p. 86 / PDF p. 87; checked 2026-12-14."
+        },
+        {
+          "title": "Fractal FM9 Downloads and firmware compatibility",
+          "url": "https://www.fractalaudio.com/fm9-downloads/",
+          "revision": "Checked 2026-12-14; page describes linked Blocks Guide scope as Axe-Fx III/FM3 and firmware v12.0 for FM9 Original/Turbo without a separate Mark II Turbo entry."
+        }
+      ],
+      "source_urls": [
+        "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=5",
+        "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=87",
+        "https://www.fractalaudio.com/fm9-downloads/"
+      ],
+      "qualification": "All numeric Balance behavior is project-authored. The common guide documents opposite-channel attenuation affecting wet and dry but does not establish this implementation's curve, bounds, default, mono behavior, DSP, settings, firmware applicability, or sound parity.",
+      "implementation_commit": "31ef25f2ffdd6f4e7f0b8a4af1ae0b72df3ebbc0",
+      "status": "Implementation/docs commit 31ef25f2ffdd6f4e7f0b8a4af1ae0b72df3ebbc0 is published and verified on origin/main; the research ledger is then updated separately. Automated native, local-DI browser/WASM, focused Windows, MinGW, performance, docs and research checks are recorded. Manual/device and exact-model qualifications remain open."
+    },
     {
       "name": "Fractal FM9-family Diatonic Pitch Quantize — Pitch ID 115",
       "date": "2026-12-14",
