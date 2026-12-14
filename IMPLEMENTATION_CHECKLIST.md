@@ -56,7 +56,7 @@ Project-wide completion remains open until documented high-priority gaps are eit
 - [x] Three Release benchmark runs on AMD Ryzen 9 5950X at 48 kHz stereo / 128 frames (2.666667 ms deadline), 2,000 warm-up and 20,000 measured callbacks/profile. Across Low/High EQ endpoints and both at +12 dB, whole-Hall p95 is 0.491–0.722% of the callback budget; every tested profile has 0/20,000 deadline misses and 0 processing allocations. The maximum measured call was 17.652% of the deadline. Native/active-WASM state is 267,564/267,260 B; added fixed dry latency is 0 samples. Host timing variation prevents a stable incremental CPU-cost claim; this is not Fender DSP or target-device timing.
 - [x] Synchronize brand/comparison/effects-matrix/latency/checklist documentation; `make -s test-docs` and `git diff --check` pass.
 - [x] Apply and verify the guarded `research-state.json` checkpoint after the implementation commit reaches upstream `main`; preserve prior records and queue counts.
-- [ ] Commit/push the validated implementation and published-source ledger separately to verified `main`; confirm zero ahead/behind and record commit IDs.
+- [x] Implementation `8e4d27f` and source ledger `924754e` are published to verified `main`; fresh fetch confirms zero ahead/behind.
 - [ ] Human listening, physical Tone Master Pro comparison, current Guide H applicability, installed firmware, physical Windows output, and sustained Android/Linux/Windows target timing remain manual or unknown. Do not claim Fender settings, DSP, topology, or sound parity.
 
 
