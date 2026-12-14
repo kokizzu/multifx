@@ -178,6 +178,7 @@ void print_usage(const char* executable) {
                  " [--hall-reverb-size-percent 50..150]"
                  " [--hall-reverb-low-eq-db -12..12]"
                  " [--hall-reverb-high-eq-db -12..12]"
+                 " [--hall-reverb-dispersion on|off]"
                  " [--spring-reverb-wet-tone-db -12..12]"
                  " [--room-reverb-low-eq-db -12..12]"
                  " [--room-reverb-high-eq-db -12..12]"
@@ -446,7 +447,10 @@ void print_usage(const char* executable) {
               << "hall-reverb is the project-authored Hall Reverb. Its Diffuse "
                  "control defaults to 72% (the prior 0.72 coefficient) and accepts "
                  "0..90%. Hall Size defaults to 100% and accepts 50..150%; this "
-                 "does not claim Fender settings, DSP, or sound parity.\n"
+                 "does not claim Fender settings, DSP, or sound parity. Low-frequency "
+                 "tail dispersion defaults Off; when enabled the project uses a "
+                 "250 Hz split and fixed 4 ms wet low-band delay with a 20 ms ramp. "
+                 "These are project values, not Fender settings.\n"
               << "plex-delay is the project-authored Fractal-family matrix delay. "
                  "Its delay-time LFO is off with zero depth by default; enable it "
                  "with a rate of 0.05..10 Hz and depth of 0..8 ms. Tempo sync "
@@ -1033,6 +1037,12 @@ int main(int argc, char** argv) {
                   << ", dispersion="
                   << (options.room_reverb.dispersion_enabled ? "on" : "off")
                   << " (project-authored)";
+    }
+    if (options.selected_effect ==
+        tabletfx::audio::WasapiLiveEffectId::hall_reverb) {
+        std::cout << ", dispersion="
+                  << (options.hall_reverb.dispersion_enabled ? "on" : "off")
+                  << " (project-authored, 250 Hz split / 4 ms wet delay)";
     }
     if (options.selected_effect ==
         tabletfx::audio::WasapiLiveEffectId::four_band_resonator) {

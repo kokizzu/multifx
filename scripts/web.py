@@ -2901,6 +2901,7 @@ def main() -> None:
         "test-plate-reverb",
         "test-spring-reverb",
         "test-hall-reverb-ducking",
+        "test-hall-reverb-dispersion",
         "test-room-reverb-tail-modes",
         "test-room-reverb-freeze",
         "test-reverse-reverb",
@@ -3019,6 +3020,8 @@ def main() -> None:
     elif action == "test-spring-reverb":
         browser_test(spring_reverb_only=True)
     elif action == "test-hall-reverb-ducking":
+        browser_test(hall_reverb_ducking_only=True)
+    elif action == "test-hall-reverb-dispersion":
         browser_test(hall_reverb_ducking_only=True)
     elif action in {"test-room-reverb-tail-modes", "test-room-reverb-freeze"}:
         browser_test(room_reverb_tail_modes_only=True)

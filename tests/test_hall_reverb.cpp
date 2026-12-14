@@ -486,6 +486,99 @@ void test_diffuse_smoothing_is_callback_partition_invariant() {
             "Hall Diffuse smoothing must not depend on callback partitioning");
 }
 
+void test_project_dispersion_is_default_off_wet_only_and_partition_invariant() {
+    tabletfx::HallReverbParameters base;
+    base.pre_delay_ms = 0.0F;
+    base.low_cut_hz = 20.0F;
+    base.mix = 1.0F;
+    base.decay_seconds = 2.4F;
+    base.spillover = true;
+    tabletfx::HallReverb implicit_off(48000.0F, 1U, base);
+    require(!implicit_off.parameters().dispersion_enabled,
+            "project Hall Dispersion must default off");
+
+    auto explicit_off_parameters = base;
+    explicit_off_parameters.dispersion_enabled = false;
+    tabletfx::HallReverb explicit_off(48000.0F, 1U,
+                                     explicit_off_parameters);
+    auto on_parameters = base;
+    on_parameters.dispersion_enabled = true;
+    tabletfx::HallReverb dispersed(48000.0F, 1U, on_parameters);
+    require(implicit_off.memory_bytes() == explicit_off.memory_bytes() &&
+                implicit_off.memory_bytes() == dispersed.memory_bytes(),
+            "Hall Dispersion uses fixed preallocated memory regardless of switch state");
+
+    std::vector<float> source(32768U, 0.0F);
+    for (std::size_t frame = 0U; frame < 4096U; ++frame) {
+        const float phase = 6.28318530718F * 180.0F *
+                            static_cast<float>(frame) / 48000.0F;
+        source[frame] = 0.28F * std::sin(phase) +
+                        0.12F * std::sin(phase * (4200.0F / 180.0F));
+    }
+    source[0] += 0.35F;
+    auto implicit_audio = source;
+    auto explicit_audio = source;
+    auto dispersed_audio = source;
+    implicit_off.process(implicit_audio, 1U);
+    explicit_off.process(explicit_audio, 1U);
+    dispersed.process(dispersed_audio, 1U);
+    require(implicit_audio == explicit_audio,
+            "explicitly disabled Hall Dispersion preserves the default output exactly");
+    double difference_energy = 0.0;
+    for (std::size_t index = 0U; index < dispersed_audio.size(); ++index) {
+        require(std::isfinite(dispersed_audio[index]),
+                "project Hall Dispersion must keep the wet output finite");
+        const double difference = dispersed_audio[index] - implicit_audio[index];
+        difference_energy += difference * difference;
+    }
+    require(difference_energy > 1.0e-6,
+            "project Hall Dispersion must change the wet reverb tail");
+
+    tabletfx::HallReverb contiguous(44100.0F, 2U, base);
+    tabletfx::HallReverb partitioned(44100.0F, 2U, base);
+    std::vector<float> stereo_source(12037U * 2U);
+    for (std::size_t frame = 0U; frame < stereo_source.size() / 2U; ++frame) {
+        const float sample = 0.25F * std::sin(0.019F * static_cast<float>(frame));
+        stereo_source[frame * 2U] = sample;
+        stereo_source[frame * 2U + 1U] = -0.6F * sample;
+    }
+    auto whole = stereo_source;
+    auto split = stereo_source;
+    contiguous.process(std::span<float>(whole.data(), 137U * 2U), 2U);
+    partitioned.process(std::span<float>(split.data(), 137U * 2U), 2U);
+    auto switched_on = base;
+    switched_on.dispersion_enabled = true;
+    contiguous.configure(switched_on);
+    partitioned.configure(switched_on);
+    contiguous.process(std::span<float>(whole.data() + 137U * 2U,
+                                        whole.size() - 137U * 2U), 2U);
+    constexpr std::array<std::size_t, 6U> block_sizes{1U, 17U, 3U, 64U, 11U, 29U};
+    std::size_t frame = 137U;
+    std::size_t block = 0U;
+    while (frame < split.size() / 2U) {
+        const std::size_t count = std::min(block_sizes[block % block_sizes.size()],
+                                           split.size() / 2U - frame);
+        partitioned.process(std::span<float>(split.data() + frame * 2U,
+                                             count * 2U), 2U);
+        frame += count;
+        ++block;
+    }
+    require(whole == split,
+            "Hall Dispersion smoothing and delay state must be callback-partition invariant");
+
+    auto dry_parameters = base;
+    dry_parameters.mix = 0.0F;
+    tabletfx::HallReverb dry_off(48000.0F, 1U, dry_parameters);
+    dry_parameters.dispersion_enabled = true;
+    tabletfx::HallReverb dry_on(48000.0F, 1U, dry_parameters);
+    auto dry_input = source;
+    auto dry_output = source;
+    dry_off.process(dry_input, 1U);
+    dry_on.process(dry_output, 1U);
+    require(dry_input == source && dry_output == source,
+            "Hall Dispersion must not delay or color the dry path");
+}
+
 void test_wet_ducking_reduces_reverb_and_recovers_after_phrases() {
     tabletfx::HallReverbParameters plain_parameters;
     plain_parameters.pre_delay_ms = 0.0F;
@@ -848,6 +941,7 @@ void test_process_does_not_allocate() {
     parameters.ducking_enabled = true;
     parameters.low_eq_db = 6.0F;
     parameters.high_eq_db = -3.0F;
+    parameters.dispersion_enabled = true;
     tabletfx::HallReverb reverb(48000.0F, 2, parameters);
     std::array<float, 1024> audio{};
     for (std::size_t frame = 0; frame < audio.size() / 2; ++frame) {
@@ -926,6 +1020,7 @@ int main() {
         test_project_wet_eq_mid_tail_activation_reseeds_each_channel();
         test_diffuse_default_and_range_change_only_wet_response();
         test_diffuse_smoothing_is_callback_partition_invariant();
+        test_project_dispersion_is_default_off_wet_only_and_partition_invariant();
         test_wet_ducking_reduces_reverb_and_recovers_after_phrases();
         test_wet_ducking_is_stereo_linked_and_keeps_dry_path_immediate();
         test_ducking_state_clears_on_no_tail_bypass_and_spills_when_enabled();

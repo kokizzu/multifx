@@ -1278,6 +1278,11 @@ std::size_t WasapiLiveEffectProcessor::spring_reverb_memory_bytes()
     return spring_reverb_ ? spring_reverb_->memory_bytes() : 0U;
 }
 
+std::size_t WasapiLiveEffectProcessor::hall_reverb_memory_bytes()
+    const noexcept {
+    return hall_reverb_ ? hall_reverb_->memory_bytes() : 0U;
+}
+
 std::size_t WasapiLiveEffectProcessor::convolution_reverb_memory_bytes()
     const noexcept {
     return convolution_reverb_ ? convolution_reverb_->memory_bytes() : 0U;

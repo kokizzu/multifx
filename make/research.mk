@@ -295,6 +295,19 @@ apply-fender-hall-eq-checkpoint:
 verify-fender-hall-eq-checkpoint:
 	$(PYTHON) scripts/record_fender_hall_eq_checkpoint.py verify
 
+.PHONY: plan-fender-hall-dispersion-checkpoint apply-fender-hall-dispersion-checkpoint verify-fender-hall-dispersion-checkpoint test-fender-hall-dispersion-checkpoint
+plan-fender-hall-dispersion-checkpoint:
+	$(PYTHON) scripts/record_fender_hall_dispersion_checkpoint.py plan
+
+apply-fender-hall-dispersion-checkpoint:
+	$(PYTHON) scripts/record_fender_hall_dispersion_checkpoint.py apply
+
+verify-fender-hall-dispersion-checkpoint:
+	$(PYTHON) scripts/record_fender_hall_dispersion_checkpoint.py verify
+
+test-fender-hall-dispersion-checkpoint:
+	$(PYTHON) scripts/test_fender_hall_dispersion_checkpoint.py
+
 .PHONY: plan-fractal-three-voice-synth-wasapi-checkpoint apply-fractal-three-voice-synth-wasapi-checkpoint verify-fractal-three-voice-synth-wasapi-checkpoint
 plan-fractal-three-voice-synth-wasapi-checkpoint:
 	$(PYTHON) scripts/record_fractal_three_voice_synth_wasapi_checkpoint.py plan

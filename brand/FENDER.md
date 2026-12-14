@@ -95,6 +95,42 @@ browser/WASM state at 48 kHz stereo. Automated evidence and callback-budget
 measurements are in `IMPLEMENTATION_CHECKLIST.md` and `LATENCY_AND_QUALITY.md`.
 
 
+### Large Hall Dispersion Switch — project-authored Hall Reverb control (2026-12-15)
+
+The exact-model [Tone Master Pro Model Guide v1.1.100 / Rev. A](https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf#page=55),
+printed p. 53, lists a Large Hall DISPERSION SWITCH and describes it as
+adjusting the amount of delay applied to low frequencies in the reverb trail.
+It does not publish a delay amount/range, default, resolution, split/filter
+law, topology, processing placement, DSP cost, or latency. Fender's official
+firmware page checked 2026-12-15 lists v1.8.87 (2026-11-23); its current notes
+do not mention this switch. This does not establish unchanged behavior or
+installed firmware. The current official Model Guide H PDF could not be
+inspected, so the newer guide's applicability remains unknown.
+
+TabletFX adds a project-authored, default-Off wet-tail low-frequency delay to
+the existing categorized Hall Reverb at Reverb ID 29 / display 30. It uses a
+one-pole 250 Hz low-pass split, a fixed 4 ms delay on the low component, the
+immediate high-frequency remainder, and the existing 20 ms blend ramp. The
+direct dry path remains immediate; only the wet low component is delayed. The
+fixed ring is allocated at construction regardless of switch state, processing
+does not allocate, and the settled Off path skips its additional per-sample
+work. At 48 kHz stereo, total state is 269,196 B native / 268,860 B active
+browser/WASM, +1,632 / +1,600 B from the prior Hall EQ state. No picker row,
+active-model count, or fixed dry-path latency is added.
+
+Five paired 48 kHz stereo / 128-frame Linux Release runs on a Ryzen 9 5950X
+measured median whole-Hall p50/p95 callback shares of 0.413%/0.419% Off and
+0.499%/0.504% On against the 2.667 ms callback deadline. Per-run p95 ranges
+were 0.417–1.096% Off and 0.502–1.112% On; two runs were heavily contended,
+including a local Ollama process using about 16 CPU cores. The median p95
+difference is 2.26 microseconds, or 0.085 percentage points of the callback
+budget, but the overlapping ranges do not support a stable incremental CPU
+claim. All profiles had finite output, zero callback allocations, and zero
+deadline misses. These are project processor-call measurements, not Fender
+DSP usage or device guarantees. Native, browser/WASM local-guitar Play,
+portable Windows-host, and MinGW evidence plus manual limitations are in
+`IMPLEMENTATION_CHECKLIST.md` and `LATENCY_AND_QUALITY.md`.
+
 ### Large Plate High/Low Tone shelves (REV-03, 2026-12-10)
 
 The exact-model [Model Guide v1.1.100 / Rev. A](https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf#page=56),

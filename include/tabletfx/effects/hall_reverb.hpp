@@ -38,6 +38,9 @@ struct HallReverbParameters {
     // coefficient frequencies, curve, and defaults are not Fender settings.
     float low_eq_db = 0.0F;
     float high_eq_db = 0.0F;
+    // Project-authored wet-tail low-frequency dispersion. Its crossover,
+    // delay, and smoothing are implementation choices, not Fender settings.
+    bool dispersion_enabled = false;
 };
 
 // Project-authored, algorithmic Hall reverb. The dry path has no added
@@ -102,6 +105,9 @@ private:
     float target_low_eq_gain_ = 1.0F;
     float high_eq_gain_ = 1.0F;
     float target_high_eq_gain_ = 1.0F;
+    float dispersion_alpha_ = 0.0F;
+    float dispersion_mix_ = 0.0F;
+    float target_dispersion_mix_ = 0.0F;
     float level_ = 1.0F;
     float target_level_ = 1.0F;
     float ducking_threshold_ = 0.015848932F;
@@ -117,10 +123,12 @@ private:
     float diffuser_coefficient_step_ = 0.0F;
     float low_eq_gain_step_ = 0.0F;
     float high_eq_gain_step_ = 0.0F;
+    float dispersion_step_ = 0.0F;
     float level_step_ = 0.0F;
     std::size_t parameter_ramp_remaining_ = 0;
     std::size_t parameter_ramp_total_ = 1;
     std::vector<float> storage_;
+    std::vector<float> dispersion_storage_;
     std::size_t predelay_capacity_ = 1;
     std::array<std::size_t, 2> predelay_offset_{};
     std::array<std::size_t, 2> predelay_index_{};
@@ -128,9 +136,14 @@ private:
     std::array<float, 2> highpass_previous_{};
     std::array<float, 2> low_eq_state_{};
     std::array<float, 2> high_eq_state_{};
+    std::array<float, 2> dispersion_low_state_{};
+    std::array<std::size_t, 2> dispersion_index_{};
+    std::size_t dispersion_delay_samples_ = 1;
+    std::size_t dispersion_capacity_ = 2;
     std::array<DelayLine, 12> combs_{};
     std::array<DelayLine, 4> diffusers_{};
     bool wet_eq_active_ = false;
+    bool dispersion_active_ = false;
     std::uint8_t wet_eq_reseed_mask_ = 0U;
     bool bypass_cleared_ = true;
 };

@@ -1463,6 +1463,19 @@ bool parse_wasapi_live_host_options(
             hall_reverb_option_seen = true;
             continue;
         }
+        if (option == "--hall-reverb-dispersion") {
+            if (argument >= arguments.size()) {
+                error = "--hall-reverb-dispersion requires on or off";
+                return false;
+            }
+            if (!parse_boolean(arguments[argument++],
+                               parsed.hall_reverb.dispersion_enabled)) {
+                error = "--hall-reverb-dispersion must be on or off";
+                return false;
+            }
+            hall_reverb_option_seen = true;
+            continue;
+        }
         if (option == "--spring-reverb-wet-tone-db") {
             if (argument >= arguments.size()) {
                 error = "--spring-reverb-wet-tone-db requires a value in -12..12 dB";

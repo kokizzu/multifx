@@ -21,6 +21,8 @@ constexpr float kMaximumHallSizePercent = 150.0F;
 constexpr float kLowEqPivotHz = 250.0F;
 constexpr float kHighEqPivotHz = 5000.0F;
 constexpr float kMaximumEqGainDb = 12.0F;
+constexpr float kDispersionLowpassHz = 250.0F;
+constexpr float kDispersionDelayMs = 4.0F;
 constexpr float kParameterSmoothingMs = 20.0F;
 constexpr float kMaxInternalSample = 64.0F;
 constexpr float kPiTimesTwo = 6.28318530718F;
@@ -91,7 +93,12 @@ HallReverb::HallReverb(float sample_rate, std::uint16_t channels,
             storage_samples += line.length;
         }
     }
+    dispersion_delay_samples_ = samples_for_ms(sample_rate_, kDispersionDelayMs);
+    dispersion_capacity_ = dispersion_delay_samples_ + 1U;
+    dispersion_storage_.assign(
+        static_cast<std::size_t>(channels_) * dispersion_capacity_, 0.0F);
     storage_.assign(storage_samples, 0.0F);
+    dispersion_alpha_ = std::exp(-kPiTimesTwo * kDispersionLowpassHz / sample_rate_);
     low_eq_alpha_ = std::exp(-kPiTimesTwo *
         std::min(kLowEqPivotHz, sample_rate_ * 0.15F) / sample_rate_);
     high_eq_alpha_ = std::exp(-kPiTimesTwo *
@@ -108,6 +115,8 @@ HallReverb::HallReverb(float sample_rate, std::uint16_t channels,
     low_eq_gain_ = target_low_eq_gain_;
     high_eq_gain_ = target_high_eq_gain_;
     level_ = target_level_;
+    dispersion_mix_ = target_dispersion_mix_;
+    dispersion_active_ = target_dispersion_mix_ > 0.0F;
     for (auto& line : combs_) {
         line.feedback = line.feedback_target;
         line.feedback_step = 0.0F;
@@ -116,7 +125,8 @@ HallReverb::HallReverb(float sample_rate, std::uint16_t channels,
 }
 
 std::size_t HallReverb::memory_bytes() const noexcept {
-    return sizeof(*this) + storage_.capacity() * sizeof(float);
+    return sizeof(*this) + storage_.capacity() * sizeof(float) +
+           dispersion_storage_.capacity() * sizeof(float);
 }
 
 void HallReverb::configure(HallReverbParameters parameters) noexcept {
@@ -154,8 +164,16 @@ void HallReverb::configure(HallReverbParameters parameters) noexcept {
         finite_or(parameters.ducking_attack_ms, 5.0F), 1.0F, 100.0F);
     parameters.ducking_release_ms = std::clamp(
         finite_or(parameters.ducking_release_ms, 250.0F), 20.0F, 2000.0F);
+    const bool enable_dispersion =
+        !parameters_.dispersion_enabled && parameters.dispersion_enabled;
     parameters_ = parameters;
     if (!parameters_.ducking_enabled) ducking_envelope_ = 0.0F;
+    if (enable_dispersion && !dispersion_active_) {
+        std::fill(dispersion_storage_.begin(), dispersion_storage_.end(), 0.0F);
+        dispersion_index_.fill(0U);
+        dispersion_low_state_.fill(0.0F);
+        dispersion_active_ = true;
+    }
     target_decay_seconds_ = parameters_.decay_seconds;
     update_targets();
 }
@@ -171,6 +189,8 @@ void HallReverb::update_targets() noexcept {
     target_diffuser_coefficient_ = parameters_.diffuse_percent * 0.01F;
     target_low_eq_gain_ = std::pow(10.0F, parameters_.low_eq_db / 20.0F);
     target_high_eq_gain_ = std::pow(10.0F, parameters_.high_eq_db / 20.0F);
+    dispersion_alpha_ = std::exp(-kPiTimesTwo * kDispersionLowpassHz / sample_rate_);
+    target_dispersion_mix_ = parameters_.dispersion_enabled ? 1.0F : 0.0F;
     const bool requested_wet_eq = parameters_.low_eq_db != 0.0F ||
                                   parameters_.high_eq_db != 0.0F;
     if (requested_wet_eq && !wet_eq_active_) {
@@ -218,6 +238,7 @@ void HallReverb::update_targets() noexcept {
         (target_diffuser_coefficient_ - diffuser_coefficient_) / ramp;
     low_eq_gain_step_ = (target_low_eq_gain_ - low_eq_gain_) / ramp;
     high_eq_gain_step_ = (target_high_eq_gain_ - high_eq_gain_) / ramp;
+    dispersion_step_ = (target_dispersion_mix_ - dispersion_mix_) / ramp;
     level_step_ = (target_level_ - level_) / ramp;
     for (auto& line : combs_) {
         line.feedback_step = (line.feedback_target - line.feedback) / ramp;
@@ -234,6 +255,7 @@ void HallReverb::advance_parameters() noexcept {
     diffuser_coefficient_ += diffuser_coefficient_step_;
     low_eq_gain_ += low_eq_gain_step_;
     high_eq_gain_ += high_eq_gain_step_;
+    dispersion_mix_ += dispersion_step_;
     level_ += level_step_;
     for (auto& line : combs_) line.feedback += line.feedback_step;
     --parameter_ramp_remaining_;
@@ -246,6 +268,8 @@ void HallReverb::advance_parameters() noexcept {
         diffuser_coefficient_ = target_diffuser_coefficient_;
         low_eq_gain_ = target_low_eq_gain_;
         high_eq_gain_ = target_high_eq_gain_;
+        dispersion_mix_ = target_dispersion_mix_;
+        dispersion_active_ = target_dispersion_mix_ > 0.0F;
         level_ = target_level_;
         for (auto& line : combs_) line.feedback = line.feedback_target;
         if (target_low_eq_gain_ == 1.0F && target_high_eq_gain_ == 1.0F) {
@@ -399,6 +423,35 @@ void HallReverb::process_internal(std::span<float> interleaved,
             }
             wet *= wet_duck_gain;
 
+            if (dispersion_active_) {
+                const std::size_t dispersion_offset =
+                    static_cast<std::size_t>(channel) * dispersion_capacity_;
+                const std::size_t dispersion_index = dispersion_index_[channel];
+                const float low_band =
+                    dispersion_alpha_ * dispersion_low_state_[channel] +
+                    (1.0F - dispersion_alpha_) * wet;
+                dispersion_low_state_[channel] =
+                    std::isfinite(low_band) ? low_band : 0.0F;
+                dispersion_storage_[dispersion_offset + dispersion_index] =
+                    dispersion_low_state_[channel];
+                const std::size_t delayed_index = wrap_subtract(
+                    dispersion_index, dispersion_delay_samples_,
+                    dispersion_capacity_);
+                const float delayed_low =
+                    dispersion_storage_[dispersion_offset + delayed_index];
+                dispersion_index_[channel] =
+                    dispersion_index + 1U == dispersion_capacity_
+                        ? 0U
+                        : dispersion_index + 1U;
+                if (dispersion_mix_ > 0.0F) {
+                    const float high_band =
+                        wet - dispersion_low_state_[channel];
+                    const float dispersed = high_band + delayed_low;
+                    wet += (dispersed - wet) * dispersion_mix_;
+                    if (!std::isfinite(wet)) wet = 0.0F;
+                }
+            }
+
             const float output = bypassed ? passthrough + wet * mix_ * level_
                                           : dry * (1.0F - mix_) + wet * mix_ * level_;
             interleaved[sample_index] = std::isfinite(output) ? output : 0.0F;
@@ -408,11 +461,14 @@ void HallReverb::process_internal(std::span<float> interleaved,
 
 void HallReverb::reset() noexcept {
     std::fill(storage_.begin(), storage_.end(), 0.0F);
+    std::fill(dispersion_storage_.begin(), dispersion_storage_.end(), 0.0F);
     predelay_index_.fill(0);
     input_previous_.fill(0.0F);
     highpass_previous_.fill(0.0F);
     low_eq_state_.fill(0.0F);
     high_eq_state_.fill(0.0F);
+    dispersion_low_state_.fill(0.0F);
+    dispersion_index_.fill(0U);
     ducking_envelope_ = 0.0F;
     for (auto& line : combs_) {
         line.index = 0;
@@ -429,6 +485,8 @@ void HallReverb::reset() noexcept {
     diffuser_coefficient_ = target_diffuser_coefficient_;
     low_eq_gain_ = target_low_eq_gain_;
     high_eq_gain_ = target_high_eq_gain_;
+    dispersion_mix_ = target_dispersion_mix_;
+    dispersion_active_ = target_dispersion_mix_ > 0.0F;
     level_ = target_level_;
     wet_eq_active_ = target_low_eq_gain_ != 1.0F ||
                      target_high_eq_gain_ != 1.0F;

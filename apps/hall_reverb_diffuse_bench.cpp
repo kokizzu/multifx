@@ -32,6 +32,7 @@ struct Profile {
     float hall_size_percent;
     float low_eq_db;
     float high_eq_db;
+    bool dispersion_enabled;
 };
 
 double percentile(const std::vector<double>& sorted, double fraction) {
@@ -62,6 +63,7 @@ bool run_profile(const Profile& profile,
     parameters.hall_size_percent = profile.hall_size_percent;
     parameters.low_eq_db = profile.low_eq_db;
     parameters.high_eq_db = profile.high_eq_db;
+    parameters.dispersion_enabled = profile.dispersion_enabled;
     tabletfx::HallReverb effect(kSampleRate, kChannels, parameters);
     std::array<float, kBlockSamples> block{};
     std::vector<double> durations_us;
@@ -112,6 +114,8 @@ bool run_profile(const Profile& profile,
               << " hall_size_percent=" << profile.hall_size_percent
               << " low_eq_db=" << profile.low_eq_db
               << " high_eq_db=" << profile.high_eq_db
+              << " dispersion_enabled="
+              << (profile.dispersion_enabled ? "true" : "false")
               << " sample_rate_hz=" << static_cast<unsigned>(kSampleRate)
               << " block_frames=" << kBlockFrames
               << " channels=" << kChannels
@@ -171,17 +175,18 @@ int main() {
               << " measured callbacks per profile. Timings are Linux processor-call "
                  "measurements, not Windows device or Fender DSP measurements.\n";
     const auto source = guitar_input();
-    constexpr std::array<Profile, 10U> profiles{{
-        {"default", 72.0F, 100.0F, 0.0F, 0.0F},
-        {"size-minimum", 72.0F, 50.0F, 0.0F, 0.0F},
-        {"size-maximum", 72.0F, 150.0F, 0.0F, 0.0F},
-        {"diffuse-minimum", 0.0F, 100.0F, 0.0F, 0.0F},
-        {"diffuse-maximum", 90.0F, 100.0F, 0.0F, 0.0F},
-        {"low-eq-minimum", 72.0F, 100.0F, -12.0F, 0.0F},
-        {"low-eq-maximum", 72.0F, 100.0F, 12.0F, 0.0F},
-        {"high-eq-minimum", 72.0F, 100.0F, 0.0F, -12.0F},
-        {"high-eq-maximum", 72.0F, 100.0F, 0.0F, 12.0F},
-        {"both-eq-maximum", 72.0F, 100.0F, 12.0F, 12.0F},
+    constexpr std::array<Profile, 11U> profiles{{
+        {"default", 72.0F, 100.0F, 0.0F, 0.0F, false},
+        {"dispersion-on", 72.0F, 100.0F, 0.0F, 0.0F, true},
+        {"size-minimum", 72.0F, 50.0F, 0.0F, 0.0F, false},
+        {"size-maximum", 72.0F, 150.0F, 0.0F, 0.0F, false},
+        {"diffuse-minimum", 0.0F, 100.0F, 0.0F, 0.0F, false},
+        {"diffuse-maximum", 90.0F, 100.0F, 0.0F, 0.0F, false},
+        {"low-eq-minimum", 72.0F, 100.0F, -12.0F, 0.0F, false},
+        {"low-eq-maximum", 72.0F, 100.0F, 12.0F, 0.0F, false},
+        {"high-eq-minimum", 72.0F, 100.0F, 0.0F, -12.0F, false},
+        {"high-eq-maximum", 72.0F, 100.0F, 0.0F, 12.0F, false},
+        {"both-eq-maximum", 72.0F, 100.0F, 12.0F, 12.0F, false},
     }};
     bool okay = true;
     for (const auto& profile : profiles) {

@@ -480,6 +480,7 @@ public:
     [[nodiscard]] std::size_t prime_bbd_delay_memory_bytes() const noexcept;
     [[nodiscard]] std::size_t studio_pan_delay_memory_bytes() const noexcept;
     [[nodiscard]] std::size_t spring_reverb_memory_bytes() const noexcept;
+    [[nodiscard]] std::size_t hall_reverb_memory_bytes() const noexcept;
     [[nodiscard]] std::size_t convolution_reverb_memory_bytes() const noexcept;
     [[nodiscard]] std::size_t convolution_reverb_impulse_frames() const noexcept;
     [[nodiscard]] std::size_t poly_pitch_shifter_memory_bytes() const noexcept;

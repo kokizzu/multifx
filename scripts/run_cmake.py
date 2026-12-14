@@ -852,6 +852,7 @@ def main() -> None:
             "bench-celestial-reverb",
             "bench-room-reverb-freeze",
             "bench-hall-reverb-diffuse",
+            "bench-hall-reverb-dispersion",
             "bench-prime-drum-machine",
             "test-delay-unit",
             "test-target",
@@ -1204,7 +1205,7 @@ def main() -> None:
         bench_celestial_reverb(cmake)
     elif action == "bench-room-reverb-freeze":
         bench_room_reverb_freeze(cmake)
-    elif action == "bench-hall-reverb-diffuse":
+    elif action in {"bench-hall-reverb-diffuse", "bench-hall-reverb-dispersion"}:
         bench_hall_reverb_diffuse(cmake)
     elif action == "bench-prime-drum-machine":
         bench_prime_drum_machine(cmake)

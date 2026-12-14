@@ -4582,6 +4582,42 @@ are desktop processor calls, not full-chain, Windows/Android/Linux device, or
 Fender DSP estimates.
 
 
+## Fender Tone Master Pro Large Hall Dispersion — CPU and memory (2026-12-15)
+
+The exact-model Model Guide v1.1.100 / Rev. A lists a Large Hall Dispersion
+Switch and says it adjusts low-frequency delay in the reverb trail; the guide
+publishes no amount/range/default, filter split, placement, DSP, or latency.
+The current Guide H applicability and installed device firmware are unknown.
+TabletFX maps this control role to a project-authored switch on the existing
+Hall Reverb ID 29. It defaults Off and uses a 250 Hz one-pole wet split, fixed
+4 ms delay on the low component, immediate high remainder, and a 20 ms ramp.
+Only the wet low component is delayed; the dry path adds zero frames. Native
+state is 269,196 B (+1,632 B) and active WASM state is 268,860 B (+1,600 B) at
+48 kHz stereo. The buffer is preallocated at construction in both switch
+states; processing allocates nothing, and the settled Off path bypasses the
+additional per-sample processing.
+
+`make -s bench-hall-reverb-dispersion` was measured in five serial Release
+runs on an AMD Ryzen 9 5950X Linux host, using 2,000 warm-up and 20,000 measured
+48 kHz stereo callbacks per profile, 128 frames each (2.666667 ms deadline).
+Percentages below are the whole Hall processor's measured call time relative
+to one callback deadline, not a vendor DSP meter.
+
+| Profile | State | Median p50 | Median p95 | Median p99 | Median p99.9 | Median run max | Misses / allocations per run |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Hall default, Dispersion Off | 269,196 B | 0.413% | 0.419% | 0.708% | 0.907% | 4.879% | 0 / 0 |
+| Hall default, Dispersion On | 269,196 B | 0.499% | 0.504% | 0.794% | 1.008% | 2.130% | 0 / 0 |
+
+Across the five runs, p95 ranged 0.417–1.096% Off and 0.502–1.112% On. The
+median p95 delta is 2.26 microseconds, or 0.085 percentage points of the
+2.667 ms callback budget, but the ranges overlap and the measured delta is
+not stable under contention. A local Ollama process used about 16 CPU cores
+during two runs; the Off profile was first in each pair, and scheduling/clock
+variation materially affected the results. All ten measured profiles had
+finite output, zero callback allocations, and 0/20,000 deadline misses. Do not
+use these desktop figures as Windows/Android/Linux device guarantees or Fender
+DSP estimates. Target-device timing and listening remain manual.
+
 ## XRecer XR1 Wow Flutter Windows WASAPI route — CPU and memory (2026-12-11)
 
 This change exposes the existing project-authored Wow Flutter ID 150 in the Windows live host; it does not change its algorithm, picker entry, defaults, or browser/WASM path. The exact-model XR1 User Manual V1.1.0 lists Wow Flutter under Modulation but publishes no model-specific controls, bounds, defaults, topology, DSP use, or latency. Host flags reuse the existing project ranges and defaults and must be selected with `--effect xr1-wow-flutter`; they do not establish XR1 settings or sound parity. The wet tap remains centered at 2 ms with up to ±1.5 ms variation, while the dry path has zero fixed added frames.
