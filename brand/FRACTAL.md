@@ -657,6 +657,12 @@ implementation needs a separate project-authored design. Exact FM9 Mark II
 Turbo applicability and installed firmware remain unknown; no Fractal DSP,
 tracking-quality, or sound parity is claimed.
 
+**Tracking and Detector Source recheck (2026-12-14):** The November 2026 Blocks Guide, printed p. 77 / PDF p. 78, says Chromatic Pitch types can optimize for single NOTES or CHORDS, but publishes no detector algorithm, mode default, quality, or latency. Its separate **Tracking** splice-length control is for Whammy and Virtual Capo. Detector Source is Block In or Input 1/2/3/4; Block In analyzes the Pitch block input and can include effect tails and Pitch feedback, while a numbered input is an independent physical-input tap unaffected by other preset effects. The Input/Output page, printed p. 5 / PDF p. 6, maps each numbered Input block to its corresponding physical input. Detune and Crystal do not use Detector Source.
+
+The current FM9 Downloads page, checked 2026-12-14, still describes the linked guide as Axe-Fx III/FM3 material and lists firmware v12.0 (2026-07-07) for FM9 Original/Turbo without separately naming Mark II Turbo; its linked FM9 Owner's Manual is v3.x dated 2022-08-17. Installed firmware and Mark II Turbo applicability remain unknown. Code review confirms Pitch ID 112 performs fixed shifts without input-note tracking and does not receive an independently selectable physical Input 1–4 detector bus. No selector or NOTES/CHORDS control is added: without the underlying tracker and input routing, either would misrepresent behavior. This remains an explicit implementation gap, not a negative feature claim.
+
+Sources: [November 2026 Blocks Guide, Detector Source and Pitch Tracking, printed p. 77 / PDF p. 78](https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=78); [Input/Output page, printed p. 5 / PDF p. 6](https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=7); [FM9 Downloads and firmware, checked 2026-12-14](https://www.fractalaudio.com/fm9-downloads/).
+
 The Blocks Guide documents these controls for the FM9 family, but does not
 publish their algorithms, tracking quality, latency, DSP use, or simultaneous
 availability. It does not separately state whether the FM9 Mark II Turbo or

@@ -171,6 +171,26 @@ apply-fractal-pitch-bypass-state:
 verify-fractal-pitch-bypass-state:
 	$(PYTHON) scripts/record_fractal_chromatic_pitch_bypass_checkpoint.py verify-state
 
+.PHONY: plan-fractal-pitch-tracking-source-gap-docs apply-fractal-pitch-tracking-source-gap-docs verify-fractal-pitch-tracking-source-gap-docs
+.PHONY: plan-fractal-pitch-tracking-source-gap-state apply-fractal-pitch-tracking-source-gap-state verify-fractal-pitch-tracking-source-gap-state
+plan-fractal-pitch-tracking-source-gap-docs:
+	$(PYTHON) scripts/record_fractal_pitch_tracking_source_audit.py plan-docs
+
+apply-fractal-pitch-tracking-source-gap-docs:
+	$(PYTHON) scripts/record_fractal_pitch_tracking_source_audit.py apply-docs
+
+verify-fractal-pitch-tracking-source-gap-docs:
+	$(PYTHON) scripts/record_fractal_pitch_tracking_source_audit.py verify-docs
+
+plan-fractal-pitch-tracking-source-gap-state:
+	$(PYTHON) scripts/record_fractal_pitch_tracking_source_audit.py plan-state
+
+apply-fractal-pitch-tracking-source-gap-state:
+	$(PYTHON) scripts/record_fractal_pitch_tracking_source_audit.py apply-state
+
+verify-fractal-pitch-tracking-source-gap-state:
+	$(PYTHON) scripts/record_fractal_pitch_tracking_source_audit.py verify-state
+
 .PHONY: plan-convolution-ir-opus-checkpoint apply-convolution-ir-opus-checkpoint
 plan-convolution-ir-opus-checkpoint:
 	$(PYTHON) scripts/record_convolution_ir_opus_checkpoint.py plan
