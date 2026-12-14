@@ -65,6 +65,7 @@ void print_usage(const char* executable) {
                  " [--fractal-chromatic-voice-mix 1..4 0..1]"
                  " [--fractal-chromatic-input-gain-db -24..12]"
                  " [--fractal-chromatic-balance-percent -100..100]"
+                 " [--fractal-chromatic-block-level-db -24..12]"
                  " [--fractal-chromatic-formant-correction on|off]"
                  " [--fractal-chromatic-formant-shift-semitones -12..12]"
                  " [--poly-pitch-target-semitones -24..24]"
@@ -1079,6 +1080,8 @@ int main(int argc, char** argv) {
                   << options.fractal_chromatic_pitch.high_cut_hz
                   << ", input-gain-db="
                   << options.fractal_chromatic_pitch.input_gain_db
+                  << ", block-level-db="
+                  << options.fractal_chromatic_pitch.block_level_db
                   << ", kill-dry="
                   << (options.fractal_chromatic_pitch.kill_dry ? "on" : "off")
                   << ", formant-correction="

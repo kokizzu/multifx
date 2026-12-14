@@ -69,6 +69,10 @@ struct FractalChromaticPitchParameters {
     // default, or curve. This project uses centered 0% and linear opposite-
     // channel attenuation over -100..+100% on stereo output only.
     float balance_percent = 0.0F;
+    // Project-authored overall block output trim. The Blocks Guide documents
+    // Pitch Mix Level as the block's output level but publishes no range or
+    // default. 0 dB is an exact neutral default; changes ramp over 5 ms.
+    float block_level_db = 0.0F;
     // Project-authored master scalars based on the documented Fractal roles.
     // Fractal's numeric bounds/defaults are not published in the Blocks Guide.
     float master_pan_scale = 1.0F;
@@ -220,6 +224,9 @@ private:
     float master_level_ = 1.0F;
     float output_balance_left_gain_ = 1.0F;
     float output_balance_right_gain_ = 1.0F;
+    float block_level_current_ = 1.0F;
+    float block_level_target_ = 1.0F;
+    std::uint32_t block_level_ramp_remaining_ = 0U;
     std::array<float, 2> feedback_last_{};
     float lfo_sine_ = 0.0F;
     float lfo_cosine_ = 1.0F;

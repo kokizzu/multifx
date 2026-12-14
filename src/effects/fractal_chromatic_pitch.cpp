@@ -22,11 +22,14 @@ constexpr float kMinMix = 0.0F;
 constexpr float kMaxMix = 1.0F;
 constexpr float kMinInputGainDb = -24.0F;
 constexpr float kMaxInputGainDb = 12.0F;
+constexpr float kMinBlockLevelDb = -24.0F;
+constexpr float kMaxBlockLevelDb = 12.0F;
 constexpr float kMinWetCutHz = 0.0F;
 constexpr float kMaxWetCutHz = 20000.0F;
 constexpr float kPi = 3.14159265358979323846F;
 constexpr float kDryGainRampMilliseconds = 5.0F;
 constexpr float kVoiceMixRampMilliseconds = 5.0F;
+constexpr float kBlockLevelRampMilliseconds = 5.0F;
 
 float finite_or(float value, float fallback) noexcept {
     return std::isfinite(value) ? value : fallback;
@@ -197,6 +200,13 @@ void FractalChromaticPitch::set_parameters(
     }
     parameters_ = sanitize(parameters);
     input_gain_ = db_to_linear(parameters_.input_gain_db);
+    const float requested_block_level = db_to_linear(parameters_.block_level_db);
+    if (requested_block_level != block_level_target_) {
+        block_level_target_ = requested_block_level;
+        block_level_ramp_remaining_ = std::max<std::uint32_t>(
+            1U, static_cast<std::uint32_t>(std::lround(
+                    sample_rate_ * kBlockLevelRampMilliseconds / 1000.0F)));
+    }
     update_output_balance_gains();
     const std::uint32_t mix_ramp_frames = voice_mix_ramp_frames(sample_rate_);
     for (std::size_t voice = 0U; voice < voice_state_.size(); ++voice) {
@@ -295,6 +305,13 @@ bool FractalChromaticPitch::set_parameters_realtime(
     }
     parameters_ = parameters;
     input_gain_ = db_to_linear(parameters_.input_gain_db);
+    const float requested_block_level = db_to_linear(parameters_.block_level_db);
+    if (requested_block_level != block_level_target_) {
+        block_level_target_ = requested_block_level;
+        block_level_ramp_remaining_ = std::max<std::uint32_t>(
+            1U, static_cast<std::uint32_t>(std::lround(
+                    sample_rate_ * kBlockLevelRampMilliseconds / 1000.0F)));
+    }
     update_output_balance_gains();
     update_dry_gain_target(previous_dry_gain, previous_kill_dry);
     update_wet_filter_coefficients();
@@ -381,6 +398,8 @@ FractalChromaticPitchParameters FractalChromaticPitch::sanitize(
                                               kMinLevelDb, kMaxLevelDb);
     parameters.balance_percent = clamp_finite(
         parameters.balance_percent, 0.0F, -100.0F, 100.0F);
+    parameters.block_level_db = clamp_finite(
+        parameters.block_level_db, 0.0F, kMinBlockLevelDb, kMaxBlockLevelDb);
     parameters.master_pan_scale = clamp_finite(
         parameters.master_pan_scale, 1.0F, -2.0F, 2.0F);
     parameters.master_feedback_scale = clamp_finite(
@@ -600,6 +619,12 @@ void FractalChromaticPitch::process(std::span<float> interleaved,
     const float input_gain = input_gain_;
     const bool input_gain_enabled = input_gain != 1.0F;
     const bool output_balance_enabled = parameters_.balance_percent != 0.0F;
+    const bool block_level_enabled = block_level_current_ != 1.0F ||
+                                     block_level_target_ != 1.0F ||
+                                     block_level_ramp_remaining_ > 0U;
+    float block_level = block_level_current_;
+    std::uint32_t block_level_ramp_remaining =
+        block_level_ramp_remaining_;
     const float target_dry_gain = dry_gain_for(parameters_);
     float dry_gain = dry_gain_;
     std::uint32_t dry_gain_ramp_remaining = dry_gain_ramp_remaining_;
@@ -732,8 +757,16 @@ void FractalChromaticPitch::process(std::span<float> interleaved,
         if (channels == 1U) {
             wet_mono = filter_wet_sample(
                 wet_mono, 0U, low_cut_enabled, high_cut_enabled);
-            interleaved[offset] = safe_signal(dry_left * dry_gain +
-                                               wet_mono * mix);
+            float output = dry_left * dry_gain + wet_mono * mix;
+            if (block_level_enabled) {
+                if (block_level_ramp_remaining > 0U) {
+                    block_level += (block_level_target_ - block_level) /
+                                   static_cast<float>(block_level_ramp_remaining);
+                    --block_level_ramp_remaining;
+                }
+                output *= block_level;
+            }
+            interleaved[offset] = safe_signal(output);
         } else {
             wet_left = filter_wet_sample(
                 wet_left, 0U, low_cut_enabled, high_cut_enabled);
@@ -745,12 +778,23 @@ void FractalChromaticPitch::process(std::span<float> interleaved,
                 output_left *= output_balance_left_gain_;
                 output_right *= output_balance_right_gain_;
             }
+            if (block_level_enabled) {
+                if (block_level_ramp_remaining > 0U) {
+                    block_level += (block_level_target_ - block_level) /
+                                   static_cast<float>(block_level_ramp_remaining);
+                    --block_level_ramp_remaining;
+                }
+                output_left *= block_level;
+                output_right *= block_level;
+            }
             interleaved[offset] = safe_signal(output_left);
             interleaved[offset + 1U] = safe_signal(output_right);
         }
     }
     dry_gain_ = dry_gain;
     dry_gain_ramp_remaining_ = dry_gain_ramp_remaining;
+    block_level_current_ = block_level;
+    block_level_ramp_remaining_ = block_level_ramp_remaining;
 }
 
 void FractalChromaticPitch::reset() noexcept {
@@ -764,6 +808,8 @@ void FractalChromaticPitch::reset() noexcept {
     feedback_last_.fill(0.0F);
     wet_low_cut_state_.fill(0.0F);
     wet_high_cut_state_.fill(0.0F);
+    block_level_current_ = block_level_target_;
+    block_level_ramp_remaining_ = 0U;
     dry_gain_ = dry_gain_for(parameters_);
     dry_gain_ramp_remaining_ = 0U;
     lfo_sine_ = 0.0F;

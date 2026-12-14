@@ -5788,6 +5788,26 @@ The run-to-run spread and deadline misses in some matched settings occur under t
 
 Sources: [November 2026 Blocks Guide, common Balance definition](https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=5) · [Pitch Mix page](https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=87) · [FM9 Downloads and firmware](https://www.fractalaudio.com/fm9-downloads/).
 
+## Fractal FM9-family Chromatic Pitch Block Level (2026-12-14)
+
+The November 2026 Blocks Guide's common Mix/Level section, printed p. 4 / PDF p. 5, defines Level as overall block output level; the Pitch Mix page, printed p. 86 / PDF p. 87, lists Level. No Pitch-specific numeric range or default is published. The FM9 Downloads page describes the linked guide as Axe-Fx III/FM3 material and lists v12.0 for FM9 Original/Turbo without naming Mark II Turbo separately. Exact model applicability and installed firmware remain unknown.
+
+The project-authored output trim on Pitch ID 112 spans −24…+12 dB with 0 dB default. It follows the wet/dry sum and Balance, applies to mono and stereo, and changes ramp linearly over 5 ms. Unity bypasses the multiply; active output adds one multiply per mono sample or two per stereo frame. This adds no buffer, fixed latency, delay storage, or `process()` allocation. Native state is 2,777,784 B (+24 B from the previous Balance checkpoint); active WASM effect state is 2,759,784 B (+16 B). The existing Balanced shifter still reports 5.333 ms wet latency at 48 kHz; its immediate dry path is unchanged. Block Level is appended as WASM payload index 52, preserving accepted legacy vector sizes.
+
+HeadlessChrome 151 at 48 kHz ran the existing local prerecorded Guitar-TECHS stereo DI through the normal Play/capture path. The passing test verified the 53-value payload contains −6 dB, captured gain is 0.501187205 (absolute error 2.82e-8 from the expected 0.501187234), and prepared effect memory is unchanged at 2,759,784 B. During this browser run the whole four-voice Pitch path reported mean callback-budget shares of 58.53% (Eco), 59.90% (Balanced), and 80.97% (High Quality), with observed peaks of 150%, 187.5%, and 300%. These short browser-host observations include scheduling noise, do not isolate Block Level cost, and are not Fractal DSP-meter readings or device guarantees.
+
+Three paired Release runs on an AMD Ryzen 9 5950X used four-voice Balanced Chromatic Pitch at 48 kHz stereo, 128-frame callbacks (2.666667 ms budget), 2,000 warm-up callbacks, and 20,000 measured callbacks per profile. CPU is whole-effect processor time as a share of one callback budget, not an isolated Block Level cost:
+
+| Run | Unity p95 | −6 dB p95 | p95 of paired per-callback deltas | Deadline misses, unity / −6 dB | Native memory, both |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1 | 30.04% | 29.96% | +2.59 points | 17 / 9 of 20,000 | 2,777,784 B |
+| 2 | 27.90% | 28.09% | +1.35 points | 0 / 0 of 20,000 | 2,777,784 B |
+| 3 | 27.94% | 27.86% | +1.09 points | 0 / 0 of 20,000 | 2,777,784 B |
+
+Whole-effect p95 spans 27.90–30.04% at unity and 27.86–29.96% at −6 dB. The paired p95 values vary and run 1 includes deadline misses; processor-load noise prevents a stable incremental CPU estimate or a deadline-safe claim. At the measured settings, the absolute p95 difference between profiles is −0.08/+0.19/−0.08 percentage points. No Fractal DSP-meter percentage is inferred. The control retains the project's existing 5.333 ms wet latency and adds no fixed latency. Native, local-DI browser/WASM, focused Windows parser/processor, and full MinGW cross-build checks pass. Physical Windows endpoint output, human listening, exact model/firmware applicability, and sustained Android/Linux/Windows device timing remain manual or unknown.
+
+Sources: [November 2026 Blocks Guide, common Level definition](https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=5) · [Pitch Mix page](https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=87) · [FM9 Downloads and firmware](https://www.fractalaudio.com/fm9-downloads/).
+
 ## HeadRush Prime Rig Width — project-authored global output control (2026-12-14)
 
 The Prime v4.1.0 guide §4.3.3 (printed p. 20) says Rig Width affects stereo signals only, with 0% producing mono and 100% using the full stereo field; mono is unaffected. It does not state complete numeric bounds or the intermediate response curve. Its §4.4.2 `Out (Guitar/Vocal)` description (printed p. 27) places Rig Width among output settings, but does not establish headphone or alternate-output coverage. The current Downloads page lists v5.2 materials, but the v5.2 guide could not be text-inspected here and the readable v5.2 notes do not revisit Rig Width; installed firmware and unchanged v5.2 behavior remain unverified.

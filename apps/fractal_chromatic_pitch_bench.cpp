@@ -44,13 +44,15 @@ tabletfx::FractalChromaticPitchParameters make_parameters(
     float high_cut_hz, bool formant_correction_enabled = false,
     float formant_shift_semitones = 0.0F, float mix = 1.0F,
     bool kill_dry = false, float input_gain_db = 0.0F,
-    float voice_mix = 1.0F, float balance_percent = 0.0F) {
+    float voice_mix = 1.0F, float balance_percent = 0.0F,
+    float block_level_db = 0.0F) {
     tabletfx::FractalChromaticPitchParameters parameters{};
     parameters.mode = mode;
     parameters.profile = tabletfx::PolyPitchShifterProfile::BalancedV1;
     parameters.stereo_input = true;
     parameters.mix = mix;
     parameters.balance_percent = balance_percent;
+    parameters.block_level_db = block_level_db;
     parameters.kill_dry = kill_dry;
     parameters.input_gain_db = input_gain_db;
     parameters.lfo_rate_hz = 10.0F;
@@ -92,7 +94,8 @@ PairedMeasurement measure_pair(tabletfx::FractalChromaticPitchMode mode,
                                float mix = 1.0F, bool kill_dry = false,
                                float input_gain_db = 0.0F,
                                float voice_mix = 1.0F,
-                               float balance_percent = 0.0F) {
+                               float balance_percent = 0.0F,
+                               float block_level_db = 0.0F) {
     tabletfx::FractalChromaticPitch bypassed_effect(
         kSampleRate, make_parameters(mode, 0.0F, 0.0F, false, 0.0F, mix));
     tabletfx::FractalChromaticPitch filtered_effect(
@@ -100,7 +103,7 @@ PairedMeasurement measure_pair(tabletfx::FractalChromaticPitchMode mode,
                                      formant_correction_enabled,
                                      formant_shift_semitones, mix, kill_dry,
                                      input_gain_db, voice_mix,
-                                     balance_percent));
+                                     balance_percent, block_level_db));
     const std::size_t channels = 2U;
     const std::size_t sample_count = kFramesPerCallback * channels;
     std::vector<float> input(sample_count);
@@ -209,7 +212,8 @@ void print_measurement(const char* mode_name, const char* profile_name,
                        const Measurement& measurement,
                        bool formant_correction_enabled = false,
                        float formant_shift_semitones = 0.0F,
-                       float input_gain_db = 0.0F) {
+                       float input_gain_db = 0.0F,
+                       float block_level_db = 0.0F) {
     std::cout << "mode=" << mode_name << " profile=" << profile_name
               << " low_cut_hz=" << low_cut_hz
               << " high_cut_hz=" << high_cut_hz
@@ -217,6 +221,7 @@ void print_measurement(const char* mode_name, const char* profile_name,
               << (formant_correction_enabled ? "on" : "off")
               << " formant_shift_semitones=" << formant_shift_semitones
               << " input_gain_db=" << input_gain_db
+              << " block_level_db=" << block_level_db
               << " memory_bytes=" << measurement.memory_bytes
               << " cpu_p50_pct=" << percentile(measurement.callback_percent, 0.50)
               << " cpu_p95_pct=" << percentile(measurement.callback_percent, 0.95)
@@ -443,6 +448,41 @@ void run_balance_case() {
               << " deadline_misses_right="
               << measurement.filtered.deadline_misses << '/' << kCallbacks
               << '\n';
+
+    constexpr float kBlockLevelMeasurementDb = -6.0F;
+    const auto block_level_measurement = measure_pair(
+        tabletfx::FractalChromaticPitchMode::Quad, 0.0F, 0.0F,
+        kCallbackBudgetUs, false, 0.0F, 1.0F, false, 0.0F, 1.0F, 0.0F,
+        kBlockLevelMeasurementDb);
+    std::cout << "mode=quad description=\"Quad Chromatic Pitch\""
+              << " profile=block_level_output_gain sample_rate_hz="
+              << kSampleRate << " frames_per_callback="
+              << kFramesPerCallback << " callback_budget_us="
+              << std::fixed << std::setprecision(2) << kCallbackBudgetUs
+              << " warmup_callbacks=" << kWarmupCallbacks
+              << " measured_callbacks=" << kCallbacks
+              << " reported_wet_latency_ms="
+              << pitch_reference.algorithmic_latency_ms()
+              << " level_db_unity/attenuated=0/-6"
+              << " memory_bytes_unity="
+              << block_level_measurement.bypassed.memory_bytes
+              << " memory_bytes_minus6="
+              << block_level_measurement.filtered.memory_bytes
+              << " cpu_unity_p95_pct="
+              << percentile(block_level_measurement.bypassed.callback_percent,
+                            0.95)
+              << " cpu_minus6_p95_pct="
+              << percentile(block_level_measurement.filtered.callback_percent,
+                            0.95)
+              << " paired_cpu_p95_pct_points="
+              << percentile(
+                     block_level_measurement.filtered_minus_bypassed_percent,
+                     0.95)
+              << " deadline_misses_unity="
+              << block_level_measurement.bypassed.deadline_misses << '/'
+              << kCallbacks << " deadline_misses_minus6="
+              << block_level_measurement.filtered.deadline_misses << '/'
+              << kCallbacks << '\n';
 }
 
 } // namespace

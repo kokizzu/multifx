@@ -1099,6 +1099,58 @@ void test_balance_defaults_bounds_and_stereo_dry_wet_without_latency() {
     assert(impulse[0] == 1.0F && impulse[1] == 0.0F);
 }
 
+void test_block_level_is_neutral_bounded_smoothed_and_allocation_free() {
+    FractalChromaticPitchParameters defaults{};
+    assert(defaults.block_level_db == 0.0F);
+
+    auto invalid = defaults;
+    invalid.block_level_db = -30.0F;
+    assert(FractalChromaticPitch::sanitize(invalid).block_level_db == -24.0F);
+    invalid.block_level_db = 24.0F;
+    assert(FractalChromaticPitch::sanitize(invalid).block_level_db == 12.0F);
+    invalid.block_level_db = std::numeric_limits<float>::quiet_NaN();
+    assert(FractalChromaticPitch::sanitize(invalid).block_level_db == 0.0F);
+
+    auto parameters = one_voice(0.0F);
+    parameters.mix = 0.0F;
+    FractalChromaticPitch effect(kSampleRate, parameters);
+    const std::size_t prepared_bytes = effect.memory_bytes();
+    std::vector<float> unity(512U * 2U);
+    for (std::size_t frame = 0U; frame < 512U; ++frame) {
+        unity[frame * 2U] = 0.25F;
+        unity[frame * 2U + 1U] = -0.125F;
+    }
+    const auto original = unity;
+    effect.process(unity, 2U);
+    assert(unity == original);
+
+    parameters.block_level_db = -6.0F;
+    std::vector<float> attenuated(512U * 2U);
+    for (std::size_t frame = 0U; frame < 512U; ++frame) {
+        attenuated[frame * 2U] = 0.25F;
+        attenuated[frame * 2U + 1U] = -0.125F;
+    }
+    g_tracked_allocations.store(0U, std::memory_order_relaxed);
+    g_track_allocations.store(true, std::memory_order_relaxed);
+    assert(effect.set_parameters_realtime(parameters));
+    effect.process(attenuated, 2U);
+    g_track_allocations.store(false, std::memory_order_relaxed);
+    assert(g_tracked_allocations.load(std::memory_order_relaxed) == 0U);
+    assert(effect.memory_bytes() == prepared_bytes);
+
+    constexpr float kMinusSixDbGain = 0.5011872336F;
+    assert(attenuated[0] < 0.25F && attenuated[0] > 0.24F);
+    assert(std::abs(attenuated[300U * 2U] - 0.25F * kMinusSixDbGain) <
+           1.0e-6F);
+    assert(std::abs(attenuated[300U * 2U + 1U] +
+                    0.125F * kMinusSixDbGain) < 1.0e-6F);
+
+    auto mono = std::vector<float>(512U, 0.25F);
+    effect.reset();
+    effect.process(mono, 1U);
+    assert(std::abs(mono.back() - 0.25F * kMinusSixDbGain) < 1.0e-6F);
+}
+
 void test_master_pitch_delay_pan_and_feedback_scaling() {
     {
         auto parameters = one_voice(12.0F);
@@ -1469,6 +1521,7 @@ int main() {
     test_formant_controls_reach_every_active_voice();
     test_parameter_bounds_and_nonfinite_audio();
     test_balance_defaults_bounds_and_stereo_dry_wet_without_latency();
+    test_block_level_is_neutral_bounded_smoothed_and_allocation_free();
     test_master_pitch_delay_pan_and_feedback_scaling();
     test_dual_feedback_crossfeeds_and_quad_ignores_it();
     test_dual_feedback_repeats_shifted_pitch_cumulatively_in_mono();

@@ -1364,6 +1364,7 @@ const fractalChromaticPitchSharedControls = [
   document.querySelector("#fractal-chromatic-kill-dry"),
   document.querySelector("#fractal-chromatic-input-gain"),
   document.querySelector("#fractal-chromatic-balance"),
+  document.querySelector("#fractal-chromatic-block-level"),
 ];
 const fractalDiatonicHarmonizerControlsContainer = document.querySelector(
   "#fractal-diatonic-voice-controls",
@@ -13240,6 +13241,7 @@ const fractalChromaticPitchSharedFormats = [
   (value) => value >= 0.5 ? "On" : "Off",
   (value) => `${value > 0 ? "+" : ""}${value.toFixed(1)} dB`,
   (value) => value === 0 ? "Center" : `${value > 0 ? "R" : "L"} ${Math.abs(value)}%`,
+  (value) => `${value > 0 ? "+" : ""}${value.toFixed(1)} dB`,
 ];
 let fractalChromaticPitchAppliedProfile = "1";
 for (let voice = 0; voice < fractalChromaticPitchDefaults.length; voice += 1) {
@@ -13323,14 +13325,15 @@ function updateFractalChromaticPitch() {
   const voiceMixValues = fractalChromaticPitchMixControls.map(
     (control) => Number(control.value) / 100,
   );
-  // Keep the established voice-mix and profile offsets stable; append Balance
-  // after the profile slot so legacy payload layouts remain compatible.
+  // Keep established voice-mix/profile offsets stable; append Balance and
+  // Block Level after the profile slot for payload compatibility.
   const values = [
     ...voiceValues,
     ...sharedValues.slice(0, 18),
     ...voiceMixValues,
     Number(fractalChromaticPitchProfileControl.value),
     sharedValues[18],
+    sharedValues[19],
   ];
   const dualMode = fractalChromaticPitchSharedControls[0].value === "dual";
   const quadDelayMode = fractalChromaticPitchSharedControls[0].value === "quad-delay";
@@ -36918,7 +36921,7 @@ async function runFractalChromaticPitchBrowserSmokeTest(reference, captureView, 
         effectMemory.length !== EFFECT_NAMES.length || !chromaticMemoryPrepared) {
       throw new Error(`Fractal Chromatic picker/state mismatch: category=${row?.dataset.category}, tag=${row?.querySelector(".effect-category-tag")?.textContent.trim()}, checked=${checkbox?.checked}, controls=${fractalChromaticPitchControls.length}, voiceMixControls=${fractalChromaticPitchMixControls.length}, memoryLength=${effectMemory.length}, effectCount=${EFFECT_NAMES.length}, activeMemory=${effectMemory[effectIndex]}.`);
     }
-    if (fractalChromaticPitchSharedControls.length !== 19 ||
+    if (fractalChromaticPitchSharedControls.length !== 20 ||
         fractalChromaticPitchSharedControls[0].value !== "quad" ||
         fractalChromaticPitchSharedControls[1].value !== "mono" ||
         fractalChromaticPitchSharedControls[12].value !== "0" ||
@@ -36930,6 +36933,9 @@ async function runFractalChromaticPitchBrowserSmokeTest(reference, captureView, 
         fractalChromaticPitchSharedControls[18].min !== "-100" ||
         fractalChromaticPitchSharedControls[18].max !== "100" ||
         fractalChromaticPitchSharedControls[18].value !== "0" ||
+        fractalChromaticPitchSharedControls[19].min !== "-24" ||
+        fractalChromaticPitchSharedControls[19].max !== "12" ||
+        fractalChromaticPitchSharedControls[19].value !== "0" ||
         !fractalChromaticPitchSharedControls[15].disabled ||
         !fractalChromaticPitchControls[5].disabled ||
          !fractalChromaticPitchControls[19].disabled ||
@@ -36963,7 +36969,7 @@ async function runFractalChromaticPitchBrowserSmokeTest(reference, captureView, 
     }
     setSharedControlValues([
       "dual", "stereo", "70", "-3", "2.5", "90", "2", "15",
-      "0.5", "1.5", "-0.5", "1.75", "250", "8000", "on", "6", "on", "6", "25",
+      "0.5", "1.5", "-0.5", "1.75", "250", "8000", "on", "6", "on", "6", "25", "-6",
     ]);
     updateFractalChromaticPitch();
       if (fractalChromaticPitchControls[5].disabled ||
@@ -36977,17 +36983,18 @@ async function runFractalChromaticPitchBrowserSmokeTest(reference, captureView, 
       (message) => message.type === "fractal-chromatic-pitch",
     );
     const expectedSharedValues = [0, 1, 0.7, -3, 2.5, 90, 2, 15, 0.5, 1.5, -0.5, 1.75, 250, 8000, 1, 6, 1, 6];
-     if (!mappedSharedMessage || mappedSharedMessage.value?.length !== 52 ||
+     if (!mappedSharedMessage || mappedSharedMessage.value?.length !== 53 ||
          expectedSharedValues.some((value, index) =>
            mappedSharedMessage.value[28 + index] !== value) ||
          mappedSharedMessage.value.slice(46, 50).some((value) => value !== 1) ||
          mappedSharedMessage.value[50] !== 1 ||
-         mappedSharedMessage.value[51] !== 25) {
-      throw new Error("Fractal Chromatic shared controls, full-wet voice defaults, Balanced profile, or Balance did not map to the 52-value audio payload.");
+         mappedSharedMessage.value[51] !== 25 ||
+         mappedSharedMessage.value[52] !== -6) {
+      throw new Error("Fractal Chromatic shared controls, voice defaults, profile, Balance, or Block Level did not map to the 53-value audio payload.");
     }
     setSharedControlValues([
       "quad", "mono", "35", "0", "0.5", "120", "0", "0",
-      "1", "1", "1", "1", "0", "0", "off", "0", "off", "0", "0",
+      "1", "1", "1", "1", "0", "0", "off", "0", "off", "0", "0", "0",
     ]);
     updateFractalChromaticPitch();
      const expectedBounds = [
@@ -37095,7 +37102,7 @@ async function runFractalChromaticPitchBrowserSmokeTest(reference, captureView, 
       voiceMixDifferenceSquares / Math.max(1, Math.min(first.length, voiceMix50.length)),
     );
     if (voiceMixDifferenceRms < 1e-4 || !voiceMixMessage ||
-        voiceMixMessage.value?.length !== 52 ||
+        voiceMixMessage.value?.length !== 53 ||
         voiceMixMessage.value[46] !== 0.5 ||
         voiceMixMessage.value.slice(47, 50).some((value) => value !== 1) ||
         effectMemory[effectIndex] !== firstMemoryBytes) {
@@ -37119,7 +37126,7 @@ async function runFractalChromaticPitchBrowserSmokeTest(reference, captureView, 
       (message) => message.type === "fractal-chromatic-pitch",
     );
     if (inputGainDifferenceRms < 1e-4 ||
-        !inputGainMessage || inputGainMessage.value?.length !== 52 ||
+        !inputGainMessage || inputGainMessage.value?.length !== 53 ||
         inputGainMessage.value[45] !== 6 ||
         effectMemory[effectIndex] !== firstMemoryBytes) {
       throw new Error(`Input Gain did not affect local Guitar-TECHS wet playback or preserve memory (difference RMS ${inputGainDifferenceRms}, memory ${firstMemoryBytes}->${effectMemory[effectIndex]}).`);
@@ -37131,7 +37138,7 @@ async function runFractalChromaticPitchBrowserSmokeTest(reference, captureView, 
     const inputGainDryMessage = [...postedMessages].reverse().find(
       (message) => message.type === "fractal-chromatic-pitch",
     );
-    if (!inputGainDryMessage || inputGainDryMessage.value?.length !== 52 ||
+    if (!inputGainDryMessage || inputGainDryMessage.value?.length !== 53 ||
         inputGainDryMessage.value[30] !== 0 ||
         inputGainDryMessage.value?.[45] !== 12) {
       throw new Error("Fractal Chromatic Mix=0 and Input Gain controls did not map to the 50-value payload.");
@@ -37162,7 +37169,7 @@ async function runFractalChromaticPitchBrowserSmokeTest(reference, captureView, 
     const killDryWetRms = Math.sqrt(killDryWetSquares / Math.max(1, killDry.length));
     if (killDryDifferenceRms < 1e-3 || killDryWetRms < 1e-3 ||
         effectMemory[effectIndex] !== firstMemoryBytes ||
-        !killDryMessage || killDryMessage.value?.length !== 52 ||
+        !killDryMessage || killDryMessage.value?.length !== 53 ||
         killDryMessage.value[44] !== 1) {
       throw new Error(`Kill Dry did not change the processed guitar output or preserve wet output (difference RMS ${killDryDifferenceRms}, wet RMS ${killDryWetRms}, memory ${firstMemoryBytes}->${effectMemory[effectIndex]}).`);
     }
@@ -37187,7 +37194,7 @@ async function runFractalChromaticPitchBrowserSmokeTest(reference, captureView, 
       correctionOnlySquares / Math.max(1, Math.min(first.length, correctionOnly.length)),
     );
     if (correctionOnlyDifferenceRms < 1e-5 ||
-        !correctionOnlyMessage || correctionOnlyMessage.value?.length !== 52 ||
+        !correctionOnlyMessage || correctionOnlyMessage.value?.length !== 53 ||
         correctionOnlyMessage.value[42] !== 1 ||
         correctionOnlyMessage.value[43] !== 0) {
       throw new Error(`Formant Correction did not alter local guitar output or map its neutral shift (difference RMS ${correctionOnlyDifferenceRms}).`);
@@ -37207,7 +37214,7 @@ async function runFractalChromaticPitchBrowserSmokeTest(reference, captureView, 
       correctionShiftSquares / Math.max(1, Math.min(correctionOnly.length, correctionShifted.length)),
     );
     if (correctionShiftDifferenceRms < 1e-5 ||
-        !correctionShiftMessage || correctionShiftMessage.value?.length !== 52 ||
+        !correctionShiftMessage || correctionShiftMessage.value?.length !== 53 ||
         correctionShiftMessage.value[42] !== 1 ||
         correctionShiftMessage.value[43] !== 12 ||
         effectMemory[effectIndex] !== firstMemoryBytes) {
@@ -37255,7 +37262,7 @@ async function runFractalChromaticPitchBrowserSmokeTest(reference, captureView, 
          message.index === effectIndex && message.value === true,
      );
      if (shiftDifferenceRms < 1e-3 || !finalConfigMessage ||
-         finalConfigMessage.value?.length !== 52 ||
+         finalConfigMessage.value?.length !== 53 ||
          finalConfigMessage.value[50] !== 1 ||
          finalConfigMessage.value[28] !== 1 ||
          finalConfigMessage.value[29] !== 0 ||
@@ -37277,7 +37284,7 @@ async function runFractalChromaticPitchBrowserSmokeTest(reference, captureView, 
       (message) => message.type === "fractal-chromatic-pitch",
     );
     if (effectMemory[effectIndex] !== firstMemoryBytes ||
-        !quadDelayMessage || quadDelayMessage.value?.length !== 52 ||
+        !quadDelayMessage || quadDelayMessage.value?.length !== 53 ||
         quadDelayMessage.value[28] !== 2 ||
         quadDelayMessage.value[4] !== 60 || quadDelayMessage.value[5] !== 0.5) {
       throw new Error(`Quad Chromatic Delay failed: memory=${firstMemoryBytes}->${effectMemory[effectIndex]}, payload=${JSON.stringify(quadDelayMessage?.value?.slice(0, 10))}.`);
@@ -37301,7 +37308,7 @@ async function runFractalChromaticPitchBrowserSmokeTest(reference, captureView, 
     });
     setSharedControlValues([
       "quad", "mono", "35", "0", "0.5", "120", "0", "0",
-      "1", "1", "1", "1", "0", "0", "off", "0", "off", "0", "0",
+      "1", "1", "1", "1", "0", "0", "off", "0", "off", "0", "0", "0",
     ]);
     fractalChromaticPitchProfileControl.value = "1";
     fractalChromaticPitchAppliedProfile = "1";
@@ -37343,7 +37350,7 @@ async function runFractalChromaticPitchBrowserSmokeTest(reference, captureView, 
       );
       const memoryBytes = effectMemory[effectIndex];
       const profileLoad = stats ? readLoadWindow(loadStartSequence) : null;
-      if (!message || message.value?.length !== 52 ||
+      if (!message || message.value?.length !== 53 ||
           message.value[50] !== profile || differenceRms < 1e-5 ||
           (profile === 0 && memoryBytes >= balancedProfileMemory) ||
           (profile === 2 && memoryBytes <= balancedProfileMemory)) {
@@ -37430,11 +37437,43 @@ async function runFractalChromaticPitchBrowserSmokeTest(reference, captureView, 
           callbacks: run.load.count,
         }
       : null;
-    if (!balanceMessage || balanceMessage.value?.length !== 52 ||
+    if (!balanceMessage || balanceMessage.value?.length !== 53 ||
         balanceMessage.value[51] !== 100 ||
         effectMemory[effectIndex] !== firstMemoryBytes) {
       throw new Error("Fractal Chromatic Balance did not reach WASM or changed prepared effect memory.");
     }
+    fractalChromaticPitchSharedControls[2].value = "0";
+    fractalChromaticPitchSharedControls[18].value = "0";
+    fractalChromaticPitchSharedControls[19].value = "0";
+    updateFractalChromaticPitch();
+    const blockLevelUnity = await capture();
+    fractalChromaticPitchSharedControls[19].value = "-6";
+    updateFractalChromaticPitch();
+    const blockLevelMinusSix = await capture();
+    const expectedBlockGain = Math.pow(10, -6 / 20);
+    const blockLevelRms = (samples) => {
+      let energy = 0;
+      for (const sample of samples) energy += sample * sample;
+      return Math.sqrt(energy / Math.max(1, samples.length));
+    };
+    const blockLevelUnityRms = blockLevelRms(blockLevelUnity);
+    const blockLevelMinusSixRms = blockLevelRms(blockLevelMinusSix);
+    const blockLevelObservedGain = blockLevelMinusSixRms /
+      Math.max(1e-12, blockLevelUnityRms);
+    const blockLevelMessage = [...postedMessages].reverse().find(
+      (message) => message.type === "fractal-chromatic-pitch",
+    );
+    const blockLevelGainError = Math.abs(
+      blockLevelObservedGain - expectedBlockGain,
+    );
+    if (blockLevelUnityRms < 1e-5 || blockLevelGainError > 5e-3 ||
+        !blockLevelMessage || blockLevelMessage.value?.length !== 53 ||
+        blockLevelMessage.value[52] !== -6 ||
+        effectMemory[effectIndex] !== firstMemoryBytes) {
+      throw new Error(`Fractal Chromatic Block Level failed local guitar Play capture: unity RMS=${blockLevelUnityRms}, −6 dB RMS=${blockLevelMinusSixRms}, gain error=${blockLevelGainError}, payload=${blockLevelMessage?.value?.[52]}.`);
+    }
+    fractalChromaticPitchSharedControls[19].value = "0";
+    updateFractalChromaticPitch();
     return {
       category: "Pitch",
       effectIndex,
@@ -37464,6 +37503,9 @@ async function runFractalChromaticPitchBrowserSmokeTest(reference, captureView, 
         favorLeft: balanceCpu(balanceLeftRun),
         favorRight: balanceCpu(balanceRightRun),
       },
+      blockLevelDb: -6,
+      blockLevelObservedGain,
+      blockLevelGainError,
       peak,
     };
   } finally {

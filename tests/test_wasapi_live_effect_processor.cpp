@@ -409,6 +409,7 @@ bool test_live_host_option_parser() {
                     options.fractal_chromatic_pitch.low_cut_hz == 0.0F &&
                     options.fractal_chromatic_pitch.high_cut_hz == 0.0F &&
                     options.fractal_chromatic_pitch.input_gain_db == 0.0F &&
+                    options.fractal_chromatic_pitch.block_level_db == 0.0F &&
                     !options.fractal_chromatic_pitch.kill_dry &&
                     !options.fractal_chromatic_pitch.formant_correction_enabled &&
                     options.fractal_chromatic_pitch.formant_shift_semitones == 0.0F &&
@@ -921,6 +922,42 @@ bool test_live_host_option_parser() {
                     error.find("require --effect fractal-chromatic-pitch") !=
                         std::string::npos,
                 "parse and bound Fractal Chromatic Pitch Balance in Windows CLI")) return false;
+
+    constexpr std::array<std::string_view, 4U> fractal_pitch_block_level_args{
+        "--effect", "fractal-chromatic-pitch",
+        "--fractal-chromatic-block-level-db", "-6"};
+    constexpr std::array<std::string_view, 4U> fractal_pitch_block_level_minimum{
+        "--effect", "fractal-chromatic-pitch",
+        "--fractal-chromatic-block-level-db", "-24"};
+    constexpr std::array<std::string_view, 4U> fractal_pitch_block_level_maximum{
+        "--effect", "fractal-chromatic-pitch",
+        "--fractal-chromatic-block-level-db", "12"};
+    constexpr std::array<std::string_view, 4U> fractal_pitch_block_level_too_low{
+        "--effect", "fractal-chromatic-pitch",
+        "--fractal-chromatic-block-level-db", "-24.1"};
+    constexpr std::array<std::string_view, 4U> fractal_pitch_block_level_too_high{
+        "--effect", "fractal-chromatic-pitch",
+        "--fractal-chromatic-block-level-db", "12.1"};
+    constexpr std::array<std::string_view, 2U> fractal_pitch_block_level_without_effect{
+        "--fractal-chromatic-block-level-db", "-6"};
+    if (!expect(parse_wasapi_live_host_options(
+                    fractal_pitch_block_level_args, options, error) &&
+                    options.fractal_chromatic_pitch.block_level_db == -6.0F &&
+                    parse_wasapi_live_host_options(
+                        fractal_pitch_block_level_minimum, options, error) &&
+                    options.fractal_chromatic_pitch.block_level_db == -24.0F &&
+                    parse_wasapi_live_host_options(
+                        fractal_pitch_block_level_maximum, options, error) &&
+                    options.fractal_chromatic_pitch.block_level_db == 12.0F &&
+                    !parse_wasapi_live_host_options(
+                        fractal_pitch_block_level_too_low, options, error) &&
+                    !parse_wasapi_live_host_options(
+                        fractal_pitch_block_level_too_high, options, error) &&
+                    !parse_wasapi_live_host_options(
+                        fractal_pitch_block_level_without_effect, options, error) &&
+                    error.find("require --effect fractal-chromatic-pitch") !=
+                        std::string::npos,
+                "parse and bound Fractal Chromatic Pitch Block Level in Windows CLI")) return false;
 
     constexpr std::array<std::string_view, 4U> fractal_pitch_eco_profile_args{
         "--effect", "fractal-chromatic-pitch",
@@ -11567,12 +11604,26 @@ bool test_fractal_pitch_balance_wasapi_path() {
         return false;
     }
 
+    constexpr std::array<std::string_view, 4U> block_level_args{
+        "--effect", "fractal-chromatic-pitch",
+        "--fractal-chromatic-block-level-db", "-6"};
+    WasapiLiveHostOptions block_level_options;
+    if (!expect(parse_wasapi_live_host_options(
+                    block_level_args, block_level_options, error) &&
+                    block_level_options.fractal_chromatic_pitch.block_level_db ==
+                        -6.0F,
+                "parse Fractal Pitch Block Level before Windows processing")) {
+        return false;
+    }
+
     FractalChromaticPitchParameters center_parameters;
     center_parameters.mix = 0.0F;
     auto left_parameters = center_parameters;
     left_parameters.balance_percent = -100.0F;
     auto right_parameters = center_parameters;
     right_parameters.balance_percent = 100.0F;
+    auto block_level_parameters = block_level_options.fractal_chromatic_pitch;
+    block_level_parameters.mix = 0.0F;
     WasapiLiveEffectProcessor center(
         WasapiLiveEffectId::fractal_chromatic_pitch, {}, {}, {}, {}, {},
         center_parameters);
@@ -11582,10 +11633,14 @@ bool test_fractal_pitch_balance_wasapi_path() {
     WasapiLiveEffectProcessor right(
         WasapiLiveEffectId::fractal_chromatic_pitch, {}, {}, {}, {}, {},
         right_parameters);
+    WasapiLiveEffectProcessor block_level(
+        WasapiLiveEffectId::fractal_chromatic_pitch, {}, {}, {}, {}, {},
+        block_level_parameters);
     constexpr WasapiRuntimeInfo runtime{48000U, 128U, 2U, 2U};
     if (!expect(center.configure_runtime(runtime) &&
                     left.configure_runtime(runtime) &&
-                    right.configure_runtime(runtime),
+                    right.configure_runtime(runtime) &&
+                    block_level.configure_runtime(runtime),
                 "prepare Fractal Pitch Balance Windows callback profiles")) {
         return false;
     }
@@ -11593,6 +11648,7 @@ bool test_fractal_pitch_balance_wasapi_path() {
     std::array<float, 256U> center_output{};
     std::array<float, 256U> left_output{};
     std::array<float, 256U> right_output{};
+    std::array<float, 256U> block_level_output{};
     for (std::size_t frame = 0U; frame < 128U; ++frame) {
         input[frame * 2U] = 0.25F;
         input[frame * 2U + 1U] = -0.15F;
@@ -11606,10 +11662,15 @@ bool test_fractal_pitch_balance_wasapi_path() {
             &left, input.data(), 2U, left_output.data(), 2U, 128U);
         WasapiLiveEffectProcessor::process_callback(
             &right, input.data(), 2U, right_output.data(), 2U, 128U);
+        WasapiLiveEffectProcessor::process_callback(
+            &block_level, input.data(), 2U, block_level_output.data(), 2U,
+            128U);
     }
     const auto allocations_after =
         allocation_count.load(std::memory_order_relaxed);
     bool endpoint_routing = true;
+    bool block_level_gain = true;
+    constexpr float kExpectedMinusSixDbGain = 0.5011872336F;
     for (std::size_t frame = 0U; frame < 128U; ++frame) {
         const auto offset = frame * 2U;
         endpoint_routing = endpoint_routing &&
@@ -11619,12 +11680,20 @@ bool test_fractal_pitch_balance_wasapi_path() {
             left_output[offset + 1U] == 0.0F &&
             right_output[offset] == 0.0F &&
             right_output[offset + 1U] == input[offset + 1U];
+        block_level_gain = block_level_gain &&
+            std::abs(block_level_output[offset] -
+                     input[offset] * kExpectedMinusSixDbGain) < 1.0e-5F &&
+            std::abs(block_level_output[offset + 1U] -
+                     input[offset + 1U] * kExpectedMinusSixDbGain) < 1.0e-5F;
     }
-    return expect(endpoint_routing && allocations_before == allocations_after &&
+    return expect(endpoint_routing && block_level_gain &&
+                      allocations_before == allocations_after &&
                       center.ready() && left.ready() && right.ready() &&
+                      block_level.ready() &&
                       !center.callback_failed() && !left.callback_failed() &&
-                      !right.callback_failed(),
-                  "Windows Fractal Pitch Balance controls output stereo channels immediately without callback allocations");
+                      !right.callback_failed() &&
+                      !block_level.callback_failed(),
+                  "Windows Fractal Pitch Balance and Block Level control stereo output without callback allocations");
 }
 
 int main(int argc, char** argv) {
