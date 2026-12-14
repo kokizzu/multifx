@@ -129,6 +129,16 @@ apply-fractal-chromatic-pitch-balance-state:
 verify-fractal-chromatic-pitch-balance-checkpoint:
 	$(PYTHON) scripts/record_fractal_chromatic_pitch_balance_checkpoint.py verify
 
+.PHONY: plan-fractal-pitch-block-level-checkpoint apply-fractal-pitch-block-level-checkpoint verify-fractal-pitch-block-level-checkpoint
+plan-fractal-pitch-block-level-checkpoint:
+	$(PYTHON) scripts/record_fractal_chromatic_pitch_block_level_checkpoint.py plan
+
+apply-fractal-pitch-block-level-checkpoint:
+	$(PYTHON) scripts/record_fractal_chromatic_pitch_block_level_checkpoint.py apply
+
+verify-fractal-pitch-block-level-checkpoint:
+	$(PYTHON) scripts/record_fractal_chromatic_pitch_block_level_checkpoint.py verify
+
 .PHONY: plan-convolution-ir-opus-checkpoint apply-convolution-ir-opus-checkpoint
 plan-convolution-ir-opus-checkpoint:
 	$(PYTHON) scripts/record_convolution_ir_opus_checkpoint.py plan

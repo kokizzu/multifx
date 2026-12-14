@@ -2424,7 +2424,7 @@ The handoff-named `make comparison-plan` and `make comparison-verify` targets ar
 - [x] Ryzen 9 5950X GCC Release benchmark at 48 kHz stereo/128 frames, 64 callback buffers per batch, three rounds of 10,000 measured batches: median-of-rounds p95 process cost uses 0.00007% of the 2.666667 ms budget at 100% no-op, 0.00207% at 50%, and 0.00115% at 0%. State is 4 B; no processing buffer, allocations, or fixed latency. Batched measurements are not callback worst-case/device guarantees; details in `LATENCY_AND_QUALITY.md`.
 - [x] Synchronize `brand/HEADRUSH.md`, `FLAGSHIP_EFFECT_COMPARISON.md`, `EFFECTS_MATRIX.md`, `LATENCY_AND_QUALITY.md`, and this implementation checklist, retaining the v5.2 documentation gap and headphone/device uncertainties.
 - [x] Commit and push the validated implementation/docs to verified `main` as `885446c03010c729eedfad7c44b16e018d0d3f83`; a fresh fetch confirms zero ahead/behind.
-- [ ] Commit and push the `research-state.json` checkpoint/cursor update with the actual implementation SHA, then verify zero ahead/behind.
+- [x] 2026-12-14 16:15 (1:03) Publish the Prime Rig Width research-state checkpoint with implementation SHA `885446c03010c729eedfad7c44b16e018d0d3f83` in commit `59dd5d1b9152c2970e8e03fb246972b4ad7966a0`; a fresh fetch confirmed zero ahead/behind and the ledger verified 249 completed / 19 queued.
 - [ ] Human listening on stereo guitar, physical Windows endpoint and headphone/output routing, installed Prime firmware, current v5.2 Rig Width behavior, and sustained Android/Linux/Windows target-device timing remain manual or unknown.
 
 ## Fractal FM9-family Chromatic Pitch Block Level — project-authored (2026-12-14)
