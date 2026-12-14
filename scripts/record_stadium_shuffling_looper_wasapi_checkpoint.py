@@ -208,6 +208,17 @@ def published_head() -> str:
     return head
 
 
+def is_ancestor(commit: str, head: str) -> bool:
+    result = subprocess.run(
+        ["git", "merge-base", "--is-ancestor", commit, head],
+        cwd=ROOT,
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    return result.returncode == 0
+
+
 def test_update() -> None:
     original = {
         "current_checkpoint": {"name": EXPECTED_CURRENT, "date": DATE},
@@ -254,6 +265,7 @@ def main() -> int:
     if mode == "verify":
         current = state.get("current_checkpoint", {})
         latest = state.get("latest_audit", {})
+        implementation_commit = latest.get("implementation_commit")
         names = [
             item.get("name") for item in state.get("completed_checkpoints", [])
             if isinstance(item, dict)
@@ -265,12 +277,17 @@ def main() -> int:
         if (
             current.get("name") != NAME or
             latest.get("name") != NAME or
-            latest.get("implementation_commit") != head or
+            not isinstance(implementation_commit, str) or
+            state.get("previous_checkpoint_commit") != implementation_commit or
+            not is_ancestor(implementation_commit, head) or
             NAME not in names or NAME not in active_names or
             len(state.get("next_research", [])) != 19
         ):
             raise ValueError("published checkpoint or preserved queue does not verify")
-        print(f"Verified published checkpoint {head}; independent queue remains 19 items.")
+        print(
+            f"Verified implementation {implementation_commit} is published in {head}; "
+            "independent queue remains 19 items."
+        )
         return 0
 
     already_current = state.get("current_checkpoint", {}).get("name") == NAME
