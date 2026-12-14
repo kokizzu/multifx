@@ -1066,6 +1066,23 @@ verify-fractal-random-filter-docs:
 verify-fractal-random-filter-checkpoint:
 	$(PYTHON) scripts/record_fractal_random_filter_checkpoint.py verify-state
 
+# Fractal Filter LFO waveform implementation ledger and publication check.
+.PHONY: plan-fractal-filter-waveforms-checkpoint \
+	apply-fractal-filter-waveforms-state \
+	verify-fractal-filter-waveforms-checkpoint \
+	test-fractal-filter-waveforms-checkpoint
+plan-fractal-filter-waveforms-checkpoint:
+	$(PYTHON) scripts/record_fractal_filter_waveforms_checkpoint.py plan
+
+apply-fractal-filter-waveforms-state:
+	$(PYTHON) scripts/record_fractal_filter_waveforms_checkpoint.py apply-state
+
+verify-fractal-filter-waveforms-checkpoint:
+	$(PYTHON) scripts/record_fractal_filter_waveforms_checkpoint.py verify-state
+
+test-fractal-filter-waveforms-checkpoint:
+	$(PYTHON) scripts/test_fractal_filter_waveforms_checkpoint.py
+
 # Treble Booster implementation documentation and post-publication ledger.
 .PHONY: plan-treble-booster-checkpoint apply-treble-booster-docs \
 	verify-treble-booster-docs apply-treble-booster-state \
