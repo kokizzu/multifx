@@ -139,6 +139,16 @@ apply-fractal-pitch-block-level-checkpoint:
 verify-fractal-pitch-block-level-checkpoint:
 	$(PYTHON) scripts/record_fractal_chromatic_pitch_block_level_checkpoint.py verify
 
+.PHONY: plan-fractal-pitch-global-mix-checkpoint apply-fractal-pitch-global-mix-checkpoint verify-fractal-pitch-global-mix-checkpoint
+plan-fractal-pitch-global-mix-checkpoint:
+	$(PYTHON) scripts/record_fractal_chromatic_pitch_global_mix_checkpoint.py plan
+
+apply-fractal-pitch-global-mix-checkpoint:
+	$(PYTHON) scripts/record_fractal_chromatic_pitch_global_mix_checkpoint.py apply
+
+verify-fractal-pitch-global-mix-checkpoint:
+	$(PYTHON) scripts/record_fractal_chromatic_pitch_global_mix_checkpoint.py verify
+
 .PHONY: plan-convolution-ir-opus-checkpoint apply-convolution-ir-opus-checkpoint
 plan-convolution-ir-opus-checkpoint:
 	$(PYTHON) scripts/record_convolution_ir_opus_checkpoint.py plan

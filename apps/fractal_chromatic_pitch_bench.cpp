@@ -45,7 +45,8 @@ tabletfx::FractalChromaticPitchParameters make_parameters(
     float formant_shift_semitones = 0.0F, float mix = 1.0F,
     bool kill_dry = false, float input_gain_db = 0.0F,
     float voice_mix = 1.0F, float balance_percent = 0.0F,
-    float block_level_db = 0.0F) {
+    float block_level_db = 0.0F, bool global_mix_enabled = false,
+    float global_mix_offset_percentage_points = 0.0F) {
     tabletfx::FractalChromaticPitchParameters parameters{};
     parameters.mode = mode;
     parameters.profile = tabletfx::PolyPitchShifterProfile::BalancedV1;
@@ -53,6 +54,9 @@ tabletfx::FractalChromaticPitchParameters make_parameters(
     parameters.mix = mix;
     parameters.balance_percent = balance_percent;
     parameters.block_level_db = block_level_db;
+    parameters.global_mix_enabled = global_mix_enabled;
+    parameters.global_mix_offset_percentage_points =
+        global_mix_offset_percentage_points;
     parameters.kill_dry = kill_dry;
     parameters.input_gain_db = input_gain_db;
     parameters.lfo_rate_hz = 10.0F;
@@ -95,7 +99,9 @@ PairedMeasurement measure_pair(tabletfx::FractalChromaticPitchMode mode,
                                float input_gain_db = 0.0F,
                                float voice_mix = 1.0F,
                                float balance_percent = 0.0F,
-                               float block_level_db = 0.0F) {
+                               float block_level_db = 0.0F,
+                               bool global_mix_enabled = false,
+                               float global_mix_offset_percentage_points = 0.0F) {
     tabletfx::FractalChromaticPitch bypassed_effect(
         kSampleRate, make_parameters(mode, 0.0F, 0.0F, false, 0.0F, mix));
     tabletfx::FractalChromaticPitch filtered_effect(
@@ -103,7 +109,9 @@ PairedMeasurement measure_pair(tabletfx::FractalChromaticPitchMode mode,
                                      formant_correction_enabled,
                                      formant_shift_semitones, mix, kill_dry,
                                      input_gain_db, voice_mix,
-                                     balance_percent, block_level_db));
+                                     balance_percent, block_level_db,
+                                     global_mix_enabled,
+                                     global_mix_offset_percentage_points));
     const std::size_t channels = 2U;
     const std::size_t sample_count = kFramesPerCallback * channels;
     std::vector<float> input(sample_count);
@@ -485,11 +493,74 @@ void run_balance_case() {
               << kCallbacks << '\n';
 }
 
+void run_global_mix_case() {
+    constexpr double kCallbackBudgetUs =
+        static_cast<double>(kFramesPerCallback) * 1.0e6 / kSampleRate;
+    constexpr float kBaseMix = 0.35F;
+    constexpr float kOffsetPercentagePoints = 20.0F;
+    const auto measurement = measure_pair(
+        tabletfx::FractalChromaticPitchMode::Quad, 0.0F, 0.0F,
+        kCallbackBudgetUs, false, 0.0F, kBaseMix, false, 0.0F, 1.0F,
+        0.0F, 0.0F, true, kOffsetPercentagePoints);
+    const tabletfx::PolyPitchShifter pitch_reference(
+        kSampleRate, 1U, 60.0F,
+        tabletfx::PolyPitchShifterProfile::BalancedV1);
+    std::cout << "mode=quad description=\"Quad Chromatic Pitch\""
+              << " profile=project_global_mix sample_rate_hz=" << kSampleRate
+              << " frames_per_callback=" << kFramesPerCallback
+              << " callback_budget_us=" << std::fixed << std::setprecision(2)
+              << kCallbackBudgetUs << " warmup_callbacks=" << kWarmupCallbacks
+              << " measured_callbacks=" << kCallbacks
+              << " reported_wet_latency_ms="
+              << pitch_reference.algorithmic_latency_ms()
+              << " base_mix=" << kBaseMix
+              << " global_mix_enabled_offset_pp=0/"
+              << kOffsetPercentagePoints
+              << " memory_bytes_off=" << measurement.bypassed.memory_bytes
+              << " memory_bytes_on=" << measurement.filtered.memory_bytes
+              << " memory_delta_bytes="
+              << static_cast<std::int64_t>(measurement.filtered.memory_bytes) -
+                     static_cast<std::int64_t>(measurement.bypassed.memory_bytes)
+              << " cpu_off_p50_pct="
+              << percentile(measurement.bypassed.callback_percent, 0.50)
+              << " cpu_off_p95_pct="
+              << percentile(measurement.bypassed.callback_percent, 0.95)
+              << " cpu_off_p99_pct="
+              << percentile(measurement.bypassed.callback_percent, 0.99)
+              << " cpu_off_p99_9_pct="
+              << percentile(measurement.bypassed.callback_percent, 0.999)
+              << " cpu_off_max_pct="
+              << measurement.bypassed.callback_percent.back()
+              << " cpu_on_p50_pct="
+              << percentile(measurement.filtered.callback_percent, 0.50)
+              << " cpu_on_p95_pct="
+              << percentile(measurement.filtered.callback_percent, 0.95)
+              << " cpu_on_p99_pct="
+              << percentile(measurement.filtered.callback_percent, 0.99)
+              << " cpu_on_p99_9_pct="
+              << percentile(measurement.filtered.callback_percent, 0.999)
+              << " cpu_on_max_pct="
+              << measurement.filtered.callback_percent.back()
+              << " paired_cpu_p50_pct_points="
+              << percentile(measurement.filtered_minus_bypassed_percent, 0.50)
+              << " paired_cpu_p95_pct_points="
+              << percentile(measurement.filtered_minus_bypassed_percent, 0.95)
+              << " deadline_misses_off="
+              << measurement.bypassed.deadline_misses << '/' << kCallbacks
+              << " deadline_misses_on="
+              << measurement.filtered.deadline_misses << '/' << kCallbacks
+              << '\n';
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
     if (argc == 2 && std::string_view(argv[1]) == "--balance-only") {
         run_balance_case();
+        return 0;
+    }
+    if (argc == 2 && std::string_view(argv[1]) == "--global-mix-only") {
+        run_global_mix_case();
         return 0;
     }
     if (argc == 2 && std::string_view(argv[1]) == "--profiles-only") {

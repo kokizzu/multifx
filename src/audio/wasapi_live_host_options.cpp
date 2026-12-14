@@ -2873,6 +2873,17 @@ bool parse_wasapi_live_host_options(
             fractal_chromatic_pitch_option_seen = true;
             continue;
         }
+        if (option == "--fractal-chromatic-global-mix") {
+            bool enabled = false;
+            if (argument >= arguments.size() ||
+                !parse_boolean(arguments[argument++], enabled)) {
+                error = "--fractal-chromatic-global-mix requires on or off";
+                return false;
+            }
+            parsed.fractal_chromatic_pitch.global_mix_enabled = enabled;
+            fractal_chromatic_pitch_option_seen = true;
+            continue;
+        }
         if (option == "--fractal-chromatic-voice-mix") {
             unsigned voice = 0U;
             float value = 0.0F;
@@ -2899,7 +2910,8 @@ bool parse_wasapi_live_host_options(
             option == "--fractal-chromatic-formant-shift-semitones" ||
             option == "--fractal-chromatic-input-gain-db" ||
             option == "--fractal-chromatic-balance-percent" ||
-            option == "--fractal-chromatic-block-level-db") {
+            option == "--fractal-chromatic-block-level-db" ||
+            option == "--fractal-chromatic-global-mix-offset-pp") {
             float value = 0.0F;
             if (argument >= arguments.size() ||
                 !parse_float(arguments[argument++], value)) {
@@ -2943,6 +2955,17 @@ bool parse_wasapi_live_host_options(
                     return false;
                 }
                 parsed.fractal_chromatic_pitch.block_level_db = value;
+                fractal_chromatic_pitch_option_seen = true;
+                continue;
+            }
+            if (option == "--fractal-chromatic-global-mix-offset-pp") {
+                if (value < -50.0F || value > 50.0F) {
+                    error = std::string(option) +
+                            " must be within the project-authored -50..50 pp range";
+                    return false;
+                }
+                parsed.fractal_chromatic_pitch
+                    .global_mix_offset_percentage_points = value;
                 fractal_chromatic_pitch_option_seen = true;
                 continue;
             }

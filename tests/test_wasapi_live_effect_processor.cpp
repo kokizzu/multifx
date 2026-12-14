@@ -410,6 +410,9 @@ bool test_live_host_option_parser() {
                     options.fractal_chromatic_pitch.high_cut_hz == 0.0F &&
                     options.fractal_chromatic_pitch.input_gain_db == 0.0F &&
                     options.fractal_chromatic_pitch.block_level_db == 0.0F &&
+                    !options.fractal_chromatic_pitch.global_mix_enabled &&
+                    options.fractal_chromatic_pitch
+                            .global_mix_offset_percentage_points == 0.0F &&
                     !options.fractal_chromatic_pitch.kill_dry &&
                     !options.fractal_chromatic_pitch.formant_correction_enabled &&
                     options.fractal_chromatic_pitch.formant_shift_semitones == 0.0F &&
@@ -958,6 +961,58 @@ bool test_live_host_option_parser() {
                     error.find("require --effect fractal-chromatic-pitch") !=
                         std::string::npos,
                 "parse and bound Fractal Chromatic Pitch Block Level in Windows CLI")) return false;
+
+    constexpr std::array<std::string_view, 6U> fractal_pitch_global_mix_args{
+        "--effect", "fractal-chromatic-pitch",
+        "--fractal-chromatic-global-mix", "on",
+        "--fractal-chromatic-global-mix-offset-pp", "20"};
+    constexpr std::array<std::string_view, 4U> fractal_pitch_global_mix_off_args{
+        "--effect", "fractal-chromatic-pitch",
+        "--fractal-chromatic-global-mix", "off"};
+    constexpr std::array<std::string_view, 4U> fractal_pitch_global_mix_low{
+        "--effect", "fractal-chromatic-pitch",
+        "--fractal-chromatic-global-mix-offset-pp", "-50"};
+    constexpr std::array<std::string_view, 4U> fractal_pitch_global_mix_high{
+        "--effect", "fractal-chromatic-pitch",
+        "--fractal-chromatic-global-mix-offset-pp", "50"};
+    constexpr std::array<std::string_view, 4U> fractal_pitch_global_mix_too_low{
+        "--effect", "fractal-chromatic-pitch",
+        "--fractal-chromatic-global-mix-offset-pp", "-50.1"};
+    constexpr std::array<std::string_view, 4U> fractal_pitch_global_mix_too_high{
+        "--effect", "fractal-chromatic-pitch",
+        "--fractal-chromatic-global-mix-offset-pp", "50.1"};
+    constexpr std::array<std::string_view, 4U> fractal_pitch_global_mix_bad_toggle{
+        "--effect", "fractal-chromatic-pitch",
+        "--fractal-chromatic-global-mix", "maybe"};
+    constexpr std::array<std::string_view, 2U> fractal_pitch_global_mix_without_effect{
+        "--fractal-chromatic-global-mix-offset-pp", "20"};
+    if (!expect(parse_wasapi_live_host_options(
+                    fractal_pitch_global_mix_args, options, error) &&
+                    options.fractal_chromatic_pitch.global_mix_enabled &&
+                    options.fractal_chromatic_pitch
+                            .global_mix_offset_percentage_points == 20.0F &&
+                    parse_wasapi_live_host_options(
+                        fractal_pitch_global_mix_off_args, options, error) &&
+                    !options.fractal_chromatic_pitch.global_mix_enabled &&
+                    parse_wasapi_live_host_options(
+                        fractal_pitch_global_mix_low, options, error) &&
+                    options.fractal_chromatic_pitch
+                            .global_mix_offset_percentage_points == -50.0F &&
+                    parse_wasapi_live_host_options(
+                        fractal_pitch_global_mix_high, options, error) &&
+                    options.fractal_chromatic_pitch
+                            .global_mix_offset_percentage_points == 50.0F &&
+                    !parse_wasapi_live_host_options(
+                        fractal_pitch_global_mix_too_low, options, error) &&
+                    !parse_wasapi_live_host_options(
+                        fractal_pitch_global_mix_too_high, options, error) &&
+                    !parse_wasapi_live_host_options(
+                        fractal_pitch_global_mix_bad_toggle, options, error) &&
+                    !parse_wasapi_live_host_options(
+                        fractal_pitch_global_mix_without_effect, options, error) &&
+                    error.find("require --effect fractal-chromatic-pitch") !=
+                        std::string::npos,
+                "parse and bound Fractal Chromatic Pitch project Global Mix on Windows CLI")) return false;
 
     constexpr std::array<std::string_view, 4U> fractal_pitch_eco_profile_args{
         "--effect", "fractal-chromatic-pitch",
@@ -11696,6 +11751,87 @@ bool test_fractal_pitch_balance_wasapi_path() {
                   "Windows Fractal Pitch Balance and Block Level control stereo output without callback allocations");
 }
 
+bool test_fractal_pitch_global_mix_wasapi_path() {
+    using tabletfx::FractalChromaticPitchParameters;
+    using tabletfx::audio::WasapiLiveEffectId;
+    using tabletfx::audio::WasapiLiveEffectProcessor;
+    using tabletfx::audio::WasapiLiveHostOptions;
+    using tabletfx::audio::WasapiRuntimeInfo;
+    using tabletfx::audio::parse_wasapi_live_host_options;
+
+    WasapiLiveHostOptions global_mix_options;
+    std::string option_error;
+    constexpr std::array<std::string_view, 6U> global_mix_args{
+        "--effect", "fractal-chromatic-pitch",
+        "--fractal-chromatic-global-mix", "on",
+        "--fractal-chromatic-global-mix-offset-pp", "20"};
+    if (!expect(parse_wasapi_live_host_options(
+                    global_mix_args, global_mix_options, option_error),
+                "parse Pitch Global Mix before Windows callback setup")) {
+        return false;
+    }
+    auto global_mix_parameters =
+        global_mix_options.fractal_chromatic_pitch;
+    global_mix_parameters.mix = 0.35F;
+    auto explicit_mix_parameters = global_mix_parameters;
+    explicit_mix_parameters.mix = 0.55F;
+    explicit_mix_parameters.global_mix_enabled = false;
+    explicit_mix_parameters.global_mix_offset_percentage_points = 0.0F;
+    WasapiLiveEffectProcessor global_mix(
+        global_mix_options.selected_effect, {}, {}, {}, {}, {},
+        global_mix_parameters);
+    WasapiLiveEffectProcessor explicit_mix(
+        WasapiLiveEffectId::fractal_chromatic_pitch, {}, {}, {}, {}, {},
+        explicit_mix_parameters);
+    constexpr WasapiRuntimeInfo runtime{48000U, 128U, 2U, 2U};
+    if (!expect(global_mix.configure_runtime(runtime) &&
+                    explicit_mix.configure_runtime(runtime),
+                "prepare equivalent Global Mix and direct Mix Windows processors")) {
+        return false;
+    }
+
+    std::array<float, 256U> input{};
+    std::array<float, 256U> global_output{};
+    std::array<float, 256U> explicit_output{};
+    double difference_energy = 0.0;
+    bool finite_output = true;
+    const auto allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    for (std::size_t callback = 0U; callback < 256U; ++callback) {
+        for (std::size_t frame = 0U; frame < 128U; ++frame) {
+            const double absolute_frame =
+                static_cast<double>(callback * 128U + frame);
+            const float sample = static_cast<float>(0.2 * std::sin(
+                6.28318530717958647692 * 220.0 * absolute_frame / 48000.0));
+            input[frame * 2U] = sample;
+            input[frame * 2U + 1U] = sample;
+        }
+        WasapiLiveEffectProcessor::process_callback(
+            &global_mix, input.data(), 2U, global_output.data(), 2U, 128U);
+        WasapiLiveEffectProcessor::process_callback(
+            &explicit_mix, input.data(), 2U, explicit_output.data(), 2U, 128U);
+        if (callback >= 32U) {
+            for (std::size_t index = 0U; index < global_output.size(); ++index) {
+                finite_output = finite_output &&
+                    std::isfinite(global_output[index]) &&
+                    std::isfinite(explicit_output[index]);
+                const double difference =
+                    static_cast<double>(global_output[index]) -
+                    explicit_output[index];
+                difference_energy += difference * difference;
+            }
+        }
+    }
+    const auto allocations_after =
+        allocation_count.load(std::memory_order_relaxed);
+    return expect(finite_output && difference_energy < 1.0e-7 &&
+                      allocations_before == allocations_after &&
+                      global_mix.ready() && explicit_mix.ready() &&
+                      !global_mix.callback_failed() &&
+                      !explicit_mix.callback_failed(),
+                  "Windows Pitch Global Mix reaches the shared effect and matches explicit Mix without allocations");
+}
+
 int main(int argc, char** argv) {
     if (argc == 2 && std::string_view(argv[1]) == "--glooper-only") {
         return test_glooper_windows_route() ? 0 : 1;
@@ -11821,9 +11957,18 @@ int main(int argc, char** argv) {
         std::string_view(argv[1]) == "--fractal-pitch-balance-only") {
         return test_fractal_pitch_balance_wasapi_path() ? 0 : 1;
     }
+    if (argc == 2 &&
+        std::string_view(argv[1]) == "--fractal-pitch-global-mix-only") {
+        return test_fractal_pitch_global_mix_wasapi_path() ? 0 : 1;
+    }
+    if (argc == 2 &&
+        std::string_view(argv[1]) == "--fractal-pitch-global-mix-parser-only") {
+        return test_live_host_option_parser() ? 0 : 1;
+    }
     using tabletfx::audio::wasapi_live_effect_id;
 
     if (!test_live_host_option_parser()) return 1;
+    if (!test_fractal_pitch_global_mix_wasapi_path()) return 1;
     if (!test_block_mix_wasapi_route_and_performance()) return 1;
     if (!test_manual_thru_zero_lfo1_wasapi_path()) return 1;
     if (!test_fractal_flanger_lfo_waveforms_wasapi_path()) return 1;

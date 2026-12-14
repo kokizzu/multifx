@@ -4666,6 +4666,7 @@ public:
         constexpr std::uint32_t kProfileParameterCount = 51U;
         constexpr std::uint32_t kBalanceParameterCount = 52U;
         constexpr std::uint32_t kBlockLevelParameterCount = 53U;
+        constexpr std::uint32_t kGlobalMixParameterCount = 55U;
         if (values == nullptr ||
             (value_count != kLegacyParameterCount &&
              value_count != kKillDryParameterCount &&
@@ -4673,7 +4674,8 @@ public:
              value_count != kVoiceMixParameterCount &&
              value_count != kProfileParameterCount &&
              value_count != kBalanceParameterCount &&
-             value_count != kBlockLevelParameterCount)) return;
+             value_count != kBlockLevelParameterCount &&
+             value_count != kGlobalMixParameterCount)) return;
         std::copy_n(values, value_count,
                     fractal_chromatic_pitch_parameters_.begin());
         if (value_count == kLegacyParameterCount) {
@@ -4694,6 +4696,10 @@ public:
         }
         if (value_count < kBlockLevelParameterCount) {
             fractal_chromatic_pitch_parameters_[52] = 0.0F;
+        }
+        if (value_count < kGlobalMixParameterCount) {
+            fractal_chromatic_pitch_parameters_[53] = 0.0F;
+            fractal_chromatic_pitch_parameters_[54] = 0.0F;
         }
         fractal_chromatic_pitch_parameters_valid_ = true;
         if (!ensure_fractal_chromatic_pitch()) return;
@@ -4886,6 +4892,10 @@ public:
         parameters.input_gain_db = fractal_chromatic_pitch_parameters_[45];
         parameters.balance_percent = fractal_chromatic_pitch_parameters_[51];
         parameters.block_level_db = fractal_chromatic_pitch_parameters_[52];
+        parameters.global_mix_enabled =
+            fractal_chromatic_pitch_parameters_[53] >= 0.5F;
+        parameters.global_mix_offset_percentage_points =
+            fractal_chromatic_pitch_parameters_[54];
         const float profile = fractal_chromatic_pitch_parameters_[50];
         parameters.profile = profile < 0.5F
                                  ? tabletfx::PolyPitchShifterProfile::EcoV1
@@ -7942,7 +7952,7 @@ private:
         fractal_custom_shifter_;
     tabletfx::effects::FractalCustomShifterConfig
         fractal_custom_shifter_config_{};
-    std::array<float, 53> fractal_chromatic_pitch_parameters_{};
+    std::array<float, 55> fractal_chromatic_pitch_parameters_{};
     bool fractal_chromatic_pitch_parameters_valid_ = false;
     bool output_gain_enabled_ = true;
     bool output_limiter_enabled_ = true;

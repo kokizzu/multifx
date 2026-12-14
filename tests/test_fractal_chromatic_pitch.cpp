@@ -1113,6 +1113,18 @@ void test_block_level_is_neutral_bounded_smoothed_and_allocation_free() {
 
     auto parameters = one_voice(0.0F);
     parameters.mix = 0.0F;
+    auto initial_level_parameters = parameters;
+    initial_level_parameters.block_level_db = -6.0F;
+    FractalChromaticPitch initial_level(kSampleRate,
+                                        initial_level_parameters);
+    std::array<float, 2U> initial_level_signal{0.25F, -0.125F};
+    initial_level.process(initial_level_signal, 2U);
+    constexpr float kMinusSixDbGain = 0.5011872336F;
+    assert(std::abs(initial_level_signal[0] - 0.25F * kMinusSixDbGain) <
+           1.0e-6F);
+    assert(std::abs(initial_level_signal[1] + 0.125F * kMinusSixDbGain) <
+           1.0e-6F);
+
     FractalChromaticPitch effect(kSampleRate, parameters);
     const std::size_t prepared_bytes = effect.memory_bytes();
     std::vector<float> unity(512U * 2U);
@@ -1138,7 +1150,6 @@ void test_block_level_is_neutral_bounded_smoothed_and_allocation_free() {
     assert(g_tracked_allocations.load(std::memory_order_relaxed) == 0U);
     assert(effect.memory_bytes() == prepared_bytes);
 
-    constexpr float kMinusSixDbGain = 0.5011872336F;
     assert(attenuated[0] < 0.25F && attenuated[0] > 0.24F);
     assert(std::abs(attenuated[300U * 2U] - 0.25F * kMinusSixDbGain) <
            1.0e-6F);
@@ -1149,6 +1160,85 @@ void test_block_level_is_neutral_bounded_smoothed_and_allocation_free() {
     effect.reset();
     effect.process(mono, 1U);
     assert(std::abs(mono.back() - 0.25F * kMinusSixDbGain) < 1.0e-6F);
+}
+
+void test_global_mix_is_opt_in_bounded_and_preserves_base_mix() {
+    FractalChromaticPitchParameters defaults{};
+    assert(!defaults.global_mix_enabled);
+    assert(defaults.global_mix_offset_percentage_points == 0.0F);
+
+    auto invalid = defaults;
+    invalid.global_mix_offset_percentage_points = 75.0F;
+    assert(FractalChromaticPitch::sanitize(invalid)
+               .global_mix_offset_percentage_points == 50.0F);
+    invalid.global_mix_offset_percentage_points = -75.0F;
+    assert(FractalChromaticPitch::sanitize(invalid)
+               .global_mix_offset_percentage_points == -50.0F);
+    invalid.global_mix_offset_percentage_points =
+        std::numeric_limits<float>::quiet_NaN();
+    assert(FractalChromaticPitch::sanitize(invalid)
+               .global_mix_offset_percentage_points == 0.0F);
+
+    auto offset_parameters = one_voice(0.0F);
+    offset_parameters.mix = 0.35F;
+    offset_parameters.global_mix_enabled = true;
+    offset_parameters.global_mix_offset_percentage_points = 20.0F;
+    auto explicit_parameters = offset_parameters;
+    explicit_parameters.mix = 0.55F;
+    explicit_parameters.global_mix_enabled = false;
+    explicit_parameters.global_mix_offset_percentage_points = 0.0F;
+
+    FractalChromaticPitch offset_effect(kSampleRate, offset_parameters);
+    FractalChromaticPitch explicit_effect(kSampleRate, explicit_parameters);
+    assert(offset_effect.parameters().mix == 0.35F);
+    assert(offset_effect.parameters().global_mix_enabled);
+    assert(offset_effect.parameters().global_mix_offset_percentage_points == 20.0F);
+    assert(offset_effect.memory_bytes() == explicit_effect.memory_bytes());
+
+    auto offset_audio = sine(48000U, 220.0F);
+    auto explicit_audio = offset_audio;
+    offset_effect.process(offset_audio, 1U);
+    explicit_effect.process(explicit_audio, 1U);
+    float maximum_equivalence_error = 0.0F;
+    for (std::size_t sample = 0U; sample < offset_audio.size(); ++sample) {
+        maximum_equivalence_error = std::max(
+            maximum_equivalence_error,
+            std::abs(offset_audio[sample] - explicit_audio[sample]));
+    }
+    assert(maximum_equivalence_error < 1.0e-6F);
+
+    const auto verify_clamp_equivalence = [](float base_mix, float offset,
+                                             float expected_mix) {
+        auto offset_case = one_voice(0.0F);
+        offset_case.mix = base_mix;
+        offset_case.global_mix_enabled = true;
+        offset_case.global_mix_offset_percentage_points = offset;
+        auto explicit_case = offset_case;
+        explicit_case.mix = expected_mix;
+        explicit_case.global_mix_enabled = false;
+        explicit_case.global_mix_offset_percentage_points = 0.0F;
+        FractalChromaticPitch offset_processor(kSampleRate, offset_case);
+        FractalChromaticPitch explicit_processor(kSampleRate, explicit_case);
+        auto actual = sine(4096U, 220.0F);
+        auto expected = actual;
+        offset_processor.process(actual, 1U);
+        explicit_processor.process(expected, 1U);
+        assert(actual == expected);
+    };
+    verify_clamp_equivalence(0.8F, 50.0F, 1.0F);
+    verify_clamp_equivalence(0.2F, -50.0F, 0.0F);
+
+    auto changed_parameters = offset_parameters;
+    changed_parameters.global_mix_offset_percentage_points = -50.0F;
+    const std::size_t prepared_bytes = offset_effect.memory_bytes();
+    auto allocation_probe = sine(512U, 220.0F, 2U);
+    g_tracked_allocations.store(0U, std::memory_order_relaxed);
+    g_track_allocations.store(true, std::memory_order_relaxed);
+    assert(offset_effect.set_parameters_realtime(changed_parameters));
+    offset_effect.process(allocation_probe, 2U);
+    g_track_allocations.store(false, std::memory_order_relaxed);
+    assert(g_tracked_allocations.load(std::memory_order_relaxed) == 0U);
+    assert(offset_effect.memory_bytes() == prepared_bytes);
 }
 
 void test_master_pitch_delay_pan_and_feedback_scaling() {
@@ -1522,6 +1612,7 @@ int main() {
     test_parameter_bounds_and_nonfinite_audio();
     test_balance_defaults_bounds_and_stereo_dry_wet_without_latency();
     test_block_level_is_neutral_bounded_smoothed_and_allocation_free();
+    test_global_mix_is_opt_in_bounded_and_preserves_base_mix();
     test_master_pitch_delay_pan_and_feedback_scaling();
     test_dual_feedback_crossfeeds_and_quad_ignores_it();
     test_dual_feedback_repeats_shifted_pitch_cumulatively_in_mono();

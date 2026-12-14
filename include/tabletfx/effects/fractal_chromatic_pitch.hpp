@@ -57,6 +57,12 @@ struct FractalChromaticPitchParameters {
     // R to voices 2/4, following the Fractal guide's stereo-input description.
     bool stereo_input = false;
     float mix = 0.35F;
+    // Project-only, effect-local interpretation of Fractal Pitch Global Mix.
+    // When enabled, its stored ±50 percentage-point offset is added to the
+    // base Mix and clamped to [0, 1]. The guide does not specify the Pitch
+    // block's combination equation or this project's settings/defaults.
+    bool global_mix_enabled = false;
+    float global_mix_offset_percentage_points = 0.0F;
     // Project-authored gain for the signal sent to the pitch voices. The dry
     // path and internal feedback returns are independent of this control.
     // Fractal documents the role but does not publish a range or default.

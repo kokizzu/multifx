@@ -20,6 +20,8 @@ constexpr float kMinLevelDb = -60.0F;
 constexpr float kMaxLevelDb = 12.0F;
 constexpr float kMinMix = 0.0F;
 constexpr float kMaxMix = 1.0F;
+constexpr float kMinGlobalMixOffsetPercentagePoints = -50.0F;
+constexpr float kMaxGlobalMixOffsetPercentagePoints = 50.0F;
 constexpr float kMinInputGainDb = -24.0F;
 constexpr float kMaxInputGainDb = 12.0F;
 constexpr float kMinBlockLevelDb = -24.0F;
@@ -69,8 +71,16 @@ std::uint32_t voice_mix_ramp_frames(float sample_rate) noexcept {
                 sample_rate * kVoiceMixRampMilliseconds / 1000.0F)));
 }
 
+float effective_mix_for(
+    const FractalChromaticPitchParameters& parameters) noexcept {
+    const float offset = parameters.global_mix_enabled
+        ? parameters.global_mix_offset_percentage_points * 0.01F
+        : 0.0F;
+    return std::clamp(parameters.mix + offset, 0.0F, 1.0F);
+}
+
 float dry_gain_for(const FractalChromaticPitchParameters& parameters) noexcept {
-    return parameters.kill_dry ? 0.0F : 1.0F - parameters.mix;
+    return parameters.kill_dry ? 0.0F : 1.0F - effective_mix_for(parameters);
 }
 
 } // namespace
@@ -91,6 +101,9 @@ void FractalChromaticPitch::configure(
                                 kMaxSampleRate);
     parameters_ = sanitize(parameters);
     input_gain_ = db_to_linear(parameters_.input_gain_db);
+    block_level_current_ = db_to_linear(parameters_.block_level_db);
+    block_level_target_ = block_level_current_;
+    block_level_ramp_remaining_ = 0U;
     dry_gain_ = dry_gain_for(parameters_);
     dry_gain_ramp_remaining_ = 0U;
     const std::size_t required_voices = std::max<std::size_t>(
@@ -392,6 +405,10 @@ FractalChromaticPitchParameters FractalChromaticPitch::sanitize(
         voice.mix = clamp_finite(voice.mix, 1.0F, 0.0F, 1.0F);
     }
     parameters.mix = clamp_finite(parameters.mix, 0.35F, kMinMix, kMaxMix);
+    parameters.global_mix_offset_percentage_points = clamp_finite(
+        parameters.global_mix_offset_percentage_points, 0.0F,
+        kMinGlobalMixOffsetPercentagePoints,
+        kMaxGlobalMixOffsetPercentagePoints);
     parameters.input_gain_db = clamp_finite(
         parameters.input_gain_db, 0.0F, kMinInputGainDb, kMaxInputGainDb);
     parameters.master_level_db = clamp_finite(parameters.master_level_db, 0.0F,
@@ -615,7 +632,7 @@ void FractalChromaticPitch::process(std::span<float> interleaved,
     for (std::size_t voice = 0U; voice < active_voices; ++voice) {
         if (!pitch_shifters_[voice]) return;
     }
-    const float mix = parameters_.mix;
+    const float mix = effective_mix_for(parameters_);
     const float input_gain = input_gain_;
     const bool input_gain_enabled = input_gain != 1.0F;
     const bool output_balance_enabled = parameters_.balance_percent != 0.0F;
