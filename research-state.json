@@ -4,57 +4,60 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "24c2a9b0074f50634b6bd46689af19386e523b9f",
+  "previous_checkpoint_commit": "885446c03010c729eedfad7c44b16e018d0d3f83",
   "latest_audit": {
-    "name": "Fractal FM9-family Chromatic Pitch Balance — Pitch ID 112",
+    "name": "HeadRush Prime Rig Width — project-authored global output control",
     "date": "2026-12-14",
-    "device": "Fractal FM9-family Blocks Guide; exact FM9 Mark II Turbo applicability and installed firmware are unknown.",
-    "feature": "Add documented Balance role coverage to existing project Pitch ID 112 without changing picker membership or claiming Fractal control-law/DSP parity.",
-    "category": "Pitch",
-    "picker_index": 112,
-    "display_number": 113,
-    "documented_controls": "November 2026 Blocks Guide common Mix/Level section: Balance attenuates the opposite output channel and affects wet and dry. Pitch Mix page lists Balance. Pitch-specific range, default, curve and mono behavior are not published. FM9 Downloads currently says the linked guide covers Axe-Fx III/FM3 and lists v12.0 for Original/Turbo, not Mark II Turbo separately.",
-    "project_controls": "Centered 0% default, −100…+100% range, linear opposite-channel attenuation after combined wet/dry output, positive favors right, negative favors left, endpoint mute, mono unchanged. Gains are cached; center skips multiplies; noncenter stereo uses two multiplies per frame. Appended browser/WASM payload index 51, accepting prior shorter vectors. No added buffer, fixed latency, or process allocation.",
+    "device": "HeadRush Prime; exact v5.2 behavior and installed firmware are unknown.",
+    "feature": "Add a project-authored global output-width setting across browser/WASM and the Windows WASAPI selected-effect host; keep it outside the effect picker and do not change inventory.",
+    "category": "Global output",
+    "documented_controls": "The inspectable exact-model Prime User Guide v4.1.0, §4.3.3 / printed p. 20, says Rig Width affects stereo signals only: 0% produces mono, 100% uses the full stereo field, and mono input is unaffected. The guide does not state complete numeric bounds or an intermediate response curve. Its §4.4.2 Out (Guitar/Vocal) description / printed p. 27 places Rig Width among output settings but does not establish headphone or alternate-output coverage. The current Downloads page lists a v5.2 guide and firmware; the guide could not be text-inspected here and readable v5.2.0 release notes do not revisit Rig Width. This does not establish unchanged v5.2 behavior. DSP cost, latency, and installed firmware are unknown.",
+    "project_controls": "A session-level project-authored linear mid/side side-signal scale, 0–100%, defaults to 100% exact no-op; 0% averages stereo to mono; mono and unsupported channel layouts pass unchanged. Browser slider/reset and Windows startup-only --prime-rig-width 0..100 are implemented. The width processor holds 4 B, adds no audio buffer, process allocation, or fixed sample latency. No picker row or active inventory count changes. Numeric behavior and interpolation are project choices, not Prime settings or parity.",
     "verification": {
-      "native": "make -s test-fractal-chromatic-pitch passes defaults, sanitization, stereo dry/wet endpoints, mono unchanged, immediate dry response, and existing processing tests.",
-      "browser_wasm": "Two make -s web-test-fractal-chromatic-pitch runs pass in HeadlessChrome 151 at 48 kHz using local prerecorded Guitar-TECHS stereo DI and normal Play/capture; each collects 16 captures verifying the UI route and endpoints. Active-effect memory is 2,759,768 B. Short captured callback means at center/favor-left/favor-right were 31.89/31.25/33.64% and 32.58/31.61/31.79%; peak use was 75% in each profile in both runs. These vary and are browser-host observations, not sustained device measurements.",
-      "windows": "make -s test-windows-fractal-chromatic-pitch-balance passes CLI bounds and the focused WASAPI processor path for center/left/right routing, no callback failure, and zero callback allocations. Broader make -s test-windows-host had one Poly Sustain timing assertion miss (2/20,000); focused Balance tests pass.",
-      "mingw": "make -s windows-cross-build passes all 116 MinGW targets, including shared pitch core, benchmark, WASAPI parser, and Windows host.",
-      "resources": "Four paired native Release runs on AMD Ryzen 9 5950X; 48 kHz stereo, 128 frames, 2.666667 ms budget, 2,000 warm-up and 20,000 measured callbacks. Current benchmark memory is 2,777,760 B in both center and full-right settings. p50 paired CPU deltas are −0.04/−0.04/0.00/−0.04 callback-budget percentage points; p95 deltas +1.09/+3.98/+4.76/+1.01 points. Center/right p95 values vary 25.54–43.12%; misses center/right are 0/0, 5/9, 1/1, and 0/0. Host variability prevents a stable incremental cost or deadline-safe claim. Project Balance adds zero fixed latency; Balanced profile retains 5.333 ms wet latency at 48 kHz; dry is immediate.",
-      "documentation": "make -s test-docs, make -s research-verify, jq empty research-state.json, and git diff --check pass after the published checkpoint is recorded."
+      "native": "make -s test-prime-rig-width passes exact 100% stereo passthrough, 50% linear side scaling, 0% mono, mono passthrough, invalid-control preservation, unsupported-channel passthrough, and zero processing allocations.",
+      "browser_wasm": "make -s web-test-prime-rig-width passes HeadlessChrome 151 at 48 kHz using existing local prerecorded Guitar-TECHS DI. It checks browser Play/capture at 0%, exact 100/50/0 synthetic WASM stereo math, 4 B width state, and reset acknowledged by the audio worklet. The guitar fixture is dual-mono, so actual stereo-width change on recorded guitar playback is not demonstrated.",
+      "windows": "make -s test-windows-prime-rig-width passes the portable WASAPI option parser and processor route, including 0% mono, 50% stereo, valid/invalid bounds, and no process allocations. Physical Windows endpoint playback is not tested.",
+      "mingw": "make -s windows-cross-build passes; the incremental MinGW build compiled/linked the prime width benchmark, WASAPI processor/parser, Windows live host, and processor tests in 9 changed build steps. This is cross-compilation, not executing on Windows.",
+      "performance": "make -s bench-prime-rig-width on AMD Ryzen 9 5950X GCC Release, 48 kHz stereo/128 frames (2.666667 ms callback budget), 64 independent callback buffers per timed batch, three rounds of 10,000 measured batches/profile. Median-of-rounds p95 batch-mean process times: 0.00187 us at 100% (0.00007% budget), 0.05531 us at 50% (0.00207%), and 0.03062 us at 0% (0.00115%). State is 4 B, no added allocation or fixed latency. Batched throughput figures are not individual-callback worst-case or device guarantees.",
+      "documentation": "brand/HEADRUSH.md, FLAGSHIP_EFFECT_COMPARISON.md, EFFECTS_MATRIX.md, LATENCY_AND_QUALITY.md, and IMPLEMENTATION_CHECKLIST.md record source qualifications, project controls, tests, CPU/memory/latency, and the dual-mono fixture limitation. make -s test-docs verifies 328 source requirements / 353 tracked rows; make -s research-verify verifies 248 completed / 19 queued before the ledger update; jq empty and git diff --check pass."
     },
     "remaining": [
-      "Human listening, physical FM9 comparison, and physical Windows endpoint playback remain manual.",
-      "Exact FM9 Mark II Turbo guide/firmware applicability and installed firmware remain unknown.",
-      "Sustained Android/Linux/Windows target-device timing remains manual; desktop callback figures do not establish Fractal DSP use or device guarantees.",
-      "Dedicated Pitch Mix Level, Bypass Mode, Global Mix, and preset persistence remain separate unresolved controls/tasks."
+      "Use stereo guitar material for browser playback and verify the audible 50% width change; the available local guitar fixture is dual-mono.",
+      "Verify current Prime v5.2 Rig Width behavior and the compared device's installed firmware.",
+      "Confirm Prime output-bus and headphone routing, listen on hardware, and test physical Windows endpoint playback.",
+      "Measure sustained Android/Linux/Windows target-device timing; desktop processor-call measurements are not device guarantees."
     ],
     "official_sources": [
       {
-        "title": "Fractal Audio Systems Blocks Guide",
-        "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
-        "revision": "November 2026. Common Mix/Level Balance definition, printed p. 4 / PDF p. 5; Pitch Mix page, printed p. 86 / PDF p. 87; checked 2026-12-14."
+        "title": "HeadRush Prime User Guide v4.1.0",
+        "url": "https://cdn.inmusicbrands.com/Software/SGEE/HeadRush%20Prime%20-%20User%20Guide%20-%20v4.1.0.pdf#page=19",
+        "revision": "§4.3.3, printed p. 20; says 0% produces mono, 100% uses the full stereo field, and mono input is unaffected. §4.4.2 Out (Guitar/Vocal), printed p. 27, places Rig Width among output settings. Complete numeric bounds, intermediate response, headphone/alternate-output routing, DSP, and latency are not specified."
       },
       {
-        "title": "Fractal FM9 Downloads and firmware compatibility",
-        "url": "https://www.fractalaudio.com/fm9-downloads/",
-        "revision": "Checked 2026-12-14; page describes linked Blocks Guide scope as Axe-Fx III/FM3 and firmware v12.0 for FM9 Original/Turbo without a separate Mark II Turbo entry."
+        "title": "HeadRush Downloads",
+        "url": "https://www.headrushfx.com/downloads",
+        "revision": "Checked 2026-12-14; lists Prime v5.2 guide and firmware. Listing does not establish the compared unit's installed firmware."
+      },
+      {
+        "title": "HeadRush Prime Firmware Update Instructions v5.2.0",
+        "url": "https://cdn.inmusicbrands.com/Software/SGEE/52/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.2.0.pdf",
+        "revision": "October 2026; the readable notes do not revisit Rig Width, so unchanged v5.2 behavior is not established."
       }
     ],
     "source_urls": [
-      "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=5",
-      "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=87",
-      "https://www.fractalaudio.com/fm9-downloads/"
+      "https://cdn.inmusicbrands.com/Software/SGEE/HeadRush%20Prime%20-%20User%20Guide%20-%20v4.1.0.pdf#page=19",
+      "https://www.headrushfx.com/downloads",
+      "https://cdn.inmusicbrands.com/Software/SGEE/52/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.2.0.pdf"
     ],
-    "qualification": "All numeric Balance behavior is project-authored. The common guide documents opposite-channel attenuation affecting wet and dry but does not establish this implementation's curve, bounds, default, mono behavior, DSP, settings, firmware applicability, or sound parity.",
-    "implementation_commit": "31ef25f2ffdd6f4e7f0b8a4af1ae0b72df3ebbc0",
-    "status": "Implementation/docs commit 31ef25f2ffdd6f4e7f0b8a4af1ae0b72df3ebbc0 is published and verified on origin/main; the research ledger is then updated separately. Automated native, local-DI browser/WASM, focused Windows, MinGW, performance, docs and research checks are recorded. Manual/device and exact-model qualifications remain open."
+    "qualification": "Rig Width semantics are taken from the exact-model v4.1.0 guide only. The linear mid/side implementation and 100% default are project-authored; do not infer v5.2 retention, Prime headphone/output routing, DSP, latency, or sound parity. Preserve dual-mono browser-fixture, firmware, and hardware-check limitations.",
+    "implementation_commit": "885446c03010c729eedfad7c44b16e018d0d3f83",
+    "status": "Implementation/docs commit 885446c03010c729eedfad7c44b16e018d0d3f83 is published and verified on origin/main at zero ahead/behind. Native, local-DI browser/WASM, portable Windows, MinGW, docs, and performance checks pass; the dual-mono fixture, exact v5.2 behavior, firmware, physical routing/listening, and sustained device timing remain open."
   },
   "continuation_cursor": {
     "task": "Flagship effects implementation and capability audit",
     "next_device": "Select the next source-supported flagship effect gap",
-    "next_feature": "Continue the existing source-backed flagship queue after Fractal Chromatic Pitch Balance. Preserve picker membership, verify exact-model sources, and record native/browser/WASM local-guitar playback/Windows checks, DSP percentage, memory, latency, and allocations. Keep the independent 19-item research queue and all other cursors unchanged.",
-    "qualification": "Fractal FM9-family Chromatic Pitch Balance — Pitch ID 112 implementation/docs commit 31ef25f2ffdd6f4e7f0b8a4af1ae0b72df3ebbc0 is published and recorded. The four-voice pitch path has host timing outliers; do not claim stable incremental Balance cost or real-time safety. Continue the next source-supported flagship gap while preserving manual checks, exact model/firmware uncertainty, expression-volume, footswitch-display, capability-audit, and general research queues."
+    "next_feature": "Continue the existing source-backed flagship queue after HeadRush Prime Rig Width. Select an eligible exact-model feature with usable manufacturer evidence; preserve picker membership and record native/browser/WASM local-guitar playback, Windows checks, DSP percentage, memory, latency, and allocations. Keep the independent 19-item research queue and all other cursors unchanged.",
+    "qualification": "Prime Rig Width implementation/docs commit 885446c03010c729eedfad7c44b16e018d0d3f83 is published and verified on origin/main. Continue with an exact-model, source-supported flagship gap; preserve current firmware/source qualifications and manual device checks. Keep the independent 19-item research queue, expression-volume, footswitch-display, capability-audit, XR1, and other cursors unchanged."
   },
   "completed_checkpoints": [
     {
@@ -8983,23 +8986,69 @@
       "qualification": "The shared pitch control and all implementation measurements are project-authored. Preserve unknown exact Guide-H applicability and installed firmware; do not claim Fender algorithm, settings, DSP, latency, or sound parity.",
       "implementation_commit": "24c2a9b0074f50634b6bd46689af19386e523b9f",
       "status": "Implementation/docs commit 24c2a9b0074f50634b6bd46689af19386e523b9f is published and verified on origin/main at zero ahead/behind. Native, local-DI browser/WASM, portable Windows, MinGW, and desktop resource checks pass; the listed manual listening/device/source checks remain open."
+    },
+    {
+      "name": "HeadRush Prime Rig Width — project-authored global output control",
+      "date": "2026-12-14",
+      "device": "HeadRush Prime; exact v5.2 behavior and installed firmware are unknown.",
+      "feature": "Add a project-authored global output-width setting across browser/WASM and the Windows WASAPI selected-effect host; keep it outside the effect picker and do not change inventory.",
+      "category": "Global output",
+      "documented_controls": "The inspectable exact-model Prime User Guide v4.1.0, §4.3.3 / printed p. 20, says Rig Width affects stereo signals only: 0% produces mono, 100% uses the full stereo field, and mono input is unaffected. The guide does not state complete numeric bounds or an intermediate response curve. Its §4.4.2 Out (Guitar/Vocal) description / printed p. 27 places Rig Width among output settings but does not establish headphone or alternate-output coverage. The current Downloads page lists a v5.2 guide and firmware; the guide could not be text-inspected here and readable v5.2.0 release notes do not revisit Rig Width. This does not establish unchanged v5.2 behavior. DSP cost, latency, and installed firmware are unknown.",
+      "project_controls": "A session-level project-authored linear mid/side side-signal scale, 0–100%, defaults to 100% exact no-op; 0% averages stereo to mono; mono and unsupported channel layouts pass unchanged. Browser slider/reset and Windows startup-only --prime-rig-width 0..100 are implemented. The width processor holds 4 B, adds no audio buffer, process allocation, or fixed sample latency. No picker row or active inventory count changes. Numeric behavior and interpolation are project choices, not Prime settings or parity.",
+      "verification": {
+        "native": "make -s test-prime-rig-width passes exact 100% stereo passthrough, 50% linear side scaling, 0% mono, mono passthrough, invalid-control preservation, unsupported-channel passthrough, and zero processing allocations.",
+        "browser_wasm": "make -s web-test-prime-rig-width passes HeadlessChrome 151 at 48 kHz using existing local prerecorded Guitar-TECHS DI. It checks browser Play/capture at 0%, exact 100/50/0 synthetic WASM stereo math, 4 B width state, and reset acknowledged by the audio worklet. The guitar fixture is dual-mono, so actual stereo-width change on recorded guitar playback is not demonstrated.",
+        "windows": "make -s test-windows-prime-rig-width passes the portable WASAPI option parser and processor route, including 0% mono, 50% stereo, valid/invalid bounds, and no process allocations. Physical Windows endpoint playback is not tested.",
+        "mingw": "make -s windows-cross-build passes; the incremental MinGW build compiled/linked the prime width benchmark, WASAPI processor/parser, Windows live host, and processor tests in 9 changed build steps. This is cross-compilation, not executing on Windows.",
+        "performance": "make -s bench-prime-rig-width on AMD Ryzen 9 5950X GCC Release, 48 kHz stereo/128 frames (2.666667 ms callback budget), 64 independent callback buffers per timed batch, three rounds of 10,000 measured batches/profile. Median-of-rounds p95 batch-mean process times: 0.00187 us at 100% (0.00007% budget), 0.05531 us at 50% (0.00207%), and 0.03062 us at 0% (0.00115%). State is 4 B, no added allocation or fixed latency. Batched throughput figures are not individual-callback worst-case or device guarantees.",
+        "documentation": "brand/HEADRUSH.md, FLAGSHIP_EFFECT_COMPARISON.md, EFFECTS_MATRIX.md, LATENCY_AND_QUALITY.md, and IMPLEMENTATION_CHECKLIST.md record source qualifications, project controls, tests, CPU/memory/latency, and the dual-mono fixture limitation. make -s test-docs verifies 328 source requirements / 353 tracked rows; make -s research-verify verifies 248 completed / 19 queued before the ledger update; jq empty and git diff --check pass."
+      },
+      "remaining": [
+        "Use stereo guitar material for browser playback and verify the audible 50% width change; the available local guitar fixture is dual-mono.",
+        "Verify current Prime v5.2 Rig Width behavior and the compared device's installed firmware.",
+        "Confirm Prime output-bus and headphone routing, listen on hardware, and test physical Windows endpoint playback.",
+        "Measure sustained Android/Linux/Windows target-device timing; desktop processor-call measurements are not device guarantees."
+      ],
+      "official_sources": [
+        {
+          "title": "HeadRush Prime User Guide v4.1.0",
+          "url": "https://cdn.inmusicbrands.com/Software/SGEE/HeadRush%20Prime%20-%20User%20Guide%20-%20v4.1.0.pdf#page=19",
+          "revision": "§4.3.3, printed p. 20; says 0% produces mono, 100% uses the full stereo field, and mono input is unaffected. §4.4.2 Out (Guitar/Vocal), printed p. 27, places Rig Width among output settings. Complete numeric bounds, intermediate response, headphone/alternate-output routing, DSP, and latency are not specified."
+        },
+        {
+          "title": "HeadRush Downloads",
+          "url": "https://www.headrushfx.com/downloads",
+          "revision": "Checked 2026-12-14; lists Prime v5.2 guide and firmware. Listing does not establish the compared unit's installed firmware."
+        },
+        {
+          "title": "HeadRush Prime Firmware Update Instructions v5.2.0",
+          "url": "https://cdn.inmusicbrands.com/Software/SGEE/52/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.2.0.pdf",
+          "revision": "October 2026; the readable notes do not revisit Rig Width, so unchanged v5.2 behavior is not established."
+        }
+      ],
+      "source_urls": [
+        "https://cdn.inmusicbrands.com/Software/SGEE/HeadRush%20Prime%20-%20User%20Guide%20-%20v4.1.0.pdf#page=19",
+        "https://www.headrushfx.com/downloads",
+        "https://cdn.inmusicbrands.com/Software/SGEE/52/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.2.0.pdf"
+      ],
+      "qualification": "Rig Width semantics are taken from the exact-model v4.1.0 guide only. The linear mid/side implementation and 100% default are project-authored; do not infer v5.2 retention, Prime headphone/output routing, DSP, latency, or sound parity. Preserve dual-mono browser-fixture, firmware, and hardware-check limitations.",
+      "implementation_commit": "885446c03010c729eedfad7c44b16e018d0d3f83",
+      "status": "Implementation/docs commit 885446c03010c729eedfad7c44b16e018d0d3f83 is published and verified on origin/main at zero ahead/behind. Native, local-DI browser/WASM, portable Windows, MinGW, docs, and performance checks pass; the dual-mono fixture, exact v5.2 behavior, firmware, physical routing/listening, and sustained device timing remain open."
     }
   ],
   "previous_checkpoint": {
-    "name": "Fender Tone Master Pro Glooper shared loop-return pitch shift — project-authored",
-    "date": "2026-12-14",
-    "category": "Loop & performance",
-    "picker_index": 131,
-    "display_number": 132,
-    "status": "Implementation/docs commit 24c2a9b0074f50634b6bd46689af19386e523b9f is published and verified on origin/main at zero ahead/behind. Native, local-DI browser/WASM, portable Windows, MinGW, and desktop resource checks pass; the listed manual listening/device/source checks remain open."
-  },
-  "current_checkpoint": {
     "name": "Fractal FM9-family Chromatic Pitch Balance — Pitch ID 112",
     "date": "2026-12-14",
     "category": "Pitch",
     "picker_index": 112,
     "display_number": 113,
     "status": "Implementation/docs commit 31ef25f2ffdd6f4e7f0b8a4af1ae0b72df3ebbc0 is published and verified on origin/main; the research ledger is then updated separately. Automated native, local-DI browser/WASM, focused Windows, MinGW, performance, docs and research checks are recorded. Manual/device and exact-model qualifications remain open."
+  },
+  "current_checkpoint": {
+    "name": "HeadRush Prime Rig Width — project-authored global output control",
+    "date": "2026-12-14",
+    "category": "Global output",
+    "status": "Implementation/docs commit 885446c03010c729eedfad7c44b16e018d0d3f83 is published and verified on origin/main at zero ahead/behind. Native, local-DI browser/WASM, portable Windows, MinGW, docs, and performance checks pass; the dual-mono fixture, exact v5.2 behavior, firmware, physical routing/listening, and sustained device timing remain open."
   },
   "next_research": [
     {
@@ -14081,6 +14130,54 @@
       "picker_index": 131,
       "display_number": 132,
       "status": "Implementation/docs commit 24c2a9b0074f50634b6bd46689af19386e523b9f is published and verified on origin/main at zero ahead/behind. Native, local-DI browser/WASM, portable Windows, MinGW, and desktop resource checks pass; the listed manual listening/device/source checks remain open."
+    },
+    {
+      "name": "HeadRush Prime Rig Width — project-authored global output control",
+      "date": "2026-12-14",
+      "device": "HeadRush Prime; exact v5.2 behavior and installed firmware are unknown.",
+      "feature": "Add a project-authored global output-width setting across browser/WASM and the Windows WASAPI selected-effect host; keep it outside the effect picker and do not change inventory.",
+      "category": "Global output",
+      "documented_controls": "The inspectable exact-model Prime User Guide v4.1.0, §4.3.3 / printed p. 20, says Rig Width affects stereo signals only: 0% produces mono, 100% uses the full stereo field, and mono input is unaffected. The guide does not state complete numeric bounds or an intermediate response curve. Its §4.4.2 Out (Guitar/Vocal) description / printed p. 27 places Rig Width among output settings but does not establish headphone or alternate-output coverage. The current Downloads page lists a v5.2 guide and firmware; the guide could not be text-inspected here and readable v5.2.0 release notes do not revisit Rig Width. This does not establish unchanged v5.2 behavior. DSP cost, latency, and installed firmware are unknown.",
+      "project_controls": "A session-level project-authored linear mid/side side-signal scale, 0–100%, defaults to 100% exact no-op; 0% averages stereo to mono; mono and unsupported channel layouts pass unchanged. Browser slider/reset and Windows startup-only --prime-rig-width 0..100 are implemented. The width processor holds 4 B, adds no audio buffer, process allocation, or fixed sample latency. No picker row or active inventory count changes. Numeric behavior and interpolation are project choices, not Prime settings or parity.",
+      "verification": {
+        "native": "make -s test-prime-rig-width passes exact 100% stereo passthrough, 50% linear side scaling, 0% mono, mono passthrough, invalid-control preservation, unsupported-channel passthrough, and zero processing allocations.",
+        "browser_wasm": "make -s web-test-prime-rig-width passes HeadlessChrome 151 at 48 kHz using existing local prerecorded Guitar-TECHS DI. It checks browser Play/capture at 0%, exact 100/50/0 synthetic WASM stereo math, 4 B width state, and reset acknowledged by the audio worklet. The guitar fixture is dual-mono, so actual stereo-width change on recorded guitar playback is not demonstrated.",
+        "windows": "make -s test-windows-prime-rig-width passes the portable WASAPI option parser and processor route, including 0% mono, 50% stereo, valid/invalid bounds, and no process allocations. Physical Windows endpoint playback is not tested.",
+        "mingw": "make -s windows-cross-build passes; the incremental MinGW build compiled/linked the prime width benchmark, WASAPI processor/parser, Windows live host, and processor tests in 9 changed build steps. This is cross-compilation, not executing on Windows.",
+        "performance": "make -s bench-prime-rig-width on AMD Ryzen 9 5950X GCC Release, 48 kHz stereo/128 frames (2.666667 ms callback budget), 64 independent callback buffers per timed batch, three rounds of 10,000 measured batches/profile. Median-of-rounds p95 batch-mean process times: 0.00187 us at 100% (0.00007% budget), 0.05531 us at 50% (0.00207%), and 0.03062 us at 0% (0.00115%). State is 4 B, no added allocation or fixed latency. Batched throughput figures are not individual-callback worst-case or device guarantees.",
+        "documentation": "brand/HEADRUSH.md, FLAGSHIP_EFFECT_COMPARISON.md, EFFECTS_MATRIX.md, LATENCY_AND_QUALITY.md, and IMPLEMENTATION_CHECKLIST.md record source qualifications, project controls, tests, CPU/memory/latency, and the dual-mono fixture limitation. make -s test-docs verifies 328 source requirements / 353 tracked rows; make -s research-verify verifies 248 completed / 19 queued before the ledger update; jq empty and git diff --check pass."
+      },
+      "remaining": [
+        "Use stereo guitar material for browser playback and verify the audible 50% width change; the available local guitar fixture is dual-mono.",
+        "Verify current Prime v5.2 Rig Width behavior and the compared device's installed firmware.",
+        "Confirm Prime output-bus and headphone routing, listen on hardware, and test physical Windows endpoint playback.",
+        "Measure sustained Android/Linux/Windows target-device timing; desktop processor-call measurements are not device guarantees."
+      ],
+      "official_sources": [
+        {
+          "title": "HeadRush Prime User Guide v4.1.0",
+          "url": "https://cdn.inmusicbrands.com/Software/SGEE/HeadRush%20Prime%20-%20User%20Guide%20-%20v4.1.0.pdf#page=19",
+          "revision": "§4.3.3, printed p. 20; says 0% produces mono, 100% uses the full stereo field, and mono input is unaffected. §4.4.2 Out (Guitar/Vocal), printed p. 27, places Rig Width among output settings. Complete numeric bounds, intermediate response, headphone/alternate-output routing, DSP, and latency are not specified."
+        },
+        {
+          "title": "HeadRush Downloads",
+          "url": "https://www.headrushfx.com/downloads",
+          "revision": "Checked 2026-12-14; lists Prime v5.2 guide and firmware. Listing does not establish the compared unit's installed firmware."
+        },
+        {
+          "title": "HeadRush Prime Firmware Update Instructions v5.2.0",
+          "url": "https://cdn.inmusicbrands.com/Software/SGEE/52/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.2.0.pdf",
+          "revision": "October 2026; the readable notes do not revisit Rig Width, so unchanged v5.2 behavior is not established."
+        }
+      ],
+      "source_urls": [
+        "https://cdn.inmusicbrands.com/Software/SGEE/HeadRush%20Prime%20-%20User%20Guide%20-%20v4.1.0.pdf#page=19",
+        "https://www.headrushfx.com/downloads",
+        "https://cdn.inmusicbrands.com/Software/SGEE/52/READ%20ME%20-%20HeadRush%20Prime%20Firmware%20Update%20Instructions%20v5.2.0.pdf"
+      ],
+      "qualification": "Rig Width semantics are taken from the exact-model v4.1.0 guide only. The linear mid/side implementation and 100% default are project-authored; do not infer v5.2 retention, Prime headphone/output routing, DSP, latency, or sound parity. Preserve dual-mono browser-fixture, firmware, and hardware-check limitations.",
+      "implementation_commit": "885446c03010c729eedfad7c44b16e018d0d3f83",
+      "status": "Implementation/docs commit 885446c03010c729eedfad7c44b16e018d0d3f83 is published and verified on origin/main at zero ahead/behind. Native, local-DI browser/WASM, portable Windows, MinGW, docs, and performance checks pass; the dual-mono fixture, exact v5.2 behavior, firmware, physical routing/listening, and sustained device timing remain open."
     }
   ],
   "constraints": [
