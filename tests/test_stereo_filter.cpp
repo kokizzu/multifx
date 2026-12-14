@@ -67,6 +67,7 @@ void test_defaults_bounds_and_memory() {
                 defaults.q == 0.707F && defaults.gain_db == 0.0F &&
                 defaults.feedback == 0.5F && defaults.allpass_feedback == 0.0F &&
                 defaults.low_cut_hz == 0.0F && defaults.high_cut_hz == 0.0F &&
+                defaults.lfo_astable_beta == 0.0F &&
                 !defaults.lfo_enabled,
             "project-authored defaults changed");
     require(filter.memory_bytes() >= sizeof(filter),
@@ -90,9 +91,10 @@ void test_defaults_bounds_and_memory() {
     parameters.allpass_feedback = 2.0F;
     parameters.level_db = 20.0F;
     parameters.balance_percent = -200.0F;
-    parameters.lfo_shape = static_cast<tabletfx::StereoFilterLfoShape>(9U);
+    parameters.lfo_shape = static_cast<tabletfx::StereoFilterLfoShape>(255U);
     parameters.lfo_rate_hz = 100.0F;
     parameters.lfo_duty_percent = 0.0F;
+    parameters.lfo_astable_beta = 2.0F;
     parameters.mod_frequency_hz = 30000.0F;
     parameters.lfo_quantize_steps = 90U;
     filter.set_parameters(parameters);
@@ -112,6 +114,7 @@ void test_defaults_bounds_and_memory() {
                 actual.lfo_shape == tabletfx::StereoFilterLfoShape::Sine &&
                 actual.lfo_rate_hz == 20.0F &&
                 actual.lfo_duty_percent == 1.0F &&
+                actual.lfo_astable_beta == 1.0F &&
                 actual.mod_frequency_hz == 20000.0F &&
                 actual.lfo_quantize_steps == 32U,
             "project-authored controls were not bounded or sanitized");
@@ -124,10 +127,12 @@ void test_defaults_bounds_and_memory() {
     parameters.frequency_hz = std::numeric_limits<float>::quiet_NaN();
     parameters.q = std::numeric_limits<float>::infinity();
     parameters.level_db = -std::numeric_limits<float>::infinity();
+    parameters.lfo_astable_beta = std::numeric_limits<float>::quiet_NaN();
     filter.set_parameters(parameters);
     require(filter.parameters().frequency_hz == 1000.0F &&
                 filter.parameters().q == 0.707F &&
-                filter.parameters().level_db == 0.0F,
+                filter.parameters().level_db == 0.0F &&
+                filter.parameters().lfo_astable_beta == 0.0F,
             "non-finite controls did not fall back to project defaults");
 }
 
@@ -596,6 +601,83 @@ void test_random_lfo_quantized_sample_and_hold() {
     require(difference_rms(quantized_audio, smooth_audio, cycle_frames) >
                 1.0e-4F,
             "Random LFO quantization did not change the filter output");
+}
+
+void test_fractal_documented_lfo_shapes_are_bounded_and_distinct() {
+    constexpr float sample_rate = 48000.0F;
+    constexpr std::size_t frames = 96000U;
+    constexpr std::array<tabletfx::StereoFilterLfoShape, 4U> shapes{
+        tabletfx::StereoFilterLfoShape::Log,
+        tabletfx::StereoFilterLfoShape::Exponential,
+        tabletfx::StereoFilterLfoShape::Trapezoid,
+        tabletfx::StereoFilterLfoShape::Astable};
+    std::array<std::vector<float>, shapes.size()> rendered;
+    tabletfx::StereoFilterParameters parameters;
+    parameters.frequency_hz = 180.0F;
+    parameters.mod_frequency_hz = 14000.0F;
+    parameters.q = 4.0F;
+    parameters.lfo_enabled = true;
+    parameters.lfo_rate_hz = 4.0F;
+    parameters.lfo_duty_percent = 35.0F;
+    parameters.lfo_astable_beta = 0.85F;
+
+    for (std::size_t index = 0U; index < shapes.size(); ++index) {
+        parameters.lfo_shape = shapes[index];
+        tabletfx::StereoFilter filter(sample_rate, parameters);
+        rendered[index] = tone(sample_rate, 4000.0F, frames);
+        const std::size_t memory = filter.memory_bytes();
+        tabletfx::StereoFilter replay(sample_rate, parameters);
+        auto replay_audio = tone(sample_rate, 4000.0F, frames);
+        allocation_count.store(0U, std::memory_order_relaxed);
+        count_allocations.store(true, std::memory_order_relaxed);
+        filter.process(rendered[index], 1U);
+        replay.process(replay_audio, 1U);
+        count_allocations.store(false, std::memory_order_relaxed);
+        require(filter.memory_bytes() == memory,
+                "Fractal waveform changed fixed processor memory");
+        require(std::all_of(rendered[index].begin(), rendered[index].end(),
+                            [](float sample) { return std::isfinite(sample); }),
+                "Fractal waveform produced non-finite audio");
+
+        require(difference_rms(rendered[index], replay_audio, 0U) < 1.0e-7F,
+                "Fractal waveform changed across identical resets");
+        require(allocation_count.load(std::memory_order_relaxed) == 0U,
+                "Fractal waveform processing allocated");
+    }
+
+    for (std::size_t left = 0U; left < rendered.size(); ++left) {
+        for (std::size_t right = left + 1U; right < rendered.size(); ++right) {
+            require(difference_rms(rendered[left], rendered[right], 4096U) >
+                        1.0e-4F,
+                    "Fractal LFO shape choices did not produce distinct output");
+        }
+    }
+
+    parameters.lfo_shape = tabletfx::StereoFilterLfoShape::Astable;
+    parameters.lfo_astable_beta = 0.0F;
+    tabletfx::StereoFilter low_beta(sample_rate, parameters);
+    auto low_audio = tone(sample_rate, 4000.0F, frames);
+    low_beta.process(low_audio, 1U);
+    parameters.lfo_astable_beta = 1.0F;
+    tabletfx::StereoFilter high_beta(sample_rate, parameters);
+    auto high_audio = tone(sample_rate, 4000.0F, frames);
+    high_beta.process(high_audio, 1U);
+    require(difference_rms(low_audio, high_audio, 4096U) > 1.0e-4F,
+            "Astable Beta endpoints did not change the waveform");
+
+    parameters.lfo_shape = tabletfx::StereoFilterLfoShape::Triangle;
+    parameters.lfo_duty_percent = 50.0F;
+    tabletfx::StereoFilter triangle(sample_rate, parameters);
+    auto triangle_audio = tone(sample_rate, 4000.0F, frames);
+    triangle.process(triangle_audio, 1U);
+    parameters.lfo_shape = tabletfx::StereoFilterLfoShape::Astable;
+    parameters.lfo_astable_beta = 0.0F;
+    tabletfx::StereoFilter astable_triangle(sample_rate, parameters);
+    auto astable_triangle_audio = tone(sample_rate, 4000.0F, frames);
+    astable_triangle.process(astable_triangle_audio, 1U);
+    require(difference_rms(triangle_audio, astable_triangle_audio, 0U) <
+                1.0e-7F,
+            "Astable Beta zero was not triangle-like");
 }
 
 void test_auto_wah_automatically_sweeps_filter_mode() {
@@ -1339,6 +1421,7 @@ int main() {
         test_lfo_and_optional_cut_filters();
         test_lfo_quantize_changes_smooth_modulation();
         test_random_lfo_quantized_sample_and_hold();
+        test_fractal_documented_lfo_shapes_are_bounded_and_distinct();
         test_auto_wah_automatically_sweeps_filter_mode();
         test_envelope_filter_tracks_input_level_without_lfo();
         test_ladder_filter_controls();

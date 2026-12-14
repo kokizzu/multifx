@@ -120,6 +120,8 @@ void StereoFilter::set_parameters(StereoFilterParameters parameters) noexcept {
                                       std::min(20.0F, sample_rate_ * 0.25F));
     parameters.lfo_duty_percent = bounded(parameters.lfo_duty_percent, 50.0F,
                                           1.0F, 99.0F);
+    parameters.lfo_astable_beta = bounded(parameters.lfo_astable_beta, 0.0F,
+                                          0.0F, 1.0F);
     parameters.mod_frequency_hz = bounded(parameters.mod_frequency_hz, 4000.0F,
                                           minimum_frequency, maximum_frequency);
     parameters.mode = sanitize_mode(parameters.mode);
@@ -469,6 +471,10 @@ StereoFilterLfoShape StereoFilter::sanitize_shape(
     case StereoFilterLfoShape::SawUp:
     case StereoFilterLfoShape::SawDown:
     case StereoFilterLfoShape::Random:
+    case StereoFilterLfoShape::Log:
+    case StereoFilterLfoShape::Exponential:
+    case StereoFilterLfoShape::Trapezoid:
+    case StereoFilterLfoShape::Astable:
         return shape;
     }
     return StereoFilterLfoShape::Sine;
@@ -849,6 +855,45 @@ float StereoFilter::lfo_position() const noexcept {
         position = static_cast<float>(hash_cycle(lfo_cycle_) & 0xffffU) /
                    65535.0F;
         break;
+    case StereoFilterLfoShape::Log:
+        // Project-authored logarithmic rise with a ten-to-one end ratio.
+        position = std::log1p(9.0F * phase) / 2.302585093F;
+        break;
+    case StereoFilterLfoShape::Exponential:
+        // Project-authored exponential fall; the guide gives no equation.
+        position = (std::exp(-5.0F * phase) - std::exp(-5.0F)) /
+                   (1.0F - std::exp(-5.0F));
+        break;
+    case StereoFilterLfoShape::Trapezoid: {
+        // Project-authored 20% edge ramps with duty distributing the
+        // remaining plateau time. This is not a Fractal equation.
+        constexpr float ramp = 0.2F;
+        const float duty = parameters_.lfo_duty_percent / 100.0F;
+        const float low_plateau = (1.0F - 2.0F * ramp) * (1.0F - duty);
+        const float high_plateau = (1.0F - 2.0F * ramp) * duty;
+        const float rise_start = low_plateau;
+        const float rise_end = rise_start + ramp;
+        const float fall_start = rise_end + high_plateau;
+        position = phase < rise_start ? 0.0F
+            : phase < rise_end ? (phase - rise_start) / ramp
+            : phase < fall_start ? 1.0F
+            : (1.0F - (phase - fall_start) / ramp);
+        break;
+    }
+    case StereoFilterLfoShape::Astable: {
+        // Project-authored morph: Beta 0 is triangle-like; Beta 1 is a
+        // lazy-square contour with quarter-cycle holds and a smooth rise.
+        const float triangle = 1.0F - std::abs(2.0F * phase - 1.0F);
+        float lazy = 0.0F;
+        if (phase >= 0.75F) {
+            lazy = 1.0F;
+        } else if (phase > 0.25F) {
+            const float t = (phase - 0.25F) * 2.0F;
+            lazy = t * t * (3.0F - 2.0F * t);
+        }
+        position = triangle + parameters_.lfo_astable_beta * (lazy - triangle);
+        break;
+    }
     }
     if (parameters_.lfo_quantize_steps >= 2U) {
         const float steps = static_cast<float>(parameters_.lfo_quantize_steps - 1U);

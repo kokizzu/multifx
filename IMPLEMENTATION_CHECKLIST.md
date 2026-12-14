@@ -2523,3 +2523,15 @@ The handoff-named `make comparison-plan` and `make comparison-verify` targets ar
 - [x] Published implementation/docs commit 6eac5efbd12b3d341ddb3d2844bc768216e49085 to verified `origin/main`; fresh fetch confirms zero ahead/behind. The state record is updated in the following ledger commit.
 - [x] Updated and verified `research-state.json` after the implementation commit reached origin/main; preserved all 19 independent research items and other cursors.
 - [ ] Human listening and physical comparison; physical Windows endpoint playback; exact installed XR1/Prime firmware applicability; sustained Android/Linux/Windows target-device timing.
+
+## EQF-17 — Fractal Filter LFO waveform families at Stereo Filter ID 96 (2026-12-15)
+
+- [ ] Verify the November 2026 Blocks Guide Filter LFO description and waveform chart; preserve the guide/firmware applicability qualification for FM9 Mark II Turbo.
+- [x] Add project-authored Log, Exponential, Trapezoid, and Astable waves to the native Stereo Filter core at existing Filters & wah ID 96. Astable Beta defaults to 0 (triangle-like); Sine and LFO Off remain defaults, with no picker entry.
+- [x] Pass `make -s test-stereo-filter`: deterministic, finite, bounded shape responses; Astable Beta endpoint and zero-Beta triangle behavior; fixed memory and zero processing allocations. The initial run caught the test's old invalid-enum value (9 is now Astable); corrected to 255 and reran successfully.
+- [ ] Pass `make -s web-test-stereo-filter` with the local Guitar-TECHS DI Play/capture and verify the 39-value WASM configuration path.
+- [ ] Pass `make -s test-windows-stereo-filter-random-lfo` for shape/Beta argument bounds and shared-core callback behavior, then `make -s windows-cross-build`.
+- [ ] Measure 48 kHz stereo/128-frame callback shares for the existing Sine baseline and each new shape; record memory, allocations, misses, duration, and host/load qualification.
+- [ ] Update Fractal brand, flagship comparison, Effects Matrix, latency report, EQF-17, and source/performance ledger without claiming vendor waveform equations, DSP, or sound parity.
+- [ ] Validate documentation, research ledger, picker count, JSON, and whitespace; commit the tested implementation/docs, push to verified `origin/main`, and verify zero ahead/behind.
+- [ ] Manual listening, physical Windows playback, exact FM9 Mark II Turbo/installed firmware applicability, and sustained Android/Linux/Windows device timing.

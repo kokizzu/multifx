@@ -64,6 +64,10 @@ enum class StereoFilterLfoShape : std::uint8_t {
     SawUp,
     SawDown,
     Random,
+    Log,
+    Exponential,
+    Trapezoid,
+    Astable,
 };
 
 enum class StereoFilterPhaseInvert : std::uint8_t {
@@ -115,6 +119,9 @@ struct StereoFilterParameters {
     StereoFilterLfoShape lfo_shape = StereoFilterLfoShape::Sine;
     float lfo_rate_hz = 0.5F;
     float lfo_duty_percent = 50.0F;
+    // Project-authored Astable shape control. The Fractal Blocks Guide names
+    // Astable Beta but does not publish its numeric range, default, or curve.
+    float lfo_astable_beta = 0.0F;
     float mod_frequency_hz = 4000.0F;
     std::uint8_t lfo_quantize_steps = 0;
     StereoFilterMode mode = StereoFilterMode::Lowpass;
