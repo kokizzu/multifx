@@ -259,6 +259,9 @@ public:
     // the WASAPI callback starts. The default is 100% processed signal.
     [[nodiscard]] bool configure_block_mix_percent(
         std::uint32_t wet_percent) noexcept;
+    // Select the Fractal Pitch startup bypass before configure_runtime().
+    [[nodiscard]] bool configure_fractal_chromatic_pitch_bypassed(
+        bool bypassed) noexcept;
     // Configure Grunt Boost gain before configure_runtime().
     [[nodiscard]] bool configure_grunt_boost(
         const GruntBoostParameters& parameters) noexcept;
@@ -644,6 +647,7 @@ private:
     std::array<float, kMaxCallbackFrames * 2U> processing_scratch_{};
     std::array<float, kMaxCallbackFrames * 2U> block_mix_scratch_{};
     std::uint8_t block_mix_percent_ = kDefaultBlockMixPercent;
+    bool fractal_chromatic_pitch_bypassed_ = false;
     std::atomic<bool> ready_{false};
     std::atomic<bool> callback_failed_{false};
     std::uint32_t max_callback_frames_ = 0U;

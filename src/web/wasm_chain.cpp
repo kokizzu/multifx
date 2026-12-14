@@ -649,7 +649,9 @@ public:
             if (enabled && !ensure_fractal_chromatic_pitch()) return false;
             if (enabled) apply_fractal_chromatic_pitch_parameters();
             fractal_chromatic_pitch_enabled_ = enabled;
-            if (!enabled && fractal_chromatic_pitch_) {
+            if (!enabled && fractal_chromatic_pitch_ &&
+                fractal_chromatic_pitch_->parameters().bypass_mode ==
+                    tabletfx::FractalChromaticPitchBypassMode::Thru) {
                 fractal_chromatic_pitch_->reset();
             }
             return true;
@@ -1563,9 +1565,15 @@ public:
             return;
         }
         if (index == 112U) {
-            if (fractal_chromatic_pitch_enabled_ && fractal_chromatic_pitch_) {
-                fractal_chromatic_pitch_->process(
-                    std::span<float>(output_.data(), samples), channels_);
+            if (fractal_chromatic_pitch_) {
+                const auto audio =
+                    std::span<float>(output_.data(), samples);
+                if (fractal_chromatic_pitch_enabled_) {
+                    fractal_chromatic_pitch_->process(audio, channels_);
+                } else {
+                    fractal_chromatic_pitch_->process_bypassed(audio,
+                                                               channels_);
+                }
             }
             return;
         }
@@ -4667,6 +4675,7 @@ public:
         constexpr std::uint32_t kBalanceParameterCount = 52U;
         constexpr std::uint32_t kBlockLevelParameterCount = 53U;
         constexpr std::uint32_t kGlobalMixParameterCount = 55U;
+        constexpr std::uint32_t kPitchBypassModeParameterCount = 56U;
         if (values == nullptr ||
             (value_count != kLegacyParameterCount &&
              value_count != kKillDryParameterCount &&
@@ -4675,7 +4684,8 @@ public:
              value_count != kProfileParameterCount &&
              value_count != kBalanceParameterCount &&
              value_count != kBlockLevelParameterCount &&
-             value_count != kGlobalMixParameterCount)) return;
+             value_count != kGlobalMixParameterCount &&
+             value_count != kPitchBypassModeParameterCount)) return;
         std::copy_n(values, value_count,
                     fractal_chromatic_pitch_parameters_.begin());
         if (value_count == kLegacyParameterCount) {
@@ -4700,6 +4710,9 @@ public:
         if (value_count < kGlobalMixParameterCount) {
             fractal_chromatic_pitch_parameters_[53] = 0.0F;
             fractal_chromatic_pitch_parameters_[54] = 0.0F;
+        }
+        if (value_count < kPitchBypassModeParameterCount) {
+            fractal_chromatic_pitch_parameters_[55] = 0.0F;
         }
         fractal_chromatic_pitch_parameters_valid_ = true;
         if (!ensure_fractal_chromatic_pitch()) return;
@@ -4859,6 +4872,8 @@ public:
     void apply_fractal_chromatic_pitch_parameters() noexcept {
         if (!fractal_chromatic_pitch_ ||
             !fractal_chromatic_pitch_parameters_valid_) return;
+        const auto previous_bypass_mode =
+            fractal_chromatic_pitch_->parameters().bypass_mode;
         tabletfx::FractalChromaticPitchParameters parameters;
         const float mode = fractal_chromatic_pitch_parameters_[28];
         parameters.mode = mode < 0.5F
@@ -4896,6 +4911,10 @@ public:
             fractal_chromatic_pitch_parameters_[53] >= 0.5F;
         parameters.global_mix_offset_percentage_points =
             fractal_chromatic_pitch_parameters_[54];
+        parameters.bypass_mode =
+            fractal_chromatic_pitch_parameters_[55] >= 0.5F
+                ? tabletfx::FractalChromaticPitchBypassMode::MuteFxIn
+                : tabletfx::FractalChromaticPitchBypassMode::Thru;
         const float profile = fractal_chromatic_pitch_parameters_[50];
         parameters.profile = profile < 0.5F
                                  ? tabletfx::PolyPitchShifterProfile::EcoV1
@@ -4927,6 +4946,12 @@ public:
                 fractal_chromatic_pitch_parameters_[46U + voice];
         }
         fractal_chromatic_pitch_->set_parameters(parameters);
+        if (!fractal_chromatic_pitch_enabled_ &&
+            previous_bypass_mode != parameters.bypass_mode &&
+            parameters.bypass_mode ==
+                tabletfx::FractalChromaticPitchBypassMode::Thru) {
+            fractal_chromatic_pitch_->reset();
+        }
     }
 
     void configure_fractal_three_voice_synth(
@@ -7952,7 +7977,7 @@ private:
         fractal_custom_shifter_;
     tabletfx::effects::FractalCustomShifterConfig
         fractal_custom_shifter_config_{};
-    std::array<float, 55> fractal_chromatic_pitch_parameters_{};
+    std::array<float, 56> fractal_chromatic_pitch_parameters_{};
     bool fractal_chromatic_pitch_parameters_valid_ = false;
     bool output_gain_enabled_ = true;
     bool output_limiter_enabled_ = true;

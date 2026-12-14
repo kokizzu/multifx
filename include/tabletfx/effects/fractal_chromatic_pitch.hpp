@@ -18,6 +18,15 @@ enum class FractalChromaticPitchMode : std::uint8_t {
     QuadDelay,
 };
 
+// The November 2026 Blocks Guide defines these bypass behaviors generally;
+// the FM9 Owner's Manual specifically names MUTE FX IN and THRU as Pitch
+// approaches but does not publish an exhaustive per-type menu. These are
+// project-authored implementations of those two named behaviors.
+enum class FractalChromaticPitchBypassMode : std::uint8_t {
+    Thru,
+    MuteFxIn,
+};
+
 struct FractalChromaticPitchVoiceParameters {
     bool enabled = false;
     float shift_semitones = 0.0F;
@@ -42,6 +51,11 @@ struct FractalChromaticPitchVoiceParameters {
 
 struct FractalChromaticPitchParameters {
     FractalChromaticPitchMode mode = FractalChromaticPitchMode::Dual;
+    // Project-authored options named for Pitch in Fractal's FM9 manual.
+    // THRU is the neutral default; MUTE FX IN passes the dry path and keeps
+    // the existing shifter/delay tail processing while muting new FX input.
+    FractalChromaticPitchBypassMode bypass_mode =
+        FractalChromaticPitchBypassMode::Thru;
     // Project-authored pitch-shifter quality/latency profile. BalancedV1
     // preserves the established default; profile changes rebuild shifters
     // during non-realtime configuration.
@@ -171,6 +185,8 @@ public:
 
     void process(std::span<float> interleaved,
                  std::uint16_t channels) noexcept override;
+    void process_bypassed(std::span<float> interleaved,
+                          std::uint16_t channels) noexcept override;
     void reset() noexcept override;
 
     [[nodiscard]] static FractalChromaticPitchParameters sanitize(
@@ -212,6 +228,9 @@ private:
     [[nodiscard]] float process_voice_delay(std::size_t voice,
                                             float input) noexcept;
     void update_lfo_rate() noexcept;
+    void process_impl(std::span<float> interleaved,
+                      std::uint16_t channels,
+                      bool mute_pitch_input) noexcept;
 
     float sample_rate_ = 48000.0F;
     float input_gain_ = 1.0F;

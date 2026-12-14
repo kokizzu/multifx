@@ -723,7 +723,7 @@ inspect-effect-publish-diff-fractal-custom-shifter:
 	$(PYTHON) scripts/inspect_effect_publish_diff.py fractal-custom-shifter
 
 
-.PHONY: test-fractal-chromatic-pitch test-windows-fractal-chromatic-pitch-balance test-windows-fractal-chromatic-pitch-global-mix web-test-fractal-chromatic-pitch web-smoke-fractal-chromatic-pitch bench-fractal-chromatic-pitch bench-fractal-chromatic-pitch-profiles bench-fractal-chromatic-pitch-balance bench-fractal-chromatic-pitch-global-mix
+.PHONY: test-fractal-chromatic-pitch test-windows-fractal-chromatic-pitch-balance test-windows-fractal-chromatic-pitch-global-mix test-windows-fractal-chromatic-pitch-bypass web-test-fractal-chromatic-pitch web-test-fractal-chromatic-pitch-bypass web-smoke-fractal-chromatic-pitch bench-fractal-chromatic-pitch bench-fractal-chromatic-pitch-profiles bench-fractal-chromatic-pitch-balance bench-fractal-chromatic-pitch-global-mix bench-fractal-chromatic-pitch-bypass
 test-fractal-chromatic-pitch:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_fractal_chromatic_pitch_tests --test-filter tabletfx_fractal_chromatic_pitch_tests --verbose
 
@@ -733,8 +733,14 @@ test-windows-fractal-chromatic-pitch-balance:
 test-windows-fractal-chromatic-pitch-global-mix:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_wasapi_live_processor_tests --test-filter '^tabletfx_wasapi_fractal_pitch_global_mix_.*_tests$$' --verbose
 
+test-windows-fractal-chromatic-pitch-bypass:
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_wasapi_live_processor_tests --test-filter tabletfx_wasapi_fractal_pitch_bypass_tests --verbose
+
 web-test-fractal-chromatic-pitch: test-fractal-chromatic-pitch web-build
 	$(PYTHON) scripts/web.py test-fractal-chromatic-pitch
+
+web-test-fractal-chromatic-pitch-bypass: test-fractal-chromatic-pitch web-build
+	$(PYTHON) scripts/web.py test-fractal-chromatic-pitch-bypass
 
 web-smoke-fractal-chromatic-pitch: web-build
 	$(PYTHON) scripts/web.py test-fractal-chromatic-pitch
@@ -750,6 +756,9 @@ bench-fractal-chromatic-pitch-balance:
 
 bench-fractal-chromatic-pitch-global-mix:
 	$(PYTHON) scripts/run_cmake.py bench-fractal-chromatic-pitch-global-mix
+
+bench-fractal-chromatic-pitch-bypass:
+	$(PYTHON) scripts/run_cmake.py bench-fractal-chromatic-pitch-bypass
 
 .PHONY: inspect-phrase-looper-benchmark
 .PHONY: inspect-xr1-checkpoint-selector

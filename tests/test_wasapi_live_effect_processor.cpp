@@ -11832,6 +11832,113 @@ bool test_fractal_pitch_global_mix_wasapi_path() {
                   "Windows Pitch Global Mix reaches the shared effect and matches explicit Mix without allocations");
 }
 
+bool test_fractal_pitch_bypass_wasapi_path() {
+    using tabletfx::FractalChromaticPitchBypassMode;
+    using tabletfx::FractalChromaticPitchParameters;
+    using tabletfx::audio::WasapiLiveEffectId;
+    using tabletfx::audio::WasapiLiveEffectProcessor;
+    using tabletfx::audio::WasapiLiveHostOptions;
+    using tabletfx::audio::WasapiRuntimeInfo;
+    using tabletfx::audio::parse_wasapi_live_host_options;
+
+    WasapiLiveHostOptions mute_options;
+    std::string error;
+    constexpr std::array<std::string_view, 6U> mute_args{
+        "--effect", "fractal-chromatic-pitch",
+        "--fractal-chromatic-bypass-mode", "mute-fx-in",
+        "--fractal-chromatic-pitch-bypassed", "on"};
+    constexpr std::array<std::string_view, 4U> thru_args{
+        "--effect", "fractal-chromatic-pitch",
+        "--fractal-chromatic-bypass-mode", "thru"};
+    constexpr std::array<std::string_view, 2U> bypass_without_effect{
+        "--fractal-chromatic-pitch-bypassed", "on"};
+    constexpr std::array<std::string_view, 4U> invalid_mode{
+        "--effect", "fractal-chromatic-pitch",
+        "--fractal-chromatic-bypass-mode", "mute-input"};
+    if (!expect(parse_wasapi_live_host_options(mute_args, mute_options, error) &&
+                    mute_options.fractal_chromatic_pitch.bypass_mode ==
+                        FractalChromaticPitchBypassMode::MuteFxIn &&
+                    mute_options.fractal_chromatic_pitch_bypassed &&
+                    !parse_wasapi_live_host_options(
+                        bypass_without_effect, mute_options, error) &&
+                    error.find("require --effect fractal-chromatic-pitch") !=
+                        std::string::npos &&
+                    !parse_wasapi_live_host_options(invalid_mode, mute_options, error) &&
+                    parse_wasapi_live_host_options(thru_args, mute_options, error) &&
+                    mute_options.fractal_chromatic_pitch.bypass_mode ==
+                        FractalChromaticPitchBypassMode::Thru &&
+                    !mute_options.fractal_chromatic_pitch_bypassed,
+                "parse Fractal Pitch THRU/MUTE FX IN modes and startup bypass in Windows CLI")) {
+        return false;
+    }
+
+    FractalChromaticPitchParameters thru_parameters;
+    thru_parameters.mix = 1.0F;
+    thru_parameters.block_level_db = -12.0F;
+    thru_parameters.balance_percent = 100.0F;
+    thru_parameters.bypass_mode = FractalChromaticPitchBypassMode::Thru;
+    FractalChromaticPitchParameters mute_parameters;
+    mute_parameters.mix = 0.35F;
+    mute_parameters.input_gain_db = 12.0F;
+    mute_parameters.bypass_mode = FractalChromaticPitchBypassMode::MuteFxIn;
+    WasapiLiveEffectProcessor thru(
+        WasapiLiveEffectId::fractal_chromatic_pitch, {}, {}, {}, {}, {},
+        thru_parameters);
+    WasapiLiveEffectProcessor mute(
+        WasapiLiveEffectId::fractal_chromatic_pitch, {}, {}, {}, {}, {},
+        mute_parameters);
+    constexpr WasapiRuntimeInfo runtime{48000U, 128U, 2U, 2U};
+    if (!expect(thru.configure_fractal_chromatic_pitch_bypassed(true) &&
+                    mute.configure_fractal_chromatic_pitch_bypassed(true) &&
+                    thru.configure_runtime(runtime) &&
+                    mute.configure_runtime(runtime),
+                "prepare bypassed Fractal Pitch processors for Windows callback route")) {
+        return false;
+    }
+
+    std::array<float, 256U> input{};
+    std::array<float, 256U> thru_output{};
+    std::array<float, 256U> mute_output{};
+    double thru_error_energy = 0.0;
+    double mute_error_energy = 0.0;
+    bool finite = true;
+    const auto allocations_before = allocation_count.load(std::memory_order_relaxed);
+    for (std::size_t callback = 0U; callback < 256U; ++callback) {
+        for (std::size_t frame = 0U; frame < 128U; ++frame) {
+            const double absolute_frame =
+                static_cast<double>(callback * 128U + frame);
+            const float sample = static_cast<float>(0.1 * std::sin(
+                6.28318530717958647692 * 220.0 * absolute_frame / 48000.0));
+            input[frame * 2U] = sample;
+            input[frame * 2U + 1U] = sample;
+        }
+        WasapiLiveEffectProcessor::process_callback(
+            &thru, input.data(), 2U, thru_output.data(), 2U, 128U);
+        WasapiLiveEffectProcessor::process_callback(
+            &mute, input.data(), 2U, mute_output.data(), 2U, 128U);
+        for (std::size_t index = 0U; index < input.size(); ++index) {
+            finite = finite && std::isfinite(thru_output[index]) &&
+                     std::isfinite(mute_output[index]);
+            if (callback >= 32U) {
+                const double thru_error =
+                    static_cast<double>(thru_output[index]) - input[index];
+                const double mute_error =
+                    static_cast<double>(mute_output[index]) -
+                    0.65 * input[index];
+                thru_error_energy += thru_error * thru_error;
+                mute_error_energy += mute_error * mute_error;
+            }
+        }
+    }
+    const auto allocations_after = allocation_count.load(std::memory_order_relaxed);
+    return expect(finite && thru_error_energy < 1.0e-8 &&
+                      mute_error_energy < 1.0e-8 &&
+                      allocations_before == allocations_after &&
+                      thru.ready() && mute.ready() &&
+                      !thru.callback_failed() && !mute.callback_failed(),
+                  "Windows THRU is identity; MUTE FX IN preserves dry Mix, ignores pitch Input Gain, and allocates nothing");
+}
+
 int main(int argc, char** argv) {
     if (argc == 2 && std::string_view(argv[1]) == "--glooper-only") {
         return test_glooper_windows_route() ? 0 : 1;
@@ -11962,6 +12069,10 @@ int main(int argc, char** argv) {
         return test_fractal_pitch_global_mix_wasapi_path() ? 0 : 1;
     }
     if (argc == 2 &&
+        std::string_view(argv[1]) == "--fractal-pitch-bypass-only") {
+        return test_fractal_pitch_bypass_wasapi_path() ? 0 : 1;
+    }
+    if (argc == 2 &&
         std::string_view(argv[1]) == "--fractal-pitch-global-mix-parser-only") {
         return test_live_host_option_parser() ? 0 : 1;
     }
@@ -11969,6 +12080,7 @@ int main(int argc, char** argv) {
 
     if (!test_live_host_option_parser()) return 1;
     if (!test_fractal_pitch_global_mix_wasapi_path()) return 1;
+    if (!test_fractal_pitch_bypass_wasapi_path()) return 1;
     if (!test_block_mix_wasapi_route_and_performance()) return 1;
     if (!test_manual_thru_zero_lfo1_wasapi_path()) return 1;
     if (!test_fractal_flanger_lfo_waveforms_wasapi_path()) return 1;

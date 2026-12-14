@@ -2862,6 +2862,36 @@ bool parse_wasapi_live_host_options(
             fractal_chromatic_pitch_option_seen = true;
             continue;
         }
+        if (option == "--fractal-chromatic-bypass-mode") {
+            if (argument >= arguments.size()) {
+                error = "--fractal-chromatic-bypass-mode requires thru or mute-fx-in";
+                return false;
+            }
+            const std::string_view mode = arguments[argument++];
+            if (mode == "thru") {
+                parsed.fractal_chromatic_pitch.bypass_mode =
+                    FractalChromaticPitchBypassMode::Thru;
+            } else if (mode == "mute-fx-in") {
+                parsed.fractal_chromatic_pitch.bypass_mode =
+                    FractalChromaticPitchBypassMode::MuteFxIn;
+            } else {
+                error = "--fractal-chromatic-bypass-mode requires thru or mute-fx-in";
+                return false;
+            }
+            fractal_chromatic_pitch_option_seen = true;
+            continue;
+        }
+        if (option == "--fractal-chromatic-pitch-bypassed") {
+            bool bypassed = false;
+            if (argument >= arguments.size() ||
+                !parse_boolean(arguments[argument++], bypassed)) {
+                error = "--fractal-chromatic-pitch-bypassed requires on or off";
+                return false;
+            }
+            parsed.fractal_chromatic_pitch_bypassed = bypassed;
+            fractal_chromatic_pitch_option_seen = true;
+            continue;
+        }
         if (option == "--fractal-chromatic-kill-dry") {
             bool enabled = false;
             if (argument >= arguments.size() ||

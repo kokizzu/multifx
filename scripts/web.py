@@ -1092,6 +1092,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                   fender_pedal_detune_only: bool = False,
                   fractal_diatonic_custom_scale_only: bool = False,
                    fractal_chromatic_pitch_only: bool = False,
+                  fractal_chromatic_pitch_bypass_only: bool = False,
                   fractal_diatonic_harmonizer_only: bool = False,
                   fractal_custom_shifter_only: bool = False,
                   fractal_plex_detune_only: bool = False,
@@ -2137,6 +2138,8 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             url = base_url + "/web/index.html?selftest=fractal-diatonic-custom-scale"
         elif fractal_chromatic_pitch_only:
             url = base_url + "/web/index.html?selftest=fractal-chromatic-pitch"
+        elif fractal_chromatic_pitch_bypass_only:
+            url = base_url + "/web/index.html?selftest=fractal-chromatic-pitch-bypass"
         elif fractal_diatonic_harmonizer_only:
             url = base_url + "/web/index.html?selftest=fractal-diatonic-harmonizer"
         elif fractal_custom_shifter_only:
@@ -2823,6 +2826,7 @@ def main() -> None:
         "test-fender-pedal-detune",
         "test-fractal-diatonic-custom-scale",
         "test-fractal-chromatic-pitch",
+        "test-fractal-chromatic-pitch-bypass",
         "test-fractal-diatonic-harmonizer",
         "test-fractal-custom-shifter",
         "test-fractal-plex-detune",
@@ -3100,6 +3104,8 @@ def main() -> None:
         browser_test(fractal_diatonic_custom_scale_only=True)
     elif action == "test-fractal-chromatic-pitch":
         browser_test(fractal_chromatic_pitch_only=True)
+    elif action == "test-fractal-chromatic-pitch-bypass":
+        browser_test(fractal_chromatic_pitch_bypass_only=True)
     elif action == "test-fractal-diatonic-harmonizer":
         browser_test(fractal_diatonic_harmonizer_only=True)
     elif action == "test-fractal-custom-shifter":

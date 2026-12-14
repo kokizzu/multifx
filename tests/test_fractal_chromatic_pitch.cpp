@@ -49,6 +49,7 @@ void operator delete[](void* memory, std::size_t) noexcept { std::free(memory); 
 namespace {
 
 using tabletfx::FractalChromaticPitch;
+using tabletfx::FractalChromaticPitchBypassMode;
 using tabletfx::FractalChromaticPitchMode;
 using tabletfx::FractalChromaticPitchParameters;
 
@@ -1241,6 +1242,70 @@ void test_global_mix_is_opt_in_bounded_and_preserves_base_mix() {
     assert(offset_effect.memory_bytes() == prepared_bytes);
 }
 
+void test_thru_bypass_is_exact_identity_and_allocation_free() {
+    auto parameters = one_voice(12.0F);
+    parameters.mix = 1.0F;
+    parameters.block_level_db = -12.0F;
+    parameters.balance_percent = 100.0F;
+    parameters.bypass_mode = FractalChromaticPitchBypassMode::Thru;
+    FractalChromaticPitch effect(kSampleRate, parameters);
+    auto audio = sine(2048U, 220.0F, 2U);
+    const auto input = audio;
+    const std::size_t prepared_bytes = effect.memory_bytes();
+    g_tracked_allocations.store(0U, std::memory_order_relaxed);
+    g_track_allocations.store(true, std::memory_order_relaxed);
+    effect.process_bypassed(audio, 2U);
+    g_track_allocations.store(false, std::memory_order_relaxed);
+
+    assert(audio == input);
+    assert(g_tracked_allocations.load(std::memory_order_relaxed) == 0U);
+    assert(effect.memory_bytes() == prepared_bytes);
+
+    auto invalid = parameters;
+    invalid.bypass_mode = static_cast<FractalChromaticPitchBypassMode>(255U);
+    assert(FractalChromaticPitch::sanitize(invalid).bypass_mode ==
+           FractalChromaticPitchBypassMode::Thru);
+}
+
+void test_mute_fx_in_bypass_passes_dry_and_keeps_project_delay_tail() {
+    auto parameters = one_voice(7.0F);
+    parameters.mode = FractalChromaticPitchMode::QuadDelay;
+    parameters.mix = 0.35F;
+    parameters.input_gain_db = 12.0F;
+    parameters.bypass_mode = FractalChromaticPitchBypassMode::MuteFxIn;
+    parameters.voices[0].delay_ms = 100.0F;
+    parameters.voices[0].feedback = 0.5F;
+    FractalChromaticPitch warmed(kSampleRate, parameters);
+    auto played = sine(24000U, 220.0F);
+    warmed.process(played, 1U);
+
+    auto dry_parameters = parameters;
+    dry_parameters.voices[0].enabled = false;
+    FractalChromaticPitch no_tail(kSampleRate, dry_parameters);
+    auto input = sine(12000U, 330.0F);
+    auto actual = input;
+    auto expected = input;
+    for (float& sample : expected) sample *= 0.65F;
+
+    const std::size_t warmed_bytes = warmed.memory_bytes();
+    g_tracked_allocations.store(0U, std::memory_order_relaxed);
+    g_track_allocations.store(true, std::memory_order_relaxed);
+    warmed.process_bypassed(actual, 1U);
+    no_tail.process_bypassed(expected, 1U);
+    g_track_allocations.store(false, std::memory_order_relaxed);
+
+    double tail_energy = 0.0;
+    for (std::size_t i = 0U; i < actual.size(); ++i) {
+        assert(std::isfinite(actual[i]));
+        const double difference =
+            static_cast<double>(actual[i]) - expected[i];
+        tail_energy += difference * difference;
+    }
+    assert(tail_energy > 1.0e-3);
+    assert(g_tracked_allocations.load(std::memory_order_relaxed) == 0U);
+    assert(warmed.memory_bytes() == warmed_bytes);
+}
+
 void test_master_pitch_delay_pan_and_feedback_scaling() {
     {
         auto parameters = one_voice(12.0F);
@@ -1613,6 +1678,8 @@ int main() {
     test_balance_defaults_bounds_and_stereo_dry_wet_without_latency();
     test_block_level_is_neutral_bounded_smoothed_and_allocation_free();
     test_global_mix_is_opt_in_bounded_and_preserves_base_mix();
+    test_thru_bypass_is_exact_identity_and_allocation_free();
+    test_mute_fx_in_bypass_passes_dry_and_keeps_project_delay_tail();
     test_master_pitch_delay_pan_and_feedback_scaling();
     test_dual_feedback_crossfeeds_and_quad_ignores_it();
     test_dual_feedback_repeats_shifted_pitch_cumulatively_in_mono();

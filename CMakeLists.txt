@@ -1306,6 +1306,8 @@ add_test(NAME tabletfx_sweep_delay_goose_parity_tests
         COMMAND tabletfx_wasapi_live_processor_tests --fractal-pitch-global-mix-only)
     add_test(NAME tabletfx_wasapi_fractal_pitch_global_mix_parser_tests
         COMMAND tabletfx_wasapi_live_processor_tests --fractal-pitch-global-mix-parser-only)
+    add_test(NAME tabletfx_wasapi_fractal_pitch_bypass_tests
+        COMMAND tabletfx_wasapi_live_processor_tests --fractal-pitch-bypass-only)
     add_test(NAME tabletfx_wasapi_flanger_lfo_waveforms_tests
         COMMAND tabletfx_wasapi_live_processor_tests --flanger-lfo-waveforms-only)
     add_test(NAME tabletfx_wasapi_grunt_boost_tests

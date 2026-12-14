@@ -5828,6 +5828,24 @@ The p50 pairs are nearly identical; p95 paired deltas are noisier, and every run
 
 Sources: [November 2026 Blocks Guide, common Global Mix definition](https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=5) · [Pitch Mix page](https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=87) · [FM9 Downloads and firmware](https://www.fractalaudio.com/fm9-downloads/).
 
+## Fractal FM9-family Chromatic Pitch Bypass Mode (2026-12-14)
+
+The November 2026 Blocks Guide (printed p. 4 / PDF p. 5) defines THRU as a complete shunt and MUTE FX IN as muting effect inputs while dry audio and effect tails continue. It says available choices vary by block. Pitch's Mix page (printed p. 86 / PDF p. 87) lists Bypass Mode but does not name its choices. The FM9 Owner's Manual v3.x for Original/Turbo (August 17, 2022), printed p. 59, says Pitch may use MUTE FX IN or a different choice such as THRU depending on type/settings, and recommends trying; it does not establish an exhaustive Pitch menu. The current Downloads page describes the linked guide as Axe-Fx III/FM3 material and v12.0 as compatible with FM9 Original/Turbo, without separately naming Mark II Turbo. Exact model/firmware applicability remains unknown.
+
+TabletFX adds project-authored THRU (default, exact identity while bypassed) and MUTE FX IN (zero new pitch input, preserve the project's dry Mix path and already-stored Quad Chromatic Delay tails) to Pitch ID 112. Input Gain does not change dry signal. The mode is appended at browser/WASM vector index 55; earlier vector lengths remain accepted. No delay memory, fixed latency, or callback allocation is added. Existing Balanced wet latency stays 256 samples / 5.333 ms at 48 kHz; dry is immediate. This is not Fractal control, DSP, setting, or sound parity.
+
+Four sequential AMD Ryzen 9 5950X Linux Release runs used a four-voice Quad Chromatic Delay, 48 kHz stereo, 128-frame callbacks (2.666667 ms budget), 2,000 warmups, and 20,000 measured callbacks per mode. CPU time is divided by the callback budget. The table reports whole-effect CPU time, not the Fractal DSP meter or isolated incremental bypass overhead:
+
+| Mode | p50 range | p95 range | p99 range | p99.9 range | Max range | Wall deadline misses |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Active | 23.29–23.78% | 29.40–30.08% | 32.33–37.16% | 40.01–45.00% | 45.41–58.73% | 0–2 of 20,000 (2 in one run) |
+| MUTE FX IN | 17.40–17.55% | 21.86–22.54% | 23.29–28.01% | 31.16–41.44% | 33.64–50.89% | 0 in all runs |
+| THRU | 0.04% | 0.04% | 0.04% | 0.04–0.19% | 0.34–0.71% | 0 in all runs |
+
+The active-minus-MUTE p95 differences across separate runs are 7.16–7.69 points, not a controlled incremental-cost estimate. One active run had two wall-time misses although measured CPU time stayed below one budget; scheduling noise is visible. Native effect memory stayed at 2,777,792 B in all modes (zero measured callback memory delta), processing is allocation-free, and no fixed latency was added. Human listening, physical FM9 confirmation, exact firmware applicability, physical Windows output, and sustained target-device performance remain open.
+
+Sources: [November 2026 Blocks Guide, common Bypass Mode definitions](https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=5) · [Pitch Mix page](https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=87) · [FM9 Owner's Manual v3.x, printed p. 59](https://www.fractalaudio.com/downloads/manuals/FM9/FM9-Owners-Manual.pdf#page=64) · [FM9 Downloads and firmware](https://www.fractalaudio.com/fm9-downloads/).
+
 ## HeadRush Prime Rig Width — project-authored global output control (2026-12-14)
 
 The Prime v4.1.0 guide §4.3.3 (printed p. 20) says Rig Width affects stereo signals only, with 0% producing mono and 100% using the full stereo field; mono is unaffected. It does not state complete numeric bounds or the intermediate response curve. Its §4.4.2 `Out (Guitar/Vocal)` description (printed p. 27) places Rig Width among output settings, but does not establish headphone or alternate-output coverage. The current Downloads page lists v5.2 materials, but the v5.2 guide could not be text-inspected here and the readable v5.2 notes do not revisit Rig Width; installed firmware and unchanged v5.2 behavior remain unverified.

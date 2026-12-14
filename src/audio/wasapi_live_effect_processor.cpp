@@ -508,6 +508,16 @@ bool WasapiLiveEffectProcessor::configure_block_mix_percent(
     return true;
 }
 
+bool WasapiLiveEffectProcessor::configure_fractal_chromatic_pitch_bypassed(
+    const bool bypassed) noexcept {
+    if (!supported_ || ready_.load(std::memory_order_acquire) ||
+        selected_effect_ != WasapiLiveEffectId::fractal_chromatic_pitch) {
+        return false;
+    }
+    fractal_chromatic_pitch_bypassed_ = bypassed;
+    return true;
+}
+
 bool WasapiLiveEffectProcessor::configure_grunt_boost(
     const GruntBoostParameters& parameters) noexcept {
     if (!supported_ ||
@@ -1692,7 +1702,8 @@ bool WasapiLiveEffectProcessor::configure_runtime(
         return false;
     }
     if (prepared_fractal_chromatic_pitch &&
-        !chain_.add(*prepared_fractal_chromatic_pitch, true)) {
+        !chain_.add(*prepared_fractal_chromatic_pitch,
+                    !fractal_chromatic_pitch_bypassed_)) {
         return false;
     }
     if (prepared_poly_pitch_shifter &&

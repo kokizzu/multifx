@@ -59,6 +59,8 @@ void print_usage(const char* executable) {
                  " [--noise-reducer-learn-below-dbfs -72..-12]"
                  " [--noise-reducer-quiet-hold-ms 50..2000]"
                  " [--fractal-chromatic-profile eco|balanced|high-quality]"
+                 " [--fractal-chromatic-bypass-mode thru|mute-fx-in]"
+                 " [--fractal-chromatic-pitch-bypassed on|off]"
                  " [--fractal-chromatic-low-cut-hz 0..20000]"
                  " [--fractal-chromatic-high-cut-hz 0..20000]"
                  " [--fractal-chromatic-kill-dry on|off]"
@@ -368,6 +370,10 @@ void print_usage(const char* executable) {
                  "Kill Dry defaults off; when on, it removes the direct signal "
                  "while preserving Mix-scaled wet output, with a 5 ms de-click "
                  "transition and no added fixed latency. "
+                 "--fractal-chromatic-bypass-mode selects the project-authored "
+                 "THRU or MUTE FX IN behavior; THRU is default and the exhaustive "
+                 "Fractal Pitch mode list is unknown. Startup bypass is selected "
+                 "with --fractal-chromatic-pitch-bypassed on|off. "
                  "Per-voice Mix defaults to 100% and blends each shifted voice "
                  "with its latency-aligned dry signal; changes ramp over 5 ms "
                  "without added latency. Select it with "
@@ -530,6 +536,13 @@ int main(int argc, char** argv) {
                                         options.hall_reverb,
                                         options.prime_bbd_delay,
                                         options.spring_reverb);
+    if (options.selected_effect ==
+            WasapiLiveEffectId::fractal_chromatic_pitch &&
+        !processor.configure_fractal_chromatic_pitch_bypassed(
+            options.fractal_chromatic_pitch_bypassed)) {
+        std::cerr << "Could not configure Fractal Pitch startup bypass.\n";
+        return 1;
+    }
     if (options.selected_effect == WasapiLiveEffectId::flanger &&
         !processor.configure_flanger(options.flanger)) {
         std::cerr << "Could not configure generic Flanger.\n";

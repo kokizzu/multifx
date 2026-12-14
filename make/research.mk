@@ -149,6 +149,28 @@ apply-fractal-pitch-global-mix-checkpoint:
 verify-fractal-pitch-global-mix-checkpoint:
 	$(PYTHON) scripts/record_fractal_chromatic_pitch_global_mix_checkpoint.py verify
 
+.PHONY: plan-fractal-pitch-bypass-docs apply-fractal-pitch-bypass-docs close-fractal-pitch-bypass-docs verify-fractal-pitch-bypass-docs plan-fractal-pitch-bypass-state apply-fractal-pitch-bypass-state verify-fractal-pitch-bypass-state
+plan-fractal-pitch-bypass-docs:
+	$(PYTHON) scripts/record_fractal_chromatic_pitch_bypass_checkpoint.py plan-docs
+
+apply-fractal-pitch-bypass-docs:
+	$(PYTHON) scripts/record_fractal_chromatic_pitch_bypass_checkpoint.py apply-docs
+
+close-fractal-pitch-bypass-docs:
+	$(PYTHON) scripts/record_fractal_chromatic_pitch_bypass_checkpoint.py close-docs
+
+verify-fractal-pitch-bypass-docs:
+	$(PYTHON) scripts/record_fractal_chromatic_pitch_bypass_checkpoint.py verify-docs
+
+plan-fractal-pitch-bypass-state:
+	$(PYTHON) scripts/record_fractal_chromatic_pitch_bypass_checkpoint.py plan-state
+
+apply-fractal-pitch-bypass-state:
+	$(PYTHON) scripts/record_fractal_chromatic_pitch_bypass_checkpoint.py apply-state
+
+verify-fractal-pitch-bypass-state:
+	$(PYTHON) scripts/record_fractal_chromatic_pitch_bypass_checkpoint.py verify-state
+
 .PHONY: plan-convolution-ir-opus-checkpoint apply-convolution-ir-opus-checkpoint
 plan-convolution-ir-opus-checkpoint:
 	$(PYTHON) scripts/record_convolution_ir_opus_checkpoint.py plan

@@ -29,6 +29,7 @@ struct WasapiLiveHostOptions {
     bool noise_gate_external_sidechain = false;
     AdaptiveNoiseReducerParameters adaptive_noise_reducer{};
     FractalChromaticPitchParameters fractal_chromatic_pitch{};
+    bool fractal_chromatic_pitch_bypassed = false;
     WasapiPolyPitchShifterConfig poly_pitch_shifter{};
     WasapiFiveBandParametricEQConfig five_band_parametric_eq{};
     FlangerParameters flanger{};

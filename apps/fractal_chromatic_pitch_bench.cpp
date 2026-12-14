@@ -10,6 +10,7 @@
 #include <iomanip>
 #include <iostream>
 #include <span>
+#include <string_view>
 #include <vector>
 
 namespace {
@@ -552,6 +553,99 @@ void run_global_mix_case() {
               << '\n';
 }
 
+void run_bypass_mode_case() {
+    constexpr double kCallbackBudgetUs =
+        static_cast<double>(kFramesPerCallback) * 1.0e6 / kSampleRate;
+    constexpr float kMix = 0.35F;
+    constexpr tabletfx::FractalChromaticPitchMode kMode =
+        tabletfx::FractalChromaticPitchMode::QuadDelay;
+    const tabletfx::PolyPitchShifter pitch_reference(
+        kSampleRate, 1U, 60.0F,
+        tabletfx::PolyPitchShifterProfile::BalancedV1);
+    std::cout << "mode=quad-delay description=\"Quad Chromatic Delay\""
+              << " profile=bypass_comparison voices=4 sample_rate_hz="
+              << kSampleRate << " frames_per_callback=" << kFramesPerCallback
+              << " callback_budget_us=" << std::fixed << std::setprecision(2)
+              << kCallbackBudgetUs << " warmup_callbacks=" << kWarmupCallbacks
+              << " measured_callbacks=" << kCallbacks
+              << " mix=" << kMix << " delay_ms_per_voice=60 feedback=0.65"
+              << " reported_wet_latency_ms="
+              << pitch_reference.algorithmic_latency_ms() << '\n';
+
+    const auto measure = [&](const char* label,
+                             const tabletfx::FractalChromaticPitchBypassMode
+                                 bypass_mode,
+                             const bool call_active) {
+        auto parameters = make_parameters(kMode, 0.0F, 0.0F, false, 0.0F,
+                                          kMix);
+        parameters.bypass_mode = bypass_mode;
+        tabletfx::FractalChromaticPitch effect(kSampleRate, parameters);
+        constexpr std::size_t kChannels = 2U;
+        constexpr std::size_t kSamples = kFramesPerCallback * kChannels;
+        std::vector<float> block(kSamples, 0.0F);
+        std::vector<double> cpu_percent;
+        cpu_percent.reserve(kCallbacks);
+        std::size_t frame_cursor = 0U;
+        const auto prepare_block = [&] {
+            for (std::size_t frame = 0U; frame < kFramesPerCallback; ++frame) {
+                const float left = std::sin(
+                    2.0F * kPi * 110.0F *
+                    static_cast<float>(frame_cursor) / kSampleRate);
+                const float right = std::sin(
+                    2.0F * kPi * 164.81F *
+                    static_cast<float>(frame_cursor) / kSampleRate);
+                block[frame * 2U] = left;
+                block[frame * 2U + 1U] = right;
+                ++frame_cursor;
+            }
+        };
+        for (std::size_t callback = 0U; callback < kWarmupCallbacks; ++callback) {
+            prepare_block();
+            effect.process(block, 2U);
+        }
+        const std::size_t memory_before = effect.memory_bytes();
+        std::size_t deadline_misses = 0U;
+        for (std::size_t callback = 0U; callback < kCallbacks; ++callback) {
+            prepare_block();
+            const auto cpu_begin = std::clock();
+            const auto wall_begin = Clock::now();
+            if (call_active) {
+                effect.process(block, 2U);
+            } else {
+                effect.process_bypassed(block, 2U);
+            }
+            const auto wall_end = Clock::now();
+            const auto cpu_end = std::clock();
+            const double cpu_us = static_cast<double>(cpu_end - cpu_begin) *
+                                  1.0e6 /
+                                  static_cast<double>(CLOCKS_PER_SEC);
+            const double wall_us = std::chrono::duration<double, std::micro>(
+                                       wall_end - wall_begin).count();
+            cpu_percent.push_back(cpu_us * 100.0 / kCallbackBudgetUs);
+            if (wall_us > kCallbackBudgetUs) ++deadline_misses;
+        }
+        const std::size_t memory_after = effect.memory_bytes();
+        std::sort(cpu_percent.begin(), cpu_percent.end());
+        std::cout << "mode=quad-delay bypass=" << label
+                  << " memory_bytes=" << memory_before
+                  << " memory_delta_bytes="
+                  << static_cast<std::int64_t>(memory_after) -
+                         static_cast<std::int64_t>(memory_before)
+                  << " cpu_p50_pct=" << percentile(cpu_percent, 0.50)
+                  << " cpu_p95_pct=" << percentile(cpu_percent, 0.95)
+                  << " cpu_p99_pct=" << percentile(cpu_percent, 0.99)
+                  << " cpu_p99_9_pct=" << percentile(cpu_percent, 0.999)
+                  << " cpu_max_pct=" << cpu_percent.back()
+                  << " deadline_misses=" << deadline_misses << '/' << kCallbacks
+                  << '\n';
+    };
+
+    measure("active", tabletfx::FractalChromaticPitchBypassMode::Thru, true);
+    measure("mute-fx-in", tabletfx::FractalChromaticPitchBypassMode::MuteFxIn,
+            false);
+    measure("thru", tabletfx::FractalChromaticPitchBypassMode::Thru, false);
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -561,6 +655,10 @@ int main(int argc, char** argv) {
     }
     if (argc == 2 && std::string_view(argv[1]) == "--global-mix-only") {
         run_global_mix_case();
+        return 0;
+    }
+    if (argc == 2 && std::string_view(argv[1]) == "--bypass-only") {
+        run_bypass_mode_case();
         return 0;
     }
     if (argc == 2 && std::string_view(argv[1]) == "--profiles-only") {

@@ -388,6 +388,11 @@ FractalChromaticPitchParameters FractalChromaticPitch::sanitize(
         parameters.mode != FractalChromaticPitchMode::QuadDelay) {
         parameters.mode = FractalChromaticPitchMode::Dual;
     }
+    if (parameters.bypass_mode != FractalChromaticPitchBypassMode::Thru &&
+        parameters.bypass_mode !=
+            FractalChromaticPitchBypassMode::MuteFxIn) {
+        parameters.bypass_mode = FractalChromaticPitchBypassMode::Thru;
+    }
     for (auto& voice : parameters.voices) {
         voice.shift_semitones = clamp_finite(voice.shift_semitones, 0.0F,
                                              kMinShift, kMaxShift);
@@ -622,6 +627,21 @@ void FractalChromaticPitch::update_voice_pitch(
 
 void FractalChromaticPitch::process(std::span<float> interleaved,
                                     std::uint16_t channels) noexcept {
+    process_impl(interleaved, channels, false);
+}
+
+void FractalChromaticPitch::process_bypassed(
+    std::span<float> interleaved, std::uint16_t channels) noexcept {
+    if (parameters_.bypass_mode ==
+        FractalChromaticPitchBypassMode::Thru) {
+        return;
+    }
+    process_impl(interleaved, channels, true);
+}
+
+void FractalChromaticPitch::process_impl(
+    std::span<float> interleaved, std::uint16_t channels,
+    bool mute_pitch_input) noexcept {
     if (channels == 0U || channels > 2U || interleaved.size() < channels) {
         return;
     }
@@ -666,11 +686,11 @@ void FractalChromaticPitch::process(std::span<float> interleaved,
         if (!stereo_input && channels == 2U) {
             source_left = source_right = 0.5F * (dry_left + dry_right);
         }
-        float effect_source_left = source_left;
-        float effect_source_right = source_right;
+        float effect_source_left = mute_pitch_input ? 0.0F : source_left;
+        float effect_source_right = mute_pitch_input ? 0.0F : source_right;
         if (input_gain_enabled) {
-            effect_source_left = safe_signal(source_left * input_gain);
-            effect_source_right = safe_signal(source_right * input_gain);
+            effect_source_left = safe_signal(effect_source_left * input_gain);
+            effect_source_right = safe_signal(effect_source_right * input_gain);
         }
         float feedback_input_left = 0.0F;
         float feedback_input_right = 0.0F;
