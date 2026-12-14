@@ -575,7 +575,7 @@ test-fender-pedal-detune:
 web-test-fender-pedal-detune: web-build
 	$(PYTHON) scripts/web.py test-fender-pedal-detune
 .PHONY: test-pitch-sequence test-poly-sustain
-.PHONY: test-volume-pan test-stereo-filter test-windows-stereo-filter-random-lfo web-test-volume-pan web-test-stereo-filter bench-stereo-filter-allpass
+.PHONY: test-volume-pan test-stereo-filter test-windows-stereo-filter-random-lfo web-test-volume-pan web-test-stereo-filter bench-stereo-filter-allpass bench-stereo-filter-lfo-shapes
 .PHONY: test-volume-pedal web-test-volume-pedal
 .PHONY: test-formant-filter web-test-formant-control-lfo
 
@@ -629,6 +629,9 @@ web-test-stereo-filter: web-build
 
 bench-stereo-filter-allpass:
 	$(PYTHON) scripts/run_cmake.py bench-stereo-filter-allpass
+
+bench-stereo-filter-lfo-shapes:
+	$(PYTHON) scripts/run_cmake.py bench-stereo-filter-lfo-shapes
 
 .PHONY: test-fractal-resonator-input-gain web-test-fractal-resonator-input-gain
 test-fractal-resonator-input-gain:

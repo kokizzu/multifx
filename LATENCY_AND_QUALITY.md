@@ -5974,6 +5974,25 @@ Three sequential Release runs used an AMD Ryzen 9 5950X, 48 kHz stereo, 128-fram
 
 The p95 ranges overlap, so these runs do not establish a reliable incremental CPU cost for Random or Quantize. Native and Windows callback tests report zero processing allocations; the filter adds no buffer or fixed sample latency. These isolated processor-call timings are not whole-chain performance or target-device guarantees. Human listening, physical Windows playback, exact model/firmware applicability, and sustained Android/Linux/Windows timing remain open.
 
+## Fractal FM9-family Filter LFO waveform expansion — processor and callback profile (2026-12-15)
+
+The November 2026 Blocks Guide, printed p. 45 / PDF p. 46, documents Filter LFO Type, Rate, Duty, Tempo, and Quantize and lists the LFO for standard Filter types, All-Pass, and Ladder Filter. Its shared waveform chart, printed p. 111 / PDF p. 112, names Log, Exponential, Trapezoid, and Astable alongside the six shapes already represented by the project. Astable uses its own Beta instead of Duty; the guide publishes no numeric range/default or waveform equation. TabletFX supplies project-authored curves: Log rises logarithmically, Exponential falls exponentially, Trapezoid has fixed 20% edge ramps with Duty distributing the remaining holds, and Astable morphs from a triangle-like shape at Beta 0 to quarter-cycle holds around a smooth rise at Beta 1. Project Beta is 0–1, default 0. Sine remains the default and LFO remains disabled by default. Native implementation is commit `f3271f42`; browser/WASM delivery is commit `5a51411d`.
+
+The focused Windows test now passes all four callback comparisons exactly; all measured profiles use stable 39,272 B state with no measured state change between profiles and zero callback allocations. Every profile recorded zero deadline misses over 20,000 calls. `make -s windows-cross-build` passes all 125/125 MinGW targets, including the Windows host and focused test; this verifies compilation, not physical Windows endpoint playback.
+
+The preliminary single-run benchmark used an AMD Ryzen 9 5950X Release build, 48 kHz stereo, 128-frame callbacks (2.6667 ms budget), 3,000 warm-up calls, and 20,000 measured callbacks per profile. Host load averages were 22.01/18.03/14.32. The six measured loops totaled 0.6570 s (0.0999–0.1341 s per profile), excluding warm-up, sorting, build, and process startup. Percentages are measured whole-Stereo-Filter callback time shares of the 2.6667 ms budget, not Fractal DSP-meter values.
+
+| LFO profile | p50 | p95 | p99 | p99.9 | Max |
+|---|---:|---:|---:|---:|---:|
+| Sine | 0.1785% | 0.4208% | 0.4755% | 1.1884% | 5.0495% |
+| Log | 0.1815% | 0.2850% | 0.3199% | 0.5790% | 4.5571% |
+| Exponential | 0.1763% | 0.2903% | 0.3184% | 0.5625% | 5.1305% |
+| Trapezoid | 0.1767% | 0.2955% | 0.3221% | 0.6038% | 6.4104% |
+| Astable, Beta 0 | 0.1770% | 0.2711% | 0.3128% | 0.5306% | 2.2670% |
+| Astable, Beta 1 | 0.1785% | 0.3131% | 0.3252% | 0.5989% | 5.7212% |
+
+This is one preliminary high-load desktop run. The very noisy maxima are wall-clock callback-time shares, not representative per-sample CPU cost. The overlapping profile distributions and maxima do not support a reliable incremental-cost conclusion. The prior recorded state was 39,264 B; the new total is 39,272 B (+8 B) for the Beta parameter, with zero measured memory delta across the six profiles. These measurements are not target-device timing. The current Downloads page lists v12.0 for FM9 Original/Turbo but does not name Mark II Turbo; exact applicability and installed firmware remain unknown. Physical Windows playback and human listening remain manual checks. No Fractal DSP or sound parity is claimed. Sources: [November 2026 Blocks Guide, Filter LFO](https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=46); [shared waveform reference](https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=112); [FM9 Downloads and firmware](https://www.fractalaudio.com/fm9-downloads/), checked 2026-12-15.
+
 ## XR1 / HeadRush Treble Booster — processor and callback profile (2026-12-15)
 
 The XR1 User Manual V1.1.0 (November 2026) names Treble Booster under Advance

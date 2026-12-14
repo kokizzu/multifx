@@ -456,6 +456,25 @@ def bench_stereo_filter_allpass(cmake: str) -> None:
     run([str(executable)])
 
 
+def bench_stereo_filter_lfo_shapes(cmake: str) -> None:
+    build(cmake, "tabletfx_stereo_filter_lfo_shapes_bench")
+    print(f"CPU: {cpu_name()}")
+    if hasattr(os, "getloadavg"):
+        try:
+            load = os.getloadavg()
+        except OSError:
+            load = None
+        if load is not None:
+            print("Host load average (1/5/15 min): " +
+                  "/".join(f"{value:.2f}" for value in load))
+    executable = BUILD_DIR / (
+        "tabletfx_stereo_filter_lfo_shapes_bench.exe"
+        if os.name == "nt"
+        else "tabletfx_stereo_filter_lfo_shapes_bench"
+    )
+    run([str(executable)])
+
+
 def bench_ratchet(cmake: str) -> None:
     build(cmake)
     print(f"CPU: {cpu_name()}")
@@ -879,6 +898,7 @@ def main() -> None:
             "bench-fractal-ladder-filter",
             "bench-fractal-feedforward-comb",
             "bench-stereo-filter-allpass",
+            "bench-stereo-filter-lfo-shapes",
             "bench-stereo-harmonic-tremolo",
              "bench-ratchet",
              "bench-nonlinear-reverb",
@@ -1094,6 +1114,8 @@ def main() -> None:
         bench_fractal_feedforward_comb(cmake)
     elif action == "bench-stereo-filter-allpass":
         bench_stereo_filter_allpass(cmake)
+    elif action == "bench-stereo-filter-lfo-shapes":
+        bench_stereo_filter_lfo_shapes(cmake)
     elif action == "bench-stereo-harmonic-tremolo":
         bench_stereo_harmonic_tremolo(cmake)
     elif action == "bench-ratchet":

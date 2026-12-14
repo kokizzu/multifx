@@ -503,6 +503,10 @@ add_executable(tabletfx_stereo_filter_comb_bench
     apps/stereo_filter_comb_bench.cpp)
 target_link_libraries(tabletfx_stereo_filter_comb_bench PRIVATE tabletfx_core)
 
+add_executable(tabletfx_stereo_filter_lfo_shapes_bench EXCLUDE_FROM_ALL
+    apps/stereo_filter_lfo_shapes_bench.cpp)
+target_link_libraries(tabletfx_stereo_filter_lfo_shapes_bench PRIVATE tabletfx_core)
+
 add_executable(tabletfx_stereo_harmonic_tremolo_bench
     apps/stereo_harmonic_tremolo_bench.cpp)
 target_link_libraries(tabletfx_stereo_harmonic_tremolo_bench PRIVATE tabletfx_core)
