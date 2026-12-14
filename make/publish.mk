@@ -352,6 +352,29 @@ web-test-fractal-flanger-lfo-quantize: test-fractal-flanger-lfo-quantize web-bui
 bench-fractal-flanger-lfo-quantize:
 	$(PYTHON) scripts/run_cmake.py bench-fractal-global-mix-flanger
 
+.PHONY: plan-record-fractal-flanger-lfo-high-cut record-fractal-flanger-lfo-high-cut verify-record-fractal-flanger-lfo-high-cut
+plan-record-fractal-flanger-lfo-high-cut:
+	$(PYTHON) scripts/record_fractal_flanger_lfo_high_cut_state.py plan
+
+record-fractal-flanger-lfo-high-cut:
+	$(PYTHON) scripts/record_fractal_flanger_lfo_high_cut_state.py apply
+
+verify-record-fractal-flanger-lfo-high-cut:
+	$(PYTHON) scripts/record_fractal_flanger_lfo_high_cut_state.py verify
+
+.PHONY: test-fractal-flanger-lfo-high-cut web-test-fractal-flanger-lfo-high-cut bench-fractal-flanger-lfo-high-cut test-windows-fractal-flanger-lfo-high-cut
+test-fractal-flanger-lfo-high-cut:
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_flanger_tests --test-filter '^tabletfx_flanger_tests$$'
+
+test-windows-fractal-flanger-lfo-high-cut:
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_wasapi_live_processor_tests --test-filter '^tabletfx_wasapi_flanger_lfo_quantize_tests$$' --verbose
+
+web-test-fractal-flanger-lfo-high-cut: test-fractal-flanger-lfo-high-cut web-build
+	$(PYTHON) scripts/web.py test-fractal-global-mix-flanger
+
+bench-fractal-flanger-lfo-high-cut:
+	$(PYTHON) scripts/run_cmake.py bench-fractal-global-mix-flanger
+
 .PHONY: plan-record-fractal-flanger-lfo-quantize record-fractal-flanger-lfo-quantize verify-record-fractal-flanger-lfo-quantize
 plan-record-fractal-flanger-lfo-quantize:
 	$(PYTHON) scripts/record_fractal_flanger_lfo_quantize_state.py plan

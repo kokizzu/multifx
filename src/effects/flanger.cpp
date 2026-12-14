@@ -55,6 +55,8 @@ Flanger::Flanger(float sample_rate, std::uint16_t channels,
 }
 
 void Flanger::set_parameters(FlangerParameters parameters) noexcept {
+    const bool lfo_high_cut_was_unfiltered = lfo_high_cut_alpha_ >= 1.0F;
+    const bool was_filter_mode = parameters_.mode == FlangerMode::Filter;
     parameters.rate_hz = bounded(parameters.rate_hz, 0.25F, 0.05F, 8.0F);
     parameters.mode = sanitize_mode(parameters.mode);
     parameters.auto_depth = sanitize_auto_depth(parameters.auto_depth);
@@ -94,6 +96,8 @@ void Flanger::set_parameters(FlangerParameters parameters) noexcept {
     } else if (parameters.lfo_quantize_steps > 16U) {
         parameters.lfo_quantize_steps = 16U;
     }
+    parameters.lfo_high_cut_hz = bounded(
+        parameters.lfo_high_cut_hz, 50.0F, 1.0F, 50.0F);
     const bool quantize_was_enabled = parameters_.lfo_quantize_steps >= 2U;
     const bool quantize_is_enabled = parameters.lfo_quantize_steps >= 2U;
     if (!quantize_was_enabled && quantize_is_enabled) {
@@ -106,6 +110,20 @@ void Flanger::set_parameters(FlangerParameters parameters) noexcept {
         reset_lfo_quantize_state();
     }
     parameters_ = parameters;
+    if (parameters_.lfo_high_cut_hz >= 50.0F) {
+        // At 50 Hz the project control bypasses smoothing, preserving the
+        // pre-control Flanger output and callback path.
+        lfo_high_cut_alpha_ = 1.0F;
+    } else {
+        const float exponent = -kTwoPi * parameters_.lfo_high_cut_hz /
+                               sample_rate_;
+        lfo_high_cut_alpha_ = -std::expm1(exponent);
+    }
+    if (lfo_high_cut_alpha_ < 1.0F &&
+        (lfo_high_cut_was_unfiltered ||
+         (was_filter_mode && parameters_.mode == FlangerMode::Flanger))) {
+        reset_lfo_high_cut_state();
+    }
     target_right_phase_cycles_ =
         parameters_.right_channel_phase_degrees >= 360.0F
             ? 0.0F
@@ -319,7 +337,7 @@ void Flanger::process(std::span<float> interleaved,
         const bool quantize_lfo =
             parameters_.lfo_quantize_steps >= 2U &&
             parameters_.mode == FlangerMode::Flanger;
-        const float left_modulation = quantize_lfo
+        float left_modulation = quantize_lfo
             ? cached_quantized_lfo_value(0U, lfo_phase_cycles_)
             : sine_phase_;
         float right_modulation = sine_phase_;
@@ -329,6 +347,17 @@ void Flanger::process(std::span<float> interleaved,
                     1U, lfo_phase_cycles_ + right_phase_cycles_)
                 : sine_phase_ * right_phase_cosine_ +
                       cosine_phase_ * right_phase_sine_;
+        }
+        if (parameters_.mode == FlangerMode::Flanger &&
+            lfo_high_cut_alpha_ < 1.0F) {
+            lfo_high_cut_state_[0] += lfo_high_cut_alpha_ *
+                (left_modulation - lfo_high_cut_state_[0]);
+            left_modulation = lfo_high_cut_state_[0];
+            if (channels_ > 1) {
+                lfo_high_cut_state_[1] += lfo_high_cut_alpha_ *
+                    (right_modulation - lfo_high_cut_state_[1]);
+                right_modulation = lfo_high_cut_state_[1];
+            }
         }
         const std::size_t write_offset = write_frame_ * channels_;
         const std::size_t input_offset = frame * channels_;
@@ -387,6 +416,7 @@ void Flanger::reset() noexcept {
     cosine_phase_ = 1.0F;
     lfo_phase_cycles_ = 0.0F;
     reset_lfo_quantize_state();
+    reset_lfo_high_cut_state();
     normalization_counter_ = 0;
     retarget(true);
 }
@@ -474,6 +504,23 @@ void Flanger::advance_modulator() noexcept {
 void Flanger::reset_lfo_quantize_state() noexcept {
     lfo_quantize_bins_.fill(-1);
     lfo_quantize_values_.fill(0.0F);
+}
+
+void Flanger::reset_lfo_high_cut_state() noexcept {
+    const bool quantize_lfo = parameters_.lfo_quantize_steps >= 2U &&
+                              parameters_.mode == FlangerMode::Flanger;
+    lfo_high_cut_state_[0] = quantize_lfo
+        ? cached_quantized_lfo_value(0U, lfo_phase_cycles_)
+        : sine_phase_;
+    if (channels_ > 1) {
+        lfo_high_cut_state_[1] = quantize_lfo
+            ? cached_quantized_lfo_value(
+                  1U, lfo_phase_cycles_ + right_phase_cycles_)
+            : sine_phase_ * right_phase_cosine_ +
+                  cosine_phase_ * right_phase_sine_;
+    } else {
+        lfo_high_cut_state_[1] = 0.0F;
+    }
 }
 
 } // namespace tabletfx

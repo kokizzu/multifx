@@ -5655,3 +5655,16 @@ The existing generic Modulation Flanger at ID 17 adds a project-authored Off-def
 The quantized medians differ from Off by 0.002–0.027 percentage points of the callback budget, while the observed ranges overlap and the 16-bin median is close to Off. Timing variability means this is not a stable incremental CPU estimate. These are isolated desktop processor-call measurements, not total-chain load, mobile performance, or a Fractal DSP meter. Human listening, physical device comparison, exact model/firmware applicability, Windows endpoint playback, and sustained target-device timing remain open.
 
 Sources: [November 2026 Blocks Guide, printed Flanger p. 50](https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=50) · [FM9 Downloads and firmware](https://www.fractalaudio.com/fm9-downloads/).
+
+## Fractal FM9-family generic Flanger LFO High Cut — 2026-12-14
+
+Three Release benchmark runs on an AMD Ryzen 9 5950X used 48 kHz stereo, 128-frame callbacks (2.666667 ms deadline), 3,000 warm-up calls and 20,000 measured calls per profile. The timings cover the complete generic Flanger, so they do not isolate the smoother's incremental cost.
+
+| LFO High Cut | Median p95 | Observed p95 range | State | Fixed latency added | Allocations / deadline misses |
+|---|---:|---:|---:|---:|---:|
+| 50 Hz (project bypass/default) | 2.080 μs / 0.078% | 1.600–2.481 μs / 0.060–0.093% | 4,888 B native; 4,860 B focused WASM | 0 frames | 0 / 0 per run |
+| 2 Hz (project smoothing) | 1.830 μs / 0.069% | 1.740–1.830 μs / 0.065–0.069% | 4,888 B native; 4,860 B focused WASM | 0 frames | 0 / 0 per run |
+
+The profiles' p95 ranges overlap, and the smoothed profile was not consistently slower. These runs therefore do not resolve a reliable CPU delta. Adding the control increases reported effect state by 8 B native and 16 B in focused WASM versus the preceding generic Flanger checkpoint; it adds no audio buffer or process allocation. The values are isolated desktop measurements and do not predict mobile or full-chain performance. Physical Windows playback, human listening, exact model/firmware applicability, and sustained Android/Linux/Windows device measurements remain open.
+
+Sources: [November 2026 Blocks Guide, printed Flanger p. 50](https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=50) · [FM9 Downloads and firmware](https://www.fractalaudio.com/fm9-downloads/).

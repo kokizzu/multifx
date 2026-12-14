@@ -66,6 +66,10 @@ struct FlangerParameters {
     // gives no range/default/mapping. Off preserves the smooth LFO; 2–16 steps
     // are project choices, not Fractal settings or sound parity.
     std::uint8_t lfo_quantize_steps = 0U;
+    // Fractal documents LFO High Cut up to 50 Hz but publishes no lower bound,
+    // default, or filter law. This project uses a one-pole smoother over
+    // 1..50 Hz; 50 Hz is the unfiltered, backward-compatible default.
+    float lfo_high_cut_hz = 50.0F;
 };
 
 // Project-authored short sine-LFO modulated delay flanger. Filter mode uses a
@@ -123,6 +127,7 @@ private:
     void retarget(bool immediate) noexcept;
     void advance_modulator() noexcept;
     void reset_lfo_quantize_state() noexcept;
+    void reset_lfo_high_cut_state() noexcept;
 
     float sample_rate_ = 48000.0F;
     std::uint16_t channels_ = 2;
@@ -147,6 +152,7 @@ private:
     float lfo_phase_cycles_step_ = 0.0F;
     std::array<std::int8_t, 2U> lfo_quantize_bins_{{-1, -1}};
     std::array<float, 2U> lfo_quantize_values_{};
+    std::array<float, 2U> lfo_high_cut_state_{};
     float target_base_delay_ms_ = 2.0F;
     float target_depth_ms_ = 1.0F;
     float target_feedback_ = 0.35F;
@@ -160,6 +166,7 @@ private:
     float cosine_increment_ = 1.0F;
     float sine_phase_ = 0.0F;
     float cosine_phase_ = 1.0F;
+    float lfo_high_cut_alpha_ = 1.0F;
     std::uint32_t normalization_counter_ = 0;
 };
 

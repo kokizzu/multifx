@@ -117,6 +117,7 @@ bool run_profile(std::string_view name, tabletfx::FlangerParameters parameters) 
               << " effective_mix=" << effective_mix
               << " auto_depth_profile=" << auto_depth_name(parameters.auto_depth)
               << " lfo_quantize_steps=" << static_cast<unsigned>(parameters.lfo_quantize_steps)
+              << " lfo_high_cut_hz=" << parameters.lfo_high_cut_hz
               << " effective_depth_ms=" << effective_depth_ms
               << " memory_bytes=" << flanger.memory_bytes()
               << " fixed_added_latency_frames=0"
@@ -194,5 +195,21 @@ int main() {
         parameters.lfo_quantize_steps = quantize_steps[i];
         quantize_ok = run_profile(quantize_names[i], parameters) && quantize_ok;
     }
-    return disabled_ok && enabled_ok && auto_depth_ok && quantize_ok ? 0 : 1;
+    constexpr std::array<float, 2> high_cut_hz{50.0F, 2.0F};
+    constexpr std::array<std::string_view, 2> high_cut_names{
+        "flanger_lfo_high_cut_50_hz_unfiltered",
+        "flanger_lfo_high_cut_2_hz_project_smoothing",
+    };
+    bool high_cut_ok = true;
+    for (std::size_t i = 0; i < high_cut_hz.size(); ++i) {
+        tabletfx::FlangerParameters parameters;
+        parameters.rate_hz = 4.0F;
+        parameters.base_delay_ms = 3.0F;
+        parameters.depth_ms = 1.2F;
+        parameters.lfo_high_cut_hz = high_cut_hz[i];
+        high_cut_ok = run_profile(high_cut_names[i], parameters) && high_cut_ok;
+    }
+    return disabled_ok && enabled_ok && auto_depth_ok && quantize_ok && high_cut_ok
+        ? 0
+        : 1;
 }

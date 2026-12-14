@@ -55,6 +55,7 @@ void test_defaults_bounds_and_memory() {
                 defaults.smoothing_ms == 10.0F &&
                 defaults.auto_depth == tabletfx::FlangerAutoDepth::Off &&
                 defaults.lfo_quantize_steps == 0U &&
+                defaults.lfo_high_cut_hz == 50.0F &&
                 flanger.effective_depth_ms() == defaults.depth_ms,
             "sane flanger defaults changed");
     require(flanger.memory_bytes() == sizeof(flanger) + 1156U * sizeof(float),
@@ -74,6 +75,7 @@ void test_defaults_bounds_and_memory() {
     parameters.global_mix_offset = 2.0F;
     parameters.auto_depth = tabletfx::FlangerAutoDepth::High;
     parameters.lfo_quantize_steps = 17U;
+    parameters.lfo_high_cut_hz = 0.5F;
     flanger.set_parameters(parameters);
     const auto bounds = flanger.parameters();
     require(bounds.rate_hz == 8.0F && bounds.base_delay_ms == 10.0F &&
@@ -85,8 +87,14 @@ void test_defaults_bounds_and_memory() {
                 bounds.global_mix_enabled && bounds.global_mix_offset == 0.5F &&
                 bounds.auto_depth == tabletfx::FlangerAutoDepth::High &&
                 bounds.lfo_quantize_steps == 16U &&
+                bounds.lfo_high_cut_hz == 1.0F &&
                 flanger.effective_mix() == 0.5F,
             "flanger bounds or invalid polarity fallback changed");
+
+    parameters.lfo_high_cut_hz = 75.0F;
+    flanger.set_parameters(parameters);
+    require(flanger.parameters().lfo_high_cut_hz == 50.0F,
+            "Flanger LFO High Cut above 50 Hz must clamp to the unfiltered endpoint");
 
     parameters.lfo_quantize_steps = 1U;
     flanger.set_parameters(parameters);
@@ -106,6 +114,7 @@ void test_defaults_bounds_and_memory() {
     parameters.global_mix_offset = std::numeric_limits<float>::quiet_NaN();
     parameters.auto_depth = static_cast<tabletfx::FlangerAutoDepth>(99);
     parameters.mode = static_cast<tabletfx::FlangerMode>(99);
+    parameters.lfo_high_cut_hz = std::numeric_limits<float>::quiet_NaN();
     flanger.set_parameters(parameters);
     const auto finite = flanger.parameters();
     require(finite.rate_hz == 0.25F && finite.base_delay_ms == 2.0F &&
@@ -116,8 +125,80 @@ void test_defaults_bounds_and_memory() {
                 finite.mode == tabletfx::FlangerMode::Flanger &&
                 finite.color == 0.35F && finite.global_mix_offset == 0.0F &&
                 !finite.global_mix_enabled &&
-                finite.auto_depth == tabletfx::FlangerAutoDepth::Off,
+                finite.auto_depth == tabletfx::FlangerAutoDepth::Off &&
+                finite.lfo_high_cut_hz == 50.0F,
             "non-finite flanger parameters did not use safe defaults");
+}
+
+void test_lfo_high_cut_defaults_unfiltered_and_smooths_the_sine_lfo() {
+    tabletfx::FlangerParameters parameters;
+    parameters.rate_hz = 4.0F;
+    parameters.base_delay_ms = 3.0F;
+    parameters.depth_ms = 1.2F;
+    parameters.feedback = 0.0F;
+    parameters.mix = 1.0F;
+    parameters.smoothing_ms = 0.0F;
+
+    constexpr std::size_t frames = 48000U;
+    constexpr std::uint16_t channels = 2U;
+    std::vector<float> source(frames * channels);
+    for (std::size_t frame = 0U; frame < frames; ++frame) {
+        const float phase = static_cast<float>(frame) *
+            2.0F * 3.14159265358979323846F * 110.0F / 48000.0F;
+        const float sample = 0.24F * std::sin(phase) +
+                             0.08F * std::sin(phase * 2.0F);
+        source[frame * channels] = sample;
+        source[frame * channels + 1U] = sample * 0.91F;
+    }
+
+    const auto render = [&](float high_cut_hz) {
+        auto selected = parameters;
+        selected.lfo_high_cut_hz = high_cut_hz;
+        tabletfx::Flanger flanger(48000.0F, channels, selected);
+        auto output = source;
+        const std::size_t allocations_before =
+            allocation_count.load(std::memory_order_relaxed);
+        flanger.process(output, channels);
+        const bool no_process_allocations =
+            allocation_count.load(std::memory_order_relaxed) == allocations_before;
+        require(no_process_allocations,
+                "Flanger LFO High Cut must not allocate while processing");
+        require(std::all_of(output.begin(), output.end(),
+                            [](float sample) { return std::isfinite(sample); }),
+                "Flanger LFO High Cut produced non-finite audio");
+        return output;
+    };
+
+    const auto default_output = render(50.0F);
+    const auto explicit_unfiltered = render(50.0F);
+    const auto damped = render(2.0F);
+    require(default_output == explicit_unfiltered,
+            "the 50 Hz Flanger LFO High Cut endpoint must preserve the unfiltered output");
+    double squared_difference = 0.0;
+    for (std::size_t sample = 0U; sample < default_output.size(); ++sample) {
+        const double difference =
+            static_cast<double>(default_output[sample]) - damped[sample];
+        squared_difference += difference * difference;
+    }
+    const double rms_difference = std::sqrt(
+        squared_difference / static_cast<double>(default_output.size()));
+    require(rms_difference > 1.0e-5,
+            "a lower Flanger LFO High Cut must change the sine-modulated output");
+
+    auto filter_mode_parameters = parameters;
+    filter_mode_parameters.mode = tabletfx::FlangerMode::Filter;
+    filter_mode_parameters.lfo_high_cut_hz = 50.0F;
+    tabletfx::Flanger filter_unfiltered(48000.0F, channels,
+                                        filter_mode_parameters);
+    filter_mode_parameters.lfo_high_cut_hz = 2.0F;
+    tabletfx::Flanger filter_damped(48000.0F, channels,
+                                    filter_mode_parameters);
+    auto filter_unfiltered_output = source;
+    auto filter_damped_output = source;
+    filter_unfiltered.process(filter_unfiltered_output, channels);
+    filter_damped.process(filter_damped_output, channels);
+    require(filter_unfiltered_output == filter_damped_output,
+            "Flanger LFO High Cut must not affect static Filter mode");
 }
 
 void test_lfo_quantize_is_off_by_default_and_phase_bins_change_audio() {
@@ -810,6 +891,7 @@ void operator delete[](void* memory, std::size_t) noexcept { std::free(memory); 
 int main() {
     try {
         test_defaults_bounds_and_memory();
+        test_lfo_high_cut_defaults_unfiltered_and_smooths_the_sine_lfo();
         test_lfo_quantize_is_off_by_default_and_phase_bins_change_audio();
         test_lfo_quantize_runtime_enable_keeps_current_phase();
         test_auto_depth_is_off_by_default_and_scales_with_rate();

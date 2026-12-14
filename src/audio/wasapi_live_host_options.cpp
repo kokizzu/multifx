@@ -325,6 +325,7 @@ bool parse_wasapi_live_host_options(
     bool fractal_chromatic_pitch_option_seen = false;
     bool poly_pitch_shifter_option_seen = false;
     bool flanger_lfo_quantize_option_seen = false;
+    bool flanger_lfo_high_cut_option_seen = false;
     bool manual_thru_zero_flanger_option_seen = false;
     bool five_band_eq_option_seen = false;
     bool prime_drum_machine_option_seen = false;
@@ -2967,6 +2968,19 @@ bool parse_wasapi_live_host_options(
             flanger_lfo_quantize_option_seen = true;
             continue;
         }
+        if (option == "--flanger-lfo-high-cut-hz") {
+            float frequency_hz = 0.0F;
+            if (argument >= arguments.size() ||
+                !parse_float(arguments[argument++], frequency_hz) ||
+                !std::isfinite(frequency_hz) || frequency_hz < 1.0F ||
+                frequency_hz > 50.0F) {
+                error = "--flanger-lfo-high-cut-hz must be within 1..50";
+                return false;
+            }
+            parsed.flanger.lfo_high_cut_hz = frequency_hz;
+            flanger_lfo_high_cut_option_seen = true;
+            continue;
+        }
         if (option == "--manual-thru-zero-flanger-mode") {
             if (argument >= arguments.size()) {
                 error = "--manual-thru-zero-flanger-mode requires off, auto, or manual";
@@ -3273,6 +3287,11 @@ bool parse_wasapi_live_host_options(
     if (flanger_lfo_quantize_option_seen &&
         parsed.selected_effect != WasapiLiveEffectId::flanger) {
         error = "Flanger LFO Quantize requires --effect flanger";
+        return false;
+    }
+    if (flanger_lfo_high_cut_option_seen &&
+        parsed.selected_effect != WasapiLiveEffectId::flanger) {
+        error = "Flanger LFO High Cut requires --effect flanger";
         return false;
     }
     if (five_band_eq_option_seen &&
