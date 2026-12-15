@@ -421,6 +421,16 @@ plan-fractal-chorus-phase-reverse-checkpoint:
 apply-fractal-chorus-phase-reverse-checkpoint:
 	$(PYTHON) scripts/record_fractal_chorus_phase_reverse_checkpoint.py apply
 
+.PHONY: plan-fractal-chorus-lfo-phase-checkpoint apply-fractal-chorus-lfo-phase-checkpoint test-fractal-chorus-lfo-phase-checkpoint
+plan-fractal-chorus-lfo-phase-checkpoint:
+	$(PYTHON) scripts/record_fractal_chorus_lfo_phase_checkpoint.py plan
+
+apply-fractal-chorus-lfo-phase-checkpoint:
+	$(PYTHON) scripts/record_fractal_chorus_lfo_phase_checkpoint.py apply
+
+test-fractal-chorus-lfo-phase-checkpoint:
+	$(PYTHON) scripts/test_fractal_chorus_lfo_phase_checkpoint.py
+
 .PHONY: plan-step-tremolo-windows-checkpoint apply-step-tremolo-windows-checkpoint
 plan-step-tremolo-windows-checkpoint:
 	$(PYTHON) scripts/record_step_tremolo_windows_checkpoint.py plan
