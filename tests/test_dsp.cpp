@@ -1,5 +1,6 @@
 #include "tabletfx/effects.hpp"
 #include "tabletfx/audio/realtime_effect_chain.hpp"
+#include "tabletfx/audio/realtime_effect_graph_switcher.hpp"
 #include "tabletfx/wav.hpp"
 
 #include <algorithm>
@@ -274,6 +275,186 @@ void test_realtime_effect_chain_switches_without_audible_gap() {
             "effect switching allocated memory in the real-time callback");
 }
 
+void test_realtime_graph_switcher_crossfades_without_a_gap() {
+    using tabletfx::audio::RealtimeEffectChain;
+    using tabletfx::audio::RealtimeEffectGraphSwitcher;
+    constexpr std::size_t channels = 2U;
+    constexpr std::size_t max_samples = 512U * channels;
+    constexpr float input_value = 0.6F;
+
+    const auto run_block_size = [=](std::size_t block_frames) {
+        RealtimeEffectChain old_graph;
+        RealtimeEffectChain new_graph;
+        TestChainEffect old_effect(1.0F);
+        TestChainEffect new_effect(0.5F);
+        require(old_graph.add(old_effect, true) && new_graph.add(new_effect, true),
+                "graph-switch test setup failed to add effects");
+
+        RealtimeEffectGraphSwitcher switcher;
+        require(switcher.set_initial_graph(old_graph),
+                "graph switcher rejected its initial graph");
+        require(switcher.atomics_lock_free(),
+                "graph switcher accepted a non-lock-free realtime ABI");
+        std::array<float, max_samples> input{};
+        std::array<float, max_samples> output{};
+        std::array<float, max_samples> old_buffer{};
+        std::array<float, max_samples> old_dry{};
+        std::array<float, max_samples> new_dry{};
+        output.fill(1.0F);
+        require(!switcher.process(
+                    std::span<const float>(input).first(8U),
+                    std::span<float>(output).first(8U), channels,
+                    std::span<float>(old_buffer).first(7U),
+                    std::span<float>(old_dry).first(8U),
+                    std::span<float>(new_dry).first(8U)) &&
+                    std::all_of(output.begin(), output.begin() + 8,
+                                [](float sample) { return sample == 1.0F; }) &&
+                    old_effect.process_calls == 0U,
+                "short workspace changed output or invoked an effect");
+        const auto process_block = [&](std::size_t frames,
+                                       std::size_t completed_frames,
+                                       bool steady_state = false,
+                                       bool old_state = false) {
+            const std::size_t samples = frames * channels;
+            for (std::size_t frame = 0U; frame < frames; ++frame) {
+                const float sample = input_value + 0.1F * std::sin(
+                    static_cast<float>(frame) * 0.2F);
+                input[frame * channels] = sample;
+                input[frame * channels + 1U] = sample;
+            }
+            const auto before = allocation_count.load(std::memory_order_relaxed);
+            const bool processed = switcher.process(
+                std::span<const float>(input).first(samples),
+                std::span<float>(output).first(samples), channels,
+                std::span<float>(old_buffer).first(samples),
+                std::span<float>(old_dry).first(samples),
+                std::span<float>(new_dry).first(samples));
+            const bool no_callback_allocations =
+                allocation_count.load(std::memory_order_relaxed) == before;
+            require(processed, "graph switcher rejected a valid audio block");
+            require(no_callback_allocations,
+                    "graph switch callback allocated memory");
+            for (std::size_t frame = 0U; frame < frames; ++frame) {
+                const std::size_t progress = completed_frames + frame;
+                const float source = input[frame * channels];
+                const float new_sample = source * 0.5F;
+                const float expected = old_state ? source : steady_state
+                    ? new_sample : progress <
+                        RealtimeEffectGraphSwitcher::kCrossfadeFrames
+                    ? source + (new_sample - source) *
+                        static_cast<float>(progress) /
+                            static_cast<float>(RealtimeEffectGraphSwitcher::
+                                kCrossfadeFrames - 1U)
+                    : new_sample;
+                for (std::size_t channel = 0U; channel < channels; ++channel) {
+                    const float actual = output[frame * channels + channel];
+                    require(std::abs(actual - expected) < 1.0e-6F,
+                            "graph switch output did not follow the sample crossfade");
+                    require(std::abs(actual) > 0.2F,
+                            "graph switch produced a silent or near-silent frame");
+                }
+            }
+        };
+
+        process_block(8U, 0U, false, true);
+        require(switcher.request_graph(new_graph),
+                "graph switcher rejected a prepared replacement graph");
+        require(!switcher.request_graph(old_graph),
+                "graph switcher accepted a second request while one was pending");
+        require(switcher.take_retired_graph() == nullptr,
+                "graph switcher retired the active graph before a handoff");
+
+        const std::size_t measured_frames = std::max(
+            block_frames, RealtimeEffectGraphSwitcher::kCrossfadeFrames);
+        std::size_t completed_frames = 0U;
+        while (completed_frames < measured_frames) {
+            const std::size_t frames = std::min(
+                block_frames, measured_frames - completed_frames);
+            process_block(frames, completed_frames);
+            completed_frames += frames;
+            if (completed_frames <
+                RealtimeEffectGraphSwitcher::kCrossfadeFrames) {
+                require(switcher.state() ==
+                            RealtimeEffectGraphSwitcher::State::Fading,
+                        "replacement graph handoff skipped its fade state");
+                require(!switcher.request_graph(new_graph),
+                        "graph switcher accepted a second graph during its fade");
+                require(switcher.take_retired_graph() == nullptr,
+                        "old graph was released before the fade completed");
+            }
+        }
+
+        require(switcher.current_graph() == &new_graph,
+                "new graph did not become current after the crossfade");
+        require(switcher.take_retired_graph() == &old_graph,
+                "old graph was not returned for deferred reclamation after use ended");
+        require(switcher.take_retired_graph() == nullptr,
+                "old graph was returned more than once");
+        require(old_effect.process_calls >= 2U && new_effect.process_calls >= 1U,
+                "both graphs were not processed during the handoff");
+        require(switcher.workspace_bytes(max_samples) ==
+                    max_samples * sizeof(float) * 3U,
+                "graph-switch workspace accounting is incorrect");
+
+        process_block(std::min(block_frames, std::size_t{16U}), 0U, true);
+        for (std::size_t sample = 0U;
+             sample < std::min(block_frames, std::size_t{16U}) * channels;
+             ++sample) {
+            const float expected = input[sample] * 0.5F;
+            require(std::abs(output[sample] - expected) < 1.0e-6F,
+                    "steady-state processing did not use only the new graph");
+        }
+        require(new_effect.process_calls >= 2U,
+                "steady-state processing did not continue on the new graph");
+    };
+
+    run_block_size(32U);
+    run_block_size(64U);
+    run_block_size(128U);
+    run_block_size(256U);
+    run_block_size(512U);
+}
+
+void test_realtime_graph_switcher_mono_and_in_place_processing() {
+    using tabletfx::audio::RealtimeEffectChain;
+    using tabletfx::audio::RealtimeEffectGraphSwitcher;
+    RealtimeEffectChain graph;
+    TestChainEffect effect(2.0F);
+    require(graph.add(effect, true), "mono graph-switch setup failed");
+    RealtimeEffectGraphSwitcher switcher;
+    require(switcher.set_initial_graph(graph),
+            "mono graph switcher rejected its initial graph");
+
+    std::array<float, 16U> samples{};
+    for (std::size_t index = 0U; index < 8U; ++index) {
+        samples[index] = 0.125F * static_cast<float>(index + 1U);
+    }
+    const auto original = samples;
+    std::array<float, 8U> active_audio{};
+    std::array<float, 8U> active_dry{};
+    std::array<float, 8U> replacement_dry{};
+    require(!switcher.process(
+                std::span<const float>(samples).first(8U),
+                std::span<float>(samples).subspan(1U, 8U), 1U,
+                active_audio, active_dry, replacement_dry) &&
+                samples == original && effect.process_calls == 0U,
+            "partially overlapping graph buffers were accepted or mutated");
+
+    const auto before = allocation_count.load(std::memory_order_relaxed);
+    const bool processed = switcher.process(
+        std::span<const float>(samples).first(8U),
+        std::span<float>(samples).first(8U), 1U,
+        active_audio, active_dry, replacement_dry);
+    const auto after = allocation_count.load(std::memory_order_relaxed);
+    require(processed, "mono in-place graph processing failed");
+    require(after == before,
+            "mono in-place graph processing allocated memory");
+    for (std::size_t index = 0U; index < 8U; ++index) {
+        require(std::abs(samples[index] - original[index] * 2.0F) < 1.0e-6F,
+                "mono in-place graph output was incorrect");
+    }
+}
+
 void test_realtime_effect_chain_rejects_invalid_layout_without_mutation() {
     tabletfx::audio::RealtimeEffectChain chain;
     TestChainEffect effect(2.0F);
@@ -521,6 +702,8 @@ int main() {
         test_wav_float_round_trip();
         test_realtime_effect_chain_defaults_and_bypass();
         test_realtime_effect_chain_switches_without_audible_gap();
+        test_realtime_graph_switcher_crossfades_without_a_gap();
+        test_realtime_graph_switcher_mono_and_in_place_processing();
         test_realtime_effect_chain_rejects_invalid_layout_without_mutation();
         test_realtime_effect_chain_per_block_mix();
         test_realtime_effect_chain_processing_allocates_nothing();

@@ -637,6 +637,10 @@ target_link_libraries(tabletfx_fender_harmonic_tremolo_mode_bench PRIVATE tablet
 add_executable(tabletfx_step_tremolo_bench apps/step_tremolo_bench.cpp)
 target_link_libraries(tabletfx_step_tremolo_bench PRIVATE tabletfx_core)
 
+add_executable(tabletfx_realtime_graph_switcher_bench
+    apps/realtime_graph_switcher_bench.cpp)
+target_link_libraries(tabletfx_realtime_graph_switcher_bench PRIVATE tabletfx_core)
+
 add_executable(tabletfx_tone_master_tube_bias_tremolo_bench
     benchmarks/tone_master_tube_bias_tremolo.cpp)
 target_link_libraries(tabletfx_tone_master_tube_bias_tremolo_bench PRIVATE tabletfx_core)

@@ -733,8 +733,8 @@ These extend the full product toward Prime/Core-style vocal capability. They are
 - [ ] **ENG-04 · P0** Recover input and output together after disconnect, with controlled silence and no surprise speaker route.
 - [ ] **ENG-05 · P0** Keep engine lifetime independent of QML/Activity visibility; implement the correct Android foreground audio lifecycle.
 - [ ] **ENG-06 · P0** Validate permission, foreground-service type/permission, notification, capture start restrictions, and shutdown behavior against the selected Android target.
-- [ ] **ENG-07 · P0** Implement the prepared graph, bounded real-time buffers/events, and off-thread reclamation.
-- [ ] **ENG-08 · P0** Verify atomics are lock-free on each target ABI and queues obey their producer/consumer contract.
+- [ ] **ENG-07 · P0** Implement the prepared graph, bounded real-time buffers/events, and off-thread reclamation. Partial: the shared C++ `RealtimeEffectGraphSwitcher` now adopts a prepared `RealtimeEffectChain` at a block boundary, uses caller-preallocated float workspaces, and publishes the previous graph only after a 256-frame crossfade; complete graph construction, event scheduling, platform integration, and app-level graph editing remain open.
+- [ ] **ENG-08 · P0** Verify atomics are lock-free on each target ABI and queues obey their producer/consumer contract. Partial: the graph switcher checks its state/pointer atomics during setup and refuses activation if any is not lock-free; Windows runtime and Android/Linux target ABIs remain unverified.
 - [ ] **ENG-09 · P0** Handle event overflow without losing critical note-off/panic semantics.
 - [ ] **ENG-10 · P0** Implement mono/stereo serial/parallel routing with deterministic scheduling.
 - [ ] **ENG-11 · P0** Implement smooth continuous parameters and safe discrete configuration transitions.
@@ -770,7 +770,7 @@ These extend the full product toward Prime/Core-style vocal capability. They are
 - [ ] **PRE-05 · P1** Preserve unresolved blocks/assets as visible state; do not silently replace their tone.
 - [ ] **PRE-06 · P1** Implement scenes with explicit shared/base/override scope, copy, reset, and compare.
 - [ ] **PRE-07 · P1** Reorder scene/setlist entries without silently altering stable switch assignments.
-- [ ] **PRE-08 · P1** Preserve effect tails and verify preset crossfades under the actual CPU/memory budget. Preset/scene switching is not implemented yet; prepare the replacement graph off the callback, crossfade continuously with preallocated buffers, and retain old state until callback use ends.
+- [ ] **PRE-08 · P1** Preserve effect tails and verify preset crossfades under the actual CPU/memory budget. Partial: a generic native 256-frame prepared-graph crossfade with deferred old-graph reclamation is implemented and tested. Full preset/scene save/load and platform integration remain absent; the core currently retires the old graph after the fade and therefore does not preserve arbitrary delay/reverb tails. Measure representative active effects and overlap memory before treating this as complete.
 - [ ] **CTL-01 · P0** Support basic USB MIDI learn for bypass, program change, and expression.
 - [ ] **CTL-02 · P1** Support controller channels, bank select, CC ranges, momentary/latch, toggle/pickup behavior, and conflicts.
 - [ ] **CTL-03 · P1** Support one control mapped to multiple parameters with ranges, curves, and inversion.

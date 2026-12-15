@@ -14,6 +14,11 @@ bench-rhythm-tap-input-gain:
 bench-lfo1-sync:
 	$(PYTHON) scripts/run_cmake.py bench-lfo1-sync
 
+.PHONY: bench-realtime-graph-switcher
+bench-realtime-graph-switcher:
+	$(PYTHON) scripts/run_cmake.py build --build-target tabletfx_realtime_graph_switcher_bench
+	build/native/tabletfx_realtime_graph_switcher_bench
+
 test-goose-host-bridge:
 	$(PYTHON) scripts/test_goose_host_bridge.py
 
