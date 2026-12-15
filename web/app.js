@@ -874,7 +874,7 @@ const DEFAULT_PARAMETERS = {
   guitarGraphicEQ: [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0],
   bassGraphicEQ: [1, 0, 0, 0, 0, 0, 0, 0],
   shelfTiltEQ: [0, 1000, 0],
-  roomReverb: [0, 0.8, 10, 6000, 0.2, 0, 0, 0, -36, -96, 3, 0.5, 80, 20, 68, 0, 0, 0, 500, 0.8, 0.8],
+  roomReverb: [0, 0.8, 10, 6000, 0.2, 0, 0, 0, -36, -96, 3, 0.5, 80, 20, 68, 0, 0, 0, 500, 0.8, 0.8, 0, 100],
   hallReverb: [3.2, 32, 9000, 100, 0.25, 0, 0, 0, 0, 0, -36, 12, 5, 250, 72, 100, 0, 0, 0, 0],
   plateReverb: [1.8, 0, 7500, 0.82, 0.5, 0.2, 0, 0, 0, 0, 0],
   springReverb: [2.4, 0, 8000, 0.35, 0.2, 0, 0, 3, 0, 0.35, 0],
@@ -7082,6 +7082,8 @@ const shelfTiltFrequencyValue = document.querySelector("#shelf-tilt-frequency-va
 const shelfTiltGain = document.querySelector("#shelf-tilt-gain-db");
 const shelfTiltGainValue = document.querySelector("#shelf-tilt-gain-value");
 const roomReverbSize = document.querySelector("#room-reverb-size");
+const roomReverbSizePercent = document.querySelector("#room-reverb-size-percent");
+const roomReverbSizePercentValue = document.querySelector("#room-reverb-size-percent-value");
 const roomReverbDecay = document.querySelector("#room-reverb-decay-seconds");
 const roomReverbDecayValue = document.querySelector("#room-reverb-decay-value");
 const roomReverbPreDelay = document.querySelector("#room-reverb-pre-delay-ms");
@@ -16216,7 +16218,9 @@ function updateRoomReverb() {
     Number(roomReverbLowFreqTime.value),
     Number(roomReverbHighFreqTime.value),
     Number(roomReverbDispersionEnabled.checked),
+    Number(roomReverbSizePercent.value),
   ];
+  roomReverbSizePercentValue.value = `${values[22].toFixed(0)}%`;
   roomReverbDecayValue.value = `${values[1].toFixed(2)} s`;
   roomReverbPreDelayValue.value = `${values[2].toFixed(1)} ms`;
   roomReverbDampingValue.value = `${values[3].toFixed(0)} Hz`;
@@ -17487,7 +17491,7 @@ for (const input of [shelfTiltMode, shelfTiltFrequency, shelfTiltGain]) {
   input.addEventListener("input", updateShelfTiltEQ);
   input.addEventListener("change", updateShelfTiltEQ);
 }
-for (const input of [roomReverbSize, roomReverbDecay, roomReverbPreDelay,
+for (const input of [roomReverbSize, roomReverbSizePercent, roomReverbDecay, roomReverbPreDelay,
   roomReverbDamping, roomReverbMix, roomReverbLevel, roomReverbSpillover,
   roomReverbTailMode, roomReverbGateThreshold, roomReverbGateAttenuation,
   roomReverbGateHysteresis, roomReverbGateAttack, roomReverbGateHold,
@@ -23482,8 +23486,13 @@ async function runRoomReverbTailModesBrowserSmokeTest(reference, captureView, ca
   if (roomReverbDispersionEnabled.checked || roomReverbDispersionValue.value !== "Off") {
     throw new Error("Room Reverb project-authored dispersion must be Off by default.");
   }
+  if (roomReverbSizePercent.min !== "50" || roomReverbSizePercent.max !== "100" ||
+      roomReverbSizePercent.value !== "100" ||
+      roomReverbSizePercentValue.value !== "100%") {
+    throw new Error("Room Size scale must expose its project-authored 50–100% range with a 100% default.");
+  }
   const previousEffects = enabledEffects();
-  const controls = [roomReverbSize, roomReverbDecay, roomReverbPreDelay,
+  const controls = [roomReverbSize, roomReverbSizePercent, roomReverbDecay, roomReverbPreDelay,
     roomReverbDamping, roomReverbDiffuse, roomReverbLowEQ, roomReverbHighEQ,
     roomReverbFrequencyDecayEnabled, roomReverbCrossover,
     roomReverbLowFreqTime, roomReverbHighFreqTime,
@@ -23503,8 +23512,9 @@ async function runRoomReverbTailModesBrowserSmokeTest(reference, captureView, ca
   const playMode = async (mode, diffusePercent = 68,
     lowEqDb = 0, highEqDb = 0, frequencyDecay = false,
     lowFreqTime = 1.8, highFreqTime = 1.8, crossoverHz = 500,
-    dispersion = false) => {
+    dispersion = false, roomSizePercent = 100, captureDurationSeconds = 0) => {
     roomReverbSize.value = "0";
+    roomReverbSizePercent.value = String(roomSizePercent);
     roomReverbDecay.value = "1.8";
     roomReverbPreDelay.value = "0";
     roomReverbDamping.value = "9000";
@@ -23541,8 +23551,12 @@ async function runRoomReverbTailModesBrowserSmokeTest(reference, captureView, ca
         5000,
       )),
     ]);
+    const captureSampleCount = captureDurationSeconds > 0
+      ? Math.min(reference.samples.length,
+        Math.round(reference.sampleRate * reference.channels * captureDurationSeconds))
+      : reference.samples.length;
     const switchAfter = Math.min(
-      reference.samples.length - 1,
+      captureSampleCount - 1,
       reference.sampleRate * reference.channels * 0.2,
     );
     await waitForCapture(captureView, switchAfter);
@@ -23550,9 +23564,9 @@ async function runRoomReverbTailModesBrowserSmokeTest(reference, captureView, ca
       : mode === "Stack" ? "2" : mode === "Gated" ? "3" : "0";
     updateRoomReverb();
     await waitForBrowserSmokeWorkletBarrier();
-    await waitForCapture(captureView, reference.samples.length);
+    await waitForCapture(captureView, captureSampleCount);
     stopSource(false);
-    const samples = new Float32Array(captureBuffer).slice(0, reference.samples.length);
+    const samples = new Float32Array(captureBuffer).slice(0, captureSampleCount);
     let peak = 0;
     let tailSquares = 0;
     let tailCount = 0;
@@ -23595,6 +23609,9 @@ async function runRoomReverbTailModesBrowserSmokeTest(reference, captureView, ca
     const lowFreqLong = await playMode("Off", 68, 0, 0, true, 3.0, 0.18, 500);
     const highFreqLong = await playMode("Off", 68, 0, 0, true, 0.18, 3.0, 500);
     const dispersionOn = await playMode("Off", 68, 0, 0, false, 1.8, 1.8, 500, true);
+    const roomSizeHalf = await playMode("Off", 68, 0, 0, false, 1.8, 1.8, 500, false, 50, 0.5);
+    const roomSizeThreeQuarter = await playMode("Off", 68, 0, 0, false, 1.8, 1.8, 500, false, 75, 0.5);
+    const roomSizeFull = await playMode("Off", 68, 0, 0, false, 1.8, 1.8, 500, false, 100, 0.5);
     let differenceSquares = 0;
     for (let index = 0; index < hold.samples.length; index += 1) {
       const difference = stack.samples[index] - hold.samples[index];
@@ -23673,6 +23690,16 @@ async function runRoomReverbTailModesBrowserSmokeTest(reference, captureView, ca
     if (dispersionDifferenceRms < 1e-5) {
       throw new Error(`Room Reverb dispersion did not change local guitar Play output (RMS difference ${dispersionDifferenceRms}).`);
     }
+    const roomSizeHalfDifferenceRms = outputDifferenceRms(
+      roomSizeHalf.samples, roomSizeFull.samples,
+    );
+    const roomSizeThreeQuarterDifferenceRms = outputDifferenceRms(
+      roomSizeThreeQuarter.samples, roomSizeFull.samples,
+    );
+    if (roomSizeHalfDifferenceRms < 1e-5 ||
+        roomSizeThreeQuarterDifferenceRms < 1e-5) {
+      throw new Error(`Room Size scale did not change local guitar Play output (50% RMS ${roomSizeHalfDifferenceRms}; 75% RMS ${roomSizeThreeQuarterDifferenceRms}).`);
+    }
     const roomMemoryToken = `room-reverb-memory-${Date.now()}`;
     const activeEffectMemoryBytes = await new Promise((resolve, reject) => {
       const timeout = setTimeout(() => {
@@ -23736,6 +23763,12 @@ async function runRoomReverbTailModesBrowserSmokeTest(reference, captureView, ca
         projectWetDelayMs: 4,
         projectRampMs: 20,
         localGuitarPlayDifferenceRms: dispersionDifferenceRms,
+      },
+      roomSizeScale: {
+        projectRangePercent: [50, 100],
+        defaultPercent: 100,
+        halfVsFullRms: roomSizeHalfDifferenceRms,
+        threeQuarterVsFullRms: roomSizeThreeQuarterDifferenceRms,
       },
       activeEffectMemoryBytes,
     };
@@ -46499,7 +46532,7 @@ async function runBrowserSelfTest() {
         guitarGraphicEQ: [2, 1.5, -1, 0, 1, 0.5, -0.5, 1, -1.5, 0.75, -0.5, 1, 1.5, 0],
         bassGraphicEQ: [1, -1, 0.5, 2, -2, 0.5, 1, -0.5],
         shelfTiltEQ: [2, 1200, 2],
-        roomReverb: [0, 0.8, 10, 6000, 0.2, 0, 0, 0, -36, -96, 3, 0.5, 80, 20, 68, 0, 0],
+        roomReverb: [0, 0.8, 10, 6000, 0.2, 0, 0, 0, -36, -96, 3, 0.5, 80, 20, 68, 0, 0, 0, 500, 0.8, 0.8, 0, 100],
         hallReverb: [3.2, 32, 9000, 100, 0.25, 0, 0, 0, 0, 0, -36, 12, 5, 250, 72, 100, 0, 0, 0, 0],
         plateReverb: [1.8, 0, 7500, 0.82, 0.5, 0.2, 0, 0, 0, 0, 0],
         springReverb: [2.4, 0, 8000, 0.35, 0.2, 0, 0, 3, 0, 0.35, 0],

@@ -3749,6 +3749,13 @@ Options parse_options(int argc, char** argv, int first) {
             options.shelf_tilt_eq_gain_db = value;
             options.shelf_tilt_eq_enabled = true;
         }
+        else if (key == "--room-size-percent") {
+            if (value < 50.0F || value > 100.0F) {
+                throw std::invalid_argument("Room Size scale must be within 50..100 percent");
+            }
+            options.room_reverb.room_size_percent = value;
+            options.room_reverb_enabled = true;
+        }
         else if (key == "--room-decay-s") {
             options.room_reverb.decay_seconds = value;
             options.room_reverb_enabled = true;
@@ -7113,7 +7120,7 @@ void print_usage() {
               << "                 [--bass-graphic-eq] [--bass-eq-layout 4|7] [--bass-eq-bandN-gain-db dB] (N=1..7)\n"
               << "                 [--shelf-tilt-eq] [--shelf-tilt-mode low-shelf|high-shelf|tilt]"
                  " [--shelf-tilt-frequency-hz Hz] [--shelf-tilt-gain-db dB]\n"
-              << "                 [--room-reverb] [--room-size small|large] [--room-decay-s 0.15..8]"
+              << "                 [--room-reverb] [--room-size small|large] [--room-size-percent 50..100] [--room-decay-s 0.15..8]"
                  " [--room-pre-delay-ms 0..80] [--room-damping-hz Hz] [--room-mix 0..1]"
                  " [--room-level-db -24..12]\n"
               << "                 [--hall-reverb] [--hall-decay-s 0.5..12]"

@@ -539,6 +539,9 @@ enum class RoomReverbTailMode : std::uint8_t {
 
 struct RoomReverbParameters {
     RoomSize size = RoomSize::small;
+    // Project-authored scaling of the selected comb-delay geometry. 100% is
+    // the established Small/Large timing; values below 100% shrink the room.
+    float room_size_percent = 100.0F;
     float decay_seconds = 0.8F;
     float pre_delay_ms = 10.0F;
     float damping_hz = 6000.0F;
@@ -582,7 +585,10 @@ struct RoomReverbParameters {
 // project-authored wet-only 250 Hz low-band split with a fixed 4 ms low-band
 // delay and a 20 ms blend ramp. Its values and topology are not commercial-
 // product settings or parity. Gate, Diffuse, decay, and dispersion settings
-// are project-authored, not commercial-product settings or parity.
+// are project-authored, not commercial-product settings or parity. Room Size
+// scales the selected Small/Large comb delay times over a project-authored
+// 50–100% range. Its 100% default preserves existing geometry; active tails
+// inherit geometry changes immediately.
 class RoomReverb final : public Effect {
 public:
     RoomReverb(float sample_rate, std::uint16_t channels,
@@ -611,7 +617,7 @@ private:
         float high_feedback_step = 0.0F;
     };
 
-    void configure_size(RoomSize size) noexcept;
+    void configure_size(RoomSize size, float room_size_percent) noexcept;
     void update_targets() noexcept;
     void advance_parameters() noexcept;
     void process_internal(std::span<float> interleaved, bool bypassed) noexcept;

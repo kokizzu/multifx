@@ -1532,6 +1532,21 @@ bool parse_wasapi_live_host_options(
             room_reverb_option_seen = true;
             continue;
         }
+        if (option == "--room-reverb-size-percent") {
+            if (argument >= arguments.size()) {
+                error = "--room-reverb-size-percent requires a value in 50..100";
+                return false;
+            }
+            float value = 0.0F;
+            if (!parse_float(arguments[argument++], value) ||
+                value < 50.0F || value > 100.0F) {
+                error = "--room-reverb-size-percent must be in 50..100";
+                return false;
+            }
+            parsed.room_reverb.room_size_percent = value;
+            room_reverb_option_seen = true;
+            continue;
+        }
         if (option == "--room-reverb-dispersion") {
             if (argument >= arguments.size()) {
                 error = "--room-reverb-dispersion requires on or off";

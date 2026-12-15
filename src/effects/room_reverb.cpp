@@ -81,7 +81,7 @@ RoomReverb::RoomReverb(float sample_rate, std::uint16_t channels,
     dispersion_storage_.assign(
         static_cast<std::size_t>(channels_) * dispersion_capacity_, 0.0F);
     storage_.assign(storage_samples, 0.0F);
-    configure_size(RoomSize::small);
+    configure_size(RoomSize::small, 100.0F);
     configure(parameters);
     // Preset construction starts at the selected values; it must not fade in
     // from the defaults or carry an artificial parameter ramp into the first block.
@@ -109,14 +109,16 @@ std::size_t RoomReverb::memory_bytes() const noexcept {
            dispersion_storage_.capacity() * sizeof(float);
 }
 
-void RoomReverb::configure_size(RoomSize size) noexcept {
+void RoomReverb::configure_size(RoomSize size, float room_size_percent) noexcept {
     const bool large = size == RoomSize::large;
     const auto& delays = large ? kLargeRoomCombMs : kSmallRoomCombMs;
+    const float size_scale = room_size_percent / 100.0F;
     for (std::uint16_t channel = 0; channel < channels_; ++channel) {
         const float stereo_offset = channel == 0 ? 0.0F : kStereoOffsetMs;
         for (std::size_t index = 0; index < delays.size(); ++index) {
             auto& line = combs_[static_cast<std::size_t>(channel) * 4 + index];
-            line.length = samples_for_ms(sample_rate_, delays[index] + stereo_offset);
+            line.length = samples_for_ms(
+                sample_rate_, delays[index] * size_scale + stereo_offset);
             line.index %= line.length;
         }
     }
@@ -191,6 +193,8 @@ void RoomReverb::configure(RoomReverbParameters parameters) noexcept {
     }
     parameters.decay_seconds = std::clamp(finite_or(parameters.decay_seconds, 0.8F),
                                           kMinimumDecaySeconds, kMaximumDecaySeconds);
+    parameters.room_size_percent = std::clamp(
+        finite_or(parameters.room_size_percent, 100.0F), 50.0F, 100.0F);
     parameters.pre_delay_ms = std::clamp(finite_or(parameters.pre_delay_ms, 10.0F),
                                          0.0F, 80.0F);
     const float maximum_damping_hz = std::min(18000.0F, sample_rate_ * 0.45F);
@@ -228,7 +232,8 @@ void RoomReverb::configure(RoomReverbParameters parameters) noexcept {
         finite_or(parameters.gate_hold_ms, 80.0F), 0.0F, 5000.0F);
     parameters.gate_release_ms = std::clamp(
         finite_or(parameters.gate_release_ms, 20.0F), 0.0F, 5000.0F);
-    const bool size_changed = parameters.size != parameters_.size;
+    const bool size_changed = parameters.size != parameters_.size ||
+        parameters.room_size_percent != parameters_.room_size_percent;
     const bool enable_frequency_decay =
         !parameters_.frequency_dependent_decay && parameters.frequency_dependent_decay;
     const bool enable_dispersion =
@@ -275,7 +280,7 @@ void RoomReverb::configure(RoomReverbParameters parameters) noexcept {
         wet_gate_.reset();
     }
     if (size_changed) {
-        configure_size(parameters_.size);
+        configure_size(parameters_.size, parameters_.room_size_percent);
     }
     target_decay_seconds_ = parameters_.decay_seconds;
     update_targets();

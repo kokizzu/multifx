@@ -281,6 +281,7 @@ def check_room_reverb(executable: Path) -> None:
     ]
     parameters = [
         "--room-size", "large",
+        "--room-size-percent", "75",
         "--room-decay-s", "1.6",
         "--room-pre-delay-ms", "3",
         "--room-damping-hz", "1200",
@@ -333,6 +334,26 @@ def check_room_reverb(executable: Path) -> None:
         dry_values = struct.unpack("<" + "f" * frame_count, (root / "impulse-dry.wav").read_bytes()[44:])
         if max(abs(a - b) for a, b in zip(dry_values, switch_values, strict=True)) < 1.0e-3:
             raise AssertionError("--room-reverb did not change rendered impulse audio")
+
+        scaled_outputs = []
+        for scale in ("50", "75", "100"):
+            output = root / f"room-size-{scale}.wav"
+            result = subprocess.run(
+                [str(executable), "render", str(root / "impulse.wav"), str(output),
+                 "--room-reverb", "--room-size-percent", scale],
+                capture_output=True, text=True, check=True,
+            )
+            if "processors=1" not in result.stdout:
+                raise AssertionError(f"Room Size scale {scale}% did not enable one processor: {result.stdout}")
+            samples = struct.unpack("<" + "f" * frame_count, output.read_bytes()[44:])
+            if not all(math.isfinite(value) for value in samples):
+                raise AssertionError(f"Room Size scale {scale}% produced non-finite output")
+            scaled_outputs.append(samples)
+        for left_index, right_index, label in ((0, 1, "50/75"), (1, 2, "75/100")):
+            difference = max(abs(a - b) for a, b in zip(
+                scaled_outputs[left_index], scaled_outputs[right_index], strict=True))
+            if difference < 1.0e-5:
+                raise AssertionError(f"Room Size scales {label}% did not produce distinct output")
 
 
 def check_hall_reverb(executable: Path) -> None:

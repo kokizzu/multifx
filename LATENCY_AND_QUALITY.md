@@ -6153,3 +6153,19 @@ estimate, not a stable whole-application CPU percentage. The shared Windows
 host and test executable build with MinGW, but no physical Windows endpoint
 was available for listening or device-latency measurement. These values are
 not Line 6 DSP-meter readings, Stadium hardware timing, or sound parity.
+
+## Fender Tone Master Pro Large Room Room Size — processor and callback budget (REV-22, 2026-12-15)
+
+The exact-model [Tone Master Pro Model Guide v1.1.100 / Rev. A](https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf#page=56), printed p. 54 / PDF p. 56, says higher Large Room Room Size settings lengthen the internal delays and increase perceived room size. It gives no numeric range/default, transfer curve, delay values, topology, DSP, or latency. Current Guide H applicability and installed firmware remain unknown; the current firmware history lists v1.8.87 (2026-11-23) and has no Room Size-specific note.
+
+TabletFX's project-authored 50–100% scale (100% default) multiplies only the selected Small/Large comb-delay lengths; the existing stereo offsets remain unchanged. At 100%, previous timing is preserved. Reconfiguration changes active-tail geometry immediately. The effect keeps the same preallocated delay capacity at 50/75/100%, adds no fixed dry-path latency, and performs no per-sample Room Size calculation or process-time allocation. At 48 kHz stereo, native RoomReverb::memory_bytes() is 117,720 B for all three settings. HeadlessChrome reports 117,480 B for the active WASM effect, 4 B above the previous 117,476 B report; no delay storage was added.
+
+The single Release run used an AMD Ryzen 9 5950X, 48 kHz stereo, 128-frame callbacks (2.6667 ms deadline), 3,000 warm-up and 20,000 measured callbacks/profile. Each percentage is the full Room Reverb processor call as a percentage of one callback deadline:
+
+| Room Size | p50 | p95 | p99 | p99.9 | Max | Deadline misses | Process allocations |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 50% | 0.1751% | 0.1781% | 0.3604% | 0.5370% | 2.9768% | 0/20,000 | 0 |
+| 75% | 0.1751% | 0.1774% | 0.3630% | 0.5374% | 1.2402% | 0/20,000 | 0 |
+| 100% | 0.1751% | 0.1766% | 0.3574% | 0.5629% | 6.0189% | 0/20,000 | 0 |
+
+These are measurements of the whole Room Reverb on this desktop, not Fender's DSP meter, full-chain load, or target-device performance. This was one run; percentile differences do not isolate a stable incremental Room Size CPU cost. The max values include host scheduling outliers and all profiles remained below the callback deadline. The project scale and implementation do not claim Fender settings or sound parity.

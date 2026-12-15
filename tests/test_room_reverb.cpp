@@ -46,6 +46,7 @@ void test_defaults_bounds_and_owned_memory() {
     tabletfx::RoomReverb reverb(48000.0F, 2);
     const auto parameters = reverb.parameters();
     require(parameters.size == tabletfx::RoomSize::small &&
+                parameters.room_size_percent == 100.0F &&
                 parameters.decay_seconds == 0.8F && parameters.pre_delay_ms == 10.0F &&
                 parameters.damping_hz == 6000.0F && parameters.mix == 0.2F &&
                 parameters.level_db == 0.0F && parameters.diffuse_percent == 68.0F &&
@@ -63,6 +64,7 @@ void test_defaults_bounds_and_owned_memory() {
 
     tabletfx::RoomReverbParameters extreme;
     extreme.size = tabletfx::RoomSize::large;
+    extreme.room_size_percent = 0.0F;
     extreme.decay_seconds = 100.0F;
     extreme.pre_delay_ms = 1000.0F;
     extreme.damping_hz = 100000.0F;
@@ -83,7 +85,8 @@ void test_defaults_bounds_and_owned_memory() {
     extreme.gate_release_ms = -1.0F;
     reverb.configure(extreme);
     const auto bounded = reverb.parameters();
-    require(bounded.size == tabletfx::RoomSize::large && bounded.decay_seconds == 8.0F &&
+    require(bounded.size == tabletfx::RoomSize::large &&
+                bounded.room_size_percent == 50.0F && bounded.decay_seconds == 8.0F &&
                 bounded.pre_delay_ms == 80.0F && bounded.damping_hz == 18000.0F &&
                 bounded.mix == 1.0F && bounded.level_db == 12.0F &&
                 bounded.low_eq_db == -12.0F && bounded.high_eq_db == 12.0F &&
@@ -101,6 +104,7 @@ void test_defaults_bounds_and_owned_memory() {
 
     tabletfx::RoomReverbParameters invalid;
     invalid.size = static_cast<tabletfx::RoomSize>(255);
+    invalid.room_size_percent = std::numeric_limits<float>::quiet_NaN();
     invalid.decay_seconds = std::numeric_limits<float>::quiet_NaN();
     invalid.pre_delay_ms = std::numeric_limits<float>::infinity();
     invalid.damping_hz = -std::numeric_limits<float>::infinity();
@@ -113,7 +117,8 @@ void test_defaults_bounds_and_owned_memory() {
     invalid.high_freq_time_seconds = std::numeric_limits<float>::quiet_NaN();
     reverb.configure(invalid);
     const auto safe = reverb.parameters();
-    require(safe.size == tabletfx::RoomSize::small && safe.decay_seconds == 0.8F &&
+    require(safe.size == tabletfx::RoomSize::small &&
+                safe.room_size_percent == 100.0F && safe.decay_seconds == 0.8F &&
                 safe.pre_delay_ms == 10.0F && safe.damping_hz == 6000.0F &&
                 safe.mix == 0.2F && safe.level_db == 0.0F &&
                 safe.diffuse_percent == 68.0F && safe.low_eq_db == 0.0F &&
@@ -121,6 +126,96 @@ void test_defaults_bounds_and_owned_memory() {
                 safe.crossover_hz == 500.0F && safe.low_freq_time_seconds == 0.8F &&
                 safe.high_freq_time_seconds == 0.8F,
             "non-finite room reverb controls must fall back to defaults");
+}
+
+void test_project_room_size_shortens_reflections_without_extra_storage() {
+    const auto check_size_curve = [](tabletfx::RoomSize size) {
+        tabletfx::RoomReverbParameters half_parameters;
+        half_parameters.size = size;
+        half_parameters.pre_delay_ms = 0.0F;
+        half_parameters.mix = 1.0F;
+        half_parameters.diffuse_percent = 0.0F;
+        half_parameters.room_size_percent = 50.0F;
+        tabletfx::RoomReverbParameters middle_parameters = half_parameters;
+        middle_parameters.room_size_percent = 75.0F;
+        tabletfx::RoomReverbParameters full_parameters = half_parameters;
+        full_parameters.room_size_percent = 100.0F;
+
+        tabletfx::RoomReverb half_size(48000.0F, 1, half_parameters);
+        tabletfx::RoomReverb three_quarter_size(48000.0F, 1, middle_parameters);
+        tabletfx::RoomReverb full_size(48000.0F, 1, full_parameters);
+        require(half_size.memory_bytes() == three_quarter_size.memory_bytes() &&
+                    three_quarter_size.memory_bytes() == full_size.memory_bytes(),
+                "Room Size must reuse preallocated comb storage for either room mode");
+
+        std::vector<float> half_size_impulse(6000, 0.0F);
+        std::vector<float> three_quarter_impulse(6000, 0.0F);
+        std::vector<float> full_size_impulse(6000, 0.0F);
+        half_size_impulse[0] = 0.5F;
+        three_quarter_impulse[0] = 0.5F;
+        full_size_impulse[0] = 0.5F;
+        const auto allocations_before =
+            allocation_count.load(std::memory_order_relaxed);
+        half_size.process(half_size_impulse, 1);
+        three_quarter_size.process(three_quarter_impulse, 1);
+        full_size.process(full_size_impulse, 1);
+        const auto allocations_after =
+            allocation_count.load(std::memory_order_relaxed);
+
+        const auto half_first = first_nonzero(half_size_impulse);
+        const auto three_quarter_first = first_nonzero(three_quarter_impulse);
+        const auto full_first = first_nonzero(full_size_impulse);
+        require(half_first < three_quarter_first &&
+                    three_quarter_first < full_first,
+                "higher Room Size settings must lengthen the first comb reflection");
+        require(allocations_before == allocations_after &&
+                    std::all_of(half_size_impulse.begin(), half_size_impulse.end(),
+                                [](float sample) { return std::isfinite(sample); }) &&
+                    std::all_of(three_quarter_impulse.begin(),
+                                three_quarter_impulse.end(),
+                                [](float sample) { return std::isfinite(sample); }) &&
+                    std::all_of(full_size_impulse.begin(), full_size_impulse.end(),
+                                [](float sample) { return std::isfinite(sample); }),
+                "Room Size processing must stay finite and allocation-free");
+    };
+    check_size_curve(tabletfx::RoomSize::small);
+    check_size_curve(tabletfx::RoomSize::large);
+
+    tabletfx::RoomReverbParameters active_parameters;
+    active_parameters.pre_delay_ms = 0.0F;
+    active_parameters.mix = 1.0F;
+    active_parameters.room_size_percent = 100.0F;
+    tabletfx::RoomReverb active(48000.0F, 1, active_parameters);
+    tabletfx::RoomReverb control(48000.0F, 1, active_parameters);
+    std::array<float, 512> excitation{};
+    excitation[0] = 0.5F;
+    auto control_excitation = excitation;
+    active.process(excitation, 1);
+    control.process(control_excitation, 1);
+    active_parameters.room_size_percent = 50.0F;
+    active.configure(active_parameters);
+    std::array<float, 4096> active_tail{};
+    std::array<float, 4096> control_tail{};
+    const auto allocations_before = allocation_count.load(std::memory_order_relaxed);
+    active.process(active_tail, 1);
+    control.process(control_tail, 1);
+    const auto allocations_after = allocation_count.load(std::memory_order_relaxed);
+    require(active_tail != control_tail && allocations_before == allocations_after,
+            "changing Room Size reconfigures an active tail without callback allocation");
+
+    tabletfx::RoomReverbParameters implicit_default_parameters;
+    tabletfx::RoomReverbParameters explicit_default_parameters;
+    explicit_default_parameters.room_size_percent = 100.0F;
+    tabletfx::RoomReverb default_room(48000.0F, 1, implicit_default_parameters);
+    tabletfx::RoomReverb explicit_default_room(48000.0F, 1,
+                                               explicit_default_parameters);
+    std::array<float, 4096> default_audio{};
+    default_audio[0] = 0.75F;
+    auto explicit_default_audio = default_audio;
+    default_room.process(default_audio, 1);
+    explicit_default_room.process(explicit_default_audio, 1);
+    require(default_audio == explicit_default_audio,
+            "implicit and explicit 100 percent Room Size must match bit-exactly");
 }
 
 void test_frequency_dependent_decay_controls_low_and_high_tails() {
@@ -1000,6 +1095,7 @@ void operator delete[](void* memory, std::size_t) noexcept { std::free(memory); 
 int main() {
     try {
         test_defaults_bounds_and_owned_memory();
+        test_project_room_size_shortens_reflections_without_extra_storage();
         test_frequency_dependent_decay_controls_low_and_high_tails();
         test_equal_frequency_decay_matches_legacy_and_ramps_by_partition();
         test_diffuse_bounds_and_changes_wet_response();

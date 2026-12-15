@@ -381,6 +381,13 @@ target_link_libraries(tabletfx_wasapi_hall_dispersion_tests
 target_compile_definitions(tabletfx_wasapi_hall_dispersion_tests PRIVATE
     TABLETFX_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
 
+add_executable(tabletfx_wasapi_room_reverb_size_tests
+    tests/test_wasapi_room_reverb_size.cpp)
+target_link_libraries(tabletfx_wasapi_room_reverb_size_tests
+    PRIVATE tabletfx_wasapi_live_processor)
+target_compile_definitions(tabletfx_wasapi_room_reverb_size_tests PRIVATE
+    TABLETFX_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+
 add_executable(tabletfx_wasapi_stereo_filter_random_lfo_tests
     tests/test_wasapi_stereo_filter_random_lfo.cpp)
 target_link_libraries(tabletfx_wasapi_stereo_filter_random_lfo_tests
@@ -1403,6 +1410,8 @@ add_test(NAME tabletfx_sweep_delay_goose_parity_tests
         COMMAND tabletfx_wasapi_treble_booster_tests)
     add_test(NAME tabletfx_wasapi_hall_dispersion_tests
         COMMAND tabletfx_wasapi_hall_dispersion_tests)
+    add_test(NAME tabletfx_wasapi_room_reverb_size_tests
+        COMMAND tabletfx_wasapi_room_reverb_size_tests)
     add_test(NAME tabletfx_wasapi_stereo_filter_random_lfo_tests
         COMMAND tabletfx_wasapi_stereo_filter_random_lfo_tests)
     add_test(NAME tabletfx_wasapi_fractal_three_voice_synth_tests

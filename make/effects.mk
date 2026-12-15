@@ -579,11 +579,23 @@ web-smoke-spring-reverb:
 bench-spring-reverb-wet-tone:
 	$(PYTHON) scripts/run_cmake.py bench-spring-reverb-wet-tone
 
-.PHONY: test-room-reverb web-test-room-reverb-tail-modes web-smoke-room-reverb-tail-modes web-test-room-reverb-freeze web-smoke-room-reverb-freeze bench-room-reverb-freeze test-hall-reverb web-test-hall-reverb-ducking web-test-hall-reverb-diffuse web-test-hall-reverb-size web-test-hall-reverb-eq web-test-hall-reverb-dispersion web-test-hall-reverb-mod-depth test-windows-hall-reverb-dispersion test-windows-hall-reverb-mod-depth bench-hall-reverb-diffuse bench-hall-reverb-size bench-hall-reverb-eq bench-hall-reverb-dispersion bench-hall-reverb-mod-depth update-fender-hall-eq-docs
+.PHONY: test-room-reverb test-room-reverb-cli web-test-room-reverb-tail-modes web-test-room-reverb-size web-smoke-room-reverb-tail-modes web-test-room-reverb-freeze web-smoke-room-reverb-freeze bench-room-reverb-freeze bench-room-reverb-size test-windows-room-reverb-size plan-fender-room-size-docs apply-fender-room-size-docs test-hall-reverb web-test-hall-reverb-ducking web-test-hall-reverb-diffuse web-test-hall-reverb-size web-test-hall-reverb-eq web-test-hall-reverb-dispersion web-test-hall-reverb-mod-depth test-windows-hall-reverb-dispersion test-windows-hall-reverb-mod-depth bench-hall-reverb-diffuse bench-hall-reverb-size bench-hall-reverb-eq bench-hall-reverb-dispersion bench-hall-reverb-mod-depth update-fender-hall-eq-docs
 test-room-reverb:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_room_reverb_tests --test-filter tabletfx_room_reverb_tests --verbose
 
+plan-fender-room-size-docs:
+	$(PYTHON) scripts/record_fender_room_size_checkpoint.py docs-plan
+
+apply-fender-room-size-docs:
+	$(PYTHON) scripts/record_fender_room_size_checkpoint.py docs-apply
+
+test-room-reverb-cli:
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_offline --test-filter tabletfx_offline_cli_test --verbose
+
 web-test-room-reverb-tail-modes: test-room-reverb web-build
+	$(PYTHON) scripts/web.py test-room-reverb-tail-modes
+
+web-test-room-reverb-size: test-room-reverb web-build
 	$(PYTHON) scripts/web.py test-room-reverb-tail-modes
 
 web-smoke-room-reverb-tail-modes:
@@ -595,6 +607,12 @@ web-smoke-room-reverb-freeze: web-smoke-room-reverb-tail-modes
 
 bench-room-reverb-freeze:
 	$(PYTHON) scripts/run_cmake.py bench-room-reverb-freeze
+
+bench-room-reverb-size:
+	$(PYTHON) scripts/run_cmake.py bench-room-reverb-freeze
+
+test-windows-room-reverb-size:
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_wasapi_room_reverb_size_tests --test-filter tabletfx_wasapi_room_reverb_size_tests --verbose
 
 test-hall-reverb:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_hall_reverb_tests --test-filter tabletfx_hall_reverb_tests --verbose

@@ -181,6 +181,7 @@ void print_usage(const char* executable) {
                  " [--multi-delay-time-3-ms 1..2000]"
                  " [--multi-delay-time-4-ms 1..2000]"
                  " [--room-reverb-diffuse-percent 0..90]"
+                 " [--room-reverb-size-percent 50..100]"
                  " [--room-reverb-dispersion on|off]"
                  " [--hall-reverb-diffuse-percent 0..90]"
                  " [--hall-reverb-size-percent 50..150]"
@@ -1047,6 +1048,8 @@ int main(int argc, char** argv) {
         tabletfx::audio::WasapiLiveEffectId::room_reverb) {
         std::cout << ", diffuse-percent="
                   << options.room_reverb.diffuse_percent
+                  << ", size-percent="
+                  << options.room_reverb.room_size_percent
                   << ", low-eq-db=" << options.room_reverb.low_eq_db
                   << ", high-eq-db=" << options.room_reverb.high_eq_db
                   << ", dispersion="
