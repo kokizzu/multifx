@@ -308,6 +308,16 @@ bool parse_guitar_eq_outer_band_mode(
     return true;
 }
 
+bool parse_shelf_tilt_mode(std::string_view text,
+                           ShelfTiltMode& mode) noexcept {
+    if (text == "low-shelf") mode = ShelfTiltMode::LowShelf;
+    else if (text == "high-shelf") mode = ShelfTiltMode::HighShelf;
+    else if (text == "tilt") mode = ShelfTiltMode::Tilt;
+    else if (text == "tone-tilt") mode = ShelfTiltMode::ToneTilt;
+    else return false;
+    return true;
+}
+
 bool parse_type(std::string_view text, XR1GlobalEQType& type) noexcept {
     if (text == "peak") type = XR1GlobalEQType::Peak;
     else if (text == "high-pass") type = XR1GlobalEQType::HighPass;
@@ -520,6 +530,9 @@ bool parse_wasapi_live_host_options(
     bool has_active_band = false;
     bool arpeggiator_option_seen = false;
     bool guitar_eq_option_seen = false;
+    bool shelf_tilt_option_seen = false;
+    bool shelf_tilt_frequency_seen = false;
+    bool adt_spread_option_seen = false;
     bool greer_lightspeed_option_seen = false;
     bool adaptive_noise_reducer_option_seen = false;
     bool fractal_chromatic_pitch_option_seen = false;
@@ -683,6 +696,106 @@ bool parse_wasapi_live_host_options(
                 parsed.treble_booster.smoothing_ms = value;
             }
             treble_booster_option_seen = true;
+            continue;
+        }
+        if (option == "--shelf-tilt-mode") {
+            if (argument >= arguments.size() ||
+                !parse_shelf_tilt_mode(arguments[argument++],
+                                       parsed.shelf_tilt_eq.mode)) {
+                error = "--shelf-tilt-mode requires low-shelf, high-shelf, tilt, or tone-tilt";
+                return false;
+            }
+            shelf_tilt_option_seen = true;
+            continue;
+        }
+        if (option == "--shelf-tilt-frequency-hz" ||
+            option == "--shelf-tilt-gain-db") {
+            float value = 0.0F;
+            if (argument >= arguments.size() ||
+                !parse_float(arguments[argument++], value)) {
+                error = std::string(option) + " requires a finite numeric value";
+                return false;
+            }
+            if (option == "--shelf-tilt-frequency-hz") {
+                if (value < ShelfTiltEQ::kMinimumFrequencyHz ||
+                    value > 20000.0F) {
+                    error = "--shelf-tilt-frequency-hz must be within 20..20000 Hz";
+                    return false;
+                }
+                parsed.shelf_tilt_eq.frequency_hz = value;
+                shelf_tilt_frequency_seen = true;
+            } else {
+                parsed.shelf_tilt_eq.gain_db = value;
+            }
+            shelf_tilt_option_seen = true;
+            continue;
+        }
+        if (option == "--adt-spread-offset-ms" ||
+            option == "--adt-spread-wobble-percent" ||
+            option == "--adt-spread-crossover-hz") {
+            float value = 0.0F;
+            if (argument >= arguments.size() ||
+                !parse_float(arguments[argument++], value)) {
+                error = std::string(option) + " requires a finite numeric value";
+                return false;
+            }
+            if (option == "--adt-spread-offset-ms") {
+                if (value < WasapiADTSpreadConfig::kMinimumOffsetMs ||
+                    value > WasapiADTSpreadConfig::kMaximumOffsetMs) {
+                    error = "--adt-spread-offset-ms must be within -24..24 ms";
+                    return false;
+                }
+                parsed.adt_spread.offset_ms = value;
+            } else if (option == "--adt-spread-wobble-percent") {
+                if (value < 0.0F ||
+                    value > WasapiADTSpreadConfig::kMaximumWobblePercent) {
+                    error = "--adt-spread-wobble-percent must be within 0..100";
+                    return false;
+                }
+                parsed.adt_spread.wobble_percent = value;
+            } else {
+                if (value < WasapiADTSpreadConfig::kMinimumCrossoverHz ||
+                    value > WasapiADTSpreadConfig::kMaximumCrossoverHz) {
+                    error = "--adt-spread-crossover-hz must be within 32.5..520 Hz";
+                    return false;
+                }
+                parsed.adt_spread.crossover_hz = value;
+            }
+            adt_spread_option_seen = true;
+            continue;
+        }
+        if (option == "--adt-spread-mix-percent") {
+            unsigned value = 0U;
+            if (argument >= arguments.size() ||
+                !parse_unsigned(arguments[argument++], value) ||
+                value > 100U) {
+                error = "--adt-spread-mix-percent must be within 0..100";
+                return false;
+            }
+            parsed.adt_spread.mix = static_cast<float>(value) * 0.01F;
+            adt_spread_option_seen = true;
+            continue;
+        }
+        if (option == "--adt-spread-wobble" ||
+            option == "--adt-spread-crossover" ||
+            option == "--adt-spread-diffuse") {
+            if (argument >= arguments.size()) {
+                error = std::string(option) + " requires on or off";
+                return false;
+            }
+            bool enabled = false;
+            if (!parse_boolean(arguments[argument++], enabled)) {
+                error = std::string(option) + " requires on or off";
+                return false;
+            }
+            if (option == "--adt-spread-wobble") {
+                parsed.adt_spread.wobble_enabled = enabled;
+            } else if (option == "--adt-spread-crossover") {
+                parsed.adt_spread.crossover_enabled = enabled;
+            } else {
+                parsed.adt_spread.diffuse_enabled = enabled;
+            }
+            adt_spread_option_seen = true;
             continue;
         }
         if (option == "--convolution-ir") {
@@ -3986,6 +4099,41 @@ bool parse_wasapi_live_host_options(
     if (guitar_eq_option_seen &&
         parsed.selected_effect != WasapiLiveEffectId::guitar_graphic_eq) {
         error = "guitar EQ options require --effect guitar-graphic-eq";
+        return false;
+    }
+    if (shelf_tilt_option_seen &&
+        parsed.selected_effect != WasapiLiveEffectId::shelf_tilt_eq) {
+        error = "Shelf/Tilt EQ options require --effect shelf-tilt-eq";
+        return false;
+    }
+    if (parsed.selected_effect == WasapiLiveEffectId::shelf_tilt_eq) {
+        if (parsed.shelf_tilt_eq.mode == ShelfTiltMode::ToneTilt) {
+            if (shelf_tilt_frequency_seen &&
+                parsed.shelf_tilt_eq.frequency_hz !=
+                    ShelfTiltEQ::kToneTiltPivotHz) {
+                error = "Tone Tilt has a fixed 1000 Hz pivot";
+                return false;
+            }
+            parsed.shelf_tilt_eq.frequency_hz =
+                ShelfTiltEQ::kToneTiltPivotHz;
+            if (parsed.shelf_tilt_eq.gain_db <
+                    ShelfTiltEQ::kToneTiltMinimumGainDb ||
+                parsed.shelf_tilt_eq.gain_db >
+                    ShelfTiltEQ::kToneTiltMaximumGainDb) {
+                error = "Tone Tilt gain must be within -6..6 dB";
+                return false;
+            }
+        } else if (parsed.shelf_tilt_eq.gain_db <
+                       ShelfTiltEQ::kMinimumGainDb ||
+                   parsed.shelf_tilt_eq.gain_db >
+                       ShelfTiltEQ::kMaximumGainDb) {
+            error = "Shelf/Tilt EQ gain must be within -12..12 dB";
+            return false;
+        }
+    }
+    if (adt_spread_option_seen &&
+        parsed.selected_effect != WasapiLiveEffectId::adt_spread) {
+        error = "ADT Spread options require --effect adt-spread";
         return false;
     }
     if (greer_lightspeed_option_seen &&

@@ -1054,6 +1054,8 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
 def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = False,
                  volume_pedal_only: bool = False,
                  guitar_graphic_eq_only: bool = False,
+                 tone_tilt_only: bool = False,
+                 enhancer_adt_only: bool = False,
                  five_band_eq_only: bool = False,
                  mercator_distortion_only: bool = False,
                  formant_control_lfo_only: bool = False,
@@ -1305,6 +1307,14 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
         if poly_sustain_only and prerecorded_guitar_source is None:
             raise SystemExit(
                 "Focused Poly Sustain lifecycle test requires the local prerecorded guitar DI fixture."
+            )
+        if tone_tilt_only and prerecorded_guitar_source is None:
+            raise SystemExit(
+                "Focused Tone Tilt browser test requires the local prerecorded guitar DI fixture."
+            )
+        if enhancer_adt_only and prerecorded_guitar_source is None:
+            raise SystemExit(
+                "Focused ADT Spread browser test requires the local prerecorded stereo Guitar-TECHS DI fixture."
             )
         if five_band_eq_only and prerecorded_guitar_source is None:
             raise SystemExit(
@@ -1968,6 +1978,10 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
         LocalWebHandler.request_paths = []
         if fractal_plex_verb_only:
             url = base_url + "/web/index.html?selftest=fractal-plex-verb"
+        elif enhancer_adt_only:
+            url = base_url + "/web/index.html?selftest=enhancer-adt"
+        elif tone_tilt_only:
+            url = base_url + "/web/index.html?selftest=tone-tilt"
         elif five_band_eq_only:
             url = base_url + "/web/index.html?selftest=five-band-eq"
         elif guitar_graphic_eq_only:
@@ -2826,6 +2840,8 @@ def main() -> None:
     parser.add_argument("action", choices=(
         "bootstrap-toolchain", "verify-toolchain", "build", "serve", "test",
         "test-guitar-graphic-eq",
+        "test-tone-tilt",
+        "test-enhancer-adt",
         "test-five-band-eq",
         "test-volume-pan", "test-volume-pedal", "test-stereo-filter", "test-stereo-panner",
         "test-stereo-crossover",
@@ -2964,6 +2980,10 @@ def main() -> None:
         browser_test()
     elif action == "test-guitar-graphic-eq":
         browser_test(guitar_graphic_eq_only=True)
+    elif action == "test-tone-tilt":
+        browser_test(tone_tilt_only=True)
+    elif action == "test-enhancer-adt":
+        browser_test(enhancer_adt_only=True)
     elif action == "test-five-band-eq":
         browser_test(five_band_eq_only=True)
     elif action == "test-volume-pedal":

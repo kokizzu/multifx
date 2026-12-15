@@ -888,6 +888,8 @@ def main() -> None:
             "test-target",
             "test-plex-delay-bypass-metrics",
             "bench-headrush-bbd-mode",
+            "bench-shelf-tilt-eq",
+            "bench-adt-spread",
             "configure",
             "build",
             "test",
@@ -1252,6 +1254,10 @@ def main() -> None:
         bench_euclidean_delay(cmake)
     elif action == "bench-headrush-bbd-mode":
         bench_headrush_bbd_mode(cmake)
+    elif action == "bench-shelf-tilt-eq":
+        bench_shelf_tilt_eq(cmake)
+    elif action == "bench-adt-spread":
+        bench_adt_spread(cmake)
 
 
 def bench_fractal_global_mix_delay(cmake: str) -> None:
@@ -1590,6 +1596,24 @@ def bench_headrush_bbd_mode(cmake: str) -> None:
         else "tabletfx_headrush_bbd_mode_bench"
     )
     run([str(executable)])
+
+
+def bench_shelf_tilt_eq(cmake: str) -> None:
+    build(cmake, "tabletfx_offline")
+    print(f"CPU: {cpu_name()}")
+    executable = BUILD_DIR / (
+        "tabletfx_offline.exe" if os.name == "nt" else "tabletfx_offline"
+    )
+    run([str(executable), "--bench-shelf-tilt-eq"])
+
+
+def bench_adt_spread(cmake: str) -> None:
+    build(cmake, "tabletfx_offline")
+    print(f"CPU: {cpu_name()}")
+    executable = BUILD_DIR / (
+        "tabletfx_offline.exe" if os.name == "nt" else "tabletfx_offline"
+    )
+    run([str(executable), "--bench-adt-spread"])
 
 
 def bench_glooper(cmake: str) -> None:

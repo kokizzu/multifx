@@ -1937,7 +1937,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
   }
 
   configureEnhancer(values) {
-    if (!this.module || !this.chain || !Array.isArray(values) || values.length !== 11) {
+    if (!this.module || !this.chain || !Array.isArray(values) ||
+        (values.length !== 11 && values.length !== 17)) {
       return;
     }
     const pointer = this.module._malloc(values.length * Float32Array.BYTES_PER_ELEMENT);

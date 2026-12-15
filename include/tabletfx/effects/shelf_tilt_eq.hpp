@@ -12,16 +12,21 @@ enum class ShelfTiltMode : std::uint8_t {
     LowShelf,
     HighShelf,
     Tilt,
+    ToneTilt,
 };
 
 // A project-authored low-shelf, high-shelf, and complementary tilt EQ.
-// Parameter changes rebuild coefficients and reset fixed filter state, so
-// configure the effect while it is not being processed.
+// Shelf parameter changes rebuild coefficients and reset fixed filter state.
+// ToneTilt gain changes are smoothed and keep its fixed filter state.
 class ShelfTiltEQ final : public Effect {
 public:
     static constexpr float kMinimumFrequencyHz = 20.0F;
     static constexpr float kMinimumGainDb = -12.0F;
     static constexpr float kMaximumGainDb = 12.0F;
+    static constexpr float kToneTiltPivotHz = 1000.0F;
+    static constexpr float kToneTiltMinimumGainDb = -6.0F;
+    static constexpr float kToneTiltMaximumGainDb = 6.0F;
+    static constexpr float kToneTiltRampMilliseconds = 20.0F;
 
     explicit ShelfTiltEQ(float sample_rate = 48000.0F,
                          std::uint16_t channels = 2,
@@ -41,7 +46,9 @@ public:
     // Frequencies are bounded to [20 Hz, 0.45 * sample rate], gain to
     // +/-12 dB. Non-finite frequency and gain values use safe defaults.
     // In Tilt mode, the low shelf uses gain_db and the high shelf uses its
-    // inverse, creating a neutral crossing at frequency_hz.
+    // inverse, creating a neutral crossing at frequency_hz. ToneTilt is a
+    // separate first-order complementary tilt with a fixed 1 kHz pivot and
+    // a smoothed +/-6 dB control.
     void configure(ShelfTiltMode mode, float frequency_hz,
                    float gain_db) noexcept;
     void set_mode(ShelfTiltMode mode) noexcept;
@@ -49,6 +56,8 @@ public:
     void set_gain_db(float gain_db) noexcept;
 
     void process(std::span<float> interleaved, std::uint16_t channels) noexcept override;
+    void process_bypassed(std::span<float> interleaved,
+                          std::uint16_t channels) noexcept override;
     void reset() noexcept override;
 
 private:
@@ -68,6 +77,7 @@ private:
     struct ChannelState {
         SectionState low{};
         SectionState high{};
+        float tone_tilt_integrator = 0.0F;
     };
 
     [[nodiscard]] static ShelfTiltMode valid_mode(ShelfTiltMode mode) noexcept;
@@ -78,8 +88,12 @@ private:
     [[nodiscard]] static bool process_section(float& sample,
                                               const Coefficients& coefficients,
                                               SectionState& state) noexcept;
+    [[nodiscard]] float process_tone_tilt(float input, ChannelState& state,
+                                          float gain) noexcept;
 
     void rebuild_coefficients() noexcept;
+    void set_tone_tilt_target(float gain_db) noexcept;
+    [[nodiscard]] float next_tone_tilt_gain() noexcept;
     void reset_channel(std::uint16_t channel) noexcept;
 
     float sample_rate_ = 48000.0F;
@@ -90,6 +104,11 @@ private:
     Coefficients low_coefficients_{};
     Coefficients high_coefficients_{};
     std::array<ChannelState, 2> states_{};
+    float tone_tilt_warp_ = 0.0F;
+    float tone_tilt_current_gain_ = 1.0F;
+    float tone_tilt_target_gain_ = 1.0F;
+    float tone_tilt_gain_step_ = 0.0F;
+    std::uint32_t tone_tilt_ramp_remaining_ = 0;
 };
 
 } // namespace tabletfx

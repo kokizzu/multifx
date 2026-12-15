@@ -3356,6 +3356,14 @@ def check_new_effect_modules(executable: Path) -> None:
             "--shelf-tilt-eq", "--shelf-tilt-mode", "tilt",
             "--shelf-tilt-frequency-hz", "1000", "--shelf-tilt-gain-db", "6",
         ]),
+        ("Tone Tilt fixed 1 kHz pivot", 1000.0, [
+            "--shelf-tilt-eq", "--shelf-tilt-mode", "tone-tilt",
+            "--shelf-tilt-frequency-hz", "2500", "--shelf-tilt-gain-db", "6",
+        ]),
+        ("Tone Tilt high-frequency boost", 4000.0, [
+            "--shelf-tilt-eq", "--shelf-tilt-mode", "tone-tilt",
+            "--shelf-tilt-frequency-hz", "2500", "--shelf-tilt-gain-db", "6",
+        ]),
     )
     with tempfile.TemporaryDirectory(prefix="tabletfx-new-effects-cli-test-") as directory:
         root = Path(directory)
@@ -3383,6 +3391,23 @@ def check_new_effect_modules(executable: Path) -> None:
             reference = [sample / 32768.0 for sample in source_samples]
             if not all(math.isfinite(value) for value in values):
                 raise AssertionError(f"{label} CLI produced a non-finite sample")
+            if label.startswith("Tone Tilt"):
+                output_rms = math.sqrt(sum(value * value for value in values) / len(values))
+                reference_rms = math.sqrt(
+                    sum(value * value for value in reference) / len(reference)
+                )
+                if label == "Tone Tilt fixed 1 kHz pivot" and abs(
+                    output_rms - reference_rms
+                ) > 0.01:
+                    raise AssertionError(
+                        "Tone Tilt CLI did not retain its fixed 1 kHz pivot"
+                    )
+                if label == "Tone Tilt high-frequency boost" and not (
+                    output_rms > reference_rms * 1.2
+                ):
+                    raise AssertionError(
+                        "Tone Tilt CLI did not boost above its 1 kHz pivot"
+                    )
             if max(abs(actual - expected) for actual, expected in zip(values, reference, strict=True)) < 1.0e-5:
                 raise AssertionError(f"{label} CLI did not affect its input tone")
 
@@ -4381,6 +4406,40 @@ def check_enhancer(executable: Path) -> None:
             raise AssertionError("Enhancer CLI did not produce its configured stereo image")
 
 
+def check_adt_spread(executable: Path) -> None:
+    sample_rate = 48000
+    frame_count = 2048
+    with tempfile.TemporaryDirectory(prefix="tabletfx-adt-spread-cli-test-") as directory:
+        root = Path(directory)
+        source = root / "stereo-di.wav"
+        output = root / "adt-spread.wav"
+        samples: list[int] = []
+        for frame in range(frame_count):
+            value = int(12000 * math.sin(2.0 * math.pi * 900.0 * frame / sample_rate))
+            samples.extend((value, value))
+        write_pcm16_channels(source, sample_rate, 2, samples)
+        result = subprocess.run(
+            [str(executable), "render", str(source), str(output),
+             "--enhancer-mode", "adt-spread", "--enhancer-mix", "1",
+             "--enhancer-adt-offset-ms", "4", "--enhancer-adt-wobble", "off",
+             "--enhancer-adt-crossover", "off", "--enhancer-adt-diffuse", "off"],
+            capture_output=True, text=True, check=True,
+        )
+        if "processors=1" not in result.stdout:
+            raise AssertionError(
+                f"ADT Spread CLI did not enable exactly one processor: {result.stdout}")
+        data = output.read_bytes()
+        if len(data) != 44 + frame_count * 2 * 4:
+            raise AssertionError(f"Unexpected ADT Spread WAV size: {len(data)}")
+        values = struct.unpack("<" + "f" * (frame_count * 2), data[44:])
+        if not all(math.isfinite(value) for value in values):
+            raise AssertionError("ADT Spread CLI emitted non-finite stereo output")
+        probe_frame = 100
+        if abs(values[probe_frame * 2]) < 0.1 or abs(values[probe_frame * 2 + 1]) > 1.0e-6:
+            raise AssertionError(
+                "ADT Spread CLI did not keep the immediate side while delaying the other side")
+
+
 def check_delay_trails_on_bypass(executable: Path) -> None:
     sample_rate = 48000
     bypass_frame = 256
@@ -4772,6 +4831,7 @@ def main() -> None:
     check_note_generator(args.executable.resolve())
     check_fractal_three_voice_synth(args.executable.resolve())
     check_enhancer(args.executable.resolve())
+    check_adt_spread(args.executable.resolve())
     check_pitch_feedback_delay(args.executable.resolve())
     check_feedback_generator(args.executable.resolve())
     check_feedbacker(args.executable.resolve())
@@ -4800,7 +4860,7 @@ def main() -> None:
     check_channel_conversion(args.executable.resolve())
     check_delay_trails_on_bypass(args.executable.resolve())
     check_standard_delay_sixteen_second_range(args.executable.resolve())
-    print("Offline render CLI tests passed: PCM16 gain/compressors/gate/clean boost/transparent, mid-focused/high-gain/round fuzz/envelope wah, optical/FET and multiband compressors, three- and five-band parametric, guitar/bass graphic and shelf/tilt EQs, Room/Hall/Plate/Spring/Shimmer/Celestial Reverb, Auto Swell, Rotary Speaker, Ring Modulator, Tape Echo, Octave Fuzz and Octave Divider, Double Take, Rhythmic Slicer, Step Filter, static Notch and Formant Filters, reverse/ducking/modulated/pitch-feedback/Rhythm Tap delay, Standard Delay at 16 seconds, Feedback Generator, free/tempo-synced/ping-pong/independent dual/multi-tap/tape-head delay, chorus/Dimension Chorus/flanger/manual through-zero flanger/phaser/Tremolo LFO Clip/Duty Cycle/vibrato/pitch shifting, Diatonic Harmonizer, Fractal Diatonic Harmonizer defaults, Fractal Chromatic Pitch Dual/Quad/Quad Chromatic Delay modes, Pitch Arpeggiator, Mono Guitar Synth, free-running Note Generator, Grain Delay, mono/stereo conversion, padded PCM24 input, and malformed alignment rejection.")
+    print("Offline render CLI tests passed: PCM16 gain/compressors/gate/clean boost/transparent, mid-focused/high-gain/round fuzz/envelope wah, optical/FET and multiband compressors, three- and five-band parametric, guitar/bass graphic and shelf/tilt EQs/Tone Tilt, Stereoizer/ADT Spread, Room/Hall/Plate/Spring/Shimmer/Celestial Reverb, Auto Swell, Rotary Speaker, Ring Modulator, Tape Echo, Octave Fuzz and Octave Divider, Double Take, Rhythmic Slicer, Step Filter, static Notch and Formant Filters, reverse/ducking/modulated/pitch-feedback/Rhythm Tap delay, Standard Delay at 16 seconds, Feedback Generator, free/tempo-synced/ping-pong/independent dual/multi-tap/tape-head delay, chorus/Dimension Chorus/flanger/manual through-zero flanger/phaser/Tremolo LFO Clip/Duty Cycle/vibrato/pitch shifting, Diatonic Harmonizer, Fractal Diatonic Harmonizer defaults, Fractal Chromatic Pitch Dual/Quad/Quad Chromatic Delay modes, Pitch Arpeggiator, Mono Guitar Synth, free-running Note Generator, Grain Delay, mono/stereo conversion, padded PCM24 input, and malformed alignment rejection.")
 
 
 if __name__ == "__main__":

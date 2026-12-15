@@ -1,5 +1,81 @@
 # Latency, quality, and DSP-load protocol
 
+## ToneGrid-inspired Tone Tilt and ADT Spread (2026-12-16)
+
+These are independently authored effects inspired by the audited ToneGrid
+control roles; no ToneGrid source or assets were copied and no sound/DSP parity
+is claimed. Tone Tilt is in the existing Equalizer row with a fixed prewarped
+1 kHz pivot, neutral 0 dB default, ±6 dB range, and a 20 ms gain ramp. Its
+processing adds no fixed latency or dynamic sample storage. The bypass path
+advances its first-order filter state while leaving the dry samples unchanged,
+so enabling it does not expose a cold filter. Its native state reports 128 B.
+
+ADT Spread is a mode of the existing Stereo & image Enhancer row, leaving the
+picker at 162 rows. Defaults are 15 ms signed offset, 25% wobble, 130 Hz
+crossover, wobble/crossover/diffusion enabled, and 100% wet. The effect keeps
+the original stereo side signal at zero offset, keeps low frequencies centered
+with a fourth-order Linkwitz-Riley split, and applies a project-authored
+fractional high-band offset of up to ±24 ms with bounded ±1.2 ms, 0.3 Hz wobble
+and optional six-stage all-pass diffusion. Parameter sections ramp over 25 ms;
+gain/crossover and offset changes are smoothed. The direct path has zero fixed
+algorithmic latency; the default 15 ms delay is the intended side-generation
+offset. The enhancer reports 5,336 B of object plus owned delay storage in this
+48 kHz stereo build. While bypassed, it advances the crossover, wobble, delay,
+and diffuser state but leaves dry input bit-identical. This costs measurable
+CPU while off, but avoids replaying pre-bypass audio when re-enabled.
+
+On a Release build of an AMD Ryzen 9 5950X, the native benchmark processed
+48 kHz stereo in 128-frame blocks (2.667 ms deadline), with 2,000 warm-up and
+5,000 measured blocks. It reports elapsed processor time as a percentage of
+one callback budget:
+
+| Processor | p50 | p95 | p99 | p99.9 | Maximum | State bytes |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Tone Tilt, fixed 1 kHz | 0.0390% | 0.0390% | 0.0709% | 0.2775% | 0.7605% | 128 |
+| Existing complementary Shelf/Tilt EQ reference | 0.0443% | 0.0450% | 0.0776% | 0.2081% | 0.2839% | 128 |
+| Existing Enhancer Stereoizer reference | 0.0510% | 0.0698% | 0.0713% | 0.2202% | 0.3045% | 5,336 |
+| ADT Spread, active | 0.3195% | 0.3203% | 0.3851% | 0.5621% | 0.6416% | 5,336 |
+| ADT Spread, bypass state warming | 0.3702% | 0.4215% | 0.5152% | 0.6057% | 4.3007% | 5,336 |
+
+In this matched run, active ADT used 0.2505 percentage points more callback
+budget than Stereoizer at p95 (6.68 µs of 2.667 ms); bypass state warming used
+0.4215% (11.24 µs). Tone Tilt and the complementary EQ reference are from the
+separate 5,000-block run shown above. These are single-run desktop
+microbenchmarks, not device guarantees; the 4.3007% bypass maximum is a timing
+outlier, so p95 is the more useful comparison. Native processing tests and
+portable WASAPI tests report zero processing/callback allocations. Native
+tests cover fixed pivot and neutrality, stereo preservation, mono-safe lows,
+signed/fractional delay, continuous wobble, parameter ramps, reset, long
+bypass state warming, bit-identical dry samples, and zero allocations.
+
+HeadlessChrome 151 browser/WASM Play and scene tests used the local 48 kHz
+stereo Guitar-TECHS DI. Tone Tilt's +6 dB test recorded 0.02244 RMS output
+difference; its 256-frame effect and saved-scene transitions stayed below the
+measured sample-step threshold (0.00596 maximum versus 0.02245 allowed), had no
+silent transition block, and did not restart the worklet. ADT Spread recorded
+0.04999 RMS stereo difference. On a 40 Hz dual-mono capture, its side-to-mid
+RMS ratio was 0.00805 (0.8%). The ADT effect and saved-scene transitions also
+passed the 256-frame continuity checks without silent blocks or worklet
+restart. Chain memory remained 102,693,972 B and WebAssembly memory remained
+120,848,384 B across scene changes. A separate browser regression fed 50 ms of
+440 Hz dual-mono audio while active, then 100 ms of silence while bypassed
+(longer than the 25.2 ms maximum delay), then re-enabled on silence; resumed
+peak was 0, with no stale-audio burst or AudioWorklet restart.
+
+`make -s test-shelf-tilt-eq`, `make -s test-enhancer`,
+`make -s test-windows-shelf-tilt-eq`, `make -s test-windows-adt-spread`,
+`make -s web-test-shelf-tilt-eq`, `make -s web-test-adt-spread`, and
+`make -s windows-cross-build` pass. The Windows cross-build compiled all 140
+targets, including the live host and both focused tests. These portable
+Windows-route tests run on Linux; physical Windows endpoint playback and human
+listening remain manual. No full-preset load/switch path is present yet; the
+browser evidence covers the currently implemented effect bypass and saved
+effect-mask scenes. WASAPI inspection confirms one endpoint decode to float at
+capture, float-only processing between effects, and one final format encode at
+render. Browser worklet input/output is Float32. Android/Linux live audio
+adapters are not implemented yet; they must keep the same single conversion
+boundary.
+
 ## Fender Tone Master Pro Diatonic Harmonizer range extension (2026-12-15)
 
 The official Tone Master Pro Model Guide v1.1.100 / Rev. A (printed p. 67 / PDF

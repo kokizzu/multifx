@@ -92,6 +92,117 @@ void test_complementary_tilt_response() {
             "tilt response did not cross near its pivot frequency");
 }
 
+void test_tone_tilt_response_neutral_and_fixed_pivot() {
+    constexpr float kSampleRate = 48000.0F;
+    constexpr std::size_t kFrames = 48000;
+    tabletfx::ShelfTiltEQ tilt(kSampleRate, 1, tabletfx::ShelfTiltMode::ToneTilt,
+                               250.0F, 6.0F);
+    require(tilt.frequency_hz() == tabletfx::ShelfTiltEQ::kToneTiltPivotHz,
+            "Tone Tilt did not retain its fixed 1 kHz pivot");
+    require(tilt.gain_db() == tabletfx::ShelfTiltEQ::kToneTiltMaximumGainDb,
+            "Tone Tilt did not retain the bounded initial amount");
+
+    auto low_tone = make_sine(kSampleRate, 100.0F, kFrames);
+    auto pivot_tone = make_sine(kSampleRate, 1000.0F, kFrames);
+    auto high_tone = make_sine(kSampleRate, 10000.0F, kFrames);
+    const auto pivot_original = pivot_tone;
+    tilt.process(low_tone, 1);
+    tilt.reset();
+    tilt.process(pivot_tone, 1);
+    tilt.reset();
+    tilt.process(high_tone, 1);
+
+    require(rms(low_tone, 1, 0) < 0.11F,
+            "positive Tone Tilt did not reduce the low-frequency side");
+    require(std::abs(rms(pivot_tone, 1, 0) - rms(pivot_original, 1, 0)) < 0.01F,
+            "Tone Tilt pivot did not remain at unity");
+    require(rms(high_tone, 1, 0) > 0.27F,
+            "positive Tone Tilt did not raise the high-frequency side");
+
+    tabletfx::ShelfTiltEQ neutral(kSampleRate, 2,
+                                  tabletfx::ShelfTiltMode::ToneTilt,
+                                  18000.0F, 0.0F);
+    std::array<float, 8> exact{0.1F, -0.2F, 0.3F, -0.4F,
+                               0.5F, -0.6F, 0.7F, -0.8F};
+    const auto original = exact;
+    neutral.process(exact, 2);
+    require(exact == original,
+            "neutral Tone Tilt changed input samples");
+
+    tabletfx::ShelfTiltEQ zero_latency(kSampleRate, 1,
+                                       tabletfx::ShelfTiltMode::ToneTilt,
+                                       1000.0F, 6.0F);
+    std::array<float, 4> impulse{1.0F, 0.0F, 0.0F, 0.0F};
+    zero_latency.process(impulse, 1);
+    require(impulse[0] != 0.0F,
+            "Tone Tilt introduced a fixed sample of latency");
+}
+
+void test_tone_tilt_gain_limits_and_smoothed_update() {
+    constexpr float kSampleRate = 48000.0F;
+    tabletfx::ShelfTiltEQ tilt(kSampleRate, 1, tabletfx::ShelfTiltMode::ToneTilt,
+                               1200.0F, 0.0F);
+    tilt.set_gain_db(100.0F);
+    require(tilt.gain_db() == tabletfx::ShelfTiltEQ::kToneTiltMaximumGainDb,
+            "Tone Tilt gain did not respect its upper bound");
+    tilt.set_gain_db(-100.0F);
+    require(tilt.gain_db() == tabletfx::ShelfTiltEQ::kToneTiltMinimumGainDb,
+            "Tone Tilt gain did not respect its lower bound");
+    tilt.set_gain_db(std::numeric_limits<float>::infinity());
+    require(tilt.gain_db() == 0.0F,
+            "non-finite Tone Tilt gain did not use its neutral default");
+
+    tabletfx::ShelfTiltEQ reference(kSampleRate, 1,
+                                    tabletfx::ShelfTiltMode::ToneTilt,
+                                    1000.0F, 0.0F);
+    auto prefix = make_sine(kSampleRate, 4000.0F, 24000);
+    auto reference_prefix = prefix;
+    tilt.process(prefix, 1);
+    reference.process(reference_prefix, 1);
+
+    tilt.set_gain_db(6.0F);
+    auto signal = make_sine(kSampleRate, 4000.0F, 4096);
+    auto reference_signal = signal;
+    tilt.process(signal, 1);
+    reference.process(reference_signal, 1);
+    require(std::isfinite(signal.front()) && std::isfinite(signal.back()),
+            "smoothed Tone Tilt produced a non-finite sample");
+    float initial_error = 0.0F;
+    for (std::size_t frame = 0; frame < 64; ++frame) {
+        initial_error = std::max(
+            initial_error,
+            std::abs(signal[frame] - reference_signal[frame]));
+    }
+    require(initial_error < 0.04F,
+            "Tone Tilt gain update was not smoothly ramped");
+    require(rms(signal, 1, 0) > 0.245F,
+            "Tone Tilt ramp did not reach its new target");
+}
+
+void test_tone_tilt_bypass_keeps_state_warm_without_changing_audio() {
+    constexpr float kSampleRate = 48000.0F;
+    tabletfx::ShelfTiltEQ bypassed(kSampleRate, 1,
+                                   tabletfx::ShelfTiltMode::ToneTilt,
+                                   1000.0F, 6.0F);
+    tabletfx::ShelfTiltEQ reference(kSampleRate, 1,
+                                    tabletfx::ShelfTiltMode::ToneTilt,
+                                    1000.0F, 6.0F);
+    auto bypass_input = make_sine(kSampleRate, 440.0F, 4096);
+    auto reference_input = bypass_input;
+    const auto dry = bypass_input;
+    bypassed.process_bypassed(bypass_input, 1);
+    reference.process(reference_input, 1);
+    require(bypass_input == dry,
+            "Tone Tilt changed samples while warming its bypassed state");
+
+    auto after_bypass = make_sine(kSampleRate, 730.0F, 1024);
+    auto after_reference = after_bypass;
+    bypassed.process(after_bypass, 1);
+    reference.process(after_reference, 1);
+    require(after_bypass == after_reference,
+            "Tone Tilt activation did not resume from its bypass-warmed state");
+}
+
 void test_bounds_modes_and_parameter_changes() {
     tabletfx::ShelfTiltEQ eq(48000.0F, 1, tabletfx::ShelfTiltMode::LowShelf,
                              200.0F, 0.0F);
@@ -203,10 +314,14 @@ void test_irregular_blocks_and_reset() {
 void test_process_allocates_nothing() {
     tabletfx::ShelfTiltEQ eq(48000.0F, 2, tabletfx::ShelfTiltMode::Tilt,
                              300.0F, 4.0F);
+    tabletfx::ShelfTiltEQ tone_tilt(48000.0F, 2,
+                                    tabletfx::ShelfTiltMode::ToneTilt,
+                                    1000.0F, 4.0F);
     std::vector<float> samples(512, 0.125F);
     const std::size_t before = allocation_count.load(std::memory_order_relaxed);
     for (int iteration = 0; iteration < 100; ++iteration) {
         eq.process(samples, 2);
+        tone_tilt.process(samples, 2);
     }
     const std::size_t after = allocation_count.load(std::memory_order_relaxed);
     require(after == before, "shelf/tilt EQ allocated during process()");
@@ -239,6 +354,9 @@ int main() {
     try {
         test_low_and_high_shelf_response();
         test_complementary_tilt_response();
+        test_tone_tilt_response_neutral_and_fixed_pivot();
+        test_tone_tilt_gain_limits_and_smoothed_update();
+        test_tone_tilt_bypass_keeps_state_warm_without_changing_audio();
         test_bounds_modes_and_parameter_changes();
         test_stereo_isolation_and_nonfinite_recovery();
         test_irregular_blocks_and_reset();

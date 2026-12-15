@@ -188,6 +188,35 @@ test-guitar-graphic-eq:
 web-test-guitar-graphic-eq: test-guitar-graphic-eq web-build
 	$(PYTHON) scripts/web.py test-guitar-graphic-eq
 
+.PHONY: test-shelf-tilt-eq test-windows-shelf-tilt-eq web-test-shelf-tilt-eq bench-shelf-tilt-eq
+.PHONY: test-windows-adt-spread web-test-adt-spread
+test-shelf-tilt-eq:
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_shelf_tilt_eq_tests --test-filter '^tabletfx_shelf_tilt_eq_tests$$' --verbose
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_offline --test-filter '^tabletfx_offline_cli_test$$' --verbose
+
+test-windows-shelf-tilt-eq:
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_wasapi_shelf_tilt_eq_tests --test-filter '^tabletfx_wasapi_shelf_tilt_eq_tests$$' --verbose
+
+web-test-shelf-tilt-eq: test-shelf-tilt-eq web-build
+	$(PYTHON) scripts/web.py test-tone-tilt
+
+bench-shelf-tilt-eq:
+	$(PYTHON) scripts/run_cmake.py bench-shelf-tilt-eq
+
+.PHONY: test-enhancer bench-adt-spread
+test-enhancer:
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_enhancer_tests --test-filter '^tabletfx_enhancer_tests$$' --verbose
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_offline --test-filter '^tabletfx_offline_cli_test$$' --verbose
+
+test-windows-adt-spread:
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_wasapi_adt_spread_tests --test-filter '^tabletfx_wasapi_adt_spread_tests$$' --verbose
+
+web-test-adt-spread: test-enhancer web-build
+	$(PYTHON) scripts/web.py test-enhancer-adt
+
+bench-adt-spread:
+	$(PYTHON) scripts/run_cmake.py bench-adt-spread
+
 .PHONY: test-five-band-eq web-test-five-band-eq
 test-five-band-eq:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_five_band_eq_tests --test-filter '^tabletfx_five_band_eq_tests$$' --verbose

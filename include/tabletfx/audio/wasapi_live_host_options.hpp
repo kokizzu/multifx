@@ -23,6 +23,8 @@ struct WasapiLiveHostOptions {
     effects::FractalThreeVoiceSynthConfig fractal_three_voice_synth{};
     bool fractal_three_voice_synth_bypassed = false;
     WasapiGuitarGraphicEQConfig guitar_graphic_eq{};
+    WasapiShelfTiltEQConfig shelf_tilt_eq{};
+    WasapiADTSpreadConfig adt_spread{};
     GreerLightspeedParameters greer_lightspeed{};
     GateExpanderParameters gate_expander{};
     bool gate_expander_external_sidechain = false;

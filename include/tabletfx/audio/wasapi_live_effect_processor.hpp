@@ -63,6 +63,8 @@
 #include "tabletfx/effects/looper.hpp"
 #include "tabletfx/effects/glooper.hpp"
 #include "tabletfx/effects.hpp"
+#include "tabletfx/effects/shelf_tilt_eq.hpp"
+#include "tabletfx/effects/enhancer.hpp"
 #include "tabletfx/audio/realtime_effect_chain.hpp"
 
 namespace tabletfx::audio {
@@ -124,6 +126,8 @@ enum class WasapiLiveEffectId : std::uint8_t {
     fractal_three_voice_synth,
     treble_booster,
     shuffling_looper,
+    shelf_tilt_eq,
+    adt_spread,
 };
 
 struct WasapiGuitarGraphicEQConfig {
@@ -134,6 +138,29 @@ struct WasapiGuitarGraphicEQConfig {
         GuitarGraphicEQOuterBandMode::Peaking;
     float master_q = 1.0F;
     std::array<float, GuitarGraphicEQ::kMaximumBands> band_gains_db{};
+};
+
+struct WasapiShelfTiltEQConfig {
+    ShelfTiltMode mode = ShelfTiltMode::ToneTilt;
+    float frequency_hz = ShelfTiltEQ::kToneTiltPivotHz;
+    float gain_db = 0.0F;
+};
+
+struct WasapiADTSpreadConfig {
+    // Keep these bounds synchronized with Enhancer's ADT parameter limits.
+    static constexpr float kMinimumOffsetMs = -24.0F;
+    static constexpr float kMaximumOffsetMs = 24.0F;
+    static constexpr float kMaximumWobblePercent = 100.0F;
+    static constexpr float kMinimumCrossoverHz = 32.5F;
+    static constexpr float kMaximumCrossoverHz = 520.0F;
+
+    float offset_ms = 15.0F;
+    float wobble_percent = 25.0F;
+    float crossover_hz = 130.0F;
+    float mix = 1.0F;
+    bool wobble_enabled = true;
+    bool crossover_enabled = true;
+    bool diffuse_enabled = true;
 };
 
 struct WasapiFiveBandParametricEQConfig {
@@ -285,6 +312,12 @@ public:
     // Configure project Treble Booster parameters before WASAPI startup.
     [[nodiscard]] bool configure_treble_booster(
         const TrebleBoosterParameters& parameters) noexcept;
+    // Configure the project Shelf/Tilt EQ before WASAPI startup.
+    [[nodiscard]] bool configure_shelf_tilt_eq(
+        const WasapiShelfTiltEQConfig& config) noexcept;
+    // Configure the core ADT Spread effect before WASAPI startup.
+    [[nodiscard]] bool configure_adt_spread(
+        const WasapiADTSpreadConfig& config) noexcept;
     // Configure the selected Poly Pitch Shifter before runtime startup.
     [[nodiscard]] bool configure_poly_pitch_shifter(
         const WasapiPolyPitchShifterConfig& config) noexcept;
@@ -499,6 +532,8 @@ public:
         bool pressed) noexcept;
     [[nodiscard]] bool request_prime_drum_machine_outro() noexcept;
     [[nodiscard]] std::size_t global_output_eq_memory_bytes() const noexcept;
+    [[nodiscard]] std::size_t shelf_tilt_eq_memory_bytes() const noexcept;
+    [[nodiscard]] std::size_t adt_spread_memory_bytes() const noexcept;
     [[nodiscard]] std::size_t prime_rig_width_memory_bytes() const noexcept {
         return prime_rig_width_.memory_bytes();
     }
@@ -587,6 +622,10 @@ private:
         fractal_three_voice_synth_;
     std::unique_ptr<GuitarGraphicEQ> guitar_graphic_eq_;
     WasapiGuitarGraphicEQConfig guitar_graphic_eq_config_{};
+    WasapiShelfTiltEQConfig shelf_tilt_eq_config_{};
+    std::unique_ptr<ShelfTiltEQ> shelf_tilt_eq_;
+    WasapiADTSpreadConfig adt_spread_config_{};
+    std::unique_ptr<Enhancer> adt_spread_;
     std::unique_ptr<GreerLightspeed> greer_lightspeed_;
     GreerLightspeedParameters greer_lightspeed_config_{};
     GateExpanderParameters gate_expander_config_{};

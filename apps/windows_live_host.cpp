@@ -36,7 +36,7 @@ void print_usage(const char* executable) {
               << " [--effect clean-boost|grunt-boost-project-authored|treble-booster|peak-limiter|pedal-compressor|compressor|"
                  "optical-compressor|fet-compressor|multiband-compressor|audio-driven-synth|"
                  "prime-drum-machine|prime-drum-machine-count-in|"
-                 "mono-guitar-synth|fractal-three-voice-synth|guitar-graphic-eq|greer-lightspeed|gate-expander|"
+                 "mono-guitar-synth|fractal-three-voice-synth|guitar-graphic-eq|shelf-tilt-eq|adt-spread|greer-lightspeed|gate-expander|"
                  "adaptive-noise-reducer|fractal-chromatic-pitch|poly-pitch-shifter|"
                  "five-band-parametric-eq|flanger|manual-thru-zero-flanger|plate-reverb|"
                  "four-band-resonator|formant-filter|fractal-diatonic-harmonizer|diatonic-harmonizer|"
@@ -322,6 +322,12 @@ void print_usage(const char* executable) {
                  " [--guitar-eq-q-mode constant|variable]"
                  " [--guitar-eq-master-q 0.25..4]"
                  " [--guitar-eq-band 1..N gain-db]..."
+                 " [--shelf-tilt-mode tone-tilt|low-shelf|high-shelf|tilt]"
+                 " [--shelf-tilt-frequency-hz 20..20000] [--shelf-tilt-gain-db dB]"
+                 " [--adt-spread-offset-ms -24..24] [--adt-spread-wobble-percent 0..100]"
+                 " [--adt-spread-crossover-hz 32.5..520] [--adt-spread-mix-percent 0..100]"
+                 " [--adt-spread-wobble on|off] [--adt-spread-crossover on|off]"
+                 " [--adt-spread-diffuse on|off]"
                  " [--five-band-eq-band-enabled 1..5 on|off]..."
                  " [--prime-drum-accent-select kick|snare|hi-hat|tom|crash]"
                  " [--prime-drum-one-shot on|off]"
@@ -488,6 +494,14 @@ void print_usage(const char* executable) {
               << "guitar-graphic-eq provides 5, 7, or 10 fixed-center bands. "
                  "Band gains are -12..12 dB; Master Q is 0.25..4. "
                  "Variable-Q narrows low-gain cuts/boosts and widens stronger ones.\n"
+              << "shelf-tilt-eq defaults to neutral Tone Tilt at 1 kHz / 0 dB; "
+                 "Tone Tilt gain is limited to +/-6 dB and changes ramp over 20 ms. "
+                 "Other project EQ modes use +/-12 dB and a sample-rate-capped "
+                 "frequency.\n"
+              << "adt-spread uses the project Enhancer ADT mode with a 15 ms offset, "
+                 "25% wobble, 130 Hz crossover, enabled crossover/diffusion, and "
+                 "100% wet mix by default. It requires stereo output; all DSP state "
+                 "is prepared before callbacks.\n"
               << "five-band-parametric-eq starts with five neutral, enabled bands. "
                  "Use --five-band-eq-band-enabled N on|off to choose startup state; "
                  "runtime controller changes use a 5 ms project crossfade.\n"
@@ -581,6 +595,16 @@ int main(int argc, char** argv) {
                                         options.hall_reverb,
                                         options.prime_bbd_delay,
                                         options.spring_reverb);
+    if (options.selected_effect == WasapiLiveEffectId::shelf_tilt_eq &&
+        !processor.configure_shelf_tilt_eq(options.shelf_tilt_eq)) {
+        std::cerr << "Could not configure Shelf/Tilt EQ before WASAPI startup.\n";
+        return 1;
+    }
+    if (options.selected_effect == WasapiLiveEffectId::adt_spread &&
+        !processor.configure_adt_spread(options.adt_spread)) {
+        std::cerr << "Could not configure ADT Spread before WASAPI startup.\n";
+        return 1;
+    }
     if (options.selected_effect == WasapiLiveEffectId::treble_booster &&
         !processor.configure_treble_booster(options.treble_booster)) {
         std::cerr << "Could not configure Treble Booster before WASAPI startup.\n";
@@ -918,6 +942,9 @@ int main(int argc, char** argv) {
         } else if (options.selected_effect ==
                    WasapiLiveEffectId::fractal_three_voice_synth) {
             std::cerr << "; fractal-three-voice-synth supports at most 96 kHz";
+        } else if (options.selected_effect ==
+                   WasapiLiveEffectId::adt_spread) {
+            std::cerr << "; adt-spread requires a stereo output endpoint";
         }
         std::cerr << ".\n";
         return 1;
@@ -994,6 +1021,36 @@ int main(int argc, char** argv) {
                           ? "variable"
                           : "constant")
                   << ", master-q=" << options.guitar_graphic_eq.master_q;
+    }
+    if (options.selected_effect ==
+        tabletfx::audio::WasapiLiveEffectId::shelf_tilt_eq) {
+        const auto& eq = options.shelf_tilt_eq;
+        const char* mode = eq.mode == tabletfx::ShelfTiltMode::ToneTilt
+            ? "tone-tilt"
+            : eq.mode == tabletfx::ShelfTiltMode::LowShelf
+                ? "low-shelf"
+                : eq.mode == tabletfx::ShelfTiltMode::HighShelf
+                    ? "high-shelf" : "tilt";
+        std::cout << ", mode=" << mode
+                  << ", pivot_hz=" << eq.frequency_hz
+                  << ", gain_db=" << eq.gain_db
+                  << ", effect_state_bytes="
+                  << processor.shelf_tilt_eq_memory_bytes()
+                  << " (project-authored DSP)";
+    }
+    if (options.selected_effect ==
+        tabletfx::audio::WasapiLiveEffectId::adt_spread) {
+        const auto& adt = options.adt_spread;
+        std::cout << ", offset_ms=" << adt.offset_ms
+                  << ", wobble=" << adt.wobble_percent << "%/"
+                  << (adt.wobble_enabled ? "on" : "off")
+                  << ", crossover_hz=" << adt.crossover_hz << "/"
+                  << (adt.crossover_enabled ? "on" : "off")
+                  << ", diffuse=" << (adt.diffuse_enabled ? "on" : "off")
+                  << ", mix=" << adt.mix * 100.0F << "%"
+                  << ", effect_state_bytes="
+                  << processor.adt_spread_memory_bytes()
+                  << " (project-authored DSP)";
     }
     if (options.selected_effect ==
         tabletfx::audio::WasapiLiveEffectId::greer_lightspeed) {

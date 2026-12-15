@@ -737,7 +737,7 @@ const DEFAULT_PARAMETERS = {
     3, 2, 440, -12, 0, 0.5, 0.35, 12000, 0.707, 20, 0.2,
     0, 0, 0.5, 0, 0, 0, 0, // Guitar tracking, 0 dB, 50% Mix, Global Mix off, centered, THRU.
   ],
-  enhancer: [0, 1, 0.25, 120, 12000, 7, 0, 0, 1, 0, 1],
+  enhancer: [0, 1, 0.25, 120, 12000, 7, 0, 0, 1, 0, 1, 15, 25, 130, 1, 1, 1],
   resonantDelay: [350, 0.35, 800, 2, 0.25],
   autoSwellDelay: [350, 0.25, 0.25, 0, 4, 120, 300, 0.15, 0.7, -36, 1, 0, 0],
   shufflingLooper: [8, 8, 0.5, 0, 0, 0, 0, 0, 0.7, 0, 0, -12, 12, 0, 120],
@@ -1511,6 +1511,12 @@ const enhancerControls = [
   document.querySelector("#enhancer-pan-right"),
   document.querySelector("#enhancer-balance"),
   document.querySelector("#enhancer-mix"),
+  document.querySelector("#enhancer-adt-offset-ms"),
+  document.querySelector("#enhancer-adt-wobble-percent"),
+  document.querySelector("#enhancer-adt-crossover-hz"),
+  document.querySelector("#enhancer-adt-wobble-enabled"),
+  document.querySelector("#enhancer-adt-crossover-enabled"),
+  document.querySelector("#enhancer-adt-diffuse-enabled"),
 ];
 const resonantDelayControls = [
   document.querySelector("#resonant-delay-time-ms"),
@@ -15462,14 +15468,37 @@ for (const control of [
 updateFractalThreeVoiceSynth();
 
 function updateEnhancer() {
-  const values = enhancerControls.map((control) => Number(control.value));
+  const defaults = [0, 1, 0.25, 120, 12000, 7, 0, 0, 1, 0, 1, 15, 25, 130, 1, 1, 1];
+  const values = enhancerControls.map((control, index) => {
+    const requested = Number(control.value);
+    const optionValues = control.tagName === "SELECT"
+      ? [...control.options].map((option) => Number(option.value))
+      : null;
+    const minimum = index === 0 ? 0 : optionValues
+      ? Math.min(...optionValues) : Number(control.min);
+    const maximum = index === 0 ? 3 : optionValues
+      ? Math.max(...optionValues) : Number(control.max);
+    const bounded = Number.isFinite(requested)
+      ? Math.min(maximum, Math.max(minimum, requested))
+      : defaults[index];
+    const integral = [0, 6, 14, 15, 16].includes(index)
+      ? Math.round(bounded)
+      : bounded;
+    if (control.value !== String(integral)) control.value = String(integral);
+    return integral;
+  });
   DEFAULT_PARAMETERS.enhancer = values;
-  const modeNames = ["Modern", "Classic", "Stereoizer"];
+  const modeNames = ["Modern", "Classic", "Stereoizer", "ADT Spread"];
   const phaseNames = ["None", "Left", "Right", "Both"];
   for (const [index, names] of [[0, modeNames], [6, phaseNames]]) {
     enhancerControls[index].parentElement.querySelector("output").value =
       names[values[index]] || names[0];
   }
+  const adtMode = values[0] === 3;
+  for (let index = 1; index <= 9; index += 1) {
+    enhancerControls[index].parentElement.hidden = adtMode;
+  }
+  document.querySelector("#enhancer-adt-controls").hidden = !adtMode;
   const labels = [
     "", `${values[1].toFixed(2)}× width`, `${Math.round(values[2] * 100)}% depth`,
     `${Math.round(values[3])} Hz`, `${Math.round(values[4])} Hz`,
@@ -15481,6 +15510,16 @@ function updateEnhancer() {
     if (!labels[control]) continue;
     enhancerControls[control].parentElement.querySelector("output").value =
       labels[control];
+  }
+  enhancerControls[11].parentElement.querySelector("output").value =
+    `${values[11].toFixed(1)} ms`;
+  enhancerControls[12].parentElement.querySelector("output").value =
+    `${Math.round(values[12])}%`;
+  enhancerControls[13].parentElement.querySelector("output").value =
+    `${values[13].toFixed(1).replace(/\.0$/, "")} Hz`;
+  for (const index of [14, 15, 16]) {
+    enhancerControls[index].parentElement.querySelector("output").value =
+      values[index] === 1 ? "On" : "Off";
   }
   if (workletNode) {
     const targetChannels = processorChannelCount(
@@ -16352,11 +16391,24 @@ function updateBassGraphicEQ() {
 }
 
 function updateShelfTiltEQ() {
-  const frequency = Number(shelfTiltFrequency.value);
-  const gain = Number(shelfTiltGain.value);
-  const values = [Number(shelfTiltMode.value), frequency, gain];
-  shelfTiltFrequencyValue.value = `${frequency.toFixed(0)} Hz`;
+  const mode = Number(shelfTiltMode.value);
+  const toneTilt = mode === 3;
+  const frequency = toneTilt ? 1000 : Number(shelfTiltFrequency.value);
+  const gainMinimum = toneTilt ? -6 : -12;
+  const gainMaximum = toneTilt ? 6 : 12;
+  shelfTiltFrequency.disabled = toneTilt;
+  shelfTiltGain.min = String(gainMinimum);
+  shelfTiltGain.max = String(gainMaximum);
+  const requestedGain = Number(shelfTiltGain.value);
+  const gain = Number.isFinite(requestedGain)
+    ? Math.min(gainMaximum, Math.max(gainMinimum, requestedGain))
+    : 0;
+  shelfTiltGain.value = String(gain);
+  shelfTiltFrequencyValue.value = toneTilt
+    ? "1000 Hz · fixed"
+    : `${frequency.toFixed(0)} Hz`;
   shelfTiltGainValue.value = `${gain.toFixed(1)} dB`;
+  const values = [mode, frequency, gain];
   DEFAULT_PARAMETERS.shelfTiltEQ = values;
   if (workletNode) workletNode.port.postMessage({ type: "shelf-tilt-eq", value: values });
 }
@@ -30364,6 +30416,482 @@ async function runGuitarGraphicEQBrowserSmokeTest(reference, captureView, captur
   }
 }
 
+async function runToneTiltBrowserSmokeTest(reference, captureView, captureBuffer) {
+  const previousControls = {
+    mode: shelfTiltMode.value,
+    frequency: shelfTiltFrequency.value,
+    gain: shelfTiltGain.value,
+    category: effectCategoryFilter.value,
+    enabled: enabledEffects(),
+  };
+  const effectIndex = 27;
+  try {
+    await processorReady;
+    if (!workletNode || !decodedAudio || !audioContext ||
+        decodedAudio.numberOfChannels !== reference.channels) {
+      throw new Error("Tone Tilt switching test requires the local guitar DI fixture.");
+    }
+
+    const row = document.querySelector(`[data-effect="${effectIndex}"]`)
+      ?.closest(".effect-row");
+    const checkbox = row?.querySelector("[data-effect]");
+    const pickerRows = document.querySelectorAll(".effect-row");
+    const modeValues = [...shelfTiltMode.options].map((option) => option.value);
+    if (!row || row.dataset.category !== "eq" ||
+        row.querySelector(".effect-category-tag")?.textContent.trim() !== "Equalizer" ||
+        !checkbox || pickerRows.length !== 162 || EFFECT_NAMES.length !== 162 ||
+        effectMemory.length !== EFFECT_NAMES.length || !(effectMemory[effectIndex] > 0) ||
+        modeValues.join(",") !== "0,1,2,3" ||
+        shelfTiltMode.options[0].value !== "0" ||
+        shelfTiltFrequency.defaultValue !== "1000" ||
+        shelfTiltGain.defaultValue !== "0") {
+      throw new Error("Tone Tilt must remain in the existing Equalizer row with safe defaults and no added picker item.");
+    }
+
+    await audioContext.resume();
+    stopSource(false);
+    effectCategoryFilter.value = "eq";
+    updateEffectBrowser();
+    shelfTiltMode.value = "3";
+    shelfTiltGain.value = "12";
+    shelfTiltGain.dispatchEvent(new Event("input", { bubbles: true }));
+    if (!shelfTiltFrequency.disabled ||
+        shelfTiltFrequencyValue.value !== "1000 Hz · fixed" ||
+        shelfTiltGain.min !== "-6" || shelfTiltGain.max !== "6" ||
+        shelfTiltGain.value !== "6" ||
+        JSON.stringify(DEFAULT_PARAMETERS.shelfTiltEQ) !== JSON.stringify([3, 1000, 6])) {
+      throw new Error("Tone Tilt must lock its 1 kHz pivot and clamp its gain to +6 dB.");
+    }
+    shelfTiltGain.value = "-12";
+    shelfTiltGain.dispatchEvent(new Event("input", { bubbles: true }));
+    if (shelfTiltGain.value !== "-6" ||
+        JSON.stringify(DEFAULT_PARAMETERS.shelfTiltEQ) !== JSON.stringify([3, 1000, -6])) {
+      throw new Error("Tone Tilt must clamp its gain to -6 dB.");
+    }
+    shelfTiltGain.value = "6";
+    shelfTiltGain.dispatchEvent(new Event("input", { bubbles: true }));
+
+    const switching = await runEffectSwitchContinuityBrowserSmokeTest(
+      reference, captureView, captureBuffer,
+      { effectIndex, effectName: "Tone Tilt" },
+    );
+    return {
+      category: "Equalizer",
+      effectIndex,
+      mode: "Tone Tilt",
+      pivotHz: 1000,
+      gainRangeDb: [-6, 6],
+      neutralDefaultDb: Number(shelfTiltGain.defaultValue),
+      gainEditRampMs: 20,
+      pickerRows: pickerRows.length,
+      playOutputCaptured: true,
+      fixedLatencyFrames: 0,
+      switchContinuity: switching,
+    };
+  } finally {
+    stopSource(false);
+    if (workletNode) {
+      workletNode.port.postMessage({ type: "active", value: false });
+      shelfTiltMode.value = previousControls.mode;
+      shelfTiltFrequency.value = previousControls.frequency;
+      shelfTiltGain.value = previousControls.gain;
+      updateShelfTiltEQ();
+      const checkboxes = [...document.querySelectorAll("[data-effect]")];
+      checkboxes.forEach((box, index) => {
+        box.checked = Boolean(previousControls.enabled[index]);
+        workletNode.port.postMessage({
+          type: "enable", index, value: Boolean(previousControls.enabled[index]),
+        });
+      });
+      effectCategoryFilter.value = previousControls.category;
+      updateEffectBrowser();
+      workletNode.port.postMessage({ type: "reset" });
+      workletNode.port.postMessage({ type: "capture-reset" });
+    }
+  }
+}
+
+async function runAdtSpreadMonoLowBandBrowserSmokeTest(captureView, captureBuffer) {
+  const context = await getAudioContext();
+  const frames = Math.min(
+    Math.floor(context.sampleRate * 0.5),
+    Math.floor(captureBuffer.byteLength / (2 * Float32Array.BYTES_PER_ELEMENT)),
+  );
+  if (!workletNode || frames < Math.floor(context.sampleRate * 0.2)) {
+    throw new Error("ADT low-band safety capture needs a prepared stereo worklet and at least 200 ms of capture space.");
+  }
+
+  const previousAudio = decodedAudio;
+  const previousOffset = playbackOffset;
+  const previousEnabled = enabledEffects();
+  const nodeAtStart = workletNode;
+  const monoLowAudio = context.createBuffer(2, frames, context.sampleRate);
+  const samples = new Float32Array(frames);
+  for (let frame = 0; frame < frames; frame += 1) {
+    samples[frame] = 0.25 * Math.sin(
+      2 * Math.PI * 40 * frame / context.sampleRate,
+    );
+  }
+  monoLowAudio.copyToChannel(samples, 0);
+  monoLowAudio.copyToChannel(samples, 1);
+
+  try {
+    decodedAudio = monoLowAudio;
+    playbackOffset = 0;
+    for (const checkbox of document.querySelectorAll("[data-effect]")) {
+      const index = Number(checkbox.dataset.effect);
+      const enabled = index === 0 || index === 61;
+      checkbox.checked = enabled;
+      nodeAtStart.port.postMessage({ type: "enable", index, value: enabled });
+    }
+    const enabledState = await new Promise((resolve, reject) => {
+      const timeout = setTimeout(() => {
+        nodeAtStart.port.removeEventListener("message", onMessage);
+        reject(new Error("Timed out confirming the isolated ADT low-band chain."));
+      }, 3000);
+      const onMessage = (event) => {
+        if (event.data?.type !== "enabled-state") return;
+        clearTimeout(timeout);
+        nodeAtStart.port.removeEventListener("message", onMessage);
+        resolve(event.data.value);
+      };
+      nodeAtStart.port.addEventListener("message", onMessage);
+      nodeAtStart.port.postMessage({ type: "inspect-enabled" });
+    });
+    if (!enabledState?.[61] || enabledState.some((enabled, index) =>
+      enabled !== (index === 0 || index === 61))) {
+      throw new Error("ADT low-band safety capture did not isolate the Enhancer in the live chain.");
+    }
+
+    Atomics.store(captureView, 0, 0);
+    Atomics.store(captureView, 1, 0);
+    nodeAtStart.port.postMessage({ type: "capture-reset" });
+    playTask = startPlayback({ resetChain: true, alignSourceStartOnQuantum: true });
+    playTask.catch((error) => setAudioStatus(error.message || String(error), "error"));
+    await Promise.race([
+      playTask,
+      new Promise((_, reject) => setTimeout(
+        () => reject(new Error("Timed out starting ADT low-band safety playback.")),
+        5000,
+      )),
+    ]);
+    await waitForCapture(captureView, frames * 2);
+    stopSource(false);
+    if (workletNode !== nodeAtStart) {
+      throw new Error("ADT low-band playback rebuilt the AudioWorklet processor.");
+    }
+
+    const output = new Float32Array(captureBuffer, 0, frames * 2);
+    const firstFrame = Math.floor(context.sampleRate * 0.06);
+    let midSquared = 0;
+    let sideSquared = 0;
+    let peak = 0;
+    for (let frame = firstFrame; frame < frames; frame += 1) {
+      const left = output[frame * 2];
+      const right = output[frame * 2 + 1];
+      if (!Number.isFinite(left) || !Number.isFinite(right)) {
+        throw new Error("ADT emitted non-finite samples in the low-band safety capture.");
+      }
+      const mid = 0.5 * (left + right);
+      const side = 0.5 * (left - right);
+      midSquared += mid * mid;
+      sideSquared += side * side;
+      peak = Math.max(peak, Math.abs(left), Math.abs(right));
+    }
+    const count = Math.max(frames - firstFrame, 1);
+    const midRms = Math.sqrt(midSquared / count);
+    const sideRms = Math.sqrt(sideSquared / count);
+    const sideToMidRatio = sideRms / Math.max(midRms, 1e-12);
+    if (peak < 1e-4 || sideToMidRatio > 0.05) {
+      throw new Error(`ADT low-band safety failed for a 40 Hz dual-mono Play capture: mid RMS ${midRms}, side RMS ${sideRms}, ratio ${sideToMidRatio}.`);
+    }
+    return { inputHz: 40, inputChannels: 2, frames, midRms, sideRms, sideToMidRatio, peak };
+  } finally {
+    stopSource(false);
+    decodedAudio = previousAudio;
+    playbackOffset = previousOffset;
+    if (workletNode === nodeAtStart) {
+      for (const [index, enabled] of previousEnabled.entries()) {
+        const checkbox = document.querySelector(`[data-effect="${index}"]`);
+        if (checkbox) checkbox.checked = Boolean(enabled);
+        nodeAtStart.port.postMessage({
+          type: "enable", index, value: Boolean(enabled),
+        });
+      }
+      nodeAtStart.port.postMessage({ type: "reset" });
+    }
+  }
+}
+
+async function runAdtSpreadLongBypassWarmBrowserSmokeTest(captureView, captureBuffer) {
+  const context = await getAudioContext();
+  const sampleRate = context.sampleRate;
+  const activeFrames = Math.floor(sampleRate * 0.05);
+  const bypassFrames = Math.ceil(sampleRate * 0.1);
+  const resumedFrames = Math.ceil(sampleRate * 0.1);
+  const totalFrames = activeFrames + bypassFrames + resumedFrames;
+  if (!workletNode || !decodedAudio || !audioContext ||
+      decodedAudio.numberOfChannels !== 2 ||
+      totalFrames * 2 > captureBuffer.byteLength / Float32Array.BYTES_PER_ELEMENT) {
+    throw new Error("ADT long-bypass test needs a prepared stereo worklet and enough capture space.");
+  }
+
+  const previousAudio = decodedAudio;
+  const previousOffset = playbackOffset;
+  const previousEnabled = enabledEffects();
+  const nodeAtStart = workletNode;
+  const testAudio = context.createBuffer(2, totalFrames, sampleRate);
+  for (let frame = 0; frame < activeFrames; frame += 1) {
+    const sample = 0.25 * Math.sin(2 * Math.PI * 440 * frame / sampleRate);
+    testAudio.getChannelData(0)[frame] = sample;
+    testAudio.getChannelData(1)[frame] = sample;
+  }
+  let captureToken = 0;
+
+  const changeEnabled = async (enabled) => {
+    const statePromise = new Promise((resolve, reject) => {
+      const timeout = setTimeout(() => {
+        nodeAtStart.port.removeEventListener("message", onMessage);
+        reject(new Error("Timed out confirming the ADT long-bypass toggle."));
+      }, 3000);
+      const onMessage = (event) => {
+        if (event.data?.type !== "enabled-state") return;
+        clearTimeout(timeout);
+        nodeAtStart.port.removeEventListener("message", onMessage);
+        resolve(event.data.value);
+      };
+      nodeAtStart.port.addEventListener("message", onMessage);
+      nodeAtStart.port.postMessage({
+        type: "enable", index: 61, value: enabled,
+      });
+      nodeAtStart.port.postMessage({ type: "inspect-enabled" });
+    });
+    const state = await statePromise;
+    if (state?.[61] !== enabled) {
+      throw new Error(`ADT long-bypass toggle did not apply enabled=${enabled}.`);
+    }
+  };
+
+  const captureSegment = async (offsetFrames, frameCount, resetChain) => {
+    stopSource(false);
+    await waitForBrowserSmokeWorkletBarrier(false);
+    playbackOffset = offsetFrames / sampleRate;
+    const token = ++captureToken;
+    const resetPromise = new Promise((resolve, reject) => {
+      const timeout = setTimeout(() => {
+        nodeAtStart.port.removeEventListener("message", onMessage);
+        reject(new Error("Timed out resetting the ADT long-bypass capture."));
+      }, 3000);
+      const onMessage = (event) => {
+        if (event.data?.type !== "capture-reset-applied" ||
+            event.data.token !== token) return;
+        clearTimeout(timeout);
+        nodeAtStart.port.removeEventListener("message", onMessage);
+        resolve();
+      };
+      nodeAtStart.port.addEventListener("message", onMessage);
+      nodeAtStart.port.postMessage({ type: "capture-reset", token });
+    });
+    await resetPromise;
+    playTask = startPlayback({ resetChain, alignSourceStartOnQuantum: true });
+    playTask.catch((error) => setAudioStatus(error.message || String(error), "error"));
+    await Promise.race([
+      playTask,
+      new Promise((_, reject) => setTimeout(
+        () => reject(new Error("Timed out starting ADT long-bypass playback.")),
+        5000,
+      )),
+    ]);
+    await waitForCapture(captureView, frameCount * 2);
+    stopSource(false);
+    if (workletNode !== nodeAtStart) {
+      throw new Error("ADT long-bypass playback rebuilt the AudioWorklet node.");
+    }
+    return new Float32Array(captureBuffer, 0, frameCount * 2).slice();
+  };
+
+  try {
+    decodedAudio = testAudio;
+    playbackOffset = 0;
+    enhancerControls[0].value = "3";
+    enhancerControls[11].value = "24";
+    enhancerControls[12].value = "100";
+    enhancerControls[13].value = "130";
+    enhancerControls[14].value = "1";
+    enhancerControls[15].value = "1";
+    enhancerControls[16].value = "1";
+    updateEnhancer();
+    for (const checkbox of document.querySelectorAll("[data-effect]")) {
+      const index = Number(checkbox.dataset.effect);
+      const enabled = index === 0 || index === 61;
+      checkbox.checked = enabled;
+      nodeAtStart.port.postMessage({ type: "enable", index, value: enabled });
+    }
+    await waitForBrowserSmokeWorkletBarrier(false);
+    const initialState = await new Promise((resolve, reject) => {
+      const timeout = setTimeout(() => {
+        nodeAtStart.port.removeEventListener("message", onMessage);
+        reject(new Error("Timed out confirming the isolated ADT long-bypass chain."));
+      }, 3000);
+      const onMessage = (event) => {
+        if (event.data?.type !== "enabled-state") return;
+        clearTimeout(timeout);
+        nodeAtStart.port.removeEventListener("message", onMessage);
+        resolve(event.data.value);
+      };
+      nodeAtStart.port.addEventListener("message", onMessage);
+      nodeAtStart.port.postMessage({ type: "inspect-enabled" });
+    });
+    if (!initialState?.[61] || initialState.some((enabled, index) =>
+      enabled !== (index === 0 || index === 61))) {
+      throw new Error("ADT long-bypass test did not isolate the Enhancer.");
+    }
+
+    await captureSegment(0, activeFrames, true);
+    await changeEnabled(false);
+    const bypassOutput = await captureSegment(activeFrames, bypassFrames, false);
+    if (bypassOutput.slice(256 * 2).some((sample) => sample !== 0)) {
+      throw new Error("ADT bypass did not keep the new silent input dry during the long bypass.");
+    }
+    await changeEnabled(true);
+    const resumed = await captureSegment(
+      activeFrames + bypassFrames, resumedFrames, false,
+    );
+    const resumedPeak = resumed.reduce(
+      (maximum, sample) => Math.max(maximum, Math.abs(sample)), 0,
+    );
+    if (!Number.isFinite(resumedPeak) || resumedPeak > 1e-3) {
+      throw new Error(`ADT re-enable replayed stale pre-bypass audio: peak=${resumedPeak}.`);
+    }
+    return {
+      activeInputMs: 50,
+      bypassInputMs: bypassFrames * 1000 / sampleRate,
+      maximumDelayMs: 25.2,
+      resumedInput: "silence",
+      resumedPeak,
+      staleAudioSuppressed: true,
+      effectMixRampFrames: 256,
+      workletRestarted: false,
+    };
+  } finally {
+    stopSource(false);
+    decodedAudio = previousAudio;
+    playbackOffset = previousOffset;
+    if (workletNode === nodeAtStart) {
+      for (const [index, enabled] of previousEnabled.entries()) {
+        const checkbox = document.querySelector(`[data-effect="${index}"]`);
+        if (checkbox) checkbox.checked = Boolean(enabled);
+        nodeAtStart.port.postMessage({
+          type: "enable", index, value: Boolean(enabled),
+        });
+      }
+      nodeAtStart.port.postMessage({ type: "reset" });
+    }
+  }
+}
+
+async function runAdtSpreadBrowserSmokeTest(reference, captureView, captureBuffer) {
+  const previousControls = enhancerControls.map((control) => control.value);
+  const previousCategory = effectCategoryFilter.value;
+  const previousEnabled = enabledEffects();
+  const effectIndex = 61;
+  const modeOptions = [...enhancerControls[0].options].map((option) => option.value);
+  const row = document.querySelector(`[data-effect="${effectIndex}"]`)
+    ?.closest(".effect-row");
+  const adtControls = enhancerControls.slice(11);
+  try {
+    await processorReady;
+    if (!workletNode || !decodedAudio || !audioContext ||
+        decodedAudio.numberOfChannels !== 2 || reference.channels !== 2 ||
+        !row || row.dataset.category !== "stereo" ||
+        row.querySelector(".effect-category-tag")?.textContent.trim() !== "Stereo & image" ||
+        document.querySelectorAll(".effect-row").length !== 162 ||
+        EFFECT_NAMES.length !== 162 || effectMemory.length !== EFFECT_NAMES.length ||
+        modeOptions.join(",") !== "0,1,2,3" ||
+        adtControls.length !== 6 ||
+        enhancerControls[11].min !== "-24" || enhancerControls[11].max !== "24" ||
+        enhancerControls[12].min !== "0" || enhancerControls[12].max !== "100" ||
+        enhancerControls[13].min !== "32.5" || enhancerControls[13].max !== "520") {
+      throw new Error("ADT Spread must remain in the existing Stereo & image Enhancer row with the documented bounds and no extra picker entry.");
+    }
+
+    await audioContext.resume();
+    stopSource(false);
+    effectCategoryFilter.value = "stereo";
+    updateEffectBrowser();
+    enhancerControls[0].value = "3";
+    const rangeChecks = [
+      [11, "30", 24], [11, "-30", -24],
+      [12, "150", 100], [12, "-1", 0],
+      [13, "1000", 520], [13, "0", 32.5],
+    ];
+    for (const [index, requested, expected] of rangeChecks) {
+      enhancerControls[index].value = requested;
+      updateEnhancer();
+      if (Number(enhancerControls[index].value) !== expected ||
+          DEFAULT_PARAMETERS.enhancer[index] !== expected) {
+        throw new Error(`ADT control ${enhancerControls[index].id} did not clamp ${requested} to ${expected}.`);
+      }
+    }
+    const defaults = [15, 25, 130, 1, 1, 1];
+    adtControls.forEach((control, index) => { control.value = String(defaults[index]); });
+    updateEnhancer();
+    if (document.querySelector("#enhancer-adt-controls").hidden ||
+        enhancerControls.slice(1, 10).some((control) => !control.parentElement.hidden) ||
+        JSON.stringify(DEFAULT_PARAMETERS.enhancer.slice(11)) !== JSON.stringify(defaults) ||
+        enhancerControls[0].parentElement.querySelector("output").value !== "ADT Spread") {
+      throw new Error("ADT Spread selection did not show its controls, safe defaults, and mode label.");
+    }
+
+    const switching = await runEffectSwitchContinuityBrowserSmokeTest(
+      reference, captureView, captureBuffer,
+      {
+        effectIndex,
+        effectName: "ADT Spread",
+        requireStereoOutput: true,
+        minimumStereoDifferenceRms: 1e-6,
+      },
+    );
+    const lowBandSafety = await runAdtSpreadMonoLowBandBrowserSmokeTest(
+      captureView, captureBuffer,
+    );
+    const longBypassWarm = await runAdtSpreadLongBypassWarmBrowserSmokeTest(
+      captureView, captureBuffer,
+    );
+    return {
+      category: "Stereo & image",
+      effectIndex,
+      mode: "ADT Spread",
+      offsetRangeMs: [-24, 24],
+      wobbleRangePercent: [0, 100],
+      crossoverRangeHz: [32.5, 520],
+      defaults,
+      pickerRows: document.querySelectorAll(".effect-row").length,
+      stereoCapture: switching.stereoDifferenceRms,
+      switchContinuity: switching,
+      lowBandSafety,
+      longBypassWarm,
+    };
+  } finally {
+    stopSource(false);
+    enhancerControls.forEach((control, index) => {
+      control.value = previousControls[index];
+    });
+    updateEnhancer();
+    for (const [index, enabled] of previousEnabled.entries()) {
+      const checkbox = document.querySelector(`[data-effect="${index}"]`);
+      if (checkbox) checkbox.checked = Boolean(enabled);
+      if (workletNode) {
+        workletNode.port.postMessage({
+          type: "enable", index, value: Boolean(enabled),
+        });
+      }
+    }
+    effectCategoryFilter.value = previousCategory;
+    updateEffectBrowser();
+  }
+}
+
 async function runFiveBandEQBrowserSmokeTest(reference, captureView, captureBuffer) {
   const previousEffectState = enabledEffects();
   const previousControls = fiveBandEqControls.map((band) => ({
@@ -41195,7 +41723,7 @@ async function runFractalThreeVoiceSynthBrowserSmokeTest(
 }
 
 async function runEffectSwitchContinuityBrowserSmokeTest(
-  reference, captureView, captureBuffer,
+  reference, captureView, captureBuffer, options = {},
 ) {
   const readyState = await processorReady;
   if (!workletNode || !decodedAudio || !audioContext ||
@@ -41222,9 +41750,10 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
   }
   await audioContext.resume();
   stopSource(false);
-  const filterIndex = 2;
+  const filterIndex = Number.isInteger(options.effectIndex) ? options.effectIndex : 2;
+  const effectName = options.effectName || "High-pass";
   const filterInput = document.querySelector(`[data-effect="${filterIndex}"]`);
-  if (!filterInput) throw new Error("High-pass test effect is missing from the picker.");
+  if (!filterInput) throw new Error(`${effectName} test effect is missing from the picker.`);
 
   const previousEnabled = enabledEffects();
   const originalWorkletNode = workletNode;
@@ -41392,7 +41921,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
     workletNode.port.postMessage({ type: "inspect-enabled" });
     const initialState = await statePromise;
     if (!initialState.value || initialState.value[filterIndex] !== false) {
-      throw new Error("Could not establish the dry High-pass test state.");
+      throw new Error(`Could not establish the dry ${effectName} test state.`);
     }
     const invalidSceneMaskPromise = waitForMessage("effect-scene-applied");
     workletNode.port.postMessage({
@@ -41452,7 +41981,22 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
     }
     const differenceRms = Math.sqrt(differenceSquared / Math.max(dry.length, 1));
     if (differenceRms < 1e-6) {
-      throw new Error("The High-pass baseline did not produce a measurable wet/dry difference.");
+      throw new Error(`The ${effectName} baseline did not produce a measurable wet/dry difference.`);
+    }
+    let stereoDifferenceRms = 0;
+    if (channels === 2) {
+      let stereoDifferenceSquared = 0;
+      for (let frame = 0; frame < wet.length / 2; frame += 1) {
+        const difference = wet[frame * 2] - wet[frame * 2 + 1];
+        stereoDifferenceSquared += difference * difference;
+      }
+      stereoDifferenceRms = Math.sqrt(
+        stereoDifferenceSquared / Math.max(wet.length / 2, 1),
+      );
+    }
+    if (options.requireStereoOutput &&
+        stereoDifferenceRms < (options.minimumStereoDifferenceRms || 1e-6)) {
+      throw new Error(`The ${effectName} did not produce measurable stereo output (L/R RMS difference ${stereoDifferenceRms}).`);
     }
 
     await setEffectEnabled(filterIndex, filterInput, false);
@@ -41576,7 +42120,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
     await setSceneTestMask(cleanSceneMask);
     saveSceneForTest(0, "Clean", cleanSceneMask);
     await setSceneTestMask(filteredSceneMask);
-    saveSceneForTest(1, "High-pass", filteredSceneMask);
+    saveSceneForTest(1, effectName, filteredSceneMask);
     sceneSlotSelect.value = "0";
     const cleanSceneAppliedPromise = waitForMessage("effect-scene-applied");
     sceneLoadButton.click();
@@ -41637,7 +42181,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
     const sceneOn = measureSceneSwitch(sceneOnOutput, lastAppliedScene, "enable");
     if (JSON.stringify(await inspectAppliedSceneMask()) !==
         JSON.stringify(filteredSceneMask)) {
-      throw new Error("The live High-pass scene did not leave the requested mask active.");
+      throw new Error(`The live ${effectName} scene did not leave the requested mask active.`);
     }
     const sceneOffOutput = await capture(null, 0);
     const sceneOff = measureSceneSwitch(sceneOffOutput, lastAppliedScene, "bypass");
@@ -41655,11 +42199,12 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
       })}`);
     }
     return {
-      effect: "High-pass",
+      effect: effectName,
       effectIndex: filterIndex,
       transitionFrames: 256,
       switchFrame,
       differenceRms,
+      stereoDifferenceRms,
       maxReferenceStep: baselineStep,
       maxSwitchStep: switchingStep,
       switchStepLimit: allowedStep,
@@ -50630,6 +51175,42 @@ async function runBrowserSelfTest() {
           testResult.dataset.status = "passed";
           testResult.textContent = JSON.stringify(focusedReport);
           document.title = "PASS · TabletFX Ratchet browser test";
+          return;
+        }
+        if (new URLSearchParams(location.search).get("selftest") === "tone-tilt") {
+          testResult.textContent = "Checking Tone Tilt limits and gap-free bypass with local guitar audio…";
+          const toneTilt = await runToneTiltBrowserSmokeTest(
+            reference, captureView, captureBuffer,
+          );
+          const focusedReport = {
+            result: "passed",
+            browser: navigator.userAgent,
+            sampleRate: audioContext.sampleRate,
+            channels: reference.channels,
+            frames: reference.frames,
+            toneTilt,
+          };
+          testResult.dataset.status = "passed";
+          testResult.textContent = JSON.stringify(focusedReport);
+          document.title = "PASS · TabletFX Tone Tilt browser test";
+          return;
+        }
+        if (new URLSearchParams(location.search).get("selftest") === "enhancer-adt") {
+          testResult.textContent = "Checking ADT Spread stereo width, mono-safe lows, and gap-free switching with local guitar audio…";
+          const adtSpread = await runAdtSpreadBrowserSmokeTest(
+            reference, captureView, captureBuffer,
+          );
+          const focusedReport = {
+            result: "passed",
+            browser: navigator.userAgent,
+            sampleRate: audioContext.sampleRate,
+            channels: reference.channels,
+            frames: reference.frames,
+            adtSpread,
+          };
+          testResult.dataset.status = "passed";
+          testResult.textContent = JSON.stringify(focusedReport);
+          document.title = "PASS · TabletFX ADT Spread browser test";
           return;
         }
         if (new URLSearchParams(location.search).get("selftest") === "effect-switch-continuity") {

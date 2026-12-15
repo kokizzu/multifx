@@ -989,6 +989,67 @@ Options parse_options(int argc, char** argv, int first) {
             options.enhancer_enabled = true;
             continue;
         }
+        if (key == "--enhancer-mode") {
+            if (i + 1 >= argc) {
+                throw std::invalid_argument("Missing value for " + std::string(key));
+            }
+            const std::string_view value(argv[++i]);
+            if (value == "modern") {
+                options.enhancer.mode = tabletfx::EnhancerMode::Modern;
+            } else if (value == "classic") {
+                options.enhancer.mode = tabletfx::EnhancerMode::Classic;
+            } else if (value == "stereoizer") {
+                options.enhancer.mode = tabletfx::EnhancerMode::Stereoizer;
+            } else if (value == "adt-spread") {
+                options.enhancer.mode = tabletfx::EnhancerMode::ADTSpread;
+            } else {
+                throw std::invalid_argument(
+                    "Enhancer mode must be modern, classic, stereoizer, or adt-spread");
+            }
+            options.enhancer_enabled = true;
+            continue;
+        }
+        if (key == "--enhancer-mix") {
+            if (i + 1 >= argc) {
+                throw std::invalid_argument("Missing value for " + std::string(key));
+            }
+            options.enhancer.mix = parse_float(key, argv[++i]);
+            options.enhancer_enabled = true;
+            continue;
+        }
+        if (key.starts_with("--enhancer-adt-")) {
+            if (i + 1 >= argc) {
+                throw std::invalid_argument("Missing value for " + std::string(key));
+            }
+            const std::string_view setting = key.substr(15U);
+            const char* const raw_value = argv[++i];
+            const std::string_view value(raw_value);
+            if (setting == "offset-ms") {
+                options.enhancer.adt_spread_offset_ms = parse_float(key, raw_value);
+            } else if (setting == "wobble-percent") {
+                options.enhancer.adt_spread_wobble_percent = parse_float(key, raw_value);
+            } else if (setting == "crossover-hz") {
+                options.enhancer.adt_spread_crossover_hz = parse_float(key, raw_value);
+            } else if (setting == "wobble" || setting == "crossover" ||
+                       setting == "diffuse") {
+                if (value != "on" && value != "off") {
+                    throw std::invalid_argument(
+                        std::string(key) + " must be on or off");
+                }
+                const bool enabled = value == "on";
+                if (setting == "wobble") {
+                    options.enhancer.adt_spread_wobble_enabled = enabled;
+                } else if (setting == "crossover") {
+                    options.enhancer.adt_spread_crossover_enabled = enabled;
+                } else {
+                    options.enhancer.adt_spread_diffuse_enabled = enabled;
+                }
+            } else {
+                throw std::invalid_argument("Unknown option: " + std::string(key));
+            }
+            options.enhancer_enabled = true;
+            continue;
+        }
         if (key == "--pitch-feedback-delay") {
             options.pitch_feedback_delay_enabled = true;
             continue;
@@ -2831,8 +2892,11 @@ Options parse_options(int argc, char** argv, int first) {
                 options.shelf_tilt_eq_mode = tabletfx::ShelfTiltMode::HighShelf;
             } else if (value == "tilt") {
                 options.shelf_tilt_eq_mode = tabletfx::ShelfTiltMode::Tilt;
+            } else if (value == "tone-tilt") {
+                options.shelf_tilt_eq_mode = tabletfx::ShelfTiltMode::ToneTilt;
             } else {
-                throw std::invalid_argument("Shelf/tilt EQ mode must be low-shelf, high-shelf, or tilt");
+                throw std::invalid_argument(
+                    "Shelf/tilt EQ mode must be low-shelf, high-shelf, tilt, or tone-tilt");
             }
             options.shelf_tilt_eq_enabled = true;
             continue;
@@ -6923,6 +6987,60 @@ void run_bench() {
     benchmark_full_chain(sample_rate, channels, block_frames, warmup_blocks, measured_blocks);
 }
 
+void run_shelf_tilt_eq_bench() {
+    constexpr std::uint32_t sample_rate = 48000U;
+    constexpr std::uint16_t channels = 2U;
+    constexpr std::size_t block_frames = 128U;
+    constexpr std::size_t warmup_blocks = 2000U;
+    constexpr std::size_t measured_blocks = 5000U;
+    std::cout << "# build=" << TABLETFX_BUILD_TYPE << " sample_rate_hz=" << sample_rate
+              << " block_frames=" << block_frames << " channels=" << channels
+              << " warmup_blocks=" << warmup_blocks << " measured_blocks=" << measured_blocks
+              << " metric=elapsed_block_us/callback_deadline_us*100\n";
+    std::cout << "processor,median_pct,p95_pct,p99_pct,p99_9_pct,max_pct,owned_memory_bytes,output_rms\n";
+    benchmark_one("shelf-tilt-eq-complementary", [=] {
+        return std::make_unique<tabletfx::ShelfTiltEQ>(
+            static_cast<float>(sample_rate), channels,
+            tabletfx::ShelfTiltMode::Tilt, 1200.0F, 4.0F);
+    }, sample_rate, channels, block_frames, warmup_blocks, measured_blocks);
+    benchmark_one("tone-tilt-fixed-1khz", [=] {
+        return std::make_unique<tabletfx::ShelfTiltEQ>(
+            static_cast<float>(sample_rate), channels,
+            tabletfx::ShelfTiltMode::ToneTilt, 1000.0F, 6.0F);
+    }, sample_rate, channels, block_frames, warmup_blocks, measured_blocks);
+}
+
+void run_adt_spread_bench() {
+    constexpr std::uint32_t sample_rate = 48000U;
+    constexpr std::uint16_t channels = 2U;
+    constexpr std::size_t block_frames = 128U;
+    constexpr std::size_t warmup_blocks = 2000U;
+    constexpr std::size_t measured_blocks = 5000U;
+    std::cout << "# build=" << TABLETFX_BUILD_TYPE << " sample_rate_hz=" << sample_rate
+              << " block_frames=" << block_frames << " channels=" << channels
+              << " warmup_blocks=" << warmup_blocks << " measured_blocks=" << measured_blocks
+              << " metric=elapsed_block_us/callback_deadline_us*100\n";
+    std::cout << "processor,median_pct,p95_pct,p99_pct,p99_9_pct,max_pct,owned_memory_bytes,output_rms\n";
+    benchmark_one("enhancer-stereoizer", [=] {
+        tabletfx::EnhancerParameters parameters;
+        parameters.mode = tabletfx::EnhancerMode::Stereoizer;
+        return std::make_unique<tabletfx::Enhancer>(
+            static_cast<float>(sample_rate), channels, parameters);
+    }, sample_rate, channels, block_frames, warmup_blocks, measured_blocks);
+    benchmark_one("enhancer-adt-spread", [=] {
+        tabletfx::EnhancerParameters parameters;
+        parameters.mode = tabletfx::EnhancerMode::ADTSpread;
+        return std::make_unique<tabletfx::Enhancer>(
+            static_cast<float>(sample_rate), channels, parameters);
+    }, sample_rate, channels, block_frames, warmup_blocks, measured_blocks);
+    benchmark_reverb_tail_drain("enhancer-adt-spread-bypass-warm", [=] {
+        tabletfx::EnhancerParameters parameters;
+        parameters.mode = tabletfx::EnhancerMode::ADTSpread;
+        return std::make_unique<tabletfx::Enhancer>(
+            static_cast<float>(sample_rate), channels, parameters);
+    }, sample_rate, channels, block_frames, measured_blocks, warmup_blocks);
+}
+
 void print_usage() {
     std::cerr << "Usage:\n"
               << "  tabletfx_offline render INPUT.wav OUTPUT.wav [--gain-db dB] [--output-gain-db dB]"
@@ -7059,7 +7177,11 @@ void print_usage() {
                    " [--fractal-three-voice-synth-voice-1..3-filter-q 0.25..12]"
                    " [--fractal-three-voice-synth-voice-1..3-attack-ms 0..2000]"
                    " [--fractal-three-voice-synth-voice-1..3-level 0..1]"
-                  " [--enhancer]"
+                  " [--enhancer] [--enhancer-mode modern|classic|stereoizer|adt-spread]"
+                  " [--enhancer-mix 0..1] [--enhancer-adt-offset-ms -24..24]"
+                  " [--enhancer-adt-wobble-percent 0..100] [--enhancer-adt-crossover-hz 32.5..520]"
+                  " [--enhancer-adt-wobble on|off] [--enhancer-adt-crossover on|off]"
+                  " [--enhancer-adt-diffuse on|off]"
                   " [--feedback-generator] [--feedback-generator-type octave-down|unison|octave-up]"
                   " [--feedback-generator-gain 0..1] [--feedback-generator-attack-ms 0..2000]"
                   " [--feedback-generator-release-ms 0..5000] [--feedback-generator-dry-kill off|on]"
@@ -7193,7 +7315,7 @@ void print_usage() {
                  " [--guitar-eq-q-mode constant|variable] [--guitar-eq-master-q 0.25..4]"
                  " [--guitar-eq-outer-bands peak|shelf]\n"
               << "                 [--bass-graphic-eq] [--bass-eq-layout 4|7] [--bass-eq-bandN-gain-db dB] (N=1..7)\n"
-              << "                 [--shelf-tilt-eq] [--shelf-tilt-mode low-shelf|high-shelf|tilt]"
+              << "                 [--shelf-tilt-eq] [--shelf-tilt-mode low-shelf|high-shelf|tilt|tone-tilt]"
                  " [--shelf-tilt-frequency-hz Hz] [--shelf-tilt-gain-db dB]\n"
               << "                 [--room-reverb] [--room-size small|large] [--room-size-percent 50..100] [--room-decay-s 0.15..8]"
                  " [--room-pre-delay-ms 0..80] [--room-damping-hz Hz] [--room-mix 0..1]"
@@ -7353,7 +7475,9 @@ void print_usage() {
                      " [--auto-swell-delay-mod 0..1] [--auto-swell-delay-tone 0..1]"
                      " [--auto-swell-delay-sense-db -72..0] [--auto-swell-delay-taper slow|normal|fast]"
                      " [--auto-swell-delay-dry on|off] [--auto-swell-delay-spillover on|off]\n"
-               << "  tabletfx_offline --bench\n";
+               << "  tabletfx_offline --bench\n"
+               << "  tabletfx_offline --bench-shelf-tilt-eq\n"
+               << "  tabletfx_offline --bench-adt-spread\n";
 }
 
 } // namespace
@@ -7362,6 +7486,14 @@ int main(int argc, char** argv) {
     try {
         if (argc == 2 && std::string_view(argv[1]) == "--bench") {
             run_bench();
+            return 0;
+        }
+        if (argc == 2 && std::string_view(argv[1]) == "--bench-shelf-tilt-eq") {
+            run_shelf_tilt_eq_bench();
+            return 0;
+        }
+        if (argc == 2 && std::string_view(argv[1]) == "--bench-adt-spread") {
+            run_adt_spread_bench();
             return 0;
         }
         if (argc < 4 || std::string_view(argv[1]) != "render") {

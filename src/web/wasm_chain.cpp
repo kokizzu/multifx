@@ -5128,7 +5128,12 @@ public:
     void configure_enhancer(const float* values,
                             std::uint32_t value_count) noexcept {
         constexpr std::uint32_t kParameterCount = 11U;
-        if (values == nullptr || value_count != kParameterCount) return;
+        constexpr std::uint32_t kAdtParameterCount = 17U;
+        if (values == nullptr ||
+            (value_count != kParameterCount &&
+             value_count != kAdtParameterCount)) {
+            return;
+        }
         const auto integer = [](float value, int minimum, int maximum,
                                 int fallback) noexcept {
             if (!std::isfinite(value)) return fallback;
@@ -5137,7 +5142,7 @@ public:
         };
         tabletfx::EnhancerParameters parameters;
         parameters.mode = static_cast<tabletfx::EnhancerMode>(
-            integer(values[0], 0, 2, 0));
+            integer(values[0], 0, 3, 0));
         parameters.width = values[1];
         parameters.depth = values[2];
         parameters.low_cut_hz = values[3];
@@ -5149,6 +5154,25 @@ public:
         parameters.pan_right = values[8];
         parameters.balance = values[9];
         parameters.mix = values[10];
+        if (value_count == kAdtParameterCount) {
+            const auto bounded = [](float value, float minimum, float maximum,
+                                    float fallback) noexcept {
+                if (!std::isfinite(value)) return fallback;
+                return std::clamp(value, minimum, maximum);
+            };
+            parameters.adt_spread_offset_ms = bounded(
+                values[11], -24.0F, 24.0F, 15.0F);
+            parameters.adt_spread_wobble_percent = bounded(
+                values[12], 0.0F, 100.0F, 25.0F);
+            parameters.adt_spread_crossover_hz = bounded(
+                values[13], 32.5F, 520.0F, 130.0F);
+            parameters.adt_spread_wobble_enabled =
+                integer(values[14], 0, 1, 1) != 0;
+            parameters.adt_spread_crossover_enabled =
+                integer(values[15], 0, 1, 1) != 0;
+            parameters.adt_spread_diffuse_enabled =
+                integer(values[16], 0, 1, 1) != 0;
+        }
         static_cast<tabletfx::Enhancer*>(effects_[61].effect.get())
             ->set_parameters(parameters);
     }

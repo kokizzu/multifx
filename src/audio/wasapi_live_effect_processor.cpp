@@ -27,6 +27,47 @@ constexpr float kLimiterReleaseMs = 80.0F;
            layout == GuitarGraphicEQLayout::TenBand;
 }
 
+[[nodiscard]] bool supported_shelf_tilt_mode(ShelfTiltMode mode) noexcept {
+    return mode == ShelfTiltMode::LowShelf ||
+           mode == ShelfTiltMode::HighShelf || mode == ShelfTiltMode::Tilt ||
+           mode == ShelfTiltMode::ToneTilt;
+}
+
+[[nodiscard]] bool supported_shelf_tilt_config(
+    const WasapiShelfTiltEQConfig& config) noexcept {
+    if (!supported_shelf_tilt_mode(config.mode) ||
+        !std::isfinite(config.frequency_hz) ||
+        !std::isfinite(config.gain_db) ||
+        config.frequency_hz < ShelfTiltEQ::kMinimumFrequencyHz ||
+        config.frequency_hz > 20000.0F) {
+        return false;
+    }
+    if (config.mode == ShelfTiltMode::ToneTilt) {
+        return config.frequency_hz == ShelfTiltEQ::kToneTiltPivotHz &&
+               config.gain_db >= ShelfTiltEQ::kToneTiltMinimumGainDb &&
+               config.gain_db <= ShelfTiltEQ::kToneTiltMaximumGainDb;
+    }
+    return config.gain_db >= ShelfTiltEQ::kMinimumGainDb &&
+           config.gain_db <= ShelfTiltEQ::kMaximumGainDb;
+}
+
+[[nodiscard]] bool supported_adt_spread_config(
+    const WasapiADTSpreadConfig& config) noexcept {
+    return std::isfinite(config.offset_ms) &&
+           std::isfinite(config.wobble_percent) &&
+           std::isfinite(config.crossover_hz) && std::isfinite(config.mix) &&
+           config.offset_ms >= WasapiADTSpreadConfig::kMinimumOffsetMs &&
+           config.offset_ms <= WasapiADTSpreadConfig::kMaximumOffsetMs &&
+           config.wobble_percent >= 0.0F &&
+           config.wobble_percent <=
+               WasapiADTSpreadConfig::kMaximumWobblePercent &&
+           config.crossover_hz >=
+               WasapiADTSpreadConfig::kMinimumCrossoverHz &&
+           config.crossover_hz <=
+               WasapiADTSpreadConfig::kMaximumCrossoverHz &&
+           config.mix >= 0.0F && config.mix <= 1.0F;
+}
+
 [[nodiscard]] bool has_modulation_phase_reset_hook(
     WasapiLiveEffectId effect) noexcept {
     switch (effect) {
@@ -106,6 +147,14 @@ bool parse_wasapi_live_effect_id(std::string_view text,
     }
     if (text == "guitar-graphic-eq") {
         effect = WasapiLiveEffectId::guitar_graphic_eq;
+        return true;
+    }
+    if (text == "shelf-tilt-eq") {
+        effect = WasapiLiveEffectId::shelf_tilt_eq;
+        return true;
+    }
+    if (text == "adt-spread") {
+        effect = WasapiLiveEffectId::adt_spread;
         return true;
     }
     if (text == "greer-lightspeed") {
@@ -307,6 +356,10 @@ std::string_view wasapi_live_effect_id(WasapiLiveEffectId effect) noexcept {
         return "fractal-three-voice-synth";
     case WasapiLiveEffectId::guitar_graphic_eq:
         return "guitar-graphic-eq";
+    case WasapiLiveEffectId::shelf_tilt_eq:
+        return "shelf-tilt-eq";
+    case WasapiLiveEffectId::adt_spread:
+        return "adt-spread";
     case WasapiLiveEffectId::greer_lightspeed:
         return "greer-lightspeed";
     case WasapiLiveEffectId::gate_expander:
@@ -590,6 +643,29 @@ bool WasapiLiveEffectProcessor::configure_treble_booster(
         return false;
     }
     treble_booster_parameters_ = parameters;
+    return true;
+}
+
+bool WasapiLiveEffectProcessor::configure_shelf_tilt_eq(
+    const WasapiShelfTiltEQConfig& config) noexcept {
+    if (!supported_ ||
+        selected_effect_ != WasapiLiveEffectId::shelf_tilt_eq ||
+        ready_.load(std::memory_order_acquire) ||
+        !supported_shelf_tilt_config(config)) {
+        return false;
+    }
+    shelf_tilt_eq_config_ = config;
+    return true;
+}
+
+bool WasapiLiveEffectProcessor::configure_adt_spread(
+    const WasapiADTSpreadConfig& config) noexcept {
+    if (!supported_ || selected_effect_ != WasapiLiveEffectId::adt_spread ||
+        ready_.load(std::memory_order_acquire) ||
+        !supported_adt_spread_config(config)) {
+        return false;
+    }
+    adt_spread_config_ = config;
     return true;
 }
 
@@ -1342,6 +1418,16 @@ std::size_t WasapiLiveEffectProcessor::global_output_eq_memory_bytes()
     return global_output_eq_ ? global_output_eq_->memory_bytes() : 0U;
 }
 
+std::size_t WasapiLiveEffectProcessor::shelf_tilt_eq_memory_bytes()
+    const noexcept {
+    return shelf_tilt_eq_ ? shelf_tilt_eq_->memory_bytes() : 0U;
+}
+
+std::size_t WasapiLiveEffectProcessor::adt_spread_memory_bytes()
+    const noexcept {
+    return adt_spread_ ? adt_spread_->memory_bytes() : 0U;
+}
+
 std::size_t WasapiLiveEffectProcessor::pitch_sequence_memory_bytes()
     const noexcept {
     return pitch_sequence_ ? pitch_sequence_->memory_bytes() : 0U;
@@ -1515,6 +1601,8 @@ bool WasapiLiveEffectProcessor::configure_runtime(
          runtime.sample_rate_hz > 96000U) ||
         (selected_effect_ == WasapiLiveEffectId::shuffling_looper &&
          runtime.sample_rate_hz > 96000U) ||
+        (selected_effect_ == WasapiLiveEffectId::adt_spread &&
+         runtime.output_channels != 2U) ||
         runtime.max_block_frames == 0U ||
         runtime.max_block_frames > kMaxCallbackFrames ||
         (selected_effect_ == WasapiLiveEffectId::convolution_reverb &&
@@ -1587,6 +1675,8 @@ bool WasapiLiveEffectProcessor::configure_runtime(
     std::unique_ptr<effects::FractalThreeVoiceSynth>
         prepared_fractal_three_voice_synth;
     std::unique_ptr<GuitarGraphicEQ> prepared_guitar_graphic_eq;
+    std::unique_ptr<ShelfTiltEQ> prepared_shelf_tilt_eq;
+    std::unique_ptr<Enhancer> prepared_adt_spread;
     std::unique_ptr<GruntBoost> prepared_grunt_boost;
     std::unique_ptr<TrebleBooster> prepared_treble_booster;
     std::unique_ptr<GreerLightspeed> prepared_greer_lightspeed;
@@ -1662,6 +1752,30 @@ bool WasapiLiveEffectProcessor::configure_runtime(
                 guitar_graphic_eq_active = guitar_graphic_eq_active ||
                     prepared_guitar_graphic_eq->band_gain_db(band) != 0.0F;
             }
+        }
+        if (selected_effect_ == WasapiLiveEffectId::shelf_tilt_eq) {
+            prepared_shelf_tilt_eq = std::make_unique<ShelfTiltEQ>(
+                sample_rate, processing_channels, shelf_tilt_eq_config_.mode,
+                shelf_tilt_eq_config_.frequency_hz,
+                shelf_tilt_eq_config_.gain_db);
+        }
+        if (selected_effect_ == WasapiLiveEffectId::adt_spread) {
+            EnhancerParameters parameters;
+            parameters.mode = EnhancerMode::ADTSpread;
+            parameters.adt_spread_offset_ms = adt_spread_config_.offset_ms;
+            parameters.adt_spread_wobble_percent =
+                adt_spread_config_.wobble_percent;
+            parameters.adt_spread_crossover_hz =
+                adt_spread_config_.crossover_hz;
+            parameters.adt_spread_wobble_enabled =
+                adt_spread_config_.wobble_enabled;
+            parameters.adt_spread_crossover_enabled =
+                adt_spread_config_.crossover_enabled;
+            parameters.adt_spread_diffuse_enabled =
+                adt_spread_config_.diffuse_enabled;
+            parameters.mix = adt_spread_config_.mix;
+            prepared_adt_spread = std::make_unique<Enhancer>(
+                sample_rate, processing_channels, parameters);
         }
         if (selected_effect_ == WasapiLiveEffectId::greer_lightspeed) {
             prepared_greer_lightspeed = std::make_unique<GreerLightspeed>(
@@ -1929,6 +2043,13 @@ bool WasapiLiveEffectProcessor::configure_runtime(
         !chain_.add(*prepared_guitar_graphic_eq, guitar_graphic_eq_active)) {
         return false;
     }
+    if (prepared_shelf_tilt_eq &&
+        !chain_.add(*prepared_shelf_tilt_eq, true)) {
+        return false;
+    }
+    if (prepared_adt_spread && !chain_.add(*prepared_adt_spread, true)) {
+        return false;
+    }
     if (prepared_greer_lightspeed &&
         !chain_.add(*prepared_greer_lightspeed, true)) {
         return false;
@@ -2110,6 +2231,8 @@ bool WasapiLiveEffectProcessor::configure_runtime(
     fractal_three_voice_synth_ =
         std::move(prepared_fractal_three_voice_synth);
     guitar_graphic_eq_ = std::move(prepared_guitar_graphic_eq);
+    shelf_tilt_eq_ = std::move(prepared_shelf_tilt_eq);
+    adt_spread_ = std::move(prepared_adt_spread);
     greer_lightspeed_ = std::move(prepared_greer_lightspeed);
     fractal_chromatic_pitch_ = std::move(prepared_fractal_chromatic_pitch);
     poly_pitch_shifter_ = std::move(prepared_poly_pitch_shifter);
