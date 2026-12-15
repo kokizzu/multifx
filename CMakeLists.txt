@@ -716,8 +716,76 @@ target_link_libraries(tabletfx_phrase_looper_bench PRIVATE tabletfx_core)
 add_executable(tabletfx_porta_preamp_bench apps/porta_preamp_bench.cpp)
 target_link_libraries(tabletfx_porta_preamp_bench PRIVATE tabletfx_core)
 
-add_library(tabletfx_nam_inspector STATIC src/nam/model_inspector.cpp)
+set(TABLETFX_NAM_CORE_ROOT
+    "${CMAKE_CURRENT_SOURCE_DIR}/third_party/NeuralAmpModelerCore")
+if(NOT EXISTS "${TABLETFX_NAM_CORE_ROOT}/NAM/get_dsp.cpp" OR
+   NOT EXISTS "${TABLETFX_NAM_CORE_ROOT}/Dependencies/eigen/Eigen/Core")
+    message(FATAL_ERROR
+        "NAM Core v0.6.2 submodule is missing or incomplete. Run "
+        "git submodule update --init --recursive third_party/NeuralAmpModelerCore")
+endif()
+
+# Build the pinned NAM Core sources as objects so architecture parser
+# registration initializers are retained by static linkers.
+add_library(tabletfx_nam_core OBJECT
+    "${TABLETFX_NAM_CORE_ROOT}/NAM/activations.cpp"
+    "${TABLETFX_NAM_CORE_ROOT}/NAM/conv1d.cpp"
+    "${TABLETFX_NAM_CORE_ROOT}/NAM/convnet.cpp"
+    "${TABLETFX_NAM_CORE_ROOT}/NAM/container.cpp"
+    "${TABLETFX_NAM_CORE_ROOT}/NAM/dsp.cpp"
+    "${TABLETFX_NAM_CORE_ROOT}/NAM/get_dsp.cpp"
+    "${TABLETFX_NAM_CORE_ROOT}/NAM/linear.cpp"
+    "${TABLETFX_NAM_CORE_ROOT}/NAM/lstm.cpp"
+    "${TABLETFX_NAM_CORE_ROOT}/NAM/nam_file.cpp"
+    "${TABLETFX_NAM_CORE_ROOT}/NAM/ring_buffer.cpp"
+    "${TABLETFX_NAM_CORE_ROOT}/NAM/sequential.cpp"
+    "${TABLETFX_NAM_CORE_ROOT}/NAM/util.cpp"
+    "${TABLETFX_NAM_CORE_ROOT}/NAM/wav.cpp"
+    "${TABLETFX_NAM_CORE_ROOT}/NAM/wavenet/a2_fast.cpp"
+    "${TABLETFX_NAM_CORE_ROOT}/NAM/wavenet/model.cpp"
+    "${TABLETFX_NAM_CORE_ROOT}/NAM/wavenet/slimmable.cpp")
+target_include_directories(tabletfx_nam_core SYSTEM PUBLIC
+    "${TABLETFX_NAM_CORE_ROOT}/NAM"
+    "${TABLETFX_NAM_CORE_ROOT}/Dependencies/eigen"
+    "${TABLETFX_NAM_CORE_ROOT}/Dependencies/nlohmann")
+target_compile_features(tabletfx_nam_core PUBLIC cxx_std_20)
+target_compile_definitions(tabletfx_nam_core PUBLIC
+    NAM_SAMPLE_FLOAT
+    NAM_ENABLE_A2_FAST)
+set_target_properties(tabletfx_nam_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
+add_library(tabletfx_nam_inspector STATIC
+    src/nam/model_inspector.cpp
+    src/nam/sha256.cpp)
 target_include_directories(tabletfx_nam_inspector PUBLIC include)
+
+add_library(tabletfx_nam_runtime_objects OBJECT
+    src/nam/model_runtime.cpp
+    src/nam/weights_hash.cpp)
+target_include_directories(tabletfx_nam_runtime_objects PUBLIC include)
+target_include_directories(tabletfx_nam_runtime_objects SYSTEM PRIVATE
+    "${TABLETFX_NAM_CORE_ROOT}/NAM"
+    "${TABLETFX_NAM_CORE_ROOT}/Dependencies/eigen"
+    "${TABLETFX_NAM_CORE_ROOT}/Dependencies/nlohmann")
+target_compile_features(tabletfx_nam_runtime_objects PRIVATE cxx_std_20)
+target_compile_definitions(tabletfx_nam_runtime_objects PRIVATE
+    NAM_SAMPLE_FLOAT
+    NAM_ENABLE_A2_FAST)
+
+# Inject both object libraries directly into consumers. NAM Core registers its
+# architecture parsers through static initializers, which static archives may
+# discard when no ordinary symbol reference points at each parser object.
+add_library(tabletfx_nam_runtime INTERFACE)
+target_sources(tabletfx_nam_runtime INTERFACE
+    $<TARGET_OBJECTS:tabletfx_nam_runtime_objects>
+    $<TARGET_OBJECTS:tabletfx_nam_core>)
+target_include_directories(tabletfx_nam_runtime INTERFACE include)
+target_link_libraries(tabletfx_nam_runtime INTERFACE tabletfx_nam_inspector)
+
+add_executable(tabletfx_nam_model_runtime_bench
+    apps/nam_model_runtime_bench.cpp)
+target_link_libraries(tabletfx_nam_model_runtime_bench
+    PRIVATE tabletfx_nam_runtime tabletfx_core)
 
 
 include(CTest)
@@ -728,6 +796,15 @@ if(BUILD_TESTING)
         PRIVATE tabletfx_nam_inspector)
     add_test(NAME tabletfx_nam_model_inspector_tests
         COMMAND tabletfx_nam_model_inspector_tests)
+
+    add_executable(tabletfx_nam_model_runtime_tests
+        tests/test_nam_model_runtime.cpp)
+    target_compile_definitions(tabletfx_nam_model_runtime_tests PRIVATE
+        TABLETFX_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+    target_link_libraries(tabletfx_nam_model_runtime_tests
+        PRIVATE tabletfx_nam_runtime tabletfx_core)
+    add_test(NAME tabletfx_nam_model_runtime_tests
+        COMMAND tabletfx_nam_model_runtime_tests)
 
     add_executable(tabletfx_essex_vibe_tests tests/test_essex_vibe.cpp)
     target_link_libraries(tabletfx_essex_vibe_tests PRIVATE tabletfx_core)

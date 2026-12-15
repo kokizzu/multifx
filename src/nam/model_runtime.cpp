@@ -1,0 +1,322 @@
+#include "tabletfx/nam/model_runtime.hpp"
+
+#include "get_dsp.h"
+#include "json.hpp"
+#include "wavenet/a2_fast.h"
+
+#include <algorithm>
+#include <atomic>
+#include <cmath>
+#include <fstream>
+#include <limits>
+#include <system_error>
+#include <utility>
+#include <vector>
+
+namespace tabletfx::nam {
+namespace {
+
+[[nodiscard]] std::string read_bounded_document(
+    const std::filesystem::path& path, const InspectionLimits& limits) {
+    constexpr std::uintmax_t hard_file_limit = 64U * 1024U * 1024U;
+    const std::uintmax_t file_limit = std::min(
+        static_cast<std::uintmax_t>(limits.max_file_bytes), hard_file_limit);
+    std::error_code file_size_error;
+    const std::uintmax_t file_size = std::filesystem::file_size(path, file_size_error);
+    if (file_size_error) {
+        throw ModelRuntimeError(ModelRuntimeErrorCode::IoFailure,
+                                "NAM model file size could not be read");
+    }
+    if (file_size == 0U || file_size > file_limit ||
+        file_size > static_cast<std::uintmax_t>(
+                        std::numeric_limits<std::streamsize>::max())) {
+        throw InspectionError(file_size == 0U ? InspectionErrorCode::MalformedJson
+                                               : InspectionErrorCode::FileTooLarge,
+                              "NAM model file is empty or exceeds the configured byte limit");
+    }
+    std::ifstream input(path, std::ios::binary);
+    if (!input.is_open()) {
+        throw ModelRuntimeError(ModelRuntimeErrorCode::IoFailure,
+                                "NAM model file could not be opened");
+    }
+    std::string document(static_cast<std::size_t>(file_size), '\0');
+    input.read(document.data(), static_cast<std::streamsize>(document.size()));
+    if (input.gcount() != static_cast<std::streamsize>(document.size())) {
+        throw ModelRuntimeError(ModelRuntimeErrorCode::IoFailure,
+                                "NAM model file changed or ended during reading");
+    }
+    if (input.peek() != std::char_traits<char>::eof()) {
+        throw InspectionError(InspectionErrorCode::FileTooLarge,
+                              "NAM model file grew beyond the configured byte limit");
+    }
+    if (input.bad()) {
+        throw ModelRuntimeError(ModelRuntimeErrorCode::IoFailure,
+                                "NAM model file could not be read completely");
+    }
+    return document;
+}
+
+[[nodiscard]] bool is_a2_wavenet(const nlohmann::json& model) {
+    if (!model.is_object() || !model.contains("architecture") ||
+        model["architecture"] != "WaveNet" || !model.contains("config") ||
+        !model["config"].is_object()) {
+        return false;
+    }
+    int channels = 0;
+    return ::nam::wavenet::a2_fast::is_a2_shape(model["config"], &channels) &&
+           (channels == 3 || channels == 8);
+}
+
+[[nodiscard]] bool supports_a2_runtime(const nlohmann::json& model) {
+    if (!model.is_object() || !model.contains("architecture") ||
+        !model["architecture"].is_string()) {
+        return false;
+    }
+    if (model["architecture"] == "WaveNet") {
+        return is_a2_wavenet(model);
+    }
+    if (model["architecture"] != "SlimmableContainer" ||
+        !model.contains("config") || !model["config"].is_object() ||
+        !model["config"].contains("submodels") ||
+        !model["config"]["submodels"].is_array()) {
+        return false;
+    }
+    const auto& submodels = model["config"]["submodels"];
+    if (submodels.empty() || submodels.size() > 2U) {
+        return false;
+    }
+    double previous_maximum = -1.0;
+    for (const auto& submodel : submodels) {
+        if (!submodel.is_object() || !submodel.contains("max_value") ||
+            !submodel["max_value"].is_number() || !submodel.contains("model")) {
+            return false;
+        }
+        const double maximum = submodel["max_value"].get<double>();
+        if (!std::isfinite(maximum) || maximum <= previous_maximum ||
+            maximum > 1.0 || !is_a2_wavenet(submodel["model"])) {
+            return false;
+        }
+        previous_maximum = maximum;
+    }
+    return true;
+}
+
+} // namespace
+
+ModelRuntimeError::ModelRuntimeError(ModelRuntimeErrorCode code,
+                                     std::string message)
+    : std::runtime_error(std::move(message)), code_(code) {}
+
+ModelRuntimeErrorCode ModelRuntimeError::code() const noexcept {
+    return code_;
+}
+
+struct NamAmpModel::Impl {
+    Inspection inspection;
+    std::unique_ptr<::nam::DSP> dsp;
+    std::vector<float> input_scratch;
+    std::vector<float> output_scratch;
+    std::size_t max_block_frames = 0U;
+    std::size_t weight_payload_bytes = 0U;
+    bool weights_hash_verified = false;
+    std::atomic<bool> processing_failed{false};
+};
+
+NamAmpModel::NamAmpModel(std::unique_ptr<Impl> impl) noexcept
+    : impl_(std::move(impl)) {}
+
+NamAmpModel::~NamAmpModel() = default;
+NamAmpModel::NamAmpModel(NamAmpModel&& other) noexcept = default;
+NamAmpModel& NamAmpModel::operator=(NamAmpModel&& other) noexcept = default;
+
+NamAmpModel NamAmpModel::load_file(const std::filesystem::path& path,
+                                   const ModelRuntimeOptions& options) {
+    if (!std::isfinite(options.sample_rate_hz) ||
+        options.sample_rate_hz < 8000.0 || options.sample_rate_hz > 384000.0 ||
+        options.max_block_frames == 0U || options.max_block_frames > 4096U ||
+        options.max_block_frames > static_cast<std::size_t>(
+                                       std::numeric_limits<int>::max()) ||
+        options.inspection_limits.max_file_bytes == 0U) {
+        throw ModelRuntimeError(ModelRuntimeErrorCode::InvalidOptions,
+                                "NAM runtime options are outside the supported bounds");
+    }
+
+    std::string document = read_bounded_document(
+        path, options.inspection_limits);
+    Inspection inspection = inspect_nam_document(
+        document, options.inspection_limits);
+
+    bool hash_verified = false;
+    if (inspection.claimed_weights_hash.has_value()) {
+        const std::string computed = calculate_nam_weights_hash(
+            document, options.inspection_limits);
+        if (computed != *inspection.claimed_weights_hash) {
+            throw ModelRuntimeError(ModelRuntimeErrorCode::WeightsHashMismatch,
+                                    "NAM weights_hash does not match the model weights");
+        }
+        hash_verified = true;
+    }
+
+    nlohmann::json model = nlohmann::json::parse(document.begin(), document.end());
+    std::string{}.swap(document);
+
+    if (!supports_a2_runtime(model)) {
+        throw ModelRuntimeError(ModelRuntimeErrorCode::UnsupportedArchitecture,
+                                "Only A2-shaped WaveNet and SlimmableContainer models are currently supported");
+    }
+    if (!model.contains("sample_rate") && inspection.sample_rate_assumed) {
+        // NAM Core treats an absent rate as unknown. Set the documented format
+        // default in the parsed copy so Reset sees the explicit 48 kHz value.
+        model["sample_rate"] = inspection.sample_rate_hz;
+    }
+    if (std::abs(inspection.sample_rate_hz - options.sample_rate_hz) > 1.0e-6) {
+        throw ModelRuntimeError(ModelRuntimeErrorCode::UnsupportedSampleRate,
+                                "NAM model and host sample rates must match until device-rate adaptation is integrated");
+    }
+
+    std::unique_ptr<::nam::DSP> dsp;
+    try {
+        ::nam::dspData config;
+        config.version = model.at("version").get<std::string>();
+        config.architecture = model.at("architecture").get<std::string>();
+        config.config = model.at("config");
+        config.metadata = model.value("metadata", nlohmann::json());
+        config.weights = model.at("weights").get<std::vector<float>>();
+        config.expected_sample_rate = inspection.sample_rate_hz;
+
+        ::nam::DspLoadOptions load_options;
+        load_options.prewarm = false;
+        dsp = ::nam::get_dsp(config, load_options);
+        // Release the parsed envelope and nested serialized weights before the
+        // model state is reset and prewarmed. The Core owns the active DSP data.
+        model = nullptr;
+        config.config = nullptr;
+        config.metadata = nullptr;
+        std::vector<float>{}.swap(config.weights);
+        if (!dsp || dsp->NumInputChannels() != 1 || dsp->NumOutputChannels() != 1) {
+            throw ModelRuntimeError(ModelRuntimeErrorCode::InvalidChannels,
+                                    "NAM A2 runtime requires a mono-in/mono-out model");
+        }
+        dsp->SetPrewarmOnReset(false);
+        dsp->Reset(options.sample_rate_hz,
+                   static_cast<int>(options.max_block_frames));
+        dsp->prewarm();
+    } catch (const ModelRuntimeError&) {
+        throw;
+    } catch (const std::exception& error) {
+        throw ModelRuntimeError(ModelRuntimeErrorCode::CoreLoadFailure,
+                                std::string("NAM Core failed to construct or prewarm the model: ") +
+                                    error.what());
+    }
+
+    auto impl = std::make_unique<Impl>();
+    impl->inspection = std::move(inspection);
+    impl->dsp = std::move(dsp);
+    impl->input_scratch.resize(options.max_block_frames);
+    impl->output_scratch.resize(options.max_block_frames);
+    impl->max_block_frames = options.max_block_frames;
+    impl->weights_hash_verified = hash_verified;
+    impl->weight_payload_bytes = impl->inspection.weight_count * sizeof(float);
+    return NamAmpModel(std::move(impl));
+}
+
+std::size_t NamAmpModel::memory_bytes() const noexcept {
+    if (!impl_) {
+        return sizeof(*this);
+    }
+    // The Core API does not expose all internal activation/history buffers.
+    // This reports a lower bound: wrapper, preallocated scratch and model
+    // parameter payload, not allocator metadata or the full Core state.
+    return sizeof(*this) + sizeof(Impl) + scratch_bytes() +
+           model_weight_payload_bytes();
+}
+
+const Inspection& NamAmpModel::inspection() const noexcept {
+    static const Inspection empty{};
+    return impl_ ? impl_->inspection : empty;
+}
+
+bool NamAmpModel::weights_hash_verified() const noexcept {
+    return impl_ && impl_->weights_hash_verified;
+}
+
+bool NamAmpModel::processing_failed() const noexcept {
+    return !impl_ || impl_->processing_failed.load(std::memory_order_acquire);
+}
+
+std::size_t NamAmpModel::scratch_bytes() const noexcept {
+    return impl_ ? (impl_->input_scratch.capacity() +
+                    impl_->output_scratch.capacity()) * sizeof(float) : 0U;
+}
+
+std::size_t NamAmpModel::model_weight_payload_bytes() const noexcept {
+    return impl_ ? impl_->weight_payload_bytes : 0U;
+}
+
+void NamAmpModel::process(std::span<float> interleaved,
+                          std::uint16_t channels) noexcept {
+    process_impl(interleaved, channels, true);
+}
+
+void NamAmpModel::process_bypassed(std::span<float> interleaved,
+                                   std::uint16_t channels) noexcept {
+    // Keep the recurrent model state current while its output is crossfaded
+    // out. It uses the same preallocated float32 scratch as active processing.
+    process_impl(interleaved, channels, false);
+}
+
+void NamAmpModel::process_impl(std::span<float> interleaved,
+                               std::uint16_t channels,
+                               bool audible) noexcept {
+    if (!impl_ || processing_failed() ||
+        (channels != 1U && channels != 2U) ||
+        interleaved.size() % channels != 0U) {
+        return;
+    }
+    const std::size_t total_frames = interleaved.size() / channels;
+    for (std::size_t block_start = 0U; block_start < total_frames;) {
+        const std::size_t block_frames = std::min(
+            impl_->max_block_frames, total_frames - block_start);
+        bool finite_input = true;
+        for (std::size_t frame = 0U; frame < block_frames; ++frame) {
+            const std::size_t sample_index = (block_start + frame) * channels;
+            const float sample = interleaved[sample_index];
+            if (!std::isfinite(sample)) {
+                finite_input = false;
+                break;
+            }
+            impl_->input_scratch[frame] = sample;
+        }
+        if (!finite_input) {
+            return;
+        }
+        float* input_channels[]{impl_->input_scratch.data()};
+        float* output_channels[]{impl_->output_scratch.data()};
+        try {
+            impl_->dsp->process(input_channels, output_channels,
+                                static_cast<int>(block_frames));
+        } catch (...) {
+            impl_->processing_failed.store(true, std::memory_order_release);
+            return;
+        }
+        for (std::size_t frame = 0U; frame < block_frames; ++frame) {
+            if (!std::isfinite(impl_->output_scratch[frame])) {
+                impl_->processing_failed.store(true, std::memory_order_release);
+                return;
+            }
+        }
+        if (audible) {
+            for (std::size_t frame = 0U; frame < block_frames; ++frame) {
+                const std::size_t sample_index = (block_start + frame) * channels;
+                const float sample = impl_->output_scratch[frame];
+                interleaved[sample_index] = sample;
+                if (channels == 2U) {
+                    interleaved[sample_index + 1U] = sample;
+                }
+            }
+        }
+        block_start += block_frames;
+    }
+}
+
+} // namespace tabletfx::nam

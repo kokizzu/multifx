@@ -1,0 +1,243 @@
+#include "tabletfx/nam/model_runtime.hpp"
+
+#include "tabletfx/wav.hpp"
+
+#include <atomic>
+#include <chrono>
+#include <cmath>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+namespace {
+
+std::atomic<bool> count_allocations{false};
+std::atomic<std::size_t> allocation_count{0U};
+
+void require(bool condition, const char* message) {
+    if (!condition) {
+        throw std::runtime_error(message);
+    }
+}
+
+std::filesystem::path write_temp_model(std::string_view document) {
+    const auto suffix = std::chrono::steady_clock::now().time_since_epoch().count();
+    const auto path = std::filesystem::temp_directory_path() /
+        ("tabletfx-nam-runtime-" + std::to_string(suffix) + ".nam");
+    std::ofstream output(path, std::ios::binary);
+    require(static_cast<bool>(output), "temporary NAM model could not be created");
+    output.write(document.data(), static_cast<std::streamsize>(document.size()));
+    require(static_cast<bool>(output), "temporary NAM model could not be written");
+    return path;
+}
+
+void test_nam_weights_hash_vectors_and_structure() {
+    const std::string leaf =
+        R"({"version":"0.7.0","architecture":"Linear","config":{},"weights":[1,2,0]})";
+    require(tabletfx::nam::calculate_nam_weights_hash(leaf) ==
+                "nam-content-v1:9fbc5cf74b19f1471f76735db8faafd858e56f003a4c084b0b5e8f6eee355e02",
+            "NAM leaf weight hash differs from the official float32 vector");
+
+    const std::string negative_zero =
+        R"({"version":"0.7.0","architecture":"Linear","config":{},"weights":[1,2,-0.0]})";
+    require(tabletfx::nam::calculate_nam_weights_hash(negative_zero) ==
+                tabletfx::nam::calculate_nam_weights_hash(leaf),
+            "NAM content hash did not normalize negative zero");
+
+    const std::string sequential =
+        R"({"version":"0.7.0","architecture":"Sequential","config":{"models":[{"version":"0.7.0","architecture":"Linear","config":{},"weights":[1]},{"version":"0.7.0","architecture":"Linear","config":{},"weights":[2]}]},"weights":[]})";
+    const std::string reversed =
+        R"({"version":"0.7.0","architecture":"Sequential","config":{"models":[{"version":"0.7.0","architecture":"Linear","config":{},"weights":[2]},{"version":"0.7.0","architecture":"Linear","config":{},"weights":[1]}]},"weights":[]})";
+    require(tabletfx::nam::calculate_nam_weights_hash(sequential) !=
+                tabletfx::nam::calculate_nam_weights_hash(reversed),
+            "NAM Sequential hash ignored model order");
+
+    const std::string slimmable =
+        R"({"version":"0.7.0","architecture":"SlimmableContainer","config":{"submodels":[{"max_value":1,"model":{"version":"0.7.0","architecture":"Linear","config":{},"weights":[2]}},{"max_value":0.5,"model":{"version":"0.7.0","architecture":"Linear","config":{},"weights":[1]}}]},"weights":[]})";
+    const std::string slimmable_sorted =
+        R"({"version":"0.7.0","architecture":"SlimmableContainer","config":{"submodels":[{"max_value":0.5,"model":{"version":"0.7.0","architecture":"Linear","config":{},"weights":[1]}},{"max_value":1,"model":{"version":"0.7.0","architecture":"Linear","config":{},"weights":[2]}}]},"weights":[]})";
+    require(tabletfx::nam::calculate_nam_weights_hash(slimmable) ==
+                tabletfx::nam::calculate_nam_weights_hash(slimmable_sorted),
+            "NAM SlimmableContainer hash did not sort submodels by max_value");
+}
+
+void test_hash_claim_mismatch_is_rejected_before_architecture_loading() {
+    const std::string mismatched =
+        R"({"version":"0.7.0","architecture":"Linear","config":{},"weights":[1,2,0],"weights_hash":"nam-content-v1:0000000000000000000000000000000000000000000000000000000000000000"})";
+    const auto path = write_temp_model(mismatched);
+    try {
+        bool rejected = false;
+        try {
+            (void)tabletfx::nam::NamAmpModel::load_file(path);
+        } catch (const tabletfx::nam::ModelRuntimeError& error) {
+            rejected = error.code() ==
+                tabletfx::nam::ModelRuntimeErrorCode::WeightsHashMismatch;
+        }
+        require(rejected, "a false NAM weights_hash claim was not rejected");
+    } catch (...) {
+        std::error_code ignored;
+        std::filesystem::remove(path, ignored);
+        throw;
+    }
+    std::error_code ignored;
+    std::filesystem::remove(path, ignored);
+
+    const std::string valid_claim =
+        R"({"version":"0.7.0","architecture":"Linear","config":{},"weights":[1,2,0],"weights_hash":"nam-content-v1:9fbc5cf74b19f1471f76735db8faafd858e56f003a4c084b0b5e8f6eee355e02"})";
+    const auto valid_path = write_temp_model(valid_claim);
+    try {
+        bool hash_accepted = false;
+        try {
+            (void)tabletfx::nam::NamAmpModel::load_file(valid_path);
+        } catch (const tabletfx::nam::ModelRuntimeError& error) {
+            hash_accepted = error.code() ==
+                tabletfx::nam::ModelRuntimeErrorCode::UnsupportedArchitecture;
+        }
+        require(hash_accepted,
+                "valid NAM weight hash was rejected as a mismatch");
+    } catch (...) {
+        std::error_code ignored_valid;
+        std::filesystem::remove(valid_path, ignored_valid);
+        throw;
+    }
+    std::error_code ignored_valid;
+    std::filesystem::remove(valid_path, ignored_valid);
+}
+
+void test_a2_runtime_on_local_prerecorded_guitar() {
+    const std::filesystem::path root(TABLETFX_SOURCE_DIR);
+    const auto model_path = root /
+        "third_party/NeuralAmpModelerCore/example_models/A2.nam";
+    const auto guitar_path = root /
+        "testdata/reference_audio/guitar-techs-p3-music/P3_music/audio/"
+        "directinput/directinput_01.wav";
+
+    const tabletfx::AudioBuffer guitar = tabletfx::read_wav(guitar_path);
+    require(guitar.sample_rate == 48000U && guitar.channels == 2U &&
+                guitar.frames() > 512U,
+            "local Guitar-TECHS DI fixture is not 48 kHz stereo prerecorded guitar");
+
+    tabletfx::nam::ModelRuntimeOptions options;
+    options.max_block_frames = 128U;
+    auto model = tabletfx::nam::NamAmpModel::load_file(model_path, options);
+    require(model.inspection().architecture_id ==
+                tabletfx::nam::ArchitectureId::SlimmableContainer,
+            "A2 example was not inspected as a SlimmableContainer");
+    require(!model.inspection().claimed_weights_hash.has_value() &&
+                !model.weights_hash_verified(),
+            "A2 sample's absent hash claim was incorrectly reported as verified");
+    require(model.scratch_bytes() == 128U * 2U * sizeof(float),
+            "NAM scratch storage differs from the fixed 128-frame mono buffers");
+    require(model.model_weight_payload_bytes() ==
+                model.inspection().weight_count * sizeof(float) &&
+                model.memory_bytes() >= model.scratch_bytes() +
+                                        model.model_weight_payload_bytes(),
+            "NAM memory accounting omitted scratch or the weight payload lower bound");
+
+    constexpr std::size_t frames = 257U;
+    std::vector<float> processed(guitar.interleaved.begin(),
+                                 guitar.interleaved.begin() +
+                                     static_cast<std::ptrdiff_t>(frames * 2U));
+    allocation_count.store(0U, std::memory_order_relaxed);
+    count_allocations.store(true, std::memory_order_release);
+    model.process(processed, 2U);
+    count_allocations.store(false, std::memory_order_release);
+    require(allocation_count.load(std::memory_order_relaxed) == 0U,
+            "first multi-block NAM process call allocated on the audio path");
+    require(!model.processing_failed(), "NAM A2 processing reported a runtime fault");
+    bool audible = false;
+    for (std::size_t frame = 0U; frame < frames; ++frame) {
+        const float left = processed[frame * 2U];
+        const float right = processed[frame * 2U + 1U];
+        require(std::isfinite(left) && left == right,
+                "NAM stereo output is non-finite or not the duplicated mono result");
+        audible = audible || std::abs(left) > 1.0e-5F;
+    }
+    require(audible, "NAM A2 model produced no audible samples from the guitar fixture");
+
+    std::vector<float> bypassed(guitar.interleaved.begin(),
+                                guitar.interleaved.begin() + 256);
+    const std::vector<float> dry = bypassed;
+    allocation_count.store(0U, std::memory_order_relaxed);
+    count_allocations.store(true, std::memory_order_release);
+    model.process_bypassed(bypassed, 2U);
+    for (int block = 0; block < 32; ++block) {
+        model.process(processed, 2U);
+    }
+    count_allocations.store(false, std::memory_order_release);
+    require(allocation_count.load(std::memory_order_relaxed) == 0U,
+            "NAM process or bypass-state advancement allocated on the audio path");
+    require(bypassed == dry, "NAM bypass advancement changed the dry samples");
+    require(!model.processing_failed(), "NAM model failed during repeated processing");
+}
+
+void test_rate_and_architecture_limits() {
+    const std::filesystem::path root(TABLETFX_SOURCE_DIR);
+    const auto model_path = root /
+        "third_party/NeuralAmpModelerCore/example_models/A2.nam";
+    tabletfx::nam::ModelRuntimeOptions wrong_rate;
+    wrong_rate.sample_rate_hz = 44100.0;
+    bool rate_rejected = false;
+    try {
+        (void)tabletfx::nam::NamAmpModel::load_file(model_path, wrong_rate);
+    } catch (const tabletfx::nam::ModelRuntimeError& error) {
+        rate_rejected = error.code() ==
+            tabletfx::nam::ModelRuntimeErrorCode::UnsupportedSampleRate;
+    }
+    require(rate_rejected,
+            "runtime accepted an unadapted 44.1 kHz host for a 48 kHz NAM model");
+
+    const auto linear_path = write_temp_model(
+        R"({"version":"0.7.0","architecture":"Linear","config":{},"weights":[0]})");
+    try {
+        bool architecture_rejected = false;
+        try {
+            (void)tabletfx::nam::NamAmpModel::load_file(linear_path);
+        } catch (const tabletfx::nam::ModelRuntimeError& error) {
+            architecture_rejected = error.code() ==
+                tabletfx::nam::ModelRuntimeErrorCode::UnsupportedArchitecture;
+        }
+        require(architecture_rejected,
+                "runtime inferred A2 support for an unverified architecture");
+    } catch (...) {
+        std::error_code ignored;
+        std::filesystem::remove(linear_path, ignored);
+        throw;
+    }
+    std::error_code ignored;
+    std::filesystem::remove(linear_path, ignored);
+}
+
+} // namespace
+
+void* operator new(std::size_t size) {
+    if (count_allocations.load(std::memory_order_acquire)) {
+        allocation_count.fetch_add(1U, std::memory_order_relaxed);
+    }
+    if (void* memory = std::malloc(size == 0U ? 1U : size)) return memory;
+    throw std::bad_alloc();
+}
+void* operator new[](std::size_t size) { return ::operator new(size); }
+void operator delete(void* memory) noexcept { std::free(memory); }
+void operator delete[](void* memory) noexcept { std::free(memory); }
+void operator delete(void* memory, std::size_t) noexcept { std::free(memory); }
+void operator delete[](void* memory, std::size_t) noexcept { std::free(memory); }
+
+int main() {
+    try {
+        test_nam_weights_hash_vectors_and_structure();
+        test_hash_claim_mismatch_is_rejected_before_architecture_loading();
+        test_a2_runtime_on_local_prerecorded_guitar();
+        test_rate_and_architecture_limits();
+    } catch (const std::exception& error) {
+        count_allocations.store(false, std::memory_order_release);
+        std::cerr << "NAM model runtime test failed: " << error.what() << '\n';
+        return 1;
+    }
+    std::cout << "NAM model runtime tests passed\n";
+    return 0;
+}

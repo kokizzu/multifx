@@ -1,0 +1,91 @@
+#pragma once
+
+#include "tabletfx/effect.hpp"
+#include "tabletfx/nam/model_inspector.hpp"
+
+#include <cstddef>
+#include <cstdint>
+#include <filesystem>
+#include <memory>
+#include <span>
+#include <stdexcept>
+#include <string>
+#include <string_view>
+
+namespace tabletfx::nam {
+
+enum class ModelRuntimeErrorCode {
+    IoFailure,
+    InvalidOptions,
+    WeightsHashMismatch,
+    UnsupportedArchitecture,
+    UnsupportedSampleRate,
+    InvalidChannels,
+    CoreLoadFailure,
+};
+
+class ModelRuntimeError final : public std::runtime_error {
+public:
+    ModelRuntimeError(ModelRuntimeErrorCode code, std::string message);
+    [[nodiscard]] ModelRuntimeErrorCode code() const noexcept;
+
+private:
+    ModelRuntimeErrorCode code_;
+};
+
+struct ModelRuntimeOptions {
+    double sample_rate_hz = 48000.0;
+    std::size_t max_block_frames = 128U;
+    InspectionLimits inspection_limits{};
+};
+
+// Calculates the NAM architecture-aware content hash without building a
+// second buffer containing serialized weights. Unknown architectures are
+// rejected rather than assigned a guessed hash scheme.
+[[nodiscard]] std::string calculate_nam_weights_hash(
+    std::string_view document,
+    const InspectionLimits& limits = {});
+
+// Off-callback loader and float32 NAM amp stage. The first supported runtime
+// is intentionally restricted to A2-shaped WaveNet models so malformed or
+// unexpectedly expensive model graphs are not passed into the Core loader.
+// For stereo hosts, the model receives the left input and its mono result is
+// copied to both channels, matching the audited ToneGrid mono-model routing.
+class NamAmpModel final : public Effect {
+public:
+    [[nodiscard]] static NamAmpModel load_file(
+        const std::filesystem::path& path,
+        const ModelRuntimeOptions& options = {});
+
+    ~NamAmpModel() override;
+    NamAmpModel(NamAmpModel&& other) noexcept;
+    NamAmpModel& operator=(NamAmpModel&& other) noexcept;
+    NamAmpModel(const NamAmpModel&) = delete;
+    NamAmpModel& operator=(const NamAmpModel&) = delete;
+
+    [[nodiscard]] std::string_view id() const noexcept override { return "nam-amp"; }
+    [[nodiscard]] std::size_t memory_bytes() const noexcept override;
+    [[nodiscard]] const Inspection& inspection() const noexcept;
+    [[nodiscard]] bool weights_hash_verified() const noexcept;
+    [[nodiscard]] bool processing_failed() const noexcept;
+    [[nodiscard]] std::size_t scratch_bytes() const noexcept;
+    [[nodiscard]] std::size_t model_weight_payload_bytes() const noexcept;
+
+    void process(std::span<float> interleaved,
+                 std::uint16_t channels) noexcept override;
+    void process_bypassed(std::span<float> interleaved,
+                          std::uint16_t channels) noexcept override;
+    // Resetting NAM history can allocate. A caller must replace this object
+    // with one prepared off the audio callback rather than resetting in place.
+    void reset() noexcept override {}
+
+private:
+    struct Impl;
+    explicit NamAmpModel(std::unique_ptr<Impl> impl) noexcept;
+    void process_impl(std::span<float> interleaved, std::uint16_t channels,
+                      bool audible) noexcept;
+
+    std::unique_ptr<Impl> impl_;
+};
+
+} // namespace tabletfx::nam

@@ -1,4 +1,10 @@
 # Offline NAM model inspection and import safety.
-.PHONY: test-nam-model-inspector
+.PHONY: test-nam-model-inspector test-nam-model-runtime bench-nam-model-runtime
 test-nam-model-inspector:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_nam_model_inspector_tests --test-filter '^tabletfx_nam_model_inspector_tests$$' --verbose
+
+test-nam-model-runtime:
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_nam_model_runtime_tests --test-filter '^tabletfx_nam_model_runtime_tests$$' --verbose
+
+bench-nam-model-runtime:
+	$(PYTHON) scripts/run_cmake.py bench-nam-model-runtime

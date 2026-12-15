@@ -64,6 +64,52 @@ local-guitar Play/switch test took 1:36. `make -s test-docs` and
 `make -s research-verify` each completed in under one second. The one CPU
 deadline miss remains qualified above and needs a quiet-host repeat.
 
+## ToneGrid-inspired native NAM A2 runtime (2026-12-16)
+
+The first playback backend uses the pinned NeuralAmpModelerCore v0.6.2 and
+accepts user-supplied A2-shaped WaveNet or SlimmableContainer files only. It
+loads, validates, resets, and prewarms off the audio callback. Core currently
+requires a model/host sample-rate match; an absent NAM sample rate is treated
+as the format's 48 kHz default. The processor takes the left channel of a
+stereo float32 stream and duplicates its mono model output to both channels.
+It uses two preallocated 128-float scratch arrays (1,024 B), splits larger
+blocks without callback allocation, and advances model state when bypassed.
+There is no PCM conversion inside the effect. It has not yet been connected to
+the production graph, app picker, browser/WASM, or Windows live host; therefore
+these measurements do not establish model-toggle or preset-switch continuity.
+
+The preliminary Release benchmark ran on an AMD Ryzen 9 5950X with the Core's
+A2 example model (14,017 weights, no embedded `weights_hash` claim) and the
+locally mounted Guitar-TECHS stereo prerecorded DI. It used 48 kHz, 128-frame
+callbacks (2.6667 ms budget), 1,000 warm-up calls, and 5,000 measured calls.
+The reported percentage is the entire NAM processor-call time divided by that
+single callback budget, not incremental CPU over a dry path or a device DSP
+meter:
+
+| Metric | Result |
+| --- | ---: |
+| p50 / p95 / p99 / p99.9 / maximum callback budget | 5.0818% / 5.8108% / 6.9924% / 8.9298% / 18.8202% |
+| Deadline misses | 0 / 5,000 |
+| Load plus prewarm | 16.7647 ms |
+| Wrapper scratch | 1,024 B |
+| Model weight payload lower bound | 56,068 B |
+| Reported model-memory lower bound | 57,668 B |
+| Process RSS change after model load | 3,358,720 B |
+
+Host load averages before and after that run were 3.97/5.34/6.43 and
+4.36/5.28/6.36, respectively. The 18.8202% maximum is a scheduler-sensitive
+single-block outlier; this single desktop run is preliminary and does not
+establish sustained real-time performance on Android, Linux audio hardware, or
+Windows. The RSS delta includes Core/runtime overhead and is not attributable
+solely to the model. Native parser/hash and runtime tests pass, and
+`make -s windows-cross-build` successfully compiles the Core runtime and
+benchmark for MinGW; no physical Windows execution was performed.
+
+WASAPI still converts endpoint PCM once at capture into float32, keeps effects
+in float32, then encodes once at final render. Browser AudioWorklet also uses
+Float32. Android/Linux live adapters and device-rate conversion remain open;
+the NAM stage itself performs no ADC/DAC or PCM conversion.
+
 ## ToneGrid-inspired Tone Tilt and ADT Spread (2026-12-16)
 
 These are independently authored effects inspired by the audited ToneGrid
