@@ -10014,6 +10014,59 @@
       "qualification": "Kill Dry is a project-authored direct-path control on existing Multi-Delay ID 72. It adds no new model, and does not claim Fractal default, transition behavior, firmware applicability, DSP, or sound parity. Serial wet-only operation may be silent between repeats or at Mix 0.",
       "implementation_commit": "54912c7c9d4fcd9d9533bbd5ec359ef1f8360036",
       "status": "Implementation/docs commit 54912c7c9d4fcd9d9533bbd5ec359ef1f8360036 is published and verified on origin/main. Native, offline CLI, browser/WASM, Windows host, and MinGW checks pass; quiet-host timing and physical/manual checks remain."
+    },
+    {
+      "name": "ToneGrid full-source feature adoption roadmap",
+      "date": "2026-12-16",
+      "device": "ToneGrid pinned public source snapshot d1c6c58d9d4c36f3e6686228d0570c43df66004e; its displayed source revision is 4854b2a1ed3cca8059a95b9cf6120ca00f5ca0e5.",
+      "feature": "Track all relevant ToneGrid DSP, audio-route, model, preset, and application features separately from Multifx's existing generic effect families.",
+      "category": "source adoption audit",
+      "documented_controls": "The source includes a 13-slot board (nine NAM capture identities and four ordinary pedals), a distinct mono PitchEngine, Tone Tilt, ADT Stereo Spread, static model-metadata Amp Normalization, and model-attached Amp EQ. The wider application includes device-rate conversion, NAM_ENABLE_A2_FAST, optional VST3 hosting, TONE3000 library/download integration, calibration/compensation, local preset/library flows, session recording, and PLAY/JAM/LEARN/RECORD modules.",
+      "project_controls": "Multifx keeps the existing 162-row categorized picker. The native pre-pedal PitchEngine core is being validated; complete platform routes are still open. Existing generic boost/drive/fuzz and wah/compression/EQ/reverb/pitch roles do not reproduce ToneGrid's capture identities. Audio remains float32 between effects, with any required sample-rate conversion confined to device boundaries.",
+      "verification": {
+        "source_audit": "The pinned repository, README, source file map, build flags, license/content notices, and local Multifx requirements were compared. The browser web tool could not open GitHub pages in this turn; the previously audited immutable snapshot and exact source URLs were used.",
+        "documentation": "README.md and IMPLEMENTATION_CHECKLIST.md enumerate the source feature set and separate existing roles, implementation work, optional integrations, licensing, and current eight-stage/13-slot mismatch. make -s test-docs passes with 326 source requirements / 354 tracked rows; make -s research-verify passes with 271 completed checkpoints / 19 queued; jq empty research-state.json and git diff --check pass."
+      },
+      "remaining": [
+        "Complete pre-pedal mono PitchEngine wiring and tests in browser/WASM, offline CLI, and Windows.",
+        "Implement full 13-slot preset graphs and production preset/scene persistence.",
+        "Add tested device-rate adaptation at capture/render boundaries where required.",
+        "Audit supported NAM architectures including A2 Fast, then implement model metadata, calibration, off-callback loading, and provenance.",
+        "Implement input calibration/compensation, metadata-attached Amp EQ and Amp Normalization, and a general session recorder.",
+        "Review VST3 and TONE3000 separately for SDK/API terms, license, security, provenance, offline mode, and realtime budget; do not bundle content.",
+        "Decide whether JAM and LEARN modules belong in TabletFX scope; only human listening and target-device checks should remain after in-scope automation is complete."
+      ],
+      "official_sources": [
+        {
+          "title": "ToneGrid pinned source snapshot",
+          "url": "https://github.com/gbenselum/tonegrid-source/tree/d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+          "revision": "Pinned source tree d1c6c58d9d4c36f3e6686228d0570c43df66004e; SOURCE-REVISION.txt reports source revision 4854b2a1ed3cca8059a95b9cf6120ca00f5ca0e5."
+        },
+        {
+          "title": "ToneGrid README and application workflows",
+          "url": "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/README.md",
+          "revision": "Pinned README from the audited source snapshot."
+        },
+        {
+          "title": "ToneGrid device-rate processing and build configuration",
+          "url": "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/DeviceRateProcessor.cpp",
+          "revision": "Pinned source implementation; input/output rate adapter, no per-pedal conversion."
+        },
+        {
+          "title": "ToneGrid licensing scope and content terms",
+          "url": "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/LICENSING.md",
+          "revision": "Pinned source license notices; application code and capture/content assets have separate terms."
+        }
+      ],
+      "source_urls": [
+        "https://github.com/gbenselum/tonegrid-source/tree/d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/README.md",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/DeviceRateProcessor.cpp",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/LICENSING.md",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/CONTENT.md"
+      ],
+      "qualification": "This is an adoption roadmap, not a claim of source or application parity. ToneGrid's application is AGPL-3.0-only; its NAM captures, IRs, presets, graphics, logos, and lesson content have separate terms. Multifx does not copy source or bundle those assets. VST3 and TONE3000 are separate optional integrations, not pedal DSP effects.",
+      "status": "Full pinned-source map recorded in README.md and IMPLEMENTATION_CHECKLIST.md. Implementation remains incomplete; finish automated routes and in-scope features before leaving only manual tests."
     }
   ],
   "previous_checkpoint": {
