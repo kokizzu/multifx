@@ -608,6 +608,56 @@ bool parse_wasapi_live_host_options(
             }
             continue;
         }
+        if (option == "--pre-pedal-pitch-mode") {
+            if (argument >= arguments.size()) {
+                error = "--pre-pedal-pitch-mode requires off, transpose, or octaver";
+                return false;
+            }
+            const std::string_view mode = arguments[argument++];
+            if (mode == "off") {
+                parsed.pre_pedal_pitch.mode = tabletfx::PrePedalPitchMode::Off;
+            } else if (mode == "transpose") {
+                parsed.pre_pedal_pitch.mode =
+                    tabletfx::PrePedalPitchMode::Transpose;
+            } else if (mode == "octaver") {
+                parsed.pre_pedal_pitch.mode =
+                    tabletfx::PrePedalPitchMode::Octaver;
+            } else {
+                error = "--pre-pedal-pitch-mode requires off, transpose, or octaver";
+                return false;
+            }
+            continue;
+        }
+        if (option == "--pre-pedal-pitch-semitones") {
+            int semitones = 0;
+            if (argument >= arguments.size() ||
+                !parse_signed(arguments[argument++], semitones) ||
+                semitones < -24 || semitones > 24) {
+                error = "--pre-pedal-pitch-semitones must be within -24..24";
+                return false;
+            }
+            parsed.pre_pedal_pitch.semitones = semitones;
+            continue;
+        }
+        if (option == "--pre-pedal-pitch-dry-percent" ||
+            option == "--pre-pedal-pitch-down-percent" ||
+            option == "--pre-pedal-pitch-up-percent") {
+            float percent = 0.0F;
+            if (argument >= arguments.size() ||
+                !parse_float(arguments[argument++], percent) ||
+                percent < 0.0F || percent > 100.0F) {
+                error = std::string(option) + " must be within 0..100 percent";
+                return false;
+            }
+            if (option == "--pre-pedal-pitch-dry-percent") {
+                parsed.pre_pedal_pitch.dry_percent = percent;
+            } else if (option == "--pre-pedal-pitch-down-percent") {
+                parsed.pre_pedal_pitch.down_percent = percent;
+            } else {
+                parsed.pre_pedal_pitch.up_percent = percent;
+            }
+            continue;
+        }
         if (option == "--diatonic-harmonizer-interval") {
             if (argument >= arguments.size()) {
                 error = "--diatonic-harmonizer-interval requires an integer from -7 to 14";

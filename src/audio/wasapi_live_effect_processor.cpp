@@ -689,6 +689,25 @@ bool WasapiLiveEffectProcessor::configure_poly_pitch_shifter(
     return true;
 }
 
+bool WasapiLiveEffectProcessor::configure_pre_pedal_pitch(
+    const PrePedalPitchParameters& parameters) noexcept {
+    if (!supported_ || ready_.load(std::memory_order_acquire) ||
+        !valid_pre_pedal_pitch_parameters(parameters)) {
+        return false;
+    }
+    pre_pedal_pitch_config_ = parameters;
+    return true;
+}
+
+bool WasapiLiveEffectProcessor::set_pre_pedal_pitch_parameters(
+    const PrePedalPitchParameters& parameters) noexcept {
+    if (!ready_.load(std::memory_order_acquire) || !pre_pedal_pitch_ ||
+        !valid_pre_pedal_pitch_parameters(parameters)) {
+        return false;
+    }
+    return pre_pedal_pitch_->set_parameters(parameters);
+}
+
 bool WasapiLiveEffectProcessor::set_poly_pitch_shifter_position(
     const float position) noexcept {
     if (selected_effect_ != WasapiLiveEffectId::poly_pitch_shifter ||
@@ -1524,6 +1543,16 @@ float WasapiLiveEffectProcessor::poly_pitch_shifter_latency_ms()
                                : 0.0F;
 }
 
+std::size_t WasapiLiveEffectProcessor::pre_pedal_pitch_memory_bytes()
+    const noexcept {
+    return pre_pedal_pitch_ ? pre_pedal_pitch_->memory_bytes() : 0U;
+}
+
+std::uint32_t WasapiLiveEffectProcessor::pre_pedal_pitch_latency_samples()
+    const noexcept {
+    return pre_pedal_pitch_ ? pre_pedal_pitch_->latency_samples() : 0U;
+}
+
 std::size_t WasapiLiveEffectProcessor::standard_delay_memory_bytes()
     const noexcept {
     return standard_delay_ ? standard_delay_->memory_bytes() : 0U;
@@ -1623,6 +1652,16 @@ bool WasapiLiveEffectProcessor::configure_runtime(
     }
 
     const float sample_rate = static_cast<float>(runtime.sample_rate_hz);
+    std::unique_ptr<PrePedalPitchEngine> prepared_pre_pedal_pitch;
+    try {
+        prepared_pre_pedal_pitch = std::make_unique<PrePedalPitchEngine>(
+            sample_rate, runtime.max_block_frames);
+    } catch (...) {
+        return false;
+    }
+    if (!prepared_pre_pedal_pitch->set_parameters(pre_pedal_pitch_config_)) {
+        return false;
+    }
     if (!chain_.configure_lfo1(sample_rate, lfo1_rate_hz_)) {
         return false;
     }
@@ -2330,6 +2369,7 @@ bool WasapiLiveEffectProcessor::configure_runtime(
     max_callback_frames_ = runtime.max_block_frames;
     input_channels_ = runtime.input_channels;
     output_channels_ = runtime.output_channels;
+    pre_pedal_pitch_ = std::move(prepared_pre_pedal_pitch);
     callback_failed_.store(false, std::memory_order_relaxed);
     ready_.store(true, std::memory_order_release);
     return true;
@@ -2421,6 +2461,14 @@ void WasapiLiveEffectProcessor::process(
                                               processing_samples);
     const auto converted_input = convert_channels(
         input, input_channels, processing, processing_channels);
+    const bool selected_effect_is_input_gate =
+        selected_effect_ == WasapiLiveEffectId::noise_gate ||
+        selected_effect_ == WasapiLiveEffectId::fast_hard_gate ||
+        selected_effect_ == WasapiLiveEffectId::gate_expander;
+    if (converted_input.succeeded() && pre_pedal_pitch_ &&
+        !selected_effect_is_input_gate) {
+        pre_pedal_pitch_->process_interleaved(processing, processing_channels);
+    }
     if (selected_effect_ == WasapiLiveEffectId::poly_pitch_shifter &&
         poly_pitch_shifter_) {
         const float requested_position =
@@ -2646,6 +2694,10 @@ void WasapiLiveEffectProcessor::process(
         chain_processed = chain_.process(
             processing, processing_channels,
             std::span<float>(block_mix_scratch_.data(), processing_samples));
+    }
+    if (chain_processed && pre_pedal_pitch_ &&
+        selected_effect_is_input_gate) {
+        pre_pedal_pitch_->process_interleaved(processing, processing_channels);
     }
     if (selected_effect_ == WasapiLiveEffectId::phrase_looper &&
         phrase_looper_) {

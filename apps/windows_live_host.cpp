@@ -90,6 +90,9 @@ void print_usage(const char* executable) {
                  " [--poly-pitch-target-semitones -24..24]"
                  " [--poly-pitch-position 0..1] [--poly-pitch-mix 0..1]"
                  " [--poly-pitch-level-db -24..12]"
+                 " [--pre-pedal-pitch-mode off|transpose|octaver]"
+                 " [--pre-pedal-pitch-semitones -24..24]"
+                 " [--pre-pedal-pitch-{dry|down|up}-percent 0..100]"
                  " [--phrase-looper-high-pass-hz 0..20000]"
                  " [--phrase-looper-low-pass-hz 0..20000]"
                  " [--phrase-looper-half-speed|--phrase-looper-double-speed]"
@@ -362,6 +365,7 @@ void print_usage(const char* executable) {
                  "a second tap within 350 ms requests the project Outro.\n"
               << "standard Delay and Studio Pan Delay tap tempo are project-authored: "
                  "press T twice or more; accepted taps are 20–300 BPM.\n"
+              << "Pre-pedal Pitch is a separate project-authored float stage before the selected effect (after a selected input gate); default Off, Transpose defaults to +12 semitones, Octaver defaults to dry 100% / down 50% / up 0%. Press K to cycle Off / Transpose / Octaver; changes warm up and crossfade without stopping audio.\n"
               << "hall-reverb Diffuse is project-authored; its 72% default preserves "
                  "the prior 0.72 coefficient, with a 0..90% range.\n"
               << "hall-reverb Hall Size is project-authored: default 100%, range "
@@ -595,6 +599,10 @@ int main(int argc, char** argv) {
                                         options.hall_reverb,
                                         options.prime_bbd_delay,
                                         options.spring_reverb);
+    if (!processor.configure_pre_pedal_pitch(options.pre_pedal_pitch)) {
+        std::cerr << "Could not configure pre-pedal pitch before WASAPI startup.\n";
+        return 1;
+    }
     if (options.selected_effect == WasapiLiveEffectId::shelf_tilt_eq &&
         !processor.configure_shelf_tilt_eq(options.shelf_tilt_eq)) {
         std::cerr << "Could not configure Shelf/Tilt EQ before WASAPI startup.\n";
@@ -1406,9 +1414,19 @@ int main(int argc, char** argv) {
                           options.prime_drum_machine.fixed_fill_index) + 1U);
     }
     std::cout << ". Press Ctrl+C to stop.\n";
+    std::cout << "Pre-pedal Pitch: "
+              << (options.pre_pedal_pitch.mode ==
+                          tabletfx::PrePedalPitchMode::Off
+                      ? "Off"
+                      : options.pre_pedal_pitch.mode ==
+                                tabletfx::PrePedalPitchMode::Transpose
+                            ? "Transpose"
+                            : "Octaver")
+              << "; press K to cycle Off / Transpose / Octaver.\n";
 
     bool accent_pressed = false;
     bool drum_mute_pressed = false;
+    bool pre_pedal_pitch_key_pressed = false;
     bool rhythm_tap_bypass_key_pressed = false;
     bool rhythm_tap_delay_enabled = true;
     bool tesselator_space_pressed = false;
@@ -1510,6 +1528,34 @@ int main(int argc, char** argv) {
 
     while (stop_requested == 0 && backend.running() &&
            !processor.callback_failed()) {
+        const bool current_pre_pedal_pitch_key_pressed =
+            (GetAsyncKeyState('K') & 0x8000) != 0;
+        if (current_pre_pedal_pitch_key_pressed &&
+            !pre_pedal_pitch_key_pressed) {
+            tabletfx::PrePedalPitchParameters requested =
+                options.pre_pedal_pitch;
+            if (requested.mode == tabletfx::PrePedalPitchMode::Off) {
+                requested.mode = tabletfx::PrePedalPitchMode::Transpose;
+            } else if (requested.mode ==
+                       tabletfx::PrePedalPitchMode::Transpose) {
+                requested.mode = tabletfx::PrePedalPitchMode::Octaver;
+            } else {
+                requested.mode = tabletfx::PrePedalPitchMode::Off;
+            }
+            if (processor.set_pre_pedal_pitch_parameters(requested)) {
+                options.pre_pedal_pitch = requested;
+                const char* mode = requested.mode ==
+                        tabletfx::PrePedalPitchMode::Off
+                    ? "Off"
+                    : requested.mode ==
+                              tabletfx::PrePedalPitchMode::Transpose
+                        ? "Transpose"
+                        : "Octaver";
+                std::cout << "Pre-pedal Pitch: " << mode << ".\n";
+            }
+        }
+        pre_pedal_pitch_key_pressed =
+            current_pre_pedal_pitch_key_pressed;
         if (modulation_phase_reset_supported) {
             const bool reset_pressed =
                 (GetAsyncKeyState('M') & 0x8000) != 0;

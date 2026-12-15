@@ -163,6 +163,9 @@ web-test-prime-block-mix: test-block-mix web-build
 web-test-effect-switch-continuity: web-build
 	$(PYTHON) scripts/web.py test-effect-switch-continuity
 
+.PHONY: web-test-pre-pedal-pitch-engine
+web-test-pre-pedal-pitch-engine: test-pre-pedal-pitch-engine web-test-effect-switch-continuity
+
 .PHONY: web-test-effect-switch-continuity-cached
 web-test-effect-switch-continuity-cached:
 	$(PYTHON) scripts/web.py test-effect-switch-continuity

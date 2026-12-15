@@ -1,5 +1,69 @@
 # Latency, quality, and DSP-load protocol
 
+## ToneGrid-inspired pre-pedal PitchEngine (2026-12-16)
+
+The independently authored Off/Transpose/Octaver stage sits after input gating
+and before the pedal chain. Defaults are Off, 0 semitones, dry 100%, down 50%,
+and up 0%; transpose spans −24…+24 semitones. It reuses the project's EcoV1
+polyphonic STFT pitch shifter, not ToneGrid source or its pitch algorithm, and
+does not claim ToneGrid tracking, sound, or control parity. In Off, input stays
+immediate with zero added latency. The 128-sample delay remains warm in the
+background so active dry and wet material align. The wet pitch path has 128
+samples (2.667 ms at 48 kHz) of algorithmic latency. On enable, 1,024 analysis
+samples plus 128 warm-up samples precede a 480-sample/10 ms wet fade; the output
+stays dry during preparation and never passes through a silent buffer. Bypass
+fades back to immediate dry over 10 ms. Parameter snapshots are lock-free and
+the callback performs no allocation.
+
+The native Release benchmark on an AMD Ryzen 9 5950X used 48 kHz, mono,
+128-frame blocks (2.6667 ms deadline), 2,048 warm-up and 20,000 measured
+callbacks per profile. The percentages are elapsed PitchEngine time as a share
+of one callback budget, not whole-chain or target-device measurements:
+
+| Profile | p50 | p95 | p99 | p99.9 | Maximum | Deadline misses | State |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Off | 0.01163% | 0.01200% | 0.01463% | 0.21150% | 0.67766% | 0/20,000 | 315,728 B |
+| Transpose +12 | 4.61336% | 5.71890% | 6.63994% | 9.01035% | 19.56390% | 0/20,000 | 315,728 B |
+| Octaver, down voice only | 4.85040% | 6.09806% | 6.99581% | 8.69535% | 184.16500% | 1/20,000 | 315,728 B |
+| Octaver, up voice 50% | 9.59651% | 10.46730% | 12.10350% | 14.98350% | 37.61500% | 0/20,000 | 315,728 B |
+| Repeated Off/Transpose/Octaver changes | 4.57249% | 5.37540% | 6.31969% | 8.56860% | 9.51101% | 0/20,000 | 315,728 B |
+
+The default Octaver skips the up shifter while its level is zero; enabling the
+up voice increases measured DSP cost. The prepared native state is 1,072 B
+smaller after removing two unused stereo scratch buffers. Maximum values are
+single-sample timing outliers; p95/p99 are more representative. The down-only
+profile recorded one 184.17% callback-budget outlier and 1/20,000 deadline
+misses while the desktop host load was 6.49; other profiles recorded no misses.
+Repeat this benchmark during a controlled quiet-host window before treating the
+maximum or deadline-miss rate as representative. The 315,728 B native report includes
+both prepared shifters and scratch storage even when one voice is unused. The
+browser chain reports 504,316 B PitchEngine state; its surrounding chain memory
+(102,694,180 B) and WASM memory (120,848,384 B) remain unchanged across pitch
+enable/bypass. These figures are from the desktop test environment only.
+
+Automated coverage passes `make -s test-pre-pedal-pitch-engine`,
+`make -s test-multi-delay-cli`, `make -s test-windows-pre-pedal-pitch-engine`,
+`make -s test-windows-switch-continuity`, `make -s test-realtime-graph-switcher`,
+`make -s web-test-pre-pedal-pitch-engine`, and `make -s windows-cross-build`
+(132 MinGW targets). Native and portable WASAPI tests verify finite output,
+bounded parameters, channel behavior, allocation-free callbacks, state and
+mode switching. HeadlessChrome 151 with local 48 kHz stereo Guitar-TECHS DI
+measures a 3,072-frame enable/bypass window, including the full warm-up and
+crossfade. Enable's largest adjacent step was 0.01485 (limit 0.05821); bypass's
+was 0.00620 (limit 0.06012). Both stayed audible, processed output differed
+from dry, and the worklet and memory sizes remained stable. Effect toggles and
+saved effect-mask scenes each retain their 256-frame no-silent-block test.
+These checks do not cover a full production preset/graph load path, which is
+still missing, or Android/Linux live hosts. Physical Windows endpoint playback,
+human listening, and sustained target-device timing remain manual.
+
+Measured validation wall time for the memory-trimmed checkpoint: focused native,
+WASAPI, switch-continuity, offline CLI, and five-profile benchmark checks took
+1:52 overall; the full 132-target MinGW build took 1:22; browser/WASM build and
+local-guitar Play/switch test took 1:36. `make -s test-docs` and
+`make -s research-verify` each completed in under one second. The one CPU
+deadline miss remains qualified above and needs a quiet-host repeat.
+
 ## ToneGrid-inspired Tone Tilt and ADT Spread (2026-12-16)
 
 These are independently authored effects inspired by the audited ToneGrid

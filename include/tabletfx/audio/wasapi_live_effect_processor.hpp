@@ -22,6 +22,7 @@
 #include "tabletfx/effects/multiband_compressor.hpp"
 #include "tabletfx/effects/mono_guitar_synth.hpp"
 #include "tabletfx/effects/fractal_three_voice_synth.hpp"
+#include "tabletfx/effects/pre_pedal_pitch_engine.hpp"
 #include "tabletfx/effects/optical_compressor.hpp"
 #include "tabletfx/effects/pedal_compressor.hpp"
 #include "tabletfx/effects/prime_drum_machine.hpp"
@@ -321,6 +322,14 @@ public:
     // Configure the selected Poly Pitch Shifter before runtime startup.
     [[nodiscard]] bool configure_poly_pitch_shifter(
         const WasapiPolyPitchShifterConfig& config) noexcept;
+    // Prepare the separate pre-pedal pitch stage before runtime startup.
+    // It stays outside the selected pedal effect and is constructed off-callback.
+    [[nodiscard]] bool configure_pre_pedal_pitch(
+        const PrePedalPitchParameters& parameters) noexcept;
+    // Queue lock-free PitchEngine parameters for the next audio callback;
+    // Off/Transpose/Octaver transitions crossfade without callback allocation.
+    [[nodiscard]] bool set_pre_pedal_pitch_parameters(
+        const PrePedalPitchParameters& parameters) noexcept;
     // Lock-free expression request consumed at a callback boundary.
     [[nodiscard]] bool set_poly_pitch_shifter_position(
         float position) noexcept;
@@ -557,6 +566,8 @@ public:
     [[nodiscard]] std::size_t convolution_reverb_impulse_frames() const noexcept;
     [[nodiscard]] std::size_t poly_pitch_shifter_memory_bytes() const noexcept;
     [[nodiscard]] float poly_pitch_shifter_latency_ms() const noexcept;
+    [[nodiscard]] std::size_t pre_pedal_pitch_memory_bytes() const noexcept;
+    [[nodiscard]] std::uint32_t pre_pedal_pitch_latency_samples() const noexcept;
     [[nodiscard]] std::size_t standard_delay_memory_bytes() const noexcept;
     [[nodiscard]] float standard_delay_time_ms() const noexcept;
     [[nodiscard]] std::size_t fast_hard_gate_memory_bytes() const noexcept {
@@ -638,6 +649,8 @@ private:
     std::unique_ptr<PolyPitchShifter> poly_pitch_shifter_;
     std::atomic<float> poly_pitch_shifter_position_requested_{0.0F};
     float poly_pitch_shifter_position_applied_ = 0.0F;
+    PrePedalPitchParameters pre_pedal_pitch_config_{};
+    std::unique_ptr<PrePedalPitchEngine> pre_pedal_pitch_;
     WasapiFiveBandParametricEQConfig five_band_eq_config_{};
     std::unique_ptr<FiveBandParametricEQ> five_band_eq_;
     FlangerParameters flanger_config_{};

@@ -57,6 +57,7 @@
 #include "tabletfx/effects/pedal_compressor.hpp"
 #include "tabletfx/effects/phaser.hpp"
 #include "tabletfx/effects/poly_pitch_shifter.hpp"
+#include "tabletfx/effects/pre_pedal_pitch_engine.hpp"
 #include "tabletfx/effects/tremolo.hpp"
 #include "tabletfx/effects/harmonic_tremolo.hpp"
 #include "tabletfx/effects/auto_swell_delay.hpp"
@@ -96,6 +97,7 @@ using Clock = std::chrono::steady_clock;
 struct Options {
     float gain_db = 0.0F;
     float output_gain_db = 0.0F;
+    tabletfx::PrePedalPitchParameters pre_pedal_pitch{};
     std::uint16_t output_channels = 0;
     tabletfx::MonoSumPolicy mono_sum_policy = tabletfx::MonoSumPolicy::Average;
     bool volume_pedal_enabled = false;
@@ -639,6 +641,49 @@ Options parse_options(int argc, char** argv, int first) {
     Options options;
     for (int i = first; i < argc; ++i) {
         const std::string_view key(argv[i]);
+        if (key.starts_with("--pre-pedal-pitch-")) {
+            if (i + 1 >= argc) {
+                throw std::invalid_argument("Missing value for " + std::string(key));
+            }
+            const std::string_view setting = key.substr(
+                std::string_view("--pre-pedal-pitch-").size());
+            const std::string_view value(argv[++i]);
+            auto& parameters = options.pre_pedal_pitch;
+            if (setting == "mode") {
+                if (value == "off") {
+                    parameters.mode = tabletfx::PrePedalPitchMode::Off;
+                } else if (value == "transpose") {
+                    parameters.mode = tabletfx::PrePedalPitchMode::Transpose;
+                } else if (value == "octaver") {
+                    parameters.mode = tabletfx::PrePedalPitchMode::Octaver;
+                } else {
+                    throw std::invalid_argument(
+                        "Pre-pedal pitch mode must be off, transpose, or octaver");
+                }
+            } else if (setting == "semitones") {
+                std::int32_t semitones = 0;
+                const auto parsed = std::from_chars(
+                    value.data(), value.data() + value.size(), semitones);
+                if (parsed.ec != std::errc{} ||
+                    parsed.ptr != value.data() + value.size()) {
+                    throw std::invalid_argument(
+                        "Pre-pedal pitch semitones must be an integer from -24 to 24");
+                }
+                parameters.semitones = semitones;
+            } else {
+                const float percentage = parse_float(key, argv[i]);
+                if (setting == "dry-percent") {
+                    parameters.dry_percent = percentage;
+                } else if (setting == "down-percent") {
+                    parameters.down_percent = percentage;
+                } else if (setting == "up-percent") {
+                    parameters.up_percent = percentage;
+                } else {
+                    throw std::invalid_argument("Unknown option: " + std::string(key));
+                }
+            }
+            continue;
+        }
         if (key == "--multi-delay") {
             options.multi_delay_enabled = true;
             continue;
@@ -4745,6 +4790,10 @@ Options parse_options(int argc, char** argv, int first) {
                                        options.chorus.delay_range_ms * 0.5F;
         options.chorus.depth_ms = options.chorus.delay_range_ms * 0.5F;
     }
+    if (!tabletfx::valid_pre_pedal_pitch_parameters(options.pre_pedal_pitch)) {
+        throw std::invalid_argument(
+            "Pre-pedal pitch semitones must be -24..24 and voice levels 0..100 percent");
+    }
     return options;
 }
 
@@ -5213,12 +5262,51 @@ std::vector<std::unique_ptr<tabletfx::Effect>> make_effects(const Options& optio
     return effects;
 }
 
+std::unique_ptr<tabletfx::PrePedalPitchEngine> make_pre_pedal_pitch(
+    const Options& options, std::uint32_t sample_rate) {
+    if (options.pre_pedal_pitch.mode == tabletfx::PrePedalPitchMode::Off) {
+        return nullptr;
+    }
+    auto engine = std::make_unique<tabletfx::PrePedalPitchEngine>(
+        static_cast<float>(sample_rate), 256U);
+    if (!engine->set_parameters(options.pre_pedal_pitch)) {
+        throw std::invalid_argument("Invalid pre-pedal pitch configuration");
+    }
+    return engine;
+}
+
+std::size_t pre_pedal_input_prefix_effect_count(const Options& options) noexcept {
+    std::size_t count = 0U;
+    if (std::abs(options.gain_db) > 0.0001F) ++count;
+    if (options.volume_pedal_enabled) ++count;
+    if (options.high_pass_hz > 0.0F) ++count;
+    if (options.low_pass_hz > 0.0F) ++count;
+    if (options.noise_gate_enabled) ++count;
+    return count;
+}
+
+std::string_view pre_pedal_pitch_mode_name(
+    tabletfx::PrePedalPitchMode mode) noexcept {
+    switch (mode) {
+        case tabletfx::PrePedalPitchMode::Off: return "off";
+        case tabletfx::PrePedalPitchMode::Transpose: return "transpose";
+        case tabletfx::PrePedalPitchMode::Octaver: return "octaver";
+    }
+    return "invalid";
+}
+
 void process_in_blocks(tabletfx::AudioBuffer& audio,
                        std::vector<std::unique_ptr<tabletfx::Effect>>& effects,
                        std::size_t block_frames,
                        bool delay_bypass_after_frames_enabled,
-                       std::uint32_t delay_bypass_after_frames) {
+                       std::uint32_t delay_bypass_after_frames,
+                       tabletfx::PrePedalPitchEngine* pre_pedal_pitch,
+                       std::size_t pre_pedal_insert_after_effects) {
     const std::size_t channels = audio.channels;
+    if (pre_pedal_pitch != nullptr &&
+        pre_pedal_insert_after_effects > effects.size()) {
+        throw std::logic_error("Pre-pedal pitch insertion point exceeds the effect chain");
+    }
     tabletfx::Delay* delay_effect = nullptr;
     if (delay_bypass_after_frames_enabled) {
         for (const auto& effect : effects) {
@@ -5233,7 +5321,11 @@ void process_in_blocks(tabletfx::AudioBuffer& audio,
     for (std::size_t offset = 0; offset < audio.frames(); offset += block_frames) {
         const std::size_t frames = std::min(block_frames, audio.frames() - offset);
         std::span<float> block(audio.interleaved.data() + offset * channels, frames * channels);
-        for (const auto& effect : effects) {
+        if (pre_pedal_pitch != nullptr && pre_pedal_insert_after_effects == 0U) {
+            pre_pedal_pitch->process_interleaved(block, audio.channels);
+        }
+        for (std::size_t effect_index = 0U; effect_index < effects.size(); ++effect_index) {
+            const auto& effect = effects[effect_index];
             if (effect.get() == delay_effect && delay_bypass_after_frames_enabled &&
                 offset + frames > delay_bypass_after_frames) {
                 const std::size_t active_frames = offset < delay_bypass_after_frames
@@ -5248,6 +5340,10 @@ void process_in_blocks(tabletfx::AudioBuffer& audio,
                 }
             } else {
                 effect->process(block, audio.channels);
+            }
+            if (pre_pedal_pitch != nullptr &&
+                effect_index + 1U == pre_pedal_insert_after_effects) {
+                pre_pedal_pitch->process_interleaved(block, audio.channels);
             }
         }
     }
@@ -7044,6 +7140,9 @@ void run_adt_spread_bench() {
 void print_usage() {
     std::cerr << "Usage:\n"
               << "  tabletfx_offline render INPUT.wav OUTPUT.wav [--gain-db dB] [--output-gain-db dB]"
+                 " [--pre-pedal-pitch-mode off|transpose|octaver] [--pre-pedal-pitch-semitones -24..24]"
+                 " [--pre-pedal-pitch-dry-percent 0..100] [--pre-pedal-pitch-down-percent 0..100]"
+                 " [--pre-pedal-pitch-up-percent 0..100]"
                  " [--output-channels preserve|mono|stereo] [--mono-sum average|equal-power]"
                  " [--volume-position 0..1] [--volume-min-db dB] [--volume-max-db dB]"
                  " [--volume-curve linear|audio] [--limiter-ceiling-db dB] [--limiter-release-ms ms]"
@@ -7517,14 +7616,20 @@ int main(int argc, char** argv) {
             input.channels = options.output_channels;
         }
         auto effects = make_effects(options, input.sample_rate, input.channels);
+        auto pre_pedal_pitch = make_pre_pedal_pitch(options, input.sample_rate);
+        const std::size_t pre_pedal_insert_after_effects =
+            pre_pedal_input_prefix_effect_count(options);
         process_in_blocks(input, effects, 256,
                           options.delay_bypass_after_frames_enabled,
-                          options.delay_bypass_after_frames);
+                          options.delay_bypass_after_frames,
+                          pre_pedal_pitch.get(), pre_pedal_insert_after_effects);
         const Metrics output_metrics = metrics(input.interleaved);
         tabletfx::write_wav_float32(argv[3], input);
         std::cout << "rendered frames=" << input.frames() << " sample_rate_hz=" << input.sample_rate
                   << " input_channels=" << input_channels << " channels=" << input.channels
                   << " processors=" << effects.size()
+                  << " pre_pedal_pitch="
+                  << pre_pedal_pitch_mode_name(options.pre_pedal_pitch.mode)
                   << " input_peak=" << input_metrics.peak << " input_rms=" << input_metrics.rms
                   << " output_peak=" << output_metrics.peak << " output_rms=" << output_metrics.rms
                   << " output=" << argv[3] << '\n';

@@ -70,6 +70,7 @@ struct WasapiLiveHostOptions {
     std::array<unsigned, Looper::kMaximumSavedLoopFileLayers>
         phrase_looper_layer_slots{};
     std::size_t phrase_looper_layer_slot_count = 0U;
+    tabletfx::PrePedalPitchParameters pre_pedal_pitch{};
     WasapiGlooperConfig glooper{};
     effects::ShufflingLooperParameters shuffling_looper{};
     effects::PitchSequenceParameters pitch_sequence{};
@@ -89,7 +90,10 @@ struct WasapiLiveHostOptions {
     XR1GlobalEQParameters output_eq{};
     float prime_rig_width_percent = PrimeRigWidth::kDefaultPercent;
 
-    WasapiLiveHostOptions() noexcept { output_eq.bypass = true; }
+    WasapiLiveHostOptions() noexcept {
+        output_eq.bypass = true;
+        pre_pedal_pitch.semitones = 12;
+    }
 };
 
 // Parse command-line arguments after argv[0]. The output is only changed on

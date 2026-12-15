@@ -1640,6 +1640,29 @@
         </label>
       </div>
       <p id="noise-gate-sidechain-note" class="help-text">The synchronized stereo option is a project-authored route: Left is the mono program and Right is the detector, and the processed program is duplicated to stereo output. It requires one synchronized stereo source and does not reproduce Line 6’s hardware input selector.</p>
+      <div class="gain-controls" aria-label="Pre-pedal pitch stage">
+        <label class="mix-control" for="pre-pedal-pitch-mode">
+          <span>Pre-pedal pitch mode</span>
+          <select id="pre-pedal-pitch-mode"><option value="0" selected>Off</option><option value="1">Transpose</option><option value="2">Octaver</option></select>
+        </label>
+        <label class="mix-control" for="pre-pedal-pitch-semitones">
+          <span>Transpose · −24…+24 semitones</span><output id="pre-pedal-pitch-semitones-value" for="pre-pedal-pitch-semitones">0 st</output>
+          <input id="pre-pedal-pitch-semitones" type="range" min="-24" max="24" step="1" value="0">
+        </label>
+        <label class="mix-control" for="pre-pedal-pitch-dry">
+          <span>Octaver dry</span><output id="pre-pedal-pitch-dry-value" for="pre-pedal-pitch-dry">100%</output>
+          <input id="pre-pedal-pitch-dry" type="range" min="0" max="100" step="1" value="100">
+        </label>
+        <label class="mix-control" for="pre-pedal-pitch-down">
+          <span>Octave down</span><output id="pre-pedal-pitch-down-value" for="pre-pedal-pitch-down">50%</output>
+          <input id="pre-pedal-pitch-down" type="range" min="0" max="100" step="1" value="50">
+        </label>
+        <label class="mix-control" for="pre-pedal-pitch-up">
+          <span>Octave up</span><output id="pre-pedal-pitch-up-value" for="pre-pedal-pitch-up">0%</output>
+          <input id="pre-pedal-pitch-up" type="range" min="0" max="100" step="1" value="0">
+        </label>
+      </div>
+      <p class="help-text">This separate mono stage runs immediately after the Noise Gate and before the remaining effect slots; it is not a picker row. Active stereo input is folded to mono and returned dual-mono. Off is bit-exact passthrough. Eco processing reports 128 samples of shifter latency at 48 kHz; switching warms on dry audio and crossfades without muting the signal.</p>
       <div class="gain-controls">
         <label class="mix-control" for="fast-hard-gate-threshold-db">
           <span>Fast gate threshold</span><output id="fast-hard-gate-threshold-value" for="fast-hard-gate-threshold-db">−55 dB</output>

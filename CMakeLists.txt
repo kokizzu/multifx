@@ -84,6 +84,7 @@ add_library(tabletfx_core
     src/effects/peak_limiter.cpp
     src/effects/phase_invert.cpp
     src/effects/poly_pitch_shifter.cpp
+    src/effects/pre_pedal_pitch_engine.cpp
     src/effects/fractal_chromatic_harmonizer.cpp
     src/effects/fractal_chromatic_pitch.cpp
     src/effects/fractal_diatonic_harmonizer.cpp
@@ -361,6 +362,11 @@ target_link_libraries(tabletfx_wasapi_live_processor_tests
     PRIVATE tabletfx_wasapi_live_processor)
 target_compile_definitions(tabletfx_wasapi_live_processor_tests PRIVATE
     TABLETFX_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+
+add_executable(tabletfx_wasapi_pre_pedal_pitch_engine_tests
+    tests/test_wasapi_pre_pedal_pitch_engine.cpp)
+target_link_libraries(tabletfx_wasapi_pre_pedal_pitch_engine_tests
+    PRIVATE tabletfx_wasapi_live_processor)
 
 add_executable(tabletfx_wasapi_diatonic_harmonizer_tests
     tests/test_wasapi_diatonic_harmonizer.cpp)
@@ -1130,6 +1136,12 @@ add_test(NAME tabletfx_prime_global_eq_tests COMMAND tabletfx_prime_global_eq_te
     target_link_libraries(tabletfx_poly_pitch_shifter_tests PRIVATE tabletfx_core)
     add_test(NAME tabletfx_poly_pitch_shifter_tests COMMAND tabletfx_poly_pitch_shifter_tests)
 
+    add_executable(tabletfx_pre_pedal_pitch_engine_tests
+        tests/test_pre_pedal_pitch_engine.cpp)
+    target_link_libraries(tabletfx_pre_pedal_pitch_engine_tests PRIVATE tabletfx_core)
+    add_test(NAME tabletfx_pre_pedal_pitch_engine_tests
+        COMMAND tabletfx_pre_pedal_pitch_engine_tests)
+
     add_executable(tabletfx_fractal_chromatic_harmonizer_tests
         tests/test_fractal_chromatic_harmonizer.cpp)
     target_link_libraries(tabletfx_fractal_chromatic_harmonizer_tests PRIVATE tabletfx_core)
@@ -1443,6 +1455,8 @@ add_test(NAME tabletfx_sweep_delay_goose_parity_tests
 
     add_test(NAME tabletfx_wasapi_live_effect_processor_tests
         COMMAND tabletfx_wasapi_live_processor_tests)
+    add_test(NAME tabletfx_wasapi_pre_pedal_pitch_engine_tests
+        COMMAND tabletfx_wasapi_pre_pedal_pitch_engine_tests)
     add_test(NAME tabletfx_wasapi_diatonic_harmonizer_tests
         COMMAND tabletfx_wasapi_diatonic_harmonizer_tests)
     add_test(NAME tabletfx_wasapi_shelf_tilt_eq_tests
@@ -1575,6 +1589,10 @@ target_link_libraries(tabletfx_fractal_global_mix_additional_bench PRIVATE table
 
 add_executable(tabletfx_poly_sustain_bench apps/poly_sustain_bench.cpp)
 target_link_libraries(tabletfx_poly_sustain_bench PRIVATE tabletfx_core)
+
+add_executable(tabletfx_pre_pedal_pitch_engine_bench
+    apps/pre_pedal_pitch_engine_bench.cpp)
+target_link_libraries(tabletfx_pre_pedal_pitch_engine_bench PRIVATE tabletfx_core)
 
 add_executable(tabletfx_lfo1_sync_bench apps/lfo1_sync_bench.cpp)
 target_link_libraries(tabletfx_lfo1_sync_bench PRIVATE tabletfx_core)

@@ -693,7 +693,7 @@ inspect-browser-test-stability-state-diff:
 
 .PHONY: test-step-tremolo web-test-step-tremolo inspect-web-build-path inspect-web-smoke-path
 .PHONY: test-optical-tremolo test-fractal-bias-trem web-test-fractal-bias-trem
-.PHONY: test-vibe test-vibratone test-note-generator web-test-fender-vibratone web-test-fender-universe-vibe web-test-line6-four-osc-generator test-poly-detune web-test-line6-poly-detune web-test-fractal-poly-pitch-range web-test-fender-pedal-shifter web-test-fractal-diatonic-custom-scale test-fender-pedal-shifter
+.PHONY: test-vibe test-vibratone test-note-generator web-test-fender-vibratone web-test-fender-universe-vibe web-test-line6-four-osc-generator test-poly-detune web-test-line6-poly-detune web-test-fractal-poly-pitch-range web-test-fender-pedal-shifter web-test-fractal-diatonic-custom-scale test-fender-pedal-shifter test-pre-pedal-pitch-engine bench-pre-pedal-pitch-engine
 test-vibe:
 	$(PYTHON) scripts/run_cmake.py test --test-filter tabletfx_vibe_tests
 
@@ -747,6 +747,12 @@ bench-fractal-global-mix-additional:
 
 test-fender-pedal-shifter:
 	$(PYTHON) scripts/run_cmake.py test --test-filter tabletfx_poly_pitch_shifter_tests
+
+test-pre-pedal-pitch-engine:
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_pre_pedal_pitch_engine_tests --test-filter '^tabletfx_pre_pedal_pitch_engine_tests$$' --verbose
+
+bench-pre-pedal-pitch-engine:
+	$(PYTHON) scripts/run_cmake.py bench-pre-pedal-pitch-engine
 
 web-test-fender-pedal-shifter: web-build
 	$(PYTHON) scripts/web.py test-fender-pedal-shifter

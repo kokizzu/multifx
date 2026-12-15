@@ -716,6 +716,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       );
       const noiseGate = parameters.noiseGate || [-60, -72, 3, 2, 20, 80];
       module._tf_chain_set_noise_gate(this.chain, ...noiseGate);
+      const prePedalPitch = parameters.prePedalPitch || [0, 0, 100, 50, 0];
+      module._tf_chain_set_pre_pedal_pitch(this.chain, ...prePedalPitch);
       module._tf_chain_set_noise_gate_sidechain_source(
         this.chain, Number(parameters.noiseGateSidechainSource ?? 0) | 0,
       );
@@ -2198,6 +2200,22 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       });
       return;
     }
+    if (message.type === "test-pre-pedal-pitch-memory") {
+      this.port.postMessage({
+        type: "test-pre-pedal-pitch-memory-result",
+        token: message.token,
+        bytes: this.module && this.chain
+          ? this.module._tf_chain_pre_pedal_pitch_memory_bytes(this.chain) : 0,
+        latencySamples: this.module && this.chain
+          ? this.module._tf_chain_pre_pedal_pitch_latency_samples(this.chain) : 0,
+        chainMemoryBytes: this.module && this.chain
+          ? this.module._tf_chain_memory_bytes(this.chain) : 0,
+        wasmMemoryBytes: this.module && this.chain
+          ? this.module.HEAPF32.buffer.byteLength : 0,
+        captureSampleCount: this.captureOffset,
+      });
+      return;
+    }
     if (message.type === "test-delay-range-state") {
       const index = EFFECTS.indexOf("delay");
       const ready = this.module && this.chain && index >= 0;
@@ -3184,6 +3202,19 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       this.module._tf_chain_set_volume_pedal(this.chain, ...message.value);
     } else if (message.type === "noise-gate" && this.ready) {
       this.module._tf_chain_set_noise_gate(this.chain, ...message.value);
+    } else if (message.type === "pre-pedal-pitch" && this.ready) {
+      const accepted = this.module._tf_chain_set_pre_pedal_pitch(
+        this.chain, ...message.value,
+      ) !== 0;
+      if (!accepted) {
+        this.port.postMessage({ type: "pre-pedal-pitch-error", value: message.value });
+      } else if (Number.isSafeInteger(message.requestId)) {
+        this.port.postMessage({
+          type: "pre-pedal-pitch-applied",
+          requestId: message.requestId,
+          captureSampleCount: this.captureOffset,
+        });
+      }
     } else if (message.type === "noise-gate-sidechain-source" && this.ready) {
       const accepted = this.module._tf_chain_set_noise_gate_sidechain_source(
         this.chain, Number(message.value) | 0,

@@ -4,7 +4,7 @@ PYTHON ?= python3
 	test-pitch-ring-mod \
 	audio-fixtures-plan audio-fixtures-fetch audio-fixtures-verify audio-fixtures-inspect \
 	test-audio-fixtures test-web-chrome-startup windows-cross-build web-toolchain-bootstrap web-toolchain-verify \
-	test-windows-host test-windows-switch-continuity test-windows-treble-booster test-windows-block-mix test-windows-poly-pitch-shifter test-windows-stereo-filter test-windows-stereo-filter-random-lfo test-windows-convolution-reverb test-windows-phrase-looper test-windows-glooper test-windows-shuffling-looper test-windows-compressor-sidechain test-windows-stadium-tap-chorus \
+	test-windows-host test-windows-switch-continuity test-windows-pre-pedal-pitch-engine test-windows-treble-booster test-windows-block-mix test-windows-poly-pitch-shifter test-windows-stereo-filter test-windows-stereo-filter-random-lfo test-windows-convolution-reverb test-windows-phrase-looper test-windows-glooper test-windows-shuffling-looper test-windows-compressor-sidechain test-windows-stadium-tap-chorus \
 	test-windows-pedal-compressor-sidechain test-windows-optical-compressor-sidechain \
 	test-windows-fet-compressor-sidechain \
 	test-windows-auto-swell-sidechain \
@@ -17,7 +17,7 @@ PYTHON ?= python3
 	test-multi-delay test-multi-delay-kill-dry test-multi-delay-cli test-multi-delay-cli-kill-dry \
 	test-windows-multi-delay-echo-drive test-windows-multi-delay-kill-dry \
 	web-build web-browser-test web-test web-test-mono-guitar-synth-arpeggiator \
-	web-test-multi-delay-echo-drive web-test-multi-delay-kill-dry \
+	web-test-multi-delay-echo-drive web-test-multi-delay-kill-dry web-test-pre-pedal-pitch-engine test-pre-pedal-pitch-engine bench-pre-pedal-pitch-engine \
 	web-test-mercator-distortion web-serve diff-check bench-pitch-ring-mod \
 	bench-mercator-distortion bench-muff-fuzz bench-multi-delay-echo-drive plan-stadium-tap-modulation-wasapi-checkpoint apply-stadium-tap-modulation-wasapi-checkpoint verify-stadium-tap-modulation-wasapi-checkpoint test-stadium-tap-modulation-wasapi-checkpoint
 
@@ -131,6 +131,9 @@ test-windows-host:
 # Run the live WASAPI toggle/tail regressions without timing benchmarks.
 test-windows-switch-continuity:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_wasapi_live_processor_tests --test-filter '^tabletfx_wasapi_switch_continuity_tests$$' --verbose
+
+test-windows-pre-pedal-pitch-engine:
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_wasapi_pre_pedal_pitch_engine_tests --test-filter '^tabletfx_wasapi_pre_pedal_pitch_engine_tests$$' --verbose
 
 test-windows-treble-booster:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_wasapi_treble_booster_tests --test-filter '^tabletfx_wasapi_treble_booster_tests$$' --verbose

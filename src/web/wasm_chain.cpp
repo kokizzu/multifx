@@ -52,6 +52,7 @@
 #include "tabletfx/effects/megatap_delay.hpp"
 #include "tabletfx/effects/de_esser.hpp"
 #include "tabletfx/effects/poly_detune.hpp"
+#include "tabletfx/effects/pre_pedal_pitch_engine.hpp"
 #include "tabletfx/effects/pedal_detune.hpp"
 #include "tabletfx/effects/mutant_filter.hpp"
 #include "tabletfx/effects/fractal_chromatic_pitch.hpp"
@@ -165,6 +166,7 @@ public:
           output_limiter_(static_cast<float>(sample_rate), -1.0F, 80.0F),
           prime_global_eq_(static_cast<float>(sample_rate)),
           signal_controls_(static_cast<float>(sample_rate)),
+          pre_pedal_pitch_engine_(static_cast<float>(sample_rate), max_frames),
           tuner_(static_cast<float>(sample_rate)),
           cabinet_ir_(static_cast<float>(sample_rate),
                       static_cast<std::uint16_t>(channels)),
@@ -1464,6 +1466,10 @@ public:
         }
         if (pipeline_effect || extra_effect) {
             transition.end_block(audio_span, channels_);
+        }
+        if (index == 4U) {
+            pre_pedal_pitch_engine_.process_interleaved(
+                std::span<float>(work_.data(), samples), channels_);
         }
     }
 
@@ -3988,6 +3994,31 @@ public:
         parameters.release_ms = release_ms;
         static_cast<tabletfx::NoiseGate*>(effects_[4].effect.get())
             ->configure(static_cast<float>(sample_rate_), parameters);
+    }
+
+    [[nodiscard]] bool configure_pre_pedal_pitch(
+        std::uint32_t mode, std::int32_t semitones, float dry_percent,
+        float down_percent, float up_percent) noexcept {
+        if (mode > static_cast<std::uint32_t>(
+                       tabletfx::PrePedalPitchMode::Octaver)) {
+            return false;
+        }
+        tabletfx::PrePedalPitchParameters parameters;
+        parameters.mode = static_cast<tabletfx::PrePedalPitchMode>(mode);
+        parameters.semitones = semitones;
+        parameters.dry_percent = dry_percent;
+        parameters.down_percent = down_percent;
+        parameters.up_percent = up_percent;
+        return pre_pedal_pitch_engine_.set_parameters(parameters);
+    }
+
+    [[nodiscard]] std::size_t pre_pedal_pitch_memory_bytes() const noexcept {
+        return pre_pedal_pitch_engine_.memory_bytes();
+    }
+
+    [[nodiscard]] std::uint32_t pre_pedal_pitch_latency_samples()
+        const noexcept {
+        return pre_pedal_pitch_engine_.latency_samples();
     }
 
     void configure_fast_hard_gate(float threshold_db, float floor_db,
@@ -7972,6 +8003,7 @@ private:
     tabletfx::PeakLimiter output_limiter_;
     tabletfx::effects::PrimeGlobalEq prime_global_eq_;
     tabletfx::SignalControls signal_controls_;
+    tabletfx::PrePedalPitchEngine pre_pedal_pitch_engine_;
     tabletfx::ChromaticTuner tuner_;
     tabletfx::LevelMeter input_meter_;
     tabletfx::LevelMeter output_meter_;
@@ -8866,6 +8898,31 @@ TABLETFX_WASM_EXPORT void tf_chain_set_noise_gate(
                                               hysteresis_db, attack_ms,
                                               hold_ms, release_ms);
     }
+}
+
+TABLETFX_WASM_EXPORT std::uint32_t tf_chain_set_pre_pedal_pitch(
+    void* opaque, std::uint32_t mode, std::int32_t semitones,
+    float dry_percent, float down_percent, float up_percent) noexcept {
+    return opaque != nullptr &&
+            as_chain(opaque)->configure_pre_pedal_pitch(
+                mode, semitones, dry_percent, down_percent, up_percent)
+        ? 1U
+        : 0U;
+}
+
+TABLETFX_WASM_EXPORT std::uint32_t tf_chain_pre_pedal_pitch_memory_bytes(
+    void* opaque) noexcept {
+    return opaque != nullptr
+        ? static_cast<std::uint32_t>(
+              as_chain(opaque)->pre_pedal_pitch_memory_bytes())
+        : 0U;
+}
+
+TABLETFX_WASM_EXPORT std::uint32_t tf_chain_pre_pedal_pitch_latency_samples(
+    void* opaque) noexcept {
+    return opaque != nullptr
+        ? as_chain(opaque)->pre_pedal_pitch_latency_samples()
+        : 0U;
 }
 
 TABLETFX_WASM_EXPORT void tf_chain_set_fast_hard_gate(

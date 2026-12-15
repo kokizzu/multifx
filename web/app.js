@@ -650,6 +650,7 @@ const DEFAULT_PARAMETERS = {
   primeRigWidthPercent: 100,
   volumePedal: [1, -96, 0, 1],
   noiseGate: [-60, -72, 3, 2, 20, 80],
+  prePedalPitch: [0, 0, 100, 50, 0],
   fastHardGate: [-55, -96, 4, 0.2, 35, 30],
   gateExpander: [2, -45, 2, -72, 2, 100, 20, 6, 1, 0, 20, 20000],
   gateExpanderSidechainSource: 0,
@@ -2250,6 +2251,15 @@ const noiseGateHoldValue = document.querySelector("#noise-gate-hold-value");
 const noiseGateRelease = document.querySelector("#noise-gate-release-ms");
 const noiseGateReleaseValue = document.querySelector("#noise-gate-release-value");
 const noiseGateSidechainSourceControl = document.querySelector("#noise-gate-sidechain-source");
+const prePedalPitchMode = document.querySelector("#pre-pedal-pitch-mode");
+const prePedalPitchSemitones = document.querySelector("#pre-pedal-pitch-semitones");
+const prePedalPitchSemitonesValue = document.querySelector("#pre-pedal-pitch-semitones-value");
+const prePedalPitchDry = document.querySelector("#pre-pedal-pitch-dry");
+const prePedalPitchDryValue = document.querySelector("#pre-pedal-pitch-dry-value");
+const prePedalPitchDown = document.querySelector("#pre-pedal-pitch-down");
+const prePedalPitchDownValue = document.querySelector("#pre-pedal-pitch-down-value");
+const prePedalPitchUp = document.querySelector("#pre-pedal-pitch-up");
+const prePedalPitchUpValue = document.querySelector("#pre-pedal-pitch-up-value");
 const autoSwellSidechainSourceControl = document.querySelector("#auto-swell-sidechain-source");
 const fastHardGateThreshold = document.querySelector("#fast-hard-gate-threshold-db");
 const fastHardGateThresholdValue = document.querySelector("#fast-hard-gate-threshold-value");
@@ -13122,6 +13132,32 @@ function updateNoiseGate() {
   noiseGateHoldValue.value = `${noiseGateHold.value} ms`;
   noiseGateReleaseValue.value = `${noiseGateRelease.value} ms`;
   if (workletNode) workletNode.port.postMessage({ type: "noise-gate", value: values });
+}
+
+function updatePrePedalPitch(requestId = null) {
+  const values = [
+    Number(prePedalPitchMode.value),
+    Number(prePedalPitchSemitones.value),
+    Number(prePedalPitchDry.value),
+    Number(prePedalPitchDown.value),
+    Number(prePedalPitchUp.value),
+  ];
+  DEFAULT_PARAMETERS.prePedalPitch = values;
+  prePedalPitchSemitonesValue.value = `${prePedalPitchSemitones.value} st`;
+  prePedalPitchDryValue.value = `${prePedalPitchDry.value}%`;
+  prePedalPitchDownValue.value = `${prePedalPitchDown.value}%`;
+  prePedalPitchUpValue.value = `${prePedalPitchUp.value}%`;
+  if (workletNode) {
+    const message = { type: "pre-pedal-pitch", value: values };
+    if (Number.isSafeInteger(requestId)) message.requestId = requestId;
+    workletNode.port.postMessage(message);
+  }
+}
+
+for (const control of [prePedalPitchMode, prePedalPitchSemitones,
+  prePedalPitchDry, prePedalPitchDown, prePedalPitchUp]) {
+  control.addEventListener("input", updatePrePedalPitch);
+  control.addEventListener("change", updatePrePedalPitch);
 }
 
 for (const control of [noiseGateThreshold, noiseGateAttenuation, noiseGateHysteresis,
@@ -35627,6 +35663,7 @@ async function runNoiseGateSidechainBrowserSmokeTest(reference, captureView, cap
       controls[index].value = value;
     });
     updateNoiseGate();
+    updatePrePedalPitch();
     decodedAudio = activeDetectorInput;
     noiseGateSidechainSourceControl.value = "1";
     updateNoiseGateSidechainSource();
@@ -35701,6 +35738,7 @@ async function runNoiseGateSidechainBrowserSmokeTest(reference, captureView, cap
     controls.forEach((control, index) => { control.value = previousControls[index]; });
     DEFAULT_PARAMETERS.noiseGate = previousParameters;
     updateNoiseGate();
+    updatePrePedalPitch();
     noiseGateSidechainSourceControl.value = previousSource;
     updateNoiseGateSidechainSource();
     effectCategoryFilter.value = previousCategory;
@@ -41766,8 +41804,17 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
   const previousSceneSlot = sceneSlotSelect.value;
   const previousSceneName = sceneNameInput.value;
   const previousSceneStatus = effectSceneStatus.value;
+  const previousPrePedalPitch = DEFAULT_PARAMETERS.prePedalPitch.slice();
+  const previousPrePedalPitchControls = [
+    prePedalPitchMode.value,
+    prePedalPitchSemitones.value,
+    prePedalPitchDry.value,
+    prePedalPitchDown.value,
+    prePedalPitchUp.value,
+  ];
   let resetToken = 0;
   let lastAppliedScene = null;
+  let lastPrePedalPitchSchedules = [];
   const waitForMessage = (type, node = workletNode) => new Promise((resolve, reject) => {
     const listener = (event) => {
       if (event.data?.type !== type) return;
@@ -41803,6 +41850,44 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
     }
     return result;
   };
+  const readPrePedalPitchMemory = async () => {
+    const token = ++resetToken;
+    const resultPromise = waitForMessage("test-pre-pedal-pitch-memory-result");
+    workletNode.port.postMessage({ type: "test-pre-pedal-pitch-memory", token });
+    const result = await resultPromise;
+    if (result.token !== token) {
+      throw new Error("Pre-pedal PitchEngine memory response was mismatched.");
+    }
+    return result;
+  };
+  const setPrePedalPitchParameters = (values, requestId = null) => {
+    [prePedalPitchMode.value, prePedalPitchSemitones.value,
+      prePedalPitchDry.value, prePedalPitchDown.value,
+      prePedalPitchUp.value] = values.map(String);
+    updatePrePedalPitch(requestId);
+  };
+  const setPrePedalPitchAtCaptureBoundary = async (scheduled) => {
+    const requestedSamples = scheduled.frame * channels;
+    await waitForCaptureProgress(requestedSamples);
+    const requestId = ++resetToken;
+    const appliedPromise = waitForMessage(
+      "pre-pedal-pitch-applied", originalWorkletNode,
+    );
+    setPrePedalPitchParameters(scheduled.parameters, requestId);
+    const applied = await appliedPromise;
+    if (applied.requestId !== requestId ||
+        !Number.isInteger(applied.captureSampleCount) ||
+        applied.captureSampleCount < requestedSamples ||
+        applied.captureSampleCount % channels !== 0) {
+      throw new Error(`Pre-pedal PitchEngine update missed a capture block boundary: ${JSON.stringify(applied)}.`);
+    }
+    return {
+      requestedFrame: scheduled.frame,
+      frame: applied.captureSampleCount / channels,
+      captureSampleCount: applied.captureSampleCount,
+      parameters: scheduled.parameters,
+    };
+  };
   const waitForCaptureProgress = async (sampleCount) => {
     const deadline = Date.now() + 5000;
     while (Atomics.load(captureView, 0) < sampleCount) {
@@ -41812,12 +41897,15 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
       await new Promise((resolve) => setTimeout(resolve, 2));
     }
   };
-  const capture = async (scheduledToggle = null, liveSceneSlot = null) => {
+  const capture = async (
+    scheduledToggle = null, liveSceneSlot = null, scheduledPitchChanges = [],
+  ) => {
     playbackOffset = 0;
     let resetApplied = null;
     let scheduledApplied = null;
     let scheduledAck = null;
     lastAppliedScene = null;
+    lastPrePedalPitchSchedules = [];
     const nodeAtStart = workletNode;
     let scheduledIndex = filterIndex;
     playTask = startPlayback({
@@ -41880,6 +41968,11 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
           applied.scheduledSampleCount !== sampleCount) {
         throw new Error(`Effect toggle missed its requested sample boundary: ${JSON.stringify({ scheduled, applied })}.`);
       }
+    }
+    for (const scheduledPitch of scheduledPitchChanges) {
+      lastPrePedalPitchSchedules.push(
+        await setPrePedalPitchAtCaptureBoundary(scheduledPitch),
+      );
     }
     await waitForCapture(captureView, reference.samples.length);
     stopSource(false);
@@ -42198,6 +42291,113 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
         after: sceneMemoryAfter,
       })}`);
     }
+    const pitchOffParameters = [0, 0, 100, 50, 0];
+    const pitchTransposeParameters = [1, 12, 100, 50, 0];
+    setPrePedalPitchParameters(pitchOffParameters);
+    const pitchMemoryBefore = await readPrePedalPitchMemory();
+    if (pitchMemoryBefore.bytes <= 0 || pitchMemoryBefore.latencySamples !== 128) {
+      throw new Error(`Pre-pedal PitchEngine state or active algorithmic latency is invalid: ${JSON.stringify(pitchMemoryBefore)}.`);
+    }
+    const pitchDryOutput = await capture();
+    const pitchOnFrameRequest = Math.min(Math.max(switchFrame, 1024), 8192);
+    const pitchOffFrameRequest = pitchOnFrameRequest + 4096;
+    if (pitchOffFrameRequest + 3072 + 256 >= reference.frames) {
+      throw new Error(`Local guitar fixture is too short for the pre-pedal pitch transition window: ${reference.frames} frames.`);
+    }
+    const pitchTransitionOutput = await capture(null, null, [
+      { frame: pitchOnFrameRequest, parameters: pitchTransposeParameters },
+      { frame: pitchOffFrameRequest, parameters: pitchOffParameters },
+    ]);
+    const pitchSchedules = lastPrePedalPitchSchedules.slice();
+    if (pitchSchedules.length !== 2 ||
+        pitchSchedules[0].frame >= pitchSchedules[1].frame) {
+      throw new Error(`Pre-pedal PitchEngine updates were not applied in sequence: ${JSON.stringify(pitchSchedules)}.`);
+    }
+    // Eco Pitch warm-up lasts 2,176 samples plus a 10 ms/480-sample fade-in,
+    // so inspect beyond the complete enable transition rather than only its
+    // still-dry warm-up window.
+    const pitchTransitionFrames = 3072;
+    const inspectPitchTransition = (samples, schedule, label) => {
+      const frame = schedule.frame;
+      const end = frame + pitchTransitionFrames;
+      if (frame < 256 || end + 256 >= reference.frames) {
+        throw new Error(`${label} pitch transition landed outside the captured guitar audio.`);
+      }
+      const surroundingRms = Math.min(
+        rms(samples, frame - 128, frame),
+        rms(samples, end, end + 128),
+      );
+      if (surroundingRms < 1e-6) {
+        throw new Error(`${label} pitch transition has no audible signal on both sides.`);
+      }
+      const baselineStep = Math.max(
+        maxStep(samples, frame - 256, frame - 128),
+        maxStep(samples, end + 128, end + 256),
+      );
+      const switchingStep = maxStep(samples, frame - 128, end + 128);
+      const switchStepLimit = baselineStep + 0.05;
+      if (switchingStep > switchStepLimit) {
+        throw new Error(`${label} pre-pedal pitch switch introduced a sample discontinuity (${switchingStep} > ${switchStepLimit}).`);
+      }
+      for (let start = frame; start < end; start += 128) {
+        const blockEnd = Math.min(start + 128, end);
+        if (rms(samples, start, blockEnd) < Math.max(1e-6, surroundingRms * 0.05)) {
+          throw new Error(`${label} pre-pedal pitch switch produced a silent or near-silent block at frame ${start}.`);
+        }
+      }
+      return {
+        requestedFrame: schedule.requestedFrame,
+        appliedFrame: frame,
+        transitionFrames: pitchTransitionFrames,
+        maxReferenceStep: baselineStep,
+        maxSwitchStep: switchingStep,
+        switchStepLimit,
+        surroundingRms,
+      };
+    };
+    const pitchEnableTransition = inspectPitchTransition(
+      pitchTransitionOutput, pitchSchedules[0], "Enable",
+    );
+    const pitchBypassTransition = inspectPitchTransition(
+      pitchTransitionOutput, pitchSchedules[1], "Bypass",
+    );
+    const pitchActiveStart = pitchSchedules[0].frame + pitchTransitionFrames;
+    const pitchActiveEnd = pitchSchedules[1].frame - 128;
+    let pitchDifferenceSquared = 0;
+    let stereoDifferenceSquared = 0;
+    let pitchSamples = 0;
+    for (let frame = pitchActiveStart; frame < pitchActiveEnd; ++frame) {
+      const left = pitchTransitionOutput[frame * channels];
+      const right = pitchTransitionOutput[frame * channels + 1];
+      pitchDifferenceSquared +=
+        (left - pitchDryOutput[frame * channels]) ** 2 +
+        (right - pitchDryOutput[frame * channels + 1]) ** 2;
+      stereoDifferenceSquared += (left - right) ** 2;
+      pitchSamples += 2;
+    }
+    const pitchOutputDifferenceRms = Math.sqrt(
+      pitchDifferenceSquared / Math.max(pitchSamples, 1),
+    );
+    const activeStereoDifferenceRms = Math.sqrt(
+      stereoDifferenceSquared / Math.max(pitchSamples / 2, 1),
+    );
+    if (pitchOutputDifferenceRms < 1e-5 || activeStereoDifferenceRms > 1e-6) {
+      throw new Error(`Active pre-pedal PitchEngine output was not measurable dual-mono processed audio: ${JSON.stringify({
+        pitchOutputDifferenceRms,
+        activeStereoDifferenceRms,
+        activeFrames: pitchActiveEnd - pitchActiveStart,
+      })}`);
+    }
+    const pitchMemoryAfter = await readPrePedalPitchMemory();
+    if (pitchMemoryAfter.bytes !== pitchMemoryBefore.bytes ||
+        pitchMemoryAfter.latencySamples !== pitchMemoryBefore.latencySamples ||
+        pitchMemoryAfter.chainMemoryBytes !== pitchMemoryBefore.chainMemoryBytes ||
+        pitchMemoryAfter.wasmMemoryBytes !== pitchMemoryBefore.wasmMemoryBytes) {
+      throw new Error(`Pitch enable/bypass changed prepared memory or latency: ${JSON.stringify({
+        before: pitchMemoryBefore,
+        after: pitchMemoryAfter,
+      })}`);
+    }
     return {
       effect: effectName,
       effectIndex: filterIndex,
@@ -42240,6 +42440,21 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
         wasmMemoryBytesBefore: sceneMemoryBefore.wasmMemoryBytes,
         wasmMemoryBytesAfter: sceneMemoryAfter.wasmMemoryBytes,
       },
+      prePedalPitch: {
+        modeSequence: ["Off", "Transpose +12", "Off"],
+        activeAlgorithmicLatencySamples: pitchMemoryBefore.latencySamples,
+        activeAlgorithmicLatencyMs: pitchMemoryBefore.latencySamples * 1000 / audioContext.sampleRate,
+        stateBytes: pitchMemoryBefore.bytes,
+        enable: pitchEnableTransition,
+        bypass: pitchBypassTransition,
+        processedDifferenceRms: pitchOutputDifferenceRms,
+        activeStereoDifferenceRms,
+        workletRestarted: false,
+        chainMemoryBytesBefore: pitchMemoryBefore.chainMemoryBytes,
+        chainMemoryBytesAfter: pitchMemoryAfter.chainMemoryBytes,
+        wasmMemoryBytesBefore: pitchMemoryBefore.wasmMemoryBytes,
+        wasmMemoryBytesAfter: pitchMemoryAfter.wasmMemoryBytes,
+      },
     };
   } finally {
     if (workletNode === originalWorkletNode) {
@@ -42249,6 +42464,10 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
           type: "enable", index, value: Boolean(previousEnabled[index]),
         });
       }
+      [prePedalPitchMode.value, prePedalPitchSemitones.value,
+        prePedalPitchDry.value, prePedalPitchDown.value,
+        prePedalPitchUp.value] = previousPrePedalPitchControls;
+      updatePrePedalPitch();
       workletNode.port.postMessage({ type: "reset" });
       workletNode.port.postMessage({ type: "capture-reset" });
     }

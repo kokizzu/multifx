@@ -890,6 +890,7 @@ def main() -> None:
             "bench-headrush-bbd-mode",
             "bench-shelf-tilt-eq",
             "bench-adt-spread",
+            "bench-pre-pedal-pitch-engine",
             "configure",
             "build",
             "test",
@@ -1162,6 +1163,15 @@ def main() -> None:
         bench_fractal_chromatic_pitch_global_mix(cmake)
     elif action == "bench-fractal-chromatic-pitch-bypass":
         bench_fractal_chromatic_pitch_bypass(cmake)
+    elif action == "bench-pre-pedal-pitch-engine":
+        build(cmake, "tabletfx_pre_pedal_pitch_engine_bench")
+        print(f"CPU: {cpu_name()}")
+        executable = BUILD_DIR / (
+            "tabletfx_pre_pedal_pitch_engine_bench.exe"
+            if os.name == "nt"
+            else "tabletfx_pre_pedal_pitch_engine_bench"
+        )
+        run([str(executable)])
     elif action == "bench-crisscross-delay":
         bench_crisscross_delay(cmake)
     elif action == "bench-tesselator-delay":

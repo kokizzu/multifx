@@ -9,6 +9,7 @@ from pathlib import Path
 import struct
 import subprocess
 import tempfile
+import wave
 
 
 def write_pcm16_channels(path: Path, sample_rate: int, channels: int, samples: list[int]) -> None:
@@ -1267,6 +1268,217 @@ def check_pitch_shifter(executable: Path) -> None:
             raise AssertionError(
                 f"CLI pitch result {frequency:.2f} Hz ({cents:.1f} cents), amplitude {amplitude:.3f}"
             )
+
+
+def check_pre_pedal_pitch(executable: Path) -> None:
+    sample_rate = 48000
+    frame_count = sample_rate * 2
+    source_samples = [
+        round(12000 * (
+            math.sin(2.0 * math.pi * 220.0 * frame / sample_rate)
+            + 0.28 * math.sin(2.0 * math.pi * 440.0 * frame / sample_rate)
+            + 0.12 * math.sin(2.0 * math.pi * 660.0 * frame / sample_rate)
+        ))
+        for frame in range(frame_count)
+    ]
+    with tempfile.TemporaryDirectory(prefix="tabletfx-pre-pedal-pitch-cli-test-") as directory:
+        root = Path(directory)
+        source = root / "deterministic-guitar.wav"
+        off_output = root / "off.wav"
+        explicit_off_output = root / "explicit-off.wav"
+        transpose_output = root / "transpose.wav"
+        octaver_output = root / "octaver.wav"
+        write_pcm16(source, sample_rate, source_samples)
+
+        off_result = subprocess.run(
+            [str(executable), "render", str(source), str(off_output)],
+            capture_output=True, text=True, check=True,
+        )
+        explicit_off_result = subprocess.run(
+            [str(executable), "render", str(source), str(explicit_off_output),
+             "--pre-pedal-pitch-mode", "off"],
+            capture_output=True, text=True, check=True,
+        )
+        if ("processors=0" not in off_result.stdout or
+                "pre_pedal_pitch=off" not in off_result.stdout or
+                "pre_pedal_pitch=off" not in explicit_off_result.stdout):
+            raise AssertionError(
+                "Pre-pedal PitchEngine must default to Off without adding a pedal processor"
+            )
+        off_data = off_output.read_bytes()
+        explicit_off_data = explicit_off_output.read_bytes()
+        off_values = struct.unpack(
+            "<" + "f" * ((len(off_data) - 44) // 4), off_data[44:]
+        )
+        explicit_off_values = struct.unpack(
+            "<" + "f" * ((len(explicit_off_data) - 44) // 4),
+            explicit_off_data[44:],
+        )
+        expected_off = tuple(value / 32768.0 for value in source_samples)
+        if (len(off_values) != frame_count or
+                any(abs(actual - expected) > 1.0e-7
+                    for actual, expected in zip(off_values, expected_off, strict=True)) or
+                explicit_off_values != off_values):
+            raise AssertionError(
+                "Pre-pedal PitchEngine Off must be bit-exact with the existing float render path"
+            )
+
+        transpose_result = subprocess.run(
+            [str(executable), "render", str(source), str(transpose_output),
+             "--pre-pedal-pitch-mode", "transpose",
+             "--pre-pedal-pitch-semitones", "12"],
+            capture_output=True, text=True, check=True,
+        )
+        if ("processors=0" not in transpose_result.stdout or
+                "pre_pedal_pitch=transpose" not in transpose_result.stdout):
+            raise AssertionError(
+                f"Pre-pedal transpose should remain outside the pedal chain: {transpose_result.stdout}"
+            )
+        transpose_data = transpose_output.read_bytes()
+        transpose_values = struct.unpack(
+            "<" + "f" * ((len(transpose_data) - 44) // 4), transpose_data[44:]
+        )
+
+        analysis_start = sample_rate // 2
+        analysis_length = sample_rate // 4
+
+        def amplitude_at(frequency: float) -> float:
+            cosine = 0.0
+            sine = 0.0
+            window_sum = 0.0
+            for offset in range(analysis_length):
+                window = 0.5 - 0.5 * math.cos(
+                    2.0 * math.pi * offset / (analysis_length - 1)
+                )
+                angle = 2.0 * math.pi * frequency * offset / sample_rate
+                sample = transpose_values[analysis_start + offset] * window
+                cosine += sample * math.cos(angle)
+                sine += sample * math.sin(angle)
+                window_sum += window
+            return 2.0 * math.hypot(cosine, sine) / window_sum
+
+        expected_frequency = 440.0
+        candidates = [expected_frequency - 10.0 + index * 0.5 for index in range(41)]
+        detected_frequency = max(candidates, key=amplitude_at)
+        if (abs(detected_frequency - expected_frequency) > 8.0 or
+                amplitude_at(detected_frequency) < 0.04):
+            raise AssertionError(
+                "Pre-pedal +12 transpose did not produce a stable 440 Hz guitar tone: "
+                f"{detected_frequency:.2f} Hz, amplitude {amplitude_at(detected_frequency):.3f}"
+            )
+
+        block_rms = []
+        for offset in range(0, len(transpose_values), 256):
+            block = transpose_values[offset:offset + 256]
+            if len(block) == 256:
+                block_rms.append(math.sqrt(sum(value * value for value in block) / len(block)))
+        if not block_rms or min(block_rms) < 0.02:
+            raise AssertionError(
+                "Pre-pedal transpose warm-up or transition produced a silent guitar block"
+            )
+
+        octaver_result = subprocess.run(
+            [str(executable), "render", str(source), str(octaver_output),
+             "--pre-pedal-pitch-mode", "octaver"],
+            capture_output=True, text=True, check=True,
+        )
+        if "pre_pedal_pitch=octaver" not in octaver_result.stdout:
+            raise AssertionError(f"Octaver mode was not reported: {octaver_result.stdout}")
+        octaver_data = octaver_output.read_bytes()
+        octaver_values = struct.unpack(
+            "<" + "f" * ((len(octaver_data) - 44) // 4), octaver_data[44:]
+        )
+        if (len(octaver_values) != frame_count or
+                math.sqrt(sum(value * value for value in octaver_values) / frame_count) < 0.05 or
+                math.sqrt(sum((a - b) ** 2 for a, b in
+                              zip(octaver_values, off_values, strict=True)) / frame_count) < 0.01):
+            raise AssertionError("Pre-pedal Octaver produced silent or unchanged audio")
+
+        invalid_level = subprocess.run(
+            [str(executable), "render", str(source), str(root / "invalid-level.wav"),
+             "--pre-pedal-pitch-down-percent", "101"],
+            capture_output=True, text=True, check=False,
+        )
+        if (invalid_level.returncode == 0 or
+                "voice levels 0..100 percent" not in invalid_level.stderr):
+            raise AssertionError(
+                "Pre-pedal pitch CLI should reject voice levels outside 0..100 percent"
+            )
+        invalid_semitones = subprocess.run(
+            [str(executable), "render", str(source), str(root / "invalid-semitones.wav"),
+             "--pre-pedal-pitch-mode", "transpose",
+             "--pre-pedal-pitch-semitones", "25"],
+            capture_output=True, text=True, check=False,
+        )
+        if (invalid_semitones.returncode == 0 or
+                "semitones must be -24..24" not in invalid_semitones.stderr):
+            raise AssertionError(
+                "Pre-pedal pitch CLI should reject semitone offsets outside -24..24"
+            )
+
+        prerecorded_fixture = (
+            Path(__file__).resolve().parents[1] / "testdata" / "reference_audio"
+            / "guitar-techs-p3-music" / "P3_music" / "audio" / "directinput"
+            / "directinput_01.wav"
+        )
+        if prerecorded_fixture.is_file():
+            recorded_input = root / "prerecorded-guitar.wav"
+            recorded_output = root / "prerecorded-guitar-transpose.wav"
+            with wave.open(str(prerecorded_fixture), "rb") as recording:
+                if (recording.getnchannels() != 2 or recording.getsampwidth() != 3 or
+                        recording.getframerate() != sample_rate):
+                    raise AssertionError(
+                        "Local Guitar-TECHS DI fixture must be stereo 24-bit PCM at 48 kHz"
+                    )
+                recorded_bytes = recording.readframes(sample_rate)
+            if len(recorded_bytes) != sample_rate * 6:
+                raise AssertionError("Local Guitar-TECHS DI fixture is shorter than one second")
+            recorded_pcm16 = []
+            for frame in range(sample_rate):
+                byte_offset = frame * 6
+                for channel_offset in (0, 3):
+                    sample_24 = int.from_bytes(
+                        recorded_bytes[byte_offset + channel_offset:
+                                       byte_offset + channel_offset + 3],
+                        "little", signed=True,
+                    )
+                    recorded_pcm16.append(max(
+                        -32768, min(32767, round(sample_24 / 256.0))
+                    ))
+            write_pcm16_channels(
+                recorded_input, sample_rate, 2, recorded_pcm16,
+            )
+            recorded_result = subprocess.run(
+                [str(executable), "render", str(recorded_input), str(recorded_output),
+                 "--pre-pedal-pitch-mode", "transpose",
+                 "--pre-pedal-pitch-semitones", "7"],
+                capture_output=True, text=True, check=True,
+            )
+            if "pre_pedal_pitch=transpose" not in recorded_result.stdout:
+                raise AssertionError(
+                    "Pre-pedal PitchEngine did not process the prerecorded DI fixture"
+                )
+            recorded_values = struct.unpack(
+                "<" + "f" * (sample_rate * 2), recorded_output.read_bytes()[44:]
+            )
+            source_values = tuple(value / 32768.0 for value in recorded_pcm16)
+            source_rms = math.sqrt(
+                sum(value * value for value in source_values) / len(source_values)
+            )
+            output_rms = math.sqrt(
+                sum(value * value for value in recorded_values) / len(recorded_values)
+            )
+            difference_rms = math.sqrt(
+                sum((actual - expected) ** 2 for actual, expected in
+                    zip(recorded_values, source_values, strict=True)) /
+                len(recorded_values)
+            )
+            if source_rms < 0.005 or output_rms < 0.005 or difference_rms < 0.002:
+                raise AssertionError(
+                    "Pre-pedal transpose failed on the local Guitar-TECHS DI clip: "
+                    f"source RMS {source_rms:.4f}, output RMS {output_rms:.4f}, "
+                    f"difference RMS {difference_rms:.4f}"
+                )
 
 
 def check_chorus(executable: Path) -> None:
@@ -4805,6 +5017,7 @@ def main() -> None:
     check_bit_crusher(args.executable.resolve())
     check_multiband_compressor(args.executable.resolve())
     check_pitch_shifter(args.executable.resolve())
+    check_pre_pedal_pitch(args.executable.resolve())
     check_delay_time_modes(args.executable.resolve())
     check_bbd_style_delay(args.executable.resolve())
     check_tape_echo_delay(args.executable.resolve())
@@ -4860,7 +5073,7 @@ def main() -> None:
     check_channel_conversion(args.executable.resolve())
     check_delay_trails_on_bypass(args.executable.resolve())
     check_standard_delay_sixteen_second_range(args.executable.resolve())
-    print("Offline render CLI tests passed: PCM16 gain/compressors/gate/clean boost/transparent, mid-focused/high-gain/round fuzz/envelope wah, optical/FET and multiband compressors, three- and five-band parametric, guitar/bass graphic and shelf/tilt EQs/Tone Tilt, Stereoizer/ADT Spread, Room/Hall/Plate/Spring/Shimmer/Celestial Reverb, Auto Swell, Rotary Speaker, Ring Modulator, Tape Echo, Octave Fuzz and Octave Divider, Double Take, Rhythmic Slicer, Step Filter, static Notch and Formant Filters, reverse/ducking/modulated/pitch-feedback/Rhythm Tap delay, Standard Delay at 16 seconds, Feedback Generator, free/tempo-synced/ping-pong/independent dual/multi-tap/tape-head delay, chorus/Dimension Chorus/flanger/manual through-zero flanger/phaser/Tremolo LFO Clip/Duty Cycle/vibrato/pitch shifting, Diatonic Harmonizer, Fractal Diatonic Harmonizer defaults, Fractal Chromatic Pitch Dual/Quad/Quad Chromatic Delay modes, Pitch Arpeggiator, Mono Guitar Synth, free-running Note Generator, Grain Delay, mono/stereo conversion, padded PCM24 input, and malformed alignment rejection.")
+    print("Offline render CLI tests passed: PCM16 gain/compressors/gate/clean boost/transparent, mid-focused/high-gain/round fuzz/envelope wah, optical/FET and multiband compressors, three- and five-band parametric, guitar/bass graphic and shelf/tilt EQs/Tone Tilt, Stereoizer/ADT Spread, Room/Hall/Plate/Spring/Shimmer/Celestial Reverb, Auto Swell, Rotary Speaker, Ring Modulator, Tape Echo, Octave Fuzz and Octave Divider, Double Take, Rhythmic Slicer, Step Filter, static Notch and Formant Filters, reverse/ducking/modulated/pitch-feedback/Rhythm Tap delay, Standard Delay at 16 seconds, Feedback Generator, free/tempo-synced/ping-pong/independent dual/multi-tap/tape-head delay, chorus/Dimension Chorus/flanger/manual through-zero flanger/phaser/Tremolo LFO Clip/Duty Cycle/vibrato/pitch shifting and pre-pedal pitch modes, Diatonic Harmonizer, Fractal Diatonic Harmonizer defaults, Fractal Chromatic Pitch Dual/Quad/Quad Chromatic Delay modes, Pitch Arpeggiator, Mono Guitar Synth, free-running Note Generator, Grain Delay, mono/stereo conversion, padded PCM24 input, and malformed alignment rejection.")
 
 
 if __name__ == "__main__":
