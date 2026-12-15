@@ -181,6 +181,7 @@ void print_usage(const char* executable) {
                  " [--multi-delay-time-2-ms 1..2000]"
                  " [--multi-delay-time-3-ms 1..2000]"
                  " [--multi-delay-time-4-ms 1..2000]"
+                 " [--multi-delay-kill-dry on|off]"
                  " [--multi-delay-echo-drive on|off]"
                  " [--multi-delay-echo-drive-db 0..24]"
                  " [--room-reverb-diffuse-percent 0..90]"

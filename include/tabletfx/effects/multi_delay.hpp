@@ -214,6 +214,9 @@ struct MultiDelayParameters {
     // neutral while disabled; enabling the effect remains opt-in.
     bool echo_drive_enabled = false;
     float echo_drive_db = 6.0F;
+    // Project-authored removal of the immediate dry path. Intended for a
+    // parallel wet/dry route; Off preserves the serial-chain default exactly.
+    bool kill_dry = false;
 };
 
 /*
@@ -402,6 +405,7 @@ private:
     static constexpr float kMaximumSignal = 8.0F;
     static constexpr std::uint32_t kEchoDriveTransitionFrames = 256U;
     static constexpr float kMaximumEchoDriveDb = 24.0F;
+    static constexpr std::uint32_t kKillDryTransitionFrames = 256U;
 
     [[nodiscard]] static float bounded(float value, float fallback,
                                        float minimum, float maximum) noexcept;
@@ -527,6 +531,7 @@ private:
     float input_gain_linear_ = 1.0F;
     float output_level_linear_ = 1.0F;
     float effective_mix_ = 0.25F;
+    float effective_dry_gain_ = 0.75F;
     float echo_drive_mix_ = 0.0F;
     float echo_drive_target_mix_ = 0.0F;
     float echo_drive_mix_step_ = 0.0F;
@@ -534,6 +539,10 @@ private:
     float echo_drive_target_gain_ = 1.0F;
     float echo_drive_gain_step_ = 0.0F;
     std::uint32_t echo_drive_transition_remaining_ = 0U;
+    float direct_path_gain_ = 1.0F;
+    float direct_path_gain_step_ = 0.0F;
+    std::uint32_t kill_dry_transition_remaining_ = 0U;
+    bool processing_started_ = false;
     std::array<float, multi_delay_time_lfo_count> time_lfo_depth_frames_{};
     std::array<float, multi_delay_time_lfo_count> time_lfo_phase_increment_{};
     std::array<float, multi_delay_time_lfo_count> time_lfo_sine_increment_{};

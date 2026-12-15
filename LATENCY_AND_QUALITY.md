@@ -6257,3 +6257,16 @@ The single initial AMD Ryzen 9 5950X Release run used 48 kHz stereo, 128-frame c
 | On, 6 dB | 0.1628% | 0.2734% | 0.3360% | 0.5010% | 4.1397% | 0/20,000 observed | 0 |
 
 The paired On-minus-Off p50/p95/p99 differences were 0.0188/0.0229/0.1047 percentage points. Whole-object effect memory is 1,553,232 B at 48 kHz stereo, +32 B versus the prior Multi-Delay layout; enabling Drive adds no additional storage. This is one run, host-load metadata was not captured, and these percentiles do not establish a stable incremental CPU cost. A controlled low-load repeat remains open. The measurements are project processor-call estimates, not Fractal hardware DSP, target-device timing, or full-chain CPU use.
+
+## Fractal Multi-Delay Kill Dry — processor callback budget (2026-12-15)
+
+Kill Dry defaults Off and changes only the direct-path gain. A 256-frame linear ramp smooths runtime toggles; it adds no fixed signal-path latency, delay buffer, or process allocation. The total 48 kHz stereo Multi-Delay object/state is 1,553,256 B, 24 B above the prior Echo Drive layout. Setting Kill Dry On adds no additional storage. This is project-authored behavior; it does not claim Fractal DSP or mix-law parity.
+
+One AMD Ryzen 9 5950X Release run compared the default path with Kill Dry On in Quad-Tap, using 48 kHz stereo, 128-frame callbacks (2.6667 ms budget), 3,000 warm-up callbacks, and 20,000 measured callbacks. Times below are the Multi-Delay processor call as a share of one callback deadline, not total application CPU:
+
+| Mode | p50 | p95 | p99 | p99.9 | Max | Deadline misses | Process allocations |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Kill Dry Off | 0.1474% | 0.1751% | 0.3146% | 0.5051% | 3.8806% | 0/20,000 observed | 0 |
+| Kill Dry On | 0.1481% | 0.1774% | 0.3083% | 0.5423% | 3.8393% | 0/20,000 observed | 0 |
+
+Paired On-minus-Off p50/p95/p99 differences are 0.0007/0.0023/0.1399 percentage points. The p99 tail differs substantially while p50/p95 increments are small; host-load metadata was not recorded, so this single run does not establish a stable incremental CPU cost. The browser Play/capture test with local prerecorded 48 kHz stereo Guitar-TECHS DI measured pre-echo RMS 0.0256079 Off and 0 On after the transition ramp, with wet-return RMS 0.0268681. The measurement confirms the path behavior, not Fractal hardware DSP, target-device timing, or whole-chain CPU use.

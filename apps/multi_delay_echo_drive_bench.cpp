@@ -63,18 +63,27 @@ bool run() {
     off_parameters.echo_drive_db = 6.0F;
     tabletfx::MultiDelayParameters on_parameters = off_parameters;
     on_parameters.echo_drive_enabled = true;
+    tabletfx::MultiDelayParameters kill_dry_parameters = off_parameters;
+    kill_dry_parameters.kill_dry = true;
 
     tabletfx::MultiDelay off(kSampleRate, 2'000.0F, off_parameters);
     tabletfx::MultiDelay on(kSampleRate, 2'000.0F, on_parameters);
+    tabletfx::MultiDelay kill_dry(kSampleRate, 2'000.0F,
+                                 kill_dry_parameters);
     std::array<float, kSamples> block{};
     std::vector<double> off_ns;
     std::vector<double> on_ns;
     std::vector<double> paired_delta_ns;
+    std::vector<double> kill_dry_ns;
+    std::vector<double> kill_dry_delta_ns;
     off_ns.reserve(kMeasuredCallbacks);
     on_ns.reserve(kMeasuredCallbacks);
     paired_delta_ns.reserve(kMeasuredCallbacks);
+    kill_dry_ns.reserve(kMeasuredCallbacks);
+    kill_dry_delta_ns.reserve(kMeasuredCallbacks);
     std::size_t allocation_count = 0U;
     std::size_t deadline_misses = 0U;
+    std::size_t kill_dry_deadline_misses = 0U;
     std::size_t non_finite_samples = 0U;
     double checksum = 0.0;
 
@@ -95,7 +104,16 @@ bool run() {
         watch_allocations.store(false, std::memory_order_relaxed);
         const std::size_t on_allocations = process_allocations.exchange(
             0U, std::memory_order_relaxed);
-        allocation_count += off_allocations + on_allocations;
+
+        prepare_guitar(block, callback);
+        const auto kill_dry_start = std::chrono::steady_clock::now();
+        kill_dry.process(block, kChannels);
+        const auto kill_dry_end = std::chrono::steady_clock::now();
+        watch_allocations.store(false, std::memory_order_relaxed);
+        const std::size_t kill_dry_allocations = process_allocations.exchange(
+            0U, std::memory_order_relaxed);
+        allocation_count += off_allocations + on_allocations +
+                            kill_dry_allocations;
 
         for (const float sample : block) {
             non_finite_samples += std::isfinite(sample) ? 0U : 1U;
@@ -106,21 +124,31 @@ bool run() {
                 off_end - off_start).count();
             const double on_elapsed = std::chrono::duration<double, std::nano>(
                 on_end - on_start).count();
+            const double kill_dry_elapsed =
+                std::chrono::duration<double, std::nano>(
+                    kill_dry_end - kill_dry_start).count();
             off_ns.push_back(off_elapsed);
             on_ns.push_back(on_elapsed);
             paired_delta_ns.push_back(on_elapsed - off_elapsed);
+            kill_dry_ns.push_back(kill_dry_elapsed);
+            kill_dry_delta_ns.push_back(kill_dry_elapsed - off_elapsed);
             deadline_misses += on_elapsed > kDeadlineNs ? 1U : 0U;
+            kill_dry_deadline_misses +=
+                kill_dry_elapsed > kDeadlineNs ? 1U : 0U;
         }
     }
 
     std::sort(off_ns.begin(), off_ns.end());
     std::sort(on_ns.begin(), on_ns.end());
     std::sort(paired_delta_ns.begin(), paired_delta_ns.end());
+    std::sort(kill_dry_ns.begin(), kill_dry_ns.end());
+    std::sort(kill_dry_delta_ns.begin(), kill_dry_delta_ns.end());
     const auto budget_percent = [](const double elapsed_ns) {
         return 100.0 * elapsed_ns / kDeadlineNs;
     };
     const bool valid = allocation_count == 0U && non_finite_samples == 0U &&
-                       off.memory_bytes() == on.memory_bytes();
+                       off.memory_bytes() == on.memory_bytes() &&
+                       off.memory_bytes() == kill_dry.memory_bytes();
     std::cout << "MULTI_DELAY_ECHO_DRIVE_BENCH"
               << " sample_rate_hz=" << static_cast<std::size_t>(kSampleRate)
               << " channels=" << kChannels
@@ -146,11 +174,25 @@ bool run() {
               << budget_percent(percentile(paired_delta_ns, 0.50)) << '/'
               << budget_percent(percentile(paired_delta_ns, 0.95)) << '/'
               << budget_percent(percentile(paired_delta_ns, 0.99))
+              << " kill_dry_p50_p95_p99_p99_9_max_percent="
+              << budget_percent(percentile(kill_dry_ns, 0.50)) << '/'
+              << budget_percent(percentile(kill_dry_ns, 0.95)) << '/'
+              << budget_percent(percentile(kill_dry_ns, 0.99)) << '/'
+              << budget_percent(percentile(kill_dry_ns, 0.999)) << '/'
+              << budget_percent(kill_dry_ns.back())
+              << " kill_dry_increment_p50_p95_p99_percent="
+              << budget_percent(percentile(kill_dry_delta_ns, 0.50)) << '/'
+              << budget_percent(percentile(kill_dry_delta_ns, 0.95)) << '/'
+              << budget_percent(percentile(kill_dry_delta_ns, 0.99))
               << " deadline_misses=" << deadline_misses << '/'
               << kMeasuredCallbacks
+              << " kill_dry_deadline_misses=" << kill_dry_deadline_misses
+              << '/' << kMeasuredCallbacks
               << " effect_storage_bytes=" << off.memory_bytes()
               << " enabled_storage_delta_bytes="
               << (on.memory_bytes() - off.memory_bytes())
+              << " kill_dry_storage_delta_bytes="
+              << (kill_dry.memory_bytes() - off.memory_bytes())
               << " object_bytes=" << sizeof(tabletfx::MultiDelay)
               << " fixed_added_latency_frames=0"
               << " callback_allocations=" << allocation_count

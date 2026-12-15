@@ -630,6 +630,22 @@ void MultiDelay::configure(MultiDelayParameters parameters) noexcept {
                 transition_frames;
         }
     }
+    const float requested_direct_path_gain =
+        parameters.kill_dry ? 0.0F : 1.0F;
+    const float current_direct_path_target = parameters_.kill_dry
+        ? 0.0F : 1.0F;
+    if (requested_direct_path_gain != current_direct_path_target) {
+        if (!processing_started_) {
+            direct_path_gain_ = requested_direct_path_gain;
+            direct_path_gain_step_ = 0.0F;
+            kill_dry_transition_remaining_ = 0U;
+        } else {
+            direct_path_gain_step_ =
+                (requested_direct_path_gain - direct_path_gain_) /
+                static_cast<float>(kKillDryTransitionFrames);
+            kill_dry_transition_remaining_ = kKillDryTransitionFrames;
+        }
+    }
     parameters_ = parameters;
     prepare_bandpass_filter_lfo(filter_lfo_phase_changed);
     prepare_bandpass_filters();
@@ -638,6 +654,7 @@ void MultiDelay::configure(MultiDelayParameters parameters) noexcept {
         ? std::clamp(parameters_.mix + parameters_.global_mix_offset,
                      0.0F, 1.0F)
         : parameters_.mix;
+    effective_dry_gain_ = (1.0F - effective_mix_) * direct_path_gain_;
 
     input_gain_linear_ = static_cast<float>(std::pow(
         10.0, static_cast<double>(parameters_.input_gain_db) / 20.0));
@@ -1431,6 +1448,8 @@ void MultiDelay::process(std::span<float> interleaved,
     if (channels == 0U || channels > 2U) return;
     const std::size_t frames = interleaved.size() /
                                static_cast<std::size_t>(channels);
+    if (frames == 0U) return;
+    processing_started_ = true;
     const float mix = effective_mix_;
     const MultiDelayInputSelect input_select = parameters_.input_select;
     for (std::size_t frame = 0; frame < frames; ++frame) {
@@ -1442,6 +1461,15 @@ void MultiDelay::process(std::span<float> interleaved,
                 echo_drive_mix_ = echo_drive_target_mix_;
                 echo_drive_gain_ = echo_drive_target_gain_;
             }
+        }
+        if (kill_dry_transition_remaining_ > 0U) {
+            direct_path_gain_ += direct_path_gain_step_;
+            --kill_dry_transition_remaining_;
+            if (kill_dry_transition_remaining_ == 0U) {
+                direct_path_gain_ = parameters_.kill_dry ? 0.0F : 1.0F;
+                direct_path_gain_step_ = 0.0F;
+            }
+            effective_dry_gain_ = (1.0F - mix) * direct_path_gain_;
         }
         const std::size_t offset = frame * static_cast<std::size_t>(channels);
         const float dry_left = safe_signal(interleaved[offset]);
@@ -1660,14 +1688,14 @@ void MultiDelay::process(std::span<float> interleaved,
 
         if (channels == 1U) {
             interleaved[offset] = safe_signal(
-                dry_left * (1.0F - mix) +
+                dry_left * effective_dry_gain_ +
                 wet_mono * mix * output_level_linear_);
         } else {
             interleaved[offset] = safe_signal(
-                dry_left * (1.0F - mix) +
+                dry_left * effective_dry_gain_ +
                 wet_left * mix * output_level_linear_);
             interleaved[offset + 1U] = safe_signal(
-                dry_right * (1.0F - mix) +
+                dry_right * effective_dry_gain_ +
                 wet_right * mix * output_level_linear_);
         }
         if (time_lfo_active_) {

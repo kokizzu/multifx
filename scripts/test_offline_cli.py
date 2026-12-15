@@ -3031,6 +3031,64 @@ def check_multi_delay_echo_drive(executable: Path) -> None:
             raise AssertionError("Multi-Delay Echo Drive CLI accepted an amount above 24 dB")
 
 
+def check_multi_delay_kill_dry(executable: Path) -> None:
+    sample_rate = 8000
+    frame_count = 8000
+    source_samples = [
+        round(16000 * math.sin(2.0 * math.pi * 440.0 * frame / sample_rate))
+        for frame in range(frame_count)
+    ]
+    with tempfile.TemporaryDirectory(prefix="tabletfx-multi-delay-kill-dry-cli-test-") as directory:
+        root = Path(directory)
+        source = root / "guitar-tone.wav"
+        write_pcm16(source, sample_rate, source_samples)
+
+        def render(path: Path, enabled: str) -> tuple[float, ...]:
+            result = subprocess.run(
+                [str(executable), "render", str(source), str(path),
+                 "--multi-delay", "--multi-delay-kill-dry", enabled],
+                capture_output=True, text=True, check=False,
+            )
+            if result.returncode != 0:
+                raise AssertionError(
+                    f"Multi-Delay Kill Dry CLI render failed: {result.stderr}"
+                )
+            if "processors=1" not in result.stdout:
+                raise AssertionError(
+                    f"Multi-Delay Kill Dry did not instantiate one stage: {result.stdout}"
+                )
+            data = path.read_bytes()
+            return struct.unpack("<" + "f" * frame_count, data[44:])
+
+        off = render(root / "kill-dry-off.wav", "off")
+        on = render(root / "kill-dry-on.wav", "on")
+        before_first_echo = range(1000, 1900)
+        dry_rms = math.sqrt(sum(off[index] ** 2 for index in before_first_echo) /
+                            len(before_first_echo))
+        wet_only_pre_echo_rms = math.sqrt(
+            sum(on[index] ** 2 for index in before_first_echo) /
+            len(before_first_echo)
+        )
+        wet_after_echo = range(2200, 3000)
+        wet_only_echo_rms = math.sqrt(
+            sum(on[index] ** 2 for index in wet_after_echo) / len(wet_after_echo)
+        )
+        if dry_rms < 0.05 or wet_only_pre_echo_rms > 1e-7 or wet_only_echo_rms < 1e-4:
+            raise AssertionError(
+                "Kill Dry must suppress the direct path before the first echo "
+                f"and retain wet echoes (dry={dry_rms}, pre-echo={wet_only_pre_echo_rms}, "
+                f"echo={wet_only_echo_rms})"
+            )
+
+        invalid = subprocess.run(
+            [str(executable), "render", str(source), str(root / "invalid.wav"),
+             "--multi-delay-kill-dry", "maybe"],
+            capture_output=True, text=True, check=False,
+        )
+        if invalid.returncode == 0 or "must be on or off" not in invalid.stderr:
+            raise AssertionError("Multi-Delay Kill Dry CLI accepted an invalid value")
+
+
 def check_tape_heads_delay(executable: Path) -> None:
     sample_rate = 8000
     frames = 40
@@ -4695,6 +4753,7 @@ def main() -> None:
     check_independent_dual_delay(args.executable.resolve())
     check_multitap_delay(args.executable.resolve())
     check_multi_delay_echo_drive(args.executable.resolve())
+    check_multi_delay_kill_dry(args.executable.resolve())
     check_tape_heads_delay(args.executable.resolve())
     check_rhythm_tap_delay(args.executable.resolve())
     check_chorus(args.executable.resolve())

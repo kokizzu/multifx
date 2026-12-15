@@ -702,6 +702,14 @@ bool test_live_host_option_parser() {
         "--multi-delay-echo-drive-db", "24.1"};
     constexpr std::array<std::string_view, 2U> multi_delay_echo_drive_no_effect{
         "--multi-delay-echo-drive", "on"};
+    constexpr std::array<std::string_view, 4U> multi_delay_kill_dry_args{
+        "--effect", "multi-delay", "--multi-delay-kill-dry", "on"};
+    constexpr std::array<std::string_view, 4U> multi_delay_kill_dry_off_args{
+        "--effect", "multi-delay", "--multi-delay-kill-dry", "off"};
+    constexpr std::array<std::string_view, 4U> multi_delay_kill_dry_bad_args{
+        "--effect", "multi-delay", "--multi-delay-kill-dry", "maybe"};
+    constexpr std::array<std::string_view, 2U> multi_delay_kill_dry_no_effect{
+        "--multi-delay-kill-dry", "on"};
     if (!expect(parse_wasapi_live_host_options(
                     multi_delay_echo_drive_args, options, error) &&
                     options.multi_delay.echo_drive_enabled &&
@@ -713,6 +721,19 @@ bool test_live_host_option_parser() {
                     error.find("require --effect multi-delay") !=
                         std::string::npos,
                 "parse bounded Windows Multi-Delay Echo Drive controls")) return false;
+    if (!expect(parse_wasapi_live_host_options(
+                    multi_delay_kill_dry_args, options, error) &&
+                    options.multi_delay.kill_dry &&
+                    parse_wasapi_live_host_options(
+                        multi_delay_kill_dry_off_args, options, error) &&
+                    !options.multi_delay.kill_dry &&
+                    !parse_wasapi_live_host_options(
+                        multi_delay_kill_dry_bad_args, options, error) &&
+                    !parse_wasapi_live_host_options(
+                        multi_delay_kill_dry_no_effect, options, error) &&
+                    error.find("require --effect multi-delay") !=
+                        std::string::npos,
+                "parse Windows Multi-Delay Kill Dry on/off and reject invalid scope")) return false;
 
     constexpr std::array<std::string_view, 10U> prime_accent_args{
         "--effect", "prime-drum-machine",
@@ -2326,6 +2347,84 @@ bool test_multi_delay_live_callback() {
     }
     const std::size_t drive_allocations_after =
         allocation_count.load(std::memory_order_relaxed);
+
+    MultiDelayParameters kill_dry_off_parameters = baseline_parameters;
+    kill_dry_off_parameters.time_ms = {20.0F, 40.0F, 60.0F, 80.0F};
+    kill_dry_off_parameters.feedback.fill(0.0F);
+    kill_dry_off_parameters.cross_feedback.fill(0.0F);
+    kill_dry_off_parameters.level = {1.0F, 0.0F, 0.0F, 0.0F};
+    kill_dry_off_parameters.low_cut_hz = 0.0F;
+    kill_dry_off_parameters.high_cut_hz = 20'000.0F;
+    kill_dry_off_parameters.mix = 0.5F;
+    MultiDelayParameters kill_dry_on_parameters = kill_dry_off_parameters;
+    kill_dry_on_parameters.kill_dry = true;
+    WasapiLiveEffectProcessor kill_dry_off(
+        WasapiLiveEffectId::multi_delay, {}, {}, {}, {}, {}, {}, {}, {}, {},
+        {}, {}, kill_dry_off_parameters);
+    WasapiLiveEffectProcessor kill_dry_on(
+        WasapiLiveEffectId::multi_delay, {}, {}, {}, {}, {}, {}, {}, {}, {},
+        {}, {}, kill_dry_on_parameters);
+    if (!expect(kill_dry_off.configure_runtime(runtime) &&
+                    kill_dry_on.configure_runtime(runtime) &&
+                    kill_dry_off.multi_delay_memory_bytes() ==
+                        kill_dry_on.multi_delay_memory_bytes(),
+                "prepare Windows Multi-Delay Kill Dry without added delay storage")) {
+        return false;
+    }
+    std::array<float, 256U> kill_dry_input{};
+    std::array<float, 256U> kill_dry_off_output{};
+    std::array<float, 256U> kill_dry_on_output{};
+    double kill_dry_off_pre_echo_energy = 0.0;
+    double kill_dry_on_pre_echo_energy = 0.0;
+    double kill_dry_wet_energy = 0.0;
+    std::size_t kill_dry_pre_echo_samples = 0U;
+    std::size_t kill_dry_wet_samples = 0U;
+    const std::size_t kill_dry_allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    for (std::size_t callback = 0U; callback < 32U; ++callback) {
+        for (std::size_t frame = 0U; frame < 128U; ++frame) {
+            const std::size_t absolute_frame = callback * 128U + frame;
+            const float sample = 0.4F * std::sin(
+                6.28318530717958647692F * 440.0F *
+                static_cast<float>(absolute_frame) / 48000.0F);
+            kill_dry_input[frame * 2U] = sample;
+            kill_dry_input[frame * 2U + 1U] = sample;
+        }
+        WasapiLiveEffectProcessor::process_callback(
+            &kill_dry_off, kill_dry_input.data(), 2U,
+            kill_dry_off_output.data(), 2U, 128U);
+        WasapiLiveEffectProcessor::process_callback(
+            &kill_dry_on, kill_dry_input.data(), 2U,
+            kill_dry_on_output.data(), 2U, 128U);
+        for (std::size_t sample = 0U; sample < kill_dry_on_output.size();
+             ++sample) {
+            if (!std::isfinite(kill_dry_off_output[sample]) ||
+                !std::isfinite(kill_dry_on_output[sample])) {
+                return expect(false, "Windows Kill Dry output remains finite");
+            }
+            if (callback < 7U) {
+                const double off_sample = kill_dry_off_output[sample];
+                const double on_sample = kill_dry_on_output[sample];
+                kill_dry_off_pre_echo_energy += off_sample * off_sample;
+                kill_dry_on_pre_echo_energy += on_sample * on_sample;
+                ++kill_dry_pre_echo_samples;
+            } else if (callback >= 10U) {
+                const double wet_sample = kill_dry_on_output[sample];
+                kill_dry_wet_energy += wet_sample * wet_sample;
+                ++kill_dry_wet_samples;
+            }
+        }
+    }
+    const std::size_t kill_dry_allocations_after =
+        allocation_count.load(std::memory_order_relaxed);
+    const double kill_dry_off_pre_echo_rms = std::sqrt(
+        kill_dry_off_pre_echo_energy /
+        static_cast<double>(kill_dry_pre_echo_samples));
+    const double kill_dry_on_pre_echo_rms = std::sqrt(
+        kill_dry_on_pre_echo_energy /
+        static_cast<double>(kill_dry_pre_echo_samples));
+    const double kill_dry_wet_rms = std::sqrt(
+        kill_dry_wet_energy / static_cast<double>(kill_dry_wet_samples));
     return expect(baseline.ready() && steep_low.ready() && steep_high.ready() &&
                       low_slope_difference_energy > 1.0e-5 &&
                       high_slope_difference_energy > 1.0e-5 &&
@@ -2338,11 +2437,18 @@ bool test_multi_delay_live_callback() {
                       echo_drive_off.ready() && echo_drive_on.ready() &&
                       !echo_drive_off.callback_failed() &&
                       !echo_drive_on.callback_failed() &&
+                      kill_dry_off.ready() && kill_dry_on.ready() &&
+                      kill_dry_off_pre_echo_rms > 0.05 &&
+                      kill_dry_on_pre_echo_rms < 1.0e-8 &&
+                      kill_dry_wet_rms > 1.0e-4 &&
+                      kill_dry_allocations_before == kill_dry_allocations_after &&
+                      !kill_dry_off.callback_failed() &&
+                      !kill_dry_on.callback_failed() &&
                       !baseline.callback_failed() &&
                       !steep_low.callback_failed() &&
                       !steep_high.callback_failed() &&
                       !full_diffusor.callback_failed(),
-                  "Windows live-host Multi-Delay and Echo Drive remain finite and allocation-free");
+                  "Windows Multi-Delay Echo Drive and Kill Dry remain finite, wet-audible, memory-stable, and allocation-free");
 }
 
 bool test_plex_delay_live_callback() {

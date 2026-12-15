@@ -1829,6 +1829,23 @@ bool parse_wasapi_live_host_options(
             multi_delay_option_seen = true;
             continue;
         }
+        if (option == "--multi-delay-kill-dry") {
+            if (argument >= arguments.size()) {
+                error = "--multi-delay-kill-dry requires on or off";
+                return false;
+            }
+            const std::string_view value = arguments[argument++];
+            if (value == "on") {
+                parsed.multi_delay.kill_dry = true;
+            } else if (value == "off") {
+                parsed.multi_delay.kill_dry = false;
+            } else {
+                error = "--multi-delay-kill-dry requires on or off";
+                return false;
+            }
+            multi_delay_option_seen = true;
+            continue;
+        }
         if (option == "--multi-delay-echo-drive-db") {
             float drive_db = 0.0F;
             if (argument >= arguments.size() ||

@@ -14,9 +14,10 @@ PYTHON ?= python3
 	test-windows-fractal-diatonic-guide \
 	test-windows-diatonic-harmonizer \
 	test-windows-fractal-three-voice-synth \
-	test-multi-delay test-multi-delay-cli test-windows-multi-delay-echo-drive \
+	test-multi-delay test-multi-delay-kill-dry test-multi-delay-cli test-multi-delay-cli-kill-dry \
+	test-windows-multi-delay-echo-drive test-windows-multi-delay-kill-dry \
 	web-build web-browser-test web-test web-test-mono-guitar-synth-arpeggiator \
-	web-test-multi-delay-echo-drive \
+	web-test-multi-delay-echo-drive web-test-multi-delay-kill-dry \
 	web-test-mercator-distortion web-serve diff-check bench-pitch-ring-mod \
 	bench-mercator-distortion bench-muff-fuzz bench-multi-delay-echo-drive plan-stadium-tap-modulation-wasapi-checkpoint apply-stadium-tap-modulation-wasapi-checkpoint verify-stadium-tap-modulation-wasapi-checkpoint test-stadium-tap-modulation-wasapi-checkpoint
 
@@ -82,8 +83,12 @@ test-pitch-ring-mod:
 test-multi-delay:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_multi_delay_tests --test-filter '^tabletfx_multi_delay_tests$$' --verbose
 
+test-multi-delay-kill-dry: test-multi-delay
+
 test-multi-delay-cli:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_offline --test-filter '^tabletfx_offline_cli_test$$' --verbose
+
+test-multi-delay-cli-kill-dry: test-multi-delay-cli
 
 bench-multi-delay-echo-drive:
 	$(PYTHON) scripts/run_cmake.py bench-multi-delay-echo-drive
@@ -91,8 +96,12 @@ bench-multi-delay-echo-drive:
 test-windows-multi-delay-echo-drive:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_wasapi_live_processor_tests --test-filter '^tabletfx_wasapi_multi_delay_echo_drive_tests$$' --verbose
 
+test-windows-multi-delay-kill-dry: test-windows-multi-delay-echo-drive
+
 web-test-multi-delay-echo-drive: test-multi-delay-cli web-build
 	$(PYTHON) scripts/web.py test-multi-delay-echo-drive
+
+web-test-multi-delay-kill-dry: web-test-multi-delay-echo-drive
 
 audio-regression: build
 	$(PYTHON) scripts/audio_regression.py --repo-root . --data-dir "$(DATA_DIR)" --link "$(FIXTURE_LINK)" --renderer build/native/tabletfx_offline

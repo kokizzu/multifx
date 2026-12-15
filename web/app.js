@@ -763,6 +763,7 @@ const DEFAULT_PARAMETERS = {
     tempoBpm: 120, lowCutHz: 20, highCutHz: 20000,
     lowCutSlopeDbPerOctave: 6, highCutSlopeDbPerOctave: 6,
     inputGainDb: 0, mix: 0.25, levelDb: 0,
+    killDry: false,
     globalMixEnabled: false, globalMixOffset: 0,
     echoDrive: { enabled: false, driveDb: 6 },
     seriesFeedback: 0, seriesFeedbackSend: 3, seriesFeedbackReturn: 0,
@@ -6745,6 +6746,7 @@ const multiDelayGlobalMixOffsetValue = document.querySelector("#multi-delay-glob
 const multiDelayLevel = document.querySelector("#multi-delay-level");
 const multiDelayEchoDriveEnabled = document.querySelector("#multi-delay-echo-drive-enabled");
 const multiDelayEchoDriveDb = document.querySelector("#multi-delay-echo-drive-db");
+const multiDelayKillDryEnabled = document.querySelector("#multi-delay-kill-dry-enabled");
 const multiDelaySeriesPanel = document.querySelector("#multi-delay-series-controls");
 const multiDelaySeriesFeedback = document.querySelector("#multi-delay-series-feedback");
 const multiDelaySeriesSend = document.querySelector("#multi-delay-series-send");
@@ -6804,6 +6806,7 @@ const multiDelayControls = [
   multiDelayInputGain, multiDelayMix, multiDelayGlobalMixEnabled,
   multiDelayGlobalMixOffset, multiDelayLevel,
   multiDelayEchoDriveEnabled, multiDelayEchoDriveDb,
+  multiDelayKillDryEnabled,
   multiDelaySeriesFeedback, multiDelaySeriesSend, multiDelaySeriesReturn,
   multiDelayDiffusorMasterTime, multiDelayDiffusorMasterFeedback,
   multiDelayDiffusorFrequencyLeft, multiDelayDiffusorFrequencyRight,
@@ -10317,6 +10320,7 @@ function updateMultiDelayOptions() {
     highCutSlopeDbPerOctave: Number(multiDelayHighCutSlope.value),
     inputGainDb: Number(multiDelayInputGain.value),
     mix: Number(multiDelayMix.value) / 100,
+    killDry: multiDelayKillDryEnabled.checked,
     globalMixEnabled: multiDelayGlobalMixEnabled.checked,
     globalMixOffset: Number(multiDelayGlobalMixOffset.value) / 100,
     levelDb: Number(multiDelayLevel.value),
@@ -10583,6 +10587,8 @@ function updateMultiDelayOptions() {
   multiDelayGlobalMixOffset.disabled = !value.globalMixEnabled;
   multiDelayGlobalMixOffsetValue.value = `${value.globalMixOffset > 0 ? "+" : ""}${Math.round(value.globalMixOffset * 100)} pp`;
   show(multiDelayLevel, `${value.levelDb} dB`);
+  multiDelayKillDryEnabled.parentElement.querySelector("output").value =
+    value.killDry ? "On · wet only" : "Off · dry + wet";
   multiDelayEchoDriveEnabled.parentElement.querySelector("output").value =
     value.echoDrive.enabled ? "On" : "Off";
   show(multiDelayEchoDriveDb, `${value.echoDrive.driveDb.toFixed(1)} dB`);
@@ -21299,10 +21305,12 @@ async function runMultiDelayBrowserSmokeTest(reference, captureView, captureBuff
   const previousEffectState = enabledEffects();
   const previousControls = multiDelayControls.map((control) =>
     control.type === "checkbox" ? control.checked : control.value);
-  if (DEFAULT_PARAMETERS.multiDelay.echoDrive?.enabled !== false ||
+  if (DEFAULT_PARAMETERS.multiDelay.killDry !== false ||
+      multiDelayKillDryEnabled.checked ||
+      DEFAULT_PARAMETERS.multiDelay.echoDrive?.enabled !== false ||
       DEFAULT_PARAMETERS.multiDelay.echoDrive?.driveDb !== 6 ||
       multiDelayEchoDriveEnabled.checked || multiDelayEchoDriveDb.value !== "6") {
-    throw new Error("Multi-Delay Echo Drive must load disabled at the stored 6 dB default.");
+    throw new Error("Multi-Delay Kill Dry and Echo Drive must load disabled at their documented defaults.");
   }
   const testEnabled = previousEffectState.map((_, index) =>
     index === 72 || index === 75 || index === 77);
@@ -21440,6 +21448,55 @@ async function runMultiDelayBrowserSmokeTest(reference, captureView, captureBuff
       workletNode.port.postMessage({ type: "enable", index, value: enabled });
     });
     multiDelayTopology.value = "0";
+    multiDelayMix.value = "50";
+    multiDelayLowCut.value = "0";
+    multiDelayHighCut.value = "20000";
+    multiDelayKillDryEnabled.checked = false;
+    multiDelayEchoDriveEnabled.checked = false;
+    updateMultiDelayOptions();
+    const killDryOff = await captureGuitar("kill-dry-off");
+    multiDelayKillDryEnabled.checked = true;
+    updateMultiDelayOptions();
+    const killDryOn = await captureGuitar("kill-dry-on");
+    const sampleRate = audioContext.sampleRate || 48000;
+    const rangeRms = (audio, startFrame, endFrame) => {
+      const start = Math.max(0, Math.min(audio.length, startFrame * 2));
+      const end = Math.max(start, Math.min(audio.length, endFrame * 2));
+      let squared = 0;
+      for (let index = start; index < end; index += 1) {
+        squared += audio[index] * audio[index];
+      }
+      return Math.sqrt(squared / Math.max(1, end - start));
+    };
+    const killDryPreEchoStartFrame = Math.round(sampleRate * 0.010);
+    const killDryPreEchoEndFrame = Math.round(sampleRate * 0.045);
+    const killDryPostEchoStartFrame = Math.round(sampleRate * 0.065);
+    const killDryPostEchoEndFrame = Math.min(
+      reference.frames, Math.round(sampleRate * 0.30),
+    );
+    const killDryOffPreEchoRms = rangeRms(
+      killDryOff, killDryPreEchoStartFrame, killDryPreEchoEndFrame,
+    );
+    const killDryOnPreEchoRms = rangeRms(
+      killDryOn, killDryPreEchoStartFrame, killDryPreEchoEndFrame,
+    );
+    const killDryOnWetRms = rangeRms(
+      killDryOn, killDryPostEchoStartFrame, killDryPostEchoEndFrame,
+    );
+    if (killDryOffPreEchoRms < 1e-5 || killDryOnPreEchoRms > 1e-7 ||
+        killDryOnWetRms < 1e-5) {
+      throw new Error(`Multi-Delay Kill Dry must remove only the direct guitar path while preserving audible delayed repeats: ${JSON.stringify({
+        killDryOffPreEchoRms,
+        killDryOnPreEchoRms,
+        killDryOnWetRms,
+        killDryPreEchoStartFrame,
+        killDryPreEchoEndFrame,
+        killDryPostEchoStartFrame,
+        killDryPostEchoEndFrame,
+      })}.`);
+    }
+    multiDelayKillDryEnabled.checked = false;
+    updateMultiDelayOptions();
     multiDelayMix.value = "100";
     multiDelayEchoDriveEnabled.checked = false;
     multiDelayEchoDriveDb.value = "24";
@@ -21476,6 +21533,16 @@ async function runMultiDelayBrowserSmokeTest(reference, captureView, captureBuff
     }
     return {
       ...captures[0], enabledEffectIndex: 72, lines: 4, topologies: captures,
+      killDry: {
+        default: false,
+        offPreEchoRms: killDryOffPreEchoRms,
+        onPreEchoRms: killDryOnPreEchoRms,
+        onWetRms: killDryOnWetRms,
+        preEchoFrames: [killDryPreEchoStartFrame, killDryPreEchoEndFrame],
+        wetMeasurementFrames: [
+          killDryPostEchoStartFrame, killDryPostEchoEndFrame,
+        ],
+      },
       echoDrive: {
         default: { enabled: false, driveDb: 6 },
         tested: { enabled: true, driveDb: 24 },

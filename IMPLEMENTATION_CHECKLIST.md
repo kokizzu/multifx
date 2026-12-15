@@ -2648,6 +2648,18 @@ The handoff-named `make comparison-plan` and `make comparison-verify` targets ar
 - [x] Published Echo Drive research-state/checklist ledger commit `dd5ca95d22bf53ecd993d1023e09718213a64a9f` to verified origin/main; a fresh fetch confirms zero ahead/behind.
 - [ ] Manual listening and physical Windows playback; exact FM9 Mark II Turbo/installed firmware applicability and sustained target-device timing remain open.
 
+## DLY-MIX-01 — Fractal Multi-Delay Kill Dry, project-authored (2026-12-15)
+
+- [x] 2026-12-15 23:04 (0:13) Verify the November 2026 Blocks Guide common Mix/Level page and Multi-Delay Mix page: Kill Dry removes the direct signal for parallel wet/dry routing; On/Off is listed, but its default/control law are unpublished. Exact Mark II Turbo applicability and installed firmware remain unknown.
+- [x] 2026-12-15 23:57 (0:04) Verify the working implementation: default-Off Kill Dry on existing Delay ID 72; 256-frame direct-path toggle ramp; unchanged wet Mix; no picker row, delay storage, fixed latency, or callback allocation. The fixed serial chain can be silent between repeats or at Mix 0.
+- [x] 2026-12-16 00:04 (0:01) Pass focused native/default/ramp/allocation tests, offline CLI signal test, local Guitar-TECHS DI browser/WASM Play/capture, and Windows WASAPI callback/parser coverage. The final HeadlessChrome 151 run exits 0 and reports Off dry pre-echo RMS 0.0275908, On dry pre-echo RMS 0, and wet return RMS 0.0285182; all six Multi-Delay topologies pass. `make -s windows-cross-build` also passes with no work pending. The settled pre-echo window starts after the 256-frame transition; the repeated browser build/test took about 1 minute 20 seconds.
+- [x] 2026-12-15 23:49 (0:00) Measure the processor as a percentage of its real-time callback budget against the same Multi-Delay baseline. The one preliminary run records full percentiles, paired increment, deadline misses, memory, and callback allocations in `LATENCY_AND_QUALITY.md`; host scheduling noise is explicitly qualified.
+- [x] 2026-12-15 23:57 (0:04) Verify the single host-boundary decode to float32 and final output encode path. WASAPI decodes each endpoint sample once into the capture float ring, passes the shared float span through effects, maps channel layouts float-to-float only at processor boundaries, and encodes once at final render. Browser audio is Float32. No per-effect PCM conversion, ADC, or DAC exists.
+- [x] 2026-12-15 23:57 (0:01) Synchronize `brand/FRACTAL.md`, `FLAGSHIP_EFFECT_COMPARISON.md`, `EFFECTS_MATRIX.md`, this checklist, and `LATENCY_AND_QUALITY.md`; `make -s test-docs` (326 requirements / 354 tracked rows), `make -s research-verify` (268 complete / 19 queued), `jq empty research-state.json`, and `git diff --check` pass. Unrelated edits remain unstaged.
+- [ ] Repeat the callback benchmark during a controlled quiet host window; the recorded run is preliminary and host-load metadata was not captured.
+- [ ] Commit and push the validated implementation/docs on verified `main`; then record the published commit in `research-state.json` without changing the independent cursors or research queues.
+- [ ] Manual listening, physical Windows playback, exact guide/firmware applicability, and sustained target-device timing remain open.
+
 ## Fender Tone Master Pro Diatonic Harmonizer range extension (2026-12-15)
 
 - [x] Verify the exact-model Model Guide v1.1.100 / Rev. A: printed p. 67 (PDF p. 69) documents 22 Pitch options from −1 to +2 octaves, 12 keys, nine scales, and a single-note recommendation. The individual Pitch values, tracker quality, latency, DSP, current Guide H applicability, and installed firmware remain unknown.

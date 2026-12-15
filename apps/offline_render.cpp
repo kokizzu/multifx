@@ -643,6 +643,23 @@ Options parse_options(int argc, char** argv, int first) {
             options.multi_delay_enabled = true;
             continue;
         }
+        if (key == "--multi-delay-kill-dry") {
+            if (i + 1 >= argc) {
+                throw std::invalid_argument(
+                    "Missing value for --multi-delay-kill-dry");
+            }
+            const std::string_view value(argv[++i]);
+            if (value == "on") {
+                options.multi_delay.kill_dry = true;
+            } else if (value == "off") {
+                options.multi_delay.kill_dry = false;
+            } else {
+                throw std::invalid_argument(
+                    "--multi-delay-kill-dry must be on or off");
+            }
+            options.multi_delay_enabled = true;
+            continue;
+        }
         if (key == "--multi-delay-echo-drive") {
             if (i + 1 >= argc) {
                 throw std::invalid_argument(
@@ -7143,7 +7160,8 @@ void print_usage() {
                  " [--low-pass-hz Hz] [--gate-threshold-db dB] [--gate-attenuation-db dB]"
                  " [--gate-hysteresis-db dB] [--gate-attack-ms ms] [--gate-hold-ms ms]"
                  " [--gate-release-ms ms]"
-                 " [--multi-delay] [--multi-delay-echo-drive on|off]"
+                 " [--multi-delay] [--multi-delay-kill-dry on|off]"
+                 " [--multi-delay-echo-drive on|off]"
                  " [--multi-delay-echo-drive-db 0..24]"
                    " [--drive 1..20] [--delay-preset digital|slapback|bbd|tape|tape-heads] [--delay-bbd|--delay-tape|--delay-tape-heads] [--delay-head-spacing-ms ms] [--delay-heads all|none|1,2,3,4] [--delay-ms 1..16000] [--delay-tape-saturation 0..1] [--delay-tape-wow-depth-ms 0..5] [--delay-tape-wow-rate-hz 0.05..2] [--delay-tape-flutter-depth-ms 0..1] [--delay-tape-flutter-rate-hz 1..20] [--delay-sync-bpm 20..300]"
                    " [--delay-ping-pong]"

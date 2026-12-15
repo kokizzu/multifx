@@ -2408,6 +2408,92 @@ void test_echo_drive_is_default_off_wet_only_and_feedback_preserving() {
             "active Echo Drive must remain finite and allocation-free");
 }
 
+void test_kill_dry_is_default_off_and_fades_without_a_click() {
+    require(!tabletfx::MultiDelayParameters{}.kill_dry,
+            "Kill Dry must default off");
+
+    auto parameters = impulse_parameters();
+    parameters.time_ms.fill(1.0F);
+    parameters.level = {1.0F, 0.0F, 0.0F, 0.0F};
+    parameters.mix = 0.5F;
+    std::array<float, 32U> input{};
+    input.fill(0.25F);
+
+    tabletfx::MultiDelay default_off(8000.0F, 100.0F, parameters);
+    tabletfx::MultiDelay explicit_off(8000.0F, 100.0F, parameters);
+    auto default_output = input;
+    auto explicit_output = input;
+    default_off.process(default_output, 1U);
+    explicit_off.process(explicit_output, 1U);
+    require(default_output == explicit_output,
+            "default-off Kill Dry must preserve the existing output exactly");
+
+    parameters.kill_dry = true;
+    tabletfx::MultiDelay wet_only(8000.0F, 100.0F, parameters);
+    auto wet_only_output = input;
+    wet_only.process(wet_only_output, 1U);
+    require(wet_only_output[0] == 0.0F &&
+                std::abs(wet_only_output[8] -
+                         (default_output[8] - default_output[0])) < 1.0e-6F,
+            "Kill Dry must remove the direct path while keeping the delayed wet return (first=" +
+                std::to_string(wet_only_output[0]) + ", delayed=" +
+                std::to_string(wet_only_output[8]) + ")");
+
+    parameters.kill_dry = false;
+    tabletfx::MultiDelay live(8000.0F, 100.0F, parameters);
+    std::array<float, 512U> warmup{};
+    warmup.fill(0.25F);
+    live.process(warmup, 1U);
+    const std::size_t memory_before = live.memory_bytes();
+    parameters.kill_dry = true;
+    tabletfx::MultiDelay wet_reference(8000.0F, 100.0F, parameters);
+    std::array<float, 512U> wet_warmup{};
+    wet_warmup.fill(0.25F);
+    wet_reference.process(wet_warmup, 1U);
+    const float expected_wet_only = wet_warmup.back();
+    const float expected_mixed = warmup.back();
+
+    parameters.kill_dry = true;
+    live.configure(parameters);
+    std::array<float, 256U> enable_fade{};
+    enable_fade.fill(0.25F);
+    allocation_count.store(0U, std::memory_order_relaxed);
+    watch_allocations.store(true, std::memory_order_relaxed);
+    live.process(enable_fade, 1U);
+    watch_allocations.store(false, std::memory_order_relaxed);
+    float largest_step = 0.0F;
+    float previous = expected_mixed;
+    for (float sample : enable_fade) {
+        require(sample > expected_wet_only * 0.95F && std::isfinite(sample),
+                "Kill Dry activation must retain the established wet signal");
+        largest_step = std::max(largest_step, std::abs(sample - previous));
+        previous = sample;
+    }
+    require(std::abs(enable_fade.back() - expected_wet_only) < 1.0e-5F &&
+                largest_step <= 0.001F,
+            "Kill Dry activation must reach wet-only output without a click");
+    require(allocation_count.load(std::memory_order_relaxed) == 0U &&
+                live.memory_bytes() == memory_before,
+            "Kill Dry activation must not allocate or grow effect state");
+
+    parameters.kill_dry = false;
+    live.configure(parameters);
+    std::array<float, 256U> disable_fade{};
+    disable_fade.fill(0.25F);
+    live.process(disable_fade, 1U);
+    largest_step = 0.0F;
+    previous = expected_wet_only;
+    for (float sample : disable_fade) {
+        require(sample > expected_wet_only * 0.95F && std::isfinite(sample),
+                "Kill Dry bypass must retain a continuous signal");
+        largest_step = std::max(largest_step, std::abs(sample - previous));
+        previous = sample;
+    }
+    require(std::abs(disable_fade.back() - expected_mixed) < 1.0e-5F &&
+                largest_step <= 0.001F,
+            "Kill Dry bypass must return to the dry/wet mix without a click");
+}
+
 } // namespace
 
 int main() {
@@ -2445,6 +2531,7 @@ int main() {
         test_quad_diffusor_supports_four_full_two_second_stages();
         test_memory_cap_reset_and_process_no_allocations();
         test_echo_drive_is_default_off_wet_only_and_feedback_preserving();
+        test_kill_dry_is_default_off_and_fades_without_a_click();
         std::cout << "Multi-Delay tests passed\n";
     } catch (const std::exception& exception) {
         std::cerr << "Multi-Delay tests failed: " << exception.what() << '\n';
