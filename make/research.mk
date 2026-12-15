@@ -1271,3 +1271,20 @@ verify-tonegrid-pre-pedal-pitch-checkpoint:
 
 test-tonegrid-pre-pedal-pitch-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_pre_pedal_pitch_checkpoint.py
+
+# Bounded user-supplied NAM metadata inspection and its append-only ledger.
+.PHONY: plan-tonegrid-nam-inspector-checkpoint \
+	apply-tonegrid-nam-inspector-checkpoint \
+	verify-tonegrid-nam-inspector-checkpoint \
+	test-tonegrid-nam-inspector-checkpoint
+plan-tonegrid-nam-inspector-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_nam_inspector_checkpoint.py plan
+
+apply-tonegrid-nam-inspector-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_nam_inspector_checkpoint.py apply
+
+verify-tonegrid-nam-inspector-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_nam_inspector_checkpoint.py verify
+
+test-tonegrid-nam-inspector-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_nam_inspector_checkpoint.py

@@ -66,6 +66,39 @@
   },
   "completed_checkpoints": [
     {
+      "name": "ToneGrid source adoption — bounded NAM metadata inspector",
+      "date": "2026-12-16",
+      "device": "ToneGrid public source snapshot d1c6c58d9d4c36f3e6686228d0570c43df66004e; the NAM format contract is separately verified against the current NAM documentation.",
+      "feature": "Add a bounded metadata-only inspector for local, user-supplied NAM model files; do not load or execute model weights.",
+      "category": "NAM import safety and provenance",
+      "documented_controls": "The NAM format uses a JSON object with version, architecture, config, and weights. An absent sample_rate is generally assumed to be 48 kHz. Metadata is descriptive; weights_hash may be a string or null and its documented algorithm traverses architecture-specific leaves.",
+      "project_controls": "The inspector caps the input at 64 MiB, 8,388,608 weights, JSON depth at 64, members per object at 1,024, and strings at 8,192 bytes. It rejects duplicate keys, invalid UTF-8/JSON, non-finite or non-float32 weights, and out-of-range sample rates. It records exact-file SHA-256, keeps unknown architectures unknown, treats weights_hash:null as no claim, and checks string-claim encoding only. No model is loaded, executed, prewarmed, or claimed as runtime-supported.",
+      "verification": {
+        "native": "make -s test-nam-model-inspector passes native tests for required fields, duplicate keys, malformed JSON/UTF-8 and surrogates, weight and rate bounds, nested weight counting, metadata, resource caps, unknown architecture handling, null/encoded weights_hash, file provenance, and empty/short/multi-block SHA-256 vectors.",
+        "windows": "make -s windows-cross-build compiles tabletfx_nam_inspector for MinGW. This verifies the shared library compiles for Windows; the test executable was not run on Windows hardware.",
+        "continuity_and_audio_boundary": "make -s test-realtime-graph-switcher and make -s test-windows-switch-continuity pass 1/1 each. make -s web-test-effect-switch-continuity-cached passes on HeadlessChrome 151 with 48 kHz stereo prerecorded local guitar DI: effect and effect-mask scene transitions have no silent block or worklet restart, use 256-frame ramps, and keep chain/WASM memory at 102,694,180 B / 120,848,384 B. These are not complete preset loads. WASAPI still decodes PCM once at input and encodes the final float block once at output; all effects process float32.",
+        "performance_and_resources": "The inspector is a setup/import API and is not called by the audio render path, so added DSP and callback CPU are 0% by design. The 64 MiB file cap bounds the source buffer; import-time CPU and peak heap were not profiled. No model, dependency, or capture asset was downloaded.",
+        "documentation": "make -s test-docs passes with 326 source requirements / 354 tracked rows; make -s research-verify reports 273 completed checkpoints / 19 queued after the ledger update. jq parsing and git diff --check pass."
+      },
+      "remaining": [
+        "Implement supported user-supplied NAM playback with actual content-hash verification, explicit architecture/version/sample-rate support, off-callback load/prewarm, provenance, and native/browser/Windows automated resource measurements.",
+        "Complete the 13-slot graph, production preset/scene persistence, and tested no-gap graph loading with tail, overlap CPU, and overlap memory coverage."
+      ],
+      "official_source": {
+        "urls": [
+          "https://github.com/gbenselum/tonegrid-source/tree/d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+          "https://neural-amp-modeler.readthedocs.io/en/latest/model-file.html"
+        ]
+      },
+      "source_urls": [
+        "https://github.com/gbenselum/tonegrid-source/tree/d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "https://neural-amp-modeler.readthedocs.io/en/latest/model-file.html"
+      ],
+      "qualification": "This is an independently authored metadata-inspection path, not NAM inference or ToneGrid application parity. No ToneGrid code, captures, IRs, presets, artwork, or lesson content is copied or bundled. A full file SHA-256 identifies the imported bytes; a well-formed optional weights_hash is not verified against architecture-aware weight content. No DSP, latency, or sound-parity claim is made.",
+      "implementation_commit": "d0f6209c56622428397921a4ce6d42e2b82a8505",
+      "status": "Implementation/docs commit d0f6209c56622428397921a4ce6d42e2b82a8505 is published and verified on origin/main. The focused native test, MinGW cross-build, effect/graph continuity checks, docs, JSON, research, and whitespace checks pass; NAM runtime, full preset loading, and physical device checks remain open."
+    },
+    {
       "name": "ToneGrid source adoption — pre-pedal PitchEngine",
       "date": "2026-12-16",
       "device": "ToneGrid pinned public source snapshot d1c6c58d9d4c36f3e6686228d0570c43df66004e; no device firmware or ToneGrid sound parity is claimed.",
@@ -10065,17 +10098,18 @@
       "feature": "Track all relevant ToneGrid DSP, audio-route, model, preset, and application features separately from Multifx's existing generic effect families.",
       "category": "source adoption audit",
       "documented_controls": "The source includes a 13-slot board (nine NAM capture identities and four ordinary pedals), a distinct mono PitchEngine, Tone Tilt, ADT Stereo Spread, static model-metadata Amp Normalization, and model-attached Amp EQ. The wider application includes device-rate conversion, NAM_ENABLE_A2_FAST, optional VST3 hosting, TONE3000 library/download integration, calibration/compensation, local preset/library flows, session recording, and PLAY/JAM/LEARN/RECORD modules.",
-      "project_controls": "Multifx keeps the existing 162-row categorized picker. The separate pre-pedal Off/Transpose/Octaver stage is published after input gating and before the pedal slots; it uses the existing EcoV1 shifter and does not claim ToneGrid tracking or sound parity. Existing generic boost/drive/fuzz and wah/compression/EQ/reverb/pitch roles do not reproduce ToneGrid's capture identities. Audio remains float32 between effects; device format conversion stays at the input/output boundaries.",
+      "project_controls": "Multifx keeps the existing 162-row categorized picker. The separate pre-pedal Off/Transpose/Octaver stage is published after input gating and before the pedal slots; it uses the existing EcoV1 shifter and does not claim ToneGrid tracking or sound parity. Existing generic boost/drive/fuzz and wah/compression/EQ/reverb/pitch roles do not reproduce ToneGrid's capture identities. Audio remains float32 between effects; device format conversion stays at the input/output boundaries. The bounded NAM inspector reads user-supplied JSON metadata only and records an exact-file SHA-256; it does not load or execute weights or verify the optional weights_hash.",
       "verification": {
         "source_audit": "The pinned source snapshot, source files, build flags, licensing/content notices, and local requirements were compared. A 2026-12-16 refresh of the public README and LICENSING page reconfirmed AGPL-3.0-only for the original application code and separate terms for third-party content; the README also cautions that the public source snapshot is not a claim of complete correspondence to distributed binaries. The immutable source audit remains pinned at d1c6c58d9d4c36f3e6686228d0570c43df66004e.",
-        "documentation": "README.md and IMPLEMENTATION_CHECKLIST.md distinguish existing generic roles, implemented Tone Tilt/ADT/PitchEngine, and remaining application features. make -s test-docs passes with 326 source requirements / 354 tracked rows; after this update make -s research-verify should report 272 completed checkpoints / 19 queued.",
-        "pre_pedal_pitch_engine": "Implementation and full local validation are recorded in the separate completed checkpoint 'ToneGrid source adoption — pre-pedal PitchEngine' at 0f0e06800b04057c20490fb593be50027411c5cf."
+        "documentation": "README.md and IMPLEMENTATION_CHECKLIST.md distinguish existing generic roles, implemented Tone Tilt/ADT/PitchEngine/NAM inspection, and remaining runtime/application features. make -s test-docs passes with 326 source requirements / 354 tracked rows; after this update, make -s research-verify should report 273 completed checkpoints / 19 queued.",
+        "pre_pedal_pitch_engine": "Implementation and full local validation are recorded in the separate completed checkpoint 'ToneGrid source adoption — pre-pedal PitchEngine' at 0f0e06800b04057c20490fb593be50027411c5cf.",
+        "nam_metadata_inspector": "Implementation/docs commit d0f6209c56622428397921a4ce6d42e2b82a8505 is published and verified on origin/main. The focused native test, MinGW cross-build, effect/graph continuity checks, docs, JSON, research, and whitespace checks pass; NAM runtime, full preset loading, and physical device checks remain open."
       },
       "remaining": [
+        "Integrate and test supported NAM playback including A2 Fast; verify the architecture-aware weights_hash; add calibration, off-callback loading and prewarm, and model provenance. Metadata-only inspection is now published.",
         "Repeat the PitchEngine callback benchmark during a controlled quiet-host window; the post-optimization desktop run had one down-only deadline miss with a 184.165% outlier at host load 6.49.",
         "Implement full 13-slot preset graphs and production preset/scene persistence.",
         "Add tested device-rate adaptation at capture/render boundaries where required.",
-        "Audit supported NAM architectures including A2 Fast, then implement model metadata, calibration, off-callback loading, and provenance.",
         "Implement input calibration/compensation, metadata-attached Amp EQ and Amp Normalization, and a general session recorder.",
         "Review VST3 and TONE3000 separately for SDK/API terms, license, security, provenance, offline mode, and realtime budget; do not bundle content.",
         "Decide whether JAM and LEARN modules belong in TabletFX scope; only human listening and target-device checks should remain after in-scope automation is complete."
@@ -10110,7 +10144,7 @@
         "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/CONTENT.md"
       ],
       "qualification": "This is an adoption roadmap, not a claim of source or application parity. ToneGrid's original application code is AGPL-3.0-only; confirmed original illustrations and specific partner-contributed presets also fall under that grant to the extent applicable rights are held. NAM captures, IRs, lesson media, partner logos, and other third-party content keep separate terms. Multifx does not copy source or bundle those assets. VST3 and TONE3000 are separate optional integrations, not pedal DSP effects.",
-      "status": "The pre-pedal PitchEngine is implemented and published in 0f0e06800b04057c20490fb593be50027411c5cf; its tests and desktop resource measurements are recorded in the completed checkpoint. The wider ToneGrid adoption roadmap remains in progress; see remaining for preset graphs, rate adaptation, NAM, calibration, output processing, recording, optional integrations, and app workflows."
+      "status": "The pre-pedal PitchEngine is published in 0f0e06800b04057c20490fb593be50027411c5cf and the bounded metadata-only NAM inspector is published in d0f6209c56622428397921a4ce6d42e2b82a8505. The wider ToneGrid adoption remains in progress; full NAM playback/A2 Fast, presets, rate adaptation, calibration, output processing, recording, and app workflows remain open."
     }
   ],
   "previous_checkpoint": {
