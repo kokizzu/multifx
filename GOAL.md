@@ -446,7 +446,7 @@ Reference coverage: general chain/routing/utility functions across Helix, BOSS, 
 - [ ] **UTL-03 · P0** Independent block bypass, global bypass, input mute, and panic mute.
 - [ ] **UTL-04 · P0** Mono/stereo conversion with explicit summing policy.
 - [ ] **UTL-05 · P0** Splitter, parallel mixer, branch gains, pan/balance, and phase inversion.
-- [ ] **UTL-06 · P1** A/B route switching and crossfade.
+- [ ] **UTL-06 · P1** A/B route switching and sample-counted crossfade without a silent block, callback restart, or abrupt click; retain old route state until the transition ends.
 - [ ] **UTL-07 · P1** Frequency-crossover and level/envelope-dependent split.
 - [ ] **UTL-08 · P0** Input/output peak/RMS meters, clip indication, and per-block diagnostics.
 - [ ] **UTL-09 · P0** Chromatic tuner, adjustable reference, muted and audible modes.
@@ -770,7 +770,7 @@ These extend the full product toward Prime/Core-style vocal capability. They are
 - [ ] **PRE-05 · P1** Preserve unresolved blocks/assets as visible state; do not silently replace their tone.
 - [ ] **PRE-06 · P1** Implement scenes with explicit shared/base/override scope, copy, reset, and compare.
 - [ ] **PRE-07 · P1** Reorder scene/setlist entries without silently altering stable switch assignments.
-- [ ] **PRE-08 · P1** Verify tails and preset crossfades under the actual CPU/memory budget.
+- [ ] **PRE-08 · P1** Preserve effect tails and verify preset crossfades under the actual CPU/memory budget. Preset/scene switching is not implemented yet; prepare the replacement graph off the callback, crossfade continuously with preallocated buffers, and retain old state until callback use ends.
 - [ ] **CTL-01 · P0** Support basic USB MIDI learn for bypass, program change, and expression.
 - [ ] **CTL-02 · P1** Support controller channels, bank select, CC ranges, momentary/latch, toggle/pickup behavior, and conflicts.
 - [ ] **CTL-03 · P1** Support one control mapped to multiple parameters with ranges, curves, and inversion.

@@ -602,6 +602,34 @@ void MultiDelay::configure(MultiDelayParameters parameters) noexcept {
         parameters_.global_mix_offset, -0.5F, 0.5F);
     parameters.level_db = bounded(parameters.level_db,
         parameters_.level_db, -24.0F, 12.0F);
+    parameters.echo_drive_db = bounded(parameters.echo_drive_db,
+        parameters_.echo_drive_db, 0.0F, kMaximumEchoDriveDb);
+    const float requested_echo_drive_gain = static_cast<float>(std::pow(
+        10.0, static_cast<double>(parameters.echo_drive_db) / 20.0));
+    const float requested_echo_drive_mix =
+        parameters.echo_drive_enabled ? 1.0F : 0.0F;
+    if (parameters.echo_drive_enabled != parameters_.echo_drive_enabled ||
+        requested_echo_drive_gain != echo_drive_target_gain_) {
+        echo_drive_target_mix_ = requested_echo_drive_mix;
+        echo_drive_target_gain_ = requested_echo_drive_gain;
+        if (echo_drive_target_mix_ == 0.0F && echo_drive_mix_ == 0.0F) {
+            // Amount edits while inactive are inaudible and need no ramp.
+            echo_drive_gain_ = echo_drive_target_gain_;
+            echo_drive_mix_step_ = 0.0F;
+            echo_drive_gain_step_ = 0.0F;
+            echo_drive_transition_remaining_ = 0U;
+        } else {
+            echo_drive_transition_remaining_ = kEchoDriveTransitionFrames;
+            const float transition_frames =
+                static_cast<float>(kEchoDriveTransitionFrames);
+            echo_drive_mix_step_ =
+                (echo_drive_target_mix_ - echo_drive_mix_) /
+                transition_frames;
+            echo_drive_gain_step_ =
+                (echo_drive_target_gain_ - echo_drive_gain_) /
+                transition_frames;
+        }
+    }
     parameters_ = parameters;
     prepare_bandpass_filter_lfo(filter_lfo_phase_changed);
     prepare_bandpass_filters();
@@ -1389,6 +1417,15 @@ float MultiDelay::safe_signal(float value) noexcept {
     return std::clamp(value, -kMaximumSignal, kMaximumSignal);
 }
 
+float MultiDelay::saturate_echo(float value, float drive_gain) noexcept {
+    const float driven = std::clamp(
+        safe_signal(value * drive_gain), -3.0F, 3.0F);
+    const float square = driven * driven;
+    // A bounded rational soft clip avoids transcendental functions in the
+    // audio loop and tends smoothly to ±1 at the clamp boundary.
+    return driven * (27.0F + square) / (27.0F + 9.0F * square);
+}
+
 void MultiDelay::process(std::span<float> interleaved,
                          std::uint16_t channels) noexcept {
     if (channels == 0U || channels > 2U) return;
@@ -1397,6 +1434,15 @@ void MultiDelay::process(std::span<float> interleaved,
     const float mix = effective_mix_;
     const MultiDelayInputSelect input_select = parameters_.input_select;
     for (std::size_t frame = 0; frame < frames; ++frame) {
+        if (echo_drive_transition_remaining_ > 0U) {
+            echo_drive_mix_ += echo_drive_mix_step_;
+            echo_drive_gain_ += echo_drive_gain_step_;
+            --echo_drive_transition_remaining_;
+            if (echo_drive_transition_remaining_ == 0U) {
+                echo_drive_mix_ = echo_drive_target_mix_;
+                echo_drive_gain_ = echo_drive_target_gain_;
+            }
+        }
         const std::size_t offset = frame * static_cast<std::size_t>(channels);
         const float dry_left = safe_signal(interleaved[offset]);
         const float dry_right = channels == 2U
@@ -1587,6 +1633,24 @@ void MultiDelay::process(std::span<float> interleaved,
             wet_mono *= ducker_gain_;
             wet_left *= ducker_gain_;
             wet_right *= ducker_gain_;
+        }
+        if (echo_drive_mix_ > 0.0F) {
+            const float drive_mix = echo_drive_mix_;
+            if (channels == 1U) {
+                const float dry_wet = wet_mono;
+                wet_mono = dry_wet +
+                    (saturate_echo(dry_wet, echo_drive_gain_) - dry_wet) *
+                        drive_mix;
+            } else {
+                const float dry_wet_left = wet_left;
+                wet_left = dry_wet_left +
+                    (saturate_echo(dry_wet_left, echo_drive_gain_) -
+                     dry_wet_left) * drive_mix;
+                const float dry_wet_right = wet_right;
+                wet_right = dry_wet_right +
+                    (saturate_echo(dry_wet_right, echo_drive_gain_) -
+                     dry_wet_right) * drive_mix;
+            }
         }
         if (comb_filter_active_) {
             comb_write_frame_ = (comb_write_frame_ + 1U) %

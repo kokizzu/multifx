@@ -271,6 +271,10 @@ function configureMultiDelay(module, chain, parameters = {}) {
     Number(diffusorEnvelope.attackMs ?? 400),
     Number(diffusorEnvelope.releaseMs ?? 15),
   );
+  const echoDrive = parameters.echoDrive || {};
+  module._tf_chain_set_multi_delay_echo_drive(
+    chain, Number(echoDrive.enabled ?? 0), Number(echoDrive.driveDb ?? 6),
+  );
 }
 
 function configurePrimeBbdDelay(module, chain, parameters = [0, 350, 0.35, 0.25]) {

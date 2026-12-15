@@ -2277,6 +2277,137 @@ void test_memory_cap_reset_and_process_no_allocations() {
             "unsupported channel layouts must leave input unchanged");
 }
 
+void test_echo_drive_is_default_off_wet_only_and_feedback_preserving() {
+    const tabletfx::MultiDelayParameters defaults{};
+    require(!defaults.echo_drive_enabled && defaults.echo_drive_db == 6.0F,
+            "Echo Drive must default off with its neutral stored amount");
+
+    auto parameters = impulse_parameters();
+    parameters.time_ms.fill(1.0F);
+    parameters.level = {1.0F, 0.0F, 0.0F, 0.0F};
+    parameters.feedback = {0.65F, 0.0F, 0.0F, 0.0F};
+    parameters.master_feedback = 1.0F;
+    parameters.mix = 1.0F;
+    parameters.echo_drive_db = 24.0F;
+    parameters.echo_drive_enabled = false;
+
+    tabletfx::MultiDelay default_off(8000.0F, 100.0F, parameters);
+    tabletfx::MultiDelay explicit_off(8000.0F, 100.0F, parameters);
+    std::array<float, 256U> input{};
+    input[0] = 0.8F;
+    auto default_audio = input;
+    auto explicit_audio = input;
+    default_off.process(default_audio, 1U);
+    explicit_off.process(explicit_audio, 1U);
+    require(default_audio == explicit_audio &&
+                !default_off.parameters().echo_drive_enabled,
+            "Multi-Delay Echo Drive must default off and preserve the legacy output exactly");
+
+    auto latency_parameters = parameters;
+    latency_parameters.feedback.fill(0.0F);
+    latency_parameters.echo_drive_enabled = false;
+    tabletfx::MultiDelay undriven(8000.0F, 100.0F, latency_parameters);
+    latency_parameters.echo_drive_enabled = true;
+    tabletfx::MultiDelay driven_from_start(8000.0F, 100.0F,
+                                          latency_parameters);
+    std::array<float, 16U> undriven_audio{};
+    std::array<float, 16U> driven_from_start_audio{};
+    undriven_audio[0] = 0.8F;
+    driven_from_start_audio[0] = 0.8F;
+    undriven.process(undriven_audio, 1U);
+    driven_from_start.process(driven_from_start_audio, 1U);
+    const auto first_audible_frame = [](const auto& audio) {
+        for (std::size_t frame = 0U; frame < audio.size(); ++frame) {
+            if (std::abs(audio[frame]) > 1.0e-6F) return frame;
+        }
+        return audio.size();
+    };
+    require(first_audible_frame(undriven_audio) == 8U &&
+                first_audible_frame(driven_from_start_audio) == 8U,
+            "Echo Drive must not add fixed latency to the first wet echo");
+
+    auto driven_parameters = parameters;
+    driven_parameters.time_ms.fill(8.0F);
+    driven_parameters.feedback[0] = 0.45F;
+    driven_parameters.echo_drive_enabled = true;
+    auto disabled_tail_parameters = driven_parameters;
+    disabled_tail_parameters.echo_drive_enabled = false;
+    tabletfx::MultiDelay driven(8000.0F, 100.0F,
+                                disabled_tail_parameters);
+    std::array<float, 64U> driven_prefix{};
+    std::array<float, 64U> reference_prefix{};
+    driven_prefix[0] = 0.8F;
+    reference_prefix[0] = 0.8F;
+    tabletfx::MultiDelay reference(8000.0F, 100.0F,
+                                   disabled_tail_parameters);
+    driven.process(driven_prefix, 1U);
+    reference.process(reference_prefix, 1U);
+    require(driven_prefix == reference_prefix,
+            "disabled Echo Drive must leave delay history identical before activation");
+
+    driven.configure(driven_parameters);
+    std::array<float, 256U> silence{};
+    auto reference_tail = silence;
+    auto driven_tail = silence;
+    reference.process(reference_tail, 1U);
+    driven.process(driven_tail, 1U);
+    bool audible_difference = false;
+    for (std::size_t index = 0U; index < driven_tail.size(); ++index) {
+        audible_difference = audible_difference ||
+                             std::abs(driven_tail[index] - reference_tail[index]) >
+                                 1.0e-4F;
+    }
+    require(audible_difference,
+            "Echo Drive must color audible repeats during its smooth activation");
+
+    driven_parameters.echo_drive_enabled = false;
+    driven.configure(driven_parameters);
+    std::array<float, 256U> fade_off_reference{};
+    std::array<float, 256U> fade_off_driven{};
+    reference.process(fade_off_reference, 1U);
+    driven.process(fade_off_driven, 1U);
+    std::array<float, 64U> settled_reference{};
+    std::array<float, 64U> settled_driven{};
+    reference.process(settled_reference, 1U);
+    driven.process(settled_driven, 1U);
+    require(settled_driven == settled_reference,
+            "Echo Drive must not alter stored feedback history after its wet-only fade-out");
+
+    auto dry_parameters = parameters;
+    dry_parameters.echo_drive_enabled = true;
+    dry_parameters.mix = 0.25F;
+    tabletfx::MultiDelay dry_only(8000.0F, 100.0F, dry_parameters);
+    std::array<float, 8U> dry_probe{};
+    dry_probe[0] = 0.8F;
+    dry_only.process(dry_probe, 1U);
+    require(std::abs(dry_probe[0] - 0.6F) < 1.0e-6F,
+            "Echo Drive must preserve the immediate dry contribution exactly");
+
+    driven_parameters.echo_drive_enabled = true;
+    driven_parameters.echo_drive_db = 100.0F;
+    driven.configure(driven_parameters);
+    require(driven.parameters().echo_drive_db == 24.0F,
+            "Echo Drive must clamp its project-authored maximum to 24 dB");
+    driven_parameters.echo_drive_db = -100.0F;
+    driven.configure(driven_parameters);
+    require(driven.parameters().echo_drive_db == 0.0F,
+            "Echo Drive must clamp its project-authored minimum to 0 dB");
+
+    driven_parameters.echo_drive_db = 18.0F;
+    driven_parameters.echo_drive_enabled = true;
+    driven.configure(driven_parameters);
+    std::array<float, 128U> allocation_probe{};
+    allocation_probe[0] = 0.3F;
+    allocation_count.store(0U, std::memory_order_relaxed);
+    watch_allocations.store(true, std::memory_order_relaxed);
+    driven.process(allocation_probe, 1U);
+    watch_allocations.store(false, std::memory_order_relaxed);
+    require(allocation_count.load(std::memory_order_relaxed) == 0U &&
+                std::all_of(allocation_probe.begin(), allocation_probe.end(),
+                            [](float sample) { return std::isfinite(sample); }),
+            "active Echo Drive must remain finite and allocation-free");
+}
+
 } // namespace
 
 int main() {
@@ -2313,6 +2444,7 @@ int main() {
         test_per_voice_chorus_lfos_are_independent_and_bounded();
         test_quad_diffusor_supports_four_full_two_second_stages();
         test_memory_cap_reset_and_process_no_allocations();
+        test_echo_drive_is_default_off_wet_only_and_feedback_preserving();
         std::cout << "Multi-Delay tests passed\n";
     } catch (const std::exception& exception) {
         std::cerr << "Multi-Delay tests failed: " << exception.what() << '\n';

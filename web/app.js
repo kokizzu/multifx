@@ -762,6 +762,7 @@ const DEFAULT_PARAMETERS = {
     lowCutSlopeDbPerOctave: 6, highCutSlopeDbPerOctave: 6,
     inputGainDb: 0, mix: 0.25, levelDb: 0,
     globalMixEnabled: false, globalMixOffset: 0,
+    echoDrive: { enabled: false, driveDb: 6 },
     seriesFeedback: 0, seriesFeedbackSend: 3, seriesFeedbackReturn: 0,
     masterTime: 1, masterFeedback: 0.5, motorSpeed: 1,
     timeLfo: [
@@ -6735,6 +6736,8 @@ const multiDelayGlobalMixEnabled = document.querySelector("#multi-delay-global-m
 const multiDelayGlobalMixOffset = document.querySelector("#multi-delay-global-mix-offset");
 const multiDelayGlobalMixOffsetValue = document.querySelector("#multi-delay-global-mix-offset-value");
 const multiDelayLevel = document.querySelector("#multi-delay-level");
+const multiDelayEchoDriveEnabled = document.querySelector("#multi-delay-echo-drive-enabled");
+const multiDelayEchoDriveDb = document.querySelector("#multi-delay-echo-drive-db");
 const multiDelaySeriesPanel = document.querySelector("#multi-delay-series-controls");
 const multiDelaySeriesFeedback = document.querySelector("#multi-delay-series-feedback");
 const multiDelaySeriesSend = document.querySelector("#multi-delay-series-send");
@@ -6793,6 +6796,7 @@ const multiDelayControls = [
   multiDelayHighCut, multiDelayHighCutSlope,
   multiDelayInputGain, multiDelayMix, multiDelayGlobalMixEnabled,
   multiDelayGlobalMixOffset, multiDelayLevel,
+  multiDelayEchoDriveEnabled, multiDelayEchoDriveDb,
   multiDelaySeriesFeedback, multiDelaySeriesSend, multiDelaySeriesReturn,
   multiDelayDiffusorMasterTime, multiDelayDiffusorMasterFeedback,
   multiDelayDiffusorFrequencyLeft, multiDelayDiffusorFrequencyRight,
@@ -10135,6 +10139,10 @@ function updateMultiDelayOptions() {
     globalMixEnabled: multiDelayGlobalMixEnabled.checked,
     globalMixOffset: Number(multiDelayGlobalMixOffset.value) / 100,
     levelDb: Number(multiDelayLevel.value),
+    echoDrive: {
+      enabled: multiDelayEchoDriveEnabled.checked,
+      driveDb: Number(multiDelayEchoDriveDb.value),
+    },
     seriesFeedback: Number(multiDelaySeriesFeedback.value) / 100,
     seriesFeedbackSend: Number(multiDelaySeriesSend.value),
     seriesFeedbackReturn: Number(multiDelaySeriesReturn.value),
@@ -10394,6 +10402,9 @@ function updateMultiDelayOptions() {
   multiDelayGlobalMixOffset.disabled = !value.globalMixEnabled;
   multiDelayGlobalMixOffsetValue.value = `${value.globalMixOffset > 0 ? "+" : ""}${Math.round(value.globalMixOffset * 100)} pp`;
   show(multiDelayLevel, `${value.levelDb} dB`);
+  multiDelayEchoDriveEnabled.parentElement.querySelector("output").value =
+    value.echoDrive.enabled ? "On" : "Off";
+  show(multiDelayEchoDriveDb, `${value.echoDrive.driveDb.toFixed(1)} dB`);
   multiDelayLfoControls.forEach((lfo, index) => {
     const settings = timeLfo[index];
     const tempoSync = settings.tempoSync === 1;
@@ -21083,6 +21094,11 @@ async function runMultiDelayBrowserSmokeTest(reference, captureView, captureBuff
   const previousEffectState = enabledEffects();
   const previousControls = multiDelayControls.map((control) =>
     control.type === "checkbox" ? control.checked : control.value);
+  if (DEFAULT_PARAMETERS.multiDelay.echoDrive?.enabled !== false ||
+      DEFAULT_PARAMETERS.multiDelay.echoDrive?.driveDb !== 6 ||
+      multiDelayEchoDriveEnabled.checked || multiDelayEchoDriveDb.value !== "6") {
+    throw new Error("Multi-Delay Echo Drive must load disabled at the stored 6 dB default.");
+  }
   const testEnabled = previousEffectState.map((_, index) =>
     index === 72 || index === 75 || index === 77);
   try {
@@ -21213,8 +21229,56 @@ async function runMultiDelayBrowserSmokeTest(reference, captureView, captureBuff
         combDepth, combOutputDifferenceRms,
       });
     }
+    checkboxes.forEach((checkbox, index) => {
+      const enabled = index === 72;
+      checkbox.checked = enabled;
+      workletNode.port.postMessage({ type: "enable", index, value: enabled });
+    });
+    multiDelayTopology.value = "0";
+    multiDelayMix.value = "100";
+    multiDelayEchoDriveEnabled.checked = false;
+    multiDelayEchoDriveDb.value = "24";
+    updateMultiDelayOptions();
+    const echoDriveOff = await captureGuitar("echo-drive-off");
+    multiDelayEchoDriveEnabled.checked = true;
+    updateMultiDelayOptions();
+    const echoDriveOn = await captureGuitar("echo-drive-on");
+    let echoDriveDifferenceSquares = 0;
+    let echoDrivePeakDifference = 0;
+    let echoDriveOffSquares = 0;
+    for (let index = 0; index < echoDriveOff.length; index += 1) {
+      const delta = echoDriveOn[index] - echoDriveOff[index];
+      echoDriveDifferenceSquares += delta * delta;
+      echoDrivePeakDifference = Math.max(echoDrivePeakDifference, Math.abs(delta));
+      echoDriveOffSquares += echoDriveOff[index] * echoDriveOff[index];
+    }
+    const echoDriveDifferenceRms = Math.sqrt(
+      echoDriveDifferenceSquares / Math.max(1, echoDriveOff.length),
+    );
+    const echoDriveReferenceRms = Math.sqrt(
+      echoDriveOffSquares / Math.max(1, echoDriveOff.length),
+    );
+    const echoDriveOnMetrics = captureMetrics(echoDriveOn);
+    if (!multiDelayEchoDriveEnabled.checked || multiDelayEchoDriveDb.value !== "24" ||
+        echoDriveReferenceRms < 1e-5 || echoDriveOnMetrics.peak < 1e-5 ||
+        echoDriveDifferenceRms < 1e-6 || echoDrivePeakDifference < 1e-5) {
+      throw new Error(`Multi-Delay Echo Drive must alter audible local guitar repeats without silence: ${JSON.stringify({
+        echoDriveReferenceRms,
+        echoDriveDifferenceRms,
+        echoDrivePeakDifference,
+        echoDriveOnMetrics,
+      })}.`);
+    }
     return {
       ...captures[0], enabledEffectIndex: 72, lines: 4, topologies: captures,
+      echoDrive: {
+        default: { enabled: false, driveDb: 6 },
+        tested: { enabled: true, driveDb: 24 },
+        offRms: echoDriveReferenceRms,
+        on: echoDriveOnMetrics,
+        differenceRms: echoDriveDifferenceRms,
+        peakDifference: echoDrivePeakDifference,
+      },
     };
   } finally {
     stopSource(false);
@@ -50068,6 +50132,24 @@ async function runBrowserSelfTest() {
           testResult.dataset.status = "passed";
           testResult.textContent = JSON.stringify(focusedReport);
           document.title = "PASS · TabletFX effect-switch continuity test";
+          return;
+        }
+        if (new URLSearchParams(location.search).get("selftest") === "multi-delay-echo-drive") {
+          testResult.textContent = "Checking Multi-Delay Echo Drive with local prerecorded guitar audio…";
+          const multiDelayEchoDriveSmoke = await runMultiDelayBrowserSmokeTest(
+            reference, captureView, captureBuffer,
+          );
+          const focusedReport = {
+            result: "passed",
+            browser: navigator.userAgent,
+            sampleRate: audioContext.sampleRate,
+            channels: reference.channels,
+            frames: reference.frames,
+            multiDelayEchoDrive: multiDelayEchoDriveSmoke,
+          };
+          testResult.dataset.status = "passed";
+          testResult.textContent = JSON.stringify(focusedReport);
+          document.title = "PASS · TabletFX Multi-Delay Echo Drive browser test";
           return;
         }
         if (new URLSearchParams(location.search).get("selftest") === "nonlinear-reverb") {

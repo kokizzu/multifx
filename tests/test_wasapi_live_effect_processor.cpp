@@ -692,6 +692,27 @@ bool test_live_host_option_parser() {
                         std::string::npos,
                 "require Multi-Delay selection for Windows slope controls")) return false;
 
+    constexpr std::array<std::string_view, 6U> multi_delay_echo_drive_args{
+        "--effect", "multi-delay",
+        "--multi-delay-echo-drive", "on",
+        "--multi-delay-echo-drive-db", "18"};
+    constexpr std::array<std::string_view, 4U> multi_delay_echo_drive_bad_range{
+        "--effect", "multi-delay",
+        "--multi-delay-echo-drive-db", "24.1"};
+    constexpr std::array<std::string_view, 2U> multi_delay_echo_drive_no_effect{
+        "--multi-delay-echo-drive", "on"};
+    if (!expect(parse_wasapi_live_host_options(
+                    multi_delay_echo_drive_args, options, error) &&
+                    options.multi_delay.echo_drive_enabled &&
+                    options.multi_delay.echo_drive_db == 18.0F &&
+                    !parse_wasapi_live_host_options(
+                        multi_delay_echo_drive_bad_range, options, error) &&
+                    !parse_wasapi_live_host_options(
+                        multi_delay_echo_drive_no_effect, options, error) &&
+                    error.find("require --effect multi-delay") !=
+                        std::string::npos,
+                "parse bounded Windows Multi-Delay Echo Drive controls")) return false;
+
     constexpr std::array<std::string_view, 10U> prime_accent_args{
         "--effect", "prime-drum-machine",
         "--prime-drum-accent-select", "hi-hat",
@@ -2246,17 +2267,81 @@ bool test_multi_delay_live_callback() {
         diffusor_output.begin(), diffusor_output.end(), [](float sample) {
             return std::isfinite(sample);
         });
+    MultiDelayParameters echo_drive_parameters = baseline_parameters;
+    echo_drive_parameters.time_ms = {1.0F, 2.0F, 3.0F, 4.0F};
+    echo_drive_parameters.level = {1.0F, 0.0F, 0.0F, 0.0F};
+    echo_drive_parameters.low_cut_hz = 0.0F;
+    echo_drive_parameters.high_cut_hz = 20000.0F;
+    echo_drive_parameters.mix = 1.0F;
+    echo_drive_parameters.echo_drive_db = 24.0F;
+    MultiDelayParameters echo_drive_on_parameters = echo_drive_parameters;
+    echo_drive_on_parameters.echo_drive_enabled = true;
+    WasapiLiveEffectProcessor echo_drive_off(
+        WasapiLiveEffectId::multi_delay, {}, {}, {}, {}, {}, {}, {}, {}, {},
+        {}, {}, echo_drive_parameters);
+    WasapiLiveEffectProcessor echo_drive_on(
+        WasapiLiveEffectId::multi_delay, {}, {}, {}, {}, {}, {}, {}, {}, {},
+        {}, {}, echo_drive_on_parameters);
+    if (!expect(echo_drive_off.configure_runtime(runtime) &&
+                    echo_drive_on.configure_runtime(runtime),
+                "prepare Windows Echo Drive on/off at 48 kHz stereo")) {
+        return false;
+    }
+    std::array<float, 256U> drive_input{};
+    std::array<float, 256U> drive_off_output{};
+    std::array<float, 256U> drive_on_output{};
+    double drive_difference_energy = 0.0;
+    std::size_t drive_measured_samples = 0U;
+    const std::size_t drive_allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    for (std::size_t callback = 0U; callback < 96U; ++callback) {
+        for (std::size_t frame = 0U; frame < 128U; ++frame) {
+            const std::size_t absolute_frame = callback * 128U + frame;
+            const float sample = 0.45F * std::sin(
+                6.28318530717958647692F * 440.0F *
+                static_cast<float>(absolute_frame) / 48000.0F);
+            drive_input[frame * 2U] = sample;
+            drive_input[frame * 2U + 1U] = sample;
+        }
+        WasapiLiveEffectProcessor::process_callback(
+            &echo_drive_off, drive_input.data(), 2U,
+            drive_off_output.data(), 2U, 128U);
+        WasapiLiveEffectProcessor::process_callback(
+            &echo_drive_on, drive_input.data(), 2U,
+            drive_on_output.data(), 2U, 128U);
+        for (std::size_t sample = 0U; sample < drive_on_output.size(); ++sample) {
+            if (!std::isfinite(drive_off_output[sample]) ||
+                !std::isfinite(drive_on_output[sample])) {
+                return expect(false, "Windows Echo Drive output remains finite");
+            }
+            if (callback >= 8U) {
+                const double delta =
+                    static_cast<double>(drive_on_output[sample]) -
+                    drive_off_output[sample];
+                drive_difference_energy += delta * delta;
+                ++drive_measured_samples;
+            }
+        }
+    }
+    const std::size_t drive_allocations_after =
+        allocation_count.load(std::memory_order_relaxed);
     return expect(baseline.ready() && steep_low.ready() && steep_high.ready() &&
                       low_slope_difference_energy > 1.0e-5 &&
                       high_slope_difference_energy > 1.0e-5 &&
                       allocations_before == allocations_after &&
                       diffusor_output_finite &&
                       diffusor_allocations_before == diffusor_allocations_after &&
+                      drive_difference_energy /
+                              static_cast<double>(drive_measured_samples) > 1.0e-5 &&
+                      drive_allocations_before == drive_allocations_after &&
+                      echo_drive_off.ready() && echo_drive_on.ready() &&
+                      !echo_drive_off.callback_failed() &&
+                      !echo_drive_on.callback_failed() &&
                       !baseline.callback_failed() &&
                       !steep_low.callback_failed() &&
                       !steep_high.callback_failed() &&
                       !full_diffusor.callback_failed(),
-                  "Windows live-host Multi-Delay supports full-length Diffusor processing without callback allocation");
+                  "Windows live-host Multi-Delay and Echo Drive remain finite and allocation-free");
 }
 
 bool test_plex_delay_live_callback() {
@@ -12402,6 +12487,11 @@ int main(int argc, char** argv) {
             return 1;
         }
         return test_poly_sustain_wasapi_path_and_performance(false) ? 0 : 1;
+    }
+    if (argc == 2 &&
+        std::string_view(argv[1]) == "--multi-delay-echo-drive-only") {
+        if (!test_live_host_option_parser()) return 1;
+        return test_multi_delay_live_callback() ? 0 : 1;
     }
     if (argc == 2 && std::string_view(argv[1]) == "--stereo-filter-only") {
         return test_stereo_filter_wasapi_option_parser() &&

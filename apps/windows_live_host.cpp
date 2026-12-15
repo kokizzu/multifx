@@ -180,6 +180,8 @@ void print_usage(const char* executable) {
                  " [--multi-delay-time-2-ms 1..2000]"
                  " [--multi-delay-time-3-ms 1..2000]"
                  " [--multi-delay-time-4-ms 1..2000]"
+                 " [--multi-delay-echo-drive on|off]"
+                 " [--multi-delay-echo-drive-db 0..24]"
                  " [--room-reverb-diffuse-percent 0..90]"
                  " [--room-reverb-size-percent 50..100]"
                  " [--room-reverb-dispersion on|off]"
@@ -1111,7 +1113,10 @@ int main(int argc, char** argv) {
                   << options.multi_delay.time_ms[0] << '/'
                   << options.multi_delay.time_ms[1] << '/'
                   << options.multi_delay.time_ms[2] << '/'
-                  << options.multi_delay.time_ms[3];
+                  << options.multi_delay.time_ms[3]
+                  << ", echo-drive="
+                  << (options.multi_delay.echo_drive_enabled ? "on" : "off")
+                  << '@' << options.multi_delay.echo_drive_db << "dB";
     }
     const bool standard_delay_selected = options.selected_effect ==
         tabletfx::audio::WasapiLiveEffectId::delay;

@@ -183,6 +183,8 @@ struct Options {
     float low_pass_hz = 0.0F;
     bool noise_gate_enabled = false;
     tabletfx::NoiseGateParameters noise_gate{};
+    bool multi_delay_enabled = false;
+    tabletfx::MultiDelayParameters multi_delay{};
     float drive = 1.0F;
     float delay_ms = 0.0F;
     float delay_feedback = 0.25F;
@@ -637,6 +639,41 @@ Options parse_options(int argc, char** argv, int first) {
     Options options;
     for (int i = first; i < argc; ++i) {
         const std::string_view key(argv[i]);
+        if (key == "--multi-delay") {
+            options.multi_delay_enabled = true;
+            continue;
+        }
+        if (key == "--multi-delay-echo-drive") {
+            if (i + 1 >= argc) {
+                throw std::invalid_argument(
+                    "Missing value for --multi-delay-echo-drive");
+            }
+            const std::string_view value(argv[++i]);
+            if (value == "on") {
+                options.multi_delay.echo_drive_enabled = true;
+            } else if (value == "off") {
+                options.multi_delay.echo_drive_enabled = false;
+            } else {
+                throw std::invalid_argument(
+                    "--multi-delay-echo-drive must be on or off");
+            }
+            options.multi_delay_enabled = true;
+            continue;
+        }
+        if (key == "--multi-delay-echo-drive-db") {
+            if (i + 1 >= argc) {
+                throw std::invalid_argument(
+                    "Missing value for --multi-delay-echo-drive-db");
+            }
+            const float value = parse_float(key, argv[++i]);
+            if (value < 0.0F || value > 24.0F) {
+                throw std::invalid_argument(
+                    "--multi-delay-echo-drive-db must be in the project range 0..24");
+            }
+            options.multi_delay.echo_drive_db = value;
+            options.multi_delay_enabled = true;
+            continue;
+        }
         if (key == "--delay-multitap") {
             options.delay_multitap_enabled = true;
             options.delay_tape_heads_enabled = false;
@@ -4641,6 +4678,10 @@ std::vector<std::unique_ptr<tabletfx::Effect>> make_effects(const Options& optio
         effects.push_back(std::make_unique<tabletfx::NoiseGate>(
             static_cast<float>(sample_rate), options.noise_gate));
     }
+    if (options.multi_delay_enabled) {
+        effects.push_back(std::make_unique<tabletfx::MultiDelay>(
+            static_cast<float>(sample_rate), 2000.0F, options.multi_delay));
+    }
     if (options.pedal_compressor_enabled) {
         effects.push_back(std::make_unique<tabletfx::PedalCompressor>(
             static_cast<float>(sample_rate), options.pedal_compressor));
@@ -7088,6 +7129,8 @@ void print_usage() {
                  " [--low-pass-hz Hz] [--gate-threshold-db dB] [--gate-attenuation-db dB]"
                  " [--gate-hysteresis-db dB] [--gate-attack-ms ms] [--gate-hold-ms ms]"
                  " [--gate-release-ms ms]"
+                 " [--multi-delay] [--multi-delay-echo-drive on|off]"
+                 " [--multi-delay-echo-drive-db 0..24]"
                    " [--drive 1..20] [--delay-preset digital|slapback|bbd|tape|tape-heads] [--delay-bbd|--delay-tape|--delay-tape-heads] [--delay-head-spacing-ms ms] [--delay-heads all|none|1,2,3,4] [--delay-ms 1..16000] [--delay-tape-saturation 0..1] [--delay-tape-wow-depth-ms 0..5] [--delay-tape-wow-rate-hz 0.05..2] [--delay-tape-flutter-depth-ms 0..1] [--delay-tape-flutter-rate-hz 1..20] [--delay-sync-bpm 20..300]"
                    " [--delay-ping-pong]"
                     " [--delay-dual] [--delay-dual-a-ms ms] [--delay-dual-a-feedback 0..0.95]"

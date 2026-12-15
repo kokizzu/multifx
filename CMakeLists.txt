@@ -573,6 +573,10 @@ add_executable(tabletfx_fractal_megatap_global_mix_bench
     apps/fractal_megatap_global_mix_bench.cpp)
 target_link_libraries(tabletfx_fractal_megatap_global_mix_bench PRIVATE tabletfx_core)
 
+add_executable(tabletfx_multi_delay_echo_drive_bench
+    apps/multi_delay_echo_drive_bench.cpp)
+target_link_libraries(tabletfx_multi_delay_echo_drive_bench PRIVATE tabletfx_core)
+
 add_executable(tabletfx_fractal_plex_shift_bench
     apps/fractal_plex_shift_bench.cpp)
 target_link_libraries(tabletfx_fractal_plex_shift_bench PRIVATE tabletfx_core)
@@ -1406,6 +1410,8 @@ add_test(NAME tabletfx_sweep_delay_goose_parity_tests
         COMMAND tabletfx_wasapi_live_processor_tests)
     add_test(NAME tabletfx_wasapi_switch_continuity_tests
         COMMAND tabletfx_wasapi_live_processor_tests --switch-continuity-only)
+    add_test(NAME tabletfx_wasapi_multi_delay_echo_drive_tests
+        COMMAND tabletfx_wasapi_live_processor_tests --multi-delay-echo-drive-only)
     add_test(NAME tabletfx_wasapi_stadium_tap_chorus_tests
         COMMAND tabletfx_wasapi_stadium_tap_chorus_tests)
     add_test(NAME tabletfx_wasapi_treble_booster_tests

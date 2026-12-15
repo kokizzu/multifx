@@ -210,6 +210,10 @@ struct MultiDelayParameters {
     // steps. Six preserves the pre-existing one-pole response exactly.
     std::uint32_t low_cut_slope_db_per_octave = 6U;
     std::uint32_t high_cut_slope_db_per_octave = 6U;
+    // Project-authored wet-only echo saturation. The stored 6 dB amount is
+    // neutral while disabled; enabling the effect remains opt-in.
+    bool echo_drive_enabled = false;
+    float echo_drive_db = 6.0F;
 };
 
 /*
@@ -279,6 +283,13 @@ struct MultiDelayParameters {
  * network. This does not claim Fractal DSP or routing parity. Comb storage is separate
  * from the existing delay ring and is capped at about 120 KiB at
  * 384 kHz. Processing allocates nothing and adds no fixed latency.
+ * A project-authored Echo Drive saturates only the final wet output, after
+ * feedback has been written, so enabling it colors existing repeats without
+ * changing feedback history. It defaults off, uses a 0–24 dB input-gain range,
+ * and crossfades state/amount changes over 256 frames. This adds scalar state
+ * only: no delay storage or fixed latency. Fractal documents Drive on some
+ * Multitap Delay types, but not its transfer function/range/default, so this
+ * processing is not a vendor-parity claim.
  * This class does not reproduce Fractal DSP, presets,
  * controls, or sound. Mono/stereo
  * input is accepted; the wet path is generated
@@ -389,6 +400,8 @@ private:
     static constexpr float kMaximumReadHeadSlewPerSample = 0.2F;
     static constexpr float kMaximumLevel = 2.0F;
     static constexpr float kMaximumSignal = 8.0F;
+    static constexpr std::uint32_t kEchoDriveTransitionFrames = 256U;
+    static constexpr float kMaximumEchoDriveDb = 24.0F;
 
     [[nodiscard]] static float bounded(float value, float fallback,
                                        float minimum, float maximum) noexcept;
@@ -426,6 +439,8 @@ private:
         MultiDelayLfoWaveform waveform, float phase, float sine,
         float random_value) noexcept;
     [[nodiscard]] static float safe_signal(float value) noexcept;
+    [[nodiscard]] static float saturate_echo(float value,
+                                             float drive_gain) noexcept;
     void update_line_times(bool initialize_tape_heads = false) noexcept;
     void prepare_time_lfos() noexcept;
     void reset_time_lfos() noexcept;
@@ -512,6 +527,13 @@ private:
     float input_gain_linear_ = 1.0F;
     float output_level_linear_ = 1.0F;
     float effective_mix_ = 0.25F;
+    float echo_drive_mix_ = 0.0F;
+    float echo_drive_target_mix_ = 0.0F;
+    float echo_drive_mix_step_ = 0.0F;
+    float echo_drive_gain_ = 1.0F;
+    float echo_drive_target_gain_ = 1.0F;
+    float echo_drive_gain_step_ = 0.0F;
+    std::uint32_t echo_drive_transition_remaining_ = 0U;
     std::array<float, multi_delay_time_lfo_count> time_lfo_depth_frames_{};
     std::array<float, multi_delay_time_lfo_count> time_lfo_phase_increment_{};
     std::array<float, multi_delay_time_lfo_count> time_lfo_sine_increment_{};

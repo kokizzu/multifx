@@ -2909,6 +2909,57 @@ def check_multitap_delay(executable: Path) -> None:
             raise AssertionError("hard-right second tap has the wrong time, level, or pan")
 
 
+def check_multi_delay_echo_drive(executable: Path) -> None:
+    sample_rate = 8000
+    frame_count = 8000
+    source_samples = [
+        round(16000 * math.sin(2.0 * math.pi * 440.0 * frame / sample_rate))
+        for frame in range(frame_count)
+    ]
+    with tempfile.TemporaryDirectory(prefix="tabletfx-multi-delay-echo-drive-cli-test-") as directory:
+        root = Path(directory)
+        source = root / "guitar-tone.wav"
+        write_pcm16(source, sample_rate, source_samples)
+
+        def render(path: Path, enabled: str, drive_db: str = "24") -> tuple[float, ...]:
+            result = subprocess.run(
+                [str(executable), "render", str(source), str(path),
+                 "--multi-delay", "--multi-delay-echo-drive", enabled,
+                 "--multi-delay-echo-drive-db", drive_db],
+                capture_output=True, text=True, check=False,
+            )
+            if result.returncode != 0:
+                raise AssertionError(
+                    f"Multi-Delay Echo Drive CLI render failed: {result.stderr}"
+                )
+            if "processors=1" not in result.stdout:
+                raise AssertionError(
+                    f"Multi-Delay Echo Drive did not instantiate one stage: {result.stdout}"
+                )
+            data = path.read_bytes()
+            return struct.unpack("<" + "f" * frame_count, data[44:])
+
+        off = render(root / "echo-drive-off.wav", "off")
+        on = render(root / "echo-drive-on.wav", "on")
+        if abs(off[0] - on[0]) > 1e-7:
+            raise AssertionError("Echo Drive changed the immediate dry sample")
+        difference_squares = sum((actual - reference) ** 2
+                                 for actual, reference in zip(on, off, strict=True))
+        difference_rms = math.sqrt(difference_squares / frame_count)
+        if difference_rms < 1e-5 or max(abs(sample) for sample in on) < 0.05:
+            raise AssertionError(
+                f"Echo Drive did not affect audible rendered repeats: RMS difference {difference_rms}"
+            )
+
+        invalid = subprocess.run(
+            [str(executable), "render", str(source), str(root / "invalid.wav"),
+             "--multi-delay-echo-drive-db", "24.1"],
+            capture_output=True, text=True, check=False,
+        )
+        if invalid.returncode == 0 or "0..24" not in invalid.stderr:
+            raise AssertionError("Multi-Delay Echo Drive CLI accepted an amount above 24 dB")
+
+
 def check_tape_heads_delay(executable: Path) -> None:
     sample_rate = 8000
     frames = 40
@@ -4572,6 +4623,7 @@ def main() -> None:
     check_ping_pong_delay(args.executable.resolve())
     check_independent_dual_delay(args.executable.resolve())
     check_multitap_delay(args.executable.resolve())
+    check_multi_delay_echo_drive(args.executable.resolve())
     check_tape_heads_delay(args.executable.resolve())
     check_rhythm_tap_delay(args.executable.resolve())
     check_chorus(args.executable.resolve())

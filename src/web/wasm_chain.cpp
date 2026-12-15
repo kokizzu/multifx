@@ -3519,6 +3519,16 @@ public:
         delay->configure(parameters);
     }
 
+    void configure_multi_delay_echo_drive(
+        std::uint32_t enabled, float drive_db) noexcept {
+        auto* delay = static_cast<tabletfx::MultiDelay*>(
+            effects_[72].effect.get());
+        auto parameters = delay->parameters();
+        parameters.echo_drive_enabled = enabled != 0U;
+        parameters.echo_drive_db = drive_db;
+        delay->configure(parameters);
+    }
+
     void configure_porta_preamp(float gain_1_db, float gain_2_db,
                                 float bass_db, float treble_db,
                                 float level_db) noexcept {
@@ -10685,6 +10695,13 @@ TABLETFX_WASM_EXPORT void tf_chain_set_multi_delay_diffusor_envelope(
     if (opaque != nullptr) {
         as_chain(opaque)->configure_multi_delay_diffusor_envelope(
             enabled, threshold_db, attack_ms, release_ms);
+    }
+}
+
+TABLETFX_WASM_EXPORT void tf_chain_set_multi_delay_echo_drive(
+    void* opaque, std::uint32_t enabled, float drive_db) noexcept {
+    if (opaque != nullptr) {
+        as_chain(opaque)->configure_multi_delay_echo_drive(enabled, drive_db);
     }
 }
 

@@ -269,6 +269,7 @@ def build_web() -> None:
         "_tf_chain_set_multi_delay_diffusor_filters",
         "_tf_chain_set_multi_delay_diffusor_filter_lfo",
         "_tf_chain_set_multi_delay_diffusor_envelope",
+        "_tf_chain_set_multi_delay_echo_drive",
         "_tf_chain_set_porta_preamp",
         "_tf_chain_set_pitch_sequence",
         "_tf_chain_set_poly_sustain",
@@ -1142,6 +1143,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                   stereo_harmonic_tremolo_only: bool = False,
                   ratchet_only: bool = False,
                   effect_switch_continuity_only: bool = False,
+                  multi_delay_echo_drive_only: bool = False,
                   nonlinear_reverb_only: bool = False,
                   heliosphere_delay_only: bool = False,
                    dynamic_bloom_only: bool = False,
@@ -1237,6 +1239,10 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
         if effect_switch_continuity_only and prerecorded_guitar_source is None:
             raise SystemExit(
                 "Effect-switch continuity browser test requires the local prerecorded stereo Guitar-TECHS DI fixture."
+            )
+        if multi_delay_echo_drive_only and prerecorded_guitar_source is None:
+            raise SystemExit(
+                "Multi-Delay Echo Drive browser test requires the local prerecorded Guitar-TECHS DI fixture."
             )
         if spring_reverb_only and prerecorded_guitar_source is None:
             raise SystemExit(
@@ -2004,6 +2010,8 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             url = base_url + "/web/index.html?selftest=ratchet"
         elif effect_switch_continuity_only:
             url = base_url + "/web/index.html?selftest=effect-switch-continuity"
+        elif multi_delay_echo_drive_only:
+            url = base_url + "/web/index.html?selftest=multi-delay-echo-drive"
         elif nonlinear_reverb_only:
             url = base_url + "/web/index.html?selftest=nonlinear-reverb"
         elif heliosphere_delay_only:
@@ -2917,6 +2925,7 @@ def main() -> None:
         "test-stereo-harmonic-tremolo",
         "test-ratchet",
         "test-effect-switch-continuity",
+        "test-multi-delay-echo-drive",
         "test-nonlinear-reverb",
         "test-heliosphere-delay",
         "test-dynamic-bloom",
@@ -3027,6 +3036,8 @@ def main() -> None:
         browser_test(ratchet_only=True)
     elif action == "test-effect-switch-continuity":
         browser_test(effect_switch_continuity_only=True)
+    elif action == "test-multi-delay-echo-drive":
+        browser_test(multi_delay_echo_drive_only=True)
     elif action == "test-nonlinear-reverb":
         browser_test(nonlinear_reverb_only=True)
     elif action == "test-heliosphere-delay":

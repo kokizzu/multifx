@@ -6173,3 +6173,16 @@ The single Release run used an AMD Ryzen 9 5950X, 48 kHz stereo, 128-frame callb
 | 100% | 0.1751% | 0.1766% | 0.3574% | 0.5629% | 6.0189% | 0/20,000 | 0 |
 
 These are measurements of the whole Room Reverb on this desktop, not Fender's DSP meter, full-chain load, or target-device performance. This was one run; percentile differences do not isolate a stable incremental Room Size CPU cost. The max values include host scheduling outliers and all profiles remained below the callback deadline. The project scale and implementation do not claim Fender settings or sound parity.
+
+## Fractal Multi-Delay Echo Drive — processor callback budget (2026-12-15)
+
+The project-authored Echo Drive runs only on Multi-Delay's wet output. It is disabled by default, uses a stored 6 dB amount (0–24 dB range), ramps edits over 256 frames, and leaves the dry path and feedback history unchanged. It adds 32 B of state, no delay storage, no fixed latency, and no processing allocation. This is not Fractal DSP-meter data or sound parity; the guide only labels a Drive stage in the Quad-Tap flow diagram.
+
+The single initial AMD Ryzen 9 5950X Release run used 48 kHz stereo, 128-frame callbacks (2.6667 ms budget), 3,000 warm-up callbacks, and 20,000 measured callbacks. It used Quad-Tap with 60/80/105/135 ms line times, feedback 0.35/0.30/0.25/0.20, descending line levels, 40% Mix, comparing Drive Off with Drive On at 6 dB. Values below are the Multi-Delay processor call as a share of one callback deadline, not total application CPU:
+
+| Drive | p50 | p95 | p99 | p99.9 | Max | Deadline misses | Process allocations |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Off | 0.1440% | 0.2490% | 0.3105% | 0.4583% | 2.3851% | 0/20,000 observed | 0 |
+| On, 6 dB | 0.1628% | 0.2734% | 0.3360% | 0.5010% | 4.1397% | 0/20,000 observed | 0 |
+
+The paired On-minus-Off p50/p95/p99 differences were 0.0188/0.0229/0.1047 percentage points. Whole-object effect memory is 1,553,232 B at 48 kHz stereo, +32 B versus the prior Multi-Delay layout; enabling Drive adds no additional storage. This is one run, host-load metadata was not captured, and these percentiles do not establish a stable incremental CPU cost. A controlled low-load repeat remains open. The measurements are project processor-call estimates, not Fractal hardware DSP, target-device timing, or full-chain CPU use.

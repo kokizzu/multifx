@@ -1792,6 +1792,35 @@ bool parse_wasapi_live_host_options(
             four_band_resonator_option_seen = true;
             continue;
         }
+        if (option == "--multi-delay-echo-drive") {
+            if (argument >= arguments.size()) {
+                error = "--multi-delay-echo-drive requires on or off";
+                return false;
+            }
+            const std::string_view value = arguments[argument++];
+            if (value == "on") {
+                parsed.multi_delay.echo_drive_enabled = true;
+            } else if (value == "off") {
+                parsed.multi_delay.echo_drive_enabled = false;
+            } else {
+                error = "--multi-delay-echo-drive requires on or off";
+                return false;
+            }
+            multi_delay_option_seen = true;
+            continue;
+        }
+        if (option == "--multi-delay-echo-drive-db") {
+            float drive_db = 0.0F;
+            if (argument >= arguments.size() ||
+                !parse_float(arguments[argument++], drive_db) ||
+                drive_db < 0.0F || drive_db > 24.0F) {
+                error = "--multi-delay-echo-drive-db must be within 0..24 dB";
+                return false;
+            }
+            parsed.multi_delay.echo_drive_db = drive_db;
+            multi_delay_option_seen = true;
+            continue;
+        }
         if (option == "--multi-delay-topology") {
             if (argument >= arguments.size()) {
                 error = "--multi-delay-topology requires parallel, series, diffusor, tap, tap-band, or tape";
