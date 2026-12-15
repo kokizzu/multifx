@@ -252,8 +252,9 @@ def update_checklist_text(text: str, completed_at: str, elapsed: str) -> str:
     elif completed_line not in text:
         raise ValueError("Kill Dry research-ledger checklist marker changed")
     if PUBLISH_PENDING not in text and not re.search(
-        r"^- \[x\] Published Kill Dry ledger commit [0-9a-f]{40} to verified "
-        r"origin/main; fresh fetch confirms zero ahead/behind\.$",
+        r"^- \[x\] \d{4}-\d{2}-\d{2} \d{2}:\d{2} \(0:\d{2}\) Published "
+        r"Kill Dry ledger commit [0-9a-f]{40} to verified origin/main; "
+        r"fresh fetch confirms zero ahead/behind\.$",
         text,
         re.MULTILINE,
     ):
@@ -261,15 +262,23 @@ def update_checklist_text(text: str, completed_at: str, elapsed: str) -> str:
     return text
 
 
-def published_checklist_text(text: str, commit: str) -> str:
+def published_checklist_text(
+    text: str, commit: str, completed_at: str, elapsed: str
+) -> str:
     replacement = (
-        f"- [x] Published Kill Dry ledger commit {commit} to verified origin/main; "
-        "fresh fetch confirms zero ahead/behind."
+        f"- [x] {completed_at} ({elapsed}) Published Kill Dry ledger commit "
+        f"{commit} to verified origin/main; fresh fetch confirms zero ahead/behind."
     )
     if PUBLISH_PENDING in text:
         return text.replace(PUBLISH_PENDING, replacement, 1)
     if replacement in text:
         return text
+    legacy = (
+        f"- [x] Published Kill Dry ledger commit {commit} to verified origin/main; "
+        "fresh fetch confirms zero ahead/behind."
+    )
+    if legacy in text:
+        return text.replace(legacy, replacement, 1)
     raise ValueError("Kill Dry ledger publication checklist marker changed")
 
 
@@ -360,8 +369,9 @@ def verify() -> None:
     checklist = CHECKLIST_PATH.read_text(encoding="utf-8")
     if APPLY_PENDING in checklist or PUBLISH_PENDING not in checklist:
         if APPLY_PENDING in checklist or not re.search(
-            r"^- \[x\] Published Kill Dry ledger commit [0-9a-f]{40} to verified "
-            r"origin/main; fresh fetch confirms zero ahead/behind\.$",
+            r"^- \[x\] \d{4}-\d{2}-\d{2} \d{2}:\d{2} \(0:\d{2}\) Published "
+            r"Kill Dry ledger commit [0-9a-f]{40} to verified origin/main; "
+            r"fresh fetch confirms zero ahead/behind\.$",
             checklist,
             re.MULTILINE,
         ):
@@ -383,12 +393,16 @@ def verify() -> None:
     )
 
 
-def record_published(commit: str) -> None:
+def record_published(commit: str, elapsed: str) -> None:
     head, fetched = require_published_implementation()
     if commit != head or commit != fetched:
         raise ValueError("ledger commit must equal freshly fetched origin/main")
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    completed_at = datetime.now(ZoneInfo("Asia/Singapore")).strftime("%Y-%m-%d %H:%M")
     text = CHECKLIST_PATH.read_text(encoding="utf-8")
-    updated = published_checklist_text(text, commit)
+    updated = published_checklist_text(text, commit, completed_at, elapsed)
     if updated != text:
         write_atomic(CHECKLIST_PATH, updated)
     print(f"Recorded published Kill Dry ledger commit {commit}; HEAD={head}")
@@ -400,6 +414,7 @@ def main() -> int:
         "action", choices=("plan", "apply", "verify", "record-published", "test")
     )
     parser.add_argument("value", nargs="?")
+    parser.add_argument("elapsed", nargs="?")
     args = parser.parse_args()
     if args.action == "plan":
         plan()
@@ -410,7 +425,7 @@ def main() -> int:
     elif args.action == "record-published":
         if not args.value or not re.fullmatch(r"[0-9a-f]{40}", args.value):
             parser.error("record-published requires a full lowercase commit SHA")
-        record_published(args.value)
+        record_published(args.value, args.elapsed or "0:00")
     else:
         raise ValueError("use the dedicated unittest target for regression tests")
     return 0

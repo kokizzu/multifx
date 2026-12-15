@@ -2659,7 +2659,7 @@ The handoff-named `make comparison-plan` and `make comparison-verify` targets ar
 - [ ] Repeat the callback benchmark during a controlled quiet host window; the recorded run is preliminary and host-load metadata was not captured.
 - [x] 2026-12-16 00:09 (0:02) Commit and push the validated implementation/docs on verified `main` as `54912c7c9d4fcd9d9533bbd5ec359ef1f8360036`; a fresh fetch confirms zero ahead/behind.
 - [x] 2026-12-16 00:29 (0:04) Applied the source-qualified Kill Dry record to `research-state.json`, preserving both independent cursors and all 19 general research queue items.
-- [ ] Commit/push the ledger update to verified `main` and confirm zero ahead/behind.
+- [x] 2026-12-16 00:37 (0:07) Published Kill Dry ledger commit 9989e697dc7339cc4b0d0eba6c31c5d5b203a118 to verified origin/main; fresh fetch confirms zero ahead/behind.
 - [ ] Manual listening, physical Windows playback, exact guide/firmware applicability, and sustained target-device timing remain open.
 
 ## Fender Tone Master Pro Diatonic Harmonizer range extension (2026-12-15)

@@ -89,10 +89,28 @@ class KillDryCheckpointTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             update_checklist_text("unrelated checklist\n", "2026-12-16 00:30", "0:08")
         commit = "a" * 40
-        published = published_checklist_text(updated, commit)
+        published = published_checklist_text(
+            updated, commit, "2026-12-16 00:36", "0:06"
+        )
         self.assertNotIn(PUBLISH_PENDING, published)
-        self.assertIn(f"Published Kill Dry ledger commit {commit}", published)
-        self.assertEqual(published_checklist_text(published, commit), published)
+        self.assertIn(
+            f"2026-12-16 00:36 (0:06) Published Kill Dry ledger commit {commit}",
+            published,
+        )
+        self.assertEqual(
+            published_checklist_text(
+                published, commit, "2026-12-16 00:36", "0:06"
+            ),
+            published,
+        )
+        legacy = (
+            f"- [x] Published Kill Dry ledger commit {commit} to verified "
+            "origin/main; fresh fetch confirms zero ahead/behind."
+        )
+        self.assertIn(
+            "2026-12-16 00:36 (0:06)",
+            published_checklist_text(legacy, commit, "2026-12-16 00:36", "0:06"),
+        )
 
 
 if __name__ == "__main__":

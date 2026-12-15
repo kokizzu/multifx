@@ -1199,7 +1199,7 @@ test-fractal-multi-delay-kill-dry-ledger:
 	$(PYTHON) scripts/test_fractal_multi_delay_kill_dry_checkpoint.py
 
 record-published-fractal-multi-delay-kill-dry-ledger:
-	$(PYTHON) scripts/record_fractal_multi_delay_kill_dry_checkpoint.py record-published $(KILL_DRY_LEDGER_COMMIT)
+	$(PYTHON) scripts/record_fractal_multi_delay_kill_dry_checkpoint.py record-published $(KILL_DRY_LEDGER_COMMIT) $(KILL_DRY_PUBLISH_ELAPSED)
 
 # Fractal Filter LFO waveform implementation ledger and publication check.
 .PHONY: plan-fractal-filter-waveforms-checkpoint \
