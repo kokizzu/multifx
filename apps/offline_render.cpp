@@ -1385,8 +1385,13 @@ Options parse_options(int argc, char** argv, int first) {
             if (setting == "mix") {
                 parameters.mix = parse_float(key, argv[i]);
             } else if (setting == "interval") {
-                parameters.pitch_interval = static_cast<int>(
-                    std::lround(parse_float(key, argv[i])));
+                const float interval = parse_float(key, argv[i]);
+                if (interval < -7.0F || interval > 14.0F ||
+                    std::round(interval) != interval) {
+                    throw std::invalid_argument(
+                        "--diatonic-harmonizer-interval must be an integer from -7 to 14");
+                }
+                parameters.pitch_interval = static_cast<int>(interval);
             } else if (setting == "key") {
                 parameters.key = static_cast<int>(
                     std::lround(parse_float(key, argv[i])));
@@ -4992,7 +4997,7 @@ std::vector<std::unique_ptr<tabletfx::Effect>> make_effects(const Options& optio
     }
     if (options.diatonic_harmonizer_enabled) {
         auto harmonizer = std::make_unique<tabletfx::effects::DiatonicHarmonizer>(
-            static_cast<float>(sample_rate));
+            static_cast<float>(sample_rate), 14);
         harmonizer->configure(options.diatonic_harmonizer);
         effects.push_back(std::move(harmonizer));
     }
@@ -6990,7 +6995,7 @@ void print_usage() {
                    " [--four-band-resonator-global-mix on|off]"
                    " [--four-band-resonator-global-mix-offset-pp -50..50 (project-authored)]"
                     " [--diatonic-harmonizer] [--diatonic-harmonizer-mix 0..1]"
-                    " [--diatonic-harmonizer-interval -7..7] [--diatonic-harmonizer-key 0..11]"
+                    " [--diatonic-harmonizer-interval -7..14] [--diatonic-harmonizer-key 0..11]"
                     " [--diatonic-harmonizer-scale major|natural-minor|dorian|phrygian|lydian|mixolydian|locrian|harmonic-minor|melodic-minor|major-pentatonic|minor-pentatonic|blues|chromatic]"
                     " [--diatonic-harmonizer-tone-hz Hz] [--diatonic-harmonizer-delay-ms ms]"
                     " [--diatonic-harmonizer-feedback 0..0.85]"

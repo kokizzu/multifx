@@ -28,9 +28,10 @@ constexpr float kMinimumExtendedOutputHz = 20.0F;
 constexpr float kMaximumOutputNyquistFraction = 0.45F;
 
 int checked_pitch_interval_range(int scale_degrees) {
-    if (scale_degrees != 7 && scale_degrees != kMaximumScaleDegreeShift) {
+    if (scale_degrees != 7 && scale_degrees != 14 &&
+        scale_degrees != kMaximumScaleDegreeShift) {
         throw std::invalid_argument(
-            "DiatonicHarmonizer scale-degree range must be 7 or 24");
+            "DiatonicHarmonizer scale-degree range must be 7, 14, or 24");
     }
     return scale_degrees;
 }

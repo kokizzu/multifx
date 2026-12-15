@@ -34,6 +34,7 @@
 #include "tabletfx/effects/adaptive_noise_reducer.hpp"
 #include "tabletfx/effects/fractal_chromatic_pitch.hpp"
 #include "tabletfx/effects/fractal_diatonic_harmonizer.hpp"
+#include "tabletfx/effects/diatonic_harmonizer.hpp"
 #include "tabletfx/effects/poly_pitch_shifter.hpp"
 #include "tabletfx/effects/hall_reverb.hpp"
 #include "tabletfx/effects/flanger.hpp"
@@ -114,6 +115,7 @@ enum class WasapiLiveEffectId : std::uint8_t {
     glooper,
     formant_filter,
     fractal_diatonic_harmonizer,
+    diatonic_harmonizer,
     auto_swell,
     noise_gate,
     fast_hard_gate,
@@ -421,6 +423,9 @@ public:
     // Configure project-authored Fractal Diatonic settings before runtime.
     [[nodiscard]] bool configure_fractal_diatonic_harmonizer(
         const effects::FractalDiatonicHarmonizerConfig& parameters) noexcept;
+    // Configure the project Diatonic Harmonizer before WASAPI startup.
+    [[nodiscard]] bool configure_diatonic_harmonizer(
+        const effects::DiatonicHarmonizerConfig& parameters) noexcept;
     // Configure the project three-voice Synth before WASAPI startup.
     [[nodiscard]] bool configure_fractal_three_voice_synth(
         const effects::FractalThreeVoiceSynthConfig& parameters,
@@ -538,6 +543,8 @@ public:
     [[nodiscard]] std::size_t treble_booster_memory_bytes() const noexcept;
     [[nodiscard]] std::size_t fractal_diatonic_harmonizer_memory_bytes()
         const noexcept;
+    [[nodiscard]] std::size_t diatonic_harmonizer_memory_bytes()
+        const noexcept;
     [[nodiscard]] std::size_t fractal_three_voice_synth_memory_bytes()
         const noexcept;
     // Latest compressor attenuation snapshot, excluding makeup/output gain.
@@ -625,6 +632,7 @@ private:
     FormantFilterParameters formant_filter_config_{};
     StereoFilterParameters stereo_filter_config_{};
     effects::FractalDiatonicHarmonizerConfig fractal_diatonic_config_{};
+    effects::DiatonicHarmonizerConfig diatonic_config_{};
     effects::DrumMachineParameters drum_machine_config_{};
     std::unique_ptr<Flanger> flanger_;
     std::unique_ptr<ManualThruZeroFlanger> manual_thru_zero_flanger_;
@@ -668,6 +676,7 @@ private:
     std::unique_ptr<StereoFilter> stereo_filter_;
     std::unique_ptr<effects::FractalDiatonicHarmonizer>
         fractal_diatonic_harmonizer_;
+    std::unique_ptr<effects::DiatonicHarmonizer> diatonic_harmonizer_;
     effects::PitchSequenceParameters pitch_sequence_config_{};
     std::unique_ptr<effects::PitchSequence> pitch_sequence_;
     std::unique_ptr<Effect> compressor_effect_;

@@ -83,6 +83,7 @@ struct WasapiLiveHostOptions {
     bool fast_hard_gate_external_sidechain = false;
     bool fractal_diatonic_external_guide = false;
     effects::FractalDiatonicHarmonizerConfig fractal_diatonic_harmonizer{};
+    effects::DiatonicHarmonizerConfig diatonic_harmonizer{};
     XR1GlobalEQParameters output_eq{};
     float prime_rig_width_percent = PrimeRigWidth::kDefaultPercent;
 

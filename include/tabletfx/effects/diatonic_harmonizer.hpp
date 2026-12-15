@@ -47,8 +47,9 @@ enum class TapDivision : std::uint8_t {
 
 struct DiatonicHarmonizerConfig {
     // Project-authored defaults and bounds: linear Mix [0, 1], interval [-7,
-    // +7] scale degrees in the normal profile or [-24, +24] in the explicit
-    // wide profile, key [0, 11] (C..B), tone cutoff [500, 12000] Hz, delay
+    // +7] scale degrees in the standard profile, [-14, +14] in the extended
+    // profile, or [-24, +24] in the explicit wide profile; key [0, 11] (C..B),
+    // tone cutoff [500, 12000] Hz, delay
     // [0, 600] ms, feedback [0, 0.85], tempo [30, 300] BPM. The Fender guide
     // does not specify numeric ranges.
     float mix = 0.35F;
@@ -95,9 +96,11 @@ struct DiatonicHarmonizerConfig {
 // is fixed-memory and performs no heap allocation after construction.
 class DiatonicHarmonizer final : public tabletfx::Effect {
 public:
-    // The normal profile retains its ±7-degree config clamp and ±12-semitone
-    // shifter. The explicit 24-degree profile is used by PitchArpeggiator and
-    // supports up to ±60 semitones for the project's current scale set.
+    // The normal profile retains its ±7-degree config clamp. The extended
+    // profile supports the project UI's -7..+14 range; its internal clamp is
+    // symmetric ±14. The explicit 24-degree profile is used by
+    // PitchArpeggiator. Both extended profiles configure the existing shifter
+    // for up to ±60 semitones; no extra buffers or processing stages are added.
     explicit DiatonicHarmonizer(
         float sample_rate = 48000.0F,
         int max_pitch_interval_scale_degrees = 7);

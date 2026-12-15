@@ -378,7 +378,7 @@ public:
                                 static_cast<float>(sample_rate)),
                             false});
         effects_.push_back({std::make_unique<tabletfx::effects::DiatonicHarmonizer>(
-                                static_cast<float>(sample_rate)),
+                                static_cast<float>(sample_rate), 14),
                             false});
         effects_.push_back({std::make_unique<tabletfx::effects::PitchArpeggiator>(
                                 static_cast<float>(sample_rate)),

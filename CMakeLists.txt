@@ -362,6 +362,13 @@ target_link_libraries(tabletfx_wasapi_live_processor_tests
 target_compile_definitions(tabletfx_wasapi_live_processor_tests PRIVATE
     TABLETFX_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
 
+add_executable(tabletfx_wasapi_diatonic_harmonizer_tests
+    tests/test_wasapi_diatonic_harmonizer.cpp)
+target_link_libraries(tabletfx_wasapi_diatonic_harmonizer_tests
+    PRIVATE tabletfx_wasapi_live_processor)
+target_compile_definitions(tabletfx_wasapi_diatonic_harmonizer_tests PRIVATE
+    TABLETFX_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+
 add_executable(tabletfx_wasapi_stadium_tap_chorus_tests
     tests/test_wasapi_stadium_tap_chorus.cpp)
 target_link_libraries(tabletfx_wasapi_stadium_tap_chorus_tests
@@ -1422,6 +1429,8 @@ add_test(NAME tabletfx_sweep_delay_goose_parity_tests
 
     add_test(NAME tabletfx_wasapi_live_effect_processor_tests
         COMMAND tabletfx_wasapi_live_processor_tests)
+    add_test(NAME tabletfx_wasapi_diatonic_harmonizer_tests
+        COMMAND tabletfx_wasapi_diatonic_harmonizer_tests)
     add_test(NAME tabletfx_wasapi_switch_continuity_tests
         COMMAND tabletfx_wasapi_live_processor_tests --switch-continuity-only)
     add_test(NAME tabletfx_wasapi_multi_delay_echo_drive_tests

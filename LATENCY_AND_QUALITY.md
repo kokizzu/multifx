@@ -1,5 +1,47 @@
 # Latency, quality, and DSP-load protocol
 
+## Fender Tone Master Pro Diatonic Harmonizer range extension (2026-12-15)
+
+The official Tone Master Pro Model Guide v1.1.100 / Rev. A (printed p. 67 / PDF
+p. 69) describes a Diatonic Harmonizer with 22 Pitch options spanning −1 to
++2 octaves, 12 keys, nine scales, and a single-note recommendation. The guide
+does not publish the individual pitch options, tracking quality, latency, or
+DSP cost. Fender's current listed firmware history was checked through
+v1.8.87 (2026-11-23); its latest notes do not mention this effect. The newer
+Guide H and installed firmware were not verified.
+
+TabletFX's project-authored monophonic tracker now accepts −7…+14 scale
+degrees in the categorized browser/WASM, offline CLI, and Windows WASAPI
+routes. The default remains +2. Scale degrees map to −12/+24 semitones only
+for seven-note scales; pentatonic and custom scales do not match Fender's
+22-choice Pitch list one-to-one. This adds no voice, delay line, or process-time
+allocation. At 48 kHz stereo, reported core state is 1,026,976 B versus
+1,024,664 B for the earlier ±7 profile (+2,312 B); active browser effect state
+is 1,022,216 B versus 1,020,012 B (+2,204 B). Nominal shifter buffering remains
+256 samples (5.333 ms); the 1,024-sample detector plus shifter estimates
+1,280 samples (26.7 ms) to first-note response before host buffering, above the
+project's provisional 20 ms target.
+
+The portable Windows processor test ran on Linux with 48 kHz stereo and
+128-frame callbacks (2.6667 ms budget), 10,000 measured calls. It reported
+p50/p95/p99/p99.9/max of 14.7042/19.2223/22.4005/28.5990/51.0329% of one
+callback budget, 0/10,000 observed deadline misses, zero callback allocations,
+and 1,026,976 B effect state. Host load was elevated near the run; these are
+whole selected-route timings on this desktop, not incremental harmonizer cost,
+physical Windows performance, or a device guarantee. A second focused run
+reported p50/p95/p99/p99.9/max of
+14.6738/19.6408/24.1454/49.1342/63.3074%, again with 0/10,000 observed misses,
+zero allocations, and 1,026,976 B state. The change between runs reinforces
+that this loaded-host measurement is preliminary rather than a stable DSP
+percentage. The browser Play test on
+48 kHz stereo prerecorded Guitar-TECHS DI verified the +14 setting changes
+output (RMS difference 0.0237221903; 96,866 changed samples) and custom-scale
+playback (RMS difference 0.0238308094; 97,634 changed samples); active effect
+state was 1,022,216 B. The MinGW cross-build compiles the Windows host and test
+but does not verify physical endpoint playback. The expected first-note delay
+and human sound quality still need live-device and listening checks. No Fender
+DSP, tracking, settings, or sound parity is claimed.
+
 ## Fractal FM9-family Three-Voice Synth Windows WASAPI route (2026-12-14)
 
 The Windows host now exposes the existing project Synth at Pitch ID 78 as

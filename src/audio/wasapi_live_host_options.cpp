@@ -576,6 +576,7 @@ bool parse_wasapi_live_host_options(
     bool fractal_diatonic_guide_option_seen = false;
     bool fractal_diatonic_learn_option_seen = false;
     bool fractal_diatonic_quantize_option_seen = false;
+    bool diatonic_harmonizer_option_seen = false;
     bool lfo1_rate_option_seen = false;
     bool convolution_ir_option_seen = false;
     bool grunt_boost_option_seen = false;
@@ -592,6 +593,25 @@ bool parse_wasapi_live_host_options(
                 error = "--effect requires a supported effect ID";
                 return false;
             }
+            continue;
+        }
+        if (option == "--diatonic-harmonizer-interval") {
+            if (argument >= arguments.size()) {
+                error = "--diatonic-harmonizer-interval requires an integer from -7 to 14";
+                return false;
+            }
+            const std::string_view text = arguments[argument++];
+            int interval = 0;
+            const auto parsed_interval = std::from_chars(
+                text.data(), text.data() + text.size(), interval);
+            if (text.empty() || parsed_interval.ec != std::errc{} ||
+                parsed_interval.ptr != text.data() + text.size() ||
+                interval < -7 || interval > 14) {
+                error = "--diatonic-harmonizer-interval must be an integer from -7 to 14";
+                return false;
+            }
+            parsed.diatonic_harmonizer.pitch_interval = interval;
+            diatonic_harmonizer_option_seen = true;
             continue;
         }
         if (option.starts_with("--fractal-three-voice-synth-")) {
@@ -4265,6 +4285,11 @@ bool parse_wasapi_live_host_options(
             WasapiLiveEffectId::fractal_diatonic_harmonizer) {
         error = "Fractal Diatonic Pitch Quantize requires "
                 "--effect fractal-diatonic-harmonizer";
+        return false;
+    }
+    if (diatonic_harmonizer_option_seen &&
+        parsed.selected_effect != WasapiLiveEffectId::diatonic_harmonizer) {
+        error = "Diatonic Harmonizer interval requires --effect diatonic-harmonizer";
         return false;
     }
     if (fractal_chromatic_pitch_option_seen &&

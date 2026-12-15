@@ -526,6 +526,44 @@ latency. Physical Windows playback and target-device timing remain manual.
 
 Sources: [Tone Master Pro Model Guide, v1.1.100 / Rev. A](https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf#page=35) · [Fender firmware history](https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates).
 
+#### Diatonic Harmonizer Pitch range — project-authored extension (2026-12-15)
+
+The exact-model Tone Master Pro Model Guide v1.1.100 / Rev. A, printed p. 67
+(PDF p. 69), lists Mix, Pitch, Key, Tone, Scale, Delay, Feedback, Tap
+Division, and a Spillover switch for the Diatonic Harmonizer. It describes 22
+Pitch options from −1 octave to +2 octaves, 12 Key choices, and nine modal
+Scale choices, and says the effect typically works best with single notes.
+The guide does not list all 22 Pitch values or publish numeric defaults,
+tracking quality, latency, or DSP use. The newer Model Guide H is linked by
+Fender but its PDF is inaccessible in this source check, so current table
+applicability is unverified. Firmware history checked 2026-12-15 lists
+v1.8.87 (2026-11-23); its release notes describe a Virtual Capo correction
+and do not mention the Diatonic Harmonizer. Firmware installed on any
+individual unit remains unknown.
+
+TabletFX keeps its single project-authored YIN-style monophonic tracked voice
+and scale-degree interval control. The browser Pitch control, offline renderer,
+and Windows WASAPI live route now permit −7…+14 degrees; the default remains
++2. For a seven-note scale, −7 and +14 produce one octave down and two octaves
+up. This project scale-degree range is not a direct mapping to Fender's 22
+Pitch choices across every scale: pentatonic and custom scales use different
+degree-to-semitone spacing. The project does not claim Fender's settings,
+tracker, sound, or DSP parity. The ordinary core constructor still defaults to
+the earlier ±7 profile; the extended route is prepared before callbacks.
+
+At 48 kHz stereo, the extended core profile reports 1,026,976 B versus
+1,024,664 B for the prior ±7 profile (+2,312 B); active browser/WASM effect
+state is 1,022,216 B versus 1,020,012 B before the extension (+2,204 B). No
+effect voice or delay buffer was added, and processing remains allocation-free.
+The shared STFT shifter still adds 256 samples / 5.333 ms of nominal stream
+latency; the 1,024-sample detector plus shifter gives an estimated 1,280
+samples / 26.7 ms first-note response before host buffering, above the
+provisional 20 ms target. Focused CPU results and test conditions are in
+[`LATENCY_AND_QUALITY.md`](../LATENCY_AND_QUALITY.md); they are project
+processor measurements, not Fender DSP cost or target-device guarantees.
+Human listening, physical Tone Master Pro comparison, firmware confirmation,
+and physical Windows playback remain open.
+
 **Source and firmware scope:** The accessible English Tone Master Pro Model Guide identifies its firmware as **v1.1.100**. Fender's product downloads also list a newer English Model Guide; the Fender asset URL identifies it as **Model Guide H**, but the PDF is inaccessible to the current document parser, so its revision and effect tables remain unverified. Do not treat the older v1.1.100 guide as coverage of the newer effects below. Fender's firmware history currently lists **v1.8.87**, dated 23 November 2026. Fender says the Pro Control app and hardware firmware need matching releases to communicate; the live page lists Mac app v1.8.11.10267 and PC app v1.8.11.10280. No accessible newer effect-parameter tables were found in Fender's public materials.
 
 #### Firmware chronology

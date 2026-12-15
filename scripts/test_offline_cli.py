@@ -1662,7 +1662,7 @@ def check_diatonic_harmonizer(executable: Path) -> None:
         result = subprocess.run(
             [str(executable), "render", str(source), str(output),
              "--diatonic-harmonizer-mix", "1",
-             "--diatonic-harmonizer-interval", "2",
+             "--diatonic-harmonizer-interval", "14",
              "--diatonic-harmonizer-key", "0",
              "--diatonic-harmonizer-scale", "major",
              "--diatonic-harmonizer-tone-hz", "8000",
@@ -1711,6 +1711,18 @@ def check_diatonic_harmonizer(executable: Path) -> None:
         )
         if invalid.returncode == 0:
             raise AssertionError("Diatonic Harmonizer accepted an unknown scale")
+
+        for interval in ("-8", "15", "2.5"):
+            invalid_interval = subprocess.run(
+                [str(executable), "render", str(source),
+                 str(root / f"invalid-interval-{interval}.wav"),
+                 "--diatonic-harmonizer-interval", interval],
+                capture_output=True, text=True, check=False,
+            )
+            if invalid_interval.returncode == 0:
+                raise AssertionError(
+                    f"Diatonic Harmonizer accepted invalid interval {interval}"
+                )
 
 
 def check_fractal_diatonic_harmonizer(executable: Path) -> None:

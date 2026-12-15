@@ -587,6 +587,14 @@ test-fender-pedal-detune:
 web-test-fender-pedal-detune: web-build
 	$(PYTHON) scripts/web.py test-fender-pedal-detune
 .PHONY: test-pitch-sequence test-poly-sustain
+.PHONY: test-diatonic-harmonizer
+test-diatonic-harmonizer:
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_diatonic_harmonizer_tests --test-filter '^tabletfx_diatonic_harmonizer_tests$$' --verbose
+
+.PHONY: test-diatonic-harmonizer-cli
+test-diatonic-harmonizer-cli:
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_offline --test-filter '^tabletfx_offline_cli_test$$' --verbose
+
 .PHONY: test-volume-pan test-stereo-filter test-windows-stereo-filter-random-lfo web-test-volume-pan web-test-stereo-filter bench-stereo-filter-allpass bench-stereo-filter-lfo-shapes
 .PHONY: test-volume-pedal web-test-volume-pedal
 .PHONY: test-formant-filter web-test-formant-control-lfo

@@ -12,6 +12,7 @@ PYTHON ?= python3
 	test-windows-stadium-tap-modulation-reset \
 	test-windows-fast-hard-gate-sidechain \
 	test-windows-fractal-diatonic-guide \
+	test-windows-diatonic-harmonizer \
 	test-windows-fractal-three-voice-synth \
 	test-multi-delay test-multi-delay-cli test-windows-multi-delay-echo-drive \
 	web-build web-browser-test web-test web-test-mono-guitar-synth-arpeggiator \
@@ -169,6 +170,9 @@ test-windows-auto-swell-sidechain:
 
 test-windows-fractal-diatonic-guide:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_wasapi_live_processor_tests --test-filter '^tabletfx_wasapi_fractal_diatonic_guide_tests$$' --verbose
+
+test-windows-diatonic-harmonizer:
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_wasapi_diatonic_harmonizer_tests --test-filter '^tabletfx_wasapi_diatonic_harmonizer_tests$$' --verbose
 
 test-windows-fractal-three-voice-synth:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_wasapi_fractal_three_voice_synth_tests --test-filter '^tabletfx_wasapi_fractal_three_voice_synth_tests$$' --verbose

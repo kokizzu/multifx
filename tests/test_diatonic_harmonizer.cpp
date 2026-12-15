@@ -47,6 +47,7 @@ DiatonicHarmonizer reset_check(48000.0F);
 DiatonicHarmonizer latency_44100(44100.0F);
 DiatonicHarmonizer latency_96000(96000.0F);
 DiatonicHarmonizer pitch_check(48000.0F);
+DiatonicHarmonizer extended_pitch_check(48000.0F, 14);
 DiatonicHarmonizer wide_pitch_check(48000.0F, 24);
 DiatonicHarmonizer custom_scale_check(48000.0F);
 DiatonicHarmonizer adapter_reference(48000.0F);
@@ -266,6 +267,30 @@ void test_extended_scale_degree_audio_bounds() {
             kSampleRate);
         assert(std::isfinite(amplitude) && amplitude > 0.01);
     }
+
+    DiatonicHarmonizerConfig extended_config;
+    extended_config.mix = 1.0F;
+    extended_config.pitch_interval = 14;
+    extended_config.key = 0;
+    extended_config.scale = DiatonicScale::Major;
+    extended_pitch_check.configure(extended_config);
+    assert(extended_pitch_check.config().pitch_interval == 14);
+    extended_pitch_check.reset();
+    for (std::size_t frame = 0; frame < kFrames; ++frame) {
+        input[frame] = 0.25F * std::sin(
+            2.0 * 3.14159265358979323846 * kInputHz *
+            static_cast<double>(frame) / kSampleRate);
+    }
+    extended_pitch_check.process(input.data(), nullptr, output.data(), nullptr,
+                                 kFrames);
+    const double two_octaves_hz = 440.0 * std::exp2(
+        static_cast<double>(84 - 69) / 12.0);
+    assert(std::abs(DiatonicHarmonizer::harmony_midi_note(
+                        kInputMidi, 0, DiatonicScale::Major, 14) - 84) == 0);
+    const double extended_amplitude = tone_amplitude_at(
+        output.data(), kMeasureStart, kMeasureFrames, two_octaves_hz,
+        kSampleRate);
+    assert(std::isfinite(extended_amplitude) && extended_amplitude > 0.01);
 }
 
 void test_config_bounds_and_latency() {

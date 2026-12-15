@@ -39,7 +39,7 @@ void print_usage(const char* executable) {
                  "mono-guitar-synth|fractal-three-voice-synth|guitar-graphic-eq|greer-lightspeed|gate-expander|"
                  "adaptive-noise-reducer|fractal-chromatic-pitch|poly-pitch-shifter|"
                  "five-band-parametric-eq|flanger|manual-thru-zero-flanger|plate-reverb|"
-                 "four-band-resonator|formant-filter|fractal-diatonic-harmonizer|"
+                 "four-band-resonator|formant-filter|fractal-diatonic-harmonizer|diatonic-harmonizer|"
                  "multi-delay|room-reverb|hall-reverb|plex-delay|"
                  "rhythm-tap-delay|chorus|delay|step-tremolo|pitch-sequence|"
                  "stereo-harmonic-tremolo|mice-distortion|"
@@ -48,6 +48,7 @@ void print_usage(const char* executable) {
                  "poly-sustain|prime-bbd-delay|studio-pan-delay|phrase-looper|glooper|noise-gate|fast-hard-gate|"
                  "convolution-reverb|shuffling-looper] [--convolution-ir IR.wav|aif|aiff]"
                  " [--grunt-boost-db 0..20]"
+                 " [--diatonic-harmonizer-interval -7..14]"
                  " [--treble-booster-cutoff-hz 200..1800]"
                  " [--treble-booster-boost-db 0..18]"
                  " [--treble-booster-level-db -24..12]"
@@ -755,6 +756,13 @@ int main(int argc, char** argv) {
         !processor.configure_fractal_diatonic_harmonizer(
             options.fractal_diatonic_harmonizer)) {
         std::cerr << "Could not configure Fractal Diatonic Harmonizer before WASAPI startup.\n";
+        return 1;
+    }
+    if (options.selected_effect ==
+            tabletfx::audio::WasapiLiveEffectId::diatonic_harmonizer &&
+        !processor.configure_diatonic_harmonizer(
+            options.diatonic_harmonizer)) {
+        std::cerr << "Could not configure Diatonic Harmonizer before WASAPI startup.\n";
         return 1;
     }
     if (options.selected_effect ==

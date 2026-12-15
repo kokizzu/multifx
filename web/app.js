@@ -37575,11 +37575,13 @@ async function runFractalDiatonicCustomScaleBrowserSmokeTest(reference, captureV
     const effectIndex = 50;
     const row = document.querySelector(`[data-effect="${effectIndex}"]`)?.closest(".effect-row");
     const checkbox = row?.querySelector("[data-effect]");
+    const intervalControl = diatonicHarmonizerControls[1];
     const customOption = diatonicHarmonizerControls[3].querySelector('option[value="13"]');
     if (row?.dataset.category !== "pitch" ||
         row.querySelector(".effect-category-tag")?.textContent.trim() !== "Pitch" ||
         !row.querySelector(".effect-name")?.textContent.includes("Diatonic Harmonizer") ||
-        !checkbox || !customOption || effectMemory.length !== EFFECT_NAMES.length ||
+        !checkbox || intervalControl.min !== "-7" || intervalControl.max !== "14" ||
+        !customOption || effectMemory.length !== EFFECT_NAMES.length ||
         !(effectMemory[effectIndex] > 0) || diatonicCustomScaleNotes.length !== 8) {
       throw new Error("Diatonic custom scale is missing its categorized picker row or controls.");
     }
@@ -37625,6 +37627,9 @@ async function runFractalDiatonicCustomScaleBrowserSmokeTest(reference, captureV
     };
 
     const majorOutput = await captureAt("major-scale");
+    setMainControl(1, 14);
+    const extendedOutput = await captureAt("extended-range");
+    setMainControl(1, 2);
     diatonicHarmonizerControls[3].value = "13";
     diatonicCustomScaleCount.value = "4";
     [0, 2, 5, 7, 0, 0, 0, 0].forEach((value, index) => {
@@ -37652,9 +37657,30 @@ async function runFractalDiatonicCustomScaleBrowserSmokeTest(reference, captureV
     if (peak < 1e-5 || differenceRms < 1e-5 || changedSamples < 32) {
       throw new Error("Custom scale did not produce an audible browser output change.");
     }
+    let extendedSquareSum = 0;
+    let extendedChangedSamples = 0;
+    for (let index = 0; index < extendedOutput.length; index += 1) {
+      const sample = extendedOutput[index];
+      if (!Number.isFinite(sample)) {
+        throw new Error(`Extended-range output contains a non-finite sample at ${index}.`);
+      }
+      const delta = sample - majorOutput[index];
+      extendedSquareSum += delta * delta;
+      if (Math.abs(delta) > 1e-6) extendedChangedSamples += 1;
+    }
+    const extendedDifferenceRms = extendedOutput.length > 0
+      ? Math.sqrt(extendedSquareSum / extendedOutput.length) : 0;
+    if (extendedDifferenceRms < 1e-5 || extendedChangedSamples < 32) {
+      throw new Error("The +14 scale-degree range did not change browser output.");
+    }
     return {
       category: "Pitch",
       enabledEffectIndex: effectIndex,
+      intervalRange: { min: Number(intervalControl.min), max: Number(intervalControl.max) },
+      extendedRangeComparison: {
+        interval: 14, differenceRms: extendedDifferenceRms,
+        changedSamples: extendedChangedSamples,
+      },
       customScaleNoteCount: Number(diatonicCustomScaleCount.value),
       customScaleSemitoneOffsets: DEFAULT_PARAMETERS.diatonicHarmonizerCustomScale.slice(1),
       scaleComparison: { peak, differenceRms, changedSamples },
