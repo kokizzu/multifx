@@ -4,45 +4,61 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "fd9530c5e01ef8bdc610d59525acf2570e61029b",
+  "previous_checkpoint_commit": "39aeef435ddfaadf8af97fe6b805a5c649be20ef",
   "latest_audit": {
-    "name": "Line 6 Helix Stadium TAP-to-Chorus project phase reset",
+    "name": "Fender Tone Master Pro Large Room Room Size — project-authored Room Reverb mapping",
     "date": "2026-12-15",
-    "device": "Line 6 Helix Stadium XL common Speed/Rate TAP behavior; the manual does not explicitly identify Chorus as a TAP target, and installed firmware is unknown.",
-    "feature": "Apply the existing global project TAP action to the categorized Chorus processor at Modulation picker ID 16. This is project behavior and not a vendor-specific control or phase claim.",
-    "category": "global performance control",
-    "picker_index": 16,
-    "documented_controls": "The live Effects page selector reads v1.4 Rev D / v1.3 Rev B / v1.2. Common Speed/Rate text says one TAP press resets modulation for LFO-based effects, with tremolos and rotary speakers as examples. The Modulation category lists Chorus, but the manual does not explicitly name Chorus as a TAP target or specify a reset phase or numeric setting. Checked 2026-12-15; installed device firmware remains unknown.",
-    "project_controls": "The global TAP event calls the existing phase-reset hook on the project Chorus at Modulation ID 16. Chorus restarts its local sine LFO at project-selected 0 degrees while retaining delay/filter history, parameters, and active smoothing ramps. This is distinct from shared LFO1 synchronization and does not measure tempo or change rate. The Windows single-effect host maps M to a lock-free request applied at the next callback, separate from T tap-tempo. The hook adds no effect state or per-sample work; no Line 6 phase, settings, DSP, or sound parity is claimed.",
+    "device": "Fender Tone Master Pro; installed firmware unknown.",
+    "feature": "Project-authored 50–100% Room Size scaling of selected Small/Large comb delays on existing Room Reverb ID 28; no picker or active-model membership change.",
+    "category": "Reverb",
+    "picker_index": 28,
+    "display_number": 29,
+    "documented_controls": "The exact-model Tone Master Pro Model Guide v1.1.100 / Rev. A, printed p. 54 / PDF p. 56, says higher Large Room Room Size settings lengthen the internal delays and increase the perceived room size. It publishes no numeric range/default, transfer curve, delay values, topology, DSP, or latency. The current official Model Guide H could not be inspected, so applicability is unknown. The official firmware history checked 2026-12-15 lists v1.8.87 dated 2026-11-23; its notes do not mention Large Room Room Size. Installed firmware is unknown.",
+    "project_controls": "Project-authored 50–100% scale with 100% default. It scales only the selected Small/Large comb-delay lengths and retains the existing stereo offsets. At 100% the prior geometry is preserved. Configure changes active-tail geometry immediately. Maximum preallocated delay capacity is unchanged; no delay buffer, fixed dry-path latency, per-sample Room Size calculation, or processing-time allocation is added. At 48 kHz stereo native RoomReverb::memory_bytes() is 117,720 B for all settings; active WASM memory is 117,480 B, 4 B above the previous 117,476 B report. The scale/default/implementation are project-authored, not Fender settings, DSP, algorithm, or sound parity.",
+    "status": "Feature commit 39aeef435ddfaadf8af97fe6b805a5c649be20ef is verified on origin/main at zero ahead/behind. Automated implementation/performance checks pass; human and device checks remain open.",
     "verification": {
-      "native": "`make -s test-stadium-tap-chorus` passes the focused `tabletfx_chorus_tests`, including deterministic phase restart, history/ramp retention, stable memory, and no-allocation checks.",
-      "browser": "`make -s web-test-stadium-tap-chorus` passes in HeadlessChrome 151 with 48 kHz and 48,000 frames of local prerecorded Guitar-TECHS stereo DI. Chorus ID 16 remains in Modulation with its 0.8 Hz free-rate default. During normal Play, visible TAP is acknowledged by the WASM worklet at interleaved sample 24,576. Baseline RMS is 0.0357091252, TAP-versus-no-TAP difference RMS is 0.0443138749, relative difference RMS is 1.24096781, and active Chorus state is 34,836 B. The hook adds 0 processor-state bytes and 0 fixed-latency frames.",
-      "windows_cross_build": "`make -s test-windows-stadium-tap-chorus` passes the portable WASAPI callback regression: the queued reset changes the next Chorus block and allocates no memory. `make -s windows-cross-build` compiles the shared Chorus DSP and Windows M-key route. Physical endpoint playback remains unverified.",
-      "performance": "Whole default `chorus_free_0_8_hz` effect measured on AMD Ryzen 9 5950X Release at 48 kHz stereo, 128-frame / 2.667 ms callbacks, 3,000 warm-up and 20,000 measured callbacks: p50/p95/p99/p99.9/max = 0.084/0.089/0.132/0.324/1.493% of one callback deadline. Native state is 34,864 B; algorithmic latency is 0 frames. This does not isolate TAP-event CPU cost.",
-      "documentation": "`make -s test-docs`, `make -s research-verify`, `jq empty research-state.json`, and `git diff --check` pass."
+      "native": "make -s test-room-reverb passes Small/Large 50/75/100% reflection ordering, identical storage, bounds/non-finite fallback, finite allocation-free output, bit-exact implicit/explicit 100% defaults, and active-tail retuning.",
+      "browser_wasm": "make -s web-test-room-reverb-size passes HeadlessChrome local prerecorded Guitar-TECHS guitar DI Play through categorized Reverb ID 28. Captured 50/75% outputs differ from 100% by RMS 0.08497537/0.06389237; active effect memory is 117,480 B. This verifies routing/output change on this fixture, not product parity or listening quality.",
+      "offline_cli": "make -s test-room-reverb-cli passes 50/75/100% offline rendering with the project's local test input.",
+      "windows": "make -s test-windows-room-reverb-size passes bounded parser, finite callback output, and zero callback-allocation checks; 50/75% versus 100% RMS differences are 0.035031443/0.028226068. make -s windows-cross-build passes 127/127 targets including live host and tests.",
+      "performance": "Single Release run on AMD Ryzen 9 5950X, 48 kHz stereo, 128 frames (2.6667 ms deadline), 3,000 warm-up and 20,000 measured callbacks/profile. 50/75/100% p50/p95/p99/p99.9/max are 0.1751/0.1781/0.3604/0.5370/2.9768%, 0.1751/0.1774/0.3630/0.5374/1.2402%, and 0.1751/0.1766/0.3574/0.5629/6.0189%; each profile had zero deadline misses and zero process allocations. Native memory_bytes() is 117,720 B and state is identical across percentages. This is a full desktop Room Reverb callback benchmark, not Fender DSP or a stable marginal-cost estimate.",
+      "documentation": "brand/FENDER.md, FLAGSHIP_EFFECT_COMPARISON.md, EFFECTS_MATRIX.md, LATENCY_AND_QUALITY.md, IMPLEMENTATION_CHECKLIST.md, and this research record document source qualifications, project mapping, measurements, and remaining manual checks. Documentation and research validator results are recorded in the implementation checklist."
     },
     "remaining": [
-      "The manual does not explicitly name Chorus as a TAP target or specify the reset phase; installed Stadium firmware is unknown.",
-      "Human listening, physical Stadium comparison, physical Windows endpoint playback, and sustained Android/Linux/Windows device timing remain manual.",
-      "Broader TAP reset coverage for other project LFO processors remains open."
+      "Human listening and physical Tone Master Pro comparison remain manual.",
+      "Current Guide H applicability and installed firmware remain unknown.",
+      "Physical Windows endpoint playback and sustained Android/Linux/Windows target-device timing remain manual."
     ],
     "official_sources": [
       {
-        "title": "Helix Stadium Effects manual, Common Effect Parameters",
-        "url": "https://manuals.line6.com/en/helix-stadium/live/effect-blocks",
-        "revision": "Live Effects selector reads v1.4 Rev D / v1.3 Rev B / v1.2; checked 2026-12-15. Common Speed/Rate text says TAP resets LFO-based effects, with tremolos and rotary speakers as examples. Chorus is not explicitly named as a TAP target; the exact reset phase is unspecified."
+        "title": "Tone Master Pro Model Guide v1.1.100 / Rev. A",
+        "url": "https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf#page=56",
+        "revision": "Exact-model guide, printed p. 54 / PDF p. 56; checked 2026-12-15. Higher Large Room Room Size settings lengthen internal delays and increase perceived room size. Numeric range/default and DSP details are not stated."
+      },
+      {
+        "title": "Tone Master Pro Model Guide H",
+        "url": "https://www.fmicassets.com/Damroot/Original/10146/OM_2274900000_Tone-Master-Pro-Model-Guide-H_EN.pdf",
+        "revision": "Current official PDF URL checked 2026-12-15; the available reader could not expose its contents, so revision and current applicability remain unknown."
+      },
+      {
+        "title": "Fender Tone Master Pro firmware and Pro Control app updates",
+        "url": "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates",
+        "revision": "Official U.S. page checked 2026-12-15; lists v1.8.87 dated 2026-11-23, with no Large Room Room Size note. Installed firmware is unknown."
       }
     ],
     "official_source": {
       "urls": [
-        "https://manuals.line6.com/en/helix-stadium/live/effect-blocks"
+        "https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf#page=56",
+        "https://www.fmicassets.com/Damroot/Original/10146/OM_2274900000_Tone-Master-Pro-Model-Guide-H_EN.pdf",
+        "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates"
       ]
     },
     "source_urls": [
-      "https://manuals.line6.com/en/helix-stadium/live/effect-blocks"
+      "https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf#page=56",
+      "https://www.fmicassets.com/Damroot/Original/10146/OM_2274900000_Tone-Master-Pro-Model-Guide-H_EN.pdf",
+      "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates"
     ],
-    "qualification": "This checkpoint verifies TabletFX's own global TAP response on its Chorus implementation. Line 6's common manual note does not explicitly name Chorus or prescribe a phase; the project's 0-degree restart is not evidence of Line 6 settings, DSP, or sound parity.",
-    "status": "Implementation/docs commit fd9530c5e01ef8bdc610d59525acf2570e61029b is verified on upstream main. Focused native Chorus tests, the HeadlessChrome local-guitar Play test, portable WASAPI callback test, MinGW cross-build, documentation checks, and research checks pass. The live manual documents generic LFO-based TAP reset but does not explicitly name Chorus or specify phase. Human listening and physical target-device checks remain manual."
+    "qualification": "This project-authored control role is not Fender Large Room behavior. Do not transfer project values, range, delay geometry, DSP, latency, settings, or sound to the hardware. Guide H applicability and installed firmware remain unknown. Picker IDs, active-model counts, and independent research cursors/queues are unchanged."
   },
   "continuation_cursor": {
     "task": "Flagship effects implementation and capability audit",
@@ -9652,22 +9668,77 @@
       ],
       "qualification": "This is a project-authored role mapping on existing Hall Reverb ID 29 / display 30. Fender publishes only the modulation-depth role, not the project rate, range, excursion, ramp, topology, DSP, latency, or sound. Current Guide H applicability and installed firmware remain unknown; active picker membership is unchanged.",
       "implementation_commit": "19b6944e6ab420d5ef828bf7c2ae09503ada32cf"
+    },
+    {
+      "name": "Fender Tone Master Pro Large Room Room Size — project-authored Room Reverb mapping",
+      "date": "2026-12-15",
+      "device": "Fender Tone Master Pro; installed firmware unknown.",
+      "feature": "Project-authored 50–100% Room Size scaling of selected Small/Large comb delays on existing Room Reverb ID 28; no picker or active-model membership change.",
+      "category": "Reverb",
+      "picker_index": 28,
+      "display_number": 29,
+      "documented_controls": "The exact-model Tone Master Pro Model Guide v1.1.100 / Rev. A, printed p. 54 / PDF p. 56, says higher Large Room Room Size settings lengthen the internal delays and increase the perceived room size. It publishes no numeric range/default, transfer curve, delay values, topology, DSP, or latency. The current official Model Guide H could not be inspected, so applicability is unknown. The official firmware history checked 2026-12-15 lists v1.8.87 dated 2026-11-23; its notes do not mention Large Room Room Size. Installed firmware is unknown.",
+      "project_controls": "Project-authored 50–100% scale with 100% default. It scales only the selected Small/Large comb-delay lengths and retains the existing stereo offsets. At 100% the prior geometry is preserved. Configure changes active-tail geometry immediately. Maximum preallocated delay capacity is unchanged; no delay buffer, fixed dry-path latency, per-sample Room Size calculation, or processing-time allocation is added. At 48 kHz stereo native RoomReverb::memory_bytes() is 117,720 B for all settings; active WASM memory is 117,480 B, 4 B above the previous 117,476 B report. The scale/default/implementation are project-authored, not Fender settings, DSP, algorithm, or sound parity.",
+      "status": "Feature commit 39aeef435ddfaadf8af97fe6b805a5c649be20ef is verified on origin/main at zero ahead/behind. Automated implementation/performance checks pass; human and device checks remain open.",
+      "verification": {
+        "native": "make -s test-room-reverb passes Small/Large 50/75/100% reflection ordering, identical storage, bounds/non-finite fallback, finite allocation-free output, bit-exact implicit/explicit 100% defaults, and active-tail retuning.",
+        "browser_wasm": "make -s web-test-room-reverb-size passes HeadlessChrome local prerecorded Guitar-TECHS guitar DI Play through categorized Reverb ID 28. Captured 50/75% outputs differ from 100% by RMS 0.08497537/0.06389237; active effect memory is 117,480 B. This verifies routing/output change on this fixture, not product parity or listening quality.",
+        "offline_cli": "make -s test-room-reverb-cli passes 50/75/100% offline rendering with the project's local test input.",
+        "windows": "make -s test-windows-room-reverb-size passes bounded parser, finite callback output, and zero callback-allocation checks; 50/75% versus 100% RMS differences are 0.035031443/0.028226068. make -s windows-cross-build passes 127/127 targets including live host and tests.",
+        "performance": "Single Release run on AMD Ryzen 9 5950X, 48 kHz stereo, 128 frames (2.6667 ms deadline), 3,000 warm-up and 20,000 measured callbacks/profile. 50/75/100% p50/p95/p99/p99.9/max are 0.1751/0.1781/0.3604/0.5370/2.9768%, 0.1751/0.1774/0.3630/0.5374/1.2402%, and 0.1751/0.1766/0.3574/0.5629/6.0189%; each profile had zero deadline misses and zero process allocations. Native memory_bytes() is 117,720 B and state is identical across percentages. This is a full desktop Room Reverb callback benchmark, not Fender DSP or a stable marginal-cost estimate.",
+        "documentation": "brand/FENDER.md, FLAGSHIP_EFFECT_COMPARISON.md, EFFECTS_MATRIX.md, LATENCY_AND_QUALITY.md, IMPLEMENTATION_CHECKLIST.md, and this research record document source qualifications, project mapping, measurements, and remaining manual checks. Documentation and research validator results are recorded in the implementation checklist."
+      },
+      "remaining": [
+        "Human listening and physical Tone Master Pro comparison remain manual.",
+        "Current Guide H applicability and installed firmware remain unknown.",
+        "Physical Windows endpoint playback and sustained Android/Linux/Windows target-device timing remain manual."
+      ],
+      "official_sources": [
+        {
+          "title": "Tone Master Pro Model Guide v1.1.100 / Rev. A",
+          "url": "https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf#page=56",
+          "revision": "Exact-model guide, printed p. 54 / PDF p. 56; checked 2026-12-15. Higher Large Room Room Size settings lengthen internal delays and increase perceived room size. Numeric range/default and DSP details are not stated."
+        },
+        {
+          "title": "Tone Master Pro Model Guide H",
+          "url": "https://www.fmicassets.com/Damroot/Original/10146/OM_2274900000_Tone-Master-Pro-Model-Guide-H_EN.pdf",
+          "revision": "Current official PDF URL checked 2026-12-15; the available reader could not expose its contents, so revision and current applicability remain unknown."
+        },
+        {
+          "title": "Fender Tone Master Pro firmware and Pro Control app updates",
+          "url": "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates",
+          "revision": "Official U.S. page checked 2026-12-15; lists v1.8.87 dated 2026-11-23, with no Large Room Room Size note. Installed firmware is unknown."
+        }
+      ],
+      "official_source": {
+        "urls": [
+          "https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf#page=56",
+          "https://www.fmicassets.com/Damroot/Original/10146/OM_2274900000_Tone-Master-Pro-Model-Guide-H_EN.pdf",
+          "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates"
+        ]
+      },
+      "source_urls": [
+        "https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf#page=56",
+        "https://www.fmicassets.com/Damroot/Original/10146/OM_2274900000_Tone-Master-Pro-Model-Guide-H_EN.pdf",
+        "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates"
+      ],
+      "qualification": "This project-authored control role is not Fender Large Room behavior. Do not transfer project values, range, delay geometry, DSP, latency, settings, or sound to the hardware. Guide H applicability and installed firmware remain unknown. Picker IDs, active-model counts, and independent research cursors/queues are unchanged."
     }
   ],
   "previous_checkpoint": {
-    "name": "Line 6 Helix Stadium Shuffling Looper — Windows WASAPI live-host route",
-    "date": "2026-12-15",
-    "category": "Loop & performance",
-    "picker_index": 65,
-    "display_number": 66,
-    "status": "Implementation/docs commit 5bb772629424ded3d3fe634a7091f895dfeedf49 is verified on origin/main at zero ahead/behind. Focused portable WASAPI tests, the 9-test Windows-host group, MinGW build, documentation validation, and research verification pass. Physical endpoint playback and listening remain manual."
-  },
-  "current_checkpoint": {
     "name": "Line 6 Helix Stadium TAP-to-Chorus project phase reset",
     "date": "2026-12-15",
     "category": "global performance control",
     "picker_index": 16,
     "status": "Implementation/docs commit fd9530c5e01ef8bdc610d59525acf2570e61029b is verified on upstream main. Focused native Chorus tests, the HeadlessChrome local-guitar Play test, portable WASAPI callback test, MinGW cross-build, documentation checks, and research checks pass. The live manual documents generic LFO-based TAP reset but does not explicitly name Chorus or specify phase. Human listening and physical target-device checks remain manual."
+  },
+  "current_checkpoint": {
+    "name": "Fender Tone Master Pro Large Room Room Size — project-authored Room Reverb mapping",
+    "date": "2026-12-15",
+    "category": "Reverb",
+    "picker_index": 28,
+    "display_number": 29,
+    "status": "Feature commit 39aeef435ddfaadf8af97fe6b805a5c649be20ef is verified on origin/main at zero ahead/behind. Automated implementation/performance checks pass; human and device checks remain open."
   },
   "next_research": [
     {
@@ -15466,6 +15537,61 @@
       ],
       "qualification": "This is a project-authored role mapping on existing Hall Reverb ID 29 / display 30. Fender publishes only the modulation-depth role, not the project rate, range, excursion, ramp, topology, DSP, latency, or sound. Current Guide H applicability and installed firmware remain unknown; active picker membership is unchanged.",
       "implementation_commit": "19b6944e6ab420d5ef828bf7c2ae09503ada32cf"
+    },
+    {
+      "name": "Fender Tone Master Pro Large Room Room Size — project-authored Room Reverb mapping",
+      "date": "2026-12-15",
+      "device": "Fender Tone Master Pro; installed firmware unknown.",
+      "feature": "Project-authored 50–100% Room Size scaling of selected Small/Large comb delays on existing Room Reverb ID 28; no picker or active-model membership change.",
+      "category": "Reverb",
+      "picker_index": 28,
+      "display_number": 29,
+      "documented_controls": "The exact-model Tone Master Pro Model Guide v1.1.100 / Rev. A, printed p. 54 / PDF p. 56, says higher Large Room Room Size settings lengthen the internal delays and increase the perceived room size. It publishes no numeric range/default, transfer curve, delay values, topology, DSP, or latency. The current official Model Guide H could not be inspected, so applicability is unknown. The official firmware history checked 2026-12-15 lists v1.8.87 dated 2026-11-23; its notes do not mention Large Room Room Size. Installed firmware is unknown.",
+      "project_controls": "Project-authored 50–100% scale with 100% default. It scales only the selected Small/Large comb-delay lengths and retains the existing stereo offsets. At 100% the prior geometry is preserved. Configure changes active-tail geometry immediately. Maximum preallocated delay capacity is unchanged; no delay buffer, fixed dry-path latency, per-sample Room Size calculation, or processing-time allocation is added. At 48 kHz stereo native RoomReverb::memory_bytes() is 117,720 B for all settings; active WASM memory is 117,480 B, 4 B above the previous 117,476 B report. The scale/default/implementation are project-authored, not Fender settings, DSP, algorithm, or sound parity.",
+      "status": "Feature commit 39aeef435ddfaadf8af97fe6b805a5c649be20ef is verified on origin/main at zero ahead/behind. Automated implementation/performance checks pass; human and device checks remain open.",
+      "verification": {
+        "native": "make -s test-room-reverb passes Small/Large 50/75/100% reflection ordering, identical storage, bounds/non-finite fallback, finite allocation-free output, bit-exact implicit/explicit 100% defaults, and active-tail retuning.",
+        "browser_wasm": "make -s web-test-room-reverb-size passes HeadlessChrome local prerecorded Guitar-TECHS guitar DI Play through categorized Reverb ID 28. Captured 50/75% outputs differ from 100% by RMS 0.08497537/0.06389237; active effect memory is 117,480 B. This verifies routing/output change on this fixture, not product parity or listening quality.",
+        "offline_cli": "make -s test-room-reverb-cli passes 50/75/100% offline rendering with the project's local test input.",
+        "windows": "make -s test-windows-room-reverb-size passes bounded parser, finite callback output, and zero callback-allocation checks; 50/75% versus 100% RMS differences are 0.035031443/0.028226068. make -s windows-cross-build passes 127/127 targets including live host and tests.",
+        "performance": "Single Release run on AMD Ryzen 9 5950X, 48 kHz stereo, 128 frames (2.6667 ms deadline), 3,000 warm-up and 20,000 measured callbacks/profile. 50/75/100% p50/p95/p99/p99.9/max are 0.1751/0.1781/0.3604/0.5370/2.9768%, 0.1751/0.1774/0.3630/0.5374/1.2402%, and 0.1751/0.1766/0.3574/0.5629/6.0189%; each profile had zero deadline misses and zero process allocations. Native memory_bytes() is 117,720 B and state is identical across percentages. This is a full desktop Room Reverb callback benchmark, not Fender DSP or a stable marginal-cost estimate.",
+        "documentation": "brand/FENDER.md, FLAGSHIP_EFFECT_COMPARISON.md, EFFECTS_MATRIX.md, LATENCY_AND_QUALITY.md, IMPLEMENTATION_CHECKLIST.md, and this research record document source qualifications, project mapping, measurements, and remaining manual checks. Documentation and research validator results are recorded in the implementation checklist."
+      },
+      "remaining": [
+        "Human listening and physical Tone Master Pro comparison remain manual.",
+        "Current Guide H applicability and installed firmware remain unknown.",
+        "Physical Windows endpoint playback and sustained Android/Linux/Windows target-device timing remain manual."
+      ],
+      "official_sources": [
+        {
+          "title": "Tone Master Pro Model Guide v1.1.100 / Rev. A",
+          "url": "https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf#page=56",
+          "revision": "Exact-model guide, printed p. 54 / PDF p. 56; checked 2026-12-15. Higher Large Room Room Size settings lengthen internal delays and increase perceived room size. Numeric range/default and DSP details are not stated."
+        },
+        {
+          "title": "Tone Master Pro Model Guide H",
+          "url": "https://www.fmicassets.com/Damroot/Original/10146/OM_2274900000_Tone-Master-Pro-Model-Guide-H_EN.pdf",
+          "revision": "Current official PDF URL checked 2026-12-15; the available reader could not expose its contents, so revision and current applicability remain unknown."
+        },
+        {
+          "title": "Fender Tone Master Pro firmware and Pro Control app updates",
+          "url": "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates",
+          "revision": "Official U.S. page checked 2026-12-15; lists v1.8.87 dated 2026-11-23, with no Large Room Room Size note. Installed firmware is unknown."
+        }
+      ],
+      "official_source": {
+        "urls": [
+          "https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf#page=56",
+          "https://www.fmicassets.com/Damroot/Original/10146/OM_2274900000_Tone-Master-Pro-Model-Guide-H_EN.pdf",
+          "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates"
+        ]
+      },
+      "source_urls": [
+        "https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf#page=56",
+        "https://www.fmicassets.com/Damroot/Original/10146/OM_2274900000_Tone-Master-Pro-Model-Guide-H_EN.pdf",
+        "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates"
+      ],
+      "qualification": "This project-authored control role is not Fender Large Room behavior. Do not transfer project values, range, delay geometry, DSP, latency, settings, or sound to the hardware. Guide H applicability and installed firmware remain unknown. Picker IDs, active-model counts, and independent research cursors/queues are unchanged."
     }
   ],
   "constraints": [
