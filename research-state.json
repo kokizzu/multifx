@@ -1,57 +1,62 @@
 {
   "schema_version": 1,
-  "updated": "2026-12-15",
+  "updated": "2026-12-16",
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
   "previous_checkpoint_commit": "2ee3c83164e8b353fc49c05d37f81df700b49794",
   "latest_audit": {
-    "name": "Line 6 Stadium global LFO phase reset — Windows WASAPI route coverage",
-    "date": "2026-12-15",
-    "device": "Line 6 Helix Stadium XL common TAP/LFO behavior; live Effects selector reads v1.4 Rev D / v1.3 Rev B / v1.2. Installed device firmware is unknown.",
-    "feature": "Extend the existing Windows WASAPI M-key phase-reset command to supported project LFO effect routes; no picker or inventory change.",
-    "category": "Windows live-host control",
-    "documented_controls": "The Stadium Effects manual's common Speed/Rate text says one TAP press resets modulation in LFO-based effects and gives tremolos and rotary speakers as examples. It does not name these project routes as Stadium TAP targets or specify a reset angle, numeric setting, per-model behavior, or timing. The live page cover says Firmware 1.4 and its footer says Rev E / Firmware v1.4.1, while the Effects selector reads v1.4 Rev D / v1.3 Rev B / v1.2. Hardware v1.4.2 notes are dated 2026-10-27; installed firmware remains unknown.",
-    "project_controls": "The Windows single-effect host maps M to phase-only reset for Chorus, Flanger, Manual Through-Zero Flanger, Step Tremolo, Stereo Harmonic Tremolo, Tone Master Tube Bias Tremolo, Barber Pole Phaser, and XR1 Wow Flutter. Supported routes perform one lock-free atomic request load per callback and exchange the flag only when a request is pending; unsupported routes skip the flag. The request reuses the prior Chorus atomic field. No effect state, audio buffer, allocation, or per-sample work is added. Flanger delay history is retained. Step Tremolo keeps its gain and uses its existing ramp if the reset selects a different step. M is separate from T tap-tempo. Rotary is a manual example but is not a supported WASAPI route.",
-    "implementation_commit": "2ee3c83164e8b353fc49c05d37f81df700b49794",
-    "status": "Implementation/docs commit 2ee3c83164e8b353fc49c05d37f81df700b49794 is verified on upstream main. The focused reset test, WASAPI host group, switch-continuity checks, MinGW cross-build, and documentation/research checks pass. Physical Windows playback and Stadium hardware response remain manual.",
+    "name": "Fractal FM9-family Multi-Delay Kill Dry — project-authored direct-path control",
+    "date": "2026-12-16",
+    "device": "Fractal FM9 family; exact FM9 Mark II Turbo applicability and installed firmware remain unknown.",
+    "feature": "Project-authored Kill Dry direct-path control on existing Multi-Delay processor, Delay picker ID 72; no new processor or active-model entry.",
+    "category": "Delay",
+    "picker_index": 72,
+    "display_number": 73,
+    "documented_controls": "The November 2026 Fractal Audio Blocks Guide common Mix/Level page (PDF p. 5 / printed p. 4) defines Kill Dry as suppressing direct signal for parallel wet/dry routing. The Multi-Delay Mix page (PDF p. 69 / printed p. 68) lists Kill Dry On/Off but does not give its default or transition law. The FM9 Downloads page does not separately establish Mark II Turbo compatibility; installed firmware is unknown.",
+    "project_controls": "The project adds a default-Off direct-path gain control with a project-authored 256-frame transition from unity to zero. Wet mix and delay history remain unchanged. It adds 24 B of state, no delay storage, fixed latency, callback allocation, picker row, or active-model member. In a serial chain, wet-only output can be silent between repeats or at Mix 0. This is not a Fractal default, control law, or sound/DSP parity claim.",
     "verification": {
-      "focused": "make -s test-windows-stadium-tap-modulation-reset passes the portable WASAPI regression for all eight supported routes, unsupported/pre-runtime rejection, callback consumption, finite/non-silent output, Flanger tail retention, Step Tremolo smoothing, and zero callback allocations.",
-      "continuity": "make -s test-windows-switch-continuity, make -s web-test-effect-switch-continuity-cached, and make -s test-realtime-graph-switcher verify the existing effect-toggle and prepared-graph handoffs. Browser coverage uses the existing local prerecorded Guitar-TECHS DI and HeadlessChrome.",
-      "host_and_windows": "The WASAPI host test group passes and make -s windows-cross-build compiles the M-key route for Windows. This is portable processor/cross-compile coverage, not physical Windows endpoint playback.",
-      "audio_io_boundary": "WASAPI decodes endpoint PCM once into the capture float ring; the serial Effect::process(float span) chain stays float32; render encodes once after the final stage. Channel-layout mapping is only at chain entry/exit and is not ADC/DAC or sample-format conversion. Browser AudioWorklet uses Float32. Android/Linux live adapters remain unimplemented and must follow the same single-boundary conversion rule.",
-      "resources": "The phase reset adds no DSP stage, audio storage, processor field, fixed latency, or per-sample work. Supported WASAPI routes perform one lock-free request load per callback and exchange only for a pending event. Incremental callback-budget percentage for this host-side atomic check was not separately benchmarked; no new effect DSP percentage applies.",
-      "documentation": "brand/LINE6.md, FLAGSHIP_EFFECT_COMPARISON.md, LATENCY_AND_QUALITY.md, IMPLEMENTATION_CHECKLIST.md, and research-state.json record the source limits, route scope, single-float-stream boundary, tests, and manual checks."
+      "native": "make -s test-multi-delay-kill-dry passes default-Off, dry suppression, wet-path preservation, transition, bounds, and allocation checks.",
+      "offline_cli": "make -s test-multi-delay-cli-kill-dry passes the one-stage offline signal-path assertions.",
+      "browser_wasm": "make -s web-test-multi-delay-kill-dry passes HeadlessChrome 151 Play/capture on local prerecorded 48 kHz stereo Guitar-TECHS DI across all six Multi-Delay topologies. Off dry pre-echo RMS is 0.0275908, On is 0, and wet RMS is 0.0285182.",
+      "windows": "make -s test-windows-multi-delay-kill-dry and make -s test-windows-host pass the focused route and all 9 host checks; physical endpoint playback remains untested.",
+      "mingw": "make -s windows-cross-build passes with no work pending.",
+      "performance": "Preliminary 48 kHz stereo/128-frame Ryzen 9 5950X Release profile, 3,000 warm-up plus 20,000 measured callbacks per case: Off/On p50 0.1474/0.1481%, p95 0.1751/0.1774%, p99 0.3146/0.3083%, p99.9 0.5051/0.5423%, max 3.8806/3.8393% of the 2.6667 ms deadline. Paired p50/p95/p99 deltas are 0.0007/0.0023/0.1399 percentage points; 0/20,000 misses and zero allocations per profile. Total state is 1,553,256 B (+24 B). Host-load metadata was not captured, so repeat during a quiet controlled window.",
+      "audio_boundary": "WASAPI decodes endpoint PCM once to the capture float ring, keeps the effect chain float32, and encodes once after the final effect. Browser AudioWorklet remains Float32. There is no per-effect ADC/DAC or PCM conversion.",
+      "documentation": "brand/FRACTAL.md, FLAGSHIP_EFFECT_COMPARISON.md, EFFECTS_MATRIX.md, LATENCY_AND_QUALITY.md, PROJECT_REQUIREMENTS.md, and IMPLEMENTATION_CHECKLIST.md document the exact scope and limits. make -s test-docs, make -s research-verify, JSON parsing, and git diff --check passed before implementation publication."
     },
     "remaining": [
-      "Human listening and comparison against Stadium hardware/current installed firmware.",
-      "Physical Windows WASAPI endpoint playback and sustained Android/Linux/Windows target-device timing.",
-      "The manual does not specify reset angle or per-model applicability; Rotary has no project WASAPI route.",
-      "Incremental callback-budget percentage for the atomic flag check is not separately measured."
+      "Repeat callback timing during a controlled quiet host window.",
+      "Manual listening and physical Windows endpoint playback.",
+      "Exact FM9 Mark II Turbo applicability and installed firmware remain unknown.",
+      "Full preset and scene switching remain incomplete; no claim of whole-preset gapless switching.",
+      "Android/Linux live audio adapters and sustained target-device timing remain open."
     ],
     "official_sources": [
       {
-        "title": "Helix Stadium Effects manual, Common Effect Parameters",
-        "url": "https://manuals.line6.com/en/helix-stadium/live/effect-blocks",
-        "revision": "Checked 2026-12-15. Live Effects selector reads v1.4 Rev D / v1.3 Rev B / v1.2; cover/footer show different revision labels. Common Speed/Rate text documents generic LFO-based TAP reset with tremolos and rotary speakers as examples, without a reset angle or project-route-specific behavior."
+        "title": "Fractal Audio Systems Blocks Guide, common Mix/Level controls",
+        "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=5",
+        "revision": "November 2026 guide; PDF p. 5 / printed p. 4. Defines Kill Dry's direct-signal role for parallel wet/dry routing, without a default or transition law. Checked 2026-12-15."
       },
       {
-        "title": "Helix Stadium 1.4 release notes",
-        "url": "https://kb.line6.com/helix-stadium-1-4-release-notes",
-        "revision": "Hardware v1.4.2 notes dated 2026-10-27; they do not identify firmware installed on a device."
+        "title": "Fractal Audio Systems Blocks Guide, Multi-Delay Mix controls",
+        "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=69",
+        "revision": "November 2026 guide; PDF p. 69 / printed p. 68. Lists Kill Dry On/Off, without documenting a default. Checked 2026-12-15."
+      },
+      {
+        "title": "Fractal Audio FM9 downloads and firmware",
+        "url": "https://www.fractalaudio.com/fm9-downloads/",
+        "revision": "Checked 2026-12-15. Current page does not establish exact FM9 Mark II Turbo applicability or installed firmware."
       }
     ],
-    "official_source": {
-      "urls": [
-        "https://manuals.line6.com/en/helix-stadium/live/effect-blocks",
-        "https://kb.line6.com/helix-stadium-1-4-release-notes"
-      ]
-    },
     "source_urls": [
-      "https://manuals.line6.com/en/helix-stadium/live/effect-blocks",
-      "https://kb.line6.com/helix-stadium-1-4-release-notes"
+      "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=5",
+      "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=69",
+      "https://www.fractalaudio.com/fm9-downloads/"
     ],
-    "qualification": "This is a project-authored Windows host command and phase-only processor behavior. It does not establish Line 6's per-model TAP coverage, reset phase, settings, DSP use, or sound parity. The conversion path remains one endpoint decode to float32 before the chain and one final encode after it."
+    "qualification": "Kill Dry is a project-authored direct-path control on existing Multi-Delay ID 72. It adds no new model, and does not claim Fractal default, transition behavior, firmware applicability, DSP, or sound parity. Serial wet-only operation may be silent between repeats or at Mix 0.",
+    "implementation_commit": "54912c7c9d4fcd9d9533bbd5ec359ef1f8360036",
+    "status": "Implementation/docs commit 54912c7c9d4fcd9d9533bbd5ec359ef1f8360036 is published and verified on origin/main. Native, offline CLI, browser/WASM, Windows host, and MinGW checks pass; quiet-host timing and physical/manual checks remain."
   },
   "continuation_cursor": {
     "task": "Flagship effects implementation and capability audit",
@@ -9912,21 +9917,116 @@
         "https://kb.line6.com/helix-stadium-1-4-release-notes"
       ],
       "qualification": "This is a project-authored Windows host command and phase-only processor behavior. It does not establish Line 6's per-model TAP coverage, reset phase, settings, DSP use, or sound parity. The conversion path remains one endpoint decode to float32 before the chain and one final encode after it."
+    },
+    {
+      "name": "Fractal FM9-family Multi-Delay Kill Dry — project-authored direct-path control",
+      "date": "2026-12-16",
+      "device": "Fractal FM9 family; exact FM9 Mark II Turbo applicability and installed firmware remain unknown.",
+      "feature": "Project-authored Kill Dry direct-path control on existing Multi-Delay processor, Delay picker ID 72; no new processor or active-model entry.",
+      "category": "Delay",
+      "picker_index": 72,
+      "display_number": 73,
+      "documented_controls": "The November 2026 Fractal Audio Blocks Guide common Mix/Level page (PDF p. 5 / printed p. 4) defines Kill Dry as suppressing direct signal for parallel wet/dry routing. The Multi-Delay Mix page (PDF p. 69 / printed p. 68) lists Kill Dry On/Off but does not give its default or transition law. The FM9 Downloads page does not separately establish Mark II Turbo compatibility; installed firmware is unknown.",
+      "project_controls": "The project adds a default-Off direct-path gain control with a project-authored 256-frame transition from unity to zero. Wet mix and delay history remain unchanged. It adds 24 B of state, no delay storage, fixed latency, callback allocation, picker row, or active-model member. In a serial chain, wet-only output can be silent between repeats or at Mix 0. This is not a Fractal default, control law, or sound/DSP parity claim.",
+      "verification": {
+        "native": "make -s test-multi-delay-kill-dry passes default-Off, dry suppression, wet-path preservation, transition, bounds, and allocation checks.",
+        "offline_cli": "make -s test-multi-delay-cli-kill-dry passes the one-stage offline signal-path assertions.",
+        "browser_wasm": "make -s web-test-multi-delay-kill-dry passes HeadlessChrome 151 Play/capture on local prerecorded 48 kHz stereo Guitar-TECHS DI across all six Multi-Delay topologies. Off dry pre-echo RMS is 0.0275908, On is 0, and wet RMS is 0.0285182.",
+        "windows": "make -s test-windows-multi-delay-kill-dry and make -s test-windows-host pass the focused route and all 9 host checks; physical endpoint playback remains untested.",
+        "mingw": "make -s windows-cross-build passes with no work pending.",
+        "performance": "Preliminary 48 kHz stereo/128-frame Ryzen 9 5950X Release profile, 3,000 warm-up plus 20,000 measured callbacks per case: Off/On p50 0.1474/0.1481%, p95 0.1751/0.1774%, p99 0.3146/0.3083%, p99.9 0.5051/0.5423%, max 3.8806/3.8393% of the 2.6667 ms deadline. Paired p50/p95/p99 deltas are 0.0007/0.0023/0.1399 percentage points; 0/20,000 misses and zero allocations per profile. Total state is 1,553,256 B (+24 B). Host-load metadata was not captured, so repeat during a quiet controlled window.",
+        "audio_boundary": "WASAPI decodes endpoint PCM once to the capture float ring, keeps the effect chain float32, and encodes once after the final effect. Browser AudioWorklet remains Float32. There is no per-effect ADC/DAC or PCM conversion.",
+        "documentation": "brand/FRACTAL.md, FLAGSHIP_EFFECT_COMPARISON.md, EFFECTS_MATRIX.md, LATENCY_AND_QUALITY.md, PROJECT_REQUIREMENTS.md, and IMPLEMENTATION_CHECKLIST.md document the exact scope and limits. make -s test-docs, make -s research-verify, JSON parsing, and git diff --check passed before implementation publication."
+      },
+      "remaining": [
+        "Repeat callback timing during a controlled quiet host window.",
+        "Manual listening and physical Windows endpoint playback.",
+        "Exact FM9 Mark II Turbo applicability and installed firmware remain unknown.",
+        "Full preset and scene switching remain incomplete; no claim of whole-preset gapless switching.",
+        "Android/Linux live audio adapters and sustained target-device timing remain open."
+      ],
+      "official_sources": [
+        {
+          "title": "Fractal Audio Systems Blocks Guide, common Mix/Level controls",
+          "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=5",
+          "revision": "November 2026 guide; PDF p. 5 / printed p. 4. Defines Kill Dry's direct-signal role for parallel wet/dry routing, without a default or transition law. Checked 2026-12-15."
+        },
+        {
+          "title": "Fractal Audio Systems Blocks Guide, Multi-Delay Mix controls",
+          "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=69",
+          "revision": "November 2026 guide; PDF p. 69 / printed p. 68. Lists Kill Dry On/Off, without documenting a default. Checked 2026-12-15."
+        },
+        {
+          "title": "Fractal Audio FM9 downloads and firmware",
+          "url": "https://www.fractalaudio.com/fm9-downloads/",
+          "revision": "Checked 2026-12-15. Current page does not establish exact FM9 Mark II Turbo applicability or installed firmware."
+        }
+      ],
+      "source_urls": [
+        "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=5",
+        "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=69",
+        "https://www.fractalaudio.com/fm9-downloads/"
+      ],
+      "qualification": "Kill Dry is a project-authored direct-path control on existing Multi-Delay ID 72. It adds no new model, and does not claim Fractal default, transition behavior, firmware applicability, DSP, or sound parity. Serial wet-only operation may be silent between repeats or at Mix 0.",
+      "implementation_commit": "54912c7c9d4fcd9d9533bbd5ec359ef1f8360036",
+      "status": "Implementation/docs commit 54912c7c9d4fcd9d9533bbd5ec359ef1f8360036 is published and verified on origin/main. Native, offline CLI, browser/WASM, Windows host, and MinGW checks pass; quiet-host timing and physical/manual checks remain."
     }
   ],
   "previous_checkpoint": {
-    "name": "Fractal FM9-family Chorus Right Delay Width — project-authored right-channel base-delay scaling",
-    "date": "2026-12-15",
-    "category": "Modulation",
-    "picker_index": 16,
-    "display_number": 17,
-    "status": "Implementation/docs commit ba0721229d831e2573485d4fee4b4e4a826578f1 is verified on origin/main. Native, browser/WASM local-guitar Play, WASAPI tests, MinGW compilation, and docs/research checks pass. User-facing preset integration and hardware/listening checks remain open."
-  },
-  "current_checkpoint": {
     "name": "Line 6 Stadium global LFO phase reset — Windows WASAPI route coverage",
     "date": "2026-12-15",
+    "device": "Line 6 Helix Stadium XL common TAP/LFO behavior; live Effects selector reads v1.4 Rev D / v1.3 Rev B / v1.2. Installed device firmware is unknown.",
+    "feature": "Extend the existing Windows WASAPI M-key phase-reset command to supported project LFO effect routes; no picker or inventory change.",
     "category": "Windows live-host control",
-    "status": "Implementation/docs commit 2ee3c83164e8b353fc49c05d37f81df700b49794 is verified on upstream main. The focused reset test, WASAPI host group, switch-continuity checks, MinGW cross-build, and documentation/research checks pass. Physical Windows playback and Stadium hardware response remain manual."
+    "documented_controls": "The Stadium Effects manual's common Speed/Rate text says one TAP press resets modulation in LFO-based effects and gives tremolos and rotary speakers as examples. It does not name these project routes as Stadium TAP targets or specify a reset angle, numeric setting, per-model behavior, or timing. The live page cover says Firmware 1.4 and its footer says Rev E / Firmware v1.4.1, while the Effects selector reads v1.4 Rev D / v1.3 Rev B / v1.2. Hardware v1.4.2 notes are dated 2026-10-27; installed firmware remains unknown.",
+    "project_controls": "The Windows single-effect host maps M to phase-only reset for Chorus, Flanger, Manual Through-Zero Flanger, Step Tremolo, Stereo Harmonic Tremolo, Tone Master Tube Bias Tremolo, Barber Pole Phaser, and XR1 Wow Flutter. Supported routes perform one lock-free atomic request load per callback and exchange the flag only when a request is pending; unsupported routes skip the flag. The request reuses the prior Chorus atomic field. No effect state, audio buffer, allocation, or per-sample work is added. Flanger delay history is retained. Step Tremolo keeps its gain and uses its existing ramp if the reset selects a different step. M is separate from T tap-tempo. Rotary is a manual example but is not a supported WASAPI route.",
+    "implementation_commit": "2ee3c83164e8b353fc49c05d37f81df700b49794",
+    "status": "Implementation/docs commit 2ee3c83164e8b353fc49c05d37f81df700b49794 is verified on upstream main. The focused reset test, WASAPI host group, switch-continuity checks, MinGW cross-build, and documentation/research checks pass. Physical Windows playback and Stadium hardware response remain manual.",
+    "verification": {
+      "focused": "make -s test-windows-stadium-tap-modulation-reset passes the portable WASAPI regression for all eight supported routes, unsupported/pre-runtime rejection, callback consumption, finite/non-silent output, Flanger tail retention, Step Tremolo smoothing, and zero callback allocations.",
+      "continuity": "make -s test-windows-switch-continuity, make -s web-test-effect-switch-continuity-cached, and make -s test-realtime-graph-switcher verify the existing effect-toggle and prepared-graph handoffs. Browser coverage uses the existing local prerecorded Guitar-TECHS DI and HeadlessChrome.",
+      "host_and_windows": "The WASAPI host test group passes and make -s windows-cross-build compiles the M-key route for Windows. This is portable processor/cross-compile coverage, not physical Windows endpoint playback.",
+      "audio_io_boundary": "WASAPI decodes endpoint PCM once into the capture float ring; the serial Effect::process(float span) chain stays float32; render encodes once after the final stage. Channel-layout mapping is only at chain entry/exit and is not ADC/DAC or sample-format conversion. Browser AudioWorklet uses Float32. Android/Linux live adapters remain unimplemented and must follow the same single-boundary conversion rule.",
+      "resources": "The phase reset adds no DSP stage, audio storage, processor field, fixed latency, or per-sample work. Supported WASAPI routes perform one lock-free request load per callback and exchange only for a pending event. Incremental callback-budget percentage for this host-side atomic check was not separately benchmarked; no new effect DSP percentage applies.",
+      "documentation": "brand/LINE6.md, FLAGSHIP_EFFECT_COMPARISON.md, LATENCY_AND_QUALITY.md, IMPLEMENTATION_CHECKLIST.md, and research-state.json record the source limits, route scope, single-float-stream boundary, tests, and manual checks."
+    },
+    "remaining": [
+      "Human listening and comparison against Stadium hardware/current installed firmware.",
+      "Physical Windows WASAPI endpoint playback and sustained Android/Linux/Windows target-device timing.",
+      "The manual does not specify reset angle or per-model applicability; Rotary has no project WASAPI route.",
+      "Incremental callback-budget percentage for the atomic flag check is not separately measured."
+    ],
+    "official_sources": [
+      {
+        "title": "Helix Stadium Effects manual, Common Effect Parameters",
+        "url": "https://manuals.line6.com/en/helix-stadium/live/effect-blocks",
+        "revision": "Checked 2026-12-15. Live Effects selector reads v1.4 Rev D / v1.3 Rev B / v1.2; cover/footer show different revision labels. Common Speed/Rate text documents generic LFO-based TAP reset with tremolos and rotary speakers as examples, without a reset angle or project-route-specific behavior."
+      },
+      {
+        "title": "Helix Stadium 1.4 release notes",
+        "url": "https://kb.line6.com/helix-stadium-1-4-release-notes",
+        "revision": "Hardware v1.4.2 notes dated 2026-10-27; they do not identify firmware installed on a device."
+      }
+    ],
+    "official_source": {
+      "urls": [
+        "https://manuals.line6.com/en/helix-stadium/live/effect-blocks",
+        "https://kb.line6.com/helix-stadium-1-4-release-notes"
+      ]
+    },
+    "source_urls": [
+      "https://manuals.line6.com/en/helix-stadium/live/effect-blocks",
+      "https://kb.line6.com/helix-stadium-1-4-release-notes"
+    ],
+    "qualification": "This is a project-authored Windows host command and phase-only processor behavior. It does not establish Line 6's per-model TAP coverage, reset phase, settings, DSP use, or sound parity. The conversion path remains one endpoint decode to float32 before the chain and one final encode after it."
+  },
+  "current_checkpoint": {
+    "name": "Fractal FM9-family Multi-Delay Kill Dry — project-authored direct-path control",
+    "date": "2026-12-16",
+    "category": "Delay",
+    "picker_index": 72,
+    "display_number": 73,
+    "status": "Implementation/docs commit 54912c7c9d4fcd9d9533bbd5ec359ef1f8360036 is published and verified on origin/main. Native, offline CLI, browser/WASM, Windows host, and MinGW checks pass; quiet-host timing and physical/manual checks remain."
   },
   "next_research": [
     {
@@ -15976,6 +16076,59 @@
         "https://kb.line6.com/helix-stadium-1-4-release-notes"
       ],
       "qualification": "This is a project-authored Windows host command and phase-only processor behavior. It does not establish Line 6's per-model TAP coverage, reset phase, settings, DSP use, or sound parity. The conversion path remains one endpoint decode to float32 before the chain and one final encode after it."
+    },
+    {
+      "name": "Fractal FM9-family Multi-Delay Kill Dry — project-authored direct-path control",
+      "date": "2026-12-16",
+      "device": "Fractal FM9 family; exact FM9 Mark II Turbo applicability and installed firmware remain unknown.",
+      "feature": "Project-authored Kill Dry direct-path control on existing Multi-Delay processor, Delay picker ID 72; no new processor or active-model entry.",
+      "category": "Delay",
+      "picker_index": 72,
+      "display_number": 73,
+      "documented_controls": "The November 2026 Fractal Audio Blocks Guide common Mix/Level page (PDF p. 5 / printed p. 4) defines Kill Dry as suppressing direct signal for parallel wet/dry routing. The Multi-Delay Mix page (PDF p. 69 / printed p. 68) lists Kill Dry On/Off but does not give its default or transition law. The FM9 Downloads page does not separately establish Mark II Turbo compatibility; installed firmware is unknown.",
+      "project_controls": "The project adds a default-Off direct-path gain control with a project-authored 256-frame transition from unity to zero. Wet mix and delay history remain unchanged. It adds 24 B of state, no delay storage, fixed latency, callback allocation, picker row, or active-model member. In a serial chain, wet-only output can be silent between repeats or at Mix 0. This is not a Fractal default, control law, or sound/DSP parity claim.",
+      "verification": {
+        "native": "make -s test-multi-delay-kill-dry passes default-Off, dry suppression, wet-path preservation, transition, bounds, and allocation checks.",
+        "offline_cli": "make -s test-multi-delay-cli-kill-dry passes the one-stage offline signal-path assertions.",
+        "browser_wasm": "make -s web-test-multi-delay-kill-dry passes HeadlessChrome 151 Play/capture on local prerecorded 48 kHz stereo Guitar-TECHS DI across all six Multi-Delay topologies. Off dry pre-echo RMS is 0.0275908, On is 0, and wet RMS is 0.0285182.",
+        "windows": "make -s test-windows-multi-delay-kill-dry and make -s test-windows-host pass the focused route and all 9 host checks; physical endpoint playback remains untested.",
+        "mingw": "make -s windows-cross-build passes with no work pending.",
+        "performance": "Preliminary 48 kHz stereo/128-frame Ryzen 9 5950X Release profile, 3,000 warm-up plus 20,000 measured callbacks per case: Off/On p50 0.1474/0.1481%, p95 0.1751/0.1774%, p99 0.3146/0.3083%, p99.9 0.5051/0.5423%, max 3.8806/3.8393% of the 2.6667 ms deadline. Paired p50/p95/p99 deltas are 0.0007/0.0023/0.1399 percentage points; 0/20,000 misses and zero allocations per profile. Total state is 1,553,256 B (+24 B). Host-load metadata was not captured, so repeat during a quiet controlled window.",
+        "audio_boundary": "WASAPI decodes endpoint PCM once to the capture float ring, keeps the effect chain float32, and encodes once after the final effect. Browser AudioWorklet remains Float32. There is no per-effect ADC/DAC or PCM conversion.",
+        "documentation": "brand/FRACTAL.md, FLAGSHIP_EFFECT_COMPARISON.md, EFFECTS_MATRIX.md, LATENCY_AND_QUALITY.md, PROJECT_REQUIREMENTS.md, and IMPLEMENTATION_CHECKLIST.md document the exact scope and limits. make -s test-docs, make -s research-verify, JSON parsing, and git diff --check passed before implementation publication."
+      },
+      "remaining": [
+        "Repeat callback timing during a controlled quiet host window.",
+        "Manual listening and physical Windows endpoint playback.",
+        "Exact FM9 Mark II Turbo applicability and installed firmware remain unknown.",
+        "Full preset and scene switching remain incomplete; no claim of whole-preset gapless switching.",
+        "Android/Linux live audio adapters and sustained target-device timing remain open."
+      ],
+      "official_sources": [
+        {
+          "title": "Fractal Audio Systems Blocks Guide, common Mix/Level controls",
+          "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=5",
+          "revision": "November 2026 guide; PDF p. 5 / printed p. 4. Defines Kill Dry's direct-signal role for parallel wet/dry routing, without a default or transition law. Checked 2026-12-15."
+        },
+        {
+          "title": "Fractal Audio Systems Blocks Guide, Multi-Delay Mix controls",
+          "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=69",
+          "revision": "November 2026 guide; PDF p. 69 / printed p. 68. Lists Kill Dry On/Off, without documenting a default. Checked 2026-12-15."
+        },
+        {
+          "title": "Fractal Audio FM9 downloads and firmware",
+          "url": "https://www.fractalaudio.com/fm9-downloads/",
+          "revision": "Checked 2026-12-15. Current page does not establish exact FM9 Mark II Turbo applicability or installed firmware."
+        }
+      ],
+      "source_urls": [
+        "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=5",
+        "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=69",
+        "https://www.fractalaudio.com/fm9-downloads/"
+      ],
+      "qualification": "Kill Dry is a project-authored direct-path control on existing Multi-Delay ID 72. It adds no new model, and does not claim Fractal default, transition behavior, firmware applicability, DSP, or sound parity. Serial wet-only operation may be silent between repeats or at Mix 0.",
+      "implementation_commit": "54912c7c9d4fcd9d9533bbd5ec359ef1f8360036",
+      "status": "Implementation/docs commit 54912c7c9d4fcd9d9533bbd5ec359ef1f8360036 is published and verified on origin/main. Native, offline CLI, browser/WASM, Windows host, and MinGW checks pass; quiet-host timing and physical/manual checks remain."
     }
   ],
   "constraints": [

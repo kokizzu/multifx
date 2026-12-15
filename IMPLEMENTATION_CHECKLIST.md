@@ -2657,7 +2657,9 @@ The handoff-named `make comparison-plan` and `make comparison-verify` targets ar
 - [x] 2026-12-15 23:57 (0:04) Verify the single host-boundary decode to float32 and final output encode path. WASAPI decodes each endpoint sample once into the capture float ring, passes the shared float span through effects, maps channel layouts float-to-float only at processor boundaries, and encodes once at final render. Browser audio is Float32. No per-effect PCM conversion, ADC, or DAC exists.
 - [x] 2026-12-15 23:57 (0:01) Synchronize `brand/FRACTAL.md`, `FLAGSHIP_EFFECT_COMPARISON.md`, `EFFECTS_MATRIX.md`, this checklist, and `LATENCY_AND_QUALITY.md`; `make -s test-docs` (326 requirements / 354 tracked rows), `make -s research-verify` (268 complete / 19 queued), `jq empty research-state.json`, and `git diff --check` pass. Unrelated edits remain unstaged.
 - [ ] Repeat the callback benchmark during a controlled quiet host window; the recorded run is preliminary and host-load metadata was not captured.
-- [ ] Commit and push the validated implementation/docs on verified `main`; then record the published commit in `research-state.json` without changing the independent cursors or research queues.
+- [x] 2026-12-16 00:09 (0:02) Commit and push the validated implementation/docs on verified `main` as `54912c7c9d4fcd9d9533bbd5ec359ef1f8360036`; a fresh fetch confirms zero ahead/behind.
+- [x] 2026-12-16 00:29 (0:04) Applied the source-qualified Kill Dry record to `research-state.json`, preserving both independent cursors and all 19 general research queue items.
+- [ ] Commit/push the ledger update to verified `main` and confirm zero ahead/behind.
 - [ ] Manual listening, physical Windows playback, exact guide/firmware applicability, and sustained target-device timing remain open.
 
 ## Fender Tone Master Pro Diatonic Harmonizer range extension (2026-12-15)
