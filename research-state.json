@@ -10099,7 +10099,7 @@
         {
           "title": "ToneGrid licensing scope and content terms",
           "url": "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/LICENSING.md",
-          "revision": "Pinned source license notices; application code and capture/content assets have separate terms."
+          "revision": "Pinned README and license notices: original application code, confirmed original illustrations, and specifically permitted partner presets have AGPL-3.0-only scope; NAM captures, IRs, lesson media, partner logos, and other third-party content retain separate terms."
         }
       ],
       "source_urls": [
@@ -10109,7 +10109,7 @@
         "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/LICENSING.md",
         "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/CONTENT.md"
       ],
-      "qualification": "This is an adoption roadmap, not a claim of source or application parity. ToneGrid's application is AGPL-3.0-only; its NAM captures, IRs, presets, graphics, logos, and lesson content have separate terms. Multifx does not copy source or bundle those assets. VST3 and TONE3000 are separate optional integrations, not pedal DSP effects.",
+      "qualification": "This is an adoption roadmap, not a claim of source or application parity. ToneGrid's original application code is AGPL-3.0-only; confirmed original illustrations and specific partner-contributed presets also fall under that grant to the extent applicable rights are held. NAM captures, IRs, lesson media, partner logos, and other third-party content keep separate terms. Multifx does not copy source or bundle those assets. VST3 and TONE3000 are separate optional integrations, not pedal DSP effects.",
       "status": "The pre-pedal PitchEngine is implemented and published in 0f0e06800b04057c20490fb593be50027411c5cf; its tests and desktop resource measurements are recorded in the completed checkpoint. The wider ToneGrid adoption roadmap remains in progress; see remaining for preset graphs, rate adaptation, NAM, calibration, output processing, recording, optional integrations, and app workflows."
     }
   ],
