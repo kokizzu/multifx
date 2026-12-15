@@ -254,6 +254,7 @@ diff-check:
 
 include make/effects.mk
 include make/research.mk
+include make/nam.mk
 include make/publish.mk
 
 include make/performance.mk

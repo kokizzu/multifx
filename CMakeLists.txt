@@ -716,9 +716,19 @@ target_link_libraries(tabletfx_phrase_looper_bench PRIVATE tabletfx_core)
 add_executable(tabletfx_porta_preamp_bench apps/porta_preamp_bench.cpp)
 target_link_libraries(tabletfx_porta_preamp_bench PRIVATE tabletfx_core)
 
+add_library(tabletfx_nam_inspector STATIC src/nam/model_inspector.cpp)
+target_include_directories(tabletfx_nam_inspector PUBLIC include)
+
 
 include(CTest)
 if(BUILD_TESTING)
+    add_executable(tabletfx_nam_model_inspector_tests
+        tests/test_nam_model_inspector.cpp)
+    target_link_libraries(tabletfx_nam_model_inspector_tests
+        PRIVATE tabletfx_nam_inspector)
+    add_test(NAME tabletfx_nam_model_inspector_tests
+        COMMAND tabletfx_nam_model_inspector_tests)
+
     add_executable(tabletfx_essex_vibe_tests tests/test_essex_vibe.cpp)
     target_link_libraries(tabletfx_essex_vibe_tests PRIVATE tabletfx_core)
     add_test(NAME tabletfx_essex_vibe_tests COMMAND tabletfx_essex_vibe_tests)
