@@ -42,6 +42,31 @@ latency, and memory reporting aligned across the interface and DSP.
 - Prefer existing local audio fixtures. Keep large reusable fixtures in their
   established shared location and link them into the test tree where appropriate.
 
+## Audio I/O conversion boundaries
+
+- Keep one canonical floating-point sample stream through the effect chain.
+  Each effect reads and writes the in-memory samples; it must not emulate an
+  ADC or DAC or repeatedly convert the stream to a device format.
+- The audio interface performs analog-to-digital conversion once at capture and
+  digital-to-analog conversion once at render. In software, convert a device's
+  supported PCM samples to the chain's float format once at input, then convert
+  the final float output to the render endpoint format once immediately before
+  output. Resampling, when required, belongs at a host boundary and happens
+  once per direction.
+- Do channel-layout conversion at most once when entering and once when leaving
+  the chain if endpoint layouts differ. This is a software channel mapping, not
+  another ADC/DAC conversion. Do not insert such conversions between effects.
+- Preallocated float-buffer copies at a host boundary or for an explicitly
+  requested wet/dry mix are memory movement, not sample-format conversion. Keep
+  the 100% wet path in place and avoid per-stage dry snapshots unless the mix
+  needs them.
+- The current Windows path decodes capture PCM into the float ring, passes float
+  blocks through the shared chain, converts the processor's channel layout at
+  its input/output boundaries when needed, then encodes the final float block
+  for the render endpoint. The browser test path already uses floating-point
+  samples. Android and Linux live host adapters are not present yet; verify
+  these same boundaries when they are implemented.
+
 ## Real-time DSP and resource use
 
 - Choose safe, musically useful defaults. Effects are disabled by default unless
@@ -59,10 +84,43 @@ latency, and memory reporting aligned across the interface and DSP.
 - Test allocation-free processing, parameter bounds, reset and bypass behavior,
   finite output, channel handling, callback partitioning, and dry-path latency
   where applicable.
+- Keep playback continuous while effects are switched on/off or a preset/scene is
+  changed. Effect toggles must use a short, sample-counted transition that avoids
+  an abrupt click and never inserts a silent buffer, stops/recreates the audio
+  callback, or allocates, locks, logs, constructs, or destroys DSP state in the
+  callback. Provide any transition scratch before playback begins. Preserve
+  each effect's documented tail/spillover behavior across bypass. Preset/scene
+  changes must prepare the replacement graph off the callback path, hand it off
+  at a block boundary, and crossfade old/new outputs with preallocated buffers;
+  retain the old graph until the callback has finished using it. Measure the
+  temporary CPU and memory overlap. A preset transition remains an open
+  requirement while the application has no complete preset load/switch path.
 - Compare C++ and Goose on matched representative workloads before choosing a
   language for a production kernel. Keep C++ for host and platform audio work
   where it remains the best fit; do not rewrite effects wholesale based on a
   microbenchmark.
+
+The shared native `RealtimeEffectChain` and browser/WASM chain smooth effect
+and output-stage toggles over 256 audio frames by correcting the wet/output
+difference; dry input remains immediate, bypass dispatch keeps effect-specific
+tail behavior, and no delay or fixed latency is added. The browser keeps a
+stereo processor for mono input so toggling the mono Enhancer does not rebuild
+the AudioWorklet. Automated local-guitar playback checks cover timed High-pass
+switching, a live Enhancer toggle, the first prepared Spectral Reverb
+activation, and the existing Stereo Tape Echo/C-Verb paths. The worklet
+prepares the 31 currently identified optional effect states that allocate on
+first activation before it reports ready. In HeadlessChrome 151 this retains
+12,974,696 B of class-reported lazy effect state; total reported chain state is
+102,692,472 B, and WASM linear memory is 120,848,384 B of a 134,217,728 B
+maximum (20,185,088 B growth, with 13,369,344 B remaining). Preparation takes
+8 ms using the worklet's millisecond-resolution timer fallback, so that
+duration is coarse and is not a DSP callback-cost measurement. The browser
+regression verifies all known lazy states exist before playback, and the first
+Spectral Reverb toggle does not grow memory or restart the worklet. Add every
+future lazy effect to the preparation list and memory-cap test. This work does
+not cover A/B route crossfades or preset/scene switching. Keep preset switching
+open until the application has a graph-load path and automated coverage proves
+a prepared old/new graph handoff without a callback restart.
 
 ## Verification and publication
 
@@ -85,3 +143,9 @@ Physical listening, firmware confirmation, comparison against owned hardware,
 and sustained timing on real Android/Linux/Windows devices remain manual checks.
 The goal is complete when all in-scope automated and source-evidence work is
 done and only those manual checks remain.
+
+Switching regressions must schedule toggles at known sample/block positions and
+assert continuous non-silent output, bounded adjacent-sample changes, transition
+endpoints, tail behavior, and zero callback allocations across multiple block
+sizes. Preset/scene switching tests must also prove the audio callback continues
+without a stop/restart and that the old graph remains valid through the fade.

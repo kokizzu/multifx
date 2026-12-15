@@ -24,9 +24,20 @@ Prepare the WASM module, effect state, and bounded buffers before playback. The 
 
 The browser/WASM test page uses the same C++ DSP chain in an AudioWorklet; its build, headless audio comparison, memory figures, and timer-resolution limitation are recorded in `AUDIO_COMPATIBILITY.md` and `IMPLEMENTATION_CHECKLIST.md`. The implementation is an audition/test page, not a full graph editor. Manual audible-output verification remains open.
 
+Before the worklet reports ready, it prepares the 31 currently identified
+optional effects that otherwise allocate on first activation. The current
+HeadlessChrome 151 result uses 12,974,696 B of class-reported lazy effect state
+and 120,848,384 B of 134,217,728 B WASM linear memory. This is a deliberate
+startup memory cost to keep later effect enables from allocating in the
+rendering path. The browser continuity test checks the first prepared
+Spectral Reverb switch for stable memory and no worklet restart; add any future
+lazy effect to the measured preparation set and regression.
+
 ## Windows WASAPI backend status
 
 An initial event-driven shared-mode WASAPI backend now lives in `include/tabletfx/audio/wasapi_backend.hpp` and `src/audio/wasapi_backend.cpp`. It opens the default capture/render endpoints, accepts supported PCM 8/16/24/32-bit or float32 mix formats, converts into bounded float32 scratch buffers, splits endpoint events into prepared blocks, and exposes startup errors and capture underrun/overrun counters. The processing callback performs no repository-owned allocation or lock operations.
+
+Format conversion occurs at the host edges: captured PCM is decoded to float32 once into the input ring; the live processor passes float32 through the shared effect chain; its channel mapper runs only at chain entry/exit if the endpoint layouts differ; and the final float32 samples are encoded for the render endpoint once. The Windows adapter currently copies samples through preallocated float buffers even when channel layouts match; these are block-buffer copies, not PCM/float conversions. Effects receive the shared float sample span, and only an explicitly reduced wet/dry mix takes a per-stage dry snapshot. Effects do not perform ADC/DAC or device-format conversion. The ADC and DAC themselves are in the audio interface. Browser audio already supplies float samples. Android/Linux live adapters are still future work and must follow this same single-boundary-conversion design.
 
 `make windows-cross-build` cross-compiles the shared DSP/offline CLI and a WASAPI object-lifecycle smoke executable with MinGW-w64. This does not run the executable or establish Windows runtime support. The initial backend requires equal capture/render sample rates and currently has no device selection, resampling, exclusive mode, GUI integration, or hardware latency measurement; keep those checks open in `AUDIO_COMPATIBILITY.md`.
 
