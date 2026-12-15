@@ -48,11 +48,15 @@ struct ChorusParameters {
     // [0, 1]. The offset is bounded to [-0.5, +0.5] and disabled by default.
     bool global_mix_enabled = false;
     float global_mix_offset = 0.0F;
+    // Project-authored stereo LFO phase difference; 180 degrees preserves the
+    // legacy opposite-phase stereo motion.
+    float lfo_phase_degrees = 180.0F;
 };
 
 // Low-cost sine-LFO modulated delay chorus. The wet path is interpolated
-// between adjacent samples; stereo uses opposite LFO phase for width. Delay
-// storage is allocated at construction, while process() is allocation-free.
+// between adjacent samples; stereo LFO phase separation defaults to 180
+// degrees. Delay storage is allocated at construction, while process() is
+// allocation-free.
 class Chorus final : public Effect {
 public:
     explicit Chorus(float sample_rate = 48000.0F, std::uint16_t channels = 2,
@@ -148,6 +152,14 @@ private:
     float lfo1_cosine_increment_cache_ = 1.0F;
     float voice_step_sine_ = 0.0F;
     float voice_step_cosine_ = 1.0F;
+    float current_lfo_phase_radians_ = kPi;
+    float current_lfo_phase_sine_ = 0.0F;
+    float current_lfo_phase_cosine_ = -1.0F;
+    float target_lfo_phase_sine_ = 0.0F;
+    float target_lfo_phase_cosine_ = -1.0F;
+    float lfo_phase_step_radians_ = 0.0F;
+    float lfo_phase_step_sine_ = 0.0F;
+    float lfo_phase_step_cosine_ = 1.0F;
     float sine_phase_ = 0.0F;
     float cosine_phase_ = 1.0F;
     std::uint32_t normalization_counter_ = 0;

@@ -3369,6 +3369,14 @@ Options parse_options(int argc, char** argv, int first) {
             options.chorus.rate_hz = value;
             options.chorus_enabled = true;
         }
+        else if (key == "--chorus-lfo-phase-degrees") {
+            if (value < 0.0F || value > 180.0F) {
+                throw std::invalid_argument(
+                    "Chorus LFO phase must be between 0 and 180 degrees");
+            }
+            options.chorus.lfo_phase_degrees = value;
+            options.chorus_enabled = true;
+        }
         else if (key == "--chorus-voices") {
             const float requested = value;
             const float rounded = std::round(requested);
@@ -6947,6 +6955,7 @@ void print_usage() {
                    " [--auto-swell-delay-sense-db -72..0] [--auto-swell-delay-taper slow|normal|fast]"
                    " [--auto-swell-delay-dry on|off] [--auto-swell-delay-spillover on|off]"
                    " [--chorus-rate-hz 0.05..8] [--chorus-tempo-sync on|off]"
+                   " [--chorus-lfo-phase-degrees 0..180]"
                    " [--chorus-tempo-bpm 20..300 quarter-note] [--chorus-delay-ms ms]"
                    " [--chorus-depth-ms ms] [--chorus-mix 0..1] [--chorus-voices 1..8]"
                   " [--dimension-chorus] [--dimension-chorus-version C|D]"

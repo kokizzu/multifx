@@ -4370,6 +4370,13 @@ public:
         chorus->set_parameters(parameters);
     }
 
+    void configure_chorus_lfo_phase(float phase_degrees) noexcept {
+        auto* chorus = static_cast<tabletfx::Chorus*>(effects_[16].effect.get());
+        tabletfx::ChorusParameters parameters = chorus->parameters();
+        parameters.lfo_phase_degrees = phase_degrees;
+        chorus->set_parameters(parameters);
+    }
+
     void configure_dimension_chorus(std::uint32_t version, std::uint32_t mode,
                                     float mix, float level_db) noexcept {
         tabletfx::DimensionChorusParameters parameters;
@@ -9402,6 +9409,13 @@ TABLETFX_WASM_EXPORT void tf_chain_set_chorus_lfo1_sync(
     void* opaque, std::uint32_t enabled) noexcept {
     if (opaque != nullptr) {
         as_chain(opaque)->configure_chorus_lfo1_sync(enabled);
+    }
+}
+
+TABLETFX_WASM_EXPORT void tf_chain_set_chorus_lfo_phase(
+    void* opaque, float phase_degrees) noexcept {
+    if (opaque != nullptr) {
+        as_chain(opaque)->configure_chorus_lfo_phase(phase_degrees);
     }
 }
 

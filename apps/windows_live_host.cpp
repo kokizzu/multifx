@@ -218,6 +218,7 @@ void print_usage(const char* executable) {
                  " [--delay-low-cut-hz 20..1000] [--delay-high-cut-hz 2000..20000]"
                  " [--chorus-phase-reverse none|left|right|both]"
                  " [--chorus-lfo1-sync on|off]"
+                 " [--chorus-lfo-phase-degrees 0..180]"
                  " [--step-tremolo-rate-hz 0.05..20]"
                  " [--step-tremolo-depth 0..1] [--step-tremolo-count 1..16]"
                  " [--step-tremolo-level 1..16 0..1]..."
@@ -1022,7 +1023,9 @@ int main(int argc, char** argv) {
         tabletfx::audio::WasapiLiveEffectId::chorus) {
         std::cout << ", lfo1_rate_hz=" << options.lfo1_rate_hz
                   << ", lfo1_sync="
-                  << (options.chorus.lfo1_sync ? "on" : "off");
+                  << (options.chorus.lfo1_sync ? "on" : "off")
+                  << ", lfo_phase_degrees="
+                  << options.chorus.lfo_phase_degrees;
     }
     if (options.selected_effect ==
         tabletfx::audio::WasapiLiveEffectId::plex_delay) {

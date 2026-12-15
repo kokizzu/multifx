@@ -1403,6 +1403,65 @@ def check_chorus_voice_count(executable: Path) -> None:
             raise AssertionError("Chorus CLI accepted a missing voice count")
 
 
+def check_chorus_lfo_phase(executable: Path) -> None:
+    sample_rate = 8000
+    frame_count = 8000
+    source_samples = []
+    for frame in range(frame_count):
+        sample = round(12000 * math.sin(
+            2.0 * math.pi * 220.0 * frame / sample_rate
+        ))
+        source_samples.extend((sample, sample))
+    with tempfile.TemporaryDirectory(
+        prefix="tabletfx-chorus-lfo-phase-cli-test-"
+    ) as directory:
+        root = Path(directory)
+        source = root / "guitar-dry.wav"
+        write_pcm16_channels(source, sample_rate, 2, source_samples)
+
+        def render(name: str, phase_degrees: str) -> tuple[float, ...]:
+            output = root / f"{name}.wav"
+            result = subprocess.run(
+                [str(executable), "render", str(source), str(output),
+                 "--chorus-minimum-delay-ms", "8",
+                 "--chorus-delay-range-ms", "14", "--chorus-mix", "1",
+                 "--chorus-lfo-phase-degrees", phase_degrees],
+                capture_output=True, text=True, check=True,
+            )
+            if "processors=1" not in result.stdout:
+                raise AssertionError("Chorus phase did not instantiate one processor")
+            data = output.read_bytes()
+            sample_count = frame_count * 2
+            return struct.unpack("<" + "f" * sample_count,
+                                 data[44:44 + sample_count * 4])
+
+        default = render("default", "180")
+        aligned = render("aligned", "0")
+        if default == aligned:
+            raise AssertionError("Chorus phase option did not change the rendered audio")
+
+        for value, expected_error in (
+            ("-1", "Chorus LFO phase must be between 0 and 180 degrees"),
+            ("181", "Chorus LFO phase must be between 0 and 180 degrees"),
+            ("nan", "Invalid numeric argument for --chorus-lfo-phase-degrees"),
+        ):
+            invalid = subprocess.run(
+                [str(executable), "render", str(source), str(root / "invalid.wav"),
+                 "--chorus-lfo-phase-degrees", value],
+                capture_output=True, text=True, check=False,
+            )
+            if invalid.returncode == 0 or expected_error not in invalid.stderr:
+                raise AssertionError(f"Chorus CLI accepted invalid LFO phase {value}")
+
+        missing = subprocess.run(
+            [str(executable), "render", str(source), str(root / "missing.wav"),
+             "--chorus-lfo-phase-degrees"],
+            capture_output=True, text=True, check=False,
+        )
+        if missing.returncode == 0 or "Missing value for --chorus-lfo-phase-degrees" not in missing.stderr:
+            raise AssertionError("Chorus CLI accepted a missing LFO phase")
+
+
 def check_chorus_delay_range(executable: Path) -> None:
     sample_rate = 8000
     frame_count = 8000
@@ -4629,6 +4688,7 @@ def main() -> None:
     check_chorus(args.executable.resolve())
     check_chorus_tempo_sync(args.executable.resolve())
     check_chorus_voice_count(args.executable.resolve())
+    check_chorus_lfo_phase(args.executable.resolve())
     check_chorus_delay_range(args.executable.resolve())
     check_dimension_chorus(args.executable.resolve())
     check_triple_double_chorus(args.executable.resolve())

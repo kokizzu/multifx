@@ -99,6 +99,7 @@ bool run_profile(std::string_view name, tabletfx::ChorusParameters parameters) {
               << " low_cut_hz=" << parameters.low_cut_hz
               << " high_cut_hz=" << parameters.high_cut_hz
               << " stereo_width=" << parameters.stereo_width
+              << " lfo_phase_degrees=" << parameters.lfo_phase_degrees
               << " phase_reverse="
               << static_cast<unsigned int>(parameters.phase_reverse)
               << " sample_rate_hz=" << static_cast<int>(kSampleRate)
@@ -174,5 +175,13 @@ int main() {
     tabletfx::ChorusParameters phase_both;
     phase_both.phase_reverse = tabletfx::ChorusPhaseReverse::Both;
     passed = run_profile("chorus_phase_reverse_both", phase_both) && passed;
+    tabletfx::ChorusParameters lfo_phase_opposite;
+    lfo_phase_opposite.lfo_phase_degrees = 180.0F;
+    passed = run_profile("chorus_lfo_phase_180_baseline",
+                         lfo_phase_opposite) && passed;
+    tabletfx::ChorusParameters lfo_phase_quarter;
+    lfo_phase_quarter.lfo_phase_degrees = 90.0F;
+    passed = run_profile("chorus_lfo_phase_90_active",
+                         lfo_phase_quarter) && passed;
     return passed ? 0 : 1;
 }

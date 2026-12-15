@@ -2755,6 +2755,19 @@ Release benchmark: AMD Ryzen 9 5950X, 48 kHz stereo, 128 frames per callback (2.
 
 The maximum remains below 5% of the callback budget in this run; the small high-percentile variation is host timing noise, not a device CPU estimate. At p95, the modes span 0.131–0.136% of budget. Focused native/browser and complete browser/native checks pass. Windows WASAPI host parser/callback tests verify the CLI selector and wet-channel inversion without callback allocations, and the MinGW build includes the live host. This is a project CPU measurement, not Fractal DSP usage or target-device timing; human listening and physical-device checks remain open.
 
+## Fractal FM9-family Chorus LFO Phase project control (2026-12-15)
+
+Project-authored LFO Phase uses the existing stereo Chorus delay ring and changes only the right-channel LFO phase. Parameter updates reuse the existing ramp; setup precomputes sine/cosine values, while the callback applies a complex rotation only for intermediate phase values or an active ramp. Exact endpoints use sign/identity paths. This adds no per-sample trigonometry, audio buffer, delay storage, fixed algorithmic latency, or processing allocation. At 48 kHz stereo the reported Chorus state is 34,904 B native and 34,872 B browser/WASM, each 48 B above the prior published build. The project default is 180°; the source does not publish a default or numeric range. Exact FM9 Mark II Turbo applicability and installed firmware remain unverified.
+
+Release benchmark: AMD Ryzen 9 5950X, 48 kHz stereo, 128 frames per callback (2.6667 ms budget), 3,000 warm-up and 20,000 measured calls per profile. Values are processor-call elapsed time as a percentage of one callback budget:
+
+| LFO phase profile | p50 | p95 | p99 | p99.9 | Max | Native state |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 180° opposite-phase baseline | 0.087% | 0.127% | 0.144% | 0.375% | 0.882% | 34,904 B |
+| 90° intermediate phase | 0.089% | 0.090% | 0.146% | 0.390% | 0.621% | 34,904 B |
+
+The host had elevated background load (about 10.7/10.8/10.5 on 32 CPUs). The 0.04 µs median difference and the reversed p95 ordering do not establish a stable incremental cost; these are preliminary desktop processor-call measurements, not a device or whole-chain estimate. The maximum observed callback remained below the 2.6667 ms budget in both profiles. Automated native tests separately verify zero process allocations. HeadlessChrome 151 local Guitar-TECHS DI Play/capture reports a 0.0427002 RMS difference between 180° and 0°; this confirms the control reaches the output but is not a sample-aligned listening or quality comparison. Human listening and target-device timing remain open.
+
 ## Fractal FM9-family Global Mix — Delay subset (2026-11-27)
 
 The November 2026 Blocks Guide lists Delay for Global Mix up to ±50%, and separately notes that Delay uses a different Mix law (printed pp. 4 and 39). It does not specify the Global Mix equation. TabletFX's local opt-in applies a clamped additive percentage-point offset to the existing Delay Mix and reuses the existing smoothing ramp. Native processor state is 768,832 B; browser/WASM effect state is 768,648 B. No extra buffer, fixed latency, or `process()` allocation is introduced.

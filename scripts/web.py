@@ -357,6 +357,7 @@ def build_web() -> None:
         "_tf_chain_set_chorus",
         "_tf_chain_set_lfo1_rate_hz",
         "_tf_chain_set_chorus_lfo1_sync",
+        "_tf_chain_set_chorus_lfo_phase",
         "_tf_chain_set_chorus_min_range",
         "_tf_chain_set_flanger",
         "_tf_chain_set_phaser",

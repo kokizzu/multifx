@@ -424,6 +424,7 @@ bool test_live_host_option_parser() {
                     options.chorus.phase_reverse ==
                         tabletfx::ChorusPhaseReverse::None &&
                     !options.chorus.lfo1_sync &&
+                    options.chorus.lfo_phase_degrees == 180.0F &&
                     options.four_band_resonator.output_level_db == 0.0F &&
                     options.four_band_resonator.balance_percent == 0.0F &&
                     options.four_band_resonator.bypass_mode ==
@@ -12818,6 +12819,104 @@ int main(int argc, char** argv) {
                         !parse_wasapi_live_host_options(
                             chorus_wrong_effect_args, chorus_options, chorus_error),
                     "parse Windows Chorus Phase Reverse modes and reject invalid use")) return 1;
+    }
+
+    {
+        constexpr std::array<std::string_view, 4U> chorus_phase_zero_args{
+            "--effect", "chorus", "--chorus-lfo-phase-degrees", "0"};
+        constexpr std::array<std::string_view, 4U> chorus_phase_mid_args{
+            "--effect", "chorus", "--chorus-lfo-phase-degrees", "90"};
+        constexpr std::array<std::string_view, 4U> chorus_phase_max_args{
+            "--effect", "chorus", "--chorus-lfo-phase-degrees", "180"};
+        constexpr std::array<std::string_view, 4U> chorus_phase_invalid_args{
+            "--effect", "chorus", "--chorus-lfo-phase-degrees", "181"};
+        constexpr std::array<std::string_view, 4U> chorus_phase_nan_args{
+            "--effect", "chorus", "--chorus-lfo-phase-degrees", "nan"};
+        constexpr std::array<std::string_view, 4U> chorus_phase_wrong_effect_args{
+            "--effect", "peak-limiter", "--chorus-lfo-phase-degrees", "90"};
+        WasapiLiveHostOptions options;
+        std::string error;
+        if (!expect(parse_wasapi_live_host_options(
+                        chorus_phase_zero_args, options, error) &&
+                        options.chorus.lfo_phase_degrees == 0.0F &&
+                        parse_wasapi_live_host_options(
+                            chorus_phase_mid_args, options, error) &&
+                        options.chorus.lfo_phase_degrees == 90.0F &&
+                        parse_wasapi_live_host_options(
+                            chorus_phase_max_args, options, error) &&
+                        options.chorus.lfo_phase_degrees == 180.0F &&
+                        !parse_wasapi_live_host_options(
+                            chorus_phase_invalid_args, options, error) &&
+                        !parse_wasapi_live_host_options(
+                            chorus_phase_nan_args, options, error) &&
+                        !parse_wasapi_live_host_options(
+                            chorus_phase_wrong_effect_args, options, error),
+                    "parse bounded Windows Chorus LFO phase and reject invalid use")) return 1;
+    }
+
+    {
+        WasapiLiveHostOptions opposite_options;
+        WasapiLiveHostOptions aligned_options;
+        std::string error;
+        constexpr std::array<std::string_view, 2U> default_args{
+            "--effect", "chorus"};
+        constexpr std::array<std::string_view, 4U> aligned_args{
+            "--effect", "chorus", "--chorus-lfo-phase-degrees", "0"};
+        if (!expect(parse_wasapi_live_host_options(default_args,
+                                                   opposite_options, error) &&
+                        parse_wasapi_live_host_options(aligned_args,
+                                                       aligned_options, error),
+                    "prepare default and aligned Windows Chorus LFO phases")) return 1;
+        WasapiLiveEffectProcessor opposite_processor(
+            opposite_options.selected_effect,
+            {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, true,
+            {}, opposite_options.chorus);
+        WasapiLiveEffectProcessor aligned_processor(
+            aligned_options.selected_effect,
+            {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, true,
+            {}, aligned_options.chorus);
+        constexpr WasapiRuntimeInfo runtime{48000U, 128U, 2U, 2U};
+        if (!expect(opposite_processor.configure_runtime(runtime) &&
+                        aligned_processor.configure_runtime(runtime),
+                    "prepare Windows Chorus phase processors")) return 1;
+        std::array<float, 256U> input{};
+        std::array<float, 256U> opposite_output{};
+        std::array<float, 256U> aligned_output{};
+        double opposite_side_energy = 0.0;
+        double aligned_side_energy = 0.0;
+        allocation_count.store(0U, std::memory_order_relaxed);
+        for (std::size_t callback = 0U; callback < 24U; ++callback) {
+            for (std::size_t frame = 0U; frame < 128U; ++frame) {
+                const double absolute_frame =
+                    static_cast<double>(callback * 128U + frame);
+                const float sample = static_cast<float>(0.1 * std::sin(
+                    6.28318530717958647692 * 220.0 * absolute_frame / 48000.0));
+                input[frame * 2U] = sample;
+                input[frame * 2U + 1U] = sample;
+            }
+            WasapiLiveEffectProcessor::process_callback(
+                &opposite_processor, input.data(), 2U, opposite_output.data(), 2U,
+                128U);
+            WasapiLiveEffectProcessor::process_callback(
+                &aligned_processor, input.data(), 2U, aligned_output.data(), 2U,
+                128U);
+            for (std::size_t frame = 0U; frame < 128U; ++frame) {
+                const double opposite_side =
+                    static_cast<double>(opposite_output[frame * 2U]) -
+                    opposite_output[frame * 2U + 1U];
+                const double aligned_side =
+                    static_cast<double>(aligned_output[frame * 2U]) -
+                    aligned_output[frame * 2U + 1U];
+                opposite_side_energy += opposite_side * opposite_side;
+                aligned_side_energy += aligned_side * aligned_side;
+            }
+        }
+        if (!expect(opposite_side_energy > 1.0e-8 &&
+                        aligned_side_energy < 1.0e-16 &&
+                        allocation_count.load(std::memory_order_relaxed) == 0U &&
+                        !opposite_processor.callback_failed() &&
+                        !aligned_processor.callback_failed(),
+                    "Windows Chorus LFO phase changes stereo motion without callback allocation")) return 1;
     }
 
     {

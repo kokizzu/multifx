@@ -83,6 +83,8 @@ void Chorus::set_parameters(ChorusParameters parameters) noexcept {
                                      kMaximumHighCutHz);
     parameters.stereo_width = bounded(parameters.stereo_width, 1.0F, 0.0F,
                                       kMaximumStereoWidth);
+    parameters.lfo_phase_degrees = bounded(
+        parameters.lfo_phase_degrees, 180.0F, 0.0F, 180.0F);
     switch (parameters.phase_reverse) {
     case ChorusPhaseReverse::None:
     case ChorusPhaseReverse::Left:
@@ -94,6 +96,18 @@ void Chorus::set_parameters(ChorusParameters parameters) noexcept {
         break;
     }
     parameters_ = parameters;
+    const float target_phase_radians = parameters_.lfo_phase_degrees *
+                                       (kPi / 180.0F);
+    if (parameters_.lfo_phase_degrees == 0.0F) {
+        target_lfo_phase_sine_ = 0.0F;
+        target_lfo_phase_cosine_ = 1.0F;
+    } else if (parameters_.lfo_phase_degrees == 180.0F) {
+        target_lfo_phase_sine_ = 0.0F;
+        target_lfo_phase_cosine_ = -1.0F;
+    } else {
+        target_lfo_phase_sine_ = std::sin(target_phase_radians);
+        target_lfo_phase_cosine_ = std::cos(target_phase_radians);
+    }
     phase_reverse_mask_ = static_cast<std::uint8_t>(parameters_.phase_reverse);
     target_base_delay_ms_ = center_delay_ms;
     target_depth_ms_ = modulation_depth_ms;
@@ -136,6 +150,16 @@ void Chorus::process(std::span<float> interleaved,
             high_cut_alpha_ += high_cut_alpha_step_;
             high_cut_mix_ += high_cut_mix_step_;
             stereo_width_ += stereo_width_step_;
+            if (lfo_phase_step_radians_ != 0.0F) {
+                const float previous_phase_sine = current_lfo_phase_sine_;
+                current_lfo_phase_sine_ = previous_phase_sine *
+                        lfo_phase_step_cosine_ +
+                    current_lfo_phase_cosine_ * lfo_phase_step_sine_;
+                current_lfo_phase_cosine_ = current_lfo_phase_cosine_ *
+                        lfo_phase_step_cosine_ -
+                    previous_phase_sine * lfo_phase_step_sine_;
+                current_lfo_phase_radians_ += lfo_phase_step_radians_;
+            }
             --ramp_remaining_;
             if (ramp_remaining_ == 0) {
                 current_base_delay_ms_ = target_base_delay_ms_;
@@ -146,6 +170,10 @@ void Chorus::process(std::span<float> interleaved,
                 high_cut_alpha_ = target_high_cut_alpha_;
                 high_cut_mix_ = target_high_cut_mix_;
                 stereo_width_ = target_stereo_width_;
+                current_lfo_phase_radians_ = parameters_.lfo_phase_degrees *
+                                             (kPi / 180.0F);
+                current_lfo_phase_sine_ = target_lfo_phase_sine_;
+                current_lfo_phase_cosine_ = target_lfo_phase_cosine_;
                 base_delay_step_ = 0.0F;
                 depth_step_ = 0.0F;
                 mix_step_ = 0.0F;
@@ -154,6 +182,9 @@ void Chorus::process(std::span<float> interleaved,
                 high_cut_alpha_step_ = 0.0F;
                 high_cut_mix_step_ = 0.0F;
                 stereo_width_step_ = 0.0F;
+                lfo_phase_step_radians_ = 0.0F;
+                lfo_phase_step_sine_ = 0.0F;
+                lfo_phase_step_cosine_ = 1.0F;
             }
         }
 
@@ -162,6 +193,24 @@ void Chorus::process(std::span<float> interleaved,
         const std::size_t write_offset = write_frame_ * channels_;
         const std::size_t input_offset = frame * channels_;
         std::array<float, 2U> frame_output{};
+        float right_lfo_sine = 0.0F;
+        float right_lfo_cosine = 0.0F;
+        if (channels_ == 2U) {
+            if (current_lfo_phase_sine_ == 0.0F) {
+                if (current_lfo_phase_cosine_ < 0.0F) {
+                    right_lfo_sine = -sine_phase_;
+                    right_lfo_cosine = -cosine_phase_;
+                } else {
+                    right_lfo_sine = sine_phase_;
+                    right_lfo_cosine = cosine_phase_;
+                }
+            } else {
+                right_lfo_sine = sine_phase_ * current_lfo_phase_cosine_ +
+                                 cosine_phase_ * current_lfo_phase_sine_;
+                right_lfo_cosine = cosine_phase_ * current_lfo_phase_cosine_ -
+                                  sine_phase_ * current_lfo_phase_sine_;
+            }
+        }
         const bool low_cut_active = low_cut_mix_ > 0.0F;
         const bool high_cut_active = high_cut_mix_ > 0.0F;
         for (std::uint16_t channel = 0; channel < channels_; ++channel) {
@@ -173,7 +222,7 @@ void Chorus::process(std::span<float> interleaved,
 
             float wet = 0.0F;
             if (parameters_.number_of_voices == 1U) {
-                const float modulation = channel == 0 ? sine_phase_ : -sine_phase_;
+                const float modulation = channel == 0 ? sine_phase_ : right_lfo_sine;
                 const float delay = std::clamp(
                     base_delay + modulation_depth * modulation, 1.0F,
                     static_cast<float>(capacity_frames_ - 2));
@@ -192,11 +241,11 @@ void Chorus::process(std::span<float> interleaved,
             } else {
                 const float voice_weight =
                     1.0F / static_cast<float>(parameters_.number_of_voices);
-                float voice_sine = sine_phase_;
-                float voice_cosine = cosine_phase_;
+                float voice_sine = channel == 0 ? sine_phase_ : right_lfo_sine;
+                float voice_cosine = channel == 0 ? cosine_phase_ : right_lfo_cosine;
                 for (std::uint8_t voice = 0U;
                      voice < parameters_.number_of_voices; ++voice) {
-                    const float modulation = channel == 0 ? voice_sine : -voice_sine;
+                    const float modulation = voice_sine;
                     const float delay = std::clamp(
                         base_delay + modulation_depth * modulation, 1.0F,
                         static_cast<float>(capacity_frames_ - 2));
@@ -368,6 +417,10 @@ void Chorus::retarget(bool immediate) noexcept {
         high_cut_alpha_ = target_high_cut_alpha_;
         high_cut_mix_ = target_high_cut_mix_;
         stereo_width_ = target_stereo_width_;
+        current_lfo_phase_radians_ = parameters_.lfo_phase_degrees *
+                                     (kPi / 180.0F);
+        current_lfo_phase_sine_ = target_lfo_phase_sine_;
+        current_lfo_phase_cosine_ = target_lfo_phase_cosine_;
         base_delay_step_ = 0.0F;
         depth_step_ = 0.0F;
         mix_step_ = 0.0F;
@@ -376,6 +429,9 @@ void Chorus::retarget(bool immediate) noexcept {
         high_cut_alpha_step_ = 0.0F;
         high_cut_mix_step_ = 0.0F;
         stereo_width_step_ = 0.0F;
+        lfo_phase_step_radians_ = 0.0F;
+        lfo_phase_step_sine_ = 0.0F;
+        lfo_phase_step_cosine_ = 1.0F;
         ramp_remaining_ = 0;
         return;
     }
@@ -395,6 +451,12 @@ void Chorus::retarget(bool immediate) noexcept {
     high_cut_alpha_step_ = (target_high_cut_alpha_ - high_cut_alpha_) / denominator;
     high_cut_mix_step_ = (target_high_cut_mix_ - high_cut_mix_) / denominator;
     stereo_width_step_ = (target_stereo_width_ - stereo_width_) / denominator;
+    const float target_phase_radians = parameters_.lfo_phase_degrees *
+                                       (kPi / 180.0F);
+    lfo_phase_step_radians_ =
+        (target_phase_radians - current_lfo_phase_radians_) / denominator;
+    lfo_phase_step_sine_ = std::sin(lfo_phase_step_radians_);
+    lfo_phase_step_cosine_ = std::cos(lfo_phase_step_radians_);
 }
 
 void Chorus::advance_modulator() noexcept {

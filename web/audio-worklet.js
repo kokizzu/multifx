@@ -903,6 +903,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       module._tf_chain_set_chorus_lfo1_sync(
         this.chain, Number(parameters.chorusLfo1Sync ?? 0) >= 0.5 ? 1 : 0,
       );
+      module._tf_chain_set_chorus_lfo_phase(
+        this.chain, Number(parameters.chorusLfoPhaseDegrees ?? 180),
+      );
       const dimensionChorus = parameters.dimensionChorus || [0, 0, 0.5, 0];
       module._tf_chain_set_dimension_chorus(this.chain, ...dimensionChorus);
        module._tf_chain_set_tone_master_pro_3d_chorus(
@@ -3230,7 +3233,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         tempoSync, tempoBpm, numberOfVoices, lowCutHz = 0,
         highCutHz = 0, stereoWidth = 1, phaseReverse = 0,
         globalMixEnabled = 0,
-        globalMixOffset = 0, lfo1Sync = 0] = message.value;
+        globalMixOffset = 0, lfo1Sync = 0,
+        lfoPhaseDegrees = 180] = message.value;
       this.module._tf_chain_set_chorus_min_range(
         this.chain, rateHz, centerDelayMs - modulationDepthMs,
         modulationDepthMs * 2, mix, tempoSync, tempoBpm, numberOfVoices,
@@ -3239,6 +3243,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       );
       this.module._tf_chain_set_chorus_lfo1_sync(
         this.chain, Number(lfo1Sync) >= 0.5 ? 1 : 0,
+      );
+      this.module._tf_chain_set_chorus_lfo_phase(
+        this.chain, Number(lfoPhaseDegrees),
       );
     } else if (message.type === "dimension-chorus" && this.ready) {
       this.module._tf_chain_set_dimension_chorus(this.chain, ...message.value);

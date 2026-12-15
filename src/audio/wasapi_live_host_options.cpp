@@ -2354,6 +2354,18 @@ bool parse_wasapi_live_host_options(
             chorus_option_seen = true;
             continue;
         }
+        if (option == "--chorus-lfo-phase-degrees") {
+            float value = 0.0F;
+            if (argument >= arguments.size() ||
+                !parse_float(arguments[argument++], value) ||
+                value < 0.0F || value > 180.0F) {
+                error = "--chorus-lfo-phase-degrees must be within 0..180";
+                return false;
+            }
+            parsed.chorus.lfo_phase_degrees = value;
+            chorus_option_seen = true;
+            continue;
+        }
         if (option == "--step-tremolo-rate-hz" ||
             option == "--step-tremolo-depth" ||
             option == "--step-tremolo-transition-ms") {

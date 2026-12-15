@@ -72,6 +72,7 @@ void test_defaults_bounds_and_memory() {
                 parameters.phase_reverse == tabletfx::ChorusPhaseReverse::None &&
                 !parameters.global_mix_enabled &&
                 parameters.global_mix_offset == 0.0F &&
+                parameters.lfo_phase_degrees == 180.0F &&
                 chorus.effective_rate_hz() == 0.8F,
             "sane chorus defaults changed");
     require(chorus.memory_bytes() == sizeof(chorus) + 8644U * sizeof(float),
@@ -461,6 +462,137 @@ void test_number_of_voices_bounds_and_one_voice_identity() {
             "explicit one voice changed the legacy single-voice sample path");
 }
 
+void test_lfo_phase_range_and_stereo_behavior() {
+    tabletfx::ChorusParameters parameters;
+    parameters.minimum_delay_ms = 8.0F;
+    parameters.delay_range_ms = 14.0F;
+    parameters.number_of_voices = 1U;
+    parameters.mix = 1.0F;
+    parameters.smoothing_ms = 0.0F;
+    const auto input = sine_tone(220.0F, 8192U, 2U);
+    const auto render = [&](float phase_degrees) {
+        auto configured = parameters;
+        configured.lfo_phase_degrees = phase_degrees;
+        tabletfx::Chorus chorus(48000.0F, 2U, configured);
+        auto output = input;
+        chorus.process(output, 2U);
+        return output;
+    };
+    const auto in_phase = render(0.0F);
+    const auto quarter_phase = render(90.0F);
+    const auto opposite_phase = render(180.0F);
+    double quarter_difference_sum = 0.0;
+    double opposite_difference_sum = 0.0;
+    for (std::size_t frame = 0U; frame < input.size() / 2U; ++frame) {
+        const float in_phase_left = in_phase[frame * 2U];
+        const float in_phase_right = in_phase[frame * 2U + 1U];
+        require(in_phase_left == in_phase_right,
+                "0-degree LFO phase should align identical stereo inputs");
+        const double quarter_difference =
+            static_cast<double>(quarter_phase[frame * 2U]) -
+            static_cast<double>(quarter_phase[frame * 2U + 1U]);
+        const double opposite_difference =
+            static_cast<double>(opposite_phase[frame * 2U]) -
+            static_cast<double>(opposite_phase[frame * 2U + 1U]);
+        quarter_difference_sum += quarter_difference * quarter_difference;
+        opposite_difference_sum += opposite_difference * opposite_difference;
+    }
+    const double frames = static_cast<double>(input.size() / 2U);
+    const double quarter_difference_rms =
+        std::sqrt(quarter_difference_sum / frames);
+    const double opposite_difference_rms =
+        std::sqrt(opposite_difference_sum / frames);
+    require(quarter_difference_rms > 1.0e-3 &&
+                opposite_difference_rms > quarter_difference_rms * 0.5,
+            "intermediate and opposite LFO phases should create stereo motion");
+
+    tabletfx::Chorus bounded;
+    auto bounded_parameters = bounded.parameters();
+    bounded_parameters.lfo_phase_degrees = -1.0F;
+    bounded.set_parameters(bounded_parameters);
+    require(bounded.parameters().lfo_phase_degrees == 0.0F,
+            "LFO phase should clamp to 0 degrees");
+    bounded_parameters.lfo_phase_degrees = 181.0F;
+    bounded.set_parameters(bounded_parameters);
+    require(bounded.parameters().lfo_phase_degrees == 180.0F,
+            "LFO phase should clamp to 180 degrees");
+    bounded_parameters.lfo_phase_degrees =
+        std::numeric_limits<float>::quiet_NaN();
+    bounded.set_parameters(bounded_parameters);
+    require(bounded.parameters().lfo_phase_degrees == 180.0F,
+            "non-finite LFO phase should fall back to the legacy default");
+}
+
+void test_multi_voice_phase_and_smoothed_retarget() {
+    tabletfx::ChorusParameters parameters;
+    parameters.rate_hz = 1.3F;
+    parameters.number_of_voices = 3U;
+    parameters.mix = 1.0F;
+    parameters.smoothing_ms = 10.0F;
+    const auto input = sine_tone(220.0F, 12000U, 2U);
+
+    const auto render = [&](float phase_degrees) {
+        auto configured = parameters;
+        configured.lfo_phase_degrees = phase_degrees;
+        tabletfx::Chorus chorus(48000.0F, 2U, configured);
+        auto output = input;
+        chorus.process(output, 2U);
+        return output;
+    };
+    const auto opposite = render(180.0F);
+    const auto aligned = render(0.0F);
+    double opposite_difference_sum = 0.0;
+    for (std::size_t frame = 0U; frame < input.size() / 2U; ++frame) {
+        require(aligned[frame * 2U] == aligned[frame * 2U + 1U],
+                "0-degree multi-voice LFO phase should align identical inputs");
+        const double difference =
+            static_cast<double>(opposite[frame * 2U]) -
+            static_cast<double>(opposite[frame * 2U + 1U]);
+        opposite_difference_sum += difference * difference;
+    }
+    require(std::sqrt(opposite_difference_sum /
+                      static_cast<double>(input.size() / 2U)) > 1.0e-3,
+            "180-degree multi-voice phase should preserve opposite stereo motion");
+
+    auto ramp_parameters = parameters;
+    ramp_parameters.number_of_voices = 1U;
+    tabletfx::Chorus ramped(48000.0F, 2U, ramp_parameters);
+    tabletfx::Chorus unchanged(48000.0F, 2U, ramp_parameters);
+    tabletfx::Chorus immediate(48000.0F, 2U, ramp_parameters);
+    const auto warmup = sine_tone(220.0F, 12000U, 2U);
+    auto ramped_warmup = warmup;
+    auto unchanged_warmup = warmup;
+    auto immediate_warmup = warmup;
+    ramped.process(ramped_warmup, 2U);
+    unchanged.process(unchanged_warmup, 2U);
+    immediate.process(immediate_warmup, 2U);
+
+    auto target = ramp_parameters;
+    target.lfo_phase_degrees = 0.0F;
+    ramped.set_parameters(target);
+    unchanged.set_parameters(ramp_parameters);
+    target.smoothing_ms = 0.0F;
+    immediate.set_parameters(target);
+    std::array<float, 2U> ramped_first{0.25F, 0.25F};
+    std::array<float, 2U> unchanged_first{0.25F, 0.25F};
+    std::array<float, 2U> immediate_first{0.25F, 0.25F};
+    ramped.process(ramped_first, 2U);
+    unchanged.process(unchanged_first, 2U);
+    immediate.process(immediate_first, 2U);
+    const float ramp_step = std::abs(ramped_first[1] - unchanged_first[1]);
+    const float immediate_step = std::abs(immediate_first[1] - unchanged_first[1]);
+    require(ramp_step < immediate_step,
+            "smoothed LFO phase change should avoid an immediate stereo jump");
+
+    std::array<float, 256U> allocation_probe{};
+    allocation_probe.fill(0.2F);
+    const std::size_t before = allocation_count.load(std::memory_order_relaxed);
+    ramped.process(allocation_probe, 2U);
+    const std::size_t after = allocation_count.load(std::memory_order_relaxed);
+    require(before == after,
+            "smoothed LFO phase ramp allocated in Chorus::process()");
+}
+
 void test_multi_voice_output_and_partition_continuity() {
     tabletfx::ChorusParameters one_parameters;
     one_parameters.rate_hz = 1.3F;
@@ -668,6 +800,7 @@ void test_parameter_ramp_block_invariance_and_reset() {
     changed.minimum_delay_ms = 9.0F;
     changed.delay_range_ms = 16.0F;
     changed.mix = 0.75F;
+    changed.lfo_phase_degrees = 30.0F;
     whole.set_parameters(changed);
     chunked.set_parameters(changed);
     require(std::abs(whole.current_mix() - initial.mix) < 1.0e-7F,
@@ -1037,6 +1170,8 @@ int main() {
         test_minimum_and_maximum_sweep_timing();
         test_default_is_sample_identical_to_legacy_center_depth_path();
         test_number_of_voices_bounds_and_one_voice_identity();
+        test_lfo_phase_range_and_stereo_behavior();
+        test_multi_voice_phase_and_smoothed_retarget();
         test_multi_voice_output_and_partition_continuity();
         test_quarter_note_tempo_rate();
         test_integer_delay_and_mono_stereo_isolation();
