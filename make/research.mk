@@ -1236,3 +1236,21 @@ apply-treble-booster-state:
 
 verify-treble-booster-checkpoint:
 	$(PYTHON) scripts/record_treble_booster_checkpoint.py verify-state
+
+# ToneGrid source-inspired DSP implementation history; independent of the
+# active flagship research cursor and its general research queue.
+.PHONY: plan-tonegrid-source-adoption-checkpoint \
+	apply-tonegrid-source-adoption-checkpoint \
+	verify-tonegrid-source-adoption-checkpoint \
+	test-tonegrid-source-adoption-checkpoint
+plan-tonegrid-source-adoption-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_source_adoption_checkpoint.py plan
+
+apply-tonegrid-source-adoption-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_source_adoption_checkpoint.py apply
+
+verify-tonegrid-source-adoption-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_source_adoption_checkpoint.py verify
+
+test-tonegrid-source-adoption-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_source_adoption_checkpoint.py

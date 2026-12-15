@@ -66,6 +66,50 @@
   },
   "completed_checkpoints": [
     {
+      "name": "ToneGrid source adoption — Tone Tilt and ADT Spread",
+      "date": "2026-12-16",
+      "device": "ToneGrid public source snapshot d1c6c58d9d4c36f3e6686228d0570c43df66004e; no device firmware or ToneGrid sound parity is claimed.",
+      "feature": "Independently authored Tone Tilt in the existing Equalizer row and ADT Spread in the existing Stereo & image Enhancer row; picker membership remains 162 rows.",
+      "category": "source-inspired effects",
+      "documented_controls": "Tone Tilt uses a fixed 1 kHz pivot and smoothed tilt gain. ADT Stereo Spread uses a mono-safe low band and a modulated/diffused delayed high band. The source application is AGPL-3.0-only; third-party captures, IRs, and other assets retain separate terms.",
+      "project_controls": "Tone Tilt has a neutral 0 dB default, ±6 dB range, and 20 ms ramp. ADT Spread defaults to 15 ms signed offset, 25% wobble, 130 Hz crossover, crossover/wobble/diffusion enabled, and 100% wet. ADT retains centered low frequencies and warms delay/filter state while bypassed, leaving dry samples unchanged. No ToneGrid code or assets are copied.",
+      "verification": {
+        "native_and_cli": "make -s web-test-adt-spread passes the focused enhancer CTest and offline CLI regression; it also runs the repository's native/WASM chain comparison. Tone Tilt's focused native and CLI tests passed in the same implementation checkpoint.",
+        "browser_wasm": "HeadlessChrome 151 at 48 kHz with local prerecorded stereo Guitar-TECHS DI reports ADT stereo RMS difference 0.0499941; 40 Hz dual-mono side/mid ratio 0.0080607; 256-frame scene transition has no silent block or worklet restart. After 50 ms tone, 100 ms bypass (over the 25.2 ms maximum delay), and silent re-enable, resumed peak is exactly 0 and stale audio is suppressed.",
+        "windows": "make -s test-windows-adt-spread passes 1/1 portable WASAPI tests. make -s windows-cross-build exits successfully with no pending MinGW targets. This is not physical Windows endpoint playback.",
+        "performance": "Ryzen 9 5950X Release, 48 kHz stereo/128 frames, 2,000 warm-up and 5,000 measured blocks: ADT active p95 0.3203% and bypass state-warm p95 0.4215% of the 2.667 ms callback budget; object plus owned state 5,336 B, zero fixed algorithmic latency, and no processing/callback allocations. The 4.3007% bypass maximum is a single-run timing outlier.",
+        "documentation_and_ledger": "make -s test-docs passes (326 source requirements / 354 tracked rows); make -s research-verify passes before this record (269 completed, 19 queued); jq JSON parsing and git diff --check pass."
+      },
+      "remaining": [
+        "Add the separate pre-pedal mono PitchEngine; existing in-chain pitch blocks do not represent this topology.",
+        "Build a bounded user-supplied NAM metadata path and one explicitly supported inference architecture; keep model loading/destruction off the callback.",
+        "Attach Amp EQ and static Amp Normalization to validated model metadata; do not treat normalization as a compressor or limiter.",
+        "Audit ToneGrid PLAY/JAM/LEARN/RECORD, local presets, guitar calibration, and recording/export as separate application features.",
+        "Production preset loading and complete graph switching, human listening, hardware playback, and target-device timing remain open."
+      ],
+      "official_source": {
+        "urls": [
+          "https://github.com/gbenselum/tonegrid-source/tree/d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/LICENSING.md",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/CONTENT.md",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Effects/Pedalboard/ToneTilt.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Effects/StereoSpread/StereoSpreadProcessor.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Effects/StereoSpread/SpreadControls.h"
+        ]
+      },
+      "source_urls": [
+        "https://github.com/gbenselum/tonegrid-source/tree/d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/LICENSING.md",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/CONTENT.md",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Effects/Pedalboard/ToneTilt.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Effects/StereoSpread/StereoSpreadProcessor.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Effects/StereoSpread/SpreadControls.h"
+      ],
+      "qualification": "These are project-authored role implementations, not ToneGrid DSP, sound, capture, preset, or firmware parity. ToneGrid's code is AGPL-3.0-only; its NAM captures, IRs, presets, illustrations, logos, and lesson media have separate terms and are not copied or bundled. General wah, studio compression, graphic EQ, and clean boost have broad Multifx counterparts; the nine named ToneGrid drive/fuzz slots are capture identities and are not reproduced by generic effects. This record is appended to history without changing the current flagship checkpoint, either research cursor, or the independent 19-item queue.",
+      "implementation_commit": "3d301cd50d12d32dcdea8c5c2074fc701d140dbb",
+      "status": "Implementation/docs commit 3d301cd50d12d32dcdea8c5c2074fc701d140dbb is published and verified on origin/main. Focused native/CLI, browser/WASM, Windows processor, MinGW, docs, research, JSON, and whitespace checks pass; source-specific features listed in remaining are still open."
+    },
+    {
       "name": "Line 6 Helix Stadium TAP-to-Chorus project phase reset",
       "date": "2026-12-15",
       "device": "Line 6 Helix Stadium XL common Speed/Rate TAP behavior; the manual does not explicitly identify Chorus as a TAP target, and installed firmware is unknown.",
