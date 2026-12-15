@@ -5133,7 +5133,8 @@ bool test_poly_sustain_wasapi_option_parser() {
                   "reject misplaced Poly Sustain controls and out-of-range values");
 }
 
-bool test_poly_sustain_wasapi_path_and_performance() {
+bool test_poly_sustain_wasapi_path_and_performance(
+    bool include_performance = true) {
     using tabletfx::PeakLimiter;
     using tabletfx::audio::RealtimeEffectChain;
     using tabletfx::audio::WasapiLiveEffectId;
@@ -5216,9 +5217,11 @@ bool test_poly_sustain_wasapi_path_and_performance() {
                 "queue a Space hold request for Poly Sustain")) {
         return false;
     }
-    input.fill(0.0F);
+    if (include_performance) input.fill(0.0F);
     double held_energy = 0.0;
+    double first_held_callback_energy = 0.0;
     for (std::size_t callback = 0U; callback < 192U; ++callback) {
+        double callback_energy = 0.0;
         expected = input;
         if (!reference_chain.process(expected, 2U)) return false;
         WasapiLiveEffectProcessor::process_callback(
@@ -5229,15 +5232,23 @@ bool test_poly_sustain_wasapi_path_and_performance() {
                 return expect(false,
                               "Poly Sustain hold output matches the shared DSP callback path");
             }
-            held_energy += static_cast<double>(actual[sample]) * actual[sample];
+            const double sample_energy =
+                static_cast<double>(actual[sample]) * actual[sample];
+            held_energy += sample_energy;
+            callback_energy += sample_energy;
+        }
+        if (callback == 0U) {
+            first_held_callback_energy = callback_energy;
         }
     }
     if (!expect(held_energy > 1.0e-5 &&
+                    (include_performance || first_held_callback_energy > 1.0e-12) &&
                     processor.set_poly_sustain_enabled(false) &&
                     reference_chain.set_enabled(0U, false),
-                "held Poly Sustain produces a frozen signal and accepts Space release")) {
+                "Poly Sustain keeps the input continuous when enabled and accepts Space release")) {
         return false;
     }
+    input.fill(0.0F);
     expected.fill(0.0F);
     if (!reference_chain.process(expected, 2U)) return false;
     WasapiLiveEffectProcessor::process_callback(
@@ -5259,6 +5270,8 @@ bool test_poly_sustain_wasapi_path_and_performance() {
                 "Space release emits the existing decay tail with no callback allocation")) {
         return false;
     }
+
+    if (!include_performance) return true;
 
     constexpr std::size_t warmup_callbacks = 512U;
     constexpr std::size_t measured_callbacks = 20000U;
@@ -12278,6 +12291,76 @@ bool test_fractal_pitch_bypass_wasapi_path() {
                   "Windows THRU is identity; MUTE FX IN preserves dry Mix, ignores pitch Input Gain, and allocates nothing");
 }
 
+bool test_rhythm_tap_bypass_continuity() {
+    using tabletfx::audio::WasapiLiveEffectProcessor;
+    using tabletfx::audio::WasapiLiveHostOptions;
+    using tabletfx::audio::WasapiRuntimeInfo;
+    using tabletfx::audio::parse_wasapi_live_host_options;
+
+    constexpr std::array<std::string_view, 13U> args{
+        "--effect", "rhythm-tap-delay",
+        "--rhythm-tap-repeat-count", "1",
+        "--rhythm-tap-time", "1", "10",
+        "--rhythm-tap-feedback-percent", "0",
+        "--rhythm-tap-mix", "50",
+        "--rhythm-tap-bypass-mode", "mute-fx-in"};
+    WasapiLiveHostOptions options;
+    std::string error;
+    if (!expect(parse_wasapi_live_host_options(args, options, error),
+                "prepare the Rhythm Tap live bypass fixture")) {
+        return false;
+    }
+
+    WasapiLiveEffectProcessor processor(
+        options.selected_effect,
+        {}, {}, {}, {}, {}, {}, {},
+        {}, {}, {}, {}, {}, {}, {}, true, options.rhythm_tap_delay);
+    constexpr WasapiRuntimeInfo runtime{8000U, 64U, 1U, 1U};
+    if (!expect(!processor.set_rhythm_tap_delay_enabled(false) &&
+                    processor.configure_runtime(runtime),
+                "prepare the Rhythm Tap callback and gate live control until ready")) {
+        return false;
+    }
+
+    std::array<float, 64U> input{};
+    std::array<float, 64U> output{};
+    input[0] = 0.2F;
+    allocation_count.store(0U, std::memory_order_relaxed);
+    WasapiLiveEffectProcessor::process_callback(
+        &processor, input.data(), 1U, output.data(), 1U, 64U);
+
+    if (!expect(processor.set_rhythm_tap_delay_enabled(false),
+                "queue a live Rhythm Tap bypass request")) {
+        return false;
+    }
+    input.fill(0.25F);
+    WasapiLiveEffectProcessor::process_callback(
+        &processor, input.data(), 1U, output.data(), 1U, 64U);
+    if (!expect(std::fabs(output[0] - 0.25F) < 1.0e-4F &&
+                    std::fabs(output[16]) > 0.2F,
+                "Rhythm Tap bypass keeps dry audio immediate and preserves its tail")) {
+        return false;
+    }
+
+    if (!expect(processor.set_rhythm_tap_delay_enabled(true),
+                "queue a live Rhythm Tap re-enable request")) {
+        return false;
+    }
+    WasapiLiveEffectProcessor::process_callback(
+        &processor, input.data(), 1U, output.data(), 1U, 64U);
+    double reenabled_output_energy = 0.0;
+    bool reenabled_output_finite = true;
+    for (const float sample : output) {
+        reenabled_output_energy += static_cast<double>(sample) * sample;
+        reenabled_output_finite = reenabled_output_finite &&
+                                  std::isfinite(sample);
+    }
+    return expect(reenabled_output_finite && reenabled_output_energy > 1.0e-2 &&
+                      allocation_count.load(std::memory_order_relaxed) == 0U &&
+                      !processor.callback_failed(),
+                  "Rhythm Tap re-enable keeps the output continuous without allocation");
+}
+
 int main(int argc, char** argv) {
     if (argc == 2 &&
         std::string_view(argv[1]) == "--shuffling-looper-only") {
@@ -12311,6 +12394,14 @@ int main(int argc, char** argv) {
                        test_poly_pitch_shifter_wasapi_route_and_performance()
                    ? 0
                    : 1;
+    }
+    if (argc == 2 &&
+        std::string_view(argv[1]) == "--switch-continuity-only") {
+        if (!test_rhythm_tap_bypass_continuity() ||
+            !test_poly_sustain_wasapi_option_parser()) {
+            return 1;
+        }
+        return test_poly_sustain_wasapi_path_and_performance(false) ? 0 : 1;
     }
     if (argc == 2 && std::string_view(argv[1]) == "--stereo-filter-only") {
         return test_stereo_filter_wasapi_option_parser() &&
@@ -12778,7 +12869,7 @@ int main(int argc, char** argv) {
         input.fill(0.25F);
         WasapiLiveEffectProcessor::process_callback(
             &processor, input.data(), 1U, output.data(), 1U, 64U);
-        if (!expect(std::abs(output[0] - 0.125F) < 1.0e-4F &&
+        if (!expect(std::abs(output[0] - 0.25F) < 1.0e-4F &&
                         std::abs(output[16]) > 0.2F &&
                         allocation_count.load(std::memory_order_relaxed) == 0U &&
                         !processor.callback_failed(),

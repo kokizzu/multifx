@@ -1404,6 +1404,8 @@ add_test(NAME tabletfx_sweep_delay_goose_parity_tests
 
     add_test(NAME tabletfx_wasapi_live_effect_processor_tests
         COMMAND tabletfx_wasapi_live_processor_tests)
+    add_test(NAME tabletfx_wasapi_switch_continuity_tests
+        COMMAND tabletfx_wasapi_live_processor_tests --switch-continuity-only)
     add_test(NAME tabletfx_wasapi_stadium_tap_chorus_tests
         COMMAND tabletfx_wasapi_stadium_tap_chorus_tests)
     add_test(NAME tabletfx_wasapi_treble_booster_tests
