@@ -1288,3 +1288,20 @@ verify-tonegrid-nam-inspector-checkpoint:
 
 test-tonegrid-nam-inspector-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_nam_inspector_checkpoint.py
+
+# Native A2 NAM runtime research ledger, separate from host integration work.
+.PHONY: plan-tonegrid-nam-runtime-checkpoint \
+	apply-tonegrid-nam-runtime-checkpoint \
+	verify-tonegrid-nam-runtime-checkpoint \
+	test-tonegrid-nam-runtime-checkpoint
+plan-tonegrid-nam-runtime-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_nam_runtime_checkpoint.py plan
+
+apply-tonegrid-nam-runtime-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_nam_runtime_checkpoint.py apply
+
+verify-tonegrid-nam-runtime-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_nam_runtime_checkpoint.py verify
+
+test-tonegrid-nam-runtime-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_nam_runtime_checkpoint.py

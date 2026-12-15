@@ -66,6 +66,42 @@
   },
   "completed_checkpoints": [
     {
+      "name": "ToneGrid source adoption — native NAM A2 runtime",
+      "date": "2026-12-16",
+      "device": "NAM Core v0.6.2 pinned at c52bc01c510fefeb466b674a6f4441719f690177; ToneGrid source comparison pinned at d1c6c58d9d4c36f3e6686228d0570c43df66004e.",
+      "feature": "Implement standalone native float32 playback for a bounded, explicit subset of user-supplied NAM A2 models.",
+      "category": "NAM model inference runtime",
+      "documented_controls": "The ToneGrid source enables NAM A2 Fast. The NAM model format treats an absent sample_rate as a 48 kHz default and may include an optional architecture-aware weights_hash claim. NAM Core v0.6.2 includes the A2 Fast implementation; other model architectures are not inferred to be supported by this runtime.",
+      "project_controls": "The loader accepts only A2-shaped WaveNet models with supported 3- or 8-channel configuration and bounded SlimmableContainer models with at most two A2 submodels. It requires mono-in/mono-out Core models, uses the 48 kHz default only when sample_rate is absent, and rejects host/model sample-rate mismatches. A present weights_hash is recomputed and verified; absent or null claims remain unverified. File reading, inspection, Core construction, reset, and prewarm occur outside the audio callback. The processor uses 128-frame float32 scratch, handles larger blocks in chunks, maps stereo input from the left channel, duplicates the mono output, and advances model state while bypassed. No ToneGrid capture or user-owned model is bundled. The runtime is standalone and is not yet connected to a picker, production preset graph, browser/WASM, or Windows live route.",
+      "verification": {
+        "native": "make -s test-nam-model-runtime and make -s test-nam-model-inspector pass. Runtime coverage includes the Core A2 example model, user-supplied local 48 kHz stereo Guitar-TECHS DI, supported and rejected architectures/rates/channels, optional weights_hash verification and false-claim rejection, larger-block chunking, stereo mapping, finite output, bypass state advancement, and zero processing allocations.",
+        "windows": "make -s windows-cross-build exits successfully and compiles the NAM Core runtime objects and benchmark with MinGW. This is a Windows cross-build only; the runtime is not connected to the Windows live host and no physical Windows execution occurred.",
+        "performance_and_memory": "Release AMD Ryzen 9 5950X; local Guitar-TECHS stereo DI; 48 kHz, 128-frame callbacks (2.6667 ms), 1,000 warm-up and 5,000 measured blocks. Whole runtime call budget use p50/p95/p99/p99.9/max is 5.0818/5.8108/6.9924/8.9298/18.8202%, with 0/5,000 deadline misses. Model load+prewarm is 16.7647 ms; scratch 1,024 B; parameter payload lower bound 56,068 B; reported memory lower bound 57,668 B; process RSS rises 3,358,720 B including Core and runtime overhead. Host load averages before/after are 3.97/5.34/6.43 and 4.36/5.28/6.36, so this is a preliminary desktop run, not sustained target-device evidence.",
+        "audio_boundary_and_continuity": "The standalone NAM effect processes float32 only and adds no PCM or ADC/DAC conversion. Existing WASAPI tests confirm one capture decode, float32 effects, and one final render encode; browser audio uses Float32. Effect-toggle and effect-mask scene continuity tests pass independently, but the NAM runtime is not integrated, so no NAM switch or full-preset continuity claim is made.",
+        "documentation": "make -s test-docs passes with 326 source requirements / 354 tracked rows; make -s research-verify reports 274 completed checkpoints / 19 queued after this record. JSON parsing and git diff --check pass."
+      },
+      "remaining": [
+        "Integrate the native A2 runtime into production graphs and browser/WASM and Windows live routes, with prepared no-gap model swaps, old-state/tail policy, and per-host automated tests.",
+        "Implement metadata-attached Amp EQ and static Amp Normalization; add input calibration/compensation, model provenance, and sample-rate adaptation where needed.",
+        "Complete 13-slot presets, session recording, and any in-scope JAM/LEARN, VST3, or TONE3000 work after their scope and license/security checks."
+      ],
+      "official_source": {
+        "urls": [
+          "https://github.com/gbenselum/tonegrid-source/tree/d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+          "https://github.com/sdatkinson/NeuralAmpModelerCore/tree/c52bc01c510fefeb466b674a6f4441719f690177",
+          "https://neural-amp-modeler.readthedocs.io/en/latest/model-file.html"
+        ]
+      },
+      "source_urls": [
+        "https://github.com/gbenselum/tonegrid-source/tree/d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "https://github.com/sdatkinson/NeuralAmpModelerCore/tree/c52bc01c510fefeb466b674a6f4441719f690177",
+        "https://neural-amp-modeler.readthedocs.io/en/latest/model-file.html"
+      ],
+      "qualification": "This is native playback for a limited supported NAM A2 model subset, not ToneGrid application parity or a claim that all NAM models work. The optional architecture-aware hash is checked only when a model contains a claim; a missing/null hash is not verified. The model-rate must match the host until rate adaptation is implemented. No ToneGrid code, capture, IR, preset, artwork, or lesson content is copied or bundled. Performance values are single-run desktop processor-call measurements, not incremental device DSP-meter readings.",
+      "implementation_commit": "3003787115ce7c9dd8806d9226cf2e11204b1c51",
+      "status": "Implementation and local validation are published as 3003787115ce7c9dd8806d9226cf2e11204b1c51 on upstream main. Focused native runtime and inspector tests, MinGW cross-build, documentation, research, JSON, and whitespace checks pass. Browser/WASM and Windows live-host integration, prepared model swaps, complete presets, and physical device checks remain open."
+    },
+    {
       "name": "ToneGrid source adoption — bounded NAM metadata inspector",
       "date": "2026-12-16",
       "device": "ToneGrid public source snapshot d1c6c58d9d4c36f3e6686228d0570c43df66004e; the NAM format contract is separately verified against the current NAM documentation.",
@@ -10098,15 +10134,16 @@
       "feature": "Track all relevant ToneGrid DSP, audio-route, model, preset, and application features separately from Multifx's existing generic effect families.",
       "category": "source adoption audit",
       "documented_controls": "The source includes a 13-slot board (nine NAM capture identities and four ordinary pedals), a distinct mono PitchEngine, Tone Tilt, ADT Stereo Spread, static model-metadata Amp Normalization, and model-attached Amp EQ. The wider application includes device-rate conversion, NAM_ENABLE_A2_FAST, optional VST3 hosting, TONE3000 library/download integration, calibration/compensation, local preset/library flows, session recording, and PLAY/JAM/LEARN/RECORD modules.",
-      "project_controls": "Multifx keeps the existing 162-row categorized picker. The separate pre-pedal Off/Transpose/Octaver stage is published after input gating and before the pedal slots; it uses the existing EcoV1 shifter and does not claim ToneGrid tracking or sound parity. Existing generic boost/drive/fuzz and wah/compression/EQ/reverb/pitch roles do not reproduce ToneGrid's capture identities. Audio remains float32 between effects; device format conversion stays at the input/output boundaries. The bounded NAM inspector reads user-supplied JSON metadata only and records an exact-file SHA-256; it does not load or execute weights or verify the optional weights_hash.",
+      "project_controls": "Multifx keeps the existing 162-row categorized picker. Its separate pre-pedal Off/Transpose/Octaver stage uses the existing EcoV1 shifter and does not claim ToneGrid tracking or sound parity. A bounded inspector records exact-file SHA-256 for user-supplied NAM files. A separate native float32 runtime accepts bounded A2-shaped WaveNet and SlimmableContainer models, verifies an optional architecture-aware weights_hash claim, assumes the format's 48 kHz default when absent, and requires the model rate to match the host. Construction, reset, and prewarm occur off the callback; processing uses preallocated float32 scratch and advances model state while bypassed. This standalone processor is not yet connected to the production graph, picker, browser/WASM, or Windows live host. WASAPI decodes endpoint PCM once to float32, keeps effects float32, and encodes once at final render; browser audio is Float32. Android/Linux live routes and device-rate conversion remain open.",
       "verification": {
         "source_audit": "The pinned source snapshot, source files, build flags, licensing/content notices, and local requirements were compared. A 2026-12-16 refresh of the public README and LICENSING page reconfirmed AGPL-3.0-only for the original application code and separate terms for third-party content; the README also cautions that the public source snapshot is not a claim of complete correspondence to distributed binaries. The immutable source audit remains pinned at d1c6c58d9d4c36f3e6686228d0570c43df66004e.",
-        "documentation": "README.md and IMPLEMENTATION_CHECKLIST.md distinguish existing generic roles, implemented Tone Tilt/ADT/PitchEngine/NAM inspection, and remaining runtime/application features. make -s test-docs passes with 326 source requirements / 354 tracked rows; after this update, make -s research-verify should report 273 completed checkpoints / 19 queued.",
+        "documentation": "README.md, IMPLEMENTATION_CHECKLIST.md, and LATENCY_AND_QUALITY.md record native A2 runtime scope, benchmark qualifications, single float32 audio stream requirements, and remaining host/preset work. make -s test-docs passes with 326 source requirements / 354 tracked rows; after this record, make -s research-verify should report 274 completed checkpoints / 19 queued.",
         "pre_pedal_pitch_engine": "Implementation and full local validation are recorded in the separate completed checkpoint 'ToneGrid source adoption — pre-pedal PitchEngine' at 0f0e06800b04057c20490fb593be50027411c5cf.",
-        "nam_metadata_inspector": "Implementation/docs commit d0f6209c56622428397921a4ce6d42e2b82a8505 is published and verified on origin/main. The focused native test, MinGW cross-build, effect/graph continuity checks, docs, JSON, research, and whitespace checks pass; NAM runtime, full preset loading, and physical device checks remain open."
+        "nam_metadata_inspector": "Implementation/docs commit d0f6209c56622428397921a4ce6d42e2b82a8505 is published and verified on origin/main. The focused native test, MinGW cross-build, effect/graph continuity checks, docs, JSON, research, and whitespace checks pass; NAM runtime, full preset loading, and physical device checks remain open.",
+        "nam_native_runtime": "Implementation and local validation are published as 3003787115ce7c9dd8806d9226cf2e11204b1c51 on upstream main. Focused native runtime and inspector tests, MinGW cross-build, documentation, research, JSON, and whitespace checks pass. Browser/WASM and Windows live-host integration, prepared model swaps, complete presets, and physical device checks remain open."
       },
       "remaining": [
-        "Integrate and test supported NAM playback including A2 Fast; verify the architecture-aware weights_hash; add calibration, off-callback loading and prewarm, and model provenance. Metadata-only inspection is now published.",
+        "Integrate the published native A2 NAM runtime into production graphs and browser/WASM and Windows host routes; add prepared no-gap model swaps, input calibration, model provenance, and per-host CPU/memory/latency tests. Native standalone playback, off-callback load/prewarm, optional architecture-aware weights_hash verification, and the 48 kHz default are published.",
         "Repeat the PitchEngine callback benchmark during a controlled quiet-host window; the post-optimization desktop run had one down-only deadline miss with a 184.165% outlier at host load 6.49.",
         "Implement full 13-slot preset graphs and production preset/scene persistence.",
         "Add tested device-rate adaptation at capture/render boundaries where required.",
@@ -10144,7 +10181,7 @@
         "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/CONTENT.md"
       ],
       "qualification": "This is an adoption roadmap, not a claim of source or application parity. ToneGrid's original application code is AGPL-3.0-only; confirmed original illustrations and specific partner-contributed presets also fall under that grant to the extent applicable rights are held. NAM captures, IRs, lesson media, partner logos, and other third-party content keep separate terms. Multifx does not copy source or bundle those assets. VST3 and TONE3000 are separate optional integrations, not pedal DSP effects.",
-      "status": "The pre-pedal PitchEngine is published in 0f0e06800b04057c20490fb593be50027411c5cf and the bounded metadata-only NAM inspector is published in d0f6209c56622428397921a4ce6d42e2b82a8505. The wider ToneGrid adoption remains in progress; full NAM playback/A2 Fast, presets, rate adaptation, calibration, output processing, recording, and app workflows remain open."
+      "status": "The pre-pedal PitchEngine is published in 0f0e06800b04057c20490fb593be50027411c5cf, the bounded NAM inspector in d0f6209c56622428397921a4ce6d42e2b82a8505, and the native NAM A2 runtime in 3003787115ce7c9dd8806d9226cf2e11204b1c51. The wider ToneGrid adoption remains in progress: host graph integration and no-gap model swaps, full presets, rate adaptation, calibration, model-attached output processing, recording, and application workflows remain open."
     }
   ],
   "previous_checkpoint": {
