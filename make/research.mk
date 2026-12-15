@@ -1254,3 +1254,20 @@ verify-tonegrid-source-adoption-checkpoint:
 
 test-tonegrid-source-adoption-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_source_adoption_checkpoint.py
+
+# ToneGrid-inspired pre-pedal PitchEngine implementation history.
+.PHONY: plan-tonegrid-pre-pedal-pitch-checkpoint \
+	apply-tonegrid-pre-pedal-pitch-checkpoint \
+	verify-tonegrid-pre-pedal-pitch-checkpoint \
+	test-tonegrid-pre-pedal-pitch-checkpoint
+plan-tonegrid-pre-pedal-pitch-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_pre_pedal_pitch_checkpoint.py plan
+
+apply-tonegrid-pre-pedal-pitch-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_pre_pedal_pitch_checkpoint.py apply
+
+verify-tonegrid-pre-pedal-pitch-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_pre_pedal_pitch_checkpoint.py verify
+
+test-tonegrid-pre-pedal-pitch-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_pre_pedal_pitch_checkpoint.py

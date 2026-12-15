@@ -66,6 +66,49 @@
   },
   "completed_checkpoints": [
     {
+      "name": "ToneGrid source adoption — pre-pedal PitchEngine",
+      "date": "2026-12-16",
+      "device": "ToneGrid pinned public source snapshot d1c6c58d9d4c36f3e6686228d0570c43df66004e; no device firmware or ToneGrid sound parity is claimed.",
+      "feature": "Add the separate mono Off/Transpose/Octaver PitchEngine before the pedal slots, after input gating, without adding a picker row.",
+      "category": "pre-pedal pitch stage",
+      "documented_controls": "ToneGrid's source separates its mono PitchEngine from the 13-slot pedal graph and exposes Off, Transpose, and Octaver roles. The project range, defaults, crossfade, latency, and DSP are independently authored.",
+      "project_controls": "Off is the default and remains immediate. Transpose is −24…+24 semitones. Octaver defaults to dry 100%, down 50%, and up 0%. The stage runs after the selected input gate and before remaining pedals; stereo input folds to a mono pitch path and becomes dual-mono while wet.",
+      "verification": {
+        "native": "make -s test-pre-pedal-pitch-engine passes 1/1. It verifies bounded parameters, Off passthrough, transpose/octave voices, no silent blocks, bounded sample steps, and zero processing allocations.",
+        "offline_cli": "make -s test-multi-delay-cli passes the offline render CLI suite, including pre-pedal Off/Transpose/Octaver, validation errors, and the linked local Guitar-TECHS DI fixture.",
+        "browser_wasm": "make -s web-test-pre-pedal-pitch-engine passes on HeadlessChrome 151 using 48 kHz stereo prerecorded Guitar-TECHS DI. Off→Transpose +12→Off stays audible with bounded adjacent-sample changes, no silent blocks, no worklet restart, and stable state. PitchEngine state is 504,316 B; chain memory is 102,694,180 B and WASM memory 120,848,384 B across switching.",
+        "windows": "make -s test-windows-pre-pedal-pitch-engine and make -s test-windows-switch-continuity pass 1/1 each; callbacks allocate zero times and preserve audible output. make -s windows-cross-build compiles all 132 MinGW targets. Physical Windows endpoint playback remains manual.",
+        "audio_boundary": "The WASAPI input PCM is decoded once into the float capture ring; the new stage and all pedals process float32; output PCM is encoded once after the final stage. Browser AudioWorklet uses Float32.",
+        "performance": "AMD Ryzen 9 5950X Release, 48 kHz mono, 128-frame callback (2.6667 ms budget), 2,048 warm-up and 20,000 measured callbacks per profile. State is 315,728 B, 1,072 B below the initial layout. p95 callback-budget shares: 5.7189% transpose, 6.0981% down-only, 10.4673% with both Octaver voices, and 5.3754% mode cycling. One down-only callback missed its budget, with a 184.165% maximum outlier while desktop load was 6.49; repeat in a quiet window. These are whole-stage desktop measurements, not target-device or ToneGrid DSP figures.",
+        "documentation": "make -s test-docs passes (326 source requirements / 354 tracked rows); after ledger application, make -s research-verify passes with 272 completed checkpoints / 19 queued. jq JSON validation and git diff --check pass."
+      },
+      "remaining": [
+        "Repeat the PitchEngine callback benchmark during a controlled quiet-host window; the post-optimization desktop run had one down-only deadline miss with a 184.165% outlier at host load 6.49.",
+        "Human listening, physical Windows endpoint playback, and sustained target-device timing remain manual.",
+        "Full 13-slot preset graph persistence and gapless preset switching remain separate implementation work.",
+        "Android/Linux live audio adapters and tested device-rate adaptation remain open."
+      ],
+      "official_source": {
+        "urls": [
+          "https://github.com/gbenselum/tonegrid-source/tree/d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Effects/Pitch/PitchEngine.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Effects/Pitch/PitchEngine.cpp",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/LICENSING.md",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/CONTENT.md"
+        ]
+      },
+      "source_urls": [
+        "https://github.com/gbenselum/tonegrid-source/tree/d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Effects/Pitch/PitchEngine.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Effects/Pitch/PitchEngine.cpp",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/LICENSING.md",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/CONTENT.md"
+      ],
+      "qualification": "This is an independently authored role implementation. No ToneGrid source, NAM captures, IRs, presets, graphics, or lesson content is copied or bundled. The source project's AGPL-3.0-only code and its separately licensed content are not redistributed here. No tracking, latency, DSP, or sound parity is claimed.",
+      "implementation_commit": "0f0e06800b04057c20490fb593be50027411c5cf",
+      "status": "Implementation commit 0f0e06800b04057c20490fb593be50027411c5cf is published and verified on origin/main. Native, offline CLI, browser/WASM, portable WASAPI, continuity, MinGW, documentation, and research checks pass; the measured host-load outlier, human listening, physical endpoint, and target-device checks remain open."
+    },
+    {
       "name": "ToneGrid source adoption — Tone Tilt and ADT Spread",
       "date": "2026-12-16",
       "device": "ToneGrid public source snapshot d1c6c58d9d4c36f3e6686228d0570c43df66004e; no device firmware or ToneGrid sound parity is claimed.",
@@ -10022,13 +10065,14 @@
       "feature": "Track all relevant ToneGrid DSP, audio-route, model, preset, and application features separately from Multifx's existing generic effect families.",
       "category": "source adoption audit",
       "documented_controls": "The source includes a 13-slot board (nine NAM capture identities and four ordinary pedals), a distinct mono PitchEngine, Tone Tilt, ADT Stereo Spread, static model-metadata Amp Normalization, and model-attached Amp EQ. The wider application includes device-rate conversion, NAM_ENABLE_A2_FAST, optional VST3 hosting, TONE3000 library/download integration, calibration/compensation, local preset/library flows, session recording, and PLAY/JAM/LEARN/RECORD modules.",
-      "project_controls": "Multifx keeps the existing 162-row categorized picker. The native pre-pedal PitchEngine core is being validated; complete platform routes are still open. Existing generic boost/drive/fuzz and wah/compression/EQ/reverb/pitch roles do not reproduce ToneGrid's capture identities. Audio remains float32 between effects, with any required sample-rate conversion confined to device boundaries.",
+      "project_controls": "Multifx keeps the existing 162-row categorized picker. The separate pre-pedal Off/Transpose/Octaver stage is published after input gating and before the pedal slots; it uses the existing EcoV1 shifter and does not claim ToneGrid tracking or sound parity. Existing generic boost/drive/fuzz and wah/compression/EQ/reverb/pitch roles do not reproduce ToneGrid's capture identities. Audio remains float32 between effects; device format conversion stays at the input/output boundaries.",
       "verification": {
-        "source_audit": "The pinned repository, README, source file map, build flags, license/content notices, and local Multifx requirements were compared. The browser web tool could not open GitHub pages in this turn; the previously audited immutable snapshot and exact source URLs were used.",
-        "documentation": "README.md and IMPLEMENTATION_CHECKLIST.md enumerate the source feature set and separate existing roles, implementation work, optional integrations, licensing, and current eight-stage/13-slot mismatch. make -s test-docs passes with 326 source requirements / 354 tracked rows; make -s research-verify passes with 271 completed checkpoints / 19 queued; jq empty research-state.json and git diff --check pass."
+        "source_audit": "The pinned source snapshot, source files, build flags, licensing/content notices, and local requirements were compared. A 2026-12-16 refresh of the public README and LICENSING page reconfirmed AGPL-3.0-only for the original application code and separate terms for third-party content; the README also cautions that the public source snapshot is not a claim of complete correspondence to distributed binaries. The immutable source audit remains pinned at d1c6c58d9d4c36f3e6686228d0570c43df66004e.",
+        "documentation": "README.md and IMPLEMENTATION_CHECKLIST.md distinguish existing generic roles, implemented Tone Tilt/ADT/PitchEngine, and remaining application features. make -s test-docs passes with 326 source requirements / 354 tracked rows; after this update make -s research-verify should report 272 completed checkpoints / 19 queued.",
+        "pre_pedal_pitch_engine": "Implementation and full local validation are recorded in the separate completed checkpoint 'ToneGrid source adoption — pre-pedal PitchEngine' at 0f0e06800b04057c20490fb593be50027411c5cf."
       },
       "remaining": [
-        "Complete pre-pedal mono PitchEngine wiring and tests in browser/WASM, offline CLI, and Windows.",
+        "Repeat the PitchEngine callback benchmark during a controlled quiet-host window; the post-optimization desktop run had one down-only deadline miss with a 184.165% outlier at host load 6.49.",
         "Implement full 13-slot preset graphs and production preset/scene persistence.",
         "Add tested device-rate adaptation at capture/render boundaries where required.",
         "Audit supported NAM architectures including A2 Fast, then implement model metadata, calibration, off-callback loading, and provenance.",
@@ -10066,7 +10110,7 @@
         "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/CONTENT.md"
       ],
       "qualification": "This is an adoption roadmap, not a claim of source or application parity. ToneGrid's application is AGPL-3.0-only; its NAM captures, IRs, presets, graphics, logos, and lesson content have separate terms. Multifx does not copy source or bundle those assets. VST3 and TONE3000 are separate optional integrations, not pedal DSP effects.",
-      "status": "Full pinned-source map recorded in README.md and IMPLEMENTATION_CHECKLIST.md. Implementation remains incomplete; finish automated routes and in-scope features before leaving only manual tests."
+      "status": "The pre-pedal PitchEngine is implemented and published in 0f0e06800b04057c20490fb593be50027411c5cf; its tests and desktop resource measurements are recorded in the completed checkpoint. The wider ToneGrid adoption roadmap remains in progress; see remaining for preset graphs, rate adaptation, NAM, calibration, output processing, recording, optional integrations, and app workflows."
     }
   ],
   "previous_checkpoint": {
