@@ -232,6 +232,10 @@ web-test-stadium-tap-chorus: test-stadium-tap-chorus web-build
 test-windows-stadium-tap-chorus:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_wasapi_stadium_tap_chorus_tests --test-filter '^tabletfx_wasapi_stadium_tap_chorus_tests$$' --verbose
 
+.PHONY: test-windows-stadium-tap-modulation-reset
+test-windows-stadium-tap-modulation-reset:
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_wasapi_tap_modulation_reset_tests --test-filter '^tabletfx_wasapi_tap_modulation_reset_tests$$' --verbose
+
 .PHONY: test-windows-fractal-chorus-width
 test-windows-fractal-chorus-width:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_wasapi_chorus_width_tests --test-filter '^tabletfx_wasapi_chorus_width_tests$$' --verbose

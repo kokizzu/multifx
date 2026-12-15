@@ -532,6 +532,11 @@ void Flanger::process(std::span<float> interleaved,
 void Flanger::reset() noexcept {
     std::fill(storage_.begin(), storage_.end(), 0.0F);
     write_frame_ = 0;
+    reset_modulation_phase();
+    retarget(true);
+}
+
+void Flanger::reset_modulation_phase() noexcept {
     sine_phase_ = 0.0F;
     cosine_phase_ = 1.0F;
     lfo_phase_cycles_ = 0.0F;
@@ -539,7 +544,6 @@ void Flanger::reset() noexcept {
     reset_lfo_random_state();
     reset_lfo_high_cut_state();
     normalization_counter_ = 0;
-    retarget(true);
 }
 
 float Flanger::bounded(float value, float fallback,

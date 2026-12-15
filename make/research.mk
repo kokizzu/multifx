@@ -63,6 +63,19 @@ verify-stadium-tap-chorus-checkpoint:
 test-stadium-tap-chorus-checkpoint:
 	$(PYTHON) scripts/record_stadium_tap_chorus_checkpoint.py test
 
+.PHONY: plan-stadium-tap-modulation-wasapi-checkpoint apply-stadium-tap-modulation-wasapi-checkpoint verify-stadium-tap-modulation-wasapi-checkpoint test-stadium-tap-modulation-wasapi-checkpoint
+plan-stadium-tap-modulation-wasapi-checkpoint:
+	$(PYTHON) scripts/record_stadium_tap_modulation_wasapi_checkpoint.py plan
+
+apply-stadium-tap-modulation-wasapi-checkpoint:
+	$(PYTHON) scripts/record_stadium_tap_modulation_wasapi_checkpoint.py apply
+
+verify-stadium-tap-modulation-wasapi-checkpoint:
+	$(PYTHON) scripts/record_stadium_tap_modulation_wasapi_checkpoint.py verify
+
+test-stadium-tap-modulation-wasapi-checkpoint:
+	$(PYTHON) scripts/record_stadium_tap_modulation_wasapi_checkpoint.py test
+
 .PHONY: plan-stadium-source-audit-checkpoint apply-stadium-source-audit-checkpoint verify-stadium-source-audit-checkpoint test-stadium-source-audit-checkpoint
 plan-stadium-source-audit-checkpoint:
 	$(PYTHON) scripts/record_stadium_source_audit_checkpoint.py plan

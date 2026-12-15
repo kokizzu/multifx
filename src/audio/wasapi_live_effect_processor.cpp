@@ -27,6 +27,23 @@ constexpr float kLimiterReleaseMs = 80.0F;
            layout == GuitarGraphicEQLayout::TenBand;
 }
 
+[[nodiscard]] bool has_modulation_phase_reset_hook(
+    WasapiLiveEffectId effect) noexcept {
+    switch (effect) {
+    case WasapiLiveEffectId::chorus:
+    case WasapiLiveEffectId::flanger:
+    case WasapiLiveEffectId::manual_thru_zero_flanger:
+    case WasapiLiveEffectId::step_tremolo:
+    case WasapiLiveEffectId::stereo_harmonic_tremolo:
+    case WasapiLiveEffectId::tone_master_tube_bias_tremolo:
+    case WasapiLiveEffectId::barber_pole_phaser:
+    case WasapiLiveEffectId::xr1_wow_flutter:
+        return true;
+    default:
+        return false;
+    }
+}
+
 } // namespace
 
 bool parse_wasapi_live_effect_id(std::string_view text,
@@ -1229,15 +1246,24 @@ bool WasapiLiveEffectProcessor::set_project_tap_tempo_bpm(
     return false;
 }
 
-bool WasapiLiveEffectProcessor::request_chorus_modulation_phase_reset()
-    noexcept {
-    if (selected_effect_ != WasapiLiveEffectId::chorus ||
-        !ready_.load(std::memory_order_acquire)) {
+bool WasapiLiveEffectProcessor::supports_modulation_phase_reset()
+    const noexcept {
+    return has_modulation_phase_reset_hook(selected_effect_) &&
+        ready_.load(std::memory_order_acquire);
+}
+
+bool WasapiLiveEffectProcessor::request_modulation_phase_reset() noexcept {
+    if (!supports_modulation_phase_reset()) {
         return false;
     }
-    chorus_modulation_phase_reset_requested_.store(
-        true, std::memory_order_release);
+    modulation_phase_reset_requested_.store(true, std::memory_order_release);
     return true;
+}
+
+bool WasapiLiveEffectProcessor::request_chorus_modulation_phase_reset()
+    noexcept {
+    return selected_effect_ == WasapiLiveEffectId::chorus &&
+        request_modulation_phase_reset();
 }
 
 bool WasapiLiveEffectProcessor::set_prime_drum_machine_accent_pressed(
@@ -2144,8 +2170,7 @@ bool WasapiLiveEffectProcessor::configure_runtime(
     phrase_looper_command_requested_.store(0U, std::memory_order_relaxed);
     glooper_command_requested_.store(0U, std::memory_order_relaxed);
     shuffling_looper_command_requested_.store(0U, std::memory_order_relaxed);
-    chorus_modulation_phase_reset_requested_.store(
-        false, std::memory_order_relaxed);
+    modulation_phase_reset_requested_.store(false, std::memory_order_relaxed);
     phrase_looper_double_pending_.store(false, std::memory_order_relaxed);
     max_callback_frames_ = runtime.max_block_frames;
     input_channels_ = runtime.input_channels;
@@ -2197,8 +2222,9 @@ void WasapiLiveEffectProcessor::process(
         return;
     }
 
-    if (selected_effect_ == WasapiLiveEffectId::chorus &&
-        chorus_modulation_phase_reset_requested_.exchange(
+    if (has_modulation_phase_reset_hook(selected_effect_) &&
+        modulation_phase_reset_requested_.load(std::memory_order_acquire) &&
+        modulation_phase_reset_requested_.exchange(
             false, std::memory_order_acq_rel)) {
         chain_.reset_modulation_phase();
     }

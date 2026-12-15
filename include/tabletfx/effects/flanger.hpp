@@ -109,6 +109,7 @@ public:
     [[nodiscard]] float current_feedback() const noexcept { return current_feedback_; }
 
     void process(std::span<float> interleaved, std::uint16_t channels) noexcept override;
+    void reset_modulation_phase() noexcept override;
     void reset() noexcept override;
 
 private:

@@ -40,6 +40,10 @@ The live Helix Stadium Effects manual selector reads `v1.4 Rev D / v1.3 Rev B / 
 
 TabletFX now routes its global TAP action to the existing Chorus at Modulation picker ID 16. The project hook starts its local LFO at 0° and preserves delay/filter history, controls, and active smoothing ramps. This local oscillator reset is separate from Chorus's shared LFO1 synchronization. It does not measure tempo or change the rate, and it adds no Chorus DSP state or per-sample work. The Windows host carries the request in a lock-free atomic control flag. These are project choices, not evidence of Stadium phase, DSP, or sound parity.
 
+### Windows live-host phase-reset routes (2026-12-15)
+
+The Windows WASAPI single-effect host maps M to a callback-boundary, phase-only reset for Chorus, Flanger, Manual Through-Zero Flanger, Step Tremolo, Stereo Harmonic Tremolo, Tone Master Tube Bias Tremolo, Barber Pole Phaser, and XR1 Wow Flutter. This reuses existing effect processors and IDs; it adds no picker row, effect buffer, effect state, or fixed latency. Supported routes perform one lock-free request-flag load per callback and exchange the flag only when a reset is pending; there is no callback allocation or per-sample reset work. Flanger retains its delay history, and Step Tremolo retains its current gain and uses its existing transition ramp when the reset selects a different step. Rotary is a documented TAP example but has no Windows WASAPI route in this project, so it is not included. This host command is separate from tap-tempo and does not prove that Stadium offers the same per-model behavior or phase. The manual selector revision and installed firmware remain as recorded above.
+
 ### Shimmer and octave-down pitch evidence (REV-10, 2026-12-08)
 
 The current Helix Stadium catalogue lists Mono and Stereo **Shimmer** models,

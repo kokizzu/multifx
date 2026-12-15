@@ -4,11 +4,12 @@ PYTHON ?= python3
 	test-pitch-ring-mod \
 	audio-fixtures-plan audio-fixtures-fetch audio-fixtures-verify audio-fixtures-inspect \
 	test-audio-fixtures test-web-chrome-startup windows-cross-build web-toolchain-bootstrap web-toolchain-verify \
-test-windows-host test-windows-switch-continuity test-windows-treble-booster test-windows-block-mix test-windows-poly-pitch-shifter test-windows-stereo-filter test-windows-stereo-filter-random-lfo test-windows-convolution-reverb test-windows-phrase-looper test-windows-glooper test-windows-shuffling-looper test-windows-compressor-sidechain test-windows-stadium-tap-chorus \
+	test-windows-host test-windows-switch-continuity test-windows-treble-booster test-windows-block-mix test-windows-poly-pitch-shifter test-windows-stereo-filter test-windows-stereo-filter-random-lfo test-windows-convolution-reverb test-windows-phrase-looper test-windows-glooper test-windows-shuffling-looper test-windows-compressor-sidechain test-windows-stadium-tap-chorus \
 	test-windows-pedal-compressor-sidechain test-windows-optical-compressor-sidechain \
 	test-windows-fet-compressor-sidechain \
 	test-windows-auto-swell-sidechain \
 	test-stadium-tap-phaser web-test-stadium-tap-phaser test-stadium-tap-chorus web-test-stadium-tap-chorus \
+	test-windows-stadium-tap-modulation-reset \
 	test-windows-fast-hard-gate-sidechain \
 	test-windows-fractal-diatonic-guide \
 	test-windows-fractal-three-voice-synth \
@@ -16,7 +17,7 @@ test-windows-host test-windows-switch-continuity test-windows-treble-booster tes
 	web-build web-browser-test web-test web-test-mono-guitar-synth-arpeggiator \
 	web-test-multi-delay-echo-drive \
 	web-test-mercator-distortion web-serve diff-check bench-pitch-ring-mod \
-	bench-mercator-distortion bench-muff-fuzz bench-multi-delay-echo-drive
+	bench-mercator-distortion bench-muff-fuzz bench-multi-delay-echo-drive plan-stadium-tap-modulation-wasapi-checkpoint apply-stadium-tap-modulation-wasapi-checkpoint verify-stadium-tap-modulation-wasapi-checkpoint test-stadium-tap-modulation-wasapi-checkpoint
 
 DATA_DIR ?= auto
 FIXTURE_LINK ?= testdata/reference_audio

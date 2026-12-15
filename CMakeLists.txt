@@ -367,6 +367,11 @@ add_executable(tabletfx_wasapi_stadium_tap_chorus_tests
 target_link_libraries(tabletfx_wasapi_stadium_tap_chorus_tests
     PRIVATE tabletfx_wasapi_live_processor)
 
+add_executable(tabletfx_wasapi_tap_modulation_reset_tests
+    tests/test_wasapi_tap_modulation_reset.cpp)
+target_link_libraries(tabletfx_wasapi_tap_modulation_reset_tests
+    PRIVATE tabletfx_wasapi_live_processor)
+
 add_executable(tabletfx_wasapi_chorus_width_tests
     tests/test_wasapi_chorus_width.cpp)
 target_link_libraries(tabletfx_wasapi_chorus_width_tests
@@ -1423,6 +1428,8 @@ add_test(NAME tabletfx_sweep_delay_goose_parity_tests
         COMMAND tabletfx_wasapi_live_processor_tests --multi-delay-echo-drive-only)
     add_test(NAME tabletfx_wasapi_stadium_tap_chorus_tests
         COMMAND tabletfx_wasapi_stadium_tap_chorus_tests)
+    add_test(NAME tabletfx_wasapi_tap_modulation_reset_tests
+        COMMAND tabletfx_wasapi_tap_modulation_reset_tests)
     add_test(NAME tabletfx_wasapi_chorus_width_tests
         COMMAND tabletfx_wasapi_chorus_width_tests)
     add_test(NAME tabletfx_wasapi_treble_booster_tests

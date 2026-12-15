@@ -116,6 +116,10 @@ void StepTremolo::reset() noexcept {
     ramp_remaining_ = 0;
 }
 
+void StepTremolo::reset_modulation_phase() noexcept {
+    phase_ = 0.0F;
+}
+
 float StepTremolo::bounded(float value, float fallback,
                            float minimum, float maximum) noexcept {
     return std::isfinite(value) ? std::clamp(value, minimum, maximum) : fallback;
