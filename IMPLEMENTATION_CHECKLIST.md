@@ -2597,5 +2597,5 @@ The handoff-named `make comparison-plan` and `make comparison-verify` targets ar
 - [ ] Repeat the callback benchmark during a quiet host window; the host was busy when checked at 2026-12-15 14:44 SGT (load 6.37/6.62/6.83; Go, W2.test, OBS, ClickHouse, and Firefox were active), so a repeat then would be noisy. Latest quiet-host check at 2026-12-15 15:14 SGT found load 9.39/8.62/7.87, with a migration-title job, OBS, Hakuneko, ClickHouse, Firefox, and other active processes competing for CPU; defer timing until a quiet window.
 - [x] Published implementation/docs commit `1b003b4c5ead27c8ecf1c15621937f1d09401451` on verified origin/main; a fresh fetch confirms zero ahead/behind.
 - [x] Applied the source-qualified Echo Drive record to research-state.json with implementation commit `1b003b4c5ead27c8ecf1c15621937f1d09401451`; preserved the 19-item research queue and independent cursor.
-- [ ] Commit and push this research-state/checklist ledger update to verified main, then record its commit SHA.
+- [x] Published Echo Drive research-state/checklist ledger commit `dd5ca95d22bf53ecd993d1023e09718213a64a9f` to verified origin/main; a fresh fetch confirms zero ahead/behind.
 - [ ] Manual listening and physical Windows playback; exact FM9 Mark II Turbo/installed firmware applicability and sustained target-device timing remain open.
