@@ -1141,6 +1141,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                   ladder_filter_only: bool = False,
                   stereo_harmonic_tremolo_only: bool = False,
                   ratchet_only: bool = False,
+                  effect_switch_continuity_only: bool = False,
                   nonlinear_reverb_only: bool = False,
                   heliosphere_delay_only: bool = False,
                    dynamic_bloom_only: bool = False,
@@ -1232,6 +1233,10 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
         if xr1_global_output_eq_only and prerecorded_guitar_source is None:
             raise SystemExit(
                 "Focused XR1 Global Output EQ browser test requires the local prerecorded guitar DI fixture."
+            )
+        if effect_switch_continuity_only and prerecorded_guitar_source is None:
+            raise SystemExit(
+                "Effect-switch continuity browser test requires the local prerecorded stereo Guitar-TECHS DI fixture."
             )
         if spring_reverb_only and prerecorded_guitar_source is None:
             raise SystemExit(
@@ -1354,7 +1359,8 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                       or chamber_reverb_only
                      or cabinet_ir_filters_only
                      or muff_fuzz_only or glooper_only or ladder_filter_only
-                       or stereo_harmonic_tremolo_only or ratchet_only
+                            or stereo_harmonic_tremolo_only or ratchet_only
+                            or effect_switch_continuity_only
                         or nonlinear_reverb_only or heliosphere_delay_only
                           or dynamic_bloom_only or crystal_echoes_only
                            or crisscross_delay_only or tesselator_delay_only
@@ -1996,6 +2002,8 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             url = base_url + "/web/index.html?selftest=stereo-harmonic-tremolo"
         elif ratchet_only:
             url = base_url + "/web/index.html?selftest=ratchet"
+        elif effect_switch_continuity_only:
+            url = base_url + "/web/index.html?selftest=effect-switch-continuity"
         elif nonlinear_reverb_only:
             url = base_url + "/web/index.html?selftest=nonlinear-reverb"
         elif heliosphere_delay_only:
@@ -2514,7 +2522,8 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                 or chamber_reverb_only
                 or ladder_filter_only
                 or stereo_harmonic_tremolo_only
-                or ratchet_only or nonlinear_reverb_only
+                or ratchet_only or effect_switch_continuity_only
+                or nonlinear_reverb_only
                 or glooper_only or phrase_looper_only or shuffling_looper_only
                 or cabinet_ir_filters_only
                 or crisscross_delay_only or multiband_compressor_only
@@ -2907,6 +2916,7 @@ def main() -> None:
         "test-fractal-ladder-filter",
         "test-stereo-harmonic-tremolo",
         "test-ratchet",
+        "test-effect-switch-continuity",
         "test-nonlinear-reverb",
         "test-heliosphere-delay",
         "test-dynamic-bloom",
@@ -3015,6 +3025,8 @@ def main() -> None:
         browser_test(stereo_harmonic_tremolo_only=True)
     elif action == "test-ratchet":
         browser_test(ratchet_only=True)
+    elif action == "test-effect-switch-continuity":
+        browser_test(effect_switch_continuity_only=True)
     elif action == "test-nonlinear-reverb":
         browser_test(nonlinear_reverb_only=True)
     elif action == "test-heliosphere-delay":

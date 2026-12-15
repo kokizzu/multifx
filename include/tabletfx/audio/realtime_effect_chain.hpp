@@ -1,6 +1,7 @@
 #pragma once
 
 #include "tabletfx/audio/block_mix.hpp"
+#include "tabletfx/audio/effect_switch_transition.hpp"
 #include "tabletfx/audio/lfo1_controller.hpp"
 #include "tabletfx/effect.hpp"
 
@@ -103,7 +104,11 @@ public:
     }
 
     // Only mono and stereo are accepted. Invalid layouts leave audio unchanged.
-    // The method performs no allocation, locking, or waiting.
+    // Enable changes smooth only the wet/output difference over 256 frames;
+    // the current dry input remains immediate and process_bypassed() retains
+    // its tail behavior. The caller supplies dry_scratch only when a reduced
+    // block mix requires it. Processing performs no allocation, locking, or
+    // waiting.
     [[nodiscard]] bool process(std::span<float> interleaved,
                                std::uint16_t channels,
                                std::span<float> dry_scratch = {}) noexcept {
@@ -168,6 +173,7 @@ public:
     void reset() noexcept {
         lfo1_controller_.reset();
         for (std::size_t index = 0U; index < stage_count_; ++index) {
+            stages_[index].transition.reset();
             stages_[index].effect->reset();
         }
     }
@@ -188,6 +194,7 @@ private:
         std::atomic<bool> enabled{false};
         std::atomic<std::uint8_t> block_mix_percent{
             kDefaultBlockMixPercent};
+        EffectSwitchTransition transition{};
     };
 
     template <typename ProcessEnabled>
@@ -201,15 +208,18 @@ private:
         }
         const std::size_t samples = interleaved.size();
         std::array<std::uint8_t, kMaxStages> stage_state{};
+        std::array<bool, kMaxStages> target_enabled{};
         for (std::size_t index = 0U; index < stage_count_; ++index) {
             const Stage& stage = stages_[index];
-            const bool enabled =
+            const bool requested_enabled =
                 stage.enabled.load(std::memory_order_acquire);
             const std::uint8_t wet_percent =
                 stage.block_mix_percent.load(std::memory_order_acquire);
+            target_enabled[index] = requested_enabled;
             stage_state[index] = static_cast<std::uint8_t>(
-                (enabled ? kEnabledStageFlag : 0U) | wet_percent);
-            if (enabled && wet_percent < kDefaultBlockMixPercent &&
+                (requested_enabled ? kEnabledStageFlag : 0U) | wet_percent);
+            if (requested_enabled &&
+                wet_percent < kDefaultBlockMixPercent &&
                 dry_scratch.size() < samples) {
                 return false;
             }
@@ -220,6 +230,8 @@ private:
         for (std::size_t index = 0U; index < stage_count_; ++index) {
             Stage& stage = stages_[index];
             const std::uint8_t state = stage_state[index];
+            stage.transition.begin_block(
+                interleaved, channels, target_enabled[index]);
             if ((state & kEnabledStageFlag) != 0U) {
                 const std::uint8_t wet_percent =
                     static_cast<std::uint8_t>(state & kStageMixPercentMask);
@@ -237,6 +249,7 @@ private:
             } else {
                 stage.effect->process_bypassed(interleaved, channels);
             }
+            stage.transition.end_block(interleaved, channels);
         }
         return true;
     }

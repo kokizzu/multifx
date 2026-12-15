@@ -1,5 +1,6 @@
 #include "tabletfx/effect.hpp"
 #include "tabletfx/audio/block_mix.hpp"
+#include "tabletfx/audio/effect_switch_transition.hpp"
 #include "tabletfx/audio/lfo1_controller.hpp"
 #include "tabletfx/channel_conversion.hpp"
 #include "tabletfx/effects.hpp"
@@ -732,7 +733,6 @@ public:
                 euclidean_delay_enabled_ = false;
                 if (euclidean_delay_ && !euclidean_delay_parameters_.trails) {
                     euclidean_delay_->reset();
-                    euclidean_delay_.reset();
                 }
                 return true;
             }
@@ -758,7 +758,6 @@ public:
                 if (synth_texture_reverb_ &&
                     !synth_texture_reverb_parameters_.spillover) {
                     synth_texture_reverb_->reset();
-                    synth_texture_reverb_.reset();
                 }
                 return true;
             }
@@ -784,7 +783,6 @@ public:
                 prime_drum_machine_enabled_ = false;
                 if (prime_drum_machine_) {
                     prime_drum_machine_->reset();
-                    prime_drum_machine_.reset();
                 }
                 return true;
             }
@@ -809,9 +807,14 @@ public:
         }
         if (index == 129U) {
             if (enabled && !plex_verb_) {
-                plex_verb_ = std::make_unique<tabletfx::PlexVerb>(
-                    static_cast<float>(sample_rate_), channels_,
-                    plex_verb_parameters_);
+                try {
+                    plex_verb_ = std::make_unique<tabletfx::PlexVerb>(
+                        static_cast<float>(sample_rate_), channels_,
+                        plex_verb_parameters_);
+                } catch (...) {
+                    plex_verb_enabled_ = false;
+                    return false;
+                }
             }
             plex_verb_enabled_ = enabled;
             if (!enabled && plex_verb_ &&
@@ -822,8 +825,12 @@ public:
         }
         if (index == 130U) {
             if (enabled && !muff_fuzz_) {
-                muff_fuzz_ = std::make_unique<tabletfx::MuffFuzz>(
-                    static_cast<float>(sample_rate_), muff_fuzz_parameters_);
+                try {
+                    muff_fuzz_ = std::make_unique<tabletfx::MuffFuzz>(
+                        static_cast<float>(sample_rate_), muff_fuzz_parameters_);
+                } catch (...) {
+                    return false;
+                }
             }
             muff_fuzz_enabled_ = enabled;
             if (!enabled && muff_fuzz_) muff_fuzz_->reset();
@@ -1019,8 +1026,13 @@ public:
         }
         if (index == 149U) {
             if (enabled && !shimmer_verb_) {
-                shimmer_verb_ = std::make_unique<tabletfx::ShimmerVerb>(
-                    static_cast<float>(sample_rate_), shimmer_verb_parameters_);
+                try {
+                    shimmer_verb_ = std::make_unique<tabletfx::ShimmerVerb>(
+                        static_cast<float>(sample_rate_), shimmer_verb_parameters_);
+                } catch (...) {
+                    shimmer_verb_enabled_ = false;
+                    return false;
+                }
             }
             shimmer_verb_enabled_ = enabled;
             if (!enabled && shimmer_verb_ &&
@@ -1031,9 +1043,15 @@ public:
         }
         if (index == 150U) {
             if (enabled && !xr1_wow_flutter_) {
-                xr1_wow_flutter_ = std::make_unique<tabletfx::Xr1WowFlutter>(
-                    static_cast<float>(sample_rate_), channels_,
-                    xr1_wow_flutter_parameters_);
+                try {
+                    xr1_wow_flutter_ =
+                        std::make_unique<tabletfx::Xr1WowFlutter>(
+                            static_cast<float>(sample_rate_), channels_,
+                            xr1_wow_flutter_parameters_);
+                } catch (...) {
+                    xr1_wow_flutter_enabled_ = false;
+                    return false;
+                }
             }
             xr1_wow_flutter_enabled_ = enabled;
             if (!enabled && xr1_wow_flutter_) xr1_wow_flutter_->reset();
@@ -1072,8 +1090,15 @@ public:
         }
         if (index == 153U) {
             if (enabled && !audio_driven_synth_) {
-                audio_driven_synth_ = std::make_unique<tabletfx::AudioDrivenSynth>(
-                    static_cast<float>(sample_rate_), audio_driven_synth_parameters_);
+                try {
+                    audio_driven_synth_ =
+                        std::make_unique<tabletfx::AudioDrivenSynth>(
+                            static_cast<float>(sample_rate_),
+                            audio_driven_synth_parameters_);
+                } catch (...) {
+                    audio_driven_synth_enabled_ = false;
+                    return false;
+                }
             }
             audio_driven_synth_enabled_ = enabled;
             if (!enabled && audio_driven_synth_) audio_driven_synth_->reset();
@@ -1113,7 +1138,6 @@ public:
             if (!enabled && spectral_reverb_ &&
                 !spectral_reverb_parameters_.spillover) {
                 spectral_reverb_->reset();
-                spectral_reverb_.reset();
             }
             return true;
         }
@@ -1132,7 +1156,6 @@ public:
             if (!enabled && chamber_reverb_ &&
                 !chamber_reverb_parameters_.spillover) {
                 chamber_reverb_->reset();
-                chamber_reverb_.reset();
             }
             return true;
         }
@@ -1166,7 +1189,6 @@ public:
             gate_expander_enabled_ = enabled;
             if (!enabled && gate_expander_) {
                 gate_expander_->reset();
-                gate_expander_.reset();
             }
             return true;
         }
@@ -1185,7 +1207,6 @@ public:
             adaptive_noise_reducer_enabled_ = enabled;
             if (!enabled && adaptive_noise_reducer_) {
                 adaptive_noise_reducer_->reset();
-                adaptive_noise_reducer_.reset();
             }
             return true;
         }
@@ -1203,7 +1224,6 @@ public:
             grunt_boost_enabled_ = enabled;
             if (!enabled && grunt_boost_) {
                 grunt_boost_->reset();
-                grunt_boost_.reset();
             }
             return true;
         }
@@ -1221,7 +1241,6 @@ public:
             treble_booster_enabled_ = enabled;
             if (!enabled && treble_booster_) {
                 treble_booster_->reset();
-                treble_booster_.reset();
             }
             return true;
         }
@@ -1393,7 +1412,7 @@ public:
     }
 
     void process_effect(std::uint32_t index) noexcept {
-        if (frames_ == 0) return;
+        if (frames_ == 0 || index >= effect_count()) return;
         const bool pipeline_effect = index < effects_.size();
         const bool extra_effect = index >= 96U && index < effect_count();
         const bool four_osc_generator = index == 108U;
@@ -1408,6 +1427,11 @@ public:
         float* const audio = audio_in_work ? work_.data() : output_.data();
         float* const scratch = audio_in_work ? output_.data() : work_.data();
         const std::size_t samples = static_cast<std::size_t>(frames_) * channels_;
+        auto audio_span = std::span<float>(audio, samples);
+        auto& transition = effect_switch_transitions_[index];
+        if (pipeline_effect || extra_effect) {
+            transition.begin_block(audio_span, channels_, stage_enabled(index));
+        }
         if (mix_stage) std::copy_n(audio, samples, scratch);
 
         process_effect_impl(index);
@@ -1433,10 +1457,13 @@ public:
         if (mix_stage) {
             (void)tabletfx::audio::apply_linear_block_mix(
                 std::span<const float>(scratch, samples),
-                std::span<float>(audio, samples), wet_percent);
+                audio_span, wet_percent);
             if (four_osc_generator) {
                 std::copy_n(work_.begin(), samples, dry_.begin());
             }
+        }
+        if (pipeline_effect || extra_effect) {
+            transition.end_block(audio_span, channels_);
         }
     }
 
@@ -2111,14 +2138,18 @@ public:
     }
 
     void process_output_gain() noexcept {
-        if (frames_ == 0 || !output_gain_enabled_) {
-            return;
-        }
+        if (frames_ == 0) return;
         const std::size_t samples = static_cast<std::size_t>(frames_) * channels_;
-        output_gain_.process(std::span<float>(output_.data(), samples), channels_);
-        if (phase_inverted(static_cast<std::uint32_t>(effects_.size()))) {
-            phase_invert_.process(std::span<float>(output_.data(), samples), channels_);
+        auto output = std::span<float>(output_.data(), samples);
+        auto& transition = effect_switch_transitions_[effects_.size()];
+        transition.begin_block(output, channels_, output_gain_enabled_);
+        if (output_gain_enabled_) {
+            output_gain_.process(output, channels_);
+            if (phase_inverted(static_cast<std::uint32_t>(effects_.size()))) {
+                phase_invert_.process(output, channels_);
+            }
         }
+        transition.end_block(output, channels_);
     }
 
     void process_output_limiter() noexcept {
@@ -2126,14 +2157,18 @@ public:
             return;
         }
         const std::size_t samples = static_cast<std::size_t>(frames_) * channels_;
+        auto output = std::span<float>(output_.data(), samples);
+        auto& transition = effect_switch_transitions_[effects_.size() + 1U];
+        transition.begin_block(output, channels_, output_limiter_enabled_);
         if (output_limiter_enabled_) {
-            output_limiter_.process(std::span<float>(output_.data(), samples), channels_);
+            output_limiter_.process(output, channels_);
             if (phase_inverted(static_cast<std::uint32_t>(effects_.size() + 1U))) {
-                phase_invert_.process(std::span<float>(output_.data(), samples), channels_);
+                phase_invert_.process(output, channels_);
             }
         }
-        tuner_.apply_output_mute(std::span<float>(output_.data(), samples), channels_);
-        output_meter_.process(std::span<const float>(output_.data(), samples), channels_);
+        transition.end_block(output, channels_);
+        tuner_.apply_output_mute(output, channels_);
+        output_meter_.process(std::span<const float>(output.data(), samples), channels_);
     }
 
     void process_prime_global_eq() noexcept {
@@ -2196,6 +2231,9 @@ public:
     void reset() noexcept {
         lfo1_controller_.reset();
         lfo1_block_ = {};
+        for (auto& transition : effect_switch_transitions_) {
+            transition.reset();
+        }
         for (EffectEntry& entry : effects_) {
             entry.effect->reset();
         }
@@ -6495,7 +6533,6 @@ public:
             euclidean_delay_->configure(parameters);
             if (!euclidean_delay_enabled_ && !parameters.trails) {
                 euclidean_delay_->reset();
-                euclidean_delay_.reset();
             }
         }
     }
@@ -6529,7 +6566,6 @@ public:
             synth_texture_reverb_->configure(parameters);
             if (!synth_texture_reverb_enabled_ && !parameters.spillover) {
                 synth_texture_reverb_->reset();
-                synth_texture_reverb_.reset();
             }
         }
     }
@@ -7873,6 +7909,8 @@ private:
     std::vector<float> output_;
     std::vector<float> compressor_external_detector_;
     std::array<std::uint8_t, 161U> block_mix_percentages_{};
+    std::array<tabletfx::audio::EffectSwitchTransition, 192U>
+        effect_switch_transitions_{};
     std::unique_ptr<tabletfx::StereoFilter> stereo_filter_;
     std::unique_ptr<tabletfx::StepTremolo> step_tremolo_;
     std::unique_ptr<tabletfx::DeluxeLooper> deluxe_looper_;

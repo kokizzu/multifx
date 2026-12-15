@@ -155,6 +155,14 @@ test-block-mix:
 web-test-prime-block-mix: test-block-mix web-build
 	$(PYTHON) scripts/web.py test-prime-block-mix
 
+.PHONY: web-test-effect-switch-continuity
+web-test-effect-switch-continuity: web-build
+	$(PYTHON) scripts/web.py test-effect-switch-continuity
+
+.PHONY: web-test-effect-switch-continuity-cached
+web-test-effect-switch-continuity-cached:
+	$(PYTHON) scripts/web.py test-effect-switch-continuity
+
 .PHONY: test-xr1-global-output-eq web-test-xr1-global-output-eq bench-xr1-global-output-eq
 test-xr1-global-output-eq:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_xr1_global_eq_tests --test-filter '^tabletfx_xr1_global_eq_tests$$' --verbose

@@ -160,6 +160,40 @@ void test_spillover_and_transparent_bypass() {
     require(rms(tail) > 1.0e-6,
             "spillover must emit the stored wet tail while bypassed");
 
+    tabletfx::effects::SpectralReverb prepared_but_unused(
+        kSampleRate, 1U, parameters);
+    std::array<float, 16U> prepared_dry{};
+    prepared_dry.fill(0.125F);
+    const auto prepared_dry_original = prepared_dry;
+    prepared_but_unused.process_bypassed(prepared_dry, 1U);
+    require(prepared_dry == prepared_dry_original,
+            "a prepared, never-engaged spillover effect must pass dry audio");
+
+    tabletfx::effects::SpectralReverb tail_reference(
+        kSampleRate, 1U, parameters);
+    tabletfx::effects::SpectralReverb tail_with_dry(
+        kSampleRate, 1U, parameters);
+    std::array<float, 4096U> tail_excitation{};
+    for (std::size_t frame = 0U; frame < tail_excitation.size(); ++frame) {
+        tail_excitation[frame] = frame < 2048U
+            ? static_cast<float>(0.2 * std::sin(
+                  kTwoPi * 220.0 * static_cast<double>(frame) / kSampleRate))
+            : 0.0F;
+    }
+    auto tail_excitation_copy = tail_excitation;
+    tail_reference.process(tail_excitation, 1U);
+    tail_with_dry.process(tail_excitation_copy, 1U);
+    std::array<float, 4096U> wet_tail{};
+    std::array<float, 4096U> dry_plus_tail{};
+    dry_plus_tail.fill(0.125F);
+    tail_reference.process_bypassed(wet_tail, 1U);
+    tail_with_dry.process_bypassed(dry_plus_tail, 1U);
+    for (std::size_t frame = 0U; frame < dry_plus_tail.size(); ++frame) {
+        require(std::abs(dry_plus_tail[frame] - (0.125F + wet_tail[frame])) <
+                    1.0e-6F,
+                "spillover bypass must preserve dry audio alongside the wet tail");
+    }
+
     parameters.spillover = false;
     tabletfx::effects::SpectralReverb no_tail(kSampleRate, 1U, parameters);
     std::array<float, 16U> pass_through{};

@@ -89,6 +89,7 @@ private:
     std::size_t ramp_total_ = 1U;
     std::size_t ramp_remaining_ = 0U;
     bool bypassed_cleared_ = false;
+    bool has_enabled_history_ = false;
 };
 
 }  // namespace tabletfx::effects

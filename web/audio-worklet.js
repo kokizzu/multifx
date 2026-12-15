@@ -83,6 +83,11 @@ EFFECTS.push("gate-expander");
 EFFECTS.push("adaptive-noise-reducer");
 EFFECTS.push("grunt-boost");
 EFFECTS.push("treble-booster");
+const EFFECTS_REQUIRING_LAZY_PREPARATION = [
+  112, 115, 123, 125, 126, 127, 129, 130, 131, 132, 133, 134,
+  135, 136, 137, 138, 139, 146, 149, 150, 151, 152, 153, 154,
+  155, 156, 157, 158, 159, 160, 161,
+];
 const EFFECT_PIPELINE_EFFECT_COUNT = 96;
 const FIRST_EXTRA_EFFECT_INDEX = 96;
 const OUTPUT_LEVEL_INDEX = 94;
@@ -1062,6 +1067,30 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         parameters.primeDrumMachine ||
           [120, 0.25, 1, 0.65, 0, 0.75, 0.65, 0.35, 0.30, 0, 0.5, 0, 0.12, 0, 1, 0],
       );
+      const effectPreparationStartedAt = nowMs();
+      const wasmMemoryBeforeEffectPreparation = module.HEAPF32.buffer.byteLength;
+      for (const index of EFFECTS_REQUIRING_LAZY_PREPARATION) {
+        if (module._tf_chain_set_enabled(this.chain, index, 1) !== 1 ||
+            module._tf_chain_set_enabled(this.chain, index, 0) !== 1 ||
+            module._tf_chain_set_enabled(
+              this.chain, index, this.enabled[index] ? 1 : 0,
+            ) !== 1) {
+          this.port.postMessage({
+            type: "error",
+            message: `Could not prepare effect ${index} before audio playback.`,
+          });
+          return;
+        }
+      }
+      const effectPreparation = {
+        count: EFFECTS_REQUIRING_LAZY_PREPARATION.length,
+        elapsedMs: nowMs() - effectPreparationStartedAt,
+        chainMemoryBytes: module._tf_chain_memory_bytes(this.chain),
+        wasmMemoryBeforeBytes: wasmMemoryBeforeEffectPreparation,
+        wasmMemoryBytes: module.HEAPF32.buffer.byteLength,
+        wasmMemoryGrowthBytes:
+          module.HEAPF32.buffer.byteLength - wasmMemoryBeforeEffectPreparation,
+      };
       const effectMemoryBytes = [];
       for (let i = 0; i < EFFECTS.length; i += 1) {
         effectMemoryBytes.push(module._tf_chain_effect_memory_bytes(this.chain, i));
@@ -1070,6 +1099,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         type: "ready",
         sampleRate,
         maxBlockFrames: MAX_BLOCK_FRAMES,
+        effectPreparation,
         memoryBytes: module._tf_chain_memory_bytes(this.chain),
         wasmMemoryBytes: module.HEAPF32.buffer.byteLength,
         effects: EFFECTS,
@@ -2147,6 +2177,11 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         token: message.token,
         index,
         bytes,
+        chainMemoryBytes: this.module && this.chain
+          ? this.module._tf_chain_memory_bytes(this.chain) : 0,
+        wasmMemoryBytes: this.module && this.chain
+          ? this.module.HEAPF32.buffer.byteLength : 0,
+        captureSampleCount: this.captureOffset,
       });
       return;
     }

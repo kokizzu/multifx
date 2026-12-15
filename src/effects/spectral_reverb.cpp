@@ -124,8 +124,9 @@ void SpectralReverb::configure(SpectralReverbParameters parameters) noexcept {
 
 void SpectralReverb::process(std::span<float> interleaved,
                              std::uint16_t channels) noexcept {
-    if (channels != channels_ || channels == 0U) return;
+    if (channels != channels_ || channels == 0U || interleaved.empty()) return;
     bypassed_cleared_ = false;
+    has_enabled_history_ = true;
     process_internal(interleaved, false);
 }
 
@@ -139,6 +140,7 @@ void SpectralReverb::process_bypassed(std::span<float> interleaved,
         }
         return;
     }
+    if (!has_enabled_history_) return;
     process_internal(interleaved, true);
 }
 
@@ -159,6 +161,7 @@ void SpectralReverb::reset() noexcept {
     pitch_phase_increment_step_ = 0.0;
     ramp_remaining_ = 0U;
     bypassed_cleared_ = false;
+    has_enabled_history_ = false;
 }
 
 float SpectralReverb::bounded(float value, float fallback,
@@ -215,9 +218,10 @@ void SpectralReverb::process_internal(std::span<float> interleaved,
         const std::size_t offset = frame * channels_;
         for (std::uint16_t channel = 0U; channel < channels_; ++channel) {
             const float input = finite_sample(interleaved[offset + channel]);
-            dry[channel] = bypassed ? 0.0F : input;
+            dry[channel] = input;
             reverb_input[channel] = finite_sample(
-                dry[channel] + feedback_state_[channel]);
+                (bypassed ? 0.0F : dry[channel]) +
+                feedback_state_[channel]);
             interleaved[offset + channel] = reverb_input[channel];
         }
 
@@ -248,9 +252,11 @@ void SpectralReverb::process_internal(std::span<float> interleaved,
             if (!std::isfinite(tone_state_[channel])) tone_state_[channel] = 0.0F;
             feedback_state_[channel] = finite_sample(
                 shifted * (kMaximumPitchFeedback * spectrum_));
-            const float direct = bypassed ? 0.0F : dry[channel];
+            const float direct = bypassed
+                ? dry[channel]
+                : dry[channel] * (1.0F - mix_);
             interleaved[offset + channel] = finite_sample(
-                direct * (1.0F - mix_) + tone_state_[channel] * mix_);
+                direct + tone_state_[channel] * mix_);
         }
 
         pitch_write_frame_ = pitch_write_frame_ + 1U == ring_frames_

@@ -189,14 +189,89 @@ void test_realtime_effect_chain_defaults_and_bypass() {
     require(!chain.set_enabled(8U, true), "real-time chain accepted an invalid stage index");
     require(chain.enabled(0U) && !chain.enabled(1U),
             "real-time chain enable state did not update");
-    require(chain.process(samples, 1U), "real-time chain rejected mono audio");
-    require(samples == std::array<float, 4U>{0.25F, -0.5F, 0.75F, -1.0F},
+    std::array<float, 512U> switched_samples{};
+    std::array<float, 512U> switch_scratch{};
+    for (std::size_t frame = 0U; frame < switched_samples.size() / 2U; ++frame) {
+        switched_samples[frame * 2U] = 0.25F;
+        switched_samples[frame * 2U + 1U] = -0.5F;
+    }
+    require(chain.process(switched_samples, 2U, switch_scratch),
+            "real-time chain rejected stereo audio during enable transitions");
+    require(switched_samples[switched_samples.size() - 2U] == 0.5F &&
+                switched_samples.back() == -1.0F,
             "real-time chain did not apply the selected stage");
     chain.reset();
     chain.reset_modulation_phase();
     require(first.reset_calls == 1U && second.reset_calls == 1U &&
                 first.phase_reset_calls == 1U && second.phase_reset_calls == 1U,
             "real-time chain reset was not forwarded to every stage");
+}
+
+void test_realtime_effect_chain_switches_without_audible_gap() {
+    using tabletfx::audio::RealtimeEffectChain;
+    constexpr std::size_t frames_per_block = 64U;
+    constexpr std::size_t samples_per_block = frames_per_block * 2U;
+    constexpr std::size_t transition_frames = 256U;
+
+    RealtimeEffectChain chain;
+    TestChainEffect effect(2.0F);
+    require(chain.add(effect), "switching chain setup failed");
+    std::array<float, samples_per_block> audio{};
+    std::array<float, samples_per_block> scratch{};
+    float previous_left = 0.25F;
+    float previous_right = 0.25F;
+    float largest_step = 0.0F;
+    bool callback_allocations_free = true;
+    const auto check_block = [&](bool provide_scratch = true) {
+        audio.fill(0.25F);
+        const auto allocations_before =
+            allocation_count.load(std::memory_order_relaxed);
+        const bool processed = provide_scratch
+            ? chain.process(audio, 2U, scratch)
+            : chain.process(audio, 2U);
+        callback_allocations_free = callback_allocations_free &&
+            allocation_count.load(std::memory_order_relaxed) == allocations_before;
+        require(processed,
+                "switching chain rejected a block with transition scratch");
+        for (std::size_t frame = 0U; frame < frames_per_block; ++frame) {
+            const float left = audio[frame * 2U];
+            const float right = audio[frame * 2U + 1U];
+            require(std::abs(left) > 0.24F && std::abs(right) > 0.24F,
+                    "effect switching introduced a silent or near-silent frame");
+            largest_step = std::max(largest_step,
+                std::max(std::abs(left - previous_left),
+                         std::abs(right - previous_right)));
+            previous_left = left;
+            previous_right = right;
+        }
+    };
+
+    check_block();
+    require(chain.set_enabled(0U, true),
+            "switching chain could not request enable");
+    check_block(false);
+    for (std::size_t block = 0U; block < transition_frames / frames_per_block;
+         ++block) {
+        if (block == 0U) continue;
+        check_block();
+    }
+    require(std::abs(previous_left - 0.5F) < 1.0e-6F,
+            "enable transition did not reach the processed signal");
+
+    require(chain.set_enabled(0U, false),
+            "switching chain could not request bypass");
+    for (std::size_t block = 0U; block < transition_frames / frames_per_block;
+         ++block) {
+        check_block();
+    }
+    require(std::abs(previous_left - 0.25F) < 1.0e-6F,
+            "bypass transition did not return to the dry signal");
+    require(largest_step <= 0.002F,
+            "effect switching introduced an abrupt sample discontinuity");
+    require(effect.process_calls == 4U && effect.bypassed_calls == 5U,
+            "effect or bypass-tail processing stopped during switching");
+    require(callback_allocations_free,
+            "effect switching allocated memory in the real-time callback");
 }
 
 void test_realtime_effect_chain_rejects_invalid_layout_without_mutation() {
@@ -263,9 +338,21 @@ void test_realtime_effect_chain_per_block_mix() {
     require(chain.set_block_mix_percent(0U, 50U) &&
                 chain.set_enabled(0U, false),
             "could not prepare bypass/tail behavior check");
-    samples = dry;
-    require(chain.process(samples, 2U) && samples == dry &&
+    std::array<float, 512U> transition_samples{};
+    std::array<float, 512U> transition_scratch{};
+    for (std::size_t frame = 0U; frame < transition_samples.size() / 2U; ++frame) {
+        transition_samples[frame * 2U] = 1.0F;
+        transition_samples[frame * 2U + 1U] = -1.0F;
+    }
+    require(chain.process(transition_samples, 2U, transition_scratch) &&
+                transition_samples[transition_samples.size() - 2U] == 1.0F &&
+                transition_samples.back() == -1.0F &&
                 effect.bypassed_calls == 1U,
+            "bypass transition did not reach dry audio or skipped tail dispatch");
+    samples = {1.0F, -1.0F, 1.0F, -1.0F};
+    const auto bypass_input = samples;
+    require(chain.process(samples, 2U) && samples == bypass_input &&
+                effect.bypassed_calls == 2U,
             "bypassed block mix changed ordinary bypass/tail handling");
 
     std::array<float, 2U> output{2.0F, 3.0F};
@@ -353,7 +440,7 @@ void test_realtime_effect_chain_lfo1_shares_phase_across_stages() {
     require(chain.process(std::span<float>(samples).subspan(32U, 16U), 1U),
             "LFO1 chain rejected bypassed-stage block");
     require(second.calls == 1U,
-            "bypassed LFO1 stage should not process an active context");
+            "bypassed LFO1 stage should not receive an active context");
     require(chain.set_enabled(1U, true), "LFO1 stage could not be re-enabled");
     require(chain.process(std::span<float>(samples).subspan(48U, 32U), 1U),
             "LFO1 chain rejected post-bypass block");
@@ -433,6 +520,7 @@ int main() {
         test_effect_processing_allocates_nothing();
         test_wav_float_round_trip();
         test_realtime_effect_chain_defaults_and_bypass();
+        test_realtime_effect_chain_switches_without_audible_gap();
         test_realtime_effect_chain_rejects_invalid_layout_without_mutation();
         test_realtime_effect_chain_per_block_mix();
         test_realtime_effect_chain_processing_allocates_nothing();

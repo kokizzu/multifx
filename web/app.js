@@ -7810,9 +7810,10 @@ function enabledEffects() {
 }
 
 function processorChannelCount(inputChannels, enabled, parameters = DEFAULT_PARAMETERS) {
-  const enhancerMode = Number(parameters?.enhancer?.[0] ?? 0);
-  const modernEnhancer = inputChannels === 1 && enabled?.[61] && enhancerMode === 0;
-  return modernEnhancer ? 2 : inputChannels;
+  // Keep mono playback on a stereo processor from the start. The Enhancer can
+  // then be enabled or switched between modes while audio is running without
+  // disposing and recreating the AudioWorklet node.
+  return inputChannels === 1 ? 2 : inputChannels;
 }
 
 const effectDescriptorManifest = await effectDescriptorManifestPromise;
@@ -40790,6 +40791,350 @@ async function runFractalThreeVoiceSynthBrowserSmokeTest(
   }
 }
 
+async function runEffectSwitchContinuityBrowserSmokeTest(
+  reference, captureView, captureBuffer,
+) {
+  const readyState = await processorReady;
+  if (!workletNode || !decodedAudio || !audioContext ||
+      decodedAudio.numberOfChannels !== 2 || reference.channels !== 2) {
+    throw new Error("Effect-switch continuity test requires the local stereo guitar DI fixture.");
+  }
+  const preparedLazyEffectIndices = [
+    112, 115, 123, 125, 126, 127, 129, 130, 131, 132, 133, 134,
+    135, 136, 137, 138, 139, 146, 149, 150, 151, 152, 153, 154,
+    155, 156, 157, 158, 159, 160, 161,
+  ];
+  const unpreparedLazyEffectIndices = preparedLazyEffectIndices.filter(
+    (index) => !Number.isFinite(readyState.effectMemoryBytes?.[index]) ||
+      readyState.effectMemoryBytes[index] <= 0,
+  );
+  if (readyState.effectPreparation?.count !== preparedLazyEffectIndices.length ||
+      unpreparedLazyEffectIndices.length > 0 ||
+      readyState.effectPreparation.wasmMemoryBytes > 134217728) {
+    throw new Error(`Optional effect state was not prepared within the WASM memory cap: ${JSON.stringify({
+      preparation: readyState.effectPreparation,
+      unpreparedLazyEffectIndices,
+      wasmMemoryBytes: readyState.wasmMemoryBytes,
+    })}`);
+  }
+  await audioContext.resume();
+  stopSource(false);
+  const filterIndex = 2;
+  const filterInput = document.querySelector(`[data-effect="${filterIndex}"]`);
+  if (!filterInput) throw new Error("High-pass test effect is missing from the picker.");
+
+  const previousEnabled = enabledEffects();
+  const originalWorkletNode = workletNode;
+  const channels = reference.channels;
+  let resetToken = 0;
+  const waitForMessage = (type, node = workletNode) => new Promise((resolve, reject) => {
+    const listener = (event) => {
+      if (event.data?.type !== type) return;
+      clearTimeout(timeout);
+      node.port.removeEventListener("message", listener);
+      resolve(event.data);
+    };
+    const timeout = setTimeout(() => {
+      node.port.removeEventListener("message", listener);
+      reject(new Error(`Timed out waiting for ${type} during effect-switch test.`));
+    }, 5000);
+    node.port.addEventListener("message", listener);
+    node.port.start();
+  });
+  const setEffectEnabled = async (index, input, enabled) => {
+    const node = workletNode;
+    const statePromise = waitForMessage("enabled-state", node);
+    input.checked = enabled;
+    node.port.postMessage({ type: "enable", index, value: enabled });
+    node.port.postMessage({ type: "inspect-enabled" });
+    const state = await statePromise;
+    if (state.value?.[index] !== enabled) {
+      throw new Error(`Effect ${index} did not apply enabled=${enabled}.`);
+    }
+  };
+  const readEffectMemory = async (index) => {
+    const token = ++resetToken;
+    const resultPromise = waitForMessage("test-effect-memory-result");
+    workletNode.port.postMessage({ type: "test-effect-memory", index, token });
+    const result = await resultPromise;
+    if (result.token !== token || result.index !== index) {
+      throw new Error(`Effect-state memory response was mismatched for index ${index}.`);
+    }
+    return result;
+  };
+  const capture = async (scheduledToggle = null) => {
+    playbackOffset = 0;
+    let resetApplied = null;
+    let scheduledApplied = null;
+    let scheduledAck = null;
+    const nodeAtStart = workletNode;
+    let scheduledIndex = filterIndex;
+    playTask = startPlayback({
+      resetChain: true,
+      alignSourceStartOnQuantum: true,
+      beforeSourceScheduled: () => {
+        const token = ++resetToken;
+        resetApplied = waitForMessage("capture-reset-applied", nodeAtStart);
+        nodeAtStart.port.postMessage({ type: "capture-reset", token });
+        if (scheduledToggle === null) return;
+        const sampleCount = scheduledToggle.frame * channels;
+        scheduledIndex = Number(scheduledToggle.index ?? filterIndex);
+        const toggleInput = document.querySelector(
+          `[data-effect="${scheduledIndex}"]`,
+        );
+        if (!toggleInput) {
+          throw new Error(`Scheduled effect ${scheduledIndex} is missing from the picker.`);
+        }
+        scheduledAck = waitForMessage("test-effect-enable-scheduled", nodeAtStart);
+        scheduledApplied = waitForMessage("test-effect-enable-applied", nodeAtStart);
+        toggleInput.checked = scheduledToggle.enabled;
+        nodeAtStart.port.postMessage({
+          type: "test-enable-at-capture-sample",
+          index: scheduledIndex,
+          value: scheduledToggle.enabled,
+          sampleCount,
+        });
+      },
+    });
+    playTask.catch((error) => setAudioStatus(error.message || String(error), "error"));
+    await Promise.race([
+      playTask,
+      new Promise((_, reject) => setTimeout(
+        () => reject(new Error("Timed out starting effect-switch continuity playback.")),
+        5000,
+      )),
+    ]);
+    await resetApplied;
+    if (scheduledToggle !== null) {
+      const sampleCount = scheduledToggle.frame * channels;
+      const scheduled = await scheduledAck;
+      const applied = await scheduledApplied;
+      if (scheduled.index !== scheduledIndex ||
+          scheduled.value !== scheduledToggle.enabled ||
+          scheduled.sampleCount !== sampleCount || !applied.accepted ||
+          applied.enabled !== scheduledToggle.enabled ||
+          applied.captureSampleCount !== sampleCount ||
+          applied.scheduledSampleCount !== sampleCount) {
+        throw new Error(`Effect toggle missed its requested sample boundary: ${JSON.stringify({ scheduled, applied })}.`);
+      }
+    }
+    await waitForCapture(captureView, reference.samples.length);
+    stopSource(false);
+    if (workletNode !== nodeAtStart || nodeAtStart !== originalWorkletNode) {
+      throw new Error("Effect toggle restarted or replaced the active AudioWorklet node.");
+    }
+    return new Float32Array(captureBuffer, 0, reference.samples.length).slice();
+  };
+  const rms = (samples, startFrame, endFrame) => {
+    const first = Math.max(0, startFrame) * channels;
+    const last = Math.min(reference.frames, endFrame) * channels;
+    let sum = 0;
+    for (let index = first; index < last; index += 1) sum += samples[index] ** 2;
+    return Math.sqrt(sum / Math.max(last - first, 1));
+  };
+  const maxStep = (samples, startFrame, endFrame) => {
+    let maximum = 0;
+    const first = Math.max(1, startFrame) * channels;
+    const last = Math.min(reference.frames, endFrame) * channels;
+    for (let index = first; index < last; index += 1) {
+      maximum = Math.max(maximum, Math.abs(samples[index] - samples[index - channels]));
+    }
+    return maximum;
+  };
+  try {
+    for (const box of document.querySelectorAll("[data-effect]")) {
+      const index = Number(box.dataset.effect);
+      const enabled = index === 0;
+      box.checked = enabled;
+      workletNode.port.postMessage({ type: "enable", index, value: enabled });
+    }
+    const statePromise = waitForMessage("enabled-state");
+    workletNode.port.postMessage({ type: "inspect-enabled" });
+    const initialState = await statePromise;
+    if (!initialState.value || initialState.value[filterIndex] !== false) {
+      throw new Error("Could not establish the dry High-pass test state.");
+    }
+    const dry = await capture();
+    await setEffectEnabled(filterIndex, filterInput, true);
+    const wet = await capture();
+    let switchFrame = -1;
+    let bestScore = Number.POSITIVE_INFINITY;
+    for (let frame = 512; frame + 384 < reference.frames && frame < 48000;
+         frame += 128) {
+      const dryRms = Math.min(rms(dry, frame - 128, frame), rms(dry, frame, frame + 128));
+      const wetRms = Math.min(rms(wet, frame - 128, frame), rms(wet, frame, frame + 128));
+      if (Math.min(dryRms, wetRms) < 1e-4) continue;
+      const score = Math.max(
+        maxStep(dry, frame - 64, frame + 64),
+        maxStep(wet, frame - 64, frame + 64),
+      );
+      if (score < bestScore) {
+        bestScore = score;
+        switchFrame = frame;
+      }
+    }
+    if (switchFrame < 0) {
+      let dryMaximumWindowRms = 0;
+      let wetMaximumWindowRms = 0;
+      for (let frame = 0; frame + 128 <= reference.frames; frame += 128) {
+        dryMaximumWindowRms = Math.max(
+          dryMaximumWindowRms, rms(dry, frame, frame + 128),
+        );
+        wetMaximumWindowRms = Math.max(
+          wetMaximumWindowRms, rms(wet, frame, frame + 128),
+        );
+      }
+      throw new Error(`The local guitar fixture has no active, stable sample window for a switch regression: ${JSON.stringify({
+        dryMaximumWindowRms,
+        wetMaximumWindowRms,
+        chainMemoryBytes,
+        wasmMemoryBytes,
+        effectPreparation: readyState.effectPreparation,
+        latestMeters: readLatestMeters(),
+        lastNonSilentInputMeter: findLastNonSilentInputMeter(),
+      })}`);
+    }
+    let differenceSquared = 0;
+    for (let index = 0; index < dry.length; index += 1) {
+      differenceSquared += (wet[index] - dry[index]) ** 2;
+    }
+    const differenceRms = Math.sqrt(differenceSquared / Math.max(dry.length, 1));
+    if (differenceRms < 1e-6) {
+      throw new Error("The High-pass baseline did not produce a measurable wet/dry difference.");
+    }
+
+    await setEffectEnabled(filterIndex, filterInput, false);
+    const switchedOn = await capture({ frame: switchFrame, enabled: true });
+    await setEffectEnabled(filterIndex, filterInput, true);
+    const switchedOff = await capture({ frame: switchFrame, enabled: false });
+    const transitionEnd = switchFrame + 256;
+    const baselineStep = Math.max(
+      maxStep(switchedOn, switchFrame - 128, switchFrame),
+      maxStep(switchedOn, transitionEnd, transitionEnd + 128),
+      maxStep(switchedOff, switchFrame - 128, switchFrame),
+      maxStep(switchedOff, transitionEnd, transitionEnd + 128),
+    );
+    const allowedStep = baselineStep + 0.02;
+    const switchingStep = Math.max(
+      maxStep(switchedOn, switchFrame - 128, transitionEnd + 128),
+      maxStep(switchedOff, switchFrame - 128, transitionEnd + 128),
+    );
+    if (switchingStep > allowedStep) {
+      throw new Error(`Effect toggle introduced a sample discontinuity (${switchingStep} > ${allowedStep}).`);
+    }
+    for (const [samples, label] of [[switchedOn, "enable"], [switchedOff, "bypass"]]) {
+      const surroundingLevel = Math.min(
+        rms(samples, switchFrame - 128, switchFrame),
+        rms(samples, transitionEnd, transitionEnd + 128),
+      );
+      for (let start = switchFrame; start < transitionEnd; start += 128) {
+        const end = Math.min(start + 128, transitionEnd);
+        const level = rms(samples, start, end);
+        if (level < Math.max(1e-6, surroundingLevel * 0.05)) {
+          throw new Error(`Effect ${label} produced a silent or near-silent transition block at frame ${start}.`);
+        }
+      }
+    }
+    const spectralReverbIndex = 155;
+    const spectralReverbInput = document.querySelector(
+      `[data-effect="${spectralReverbIndex}"]`,
+    );
+    if (!spectralReverbInput) {
+      throw new Error("Spectral Reverb test effect is missing from the picker.");
+    }
+    await setEffectEnabled(spectralReverbIndex, spectralReverbInput, false);
+    const spectralMemoryBefore = await readEffectMemory(spectralReverbIndex);
+    if (spectralMemoryBefore.bytes <= 0) {
+      throw new Error("Spectral Reverb state was not retained and prepared before playback.");
+    }
+    const spectralOn = await capture({
+      frame: switchFrame, enabled: true, index: spectralReverbIndex,
+    });
+    const spectralOff = await capture({
+      frame: switchFrame, enabled: false, index: spectralReverbIndex,
+    });
+    const spectralTransitionEnd = switchFrame + 256;
+    const spectralBaselineStep = Math.max(
+      maxStep(spectralOn, switchFrame - 128, switchFrame),
+      maxStep(spectralOn, spectralTransitionEnd, spectralTransitionEnd + 128),
+      maxStep(spectralOff, switchFrame - 128, switchFrame),
+      maxStep(spectralOff, spectralTransitionEnd, spectralTransitionEnd + 128),
+    );
+    const spectralSwitchingStep = Math.max(
+      maxStep(spectralOn, switchFrame - 128, spectralTransitionEnd + 128),
+      maxStep(spectralOff, switchFrame - 128, spectralTransitionEnd + 128),
+    );
+    const spectralSwitchStepLimit = spectralBaselineStep + 0.02;
+    if (spectralSwitchingStep > spectralSwitchStepLimit) {
+      throw new Error(`Prepared Spectral Reverb toggle introduced a sample discontinuity (${spectralSwitchingStep} > ${spectralSwitchStepLimit}).`);
+    }
+    for (const [samples, label] of [[spectralOn, "enable"], [spectralOff, "bypass"]]) {
+      const surroundingLevel = Math.min(
+        rms(samples, switchFrame - 128, switchFrame),
+        rms(samples, spectralTransitionEnd, spectralTransitionEnd + 128),
+      );
+      for (let start = switchFrame; start < spectralTransitionEnd; start += 128) {
+        const end = Math.min(start + 128, spectralTransitionEnd);
+        const level = rms(samples, start, end);
+        if (level < Math.max(1e-6, surroundingLevel * 0.05)) {
+          throw new Error(`Prepared Spectral Reverb ${label} produced a silent or near-silent transition block at frame ${start}.`);
+        }
+      }
+    }
+    const spectralMemoryAfter = await readEffectMemory(spectralReverbIndex);
+    if (spectralMemoryAfter.bytes !== spectralMemoryBefore.bytes ||
+        spectralMemoryAfter.chainMemoryBytes !== spectralMemoryBefore.chainMemoryBytes ||
+        spectralMemoryAfter.wasmMemoryBytes !== spectralMemoryBefore.wasmMemoryBytes) {
+      throw new Error(`Prepared Spectral Reverb toggle changed allocated memory: ${JSON.stringify({
+        before: spectralMemoryBefore,
+        after: spectralMemoryAfter,
+      })}`);
+    }
+    return {
+      effect: "High-pass",
+      effectIndex: filterIndex,
+      transitionFrames: 256,
+      switchFrame,
+      differenceRms,
+      maxReferenceStep: baselineStep,
+      maxSwitchStep: switchingStep,
+      switchStepLimit: allowedStep,
+      workletRestarted: false,
+      wasmChainMemoryBytes: chainMemoryBytes,
+      preparedOptionalEffects: preparedLazyEffectIndices.length,
+      optionalEffectPreparation: readyState.effectPreparation,
+      preparedLazyStateBytes: preparedLazyEffectIndices.reduce(
+        (sum, index) => sum + readyState.effectMemoryBytes[index], 0,
+      ),
+      firstPreparedSwitch: {
+        effect: "Spectral Reverb",
+        effectIndex: spectralReverbIndex,
+        transitionFrames: 256,
+        maxReferenceStep: spectralBaselineStep,
+        maxSwitchStep: spectralSwitchingStep,
+        switchStepLimit: spectralSwitchStepLimit,
+        stateBytesBefore: spectralMemoryBefore.bytes,
+        stateBytesAfter: spectralMemoryAfter.bytes,
+        chainMemoryBytesBefore: spectralMemoryBefore.chainMemoryBytes,
+        chainMemoryBytesAfter: spectralMemoryAfter.chainMemoryBytes,
+        wasmMemoryBytesBefore: spectralMemoryBefore.wasmMemoryBytes,
+        wasmMemoryBytesAfter: spectralMemoryAfter.wasmMemoryBytes,
+      },
+    };
+  } finally {
+    if (workletNode === originalWorkletNode) {
+      for (const [index, box] of [...document.querySelectorAll("[data-effect]")].entries()) {
+        box.checked = Boolean(previousEnabled[index]);
+        workletNode.port.postMessage({
+          type: "enable", index, value: Boolean(previousEnabled[index]),
+        });
+      }
+      workletNode.port.postMessage({ type: "reset" });
+      workletNode.port.postMessage({ type: "capture-reset" });
+    }
+  }
+}
+
 async function runMonoModernEnhancerBrowserSmokeTest(sourceAudio, restoreOptions) {
   const context = await getAudioContext();
   const frames = Math.min(Math.floor(context.sampleRate * 0.25), sourceAudio.length);
@@ -40808,7 +41153,9 @@ async function runMonoModernEnhancerBrowserSmokeTest(sourceAudio, restoreOptions
   const captureControl = new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT * 2);
   const captureView = new Int32Array(captureControl);
   const enabled = Array.from({ length: EFFECT_NAMES.length }, () => false);
-  enabled[61] = true;
+  const enhancerIndex = 61;
+  const enhancerInput = document.querySelector(`[data-effect="${enhancerIndex}"]`);
+  const previousEnhancerCheckbox = enhancerInput?.checked ?? false;
   const parameters = {
     ...DEFAULT_PARAMETERS,
     enhancer: [0, 1, 0.75, 120, 12000, 7, 0, 0, 1, 0, 1],
@@ -40816,6 +41163,8 @@ async function runMonoModernEnhancerBrowserSmokeTest(sourceAudio, restoreOptions
   const monoOptions = { enabled, parameters, captureBuffer, captureControl };
   const previousAudio = decodedAudio;
   const previousOffset = playbackOffset;
+  let toggleAck = null;
+  let toggleTimer = null;
 
   try {
     decodedAudio = monoAudio;
@@ -40823,13 +41172,56 @@ async function runMonoModernEnhancerBrowserSmokeTest(sourceAudio, restoreOptions
     await setupProcessor(monoOptions);
     await processorReady;
     if (preparedChannels !== 2) {
-      throw new Error("The Modern Enhancer did not create a stereo browser chain for mono audio.");
+      throw new Error("Mono playback did not start with the stable stereo layout needed for uninterrupted Enhancer switching.");
     }
+    if (!enhancerInput || enabled[enhancerIndex]) {
+      throw new Error("Could not prepare the mono Enhancer switch test in its bypassed state.");
+    }
+    enhancerInput.checked = false;
+    const originalWorkletNode = workletNode;
     Atomics.store(captureView, 0, 0);
     Atomics.store(captureView, 1, 0);
     workletNode.port.postMessage({ type: "capture-reset" });
     workletNode.port.postMessage({ type: "reset" });
     workletNode.port.postMessage({ type: "active", value: true });
+    let toggleCaptureSampleCount = -1;
+    let toggleResolve;
+    let toggleReject;
+    const toggleResult = new Promise((resolve, reject) => {
+      toggleResolve = resolve;
+      toggleReject = reject;
+    });
+    toggleTimer = setTimeout(() => {
+      try {
+        toggleCaptureSampleCount = Atomics.load(captureView, 0);
+        const ack = new Promise((resolve, reject) => {
+          const listener = (event) => {
+            if (event.data?.type !== "enabled-state") return;
+            clearTimeout(timeout);
+            workletNode.port.removeEventListener("message", listener);
+            resolve(event.data);
+          };
+          const timeout = setTimeout(() => {
+            workletNode.port.removeEventListener("message", listener);
+            reject(new Error("Timed out verifying the live mono Enhancer toggle."));
+          }, 5000);
+          workletNode.port.addEventListener("message", listener);
+          workletNode.port.start();
+        });
+        enhancerInput.checked = true;
+        enhancerInput.dispatchEvent(new Event("change", { bubbles: true }));
+        workletNode.port.postMessage({ type: "inspect-enabled" });
+        toggleAck = ack;
+        ack.then((message) => {
+          if (message.value?.[enhancerIndex] !== true) {
+            throw new Error("The live mono Enhancer toggle did not reach the audio chain.");
+          }
+          toggleResolve(message);
+        }).catch(toggleReject);
+      } catch (error) {
+        toggleReject(error);
+      }
+    }, 50);
     const source = context.createBufferSource();
     source.buffer = monoAudio;
     source.connect(workletNode);
@@ -40837,32 +41229,88 @@ async function runMonoModernEnhancerBrowserSmokeTest(sourceAudio, restoreOptions
     playbackStartedAt = context.currentTime;
     source.start(0);
     await waitForCapture(captureView, frames * 2);
+    clearTimeout(toggleTimer);
+    const appliedToggle = await toggleResult;
     stopSource(false);
+    if (workletNode !== originalWorkletNode || preparedChannels !== 2 ||
+        toggleCaptureSampleCount < 512 || !appliedToggle) {
+      throw new Error("The live mono Enhancer toggle rebuilt the worklet or interrupted capture.");
+    }
 
     const output = new Float32Array(captureBuffer);
     let stereoDifference = 0;
     let peak = 0;
+    let preToggleDifference = 0;
+    let preToggleFrames = 0;
+    const switchFrame = Math.floor(toggleCaptureSampleCount / 2);
     for (let frame = 0; frame < frames; frame += 1) {
       const outLeft = output[frame * 2];
       const outRight = output[frame * 2 + 1];
       if (!Number.isFinite(outLeft) || !Number.isFinite(outRight)) {
         throw new Error("Modern Enhancer produced non-finite stereo output from mono guitar audio.");
       }
-      stereoDifference += Math.abs(outLeft - outRight);
+      if (frame >= switchFrame + 512) {
+        stereoDifference += Math.abs(outLeft - outRight);
+        preToggleFrames += 1;
+      } else if (frame < switchFrame - 128) {
+        preToggleDifference += Math.abs(outLeft - outRight);
+      }
       peak = Math.max(peak, Math.abs(outLeft), Math.abs(outRight));
     }
-    if (peak < 1.0e-5 || stereoDifference / frames < 1.0e-5) {
-      throw new Error("Modern Enhancer did not produce audible stereo output from mono guitar audio.");
+    const maxStep = (startFrame, endFrame) => {
+      let maximum = 0;
+      for (let frame = Math.max(1, startFrame); frame < Math.min(frames, endFrame); frame += 1) {
+        for (let channel = 0; channel < 2; channel += 1) {
+          const offset = frame * 2 + channel;
+          maximum = Math.max(maximum, Math.abs(output[offset] - output[offset - 2]));
+        }
+      }
+      return maximum;
+    };
+    const rms = (startFrame, endFrame) => {
+      let sum = 0;
+      const first = Math.max(0, startFrame) * 2;
+      const last = Math.min(frames, endFrame) * 2;
+      for (let index = first; index < last; index += 1) sum += output[index] ** 2;
+      return Math.sqrt(sum / Math.max(last - first, 1));
+    };
+    const transitionEnd = switchFrame + 256;
+    const maxReferenceStep = Math.max(
+      maxStep(switchFrame - 128, switchFrame),
+      maxStep(transitionEnd, transitionEnd + 128),
+    );
+    const maxSwitchStep = maxStep(switchFrame - 128, transitionEnd + 128);
+    const surroundingRms = Math.min(
+      rms(switchFrame - 128, switchFrame),
+      rms(transitionEnd, transitionEnd + 128),
+    );
+    const postToggleDifference = stereoDifference / Math.max(preToggleFrames, 1);
+    if (peak < 1.0e-5 || postToggleDifference < 1.0e-5 ||
+        preToggleDifference / Math.max(Math.floor(toggleCaptureSampleCount / 2) - 128, 1) > 1e-6) {
+      throw new Error("Modern Enhancer did not switch a live mono chain to audible stereo without an earlier layout change.");
+    }
+    if (maxSwitchStep > maxReferenceStep + 0.02 ||
+        rms(switchFrame, transitionEnd) < Math.max(1e-6, surroundingRms * 0.05)) {
+      throw new Error(`Live mono Enhancer toggle interrupted audio (${maxSwitchStep} vs ${maxReferenceStep} reference step; transition RMS ${rms(switchFrame, transitionEnd)}).`);
     }
     return {
       inputChannels: 1,
       outputChannels: 2,
       frames,
+      liveToggleSampleCount: toggleCaptureSampleCount,
+      workletRestarted: false,
       peak,
-      meanLeftRightDifference: stereoDifference / frames,
+      preToggleLeftRightDifference: preToggleDifference /
+        Math.max(Math.floor(toggleCaptureSampleCount / 2) - 128, 1),
+      postToggleLeftRightDifference: postToggleDifference,
+      maxReferenceStep,
+      maxSwitchStep,
+      transitionRms: rms(switchFrame, transitionEnd),
     };
   } finally {
+    if (toggleAck === null) clearTimeout(toggleTimer);
     stopSource(false);
+    if (enhancerInput) enhancerInput.checked = previousEnhancerCheckbox;
     decodedAudio = previousAudio;
     playbackOffset = previousOffset;
     if (previousAudio) {
@@ -45883,11 +46331,11 @@ async function runBrowserSelfTest() {
     const modernEnhancerEnabled = Array.from({ length: EFFECT_NAMES.length }, () => false);
     modernEnhancerEnabled[61] = true;
     if (processorChannelCount(1, modernEnhancerEnabled, { enhancer: [0] }) !== 2 ||
-        processorChannelCount(1, modernEnhancerEnabled, { enhancer: [1] }) !== 1 ||
+        processorChannelCount(1, modernEnhancerEnabled, { enhancer: [1] }) !== 2 ||
         processorChannelCount(1, Array.from({ length: EFFECT_NAMES.length }, () => false),
-          { enhancer: [0] }) !== 1 ||
+          { enhancer: [0] }) !== 2 ||
         processorChannelCount(2, modernEnhancerEnabled, { enhancer: [0] }) !== 2) {
-      throw new Error("Modern Enhancer mono routing must expand only an enabled mono chain to stereo.");
+      throw new Error("Mono playback must keep a stable stereo processor layout across Enhancer toggles.");
     }
     effectCategoryFilter.value = "crossover";
     effectCategoryFilter.dispatchEvent(new Event("change", { bubbles: true }));
@@ -49598,6 +50046,28 @@ async function runBrowserSelfTest() {
           testResult.dataset.status = "passed";
           testResult.textContent = JSON.stringify(focusedReport);
           document.title = "PASS · TabletFX Ratchet browser test";
+          return;
+        }
+        if (new URLSearchParams(location.search).get("selftest") === "effect-switch-continuity") {
+          testResult.textContent = "Checking uninterrupted effect on/off switching with local guitar audio…";
+          const effectSwitchContinuity = await runEffectSwitchContinuityBrowserSmokeTest(
+            reference, captureView, captureBuffer,
+          );
+          const monoEnhancerSwitch = await runMonoModernEnhancerBrowserSmokeTest(
+            decodedAudio, null,
+          );
+          const focusedReport = {
+            result: "passed",
+            browser: navigator.userAgent,
+            sampleRate: audioContext.sampleRate,
+            channels: reference.channels,
+            frames: reference.frames,
+            effectSwitchContinuity,
+            monoEnhancerSwitch,
+          };
+          testResult.dataset.status = "passed";
+          testResult.textContent = JSON.stringify(focusedReport);
+          document.title = "PASS · TabletFX effect-switch continuity test";
           return;
         }
         if (new URLSearchParams(location.search).get("selftest") === "nonlinear-reverb") {

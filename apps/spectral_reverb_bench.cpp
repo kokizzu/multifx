@@ -23,6 +23,8 @@ using Block = std::array<float, kFramesPerCallback * kChannels>;
 struct Profile {
     const char* name;
     tabletfx::effects::SpectralReverbParameters parameters;
+    bool bypassed = false;
+    bool seed_tail = false;
 };
 
 double percentile(const std::vector<double>& sorted, double fraction) {
@@ -52,9 +54,19 @@ void run_profile(const Profile& profile) {
     tabletfx::effects::SpectralReverb effect(
         kSampleRate, kChannels, profile.parameters);
     Block block{};
+    if (profile.seed_tail) {
+        for (std::size_t callback = 0U; callback < kWarmupCallbacks; ++callback) {
+            prepare(block, callback);
+            effect.process(block, kChannels);
+        }
+    }
     for (std::size_t callback = 0U; callback < kWarmupCallbacks; ++callback) {
         prepare(block, callback);
-        effect.process(block, kChannels);
+        if (profile.bypassed) {
+            effect.process_bypassed(block, kChannels);
+        } else {
+            effect.process(block, kChannels);
+        }
     }
 
     std::vector<double> timings;
@@ -63,7 +75,11 @@ void run_profile(const Profile& profile) {
     for (std::size_t callback = 0U; callback < kMeasuredCallbacks; ++callback) {
         prepare(block, callback + kWarmupCallbacks);
         const auto begin = std::chrono::steady_clock::now();
-        effect.process(block, kChannels);
+        if (profile.bypassed) {
+            effect.process_bypassed(block, kChannels);
+        } else {
+            effect.process(block, kChannels);
+        }
         const auto end = std::chrono::steady_clock::now();
         timings.push_back(std::chrono::duration<double, std::nano>(end - begin).count());
         checksum += block[callback % block.size()];
@@ -101,5 +117,7 @@ int main() {
               << "as a share of the 2.6667 ms callback budget, not target-device DSP.\n";
     run_profile({"project-default", default_parameters});
     run_profile({"dense-pitch-long-decay", dense_parameters});
+    run_profile({"prepared-unused-bypass", default_parameters, true, false});
+    run_profile({"spillover-tail-bypass", default_parameters, true, true});
     return 0;
 }
