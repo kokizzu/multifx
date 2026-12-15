@@ -4,36 +4,37 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "7af3da3667d913724474d878743389b0234e32ff",
+  "previous_checkpoint_commit": "ba0721229d831e2573485d4fee4b4e4a826578f1",
   "latest_audit": {
-    "name": "Fractal FM9-family Chorus LFO Phase — project-authored stereo phase separation",
+    "name": "Fractal FM9-family Chorus Right Delay Width — project-authored right-channel base-delay scaling",
     "date": "2026-12-15",
     "device": "Fractal FM9 Mark II Turbo comparison candidate; exact Blocks Guide applicability and installed firmware remain unknown.",
-    "feature": "Project-authored stereo Chorus LFO Phase control on existing Modulation ID 16; no picker row, model membership, or instrument-count change.",
+    "feature": "Project-authored Chorus Right Delay Width on the existing Modulation ID 16; no picker row, model membership, or active-inventory change.",
     "category": "Modulation",
     "picker_index": 16,
     "display_number": 17,
-    "documented_controls": "The November 2026 Fractal Audio Blocks Guide, printed pp. 26 and 111, describes Chorus LFO Phase as the phase difference between left and right voices: 0 degrees is in phase, 180 degrees is opposite, intermediate settings are allowed, and Phase has no effect on Random. This project Chorus has a sine LFO only. The Guide family and current FM9 firmware listings do not establish exact FM9 Mark II Turbo applicability or installed firmware.",
-    "project_controls": "TabletFX adds project-authored 0..180 degree LFO phase separation to existing Modulation Chorus ID 16 (display 17), with 180 degrees as the compatibility-preserving default. Mono ignores the setting. Existing parameter smoothing is reused; setup precomputes the phase values, and the callback uses an inexpensive complex rotation only for an active ramp or intermediate phase. It adds 48 B to the reported Chorus state in both native and browser/WASM builds (34,904 B native / 34,872 B WASM at 48 kHz stereo), with no new delay storage, audio buffer, fixed latency, or process allocation.",
+    "documented_controls": "The November 2026 Fractal Audio Blocks Guide, printed p. 26, describes Chorus Width as reducing the right delay from the selected Delay Time toward 1 ms over 0–100%. It gives no default or interpolation curve. The family guide and FM9 downloads do not establish exact Mark II Turbo applicability or installed firmware.",
+    "project_controls": "TabletFX adds a project-authored 0–100% Right Delay Width control to Chorus ID 16, default 0%. The project linearly moves the stereo right base delay toward 1 ms while retaining existing LFO modulation; mono ignores it. Zero follows the legacy path exactly. The control reuses existing delay storage and smoothing, adds no audio buffer or fixed latency, and does not allocate in processing. Current reported state is 34,912 B native / 34,884 B browser/WASM at 48 kHz stereo.",
     "verification": {
-      "native": "make -s test-fractal-chorus-tempo passes the focused Chorus tests and offline CLI tests. Coverage includes defaults, bounds, intermediate phase, smooth retargeting, multi-voice stereo behavior, mono behavior, non-finite CLI rejection, and zero process allocations.",
-      "browser": "make -s web-test-fractal-chorus-tempo passes HeadlessChrome 151 at 48 kHz stereo / 48,000 frames using the existing local Guitar-TECHS DI. The 18 Play captures verify UI default/bounds, WASM parameter delivery, and audio change; opposite versus aligned phase RMS difference is 0.04270023387901161. Active effect state is 34,872 B.",
-      "windows": "make -s test-windows-host passes 9/9 WASAPI host tests, including Chorus phase option parsing, wrong-effect rejection, callback output, and zero callback allocations. make -s windows-cross-build compiles all 134 MinGW targets, including the shared DSP, offline renderer, live host, and tests. Physical Windows endpoint playback is untested.",
-      "audio_io_boundary": "The WASAPI backend reads supported endpoint PCM into the float capture ring once, calls the shared float32 effect chain, then writes the final float block to the render endpoint format once. Every Effect::process receives a float span; there is no per-effect PCM conversion or software ADC/DAC. Browser AudioWorklet samples are Float32. Actual ADC/DAC conversion occurs in the audio interface. Android/Linux live host adapters are not implemented and must preserve these boundaries.",
-      "performance": "AMD Ryzen 9 5950X Release, 48 kHz stereo/128 frames (2.6667 ms callback budget), 3,000 warm-up and 20,000 measured calls/profile. At 180 degrees, p50/p95/p99/p99.9/max is 0.087/0.127/0.144/0.375/0.882 percent of budget; at 90 degrees it is 0.089/0.090/0.146/0.390/0.621 percent. The host had load average about 10.7/10.8/10.5 on 32 CPUs, so this one sequential run does not resolve incremental cost; median difference is 0.04 microseconds and p95 reverses direction. Both maxima remained below one callback budget. Native process-allocation regression reports zero allocations. Measurements are project processor-call costs, not Fractal DSP or target-device guarantees.",
-      "documentation": "brand/FRACTAL.md, FLAGSHIP_EFFECT_COMPARISON.md, EFFECTS_MATRIX.md, IMPLEMENTATION_CHECKLIST.md, LATENCY_AND_QUALITY.md, and this state record describe source scope, project behavior, CPU/memory, conversion boundaries, and remaining uncertainty."
+      "native": "make -s test-fractal-chorus-width passes 1/1. Tests cover 0/50/100%, bounds, interaction with existing Chorus parameters, voice/LFO behavior, smooth transitions, finite output, and zero processing allocations.",
+      "browser": "make -s web-test-fractal-chorus-width passes HeadlessChrome 151 with 20 Play captures of local 48 kHz stereo Guitar-TECHS DI. The 50% and 100% Width captures differ from default by RMS 0.0319545 and 0.0315697; active WASM effect memory is 34,884 B. The stale Play capture counter was corrected from 18 to 20.",
+      "windows": "make -s test-windows-fractal-chorus-width passes 1/1 for the portable WASAPI host/parser/processor route. make -s windows-cross-build compiles all 136 MinGW targets, including the Windows live host and Width test binary. Physical Windows endpoint playback remains untested.",
+      "audio_io_boundary": "WASAPI decodes endpoint PCM once into the float capture ring; the shared effect chain passes float32 spans through every effect; the render boundary encodes the final block once. Channel mapping is only at chain entry/exit when layouts differ. There is no software ADC/DAC or per-effect PCM conversion. Browser AudioWorklet audio is Float32. Android/Linux live adapters are not implemented and must preserve these boundaries.",
+      "performance": "AMD Ryzen 9 5950X Release, 48 kHz stereo/128 frames (2.6667 ms budget), 3,000 warm-up and 20,000 measured callbacks per profile. Width 0/50/100 p50/p95/p99/p99.9/max budget shares are respectively 0.084/0.146/0.153/0.449/2.084%, 0.084/0.107/0.173/0.413/1.896%, and 0.084/0.150/0.168/0.440/0.641%; each has 0/20,000 deadline misses. The observed p50 span is 0.02 us and is not a stable marginal-cost estimate. Host load was about 11.65/9.21/10.54 on 32 logical CPUs. These are desktop processor-call measurements, not device or full-chain estimates.",
+      "documentation": "brand/FRACTAL.md, FLAGSHIP_EFFECT_COMPARISON.md, EFFECTS_MATRIX.md, LATENCY_AND_QUALITY.md, IMPLEMENTATION_CHECKLIST.md, and the root progress checklist record source scope, project behavior, tests, performance, conversion boundaries, and unresolved work."
     },
     "remaining": [
+      "Integrate and test the complete user-facing preset load/switch path; the prepared graph-switch primitive passes, but the app load path is not implemented.",
       "Human listening and physical Fractal comparison remain manual.",
       "Exact FM9 Mark II Turbo applicability and installed firmware remain unknown.",
-      "Physical Windows endpoint playback and sustained Android/Linux/Windows target-device timing remain manual.",
-      "Do not claim Fractal parameter defaults, algorithm, routing, DSP, latency, or sound parity."
+      "Physical Windows endpoint playback and sustained low-load Android/Linux/Windows device timing remain manual.",
+      "Do not claim Fractal control defaults, interpolation curve, DSP, algorithm, or sound parity."
     ],
     "official_sources": [
       {
         "title": "Fractal Audio Systems Blocks Guide",
         "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
-        "revision": "November 2026 edition, printed pp. 26 and 111; rechecked 2026-12-15. LFO Phase defines 0 degree in-phase and 180 degree opposite behavior, permits intermediate angles, and has no effect on Random."
+        "revision": "November 2026 edition, printed p. 26; rechecked 2026-12-15. Chorus Width reduces the right delay toward 1 ms over 0–100%; no default or interpolation curve is stated."
       },
       {
         "title": "FM9 Downloads and firmware compatibility",
@@ -51,9 +52,9 @@
       "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
       "https://www.fractalaudio.com/fm9-downloads/"
     ],
-    "qualification": "Project-authored control on existing Modulation Chorus ID 16. The published guide behavior is family-level; exact FM9 Mark II Turbo applicability and installed firmware remain unknown. Preserve the single-float-stream input/output conversion boundary. Inventory membership and picker IDs do not change.",
-    "implementation_commit": "7af3da3667d913724474d878743389b0234e32ff",
-    "status": "Implementation/docs commit 7af3da3667d913724474d878743389b0234e32ff is verified on origin/main at zero ahead/behind. Native, offline CLI, browser/WASM local-guitar Play, WASAPI tests, MinGW build, and docs/research checks pass; manual/device and low-load timing checks remain."
+    "qualification": "Project-authored control on existing Modulation Chorus ID 16. The published guide is family-level; exact FM9 Mark II Turbo applicability and installed firmware remain unknown. Preserve the single-float-stream input/output conversion boundary. Inventory membership and picker IDs do not change.",
+    "implementation_commit": "ba0721229d831e2573485d4fee4b4e4a826578f1",
+    "status": "Implementation/docs commit ba0721229d831e2573485d4fee4b4e4a826578f1 is verified on origin/main. Native, browser/WASM local-guitar Play, WASAPI tests, MinGW compilation, and docs/research checks pass. User-facing preset integration and hardware/listening checks remain open."
   },
   "continuation_cursor": {
     "task": "Flagship effects implementation and capability audit",
@@ -9815,23 +9816,74 @@
       "qualification": "Project-authored control on existing Modulation Chorus ID 16. The published guide behavior is family-level; exact FM9 Mark II Turbo applicability and installed firmware remain unknown. Preserve the single-float-stream input/output conversion boundary. Inventory membership and picker IDs do not change.",
       "implementation_commit": "7af3da3667d913724474d878743389b0234e32ff",
       "status": "Implementation/docs commit 7af3da3667d913724474d878743389b0234e32ff is verified on origin/main at zero ahead/behind. Native, offline CLI, browser/WASM local-guitar Play, WASAPI tests, MinGW build, and docs/research checks pass; manual/device and low-load timing checks remain."
+    },
+    {
+      "name": "Fractal FM9-family Chorus Right Delay Width — project-authored right-channel base-delay scaling",
+      "date": "2026-12-15",
+      "device": "Fractal FM9 Mark II Turbo comparison candidate; exact Blocks Guide applicability and installed firmware remain unknown.",
+      "feature": "Project-authored Chorus Right Delay Width on the existing Modulation ID 16; no picker row, model membership, or active-inventory change.",
+      "category": "Modulation",
+      "picker_index": 16,
+      "display_number": 17,
+      "documented_controls": "The November 2026 Fractal Audio Blocks Guide, printed p. 26, describes Chorus Width as reducing the right delay from the selected Delay Time toward 1 ms over 0–100%. It gives no default or interpolation curve. The family guide and FM9 downloads do not establish exact Mark II Turbo applicability or installed firmware.",
+      "project_controls": "TabletFX adds a project-authored 0–100% Right Delay Width control to Chorus ID 16, default 0%. The project linearly moves the stereo right base delay toward 1 ms while retaining existing LFO modulation; mono ignores it. Zero follows the legacy path exactly. The control reuses existing delay storage and smoothing, adds no audio buffer or fixed latency, and does not allocate in processing. Current reported state is 34,912 B native / 34,884 B browser/WASM at 48 kHz stereo.",
+      "verification": {
+        "native": "make -s test-fractal-chorus-width passes 1/1. Tests cover 0/50/100%, bounds, interaction with existing Chorus parameters, voice/LFO behavior, smooth transitions, finite output, and zero processing allocations.",
+        "browser": "make -s web-test-fractal-chorus-width passes HeadlessChrome 151 with 20 Play captures of local 48 kHz stereo Guitar-TECHS DI. The 50% and 100% Width captures differ from default by RMS 0.0319545 and 0.0315697; active WASM effect memory is 34,884 B. The stale Play capture counter was corrected from 18 to 20.",
+        "windows": "make -s test-windows-fractal-chorus-width passes 1/1 for the portable WASAPI host/parser/processor route. make -s windows-cross-build compiles all 136 MinGW targets, including the Windows live host and Width test binary. Physical Windows endpoint playback remains untested.",
+        "audio_io_boundary": "WASAPI decodes endpoint PCM once into the float capture ring; the shared effect chain passes float32 spans through every effect; the render boundary encodes the final block once. Channel mapping is only at chain entry/exit when layouts differ. There is no software ADC/DAC or per-effect PCM conversion. Browser AudioWorklet audio is Float32. Android/Linux live adapters are not implemented and must preserve these boundaries.",
+        "performance": "AMD Ryzen 9 5950X Release, 48 kHz stereo/128 frames (2.6667 ms budget), 3,000 warm-up and 20,000 measured callbacks per profile. Width 0/50/100 p50/p95/p99/p99.9/max budget shares are respectively 0.084/0.146/0.153/0.449/2.084%, 0.084/0.107/0.173/0.413/1.896%, and 0.084/0.150/0.168/0.440/0.641%; each has 0/20,000 deadline misses. The observed p50 span is 0.02 us and is not a stable marginal-cost estimate. Host load was about 11.65/9.21/10.54 on 32 logical CPUs. These are desktop processor-call measurements, not device or full-chain estimates.",
+        "documentation": "brand/FRACTAL.md, FLAGSHIP_EFFECT_COMPARISON.md, EFFECTS_MATRIX.md, LATENCY_AND_QUALITY.md, IMPLEMENTATION_CHECKLIST.md, and the root progress checklist record source scope, project behavior, tests, performance, conversion boundaries, and unresolved work."
+      },
+      "remaining": [
+        "Integrate and test the complete user-facing preset load/switch path; the prepared graph-switch primitive passes, but the app load path is not implemented.",
+        "Human listening and physical Fractal comparison remain manual.",
+        "Exact FM9 Mark II Turbo applicability and installed firmware remain unknown.",
+        "Physical Windows endpoint playback and sustained low-load Android/Linux/Windows device timing remain manual.",
+        "Do not claim Fractal control defaults, interpolation curve, DSP, algorithm, or sound parity."
+      ],
+      "official_sources": [
+        {
+          "title": "Fractal Audio Systems Blocks Guide",
+          "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
+          "revision": "November 2026 edition, printed p. 26; rechecked 2026-12-15. Chorus Width reduces the right delay toward 1 ms over 0–100%; no default or interpolation curve is stated."
+        },
+        {
+          "title": "FM9 Downloads and firmware compatibility",
+          "url": "https://www.fractalaudio.com/fm9-downloads/",
+          "revision": "Checked 2026-12-11. Firmware v12.0 listing names FM9 Original and FM9 Turbo, not Mark II Turbo separately; installed firmware is unknown."
+        }
+      ],
+      "official_source": {
+        "urls": [
+          "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
+          "https://www.fractalaudio.com/fm9-downloads/"
+        ]
+      },
+      "source_urls": [
+        "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
+        "https://www.fractalaudio.com/fm9-downloads/"
+      ],
+      "qualification": "Project-authored control on existing Modulation Chorus ID 16. The published guide is family-level; exact FM9 Mark II Turbo applicability and installed firmware remain unknown. Preserve the single-float-stream input/output conversion boundary. Inventory membership and picker IDs do not change.",
+      "implementation_commit": "ba0721229d831e2573485d4fee4b4e4a826578f1",
+      "status": "Implementation/docs commit ba0721229d831e2573485d4fee4b4e4a826578f1 is verified on origin/main. Native, browser/WASM local-guitar Play, WASAPI tests, MinGW compilation, and docs/research checks pass. User-facing preset integration and hardware/listening checks remain open."
     }
   ],
   "previous_checkpoint": {
-    "name": "Fractal FM9-family Multi-Delay Drive stage — project-authored Echo Drive",
-    "date": "2026-12-15",
-    "category": "Delay",
-    "picker_index": 72,
-    "display_number": 73,
-    "status": "Implementation/docs commit 1b003b4c5ead27c8ecf1c15621937f1d09401451 is published and verified on origin/main. Native, offline CLI, browser/WASM, Windows callback, MinGW, and documentation checks pass; quiet-host timing, listening, and hardware/firmware checks remain open."
-  },
-  "current_checkpoint": {
     "name": "Fractal FM9-family Chorus LFO Phase — project-authored stereo phase separation",
     "date": "2026-12-15",
     "category": "Modulation",
     "picker_index": 16,
     "display_number": 17,
     "status": "Implementation/docs commit 7af3da3667d913724474d878743389b0234e32ff is verified on origin/main at zero ahead/behind. Native, offline CLI, browser/WASM local-guitar Play, WASAPI tests, MinGW build, and docs/research checks pass; manual/device and low-load timing checks remain."
+  },
+  "current_checkpoint": {
+    "name": "Fractal FM9-family Chorus Right Delay Width — project-authored right-channel base-delay scaling",
+    "date": "2026-12-15",
+    "category": "Modulation",
+    "picker_index": 16,
+    "display_number": 17,
+    "status": "Implementation/docs commit ba0721229d831e2573485d4fee4b4e4a826578f1 is verified on origin/main. Native, browser/WASM local-guitar Play, WASAPI tests, MinGW compilation, and docs/research checks pass. User-facing preset integration and hardware/listening checks remain open."
   },
   "next_research": [
     {
@@ -15782,6 +15834,57 @@
       "qualification": "Project-authored control on existing Modulation Chorus ID 16. The published guide behavior is family-level; exact FM9 Mark II Turbo applicability and installed firmware remain unknown. Preserve the single-float-stream input/output conversion boundary. Inventory membership and picker IDs do not change.",
       "implementation_commit": "7af3da3667d913724474d878743389b0234e32ff",
       "status": "Implementation/docs commit 7af3da3667d913724474d878743389b0234e32ff is verified on origin/main at zero ahead/behind. Native, offline CLI, browser/WASM local-guitar Play, WASAPI tests, MinGW build, and docs/research checks pass; manual/device and low-load timing checks remain."
+    },
+    {
+      "name": "Fractal FM9-family Chorus Right Delay Width — project-authored right-channel base-delay scaling",
+      "date": "2026-12-15",
+      "device": "Fractal FM9 Mark II Turbo comparison candidate; exact Blocks Guide applicability and installed firmware remain unknown.",
+      "feature": "Project-authored Chorus Right Delay Width on the existing Modulation ID 16; no picker row, model membership, or active-inventory change.",
+      "category": "Modulation",
+      "picker_index": 16,
+      "display_number": 17,
+      "documented_controls": "The November 2026 Fractal Audio Blocks Guide, printed p. 26, describes Chorus Width as reducing the right delay from the selected Delay Time toward 1 ms over 0–100%. It gives no default or interpolation curve. The family guide and FM9 downloads do not establish exact Mark II Turbo applicability or installed firmware.",
+      "project_controls": "TabletFX adds a project-authored 0–100% Right Delay Width control to Chorus ID 16, default 0%. The project linearly moves the stereo right base delay toward 1 ms while retaining existing LFO modulation; mono ignores it. Zero follows the legacy path exactly. The control reuses existing delay storage and smoothing, adds no audio buffer or fixed latency, and does not allocate in processing. Current reported state is 34,912 B native / 34,884 B browser/WASM at 48 kHz stereo.",
+      "verification": {
+        "native": "make -s test-fractal-chorus-width passes 1/1. Tests cover 0/50/100%, bounds, interaction with existing Chorus parameters, voice/LFO behavior, smooth transitions, finite output, and zero processing allocations.",
+        "browser": "make -s web-test-fractal-chorus-width passes HeadlessChrome 151 with 20 Play captures of local 48 kHz stereo Guitar-TECHS DI. The 50% and 100% Width captures differ from default by RMS 0.0319545 and 0.0315697; active WASM effect memory is 34,884 B. The stale Play capture counter was corrected from 18 to 20.",
+        "windows": "make -s test-windows-fractal-chorus-width passes 1/1 for the portable WASAPI host/parser/processor route. make -s windows-cross-build compiles all 136 MinGW targets, including the Windows live host and Width test binary. Physical Windows endpoint playback remains untested.",
+        "audio_io_boundary": "WASAPI decodes endpoint PCM once into the float capture ring; the shared effect chain passes float32 spans through every effect; the render boundary encodes the final block once. Channel mapping is only at chain entry/exit when layouts differ. There is no software ADC/DAC or per-effect PCM conversion. Browser AudioWorklet audio is Float32. Android/Linux live adapters are not implemented and must preserve these boundaries.",
+        "performance": "AMD Ryzen 9 5950X Release, 48 kHz stereo/128 frames (2.6667 ms budget), 3,000 warm-up and 20,000 measured callbacks per profile. Width 0/50/100 p50/p95/p99/p99.9/max budget shares are respectively 0.084/0.146/0.153/0.449/2.084%, 0.084/0.107/0.173/0.413/1.896%, and 0.084/0.150/0.168/0.440/0.641%; each has 0/20,000 deadline misses. The observed p50 span is 0.02 us and is not a stable marginal-cost estimate. Host load was about 11.65/9.21/10.54 on 32 logical CPUs. These are desktop processor-call measurements, not device or full-chain estimates.",
+        "documentation": "brand/FRACTAL.md, FLAGSHIP_EFFECT_COMPARISON.md, EFFECTS_MATRIX.md, LATENCY_AND_QUALITY.md, IMPLEMENTATION_CHECKLIST.md, and the root progress checklist record source scope, project behavior, tests, performance, conversion boundaries, and unresolved work."
+      },
+      "remaining": [
+        "Integrate and test the complete user-facing preset load/switch path; the prepared graph-switch primitive passes, but the app load path is not implemented.",
+        "Human listening and physical Fractal comparison remain manual.",
+        "Exact FM9 Mark II Turbo applicability and installed firmware remain unknown.",
+        "Physical Windows endpoint playback and sustained low-load Android/Linux/Windows device timing remain manual.",
+        "Do not claim Fractal control defaults, interpolation curve, DSP, algorithm, or sound parity."
+      ],
+      "official_sources": [
+        {
+          "title": "Fractal Audio Systems Blocks Guide",
+          "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
+          "revision": "November 2026 edition, printed p. 26; rechecked 2026-12-15. Chorus Width reduces the right delay toward 1 ms over 0–100%; no default or interpolation curve is stated."
+        },
+        {
+          "title": "FM9 Downloads and firmware compatibility",
+          "url": "https://www.fractalaudio.com/fm9-downloads/",
+          "revision": "Checked 2026-12-11. Firmware v12.0 listing names FM9 Original and FM9 Turbo, not Mark II Turbo separately; installed firmware is unknown."
+        }
+      ],
+      "official_source": {
+        "urls": [
+          "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
+          "https://www.fractalaudio.com/fm9-downloads/"
+        ]
+      },
+      "source_urls": [
+        "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf",
+        "https://www.fractalaudio.com/fm9-downloads/"
+      ],
+      "qualification": "Project-authored control on existing Modulation Chorus ID 16. The published guide is family-level; exact FM9 Mark II Turbo applicability and installed firmware remain unknown. Preserve the single-float-stream input/output conversion boundary. Inventory membership and picker IDs do not change.",
+      "implementation_commit": "ba0721229d831e2573485d4fee4b4e4a826578f1",
+      "status": "Implementation/docs commit ba0721229d831e2573485d4fee4b4e4a826578f1 is verified on origin/main. Native, browser/WASM local-guitar Play, WASAPI tests, MinGW compilation, and docs/research checks pass. User-facing preset integration and hardware/listening checks remain open."
     }
   ],
   "constraints": [
