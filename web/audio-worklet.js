@@ -906,6 +906,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       module._tf_chain_set_chorus_lfo_phase(
         this.chain, Number(parameters.chorusLfoPhaseDegrees ?? 180),
       );
+      module._tf_chain_set_chorus_right_delay_width(
+        this.chain, Number(parameters.chorusRightDelayWidthPercent ?? 0),
+      );
       const dimensionChorus = parameters.dimensionChorus || [0, 0, 0.5, 0];
       module._tf_chain_set_dimension_chorus(this.chain, ...dimensionChorus);
        module._tf_chain_set_tone_master_pro_3d_chorus(
@@ -3246,6 +3249,10 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       );
       this.module._tf_chain_set_chorus_lfo_phase(
         this.chain, Number(lfoPhaseDegrees),
+      );
+    } else if (message.type === "chorus-right-delay-width" && this.ready) {
+      this.module._tf_chain_set_chorus_right_delay_width(
+        this.chain, Number(message.value),
       );
     } else if (message.type === "dimension-chorus" && this.ready) {
       this.module._tf_chain_set_dimension_chorus(this.chain, ...message.value);

@@ -2205,6 +2205,17 @@ The handoff-named `make comparison-plan` and `make comparison-verify` targets ar
 - [x] After feature commit `7af3da3` reached upstream, record the checkpoint in research-state.json without moving the independent continuation or capability cursor. The four recorder regressions pass; `make -s research-verify` reports 266 completed / 19 queued, `make -s test-docs` verifies 326 requirements / 354 rows, JSON parsing and `git diff --check` pass.
 - [ ] Manual listening, exact Mark II Turbo/installed firmware applicability, physical Windows playback, and sustained Android/Linux/Windows target-device timing remain open. No Fractal DSP, setting, or sound parity is claimed.
 
+## Fractal FM9-family Chorus Right Delay Width (2026-12-15)
+
+- [x] Recheck the November 2026 Blocks Guide, printed p. 26: Chorus Width reduces the right delay from the selected Delay Time toward 1 ms over 0–100%. The guide gives no default or curve; exact FM9 Mark II Turbo applicability and installed firmware remain unknown.
+- [x] Add project-authored 0–100% Right Delay Width to existing Chorus ID 16, default 0% to preserve the legacy path exactly; retain LFO modulation and ignore it for mono. No new picker row, delay storage, audio buffer, or fixed latency is added; processing allocates nothing.
+- [x] `make -s test-fractal-chorus-width` passes 1/1, covering 0/50/100%, limits, interaction with existing Chorus parameters, voices, smoothed transitions, finite output, and zero processing allocations.
+- [x] `make -s web-test-fractal-chorus-width` passes HeadlessChrome 151 with local 48 kHz stereo Guitar-TECHS DI and 20 Play captures. The 50%/100% settings differ from default by RMS 0.0319545/0.0315697; active WASM effect memory is 34,884 B. Corrected the test report's stale Play count from 18 to 20.
+- [x] `make -s test-windows-fractal-chorus-width` passes 1/1. `make -s windows-cross-build` compiles all 136 MinGW targets, including the Windows live host and Width test binary; this verifies compilation, not physical Windows playback.
+- [x] Record Ryzen 9 5950X Release 48 kHz stereo/128-frame CPU results, state, zero added fixed latency, zero processing allocations, and zero deadline misses in `LATENCY_AND_QUALITY.md`. Width 0/50/100 p95 budget use is 0.146/0.107/0.150%, p99.9 is 0.449/0.413/0.440%, and state is 34,912 B native / 34,884 B browser/WASM. One sequential run at host load 11.65/9.21/10.54 does not establish stable incremental cost.
+- [ ] Complete the user-facing preset load/switch path with off-callback preparation and the existing gapless graph handoff; the primitive test passes, but an application preset-load path is not implemented.
+- [ ] Human listening, exact Mark II Turbo/installed firmware applicability, physical Windows playback, and sustained Android/Linux/Windows target-device timing remain open. No Fractal DSP, setting, or sound parity is claimed.
+
 ## Fractal FM9-family Through-Zero Flanger Square LFO (2026-12-11)
 
 - [x] Recheck the November 2026 Blocks Guide, printed pp. 49–50 and 111: it names Square as an LFO shape, describes LFO High Cut as rounding sharp transitions, identifies 50 Hz as basically unfiltered, and warns that undamped square modulation can click or pop when it changes delay time. The FM9 cover names the family, while the FM9 Downloads page lists v12.0 for Original/Turbo and does not separately name Mark II Turbo. Exact Mark II Turbo applicability and installed firmware remain unknown.

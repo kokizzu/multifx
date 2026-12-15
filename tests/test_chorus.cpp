@@ -356,6 +356,186 @@ void test_minimum_and_maximum_sweep_timing() {
                 std::to_string(*peak));
 }
 
+void test_project_right_delay_width_moves_toward_one_ms() {
+    const auto first_nonzero_frame = [](float width_percent) {
+        tabletfx::ChorusParameters parameters;
+        parameters.rate_hz = 0.05F;
+        parameters.minimum_delay_ms = 8.0F;
+        parameters.delay_range_ms = 2.0F;
+        parameters.mix = 1.0F;
+        parameters.smoothing_ms = 0.0F;
+        parameters.lfo_phase_degrees = 0.0F;
+        parameters.right_delay_width_percent = width_percent;
+        tabletfx::Chorus chorus(48000.0F, 2U, parameters);
+        std::vector<float> audio(480U * 2U, 0.0F);
+        audio[0U] = 1.0F;
+        audio[1U] = 1.0F;
+        chorus.process(audio, 2U);
+        std::array<std::size_t, 2U> first{
+            std::numeric_limits<std::size_t>::max(),
+            std::numeric_limits<std::size_t>::max()};
+        for (std::size_t frame = 0U; frame < audio.size() / 2U; ++frame) {
+            for (std::size_t channel = 0U; channel < 2U; ++channel) {
+                if (first[channel] == std::numeric_limits<std::size_t>::max() &&
+                    std::abs(audio[frame * 2U + channel]) > 1.0e-4F) {
+                    first[channel] = frame;
+                }
+            }
+        }
+        return first;
+    };
+
+    const auto zero = first_nonzero_frame(0.0F);
+    const auto middle = first_nonzero_frame(50.0F);
+    const auto full = first_nonzero_frame(100.0F);
+    require(zero[0U] == 432U && zero[1U] == 432U,
+            "zero right-delay Width changed the legacy stereo delay");
+    require(middle[0U] == 432U && middle[1U] == 240U,
+            "50% right-delay Width did not linearly scale the base delay toward 1 ms");
+    require(full[0U] == 432U && full[1U] == 48U,
+            "100% right-delay Width did not move the right base delay to 1 ms");
+
+    tabletfx::Chorus chorus;
+    auto parameters = chorus.parameters();
+    parameters.right_delay_width_percent = 120.0F;
+    chorus.set_parameters(parameters);
+    require(chorus.parameters().right_delay_width_percent == 100.0F,
+            "right-delay Width exceeded its project-authored 0–100% range");
+    parameters.right_delay_width_percent =
+        std::numeric_limits<float>::quiet_NaN();
+    chorus.set_parameters(parameters);
+    require(chorus.parameters().right_delay_width_percent == 0.0F,
+            "non-finite right-delay Width did not use the safe default");
+
+    tabletfx::ChorusParameters mono_default;
+    mono_default.mix = 0.7F;
+    tabletfx::ChorusParameters mono_wide = mono_default;
+    mono_wide.right_delay_width_percent = 100.0F;
+    tabletfx::Chorus default_mono(48000.0F, 1U, mono_default);
+    tabletfx::Chorus wide_mono(48000.0F, 1U, mono_wide);
+    std::array<float, 512U> default_mono_audio{};
+    std::array<float, 512U> wide_mono_audio{};
+    for (std::size_t frame = 0U; frame < default_mono_audio.size(); ++frame) {
+        const float sample = 0.3F * std::sin(
+            2.0F * 3.14159265358979323846F * 223.0F *
+            static_cast<float>(frame) / 48000.0F);
+        default_mono_audio[frame] = sample;
+        wide_mono_audio[frame] = sample;
+    }
+    default_mono.process(default_mono_audio, 1U);
+    wide_mono.process(wide_mono_audio, 1U);
+    require(default_mono_audio == wide_mono_audio,
+            "right-delay Width changed mono processing");
+}
+
+void test_right_delay_width_smoothing_partition_and_allocations() {
+    constexpr float sample_rate = 48000.0F;
+    constexpr std::uint16_t channels = 2U;
+    constexpr std::size_t frames = 4096U;
+    tabletfx::ChorusParameters initial;
+    initial.number_of_voices = 4U;
+    initial.minimum_delay_ms = 8.0F;
+    initial.delay_range_ms = 14.0F;
+    initial.mix = 0.7F;
+    initial.smoothing_ms = 10.0F;
+    initial.lfo_phase_degrees = 73.0F;
+    tabletfx::Chorus whole(sample_rate, channels, initial);
+    tabletfx::Chorus partitioned(sample_rate, channels, initial);
+    tabletfx::Chorus reference(sample_rate, channels, initial);
+
+    std::vector<float> whole_audio(frames * channels);
+    std::vector<float> partitioned_audio(frames * channels);
+    std::vector<float> reference_audio(frames * channels);
+    for (std::size_t frame = 0U; frame < frames; ++frame) {
+        const double time = static_cast<double>(frame) / sample_rate;
+        const float left = 0.32F * static_cast<float>(std::sin(
+            2.0 * 3.14159265358979323846 * 233.0 * time));
+        const float right = 0.28F * static_cast<float>(std::sin(
+            2.0 * 3.14159265358979323846 * 311.0 * time + 0.41));
+        whole_audio[frame * 2U] = partitioned_audio[frame * 2U] =
+            reference_audio[frame * 2U] = left;
+        whole_audio[frame * 2U + 1U] = partitioned_audio[frame * 2U + 1U] =
+            reference_audio[frame * 2U + 1U] = right;
+    }
+
+    constexpr std::size_t change_frame = 512U;
+    const std::size_t change_sample = change_frame * channels;
+    whole.process(std::span<float>(whole_audio.data(), change_sample), channels);
+    partitioned.process(
+        std::span<float>(partitioned_audio.data(), change_sample), channels);
+    reference.process(
+        std::span<float>(reference_audio.data(), change_sample), channels);
+    auto changed = initial;
+    changed.right_delay_width_percent = 100.0F;
+    const std::size_t memory_before = whole.memory_bytes();
+    const std::size_t allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    whole.set_parameters(changed);
+    partitioned.set_parameters(changed);
+    whole.process(std::span<float>(whole_audio.data() + change_sample,
+                                   whole_audio.size() - change_sample), channels);
+    std::size_t offset = change_sample;
+    for (const std::size_t block_frames : {1U, 17U, 128U, 257U, 64U, 511U}) {
+        const std::size_t sample_count = std::min(
+            block_frames * channels, partitioned_audio.size() - offset);
+        partitioned.process(std::span<float>(partitioned_audio.data() + offset,
+                                             sample_count), channels);
+        offset += sample_count;
+        if (offset == partitioned_audio.size()) break;
+    }
+    if (offset < partitioned_audio.size()) {
+        partitioned.process(std::span<float>(partitioned_audio.data() + offset,
+                                             partitioned_audio.size() - offset),
+                            channels);
+    }
+    reference.process(std::span<float>(reference_audio.data() + change_sample,
+                                       reference_audio.size() - change_sample),
+                      channels);
+    const std::size_t allocations_after =
+        allocation_count.load(std::memory_order_relaxed);
+
+    require(allocations_before == allocations_after,
+            "right-delay Width retarget or processing allocated memory");
+    require(whole.memory_bytes() == memory_before,
+            "right-delay Width retarget changed fixed effect memory");
+    bool right_changed = false;
+    float maximum_adjacent_step = 0.0F;
+    for (std::size_t sample = 0U; sample < whole_audio.size(); ++sample) {
+        require(std::isfinite(whole_audio[sample]),
+                "right-delay Width transition produced non-finite output");
+        require(std::abs(whole_audio[sample] - partitioned_audio[sample]) <
+                    1.0e-6F,
+                "right-delay Width transition depends on callback partitioning");
+        if (sample % channels == 0U) {
+            require(std::abs(whole_audio[sample] - reference_audio[sample]) <
+                        1.0e-7F,
+                    "right-delay Width changed the left channel");
+        } else {
+            right_changed = right_changed ||
+                std::abs(whole_audio[sample] - reference_audio[sample]) > 1.0e-4F;
+        }
+        if (sample >= change_sample + channels) {
+            maximum_adjacent_step = std::max(
+                maximum_adjacent_step,
+                std::abs(whole_audio[sample] - whole_audio[sample - channels]));
+        }
+    }
+    require(right_changed,
+            "right-delay Width transition did not change the right channel");
+    require(maximum_adjacent_step < 0.25F,
+            "right-delay Width transition introduced a sharp sample discontinuity");
+    for (std::size_t start = change_frame; start + 128U <= frames;
+         start += 128U) {
+        double energy = 0.0;
+        for (std::size_t frame = start; frame < start + 128U; ++frame) {
+            const double sample = whole_audio[frame * channels + 1U];
+            energy += sample * sample;
+        }
+        require(std::sqrt(energy / 128.0) > 1.0e-4,
+                "right-delay Width transition inserted a silent callback-sized window");
+    }
+}
+
 void test_default_is_sample_identical_to_legacy_center_depth_path() {
     constexpr float sample_rate = 48000.0F;
     constexpr std::uint16_t channels = 2U;
@@ -1168,6 +1348,8 @@ int main() {
         test_project_authored_tone_master_controls();
         test_minimum_delay_range_bounds_and_legacy_center_depth();
         test_minimum_and_maximum_sweep_timing();
+        test_project_right_delay_width_moves_toward_one_ms();
+        test_right_delay_width_smoothing_partition_and_allocations();
         test_default_is_sample_identical_to_legacy_center_depth_path();
         test_number_of_voices_bounds_and_one_voice_identity();
         test_lfo_phase_range_and_stereo_behavior();

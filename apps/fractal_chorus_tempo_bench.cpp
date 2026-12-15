@@ -100,6 +100,8 @@ bool run_profile(std::string_view name, tabletfx::ChorusParameters parameters) {
               << " high_cut_hz=" << parameters.high_cut_hz
               << " stereo_width=" << parameters.stereo_width
               << " lfo_phase_degrees=" << parameters.lfo_phase_degrees
+              << " right_delay_width_percent="
+              << parameters.right_delay_width_percent
               << " phase_reverse="
               << static_cast<unsigned int>(parameters.phase_reverse)
               << " sample_rate_hz=" << static_cast<int>(kSampleRate)
@@ -117,6 +119,11 @@ bool run_profile(std::string_view name, tabletfx::ChorusParameters parameters) {
               << " p99_9_percent=" << budget_percent(stats.p999_us)
               << " max_us=" << stats.max_us
               << " max_percent=" << budget_percent(stats.max_us)
+              << " deadline_misses="
+              << std::count_if(durations.begin(), durations.end(),
+                    [](double duration_us) {
+                        return duration_us > kCallbackBudgetUs;
+                    })
               << " finite_output=" << (finite ? "true" : "false")
               << " checksum=" << checksum << '\n';
     return finite;
@@ -131,6 +138,11 @@ int main() {
     quarter_sync.tempo_bpm = 120.0F;
     bool passed = run_profile("chorus_free_0_8_hz", free_rate) &&
                   run_profile("chorus_quarter_sync_120_bpm", quarter_sync);
+    for (const float width_percent : {0.0F, 50.0F, 100.0F}) {
+        tabletfx::ChorusParameters parameters;
+        parameters.right_delay_width_percent = width_percent;
+        passed = run_profile("chorus_right_delay_width", parameters) && passed;
+    }
     for (const std::uint8_t voices :
          std::array<std::uint8_t, 4>{1U, 2U, 4U, 8U}) {
         tabletfx::ChorusParameters parameters;

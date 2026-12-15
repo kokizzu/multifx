@@ -2366,6 +2366,18 @@ bool parse_wasapi_live_host_options(
             chorus_option_seen = true;
             continue;
         }
+        if (option == "--chorus-right-delay-width-percent") {
+            float value = 0.0F;
+            if (argument >= arguments.size() ||
+                !parse_float(arguments[argument++], value) ||
+                value < 0.0F || value > 100.0F) {
+                error = "--chorus-right-delay-width-percent must be within 0..100";
+                return false;
+            }
+            parsed.chorus.right_delay_width_percent = value;
+            chorus_option_seen = true;
+            continue;
+        }
         if (option == "--step-tremolo-rate-hz" ||
             option == "--step-tremolo-depth" ||
             option == "--step-tremolo-transition-ms") {

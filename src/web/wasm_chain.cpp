@@ -4377,6 +4377,13 @@ public:
         chorus->set_parameters(parameters);
     }
 
+    void configure_chorus_right_delay_width(float width_percent) noexcept {
+        auto* chorus = static_cast<tabletfx::Chorus*>(effects_[16].effect.get());
+        tabletfx::ChorusParameters parameters = chorus->parameters();
+        parameters.right_delay_width_percent = width_percent;
+        chorus->set_parameters(parameters);
+    }
+
     void configure_dimension_chorus(std::uint32_t version, std::uint32_t mode,
                                     float mix, float level_db) noexcept {
         tabletfx::DimensionChorusParameters parameters;
@@ -9416,6 +9423,13 @@ TABLETFX_WASM_EXPORT void tf_chain_set_chorus_lfo_phase(
     void* opaque, float phase_degrees) noexcept {
     if (opaque != nullptr) {
         as_chain(opaque)->configure_chorus_lfo_phase(phase_degrees);
+    }
+}
+
+TABLETFX_WASM_EXPORT void tf_chain_set_chorus_right_delay_width(
+    void* opaque, float width_percent) noexcept {
+    if (opaque != nullptr) {
+        as_chain(opaque)->configure_chorus_right_delay_width(width_percent);
     }
 }
 

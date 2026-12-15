@@ -219,6 +219,7 @@ void print_usage(const char* executable) {
                  " [--chorus-phase-reverse none|left|right|both]"
                  " [--chorus-lfo1-sync on|off]"
                  " [--chorus-lfo-phase-degrees 0..180]"
+                 " [--chorus-right-delay-width-percent 0..100]"
                  " [--step-tremolo-rate-hz 0.05..20]"
                  " [--step-tremolo-depth 0..1] [--step-tremolo-count 1..16]"
                  " [--step-tremolo-level 1..16 0..1]..."

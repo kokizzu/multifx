@@ -2768,6 +2768,20 @@ Release benchmark: AMD Ryzen 9 5950X, 48 kHz stereo, 128 frames per callback (2.
 
 The host had elevated background load (about 10.7/10.8/10.5 on 32 CPUs). The 0.04 µs median difference and the reversed p95 ordering do not establish a stable incremental cost; these are preliminary desktop processor-call measurements, not a device or whole-chain estimate. The maximum observed callback remained below the 2.6667 ms budget in both profiles. Automated native tests separately verify zero process allocations. HeadlessChrome 151 local Guitar-TECHS DI Play/capture reports a 0.0427002 RMS difference between 180° and 0°; this confirms the control reaches the output but is not a sample-aligned listening or quality comparison. Human listening and target-device timing remain open.
 
+## Fractal FM9-family Chorus Right Delay Width — project control (2026-12-15)
+
+The November 2026 Fractal Audio Blocks Guide, printed p. 26, describes Chorus Width as reducing the right delay from the selected Delay Time toward 1 ms over 0–100%. It publishes no default or interpolation curve. Exact FM9 Mark II Turbo applicability and installed firmware remain unresolved. TabletFX maps a project-authored 0–100% control linearly toward 1 ms on the stereo right-channel base delay, retaining existing LFO modulation; 0% is the default and preserves the prior path exactly. Mono ignores the control. The feature adds no ring/buffer, fixed latency, or process allocation. The native reported Chorus state is 34,912 B; browser/WASM effect memory is 34,884 B at 48 kHz stereo.
+
+Release benchmark: AMD Ryzen 9 5950X, 48 kHz stereo, 128 frames per callback (2.6667 ms budget), 3,000 warm-up and 20,000 measured calls per profile. Values are processor-call elapsed time as a percentage of one callback budget:
+
+| Right Delay Width | p50 | p95 | p99 | p99.9 | Max | Native state | Misses |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0% (default) | 0.084% | 0.146% | 0.153% | 0.449% | 2.084% | 34,912 B | 0/20,000 |
+| 50% | 0.084% | 0.107% | 0.173% | 0.413% | 1.896% | 34,912 B | 0/20,000 |
+| 100% | 0.084% | 0.150% | 0.168% | 0.440% | 0.641% | 34,912 B | 0/20,000 |
+
+The observed p50 span is 2.23–2.25 µs (0.02 µs between 0% and 100%, about 0.00075% of budget); this single sequential run cannot establish a stable incremental cost. Host load was elevated at approximately 11.65/9.21/10.54 on 32 logical CPUs, so percentile and maximum variation are scheduling-sensitive. All three profiles returned finite output with no deadline misses. Native tests report zero processing allocations; the control reuses existing delay storage and smoothing. `make -s web-test-fractal-chorus-width` passes 20 HeadlessChrome 151 Play captures using local 48 kHz stereo Guitar-TECHS DI; 50% and 100% Width output differs from default by RMS 0.0319545 and 0.0315697, with active WASM effect memory of 34,884 B. `make -s test-windows-fractal-chorus-width` and the Windows MinGW cross-build verify the host route/build; physical endpoint playback and low-load/target-device timing remain manual. These are processor-call measurements on one desktop, not Fractal DSP or full-chain/device estimates. [November 2026 Blocks Guide, p. 26](https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=26)
+
 ## Fractal FM9-family Global Mix — Delay subset (2026-11-27)
 
 The November 2026 Blocks Guide lists Delay for Global Mix up to ±50%, and separately notes that Delay uses a different Mix law (printed pp. 4 and 39). It does not specify the Global Mix equation. TabletFX's local opt-in applies a clamped additive percentage-point offset to the existing Delay Mix and reuses the existing smoothing ramp. Native processor state is 768,832 B; browser/WASM effect state is 768,648 B. No extra buffer, fixed latency, or `process()` allocation is introduced.

@@ -51,6 +51,10 @@ struct ChorusParameters {
     // Project-authored stereo LFO phase difference; 180 degrees preserves the
     // legacy opposite-phase stereo motion.
     float lfo_phase_degrees = 180.0F;
+    // Project-authored right-channel base-delay scaling, informed by Fractal's
+    // Chorus Width description. 0% preserves the existing delay; 100% moves
+    // the right base delay toward 1 ms. Existing LFO modulation is retained.
+    float right_delay_width_percent = 0.0F;
 };
 
 // Low-cost sine-LFO modulated delay chorus. The wet path is interpolated
@@ -122,12 +126,14 @@ private:
     std::uint8_t phase_reverse_mask_ = 0U;
     float current_base_delay_ms_ = 15.0F;
     float current_depth_ms_ = 7.0F;
+    float current_right_delay_width_ = 0.0F;
     float current_mix_ = 0.3F;
     float target_base_delay_ms_ = 15.0F;
     float target_depth_ms_ = 7.0F;
     float target_mix_ = 0.3F;
     float base_delay_step_ = 0.0F;
     float depth_step_ = 0.0F;
+    float right_delay_width_step_ = 0.0F;
     float mix_step_ = 0.0F;
     float low_cut_alpha_ = 0.0F;
     float target_low_cut_alpha_ = 0.0F;

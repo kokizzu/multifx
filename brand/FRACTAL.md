@@ -277,6 +277,12 @@ The November 2026 [Fractal Audio Blocks Guide](https://www.fractalaudio.com/down
 
 The existing Modulation Chorus ID 16 adds a project-authored 0–180° slider with 180° default, preserving the legacy opposite-phase stereo setting. For multi-voice Chorus, the right-channel phase offset is applied before each voice's phase-spread offset; mono ignores this control. Changes use the existing parameter-smoothing time. Trigonometric values are prepared off the audio callback, and the callback uses a complex rotation during an active phase ramp/intermediate phase; endpoint values use exact sign/identity paths. This adds no picker row, delay line, audio buffer, fixed latency, or process allocation. The implementation is not a claim of Fractal parameter defaults, exact voice routing, algorithm, DSP cost, or sound parity. Automated native, browser/WASM, offline CLI, and Windows checks plus measured CPU/state costs are recorded in the implementation checklist and latency report. Human listening, physical comparison, exact model/firmware applicability, physical Windows playback, and sustained target-device timing remain open.
 
+### Chorus Right Delay Width — project-authored control (2026-12-15)
+
+The November 2026 [Fractal Audio Blocks Guide](https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=26), printed p. 26, describes Chorus Width as reducing the right delay from the selected Delay Time toward 1 ms over 0–100%. It gives no default or interpolation curve. The family guide and FM9 downloads do not establish exact Mark II Turbo applicability or installed firmware.
+
+TabletFX adds project-authored 0–100% Right Delay Width to the existing Modulation Chorus ID 16, default 0%. The project maps it linearly toward a 1 ms right-channel base delay and retains the existing LFO modulation; mono ignores it. The zero default follows the legacy delay path exactly. This is not a Fractal curve/default or sound-parity claim. The native reported state is 34,912 B and browser/WASM effect memory is 34,884 B at 48 kHz stereo. The control adds no delay storage, buffer, fixed latency, or process allocation. Native, browser/WASM local-guitar playback, Windows host, and benchmark checks pass; manual listening, exact model/firmware applicability, hardware playback, and target-device timing remain open.
+
 ## Fractal FM9-family Chorus and Flanger LFO1 Sync — project shared phase source (2026-12-12)
 
 The November 2026 Fractal Audio Blocks Guide describes Chorus Rate fully

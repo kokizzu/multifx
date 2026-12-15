@@ -83,6 +83,8 @@ void Chorus::set_parameters(ChorusParameters parameters) noexcept {
                                      kMaximumHighCutHz);
     parameters.stereo_width = bounded(parameters.stereo_width, 1.0F, 0.0F,
                                       kMaximumStereoWidth);
+    parameters.right_delay_width_percent = bounded(
+        parameters.right_delay_width_percent, 0.0F, 0.0F, 100.0F);
     parameters.lfo_phase_degrees = bounded(
         parameters.lfo_phase_degrees, 180.0F, 0.0F, 180.0F);
     switch (parameters.phase_reverse) {
@@ -144,6 +146,9 @@ void Chorus::process(std::span<float> interleaved,
         if (ramp_remaining_ > 0) {
             current_base_delay_ms_ += base_delay_step_;
             current_depth_ms_ += depth_step_;
+            if (right_delay_width_step_ != 0.0F) {
+                current_right_delay_width_ += right_delay_width_step_;
+            }
             current_mix_ += mix_step_;
             low_cut_alpha_ += low_cut_alpha_step_;
             low_cut_mix_ += low_cut_mix_step_;
@@ -164,6 +169,8 @@ void Chorus::process(std::span<float> interleaved,
             if (ramp_remaining_ == 0) {
                 current_base_delay_ms_ = target_base_delay_ms_;
                 current_depth_ms_ = target_depth_ms_;
+                current_right_delay_width_ =
+                    parameters_.right_delay_width_percent * 0.01F;
                 current_mix_ = target_mix_;
                 low_cut_alpha_ = target_low_cut_alpha_;
                 low_cut_mix_ = target_low_cut_mix_;
@@ -176,6 +183,7 @@ void Chorus::process(std::span<float> interleaved,
                 current_lfo_phase_cosine_ = target_lfo_phase_cosine_;
                 base_delay_step_ = 0.0F;
                 depth_step_ = 0.0F;
+                right_delay_width_step_ = 0.0F;
                 mix_step_ = 0.0F;
                 low_cut_alpha_step_ = 0.0F;
                 low_cut_mix_step_ = 0.0F;
@@ -190,6 +198,12 @@ void Chorus::process(std::span<float> interleaved,
 
         const float base_delay = current_base_delay_ms_ * samples_per_ms;
         const float modulation_depth = current_depth_ms_ * samples_per_ms;
+        float right_base_delay = base_delay;
+        if (channels_ == 2U && current_right_delay_width_ > 0.0F) {
+            right_base_delay = samples_per_ms +
+                (base_delay - samples_per_ms) *
+                    (1.0F - current_right_delay_width_);
+        }
         const std::size_t write_offset = write_frame_ * channels_;
         const std::size_t input_offset = frame * channels_;
         std::array<float, 2U> frame_output{};
@@ -215,6 +229,8 @@ void Chorus::process(std::span<float> interleaved,
         const bool high_cut_active = high_cut_mix_ > 0.0F;
         for (std::uint16_t channel = 0; channel < channels_; ++channel) {
             const std::size_t index = input_offset + channel;
+            const float channel_base_delay = channel == 1U
+                ? right_base_delay : base_delay;
             const float input = std::isfinite(interleaved[index])
                                     ? interleaved[index]
                                     : 0.0F;
@@ -224,7 +240,7 @@ void Chorus::process(std::span<float> interleaved,
             if (parameters_.number_of_voices == 1U) {
                 const float modulation = channel == 0 ? sine_phase_ : right_lfo_sine;
                 const float delay = std::clamp(
-                    base_delay + modulation_depth * modulation, 1.0F,
+                    channel_base_delay + modulation_depth * modulation, 1.0F,
                     static_cast<float>(capacity_frames_ - 2));
                 const std::size_t whole_delay = static_cast<std::size_t>(delay);
                 const float fraction = delay - static_cast<float>(whole_delay);
@@ -247,7 +263,7 @@ void Chorus::process(std::span<float> interleaved,
                      voice < parameters_.number_of_voices; ++voice) {
                     const float modulation = voice_sine;
                     const float delay = std::clamp(
-                        base_delay + modulation_depth * modulation, 1.0F,
+                        channel_base_delay + modulation_depth * modulation, 1.0F,
                         static_cast<float>(capacity_frames_ - 2));
                     const std::size_t whole_delay =
                         static_cast<std::size_t>(delay);
@@ -411,6 +427,8 @@ void Chorus::retarget(bool immediate) noexcept {
     if (immediate) {
         current_base_delay_ms_ = target_base_delay_ms_;
         current_depth_ms_ = target_depth_ms_;
+        current_right_delay_width_ =
+            parameters_.right_delay_width_percent * 0.01F;
         current_mix_ = target_mix_;
         low_cut_alpha_ = target_low_cut_alpha_;
         low_cut_mix_ = target_low_cut_mix_;
@@ -423,6 +441,7 @@ void Chorus::retarget(bool immediate) noexcept {
         current_lfo_phase_cosine_ = target_lfo_phase_cosine_;
         base_delay_step_ = 0.0F;
         depth_step_ = 0.0F;
+        right_delay_width_step_ = 0.0F;
         mix_step_ = 0.0F;
         low_cut_alpha_step_ = 0.0F;
         low_cut_mix_step_ = 0.0F;
@@ -445,6 +464,9 @@ void Chorus::retarget(bool immediate) noexcept {
     const float denominator = static_cast<float>(ramp_remaining_);
     base_delay_step_ = (target_base_delay_ms_ - current_base_delay_ms_) / denominator;
     depth_step_ = (target_depth_ms_ - current_depth_ms_) / denominator;
+    right_delay_width_step_ =
+        (parameters_.right_delay_width_percent * 0.01F -
+         current_right_delay_width_) / denominator;
     mix_step_ = (target_mix_ - current_mix_) / denominator;
     low_cut_alpha_step_ = (target_low_cut_alpha_ - low_cut_alpha_) / denominator;
     low_cut_mix_step_ = (target_low_cut_mix_ - low_cut_mix_) / denominator;

@@ -317,6 +317,18 @@ web-test-fractal-chorus-tempo: test-fractal-chorus-tempo web-build
 bench-fractal-chorus-tempo:
 	$(PYTHON) scripts/run_cmake.py bench-fractal-chorus-tempo
 
+# Narrow Chorus test rebuild; the broader historical target builds all targets.
+.PHONY: test-fractal-chorus-width
+test-fractal-chorus-width:
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_chorus_tests --test-filter '^tabletfx_chorus_tests$$'
+
+.PHONY: web-test-fractal-chorus-width bench-fractal-chorus-width
+web-test-fractal-chorus-width: test-fractal-chorus-width web-build
+	$(PYTHON) scripts/web.py test-fractal-chorus-tempo
+
+bench-fractal-chorus-width:
+	$(PYTHON) scripts/run_cmake.py bench-fractal-chorus-tempo
+
 .PHONY: test-fractal-global-mix-chorus web-test-fractal-global-mix-chorus bench-fractal-global-mix-chorus
 test-fractal-global-mix-chorus:
 	$(PYTHON) scripts/run_cmake.py test --test-filter tabletfx_chorus_tests
