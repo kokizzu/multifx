@@ -6,59 +6,51 @@
   "workflow": "flagship-effects-categorized",
   "previous_checkpoint_commit": "39aeef435ddfaadf8af97fe6b805a5c649be20ef",
   "latest_audit": {
-    "name": "Fender Tone Master Pro Large Room Room Size — project-authored Room Reverb mapping",
+    "name": "Fractal FM9-family Multi-Delay Drive stage — project-authored Echo Drive",
     "date": "2026-12-15",
-    "device": "Fender Tone Master Pro; installed firmware unknown.",
-    "feature": "Project-authored 50–100% Room Size scaling of selected Small/Large comb delays on existing Room Reverb ID 28; no picker or active-model membership change.",
-    "category": "Reverb",
-    "picker_index": 28,
-    "display_number": 29,
-    "documented_controls": "The exact-model Tone Master Pro Model Guide v1.1.100 / Rev. A, printed p. 54 / PDF p. 56, says higher Large Room Room Size settings lengthen the internal delays and increase the perceived room size. It publishes no numeric range/default, transfer curve, delay values, topology, DSP, or latency. The current official Model Guide H could not be inspected, so applicability is unknown. The official firmware history checked 2026-12-15 lists v1.8.87 dated 2026-11-23; its notes do not mention Large Room Room Size. Installed firmware is unknown.",
-    "project_controls": "Project-authored 50–100% scale with 100% default. It scales only the selected Small/Large comb-delay lengths and retains the existing stereo offsets. At 100% the prior geometry is preserved. Configure changes active-tail geometry immediately. Maximum preallocated delay capacity is unchanged; no delay buffer, fixed dry-path latency, per-sample Room Size calculation, or processing-time allocation is added. At 48 kHz stereo native RoomReverb::memory_bytes() is 117,720 B for all settings; active WASM memory is 117,480 B, 4 B above the previous 117,476 B report. The scale/default/implementation are project-authored, not Fender settings, DSP, algorithm, or sound parity.",
-    "status": "Feature commit 39aeef435ddfaadf8af97fe6b805a5c649be20ef is verified on origin/main at zero ahead/behind. Automated implementation/performance checks pass; human and device checks remain open.",
+    "device": "Fractal FM9 family; exact FM9 Mark II Turbo applicability and installed firmware remain unknown.",
+    "feature": "Project-authored wet-only Echo Drive added to the existing Multi-Delay processor at Delay picker ID 72; no new processor or active-model entry.",
+    "category": "Delay",
+    "picker_index": 72,
+    "display_number": 73,
+    "documented_controls": "The November 2026 Fractal Audio Blocks Guide's Quad-Tap signal-flow diagram (PDF p. 63 / printed p. 62) shows Drive after Input Gain, Envelope, and summing, and before EQ, Diffusion, and the Delay Line. It does not publish a numeric range/default, transfer curve, DSP cost, latency, or establish that every Multitap type has Drive. The current FM9 Downloads page lists v12.0 for FM9 Original/Turbo without separately naming Mark II Turbo; exact applicability and installed firmware are unknown.",
+    "project_controls": "Project-authored soft clipping runs only on the audible wet return after feedback history is written. It defaults Off with stored 6 dB and a project-only 0–24 dB amount; enable/amount changes ramp over 256 frames. Dry audio and stored repeats are unchanged. The project placement and bounded rational curve differ from the guide diagram. It adds 32 B of scalar state, no delay storage, fixed latency, or processing allocation; no picker row or active-model membership changes. No Fractal controls, topology, DSP, latency, or sound parity is claimed.",
     "verification": {
-      "native": "make -s test-room-reverb passes Small/Large 50/75/100% reflection ordering, identical storage, bounds/non-finite fallback, finite allocation-free output, bit-exact implicit/explicit 100% defaults, and active-tail retuning.",
-      "browser_wasm": "make -s web-test-room-reverb-size passes HeadlessChrome local prerecorded Guitar-TECHS guitar DI Play through categorized Reverb ID 28. Captured 50/75% outputs differ from 100% by RMS 0.08497537/0.06389237; active effect memory is 117,480 B. This verifies routing/output change on this fixture, not product parity or listening quality.",
-      "offline_cli": "make -s test-room-reverb-cli passes 50/75/100% offline rendering with the project's local test input.",
-      "windows": "make -s test-windows-room-reverb-size passes bounded parser, finite callback output, and zero callback-allocation checks; 50/75% versus 100% RMS differences are 0.035031443/0.028226068. make -s windows-cross-build passes 127/127 targets including live host and tests.",
-      "performance": "Single Release run on AMD Ryzen 9 5950X, 48 kHz stereo, 128 frames (2.6667 ms deadline), 3,000 warm-up and 20,000 measured callbacks/profile. 50/75/100% p50/p95/p99/p99.9/max are 0.1751/0.1781/0.3604/0.5370/2.9768%, 0.1751/0.1774/0.3630/0.5374/1.2402%, and 0.1751/0.1766/0.3574/0.5629/6.0189%; each profile had zero deadline misses and zero process allocations. Native memory_bytes() is 117,720 B and state is identical across percentages. This is a full desktop Room Reverb callback benchmark, not Fender DSP or a stable marginal-cost estimate.",
-      "documentation": "brand/FENDER.md, FLAGSHIP_EFFECT_COMPARISON.md, EFFECTS_MATRIX.md, LATENCY_AND_QUALITY.md, IMPLEMENTATION_CHECKLIST.md, and this research record document source qualifications, project mapping, measurements, and remaining manual checks. Documentation and research validator results are recorded in the implementation checklist."
+      "native": "make -s test-multi-delay passes dry/history preservation, bounds, finite allocation-free processing, and the 256-frame control ramp.",
+      "offline_cli": "make -s test-multi-delay-cli passes one-stage offline rendering, unchanged dry samples, audible repeat difference, and rejection above the project 24 dB maximum.",
+      "browser_wasm": "make -s web-test-multi-delay-echo-drive passes HeadlessChrome 151 Play/capture using local prerecorded Guitar-TECHS DI across all six Multi-Delay topologies.",
+      "windows": "make -s test-windows-multi-delay-echo-drive passes 1/1 focused WASAPI callback/parser checks with finite output and zero callback allocations. Physical Windows endpoint playback remains untested.",
+      "mingw": "make -s windows-cross-build compiled 131/131 MinGW targets, including the Windows host and tests; recorded elapsed time was 73 seconds.",
+      "performance": "One preliminary AMD Ryzen 9 5950X Release run at 48 kHz stereo, 128 frames (2.6667 ms deadline), 3,000 warm-up and 20,000 measured callbacks/profile: p95 budget share was 0.2490% Off and 0.2734% On at 6 dB; paired p95 delta 0.0229 percentage points; 0/20,000 observed deadline misses and zero process allocations. Total Multi-Delay state is 1,553,232 B (+32 B). Host load was not captured, so this single run does not establish stable incremental CPU cost. A quiet-host repeat remains open.",
+      "switch_continuity": "The Echo Drive parameter ramp is covered natively. Shared browser and Windows continuity tests verify representative effect on/off changes without silence or AudioWorklet restart; they do not prove whole-preset or scene switching.",
+      "documentation": "The exact-model comparison, Effects Matrix, latency report, and implementation checklist record source qualifications, measurements, and remaining work. make -s test-docs passed before publication."
     },
     "remaining": [
-      "Human listening and physical Tone Master Pro comparison remain manual.",
-      "Current Guide H applicability and installed firmware remain unknown.",
-      "Physical Windows endpoint playback and sustained Android/Linux/Windows target-device timing remain manual."
+      "Repeat callback measurements during a quiet host window; the recorded run is preliminary.",
+      "Human listening and physical Windows endpoint playback remain manual.",
+      "Exact FM9 Mark II Turbo applicability and installed firmware remain unknown.",
+      "Gap-free whole-preset and scene switching is not implemented; the current app has no complete preset/scene load path.",
+      "Android/Linux live audio adapters and sustained target-device timing remain open."
     ],
     "official_sources": [
       {
-        "title": "Tone Master Pro Model Guide v1.1.100 / Rev. A",
-        "url": "https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf#page=56",
-        "revision": "Exact-model guide, printed p. 54 / PDF p. 56; checked 2026-12-15. Higher Large Room Room Size settings lengthen internal delays and increase perceived room size. Numeric range/default and DSP details are not stated."
+        "title": "Fractal Audio Systems Blocks Guide, Quad-Tap signal-flow diagram",
+        "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=63",
+        "revision": "November 2026 guide; PDF p. 63 / printed p. 62. Drive is shown before EQ, Diffusion, and the Delay Line; no numeric Drive setting or universal Multitap availability is stated. Checked 2026-12-15."
       },
       {
-        "title": "Tone Master Pro Model Guide H",
-        "url": "https://www.fmicassets.com/Damroot/Original/10146/OM_2274900000_Tone-Master-Pro-Model-Guide-H_EN.pdf",
-        "revision": "Current official PDF URL checked 2026-12-15; the available reader could not expose its contents, so revision and current applicability remain unknown."
-      },
-      {
-        "title": "Fender Tone Master Pro firmware and Pro Control app updates",
-        "url": "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates",
-        "revision": "Official U.S. page checked 2026-12-15; lists v1.8.87 dated 2026-11-23, with no Large Room Room Size note. Installed firmware is unknown."
+        "title": "Fractal Audio FM9 downloads and firmware",
+        "url": "https://www.fractalaudio.com/fm9-downloads/",
+        "revision": "Checked 2026-12-15; current page lists v12.0 for FM9 Original/Turbo without separately naming Mark II Turbo. Installed firmware is unknown."
       }
     ],
-    "official_source": {
-      "urls": [
-        "https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf#page=56",
-        "https://www.fmicassets.com/Damroot/Original/10146/OM_2274900000_Tone-Master-Pro-Model-Guide-H_EN.pdf",
-        "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates"
-      ]
-    },
     "source_urls": [
-      "https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf#page=56",
-      "https://www.fmicassets.com/Damroot/Original/10146/OM_2274900000_Tone-Master-Pro-Model-Guide-H_EN.pdf",
-      "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates"
+      "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=63",
+      "https://www.fractalaudio.com/fm9-downloads/"
     ],
-    "qualification": "This project-authored control role is not Fender Large Room behavior. Do not transfer project values, range, delay geometry, DSP, latency, settings, or sound to the hardware. Guide H applicability and installed firmware remain unknown. Picker IDs, active-model counts, and independent research cursors/queues are unchanged."
+    "qualification": "This is a project-authored control on existing Multi-Delay ID 72, not a Fractal setting or DSP/sound match. Preserve the guide's missing range, curve, DSP, latency, and topology details, plus exact-model firmware uncertainty and the remaining whole-preset switching work.",
+    "implementation_commit": "1b003b4c5ead27c8ecf1c15621937f1d09401451",
+    "status": "Implementation/docs commit 1b003b4c5ead27c8ecf1c15621937f1d09401451 is published and verified on origin/main. Native, offline CLI, browser/WASM, Windows callback, MinGW, and documentation checks pass; quiet-host timing, listening, and hardware/firmware checks remain open."
   },
   "continuation_cursor": {
     "task": "Flagship effects implementation and capability audit",
@@ -9723,22 +9715,117 @@
         "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates"
       ],
       "qualification": "This project-authored control role is not Fender Large Room behavior. Do not transfer project values, range, delay geometry, DSP, latency, settings, or sound to the hardware. Guide H applicability and installed firmware remain unknown. Picker IDs, active-model counts, and independent research cursors/queues are unchanged."
+    },
+    {
+      "name": "Fractal FM9-family Multi-Delay Drive stage — project-authored Echo Drive",
+      "date": "2026-12-15",
+      "device": "Fractal FM9 family; exact FM9 Mark II Turbo applicability and installed firmware remain unknown.",
+      "feature": "Project-authored wet-only Echo Drive added to the existing Multi-Delay processor at Delay picker ID 72; no new processor or active-model entry.",
+      "category": "Delay",
+      "picker_index": 72,
+      "display_number": 73,
+      "documented_controls": "The November 2026 Fractal Audio Blocks Guide's Quad-Tap signal-flow diagram (PDF p. 63 / printed p. 62) shows Drive after Input Gain, Envelope, and summing, and before EQ, Diffusion, and the Delay Line. It does not publish a numeric range/default, transfer curve, DSP cost, latency, or establish that every Multitap type has Drive. The current FM9 Downloads page lists v12.0 for FM9 Original/Turbo without separately naming Mark II Turbo; exact applicability and installed firmware are unknown.",
+      "project_controls": "Project-authored soft clipping runs only on the audible wet return after feedback history is written. It defaults Off with stored 6 dB and a project-only 0–24 dB amount; enable/amount changes ramp over 256 frames. Dry audio and stored repeats are unchanged. The project placement and bounded rational curve differ from the guide diagram. It adds 32 B of scalar state, no delay storage, fixed latency, or processing allocation; no picker row or active-model membership changes. No Fractal controls, topology, DSP, latency, or sound parity is claimed.",
+      "verification": {
+        "native": "make -s test-multi-delay passes dry/history preservation, bounds, finite allocation-free processing, and the 256-frame control ramp.",
+        "offline_cli": "make -s test-multi-delay-cli passes one-stage offline rendering, unchanged dry samples, audible repeat difference, and rejection above the project 24 dB maximum.",
+        "browser_wasm": "make -s web-test-multi-delay-echo-drive passes HeadlessChrome 151 Play/capture using local prerecorded Guitar-TECHS DI across all six Multi-Delay topologies.",
+        "windows": "make -s test-windows-multi-delay-echo-drive passes 1/1 focused WASAPI callback/parser checks with finite output and zero callback allocations. Physical Windows endpoint playback remains untested.",
+        "mingw": "make -s windows-cross-build compiled 131/131 MinGW targets, including the Windows host and tests; recorded elapsed time was 73 seconds.",
+        "performance": "One preliminary AMD Ryzen 9 5950X Release run at 48 kHz stereo, 128 frames (2.6667 ms deadline), 3,000 warm-up and 20,000 measured callbacks/profile: p95 budget share was 0.2490% Off and 0.2734% On at 6 dB; paired p95 delta 0.0229 percentage points; 0/20,000 observed deadline misses and zero process allocations. Total Multi-Delay state is 1,553,232 B (+32 B). Host load was not captured, so this single run does not establish stable incremental CPU cost. A quiet-host repeat remains open.",
+        "switch_continuity": "The Echo Drive parameter ramp is covered natively. Shared browser and Windows continuity tests verify representative effect on/off changes without silence or AudioWorklet restart; they do not prove whole-preset or scene switching.",
+        "documentation": "The exact-model comparison, Effects Matrix, latency report, and implementation checklist record source qualifications, measurements, and remaining work. make -s test-docs passed before publication."
+      },
+      "remaining": [
+        "Repeat callback measurements during a quiet host window; the recorded run is preliminary.",
+        "Human listening and physical Windows endpoint playback remain manual.",
+        "Exact FM9 Mark II Turbo applicability and installed firmware remain unknown.",
+        "Gap-free whole-preset and scene switching is not implemented; the current app has no complete preset/scene load path.",
+        "Android/Linux live audio adapters and sustained target-device timing remain open."
+      ],
+      "official_sources": [
+        {
+          "title": "Fractal Audio Systems Blocks Guide, Quad-Tap signal-flow diagram",
+          "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=63",
+          "revision": "November 2026 guide; PDF p. 63 / printed p. 62. Drive is shown before EQ, Diffusion, and the Delay Line; no numeric Drive setting or universal Multitap availability is stated. Checked 2026-12-15."
+        },
+        {
+          "title": "Fractal Audio FM9 downloads and firmware",
+          "url": "https://www.fractalaudio.com/fm9-downloads/",
+          "revision": "Checked 2026-12-15; current page lists v12.0 for FM9 Original/Turbo without separately naming Mark II Turbo. Installed firmware is unknown."
+        }
+      ],
+      "source_urls": [
+        "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=63",
+        "https://www.fractalaudio.com/fm9-downloads/"
+      ],
+      "qualification": "This is a project-authored control on existing Multi-Delay ID 72, not a Fractal setting or DSP/sound match. Preserve the guide's missing range, curve, DSP, latency, and topology details, plus exact-model firmware uncertainty and the remaining whole-preset switching work.",
+      "implementation_commit": "1b003b4c5ead27c8ecf1c15621937f1d09401451",
+      "status": "Implementation/docs commit 1b003b4c5ead27c8ecf1c15621937f1d09401451 is published and verified on origin/main. Native, offline CLI, browser/WASM, Windows callback, MinGW, and documentation checks pass; quiet-host timing, listening, and hardware/firmware checks remain open."
     }
   ],
   "previous_checkpoint": {
-    "name": "Line 6 Helix Stadium TAP-to-Chorus project phase reset",
-    "date": "2026-12-15",
-    "category": "global performance control",
-    "picker_index": 16,
-    "status": "Implementation/docs commit fd9530c5e01ef8bdc610d59525acf2570e61029b is verified on upstream main. Focused native Chorus tests, the HeadlessChrome local-guitar Play test, portable WASAPI callback test, MinGW cross-build, documentation checks, and research checks pass. The live manual documents generic LFO-based TAP reset but does not explicitly name Chorus or specify phase. Human listening and physical target-device checks remain manual."
-  },
-  "current_checkpoint": {
     "name": "Fender Tone Master Pro Large Room Room Size — project-authored Room Reverb mapping",
     "date": "2026-12-15",
+    "device": "Fender Tone Master Pro; installed firmware unknown.",
+    "feature": "Project-authored 50–100% Room Size scaling of selected Small/Large comb delays on existing Room Reverb ID 28; no picker or active-model membership change.",
     "category": "Reverb",
     "picker_index": 28,
     "display_number": 29,
-    "status": "Feature commit 39aeef435ddfaadf8af97fe6b805a5c649be20ef is verified on origin/main at zero ahead/behind. Automated implementation/performance checks pass; human and device checks remain open."
+    "documented_controls": "The exact-model Tone Master Pro Model Guide v1.1.100 / Rev. A, printed p. 54 / PDF p. 56, says higher Large Room Room Size settings lengthen the internal delays and increase the perceived room size. It publishes no numeric range/default, transfer curve, delay values, topology, DSP, or latency. The current official Model Guide H could not be inspected, so applicability is unknown. The official firmware history checked 2026-12-15 lists v1.8.87 dated 2026-11-23; its notes do not mention Large Room Room Size. Installed firmware is unknown.",
+    "project_controls": "Project-authored 50–100% scale with 100% default. It scales only the selected Small/Large comb-delay lengths and retains the existing stereo offsets. At 100% the prior geometry is preserved. Configure changes active-tail geometry immediately. Maximum preallocated delay capacity is unchanged; no delay buffer, fixed dry-path latency, per-sample Room Size calculation, or processing-time allocation is added. At 48 kHz stereo native RoomReverb::memory_bytes() is 117,720 B for all settings; active WASM memory is 117,480 B, 4 B above the previous 117,476 B report. The scale/default/implementation are project-authored, not Fender settings, DSP, algorithm, or sound parity.",
+    "status": "Feature commit 39aeef435ddfaadf8af97fe6b805a5c649be20ef is verified on origin/main at zero ahead/behind. Automated implementation/performance checks pass; human and device checks remain open.",
+    "verification": {
+      "native": "make -s test-room-reverb passes Small/Large 50/75/100% reflection ordering, identical storage, bounds/non-finite fallback, finite allocation-free output, bit-exact implicit/explicit 100% defaults, and active-tail retuning.",
+      "browser_wasm": "make -s web-test-room-reverb-size passes HeadlessChrome local prerecorded Guitar-TECHS guitar DI Play through categorized Reverb ID 28. Captured 50/75% outputs differ from 100% by RMS 0.08497537/0.06389237; active effect memory is 117,480 B. This verifies routing/output change on this fixture, not product parity or listening quality.",
+      "offline_cli": "make -s test-room-reverb-cli passes 50/75/100% offline rendering with the project's local test input.",
+      "windows": "make -s test-windows-room-reverb-size passes bounded parser, finite callback output, and zero callback-allocation checks; 50/75% versus 100% RMS differences are 0.035031443/0.028226068. make -s windows-cross-build passes 127/127 targets including live host and tests.",
+      "performance": "Single Release run on AMD Ryzen 9 5950X, 48 kHz stereo, 128 frames (2.6667 ms deadline), 3,000 warm-up and 20,000 measured callbacks/profile. 50/75/100% p50/p95/p99/p99.9/max are 0.1751/0.1781/0.3604/0.5370/2.9768%, 0.1751/0.1774/0.3630/0.5374/1.2402%, and 0.1751/0.1766/0.3574/0.5629/6.0189%; each profile had zero deadline misses and zero process allocations. Native memory_bytes() is 117,720 B and state is identical across percentages. This is a full desktop Room Reverb callback benchmark, not Fender DSP or a stable marginal-cost estimate.",
+      "documentation": "brand/FENDER.md, FLAGSHIP_EFFECT_COMPARISON.md, EFFECTS_MATRIX.md, LATENCY_AND_QUALITY.md, IMPLEMENTATION_CHECKLIST.md, and this research record document source qualifications, project mapping, measurements, and remaining manual checks. Documentation and research validator results are recorded in the implementation checklist."
+    },
+    "remaining": [
+      "Human listening and physical Tone Master Pro comparison remain manual.",
+      "Current Guide H applicability and installed firmware remain unknown.",
+      "Physical Windows endpoint playback and sustained Android/Linux/Windows target-device timing remain manual."
+    ],
+    "official_sources": [
+      {
+        "title": "Tone Master Pro Model Guide v1.1.100 / Rev. A",
+        "url": "https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf#page=56",
+        "revision": "Exact-model guide, printed p. 54 / PDF p. 56; checked 2026-12-15. Higher Large Room Room Size settings lengthen internal delays and increase perceived room size. Numeric range/default and DSP details are not stated."
+      },
+      {
+        "title": "Tone Master Pro Model Guide H",
+        "url": "https://www.fmicassets.com/Damroot/Original/10146/OM_2274900000_Tone-Master-Pro-Model-Guide-H_EN.pdf",
+        "revision": "Current official PDF URL checked 2026-12-15; the available reader could not expose its contents, so revision and current applicability remain unknown."
+      },
+      {
+        "title": "Fender Tone Master Pro firmware and Pro Control app updates",
+        "url": "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates",
+        "revision": "Official U.S. page checked 2026-12-15; lists v1.8.87 dated 2026-11-23, with no Large Room Room Size note. Installed firmware is unknown."
+      }
+    ],
+    "official_source": {
+      "urls": [
+        "https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf#page=56",
+        "https://www.fmicassets.com/Damroot/Original/10146/OM_2274900000_Tone-Master-Pro-Model-Guide-H_EN.pdf",
+        "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates"
+      ]
+    },
+    "source_urls": [
+      "https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf#page=56",
+      "https://www.fmicassets.com/Damroot/Original/10146/OM_2274900000_Tone-Master-Pro-Model-Guide-H_EN.pdf",
+      "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates"
+    ],
+    "qualification": "This project-authored control role is not Fender Large Room behavior. Do not transfer project values, range, delay geometry, DSP, latency, settings, or sound to the hardware. Guide H applicability and installed firmware remain unknown. Picker IDs, active-model counts, and independent research cursors/queues are unchanged."
+  },
+  "current_checkpoint": {
+    "name": "Fractal FM9-family Multi-Delay Drive stage — project-authored Echo Drive",
+    "date": "2026-12-15",
+    "category": "Delay",
+    "picker_index": 72,
+    "display_number": 73,
+    "status": "Implementation/docs commit 1b003b4c5ead27c8ecf1c15621937f1d09401451 is published and verified on origin/main. Native, offline CLI, browser/WASM, Windows callback, MinGW, and documentation checks pass; quiet-host timing, listening, and hardware/firmware checks remain open."
   },
   "next_research": [
     {
@@ -15592,6 +15679,53 @@
         "https://support.fender.com/hc/en-us/articles/46768129660315-Fender-Tone-Master-Pro-Firmware-and-Pro-Control-App-Updates"
       ],
       "qualification": "This project-authored control role is not Fender Large Room behavior. Do not transfer project values, range, delay geometry, DSP, latency, settings, or sound to the hardware. Guide H applicability and installed firmware remain unknown. Picker IDs, active-model counts, and independent research cursors/queues are unchanged."
+    },
+    {
+      "name": "Fractal FM9-family Multi-Delay Drive stage — project-authored Echo Drive",
+      "date": "2026-12-15",
+      "device": "Fractal FM9 family; exact FM9 Mark II Turbo applicability and installed firmware remain unknown.",
+      "feature": "Project-authored wet-only Echo Drive added to the existing Multi-Delay processor at Delay picker ID 72; no new processor or active-model entry.",
+      "category": "Delay",
+      "picker_index": 72,
+      "display_number": 73,
+      "documented_controls": "The November 2026 Fractal Audio Blocks Guide's Quad-Tap signal-flow diagram (PDF p. 63 / printed p. 62) shows Drive after Input Gain, Envelope, and summing, and before EQ, Diffusion, and the Delay Line. It does not publish a numeric range/default, transfer curve, DSP cost, latency, or establish that every Multitap type has Drive. The current FM9 Downloads page lists v12.0 for FM9 Original/Turbo without separately naming Mark II Turbo; exact applicability and installed firmware are unknown.",
+      "project_controls": "Project-authored soft clipping runs only on the audible wet return after feedback history is written. It defaults Off with stored 6 dB and a project-only 0–24 dB amount; enable/amount changes ramp over 256 frames. Dry audio and stored repeats are unchanged. The project placement and bounded rational curve differ from the guide diagram. It adds 32 B of scalar state, no delay storage, fixed latency, or processing allocation; no picker row or active-model membership changes. No Fractal controls, topology, DSP, latency, or sound parity is claimed.",
+      "verification": {
+        "native": "make -s test-multi-delay passes dry/history preservation, bounds, finite allocation-free processing, and the 256-frame control ramp.",
+        "offline_cli": "make -s test-multi-delay-cli passes one-stage offline rendering, unchanged dry samples, audible repeat difference, and rejection above the project 24 dB maximum.",
+        "browser_wasm": "make -s web-test-multi-delay-echo-drive passes HeadlessChrome 151 Play/capture using local prerecorded Guitar-TECHS DI across all six Multi-Delay topologies.",
+        "windows": "make -s test-windows-multi-delay-echo-drive passes 1/1 focused WASAPI callback/parser checks with finite output and zero callback allocations. Physical Windows endpoint playback remains untested.",
+        "mingw": "make -s windows-cross-build compiled 131/131 MinGW targets, including the Windows host and tests; recorded elapsed time was 73 seconds.",
+        "performance": "One preliminary AMD Ryzen 9 5950X Release run at 48 kHz stereo, 128 frames (2.6667 ms deadline), 3,000 warm-up and 20,000 measured callbacks/profile: p95 budget share was 0.2490% Off and 0.2734% On at 6 dB; paired p95 delta 0.0229 percentage points; 0/20,000 observed deadline misses and zero process allocations. Total Multi-Delay state is 1,553,232 B (+32 B). Host load was not captured, so this single run does not establish stable incremental CPU cost. A quiet-host repeat remains open.",
+        "switch_continuity": "The Echo Drive parameter ramp is covered natively. Shared browser and Windows continuity tests verify representative effect on/off changes without silence or AudioWorklet restart; they do not prove whole-preset or scene switching.",
+        "documentation": "The exact-model comparison, Effects Matrix, latency report, and implementation checklist record source qualifications, measurements, and remaining work. make -s test-docs passed before publication."
+      },
+      "remaining": [
+        "Repeat callback measurements during a quiet host window; the recorded run is preliminary.",
+        "Human listening and physical Windows endpoint playback remain manual.",
+        "Exact FM9 Mark II Turbo applicability and installed firmware remain unknown.",
+        "Gap-free whole-preset and scene switching is not implemented; the current app has no complete preset/scene load path.",
+        "Android/Linux live audio adapters and sustained target-device timing remain open."
+      ],
+      "official_sources": [
+        {
+          "title": "Fractal Audio Systems Blocks Guide, Quad-Tap signal-flow diagram",
+          "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=63",
+          "revision": "November 2026 guide; PDF p. 63 / printed p. 62. Drive is shown before EQ, Diffusion, and the Delay Line; no numeric Drive setting or universal Multitap availability is stated. Checked 2026-12-15."
+        },
+        {
+          "title": "Fractal Audio FM9 downloads and firmware",
+          "url": "https://www.fractalaudio.com/fm9-downloads/",
+          "revision": "Checked 2026-12-15; current page lists v12.0 for FM9 Original/Turbo without separately naming Mark II Turbo. Installed firmware is unknown."
+        }
+      ],
+      "source_urls": [
+        "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=63",
+        "https://www.fractalaudio.com/fm9-downloads/"
+      ],
+      "qualification": "This is a project-authored control on existing Multi-Delay ID 72, not a Fractal setting or DSP/sound match. Preserve the guide's missing range, curve, DSP, latency, and topology details, plus exact-model firmware uncertainty and the remaining whole-preset switching work.",
+      "implementation_commit": "1b003b4c5ead27c8ecf1c15621937f1d09401451",
+      "status": "Implementation/docs commit 1b003b4c5ead27c8ecf1c15621937f1d09401451 is published and verified on origin/main. Native, offline CLI, browser/WASM, Windows callback, MinGW, and documentation checks pass; quiet-host timing, listening, and hardware/firmware checks remain open."
     }
   ],
   "constraints": [

@@ -1128,6 +1128,25 @@ verify-fractal-random-filter-docs:
 verify-fractal-random-filter-checkpoint:
 	$(PYTHON) scripts/record_fractal_random_filter_checkpoint.py verify-state
 
+# Fractal Multi-Delay Echo Drive research ledger and publication checkpoint.
+.PHONY: plan-fractal-echo-drive-ledger apply-fractal-echo-drive-ledger \
+	verify-fractal-echo-drive-ledger test-fractal-echo-drive-ledger \
+	record-published-fractal-echo-drive-ledger
+plan-fractal-echo-drive-ledger:
+	$(PYTHON) scripts/record_fractal_echo_drive_checkpoint.py plan
+
+apply-fractal-echo-drive-ledger:
+	$(PYTHON) scripts/record_fractal_echo_drive_checkpoint.py apply
+
+verify-fractal-echo-drive-ledger:
+	$(PYTHON) scripts/record_fractal_echo_drive_checkpoint.py verify
+
+test-fractal-echo-drive-ledger:
+	$(PYTHON) scripts/test_fractal_echo_drive_checkpoint.py
+
+record-published-fractal-echo-drive-ledger:
+	$(PYTHON) scripts/record_fractal_echo_drive_checkpoint.py record-published $(ECHO_DRIVE_LEDGER_COMMIT)
+
 # Fractal Filter LFO waveform implementation ledger and publication check.
 .PHONY: plan-fractal-filter-waveforms-checkpoint \
 	apply-fractal-filter-waveforms-state \
