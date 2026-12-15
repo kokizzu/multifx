@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
@@ -11,13 +12,36 @@
 
 namespace tabletfx::audio {
 
+struct GraphTailPolicy final {
+    enum class Mode : std::uint8_t {
+        Cut,
+        Drain,
+    };
+
+    Mode mode = Mode::Cut;
+    std::size_t maximum_frames = 0U;
+    std::size_t quiet_frames = 0U;
+    float silence_threshold = 1.0e-5F;
+
+    [[nodiscard]] static constexpr GraphTailPolicy cut() noexcept {
+        return {};
+    }
+
+    [[nodiscard]] static constexpr GraphTailPolicy drain(
+        std::size_t maximum_frames, std::size_t quiet_frames,
+        float silence_threshold = 1.0e-5F) noexcept {
+        return {Mode::Drain, maximum_frames, quiet_frames, silence_threshold};
+    }
+};
+
 // Hands a prepared graph to the audio thread at a block boundary, renders both
-// graphs briefly, then publishes the old graph for control-thread reclamation.
+// graphs briefly, then cuts or drains the old graph before reclamation.
 // The host owns three workspaces and both graph objects. No graph is constructed
 // or destroyed and no audio-format conversion occurs in process().
 class RealtimeEffectGraphSwitcher final {
 public:
     static constexpr std::size_t kCrossfadeFrames = 256U;
+    static constexpr std::size_t kTailRampFrames = 256U;
 
     enum class State : std::uint32_t {
         Unconfigured,
@@ -26,6 +50,7 @@ public:
         Preparing,
         Pending,
         Fading,
+        DrainingTail,
         Retired,
         Reclaiming,
     };
@@ -55,16 +80,20 @@ public:
     // caller keeps ownership; a second request is rejected until the old graph
     // has been reclaimed. A successful request is applied at a later block
     // boundary, never while processing an effect.
-    [[nodiscard]] bool request_graph(RealtimeEffectChain& replacement) noexcept {
+    [[nodiscard]] bool request_graph(
+        RealtimeEffectChain& replacement,
+        GraphTailPolicy tail_policy = GraphTailPolicy::cut()) noexcept {
         if (current_graph_.load(std::memory_order_acquire) == &replacement) {
             return false;
         }
+        if (!tail_policy_valid(tail_policy)) return false;
         State expected = State::Idle;
         if (!state_.compare_exchange_strong(
                 expected, State::Preparing,
                 std::memory_order_acq_rel, std::memory_order_acquire)) {
             return false;
         }
+        tail_policy_ = tail_policy;
         pending_graph_.store(&replacement, std::memory_order_relaxed);
         state_.store(State::Pending, std::memory_order_release);
         return true;
@@ -158,6 +187,11 @@ public:
                                 active_dry_scratch,
                                 replacement_dry_scratch);
         }
+        if (observed == State::DrainingTail) {
+            return process_tail(input, output, channels, active_audio,
+                                active_dry_scratch,
+                                replacement_dry_scratch);
+        }
         if (active_ == nullptr) {
             return false;
         }
@@ -190,6 +224,24 @@ public:
     }
 
 private:
+    [[nodiscard]] static bool tail_policy_valid(
+        const GraphTailPolicy& policy) noexcept {
+        if (policy.mode == GraphTailPolicy::Mode::Cut) return true;
+        return policy.mode == GraphTailPolicy::Mode::Drain &&
+            policy.maximum_frames >= 2U * kTailRampFrames &&
+            policy.quiet_frames > 0U &&
+            std::isfinite(policy.silence_threshold) &&
+            policy.silence_threshold > 0.0F;
+    }
+
+    void retire_transition_graph() noexcept {
+        RealtimeEffectChain* const retired = transition_from_;
+        transition_from_ = nullptr;
+        transition_to_ = nullptr;
+        retired_graph_.store(retired, std::memory_order_release);
+        state_.store(State::Retired, std::memory_order_release);
+    }
+
     [[nodiscard]] bool process_fade(
         std::span<const float> input, std::span<float> output,
         std::uint16_t channels, std::span<float> active_audio,
@@ -231,13 +283,86 @@ private:
 
         remaining_frames_ -= fade_frames;
         if (remaining_frames_ == 0U) {
-            RealtimeEffectChain* const retired = transition_from_;
             active_ = transition_to_;
-            transition_from_ = nullptr;
             transition_to_ = nullptr;
             current_graph_.store(active_, std::memory_order_release);
-            retired_graph_.store(retired, std::memory_order_release);
-            state_.store(State::Retired, std::memory_order_release);
+            if (tail_policy_.mode == GraphTailPolicy::Mode::Drain) {
+                tail_frames_ = 0U;
+                tail_quiet_frames_ = 0U;
+                tail_ramp_frames_ = 0U;
+                state_.store(State::DrainingTail, std::memory_order_release);
+            } else {
+                retire_transition_graph();
+            }
+        }
+        return true;
+    }
+
+    [[nodiscard]] bool process_tail(
+        std::span<const float> input, std::span<float> output,
+        std::uint16_t channels, std::span<float> active_audio,
+        std::span<float> active_dry_scratch,
+        std::span<float> replacement_dry_scratch) noexcept {
+        if (active_ == nullptr || transition_from_ == nullptr ||
+            tail_frames_ >= tail_policy_.maximum_frames) {
+            return false;
+        }
+
+        if (input.data() != output.data()) {
+            std::copy(input.begin(), input.end(), output.begin());
+        }
+        if (!active_->process(output.first(input.size()), channels,
+                              replacement_dry_scratch.first(input.size()))) {
+            return false;
+        }
+
+        const std::size_t frames = input.size() / channels;
+        const std::size_t drain_frames = std::min(
+            frames, tail_policy_.maximum_frames - tail_frames_);
+        const std::size_t drain_samples = drain_frames * channels;
+        std::fill_n(active_audio.begin(), drain_samples, 0.0F);
+        if (!transition_from_->process(
+                active_audio.first(drain_samples), channels,
+                active_dry_scratch.first(drain_samples))) {
+            return false;
+        }
+
+        float peak = 0.0F;
+        const std::size_t fade_out_start =
+            tail_policy_.maximum_frames - kTailRampFrames;
+        for (std::size_t frame = 0U; frame < drain_frames; ++frame) {
+            const std::size_t elapsed = tail_ramp_frames_ + frame;
+            const float fade_in_gain = static_cast<float>(std::min(
+                elapsed, kTailRampFrames - 1U)) /
+                static_cast<float>(kTailRampFrames - 1U);
+            const std::size_t tail_position = tail_frames_ + frame;
+            float fade_out_gain = 1.0F;
+            if (tail_position >= fade_out_start) {
+                const std::size_t remaining =
+                    tail_policy_.maximum_frames - 1U - tail_position;
+                fade_out_gain = static_cast<float>(remaining) /
+                    static_cast<float>(kTailRampFrames - 1U);
+            }
+            const float tail_gain = fade_in_gain * fade_out_gain;
+            for (std::uint16_t channel = 0U; channel < channels; ++channel) {
+                const std::size_t sample = frame * channels + channel;
+                const float tail_sample = active_audio[sample];
+                peak = std::max(peak, std::abs(tail_sample));
+                output[sample] += tail_sample * tail_gain;
+            }
+        }
+
+        tail_ramp_frames_ = std::min(
+            kTailRampFrames, tail_ramp_frames_ + drain_frames);
+        tail_frames_ += drain_frames;
+        if (peak <= tail_policy_.silence_threshold) {
+            tail_quiet_frames_ += drain_frames;
+        } else {
+            tail_quiet_frames_ = 0U;
+        }
+        if (tail_frames_ >= tail_policy_.maximum_frames ||
+            tail_quiet_frames_ >= tail_policy_.quiet_frames) {
+            retire_transition_graph();
         }
         return true;
     }
@@ -249,7 +374,11 @@ private:
     RealtimeEffectChain* active_ = nullptr;
     RealtimeEffectChain* transition_from_ = nullptr;
     RealtimeEffectChain* transition_to_ = nullptr;
+    GraphTailPolicy tail_policy_{};
     std::size_t remaining_frames_ = 0U;
+    std::size_t tail_frames_ = 0U;
+    std::size_t tail_quiet_frames_ = 0U;
+    std::size_t tail_ramp_frames_ = 0U;
 };
 
 } // namespace tabletfx::audio

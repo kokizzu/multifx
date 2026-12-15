@@ -12,6 +12,7 @@
 namespace {
 
 using tabletfx::Effect;
+using tabletfx::audio::GraphTailPolicy;
 using tabletfx::audio::RealtimeEffectChain;
 using tabletfx::audio::RealtimeEffectGraphSwitcher;
 
@@ -75,7 +76,8 @@ double percentile(const std::array<double, kMeasuredCallbacks>& values,
     return values[std::min(index, values.size() - 1U)];
 }
 
-Profile run_profile(bool overlap, Graph& first, Graph& second) {
+Profile run_profile(bool transitions, GraphTailPolicy tail_policy,
+                    Graph& first, Graph& second) {
     RealtimeEffectGraphSwitcher switcher;
     if (!switcher.set_initial_graph(first.chain)) std::abort();
     RealtimeEffectChain* replacement = &second.chain;
@@ -93,8 +95,9 @@ Profile run_profile(bool overlap, Graph& first, Graph& second) {
     }
 
     const auto prepare_request = [&]() {
-        if (overlap && switcher.state() == RealtimeEffectGraphSwitcher::State::Idle &&
-            !switcher.request_graph(*replacement)) {
+        if (transitions &&
+            switcher.state() == RealtimeEffectGraphSwitcher::State::Idle &&
+            !switcher.request_graph(*replacement, tail_policy)) {
             std::abort();
         }
     };
@@ -152,8 +155,12 @@ void print_profile(const char* name, const Profile& profile) {
 int main() {
     Graph first(0.999F);
     Graph second(1.001F);
-    const Profile steady = run_profile(false, first, second);
-    const Profile transition = run_profile(true, first, second);
+    const Profile steady = run_profile(
+        false, GraphTailPolicy::cut(), first, second);
+    const Profile transition = run_profile(
+        true, GraphTailPolicy::cut(), first, second);
+    const Profile tail_drain = run_profile(
+        true, GraphTailPolicy::drain(512U, 512U), first, second);
     std::cout << "workload=48kHz_stereo frames=128 deadline_ms="
               << (1000.0 * static_cast<double>(kFrames) / kSampleRateHz)
               << " stages_per_graph=" << kStages
@@ -169,6 +176,7 @@ int main() {
               << '\n';
     print_profile("steady_single_graph", steady);
     print_profile("temporary_two_graph_crossfade", transition);
-    std::cout << "note=8 lightweight gain stages per graph; profile isolates graph-switch cost, not a production pedal chain\n";
+    print_profile("temporary_two_graph_tail_drain", tail_drain);
+    std::cout << "note=8 lightweight gain stages per graph; tail profile drains 512 frames and measures wrapper overhead, not production delay/reverb DSP\n";
     return 0;
 }

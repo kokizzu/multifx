@@ -65,6 +65,29 @@ private:
     float gain_;
 };
 
+class TailProbeEffect final : public tabletfx::Effect {
+public:
+    [[nodiscard]] std::string_view id() const noexcept override {
+        return "tail-probe";
+    }
+    [[nodiscard]] std::size_t memory_bytes() const noexcept override {
+        return sizeof(*this);
+    }
+    void process(std::span<float> samples, std::uint16_t) noexcept override {
+        for (float& sample : samples) {
+            if (std::abs(sample) > 1.0e-6F) {
+                tail_ = sample * 0.25F;
+            } else {
+                sample = tail_;
+                tail_ *= 0.99F;
+            }
+        }
+    }
+
+private:
+    float tail_ = 0.0F;
+};
+
 class LfoProbeEffect final : public tabletfx::Effect {
 public:
     [[nodiscard]] std::string_view id() const noexcept override {
@@ -455,6 +478,144 @@ void test_realtime_graph_switcher_mono_and_in_place_processing() {
     }
 }
 
+void test_realtime_graph_switcher_drains_old_graph_tail() {
+    using tabletfx::audio::GraphTailPolicy;
+    using tabletfx::audio::RealtimeEffectChain;
+    using tabletfx::audio::RealtimeEffectGraphSwitcher;
+    constexpr std::uint16_t channels = 2U;
+    constexpr std::size_t frames = 128U;
+    constexpr std::size_t samples = frames * channels;
+
+    RealtimeEffectChain old_graph;
+    RealtimeEffectChain new_graph;
+    TailProbeEffect tail_effect;
+    TestChainEffect new_effect(0.5F);
+    require(old_graph.add(tail_effect, true) && new_graph.add(new_effect, true),
+            "tail-drain graph setup failed");
+    RealtimeEffectGraphSwitcher switcher;
+    require(switcher.set_initial_graph(old_graph),
+            "tail-drain switcher rejected its initial graph");
+
+    std::array<float, samples> input{};
+    std::array<float, samples> output{};
+    std::array<float, samples> old_audio{};
+    std::array<float, samples> old_dry{};
+    std::array<float, samples> new_dry{};
+    input.fill(0.4F);
+    const auto process_block = [&]() {
+        const auto before = allocation_count.load(std::memory_order_relaxed);
+        const bool processed = switcher.process(
+            input, output, channels, old_audio, old_dry, new_dry);
+        const auto after = allocation_count.load(std::memory_order_relaxed);
+        require(processed, "tail-drain switcher rejected a valid block");
+        require(after == before, "tail-drain callback allocated memory");
+    };
+
+    require(!switcher.request_graph(
+                new_graph, GraphTailPolicy::drain(256U, 64U, 1.0e-5F)),
+            "tail-drain accepted a cap too short for its fade-in/out ramps");
+    require(!switcher.request_graph(
+                new_graph, GraphTailPolicy::drain(512U, 0U, 1.0e-5F)),
+            "tail-drain accepted an empty quiet window");
+    require(switcher.state() == RealtimeEffectGraphSwitcher::State::Idle,
+            "invalid tail policy changed the graph-switcher state");
+    require(switcher.request_graph(
+                new_graph, GraphTailPolicy::drain(512U, 64U, 1.0e-5F)),
+            "tail-drain graph request was rejected");
+    process_block();
+    require(switcher.state() == RealtimeEffectGraphSwitcher::State::Fading,
+            "tail-drain request did not enter the fade state");
+    process_block();
+    require(switcher.state() == RealtimeEffectGraphSwitcher::State::DrainingTail,
+            "old graph did not enter its tail-drain state");
+    require(switcher.current_graph() == &new_graph &&
+                switcher.take_retired_graph() == nullptr,
+            "old graph was retired before its configured tail drain");
+
+    for (std::size_t block = 0U; block < 4U; ++block) {
+        process_block();
+        if (block < 3U) {
+            require(output.back() > 0.2F,
+                    "old graph tail was not smoothly mixed with the new graph");
+        } else {
+            require(output[0U] > 0.2F &&
+                        std::abs(output.back() - 0.2F) < 1.0e-6F,
+                    "frame-capped tail did not fade smoothly to zero");
+        }
+        if (block < 3U) {
+            require(switcher.state() ==
+                        RealtimeEffectGraphSwitcher::State::DrainingTail &&
+                        switcher.take_retired_graph() == nullptr,
+                    "old graph tail ended before its maximum-frame bound");
+        }
+    }
+
+    require(switcher.state() == RealtimeEffectGraphSwitcher::State::Retired,
+            "old graph tail did not retire at its configured frame cap");
+    require(switcher.take_retired_graph() == &old_graph,
+            "drained old graph was not returned for deferred reclamation");
+    require(switcher.take_retired_graph() == nullptr,
+            "drained old graph was returned more than once");
+    process_block();
+    for (float sample : output) {
+        require(std::abs(sample - 0.2F) < 1.0e-6F,
+                "steady state did not continue on the replacement graph");
+    }
+}
+
+void test_realtime_graph_switcher_retires_quiet_tail_early() {
+    using tabletfx::audio::GraphTailPolicy;
+    using tabletfx::audio::RealtimeEffectChain;
+    using tabletfx::audio::RealtimeEffectGraphSwitcher;
+    constexpr std::uint16_t channels = 2U;
+    constexpr std::size_t frames = 128U;
+    constexpr std::size_t samples = frames * channels;
+
+    RealtimeEffectChain old_graph;
+    RealtimeEffectChain new_graph;
+    TailProbeEffect tail_effect;
+    TestChainEffect new_effect(0.5F);
+    require(old_graph.add(tail_effect, true) && new_graph.add(new_effect, true),
+            "quiet-tail graph setup failed");
+    RealtimeEffectGraphSwitcher switcher;
+    require(switcher.set_initial_graph(old_graph),
+            "quiet-tail switcher rejected its initial graph");
+
+    std::array<float, samples> input{};
+    std::array<float, samples> output{};
+    std::array<float, samples> old_audio{};
+    std::array<float, samples> old_dry{};
+    std::array<float, samples> new_dry{};
+    input.fill(0.4F);
+    const auto process_block = [&]() {
+        const auto before = allocation_count.load(std::memory_order_relaxed);
+        const bool processed = switcher.process(
+            input, output, channels, old_audio, old_dry, new_dry);
+        const auto after = allocation_count.load(std::memory_order_relaxed);
+        require(processed, "quiet-tail switcher rejected a valid block");
+        require(after == before, "quiet-tail callback allocated memory");
+    };
+
+    require(switcher.request_graph(
+                new_graph, GraphTailPolicy::drain(4096U, 64U, 1.0e-5F)),
+            "quiet-tail graph request was rejected");
+    process_block();
+    process_block();
+    require(switcher.state() == RealtimeEffectGraphSwitcher::State::DrainingTail,
+            "quiet-tail request did not enter its drain state");
+    for (std::size_t block = 0U; block < 16U &&
+         switcher.state() == RealtimeEffectGraphSwitcher::State::DrainingTail;
+         ++block) {
+        process_block();
+    }
+    require(switcher.state() == RealtimeEffectGraphSwitcher::State::Retired,
+            "quiet old graph did not retire after the configured quiet window");
+    require(std::abs(output.back() - 0.2F) < 1.0e-5F,
+            "quiet tail was not below threshold when retired");
+    require(switcher.take_retired_graph() == &old_graph,
+            "quiet old graph was not returned for deferred reclamation");
+}
+
 void test_realtime_effect_chain_rejects_invalid_layout_without_mutation() {
     tabletfx::audio::RealtimeEffectChain chain;
     TestChainEffect effect(2.0F);
@@ -704,6 +865,8 @@ int main() {
         test_realtime_effect_chain_switches_without_audible_gap();
         test_realtime_graph_switcher_crossfades_without_a_gap();
         test_realtime_graph_switcher_mono_and_in_place_processing();
+        test_realtime_graph_switcher_drains_old_graph_tail();
+        test_realtime_graph_switcher_retires_quiet_tail_early();
         test_realtime_effect_chain_rejects_invalid_layout_without_mutation();
         test_realtime_effect_chain_per_block_mix();
         test_realtime_effect_chain_processing_allocates_nothing();
