@@ -102,6 +102,30 @@
           <output id="effect-count" class="effect-count" aria-live="polite">101 of 101</output>
       </div>
       <p id="effects-browse-note" class="effects-browse-note">Browse by effect type or name. Filtering keeps the current signal-chain order and settings.</p>
+      <section class="effect-parameter-group" aria-labelledby="effect-scene-title">
+        <h3 id="effect-scene-title">Effect on/off scenes · eight local slots</h3>
+        <div class="effect-scene-controls">
+          <label for="effect-scene-slot">Scene slot
+            <select id="effect-scene-slot" aria-describedby="effect-scene-note">
+              <option value="0">1 · Empty</option>
+              <option value="1">2 · Empty</option>
+              <option value="2">3 · Empty</option>
+              <option value="3">4 · Empty</option>
+              <option value="4">5 · Empty</option>
+              <option value="5">6 · Empty</option>
+              <option value="6">7 · Empty</option>
+              <option value="7">8 · Empty</option>
+            </select>
+          </label>
+          <label for="effect-scene-name">Name
+            <input id="effect-scene-name" type="text" maxlength="32" value="Scene 1" autocomplete="off">
+          </label>
+          <button id="effect-scene-save" class="button" type="button">Save on/off state</button>
+          <button id="effect-scene-load" class="button button-primary" type="button" disabled>Load scene</button>
+          <output id="effect-scene-status" role="status" aria-live="polite">Slots are saved in this browser.</output>
+        </div>
+        <p id="effect-scene-note" class="hint">Scenes store only the enabled/bypassed state of each effect. They do not store parameters, routing, tempo, assets, or a complete preset. Loading updates the existing chain in one audio-worklet message and uses each effect’s existing 256-frame transition; it does not stop playback or build a second chain.</p>
+      </section>
       <section class="effect-parameter-group" aria-label="HeadRush Prime Advanced Block Edit project controls">
         <h3>HeadRush Prime · Advanced Block Edit concepts</h3>
         <div class="gain-controls">
@@ -373,7 +397,7 @@
         <p class="hint">Fender's <a href="https://www.fmicassets.com/Damroot/Original/10018/OM_2274900000_TONE-MASTER-PRO-Model-Guide_English.pdf" target="_blank" rel="noreferrer">Tone Master Pro Model Guide v1.1.100 / Rev. A, p. 68</a> describes PEDAL SHIFTER as wet-only: PITCH selects one of 10 intervals at full POSITION, which sweeps from unison at minimum to that interval at maximum. The guide does not expose the interval labels, numeric bounds, or sweep curve. This project uses its existing ±24-semitone engine and linearly maps POSITION to a continuous target; it does not reproduce Fender's interval list or DSP. The POSITION slider is software control only and is not connected to a physical expression pedal.</p>
         <p class="hint">Fender's Tone Master Pro firmware 1.8.85 introduced a rebuilt polyphonic Virtual Capo with a Mix control for blending shifted and original signals. Fender does not publish the Mix range or default. This project-authored control uses 0–100%, defaults to 100% shifted, and aligns the original path with the project's 256-sample (5.333 ms at 48 kHz) pitch-shifter latency. The aligned dry path adds no further latency; this is not a claim of Fender algorithm, latency, or DSP parity. Firmware 1.8.87 later fixed a semitone-selection issue in the earlier beta; installed firmware is unknown.</p>
         <p class="hint">The <a href="https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf" target="_blank" rel="noreferrer">November 2026 FM9-family Blocks Guide</a> lists Pitch for the shared Global Mix offset, up to ±50%, but does not publish the Pitch-specific combination equation. This project-only opt-in adds the selected percentage-point offset to base Mix and clamps the result to 0–100%; it defaults off at 0 pp and preserves the base Mix. This is a project interpretation, not Fractal settings, DSP, mix law, or sound parity. The guide also documents up to ±24 semitones for several pitch voices; the project uses its own polyphonic pitch engine and tracking behavior. The current <a href="https://www.fractalaudio.com/fm9-downloads/" target="_blank" rel="noreferrer">FM9 firmware page</a> names Original and Turbo, not Mark II Turbo; exact applicability and installed firmware remain unconfirmed.</p>
-        <p class="hint">HeadRush Prime lists Up Tune and Drop Tune under Pitch. Its v5.0 release material documents Drop Tune down to −12 semitones, and v5.0.1 names Legacy and Refined modes; the v5.2 guide is listed but could not be read during this audit, and no Up Tune control table, Mix, polyphony, or effect latency is verified. This project’s Drop Tune workflow reuses the existing Poly Pitch shifter, offers uniform whole-semitone shifts from −1 to −12 at 100% wet, and adds no second shifter, buffer, memory, or processing stage. Its steps/default are project choices, not HeadRush settings; it is not string-specific alternate tuning such as Drop D, and does not claim Prime algorithm or sound parity. The app does not yet save settings to presets or scenes.</p>
+        <p class="hint">HeadRush Prime lists Up Tune and Drop Tune under Pitch. Its v5.0 release material documents Drop Tune down to −12 semitones, and v5.0.1 names Legacy and Refined modes; the v5.2 guide is listed but could not be read during this audit, and no Up Tune control table, Mix, polyphony, or effect latency is verified. This project’s Drop Tune workflow reuses the existing Poly Pitch shifter, offers uniform whole-semitone shifts from −1 to −12 at 100% wet, and adds no second shifter, buffer, memory, or processing stage. Its steps/default are project choices, not HeadRush settings; it is not string-specific alternate tuning such as Drop D, and does not claim Prime algorithm or sound parity. Browser scene slots save only effect on/off state; they do not save Drop Tune or other parameter settings.</p>
       </div>
        <div class="effect-parameter-group" aria-label="Fractal Chromatic Pitch controls">
           <h3>Fractal Chromatic · project-authored Dual/Quad pitch</h3>
@@ -858,7 +882,7 @@
           <label class="slicer-sync" for="reverse-delay-spillover"><input id="reverse-delay-spillover" type="checkbox"><span>Spillover on bypass</span></label>
           <button id="reverse-delay-restart" class="button" type="button">Trigger restart</button>
         </div>
-        <p class="hint">Project-authored rolling reversed snippets. Time, tempo, division, repeat cuts, forward level, feedback, mix, crossfade and defaults use project-specific bounds; zero repeat cut disables that filter. Crossfade is additionally capped below half of effective Time. Spillover holds only this block's bypass tail, not preset/scene transitions.</p>
+        <p class="hint">Project-authored rolling reversed snippets. Time, tempo, division, repeat cuts, forward level, feedback, mix, crossfade and defaults use project-specific bounds; zero repeat cut disables that filter. Crossfade is additionally capped below half of effective Time. Spillover holds only this block's bypass tail; browser effect-mask scenes apply 256-frame per-effect fades, but complete preset graph transitions and scene-tail spillover remain unimplemented.</p>
       </div>
       <div class="effect-parameter-group" aria-label="Ducking Delay controls">
         <h3>Ducking Delay · project-authored</h3>
@@ -881,7 +905,7 @@
         <div class="slicer-global-controls">
           <label class="slicer-sync" for="ducking-delay-spillover"><input id="ducking-delay-spillover" type="checkbox"><span>Spillover on bypass</span></label>
         </div>
-        <p class="hint">Stereo-linked input peak detection lowers the delayed signal above Threshold. Tempo sync calculates the delay interval from BPM and tap division while retaining the separate millisecond Time value. Repeat Low/High Cut filter the feedback path, so the first echo stays unchanged. Mod Rate, Depth, and SINE/TRI/RAND/TRIG roles follow Fender’s Dynamic Delay control list; numeric ranges, defaults, triggered-ramp behavior, and DSP are project-authored. With Spillover enabled, bypass passes dry input unchanged and lets the stored tail decay without recording new input. Preset and scene transitions are not covered.</p>
+        <p class="hint">Stereo-linked input peak detection lowers the delayed signal above Threshold. Tempo sync calculates the delay interval from BPM and tap division while retaining the separate millisecond Time value. Repeat Low/High Cut filter the feedback path, so the first echo stays unchanged. Mod Rate, Depth, and SINE/TRI/RAND/TRIG roles follow Fender’s Dynamic Delay control list; numeric ranges, defaults, triggered-ramp behavior, and DSP are project-authored. With Spillover enabled, bypass passes dry input unchanged and lets the stored tail decay without recording new input. Browser effect-mask scenes apply 256-frame per-effect fades; complete preset graph transitions and scene-tail spillover remain unimplemented.</p>
       </div>
       <div class="effect-parameter-group" aria-label="Modulated Delay controls">
         <h3>Modulated Delay · project-authored</h3>

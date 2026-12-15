@@ -441,6 +441,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       { length: EFFECTS.length }, (_, index) => [0, 1, 6, OUTPUT_LEVEL_INDEX,
         PEAK_LIMITER_INDEX].includes(index),
     );
+    this.sceneRollbackEnabled = new Uint8Array(EFFECTS.length);
     this.phaseInvert = config.phaseInvert
       ? Uint8Array.from(config.phaseInvert, (value) => value ? 1 : 0)
       : new Uint8Array(EFFECTS.length);
@@ -2260,6 +2261,61 @@ class TabletFxProcessor extends AudioWorkletProcessor {
           captureSampleCount: this.captureOffset,
         });
       }
+    } else if (message.type === "enable-mask" && this.ready) {
+      const requested = message.enabled;
+      let accepted = Array.isArray(requested) &&
+        requested.length === EFFECTS.length &&
+        this.enabled.length === EFFECTS.length;
+      let failedIndex = -1;
+      let changedCount = 0;
+      let rollbackSucceeded = true;
+      if (accepted) {
+        for (let index = 0; index < EFFECTS.length; index += 1) {
+          if (typeof requested[index] !== "boolean") {
+            accepted = false;
+            break;
+          }
+          this.sceneRollbackEnabled[index] = this.enabled[index] ? 1 : 0;
+        }
+      }
+      if (accepted) {
+        for (let index = 0; index < EFFECTS.length; index += 1) {
+          if (this.enabled[index] === requested[index]) continue;
+          if (this.module._tf_chain_set_enabled(
+            this.chain, index, requested[index] ? 1 : 0,
+          ) !== 1) {
+            accepted = false;
+            failedIndex = index;
+            break;
+          }
+          this.enabled[index] = requested[index];
+          changedCount += 1;
+        }
+      }
+      if (!accepted && failedIndex >= 0) {
+        for (let index = 0; index < EFFECTS.length; index += 1) {
+          const previous = this.sceneRollbackEnabled[index] !== 0;
+          if (this.enabled[index] === previous) continue;
+          if (this.module._tf_chain_set_enabled(
+            this.chain, index, previous ? 1 : 0,
+          ) !== 1) {
+            rollbackSucceeded = false;
+          } else {
+            this.enabled[index] = previous;
+          }
+        }
+        changedCount = 0;
+      }
+      this.port.postMessage({
+        type: "effect-scene-applied",
+        requestId: Number.isSafeInteger(message.requestId) ? message.requestId : -1,
+        accepted,
+        failedIndex,
+        changedCount,
+        rollbackSucceeded,
+        captureSampleCount: this.captureOffset,
+        memoryBytes: this.module._tf_chain_memory_bytes(this.chain),
+      });
     } else if (message.type === "enable" && this.ready) {
       const index = message.index | 0;
       if (index >= 0 && index < EFFECTS.length) {

@@ -1010,6 +1010,11 @@ const phaseInvertEnabled = document.querySelector("#phase-invert-enabled");
 const blockMixPercent = document.querySelector("#block-mix-percent");
 const blockMixPercentValue = document.querySelector("#block-mix-percent-value");
 const effectsList = document.querySelector("#effects-list");
+const effectSceneSlot = document.querySelector("#effect-scene-slot");
+const effectSceneName = document.querySelector("#effect-scene-name");
+const effectSceneSaveButton = document.querySelector("#effect-scene-save");
+const effectSceneLoadButton = document.querySelector("#effect-scene-load");
+const effectSceneStatus = document.querySelector("#effect-scene-status");
 const effectCount = document.querySelector("#effect-count");
 const effectsEmpty = document.querySelector("#effects-empty");
 const looperStatus = document.querySelector("#looper-status");
@@ -7819,6 +7824,176 @@ function enabledEffects() {
   return [...document.querySelectorAll("[data-effect]")].map((box) => box.checked);
 }
 
+const EFFECT_SCENE_STORAGE_KEY = "tabletfx.effect-scenes.v1";
+const EFFECT_SCENE_SLOT_COUNT = 8;
+const EFFECT_SCENE_SCHEMA_VERSION = 1;
+let nextEffectSceneRequestId = 1;
+
+function emptyEffectSceneSlots() {
+  return Array.from({ length: EFFECT_SCENE_SLOT_COUNT }, () => null);
+}
+
+function readEffectSceneStorage() {
+  try {
+    const stored = localStorage.getItem(EFFECT_SCENE_STORAGE_KEY);
+    if (stored === null) return { slots: emptyEffectSceneSlots(), error: "" };
+    const parsed = JSON.parse(stored);
+    if (parsed?.schemaVersion !== EFFECT_SCENE_SCHEMA_VERSION ||
+        !Array.isArray(parsed.slots) ||
+        parsed.slots.length !== EFFECT_SCENE_SLOT_COUNT) {
+      return {
+        slots: emptyEffectSceneSlots(),
+        error: "Saved scenes use an unsupported format; existing data was left untouched.",
+      };
+    }
+    const slots = parsed.slots.map((scene) => {
+      if (scene === null) return null;
+      if (!scene || typeof scene !== "object" ||
+          typeof scene.name !== "string" ||
+          scene.name.trim().length === 0 || scene.name.trim().length > 32 ||
+          !Array.isArray(scene.enabled) ||
+          scene.enabled.length !== EFFECT_NAMES.length ||
+          scene.enabled.some((enabled) => typeof enabled !== "boolean")) {
+        throw new Error("Saved scene data is invalid.");
+      }
+      return { name: scene.name.trim(), enabled: scene.enabled.slice() };
+    });
+    return { slots, error: "" };
+  } catch (error) {
+    return {
+      slots: emptyEffectSceneSlots(),
+      error: error instanceof Error
+        ? `Local scene storage is unavailable: ${error.message}`
+        : "Local scene storage is unavailable.",
+    };
+  }
+}
+
+let effectSceneStorage = readEffectSceneStorage();
+
+function selectedEffectSceneIndex() {
+  const index = Number(effectSceneSlot.value);
+  return Number.isInteger(index) && index >= 0 && index < EFFECT_SCENE_SLOT_COUNT
+    ? index : 0;
+}
+
+function renderEffectSceneOptions() {
+  const selectedIndex = selectedEffectSceneIndex();
+  for (let index = 0; index < EFFECT_SCENE_SLOT_COUNT; index += 1) {
+    const option = effectSceneSlot.options[index];
+    const scene = effectSceneStorage.slots[index];
+    option.textContent = `${index + 1} · ${scene?.name || "Empty"}`;
+  }
+  effectSceneSlot.value = String(selectedIndex);
+  const selectedScene = effectSceneStorage.slots[selectedIndex];
+  effectSceneName.value = selectedScene?.name || `Scene ${selectedIndex + 1}`;
+  effectSceneSaveButton.disabled = Boolean(effectSceneStorage.error);
+  effectSceneLoadButton.disabled = Boolean(effectSceneStorage.error) || !selectedScene;
+  if (effectSceneStorage.error) effectSceneStatus.value = effectSceneStorage.error;
+  else if (!effectSceneStatus.value || effectSceneStatus.value === "Slots are saved in this browser.") {
+    effectSceneStatus.value = selectedScene ? `Saved: ${selectedScene.name}` : "Slots are saved in this browser.";
+  }
+}
+
+function refreshEffectSceneStorage() {
+  effectSceneStorage = readEffectSceneStorage();
+  renderEffectSceneOptions();
+}
+
+function saveSelectedEffectScene() {
+  if (effectSceneStorage.error) {
+    effectSceneStatus.value = effectSceneStorage.error;
+    return;
+  }
+  const index = selectedEffectSceneIndex();
+  const name = effectSceneName.value.trim();
+  if (!name || name.length > 32) {
+    effectSceneStatus.value = "Enter a scene name from 1 to 32 characters.";
+    return;
+  }
+  const slots = effectSceneStorage.slots.slice();
+  slots[index] = { name, enabled: enabledEffects() };
+  try {
+    localStorage.setItem(EFFECT_SCENE_STORAGE_KEY, JSON.stringify({
+      schemaVersion: EFFECT_SCENE_SCHEMA_VERSION,
+      slots,
+    }));
+  } catch (error) {
+    effectSceneStatus.value = error instanceof Error
+      ? `Could not save this scene: ${error.message}`
+      : "Could not save this scene in browser storage.";
+    return;
+  }
+  effectSceneStorage = { slots, error: "" };
+  renderEffectSceneOptions();
+  effectSceneStatus.value = `Saved: ${name}`;
+}
+
+function waitForEffectSceneApplied(node, requestId) {
+  return new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => {
+      node.port.removeEventListener("message", onMessage);
+      reject(new Error("Timed out waiting for the audio chain to apply the scene."));
+    }, 5000);
+    const onMessage = (event) => {
+      if (event.data?.type !== "effect-scene-applied" ||
+          event.data.requestId !== requestId) return;
+      clearTimeout(timeout);
+      node.port.removeEventListener("message", onMessage);
+      resolve(event.data);
+    };
+    node.port.addEventListener("message", onMessage);
+    node.port.start();
+  });
+}
+
+async function loadSelectedEffectScene() {
+  if (effectSceneStorage.error) {
+    effectSceneStatus.value = effectSceneStorage.error;
+    return null;
+  }
+  const index = selectedEffectSceneIndex();
+  const scene = effectSceneStorage.slots[index];
+  if (!scene) {
+    effectSceneStatus.value = `Scene ${index + 1} is empty.`;
+    return null;
+  }
+  const boxes = [...document.querySelectorAll("[data-effect]")];
+  if (boxes.length !== EFFECT_NAMES.length) {
+    effectSceneStatus.value = "Effect list changed; this scene cannot be applied safely.";
+    return null;
+  }
+  const previousEnabled = boxes.map((box) => box.checked);
+  for (let effectIndex = 0; effectIndex < boxes.length; effectIndex += 1) {
+    boxes[effectIndex].checked = scene.enabled[effectIndex];
+  }
+  if (!workletNode) {
+    effectSceneStatus.value = `Loaded ${scene.name}; it will be active when playback starts.`;
+    return { scene, applied: false };
+  }
+  const node = workletNode;
+  await processorReady;
+  const requestId = nextEffectSceneRequestId++;
+  const resultPromise = waitForEffectSceneApplied(node, requestId);
+  node.port.postMessage({
+    type: "enable-mask",
+    requestId,
+    enabled: scene.enabled,
+  });
+  const result = await resultPromise;
+  if (!result.accepted) {
+    boxes.forEach((box, effectIndex) => {
+      box.checked = Boolean(previousEnabled[effectIndex]);
+    });
+    effectSceneStatus.value = Number.isInteger(result.failedIndex) && result.failedIndex >= 0
+      ? `Scene not applied; effect ${result.failedIndex + 1} rejected the change.`
+      : "Scene not applied; the saved effect mask was invalid.";
+    return { scene, applied: false, result };
+  }
+  effectSceneStatus.value = `Loaded ${scene.name} · 256-frame effect fades.`;
+  return { scene, applied: true, result };
+}
+
 function processorChannelCount(inputChannels, enabled, parameters = DEFAULT_PARAMETERS) {
   // Keep mono playback on a stereo processor from the start. The Enhancer can
   // then be enabled or switched between modes while audio is running without
@@ -11988,6 +12163,17 @@ for (const checkbox of document.querySelectorAll("[data-effect]")) {
     }
   });
 }
+
+renderEffectSceneOptions();
+effectSceneSlot.addEventListener("change", renderEffectSceneOptions);
+effectSceneSaveButton.addEventListener("click", saveSelectedEffectScene);
+effectSceneLoadButton.addEventListener("click", () => {
+  loadSelectedEffectScene().catch((error) => {
+    effectSceneStatus.value = error instanceof Error
+      ? `Could not load this scene: ${error.message}`
+      : "Could not load this scene.";
+  });
+});
 
 wetMix.addEventListener("input", () => {
   wetMixValue.value = `${wetMix.value}%`;
@@ -40950,7 +41136,16 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
   const previousEnabled = enabledEffects();
   const originalWorkletNode = workletNode;
   const channels = reference.channels;
+  const sceneSlotSelect = document.querySelector("#effect-scene-slot");
+  const sceneNameInput = document.querySelector("#effect-scene-name");
+  const sceneSaveButton = document.querySelector("#effect-scene-save");
+  const sceneLoadButton = document.querySelector("#effect-scene-load");
+  const previousSceneStorage = localStorage.getItem(EFFECT_SCENE_STORAGE_KEY);
+  const previousSceneSlot = sceneSlotSelect.value;
+  const previousSceneName = sceneNameInput.value;
+  const previousSceneStatus = effectSceneStatus.value;
   let resetToken = 0;
+  let lastAppliedScene = null;
   const waitForMessage = (type, node = workletNode) => new Promise((resolve, reject) => {
     const listener = (event) => {
       if (event.data?.type !== type) return;
@@ -40986,11 +41181,21 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
     }
     return result;
   };
-  const capture = async (scheduledToggle = null) => {
+  const waitForCaptureProgress = async (sampleCount) => {
+    const deadline = Date.now() + 5000;
+    while (Atomics.load(captureView, 0) < sampleCount) {
+      if (Date.now() >= deadline) {
+        throw new Error(`Timed out waiting for ${sampleCount} captured scene-switch samples.`);
+      }
+      await new Promise((resolve) => setTimeout(resolve, 2));
+    }
+  };
+  const capture = async (scheduledToggle = null, liveSceneSlot = null) => {
     playbackOffset = 0;
     let resetApplied = null;
     let scheduledApplied = null;
     let scheduledAck = null;
+    lastAppliedScene = null;
     const nodeAtStart = workletNode;
     let scheduledIndex = filterIndex;
     playTask = startPlayback({
@@ -41029,6 +41234,18 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
       )),
     ]);
     await resetApplied;
+    if (liveSceneSlot !== null) {
+      await waitForCaptureProgress(4096 * channels);
+      sceneSlotSelect.value = String(liveSceneSlot);
+      const sceneAppliedPromise = waitForMessage("effect-scene-applied", nodeAtStart);
+      sceneLoadButton.click();
+      lastAppliedScene = await sceneAppliedPromise;
+      if (!lastAppliedScene.accepted || lastAppliedScene.changedCount !== 1 ||
+          lastAppliedScene.captureSampleCount < 4096 * channels ||
+          lastAppliedScene.captureSampleCount % channels !== 0) {
+        throw new Error(`Live scene switch was not applied as one mask at a frame boundary: ${JSON.stringify(lastAppliedScene)}.`);
+      }
+    }
     if (scheduledToggle !== null) {
       const sampleCount = scheduledToggle.frame * channels;
       const scheduled = await scheduledAck;
@@ -41066,6 +41283,12 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
     return maximum;
   };
   try {
+    if (!document.querySelector("#effect-scene-slot") ||
+        !document.querySelector("#effect-scene-name") ||
+        !document.querySelector("#effect-scene-save") ||
+        !document.querySelector("#effect-scene-load")) {
+      throw new Error("Effect scene switching requires the scene slot, name, save, and load controls.");
+    }
     for (const box of document.querySelectorAll("[data-effect]")) {
       const index = Number(box.dataset.effect);
       const enabled = index === 0;
@@ -41077,6 +41300,18 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
     const initialState = await statePromise;
     if (!initialState.value || initialState.value[filterIndex] !== false) {
       throw new Error("Could not establish the dry High-pass test state.");
+    }
+    const invalidSceneMaskPromise = waitForMessage("effect-scene-applied");
+    workletNode.port.postMessage({
+      type: "enable-mask",
+      requestId: 74001,
+      enabled: initialState.value.slice(0, -1),
+    });
+    const invalidSceneMask = await invalidSceneMaskPromise;
+    if (invalidSceneMask.accepted || invalidSceneMask.changedCount !== 0 ||
+        invalidSceneMask.failedIndex !== -1 ||
+        JSON.stringify(enabledEffects()) !== JSON.stringify(initialState.value)) {
+      throw new Error("Malformed scene masks must be rejected without changing the active chain.");
     }
     const dry = await capture();
     await setEffectEnabled(filterIndex, filterInput, true);
@@ -41214,6 +41449,118 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
         after: spectralMemoryAfter,
       })}`);
     }
+    const cleanSceneMask = Array.from(
+      { length: EFFECT_NAMES.length }, (_, index) => index === 0,
+    );
+    const filteredSceneMask = cleanSceneMask.slice();
+    filteredSceneMask[filterIndex] = true;
+    const setSceneTestMask = async (mask) => {
+      const boxes = [...document.querySelectorAll("[data-effect]")];
+      boxes.forEach((box, index) => {
+        if (box.checked === mask[index]) return;
+        box.checked = mask[index];
+        box.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+      const statePromise = waitForMessage("enabled-state");
+      workletNode.port.postMessage({ type: "inspect-enabled" });
+      const state = await statePromise;
+      if (JSON.stringify(state.value) !== JSON.stringify(mask)) {
+        throw new Error("The scene regression could not establish its requested effect mask.");
+      }
+    };
+    const saveSceneForTest = (slot, name, mask) => {
+      sceneSlotSelect.value = String(slot);
+      sceneNameInput.value = name;
+      sceneSaveButton.click();
+      const saved = JSON.parse(localStorage.getItem(EFFECT_SCENE_STORAGE_KEY) || "null");
+      if (saved?.schemaVersion !== EFFECT_SCENE_SCHEMA_VERSION ||
+          saved.slots?.length !== EFFECT_SCENE_SLOT_COUNT ||
+          saved.slots[slot]?.name !== name ||
+          JSON.stringify(saved.slots[slot]?.enabled) !== JSON.stringify(mask)) {
+        throw new Error(`The browser did not persist effect scene ${name} correctly.`);
+      }
+    };
+    await setSceneTestMask(cleanSceneMask);
+    saveSceneForTest(0, "Clean", cleanSceneMask);
+    await setSceneTestMask(filteredSceneMask);
+    saveSceneForTest(1, "High-pass", filteredSceneMask);
+    sceneSlotSelect.value = "0";
+    const cleanSceneAppliedPromise = waitForMessage("effect-scene-applied");
+    sceneLoadButton.click();
+    const cleanSceneApplied = await cleanSceneAppliedPromise;
+    if (!cleanSceneApplied.accepted || cleanSceneApplied.changedCount !== 1 ||
+        JSON.stringify(enabledEffects()) !== JSON.stringify(cleanSceneMask)) {
+      throw new Error(`The Clean scene did not atomically restore the saved effect mask: ${JSON.stringify(cleanSceneApplied)}.`);
+    }
+    const sceneMemoryBefore = await readEffectMemory(filterIndex);
+    const measureSceneSwitch = (samples, applied, label) => {
+      if (!applied?.accepted || applied.changedCount !== 1 ||
+          workletNode !== originalWorkletNode) {
+        throw new Error(`Live ${label} scene switch did not apply one change on the existing worklet.`);
+      }
+      const switchFrame = applied.captureSampleCount / channels;
+      const transitionEnd = switchFrame + 256;
+      if (switchFrame < 128 || transitionEnd + 128 >= reference.frames) {
+        throw new Error(`Live ${label} scene switch landed outside the captured audio window: ${switchFrame}.`);
+      }
+      const baselineStep = Math.max(
+        maxStep(samples, switchFrame - 128, switchFrame),
+        maxStep(samples, transitionEnd, transitionEnd + 128),
+      );
+      const switchingStep = maxStep(samples, switchFrame - 128, transitionEnd + 128);
+      const switchStepLimit = baselineStep + 0.02;
+      if (switchingStep > switchStepLimit) {
+        throw new Error(`${label} scene switch introduced a sample discontinuity (${switchingStep} > ${switchStepLimit}).`);
+      }
+      const surroundingRms = Math.min(
+        rms(samples, switchFrame - 128, switchFrame),
+        rms(samples, transitionEnd, transitionEnd + 128),
+      );
+      if (surroundingRms < 1e-6) {
+        throw new Error(`${label} scene switch has no audible signal on both sides of the transition.`);
+      }
+      for (let start = switchFrame; start < transitionEnd; start += 128) {
+        const end = Math.min(start + 128, transitionEnd);
+        if (rms(samples, start, end) < Math.max(1e-6, surroundingRms * 0.05)) {
+          throw new Error(`${label} scene switch produced a silent or near-silent block at frame ${start}.`);
+        }
+      }
+      return {
+        switchFrame,
+        captureOffsetSamples: applied.captureSampleCount,
+        changedEffects: applied.changedCount,
+        maxReferenceStep: baselineStep,
+        maxSwitchStep: switchingStep,
+        switchStepLimit,
+        surroundingRms,
+      };
+    };
+    const inspectAppliedSceneMask = async () => {
+      const statePromise = waitForMessage("enabled-state");
+      workletNode.port.postMessage({ type: "inspect-enabled" });
+      return (await statePromise).value;
+    };
+    const sceneOnOutput = await capture(null, 1);
+    const sceneOn = measureSceneSwitch(sceneOnOutput, lastAppliedScene, "enable");
+    if (JSON.stringify(await inspectAppliedSceneMask()) !==
+        JSON.stringify(filteredSceneMask)) {
+      throw new Error("The live High-pass scene did not leave the requested mask active.");
+    }
+    const sceneOffOutput = await capture(null, 0);
+    const sceneOff = measureSceneSwitch(sceneOffOutput, lastAppliedScene, "bypass");
+    if (JSON.stringify(await inspectAppliedSceneMask()) !==
+        JSON.stringify(cleanSceneMask)) {
+      throw new Error("The live Clean scene did not leave the requested mask active.");
+    }
+    const sceneMemoryAfter = await readEffectMemory(filterIndex);
+    if (sceneMemoryAfter.bytes !== sceneMemoryBefore.bytes ||
+        sceneMemoryAfter.chainMemoryBytes !== sceneMemoryBefore.chainMemoryBytes ||
+        sceneMemoryAfter.wasmMemoryBytes !== sceneMemoryBefore.wasmMemoryBytes) {
+      throw new Error(`Loading an effect scene changed allocated memory: ${JSON.stringify({
+        before: sceneMemoryBefore,
+        after: sceneMemoryAfter,
+      })}`);
+    }
     return {
       effect: "High-pass",
       effectIndex: filterIndex,
@@ -41244,6 +41591,17 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
         wasmMemoryBytesBefore: spectralMemoryBefore.wasmMemoryBytes,
         wasmMemoryBytesAfter: spectralMemoryAfter.wasmMemoryBytes,
       },
+      effectSceneSwitch: {
+        savedSlots: 2,
+        transitionFrames: 256,
+        enable: sceneOn,
+        bypass: sceneOff,
+        workletRestarted: false,
+        chainMemoryBytesBefore: sceneMemoryBefore.chainMemoryBytes,
+        chainMemoryBytesAfter: sceneMemoryAfter.chainMemoryBytes,
+        wasmMemoryBytesBefore: sceneMemoryBefore.wasmMemoryBytes,
+        wasmMemoryBytesAfter: sceneMemoryAfter.wasmMemoryBytes,
+      },
     };
   } finally {
     if (workletNode === originalWorkletNode) {
@@ -41256,6 +41614,15 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
       workletNode.port.postMessage({ type: "reset" });
       workletNode.port.postMessage({ type: "capture-reset" });
     }
+    if (previousSceneStorage === null) {
+      localStorage.removeItem(EFFECT_SCENE_STORAGE_KEY);
+    } else {
+      localStorage.setItem(EFFECT_SCENE_STORAGE_KEY, previousSceneStorage);
+    }
+    refreshEffectSceneStorage();
+    sceneSlotSelect.value = previousSceneSlot;
+    sceneNameInput.value = previousSceneName;
+    effectSceneStatus.value = previousSceneStatus;
   }
 }
 
