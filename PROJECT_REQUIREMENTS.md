@@ -51,8 +51,15 @@ latency, and memory reporting aligned across the interface and DSP.
   digital-to-analog conversion once at render. In software, convert a device's
   supported PCM samples to the chain's float format once at input, then convert
   the final float output to the render endpoint format once immediately before
-  output. Resampling, when required, belongs at a host boundary and happens
-  once per direction.
+  output. Device sample-rate adaptation, when a host needs it, belongs at the
+  host boundary and happens once per direction; the current WASAPI backend
+  requires equal capture and render rates and does not resample.
+- Effect-specific interpolation, resampling, or detector decimation may be part
+  of an algorithm such as pitch shifting, variable-rate loop playback, or a
+  reduced-rate detector path. These operations use float DSP state; they are not
+  device-format conversion and must not add an ADC/DAC or generic conversion
+  stage between effects. Resample imported assets such as cabinet IRs during
+  loading/setup, not on every audio callback.
 - Do channel-layout conversion at most once when entering and once when leaving
   the chain if endpoint layouts differ. This is a software channel mapping, not
   another ADC/DAC conversion. Do not insert such conversions between effects.
