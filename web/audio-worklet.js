@@ -2294,6 +2294,43 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         (typeof cleanBoostDb === "number" && Number.isFinite(cleanBoostDb) &&
          cleanBoostDb >= 0 && cleanBoostDb <= 24 &&
          Math.abs(cleanBoostScaled - Math.round(cleanBoostScaled)) < 1e-6);
+      const hasParameters = Object.prototype.hasOwnProperty.call(
+        message, "parameters",
+      );
+      const requestedParameters = message.parameters;
+      let hasGruntBoostGainDb = false;
+      let gruntBoostGainDb = 0;
+      let parametersValid = !hasParameters;
+      if (hasParameters && message.type === "apply-effect-scene" &&
+          requestedParameters !== null &&
+          typeof requestedParameters === "object" &&
+          !Array.isArray(requestedParameters)) {
+        const effectIds = Object.keys(requestedParameters);
+        parametersValid = effectIds.length <= 1 && effectIds.every(
+          (effectId) => effectId === "grunt-boost-project-authored",
+        );
+        if (parametersValid && effectIds.length === 1) {
+          const gruntBoostParameters = requestedParameters[
+            "grunt-boost-project-authored"
+          ];
+          if (gruntBoostParameters === null ||
+              typeof gruntBoostParameters !== "object" ||
+              Array.isArray(gruntBoostParameters)) {
+            parametersValid = false;
+          } else {
+            const parameterIds = Object.keys(gruntBoostParameters);
+            hasGruntBoostGainDb = parameterIds.length === 1 &&
+              parameterIds[0] === "gain_db";
+            gruntBoostGainDb = gruntBoostParameters.gain_db;
+            const scaledGainDb = typeof gruntBoostGainDb === "number"
+              ? gruntBoostGainDb * 10 : Number.NaN;
+            parametersValid = hasGruntBoostGainDb &&
+              Number.isFinite(gruntBoostGainDb) &&
+              gruntBoostGainDb >= 0 && gruntBoostGainDb <= 20 &&
+              Math.abs(scaledGainDb - Math.round(scaledGainDb)) < 1e-6;
+          }
+        }
+      }
       let accepted = Array.isArray(requested) &&
         requested.length === EFFECTS.length &&
         this.enabled.length === EFFECTS.length;
@@ -2304,6 +2341,10 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       if (accepted && !cleanBoostValid) {
         accepted = false;
         failedField = "cleanBoostDb";
+      }
+      if (accepted && !parametersValid) {
+        accepted = false;
+        failedField = "parameters";
       }
       if (accepted) {
         for (let index = 0; index < EFFECTS.length; index += 1) {
@@ -2347,6 +2388,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       if (accepted && hasCleanBoostDb) {
         this.module._tf_chain_set_clean_boost(this.chain, cleanBoostDb);
       }
+      if (accepted && hasGruntBoostGainDb) {
+        this.module._tf_chain_set_grunt_boost(this.chain, gruntBoostGainDb);
+      }
       const response = {
         type: "effect-scene-applied",
         requestId: Number.isSafeInteger(message.requestId) ? message.requestId : -1,
@@ -2359,6 +2403,11 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         memoryBytes: this.module._tf_chain_memory_bytes(this.chain),
       };
       if (accepted && hasCleanBoostDb) response.cleanBoostDb = cleanBoostDb;
+      if (accepted && hasGruntBoostGainDb) {
+        response.parameters = {
+          "grunt-boost-project-authored": { gain_db: gruntBoostGainDb },
+        };
+      }
       this.port.postMessage(response);
     } else if (message.type === "enable" && this.ready) {
       const index = message.index | 0;

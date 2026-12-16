@@ -124,7 +124,7 @@
           <button id="effect-scene-load" class="button button-primary" type="button" disabled>Load scene</button>
           <output id="effect-scene-status" role="status" aria-live="polite">Slots are saved in this browser.</output>
         </div>
-        <p id="effect-scene-note" class="hint">Scenes store each effect’s enabled/bypassed state and the Clean Boost level. Older on/off scenes remain loadable. Other effect parameters, routing, tempo, assets, and full presets are not stored yet. Loading updates the existing chain in one audio-worklet message; effect changes use their existing transitions and Clean Boost uses its 10 ms gain ramp. Playback continues on the same chain without a second audio graph.</p>
+        <p id="effect-scene-note" class="hint">Scenes store each effect’s enabled/bypassed state, Clean Boost gain, and Grunt Boost gain. Older v1/v2 scenes remain loadable. Other effect parameters, routing, tempo, assets, and full presets are not stored yet. Loading validates and applies the supported state in one audio-worklet message to the existing chain; effect changes use their existing transitions, and both boost controls use their existing 10 ms gain ramps. Playback continues on the same chain without a second audio graph.</p>
       </section>
       <section class="effect-parameter-group" aria-label="HeadRush Prime Advanced Block Edit project controls">
         <h3>HeadRush Prime · Advanced Block Edit concepts</h3>

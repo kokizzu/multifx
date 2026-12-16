@@ -153,18 +153,21 @@ Spectral Reverb toggle does not grow memory or restart the worklet. Add every
 future lazy effect to the preparation list and memory-cap test. This work does
 not cover A/B route crossfades or full preset/scene switching.
 
-The browser audition page provides eight local effect scene slots. Schema v2
-stores the enabled/bypassed mask plus Clean Boost gain (0–24 dB in 0.5 dB
-steps); v1 mask-only scenes
-remain readable. Loading
-validates the whole mask and sends it to the existing worklet in one message;
-the worklet applies changes between render calls and the existing 256-frame
-per-effect transitions begin on the next audio block. It reuses the prepared
-chain and does not duplicate a graph. HeadlessChrome 151 with the local 48 kHz
-stereo Guitar-TECHS DI verifies live scene enable and bypass: both transitions
-remain non-silent and within the existing adjacent-sample limit, the worklet is
-not restarted, and reported chain / WASM memory remains 102,694,180 B /
-120,848,384 B. Clean Boost uses its existing 10 ms gain ramp. This adds no DSP
+The browser audition page provides eight local effect scene slots. Schema v3
+stores the enabled/bypassed mask, Clean Boost gain (0–24 dB in 0.5 dB steps),
+and the Grunt Boost `gain_db` parameter keyed by the stable effect ID
+`grunt-boost-project-authored` (0–20 dB in 0.1 dB steps). Schema v2 Clean Boost
+scenes and v1 mask-only scenes remain readable without inventing Grunt Boost
+values. Loading validates the supported parameter map and whole mask before
+mutating state, then sends one message to the existing worklet. The worklet
+applies changes between render calls and the existing 256-frame per-effect
+transitions begin on the next audio block. It reuses the prepared chain and does
+not duplicate a graph. HeadlessChrome 151 with the local 48 kHz stereo
+Guitar-TECHS DI verifies live scene enable/bypass, Clean Boost +6 dB, and Grunt
+Boost +12 dB restore: transitions remain non-silent and within the existing
+adjacent-sample limit, the worklet is not restarted, the processed guitar
+changes audibly, and reported chain / WASM memory remains 102,694,180 B /
+120,848,384 B. Both boosts use their existing 10 ms gain ramps. This adds no DSP
 stage or sample buffer; incremental message-path CPU and arbitrary effect-tail
 behavior are not measured. Scenes still do not store other effect parameters,
 routing, tempo, controller state, assets, or NAM, and are not complete native
