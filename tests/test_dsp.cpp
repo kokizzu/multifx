@@ -627,17 +627,86 @@ void test_realtime_effect_chain_rejects_invalid_layout_without_mutation() {
     require(!chain.process(samples, 2U), "real-time chain accepted a partial frame");
     require(samples == original && effect.process_calls == 0U,
             "invalid real-time layout changed samples or dispatched an effect");
+}
 
-    std::array<TestChainEffect, tabletfx::audio::RealtimeEffectChain::kMaxStages + 1U> effects{
-        TestChainEffect(1.0F), TestChainEffect(1.0F), TestChainEffect(1.0F),
-        TestChainEffect(1.0F), TestChainEffect(1.0F), TestChainEffect(1.0F),
-        TestChainEffect(1.0F), TestChainEffect(1.0F), TestChainEffect(1.0F)};
+void test_realtime_effect_chain_supports_thirteen_stages() {
+    using tabletfx::audio::RealtimeEffectChain;
+    constexpr std::size_t expected_stages = 13U;
+    require(RealtimeEffectChain::kMaxStages == expected_stages,
+            "real-time chain capacity must match ToneGrid's 13-slot graph");
+
+    std::vector<TestChainEffect> effects;
+    effects.reserve(expected_stages + 1U);
+    for (std::size_t index = 0U; index < expected_stages + 1U; ++index) {
+        effects.emplace_back(1.01F);
+    }
     tabletfx::audio::RealtimeEffectChain bounded;
-    for (std::size_t index = 0U; index < tabletfx::audio::RealtimeEffectChain::kMaxStages;
-         ++index) {
-        require(bounded.add(effects[index]), "real-time chain rejected a stage below capacity");
+    for (std::size_t index = 0U; index < expected_stages; ++index) {
+        require(bounded.add(effects[index], true),
+                "real-time chain rejected a stage below capacity");
     }
     require(!bounded.add(effects.back()), "real-time chain exceeded its fixed stage capacity");
+    require(bounded.size() == expected_stages,
+            "real-time chain did not retain all thirteen stages");
+
+    std::array<float, 4U> samples{0.25F, -0.5F, 0.75F, -1.0F};
+    const auto original = samples;
+    const std::size_t allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    const bool processed = bounded.process(samples, 2U);
+    const std::size_t allocations_after =
+        allocation_count.load(std::memory_order_relaxed);
+    require(processed,
+            "real-time chain failed to process a thirteen-stage block");
+    require(allocations_after == allocations_before,
+            "thirteen-stage processing allocated in the callback");
+    const float expected_gain = std::pow(1.01F, static_cast<float>(expected_stages));
+    require(std::abs(samples[0] - original[0] * expected_gain) < 1.0e-5F,
+            "thirteen-stage chain did not run every active effect");
+    for (std::size_t index = 0U; index < expected_stages; ++index) {
+        require(effects[index].process_calls == 1U,
+                "real-time chain skipped a configured stage");
+    }
+
+    std::array<float, 128U> block{};
+    std::array<float, 128U> scratch{};
+    block.fill(0.1F);
+    require(bounded.process(block, 2U, scratch),
+            "thirteen-stage chain failed its continuity warmup block");
+
+    const std::size_t transition_allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    bool all_blocks_processed = true;
+    bool remained_audible = true;
+    float largest_adjacent_step = 0.0F;
+    float previous_sample = block.back();
+    for (const bool enabled : {false, true}) {
+        for (std::size_t index = 0U; index < expected_stages; ++index) {
+            all_blocks_processed = bounded.set_enabled(index, enabled) &&
+                all_blocks_processed;
+        }
+        for (std::size_t transition_block = 0U; transition_block < 4U;
+             ++transition_block) {
+            block.fill(0.1F);
+            all_blocks_processed = bounded.process(block, 2U, scratch) &&
+                all_blocks_processed;
+            for (float sample : block) {
+                remained_audible = remained_audible &&
+                    std::abs(sample) > 0.08F;
+                largest_adjacent_step = std::max(
+                    largest_adjacent_step, std::abs(sample - previous_sample));
+                previous_sample = sample;
+            }
+        }
+    }
+    const std::size_t transition_allocations_after =
+        allocation_count.load(std::memory_order_relaxed);
+    require(all_blocks_processed,
+            "thirteen-stage chain rejected an enable/bypass transition block");
+    require(transition_allocations_after == transition_allocations_before,
+            "thirteen-stage enable/bypass callbacks allocated");
+    require(remained_audible && largest_adjacent_step < 0.005F,
+            "thirteen-stage enable/bypass transition introduced a gap or click");
 }
 
 void test_realtime_effect_chain_per_block_mix() {
@@ -868,6 +937,7 @@ int main() {
         test_realtime_graph_switcher_drains_old_graph_tail();
         test_realtime_graph_switcher_retires_quiet_tail_early();
         test_realtime_effect_chain_rejects_invalid_layout_without_mutation();
+        test_realtime_effect_chain_supports_thirteen_stages();
         test_realtime_effect_chain_per_block_mix();
         test_realtime_effect_chain_processing_allocates_nothing();
         test_realtime_effect_chain_lfo1_shares_phase_across_stages();

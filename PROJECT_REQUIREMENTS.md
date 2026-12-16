@@ -83,6 +83,10 @@ latency, and memory reporting aligned across the interface and DSP.
   work in the audio callback.
 - Reuse buffers and state where possible. Document any added latency, persistent
   state, delay storage, or browser/WASM memory.
+- Keep the fixed-capacity real-time effect chain able to represent 13 stages for
+  the audited ToneGrid board size. Configure and retain stage processors off the
+  callback; this capacity requirement does not by itself provide NAM capture
+  slots, model loading, or saved preset graphs.
 - Measure each effect in isolation and in representative chains. Record callback
   p50, p95, p99, p99.9, maximum, and deadline misses, and report CPU use as a
   percentage of the callback budget. State the CPU, compiler, build mode, sample

@@ -52,7 +52,10 @@ struct Graph final {
         : effects{BenchGain(multiplier), BenchGain(multiplier),
                   BenchGain(multiplier), BenchGain(multiplier),
                   BenchGain(multiplier), BenchGain(multiplier),
-                  BenchGain(multiplier), BenchGain(multiplier)} {
+                  BenchGain(multiplier), BenchGain(multiplier),
+                  BenchGain(multiplier), BenchGain(multiplier),
+                  BenchGain(multiplier), BenchGain(multiplier),
+                  BenchGain(multiplier)} {
         for (BenchGain& effect : effects) {
             if (!chain.add(effect, true)) std::abort();
         }
@@ -177,6 +180,6 @@ int main() {
     print_profile("steady_single_graph", steady);
     print_profile("temporary_two_graph_crossfade", transition);
     print_profile("temporary_two_graph_tail_drain", tail_drain);
-    std::cout << "note=8 lightweight gain stages per graph; tail profile drains 512 frames and measures wrapper overhead, not production delay/reverb DSP\n";
+    std::cout << "note=13 lightweight gain stages per graph; tail profile drains 512 frames and measures wrapper overhead, not production delay/reverb DSP\n";
     return 0;
 }

@@ -19,7 +19,9 @@ namespace tabletfx::audio {
 // Stage enable changes are atomic; adding stages is setup-only.
 class RealtimeEffectChain final {
 public:
-    static constexpr std::size_t kMaxStages = 8U;
+    // Matches the 13-slot production graph required by the ToneGrid source
+    // crosswalk while keeping all stage ownership outside the callback.
+    static constexpr std::size_t kMaxStages = 13U;
 
     RealtimeEffectChain() noexcept = default;
     RealtimeEffectChain(const RealtimeEffectChain&) = delete;
