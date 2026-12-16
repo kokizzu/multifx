@@ -66,6 +66,54 @@
   },
   "completed_checkpoints": [
     {
+      "name": "ToneGrid Studio Compressor comparison voice bank implementation",
+      "date": "2026-12-17",
+      "device": "Native Release benchmark on AMD Ryzen 9 5950X/GCC 13.3.0; HeadlessChrome 151 and portable host checks use the local prerecorded Guitar-TECHS stereo DI. No physical audio device was tested.",
+      "feature": "Add eight editable comparison voices to existing Studio Compressor ID 6, including parallel mix, browser schema-v6 scene persistence, native-v2 preset parameters, and Windows preset-host bounds; add no effect-picker row or DSP stage.",
+      "category": "source-inspired effect / Dynamics / Studio Compressor",
+      "source_revision": {
+        "commit": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "tree": "805ded65b61b76758a352598e5baf7a9a2d0cf5f",
+        "library_revision": "tonegrid-library-1.1.38-r2"
+      },
+      "supersedes": "Completes the Studio Comp comparison-bank item from the pinned ToneGrid crosswalk. The historical source crosswalk and Auto Wah implementation record remain unchanged.",
+      "documented_controls": "PedalPresets.h publishes threshold_db / ratio / attack_ms / release_ms / mix / makeup_db for Gentle (-18/2/25/150/1/2), Picking (-24/3/15/120/0.7/3), Funk (-28/4/8/80/0.8/4), Country (-30/6/3/100/1/5), Sustain (-32/5/10/240/0.9/6), Parallel (-32/8/5/160/0.4/3), Humbuckers (-14/3/20/120/0.75/2), and Fast control (-20/8/1/70/1/2).",
+      "project_controls": "The bank is editable and does not add a processor or picker entry. The source tuples omit Knee, so project voices retain the existing 6 dB knee. Custom keeps the former parameters and full-wet default. A bounded 0..1 Mix uses the unchanged legacy full-wet branch; zero mix leaves program audio dry while detector state continues. Browser schema-v6 scenes save the tuple and older schemas migrate without inventing compressor values. Native v2 presets and the Windows host accept the same seven bounded values.",
+      "verification": {
+        "native": "make -s test-tonegrid-studio-compressor passes 1/1 with exact source tuples, unchanged Custom defaults, full/partial/dry mix, and zero process allocations. make -s test-preset-graph-runtime passes 1/1 on prerecorded Guitar-TECHS stereo DI, including invalid-mix rejection before mutation, audible 256-frame scene handoff, and zero callback allocations.",
+        "browser_wasm": "make -s web-test-effect-switch-continuity-cached passes HeadlessChrome 151 Play/capture on local Guitar-TECHS stereo DI. It verifies saved browser scene/native-v2 preset values, schema-v5 migration, fail-before-mutation validation, audible transitions without silent blocks or worklet restart, and stable effect, chain, and WASM memory.",
+        "windows": "make -s test-wasapi-preset-graph-processor passes 1/1. make -s test-windows-preset-host completes its MinGW build and Wine CLI smoke; the 142-target Windows cross-build passes. Physical WASAPI playback remains untested.",
+        "float32_boundaries": "make -s test-android-audio-boundary passes 8 cases and make -s test-linux-jack-preset-graph passes. The feature remains inside the shared Float32 effect path: one endpoint input decode and one final endpoint output encode, with no per-effect ADC/DAC or PCM conversion.",
+        "performance_and_memory": "make -s bench-tonegrid-studio-compressor on Ryzen 9 5950X Release, 48 kHz stereo/128 frames (2.667 ms), with 2,000 warm-up and 20,000 measured processor calls per profile reports 72 B state, zero process allocations, and 0/20,000 callback-budget misses. Named voice p95 cost spans 0.06750..0.13350% of one callback budget; Custom p95 is 0.12413%. These isolate processor-call cost, not whole-chain or target-device use.",
+        "documentation": "make -s test-docs verifies 326 source requirements / 354 tracked rows; jq JSON parsing and git diff --check pass.",
+        "audio_boundary": "The compressor adds no format conversion, sample buffer, fixed latency, or picker membership. Host conversion remains at the input/output endpoints around the float32 chain."
+      },
+      "remaining": [
+        "Compare the eight source Graphic EQ curves and expose a project-authored bank only after curve/control tests.",
+        "Compare the eight source Clean Boost gains and add the project-authored bank while preserving neutral defaults.",
+        "Continue the separate ToneGrid output-DSP, tuner, preset/app workflow, and gated TONEX items without changing independent research cursors.",
+        "Keep the nine named ToneGrid NAM captures separately licensed, provenance-tracked, and unbundled.",
+        "Human listening, physical-device playback, and target-device measurements remain manual."
+      ],
+      "official_sources": {
+        "urls": [
+          "https://github.com/gbenselum/tonegrid-source/tree/d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Effects/Pedalboard/PedalPresets.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Effects/Pedalboard/PedalDefinitions.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Effects/Compressor/CompressorProcessor.h"
+        ]
+      },
+      "source_urls": [
+        "https://github.com/gbenselum/tonegrid-source/tree/d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Effects/Pedalboard/PedalPresets.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Effects/Pedalboard/PedalDefinitions.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Effects/Compressor/CompressorProcessor.h"
+      ],
+      "qualification": "Only the pinned published parameter tuples are used as comparisons. Compressor DSP, the 6 dB knee, range validation, and application integration are project-authored. ToneGrid source code, presets as files, NAM captures, and third-party assets are not copied or bundled; no DSP or sound parity is claimed.",
+      "implementation_commit": "7d8c0eccafc37110d5c7ad91ebaf2c5ef750b1cc",
+      "status": "Implementation and performance documentation are published in 7d8c0eccafc37110d5c7ad91ebaf2c5ef750b1cc on upstream main. Native, browser/WASM, Float32 boundary, Windows, benchmark, documentation, and whitespace checks pass; listening and physical-device checks remain open."
+    },
+    {
       "name": "ToneGrid Auto Wah eight-voice bank implementation",
       "date": "2026-12-17",
       "device": "Native Release benchmark on AMD Ryzen 9 5950X/GCC 13.3.0; browser coverage on HeadlessChrome 151 with local prerecorded Guitar-TECHS stereo DI. No physical audio device was tested.",

@@ -1291,6 +1291,23 @@ verify-tonegrid-auto-wah-checkpoint:
 test-tonegrid-auto-wah-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_auto_wah_checkpoint.py
 
+# ToneGrid Studio Compressor comparison-bank implementation result.
+.PHONY: plan-tonegrid-studio-compressor-checkpoint \
+	apply-tonegrid-studio-compressor-checkpoint \
+	verify-tonegrid-studio-compressor-checkpoint \
+	test-tonegrid-studio-compressor-checkpoint
+plan-tonegrid-studio-compressor-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_studio_compressor_checkpoint.py plan
+
+apply-tonegrid-studio-compressor-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_studio_compressor_checkpoint.py apply
+
+verify-tonegrid-studio-compressor-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_studio_compressor_checkpoint.py verify
+
+test-tonegrid-studio-compressor-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_studio_compressor_checkpoint.py
+
 # ToneGrid whole-tree tuner, TONEX, and app-support inventory extension.
 .PHONY: plan-tonegrid-extended-inventory-checkpoint \
 	apply-tonegrid-extended-inventory-checkpoint \
