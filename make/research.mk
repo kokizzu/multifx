@@ -1273,6 +1273,23 @@ verify-tonegrid-source-crosswalk-checkpoint:
 test-tonegrid-source-crosswalk-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_source_crosswalk_checkpoint.py
 
+# ToneGrid whole-tree tuner, TONEX, and app-support inventory extension.
+.PHONY: plan-tonegrid-extended-inventory-checkpoint \
+	apply-tonegrid-extended-inventory-checkpoint \
+	verify-tonegrid-extended-inventory-checkpoint \
+	test-tonegrid-extended-inventory-checkpoint
+plan-tonegrid-extended-inventory-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_extended_inventory_checkpoint.py plan
+
+apply-tonegrid-extended-inventory-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_extended_inventory_checkpoint.py apply
+
+verify-tonegrid-extended-inventory-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_extended_inventory_checkpoint.py verify
+
+test-tonegrid-extended-inventory-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_extended_inventory_checkpoint.py
+
 # Android Oboe callback boundary for the ToneGrid cross-platform adoption plan.
 .PHONY: plan-tonegrid-android-oboe-checkpoint \
 	apply-tonegrid-android-oboe-checkpoint \
