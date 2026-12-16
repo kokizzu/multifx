@@ -81,6 +81,15 @@ latency, and memory reporting aligned across the interface and DSP.
   preallocated mono/stereo map is used only on a side whose layout differs.
   Effects never perform PCM conversion, software ADC/DAC, or channel remapping
   between stages. Keep the actual ADC at audio capture and DAC at render.
+- The Windows console host must load local versioned preset JSON, select a
+  starting scene, switch among loaded presets/scenes, and toggle an effect
+  without stopping or recreating the audio stream. Build and crossfade graphs
+  off callback, preserve the supported outgoing delay tail, and reclaim the old
+  graph on the control thread. The current host accepts up to 16 files and the
+  runtime supports only CleanBoost and Standard Delay; stage toggles are
+  session-only and are not saved. Browser/WASM preset loading and full effect
+  coverage remain open. Wine CLI tests do not replace a physical Windows
+  WASAPI playback check.
 - Validate every preset, scene, or effect-toggle handoff as a callback-boundary
   swap: prepare all replacement DSP and workspaces off callback, render both
   graphs through a bounded sample-counted crossfade, preserve the required old

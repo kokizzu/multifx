@@ -1707,6 +1707,13 @@ if(WIN32)
     add_executable(tabletfx_windows_live_host apps/windows_live_host.cpp)
     target_link_libraries(tabletfx_windows_live_host
         PRIVATE tabletfx_wasapi_live_processor tabletfx_wasapi)
+    add_executable(tabletfx_windows_preset_host apps/windows_preset_host.cpp)
+    target_link_libraries(tabletfx_windows_preset_host
+        PRIVATE tabletfx_wasapi_live_processor tabletfx_wasapi)
+    if(MINGW)
+        target_link_options(tabletfx_windows_preset_host PRIVATE
+            -static -static-libgcc -static-libstdc++)
+    endif()
     if(BUILD_TESTING)
         add_test(NAME tabletfx_wasapi_compile_test COMMAND tabletfx_wasapi_compile)
     endif()

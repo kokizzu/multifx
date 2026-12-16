@@ -1,0 +1,108 @@
+#!/usr/bin/env python3
+"""Smoke-test the Windows preset-host CLI in an isolated Wine prefix."""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+
+
+ROOT = Path(__file__).resolve().parents[1]
+EXE = ROOT / "build/windows-mingw/tabletfx_windows_preset_host.exe"
+
+
+def run_case(
+    wine: str,
+    environment: dict[str, str],
+    arguments: list[str],
+    expected_status: int,
+    expected_texts: tuple[str, ...],
+    expected_stream: str,
+) -> bool:
+    result = subprocess.run(
+        [wine, str(EXE), *arguments],
+        cwd=ROOT,
+        env=environment,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    actual_stream = result.stdout if expected_stream == "stdout" else result.stderr
+    if result.returncode == expected_status and all(
+        expected_text in actual_stream for expected_text in expected_texts
+    ):
+        return True
+    print(
+        f"Windows preset-host {arguments!r} exited with status "
+        f"{result.returncode}; expected {expected_status} and "
+        f"{expected_texts!r} in {expected_stream}",
+        file=sys.stderr,
+    )
+    print(result.stdout, end="")
+    print(result.stderr, end="", file=sys.stderr)
+    return False
+
+
+def main() -> int:
+    wine = shutil.which("wine")
+    if wine is None:
+        print("Windows preset-host smoke test requires Wine", file=sys.stderr)
+        return 2
+    if not EXE.is_file():
+        print(f"Windows preset host is missing: {EXE}", file=sys.stderr)
+        return 2
+    image = EXE.read_bytes()
+    for runtime_dll in (b"libgcc_s_seh-1.dll", b"libstdc++-6.dll"):
+        if runtime_dll in image:
+            print(
+                f"Windows preset host still requires {runtime_dll.decode()}",
+                file=sys.stderr,
+            )
+            return 1
+
+    with tempfile.TemporaryDirectory(prefix="multifx-preset-host-wine-") as prefix:
+        environment = os.environ.copy()
+        environment["WINEPREFIX"] = prefix
+        environment.setdefault("WINEDEBUG", "-all")
+        if not run_case(
+            wine, environment, ["--help"], 0,
+            ("Usage:", "Controls:", "switch to the next loaded preset"),
+            "stdout"
+        ):
+            return 1
+        if not run_case(
+            wine, environment, ["--not-a-real-option"], 2,
+            ("unknown option",), "stderr"
+        ):
+            return 1
+        if not run_case(
+            wine, environment, [], 2,
+            ("at least one --preset file is required",), "stderr"
+        ):
+            return 1
+        if not run_case(
+            wine, environment, ["--preset"], 2,
+            ("--preset requires a file path",), "stderr"
+        ):
+            return 1
+        missing_preset = Path(prefix) / "not-created-by-preset-host-test.json"
+        wine_missing_preset = "Z:" + str(missing_preset).replace("/", "\\")
+        if not run_case(
+            wine, environment, ["--preset", wine_missing_preset], 1,
+            ("Could not load preset",), "stderr"
+        ):
+            return 1
+
+    print(
+        "Windows preset-host CLI smoke test passed (self-contained runtime, "
+        "help, invalid options, required arguments, and missing-file paths)"
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -152,6 +152,68 @@ void test_gapless_live_preset_switch_has_no_callback_allocations() {
             "reclaimed route remains healthy on the new preset");
 }
 
+void test_gapless_scene_switch_has_no_callback_allocations() {
+    WasapiPresetGraphProcessor processor;
+    PresetDocument document = boost_preset("preset.scene", 0.0F);
+    Scene scene;
+    scene.id = "scene.lift";
+    scene.name = "Lift";
+    scene.overrides.push_back(SceneOverride{
+        "stage.boost", true,
+        {Parameter{"gain_db", ParameterType::number, 6.0}}});
+    document.scenes.push_back(std::move(scene));
+
+    const WasapiRuntimeInfo runtime{48000U, 128U, 2U, 2U};
+    std::string error;
+    require(processor.configure_initial(document, {}, runtime, error),
+            "scene test prepares its base preset before playback");
+
+    std::array<float, 256U> input{};
+    std::array<float, 256U> output{};
+    std::array<float, 2U> previous{};
+    input.fill(0.1F);
+    require(processor.process(input.data(), 2U, output.data(), 2U, 128U),
+            "base scene produces its initial callback block");
+    previous = {output[254U], output[255U]};
+    require(processor.request(
+                document, "scene.lift", GraphTailPolicy::cut(), error),
+            "control thread prepares the selected preset scene");
+
+    const std::size_t allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    count_allocations.store(true, std::memory_order_release);
+    bool continuous = true;
+    float largest_adjacent_delta = 0.0F;
+    for (std::size_t block = 0U; block < 4U; ++block) {
+        continuous = processor.process(
+            input.data(), 2U, output.data(), 2U, 128U) && continuous;
+        for (std::size_t sample_index = 0U;
+             sample_index < output.size(); ++sample_index) {
+            const float sample = output[sample_index];
+            continuous = continuous && std::isfinite(sample) &&
+                         std::abs(sample) > 0.05F;
+            const std::size_t channel = sample_index % 2U;
+            largest_adjacent_delta = std::max(
+                largest_adjacent_delta, std::abs(sample - previous[channel]));
+            previous[channel] = sample;
+        }
+    }
+    count_allocations.store(false, std::memory_order_release);
+    const std::size_t allocations_after =
+        allocation_count.load(std::memory_order_relaxed);
+    require(continuous,
+            "preset scene crossfade stays audible and finite without gaps");
+    require(largest_adjacent_delta < 0.04F,
+            "preset scene crossfade stays continuous at sample boundaries");
+    require(allocations_after == allocations_before,
+            "scene-switch callback path allocates no memory");
+    require(processor.active_preset_id() == document.id &&
+                processor.active_scene_id() == "scene.lift",
+            "active scene identity follows the completed audio handoff");
+    require(processor.reclaim_retired(),
+            "control thread reclaims the prior scene graph after the fade");
+}
+
 void test_effect_on_off_switches_keep_audio_continuous() {
     WasapiPresetGraphProcessor processor;
     PresetDocument enabled = boost_preset("preset.effect.on", 12.0F);
@@ -275,6 +337,7 @@ int main() {
     try {
         test_startup_dry_passthrough_and_channel_mapping();
         test_gapless_live_preset_switch_has_no_callback_allocations();
+        test_gapless_scene_switch_has_no_callback_allocations();
         test_effect_on_off_switches_keep_audio_continuous();
         test_oversized_callback_falls_back_to_audible_dry_audio();
         std::cout << "WASAPI preset graph processor tests passed\n";

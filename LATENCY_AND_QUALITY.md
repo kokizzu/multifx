@@ -6630,4 +6630,28 @@ On AMD Ryzen 9 5950X, GCC Release, with the local prerecorded 48 kHz stereo Guit
 | Mono input → stereo graph → stereo output | 0.1088% | 0.1110% | 0.2291% | 0.3510% | 1.4907% | 0/100,000 | 140,958 B |
 | Stereo input → stereo graph → mono output | 0.1084% | 0.1106% | 0.2367% | 0.3593% | 6.0347% | 0/100,000 | 140,958 B |
 
-Matching stereo routing owns 80 B more than the graph runtime wrapper and needs no extra channel scratch. Each mismatched side adds exactly 1,024 B of bounded scratch. On a prepared one-stage CleanBoost graph, 100 repeated effect on/off switches (200 fade callbacks) use 0.0154/0.0161/0.0169/0.0233/0.0233% p50/p95/p99/p99.9/max of the 2.667 ms budget, with 0/200 misses and 6,050 B peak graph-pair/route memory (allocator metadata excluded). Percentages describe the software callback, not whole-device/system CPU; endpoint buffers, physical WASAPI scheduling and actual device latency are excluded. The latest route run has no deadline misses, but lacks host-load metadata and is a single desktop measurement, not a Windows-device or Android/Linux guarantee. The current adapter is not yet wired into a user-facing Windows preset host or browser/WASM UI.
+Matching stereo routing owns 80 B more than the graph runtime wrapper and needs no extra channel scratch. Each mismatched side adds exactly 1,024 B of bounded scratch. On a prepared one-stage CleanBoost graph, 100 repeated effect on/off switches (200 fade callbacks) use 0.0154/0.0161/0.0169/0.0233/0.0233% p50/p95/p99/p99.9/max of the 2.667 ms budget, with 0/200 misses and 6,050 B peak graph-pair/route memory (allocator metadata excluded). Percentages describe the software callback, not whole-device/system CPU; endpoint buffers, physical WASAPI scheduling and actual device latency are excluded. The latest route run has no deadline misses, but lacks host-load metadata and is a single desktop measurement, not a Windows-device or Android/Linux guarantee. The adapter is wired into the Windows console preset host described below; browser/WASM preset loading remains open.
+
+### Windows console preset host (2026-12-16)
+
+`tabletfx_windows_preset_host.exe` loads 1–16 local versioned preset JSON files
+using repeated `--preset` arguments, with an optional `--scene` for the first
+preset. Its console controls select another loaded preset, the base or numbered
+scene, and an effect stage to toggle. A replacement is prepared on the control
+thread, retains the outgoing enabled delay path under the bounded tail policy,
+crossfades at the callback boundary over 256 frames, and retires old graph state
+off callback. Startup stays dry-through while the first graph is prepared.
+Stage-toggle changes are transient for the current session; the host does not
+write modified presets back to disk. The graph runtime currently accepts only
+CleanBoost and Standard Delay stages.
+
+MinGW builds the console host with static GCC and C++ runtime linkage so it does
+not depend on adjacent `libgcc_s_seh-1.dll` or `libstdc++-6.dll` files. The
+automated Wine smoke target checks the self-contained executable, help output,
+unknown/missing arguments, and a missing preset path; it does not open a WASAPI
+device. The existing native callback tests verify 256-frame continuity and zero
+callback allocations, and the prior Guitar-TECHS benchmark remains the source
+of callback CPU/scratch-memory figures above. No physical Windows playback or
+host process RSS measurement is available. Endpoint PCM is still decoded once
+at capture and encoded once at render; the host and graph add no per-effect
+format conversion, ADC, or DAC stage.

@@ -1,0 +1,423 @@
+#include "tabletfx/audio/preset_document.hpp"
+#include "tabletfx/audio/wasapi_backend.hpp"
+#include "tabletfx/audio/wasapi_preset_graph_processor.hpp"
+#include "tabletfx/audio/realtime_effect_graph_switcher.hpp"
+
+#include <conio.h>
+
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <csignal>
+#include <cstddef>
+#include <cstdint>
+#include <filesystem>
+#include <iostream>
+#include <limits>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <thread>
+#include <utility>
+#include <vector>
+
+namespace {
+
+using namespace tabletfx::audio;
+using namespace tabletfx::audio::preset;
+
+constexpr std::size_t kMaximumPresetFiles = 16U;
+constexpr std::size_t kTailQuietWindowMs = 100U;
+volatile std::sig_atomic_t stop_requested = 0;
+
+struct Options final {
+    std::vector<std::filesystem::path> preset_paths;
+    std::string initial_scene;
+    bool help = false;
+};
+
+struct PendingTransition final {
+    std::optional<PresetDocument> document;
+    std::size_t preset_index = 0U;
+    std::string scene_id;
+};
+
+void request_stop(int) noexcept {
+    stop_requested = 1;
+}
+
+void print_usage(const char* executable) {
+    std::cout << "Usage: " << executable
+              << " --preset FILE [--preset FILE ...] [--scene ID]\n"
+              << "Loads up to 16 versioned preset JSON files. The first preset\n"
+              << "starts by default; --scene applies only to that first file.\n\n"
+              << "Controls:\n"
+              << "  p       switch to the next loaded preset\n"
+              << "  0       switch to the base scene\n"
+              << "  1..9    switch to scene 1..9\n"
+              << "  s       cycle through all scenes and the base scene\n"
+              << "  [ / ]   select the previous / next stage\n"
+              << "  t       toggle the selected stage with a 256-frame fade\n"
+              << "  q       stop audio and quit\n\n"
+              << "The host accepts only the native preset graph's supported stages.\n"
+              << "Failed preset or scene requests leave the active graph playing.\n";
+}
+
+bool parse_options(int argc, char** argv, Options& options,
+                   std::string& error) {
+    for (int index = 1; index < argc; ++index) {
+        const std::string_view argument(argv[index]);
+        if (argument == "--help" || argument == "-h") {
+            options.help = true;
+            return true;
+        }
+        if (argument == "--preset") {
+            if (index + 1 >= argc || argv[index + 1][0] == '\0') {
+                error = "--preset requires a file path";
+                return false;
+            }
+            if (options.preset_paths.size() >= kMaximumPresetFiles) {
+                error = "at most 16 preset files may be loaded";
+                return false;
+            }
+            options.preset_paths.emplace_back(argv[++index]);
+        } else if (argument == "--scene") {
+            if (index + 1 >= argc || argv[index + 1][0] == '\0') {
+                error = "--scene requires a scene ID";
+                return false;
+            }
+            options.initial_scene = argv[++index];
+        } else {
+            error = "unknown option '" + std::string(argument) + "'";
+            return false;
+        }
+    }
+    if (!options.help && options.preset_paths.empty()) {
+        error = "at least one --preset file is required";
+        return false;
+    }
+    return true;
+}
+
+bool scene_stages(const PresetDocument& document, std::string_view scene_id,
+                  std::vector<Stage>& stages, std::string& error) {
+    stages = document.stages;
+    if (scene_id.empty()) return true;
+    const auto scene = std::find_if(
+        document.scenes.begin(), document.scenes.end(),
+        [scene_id](const Scene& item) { return item.id == scene_id; });
+    if (scene == document.scenes.end()) {
+        error = "scene '" + std::string(scene_id) + "' is not in this preset";
+        return false;
+    }
+    for (const auto& override_value : scene->overrides) {
+        const auto stage = std::find_if(
+            stages.begin(), stages.end(), [&override_value](const Stage& item) {
+                return item.id == override_value.stage_id;
+            });
+        if (stage == stages.end()) {
+            error = "scene refers to a stage that is not in the preset";
+            return false;
+        }
+        if (override_value.enabled.has_value()) {
+            stage->enabled = *override_value.enabled;
+        }
+        for (const auto& parameter_override : override_value.parameters) {
+            const auto parameter = std::find_if(
+                stage->parameters.begin(), stage->parameters.end(),
+                [&parameter_override](const Parameter& item) {
+                    return item.id == parameter_override.id;
+                });
+            if (parameter == stage->parameters.end()) {
+                error = "scene parameter is absent from its preset stage";
+                return false;
+            }
+            *parameter = parameter_override;
+        }
+    }
+    return true;
+}
+
+bool stage_delay_ms(const Stage& stage, double& delay_ms,
+                    std::string& error) {
+    delay_ms = 350.0;
+    const auto parameter = std::find_if(
+        stage.parameters.begin(), stage.parameters.end(),
+        [](const Parameter& item) { return item.id == "time_ms"; });
+    if (parameter == stage.parameters.end()) return true;
+    const auto* value = std::get_if<double>(&parameter->value);
+    if (parameter->type != ParameterType::number || value == nullptr ||
+        !std::isfinite(*value) || *value < 1.0 || *value > 2000.0) {
+        error = "enabled delay has an unsupported time_ms value";
+        return false;
+    }
+    delay_ms = *value;
+    return true;
+}
+
+bool outgoing_tail_policy(const PresetDocument& document,
+                          std::string_view scene_id,
+                          const std::uint32_t sample_rate_hz,
+                          GraphTailPolicy& result, std::string& error) {
+    std::vector<Stage> stages;
+    if (!scene_stages(document, scene_id, stages, error)) return false;
+    std::size_t delay_lead_frames = 0U;
+    for (const auto& stage : stages) {
+        if (stage.effect_id != "delay" || !stage.enabled) continue;
+        double delay_ms = 0.0;
+        if (!stage_delay_ms(stage, delay_ms, error)) return false;
+        const double frame_count = std::ceil(
+            static_cast<double>(sample_rate_hz) * delay_ms / 1000.0);
+        if (!std::isfinite(frame_count) || frame_count < 1.0 ||
+            frame_count > static_cast<double>(
+                std::numeric_limits<std::size_t>::max() - delay_lead_frames)) {
+            error = "outgoing delay window exceeds the supported bound";
+            return false;
+        }
+        delay_lead_frames += static_cast<std::size_t>(frame_count);
+    }
+    if (delay_lead_frames == 0U) {
+        result = GraphTailPolicy::cut();
+        return true;
+    }
+
+    const std::size_t quiet_frames =
+        static_cast<std::size_t>(sample_rate_hz) * kTailQuietWindowMs / 1000U;
+    constexpr std::size_t ramp_frames =
+        RealtimeEffectGraphSwitcher::kTailRampFrames;
+    const std::size_t maximum = std::numeric_limits<std::size_t>::max();
+    if (delay_lead_frames > (maximum - quiet_frames - ramp_frames) / 2U) {
+        error = "outgoing delay tail window overflows the host bound";
+        return false;
+    }
+    const std::size_t maximum_frames =
+        2U * delay_lead_frames + quiet_frames + ramp_frames;
+    result = GraphTailPolicy::drain(maximum_frames, quiet_frames);
+    return true;
+}
+
+void print_active(const PresetDocument& document, std::string_view scene_id,
+                  std::size_t selected_stage) {
+    std::cout << "Active preset: " << document.name << " [" << document.id << ']';
+    std::cout << ", scene: " << (scene_id.empty() ? "base" : scene_id);
+    if (!document.stages.empty()) {
+        const std::size_t stage_index =
+            std::min(selected_stage, document.stages.size() - 1U);
+        const auto& stage = document.stages[stage_index];
+        std::cout << ", selected stage " << (stage_index + 1U) << '/'
+                  << document.stages.size() << " (" << stage.effect_id << ", "
+                  << (stage.enabled ? "on" : "off") << ')';
+    }
+    std::cout << '\n';
+}
+
+} // namespace
+
+int main(int argc, char** argv) {
+    Options options;
+    std::string error;
+    if (!parse_options(argc, argv, options, error)) {
+        std::cerr << "Invalid options: " << error << '\n';
+        print_usage(argv[0]);
+        return 2;
+    }
+    if (options.help) {
+        print_usage(argv[0]);
+        return 0;
+    }
+
+    std::vector<PresetDocument> presets;
+    presets.reserve(options.preset_paths.size());
+    for (const auto& path : options.preset_paths) {
+        PresetDocument document;
+        if (!load_file(path, document, error)) {
+            std::cerr << "Could not load preset '" << path.string()
+                      << "': " << error << '\n';
+            return 1;
+        }
+        presets.push_back(std::move(document));
+    }
+    if (!options.initial_scene.empty() &&
+        std::none_of(presets.front().scenes.begin(), presets.front().scenes.end(),
+                     [&options](const Scene& scene) {
+                         return scene.id == options.initial_scene;
+                     })) {
+        std::cerr << "Initial scene '" << options.initial_scene
+                  << "' is not present in the first preset\n";
+        return 1;
+    }
+
+    WasapiPresetGraphProcessor processor;
+    WasapiBackend backend;
+    WasapiConfig config;
+    config.max_block_frames = 128U;
+    if (!backend.start(config, &WasapiPresetGraphProcessor::process_callback,
+                       &processor)) {
+        const std::string backend_error = backend.error_message();
+        std::cerr << "Could not start WASAPI: "
+                  << (backend_error.empty() ? "unknown backend error" : backend_error)
+                  << '\n';
+        return 1;
+    }
+
+    const WasapiRuntimeInfo runtime = backend.runtime_info();
+    if (!processor.configure_initial(presets.front(), options.initial_scene,
+                                     runtime, error)) {
+        backend.stop();
+        std::cerr << "Could not prepare the initial preset: " << error << '\n';
+        return 1;
+    }
+
+    std::size_t active_preset_index = 0U;
+    std::size_t selected_stage = 0U;
+    PresetDocument active_document = presets.front();
+    std::string active_scene = options.initial_scene;
+    PendingTransition pending;
+    bool transition_pending = false;
+
+    std::signal(SIGINT, request_stop);
+    std::signal(SIGTERM, request_stop);
+    std::cout << "WASAPI running: " << runtime.sample_rate_hz << " Hz, "
+              << runtime.input_channels << " input channel(s), "
+              << runtime.output_channels << " output channel(s), "
+              << runtime.max_block_frames << " max frames. Route memory: "
+              << processor.memory_bytes() << " B.\n";
+    print_active(active_document, active_scene, selected_stage);
+    std::cout << "p preset | 0 base | 1..9 scene | s next scene | [ ] stage | "
+                 "t toggle | q quit\n";
+
+    auto request_transition = [&](
+        const PresetDocument& target, const std::size_t target_preset_index,
+        const std::string_view target_scene) {
+        if (transition_pending) {
+            std::cerr << "Previous graph transition or tail drain is still running.\n";
+            return false;
+        }
+        try {
+            GraphTailPolicy tail_policy;
+            if (!outgoing_tail_policy(active_document, active_scene,
+                                      runtime.sample_rate_hz, tail_policy, error)) {
+                std::cerr << "Could not prepare outgoing tail: " << error << '\n';
+                return false;
+            }
+            PendingTransition candidate;
+            candidate.document = target;
+            candidate.preset_index = target_preset_index;
+            candidate.scene_id.assign(target_scene);
+            if (!processor.request(target, target_scene, tail_policy, error)) {
+                std::cerr << "Preset request rejected; active audio continues: "
+                          << error << '\n';
+                return false;
+            }
+            pending = std::move(candidate);
+            transition_pending = true;
+            return true;
+        } catch (const std::exception& exception) {
+            std::cerr << "Could not prepare preset switch: "
+                      << exception.what() << '\n';
+            return false;
+        }
+    };
+
+    bool running = true;
+    while (running && stop_requested == 0 && backend.running()) {
+        if (transition_pending && processor.reclaim_retired()) {
+            active_document = std::move(*pending.document);
+            active_preset_index = pending.preset_index;
+            active_scene = std::move(pending.scene_id);
+            pending.document.reset();
+            transition_pending = false;
+            if (!active_document.stages.empty()) {
+                selected_stage = std::min(
+                    selected_stage, active_document.stages.size() - 1U);
+            } else {
+                selected_stage = 0U;
+            }
+            print_active(active_document, active_scene, selected_stage);
+        }
+
+        if (_kbhit() != 0) {
+            const int key = _getch();
+            if (key == 'q' || key == 'Q') {
+                running = false;
+            } else if (key == 'p' || key == 'P') {
+                if (presets.size() < 2U) {
+                    std::cout << "Load multiple --preset files to switch presets.\n";
+                } else {
+                    const std::size_t next =
+                        (active_preset_index + 1U) % presets.size();
+                    (void)request_transition(presets[next], next, {});
+                }
+            } else if (key >= '0' && key <= '9') {
+                const std::string_view scene_id = key == '0'
+                    ? std::string_view{}
+                    : (static_cast<std::size_t>(key - '1') <
+                               presets[active_preset_index].scenes.size()
+                           ? std::string_view(presets[active_preset_index]
+                                                  .scenes[static_cast<std::size_t>(
+                                                      key - '1')]
+                                                  .id)
+                           : std::string_view{});
+                if (key != '0' && scene_id.empty()) {
+                    std::cout << "That scene number is not in this preset.\n";
+                } else if (scene_id != active_scene) {
+                    (void)request_transition(
+                        presets[active_preset_index], active_preset_index,
+                        scene_id);
+                }
+            } else if ((key == 's' || key == 'S') &&
+                       !presets[active_preset_index].scenes.empty()) {
+                const auto& scenes = presets[active_preset_index].scenes;
+                std::size_t current = scenes.size(); // base is the final entry
+                for (std::size_t index = 0U; index < scenes.size(); ++index) {
+                    if (scenes[index].id == active_scene) {
+                        current = index;
+                        break;
+                    }
+                }
+                const std::size_t next = (current + 1U) % (scenes.size() + 1U);
+                const std::string_view scene_id = next == scenes.size()
+                    ? std::string_view{}
+                    : std::string_view(scenes[next].id);
+                (void)request_transition(
+                    presets[active_preset_index], active_preset_index, scene_id);
+            } else if (key == '[' || key == ']') {
+                if (active_document.stages.empty()) {
+                    std::cout << "This preset has no stages.\n";
+                } else if (key == '[') {
+                    selected_stage = selected_stage == 0U
+                        ? active_document.stages.size() - 1U
+                        : selected_stage - 1U;
+                    print_active(active_document, active_scene, selected_stage);
+                } else {
+                    selected_stage =
+                        (selected_stage + 1U) % active_document.stages.size();
+                    print_active(active_document, active_scene, selected_stage);
+                }
+            } else if ((key == 't' || key == 'T') &&
+                       !active_document.stages.empty()) {
+                PresetDocument modified = active_document;
+                std::vector<Stage> stages;
+                if (!scene_stages(active_document, active_scene, stages, error)) {
+                    std::cerr << "Could not resolve current scene: " << error << '\n';
+                } else {
+                    modified.stages = std::move(stages);
+                    modified.scenes.clear();
+                    modified.stages[selected_stage].enabled =
+                        !modified.stages[selected_stage].enabled;
+                    (void)request_transition(
+                        modified, active_preset_index, {});
+                }
+            }
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+
+    backend.stop();
+    const WasapiCounters counters = backend.counters();
+    std::cout << "WASAPI stopped; capture underrun blocks: "
+              << counters.capture_underrun_blocks
+              << ", capture overrun frames: "
+              << counters.capture_overrun_frames << '\n';
+    return 0;
+}
