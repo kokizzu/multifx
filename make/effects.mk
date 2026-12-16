@@ -160,6 +160,14 @@ test-realtime-graph-switcher:
 test-preset-document:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_preset_document_tests --test-filter '^tabletfx_preset_document_tests$$' --verbose
 
+.PHONY: test-preset-graph-runtime
+test-preset-graph-runtime:
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_preset_graph_runtime_tests --test-filter '^tabletfx_preset_graph_runtime_tests$$' --verbose
+
+.PHONY: bench-preset-graph-runtime
+bench-preset-graph-runtime:
+	$(PYTHON) scripts/run_cmake.py bench-preset-graph-runtime
+
 web-test-prime-block-mix: test-block-mix web-build
 	$(PYTHON) scripts/web.py test-prime-block-mix
 

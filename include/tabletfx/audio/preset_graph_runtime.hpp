@@ -1,0 +1,79 @@
+#pragma once
+
+#include "tabletfx/audio/preset_document.hpp"
+#include "tabletfx/audio/realtime_effect_graph_switcher.hpp"
+
+#include <cstddef>
+#include <cstdint>
+#include <memory>
+#include <span>
+#include <string>
+#include <string_view>
+
+namespace tabletfx::audio {
+
+// Control-thread preset construction and callback-safe graph handoff for the
+// currently supported native preset subset. All documents are validated and
+// every processor is built before request() publishes a graph to audio.
+class PresetGraphRuntime final {
+public:
+    // Configure/load/request/reclaim and the diagnostic string/memory accessors
+    // belong to one control thread. process() is the only audio-thread method;
+    // request() and reclaim_retired() may run alongside it after setup. Stop
+    // callbacks before destroying or reconfiguring the runtime.
+    PresetGraphRuntime();
+    ~PresetGraphRuntime();
+    PresetGraphRuntime(const PresetGraphRuntime&) = delete;
+    PresetGraphRuntime& operator=(const PresetGraphRuntime&) = delete;
+    PresetGraphRuntime(PresetGraphRuntime&&) = delete;
+    PresetGraphRuntime& operator=(PresetGraphRuntime&&) = delete;
+
+    // Configure workspaces before playback. This first runtime supports mono
+    // or stereo, matching input/output layouts, and bounded host blocks.
+    [[nodiscard]] bool configure(float sample_rate_hz, std::uint16_t channels,
+                                 std::size_t max_block_frames,
+                                 std::string& error);
+
+    // Build and install the initial graph before the callback starts. An empty
+    // scene ID selects the preset's base stage values.
+    [[nodiscard]] bool load_initial(const preset::PresetDocument& document,
+                                    std::string_view scene_id,
+                                    std::string& error);
+
+    // Validate and build off callback, then submit a prepared graph. The
+    // active graph remains intact if parsing, mapping, allocation, or handoff
+    // validation fails. Call reclaim_retired() from a control thread after the
+    // fade/tail completes before submitting another graph. A drain policy must
+    // allow the outgoing enabled serial delay path, its quiet window, and the
+    // final tail ramp, or request() fails without a swap.
+    [[nodiscard]] bool request(
+        const preset::PresetDocument& document, std::string_view scene_id,
+        GraphTailPolicy tail_policy, std::string& error);
+
+    // Operates on the host's canonical float32 stream. Endpoint PCM is decoded
+    // once before this graph and encoded once after it; effects never add
+    // device-format conversions between stages. No allocation, locks, file
+    // I/O, or graph lifetime changes occur here. Input/output must have the
+    // configured channel count and no larger than the preallocated maximum.
+    [[nodiscard]] bool process(std::span<const float> input,
+                               std::span<float> output) noexcept;
+
+    // Control-thread reclamation. Returns true only when a fully retired old
+    // graph was removed from the handoff and destroyed off callback.
+    [[nodiscard]] bool reclaim_retired() noexcept;
+
+    [[nodiscard]] RealtimeEffectGraphSwitcher::State state() const noexcept;
+    [[nodiscard]] std::string_view active_preset_id() const noexcept;
+    [[nodiscard]] std::string_view active_scene_id() const noexcept;
+    [[nodiscard]] std::size_t active_graph_memory_bytes() const noexcept;
+    [[nodiscard]] std::size_t pending_graph_memory_bytes() const noexcept;
+    // Known object, processor, and workspace bytes. Allocator metadata and
+    // external library/runtime overhead are excluded.
+    [[nodiscard]] std::size_t memory_bytes() const noexcept;
+
+private:
+    struct Impl;
+    std::unique_ptr<Impl> impl_;
+};
+
+} // namespace tabletfx::audio

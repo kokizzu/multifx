@@ -6586,3 +6586,17 @@ The portable Windows-host processor accepts a user-supplied local A2 `.nam` mode
 | NAM model route | 5.1767% | 6.4333% | 9.0449% | 31.9640% | 53.7615% | 0/5,000 |
 
 The NAM route took 18.418 ms to prepare and prewarm. The prepared model reports 58,180 B for its wrapper, model payload, and scratch lower bound. Known route memory adds the 11,352 B processor object, 315,728 B pre-pedal stage, and 1,888 B output EQ, for 387,148 B total known lower-bound storage. Process RSS rose 3,031,040 B during route preparation; this includes process-wide allocations and is not an exact per-model measure. NAM Core activation/history storage and allocator overhead are not exposed. The route adds zero algorithmic latency samples, and the callback test reports zero process allocations. The observed p99.9/max spikes remain below the block deadline in this single preliminary run; repeat on a quieter host. MinGW cross-compilation validates Windows source compatibility, not Windows execution, endpoint continuity, or device timing.
+
+## Native preset graph runtime — CPU and overlap memory (2026-12-16)
+
+The initial native runtime accepts only version 1 CleanBoost and Standard Delay stages with explicitly checked IDs, parameter types, bounds, defaults, and supported scene overrides. It rejects unsupported stages, layouts, assets, controllers, tempo sync, quality modes, and invalid drain windows while preserving the active graph. Replacement graphs and their workspaces are prepared off the callback; the existing switcher crossfades over 256 frames. Automated tests cover no-silent-sample handoff, zero callback allocations, delayed-echo tail retention, fail-closed loads, and control-thread reclamation. The endpoint still decodes PCM once into float32 and encodes once after the graph; effects do not convert audio formats between stages. This is a native runtime subset, not preset UI, WASAPI, browser/WASM, or full 13-effect preset integration.
+
+A single AMD Ryzen 9 5950X Linux Release run after the repeated-tail bound regression fix used the local prerecorded Guitar-TECHS DI graph, 48 kHz stereo, 128-frame callbacks (2.6667 ms budget), 5,000 warm-up callbacks, and 100,000 steady-state callbacks. The benchmark reports the whole graph callback as a share of one callback budget, not an audio-device DSP meter or whole-application CPU:
+
+| Phase | p50 | p95 | p99 | p99.9 | Max | Deadline misses |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| One graph | 0.1091% | 0.2096% | 0.2400% | 0.5460% | 4.5185% | 0/100,000 |
+| 256-frame crossfade | 0.2295% | 0.4706% | 0.5528% | 0.6878% | 0.6878% | 0/196 |
+| Delay-tail drain | 0.2333% | 0.4710% | 0.5374% | 0.8044% | 4.5849% | 0/99,804 |
+
+The measured graph uses 139,854 B with one graph. Peak overlap was 334,004 B total: the active graph reported 136,550 B, the retained graph 194,150 B, and the three stereo workspaces 3,072 B; allocator metadata and the fixture buffer are excluded. The run completed 102 graph switches. Host load averages were 12.02/11.01/13.89 before and 15.20/11.82/14.10 after the run, so these desktop timings are preliminary and noisy despite zero measured deadline misses. They do not predict production chains containing heavier effects or target-device performance; repeat under a quieter host load after broader graph integration.

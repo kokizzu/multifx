@@ -17,6 +17,7 @@ add_library(tabletfx_core
     src/effects/loop_quantizer.cpp
     src/audio/phrase_looper_slots.cpp
     src/audio/preset_document.cpp
+    src/audio/preset_graph_runtime.cpp
     src/channel_conversion.cpp
     src/parallel_mixer.cpp
     src/tuner.cpp
@@ -598,6 +599,10 @@ add_executable(tabletfx_cabinet_ir_filter_bench
     apps/cabinet_ir_filter_bench.cpp)
 target_link_libraries(tabletfx_cabinet_ir_filter_bench PRIVATE tabletfx_core)
 
+add_executable(tabletfx_preset_graph_runtime_bench
+    apps/preset_graph_runtime_bench.cpp)
+target_link_libraries(tabletfx_preset_graph_runtime_bench PRIVATE tabletfx_core)
+
 add_executable(tabletfx_tone_master_pro_3d_chorus_bench
     apps/tone_master_pro_3d_chorus_bench.cpp)
 target_link_libraries(tabletfx_tone_master_pro_3d_chorus_bench PRIVATE tabletfx_core)
@@ -806,6 +811,13 @@ if(BUILD_TESTING)
         PRIVATE tabletfx_core)
     add_test(NAME tabletfx_preset_document_tests
         COMMAND tabletfx_preset_document_tests)
+
+    add_executable(tabletfx_preset_graph_runtime_tests
+        tests/test_preset_graph_runtime.cpp)
+    target_link_libraries(tabletfx_preset_graph_runtime_tests
+        PRIVATE tabletfx_core)
+    add_test(NAME tabletfx_preset_graph_runtime_tests
+        COMMAND tabletfx_preset_graph_runtime_tests)
 
     add_executable(tabletfx_nam_model_inspector_tests
         tests/test_nam_model_inspector.cpp)

@@ -1,0 +1,401 @@
+#include "tabletfx/audio/preset_graph_runtime.hpp"
+
+#include <algorithm>
+#include <array>
+#include <atomic>
+#include <cmath>
+#include <cstdlib>
+#include <iostream>
+#include <stdexcept>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+namespace {
+
+using namespace tabletfx::audio;
+using namespace tabletfx::audio::preset;
+
+std::atomic<bool> count_allocations{false};
+std::atomic<std::size_t> allocation_count{0U};
+
+void require(bool condition, std::string_view message) {
+    if (!condition) {
+        std::cerr << "FAIL: " << message << '\n';
+        throw std::runtime_error("preset graph runtime test failed");
+    }
+}
+
+Stage stage(std::string id, std::string effect_id, bool enabled,
+            std::vector<Parameter> parameters = {}) {
+    Stage result;
+    result.id = std::move(id);
+    result.effect_id = std::move(effect_id);
+    result.effect_version = 1U;
+    result.enabled = enabled;
+    result.parameters = std::move(parameters);
+    return result;
+}
+
+PresetDocument document(std::string id, std::vector<Stage> stages) {
+    PresetDocument result;
+    result.id = std::move(id);
+    result.name = "Runtime test";
+    result.revision = 1U;
+    result.routing.input_layout = ChannelLayout::stereo;
+    result.routing.output_layout = ChannelLayout::stereo;
+    result.tempo = {120.0, false};
+    result.quality = {QualityProfile::balanced, 1U};
+    result.stages = std::move(stages);
+    return result;
+}
+
+Parameter number(std::string id, double value) {
+    return Parameter{std::move(id), ParameterType::number, value};
+}
+
+void test_scene_mapping_and_gapless_switch() {
+    auto base = document("preset.base", {
+        stage("stage.boost", "clean-boost", false,
+              {number("gain_db", 0.0)})});
+    Scene scene;
+    scene.id = "scene.lift";
+    scene.name = "Lift";
+    scene.overrides.push_back(SceneOverride{
+        "stage.boost", true, {number("gain_db", 6.0)}});
+    base.scenes.push_back(scene);
+
+    PresetGraphRuntime runtime;
+    std::string error;
+    require(runtime.configure(48000.0F, 2U, 128U, error),
+            "runtime configures stereo 48 kHz blocks");
+    require(runtime.load_initial(base, {}, error),
+            "base preset builds before playback");
+    require(runtime.active_preset_id() == "preset.base" &&
+                runtime.active_scene_id().empty(),
+            "base preset identity is reported before a switch");
+
+    auto next = base;
+    next.id = "preset.next";
+    next.scenes.clear();
+    std::array<float, 256U> input{};
+    std::array<float, 256U> output{};
+    input.fill(0.1F);
+    require(runtime.request(next, {}, GraphTailPolicy::cut(), error),
+            "valid replacement graph is prepared off callback");
+    require(runtime.pending_graph_memory_bytes() > 0U &&
+                runtime.memory_bytes() >= runtime.active_graph_memory_bytes() +
+                                           runtime.pending_graph_memory_bytes(),
+            "overlap memory reports both prepared graphs and workspaces");
+
+    const std::size_t allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    count_allocations.store(true, std::memory_order_release);
+    bool callback_ok = true;
+    bool every_sample_audible = true;
+    for (std::size_t block = 0U; block < 5U; ++block) {
+        callback_ok = runtime.process(input, output) && callback_ok;
+        for (float sample : output) {
+            every_sample_audible = every_sample_audible &&
+                std::isfinite(sample) && std::abs(sample) > 0.05F;
+        }
+    }
+    count_allocations.store(false, std::memory_order_release);
+    const std::size_t allocations_after =
+        allocation_count.load(std::memory_order_relaxed);
+    require(callback_ok, "replacement graph processes every callback block");
+    require(every_sample_audible,
+            "preset crossfade has no silent samples on a sustained input");
+    require(allocations_after == allocations_before,
+            "preset preparation and crossfade allocate nothing in callbacks");
+    require(runtime.active_preset_id() == "preset.next",
+            "active preset identity follows the graph after its crossfade");
+    require(runtime.state() == RealtimeEffectGraphSwitcher::State::Retired,
+            "old graph remains retained until control-thread reclamation");
+    require(runtime.reclaim_retired(),
+            "control thread reclaims the old graph after the handoff");
+    require(runtime.active_preset_id() == "preset.next" &&
+                runtime.pending_graph_memory_bytes() == 0U,
+            "reclamation leaves the replacement graph active");
+
+    require(runtime.request(base, "scene.lift", GraphTailPolicy::cut(), error),
+            "scene overrides prepare a new graph");
+    for (std::size_t block = 0U; block < 12U; ++block) {
+        require(runtime.process(input, output),
+                "scene replacement remains processable");
+    }
+    require(runtime.active_preset_id() == "preset.base" &&
+                runtime.active_scene_id() == "scene.lift",
+            "active scene identity is visible after crossfade");
+    require(output.back() > 0.18F,
+            "scene enable and gain parameters map to the clean boost");
+    require(runtime.reclaim_retired(),
+            "scene's prior graph is reclaimed off callback");
+}
+
+void test_delay_tail_and_bounded_memory() {
+    auto short_delay = document("preset.short-delay", {
+        stage("stage.delay", "delay", true,
+              {number("time_ms", 10.0), number("feedback", 0.5),
+               number("mix", 0.5)})});
+    auto long_delay = short_delay;
+    long_delay.id = "preset.long-delay";
+    long_delay.stages.front().parameters.front().value = 2000.0;
+
+    PresetGraphRuntime short_runtime;
+    PresetGraphRuntime long_runtime;
+    std::string error;
+    require(short_runtime.configure(48000.0F, 2U, 128U, error) &&
+                long_runtime.configure(48000.0F, 2U, 128U, error),
+            "short and long delay runtimes configure");
+    require(short_runtime.load_initial(short_delay, {}, error) &&
+                long_runtime.load_initial(long_delay, {}, error),
+            "short and long delays build");
+    const std::size_t short_bytes = short_runtime.active_graph_memory_bytes();
+    const std::size_t long_bytes = long_runtime.active_graph_memory_bytes();
+    require(short_bytes > 0U && long_bytes > short_bytes + 700000U,
+            "short delay reserves less memory than a two-second delay");
+
+    auto too_short_drain = document("preset.too-short-drain", {
+        stage("stage.boost", "clean-boost", true,
+              {number("gain_db", 0.0)})});
+    require(!long_runtime.request(
+                too_short_drain, {}, GraphTailPolicy::drain(1024U, 128U), error),
+            "drain request rejects a bound shorter than its outgoing delay path");
+    require(long_runtime.active_preset_id() == "preset.long-delay" &&
+                long_runtime.state() == RealtimeEffectGraphSwitcher::State::Idle,
+            "undersized tail budget leaves the outgoing graph active");
+
+    auto tail_source = document("preset.tail-source", {
+        stage("stage.delay", "delay", true,
+              {number("time_ms", 1.0), number("feedback", 0.8),
+               number("mix", 1.0)})});
+    auto tail_destination = document("preset.tail-destination", {
+        stage("stage.boost", "clean-boost", true,
+              {number("gain_db", 0.0)})});
+    PresetGraphRuntime runtime;
+    require(runtime.configure(48000.0F, 2U, 128U, error) &&
+                runtime.load_initial(tail_source, {}, error),
+            "tail test starts with a configured delay graph");
+
+    std::array<float, 256U> input{};
+    std::array<float, 256U> output{};
+    input[0] = 0.5F;
+    require(runtime.process(input, output), "delay records an impulse");
+    input.fill(0.0F);
+    require(runtime.request(tail_destination, {},
+                            GraphTailPolicy::drain(1024U, 128U), error),
+            "replacement requests a bounded old-delay tail drain");
+
+    float tail_peak = 0.0F;
+    for (std::size_t block = 0U; block < 16U &&
+         runtime.state() != RealtimeEffectGraphSwitcher::State::Retired; ++block) {
+        require(runtime.process(input, output),
+                "tail drain processes without stopping the graph");
+        for (float sample : output) {
+            require(std::isfinite(sample), "tail output remains finite");
+            tail_peak = std::max(tail_peak, std::abs(sample));
+        }
+    }
+    require(tail_peak > 1.0e-3F,
+            "old delay tail remains audible during the graph handoff");
+    require(runtime.state() == RealtimeEffectGraphSwitcher::State::Retired,
+            "tail drain retires within its configured frame bound");
+    require(runtime.reclaim_retired(),
+            "old delay graph is destroyed only on the control thread");
+
+    auto longer_tail_source = document("preset.long-tail-source", {
+        stage("stage.delay", "delay", true,
+              {number("time_ms", 100.0), number("feedback", 0.8),
+               number("mix", 1.0)})});
+    PresetGraphRuntime longer_tail_runtime;
+    require(longer_tail_runtime.configure(48000.0F, 2U, 128U, error) &&
+                longer_tail_runtime.load_initial(longer_tail_source, {}, error),
+            "long-delay tail test configures");
+    input.fill(0.0F);
+    input[0] = 0.5F;
+    require(longer_tail_runtime.process(input, output),
+            "long delay captures the test impulse");
+    input.fill(0.0F);
+    for (std::size_t block = 0U; block < 10U; ++block) {
+        require(longer_tail_runtime.process(input, output),
+                "long delay advances before the saved-graph switch");
+    }
+    require(!longer_tail_runtime.request(
+                tail_destination, {}, GraphTailPolicy::drain(8192U, 128U), error),
+            "tail bound that reaches only the first echo rejects repeat truncation");
+    require(longer_tail_runtime.state() == RealtimeEffectGraphSwitcher::State::Idle &&
+                longer_tail_runtime.active_preset_id() == "preset.long-tail-source",
+            "insufficient repeat window preserves the active delay graph");
+    require(longer_tail_runtime.request(
+                tail_destination, {}, GraphTailPolicy::drain(16384U, 128U), error),
+            "long-delay switch allows the initial echo and a complete repeat interval");
+    float first_echo_peak = 0.0F;
+    float second_echo_peak = 0.0F;
+    std::size_t frames_since_request = 0U;
+    for (std::size_t block = 0U; block < 140U &&
+         longer_tail_runtime.state() != RealtimeEffectGraphSwitcher::State::Retired;
+         ++block) {
+        require(longer_tail_runtime.process(input, output),
+                "long-delay tail drain keeps the callback active");
+        for (std::size_t frame = 0U; frame < 128U; ++frame) {
+            const std::size_t elapsed = frames_since_request + frame;
+            for (std::size_t channel = 0U; channel < 2U; ++channel) {
+                const float sample = output[frame * 2U + channel];
+                const std::size_t first_echo_start = 50U * 48U;
+                const std::size_t first_echo_end = 100U * 48U;
+                const std::size_t second_echo_start = 150U * 48U;
+                const std::size_t second_echo_end = 200U * 48U;
+                if (elapsed >= first_echo_start && elapsed < first_echo_end) {
+                    first_echo_peak = std::max(first_echo_peak, std::abs(sample));
+                }
+                if (elapsed >= second_echo_start && elapsed < second_echo_end) {
+                    second_echo_peak = std::max(second_echo_peak, std::abs(sample));
+                }
+            }
+        }
+        frames_since_request += 128U;
+    }
+    require(first_echo_peak > 0.1F,
+            "tail drain waits for and emits the first delayed impulse");
+    require(second_echo_peak > 0.05F,
+            "tail drain waits through the quiet gap and emits a feedback repeat");
+    require(longer_tail_runtime.state() == RealtimeEffectGraphSwitcher::State::Retired,
+            "long-delay tail retires within the accepted bound");
+    require(longer_tail_runtime.reclaim_retired(),
+            "long-delay graph is reclaimed after its delayed echo");
+}
+
+void test_unsupported_graph_leaves_active_graph_unchanged() {
+    auto valid = document("preset.valid", {
+        stage("stage.boost", "clean-boost", true,
+              {number("gain_db", 0.0)})});
+    PresetGraphRuntime runtime;
+    std::string error;
+    require(runtime.configure(48000.0F, 2U, 128U, error) &&
+                runtime.load_initial(valid, {}, error),
+            "valid preset loads before rejection checks");
+
+    auto unsupported = document("preset.unsupported", {
+        stage("stage.unknown", "unknown-effect", true)});
+    require(!runtime.request(unsupported, {}, GraphTailPolicy::cut(), error),
+            "unknown effect is rejected");
+    require(runtime.state() == RealtimeEffectGraphSwitcher::State::Idle &&
+                runtime.active_preset_id() == "preset.valid",
+            "unknown effect leaves the active graph untouched");
+
+    auto out_of_range = valid;
+    out_of_range.id = "preset.bad-range";
+    out_of_range.stages.front().parameters.front().value = 25.0;
+    require(!runtime.request(out_of_range, {}, GraphTailPolicy::cut(), error),
+            "out-of-range boost parameter is rejected");
+
+    auto unknown_parameter = valid;
+    unknown_parameter.id = "preset.bad-parameter";
+    unknown_parameter.stages.front().parameters.push_back(
+        number("hidden", 0.0));
+    require(!runtime.request(unknown_parameter, {}, GraphTailPolicy::cut(), error),
+            "unsupported stage parameter is rejected");
+
+    auto unsupported_version = valid;
+    unsupported_version.id = "preset.bad-version";
+    unsupported_version.stages.front().effect_version = 2U;
+    require(!runtime.request(unsupported_version, {}, GraphTailPolicy::cut(), error),
+            "unsupported effect version is rejected");
+
+    auto wrong_type = valid;
+    wrong_type.id = "preset.integer-parameter";
+    wrong_type.stages.front().parameters.front().type = ParameterType::integer;
+    wrong_type.stages.front().parameters.front().value = std::int64_t{6};
+    require(!runtime.request(wrong_type, {}, GraphTailPolicy::cut(), error),
+            "continuous effect parameters require their declared number type");
+
+    auto controller = valid;
+    controller.id = "preset.controller";
+    controller.controllers.push_back(ControllerAssignment{
+        "controller.1", "expression.1", "stage.boost", "gain_db",
+        0.0, 12.0, ControllerCurve::linear, false});
+    require(!runtime.request(controller, {}, GraphTailPolicy::cut(), error),
+            "unsupported controller assignment is rejected");
+
+    auto synchronized = valid;
+    synchronized.id = "preset.sync";
+    synchronized.tempo.sync = true;
+    require(!runtime.request(synchronized, {}, GraphTailPolicy::cut(), error),
+            "tempo-synchronized graph is rejected until its effects support it");
+
+    auto mismatched_layout = valid;
+    mismatched_layout.id = "preset.layout";
+    mismatched_layout.routing.input_layout = ChannelLayout::mono;
+    require(!runtime.request(mismatched_layout, {}, GraphTailPolicy::cut(), error),
+            "input/output routing that differs from the host is rejected");
+
+    auto assets = valid;
+    assets.id = "preset.asset";
+    assets.assets.push_back(AssetRef{
+        "asset.user", AssetKind::nam_model, "Models/user.nam",
+        std::string(64U, 'a'),
+        AssetProvenance{"user", "user supplied", "user supplied"}});
+    require(!runtime.request(assets, {}, GraphTailPolicy::cut(), error),
+            "preset asset loading is rejected until a verified loader is attached");
+
+    require(!runtime.request(valid, "scene.missing", GraphTailPolicy::cut(), error),
+            "unknown scene is rejected");
+
+    std::array<float, 256U> input{};
+    std::array<float, 255U> short_output{};
+    require(!runtime.process(input, short_output),
+            "runtime rejects mismatched input/output span lengths");
+    std::array<float, 255U> partial_frame{};
+    std::array<float, 255U> partial_output{};
+    require(!runtime.process(partial_frame, partial_output),
+            "runtime rejects partial interleaved frames");
+
+    require(runtime.active_preset_id() == "preset.valid" &&
+                runtime.state() == RealtimeEffectGraphSwitcher::State::Idle,
+            "every failed graph preparation preserves active playback");
+}
+
+void test_workspace_and_channel_limits() {
+    PresetGraphRuntime runtime;
+    std::string error;
+    require(!runtime.configure(192000.1F, 2U, 128U, error),
+            "rates above the documented 192 kHz bound are rejected");
+    require(!runtime.configure(48000.0F, 3U, 128U, error),
+            "layouts other than mono/stereo are rejected");
+    require(!runtime.configure(48000.0F, 2U, 8193U, error),
+            "blocks larger than the preallocation bound are rejected");
+    require(runtime.configure(48000.0F, 1U, 8192U, error),
+            "maximum-size mono workspace configures successfully");
+}
+
+} // namespace
+
+void* operator new(std::size_t size) {
+    if (count_allocations.load(std::memory_order_acquire)) {
+        allocation_count.fetch_add(1U, std::memory_order_relaxed);
+    }
+    if (void* memory = std::malloc(size == 0U ? 1U : size)) return memory;
+    throw std::bad_alloc();
+}
+void* operator new[](std::size_t size) { return ::operator new(size); }
+void operator delete(void* memory) noexcept { std::free(memory); }
+void operator delete[](void* memory) noexcept { std::free(memory); }
+void operator delete(void* memory, std::size_t) noexcept { std::free(memory); }
+void operator delete[](void* memory, std::size_t) noexcept { std::free(memory); }
+
+int main() {
+    try {
+        test_scene_mapping_and_gapless_switch();
+        test_delay_tail_and_bounded_memory();
+        test_unsupported_graph_leaves_active_graph_unchanged();
+        test_workspace_and_channel_limits();
+    } catch (const std::exception& error) {
+        count_allocations.store(false, std::memory_order_release);
+        std::cerr << error.what() << '\n';
+        return 1;
+    }
+    std::cout << "Preset graph runtime tests passed\n";
+    return 0;
+}
