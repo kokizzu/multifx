@@ -10579,6 +10579,31 @@
           "local preset/library storage, sharing, and migrations",
           "optional VST3 hosting and TONE3000 library integration"
         ],
+        "reverb_modes": {
+          "type_order": ["Room", "Plate", "Large", "Spring"],
+          "common_controls": {
+            "time_seconds": [0.2, 10.0],
+            "predelay_ms": [0.0, 100.0],
+            "color_percent": [0.0, 100.0],
+            "mix_percent": [0.0, 100.0]
+          },
+          "defaults": {
+            "enabled": false,
+            "type": "Room",
+            "time_seconds": 1.5,
+            "predelay_ms": 12.0,
+            "color_percent": 40.0,
+            "mix_percent": 15.0
+          },
+          "algorithm_split": "Room, Plate, and Large share the Dattorro core; Spring uses a separate spring-tank processor.",
+          "large_mode": "Described as wider/deeper with a longer atmospheric tail. The shared core's Large setting changes decay scaling to 1.2x and also changes damping/cutoff and diffusion. Time is described as an approximate musical target, not measured RT60.",
+          "source_files": [
+            "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Effects/Reverb/ReverbParameters.h",
+            "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Effects/Reverb/ReverbControls.h",
+            "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Effects/Reverb/DattorroReverbCore.h",
+            "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Effects/Reverb/ReverbProcessor.cpp"
+          ]
+        },
         "licensing_and_content_boundary": "ToneGrid original application code is AGPL-3.0-only. Dependencies retain their own notices and licenses. NAM captures, IRs, lesson media, logos, thumbnails, profiles, and recordings have separate content/privacy scopes. This audit adopts behavior independently and does not copy source code or assets.",
         "sources": [
           "https://github.com/gbenselum/tonegrid-source/tree/d1c6c58d9d4c36f3e6686228d0570c43df66004e",
@@ -10616,6 +10641,11 @@
         "Review VST3 and TONE3000 separately for SDK/API terms, license, security, provenance, offline mode, and realtime budget; do not bundle content.",
         "Decide whether JAM and LEARN modules belong in TabletFX scope; only human listening and target-device checks should remain after in-scope automation is complete."
       ],
+      "reverb_mode_crosswalk": {
+        "multifx_hall": "Hall Reverb ID 29 is the nearest broad role for a large sustained space, but is a separate project-authored algorithm with different controls and no ToneGrid Dattorro, parameter, or sound-parity claim.",
+        "multifx_room": "Room Reverb ID 28 Small/Large selects different comb-delay geometry; its Large setting is not ToneGrid's Large Dattorro mode.",
+        "decision": "Existing Hall and Room rows cover the broad use cases. No duplicate processor or picker row is needed. This documentation-only mapping adds no DSP, state, latency, memory, CPU, or sample-format conversion; the float32 path and host-boundary conversions remain unchanged."
+      },
       "official_sources": [
         {
           "title": "ToneGrid pinned source snapshot",
@@ -10626,6 +10656,11 @@
           "title": "ToneGrid README and application workflows",
           "url": "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/README.md",
           "revision": "Pinned README from the audited source snapshot."
+        },
+        {
+          "title": "ToneGrid reverb parameters, Dattorro mode settings, and processor routing",
+          "url": "https://github.com/gbenselum/tonegrid-source/tree/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Effects/Reverb",
+          "revision": "Pinned ReverbParameters.h, ReverbControls.h, DattorroReverbCore.h, and ReverbProcessor.cpp; fetched from the exact source revision for this audit."
         },
         {
           "title": "ToneGrid device-rate processing and build configuration",
