@@ -1909,6 +1909,20 @@
         </label>
       </div>
       <div class="gain-controls">
+        <label class="mix-control" for="touch-wah-voicing">
+          <span>Touch-wah voicing</span>
+          <select id="touch-wah-voicing">
+            <option value="custom" selected>Custom</option>
+            <option value="classic-funk">Classic funk</option>
+            <option value="soft-soul">Soft soul</option>
+            <option value="fast-quack">Fast quack</option>
+            <option value="wide-sweep">Wide sweep</option>
+            <option value="dark-vowel">Dark vowel</option>
+            <option value="reverse-funk">Reverse funk</option>
+            <option value="single-coils">Single coils</option>
+            <option value="humbuckers">Humbuckers</option>
+          </select>
+        </label>
         <label class="mix-control" for="touch-wah-sensitivity">
           <span>Touch-wah sensitivity</span><output id="touch-wah-sensitivity-value" for="touch-wah-sensitivity">0.50</output>
           <input id="touch-wah-sensitivity" type="range" min="0" max="1" step="0.01" value="0.5">
@@ -1917,17 +1931,21 @@
           <span>Touch-wah sweep</span>
           <select id="touch-wah-direction"><option value="up" selected>Up with attack</option><option value="down">Down with attack</option></select>
         </label>
+        <label class="mix-control" for="touch-wah-filter-mode">
+          <span>Touch-wah filter mode</span>
+          <select id="touch-wah-filter-mode"><option value="0">Low-pass</option><option value="1" selected>Band-pass</option><option value="2">High-pass</option></select>
+        </label>
         <label class="mix-control" for="touch-wah-q">
           <span>Touch-wah resonance Q</span><output id="touch-wah-q-value" for="touch-wah-q">4</output>
           <input id="touch-wah-q" type="range" min="0.7" max="10" step="0.1" value="4">
         </label>
         <label class="mix-control" for="touch-wah-min-hz">
           <span>Touch-wah heel frequency</span><output id="touch-wah-min-value" for="touch-wah-min-hz">350 Hz</output>
-          <input id="touch-wah-min-hz" type="range" min="200" max="800" step="10" value="350">
+          <input id="touch-wah-min-hz" type="range" min="100" max="800" step="10" value="350">
         </label>
         <label class="mix-control" for="touch-wah-max-hz">
           <span>Touch-wah toe frequency</span><output id="touch-wah-max-value" for="touch-wah-max-hz">2200 Hz</output>
-          <input id="touch-wah-max-hz" type="range" min="1000" max="4000" step="25" value="2200">
+          <input id="touch-wah-max-hz" type="range" min="1000" max="4000" step="1" value="2200">
         </label>
         <label class="mix-control" for="touch-wah-level-db">
           <span>Touch-wah output level</span><output id="touch-wah-level-value" for="touch-wah-level-db">0 dB</output>
@@ -1935,7 +1953,7 @@
         </label>
         <label class="mix-control" for="touch-wah-attack-ms">
           <span>Touch-wah attack</span><output id="touch-wah-attack-value" for="touch-wah-attack-ms">5 ms</output>
-          <input id="touch-wah-attack-ms" type="range" min="0" max="200" step="1" value="5">
+          <input id="touch-wah-attack-ms" type="range" min="0" max="200" step="0.1" value="5">
         </label>
         <label class="mix-control" for="touch-wah-release-ms">
           <span>Touch-wah release</span><output id="touch-wah-release-value" for="touch-wah-release-ms">80 ms</output>

@@ -432,6 +432,115 @@ void test_effect_on_off_switches_keep_audio_continuous() {
             "effect on/off transitions leave the route healthy");
 }
 
+void test_wasapi_float32_route_switches_envelope_wah_voice_without_gap() {
+    PresetDocument document = boost_preset("preset.envelope-wah-host", 0.0F);
+    document.stages.clear();
+    Stage wah;
+    wah.id = "stage.wah";
+    wah.effect_id = "envelope-wah";
+    wah.effect_version = 1U;
+    wah.enabled = false;
+    wah.parameters = {
+        Parameter{"sensitivity", ParameterType::number, 0.5},
+        Parameter{"minimum_hz", ParameterType::number, 350.0},
+        Parameter{"maximum_hz", ParameterType::number, 2200.0},
+        Parameter{"resonance_q", ParameterType::number, 4.0},
+        Parameter{"level_db", ParameterType::number, 0.0},
+        Parameter{"attack_ms", ParameterType::number, 5.0},
+        Parameter{"release_ms", ParameterType::number, 80.0},
+        Parameter{"smoothing_ms", ParameterType::number, 5.0},
+        Parameter{"direction", ParameterType::choice, std::string("up")},
+        Parameter{"filter_mode", ParameterType::choice,
+                  std::string("bandpass")},
+        Parameter{"voicing", ParameterType::choice, std::string("custom")},
+    };
+    document.stages.push_back(std::move(wah));
+    Scene voice_scene;
+    voice_scene.id = "scene.wah-fast-quack";
+    voice_scene.name = "Fast Quack";
+    voice_scene.overrides.push_back(SceneOverride{
+        "stage.wah", true,
+        {Parameter{"voicing", ParameterType::choice,
+                   std::string("fast-quack")}}});
+    Scene bypass_scene;
+    bypass_scene.id = "scene.wah-bypass";
+    bypass_scene.name = "Wah Bypass";
+    bypass_scene.overrides.push_back(SceneOverride{
+        "stage.wah", false,
+        {Parameter{"voicing", ParameterType::choice,
+                   std::string("reverse-funk")}}});
+    document.scenes = {voice_scene, bypass_scene};
+
+    WasapiPresetGraphProcessor processor;
+    const WasapiRuntimeInfo runtime{48000U, 128U, 2U, 2U};
+    std::string error;
+    require(processor.configure_initial(document, {}, runtime, error),
+            "Windows Float32 adapter prepares a disabled custom Envelope Wah stage");
+    std::array<float, 256U> input{};
+    std::array<float, 256U> output{};
+    input.fill(0.1F);
+    require(processor.process(input.data(), 2U, output.data(), 2U, 128U) &&
+                output == input,
+            "bypassed Envelope Wah leaves the canonical Float32 input unchanged");
+
+    require(processor.request(document, "scene.wah-fast-quack",
+                              GraphTailPolicy::cut(), error),
+            "Fast Quack scene prepares away from the Windows callback");
+    const std::size_t allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    count_allocations.store(true, std::memory_order_release);
+    bool audible = true;
+    float minimum_magnitude = std::numeric_limits<float>::max();
+    float largest_step = 0.0F;
+    float previous_sample = output.back();
+    for (std::size_t block = 0U; block < 6U; ++block) {
+        audible = processor.process(
+            input.data(), 2U, output.data(), 2U, 128U) && audible;
+        for (const float sample : output) {
+            audible = audible && std::isfinite(sample) && std::abs(sample) > 0.005F;
+            minimum_magnitude = std::min(minimum_magnitude, std::abs(sample));
+            largest_step = std::max(largest_step,
+                                    std::abs(sample - previous_sample));
+            previous_sample = sample;
+        }
+    }
+    count_allocations.store(false, std::memory_order_release);
+    require(audible && largest_step < 0.25F,
+            "Windows preset voice fade keeps the Float32 output audible and continuous: min=" +
+                std::to_string(minimum_magnitude) + ", step=" +
+                std::to_string(largest_step));
+    require(allocation_count.load(std::memory_order_relaxed) == allocations_before,
+            "Windows Envelope Wah voice transition allocates nothing in callbacks");
+    require(processor.active_scene_id() == voice_scene.id &&
+                processor.reclaim_retired(),
+            "Windows adapter publishes and reclaims the selected wah scene off callback");
+
+    require(processor.request(document, "scene.wah-bypass",
+                              GraphTailPolicy::cut(), error),
+            "Wah bypass scene prepares an off transition without changing endpoint format");
+    count_allocations.store(true, std::memory_order_release);
+    audible = true;
+    minimum_magnitude = std::numeric_limits<float>::max();
+    for (std::size_t block = 0U; block < 6U; ++block) {
+        audible = processor.process(
+            input.data(), 2U, output.data(), 2U, 128U) && audible;
+        for (const float sample : output) {
+            audible = audible && std::isfinite(sample) && std::abs(sample) > 0.005F;
+            minimum_magnitude = std::min(minimum_magnitude, std::abs(sample));
+        }
+    }
+    count_allocations.store(false, std::memory_order_release);
+    require(audible && allocation_count.load(std::memory_order_relaxed) ==
+                           allocations_before,
+            "Windows bypass transition stays audible with no callback allocations: min=" +
+                std::to_string(minimum_magnitude) + ", allocations=" +
+                std::to_string(allocation_count.load(std::memory_order_relaxed) -
+                               allocations_before));
+    require(processor.active_scene_id() == bypass_scene.id &&
+                processor.reclaim_retired() && !processor.callback_failed(),
+            "Windows Float32 route stays healthy after wah bypass and graph reclamation");
+}
+
 void test_android_float_boundary_runs_gapless_preset_scene_graph() {
     WasapiPresetGraphProcessor graph;
     PresetDocument document = boost_preset("preset.android.scene", 0.0F);
@@ -635,6 +744,7 @@ int main() {
         test_gapless_scene_switch_has_no_callback_allocations();
         test_concurrent_callback_and_graph_reclamation();
         test_effect_on_off_switches_keep_audio_continuous();
+        test_wasapi_float32_route_switches_envelope_wah_voice_without_gap();
         test_android_float_boundary_runs_gapless_preset_scene_graph();
         test_oversized_callback_falls_back_to_audible_dry_audio();
         std::cout << "WASAPI preset graph processor tests passed\n";

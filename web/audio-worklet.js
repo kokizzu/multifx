@@ -781,7 +781,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         [1, 1000, 2, 0.707, 0, 0, 0, -100, 100, 0, 5, 0.5, 0.5, 0, 0, 0, 0, 0.5, 50, 4000, 0, 0, 1, 0, 120, 1, -36, 5, 80, 0, 0.25, 0, 0, 4, 50, 0, 1, 0, 0]);
       const wah = parameters.wah || [0.5, 350, 2200, 4, 0];
       module._tf_chain_set_wah(this.chain, ...wah);
-      const envelopeWah = parameters.envelopeWah || [0.5, 350, 2200, 4, 0, 5, 80, 5, 0];
+      const envelopeWah = parameters.envelopeWah || [0.5, 350, 2200, 4, 0, 5, 80, 5, 0, 1, 0];
       module._tf_chain_set_envelope_wah(this.chain, ...envelopeWah);
       module._tf_chain_set_clean_boost(this.chain, parameters.cleanBoostDb ?? 0);
       const overdrive = parameters.overdrive || [0.15, -3, 0.35];
@@ -2415,6 +2415,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       const delayKeys = ["time_ms", "feedback", "mix"];
       const gruntBoostKeys = ["gain_db"];
       const dattorroValues = stageParameters?.["dattorro-reverb"];
+      const envelopeWahParameters = stageParameters?.["envelope-wah"];
       const cleanBoostDb = hasObject(stageParameters?.["clean-boost"])
         ? stageParameters["clean-boost"].gain_db : Number.NaN;
       const delay = stageParameters?.delay;
@@ -2431,6 +2432,40 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         dattorroValues[2] >= 0 && dattorroValues[2] <= 100 &&
         dattorroValues[3] >= 0 && dattorroValues[3] <= 100 &&
         dattorroValues[4] >= 0 && dattorroValues[4] <= 100;
+      const envelopeWahKeys = [
+        "sensitivity", "minimum_hz", "maximum_hz", "resonance_q",
+        "level_db", "attack_ms", "release_ms", "smoothing_ms",
+        "direction", "filter_mode", "voicing",
+      ];
+      const envelopeWahValues = hasObject(envelopeWahParameters)
+        ? [
+          envelopeWahParameters.sensitivity,
+          envelopeWahParameters.minimum_hz,
+          envelopeWahParameters.maximum_hz,
+          envelopeWahParameters.resonance_q,
+          envelopeWahParameters.level_db,
+          envelopeWahParameters.attack_ms,
+          envelopeWahParameters.release_ms,
+          envelopeWahParameters.smoothing_ms,
+          ["up", "down"].indexOf(envelopeWahParameters.direction),
+          ["lowpass", "bandpass", "highpass"].indexOf(envelopeWahParameters.filter_mode),
+          ["custom", "classic-funk", "soft-soul", "fast-quack", "wide-sweep",
+            "dark-vowel", "reverse-funk", "single-coils", "humbuckers"]
+            .indexOf(envelopeWahParameters.voicing),
+        ] : null;
+      const envelopeWahBounds = [
+        [0, 1], [20, 5000], [20, 30000], [0.7, 10], [-24, 12],
+        [0, 2000], [0, 5000], [0, 1000], [0, 1], [0, 2], [0, 8],
+      ];
+      const envelopeWahValid = hasExactKeys(
+        envelopeWahParameters, envelopeWahKeys,
+      ) && envelopeWahValues.every((value, index) => {
+        const [minimum, maximum] = envelopeWahBounds[index];
+        const validType = index >= 8
+          ? Number.isInteger(value)
+          : typeof value === "number" && Number.isFinite(value);
+        return validType && value >= minimum && value <= maximum;
+      });
       let accepted = Array.isArray(requested) &&
         requested.length === EFFECTS.length &&
         this.enabled.length === EFFECTS.length;
@@ -2440,7 +2475,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       let rollbackSucceeded = true;
       if (accepted && (!hasExactKeys(stageParameters,
           ["clean-boost", "delay", "grunt-boost-project-authored",
-            "dattorro-reverb"]) ||
+            "dattorro-reverb", "envelope-wah"]) ||
           !hasExactKeys(stageParameters["clean-boost"], cleanBoostKeys) ||
           !hasExactKeys(delay, delayKeys) ||
           !hasExactKeys(gruntBoost, gruntBoostKeys) ||
@@ -2453,7 +2488,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
           typeof delay.mix !== "number" || !Number.isFinite(delay.mix) ||
           delay.mix < 0 || delay.mix > 1 ||
           typeof gruntBoostDb !== "number" || !Number.isFinite(gruntBoostDb) ||
-          gruntBoostDb < 0 || gruntBoostDb > 20 || !dattorroValid)) {
+          gruntBoostDb < 0 || gruntBoostDb > 20 || !dattorroValid ||
+          !envelopeWahValid)) {
         accepted = false;
         failedField = "stageParameters";
       }
@@ -2505,6 +2541,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         this.module._tf_chain_set_dattorro_reverb(
           this.chain, ...dattorroValues,
         );
+        this.module._tf_chain_set_envelope_wah(
+          this.chain, ...envelopeWahValues,
+        );
       }
       this.port.postMessage({
         type: "versioned-preset-applied",
@@ -2538,15 +2577,17 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       let gruntBoostGainDb = 0;
       let hasDattorroParameters = false;
       let dattorroParameters = null;
+      let hasEnvelopeWahParameters = false;
+      let envelopeWahParameters = null;
       let parametersValid = !hasParameters;
       if (hasParameters && message.type === "apply-effect-scene" &&
           requestedParameters !== null &&
           typeof requestedParameters === "object" &&
           !Array.isArray(requestedParameters)) {
         const effectIds = Object.keys(requestedParameters);
-        parametersValid = effectIds.length <= 2 && effectIds.every(
+        parametersValid = effectIds.length <= 3 && effectIds.every(
           (effectId) => effectId === "grunt-boost-project-authored" ||
-            effectId === "dattorro-reverb",
+            effectId === "dattorro-reverb" || effectId === "envelope-wah",
         );
         if (parametersValid && effectIds.includes("grunt-boost-project-authored")) {
           const gruntBoostParameters = requestedParameters[
@@ -2601,6 +2642,41 @@ class TabletFxProcessor extends AudioWorkletProcessor {
             dattorroParameters.mix_percent >= 0 &&
             dattorroParameters.mix_percent <= 100;
           parametersValid = hasDattorroParameters;
+        }
+        if (parametersValid && effectIds.includes("envelope-wah")) {
+          envelopeWahParameters = requestedParameters["envelope-wah"];
+          const expectedKeys = [
+            "sensitivity", "minimum_hz", "maximum_hz", "resonance_q",
+            "level_db", "attack_ms", "release_ms", "smoothing_ms",
+            "direction", "filter_mode", "voicing",
+          ];
+          const hasExactEnvelopeWahKeys = envelopeWahParameters !== null &&
+            typeof envelopeWahParameters === "object" &&
+            !Array.isArray(envelopeWahParameters) &&
+            Object.keys(envelopeWahParameters).length === expectedKeys.length &&
+            expectedKeys.every((key) => Object.prototype.hasOwnProperty.call(
+              envelopeWahParameters, key,
+            ));
+          const wahNumbers = [
+            ["sensitivity", 0, 1], ["minimum_hz", 20, 5000],
+            ["maximum_hz", 20, 30000], ["resonance_q", 0.7, 10],
+            ["level_db", -24, 12], ["attack_ms", 0, 2000],
+            ["release_ms", 0, 5000], ["smoothing_ms", 0, 1000],
+          ];
+          hasEnvelopeWahParameters = hasExactEnvelopeWahKeys &&
+            wahNumbers.every(([key, minimum, maximum]) =>
+              typeof envelopeWahParameters[key] === "number" &&
+              Number.isFinite(envelopeWahParameters[key]) &&
+              envelopeWahParameters[key] >= minimum &&
+              envelopeWahParameters[key] <= maximum) &&
+            ["up", "down"].includes(envelopeWahParameters.direction) &&
+            ["lowpass", "bandpass", "highpass"].includes(
+              envelopeWahParameters.filter_mode,
+            ) &&
+            ["custom", "classic-funk", "soft-soul", "fast-quack",
+              "wide-sweep", "dark-vowel", "reverse-funk", "single-coils",
+              "humbuckers"].includes(envelopeWahParameters.voicing);
+          parametersValid = hasEnvelopeWahParameters;
         }
       }
       let accepted = Array.isArray(requested) &&
@@ -2673,6 +2749,26 @@ class TabletFxProcessor extends AudioWorkletProcessor {
           dattorroParameters.mix_percent,
         );
       }
+      if (accepted && hasEnvelopeWahParameters) {
+        this.module._tf_chain_set_envelope_wah(
+          this.chain,
+          envelopeWahParameters.sensitivity,
+          envelopeWahParameters.minimum_hz,
+          envelopeWahParameters.maximum_hz,
+          envelopeWahParameters.resonance_q,
+          envelopeWahParameters.level_db,
+          envelopeWahParameters.attack_ms,
+          envelopeWahParameters.release_ms,
+          envelopeWahParameters.smoothing_ms,
+          envelopeWahParameters.direction === "down" ? 1 : 0,
+          ["lowpass", "bandpass", "highpass"].indexOf(
+            envelopeWahParameters.filter_mode,
+          ),
+          ["custom", "classic-funk", "soft-soul", "fast-quack",
+            "wide-sweep", "dark-vowel", "reverse-funk", "single-coils",
+            "humbuckers"].indexOf(envelopeWahParameters.voicing),
+        );
+      }
       const response = {
         type: "effect-scene-applied",
         requestId: Number.isSafeInteger(message.requestId) ? message.requestId : -1,
@@ -2694,6 +2790,12 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         response.parameters = {
           ...response.parameters,
           "dattorro-reverb": { ...dattorroParameters },
+        };
+      }
+      if (accepted && hasEnvelopeWahParameters) {
+        response.parameters = {
+          ...response.parameters,
+          "envelope-wah": { ...envelopeWahParameters },
         };
       }
       this.port.postMessage(response);

@@ -2,6 +2,7 @@
 
 #include "tabletfx/effects.hpp"
 #include "tabletfx/effects/clean_boost.hpp"
+#include "tabletfx/effects/envelope_wah.hpp"
 #include "tabletfx/effects/grunt_boost.hpp"
 #include "tabletfx/nam/model_runtime.hpp"
 
@@ -27,6 +28,13 @@ constexpr double kMaximumDattorroTimeSeconds = 10.0;
 constexpr double kMaximumDattorroPredelayMs = 100.0;
 constexpr std::array<std::string_view, 3U> kDattorroModes{
     "room", "plate", "large"};
+constexpr std::array<std::string_view, 9U> kEnvelopeWahVoicings{
+    "custom", "classic-funk", "soft-soul", "fast-quack", "wide-sweep",
+    "dark-vowel", "reverse-funk", "single-coils", "humbuckers"};
+constexpr std::array<std::string_view, 2U> kEnvelopeWahDirections{
+    "up", "down"};
+constexpr std::array<std::string_view, 3U> kEnvelopeWahFilterModes{
+    "lowpass", "bandpass", "highpass"};
 constexpr std::size_t kMaximumBlockFrames = 8192U;
 
 class DisabledNamStage final : public Effect {
@@ -388,6 +396,10 @@ struct PresetGraphRuntime::Impl final {
         constexpr std::array<std::string_view, 5> dattorro_parameters{
             "mode", "time_seconds", "predelay_ms", "color_percent",
             "mix_percent"};
+        constexpr std::array<std::string_view, 11> envelope_wah_parameters{
+            "sensitivity", "minimum_hz", "maximum_hz", "resonance_q",
+            "level_db", "attack_ms", "release_ms", "smoothing_ms",
+            "direction", "filter_mode", "voicing"};
         for (std::size_t index = 0U; index < stages.size(); ++index) {
             const auto& stage = stages[index];
             if (stage.effect_version != 1U) {
@@ -493,6 +505,53 @@ struct PresetGraphRuntime::Impl final {
                         static_cast<std::size_t>(tail_frames);
                 }
                 effect = std::make_unique<DattorroReverb>(
+                    sample_rate_hz, channels, parameters);
+            } else if (stage.effect_id == "envelope-wah") {
+                if (!only_parameters(stage, envelope_wah_parameters, error)) {
+                    return nullptr;
+                }
+                EnvelopeWahParameters parameters;
+                std::string direction;
+                std::string filter_mode;
+                std::string voicing;
+                if (!parameter_value(stage, "sensitivity", 0.5, 0.0, 1.0,
+                                     parameters.sensitivity, error) ||
+                    !parameter_value(stage, "minimum_hz", 350.0, 20.0, 5000.0,
+                                     parameters.minimum_hz, error) ||
+                    !parameter_value(stage, "maximum_hz", 2200.0, 20.0,
+                                     30000.0, parameters.maximum_hz, error) ||
+                    !parameter_value(stage, "resonance_q", 4.0, 0.7, 10.0,
+                                     parameters.resonance_q, error) ||
+                    !parameter_value(stage, "level_db", 0.0, -24.0, 12.0,
+                                     parameters.level_db, error) ||
+                    !parameter_value(stage, "attack_ms", 5.0, 0.0, 2000.0,
+                                     parameters.attack_ms, error) ||
+                    !parameter_value(stage, "release_ms", 80.0, 0.0, 5000.0,
+                                     parameters.release_ms, error) ||
+                    !parameter_value(stage, "smoothing_ms", 5.0, 0.0, 1000.0,
+                                     parameters.smoothing_ms, error) ||
+                    !choice_value(stage, "direction", "up",
+                                  kEnvelopeWahDirections, direction, error) ||
+                    !choice_value(stage, "filter_mode", "bandpass",
+                                  kEnvelopeWahFilterModes, filter_mode, error) ||
+                    !choice_value(stage, "voicing", "custom",
+                                  kEnvelopeWahVoicings, voicing, error)) {
+                    return nullptr;
+                }
+                parameters.direction = direction == "down"
+                    ? EnvelopeWahDirection::Down : EnvelopeWahDirection::Up;
+                parameters.filter_mode = filter_mode == "lowpass"
+                    ? EnvelopeWahFilterMode::Lowpass
+                    : filter_mode == "highpass"
+                        ? EnvelopeWahFilterMode::Highpass
+                        : EnvelopeWahFilterMode::Bandpass;
+                const auto voicing_position = std::find(
+                    kEnvelopeWahVoicings.begin(), kEnvelopeWahVoicings.end(),
+                    voicing);
+                parameters.voicing = static_cast<EnvelopeWahVoicing>(
+                    std::distance(kEnvelopeWahVoicings.begin(),
+                                  voicing_position));
+                effect = std::make_unique<EnvelopeWah>(
                     sample_rate_hz, channels, parameters);
             } else if (stage.effect_id == "nam-amp") {
                 tabletfx::nam::ModelRuntimeOptions options;

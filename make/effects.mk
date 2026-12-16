@@ -363,6 +363,14 @@ web-test-fractal-ladder-filter: test-fractal-ladder-filter web-build
 bench-fractal-ladder-filter:
 	$(PYTHON) scripts/run_cmake.py bench-fractal-ladder-filter
 
+.PHONY: test-envelope-wah
+test-envelope-wah:
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_envelope_wah_tests --test-filter '^tabletfx_envelope_wah_tests$$' --verbose
+
+.PHONY: bench-envelope-wah
+bench-envelope-wah:
+	$(PYTHON) scripts/run_cmake.py bench-envelope-wah
+
 .PHONY: bench-fractal-feedforward-comb
 bench-fractal-feedforward-comb:
 	$(PYTHON) scripts/run_cmake.py bench-fractal-feedforward-comb

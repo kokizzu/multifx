@@ -771,6 +771,112 @@ void test_dattorro_gapless_tail_aware_graph_switch() {
             "Dattorro outgoing graph is reclaimed after the crossfade and drain");
 }
 
+void test_envelope_wah_named_voice_scene_switch_on_prerecorded_guitar() {
+    const std::filesystem::path root(TABLETFX_SOURCE_DIR);
+    const auto guitar_path = root /
+        "testdata/reference_audio/guitar-techs-p3-music/P3_music/audio/"
+        "directinput/directinput_01.wav";
+    const auto guitar = tabletfx::read_wav(guitar_path);
+    require(guitar.sample_rate == 48000U && guitar.channels == 2U &&
+                guitar.frames() >= 4096U,
+            "Envelope Wah graph integration requires the local stereo guitar DI");
+
+    const auto make_voice_stage = [](std::string voicing) {
+        return stage("stage.wah", "envelope-wah", true, {
+            number("sensitivity", 0.5), number("minimum_hz", 350.0),
+            number("maximum_hz", 2200.0), number("resonance_q", 4.0),
+            number("level_db", 0.0), number("attack_ms", 5.0),
+            number("release_ms", 80.0), number("smoothing_ms", 5.0),
+            choice("direction", "up"), choice("filter_mode", "bandpass"),
+            choice("voicing", std::move(voicing))});
+    };
+    auto preset = document("preset.envelope-wah", {
+        make_voice_stage("custom")});
+    Scene scene;
+    scene.id = "scene.reverse-funk";
+    scene.name = "Reverse Funk";
+    scene.overrides.push_back(SceneOverride{
+        "stage.wah", true,
+        {choice("voicing", "reverse-funk")}});
+    preset.scenes.push_back(scene);
+
+    PresetGraphRuntime runtime;
+    std::string error;
+    require(runtime.configure(48000.0F, 2U, 128U, error) &&
+                runtime.load_initial(preset, {}, error),
+            "Custom Envelope Wah v1 stage loads in the native preset graph");
+    const auto invalid_voice = [&]() {
+        auto invalid = preset;
+        invalid.id = "preset.envelope-wah-invalid";
+        invalid.stages.front().parameters.back().value = std::string("unsupported");
+        require(!runtime.request(invalid, {}, GraphTailPolicy::cut(), error),
+                "unsupported Envelope Wah voices are rejected before graph handoff");
+        require(runtime.active_preset_id() == "preset.envelope-wah" &&
+                    runtime.state() == RealtimeEffectGraphSwitcher::State::Idle,
+                "invalid Envelope Wah voice leaves the active graph unchanged");
+    };
+    invalid_voice();
+
+    require(runtime.request(preset, "scene.reverse-funk",
+                            GraphTailPolicy::cut(), error),
+            "Reverse Funk scene prepares an Envelope Wah graph off callback");
+    const std::size_t memory_during_handoff = runtime.memory_bytes();
+    require(memory_during_handoff >= runtime.active_graph_memory_bytes() +
+                                      runtime.pending_graph_memory_bytes() &&
+                runtime.pending_graph_memory_bytes() > 0U,
+            "Envelope Wah overlap reports both graphs and prepared workspaces");
+
+    constexpr std::size_t block_frames = 128U;
+    constexpr std::size_t block_samples = block_frames * 2U;
+    std::array<float, block_samples> input{};
+    std::array<float, block_samples> output{};
+    const std::size_t source_start = 48000U * 4U * 2U;
+    std::size_t source_cursor = source_start;
+    const auto fill_input = [&]() {
+        if (source_cursor + block_samples > guitar.interleaved.size()) {
+            source_cursor = source_start;
+        }
+        std::copy_n(guitar.interleaved.data() + source_cursor,
+                    block_samples, input.data());
+        source_cursor += block_samples;
+    };
+    const std::size_t allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    count_allocations.store(true, std::memory_order_release);
+    bool callback_ok = true;
+    bool finite = true;
+    double output_energy = 0.0;
+    float previous_sample = 0.0F;
+    bool has_previous = false;
+    float largest_step = 0.0F;
+    for (std::size_t block = 0U; block < 16U; ++block) {
+        fill_input();
+        callback_ok = runtime.process(input, output) && callback_ok;
+        for (const float sample : output) {
+            finite = finite && std::isfinite(sample);
+            output_energy += static_cast<double>(sample) * sample;
+            if (has_previous) {
+                largest_step = std::max(largest_step,
+                                        std::abs(sample - previous_sample));
+            }
+            previous_sample = sample;
+            has_previous = true;
+        }
+    }
+    count_allocations.store(false, std::memory_order_release);
+    require(callback_ok && finite && output_energy > 1.0e-7,
+            "prerecorded guitar remains audible and finite through the voice scene fade");
+    require(largest_step < 0.5F,
+            "256-frame Envelope Wah voice scene switch has no large sample discontinuity");
+    require(allocation_count.load(std::memory_order_relaxed) == allocations_before,
+            "Envelope Wah graph processing and scene fade allocate nothing on callback");
+    require(runtime.active_scene_id() == "scene.reverse-funk" &&
+                runtime.state() == RealtimeEffectGraphSwitcher::State::Retired,
+            "Reverse Funk becomes active after the 256-frame graph transition");
+    require(runtime.reclaim_retired(),
+            "prior Envelope Wah graph is reclaimed off callback");
+}
+
 void test_unsupported_graph_leaves_active_graph_unchanged() {
     auto valid = document("preset.valid", {
         stage("stage.boost", "clean-boost", true,
@@ -1062,6 +1168,7 @@ int main() {
         test_dattorro_scene_choice_memory_and_validation();
         test_host_tail_budget_matches_runtime_float_values();
         test_dattorro_gapless_tail_aware_graph_switch();
+        test_envelope_wah_named_voice_scene_switch_on_prerecorded_guitar();
         test_unsupported_graph_leaves_active_graph_unchanged();
         test_workspace_and_channel_limits();
         test_user_supplied_nam_stage_in_versioned_graph();

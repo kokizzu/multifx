@@ -1,5 +1,50 @@
 # Latency, quality, and DSP-load protocol
 
+## ToneGrid-inspired Envelope Wah voice bank (2026-12-17)
+
+The existing Envelope Wah ID 8 now exposes eight named, project-authored
+voicings plus the unchanged Custom default. The pinned ToneGrid comparison bank
+provides the sensitivity/range/decay values shown below. Q, bandpass blend,
+bottom frequency, attack, filter coefficients, and the range-to-frequency
+mapping are project choices; Reverse funk is the one descending sweep. The
+implementation smooths changes in frequency, coefficients, output level,
+filter blend, and output mode without resetting the detector or filter history.
+This is not ToneGrid DSP or sound parity.
+
+| Voice | Source sensitivity / range / decay | Project Q / blend / bottom Hz / attack ms / direction |
+| --- | ---: | ---: |
+| Classic funk | 55 / 75 / 160 | 3.8 / 1.25 / 260 / 1.5 / up |
+| Soft soul | 48 / 55 / 300 | 2.2 / 0.65 / 320 / 4 / up |
+| Fast quack | 65 / 65 / 70 | 4.8 / 1.5 / 350 / 0.8 / up |
+| Wide sweep | 65 / 100 / 220 | 3.6 / 1.15 / 180 / 2 / up |
+| Dark vowel | 60 / 30 / 280 | 4.2 / 1.3 / 180 / 3 / up |
+| Reverse funk | 55 / 80 / 240 | 3.8 / 1.25 / 260 / 1.5 / down |
+| Single coils | 75 / 70 / 180 | 3.4 / 1.1 / 280 / 1.5 / up |
+| Humbuckers | 35 / 65 / 180 | 3.2 / 1.0 / 240 / 2 / up |
+
+On an AMD Ryzen 9 5950X, GCC 13.3.0 Release, 48 kHz stereo/128-frame
+(2.667 ms) callbacks, 2,000 warm-up and 20,000 measured processor calls per
+profile, the 640 B effect state has zero process allocations and zero callback
+budget misses for Custom and all eight voices. Custom p50/p95/p99/p99.9/max is
+0.12713/0.15675/0.16387/0.52050/3.28286% of one callback budget. Across named
+voices, p95 ranges from 0.12716% (Humbuckers) to 0.15338% (Classic funk); these
+are isolated processor-call costs, not whole-chain, browser, Windows-device, or
+target-device CPU guarantees. No fixed algorithmic latency is added.
+
+Native preset-graph tests use the local Guitar-TECHS stereo DI and verify a
+256-frame Custom-to-Reverse-Funk scene replacement, finite audible output,
+zero callback allocations, and deferred graph reclamation. The portable WASAPI
+Float32 adapter test covers a Fast Quack scene enable and a Reverse Funk bypass
+scene; MinGW cross-compiles the Windows paths, but physical Windows playback
+remains untested. HeadlessChrome Play/capture with the same local DI verifies
+schema-v5 save/export/import, schema-v4 migration without fabricated Wah state,
+strict rejection of invalid values before mutation, native-v2 preset loading,
+and scene/preset switching without restarting the AudioWorklet or growing the
+preallocated effect, chain, or WASM memory. Audio remains one endpoint decode,
+one shared Float32 chain, and one final endpoint encode; no per-effect ADC/DAC,
+PCM conversion, or extra Wah buffer is added. Human listening and physical
+device timing remain manual.
+
 ## ToneGrid-inspired pre-pedal PitchEngine (2026-12-16)
 
 The independently authored Off/Transpose/Octaver stage sits after input gating

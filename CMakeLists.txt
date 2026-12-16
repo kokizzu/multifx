@@ -660,6 +660,9 @@ add_executable(tabletfx_dattorro_reverb_bench
 target_include_directories(tabletfx_dattorro_reverb_bench
     PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/include")
 
+add_executable(tabletfx_envelope_wah_bench apps/envelope_wah_bench.cpp)
+target_link_libraries(tabletfx_envelope_wah_bench PRIVATE tabletfx_core)
+
 add_executable(tabletfx_spring_reverb_wet_tone_bench
     apps/spring_reverb_wet_tone_bench.cpp)
 target_link_libraries(tabletfx_spring_reverb_wet_tone_bench PRIVATE tabletfx_core)

@@ -15,6 +15,31 @@ constexpr float kMaximumQ = 10.0F;
 constexpr double kPi = 3.141592653589793238462643383279502884;
 constexpr float kDenormalThreshold = 1.0e-20F;
 
+constexpr std::array<EnvelopeWahVoicingPreset, 8> kVoicingPresets{{
+    {EnvelopeWahVoicing::ClassicFunk, "Classic funk", 55.0F, 75.0F, 160.0F,
+     3.8F, 1.25F, 260.0F, 1.5F, false},
+    {EnvelopeWahVoicing::SoftSoul, "Soft soul", 48.0F, 55.0F, 300.0F,
+     2.2F, 0.65F, 320.0F, 4.0F, false},
+    {EnvelopeWahVoicing::FastQuack, "Fast quack", 65.0F, 65.0F, 70.0F,
+     4.8F, 1.5F, 350.0F, 0.8F, false},
+    {EnvelopeWahVoicing::WideSweep, "Wide sweep", 65.0F, 100.0F, 220.0F,
+     3.6F, 1.15F, 180.0F, 2.0F, false},
+    {EnvelopeWahVoicing::DarkVowel, "Dark vowel", 60.0F, 30.0F, 280.0F,
+     4.2F, 1.3F, 180.0F, 3.0F, false},
+    {EnvelopeWahVoicing::ReverseFunk, "Reverse funk", 55.0F, 80.0F, 240.0F,
+     3.8F, 1.25F, 260.0F, 1.5F, true},
+    {EnvelopeWahVoicing::SingleCoils, "Single coils", 75.0F, 70.0F, 180.0F,
+     3.4F, 1.1F, 280.0F, 1.5F, false},
+    {EnvelopeWahVoicing::Humbuckers, "Humbuckers", 35.0F, 65.0F, 180.0F,
+     3.2F, 1.0F, 240.0F, 2.0F, false},
+}};
+
+const EnvelopeWahVoicingPreset* preset_for(EnvelopeWahVoicing voicing) noexcept {
+    const auto value = static_cast<std::size_t>(voicing);
+    if (value == 0 || value > kVoicingPresets.size()) return nullptr;
+    return &kVoicingPresets[value - 1];
+}
+
 float bounded(float value, float fallback, float low, float high) noexcept {
     return std::isfinite(value) ? std::clamp(value, low, high) : fallback;
 }
@@ -31,6 +56,10 @@ float decibels_to_linear(float db) noexcept {
 }
 
 } // namespace
+
+std::span<const EnvelopeWahVoicingPreset> envelope_wah_voicing_presets() noexcept {
+    return kVoicingPresets;
+}
 
 EnvelopeWah::EnvelopeWah(float sample_rate, std::uint16_t channels,
                          EnvelopeWahParameters parameters)
@@ -52,6 +81,36 @@ void EnvelopeWah::configure(float sample_rate, std::uint16_t channels,
                        ? sample_rate
                        : 48000.0F;
     channels_ = channels >= 1 && channels <= 2 ? channels : std::uint16_t{2};
+
+    apply_parameters(parameters, true);
+}
+
+void EnvelopeWah::set_parameters(EnvelopeWahParameters parameters) noexcept {
+    apply_parameters(parameters, false);
+}
+
+void EnvelopeWah::apply_parameters(EnvelopeWahParameters parameters,
+                                   bool reset_state) noexcept {
+    const EnvelopeWahVoicingPreset* preset = preset_for(parameters.voicing);
+    if (parameters.voicing != EnvelopeWahVoicing::Custom && preset == nullptr) {
+        parameters.voicing = EnvelopeWahVoicing::Custom;
+    }
+    if (preset != nullptr) {
+        parameters.sensitivity = preset->sensitivity_percent / 100.0F;
+        parameters.minimum_hz = preset->bottom_frequency_hz;
+        // Map the preset's range percentage onto this project's log sweep.
+        parameters.maximum_hz = std::min(
+            sample_rate_ * 0.35F, 700.0F + preset->range_percent * 33.0F);
+        parameters.resonance_q = preset->resonance_q;
+        parameters.level_db = 0.0F;
+        parameters.attack_ms = preset->attack_ms;
+        parameters.release_ms = preset->decay_ms;
+        parameters.smoothing_ms = 2.0F;
+        parameters.direction = preset->reverse_sweep
+                                   ? EnvelopeWahDirection::Down
+                                   : EnvelopeWahDirection::Up;
+        parameters.filter_mode = EnvelopeWahFilterMode::Bandpass;
+    }
     parameters_.sensitivity = bounded(parameters.sensitivity, 0.5F, 0.0F, 1.0F);
     parameters_.minimum_hz = bounded(parameters.minimum_hz, 350.0F,
                                      kMinimumFrequencyHz, sample_rate_ * 0.45F);
@@ -68,6 +127,8 @@ void EnvelopeWah::configure(float sample_rate, std::uint16_t channels,
     parameters_.direction = parameters.direction == EnvelopeWahDirection::Down
                                 ? EnvelopeWahDirection::Down
                                 : EnvelopeWahDirection::Up;
+    parameters_.voicing = preset != nullptr ? preset->voicing
+                                             : EnvelopeWahVoicing::Custom;
     switch (parameters.filter_mode) {
     case EnvelopeWahFilterMode::Lowpass:
     case EnvelopeWahFilterMode::Bandpass:
@@ -86,8 +147,21 @@ void EnvelopeWah::configure(float sample_rate, std::uint16_t channels,
     attack_coefficient_ = coefficient(parameters_.attack_ms, sample_rate_);
     release_coefficient_ = coefficient(parameters_.release_ms, sample_rate_);
     smoothing_coefficient_ = coefficient(parameters_.smoothing_ms, sample_rate_);
-    k_ = 1.0F / parameters_.resonance_q;
-    level_ = decibels_to_linear(parameters_.level_db);
+    target_k_ = 1.0F / parameters_.resonance_q;
+    target_level_ = decibels_to_linear(parameters_.level_db);
+    // The preset blend amount is a project-authored LP/BP interpolation. It
+    // consumes the source's blend values without importing its processor law.
+    target_bandpass_blend_ = preset != nullptr
+                                 ? std::clamp(preset->bandpass_blend * 0.5F,
+                                              0.0F, 1.0F)
+                                 : 0.0F;
+    target_named_voicing_mix_ = preset != nullptr ? 1.0F : 0.0F;
+    if (reset_state) {
+        k_ = target_k_;
+        level_ = target_level_;
+        bandpass_blend_ = target_bandpass_blend_;
+        named_voicing_mix_ = target_named_voicing_mix_;
+    }
 
     const float ratio = parameters_.maximum_hz / parameters_.minimum_hz;
     for (std::size_t i = 0; i < g_table_.size(); ++i) {
@@ -99,7 +173,7 @@ void EnvelopeWah::configure(float sample_rate, std::uint16_t channels,
                              static_cast<double>(sample_rate_);
         g_table_[i] = static_cast<float>(std::tan(omega));
     }
-    reset();
+    if (reset_state) reset();
 }
 
 void EnvelopeWah::process(std::span<float> interleaved,
@@ -118,7 +192,8 @@ void EnvelopeWah::process(std::span<float> interleaved,
                                                        : release_coefficient_;
         envelope_ = env_coefficient * envelope_ + (1.0F - env_coefficient) * peak;
 
-        float position = std::clamp((envelope_ - threshold_) / envelope_span, 0.0F, 1.0F);
+        float position = std::clamp((envelope_ - threshold_) / envelope_span,
+                                    0.0F, 1.0F);
         if (parameters_.direction == EnvelopeWahDirection::Down) position = 1.0F - position;
         const float table_position = position * static_cast<float>(g_table_.size() - 1);
         const auto lower = static_cast<std::size_t>(table_position);
@@ -128,6 +203,16 @@ void EnvelopeWah::process(std::span<float> interleaved,
                                fraction * (g_table_[index + 1] - g_table_[index]);
         current_g_ = smoothing_coefficient_ * current_g_ +
                      (1.0F - smoothing_coefficient_) * target_g;
+        k_ = smoothing_coefficient_ * k_ +
+             (1.0F - smoothing_coefficient_) * target_k_;
+        level_ = smoothing_coefficient_ * level_ +
+                 (1.0F - smoothing_coefficient_) * target_level_;
+        bandpass_blend_ = smoothing_coefficient_ * bandpass_blend_ +
+                          (1.0F - smoothing_coefficient_) *
+                              target_bandpass_blend_;
+        named_voicing_mix_ = smoothing_coefficient_ * named_voicing_mix_ +
+                             (1.0F - smoothing_coefficient_) *
+                                 target_named_voicing_mix_;
         const float denominator = 1.0F + current_g_ * (current_g_ + k_);
         const float inverse_denominator = 1.0F / denominator;
 
@@ -145,12 +230,16 @@ void EnvelopeWah::process(std::span<float> interleaved,
             const float v2 = state.integrator2 + current_g_ * v1;
             const float next1 = 2.0F * v1 - state.integrator1;
             const float next2 = 2.0F * v2 - state.integrator2;
-            float filtered = v1;
+            float custom_filtered = v1;
             if (parameters_.filter_mode == EnvelopeWahFilterMode::Lowpass) {
-                filtered = v2;
+                custom_filtered = v2;
             } else if (parameters_.filter_mode == EnvelopeWahFilterMode::Highpass) {
-                filtered = input - k_ * v1 - v2;
+                custom_filtered = input - k_ * v1 - v2;
             }
+            const float named_filtered = (1.0F - bandpass_blend_) * v2 +
+                                         bandpass_blend_ * v1;
+            const float filtered = (1.0F - named_voicing_mix_) * custom_filtered +
+                                   named_voicing_mix_ * named_filtered;
             const float output = filtered * level_;
             if (!std::isfinite(v1) || !std::isfinite(v2) ||
                 !std::isfinite(next1) || !std::isfinite(next2) ||

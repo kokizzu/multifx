@@ -675,7 +675,7 @@ const DEFAULT_PARAMETERS = {
   ladderFilter: [0, 1, 0, 0, 1000, 220, 2400, 0.2, 0, 0, 1, 0.5, 0, 50, 0.5, 5, 80, 0.2, 5, 10],
   limiter: [-1, 80],
   wah: [0.5, 350, 2200, 4, 0],
-  envelopeWah: [0.5, 350, 2200, 4, 0, 5, 80, 5, 0],
+  envelopeWah: [0.5, 350, 2200, 4, 0, 5, 80, 5, 0, 1, 0],
   tremolo: [5, 0.5, 0, 0, 120, 1, 0, 50, 0, 0, 0],
   harmonicTremolo: [3, 0.65, 700, 0, 0, 120, 1, 1, 10, 0],
   stereoHarmonicTremolo: [3, 0.55, 800, 0.7, 0.65, 10],
@@ -2376,7 +2376,9 @@ const wahLevel = document.querySelector("#wah-level-db");
 const wahLevelValue = document.querySelector("#wah-level-value");
 const touchWahSensitivity = document.querySelector("#touch-wah-sensitivity");
 const touchWahSensitivityValue = document.querySelector("#touch-wah-sensitivity-value");
+const touchWahVoicing = document.querySelector("#touch-wah-voicing");
 const touchWahDirection = document.querySelector("#touch-wah-direction");
+const touchWahFilterMode = document.querySelector("#touch-wah-filter-mode");
 const touchWahMinimum = document.querySelector("#touch-wah-min-hz");
 const touchWahMinimumValue = document.querySelector("#touch-wah-min-value");
 const touchWahMaximum = document.querySelector("#touch-wah-max-hz");
@@ -2391,6 +2393,25 @@ const touchWahRelease = document.querySelector("#touch-wah-release-ms");
 const touchWahReleaseValue = document.querySelector("#touch-wah-release-value");
 const touchWahSmoothing = document.querySelector("#touch-wah-smoothing-ms");
 const touchWahSmoothingValue = document.querySelector("#touch-wah-smoothing-value");
+const ENVELOPE_WAH_VOICINGS = Object.freeze([
+  { id: "custom", index: 0 },
+  { id: "classic-funk", index: 1, sensitivity: 55, range: 75, decay: 160,
+    q: 3.8, blend: 1.25, bottom: 260, attack: 1.5, reverse: false },
+  { id: "soft-soul", index: 2, sensitivity: 48, range: 55, decay: 300,
+    q: 2.2, blend: 0.65, bottom: 320, attack: 4, reverse: false },
+  { id: "fast-quack", index: 3, sensitivity: 65, range: 65, decay: 70,
+    q: 4.8, blend: 1.5, bottom: 350, attack: 0.8, reverse: false },
+  { id: "wide-sweep", index: 4, sensitivity: 65, range: 100, decay: 220,
+    q: 3.6, blend: 1.15, bottom: 180, attack: 2, reverse: false },
+  { id: "dark-vowel", index: 5, sensitivity: 60, range: 30, decay: 280,
+    q: 4.2, blend: 1.3, bottom: 180, attack: 3, reverse: false },
+  { id: "reverse-funk", index: 6, sensitivity: 55, range: 80, decay: 240,
+    q: 3.8, blend: 1.25, bottom: 260, attack: 1.5, reverse: true },
+  { id: "single-coils", index: 7, sensitivity: 75, range: 70, decay: 180,
+    q: 3.4, blend: 1.1, bottom: 280, attack: 1.5, reverse: false },
+  { id: "humbuckers", index: 8, sensitivity: 35, range: 65, decay: 180,
+    q: 3.2, blend: 1, bottom: 240, attack: 2, reverse: false },
+]);
 const mutantFilterControls = [
   document.querySelector("#mutant-filter-mode"),
   document.querySelector("#mutant-filter-sensitivity"),
@@ -7963,21 +7984,26 @@ function enabledEffects() {
   return [...document.querySelectorAll("[data-effect]")].map((box) => box.checked);
 }
 
-const EFFECT_SCENE_STORAGE_KEY = "tabletfx.effect-scenes.v4";
-const LEGACY_EFFECT_SCENE_STORAGE_KEY = "tabletfx.effect-scenes.v3";
+const EFFECT_SCENE_STORAGE_KEY = "tabletfx.effect-scenes.v5";
+const LEGACY_EFFECT_SCENE_STORAGE_KEY = "tabletfx.effect-scenes.v4";
+const OLDER_EFFECT_SCENE_STORAGE_KEY = "tabletfx.effect-scenes.v3";
 const OLDEST_EFFECT_SCENE_STORAGE_KEY = "tabletfx.effect-scenes.v1";
 const LEGACY_EFFECT_SCENE_STORAGE_KEYS = [
   LEGACY_EFFECT_SCENE_STORAGE_KEY,
+  OLDER_EFFECT_SCENE_STORAGE_KEY,
   "tabletfx.effect-scenes.v2",
   OLDEST_EFFECT_SCENE_STORAGE_KEY,
 ];
 const EFFECT_SCENE_SLOT_COUNT = 8;
-const EFFECT_SCENE_SCHEMA_VERSION = 4;
+const EFFECT_SCENE_SCHEMA_VERSION = 5;
 const MAX_EFFECT_SCENE_IMPORT_BYTES = 65536;
 const GRUNT_BOOST_SCENE_EFFECT_ID = "grunt-boost-project-authored";
 const GRUNT_BOOST_SCENE_PARAMETER_ID = "gain_db";
 const DATTORRO_SCENE_EFFECT_ID = "dattorro-reverb";
 const DATTORRO_SCENE_MODE_NAMES = ["room", "plate", "large"];
+const ENVELOPE_WAH_SCENE_EFFECT_ID = "envelope-wah";
+const ENVELOPE_WAH_DIRECTION_NAMES = ["up", "down"];
+const ENVELOPE_WAH_FILTER_MODE_NAMES = ["lowpass", "bandpass", "highpass"];
 let nextEffectSceneRequestId = 1;
 
 function isPlainRecord(value) {
@@ -8053,6 +8079,48 @@ function validateSavedDattorroSceneParameters(parameters) {
   return result;
 }
 
+function validateSavedEnvelopeWahSceneParameters(parameters) {
+  if (!isPlainRecord(parameters)) {
+    throw new Error("Saved Envelope Wah parameters must be a keyed object.");
+  }
+  const ranges = {
+    sensitivity: [0, 1],
+    minimum_hz: [20, 5000],
+    maximum_hz: [20, 30000],
+    resonance_q: [0.7, 10],
+    level_db: [-24, 12],
+    attack_ms: [0, 2000],
+    release_ms: [0, 5000],
+    smoothing_ms: [0, 1000],
+  };
+  const expectedKeys = [
+    ...Object.keys(ranges), "direction", "filter_mode", "voicing",
+  ];
+  if (Object.keys(parameters).length !== expectedKeys.length ||
+      expectedKeys.some((key) => !Object.prototype.hasOwnProperty.call(parameters, key))) {
+    throw new Error("Saved Envelope Wah parameters are incomplete or unsupported.");
+  }
+  if (!ENVELOPE_WAH_DIRECTION_NAMES.includes(parameters.direction) ||
+      !ENVELOPE_WAH_FILTER_MODE_NAMES.includes(parameters.filter_mode) ||
+      !ENVELOPE_WAH_VOICINGS.some(({ id }) => id === parameters.voicing)) {
+    throw new Error("Saved Envelope Wah choices are unsupported.");
+  }
+  const result = {
+    direction: parameters.direction,
+    filter_mode: parameters.filter_mode,
+    voicing: parameters.voicing,
+  };
+  for (const [key, [minimum, maximum]] of Object.entries(ranges)) {
+    const value = parameters[key];
+    if (typeof value !== "number" || !Number.isFinite(value) ||
+        value < minimum || value > maximum) {
+      throw new Error(`Saved Envelope Wah ${key} is outside the supported range.`);
+    }
+    result[key] = value;
+  }
+  return result;
+}
+
 function validateSavedEffectSceneParameters(parameters, schemaVersion) {
   if (!isPlainRecord(parameters)) {
     throw new Error("Saved scene parameters must be a keyed object.");
@@ -8061,9 +8129,12 @@ function validateSavedEffectSceneParameters(parameters, schemaVersion) {
     return validateSavedGruntBoostSceneParameters(parameters);
   }
   const effectIds = Object.keys(parameters);
-  if (effectIds.length > 2 || effectIds.some((effectId) =>
-    effectId !== GRUNT_BOOST_SCENE_EFFECT_ID &&
-    effectId !== DATTORRO_SCENE_EFFECT_ID)) {
+  const supportedEffectIds = schemaVersion >= 5
+    ? [GRUNT_BOOST_SCENE_EFFECT_ID, DATTORRO_SCENE_EFFECT_ID,
+      ENVELOPE_WAH_SCENE_EFFECT_ID]
+    : [GRUNT_BOOST_SCENE_EFFECT_ID, DATTORRO_SCENE_EFFECT_ID];
+  if (effectIds.length > supportedEffectIds.length || effectIds.some((effectId) =>
+    !supportedEffectIds.includes(effectId))) {
     throw new Error("Saved scene contains an unsupported effect parameter.");
   }
   const result = {};
@@ -8081,6 +8152,14 @@ function validateSavedEffectSceneParameters(parameters, schemaVersion) {
       parameters[DATTORRO_SCENE_EFFECT_ID],
     );
   }
+  if (schemaVersion >= 5 && Object.prototype.hasOwnProperty.call(
+    parameters, ENVELOPE_WAH_SCENE_EFFECT_ID,
+  )) {
+    result[ENVELOPE_WAH_SCENE_EFFECT_ID] =
+      validateSavedEnvelopeWahSceneParameters(
+        parameters[ENVELOPE_WAH_SCENE_EFFECT_ID],
+      );
+  }
   return result;
 }
 
@@ -8097,13 +8176,32 @@ function dattorroSceneParameterObject(values = DEFAULT_PARAMETERS.dattorroReverb
   };
 }
 
+function envelopeWahSceneParameterObject(values = DEFAULT_PARAMETERS.envelopeWah) {
+  return envelopeWahSceneParameterObjectFromArray(values);
+}
+
+function envelopeWahSceneParameterObjectFromArray(values) {
+  const normalized = Array.isArray(values) && values.length === 11
+    ? values
+    : DEFAULT_PARAMETERS.envelopeWah;
+  return {
+    sensitivity: normalized[0], minimum_hz: normalized[1],
+    maximum_hz: normalized[2], resonance_q: normalized[3],
+    level_db: normalized[4], attack_ms: normalized[5],
+    release_ms: normalized[6], smoothing_ms: normalized[7],
+    direction: normalized[8] === 1 ? "down" : "up",
+    filter_mode: ENVELOPE_WAH_FILTER_MODE_NAMES[normalized[9]] || "bandpass",
+    voicing: ENVELOPE_WAH_VOICINGS[normalized[10]]?.id || "custom",
+  };
+}
+
 function emptyEffectSceneSlots() {
   return Array.from({ length: EFFECT_SCENE_SLOT_COUNT }, () => null);
 }
 
 function parseEffectSceneDocument(parsed) {
   if (!isPlainRecord(parsed) ||
-      ![1, 2, 3, EFFECT_SCENE_SCHEMA_VERSION].includes(parsed.schemaVersion) ||
+      ![1, 2, 3, 4, EFFECT_SCENE_SCHEMA_VERSION].includes(parsed.schemaVersion) ||
       !Array.isArray(parsed.slots) ||
       parsed.slots.length !== EFFECT_SCENE_SLOT_COUNT) {
     throw new Error("Saved scenes use an unsupported format; existing data was left untouched.");
@@ -8153,6 +8251,7 @@ function parseEffectSceneDocument(parsed) {
 
 const MAX_BROWSER_PRESET_IMPORT_BYTES = 1024 * 1024;
 const BROWSER_PRESET_EFFECT_INDEX = Object.freeze({
+  "envelope-wah": 8,
   "clean-boost": 9,
   delay: 21,
   "grunt-boost-project-authored": 160,
@@ -8262,6 +8361,20 @@ function browserPresetParameterValues(effectId, parameters, label,
           color_percent: { type: "number", minimum: 0, maximum: 100, defaultValue: 40 },
           mix_percent: { type: "number", minimum: 0, maximum: 100, defaultValue: 15 },
         }
+        : effectId === ENVELOPE_WAH_SCENE_EFFECT_ID
+          ? {
+            sensitivity: { type: "number", minimum: 0, maximum: 1, defaultValue: 0.5 },
+            minimum_hz: { type: "number", minimum: 20, maximum: 5000, defaultValue: 350 },
+            maximum_hz: { type: "number", minimum: 20, maximum: 30000, defaultValue: 2200 },
+            resonance_q: { type: "number", minimum: 0.7, maximum: 10, defaultValue: 4 },
+            level_db: { type: "number", minimum: -24, maximum: 12, defaultValue: 0 },
+            attack_ms: { type: "number", minimum: 0, maximum: 2000, defaultValue: 5 },
+            release_ms: { type: "number", minimum: 0, maximum: 5000, defaultValue: 80 },
+            smoothing_ms: { type: "number", minimum: 0, maximum: 1000, defaultValue: 5 },
+            direction: { type: "choice", choices: ENVELOPE_WAH_DIRECTION_NAMES, defaultValue: "up" },
+            filter_mode: { type: "choice", choices: ENVELOPE_WAH_FILTER_MODE_NAMES, defaultValue: "bandpass" },
+            voicing: { type: "choice", choices: ENVELOPE_WAH_VOICINGS.map(({ id }) => id), defaultValue: "custom" },
+          }
         : {
           time_ms: { type: "number", minimum: 1, maximum: 2000, defaultValue: 350 },
           feedback: { type: "number", minimum: 0, maximum: 0.95, defaultValue: 0.25 },
@@ -8366,7 +8479,7 @@ function parseBrowserPresetDocument(documentText) {
     if (!Object.prototype.hasOwnProperty.call(
       BROWSER_PRESET_EFFECT_INDEX, stage.effect_id,
     )) {
-      throw new Error("Browser preset import currently supports only Clean Boost, Delay, project-authored Grunt Boost, and Dattorro Reverb stages.");
+      throw new Error("Browser preset import currently supports Envelope Wah, Clean Boost, Delay, project-authored Grunt Boost, and Dattorro Reverb stages.");
     }
     const effectIndex = BROWSER_PRESET_EFFECT_INDEX[stage.effect_id];
     if (stage.effect_version !== 1 || typeof stage.enabled !== "boolean" ||
@@ -8450,6 +8563,7 @@ function resolveBrowserPresetState(documentValue, sceneId, currentEnabled) {
     delay: { time_ms: 350, feedback: 0.25, mix: 0.25 },
     [GRUNT_BOOST_SCENE_EFFECT_ID]: { gain_db: 0 },
     [DATTORRO_SCENE_EFFECT_ID]: [0, 1.5, 12, 40, 15],
+    [ENVELOPE_WAH_SCENE_EFFECT_ID]: envelopeWahSceneParameterObject(),
   };
   for (const stage of stages.values()) {
     enabled[BROWSER_PRESET_EFFECT_INDEX[stage.effect_id]] = stage.enabled;
@@ -8461,6 +8575,11 @@ function resolveBrowserPresetState(documentValue, sceneId, currentEnabled) {
         stage.parameters.color_percent,
         stage.parameters.mix_percent,
       ];
+    } else if (stage.effect_id === ENVELOPE_WAH_SCENE_EFFECT_ID) {
+      stageParameters[ENVELOPE_WAH_SCENE_EFFECT_ID] =
+        envelopeWahSceneParameterObjectFromArray(
+          envelopeWahValuesFromSceneParameters(stage.parameters),
+        );
     } else {
       Object.assign(stageParameters[stage.effect_id], stage.parameters);
     }
@@ -8553,6 +8672,11 @@ function commitBrowserPresetState(state) {
   setBrowserPresetDelayUi(state.stageParameters.delay);
   setGruntBoostUi(state.stageParameters[GRUNT_BOOST_SCENE_EFFECT_ID].gain_db);
   setDattorroReverbUi(state.stageParameters[DATTORRO_SCENE_EFFECT_ID], false);
+  setEnvelopeWahUi(
+    envelopeWahValuesFromSceneParameters(
+      state.stageParameters[ENVELOPE_WAH_SCENE_EFFECT_ID],
+    ), false,
+  );
 }
 
 async function applyBrowserPresetSelection() {
@@ -8700,6 +8824,7 @@ function saveSelectedEffectScene() {
         [GRUNT_BOOST_SCENE_PARAMETER_ID]: Number(DEFAULT_PARAMETERS.gruntBoostDb),
       },
       [DATTORRO_SCENE_EFFECT_ID]: dattorroSceneParameterObject(),
+      [ENVELOPE_WAH_SCENE_EFFECT_ID]: envelopeWahSceneParameterObject(),
     },
   };
   try {
@@ -8757,7 +8882,7 @@ function downloadEffectSceneLibrary() {
   const objectUrl = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = objectUrl;
-  link.download = "tabletfx-effect-scenes-v4.json";
+  link.download = "tabletfx-effect-scenes-v5.json";
   link.hidden = true;
   document.body.append(link);
   link.click();
@@ -8808,10 +8933,14 @@ async function loadSelectedEffectScene() {
   const previousGruntBoostDb = Number(DEFAULT_PARAMETERS.gruntBoostDb);
   const previousGruntBoostControlDb = Number(gruntBoostControl.value);
   const previousDattorroParameters = DEFAULT_PARAMETERS.dattorroReverb.slice();
+  const previousEnvelopeWahParameters = DEFAULT_PARAMETERS.envelopeWah.slice();
   const savedGruntBoostDb = scene.parameters?.[
     GRUNT_BOOST_SCENE_EFFECT_ID
   ]?.[GRUNT_BOOST_SCENE_PARAMETER_ID];
   const savedDattorroParameters = scene.parameters?.[DATTORRO_SCENE_EFFECT_ID];
+  const savedEnvelopeWahParameters = scene.parameters?.[
+    ENVELOPE_WAH_SCENE_EFFECT_ID
+  ];
   if (!workletNode) {
     if (scene.cleanBoostDb !== undefined) setCleanBoostUi(scene.cleanBoostDb);
     if (savedGruntBoostDb !== undefined) setGruntBoostUi(savedGruntBoostDb);
@@ -8823,6 +8952,11 @@ async function loadSelectedEffectScene() {
         savedDattorroParameters.color_percent,
         savedDattorroParameters.mix_percent,
       ], false);
+    }
+    if (savedEnvelopeWahParameters !== undefined) {
+      setEnvelopeWahUi(
+        envelopeWahValuesFromSceneParameters(savedEnvelopeWahParameters), false,
+      );
     }
     effectSceneStatus.value = `Loaded ${scene.name}; it will be active when playback starts.`;
     return { scene, applied: false };
@@ -8852,6 +8986,7 @@ async function loadSelectedEffectScene() {
     setGruntBoostUi(previousGruntBoostDb);
     gruntBoostControl.value = String(previousGruntBoostControlDb);
     setDattorroReverbUi(previousDattorroParameters, false);
+    setEnvelopeWahUi(previousEnvelopeWahParameters, false);
     effectSceneStatus.value = result.failedField === "cleanBoostDb"
       ? "Scene not applied; its Clean Boost value was invalid."
       : result.failedField === "parameters"
@@ -8871,6 +9006,11 @@ async function loadSelectedEffectScene() {
       savedDattorroParameters.color_percent,
       savedDattorroParameters.mix_percent,
     ], false);
+  }
+  if (savedEnvelopeWahParameters !== undefined) {
+    setEnvelopeWahUi(
+      envelopeWahValuesFromSceneParameters(savedEnvelopeWahParameters), false,
+    );
   }
   effectSceneStatus.value = `Loaded ${scene.name} · 256-frame effect fades.`;
   return { scene, applied: true, result };
@@ -14320,7 +14460,11 @@ for (const control of [wahPosition, wahMinimum, wahMaximum, wahResonance, wahLev
   control.addEventListener("change", updateWah);
 }
 
-function updateEnvelopeWah() {
+function updateEnvelopeWah(markCustom = true, notifyWorklet = true) {
+  if (markCustom) touchWahVoicing.value = "custom";
+  const voice = ENVELOPE_WAH_VOICINGS.find(
+    ({ id }) => id === touchWahVoicing.value,
+  ) || ENVELOPE_WAH_VOICINGS[0];
   const values = [
     Number(touchWahSensitivity.value),
     Number(touchWahMinimum.value),
@@ -14331,6 +14475,8 @@ function updateEnvelopeWah() {
     Number(touchWahRelease.value),
     Number(touchWahSmoothing.value),
     touchWahDirection.value === "down" ? 1 : 0,
+    Number(touchWahFilterMode.value),
+    voice.index,
   ];
   DEFAULT_PARAMETERS.envelopeWah = values;
   touchWahSensitivityValue.value = Number(touchWahSensitivity.value).toFixed(2);
@@ -14341,15 +14487,89 @@ function updateEnvelopeWah() {
   touchWahAttackValue.value = `${touchWahAttack.value} ms`;
   touchWahReleaseValue.value = `${touchWahRelease.value} ms`;
   touchWahSmoothingValue.value = `${touchWahSmoothing.value} ms`;
-  if (workletNode) workletNode.port.postMessage({ type: "envelope-wah", value: values });
+  if (notifyWorklet && workletNode) {
+    workletNode.port.postMessage({ type: "envelope-wah", value: values });
+  }
+}
+
+function applyEnvelopeWahVoicing(notifyWorklet = true) {
+  const voice = ENVELOPE_WAH_VOICINGS.find(
+    ({ id }) => id === touchWahVoicing.value,
+  );
+  if (voice && voice.index > 0) {
+    const sampleRate = audioContext?.sampleRate || 48000;
+    touchWahSensitivity.value = String(voice.sensitivity / 100);
+    touchWahMinimum.value = String(voice.bottom);
+    touchWahMaximum.value = String(Math.min(
+      sampleRate * 0.35, 700 + voice.range * 33,
+    ));
+    touchWahResonance.value = String(voice.q);
+    touchWahLevel.value = "0";
+    touchWahAttack.value = String(voice.attack);
+    touchWahRelease.value = String(voice.decay);
+    touchWahSmoothing.value = "2";
+    touchWahDirection.value = voice.reverse ? "down" : "up";
+    touchWahFilterMode.value = "1";
+  }
+  updateEnvelopeWah(false, notifyWorklet);
+}
+
+function setEnvelopeWahUi(values, notifyWorklet = true) {
+  if (!Array.isArray(values) ||
+      ![9, 10, 11].includes(values.length) ||
+      !values.every(Number.isFinite)) return false;
+  const normalized = values.length === 9
+    ? [...values, 1, 0]
+    : values.length === 10
+      ? [...values.slice(0, 9), 1, values[9]]
+      : values.slice();
+  const voice = ENVELOPE_WAH_VOICINGS[normalized[10]];
+  if (!Number.isInteger(normalized[10]) || !voice ||
+      !Number.isInteger(normalized[9]) || normalized[9] < 0 || normalized[9] > 2) {
+    return false;
+  }
+  touchWahVoicing.value = voice.id;
+  if (voice.index > 0) {
+    applyEnvelopeWahVoicing(notifyWorklet);
+    return true;
+  }
+  touchWahSensitivity.value = String(normalized[0]);
+  touchWahMinimum.value = String(normalized[1]);
+  touchWahMaximum.value = String(normalized[2]);
+  touchWahResonance.value = String(normalized[3]);
+  touchWahLevel.value = String(normalized[4]);
+  touchWahAttack.value = String(normalized[5]);
+  touchWahRelease.value = String(normalized[6]);
+  touchWahSmoothing.value = String(normalized[7]);
+  touchWahDirection.value = normalized[8] === 1 ? "down" : "up";
+  touchWahFilterMode.value = String(normalized[9]);
+  updateEnvelopeWah(false, notifyWorklet);
+  return true;
+}
+
+function envelopeWahValuesFromSceneParameters(parameters) {
+  return [
+    parameters.sensitivity,
+    parameters.minimum_hz,
+    parameters.maximum_hz,
+    parameters.resonance_q,
+    parameters.level_db,
+    parameters.attack_ms,
+    parameters.release_ms,
+    parameters.smoothing_ms,
+    parameters.direction === "down" ? 1 : 0,
+    ["lowpass", "bandpass", "highpass"].indexOf(parameters.filter_mode),
+    ENVELOPE_WAH_VOICINGS.find(({ id }) => id === parameters.voicing)?.index ?? 0,
+  ];
 }
 
 for (const control of [touchWahSensitivity, touchWahDirection, touchWahMinimum,
-  touchWahMaximum, touchWahResonance, touchWahLevel, touchWahAttack,
+  touchWahFilterMode, touchWahMaximum, touchWahResonance, touchWahLevel, touchWahAttack,
   touchWahRelease, touchWahSmoothing]) {
   control.addEventListener("input", updateEnvelopeWah);
   control.addEventListener("change", updateEnvelopeWah);
 }
+touchWahVoicing.addEventListener("change", () => applyEnvelopeWahVoicing());
 
 function updateMutantFilter() {
   const values = mutantFilterControls.map((control) => Number(control.value));
@@ -43799,7 +44019,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
       throw new Error("Malformed Dattorro scene parameters changed the saved controls or active effect mask.");
     }
     const legacyEnabledMask = initialState.value.slice(0, -1);
-    for (const schemaVersion of [1, 2, 3, EFFECT_SCENE_SCHEMA_VERSION]) {
+    for (const schemaVersion of [1, 2, 3, 4, EFFECT_SCENE_SCHEMA_VERSION]) {
       const legacyScene = {
         name: `Legacy v${schemaVersion}`,
         enabled: legacyEnabledMask.slice(),
@@ -43812,9 +44032,13 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
           },
         };
       }
-      if (schemaVersion === EFFECT_SCENE_SCHEMA_VERSION) {
+      if (schemaVersion >= 4) {
         legacyScene.parameters[DATTORRO_SCENE_EFFECT_ID] =
           dattorroSceneParameterObject();
+      }
+      if (schemaVersion >= 5) {
+        legacyScene.parameters[ENVELOPE_WAH_SCENE_EFFECT_ID] =
+          envelopeWahSceneParameterObject();
       }
       const document = { schemaVersion, slots: emptyEffectSceneSlots() };
       document.slots[0] = legacyScene;
@@ -43829,12 +44053,14 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
            migrated.parameters?.[GRUNT_BOOST_SCENE_EFFECT_ID]?.[
              GRUNT_BOOST_SCENE_PARAMETER_ID
            ] !== 12) ||
-          (schemaVersion === EFFECT_SCENE_SCHEMA_VERSION &&
-           migrated.parameters?.[DATTORRO_SCENE_EFFECT_ID]?.mode !== "room")) {
+          (schemaVersion >= 4 &&
+           migrated.parameters?.[DATTORRO_SCENE_EFFECT_ID]?.mode !== "room") ||
+          (schemaVersion >= 5 &&
+           migrated.parameters?.[ENVELOPE_WAH_SCENE_EFFECT_ID]?.voicing !== "custom")) {
         throw new Error(`Schema-v${schemaVersion} must append Dattorro as disabled to the exact prior 162-slot mask.`);
       }
     }
-    for (const schemaVersion of [1, 2, 3, EFFECT_SCENE_SCHEMA_VERSION]) {
+    for (const schemaVersion of [1, 2, 3, 4, EFFECT_SCENE_SCHEMA_VERSION]) {
       for (const malformedLength of [EFFECT_NAMES.length - 2,
         EFFECT_NAMES.length + 1]) {
         const malformed = { schemaVersion, slots: emptyEffectSceneSlots() };
@@ -43980,6 +44206,40 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
     if (!invalidDattorroSceneRejected) {
       throw new Error("Schema-v4 scenes must reject unsupported Dattorro modes before changing audio state.");
     }
+    clearEffectSceneTestStorage();
+    localStorage.setItem(LEGACY_EFFECT_SCENE_STORAGE_KEY, JSON.stringify(dattorroSceneV4));
+    const migratedDattorroSceneV4 = readEffectSceneStorage();
+    if (migratedDattorroSceneV4.error ||
+        migratedDattorroSceneV4.slots[0]?.parameters?.[DATTORRO_SCENE_EFFECT_ID]?.mode !== "plate" ||
+        Object.prototype.hasOwnProperty.call(
+          migratedDattorroSceneV4.slots[0]?.parameters || {},
+          ENVELOPE_WAH_SCENE_EFFECT_ID,
+        )) {
+      throw new Error("Schema-v4 stored scenes must retain Dattorro settings without inventing Envelope Wah values.");
+    }
+    const invalidEnvelopeWahSceneV5 = {
+      schemaVersion: 5,
+      slots: emptyEffectSceneSlots(),
+    };
+    invalidEnvelopeWahSceneV5.slots[0] = {
+      name: "Invalid Wah",
+      enabled: initialState.value.slice(),
+      parameters: {
+        [ENVELOPE_WAH_SCENE_EFFECT_ID]: {
+          ...envelopeWahSceneParameterObject(),
+          voicing: "unsupported",
+        },
+      },
+    };
+    let invalidEnvelopeWahSceneRejected = false;
+    try {
+      parseEffectSceneDocument(invalidEnvelopeWahSceneV5);
+    } catch {
+      invalidEnvelopeWahSceneRejected = true;
+    }
+    if (!invalidEnvelopeWahSceneRejected) {
+      throw new Error("Schema-v5 scenes must reject unknown Envelope Wah voices before changing audio state.");
+    }
     const versionedPresetFixture = {
       format: "multifx.preset",
       schema_version: 2,
@@ -43994,6 +44254,25 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
       tempo: { bpm: 120, sync: false },
       quality: { profile: "balanced", oversampling: 1 },
       stages: [
+        {
+          id: "stage.envelope-wah",
+          effect_id: ENVELOPE_WAH_SCENE_EFFECT_ID,
+          effect_version: 1,
+          enabled: false,
+          parameters: [
+            { id: "sensitivity", type: "number", value: 0.5 },
+            { id: "minimum_hz", type: "number", value: 350 },
+            { id: "maximum_hz", type: "number", value: 2200 },
+            { id: "resonance_q", type: "number", value: 4 },
+            { id: "level_db", type: "number", value: 0 },
+            { id: "attack_ms", type: "number", value: 5 },
+            { id: "release_ms", type: "number", value: 80 },
+            { id: "smoothing_ms", type: "number", value: 5 },
+            { id: "direction", type: "choice", value: "up" },
+            { id: "filter_mode", type: "choice", value: "bandpass" },
+            { id: "voicing", type: "choice", value: "custom" },
+          ],
+        },
         {
           id: "stage.boost",
           effect_id: "clean-boost",
@@ -44100,7 +44379,30 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
             ],
           },
         ],
+      }, {
+        id: "scene.envelope-wah-reverse-funk",
+        name: "Envelope Wah Reverse Funk",
+        overrides: [{
+          stage_id: "stage.envelope-wah",
+          enabled: true,
+          parameters: [
+            { id: "voicing", type: "choice", value: "reverse-funk" },
+          ],
+        }],
       }],
+    };
+    const customEnvelopeWahParameters = {
+      sensitivity: 0.5,
+      minimum_hz: 350,
+      maximum_hz: 2200,
+      resonance_q: 4,
+      level_db: 0,
+      attack_ms: 5,
+      release_ms: 80,
+      smoothing_ms: 5,
+      direction: "up",
+      filter_mode: "bandpass",
+      voicing: "custom",
     };
     const invalidVersionedPresetMask = initialState.value.slice();
     invalidVersionedPresetMask[21] = !invalidVersionedPresetMask[21];
@@ -44116,6 +44418,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
         delay: { time_ms: 350, feedback: 0.25, mix: 1.01 },
         [GRUNT_BOOST_SCENE_EFFECT_ID]: { gain_db: 0 },
         [DATTORRO_SCENE_EFFECT_ID]: [0, 1.5, 12, 40, 15],
+        [ENVELOPE_WAH_SCENE_EFFECT_ID]: customEnvelopeWahParameters,
       },
     });
     const invalidVersionedPreset = await invalidVersionedPresetPromise;
@@ -44143,6 +44446,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
         delay: { time_ms: 350, feedback: 0.25, mix: 0.25 },
         [GRUNT_BOOST_SCENE_EFFECT_ID]: { gain_db: 20.1 },
         [DATTORRO_SCENE_EFFECT_ID]: [0, 1.5, 12, 40, 15],
+        [ENVELOPE_WAH_SCENE_EFFECT_ID]: customEnvelopeWahParameters,
       },
     });
     const invalidVersionedGrunt = await invalidVersionedGruntPromise;
@@ -44158,6 +44462,37 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
           JSON.stringify(initialState.value)) {
       throw new Error("The worklet must reject out-of-range Grunt Boost preset data before changing saved UI values or the active effect mask.");
     }
+    const invalidVersionedWahMask = initialState.value.slice();
+    invalidVersionedWahMask[8] = !invalidVersionedWahMask[8];
+    const invalidVersionedWahPromise = waitForMessage(
+      "versioned-preset-applied",
+    );
+    workletNode.port.postMessage({
+      type: "apply-versioned-preset",
+      requestId: 74006,
+      enabled: invalidVersionedWahMask,
+      stageParameters: {
+        "clean-boost": { gain_db: 0 },
+        delay: { time_ms: 350, feedback: 0.25, mix: 0.25 },
+        [GRUNT_BOOST_SCENE_EFFECT_ID]: { gain_db: 0 },
+        [DATTORRO_SCENE_EFFECT_ID]: [0, 1.5, 12, 40, 15],
+        [ENVELOPE_WAH_SCENE_EFFECT_ID]: {
+          ...customEnvelopeWahParameters,
+          sensitivity: 1.1,
+        },
+      },
+    });
+    const invalidVersionedWah = await invalidVersionedWahPromise;
+    const invalidVersionedWahStatePromise = waitForMessage("enabled-state");
+    workletNode.port.postMessage({ type: "inspect-enabled" });
+    const invalidVersionedWahState = await invalidVersionedWahStatePromise;
+    if (invalidVersionedWah.accepted ||
+        invalidVersionedWah.changedCount !== 0 ||
+        invalidVersionedWah.failedField !== "stageParameters" ||
+        JSON.stringify(invalidVersionedWahState.value) !==
+          JSON.stringify(initialState.value)) {
+      throw new Error("The worklet must reject invalid Envelope Wah preset data before changing the active effect mask.");
+    }
     const parsedVersionedPreset = parseBrowserPresetDocument(
       JSON.stringify(versionedPresetFixture),
     );
@@ -44172,6 +44507,9 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
     );
     const dattorroPresetState = resolveBrowserPresetState(
       parsedVersionedPreset, "scene.dattorro-large", initialState.value,
+    );
+    const envelopeWahPresetState = resolveBrowserPresetState(
+      parsedVersionedPreset, "scene.envelope-wah-reverse-funk", initialState.value,
     );
     if (basePresetState.enabled.length !== EFFECT_NAMES.length ||
         !basePresetState.enabled[9] || basePresetState.enabled[21] ||
@@ -44191,10 +44529,15 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
         !dattorroPresetState.enabled[162] ||
         JSON.stringify(dattorroPresetState.stageParameters[DATTORRO_SCENE_EFFECT_ID]) !==
           JSON.stringify([2, 2.7, 24, 61, 42]) ||
+        basePresetState.stageParameters[ENVELOPE_WAH_SCENE_EFFECT_ID].voicing !==
+          "custom" ||
+        !envelopeWahPresetState.enabled[8] ||
+        envelopeWahPresetState.stageParameters[ENVELOPE_WAH_SCENE_EFFECT_ID].voicing !==
+          "reverse-funk" ||
         delaySceneState.enabled[0] !== initialState.value[0] ||
         delaySceneState.enabled[1] !== initialState.value[1] ||
         delaySceneState.enabled.some((enabled, index) =>
-          enabled && ![0, 1, 9, 21, 94, 95, 160].includes(index))) {
+          enabled && ![0, 1, 8, 9, 21, 94, 95, 160, 162].includes(index))) {
       throw new Error("Native v2 preset base/scene resolution did not preserve the supported ordered stages and host controls.");
     }
     const duplicatePresetKey = JSON.stringify(versionedPresetFixture)
@@ -44211,7 +44554,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
     try {
       parseBrowserPresetDocument(JSON.stringify(unsupportedPreset));
     } catch (error) {
-      unsupportedPresetRejected = String(error).includes("currently supports only");
+      unsupportedPresetRejected = String(error).includes("currently supports");
     }
     const invalidGruntPreset = structuredClone(versionedPresetFixture);
     invalidGruntPreset.stages.find(
@@ -44233,8 +44576,19 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
     } catch (error) {
       invalidDattorroPresetRejected = String(error).includes("supported choice");
     }
+    const invalidEnvelopeWahPreset = structuredClone(versionedPresetFixture);
+    invalidEnvelopeWahPreset.stages.find(
+      (stage) => stage.effect_id === ENVELOPE_WAH_SCENE_EFFECT_ID,
+    ).parameters.find(({ id }) => id === "voicing").value = "not-a-voice";
+    let invalidEnvelopeWahPresetRejected = false;
+    try {
+      parseBrowserPresetDocument(JSON.stringify(invalidEnvelopeWahPreset));
+    } catch (error) {
+      invalidEnvelopeWahPresetRejected = String(error).includes("supported choice");
+    }
     if (!duplicatePresetRejected || !unsupportedPresetRejected ||
-        !invalidGruntPresetRejected || !invalidDattorroPresetRejected) {
+        !invalidGruntPresetRejected || !invalidDattorroPresetRejected ||
+        !invalidEnvelopeWahPresetRejected) {
       throw new Error("Browser preset import must reject duplicate keys, unsupported effects, and out-of-range or invalid-choice parameters before applying audio.");
     }
     const originalBrowserPresetFiles = Object.getOwnPropertyDescriptor(
@@ -44254,10 +44608,11 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
       }
       if (!browserPresetStatus.value.startsWith("Loaded Browser preset smoke") ||
           browserPresetScene.disabled || browserPresetApplyButton.disabled ||
-          browserPresetScene.options.length !== 4 ||
+          browserPresetScene.options.length !== 5 ||
           browserPresetScene.options[1].value !== "scene.delay-only" ||
           browserPresetScene.options[2].value !== "scene.grunt-boost" ||
-          browserPresetScene.options[3].value !== "scene.dattorro-large") {
+          browserPresetScene.options[3].value !== "scene.dattorro-large" ||
+          browserPresetScene.options[4].value !== "scene.envelope-wah-reverse-funk") {
         throw new Error("The browser preset file input did not stage the supported v2 preset and its scene.");
       }
       const audioStateBeforeRejectedPreset = JSON.stringify(enabledEffects());
@@ -44266,6 +44621,8 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
         cleanBoostControlDb: Number(cleanBoost.value),
         gruntBoostDb: Number(DEFAULT_PARAMETERS.gruntBoostDb),
         gruntBoostControlDb: Number(gruntBoostControl.value),
+        envelopeWah: DEFAULT_PARAMETERS.envelopeWah.slice(),
+        envelopeWahVoicing: touchWahVoicing.value,
         sceneStorage: localStorage.getItem(EFFECT_SCENE_STORAGE_KEY),
         presetDocument: browserPresetDocument,
         workletNode,
@@ -44289,6 +44646,9 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
           Number(cleanBoost.value) !== uiStateBeforeRejectedPreset.cleanBoostControlDb ||
           Number(DEFAULT_PARAMETERS.gruntBoostDb) !== uiStateBeforeRejectedPreset.gruntBoostDb ||
           Number(gruntBoostControl.value) !== uiStateBeforeRejectedPreset.gruntBoostControlDb ||
+          JSON.stringify(DEFAULT_PARAMETERS.envelopeWah) !==
+            JSON.stringify(uiStateBeforeRejectedPreset.envelopeWah) ||
+          touchWahVoicing.value !== uiStateBeforeRejectedPreset.envelopeWahVoicing ||
           localStorage.getItem(EFFECT_SCENE_STORAGE_KEY) !== uiStateBeforeRejectedPreset.sceneStorage ||
           browserPresetDocument !== uiStateBeforeRejectedPreset.presetDocument ||
           workletNode !== uiStateBeforeRejectedPreset.workletNode) {
@@ -44476,6 +44836,8 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
     gruntBoostSceneMask[gruntBoostIndex] = true;
     const dattorroSceneMask = cleanSceneMask.slice();
     dattorroSceneMask[162] = true;
+    const envelopeWahSceneMask = cleanSceneMask.slice();
+    envelopeWahSceneMask[8] = true;
     const setCleanBoostForTest = async (value) => {
       const token = ++resetToken;
       const barrierPromise = waitForMessage("test-barrier-ack");
@@ -44512,6 +44874,20 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
         throw new Error("Dattorro UI/DSP state did not settle to the requested scene values.");
       }
     };
+    const setEnvelopeWahForTest = async (values) => {
+      const token = ++resetToken;
+      const barrierPromise = waitForMessage("test-barrier-ack");
+      if (!setEnvelopeWahUi(values)) {
+        throw new Error("Envelope Wah test values were rejected by the editor.");
+      }
+      workletNode.port.postMessage({ type: "test-barrier", token });
+      const barrier = await barrierPromise;
+      if (barrier.token !== token ||
+          JSON.stringify(DEFAULT_PARAMETERS.envelopeWah) !==
+            JSON.stringify(values)) {
+        throw new Error(`Envelope Wah UI/DSP state did not settle to the requested values: expected=${JSON.stringify(values)} actual=${JSON.stringify(DEFAULT_PARAMETERS.envelopeWah)} token=${barrier.token}/${token}.`);
+      }
+    };
     const setSceneTestMask = async (mask) => {
       const boxes = [...document.querySelectorAll("[data-effect]")];
       boxes.forEach((box, index) => {
@@ -44529,6 +44905,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
     const saveSceneForTest = (
       slot, name, mask, cleanBoostDb, gruntBoostDb,
       dattorroValues = DEFAULT_PARAMETERS.dattorroReverb,
+      envelopeWahValues = DEFAULT_PARAMETERS.envelopeWah,
     ) => {
       sceneSlotSelect.value = String(slot);
       sceneNameInput.value = name;
@@ -44543,7 +44920,9 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
             GRUNT_BOOST_SCENE_PARAMETER_ID
           ] !== gruntBoostDb ||
           JSON.stringify(saved.slots[slot]?.parameters?.[DATTORRO_SCENE_EFFECT_ID]) !==
-            JSON.stringify(dattorroSceneParameterObject(dattorroValues))) {
+            JSON.stringify(dattorroSceneParameterObject(dattorroValues)) ||
+          JSON.stringify(saved.slots[slot]?.parameters?.[ENVELOPE_WAH_SCENE_EFFECT_ID]) !==
+            JSON.stringify(envelopeWahSceneParameterObject(envelopeWahValues))) {
         throw new Error(`The browser did not persist effect scene ${name} correctly.`);
       }
     };
@@ -44567,9 +44946,18 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
     saveSceneForTest(
       4, "Dattorro Plate", dattorroSceneMask, 0, 12, savedDattorroValues,
     );
+    const savedEnvelopeWahValues = [0.55, 260, 3340, 3.8, 0, 1.5, 240, 2, 1, 1, 6];
+    await setSceneTestMask(envelopeWahSceneMask);
+    await setEnvelopeWahForTest(savedEnvelopeWahValues);
+    saveSceneForTest(
+      5, "Envelope Wah Reverse Funk", envelopeWahSceneMask, 0, 12,
+      DEFAULT_PARAMETERS.dattorroReverb, savedEnvelopeWahValues,
+    );
     const exportedSceneLibrary = serializeEffectSceneLibrary();
     const exportedSceneDocument = JSON.parse(exportedSceneLibrary);
-    const exportedSceneSlots = JSON.stringify(exportedSceneDocument.slots);
+    const exportedSceneSlots = JSON.stringify(
+      parseEffectSceneDocument(exportedSceneDocument),
+    );
     const legacyImportSlots = emptyEffectSceneSlots();
     legacyImportSlots[0] = {
       name: "Imported v2",
@@ -44587,9 +44975,9 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
       throw new Error("Import must migrate v2 scenes without inventing v3 parameter values.");
     }
     const restoredSceneImport = importEffectSceneLibrary(exportedSceneLibrary);
-    if (restoredSceneImport.populatedSlots !== 5 ||
+    if (restoredSceneImport.populatedSlots !== 6 ||
         JSON.stringify(effectSceneStorage.slots) !== exportedSceneSlots) {
-      throw new Error("Exported browser scene slots did not round-trip through file import.");
+      throw new Error(`Exported browser scene slots did not round-trip through file import: populated=${restoredSceneImport.populatedSlots}, expected=6, normalized_equal=${JSON.stringify(effectSceneStorage.slots) === exportedSceneSlots}.`);
     }
     const originalCreateObjectUrl = Object.getOwnPropertyDescriptor(
       URL, "createObjectURL",
@@ -44624,9 +45012,15 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
     });
     try {
       effectSceneExportButton.click();
+      const downloadedSceneText = downloadedBlob
+        ? await downloadedBlob.text() : "";
+      const downloadedSceneDocument = downloadedSceneText
+        ? JSON.parse(downloadedSceneText) : null;
       if (!downloadedBlob || downloadedFilename !==
-          "tabletfx-effect-scenes-v4.json" ||
-          await downloadedBlob.text() !== exportedSceneLibrary) {
+          "tabletfx-effect-scenes-v5.json" ||
+          downloadedSceneDocument?.schemaVersion !== EFFECT_SCENE_SCHEMA_VERSION ||
+          JSON.stringify(parseEffectSceneDocument(downloadedSceneDocument)) !==
+            JSON.stringify(effectSceneStorage.slots)) {
         throw new Error("Export button did not download the validated scene JSON.");
       }
       await new Promise((resolve) => setTimeout(resolve, 1));
@@ -44661,11 +45055,11 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
     try {
       effectSceneImportFile.dispatchEvent(new Event("change"));
       for (let attempt = 0; attempt < 100 &&
-           !effectSceneStatus.value.startsWith("Imported 5 saved scenes.");
+           !effectSceneStatus.value.startsWith("Imported 6 saved scenes.");
            attempt += 1) {
         await new Promise((resolve) => setTimeout(resolve, 5));
       }
-      if (!effectSceneStatus.value.startsWith("Imported 5 saved scenes.") ||
+      if (!effectSceneStatus.value.startsWith("Imported 6 saved scenes.") ||
           JSON.stringify(effectSceneStorage.slots) !== exportedSceneSlots) {
         throw new Error("The browser file-input import did not restore the exported scenes.");
       }
@@ -45328,6 +45722,141 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
         memoryAfter: dattorroMemoryAfterVersionedPreset,
       })}`);
     }
+    const envelopeWahMemoryBeforeVersionedPreset = await readEffectMemory(8);
+    const envelopeWahVersionedPresetOutput = await capture(
+      null, null, [], "scene.envelope-wah-reverse-funk",
+    );
+    const envelopeWahVersionedPresetTransition = measureSceneSwitch(
+      envelopeWahVersionedPresetOutput, lastAppliedVersionedPreset,
+      "native v2 Envelope Wah preset", false,
+    );
+    const expectedEnvelopeWahPresetMask = resolveBrowserPresetState(
+      browserPresetDocument, "scene.envelope-wah-reverse-funk", enabledEffects(),
+    ).enabled;
+    const envelopeWahPresetMaskAfterApply = await inspectAppliedSceneMask();
+    const expectedEnvelopeWahPresetStatus =
+      "Loaded Browser preset smoke · Envelope Wah Reverse Funk · 256-frame effect fades.";
+    for (let attempt = 0; attempt < 100 &&
+         browserPresetStatus.value !== expectedEnvelopeWahPresetStatus; attempt += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 2));
+    }
+    if (JSON.stringify(envelopeWahPresetMaskAfterApply) !==
+          JSON.stringify(expectedEnvelopeWahPresetMask) ||
+        browserPresetStatus.value !== expectedEnvelopeWahPresetStatus ||
+        DEFAULT_PARAMETERS.envelopeWah[10] !== 6 ||
+        touchWahVoicing.value !== "reverse-funk" ||
+        Number(touchWahMinimum.value) !== 260 ||
+        Number(touchWahMaximum.value) !== 3340 ||
+        document.querySelector('[data-effect="8"]')?.checked !== true ||
+        workletNode !== originalWorkletNode) {
+      throw new Error(`The live native v2 preset did not apply Envelope Wah Reverse Funk to the existing worklet and controls: ${JSON.stringify({
+        applied: lastAppliedVersionedPreset,
+        status: browserPresetStatus.value,
+        parameters: DEFAULT_PARAMETERS.envelopeWah,
+        voicing: touchWahVoicing.value,
+        envelopeWahPresetMaskAfterApply,
+        expectedEnvelopeWahPresetMask,
+      })}`);
+    }
+    const envelopeWahPresetCompareStart = Math.max(
+      8192, envelopeWahVersionedPresetTransition.switchFrame + 1024,
+    );
+    const envelopeWahPresetCompareEnd = Math.min(
+      reference.frames, envelopeWahPresetCompareStart + 4096,
+    );
+    let envelopeWahPresetDifferenceSquared = 0;
+    let envelopeWahPresetDifferenceSamples = 0;
+    for (let frame = envelopeWahPresetCompareStart;
+         frame < envelopeWahPresetCompareEnd; ++frame) {
+      for (let channel = 0; channel < channels; ++channel) {
+        const sampleIndex = frame * channels + channel;
+        envelopeWahPresetDifferenceSquared += (
+          envelopeWahVersionedPresetOutput[sampleIndex] - dry[sampleIndex]
+        ) ** 2;
+        envelopeWahPresetDifferenceSamples += 1;
+      }
+    }
+    const envelopeWahPresetOutputDifferenceRms = Math.sqrt(
+      envelopeWahPresetDifferenceSquared /
+        Math.max(envelopeWahPresetDifferenceSamples, 1),
+    );
+    const envelopeWahMemoryAfterVersionedPreset = await readEffectMemory(8);
+    if (envelopeWahPresetCompareEnd <= envelopeWahPresetCompareStart ||
+        envelopeWahPresetOutputDifferenceRms < 1e-5 ||
+        envelopeWahMemoryAfterVersionedPreset.bytes !==
+          envelopeWahMemoryBeforeVersionedPreset.bytes ||
+        envelopeWahMemoryAfterVersionedPreset.chainMemoryBytes !==
+          envelopeWahMemoryBeforeVersionedPreset.chainMemoryBytes ||
+        envelopeWahMemoryAfterVersionedPreset.wasmMemoryBytes !==
+          envelopeWahMemoryBeforeVersionedPreset.wasmMemoryBytes) {
+      throw new Error(`The native v2 Envelope Wah preset did not change guitar audio without changing allocated memory: ${JSON.stringify({
+        outputDifferenceRms: envelopeWahPresetOutputDifferenceRms,
+        memoryBefore: envelopeWahMemoryBeforeVersionedPreset,
+        memoryAfter: envelopeWahMemoryAfterVersionedPreset,
+      })}`);
+    }
+    const envelopeWahMemoryBeforeScene = await readEffectMemory(8);
+    await setEnvelopeWahForTest([0.5, 350, 2200, 4, 0, 5, 80, 5, 0, 1, 0]);
+    const envelopeWahSceneOutput = await capture(null, 5);
+    const envelopeWahSceneSwitch = measureSceneSwitch(
+      envelopeWahSceneOutput, lastAppliedScene,
+      "Envelope Wah Reverse Funk", false,
+    );
+    const envelopeWahMaskAfterScene = await inspectAppliedSceneMask();
+    const envelopeWahLoaded = DEFAULT_PARAMETERS.envelopeWah;
+    if (!lastAppliedScene.accepted ||
+        lastAppliedScene.parameters?.[ENVELOPE_WAH_SCENE_EFFECT_ID]?.voicing !==
+          "reverse-funk" ||
+        envelopeWahLoaded[10] !== 6 ||
+        touchWahVoicing.value !== "reverse-funk" ||
+        Number(touchWahMinimum.value) !== 260 ||
+        Number(touchWahMaximum.value) !== 3340 ||
+        JSON.stringify(envelopeWahMaskAfterScene) !==
+          JSON.stringify(envelopeWahSceneMask) ||
+        workletNode !== originalWorkletNode) {
+      throw new Error(`The saved Envelope Wah scene did not restore its voice, parameters, and bypass state: ${JSON.stringify({
+        applied: lastAppliedScene,
+        parameters: envelopeWahLoaded,
+        voicing: touchWahVoicing.value,
+        enabled: envelopeWahMaskAfterScene[8],
+      })}`);
+    }
+    const envelopeWahCompareStart = Math.max(
+      8192, envelopeWahSceneSwitch.switchFrame + 1024,
+    );
+    const envelopeWahCompareEnd = Math.min(
+      reference.frames, envelopeWahCompareStart + 4096,
+    );
+    let envelopeWahDifferenceSquared = 0;
+    let envelopeWahDifferenceSamples = 0;
+    for (let frame = envelopeWahCompareStart;
+         frame < envelopeWahCompareEnd; ++frame) {
+      for (let channel = 0; channel < channels; ++channel) {
+        const sampleIndex = frame * channels + channel;
+        envelopeWahDifferenceSquared += (
+          envelopeWahSceneOutput[sampleIndex] - sceneOffOutput[sampleIndex]
+        ) ** 2;
+        envelopeWahDifferenceSamples += 1;
+      }
+    }
+    const envelopeWahOutputDifferenceRms = Math.sqrt(
+      envelopeWahDifferenceSquared /
+        Math.max(envelopeWahDifferenceSamples, 1),
+    );
+    const envelopeWahMemoryAfterScene = await readEffectMemory(8);
+    if (envelopeWahCompareEnd <= envelopeWahCompareStart ||
+        envelopeWahOutputDifferenceRms < 1e-5 ||
+        envelopeWahMemoryAfterScene.bytes !== envelopeWahMemoryBeforeScene.bytes ||
+        envelopeWahMemoryAfterScene.chainMemoryBytes !==
+          envelopeWahMemoryBeforeScene.chainMemoryBytes ||
+        envelopeWahMemoryAfterScene.wasmMemoryBytes !==
+          envelopeWahMemoryBeforeScene.wasmMemoryBytes) {
+      throw new Error(`The saved Envelope Wah scene did not change guitar audio without changing allocated memory: ${JSON.stringify({
+        outputDifferenceRms: envelopeWahOutputDifferenceRms,
+        memoryBefore: envelopeWahMemoryBeforeScene,
+        memoryAfter: envelopeWahMemoryAfterScene,
+      })}`);
+    }
     return {
       effect: effectName,
       effectIndex: filterIndex,
@@ -45364,9 +45893,10 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
         schemaVersion: 2,
         acceptedStageIds: [
           "clean-boost", "delay", GRUNT_BOOST_SCENE_EFFECT_ID,
-          DATTORRO_SCENE_EFFECT_ID,
+          DATTORRO_SCENE_EFFECT_ID, ENVELOPE_WAH_SCENE_EFFECT_ID,
         ],
-        scenes: ["Delay only", "Grunt Boost +12 dB", "Dattorro Large"],
+        scenes: ["Delay only", "Grunt Boost +12 dB", "Dattorro Large",
+          "Envelope Wah Reverse Funk"],
         transitionFrames: 256,
         transition: versionedPresetTransition,
         outputDifferenceRms: versionedPresetOutputDifferenceRms,
@@ -45406,6 +45936,11 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
           effectStateBytesBefore: dattorroMemoryBeforeVersionedPreset.bytes,
           effectStateBytesAfter: dattorroMemoryAfterVersionedPreset.bytes,
         },
+      },
+      envelopeWah: {
+        scene: envelopeWahSceneSwitch,
+        outputDifferenceRms: envelopeWahOutputDifferenceRms,
+        effectMemoryBytes: envelopeWahMemoryAfterScene.bytes,
       },
       effectSceneSwitch: {
         savedSlots: 5,

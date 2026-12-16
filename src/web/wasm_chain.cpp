@@ -4291,7 +4291,9 @@ public:
     void configure_envelope_wah(float sensitivity, float minimum_hz,
                                 float maximum_hz, float resonance_q,
                                 float level_db, float attack_ms, float release_ms,
-                                float smoothing_ms, std::uint32_t direction) noexcept {
+                                float smoothing_ms, std::uint32_t direction,
+                                std::uint32_t filter_mode,
+                                std::uint32_t voicing) noexcept {
         tabletfx::EnvelopeWahParameters parameters;
         parameters.sensitivity = sensitivity;
         parameters.minimum_hz = minimum_hz;
@@ -4303,8 +4305,14 @@ public:
         parameters.smoothing_ms = smoothing_ms;
         parameters.direction = direction == 1 ? tabletfx::EnvelopeWahDirection::Down
                                               : tabletfx::EnvelopeWahDirection::Up;
+        parameters.filter_mode = filter_mode == 0
+            ? tabletfx::EnvelopeWahFilterMode::Lowpass
+            : filter_mode == 2
+                ? tabletfx::EnvelopeWahFilterMode::Highpass
+                : tabletfx::EnvelopeWahFilterMode::Bandpass;
+        parameters.voicing = static_cast<tabletfx::EnvelopeWahVoicing>(voicing);
         static_cast<tabletfx::EnvelopeWah*>(effects_[8].effect.get())
-            ->configure(static_cast<float>(sample_rate_), channels_, parameters);
+            ->set_parameters(parameters);
     }
 
     void configure_tremolo(float rate_hz, float depth, std::uint32_t waveform,
@@ -9514,11 +9522,13 @@ TABLETFX_WASM_EXPORT void tf_chain_set_wah(
 TABLETFX_WASM_EXPORT void tf_chain_set_envelope_wah(
     void* opaque, float sensitivity, float minimum_hz, float maximum_hz,
     float resonance_q, float level_db, float attack_ms, float release_ms,
-    float smoothing_ms, std::uint32_t direction) noexcept {
+    float smoothing_ms, std::uint32_t direction, std::uint32_t filter_mode,
+    std::uint32_t voicing) noexcept {
     if (opaque != nullptr) {
         as_chain(opaque)->configure_envelope_wah(
             sensitivity, minimum_hz, maximum_hz, resonance_q, level_db,
-            attack_ms, release_ms, smoothing_ms, direction);
+            attack_ms, release_ms, smoothing_ms, direction, filter_mode,
+            voicing);
     }
 }
 

@@ -104,7 +104,7 @@ This is the pinned source's fixed audio/UI order, with its separate persistent I
 | ---: | ---: | --- | --- |
 | 1 | 7 | Classic Fuzz | Generic Drive & fuzz covers a broad fuzz role; this named NAM capture remains a separate, unbundled asset. |
 | 2 | 8 | Treble Boost | Project-authored Treble Booster ID 161 covers the broad role; it is not this NAM capture. |
-| 3 | 9 | Auto Wah | Envelope Wah ID 8 covers a generic touch-wah role. The eight source voices, including voice-specific Q/blend/bottom/attack and reverse behavior, remain an implementation gap. |
+| 3 | 9 | Auto Wah | Envelope Wah ID 8 now has eight project-authored selectable voices (Classic funk, Soft soul, Fast quack, Wide sweep, Dark vowel, Reverse funk, Single coils, and Humbuckers), with its existing Custom default preserved. Sensitivity/range/decay follow the pinned comparison data; Q, blend, heel frequency, attack, and filter behavior are project choices. Native, browser/WASM scenes and native-v2 import, and Windows preset-host changes are covered by no-gap tests. This does not claim ToneGrid DSP or sound parity. |
 | 4 | 0 | Studio Comp (`COMP`) | Studio Compressor (`DYN-06`) covers a broad compressor role; exact preset and behavior parity is unverified. |
 | 5 | 4 | Transparent OD (`TIMMY`) | Generic overdrive families cover broad drive use; the named capture is separate. |
 | 6 | 2 | Horse OD (`CENTURA`) | Generic overdrive families cover broad drive use; the named capture is separate. |
@@ -115,6 +115,8 @@ This is the pinned source's fixed audio/UI order, with its separate persistent I
 | 11 | 5 | Vintage Fuzz (`BIG MUFF`) | Generic Drive & fuzz covers a broad fuzz role; the named capture is separate. |
 | 12 | 12 | Graphic EQ | Existing Graphic EQ covers the broad role; compare the eight documented curves and fixed-frequency behavior before claiming parity. The pinned RBJ constant-Q peaking formula implies Q≈1.414, not 0.707. |
 | 13 | 6 | Clean Boost (`BOOST`) | Clean Boost covers a broad gain role; its 0…+24 dB project control is not the source's eight-entry +1…+12 dB bank. Exact bank/behavior parity is unverified. |
+
+The Auto Wah voice bank reuses Envelope Wah ID 8 and adds no picker row or instrument membership. The project preserves the existing Custom values and applies named voices to its existing filter without resetting envelope/filter history. Its schema-v5 browser scenes accept and validate the new typed state; schema-v4 scenes migrate without inventing Wah settings. Native preset-graph, WASAPI adapter, and HeadlessChrome tests cover a 256-frame scene/preset transition while prerecorded guitar remains audible. See the benchmark, memory, and Float32 boundary evidence in [`LATENCY_AND_QUALITY.md`](LATENCY_AND_QUALITY.md) and the pinned source record in `research-state.json`.
 
 ### ToneGrid output-DSP crosswalk
 
