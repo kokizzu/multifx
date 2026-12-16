@@ -483,6 +483,7 @@ const EFFECT_NAMES = [
   "Adaptive Mains Hum Reducer · project-authored",
   "Grunt Boost · project-authored, no Fender parity",
   "Treble Booster · project-authored high-pass boost, no Rangemaster parity",
+  "Dattorro Reverb · project-authored plate-class tank",
 ];
 const phaseInvertByEffect = new Uint8Array(EFFECT_NAMES.length);
 const blockMixPercentByEffect = new Uint8Array(EFFECT_NAMES.length).fill(100);
@@ -632,6 +633,7 @@ const DEFAULT_PARAMETERS = {
   spectralReverb: [4, 8500, 0.25, 0.35, 12, 1],
   chamberReverb: [0.22, 1.35, 8, 0.75, 0.72, 0.40, 8000, 80, 0, 0,
     1, 0, 0, 2, 0, 0],
+  dattorroReverb: [0, 1.5, 12, 40, 15],
   greerLightspeed: [0.25, 0.5, 0, 10],
   gruntBoostDb: 0,
   trebleBooster: [500, 6, 0, 1, 10],
@@ -1745,6 +1747,13 @@ const chamberReverbControls = {
   earlyDiffusionTimeMs: document.querySelector("#chamber-reverb-early-diffusion-time-ms"),
   lateInputMixPercent: document.querySelector("#chamber-reverb-late-input-mix-percent"),
   stereoSpacingMs: document.querySelector("#chamber-reverb-stereo-spacing-ms"),
+};
+const dattorroReverbControls = {
+  mode: document.querySelector("#dattorro-reverb-mode"),
+  timeSeconds: document.querySelector("#dattorro-reverb-time-seconds"),
+  predelayMs: document.querySelector("#dattorro-reverb-predelay-ms"),
+  colorPercent: document.querySelector("#dattorro-reverb-color-percent"),
+  mixPercent: document.querySelector("#dattorro-reverb-mix-percent"),
 };
 const toneMasterTubeBiasTremoloDivisionNames = [
   "Whole", "Dotted half", "Half", "Dotted quarter", "Quarter",
@@ -8021,15 +8030,22 @@ function parseEffectSceneDocument(parsed) {
   }
   const slots = parsed.slots.map((scene) => {
     if (scene === null) return null;
+    const hasLegacyEnabledMask = Array.isArray(scene?.enabled) &&
+      scene.enabled.length === EFFECT_NAMES.length - 1;
     if (!scene || typeof scene !== "object" ||
         typeof scene.name !== "string" ||
         scene.name.trim().length === 0 || scene.name.trim().length > 32 ||
         !Array.isArray(scene.enabled) ||
-        scene.enabled.length !== EFFECT_NAMES.length ||
+        (scene.enabled.length !== EFFECT_NAMES.length && !hasLegacyEnabledMask) ||
         scene.enabled.some((enabled) => typeof enabled !== "boolean")) {
       throw new Error("Saved scene data is invalid.");
     }
-    const result = { name: scene.name.trim(), enabled: scene.enabled.slice() };
+    const result = {
+      name: scene.name.trim(),
+      enabled: hasLegacyEnabledMask
+        ? [...scene.enabled, false]
+        : scene.enabled.slice(),
+    };
     if (parsed.schemaVersion >= 2 &&
         Object.prototype.hasOwnProperty.call(scene, "cleanBoostDb")) {
       const cleanBoostDb = scene.cleanBoostDb;
@@ -15272,6 +15288,35 @@ for (const control of Object.values(chamberReverbControls)) {
   control.addEventListener("change", updateChamberReverb);
 }
 updateChamberReverb();
+
+function updateDattorroReverb() {
+  const controls = dattorroReverbControls;
+  const values = [
+    Number(controls.mode.value),
+    Number(controls.timeSeconds.value),
+    Number(controls.predelayMs.value),
+    Number(controls.colorPercent.value),
+    Number(controls.mixPercent.value),
+  ];
+  DEFAULT_PARAMETERS.dattorroReverb = values;
+  controls.mode.parentElement.querySelector("output").value =
+    ["Room", "Plate", "Large"][values[0]] || "Room";
+  controls.timeSeconds.parentElement.querySelector("output").value =
+    `${values[1].toFixed(2)} s`;
+  controls.predelayMs.parentElement.querySelector("output").value =
+    `${Math.round(values[2])} ms`;
+  controls.colorPercent.parentElement.querySelector("output").value =
+    `${Math.round(values[3])}%`;
+  controls.mixPercent.parentElement.querySelector("output").value =
+    `${Math.round(values[4])}%`;
+  workletNode?.port.postMessage({ type: "dattorro-reverb", value: values });
+}
+
+for (const control of Object.values(dattorroReverbControls)) {
+  control.addEventListener("input", updateDattorroReverb);
+  control.addEventListener("change", updateDattorroReverb);
+}
+updateDattorroReverb();
 
 function updateStereoCrossover() {
   const values = {
@@ -27356,8 +27401,8 @@ async function runGreerLightspeedBrowserSmokeTest(reference, captureView, captur
       Number(effectRow.querySelector("[data-effect]")?.dataset.effect));
     const descriptor = effectDescriptorsById.get("greer-lightspeed-project-authored");
     const note = document.querySelector("[data-greer-lightspeed-note]")?.textContent ?? "";
-    if (EFFECT_NAMES.length !== 162 || rows.length !== 162 ||
-        effectMemory.length !== 162 || ids.some((id, index) => id !== index) ||
+    if (EFFECT_NAMES.length !== 163 || rows.length !== 163 ||
+        effectMemory.length !== 163 || ids.some((id, index) => id !== index) ||
         !EFFECT_NAMES[effectIndex]?.startsWith("Lightspeed · project-authored") ||
         row?.dataset.category !== "drive" ||
         row?.dataset.effectDescriptor !== "greer-lightspeed-project-authored" ||
@@ -27529,8 +27574,8 @@ async function runGruntBoostBrowserSmokeTest(reference, captureView, captureBuff
     const row = document.querySelector(`[data-effect="${effectIndex}"]`)?.closest(".effect-row");
     const ids = rows.map((effectRow) =>
       Number(effectRow.querySelector("[data-effect]")?.dataset.effect));
-    if (EFFECT_NAMES.length !== 162 || rows.length !== 162 ||
-        effectMemory.length !== 162 || ids.some((id, index) => id !== index) ||
+    if (EFFECT_NAMES.length !== 163 || rows.length !== 163 ||
+        effectMemory.length !== 163 || ids.some((id, index) => id !== index) ||
         !EFFECT_NAMES[effectIndex]?.startsWith("Grunt Boost · project-authored") ||
         row?.dataset.category !== "drive" ||
         row?.dataset.effectDescriptor !== "grunt-boost-project-authored" ||
@@ -27670,8 +27715,8 @@ async function runTrebleBoosterBrowserSmokeTest(reference, captureView, captureB
     const ids = rows.map((effectRow) =>
       Number(effectRow.querySelector("[data-effect]")?.dataset.effect));
     const note = document.querySelector("[data-treble-booster-note]")?.textContent ?? "";
-    if (EFFECT_NAMES.length !== 162 || rows.length !== 162 ||
-        effectMemory.length !== 162 || ids.some((id, index) => id !== index) ||
+    if (EFFECT_NAMES.length !== 163 || rows.length !== 163 ||
+        effectMemory.length !== 163 || ids.some((id, index) => id !== index) ||
         !EFFECT_NAMES[effectIndex]?.startsWith("Treble Booster · project-authored") ||
         row?.dataset.category !== "drive" ||
         row?.dataset.effectDescriptor !== "treble-booster" ||
@@ -28217,8 +28262,8 @@ async function runToneMasterTubeBiasTremoloBrowserSmokeTest(reference, captureVi
     const checkbox = row?.querySelector("[data-effect]");
     const ids = rows.map((effectRow) =>
       Number(effectRow.querySelector("[data-effect]")?.dataset.effect));
-    if (EFFECT_NAMES.length !== 162 || rows.length !== 162 ||
-        effectMemory.length !== 162 || ids.some((id, index) => id !== index) ||
+    if (EFFECT_NAMES.length !== 163 || rows.length !== 163 ||
+        effectMemory.length !== 163 || ids.some((id, index) => id !== index) ||
         !EFFECT_NAMES[effectIndex]?.startsWith("Tube Bias Tremolo") ||
         row?.dataset.category !== "modulation" ||
         row.querySelector(".effect-number")?.textContent.trim() !== "155" ||
@@ -28433,8 +28478,8 @@ async function runSpectralReverbBrowserSmokeTest(reference, captureView, capture
     const checkbox = row?.querySelector("[data-effect]");
     const ids = rows.map((effectRow) =>
       Number(effectRow.querySelector("[data-effect]")?.dataset.effect));
-    if (EFFECT_NAMES.length !== 162 || rows.length !== 162 ||
-        effectMemory.length !== 162 || ids.some((id, index) => id !== index) ||
+    if (EFFECT_NAMES.length !== 163 || rows.length !== 163 ||
+        effectMemory.length !== 163 || ids.some((id, index) => id !== index) ||
         !EFFECT_NAMES[effectIndex]?.startsWith("Spectral Reverb · project-authored") ||
         row?.dataset.category !== "reverb" ||
         row.querySelector(".effect-number")?.textContent.trim() !== "156" ||
@@ -28617,8 +28662,8 @@ async function runChamberReverbBrowserSmokeTest(reference, captureView, captureB
     const checkbox = row?.querySelector("[data-effect]");
     const ids = rows.map((effectRow) =>
       Number(effectRow.querySelector("[data-effect]")?.dataset.effect));
-    if (EFFECT_NAMES.length !== 162 || rows.length !== 162 ||
-        effectMemory.length !== 162 || ids.some((id, index) => id !== index) ||
+    if (EFFECT_NAMES.length !== 163 || rows.length !== 163 ||
+        effectMemory.length !== 163 || ids.some((id, index) => id !== index) ||
         !EFFECT_NAMES[effectIndex]?.startsWith("Chamber Reverb · project-authored") ||
         row?.dataset.category !== "reverb" ||
         row.querySelector(".effect-number")?.textContent.trim() !== "157" ||
@@ -28791,6 +28836,478 @@ async function runChamberReverbBrowserSmokeTest(reference, captureView, captureB
     document.querySelectorAll("[data-effect]").forEach((input, index) => {
       input.checked = previousEffectState[index];
       workletNode?.port.postMessage({ type: "enable", index, value: previousEffectState[index] });
+    });
+    effectCategoryFilter.value = previousCategory;
+    effectSearch.value = previousSearch;
+    updateEffectBrowser();
+    workletNode?.port.postMessage({ type: "reset" });
+    workletNode?.port.postMessage({ type: "capture-reset" });
+  }
+}
+
+async function runDattorroReverbBrowserSmokeTest(reference, captureView, captureBuffer) {
+  const effectIndex = 162;
+  const controls = Object.values(dattorroReverbControls);
+  const previousControls = controls.map((control) => control.value);
+  const previousParameters = [...DEFAULT_PARAMETERS.dattorroReverb];
+  const previousEffectState = enabledEffects();
+  const previousCategory = effectCategoryFilter.value;
+  const previousSearch = effectSearch.value;
+  let barrierSequence = 0;
+  let captureResetSequence = 0;
+  try {
+    const ready = await processorReady;
+    if (!workletNode || !decodedAudio || !audioContext || !reference ||
+        decodedAudio.numberOfChannels !== 2 || reference.channels !== 2 ||
+        decodedAudio.sampleRate !== 48000 || controls.length !== 5) {
+      throw new Error("Dattorro Reverb smoke requires the local stereo Guitar-TECHS DI at 48 kHz.");
+    }
+    const rows = [...effectsList.querySelectorAll(".effect-row")];
+    const row = document.querySelector(`[data-effect="${effectIndex}"]`)
+      ?.closest(".effect-row");
+    const checkbox = row?.querySelector("[data-effect]");
+    const ids = rows.map((effectRow) =>
+      Number(effectRow.querySelector("[data-effect]")?.dataset.effect));
+    if (ready.indexCapacitySelfTest !== 0 || ready.effects?.[effectIndex] !== "dattorro-reverb" ||
+        EFFECT_NAMES.length !== 163 || rows.length !== 163 ||
+        effectMemory.length !== 163 || ids.some((id, index) => id !== index) ||
+        !EFFECT_NAMES[effectIndex]?.startsWith("Dattorro Reverb · project-authored") ||
+        row?.dataset.category !== "reverb" ||
+        row.querySelector(".effect-number")?.textContent.trim() !== "163" ||
+        row.querySelector(".effect-category-tag")?.textContent.trim() !== "Reverb" ||
+        checkbox?.checked || checkbox?.defaultChecked || previousEffectState[effectIndex] ||
+        previousParameters.join(",") !== "0,1.5,12,40,15" ||
+        !(effectMemory[effectIndex] > 150000 && effectMemory[effectIndex] < 300000)) {
+      throw new Error(`Dattorro Reverb picker, default, preparation, or index-boundary check failed: ${JSON.stringify({
+        names: EFFECT_NAMES.length, rows: rows.length, memorySlots: effectMemory.length,
+        lastId: ids.at(-1), category: row?.dataset.category,
+        parameters: previousParameters, effectMemoryBytes: effectMemory[effectIndex],
+        indexCapacitySelfTest: ready.indexCapacitySelfTest,
+      })}`);
+    }
+    for (const [control, minimum, maximum] of [
+      [dattorroReverbControls.timeSeconds, "0.2", "10"],
+      [dattorroReverbControls.predelayMs, "0", "100"],
+      [dattorroReverbControls.colorPercent, "0", "100"],
+      [dattorroReverbControls.mixPercent, "0", "100"],
+    ]) {
+      if (control.min !== minimum || control.max !== maximum) {
+        throw new Error(`Dattorro Reverb control bounds mismatch for ${control.id}.`);
+      }
+    }
+    if ([...dattorroReverbControls.mode.options].map((option) => option.value).join(",") !== "0,1,2" ||
+        dattorroReverbControls.mode.value !== "0") {
+      throw new Error("Dattorro Reverb mode must expose the Room, Plate, and Large profiles with Room as default.");
+    }
+    effectCategoryFilter.value = "reverb";
+    effectSearch.value = "dattorro reverb";
+    updateEffectBrowser();
+    if (row.hidden) throw new Error("The Reverb picker cannot find Dattorro Reverb.");
+
+    let inputStartFrame = 0;
+    const inputChannels = Array.from(
+      { length: decodedAudio.numberOfChannels },
+      (_, channel) => decodedAudio.getChannelData(channel),
+    );
+    while (inputStartFrame < decodedAudio.length &&
+        inputChannels.every((channel) => Math.abs(channel[inputStartFrame]) <= 1e-6)) {
+      inputStartFrame += 1;
+    }
+    if (inputStartFrame >= decodedAudio.length) {
+      throw new Error("Dattorro Reverb Guitar-TECHS DI fixture is silent.");
+    }
+    const inputStartSample = inputStartFrame * reference.channels;
+    const captureSamples = reference.samples.length - inputStartSample;
+    const usableFrames = Math.floor(captureSamples / reference.channels);
+    if (usableFrames < audioContext.sampleRate * 3) {
+      throw new Error(`Dattorro Reverb switch test needs at least 3 seconds of local Guitar-TECHS DI; got ${usableFrames} frames.`);
+    }
+    const setParameters = (values) => {
+      dattorroReverbControls.mode.value = String(values[0]);
+      dattorroReverbControls.timeSeconds.value = String(values[1]);
+      dattorroReverbControls.predelayMs.value = String(values[2]);
+      dattorroReverbControls.colorPercent.value = String(values[3]);
+      dattorroReverbControls.mixPercent.value = String(values[4]);
+      updateDattorroReverb();
+    };
+    const setEffectStates = async (enabled) => {
+      document.querySelectorAll("[data-effect]").forEach((input, index) => {
+        input.checked = index === 0 || (enabled && index === effectIndex);
+        workletNode.port.postMessage({
+          type: "enable", index, value: input.checked,
+        });
+      });
+      await waitForWorkletBarrier(
+        workletNode.port, `dattorro-enable-${++barrierSequence}`,
+      );
+    };
+    const resetCapture = async () => {
+      workletNode.port.postMessage({ type: "reset" });
+      await waitForWorkletBarrier(
+        workletNode.port, `dattorro-reset-${++barrierSequence}`,
+      );
+      const token = ++captureResetSequence;
+      const applied = new Promise((resolve, reject) => {
+        const timeout = setTimeout(() => {
+          workletNode.port.removeEventListener("message", onMessage);
+          reject(new Error("Timed out waiting for the Dattorro Reverb capture reset."));
+        }, 5000);
+        const onMessage = (event) => {
+          if (event.data?.type !== "capture-reset-applied" ||
+              event.data.token !== token) return;
+          clearTimeout(timeout);
+          workletNode.port.removeEventListener("message", onMessage);
+          resolve();
+        };
+        workletNode.port.addEventListener("message", onMessage);
+        workletNode.port.postMessage({
+          type: "capture-reset", token,
+          startOnInput: true, resetChainAtInput: true,
+        });
+      });
+      await applied;
+      Atomics.store(captureView, 0, 0);
+      Atomics.store(captureView, 1, 0);
+      playbackOffset = 0;
+    };
+    const capture = async (enabled, values) => {
+      setParameters(values);
+      await setEffectStates(enabled);
+      await resetCapture();
+      playButton.click();
+      await Promise.race([
+        playTask,
+        new Promise((_, reject) => setTimeout(
+          () => reject(new Error("Timed out starting Guitar-TECHS Play for Dattorro Reverb.")),
+          5000,
+        )),
+      ]);
+      await waitForCapture(captureView, captureSamples);
+      stopSource(false);
+      const output = new Float32Array(captureBuffer).slice(0, captureSamples);
+      if (output.length !== captureSamples ||
+          output.some((sample) => !Number.isFinite(sample))) {
+        throw new Error("Dattorro Reverb Play capture has invalid length or non-finite samples.");
+      }
+      return output;
+    };
+    const readMemory = async () => new Promise((resolve, reject) => {
+      const token = `dattorro-memory-${Date.now()}-${++barrierSequence}`;
+      const timeout = setTimeout(() => {
+        workletNode.port.removeEventListener("message", onMessage);
+        reject(new Error("Timed out reading Dattorro Reverb effect memory."));
+      }, 5000);
+      const onMessage = (event) => {
+        if (event.data?.type !== "test-effect-memory-result" ||
+            event.data.token !== token) return;
+        clearTimeout(timeout);
+        workletNode.port.removeEventListener("message", onMessage);
+        resolve({
+          effectBytes: Number(event.data.bytes),
+          chainBytes: Number(event.data.chainMemoryBytes),
+          wasmBytes: Number(event.data.wasmMemoryBytes),
+        });
+      };
+      workletNode.port.addEventListener("message", onMessage);
+      workletNode.port.postMessage({
+        type: "test-effect-memory", token, index: effectIndex,
+      });
+    });
+    const differenceRms = (left, right, startSample, endSample) => {
+      let squares = 0;
+      let count = 0;
+      const end = Math.min(left.length, right.length, endSample);
+      for (let index = Math.max(0, startSample); index < end; index += 1) {
+        const difference = left[index] - right[index];
+        squares += difference * difference;
+        count += 1;
+      }
+      return Math.sqrt(squares / Math.max(1, count));
+    };
+    const maxStep = (samples, boundaryFrame, radiusFrames) => {
+      const firstFrame = Math.max(1, boundaryFrame - radiusFrames);
+      const lastFrame = Math.min(
+        Math.floor(samples.length / reference.channels),
+        boundaryFrame + radiusFrames,
+      );
+      let maximum = 0;
+      for (let frame = firstFrame; frame < lastFrame; frame += 1) {
+        for (let channel = 0; channel < reference.channels; channel += 1) {
+          const index = frame * reference.channels + channel;
+          maximum = Math.max(maximum, Math.abs(samples[index] - samples[index - reference.channels]));
+        }
+      }
+      return maximum;
+    };
+    const checkNoSilentBlocks = (samples, dryReference, boundaryFrame) => {
+      const channels = reference.channels;
+      const firstBlock = Math.max(
+        0, Math.floor(Math.max(0, boundaryFrame - 256) / 128) * 128,
+      );
+      const endBlock = Math.min(
+        Math.floor(samples.length / channels),
+        Math.ceil((boundaryFrame + 256) / 128) * 128,
+      );
+      let minimumOutputRms = Number.POSITIVE_INFINITY;
+      let minimumDryRms = Number.POSITIVE_INFINITY;
+      let minimumOutputToDryRatio = Number.POSITIVE_INFINITY;
+      let minimumThresholdRms = Number.POSITIVE_INFINITY;
+      let blocksChecked = 0;
+      for (let startFrame = firstBlock; startFrame + 128 <= endBlock;
+           startFrame += 128) {
+        const start = startFrame * channels;
+        const end = (startFrame + 128) * channels;
+        let outputSquares = 0;
+        let drySquares = 0;
+        for (let sample = start; sample < end; sample += 1) {
+          outputSquares += samples[sample] * samples[sample];
+          drySquares += dryReference[sample] * dryReference[sample];
+        }
+        const sampleCount = Math.max(1, end - start);
+        const outputRms = Math.sqrt(outputSquares / sampleCount);
+        const dryRms = Math.sqrt(drySquares / sampleCount);
+        const thresholdRms = Math.max(1e-7, dryRms * 0.02);
+        minimumOutputRms = Math.min(minimumOutputRms, outputRms);
+        minimumDryRms = Math.min(minimumDryRms, dryRms);
+        minimumThresholdRms = Math.min(minimumThresholdRms, thresholdRms);
+        minimumOutputToDryRatio = Math.min(
+          minimumOutputToDryRatio, outputRms / Math.max(dryRms, 1e-7),
+        );
+        blocksChecked += 1;
+        if (outputRms < thresholdRms) {
+          return {
+            passed: false, blocksChecked, minimumOutputRms, minimumDryRms,
+            minimumOutputToDryRatio, minimumThresholdRms,
+          };
+        }
+      }
+      return {
+        passed: blocksChecked >= 4, blocksChecked, minimumOutputRms,
+        minimumDryRms, minimumOutputToDryRatio, minimumThresholdRms,
+      };
+    };
+
+    await audioContext.resume();
+    await stopBrowserSmokePlaybackAndWait();
+    const memoryBeforePlayback = await readMemory();
+    const dry = await capture(false, previousParameters);
+    const memoryAfterDryPlayback = await readMemory();
+    const activeParameters = [1, 2.6, 21, 82, 65];
+    const wet = await capture(true, activeParameters);
+    const activeMemory = await readMemory();
+    let drySquares = 0;
+    let wetDifferenceSquares = 0;
+    for (let index = 0; index < wet.length; index += 1) {
+      drySquares += dry[index] * dry[index];
+      wetDifferenceSquares += (wet[index] - dry[index]) ** 2;
+    }
+    const dryRms = Math.sqrt(drySquares / Math.max(1, dry.length));
+    const wetDifferenceRms = Math.sqrt(wetDifferenceSquares / Math.max(1, wet.length));
+    if (dryRms < 1e-6 || wetDifferenceRms < 1e-4 ||
+        memoryAfterDryPlayback.effectBytes !== memoryBeforePlayback.effectBytes ||
+        memoryAfterDryPlayback.wasmBytes !== memoryBeforePlayback.wasmBytes ||
+        activeMemory.effectBytes !== memoryBeforePlayback.effectBytes ||
+        activeMemory.chainBytes !== memoryAfterDryPlayback.chainBytes ||
+        activeMemory.wasmBytes !== memoryBeforePlayback.wasmBytes ||
+        !(activeMemory.effectBytes > 150000 && activeMemory.effectBytes < 300000)) {
+      throw new Error(`Dattorro Reverb Play, parameter response, or prepared-memory check failed: ${JSON.stringify({
+        dryRms, wetDifferenceRms, memoryBeforePlayback, activeMemory,
+      })}`);
+    }
+
+    // Change mix while a single source remains active. Mix zero must converge
+    // to the exact dry path after the core's 20 ms parameter ramp, then return
+    // to a wet response without reallocating or resetting the stored tail.
+    await setParameters(activeParameters);
+    await setEffectStates(true);
+    await resetCapture();
+    playButton.click();
+    await Promise.race([
+      playTask,
+      new Promise((_, reject) => setTimeout(
+        () => reject(new Error("Timed out starting the continuous Dattorro control-change capture.")),
+        5000,
+      )),
+    ]);
+    const framesToSamples = (frames) => Math.floor(frames) * reference.channels;
+    const mixZeroTarget = framesToSamples(usableFrames * 0.16);
+    await waitForCapture(captureView, mixZeroTarget);
+    dattorroReverbControls.mixPercent.value = "0";
+    updateDattorroReverb();
+    await waitForWorkletBarrier(
+      workletNode.port, `dattorro-mix-zero-${++barrierSequence}`,
+    );
+    const mixZeroAppliedSamples = Atomics.load(captureView, 0);
+    const rampGuardSamples = framesToSamples(audioContext.sampleRate * 0.035);
+    const dryMixStart = mixZeroAppliedSamples + rampGuardSamples;
+    const dryMixEnd = dryMixStart + framesToSamples(audioContext.sampleRate * 0.08);
+    await waitForCapture(captureView, dryMixEnd);
+    const duringMixZero = new Float32Array(captureBuffer).slice(0, dryMixEnd);
+    const mixZeroDifferenceRms = differenceRms(
+      duringMixZero, dry, dryMixStart, dryMixEnd,
+    );
+
+    const mixRestoreTarget = framesToSamples(usableFrames * 0.34);
+    await waitForCapture(captureView, mixRestoreTarget);
+    dattorroReverbControls.mixPercent.value = String(activeParameters[4]);
+    updateDattorroReverb();
+    await waitForWorkletBarrier(
+      workletNode.port, `dattorro-mix-restore-${++barrierSequence}`,
+    );
+    const mixRestoreAppliedSamples = Atomics.load(captureView, 0);
+    const wetMixStart = mixRestoreAppliedSamples + rampGuardSamples;
+    const wetMixEnd = wetMixStart + framesToSamples(audioContext.sampleRate * 0.10);
+    await waitForCapture(captureView, wetMixEnd);
+    const duringMixRestore = new Float32Array(captureBuffer).slice(0, wetMixEnd);
+    const mixRestoreDifferenceRms = differenceRms(
+      duringMixRestore, dry, wetMixStart, wetMixEnd,
+    );
+    const memoryAfterParameterChanges = await readMemory();
+
+    const scheduleEnabled = async (enabled, atFrame) => new Promise((resolve, reject) => {
+      const sampleCount = framesToSamples(atFrame);
+      const timeout = setTimeout(() => {
+        workletNode.port.removeEventListener("message", onMessage);
+        reject(new Error(`Timed out scheduling Dattorro Reverb enabled=${enabled}.`));
+      }, 5000);
+      const onMessage = (event) => {
+        const data = event.data;
+        if (data?.index !== effectIndex) return;
+        if (data.type === "test-effect-enable-schedule-error") {
+          clearTimeout(timeout);
+          workletNode.port.removeEventListener("message", onMessage);
+          reject(new Error(`Dattorro Reverb schedule rejected: ${JSON.stringify(data)}.`));
+        } else if (data.type === "test-effect-enable-applied" &&
+                   data.scheduledSampleCount === sampleCount) {
+          clearTimeout(timeout);
+          workletNode.port.removeEventListener("message", onMessage);
+          if (!data.accepted || data.enabled !== enabled ||
+              data.captureSampleCount < sampleCount ||
+              data.captureSampleCount - sampleCount > 2 * 128 * reference.channels) {
+            reject(new Error(`Dattorro Reverb switch missed its sample boundary: ${JSON.stringify(data)}.`));
+          } else {
+            resolve(data);
+          }
+        }
+      };
+      workletNode.port.addEventListener("message", onMessage);
+      workletNode.port.postMessage({
+        type: "test-enable-at-capture-sample", index: effectIndex,
+        value: enabled, sampleCount,
+      });
+    });
+    const bypassTargetFrame = Math.floor(usableFrames * 0.56);
+    dattorroReverbControls.mixPercent.value = String(activeParameters[4]);
+    updateDattorroReverb();
+    await waitForWorkletBarrier(
+      workletNode.port, `dattorro-bypass-mix-${++barrierSequence}`,
+    );
+    const bypassApplied = await scheduleEnabled(false, bypassTargetFrame);
+    const enableTargetFrame = Math.floor(usableFrames * 0.78);
+    const enableApplied = await scheduleEnabled(true, enableTargetFrame);
+    await waitForCapture(captureView, captureSamples);
+    stopSource(false);
+    const continuous = new Float32Array(captureBuffer).slice(0, captureSamples);
+    if (continuous.some((sample) => !Number.isFinite(sample))) {
+      throw new Error("Dattorro Reverb control and switch capture contains non-finite samples.");
+    }
+    const bypassFrame = Math.floor(bypassApplied.captureSampleCount / reference.channels);
+    const enableFrame = Math.floor(enableApplied.captureSampleCount / reference.channels);
+    const tailStart = framesToSamples(bypassFrame + 256);
+    const tailEnd = framesToSamples(enableFrame - 128);
+    const bypassTailDifferenceRms = differenceRms(
+      continuous, dry, tailStart, tailEnd,
+    );
+    const reenabledStart = framesToSamples(enableFrame + 256);
+    const reenabledEnd = Math.min(
+      captureSamples, reenabledStart + framesToSamples(audioContext.sampleRate * 0.12),
+    );
+    const reenabledDifferenceRms = differenceRms(
+      continuous, dry, reenabledStart, reenabledEnd,
+    );
+    const dryOffStep = maxStep(dry, bypassFrame, 256);
+    const dryOnStep = maxStep(dry, enableFrame, 256);
+    const offBoundaryStep = maxStep(continuous, bypassFrame, 256);
+    const onBoundaryStep = maxStep(continuous, enableFrame, 256);
+    const bypassNoSilentBlocks = checkNoSilentBlocks(
+      continuous, dry, bypassFrame,
+    );
+    const reenableNoSilentBlocks = checkNoSilentBlocks(
+      continuous, dry, enableFrame,
+    );
+    const stepLimit = Math.max(0.05, dryOffStep * 8, dryOnStep * 8);
+    const memoryAfterSwitches = await readMemory();
+    if (mixZeroDifferenceRms > 1e-4 || mixRestoreDifferenceRms < 1e-5 ||
+        bypassTailDifferenceRms < 1e-5 || reenabledDifferenceRms < 1e-5 ||
+        offBoundaryStep > stepLimit || onBoundaryStep > stepLimit ||
+        !bypassNoSilentBlocks.passed || !reenableNoSilentBlocks.passed ||
+        memoryAfterParameterChanges.effectBytes !== activeMemory.effectBytes ||
+        memoryAfterParameterChanges.chainBytes !== activeMemory.chainBytes ||
+        memoryAfterParameterChanges.wasmBytes !== activeMemory.wasmBytes ||
+        memoryAfterSwitches.effectBytes !== activeMemory.effectBytes ||
+        memoryAfterSwitches.chainBytes !== activeMemory.chainBytes ||
+        memoryAfterSwitches.wasmBytes !== activeMemory.wasmBytes) {
+      throw new Error(`Dattorro Reverb state, tail, continuity, or memory check failed: ${JSON.stringify({
+        mixZeroDifferenceRms, mixRestoreDifferenceRms, bypassTailDifferenceRms,
+        reenabledDifferenceRms, offBoundaryStep, onBoundaryStep, stepLimit,
+        bypassNoSilentBlocks, reenableNoSilentBlocks,
+        activeMemory, memoryAfterParameterChanges, memoryAfterSwitches,
+      })}`);
+    }
+    const load = readLoadWindow();
+    return {
+      effectIndex,
+      category: "Reverb",
+      defaults: previousParameters,
+      activeParameters,
+      localFixture: "prerecorded stereo Guitar-TECHS DI through Play/capture",
+      effectSlots: EFFECT_NAMES.length,
+      effectMemoryBytes: activeMemory.effectBytes,
+      chainMemoryBytes: activeMemory.chainBytes,
+      wasmMemoryBytes: activeMemory.wasmBytes,
+      preparedBeforeFirstLiveEnable: effectMemory[effectIndex] > 0,
+      startupPreparation: ready.effectPreparation,
+      chainMemoryDeltaDuringDryPlaybackBytes:
+        memoryAfterDryPlayback.chainBytes - memoryBeforePlayback.chainBytes,
+      wasmIndexCapacitySelfTest: ready.indexCapacitySelfTest,
+      capturedFrames: Math.floor(captureSamples / reference.channels),
+      dryRms,
+      wetDifferenceRms,
+      mixZeroDifferenceRms,
+      mixRestoreDifferenceRms,
+      bypassTailDifferenceRms,
+      reenabledDifferenceRms,
+      switchRampFrames: 256,
+      bypassCaptureSampleCount: bypassApplied.captureSampleCount,
+      reenabledCaptureSampleCount: enableApplied.captureSampleCount,
+      bypassBoundaryMaxStep: offBoundaryStep,
+      reenabledBoundaryMaxStep: onBoundaryStep,
+      bypassNoSilentBlocks,
+      reenableNoSilentBlocks,
+      boundaryStepLimit: stepLimit,
+      memoryDeltaAfterParameterChangeBytes:
+        memoryAfterParameterChanges.effectBytes - activeMemory.effectBytes,
+      memoryDeltaAfterSwitchesBytes:
+        memoryAfterSwitches.effectBytes - activeMemory.effectBytes,
+      chainMemoryDeltaAfterSwitchesBytes:
+        memoryAfterSwitches.chainBytes - activeMemory.chainBytes,
+      wasmMemoryDeltaAfterSwitchesBytes:
+        memoryAfterSwitches.wasmBytes - activeMemory.wasmBytes,
+      fixedDryLatencyFrames: 0,
+      dattorroCpuPercentAverage: load?.count
+        ? load.sums[effectIndex] / load.count : null,
+      dattorroCpuPercentPeak: load?.peaks[effectIndex] ?? null,
+    };
+  } finally {
+    await stopBrowserSmokePlaybackAndWait();
+    controls.forEach((control, index) => { control.value = previousControls[index]; });
+    DEFAULT_PARAMETERS.dattorroReverb = previousParameters;
+    updateDattorroReverb();
+    document.querySelectorAll("[data-effect]").forEach((input, index) => {
+      input.checked = previousEffectState[index];
+      workletNode?.port.postMessage({
+        type: "enable", index, value: previousEffectState[index],
+      });
     });
     effectCategoryFilter.value = previousCategory;
     effectSearch.value = previousSearch;
@@ -31245,7 +31762,7 @@ async function runToneTiltBrowserSmokeTest(reference, captureView, captureBuffer
     const modeValues = [...shelfTiltMode.options].map((option) => option.value);
     if (!row || row.dataset.category !== "eq" ||
         row.querySelector(".effect-category-tag")?.textContent.trim() !== "Equalizer" ||
-        !checkbox || pickerRows.length !== 162 || EFFECT_NAMES.length !== 162 ||
+        !checkbox || pickerRows.length !== 163 || EFFECT_NAMES.length !== 163 ||
         effectMemory.length !== EFFECT_NAMES.length || !(effectMemory[effectIndex] > 0) ||
         modeValues.join(",") !== "0,1,2,3" ||
         shelfTiltMode.options[0].value !== "0" ||
@@ -31611,8 +32128,8 @@ async function runAdtSpreadBrowserSmokeTest(reference, captureView, captureBuffe
         decodedAudio.numberOfChannels !== 2 || reference.channels !== 2 ||
         !row || row.dataset.category !== "stereo" ||
         row.querySelector(".effect-category-tag")?.textContent.trim() !== "Stereo & image" ||
-        document.querySelectorAll(".effect-row").length !== 162 ||
-        EFFECT_NAMES.length !== 162 || effectMemory.length !== EFFECT_NAMES.length ||
+        document.querySelectorAll(".effect-row").length !== 163 ||
+        EFFECT_NAMES.length !== 163 || effectMemory.length !== EFFECT_NAMES.length ||
         modeOptions.join(",") !== "0,1,2,3" ||
         adtControls.length !== 6 ||
         enhancerControls[11].min !== "-24" || enhancerControls[11].max !== "24" ||
@@ -35553,7 +36070,7 @@ async function runFastHardGateBrowserSmokeTest(reference, captureView, captureBu
       floorMaximum: fastHardGateFloor.max,
       sidechainSource: previousSidechainSource,
     };
-    if (EFFECT_NAMES.length !== 162 || rows.length !== 162 ||
+    if (EFFECT_NAMES.length !== 163 || rows.length !== 163 ||
         effectMemory.length !== EFFECT_NAMES.length || ids.some((id, index) => id !== index) ||
         !row || row.dataset.category !== "dynamics" ||
         row.querySelector(".effect-category-tag")?.textContent.trim() !== "Dynamics" ||
@@ -42728,7 +43245,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
   const preparedLazyEffectIndices = [
     112, 115, 123, 125, 126, 127, 129, 130, 131, 132, 133, 134,
     135, 136, 137, 138, 139, 146, 149, 150, 151, 152, 153, 154,
-    155, 156, 157, 158, 159, 160, 161,
+    155, 156, 157, 158, 159, 160, 161, 162,
   ];
   const unpreparedLazyEffectIndices = preparedLazyEffectIndices.filter(
     (index) => !Number.isFinite(readyState.effectMemoryBytes?.[index]) ||
@@ -43102,8 +43619,58 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
         actualEnabled: afterInvalidGruntBoostState.value,
       })}`);
     }
+    const legacyEnabledMask = initialState.value.slice(0, -1);
+    for (const schemaVersion of [1, 2, EFFECT_SCENE_SCHEMA_VERSION]) {
+      const legacyScene = {
+        name: `Legacy v${schemaVersion}`,
+        enabled: legacyEnabledMask.slice(),
+      };
+      if (schemaVersion >= 2) legacyScene.cleanBoostDb = 4.5;
+      if (schemaVersion === EFFECT_SCENE_SCHEMA_VERSION) {
+        legacyScene.parameters = {
+          [GRUNT_BOOST_SCENE_EFFECT_ID]: {
+            [GRUNT_BOOST_SCENE_PARAMETER_ID]: 12,
+          },
+        };
+      }
+      const document = { schemaVersion, slots: emptyEffectSceneSlots() };
+      document.slots[0] = legacyScene;
+      const migrated = parseEffectSceneDocument(document)[0];
+      if (migrated?.name !== `Legacy v${schemaVersion}` ||
+          migrated.enabled.length !== EFFECT_NAMES.length ||
+          migrated.enabled.at(-1) !== false ||
+          JSON.stringify(migrated.enabled.slice(0, -1)) !==
+            JSON.stringify(legacyEnabledMask) ||
+          (schemaVersion >= 2 && migrated.cleanBoostDb !== 4.5) ||
+          (schemaVersion === EFFECT_SCENE_SCHEMA_VERSION &&
+           migrated.parameters?.[GRUNT_BOOST_SCENE_EFFECT_ID]?.[
+             GRUNT_BOOST_SCENE_PARAMETER_ID
+           ] !== 12)) {
+        throw new Error(`Schema-v${schemaVersion} must append Dattorro as disabled to the exact prior 162-slot mask.`);
+      }
+    }
+    for (const schemaVersion of [1, 2, EFFECT_SCENE_SCHEMA_VERSION]) {
+      for (const malformedLength of [EFFECT_NAMES.length - 2,
+        EFFECT_NAMES.length + 1]) {
+        const malformed = { schemaVersion, slots: emptyEffectSceneSlots() };
+        malformed.slots[0] = {
+          name: `Malformed v${schemaVersion}`,
+          enabled: Array.from({ length: malformedLength }, () => false),
+        };
+        let rejected = false;
+        try {
+          parseEffectSceneDocument(malformed);
+        } catch {
+          rejected = true;
+        }
+        if (!rejected) {
+          throw new Error(`Schema-v${schemaVersion} scene mask length ${malformedLength} must be rejected.`);
+        }
+      }
+    }
+
     const legacySceneSlots = emptyEffectSceneSlots();
-    legacySceneSlots[0] = { name: "Legacy", enabled: initialState.value.slice() };
+    legacySceneSlots[0] = { name: "Legacy", enabled: legacyEnabledMask.slice() };
     clearEffectSceneTestStorage();
     localStorage.setItem(OLDEST_EFFECT_SCENE_STORAGE_KEY, JSON.stringify({
       schemaVersion: 1,
@@ -43112,6 +43679,8 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
     const migratedLegacyScenes = readEffectSceneStorage();
     if (migratedLegacyScenes.error ||
         migratedLegacyScenes.slots[0]?.name !== "Legacy" ||
+        migratedLegacyScenes.slots[0]?.enabled.length !== EFFECT_NAMES.length ||
+        migratedLegacyScenes.slots[0]?.enabled.at(-1) !== false ||
         Object.prototype.hasOwnProperty.call(
           migratedLegacyScenes.slots[0], "cleanBoostDb",
         ) || Object.prototype.hasOwnProperty.call(
@@ -43122,7 +43691,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
     const legacyV2Slots = emptyEffectSceneSlots();
     legacyV2Slots[0] = {
       name: "Legacy v2",
-      enabled: initialState.value.slice(),
+      enabled: legacyEnabledMask.slice(),
       cleanBoostDb: 4.5,
     };
     clearEffectSceneTestStorage();
@@ -43133,11 +43702,40 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
     const migratedLegacyV2Scenes = readEffectSceneStorage();
     if (migratedLegacyV2Scenes.error ||
         migratedLegacyV2Scenes.slots[0]?.name !== "Legacy v2" ||
+        migratedLegacyV2Scenes.slots[0]?.enabled.length !== EFFECT_NAMES.length ||
+        migratedLegacyV2Scenes.slots[0]?.enabled.at(-1) !== false ||
         migratedLegacyV2Scenes.slots[0]?.cleanBoostDb !== 4.5 ||
         Object.prototype.hasOwnProperty.call(
           migratedLegacyV2Scenes.slots[0], "parameters",
         )) {
       throw new Error("Legacy v2 Clean Boost scenes must remain loadable without inventing Grunt Boost values.");
+    }
+    const legacyV3Slots = emptyEffectSceneSlots();
+    legacyV3Slots[0] = {
+      name: "Legacy v3",
+      enabled: legacyEnabledMask.slice(),
+      cleanBoostDb: 5,
+      parameters: {
+        [GRUNT_BOOST_SCENE_EFFECT_ID]: {
+          [GRUNT_BOOST_SCENE_PARAMETER_ID]: 12,
+        },
+      },
+    };
+    clearEffectSceneTestStorage();
+    localStorage.setItem(EFFECT_SCENE_STORAGE_KEY, JSON.stringify({
+      schemaVersion: EFFECT_SCENE_SCHEMA_VERSION,
+      slots: legacyV3Slots,
+    }));
+    const migratedLegacyV3Scenes = readEffectSceneStorage();
+    if (migratedLegacyV3Scenes.error ||
+        migratedLegacyV3Scenes.slots[0]?.name !== "Legacy v3" ||
+        migratedLegacyV3Scenes.slots[0]?.enabled.length !== EFFECT_NAMES.length ||
+        migratedLegacyV3Scenes.slots[0]?.enabled.at(-1) !== false ||
+        migratedLegacyV3Scenes.slots[0]?.cleanBoostDb !== 5 ||
+        migratedLegacyV3Scenes.slots[0]?.parameters?.[
+          GRUNT_BOOST_SCENE_EFFECT_ID
+        ]?.[GRUNT_BOOST_SCENE_PARAMETER_ID] !== 12) {
+      throw new Error("Legacy v3 parameterized scenes must retain their settings and append Dattorro as disabled.");
     }
     const invalidStoredGruntScenes = emptyEffectSceneSlots();
     invalidStoredGruntScenes[0] = {
@@ -43793,6 +44391,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
     }
     const storageBeforeInvalidImport = localStorage.getItem(EFFECT_SCENE_STORAGE_KEY);
     const malformedImportDocument = JSON.parse(exportedSceneLibrary);
+    malformedImportDocument.slots[0].enabled.pop();
     malformedImportDocument.slots[0].enabled.pop();
     let malformedImportRejected = false;
     try {
@@ -47820,7 +48419,7 @@ async function runBrowserSelfTest() {
     }
     const knownCategories = new Set([...effectCategoryFilter.options].map((option) => option.value));
         const expectedEffectIds = Array.from({ length: EFFECT_NAMES.length }, (_, index) => index);
-    const focusedEffectOnly = ["studio-pan-delay", "essex-vibe", "stadium-dynamics-sidechain", "fast-hard-gate", "gate-expander", "adaptive-noise-reducer", "fractal-plex-verb", "fractal-plex-detune", "fractal-plex-time-lfo", "cabinet-ir-filters", "muff-fuzz", "glooper", "deluxe-looper", "phrase-looper", "shuffling-looper", "fractal-tremolo-start-phase", "ladder-filter", "stereo-harmonic-tremolo", "step-tremolo", "heliosphere-delay", "dynamic-bloom", "crystal-echoes", "crisscross-delay", "tesselator-delay", "acoustic-simulator", "porta-box424", "prime-eleven-reverb", "spring-reverb", "room-reverb-tail-modes", "reverse-reverb", "prime-bbd-delay", "feedbacker", "project-shimmer-verb", "xr1-wow-flutter", "mice-distortion", "treble-booster", "audio-driven-synth", "tone-master-tube-bias-tremolo", "synth-texture-reverb", "five-band-eq", "prime-drum-machine", "fractal-global-mix-delay", "delay-tap-tempo", "project-tap-tempo", "fractal-multitap-global-mix", "fractal-resonator", "fractal-resonator-input-gain", "fractal-chromatic-pitch", "compressor-gain-reduction", "pedal-compressor-sidechain", "optical-compressor-sidechain", "fet-compressor-sidechain", "rhythm-tap-delay", "fractal-tzf-auto", "tonegrid-session-recorder"].includes(
+    const focusedEffectOnly = ["studio-pan-delay", "essex-vibe", "stadium-dynamics-sidechain", "fast-hard-gate", "gate-expander", "adaptive-noise-reducer", "fractal-plex-verb", "fractal-plex-detune", "fractal-plex-time-lfo", "cabinet-ir-filters", "muff-fuzz", "glooper", "deluxe-looper", "phrase-looper", "shuffling-looper", "fractal-tremolo-start-phase", "ladder-filter", "stereo-harmonic-tremolo", "step-tremolo", "heliosphere-delay", "dynamic-bloom", "crystal-echoes", "crisscross-delay", "tesselator-delay", "acoustic-simulator", "porta-box424", "prime-eleven-reverb", "spring-reverb", "room-reverb-tail-modes", "reverse-reverb", "prime-bbd-delay", "feedbacker", "project-shimmer-verb", "xr1-wow-flutter", "mice-distortion", "treble-booster", "audio-driven-synth", "tone-master-tube-bias-tremolo", "synth-texture-reverb", "five-band-eq", "prime-drum-machine", "fractal-global-mix-delay", "delay-tap-tempo", "project-tap-tempo", "fractal-multitap-global-mix", "fractal-resonator", "fractal-resonator-input-gain", "fractal-chromatic-pitch", "compressor-gain-reduction", "pedal-compressor-sidechain", "optical-compressor-sidechain", "fet-compressor-sidechain", "rhythm-tap-delay", "fractal-tzf-auto", "tonegrid-session-recorder", "dattorro-reverb", "effect-switch-continuity"].includes(
       new URLSearchParams(location.search).get("selftest"),
     ) || new URLSearchParams(location.search).get("selftest") === "noise-gate-sidechain" ||
       new URLSearchParams(location.search).get("selftest") === "optical-compressor-sidechain" ||
@@ -47829,6 +48428,7 @@ async function runBrowserSelfTest() {
     const multibandCompressorFocusedOnly =
       new URLSearchParams(location.search).get("selftest") === "multiband-compressor";
         if (!focusedEffectOnly && !multibandCompressorFocusedOnly && (EFFECT_NAMES.length !== effectRows.length ||
+        effectMemory.length !== EFFECT_NAMES.length ||
         effectIds.join(",") !== expectedEffectIds.join(",") || initialEffectState[28] ||
         EFFECT_NAMES[64] !== "Auto-Swell Delay · project-authored" ||
         EFFECT_NAMES[65] !== "Shuffling Looper · project-authored" ||
@@ -48100,6 +48700,13 @@ async function runBrowserSelfTest() {
            effectRows[151]?.dataset.category !== "drive" ||
            effectRows[151]?.querySelector(".effect-category-tag")?.textContent !== "Drive & fuzz" ||
            initialEffectState[151] ||
+           !EFFECT_NAMES[162]?.startsWith("Dattorro Reverb · project-authored") ||
+           effectRows[162]?.dataset.category !== "reverb" ||
+           effectRows[162]?.querySelector(".effect-number")?.textContent.trim() !== "163" ||
+           effectRows[162]?.querySelector(".effect-category-tag")?.textContent !== "Reverb" ||
+           DEFAULT_PARAMETERS.dattorroReverb.join(",") !== "0,1.5,12,40,15" ||
+           Object.values(dattorroReverbControls).length !== 5 ||
+           initialEffectState[162] ||
          effectRows.some((row) => !knownCategories.has(row.dataset.category) ||
            !row.querySelector(".effect-category-tag")))) {
                                     throw new Error(`Picker integrity failed: expected ${EFFECT_NAMES.length} contiguous, categorized effects (IDs 0–${EFFECT_NAMES.length - 1}); names=${EFFECT_NAMES.length}, rows=${effectRows.length}, IDs=${effectIds.length}/${effectIds.at(-1)}, memory=${effectMemory.length}/${effectMemory.at(-1)}, acousticEnabled=${initialEffectState[141]}, portaBoxEnabled=${initialEffectState[142]}, audio=${audioStatus.textContent}/${audioStatus.dataset.state}.`);
@@ -49729,9 +50336,9 @@ async function runBrowserSelfTest() {
     effectCategoryFilter.dispatchEvent(new Event("change", { bubbles: true }));
     const reverbIds = effectRows.filter((row) => !row.hidden)
       .map((row) => Number(row.querySelector("[data-effect]").dataset.effect));
-      if (reverbIds.join(",") !== "28,29,30,31,57,58,77,79,119,120,126,129,135,137,143,144,149,155,156" || effectCount.value !== `19 of ${effectRows.length}` ||
+    if (reverbIds.join(",") !== "28,29,30,31,57,58,77,79,119,120,126,129,135,137,143,144,149,155,156,162" || effectCount.value !== `20 of ${effectRows.length}` ||
         JSON.stringify(enabledEffects()) !== JSON.stringify(initialEffectState)) {
-        throw new Error("The Reverb filter must include all existing Reverb processors, Four-Line Feedback Reverb, Prime Eleven Reverb, Reverse Reverb, Project Shimmer Verb, and Spectral Reverb without changing enabled state.");
+        throw new Error("The Reverb filter must include all existing Reverb processors, Four-Line Feedback Reverb, Prime Eleven Reverb, Reverse Reverb, Project Shimmer Verb, Spectral Reverb, and Dattorro Reverb without changing enabled state.");
     }
      const celestialDefaults = [...DEFAULT_PARAMETERS.celestialReverb];
      celestialReverbControls[0].value = "61";
@@ -50227,6 +50834,8 @@ async function runBrowserSelfTest() {
     parityEnabled[160] = false;
     // Treble Booster has focused local Play/WASM coverage, not an offline CLI stage.
     parityEnabled[161] = false;
+    // Dattorro Reverb has focused browser/WASM coverage, not a CLI reference stage.
+    parityEnabled[162] = false;
     const activeProcessorIndices = parityEnabled
         .map((enabled, index) => enabled && index > 0 && index !== 94 && index !== 95
         ? index : -1)
@@ -51331,6 +51940,23 @@ async function runBrowserSelfTest() {
           chamberReverb: smoke,
         });
         document.title = "PASS · Chamber Reverb browser test";
+        return;
+      }
+      if (new URLSearchParams(location.search).get("selftest") === "dattorro-reverb") {
+        testResult.textContent = "Playing local Guitar-TECHS DI through project-authored Dattorro Reverb…";
+        const smoke = await runDattorroReverbBrowserSmokeTest(
+          reference, captureView, captureBuffer,
+        );
+        testResult.dataset.status = "passed";
+        testResult.textContent = JSON.stringify({
+          result: "passed",
+          browser: navigator.userAgent,
+          sampleRate: audioContext.sampleRate,
+          channels: reference.channels,
+          frames: reference.frames,
+          dattorroReverb: smoke,
+        });
+        document.title = "PASS · Dattorro Reverb browser test";
         return;
       }
       if (new URLSearchParams(location.search).get("selftest") === "spectral-reverb") {

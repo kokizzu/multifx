@@ -22,6 +22,12 @@ constexpr std::size_t kBlockFrames = 128U;
 constexpr std::size_t kBlockSamples = kBlockFrames * kChannels;
 constexpr std::size_t kWarmupCallbacks = 3000U;
 constexpr std::size_t kMeasuredCallbacks = 20000U;
+constexpr std::size_t kBypassExcitationCallbacks = 750U;
+constexpr std::size_t kBypassDecayCallbacks = 4500U;
+constexpr std::size_t kBypassWarmupCallbacks = 500U;
+constexpr std::size_t kBypassMeasuredCallbacks = 8000U;
+constexpr std::size_t kTailObserveCallbacks = 480U;
+constexpr float kDecayedTailPeakThreshold = 1.0e-5F;
 constexpr double kDeadlineUs =
     static_cast<double>(kBlockFrames) * 1'000'000.0 / kSampleRate;
 constexpr double kTwoPi = 6.28318530717958647692;
@@ -68,6 +74,101 @@ std::size_t measure_wet_onset(tabletfx::DattorroReverbParameters parameters) {
         if (std::abs(impulse[index]) > 1.0e-8F) return index;
     }
     return impulse.size();
+}
+
+bool measure_bypassed_after_tail(const Profile& profile) {
+    tabletfx::DattorroReverb effect(kSampleRate, kChannels,
+                                    profile.parameters);
+    std::array<float, kBlockSamples> block{};
+
+    // Excite the tank with a representative steady guitar signal, then let
+    // the tail decay through the public bypass path before timing it.
+    for (std::size_t callback = 0U;
+         callback < kBypassExcitationCallbacks; ++callback) {
+        prepare_guitar(block, callback);
+        effect.process(block, kChannels);
+    }
+    float decayed_tail_peak = 0.0F;
+    for (std::size_t callback = 0U;
+         callback < kBypassDecayCallbacks; ++callback) {
+        block.fill(0.0F);
+        effect.process_bypassed(block, kChannels);
+        if (callback + kTailObserveCallbacks >= kBypassDecayCallbacks) {
+            for (const float sample : block) {
+                decayed_tail_peak = std::max(decayed_tail_peak,
+                                              std::abs(sample));
+            }
+        }
+    }
+
+    std::vector<double> durations_us;
+    durations_us.reserve(kBypassMeasuredCallbacks);
+    std::size_t allocation_count = 0U;
+    std::size_t deadline_misses = 0U;
+    bool finite_output = true;
+    double checksum = 0.0;
+    for (std::size_t callback = 0U;
+         callback < kBypassWarmupCallbacks + kBypassMeasuredCallbacks;
+         ++callback) {
+        block.fill(0.0F);
+        process_allocations.store(0U, std::memory_order_relaxed);
+        watch_allocations.store(true, std::memory_order_relaxed);
+        const auto start = std::chrono::steady_clock::now();
+        effect.process_bypassed(block, kChannels);
+        const auto finish = std::chrono::steady_clock::now();
+        watch_allocations.store(false, std::memory_order_relaxed);
+        const auto callback_allocations =
+            process_allocations.exchange(0U, std::memory_order_relaxed);
+        if (callback >= kBypassWarmupCallbacks) {
+            const double elapsed =
+                std::chrono::duration<double, std::micro>(finish - start).count();
+            durations_us.push_back(elapsed);
+            allocation_count += callback_allocations;
+            if (elapsed > kDeadlineUs) ++deadline_misses;
+        }
+        for (const float sample : block) {
+            finite_output = finite_output && std::isfinite(sample);
+            checksum += sample;
+        }
+    }
+    std::sort(durations_us.begin(), durations_us.end());
+    const double p50 = percentile(durations_us, 0.50);
+    const double p95 = percentile(durations_us, 0.95);
+    const double maximum = durations_us.back();
+    const auto budget_percent = [](double duration_us) {
+        return 100.0 * duration_us / kDeadlineUs;
+    };
+    const bool tail_decayed = decayed_tail_peak < kDecayedTailPeakThreshold;
+
+    std::cout << "profile=" << profile.name
+              << " path=process_bypassed_after_tail"
+              << " sample_rate_hz=" << static_cast<unsigned>(kSampleRate)
+              << " block_frames=" << kBlockFrames
+              << " channels=" << kChannels
+              << " deadline_us=" << std::fixed << std::setprecision(3)
+              << kDeadlineUs
+              << " processor_memory_bytes=" << effect.memory_bytes()
+              << " excitation_seconds="
+              << (static_cast<double>(kBypassExcitationCallbacks) *
+                  static_cast<double>(kBlockFrames) / kSampleRate)
+              << " decay_seconds="
+              << (static_cast<double>(kBypassDecayCallbacks) *
+                  static_cast<double>(kBlockFrames) / kSampleRate)
+              << " tail_observed_peak=" << decayed_tail_peak
+              << " tail_decayed=" << (tail_decayed ? "true" : "false")
+              << " process_operator_new_allocations=" << allocation_count
+              << " p50_us=" << p50
+              << " p50_deadline_percent=" << budget_percent(p50)
+              << " p95_us=" << p95
+              << " p95_deadline_percent=" << budget_percent(p95)
+              << " max_us=" << maximum
+              << " max_deadline_percent=" << budget_percent(maximum)
+              << " deadline_misses=" << deadline_misses << '/'
+              << kBypassMeasuredCallbacks
+              << " finite_output=" << (finite_output ? "true" : "false")
+              << " checksum=" << checksum << '\n';
+    return tail_decayed && finite_output && allocation_count == 0U &&
+           deadline_misses < kBypassMeasuredCallbacks;
 }
 
 bool run_profile(const Profile& profile) {
@@ -137,8 +238,9 @@ bool run_profile(const Profile& profile) {
               << kMeasuredCallbacks
               << " finite_output=" << (finite_output ? "true" : "false")
               << " checksum=" << checksum << '\n';
+    const bool bypass_ok = measure_bypassed_after_tail(profile);
     return finite_output && allocation_count == 0U && wet_onset < 48000U &&
-           deadline_misses < kMeasuredCallbacks;
+           deadline_misses < kMeasuredCallbacks && bypass_ok;
 }
 
 } // namespace

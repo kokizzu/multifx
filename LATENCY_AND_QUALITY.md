@@ -6695,8 +6695,21 @@ respectively. Dattorro graph memory includes its 165,296 B native processor
 state, and the handoff/drain path allocates nothing in callbacks. Focused
 native, Linux JACK host, Windows preset-host cross-build/CLI smoke, and shared
 WASAPI/Android float-boundary tests pass. These are portable tests, not physical
-endpoint playback. The categorized browser/WASM effect route is being added;
-browser saved-scene and native-v2 preset persistence for its parameters remain
-open. The core and graph process float32; endpoint PCM is converted only at
-input and final output boundaries, with no per-effect ADC/DAC or format
-conversion.
+endpoint playback. The categorized browser/WASM Reverb picker and controls now
+include Dattorro. HeadlessChrome 151 Play/capture on local 48 kHz Guitar-TECHS
+stereo DI verifies Room/Plate/Large controls, preparation of all 32 lazy
+optional effects in 8 ms before playback, and 256-frame bypass/re-enable ramps.
+Four 128-frame blocks on each side of each boundary remain audible; maximum
+adjacent steps are 0.005371 and 0.002718, below the 0.05 threshold. The 165,004
+B effect state, 102,859,220 B chain, and 120,848,384 B WASM memory remain stable
+through parameter and switch operations. Browser scene/native-v2 persistence
+of Dattorro mode and parameters remains open. Chrome's 1 ms worklet timer
+reported 1.17% average and a coarse 37.5% peak outlier, so native processor
+measurements are more useful for budget estimates. A repeat 48 kHz stereo
+native run measured 1.08–1.19% p95 callback use while active, and 1.51–3.14%
+after a 12-second bypass tail decay; all modes had zero callback allocations
+and deadline misses. Bypassed processing continues the tank to preserve tails.
+These short desktop processor-call runs are not target-device guarantees. The
+core and graph process float32; Windows decodes endpoint PCM at capture and
+encodes once at render, while browser audio uses AudioWorklet Float32. No effect
+performs an ADC/DAC or PCM-format conversion between stages.

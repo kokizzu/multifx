@@ -7,6 +7,7 @@
 #include "tabletfx/effects/euclidean_delay.hpp"
 #include "tabletfx/effects/spectral_reverb.hpp"
 #include "tabletfx/effects/chamber_reverb.hpp"
+#include "tabletfx/effects/dattorro_reverb.hpp"
 #include "tabletfx/effects/synth_texture_reverb.hpp"
 #include "tabletfx/effects/prime_drum_machine.hpp"
 #include "tabletfx/effects/prime_global_eq.hpp"
@@ -149,6 +150,12 @@ struct EffectEntry {
     std::unique_ptr<tabletfx::Effect> effect;
     bool enabled = false;
 };
+
+constexpr std::uint32_t kDattorroReverbIndex = 162U;
+constexpr std::size_t kEffectSlotCapacity =
+    static_cast<std::size_t>(kDattorroReverbIndex) + 1U;
+constexpr std::size_t kPhaseInvertWordCapacity =
+    (kEffectSlotCapacity + 63U) / 64U;
 
 class WasmChain {
 public:
@@ -541,7 +548,7 @@ public:
     }
 
     [[nodiscard]] std::size_t effect_count() const noexcept {
-        return effects_.size() + 68; // Optional IDs through 161 are exposed here.
+        return effects_.size() + 69; // Optional IDs through 162 are exposed here.
     }
 
     bool acoustic_simulator_enabled_ = false;
@@ -1246,6 +1253,23 @@ public:
             }
             return true;
         }
+        if (index == kDattorroReverbIndex) {
+            if (enabled && !dattorro_reverb_) {
+                try {
+                    dattorro_reverb_ = std::make_unique<
+                        tabletfx::DattorroReverb>(
+                            static_cast<float>(sample_rate_), channels_,
+                            dattorro_reverb_parameters_);
+                } catch (...) {
+                    dattorro_reverb_enabled_ = false;
+                    return false;
+                }
+            }
+            dattorro_reverb_enabled_ = enabled;
+            // Keep the delay and filter state intact on bypass so the tank
+            // continues producing its tail and can be re-enabled smoothly.
+            return true;
+        }
         if (index >= effects_.size()) {
             return false;
         }
@@ -1341,7 +1365,7 @@ public:
 
     [[nodiscard]] bool set_phase_invert(std::uint32_t index,
                                         bool enabled) noexcept {
-        if (index >= effect_count()) return false;
+        if (index >= effect_count() || index >= kEffectSlotCapacity) return false;
         const std::size_t word = static_cast<std::size_t>(index / 64U);
         const std::uint64_t bit = std::uint64_t{1} << (index % 64U);
         if (enabled) {
@@ -1354,9 +1378,31 @@ public:
 
     [[nodiscard]] bool set_block_mix_percent(
         std::uint32_t index, std::uint32_t wet_percent) noexcept {
-        if (index >= effect_count() || wet_percent > 100U) return false;
+        if (index >= effect_count() || index >= block_mix_percentages_.size() ||
+            wet_percent > 100U) return false;
         block_mix_percentages_[index] = static_cast<std::uint8_t>(wet_percent);
         return true;
+    }
+
+    [[nodiscard]] std::uint32_t index_capacity_self_test() noexcept {
+        constexpr std::uint32_t last_index = kDattorroReverbIndex;
+        constexpr std::uint32_t past_last_index = last_index + 1U;
+        if (effect_count() != kEffectSlotCapacity) return 4U;
+        if (!set_block_mix_percent(last_index, 73U) ||
+            !set_phase_invert(last_index, true)) {
+            return 1U;
+        }
+        const bool last_index_writable =
+            block_mix_percentages_[last_index] == 73U &&
+            phase_inverted(last_index);
+        const bool out_of_range_rejected =
+            !set_block_mix_percent(past_last_index, 100U) &&
+            !set_phase_invert(past_last_index, true);
+        (void)set_block_mix_percent(last_index,
+                                    tabletfx::audio::kDefaultBlockMixPercent);
+        (void)set_phase_invert(last_index, false);
+        if (!last_index_writable) return 2U;
+        return out_of_range_rejected ? 0U : 3U;
     }
 
     [[nodiscard]] std::uint32_t begin(std::uint32_t frames) noexcept {
@@ -2060,6 +2106,17 @@ public:
             }
             return;
         }
+        if (index == kDattorroReverbIndex) {
+            if (dattorro_reverb_) {
+                const std::span<float> block(output_.data(), samples);
+                if (dattorro_reverb_enabled_) {
+                    dattorro_reverb_->process(block, channels_);
+                } else {
+                    dattorro_reverb_->process_bypassed(block, channels_);
+                }
+            }
+            return;
+        }
         if (index >= effects_.size()) {
             return;
         }
@@ -2278,6 +2335,7 @@ public:
         }
         if (spectral_reverb_) spectral_reverb_->reset();
         if (chamber_reverb_) chamber_reverb_->reset();
+        if (dattorro_reverb_) dattorro_reverb_->reset();
         if (greer_lightspeed_) greer_lightspeed_->reset();
         if (gate_expander_) gate_expander_->reset();
         if (adaptive_noise_reducer_) adaptive_noise_reducer_->reset();
@@ -5668,6 +5726,33 @@ public:
         }
     }
 
+    void configure_dattorro_reverb(
+        std::uint32_t mode, float time_seconds, float predelay_ms,
+        float color_percent, float mix_percent) noexcept {
+        const auto bounded = [](float value, float fallback, float minimum,
+                                float maximum) noexcept {
+            return std::isfinite(value) ? std::clamp(value, minimum, maximum)
+                                        : fallback;
+        };
+        dattorro_reverb_parameters_.mode =
+            mode <= static_cast<std::uint32_t>(
+                        tabletfx::DattorroReverbMode::Large)
+                ? static_cast<tabletfx::DattorroReverbMode>(mode)
+                : tabletfx::DattorroReverbMode::Room;
+        dattorro_reverb_parameters_.time_seconds = bounded(
+            time_seconds, dattorro_reverb_parameters_.time_seconds, 0.2F, 10.0F);
+        dattorro_reverb_parameters_.predelay_ms = bounded(
+            predelay_ms, dattorro_reverb_parameters_.predelay_ms, 0.0F, 100.0F);
+        dattorro_reverb_parameters_.color_percent = bounded(
+            color_percent, dattorro_reverb_parameters_.color_percent, 0.0F, 100.0F);
+        dattorro_reverb_parameters_.mix_percent = bounded(
+            mix_percent, dattorro_reverb_parameters_.mix_percent, 0.0F, 100.0F);
+        if (dattorro_reverb_) {
+            dattorro_reverb_->configure(dattorro_reverb_parameters_);
+            dattorro_reverb_parameters_ = dattorro_reverb_->parameters();
+        }
+    }
+
     void configure_stereo_panner(
         float rate_hz, float width_percent, std::uint32_t waveform,
         std::uint32_t tempo_sync, float tempo_bpm, std::uint32_t division,
@@ -7066,6 +7151,7 @@ public:
         if (greer_lightspeed_) bytes += greer_lightspeed_->memory_bytes();
         if (grunt_boost_) bytes += grunt_boost_->memory_bytes();
         if (treble_booster_) bytes += treble_booster_->memory_bytes();
+        if (dattorro_reverb_) bytes += dattorro_reverb_->memory_bytes();
         if (gate_expander_) bytes += gate_expander_->memory_bytes();
         if (adaptive_noise_reducer_) {
             bytes += adaptive_noise_reducer_->memory_bytes();
@@ -7506,6 +7592,12 @@ public:
                           ? std::numeric_limits<std::uint32_t>::max()
                           : static_cast<std::uint32_t>(bytes);
         }
+        if (index == kDattorroReverbIndex && dattorro_reverb_) {
+            const std::size_t bytes = dattorro_reverb_->memory_bytes();
+            return bytes > std::numeric_limits<std::uint32_t>::max()
+                          ? std::numeric_limits<std::uint32_t>::max()
+                          : static_cast<std::uint32_t>(bytes);
+        }
         if (index >= effects_.size()) {
             return 0;
         }
@@ -7599,6 +7691,8 @@ private:
                           adaptive_noise_reducer_enabled_;
         case 160U: return grunt_boost_ != nullptr && grunt_boost_enabled_;
         case 161U: return treble_booster_ != nullptr && treble_booster_enabled_;
+        case kDattorroReverbIndex:
+            return dattorro_reverb_ != nullptr && dattorro_reverb_enabled_;
         default: return false;
         }
     }
@@ -7989,7 +8083,7 @@ private:
     std::vector<float> work_;
     std::vector<float> output_;
     std::vector<float> compressor_external_detector_;
-    std::array<std::uint8_t, 161U> block_mix_percentages_{};
+    std::array<std::uint8_t, kEffectSlotCapacity> block_mix_percentages_{};
     std::array<tabletfx::audio::EffectSwitchTransition, 192U>
         effect_switch_transitions_{};
     std::unique_ptr<tabletfx::StereoFilter> stereo_filter_;
@@ -8008,7 +8102,7 @@ private:
     tabletfx::LevelMeter input_meter_;
     tabletfx::LevelMeter output_meter_;
     tabletfx::PhaseInvert phase_invert_;
-    std::array<std::uint64_t, 2> phase_invert_flags_{};
+    std::array<std::uint64_t, kPhaseInvertWordCapacity> phase_invert_flags_{};
     tabletfx::CabinetIr cabinet_ir_;
     tabletfx::effects::OctaveDivider octave_divider_;
     tabletfx::DoubleTake double_take_;
@@ -8128,6 +8222,9 @@ private:
     std::unique_ptr<tabletfx::TrebleBooster> treble_booster_;
     tabletfx::TrebleBoosterParameters treble_booster_parameters_{};
     bool treble_booster_enabled_ = false;
+    std::unique_ptr<tabletfx::DattorroReverb> dattorro_reverb_;
+    tabletfx::DattorroReverbParameters dattorro_reverb_parameters_{};
+    bool dattorro_reverb_enabled_ = false;
     std::unique_ptr<tabletfx::GateExpander> gate_expander_;
     tabletfx::GateExpanderParameters gate_expander_parameters_{};
     bool gate_expander_enabled_ = false;
@@ -8285,6 +8382,11 @@ TABLETFX_WASM_EXPORT void tf_chain_destroy(void* opaque) noexcept {
 
 TABLETFX_WASM_EXPORT std::uint32_t tf_chain_effect_count(void* opaque) noexcept {
     return opaque == nullptr ? 0U : static_cast<std::uint32_t>(as_chain(opaque)->effect_count());
+}
+
+TABLETFX_WASM_EXPORT std::uint32_t tf_chain_index_capacity_self_test(
+    void* opaque) noexcept {
+    return opaque == nullptr ? 1U : as_chain(opaque)->index_capacity_self_test();
 }
 
 TABLETFX_WASM_EXPORT std::uintptr_t tf_chain_input_buffer(void* opaque) noexcept {
@@ -9944,6 +10046,15 @@ TABLETFX_WASM_EXPORT void tf_chain_set_chamber_reverb(
             damping_hz, low_cut_hz, level_db, spillover, late_level,
             early_decay, early_diffusion, early_diffusion_time_ms,
             late_input_mix, stereo_spacing_ms);
+    }
+}
+
+TABLETFX_WASM_EXPORT void tf_chain_set_dattorro_reverb(
+    void* opaque, std::uint32_t mode, float time_seconds, float predelay_ms,
+    float color_percent, float mix_percent) noexcept {
+    if (opaque != nullptr) {
+        as_chain(opaque)->configure_dattorro_reverb(
+            mode, time_seconds, predelay_ms, color_percent, mix_percent);
     }
 }
 

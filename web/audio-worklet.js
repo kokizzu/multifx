@@ -91,10 +91,11 @@ EFFECTS.push("gate-expander");
 EFFECTS.push("adaptive-noise-reducer");
 EFFECTS.push("grunt-boost");
 EFFECTS.push("treble-booster");
+EFFECTS.push("dattorro-reverb");
 const EFFECTS_REQUIRING_LAZY_PREPARATION = [
   112, 115, 123, 125, 126, 127, 129, 130, 131, 132, 133, 134,
   135, 136, 137, 138, 139, 146, 149, 150, 151, 152, 153, 154,
-  155, 156, 157, 158, 159, 160, 161,
+  155, 156, 157, 158, 159, 160, 161, 162,
 ];
 const EFFECT_PIPELINE_EFFECT_COUNT = 96;
 const FIRST_EXTRA_EFFECT_INDEX = 96;
@@ -511,6 +512,15 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         });
         return;
       }
+      const indexCapacitySelfTest =
+        module._tf_chain_index_capacity_self_test(this.chain);
+      if (indexCapacitySelfTest !== 0) {
+        this.port.postMessage({
+          type: "error",
+          message: `WASM effect-index capacity self-test failed (${indexCapacitySelfTest}).`,
+        });
+        return;
+      }
       const primeRigWidthSelfTest =
         module._tf_chain_prime_rig_width_self_test(this.chain);
       if (primeRigWidthSelfTest !== 0) {
@@ -749,6 +759,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       );
       this.configureTrebleBooster(parameters.trebleBooster ||
         [500, 6, 0, 1, 10]);
+      this.configureDattorroReverb(parameters.dattorroReverb ||
+        [0, 1.5, 12, 40, 15]);
       const plexVerb = parameters.plexVerb || [0.5, 3, 25, 0];
       module._tf_chain_set_plex_verb(this.chain, ...plexVerb);
        const shimmerVerb = parameters.shimmerVerb || [1, 3, 3, 0, 0, 0, 0];
@@ -1130,6 +1142,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         effects: EFFECTS,
         channelConversionTest: true,
         parallelRoutingTest: true,
+        indexCapacitySelfTest,
         effectMemoryBytes,
         tunerMemoryBytes: module._tf_chain_tuner_memory_bytes(this.chain),
         primeRigWidthMemoryBytes:
@@ -1452,6 +1465,18 @@ class TabletFxProcessor extends AudioWorkletProcessor {
     this.module._tf_chain_set_treble_booster(
       this.chain, 161, Number(values[0]), Number(values[1]), Number(values[2]),
       Number(values[3]), Number(values[4]),
+    );
+  }
+
+  configureDattorroReverb(values) {
+    if (!this.module || !this.chain || !Array.isArray(values) ||
+        values.length !== 5) {
+      return;
+    }
+    this.module._tf_chain_set_dattorro_reverb(
+      this.chain, Math.max(0, Math.min(2, Math.trunc(Number(values[0])))),
+      Number(values[1]), Number(values[2]), Number(values[3]),
+      Number(values[4]),
     );
   }
 
@@ -3728,6 +3753,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       this.configureGruntBoost(message.value);
     } else if (message.type === "treble-booster" && this.ready) {
       this.configureTrebleBooster(message.value);
+    } else if (message.type === "dattorro-reverb" && this.ready) {
+      this.configureDattorroReverb(message.value);
     } else if (message.type === "stereo-crossover" && this.ready) {
       this.configureStereoCrossover(message.value);
     } else if (message.type === "convolution-reverb" && this.ready) {

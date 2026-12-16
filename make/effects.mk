@@ -63,9 +63,15 @@ web-smoke-plate-reverb:
 bench-plate-reverb:
 	$(PYTHON) scripts/run_cmake.py bench-plate-reverb
 
-.PHONY: test-dattorro-reverb bench-dattorro-reverb
+.PHONY: test-dattorro-reverb web-test-dattorro-reverb web-smoke-dattorro-reverb bench-dattorro-reverb
 test-dattorro-reverb:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_dattorro_reverb_tests --test-filter '^tabletfx_dattorro_reverb_tests$$' --verbose
+
+web-test-dattorro-reverb: test-dattorro-reverb web-build
+	$(PYTHON) scripts/web.py test-dattorro-reverb
+
+web-smoke-dattorro-reverb:
+	$(PYTHON) scripts/web.py test-dattorro-reverb
 
 bench-dattorro-reverb:
 	$(PYTHON) scripts/run_cmake.py bench-dattorro-reverb
