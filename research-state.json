@@ -66,6 +66,31 @@
   },
   "completed_checkpoints": [
     {
+      "name": "ToneGrid Dattorro scene and native-v2 preset persistence",
+      "date": "2026-12-17",
+      "device": "HeadlessChrome 151 and native Release tests on local hardware, with the prerecorded 48 kHz stereo Guitar-TECHS DI. Physical device behavior and listening remain unverified.",
+      "feature": "Persist Dattorro Room/Plate/Large mode and numeric controls in browser scenes and native-v2 presets, retaining strict validation, legacy scene migration, the shared Float32 chain, and gapless transitions.",
+      "category": "Reverb / preset and scene persistence",
+      "source_revision": {
+        "tonegrid_commit": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "tonegrid_tree": "805ded65b61b76758a352598e5baf7a9a2d0cf5f"
+      },
+      "verification": {
+        "native_document": "make -s test-preset-document passes 1/1; Room/Plate/Large typed values and a scene round-trip through schema v2. A malformed mode type is rejected while the previously loaded document remains unchanged.",
+        "native_graph": "make -s test-preset-graph-runtime passes 1/1; a serialized/imported Dattorro base preset and typed scenes load in the runtime, while invalid choices and out-of-range values are rejected without replacing the active graph.",
+        "browser": "make -s web-test-effect-switch-continuity-cached passes HeadlessChrome 151 with local stereo Guitar-TECHS DI: schema-v4 scene export/import preserves Dattorro plus Grunt settings; older scene schemas migrate; malformed/oversized imports are rejected without mutation; live Dattorro scene and native-v2 preset transitions use 256-frame fades, retain audible output, and do not restart the worklet. Dattorro state remains 165,004 B; chain/WASM memory remain 102,859,220 B / 120,848,384 B.",
+        "dattorro_smoke": "make -s web-test-dattorro-reverb passes native CTest 1/1, fresh WASM build (1,456,430 B), and HeadlessChrome Play/capture of 192,000 prerecorded Guitar-TECHS frames. Dry latency is 0; tested switches have no silent blocks, max boundary steps 0.005371/0.002718 under 0.05, and parameter/switch changes add 0 B.",
+        "audio_boundary": "Endpoint PCM is decoded once at input, effects remain Float32, and final PCM is encoded once at output; this persistence change adds no per-effect ADC/DAC or PCM conversion.",
+        "documentation": "make -s test-docs verifies 326 source requirements / 354 tracked rows; make -s test-tonegrid-dattorro-browser-checkpoint passes 4/4; jq JSON parsing and git diff --check pass."
+      },
+      "qualification": "Independently authored C++/WASM integration only; no ToneGrid code or assets copied, and no audio/DSP parity claim. Earlier schema v1-v3 compatibility and exact pinned source qualifications remain recorded in the preceding Dattorro checkpoint.",
+      "implementation_commit": "08d07f33fb07eb017b6c94a1dd5e6bd66da13e1a",
+      "remaining": [
+        "Test Dattorro on physical audio devices and complete manual listening; browser/WASM CPU timing is coarse, Android app/device routing is not implemented, and installed-device timing is unknown."
+      ],
+      "status": "Published in 08d07f33fb07eb017b6c94a1dd5e6bd66da13e1a on upstream main; fresh fetch confirms local main and origin/main are identical. Automated persistence, validation, and no-gap checks pass."
+    },
+    {
       "name": "ToneGrid whole-tree inventory extension: tuner, TONEX, and app support",
       "date": "2026-12-17",
       "device": "Read-only GitHub tree/file inspection through the connected GitHub reader; no checkout, source download, or source execution.",
