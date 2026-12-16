@@ -1357,6 +1357,23 @@ verify-tonegrid-nam-windows-route-checkpoint:
 test-tonegrid-nam-windows-route-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_nam_windows_route_checkpoint.py
 
+# Native/Windows per-model NAM input-compensation research ledger.
+.PHONY: plan-tonegrid-nam-input-compensation-checkpoint \
+	apply-tonegrid-nam-input-compensation-checkpoint \
+	verify-tonegrid-nam-input-compensation-checkpoint \
+	test-tonegrid-nam-input-compensation-checkpoint
+plan-tonegrid-nam-input-compensation-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_nam_input_compensation_checkpoint.py plan $(IMPLEMENTATION_COMMIT)
+
+apply-tonegrid-nam-input-compensation-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_nam_input_compensation_checkpoint.py apply $(IMPLEMENTATION_COMMIT)
+
+verify-tonegrid-nam-input-compensation-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_nam_input_compensation_checkpoint.py verify $(IMPLEMENTATION_COMMIT)
+
+test-tonegrid-nam-input-compensation-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_nam_input_compensation_checkpoint.py
+
 # WASAPI device-rate boundary-adaptation research ledger.
 .PHONY: plan-tonegrid-device-rate-checkpoint \
 	apply-tonegrid-device-rate-checkpoint \
