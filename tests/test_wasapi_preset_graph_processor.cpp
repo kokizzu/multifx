@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
@@ -10,6 +11,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <vector>
 
 namespace {
@@ -19,6 +21,8 @@ using namespace tabletfx::audio::preset;
 
 std::atomic<bool> count_allocations{false};
 std::atomic<std::size_t> allocation_count{0U};
+std::atomic<std::size_t> audio_thread_allocation_count{0U};
+thread_local bool track_audio_thread_allocations = false;
 
 void require(const bool condition, const std::string_view message) {
     if (!condition) {
@@ -214,6 +218,113 @@ void test_gapless_scene_switch_has_no_callback_allocations() {
             "control thread reclaims the prior scene graph after the fade");
 }
 
+void test_concurrent_callback_and_graph_reclamation() {
+    WasapiPresetGraphProcessor processor;
+    PresetDocument initial = boost_preset("preset.concurrent.start", 0.0F);
+    const WasapiRuntimeInfo runtime{48000U, 128U, 2U, 2U};
+    std::string error;
+    require(processor.configure_initial(initial, {}, runtime, error),
+            "concurrent test prepares its initial graph on the control thread");
+
+    std::atomic<bool> running{true};
+    std::atomic<bool> callback_ok{true};
+    std::atomic<std::size_t> processed_blocks{0U};
+    std::atomic<bool> control_operation_active{false};
+    std::atomic<std::size_t> callbacks_during_control_operation{0U};
+    std::thread callback_thread([&] {
+        std::array<float, 256U> input{};
+        std::array<float, 256U> output{};
+        std::array<float, 2U> previous{};
+        input.fill(0.1F);
+        bool have_previous = false;
+        float largest_adjacent_delta = 0.0F;
+        track_audio_thread_allocations = true;
+        while (running.load(std::memory_order_acquire)) {
+            if (control_operation_active.load(std::memory_order_acquire)) {
+                callbacks_during_control_operation.fetch_add(
+                    1U, std::memory_order_relaxed);
+            }
+            if (!processor.process(
+                    input.data(), 2U, output.data(), 2U, 128U)) {
+                callback_ok.store(false, std::memory_order_release);
+                break;
+            }
+            for (std::size_t index = 0U; index < output.size(); ++index) {
+                const float sample = output[index];
+                if (!std::isfinite(sample) || std::abs(sample) <= 0.05F) {
+                    callback_ok.store(false, std::memory_order_release);
+                    break;
+                }
+                const std::size_t channel = index % 2U;
+                if (have_previous) {
+                    largest_adjacent_delta = std::max(
+                        largest_adjacent_delta,
+                        std::abs(sample - previous[channel]));
+                }
+                previous[channel] = sample;
+                if (index + 1U == output.size()) have_previous = true;
+            }
+            processed_blocks.fetch_add(1U, std::memory_order_relaxed);
+            if (!callback_ok.load(std::memory_order_acquire)) break;
+        }
+        track_audio_thread_allocations = false;
+        if (largest_adjacent_delta >= 0.04F) {
+            callback_ok.store(false, std::memory_order_release);
+        }
+    });
+
+    bool all_switches_succeeded = true;
+    for (std::size_t index = 0U; index < 32U; ++index) {
+        const std::string preset_id = "preset.concurrent." + std::to_string(index);
+        const PresetDocument replacement = boost_preset(
+            preset_id, index % 2U == 0U ? 6.0F : 12.0F);
+        const std::size_t overlapping_callbacks_before =
+            callbacks_during_control_operation.load(std::memory_order_relaxed);
+        control_operation_active.store(true, std::memory_order_release);
+        if (!processor.request(replacement, {}, GraphTailPolicy::cut(), error)) {
+            control_operation_active.store(false, std::memory_order_release);
+            all_switches_succeeded = false;
+            break;
+        }
+        const auto deadline = std::chrono::steady_clock::now() +
+                              std::chrono::seconds(2);
+        bool reclaimed = false;
+        bool callback_overlapped_control = false;
+        while ((!reclaimed || !callback_overlapped_control) &&
+               std::chrono::steady_clock::now() < deadline) {
+            if (!reclaimed) reclaimed = processor.reclaim_retired();
+            callback_overlapped_control =
+                callbacks_during_control_operation.load(
+                    std::memory_order_relaxed) > overlapping_callbacks_before;
+            if (!reclaimed || !callback_overlapped_control) {
+                std::this_thread::yield();
+            }
+        }
+        control_operation_active.store(false, std::memory_order_release);
+        if (!reclaimed || !callback_overlapped_control ||
+            processor.active_preset_id() != preset_id) {
+            all_switches_succeeded = false;
+            break;
+        }
+    }
+
+    running.store(false, std::memory_order_release);
+    callback_thread.join();
+    require(all_switches_succeeded,
+            "control thread completes all graph swaps and reclamations");
+    require(callback_ok.load(std::memory_order_acquire),
+            "concurrent preset handoffs keep callback samples continuous");
+    require(processed_blocks.load(std::memory_order_relaxed) > 0U,
+            "audio callback thread processes blocks during graph requests");
+    require(callbacks_during_control_operation.load(
+                std::memory_order_relaxed) >= 32U,
+            "audio callbacks overlap every graph request and reclamation window");
+    require(audio_thread_allocation_count.load(std::memory_order_relaxed) == 0U,
+            "callback thread allocates nothing during concurrent graph changes");
+    require(!processor.callback_failed(),
+            "concurrent graph handoffs leave the callback route healthy");
+}
+
 void test_effect_on_off_switches_keep_audio_continuous() {
     WasapiPresetGraphProcessor processor;
     PresetDocument enabled = boost_preset("preset.effect.on", 12.0F);
@@ -324,6 +435,9 @@ void* operator new(const std::size_t size) {
     if (count_allocations.load(std::memory_order_relaxed)) {
         allocation_count.fetch_add(1U, std::memory_order_relaxed);
     }
+    if (track_audio_thread_allocations) {
+        audio_thread_allocation_count.fetch_add(1U, std::memory_order_relaxed);
+    }
     if (void* const memory = std::malloc(size)) return memory;
     throw std::bad_alloc();
 }
@@ -338,6 +452,7 @@ int main() {
         test_startup_dry_passthrough_and_channel_mapping();
         test_gapless_live_preset_switch_has_no_callback_allocations();
         test_gapless_scene_switch_has_no_callback_allocations();
+        test_concurrent_callback_and_graph_reclamation();
         test_effect_on_off_switches_keep_audio_continuous();
         test_oversized_callback_falls_back_to_audible_dry_audio();
         std::cout << "WASAPI preset graph processor tests passed\n";
