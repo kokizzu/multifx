@@ -6,6 +6,7 @@
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
 #include <memory>
 #include <span>
 #include <string>
@@ -31,12 +32,20 @@ public:
     [[nodiscard]] bool configure_initial(
         const preset::PresetDocument& document, std::string_view scene_id,
         const WasapiRuntimeInfo& runtime, std::string& error);
+    [[nodiscard]] bool configure_initial(
+        const preset::PresetDocument& document, std::string_view scene_id,
+        const WasapiRuntimeInfo& runtime,
+        const std::filesystem::path& asset_root, std::string& error);
 
     // Build the requested preset/scene on the control thread, then hand it to
     // audio at the next block boundary. The caller chooses tail policy.
     [[nodiscard]] bool request(
         const preset::PresetDocument& document, std::string_view scene_id,
         GraphTailPolicy tail_policy, std::string& error);
+    [[nodiscard]] bool request(
+        const preset::PresetDocument& document, std::string_view scene_id,
+        GraphTailPolicy tail_policy,
+        const std::filesystem::path& asset_root, std::string& error);
 
     // Reclaim a retired graph on the same control thread that requests changes.
     [[nodiscard]] bool reclaim_retired() noexcept;

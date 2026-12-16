@@ -25,6 +25,15 @@ bool LinuxJackPresetGraphBridge::prepare(
     const preset::PresetDocument& document, const std::string_view scene_id,
     const std::uint32_t sample_rate_hz, const std::uint16_t channels,
     const std::size_t capacity_frames, std::string& error) {
+    return prepare(document, scene_id, sample_rate_hz, channels,
+                   capacity_frames, std::filesystem::path{}, error);
+}
+
+bool LinuxJackPresetGraphBridge::prepare(
+    const preset::PresetDocument& document, const std::string_view scene_id,
+    const std::uint32_t sample_rate_hz, const std::uint16_t channels,
+    const std::size_t capacity_frames,
+    const std::filesystem::path& asset_root, std::string& error) {
     if (processor_ != nullptr) {
         error = "Linux JACK preset graph bridge is already prepared";
         return false;
@@ -44,7 +53,8 @@ bool LinuxJackPresetGraphBridge::prepare(
                                   kMaximumProcessorBlockFrames));
         const WasapiRuntimeInfo runtime{
             sample_rate_hz, processor_block_frames, channels, channels};
-        if (!candidate->configure_initial(document, scene_id, runtime, error)) {
+        if (!candidate->configure_initial(
+                document, scene_id, runtime, asset_root, error)) {
             return false;
         }
 
@@ -77,11 +87,20 @@ bool LinuxJackPresetGraphBridge::prepare(
 bool LinuxJackPresetGraphBridge::request(
     const preset::PresetDocument& document, const std::string_view scene_id,
     const GraphTailPolicy tail_policy, std::string& error) {
+    return request(document, scene_id, tail_policy,
+                   std::filesystem::path{}, error);
+}
+
+bool LinuxJackPresetGraphBridge::request(
+    const preset::PresetDocument& document, const std::string_view scene_id,
+    const GraphTailPolicy tail_policy,
+    const std::filesystem::path& asset_root, std::string& error) {
     if (processor_ == nullptr || !processor_->ready()) {
         error = "Linux JACK preset graph bridge is not ready";
         return false;
     }
-    return processor_->request(document, scene_id, tail_policy, error);
+    return processor_->request(document, scene_id, tail_policy,
+                               asset_root, error);
 }
 
 bool LinuxJackPresetGraphBridge::reclaim_retired() noexcept {

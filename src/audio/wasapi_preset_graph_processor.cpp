@@ -40,6 +40,14 @@ WasapiPresetGraphProcessor::~WasapiPresetGraphProcessor() = default;
 bool WasapiPresetGraphProcessor::configure_initial(
     const preset::PresetDocument& document, const std::string_view scene_id,
     const WasapiRuntimeInfo& runtime, std::string& error) {
+    return configure_initial(document, scene_id, runtime,
+                             std::filesystem::path{}, error);
+}
+
+bool WasapiPresetGraphProcessor::configure_initial(
+    const preset::PresetDocument& document, const std::string_view scene_id,
+    const WasapiRuntimeInfo& runtime,
+    const std::filesystem::path& asset_root, std::string& error) {
     if (impl_ == nullptr || impl_->ready.load(std::memory_order_acquire) ||
         !supported_channels(runtime.input_channels) ||
         !supported_channels(runtime.output_channels) ||
@@ -73,7 +81,7 @@ bool WasapiPresetGraphProcessor::configure_initial(
         if (!impl_->graph.configure(static_cast<float>(runtime.sample_rate_hz),
                                     graph_channels,
                                     runtime.max_block_frames, error) ||
-            !impl_->graph.load_initial(document, scene_id, error)) {
+            !impl_->graph.load_initial(document, scene_id, asset_root, error)) {
             std::vector<float>().swap(impl_->input_scratch);
             std::vector<float>().swap(impl_->output_scratch);
             return false;
@@ -95,11 +103,20 @@ bool WasapiPresetGraphProcessor::configure_initial(
 bool WasapiPresetGraphProcessor::request(
     const preset::PresetDocument& document, const std::string_view scene_id,
     const GraphTailPolicy tail_policy, std::string& error) {
+    return request(document, scene_id, tail_policy,
+                   std::filesystem::path{}, error);
+}
+
+bool WasapiPresetGraphProcessor::request(
+    const preset::PresetDocument& document, const std::string_view scene_id,
+    const GraphTailPolicy tail_policy,
+    const std::filesystem::path& asset_root, std::string& error) {
     if (impl_ == nullptr || !impl_->ready.load(std::memory_order_acquire)) {
         error = "preset WASAPI route is not ready";
         return false;
     }
-    return impl_->graph.request(document, scene_id, tail_policy, error);
+    return impl_->graph.request(document, scene_id, tail_policy,
+                                asset_root, error);
 }
 
 bool WasapiPresetGraphProcessor::reclaim_retired() noexcept {

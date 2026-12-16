@@ -8,6 +8,7 @@
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -41,12 +42,21 @@ public:
         const preset::PresetDocument& document, std::string_view scene_id,
         std::uint32_t sample_rate_hz, std::uint16_t channels,
         std::size_t capacity_frames, std::string& error);
+    [[nodiscard]] bool prepare(
+        const preset::PresetDocument& document, std::string_view scene_id,
+        std::uint32_t sample_rate_hz, std::uint16_t channels,
+        std::size_t capacity_frames,
+        const std::filesystem::path& asset_root, std::string& error);
 
     // Build and queue a validated preset or scene on the control thread. A
     // rejected document or tail budget leaves the active graph untouched.
     [[nodiscard]] bool request(
         const preset::PresetDocument& document, std::string_view scene_id,
         GraphTailPolicy tail_policy, std::string& error);
+    [[nodiscard]] bool request(
+        const preset::PresetDocument& document, std::string_view scene_id,
+        GraphTailPolicy tail_policy,
+        const std::filesystem::path& asset_root, std::string& error);
     [[nodiscard]] bool reclaim_retired() noexcept;
 
     // JACK supplies planar float32; this adapter uses bounded preallocated

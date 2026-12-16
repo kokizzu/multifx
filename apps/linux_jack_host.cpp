@@ -15,6 +15,7 @@
 #include <csignal>
 #include <cstdint>
 #include <cstdlib>
+#include <filesystem>
 #include <iostream>
 #include <memory>
 #include <poll.h>
@@ -57,6 +58,7 @@ struct Options {
     bool scene_explicit = false;
     bool list_scenes = false;
     PresetDocument preset_document;
+    std::filesystem::path preset_asset_root;
     std::string client_name = "Multifx";
     std::vector<std::string> capture_ports;
     std::vector<std::string> playback_ports;
@@ -582,7 +584,8 @@ bool handle_live_command(
     }
 
     if (!bridge.request(candidate, candidate_scene,
-                        preset_switch_tail_policy(sample_rate_hz), error)) {
+                        preset_switch_tail_policy(sample_rate_hz),
+                        options.preset_asset_root, error)) {
         std::cerr << "Live graph switch rejected; current graph remains active: "
                   << error << '\n';
         return false;
@@ -726,7 +729,8 @@ SessionResult run_session(const Options& options, bool& open_failure_reported,
         std::string error;
         if (!session.preset_bridge->prepare(
                 options.preset_document, options.initial_scene, sample_rate,
-                static_cast<std::uint16_t>(options.channels), capacity, error)) {
+                static_cast<std::uint16_t>(options.channels), capacity,
+                options.preset_asset_root, error)) {
             std::cerr << "Could not prepare preset '" << options.preset_document.id
                       << "' for JACK at " << sample_rate << " Hz / quantum "
                       << quantum << ": " << error << "\n"
@@ -943,6 +947,18 @@ int main(int argc, char** argv) {
                       << "': " << error << '\n';
             return 2;
         }
+        std::error_code path_error;
+        const auto absolute_preset_path = std::filesystem::absolute(
+            options.preset_path, path_error);
+        if (path_error || absolute_preset_path.parent_path().empty()) {
+            std::cerr << "Could not resolve preset directory for '"
+                      << options.preset_path << "': "
+                      << (path_error ? path_error.message()
+                                     : "preset path has no parent directory")
+                      << '\n';
+            return 2;
+        }
+        options.preset_asset_root = absolute_preset_path.parent_path();
         const auto input_layout = options.preset_document.routing.input_layout;
         const auto output_layout = options.preset_document.routing.output_layout;
         if (input_layout != output_layout) {

@@ -1,4 +1,5 @@
 #include "tabletfx/audio/linux_jack_preset_graph_bridge.hpp"
+#include "tabletfx/nam/model_inspector.hpp"
 #include "tabletfx/wav.hpp"
 
 #include <algorithm>
@@ -11,6 +12,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <exception>
+#include <filesystem>
 #include <new>
 #include <string>
 #include <string_view>
@@ -318,6 +320,148 @@ bool test_prerecorded_guitar_scene_switch() {
 #endif
 }
 
+bool test_user_supplied_nam_preset_uses_asset_root() {
+#ifndef TABLETFX_SOURCE_DIR
+    return expect(false, "build defines the source directory for the NAM fixture");
+#else
+    const std::filesystem::path source_root(TABLETFX_SOURCE_DIR);
+    const auto source_model = source_root /
+        "third_party/NeuralAmpModelerCore/example_models/A2.nam";
+    if (!expect(std::filesystem::is_regular_file(source_model),
+                "use the locally present NAM integration model")) {
+        return false;
+    }
+
+    const auto nonce = std::chrono::steady_clock::now().time_since_epoch().count();
+    const auto fixture_root = source_root /
+        (".multifx-nam-host-fixture-" + std::to_string(nonce));
+    std::error_code filesystem_error;
+    if (!expect(std::filesystem::create_directory(fixture_root, filesystem_error) &&
+                    !filesystem_error,
+                "create an isolated temporary preset/assets fixture")) {
+        return false;
+    }
+    struct FixtureCleanup final {
+        std::filesystem::path path;
+        ~FixtureCleanup() {
+            std::error_code ignored;
+            std::filesystem::remove_all(path, ignored);
+        }
+    } cleanup{fixture_root};
+
+    const auto model_path = fixture_root / "A2.nam";
+    std::filesystem::create_hard_link(source_model, model_path, filesystem_error);
+    if (!expect(!filesystem_error,
+                "reuse the local NAM model by hardlink without copying bytes")) {
+        return false;
+    }
+
+    PresetDocument document = boost_preset("preset.user-nam", 0.0);
+    document.stages.clear();
+    Stage nam;
+    nam.id = "stage.nam";
+    nam.effect_id = "nam-amp";
+    nam.effect_version = 1U;
+    nam.enabled = true;
+    nam.parameters = {
+        Parameter{"model", ParameterType::asset, std::string{"asset.capture"}},
+        Parameter{"input_compensation_db", ParameterType::number, 0.0},
+        Parameter{"normalization_enabled", ParameterType::boolean, false},
+        Parameter{"normalization_trim_db", ParameterType::number, 0.0},
+        Parameter{"amp_eq_enabled", ParameterType::boolean, false},
+    };
+    document.stages.push_back(std::move(nam));
+    const auto inspection = tabletfx::nam::inspect_nam_file(model_path);
+    document.assets.push_back(AssetRef{
+        "asset.capture", AssetKind::nam_model, "A2.nam", inspection.file_sha256,
+        AssetProvenance{"user-supplied integration fixture",
+                         "fixture terms remain external to this project",
+                         "NeuralAmpModelerCore example_models/A2.nam"}});
+
+    std::string error;
+    const auto preset_path = fixture_root / "user-nam.preset.json";
+    if (!expect(tabletfx::audio::preset::save_atomic(
+                    preset_path, document, nullptr, error),
+                "write the isolated user preset fixture")) {
+        std::fprintf(stderr, "save fixture: %s\n", error.c_str());
+        return false;
+    }
+    PresetDocument loaded;
+    if (!expect(tabletfx::audio::preset::load_file(
+                    preset_path, loaded, error),
+                "load the selected user preset from its temporary file")) {
+        std::fprintf(stderr, "load fixture: %s\n", error.c_str());
+        return false;
+    }
+
+    LinuxJackPresetGraphBridge rootless_bridge;
+    if (!expect(!rootless_bridge.prepare(
+                    loaded, {}, 48000U, 2U, 256U, error) &&
+                    error.find("preset asset root") != std::string::npos &&
+                    !rootless_bridge.ready(),
+                "reject an enabled NAM preset when the host omits its asset root")) {
+        if (!error.empty()) std::fprintf(stderr, "rootless prepare: %s\n", error.c_str());
+        return false;
+    }
+
+    LinuxJackPresetGraphBridge bridge;
+    const auto asset_root = preset_path.parent_path();
+    if (!expect(bridge.prepare(loaded, {}, 48000U, 2U, 256U,
+                               asset_root, error),
+                "prepare an enabled user NAM stage from the selected preset's asset root")) {
+        if (!error.empty()) std::fprintf(stderr, "NAM prepare: %s\n", error.c_str());
+        return false;
+    }
+    if (!expect(bridge.ready() && bridge.active_preset_id() == loaded.id &&
+                    !bridge.callback_failed(),
+                "user NAM preset becomes active on the prepared JACK bridge")) {
+        return false;
+    }
+
+    auto bad_hash = loaded;
+    bad_hash.assets.front().sha256 = std::string(64U, '0');
+    if (!expect(!bridge.request(bad_hash, {}, GraphTailPolicy::cut(),
+                                asset_root, error) &&
+                    error.find("SHA-256") != std::string::npos &&
+                    bridge.active_preset_id() == loaded.id &&
+                    !bridge.callback_failed(),
+                "reject a changed NAM digest without replacing active playback")) {
+        return false;
+    }
+
+    std::array<float, 128U> input_left{};
+    std::array<float, 128U> input_right{};
+    std::array<float, 128U> output_left{};
+    std::array<float, 128U> output_right{};
+    for (std::size_t frame = 0U; frame < input_left.size(); ++frame) {
+        const float sample = 0.1F * std::sin(
+            2.0F * 3.14159265358979323846F * 440.0F *
+            static_cast<float>(frame) / 48000.0F);
+        input_left[frame] = sample;
+        input_right[frame] = sample;
+    }
+    const std::array<const float*, 2U> inputs{
+        input_left.data(), input_right.data()};
+    const std::array<float*, 2U> outputs{
+        output_left.data(), output_right.data()};
+    const auto allocations_before = allocations.load(std::memory_order_relaxed);
+    count_allocations.store(true, std::memory_order_release);
+    bridge.process(inputs, outputs, 128U);
+    count_allocations.store(false, std::memory_order_release);
+    bool finite_output = !bridge.callback_failed();
+    double output_energy = 0.0;
+    for (std::size_t frame = 0U; frame < output_left.size(); ++frame) {
+        finite_output = finite_output && std::isfinite(output_left[frame]) &&
+                        std::isfinite(output_right[frame]);
+        output_energy += static_cast<double>(output_left[frame]) * output_left[frame] +
+                         static_cast<double>(output_right[frame]) * output_right[frame];
+    }
+    return expect(finite_output && output_energy > 1.0e-8 &&
+                      allocations.load(std::memory_order_relaxed) == allocations_before,
+                  "NAM callback processes float32 audio without allocations or silence");
+#endif
+}
+
 bool test_delay_tail_rejection_preserves_active_graph() {
     LinuxJackPresetGraphBridge bridge;
     std::string error;
@@ -481,6 +625,7 @@ void operator delete[](void* memory, std::size_t,
 
 int main() {
     if (!test_prerecorded_guitar_scene_switch() ||
+        !test_user_supplied_nam_preset_uses_asset_root() ||
         !test_delay_tail_rejection_preserves_active_graph() ||
         !test_oversized_callback_dry_through_requests_reprepare() ||
         !test_large_jack_block_is_split_into_bounded_graph_calls()) {
