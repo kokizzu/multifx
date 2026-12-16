@@ -1,5 +1,6 @@
 #include "tabletfx/audio/preset_graph_runtime.hpp"
 #include "tabletfx/audio/wasapi_preset_graph_processor.hpp"
+#include "tabletfx/nam/model_inspector.hpp"
 #include "tabletfx/wav.hpp"
 
 #include <algorithm>
@@ -62,6 +63,23 @@ PresetDocument make_preset(std::string id, double gain_db,
     return result;
 }
 
+PresetDocument make_nam_preset(const std::filesystem::path& model_path) {
+    auto result = make_preset("preset.nam-plus-effects", 0.0, 350.0, 0.25, 0.25);
+    result.stages.insert(result.stages.begin(), Stage{
+        "stage.nam", "nam-amp", 1U, true,
+        {Parameter{"model", ParameterType::asset, std::string{"asset.user-model"}},
+         Parameter{"normalization_enabled", ParameterType::boolean, true},
+         Parameter{"input_compensation_db", ParameterType::number, 0.0}}});
+    const auto inspection = tabletfx::nam::inspect_nam_file(model_path);
+    result.assets.push_back(AssetRef{
+        "asset.user-model", AssetKind::nam_model, model_path.filename().string(),
+        inspection.file_sha256,
+        AssetProvenance{"local benchmark fixture",
+                         "original model terms remain external",
+                         model_path.filename().string()}});
+    return result;
+}
+
 void next_input_block(const tabletfx::AudioBuffer& audio,
                       std::size_t& cursor,
                       std::array<float, kSamples>& input) noexcept {
@@ -78,11 +96,12 @@ void require(bool condition, std::string_view message) {
 }
 
 CallbackProfile measure_steady(const tabletfx::AudioBuffer& audio,
-                               const PresetDocument& preset) {
+                               const PresetDocument& preset,
+                               const std::filesystem::path& asset_root = {}) {
     PresetGraphRuntime runtime;
     std::string error;
     require(runtime.configure(kSampleRateHz, kChannels, kFrames, error), error);
-    require(runtime.load_initial(preset, {}, error), error);
+    require(runtime.load_initial(preset, {}, asset_root, error), error);
 
     std::array<float, kSamples> input{};
     std::array<float, kSamples> output{};
@@ -117,11 +136,12 @@ struct TransitionProfiles final {
 
 TransitionProfiles measure_transitions(const tabletfx::AudioBuffer& audio,
                                        const PresetDocument& first,
-                                       const PresetDocument& second) {
+                                       const PresetDocument& second,
+                                       const std::filesystem::path& asset_root = {}) {
     PresetGraphRuntime runtime;
     std::string error;
     require(runtime.configure(kSampleRateHz, kChannels, kFrames, error), error);
-    require(runtime.load_initial(first, {}, error), error);
+    require(runtime.load_initial(first, {}, asset_root, error), error);
 
     std::array<float, kSamples> input{};
     std::array<float, kSamples> output{};
@@ -174,7 +194,8 @@ TransitionProfiles measure_transitions(const tabletfx::AudioBuffer& audio,
             const PresetDocument& replacement =
                 runtime.active_preset_id() == first.id ? second : first;
             require(runtime.request(
-                        replacement, {}, GraphTailPolicy::drain(144000U, 128U), error),
+                        replacement, {}, GraphTailPolicy::drain(144000U, 128U),
+                        asset_root, error),
                     error);
             const std::size_t overlap_bytes = runtime.memory_bytes();
             if (overlap_bytes > profiles.peak_overlap_bytes) {
@@ -332,6 +353,8 @@ void print_profile(std::string_view name, CallbackProfile profile) {
 
 int main(int argc, char** argv) {
     try {
+        require(argc <= 3,
+                "usage: tabletfx_preset_graph_runtime_bench [guitar-di.wav [model.nam]]");
         const std::filesystem::path audio_path = argc > 1
             ? std::filesystem::path(argv[1])
             : std::filesystem::path(kDefaultAudioPath);
@@ -343,6 +366,17 @@ int main(int argc, char** argv) {
         const auto first = make_preset("preset.a", 0.0, 350.0, 0.25, 0.25);
         const auto second = make_preset("preset.b", 2.0, 500.0, 0.35, 0.25);
         const auto steady = measure_steady(audio, first);
+        CallbackProfile nam_graph;
+        TransitionProfiles nam_transitions;
+        std::filesystem::path nam_model_path;
+        if (argc > 2) {
+            nam_model_path = std::filesystem::path(argv[2]);
+            const auto nam_preset = make_nam_preset(nam_model_path);
+            nam_graph = measure_steady(
+                audio, nam_preset, nam_model_path.parent_path());
+            nam_transitions = measure_transitions(
+                audio, first, nam_preset, nam_model_path.parent_path());
+        }
         auto transitions = measure_transitions(audio, first, second);
         const auto wasapi_stereo = measure_wasapi_route(audio, first, 2U, 2U);
         const auto wasapi_mono_input = measure_wasapi_route(audio, first, 1U, 2U);
@@ -356,6 +390,7 @@ int main(int argc, char** argv) {
                   << " measured_callbacks=" << kMeasuredCallbacks
                   << " effects_per_graph=CleanBoost+Delay"
                   << " graph-switches=" << transitions.completed_switches
+                  << " nam-graph-switches=" << nam_transitions.completed_switches
                   << " wasapi-effect-switches=" << wasapi_switches.completed_switches
                   << " route_latency_frames=0 route_pcm_conversions_inside_graph=0\n";
         std::cout << "memory_bytes one_graph_total=" << steady.memory_bytes
@@ -367,6 +402,23 @@ int main(int argc, char** argv) {
                   << " workspace=" << (kSamples * 3U * sizeof(float))
                   << " allocator_metadata_and_fixture_buffer=excluded\n";
         print_profile("steady_single_graph", steady);
+        if (argc > 2) {
+            std::cout << "nam_graph_model=" << nam_model_path.filename().string()
+                      << " effects_per_graph=NAM+CleanBoost+Delay"
+                      << " nam_fixed_latency_samples=0"
+                      << " nam_graph_memory_lower_bound_bytes="
+                      << nam_graph.memory_bytes << '\n';
+            std::cout << "nam_graph_overlap_memory_bytes total="
+                      << nam_transitions.peak_overlap_bytes
+                      << " current=" << nam_transitions.active_graph_bytes_at_peak
+                      << " retained=" << nam_transitions.retained_graph_bytes_at_peak
+                      << " allocator_metadata_and_NAM_Core_activations=excluded\n";
+            print_profile("steady_nam_graph", std::move(nam_graph));
+            print_profile("nam_graph_crossfade",
+                          std::move(nam_transitions.crossfade));
+            print_profile("nam_graph_tail_drain",
+                          std::move(nam_transitions.tail_drain));
+        }
         print_profile("two_graph_crossfade", std::move(transitions.crossfade));
         print_profile("two_graph_tail_drain", std::move(transitions.tail_drain));
         std::cout << "wasapi_route_memory_bytes stereo="

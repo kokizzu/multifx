@@ -3,11 +3,13 @@
 #include "tabletfx/effects.hpp"
 #include "tabletfx/effects/clean_boost.hpp"
 #include "tabletfx/effects/grunt_boost.hpp"
+#include "tabletfx/nam/model_runtime.hpp"
 
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <exception>
+#include <filesystem>
 #include <limits>
 #include <memory>
 #include <string>
@@ -22,12 +24,176 @@ constexpr float kMaximumDelayMs = 2000.0F;
 constexpr float kMaximumFeedback = 0.95F;
 constexpr std::size_t kMaximumBlockFrames = 8192U;
 
+class DisabledNamStage final : public Effect {
+public:
+    [[nodiscard]] std::string_view id() const noexcept override {
+        return "nam-amp";
+    }
+    [[nodiscard]] std::size_t memory_bytes() const noexcept override {
+        return sizeof(*this);
+    }
+    void process(std::span<float>, std::uint16_t) noexcept override {}
+    void process_bypassed(std::span<float>, std::uint16_t) noexcept override {}
+    void reset() noexcept override {}
+};
+
 bool read_number(const preset::Parameter& parameter, double& value) noexcept {
     if (parameter.type != preset::ParameterType::number) return false;
     const auto* number = std::get_if<double>(&parameter.value);
     if (number == nullptr) return false;
     value = *number;
     return std::isfinite(value);
+}
+
+bool parameter_value(const preset::Stage& stage, std::string_view key,
+                     double default_value, double minimum, double maximum,
+                     float& result, std::string& error);
+bool only_parameters(const preset::Stage& stage,
+                     std::span<const std::string_view> allowed,
+                     std::string& error);
+
+bool boolean_parameter(const preset::Stage& stage, std::string_view key,
+                       bool default_value, bool& result,
+                       std::string& error) {
+    result = default_value;
+    for (const auto& parameter : stage.parameters) {
+        if (parameter.id != key) continue;
+        const auto* value = parameter.type == preset::ParameterType::boolean
+            ? std::get_if<bool>(&parameter.value) : nullptr;
+        if (value == nullptr) {
+            error = "parameter '" + parameter.id +
+                    "' is not a supported boolean value";
+            return false;
+        }
+        result = *value;
+        return true;
+    }
+    return true;
+}
+
+bool asset_parameter(const preset::Stage& stage, std::string_view key,
+                     std::string& asset_id, std::string& error) {
+    for (const auto& parameter : stage.parameters) {
+        if (parameter.id != key) continue;
+        const auto* value = parameter.type == preset::ParameterType::asset
+            ? std::get_if<std::string>(&parameter.value) : nullptr;
+        if (value == nullptr || value->empty()) {
+            error = "NAM stage requires an asset reference in parameter '" +
+                    std::string(key) + "'";
+            return false;
+        }
+        asset_id = *value;
+        return true;
+    }
+    error = "NAM stage requires an asset reference in parameter '" +
+            std::string(key) + "'";
+    return false;
+}
+
+bool resolve_asset_path(const std::filesystem::path& asset_root,
+                        const preset::AssetRef& asset,
+                        std::filesystem::path& path,
+                        std::string& error) {
+    if (asset_root.empty()) {
+        error = "NAM stages require the preset asset root directory";
+        return false;
+    }
+    std::error_code filesystem_error;
+    const auto canonical_root = std::filesystem::canonical(
+        asset_root, filesystem_error);
+    if (filesystem_error ||
+        !std::filesystem::is_directory(canonical_root, filesystem_error) ||
+        filesystem_error) {
+        error = "preset asset root is not an accessible directory";
+        return false;
+    }
+    const auto candidate = std::filesystem::canonical(
+        canonical_root / std::filesystem::path(asset.relative_path),
+        filesystem_error);
+    if (filesystem_error ||
+        !std::filesystem::is_regular_file(candidate, filesystem_error) ||
+        filesystem_error) {
+        error = "NAM asset file is missing or is not a regular file";
+        return false;
+    }
+    const auto relative = candidate.lexically_relative(canonical_root);
+    if (relative.empty() || relative.is_absolute() ||
+        *relative.begin() == std::filesystem::path("..")) {
+        error = "NAM asset resolves outside the preset asset root";
+        return false;
+    }
+    path = candidate;
+    return true;
+}
+
+bool build_nam_options(const preset::Stage& stage,
+                       tabletfx::nam::ModelRuntimeOptions& options,
+                       std::string& asset_id, std::string& error) {
+    constexpr std::array<std::string_view, 20U> allowed{
+        "model", "input_compensation_db", "normalization_enabled",
+        "normalization_trim_db", "amp_eq_enabled", "amp_eq_bass_db",
+        "amp_eq_mid_db", "amp_eq_treble_db", "amp_eq_low_cut_enabled",
+        "amp_eq_low_cut_hz", "amp_eq_high_cut_enabled", "amp_eq_high_cut_hz",
+        "amp_eq_low_mid_hz", "amp_eq_low_mid_db", "amp_eq_low_mid_q",
+        "amp_eq_presence_hz", "amp_eq_presence_db", "amp_eq_presence_q",
+        "amp_eq_depth_db", "amp_eq_depth_hz"};
+    if (!only_parameters(stage, allowed, error) ||
+        !asset_parameter(stage, "model", asset_id, error)) {
+        return false;
+    }
+
+    options.max_block_frames = 128U;
+    float value = 0.0F;
+    if (!parameter_value(stage, "input_compensation_db", 0.0, -24.0, 24.0,
+                         value, error)) return false;
+    options.input_compensation_db = value;
+    if (!boolean_parameter(stage, "normalization_enabled", false,
+                           options.post_processing.normalization_enabled,
+                           error) ||
+        !parameter_value(stage, "normalization_trim_db", 0.0, -24.0, 24.0,
+                         options.post_processing.normalization_trim_db, error) ||
+        !boolean_parameter(stage, "amp_eq_enabled", false,
+                           options.post_processing.amp_eq.enabled, error)) {
+        return false;
+    }
+
+    auto& eq = options.post_processing.amp_eq;
+    const auto number_option = [&](std::string_view key, double fallback,
+                                   double minimum, double maximum,
+                                   float& target) {
+        return parameter_value(stage, key, fallback, minimum, maximum,
+                               target, error);
+    };
+    if (!number_option("amp_eq_bass_db", 0.0, -12.0, 12.0, eq.bass_db) ||
+        !number_option("amp_eq_mid_db", 0.0, -12.0, 12.0, eq.mid_db) ||
+        !number_option("amp_eq_treble_db", 0.0, -12.0, 12.0, eq.treble_db) ||
+        !boolean_parameter(stage, "amp_eq_low_cut_enabled", false,
+                           eq.low_cut_enabled, error) ||
+        !number_option("amp_eq_low_cut_hz", 80.0, 20.0, 500.0,
+                       eq.low_cut_hz) ||
+        !boolean_parameter(stage, "amp_eq_high_cut_enabled", false,
+                           eq.high_cut_enabled, error) ||
+        !number_option("amp_eq_high_cut_hz", 8000.0, 2000.0, 20000.0,
+                       eq.high_cut_hz) ||
+        !number_option("amp_eq_low_mid_hz", 250.0, 80.0, 2000.0,
+                       eq.low_mid_hz) ||
+        !number_option("amp_eq_low_mid_db", 0.0, -12.0, 12.0,
+                       eq.low_mid_db) ||
+        !number_option("amp_eq_low_mid_q", 1.0, 0.3, 4.0, eq.low_mid_q) ||
+        !number_option("amp_eq_presence_hz", 3000.0, 400.0, 12000.0,
+                       eq.presence_hz) ||
+        !number_option("amp_eq_presence_db", 0.0, -12.0, 12.0,
+                       eq.presence_db) ||
+        !number_option("amp_eq_presence_q", 1.0, 0.3, 4.0,
+                       eq.presence_q) ||
+        !number_option("amp_eq_depth_db", 0.0, -6.0, 6.0, eq.depth_db) ||
+        !number_option("amp_eq_depth_hz", 100.0, 40.0, 250.0,
+                       eq.depth_hz) ||
+        !tabletfx::nam::valid_post_processing_options(options.post_processing)) {
+        if (error.empty()) error = "NAM post-processing settings are invalid";
+        return false;
+    }
+    return true;
 }
 
 bool parameter_value(const preset::Stage& stage, std::string_view key,
@@ -130,6 +296,7 @@ struct PresetGraphRuntime::Impl final {
 
     [[nodiscard]] std::unique_ptr<Graph> build(
         const preset::PresetDocument& document, std::string_view scene_id,
+        const std::filesystem::path& asset_root,
         std::string& error) const {
         if (!preset::validate(document, error)) return nullptr;
         if (document.routing.input_layout != document.routing.output_layout) {
@@ -142,8 +309,21 @@ struct PresetGraphRuntime::Impl final {
             error = "preset routing does not match the configured host channels";
             return nullptr;
         }
-        if (!document.assets.empty() || !document.controllers.empty()) {
-            error = "preset assets and controller assignments are not supported yet";
+        if (!document.controllers.empty()) {
+            error = "preset controller assignments are not supported yet";
+            return nullptr;
+        }
+        for (const auto& asset : document.assets) {
+            if (asset.kind != preset::AssetKind::nam_model) {
+                error = "preset graph currently supports only NAM model assets";
+                return nullptr;
+            }
+        }
+        if (std::count_if(document.stages.begin(), document.stages.end(),
+                          [](const preset::Stage& stage) {
+                              return stage.effect_id == "nam-amp";
+                          }) > 1) {
+            error = "preset graph supports one NAM model stage per graph";
             return nullptr;
         }
         if (document.tempo.sync ||
@@ -227,6 +407,42 @@ struct PresetGraphRuntime::Impl final {
                 // fixed two-second allocation for short-delay presets.
                 effect = std::make_unique<Delay>(
                     sample_rate_hz, channels, time_ms, time_ms, feedback, mix);
+            } else if (stage.effect_id == "nam-amp") {
+                tabletfx::nam::ModelRuntimeOptions options;
+                std::string model_asset_id;
+                if (!build_nam_options(stage, options, model_asset_id, error)) {
+                    return nullptr;
+                }
+                options.sample_rate_hz = sample_rate_hz;
+                const auto asset = std::find_if(
+                    document.assets.begin(), document.assets.end(),
+                    [&model_asset_id](const preset::AssetRef& item) {
+                        return item.id == model_asset_id &&
+                               item.kind == preset::AssetKind::nam_model;
+                    });
+                if (asset == document.assets.end()) {
+                    error = "NAM stage model reference does not select a NAM asset";
+                    return nullptr;
+                }
+                if (!stage.enabled) {
+                    // A bypassed model slot must be cheap: do not load weights,
+                    // prewarm NAM Core, or spend inference CPU until a scene
+                    // actually enables it. The handoff builds the real model
+                    // off callback before the 256-frame transition.
+                    effect = std::make_unique<DisabledNamStage>();
+                } else {
+                    std::filesystem::path model_path;
+                    if (!resolve_asset_path(asset_root, *asset, model_path, error)) {
+                        return nullptr;
+                    }
+                    auto model = std::make_unique<tabletfx::nam::NamAmpModel>(
+                        tabletfx::nam::NamAmpModel::load_file(model_path, options));
+                    if (model->inspection().file_sha256 != asset->sha256) {
+                        error = "NAM asset SHA-256 does not match its preset record";
+                        return nullptr;
+                    }
+                    effect = std::move(model);
+                }
             } else {
                 error = "unsupported preset effect '" + stage.effect_id + "'";
                 return nullptr;
@@ -289,12 +505,18 @@ bool PresetGraphRuntime::configure(float sample_rate_hz,
 bool PresetGraphRuntime::load_initial(const preset::PresetDocument& document,
                                      std::string_view scene_id,
                                      std::string& error) {
+    return load_initial(document, scene_id, std::filesystem::path{}, error);
+}
+
+bool PresetGraphRuntime::load_initial(
+    const preset::PresetDocument& document, std::string_view scene_id,
+    const std::filesystem::path& asset_root, std::string& error) {
     if (impl_ == nullptr || !impl_->configured || impl_->active != nullptr) {
         error = "configure the runtime before loading exactly one initial preset";
         return false;
     }
     try {
-        auto graph = impl_->build(document, scene_id, error);
+        auto graph = impl_->build(document, scene_id, asset_root, error);
         if (graph == nullptr) return false;
         if (!impl_->switcher.set_initial_graph(graph->chain)) {
             error = "the real-time preset graph switcher rejected its initial graph";
@@ -313,6 +535,14 @@ bool PresetGraphRuntime::request(const preset::PresetDocument& document,
                                  std::string_view scene_id,
                                  GraphTailPolicy tail_policy,
                                  std::string& error) {
+    return request(document, scene_id, tail_policy,
+                   std::filesystem::path{}, error);
+}
+
+bool PresetGraphRuntime::request(
+    const preset::PresetDocument& document, std::string_view scene_id,
+    GraphTailPolicy tail_policy, const std::filesystem::path& asset_root,
+    std::string& error) {
     if (impl_ == nullptr || !impl_->configured || impl_->active == nullptr ||
         impl_->pending != nullptr ||
         impl_->switcher.state() != RealtimeEffectGraphSwitcher::State::Idle) {
@@ -320,7 +550,7 @@ bool PresetGraphRuntime::request(const preset::PresetDocument& document,
         return false;
     }
     try {
-        auto graph = impl_->build(document, scene_id, error);
+        auto graph = impl_->build(document, scene_id, asset_root, error);
         if (graph == nullptr) return false;
         if (tail_policy.mode == GraphTailPolicy::Mode::Drain) {
             const std::size_t delay_lead =

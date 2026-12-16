@@ -816,8 +816,10 @@ if(BUILD_TESTING)
 
     add_executable(tabletfx_preset_graph_runtime_tests
         tests/test_preset_graph_runtime.cpp)
+    target_compile_definitions(tabletfx_preset_graph_runtime_tests PRIVATE
+        TABLETFX_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
     target_link_libraries(tabletfx_preset_graph_runtime_tests
-        PRIVATE tabletfx_core)
+        PRIVATE tabletfx_core tabletfx_nam_runtime)
     add_test(NAME tabletfx_preset_graph_runtime_tests
         COMMAND tabletfx_preset_graph_runtime_tests)
 

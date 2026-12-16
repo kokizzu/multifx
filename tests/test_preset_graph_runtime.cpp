@@ -1,11 +1,14 @@
 #include "tabletfx/audio/preset_graph_runtime.hpp"
 #include "tabletfx/effects/grunt_boost.hpp"
+#include "tabletfx/nam/model_inspector.hpp"
+#include "tabletfx/wav.hpp"
 
 #include <algorithm>
 #include <array>
 #include <atomic>
 #include <cmath>
 #include <cstdlib>
+#include <filesystem>
 #include <iostream>
 #include <stdexcept>
 #include <string>
@@ -536,11 +539,11 @@ void test_unsupported_graph_leaves_active_graph_unchanged() {
     auto assets = valid;
     assets.id = "preset.asset";
     assets.assets.push_back(AssetRef{
-        "asset.user", AssetKind::nam_model, "Models/user.nam",
+        "asset.user", AssetKind::impulse_response, "Models/user.wav",
         std::string(64U, 'a'),
         AssetProvenance{"user", "user supplied", "user supplied"}});
     require(!runtime.request(assets, {}, GraphTailPolicy::cut(), error),
-            "preset asset loading is rejected until a verified loader is attached");
+            "unsupported impulse response assets are rejected by the graph runtime");
 
     require(!runtime.request(valid, "scene.missing", GraphTailPolicy::cut(), error),
             "unknown scene is rejected");
@@ -572,6 +575,168 @@ void test_workspace_and_channel_limits() {
             "maximum-size mono workspace configures successfully");
 }
 
+PresetDocument make_nam_graph_document(const std::filesystem::path& model_path,
+                                       std::string id, bool enabled) {
+    PresetDocument result = document(std::move(id), {
+        stage("stage.nam", "nam-amp", enabled,
+              {Parameter{"model", ParameterType::asset,
+                         std::string{"asset.capture"}},
+               number("input_compensation_db", 0.0),
+               Parameter{"normalization_enabled", ParameterType::boolean, false},
+               number("normalization_trim_db", 0.0),
+               Parameter{"amp_eq_enabled", ParameterType::boolean, false}})});
+    const auto inspection = tabletfx::nam::inspect_nam_file(model_path);
+    result.assets.push_back(AssetRef{
+        "asset.capture", AssetKind::nam_model, "A2.nam",
+        inspection.file_sha256,
+        AssetProvenance{"existing third-party test fixture",
+                         "fixture terms remain external to this project",
+                         "NeuralAmpModelerCore example_models/A2.nam"}});
+    return result;
+}
+
+void test_user_supplied_nam_stage_in_versioned_graph() {
+    const std::filesystem::path root(TABLETFX_SOURCE_DIR);
+    const auto model_root = root /
+        "third_party/NeuralAmpModelerCore/example_models";
+    const auto model_path = model_root / "A2.nam";
+    const auto guitar_path = root /
+        "testdata/reference_audio/guitar-techs-p3-music/P3_music/audio/"
+        "directinput/directinput_01.wav";
+    const auto guitar = tabletfx::read_wav(guitar_path);
+    require(guitar.sample_rate == 48000U && guitar.channels == 2U &&
+                guitar.frames() >= 1024U,
+            "NAM graph integration requires local 48 kHz stereo guitar DI");
+
+    std::string error;
+    auto bypassed = make_nam_graph_document(model_path, "preset.nam-off", false);
+    require(validate(bypassed, error),
+            "NAM preset records model asset path, hash, and provenance");
+    {
+        PresetGraphRuntime runtime;
+        require(runtime.configure(48000.0F, 2U, 128U, error),
+                "NAM bypass graph configures for stereo 48 kHz callbacks");
+        require(runtime.load_initial(bypassed, {}, error),
+                "disabled NAM slot avoids file loading and works without an asset root");
+        std::array<float, 256U> input{};
+        std::array<float, 256U> output{};
+        std::copy_n(guitar.interleaved.begin(), input.size(), input.begin());
+        const std::size_t allocations_before =
+            allocation_count.load(std::memory_order_relaxed);
+        count_allocations.store(true, std::memory_order_release);
+        const bool callback_ok = runtime.process(input, output);
+        count_allocations.store(false, std::memory_order_release);
+        require(callback_ok && output == input,
+                "disabled NAM stage defaults to exact dry bypass");
+        require(allocation_count.load(std::memory_order_relaxed) == allocations_before,
+                "disabled NAM slot uses no callback allocation or inference work");
+    }
+
+    PresetGraphRuntime runtime;
+    require(runtime.configure(48000.0F, 2U, 128U, error),
+            "NAM graph runtime configures for the integration handoff");
+    auto clean = document("preset.clean", {
+        stage("stage.boost", "clean-boost", true,
+              {number("gain_db", 0.0)})});
+    require(runtime.load_initial(clean, {}, error),
+            "neutral clean graph loads before user model preparation");
+
+    auto active = make_nam_graph_document(model_path, "preset.nam-on", true);
+    active.stages.front().parameters.push_back(
+        number("amp_eq_bass_db", 3.0));
+    active.stages.front().parameters.push_back(
+        Parameter{"amp_eq_low_cut_enabled", ParameterType::boolean, true});
+    active.stages.front().parameters.push_back(
+        number("amp_eq_low_cut_hz", 80.0));
+    for (auto& parameter : active.stages.front().parameters) {
+        if (parameter.id == "normalization_enabled") parameter.value = true;
+        if (parameter.id == "amp_eq_enabled") parameter.value = true;
+    }
+    require(validate(active, error),
+            "NAM stage accepts model-attached normalization and EQ settings");
+    require(runtime.request(active, {}, GraphTailPolicy::cut(), model_root, error),
+            "NAM graph and model are prepared off callback and queued for handoff");
+    const std::size_t overlap_bytes = runtime.memory_bytes();
+    require(runtime.pending_graph_memory_bytes() > 0U &&
+                overlap_bytes >= runtime.active_graph_memory_bytes() +
+                                     runtime.pending_graph_memory_bytes(),
+            "overlap memory counts both the active and prepared model graph");
+
+    std::array<float, 256U> input{};
+    std::array<float, 256U> output{};
+    bool callback_ok = true;
+    bool finite_output = true;
+    double output_energy = 0.0;
+    const std::size_t allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    count_allocations.store(true, std::memory_order_release);
+    for (std::size_t block = 0U; block < 8U; ++block) {
+        const std::size_t start = (block * input.size()) %
+            (guitar.interleaved.size() - input.size());
+        std::copy_n(guitar.interleaved.data() + start, input.size(), input.data());
+        callback_ok = runtime.process(input, output) && callback_ok;
+        for (const float sample : output) {
+            finite_output = finite_output && std::isfinite(sample);
+            output_energy += static_cast<double>(sample) * sample;
+        }
+    }
+    count_allocations.store(false, std::memory_order_release);
+    require(callback_ok && finite_output && output_energy > 1.0e-8,
+            "NAM graph processes prerecorded guitar without a silent route");
+    require(allocation_count.load(std::memory_order_relaxed) == allocations_before,
+            "NAM graph handoff and processing allocate nothing in callbacks");
+    require(runtime.active_preset_id() == "preset.nam-on" &&
+                runtime.state() == RealtimeEffectGraphSwitcher::State::Retired,
+            "NAM preset activates after the 256-frame graph crossfade");
+    require(runtime.reclaim_retired(),
+            "old graph is reclaimed off callback after the NAM handoff");
+
+    clean.id = "preset.after-nam";
+    require(runtime.request(clean, {}, GraphTailPolicy::drain(2048U, 128U), error),
+            "NAM outgoing state accepts an explicit bounded zero-input drain");
+    input.fill(0.0F);
+    callback_ok = true;
+    finite_output = true;
+    count_allocations.store(true, std::memory_order_release);
+    for (std::size_t block = 0U; block < 20U &&
+         runtime.state() != RealtimeEffectGraphSwitcher::State::Retired; ++block) {
+        callback_ok = runtime.process(input, output) && callback_ok;
+        for (const float sample : output) {
+            finite_output = finite_output && std::isfinite(sample);
+        }
+    }
+    count_allocations.store(false, std::memory_order_release);
+    require(callback_ok && finite_output &&
+                runtime.state() == RealtimeEffectGraphSwitcher::State::Retired,
+            "NAM model drains zero input within the caller-selected bound");
+    require(allocation_count.load(std::memory_order_relaxed) == allocations_before,
+            "NAM bounded tail drain allocates nothing in callbacks");
+    require(runtime.reclaim_retired(),
+            "old NAM state is destroyed after the explicit drain completes");
+
+    auto bad_hash = active;
+    bad_hash.id = "preset.nam-bad-hash";
+    bad_hash.assets.front().sha256 = std::string(64U, '0');
+    require(!runtime.request(bad_hash, {}, GraphTailPolicy::cut(), model_root, error),
+            "NAM graph rejects a mismatch against the exact-file asset digest");
+    require(runtime.active_preset_id() == "preset.after-nam" &&
+                runtime.state() == RealtimeEffectGraphSwitcher::State::Idle,
+            "bad NAM asset does not mutate active preset playback");
+
+    auto multiple_models = active;
+    multiple_models.id = "preset.two-nam-models";
+    multiple_models.stages.push_back(stage(
+        "stage.nam.2", "nam-amp", false,
+        {Parameter{"model", ParameterType::asset,
+                   std::string{"asset.capture"}}}));
+    require(!runtime.request(multiple_models, {}, GraphTailPolicy::cut(),
+                             model_root, error),
+            "preset graph enforces one bounded NAM model slot");
+    require(runtime.active_preset_id() == "preset.after-nam" &&
+                runtime.state() == RealtimeEffectGraphSwitcher::State::Idle,
+            "excess NAM model stages fail without changing active playback");
+}
+
 } // namespace
 
 void* operator new(std::size_t size) {
@@ -597,6 +762,7 @@ int main() {
         test_delay_tail_and_bounded_memory();
         test_unsupported_graph_leaves_active_graph_unchanged();
         test_workspace_and_channel_limits();
+        test_user_supplied_nam_stage_in_versioned_graph();
     } catch (const std::exception& error) {
         count_allocations.store(false, std::memory_order_release);
         std::cerr << error.what() << '\n';

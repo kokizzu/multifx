@@ -5,6 +5,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
 #include <memory>
 #include <span>
 #include <string>
@@ -40,6 +41,15 @@ public:
                                     std::string_view scene_id,
                                     std::string& error);
 
+    // NAM stages resolve their AssetRef path beneath asset_root. The root is
+    // normally the preset file's parent directory. Canonical resolution keeps
+    // symlinks from escaping that directory, and the asset SHA-256 is verified
+    // against the exact bytes loaded by the NAM runtime. Other presets may use
+    // the overload above and need no filesystem path.
+    [[nodiscard]] bool load_initial(
+        const preset::PresetDocument& document, std::string_view scene_id,
+        const std::filesystem::path& asset_root, std::string& error);
+
     // Validate and build off callback, then submit a prepared graph. The
     // active graph remains intact if parsing, mapping, allocation, or handoff
     // validation fails. Call reclaim_retired() from a control thread after the
@@ -49,6 +59,11 @@ public:
     [[nodiscard]] bool request(
         const preset::PresetDocument& document, std::string_view scene_id,
         GraphTailPolicy tail_policy, std::string& error);
+
+    [[nodiscard]] bool request(
+        const preset::PresetDocument& document, std::string_view scene_id,
+        GraphTailPolicy tail_policy,
+        const std::filesystem::path& asset_root, std::string& error);
 
     // Operates on the host's canonical float32 stream. Endpoint PCM is decoded
     // once before this graph and encoded once after it; effects never add

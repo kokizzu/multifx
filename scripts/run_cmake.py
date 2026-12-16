@@ -876,11 +876,12 @@ def bench_preset_graph_runtime(cmake: str) -> None:
          "--parallel", str(min(4, os.cpu_count() or 1))])
     print(f"CPU: {cpu_name()}")
     executable = BUILD_DIR / (target + (".exe" if os.name == "nt" else ""))
+    model = ROOT / "third_party/NeuralAmpModelerCore/example_models/A2.nam"
     guitar = ROOT / (
         "testdata/reference_audio/guitar-techs-p3-music/P3_music/audio/"
         "directinput/directinput_01.wav"
     )
-    run([str(executable), str(guitar)])
+    run([str(executable), str(guitar), str(model)])
 
 
 def bench_wasapi_nam_model_route(cmake: str) -> None:
