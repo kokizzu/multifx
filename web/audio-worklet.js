@@ -4152,20 +4152,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         this.sessionRecorderControl, this.sessionRecorderSamples,
         outputChannels, frames,
       );
-      const capturedFrames = Atomics.load(
-        this.sessionRecorderControl, SESSION_HEADER.CAPTURED_FRAMES,
-      );
-      const droppedFrames = Atomics.load(
-        this.sessionRecorderControl, SESSION_HEADER.DROPPED_FRAMES,
-      );
       if (Atomics.load(this.sessionRecorderControl, SESSION_HEADER.STATE) ===
           SESSION_STATE.SEALED) {
         this.sessionRecorderActive = false;
-        this.port.postMessage({
-          type: droppedFrames > 0 ? "session-recorder-overflow" : "session-recorder-limit",
-          frames: capturedFrames,
-          droppedFrames,
-        });
       }
     }
 
