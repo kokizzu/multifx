@@ -1407,3 +1407,20 @@ verify-tonegrid-preset-graph-runtime-checkpoint:
 
 test-tonegrid-preset-graph-runtime-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_preset_graph_runtime_checkpoint.py
+
+# ToneGrid browser/WASM parameterized effect-scene research ledger.
+.PHONY: plan-tonegrid-browser-scene-checkpoint \
+	apply-tonegrid-browser-scene-checkpoint \
+	verify-tonegrid-browser-scene-checkpoint \
+	test-tonegrid-browser-scene-checkpoint
+plan-tonegrid-browser-scene-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_browser_scene_checkpoint.py plan
+
+apply-tonegrid-browser-scene-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_browser_scene_checkpoint.py apply
+
+verify-tonegrid-browser-scene-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_browser_scene_checkpoint.py verify
+
+test-tonegrid-browser-scene-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_browser_scene_checkpoint.py
