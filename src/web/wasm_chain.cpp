@@ -2464,7 +2464,7 @@ public:
 
     void configure_compressor(float threshold_db, float ratio, float knee_db,
                               float attack_ms, float release_ms,
-                              float makeup_db) noexcept {
+                              float makeup_db, float mix) noexcept {
         auto* compressor = static_cast<tabletfx::Compressor*>(effects_[6].effect.get());
         tabletfx::CompressorParameters parameters;
         parameters.threshold_db = threshold_db;
@@ -2473,6 +2473,7 @@ public:
         parameters.attack_ms = attack_ms;
         parameters.release_ms = release_ms;
         parameters.makeup_db = makeup_db;
+        parameters.mix = mix;
         compressor->set_parameters(parameters);
     }
 
@@ -8684,10 +8685,10 @@ TABLETFX_WASM_EXPORT void tf_chain_reset_modulation_phase(void* opaque) noexcept
 
 TABLETFX_WASM_EXPORT void tf_chain_set_compressor(
     void* opaque, float threshold_db, float ratio, float knee_db, float attack_ms,
-    float release_ms, float makeup_db) noexcept {
+    float release_ms, float makeup_db, float mix) noexcept {
     if (opaque != nullptr) {
         as_chain(opaque)->configure_compressor(threshold_db, ratio, knee_db, attack_ms,
-                                               release_ms, makeup_db);
+                                               release_ms, makeup_db, mix);
     }
 }
 

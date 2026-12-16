@@ -1,6 +1,7 @@
 #include "tabletfx/audio/preset_graph_runtime.hpp"
 
 #include "tabletfx/effects.hpp"
+#include "tabletfx/effects/compressor.hpp"
 #include "tabletfx/effects/clean_boost.hpp"
 #include "tabletfx/effects/envelope_wah.hpp"
 #include "tabletfx/effects/grunt_boost.hpp"
@@ -391,6 +392,9 @@ struct PresetGraphRuntime::Impl final {
             "gain_db"};
         constexpr std::array<std::string_view, 1> grunt_boost_parameters{
             "gain_db"};
+        constexpr std::array<std::string_view, 7> compressor_parameters{
+            "threshold_db", "ratio", "knee_db", "attack_ms", "release_ms",
+            "makeup_db", "mix"};
         constexpr std::array<std::string_view, 3> delay_parameters{
             "time_ms", "feedback", "mix"};
         constexpr std::array<std::string_view, 5> dattorro_parameters{
@@ -422,6 +426,29 @@ struct PresetGraphRuntime::Impl final {
                                      gain_db, error)) return nullptr;
                 effect = std::make_unique<GruntBoost>(
                     sample_rate_hz, GruntBoostParameters{gain_db});
+            } else if (stage.effect_id == "compressor") {
+                if (!only_parameters(stage, compressor_parameters, error)) {
+                    return nullptr;
+                }
+                CompressorParameters parameters;
+                if (!parameter_value(stage, "threshold_db",
+                                     parameters.threshold_db, -60.0, 0.0,
+                                     parameters.threshold_db, error) ||
+                    !parameter_value(stage, "ratio", parameters.ratio,
+                                     1.0, 20.0, parameters.ratio, error) ||
+                    !parameter_value(stage, "knee_db", parameters.knee_db,
+                                     0.0, 18.0, parameters.knee_db, error) ||
+                    !parameter_value(stage, "attack_ms", parameters.attack_ms,
+                                     0.1, 200.0, parameters.attack_ms, error) ||
+                    !parameter_value(stage, "release_ms", parameters.release_ms,
+                                     5.0, 2000.0, parameters.release_ms, error) ||
+                    !parameter_value(stage, "makeup_db", parameters.makeup_db,
+                                     -12.0, 18.0, parameters.makeup_db, error) ||
+                    !parameter_value(stage, "mix", parameters.mix,
+                                     0.0, 1.0, parameters.mix, error)) {
+                    return nullptr;
+                }
+                effect = std::make_unique<Compressor>(sample_rate_hz, parameters);
             } else if (stage.effect_id == "delay") {
                 if (!only_parameters(stage, delay_parameters, error)) return nullptr;
                 float time_ms = 350.0F;

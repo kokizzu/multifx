@@ -1,5 +1,64 @@
 # Latency, quality, and DSP-load protocol
 
+## ToneGrid-inspired Studio Compressor comparison bank (2026-12-17)
+
+Existing Studio Compressor ID 6 has eight editable comparison voices using the
+pinned `PedalPresets.h` values for threshold, ratio, attack, release, wet mix,
+and makeup. ToneGrid's rows do not define knee values; all voices retain the
+project's existing 6 dB knee. `Custom` and the old compressor parameter values
+remain the default. Preset selection changes parameters on the existing stage,
+adds no picker entry or sample buffer, and adds no algorithmic latency. Mix is
+bounded 0–1; the fully-wet branch preserves the legacy DSP path, while partial
+and dry settings continue detector tracking. These are project-authored
+settings and do not claim ToneGrid DSP or sound parity.
+
+| Voice | Threshold dB | Ratio | Attack ms | Release ms | Mix | Makeup dB |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Gentle | -18 | 2:1 | 25 | 150 | 1.00 | 2 |
+| Picking | -24 | 3:1 | 15 | 120 | 0.70 | 3 |
+| Funk | -28 | 4:1 | 8 | 80 | 0.80 | 4 |
+| Country | -30 | 6:1 | 3 | 100 | 1.00 | 5 |
+| Sustain | -32 | 5:1 | 10 | 240 | 0.90 | 6 |
+| Parallel | -32 | 8:1 | 5 | 160 | 0.40 | 3 |
+| Humbuckers | -14 | 3:1 | 20 | 120 | 0.75 | 2 |
+| Fast control | -20 | 8:1 | 1 | 70 | 1.00 | 2 |
+
+On an AMD Ryzen 9 5950X Release build, 48 kHz stereo/128-frame callbacks
+(2.667 ms), 2,000 warm-up and 20,000 measured processor calls per profile, the
+Studio Compressor owns 72 B and makes zero process allocations. All profiles
+had 0/20,000 callback-budget misses. The table reports p50/p95/p99/p99.9/max
+processor-call cost as a percentage of one callback budget; these are isolated
+processor measurements, not whole-chain, browser-timer, Windows-device, or
+target-device guarantees.
+
+| Profile | p50 % | p95 % | p99 % | p99.9 % | Max % |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Custom default | 0.07612 | 0.12413 | 0.14066 | 0.70013 | 4.03961 |
+| Gentle | 0.07612 | 0.07913 | 0.13313 | 0.57079 | 1.42466 |
+| Picking | 0.10950 | 0.13350 | 0.18979 | 0.76275 | 1.82629 |
+| Funk | 0.10200 | 0.11175 | 0.15675 | 0.75979 | 1.51016 |
+| Country | 0.09713 | 0.10575 | 0.14063 | 0.40425 | 0.69000 |
+| Sustain | 0.10163 | 0.10991 | 0.14175 | 0.33900 | 1.59345 |
+| Parallel | 0.10125 | 0.10988 | 0.11213 | 0.33079 | 3.67995 |
+| Humbuckers | 0.06600 | 0.06750 | 0.06900 | 0.27266 | 0.32700 |
+| Fast control | 0.08025 | 0.10763 | 0.15150 | 0.32850 | 0.58237 |
+
+`make -s test-tonegrid-studio-compressor`, `make -s test-preset-graph-runtime`,
+`make -s test-wasapi-preset-graph-processor`,
+`make -s test-android-audio-boundary`, `make -s test-linux-jack-preset-graph`,
+and `make -s web-test-effect-switch-continuity-cached` pass on the local
+Guitar-TECHS path. Browser schema-v6 scenes and native-v2 presets preserve the
+compressor parameters and reject invalid ranges before audio-state mutation.
+The browser changes a scene over 256 frames with audible output, no silent
+blocks, no AudioWorklet restart, and no effect/chain/WASM memory growth. Native
+graph preparation occurs off callback; the 256-frame graph replacement has
+audible output and zero callback allocations. `make -s test-windows-preset-host`
+passes its MinGW build and Wine CLI smoke, and the Windows processor test passes.
+The endpoint path remains one input decode, Float32 effects, and one final
+output encode; this change adds no inter-effect ADC/DAC, PCM conversion, or
+channel-layout conversion. Physical Windows playback, human listening, and
+sustained target-device timing remain manual.
+
 ## ToneGrid-inspired Envelope Wah voice bank (2026-12-17)
 
 The existing Envelope Wah ID 8 now exposes eight named, project-authored

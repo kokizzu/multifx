@@ -567,7 +567,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         Number(cabinetIrFilters[3] ?? 12000),
       );
       configurePrimeGlobalEq(module, this.chain, parameters.primeGlobalEq || {});
-      const compressor = parameters.compressor || [-18, 3, 6, 8, 100, 0];
+      const compressor = parameters.compressor || [-18, 3, 6, 8, 100, 0, 1];
       module._tf_chain_set_compressor(this.chain, ...compressor);
       module._tf_chain_set_compressor_sidechain_source(
         this.chain, Number(parameters.compressorSidechainSource ?? 0) | 0,
@@ -1180,7 +1180,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
 
   configureFourBandResonator(values) {
     if (!this.module || !this.chain || !Array.isArray(values) ||
-        (values.length !== 35 && values.length !== 36 && values.length !== 40)) {
+        (values.length < 35 || values.length > 37 && values.length !== 36 && values.length !== 40)) {
       return;
     }
     const pointer = this.module._malloc(values.length * Float32Array.BYTES_PER_ELEMENT);
@@ -1850,7 +1850,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
 
   configureFractalThreeVoiceSynth(values) {
     if (!this.module || !this.chain || !Array.isArray(values) ||
-        (values.length !== 34 && values.length !== 35 &&
+        (values.length !== 34 && values.length < 35 || values.length > 37 &&
          values.length !== 38 && values.length !== 39 &&
          values.length !== 40)) {
       return;
@@ -2412,6 +2412,22 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         Object.keys(value).length === keys.length &&
         keys.every((key) => Object.prototype.hasOwnProperty.call(value, key));
       const cleanBoostKeys = ["gain_db"];
+      const compressorKeys = [
+        "threshold_db", "ratio", "knee_db", "attack_ms", "release_ms",
+        "makeup_db", "mix",
+      ];
+      const compressor = stageParameters?.compressor;
+      const compressorValues = hasObject(compressor)
+        ? compressorKeys.map((key) => compressor[key]) : [];
+      const compressorBounds = [
+        [-60, 0], [1, 20], [0, 18], [0.1, 200], [5, 2000], [-12, 18], [0, 1],
+      ];
+      const compressorValid = hasExactKeys(compressor, compressorKeys) &&
+        compressorValues.every((value, index) => {
+          const [minimum, maximum] = compressorBounds[index];
+          return typeof value === "number" && Number.isFinite(value) &&
+            value >= minimum && value <= maximum;
+        });
       const delayKeys = ["time_ms", "feedback", "mix"];
       const gruntBoostKeys = ["gain_db"];
       const dattorroValues = stageParameters?.["dattorro-reverb"];
@@ -2474,8 +2490,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       let changedCount = 0;
       let rollbackSucceeded = true;
       if (accepted && (!hasExactKeys(stageParameters,
-          ["clean-boost", "delay", "grunt-boost-project-authored",
+          ["compressor", "clean-boost", "delay", "grunt-boost-project-authored",
             "dattorro-reverb", "envelope-wah"]) ||
+          !compressorValid ||
           !hasExactKeys(stageParameters["clean-boost"], cleanBoostKeys) ||
           !hasExactKeys(delay, delayKeys) ||
           !hasExactKeys(gruntBoost, gruntBoostKeys) ||
@@ -2533,6 +2550,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         changedCount = 0;
       }
       if (accepted) {
+        this.module._tf_chain_set_compressor(
+          this.chain, ...compressorValues,
+        );
         this.module._tf_chain_set_clean_boost(this.chain, cleanBoostDb);
         this.module._tf_chain_set_delay(
           this.chain, delay.time_ms, delay.feedback, delay.mix,
@@ -2579,15 +2599,18 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       let dattorroParameters = null;
       let hasEnvelopeWahParameters = false;
       let envelopeWahParameters = null;
+      let hasStudioCompressorParameters = false;
+      let studioCompressorParameters = null;
       let parametersValid = !hasParameters;
       if (hasParameters && message.type === "apply-effect-scene" &&
           requestedParameters !== null &&
           typeof requestedParameters === "object" &&
           !Array.isArray(requestedParameters)) {
         const effectIds = Object.keys(requestedParameters);
-        parametersValid = effectIds.length <= 3 && effectIds.every(
+        parametersValid = effectIds.length <= 4 && effectIds.every(
           (effectId) => effectId === "grunt-boost-project-authored" ||
-            effectId === "dattorro-reverb" || effectId === "envelope-wah",
+            effectId === "dattorro-reverb" || effectId === "envelope-wah" ||
+            effectId === "compressor",
         );
         if (parametersValid && effectIds.includes("grunt-boost-project-authored")) {
           const gruntBoostParameters = requestedParameters[
@@ -2677,6 +2700,30 @@ class TabletFxProcessor extends AudioWorkletProcessor {
               "wide-sweep", "dark-vowel", "reverse-funk", "single-coils",
               "humbuckers"].includes(envelopeWahParameters.voicing);
           parametersValid = hasEnvelopeWahParameters;
+        }
+        if (parametersValid && effectIds.includes("compressor")) {
+          studioCompressorParameters = requestedParameters.compressor;
+          const expectedKeys = [
+            "threshold_db", "ratio", "knee_db", "attack_ms", "release_ms",
+            "makeup_db", "mix",
+          ];
+          const ranges = [
+            [-60, 0], [1, 20], [0, 18], [0.1, 200], [5, 2000], [-12, 18], [0, 1],
+          ];
+          hasStudioCompressorParameters =
+            studioCompressorParameters !== null &&
+            typeof studioCompressorParameters === "object" &&
+            !Array.isArray(studioCompressorParameters) &&
+            Object.keys(studioCompressorParameters).length === expectedKeys.length &&
+            expectedKeys.every((key) => Object.prototype.hasOwnProperty.call(
+              studioCompressorParameters, key,
+            )) && expectedKeys.every((key, index) => {
+              const value = studioCompressorParameters[key];
+              const [minimum, maximum] = ranges[index];
+              return typeof value === "number" && Number.isFinite(value) &&
+                value >= minimum && value <= maximum;
+            });
+          parametersValid = hasStudioCompressorParameters;
         }
       }
       let accepted = Array.isArray(requested) &&
@@ -2769,6 +2816,18 @@ class TabletFxProcessor extends AudioWorkletProcessor {
             "humbuckers"].indexOf(envelopeWahParameters.voicing),
         );
       }
+      if (accepted && hasStudioCompressorParameters) {
+        this.module._tf_chain_set_compressor(
+          this.chain,
+          studioCompressorParameters.threshold_db,
+          studioCompressorParameters.ratio,
+          studioCompressorParameters.knee_db,
+          studioCompressorParameters.attack_ms,
+          studioCompressorParameters.release_ms,
+          studioCompressorParameters.makeup_db,
+          studioCompressorParameters.mix,
+        );
+      }
       const response = {
         type: "effect-scene-applied",
         requestId: Number.isSafeInteger(message.requestId) ? message.requestId : -1,
@@ -2796,6 +2855,12 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         response.parameters = {
           ...response.parameters,
           "envelope-wah": { ...envelopeWahParameters },
+        };
+      }
+      if (accepted && hasStudioCompressorParameters) {
+        response.parameters = {
+          ...response.parameters,
+          compressor: { ...studioCompressorParameters },
         };
       }
       this.port.postMessage(response);
@@ -3017,7 +3082,12 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         this.chain, Number(message.targetSemitones), Number(message.position),
       );
     } else if (message.type === "compressor" && this.ready) {
-      this.module._tf_chain_set_compressor(this.chain, ...message.value);
+      const values = Array.isArray(message.value) && message.value.length === 6
+        ? [...message.value, 1]
+        : message.value;
+      if (Array.isArray(values) && values.length === 7) {
+        this.module._tf_chain_set_compressor(this.chain, ...values);
+      }
     } else if (message.type === "pedal-compressor-sidechain-source" && this.ready) {
       const accepted = this.module._tf_chain_set_pedal_compressor_sidechain_source(
         this.chain, Number(message.value) | 0,

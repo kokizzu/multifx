@@ -558,6 +558,13 @@ test-multiband-publish-selector:
 test-optical-compressor:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_optical_compressor_tests --test-filter '^tabletfx_optical_compressor_tests$$' --verbose
 
+.PHONY: test-tonegrid-studio-compressor bench-tonegrid-studio-compressor
+test-tonegrid-studio-compressor:
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_compressor_tests --test-filter '^tabletfx_compressor_tests$$' --verbose
+
+bench-tonegrid-studio-compressor:
+	$(PYTHON) scripts/run_cmake.py bench-tonegrid-studio-compressor
+
 web-test-optical-compressor-sidechain: test-optical-compressor web-build
 	$(PYTHON) scripts/web.py test-optical-compressor-sidechain
 

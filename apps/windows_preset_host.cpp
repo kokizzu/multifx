@@ -223,6 +223,15 @@ std::optional<std::pair<double, double>> supported_parameter_range(
     if (stage.effect_id == "clean-boost" && parameter_id == "gain_db") {
         return std::pair{0.0, 24.0};
     }
+    if (stage.effect_id == "compressor") {
+        if (parameter_id == "threshold_db") return std::pair{-60.0, 0.0};
+        if (parameter_id == "ratio") return std::pair{1.0, 20.0};
+        if (parameter_id == "knee_db") return std::pair{0.0, 18.0};
+        if (parameter_id == "attack_ms") return std::pair{0.1, 200.0};
+        if (parameter_id == "release_ms") return std::pair{5.0, 2000.0};
+        if (parameter_id == "makeup_db") return std::pair{-12.0, 18.0};
+        if (parameter_id == "mix") return std::pair{0.0, 1.0};
+    }
     if (stage.effect_id == "delay") {
         if (parameter_id == "time_ms") return std::pair{1.0, 2000.0};
         if (parameter_id == "feedback") return std::pair{0.0, 0.95};

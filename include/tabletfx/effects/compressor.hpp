@@ -16,6 +16,7 @@ struct CompressorParameters {
     float attack_ms = 8.0F;
     float release_ms = 100.0F;
     float makeup_db = 0.0F;
+    float mix = 1.0F;
 };
 
 // A low-cost, stereo-linked feed-forward compressor. Configure it while preparing
@@ -51,6 +52,7 @@ public:
         parameters_.attack_ms = bounded(parameters.attack_ms, 8.0F, 0.1F, 200.0F);
         parameters_.release_ms = bounded(parameters.release_ms, 100.0F, 5.0F, 2000.0F);
         parameters_.makeup_db = bounded(parameters.makeup_db, 0.0F, -12.0F, 18.0F);
+        parameters_.mix = bounded(parameters.mix, 1.0F, 0.0F, 1.0F);
 
         makeup_gain_ = decibels_to_linear(parameters_.makeup_db);
         attack_coefficient_ = time_coefficient(parameters_.attack_ms, sample_rate_);
@@ -134,7 +136,18 @@ public:
 
             for (std::uint16_t channel = 0; channel < channels; ++channel) {
                 float& sample = interleaved[offset + channel];
-                sample = std::isfinite(sample) ? sample * gain_ : 0.0F;
+                if (!std::isfinite(sample)) {
+                    sample = 0.0F;
+                } else if (parameters_.mix >= 1.0F) {
+                    // Keep the legacy fully-wet path exactly unchanged.
+                    sample *= gain_;
+                } else if (parameters_.mix <= 0.0F) {
+                    // Continue tracking the detector while passing program audio.
+                } else {
+                    const float dry = sample;
+                    const float wet = dry * gain_;
+                    sample = dry + (wet - dry) * parameters_.mix;
+                }
             }
         }
     }

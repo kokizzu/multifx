@@ -873,7 +873,7 @@ const DEFAULT_PARAMETERS = {
   flangerLfoWaveform: 0,
   phaser: [0.5, 250, 1600, 0.2, 4, 0.5, 0, 120, 4, 1],
   vibrato: [5, 0.35, 1],
-  compressor: [-18, 3, 6, 8, 100, 0],
+  compressor: [-18, 3, 6, 8, 100, 0, 1],
   compressorSidechainSource: 0,
   pedalCompressorSidechainSource: 0,
   opticalCompressorSidechainSource: 0,
@@ -4261,7 +4261,7 @@ async function runCompressorGainReductionBrowserSmokeTest(reference, captureView
   const setControls = (controls, values) => {
     controls.forEach(({ input }, index) => { input.value = String(values[index]); });
   };
-  setControls(studioCompressorControls, [-50, 12, 0, 0.1, 100, 0]);
+  setControls(studioCompressorControls, [-50, 12, 0, 0.1, 100, 0, 1]);
   updateStudioCompressor();
   setControls(opticalCompressorControls, [-50, 12, 0, 0.1, 20, 600, 2, 0]);
   updateOpticalCompressor();
@@ -7113,9 +7113,21 @@ const pedalCompressorSidechainSourceControl = document.querySelector("#pedal-com
 const opticalCompressorSidechainSourceControl = document.querySelector("#optical-compressor-sidechain-source");
 const fetCompressorSidechainSourceControl = document.querySelector("#fet-compressor-sidechain-source");
 const multibandCompressorSidechainSourceControl = document.querySelector("#multiband-compressor-sidechain-source");
+const studioCompressorPresetControl = document.querySelector("#studio-compressor-preset");
+const STUDIO_COMPRESSOR_PRESETS = Object.freeze([
+  { id: "gentle", values: [-18, 2, 6, 25, 150, 2, 1] },
+  { id: "picking", values: [-24, 3, 6, 15, 120, 3, 0.7] },
+  { id: "funk", values: [-28, 4, 6, 8, 80, 4, 0.8] },
+  { id: "country", values: [-30, 6, 6, 3, 100, 5, 1] },
+  { id: "sustain", values: [-32, 5, 6, 10, 240, 6, 0.9] },
+  { id: "parallel", values: [-32, 8, 6, 5, 160, 3, 0.4] },
+  { id: "humbuckers", values: [-14, 3, 6, 20, 120, 2, 0.75] },
+  { id: "fast-control", values: [-20, 8, 6, 1, 70, 2, 1] },
+]);
 const studioCompressorControls = [
   "studio-compressor-threshold-db", "studio-compressor-ratio", "studio-compressor-knee-db",
   "studio-compressor-attack-ms", "studio-compressor-release-ms", "studio-compressor-makeup-db",
+  "studio-compressor-mix",
 ].map((id) => ({ input: document.querySelector(`#${id}`), output: document.querySelector(`#${id}-value`) }));
 const opticalCompressorControls = [
   "optical-threshold-db", "optical-ratio", "optical-knee-db", "optical-attack-ms",
@@ -7984,24 +7996,27 @@ function enabledEffects() {
   return [...document.querySelectorAll("[data-effect]")].map((box) => box.checked);
 }
 
-const EFFECT_SCENE_STORAGE_KEY = "tabletfx.effect-scenes.v5";
-const LEGACY_EFFECT_SCENE_STORAGE_KEY = "tabletfx.effect-scenes.v4";
-const OLDER_EFFECT_SCENE_STORAGE_KEY = "tabletfx.effect-scenes.v3";
+const EFFECT_SCENE_STORAGE_KEY = "tabletfx.effect-scenes.v6";
+const LEGACY_EFFECT_SCENE_STORAGE_KEY = "tabletfx.effect-scenes.v5";
+const OLDER_EFFECT_SCENE_STORAGE_KEY = "tabletfx.effect-scenes.v4";
+const SECOND_OLDER_EFFECT_SCENE_STORAGE_KEY = "tabletfx.effect-scenes.v3";
 const OLDEST_EFFECT_SCENE_STORAGE_KEY = "tabletfx.effect-scenes.v1";
 const LEGACY_EFFECT_SCENE_STORAGE_KEYS = [
   LEGACY_EFFECT_SCENE_STORAGE_KEY,
   OLDER_EFFECT_SCENE_STORAGE_KEY,
+  SECOND_OLDER_EFFECT_SCENE_STORAGE_KEY,
   "tabletfx.effect-scenes.v2",
   OLDEST_EFFECT_SCENE_STORAGE_KEY,
 ];
 const EFFECT_SCENE_SLOT_COUNT = 8;
-const EFFECT_SCENE_SCHEMA_VERSION = 5;
+const EFFECT_SCENE_SCHEMA_VERSION = 6;
 const MAX_EFFECT_SCENE_IMPORT_BYTES = 65536;
 const GRUNT_BOOST_SCENE_EFFECT_ID = "grunt-boost-project-authored";
 const GRUNT_BOOST_SCENE_PARAMETER_ID = "gain_db";
 const DATTORRO_SCENE_EFFECT_ID = "dattorro-reverb";
 const DATTORRO_SCENE_MODE_NAMES = ["room", "plate", "large"];
 const ENVELOPE_WAH_SCENE_EFFECT_ID = "envelope-wah";
+const STUDIO_COMPRESSOR_SCENE_EFFECT_ID = "compressor";
 const ENVELOPE_WAH_DIRECTION_NAMES = ["up", "down"];
 const ENVELOPE_WAH_FILTER_MODE_NAMES = ["lowpass", "bandpass", "highpass"];
 let nextEffectSceneRequestId = 1;
@@ -8121,6 +8136,36 @@ function validateSavedEnvelopeWahSceneParameters(parameters) {
   return result;
 }
 
+function validateSavedStudioCompressorSceneParameters(parameters) {
+  if (!isPlainRecord(parameters)) {
+    throw new Error("Saved Studio Compressor parameters must be a keyed object.");
+  }
+  const ranges = {
+    threshold_db: [-60, 0],
+    ratio: [1, 20],
+    knee_db: [0, 18],
+    attack_ms: [0.1, 200],
+    release_ms: [5, 2000],
+    makeup_db: [-12, 18],
+    mix: [0, 1],
+  };
+  const expectedKeys = Object.keys(ranges);
+  if (Object.keys(parameters).length !== expectedKeys.length ||
+      expectedKeys.some((key) => !Object.prototype.hasOwnProperty.call(parameters, key))) {
+    throw new Error("Saved Studio Compressor parameters are incomplete or unsupported.");
+  }
+  const result = {};
+  for (const [key, [minimum, maximum]] of Object.entries(ranges)) {
+    const value = parameters[key];
+    if (typeof value !== "number" || !Number.isFinite(value) ||
+        value < minimum || value > maximum) {
+      throw new Error(`Saved Studio Compressor ${key} is outside the supported range.`);
+    }
+    result[key] = value;
+  }
+  return result;
+}
+
 function validateSavedEffectSceneParameters(parameters, schemaVersion) {
   if (!isPlainRecord(parameters)) {
     throw new Error("Saved scene parameters must be a keyed object.");
@@ -8129,7 +8174,10 @@ function validateSavedEffectSceneParameters(parameters, schemaVersion) {
     return validateSavedGruntBoostSceneParameters(parameters);
   }
   const effectIds = Object.keys(parameters);
-  const supportedEffectIds = schemaVersion >= 5
+  const supportedEffectIds = schemaVersion >= 6
+    ? [GRUNT_BOOST_SCENE_EFFECT_ID, DATTORRO_SCENE_EFFECT_ID,
+      ENVELOPE_WAH_SCENE_EFFECT_ID, STUDIO_COMPRESSOR_SCENE_EFFECT_ID]
+    : schemaVersion >= 5
     ? [GRUNT_BOOST_SCENE_EFFECT_ID, DATTORRO_SCENE_EFFECT_ID,
       ENVELOPE_WAH_SCENE_EFFECT_ID]
     : [GRUNT_BOOST_SCENE_EFFECT_ID, DATTORRO_SCENE_EFFECT_ID];
@@ -8158,6 +8206,14 @@ function validateSavedEffectSceneParameters(parameters, schemaVersion) {
     result[ENVELOPE_WAH_SCENE_EFFECT_ID] =
       validateSavedEnvelopeWahSceneParameters(
         parameters[ENVELOPE_WAH_SCENE_EFFECT_ID],
+      );
+  }
+  if (schemaVersion >= 6 && Object.prototype.hasOwnProperty.call(
+    parameters, STUDIO_COMPRESSOR_SCENE_EFFECT_ID,
+  )) {
+    result[STUDIO_COMPRESSOR_SCENE_EFFECT_ID] =
+      validateSavedStudioCompressorSceneParameters(
+        parameters[STUDIO_COMPRESSOR_SCENE_EFFECT_ID],
       );
   }
   return result;
@@ -8195,13 +8251,28 @@ function envelopeWahSceneParameterObjectFromArray(values) {
   };
 }
 
+function studioCompressorSceneParameterObject(values = DEFAULT_PARAMETERS.compressor) {
+  const normalized = Array.isArray(values) && values.length === 7
+    ? values
+    : [-18, 3, 6, 8, 100, 0, 1];
+  return {
+    threshold_db: Number(normalized[0]),
+    ratio: Number(normalized[1]),
+    knee_db: Number(normalized[2]),
+    attack_ms: Number(normalized[3]),
+    release_ms: Number(normalized[4]),
+    makeup_db: Number(normalized[5]),
+    mix: Number(normalized[6]),
+  };
+}
+
 function emptyEffectSceneSlots() {
   return Array.from({ length: EFFECT_SCENE_SLOT_COUNT }, () => null);
 }
 
 function parseEffectSceneDocument(parsed) {
   if (!isPlainRecord(parsed) ||
-      ![1, 2, 3, 4, EFFECT_SCENE_SCHEMA_VERSION].includes(parsed.schemaVersion) ||
+      ![1, 2, 3, 4, 5, EFFECT_SCENE_SCHEMA_VERSION].includes(parsed.schemaVersion) ||
       !Array.isArray(parsed.slots) ||
       parsed.slots.length !== EFFECT_SCENE_SLOT_COUNT) {
     throw new Error("Saved scenes use an unsupported format; existing data was left untouched.");
@@ -8251,6 +8322,7 @@ function parseEffectSceneDocument(parsed) {
 
 const MAX_BROWSER_PRESET_IMPORT_BYTES = 1024 * 1024;
 const BROWSER_PRESET_EFFECT_INDEX = Object.freeze({
+  compressor: 6,
   "envelope-wah": 8,
   "clean-boost": 9,
   delay: 21,
@@ -8349,7 +8421,17 @@ function browserPresetParameterValues(effectId, parameters, label,
   if (!Array.isArray(parameters) || parameters.length > 64) {
     throw new Error(`${label} parameters must be a bounded array.`);
   }
-  const schemas = effectId === "clean-boost"
+  const schemas = effectId === "compressor"
+    ? {
+      threshold_db: { type: "number", minimum: -60, maximum: 0, defaultValue: -18 },
+      ratio: { type: "number", minimum: 1, maximum: 20, defaultValue: 3 },
+      knee_db: { type: "number", minimum: 0, maximum: 18, defaultValue: 6 },
+      attack_ms: { type: "number", minimum: 0.1, maximum: 200, defaultValue: 8 },
+      release_ms: { type: "number", minimum: 5, maximum: 2000, defaultValue: 100 },
+      makeup_db: { type: "number", minimum: -12, maximum: 18, defaultValue: 0 },
+      mix: { type: "number", minimum: 0, maximum: 1, defaultValue: 1 },
+    }
+    : effectId === "clean-boost"
     ? { gain_db: { type: "number", minimum: 0, maximum: 24, defaultValue: 0 } }
     : effectId === GRUNT_BOOST_SCENE_EFFECT_ID
       ? { gain_db: { type: "number", minimum: 0, maximum: 20, defaultValue: 0 } }
@@ -8479,7 +8561,7 @@ function parseBrowserPresetDocument(documentText) {
     if (!Object.prototype.hasOwnProperty.call(
       BROWSER_PRESET_EFFECT_INDEX, stage.effect_id,
     )) {
-      throw new Error("Browser preset import currently supports Envelope Wah, Clean Boost, Delay, project-authored Grunt Boost, and Dattorro Reverb stages.");
+      throw new Error("Browser preset import currently supports Studio Compressor, Envelope Wah, Clean Boost, Delay, project-authored Grunt Boost, and Dattorro Reverb stages.");
     }
     const effectIndex = BROWSER_PRESET_EFFECT_INDEX[stage.effect_id];
     if (stage.effect_version !== 1 || typeof stage.enabled !== "boolean" ||
@@ -8559,6 +8641,10 @@ function resolveBrowserPresetState(documentValue, sceneId, currentEnabled) {
   const enabled = currentEnabled.map((value, index) =>
     BROWSER_PRESET_HOST_CONTROL_INDICES.has(index) ? value : false);
   const stageParameters = {
+    compressor: {
+      threshold_db: -18, ratio: 3, knee_db: 6, attack_ms: 8,
+      release_ms: 100, makeup_db: 0, mix: 1,
+    },
     "clean-boost": { gain_db: 0 },
     delay: { time_ms: 350, feedback: 0.25, mix: 0.25 },
     [GRUNT_BOOST_SCENE_EFFECT_ID]: { gain_db: 0 },
@@ -8663,6 +8749,18 @@ function setBrowserPresetDelayUi(delay) {
   delayPreset.value = "custom";
 }
 
+function setStudioCompressorUi(parameters, post = true) {
+  const values = [
+    parameters.threshold_db, parameters.ratio, parameters.knee_db,
+    parameters.attack_ms, parameters.release_ms, parameters.makeup_db,
+    parameters.mix,
+  ];
+  studioCompressorControls.forEach(({ input }, index) => {
+    input.value = String(values[index]);
+  });
+  updateStudioCompressor(post);
+}
+
 function commitBrowserPresetState(state) {
   const boxes = [...document.querySelectorAll("[data-effect]")];
   boxes.forEach((box, index) => {
@@ -8677,6 +8775,7 @@ function commitBrowserPresetState(state) {
       state.stageParameters[ENVELOPE_WAH_SCENE_EFFECT_ID],
     ), false,
   );
+  setStudioCompressorUi(state.stageParameters[STUDIO_COMPRESSOR_SCENE_EFFECT_ID], false);
 }
 
 async function applyBrowserPresetSelection() {
@@ -8825,6 +8924,7 @@ function saveSelectedEffectScene() {
       },
       [DATTORRO_SCENE_EFFECT_ID]: dattorroSceneParameterObject(),
       [ENVELOPE_WAH_SCENE_EFFECT_ID]: envelopeWahSceneParameterObject(),
+      [STUDIO_COMPRESSOR_SCENE_EFFECT_ID]: studioCompressorSceneParameterObject(),
     },
   };
   try {
@@ -8882,7 +8982,7 @@ function downloadEffectSceneLibrary() {
   const objectUrl = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = objectUrl;
-  link.download = "tabletfx-effect-scenes-v5.json";
+  link.download = "tabletfx-effect-scenes-v6.json";
   link.hidden = true;
   document.body.append(link);
   link.click();
@@ -8934,12 +9034,16 @@ async function loadSelectedEffectScene() {
   const previousGruntBoostControlDb = Number(gruntBoostControl.value);
   const previousDattorroParameters = DEFAULT_PARAMETERS.dattorroReverb.slice();
   const previousEnvelopeWahParameters = DEFAULT_PARAMETERS.envelopeWah.slice();
+  const previousStudioCompressorParameters = studioCompressorSceneParameterObject();
   const savedGruntBoostDb = scene.parameters?.[
     GRUNT_BOOST_SCENE_EFFECT_ID
   ]?.[GRUNT_BOOST_SCENE_PARAMETER_ID];
   const savedDattorroParameters = scene.parameters?.[DATTORRO_SCENE_EFFECT_ID];
   const savedEnvelopeWahParameters = scene.parameters?.[
     ENVELOPE_WAH_SCENE_EFFECT_ID
+  ];
+  const savedStudioCompressorParameters = scene.parameters?.[
+    STUDIO_COMPRESSOR_SCENE_EFFECT_ID
   ];
   if (!workletNode) {
     if (scene.cleanBoostDb !== undefined) setCleanBoostUi(scene.cleanBoostDb);
@@ -8957,6 +9061,9 @@ async function loadSelectedEffectScene() {
       setEnvelopeWahUi(
         envelopeWahValuesFromSceneParameters(savedEnvelopeWahParameters), false,
       );
+    }
+    if (savedStudioCompressorParameters !== undefined) {
+      setStudioCompressorUi(savedStudioCompressorParameters, false);
     }
     effectSceneStatus.value = `Loaded ${scene.name}; it will be active when playback starts.`;
     return { scene, applied: false };
@@ -8987,6 +9094,7 @@ async function loadSelectedEffectScene() {
     gruntBoostControl.value = String(previousGruntBoostControlDb);
     setDattorroReverbUi(previousDattorroParameters, false);
     setEnvelopeWahUi(previousEnvelopeWahParameters, false);
+    setStudioCompressorUi(previousStudioCompressorParameters, false);
     effectSceneStatus.value = result.failedField === "cleanBoostDb"
       ? "Scene not applied; its Clean Boost value was invalid."
       : result.failedField === "parameters"
@@ -9011,6 +9119,9 @@ async function loadSelectedEffectScene() {
     setEnvelopeWahUi(
       envelopeWahValuesFromSceneParameters(savedEnvelopeWahParameters), false,
     );
+  }
+  if (savedStudioCompressorParameters !== undefined) {
+    setStudioCompressorUi(savedStudioCompressorParameters, false);
   }
   effectSceneStatus.value = `Loaded ${scene.name} · 256-frame effect fades.`;
   return { scene, applied: true, result };
@@ -17443,16 +17554,19 @@ for (const input of delayTapeHeadInputs) {
   input.addEventListener("change", updateDelayTapeHeads);
 }
 
-function updateCompressorControls(controls, parameterKey, messageType, formats) {
+function updateCompressorControls(controls, parameterKey, messageType, formats,
+                                  post = true) {
   const values = controls.map(({ input }) => Number(input.value));
   controls.forEach(({ output }, index) => {
     const value = values[index];
     output.value = formats[index] === "ratio"
       ? `${value.toFixed(1)}:1`
-      : `${value.toFixed(1)}${formats[index]}`;
+      : formats[index] === " mix"
+        ? `${Math.round(value * 100)}%`
+        : `${value.toFixed(1)}${formats[index]}`;
   });
   DEFAULT_PARAMETERS[parameterKey] = values;
-  if (workletNode) workletNode.port.postMessage({ type: messageType, value: values });
+  if (post && workletNode) workletNode.port.postMessage({ type: messageType, value: values });
 }
 
 function updateOpticalCompressor() {
@@ -17462,12 +17576,27 @@ function updateOpticalCompressor() {
   );
 }
 
-function updateStudioCompressor() {
+function updateStudioCompressor(post = true) {
+  const values = studioCompressorControls.map(({ input }) => Number(input.value));
+  const matchingPreset = STUDIO_COMPRESSOR_PRESETS.find((preset) =>
+    preset.values.every((value, index) => Math.abs(value - values[index]) < 1e-6));
+  studioCompressorPresetControl.value = matchingPreset?.id ?? "custom";
   updateCompressorControls(
     studioCompressorControls, "compressor", "compressor",
-    [" dB", "ratio", " dB", " ms", " ms", " dB"],
+    [" dB", "ratio", " dB", " ms", " ms", " dB", " mix"], post,
   );
 }
+
+studioCompressorPresetControl.addEventListener("change", () => {
+  const preset = STUDIO_COMPRESSOR_PRESETS.find(
+    (candidate) => candidate.id === studioCompressorPresetControl.value,
+  );
+  if (!preset) return;
+  studioCompressorControls.forEach(({ input }, index) => {
+    input.value = String(preset.values[index]);
+  });
+  updateStudioCompressor();
+});
 
 function updateCompressorSidechainSource() {
   const source = Number(compressorSidechainSourceControl.value);
@@ -38528,7 +38657,7 @@ async function runStadiumDynamicsSidechainBrowserSmokeTest(reference, captureVie
     }
     const thresholdDb = Math.max(-60, Math.min(0, 20 * Math.log10(detectorRms) - 6));
     const controls = studioCompressorControls.map(({ input }) => input);
-    [thresholdDb, 12, 0, 0.1, 100, 0].forEach((value, index) => {
+    [thresholdDb, 12, 0, 0.1, 100, 0, 1].forEach((value, index) => {
       controls[index].value = String(value);
     });
     updateStudioCompressor();
@@ -43643,6 +43772,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
   const previousCleanBoostSliderDb = Number(cleanBoost.value);
   const previousGruntBoostDb = Number(DEFAULT_PARAMETERS.gruntBoostDb);
   const previousGruntBoostSliderDb = Number(gruntBoostControl.value);
+  const previousStudioCompressorParameters = DEFAULT_PARAMETERS.compressor.slice();
   const sceneSlotSelect = document.querySelector("#effect-scene-slot");
   const sceneNameInput = document.querySelector("#effect-scene-name");
   const sceneSaveButton = document.querySelector("#effect-scene-save");
@@ -43988,6 +44118,40 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
         actualEnabled: afterInvalidGruntBoostState.value,
       })}`);
     }
+    const compressorBeforeInvalidScene = DEFAULT_PARAMETERS.compressor.slice();
+    const compressorControlsBeforeInvalidScene = studioCompressorControls.map(
+      ({ input }) => input.value,
+    );
+    const invalidCompressorSceneMask = initialState.value.slice();
+    invalidCompressorSceneMask[6] = true;
+    const invalidCompressorSceneRequest = waitForMessage("effect-scene-applied");
+    workletNode.port.postMessage({
+      type: "apply-effect-scene",
+      requestId: 74007,
+      enabled: invalidCompressorSceneMask,
+      parameters: {
+        [STUDIO_COMPRESSOR_SCENE_EFFECT_ID]: {
+          ...studioCompressorSceneParameterObject(compressorBeforeInvalidScene),
+          mix: 1.1,
+        },
+      },
+    });
+    const invalidCompressorScene = await invalidCompressorSceneRequest;
+    const afterInvalidCompressorSceneStatePromise = waitForMessage("enabled-state");
+    workletNode.port.postMessage({ type: "inspect-enabled" });
+    const afterInvalidCompressorSceneState =
+      await afterInvalidCompressorSceneStatePromise;
+    if (invalidCompressorScene.accepted ||
+        invalidCompressorScene.changedCount !== 0 ||
+        invalidCompressorScene.failedField !== "parameters" ||
+        JSON.stringify(DEFAULT_PARAMETERS.compressor) !==
+          JSON.stringify(compressorBeforeInvalidScene) ||
+        JSON.stringify(studioCompressorControls.map(({ input }) => input.value)) !==
+          JSON.stringify(compressorControlsBeforeInvalidScene) ||
+        JSON.stringify(afterInvalidCompressorSceneState.value) !==
+          JSON.stringify(initialState.value)) {
+      throw new Error("Malformed Studio Compressor scene parameters changed the UI, saved controls, or active effect mask.");
+    }
     const dattorroBeforeInvalidScene = DEFAULT_PARAMETERS.dattorroReverb.slice();
     const invalidDattorroSceneMask = initialState.value.slice();
     invalidDattorroSceneMask[162] = true;
@@ -44019,7 +44183,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
       throw new Error("Malformed Dattorro scene parameters changed the saved controls or active effect mask.");
     }
     const legacyEnabledMask = initialState.value.slice(0, -1);
-    for (const schemaVersion of [1, 2, 3, 4, EFFECT_SCENE_SCHEMA_VERSION]) {
+    for (const schemaVersion of [1, 2, 3, 4, 5, EFFECT_SCENE_SCHEMA_VERSION]) {
       const legacyScene = {
         name: `Legacy v${schemaVersion}`,
         enabled: legacyEnabledMask.slice(),
@@ -44040,6 +44204,10 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
         legacyScene.parameters[ENVELOPE_WAH_SCENE_EFFECT_ID] =
           envelopeWahSceneParameterObject();
       }
+      if (schemaVersion >= 6) {
+        legacyScene.parameters[STUDIO_COMPRESSOR_SCENE_EFFECT_ID] =
+          studioCompressorSceneParameterObject();
+      }
       const document = { schemaVersion, slots: emptyEffectSceneSlots() };
       document.slots[0] = legacyScene;
       const migrated = parseEffectSceneDocument(document)[0];
@@ -44056,11 +44224,16 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
           (schemaVersion >= 4 &&
            migrated.parameters?.[DATTORRO_SCENE_EFFECT_ID]?.mode !== "room") ||
           (schemaVersion >= 5 &&
-           migrated.parameters?.[ENVELOPE_WAH_SCENE_EFFECT_ID]?.voicing !== "custom")) {
+           migrated.parameters?.[ENVELOPE_WAH_SCENE_EFFECT_ID]?.voicing !== "custom") ||
+          (schemaVersion >= 6 &&
+           migrated.parameters?.[STUDIO_COMPRESSOR_SCENE_EFFECT_ID]?.mix !== 1) ||
+          (schemaVersion < 6 && Object.prototype.hasOwnProperty.call(
+            migrated.parameters || {}, STUDIO_COMPRESSOR_SCENE_EFFECT_ID,
+          ))) {
         throw new Error(`Schema-v${schemaVersion} must append Dattorro as disabled to the exact prior 162-slot mask.`);
       }
     }
-    for (const schemaVersion of [1, 2, 3, 4, EFFECT_SCENE_SCHEMA_VERSION]) {
+    for (const schemaVersion of [1, 2, 3, 4, 5, EFFECT_SCENE_SCHEMA_VERSION]) {
       for (const malformedLength of [EFFECT_NAMES.length - 2,
         EFFECT_NAMES.length + 1]) {
         const malformed = { schemaVersion, slots: emptyEffectSceneSlots() };
@@ -44207,7 +44380,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
       throw new Error("Schema-v4 scenes must reject unsupported Dattorro modes before changing audio state.");
     }
     clearEffectSceneTestStorage();
-    localStorage.setItem(LEGACY_EFFECT_SCENE_STORAGE_KEY, JSON.stringify(dattorroSceneV4));
+    localStorage.setItem(OLDER_EFFECT_SCENE_STORAGE_KEY, JSON.stringify(dattorroSceneV4));
     const migratedDattorroSceneV4 = readEffectSceneStorage();
     if (migratedDattorroSceneV4.error ||
         migratedDattorroSceneV4.slots[0]?.parameters?.[DATTORRO_SCENE_EFFECT_ID]?.mode !== "plate" ||
@@ -44240,6 +44413,61 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
     if (!invalidEnvelopeWahSceneRejected) {
       throw new Error("Schema-v5 scenes must reject unknown Envelope Wah voices before changing audio state.");
     }
+    const invalidStudioCompressorSceneV6 = {
+      schemaVersion: 6,
+      slots: emptyEffectSceneSlots(),
+    };
+    invalidStudioCompressorSceneV6.slots[0] = {
+      name: "Invalid Studio Compressor",
+      enabled: initialState.value.slice(),
+      parameters: {
+        [STUDIO_COMPRESSOR_SCENE_EFFECT_ID]: {
+          ...studioCompressorSceneParameterObject(),
+          mix: 1.1,
+        },
+      },
+    };
+    let invalidStudioCompressorSceneRejected = false;
+    try {
+      parseEffectSceneDocument(invalidStudioCompressorSceneV6);
+    } catch {
+      invalidStudioCompressorSceneRejected = true;
+    }
+    if (!invalidStudioCompressorSceneRejected) {
+      throw new Error("Schema-v6 scenes must reject Studio Compressor values outside their supported range.");
+    }
+    const validLegacyV5Slots = emptyEffectSceneSlots();
+    validLegacyV5Slots[0] = {
+      name: "Legacy v5",
+      enabled: legacyEnabledMask.slice(),
+      parameters: {
+        [GRUNT_BOOST_SCENE_EFFECT_ID]: {
+          [GRUNT_BOOST_SCENE_PARAMETER_ID]: 12,
+        },
+        [DATTORRO_SCENE_EFFECT_ID]: dattorroSceneParameterObject(),
+        [ENVELOPE_WAH_SCENE_EFFECT_ID]: envelopeWahSceneParameterObject(),
+      },
+    };
+    clearEffectSceneTestStorage();
+    localStorage.setItem(LEGACY_EFFECT_SCENE_STORAGE_KEY, JSON.stringify({
+      schemaVersion: 5,
+      slots: validLegacyV5Slots,
+    }));
+    const migratedLegacyV5Scenes = readEffectSceneStorage();
+    if (migratedLegacyV5Scenes.error ||
+        migratedLegacyV5Scenes.slots[0]?.name !== "Legacy v5" ||
+        migratedLegacyV5Scenes.slots[0]?.parameters?.[
+          GRUNT_BOOST_SCENE_EFFECT_ID
+        ]?.[GRUNT_BOOST_SCENE_PARAMETER_ID] !== 12 ||
+        migratedLegacyV5Scenes.slots[0]?.parameters?.[
+          ENVELOPE_WAH_SCENE_EFFECT_ID
+        ]?.voicing !== "custom" ||
+        Object.prototype.hasOwnProperty.call(
+          migratedLegacyV5Scenes.slots[0]?.parameters || {},
+          STUDIO_COMPRESSOR_SCENE_EFFECT_ID,
+        )) {
+      throw new Error("Schema-v5 browser storage must migrate without losing prior settings or inventing compressor parameters.");
+    }
     const versionedPresetFixture = {
       format: "multifx.preset",
       schema_version: 2,
@@ -44254,6 +44482,21 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
       tempo: { bpm: 120, sync: false },
       quality: { profile: "balanced", oversampling: 1 },
       stages: [
+        {
+          id: "stage.compressor",
+          effect_id: STUDIO_COMPRESSOR_SCENE_EFFECT_ID,
+          effect_version: 1,
+          enabled: false,
+          parameters: [
+            { id: "threshold_db", type: "number", value: -18 },
+            { id: "ratio", type: "number", value: 3 },
+            { id: "knee_db", type: "number", value: 6 },
+            { id: "attack_ms", type: "number", value: 8 },
+            { id: "release_ms", type: "number", value: 100 },
+            { id: "makeup_db", type: "number", value: 0 },
+            { id: "mix", type: "number", value: 1 },
+          ],
+        },
         {
           id: "stage.envelope-wah",
           effect_id: ENVELOPE_WAH_SCENE_EFFECT_ID,
@@ -44389,6 +44632,29 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
             { id: "voicing", type: "choice", value: "reverse-funk" },
           ],
         }],
+      }, {
+        id: "scene.studio-compressor-parallel",
+        name: "Studio Compressor Parallel",
+        overrides: [
+          {
+            stage_id: "stage.boost",
+            enabled: false,
+            parameters: [{ id: "gain_db", type: "number", value: 0 }],
+          },
+          {
+            stage_id: "stage.compressor",
+            enabled: true,
+            parameters: [
+              { id: "threshold_db", type: "number", value: -32 },
+              { id: "ratio", type: "number", value: 8 },
+              { id: "knee_db", type: "number", value: 6 },
+              { id: "attack_ms", type: "number", value: 5 },
+              { id: "release_ms", type: "number", value: 160 },
+              { id: "makeup_db", type: "number", value: 3 },
+              { id: "mix", type: "number", value: 0.4 },
+            ],
+          },
+        ],
       }],
     };
     const customEnvelopeWahParameters = {
@@ -44414,6 +44680,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
       requestId: 74004,
       enabled: invalidVersionedPresetMask,
       stageParameters: {
+        compressor: studioCompressorSceneParameterObject(),
         "clean-boost": { gain_db: 0 },
         delay: { time_ms: 350, feedback: 0.25, mix: 1.01 },
         [GRUNT_BOOST_SCENE_EFFECT_ID]: { gain_db: 0 },
@@ -44442,6 +44709,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
       requestId: 74005,
       enabled: invalidVersionedGruntMask,
       stageParameters: {
+        compressor: studioCompressorSceneParameterObject(),
         "clean-boost": { gain_db: 0 },
         delay: { time_ms: 350, feedback: 0.25, mix: 0.25 },
         [GRUNT_BOOST_SCENE_EFFECT_ID]: { gain_db: 20.1 },
@@ -44472,6 +44740,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
       requestId: 74006,
       enabled: invalidVersionedWahMask,
       stageParameters: {
+        compressor: studioCompressorSceneParameterObject(),
         "clean-boost": { gain_db: 0 },
         delay: { time_ms: 350, feedback: 0.25, mix: 0.25 },
         [GRUNT_BOOST_SCENE_EFFECT_ID]: { gain_db: 0 },
@@ -44493,6 +44762,40 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
           JSON.stringify(initialState.value)) {
       throw new Error("The worklet must reject invalid Envelope Wah preset data before changing the active effect mask.");
     }
+    const invalidVersionedCompressorMask = initialState.value.slice();
+    invalidVersionedCompressorMask[6] = !invalidVersionedCompressorMask[6];
+    const invalidVersionedCompressorPromise = waitForMessage(
+      "versioned-preset-applied",
+    );
+    workletNode.port.postMessage({
+      type: "apply-versioned-preset",
+      requestId: 74008,
+      enabled: invalidVersionedCompressorMask,
+      stageParameters: {
+        compressor: {
+          ...studioCompressorSceneParameterObject(),
+          mix: 1.1,
+        },
+        "clean-boost": { gain_db: 0 },
+        delay: { time_ms: 350, feedback: 0.25, mix: 0.25 },
+        [GRUNT_BOOST_SCENE_EFFECT_ID]: { gain_db: 0 },
+        [DATTORRO_SCENE_EFFECT_ID]: [0, 1.5, 12, 40, 15],
+        [ENVELOPE_WAH_SCENE_EFFECT_ID]: customEnvelopeWahParameters,
+      },
+    });
+    const invalidVersionedCompressor =
+      await invalidVersionedCompressorPromise;
+    const invalidVersionedCompressorStatePromise = waitForMessage("enabled-state");
+    workletNode.port.postMessage({ type: "inspect-enabled" });
+    const invalidVersionedCompressorState =
+      await invalidVersionedCompressorStatePromise;
+    if (invalidVersionedCompressor.accepted ||
+        invalidVersionedCompressor.changedCount !== 0 ||
+        invalidVersionedCompressor.failedField !== "stageParameters" ||
+        JSON.stringify(invalidVersionedCompressorState.value) !==
+          JSON.stringify(initialState.value)) {
+      throw new Error("The worklet must reject invalid Studio Compressor preset data before changing the active effect mask.");
+    }
     const parsedVersionedPreset = parseBrowserPresetDocument(
       JSON.stringify(versionedPresetFixture),
     );
@@ -44511,9 +44814,14 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
     const envelopeWahPresetState = resolveBrowserPresetState(
       parsedVersionedPreset, "scene.envelope-wah-reverse-funk", initialState.value,
     );
+    const studioCompressorPresetState = resolveBrowserPresetState(
+      parsedVersionedPreset, "scene.studio-compressor-parallel", initialState.value,
+    );
     if (basePresetState.enabled.length !== EFFECT_NAMES.length ||
         !basePresetState.enabled[9] || basePresetState.enabled[21] ||
         basePresetState.enabled[160] ||
+        basePresetState.enabled[6] ||
+        basePresetState.stageParameters.compressor.mix !== 1 ||
         basePresetState.stageParameters["clean-boost"].gain_db !== 6 ||
         basePresetState.stageParameters[GRUNT_BOOST_SCENE_EFFECT_ID].gain_db !== 0 ||
         basePresetState.stageParameters.delay.time_ms !== 350 ||
@@ -44534,10 +44842,18 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
         !envelopeWahPresetState.enabled[8] ||
         envelopeWahPresetState.stageParameters[ENVELOPE_WAH_SCENE_EFFECT_ID].voicing !==
           "reverse-funk" ||
+        !studioCompressorPresetState.enabled[6] ||
+        studioCompressorPresetState.enabled[9] ||
+        studioCompressorPresetState.stageParameters.compressor.threshold_db !== -32 ||
+        studioCompressorPresetState.stageParameters.compressor.ratio !== 8 ||
+        studioCompressorPresetState.stageParameters.compressor.attack_ms !== 5 ||
+        studioCompressorPresetState.stageParameters.compressor.release_ms !== 160 ||
+        studioCompressorPresetState.stageParameters.compressor.makeup_db !== 3 ||
+        studioCompressorPresetState.stageParameters.compressor.mix !== 0.4 ||
         delaySceneState.enabled[0] !== initialState.value[0] ||
         delaySceneState.enabled[1] !== initialState.value[1] ||
         delaySceneState.enabled.some((enabled, index) =>
-          enabled && ![0, 1, 8, 9, 21, 94, 95, 160, 162].includes(index))) {
+          enabled && ![0, 1, 6, 8, 9, 21, 94, 95, 160, 162].includes(index))) {
       throw new Error("Native v2 preset base/scene resolution did not preserve the supported ordered stages and host controls.");
     }
     const duplicatePresetKey = JSON.stringify(versionedPresetFixture)
@@ -44586,9 +44902,22 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
     } catch (error) {
       invalidEnvelopeWahPresetRejected = String(error).includes("supported choice");
     }
+    const invalidStudioCompressorPreset = structuredClone(versionedPresetFixture);
+    invalidStudioCompressorPreset.stages.find(
+      (stage) => stage.effect_id === STUDIO_COMPRESSOR_SCENE_EFFECT_ID,
+    ).parameters.find(({ id }) => id === "mix").value = 1.1;
+    let invalidStudioCompressorPresetRejected = false;
+    try {
+      parseBrowserPresetDocument(JSON.stringify(invalidStudioCompressorPreset));
+    } catch (error) {
+      invalidStudioCompressorPresetRejected = String(error).includes(
+        "outside the supported range",
+      );
+    }
     if (!duplicatePresetRejected || !unsupportedPresetRejected ||
         !invalidGruntPresetRejected || !invalidDattorroPresetRejected ||
-        !invalidEnvelopeWahPresetRejected) {
+        !invalidEnvelopeWahPresetRejected ||
+        !invalidStudioCompressorPresetRejected) {
       throw new Error("Browser preset import must reject duplicate keys, unsupported effects, and out-of-range or invalid-choice parameters before applying audio.");
     }
     const originalBrowserPresetFiles = Object.getOwnPropertyDescriptor(
@@ -44608,12 +44937,20 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
       }
       if (!browserPresetStatus.value.startsWith("Loaded Browser preset smoke") ||
           browserPresetScene.disabled || browserPresetApplyButton.disabled ||
-          browserPresetScene.options.length !== 5 ||
+          browserPresetScene.options.length !== 6 ||
           browserPresetScene.options[1].value !== "scene.delay-only" ||
           browserPresetScene.options[2].value !== "scene.grunt-boost" ||
           browserPresetScene.options[3].value !== "scene.dattorro-large" ||
-          browserPresetScene.options[4].value !== "scene.envelope-wah-reverse-funk") {
-        throw new Error("The browser preset file input did not stage the supported v2 preset and its scene.");
+          browserPresetScene.options[4].value !== "scene.envelope-wah-reverse-funk" ||
+          browserPresetScene.options[5].value !== "scene.studio-compressor-parallel") {
+        throw new Error(`The browser preset file input did not stage the supported v2 preset and its scenes: ${JSON.stringify({
+          status: browserPresetStatus.value,
+          disabled: browserPresetScene.disabled,
+          applyDisabled: browserPresetApplyButton.disabled,
+          scenes: [...browserPresetScene.options].map(({ value, textContent }) => ({
+            value, text: textContent,
+          })),
+        })}`);
       }
       const audioStateBeforeRejectedPreset = JSON.stringify(enabledEffects());
       const uiStateBeforeRejectedPreset = {
@@ -44888,6 +45225,22 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
         throw new Error(`Envelope Wah UI/DSP state did not settle to the requested values: expected=${JSON.stringify(values)} actual=${JSON.stringify(DEFAULT_PARAMETERS.envelopeWah)} token=${barrier.token}/${token}.`);
       }
     };
+    const setStudioCompressorForTest = async (values) => {
+      const token = ++resetToken;
+      const barrierPromise = waitForMessage("test-barrier-ack");
+      studioCompressorControls.forEach(({ input }, index) => {
+        input.value = String(values[index]);
+      });
+      updateStudioCompressor();
+      workletNode.port.postMessage({ type: "test-barrier", token });
+      const barrier = await barrierPromise;
+      if (barrier.token !== token ||
+          JSON.stringify(DEFAULT_PARAMETERS.compressor) !== JSON.stringify(values) ||
+          JSON.stringify(studioCompressorControls.map(({ input }) => Number(input.value))) !==
+            JSON.stringify(values)) {
+        throw new Error("Studio Compressor UI/DSP state did not settle to the requested parameters.");
+      }
+    };
     const setSceneTestMask = async (mask) => {
       const boxes = [...document.querySelectorAll("[data-effect]")];
       boxes.forEach((box, index) => {
@@ -44906,6 +45259,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
       slot, name, mask, cleanBoostDb, gruntBoostDb,
       dattorroValues = DEFAULT_PARAMETERS.dattorroReverb,
       envelopeWahValues = DEFAULT_PARAMETERS.envelopeWah,
+      compressorValues = DEFAULT_PARAMETERS.compressor,
     ) => {
       sceneSlotSelect.value = String(slot);
       sceneNameInput.value = name;
@@ -44922,7 +45276,9 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
           JSON.stringify(saved.slots[slot]?.parameters?.[DATTORRO_SCENE_EFFECT_ID]) !==
             JSON.stringify(dattorroSceneParameterObject(dattorroValues)) ||
           JSON.stringify(saved.slots[slot]?.parameters?.[ENVELOPE_WAH_SCENE_EFFECT_ID]) !==
-            JSON.stringify(envelopeWahSceneParameterObject(envelopeWahValues))) {
+            JSON.stringify(envelopeWahSceneParameterObject(envelopeWahValues)) ||
+          JSON.stringify(saved.slots[slot]?.parameters?.[STUDIO_COMPRESSOR_SCENE_EFFECT_ID]) !==
+            JSON.stringify(studioCompressorSceneParameterObject(compressorValues))) {
         throw new Error(`The browser did not persist effect scene ${name} correctly.`);
       }
     };
@@ -44953,6 +45309,16 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
       5, "Envelope Wah Reverse Funk", envelopeWahSceneMask, 0, 12,
       DEFAULT_PARAMETERS.dattorroReverb, savedEnvelopeWahValues,
     );
+    const savedStudioCompressorParallelValues = [-32, 8, 6, 5, 160, 3, 0.4];
+    const studioCompressorSceneMask = cleanSceneMask.slice();
+    studioCompressorSceneMask[6] = true;
+    await setSceneTestMask(studioCompressorSceneMask);
+    await setStudioCompressorForTest(savedStudioCompressorParallelValues);
+    saveSceneForTest(
+      6, "Studio Compressor Parallel", studioCompressorSceneMask, 0, 12,
+      DEFAULT_PARAMETERS.dattorroReverb, DEFAULT_PARAMETERS.envelopeWah,
+      savedStudioCompressorParallelValues,
+    );
     const exportedSceneLibrary = serializeEffectSceneLibrary();
     const exportedSceneDocument = JSON.parse(exportedSceneLibrary);
     const exportedSceneSlots = JSON.stringify(
@@ -44975,9 +45341,9 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
       throw new Error("Import must migrate v2 scenes without inventing v3 parameter values.");
     }
     const restoredSceneImport = importEffectSceneLibrary(exportedSceneLibrary);
-    if (restoredSceneImport.populatedSlots !== 6 ||
+    if (restoredSceneImport.populatedSlots !== 7 ||
         JSON.stringify(effectSceneStorage.slots) !== exportedSceneSlots) {
-      throw new Error(`Exported browser scene slots did not round-trip through file import: populated=${restoredSceneImport.populatedSlots}, expected=6, normalized_equal=${JSON.stringify(effectSceneStorage.slots) === exportedSceneSlots}.`);
+      throw new Error(`Exported browser scene slots did not round-trip through file import: populated=${restoredSceneImport.populatedSlots}, expected=7, normalized_equal=${JSON.stringify(effectSceneStorage.slots) === exportedSceneSlots}.`);
     }
     const originalCreateObjectUrl = Object.getOwnPropertyDescriptor(
       URL, "createObjectURL",
@@ -45017,7 +45383,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
       const downloadedSceneDocument = downloadedSceneText
         ? JSON.parse(downloadedSceneText) : null;
       if (!downloadedBlob || downloadedFilename !==
-          "tabletfx-effect-scenes-v5.json" ||
+          "tabletfx-effect-scenes-v6.json" ||
           downloadedSceneDocument?.schemaVersion !== EFFECT_SCENE_SCHEMA_VERSION ||
           JSON.stringify(parseEffectSceneDocument(downloadedSceneDocument)) !==
             JSON.stringify(effectSceneStorage.slots)) {
@@ -45039,6 +45405,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
       cleanBoostDb: Number(DEFAULT_PARAMETERS.cleanBoostDb),
       gruntBoostDb: Number(DEFAULT_PARAMETERS.gruntBoostDb),
       dattorroReverb: DEFAULT_PARAMETERS.dattorroReverb.slice(),
+      compressor: DEFAULT_PARAMETERS.compressor.slice(),
     };
     const importAudioStateBeforePromise = waitForMessage("enabled-state");
     workletNode.port.postMessage({ type: "inspect-enabled" });
@@ -45055,11 +45422,11 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
     try {
       effectSceneImportFile.dispatchEvent(new Event("change"));
       for (let attempt = 0; attempt < 100 &&
-           !effectSceneStatus.value.startsWith("Imported 6 saved scenes.");
+           !effectSceneStatus.value.startsWith("Imported 7 saved scenes.");
            attempt += 1) {
         await new Promise((resolve) => setTimeout(resolve, 5));
       }
-      if (!effectSceneStatus.value.startsWith("Imported 6 saved scenes.") ||
+      if (!effectSceneStatus.value.startsWith("Imported 7 saved scenes.") ||
           JSON.stringify(effectSceneStorage.slots) !== exportedSceneSlots) {
         throw new Error("The browser file-input import did not restore the exported scenes.");
       }
@@ -45074,7 +45441,9 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
           Number(DEFAULT_PARAMETERS.gruntBoostDb) !==
             importParametersBefore.gruntBoostDb ||
           JSON.stringify(DEFAULT_PARAMETERS.dattorroReverb) !==
-            JSON.stringify(importParametersBefore.dattorroReverb)) {
+            JSON.stringify(importParametersBefore.dattorroReverb) ||
+          JSON.stringify(DEFAULT_PARAMETERS.compressor) !==
+            JSON.stringify(importParametersBefore.compressor)) {
         throw new Error("Importing a scene file must leave the active audio state unchanged.");
       }
     } finally {
@@ -45857,6 +46226,145 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
         memoryAfter: envelopeWahMemoryAfterScene,
       })}`);
     }
+    await setSceneTestMask(cleanSceneMask);
+    await setStudioCompressorForTest([-18, 3, 6, 8, 100, 0, 1]);
+    const studioCompressorMemoryBefore = await readEffectMemory(6);
+    const studioCompressorDryOutput = await capture();
+    const studioCompressorSceneOutput = await capture(null, 6);
+    const studioCompressorSceneSwitch = measureSceneSwitch(
+      studioCompressorSceneOutput, lastAppliedScene,
+      "Studio Compressor Parallel",
+    );
+    const studioCompressorMaskAfterScene = await inspectAppliedSceneMask();
+    if (!lastAppliedScene.accepted ||
+        lastAppliedScene.parameters?.[STUDIO_COMPRESSOR_SCENE_EFFECT_ID]?.mix !== 0.4 ||
+        JSON.stringify(DEFAULT_PARAMETERS.compressor) !==
+          JSON.stringify(savedStudioCompressorParallelValues) ||
+        JSON.stringify(studioCompressorControls.map(({ input }) => Number(input.value))) !==
+          JSON.stringify(savedStudioCompressorParallelValues) ||
+        studioCompressorPresetControl.value !== "parallel" ||
+        JSON.stringify(studioCompressorMaskAfterScene) !==
+          JSON.stringify(studioCompressorSceneMask) ||
+        workletNode !== originalWorkletNode) {
+      throw new Error(`The saved Studio Compressor scene did not restore its parallel-mix voice, parameters, and effect mask: ${JSON.stringify({
+        applied: lastAppliedScene,
+        parameters: DEFAULT_PARAMETERS.compressor,
+        selectedVoice: studioCompressorPresetControl.value,
+        mask: studioCompressorMaskAfterScene,
+      })}`);
+    }
+    const studioCompressorCompareStart = Math.max(
+      8192, studioCompressorSceneSwitch.switchFrame + 1024,
+    );
+    const studioCompressorCompareEnd = Math.min(
+      reference.frames, studioCompressorCompareStart + 4096,
+    );
+    let studioCompressorDifferenceSquared = 0;
+    let studioCompressorDifferenceSamples = 0;
+    for (let frame = studioCompressorCompareStart;
+         frame < studioCompressorCompareEnd; ++frame) {
+      for (let channel = 0; channel < channels; ++channel) {
+        const sampleIndex = frame * channels + channel;
+        studioCompressorDifferenceSquared += (
+          studioCompressorSceneOutput[sampleIndex] -
+          studioCompressorDryOutput[sampleIndex]
+        ) ** 2;
+        studioCompressorDifferenceSamples += 1;
+      }
+    }
+    const studioCompressorOutputDifferenceRms = Math.sqrt(
+      studioCompressorDifferenceSquared /
+        Math.max(studioCompressorDifferenceSamples, 1),
+    );
+    const studioCompressorMemoryAfter = await readEffectMemory(6);
+    if (studioCompressorCompareEnd <= studioCompressorCompareStart ||
+        studioCompressorOutputDifferenceRms < 1e-5 ||
+        studioCompressorMemoryAfter.bytes !== studioCompressorMemoryBefore.bytes ||
+        studioCompressorMemoryAfter.chainMemoryBytes !==
+          studioCompressorMemoryBefore.chainMemoryBytes ||
+        studioCompressorMemoryAfter.wasmMemoryBytes !==
+          studioCompressorMemoryBefore.wasmMemoryBytes) {
+      throw new Error(`Loading Studio Compressor Parallel did not change local guitar audio with stable prepared memory: ${JSON.stringify({
+        outputDifferenceRms: studioCompressorOutputDifferenceRms,
+        memoryBefore: studioCompressorMemoryBefore,
+        memoryAfter: studioCompressorMemoryAfter,
+      })}`);
+    }
+    await setStudioCompressorForTest([-18, 3, 6, 8, 100, 0, 1]);
+    const studioCompressorPresetMemoryBefore = await readEffectMemory(6);
+    const studioCompressorPresetOutput = await capture(
+      null, null, [], "scene.studio-compressor-parallel",
+    );
+    const studioCompressorPresetSwitch = measureSceneSwitch(
+      studioCompressorPresetOutput, lastAppliedVersionedPreset,
+      "native v2 Studio Compressor Parallel preset", false,
+    );
+    const studioCompressorPresetMask = resolveBrowserPresetState(
+      parsedVersionedPreset, "scene.studio-compressor-parallel", enabledEffects(),
+    ).enabled;
+    const studioCompressorPresetMaskAfter = await inspectAppliedSceneMask();
+    const studioCompressorPresetStatus =
+      "Loaded Browser preset smoke · Studio Compressor Parallel · 256-frame effect fades.";
+    for (let attempt = 0; attempt < 100 &&
+         browserPresetStatus.value !== studioCompressorPresetStatus; attempt += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 2));
+    }
+    if (!lastAppliedVersionedPreset?.accepted ||
+        browserPresetStatus.value !== studioCompressorPresetStatus ||
+        JSON.stringify(DEFAULT_PARAMETERS.compressor) !==
+          JSON.stringify(savedStudioCompressorParallelValues) ||
+        JSON.stringify(studioCompressorControls.map(({ input }) => Number(input.value))) !==
+          JSON.stringify(savedStudioCompressorParallelValues) ||
+        studioCompressorPresetControl.value !== "parallel" ||
+        JSON.stringify(studioCompressorPresetMaskAfter) !==
+          JSON.stringify(studioCompressorPresetMask) ||
+        workletNode !== originalWorkletNode) {
+      throw new Error(`The live native-v2 preset did not apply Studio Compressor Parallel to the active audio graph and controls: ${JSON.stringify({
+        applied: lastAppliedVersionedPreset,
+        status: browserPresetStatus.value,
+        parameters: DEFAULT_PARAMETERS.compressor,
+        mask: studioCompressorPresetMaskAfter,
+        expectedMask: studioCompressorPresetMask,
+      })}`);
+    }
+    const studioCompressorPresetCompareStart = Math.max(
+      8192, studioCompressorPresetSwitch.switchFrame + 1024,
+    );
+    const studioCompressorPresetCompareEnd = Math.min(
+      reference.frames, studioCompressorPresetCompareStart + 4096,
+    );
+    let studioCompressorPresetDifferenceSquared = 0;
+    let studioCompressorPresetDifferenceSamples = 0;
+    for (let frame = studioCompressorPresetCompareStart;
+         frame < studioCompressorPresetCompareEnd; ++frame) {
+      for (let channel = 0; channel < channels; ++channel) {
+        const sampleIndex = frame * channels + channel;
+        studioCompressorPresetDifferenceSquared += (
+          studioCompressorPresetOutput[sampleIndex] -
+          studioCompressorDryOutput[sampleIndex]
+        ) ** 2;
+        studioCompressorPresetDifferenceSamples += 1;
+      }
+    }
+    const studioCompressorPresetOutputDifferenceRms = Math.sqrt(
+      studioCompressorPresetDifferenceSquared /
+        Math.max(studioCompressorPresetDifferenceSamples, 1),
+    );
+    const studioCompressorPresetMemoryAfter = await readEffectMemory(6);
+    if (studioCompressorPresetCompareEnd <= studioCompressorPresetCompareStart ||
+        studioCompressorPresetOutputDifferenceRms < 1e-5 ||
+        studioCompressorPresetMemoryAfter.bytes !==
+          studioCompressorPresetMemoryBefore.bytes ||
+        studioCompressorPresetMemoryAfter.chainMemoryBytes !==
+          studioCompressorPresetMemoryBefore.chainMemoryBytes ||
+        studioCompressorPresetMemoryAfter.wasmMemoryBytes !==
+          studioCompressorPresetMemoryBefore.wasmMemoryBytes) {
+      throw new Error(`The versioned Studio Compressor preset changed no guitar audio or allocated memory: ${JSON.stringify({
+        outputDifferenceRms: studioCompressorPresetOutputDifferenceRms,
+        memoryBefore: studioCompressorPresetMemoryBefore,
+        memoryAfter: studioCompressorPresetMemoryAfter,
+      })}`);
+    }
     return {
       effect: effectName,
       effectIndex: filterIndex,
@@ -45892,11 +46400,11 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
       versionedPresetImport: {
         schemaVersion: 2,
         acceptedStageIds: [
-          "clean-boost", "delay", GRUNT_BOOST_SCENE_EFFECT_ID,
+          "compressor", "clean-boost", "delay", GRUNT_BOOST_SCENE_EFFECT_ID,
           DATTORRO_SCENE_EFFECT_ID, ENVELOPE_WAH_SCENE_EFFECT_ID,
         ],
         scenes: ["Delay only", "Grunt Boost +12 dB", "Dattorro Large",
-          "Envelope Wah Reverse Funk"],
+          "Envelope Wah Reverse Funk", "Studio Compressor Parallel"],
         transitionFrames: 256,
         transition: versionedPresetTransition,
         outputDifferenceRms: versionedPresetOutputDifferenceRms,
@@ -45942,8 +46450,18 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
         outputDifferenceRms: envelopeWahOutputDifferenceRms,
         effectMemoryBytes: envelopeWahMemoryAfterScene.bytes,
       },
+      studioCompressor: {
+        scene: studioCompressorSceneSwitch,
+        preset: studioCompressorPresetSwitch,
+        parameters: savedStudioCompressorParallelValues,
+        sceneOutputDifferenceRms: studioCompressorOutputDifferenceRms,
+        presetOutputDifferenceRms: studioCompressorPresetOutputDifferenceRms,
+        effectMemoryBytes: studioCompressorMemoryAfter.bytes,
+        chainMemoryBytes: studioCompressorMemoryAfter.chainMemoryBytes,
+        wasmMemoryBytes: studioCompressorMemoryAfter.wasmMemoryBytes,
+      },
       effectSceneSwitch: {
-        savedSlots: 5,
+        savedSlots: 7,
         transitionFrames: 256,
         enable: sceneOn,
         bypass: sceneOff,
@@ -46020,6 +46538,10 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
       workletNode.port.postMessage({
         type: "grunt-boost", value: previousGruntBoostSliderDb,
       });
+      studioCompressorControls.forEach(({ input }, index) => {
+        input.value = String(previousStudioCompressorParameters[index]);
+      });
+      updateStudioCompressor(true);
       [prePedalPitchMode.value, prePedalPitchSemitones.value,
         prePedalPitchDry.value, prePedalPitchDown.value,
         prePedalPitchUp.value] = previousPrePedalPitchControls;
@@ -51904,7 +52426,7 @@ async function runBrowserSelfTest() {
          flanger: [0.25, 2, 1, 0.35, 1, 0.2, 180],
         phaser: [0.5, 250, 1600, 0.15, 6, 0.2, 0, 120, 4, 1],
         vibrato: [5, 0.35, 0.35],
-        compressor: [-18, 3, 6, 8, 100, 0],
+        compressor: [-18, 3, 6, 8, 100, 0, 1],
         compressorSidechainSource: 0,
         opticalCompressor: [-24, 3, 6, 10, 80, 600, 10, 0],
         fetCompressor: [-30, 5, 2, 0.1, 50, 0],

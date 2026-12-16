@@ -925,6 +925,7 @@ def main() -> None:
             "bench-plate-reverb",
             "bench-dattorro-reverb",
             "bench-envelope-wah",
+            "bench-tonegrid-studio-compressor",
             "bench-spring-reverb-wet-tone",
             "bench-celestial-reverb",
             "bench-room-reverb-freeze",
@@ -1299,6 +1300,8 @@ def main() -> None:
         bench_dattorro_reverb(cmake)
     elif action == "bench-envelope-wah":
         bench_envelope_wah(cmake)
+    elif action == "bench-tonegrid-studio-compressor":
+        bench_tonegrid_studio_compressor(cmake)
     elif action == "bench-spring-reverb-wet-tone":
         bench_spring_reverb_wet_tone(cmake)
     elif action == "bench-celestial-reverb":
@@ -1549,6 +1552,17 @@ def bench_envelope_wah(cmake: str) -> None:
         "tabletfx_envelope_wah_bench.exe"
         if os.name == "nt"
         else "tabletfx_envelope_wah_bench"
+    )
+    run([str(executable)])
+
+
+def bench_tonegrid_studio_compressor(cmake: str) -> None:
+    build(cmake, "tabletfx_studio_compressor_bank_bench")
+    print(f"CPU: {cpu_name()}")
+    executable = BUILD_DIR / (
+        "tabletfx_studio_compressor_bank_bench.exe"
+        if os.name == "nt"
+        else "tabletfx_studio_compressor_bank_bench"
     )
     run([str(executable)])
 

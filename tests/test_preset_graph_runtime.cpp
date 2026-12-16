@@ -1,5 +1,6 @@
 #include "tabletfx/audio/preset_graph_runtime.hpp"
 #include "tabletfx/audio/preset_tail_budget.hpp"
+#include "tabletfx/effects/compressor.hpp"
 #include "tabletfx/effects/dattorro_reverb.hpp"
 #include "tabletfx/effects/grunt_boost.hpp"
 #include "tabletfx/nam/model_inspector.hpp"
@@ -877,6 +878,95 @@ void test_envelope_wah_named_voice_scene_switch_on_prerecorded_guitar() {
             "prior Envelope Wah graph is reclaimed off callback");
 }
 
+void test_studio_compressor_preset_scene_switch_on_prerecorded_guitar() {
+    const std::filesystem::path root(TABLETFX_SOURCE_DIR);
+    const auto guitar_path = root /
+        "testdata/reference_audio/guitar-techs-p3-music/P3_music/audio/"
+        "directinput/directinput_01.wav";
+    const auto guitar = tabletfx::read_wav(guitar_path);
+    require(guitar.sample_rate == 48000U && guitar.channels == 2U &&
+                guitar.frames() >= 4096U,
+            "Studio Compressor graph integration requires the local stereo guitar DI");
+
+    const auto gentle = stage("stage.compressor", "compressor", true, {
+        number("threshold_db", -18.0), number("ratio", 2.0),
+        number("knee_db", 6.0), number("attack_ms", 25.0),
+        number("release_ms", 150.0), number("makeup_db", 2.0),
+        number("mix", 1.0)});
+    auto preset = document("preset.studio-compressor", {gentle});
+    Scene scene;
+    scene.id = "scene.parallel";
+    scene.name = "Parallel";
+    scene.overrides.push_back(SceneOverride{
+        "stage.compressor", true,
+        {number("threshold_db", -32.0), number("ratio", 8.0),
+         number("knee_db", 6.0), number("attack_ms", 5.0),
+         number("release_ms", 160.0), number("makeup_db", 3.0),
+         number("mix", 0.4)}});
+    preset.scenes.push_back(scene);
+
+    PresetGraphRuntime runtime;
+    std::string error;
+    require(runtime.configure(48000.0F, 2U, 128U, error) &&
+                runtime.load_initial(preset, {}, error),
+            "Studio Compressor source-comparison values load into the native preset graph");
+
+    auto invalid = preset;
+    invalid.id = "preset.studio-compressor-invalid";
+    invalid.stages.front().parameters.back().value = 1.01;
+    require(!runtime.request(invalid, {}, GraphTailPolicy::cut(), error) &&
+                runtime.active_preset_id() == "preset.studio-compressor" &&
+                runtime.state() == RealtimeEffectGraphSwitcher::State::Idle,
+            "invalid compressor mix is rejected before changing the active graph");
+
+    constexpr std::size_t block_samples = 128U * 2U;
+    std::array<float, block_samples> input{};
+    std::array<float, block_samples> output{};
+    std::size_t cursor = 48000U * 4U * 2U;
+    const auto fill_input = [&]() {
+        if (cursor + block_samples > guitar.interleaved.size()) cursor = 0U;
+        std::copy_n(guitar.interleaved.data() + cursor, block_samples, input.data());
+        cursor += block_samples;
+    };
+    fill_input();
+    auto expected = input;
+    tabletfx::Compressor expected_compressor(48000.0F, {
+        -18.0F, 2.0F, 6.0F, 25.0F, 150.0F, 2.0F, 1.0F});
+    expected_compressor.process(expected, 2U);
+    require(runtime.process(input, output),
+            "the saved compressor preset processes prerecorded guitar");
+    for (std::size_t index = 0U; index < output.size(); ++index) {
+        require(std::abs(output[index] - expected[index]) <= 1.0e-6F,
+                "native preset graph applies the serialized compressor tuple");
+    }
+
+    require(runtime.request(preset, "scene.parallel", GraphTailPolicy::cut(), error),
+            "Parallel compressor scene prepares off callback");
+    const std::size_t allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    count_allocations.store(true, std::memory_order_release);
+    bool callback_ok = true;
+    bool audible_blocks = true;
+    double output_energy = 0.0;
+    for (std::size_t block = 0U; block < 8U; ++block) {
+        fill_input();
+        callback_ok = runtime.process(input, output) && callback_ok;
+        double block_energy = 0.0;
+        for (const float sample : output) {
+            block_energy += static_cast<double>(sample) * sample;
+        }
+        audible_blocks = audible_blocks && block_energy > 1.0e-9;
+        output_energy += block_energy;
+    }
+    count_allocations.store(false, std::memory_order_release);
+    require(callback_ok && audible_blocks && output_energy > 1.0e-8,
+            "compressor parameter-scene crossfade remains audible without gaps");
+    require(allocation_count.load(std::memory_order_relaxed) == allocations_before,
+            "compressor scene preparation and callback processing allocate nothing live");
+    require(runtime.active_scene_id() == "scene.parallel" && runtime.reclaim_retired(),
+            "Parallel compressor scene becomes active and old graph is reclaimed safely");
+}
+
 void test_unsupported_graph_leaves_active_graph_unchanged() {
     auto valid = document("preset.valid", {
         stage("stage.boost", "clean-boost", true,
@@ -1169,6 +1259,7 @@ int main() {
         test_host_tail_budget_matches_runtime_float_values();
         test_dattorro_gapless_tail_aware_graph_switch();
         test_envelope_wah_named_voice_scene_switch_on_prerecorded_guitar();
+        test_studio_compressor_preset_scene_switch_on_prerecorded_guitar();
         test_unsupported_graph_leaves_active_graph_unchanged();
         test_workspace_and_channel_limits();
         test_user_supplied_nam_stage_in_versioned_graph();

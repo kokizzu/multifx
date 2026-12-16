@@ -1,4 +1,5 @@
 #include "tabletfx/effects/compressor.hpp"
+#include "tabletfx/effects/studio_compressor_presets.hpp"
 #include "tabletfx/audio/realtime_effect_chain.hpp"
 
 #include <algorithm>
@@ -139,6 +140,8 @@ void test_defaults_bounds_reset_and_nonfinite_input() {
             defaults.knee_db == 6.0F && defaults.attack_ms == 8.0F &&
             defaults.release_ms == 100.0F && defaults.makeup_db == 0.0F,
             "default guitar compressor settings changed unexpectedly");
+    require(defaults.mix == 1.0F,
+            "adding parallel mix must preserve the existing fully-wet default");
 
     tabletfx::CompressorParameters extreme;
     extreme.threshold_db = -100.0F;
@@ -183,6 +186,63 @@ void test_defaults_bounds_reset_and_nonfinite_input() {
     for (float sample : invalid_audio) {
         require(std::isfinite(sample), "non-finite input escaped the compressor");
     }
+}
+
+void test_tonegrid_comparison_bank_values_and_parallel_mix() {
+    using tabletfx::effects::StudioCompressorPreset;
+    using tabletfx::effects::studio_compressor_presets;
+    constexpr std::array<StudioCompressorPreset, 8> expected{{
+        {"Gentle", -18.0F, 2.0F, 25.0F, 150.0F, 1.0F, 2.0F},
+        {"Picking", -24.0F, 3.0F, 15.0F, 120.0F, 0.7F, 3.0F},
+        {"Funk", -28.0F, 4.0F, 8.0F, 80.0F, 0.8F, 4.0F},
+        {"Country", -30.0F, 6.0F, 3.0F, 100.0F, 1.0F, 5.0F},
+        {"Sustain", -32.0F, 5.0F, 10.0F, 240.0F, 0.9F, 6.0F},
+        {"Parallel", -32.0F, 8.0F, 5.0F, 160.0F, 0.4F, 3.0F},
+        {"Humbuckers", -14.0F, 3.0F, 20.0F, 120.0F, 0.75F, 2.0F},
+        {"Fast control", -20.0F, 8.0F, 1.0F, 70.0F, 1.0F, 2.0F},
+    }};
+    const auto presets = studio_compressor_presets();
+    require(presets.size() == expected.size(),
+            "Studio Compressor bank must contain exactly eight named comparison voices");
+    for (std::size_t index = 0; index < expected.size(); ++index) {
+        const auto& actual = presets[index];
+        const auto& reference = expected[index];
+        require(actual.name == reference.name &&
+                    actual.threshold_db == reference.threshold_db &&
+                    actual.ratio == reference.ratio &&
+                    actual.attack_ms == reference.attack_ms &&
+                    actual.release_ms == reference.release_ms &&
+                    actual.mix == reference.mix &&
+                    actual.makeup_db == reference.makeup_db,
+                "Studio Compressor comparison voice differs from its recorded tuple");
+        require(actual.knee_db == 6.0F,
+                "the bank must retain the project's documented knee choice");
+    }
+
+    auto full_wet_parameters = hard_knee_settings();
+    full_wet_parameters.knee_db = 0.0F;
+    full_wet_parameters.mix = 1.0F;
+    auto half_mix_parameters = full_wet_parameters;
+    half_mix_parameters.mix = 0.5F;
+    auto dry_parameters = full_wet_parameters;
+    dry_parameters.mix = 0.0F;
+    tabletfx::Compressor full_wet(48000.0F, full_wet_parameters);
+    tabletfx::Compressor half_mix(48000.0F, half_mix_parameters);
+    tabletfx::Compressor dry_mix(48000.0F, dry_parameters);
+    std::array<float, 48000> wet_audio{};
+    std::array<float, 48000> half_audio{};
+    std::array<float, 48000> dry_audio{};
+    wet_audio.fill(0.5F);
+    half_audio = wet_audio;
+    dry_audio = wet_audio;
+    full_wet.process(wet_audio, 1U);
+    half_mix.process(half_audio, 1U);
+    dry_mix.process(dry_audio, 1U);
+    const float expected_half = 0.5F * (0.5F + wet_audio.back());
+    require(std::abs(half_audio.back() - expected_half) < 1.0e-5F,
+            "parallel mix did not blend the original and compressed signals linearly");
+    require(std::abs(dry_audio.back() - 0.5F) < 1.0e-6F,
+            "zero parallel mix changed the program signal");
 }
 
 void test_variable_block_sizes_and_no_process_allocations() {
@@ -246,6 +306,7 @@ int main() {
         test_separate_mono_sidechain_controls_stereo_program_in_chain();
         test_block_input_detector_matches_legacy_processing();
         test_defaults_bounds_reset_and_nonfinite_input();
+        test_tonegrid_comparison_bank_values_and_parallel_mix();
         test_variable_block_sizes_and_no_process_allocations();
         std::cout << "All TabletFX compressor tests passed.\n";
         return 0;
