@@ -321,6 +321,10 @@ bool parse_wasapi_live_effect_id(std::string_view text,
         effect = WasapiLiveEffectId::shuffling_looper;
         return true;
     }
+    if (text == "nam-amp") {
+        effect = WasapiLiveEffectId::nam_amp;
+        return true;
+    }
     return false;
 }
 
@@ -442,6 +446,8 @@ std::string_view wasapi_live_effect_id(WasapiLiveEffectId effect) noexcept {
         return "stereo-filter";
     case WasapiLiveEffectId::shuffling_looper:
         return "shuffling-looper";
+    case WasapiLiveEffectId::nam_amp:
+        return "nam-amp";
     }
     return {};
 }
@@ -666,6 +672,32 @@ bool WasapiLiveEffectProcessor::configure_adt_spread(
         return false;
     }
     adt_spread_config_ = config;
+    return true;
+}
+
+bool WasapiLiveEffectProcessor::configure_nam_model_path(
+    const std::string_view path) noexcept {
+    if (!supported_ || selected_effect_ != WasapiLiveEffectId::nam_amp ||
+        ready_.load(std::memory_order_acquire) || path.empty() ||
+        path.find('\0') != std::string_view::npos) {
+        return false;
+    }
+    try {
+        nam_model_path_.assign(path);
+    } catch (...) {
+        return false;
+    }
+    return true;
+}
+
+bool WasapiLiveEffectProcessor::set_nam_model_enabled(
+    const bool enabled) noexcept {
+    if (selected_effect_ != WasapiLiveEffectId::nam_amp || !nam_model_ ||
+        nam_model_chain_stage_ >= chain_.size() ||
+        !ready_.load(std::memory_order_acquire)) {
+        return false;
+    }
+    nam_model_enabled_requested_.store(enabled, std::memory_order_release);
     return true;
 }
 
@@ -1447,6 +1479,10 @@ std::size_t WasapiLiveEffectProcessor::adt_spread_memory_bytes()
     return adt_spread_ ? adt_spread_->memory_bytes() : 0U;
 }
 
+std::size_t WasapiLiveEffectProcessor::nam_model_memory_bytes() const noexcept {
+    return nam_model_ ? nam_model_->memory_bytes() : 0U;
+}
+
 std::size_t WasapiLiveEffectProcessor::pitch_sequence_memory_bytes()
     const noexcept {
     return pitch_sequence_ ? pitch_sequence_->memory_bytes() : 0U;
@@ -1632,6 +1668,8 @@ bool WasapiLiveEffectProcessor::configure_runtime(
          runtime.sample_rate_hz > 96000U) ||
         (selected_effect_ == WasapiLiveEffectId::adt_spread &&
          runtime.output_channels != 2U) ||
+        (selected_effect_ == WasapiLiveEffectId::nam_amp &&
+         nam_model_path_.empty()) ||
         runtime.max_block_frames == 0U ||
         runtime.max_block_frames > kMaxCallbackFrames ||
         (selected_effect_ == WasapiLiveEffectId::convolution_reverb &&
@@ -1710,6 +1748,7 @@ bool WasapiLiveEffectProcessor::configure_runtime(
     }
 
     std::unique_ptr<XR1GlobalEQ> prepared_output_eq;
+    std::unique_ptr<nam::NamAmpModel> prepared_nam_model;
     std::unique_ptr<effects::MonoGuitarSynth> prepared_mono_guitar_synth;
     std::unique_ptr<effects::FractalThreeVoiceSynth>
         prepared_fractal_three_voice_synth;
@@ -1761,6 +1800,13 @@ bool WasapiLiveEffectProcessor::configure_runtime(
     try {
         prepared_output_eq = std::make_unique<XR1GlobalEQ>(
             sample_rate, processing_channels);
+        if (selected_effect_ == WasapiLiveEffectId::nam_amp) {
+            nam::ModelRuntimeOptions model_options;
+            model_options.sample_rate_hz = runtime.sample_rate_hz;
+            model_options.max_block_frames = runtime.max_block_frames;
+            prepared_nam_model = std::make_unique<nam::NamAmpModel>(
+                nam::NamAmpModel::load_file(nam_model_path_, model_options));
+        }
         if (selected_effect_ == WasapiLiveEffectId::mono_guitar_synth) {
             prepared_mono_guitar_synth =
                 std::make_unique<effects::MonoGuitarSynth>(
@@ -2069,6 +2115,14 @@ bool WasapiLiveEffectProcessor::configure_runtime(
     }
     prepared_output_eq->configure(global_output_eq_parameters_);
 
+    if (prepared_nam_model) {
+        nam_model_chain_stage_ = chain_.size();
+        if (!chain_.add(*prepared_nam_model, true)) {
+            nam_model_chain_stage_ = RealtimeEffectChain::kMaxStages;
+            return false;
+        }
+    }
+
     if (prepared_mono_guitar_synth &&
         !chain_.add(*prepared_mono_guitar_synth, true)) {
         return false;
@@ -2264,6 +2318,9 @@ bool WasapiLiveEffectProcessor::configure_runtime(
     peak_limiter_.configure(sample_rate, kLimiterCeilingDb,
                             kLimiterReleaseMs);
     global_output_eq_ = std::move(prepared_output_eq);
+    nam_model_ = std::move(prepared_nam_model);
+    nam_model_enabled_requested_.store(true, std::memory_order_relaxed);
+    nam_model_enabled_applied_ = true;
     grunt_boost_ = std::move(prepared_grunt_boost);
     treble_booster_ = std::move(prepared_treble_booster);
     mono_guitar_synth_ = std::move(prepared_mono_guitar_synth);
@@ -2405,6 +2462,40 @@ void WasapiLiveEffectProcessor::process(
     }
 
     if (!ready_.load(std::memory_order_acquire)) {
+        if (input_interleaved == nullptr || output_interleaved == nullptr ||
+            frames == 0U || frames > kMaxCallbackFrames ||
+            !supported_processor_channels(input_channels) ||
+            !supported_processor_channels(output_channels)) {
+            callback_failed_.store(true, std::memory_order_release);
+            return;
+        }
+        const auto processing_channels = std::max(input_channels, output_channels);
+        const std::size_t input_samples =
+            static_cast<std::size_t>(frames) * input_channels;
+        const std::size_t processing_samples =
+            static_cast<std::size_t>(frames) * processing_channels;
+        const std::size_t output_samples =
+            static_cast<std::size_t>(frames) * output_channels;
+        const auto processing = std::span<float>(processing_scratch_.data(),
+                                                 processing_samples);
+        const auto input_conversion = convert_channels(
+            std::span<const float>(input_interleaved, input_samples),
+            input_channels, processing, processing_channels);
+        if (!input_conversion.succeeded()) {
+            callback_failed_.store(true, std::memory_order_release);
+            return;
+        }
+        startup_transition_.begin_block(processing, processing_channels, false);
+        startup_transition_.end_block(processing, processing_channels);
+        const auto output_conversion = convert_channels(
+            std::span<const float>(processing.data(), processing.size()),
+            processing_channels,
+            std::span<float>(output_interleaved, output_samples),
+            output_channels);
+        if (!output_conversion.succeeded()) {
+            std::fill_n(output_interleaved, output_samples, 0.0F);
+            callback_failed_.store(true, std::memory_order_release);
+        }
         return;
     }
     if (input_interleaved == nullptr || output_interleaved == nullptr ||
@@ -2461,6 +2552,9 @@ void WasapiLiveEffectProcessor::process(
                                               processing_samples);
     const auto converted_input = convert_channels(
         input, input_channels, processing, processing_channels);
+    if (converted_input.succeeded()) {
+        startup_transition_.begin_block(processing, processing_channels, true);
+    }
     const bool selected_effect_is_input_gate =
         selected_effect_ == WasapiLiveEffectId::noise_gate ||
         selected_effect_ == WasapiLiveEffectId::fast_hard_gate ||
@@ -2515,6 +2609,17 @@ void WasapiLiveEffectProcessor::process(
                 return;
             }
             poly_sustain_enabled_applied_ = requested;
+        }
+    }
+    if (selected_effect_ == WasapiLiveEffectId::nam_amp && nam_model_) {
+        const bool requested = nam_model_enabled_requested_.load(
+            std::memory_order_acquire);
+        if (requested != nam_model_enabled_applied_) {
+            if (!chain_.set_enabled(nam_model_chain_stage_, requested)) {
+                callback_failed_.store(true, std::memory_order_release);
+                return;
+            }
+            nam_model_enabled_applied_ = requested;
         }
     }
     if (selected_effect_ == WasapiLiveEffectId::phrase_looper &&
@@ -2716,6 +2821,7 @@ void WasapiLiveEffectProcessor::process(
         std::span<float>(processing_scratch_.data(), processing_samples),
         processing_channels);
     peak_limiter_.process(processing, processing_channels);
+    startup_transition_.end_block(processing, processing_channels);
 
     const auto converted_output = convert_channels(
         std::span<const float>(processing_scratch_.data(), processing_samples),

@@ -592,6 +592,7 @@ bool parse_wasapi_live_host_options(
     bool diatonic_harmonizer_option_seen = false;
     bool lfo1_rate_option_seen = false;
     bool convolution_ir_option_seen = false;
+    bool nam_model_option_seen = false;
     bool grunt_boost_option_seen = false;
     bool treble_booster_option_seen = false;
     bool fractal_three_voice_synth_option_seen = false;
@@ -856,6 +857,16 @@ bool parse_wasapi_live_host_options(
             }
             parsed.convolution_ir_path = arguments[argument++];
             convolution_ir_option_seen = true;
+            continue;
+        }
+        if (option == "--nam-model") {
+            if (argument >= arguments.size() ||
+                arguments[argument].empty() || nam_model_option_seen) {
+                error = "--nam-model requires one non-empty model path";
+                return false;
+            }
+            parsed.nam_model_path = arguments[argument++];
+            nam_model_option_seen = true;
             continue;
         }
         if (option == "--lfo1-rate-hz") {
@@ -4214,6 +4225,16 @@ bool parse_wasapi_live_host_options(
         }
     } else if (convolution_ir_option_seen) {
         error = "--convolution-ir requires --effect convolution-reverb";
+        return false;
+    }
+    if (parsed.selected_effect == WasapiLiveEffectId::nam_amp &&
+        !nam_model_option_seen) {
+        error = "NAM Amp requires --nam-model PATH";
+        return false;
+    }
+    if (nam_model_option_seen &&
+        parsed.selected_effect != WasapiLiveEffectId::nam_amp) {
+        error = "--nam-model requires --effect nam-amp";
         return false;
     }
     if (manual_thru_zero_flanger_option_seen &&

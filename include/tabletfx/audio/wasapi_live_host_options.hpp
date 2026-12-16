@@ -13,6 +13,7 @@ namespace tabletfx::audio {
 struct WasapiLiveHostOptions {
     WasapiLiveEffectId selected_effect = WasapiLiveEffectId::peak_limiter;
     std::string convolution_ir_path;
+    std::string nam_model_path;
     GruntBoostParameters grunt_boost{};
     TrebleBoosterParameters treble_booster{};
     // Chain-level shared phase source for effects opting into LFO1 routing.

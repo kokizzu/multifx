@@ -46,7 +46,8 @@ void print_usage(const char* executable) {
                  "tone-master-tube-bias-tremolo|stadium-feedbacker|"
                  "barber-pole-phaser|xr1-wow-flutter|tesselator-delay|"
                  "poly-sustain|prime-bbd-delay|studio-pan-delay|phrase-looper|glooper|noise-gate|fast-hard-gate|"
-                 "convolution-reverb|shuffling-looper] [--convolution-ir IR.wav|aif|aiff]"
+                 "convolution-reverb|shuffling-looper|nam-amp] [--convolution-ir IR.wav|aif|aiff]"
+                 " [--nam-model MODEL.nam]"
                  " [--grunt-boost-db 0..20]"
                  " [--diatonic-harmonizer-interval -7..14]"
                  " [--treble-booster-cutoff-hz 200..1800]"
@@ -599,6 +600,11 @@ int main(int argc, char** argv) {
                                         options.hall_reverb,
                                         options.prime_bbd_delay,
                                         options.spring_reverb);
+    if (options.selected_effect == WasapiLiveEffectId::nam_amp &&
+        !processor.configure_nam_model_path(options.nam_model_path)) {
+        std::cerr << "Could not select the supplied NAM model before WASAPI startup.\n";
+        return 1;
+    }
     if (!processor.configure_pre_pedal_pitch(options.pre_pedal_pitch)) {
         std::cerr << "Could not configure pre-pedal pitch before WASAPI startup.\n";
         return 1;
@@ -953,6 +959,9 @@ int main(int argc, char** argv) {
         } else if (options.selected_effect ==
                    WasapiLiveEffectId::adt_spread) {
             std::cerr << "; adt-spread requires a stereo output endpoint";
+        } else if (options.selected_effect ==
+                   WasapiLiveEffectId::nam_amp) {
+            std::cerr << "; NAM Amp requires a compatible model and 48 kHz endpoint rate";
         }
         std::cerr << ".\n";
         return 1;
@@ -987,6 +996,11 @@ int main(int argc, char** argv) {
                   << processor.convolution_reverb_impulse_frames()
                   << ", ir_memory_bytes="
                   << processor.convolution_reverb_memory_bytes();
+    }
+    if (options.selected_effect == WasapiLiveEffectId::nam_amp) {
+        std::cout << ", model-memory-lower-bound-bytes="
+                  << processor.nam_model_memory_bytes()
+                  << " (excludes NAM Core activations/history and allocator overhead)";
     }
     if (options.selected_effect ==
         WasapiLiveEffectId::fractal_three_voice_synth) {
@@ -1200,6 +1214,8 @@ int main(int argc, char** argv) {
         tabletfx::audio::WasapiLiveEffectId::delay;
     const bool rhythm_tap_delay_selected = options.selected_effect ==
         tabletfx::audio::WasapiLiveEffectId::rhythm_tap_delay;
+    const bool nam_amp_selected = options.selected_effect ==
+        tabletfx::audio::WasapiLiveEffectId::nam_amp;
     const bool tesselator_delay_selected = options.selected_effect ==
         tabletfx::audio::WasapiLiveEffectId::tesselator_delay;
     const bool poly_sustain_selected = options.selected_effect ==
@@ -1429,6 +1445,8 @@ int main(int argc, char** argv) {
     bool pre_pedal_pitch_key_pressed = false;
     bool rhythm_tap_bypass_key_pressed = false;
     bool rhythm_tap_delay_enabled = true;
+    bool nam_amp_bypass_key_pressed = false;
+    bool nam_amp_enabled = true;
     bool tesselator_space_pressed = false;
     bool poly_sustain_space_pressed = false;
     bool poly_pitch_left_pressed = false;
@@ -1489,6 +1507,9 @@ int main(int argc, char** argv) {
     }
     if (poly_pitch_shifter_selected) {
         std::cout << "Poly Pitch Shifter: press or hold Left/Right to sweep expression position; changes apply at the next audio callback.\n";
+    }
+    if (nam_amp_selected) {
+        std::cout << "NAM Amp is active. Press B to bypass or re-enable with a 256-frame wet transition; bypass keeps the recurrent model running for seamless re-enable.\n";
     }
     if (prime_bbd_delay_selected) {
         std::cout << "Prime BBD Delay is active with project-authored settings; no live reconfiguration is supported.\n";
@@ -1746,6 +1767,20 @@ int main(int argc, char** argv) {
                 }
             }
             rhythm_tap_bypass_key_pressed = current_bypass_key_pressed;
+        }
+        if (nam_amp_selected) {
+            const bool current_bypass_key_pressed =
+                (GetAsyncKeyState('B') & 0x8000) != 0;
+            if (current_bypass_key_pressed && !nam_amp_bypass_key_pressed) {
+                const bool requested_enabled = !nam_amp_enabled;
+                if (processor.set_nam_model_enabled(requested_enabled)) {
+                    nam_amp_enabled = requested_enabled;
+                    std::cout << "NAM Amp "
+                              << (nam_amp_enabled ? "enabled" : "bypassed")
+                              << ".\n";
+                }
+            }
+            nam_amp_bypass_key_pressed = current_bypass_key_pressed;
         }
         if (standard_delay_selected || studio_pan_delay_selected) {
             const bool current_tap_pressed =

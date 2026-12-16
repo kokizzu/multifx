@@ -782,11 +782,17 @@ target_sources(tabletfx_nam_runtime INTERFACE
     $<TARGET_OBJECTS:tabletfx_nam_core>)
 target_include_directories(tabletfx_nam_runtime INTERFACE include)
 target_link_libraries(tabletfx_nam_runtime INTERFACE tabletfx_nam_inspector)
+target_link_libraries(tabletfx_wasapi_live_processor PUBLIC tabletfx_nam_runtime)
 
 add_executable(tabletfx_nam_model_runtime_bench
     apps/nam_model_runtime_bench.cpp)
 target_link_libraries(tabletfx_nam_model_runtime_bench
     PRIVATE tabletfx_nam_runtime tabletfx_core)
+
+add_executable(tabletfx_wasapi_nam_model_route_bench
+    apps/wasapi_nam_model_route_bench.cpp)
+target_link_libraries(tabletfx_wasapi_nam_model_route_bench
+    PRIVATE tabletfx_wasapi_live_processor)
 
 
 include(CTest)
@@ -806,6 +812,15 @@ if(BUILD_TESTING)
         PRIVATE tabletfx_nam_runtime tabletfx_core)
     add_test(NAME tabletfx_nam_model_runtime_tests
         COMMAND tabletfx_nam_model_runtime_tests)
+
+    add_executable(tabletfx_wasapi_nam_model_route_tests
+        tests/test_wasapi_nam_model_route.cpp)
+    target_compile_definitions(tabletfx_wasapi_nam_model_route_tests PRIVATE
+        TABLETFX_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+    target_link_libraries(tabletfx_wasapi_nam_model_route_tests
+        PRIVATE tabletfx_wasapi_live_processor)
+    add_test(NAME tabletfx_wasapi_nam_model_route_tests
+        COMMAND tabletfx_wasapi_nam_model_route_tests)
 
     add_executable(tabletfx_nam_post_processor_tests
         tests/test_nam_post_processor.cpp)

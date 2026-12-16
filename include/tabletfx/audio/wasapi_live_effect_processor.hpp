@@ -1,12 +1,15 @@
 #pragma once
 
 #include "tabletfx/audio/wasapi_backend.hpp"
+#include "tabletfx/audio/effect_switch_transition.hpp"
+#include "tabletfx/nam/model_runtime.hpp"
 
 #include <array>
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -129,6 +132,7 @@ enum class WasapiLiveEffectId : std::uint8_t {
     shuffling_looper,
     shelf_tilt_eq,
     adt_spread,
+    nam_amp,
 };
 
 struct WasapiGuitarGraphicEQConfig {
@@ -319,6 +323,12 @@ public:
     // Configure the core ADT Spread effect before WASAPI startup.
     [[nodiscard]] bool configure_adt_spread(
         const WasapiADTSpreadConfig& config) noexcept;
+    // Load and prewarm one bounded, user-supplied A2 model before playback.
+    [[nodiscard]] bool configure_nam_model_path(
+        std::string_view path) noexcept;
+    // Queue a lock-free NAM bypass change; the chain crossfades the wet
+    // difference over its standard 256-frame transition.
+    [[nodiscard]] bool set_nam_model_enabled(bool enabled) noexcept;
     // Configure the selected Poly Pitch Shifter before runtime startup.
     [[nodiscard]] bool configure_poly_pitch_shifter(
         const WasapiPolyPitchShifterConfig& config) noexcept;
@@ -543,6 +553,7 @@ public:
     [[nodiscard]] std::size_t global_output_eq_memory_bytes() const noexcept;
     [[nodiscard]] std::size_t shelf_tilt_eq_memory_bytes() const noexcept;
     [[nodiscard]] std::size_t adt_spread_memory_bytes() const noexcept;
+    [[nodiscard]] std::size_t nam_model_memory_bytes() const noexcept;
     [[nodiscard]] std::size_t prime_rig_width_memory_bytes() const noexcept {
         return prime_rig_width_.memory_bytes();
     }
@@ -637,6 +648,11 @@ private:
     std::unique_ptr<ShelfTiltEQ> shelf_tilt_eq_;
     WasapiADTSpreadConfig adt_spread_config_{};
     std::unique_ptr<Enhancer> adt_spread_;
+    std::string nam_model_path_;
+    std::unique_ptr<nam::NamAmpModel> nam_model_;
+    std::atomic<bool> nam_model_enabled_requested_{true};
+    bool nam_model_enabled_applied_ = true;
+    std::size_t nam_model_chain_stage_ = RealtimeEffectChain::kMaxStages;
     std::unique_ptr<GreerLightspeed> greer_lightspeed_;
     GreerLightspeedParameters greer_lightspeed_config_{};
     GateExpanderParameters gate_expander_config_{};
@@ -765,6 +781,7 @@ private:
     float lfo1_rate_hz_ = 0.8F;
     std::array<float, kMaxCallbackFrames * 2U> processing_scratch_{};
     std::array<float, kMaxCallbackFrames * 2U> block_mix_scratch_{};
+    EffectSwitchTransition startup_transition_{};
     std::uint8_t block_mix_percent_ = kDefaultBlockMixPercent;
     bool fractal_chromatic_pitch_bypassed_ = false;
     std::atomic<bool> ready_{false};

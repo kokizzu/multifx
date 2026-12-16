@@ -868,6 +868,21 @@ def bench_nam_model_runtime(cmake: str) -> None:
     run([str(executable), str(model), str(guitar)])
 
 
+def bench_wasapi_nam_model_route(cmake: str) -> None:
+    configure(cmake)
+    target = "tabletfx_wasapi_nam_model_route_bench"
+    run([cmake, "--build", str(BUILD_DIR), "--target", target,
+         "--parallel", str(min(4, os.cpu_count() or 1))])
+    print(f"CPU: {cpu_name()}")
+    executable = BUILD_DIR / (target + (".exe" if os.name == "nt" else ""))
+    model = ROOT / "third_party/NeuralAmpModelerCore/example_models/A2.nam"
+    guitar = ROOT / (
+        "testdata/reference_audio/guitar-techs-p3-music/P3_music/audio/"
+        "directinput/directinput_01.wav"
+    )
+    run([str(executable), str(model), str(guitar)])
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -906,6 +921,7 @@ def main() -> None:
             "bench-shelf-tilt-eq",
             "bench-adt-spread",
             "bench-nam-model-runtime",
+            "bench-wasapi-nam-model-route",
             "bench-pre-pedal-pitch-engine",
             "configure",
             "build",
@@ -1286,6 +1302,8 @@ def main() -> None:
         bench_adt_spread(cmake)
     elif action == "bench-nam-model-runtime":
         bench_nam_model_runtime(cmake)
+    elif action == "bench-wasapi-nam-model-route":
+        bench_wasapi_nam_model_route(cmake)
 
 
 def bench_fractal_global_mix_delay(cmake: str) -> None:
