@@ -1,4 +1,5 @@
 #include "tabletfx/effects/guitar_graphic_eq.hpp"
+#include "tabletfx/effects/guitar_graphic_eq_presets.hpp"
 
 #include <algorithm>
 #include <array>
@@ -361,6 +362,98 @@ void test_process_allocates_nothing() {
     require(after == before, "guitar graphic EQ allocated during process()");
 }
 
+void test_tonegrid_comparison_bank_values_and_atomic_apply() {
+    using tabletfx::GuitarGraphicEQ;
+    using tabletfx::GuitarGraphicEQBandwidthMode;
+    using tabletfx::GuitarGraphicEQLayout;
+    using tabletfx::GuitarGraphicEQOuterBandMode;
+    using tabletfx::effects::GuitarGraphicEQVoice;
+    using tabletfx::effects::guitar_graphic_eq_voice_presets;
+    using tabletfx::effects::apply_guitar_graphic_eq_voice;
+
+    constexpr std::array<std::array<float, 7>, 8> expected{{
+        {{0, 0, 0, 0, 0, 0, 0}},
+        {{-2, -1, 1, 4, 2, 0, -1}},
+        {{-6, -3, 0, 1, 2, 1, -2}},
+        {{0, 1, 2, 3, 1, -2, -4}},
+        {{2, 1, -2, -4, -2, 1, 2}},
+        {{-2, -1, 0, 0, 1, 2, 3}},
+        {{0, 0, 1, 1, 0, -3, -5}},
+        {{-5, -3, -1, 1, 2, 1, -1}},
+    }};
+    const auto presets = guitar_graphic_eq_voice_presets();
+    require(presets.size() == expected.size(),
+            "ToneGrid comparison bank must retain all eight named curves");
+
+    GuitarGraphicEQ eq;
+    for (std::size_t index = 0; index < presets.size(); ++index) {
+        require(presets[index].gains_db == expected[index],
+                "comparison voice gains differ from pinned source values");
+        require(apply_guitar_graphic_eq_voice(
+                    eq, static_cast<GuitarGraphicEQVoice>(index), false),
+                "valid comparison voice was rejected");
+        require(eq.layout() == GuitarGraphicEQLayout::SevenBand &&
+                    eq.bandwidth_mode() == GuitarGraphicEQBandwidthMode::ConstantQ &&
+                    eq.outer_band_mode() == GuitarGraphicEQOuterBandMode::Peaking &&
+                    std::abs(eq.master_q() - 1.0F) < 1.0e-6F,
+                "comparison voice did not select the source's seven-band Constant-Q path");
+        for (std::size_t band = 0; band < expected[index].size(); ++band) {
+            require(std::abs(eq.band_gain_db(band) - expected[index][band]) < 1.0e-6F,
+                    "comparison voice did not apply all seven source gains");
+        }
+    }
+    require(!apply_guitar_graphic_eq_voice(
+                eq, static_cast<GuitarGraphicEQVoice>(255), false),
+            "unknown comparison voice should fail without changing the EQ");
+}
+
+void test_tonegrid_voice_change_is_gapless_and_allocation_free() {
+    using tabletfx::GuitarGraphicEQ;
+    using tabletfx::effects::GuitarGraphicEQVoice;
+    using tabletfx::effects::apply_guitar_graphic_eq_voice;
+
+    GuitarGraphicEQ eq(48000.0F, 2);
+    std::array<float, 512> samples{};
+    for (std::size_t frame = 0; frame < samples.size() / 2; ++frame) {
+        const float value = 0.2F * std::sin(
+            2.0F * 3.14159265358979323846F * 440.0F *
+            static_cast<float>(frame) / 48000.0F);
+        samples[frame * 2] = value;
+        samples[frame * 2 + 1] = value;
+    }
+    require(apply_guitar_graphic_eq_voice(
+                eq, GuitarGraphicEQVoice::MidPush, true),
+            "Mid push comparison voice was rejected");
+    require(eq.parameter_transition_remaining_frames() == 256U,
+            "comparison voice transition must start with the fixed 256-frame ramp");
+    const std::size_t before = allocation_count.load(std::memory_order_relaxed);
+    eq.process(std::span<float>(samples).first(256), 2);
+    const std::size_t remaining_after_first_block =
+        eq.parameter_transition_remaining_frames();
+    eq.process(std::span<float>(samples).subspan(256), 2);
+    const std::size_t remaining_after_second_block =
+        eq.parameter_transition_remaining_frames();
+    const std::size_t after = allocation_count.load(std::memory_order_relaxed);
+    require(remaining_after_first_block == 128U,
+            "comparison voice transition did not advance by the processed frames");
+    require(remaining_after_second_block == 0U,
+            "comparison voice transition did not complete at 256 frames");
+    require(after == before, "comparison voice transition allocated audio memory");
+
+    float largest_step = 0.0F;
+    bool any_audible_sample = false;
+    for (std::size_t sample = 0; sample < samples.size(); ++sample) {
+        any_audible_sample = any_audible_sample || std::abs(samples[sample]) > 1.0e-5F;
+        if (sample > 0) {
+            largest_step = std::max(largest_step,
+                                    std::abs(samples[sample] - samples[sample - 1]));
+        }
+    }
+    require(any_audible_sample, "comparison voice transition produced silence");
+    require(largest_step < 0.05F,
+            "comparison voice transition produced a discontinuity");
+}
+
 } // namespace
 
 void* operator new(std::size_t size) {
@@ -394,6 +487,8 @@ int main() {
         test_mono_stereo_and_nonfinite_samples();
         test_irregular_blocks_and_reset();
         test_process_allocates_nothing();
+        test_tonegrid_comparison_bank_values_and_atomic_apply();
+        test_tonegrid_voice_change_is_gapless_and_allocation_free();
         std::cout << "All guitar graphic EQ tests passed.\n";
         return 0;
     } catch (const std::exception& error) {

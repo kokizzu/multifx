@@ -938,6 +938,7 @@ def main() -> None:
             "test-plex-delay-bypass-metrics",
             "bench-headrush-bbd-mode",
             "bench-shelf-tilt-eq",
+            "bench-guitar-graphic-eq",
             "bench-adt-spread",
             "bench-nam-model-runtime",
             "bench-preset-graph-runtime",
@@ -1324,6 +1325,8 @@ def main() -> None:
         bench_headrush_bbd_mode(cmake)
     elif action == "bench-shelf-tilt-eq":
         bench_shelf_tilt_eq(cmake)
+    elif action == "bench-guitar-graphic-eq":
+        bench_guitar_graphic_eq(cmake)
     elif action == "bench-adt-spread":
         bench_adt_spread(cmake)
     elif action == "bench-nam-model-runtime":
@@ -1712,6 +1715,15 @@ def bench_shelf_tilt_eq(cmake: str) -> None:
         "tabletfx_offline.exe" if os.name == "nt" else "tabletfx_offline"
     )
     run([str(executable), "--bench-shelf-tilt-eq"])
+
+
+def bench_guitar_graphic_eq(cmake: str) -> None:
+    build(cmake, "tabletfx_offline")
+    print(f"CPU: {cpu_name()}")
+    executable = BUILD_DIR / (
+        "tabletfx_offline.exe" if os.name == "nt" else "tabletfx_offline"
+    )
+    run([str(executable), "--bench-guitar-graphic-eq"])
 
 
 def bench_adt_spread(cmake: str) -> None:

@@ -4215,6 +4215,22 @@ Native Release measurements used an AMD Ryzen 9 5950X, 48 kHz stereo, 128-frame 
 
 In this single run, the 7-band shelf p95 was 0.6030% and the 10-band Variable-Q shelf p95 was 0.4515% of one callback budget; these are isolated processor timings, not a complete chain, hardware DSP meter, or target-device guarantee. The shelf mode changes prepared coefficients but retains the same per-band biquad processing loop. Native state remains 432 B; the browser/WASM descriptor reports 424 B effect state. CTest confirms `process()` allocates nothing, and the effect adds no delay line or fixed algorithmic latency. Browser playback used the existing fixed 96 MiB WASM heap, so incremental browser heap use was not isolated. Native CTest, CLI checks, HeadlessChrome local Guitar-TECHS guitar-DI Play/native comparison, Linux-hosted WASAPI processor tests, and MinGW cross-build pass. Physical device timing and human listening remain manual.
 
+## ToneGrid Graphic EQ comparison bank — EQF-18 (2026-12-17)
+
+The pinned ToneGrid GraphicEqProcessor.h documents seven fixed centers (100/200/400/800/1,600/3,200/6,400 Hz), constant-Q peaking sections, and the eight source-derived curves now offered as editable project comparisons. Its RBJ formula uses Q≈1.414. The exact vector bank is embedded with its provenance; the source licensing file does not separately classify this numeric subset. Multifx independently implements the filters and UI. It does not copy the source processor or preset file. ToneGrid's 20 ms smoothing and per-16-sample coefficient refresh are not adopted; project changes crossfade two preallocated filter paths for 256 frames.
+
+The bank leaves the existing zero-gain/Flat behavior as the default, adds no effect-picker row or sample buffer, and does not add fixed latency. Relative to the former single-path filter state, the second coefficient/history path brings owned state to 848 B native and 832 B focused browser effect state. Native tests report zero process allocations. HeadlessChrome 151 Play/capture with local prerecorded 48 kHz stereo Guitar-TECHS DI checks all eight voices, manual edits returning the selector to Custom, saved schema-v7 scene and native-v2 preset values, and audible 256-frame effect/scene changes with no silent blocks, AudioWorklet restart, or state/chain/WASM memory growth. Portable WASAPI parser/processor tests, Android endpoint-contract tests, Linux JACK tests, and MinGW Windows builds pass. Physical endpoint playback and listening remain manual.
+
+The Release benchmark ran on AMD Ryzen 9 5950X / GCC 13.3.0 at 48 kHz stereo with 128-frame callbacks (2.6667 ms deadline), 2,000 warm-up and 5,000 measured blocks. Each timed region is one processor call; configuration and copies are outside the measurement. The first-half transition profile processes two filter paths during the crossfade.
+
+| Profile | p50 / p95 / p99 / p99.9 / max callback budget (%) | Fixed state |
+|---|---:|---:|
+| 7-band Mid push | 0.1433 / 0.1440 / 0.2861 / 0.7489 / 1.3827 | 848 B native |
+| 10-band Variable-Q, outer shelves | 0.2340 / 0.3353 / 0.4358 / 1.3388 / 5.5029 | 848 B native |
+| Parameter transition, first 128 of 256 frames | 0.4579 / 0.5843 / 0.7947 / 1.3718 / 3.7254 | 848 B native |
+
+No measured callback exceeded the deadline, and the focused native test reports zero process allocations. These are isolated desktop callback costs, not whole-chain, hardware-DSP, or target-device estimates. Browser effect state is 832 B; the browser heap is shared/preallocated, and no incremental heap guarantee is inferred.
+
 ## Fractal FM9-family Gate/Expander — DYN-03 (2026-12-09)
 
 The November 2026 Fractal Audio Blocks Guide, printed p. 52, documents four Gate/Expander types and control roles; numeric ranges/defaults, DSP, latency, and exact FM9 Mark II Turbo applicability are not established. The project-authored Dynamics effect is disabled by default and adds no fixed latency. Its owned state is 144 B native and 124 B in the active browser/WASM chain; `process()` performs no allocations. Browser verification uses the existing local Guitar-TECHS guitar DI at 48 kHz stereo. The browser's fixed linear memory is 96 MiB and is not incremental effect memory.

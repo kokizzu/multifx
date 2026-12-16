@@ -161,7 +161,7 @@
           </div>
           <output id="effect-scene-status" role="status" aria-live="polite">Slots are saved in this browser.</output>
         </div>
-        <p id="effect-scene-note" class="hint">Scenes store each effect’s enabled/bypassed state, Clean Boost gain, and Grunt Boost gain. Older v1/v2 scenes remain loadable and importable. Export/import transfers this supported scene subset as local JSON; it is not a full graph preset. Other effect parameters, routing, tempo, assets, and full presets are not stored yet. Import validates the whole file before replacing browser-local scene slots and does not change audio. Loading validates and applies supported state in one audio-worklet message to the existing chain; effect changes use their existing transitions, and both boost controls use their existing 10 ms gain ramps. Playback continues on the same chain without a second audio graph.</p>
+        <p id="effect-scene-note" class="hint">Scenes store the enabled/bypassed mask plus supported parameters for Clean Boost, Grunt Boost, Dattorro Reverb, Envelope Wah, Studio Compressor, and Guitar Graphic EQ. Schema v7 adds Graphic EQ; older v1–v6 scenes remain loadable. Export/import transfers this supported subset as local JSON; it is not a full graph preset. Other effect parameters, routing, tempo, assets, and full presets are not stored. Import validates the whole file before replacing browser-local scene slots and does not change audio. Loading applies supported state in one audio-worklet message to the existing chain; effect changes use their no-gap transitions, and continuous controls use their existing ramps or crossfades. Playback continues on the same chain without a second audio graph.</p>
       </section>
       <section class="effect-parameter-group" aria-labelledby="browser-preset-title">
         <h3 id="browser-preset-title">Versioned preset import · native format v2</h3>
@@ -1325,6 +1325,7 @@
         <h3>Guitar graphic EQ</h3>
         <p class="hint">The November 2026 Fractal Blocks Guide documents 5/7/8/10-band types, Constant/Variable Q, Master Q, ±12 dB band gain, and shelving outer bands. This project uses its own frequency centers and Q mapping. Outer-band shelves are optional; the legacy all-peaking mode remains the default. In shelf mode, project Master Q and Variable Q shape the RBJ shelf slope. These are project choices, not Fractal settings or DSP/sound parity.</p>
         <div class="gain-controls">
+          <label class="mix-control" for="guitar-eq-voice"><span>Project-authored source comparison voice</span><select id="guitar-eq-voice" aria-describedby="guitar-eq-voice-note"><option value="flat" selected>Flat · current defaults</option><option value="mid-push">Mid push</option><option value="tight-rhythm">Tight rhythm</option><option value="warm-lead">Warm lead</option><option value="scoop">Scoop</option><option value="bright-clean">Bright clean</option><option value="tame-bite">Tame bite</option><option value="hollowbody">Hollowbody</option><option value="custom">Custom · edited values</option></select></label>
           <label class="mix-control" for="guitar-eq-layout"><span>Band layout</span><select id="guitar-eq-layout"><option value="five">5 bands</option><option value="seven" selected>7 bands</option><option value="ten">10 bands</option></select></label>
           <label class="mix-control" for="guitar-eq-q-mode"><span>Bandwidth</span><select id="guitar-eq-q-mode"><option value="0" selected>Constant Q</option><option value="1">Variable Q</option></select></label>
           <label class="mix-control" for="guitar-eq-outer-band-mode"><span>Outer bands</span><select id="guitar-eq-outer-band-mode"><option value="0" selected>Peaking · legacy</option><option value="1">Low/high shelves</option></select></label>
@@ -1340,6 +1341,7 @@
           <label class="mix-control" for="guitar-eq-band-9"><span>Band 9</span><output id="guitar-eq-band-9-value" for="guitar-eq-band-9">8000 Hz · 0.0 dB</output><input id="guitar-eq-band-9" type="range" min="-12" max="12" step="0.5" value="0"></label>
           <label class="mix-control" for="guitar-eq-band-10"><span>Band 10</span><output id="guitar-eq-band-10-value" for="guitar-eq-band-10">16000 Hz · 0.0 dB</output><input id="guitar-eq-band-10" type="range" min="-12" max="12" step="0.5" value="0"></label>
         </div>
+        <p id="guitar-eq-voice-note" class="hint">The eight project-authored comparison curves use the pinned seven-band gains at 100/200/400/800/1600/3200/6400 Hz. Selecting one uses Constant Q ≈1.414, Master Q 1, and peaking outer bands; manual edits switch to Custom. Flat preserves the existing defaults. These values do not claim ToneGrid DSP or sound parity.</p>
       </div>
       <div class="effect-parameter-group" aria-label="Bass graphic equalizer controls">
         <h3>Bass graphic EQ</h3>

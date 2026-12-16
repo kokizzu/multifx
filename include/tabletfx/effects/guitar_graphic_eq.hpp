@@ -25,15 +25,26 @@ enum class GuitarGraphicEQOuterBandMode : std::uint8_t {
     Shelving,
 };
 
+struct GuitarGraphicEQParameters {
+    GuitarGraphicEQLayout layout = GuitarGraphicEQLayout::SevenBand;
+    GuitarGraphicEQBandwidthMode bandwidth_mode =
+        GuitarGraphicEQBandwidthMode::ConstantQ;
+    GuitarGraphicEQOuterBandMode outer_band_mode =
+        GuitarGraphicEQOuterBandMode::Peaking;
+    float master_q = 1.0F;
+    std::array<float, 10> gains_db{};
+};
+
 // A project-authored guitar graphic EQ with fixed-frequency bands. Optional
 // shelving applies low/high shelf filters to the first/last active bands.
-// Select the layout and set gains while the effect is not being processed;
-// coefficient generation and state reset happen outside the audio callback.
+// Static setters are intended for setup; set_parameters() is safe for runtime
+// control and crossfades between fixed-state paths without allocation.
 // Sample rates outside [16 kHz, 384 kHz] fall back to 48 kHz; channel counts
 // other than one select stereo.
 class GuitarGraphicEQ final : public Effect {
 public:
     static constexpr std::size_t kMaximumBands = 10;
+    static constexpr std::size_t kParameterTransitionFrames = 256;
     static constexpr float kMinimumGainDb = -12.0F;
     static constexpr float kMaximumGainDb = 12.0F;
     static constexpr float kMinimumMasterQ = 0.25F;
@@ -74,6 +85,13 @@ public:
     // gain. The project default remains all-peaking for existing presets.
     void set_outer_band_mode(GuitarGraphicEQOuterBandMode mode) noexcept;
     void set_master_q(float q) noexcept;
+
+    // Atomically replace all EQ controls. Runtime changes crossfade the old
+    // and new fixed-state filter paths for 256 frames. Pass false only while
+    // preparing an effect off the audio callback (for example, a new graph).
+    void set_parameters(const GuitarGraphicEQParameters& parameters,
+                        bool smooth = true) noexcept;
+    [[nodiscard]] std::size_t parameter_transition_remaining_frames() const noexcept;
 
     void process(std::span<float> interleaved, std::uint16_t channels) noexcept override;
     void reset() noexcept override;
@@ -118,6 +136,7 @@ private:
                                              SectionState& state) noexcept;
 
     void rebuild_coefficients() noexcept;
+    void calculate_coefficients() noexcept;
     void reset_channel(std::uint16_t channel) noexcept;
 
     float sample_rate_ = 48000.0F;
@@ -132,6 +151,11 @@ private:
     std::array<float, kMaximumBands> gains_db_{};
     std::array<Coefficients, kMaximumBands> coefficients_{};
     std::array<ChannelState, 2> states_{};
+    std::size_t previous_band_count_ = 7;
+    std::array<float, kMaximumBands> previous_gains_db_{};
+    std::array<Coefficients, kMaximumBands> previous_coefficients_{};
+    std::array<ChannelState, 2> previous_states_{};
+    std::size_t parameter_transition_remaining_frames_ = 0;
 };
 
 } // namespace tabletfx

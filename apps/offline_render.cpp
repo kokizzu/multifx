@@ -7106,6 +7106,114 @@ void run_shelf_tilt_eq_bench() {
     }, sample_rate, channels, block_frames, warmup_blocks, measured_blocks);
 }
 
+void run_guitar_graphic_eq_bench() {
+    constexpr std::uint32_t sample_rate = 48000U;
+    constexpr std::uint16_t channels = 2U;
+    constexpr std::size_t block_frames = 128U;
+    constexpr std::size_t warmup_blocks = 2000U;
+    constexpr std::size_t measured_blocks = 5000U;
+    std::cout << "# build=" << TABLETFX_BUILD_TYPE << " sample_rate_hz=" << sample_rate
+              << " block_frames=" << block_frames << " channels=" << channels
+              << " warmup_blocks=" << warmup_blocks << " measured_blocks=" << measured_blocks
+              << " metric=elapsed_block_us/callback_deadline_us*100\n";
+    std::cout << "processor,median_pct,p95_pct,p99_pct,p99_9_pct,max_pct,owned_memory_bytes,output_rms\n";
+
+    benchmark_one("guitar-graphic-eq-seven-band-mid-push", [=] {
+        auto effect = std::make_unique<tabletfx::GuitarGraphicEQ>(
+            static_cast<float>(sample_rate), channels);
+        tabletfx::GuitarGraphicEQParameters parameters;
+        parameters.gains_db = {-2.0F, -1.0F, 1.0F, 4.0F, 2.0F, 0.0F, -1.0F,
+                               0.0F, 0.0F, 0.0F};
+        effect->set_parameters(parameters, false);
+        return effect;
+    }, sample_rate, channels, block_frames, warmup_blocks, measured_blocks);
+
+    benchmark_one("guitar-graphic-eq-ten-band-variable-q-shelves", [=] {
+        auto effect = std::make_unique<tabletfx::GuitarGraphicEQ>(
+            static_cast<float>(sample_rate), channels,
+            tabletfx::GuitarGraphicEQLayout::TenBand);
+        tabletfx::GuitarGraphicEQParameters parameters;
+        parameters.layout = tabletfx::GuitarGraphicEQLayout::TenBand;
+        parameters.bandwidth_mode = tabletfx::GuitarGraphicEQBandwidthMode::VariableQ;
+        parameters.outer_band_mode = tabletfx::GuitarGraphicEQOuterBandMode::Shelving;
+        parameters.master_q = 1.5F;
+        for (std::size_t band = 0U; band < parameters.gains_db.size(); ++band) {
+            parameters.gains_db[band] = band % 2U == 0U ? 3.0F : -3.0F;
+        }
+        effect->set_parameters(parameters, false);
+        return effect;
+    }, sample_rate, channels, block_frames, warmup_blocks, measured_blocks);
+
+    constexpr double deadline_ns =
+        1.0e9 * static_cast<double>(block_frames) / sample_rate;
+    std::vector<double> transition_ns;
+    transition_ns.reserve(measured_blocks);
+    std::array<float, block_frames * channels> source{};
+    for (std::size_t frame = 0U; frame < block_frames; ++frame) {
+        const double phase = 2.0 * 3.14159265358979323846 * 110.0 *
+            static_cast<double>(frame) / static_cast<double>(sample_rate);
+        source[frame * 2U] = static_cast<float>(0.3 * std::sin(phase));
+        source[frame * 2U + 1U] = static_cast<float>(0.28 * std::sin(phase + 0.17));
+    }
+    std::array<float, block_frames * channels> block{};
+    double transition_sum_squares = 0.0;
+    bool finite_transition_output = true;
+    tabletfx::GuitarGraphicEQ effect(static_cast<float>(sample_rate), channels);
+    tabletfx::GuitarGraphicEQParameters previous;
+    previous.layout = tabletfx::GuitarGraphicEQLayout::TenBand;
+    previous.bandwidth_mode = tabletfx::GuitarGraphicEQBandwidthMode::VariableQ;
+    previous.outer_band_mode = tabletfx::GuitarGraphicEQOuterBandMode::Shelving;
+    previous.master_q = 1.5F;
+    tabletfx::GuitarGraphicEQParameters next = previous;
+    for (std::size_t band = 0U; band < next.gains_db.size(); ++band) {
+        previous.gains_db[band] = band % 2U == 0U ? 3.0F : -3.0F;
+        next.gains_db[band] = -previous.gains_db[band];
+    }
+    for (std::size_t callback = 0U; callback < measured_blocks; ++callback) {
+        effect.reset();
+        effect.set_parameters(previous, false);
+        for (std::size_t warmup = 0U; warmup < 2U; ++warmup) {
+            std::copy(source.begin(), source.end(), block.begin());
+            effect.process(block, channels);
+        }
+        effect.set_parameters(next, true);
+        std::copy(source.begin(), source.end(), block.begin());
+        const auto start = Clock::now();
+        effect.process(block, channels);
+        const auto end = Clock::now();
+        transition_ns.push_back(
+            std::chrono::duration<double, std::nano>(end - start).count());
+        for (const float sample : block) {
+            finite_transition_output = finite_transition_output && std::isfinite(sample);
+            transition_sum_squares += static_cast<double>(sample) * sample;
+        }
+        std::swap(previous, next);
+    }
+    const auto percent = [deadline_ns](const double elapsed_ns) {
+        return elapsed_ns * 100.0 / deadline_ns;
+    };
+    std::sort(transition_ns.begin(), transition_ns.end());
+    const auto percentile_ns = [&transition_ns](const double quantile) {
+        const auto index = static_cast<std::size_t>(std::ceil(
+            quantile * static_cast<double>(transition_ns.size() - 1U)));
+        return transition_ns[std::min(index, transition_ns.size() - 1U)];
+    };
+    std::cout << std::fixed << std::setprecision(4)
+              << "parameter-transition-first-half,"
+              << percent(percentile_ns(0.50)) << ','
+              << percent(percentile_ns(0.95)) << ','
+              << percent(percentile_ns(0.99)) << ','
+              << percent(percentile_ns(0.999)) << ','
+              << percent(transition_ns.back()) << ','
+              << effect.memory_bytes() << ','
+              << std::sqrt(transition_sum_squares /
+                           static_cast<double>(transition_ns.size() * block_frames * channels))
+              << '\n';
+    if (!finite_transition_output || percent(percentile_ns(0.999)) >= 100.0) {
+        throw std::runtime_error("Guitar Graphic EQ transition benchmark exceeded its real-time checks");
+    }
+}
+
 void run_adt_spread_bench() {
     constexpr std::uint32_t sample_rate = 48000U;
     constexpr std::uint16_t channels = 2U;
@@ -7576,6 +7684,7 @@ void print_usage() {
                      " [--auto-swell-delay-dry on|off] [--auto-swell-delay-spillover on|off]\n"
                << "  tabletfx_offline --bench\n"
                << "  tabletfx_offline --bench-shelf-tilt-eq\n"
+               << "  tabletfx_offline --bench-guitar-graphic-eq\n"
                << "  tabletfx_offline --bench-adt-spread\n";
 }
 
@@ -7589,6 +7698,10 @@ int main(int argc, char** argv) {
         }
         if (argc == 2 && std::string_view(argv[1]) == "--bench-shelf-tilt-eq") {
             run_shelf_tilt_eq_bench();
+            return 0;
+        }
+        if (argc == 2 && std::string_view(argv[1]) == "--bench-guitar-graphic-eq") {
+            run_guitar_graphic_eq_bench();
             return 0;
         }
         if (argc == 2 && std::string_view(argv[1]) == "--bench-adt-spread") {

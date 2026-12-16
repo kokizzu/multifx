@@ -2432,6 +2432,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       const gruntBoostKeys = ["gain_db"];
       const dattorroValues = stageParameters?.["dattorro-reverb"];
       const envelopeWahParameters = stageParameters?.["envelope-wah"];
+      const guitarGraphicEQParameters = stageParameters?.["guitar-graphic-eq"];
       const cleanBoostDb = hasObject(stageParameters?.["clean-boost"])
         ? stageParameters["clean-boost"].gain_db : Number.NaN;
       const delay = stageParameters?.delay;
@@ -2482,6 +2483,39 @@ class TabletFxProcessor extends AudioWorkletProcessor {
           : typeof value === "number" && Number.isFinite(value);
         return validType && value >= minimum && value <= maximum;
       });
+      const guitarGraphicEQKeys = [
+        "layout", "bandwidth_mode", "outer_band_mode", "master_q", "gains_db",
+      ];
+      const guitarGraphicEQMasterQ = guitarGraphicEQParameters?.master_q;
+      const guitarGraphicEQScaledMasterQ =
+        typeof guitarGraphicEQMasterQ === "number"
+          ? (guitarGraphicEQMasterQ - 0.25) * 20 : Number.NaN;
+      const guitarGraphicEQGains = guitarGraphicEQParameters?.gains_db;
+      const guitarGraphicEQValid = guitarGraphicEQParameters === undefined || (
+        hasExactKeys(guitarGraphicEQParameters, guitarGraphicEQKeys) &&
+        ["five", "seven", "ten"].includes(guitarGraphicEQParameters.layout) &&
+        ["constant", "variable"].includes(guitarGraphicEQParameters.bandwidth_mode) &&
+        ["peaking", "shelving"].includes(guitarGraphicEQParameters.outer_band_mode) &&
+        typeof guitarGraphicEQMasterQ === "number" &&
+        Number.isFinite(guitarGraphicEQMasterQ) &&
+        guitarGraphicEQMasterQ >= 0.25 && guitarGraphicEQMasterQ <= 4 &&
+        Math.abs(guitarGraphicEQScaledMasterQ -
+          Math.round(guitarGraphicEQScaledMasterQ)) < 1e-6 &&
+        Array.isArray(guitarGraphicEQGains) && guitarGraphicEQGains.length === 10 &&
+        guitarGraphicEQGains.every((gain) => {
+          const scaledGain = typeof gain === "number" ? gain * 2 : Number.NaN;
+          return typeof gain === "number" && Number.isFinite(gain) &&
+            gain >= -12 && gain <= 12 &&
+            Math.abs(scaledGain - Math.round(scaledGain)) < 1e-6;
+        })
+      );
+      const legacyStageParameterKeys = [
+        "compressor", "clean-boost", "delay", "grunt-boost-project-authored",
+        "dattorro-reverb", "envelope-wah",
+      ];
+      const currentStageParameterKeys = [
+        ...legacyStageParameterKeys, "guitar-graphic-eq",
+      ];
       let accepted = Array.isArray(requested) &&
         requested.length === EFFECTS.length &&
         this.enabled.length === EFFECTS.length;
@@ -2489,9 +2523,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       let failedField = accepted ? "" : "enabled";
       let changedCount = 0;
       let rollbackSucceeded = true;
-      if (accepted && (!hasExactKeys(stageParameters,
-          ["compressor", "clean-boost", "delay", "grunt-boost-project-authored",
-            "dattorro-reverb", "envelope-wah"]) ||
+      if (accepted && (!(hasExactKeys(stageParameters, legacyStageParameterKeys) ||
+          hasExactKeys(stageParameters, currentStageParameterKeys)) ||
           !compressorValid ||
           !hasExactKeys(stageParameters["clean-boost"], cleanBoostKeys) ||
           !hasExactKeys(delay, delayKeys) ||
@@ -2506,7 +2539,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
           delay.mix < 0 || delay.mix > 1 ||
           typeof gruntBoostDb !== "number" || !Number.isFinite(gruntBoostDb) ||
           gruntBoostDb < 0 || gruntBoostDb > 20 || !dattorroValid ||
-          !envelopeWahValid)) {
+          !envelopeWahValid || !guitarGraphicEQValid)) {
         accepted = false;
         failedField = "stageParameters";
       }
@@ -2564,6 +2597,19 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         this.module._tf_chain_set_envelope_wah(
           this.chain, ...envelopeWahValues,
         );
+        if (guitarGraphicEQParameters !== undefined) {
+          const layout = ["five", "seven", "ten"].indexOf(
+            guitarGraphicEQParameters.layout,
+          );
+          this.module._tf_chain_set_guitar_graphic_eq(
+            this.chain,
+            layout,
+            ...guitarGraphicEQGains,
+            guitarGraphicEQParameters.bandwidth_mode === "variable" ? 1 : 0,
+            guitarGraphicEQMasterQ,
+            guitarGraphicEQParameters.outer_band_mode === "shelving" ? 1 : 0,
+          );
+        }
       }
       this.port.postMessage({
         type: "versioned-preset-applied",
@@ -2601,16 +2647,18 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       let envelopeWahParameters = null;
       let hasStudioCompressorParameters = false;
       let studioCompressorParameters = null;
+      let hasGuitarGraphicEQParameters = false;
+      let guitarGraphicEQParameters = null;
       let parametersValid = !hasParameters;
       if (hasParameters && message.type === "apply-effect-scene" &&
           requestedParameters !== null &&
           typeof requestedParameters === "object" &&
           !Array.isArray(requestedParameters)) {
         const effectIds = Object.keys(requestedParameters);
-        parametersValid = effectIds.length <= 4 && effectIds.every(
+        parametersValid = effectIds.length <= 5 && effectIds.every(
           (effectId) => effectId === "grunt-boost-project-authored" ||
             effectId === "dattorro-reverb" || effectId === "envelope-wah" ||
-            effectId === "compressor",
+            effectId === "compressor" || effectId === "guitar-graphic-eq",
         );
         if (parametersValid && effectIds.includes("grunt-boost-project-authored")) {
           const gruntBoostParameters = requestedParameters[
@@ -2725,6 +2773,38 @@ class TabletFxProcessor extends AudioWorkletProcessor {
             });
           parametersValid = hasStudioCompressorParameters;
         }
+        if (parametersValid && effectIds.includes("guitar-graphic-eq")) {
+          guitarGraphicEQParameters = requestedParameters["guitar-graphic-eq"];
+          const expectedKeys = [
+            "layout", "bandwidth_mode", "outer_band_mode", "master_q", "gains_db",
+          ];
+          const hasExactKeys = guitarGraphicEQParameters !== null &&
+            typeof guitarGraphicEQParameters === "object" &&
+            !Array.isArray(guitarGraphicEQParameters) &&
+            Object.keys(guitarGraphicEQParameters).length === expectedKeys.length &&
+            expectedKeys.every((key) => Object.prototype.hasOwnProperty.call(
+              guitarGraphicEQParameters, key,
+            ));
+          const masterQ = guitarGraphicEQParameters?.master_q;
+          const scaledMasterQ = typeof masterQ === "number"
+            ? (masterQ - 0.25) * 20 : Number.NaN;
+          const gains = guitarGraphicEQParameters?.gains_db;
+          hasGuitarGraphicEQParameters = hasExactKeys &&
+            ["five", "seven", "ten"].includes(guitarGraphicEQParameters.layout) &&
+            ["constant", "variable"].includes(guitarGraphicEQParameters.bandwidth_mode) &&
+            ["peaking", "shelving"].includes(guitarGraphicEQParameters.outer_band_mode) &&
+            typeof masterQ === "number" && Number.isFinite(masterQ) &&
+            masterQ >= 0.25 && masterQ <= 4 &&
+            Math.abs(scaledMasterQ - Math.round(scaledMasterQ)) < 1e-6 &&
+            Array.isArray(gains) && gains.length === 10 &&
+            gains.every((gain) => {
+              const scaledGain = typeof gain === "number" ? gain * 2 : Number.NaN;
+              return typeof gain === "number" && Number.isFinite(gain) &&
+                gain >= -12 && gain <= 12 &&
+                Math.abs(scaledGain - Math.round(scaledGain)) < 1e-6;
+            });
+          parametersValid = hasGuitarGraphicEQParameters;
+        }
       }
       let accepted = Array.isArray(requested) &&
         requested.length === EFFECTS.length &&
@@ -2828,6 +2908,19 @@ class TabletFxProcessor extends AudioWorkletProcessor {
           studioCompressorParameters.mix,
         );
       }
+      if (accepted && hasGuitarGraphicEQParameters) {
+        const layout = ["five", "seven", "ten"].indexOf(
+          guitarGraphicEQParameters.layout,
+        );
+        this.module._tf_chain_set_guitar_graphic_eq(
+          this.chain,
+          layout,
+          ...guitarGraphicEQParameters.gains_db,
+          guitarGraphicEQParameters.bandwidth_mode === "variable" ? 1 : 0,
+          guitarGraphicEQParameters.master_q,
+          guitarGraphicEQParameters.outer_band_mode === "shelving" ? 1 : 0,
+        );
+      }
       const response = {
         type: "effect-scene-applied",
         requestId: Number.isSafeInteger(message.requestId) ? message.requestId : -1,
@@ -2861,6 +2954,12 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         response.parameters = {
           ...response.parameters,
           compressor: { ...studioCompressorParameters },
+        };
+      }
+      if (accepted && hasGuitarGraphicEQParameters) {
+        response.parameters = {
+          ...response.parameters,
+          "guitar-graphic-eq": { ...guitarGraphicEQParameters },
         };
       }
       this.port.postMessage(response);

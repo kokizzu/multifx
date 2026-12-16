@@ -7114,6 +7114,17 @@ const opticalCompressorSidechainSourceControl = document.querySelector("#optical
 const fetCompressorSidechainSourceControl = document.querySelector("#fet-compressor-sidechain-source");
 const multibandCompressorSidechainSourceControl = document.querySelector("#multiband-compressor-sidechain-source");
 const studioCompressorPresetControl = document.querySelector("#studio-compressor-preset");
+const guitarGraphicVoiceControl = document.querySelector("#guitar-eq-voice");
+const GUITAR_GRAPHIC_EQ_VOICES = Object.freeze([
+  { id: "flat", gainsDb: [0, 0, 0, 0, 0, 0, 0] },
+  { id: "mid-push", gainsDb: [-2, -1, 1, 4, 2, 0, -1] },
+  { id: "tight-rhythm", gainsDb: [-6, -3, 0, 1, 2, 1, -2] },
+  { id: "warm-lead", gainsDb: [0, 1, 2, 3, 1, -2, -4] },
+  { id: "scoop", gainsDb: [2, 1, -2, -4, -2, 1, 2] },
+  { id: "bright-clean", gainsDb: [-2, -1, 0, 0, 1, 2, 3] },
+  { id: "tame-bite", gainsDb: [0, 0, 1, 1, 0, -3, -5] },
+  { id: "hollowbody", gainsDb: [-5, -3, -1, 1, 2, 1, -1] },
+]);
 const STUDIO_COMPRESSOR_PRESETS = Object.freeze([
   { id: "gentle", values: [-18, 2, 6, 25, 150, 2, 1] },
   { id: "picking", values: [-24, 3, 6, 15, 120, 3, 0.7] },
@@ -7996,20 +8007,21 @@ function enabledEffects() {
   return [...document.querySelectorAll("[data-effect]")].map((box) => box.checked);
 }
 
-const EFFECT_SCENE_STORAGE_KEY = "tabletfx.effect-scenes.v6";
-const LEGACY_EFFECT_SCENE_STORAGE_KEY = "tabletfx.effect-scenes.v5";
-const OLDER_EFFECT_SCENE_STORAGE_KEY = "tabletfx.effect-scenes.v4";
-const SECOND_OLDER_EFFECT_SCENE_STORAGE_KEY = "tabletfx.effect-scenes.v3";
+const EFFECT_SCENE_STORAGE_KEY = "tabletfx.effect-scenes.v7";
+const LEGACY_EFFECT_SCENE_STORAGE_KEY = "tabletfx.effect-scenes.v6";
+const OLDER_EFFECT_SCENE_STORAGE_KEY = "tabletfx.effect-scenes.v5";
+const SECOND_OLDER_EFFECT_SCENE_STORAGE_KEY = "tabletfx.effect-scenes.v4";
 const OLDEST_EFFECT_SCENE_STORAGE_KEY = "tabletfx.effect-scenes.v1";
 const LEGACY_EFFECT_SCENE_STORAGE_KEYS = [
   LEGACY_EFFECT_SCENE_STORAGE_KEY,
   OLDER_EFFECT_SCENE_STORAGE_KEY,
   SECOND_OLDER_EFFECT_SCENE_STORAGE_KEY,
+  "tabletfx.effect-scenes.v3",
   "tabletfx.effect-scenes.v2",
   OLDEST_EFFECT_SCENE_STORAGE_KEY,
 ];
 const EFFECT_SCENE_SLOT_COUNT = 8;
-const EFFECT_SCENE_SCHEMA_VERSION = 6;
+const EFFECT_SCENE_SCHEMA_VERSION = 7;
 const MAX_EFFECT_SCENE_IMPORT_BYTES = 65536;
 const GRUNT_BOOST_SCENE_EFFECT_ID = "grunt-boost-project-authored";
 const GRUNT_BOOST_SCENE_PARAMETER_ID = "gain_db";
@@ -8017,6 +8029,7 @@ const DATTORRO_SCENE_EFFECT_ID = "dattorro-reverb";
 const DATTORRO_SCENE_MODE_NAMES = ["room", "plate", "large"];
 const ENVELOPE_WAH_SCENE_EFFECT_ID = "envelope-wah";
 const STUDIO_COMPRESSOR_SCENE_EFFECT_ID = "compressor";
+const GUITAR_GRAPHIC_EQ_SCENE_EFFECT_ID = "guitar-graphic-eq";
 const ENVELOPE_WAH_DIRECTION_NAMES = ["up", "down"];
 const ENVELOPE_WAH_FILTER_MODE_NAMES = ["lowpass", "bandpass", "highpass"];
 let nextEffectSceneRequestId = 1;
@@ -8166,6 +8179,48 @@ function validateSavedStudioCompressorSceneParameters(parameters) {
   return result;
 }
 
+function validateSavedGuitarGraphicEQSceneParameters(parameters) {
+  if (!isPlainRecord(parameters)) {
+    throw new Error("Saved Guitar Graphic EQ parameters must be a keyed object.");
+  }
+  const expectedKeys = [
+    "layout", "bandwidth_mode", "outer_band_mode", "master_q", "gains_db",
+  ];
+  if (Object.keys(parameters).length !== expectedKeys.length ||
+      expectedKeys.some((key) => !Object.prototype.hasOwnProperty.call(parameters, key))) {
+    throw new Error("Saved Guitar Graphic EQ parameters are incomplete or unsupported.");
+  }
+  if (!['five', 'seven', 'ten'].includes(parameters.layout) ||
+      !['constant', 'variable'].includes(parameters.bandwidth_mode) ||
+      !['peaking', 'shelving'].includes(parameters.outer_band_mode)) {
+    throw new Error("Saved Guitar Graphic EQ choices are unsupported.");
+  }
+  const masterQ = parameters.master_q;
+  const scaledMasterQ = typeof masterQ === "number"
+    ? (masterQ - 0.25) * 20 : Number.NaN;
+  if (typeof masterQ !== "number" || !Number.isFinite(masterQ) ||
+      masterQ < 0.25 || masterQ > 4 ||
+      Math.abs(scaledMasterQ - Math.round(scaledMasterQ)) >= 1e-6) {
+    throw new Error("Saved Guitar Graphic EQ Master Q is outside its supported 0.05 steps.");
+  }
+  if (!Array.isArray(parameters.gains_db) || parameters.gains_db.length !== 10 ||
+      parameters.gains_db.some((gain) => {
+        const scaledGain = typeof gain === "number" ? gain * 2 : Number.NaN;
+        return typeof gain !== "number" || !Number.isFinite(gain) ||
+          gain < -12 || gain > 12 ||
+          Math.abs(scaledGain - Math.round(scaledGain)) >= 1e-6;
+      })) {
+    throw new Error("Saved Guitar Graphic EQ gains must be ten finite -12..12 dB values in 0.5 dB steps.");
+  }
+  return {
+    layout: parameters.layout,
+    bandwidth_mode: parameters.bandwidth_mode,
+    outer_band_mode: parameters.outer_band_mode,
+    master_q: masterQ,
+    gains_db: parameters.gains_db.slice(),
+  };
+}
+
 function validateSavedEffectSceneParameters(parameters, schemaVersion) {
   if (!isPlainRecord(parameters)) {
     throw new Error("Saved scene parameters must be a keyed object.");
@@ -8174,7 +8229,11 @@ function validateSavedEffectSceneParameters(parameters, schemaVersion) {
     return validateSavedGruntBoostSceneParameters(parameters);
   }
   const effectIds = Object.keys(parameters);
-  const supportedEffectIds = schemaVersion >= 6
+  const supportedEffectIds = schemaVersion >= 7
+    ? [GRUNT_BOOST_SCENE_EFFECT_ID, DATTORRO_SCENE_EFFECT_ID,
+      ENVELOPE_WAH_SCENE_EFFECT_ID, STUDIO_COMPRESSOR_SCENE_EFFECT_ID,
+      GUITAR_GRAPHIC_EQ_SCENE_EFFECT_ID]
+    : schemaVersion >= 6
     ? [GRUNT_BOOST_SCENE_EFFECT_ID, DATTORRO_SCENE_EFFECT_ID,
       ENVELOPE_WAH_SCENE_EFFECT_ID, STUDIO_COMPRESSOR_SCENE_EFFECT_ID]
     : schemaVersion >= 5
@@ -8214,6 +8273,14 @@ function validateSavedEffectSceneParameters(parameters, schemaVersion) {
     result[STUDIO_COMPRESSOR_SCENE_EFFECT_ID] =
       validateSavedStudioCompressorSceneParameters(
         parameters[STUDIO_COMPRESSOR_SCENE_EFFECT_ID],
+      );
+  }
+  if (schemaVersion >= 7 && Object.prototype.hasOwnProperty.call(
+    parameters, GUITAR_GRAPHIC_EQ_SCENE_EFFECT_ID,
+  )) {
+    result[GUITAR_GRAPHIC_EQ_SCENE_EFFECT_ID] =
+      validateSavedGuitarGraphicEQSceneParameters(
+        parameters[GUITAR_GRAPHIC_EQ_SCENE_EFFECT_ID],
       );
   }
   return result;
@@ -8266,13 +8333,26 @@ function studioCompressorSceneParameterObject(values = DEFAULT_PARAMETERS.compre
   };
 }
 
+function guitarGraphicEQSceneParameterObject(values = DEFAULT_PARAMETERS.guitarGraphicEQ) {
+  const normalized = Array.isArray(values) && values.length === 14
+    ? values
+    : DEFAULT_PARAMETERS.guitarGraphicEQ;
+  return {
+    layout: ["five", "seven", "ten"][normalized[0]] || "seven",
+    bandwidth_mode: normalized[11] === 1 ? "variable" : "constant",
+    outer_band_mode: normalized[13] === 1 ? "shelving" : "peaking",
+    master_q: Number(normalized[12]),
+    gains_db: normalized.slice(1, 11).map(Number),
+  };
+}
+
 function emptyEffectSceneSlots() {
   return Array.from({ length: EFFECT_SCENE_SLOT_COUNT }, () => null);
 }
 
 function parseEffectSceneDocument(parsed) {
   if (!isPlainRecord(parsed) ||
-      ![1, 2, 3, 4, 5, EFFECT_SCENE_SCHEMA_VERSION].includes(parsed.schemaVersion) ||
+      ![1, 2, 3, 4, 5, 6, EFFECT_SCENE_SCHEMA_VERSION].includes(parsed.schemaVersion) ||
       !Array.isArray(parsed.slots) ||
       parsed.slots.length !== EFFECT_SCENE_SLOT_COUNT) {
     throw new Error("Saved scenes use an unsupported format; existing data was left untouched.");
@@ -8326,6 +8406,7 @@ const BROWSER_PRESET_EFFECT_INDEX = Object.freeze({
   "envelope-wah": 8,
   "clean-boost": 9,
   delay: 21,
+  "guitar-graphic-eq": 25,
   "grunt-boost-project-authored": 160,
   "dattorro-reverb": 162,
 });
@@ -8457,6 +8538,17 @@ function browserPresetParameterValues(effectId, parameters, label,
             filter_mode: { type: "choice", choices: ENVELOPE_WAH_FILTER_MODE_NAMES, defaultValue: "bandpass" },
             voicing: { type: "choice", choices: ENVELOPE_WAH_VOICINGS.map(({ id }) => id), defaultValue: "custom" },
           }
+        : effectId === GUITAR_GRAPHIC_EQ_SCENE_EFFECT_ID
+          ? {
+            layout: { type: "choice", choices: ["five", "seven", "ten"], defaultValue: "seven" },
+            bandwidth_mode: { type: "choice", choices: ["constant", "variable"], defaultValue: "constant" },
+            outer_band_mode: { type: "choice", choices: ["peaking", "shelving"], defaultValue: "peaking" },
+            master_q: { type: "number", minimum: 0.25, maximum: 4, defaultValue: 1 },
+            ...Object.fromEntries(Array.from({ length: 10 }, (_, index) => [
+              `band_${index + 1}_db`,
+              { type: "number", minimum: -12, maximum: 12, defaultValue: 0 },
+            ])),
+          }
         : {
           time_ms: { type: "number", minimum: 1, maximum: 2000, defaultValue: 350 },
           feedback: { type: "number", minimum: 0, maximum: 0.95, defaultValue: 0.25 },
@@ -8561,7 +8653,7 @@ function parseBrowserPresetDocument(documentText) {
     if (!Object.prototype.hasOwnProperty.call(
       BROWSER_PRESET_EFFECT_INDEX, stage.effect_id,
     )) {
-      throw new Error("Browser preset import currently supports Studio Compressor, Envelope Wah, Clean Boost, Delay, project-authored Grunt Boost, and Dattorro Reverb stages.");
+      throw new Error("Browser preset import currently supports Studio Compressor, Envelope Wah, Clean Boost, Delay, Guitar Graphic EQ, project-authored Grunt Boost, and Dattorro Reverb stages.");
     }
     const effectIndex = BROWSER_PRESET_EFFECT_INDEX[stage.effect_id];
     if (stage.effect_version !== 1 || typeof stage.enabled !== "boolean" ||
@@ -8650,6 +8742,7 @@ function resolveBrowserPresetState(documentValue, sceneId, currentEnabled) {
     [GRUNT_BOOST_SCENE_EFFECT_ID]: { gain_db: 0 },
     [DATTORRO_SCENE_EFFECT_ID]: [0, 1.5, 12, 40, 15],
     [ENVELOPE_WAH_SCENE_EFFECT_ID]: envelopeWahSceneParameterObject(),
+    [GUITAR_GRAPHIC_EQ_SCENE_EFFECT_ID]: guitarGraphicEQSceneParameterObject(),
   };
   for (const stage of stages.values()) {
     enabled[BROWSER_PRESET_EFFECT_INDEX[stage.effect_id]] = stage.enabled;
@@ -8666,6 +8759,15 @@ function resolveBrowserPresetState(documentValue, sceneId, currentEnabled) {
         envelopeWahSceneParameterObjectFromArray(
           envelopeWahValuesFromSceneParameters(stage.parameters),
         );
+    } else if (stage.effect_id === GUITAR_GRAPHIC_EQ_SCENE_EFFECT_ID) {
+      stageParameters[GUITAR_GRAPHIC_EQ_SCENE_EFFECT_ID] = {
+        layout: stage.parameters.layout,
+        bandwidth_mode: stage.parameters.bandwidth_mode,
+        outer_band_mode: stage.parameters.outer_band_mode,
+        master_q: stage.parameters.master_q,
+        gains_db: Array.from({ length: 10 }, (_, index) =>
+          stage.parameters[`band_${index + 1}_db`]),
+      };
     } else {
       Object.assign(stageParameters[stage.effect_id], stage.parameters);
     }
@@ -8761,6 +8863,19 @@ function setStudioCompressorUi(parameters, post = true) {
   updateStudioCompressor(post);
 }
 
+function setGuitarGraphicEQUi(parameters, post = true) {
+  const layout = ["five", "seven", "ten"].indexOf(parameters.layout);
+  guitarGraphicLayout.value = String(layout < 0 ? 1 : layout);
+  guitarGraphicQMode.value = parameters.bandwidth_mode === "variable" ? "1" : "0";
+  guitarGraphicOuterBandMode.value =
+    parameters.outer_band_mode === "shelving" ? "1" : "0";
+  guitarGraphicMasterQ.value = String(parameters.master_q);
+  guitarGraphicBands.forEach(({ input }, index) => {
+    input.value = String(parameters.gains_db[index] ?? 0);
+  });
+  updateGuitarGraphicEQ(post);
+}
+
 function commitBrowserPresetState(state) {
   const boxes = [...document.querySelectorAll("[data-effect]")];
   boxes.forEach((box, index) => {
@@ -8776,6 +8891,9 @@ function commitBrowserPresetState(state) {
     ), false,
   );
   setStudioCompressorUi(state.stageParameters[STUDIO_COMPRESSOR_SCENE_EFFECT_ID], false);
+  setGuitarGraphicEQUi(
+    state.stageParameters[GUITAR_GRAPHIC_EQ_SCENE_EFFECT_ID], false,
+  );
 }
 
 async function applyBrowserPresetSelection() {
@@ -8925,6 +9043,7 @@ function saveSelectedEffectScene() {
       [DATTORRO_SCENE_EFFECT_ID]: dattorroSceneParameterObject(),
       [ENVELOPE_WAH_SCENE_EFFECT_ID]: envelopeWahSceneParameterObject(),
       [STUDIO_COMPRESSOR_SCENE_EFFECT_ID]: studioCompressorSceneParameterObject(),
+      [GUITAR_GRAPHIC_EQ_SCENE_EFFECT_ID]: guitarGraphicEQSceneParameterObject(),
     },
   };
   try {
@@ -8982,7 +9101,7 @@ function downloadEffectSceneLibrary() {
   const objectUrl = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = objectUrl;
-  link.download = "tabletfx-effect-scenes-v6.json";
+  link.download = "tabletfx-effect-scenes-v7.json";
   link.hidden = true;
   document.body.append(link);
   link.click();
@@ -9035,6 +9154,7 @@ async function loadSelectedEffectScene() {
   const previousDattorroParameters = DEFAULT_PARAMETERS.dattorroReverb.slice();
   const previousEnvelopeWahParameters = DEFAULT_PARAMETERS.envelopeWah.slice();
   const previousStudioCompressorParameters = studioCompressorSceneParameterObject();
+  const previousGuitarGraphicEQParameters = guitarGraphicEQSceneParameterObject();
   const savedGruntBoostDb = scene.parameters?.[
     GRUNT_BOOST_SCENE_EFFECT_ID
   ]?.[GRUNT_BOOST_SCENE_PARAMETER_ID];
@@ -9044,6 +9164,9 @@ async function loadSelectedEffectScene() {
   ];
   const savedStudioCompressorParameters = scene.parameters?.[
     STUDIO_COMPRESSOR_SCENE_EFFECT_ID
+  ];
+  const savedGuitarGraphicEQParameters = scene.parameters?.[
+    GUITAR_GRAPHIC_EQ_SCENE_EFFECT_ID
   ];
   if (!workletNode) {
     if (scene.cleanBoostDb !== undefined) setCleanBoostUi(scene.cleanBoostDb);
@@ -9064,6 +9187,9 @@ async function loadSelectedEffectScene() {
     }
     if (savedStudioCompressorParameters !== undefined) {
       setStudioCompressorUi(savedStudioCompressorParameters, false);
+    }
+    if (savedGuitarGraphicEQParameters !== undefined) {
+      setGuitarGraphicEQUi(savedGuitarGraphicEQParameters, false);
     }
     effectSceneStatus.value = `Loaded ${scene.name}; it will be active when playback starts.`;
     return { scene, applied: false };
@@ -9095,6 +9221,7 @@ async function loadSelectedEffectScene() {
     setDattorroReverbUi(previousDattorroParameters, false);
     setEnvelopeWahUi(previousEnvelopeWahParameters, false);
     setStudioCompressorUi(previousStudioCompressorParameters, false);
+    setGuitarGraphicEQUi(previousGuitarGraphicEQParameters, false);
     effectSceneStatus.value = result.failedField === "cleanBoostDb"
       ? "Scene not applied; its Clean Boost value was invalid."
       : result.failedField === "parameters"
@@ -9122,6 +9249,9 @@ async function loadSelectedEffectScene() {
   }
   if (savedStudioCompressorParameters !== undefined) {
     setStudioCompressorUi(savedStudioCompressorParameters, false);
+  }
+  if (savedGuitarGraphicEQParameters !== undefined) {
+    setGuitarGraphicEQUi(savedGuitarGraphicEQParameters, false);
   }
   effectSceneStatus.value = `Loaded ${scene.name} · 256-frame effect fades.`;
   return { scene, applied: true, result };
@@ -17699,7 +17829,8 @@ const GUITAR_EQ_TEN_HZ = [31.5, 63, 125, 250, 500, 1000, 2000, 4000, 8000, 16000
 const BASS_EQ_FOUR_HZ = [50, 250, 1000, 4000];
 const BASS_EQ_SEVEN_HZ = [40, 80, 160, 320, 640, 1600, 5000];
 
-function updateGraphicEQ(layoutInput, bands, parameterKey, messageType, kind) {
+function updateGraphicEQ(layoutInput, bands, parameterKey, messageType, kind,
+                         post = true) {
   const layout = layoutInput.value;
   const bandCenters = kind === "guitar"
     ? (layout === "five" ? GUITAR_EQ_FIVE_HZ
@@ -17726,12 +17857,26 @@ function updateGraphicEQ(layoutInput, bands, parameterKey, messageType, kind) {
     values = [...values, qMode, masterQ, outerBandMode];
   }
   DEFAULT_PARAMETERS[parameterKey] = values;
-  if (workletNode) workletNode.port.postMessage({ type: messageType, value: values });
+  if (post && workletNode) {
+    workletNode.port.postMessage({ type: messageType, value: values });
+  }
 }
 
-function updateGuitarGraphicEQ() {
+function guitarGraphicEQMatchingVoice(values = DEFAULT_PARAMETERS.guitarGraphicEQ) {
+  if (!Array.isArray(values) || values.length !== 14 || values[0] !== 1 ||
+      values[11] !== 0 || Math.abs(values[12] - 1) > 1e-6 || values[13] !== 0) {
+    return null;
+  }
+  return GUITAR_GRAPHIC_EQ_VOICES.find(({ gainsDb }) =>
+    gainsDb.every((gain, index) => Math.abs(values[index + 1] - gain) < 1e-6) &&
+    values.slice(8, 11).every((gain) => Math.abs(gain) < 1e-6)) || null;
+}
+
+function updateGuitarGraphicEQ(post = true) {
   updateGraphicEQ(guitarGraphicLayout, guitarGraphicBands,
-    "guitarGraphicEQ", "guitar-graphic-eq", "guitar");
+    "guitarGraphicEQ", "guitar-graphic-eq", "guitar", post);
+  guitarGraphicVoiceControl.value =
+    guitarGraphicEQMatchingVoice()?.id ?? "custom";
 }
 
 function updateBassGraphicEQ() {
@@ -19099,6 +19244,23 @@ for (const controls of [studioCompressorControls, opticalCompressorControls,
 }
 compressorSidechainSourceControl.addEventListener("change", updateCompressorSidechainSource);
 guitarGraphicLayout.addEventListener("change", updateGuitarGraphicEQ);
+guitarGraphicVoiceControl.addEventListener("change", () => {
+  const voice = GUITAR_GRAPHIC_EQ_VOICES.find(
+    ({ id }) => id === guitarGraphicVoiceControl.value,
+  );
+  if (!voice) {
+    guitarGraphicVoiceControl.value = "custom";
+    return;
+  }
+  guitarGraphicLayout.value = "seven";
+  guitarGraphicQMode.value = "0";
+  guitarGraphicOuterBandMode.value = "0";
+  guitarGraphicMasterQ.value = "1";
+  guitarGraphicBands.forEach(({ input }, index) => {
+    input.value = String(voice.gainsDb[index] ?? 0);
+  });
+  updateGuitarGraphicEQ();
+});
 for (const input of [guitarGraphicQMode, guitarGraphicOuterBandMode,
                      guitarGraphicMasterQ]) {
   input.addEventListener("input", updateGuitarGraphicEQ);
@@ -32128,6 +32290,7 @@ async function runGuitarGraphicEQBrowserSmokeTest(reference, captureView, captur
     outerBandMode: guitarGraphicOuterBandMode.value,
     masterQ: guitarGraphicMasterQ.value,
     gains: guitarGraphicBands.map(({ input }) => input.value),
+    voice: guitarGraphicVoiceControl.value,
   };
   const previousCategory = effectCategoryFilter.value;
   try {
@@ -32138,6 +32301,34 @@ async function runGuitarGraphicEQBrowserSmokeTest(reference, captureView, captur
     }
     await audioContext.resume();
     stopSource(false);
+    const verifiedVoices = [];
+    for (const voice of GUITAR_GRAPHIC_EQ_VOICES) {
+      guitarGraphicVoiceControl.value = voice.id;
+      guitarGraphicVoiceControl.dispatchEvent(new Event("change", { bubbles: true }));
+      const expectedGains = [...voice.gainsDb, 0, 0, 0];
+      if (guitarGraphicLayout.value !== "seven" || guitarGraphicQMode.value !== "0" ||
+          guitarGraphicOuterBandMode.value !== "0" || guitarGraphicMasterQ.value !== "1" ||
+          guitarGraphicVoiceControl.value !== voice.id ||
+          JSON.stringify(DEFAULT_PARAMETERS.guitarGraphicEQ.slice(1, 11)) !==
+            JSON.stringify(expectedGains) ||
+          guitarGraphicEQMatchingVoice() !== voice) {
+        throw new Error(`Guitar Graphic EQ voice ${voice.id} did not apply its seven-band curve: ` +
+          `layout=${guitarGraphicLayout.value}, q=${guitarGraphicQMode.value}, ` +
+          `outer=${guitarGraphicOuterBandMode.value}, masterQ=${guitarGraphicMasterQ.value}, ` +
+          `selected=${guitarGraphicVoiceControl.value}, gains=${JSON.stringify(DEFAULT_PARAMETERS.guitarGraphicEQ.slice(1, 11))}, ` +
+          `expected=${JSON.stringify(expectedGains)}, match=${guitarGraphicEQMatchingVoice()?.id}.`);
+      }
+      verifiedVoices.push(voice.id);
+    }
+    guitarGraphicBands[0].input.value = String(
+      Number(guitarGraphicBands[0].input.value) + 0.5,
+    );
+    guitarGraphicBands[0].input.dispatchEvent(
+      new Event("input", { bubbles: true }),
+    );
+    if (guitarGraphicVoiceControl.value !== "custom") {
+      throw new Error("Editing a Guitar Graphic EQ voice must select Custom.");
+    }
     guitarGraphicLayout.value = "seven";
     guitarGraphicQMode.value = "0";
     guitarGraphicOuterBandMode.value = "1";
@@ -32208,6 +32399,7 @@ async function runGuitarGraphicEQBrowserSmokeTest(reference, captureView, captur
       layout: "7 bands", outerBands: "shelving",
       lowShelfGainDb: 6, highShelfGainDb: -6, masterQ: 1,
       playOutputCaptured: true, peak, activeSamples, differenceRms,
+      verifiedVoices,
       effectMemoryBytes: effectMemory[25], fixedLatencyFrames: 0,
     };
   } finally {
@@ -43773,6 +43965,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
   const previousGruntBoostDb = Number(DEFAULT_PARAMETERS.gruntBoostDb);
   const previousGruntBoostSliderDb = Number(gruntBoostControl.value);
   const previousStudioCompressorParameters = DEFAULT_PARAMETERS.compressor.slice();
+  const previousGuitarGraphicEQParameters = DEFAULT_PARAMETERS.guitarGraphicEQ.slice();
   const sceneSlotSelect = document.querySelector("#effect-scene-slot");
   const sceneNameInput = document.querySelector("#effect-scene-name");
   const sceneSaveButton = document.querySelector("#effect-scene-save");
@@ -44152,6 +44345,37 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
           JSON.stringify(initialState.value)) {
       throw new Error("Malformed Studio Compressor scene parameters changed the UI, saved controls, or active effect mask.");
     }
+    const graphicEQBeforeInvalidScene = DEFAULT_PARAMETERS.guitarGraphicEQ.slice();
+    const invalidGraphicEQSceneMask = initialState.value.slice();
+    invalidGraphicEQSceneMask[25] = true;
+    const invalidGraphicEQSceneRequest = waitForMessage("effect-scene-applied");
+    workletNode.port.postMessage({
+      type: "apply-effect-scene",
+      requestId: 74009,
+      enabled: invalidGraphicEQSceneMask,
+      parameters: {
+        [GUITAR_GRAPHIC_EQ_SCENE_EFFECT_ID]: {
+          layout: "seven",
+          bandwidth_mode: "constant",
+          outer_band_mode: "peaking",
+          master_q: 1,
+          gains_db: [0, 0, 0, 0, 0, 0, 0, 0, 0, 12.5],
+        },
+      },
+    });
+    const invalidGraphicEQScene = await invalidGraphicEQSceneRequest;
+    const afterInvalidGraphicEQStatePromise = waitForMessage("enabled-state");
+    workletNode.port.postMessage({ type: "inspect-enabled" });
+    const afterInvalidGraphicEQState = await afterInvalidGraphicEQStatePromise;
+    if (invalidGraphicEQScene.accepted ||
+        invalidGraphicEQScene.changedCount !== 0 ||
+        invalidGraphicEQScene.failedField !== "parameters" ||
+        JSON.stringify(DEFAULT_PARAMETERS.guitarGraphicEQ) !==
+          JSON.stringify(graphicEQBeforeInvalidScene) ||
+        JSON.stringify(afterInvalidGraphicEQState.value) !==
+          JSON.stringify(initialState.value)) {
+      throw new Error("Malformed Guitar Graphic EQ scene parameters changed the UI or active effect mask.");
+    }
     const dattorroBeforeInvalidScene = DEFAULT_PARAMETERS.dattorroReverb.slice();
     const invalidDattorroSceneMask = initialState.value.slice();
     invalidDattorroSceneMask[162] = true;
@@ -44183,7 +44407,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
       throw new Error("Malformed Dattorro scene parameters changed the saved controls or active effect mask.");
     }
     const legacyEnabledMask = initialState.value.slice(0, -1);
-    for (const schemaVersion of [1, 2, 3, 4, 5, EFFECT_SCENE_SCHEMA_VERSION]) {
+    for (const schemaVersion of [1, 2, 3, 4, 5, 6, EFFECT_SCENE_SCHEMA_VERSION]) {
       const legacyScene = {
         name: `Legacy v${schemaVersion}`,
         enabled: legacyEnabledMask.slice(),
@@ -44233,7 +44457,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
         throw new Error(`Schema-v${schemaVersion} must append Dattorro as disabled to the exact prior 162-slot mask.`);
       }
     }
-    for (const schemaVersion of [1, 2, 3, 4, 5, EFFECT_SCENE_SCHEMA_VERSION]) {
+    for (const schemaVersion of [1, 2, 3, 4, 5, 6, EFFECT_SCENE_SCHEMA_VERSION]) {
       for (const malformedLength of [EFFECT_NAMES.length - 2,
         EFFECT_NAMES.length + 1]) {
         const malformed = { schemaVersion, slots: emptyEffectSceneSlots() };
@@ -44436,6 +44660,30 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
     if (!invalidStudioCompressorSceneRejected) {
       throw new Error("Schema-v6 scenes must reject Studio Compressor values outside their supported range.");
     }
+    const invalidGuitarGraphicEQSceneV7 = {
+      schemaVersion: 7,
+      slots: emptyEffectSceneSlots(),
+    };
+    invalidGuitarGraphicEQSceneV7.slots[0] = {
+      name: "Invalid Guitar Graphic EQ",
+      enabled: initialState.value.slice(),
+      parameters: {
+        [GUITAR_GRAPHIC_EQ_SCENE_EFFECT_ID]: {
+          ...guitarGraphicEQSceneParameterObject(),
+          gains_db: Array(10).fill(0),
+          master_q: 4.05,
+        },
+      },
+    };
+    let invalidGuitarGraphicEQSceneRejected = false;
+    try {
+      parseEffectSceneDocument(invalidGuitarGraphicEQSceneV7);
+    } catch {
+      invalidGuitarGraphicEQSceneRejected = true;
+    }
+    if (!invalidGuitarGraphicEQSceneRejected) {
+      throw new Error("Schema-v7 scenes must reject out-of-range Graphic EQ Master Q before changing audio state.");
+    }
     const validLegacyV5Slots = emptyEffectSceneSlots();
     validLegacyV5Slots[0] = {
       name: "Legacy v5",
@@ -44537,6 +44785,28 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
           ],
         },
         {
+          id: "stage.guitar-graphic-eq",
+          effect_id: GUITAR_GRAPHIC_EQ_SCENE_EFFECT_ID,
+          effect_version: 1,
+          enabled: false,
+          parameters: [
+            { id: "layout", type: "choice", value: "seven" },
+            { id: "bandwidth_mode", type: "choice", value: "constant" },
+            { id: "outer_band_mode", type: "choice", value: "peaking" },
+            { id: "master_q", type: "number", value: 1 },
+            { id: "band_1_db", type: "number", value: -5 },
+            { id: "band_2_db", type: "number", value: -3 },
+            { id: "band_3_db", type: "number", value: -1 },
+            { id: "band_4_db", type: "number", value: 1 },
+            { id: "band_5_db", type: "number", value: 2 },
+            { id: "band_6_db", type: "number", value: 1 },
+            { id: "band_7_db", type: "number", value: -1 },
+            { id: "band_8_db", type: "number", value: 0 },
+            { id: "band_9_db", type: "number", value: 0 },
+            { id: "band_10_db", type: "number", value: 0 },
+          ],
+        },
+        {
           id: "stage.grunt-boost",
           effect_id: GRUNT_BOOST_SCENE_EFFECT_ID,
           effect_version: 1,
@@ -44630,6 +44900,33 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
           enabled: true,
           parameters: [
             { id: "voicing", type: "choice", value: "reverse-funk" },
+          ],
+        }],
+      }, {
+        id: "scene.guitar-graphic-eq-hollowbody",
+        name: "Guitar Graphic EQ Hollowbody",
+        overrides: [{
+          stage_id: "stage.boost",
+          enabled: false,
+          parameters: [{ id: "gain_db", type: "number", value: 0 }],
+        }, {
+          stage_id: "stage.guitar-graphic-eq",
+          enabled: true,
+          parameters: [
+            { id: "layout", type: "choice", value: "seven" },
+            { id: "bandwidth_mode", type: "choice", value: "constant" },
+            { id: "outer_band_mode", type: "choice", value: "peaking" },
+            { id: "master_q", type: "number", value: 1 },
+            { id: "band_1_db", type: "number", value: -5 },
+            { id: "band_2_db", type: "number", value: -3 },
+            { id: "band_3_db", type: "number", value: -1 },
+            { id: "band_4_db", type: "number", value: 1 },
+            { id: "band_5_db", type: "number", value: 2 },
+            { id: "band_6_db", type: "number", value: 1 },
+            { id: "band_7_db", type: "number", value: -1 },
+            { id: "band_8_db", type: "number", value: 0 },
+            { id: "band_9_db", type: "number", value: 0 },
+            { id: "band_10_db", type: "number", value: 0 },
           ],
         }],
       }, {
@@ -44817,6 +45114,9 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
     const studioCompressorPresetState = resolveBrowserPresetState(
       parsedVersionedPreset, "scene.studio-compressor-parallel", initialState.value,
     );
+    const guitarGraphicEQPresetState = resolveBrowserPresetState(
+      parsedVersionedPreset, "scene.guitar-graphic-eq-hollowbody", initialState.value,
+    );
     if (basePresetState.enabled.length !== EFFECT_NAMES.length ||
         !basePresetState.enabled[9] || basePresetState.enabled[21] ||
         basePresetState.enabled[160] ||
@@ -44850,6 +45150,14 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
         studioCompressorPresetState.stageParameters.compressor.release_ms !== 160 ||
         studioCompressorPresetState.stageParameters.compressor.makeup_db !== 3 ||
         studioCompressorPresetState.stageParameters.compressor.mix !== 0.4 ||
+        !guitarGraphicEQPresetState.enabled[25] ||
+        JSON.stringify(guitarGraphicEQPresetState.stageParameters[
+          GUITAR_GRAPHIC_EQ_SCENE_EFFECT_ID
+        ]) !== JSON.stringify({
+          layout: "seven", bandwidth_mode: "constant",
+          outer_band_mode: "peaking", master_q: 1,
+          gains_db: [-5, -3, -1, 1, 2, 1, -1, 0, 0, 0],
+        }) ||
         delaySceneState.enabled[0] !== initialState.value[0] ||
         delaySceneState.enabled[1] !== initialState.value[1] ||
         delaySceneState.enabled.some((enabled, index) =>
@@ -44914,10 +45222,23 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
         "outside the supported range",
       );
     }
+    const invalidGuitarGraphicEQPreset = structuredClone(versionedPresetFixture);
+    invalidGuitarGraphicEQPreset.stages.find(
+      (stage) => stage.effect_id === GUITAR_GRAPHIC_EQ_SCENE_EFFECT_ID,
+    ).parameters.find(({ id }) => id === "band_10_db").value = 12.5;
+    let invalidGuitarGraphicEQPresetRejected = false;
+    try {
+      parseBrowserPresetDocument(JSON.stringify(invalidGuitarGraphicEQPreset));
+    } catch (error) {
+      invalidGuitarGraphicEQPresetRejected = String(error).includes(
+        "outside the supported range",
+      );
+    }
     if (!duplicatePresetRejected || !unsupportedPresetRejected ||
         !invalidGruntPresetRejected || !invalidDattorroPresetRejected ||
         !invalidEnvelopeWahPresetRejected ||
-        !invalidStudioCompressorPresetRejected) {
+        !invalidStudioCompressorPresetRejected ||
+        !invalidGuitarGraphicEQPresetRejected) {
       throw new Error("Browser preset import must reject duplicate keys, unsupported effects, and out-of-range or invalid-choice parameters before applying audio.");
     }
     const originalBrowserPresetFiles = Object.getOwnPropertyDescriptor(
@@ -44937,12 +45258,13 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
       }
       if (!browserPresetStatus.value.startsWith("Loaded Browser preset smoke") ||
           browserPresetScene.disabled || browserPresetApplyButton.disabled ||
-          browserPresetScene.options.length !== 6 ||
+          browserPresetScene.options.length !== 7 ||
           browserPresetScene.options[1].value !== "scene.delay-only" ||
           browserPresetScene.options[2].value !== "scene.grunt-boost" ||
           browserPresetScene.options[3].value !== "scene.dattorro-large" ||
           browserPresetScene.options[4].value !== "scene.envelope-wah-reverse-funk" ||
-          browserPresetScene.options[5].value !== "scene.studio-compressor-parallel") {
+          browserPresetScene.options[5].value !== "scene.guitar-graphic-eq-hollowbody" ||
+          browserPresetScene.options[6].value !== "scene.studio-compressor-parallel") {
         throw new Error(`The browser preset file input did not stage the supported v2 preset and its scenes: ${JSON.stringify({
           status: browserPresetStatus.value,
           disabled: browserPresetScene.disabled,
@@ -45241,6 +45563,20 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
         throw new Error("Studio Compressor UI/DSP state did not settle to the requested parameters.");
       }
     };
+    const setGuitarGraphicEQForTest = async (values) => {
+      const token = ++resetToken;
+      const barrierPromise = waitForMessage("test-barrier-ack");
+      setGuitarGraphicEQUi(guitarGraphicEQSceneParameterObject(values));
+      workletNode.port.postMessage({ type: "test-barrier", token });
+      const barrier = await barrierPromise;
+      if (barrier.token !== token ||
+          JSON.stringify(DEFAULT_PARAMETERS.guitarGraphicEQ) !==
+            JSON.stringify(values) ||
+          guitarGraphicVoiceControl.value !==
+            (guitarGraphicEQMatchingVoice(values)?.id ?? "custom")) {
+        throw new Error("Guitar Graphic EQ UI/DSP state did not settle to the requested values.");
+      }
+    };
     const setSceneTestMask = async (mask) => {
       const boxes = [...document.querySelectorAll("[data-effect]")];
       boxes.forEach((box, index) => {
@@ -45260,6 +45596,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
       dattorroValues = DEFAULT_PARAMETERS.dattorroReverb,
       envelopeWahValues = DEFAULT_PARAMETERS.envelopeWah,
       compressorValues = DEFAULT_PARAMETERS.compressor,
+      graphicEQValues = DEFAULT_PARAMETERS.guitarGraphicEQ,
     ) => {
       sceneSlotSelect.value = String(slot);
       sceneNameInput.value = name;
@@ -45278,7 +45615,9 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
           JSON.stringify(saved.slots[slot]?.parameters?.[ENVELOPE_WAH_SCENE_EFFECT_ID]) !==
             JSON.stringify(envelopeWahSceneParameterObject(envelopeWahValues)) ||
           JSON.stringify(saved.slots[slot]?.parameters?.[STUDIO_COMPRESSOR_SCENE_EFFECT_ID]) !==
-            JSON.stringify(studioCompressorSceneParameterObject(compressorValues))) {
+            JSON.stringify(studioCompressorSceneParameterObject(compressorValues)) ||
+          JSON.stringify(saved.slots[slot]?.parameters?.[GUITAR_GRAPHIC_EQ_SCENE_EFFECT_ID]) !==
+            JSON.stringify(guitarGraphicEQSceneParameterObject(graphicEQValues))) {
         throw new Error(`The browser did not persist effect scene ${name} correctly.`);
       }
     };
@@ -45319,6 +45658,18 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
       DEFAULT_PARAMETERS.dattorroReverb, DEFAULT_PARAMETERS.envelopeWah,
       savedStudioCompressorParallelValues,
     );
+    const savedGuitarGraphicEQValues = [
+      1, -5, -3, -1, 1, 2, 1, -1, 0, 0, 0, 0, 1, 0,
+    ];
+    const guitarGraphicEQSceneMask = cleanSceneMask.slice();
+    guitarGraphicEQSceneMask[25] = true;
+    await setSceneTestMask(guitarGraphicEQSceneMask);
+    await setGuitarGraphicEQForTest(savedGuitarGraphicEQValues);
+    saveSceneForTest(
+      7, "Guitar Graphic EQ Hollowbody", guitarGraphicEQSceneMask, 0, 12,
+      DEFAULT_PARAMETERS.dattorroReverb, DEFAULT_PARAMETERS.envelopeWah,
+      savedStudioCompressorParallelValues, savedGuitarGraphicEQValues,
+    );
     const exportedSceneLibrary = serializeEffectSceneLibrary();
     const exportedSceneDocument = JSON.parse(exportedSceneLibrary);
     const exportedSceneSlots = JSON.stringify(
@@ -45341,9 +45692,9 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
       throw new Error("Import must migrate v2 scenes without inventing v3 parameter values.");
     }
     const restoredSceneImport = importEffectSceneLibrary(exportedSceneLibrary);
-    if (restoredSceneImport.populatedSlots !== 7 ||
+    if (restoredSceneImport.populatedSlots !== 8 ||
         JSON.stringify(effectSceneStorage.slots) !== exportedSceneSlots) {
-      throw new Error(`Exported browser scene slots did not round-trip through file import: populated=${restoredSceneImport.populatedSlots}, expected=7, normalized_equal=${JSON.stringify(effectSceneStorage.slots) === exportedSceneSlots}.`);
+      throw new Error(`Exported browser scene slots did not round-trip through file import: populated=${restoredSceneImport.populatedSlots}, expected=8, normalized_equal=${JSON.stringify(effectSceneStorage.slots) === exportedSceneSlots}.`);
     }
     const originalCreateObjectUrl = Object.getOwnPropertyDescriptor(
       URL, "createObjectURL",
@@ -45383,7 +45734,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
       const downloadedSceneDocument = downloadedSceneText
         ? JSON.parse(downloadedSceneText) : null;
       if (!downloadedBlob || downloadedFilename !==
-          "tabletfx-effect-scenes-v6.json" ||
+          "tabletfx-effect-scenes-v7.json" ||
           downloadedSceneDocument?.schemaVersion !== EFFECT_SCENE_SCHEMA_VERSION ||
           JSON.stringify(parseEffectSceneDocument(downloadedSceneDocument)) !==
             JSON.stringify(effectSceneStorage.slots)) {
@@ -45406,6 +45757,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
       gruntBoostDb: Number(DEFAULT_PARAMETERS.gruntBoostDb),
       dattorroReverb: DEFAULT_PARAMETERS.dattorroReverb.slice(),
       compressor: DEFAULT_PARAMETERS.compressor.slice(),
+      guitarGraphicEQ: DEFAULT_PARAMETERS.guitarGraphicEQ.slice(),
     };
     const importAudioStateBeforePromise = waitForMessage("enabled-state");
     workletNode.port.postMessage({ type: "inspect-enabled" });
@@ -45422,11 +45774,11 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
     try {
       effectSceneImportFile.dispatchEvent(new Event("change"));
       for (let attempt = 0; attempt < 100 &&
-           !effectSceneStatus.value.startsWith("Imported 7 saved scenes.");
+           !effectSceneStatus.value.startsWith("Imported 8 saved scenes.");
            attempt += 1) {
         await new Promise((resolve) => setTimeout(resolve, 5));
       }
-      if (!effectSceneStatus.value.startsWith("Imported 7 saved scenes.") ||
+      if (!effectSceneStatus.value.startsWith("Imported 8 saved scenes.") ||
           JSON.stringify(effectSceneStorage.slots) !== exportedSceneSlots) {
         throw new Error("The browser file-input import did not restore the exported scenes.");
       }
@@ -45443,7 +45795,9 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
           JSON.stringify(DEFAULT_PARAMETERS.dattorroReverb) !==
             JSON.stringify(importParametersBefore.dattorroReverb) ||
           JSON.stringify(DEFAULT_PARAMETERS.compressor) !==
-            JSON.stringify(importParametersBefore.compressor)) {
+            JSON.stringify(importParametersBefore.compressor) ||
+          JSON.stringify(DEFAULT_PARAMETERS.guitarGraphicEQ) !==
+            JSON.stringify(importParametersBefore.guitarGraphicEQ)) {
         throw new Error("Importing a scene file must leave the active audio state unchanged.");
       }
     } finally {
@@ -46227,6 +46581,71 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
       })}`);
     }
     await setSceneTestMask(cleanSceneMask);
+    const flatGraphicEQValues = [
+      1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0,
+    ];
+    await setSceneTestMask(cleanSceneMask);
+    await setGuitarGraphicEQForTest(flatGraphicEQValues);
+    const guitarGraphicEQMemoryBeforeScene = await readEffectMemory(25);
+    const guitarGraphicEQDryOutput = await capture();
+    const guitarGraphicEQSceneOutput = await capture(null, 7);
+    const guitarGraphicEQSceneSwitch = measureSceneSwitch(
+      guitarGraphicEQSceneOutput, lastAppliedScene,
+      "Guitar Graphic EQ Hollowbody",
+    );
+    const guitarGraphicEQMaskAfterScene = await inspectAppliedSceneMask();
+    const guitarGraphicEQCompareStart = Math.max(
+      8192, guitarGraphicEQSceneSwitch.switchFrame + 1024,
+    );
+    const guitarGraphicEQCompareEnd = Math.min(
+      reference.frames, guitarGraphicEQCompareStart + 4096,
+    );
+    let guitarGraphicEQDifferenceSquared = 0;
+    let guitarGraphicEQDifferenceSamples = 0;
+    for (let frame = guitarGraphicEQCompareStart;
+         frame < guitarGraphicEQCompareEnd; ++frame) {
+      for (let channel = 0; channel < channels; ++channel) {
+        const sampleIndex = frame * channels + channel;
+        guitarGraphicEQDifferenceSquared += (
+          guitarGraphicEQSceneOutput[sampleIndex] -
+          guitarGraphicEQDryOutput[sampleIndex]
+        ) ** 2;
+        guitarGraphicEQDifferenceSamples += 1;
+      }
+    }
+    const guitarGraphicEQSceneDifferenceRms = Math.sqrt(
+      guitarGraphicEQDifferenceSquared /
+        Math.max(guitarGraphicEQDifferenceSamples, 1),
+    );
+    const guitarGraphicEQMemoryAfterScene = await readEffectMemory(25);
+    if (!lastAppliedScene?.accepted ||
+        lastAppliedScene.parameters?.[
+          GUITAR_GRAPHIC_EQ_SCENE_EFFECT_ID
+        ]?.gains_db?.join(",") !== "-5,-3,-1,1,2,1,-1,0,0,0" ||
+        JSON.stringify(DEFAULT_PARAMETERS.guitarGraphicEQ) !==
+          JSON.stringify(savedGuitarGraphicEQValues) ||
+        guitarGraphicVoiceControl.value !== "hollowbody" ||
+        JSON.stringify(guitarGraphicEQMaskAfterScene) !==
+          JSON.stringify(guitarGraphicEQSceneMask) ||
+        workletNode !== originalWorkletNode ||
+        guitarGraphicEQCompareEnd <= guitarGraphicEQCompareStart ||
+        guitarGraphicEQSceneDifferenceRms < 1e-5 ||
+        guitarGraphicEQMemoryAfterScene.bytes !==
+          guitarGraphicEQMemoryBeforeScene.bytes ||
+        guitarGraphicEQMemoryAfterScene.chainMemoryBytes !==
+          guitarGraphicEQMemoryBeforeScene.chainMemoryBytes ||
+        guitarGraphicEQMemoryAfterScene.wasmMemoryBytes !==
+          guitarGraphicEQMemoryBeforeScene.wasmMemoryBytes) {
+      throw new Error(`The saved Guitar Graphic EQ scene did not restore its curve and mask without a worklet restart or allocation: ${JSON.stringify({
+        applied: lastAppliedScene,
+        parameters: DEFAULT_PARAMETERS.guitarGraphicEQ,
+        voice: guitarGraphicVoiceControl.value,
+        differenceRms: guitarGraphicEQSceneDifferenceRms,
+        memoryBefore: guitarGraphicEQMemoryBeforeScene,
+        memoryAfter: guitarGraphicEQMemoryAfterScene,
+      })}`);
+    }
+    await setSceneTestMask(cleanSceneMask);
     await setStudioCompressorForTest([-18, 3, 6, 8, 100, 0, 1]);
     const studioCompressorMemoryBefore = await readEffectMemory(6);
     const studioCompressorDryOutput = await capture();
@@ -46365,6 +46784,83 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
         memoryAfter: studioCompressorPresetMemoryAfter,
       })}`);
     }
+    await setSceneTestMask(cleanSceneMask);
+    await setGuitarGraphicEQForTest(flatGraphicEQValues);
+    const guitarGraphicEQPresetMemoryBefore = await readEffectMemory(25);
+    const guitarGraphicEQPresetDryOutput = await capture();
+    const guitarGraphicEQPresetOutput = await capture(
+      null, null, [], "scene.guitar-graphic-eq-hollowbody",
+    );
+    const guitarGraphicEQPresetSwitch = measureSceneSwitch(
+      guitarGraphicEQPresetOutput, lastAppliedVersionedPreset,
+      "native v2 Guitar Graphic EQ Hollowbody preset", false,
+    );
+    const guitarGraphicEQPresetMask = resolveBrowserPresetState(
+      parsedVersionedPreset, "scene.guitar-graphic-eq-hollowbody", enabledEffects(),
+    ).enabled;
+    const guitarGraphicEQPresetMaskAfter = await inspectAppliedSceneMask();
+    const guitarGraphicEQPresetStatus =
+      "Loaded Browser preset smoke · Guitar Graphic EQ Hollowbody · 256-frame effect fades.";
+    for (let attempt = 0; attempt < 100 &&
+         browserPresetStatus.value !== guitarGraphicEQPresetStatus; attempt += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 2));
+    }
+    if (!lastAppliedVersionedPreset?.accepted ||
+        browserPresetStatus.value !== guitarGraphicEQPresetStatus ||
+        JSON.stringify(DEFAULT_PARAMETERS.guitarGraphicEQ) !==
+          JSON.stringify(savedGuitarGraphicEQValues) ||
+        guitarGraphicVoiceControl.value !== "hollowbody" ||
+        JSON.stringify(guitarGraphicEQPresetMaskAfter) !==
+          JSON.stringify(guitarGraphicEQPresetMask) ||
+        guitarGraphicEQPresetMask[9] || !guitarGraphicEQPresetMask[25] ||
+        workletNode !== originalWorkletNode) {
+      throw new Error(`The native v2 preset did not apply Guitar Graphic EQ Hollowbody to the active browser graph: ${JSON.stringify({
+        applied: lastAppliedVersionedPreset,
+        status: browserPresetStatus.value,
+        parameters: DEFAULT_PARAMETERS.guitarGraphicEQ,
+        voice: guitarGraphicVoiceControl.value,
+        mask: guitarGraphicEQPresetMaskAfter,
+        expectedMask: guitarGraphicEQPresetMask,
+      })}`);
+    }
+    const guitarGraphicEQPresetCompareStart = Math.max(
+      8192, guitarGraphicEQPresetSwitch.switchFrame + 1024,
+    );
+    const guitarGraphicEQPresetCompareEnd = Math.min(
+      reference.frames, guitarGraphicEQPresetCompareStart + 4096,
+    );
+    let guitarGraphicEQPresetDifferenceSquared = 0;
+    let guitarGraphicEQPresetDifferenceSamples = 0;
+    for (let frame = guitarGraphicEQPresetCompareStart;
+         frame < guitarGraphicEQPresetCompareEnd; ++frame) {
+      for (let channel = 0; channel < channels; ++channel) {
+        const sampleIndex = frame * channels + channel;
+        guitarGraphicEQPresetDifferenceSquared += (
+          guitarGraphicEQPresetOutput[sampleIndex] -
+          guitarGraphicEQPresetDryOutput[sampleIndex]
+        ) ** 2;
+        guitarGraphicEQPresetDifferenceSamples += 1;
+      }
+    }
+    const guitarGraphicEQPresetDifferenceRms = Math.sqrt(
+      guitarGraphicEQPresetDifferenceSquared /
+        Math.max(guitarGraphicEQPresetDifferenceSamples, 1),
+    );
+    const guitarGraphicEQPresetMemoryAfter = await readEffectMemory(25);
+    if (guitarGraphicEQPresetCompareEnd <= guitarGraphicEQPresetCompareStart ||
+        guitarGraphicEQPresetDifferenceRms < 1e-5 ||
+        guitarGraphicEQPresetMemoryAfter.bytes !==
+          guitarGraphicEQPresetMemoryBefore.bytes ||
+        guitarGraphicEQPresetMemoryAfter.chainMemoryBytes !==
+          guitarGraphicEQPresetMemoryBefore.chainMemoryBytes ||
+        guitarGraphicEQPresetMemoryAfter.wasmMemoryBytes !==
+          guitarGraphicEQPresetMemoryBefore.wasmMemoryBytes) {
+      throw new Error(`The versioned Guitar Graphic EQ preset did not change prerecorded guitar audio without allocating memory: ${JSON.stringify({
+        differenceRms: guitarGraphicEQPresetDifferenceRms,
+        memoryBefore: guitarGraphicEQPresetMemoryBefore,
+        memoryAfter: guitarGraphicEQPresetMemoryAfter,
+      })}`);
+    }
     return {
       effect: effectName,
       effectIndex: filterIndex,
@@ -46402,6 +46898,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
         acceptedStageIds: [
           "compressor", "clean-boost", "delay", GRUNT_BOOST_SCENE_EFFECT_ID,
           DATTORRO_SCENE_EFFECT_ID, ENVELOPE_WAH_SCENE_EFFECT_ID,
+          GUITAR_GRAPHIC_EQ_SCENE_EFFECT_ID,
         ],
         scenes: ["Delay only", "Grunt Boost +12 dB", "Dattorro Large",
           "Envelope Wah Reverse Funk", "Studio Compressor Parallel"],
@@ -46460,8 +46957,18 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
         chainMemoryBytes: studioCompressorMemoryAfter.chainMemoryBytes,
         wasmMemoryBytes: studioCompressorMemoryAfter.wasmMemoryBytes,
       },
+      guitarGraphicEQ: {
+        scene: guitarGraphicEQSceneSwitch,
+        preset: guitarGraphicEQPresetSwitch,
+        parameters: savedGuitarGraphicEQValues,
+        sceneOutputDifferenceRms: guitarGraphicEQSceneDifferenceRms,
+        presetOutputDifferenceRms: guitarGraphicEQPresetDifferenceRms,
+        effectMemoryBytes: guitarGraphicEQPresetMemoryAfter.bytes,
+        chainMemoryBytes: guitarGraphicEQPresetMemoryAfter.chainMemoryBytes,
+        wasmMemoryBytes: guitarGraphicEQPresetMemoryAfter.wasmMemoryBytes,
+      },
       effectSceneSwitch: {
-        savedSlots: 7,
+        savedSlots: 8,
         transitionFrames: 256,
         enable: sceneOn,
         bypass: sceneOff,
@@ -49940,7 +50447,10 @@ async function runBrowserSelfTest() {
       new URLSearchParams(location.search).get("selftest") === "stadium-tap-chorus";
     const multibandCompressorFocusedOnly =
       new URLSearchParams(location.search).get("selftest") === "multiband-compressor";
-        if (!focusedEffectOnly && !multibandCompressorFocusedOnly && (EFFECT_NAMES.length !== effectRows.length ||
+    const guitarGraphicEQFocusedOnly =
+      new URLSearchParams(location.search).get("selftest") === "guitar-graphic-eq";
+        if (!focusedEffectOnly && !multibandCompressorFocusedOnly &&
+        !guitarGraphicEQFocusedOnly && (EFFECT_NAMES.length !== effectRows.length ||
         effectMemory.length !== EFFECT_NAMES.length ||
         effectIds.join(",") !== expectedEffectIds.join(",") || initialEffectState[28] ||
         EFFECT_NAMES[64] !== "Auto-Swell Delay · project-authored" ||

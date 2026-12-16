@@ -5994,22 +5994,21 @@ public:
                                      float master_q,
                                      std::uint32_t outer_band_mode) noexcept {
         auto* eq = static_cast<tabletfx::GuitarGraphicEQ*>(effects_[25].effect.get());
-        eq->set_layout(layout == 0U ? tabletfx::GuitarGraphicEQLayout::FiveBand
-                        : layout == 2U ? tabletfx::GuitarGraphicEQLayout::TenBand
-                                       : tabletfx::GuitarGraphicEQLayout::SevenBand);
-        eq->set_bandwidth_mode(q_mode == 1U
+        tabletfx::GuitarGraphicEQParameters parameters;
+        parameters.layout = layout == 0U ? tabletfx::GuitarGraphicEQLayout::FiveBand
+            : layout == 2U ? tabletfx::GuitarGraphicEQLayout::TenBand
+                           : tabletfx::GuitarGraphicEQLayout::SevenBand;
+        parameters.bandwidth_mode = q_mode == 1U
             ? tabletfx::GuitarGraphicEQBandwidthMode::VariableQ
-            : tabletfx::GuitarGraphicEQBandwidthMode::ConstantQ);
-        eq->set_outer_band_mode(outer_band_mode == 1U
+            : tabletfx::GuitarGraphicEQBandwidthMode::ConstantQ;
+        parameters.outer_band_mode = outer_band_mode == 1U
             ? tabletfx::GuitarGraphicEQOuterBandMode::Shelving
-            : tabletfx::GuitarGraphicEQOuterBandMode::Peaking);
-        eq->set_master_q(master_q);
-        const std::array<float, 10> gains{
+            : tabletfx::GuitarGraphicEQOuterBandMode::Peaking;
+        parameters.master_q = master_q;
+        parameters.gains_db = {
             gain_1_db, gain_2_db, gain_3_db, gain_4_db,
             gain_5_db, gain_6_db, gain_7_db, gain_8_db, gain_9_db, gain_10_db};
-        for (std::size_t band = 0; band < gains.size(); ++band) {
-            static_cast<void>(eq->set_band_gain_db(band, gains[band]));
-        }
+        eq->set_parameters(parameters);
     }
 
     void configure_bass_graphic_eq(std::uint32_t layout, float gain_1_db,

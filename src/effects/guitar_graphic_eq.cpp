@@ -157,6 +157,65 @@ void GuitarGraphicEQ::set_master_q(float q) noexcept {
     rebuild_coefficients();
 }
 
+void GuitarGraphicEQ::set_parameters(
+    const GuitarGraphicEQParameters& parameters, bool smooth) noexcept {
+    const GuitarGraphicEQLayout next_layout = valid_layout(parameters.layout);
+    const GuitarGraphicEQBandwidthMode next_bandwidth_mode =
+        parameters.bandwidth_mode == GuitarGraphicEQBandwidthMode::VariableQ
+            ? GuitarGraphicEQBandwidthMode::VariableQ
+            : GuitarGraphicEQBandwidthMode::ConstantQ;
+    const GuitarGraphicEQOuterBandMode next_outer_band_mode =
+        parameters.outer_band_mode == GuitarGraphicEQOuterBandMode::Shelving
+            ? GuitarGraphicEQOuterBandMode::Shelving
+            : GuitarGraphicEQOuterBandMode::Peaking;
+    const float next_master_q = std::isfinite(parameters.master_q)
+        ? std::clamp(parameters.master_q, kMinimumMasterQ, kMaximumMasterQ)
+        : master_q_;
+    std::array<float, kMaximumBands> next_gains{};
+    bool changed = next_layout != layout_ ||
+        next_bandwidth_mode != bandwidth_mode_ ||
+        next_outer_band_mode != outer_band_mode_ ||
+        next_master_q != master_q_;
+    for (std::size_t band = 0; band < kMaximumBands; ++band) {
+        next_gains[band] = bounded_gain(parameters.gains_db[band]);
+        changed = changed || next_gains[band] != gains_db_[band];
+    }
+    if (!changed) {
+        if (!smooth) reset();
+        return;
+    }
+
+    const bool already_transitioning =
+        parameter_transition_remaining_frames_ > 0U;
+    if (smooth && !already_transitioning) {
+        previous_band_count_ = band_count_;
+        previous_gains_db_ = gains_db_;
+        previous_coefficients_ = coefficients_;
+        previous_states_ = states_;
+    }
+
+    layout_ = next_layout;
+    bandwidth_mode_ = next_bandwidth_mode;
+    outer_band_mode_ = next_outer_band_mode;
+    master_q_ = next_master_q;
+    band_count_ = band_count_for_layout(layout_);
+    gains_db_ = next_gains;
+    if (smooth) states_ = {};
+    calculate_coefficients();
+
+    if (smooth) {
+        if (!already_transitioning) {
+            parameter_transition_remaining_frames_ = kParameterTransitionFrames;
+        }
+    } else {
+        reset();
+    }
+}
+
+std::size_t GuitarGraphicEQ::parameter_transition_remaining_frames() const noexcept {
+    return parameter_transition_remaining_frames_;
+}
+
 void GuitarGraphicEQ::process(std::span<float> interleaved,
                               std::uint16_t channels) noexcept {
     if (channels == 0 || channels != channels_) {
@@ -164,7 +223,26 @@ void GuitarGraphicEQ::process(std::span<float> interleaved,
     }
 
     const std::size_t frames = interleaved.size() / channels_;
+    const auto run_path = [](float& value,
+                                 const std::array<Coefficients, kMaximumBands>& coefficients,
+                                 const std::array<float, kMaximumBands>& gains,
+                                 ChannelState& state,
+                                 std::size_t active_bands) noexcept {
+        for (std::size_t band = 0; band < active_bands; ++band) {
+            if (gains[band] == 0.0F) continue;
+            if (!process_section(value, coefficients[band], state.bands[band])) {
+                return false;
+            }
+        }
+        return std::isfinite(value);
+    };
     for (std::size_t frame = 0; frame < frames; ++frame) {
+        const bool transitioning = parameter_transition_remaining_frames_ > 0U;
+        const float transition_mix = transitioning
+            ? static_cast<float>(kParameterTransitionFrames -
+                                 parameter_transition_remaining_frames_ + 1U) /
+                  static_cast<float>(kParameterTransitionFrames)
+            : 1.0F;
         for (std::uint16_t channel = 0; channel < channels_; ++channel) {
             const std::size_t index = frame * channels_ + channel;
             float& sample = interleaved[index];
@@ -173,23 +251,28 @@ void GuitarGraphicEQ::process(std::span<float> interleaved,
                 reset_channel(channel);
                 continue;
             }
-
-            bool valid = true;
-            for (std::size_t band = 0; band < band_count_; ++band) {
-                if (gains_db_[band] == 0.0F) {
-                    continue;
+            const float input = sample;
+            float current = input;
+            bool valid = run_path(current, coefficients_, gains_db_,
+                                  states_[channel], band_count_);
+            if (transitioning) {
+                float previous = input;
+                valid = run_path(previous, previous_coefficients_,
+                                 previous_gains_db_, previous_states_[channel],
+                                 previous_band_count_) && valid;
+                if (valid) {
+                    sample = previous * (1.0F - transition_mix) +
+                             current * transition_mix;
                 }
-                if (!process_section(sample, coefficients_[band],
-                                     states_[channel].bands[band])) {
-                    valid = false;
-                    break;
-                }
+            } else if (valid) {
+                sample = current;
             }
             if (!valid || !std::isfinite(sample)) {
                 sample = 0.0F;
                 reset_channel(channel);
             }
         }
+        if (transitioning) --parameter_transition_remaining_frames_;
     }
 }
 
@@ -197,6 +280,10 @@ void GuitarGraphicEQ::reset() noexcept {
     for (ChannelState& state : states_) {
         state = {};
     }
+    for (ChannelState& state : previous_states_) {
+        state = {};
+    }
+    parameter_transition_remaining_frames_ = 0U;
 }
 
 float GuitarGraphicEQ::center_frequency_hz(GuitarGraphicEQLayout layout,
@@ -383,6 +470,11 @@ bool GuitarGraphicEQ::process_section(float& sample,
 }
 
 void GuitarGraphicEQ::rebuild_coefficients() noexcept {
+    calculate_coefficients();
+    reset();
+}
+
+void GuitarGraphicEQ::calculate_coefficients() noexcept {
     for (std::size_t band = 0; band < kMaximumBands; ++band) {
         if (band < band_count_) {
             const float frequency = std::min(
@@ -401,11 +493,11 @@ void GuitarGraphicEQ::rebuild_coefficients() noexcept {
             coefficients_[band] = {};
         }
     }
-    reset();
 }
 
 void GuitarGraphicEQ::reset_channel(std::uint16_t channel) noexcept {
     states_[channel] = {};
+    previous_states_[channel] = {};
 }
 
 } // namespace tabletfx
