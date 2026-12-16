@@ -2388,9 +2388,13 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         keys.every((key) => Object.prototype.hasOwnProperty.call(value, key));
       const cleanBoostKeys = ["gain_db"];
       const delayKeys = ["time_ms", "feedback", "mix"];
+      const gruntBoostKeys = ["gain_db"];
       const cleanBoostDb = hasObject(stageParameters?.["clean-boost"])
         ? stageParameters["clean-boost"].gain_db : Number.NaN;
       const delay = stageParameters?.delay;
+      const gruntBoost = stageParameters?.["grunt-boost-project-authored"];
+      const gruntBoostDb = hasObject(gruntBoost)
+        ? gruntBoost.gain_db : Number.NaN;
       let accepted = Array.isArray(requested) &&
         requested.length === EFFECTS.length &&
         this.enabled.length === EFFECTS.length;
@@ -2399,9 +2403,10 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       let changedCount = 0;
       let rollbackSucceeded = true;
       if (accepted && (!hasExactKeys(stageParameters,
-          ["clean-boost", "delay"]) ||
+          ["clean-boost", "delay", "grunt-boost-project-authored"]) ||
           !hasExactKeys(stageParameters["clean-boost"], cleanBoostKeys) ||
           !hasExactKeys(delay, delayKeys) ||
+          !hasExactKeys(gruntBoost, gruntBoostKeys) ||
           typeof cleanBoostDb !== "number" || !Number.isFinite(cleanBoostDb) ||
           cleanBoostDb < 0 || cleanBoostDb > 24 ||
           typeof delay.time_ms !== "number" || !Number.isFinite(delay.time_ms) ||
@@ -2409,7 +2414,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
           typeof delay.feedback !== "number" || !Number.isFinite(delay.feedback) ||
           delay.feedback < 0 || delay.feedback > 0.95 ||
           typeof delay.mix !== "number" || !Number.isFinite(delay.mix) ||
-          delay.mix < 0 || delay.mix > 1)) {
+          delay.mix < 0 || delay.mix > 1 ||
+          typeof gruntBoostDb !== "number" || !Number.isFinite(gruntBoostDb) ||
+          gruntBoostDb < 0 || gruntBoostDb > 20)) {
         accepted = false;
         failedField = "stageParameters";
       }
@@ -2457,6 +2464,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         this.module._tf_chain_set_delay(
           this.chain, delay.time_ms, delay.feedback, delay.mix,
         );
+        this.module._tf_chain_set_grunt_boost(this.chain, gruntBoostDb);
       }
       this.port.postMessage({
         type: "versioned-preset-applied",

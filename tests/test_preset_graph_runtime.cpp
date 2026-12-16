@@ -1,4 +1,5 @@
 #include "tabletfx/audio/preset_graph_runtime.hpp"
+#include "tabletfx/effects/grunt_boost.hpp"
 
 #include <algorithm>
 #include <array>
@@ -132,6 +133,158 @@ void test_scene_mapping_and_gapless_switch() {
             "scene enable and gain parameters map to the clean boost");
     require(runtime.reclaim_retired(),
             "scene's prior graph is reclaimed off callback");
+}
+
+void test_grunt_boost_scene_mapping_and_gapless_handoff() {
+    auto base = document("preset.grunt-scene", {
+        stage("stage.grunt", std::string(tabletfx::GruntBoost::kStableId), true,
+              {number("gain_db", 6.0)})});
+    Scene lift;
+    lift.id = "scene.lift";
+    lift.name = "Lift";
+    lift.overrides.push_back(SceneOverride{
+        "stage.grunt", true, {number("gain_db", 12.0)}});
+    base.scenes.push_back(lift);
+
+    PresetGraphRuntime runtime;
+    std::string error;
+    require(runtime.configure(48000.0F, 2U, 128U, error) &&
+                runtime.load_initial(base, {}, error),
+            "Grunt Boost v1 base stage builds with its gain_db parameter");
+
+    std::array<float, 256U> input{};
+    std::array<float, 256U> output{};
+    std::size_t frame_position = 0U;
+    const auto fill_sine_block = [&]() {
+        for (std::size_t frame = 0U; frame < 128U; ++frame) {
+            const float phase = 6.2831853071795864769F * 997.0F *
+                static_cast<float>(frame_position + frame) / 48000.0F;
+            const float sample = 0.2F * std::sin(phase);
+            input[frame * 2U] = sample;
+            input[frame * 2U + 1U] = sample;
+        }
+        frame_position += 128U;
+    };
+    const auto render_steady_rms = [&](bool track_continuity) {
+        double square_sum = 0.0;
+        std::size_t sample_count = 0U;
+        bool callback_ok = true;
+        float previous_sample = 0.0F;
+        bool has_previous_sample = false;
+        float maximum_step = 0.0F;
+        const std::size_t allocations_before =
+            allocation_count.load(std::memory_order_relaxed);
+        count_allocations.store(true, std::memory_order_release);
+        for (std::size_t block = 0U; block < 8U; ++block) {
+            fill_sine_block();
+            callback_ok = runtime.process(input, output) && callback_ok;
+            for (const float sample : output) {
+                if (!std::isfinite(sample)) callback_ok = false;
+                if (track_continuity && has_previous_sample) {
+                    maximum_step = std::max(maximum_step,
+                                            std::abs(sample - previous_sample));
+                }
+                previous_sample = sample;
+                has_previous_sample = true;
+                if (block >= 4U) {
+                    square_sum += static_cast<double>(sample) * sample;
+                    ++sample_count;
+                }
+            }
+        }
+        count_allocations.store(false, std::memory_order_release);
+        require(callback_ok, "Grunt Boost graph callbacks remain finite");
+        require(allocation_count.load(std::memory_order_relaxed) ==
+                    allocations_before,
+                "Grunt Boost scene handoff performs no callback allocations");
+        if (track_continuity) {
+            require(maximum_step < 0.25F,
+                    "Grunt Boost 256-frame graph handoff has no output gap or jump");
+        }
+        return std::sqrt(square_sum / static_cast<double>(sample_count));
+    };
+
+    const double base_rms = render_steady_rms(false);
+    require(base_rms > 0.25 && base_rms < 0.32,
+            "base-stage gain_db=6 maps to the Grunt Boost processor");
+    require(runtime.request(base, "scene.lift", GraphTailPolicy::cut(), error),
+            "Grunt Boost scene gain override prepares off callback");
+    const double lift_rms = render_steady_rms(true);
+    require(lift_rms / base_rms > 1.9 && lift_rms / base_rms < 2.1,
+            "scene gain_db=12 overrides base gain_db=6");
+    require(runtime.active_preset_id() == "preset.grunt-scene" &&
+                runtime.active_scene_id() == "scene.lift",
+            "Grunt Boost scene identity is active after the crossfade");
+    require(runtime.reclaim_retired(),
+            "Grunt Boost scene's old graph is reclaimed off callback");
+}
+
+void test_grunt_boost_validation_preserves_active_graph() {
+    auto valid = document("preset.grunt-valid", {
+        stage("stage.grunt", std::string(tabletfx::GruntBoost::kStableId), true,
+              {number("gain_db", 6.0)})});
+    PresetGraphRuntime runtime;
+    std::string error;
+    require(runtime.configure(48000.0F, 2U, 128U, error) &&
+                runtime.load_initial(valid, {}, error),
+            "valid Grunt Boost preset loads before invalid edits");
+
+    auto out_of_range = valid;
+    out_of_range.id = "preset.grunt-too-high";
+    out_of_range.stages.front().parameters.front().value = 20.01;
+    require(!runtime.request(out_of_range, {}, GraphTailPolicy::cut(), error),
+            "Grunt Boost gain_db above 20 dB is rejected");
+
+    auto unknown_parameter = valid;
+    unknown_parameter.id = "preset.grunt-unknown-parameter";
+    unknown_parameter.stages.front().parameters.push_back(
+        number("tone", 0.5));
+    require(!runtime.request(unknown_parameter, {}, GraphTailPolicy::cut(), error),
+            "Grunt Boost rejects parameters outside its gain_db-only schema");
+
+    auto wrong_type = valid;
+    wrong_type.id = "preset.grunt-wrong-type";
+    wrong_type.stages.front().parameters.front().type = ParameterType::integer;
+    wrong_type.stages.front().parameters.front().value = std::int64_t{6};
+    require(!runtime.request(wrong_type, {}, GraphTailPolicy::cut(), error),
+            "Grunt Boost gain_db requires the numeric parameter type");
+
+    require(runtime.active_preset_id() == "preset.grunt-valid" &&
+                runtime.state() == RealtimeEffectGraphSwitcher::State::Idle,
+            "invalid Grunt Boost documents leave the active graph unchanged");
+}
+
+void test_grunt_boost_memory_and_neutral_default() {
+    auto baseline_document = document("preset.grunt-memory", {
+        stage("stage.existing", "clean-boost", false,
+              {number("gain_db", 0.0)})});
+    auto grunt_document = baseline_document;
+    grunt_document.stages.push_back(
+        stage("stage.grunt", std::string(tabletfx::GruntBoost::kStableId), true));
+
+    PresetGraphRuntime baseline_runtime;
+    PresetGraphRuntime grunt_runtime;
+    std::string error;
+    require(baseline_runtime.configure(48000.0F, 2U, 128U, error) &&
+                grunt_runtime.configure(48000.0F, 2U, 128U, error) &&
+                baseline_runtime.load_initial(baseline_document, {}, error) &&
+                grunt_runtime.load_initial(grunt_document, {}, error),
+            "base and Grunt Boost graphs build for state accounting");
+    const std::size_t baseline_bytes =
+        baseline_runtime.active_graph_memory_bytes();
+    const std::size_t grunt_bytes = grunt_runtime.active_graph_memory_bytes();
+    require(grunt_bytes - baseline_bytes == sizeof(tabletfx::GruntBoost),
+            "Grunt Boost adds exactly its fixed processor state to the graph");
+
+    std::array<float, 256U> input{};
+    std::array<float, 256U> output{};
+    input.fill(0.25F);
+    require(grunt_runtime.process(input, output),
+            "neutral-default Grunt Boost stage processes a callback");
+    for (const float sample : output) {
+        require(sample == 0.25F,
+                "omitted gain_db defaults to exact unity and bypassed filtering");
+    }
 }
 
 void test_reordered_graph_handoff_is_gapless() {
@@ -437,6 +590,9 @@ void operator delete[](void* memory, std::size_t) noexcept { std::free(memory); 
 int main() {
     try {
         test_scene_mapping_and_gapless_switch();
+        test_grunt_boost_scene_mapping_and_gapless_handoff();
+        test_grunt_boost_validation_preserves_active_graph();
+        test_grunt_boost_memory_and_neutral_default();
         test_reordered_graph_handoff_is_gapless();
         test_delay_tail_and_bounded_memory();
         test_unsupported_graph_leaves_active_graph_unchanged();

@@ -8055,6 +8055,7 @@ const MAX_BROWSER_PRESET_IMPORT_BYTES = 1024 * 1024;
 const BROWSER_PRESET_EFFECT_INDEX = Object.freeze({
   "clean-boost": 9,
   delay: 21,
+  "grunt-boost-project-authored": 160,
 });
 const BROWSER_PRESET_HOST_CONTROL_INDICES = new Set([0, 1, 94, 95]);
 
@@ -8149,7 +8150,9 @@ function browserPresetParameterValues(effectId, parameters, label) {
   }
   const allowed = effectId === "clean-boost"
     ? { gain_db: [0, 24, 0] }
-    : { time_ms: [1, 2000, 350], feedback: [0, 0.95, 0.25], mix: [0, 1, 0.25] };
+    : effectId === GRUNT_BOOST_SCENE_EFFECT_ID
+      ? { gain_db: [0, 20, 0] }
+      : { time_ms: [1, 2000, 350], feedback: [0, 0.95, 0.25], mix: [0, 1, 0.25] };
   const values = Object.fromEntries(
     Object.entries(allowed).map(([key, bounds]) => [key, bounds[2]]),
   );
@@ -8242,7 +8245,7 @@ function parseBrowserPresetDocument(documentText) {
     if (!Object.prototype.hasOwnProperty.call(
       BROWSER_PRESET_EFFECT_INDEX, stage.effect_id,
     )) {
-      throw new Error("Browser preset import currently supports only Clean Boost and Delay stages.");
+      throw new Error("Browser preset import currently supports only Clean Boost, Delay, and project-authored Grunt Boost stages.");
     }
     const effectIndex = BROWSER_PRESET_EFFECT_INDEX[stage.effect_id];
     if (stage.effect_version !== 1 || typeof stage.enabled !== "boolean" ||
@@ -8324,6 +8327,7 @@ function resolveBrowserPresetState(documentValue, sceneId, currentEnabled) {
   const stageParameters = {
     "clean-boost": { gain_db: 0 },
     delay: { time_ms: 350, feedback: 0.25, mix: 0.25 },
+    [GRUNT_BOOST_SCENE_EFFECT_ID]: { gain_db: 0 },
   };
   for (const stage of stages.values()) {
     enabled[BROWSER_PRESET_EFFECT_INDEX[stage.effect_id]] = stage.enabled;
@@ -8415,6 +8419,7 @@ function commitBrowserPresetState(state) {
   });
   setCleanBoostUi(state.stageParameters["clean-boost"].gain_db);
   setBrowserPresetDelayUi(state.stageParameters.delay);
+  setGruntBoostUi(state.stageParameters[GRUNT_BOOST_SCENE_EFFECT_ID].gain_db);
 }
 
 async function applyBrowserPresetSelection() {
@@ -43183,6 +43188,15 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
             { id: "mix", type: "number", value: 0.25 },
           ],
         },
+        {
+          id: "stage.grunt-boost",
+          effect_id: GRUNT_BOOST_SCENE_EFFECT_ID,
+          effect_version: 1,
+          enabled: false,
+          parameters: [
+            { id: GRUNT_BOOST_SCENE_PARAMETER_ID, type: "number", value: 0 },
+          ],
+        },
       ],
       assets: [],
       controllers: [],
@@ -43207,6 +43221,30 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
             ],
           },
         ],
+      }, {
+        id: "scene.grunt-boost",
+        name: "Grunt Boost +12 dB",
+        overrides: [
+          {
+            stage_id: "stage.boost",
+            enabled: false,
+            parameters: [
+              { id: "gain_db", type: "number", value: 0 },
+            ],
+          },
+          {
+            stage_id: "stage.delay",
+            enabled: false,
+            parameters: [],
+          },
+          {
+            stage_id: "stage.grunt-boost",
+            enabled: true,
+            parameters: [
+              { id: GRUNT_BOOST_SCENE_PARAMETER_ID, type: "number", value: 12 },
+            ],
+          },
+        ],
       }],
     };
     const invalidVersionedPresetMask = initialState.value.slice();
@@ -43221,6 +43259,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
       stageParameters: {
         "clean-boost": { gain_db: 0 },
         delay: { time_ms: 350, feedback: 0.25, mix: 1.01 },
+        [GRUNT_BOOST_SCENE_EFFECT_ID]: { gain_db: 0 },
       },
     });
     const invalidVersionedPreset = await invalidVersionedPresetPromise;
@@ -43234,6 +43273,34 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
           JSON.stringify(initialState.value)) {
       throw new Error("The worklet must reject invalid preset parameters before changing its active effect mask.");
     }
+    const invalidVersionedGruntMask = initialState.value.slice();
+    invalidVersionedGruntMask[160] = true;
+    const invalidVersionedGruntPromise = waitForMessage(
+      "versioned-preset-applied",
+    );
+    workletNode.port.postMessage({
+      type: "apply-versioned-preset",
+      requestId: 74005,
+      enabled: invalidVersionedGruntMask,
+      stageParameters: {
+        "clean-boost": { gain_db: 0 },
+        delay: { time_ms: 350, feedback: 0.25, mix: 0.25 },
+        [GRUNT_BOOST_SCENE_EFFECT_ID]: { gain_db: 20.1 },
+      },
+    });
+    const invalidVersionedGrunt = await invalidVersionedGruntPromise;
+    const invalidVersionedGruntStatePromise = waitForMessage("enabled-state");
+    workletNode.port.postMessage({ type: "inspect-enabled" });
+    const invalidVersionedGruntState = await invalidVersionedGruntStatePromise;
+    if (invalidVersionedGrunt.accepted ||
+        invalidVersionedGrunt.changedCount !== 0 ||
+        invalidVersionedGrunt.failedField !== "stageParameters" ||
+        DEFAULT_PARAMETERS.gruntBoostDb !== previousGruntBoostDb ||
+        Number(gruntBoostControl.value) !== previousGruntBoostSliderDb ||
+        JSON.stringify(invalidVersionedGruntState.value) !==
+          JSON.stringify(initialState.value)) {
+      throw new Error("The worklet must reject out-of-range Grunt Boost preset data before changing saved UI values or the active effect mask.");
+    }
     const parsedVersionedPreset = parseBrowserPresetDocument(
       JSON.stringify(versionedPresetFixture),
     );
@@ -43243,18 +43310,26 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
     const delaySceneState = resolveBrowserPresetState(
       parsedVersionedPreset, "scene.delay-only", initialState.value,
     );
+    const gruntBoostPresetState = resolveBrowserPresetState(
+      parsedVersionedPreset, "scene.grunt-boost", initialState.value,
+    );
     if (basePresetState.enabled.length !== EFFECT_NAMES.length ||
         !basePresetState.enabled[9] || basePresetState.enabled[21] ||
+        basePresetState.enabled[160] ||
         basePresetState.stageParameters["clean-boost"].gain_db !== 6 ||
+        basePresetState.stageParameters[GRUNT_BOOST_SCENE_EFFECT_ID].gain_db !== 0 ||
         basePresetState.stageParameters.delay.time_ms !== 350 ||
         delaySceneState.enabled[9] || !delaySceneState.enabled[21] ||
         delaySceneState.stageParameters.delay.time_ms !== 127 ||
         delaySceneState.stageParameters.delay.feedback !== 0.4 ||
         delaySceneState.stageParameters.delay.mix !== 0.3 ||
+        !gruntBoostPresetState.enabled[160] || gruntBoostPresetState.enabled[9] ||
+        gruntBoostPresetState.enabled[21] ||
+        gruntBoostPresetState.stageParameters[GRUNT_BOOST_SCENE_EFFECT_ID].gain_db !== 12 ||
         delaySceneState.enabled[0] !== initialState.value[0] ||
         delaySceneState.enabled[1] !== initialState.value[1] ||
         delaySceneState.enabled.some((enabled, index) =>
-          enabled && ![0, 1, 9, 21, 94, 95].includes(index))) {
+          enabled && ![0, 1, 9, 21, 94, 95, 160].includes(index))) {
       throw new Error("Native v2 preset base/scene resolution did not preserve the supported ordered stages and host controls.");
     }
     const duplicatePresetKey = JSON.stringify(versionedPresetFixture)
@@ -43273,8 +43348,19 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
     } catch (error) {
       unsupportedPresetRejected = String(error).includes("currently supports only");
     }
-    if (!duplicatePresetRejected || !unsupportedPresetRejected) {
-      throw new Error("Browser preset import must reject duplicate keys and unsupported effects before applying audio.");
+    const invalidGruntPreset = structuredClone(versionedPresetFixture);
+    invalidGruntPreset.stages.find(
+      (stage) => stage.effect_id === GRUNT_BOOST_SCENE_EFFECT_ID,
+    ).parameters[0].value = 20.1;
+    let invalidGruntPresetRejected = false;
+    try {
+      parseBrowserPresetDocument(JSON.stringify(invalidGruntPreset));
+    } catch (error) {
+      invalidGruntPresetRejected = String(error).includes("outside the supported range");
+    }
+    if (!duplicatePresetRejected || !unsupportedPresetRejected ||
+        !invalidGruntPresetRejected) {
+      throw new Error("Browser preset import must reject duplicate keys, unsupported effects, and out-of-range Grunt Boost values before applying audio.");
     }
     const originalBrowserPresetFiles = Object.getOwnPropertyDescriptor(
       browserPresetFile, "files",
@@ -43293,26 +43379,44 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
       }
       if (!browserPresetStatus.value.startsWith("Loaded Browser preset smoke") ||
           browserPresetScene.disabled || browserPresetApplyButton.disabled ||
-          browserPresetScene.options.length !== 2 ||
-          browserPresetScene.options[1].value !== "scene.delay-only") {
+          browserPresetScene.options.length !== 3 ||
+          browserPresetScene.options[1].value !== "scene.delay-only" ||
+          browserPresetScene.options[2].value !== "scene.grunt-boost") {
         throw new Error("The browser preset file input did not stage the supported v2 preset and its scene.");
       }
       const audioStateBeforeRejectedPreset = JSON.stringify(enabledEffects());
+      const uiStateBeforeRejectedPreset = {
+        cleanBoostDb: Number(DEFAULT_PARAMETERS.cleanBoostDb),
+        cleanBoostControlDb: Number(cleanBoost.value),
+        gruntBoostDb: Number(DEFAULT_PARAMETERS.gruntBoostDb),
+        gruntBoostControlDb: Number(gruntBoostControl.value),
+        sceneStorage: localStorage.getItem(EFFECT_SCENE_STORAGE_KEY),
+        presetDocument: browserPresetDocument,
+        workletNode,
+      };
       Object.defineProperty(browserPresetFile, "files", {
         configurable: true,
-        value: [new File([JSON.stringify(unsupportedPreset)],
-          "unsupported-preset-v2.json", { type: "application/json" })],
+        value: [new File([JSON.stringify(invalidGruntPreset)],
+          "invalid-grunt-preset-v2.json", { type: "application/json" })],
       });
       browserPresetFile.dispatchEvent(new Event("change"));
       for (let attempt = 0; attempt < 100 &&
-           !browserPresetStatus.value.startsWith("Preset rejected;");
+           !browserPresetStatus.value.includes("outside the supported range");
            attempt += 1) {
         await new Promise((resolve) => setTimeout(resolve, 5));
       }
       if (!browserPresetStatus.value.startsWith("Preset rejected;") ||
+          !browserPresetStatus.value.includes("outside the supported range") ||
           browserPresetDocument?.id !== versionedPresetFixture.id ||
-          JSON.stringify(enabledEffects()) !== audioStateBeforeRejectedPreset) {
-        throw new Error("A rejected browser preset file changed the staged or active preset state.");
+          JSON.stringify(enabledEffects()) !== audioStateBeforeRejectedPreset ||
+          Number(DEFAULT_PARAMETERS.cleanBoostDb) !== uiStateBeforeRejectedPreset.cleanBoostDb ||
+          Number(cleanBoost.value) !== uiStateBeforeRejectedPreset.cleanBoostControlDb ||
+          Number(DEFAULT_PARAMETERS.gruntBoostDb) !== uiStateBeforeRejectedPreset.gruntBoostDb ||
+          Number(gruntBoostControl.value) !== uiStateBeforeRejectedPreset.gruntBoostControlDb ||
+          localStorage.getItem(EFFECT_SCENE_STORAGE_KEY) !== uiStateBeforeRejectedPreset.sceneStorage ||
+          browserPresetDocument !== uiStateBeforeRejectedPreset.presetDocument ||
+          workletNode !== uiStateBeforeRejectedPreset.workletNode) {
+        throw new Error("A rejected Grunt Boost preset file changed the staged preset, saved scene, or active audio state.");
       }
     } finally {
       if (originalBrowserPresetFiles === undefined) {
@@ -44105,6 +44209,85 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
         after: delayMemoryAfterVersionedPreset,
       })}`);
     }
+    const gruntMemoryBeforeVersionedPreset = await readEffectMemory(gruntBoostIndex);
+    const gruntVersionedPresetOutput = await capture(
+      null, null, [], "scene.grunt-boost",
+    );
+    const gruntVersionedPresetTransition = measureSceneSwitch(
+      gruntVersionedPresetOutput, lastAppliedVersionedPreset,
+      "native v2 Grunt Boost preset", false,
+    );
+    const expectedGruntPresetMask = resolveBrowserPresetState(
+      browserPresetDocument, "scene.grunt-boost", enabledEffects(),
+    ).enabled;
+    const gruntPresetMaskAfterApply = await inspectAppliedSceneMask();
+    const expectedGruntPresetStatus =
+      "Loaded Browser preset smoke · Grunt Boost +12 dB · 256-frame effect fades.";
+    for (let attempt = 0; attempt < 100 &&
+         browserPresetStatus.value !== expectedGruntPresetStatus; attempt += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 2));
+    }
+    if (JSON.stringify(gruntPresetMaskAfterApply) !==
+          JSON.stringify(expectedGruntPresetMask) ||
+        browserPresetStatus.value !== expectedGruntPresetStatus ||
+        DEFAULT_PARAMETERS.gruntBoostDb !== 12 ||
+        Number(gruntBoostControl.value) !== 12 ||
+        Number(cleanBoost.value) !== 0 ||
+        document.querySelector('[data-effect="160"]')?.checked !== true ||
+        document.querySelector('[data-effect="9"]')?.checked !== false ||
+        document.querySelector('[data-effect="21"]')?.checked !== false ||
+        workletNode !== originalWorkletNode) {
+      throw new Error(`The live native v2 preset did not apply Grunt Boost to the existing worklet and controls: ${JSON.stringify({
+        applied: lastAppliedVersionedPreset,
+        status: browserPresetStatus.value,
+        gruntBoostDb: gruntBoostControl.value,
+        cleanBoostDb: cleanBoost.value,
+        gruntPresetMaskAfterApply,
+        expectedGruntPresetMask,
+        workletSame: workletNode === originalWorkletNode,
+      })}`);
+    }
+    const gruntPresetCompareStart = Math.max(
+      8192, gruntVersionedPresetTransition.switchFrame + 1024,
+    );
+    const gruntPresetCompareEnd = Math.min(
+      reference.frames, gruntPresetCompareStart + 4096,
+    );
+    let gruntPresetDifferenceSquared = 0;
+    let gruntPresetDifferenceSamples = 0;
+    for (let frame = gruntPresetCompareStart;
+         frame < gruntPresetCompareEnd; ++frame) {
+      for (let channel = 0; channel < channels; ++channel) {
+        const sampleIndex = frame * channels + channel;
+        gruntPresetDifferenceSquared += (
+          gruntVersionedPresetOutput[sampleIndex] - dry[sampleIndex]
+        ) ** 2;
+        gruntPresetDifferenceSamples += 1;
+      }
+    }
+    const gruntPresetOutputDifferenceRms = Math.sqrt(
+      gruntPresetDifferenceSquared / Math.max(gruntPresetDifferenceSamples, 1),
+    );
+    if (gruntPresetCompareEnd <= gruntPresetCompareStart ||
+        gruntPresetOutputDifferenceRms < 1e-5) {
+      throw new Error(`The live native v2 Grunt Boost preset did not produce audible guitar output: ${JSON.stringify({
+        gruntPresetOutputDifferenceRms,
+        gruntPresetCompareStart,
+        gruntPresetCompareEnd,
+      })}`);
+    }
+    const gruntMemoryAfterVersionedPreset = await readEffectMemory(gruntBoostIndex);
+    if (gruntMemoryAfterVersionedPreset.bytes !==
+          gruntMemoryBeforeVersionedPreset.bytes ||
+        gruntMemoryAfterVersionedPreset.chainMemoryBytes !==
+          gruntMemoryBeforeVersionedPreset.chainMemoryBytes ||
+        gruntMemoryAfterVersionedPreset.wasmMemoryBytes !==
+          gruntMemoryBeforeVersionedPreset.wasmMemoryBytes) {
+      throw new Error(`Applying a Grunt Boost preset changed prepared DSP memory: ${JSON.stringify({
+        before: gruntMemoryBeforeVersionedPreset,
+        after: gruntMemoryAfterVersionedPreset,
+      })}`);
+    }
     return {
       effect: effectName,
       effectIndex: filterIndex,
@@ -44139,8 +44322,10 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
       effectSceneFileInterchange,
       versionedPresetImport: {
         schemaVersion: 2,
-        acceptedStageIds: ["clean-boost", "delay"],
-        scene: "Delay only",
+        acceptedStageIds: [
+          "clean-boost", "delay", GRUNT_BOOST_SCENE_EFFECT_ID,
+        ],
+        scenes: ["Delay only", "Grunt Boost +12 dB"],
         transitionFrames: 256,
         transition: versionedPresetTransition,
         outputDifferenceRms: versionedPresetOutputDifferenceRms,
@@ -44155,6 +44340,22 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
         wasmMemoryBytesAfter:
           delayMemoryAfterVersionedPreset.wasmMemoryBytes,
         workletRestarted: false,
+        projectAuthoredGruntBoost: {
+          gainDb: 12,
+          transition: gruntVersionedPresetTransition,
+          outputDifferenceRms: gruntPresetOutputDifferenceRms,
+          effectStateBytesBefore: gruntMemoryBeforeVersionedPreset.bytes,
+          effectStateBytesAfter: gruntMemoryAfterVersionedPreset.bytes,
+          chainMemoryBytesBefore:
+            gruntMemoryBeforeVersionedPreset.chainMemoryBytes,
+          chainMemoryBytesAfter:
+            gruntMemoryAfterVersionedPreset.chainMemoryBytes,
+          wasmMemoryBytesBefore:
+            gruntMemoryBeforeVersionedPreset.wasmMemoryBytes,
+          wasmMemoryBytesAfter:
+            gruntMemoryAfterVersionedPreset.wasmMemoryBytes,
+          workletRestarted: false,
+        },
       },
       effectSceneSwitch: {
         savedSlots: 4,

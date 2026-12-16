@@ -86,8 +86,9 @@ latency, and memory reporting aligned across the interface and DSP.
   without stopping or recreating the audio stream. Build and crossfade graphs
   off callback, preserve the supported outgoing delay tail, and reclaim the old
   graph on the control thread. The current host accepts up to 16 files and the
-  runtime supports only CleanBoost and Standard Delay; stage toggles are
-  session-only and are not saved. Browser/WASM preset loading and full effect
+  runtime supports CleanBoost, project-authored Grunt Boost, and Standard
+  Delay; stage toggles are session-only and are not saved. The browser imports
+  the same strict three-stage subset. Full preset workflows and full effect
   coverage remain open. Wine CLI tests do not replace a physical Windows
   WASAPI playback check.
 - Validate every preset, scene, or effect-toggle handoff as a callback-boundary

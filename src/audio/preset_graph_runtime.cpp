@@ -2,6 +2,7 @@
 
 #include "tabletfx/effects.hpp"
 #include "tabletfx/effects/clean_boost.hpp"
+#include "tabletfx/effects/grunt_boost.hpp"
 
 #include <algorithm>
 #include <array>
@@ -169,6 +170,8 @@ struct PresetGraphRuntime::Impl final {
 
         constexpr std::array<std::string_view, 1> clean_boost_parameters{
             "gain_db"};
+        constexpr std::array<std::string_view, 1> grunt_boost_parameters{
+            "gain_db"};
         constexpr std::array<std::string_view, 3> delay_parameters{
             "time_ms", "feedback", "mix"};
         for (std::size_t index = 0U; index < stages.size(); ++index) {
@@ -184,6 +187,15 @@ struct PresetGraphRuntime::Impl final {
                 if (!parameter_value(stage, "gain_db", 0.0, 0.0, 24.0,
                                     gain_db, error)) return nullptr;
                 effect = std::make_unique<CleanBoost>(gain_db, sample_rate_hz);
+            } else if (stage.effect_id == GruntBoost::kStableId) {
+                if (!only_parameters(stage, grunt_boost_parameters, error)) {
+                    return nullptr;
+                }
+                float gain_db = 0.0F;
+                if (!parameter_value(stage, "gain_db", 0.0, 0.0, 20.0,
+                                     gain_db, error)) return nullptr;
+                effect = std::make_unique<GruntBoost>(
+                    sample_rate_hz, GruntBoostParameters{gain_db});
             } else if (stage.effect_id == "delay") {
                 if (!only_parameters(stage, delay_parameters, error)) return nullptr;
                 float time_ms = 350.0F;
