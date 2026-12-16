@@ -1017,6 +1017,9 @@ const effectSceneSlot = document.querySelector("#effect-scene-slot");
 const effectSceneName = document.querySelector("#effect-scene-name");
 const effectSceneSaveButton = document.querySelector("#effect-scene-save");
 const effectSceneLoadButton = document.querySelector("#effect-scene-load");
+const effectSceneExportButton = document.querySelector("#effect-scene-export");
+const effectSceneImportButton = document.querySelector("#effect-scene-import");
+const effectSceneImportFile = document.querySelector("#effect-scene-import-file");
 const effectSceneStatus = document.querySelector("#effect-scene-status");
 const effectCount = document.querySelector("#effect-count");
 const effectsEmpty = document.querySelector("#effects-empty");
@@ -7952,6 +7955,7 @@ const LEGACY_EFFECT_SCENE_STORAGE_KEYS = [
 ];
 const EFFECT_SCENE_SLOT_COUNT = 8;
 const EFFECT_SCENE_SCHEMA_VERSION = 3;
+const MAX_EFFECT_SCENE_IMPORT_BYTES = 65536;
 const GRUNT_BOOST_SCENE_EFFECT_ID = "grunt-boost-project-authored";
 const GRUNT_BOOST_SCENE_PARAMETER_ID = "gain_db";
 let nextEffectSceneRequestId = 1;
@@ -8000,6 +8004,49 @@ function emptyEffectSceneSlots() {
   return Array.from({ length: EFFECT_SCENE_SLOT_COUNT }, () => null);
 }
 
+function parseEffectSceneDocument(parsed) {
+  if (!isPlainRecord(parsed) ||
+      ![1, 2, EFFECT_SCENE_SCHEMA_VERSION].includes(parsed.schemaVersion) ||
+      !Array.isArray(parsed.slots) ||
+      parsed.slots.length !== EFFECT_SCENE_SLOT_COUNT) {
+    throw new Error("Saved scenes use an unsupported format; existing data was left untouched.");
+  }
+  const slots = parsed.slots.map((scene) => {
+    if (scene === null) return null;
+    if (!scene || typeof scene !== "object" ||
+        typeof scene.name !== "string" ||
+        scene.name.trim().length === 0 || scene.name.trim().length > 32 ||
+        !Array.isArray(scene.enabled) ||
+        scene.enabled.length !== EFFECT_NAMES.length ||
+        scene.enabled.some((enabled) => typeof enabled !== "boolean")) {
+      throw new Error("Saved scene data is invalid.");
+    }
+    const result = { name: scene.name.trim(), enabled: scene.enabled.slice() };
+    if (parsed.schemaVersion >= 2 &&
+        Object.prototype.hasOwnProperty.call(scene, "cleanBoostDb")) {
+      const cleanBoostDb = scene.cleanBoostDb;
+      if (typeof cleanBoostDb !== "number" ||
+          !Number.isFinite(cleanBoostDb) || cleanBoostDb < 0 ||
+          cleanBoostDb > 24 ||
+          Math.abs(cleanBoostDb * 2 - Math.round(cleanBoostDb * 2)) >= 1e-6) {
+        throw new Error("Saved Clean Boost value must be from 0 to 24 dB in 0.5 dB steps.");
+      }
+      result.cleanBoostDb = cleanBoostDb;
+    }
+    if (parsed.schemaVersion === EFFECT_SCENE_SCHEMA_VERSION &&
+        Object.prototype.hasOwnProperty.call(scene, "parameters")) {
+      result.parameters = validateSavedGruntBoostSceneParameters(
+        scene.parameters,
+      );
+    } else if (parsed.schemaVersion < EFFECT_SCENE_SCHEMA_VERSION &&
+               Object.prototype.hasOwnProperty.call(scene, "parameters")) {
+      throw new Error("Parameterized scenes require schema v3.");
+    }
+    return result;
+  });
+  return slots;
+}
+
 function readEffectSceneStorage() {
   try {
     const currentStored = localStorage.getItem(EFFECT_SCENE_STORAGE_KEY);
@@ -8010,54 +8057,16 @@ function readEffectSceneStorage() {
     const stored = currentStored ?? legacyStored;
     if (stored === null) return { slots: emptyEffectSceneSlots(), error: "" };
     const parsed = JSON.parse(stored);
-    if (![1, 2, EFFECT_SCENE_SCHEMA_VERSION].includes(parsed?.schemaVersion) ||
-        !Array.isArray(parsed.slots) ||
-        parsed.slots.length !== EFFECT_SCENE_SLOT_COUNT) {
-      return {
-        slots: emptyEffectSceneSlots(),
-        error: "Saved scenes use an unsupported format; existing data was left untouched.",
-      };
-    }
-    const slots = parsed.slots.map((scene) => {
-      if (scene === null) return null;
-      if (!scene || typeof scene !== "object" ||
-          typeof scene.name !== "string" ||
-          scene.name.trim().length === 0 || scene.name.trim().length > 32 ||
-          !Array.isArray(scene.enabled) ||
-          scene.enabled.length !== EFFECT_NAMES.length ||
-          scene.enabled.some((enabled) => typeof enabled !== "boolean")) {
-        throw new Error("Saved scene data is invalid.");
-      }
-      const result = { name: scene.name.trim(), enabled: scene.enabled.slice() };
-      if (parsed.schemaVersion >= 2 &&
-          Object.prototype.hasOwnProperty.call(scene, "cleanBoostDb")) {
-        const cleanBoostDb = scene.cleanBoostDb;
-        if (typeof cleanBoostDb !== "number" ||
-            !Number.isFinite(cleanBoostDb) || cleanBoostDb < 0 ||
-            cleanBoostDb > 24 ||
-            Math.abs(cleanBoostDb * 2 - Math.round(cleanBoostDb * 2)) >= 1e-6) {
-          throw new Error("Saved Clean Boost value must be from 0 to 24 dB in 0.5 dB steps.");
-        }
-        result.cleanBoostDb = cleanBoostDb;
-      }
-      if (parsed.schemaVersion === EFFECT_SCENE_SCHEMA_VERSION &&
-          Object.prototype.hasOwnProperty.call(scene, "parameters")) {
-        result.parameters = validateSavedGruntBoostSceneParameters(
-          scene.parameters,
-        );
-      } else if (parsed.schemaVersion < EFFECT_SCENE_SCHEMA_VERSION &&
-                 Object.prototype.hasOwnProperty.call(scene, "parameters")) {
-        throw new Error("Parameterized scenes require schema v3.");
-      }
-      return result;
-    });
-    return { slots, error: "" };
+    return { slots: parseEffectSceneDocument(parsed), error: "" };
   } catch (error) {
     return {
       slots: emptyEffectSceneSlots(),
-      error: error instanceof Error
-        ? `Local scene storage is unavailable: ${error.message}`
-        : "Local scene storage is unavailable.",
+      error: error instanceof Error &&
+          error.message.startsWith("Saved scenes use an unsupported format")
+        ? error.message
+        : error instanceof Error
+          ? `Local scene storage is unavailable: ${error.message}`
+          : "Local scene storage is unavailable.",
     };
   }
 }
@@ -8082,6 +8091,7 @@ function renderEffectSceneOptions() {
   effectSceneName.value = selectedScene?.name || `Scene ${selectedIndex + 1}`;
   effectSceneSaveButton.disabled = Boolean(effectSceneStorage.error);
   effectSceneLoadButton.disabled = Boolean(effectSceneStorage.error) || !selectedScene;
+  effectSceneExportButton.disabled = Boolean(effectSceneStorage.error);
   if (effectSceneStorage.error) effectSceneStatus.value = effectSceneStorage.error;
   else if (!effectSceneStatus.value || effectSceneStatus.value === "Slots are saved in this browser.") {
     effectSceneStatus.value = selectedScene ? `Saved: ${selectedScene.name}` : "Slots are saved in this browser.";
@@ -8129,6 +8139,54 @@ function saveSelectedEffectScene() {
   effectSceneStorage = { slots, error: "" };
   renderEffectSceneOptions();
   effectSceneStatus.value = `Saved: ${name}`;
+}
+
+function serializeEffectSceneLibrary() {
+  if (effectSceneStorage.error) {
+    throw new Error(effectSceneStorage.error);
+  }
+  return JSON.stringify({
+    schemaVersion: EFFECT_SCENE_SCHEMA_VERSION,
+    slots: effectSceneStorage.slots,
+  }, null, 2);
+}
+
+function importEffectSceneLibrary(documentText) {
+  if (typeof documentText !== "string" ||
+      documentText.length > MAX_EFFECT_SCENE_IMPORT_BYTES) {
+    throw new Error("Scene file exceeds the 64 KiB import limit.");
+  }
+  if (new TextEncoder().encode(documentText).byteLength >
+      MAX_EFFECT_SCENE_IMPORT_BYTES) {
+    throw new Error("Scene file exceeds the 64 KiB import limit.");
+  }
+  const slots = parseEffectSceneDocument(JSON.parse(documentText));
+  const canonicalDocument = JSON.stringify({
+    schemaVersion: EFFECT_SCENE_SCHEMA_VERSION,
+    slots,
+  });
+  localStorage.setItem(EFFECT_SCENE_STORAGE_KEY, canonicalDocument);
+  effectSceneStorage = { slots, error: "" };
+  renderEffectSceneOptions();
+  const populatedSlots = slots.filter(Boolean).length;
+  effectSceneStatus.value = `Imported ${populatedSlots} saved scene${populatedSlots === 1 ? "" : "s"}.`;
+  return { schemaVersion: EFFECT_SCENE_SCHEMA_VERSION, populatedSlots };
+}
+
+function downloadEffectSceneLibrary() {
+  const blob = new Blob([serializeEffectSceneLibrary()], {
+    type: "application/json",
+  });
+  const objectUrl = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = objectUrl;
+  link.download = "tabletfx-effect-scenes-v3.json";
+  link.hidden = true;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(objectUrl), 0);
+  effectSceneStatus.value = "Exported the supported scene slots as a local JSON file.";
 }
 
 function waitForEffectSceneApplied(node, requestId) {
@@ -12421,6 +12479,34 @@ effectSceneLoadButton.addEventListener("click", () => {
       ? `Could not load this scene: ${error.message}`
       : "Could not load this scene.";
   });
+});
+effectSceneExportButton.addEventListener("click", () => {
+  try {
+    downloadEffectSceneLibrary();
+  } catch (error) {
+    effectSceneStatus.value = error instanceof Error
+      ? `Could not export scenes: ${error.message}`
+      : "Could not export scenes.";
+  }
+});
+effectSceneImportButton.addEventListener("click", () => {
+  effectSceneImportFile.click();
+});
+effectSceneImportFile.addEventListener("change", async () => {
+  const file = effectSceneImportFile.files?.[0];
+  effectSceneImportFile.value = "";
+  if (!file) return;
+  if (file.size > MAX_EFFECT_SCENE_IMPORT_BYTES) {
+    effectSceneStatus.value = "Scene file exceeds the 64 KiB import limit.";
+    return;
+  }
+  try {
+    importEffectSceneLibrary(await file.text());
+  } catch (error) {
+    effectSceneStatus.value = error instanceof Error
+      ? `Import rejected; existing scene slots are unchanged: ${error.message}`
+      : "Import rejected; existing scene slots are unchanged.";
+  }
 });
 
 wetMix.addEventListener("input", () => {
@@ -42186,6 +42272,7 @@ async function runToneGridSessionRecorderBrowserSmokeTest(
 async function runEffectSwitchContinuityBrowserSmokeTest(
   reference, captureView, captureBuffer, options = {},
 ) {
+  let effectSceneFileInterchange = null;
   const readyState = await processorReady;
   if (!workletNode || !decodedAudio || !audioContext ||
       decodedAudio.numberOfChannels !== 2 || reference.channels !== 2) {
@@ -42831,6 +42918,166 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
     await setCleanBoostForTest(0);
     await setGruntBoostForTest(12);
     saveSceneForTest(3, "Grunt Boost +12 dB", gruntBoostSceneMask, 0, 12);
+    const exportedSceneLibrary = serializeEffectSceneLibrary();
+    const exportedSceneDocument = JSON.parse(exportedSceneLibrary);
+    const exportedSceneSlots = JSON.stringify(exportedSceneDocument.slots);
+    const legacyImportSlots = emptyEffectSceneSlots();
+    legacyImportSlots[0] = {
+      name: "Imported v2",
+      enabled: initialState.value.slice(),
+      cleanBoostDb: 4.5,
+    };
+    importEffectSceneLibrary(JSON.stringify({
+      schemaVersion: 2,
+      slots: legacyImportSlots,
+    }));
+    if (effectSceneStorage.slots[0]?.cleanBoostDb !== 4.5 ||
+        Object.prototype.hasOwnProperty.call(
+          effectSceneStorage.slots[0], "parameters",
+        )) {
+      throw new Error("Import must migrate v2 scenes without inventing v3 parameter values.");
+    }
+    const restoredSceneImport = importEffectSceneLibrary(exportedSceneLibrary);
+    if (restoredSceneImport.populatedSlots !== 4 ||
+        JSON.stringify(effectSceneStorage.slots) !== exportedSceneSlots) {
+      throw new Error("Exported browser scene slots did not round-trip through file import.");
+    }
+    const originalCreateObjectUrl = Object.getOwnPropertyDescriptor(
+      URL, "createObjectURL",
+    );
+    const originalRevokeObjectUrl = Object.getOwnPropertyDescriptor(
+      URL, "revokeObjectURL",
+    );
+    const originalAnchorClick = Object.getOwnPropertyDescriptor(
+      HTMLAnchorElement.prototype, "click",
+    );
+    let downloadedBlob = null;
+    let downloadedFilename = "";
+    Object.defineProperty(URL, "createObjectURL", {
+      configurable: true,
+      writable: true,
+      value: (blob) => {
+        downloadedBlob = blob;
+        return "blob:tabletfx-scene-test";
+      },
+    });
+    Object.defineProperty(URL, "revokeObjectURL", {
+      configurable: true,
+      writable: true,
+      value: () => {},
+    });
+    Object.defineProperty(HTMLAnchorElement.prototype, "click", {
+      configurable: true,
+      writable: true,
+      value() {
+        downloadedFilename = this.download;
+      },
+    });
+    try {
+      effectSceneExportButton.click();
+      if (!downloadedBlob || downloadedFilename !==
+          "tabletfx-effect-scenes-v3.json" ||
+          await downloadedBlob.text() !== exportedSceneLibrary) {
+        throw new Error("Export button did not download the validated scene JSON.");
+      }
+      await new Promise((resolve) => setTimeout(resolve, 1));
+    } finally {
+      if (originalCreateObjectUrl === undefined) delete URL.createObjectURL;
+      else Object.defineProperty(URL, "createObjectURL", originalCreateObjectUrl);
+      if (originalRevokeObjectUrl === undefined) delete URL.revokeObjectURL;
+      else Object.defineProperty(URL, "revokeObjectURL", originalRevokeObjectUrl);
+      if (originalAnchorClick === undefined) delete HTMLAnchorElement.prototype.click;
+      else Object.defineProperty(
+        HTMLAnchorElement.prototype, "click", originalAnchorClick,
+      );
+    }
+    const importWorkletBefore = workletNode;
+    const importParametersBefore = {
+      cleanBoostDb: Number(DEFAULT_PARAMETERS.cleanBoostDb),
+      gruntBoostDb: Number(DEFAULT_PARAMETERS.gruntBoostDb),
+    };
+    const importAudioStateBeforePromise = waitForMessage("enabled-state");
+    workletNode.port.postMessage({ type: "inspect-enabled" });
+    const importAudioStateBefore = await importAudioStateBeforePromise;
+    const originalImportFiles = Object.getOwnPropertyDescriptor(
+      effectSceneImportFile, "files",
+    );
+    Object.defineProperty(effectSceneImportFile, "files", {
+      configurable: true,
+      value: [new File([exportedSceneLibrary], "tabletfx-scenes.json", {
+        type: "application/json",
+      })],
+    });
+    try {
+      effectSceneImportFile.dispatchEvent(new Event("change"));
+      for (let attempt = 0; attempt < 100 &&
+           !effectSceneStatus.value.startsWith("Imported 4 saved scenes.");
+           attempt += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 5));
+      }
+      if (!effectSceneStatus.value.startsWith("Imported 4 saved scenes.") ||
+          JSON.stringify(effectSceneStorage.slots) !== exportedSceneSlots) {
+        throw new Error("The browser file-input import did not restore the exported scenes.");
+      }
+      const importAudioStateAfterPromise = waitForMessage("enabled-state");
+      workletNode.port.postMessage({ type: "inspect-enabled" });
+      const importAudioStateAfter = await importAudioStateAfterPromise;
+      if (workletNode !== importWorkletBefore ||
+          JSON.stringify(importAudioStateAfter.value) !==
+            JSON.stringify(importAudioStateBefore.value) ||
+          Number(DEFAULT_PARAMETERS.cleanBoostDb) !==
+            importParametersBefore.cleanBoostDb ||
+          Number(DEFAULT_PARAMETERS.gruntBoostDb) !==
+            importParametersBefore.gruntBoostDb) {
+        throw new Error("Importing a scene file must leave the active audio state unchanged.");
+      }
+    } finally {
+      if (originalImportFiles === undefined) {
+        delete effectSceneImportFile.files;
+      } else {
+        Object.defineProperty(
+          effectSceneImportFile, "files", originalImportFiles,
+        );
+      }
+    }
+    const storageBeforeInvalidImport = localStorage.getItem(EFFECT_SCENE_STORAGE_KEY);
+    const malformedImportDocument = JSON.parse(exportedSceneLibrary);
+    malformedImportDocument.slots[0].enabled.pop();
+    let malformedImportRejected = false;
+    try {
+      importEffectSceneLibrary(JSON.stringify(malformedImportDocument));
+    } catch {
+      malformedImportRejected = true;
+    }
+    if (!malformedImportRejected ||
+        localStorage.getItem(EFFECT_SCENE_STORAGE_KEY) !== storageBeforeInvalidImport ||
+        JSON.stringify(effectSceneStorage.slots) !== exportedSceneSlots) {
+      throw new Error("Malformed scene import must be rejected before changing local slots.");
+    }
+    const storageBeforeOversizedImport = localStorage.getItem(EFFECT_SCENE_STORAGE_KEY);
+    let oversizedImportRejected = false;
+    try {
+      importEffectSceneLibrary("あ".repeat(MAX_EFFECT_SCENE_IMPORT_BYTES / 2));
+    } catch (error) {
+      oversizedImportRejected = error instanceof Error &&
+        error.message.includes("64 KiB import limit");
+    }
+    if (!oversizedImportRejected ||
+        localStorage.getItem(EFFECT_SCENE_STORAGE_KEY) !== storageBeforeOversizedImport ||
+        JSON.stringify(effectSceneStorage.slots) !== exportedSceneSlots) {
+      throw new Error("Oversized scene import must be rejected before changing local slots.");
+    }
+    effectSceneFileInterchange = {
+      schemaVersion: exportedSceneDocument.schemaVersion,
+      exportedCharacters: exportedSceneLibrary.length,
+      populatedSlots: restoredSceneImport.populatedSlots,
+      exportButtonDownloadPassed: true,
+      fileInputImportPassed: true,
+      version2MigrationPreservedCleanBoost: true,
+      malformedImportRejectedWithoutMutation: true,
+      oversizedImportRejectedWithoutMutation: true,
+      audioStateUnchangedOnImport: true,
+    };
     await setSceneTestMask(filteredSceneMask);
     sceneSlotSelect.value = "0";
     const cleanSceneAppliedPromise = waitForMessage("effect-scene-applied");
@@ -43166,6 +43413,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
         wasmMemoryBytesBefore: spectralMemoryBefore.wasmMemoryBytes,
         wasmMemoryBytesAfter: spectralMemoryAfter.wasmMemoryBytes,
       },
+      effectSceneFileInterchange,
       effectSceneSwitch: {
         savedSlots: 4,
         transitionFrames: 256,

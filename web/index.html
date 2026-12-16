@@ -128,9 +128,14 @@
           </label>
           <button id="effect-scene-save" class="button" type="button">Save scene</button>
           <button id="effect-scene-load" class="button button-primary" type="button" disabled>Load scene</button>
+          <div class="effect-scene-file-controls">
+            <button id="effect-scene-export" class="button" type="button">Export scenes</button>
+            <button id="effect-scene-import" class="button" type="button">Import scenes</button>
+            <input id="effect-scene-import-file" type="file" accept="application/json,.json" hidden>
+          </div>
           <output id="effect-scene-status" role="status" aria-live="polite">Slots are saved in this browser.</output>
         </div>
-        <p id="effect-scene-note" class="hint">Scenes store each effect’s enabled/bypassed state, Clean Boost gain, and Grunt Boost gain. Older v1/v2 scenes remain loadable. Other effect parameters, routing, tempo, assets, and full presets are not stored yet. Loading validates and applies the supported state in one audio-worklet message to the existing chain; effect changes use their existing transitions, and both boost controls use their existing 10 ms gain ramps. Playback continues on the same chain without a second audio graph.</p>
+        <p id="effect-scene-note" class="hint">Scenes store each effect’s enabled/bypassed state, Clean Boost gain, and Grunt Boost gain. Older v1/v2 scenes remain loadable and importable. Export/import transfers this supported scene subset as local JSON; it is not a full graph preset. Other effect parameters, routing, tempo, assets, and full presets are not stored yet. Import validates the whole file before replacing browser-local scene slots and does not change audio. Loading validates and applies supported state in one audio-worklet message to the existing chain; effect changes use their existing transitions, and both boost controls use their existing 10 ms gain ramps. Playback continues on the same chain without a second audio graph.</p>
       </section>
       <section class="effect-parameter-group" aria-label="HeadRush Prime Advanced Block Edit project controls">
         <h3>HeadRush Prime · Advanced Block Edit concepts</h3>
