@@ -325,7 +325,8 @@ public:
         const WasapiADTSpreadConfig& config) noexcept;
     // Load and prewarm one bounded, user-supplied A2 model before playback.
     [[nodiscard]] bool configure_nam_model_path(
-        std::string_view path) noexcept;
+        std::string_view path,
+        float input_compensation_db = 0.0F) noexcept;
     // Queue a lock-free NAM bypass change; the chain crossfades the wet
     // difference over its standard 256-frame transition.
     [[nodiscard]] bool set_nam_model_enabled(bool enabled) noexcept;
@@ -649,6 +650,7 @@ private:
     WasapiADTSpreadConfig adt_spread_config_{};
     std::unique_ptr<Enhancer> adt_spread_;
     std::string nam_model_path_;
+    float nam_input_compensation_db_ = 0.0F;
     std::unique_ptr<nam::NamAmpModel> nam_model_;
     std::atomic<bool> nam_model_enabled_requested_{true};
     bool nam_model_enabled_applied_ = true;

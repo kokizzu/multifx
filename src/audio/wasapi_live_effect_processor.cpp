@@ -676,14 +676,18 @@ bool WasapiLiveEffectProcessor::configure_adt_spread(
 }
 
 bool WasapiLiveEffectProcessor::configure_nam_model_path(
-    const std::string_view path) noexcept {
+    const std::string_view path,
+    const float input_compensation_db) noexcept {
     if (!supported_ || selected_effect_ != WasapiLiveEffectId::nam_amp ||
         ready_.load(std::memory_order_acquire) || path.empty() ||
-        path.find('\0') != std::string_view::npos) {
+        path.find('\0') != std::string_view::npos ||
+        !std::isfinite(input_compensation_db) ||
+        input_compensation_db < -24.0F || input_compensation_db > 24.0F) {
         return false;
     }
     try {
         nam_model_path_.assign(path);
+        nam_input_compensation_db_ = input_compensation_db;
     } catch (...) {
         return false;
     }
@@ -1804,6 +1808,7 @@ bool WasapiLiveEffectProcessor::configure_runtime(
             nam::ModelRuntimeOptions model_options;
             model_options.sample_rate_hz = runtime.sample_rate_hz;
             model_options.max_block_frames = runtime.max_block_frames;
+            model_options.input_compensation_db = nam_input_compensation_db_;
             prepared_nam_model = std::make_unique<nam::NamAmpModel>(
                 nam::NamAmpModel::load_file(nam_model_path_, model_options));
         }

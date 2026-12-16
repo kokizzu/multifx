@@ -35,15 +35,23 @@ void test_option_parser() {
 
     const std::string model_path = source_path(
         "third_party/NeuralAmpModelerCore/example_models/A2.nam").string();
-    const std::array<std::string_view, 4U> valid{
-        "--effect", "nam-amp", "--nam-model", model_path};
+    const std::array<std::string_view, 6U> valid{
+        "--effect", "nam-amp", "--nam-model", model_path,
+        "--nam-input-compensation-db", "6"};
     WasapiLiveHostOptions options;
     std::string error;
     require(parse_wasapi_live_host_options(valid, options, error),
             "parse NAM effect and user model path");
     require(options.selected_effect == WasapiLiveEffectId::nam_amp &&
-                options.nam_model_path == model_path,
-            "retain NAM selection and model path");
+                options.nam_model_path == model_path &&
+                options.nam_input_compensation_db == 6.0F,
+            "retain NAM selection, model path, and per-model input compensation");
+
+    const std::array<std::string_view, 4U> neutral_default{
+        "--effect", "nam-amp", "--nam-model", model_path};
+    require(parse_wasapi_live_host_options(neutral_default, options, error) &&
+                options.nam_input_compensation_db == 0.0F,
+            "default per-model input compensation to neutral 0 dB");
 
     const std::array<std::string_view, 2U> missing_path{
         "--effect", "nam-amp"};
@@ -60,6 +68,27 @@ void test_option_parser() {
         "--nam-model", model_path};
     require(!parse_wasapi_live_host_options(duplicate_path, options, error),
             "reject duplicate model paths");
+
+    const std::array<std::string_view, 6U> out_of_range_compensation{
+        "--effect", "nam-amp", "--nam-model", model_path,
+        "--nam-input-compensation-db", "24.1"};
+    require(!parse_wasapi_live_host_options(
+                out_of_range_compensation, options, error),
+            "reject per-model compensation above +24 dB");
+
+    const std::array<std::string_view, 8U> duplicate_compensation{
+        "--effect", "nam-amp", "--nam-model", model_path,
+        "--nam-input-compensation-db", "3",
+        "--nam-input-compensation-db", "6"};
+    require(!parse_wasapi_live_host_options(
+                duplicate_compensation, options, error),
+            "reject duplicate per-model compensation values");
+
+    const std::array<std::string_view, 4U> wrong_effect_compensation{
+        "--effect", "clean-boost", "--nam-input-compensation-db", "6"};
+    require(!parse_wasapi_live_host_options(
+                wrong_effect_compensation, options, error),
+            "reject NAM input compensation on another selected effect");
 
     WasapiLiveEffectId parsed = WasapiLiveEffectId::peak_limiter;
     require(tabletfx::audio::parse_wasapi_live_effect_id("nam-amp", parsed) &&
@@ -86,8 +115,8 @@ void test_prerecorded_guitar_callback_route() {
     require(processor.supported(), "NAM live processor is supported");
     require(!processor.set_nam_model_enabled(false),
             "reject NAM toggle before its runtime is ready");
-    require(processor.configure_nam_model_path(model_path.string()),
-            "configure user-supplied NAM model before runtime");
+    require(processor.configure_nam_model_path(model_path.string(), 6.0F),
+            "configure user-supplied NAM model and input compensation before runtime");
 
     constexpr std::uint32_t frames = WasapiLiveEffectProcessor::kMaxCallbackFrames;
     constexpr std::size_t samples = frames * 2U;

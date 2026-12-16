@@ -117,6 +117,8 @@ struct NamAmpModel::Impl {
     PostProcessor post_processor;
     std::vector<float> input_scratch;
     std::vector<float> output_scratch;
+    float input_compensation_db = 0.0F;
+    float input_compensation_gain = 1.0F;
     std::size_t max_block_frames = 0U;
     std::size_t weight_payload_bytes = 0U;
     bool weights_hash_verified = false;
@@ -138,6 +140,9 @@ NamAmpModel NamAmpModel::load_file(const std::filesystem::path& path,
         options.max_block_frames > static_cast<std::size_t>(
                                        std::numeric_limits<int>::max()) ||
         options.inspection_limits.max_file_bytes == 0U ||
+        !std::isfinite(options.input_compensation_db) ||
+        options.input_compensation_db < -24.0F ||
+        options.input_compensation_db > 24.0F ||
         !valid_post_processing_options(options.post_processing)) {
         throw ModelRuntimeError(ModelRuntimeErrorCode::InvalidOptions,
                                 "NAM runtime options are outside the supported bounds");
@@ -224,6 +229,9 @@ NamAmpModel NamAmpModel::load_file(const std::filesystem::path& path,
     impl->post_processor = std::move(post_processor);
     impl->input_scratch.resize(options.max_block_frames);
     impl->output_scratch.resize(options.max_block_frames);
+    impl->input_compensation_db = options.input_compensation_db;
+    impl->input_compensation_gain = std::pow(
+        10.0F, options.input_compensation_db / 20.0F);
     impl->max_block_frames = options.max_block_frames;
     impl->weights_hash_verified = hash_verified;
     impl->weight_payload_bytes = impl->inspection.weight_count * sizeof(float);
@@ -263,6 +271,10 @@ std::size_t NamAmpModel::model_weight_payload_bytes() const noexcept {
     return impl_ ? impl_->weight_payload_bytes : 0U;
 }
 
+float NamAmpModel::input_compensation_db() const noexcept {
+    return impl_ ? impl_->input_compensation_db : 0.0F;
+}
+
 std::size_t NamAmpModel::post_processing_memory_bytes() const noexcept {
     return impl_ ? impl_->post_processor.memory_bytes() : 0U;
 }
@@ -296,14 +308,31 @@ void NamAmpModel::process_impl(std::span<float> interleaved,
         const std::size_t block_frames = std::min(
             impl_->max_block_frames, total_frames - block_start);
         bool finite_input = true;
-        for (std::size_t frame = 0U; frame < block_frames; ++frame) {
-            const std::size_t sample_index = (block_start + frame) * channels;
-            const float sample = interleaved[sample_index];
-            if (!std::isfinite(sample)) {
-                finite_input = false;
-                break;
+        if (impl_->input_compensation_gain == 1.0F) {
+            for (std::size_t frame = 0U; frame < block_frames; ++frame) {
+                const std::size_t sample_index = (block_start + frame) * channels;
+                const float sample = interleaved[sample_index];
+                if (!std::isfinite(sample)) {
+                    finite_input = false;
+                    break;
+                }
+                impl_->input_scratch[frame] = sample;
             }
-            impl_->input_scratch[frame] = sample;
+        } else {
+            for (std::size_t frame = 0U; frame < block_frames; ++frame) {
+                const std::size_t sample_index = (block_start + frame) * channels;
+                const float sample = interleaved[sample_index];
+                if (!std::isfinite(sample)) {
+                    finite_input = false;
+                    break;
+                }
+                const float compensated = sample * impl_->input_compensation_gain;
+                if (!std::isfinite(compensated)) {
+                    finite_input = false;
+                    break;
+                }
+                impl_->input_scratch[frame] = compensated;
+            }
         }
         if (!finite_input) {
             return;

@@ -11,6 +11,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <limits>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -240,6 +241,91 @@ void test_nam_metadata_drives_post_model_processing() {
             "NAM model failed while processing with post-model DSP enabled");
 }
 
+void test_model_input_compensation_is_pre_model_and_bounded() {
+    const std::filesystem::path root(TABLETFX_SOURCE_DIR);
+    const auto model_path = root /
+        "third_party/NeuralAmpModelerCore/example_models/A2.nam";
+    const auto guitar_path = root /
+        "testdata/reference_audio/guitar-techs-p3-music/P3_music/audio/"
+        "directinput/directinput_01.wav";
+    const tabletfx::AudioBuffer guitar = tabletfx::read_wav(guitar_path);
+
+    auto neutral = tabletfx::nam::NamAmpModel::load_file(model_path);
+    tabletfx::nam::ModelRuntimeOptions compensated_options;
+    compensated_options.input_compensation_db = 6.0F;
+    auto compensated = tabletfx::nam::NamAmpModel::load_file(
+        model_path, compensated_options);
+    require(neutral.input_compensation_db() == 0.0F &&
+                compensated.input_compensation_db() == 6.0F,
+            "NAM model input compensation did not retain its neutral/configured value");
+    require(compensated.memory_bytes() == neutral.memory_bytes(),
+            "NAM input compensation allocated a per-sample buffer");
+
+    constexpr std::array<float, 2U> compensation_endpoints{-24.0F, 24.0F};
+    for (const float endpoint : compensation_endpoints) {
+        tabletfx::nam::ModelRuntimeOptions endpoint_options;
+        endpoint_options.input_compensation_db = endpoint;
+        auto endpoint_model = tabletfx::nam::NamAmpModel::load_file(
+            model_path, endpoint_options);
+        require(endpoint_model.input_compensation_db() == endpoint,
+                "NAM loader rejected or changed an input compensation endpoint");
+    }
+
+    constexpr std::size_t frames = 4096U;
+    std::vector<float> neutral_audio(guitar.interleaved.begin(),
+        guitar.interleaved.begin() + static_cast<std::ptrdiff_t>(frames * 2U));
+    std::vector<float> compensated_audio = neutral_audio;
+    allocation_count.store(0U, std::memory_order_relaxed);
+    count_allocations.store(true, std::memory_order_release);
+    neutral.process(neutral_audio, 2U);
+    compensated.process(compensated_audio, 2U);
+    count_allocations.store(false, std::memory_order_release);
+    require(allocation_count.load(std::memory_order_relaxed) == 0U,
+            "pre-model input compensation allocated on the audio path");
+    bool differs = false;
+    for (std::size_t frame = 0U; frame < frames; ++frame) {
+        const float left = compensated_audio[frame * 2U];
+        require(std::isfinite(left) && left == compensated_audio[frame * 2U + 1U],
+                "compensated NAM output is non-finite or not duplicated mono");
+        differs = differs || std::abs(left - neutral_audio[frame * 2U]) > 1.0e-7F;
+    }
+    require(differs,
+            "pre-model input compensation did not change the model response");
+
+    std::vector<float> bypassed(guitar.interleaved.begin(),
+        guitar.interleaved.begin() + static_cast<std::ptrdiff_t>(frames * 2U));
+    const auto dry = bypassed;
+    compensated.process_bypassed(bypassed, 2U);
+    require(bypassed == dry,
+            "NAM input compensation changed dry bypass audio");
+    require(!neutral.processing_failed() && !compensated.processing_failed(),
+            "NAM input compensation caused a runtime failure");
+
+    tabletfx::nam::ModelRuntimeOptions invalid_options;
+    invalid_options.input_compensation_db = 24.01F;
+    bool out_of_range_rejected = false;
+    try {
+        (void)tabletfx::nam::NamAmpModel::load_file(model_path, invalid_options);
+    } catch (const tabletfx::nam::ModelRuntimeError& error) {
+        out_of_range_rejected = error.code() ==
+            tabletfx::nam::ModelRuntimeErrorCode::InvalidOptions;
+    }
+    require(out_of_range_rejected,
+            "NAM loader accepted model input compensation above +24 dB");
+
+    invalid_options.input_compensation_db =
+        std::numeric_limits<float>::quiet_NaN();
+    bool non_finite_rejected = false;
+    try {
+        (void)tabletfx::nam::NamAmpModel::load_file(model_path, invalid_options);
+    } catch (const tabletfx::nam::ModelRuntimeError& error) {
+        non_finite_rejected = error.code() ==
+            tabletfx::nam::ModelRuntimeErrorCode::InvalidOptions;
+    }
+    require(non_finite_rejected,
+            "NAM loader accepted non-finite model input compensation");
+}
+
 void test_prepared_nam_graph_switch_has_no_silent_gap() {
     const std::filesystem::path root(TABLETFX_SOURCE_DIR);
     const auto model_path = root /
@@ -380,6 +466,7 @@ int main() {
         test_hash_claim_mismatch_is_rejected_before_architecture_loading();
         test_a2_runtime_on_local_prerecorded_guitar();
         test_nam_metadata_drives_post_model_processing();
+        test_model_input_compensation_is_pre_model_and_bounded();
         test_prepared_nam_graph_switch_has_no_silent_gap();
         test_rate_and_architecture_limits();
     } catch (const std::exception& error) {

@@ -38,6 +38,9 @@ struct ModelRuntimeOptions {
     double sample_rate_hz = 48000.0;
     std::size_t max_block_frames = 128U;
     InspectionLimits inspection_limits{};
+    // Model-specific pre-inference listening compensation. This is a digital
+    // level adjustment, not interface calibration or global Input Trim.
+    float input_compensation_db = 0.0F;
     PostProcessingOptions post_processing{};
 };
 
@@ -72,6 +75,7 @@ public:
     [[nodiscard]] bool processing_failed() const noexcept;
     [[nodiscard]] std::size_t scratch_bytes() const noexcept;
     [[nodiscard]] std::size_t model_weight_payload_bytes() const noexcept;
+    [[nodiscard]] float input_compensation_db() const noexcept;
     [[nodiscard]] std::size_t post_processing_memory_bytes() const noexcept;
     [[nodiscard]] float normalization_adjustment_db() const noexcept;
 

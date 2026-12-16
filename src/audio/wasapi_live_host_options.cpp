@@ -593,6 +593,7 @@ bool parse_wasapi_live_host_options(
     bool lfo1_rate_option_seen = false;
     bool convolution_ir_option_seen = false;
     bool nam_model_option_seen = false;
+    bool nam_input_compensation_option_seen = false;
     bool grunt_boost_option_seen = false;
     bool treble_booster_option_seen = false;
     bool fractal_three_voice_synth_option_seen = false;
@@ -867,6 +868,19 @@ bool parse_wasapi_live_host_options(
             }
             parsed.nam_model_path = arguments[argument++];
             nam_model_option_seen = true;
+            continue;
+        }
+        if (option == "--nam-input-compensation-db") {
+            float value = 0.0F;
+            if (argument >= arguments.size() ||
+                nam_input_compensation_option_seen ||
+                !parse_float(arguments[argument++], value) ||
+                value < -24.0F || value > 24.0F) {
+                error = "--nam-input-compensation-db may be specified once within -24..24 dB";
+                return false;
+            }
+            parsed.nam_input_compensation_db = value;
+            nam_input_compensation_option_seen = true;
             continue;
         }
         if (option == "--lfo1-rate-hz") {
@@ -4235,6 +4249,11 @@ bool parse_wasapi_live_host_options(
     if (nam_model_option_seen &&
         parsed.selected_effect != WasapiLiveEffectId::nam_amp) {
         error = "--nam-model requires --effect nam-amp";
+        return false;
+    }
+    if (nam_input_compensation_option_seen &&
+        parsed.selected_effect != WasapiLiveEffectId::nam_amp) {
+        error = "--nam-input-compensation-db requires --effect nam-amp";
         return false;
     }
     if (manual_thru_zero_flanger_option_seen &&

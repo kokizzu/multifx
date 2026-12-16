@@ -48,6 +48,7 @@ void print_usage(const char* executable) {
                  "poly-sustain|prime-bbd-delay|studio-pan-delay|phrase-looper|glooper|noise-gate|fast-hard-gate|"
                  "convolution-reverb|shuffling-looper|nam-amp] [--convolution-ir IR.wav|aif|aiff]"
                  " [--nam-model MODEL.nam]"
+                 " [--nam-input-compensation-db -24..24]"
                  " [--grunt-boost-db 0..20]"
                  " [--diatonic-harmonizer-interval -7..14]"
                  " [--treble-booster-cutoff-hz 200..1800]"
@@ -601,7 +602,8 @@ int main(int argc, char** argv) {
                                         options.prime_bbd_delay,
                                         options.spring_reverb);
     if (options.selected_effect == WasapiLiveEffectId::nam_amp &&
-        !processor.configure_nam_model_path(options.nam_model_path)) {
+        !processor.configure_nam_model_path(
+            options.nam_model_path, options.nam_input_compensation_db)) {
         std::cerr << "Could not select the supplied NAM model before WASAPI startup.\n";
         return 1;
     }

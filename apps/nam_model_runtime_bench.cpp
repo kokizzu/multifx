@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <charconv>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -16,6 +17,7 @@
 #include <numeric>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #if defined(__linux__)
@@ -200,17 +202,33 @@ void benchmark_prepared_model_swap(
 } // namespace
 
 int main(int argc, char** argv) {
-    if (argc != 3) {
-        std::cerr << "usage: tabletfx_nam_model_runtime_bench <model.nam> <guitar-di.wav>\n";
+    if (argc != 3 && argc != 4) {
+        std::cerr << "usage: tabletfx_nam_model_runtime_bench <model.nam> "
+                     "<guitar-di.wav> [input-compensation-db]\n";
         return 2;
     }
 
     try {
+        float input_compensation_db = 0.0F;
+        if (argc == 4) {
+            const std::string_view text(argv[3]);
+            const auto parsed = std::from_chars(
+                text.data(), text.data() + text.size(), input_compensation_db);
+            if (text.empty() || parsed.ec != std::errc{} ||
+                parsed.ptr != text.data() + text.size() ||
+                !std::isfinite(input_compensation_db) ||
+                input_compensation_db < -24.0F ||
+                input_compensation_db > 24.0F) {
+                throw std::runtime_error(
+                    "input compensation must be within -24..24 dB");
+            }
+        }
         const auto rss_before = resident_bytes();
         const auto load_start = std::chrono::steady_clock::now();
         tabletfx::nam::ModelRuntimeOptions options;
         options.sample_rate_hz = kSampleRate;
         options.max_block_frames = kBlockFrames;
+        options.input_compensation_db = input_compensation_db;
         auto amp = tabletfx::nam::NamAmpModel::load_file(argv[1], options);
         const auto load_end = std::chrono::steady_clock::now();
         const auto rss_after_model = resident_bytes();
@@ -268,6 +286,7 @@ int main(int argc, char** argv) {
                   << "model_architecture=" << amp.inspection().architecture_name << '\n'
                   << "sample_rate_hz=" << kSampleRate << '\n'
                   << "block_frames=" << kBlockFrames << '\n'
+                  << "input_compensation_db=" << amp.input_compensation_db() << '\n'
                   << "deadline_ms=" << kBlockDeadlineMs << '\n'
                   << "warmup_blocks=" << kWarmupBlocks << '\n'
                   << "measured_blocks=" << kMeasuredBlocks << '\n'

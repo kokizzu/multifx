@@ -14,6 +14,7 @@ struct WasapiLiveHostOptions {
     WasapiLiveEffectId selected_effect = WasapiLiveEffectId::peak_limiter;
     std::string convolution_ir_path;
     std::string nam_model_path;
+    float nam_input_compensation_db = 0.0F;
     GruntBoostParameters grunt_boost{};
     TrebleBoosterParameters treble_booster{};
     // Chain-level shared phase source for effects opting into LFO1 routing.
