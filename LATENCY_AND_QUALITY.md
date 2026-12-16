@@ -6679,7 +6679,24 @@ The locally compiled Goose v2026.5 reference produced output within the
 benchmark's 1e-4 tolerance, used 164,984 B, and had zero callback allocations
 and deadline misses. Its p50 was 42.04–42.29 µs and p95 52.69–65.18 µs
 (1.58–1.59% and 1.98–2.44% of the same deadline), about 1.8× slower at p50.
-C++ is the production implementation. The class is not yet registered in the
-effect picker or native preset graph and has no browser/WASM or Windows route;
-those paths still need switching-continuity tests and local prerecorded-guitar
-verification. The core processes float32 and adds no ADC/DAC conversion.
+C++ is the production implementation.
+
+The native version-1 preset graph now accepts `dattorro-reverb` stages with a
+typed `room`/`plate`/`large` mode and bounded time, pre-delay, color, and mix
+parameters. Prepared graphs are constructed off callback and handed off over
+256 frames. Windows and Linux host tail policies sum enabled serial Delay
+leads and Dattorro decay/pre-delay bounds (Large uses 1.2× time), then add a
+quiet window and 256-frame final ramp. The quiet window does not wait for the
+full reverb estimate, allowing genuine silence to retire early. Runtime tests
+reject a one-frame-short bound and accept 249,857 frames for the tested serial
+Large/Room configuration; the host/runtime float-rounding regression verifies
+the 14,705-frame Dattorro and 16,208-frame Delay minima at 48 kHz and 44.1 kHz
+respectively. Dattorro graph memory includes its 165,296 B native processor
+state, and the handoff/drain path allocates nothing in callbacks. Focused
+native, Linux JACK host, Windows preset-host cross-build/CLI smoke, and shared
+WASAPI/Android float-boundary tests pass. These are portable tests, not physical
+endpoint playback. The categorized browser/WASM effect route is being added;
+browser saved-scene and native-v2 preset persistence for its parameters remain
+open. The core and graph process float32; endpoint PCM is converted only at
+input and final output boundaries, with no per-effect ADC/DAC or format
+conversion.

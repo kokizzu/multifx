@@ -1,4 +1,6 @@
 #include "tabletfx/audio/preset_graph_runtime.hpp"
+#include "tabletfx/audio/preset_tail_budget.hpp"
+#include "tabletfx/effects/dattorro_reverb.hpp"
 #include "tabletfx/effects/grunt_boost.hpp"
 #include "tabletfx/nam/model_inspector.hpp"
 #include "tabletfx/wav.hpp"
@@ -57,6 +59,17 @@ PresetDocument document(std::string id, std::vector<Stage> stages) {
 
 Parameter number(std::string id, double value) {
     return Parameter{std::move(id), ParameterType::number, value};
+}
+
+Parameter choice(std::string id, std::string value) {
+    return Parameter{std::move(id), ParameterType::choice, std::move(value)};
+}
+
+Stage dattorro_stage(bool enabled = true) {
+    return stage("stage.dattorro", "dattorro-reverb", enabled, {
+        choice("mode", "room"), number("time_seconds", 1.0),
+        number("predelay_ms", 0.0), number("color_percent", 40.0),
+        number("mix_percent", 100.0)});
 }
 
 void test_scene_mapping_and_gapless_switch() {
@@ -472,6 +485,282 @@ void test_delay_tail_and_bounded_memory() {
             "long-delay graph is reclaimed after its delayed echo");
 }
 
+void test_dattorro_scene_choice_memory_and_validation() {
+    auto preset = document("preset.dattorro", {dattorro_stage()});
+    Scene plate;
+    plate.id = "scene.plate";
+    plate.name = "Plate";
+    plate.overrides.push_back(SceneOverride{
+        "stage.dattorro", true, {choice("mode", "plate"),
+                                 number("time_seconds", 2.0)}});
+    preset.scenes.push_back(plate);
+    Scene large;
+    large.id = "scene.large";
+    large.name = "Large";
+    large.overrides.push_back(SceneOverride{
+        "stage.dattorro", true, {choice("mode", "large"),
+                                 number("time_seconds", 4.0),
+                                 number("predelay_ms", 100.0)}});
+    preset.scenes.push_back(large);
+
+    PresetGraphRuntime room_runtime;
+    PresetGraphRuntime plate_runtime;
+    PresetGraphRuntime large_runtime;
+    PresetGraphRuntime clean_runtime;
+    std::string error;
+    require(room_runtime.configure(48000.0F, 2U, 128U, error) &&
+                plate_runtime.configure(48000.0F, 2U, 128U, error) &&
+                large_runtime.configure(48000.0F, 2U, 128U, error) &&
+                clean_runtime.configure(48000.0F, 2U, 128U, error),
+            "Dattorro graph runtimes configure for stereo 48 kHz");
+    require(room_runtime.load_initial(preset, {}, error) &&
+                plate_runtime.load_initial(preset, "scene.plate", error) &&
+                large_runtime.load_initial(preset, "scene.large", error),
+            "Dattorro Room defaults and typed Plate/Large scene overrides load");
+    const auto clean = document("preset.clean-memory", {
+        stage("stage.boost", "clean-boost", true,
+              {number("gain_db", 0.0)})});
+    require(clean_runtime.load_initial(clean, {}, error),
+            "reference Clean Boost graph loads for memory comparison");
+    const tabletfx::DattorroReverb memory_reference(48000.0F, 2U);
+    require(memory_reference.memory_bytes() == 165296U,
+            "Dattorro preallocated stereo state reports the measured 165,296 B");
+    require(room_runtime.active_graph_memory_bytes() >
+                clean_runtime.active_graph_memory_bytes() + 160000U,
+            "Dattorro graph memory includes its preallocated delay state");
+
+    std::array<float, 256U> input{};
+    std::array<float, 256U> room_output{};
+    std::array<float, 256U> plate_output{};
+    std::array<float, 256U> large_output{};
+    input[0] = 0.8F;
+    input[1] = 0.6F;
+    double difference = 0.0;
+    for (std::size_t block = 0U; block < 400U; ++block) {
+        if (block != 0U) input.fill(0.0F);
+        require(room_runtime.process(input, room_output) &&
+                    plate_runtime.process(input, plate_output) &&
+                    large_runtime.process(input, large_output),
+                "Dattorro Room, Plate, and Large graphs process float32 blocks");
+        for (std::size_t index = 0U; index < input.size(); ++index) {
+            require(std::isfinite(room_output[index]) &&
+                        std::isfinite(plate_output[index]) &&
+                        std::isfinite(large_output[index]),
+                    "Dattorro scene output remains finite");
+            difference += std::abs(room_output[index] - plate_output[index]);
+            difference += std::abs(room_output[index] - large_output[index]);
+        }
+    }
+    require(difference > 0.01,
+            "typed Dattorro scene modes select distinct algorithm modes");
+
+    auto invalid_mode = preset;
+    invalid_mode.id = "preset.dattorro-invalid-mode";
+    invalid_mode.scenes.clear();
+    invalid_mode.stages.front().parameters.front() = choice("mode", "space");
+    require(!room_runtime.request(invalid_mode, {}, GraphTailPolicy::cut(), error),
+            "unknown Dattorro mode is rejected");
+    require(room_runtime.active_preset_id() == "preset.dattorro" &&
+                room_runtime.state() == RealtimeEffectGraphSwitcher::State::Idle,
+            "invalid Dattorro choice does not replace the active graph");
+
+    auto invalid_time = preset;
+    invalid_time.id = "preset.dattorro-invalid-time";
+    invalid_time.scenes.clear();
+    invalid_time.stages.front().parameters[1] = number("time_seconds", 10.01);
+    require(!room_runtime.request(invalid_time, {}, GraphTailPolicy::cut(), error),
+            "out-of-range Dattorro decay is rejected");
+
+    auto wrong_mode_type = preset;
+    wrong_mode_type.id = "preset.dattorro-wrong-mode-type";
+    wrong_mode_type.scenes.clear();
+    wrong_mode_type.stages.front().parameters.front() =
+        Parameter{"mode", ParameterType::string, std::string{"plate"}};
+    require(!room_runtime.request(
+                wrong_mode_type, {}, GraphTailPolicy::cut(), error),
+            "Dattorro mode requires a typed choice parameter");
+}
+
+void test_host_tail_budget_matches_runtime_float_values() {
+    const auto destination = document("preset.tail-budget-destination", {
+        stage("stage.boost", "clean-boost", true,
+              {number("gain_db", 0.0)})});
+    const std::size_t ramp_frames =
+        RealtimeEffectGraphSwitcher::kTailRampFrames;
+
+    const double reverb_time_seconds =
+        tabletfx::audio::preset::canonical_runtime_number(0.2);
+    const double reverb_predelay_ms =
+        tabletfx::audio::preset::canonical_runtime_number(1.0);
+    const std::size_t unrounded_reverb_lead_frames =
+        static_cast<std::size_t>(std::ceil(
+            48000.0 * (0.2 + 1.0 / 1000.0)));
+    const std::size_t reverb_lead_frames = static_cast<std::size_t>(std::ceil(
+        48000.0 * (reverb_time_seconds + reverb_predelay_ms / 1000.0)));
+    require(unrounded_reverb_lead_frames == 9648U &&
+                reverb_lead_frames == 9649U,
+            "float-canonicalized Dattorro time raises the 0.2-second lead by one frame");
+    const std::size_t reverb_quiet_frames = 4800U;
+    const std::size_t unrounded_reverb_minimum_frames =
+        unrounded_reverb_lead_frames + reverb_quiet_frames + ramp_frames;
+    const std::size_t reverb_minimum_frames =
+        reverb_lead_frames + reverb_quiet_frames + ramp_frames;
+    require(unrounded_reverb_minimum_frames == 14704U &&
+                reverb_minimum_frames == 14705U,
+            "host Dattorro minimum policy matches the exact runtime frame bound");
+
+    const auto reverb_preset = document("preset.tail-budget-reverb", {
+        stage("stage.dattorro", "dattorro-reverb", true, {
+            choice("mode", "room"), number("time_seconds", 0.2),
+            number("predelay_ms", 1.0), number("color_percent", 40.0),
+            number("mix_percent", 100.0)})});
+    PresetGraphRuntime reverb_runtime;
+    std::string error;
+    require(reverb_runtime.configure(48000.0F, 2U, 128U, error) &&
+                reverb_runtime.load_initial(reverb_preset, {}, error),
+            "Dattorro boundary preset loads for host/runtime parity check");
+    require(!reverb_runtime.request(
+                destination, {},
+                GraphTailPolicy::drain(reverb_minimum_frames - 1U,
+                                       reverb_quiet_frames), error),
+            "runtime rejects the Dattorro policy computed from the unrounded 0.2 value");
+    require(reverb_runtime.request(
+                destination, {},
+                GraphTailPolicy::drain(reverb_minimum_frames,
+                                       reverb_quiet_frames), error),
+            "runtime accepts the host's float-canonicalized Dattorro minimum");
+
+    const double delay_time_ms =
+        tabletfx::audio::preset::canonical_runtime_number(130.839);
+    const std::size_t unrounded_delay_lead_frames =
+        static_cast<std::size_t>(std::ceil(44100.0 * 130.839 / 1000.0));
+    const std::size_t delay_lead_frames = static_cast<std::size_t>(std::ceil(
+        44100.0 * delay_time_ms / 1000.0));
+    require(unrounded_delay_lead_frames == 5770U &&
+                delay_lead_frames == 5771U,
+            "float-canonicalized Delay time raises the 44.1-kHz lead by one frame");
+    const std::size_t delay_quiet_frames = 4410U;
+    const std::size_t unrounded_delay_minimum_frames =
+        2U * unrounded_delay_lead_frames + delay_quiet_frames + ramp_frames;
+    const std::size_t delay_minimum_frames =
+        2U * delay_lead_frames + delay_quiet_frames + ramp_frames;
+    require(unrounded_delay_minimum_frames == 16206U &&
+                delay_minimum_frames == 16208U,
+            "host Delay repeat bound includes both canonicalized repeat windows");
+
+    const auto delay_preset = document("preset.tail-budget-delay", {
+        stage("stage.delay", "delay", true, {
+            number("time_ms", 130.839), number("feedback", 0.25),
+            number("mix", 0.25)})});
+    PresetGraphRuntime delay_runtime;
+    require(delay_runtime.configure(44100.0F, 2U, 128U, error) &&
+                delay_runtime.load_initial(delay_preset, {}, error),
+            "44.1-kHz Delay boundary preset loads for host/runtime parity check");
+    require(!delay_runtime.request(
+                destination, {},
+                GraphTailPolicy::drain(delay_minimum_frames - 1U,
+                                       delay_quiet_frames), error),
+            "runtime rejects the Delay policy computed from the unrounded value");
+    require(delay_runtime.request(
+                destination, {},
+                GraphTailPolicy::drain(delay_minimum_frames,
+                                       delay_quiet_frames), error),
+            "runtime accepts the host's float-canonicalized Delay minimum");
+}
+
+void test_dattorro_gapless_tail_aware_graph_switch() {
+    auto source = document("preset.dattorro-tail", {
+        dattorro_stage(),
+        stage("stage.short-reverb", "dattorro-reverb", true,
+              {number("time_seconds", 0.2), number("predelay_ms", 0.0)})});
+    Scene large;
+    large.id = "scene.large-tail";
+    large.name = "Long Large";
+    large.overrides.push_back(SceneOverride{
+        "stage.dattorro", true, {choice("mode", "large"),
+                                 number("time_seconds", 4.0),
+                                 number("predelay_ms", 100.0)}});
+    source.scenes.push_back(large);
+    const auto destination = document("preset.after-dattorro", {
+        stage("stage.boost", "clean-boost", true,
+              {number("gain_db", 0.0)})});
+    PresetGraphRuntime runtime;
+    std::string error;
+    require(runtime.configure(48000.0F, 2U, 128U, error),
+            "Dattorro tail runtime configures for stereo 48 kHz");
+    const bool loaded = runtime.load_initial(source, "scene.large-tail", error);
+    require(loaded, error);
+
+    std::array<float, 256U> input{};
+    std::array<float, 256U> output{};
+    std::size_t frame_position = 0U;
+    const auto fill_guitar = [&]() {
+        for (std::size_t frame = 0U; frame < input.size() / 2U; ++frame) {
+            const float phase = 6.28318530718F * 110.0F *
+                static_cast<float>(frame_position + frame) / 48000.0F;
+            const float sample = 0.25F * std::sin(phase) +
+                0.05F * std::sin(6.28318530718F * 329.63F *
+                    static_cast<float>(frame_position + frame) / 48000.0F);
+            input[frame * 2U] = sample;
+            input[frame * 2U + 1U] = sample * 0.87F;
+        }
+        frame_position += input.size() / 2U;
+    };
+    for (std::size_t block = 0U; block < 190U; ++block) {
+        fill_guitar();
+        require(runtime.process(input, output),
+                "Dattorro source graph warms with recorded-style guitar input");
+    }
+
+    require(!runtime.request(destination, {},
+                             GraphTailPolicy::drain(249856U, 4800U), error),
+            "serial Large and Room tails reject a one-frame-short drain");
+    require(runtime.state() == RealtimeEffectGraphSwitcher::State::Idle &&
+                runtime.active_preset_id() == "preset.dattorro-tail",
+            "short Dattorro drain rejection leaves the active graph untouched");
+    const bool switch_requested = runtime.request(
+        destination, {}, GraphTailPolicy::drain(249857U, 4800U), error);
+    require(switch_requested, error);
+
+    input.fill(0.0F);
+    const std::size_t allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    count_allocations.store(true, std::memory_order_release);
+    bool callback_ok = true;
+    bool finite_output = true;
+    double first_transition_energy = 0.0;
+    double drained_tail_energy = 0.0;
+    std::size_t blocks = 0U;
+    for (; blocks < 2500U &&
+           runtime.state() != RealtimeEffectGraphSwitcher::State::Retired;
+         ++blocks) {
+        callback_ok = runtime.process(input, output) && callback_ok;
+        double block_energy = 0.0;
+        for (const float sample : output) {
+            finite_output = finite_output && std::isfinite(sample);
+            block_energy += static_cast<double>(sample) * sample;
+        }
+        if (blocks < 2U) first_transition_energy += block_energy;
+        if (runtime.state() == RealtimeEffectGraphSwitcher::State::DrainingTail) {
+            drained_tail_energy += block_energy;
+        }
+    }
+    count_allocations.store(false, std::memory_order_release);
+    require(callback_ok && finite_output,
+            "Dattorro graph transition and tail drain remain finite and processable");
+    require(first_transition_energy > 1.0e-8,
+            "Dattorro outgoing tail remains audible through the 256-frame handoff");
+    require(drained_tail_energy > 1.0e-8,
+            "Dattorro outgoing tail remains audible while the replacement graph is active");
+    require(runtime.state() == RealtimeEffectGraphSwitcher::State::Retired,
+            "Dattorro graph tail retires within its bounded drain window");
+    require(allocation_count.load(std::memory_order_relaxed) == allocations_before,
+            "Dattorro graph handoff and tail processing allocate nothing in callbacks");
+    require(runtime.active_preset_id() == "preset.after-dattorro" &&
+                runtime.reclaim_retired(),
+            "Dattorro outgoing graph is reclaimed after the crossfade and drain");
+}
+
 void test_unsupported_graph_leaves_active_graph_unchanged() {
     auto valid = document("preset.valid", {
         stage("stage.boost", "clean-boost", true,
@@ -760,6 +1049,9 @@ int main() {
         test_grunt_boost_memory_and_neutral_default();
         test_reordered_graph_handoff_is_gapless();
         test_delay_tail_and_bounded_memory();
+        test_dattorro_scene_choice_memory_and_validation();
+        test_host_tail_budget_matches_runtime_float_values();
+        test_dattorro_gapless_tail_aware_graph_switch();
         test_unsupported_graph_leaves_active_graph_unchanged();
         test_workspace_and_channel_limits();
         test_user_supplied_nam_stage_in_versioned_graph();

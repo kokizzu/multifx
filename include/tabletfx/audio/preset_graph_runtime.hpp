@@ -54,8 +54,10 @@ public:
     // active graph remains intact if parsing, mapping, allocation, or handoff
     // validation fails. Call reclaim_retired() from a control thread after the
     // fade/tail completes before submitting another graph. A drain policy must
-    // allow the outgoing enabled serial delay path, its quiet window, and the
-    // final tail ramp, or request() fails without a swap.
+    // allow outgoing serial Delay repeat leads, configured Dattorro decay and
+    // pre-delay, the quiet window, and the final tail ramp, or request() fails
+    // without a swap. Reverb decay expands the maximum bound, not the quiet
+    // window, so a genuinely quiet tank can retire early.
     [[nodiscard]] bool request(
         const preset::PresetDocument& document, std::string_view scene_id,
         GraphTailPolicy tail_policy, std::string& error);

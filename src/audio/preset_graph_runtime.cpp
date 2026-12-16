@@ -22,6 +22,11 @@ namespace {
 constexpr float kMinimumDelayMs = 1.0F;
 constexpr float kMaximumDelayMs = 2000.0F;
 constexpr float kMaximumFeedback = 0.95F;
+constexpr double kMinimumDattorroTimeSeconds = 0.2;
+constexpr double kMaximumDattorroTimeSeconds = 10.0;
+constexpr double kMaximumDattorroPredelayMs = 100.0;
+constexpr std::array<std::string_view, 3U> kDattorroModes{
+    "room", "plate", "large"};
 constexpr std::size_t kMaximumBlockFrames = 8192U;
 
 class DisabledNamStage final : public Effect {
@@ -48,6 +53,10 @@ bool read_number(const preset::Parameter& parameter, double& value) noexcept {
 bool parameter_value(const preset::Stage& stage, std::string_view key,
                      double default_value, double minimum, double maximum,
                      float& result, std::string& error);
+bool choice_value(const preset::Stage& stage, std::string_view key,
+                  std::string_view default_value,
+                  std::span<const std::string_view> allowed,
+                  std::string& result, std::string& error);
 bool only_parameters(const preset::Stage& stage,
                      std::span<const std::string_view> allowed,
                      std::string& error);
@@ -213,6 +222,27 @@ bool parameter_value(const preset::Stage& stage, std::string_view key,
     return true;
 }
 
+bool choice_value(const preset::Stage& stage, std::string_view key,
+                  std::string_view default_value,
+                  std::span<const std::string_view> allowed,
+                  std::string& result, std::string& error) {
+    result.assign(default_value);
+    for (const auto& parameter : stage.parameters) {
+        if (parameter.id != key) continue;
+        const auto* value = parameter.type == preset::ParameterType::choice
+            ? std::get_if<std::string>(&parameter.value) : nullptr;
+        if (value == nullptr ||
+            std::find(allowed.begin(), allowed.end(), *value) == allowed.end()) {
+            error = "parameter '" + parameter.id +
+                    "' is not a supported choice value";
+            return false;
+        }
+        result = *value;
+        return true;
+    }
+    return true;
+}
+
 bool only_parameters(const preset::Stage& stage,
                      std::span<const std::string_view> allowed,
                      std::string& error) {
@@ -274,6 +304,7 @@ struct PresetGraphRuntime::Impl final {
         std::string preset_id;
         std::string scene_id;
         std::size_t enabled_delay_tail_lead_frames = 0U;
+        std::size_t enabled_reverb_tail_lead_frames = 0U;
         std::array<std::unique_ptr<Effect>, preset::kMaxStages> effects{};
         RealtimeEffectChain chain;
 
@@ -354,6 +385,9 @@ struct PresetGraphRuntime::Impl final {
             "gain_db"};
         constexpr std::array<std::string_view, 3> delay_parameters{
             "time_ms", "feedback", "mix"};
+        constexpr std::array<std::string_view, 5> dattorro_parameters{
+            "mode", "time_seconds", "predelay_ms", "color_percent",
+            "mix_percent"};
         for (std::size_t index = 0U; index < stages.size(); ++index) {
             const auto& stage = stages[index];
             if (stage.effect_version != 1U) {
@@ -407,6 +441,59 @@ struct PresetGraphRuntime::Impl final {
                 // fixed two-second allocation for short-delay presets.
                 effect = std::make_unique<Delay>(
                     sample_rate_hz, channels, time_ms, time_ms, feedback, mix);
+            } else if (stage.effect_id == "dattorro-reverb") {
+                if (!only_parameters(stage, dattorro_parameters, error)) {
+                    return nullptr;
+                }
+                std::string mode;
+                DattorroReverbParameters parameters;
+                float predelay_ms = parameters.predelay_ms;
+                if (!choice_value(stage, "mode", "room", kDattorroModes,
+                                  mode, error) ||
+                    !parameter_value(stage, "time_seconds",
+                                     parameters.time_seconds,
+                                     kMinimumDattorroTimeSeconds,
+                                     kMaximumDattorroTimeSeconds,
+                                     parameters.time_seconds, error) ||
+                    !parameter_value(stage, "predelay_ms",
+                                     parameters.predelay_ms, 0.0,
+                                     kMaximumDattorroPredelayMs,
+                                     predelay_ms, error) ||
+                    !parameter_value(stage, "color_percent",
+                                     parameters.color_percent, 0.0, 100.0,
+                                     parameters.color_percent, error) ||
+                    !parameter_value(stage, "mix_percent",
+                                     parameters.mix_percent, 0.0, 100.0,
+                                     parameters.mix_percent, error)) {
+                    return nullptr;
+                }
+                parameters.mode = mode == "plate"
+                    ? DattorroReverbMode::Plate
+                    : mode == "large" ? DattorroReverbMode::Large
+                                       : DattorroReverbMode::Room;
+                parameters.predelay_ms = predelay_ms;
+                if (stage.enabled) {
+                    const double mode_time_scale =
+                        parameters.mode == DattorroReverbMode::Large
+                            ? 1.2 : 1.0;
+                    const double tail_seconds =
+                        static_cast<double>(parameters.time_seconds) *
+                            mode_time_scale +
+                        static_cast<double>(parameters.predelay_ms) / 1000.0;
+                    const double tail_frames = std::ceil(
+                        static_cast<double>(sample_rate_hz) * tail_seconds);
+                    if (!std::isfinite(tail_frames) || tail_frames < 1.0 ||
+                        tail_frames > static_cast<double>(
+                            std::numeric_limits<std::size_t>::max() -
+                            graph->enabled_reverb_tail_lead_frames)) {
+                        error = "enabled Dattorro reverb tail exceeds the supported frame bound";
+                        return nullptr;
+                    }
+                    graph->enabled_reverb_tail_lead_frames +=
+                        static_cast<std::size_t>(tail_frames);
+                }
+                effect = std::make_unique<DattorroReverb>(
+                    sample_rate_hz, channels, parameters);
             } else if (stage.effect_id == "nam-amp") {
                 tabletfx::nam::ModelRuntimeOptions options;
                 std::string model_asset_id;
@@ -555,25 +642,26 @@ bool PresetGraphRuntime::request(
         if (tail_policy.mode == GraphTailPolicy::Mode::Drain) {
             const std::size_t delay_lead =
                 impl_->active->enabled_delay_tail_lead_frames;
+            const std::size_t reverb_lead =
+                impl_->active->enabled_reverb_tail_lead_frames;
             const std::size_t ramp_frames =
                 RealtimeEffectGraphSwitcher::kTailRampFrames;
             const std::size_t maximum =
                 std::numeric_limits<std::size_t>::max();
-            if (delay_lead > maximum - delay_lead) {
-                error = "outgoing delay repeat window exceeds the supported frame bound";
-                return false;
-            }
-            if (delay_lead > maximum - tail_policy.quiet_frames) {
-                error = "outgoing delay quiet window exceeds the supported frame bound";
-                return false;
-            }
-            const std::size_t quiet_after_echo = delay_lead +
-                tail_policy.quiet_frames;
-            if (delay_lead > maximum - quiet_after_echo ||
-                delay_lead + quiet_after_echo > maximum - ramp_frames ||
-                tail_policy.maximum_frames < delay_lead +
-                    quiet_after_echo + ramp_frames) {
-                error = "tail drain frame bound is too short for the outgoing delay repeats";
+            std::size_t minimum_frames = 0U;
+            const auto add_required_frames = [&minimum_frames, maximum](
+                const std::size_t frames) {
+                if (frames > maximum - minimum_frames) return false;
+                minimum_frames += frames;
+                return true;
+            };
+            if (!add_required_frames(delay_lead) ||
+                !add_required_frames(delay_lead) ||
+                !add_required_frames(reverb_lead) ||
+                !add_required_frames(tail_policy.quiet_frames) ||
+                !add_required_frames(ramp_frames) ||
+                tail_policy.maximum_frames < minimum_frames) {
+                error = "tail drain frame bound is too short for the outgoing effect tails";
                 return false;
             }
             tail_policy.quiet_frames += delay_lead;

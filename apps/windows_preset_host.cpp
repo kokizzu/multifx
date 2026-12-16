@@ -1,4 +1,5 @@
 #include "tabletfx/audio/preset_document.hpp"
+#include "tabletfx/audio/preset_tail_budget.hpp"
 #include "tabletfx/audio/wasapi_backend.hpp"
 #include "tabletfx/audio/wasapi_preset_graph_processor.hpp"
 #include "tabletfx/audio/realtime_effect_graph_switcher.hpp"
@@ -150,20 +151,70 @@ bool scene_stages(const PresetDocument& document, std::string_view scene_id,
     return true;
 }
 
-bool stage_delay_ms(const Stage& stage, double& delay_ms,
-                    std::string& error) {
-    delay_ms = 350.0;
+bool stage_number(const Stage& stage, const std::string_view parameter_id,
+                  const double default_value, const double minimum,
+                  const double maximum, double& result, std::string& error) {
+    result = tabletfx::audio::preset::canonical_runtime_number(default_value);
     const auto parameter = std::find_if(
         stage.parameters.begin(), stage.parameters.end(),
-        [](const Parameter& item) { return item.id == "time_ms"; });
+        [parameter_id](const Parameter& item) {
+            return item.id == parameter_id;
+        });
     if (parameter == stage.parameters.end()) return true;
     const auto* value = std::get_if<double>(&parameter->value);
     if (parameter->type != ParameterType::number || value == nullptr ||
-        !std::isfinite(*value) || *value < 1.0 || *value > 2000.0) {
-        error = "enabled delay has an unsupported time_ms value";
+        !std::isfinite(*value) || *value < minimum || *value > maximum) {
+        error = "preset stage has an unsupported '" +
+                std::string(parameter_id) + "' value";
         return false;
     }
-    delay_ms = *value;
+    result = tabletfx::audio::preset::canonical_runtime_number(*value);
+    return true;
+}
+
+bool stage_delay_ms(const Stage& stage, double& delay_ms,
+                    std::string& error) {
+    return stage_number(stage, "time_ms", 350.0, 1.0, 2000.0,
+                        delay_ms, error);
+}
+
+bool stage_dattorro_tail_frames(const Stage& stage,
+                                const std::uint32_t sample_rate_hz,
+                                std::size_t& tail_frames,
+                                std::string& error) {
+    double time_seconds = 1.5;
+    double predelay_ms = 12.0;
+    if (!stage_number(stage, "time_seconds", 1.5, 0.2, 10.0,
+                      time_seconds, error) ||
+        !stage_number(stage, "predelay_ms", 12.0, 0.0, 100.0,
+                      predelay_ms, error)) {
+        return false;
+    }
+    std::string_view mode = "room";
+    const auto mode_parameter = std::find_if(
+        stage.parameters.begin(), stage.parameters.end(),
+        [](const Parameter& parameter) { return parameter.id == "mode"; });
+    if (mode_parameter != stage.parameters.end()) {
+        const auto* value = mode_parameter->type == ParameterType::choice
+            ? std::get_if<std::string>(&mode_parameter->value) : nullptr;
+        if (value == nullptr || (*value != "room" && *value != "plate" &&
+                                 *value != "large")) {
+            error = "enabled Dattorro reverb has an unsupported mode choice";
+            return false;
+        }
+        mode = *value;
+    }
+    const double mode_time_scale = mode == "large" ? 1.2 : 1.0;
+    const double frames = std::ceil(
+        static_cast<double>(sample_rate_hz) *
+        (time_seconds * mode_time_scale + predelay_ms / 1000.0));
+    if (!std::isfinite(frames) || frames < 1.0 ||
+        frames > static_cast<double>(
+            std::numeric_limits<std::size_t>::max())) {
+        error = "enabled Dattorro reverb tail exceeds the supported host bound";
+        return false;
+    }
+    tail_frames = static_cast<std::size_t>(frames);
     return true;
 }
 
@@ -177,6 +228,12 @@ std::optional<std::pair<double, double>> supported_parameter_range(
         if (parameter_id == "feedback") return std::pair{0.0, 0.95};
         if (parameter_id == "mix") return std::pair{0.0, 1.0};
     }
+    if (stage.effect_id == "dattorro-reverb") {
+        if (parameter_id == "time_seconds") return std::pair{0.2, 10.0};
+        if (parameter_id == "predelay_ms") return std::pair{0.0, 100.0};
+        if (parameter_id == "color_percent") return std::pair{0.0, 100.0};
+        if (parameter_id == "mix_percent") return std::pair{0.0, 100.0};
+    }
     return std::nullopt;
 }
 
@@ -187,21 +244,37 @@ bool outgoing_tail_policy(const PresetDocument& document,
     std::vector<Stage> stages;
     if (!scene_stages(document, scene_id, stages, error)) return false;
     std::size_t delay_lead_frames = 0U;
+    std::size_t reverb_tail_frames = 0U;
     for (const auto& stage : stages) {
-        if (stage.effect_id != "delay" || !stage.enabled) continue;
-        double delay_ms = 0.0;
-        if (!stage_delay_ms(stage, delay_ms, error)) return false;
-        const double frame_count = std::ceil(
-            static_cast<double>(sample_rate_hz) * delay_ms / 1000.0);
-        if (!std::isfinite(frame_count) || frame_count < 1.0 ||
-            frame_count > static_cast<double>(
-                std::numeric_limits<std::size_t>::max() - delay_lead_frames)) {
-            error = "outgoing delay window exceeds the supported bound";
-            return false;
+        if (!stage.enabled) continue;
+        if (stage.effect_id == "delay") {
+            double delay_ms = 0.0;
+            if (!stage_delay_ms(stage, delay_ms, error)) return false;
+            const double frame_count = std::ceil(
+                static_cast<double>(sample_rate_hz) * delay_ms / 1000.0);
+            if (!std::isfinite(frame_count) || frame_count < 1.0 ||
+                frame_count > static_cast<double>(
+                    std::numeric_limits<std::size_t>::max() -
+                    delay_lead_frames)) {
+                error = "outgoing delay window exceeds the supported bound";
+                return false;
+            }
+            delay_lead_frames += static_cast<std::size_t>(frame_count);
+        } else if (stage.effect_id == "dattorro-reverb") {
+            std::size_t stage_tail_frames = 0U;
+            if (!stage_dattorro_tail_frames(
+                    stage, sample_rate_hz, stage_tail_frames, error)) {
+                return false;
+            }
+            if (stage_tail_frames > std::numeric_limits<std::size_t>::max() -
+                                        reverb_tail_frames) {
+                error = "outgoing Dattorro tail exceeds the supported host bound";
+                return false;
+            }
+            reverb_tail_frames += stage_tail_frames;
         }
-        delay_lead_frames += static_cast<std::size_t>(frame_count);
     }
-    if (delay_lead_frames == 0U) {
+    if (delay_lead_frames == 0U && reverb_tail_frames == 0U) {
         result = GraphTailPolicy::cut();
         return true;
     }
@@ -211,12 +284,18 @@ bool outgoing_tail_policy(const PresetDocument& document,
     constexpr std::size_t ramp_frames =
         RealtimeEffectGraphSwitcher::kTailRampFrames;
     const std::size_t maximum = std::numeric_limits<std::size_t>::max();
-    if (delay_lead_frames > (maximum - quiet_frames - ramp_frames) / 2U) {
-        error = "outgoing delay tail window overflows the host bound";
+    std::size_t maximum_frames = delay_lead_frames;
+    if (delay_lead_frames > maximum - maximum_frames ||
+        reverb_tail_frames > maximum - maximum_frames - delay_lead_frames ||
+        quiet_frames > maximum - maximum_frames - delay_lead_frames -
+                           reverb_tail_frames ||
+        ramp_frames > maximum - maximum_frames - delay_lead_frames -
+                          reverb_tail_frames - quiet_frames) {
+        error = "outgoing effect tail window overflows the host bound";
         return false;
     }
-    const std::size_t maximum_frames =
-        2U * delay_lead_frames + quiet_frames + ramp_frames;
+    maximum_frames += delay_lead_frames + reverb_tail_frames +
+                      quiet_frames + ramp_frames;
     result = GraphTailPolicy::drain(maximum_frames, quiet_frames);
     return true;
 }

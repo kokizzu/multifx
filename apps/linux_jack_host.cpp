@@ -1,6 +1,7 @@
 #include "tabletfx/audio/linux_jack_bridge.hpp"
 #include "tabletfx/audio/linux_jack_preset_graph_bridge.hpp"
 #include "tabletfx/audio/preset_document.hpp"
+#include "tabletfx/audio/preset_tail_budget.hpp"
 #include "tabletfx/audio/realtime_effect_graph_switcher.hpp"
 
 #include "linux_jack_host_control.hpp"
@@ -12,11 +13,13 @@
 #include <atomic>
 #include <charconv>
 #include <chrono>
+#include <cmath>
 #include <csignal>
 #include <cstdint>
 #include <cstdlib>
 #include <filesystem>
 #include <iostream>
+#include <limits>
 #include <memory>
 #include <poll.h>
 #include <string>
@@ -38,7 +41,11 @@ using tabletfx::audio::LinuxJackAudioBridge;
 using tabletfx::audio::LinuxJackPresetGraphBridge;
 using tabletfx::audio::GraphTailPolicy;
 using tabletfx::audio::WasapiLiveEffectId;
+using tabletfx::audio::preset::Parameter;
+using tabletfx::audio::preset::ParameterType;
 using tabletfx::audio::preset::PresetDocument;
+using tabletfx::audio::preset::Stage;
+using tabletfx::audio::preset::Scene;
 using tabletfx::audio::parse_wasapi_live_effect_id;
 using tabletfx::audio::wasapi_live_effect_id;
 
@@ -518,13 +525,158 @@ void try_connect_targets(Session& session) {
     }
 }
 
-GraphTailPolicy preset_switch_tail_policy(
-    const std::uint32_t sample_rate_hz) noexcept {
-    // Delay tails are drained for at most eight seconds. The graph switcher
-    // crossfades over 256 frames first; a quiet window lets short reverb/delay
-    // remnants finish without allowing an unbounded old-graph tail.
-    const auto rate = static_cast<std::size_t>(sample_rate_hz);
-    return GraphTailPolicy::drain(rate * 8U, rate / 10U);
+bool scene_stages(const PresetDocument& document, std::string_view scene_id,
+                  std::vector<Stage>& stages, std::string& error) {
+    stages = document.stages;
+    if (scene_id.empty()) return true;
+    const auto scene = std::find_if(
+        document.scenes.begin(), document.scenes.end(),
+        [scene_id](const Scene& item) { return item.id == scene_id; });
+    if (scene == document.scenes.end()) {
+        error = "scene '" + std::string(scene_id) + "' is not in this preset";
+        return false;
+    }
+    for (const auto& override_value : scene->overrides) {
+        const auto stage = std::find_if(
+            stages.begin(), stages.end(), [&override_value](const Stage& item) {
+                return item.id == override_value.stage_id;
+            });
+        if (stage == stages.end()) {
+            error = "scene refers to a stage that is not in the preset";
+            return false;
+        }
+        if (override_value.enabled.has_value()) {
+            stage->enabled = *override_value.enabled;
+        }
+        for (const auto& parameter_override : override_value.parameters) {
+            const auto parameter = std::find_if(
+                stage->parameters.begin(), stage->parameters.end(),
+                [&parameter_override](const Parameter& item) {
+                    return item.id == parameter_override.id;
+                });
+            if (parameter == stage->parameters.end()) {
+                error = "scene parameter is absent from its preset stage";
+                return false;
+            }
+            *parameter = parameter_override;
+        }
+    }
+    return true;
+}
+
+bool stage_number(const Stage& stage, std::string_view parameter_id,
+                  double default_value, double minimum, double maximum,
+                  double& result, std::string& error) {
+    result = tabletfx::audio::preset::canonical_runtime_number(default_value);
+    const auto parameter = std::find_if(
+        stage.parameters.begin(), stage.parameters.end(),
+        [parameter_id](const Parameter& item) {
+            return item.id == parameter_id;
+        });
+    if (parameter == stage.parameters.end()) return true;
+    const auto* value = parameter->type == ParameterType::number
+        ? std::get_if<double>(&parameter->value) : nullptr;
+    if (value == nullptr || !std::isfinite(*value) || *value < minimum ||
+        *value > maximum) {
+        error = "preset stage has an unsupported '" +
+                std::string(parameter_id) + "' value";
+        return false;
+    }
+    result = tabletfx::audio::preset::canonical_runtime_number(*value);
+    return true;
+}
+
+bool add_tail_frames(const double frames, std::size_t& total,
+                     std::string_view label, std::string& error) {
+    const auto maximum = std::numeric_limits<std::size_t>::max();
+    if (!std::isfinite(frames) || frames < 0.0 ||
+        frames > static_cast<double>(maximum - total)) {
+        error = std::string(label) + " exceeds the supported host tail bound";
+        return false;
+    }
+    total += static_cast<std::size_t>(frames);
+    return true;
+}
+
+bool preset_switch_tail_policy(
+    const PresetDocument& document, std::string_view scene_id,
+    const std::uint32_t sample_rate_hz, GraphTailPolicy& result,
+    std::string& error) {
+    std::vector<Stage> stages;
+    if (!scene_stages(document, scene_id, stages, error)) return false;
+    std::size_t delay_lead_frames = 0U;
+    std::size_t reverb_tail_frames = 0U;
+    for (const auto& stage : stages) {
+        if (!stage.enabled) continue;
+        if (stage.effect_id == "delay") {
+            double delay_ms = 350.0;
+            if (!stage_number(stage, "time_ms", 350.0, 1.0, 2000.0,
+                              delay_ms, error)) {
+                return false;
+            }
+            const double frames = std::ceil(
+                static_cast<double>(sample_rate_hz) * delay_ms / 1000.0);
+            if (!add_tail_frames(frames, delay_lead_frames,
+                                 "outgoing Delay repeat window", error)) {
+                return false;
+            }
+        } else if (stage.effect_id == "dattorro-reverb") {
+            double time_seconds = 1.5;
+            double predelay_ms = 12.0;
+            if (!stage_number(stage, "time_seconds", 1.5, 0.2, 10.0,
+                              time_seconds, error) ||
+                !stage_number(stage, "predelay_ms", 12.0, 0.0, 100.0,
+                              predelay_ms, error)) {
+                return false;
+            }
+            std::string_view mode = "room";
+            const auto mode_parameter = std::find_if(
+                stage.parameters.begin(), stage.parameters.end(),
+                [](const Parameter& parameter) {
+                    return parameter.id == "mode";
+                });
+            if (mode_parameter != stage.parameters.end()) {
+                const auto* value = mode_parameter->type == ParameterType::choice
+                    ? std::get_if<std::string>(&mode_parameter->value) : nullptr;
+                if (value == nullptr || (*value != "room" &&
+                                         *value != "plate" &&
+                                         *value != "large")) {
+                    error = "enabled Dattorro reverb has an unsupported mode choice";
+                    return false;
+                }
+                mode = *value;
+            }
+            const double mode_scale = mode == "large" ? 1.2 : 1.0;
+            const double frames = std::ceil(
+                static_cast<double>(sample_rate_hz) *
+                (time_seconds * mode_scale + predelay_ms / 1000.0));
+            if (!add_tail_frames(frames, reverb_tail_frames,
+                                 "outgoing Dattorro decay window", error)) {
+                return false;
+            }
+        }
+    }
+
+    const std::size_t quiet_frames =
+        static_cast<std::size_t>(sample_rate_hz) / 10U;
+    std::size_t maximum_frames = 0U;
+    if (!add_tail_frames(static_cast<double>(delay_lead_frames),
+                         maximum_frames, "outgoing Delay repeat window", error) ||
+        !add_tail_frames(static_cast<double>(delay_lead_frames),
+                         maximum_frames, "outgoing Delay repeat window", error) ||
+        !add_tail_frames(static_cast<double>(reverb_tail_frames),
+                         maximum_frames, "outgoing Dattorro decay window", error) ||
+        !add_tail_frames(static_cast<double>(quiet_frames), maximum_frames,
+                         "outgoing quiet window", error) ||
+        !add_tail_frames(static_cast<double>(
+                             tabletfx::audio::RealtimeEffectGraphSwitcher::
+                                 kTailRampFrames),
+                         maximum_frames, "outgoing tail ramp", error)) {
+        return false;
+    }
+    result = GraphTailPolicy::drain(maximum_frames, quiet_frames);
+    error.clear();
+    return true;
 }
 
 bool handle_live_command(
@@ -583,8 +735,13 @@ bool handle_live_command(
             return true;
     }
 
-    if (!bridge.request(candidate, candidate_scene,
-                        preset_switch_tail_policy(sample_rate_hz),
+    GraphTailPolicy tail_policy;
+    if (!preset_switch_tail_policy(active_document, active_scene,
+                                   sample_rate_hz, tail_policy, error)) {
+        std::cerr << "Could not prepare outgoing tail: " << error << '\n';
+        return false;
+    }
+    if (!bridge.request(candidate, candidate_scene, tail_policy,
                         options.preset_asset_root, error)) {
         std::cerr << "Live graph switch rejected; current graph remains active: "
                   << error << '\n';
