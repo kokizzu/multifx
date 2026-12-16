@@ -35,6 +35,10 @@ test-sweep-delay-goose:
 bench-sweep-delay-goose:
 	$(PYTHON) scripts/benchmark_fractal_sweep_delay_goose.py --mode bench
 
+.PHONY: bench-dattorro-reverb-goose
+bench-dattorro-reverb-goose:
+	$(PYTHON) scripts/benchmark_dattorro_reverb_goose.py
+
 .PHONY: generate-sweep-delay-goose
 generate-sweep-delay-goose: ## Generate the checked-in C output for the Goose SweepDelay kernel.
 	$(PYTHON) scripts/generate_sweep_delay_goose.py

@@ -135,6 +135,7 @@ add_library(tabletfx_core
     src/effects/prime_eleven_reverb.cpp
     src/effects/prime_bbd_delay.cpp
     src/effects/plate_reverb.cpp
+    src/effects/dattorro_reverb.cpp
     src/effects/spring_reverb.cpp
     src/effects/auto_swell.cpp
     src/effects/rotary_speaker.cpp
@@ -653,6 +654,11 @@ target_link_libraries(tabletfx_chamber_reverb_bench PRIVATE tabletfx_core)
 
 add_executable(tabletfx_plate_reverb_bench apps/plate_reverb_bench.cpp)
 target_link_libraries(tabletfx_plate_reverb_bench PRIVATE tabletfx_core)
+
+add_executable(tabletfx_dattorro_reverb_bench
+    apps/dattorro_reverb_bench.cpp src/effects/dattorro_reverb.cpp)
+target_include_directories(tabletfx_dattorro_reverb_bench
+    PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/include")
 
 add_executable(tabletfx_spring_reverb_wet_tone_bench
     apps/spring_reverb_wet_tone_bench.cpp)
@@ -1476,6 +1482,13 @@ add_test(NAME tabletfx_prime_global_eq_tests COMMAND tabletfx_prime_global_eq_te
     add_executable(tabletfx_plate_reverb_tests tests/test_plate_reverb.cpp)
     target_link_libraries(tabletfx_plate_reverb_tests PRIVATE tabletfx_core)
     add_test(NAME tabletfx_plate_reverb_tests COMMAND tabletfx_plate_reverb_tests)
+
+    add_executable(tabletfx_dattorro_reverb_tests
+        tests/test_dattorro_reverb.cpp src/effects/dattorro_reverb.cpp)
+    target_include_directories(tabletfx_dattorro_reverb_tests
+        PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/include")
+    add_test(NAME tabletfx_dattorro_reverb_tests
+        COMMAND tabletfx_dattorro_reverb_tests)
 
     add_executable(tabletfx_spring_reverb_tests tests/test_spring_reverb.cpp)
     target_link_libraries(tabletfx_spring_reverb_tests PRIVATE tabletfx_core)

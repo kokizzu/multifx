@@ -66,6 +66,39 @@
   },
   "completed_checkpoints": [
     {
+      "name": "ToneGrid-inspired Dattorro reverb core implementation checkpoint",
+      "date": "2026-12-17",
+      "device": "AMD Ryzen 9 5950X, 32 logical CPUs; pre-run load average 7.15/6.83/6.95. Desktop callback timing is not a target-device guarantee.",
+      "feature": "Add a standalone, independently authored C++ Room/Plate/Large Dattorro-style reverb core using the 1997 AES topology reference and pinned ToneGrid parameter/routing documentation as separate evidence. The processor is not yet registered in the effect catalog or preset graph.",
+      "category": "Reverb",
+      "source_revision": {
+        "tonegrid_commit": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "tonegrid_tree": "805ded65b61b76758a352598e5baf7a9a2d0cf5f",
+        "primary_topology_source": "https://aes.org/publications/elibrary/elibrary-page/?id=10160"
+      },
+      "implementation": "C++ production core with preallocated delay storage, four input diffusers, two cross-coupled tank sides, seven signed output taps per channel, Room/Plate/Large mode parameters, smoothed control changes, wet-only predelay, zero fixed dry latency, and tail-preserving bypass. Spring remains a separate processor. The float32 effect API adds no ADC/DAC conversion.",
+      "verification": {
+        "native": "make -s test-dattorro-reverb passes CTest 1/1. Coverage includes defaults/bounds, mono/stereo, 8–384 kHz rates, block partitioning, dry latency, predelay/onset, tails/bypass, reset, mode changes during a tail, finite recovery, and zero processing allocations.",
+        "latency_memory": "At 48 kHz stereo, memory_bytes() reports 165,296 B including ring storage. Dry latency is 0 frames. Default 12 ms wet predelay has a first wet sample at 1,005 frames / 20.938 ms; zero-predelay onset is near frame 429 and predelay adds 576 frames.",
+        "cpp_performance": "make -s bench-dattorro-reverb-goose: 48 kHz stereo/128-frame callbacks, 3,000 warm-up and 20,000 measured callbacks per mode. C++ p50 is 23.50–23.73 µs; p95 29.49–37.12 µs (1.11–1.39% of 2.667 ms); max 203–466 µs; 0/20,000 deadline misses and zero callback allocations.",
+        "goose_comparison": "Goose v2026.5 compiled locally without dependency downloads. It matches C++ within 1e-4, uses 164,984 B, and has zero allocations/deadline misses. p50 is 42.04–42.29 µs and p95 52.69–65.18 µs (1.98–2.44%); about 1.8x slower at p50. Paired benchmark wall time is 5.229 s.",
+        "status": "Core and benchmark are tested; picker/registry, browser/WASM, native saved-preset graph, Windows, gapless effect/preset-switch routes, local prerecorded-guitar playback, and manual listening remain open."
+      },
+      "official_sources": [
+        "https://aes.org/publications/elibrary/elibrary-page/?id=10160",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Effects/Reverb/ReverbParameters.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Effects/Reverb/DattorroReverbCore.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Effects/Reverb/ReverbProcessor.cpp"
+      ],
+      "remaining": [
+        "Integrate the core as Room/Plate/Large modes in the categorized Reverb effect and native preset graph.",
+        "Add browser/WASM and Windows saved-preset routes with float32 processing, one endpoint decode/encode, no gap, and zero callback allocation.",
+        "Test the real effect picker and presets on local prerecorded guitar, measure integrated chain CPU/memory, and complete manual listening."
+      ],
+      "qualification": "ToneGrid application code is AGPL-3.0-only and its NAM capture assets have separate terms. This checkpoint copies no ToneGrid code or assets and makes no ToneGrid sound/DSP parity claim. The project-authored C++ implementation is the production path because the equivalent standalone Goose benchmark was about 1.8x slower at p50.",
+      "status": "Standalone core and focused tests are complete; full effect-picker and cross-platform integration remain pending."
+    },
+    {
       "name": "ToneGrid 13-slot and output-DSP source crosswalk",
       "date": "2026-12-17",
       "device": "ToneGrid public source snapshot d1c6c58d9d4c36f3e6686228d0570c43df66004e, tree 805ded65b61b76758a352598e5baf7a9a2d0cf5f; its displayed source revision is 4854b2a1ed3cca8059a95b9cf6120ca00f5ca0e5. No firmware, binary, or sound parity is claimed.",

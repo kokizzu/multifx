@@ -6655,3 +6655,31 @@ of callback CPU/scratch-memory figures above. No physical Windows playback or
 host process RSS measurement is available. Endpoint PCM is still decoded once
 at capture and encoded once at render; the host and graph add no per-effect
 format conversion, ADC, or DAC stage.
+
+## Standalone Dattorro Room/Plate/Large core (2026-12-17)
+
+This independent C++ core implements the shared Dattorro-style Room/Plate/Large
+topology, with Spring kept separate. Delay storage is allocated during
+construction; `process()` performs no allocations. At 48 kHz stereo, it reports
+165,296 B including the ring storage, has zero fixed dry latency, and its
+default 12 ms wet predelay produces a first wet sample at frame 1,005 (20.938
+ms). With zero predelay, the earliest measured wet response is near frame 429;
+12 ms adds 576 frames. These latency figures describe the standalone processor,
+not a host device path.
+
+On a Ryzen 9 5950X with 32 logical CPUs and load average 7.15/6.83/6.95, the
+48 kHz stereo/128-frame benchmark measured Room/Plate/Large C++ p50 of
+23.50–23.73 µs and p95 of 29.49–37.12 µs, or 0.88–0.89% and 1.11–1.39% of a
+2.667 ms callback budget. Max samples were 203–466 µs; all modes had 0/20,000
+deadline misses and zero callback allocations. This was a short desktop run
+(5.229 s for the paired C++/Goose comparison) under moderate load, not a
+target-device guarantee.
+
+The locally compiled Goose v2026.5 reference produced output within the
+benchmark's 1e-4 tolerance, used 164,984 B, and had zero callback allocations
+and deadline misses. Its p50 was 42.04–42.29 µs and p95 52.69–65.18 µs
+(1.58–1.59% and 1.98–2.44% of the same deadline), about 1.8× slower at p50.
+C++ is the production implementation. The class is not yet registered in the
+effect picker or native preset graph and has no browser/WASM or Windows route;
+those paths still need switching-continuity tests and local prerecorded-guitar
+verification. The core processes float32 and adds no ADC/DAC conversion.
