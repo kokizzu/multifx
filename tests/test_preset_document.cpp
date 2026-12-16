@@ -258,6 +258,104 @@ void test_stage_enabled_edit_preserves_scene_data() {
     expect(decoded == document, "edited scenes survive a document round-trip");
 }
 
+void test_stage_parameter_edit_preserves_base_and_scene_data() {
+    auto document = minimal_document();
+    document.stages.front().enabled = true;
+    document.stages.front().parameters.push_back(
+        Parameter{"tone", ParameterType::number, 0.5});
+    document.scenes.push_back(Scene{
+        "scene.a", "Scene A",
+        {SceneOverride{"stage.gain", false,
+                       {Parameter{"level", ParameterType::number, 6.0},
+                        Parameter{"tone", ParameterType::number, 1.0}}}}});
+    document.scenes.push_back(Scene{
+        "scene.b", "Scene B",
+        {SceneOverride{"stage.gain", true,
+                       {Parameter{"level", ParameterType::number, -3.0}}}}});
+    document.scenes.push_back(Scene{
+        "scene.c", "Scene C",
+        {SceneOverride{"stage.gain", false, {}}}});
+    const auto original_other_scene = document.scenes[1];
+
+    std::string error;
+    expect(set_stage_parameter(
+               document, "scene.a", "stage.gain",
+               Parameter{"level", ParameterType::number, 9.0}, error),
+           "scene stage parameter can be changed");
+    expect(document.scenes[0].overrides[0].enabled == std::optional<bool>{false},
+           "parameter edit preserves the same-scene enabled override");
+    expect(document.scenes[0].overrides[0].parameters ==
+               std::vector<Parameter>{
+                   Parameter{"level", ParameterType::number, 9.0},
+                   Parameter{"tone", ParameterType::number, 1.0}},
+           "parameter edit updates one value and preserves other scene parameters");
+    expect(document.scenes[1] == original_other_scene,
+           "parameter edit leaves other scenes unchanged");
+    expect(document.stages.front().parameters.front().value ==
+               ParameterValue{0.0},
+           "scene parameter edit leaves the base parameter unchanged");
+
+    expect(set_stage_parameter(
+               document, {}, "stage.gain",
+               Parameter{"level", ParameterType::number, -6.0}, error),
+           "base stage parameter can be changed");
+    expect(document.stages.front().parameters.front().value ==
+               ParameterValue{-6.0},
+           "base parameter edit updates the base value");
+    expect(document.scenes[0].overrides[0].parameters.front().value ==
+               ParameterValue{9.0},
+           "base edit preserves explicit scene parameter overrides");
+    expect(document.scenes[1] == original_other_scene,
+           "base edit preserves unrelated scene data");
+
+    expect(set_stage_parameter(
+               document, "scene.c", "stage.gain",
+               Parameter{"tone", ParameterType::number, 1.5}, error),
+           "scene parameter edit creates an override when none exists");
+    expect(document.scenes[2].overrides[0].enabled == std::optional<bool>{false} &&
+               document.scenes[2].overrides[0].parameters ==
+                   std::vector<Parameter>{
+                       Parameter{"tone", ParameterType::number, 1.5}},
+           "new parameter override preserves existing scene bypass state");
+    expect(document.stages.front().parameters[1].value == ParameterValue{0.5},
+           "new scene parameter override leaves the base value unchanged");
+
+    const auto before_failure = document;
+    expect(!set_stage_parameter(
+               document, "scene.a", "stage.gain",
+               Parameter{"level", ParameterType::integer, std::int64_t{3}},
+               error),
+           "parameter type mismatch is rejected");
+    expect(document == before_failure,
+           "rejected parameter type leaves the document unchanged");
+    expect(!set_stage_parameter(
+               document, "scene.a", "stage.gain",
+               Parameter{"missing", ParameterType::number, 3.0}, error),
+           "unknown parameter edits are rejected");
+    expect(document == before_failure,
+           "rejected unknown parameter leaves the document unchanged");
+    expect(!set_stage_parameter(
+               document, "missing.scene", "stage.gain",
+               Parameter{"level", ParameterType::number, 3.0}, error),
+           "unknown scene parameter edits are rejected");
+    expect(document == before_failure,
+           "rejected scene parameter edit leaves the document unchanged");
+    expect(!set_stage_parameter(
+               document, {}, "missing.stage",
+               Parameter{"level", ParameterType::number, 3.0}, error),
+           "unknown stage parameter edits are rejected");
+    expect(document == before_failure,
+           "rejected stage parameter edit leaves the document unchanged");
+
+    std::string json;
+    expect(serialize(document, json, error),
+           "edited parameters serialize with their scenes");
+    PresetDocument decoded;
+    expect(parse(json, decoded, error), "edited parameters reparse");
+    expect(decoded == document,
+           "base and scene parameter edits survive a document round-trip");
+}
+
 void test_invalid_values_and_json_limits() {
     auto document = minimal_document();
     document.stages.front().parameters.front().value =
@@ -378,6 +476,7 @@ int main() {
     test_asset_path_hash_and_provenance();
     test_scene_and_controller_references();
     test_stage_enabled_edit_preserves_scene_data();
+    test_stage_parameter_edit_preserves_base_and_scene_data();
     test_invalid_values_and_json_limits();
     test_atomic_save_backup_and_load();
     if (failures != 0) {

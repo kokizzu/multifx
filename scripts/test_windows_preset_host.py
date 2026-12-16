@@ -97,7 +97,8 @@ def main() -> int:
         environment.setdefault("WINEDEBUG", "-all")
         if not run_case(
             wine, environment, ["--help"], 0,
-            ("Usage:", "Controls:", "switch to the next loaded preset"),
+            ("Usage:", "Controls:", "switch to the next loaded preset",
+             "edit a selected stage's numeric parameter"),
             "stdout"
         ):
             return 1

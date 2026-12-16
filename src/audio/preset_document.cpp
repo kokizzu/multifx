@@ -1098,6 +1098,65 @@ bool set_stage_enabled(PresetDocument& document, const std::string_view scene_id
     return true;
 }
 
+bool set_stage_parameter(PresetDocument& document,
+                         const std::string_view scene_id,
+                         const std::string_view stage_id,
+                         const Parameter& parameter, std::string& error) {
+    error.clear();
+    PresetDocument candidate = document;
+    const auto stage = std::find_if(
+        candidate.stages.begin(), candidate.stages.end(),
+        [stage_id](const Stage& item) { return item.id == stage_id; });
+    if (stage == candidate.stages.end()) {
+        return fail(error, "stage parameter edit refers to an unknown stage");
+    }
+    const auto base_parameter = std::find_if(
+        stage->parameters.begin(), stage->parameters.end(),
+        [&parameter](const Parameter& item) { return item.id == parameter.id; });
+    if (base_parameter == stage->parameters.end()) {
+        return fail(error, "stage parameter edit refers to an unknown parameter");
+    }
+    if (base_parameter->type != parameter.type) {
+        return fail(error, "stage parameter edit has a mismatched parameter type");
+    }
+
+    if (scene_id.empty()) {
+        *base_parameter = parameter;
+    } else {
+        const auto scene = std::find_if(
+            candidate.scenes.begin(), candidate.scenes.end(),
+            [scene_id](const Scene& item) { return item.id == scene_id; });
+        if (scene == candidate.scenes.end()) {
+            return fail(error, "stage parameter edit refers to an unknown scene");
+        }
+        auto override_value = std::find_if(
+            scene->overrides.begin(), scene->overrides.end(),
+            [stage_id](const SceneOverride& item) {
+                return item.stage_id == stage_id;
+            });
+        if (override_value == scene->overrides.end()) {
+            scene->overrides.push_back(SceneOverride{
+                std::string(stage_id), std::nullopt, {parameter}});
+        } else {
+            auto parameter_override = std::find_if(
+                override_value->parameters.begin(),
+                override_value->parameters.end(),
+                [&parameter](const Parameter& item) {
+                    return item.id == parameter.id;
+                });
+            if (parameter_override == override_value->parameters.end()) {
+                override_value->parameters.push_back(parameter);
+            } else {
+                *parameter_override = parameter;
+            }
+        }
+    }
+
+    if (!validate(candidate, error)) return false;
+    document = std::move(candidate);
+    return true;
+}
+
 bool parse(std::string_view json_text, PresetDocument& document,
            std::string& error) {
     error.clear();

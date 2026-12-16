@@ -61,6 +61,7 @@ void print_usage(const char* executable) {
               << "  s       cycle through all scenes and the base scene\n"
               << "  [ / ]   select the previous / next stage\n"
               << "  t       toggle the selected stage with a 256-frame fade\n"
+              << "  e       edit a selected stage's numeric parameter\n"
               << "  w       save the active preset to the --save-as destination\n"
               << "  q       stop audio and quit\n\n"
               << "The host accepts only the native preset graph's supported stages.\n"
@@ -163,6 +164,19 @@ bool stage_delay_ms(const Stage& stage, double& delay_ms,
     }
     delay_ms = *value;
     return true;
+}
+
+std::optional<std::pair<double, double>> supported_parameter_range(
+    const Stage& stage, const std::string_view parameter_id) noexcept {
+    if (stage.effect_id == "clean-boost" && parameter_id == "gain_db") {
+        return std::pair{0.0, 24.0};
+    }
+    if (stage.effect_id == "delay") {
+        if (parameter_id == "time_ms") return std::pair{1.0, 2000.0};
+        if (parameter_id == "feedback") return std::pair{0.0, 0.95};
+        if (parameter_id == "mix") return std::pair{0.0, 1.0};
+    }
+    return std::nullopt;
 }
 
 bool outgoing_tail_policy(const PresetDocument& document,
@@ -302,7 +316,7 @@ int main(int argc, char** argv) {
               << processor.memory_bytes() << " B.\n";
     print_active(active_document, active_scene, selected_stage);
     std::cout << "p preset | 0 base | 1..9 scene | s next scene | [ ] stage | "
-                 "t toggle | w save as | q quit\n";
+                 "t toggle | e edit parameter | w save as | q quit\n";
 
     auto request_transition = [&](
         const PresetDocument& target, const std::size_t target_preset_index,
@@ -438,6 +452,80 @@ int main(int argc, char** argv) {
                             modified, active_preset_index, active_scene, true);
                     }
                 }
+            } else if ((key == 'e' || key == 'E') &&
+                       !active_document.stages.empty()) {
+                if (transition_pending) {
+                    std::cout << "Wait for the active graph transition to finish before editing.\n";
+                    continue;
+                }
+                std::vector<Stage> stages;
+                if (!scene_stages(active_document, active_scene, stages, error) ||
+                    stages.size() != active_document.stages.size() ||
+                    selected_stage >= stages.size()) {
+                    std::cerr << "Could not resolve the selected stage: " << error << '\n';
+                    continue;
+                }
+                const auto& stage = stages[selected_stage];
+                std::vector<const Parameter*> numeric_parameters;
+                for (const auto& parameter : stage.parameters) {
+                    if (parameter.type == ParameterType::number &&
+                        std::get_if<double>(&parameter.value) != nullptr &&
+                        supported_parameter_range(stage, parameter.id).has_value()) {
+                        numeric_parameters.push_back(&parameter);
+                    }
+                }
+                if (numeric_parameters.empty()) {
+                    std::cout << "Selected stage has no saved parameters supported by this graph runtime.\n";
+                    continue;
+                }
+                std::cout << "Numeric parameters for " << stage.effect_id << ":\n";
+                for (std::size_t index = 0U;
+                     index < numeric_parameters.size(); ++index) {
+                    std::cout << "  " << index + 1U << "  "
+                              << numeric_parameters[index]->id << " = "
+                              << std::get<double>(numeric_parameters[index]->value)
+                              << " ["
+                              << supported_parameter_range(
+                                     stage, numeric_parameters[index]->id)->first
+                              << ".."
+                              << supported_parameter_range(
+                                     stage, numeric_parameters[index]->id)->second
+                              << ']'
+                              << '\n';
+                }
+                std::cout << "Enter parameter number and new value (0 to cancel): "
+                          << std::flush;
+                std::size_t parameter_index = 0U;
+                double value = 0.0;
+                if (!(std::cin >> parameter_index >> value)) {
+                    std::cin.clear();
+                    std::cin.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
+                    std::cout << "Invalid parameter edit; active audio is unchanged.\n";
+                    continue;
+                }
+                std::cin.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
+                if (parameter_index == 0U) continue;
+                if (parameter_index > numeric_parameters.size()) {
+                    std::cout << "Parameter selection or value is invalid.\n";
+                    continue;
+                }
+                const auto range = supported_parameter_range(
+                    stage, numeric_parameters[parameter_index - 1U]->id);
+                if (!range || !std::isfinite(value) || value < range->first ||
+                    value > range->second) {
+                    std::cout << "Value is outside the supported range; active audio is unchanged.\n";
+                    continue;
+                }
+                Parameter updated = *numeric_parameters[parameter_index - 1U];
+                updated.value = value;
+                PresetDocument modified = presets[active_preset_index];
+                if (!set_stage_parameter(modified, active_scene, stage.id,
+                                         updated, error)) {
+                    std::cerr << "Could not edit parameter: " << error << '\n';
+                    continue;
+                }
+                (void)request_transition(
+                    modified, active_preset_index, active_scene, true);
             } else if (key == 'w' || key == 'W') {
                 if (options.save_as_path.empty()) {
                     std::cout << "Start with --save-as FILE to enable saving.\n";

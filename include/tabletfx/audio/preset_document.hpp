@@ -167,6 +167,12 @@ bool validate(const PresetDocument& document, std::string& error);
 bool set_stage_enabled(PresetDocument& document, std::string_view scene_id,
                        std::string_view stage_id, bool enabled,
                        std::string& error);
+// Updates an existing typed parameter on a base stage or records a
+// scene-specific override. The document is left unchanged when references or
+// parameter types are invalid, or when the resulting document fails validation.
+bool set_stage_parameter(PresetDocument& document, std::string_view scene_id,
+                         std::string_view stage_id,
+                         const Parameter& parameter, std::string& error);
 bool parse(std::string_view json_text, PresetDocument& document,
            std::string& error);
 bool serialize(const PresetDocument& document, std::string& json_text,
