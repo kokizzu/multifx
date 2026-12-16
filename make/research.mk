@@ -1373,3 +1373,20 @@ verify-tonegrid-device-rate-checkpoint:
 
 test-tonegrid-device-rate-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_device_rate_checkpoint.py
+
+# Native preset graph-runtime research ledger.
+.PHONY: plan-tonegrid-preset-graph-runtime-checkpoint \
+	apply-tonegrid-preset-graph-runtime-checkpoint \
+	verify-tonegrid-preset-graph-runtime-checkpoint \
+	test-tonegrid-preset-graph-runtime-checkpoint
+plan-tonegrid-preset-graph-runtime-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_preset_graph_runtime_checkpoint.py plan
+
+apply-tonegrid-preset-graph-runtime-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_preset_graph_runtime_checkpoint.py apply
+
+verify-tonegrid-preset-graph-runtime-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_preset_graph_runtime_checkpoint.py verify
+
+test-tonegrid-preset-graph-runtime-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_preset_graph_runtime_checkpoint.py
