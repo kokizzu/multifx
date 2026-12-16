@@ -503,11 +503,21 @@ void test_dattorro_scene_choice_memory_and_validation() {
                                  number("predelay_ms", 100.0)}});
     preset.scenes.push_back(large);
 
+    std::string serialized;
+    std::string error;
+    require(serialize(preset, serialized, error),
+            "Dattorro base and typed scenes export as native v2");
+    PresetDocument imported;
+    require(parse(serialized, imported, error),
+            "Dattorro base and typed scenes import from native v2");
+    require(imported == preset,
+            "Dattorro native-v2 round-trip preserves every typed scene value");
+    preset = std::move(imported);
+
     PresetGraphRuntime room_runtime;
     PresetGraphRuntime plate_runtime;
     PresetGraphRuntime large_runtime;
     PresetGraphRuntime clean_runtime;
-    std::string error;
     require(room_runtime.configure(48000.0F, 2U, 128U, error) &&
                 plate_runtime.configure(48000.0F, 2U, 128U, error) &&
                 large_runtime.configure(48000.0F, 2U, 128U, error) &&

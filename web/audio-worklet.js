@@ -2414,12 +2414,23 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       const cleanBoostKeys = ["gain_db"];
       const delayKeys = ["time_ms", "feedback", "mix"];
       const gruntBoostKeys = ["gain_db"];
+      const dattorroValues = stageParameters?.["dattorro-reverb"];
       const cleanBoostDb = hasObject(stageParameters?.["clean-boost"])
         ? stageParameters["clean-boost"].gain_db : Number.NaN;
       const delay = stageParameters?.delay;
       const gruntBoost = stageParameters?.["grunt-boost-project-authored"];
       const gruntBoostDb = hasObject(gruntBoost)
         ? gruntBoost.gain_db : Number.NaN;
+      const dattorroValid = Array.isArray(dattorroValues) &&
+        dattorroValues.length === 5 &&
+        dattorroValues.every((value) => typeof value === "number" &&
+          Number.isFinite(value)) &&
+        Number.isInteger(dattorroValues[0]) &&
+        dattorroValues[0] >= 0 && dattorroValues[0] <= 2 &&
+        dattorroValues[1] >= 0.2 && dattorroValues[1] <= 10 &&
+        dattorroValues[2] >= 0 && dattorroValues[2] <= 100 &&
+        dattorroValues[3] >= 0 && dattorroValues[3] <= 100 &&
+        dattorroValues[4] >= 0 && dattorroValues[4] <= 100;
       let accepted = Array.isArray(requested) &&
         requested.length === EFFECTS.length &&
         this.enabled.length === EFFECTS.length;
@@ -2428,7 +2439,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       let changedCount = 0;
       let rollbackSucceeded = true;
       if (accepted && (!hasExactKeys(stageParameters,
-          ["clean-boost", "delay", "grunt-boost-project-authored"]) ||
+          ["clean-boost", "delay", "grunt-boost-project-authored",
+            "dattorro-reverb"]) ||
           !hasExactKeys(stageParameters["clean-boost"], cleanBoostKeys) ||
           !hasExactKeys(delay, delayKeys) ||
           !hasExactKeys(gruntBoost, gruntBoostKeys) ||
@@ -2441,7 +2453,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
           typeof delay.mix !== "number" || !Number.isFinite(delay.mix) ||
           delay.mix < 0 || delay.mix > 1 ||
           typeof gruntBoostDb !== "number" || !Number.isFinite(gruntBoostDb) ||
-          gruntBoostDb < 0 || gruntBoostDb > 20)) {
+          gruntBoostDb < 0 || gruntBoostDb > 20 || !dattorroValid)) {
         accepted = false;
         failedField = "stageParameters";
       }
@@ -2490,6 +2502,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
           this.chain, delay.time_ms, delay.feedback, delay.mix,
         );
         this.module._tf_chain_set_grunt_boost(this.chain, gruntBoostDb);
+        this.module._tf_chain_set_dattorro_reverb(
+          this.chain, ...dattorroValues,
+        );
       }
       this.port.postMessage({
         type: "versioned-preset-applied",
@@ -2521,16 +2536,19 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       const requestedParameters = message.parameters;
       let hasGruntBoostGainDb = false;
       let gruntBoostGainDb = 0;
+      let hasDattorroParameters = false;
+      let dattorroParameters = null;
       let parametersValid = !hasParameters;
       if (hasParameters && message.type === "apply-effect-scene" &&
           requestedParameters !== null &&
           typeof requestedParameters === "object" &&
           !Array.isArray(requestedParameters)) {
         const effectIds = Object.keys(requestedParameters);
-        parametersValid = effectIds.length <= 1 && effectIds.every(
-          (effectId) => effectId === "grunt-boost-project-authored",
+        parametersValid = effectIds.length <= 2 && effectIds.every(
+          (effectId) => effectId === "grunt-boost-project-authored" ||
+            effectId === "dattorro-reverb",
         );
-        if (parametersValid && effectIds.length === 1) {
+        if (parametersValid && effectIds.includes("grunt-boost-project-authored")) {
           const gruntBoostParameters = requestedParameters[
             "grunt-boost-project-authored"
           ];
@@ -2550,6 +2568,39 @@ class TabletFxProcessor extends AudioWorkletProcessor {
               gruntBoostGainDb >= 0 && gruntBoostGainDb <= 20 &&
               Math.abs(scaledGainDb - Math.round(scaledGainDb)) < 1e-6;
           }
+        }
+        if (parametersValid && effectIds.includes("dattorro-reverb")) {
+          dattorroParameters = requestedParameters["dattorro-reverb"];
+          const expectedKeys = [
+            "mode", "time_seconds", "predelay_ms", "color_percent",
+            "mix_percent",
+          ];
+          const hasExactDattorroKeys = dattorroParameters !== null &&
+            typeof dattorroParameters === "object" &&
+            !Array.isArray(dattorroParameters) &&
+            Object.keys(dattorroParameters).length === expectedKeys.length &&
+            expectedKeys.every((key) => Object.prototype.hasOwnProperty.call(
+              dattorroParameters, key,
+            ));
+          hasDattorroParameters = hasExactDattorroKeys &&
+            ["room", "plate", "large"].includes(dattorroParameters.mode) &&
+            typeof dattorroParameters.time_seconds === "number" &&
+            Number.isFinite(dattorroParameters.time_seconds) &&
+            dattorroParameters.time_seconds >= 0.2 &&
+            dattorroParameters.time_seconds <= 10 &&
+            typeof dattorroParameters.predelay_ms === "number" &&
+            Number.isFinite(dattorroParameters.predelay_ms) &&
+            dattorroParameters.predelay_ms >= 0 &&
+            dattorroParameters.predelay_ms <= 100 &&
+            typeof dattorroParameters.color_percent === "number" &&
+            Number.isFinite(dattorroParameters.color_percent) &&
+            dattorroParameters.color_percent >= 0 &&
+            dattorroParameters.color_percent <= 100 &&
+            typeof dattorroParameters.mix_percent === "number" &&
+            Number.isFinite(dattorroParameters.mix_percent) &&
+            dattorroParameters.mix_percent >= 0 &&
+            dattorroParameters.mix_percent <= 100;
+          parametersValid = hasDattorroParameters;
         }
       }
       let accepted = Array.isArray(requested) &&
@@ -2612,6 +2663,16 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       if (accepted && hasGruntBoostGainDb) {
         this.module._tf_chain_set_grunt_boost(this.chain, gruntBoostGainDb);
       }
+      if (accepted && hasDattorroParameters) {
+        this.module._tf_chain_set_dattorro_reverb(
+          this.chain,
+          ["room", "plate", "large"].indexOf(dattorroParameters.mode),
+          dattorroParameters.time_seconds,
+          dattorroParameters.predelay_ms,
+          dattorroParameters.color_percent,
+          dattorroParameters.mix_percent,
+        );
+      }
       const response = {
         type: "effect-scene-applied",
         requestId: Number.isSafeInteger(message.requestId) ? message.requestId : -1,
@@ -2627,6 +2688,12 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       if (accepted && hasGruntBoostGainDb) {
         response.parameters = {
           "grunt-boost-project-authored": { gain_db: gruntBoostGainDb },
+        };
+      }
+      if (accepted && hasDattorroParameters) {
+        response.parameters = {
+          ...response.parameters,
+          "dattorro-reverb": { ...dattorroParameters },
         };
       }
       this.port.postMessage(response);

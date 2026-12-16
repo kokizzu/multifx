@@ -7963,18 +7963,21 @@ function enabledEffects() {
   return [...document.querySelectorAll("[data-effect]")].map((box) => box.checked);
 }
 
-const EFFECT_SCENE_STORAGE_KEY = "tabletfx.effect-scenes.v3";
-const LEGACY_EFFECT_SCENE_STORAGE_KEY = "tabletfx.effect-scenes.v2";
+const EFFECT_SCENE_STORAGE_KEY = "tabletfx.effect-scenes.v4";
+const LEGACY_EFFECT_SCENE_STORAGE_KEY = "tabletfx.effect-scenes.v3";
 const OLDEST_EFFECT_SCENE_STORAGE_KEY = "tabletfx.effect-scenes.v1";
 const LEGACY_EFFECT_SCENE_STORAGE_KEYS = [
   LEGACY_EFFECT_SCENE_STORAGE_KEY,
+  "tabletfx.effect-scenes.v2",
   OLDEST_EFFECT_SCENE_STORAGE_KEY,
 ];
 const EFFECT_SCENE_SLOT_COUNT = 8;
-const EFFECT_SCENE_SCHEMA_VERSION = 3;
+const EFFECT_SCENE_SCHEMA_VERSION = 4;
 const MAX_EFFECT_SCENE_IMPORT_BYTES = 65536;
 const GRUNT_BOOST_SCENE_EFFECT_ID = "grunt-boost-project-authored";
 const GRUNT_BOOST_SCENE_PARAMETER_ID = "gain_db";
+const DATTORRO_SCENE_EFFECT_ID = "dattorro-reverb";
+const DATTORRO_SCENE_MODE_NAMES = ["room", "plate", "large"];
 let nextEffectSceneRequestId = 1;
 
 function isPlainRecord(value) {
@@ -8017,13 +8020,90 @@ function validateSavedGruntBoostSceneParameters(parameters) {
   };
 }
 
+function validateSavedDattorroSceneParameters(parameters) {
+  if (!isPlainRecord(parameters)) {
+    throw new Error("Saved Dattorro parameters must be a keyed object.");
+  }
+  const expectedKeys = [
+    "mode", "time_seconds", "predelay_ms", "color_percent", "mix_percent",
+  ];
+  if (Object.keys(parameters).length !== expectedKeys.length ||
+      expectedKeys.some((key) => !Object.prototype.hasOwnProperty.call(parameters, key))) {
+    throw new Error("Saved Dattorro parameters are incomplete or unsupported.");
+  }
+  const ranges = {
+    time_seconds: [0.2, 10],
+    predelay_ms: [0, 100],
+    color_percent: [0, 100],
+    mix_percent: [0, 100],
+  };
+  if (typeof parameters.mode !== "string" ||
+      !DATTORRO_SCENE_MODE_NAMES.includes(parameters.mode)) {
+    throw new Error("Saved Dattorro mode must be Room, Plate, or Large.");
+  }
+  const result = { mode: parameters.mode };
+  for (const [key, [minimum, maximum]] of Object.entries(ranges)) {
+    const value = parameters[key];
+    if (typeof value !== "number" || !Number.isFinite(value) ||
+        value < minimum || value > maximum) {
+      throw new Error(`Saved Dattorro ${key} is outside the supported range.`);
+    }
+    result[key] = value;
+  }
+  return result;
+}
+
+function validateSavedEffectSceneParameters(parameters, schemaVersion) {
+  if (!isPlainRecord(parameters)) {
+    throw new Error("Saved scene parameters must be a keyed object.");
+  }
+  if (schemaVersion < 4) {
+    return validateSavedGruntBoostSceneParameters(parameters);
+  }
+  const effectIds = Object.keys(parameters);
+  if (effectIds.length > 2 || effectIds.some((effectId) =>
+    effectId !== GRUNT_BOOST_SCENE_EFFECT_ID &&
+    effectId !== DATTORRO_SCENE_EFFECT_ID)) {
+    throw new Error("Saved scene contains an unsupported effect parameter.");
+  }
+  const result = {};
+  if (Object.prototype.hasOwnProperty.call(
+    parameters, GRUNT_BOOST_SCENE_EFFECT_ID,
+  )) {
+    Object.assign(result, validateSavedGruntBoostSceneParameters({
+      [GRUNT_BOOST_SCENE_EFFECT_ID]: parameters[GRUNT_BOOST_SCENE_EFFECT_ID],
+    }));
+  }
+  if (Object.prototype.hasOwnProperty.call(
+    parameters, DATTORRO_SCENE_EFFECT_ID,
+  )) {
+    result[DATTORRO_SCENE_EFFECT_ID] = validateSavedDattorroSceneParameters(
+      parameters[DATTORRO_SCENE_EFFECT_ID],
+    );
+  }
+  return result;
+}
+
+function dattorroSceneParameterObject(values = DEFAULT_PARAMETERS.dattorroReverb) {
+  const parameters = Array.isArray(values) && values.length === 5
+    ? values
+    : [0, 1.5, 12, 40, 15];
+  return {
+    mode: DATTORRO_SCENE_MODE_NAMES[parameters[0]] || "room",
+    time_seconds: Number(parameters[1]),
+    predelay_ms: Number(parameters[2]),
+    color_percent: Number(parameters[3]),
+    mix_percent: Number(parameters[4]),
+  };
+}
+
 function emptyEffectSceneSlots() {
   return Array.from({ length: EFFECT_SCENE_SLOT_COUNT }, () => null);
 }
 
 function parseEffectSceneDocument(parsed) {
   if (!isPlainRecord(parsed) ||
-      ![1, 2, EFFECT_SCENE_SCHEMA_VERSION].includes(parsed.schemaVersion) ||
+      ![1, 2, 3, EFFECT_SCENE_SCHEMA_VERSION].includes(parsed.schemaVersion) ||
       !Array.isArray(parsed.slots) ||
       parsed.slots.length !== EFFECT_SCENE_SLOT_COUNT) {
     throw new Error("Saved scenes use an unsupported format; existing data was left untouched.");
@@ -8057,14 +8137,14 @@ function parseEffectSceneDocument(parsed) {
       }
       result.cleanBoostDb = cleanBoostDb;
     }
-    if (parsed.schemaVersion === EFFECT_SCENE_SCHEMA_VERSION &&
+    if (parsed.schemaVersion >= 3 &&
         Object.prototype.hasOwnProperty.call(scene, "parameters")) {
-      result.parameters = validateSavedGruntBoostSceneParameters(
-        scene.parameters,
+      result.parameters = validateSavedEffectSceneParameters(
+        scene.parameters, parsed.schemaVersion,
       );
-    } else if (parsed.schemaVersion < EFFECT_SCENE_SCHEMA_VERSION &&
+    } else if (parsed.schemaVersion < 3 &&
                Object.prototype.hasOwnProperty.call(scene, "parameters")) {
-      throw new Error("Parameterized scenes require schema v3.");
+      throw new Error("Parameterized scenes require schema v3 or later.");
     }
     return result;
   });
@@ -8076,6 +8156,7 @@ const BROWSER_PRESET_EFFECT_INDEX = Object.freeze({
   "clean-boost": 9,
   delay: 21,
   "grunt-boost-project-authored": 160,
+  "dattorro-reverb": 162,
 });
 const BROWSER_PRESET_HOST_CONTROL_INDICES = new Set([0, 1, 94, 95]);
 
@@ -8164,32 +8245,52 @@ function validateBrowserPresetName(value, label) {
   }
 }
 
-function browserPresetParameterValues(effectId, parameters, label) {
+function browserPresetParameterValues(effectId, parameters, label,
+                                      includeDefaults = true) {
   if (!Array.isArray(parameters) || parameters.length > 64) {
     throw new Error(`${label} parameters must be a bounded array.`);
   }
-  const allowed = effectId === "clean-boost"
-    ? { gain_db: [0, 24, 0] }
+  const schemas = effectId === "clean-boost"
+    ? { gain_db: { type: "number", minimum: 0, maximum: 24, defaultValue: 0 } }
     : effectId === GRUNT_BOOST_SCENE_EFFECT_ID
-      ? { gain_db: [0, 20, 0] }
-      : { time_ms: [1, 2000, 350], feedback: [0, 0.95, 0.25], mix: [0, 1, 0.25] };
-  const values = Object.fromEntries(
-    Object.entries(allowed).map(([key, bounds]) => [key, bounds[2]]),
-  );
+      ? { gain_db: { type: "number", minimum: 0, maximum: 20, defaultValue: 0 } }
+      : effectId === DATTORRO_SCENE_EFFECT_ID
+        ? {
+          mode: { type: "choice", choices: DATTORRO_SCENE_MODE_NAMES, defaultValue: "room" },
+          time_seconds: { type: "number", minimum: 0.2, maximum: 10, defaultValue: 1.5 },
+          predelay_ms: { type: "number", minimum: 0, maximum: 100, defaultValue: 12 },
+          color_percent: { type: "number", minimum: 0, maximum: 100, defaultValue: 40 },
+          mix_percent: { type: "number", minimum: 0, maximum: 100, defaultValue: 15 },
+        }
+        : {
+          time_ms: { type: "number", minimum: 1, maximum: 2000, defaultValue: 350 },
+          feedback: { type: "number", minimum: 0, maximum: 0.95, defaultValue: 0.25 },
+          mix: { type: "number", minimum: 0, maximum: 1, defaultValue: 0.25 },
+        };
+  const values = includeDefaults
+    ? Object.fromEntries(Object.entries(schemas).map(([key, schema]) => [
+      key, schema.defaultValue,
+    ]))
+    : {};
   const seen = new Set();
   for (const parameter of parameters) {
     assertBrowserPresetObject(
       parameter, `${label} parameter`, ["id", "type", "value"],
     );
     validateBrowserPresetId(parameter.id, `${label} parameter ID`);
-    if (!Object.prototype.hasOwnProperty.call(allowed, parameter.id) ||
-        seen.has(parameter.id) || parameter.type !== "number" ||
-        typeof parameter.value !== "number" ||
-        !Number.isFinite(parameter.value)) {
+    const schema = schemas[parameter.id];
+    if (!schema || seen.has(parameter.id) || parameter.type !== schema.type) {
       throw new Error(`${label} has an unsupported or invalid numeric parameter.`);
     }
-    const [minimum, maximum] = allowed[parameter.id];
-    if (parameter.value < minimum || parameter.value > maximum) {
+    if (schema.type === "choice") {
+      if (typeof parameter.value !== "string" ||
+          !schema.choices.includes(parameter.value)) {
+        throw new Error(`${label} parameter '${parameter.id}' is not a supported choice.`);
+      }
+    } else if (typeof parameter.value !== "number" ||
+               !Number.isFinite(parameter.value) ||
+               parameter.value < schema.minimum ||
+               parameter.value > schema.maximum) {
       throw new Error(`${label} parameter '${parameter.id}' is outside the supported range.`);
     }
     values[parameter.id] = parameter.value;
@@ -8265,7 +8366,7 @@ function parseBrowserPresetDocument(documentText) {
     if (!Object.prototype.hasOwnProperty.call(
       BROWSER_PRESET_EFFECT_INDEX, stage.effect_id,
     )) {
-      throw new Error("Browser preset import currently supports only Clean Boost, Delay, and project-authored Grunt Boost stages.");
+      throw new Error("Browser preset import currently supports only Clean Boost, Delay, project-authored Grunt Boost, and Dattorro Reverb stages.");
     }
     const effectIndex = BROWSER_PRESET_EFFECT_INDEX[stage.effect_id];
     if (stage.effect_version !== 1 || typeof stage.enabled !== "boolean" ||
@@ -8307,7 +8408,7 @@ function parseBrowserPresetDocument(documentText) {
       }
       browserPresetParameterValues(
         baseStage.effect_id, override.parameters,
-        `Preset scene '${scene.id}' override`,
+        `Preset scene '${scene.id}' override`, false,
       );
       overrideStageIds.add(override.stage_id);
     }
@@ -8348,10 +8449,21 @@ function resolveBrowserPresetState(documentValue, sceneId, currentEnabled) {
     "clean-boost": { gain_db: 0 },
     delay: { time_ms: 350, feedback: 0.25, mix: 0.25 },
     [GRUNT_BOOST_SCENE_EFFECT_ID]: { gain_db: 0 },
+    [DATTORRO_SCENE_EFFECT_ID]: [0, 1.5, 12, 40, 15],
   };
   for (const stage of stages.values()) {
     enabled[BROWSER_PRESET_EFFECT_INDEX[stage.effect_id]] = stage.enabled;
-    Object.assign(stageParameters[stage.effect_id], stage.parameters);
+    if (stage.effect_id === DATTORRO_SCENE_EFFECT_ID) {
+      stageParameters[DATTORRO_SCENE_EFFECT_ID] = [
+        DATTORRO_SCENE_MODE_NAMES.indexOf(stage.parameters.mode),
+        stage.parameters.time_seconds,
+        stage.parameters.predelay_ms,
+        stage.parameters.color_percent,
+        stage.parameters.mix_percent,
+      ];
+    } else {
+      Object.assign(stageParameters[stage.effect_id], stage.parameters);
+    }
   }
   return { enabled, stageParameters, sceneName };
 }
@@ -8440,6 +8552,7 @@ function commitBrowserPresetState(state) {
   setCleanBoostUi(state.stageParameters["clean-boost"].gain_db);
   setBrowserPresetDelayUi(state.stageParameters.delay);
   setGruntBoostUi(state.stageParameters[GRUNT_BOOST_SCENE_EFFECT_ID].gain_db);
+  setDattorroReverbUi(state.stageParameters[DATTORRO_SCENE_EFFECT_ID], false);
 }
 
 async function applyBrowserPresetSelection() {
@@ -8586,6 +8699,7 @@ function saveSelectedEffectScene() {
       [GRUNT_BOOST_SCENE_EFFECT_ID]: {
         [GRUNT_BOOST_SCENE_PARAMETER_ID]: Number(DEFAULT_PARAMETERS.gruntBoostDb),
       },
+      [DATTORRO_SCENE_EFFECT_ID]: dattorroSceneParameterObject(),
     },
   };
   try {
@@ -8643,7 +8757,7 @@ function downloadEffectSceneLibrary() {
   const objectUrl = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = objectUrl;
-  link.download = "tabletfx-effect-scenes-v3.json";
+  link.download = "tabletfx-effect-scenes-v4.json";
   link.hidden = true;
   document.body.append(link);
   link.click();
@@ -8693,12 +8807,23 @@ async function loadSelectedEffectScene() {
   const previousCleanBoostDb = Number(DEFAULT_PARAMETERS.cleanBoostDb);
   const previousGruntBoostDb = Number(DEFAULT_PARAMETERS.gruntBoostDb);
   const previousGruntBoostControlDb = Number(gruntBoostControl.value);
+  const previousDattorroParameters = DEFAULT_PARAMETERS.dattorroReverb.slice();
   const savedGruntBoostDb = scene.parameters?.[
     GRUNT_BOOST_SCENE_EFFECT_ID
   ]?.[GRUNT_BOOST_SCENE_PARAMETER_ID];
+  const savedDattorroParameters = scene.parameters?.[DATTORRO_SCENE_EFFECT_ID];
   if (!workletNode) {
     if (scene.cleanBoostDb !== undefined) setCleanBoostUi(scene.cleanBoostDb);
     if (savedGruntBoostDb !== undefined) setGruntBoostUi(savedGruntBoostDb);
+    if (savedDattorroParameters !== undefined) {
+      setDattorroReverbUi([
+        DATTORRO_SCENE_MODE_NAMES.indexOf(savedDattorroParameters.mode),
+        savedDattorroParameters.time_seconds,
+        savedDattorroParameters.predelay_ms,
+        savedDattorroParameters.color_percent,
+        savedDattorroParameters.mix_percent,
+      ], false);
+    }
     effectSceneStatus.value = `Loaded ${scene.name}; it will be active when playback starts.`;
     return { scene, applied: false };
   }
@@ -8726,6 +8851,7 @@ async function loadSelectedEffectScene() {
     setCleanBoostUi(previousCleanBoostDb);
     setGruntBoostUi(previousGruntBoostDb);
     gruntBoostControl.value = String(previousGruntBoostControlDb);
+    setDattorroReverbUi(previousDattorroParameters, false);
     effectSceneStatus.value = result.failedField === "cleanBoostDb"
       ? "Scene not applied; its Clean Boost value was invalid."
       : result.failedField === "parameters"
@@ -8737,6 +8863,15 @@ async function loadSelectedEffectScene() {
   }
   if (scene.cleanBoostDb !== undefined) setCleanBoostUi(scene.cleanBoostDb);
   if (savedGruntBoostDb !== undefined) setGruntBoostUi(savedGruntBoostDb);
+  if (savedDattorroParameters !== undefined) {
+    setDattorroReverbUi([
+      DATTORRO_SCENE_MODE_NAMES.indexOf(savedDattorroParameters.mode),
+      savedDattorroParameters.time_seconds,
+      savedDattorroParameters.predelay_ms,
+      savedDattorroParameters.color_percent,
+      savedDattorroParameters.mix_percent,
+    ], false);
+  }
   effectSceneStatus.value = `Loaded ${scene.name} · 256-frame effect fades.`;
   return { scene, applied: true, result };
 }
@@ -15289,27 +15424,41 @@ for (const control of Object.values(chamberReverbControls)) {
 }
 updateChamberReverb();
 
-function updateDattorroReverb() {
+function setDattorroReverbUi(values, notifyWorklet = true) {
   const controls = dattorroReverbControls;
-  const values = [
-    Number(controls.mode.value),
-    Number(controls.timeSeconds.value),
-    Number(controls.predelayMs.value),
-    Number(controls.colorPercent.value),
-    Number(controls.mixPercent.value),
-  ];
-  DEFAULT_PARAMETERS.dattorroReverb = values;
+  const normalized = values.map(Number);
+  DEFAULT_PARAMETERS.dattorroReverb = normalized;
+  controls.mode.value = String(normalized[0]);
+  controls.timeSeconds.value = String(normalized[1]);
+  controls.predelayMs.value = String(normalized[2]);
+  controls.colorPercent.value = String(normalized[3]);
+  controls.mixPercent.value = String(normalized[4]);
   controls.mode.parentElement.querySelector("output").value =
-    ["Room", "Plate", "Large"][values[0]] || "Room";
+    ["Room", "Plate", "Large"][normalized[0]] || "Room";
   controls.timeSeconds.parentElement.querySelector("output").value =
-    `${values[1].toFixed(2)} s`;
+    `${normalized[1].toFixed(2)} s`;
   controls.predelayMs.parentElement.querySelector("output").value =
-    `${Math.round(values[2])} ms`;
+    `${Math.round(normalized[2])} ms`;
   controls.colorPercent.parentElement.querySelector("output").value =
-    `${Math.round(values[3])}%`;
+    `${Math.round(normalized[3])}%`;
   controls.mixPercent.parentElement.querySelector("output").value =
-    `${Math.round(values[4])}%`;
-  workletNode?.port.postMessage({ type: "dattorro-reverb", value: values });
+    `${Math.round(normalized[4])}%`;
+  if (notifyWorklet) {
+    workletNode?.port.postMessage({
+      type: "dattorro-reverb",
+      value: normalized,
+    });
+  }
+}
+
+function updateDattorroReverb() {
+  setDattorroReverbUi([
+    Number(dattorroReverbControls.mode.value),
+    Number(dattorroReverbControls.timeSeconds.value),
+    Number(dattorroReverbControls.predelayMs.value),
+    Number(dattorroReverbControls.colorPercent.value),
+    Number(dattorroReverbControls.mixPercent.value),
+  ]);
 }
 
 for (const control of Object.values(dattorroReverbControls)) {
@@ -43619,19 +43768,53 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
         actualEnabled: afterInvalidGruntBoostState.value,
       })}`);
     }
+    const dattorroBeforeInvalidScene = DEFAULT_PARAMETERS.dattorroReverb.slice();
+    const invalidDattorroSceneMask = initialState.value.slice();
+    invalidDattorroSceneMask[162] = true;
+    const invalidDattorroSceneRequest = waitForMessage("effect-scene-applied");
+    workletNode.port.postMessage({
+      type: "apply-effect-scene",
+      requestId: 74006,
+      enabled: invalidDattorroSceneMask,
+      parameters: {
+        [DATTORRO_SCENE_EFFECT_ID]: {
+          mode: "spring",
+          time_seconds: 2.7,
+          predelay_ms: 24,
+          color_percent: 61,
+          mix_percent: 42,
+        },
+      },
+    });
+    const invalidDattorroScene = await invalidDattorroSceneRequest;
+    const afterInvalidDattorroSceneStatePromise = waitForMessage("enabled-state");
+    workletNode.port.postMessage({ type: "inspect-enabled" });
+    const afterInvalidDattorroSceneState = await afterInvalidDattorroSceneStatePromise;
+    if (invalidDattorroScene.accepted || invalidDattorroScene.changedCount !== 0 ||
+        invalidDattorroScene.failedField !== "parameters" ||
+        JSON.stringify(DEFAULT_PARAMETERS.dattorroReverb) !==
+          JSON.stringify(dattorroBeforeInvalidScene) ||
+        JSON.stringify(afterInvalidDattorroSceneState.value) !==
+          JSON.stringify(initialState.value)) {
+      throw new Error("Malformed Dattorro scene parameters changed the saved controls or active effect mask.");
+    }
     const legacyEnabledMask = initialState.value.slice(0, -1);
-    for (const schemaVersion of [1, 2, EFFECT_SCENE_SCHEMA_VERSION]) {
+    for (const schemaVersion of [1, 2, 3, EFFECT_SCENE_SCHEMA_VERSION]) {
       const legacyScene = {
         name: `Legacy v${schemaVersion}`,
         enabled: legacyEnabledMask.slice(),
       };
       if (schemaVersion >= 2) legacyScene.cleanBoostDb = 4.5;
-      if (schemaVersion === EFFECT_SCENE_SCHEMA_VERSION) {
+      if (schemaVersion >= 3) {
         legacyScene.parameters = {
           [GRUNT_BOOST_SCENE_EFFECT_ID]: {
             [GRUNT_BOOST_SCENE_PARAMETER_ID]: 12,
           },
         };
+      }
+      if (schemaVersion === EFFECT_SCENE_SCHEMA_VERSION) {
+        legacyScene.parameters[DATTORRO_SCENE_EFFECT_ID] =
+          dattorroSceneParameterObject();
       }
       const document = { schemaVersion, slots: emptyEffectSceneSlots() };
       document.slots[0] = legacyScene;
@@ -43642,14 +43825,16 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
           JSON.stringify(migrated.enabled.slice(0, -1)) !==
             JSON.stringify(legacyEnabledMask) ||
           (schemaVersion >= 2 && migrated.cleanBoostDb !== 4.5) ||
-          (schemaVersion === EFFECT_SCENE_SCHEMA_VERSION &&
+          (schemaVersion >= 3 &&
            migrated.parameters?.[GRUNT_BOOST_SCENE_EFFECT_ID]?.[
              GRUNT_BOOST_SCENE_PARAMETER_ID
-           ] !== 12)) {
+           ] !== 12) ||
+          (schemaVersion === EFFECT_SCENE_SCHEMA_VERSION &&
+           migrated.parameters?.[DATTORRO_SCENE_EFFECT_ID]?.mode !== "room")) {
         throw new Error(`Schema-v${schemaVersion} must append Dattorro as disabled to the exact prior 162-slot mask.`);
       }
     }
-    for (const schemaVersion of [1, 2, EFFECT_SCENE_SCHEMA_VERSION]) {
+    for (const schemaVersion of [1, 2, 3, EFFECT_SCENE_SCHEMA_VERSION]) {
       for (const malformedLength of [EFFECT_NAMES.length - 2,
         EFFECT_NAMES.length + 1]) {
         const malformed = { schemaVersion, slots: emptyEffectSceneSlots() };
@@ -43722,8 +43907,8 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
       },
     };
     clearEffectSceneTestStorage();
-    localStorage.setItem(EFFECT_SCENE_STORAGE_KEY, JSON.stringify({
-      schemaVersion: EFFECT_SCENE_SCHEMA_VERSION,
+    localStorage.setItem(LEGACY_EFFECT_SCENE_STORAGE_KEY, JSON.stringify({
+      schemaVersion: 3,
       slots: legacyV3Slots,
     }));
     const migratedLegacyV3Scenes = readEffectSceneStorage();
@@ -43734,7 +43919,11 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
         migratedLegacyV3Scenes.slots[0]?.cleanBoostDb !== 5 ||
         migratedLegacyV3Scenes.slots[0]?.parameters?.[
           GRUNT_BOOST_SCENE_EFFECT_ID
-        ]?.[GRUNT_BOOST_SCENE_PARAMETER_ID] !== 12) {
+        ]?.[GRUNT_BOOST_SCENE_PARAMETER_ID] !== 12 ||
+        Object.prototype.hasOwnProperty.call(
+          migratedLegacyV3Scenes.slots[0]?.parameters || {},
+          DATTORRO_SCENE_EFFECT_ID,
+        )) {
       throw new Error("Legacy v3 parameterized scenes must retain their settings and append Dattorro as disabled.");
     }
     const invalidStoredGruntScenes = emptyEffectSceneSlots();
@@ -43755,6 +43944,41 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
     }));
     if (!readEffectSceneStorage().error) {
       throw new Error("Invalid schema-v3 Grunt Boost parameters must not load.");
+    }
+    const dattorroSceneV4 = {
+      schemaVersion: 4,
+      slots: emptyEffectSceneSlots(),
+    };
+    dattorroSceneV4.slots[0] = {
+      name: "Dattorro Large",
+      enabled: initialState.value.slice(),
+      parameters: {
+        [GRUNT_BOOST_SCENE_EFFECT_ID]: { gain_db: 4.5 },
+        "dattorro-reverb": {
+          mode: "plate",
+          time_seconds: 3.25,
+          predelay_ms: 24,
+          color_percent: 61,
+          mix_percent: 42,
+        },
+      },
+    };
+    const parsedDattorroSceneV4 = parseEffectSceneDocument(dattorroSceneV4);
+    if (parsedDattorroSceneV4[0]?.parameters?.["dattorro-reverb"]?.mode !== "plate" ||
+        parsedDattorroSceneV4[0]?.parameters?.["dattorro-reverb"]?.time_seconds !== 3.25 ||
+        parsedDattorroSceneV4[0]?.parameters?.[GRUNT_BOOST_SCENE_EFFECT_ID]?.gain_db !== 4.5) {
+      throw new Error("Schema-v4 scenes must round-trip typed Dattorro settings with existing project parameters.");
+    }
+    const invalidDattorroSceneV4 = structuredClone(dattorroSceneV4);
+    invalidDattorroSceneV4.slots[0].parameters["dattorro-reverb"].mode = "spring";
+    let invalidDattorroSceneRejected = false;
+    try {
+      parseEffectSceneDocument(invalidDattorroSceneV4);
+    } catch {
+      invalidDattorroSceneRejected = true;
+    }
+    if (!invalidDattorroSceneRejected) {
+      throw new Error("Schema-v4 scenes must reject unsupported Dattorro modes before changing audio state.");
     }
     const versionedPresetFixture = {
       format: "multifx.preset",
@@ -43797,6 +44021,19 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
           enabled: false,
           parameters: [
             { id: GRUNT_BOOST_SCENE_PARAMETER_ID, type: "number", value: 0 },
+          ],
+        },
+        {
+          id: "stage.dattorro",
+          effect_id: DATTORRO_SCENE_EFFECT_ID,
+          effect_version: 1,
+          enabled: false,
+          parameters: [
+            { id: "mode", type: "choice", value: "room" },
+            { id: "time_seconds", type: "number", value: 1.5 },
+            { id: "predelay_ms", type: "number", value: 12 },
+            { id: "color_percent", type: "number", value: 40 },
+            { id: "mix_percent", type: "number", value: 15 },
           ],
         },
       ],
@@ -43847,6 +44084,22 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
             ],
           },
         ],
+      }, {
+        id: "scene.dattorro-large",
+        name: "Dattorro Large",
+        overrides: [
+          {
+            stage_id: "stage.dattorro",
+            enabled: true,
+            parameters: [
+              { id: "mode", type: "choice", value: "large" },
+              { id: "time_seconds", type: "number", value: 2.7 },
+              { id: "predelay_ms", type: "number", value: 24 },
+              { id: "color_percent", type: "number", value: 61 },
+              { id: "mix_percent", type: "number", value: 42 },
+            ],
+          },
+        ],
       }],
     };
     const invalidVersionedPresetMask = initialState.value.slice();
@@ -43862,6 +44115,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
         "clean-boost": { gain_db: 0 },
         delay: { time_ms: 350, feedback: 0.25, mix: 1.01 },
         [GRUNT_BOOST_SCENE_EFFECT_ID]: { gain_db: 0 },
+        [DATTORRO_SCENE_EFFECT_ID]: [0, 1.5, 12, 40, 15],
       },
     });
     const invalidVersionedPreset = await invalidVersionedPresetPromise;
@@ -43888,6 +44142,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
         "clean-boost": { gain_db: 0 },
         delay: { time_ms: 350, feedback: 0.25, mix: 0.25 },
         [GRUNT_BOOST_SCENE_EFFECT_ID]: { gain_db: 20.1 },
+        [DATTORRO_SCENE_EFFECT_ID]: [0, 1.5, 12, 40, 15],
       },
     });
     const invalidVersionedGrunt = await invalidVersionedGruntPromise;
@@ -43915,6 +44170,9 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
     const gruntBoostPresetState = resolveBrowserPresetState(
       parsedVersionedPreset, "scene.grunt-boost", initialState.value,
     );
+    const dattorroPresetState = resolveBrowserPresetState(
+      parsedVersionedPreset, "scene.dattorro-large", initialState.value,
+    );
     if (basePresetState.enabled.length !== EFFECT_NAMES.length ||
         !basePresetState.enabled[9] || basePresetState.enabled[21] ||
         basePresetState.enabled[160] ||
@@ -43928,6 +44186,11 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
         !gruntBoostPresetState.enabled[160] || gruntBoostPresetState.enabled[9] ||
         gruntBoostPresetState.enabled[21] ||
         gruntBoostPresetState.stageParameters[GRUNT_BOOST_SCENE_EFFECT_ID].gain_db !== 12 ||
+        JSON.stringify(basePresetState.stageParameters[DATTORRO_SCENE_EFFECT_ID]) !==
+          JSON.stringify([0, 1.5, 12, 40, 15]) ||
+        !dattorroPresetState.enabled[162] ||
+        JSON.stringify(dattorroPresetState.stageParameters[DATTORRO_SCENE_EFFECT_ID]) !==
+          JSON.stringify([2, 2.7, 24, 61, 42]) ||
         delaySceneState.enabled[0] !== initialState.value[0] ||
         delaySceneState.enabled[1] !== initialState.value[1] ||
         delaySceneState.enabled.some((enabled, index) =>
@@ -43960,9 +44223,19 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
     } catch (error) {
       invalidGruntPresetRejected = String(error).includes("outside the supported range");
     }
+    const invalidDattorroPreset = structuredClone(versionedPresetFixture);
+    invalidDattorroPreset.stages.find(
+      (stage) => stage.effect_id === DATTORRO_SCENE_EFFECT_ID,
+    ).parameters[0].value = "spring";
+    let invalidDattorroPresetRejected = false;
+    try {
+      parseBrowserPresetDocument(JSON.stringify(invalidDattorroPreset));
+    } catch (error) {
+      invalidDattorroPresetRejected = String(error).includes("supported choice");
+    }
     if (!duplicatePresetRejected || !unsupportedPresetRejected ||
-        !invalidGruntPresetRejected) {
-      throw new Error("Browser preset import must reject duplicate keys, unsupported effects, and out-of-range Grunt Boost values before applying audio.");
+        !invalidGruntPresetRejected || !invalidDattorroPresetRejected) {
+      throw new Error("Browser preset import must reject duplicate keys, unsupported effects, and out-of-range or invalid-choice parameters before applying audio.");
     }
     const originalBrowserPresetFiles = Object.getOwnPropertyDescriptor(
       browserPresetFile, "files",
@@ -43981,9 +44254,10 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
       }
       if (!browserPresetStatus.value.startsWith("Loaded Browser preset smoke") ||
           browserPresetScene.disabled || browserPresetApplyButton.disabled ||
-          browserPresetScene.options.length !== 3 ||
+          browserPresetScene.options.length !== 4 ||
           browserPresetScene.options[1].value !== "scene.delay-only" ||
-          browserPresetScene.options[2].value !== "scene.grunt-boost") {
+          browserPresetScene.options[2].value !== "scene.grunt-boost" ||
+          browserPresetScene.options[3].value !== "scene.dattorro-large") {
         throw new Error("The browser preset file input did not stage the supported v2 preset and its scene.");
       }
       const audioStateBeforeRejectedPreset = JSON.stringify(enabledEffects());
@@ -44200,6 +44474,8 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
     boostSceneMask[cleanBoostIndex] = true;
     const gruntBoostSceneMask = cleanSceneMask.slice();
     gruntBoostSceneMask[gruntBoostIndex] = true;
+    const dattorroSceneMask = cleanSceneMask.slice();
+    dattorroSceneMask[162] = true;
     const setCleanBoostForTest = async (value) => {
       const token = ++resetToken;
       const barrierPromise = waitForMessage("test-barrier-ack");
@@ -44224,6 +44500,18 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
         throw new Error(`Grunt Boost UI/DSP state did not settle to ${value} dB.`);
       }
     };
+    const setDattorroForTest = async (values) => {
+      const token = ++resetToken;
+      const barrierPromise = waitForMessage("test-barrier-ack");
+      setDattorroReverbUi(values);
+      workletNode.port.postMessage({ type: "test-barrier", token });
+      const barrier = await barrierPromise;
+      if (barrier.token !== token ||
+          JSON.stringify(DEFAULT_PARAMETERS.dattorroReverb) !==
+            JSON.stringify(values)) {
+        throw new Error("Dattorro UI/DSP state did not settle to the requested scene values.");
+      }
+    };
     const setSceneTestMask = async (mask) => {
       const boxes = [...document.querySelectorAll("[data-effect]")];
       boxes.forEach((box, index) => {
@@ -44238,7 +44526,10 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
         throw new Error("The scene regression could not establish its requested effect mask.");
       }
     };
-    const saveSceneForTest = (slot, name, mask, cleanBoostDb, gruntBoostDb) => {
+    const saveSceneForTest = (
+      slot, name, mask, cleanBoostDb, gruntBoostDb,
+      dattorroValues = DEFAULT_PARAMETERS.dattorroReverb,
+    ) => {
       sceneSlotSelect.value = String(slot);
       sceneNameInput.value = name;
       sceneSaveButton.click();
@@ -44250,13 +44541,16 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
           saved.slots[slot]?.cleanBoostDb !== cleanBoostDb ||
           saved.slots[slot]?.parameters?.[GRUNT_BOOST_SCENE_EFFECT_ID]?.[
             GRUNT_BOOST_SCENE_PARAMETER_ID
-          ] !== gruntBoostDb) {
+          ] !== gruntBoostDb ||
+          JSON.stringify(saved.slots[slot]?.parameters?.[DATTORRO_SCENE_EFFECT_ID]) !==
+            JSON.stringify(dattorroSceneParameterObject(dattorroValues))) {
         throw new Error(`The browser did not persist effect scene ${name} correctly.`);
       }
     };
     await setSceneTestMask(cleanSceneMask);
     await setCleanBoostForTest(0);
     await setGruntBoostForTest(0);
+    await setDattorroForTest([0, 1.5, 12, 40, 15]);
     saveSceneForTest(0, "Clean", cleanSceneMask, 0, 0);
     await setSceneTestMask(filteredSceneMask);
     saveSceneForTest(1, effectName, filteredSceneMask, 0, 0);
@@ -44267,6 +44561,12 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
     await setCleanBoostForTest(0);
     await setGruntBoostForTest(12);
     saveSceneForTest(3, "Grunt Boost +12 dB", gruntBoostSceneMask, 0, 12);
+    const savedDattorroValues = [1, 2.7, 24, 61, 42];
+    await setSceneTestMask(dattorroSceneMask);
+    await setDattorroForTest(savedDattorroValues);
+    saveSceneForTest(
+      4, "Dattorro Plate", dattorroSceneMask, 0, 12, savedDattorroValues,
+    );
     const exportedSceneLibrary = serializeEffectSceneLibrary();
     const exportedSceneDocument = JSON.parse(exportedSceneLibrary);
     const exportedSceneSlots = JSON.stringify(exportedSceneDocument.slots);
@@ -44287,7 +44587,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
       throw new Error("Import must migrate v2 scenes without inventing v3 parameter values.");
     }
     const restoredSceneImport = importEffectSceneLibrary(exportedSceneLibrary);
-    if (restoredSceneImport.populatedSlots !== 4 ||
+    if (restoredSceneImport.populatedSlots !== 5 ||
         JSON.stringify(effectSceneStorage.slots) !== exportedSceneSlots) {
       throw new Error("Exported browser scene slots did not round-trip through file import.");
     }
@@ -44325,7 +44625,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
     try {
       effectSceneExportButton.click();
       if (!downloadedBlob || downloadedFilename !==
-          "tabletfx-effect-scenes-v3.json" ||
+          "tabletfx-effect-scenes-v4.json" ||
           await downloadedBlob.text() !== exportedSceneLibrary) {
         throw new Error("Export button did not download the validated scene JSON.");
       }
@@ -44344,6 +44644,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
     const importParametersBefore = {
       cleanBoostDb: Number(DEFAULT_PARAMETERS.cleanBoostDb),
       gruntBoostDb: Number(DEFAULT_PARAMETERS.gruntBoostDb),
+      dattorroReverb: DEFAULT_PARAMETERS.dattorroReverb.slice(),
     };
     const importAudioStateBeforePromise = waitForMessage("enabled-state");
     workletNode.port.postMessage({ type: "inspect-enabled" });
@@ -44360,11 +44661,11 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
     try {
       effectSceneImportFile.dispatchEvent(new Event("change"));
       for (let attempt = 0; attempt < 100 &&
-           !effectSceneStatus.value.startsWith("Imported 4 saved scenes.");
+           !effectSceneStatus.value.startsWith("Imported 5 saved scenes.");
            attempt += 1) {
         await new Promise((resolve) => setTimeout(resolve, 5));
       }
-      if (!effectSceneStatus.value.startsWith("Imported 4 saved scenes.") ||
+      if (!effectSceneStatus.value.startsWith("Imported 5 saved scenes.") ||
           JSON.stringify(effectSceneStorage.slots) !== exportedSceneSlots) {
         throw new Error("The browser file-input import did not restore the exported scenes.");
       }
@@ -44377,7 +44678,9 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
           Number(DEFAULT_PARAMETERS.cleanBoostDb) !==
             importParametersBefore.cleanBoostDb ||
           Number(DEFAULT_PARAMETERS.gruntBoostDb) !==
-            importParametersBefore.gruntBoostDb) {
+            importParametersBefore.gruntBoostDb ||
+          JSON.stringify(DEFAULT_PARAMETERS.dattorroReverb) !==
+            JSON.stringify(importParametersBefore.dattorroReverb)) {
         throw new Error("Importing a scene file must leave the active audio state unchanged.");
       }
     } finally {
@@ -44628,6 +44931,69 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
         after: gruntBoostMemoryAfter,
       })}`);
     }
+    await setSceneTestMask(cleanSceneMask);
+    await setDattorroForTest([0, 1.5, 12, 40, 15]);
+    const dattorroMemoryBefore = await readEffectMemory(162);
+    if (dattorroMemoryBefore.bytes <= 0) {
+      throw new Error("Dattorro Reverb state was not prepared before its saved-scene switch.");
+    }
+    const dattorroSceneOutput = await capture(null, 4);
+    const dattorroSceneSwitch = measureSceneSwitch(
+      dattorroSceneOutput, lastAppliedScene, "Dattorro Plate",
+    );
+    const dattorroPresetAfterScene = await inspectAppliedSceneMask();
+    if (!lastAppliedScene.accepted ||
+        lastAppliedScene.parameters?.[DATTORRO_SCENE_EFFECT_ID]?.mode !== "plate" ||
+        lastAppliedScene.parameters?.[DATTORRO_SCENE_EFFECT_ID]?.time_seconds !== 2.7 ||
+        JSON.stringify(DEFAULT_PARAMETERS.dattorroReverb) !==
+          JSON.stringify([1, 2.7, 24, 61, 42]) ||
+        dattorroReverbControls.mode.value !== "1" ||
+        dattorroReverbControls.timeSeconds.value !== "2.7" ||
+        JSON.stringify(dattorroPresetAfterScene) !== JSON.stringify(dattorroSceneMask)) {
+      throw new Error(`The saved Dattorro scene did not restore its mode, parameters, and bypass state: ${JSON.stringify({
+        applied: lastAppliedScene,
+        parameters: DEFAULT_PARAMETERS.dattorroReverb,
+        enabled: dattorroPresetAfterScene[162],
+      })}`);
+    }
+    const dattorroCompareStart = Math.max(
+      8192, dattorroSceneSwitch.switchFrame + 1024,
+    );
+    const dattorroCompareEnd = Math.min(
+      reference.frames, dattorroCompareStart + 8192,
+    );
+    let dattorroDifferenceSquared = 0;
+    let dattorroDifferenceSamples = 0;
+    for (let frame = dattorroCompareStart; frame < dattorroCompareEnd; ++frame) {
+      for (let channel = 0; channel < channels; ++channel) {
+        const sampleIndex = frame * channels + channel;
+        dattorroDifferenceSquared += (
+          dattorroSceneOutput[sampleIndex] - sceneOffOutput[sampleIndex]
+        ) ** 2;
+        dattorroDifferenceSamples += 1;
+      }
+    }
+    const dattorroOutputDifferenceRms = Math.sqrt(
+      dattorroDifferenceSquared / Math.max(dattorroDifferenceSamples, 1),
+    );
+    if (dattorroCompareEnd <= dattorroCompareStart ||
+        dattorroOutputDifferenceRms < 1e-5) {
+      throw new Error(`The saved Dattorro scene did not change captured local guitar audio: ${JSON.stringify({
+        dattorroOutputDifferenceRms,
+        dattorroCompareStart,
+        dattorroCompareEnd,
+      })}`);
+    }
+    const dattorroMemoryAfter = await readEffectMemory(162);
+    if (dattorroMemoryAfter.bytes !== dattorroMemoryBefore.bytes ||
+        dattorroMemoryAfter.chainMemoryBytes !== dattorroMemoryBefore.chainMemoryBytes ||
+        dattorroMemoryAfter.wasmMemoryBytes !== dattorroMemoryBefore.wasmMemoryBytes) {
+      throw new Error(`Loading a Dattorro scene changed prepared DSP memory: ${JSON.stringify({
+        before: dattorroMemoryBefore,
+        after: dattorroMemoryAfter,
+      })}`);
+    }
+    await setSceneTestMask(cleanSceneMask);
     const pitchOffParameters = [0, 0, 100, 50, 0];
     const pitchTransposeParameters = [1, 12, 100, 50, 0];
     setPrePedalPitchParameters(pitchOffParameters);
@@ -44891,6 +45257,77 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
         after: gruntMemoryAfterVersionedPreset,
       })}`);
     }
+    const dattorroMemoryBeforeVersionedPreset = await readEffectMemory(162);
+    const dattorroVersionedPresetOutput = await capture(
+      null, null, [], "scene.dattorro-large",
+    );
+    const dattorroVersionedPresetTransition = measureSceneSwitch(
+      dattorroVersionedPresetOutput, lastAppliedVersionedPreset,
+      "native v2 Dattorro preset", false,
+    );
+    const expectedDattorroPresetMask = resolveBrowserPresetState(
+      browserPresetDocument, "scene.dattorro-large", enabledEffects(),
+    ).enabled;
+    const dattorroPresetMaskAfterApply = await inspectAppliedSceneMask();
+    const expectedDattorroPresetStatus =
+      "Loaded Browser preset smoke · Dattorro Large · 256-frame effect fades.";
+    for (let attempt = 0; attempt < 100 &&
+         browserPresetStatus.value !== expectedDattorroPresetStatus; attempt += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 2));
+    }
+    if (JSON.stringify(dattorroPresetMaskAfterApply) !==
+          JSON.stringify(expectedDattorroPresetMask) ||
+        browserPresetStatus.value !== expectedDattorroPresetStatus ||
+        JSON.stringify(DEFAULT_PARAMETERS.dattorroReverb) !==
+          JSON.stringify([2, 2.7, 24, 61, 42]) ||
+        dattorroReverbControls.mode.value !== "2" ||
+        dattorroReverbControls.timeSeconds.value !== "2.7" ||
+        workletNode !== originalWorkletNode) {
+      throw new Error(`The live native v2 preset did not apply Dattorro mode, parameters, and bypass state: ${JSON.stringify({
+        applied: lastAppliedVersionedPreset,
+        status: browserPresetStatus.value,
+        parameters: DEFAULT_PARAMETERS.dattorroReverb,
+        dattorroPresetMaskAfterApply,
+        expectedDattorroPresetMask,
+      })}`);
+    }
+    const dattorroPresetCompareStart = Math.max(
+      8192, dattorroVersionedPresetTransition.switchFrame + 1024,
+    );
+    const dattorroPresetCompareEnd = Math.min(
+      reference.frames, dattorroPresetCompareStart + 4096,
+    );
+    let dattorroPresetDifferenceSquared = 0;
+    let dattorroPresetDifferenceSamples = 0;
+    for (let frame = dattorroPresetCompareStart;
+         frame < dattorroPresetCompareEnd; ++frame) {
+      for (let channel = 0; channel < channels; ++channel) {
+        const sampleIndex = frame * channels + channel;
+        dattorroPresetDifferenceSquared += (
+          dattorroVersionedPresetOutput[sampleIndex] - dry[sampleIndex]
+        ) ** 2;
+        dattorroPresetDifferenceSamples += 1;
+      }
+    }
+    const dattorroPresetOutputDifferenceRms = Math.sqrt(
+      dattorroPresetDifferenceSquared /
+        Math.max(dattorroPresetDifferenceSamples, 1),
+    );
+    const dattorroMemoryAfterVersionedPreset = await readEffectMemory(162);
+    if (dattorroPresetCompareEnd <= dattorroPresetCompareStart ||
+        dattorroPresetOutputDifferenceRms < 1e-5 ||
+        dattorroMemoryAfterVersionedPreset.bytes !==
+          dattorroMemoryBeforeVersionedPreset.bytes ||
+        dattorroMemoryAfterVersionedPreset.chainMemoryBytes !==
+          dattorroMemoryBeforeVersionedPreset.chainMemoryBytes ||
+        dattorroMemoryAfterVersionedPreset.wasmMemoryBytes !==
+          dattorroMemoryBeforeVersionedPreset.wasmMemoryBytes) {
+      throw new Error(`The native v2 Dattorro preset changed no guitar audio or allocated memory: ${JSON.stringify({
+        outputDifferenceRms: dattorroPresetOutputDifferenceRms,
+        memoryBefore: dattorroMemoryBeforeVersionedPreset,
+        memoryAfter: dattorroMemoryAfterVersionedPreset,
+      })}`);
+    }
     return {
       effect: effectName,
       effectIndex: filterIndex,
@@ -44927,8 +45364,9 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
         schemaVersion: 2,
         acceptedStageIds: [
           "clean-boost", "delay", GRUNT_BOOST_SCENE_EFFECT_ID,
+          DATTORRO_SCENE_EFFECT_ID,
         ],
-        scenes: ["Delay only", "Grunt Boost +12 dB"],
+        scenes: ["Delay only", "Grunt Boost +12 dB", "Dattorro Large"],
         transitionFrames: 256,
         transition: versionedPresetTransition,
         outputDifferenceRms: versionedPresetOutputDifferenceRms,
@@ -44959,9 +45397,18 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
             gruntMemoryAfterVersionedPreset.wasmMemoryBytes,
           workletRestarted: false,
         },
+        dattorroReverb: {
+          scene: "Dattorro Large",
+          mode: "large",
+          parameters: [2, 2.7, 24, 61, 42],
+          transition: dattorroVersionedPresetTransition,
+          outputDifferenceRms: dattorroPresetOutputDifferenceRms,
+          effectStateBytesBefore: dattorroMemoryBeforeVersionedPreset.bytes,
+          effectStateBytesAfter: dattorroMemoryAfterVersionedPreset.bytes,
+        },
       },
       effectSceneSwitch: {
-        savedSlots: 4,
+        savedSlots: 5,
         transitionFrames: 256,
         enable: sceneOn,
         bypass: sceneOff,
@@ -44988,6 +45435,15 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
           chainMemoryBytesAfter: gruntBoostMemoryAfter.chainMemoryBytes,
           wasmMemoryBytesBefore: gruntBoostMemoryBefore.wasmMemoryBytes,
           wasmMemoryBytesAfter: gruntBoostMemoryAfter.wasmMemoryBytes,
+        },
+        dattorroRestore: {
+          effect: "Dattorro Reverb",
+          mode: "plate",
+          parameters: [1, 2.7, 24, 61, 42],
+          transition: dattorroSceneSwitch,
+          outputDifferenceRms: dattorroOutputDifferenceRms,
+          memoryBytesBefore: dattorroMemoryBefore.bytes,
+          memoryBytesAfter: dattorroMemoryAfter.bytes,
         },
         workletRestarted: false,
         chainMemoryBytesBefore: sceneMemoryBefore.chainMemoryBytes,

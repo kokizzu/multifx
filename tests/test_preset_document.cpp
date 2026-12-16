@@ -80,6 +80,63 @@ void test_deterministic_round_trip_and_empty_preset() {
     expect(decoded.scenes.empty(), "a dry preset may have no scenes");
 }
 
+void test_dattorro_v2_parameters_and_scene_round_trip() {
+    auto document = minimal_document();
+    document.stages.clear();
+    Stage reverb;
+    reverb.id = "stage.dattorro";
+    reverb.effect_id = "dattorro-reverb";
+    reverb.effect_version = 1U;
+    reverb.enabled = true;
+    reverb.parameters = {
+        Parameter{"mode", ParameterType::choice, std::string{"large"}},
+        Parameter{"time_seconds", ParameterType::number, 6.4},
+        Parameter{"predelay_ms", ParameterType::number, 100.0},
+        Parameter{"color_percent", ParameterType::number, 73.0},
+        Parameter{"mix_percent", ParameterType::number, 42.0},
+    };
+    document.stages.push_back(reverb);
+
+    Scene plate;
+    plate.id = "scene.plate";
+    plate.name = "Plate";
+    plate.overrides.push_back(SceneOverride{
+        "stage.dattorro", true,
+        {Parameter{"mode", ParameterType::choice, std::string{"plate"}},
+         Parameter{"time_seconds", ParameterType::number, 2.7},
+         Parameter{"predelay_ms", ParameterType::number, 24.0},
+         Parameter{"color_percent", ParameterType::number, 61.0},
+         Parameter{"mix_percent", ParameterType::number, 42.0}}});
+    document.scenes.push_back(std::move(plate));
+
+    std::string json;
+    std::string error;
+    expect(serialize(document, json, error),
+           "Dattorro typed parameters and scene serialize as native v2");
+    expect(json.find("\"schema_version\": 2") != std::string::npos,
+           "Dattorro preset exports with the current native schema version");
+    PresetDocument decoded;
+    expect(parse(json, decoded, error),
+           "Dattorro native-v2 parameters and scene import");
+    expect(decoded == document,
+           "Room/Plate/Large choice and numeric values survive native-v2 round-trip");
+
+    const auto before_rejection = decoded;
+    std::string invalid = json;
+    const std::string choice_type = "\"type\": \"choice\"";
+    const auto type_position = invalid.find(choice_type);
+    expect(type_position != std::string::npos,
+           "serialized Dattorro preset contains its typed choice value");
+    if (type_position != std::string::npos) {
+        invalid.replace(type_position, choice_type.size(),
+                        "\"type\": \"number\"");
+    }
+    expect(!parse(invalid, decoded, error),
+           "native-v2 import rejects a Dattorro choice with the wrong declared type");
+    expect(decoded == before_rejection,
+           "rejected Dattorro native-v2 import leaves the previous document unchanged");
+}
+
 void test_legacy_v1_migration() {
     constexpr std::string_view legacy = R"json({
       "format":"multifx.preset",
@@ -523,6 +580,7 @@ void test_atomic_save_backup_and_load() {
 
 int main() {
     test_deterministic_round_trip_and_empty_preset();
+    test_dattorro_v2_parameters_and_scene_round_trip();
     test_legacy_v1_migration();
     test_stage_and_collection_bounds();
     test_asset_path_hash_and_provenance();
