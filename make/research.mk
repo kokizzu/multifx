@@ -1442,6 +1442,23 @@ verify-tonegrid-browser-scene-v3-checkpoint:
 test-tonegrid-browser-scene-v3-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_browser_scene_v3_checkpoint.py
 
+# ToneGrid browser native-preset-v2 import research ledger.
+.PHONY: plan-tonegrid-browser-preset-v2-checkpoint \
+	apply-tonegrid-browser-preset-v2-checkpoint \
+	verify-tonegrid-browser-preset-v2-checkpoint \
+	test-tonegrid-browser-preset-v2-checkpoint
+plan-tonegrid-browser-preset-v2-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_browser_preset_v2_checkpoint.py plan
+
+apply-tonegrid-browser-preset-v2-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_browser_preset_v2_checkpoint.py apply
+
+verify-tonegrid-browser-preset-v2-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_browser_preset_v2_checkpoint.py verify
+
+test-tonegrid-browser-preset-v2-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_browser_preset_v2_checkpoint.py
+
 # ToneGrid bounded browser processed-take recording research ledger.
 .PHONY: plan-tonegrid-session-recorder-checkpoint \
 	apply-tonegrid-session-recorder-checkpoint \
