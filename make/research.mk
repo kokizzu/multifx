@@ -1459,6 +1459,23 @@ verify-tonegrid-browser-preset-v2-checkpoint:
 test-tonegrid-browser-preset-v2-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_browser_preset_v2_checkpoint.py
 
+# ToneGrid native/browser Grunt Boost preset-v2 research ledger.
+.PHONY: plan-tonegrid-grunt-preset-checkpoint \
+	apply-tonegrid-grunt-preset-checkpoint \
+	verify-tonegrid-grunt-preset-checkpoint \
+	test-tonegrid-grunt-preset-checkpoint
+plan-tonegrid-grunt-preset-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_grunt_preset_checkpoint.py plan
+
+apply-tonegrid-grunt-preset-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_grunt_preset_checkpoint.py apply
+
+verify-tonegrid-grunt-preset-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_grunt_preset_checkpoint.py verify
+
+test-tonegrid-grunt-preset-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_grunt_preset_checkpoint.py
+
 # ToneGrid bounded browser processed-take recording research ledger.
 .PHONY: plan-tonegrid-session-recorder-checkpoint \
 	apply-tonegrid-session-recorder-checkpoint \
