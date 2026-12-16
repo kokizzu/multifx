@@ -2,6 +2,7 @@
 
 #include "tabletfx/effect.hpp"
 #include "tabletfx/nam/model_inspector.hpp"
+#include "tabletfx/nam/post_processor.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -37,6 +38,7 @@ struct ModelRuntimeOptions {
     double sample_rate_hz = 48000.0;
     std::size_t max_block_frames = 128U;
     InspectionLimits inspection_limits{};
+    PostProcessingOptions post_processing{};
 };
 
 // Calculates the NAM architecture-aware content hash without building a
@@ -70,6 +72,8 @@ public:
     [[nodiscard]] bool processing_failed() const noexcept;
     [[nodiscard]] std::size_t scratch_bytes() const noexcept;
     [[nodiscard]] std::size_t model_weight_payload_bytes() const noexcept;
+    [[nodiscard]] std::size_t post_processing_memory_bytes() const noexcept;
+    [[nodiscard]] float normalization_adjustment_db() const noexcept;
 
     void process(std::span<float> interleaved,
                  std::uint16_t channels) noexcept override;

@@ -1,7 +1,9 @@
 #include "tabletfx/nam/model_runtime.hpp"
 
+#include "tabletfx/audio/realtime_effect_graph_switcher.hpp"
 #include "tabletfx/wav.hpp"
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cmath>
@@ -175,6 +177,137 @@ void test_a2_runtime_on_local_prerecorded_guitar() {
     require(!model.processing_failed(), "NAM model failed during repeated processing");
 }
 
+void test_nam_metadata_drives_post_model_processing() {
+    const std::filesystem::path root(TABLETFX_SOURCE_DIR);
+    const auto model_path = root /
+        "third_party/NeuralAmpModelerCore/example_models/A2.nam";
+    const auto guitar_path = root /
+        "testdata/reference_audio/guitar-techs-p3-music/P3_music/audio/"
+        "directinput/directinput_01.wav";
+    const tabletfx::AudioBuffer guitar = tabletfx::read_wav(guitar_path);
+
+    auto raw = tabletfx::nam::NamAmpModel::load_file(model_path);
+    tabletfx::nam::ModelRuntimeOptions options;
+    options.post_processing.normalization_enabled = true;
+    options.post_processing.normalization_trim_db = 0.5F;
+    options.post_processing.amp_eq.enabled = true;
+    options.post_processing.amp_eq.bass_db = 3.0F;
+    options.post_processing.amp_eq.low_cut_enabled = true;
+    options.post_processing.amp_eq.low_cut_hz = 80.0F;
+    auto processed = tabletfx::nam::NamAmpModel::load_file(model_path, options);
+
+    require(processed.inspection().metadata.loudness_db.has_value(),
+            "pinned A2 example is missing its loudness metadata test vector");
+    const double loudness = *processed.inspection().metadata.loudness_db;
+    const float expected_db = static_cast<float>(std::clamp(
+        -18.0 - loudness, -12.0, 12.0)) + 0.5F;
+    require(std::abs(processed.normalization_adjustment_db() - expected_db) < 1e-5F,
+            "NAM runtime did not apply the inspected model loudness and trim");
+    require(processed.post_processing_memory_bytes() ==
+                sizeof(tabletfx::nam::PostProcessor) &&
+                processed.memory_bytes() >= processed.post_processing_memory_bytes(),
+            "NAM runtime omitted embedded post-processing state from its memory lower bound");
+
+    constexpr std::size_t frames = 4096U;
+    std::vector<float> raw_audio(guitar.interleaved.begin(),
+        guitar.interleaved.begin() + static_cast<std::ptrdiff_t>(frames * 2U));
+    std::vector<float> processed_audio = raw_audio;
+    allocation_count.store(0U, std::memory_order_relaxed);
+    count_allocations.store(true, std::memory_order_release);
+    raw.process(raw_audio, 2U);
+    processed.process(processed_audio, 2U);
+    count_allocations.store(false, std::memory_order_release);
+    require(allocation_count.load(std::memory_order_relaxed) == 0U,
+            "integrated NAM model and post-processing allocated on the audio path");
+    bool differs = false;
+    for (std::size_t frame = 0U; frame < frames; ++frame) {
+        require(std::isfinite(processed_audio[frame * 2U]) &&
+                    processed_audio[frame * 2U] == processed_audio[frame * 2U + 1U],
+                "integrated NAM post-processing produced invalid stereo output");
+        differs = differs || std::abs(processed_audio[frame * 2U] -
+                                      raw_audio[frame * 2U]) > 1e-6F;
+    }
+    require(differs,
+            "NAM metadata normalization and model-attached EQ did not affect model output");
+
+    std::vector<float> bypassed(guitar.interleaved.begin(),
+                                guitar.interleaved.begin() + 256);
+    const auto dry = bypassed;
+    processed.process_bypassed(bypassed, 2U);
+    require(bypassed == dry,
+            "NAM model bypass applied normalization or EQ to the dry signal");
+    require(!processed.processing_failed(),
+            "NAM model failed while processing with post-model DSP enabled");
+}
+
+void test_prepared_nam_graph_switch_has_no_silent_gap() {
+    const std::filesystem::path root(TABLETFX_SOURCE_DIR);
+    const auto model_path = root /
+        "third_party/NeuralAmpModelerCore/example_models/A2.nam";
+    const auto guitar_path = root /
+        "testdata/reference_audio/guitar-techs-p3-music/P3_music/audio/"
+        "directinput/directinput_01.wav";
+    const tabletfx::AudioBuffer guitar = tabletfx::read_wav(guitar_path);
+
+    auto old_model = tabletfx::nam::NamAmpModel::load_file(model_path);
+    tabletfx::nam::ModelRuntimeOptions replacement_options;
+    replacement_options.post_processing.normalization_enabled = true;
+    replacement_options.post_processing.amp_eq.enabled = true;
+    replacement_options.post_processing.amp_eq.mid_db = 2.0F;
+    auto replacement_model = tabletfx::nam::NamAmpModel::load_file(
+        model_path, replacement_options);
+    tabletfx::audio::RealtimeEffectChain old_graph;
+    tabletfx::audio::RealtimeEffectChain replacement_graph;
+    require(old_graph.add(old_model, true) &&
+                replacement_graph.add(replacement_model, true),
+            "prepared NAM graph rejected its single model stage");
+
+    tabletfx::audio::RealtimeEffectGraphSwitcher switcher;
+    require(switcher.set_initial_graph(old_graph) &&
+                switcher.request_graph(replacement_graph),
+            "prepared NAM graph handoff was not accepted");
+
+    constexpr std::size_t frames = 64U;
+    constexpr std::size_t samples = frames * 2U;
+    std::array<float, samples> input{};
+    std::array<float, samples> output{};
+    std::array<float, samples> active_audio{};
+    std::array<float, samples> old_dry_scratch{};
+    std::array<float, samples> replacement_dry_scratch{};
+    bool non_silent = true;
+    allocation_count.store(0U, std::memory_order_relaxed);
+    count_allocations.store(true, std::memory_order_release);
+    for (std::size_t block = 0U; block < 4U; ++block) {
+        const std::size_t start_frame = 2048U + block * frames;
+        for (std::size_t frame = 0U; frame < frames; ++frame) {
+            const std::size_t source = (start_frame + frame) * 2U;
+            input[frame * 2U] = guitar.interleaved[source];
+            input[frame * 2U + 1U] = guitar.interleaved[source + 1U];
+        }
+        require(switcher.process(input, output, 2U, active_audio,
+                                 old_dry_scratch, replacement_dry_scratch),
+                "prepared NAM graph failed during its 256-frame handoff");
+        float peak = 0.0F;
+        for (float sample : output) {
+            require(std::isfinite(sample),
+                    "prepared NAM graph handoff produced non-finite output");
+            peak = std::max(peak, std::abs(sample));
+        }
+        non_silent = non_silent && peak > 1e-7F;
+    }
+    count_allocations.store(false, std::memory_order_release);
+    require(allocation_count.load(std::memory_order_relaxed) == 0U,
+            "prepared NAM graph handoff allocated on the audio callback");
+    require(non_silent,
+            "prepared NAM model swap introduced a silent callback block");
+    require(switcher.state() ==
+                tabletfx::audio::RealtimeEffectGraphSwitcher::State::Retired &&
+                switcher.take_retired_graph() == &old_graph,
+            "old NAM graph was not retained through its final callback use");
+    require(switcher.current_graph() == &replacement_graph,
+            "replacement NAM graph was not retained after the handoff");
+}
+
 void test_rate_and_architecture_limits() {
     const std::filesystem::path root(TABLETFX_SOURCE_DIR);
     const auto model_path = root /
@@ -190,6 +323,20 @@ void test_rate_and_architecture_limits() {
     }
     require(rate_rejected,
             "runtime accepted an unadapted 44.1 kHz host for a 48 kHz NAM model");
+
+    tabletfx::nam::ModelRuntimeOptions invalid_post_processing;
+    invalid_post_processing.post_processing.amp_eq.enabled = true;
+    invalid_post_processing.post_processing.amp_eq.low_cut_hz = 19.0F;
+    bool post_processing_rejected = false;
+    try {
+        (void)tabletfx::nam::NamAmpModel::load_file(
+            model_path, invalid_post_processing);
+    } catch (const tabletfx::nam::ModelRuntimeError& error) {
+        post_processing_rejected = error.code() ==
+            tabletfx::nam::ModelRuntimeErrorCode::InvalidOptions;
+    }
+    require(post_processing_rejected,
+            "NAM loader accepted Amp EQ controls outside documented bounds");
 
     const auto linear_path = write_temp_model(
         R"({"version":"0.7.0","architecture":"Linear","config":{},"weights":[0]})");
@@ -232,6 +379,8 @@ int main() {
         test_nam_weights_hash_vectors_and_structure();
         test_hash_claim_mismatch_is_rejected_before_architecture_loading();
         test_a2_runtime_on_local_prerecorded_guitar();
+        test_nam_metadata_drives_post_model_processing();
+        test_prepared_nam_graph_switch_has_no_silent_gap();
         test_rate_and_architecture_limits();
     } catch (const std::exception& error) {
         count_allocations.store(false, std::memory_order_release);

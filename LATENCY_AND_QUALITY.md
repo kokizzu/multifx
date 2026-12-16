@@ -74,9 +74,12 @@ as the format's 48 kHz default. The processor takes the left channel of a
 stereo float32 stream and duplicates its mono model output to both channels.
 It uses two preallocated 128-float scratch arrays (1,024 B), splits larger
 blocks without callback allocation, and advances model state when bypassed.
-There is no PCM conversion inside the effect. It has not yet been connected to
-the production graph, app picker, browser/WASM, or Windows live host; therefore
-these measurements do not establish model-toggle or preset-switch continuity.
+There is no PCM conversion inside the effect. A focused native regression wraps
+two prepared NAM processors in the existing graph switcher and verifies its
+256-frame handoff without a silent block or callback allocation. The runtime is
+still not connected to the production app graph or picker, browser/WASM, or
+Windows live host; the test does not establish full user-visible preset loading
+or switching.
 
 The preliminary Release benchmark ran on an AMD Ryzen 9 5950X with the Core's
 A2 example model (14,017 weights, no embedded `weights_hash` claim) and the
@@ -109,6 +112,52 @@ WASAPI still converts endpoint PCM once at capture into float32, keeps effects
 in float32, then encodes once at final render. Browser AudioWorklet also uses
 Float32. Android/Linux live adapters and device-rate conversion remain open;
 the NAM stage itself performs no ADC/DAC or PCM conversion.
+
+## ToneGrid-inspired NAM Amp Normalization and Amp EQ (2026-12-16)
+
+The fixed-state post-model processor is attached to `NamAmpModel` and runs on
+its mono float32 model output before that result is copied to the stereo host
+buffer. It keeps the existing single decode/encode boundary: no effect performs
+PCM conversion or ADC/DAC work. Both options are disabled/neutral by default.
+Normalization is static metadata correction, not a level detector, compressor,
+or limiter: it targets −18 LUFS, clamps automatic correction to ±12 dB, then
+adds an optional ±24 dB manual trim. Gain ramps linearly from unity over 25 ms.
+
+The model-attached EQ uses fixed 150 Hz Bass, 425 Hz Mid, and 1.8 kHz Treble
+bands (each ±12 dB), optional 20–500 Hz Low Cut and 2–20 kHz High Cut, a
+parametric Low Mid (80–2,000 Hz, ±12 dB, Q 0.3–4), Presence (400–12,000 Hz,
+±12 dB, Q 0.3–4), and a Depth low shelf (40–250 Hz, ±6 dB). Coefficients are
+prepared off the callback; the EQ wet path ramps over 25 ms. The implementation
+is independently authored from the pinned ToneGrid source parameter map; no
+ToneGrid code or content is copied. Bypass advances NAM and filter state while
+the output remains bit-exact dry. Prepared graph replacement crossfades over
+256 frames and retains the old graph through its last callback, but the app has
+not yet wired full model preset loading or all host routes.
+
+On an AMD Ryzen 9 5950X Release build, with the A2 Core example and local
+Guitar-TECHS stereo DI, 48 kHz / 128-frame calls (2.6667 ms deadline), 1,000
+warm-up and 5,000 measured callbacks per profile, the measured post-stage costs
+were:
+
+| Profile | State | Fixed latency | Callback budget use (p50 / p95 / p99 / p99.9 / max) | Misses |
+| --- | ---: | ---: | --- | ---: |
+| Metadata normalization | 512 B | 0 samples | 0.0030% / 0.0034% / 0.0034% / 0.0068% / 0.0075% | 0 / 5,000 |
+| Eight-filter Amp EQ | 512 B | 0 samples | 0.0773% / 0.0780% / 0.0889% / 0.2677% / 0.5760% | 0 / 5,000 |
+| Normalization + Amp EQ | 512 B | 0 samples | 0.0791% / 0.0799% / 0.0882% / 0.2951% / 0.5749% | 0 / 5,000 |
+
+The combined NAM plus post-stage model call used 5.1159% / 5.6206% / 6.2338%
+/ 8.9511% / 9.2695% of the callback budget and missed 0 / 5,000 deadlines.
+Preparing the replacement model took 15.3439 ms. Two model processors require
+116,360 B of reported processor state, with 3,072 B of switch workspaces and
+120 B switcher storage. The prepared overlap p95 was 11.3662% of the deadline,
+with 0 / 512 misses. Process RSS grew 3,436,544 B after first-model loading and
+1,859,584 B after loading the second model; these RSS deltas include Core and
+runtime allocations and are not exact model-owned bytes. Host load averages
+were 8.87/9.33/8.57 before and 8.67/9.24/8.56 after the run, so timings are
+preliminary desktop measurements and need a quieter repeat. `make -s
+test-nam-post-processor` and `make -s test-nam-model-runtime` pass, and the
+shared implementation plus benchmark cross-compiles with MinGW; browser/WASM
+and Windows live-host integration remain open.
 
 ## ToneGrid-inspired Tone Tilt and ADT Spread (2026-12-16)
 

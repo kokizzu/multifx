@@ -1,5 +1,6 @@
 #include "tabletfx/nam/model_runtime.hpp"
 
+#include "tabletfx/audio/realtime_effect_graph_switcher.hpp"
 #include "tabletfx/wav.hpp"
 
 #include <algorithm>
@@ -55,6 +56,147 @@ constexpr double kBlockDeadlineMs =
     return sorted[std::min(index, sorted.size() - 1U)];
 }
 
+void benchmark_post_stage(
+    std::string_view name,
+    const tabletfx::nam::PostProcessingOptions& options,
+    std::optional<double> loudness_db,
+    const std::array<float, kBlockFrames>& source) {
+    tabletfx::nam::PostProcessor processor;
+    if (!processor.prepare(kSampleRate, loudness_db, options)) {
+        throw std::runtime_error("NAM post-processing benchmark options were rejected");
+    }
+    std::array<float, kBlockFrames> block{};
+    const auto process_block = [&]() {
+        block = source;
+        const auto start = std::chrono::steady_clock::now();
+        processor.process(block);
+        const auto end = std::chrono::steady_clock::now();
+        return std::chrono::duration<double, std::milli>(end - start).count();
+    };
+    for (std::size_t index = 0U; index < kWarmupBlocks; ++index) {
+        (void)process_block();
+    }
+    std::vector<double> durations;
+    durations.reserve(kMeasuredBlocks);
+    for (std::size_t index = 0U; index < kMeasuredBlocks; ++index) {
+        durations.push_back(process_block());
+    }
+    std::sort(durations.begin(), durations.end());
+    const std::size_t misses = static_cast<std::size_t>(std::count_if(
+        durations.begin(), durations.end(), [](double milliseconds) {
+            return milliseconds >= kBlockDeadlineMs;
+        }));
+    const auto percent = [&](double fraction) {
+        return 100.0 * percentile(durations, fraction) / kBlockDeadlineMs;
+    };
+    std::cout << "post_stage=" << name << '\n'
+              << "post_stage_state_bytes=" << processor.memory_bytes() << '\n'
+              << "post_stage_fixed_latency_samples="
+              << processor.fixed_latency_samples() << '\n'
+              << "post_stage_use_percent_p50=" << percent(0.50) << '\n'
+              << "post_stage_use_percent_p95=" << percent(0.95) << '\n'
+              << "post_stage_use_percent_p99=" << percent(0.99) << '\n'
+              << "post_stage_use_percent_p999=" << percent(0.999) << '\n'
+              << "post_stage_use_percent_max=" << percent(1.0) << '\n'
+              << "post_stage_deadline_misses=" << misses << '\n';
+}
+
+void benchmark_prepared_model_swap(
+    tabletfx::nam::NamAmpModel& current_model,
+    const std::filesystem::path& model_path,
+    const tabletfx::nam::ModelRuntimeOptions& replacement_options,
+    const tabletfx::AudioBuffer& guitar,
+    std::uint64_t& rss_after_overlap) {
+    const auto prepare_start = std::chrono::steady_clock::now();
+    auto replacement_model = tabletfx::nam::NamAmpModel::load_file(
+        model_path, replacement_options);
+    const auto prepare_end = std::chrono::steady_clock::now();
+    rss_after_overlap = resident_bytes();
+
+    tabletfx::audio::RealtimeEffectChain current_graph;
+    tabletfx::audio::RealtimeEffectChain replacement_graph;
+    if (!current_graph.add(current_model, true) ||
+        !replacement_graph.add(replacement_model, true)) {
+        throw std::runtime_error("prepared NAM model graph could not be assembled");
+    }
+    tabletfx::audio::RealtimeEffectGraphSwitcher switcher;
+    if (!switcher.set_initial_graph(current_graph)) {
+        throw std::runtime_error("NAM graph switcher rejected its initial graph");
+    }
+
+    std::array<float, kBlockFrames * 2U> input{};
+    std::array<float, kBlockFrames * 2U> output{};
+    std::array<float, kBlockFrames * 2U> active_audio{};
+    std::array<float, kBlockFrames * 2U> current_dry_scratch{};
+    std::array<float, kBlockFrames * 2U> replacement_dry_scratch{};
+    constexpr std::size_t warmup_swaps = 16U;
+    constexpr std::size_t measured_swaps = 256U;
+    std::vector<double> durations;
+    durations.reserve(measured_swaps * 2U);
+    const std::size_t source_frames = guitar.frames() - kBlockFrames;
+    tabletfx::audio::RealtimeEffectChain* active_graph = &current_graph;
+
+    for (std::size_t swap = 0U; swap < warmup_swaps + measured_swaps; ++swap) {
+        tabletfx::audio::RealtimeEffectChain* const next_graph =
+            active_graph == &current_graph ? &replacement_graph : &current_graph;
+        if (!switcher.request_graph(*next_graph)) {
+            throw std::runtime_error("NAM graph switch request was rejected");
+        }
+        for (std::size_t block = 0U; block < 2U; ++block) {
+            const std::size_t sequence = swap * 2U + block;
+            const std::size_t frame =
+                (sequence * kBlockFrames) % source_frames;
+            const std::size_t offset = frame * guitar.channels;
+            std::copy_n(guitar.interleaved.data() + offset,
+                        input.size(), input.data());
+            const auto start = std::chrono::steady_clock::now();
+            const bool processed = switcher.process(
+                input, output, 2U, active_audio, current_dry_scratch,
+                replacement_dry_scratch);
+            const auto end = std::chrono::steady_clock::now();
+            if (!processed) {
+                throw std::runtime_error("NAM prepared graph swap processing failed");
+            }
+            if (swap >= warmup_swaps) {
+                durations.push_back(std::chrono::duration<double, std::milli>(
+                    end - start).count());
+            }
+        }
+        if (switcher.take_retired_graph() != active_graph) {
+            throw std::runtime_error("NAM graph swap retired the wrong graph");
+        }
+        active_graph = next_graph;
+    }
+
+    std::sort(durations.begin(), durations.end());
+    const std::size_t misses = static_cast<std::size_t>(std::count_if(
+        durations.begin(), durations.end(), [](double milliseconds) {
+            return milliseconds >= kBlockDeadlineMs;
+        }));
+    const auto percent = [&](double fraction) {
+        return 100.0 * percentile(durations, fraction) / kBlockDeadlineMs;
+    };
+    const std::size_t overlap_processor_bytes =
+        current_graph.processor_bytes() + replacement_graph.processor_bytes();
+    const std::size_t workspace_bytes =
+        tabletfx::audio::RealtimeEffectGraphSwitcher::workspace_bytes(input.size());
+    std::cout << "model_swap_preparation_ms="
+              << std::chrono::duration<double, std::milli>(
+                     prepare_end - prepare_start).count() << '\n'
+              << "model_swap_overlap_processor_memory_lower_bound_bytes="
+              << overlap_processor_bytes << '\n'
+              << "model_swap_workspace_bytes=" << workspace_bytes << '\n'
+              << "model_swap_switcher_storage_bytes=" << switcher.storage_bytes() << '\n'
+              << "model_swap_crossfade_frames="
+              << tabletfx::audio::RealtimeEffectGraphSwitcher::kCrossfadeFrames << '\n'
+              << "model_swap_overlap_use_percent_p50=" << percent(0.50) << '\n'
+              << "model_swap_overlap_use_percent_p95=" << percent(0.95) << '\n'
+              << "model_swap_overlap_use_percent_p99=" << percent(0.99) << '\n'
+              << "model_swap_overlap_use_percent_p999=" << percent(0.999) << '\n'
+              << "model_swap_overlap_use_percent_max=" << percent(1.0) << '\n'
+              << "model_swap_overlap_deadline_misses=" << misses << '\n';
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -108,6 +250,10 @@ int main(int argc, char** argv) {
             durations.push_back(process_block(kWarmupBlocks + index));
         }
         std::sort(durations.begin(), durations.end());
+        std::array<float, kBlockFrames> nam_output{};
+        for (std::size_t frame = 0U; frame < kBlockFrames; ++frame) {
+            nam_output[frame] = block[frame * 2U];
+        }
         const std::size_t deadline_misses = static_cast<std::size_t>(
             std::count_if(durations.begin(), durations.end(),
                           [](double milliseconds) {
@@ -149,12 +295,54 @@ int main(int argc, char** argv) {
                   << 100.0 * durations.back() / kBlockDeadlineMs << '\n'
                   << "mean_callback_ms=" << mean_ms << '\n'
                   << "deadline_misses=" << deadline_misses << '\n';
+
+        tabletfx::nam::PostProcessingOptions normalization;
+        normalization.normalization_enabled = true;
+        benchmark_post_stage("metadata-normalization", normalization,
+                             amp.inspection().metadata.loudness_db, nam_output);
+
+        tabletfx::nam::PostProcessingOptions amp_eq;
+        amp_eq.amp_eq.enabled = true;
+        amp_eq.amp_eq.bass_db = 3.0F;
+        amp_eq.amp_eq.mid_db = -2.0F;
+        amp_eq.amp_eq.treble_db = 1.0F;
+        amp_eq.amp_eq.low_cut_enabled = true;
+        amp_eq.amp_eq.low_cut_hz = 80.0F;
+        amp_eq.amp_eq.high_cut_enabled = true;
+        amp_eq.amp_eq.high_cut_hz = 16000.0F;
+        amp_eq.amp_eq.low_mid_hz = 250.0F;
+        amp_eq.amp_eq.low_mid_db = 2.0F;
+        amp_eq.amp_eq.low_mid_q = 1.0F;
+        amp_eq.amp_eq.presence_hz = 3000.0F;
+        amp_eq.amp_eq.presence_db = -1.0F;
+        amp_eq.amp_eq.presence_q = 1.0F;
+        amp_eq.amp_eq.depth_db = 1.0F;
+        amp_eq.amp_eq.depth_hz = 100.0F;
+        benchmark_post_stage("amp-eq", amp_eq,
+                             amp.inspection().metadata.loudness_db, nam_output);
+
+        tabletfx::nam::PostProcessingOptions combined = normalization;
+        combined.amp_eq = amp_eq.amp_eq;
+        benchmark_post_stage("normalization-plus-amp-eq", combined,
+                             amp.inspection().metadata.loudness_db, nam_output);
+        tabletfx::nam::ModelRuntimeOptions replacement_options;
+        replacement_options.sample_rate_hz = kSampleRate;
+        replacement_options.max_block_frames = kBlockFrames;
+        replacement_options.post_processing = combined;
+        std::uint64_t rss_after_overlap = 0U;
+        benchmark_prepared_model_swap(amp, argv[1], replacement_options,
+                                      guitar, rss_after_overlap);
         if (rss_before == 0U || rss_after_model == 0U || rss_after_audio == 0U) {
             std::cout << "process_rss_note=unavailable on this platform\n";
         } else {
             std::cout << "process_rss_model_delta_bytes="
                       << (rss_after_model > rss_before
                               ? rss_after_model - rss_before : 0U) << '\n';
+            std::cout << "process_rss_after_prepared_swap_models_bytes="
+                      << rss_after_overlap << '\n'
+                      << "process_rss_second_model_delta_bytes="
+                      << (rss_after_overlap > rss_after_audio
+                              ? rss_after_overlap - rss_after_audio : 0U) << '\n';
         }
         return 0;
     } catch (const std::exception& error) {

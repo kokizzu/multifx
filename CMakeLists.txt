@@ -761,6 +761,7 @@ target_include_directories(tabletfx_nam_inspector PUBLIC include)
 
 add_library(tabletfx_nam_runtime_objects OBJECT
     src/nam/model_runtime.cpp
+    src/nam/post_processor.cpp
     src/nam/weights_hash.cpp)
 target_include_directories(tabletfx_nam_runtime_objects PUBLIC include)
 target_include_directories(tabletfx_nam_runtime_objects SYSTEM PRIVATE
@@ -805,6 +806,13 @@ if(BUILD_TESTING)
         PRIVATE tabletfx_nam_runtime tabletfx_core)
     add_test(NAME tabletfx_nam_model_runtime_tests
         COMMAND tabletfx_nam_model_runtime_tests)
+
+    add_executable(tabletfx_nam_post_processor_tests
+        tests/test_nam_post_processor.cpp)
+    target_link_libraries(tabletfx_nam_post_processor_tests
+        PRIVATE tabletfx_nam_runtime)
+    add_test(NAME tabletfx_nam_post_processor_tests
+        COMMAND tabletfx_nam_post_processor_tests)
 
     add_executable(tabletfx_essex_vibe_tests tests/test_essex_vibe.cpp)
     target_link_libraries(tabletfx_essex_vibe_tests PRIVATE tabletfx_core)

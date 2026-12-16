@@ -114,6 +114,7 @@ ModelRuntimeErrorCode ModelRuntimeError::code() const noexcept {
 struct NamAmpModel::Impl {
     Inspection inspection;
     std::unique_ptr<::nam::DSP> dsp;
+    PostProcessor post_processor;
     std::vector<float> input_scratch;
     std::vector<float> output_scratch;
     std::size_t max_block_frames = 0U;
@@ -136,7 +137,8 @@ NamAmpModel NamAmpModel::load_file(const std::filesystem::path& path,
         options.max_block_frames == 0U || options.max_block_frames > 4096U ||
         options.max_block_frames > static_cast<std::size_t>(
                                        std::numeric_limits<int>::max()) ||
-        options.inspection_limits.max_file_bytes == 0U) {
+        options.inspection_limits.max_file_bytes == 0U ||
+        !valid_post_processing_options(options.post_processing)) {
         throw ModelRuntimeError(ModelRuntimeErrorCode::InvalidOptions,
                                 "NAM runtime options are outside the supported bounds");
     }
@@ -145,6 +147,13 @@ NamAmpModel NamAmpModel::load_file(const std::filesystem::path& path,
         path, options.inspection_limits);
     Inspection inspection = inspect_nam_document(
         document, options.inspection_limits);
+    PostProcessor post_processor;
+    if (!post_processor.prepare(options.sample_rate_hz,
+                                inspection.metadata.loudness_db,
+                                options.post_processing)) {
+        throw ModelRuntimeError(ModelRuntimeErrorCode::InvalidOptions,
+                                "NAM post-processing settings are outside the supported bounds");
+    }
 
     bool hash_verified = false;
     if (inspection.claimed_weights_hash.has_value()) {
@@ -212,6 +221,7 @@ NamAmpModel NamAmpModel::load_file(const std::filesystem::path& path,
     auto impl = std::make_unique<Impl>();
     impl->inspection = std::move(inspection);
     impl->dsp = std::move(dsp);
+    impl->post_processor = std::move(post_processor);
     impl->input_scratch.resize(options.max_block_frames);
     impl->output_scratch.resize(options.max_block_frames);
     impl->max_block_frames = options.max_block_frames;
@@ -251,6 +261,14 @@ std::size_t NamAmpModel::scratch_bytes() const noexcept {
 
 std::size_t NamAmpModel::model_weight_payload_bytes() const noexcept {
     return impl_ ? impl_->weight_payload_bytes : 0U;
+}
+
+std::size_t NamAmpModel::post_processing_memory_bytes() const noexcept {
+    return impl_ ? impl_->post_processor.memory_bytes() : 0U;
+}
+
+float NamAmpModel::normalization_adjustment_db() const noexcept {
+    return impl_ ? impl_->post_processor.normalization_adjustment_db() : 0.0F;
 }
 
 void NamAmpModel::process(std::span<float> interleaved,
@@ -299,6 +317,14 @@ void NamAmpModel::process_impl(std::span<float> interleaved,
             impl_->processing_failed.store(true, std::memory_order_release);
             return;
         }
+        for (std::size_t frame = 0U; frame < block_frames; ++frame) {
+            if (!std::isfinite(impl_->output_scratch[frame])) {
+                impl_->processing_failed.store(true, std::memory_order_release);
+                return;
+            }
+        }
+        impl_->post_processor.process(
+            std::span<float>(impl_->output_scratch.data(), block_frames));
         for (std::size_t frame = 0U; frame < block_frames; ++frame) {
             if (!std::isfinite(impl_->output_scratch[frame])) {
                 impl_->processing_failed.store(true, std::memory_order_release);
