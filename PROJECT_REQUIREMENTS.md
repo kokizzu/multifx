@@ -74,8 +74,12 @@ latency, and memory reporting aligned across the interface and DSP.
   for the render endpoint. The browser test path already uses floating-point
   samples. Linux JACK/PipeWire receives planar float32 at the server rate and
   uses preallocated planar/interleaved copies around the shared processor;
-  JACK/server owns physical-interface PCM and rate conversion. Android Oboe
-  remains unimplemented; verify the same single-boundary rule there.
+  JACK/server owns physical-interface PCM and rate conversion. The Android Oboe
+  callback adapter now decodes PCM16 once at capture when needed, passes only
+  float32 through the shared processor, and encodes once at final render when
+  needed. Its native stub tests cover this boundary; Android SDK/NDK, app
+  permissions/lifecycle/device-selection integration, and physical-device
+  performance and routing remain unverified.
 - The WASAPI preset-graph adapter uses the same callback boundary: dry float32
   passthrough remains active during control-thread graph preparation, and the
   prepared graph switches over 256 frames without a silent block or callback
