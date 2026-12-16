@@ -2281,18 +2281,35 @@ class TabletFxProcessor extends AudioWorkletProcessor {
           captureSampleCount: this.captureOffset,
         });
       }
-    } else if (message.type === "enable-mask" && this.ready) {
+    } else if ((message.type === "enable-mask" ||
+                message.type === "apply-effect-scene") && this.ready) {
       const requested = message.enabled;
+      const hasCleanBoostDb = Object.prototype.hasOwnProperty.call(
+        message, "cleanBoostDb",
+      );
+      const cleanBoostDb = message.cleanBoostDb;
+      const cleanBoostScaled = typeof cleanBoostDb === "number"
+        ? cleanBoostDb * 2 : Number.NaN;
+      const cleanBoostValid = !hasCleanBoostDb ||
+        (typeof cleanBoostDb === "number" && Number.isFinite(cleanBoostDb) &&
+         cleanBoostDb >= 0 && cleanBoostDb <= 24 &&
+         Math.abs(cleanBoostScaled - Math.round(cleanBoostScaled)) < 1e-6);
       let accepted = Array.isArray(requested) &&
         requested.length === EFFECTS.length &&
         this.enabled.length === EFFECTS.length;
       let failedIndex = -1;
+      let failedField = accepted ? "" : "enabled";
       let changedCount = 0;
       let rollbackSucceeded = true;
+      if (accepted && !cleanBoostValid) {
+        accepted = false;
+        failedField = "cleanBoostDb";
+      }
       if (accepted) {
         for (let index = 0; index < EFFECTS.length; index += 1) {
           if (typeof requested[index] !== "boolean") {
             accepted = false;
+            failedField = "enabled";
             break;
           }
           this.sceneRollbackEnabled[index] = this.enabled[index] ? 1 : 0;
@@ -2306,6 +2323,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
           ) !== 1) {
             accepted = false;
             failedIndex = index;
+            failedField = "enabled";
             break;
           }
           this.enabled[index] = requested[index];
@@ -2326,16 +2344,22 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         }
         changedCount = 0;
       }
-      this.port.postMessage({
+      if (accepted && hasCleanBoostDb) {
+        this.module._tf_chain_set_clean_boost(this.chain, cleanBoostDb);
+      }
+      const response = {
         type: "effect-scene-applied",
         requestId: Number.isSafeInteger(message.requestId) ? message.requestId : -1,
         accepted,
         failedIndex,
+        failedField,
         changedCount,
         rollbackSucceeded,
         captureSampleCount: this.captureOffset,
         memoryBytes: this.module._tf_chain_memory_bytes(this.chain),
-      });
+      };
+      if (accepted && hasCleanBoostDb) response.cleanBoostDb = cleanBoostDb;
+      this.port.postMessage(response);
     } else if (message.type === "enable" && this.ready) {
       const index = message.index | 0;
       if (index >= 0 && index < EFFECTS.length) {

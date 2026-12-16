@@ -7843,9 +7843,10 @@ function enabledEffects() {
   return [...document.querySelectorAll("[data-effect]")].map((box) => box.checked);
 }
 
-const EFFECT_SCENE_STORAGE_KEY = "tabletfx.effect-scenes.v1";
+const EFFECT_SCENE_STORAGE_KEY = "tabletfx.effect-scenes.v2";
+const LEGACY_EFFECT_SCENE_STORAGE_KEY = "tabletfx.effect-scenes.v1";
 const EFFECT_SCENE_SLOT_COUNT = 8;
-const EFFECT_SCENE_SCHEMA_VERSION = 1;
+const EFFECT_SCENE_SCHEMA_VERSION = 2;
 let nextEffectSceneRequestId = 1;
 
 function emptyEffectSceneSlots() {
@@ -7854,10 +7855,12 @@ function emptyEffectSceneSlots() {
 
 function readEffectSceneStorage() {
   try {
-    const stored = localStorage.getItem(EFFECT_SCENE_STORAGE_KEY);
+    const currentStored = localStorage.getItem(EFFECT_SCENE_STORAGE_KEY);
+    const stored = currentStored ??
+      localStorage.getItem(LEGACY_EFFECT_SCENE_STORAGE_KEY);
     if (stored === null) return { slots: emptyEffectSceneSlots(), error: "" };
     const parsed = JSON.parse(stored);
-    if (parsed?.schemaVersion !== EFFECT_SCENE_SCHEMA_VERSION ||
+    if (![1, EFFECT_SCENE_SCHEMA_VERSION].includes(parsed?.schemaVersion) ||
         !Array.isArray(parsed.slots) ||
         parsed.slots.length !== EFFECT_SCENE_SLOT_COUNT) {
       return {
@@ -7875,7 +7878,19 @@ function readEffectSceneStorage() {
           scene.enabled.some((enabled) => typeof enabled !== "boolean")) {
         throw new Error("Saved scene data is invalid.");
       }
-      return { name: scene.name.trim(), enabled: scene.enabled.slice() };
+      const result = { name: scene.name.trim(), enabled: scene.enabled.slice() };
+      if (parsed.schemaVersion === EFFECT_SCENE_SCHEMA_VERSION &&
+          Object.prototype.hasOwnProperty.call(scene, "cleanBoostDb")) {
+        const cleanBoostDb = scene.cleanBoostDb;
+        if (typeof cleanBoostDb !== "number" ||
+            !Number.isFinite(cleanBoostDb) || cleanBoostDb < 0 ||
+            cleanBoostDb > 24 ||
+            Math.abs(cleanBoostDb * 2 - Math.round(cleanBoostDb * 2)) >= 1e-6) {
+          throw new Error("Saved Clean Boost value must be from 0 to 24 dB in 0.5 dB steps.");
+        }
+        result.cleanBoostDb = cleanBoostDb;
+      }
+      return result;
     });
     return { slots, error: "" };
   } catch (error) {
@@ -7931,7 +7946,11 @@ function saveSelectedEffectScene() {
     return;
   }
   const slots = effectSceneStorage.slots.slice();
-  slots[index] = { name, enabled: enabledEffects() };
+  slots[index] = {
+    name,
+    enabled: enabledEffects(),
+    cleanBoostDb: Number(DEFAULT_PARAMETERS.cleanBoostDb),
+  };
   try {
     localStorage.setItem(EFFECT_SCENE_STORAGE_KEY, JSON.stringify({
       schemaVersion: EFFECT_SCENE_SCHEMA_VERSION,
@@ -7986,7 +8005,9 @@ async function loadSelectedEffectScene() {
   for (let effectIndex = 0; effectIndex < boxes.length; effectIndex += 1) {
     boxes[effectIndex].checked = scene.enabled[effectIndex];
   }
+  const previousCleanBoostDb = Number(DEFAULT_PARAMETERS.cleanBoostDb);
   if (!workletNode) {
+    if (scene.cleanBoostDb !== undefined) setCleanBoostUi(scene.cleanBoostDb);
     effectSceneStatus.value = `Loaded ${scene.name}; it will be active when playback starts.`;
     return { scene, applied: false };
   }
@@ -7994,21 +8015,29 @@ async function loadSelectedEffectScene() {
   await processorReady;
   const requestId = nextEffectSceneRequestId++;
   const resultPromise = waitForEffectSceneApplied(node, requestId);
-  node.port.postMessage({
-    type: "enable-mask",
+  const applyMessage = {
+    type: "apply-effect-scene",
     requestId,
     enabled: scene.enabled,
-  });
+  };
+  if (scene.cleanBoostDb !== undefined) {
+    applyMessage.cleanBoostDb = scene.cleanBoostDb;
+  }
+  node.port.postMessage(applyMessage);
   const result = await resultPromise;
   if (!result.accepted) {
     boxes.forEach((box, effectIndex) => {
       box.checked = Boolean(previousEnabled[effectIndex]);
     });
-    effectSceneStatus.value = Number.isInteger(result.failedIndex) && result.failedIndex >= 0
-      ? `Scene not applied; effect ${result.failedIndex + 1} rejected the change.`
-      : "Scene not applied; the saved effect mask was invalid.";
+    setCleanBoostUi(previousCleanBoostDb);
+    effectSceneStatus.value = result.failedField === "cleanBoostDb"
+      ? "Scene not applied; its Clean Boost value was invalid."
+      : Number.isInteger(result.failedIndex) && result.failedIndex >= 0
+        ? `Scene not applied; effect ${result.failedIndex + 1} rejected the change.`
+        : "Scene not applied; the saved effect mask was invalid.";
     return { scene, applied: false, result };
   }
+  if (scene.cleanBoostDb !== undefined) setCleanBoostUi(scene.cleanBoostDb);
   effectSceneStatus.value = `Loaded ${scene.name} · 256-frame effect fades.`;
   return { scene, applied: true, result };
 }
@@ -14016,10 +14045,16 @@ for (const input of [fractalCustomShifterGlobal.key,
 }
 updateFractalCustomShifter();
 
+function setCleanBoostUi(value) {
+  value = Number(value);
+  DEFAULT_PARAMETERS.cleanBoostDb = value;
+  cleanBoost.value = String(value);
+  cleanBoostValue.value = `${value.toFixed(1)} dB`;
+}
+
 cleanBoost.addEventListener("input", () => {
   const value = Number(cleanBoost.value);
-  DEFAULT_PARAMETERS.cleanBoostDb = value;
-  cleanBoostValue.value = `${value.toFixed(1)} dB`;
+  setCleanBoostUi(value);
   if (workletNode) workletNode.port.postMessage({ type: "clean-boost", value });
 });
 
@@ -41796,11 +41831,16 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
   const previousEnabled = enabledEffects();
   const originalWorkletNode = workletNode;
   const channels = reference.channels;
+  const previousCleanBoostDb = Number(DEFAULT_PARAMETERS.cleanBoostDb);
+  const previousCleanBoostSliderDb = Number(cleanBoost.value);
   const sceneSlotSelect = document.querySelector("#effect-scene-slot");
   const sceneNameInput = document.querySelector("#effect-scene-name");
   const sceneSaveButton = document.querySelector("#effect-scene-save");
   const sceneLoadButton = document.querySelector("#effect-scene-load");
   const previousSceneStorage = localStorage.getItem(EFFECT_SCENE_STORAGE_KEY);
+  const previousLegacySceneStorage = localStorage.getItem(
+    LEGACY_EFFECT_SCENE_STORAGE_KEY,
+  );
   const previousSceneSlot = sceneSlotSelect.value;
   const previousSceneName = sceneNameInput.value;
   const previousSceneStatus = effectSceneStatus.value;
@@ -42028,6 +42068,62 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
         JSON.stringify(enabledEffects()) !== JSON.stringify(initialState.value)) {
       throw new Error("Malformed scene masks must be rejected without changing the active chain.");
     }
+    const invalidCleanBoostRequest = waitForMessage("effect-scene-applied");
+    workletNode.port.postMessage({
+      type: "apply-effect-scene",
+      requestId: 74002,
+      enabled: initialState.value,
+      cleanBoostDb: 24.5,
+    });
+    const invalidCleanBoost = await invalidCleanBoostRequest;
+    const afterInvalidCleanBoostStatePromise = waitForMessage("enabled-state");
+    workletNode.port.postMessage({ type: "inspect-enabled" });
+    const afterInvalidCleanBoostState = await afterInvalidCleanBoostStatePromise;
+    if (invalidCleanBoost.accepted || invalidCleanBoost.changedCount !== 0 ||
+        invalidCleanBoost.failedField !== "cleanBoostDb" ||
+        DEFAULT_PARAMETERS.cleanBoostDb !== previousCleanBoostDb ||
+        Number(cleanBoost.value) !== previousCleanBoostSliderDb ||
+        JSON.stringify(afterInvalidCleanBoostState.value) !==
+          JSON.stringify(initialState.value)) {
+      throw new Error(`Malformed saved Clean Boost data changed the UI or live audio state: ${JSON.stringify({
+        accepted: invalidCleanBoost.accepted,
+        changedCount: invalidCleanBoost.changedCount,
+        failedField: invalidCleanBoost.failedField,
+        expectedCleanBoostDb: previousCleanBoostDb,
+        actualCleanBoostDb: DEFAULT_PARAMETERS.cleanBoostDb,
+        expectedSliderCleanBoostDb: previousCleanBoostSliderDb,
+        sliderCleanBoostDb: Number(cleanBoost.value),
+        expectedEnabled: initialState.value,
+        actualEnabled: afterInvalidCleanBoostState.value,
+      })}`);
+    }
+    const legacySceneSlots = emptyEffectSceneSlots();
+    legacySceneSlots[0] = { name: "Legacy", enabled: initialState.value.slice() };
+    localStorage.removeItem(EFFECT_SCENE_STORAGE_KEY);
+    localStorage.setItem(LEGACY_EFFECT_SCENE_STORAGE_KEY, JSON.stringify({
+      schemaVersion: 1,
+      slots: legacySceneSlots,
+    }));
+    const migratedLegacyScenes = readEffectSceneStorage();
+    if (migratedLegacyScenes.error ||
+        migratedLegacyScenes.slots[0]?.name !== "Legacy" ||
+        Object.prototype.hasOwnProperty.call(
+          migratedLegacyScenes.slots[0], "cleanBoostDb",
+        )) {
+      throw new Error("Legacy effect scenes must remain loadable without inventing parameter values.");
+    }
+    if (previousSceneStorage === null) {
+      localStorage.removeItem(EFFECT_SCENE_STORAGE_KEY);
+    } else {
+      localStorage.setItem(EFFECT_SCENE_STORAGE_KEY, previousSceneStorage);
+    }
+    if (previousLegacySceneStorage === null) {
+      localStorage.removeItem(LEGACY_EFFECT_SCENE_STORAGE_KEY);
+    } else {
+      localStorage.setItem(
+        LEGACY_EFFECT_SCENE_STORAGE_KEY, previousLegacySceneStorage,
+      );
+    }
     const dry = await capture();
     await setEffectEnabled(filterIndex, filterInput, true);
     const wet = await capture();
@@ -42184,6 +42280,24 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
     );
     const filteredSceneMask = cleanSceneMask.slice();
     filteredSceneMask[filterIndex] = true;
+    const cleanBoostIndex = EFFECT_NAMES.indexOf("Clean boost");
+    if (cleanBoostIndex < 0 || !cleanBoost) {
+      throw new Error("Clean Boost is required for versioned parameterized scenes.");
+    }
+    const boostSceneMask = cleanSceneMask.slice();
+    boostSceneMask[cleanBoostIndex] = true;
+    const setCleanBoostForTest = async (value) => {
+      const token = ++resetToken;
+      const barrierPromise = waitForMessage("test-barrier-ack");
+      cleanBoost.value = String(value);
+      cleanBoost.dispatchEvent(new Event("input", { bubbles: true }));
+      workletNode.port.postMessage({ type: "test-barrier", token });
+      const barrier = await barrierPromise;
+      if (barrier.token !== token || DEFAULT_PARAMETERS.cleanBoostDb !== value ||
+          Number(cleanBoost.value) !== value) {
+        throw new Error(`Clean Boost UI/DSP state did not settle to ${value} dB.`);
+      }
+    };
     const setSceneTestMask = async (mask) => {
       const boxes = [...document.querySelectorAll("[data-effect]")];
       boxes.forEach((box, index) => {
@@ -42198,7 +42312,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
         throw new Error("The scene regression could not establish its requested effect mask.");
       }
     };
-    const saveSceneForTest = (slot, name, mask) => {
+    const saveSceneForTest = (slot, name, mask, cleanBoostDb) => {
       sceneSlotSelect.value = String(slot);
       sceneNameInput.value = name;
       sceneSaveButton.click();
@@ -42206,14 +42320,20 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
       if (saved?.schemaVersion !== EFFECT_SCENE_SCHEMA_VERSION ||
           saved.slots?.length !== EFFECT_SCENE_SLOT_COUNT ||
           saved.slots[slot]?.name !== name ||
-          JSON.stringify(saved.slots[slot]?.enabled) !== JSON.stringify(mask)) {
+          JSON.stringify(saved.slots[slot]?.enabled) !== JSON.stringify(mask) ||
+          saved.slots[slot]?.cleanBoostDb !== cleanBoostDb) {
         throw new Error(`The browser did not persist effect scene ${name} correctly.`);
       }
     };
     await setSceneTestMask(cleanSceneMask);
-    saveSceneForTest(0, "Clean", cleanSceneMask);
+    await setCleanBoostForTest(0);
+    saveSceneForTest(0, "Clean", cleanSceneMask, 0);
     await setSceneTestMask(filteredSceneMask);
-    saveSceneForTest(1, effectName, filteredSceneMask);
+    saveSceneForTest(1, effectName, filteredSceneMask, 0);
+    await setSceneTestMask(boostSceneMask);
+    await setCleanBoostForTest(6);
+    saveSceneForTest(2, "Clean Boost +6 dB", boostSceneMask, 6);
+    await setSceneTestMask(filteredSceneMask);
     sceneSlotSelect.value = "0";
     const cleanSceneAppliedPromise = waitForMessage("effect-scene-applied");
     sceneLoadButton.click();
@@ -42289,6 +42409,61 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
       throw new Error(`Loading an effect scene changed allocated memory: ${JSON.stringify({
         before: sceneMemoryBefore,
         after: sceneMemoryAfter,
+      })}`);
+    }
+    const cleanBoostMemoryBefore = await readEffectMemory(cleanBoostIndex);
+    const cleanBoostSceneOutput = await capture(null, 2);
+    const cleanBoostSceneSwitch = measureSceneSwitch(
+      cleanBoostSceneOutput, lastAppliedScene, "Clean Boost +6 dB",
+    );
+    if (!lastAppliedScene.accepted || lastAppliedScene.cleanBoostDb !== 6 ||
+        DEFAULT_PARAMETERS.cleanBoostDb !== 6 || Number(cleanBoost.value) !== 6 ||
+        JSON.stringify(await inspectAppliedSceneMask()) !==
+          JSON.stringify(boostSceneMask)) {
+      throw new Error("The saved Clean Boost scene did not restore its parameter and bypass state.");
+    }
+    const boostCompareStart = Math.max(
+      8192, cleanBoostSceneSwitch.switchFrame + 1024,
+    );
+    const boostCompareEnd = Math.min(reference.frames, boostCompareStart + 8192);
+    const cleanBoostBaselineRms = rms(
+      sceneOffOutput, boostCompareStart, boostCompareEnd,
+    );
+    const cleanBoostLoadedRms = rms(
+      cleanBoostSceneOutput, boostCompareStart, boostCompareEnd,
+    );
+    let cleanBoostDifferenceSquared = 0;
+    let cleanBoostDifferenceSamples = 0;
+    for (let frame = boostCompareStart; frame < boostCompareEnd; ++frame) {
+      for (let channel = 0; channel < channels; ++channel) {
+        const sampleIndex = frame * channels + channel;
+        cleanBoostDifferenceSquared += (
+          cleanBoostSceneOutput[sampleIndex] - sceneOffOutput[sampleIndex]
+        ) ** 2;
+        cleanBoostDifferenceSamples += 1;
+      }
+    }
+    const cleanBoostOutputDifferenceRms = Math.sqrt(
+      cleanBoostDifferenceSquared / Math.max(cleanBoostDifferenceSamples, 1),
+    );
+    if (boostCompareEnd <= boostCompareStart || cleanBoostBaselineRms < 1e-6 ||
+        cleanBoostLoadedRms <= cleanBoostBaselineRms * 1.05 ||
+        cleanBoostOutputDifferenceRms < 1e-5) {
+      throw new Error(`Saved Clean Boost parameters did not measurably affect local guitar playback: ${JSON.stringify({
+        cleanBoostBaselineRms,
+        cleanBoostLoadedRms,
+        cleanBoostOutputDifferenceRms,
+        boostCompareStart,
+        boostCompareEnd,
+      })}`);
+    }
+    const cleanBoostMemoryAfter = await readEffectMemory(cleanBoostIndex);
+    if (cleanBoostMemoryAfter.bytes !== cleanBoostMemoryBefore.bytes ||
+        cleanBoostMemoryAfter.chainMemoryBytes !== cleanBoostMemoryBefore.chainMemoryBytes ||
+        cleanBoostMemoryAfter.wasmMemoryBytes !== cleanBoostMemoryBefore.wasmMemoryBytes) {
+      throw new Error(`Loading a parameterized scene changed allocated memory: ${JSON.stringify({
+        before: cleanBoostMemoryBefore,
+        after: cleanBoostMemoryAfter,
       })}`);
     }
     const pitchOffParameters = [0, 0, 100, 50, 0];
@@ -42430,10 +42605,22 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
         wasmMemoryBytesAfter: spectralMemoryAfter.wasmMemoryBytes,
       },
       effectSceneSwitch: {
-        savedSlots: 2,
+        savedSlots: 3,
         transitionFrames: 256,
         enable: sceneOn,
         bypass: sceneOff,
+        parameterRestore: {
+          effect: "Clean Boost",
+          savedDb: 6,
+          transition: cleanBoostSceneSwitch,
+          cleanOutputDifferenceRms: cleanBoostOutputDifferenceRms,
+          memoryBytesBefore: cleanBoostMemoryBefore.bytes,
+          memoryBytesAfter: cleanBoostMemoryAfter.bytes,
+          chainMemoryBytesBefore: cleanBoostMemoryBefore.chainMemoryBytes,
+          chainMemoryBytesAfter: cleanBoostMemoryAfter.chainMemoryBytes,
+          wasmMemoryBytesBefore: cleanBoostMemoryBefore.wasmMemoryBytes,
+          wasmMemoryBytesAfter: cleanBoostMemoryAfter.wasmMemoryBytes,
+        },
         workletRestarted: false,
         chainMemoryBytesBefore: sceneMemoryBefore.chainMemoryBytes,
         chainMemoryBytesAfter: sceneMemoryAfter.chainMemoryBytes,
@@ -42464,6 +42651,11 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
           type: "enable", index, value: Boolean(previousEnabled[index]),
         });
       }
+      setCleanBoostUi(previousCleanBoostSliderDb);
+      DEFAULT_PARAMETERS.cleanBoostDb = previousCleanBoostDb;
+      workletNode.port.postMessage({
+        type: "clean-boost", value: previousCleanBoostSliderDb,
+      });
       [prePedalPitchMode.value, prePedalPitchSemitones.value,
         prePedalPitchDry.value, prePedalPitchDown.value,
         prePedalPitchUp.value] = previousPrePedalPitchControls;
@@ -42475,6 +42667,13 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
       localStorage.removeItem(EFFECT_SCENE_STORAGE_KEY);
     } else {
       localStorage.setItem(EFFECT_SCENE_STORAGE_KEY, previousSceneStorage);
+    }
+    if (previousLegacySceneStorage === null) {
+      localStorage.removeItem(LEGACY_EFFECT_SCENE_STORAGE_KEY);
+    } else {
+      localStorage.setItem(
+        LEGACY_EFFECT_SCENE_STORAGE_KEY, previousLegacySceneStorage,
+      );
     }
     refreshEffectSceneStorage();
     sceneSlotSelect.value = previousSceneSlot;
