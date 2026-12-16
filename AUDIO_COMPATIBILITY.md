@@ -22,8 +22,8 @@ Latest Cloud Reverb browser/WASM check (2026-11-23): `make test` passed 85/85 CT
 
 | Host | Required configuration | Observed device/OS/API/route | Build/audio test | Result |
 |---|---|---|---|---|
-| Android | itel VistaTab 11, Android 14; record actual ABI, build fingerprint and physical RAM; USB full-duplex interface | Not probed | Not run | Untested |
-| Linux | Pop!_OS 22.04, x86_64; tested JACK/PipeWire route and interface | Not probed | Not run | Untested |
+| Android | Target itel VistaTab 11, Android 14; record actual ABI, build fingerprint and physical RAM; USB full-duplex interface | Not probed | Not run | Untested |
+| Linux | Target Pop!_OS 22.04, x86_64; JACK/PipeWire route and interface | Not probed | Not run | Untested |
 | Windows | Windows x64; WASAPI shared/exclusive route and interface | Not probed | Not run | Untested |
 
 Record exact app commit, OS build, interface/firmware, USB/power arrangement, ports, sample rate, actual buffer/burst, granted sharing mode, xruns, test duration, and limitations. Never infer support from CPU model or a successful compile.
