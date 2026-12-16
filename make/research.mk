@@ -1255,6 +1255,23 @@ verify-tonegrid-source-adoption-checkpoint:
 test-tonegrid-source-adoption-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_source_adoption_checkpoint.py
 
+# Android Oboe callback boundary for the ToneGrid cross-platform adoption plan.
+.PHONY: plan-tonegrid-android-oboe-checkpoint \
+	apply-tonegrid-android-oboe-checkpoint \
+	verify-tonegrid-android-oboe-checkpoint \
+	test-tonegrid-android-oboe-checkpoint
+plan-tonegrid-android-oboe-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_android_oboe_checkpoint.py plan
+
+apply-tonegrid-android-oboe-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_android_oboe_checkpoint.py apply
+
+verify-tonegrid-android-oboe-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_android_oboe_checkpoint.py verify
+
+test-tonegrid-android-oboe-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_android_oboe_checkpoint.py
+
 # ToneGrid-inspired pre-pedal PitchEngine implementation history.
 .PHONY: plan-tonegrid-pre-pedal-pitch-checkpoint \
 	apply-tonegrid-pre-pedal-pitch-checkpoint \
