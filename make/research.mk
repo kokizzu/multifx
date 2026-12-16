@@ -1305,3 +1305,20 @@ verify-tonegrid-nam-runtime-checkpoint:
 
 test-tonegrid-nam-runtime-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_nam_runtime_checkpoint.py
+
+# Native NAM output DSP research ledger, separate from host integration work.
+.PHONY: plan-tonegrid-nam-output-dsp-checkpoint \
+	apply-tonegrid-nam-output-dsp-checkpoint \
+	verify-tonegrid-nam-output-dsp-checkpoint \
+	test-tonegrid-nam-output-dsp-checkpoint
+plan-tonegrid-nam-output-dsp-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_nam_output_dsp_checkpoint.py plan
+
+apply-tonegrid-nam-output-dsp-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_nam_output_dsp_checkpoint.py apply
+
+verify-tonegrid-nam-output-dsp-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_nam_output_dsp_checkpoint.py verify
+
+test-tonegrid-nam-output-dsp-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_nam_output_dsp_checkpoint.py
