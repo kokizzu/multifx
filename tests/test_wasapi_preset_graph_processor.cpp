@@ -1,4 +1,5 @@
 #include "tabletfx/audio/wasapi_preset_graph_processor.hpp"
+#include "tabletfx/audio/android_pcm_float_bridge.hpp"
 
 #include <algorithm>
 #include <array>
@@ -8,6 +9,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <iostream>
+#include <limits>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -52,6 +54,27 @@ PresetDocument boost_preset(const std::string& id, const float gain_db) {
     result.quality = {QualityProfile::balanced, 1U};
     result.stages.push_back(boost_stage(gain_db));
     return result;
+}
+
+struct AndroidGraphCallbackProbe final {
+    WasapiPresetGraphProcessor* processor = nullptr;
+    const float* observed_input = nullptr;
+    float* observed_output = nullptr;
+    std::size_t callback_calls = 0U;
+};
+
+void android_graph_callback_probe(
+    void* const context, const float* const input_interleaved,
+    const std::uint16_t input_channels, float* const output_interleaved,
+    const std::uint16_t output_channels, const std::uint32_t frames) noexcept {
+    auto* const probe = static_cast<AndroidGraphCallbackProbe*>(context);
+    if (probe == nullptr || probe->processor == nullptr) return;
+    probe->observed_input = input_interleaved;
+    probe->observed_output = output_interleaved;
+    ++probe->callback_calls;
+    WasapiPresetGraphProcessor::process_callback(
+        probe->processor, input_interleaved, input_channels,
+        output_interleaved, output_channels, frames);
 }
 
 void test_startup_dry_passthrough_and_channel_mapping() {
@@ -409,6 +432,164 @@ void test_effect_on_off_switches_keep_audio_continuous() {
             "effect on/off transitions leave the route healthy");
 }
 
+void test_android_float_boundary_runs_gapless_preset_scene_graph() {
+    WasapiPresetGraphProcessor graph;
+    PresetDocument document = boost_preset("preset.android.scene", 0.0F);
+    Scene scene;
+    scene.id = "scene.android.lift";
+    scene.name = "Android Lift";
+    scene.overrides.push_back(SceneOverride{
+        "stage.boost", true,
+        {Parameter{"gain_db", ParameterType::number, 6.0}}});
+    document.scenes.push_back(std::move(scene));
+
+    const WasapiRuntimeInfo runtime{48000U, 128U, 2U, 2U};
+    std::string error;
+    require(graph.configure_initial(document, {}, runtime, error),
+            "Android graph contract prepares the initial preset off callback");
+
+    AndroidGraphCallbackProbe probe{&graph};
+    AndroidPcmFloatBridge bridge;
+    require(bridge.prepare(AndroidPcmFormat::Float32,
+                           AndroidPcmFormat::Float32, 2U, 2U, 128U,
+                           android_graph_callback_probe, &probe),
+            "Android Float32 bridge accepts the shared preset graph callback");
+    require(bridge.workspace_bytes() == 0U,
+            "Float32 Android endpoints need no format-conversion workspace");
+
+    std::array<float, 256U> input{};
+    std::array<float, 256U> output{};
+    input.fill(0.1F);
+    bridge.process(input.data(), 128U, output.data(), 128U);
+    require(probe.callback_calls == 1U &&
+                probe.observed_input == input.data() &&
+                probe.observed_output == output.data(),
+            "Float32 endpoint buffers reach the graph without conversion copies");
+    require(std::all_of(output.begin(), output.end(), [](const float sample) {
+                return std::isfinite(sample) && std::abs(sample) > 0.05F;
+            }),
+            "initial Android preset produces audible finite guitar output");
+
+    require(graph.request(document, "scene.android.lift",
+                          GraphTailPolicy::cut(), error),
+            "Android graph control path prepares the selected scene off callback");
+
+    std::array<float, 2U> previous{output[254U], output[255U]};
+    float largest_adjacent_delta = 0.0F;
+    double minimum_block_energy = std::numeric_limits<double>::infinity();
+    const auto allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    count_allocations.store(true, std::memory_order_release);
+    for (std::size_t block = 0U; block < 4U; ++block) {
+        bridge.process(input.data(), 128U, output.data(), 128U);
+        double block_energy = 0.0;
+        for (std::size_t frame = 0U; frame < 128U; ++frame) {
+            for (std::size_t channel = 0U; channel < 2U; ++channel) {
+                const float sample = output[frame * 2U + channel];
+                require(std::isfinite(sample),
+                        "Android graph transition returns finite samples");
+                const float delta = std::abs(sample - previous[channel]);
+                largest_adjacent_delta =
+                    std::max(largest_adjacent_delta, delta);
+                previous[channel] = sample;
+                block_energy += static_cast<double>(sample) * sample;
+            }
+        }
+        minimum_block_energy = std::min(minimum_block_energy,
+                                        block_energy / 256.0);
+    }
+    count_allocations.store(false, std::memory_order_release);
+    const auto allocations_after =
+        allocation_count.load(std::memory_order_relaxed);
+
+    require(minimum_block_energy > 0.0025,
+            "Android preset/scene handoff has no silent callback block");
+    require(largest_adjacent_delta < 0.01F,
+            "Android scene handoff stays continuous at sample boundaries");
+    require(allocations_after == allocations_before,
+            "Android callback and graph switching allocate no memory");
+    require(probe.callback_calls == 5U &&
+                probe.observed_input == input.data() &&
+                probe.observed_output == output.data(),
+            "Android Float32 buffers remain direct through every graph callback");
+    require(graph.active_preset_id() == document.id &&
+                graph.active_scene_id() == "scene.android.lift",
+            "Android callback graph publishes the scene after its 256-frame fade");
+    require(graph.reclaim_retired(),
+            "old Android scene graph is reclaimed on the control thread");
+    require(!graph.callback_failed(),
+            "Android preset graph remains healthy after the scene handoff");
+
+    std::cout << "ANDROID_PRESET_GRAPH boundary_workspace_bytes="
+              << bridge.workspace_bytes()
+              << " graph_runtime_bytes=" << graph.memory_bytes()
+              << " callback_allocations=" << allocations_after - allocations_before
+              << " transition_callbacks=" << probe.callback_calls
+              << " minimum_block_energy=" << minimum_block_energy
+              << " max_adjacent_delta=" << largest_adjacent_delta << '\n';
+
+    constexpr std::size_t kWarmupCallbacks = 2000U;
+    constexpr std::size_t kMeasuredCallbacks = 20000U;
+    std::vector<std::uint64_t> callback_durations_ns;
+    callback_durations_ns.reserve(kMeasuredCallbacks);
+    for (std::size_t callback = 0U; callback < kWarmupCallbacks; ++callback) {
+        bridge.process(input.data(), 128U, output.data(), 128U);
+    }
+    const auto benchmark_allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    count_allocations.store(true, std::memory_order_release);
+    std::size_t deadline_misses = 0U;
+    const double deadline_ns = 128.0 * 1.0e9 / 48000.0;
+    for (std::size_t callback = 0U; callback < kMeasuredCallbacks; ++callback) {
+        const auto start = std::chrono::steady_clock::now();
+        bridge.process(input.data(), 128U, output.data(), 128U);
+        const auto stop = std::chrono::steady_clock::now();
+        const auto duration_ns = static_cast<std::uint64_t>(
+            std::chrono::duration_cast<std::chrono::nanoseconds>(stop - start)
+                .count());
+        callback_durations_ns.push_back(duration_ns);
+        if (static_cast<double>(duration_ns) > deadline_ns) {
+            ++deadline_misses;
+        }
+    }
+    count_allocations.store(false, std::memory_order_release);
+    const auto benchmark_allocations_after =
+        allocation_count.load(std::memory_order_relaxed);
+    std::sort(callback_durations_ns.begin(), callback_durations_ns.end());
+    const auto percentile_ns = [&](const std::size_t percentile,
+                                   const std::size_t scale) {
+        const auto index = std::min(
+            callback_durations_ns.size() - 1U,
+            callback_durations_ns.size() * percentile / scale);
+        return callback_durations_ns[index];
+    };
+    const auto p50_ns = percentile_ns(50U, 100U);
+    const auto p95_ns = percentile_ns(95U, 100U);
+    const auto p99_ns = percentile_ns(99U, 100U);
+    const auto p999_ns = percentile_ns(999U, 1000U);
+    const auto max_ns = callback_durations_ns.back();
+    require(benchmark_allocations_after == benchmark_allocations_before,
+            "Android preset graph benchmark callbacks allocate no memory");
+    std::cout << "ANDROID_PRESET_GRAPH_BENCH rate_hz=48000 channels=2 "
+              << "block_frames=128 warmup_callbacks=" << kWarmupCallbacks
+              << " measured_callbacks=" << kMeasuredCallbacks
+              << " deadline_ns=" << deadline_ns
+              << " p50_ns=" << p50_ns
+              << " p95_ns=" << p95_ns
+              << " p99_ns=" << p99_ns
+              << " p999_ns=" << p999_ns
+              << " max_ns=" << max_ns
+              << " p50_percent=" << 100.0 * p50_ns / deadline_ns
+              << " p95_percent=" << 100.0 * p95_ns / deadline_ns
+              << " p99_percent=" << 100.0 * p99_ns / deadline_ns
+              << " p999_percent=" << 100.0 * p999_ns / deadline_ns
+              << " max_percent=" << 100.0 * max_ns / deadline_ns
+              << " deadline_misses=" << deadline_misses
+              << " allocations="
+              << benchmark_allocations_after - benchmark_allocations_before
+              << '\n';
+}
+
 void test_oversized_callback_falls_back_to_audible_dry_audio() {
     WasapiPresetGraphProcessor processor;
     const PresetDocument preset = boost_preset("preset.block.limit", 6.0F);
@@ -454,6 +635,7 @@ int main() {
         test_gapless_scene_switch_has_no_callback_allocations();
         test_concurrent_callback_and_graph_reclamation();
         test_effect_on_off_switches_keep_audio_continuous();
+        test_android_float_boundary_runs_gapless_preset_scene_graph();
         test_oversized_callback_falls_back_to_audible_dry_audio();
         std::cout << "WASAPI preset graph processor tests passed\n";
     } catch (const std::exception& error) {

@@ -822,6 +822,7 @@ if(BUILD_TESTING)
         COMMAND tabletfx_preset_graph_runtime_tests)
 
     add_executable(tabletfx_wasapi_preset_graph_processor_tests
+        src/audio/android_pcm_float_bridge.cpp
         tests/test_wasapi_preset_graph_processor.cpp)
     target_link_libraries(tabletfx_wasapi_preset_graph_processor_tests
         PRIVATE tabletfx_wasapi_live_processor)
