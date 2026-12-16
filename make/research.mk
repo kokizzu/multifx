@@ -1255,6 +1255,24 @@ verify-tonegrid-source-adoption-checkpoint:
 test-tonegrid-source-adoption-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_source_adoption_checkpoint.py
 
+# Pinned-source pedal-slot and output-DSP crosswalk; preserves the independent
+# flagship checkpoint, both research cursors, and the general research queue.
+.PHONY: plan-tonegrid-source-crosswalk-checkpoint \
+	apply-tonegrid-source-crosswalk-checkpoint \
+	verify-tonegrid-source-crosswalk-checkpoint \
+	test-tonegrid-source-crosswalk-checkpoint
+plan-tonegrid-source-crosswalk-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_source_crosswalk_checkpoint.py plan
+
+apply-tonegrid-source-crosswalk-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_source_crosswalk_checkpoint.py apply
+
+verify-tonegrid-source-crosswalk-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_source_crosswalk_checkpoint.py verify
+
+test-tonegrid-source-crosswalk-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_source_crosswalk_checkpoint.py
+
 # Android Oboe callback boundary for the ToneGrid cross-platform adoption plan.
 .PHONY: plan-tonegrid-android-oboe-checkpoint \
 	apply-tonegrid-android-oboe-checkpoint \
