@@ -1308,6 +1308,23 @@ verify-tonegrid-studio-compressor-checkpoint:
 test-tonegrid-studio-compressor-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_studio_compressor_checkpoint.py
 
+# ToneGrid Guitar Graphic EQ comparison-bank implementation result.
+.PHONY: plan-tonegrid-guitar-graphic-eq-checkpoint \
+	apply-tonegrid-guitar-graphic-eq-checkpoint \
+	verify-tonegrid-guitar-graphic-eq-checkpoint \
+	test-tonegrid-guitar-graphic-eq-checkpoint
+plan-tonegrid-guitar-graphic-eq-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_guitar_graphic_eq_checkpoint.py plan
+
+apply-tonegrid-guitar-graphic-eq-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_guitar_graphic_eq_checkpoint.py apply
+
+verify-tonegrid-guitar-graphic-eq-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_guitar_graphic_eq_checkpoint.py verify
+
+test-tonegrid-guitar-graphic-eq-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_guitar_graphic_eq_checkpoint.py
+
 # ToneGrid whole-tree tuner, TONEX, and app-support inventory extension.
 .PHONY: plan-tonegrid-extended-inventory-checkpoint \
 	apply-tonegrid-extended-inventory-checkpoint \
