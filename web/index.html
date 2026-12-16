@@ -137,6 +137,22 @@
         </div>
         <p id="effect-scene-note" class="hint">Scenes store each effect’s enabled/bypassed state, Clean Boost gain, and Grunt Boost gain. Older v1/v2 scenes remain loadable and importable. Export/import transfers this supported scene subset as local JSON; it is not a full graph preset. Other effect parameters, routing, tempo, assets, and full presets are not stored yet. Import validates the whole file before replacing browser-local scene slots and does not change audio. Loading validates and applies supported state in one audio-worklet message to the existing chain; effect changes use their existing transitions, and both boost controls use their existing 10 ms gain ramps. Playback continues on the same chain without a second audio graph.</p>
       </section>
+      <section class="effect-parameter-group" aria-labelledby="browser-preset-title">
+        <h3 id="browser-preset-title">Versioned preset import · native format v2</h3>
+        <div class="effect-scene-controls">
+          <label for="browser-preset-file">Preset JSON
+            <input id="browser-preset-file" type="file" accept="application/json,.json">
+          </label>
+          <label for="browser-preset-scene">Base preset or scene
+            <select id="browser-preset-scene" disabled>
+              <option value="">Base preset</option>
+            </select>
+          </label>
+          <button id="browser-preset-apply" class="button button-primary" type="button" disabled>Apply preset</button>
+          <output id="browser-preset-status" role="status" aria-live="polite">Choose a local Multifx preset JSON file.</output>
+        </div>
+        <p id="browser-preset-note" class="hint">This browser import accepts a bounded native v2 preset subset: stereo serial routing, balanced quality, no external assets or controller assignments, and version-1 Clean Boost / Standard Delay stages in browser chain order. Unsupported stages or document settings are rejected before playback state changes. Applying updates the existing 162-slot float32 WASM chain with one worklet message; effect switches use the existing 256-frame fades and boost/delay controls use their existing ramps. It allocates no second chain or audio buffer and does no per-effect PCM conversion. Browser-only Delay extras remain unchanged and are not encoded by native v2 presets. This is a partial preset loader, not full graph editing or cross-platform feature parity.</p>
+      </section>
       <section class="effect-parameter-group" aria-label="HeadRush Prime Advanced Block Edit project controls">
         <h3>HeadRush Prime · Advanced Block Edit concepts</h3>
         <div class="gain-controls">

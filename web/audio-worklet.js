@@ -2378,6 +2378,97 @@ class TabletFxProcessor extends AudioWorkletProcessor {
           captureSampleCount: this.captureOffset,
         });
       }
+    } else if (message.type === "apply-versioned-preset" && this.ready) {
+      const requested = message.enabled;
+      const stageParameters = message.stageParameters;
+      const hasObject = (value) => value !== null &&
+        typeof value === "object" && !Array.isArray(value);
+      const hasExactKeys = (value, keys) => hasObject(value) &&
+        Object.keys(value).length === keys.length &&
+        keys.every((key) => Object.prototype.hasOwnProperty.call(value, key));
+      const cleanBoostKeys = ["gain_db"];
+      const delayKeys = ["time_ms", "feedback", "mix"];
+      const cleanBoostDb = hasObject(stageParameters?.["clean-boost"])
+        ? stageParameters["clean-boost"].gain_db : Number.NaN;
+      const delay = stageParameters?.delay;
+      let accepted = Array.isArray(requested) &&
+        requested.length === EFFECTS.length &&
+        this.enabled.length === EFFECTS.length;
+      let failedIndex = -1;
+      let failedField = accepted ? "" : "enabled";
+      let changedCount = 0;
+      let rollbackSucceeded = true;
+      if (accepted && (!hasExactKeys(stageParameters,
+          ["clean-boost", "delay"]) ||
+          !hasExactKeys(stageParameters["clean-boost"], cleanBoostKeys) ||
+          !hasExactKeys(delay, delayKeys) ||
+          typeof cleanBoostDb !== "number" || !Number.isFinite(cleanBoostDb) ||
+          cleanBoostDb < 0 || cleanBoostDb > 24 ||
+          typeof delay.time_ms !== "number" || !Number.isFinite(delay.time_ms) ||
+          delay.time_ms < 1 || delay.time_ms > 2000 ||
+          typeof delay.feedback !== "number" || !Number.isFinite(delay.feedback) ||
+          delay.feedback < 0 || delay.feedback > 0.95 ||
+          typeof delay.mix !== "number" || !Number.isFinite(delay.mix) ||
+          delay.mix < 0 || delay.mix > 1)) {
+        accepted = false;
+        failedField = "stageParameters";
+      }
+      if (accepted) {
+        for (let index = 0; index < EFFECTS.length; index += 1) {
+          if (typeof requested[index] !== "boolean") {
+            accepted = false;
+            failedField = "enabled";
+            break;
+          }
+          this.sceneRollbackEnabled[index] = this.enabled[index] ? 1 : 0;
+        }
+      }
+      if (accepted) {
+        for (let index = 0; index < EFFECTS.length; index += 1) {
+          if (this.enabled[index] === requested[index]) continue;
+          if (this.module._tf_chain_set_enabled(
+            this.chain, index, requested[index] ? 1 : 0,
+          ) !== 1) {
+            accepted = false;
+            failedIndex = index;
+            failedField = "enabled";
+            break;
+          }
+          this.enabled[index] = requested[index];
+          changedCount += 1;
+        }
+      }
+      if (!accepted && failedIndex >= 0) {
+        for (let index = 0; index < EFFECTS.length; index += 1) {
+          const previous = this.sceneRollbackEnabled[index] !== 0;
+          if (this.enabled[index] === previous) continue;
+          if (this.module._tf_chain_set_enabled(
+            this.chain, index, previous ? 1 : 0,
+          ) !== 1) {
+            rollbackSucceeded = false;
+          } else {
+            this.enabled[index] = previous;
+          }
+        }
+        changedCount = 0;
+      }
+      if (accepted) {
+        this.module._tf_chain_set_clean_boost(this.chain, cleanBoostDb);
+        this.module._tf_chain_set_delay(
+          this.chain, delay.time_ms, delay.feedback, delay.mix,
+        );
+      }
+      this.port.postMessage({
+        type: "versioned-preset-applied",
+        requestId: Number.isSafeInteger(message.requestId) ? message.requestId : -1,
+        accepted,
+        failedIndex,
+        failedField,
+        changedCount,
+        rollbackSucceeded,
+        captureSampleCount: this.captureOffset,
+        memoryBytes: this.module._tf_chain_memory_bytes(this.chain),
+      });
     } else if ((message.type === "enable-mask" ||
                 message.type === "apply-effect-scene") && this.ready) {
       const requested = message.enabled;

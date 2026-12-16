@@ -1021,6 +1021,10 @@ const effectSceneExportButton = document.querySelector("#effect-scene-export");
 const effectSceneImportButton = document.querySelector("#effect-scene-import");
 const effectSceneImportFile = document.querySelector("#effect-scene-import-file");
 const effectSceneStatus = document.querySelector("#effect-scene-status");
+const browserPresetFile = document.querySelector("#browser-preset-file");
+const browserPresetScene = document.querySelector("#browser-preset-scene");
+const browserPresetApplyButton = document.querySelector("#browser-preset-apply");
+const browserPresetStatus = document.querySelector("#browser-preset-status");
 const effectCount = document.querySelector("#effect-count");
 const effectsEmpty = document.querySelector("#effects-empty");
 const looperStatus = document.querySelector("#looper-status");
@@ -8046,6 +8050,440 @@ function parseEffectSceneDocument(parsed) {
   });
   return slots;
 }
+
+const MAX_BROWSER_PRESET_IMPORT_BYTES = 1024 * 1024;
+const BROWSER_PRESET_EFFECT_INDEX = Object.freeze({
+  "clean-boost": 9,
+  delay: 21,
+});
+const BROWSER_PRESET_HOST_CONTROL_INDICES = new Set([0, 1, 94, 95]);
+
+function assertBrowserPresetObject(value, label, requiredKeys, optionalKeys = []) {
+  if (!isPlainRecord(value)) throw new Error(`${label} must be an object.`);
+  const allowed = new Set([...requiredKeys, ...optionalKeys]);
+  for (const key of Object.keys(value)) {
+    if (!allowed.has(key)) throw new Error(`${label} has unsupported field '${key}'.`);
+  }
+  for (const key of requiredKeys) {
+    if (!Object.prototype.hasOwnProperty.call(value, key)) {
+      throw new Error(`${label} is missing '${key}'.`);
+    }
+  }
+}
+
+function rejectDuplicateBrowserPresetJsonKeys(text) {
+  const stack = [];
+  let index = 0;
+  while (index < text.length) {
+    const character = text[index];
+    if (character === " " || character === "\t" ||
+        character === "\r" || character === "\n") {
+      index += 1;
+      continue;
+    }
+    if (character === '"') {
+      const start = index;
+      index += 1;
+      let escaped = false;
+      let closed = false;
+      while (index < text.length) {
+        const current = text[index++];
+        if (escaped) {
+          escaped = false;
+        } else if (current === "\\") {
+          escaped = true;
+        } else if (current === '"') {
+          closed = true;
+          break;
+        }
+      }
+      if (!closed) throw new Error("Preset JSON contains an unterminated string.");
+      const object = stack[stack.length - 1];
+      if (object?.kind === "object" && object.expectingKey) {
+        const key = JSON.parse(text.slice(start, index));
+        if (object.keys.has(key)) {
+          throw new Error(`Preset JSON contains a duplicate JSON object key '${key}'.`);
+        }
+        object.keys.add(key);
+        object.expectingKey = false;
+      }
+      continue;
+    }
+    if (character === "{" || character === "[") {
+      if (stack.length >= 32) {
+        throw new Error("Preset JSON nesting exceeds the 32-level import limit.");
+      }
+      stack.push(character === "{"
+        ? { kind: "object", keys: new Set(), expectingKey: true }
+        : { kind: "array" });
+      index += 1;
+      continue;
+    }
+    if (character === "}" || character === "]") {
+      stack.pop();
+    } else if (character === "," &&
+               stack[stack.length - 1]?.kind === "object") {
+      stack[stack.length - 1].expectingKey = true;
+    }
+    index += 1;
+  }
+}
+
+function validateBrowserPresetId(value, label) {
+  if (typeof value !== "string" || value.length < 1 || value.length > 64 ||
+      !/^[A-Za-z0-9][A-Za-z0-9._:-]*$/.test(value)) {
+    throw new Error(`${label} is not a valid preset ID.`);
+  }
+}
+
+function validateBrowserPresetName(value, label) {
+  if (typeof value !== "string" || value.trim().length === 0 ||
+      value.length > 128) {
+    throw new Error(`${label} must contain 1–128 characters.`);
+  }
+}
+
+function browserPresetParameterValues(effectId, parameters, label) {
+  if (!Array.isArray(parameters) || parameters.length > 64) {
+    throw new Error(`${label} parameters must be a bounded array.`);
+  }
+  const allowed = effectId === "clean-boost"
+    ? { gain_db: [0, 24, 0] }
+    : { time_ms: [1, 2000, 350], feedback: [0, 0.95, 0.25], mix: [0, 1, 0.25] };
+  const values = Object.fromEntries(
+    Object.entries(allowed).map(([key, bounds]) => [key, bounds[2]]),
+  );
+  const seen = new Set();
+  for (const parameter of parameters) {
+    assertBrowserPresetObject(
+      parameter, `${label} parameter`, ["id", "type", "value"],
+    );
+    validateBrowserPresetId(parameter.id, `${label} parameter ID`);
+    if (!Object.prototype.hasOwnProperty.call(allowed, parameter.id) ||
+        seen.has(parameter.id) || parameter.type !== "number" ||
+        typeof parameter.value !== "number" ||
+        !Number.isFinite(parameter.value)) {
+      throw new Error(`${label} has an unsupported or invalid numeric parameter.`);
+    }
+    const [minimum, maximum] = allowed[parameter.id];
+    if (parameter.value < minimum || parameter.value > maximum) {
+      throw new Error(`${label} parameter '${parameter.id}' is outside the supported range.`);
+    }
+    values[parameter.id] = parameter.value;
+    seen.add(parameter.id);
+  }
+  return values;
+}
+
+function parseBrowserPresetDocument(documentText) {
+  if (typeof documentText !== "string" ||
+      new TextEncoder().encode(documentText).byteLength >
+        MAX_BROWSER_PRESET_IMPORT_BYTES) {
+    throw new Error("Preset file exceeds the 1 MiB import limit.");
+  }
+  rejectDuplicateBrowserPresetJsonKeys(documentText);
+  const documentValue = JSON.parse(documentText);
+  assertBrowserPresetObject(documentValue, "Preset document", [
+    "format", "schema_version", "id", "name", "revision", "routing",
+    "tempo", "quality", "stages", "assets", "controllers", "scenes",
+  ]);
+  if (documentValue.format !== "multifx.preset" ||
+      documentValue.schema_version !== 2) {
+    throw new Error("Browser preset import supports native schema version 2 only.");
+  }
+  validateBrowserPresetId(documentValue.id, "Preset ID");
+  validateBrowserPresetName(documentValue.name, "Preset name");
+  if (!Number.isSafeInteger(documentValue.revision) ||
+      documentValue.revision < 1) {
+    throw new Error("Preset revision must be a positive safe integer.");
+  }
+
+  assertBrowserPresetObject(documentValue.routing, "Preset routing", [
+    "mode", "input_layout", "output_layout",
+  ]);
+  if (documentValue.routing.mode !== "serial" ||
+      documentValue.routing.input_layout !== "stereo" ||
+      documentValue.routing.output_layout !== "stereo") {
+    throw new Error("Browser preset import currently supports stereo serial routing only.");
+  }
+  assertBrowserPresetObject(documentValue.tempo, "Preset tempo", ["bpm", "sync"]);
+  if (typeof documentValue.tempo.bpm !== "number" ||
+      !Number.isFinite(documentValue.tempo.bpm) ||
+      documentValue.tempo.bpm < 20 || documentValue.tempo.bpm > 300 ||
+      documentValue.tempo.sync !== false) {
+    throw new Error("Browser preset import requires free-time delay and tempo from 20 to 300 BPM.");
+  }
+  assertBrowserPresetObject(documentValue.quality, "Preset quality", [
+    "profile", "oversampling",
+  ]);
+  if (documentValue.quality.profile !== "balanced" ||
+      documentValue.quality.oversampling !== 1) {
+    throw new Error("Browser preset import currently supports balanced quality without oversampling.");
+  }
+  if (!Array.isArray(documentValue.stages) || documentValue.stages.length > 13 ||
+      !Array.isArray(documentValue.assets) || documentValue.assets.length > 32 ||
+      !Array.isArray(documentValue.controllers) || documentValue.controllers.length > 64 ||
+      !Array.isArray(documentValue.scenes) || documentValue.scenes.length > 16) {
+    throw new Error("Preset stage, asset, controller, or scene counts exceed the format limits.");
+  }
+  if (documentValue.assets.length !== 0 || documentValue.controllers.length !== 0) {
+    throw new Error("Browser preset import does not support external assets or controller assignments yet.");
+  }
+
+  const stagesById = new Map();
+  const effectIds = new Set();
+  let previousEffectIndex = -1;
+  for (const [index, stage] of documentValue.stages.entries()) {
+    assertBrowserPresetObject(stage, `Preset stage ${index + 1}`, [
+      "id", "effect_id", "effect_version", "enabled", "parameters",
+    ]);
+    validateBrowserPresetId(stage.id, `Preset stage ${index + 1} ID`);
+    validateBrowserPresetId(stage.effect_id, `Preset stage ${index + 1} effect ID`);
+    if (!Object.prototype.hasOwnProperty.call(
+      BROWSER_PRESET_EFFECT_INDEX, stage.effect_id,
+    )) {
+      throw new Error("Browser preset import currently supports only Clean Boost and Delay stages.");
+    }
+    const effectIndex = BROWSER_PRESET_EFFECT_INDEX[stage.effect_id];
+    if (stage.effect_version !== 1 || typeof stage.enabled !== "boolean" ||
+        stagesById.has(stage.id) || effectIds.has(stage.effect_id) ||
+        effectIndex < previousEffectIndex) {
+      throw new Error("Preset stages require unique version-1 IDs and the supported browser chain order.");
+    }
+    browserPresetParameterValues(
+      stage.effect_id, stage.parameters, `Preset stage '${stage.id}'`,
+    );
+    previousEffectIndex = effectIndex;
+    stagesById.set(stage.id, stage);
+    effectIds.add(stage.effect_id);
+  }
+
+  const sceneIds = new Set();
+  for (const [index, scene] of documentValue.scenes.entries()) {
+    assertBrowserPresetObject(scene, `Preset scene ${index + 1}`, [
+      "id", "name", "overrides",
+    ]);
+    validateBrowserPresetId(scene.id, `Preset scene ${index + 1} ID`);
+    validateBrowserPresetName(scene.name, `Preset scene ${index + 1} name`);
+    if (sceneIds.has(scene.id) || !Array.isArray(scene.overrides) ||
+        scene.overrides.length > 13) {
+      throw new Error("Preset scene IDs or override counts are invalid.");
+    }
+    sceneIds.add(scene.id);
+    const overrideStageIds = new Set();
+    for (const override of scene.overrides) {
+      assertBrowserPresetObject(override, `Preset scene '${scene.id}' override`, [
+        "stage_id", "parameters",
+      ], ["enabled"]);
+      const baseStage = stagesById.get(override.stage_id);
+      if (!baseStage || overrideStageIds.has(override.stage_id) ||
+          !Array.isArray(override.parameters) ||
+          (typeof override.enabled !== "boolean" &&
+           override.parameters.length === 0)) {
+        throw new Error(`Preset scene '${scene.id}' has an invalid stage override.`);
+      }
+      browserPresetParameterValues(
+        baseStage.effect_id, override.parameters,
+        `Preset scene '${scene.id}' override`,
+      );
+      overrideStageIds.add(override.stage_id);
+    }
+  }
+  return documentValue;
+}
+
+function resolveBrowserPresetState(documentValue, sceneId, currentEnabled) {
+  if (!Array.isArray(currentEnabled) ||
+      currentEnabled.length !== EFFECT_NAMES.length ||
+      currentEnabled.some((enabled) => typeof enabled !== "boolean")) {
+    throw new Error("The browser effect list changed; this preset cannot be applied safely.");
+  }
+  const stages = new Map(documentValue.stages.map((stage) => [stage.id, {
+    effect_id: stage.effect_id,
+    enabled: stage.enabled,
+    parameters: browserPresetParameterValues(
+      stage.effect_id, stage.parameters, `Preset stage '${stage.id}'`,
+    ),
+  }]));
+  let sceneName = "Base preset";
+  if (sceneId !== "") {
+    const scene = documentValue.scenes.find((candidate) => candidate.id === sceneId);
+    if (!scene) throw new Error("The selected scene is not part of the loaded preset.");
+    sceneName = scene.name;
+    for (const override of scene.overrides) {
+      const stage = stages.get(override.stage_id);
+      if (override.enabled !== undefined) stage.enabled = override.enabled;
+      Object.assign(stage.parameters, browserPresetParameterValues(
+        stage.effect_id, override.parameters,
+        `Preset scene '${scene.id}' override`,
+      ));
+    }
+  }
+  const enabled = currentEnabled.map((value, index) =>
+    BROWSER_PRESET_HOST_CONTROL_INDICES.has(index) ? value : false);
+  const stageParameters = {
+    "clean-boost": { gain_db: 0 },
+    delay: { time_ms: 350, feedback: 0.25, mix: 0.25 },
+  };
+  for (const stage of stages.values()) {
+    enabled[BROWSER_PRESET_EFFECT_INDEX[stage.effect_id]] = stage.enabled;
+    Object.assign(stageParameters[stage.effect_id], stage.parameters);
+  }
+  return { enabled, stageParameters, sceneName };
+}
+
+let browserPresetDocument = null;
+let nextBrowserPresetRequestId = 1;
+
+function renderBrowserPresetScenes(documentValue) {
+  browserPresetScene.replaceChildren();
+  const baseOption = document.createElement("option");
+  baseOption.value = "";
+  baseOption.textContent = "Base preset";
+  browserPresetScene.append(baseOption);
+  for (const scene of documentValue.scenes) {
+    const option = document.createElement("option");
+    option.value = scene.id;
+    option.textContent = scene.name;
+    browserPresetScene.append(option);
+  }
+  browserPresetScene.disabled = false;
+  browserPresetApplyButton.disabled = false;
+}
+
+function stageBrowserPresetDocument(documentValue) {
+  browserPresetDocument = documentValue;
+  renderBrowserPresetScenes(documentValue);
+  browserPresetStatus.value =
+    `Loaded ${documentValue.name}; choose the base preset or a scene, then apply.`;
+}
+
+async function importBrowserPresetFile(file) {
+  if (!file) return;
+  if (file.size > MAX_BROWSER_PRESET_IMPORT_BYTES) {
+    browserPresetStatus.value = "Preset file exceeds the 1 MiB import limit.";
+    return;
+  }
+  try {
+    const documentValue = parseBrowserPresetDocument(await file.text());
+    stageBrowserPresetDocument(documentValue);
+  } catch (error) {
+    browserPresetStatus.value = error instanceof Error
+      ? `Preset rejected; the active preset is unchanged: ${error.message}`
+      : "Preset rejected; the active preset is unchanged.";
+  }
+}
+
+function waitForBrowserPresetApplied(node, requestId) {
+  return new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => {
+      node.port.removeEventListener("message", onMessage);
+      reject(new Error("Timed out waiting for the browser preset to apply."));
+    }, 5000);
+    const onMessage = (event) => {
+      if (event.data?.type !== "versioned-preset-applied" ||
+          event.data.requestId !== requestId) return;
+      clearTimeout(timeout);
+      node.port.removeEventListener("message", onMessage);
+      resolve(event.data);
+    };
+    node.port.addEventListener("message", onMessage);
+    node.port.start();
+  });
+}
+
+function setBrowserPresetDelayUi(delay) {
+  DEFAULT_PARAMETERS.delay = [delay.time_ms, delay.feedback, delay.mix];
+  DEFAULT_PARAMETERS.delayTempo = [0, Number(delayBpm.value), Number(delayDivision.value)];
+  delayMode.value = "free";
+  delayMs.value = String(delay.time_ms);
+  delayMs.disabled = false;
+  delayBpm.disabled = true;
+  delayDivision.disabled = true;
+  delayMsValue.value = `${delay.time_ms.toFixed(0)} ms`;
+  delayFeedback.value = String(delay.feedback);
+  delayFeedbackValue.value = `${Math.round(delay.feedback * 100)}%`;
+  delayMix.value = String(delay.mix);
+  delayMixValue.value = `${Math.round(delay.mix * 100)}%`;
+  delayPreset.value = "custom";
+}
+
+function commitBrowserPresetState(state) {
+  const boxes = [...document.querySelectorAll("[data-effect]")];
+  boxes.forEach((box, index) => {
+    box.checked = state.enabled[index];
+  });
+  setCleanBoostUi(state.stageParameters["clean-boost"].gain_db);
+  setBrowserPresetDelayUi(state.stageParameters.delay);
+}
+
+async function applyBrowserPresetSelection() {
+  if (!browserPresetDocument) {
+    browserPresetStatus.value = "Choose a supported versioned preset file first.";
+    return null;
+  }
+  const applyingPresetDocument = browserPresetDocument;
+  let state;
+  try {
+    state = resolveBrowserPresetState(
+      applyingPresetDocument, browserPresetScene.value, enabledEffects(),
+    );
+  } catch (error) {
+    browserPresetStatus.value = error instanceof Error
+      ? `Preset not applied: ${error.message}`
+      : "Preset not applied.";
+    return null;
+  }
+  if (!workletNode) {
+    commitBrowserPresetState(state);
+    browserPresetStatus.value =
+      `Loaded ${applyingPresetDocument.name} · ${state.sceneName}; active when playback starts.`;
+    return { accepted: true, applied: false };
+  }
+  const node = workletNode;
+  browserPresetApplyButton.disabled = true;
+  browserPresetFile.disabled = true;
+  try {
+    await processorReady;
+    if (workletNode !== node) throw new Error("The active audio processor changed during preset preparation.");
+    const requestId = nextBrowserPresetRequestId++;
+    const appliedPromise = waitForBrowserPresetApplied(node, requestId);
+    node.port.postMessage({
+      type: "apply-versioned-preset",
+      requestId,
+      enabled: state.enabled,
+      stageParameters: state.stageParameters,
+    });
+    const result = await appliedPromise;
+    if (!result.accepted) {
+      const rollbackStatus = result.rollbackSucceeded === false
+        ? "The audio state may be partially changed"
+        : "the current audio state is unchanged";
+      browserPresetStatus.value = `Preset not applied; ${rollbackStatus} (${result.failedField || "validation"}).`;
+      return result;
+    }
+    commitBrowserPresetState(state);
+    browserPresetStatus.value =
+      `Loaded ${applyingPresetDocument.name} · ${state.sceneName} · 256-frame effect fades.`;
+    return result;
+  } catch (error) {
+    browserPresetStatus.value = error instanceof Error
+      ? `Preset not applied: ${error.message}`
+      : "Preset not applied.";
+    return null;
+  } finally {
+    browserPresetApplyButton.disabled = !browserPresetDocument;
+    browserPresetFile.disabled = false;
+  }
+}
+
+browserPresetFile.addEventListener("change", () => {
+  void importBrowserPresetFile(browserPresetFile.files?.[0]);
+  browserPresetFile.value = "";
+});
+browserPresetApplyButton.addEventListener("click", () => {
+  void applyBrowserPresetSelection();
+});
 
 function readEffectSceneStorage() {
   try {
@@ -42338,6 +42776,20 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
   const previousSceneSlot = sceneSlotSelect.value;
   const previousSceneName = sceneNameInput.value;
   const previousSceneStatus = effectSceneStatus.value;
+  const previousBrowserPresetDocument = browserPresetDocument;
+  const previousBrowserPresetScene = browserPresetScene.value;
+  const previousBrowserPresetStatus = browserPresetStatus.value;
+  const previousDelayUi = {
+    mode: delayMode.value,
+    preset: delayPreset.value,
+    ms: delayMs.value,
+    bpm: delayBpm.value,
+    division: delayDivision.value,
+    feedback: delayFeedback.value,
+    mix: delayMix.value,
+    parameters: DEFAULT_PARAMETERS.delay.slice(),
+    tempo: DEFAULT_PARAMETERS.delayTempo.slice(),
+  };
   const previousPrePedalPitch = DEFAULT_PARAMETERS.prePedalPitch.slice();
   const previousPrePedalPitchControls = [
     prePedalPitchMode.value,
@@ -42348,6 +42800,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
   ];
   let resetToken = 0;
   let lastAppliedScene = null;
+  let lastAppliedVersionedPreset = null;
   let lastPrePedalPitchSchedules = [];
   const waitForMessage = (type, node = workletNode) => new Promise((resolve, reject) => {
     const listener = (event) => {
@@ -42433,6 +42886,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
   };
   const capture = async (
     scheduledToggle = null, liveSceneSlot = null, scheduledPitchChanges = [],
+    liveVersionedPresetSceneId = null,
   ) => {
     playbackOffset = 0;
     let resetApplied = null;
@@ -42488,6 +42942,21 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
           lastAppliedScene.captureSampleCount < 4096 * channels ||
           lastAppliedScene.captureSampleCount % channels !== 0) {
         throw new Error(`Live scene switch was not applied as one mask at a frame boundary: ${JSON.stringify(lastAppliedScene)}.`);
+      }
+    }
+    if (liveVersionedPresetSceneId !== null) {
+      await waitForCaptureProgress(4096 * channels);
+      browserPresetScene.value = liveVersionedPresetSceneId;
+      const presetAppliedPromise = waitForMessage(
+        "versioned-preset-applied", nodeAtStart,
+      );
+      browserPresetApplyButton.click();
+      lastAppliedVersionedPreset = await presetAppliedPromise;
+      if (!lastAppliedVersionedPreset.accepted ||
+          lastAppliedVersionedPreset.captureSampleCount < 4096 * channels ||
+          lastAppliedVersionedPreset.captureSampleCount % channels !== 0 ||
+          workletNode !== nodeAtStart || nodeAtStart !== originalWorkletNode) {
+        throw new Error(`The versioned preset did not apply to the active worklet at a frame boundary: ${JSON.stringify(lastAppliedVersionedPreset)}.`);
       }
     }
     if (scheduledToggle !== null) {
@@ -42679,6 +43148,180 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
     }));
     if (!readEffectSceneStorage().error) {
       throw new Error("Invalid schema-v3 Grunt Boost parameters must not load.");
+    }
+    const versionedPresetFixture = {
+      format: "multifx.preset",
+      schema_version: 2,
+      id: "browser.preset-smoke",
+      name: "Browser preset smoke",
+      revision: 1,
+      routing: {
+        mode: "serial",
+        input_layout: "stereo",
+        output_layout: "stereo",
+      },
+      tempo: { bpm: 120, sync: false },
+      quality: { profile: "balanced", oversampling: 1 },
+      stages: [
+        {
+          id: "stage.boost",
+          effect_id: "clean-boost",
+          effect_version: 1,
+          enabled: true,
+          parameters: [
+            { id: "gain_db", type: "number", value: 6 },
+          ],
+        },
+        {
+          id: "stage.delay",
+          effect_id: "delay",
+          effect_version: 1,
+          enabled: false,
+          parameters: [
+            { id: "time_ms", type: "number", value: 350 },
+            { id: "feedback", type: "number", value: 0.25 },
+            { id: "mix", type: "number", value: 0.25 },
+          ],
+        },
+      ],
+      assets: [],
+      controllers: [],
+      scenes: [{
+        id: "scene.delay-only",
+        name: "Delay only",
+        overrides: [
+          {
+            stage_id: "stage.boost",
+            enabled: false,
+            parameters: [
+              { id: "gain_db", type: "number", value: 0 },
+            ],
+          },
+          {
+            stage_id: "stage.delay",
+            enabled: true,
+            parameters: [
+              { id: "time_ms", type: "number", value: 127 },
+              { id: "feedback", type: "number", value: 0.4 },
+              { id: "mix", type: "number", value: 0.3 },
+            ],
+          },
+        ],
+      }],
+    };
+    const invalidVersionedPresetMask = initialState.value.slice();
+    invalidVersionedPresetMask[21] = !invalidVersionedPresetMask[21];
+    const invalidVersionedPresetPromise = waitForMessage(
+      "versioned-preset-applied",
+    );
+    workletNode.port.postMessage({
+      type: "apply-versioned-preset",
+      requestId: 74004,
+      enabled: invalidVersionedPresetMask,
+      stageParameters: {
+        "clean-boost": { gain_db: 0 },
+        delay: { time_ms: 350, feedback: 0.25, mix: 1.01 },
+      },
+    });
+    const invalidVersionedPreset = await invalidVersionedPresetPromise;
+    const invalidVersionedPresetStatePromise = waitForMessage("enabled-state");
+    workletNode.port.postMessage({ type: "inspect-enabled" });
+    const invalidVersionedPresetState = await invalidVersionedPresetStatePromise;
+    if (invalidVersionedPreset.accepted ||
+        invalidVersionedPreset.changedCount !== 0 ||
+        invalidVersionedPreset.failedField !== "stageParameters" ||
+        JSON.stringify(invalidVersionedPresetState.value) !==
+          JSON.stringify(initialState.value)) {
+      throw new Error("The worklet must reject invalid preset parameters before changing its active effect mask.");
+    }
+    const parsedVersionedPreset = parseBrowserPresetDocument(
+      JSON.stringify(versionedPresetFixture),
+    );
+    const basePresetState = resolveBrowserPresetState(
+      parsedVersionedPreset, "", initialState.value,
+    );
+    const delaySceneState = resolveBrowserPresetState(
+      parsedVersionedPreset, "scene.delay-only", initialState.value,
+    );
+    if (basePresetState.enabled.length !== EFFECT_NAMES.length ||
+        !basePresetState.enabled[9] || basePresetState.enabled[21] ||
+        basePresetState.stageParameters["clean-boost"].gain_db !== 6 ||
+        basePresetState.stageParameters.delay.time_ms !== 350 ||
+        delaySceneState.enabled[9] || !delaySceneState.enabled[21] ||
+        delaySceneState.stageParameters.delay.time_ms !== 127 ||
+        delaySceneState.stageParameters.delay.feedback !== 0.4 ||
+        delaySceneState.stageParameters.delay.mix !== 0.3 ||
+        delaySceneState.enabled[0] !== initialState.value[0] ||
+        delaySceneState.enabled[1] !== initialState.value[1] ||
+        delaySceneState.enabled.some((enabled, index) =>
+          enabled && ![0, 1, 9, 21, 94, 95].includes(index))) {
+      throw new Error("Native v2 preset base/scene resolution did not preserve the supported ordered stages and host controls.");
+    }
+    const duplicatePresetKey = JSON.stringify(versionedPresetFixture)
+      .replace('"revision":1', '"revision":1,"revision":2');
+    let duplicatePresetRejected = false;
+    try {
+      parseBrowserPresetDocument(duplicatePresetKey);
+    } catch (error) {
+      duplicatePresetRejected = String(error).includes("duplicate JSON object key");
+    }
+    const unsupportedPreset = structuredClone(versionedPresetFixture);
+    unsupportedPreset.stages[0].effect_id = "formant-filter";
+    let unsupportedPresetRejected = false;
+    try {
+      parseBrowserPresetDocument(JSON.stringify(unsupportedPreset));
+    } catch (error) {
+      unsupportedPresetRejected = String(error).includes("currently supports only");
+    }
+    if (!duplicatePresetRejected || !unsupportedPresetRejected) {
+      throw new Error("Browser preset import must reject duplicate keys and unsupported effects before applying audio.");
+    }
+    const originalBrowserPresetFiles = Object.getOwnPropertyDescriptor(
+      browserPresetFile, "files",
+    );
+    Object.defineProperty(browserPresetFile, "files", {
+      configurable: true,
+      value: [new File([JSON.stringify(versionedPresetFixture)],
+        "tabletfx-preset-v2.json", { type: "application/json" })],
+    });
+    try {
+      browserPresetFile.dispatchEvent(new Event("change"));
+      for (let attempt = 0; attempt < 100 &&
+           !browserPresetStatus.value.startsWith("Loaded Browser preset smoke");
+           attempt += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 5));
+      }
+      if (!browserPresetStatus.value.startsWith("Loaded Browser preset smoke") ||
+          browserPresetScene.disabled || browserPresetApplyButton.disabled ||
+          browserPresetScene.options.length !== 2 ||
+          browserPresetScene.options[1].value !== "scene.delay-only") {
+        throw new Error("The browser preset file input did not stage the supported v2 preset and its scene.");
+      }
+      const audioStateBeforeRejectedPreset = JSON.stringify(enabledEffects());
+      Object.defineProperty(browserPresetFile, "files", {
+        configurable: true,
+        value: [new File([JSON.stringify(unsupportedPreset)],
+          "unsupported-preset-v2.json", { type: "application/json" })],
+      });
+      browserPresetFile.dispatchEvent(new Event("change"));
+      for (let attempt = 0; attempt < 100 &&
+           !browserPresetStatus.value.startsWith("Preset rejected;");
+           attempt += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 5));
+      }
+      if (!browserPresetStatus.value.startsWith("Preset rejected;") ||
+          browserPresetDocument?.id !== versionedPresetFixture.id ||
+          JSON.stringify(enabledEffects()) !== audioStateBeforeRejectedPreset) {
+        throw new Error("A rejected browser preset file changed the staged or active preset state.");
+      }
+    } finally {
+      if (originalBrowserPresetFiles === undefined) {
+        delete browserPresetFile.files;
+      } else {
+        Object.defineProperty(
+          browserPresetFile, "files", originalBrowserPresetFiles,
+        );
+      }
     }
     restoreEffectSceneTestStorage();
     const dry = await capture();
@@ -43088,8 +43731,11 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
       throw new Error(`The Clean scene did not atomically restore the saved effect mask: ${JSON.stringify(cleanSceneApplied)}.`);
     }
     const sceneMemoryBefore = await readEffectMemory(filterIndex);
-    const measureSceneSwitch = (samples, applied, label) => {
-      if (!applied?.accepted || applied.changedCount !== 1 ||
+    const measureSceneSwitch = (
+      samples, applied, label, requireSingleChange = true,
+    ) => {
+      if (!applied?.accepted ||
+          (requireSingleChange && applied.changedCount !== 1) ||
           workletNode !== originalWorkletNode) {
         throw new Error(`Live ${label} scene switch did not apply one change on the existing worklet.`);
       }
@@ -43382,6 +44028,83 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
         after: pitchMemoryAfter,
       })}`);
     }
+    const delayMemoryBeforeVersionedPreset = await readEffectMemory(21);
+    const versionedPresetOutput = await capture(
+      null, null, [], "scene.delay-only",
+    );
+    const versionedPresetTransition = measureSceneSwitch(
+      versionedPresetOutput, lastAppliedVersionedPreset, "native v2 preset", false,
+    );
+    const expectedPresetMask = resolveBrowserPresetState(
+      browserPresetDocument, "scene.delay-only", enabledEffects(),
+    ).enabled;
+    const presetMaskAfterApply = await inspectAppliedSceneMask();
+    const expectedPresetStatus =
+      "Loaded Browser preset smoke · Delay only · 256-frame effect fades.";
+    for (let attempt = 0; attempt < 100 &&
+         browserPresetStatus.value !== expectedPresetStatus; attempt += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 2));
+    }
+    if (JSON.stringify(presetMaskAfterApply) !== JSON.stringify(expectedPresetMask) ||
+        browserPresetStatus.value !== expectedPresetStatus ||
+        Number(delayMs.value) !== 127 || Number(delayFeedback.value) !== 0.4 ||
+        Number(delayMix.value) !== 0.3 || Number(cleanBoost.value) !== 0 ||
+        !document.querySelector('[data-effect="21"]').checked ||
+        document.querySelector('[data-effect="9"]').checked) {
+      throw new Error(`The live versioned preset did not update its supported scene and controls: ${JSON.stringify({
+        applied: lastAppliedVersionedPreset,
+        status: browserPresetStatus.value,
+        delayMs: delayMs.value,
+        feedback: delayFeedback.value,
+        mix: delayMix.value,
+        cleanBoostDb: cleanBoost.value,
+        presetMaskAfterApply,
+        expectedPresetMask,
+      })}`);
+    }
+    const versionedPresetFrame = versionedPresetTransition.switchFrame;
+    const presetAudioDifferenceStart = Math.max(
+      8192, versionedPresetFrame + 1024,
+    );
+    const presetAudioDifferenceEnd = Math.min(
+      reference.frames, presetAudioDifferenceStart + 4096,
+    );
+    let versionedPresetDifferenceSquared = 0;
+    let versionedPresetDifferenceSamples = 0;
+    for (let frame = presetAudioDifferenceStart;
+         frame < presetAudioDifferenceEnd; ++frame) {
+      for (let channel = 0; channel < channels; ++channel) {
+        const sampleIndex = frame * channels + channel;
+        versionedPresetDifferenceSquared += (
+          versionedPresetOutput[sampleIndex] - pitchDryOutput[sampleIndex]
+        ) ** 2;
+        versionedPresetDifferenceSamples += 1;
+      }
+    }
+    const versionedPresetOutputDifferenceRms = Math.sqrt(
+      versionedPresetDifferenceSquared /
+        Math.max(versionedPresetDifferenceSamples, 1),
+    );
+    if (presetAudioDifferenceEnd <= presetAudioDifferenceStart ||
+        versionedPresetOutputDifferenceRms < 1e-5) {
+      throw new Error(`The applied browser preset did not change captured local guitar audio: ${JSON.stringify({
+        versionedPresetOutputDifferenceRms,
+        presetAudioDifferenceStart,
+        presetAudioDifferenceEnd,
+      })}`);
+    }
+    const delayMemoryAfterVersionedPreset = await readEffectMemory(21);
+    if (delayMemoryAfterVersionedPreset.bytes !==
+          delayMemoryBeforeVersionedPreset.bytes ||
+        delayMemoryAfterVersionedPreset.chainMemoryBytes !==
+          delayMemoryBeforeVersionedPreset.chainMemoryBytes ||
+        delayMemoryAfterVersionedPreset.wasmMemoryBytes !==
+          delayMemoryBeforeVersionedPreset.wasmMemoryBytes) {
+      throw new Error(`Applying a browser preset changed prepared DSP memory: ${JSON.stringify({
+        before: delayMemoryBeforeVersionedPreset,
+        after: delayMemoryAfterVersionedPreset,
+      })}`);
+    }
     return {
       effect: effectName,
       effectIndex: filterIndex,
@@ -43414,6 +44137,25 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
         wasmMemoryBytesAfter: spectralMemoryAfter.wasmMemoryBytes,
       },
       effectSceneFileInterchange,
+      versionedPresetImport: {
+        schemaVersion: 2,
+        acceptedStageIds: ["clean-boost", "delay"],
+        scene: "Delay only",
+        transitionFrames: 256,
+        transition: versionedPresetTransition,
+        outputDifferenceRms: versionedPresetOutputDifferenceRms,
+        delayStateBytesBefore: delayMemoryBeforeVersionedPreset.bytes,
+        delayStateBytesAfter: delayMemoryAfterVersionedPreset.bytes,
+        chainMemoryBytesBefore:
+          delayMemoryBeforeVersionedPreset.chainMemoryBytes,
+        chainMemoryBytesAfter:
+          delayMemoryAfterVersionedPreset.chainMemoryBytes,
+        wasmMemoryBytesBefore:
+          delayMemoryBeforeVersionedPreset.wasmMemoryBytes,
+        wasmMemoryBytesAfter:
+          delayMemoryAfterVersionedPreset.wasmMemoryBytes,
+        workletRestarted: false,
+      },
       effectSceneSwitch: {
         savedSlots: 4,
         transitionFrames: 256,
@@ -43495,6 +44237,27 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
     sceneSlotSelect.value = previousSceneSlot;
     sceneNameInput.value = previousSceneName;
     effectSceneStatus.value = previousSceneStatus;
+    browserPresetDocument = previousBrowserPresetDocument;
+    if (previousBrowserPresetDocument) {
+      renderBrowserPresetScenes(previousBrowserPresetDocument);
+      browserPresetScene.value = previousBrowserPresetScene;
+    } else {
+      browserPresetScene.replaceChildren();
+      browserPresetScene.disabled = true;
+      browserPresetApplyButton.disabled = true;
+    }
+    browserPresetStatus.value = previousBrowserPresetStatus;
+    browserPresetFile.value = "";
+    delayMode.value = previousDelayUi.mode;
+    delayPreset.value = previousDelayUi.preset;
+    delayMs.value = previousDelayUi.ms;
+    delayBpm.value = previousDelayUi.bpm;
+    delayDivision.value = previousDelayUi.division;
+    delayFeedback.value = previousDelayUi.feedback;
+    delayMix.value = previousDelayUi.mix;
+    DEFAULT_PARAMETERS.delay = previousDelayUi.parameters;
+    DEFAULT_PARAMETERS.delayTempo = previousDelayUi.tempo;
+    updateDelay(true);
   }
 }
 
