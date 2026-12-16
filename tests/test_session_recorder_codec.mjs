@@ -1,0 +1,172 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+
+import {
+  createSessionRecorderBuffer,
+  SESSION_RECORDER_HEADER as H,
+  SESSION_RECORDER_STATE as S,
+  writeSessionRecorderBlock,
+} from "../web/session_recorder_ring.mjs";
+import {
+  encodePcm16Samples,
+  makeWavHeader,
+} from "../web/session_recorder_wav.mjs";
+
+function recordingBuffer(options) {
+  const ring = createSessionRecorderBuffer(options);
+  Atomics.store(ring.control, H.STATE, S.RECORDING);
+  return ring;
+}
+
+function wavU16(bytes, offset) {
+  return new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+    .getUint16(offset, true);
+}
+
+function wavU32(bytes, offset) {
+  return new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+    .getUint32(offset, true);
+}
+
+test("allocates a bounded mono or stereo SharedArrayBuffer ring", () => {
+  const ring = createSessionRecorderBuffer({
+    channels: 2,
+    capacityFrames: 1024,
+    maxFrames: 48000 * 300,
+  });
+  assert.equal(ring.samples.length, 2048);
+  assert.equal(ring.bytes, 32 + 2048 * Float32Array.BYTES_PER_ELEMENT);
+  assert.equal(Atomics.load(ring.control, H.STATE), S.IDLE);
+  assert.equal(Atomics.load(ring.control, H.CHANNELS), 2);
+  assert.equal(Atomics.load(ring.control, H.CAPACITY_FRAMES), 1024);
+  assert.equal(Atomics.load(ring.control, H.MAX_FRAMES), 14_400_000);
+});
+
+test("writes interleaved blocks across ring wrap", () => {
+  const ring = recordingBuffer({ channels: 2, capacityFrames: 4, maxFrames: 8 });
+  assert.equal(writeSessionRecorderBlock(ring.control, ring.samples, [
+    Float32Array.of(1, 2),
+    Float32Array.of(-1, -2),
+  ], 2), 2);
+  assert.deepEqual([...ring.samples.slice(0, 4)], [1, -1, 2, -2]);
+
+  // Simulate the consumer freeing one frame before the next producer block.
+  Atomics.store(ring.control, H.READ_FRAME, 1);
+  assert.equal(writeSessionRecorderBlock(ring.control, ring.samples, [
+    Float32Array.of(3, 4, 5),
+    Float32Array.of(-3, -4, -5),
+  ], 3), 3);
+  assert.deepEqual([...ring.samples], [5, -5, 2, -2, 3, -3, 4, -4]);
+  assert.equal(Atomics.load(ring.control, H.WRITE_FRAME), 5);
+  assert.equal(Atomics.load(ring.control, H.CAPTURED_FRAMES), 5);
+  assert.equal(Atomics.load(ring.control, H.DROPPED_FRAMES), 0);
+});
+
+test("seals on overflow after a contiguous prefix and records the dropped frames", () => {
+  const ring = recordingBuffer({ channels: 1, capacityFrames: 4, maxFrames: 20 });
+  assert.equal(writeSessionRecorderBlock(ring.control, ring.samples, [
+    Float32Array.of(1, 2, 3),
+  ], 3), 3);
+  assert.equal(writeSessionRecorderBlock(ring.control, ring.samples, [
+    Float32Array.of(4, 5),
+  ], 2), 1);
+  assert.equal(Atomics.load(ring.control, H.WRITE_FRAME), 4);
+  assert.equal(Atomics.load(ring.control, H.CAPTURED_FRAMES), 4);
+  assert.equal(Atomics.load(ring.control, H.DROPPED_FRAMES), 1);
+  assert.equal(Atomics.load(ring.control, H.STATE), S.SEALED);
+  assert.equal(writeSessionRecorderBlock(ring.control, ring.samples, [
+    Float32Array.of(6, 7),
+  ], 2), 0);
+  assert.equal(Atomics.load(ring.control, H.CAPTURED_FRAMES), 4);
+  assert.equal(Atomics.load(ring.control, H.DROPPED_FRAMES), 1);
+});
+
+test("seals at maxFrames without counting the intentionally unrecorded tail as overflow", () => {
+  const ring = recordingBuffer({ channels: 1, capacityFrames: 4, maxFrames: 3 });
+  assert.equal(writeSessionRecorderBlock(ring.control, ring.samples, [
+    Float32Array.of(1, 2, 3, 4, 5),
+  ], 5), 3);
+  assert.equal(Atomics.load(ring.control, H.CAPTURED_FRAMES), 3);
+  assert.equal(Atomics.load(ring.control, H.DROPPED_FRAMES), 0);
+  assert.equal(Atomics.load(ring.control, H.STATE), S.SEALED);
+  assert.equal(writeSessionRecorderBlock(ring.control, ring.samples, [
+    Float32Array.of(6),
+  ], 1), 0);
+});
+
+test("PCM16 output is finite, clipped, little-endian, and within quantization error", () => {
+  const values = Float32Array.of(0, 1, -1, 0.5, -0.5, 2, -2, NaN, Infinity);
+  const encoded = encodePcm16Samples(values);
+  assert.equal(encoded.length, values.length * 2);
+  assert.deepEqual([...encoded.slice(0, 10)], [
+    0, 0,
+    255, 127,
+    0, 128,
+    0, 64,
+    0, 192,
+  ]);
+  assert.deepEqual([...encoded.slice(10)], [
+    255, 127,
+    0, 128,
+    0, 0,
+    0, 0,
+  ]);
+
+  for (let index = 0; index < values.length; index += 1) {
+    const signed = new DataView(encoded.buffer, encoded.byteOffset, encoded.byteLength)
+      .getInt16(index * 2, true);
+    const decoded = signed < 0 ? signed / 32768 : signed / 32767;
+    const expected = Number.isFinite(values[index])
+      ? Math.max(-1, Math.min(1, values[index]))
+      : 0;
+    assert.ok(Math.abs(decoded - expected) <= 1 / 32768 + Number.EPSILON);
+  }
+});
+
+test("chunked PCM encoding forms a valid RIFF/WAVE file without a full-take copy", async () => {
+  const samples = Float32Array.of(0.25, -0.25, 0.5, -0.5, 0.75, -0.75);
+  const channels = 2;
+  const sampleRate = 48000;
+  const frames = samples.length / channels;
+  const header = makeWavHeader(channels, sampleRate, frames);
+  const firstChunk = encodePcm16Samples(samples.subarray(0, 2));
+  const secondChunk = encodePcm16Samples(samples.subarray(2));
+  const blob = new Blob([header, firstChunk, secondChunk], { type: "audio/wav" });
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+
+  assert.equal(blob.type, "audio/wav");
+  assert.equal(bytes.length, 44 + samples.length * 2);
+  assert.equal(String.fromCharCode(...bytes.subarray(0, 4)), "RIFF");
+  assert.equal(wavU32(bytes, 4), bytes.length - 8);
+  assert.equal(String.fromCharCode(...bytes.subarray(8, 12)), "WAVE");
+  assert.equal(String.fromCharCode(...bytes.subarray(12, 16)), "fmt ");
+  assert.equal(wavU32(bytes, 16), 16);
+  assert.equal(wavU16(bytes, 20), 1);
+  assert.equal(wavU16(bytes, 22), channels);
+  assert.equal(wavU32(bytes, 24), sampleRate);
+  assert.equal(wavU32(bytes, 28), sampleRate * channels * 2);
+  assert.equal(wavU16(bytes, 32), channels * 2);
+  assert.equal(wavU16(bytes, 34), 16);
+  assert.equal(String.fromCharCode(...bytes.subarray(36, 40)), "data");
+  assert.equal(wavU32(bytes, 40), samples.length * 2);
+  assert.deepEqual([...bytes.subarray(44)], [
+    ...encodePcm16Samples(samples),
+  ]);
+});
+
+test("rejects unsupported rings, WAV metadata, and unbounded sample input", () => {
+  assert.throws(() => createSessionRecorderBuffer({
+    channels: 3, capacityFrames: 4, maxFrames: 4,
+  }), /one or two channels/);
+  assert.throws(() => createSessionRecorderBuffer({
+    channels: 2, capacityFrames: 3, maxFrames: 4,
+  }), /power of two/);
+  assert.throws(() => createSessionRecorderBuffer({
+    channels: 1, capacityFrames: 4, maxFrames: 0,
+  }), /maxFrames/);
+  assert.throws(() => makeWavHeader(3, 48000, 12), /one or two channels/);
+  assert.throws(() => makeWavHeader(1, 7999, 12), /sampleRate/);
+  assert.throws(() => makeWavHeader(2, 48000, 0x7fffffff), /RIFF size limit/);
+  assert.throws(() => encodePcm16Samples(new DataView(new ArrayBuffer(8))), /typed array/);
+  assert.throws(() => encodePcm16Samples("samples"), /typed array/);
+});
