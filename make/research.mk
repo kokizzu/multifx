@@ -1511,6 +1511,23 @@ verify-tonegrid-browser-preset-v2-checkpoint:
 test-tonegrid-browser-preset-v2-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_browser_preset_v2_checkpoint.py
 
+# ToneGrid Dattorro browser/WASM picker and continuity research ledger.
+.PHONY: plan-tonegrid-dattorro-browser-checkpoint \
+	apply-tonegrid-dattorro-browser-checkpoint \
+	verify-tonegrid-dattorro-browser-checkpoint \
+	test-tonegrid-dattorro-browser-checkpoint
+plan-tonegrid-dattorro-browser-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_dattorro_browser_checkpoint.py plan
+
+apply-tonegrid-dattorro-browser-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_dattorro_browser_checkpoint.py apply
+
+verify-tonegrid-dattorro-browser-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_dattorro_browser_checkpoint.py verify
+
+test-tonegrid-dattorro-browser-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_dattorro_browser_checkpoint.py
+
 # ToneGrid native/browser Grunt Boost preset-v2 research ledger.
 .PHONY: plan-tonegrid-grunt-preset-checkpoint \
 	apply-tonegrid-grunt-preset-checkpoint \
