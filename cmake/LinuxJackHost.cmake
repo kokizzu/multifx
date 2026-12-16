@@ -12,6 +12,14 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         -Wall -Wextra -Wpedantic)
 
     if(BUILD_TESTING)
+        add_executable(tabletfx_linux_jack_host_control_tests
+            tests/test_linux_jack_host_control.cpp)
+        target_include_directories(tabletfx_linux_jack_host_control_tests PRIVATE
+            apps)
+        target_compile_options(tabletfx_linux_jack_host_control_tests PRIVATE
+            -Wall -Wextra -Wpedantic)
+        add_test(NAME tabletfx_linux_jack_host_control_tests
+            COMMAND tabletfx_linux_jack_host_control_tests)
         add_executable(tabletfx_linux_jack_preset_graph_bridge_tests
             tests/test_linux_jack_preset_graph_bridge.cpp)
         target_link_libraries(tabletfx_linux_jack_preset_graph_bridge_tests
@@ -41,7 +49,9 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         target_include_directories(tabletfx_linux_jack_host PRIVATE
             "${TABLETFX_JACK_INCLUDE_DIR}")
         target_link_libraries(tabletfx_linux_jack_host PRIVATE
-            tabletfx_linux_jack_bridge "${TABLETFX_JACK_LIBRARY}")
+            tabletfx_linux_jack_bridge
+            tabletfx_linux_jack_preset_graph_bridge
+            "${TABLETFX_JACK_LIBRARY}")
         target_compile_options(tabletfx_linux_jack_host PRIVATE
             -Wall -Wextra -Wpedantic)
 
@@ -62,6 +72,29 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
                 COMMAND tabletfx_linux_jack_host --list-effects)
             set_tests_properties(tabletfx_linux_jack_host_effect_list
                 PROPERTIES PASS_REGULAR_EXPRESSION "clean-boost")
+            add_test(NAME tabletfx_linux_jack_host_scene_list
+                COMMAND tabletfx_linux_jack_host
+                    --preset
+                    "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/linux_jack_host_cli.preset.json"
+                    --scene scene.lift
+                    --list-scenes)
+            set_tests_properties(tabletfx_linux_jack_host_scene_list
+                PROPERTIES PASS_REGULAR_EXPRESSION "scene.lift")
+            add_test(NAME tabletfx_linux_jack_host_missing_preset
+                COMMAND tabletfx_linux_jack_host
+                    --preset
+                    "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/missing-linux-jack-host-cli.preset.json"
+                    --list-scenes)
+            set_tests_properties(tabletfx_linux_jack_host_missing_preset
+                PROPERTIES WILL_FAIL TRUE)
+            add_test(NAME tabletfx_linux_jack_host_unknown_scene
+                COMMAND tabletfx_linux_jack_host
+                    --preset
+                    "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/linux_jack_host_cli.preset.json"
+                    --scene scene.missing
+                    --list-scenes)
+            set_tests_properties(tabletfx_linux_jack_host_unknown_scene
+                PROPERTIES WILL_FAIL TRUE)
         endif()
     else()
         message(STATUS

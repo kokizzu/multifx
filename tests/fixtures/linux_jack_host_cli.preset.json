@@ -1,0 +1,47 @@
+{
+  "format": "multifx.preset",
+  "schema_version": 2,
+  "id": "preset.linux-jack-cli-test",
+  "name": "Linux JACK CLI test",
+  "revision": 1,
+  "routing": {
+    "mode": "serial",
+    "input_layout": "mono",
+    "output_layout": "mono"
+  },
+  "tempo": {
+    "bpm": 120,
+    "sync": false
+  },
+  "quality": {
+    "profile": "balanced",
+    "oversampling": 1
+  },
+  "stages": [
+    {
+      "id": "boost-main",
+      "effect_id": "clean-boost",
+      "effect_version": 1,
+      "enabled": true,
+      "parameters": [
+        { "id": "gain_db", "type": "number", "value": 3 }
+      ]
+    }
+  ],
+  "assets": [],
+  "controllers": [],
+  "scenes": [
+    {
+      "id": "scene.lift",
+      "name": "Lift",
+      "overrides": [
+        {
+          "stage_id": "boost-main",
+          "parameters": [
+            { "id": "gain_db", "type": "number", "value": 9 }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,4 +1,9 @@
 #include "tabletfx/audio/linux_jack_bridge.hpp"
+#include "tabletfx/audio/linux_jack_preset_graph_bridge.hpp"
+#include "tabletfx/audio/preset_document.hpp"
+#include "tabletfx/audio/realtime_effect_graph_switcher.hpp"
+
+#include "linux_jack_host_control.hpp"
 
 #include <jack/jack.h>
 
@@ -12,12 +17,14 @@
 #include <cstdlib>
 #include <iostream>
 #include <memory>
+#include <poll.h>
 #include <string>
 #include <string_view>
 #include <thread>
 #include <type_traits>
 #include <utility>
 #include <vector>
+#include <unistd.h>
 
 namespace {
 
@@ -27,7 +34,10 @@ static_assert(std::atomic<unsigned>::is_always_lock_free);
 static_assert(std::atomic<jack_nframes_t>::is_always_lock_free);
 
 using tabletfx::audio::LinuxJackAudioBridge;
+using tabletfx::audio::LinuxJackPresetGraphBridge;
+using tabletfx::audio::GraphTailPolicy;
 using tabletfx::audio::WasapiLiveEffectId;
+using tabletfx::audio::preset::PresetDocument;
 using tabletfx::audio::parse_wasapi_live_effect_id;
 using tabletfx::audio::wasapi_live_effect_id;
 
@@ -40,6 +50,13 @@ void signal_stop(int) noexcept {
 struct Options {
     WasapiLiveEffectId effect = WasapiLiveEffectId::clean_boost;
     unsigned channels = 1U;
+    bool channels_explicit = false;
+    bool effect_explicit = false;
+    std::string preset_path;
+    std::string initial_scene;
+    bool scene_explicit = false;
+    bool list_scenes = false;
+    PresetDocument preset_document;
     std::string client_name = "Multifx";
     std::vector<std::string> capture_ports;
     std::vector<std::string> playback_ports;
@@ -52,7 +69,10 @@ void print_usage(const char* program) {
     std::cout
         << "Usage: " << program << " [options]\n"
         << "  --effect ID            Effect ID (default: clean-boost)\n"
-        << "  --channels 1|2         Matching input/output channels (default: 1)\n"
+        << "  --preset PATH          Run a saved preset graph instead of one effect\n"
+        << "  --scene ID             Start in a saved scene (preset mode only)\n"
+        << "  --list-scenes          List preset scenes and exit without JACK\n"
+        << "  --channels 1|2         Matching channels (default: preset layout or 1)\n"
         << "  --capture-port NAME    JACK capture port; repeat for stereo\n"
         << "  --playback-port NAME   JACK playback port; repeat for stereo\n"
         << "  --manual-routing       Register ports without auto-connecting\n"
@@ -60,6 +80,11 @@ void print_usage(const char* program) {
         << "  --list-ports           Print the current server's audio ports and exit\n"
         << "  --list-effects         Print effect IDs and exit\n"
         << "  --help                 Show this help\n";
+}
+
+void print_live_commands() {
+    std::cout << "Live preset commands (Enter after each): base, scene <ID>, "
+                 "bypass <STAGE-ID> on|off, help\n";
 }
 
 bool parse_unsigned(std::string_view text, unsigned& value) noexcept {
@@ -99,6 +124,10 @@ bool parse_options(int argc, char** argv, Options& options,
             options.list_effects = true;
             continue;
         }
+        if (argument == "--list-scenes") {
+            options.list_scenes = true;
+            continue;
+        }
         if (argument == "--manual-routing") {
             options.manual_routing = true;
             continue;
@@ -110,6 +139,28 @@ bool parse_options(int argc, char** argv, Options& options,
                 error = "unknown effect ID: " + std::string(value);
                 return false;
             }
+            options.effect_explicit = true;
+            continue;
+        }
+        if (argument == "--preset") {
+            const auto value = next_value("--preset");
+            if (!error.empty()) return false;
+            if (value.empty()) {
+                error = "--preset must not be empty";
+                return false;
+            }
+            options.preset_path.assign(value);
+            continue;
+        }
+        if (argument == "--scene") {
+            const auto value = next_value("--scene");
+            if (!error.empty()) return false;
+            if (value.empty()) {
+                error = "--scene must not be empty";
+                return false;
+            }
+            options.initial_scene.assign(value);
+            options.scene_explicit = true;
             continue;
         }
         if (argument == "--channels") {
@@ -120,6 +171,7 @@ bool parse_options(int argc, char** argv, Options& options,
                 error = "--channels must be 1 or 2";
                 return false;
             }
+            options.channels_explicit = true;
             continue;
         }
         if (argument == "--client") {
@@ -169,7 +221,33 @@ bool parse_options(int argc, char** argv, Options& options,
         error = "--manual-routing cannot be combined with explicit port targets";
         return false;
     }
+    const bool preset_mode = !options.preset_path.empty();
+    if (options.effect_explicit && preset_mode) {
+        error = "--effect and --preset cannot be combined";
+        return false;
+    }
+    if (options.scene_explicit && !preset_mode) {
+        error = "--scene requires --preset";
+        return false;
+    }
+    if (options.list_scenes && !preset_mode) {
+        error = "--list-scenes requires --preset";
+        return false;
+    }
+    if (options.list_scenes && options.list_effects) {
+        error = "--list-scenes and --list-effects cannot be combined";
+        return false;
+    }
     return true;
+}
+
+void print_scenes(const PresetDocument& document) {
+    std::cout << "Preset: " << document.name << " (" << document.id << ")\n"
+              << "base\tBase preset\n";
+    for (const auto& scene : document.scenes) {
+        std::cout << scene.id << '\t' << scene.name << '\n';
+    }
+    if (document.scenes.empty()) std::cout << "(no saved scenes)\n";
 }
 
 void print_effects() {
@@ -227,6 +305,7 @@ struct Session {
     std::array<std::string, 2U> last_capture_wait{};
     std::array<std::string, 2U> last_playback_wait{};
     std::unique_ptr<LinuxJackAudioBridge> bridge;
+    std::unique_ptr<LinuxJackPresetGraphBridge> preset_bridge;
     std::chrono::steady_clock::time_point last_auto_route_scan{};
     unsigned channels = 1U;
     bool auto_capture = false;
@@ -255,7 +334,7 @@ int process_callback(const jack_nframes_t frames, void* argument) noexcept {
     if (session.reconfigure.load(std::memory_order_acquire) ||
         session.route_changed.load(std::memory_order_relaxed) ||
         !session.all_routes_connected.load(std::memory_order_relaxed) ||
-        session.bridge == nullptr) {
+        (session.bridge == nullptr && session.preset_bridge == nullptr)) {
         for (unsigned channel = 0U; channel < session.channels; ++channel) {
             if (output_planes[channel] != nullptr) {
                 std::fill_n(output_planes[channel], frames, 0.0F);
@@ -264,9 +343,17 @@ int process_callback(const jack_nframes_t frames, void* argument) noexcept {
         return 0;
     }
 
-    session.bridge->process(input_planes, output_planes,
-                            static_cast<std::uint32_t>(frames));
-    if (session.bridge->callback_failed()) {
+    if (session.preset_bridge != nullptr) {
+        session.preset_bridge->process(input_planes, output_planes,
+                                       static_cast<std::uint32_t>(frames));
+    } else {
+        session.bridge->process(input_planes, output_planes,
+                                static_cast<std::uint32_t>(frames));
+    }
+    const bool callback_failed = session.preset_bridge != nullptr
+        ? session.preset_bridge->callback_failed()
+        : session.bridge->callback_failed();
+    if (callback_failed) {
         session.reconfigure.store(true, std::memory_order_release);
     }
     return 0;
@@ -429,6 +516,156 @@ void try_connect_targets(Session& session) {
     }
 }
 
+GraphTailPolicy preset_switch_tail_policy(
+    const std::uint32_t sample_rate_hz) noexcept {
+    // Delay tails are drained for at most eight seconds. The graph switcher
+    // crossfades over 256 frames first; a quiet window lets short reverb/delay
+    // remnants finish without allowing an unbounded old-graph tail.
+    const auto rate = static_cast<std::size_t>(sample_rate_hz);
+    return GraphTailPolicy::drain(rate * 8U, rate / 10U);
+}
+
+bool handle_live_command(
+    const std::string_view input, const Options& options,
+    LinuxJackPresetGraphBridge& bridge, PresetDocument& active_document,
+    std::string& active_scene, bool& switch_pending,
+    const std::uint32_t sample_rate_hz) {
+    tabletfx::audio::linux_jack_host::LiveCommand command;
+    std::string error;
+    if (!tabletfx::audio::linux_jack_host::parse_live_command(
+            input, command, error)) {
+        std::cerr << "Live command rejected: " << error << '\n';
+        return false;
+    }
+    using tabletfx::audio::linux_jack_host::LiveCommandKind;
+    if (command.kind == LiveCommandKind::help) {
+        print_live_commands();
+        return true;
+    }
+    if (switch_pending) {
+        std::cerr << "Live graph is still switching; retry after it completes.\n";
+        return false;
+    }
+
+    PresetDocument candidate;
+    std::string candidate_scene;
+    switch (command.kind) {
+        case LiveCommandKind::select_base:
+            candidate = options.preset_document;
+            break;
+        case LiveCommandKind::select_scene: {
+            const auto scene = std::find_if(
+                options.preset_document.scenes.begin(),
+                options.preset_document.scenes.end(),
+                [&command](const auto& item) { return item.id == command.scene_id; });
+            if (scene == options.preset_document.scenes.end()) {
+                std::cerr << "Live scene rejected: no scene named '"
+                          << command.scene_id << "' in the loaded preset.\n";
+                return false;
+            }
+            candidate = options.preset_document;
+            candidate_scene = command.scene_id;
+            break;
+        }
+        case LiveCommandKind::set_bypass:
+            candidate = active_document;
+            candidate_scene = active_scene;
+            if (!tabletfx::audio::preset::set_stage_enabled(
+                    candidate, candidate_scene, command.stage_id,
+                    !command.bypassed, error)) {
+                std::cerr << "Live bypass rejected: " << error << '\n';
+                return false;
+            }
+            break;
+        case LiveCommandKind::help:
+            return true;
+    }
+
+    if (!bridge.request(candidate, candidate_scene,
+                        preset_switch_tail_policy(sample_rate_hz), error)) {
+        std::cerr << "Live graph switch rejected; current graph remains active: "
+                  << error << '\n';
+        return false;
+    }
+    active_document = std::move(candidate);
+    active_scene = std::move(candidate_scene);
+    switch_pending = true;
+    if (command.kind == LiveCommandKind::set_bypass) {
+        std::cout << "Queued bypass " << (command.bypassed ? "on" : "off")
+                  << " for stage " << command.stage_id << ".\n";
+    } else if (active_scene.empty()) {
+        std::cout << "Queued base preset graph switch.\n";
+    } else {
+        std::cout << "Queued scene switch to " << active_scene << ".\n";
+    }
+    return true;
+}
+
+struct ControlInput {
+    bool active = true;
+    bool overflow = false;
+    std::string line;
+};
+
+void dispatch_control_line(
+    ControlInput& input, const Options& options,
+    LinuxJackPresetGraphBridge& bridge, PresetDocument& active_document,
+    std::string& active_scene, bool& switch_pending,
+    const std::uint32_t sample_rate_hz) {
+    if (input.overflow) {
+        std::cerr << "Live command rejected: line exceeds 1024 bytes.\n";
+    } else {
+        if (!input.line.empty() && input.line.back() == '\r') {
+            input.line.pop_back();
+        }
+        if (!input.line.empty()) {
+            (void)handle_live_command(input.line, options, bridge,
+                                      active_document, active_scene,
+                                      switch_pending, sample_rate_hz);
+        }
+    }
+    input.line.clear();
+    input.overflow = false;
+}
+
+void poll_control_input(
+    ControlInput& input, const Options& options,
+    LinuxJackPresetGraphBridge& bridge, PresetDocument& active_document,
+    std::string& active_scene, bool& switch_pending,
+    const std::uint32_t sample_rate_hz) {
+    if (!input.active) return;
+    pollfd descriptor{STDIN_FILENO, POLLIN, 0};
+    const int ready = ::poll(&descriptor, 1U, 0);
+    if (ready <= 0 ||
+        (descriptor.revents & (POLLIN | POLLHUP | POLLERR)) == 0) {
+        return;
+    }
+
+    std::array<char, 256U> bytes{};
+    const auto count = ::read(STDIN_FILENO, bytes.data(), bytes.size());
+    if (count == 0) {
+        if (!input.line.empty() || input.overflow) {
+            dispatch_control_line(input, options, bridge, active_document,
+                                  active_scene, switch_pending, sample_rate_hz);
+        }
+        input.active = false;
+        return;
+    }
+    if (count < 0) return;
+    for (std::size_t index = 0U; index < static_cast<std::size_t>(count);
+         ++index) {
+        const char value = bytes[index];
+        if (value == '\n') {
+            dispatch_control_line(input, options, bridge, active_document,
+                                  active_scene, switch_pending, sample_rate_hz);
+        } else if (input.line.size() < 1024U) {
+            input.line.push_back(value);
+        } else {
+            input.overflow = true;
+        }
+    }
+}
+
 enum class SessionResult {
     reconnect,
     reconfigure,
@@ -461,21 +698,42 @@ SessionResult run_session(const Options& options, bool& open_failure_reported,
     Session session;
     session.client = client;
     session.channels = options.channels;
-    session.bridge = std::make_unique<LinuxJackAudioBridge>();
     const auto sample_rate = jack_get_sample_rate(client);
     const auto quantum = jack_get_buffer_size(client);
     const auto capacity = std::max<std::size_t>(
         std::max<std::size_t>(quantum, 128U), preferred_capacity_frames);
-    if (capacity > LinuxJackAudioBridge::kMaximumCallbackFrames ||
-        !session.bridge->prepare(options.effect, sample_rate,
-                                 static_cast<std::uint16_t>(options.channels),
-                                 capacity)) {
-        std::cerr << "Could not prepare effect " << wasapi_live_effect_id(options.effect)
-                  << " for JACK at " << sample_rate << " Hz / quantum "
-                  << quantum << ". The effect may need additional configuration, "
-                     "or its supported rate/channel range may not match.\n";
+    if (capacity > LinuxJackAudioBridge::kMaximumCallbackFrames) {
+        std::cerr << "JACK callback capacity exceeds the bounded host limit of "
+                  << LinuxJackAudioBridge::kMaximumCallbackFrames << " frames.\n";
         jack_client_close(client);
         return SessionResult::failed;
+    }
+    if (options.preset_path.empty()) {
+        session.bridge = std::make_unique<LinuxJackAudioBridge>();
+        if (!session.bridge->prepare(
+                options.effect, sample_rate,
+                static_cast<std::uint16_t>(options.channels), capacity)) {
+            std::cerr << "Could not prepare effect "
+                      << wasapi_live_effect_id(options.effect)
+                      << " for JACK at " << sample_rate << " Hz / quantum "
+                      << quantum << ". The effect may need additional configuration, "
+                         "or its supported rate/channel range may not match.\n";
+            jack_client_close(client);
+            return SessionResult::failed;
+        }
+    } else {
+        session.preset_bridge = std::make_unique<LinuxJackPresetGraphBridge>();
+        std::string error;
+        if (!session.preset_bridge->prepare(
+                options.preset_document, options.initial_scene, sample_rate,
+                static_cast<std::uint16_t>(options.channels), capacity, error)) {
+            std::cerr << "Could not prepare preset '" << options.preset_document.id
+                      << "' for JACK at " << sample_rate << " Hz / quantum "
+                      << quantum << ": " << error << "\n"
+                      << "Playback has not started.\n";
+            jack_client_close(client);
+            return SessionResult::failed;
+        }
     }
 
     for (unsigned channel = 0U; channel < options.channels; ++channel) {
@@ -535,20 +793,29 @@ SessionResult run_session(const Options& options, bool& open_failure_reported,
     }
 
     std::cout << "JACK host active: client=" << jack_get_client_name(client)
-              << " effect=" << wasapi_live_effect_id(options.effect)
               << " rate=" << sample_rate << " Hz quantum=" << quantum
               << " frames channels=" << options.channels
-              << " (processor chunks <= 128 frames)\n"
-              << "Float32 workspace=" << session.bridge->workspace_bytes()
-              << " B; processor object="
-              << session.bridge->processor_object_bytes() << " B; ";
-    std::size_t selected_effect_state_bytes = 0U;
-    if (session.bridge->selected_effect_state_bytes(
-            selected_effect_state_bytes)) {
-        std::cout << "selected effect dynamic state="
-                  << selected_effect_state_bytes << " B\n";
+              << " (processor chunks <= 128 frames)\n";
+    if (session.preset_bridge != nullptr) {
+        std::cout << "preset=" << options.preset_document.id << " scene="
+                  << (options.initial_scene.empty() ? "base" : options.initial_scene)
+                  << " graph memory=" << session.preset_bridge->memory_bytes()
+                  << " B; float32 workspace="
+                  << session.preset_bridge->workspace_bytes() << " B\n";
+        print_live_commands();
     } else {
-        std::cout << "selected effect dynamic state is not exposed by the processor API\n";
+        std::cout << "effect=" << wasapi_live_effect_id(options.effect)
+                  << " Float32 workspace=" << session.bridge->workspace_bytes()
+                  << " B; processor object="
+                  << session.bridge->processor_object_bytes() << " B; ";
+        std::size_t selected_effect_state_bytes = 0U;
+        if (session.bridge->selected_effect_state_bytes(
+                selected_effect_state_bytes)) {
+            std::cout << "selected effect dynamic state="
+                      << selected_effect_state_bytes << " B\n";
+        } else {
+            std::cout << "selected effect dynamic state is not exposed by the processor API\n";
+        }
     }
     for (unsigned channel = 0U; channel < options.channels; ++channel) {
         std::cout << "Ports: " << jack_port_name(session.input_ports[channel])
@@ -558,11 +825,27 @@ SessionResult run_session(const Options& options, bool& open_failure_reported,
 
     unsigned last_xruns = 0U;
     auto last_xrun_report = std::chrono::steady_clock::now();
+    ControlInput control_input;
+    PresetDocument active_document = options.preset_document;
+    std::string active_scene = options.initial_scene;
+    bool switch_pending = false;
     while (stop_requested == 0 &&
            !session.server_shutdown.load(std::memory_order_acquire) &&
            !session.reconfigure.load(std::memory_order_acquire)) {
         try_connect_targets(session);
         session.route_changed.store(false, std::memory_order_relaxed);
+
+        if (session.preset_bridge != nullptr) {
+            if (switch_pending && session.preset_bridge->reclaim_retired()) {
+                switch_pending = false;
+                const auto active = session.preset_bridge->active_scene_id();
+                std::cout << "Live graph switch complete: scene="
+                          << (active.empty() ? "base" : active) << '\n';
+            }
+            poll_control_input(control_input, options, *session.preset_bridge,
+                               active_document, active_scene, switch_pending,
+                               sample_rate);
+        }
 
         const auto now = std::chrono::steady_clock::now();
         if (now - last_xrun_report >= std::chrono::seconds(1)) {
@@ -573,8 +856,13 @@ SessionResult run_session(const Options& options, bool& open_failure_reported,
             }
             last_xrun_report = now;
         }
-        const auto requested = session.bridge->requested_capacity_frames();
-        if (requested > session.bridge->capacity_frames()) {
+        const auto requested = session.preset_bridge != nullptr
+            ? session.preset_bridge->requested_capacity_frames()
+            : session.bridge->requested_capacity_frames();
+        const auto current_capacity = session.preset_bridge != nullptr
+            ? session.preset_bridge->capacity_frames()
+            : session.bridge->capacity_frames();
+        if (requested > current_capacity) {
             std::cerr << "JACK callback block grew to " << requested
                       << " frames; pausing audio and rebuilding the workspace.\n";
             session.changed_buffer_size.store(requested,
@@ -582,7 +870,10 @@ SessionResult run_session(const Options& options, bool& open_failure_reported,
             session.reconfigure.store(true, std::memory_order_release);
             break;
         }
-        if (session.bridge->callback_failed()) {
+        const bool callback_failed = session.preset_bridge != nullptr
+            ? session.preset_bridge->callback_failed()
+            : session.bridge->callback_failed();
+        if (callback_failed) {
             std::cerr << "JACK DSP callback reported an invalid processor block.\n";
             session.reconfigure.store(true, std::memory_order_release);
             break;
@@ -598,8 +889,12 @@ SessionResult run_session(const Options& options, bool& open_failure_reported,
         session.changed_sample_rate.load(std::memory_order_relaxed);
     const auto changed_quantum =
         session.changed_buffer_size.load(std::memory_order_relaxed);
-    const auto requested_capacity = session.bridge->requested_capacity_frames();
-    const bool callback_failed = session.bridge->callback_failed();
+    const auto requested_capacity = session.preset_bridge != nullptr
+        ? session.preset_bridge->requested_capacity_frames()
+        : session.bridge->requested_capacity_frames();
+    const bool callback_failed = session.preset_bridge != nullptr
+        ? session.preset_bridge->callback_failed()
+        : session.bridge->callback_failed();
 
     if (server_shutdown) {
         std::cerr << "JACK server stopped; waiting to reconnect.\n";
@@ -640,6 +935,49 @@ int main(int argc, char** argv) {
         std::cerr << "Invalid options: " << error << '\n';
         print_usage(argv[0]);
         return 2;
+    }
+    if (!options.preset_path.empty()) {
+        if (!tabletfx::audio::preset::load_file(
+                options.preset_path, options.preset_document, error)) {
+            std::cerr << "Could not load preset '" << options.preset_path
+                      << "': " << error << '\n';
+            return 2;
+        }
+        const auto input_layout = options.preset_document.routing.input_layout;
+        const auto output_layout = options.preset_document.routing.output_layout;
+        if (input_layout != output_layout) {
+            std::cerr << "Preset '" << options.preset_document.id
+                      << "' requires different input and output layouts; "
+                         "the Linux JACK host currently requires matching layouts.\n";
+            return 2;
+        }
+        const unsigned preset_channels =
+            input_layout == tabletfx::audio::preset::ChannelLayout::stereo
+                ? 2U : 1U;
+        if (!options.channels_explicit) {
+            options.channels = preset_channels;
+        } else if (options.channels != preset_channels) {
+            std::cerr << "--channels does not match the preset routing layout.\n";
+            return 2;
+        }
+        if (options.scene_explicit) {
+            const auto scene = std::find_if(
+                options.preset_document.scenes.begin(),
+                options.preset_document.scenes.end(),
+                [&options](const auto& item) {
+                    return item.id == options.initial_scene;
+                });
+            if (scene == options.preset_document.scenes.end()) {
+                std::cerr << "Preset '" << options.preset_document.id
+                          << "' has no scene named '" << options.initial_scene
+                          << "'.\n";
+                return 2;
+            }
+        }
+        if (options.list_scenes) {
+            print_scenes(options.preset_document);
+            return 0;
+        }
     }
     if (options.list_effects) {
         print_effects();

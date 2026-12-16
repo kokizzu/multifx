@@ -13,7 +13,11 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 BUILD_DIR = ROOT / "build" / "linux-jack-host"
-TARGETS = ("tabletfx_linux_jack_host", "tabletfx_linux_jack_host_tests")
+TARGETS = (
+    "tabletfx_linux_jack_host",
+    "tabletfx_linux_jack_host_tests",
+    "tabletfx_linux_jack_host_control_tests",
+)
 GRAPH_TARGETS = (
     "tabletfx_linux_jack_preset_graph_bridge",
     "tabletfx_linux_jack_preset_graph_bridge_tests",
@@ -73,7 +77,7 @@ def main() -> None:
         run([ctest, "--test-dir", str(BUILD_DIR), "-C", "Release",
              "--output-on-failure", "-V", "-R",
              ("^tabletfx_linux_jack_preset_graph_bridge_tests$" if graph_action
-              else "^tabletfx_linux_jack_host_(tests|help|effect_list)$")])
+              else "^tabletfx_linux_jack_host_(tests|control_tests|help|effect_list|scene_list|missing_preset|unknown_scene)$")])
 
 
 if __name__ == "__main__":
