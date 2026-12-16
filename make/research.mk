@@ -1356,3 +1356,20 @@ verify-tonegrid-nam-windows-route-checkpoint:
 
 test-tonegrid-nam-windows-route-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_nam_windows_route_checkpoint.py
+
+# WASAPI device-rate boundary-adaptation research ledger.
+.PHONY: plan-tonegrid-device-rate-checkpoint \
+	apply-tonegrid-device-rate-checkpoint \
+	verify-tonegrid-device-rate-checkpoint \
+	test-tonegrid-device-rate-checkpoint
+plan-tonegrid-device-rate-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_device_rate_checkpoint.py plan
+
+apply-tonegrid-device-rate-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_device_rate_checkpoint.py apply
+
+verify-tonegrid-device-rate-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_device_rate_checkpoint.py verify
+
+test-tonegrid-device-rate-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_device_rate_checkpoint.py
