@@ -8,6 +8,7 @@ import copy
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import tempfile
 
@@ -234,7 +235,7 @@ def build_updated_state(source: dict[str, object]) -> dict[str, object]:
     controls = target.get("project_controls")
     if not isinstance(controls, str):
         raise ValueError("roadmap project_controls must remain a string")
-    if not controls.endswith(PROJECT_CONTROLS_APPENDIX):
+    if PROJECT_CONTROLS_APPENDIX not in controls:
         if PROJECT_CONTROLS_APPENDIX.strip() in controls:
             raise ValueError("partial browser-scene controls note found")
         target["project_controls"] = controls.rstrip() + PROJECT_CONTROLS_APPENDIX
@@ -252,11 +253,22 @@ def build_updated_state(source: dict[str, object]) -> dict[str, object]:
         raise ValueError("roadmap documentation verification must remain a string")
     old_count = documentation.count(OLD_COMPLETED_COUNT)
     new_count = documentation.count(NEW_COMPLETED_COUNT)
+    later_count = re.search(
+        r"after this record, make -s research-verify should report "
+        r"(\d+) completed checkpoints / 19 queued\.",
+        documentation,
+    )
     if old_count == 1 and new_count == 0:
         documentation = documentation.replace(OLD_COMPLETED_COUNT, NEW_COMPLETED_COUNT)
-    elif old_count != 0 or new_count != 1:
+    elif old_count == 0 and new_count == 1:
+        pass
+    elif old_count == 0 and new_count == 0 and later_count is not None and int(
+        later_count.group(1)
+    ) >= 281:
+        pass
+    else:
         raise ValueError("research-verification count changed; inspect before applying")
-    if not documentation.endswith(DOCUMENTATION_APPENDIX):
+    if DOCUMENTATION_APPENDIX not in documentation:
         if DOCUMENTATION_APPENDIX.strip() in documentation:
             raise ValueError("partial browser-scene documentation note found")
         documentation = documentation.rstrip() + DOCUMENTATION_APPENDIX
@@ -265,7 +277,7 @@ def build_updated_state(source: dict[str, object]) -> dict[str, object]:
     status = target.get("status")
     if not isinstance(status, str):
         raise ValueError("roadmap status must remain a string")
-    if not status.endswith(STATUS_APPENDIX):
+    if STATUS_APPENDIX not in status:
         if STATUS_APPENDIX.strip() in status:
             raise ValueError("partial browser-scene status note found")
         target["status"] = status.rstrip() + STATUS_APPENDIX
