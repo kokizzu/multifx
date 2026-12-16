@@ -173,6 +173,10 @@ bool set_stage_enabled(PresetDocument& document, std::string_view scene_id,
 bool set_stage_parameter(PresetDocument& document, std::string_view scene_id,
                          std::string_view stage_id,
                          const Parameter& parameter, std::string& error);
+// Moves a stage to a final zero-based position while preserving its stable ID
+// and all scene references. Invalid requests leave the document unchanged.
+bool move_stage(PresetDocument& document, std::string_view stage_id,
+                std::size_t target_index, std::string& error);
 bool parse(std::string_view json_text, PresetDocument& document,
            std::string& error);
 bool serialize(const PresetDocument& document, std::string& json_text,

@@ -134,6 +134,55 @@ void test_scene_mapping_and_gapless_switch() {
             "scene's prior graph is reclaimed off callback");
 }
 
+void test_reordered_graph_handoff_is_gapless() {
+    auto current = document("preset.order", {
+        stage("stage.boost", "clean-boost", true,
+              {number("gain_db", 6.0)}),
+        stage("stage.delay", "delay", true,
+              {number("time_ms", 350.0), number("feedback", 0.25),
+               number("mix", 0.25)})});
+    auto reordered = current;
+    std::string error;
+    require(move_stage(reordered, "stage.boost", 1U, error),
+            "stage order can be prepared for a graph handoff");
+    require(reordered.stages[0].id == "stage.delay" &&
+                reordered.stages[1].id == "stage.boost",
+            "reordered preset keeps the requested serial order");
+
+    PresetGraphRuntime runtime;
+    require(runtime.configure(48000.0F, 2U, 128U, error),
+            "runtime configures for stage reorder");
+    require(runtime.load_initial(current, {}, error),
+            "initial ordered graph loads before playback");
+    require(runtime.request(reordered, {}, GraphTailPolicy::cut(), error),
+            "reordered graph prepares off callback");
+
+    std::array<float, 256U> input{};
+    std::array<float, 256U> output{};
+    input.fill(0.1F);
+    const std::size_t allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    count_allocations.store(true, std::memory_order_release);
+    bool callback_ok = true;
+    bool every_sample_audible = true;
+    for (std::size_t block = 0U; block < 5U; ++block) {
+        callback_ok = runtime.process(input, output) && callback_ok;
+        for (const float sample : output) {
+            every_sample_audible = every_sample_audible &&
+                std::isfinite(sample) && std::abs(sample) > 0.01F;
+        }
+    }
+    count_allocations.store(false, std::memory_order_release);
+    require(callback_ok, "reordered graph processes every callback block");
+    require(every_sample_audible,
+            "stage reorder handoff has no silent crossfade samples");
+    require(allocation_count.load(std::memory_order_relaxed) ==
+                allocations_before,
+            "stage reorder handoff allocates nothing in callbacks");
+    require(runtime.reclaim_retired(),
+            "old ordered graph is reclaimed off callback");
+}
+
 void test_delay_tail_and_bounded_memory() {
     auto short_delay = document("preset.short-delay", {
         stage("stage.delay", "delay", true,
@@ -388,6 +437,7 @@ void operator delete[](void* memory, std::size_t) noexcept { std::free(memory); 
 int main() {
     try {
         test_scene_mapping_and_gapless_switch();
+        test_reordered_graph_handoff_is_gapless();
         test_delay_tail_and_bounded_memory();
         test_unsupported_graph_leaves_active_graph_unchanged();
         test_workspace_and_channel_limits();

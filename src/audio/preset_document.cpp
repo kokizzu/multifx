@@ -1157,6 +1157,35 @@ bool set_stage_parameter(PresetDocument& document,
     return true;
 }
 
+bool move_stage(PresetDocument& document, const std::string_view stage_id,
+                const std::size_t target_index, std::string& error) {
+    error.clear();
+    PresetDocument candidate = document;
+    if (target_index >= candidate.stages.size()) {
+        return fail(error, "stage move target is outside the preset order");
+    }
+    const auto source = std::find_if(
+        candidate.stages.begin(), candidate.stages.end(),
+        [stage_id](const Stage& item) { return item.id == stage_id; });
+    if (source == candidate.stages.end()) {
+        return fail(error, "stage move refers to an unknown stage");
+    }
+    const auto source_index = static_cast<std::size_t>(
+        source - candidate.stages.begin());
+    if (source_index != target_index) {
+        Stage moved = std::move(*source);
+        candidate.stages.erase(source);
+        candidate.stages.insert(
+            candidate.stages.begin() +
+                static_cast<std::vector<Stage>::difference_type>(target_index),
+            std::move(moved));
+    }
+
+    if (!validate(candidate, error)) return false;
+    document = std::move(candidate);
+    return true;
+}
+
 bool parse(std::string_view json_text, PresetDocument& document,
            std::string& error) {
     error.clear();

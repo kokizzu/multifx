@@ -356,6 +356,58 @@ void test_stage_parameter_edit_preserves_base_and_scene_data() {
            "base and scene parameter edits survive a document round-trip");
 }
 
+void test_move_stage_preserves_scene_references() {
+    auto document = minimal_document();
+    document.stages.push_back(Stage{
+        "stage.delay", "delay", 1U, true,
+        {Parameter{"time_ms", ParameterType::number, 350.0},
+         Parameter{"feedback", ParameterType::number, 0.25},
+         Parameter{"mix", ParameterType::number, 0.25}}});
+    document.stages.push_back(Stage{
+        "stage.boost2", "clean-boost", 1U, false,
+        {Parameter{"gain_db", ParameterType::number, 3.0}}});
+    document.scenes.push_back(Scene{
+        "scene.lift", "Lift",
+        {SceneOverride{"stage.gain", true,
+                       {Parameter{"level", ParameterType::number, 6.0}}},
+         SceneOverride{"stage.delay", false,
+                       {Parameter{"feedback", ParameterType::number, 0.5}}}}});
+    const auto original_scene = document.scenes.front();
+
+    std::string error;
+    expect(move_stage(document, "stage.gain", 2U, error),
+           "stage can move to a later final position");
+    expect(document.stages[0].id == "stage.delay" &&
+               document.stages[1].id == "stage.boost2" &&
+               document.stages[2].id == "stage.gain",
+           "stage order reflects the requested final position");
+    expect(document.scenes.front() == original_scene,
+           "moving stages preserves stable scene override references");
+    expect(move_stage(document, "stage.gain", 0U, error),
+           "stage can move back to the first position");
+    expect(document.stages.front().id == "stage.gain" &&
+               document.scenes.front() == original_scene,
+           "moving a stage back preserves order and scene references");
+
+    const auto before_failure = document;
+    expect(!move_stage(document, "missing.stage", 0U, error),
+           "unknown stage reorder is rejected");
+    expect(document == before_failure,
+           "unknown stage reorder leaves the document unchanged");
+    expect(!move_stage(document, "stage.gain", document.stages.size(), error),
+           "out-of-range final stage position is rejected");
+    expect(document == before_failure,
+           "out-of-range reorder leaves the document unchanged");
+
+    std::string json;
+    expect(serialize(document, json, error),
+           "reordered preset serializes");
+    PresetDocument decoded;
+    expect(parse(json, decoded, error), "reordered preset reparses");
+    expect(decoded == document,
+           "reordered stage order round-trips with scene references");
+}
+
 void test_invalid_values_and_json_limits() {
     auto document = minimal_document();
     document.stages.front().parameters.front().value =
@@ -477,6 +529,7 @@ int main() {
     test_scene_and_controller_references();
     test_stage_enabled_edit_preserves_scene_data();
     test_stage_parameter_edit_preserves_base_and_scene_data();
+    test_move_stage_preserves_scene_references();
     test_invalid_values_and_json_limits();
     test_atomic_save_backup_and_load();
     if (failures != 0) {

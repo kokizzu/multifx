@@ -60,6 +60,7 @@ void print_usage(const char* executable) {
               << "  1..9    switch to scene 1..9\n"
               << "  s       cycle through all scenes and the base scene\n"
               << "  [ / ]   select the previous / next stage\n"
+              << "  , / .   move the selected stage left / right\n"
               << "  t       toggle the selected stage with a 256-frame fade\n"
               << "  e       edit a selected stage's numeric parameter\n"
               << "  w       save the active preset to the --save-as destination\n"
@@ -315,7 +316,8 @@ int main(int argc, char** argv) {
               << runtime.max_block_frames << " max frames. Route memory: "
               << processor.memory_bytes() << " B.\n";
     print_active(active_document, active_scene, selected_stage);
-    std::cout << "p preset | 0 base | 1..9 scene | s next scene | [ ] stage | "
+    std::cout << "p preset | 0 base | 1..9 scene | s next scene | [ ] select | "
+                 ", . move | "
                  "t toggle | e edit parameter | w save as | q quit\n";
 
     auto request_transition = [&](
@@ -430,6 +432,29 @@ int main(int argc, char** argv) {
                     selected_stage =
                         (selected_stage + 1U) % active_document.stages.size();
                     print_active(active_document, active_scene, selected_stage);
+                }
+            } else if ((key == ',' || key == '.') &&
+                       !active_document.stages.empty()) {
+                if (transition_pending) {
+                    std::cout << "Wait for the active graph transition to finish before moving a stage.\n";
+                    continue;
+                }
+                if ((key == ',' && selected_stage == 0U) ||
+                    (key == '.' && selected_stage + 1U >=
+                                        active_document.stages.size())) {
+                    std::cout << "The selected stage is already at that end of the chain.\n";
+                    continue;
+                }
+                const std::size_t target_index = key == ','
+                    ? selected_stage - 1U : selected_stage + 1U;
+                PresetDocument modified = presets[active_preset_index];
+                const std::string& stage_id =
+                    active_document.stages[selected_stage].id;
+                if (!move_stage(modified, stage_id, target_index, error)) {
+                    std::cerr << "Could not move stage: " << error << '\n';
+                } else if (request_transition(
+                               modified, active_preset_index, active_scene, true)) {
+                    selected_stage = target_index;
                 }
             } else if ((key == 't' || key == 'T') &&
                        !active_document.stages.empty()) {
