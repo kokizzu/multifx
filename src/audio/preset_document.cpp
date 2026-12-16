@@ -1,0 +1,1244 @@
+#include "tabletfx/audio/preset_document.hpp"
+
+#include "json.hpp"
+
+#include <algorithm>
+#include <atomic>
+#include <cerrno>
+#include <cmath>
+#include <cstdio>
+#include <fstream>
+#include <initializer_list>
+#include <limits>
+#include <string>
+#include <stdexcept>
+#include <system_error>
+#include <unordered_map>
+#include <unordered_set>
+#include <utility>
+
+#if defined(_WIN32)
+#include <windows.h>
+#else
+#include <unistd.h>
+#endif
+
+namespace tabletfx::audio::preset {
+namespace {
+
+using Json = nlohmann::json;
+
+constexpr std::string_view kFormatId = "multifx.preset";
+constexpr std::size_t kMaxIdBytes = 64U;
+constexpr std::size_t kMaxNameBytes = 128U;
+constexpr std::size_t kMaxParameterStringBytes = 1024U;
+constexpr std::size_t kMaxAssetPathBytes = 240U;
+constexpr std::size_t kMaxProvenanceFieldBytes = 512U;
+constexpr double kMaximumAbsoluteParameter = 1'000'000'000.0;
+
+std::atomic<std::uint64_t> g_temporary_file_sequence{0U};
+
+bool fail(std::string& error, std::string message) {
+    error = std::move(message);
+    return false;
+}
+
+bool valid_utf8_text(std::string_view text, std::size_t maximum_bytes,
+                     bool allow_empty) noexcept {
+    if (text.size() > maximum_bytes || (!allow_empty && text.empty())) {
+        return false;
+    }
+
+    std::size_t index = 0U;
+    while (index < text.size()) {
+        const auto lead = static_cast<unsigned char>(text[index]);
+        if (lead <= 0x7fU) {
+            if (lead < 0x20U || lead == 0x7fU) {
+                return false;
+            }
+            ++index;
+            continue;
+        }
+
+        std::size_t continuation_count = 0U;
+        std::uint32_t code_point = 0U;
+        if (lead >= 0xc2U && lead <= 0xdfU) {
+            continuation_count = 1U;
+            code_point = lead & 0x1fU;
+        } else if (lead >= 0xe0U && lead <= 0xefU) {
+            continuation_count = 2U;
+            code_point = lead & 0x0fU;
+        } else if (lead >= 0xf0U && lead <= 0xf4U) {
+            continuation_count = 3U;
+            code_point = lead & 0x07U;
+        } else {
+            return false;
+        }
+
+        if (continuation_count > text.size() - index - 1U) {
+            return false;
+        }
+        for (std::size_t offset = 1U; offset <= continuation_count; ++offset) {
+            const auto byte = static_cast<unsigned char>(text[index + offset]);
+            if ((byte & 0xc0U) != 0x80U) {
+                return false;
+            }
+            code_point = (code_point << 6U) | (byte & 0x3fU);
+        }
+        if ((continuation_count == 2U && code_point < 0x800U) ||
+            (continuation_count == 3U && code_point < 0x10000U) ||
+            (code_point >= 0xd800U && code_point <= 0xdfffU) ||
+            code_point > 0x10ffffU) {
+            return false;
+        }
+        index += continuation_count + 1U;
+    }
+    return true;
+}
+
+bool valid_identifier(std::string_view value) noexcept {
+    if (value.empty() || value.size() > kMaxIdBytes) {
+        return false;
+    }
+    const auto alpha_numeric = [](unsigned char c) noexcept {
+        return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+               (c >= '0' && c <= '9');
+    };
+    if (!alpha_numeric(static_cast<unsigned char>(value.front()))) {
+        return false;
+    }
+    for (const unsigned char c : value) {
+        if (!alpha_numeric(c) && c != '.' && c != '_' && c != ':' && c != '-') {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool scan_json_depth(std::string_view text, std::string& error) {
+    std::size_t depth = 0U;
+    bool in_string = false;
+    bool escaped = false;
+    for (const char raw_byte : text) {
+        const auto byte = static_cast<unsigned char>(raw_byte);
+        if (in_string) {
+            if (escaped) {
+                escaped = false;
+            } else if (byte == '\\') {
+                escaped = true;
+            } else if (byte == '"') {
+                in_string = false;
+            }
+            continue;
+        }
+        if (byte == '"') {
+            in_string = true;
+        } else if (byte == '{' || byte == '[') {
+            ++depth;
+            if (depth > kMaxJsonDepth) {
+                return fail(error, "JSON nesting exceeds the preset depth limit");
+            }
+        } else if (byte == '}' || byte == ']') {
+            if (depth == 0U) {
+                return fail(error, "JSON closes a container that was not opened");
+            }
+            --depth;
+        }
+    }
+    return true;
+}
+
+bool unique_json_object_keys(std::string_view text, Json& output,
+                             std::string& error) {
+    if (text.size() > kMaxDocumentBytes) {
+        return fail(error, "preset JSON exceeds the 1 MiB document limit");
+    }
+    if (!scan_json_depth(text, error)) {
+        return false;
+    }
+
+    std::vector<std::unordered_set<std::string>> keys_by_depth;
+    const auto callback = [&keys_by_depth](int depth, Json::parse_event_t event,
+                                           Json& parsed) {
+        if (depth < 0) {
+            throw std::invalid_argument("negative JSON parser depth");
+        }
+        const auto depth_index = static_cast<std::size_t>(depth);
+        if (event == Json::parse_event_t::object_start) {
+            if (keys_by_depth.size() <= depth_index) {
+                keys_by_depth.resize(depth_index + 1U);
+            }
+            keys_by_depth[depth_index].clear();
+        } else if (event == Json::parse_event_t::key) {
+            if (depth_index == 0U || !parsed.is_string()) {
+                throw std::invalid_argument("invalid JSON object key");
+            }
+            const auto object_depth = depth_index - 1U;
+            if (keys_by_depth.size() <= object_depth) {
+                throw std::invalid_argument("JSON object key has no active object");
+            }
+            const auto key = parsed.get<std::string>();
+            if (!keys_by_depth[object_depth].insert(key).second) {
+                throw std::invalid_argument("duplicate JSON object key");
+            }
+        } else if (event == Json::parse_event_t::object_end &&
+                   keys_by_depth.size() > depth_index) {
+            keys_by_depth[depth_index].clear();
+        }
+        return true;
+    };
+
+    try {
+        output = Json::parse(text.begin(), text.end(), callback);
+        // Also validate any UTF-8 payloads now, before accepting an imported file.
+        (void)output.dump(-1, ' ', false, Json::error_handler_t::strict);
+    } catch (const std::exception& exception) {
+        return fail(error, std::string("preset JSON is invalid: ") + exception.what());
+    }
+    return true;
+}
+
+bool only_keys(const Json& object,
+               std::initializer_list<std::string_view> keys) noexcept {
+    if (!object.is_object() || object.size() != keys.size()) {
+        return false;
+    }
+    for (const auto& item : object.items()) {
+        const auto found = std::find(keys.begin(), keys.end(), item.key());
+        if (found == keys.end()) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool read_string(const Json& object, std::string_view key, std::string& value) {
+    const auto iterator = object.find(std::string(key));
+    if (iterator == object.end() || !iterator->is_string()) {
+        return false;
+    }
+    value = iterator->get<std::string>();
+    return true;
+}
+
+bool read_unsigned(const Json& object, std::string_view key,
+                   std::uint64_t& value) {
+    const auto iterator = object.find(std::string(key));
+    if (iterator == object.end() || !iterator->is_number_integer()) {
+        return false;
+    }
+    if (iterator->is_number_unsigned()) {
+        value = iterator->get<std::uint64_t>();
+        return true;
+    }
+    const auto signed_value = iterator->get<std::int64_t>();
+    if (signed_value < 0) {
+        return false;
+    }
+    value = static_cast<std::uint64_t>(signed_value);
+    return true;
+}
+
+bool read_bool(const Json& object, std::string_view key, bool& value) {
+    const auto iterator = object.find(std::string(key));
+    if (iterator == object.end() || !iterator->is_boolean()) {
+        return false;
+    }
+    value = iterator->get<bool>();
+    return true;
+}
+
+bool read_finite_number(const Json& object, std::string_view key,
+                        double& value) {
+    const auto iterator = object.find(std::string(key));
+    if (iterator == object.end() || !iterator->is_number()) {
+        return false;
+    }
+    value = iterator->get<double>();
+    return std::isfinite(value);
+}
+
+bool parse_layout(std::string_view value, ChannelLayout& layout) noexcept {
+    if (value == "mono") {
+        layout = ChannelLayout::mono;
+        return true;
+    }
+    if (value == "stereo") {
+        layout = ChannelLayout::stereo;
+        return true;
+    }
+    return false;
+}
+
+std::string_view layout_name(ChannelLayout layout) noexcept {
+    return layout == ChannelLayout::mono ? "mono" : "stereo";
+}
+
+bool parse_profile(std::string_view value, QualityProfile& profile) noexcept {
+    if (value == "low_latency") {
+        profile = QualityProfile::low_latency;
+        return true;
+    }
+    if (value == "balanced") {
+        profile = QualityProfile::balanced;
+        return true;
+    }
+    if (value == "high_quality") {
+        profile = QualityProfile::high_quality;
+        return true;
+    }
+    return false;
+}
+
+std::string_view profile_name(QualityProfile profile) noexcept {
+    switch (profile) {
+    case QualityProfile::low_latency: return "low_latency";
+    case QualityProfile::balanced: return "balanced";
+    case QualityProfile::high_quality: return "high_quality";
+    }
+    return "balanced";
+}
+
+bool parse_parameter(const Json& object, Parameter& parameter) {
+    if (!only_keys(object, {"id", "type", "value"}) ||
+        !read_string(object, "id", parameter.id)) {
+        return false;
+    }
+    std::string type;
+    if (!read_string(object, "type", type)) {
+        return false;
+    }
+    const auto value = object.find("value");
+    if (value == object.end()) {
+        return false;
+    }
+
+    if (type == "number") {
+        if (!value->is_number()) return false;
+        const double number = value->get<double>();
+        if (!std::isfinite(number)) return false;
+        parameter.type = ParameterType::number;
+        parameter.value = number;
+    } else if (type == "integer") {
+        if (!value->is_number_integer()) return false;
+        if (value->is_number_unsigned()) {
+            const auto unsigned_value = value->get<std::uint64_t>();
+            if (unsigned_value > static_cast<std::uint64_t>(
+                                     std::numeric_limits<std::int64_t>::max())) {
+                return false;
+            }
+            parameter.value = static_cast<std::int64_t>(unsigned_value);
+        } else {
+            parameter.value = value->get<std::int64_t>();
+        }
+        parameter.type = ParameterType::integer;
+    } else if (type == "boolean") {
+        if (!value->is_boolean()) return false;
+        parameter.type = ParameterType::boolean;
+        parameter.value = value->get<bool>();
+    } else if (type == "choice" || type == "string" || type == "asset") {
+        if (!value->is_string()) return false;
+        parameter.type = type == "choice" ? ParameterType::choice :
+                         type == "asset" ? ParameterType::asset :
+                                            ParameterType::string;
+        parameter.value = value->get<std::string>();
+    } else {
+        return false;
+    }
+    return true;
+}
+
+bool parse_parameters(const Json& array, std::vector<Parameter>& parameters,
+                      std::size_t limit) {
+    if (!array.is_array() || array.size() > limit) {
+        return false;
+    }
+    parameters.clear();
+    parameters.reserve(array.size());
+    for (const auto& value : array) {
+        Parameter parameter;
+        if (!parse_parameter(value, parameter)) {
+            return false;
+        }
+        parameters.push_back(std::move(parameter));
+    }
+    return true;
+}
+
+bool parse_stage(const Json& object, Stage& stage) {
+    std::uint64_t effect_version = 0U;
+    if (!only_keys(object, {"id", "effect_id", "effect_version", "enabled", "parameters"}) ||
+        !read_string(object, "id", stage.id) ||
+        !read_string(object, "effect_id", stage.effect_id) ||
+        !read_unsigned(object, "effect_version", effect_version) ||
+        effect_version > std::numeric_limits<std::uint32_t>::max() ||
+        !read_bool(object, "enabled", stage.enabled)) {
+        return false;
+    }
+    stage.effect_version = static_cast<std::uint32_t>(effect_version);
+    return parse_parameters(object.at("parameters"), stage.parameters,
+                            kMaxParametersPerStage);
+}
+
+bool parse_routing(const Json& object, Routing& routing) {
+    std::string mode;
+    std::string input_layout;
+    std::string output_layout;
+    return only_keys(object, {"mode", "input_layout", "output_layout"}) &&
+           read_string(object, "mode", mode) && mode == "serial" &&
+           read_string(object, "input_layout", input_layout) &&
+           read_string(object, "output_layout", output_layout) &&
+           parse_layout(input_layout, routing.input_layout) &&
+           parse_layout(output_layout, routing.output_layout);
+}
+
+bool parse_tempo(const Json& object, Tempo& tempo) {
+    return only_keys(object, {"bpm", "sync"}) &&
+           read_finite_number(object, "bpm", tempo.bpm) &&
+           read_bool(object, "sync", tempo.sync);
+}
+
+bool parse_quality(const Json& object, Quality& quality) {
+    std::string profile;
+    std::uint64_t oversampling = 0U;
+    if (!only_keys(object, {"profile", "oversampling"}) ||
+        !read_string(object, "profile", profile) ||
+        !parse_profile(profile, quality.profile) ||
+        !read_unsigned(object, "oversampling", oversampling) ||
+        oversampling > std::numeric_limits<std::uint8_t>::max()) {
+        return false;
+    }
+    quality.oversampling = static_cast<std::uint8_t>(oversampling);
+    return true;
+}
+
+bool parse_asset_kind(std::string_view value, AssetKind& kind) noexcept {
+    if (value == "nam_model") {
+        kind = AssetKind::nam_model;
+    } else if (value == "impulse_response") {
+        kind = AssetKind::impulse_response;
+    } else if (value == "loop_audio") {
+        kind = AssetKind::loop_audio;
+    } else if (value == "other") {
+        kind = AssetKind::other;
+    } else {
+        return false;
+    }
+    return true;
+}
+
+std::string_view asset_kind_name(AssetKind kind) noexcept {
+    switch (kind) {
+    case AssetKind::nam_model: return "nam_model";
+    case AssetKind::impulse_response: return "impulse_response";
+    case AssetKind::loop_audio: return "loop_audio";
+    case AssetKind::other: return "other";
+    }
+    return "other";
+}
+
+bool parse_asset(const Json& object, AssetRef& asset) {
+    std::string kind;
+    if (!only_keys(object, {"id", "kind", "path", "sha256", "provenance"}) ||
+        !read_string(object, "id", asset.id) ||
+        !read_string(object, "kind", kind) || !parse_asset_kind(kind, asset.kind) ||
+        !read_string(object, "path", asset.relative_path) ||
+        !read_string(object, "sha256", asset.sha256)) {
+        return false;
+    }
+    const auto provenance = object.find("provenance");
+    return provenance != object.end() &&
+           only_keys(*provenance, {"origin", "license", "attribution"}) &&
+           read_string(*provenance, "origin", asset.provenance.origin) &&
+           read_string(*provenance, "license", asset.provenance.license) &&
+           read_string(*provenance, "attribution", asset.provenance.attribution);
+}
+
+bool parse_controller_curve(std::string_view value,
+                            ControllerCurve& curve) noexcept {
+    if (value != "linear") return false;
+    curve = ControllerCurve::linear;
+    return true;
+}
+
+bool parse_controller(const Json& object, ControllerAssignment& controller) {
+    std::string curve;
+    return only_keys(object, {"id", "source_id", "target_stage_id",
+                             "target_parameter_id", "minimum", "maximum",
+                             "curve", "inverted"}) &&
+           read_string(object, "id", controller.id) &&
+           read_string(object, "source_id", controller.source_id) &&
+           read_string(object, "target_stage_id", controller.target_stage_id) &&
+           read_string(object, "target_parameter_id", controller.target_parameter_id) &&
+           read_finite_number(object, "minimum", controller.minimum) &&
+           read_finite_number(object, "maximum", controller.maximum) &&
+           read_string(object, "curve", curve) &&
+           parse_controller_curve(curve, controller.curve) &&
+           read_bool(object, "inverted", controller.inverted);
+}
+
+bool parse_scene_override(const Json& object, SceneOverride& override_value) {
+    if (!object.is_object()) return false;
+    if ((object.size() != 2U && object.size() != 3U) ||
+        !object.contains("stage_id") || !object.contains("parameters")) {
+        return false;
+    }
+    for (const auto& item : object.items()) {
+        if (item.key() != "stage_id" && item.key() != "enabled" &&
+            item.key() != "parameters") {
+            return false;
+        }
+    }
+    if (!object.contains("stage_id") || !read_string(object, "stage_id", override_value.stage_id)) {
+        return false;
+    }
+    if (object.contains("enabled")) {
+        if (!object.at("enabled").is_boolean()) return false;
+        override_value.enabled = object.at("enabled").get<bool>();
+    }
+    if (!parse_parameters(object.at("parameters"), override_value.parameters,
+                          kMaxParametersPerOverride)) {
+        return false;
+    }
+    return override_value.enabled.has_value() || !override_value.parameters.empty();
+}
+
+bool parse_scene(const Json& object, Scene& scene) {
+    if (!only_keys(object, {"id", "name", "overrides"}) ||
+        !read_string(object, "id", scene.id) ||
+        !read_string(object, "name", scene.name)) {
+        return false;
+    }
+    const auto overrides = object.find("overrides");
+    if (overrides == object.end() || !overrides->is_array() ||
+        overrides->size() > kMaxOverridesPerScene) {
+        return false;
+    }
+    scene.overrides.clear();
+    scene.overrides.reserve(overrides->size());
+    for (const auto& value : *overrides) {
+        SceneOverride override_value;
+        if (!parse_scene_override(value, override_value)) return false;
+        scene.overrides.push_back(std::move(override_value));
+    }
+    return true;
+}
+
+bool parse_array(const Json& root, std::string_view key, std::size_t limit,
+                 std::vector<Stage>& values) {
+    const auto array = root.find(std::string(key));
+    if (array == root.end() || !array->is_array() || array->size() > limit) {
+        return false;
+    }
+    values.clear();
+    values.reserve(array->size());
+    for (const auto& item : *array) {
+        Stage stage;
+        if (!parse_stage(item, stage)) return false;
+        values.push_back(std::move(stage));
+    }
+    return true;
+}
+
+template <typename T, typename Parser>
+bool parse_collection(const Json& root, std::string_view key, std::size_t limit,
+                      std::vector<T>& values, Parser parser) {
+    const auto array = root.find(std::string(key));
+    if (array == root.end() || !array->is_array() || array->size() > limit) {
+        return false;
+    }
+    values.clear();
+    values.reserve(array->size());
+    for (const auto& item : *array) {
+        T value;
+        if (!parser(item, value)) return false;
+        values.push_back(std::move(value));
+    }
+    return true;
+}
+
+bool parameter_storage_matches(const Parameter& parameter) noexcept {
+    switch (parameter.type) {
+    case ParameterType::number: {
+        const auto* value = std::get_if<double>(&parameter.value);
+        return value != nullptr && std::isfinite(*value) &&
+               std::abs(*value) <= kMaximumAbsoluteParameter;
+    }
+    case ParameterType::integer:
+        return std::holds_alternative<std::int64_t>(parameter.value);
+    case ParameterType::boolean:
+        return std::holds_alternative<bool>(parameter.value);
+    case ParameterType::choice:
+        return std::holds_alternative<std::string>(parameter.value) &&
+               valid_identifier(std::get<std::string>(parameter.value));
+    case ParameterType::string:
+        return std::holds_alternative<std::string>(parameter.value) &&
+               valid_utf8_text(std::get<std::string>(parameter.value),
+                               kMaxParameterStringBytes, true);
+    case ParameterType::asset:
+        return std::holds_alternative<std::string>(parameter.value) &&
+               valid_identifier(std::get<std::string>(parameter.value));
+    }
+    return false;
+}
+
+bool asset_id_exists(const std::unordered_set<std::string>& asset_ids,
+                     const Parameter& parameter) {
+    return parameter.type != ParameterType::asset ||
+           asset_ids.contains(std::get<std::string>(parameter.value));
+}
+
+std::string canonical_asset_path(std::string_view path) {
+    std::string result;
+    result.reserve(path.size());
+    for (const unsigned char c : path) {
+        if (c >= 'A' && c <= 'Z') {
+            result.push_back(static_cast<char>(c + ('a' - 'A')));
+        } else {
+            result.push_back(static_cast<char>(c));
+        }
+    }
+    return result;
+}
+
+bool valid_windows_path_segment(std::string_view segment) {
+    if (segment.empty() || segment == "." || segment == ".." ||
+        segment.back() == '.' || segment.back() == ' ') {
+        return false;
+    }
+    const auto dot = segment.find('.');
+    const auto base = segment.substr(0U, dot);
+    std::string upper;
+    upper.reserve(base.size());
+    for (const unsigned char c : base) {
+        upper.push_back(c >= 'a' && c <= 'z'
+                            ? static_cast<char>(c - ('a' - 'A'))
+                            : static_cast<char>(c));
+    }
+    if (upper == "CON" || upper == "PRN" || upper == "AUX" || upper == "NUL") {
+        return false;
+    }
+    if (upper.size() == 4U &&
+        (upper.compare(0U, 3U, "COM") == 0 || upper.compare(0U, 3U, "LPT") == 0) &&
+        upper[3] >= '1' && upper[3] <= '9') {
+        return false;
+    }
+    return true;
+}
+
+bool valid_asset_path(std::string_view path) {
+    if (path.empty() || path.size() > kMaxAssetPathBytes ||
+        path.front() == '/' || path.back() == '/' || path.find('\\') != std::string_view::npos ||
+        path.find(':') != std::string_view::npos ||
+        !valid_utf8_text(path, kMaxAssetPathBytes, false)) {
+        return false;
+    }
+    std::size_t start = 0U;
+    while (start < path.size()) {
+        const auto slash = path.find('/', start);
+        const auto end = slash == std::string_view::npos ? path.size() : slash;
+        const auto segment = path.substr(start, end - start);
+        for (const unsigned char c : segment) {
+            const bool alpha_numeric = (c >= 'a' && c <= 'z') ||
+                                       (c >= 'A' && c <= 'Z') ||
+                                       (c >= '0' && c <= '9');
+            if (!alpha_numeric && c != '_' && c != '-' && c != '.') {
+                return false;
+            }
+        }
+        if (!valid_windows_path_segment(segment)) return false;
+        if (slash == std::string_view::npos) break;
+        start = slash + 1U;
+        if (start == path.size()) return false;
+    }
+    return true;
+}
+
+bool valid_sha256(std::string_view digest) noexcept {
+    if (digest.size() != 64U) return false;
+    for (const char c : digest) {
+        if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))) return false;
+    }
+    return true;
+}
+
+const Parameter* find_parameter(const Stage& stage, std::string_view id) noexcept {
+    const auto iterator = std::find_if(
+        stage.parameters.begin(), stage.parameters.end(), [id](const Parameter& item) {
+            return item.id == id;
+        });
+    return iterator == stage.parameters.end() ? nullptr : &*iterator;
+}
+
+const Stage* find_stage(const std::unordered_map<std::string, const Stage*>& stages,
+                        std::string_view id) {
+    const auto iterator = stages.find(std::string(id));
+    return iterator == stages.end() ? nullptr : iterator->second;
+}
+
+bool valid_parameter(const Parameter& parameter, std::string& error) {
+    if (!valid_identifier(parameter.id)) {
+        return fail(error, "parameter ID is not a stable identifier");
+    }
+    if (!parameter_storage_matches(parameter)) {
+        return fail(error, "parameter value does not match its declared type or bounds");
+    }
+    return true;
+}
+
+bool validate_parameters(const std::vector<Parameter>& parameters,
+                         std::size_t limit, std::size_t& total,
+                         std::string& error) {
+    if (parameters.size() > limit) {
+        return fail(error, "parameter count exceeds its configured limit");
+    }
+    std::unordered_set<std::string> ids;
+    ids.reserve(parameters.size());
+    for (const auto& parameter : parameters) {
+        if (!valid_parameter(parameter, error)) return false;
+        if (!ids.insert(parameter.id).second) {
+            return fail(error, "duplicate parameter ID");
+        }
+        ++total;
+        if (total > kMaxTotalParameterValues) {
+            return fail(error, "total parameter values exceed the configured limit");
+        }
+    }
+    return true;
+}
+
+bool parameter_type_is_numeric(ParameterType type) noexcept {
+    return type == ParameterType::number || type == ParameterType::integer;
+}
+
+Json parameter_to_json(const Parameter& parameter) {
+    Json value;
+    switch (parameter.type) {
+    case ParameterType::number:
+        value = std::get<double>(parameter.value);
+        break;
+    case ParameterType::integer:
+        value = std::get<std::int64_t>(parameter.value);
+        break;
+    case ParameterType::boolean:
+        value = std::get<bool>(parameter.value);
+        break;
+    case ParameterType::choice:
+    case ParameterType::string:
+    case ParameterType::asset:
+        value = std::get<std::string>(parameter.value);
+        break;
+    }
+    std::string_view type;
+    switch (parameter.type) {
+    case ParameterType::number: type = "number"; break;
+    case ParameterType::integer: type = "integer"; break;
+    case ParameterType::boolean: type = "boolean"; break;
+    case ParameterType::choice: type = "choice"; break;
+    case ParameterType::string: type = "string"; break;
+    case ParameterType::asset: type = "asset"; break;
+    }
+    return Json{{"id", parameter.id}, {"type", type}, {"value", std::move(value)}};
+}
+
+Json stage_to_json(const Stage& stage) {
+    Json parameters = Json::array();
+    for (const auto& parameter : stage.parameters) {
+        parameters.push_back(parameter_to_json(parameter));
+    }
+    return Json{{"id", stage.id},
+                {"effect_id", stage.effect_id},
+                {"effect_version", stage.effect_version},
+                {"enabled", stage.enabled},
+                {"parameters", std::move(parameters)}};
+}
+
+Json asset_to_json(const AssetRef& asset) {
+    return Json{{"id", asset.id},
+                {"kind", asset_kind_name(asset.kind)},
+                {"path", asset.relative_path},
+                {"sha256", asset.sha256},
+                {"provenance", Json{{"origin", asset.provenance.origin},
+                                     {"license", asset.provenance.license},
+                                     {"attribution", asset.provenance.attribution}}}};
+}
+
+Json controller_to_json(const ControllerAssignment& controller) {
+    return Json{{"id", controller.id},
+                {"source_id", controller.source_id},
+                {"target_stage_id", controller.target_stage_id},
+                {"target_parameter_id", controller.target_parameter_id},
+                {"minimum", controller.minimum},
+                {"maximum", controller.maximum},
+                {"curve", "linear"},
+                {"inverted", controller.inverted}};
+}
+
+Json scene_to_json(const Scene& scene) {
+    Json overrides = Json::array();
+    for (const auto& override_value : scene.overrides) {
+        Json parameters = Json::array();
+        for (const auto& parameter : override_value.parameters) {
+            parameters.push_back(parameter_to_json(parameter));
+        }
+        Json object{{"stage_id", override_value.stage_id}};
+        if (override_value.enabled.has_value()) {
+            object["enabled"] = *override_value.enabled;
+        }
+        object["parameters"] = std::move(parameters);
+        overrides.push_back(std::move(object));
+    }
+    return Json{{"id", scene.id}, {"name", scene.name},
+                {"overrides", std::move(overrides)}};
+}
+
+Json document_to_json(const PresetDocument& document) {
+    Json stages = Json::array();
+    for (const auto& stage : document.stages) stages.push_back(stage_to_json(stage));
+    Json assets = Json::array();
+    for (const auto& asset : document.assets) assets.push_back(asset_to_json(asset));
+    Json controllers = Json::array();
+    for (const auto& controller : document.controllers) {
+        controllers.push_back(controller_to_json(controller));
+    }
+    Json scenes = Json::array();
+    for (const auto& scene : document.scenes) scenes.push_back(scene_to_json(scene));
+
+    return Json{{"format", kFormatId},
+                {"schema_version", kCurrentSchemaVersion},
+                {"id", document.id},
+                {"name", document.name},
+                {"revision", document.revision},
+                {"routing", Json{{"mode", "serial"},
+                                  {"input_layout", layout_name(document.routing.input_layout)},
+                                  {"output_layout", layout_name(document.routing.output_layout)}}},
+                {"tempo", Json{{"bpm", document.tempo.bpm}, {"sync", document.tempo.sync}}},
+                {"quality", Json{{"profile", profile_name(document.quality.profile)},
+                                 {"oversampling", document.quality.oversampling}}},
+                {"stages", std::move(stages)},
+                {"assets", std::move(assets)},
+                {"controllers", std::move(controllers)},
+                {"scenes", std::move(scenes)}};
+}
+
+std::uint64_t current_process_id() noexcept {
+#if defined(_WIN32)
+    return static_cast<std::uint64_t>(GetCurrentProcessId());
+#else
+    return static_cast<std::uint64_t>(::getpid());
+#endif
+}
+
+bool unique_sibling_path(const std::filesystem::path& destination,
+                         std::string_view suffix,
+                         std::filesystem::path& output,
+                         std::string& error) {
+    for (std::size_t attempt = 0U; attempt < 1024U; ++attempt) {
+        const auto sequence = g_temporary_file_sequence.fetch_add(
+            1U, std::memory_order_relaxed);
+        auto candidate = destination;
+        candidate += ".";
+        candidate += suffix;
+        candidate += "." + std::to_string(current_process_id()) + "." +
+                     std::to_string(sequence);
+        std::error_code filesystem_error;
+        const bool exists = std::filesystem::exists(candidate, filesystem_error);
+        if (filesystem_error) {
+            return fail(error, "could not inspect a sibling save path: " +
+                               filesystem_error.message());
+        }
+        if (!exists) {
+            output = std::move(candidate);
+            return true;
+        }
+    }
+    return fail(error, "could not reserve a unique sibling save path");
+}
+
+bool replace_file(const std::filesystem::path& temporary,
+                  const std::filesystem::path& destination,
+                  std::string& error) {
+#if defined(_WIN32)
+    if (MoveFileExW(temporary.c_str(), destination.c_str(),
+                    MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) == 0) {
+        const auto code = static_cast<int>(GetLastError());
+        return fail(error, "atomic preset replacement failed: " +
+                           std::error_code(code, std::system_category()).message());
+    }
+#else
+    if (std::rename(temporary.c_str(), destination.c_str()) != 0) {
+        return fail(error, "atomic preset replacement failed: " +
+                           std::error_code(errno, std::generic_category()).message());
+    }
+#endif
+    return true;
+}
+
+} // namespace
+
+bool validate(const PresetDocument& document, std::string& error) {
+    error.clear();
+    if (document.schema_version != kCurrentSchemaVersion) {
+        return fail(error, "in-memory preset must use the current schema version");
+    }
+    if (!valid_identifier(document.id) ||
+        !valid_utf8_text(document.name, kMaxNameBytes, false) ||
+        document.revision == 0U) {
+        return fail(error, "preset ID, name, or revision is invalid");
+    }
+    if (document.stages.size() > kMaxStages) {
+        return fail(error, "preset contains more than 13 stages");
+    }
+    if (document.assets.size() > kMaxAssets ||
+        document.controllers.size() > kMaxControllers ||
+        document.scenes.size() > kMaxScenes) {
+        return fail(error, "asset, controller, or scene count exceeds its limit");
+    }
+    if (document.routing.input_layout != ChannelLayout::mono &&
+        document.routing.input_layout != ChannelLayout::stereo) {
+        return fail(error, "unsupported input channel layout");
+    }
+    if (document.routing.output_layout != ChannelLayout::mono &&
+        document.routing.output_layout != ChannelLayout::stereo) {
+        return fail(error, "unsupported output channel layout");
+    }
+    if (!std::isfinite(document.tempo.bpm) || document.tempo.bpm < 20.0 ||
+        document.tempo.bpm > 300.0) {
+        return fail(error, "tempo must be finite and within 20 through 300 BPM");
+    }
+    if (document.quality.profile != QualityProfile::low_latency &&
+        document.quality.profile != QualityProfile::balanced &&
+        document.quality.profile != QualityProfile::high_quality) {
+        return fail(error, "unsupported quality profile");
+    }
+    if (document.quality.oversampling != 1U && document.quality.oversampling != 2U &&
+        document.quality.oversampling != 4U && document.quality.oversampling != 8U) {
+        return fail(error, "oversampling must be one of 1, 2, 4, or 8");
+    }
+
+    std::unordered_map<std::string, const Stage*> stage_by_id;
+    stage_by_id.reserve(document.stages.size());
+    std::size_t total_parameters = 0U;
+    for (const auto& stage : document.stages) {
+        if (!valid_identifier(stage.id) || !valid_identifier(stage.effect_id) ||
+            stage.effect_version == 0U) {
+            return fail(error, "stage ID, effect ID, or effect version is invalid");
+        }
+        if (!stage_by_id.emplace(stage.id, &stage).second) {
+            return fail(error, "duplicate stage ID");
+        }
+        if (!validate_parameters(stage.parameters, kMaxParametersPerStage,
+                                 total_parameters, error)) {
+            return false;
+        }
+    }
+
+    std::unordered_set<std::string> asset_ids;
+    std::unordered_set<std::string> asset_paths;
+    asset_ids.reserve(document.assets.size());
+    asset_paths.reserve(document.assets.size());
+    for (const auto& asset : document.assets) {
+        if (!valid_identifier(asset.id) || !asset_ids.insert(asset.id).second) {
+            return fail(error, "asset ID is invalid or duplicated");
+        }
+        if (asset.kind != AssetKind::nam_model &&
+            asset.kind != AssetKind::impulse_response &&
+            asset.kind != AssetKind::loop_audio && asset.kind != AssetKind::other) {
+            return fail(error, "asset kind is unsupported");
+        }
+        if (!valid_asset_path(asset.relative_path)) {
+            return fail(error, "asset path must be a safe portable relative path");
+        }
+        if (!asset_paths.insert(canonical_asset_path(asset.relative_path)).second) {
+            return fail(error, "asset paths collide on case-insensitive filesystems");
+        }
+        if (!valid_sha256(asset.sha256)) {
+            return fail(error, "asset SHA-256 must be 64 lowercase hexadecimal characters");
+        }
+        if (!valid_utf8_text(asset.provenance.origin, kMaxProvenanceFieldBytes, false) ||
+            !valid_utf8_text(asset.provenance.license, kMaxProvenanceFieldBytes, false) ||
+            !valid_utf8_text(asset.provenance.attribution, kMaxProvenanceFieldBytes, false)) {
+            return fail(error, "asset provenance fields must be present bounded text");
+        }
+    }
+
+    for (const auto& stage : document.stages) {
+        for (const auto& parameter : stage.parameters) {
+            if (!asset_id_exists(asset_ids, parameter)) {
+                return fail(error, "stage parameter references an unknown asset ID");
+            }
+        }
+    }
+
+    std::unordered_set<std::string> controller_ids;
+    std::unordered_set<std::string> controller_targets;
+    controller_ids.reserve(document.controllers.size());
+    controller_targets.reserve(document.controllers.size());
+    for (const auto& controller : document.controllers) {
+        if (!valid_identifier(controller.id) || !controller_ids.insert(controller.id).second ||
+            !valid_identifier(controller.source_id) ||
+            !valid_identifier(controller.target_stage_id) ||
+            !valid_identifier(controller.target_parameter_id)) {
+            return fail(error, "controller IDs, source, or target are invalid");
+        }
+        if (!std::isfinite(controller.minimum) || !std::isfinite(controller.maximum) ||
+            std::abs(controller.minimum) > kMaximumAbsoluteParameter ||
+            std::abs(controller.maximum) > kMaximumAbsoluteParameter ||
+            controller.minimum > controller.maximum) {
+            return fail(error, "controller range must be finite and ordered");
+        }
+        if (controller.curve != ControllerCurve::linear) {
+            return fail(error, "unsupported controller curve");
+        }
+        const auto* stage = find_stage(stage_by_id, controller.target_stage_id);
+        const auto* parameter = stage == nullptr
+            ? nullptr : find_parameter(*stage, controller.target_parameter_id);
+        if (parameter == nullptr || !parameter_type_is_numeric(parameter->type)) {
+            return fail(error, "controller must target an existing numeric parameter");
+        }
+        const std::string target_key = controller.target_stage_id + ":" +
+                                       controller.target_parameter_id;
+        if (!controller_targets.insert(target_key).second) {
+            return fail(error, "a parameter may have only one controller assignment");
+        }
+    }
+
+    std::unordered_set<std::string> scene_ids;
+    std::unordered_set<std::string> scene_names;
+    scene_ids.reserve(document.scenes.size());
+    scene_names.reserve(document.scenes.size());
+    for (const auto& scene : document.scenes) {
+        if (!valid_identifier(scene.id) || !scene_ids.insert(scene.id).second ||
+            !valid_utf8_text(scene.name, kMaxNameBytes, false) ||
+            !scene_names.insert(scene.name).second) {
+            return fail(error, "scene ID or name is invalid or duplicated");
+        }
+        if (scene.overrides.size() > kMaxOverridesPerScene) {
+            return fail(error, "scene contains too many stage overrides");
+        }
+        std::unordered_set<std::string> override_stage_ids;
+        override_stage_ids.reserve(scene.overrides.size());
+        for (const auto& override_value : scene.overrides) {
+            if (!valid_identifier(override_value.stage_id) ||
+                !override_stage_ids.insert(override_value.stage_id).second) {
+                return fail(error, "scene stage override is invalid or duplicated");
+            }
+            const auto* stage = find_stage(stage_by_id, override_value.stage_id);
+            if (stage == nullptr) {
+                return fail(error, "scene override references an unknown stage");
+            }
+            if (!override_value.enabled.has_value() &&
+                override_value.parameters.empty()) {
+                return fail(error, "empty scene stage overrides are not allowed");
+            }
+            if (!validate_parameters(override_value.parameters,
+                                     kMaxParametersPerOverride,
+                                     total_parameters, error)) {
+                return false;
+            }
+            for (const auto& parameter : override_value.parameters) {
+                const auto* base_parameter = find_parameter(*stage, parameter.id);
+                if (base_parameter == nullptr || base_parameter->type != parameter.type) {
+                    return fail(error, "scene parameter must match an existing stage parameter type");
+                }
+                if (!asset_id_exists(asset_ids, parameter)) {
+                    return fail(error, "scene parameter references an unknown asset ID");
+                }
+            }
+        }
+    }
+
+    return true;
+}
+
+bool parse(std::string_view json_text, PresetDocument& document,
+           std::string& error) {
+    error.clear();
+    Json root;
+    if (!unique_json_object_keys(json_text, root, error)) return false;
+    if (!root.is_object() || !root.contains("format") || !root.at("format").is_string() ||
+        root.at("format").get<std::string>() != kFormatId) {
+        return fail(error, "preset format identifier is missing or unsupported");
+    }
+
+    std::uint64_t version = 0U;
+    if (!read_unsigned(root, "schema_version", version)) {
+        return fail(error, "preset schema_version must be an unsigned integer");
+    }
+    const bool is_v1 = version == 1U;
+    const bool is_v2 = version == kCurrentSchemaVersion;
+    if (!is_v1 && !is_v2) {
+        return fail(error, "preset schema version is unsupported");
+    }
+    const bool known_root_keys = is_v1
+        ? only_keys(root, {"format", "schema_version", "id", "name", "revision",
+                           "routing", "tempo", "quality", "stages"})
+        : only_keys(root, {"format", "schema_version", "id", "name", "revision",
+                           "routing", "tempo", "quality", "stages", "assets",
+                           "controllers", "scenes"});
+    if (!known_root_keys) {
+        return fail(error, "preset has missing or unsupported top-level fields");
+    }
+
+    PresetDocument parsed;
+    parsed.schema_version = kCurrentSchemaVersion;
+    std::uint64_t revision = 0U;
+    if (!read_string(root, "id", parsed.id) || !read_string(root, "name", parsed.name) ||
+        !read_unsigned(root, "revision", revision) ||
+        !parse_routing(root.at("routing"), parsed.routing) ||
+        !parse_tempo(root.at("tempo"), parsed.tempo) ||
+        !parse_quality(root.at("quality"), parsed.quality) ||
+        !parse_array(root, "stages", kMaxStages, parsed.stages)) {
+        return fail(error, "preset contains an invalid routing, tempo, quality, or stage field");
+    }
+    parsed.revision = revision;
+
+    if (is_v2 &&
+        (!parse_collection(root, "assets", kMaxAssets, parsed.assets, parse_asset) ||
+         !parse_collection(root, "controllers", kMaxControllers,
+                           parsed.controllers, parse_controller) ||
+         !parse_collection(root, "scenes", kMaxScenes, parsed.scenes, parse_scene))) {
+        return fail(error, "preset contains an invalid asset, controller, or scene field");
+    }
+    if (!validate(parsed, error)) return false;
+    document = std::move(parsed);
+    return true;
+}
+
+bool serialize(const PresetDocument& document, std::string& json_text,
+               std::string& error) {
+    error.clear();
+    if (!validate(document, error)) return false;
+    try {
+        const auto serialized = document_to_json(document).dump(2, ' ', false,
+                                                                 Json::error_handler_t::strict) + "\n";
+        if (serialized.size() > kMaxDocumentBytes) {
+            return fail(error, "serialized preset exceeds the 1 MiB document limit");
+        }
+        json_text = serialized;
+    } catch (const std::exception& exception) {
+        return fail(error, std::string("preset serialization failed: ") + exception.what());
+    }
+    return true;
+}
+
+bool load_file(const std::filesystem::path& path, PresetDocument& document,
+               std::string& error) {
+    error.clear();
+    std::error_code filesystem_error;
+    if (!std::filesystem::is_regular_file(path, filesystem_error) ||
+        filesystem_error) {
+        return fail(error, "preset source must be a regular file" +
+                           (filesystem_error ? ": " + filesystem_error.message() : ""));
+    }
+    const auto file_size = std::filesystem::file_size(path, filesystem_error);
+    if (filesystem_error) {
+        return fail(error, "could not inspect preset file size: " +
+                           filesystem_error.message());
+    }
+    if (file_size > kMaxDocumentBytes) {
+        return fail(error, "preset file exceeds the 1 MiB document limit");
+    }
+    std::ifstream input(path, std::ios::binary);
+    if (!input) return fail(error, "could not open preset file");
+    std::string contents(static_cast<std::size_t>(file_size), '\0');
+    if (!contents.empty()) {
+        input.read(contents.data(), static_cast<std::streamsize>(contents.size()));
+        if (input.gcount() != static_cast<std::streamsize>(contents.size())) {
+            return fail(error, "preset file changed or ended while being read");
+        }
+    }
+    char extra_byte = 0;
+    if (input.read(&extra_byte, 1)) {
+        return fail(error, "preset file grew beyond the configured byte limit");
+    }
+    if (input.bad()) return fail(error, "preset file read failed");
+    return parse(contents, document, error);
+}
+
+bool save_atomic(const std::filesystem::path& path,
+                 const PresetDocument& document,
+                 std::filesystem::path* backup_path,
+                 std::string& error) {
+    error.clear();
+    if (backup_path != nullptr) backup_path->clear();
+    if (path.empty() || path.filename().empty()) {
+        return fail(error, "preset destination path must name a file");
+    }
+    std::string json_text;
+    if (!serialize(document, json_text, error)) return false;
+
+    std::error_code filesystem_error;
+    const auto parent = path.has_parent_path() ? path.parent_path()
+                                                : std::filesystem::path{"."};
+    if (!std::filesystem::is_directory(parent, filesystem_error) || filesystem_error) {
+        return fail(error, "preset destination directory is unavailable" +
+                           (filesystem_error ? ": " + filesystem_error.message() : ""));
+    }
+
+    std::filesystem::path temporary_path;
+    if (!unique_sibling_path(path, "tmp", temporary_path, error)) return false;
+    std::ofstream temporary(temporary_path, std::ios::binary | std::ios::out);
+    if (!temporary) return fail(error, "could not create temporary preset file");
+    temporary.write(json_text.data(), static_cast<std::streamsize>(json_text.size()));
+    temporary.flush();
+    if (!temporary) {
+        temporary.close();
+        std::filesystem::remove(temporary_path, filesystem_error);
+        return fail(error, "could not write complete temporary preset file");
+    }
+    temporary.close();
+    if (!temporary) {
+        std::filesystem::remove(temporary_path, filesystem_error);
+        return fail(error, "could not close temporary preset file");
+    }
+
+    std::filesystem::path local_backup;
+    filesystem_error.clear();
+    const bool destination_exists = std::filesystem::exists(path, filesystem_error);
+    if (filesystem_error) {
+        const auto inspect_error = filesystem_error;
+        std::error_code cleanup_error;
+        std::filesystem::remove(temporary_path, cleanup_error);
+        return fail(error, "could not inspect preset destination: " +
+                           inspect_error.message());
+    }
+    if (destination_exists) {
+        if (!std::filesystem::is_regular_file(path, filesystem_error) ||
+            filesystem_error) {
+            const auto destination_error = filesystem_error;
+            std::error_code cleanup_error;
+            std::filesystem::remove(temporary_path, cleanup_error);
+            return fail(error, "preset destination must be a regular file" +
+                               (destination_error ? ": " + destination_error.message() : ""));
+        }
+        if (!unique_sibling_path(path, "bak", local_backup, error)) {
+            std::filesystem::remove(temporary_path, filesystem_error);
+            return false;
+        }
+        filesystem_error.clear();
+        std::filesystem::copy_file(path, local_backup,
+                                   std::filesystem::copy_options::none,
+                                   filesystem_error);
+        if (filesystem_error) {
+            const auto backup_error = filesystem_error;
+            std::error_code cleanup_error;
+            std::filesystem::remove(temporary_path, cleanup_error);
+            return fail(error, "could not preserve prior preset as a backup: " +
+                               backup_error.message());
+        }
+    }
+
+    if (!replace_file(temporary_path, path, error)) {
+        filesystem_error.clear();
+        std::filesystem::remove(temporary_path, filesystem_error);
+        if (!local_backup.empty() && backup_path != nullptr) {
+            *backup_path = local_backup;
+        }
+        return false;
+    }
+    if (backup_path != nullptr) *backup_path = std::move(local_backup);
+    return true;
+}
+
+} // namespace tabletfx::audio::preset

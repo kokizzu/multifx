@@ -16,6 +16,7 @@ add_library(tabletfx_core
     src/effects/plex_verb.cpp
     src/effects/loop_quantizer.cpp
     src/audio/phrase_looper_slots.cpp
+    src/audio/preset_document.cpp
     src/channel_conversion.cpp
     src/parallel_mixer.cpp
     src/tuner.cpp
@@ -169,6 +170,8 @@ add_library(tabletfx_core
     src/signal_controls.cpp
 )
 target_include_directories(tabletfx_core PUBLIC include)
+target_include_directories(tabletfx_core SYSTEM PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/third_party/NeuralAmpModelerCore/Dependencies/nlohmann")
 target_include_directories(tabletfx_core SYSTEM PRIVATE
     third_party/stft-pitch-shift
 )
@@ -797,6 +800,13 @@ target_link_libraries(tabletfx_wasapi_nam_model_route_bench
 
 include(CTest)
 if(BUILD_TESTING)
+    add_executable(tabletfx_preset_document_tests
+        tests/test_preset_document.cpp)
+    target_link_libraries(tabletfx_preset_document_tests
+        PRIVATE tabletfx_core)
+    add_test(NAME tabletfx_preset_document_tests
+        COMMAND tabletfx_preset_document_tests)
+
     add_executable(tabletfx_nam_model_inspector_tests
         tests/test_nam_model_inspector.cpp)
     target_link_libraries(tabletfx_nam_model_inspector_tests

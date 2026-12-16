@@ -1,0 +1,246 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/kokizzu/multifx/schemas/multifx-preset-v2.schema.json",
+  "title": "Multifx Preset Document v2",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "format",
+    "schema_version",
+    "id",
+    "name",
+    "revision",
+    "routing",
+    "tempo",
+    "quality",
+    "stages",
+    "assets",
+    "controllers",
+    "scenes"
+  ],
+  "properties": {
+    "format": { "const": "multifx.preset" },
+    "schema_version": { "const": 2 },
+    "id": { "$ref": "#/$defs/id" },
+    "name": { "$ref": "#/$defs/name" },
+    "revision": { "type": "integer", "minimum": 1 },
+    "routing": { "$ref": "#/$defs/routing" },
+    "tempo": { "$ref": "#/$defs/tempo" },
+    "quality": { "$ref": "#/$defs/quality" },
+    "stages": {
+      "type": "array",
+      "maxItems": 13,
+      "items": { "$ref": "#/$defs/stage" }
+    },
+    "assets": {
+      "type": "array",
+      "maxItems": 32,
+      "items": { "$ref": "#/$defs/asset" }
+    },
+    "controllers": {
+      "type": "array",
+      "maxItems": 64,
+      "items": { "$ref": "#/$defs/controller" }
+    },
+    "scenes": {
+      "type": "array",
+      "maxItems": 16,
+      "items": { "$ref": "#/$defs/scene" }
+    }
+  },
+  "$defs": {
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "routing": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mode", "input_layout", "output_layout"],
+      "properties": {
+        "mode": { "const": "serial" },
+        "input_layout": { "enum": ["mono", "stereo"] },
+        "output_layout": { "enum": ["mono", "stereo"] }
+      }
+    },
+    "tempo": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["bpm", "sync"],
+      "properties": {
+        "bpm": { "type": "number", "minimum": 20, "maximum": 300 },
+        "sync": { "type": "boolean" }
+      }
+    },
+    "quality": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["profile", "oversampling"],
+      "properties": {
+        "profile": { "enum": ["low_latency", "balanced", "high_quality"] },
+        "oversampling": { "enum": [1, 2, 4, 8] }
+      }
+    },
+    "stage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "effect_id", "effect_version", "enabled", "parameters"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "effect_id": { "$ref": "#/$defs/id" },
+        "effect_version": { "type": "integer", "minimum": 1, "maximum": 4294967295 },
+        "enabled": { "type": "boolean" },
+        "parameters": {
+          "type": "array",
+          "maxItems": 64,
+          "items": { "$ref": "#/$defs/parameter" }
+        }
+      }
+    },
+    "parameter": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["id", "type", "value"],
+          "properties": {
+            "id": { "$ref": "#/$defs/id" },
+            "type": { "const": "number" },
+            "value": { "type": "number", "minimum": -1000000000, "maximum": 1000000000 }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["id", "type", "value"],
+          "properties": {
+            "id": { "$ref": "#/$defs/id" },
+            "type": { "const": "integer" },
+            "value": { "type": "integer" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["id", "type", "value"],
+          "properties": {
+            "id": { "$ref": "#/$defs/id" },
+            "type": { "const": "boolean" },
+            "value": { "type": "boolean" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["id", "type", "value"],
+          "properties": {
+            "id": { "$ref": "#/$defs/id" },
+            "type": { "const": "choice" },
+            "value": { "$ref": "#/$defs/id" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["id", "type", "value"],
+          "properties": {
+            "id": { "$ref": "#/$defs/id" },
+            "type": { "const": "string" },
+            "value": { "type": "string", "maxLength": 1024 }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["id", "type", "value"],
+          "properties": {
+            "id": { "$ref": "#/$defs/id" },
+            "type": { "const": "asset" },
+            "value": { "$ref": "#/$defs/id" }
+          }
+        }
+      ]
+    },
+    "asset": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "path", "sha256", "provenance"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "kind": { "enum": ["nam_model", "impulse_response", "loop_audio", "other"] },
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240,
+          "pattern": "^(?!/)(?!.*//)(?!.*(^|/)\\.\\.?(/|$))(?!.*(^|/)[^/]*\\.(/|$))(?!.*(^|/)([cC][oO][nN]|[pP][rR][nN]|[aA][uU][xX]|[nN][uU][lL]|[cC][oO][mM][1-9]|[lL][pP][tT][1-9])([.]([^/]*))?(/|$))[A-Za-z0-9._/-]+$"
+        },
+        "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "provenance": { "$ref": "#/$defs/provenance" }
+      }
+    },
+    "provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["origin", "license", "attribution"],
+      "properties": {
+        "origin": { "type": "string", "minLength": 1, "maxLength": 512 },
+        "license": { "type": "string", "minLength": 1, "maxLength": 512 },
+        "attribution": { "type": "string", "minLength": 1, "maxLength": 512 }
+      }
+    },
+    "controller": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "source_id", "target_stage_id", "target_parameter_id", "minimum", "maximum", "curve", "inverted"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "source_id": { "$ref": "#/$defs/id" },
+        "target_stage_id": { "$ref": "#/$defs/id" },
+        "target_parameter_id": { "$ref": "#/$defs/id" },
+        "minimum": { "type": "number", "minimum": -1000000000, "maximum": 1000000000 },
+        "maximum": { "type": "number", "minimum": -1000000000, "maximum": 1000000000 },
+        "curve": { "const": "linear" },
+        "inverted": { "type": "boolean" }
+      }
+    },
+    "scene": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name", "overrides"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "name": { "$ref": "#/$defs/name" },
+        "overrides": {
+          "type": "array",
+          "maxItems": 13,
+          "items": { "$ref": "#/$defs/sceneOverride" }
+        }
+      }
+    },
+    "sceneOverride": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["stage_id", "parameters"],
+      "anyOf": [
+        { "required": ["enabled"] },
+        { "properties": { "parameters": { "minItems": 1 } } }
+      ],
+      "properties": {
+        "stage_id": { "$ref": "#/$defs/id" },
+        "enabled": { "type": "boolean" },
+        "parameters": {
+          "type": "array",
+          "maxItems": 64,
+          "items": { "$ref": "#/$defs/parameter" }
+        }
+      }
+    }
+  }
+}

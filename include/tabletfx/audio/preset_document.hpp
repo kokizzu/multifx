@@ -1,0 +1,179 @@
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+#include <filesystem>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <variant>
+#include <vector>
+
+namespace tabletfx::audio::preset {
+
+inline constexpr std::uint32_t kCurrentSchemaVersion = 2U;
+inline constexpr std::size_t kMaxDocumentBytes = 1024U * 1024U;
+inline constexpr std::size_t kMaxJsonDepth = 32U;
+inline constexpr std::size_t kMaxStages = 13U;
+inline constexpr std::size_t kMaxParametersPerStage = 64U;
+inline constexpr std::size_t kMaxAssets = 32U;
+inline constexpr std::size_t kMaxControllers = 64U;
+inline constexpr std::size_t kMaxScenes = 16U;
+inline constexpr std::size_t kMaxOverridesPerScene = kMaxStages;
+inline constexpr std::size_t kMaxParametersPerOverride = 64U;
+inline constexpr std::size_t kMaxTotalParameterValues = 4096U;
+
+enum class ChannelLayout : std::uint8_t {
+    mono,
+    stereo,
+};
+
+enum class QualityProfile : std::uint8_t {
+    low_latency,
+    balanced,
+    high_quality,
+};
+
+enum class ParameterType : std::uint8_t {
+    number,
+    integer,
+    boolean,
+    choice,
+    string,
+    asset,
+};
+
+using ParameterValue = std::variant<double, std::int64_t, bool, std::string>;
+
+struct Parameter {
+    std::string id;
+    ParameterType type = ParameterType::number;
+    ParameterValue value = 0.0;
+
+    bool operator==(const Parameter&) const = default;
+};
+
+struct Stage {
+    std::string id;
+    std::string effect_id;
+    std::uint32_t effect_version = 1U;
+    bool enabled = false;
+    std::vector<Parameter> parameters;
+
+    bool operator==(const Stage&) const = default;
+};
+
+struct Routing {
+    ChannelLayout input_layout = ChannelLayout::stereo;
+    ChannelLayout output_layout = ChannelLayout::stereo;
+
+    bool operator==(const Routing&) const = default;
+};
+
+struct Tempo {
+    double bpm = 120.0;
+    bool sync = false;
+
+    bool operator==(const Tempo&) const = default;
+};
+
+struct Quality {
+    QualityProfile profile = QualityProfile::balanced;
+    std::uint8_t oversampling = 1U;
+
+    bool operator==(const Quality&) const = default;
+};
+
+enum class AssetKind : std::uint8_t {
+    nam_model,
+    impulse_response,
+    loop_audio,
+    other,
+};
+
+struct AssetProvenance {
+    std::string origin;
+    std::string license;
+    std::string attribution;
+
+    bool operator==(const AssetProvenance&) const = default;
+};
+
+struct AssetRef {
+    std::string id;
+    AssetKind kind = AssetKind::other;
+    std::string relative_path;
+    std::string sha256;
+    AssetProvenance provenance;
+
+    bool operator==(const AssetRef&) const = default;
+};
+
+enum class ControllerCurve : std::uint8_t {
+    linear,
+};
+
+struct ControllerAssignment {
+    std::string id;
+    std::string source_id;
+    std::string target_stage_id;
+    std::string target_parameter_id;
+    double minimum = 0.0;
+    double maximum = 1.0;
+    ControllerCurve curve = ControllerCurve::linear;
+    bool inverted = false;
+
+    bool operator==(const ControllerAssignment&) const = default;
+};
+
+struct SceneOverride {
+    std::string stage_id;
+    std::optional<bool> enabled;
+    std::vector<Parameter> parameters;
+
+    bool operator==(const SceneOverride&) const = default;
+};
+
+struct Scene {
+    std::string id;
+    std::string name;
+    std::vector<SceneOverride> overrides;
+
+    bool operator==(const Scene&) const = default;
+};
+
+struct PresetDocument {
+    std::uint32_t schema_version = kCurrentSchemaVersion;
+    std::string id;
+    std::string name;
+    std::uint64_t revision = 1U;
+    Routing routing;
+    Tempo tempo;
+    Quality quality;
+    std::vector<Stage> stages;
+    std::vector<AssetRef> assets;
+    std::vector<ControllerAssignment> controllers;
+    std::vector<Scene> scenes;
+
+    bool operator==(const PresetDocument&) const = default;
+};
+
+// A v1 document is accepted for import and migrated in memory to v2. All new
+// output is serialized using the current v2 field set.
+bool validate(const PresetDocument& document, std::string& error);
+bool parse(std::string_view json_text, PresetDocument& document,
+           std::string& error);
+bool serialize(const PresetDocument& document, std::string& json_text,
+               std::string& error);
+bool load_file(const std::filesystem::path& path, PresetDocument& document,
+               std::string& error);
+
+// Writes a same-directory temporary and atomically replaces the destination
+// where the platform supports it. When replacing an existing file, it first
+// retains a unique .bak sibling; the backup path is returned when requested.
+bool save_atomic(const std::filesystem::path& path,
+                 const PresetDocument& document,
+                 std::filesystem::path* backup_path,
+                 std::string& error);
+
+} // namespace tabletfx::audio::preset

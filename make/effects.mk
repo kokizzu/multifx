@@ -156,6 +156,10 @@ test-block-mix:
 test-realtime-graph-switcher:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_tests --test-filter '^tabletfx_tests$$' --verbose
 
+.PHONY: test-preset-document
+test-preset-document:
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_preset_document_tests --test-filter '^tabletfx_preset_document_tests$$' --verbose
+
 web-test-prime-block-mix: test-block-mix web-build
 	$(PYTHON) scripts/web.py test-prime-block-mix
 
