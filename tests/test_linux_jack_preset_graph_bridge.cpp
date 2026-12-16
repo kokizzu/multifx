@@ -359,31 +359,42 @@ bool test_delay_tail_rejection_preserves_active_graph() {
                   "active delay continues with finite allocation-free output after rejection");
 }
 
-bool test_oversized_callback_silences_and_requests_reprepare() {
+bool test_oversized_callback_dry_through_requests_reprepare() {
     constexpr std::size_t kCapacity = 128U;
     constexpr std::uint32_t kOversized = 129U;
     LinuxJackPresetGraphBridge bridge;
     std::string error;
     const auto document = boost_preset("preset.jack.bounds", 0.0);
-    if (!expect(bridge.prepare(document, {}, 48000U, 1U, kCapacity, error),
-                "prepare bounded mono graph bridge")) {
+    if (!expect(bridge.prepare(document, {}, 48000U, 2U, kCapacity, error),
+                "prepare bounded stereo graph bridge")) {
         return false;
     }
-    std::array<float, kOversized> input{};
-    std::array<float, kOversized> output{};
-    output.fill(1.0F);
-    const std::array<const float*, 2U> inputs{input.data(), nullptr};
-    const std::array<float*, 2U> outputs{output.data(), nullptr};
+    std::array<float, kOversized> input_left{};
+    std::array<float, kOversized> input_right{};
+    std::array<float, kOversized> output_left{};
+    std::array<float, kOversized> output_right{};
+    for (std::size_t frame = 0U; frame < kOversized; ++frame) {
+        input_left[frame] = 0.1F + static_cast<float>(frame) * 0.001F;
+        input_right[frame] = -0.2F - static_cast<float>(frame) * 0.002F;
+    }
+    output_left.fill(1.0F);
+    output_right.fill(1.0F);
+    const std::array<const float*, 2U> inputs{
+        input_left.data(), input_right.data()};
+    const std::array<float*, 2U> outputs{
+        output_left.data(), output_right.data()};
     allocations.store(0U, std::memory_order_relaxed);
     count_allocations.store(true, std::memory_order_release);
     bridge.process(inputs, outputs, kOversized);
     count_allocations.store(false, std::memory_order_release);
-    return expect(std::all_of(output.begin(), output.end(),
-                              [](float sample) { return sample == 0.0F; }) &&
+    return expect(input_left == output_left && input_right == output_right &&
                       bridge.oversized_callback_count() == 1U &&
                       bridge.requested_capacity_frames() == kOversized &&
-                      allocations.load(std::memory_order_relaxed) == 0U,
-                  "oversized JACK callback silences allocation-free and requests control-thread reprepare");
+                      !bridge.callback_failed() &&
+                      allocations.load(std::memory_order_relaxed) == 0U &&
+                      bridge.workspace_bytes() ==
+                          2U * kCapacity * 2U * sizeof(float),
+                  "oversized JACK callback dry-throughs planar Float32 without callback allocation and requests control-thread reprepare");
 }
 
 bool test_large_jack_block_is_split_into_bounded_graph_calls() {
@@ -471,7 +482,7 @@ void operator delete[](void* memory, std::size_t,
 int main() {
     if (!test_prerecorded_guitar_scene_switch() ||
         !test_delay_tail_rejection_preserves_active_graph() ||
-        !test_oversized_callback_silences_and_requests_reprepare() ||
+        !test_oversized_callback_dry_through_requests_reprepare() ||
         !test_large_jack_block_is_split_into_bounded_graph_calls()) {
         return 1;
     }

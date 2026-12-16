@@ -1,6 +1,7 @@
 #include "tabletfx/audio/linux_jack_preset_graph_bridge.hpp"
 
 #include <algorithm>
+#include <cstring>
 #include <exception>
 #include <limits>
 #include <new>
@@ -112,7 +113,6 @@ void LinuxJackPresetGraphBridge::process(
     }
 
     if (frames > capacity_frames_) {
-        clear_output(output_planes, frames);
         oversized_callback_count_.fetch_add(1U, std::memory_order_relaxed);
         auto requested = requested_capacity_frames_.load(
             std::memory_order_relaxed);
@@ -120,6 +120,25 @@ void LinuxJackPresetGraphBridge::process(
                !requested_capacity_frames_.compare_exchange_weak(
                    requested, frames, std::memory_order_relaxed,
                    std::memory_order_relaxed)) {
+        }
+
+        bool buffers_valid = true;
+        for (std::uint16_t channel = 0U; channel < channels_; ++channel) {
+            buffers_valid = buffers_valid && input_planes[channel] != nullptr &&
+                            output_planes[channel] != nullptr;
+        }
+        if (!buffers_valid) {
+            clear_output(output_planes, frames);
+            bridge_callback_failed_.store(true, std::memory_order_release);
+            return;
+        }
+
+        // Keep the output continuous while the control thread prepares a
+        // bridge with sufficient workspace. This is a planar Float32 copy;
+        // endpoint-format conversion remains owned by JACK/device I/O.
+        for (std::uint16_t channel = 0U; channel < channels_; ++channel) {
+            std::memmove(output_planes[channel], input_planes[channel],
+                         static_cast<std::size_t>(frames) * sizeof(float));
         }
         return;
     }
