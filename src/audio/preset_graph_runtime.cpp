@@ -4,6 +4,7 @@
 #include "tabletfx/effects/compressor.hpp"
 #include "tabletfx/effects/clean_boost.hpp"
 #include "tabletfx/effects/envelope_wah.hpp"
+#include "tabletfx/effects/guitar_graphic_eq.hpp"
 #include "tabletfx/effects/grunt_boost.hpp"
 #include "tabletfx/nam/model_runtime.hpp"
 
@@ -36,6 +37,12 @@ constexpr std::array<std::string_view, 2U> kEnvelopeWahDirections{
     "up", "down"};
 constexpr std::array<std::string_view, 3U> kEnvelopeWahFilterModes{
     "lowpass", "bandpass", "highpass"};
+constexpr std::array<std::string_view, 3U> kGuitarGraphicEQLayouts{
+    "five", "seven", "ten"};
+constexpr std::array<std::string_view, 2U> kGuitarGraphicEQBandwidthModes{
+    "constant", "variable"};
+constexpr std::array<std::string_view, 2U> kGuitarGraphicEQOuterBandModes{
+    "peaking", "shelving"};
 constexpr std::size_t kMaximumBlockFrames = 8192U;
 
 class DisabledNamStage final : public Effect {
@@ -404,6 +411,11 @@ struct PresetGraphRuntime::Impl final {
             "sensitivity", "minimum_hz", "maximum_hz", "resonance_q",
             "level_db", "attack_ms", "release_ms", "smoothing_ms",
             "direction", "filter_mode", "voicing"};
+        constexpr std::array<std::string_view, 14> guitar_graphic_eq_parameters{
+            "layout", "bandwidth_mode", "outer_band_mode", "master_q",
+            "band_1_db", "band_2_db", "band_3_db", "band_4_db",
+            "band_5_db", "band_6_db", "band_7_db", "band_8_db",
+            "band_9_db", "band_10_db"};
         for (std::size_t index = 0U; index < stages.size(); ++index) {
             const auto& stage = stages[index];
             if (stage.effect_version != 1U) {
@@ -580,6 +592,63 @@ struct PresetGraphRuntime::Impl final {
                                   voicing_position));
                 effect = std::make_unique<EnvelopeWah>(
                     sample_rate_hz, channels, parameters);
+            } else if (stage.effect_id == "guitar-graphic-eq") {
+                if (!only_parameters(stage, guitar_graphic_eq_parameters, error)) {
+                    return nullptr;
+                }
+                std::string layout_name;
+                std::string bandwidth_mode_name;
+                std::string outer_band_mode_name;
+                float master_q = 1.0F;
+                if (!choice_value(stage, "layout", "seven",
+                                  kGuitarGraphicEQLayouts, layout_name, error) ||
+                    !choice_value(stage, "bandwidth_mode", "constant",
+                                  kGuitarGraphicEQBandwidthModes,
+                                  bandwidth_mode_name, error) ||
+                    !choice_value(stage, "outer_band_mode", "peaking",
+                                  kGuitarGraphicEQOuterBandModes,
+                                  outer_band_mode_name, error) ||
+                    !parameter_value(stage, "master_q", 1.0, 0.25, 4.0,
+                                     master_q, error)) {
+                    return nullptr;
+                }
+                const auto layout_position = std::find(
+                    kGuitarGraphicEQLayouts.begin(),
+                    kGuitarGraphicEQLayouts.end(), layout_name);
+                const auto layout = layout_position == kGuitarGraphicEQLayouts.begin()
+                    ? GuitarGraphicEQLayout::FiveBand
+                    : layout_position == kGuitarGraphicEQLayouts.begin() + 2
+                        ? GuitarGraphicEQLayout::TenBand
+                        : GuitarGraphicEQLayout::SevenBand;
+                auto graphic_eq = std::make_unique<GuitarGraphicEQ>(
+                    sample_rate_hz, channels, layout);
+                graphic_eq->set_bandwidth_mode(
+                    bandwidth_mode_name == "variable"
+                        ? GuitarGraphicEQBandwidthMode::VariableQ
+                        : GuitarGraphicEQBandwidthMode::ConstantQ);
+                graphic_eq->set_outer_band_mode(
+                    outer_band_mode_name == "shelving"
+                        ? GuitarGraphicEQOuterBandMode::Shelving
+                        : GuitarGraphicEQOuterBandMode::Peaking);
+                graphic_eq->set_master_q(master_q);
+                for (std::size_t band = 0U;
+                     band < GuitarGraphicEQ::kMaximumBands; ++band) {
+                    const std::string parameter_name =
+                        "band_" + std::to_string(band + 1U) + "_db";
+                    float gain_db = 0.0F;
+                    if (!parameter_value(stage, parameter_name, 0.0,
+                                         GuitarGraphicEQ::kMinimumGainDb,
+                                         GuitarGraphicEQ::kMaximumGainDb,
+                                         gain_db, error)) {
+                        return nullptr;
+                    }
+                    if (band < graphic_eq->band_count() &&
+                        !graphic_eq->set_band_gain_db(band, gain_db)) {
+                        error = "Guitar Graphic EQ gain is outside its active layout";
+                        return nullptr;
+                    }
+                }
+                effect = std::move(graphic_eq);
             } else if (stage.effect_id == "nam-amp") {
                 tabletfx::nam::ModelRuntimeOptions options;
                 std::string model_asset_id;

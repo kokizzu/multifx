@@ -2,6 +2,7 @@
 #include "tabletfx/audio/preset_tail_budget.hpp"
 #include "tabletfx/effects/compressor.hpp"
 #include "tabletfx/effects/dattorro_reverb.hpp"
+#include "tabletfx/effects/guitar_graphic_eq.hpp"
 #include "tabletfx/effects/grunt_boost.hpp"
 #include "tabletfx/nam/model_inspector.hpp"
 #include "tabletfx/wav.hpp"
@@ -967,6 +968,160 @@ void test_studio_compressor_preset_scene_switch_on_prerecorded_guitar() {
             "Parallel compressor scene becomes active and old graph is reclaimed safely");
 }
 
+void test_guitar_graphic_eq_stage_round_trip_and_gapless_switch() {
+    constexpr std::array<float, 10U> mid_push_gains{
+        -2.0F, -1.0F, 1.0F, 4.0F, 2.0F, 0.0F, -1.0F, 0.0F, 0.0F, 0.0F};
+    constexpr std::array<float, 10U> scoop_gains{
+        2.0F, 1.0F, -2.0F, -4.0F, -2.0F, 1.0F, 2.0F, 0.0F, 0.0F, 0.0F};
+    const auto make_eq_stage = [](const std::array<float, 10U>& gains) {
+        std::vector<Parameter> parameters{
+            choice("layout", "seven"), choice("bandwidth_mode", "constant"),
+            choice("outer_band_mode", "peaking"), number("master_q", 1.0)};
+        for (std::size_t band = 0U; band < gains.size(); ++band) {
+            parameters.push_back(number("band_" + std::to_string(band + 1U) +
+                                        "_db", gains[band]));
+        }
+        return stage("stage.guitar-eq", "guitar-graphic-eq", true,
+                     std::move(parameters));
+    };
+    auto preset = document("preset.guitar-graphic-eq", {
+        make_eq_stage(mid_push_gains)});
+    Scene scene;
+    scene.id = "scene.scoop";
+    scene.name = "Scoop";
+    std::vector<Parameter> scoop_parameters;
+    for (std::size_t band = 0U; band < scoop_gains.size(); ++band) {
+        scoop_parameters.push_back(number(
+            "band_" + std::to_string(band + 1U) + "_db", scoop_gains[band]));
+    }
+    scene.overrides.push_back(SceneOverride{
+        "stage.guitar-eq", true, std::move(scoop_parameters)});
+    preset.scenes.push_back(scene);
+
+    std::string serialized;
+    std::string error;
+    require(serialize(preset, serialized, error),
+            "Guitar Graphic EQ base and scene settings serialize as native v2");
+    PresetDocument imported;
+    require(parse(serialized, imported, error) && imported == preset,
+            "Guitar Graphic EQ typed choices, numeric gains and scene round-trip through native v2");
+    preset = std::move(imported);
+
+    const std::filesystem::path root(TABLETFX_SOURCE_DIR);
+    const auto guitar_path = root /
+        "testdata/reference_audio/guitar-techs-p3-music/P3_music/audio/"
+        "directinput/directinput_01.wav";
+    const auto guitar = tabletfx::read_wav(guitar_path);
+    require(guitar.sample_rate == 48000U && guitar.channels == 2U &&
+                guitar.frames() >= 4096U,
+            "Guitar Graphic EQ graph integration requires the local stereo guitar DI");
+
+    PresetGraphRuntime runtime;
+    require(runtime.configure(48000.0F, 2U, 128U, error) &&
+                runtime.load_initial(preset, {}, error),
+            "Guitar Graphic EQ stage builds in the native preset graph");
+    const std::size_t active_memory = runtime.active_graph_memory_bytes();
+    require(active_memory > 0U && runtime.memory_bytes() >= active_memory,
+            "active Guitar Graphic EQ graph reports its prepared processor memory");
+
+    const auto reject_without_replacing = [&](std::string id,
+                                              const std::size_t parameter_index,
+                                              Parameter invalid,
+                                              std::string_view message) {
+        auto candidate = preset;
+        candidate.id = std::move(id);
+        candidate.scenes.clear();
+        candidate.stages.front().parameters[parameter_index] = std::move(invalid);
+        require(!runtime.request(candidate, {}, GraphTailPolicy::cut(), error),
+                message);
+        require(runtime.active_preset_id() == "preset.guitar-graphic-eq" &&
+                    runtime.state() == RealtimeEffectGraphSwitcher::State::Idle,
+                "invalid Guitar Graphic EQ parameters leave the active graph intact");
+    };
+    reject_without_replacing("preset.bad-eq-layout", 0U,
+        choice("layout", "eight"),
+        "unsupported Guitar Graphic EQ layout is rejected before handoff");
+    reject_without_replacing("preset.bad-eq-q", 3U,
+        number("master_q", 4.01),
+        "out-of-range Guitar Graphic EQ Master Q is rejected before handoff");
+    reject_without_replacing("preset.bad-eq-gain", 13U,
+        number("band_10_db", 12.5),
+        "out-of-range inactive Guitar Graphic EQ band is rejected before handoff");
+    reject_without_replacing("preset.bad-eq-type", 4U,
+        choice("band_1_db", "six"),
+        "Guitar Graphic EQ numeric gains reject an incorrect parameter type");
+
+    constexpr std::size_t block_frames = 128U;
+    constexpr std::size_t block_samples = block_frames * 2U;
+    std::array<float, block_samples> input{};
+    std::array<float, block_samples> output{};
+    std::size_t cursor = 48000U * 4U * 2U;
+    const auto fill_input = [&]() {
+        if (cursor + block_samples > guitar.interleaved.size()) cursor = 0U;
+        std::copy_n(guitar.interleaved.data() + cursor, block_samples, input.data());
+        cursor += block_samples;
+    };
+    double output_difference_energy = 0.0;
+    for (std::size_t block = 0U; block < 8U; ++block) {
+        fill_input();
+        require(runtime.process(input, output),
+                "Guitar Graphic EQ base preset processes the local guitar DI");
+        for (std::size_t sample = 0U; sample < block_samples; ++sample) {
+            const double difference = output[sample] - input[sample];
+            output_difference_energy += difference * difference;
+        }
+    }
+    require(output_difference_energy > 1.0e-7,
+            "Guitar Graphic EQ base voice changes the prerecorded guitar signal");
+
+    require(runtime.request(preset, "scene.scoop", GraphTailPolicy::cut(), error),
+            "Guitar Graphic EQ scene graph prepares off callback");
+    require(runtime.pending_graph_memory_bytes() > 0U &&
+                runtime.memory_bytes() >= runtime.active_graph_memory_bytes() +
+                                          runtime.pending_graph_memory_bytes(),
+            "Guitar Graphic EQ overlap accounts for both prepared graph memories");
+    const std::size_t allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    count_allocations.store(true, std::memory_order_release);
+    bool callback_ok = true;
+    bool finite = true;
+    bool every_block_audible = true;
+    double scene_difference_energy = 0.0;
+    float previous_sample = 0.0F;
+    bool has_previous = false;
+    float largest_step = 0.0F;
+    for (std::size_t block = 0U; block < 12U; ++block) {
+        fill_input();
+        callback_ok = runtime.process(input, output) && callback_ok;
+        double block_energy = 0.0;
+        for (std::size_t sample = 0U; sample < block_samples; ++sample) {
+            finite = finite && std::isfinite(output[sample]);
+            block_energy += static_cast<double>(output[sample]) * output[sample];
+            const double difference = output[sample] - input[sample];
+            scene_difference_energy += difference * difference;
+            if (has_previous) {
+                largest_step = std::max(largest_step,
+                    std::abs(output[sample] - previous_sample));
+            }
+            previous_sample = output[sample];
+            has_previous = true;
+        }
+        every_block_audible = every_block_audible && block_energy > 1.0e-9;
+    }
+    count_allocations.store(false, std::memory_order_release);
+    require(callback_ok && finite && every_block_audible &&
+                scene_difference_energy > 1.0e-7,
+            "Scoop scene changes local guitar audio without a silent block");
+    require(largest_step < 0.5F,
+            "Guitar Graphic EQ preset graph crossfade avoids a large sample discontinuity");
+    require(allocation_count.load(std::memory_order_relaxed) == allocations_before,
+            "Guitar Graphic EQ graph crossfade performs no callback allocations");
+    require(runtime.active_scene_id() == "scene.scoop" &&
+                runtime.state() == RealtimeEffectGraphSwitcher::State::Retired &&
+                runtime.reclaim_retired(),
+            "Scoop scene becomes active and its outgoing graph is reclaimed off callback");
+}
+
 void test_unsupported_graph_leaves_active_graph_unchanged() {
     auto valid = document("preset.valid", {
         stage("stage.boost", "clean-boost", true,
@@ -1260,6 +1415,7 @@ int main() {
         test_dattorro_gapless_tail_aware_graph_switch();
         test_envelope_wah_named_voice_scene_switch_on_prerecorded_guitar();
         test_studio_compressor_preset_scene_switch_on_prerecorded_guitar();
+        test_guitar_graphic_eq_stage_round_trip_and_gapless_switch();
         test_unsupported_graph_leaves_active_graph_unchanged();
         test_workspace_and_channel_limits();
         test_user_supplied_nam_stage_in_versioned_graph();

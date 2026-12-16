@@ -243,6 +243,17 @@ std::optional<std::pair<double, double>> supported_parameter_range(
         if (parameter_id == "color_percent") return std::pair{0.0, 100.0};
         if (parameter_id == "mix_percent") return std::pair{0.0, 100.0};
     }
+    if (stage.effect_id == "guitar-graphic-eq") {
+        if (parameter_id == "master_q") return std::pair{0.25, 4.0};
+        constexpr std::array<std::string_view, 10U> band_parameters{
+            "band_1_db", "band_2_db", "band_3_db", "band_4_db",
+            "band_5_db", "band_6_db", "band_7_db", "band_8_db",
+            "band_9_db", "band_10_db"};
+        if (std::find(band_parameters.begin(), band_parameters.end(),
+                      parameter_id) != band_parameters.end()) {
+            return std::pair{-12.0, 12.0};
+        }
+    }
     return std::nullopt;
 }
 
