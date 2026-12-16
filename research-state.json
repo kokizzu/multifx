@@ -66,6 +66,52 @@
   },
   "completed_checkpoints": [
     {
+      "name": "ToneGrid Auto Wah eight-voice bank implementation",
+      "date": "2026-12-17",
+      "device": "Native Release benchmark on AMD Ryzen 9 5950X/GCC 13.3.0; browser coverage on HeadlessChrome 151 with local prerecorded Guitar-TECHS stereo DI. No physical audio device was tested.",
+      "feature": "Add eight independently authored Auto Wah comparison voicings to existing Envelope Wah ID 8, including typed native/browser saved state and Windows preset-graph support without adding a picker row.",
+      "category": "source-inspired effect / Envelope Wah",
+      "source_revision": {
+        "commit": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "tree": "805ded65b61b76758a352598e5baf7a9a2d0cf5f"
+      },
+      "supersedes": "Completes the Auto Wah implementation item in the historical ToneGrid 13-slot and output-DSP crosswalk; that source-audit record is retained unchanged.",
+      "documented_controls": "The pinned source preset bank publishes sensitivity, range, and decay for Classic funk, Soft soul, Fast quack, Wide sweep, Dark vowel, Reverse funk, Single coils, and Humbuckers. Source control names and values do not establish matching DSP, filter topology, sound, or tracking quality.",
+      "project_controls": "The existing Custom voicing and defaults remain unchanged. The eight named project settings use the pinned sensitivity/range/decay values; Q, bandpass blend, bottom frequency, attack, log-frequency mapping, and filter coefficients are project choices. Reverse funk descends. Parameter changes preserve envelope/filter history and smooth frequency, coefficients, level, blend, and filter-mode mix. Native graphs and browser native-v2 presets carry typed voicing values. Browser scene schema v5 stores Wah controls; schema-v4 scenes migrate without inventing Wah values.",
+      "verification": {
+        "native": "make -s test-envelope-wah passes 1/1; make -s test-preset-graph-runtime passes 1/1 using local prerecorded Guitar-TECHS DI, checking an audible 256-frame Custom-to-Reverse Funk scene transition, rejected invalid voices, zero callback allocations, and deferred old-graph reclamation.",
+        "windows": "make -s test-wasapi-preset-graph-processor passes 1/1, including Fast Quack scene enable and Reverse Funk bypass with finite audible output, bounded transitions, and zero callback allocations. make -s windows-cross-build completes all 152 MinGW targets; no physical Windows playback is claimed.",
+        "browser_wasm": "make -s web-test-effect-switch-continuity-cached passes HeadlessChrome 151 Play/capture with local Guitar-TECHS stereo DI. It covers schema-v5 scene save/export/import, schema-v4 migration, invalid scene/preset rejection before mutation, native-v2 preset loading, audible 256-frame transitions, no silent blocks, no AudioWorklet restart, and unchanged effect/chain/WASM memory.",
+        "performance_and_memory": "make -s bench-envelope-wah on Ryzen 9 5950X Release, 48 kHz stereo/128 frames (2.667 ms), 2,000 warm-up and 20,000 measured calls per profile reports 640 B state, zero process allocations, and 0/20,000 callback-budget misses for Custom and all eight voices. Custom p50/p95/p99/p99.9/max is 0.12713/0.15675/0.16387/0.52050/3.28286% of one callback budget. Named-voice p95 spans 0.12716% (Humbuckers) to 0.15338% (Classic funk). These are isolated processor-call results, not whole-chain or target-device CPU measurements; fixed algorithmic latency is 0.",
+        "audio_boundary": "The WASAPI host decodes endpoint PCM once at capture and encodes once at render. Effects use the existing shared Float32 stream; the browser AudioWorklet is Float32. Wah adds no per-effect ADC/DAC, PCM conversion, or sample buffer.",
+        "documentation": "make -s test-docs verifies 326 source requirements / 354 tracked rows. make -s research-verify passes with the independent 19-item queue and current Fractal checkpoint preserved; jq JSON parsing and git diff --check pass."
+      },
+      "remaining": [
+        "Compare the eight Studio Comp source rows against DYN-06 and decide whether a project-authored bank is useful.",
+        "Compare the eight Graphic EQ curves/frequencies against the existing project effect and verify Q before any bank addition.",
+        "Compare the eight Clean Boost gains against the existing project control while preserving neutral defaults.",
+        "Keep the nine named NAM captures separately licensed and unbundled; continue the scoped ToneGrid application workflow queue.",
+        "Human listening, physical-device playback/timing, and target-device measurements remain manual."
+      ],
+      "official_sources": {
+        "urls": [
+          "https://github.com/gbenselum/tonegrid-source/tree/d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Effects/AutoWah/AutoWahProcessor.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Effects/Pedalboard/PedalPresets.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Effects/Pedalboard/PedalDefinitions.h"
+        ]
+      },
+      "source_urls": [
+        "https://github.com/gbenselum/tonegrid-source/tree/d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Effects/AutoWah/AutoWahProcessor.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Effects/Pedalboard/PedalPresets.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Effects/Pedalboard/PedalDefinitions.h"
+      ],
+      "qualification": "All filter DSP and settings outside the pinned source comparison tuples are project-authored. ToneGrid code/assets were not copied. This bank does not claim ToneGrid DSP, sound, or tracking parity. Its separate NAM capture identities retain their own licensing/provenance and are not bundled.",
+      "implementation_commit": "80bf1d2d5667813381e80a63aa4f4f6343a50a41",
+      "status": "Implementation and documentation are published in 80bf1d2d5667813381e80a63aa4f4f6343a50a41 on upstream main. Focused native, browser/WASM, portable WASAPI, MinGW, benchmark, docs, and research-ledger checks pass; human listening and physical-device checks remain open."
+    },
+    {
       "name": "ToneGrid Dattorro scene and native-v2 preset persistence",
       "date": "2026-12-17",
       "device": "HeadlessChrome 151 and native Release tests on local hardware, with the prerecorded 48 kHz stereo Guitar-TECHS DI. Physical device behavior and listening remain unverified.",

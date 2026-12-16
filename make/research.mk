@@ -1273,6 +1273,24 @@ verify-tonegrid-source-crosswalk-checkpoint:
 test-tonegrid-source-crosswalk-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_source_crosswalk_checkpoint.py
 
+# ToneGrid Auto Wah implementation result; preserves the source crosswalk and
+# all independent research cursors when its voice-bank checkpoint is published.
+.PHONY: plan-tonegrid-auto-wah-checkpoint \
+	apply-tonegrid-auto-wah-checkpoint \
+	verify-tonegrid-auto-wah-checkpoint \
+	test-tonegrid-auto-wah-checkpoint
+plan-tonegrid-auto-wah-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_auto_wah_checkpoint.py plan
+
+apply-tonegrid-auto-wah-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_auto_wah_checkpoint.py apply
+
+verify-tonegrid-auto-wah-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_auto_wah_checkpoint.py verify
+
+test-tonegrid-auto-wah-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_auto_wah_checkpoint.py
+
 # ToneGrid whole-tree tuner, TONEX, and app-support inventory extension.
 .PHONY: plan-tonegrid-extended-inventory-checkpoint \
 	apply-tonegrid-extended-inventory-checkpoint \
