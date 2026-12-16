@@ -1,4 +1,5 @@
 #include "tabletfx/audio/preset_graph_runtime.hpp"
+#include "tabletfx/audio/wasapi_preset_graph_processor.hpp"
 #include "tabletfx/wav.hpp"
 
 #include <algorithm>
@@ -188,6 +189,125 @@ TransitionProfiles measure_transitions(const tabletfx::AudioBuffer& audio,
     return profiles;
 }
 
+CallbackProfile measure_wasapi_route(
+    const tabletfx::AudioBuffer& audio, const PresetDocument& preset,
+    const std::uint16_t input_channels,
+    const std::uint16_t output_channels) {
+    WasapiPresetGraphProcessor processor;
+    std::string error;
+    const WasapiRuntimeInfo runtime{
+        48000U, static_cast<std::uint32_t>(kFrames),
+        input_channels, output_channels};
+    require(processor.configure_initial(preset, {}, runtime, error), error);
+
+    std::array<float, kSamples> stereo_input{};
+    std::array<float, kFrames> mono_input{};
+    std::array<float, kSamples> output{};
+    std::size_t cursor = 0U;
+    CallbackProfile profile;
+    profile.memory_bytes = processor.memory_bytes();
+    profile.elapsed_ns.reserve(kMeasuredCallbacks);
+    using Clock = std::chrono::steady_clock;
+    for (std::size_t callback = 0U;
+         callback < kWarmupCallbacks + kMeasuredCallbacks; ++callback) {
+        next_input_block(audio, cursor, stereo_input);
+        const float* input = stereo_input.data();
+        if (input_channels == 1U) {
+            for (std::size_t frame = 0U; frame < kFrames; ++frame) {
+                mono_input[frame] =
+                    0.5F * (stereo_input[frame * 2U] +
+                            stereo_input[frame * 2U + 1U]);
+            }
+            input = mono_input.data();
+        }
+
+        const auto start = Clock::now();
+        const bool processed = processor.process(
+            input, input_channels, output.data(), output_channels,
+            static_cast<std::uint32_t>(kFrames));
+        const double elapsed = std::chrono::duration<double, std::nano>(
+            Clock::now() - start).count();
+        require(processed, "WASAPI preset route rejected an audio block");
+        if (callback < kWarmupCallbacks) continue;
+        profile.elapsed_ns.push_back(elapsed);
+        if (elapsed > kCallbackBudgetNs) ++profile.deadline_misses;
+        profile.checksum += output[0U];
+    }
+    return profile;
+}
+
+struct WasapiTransitionProfile final {
+    CallbackProfile crossfade;
+    std::size_t peak_overlap_bytes = 0U;
+    std::size_t completed_switches = 0U;
+};
+
+WasapiTransitionProfile measure_wasapi_switches(
+    const tabletfx::AudioBuffer& audio, const PresetDocument& base) {
+    WasapiPresetGraphProcessor processor;
+    PresetDocument enabled = base;
+    enabled.id = "preset.route.enabled";
+    enabled.stages.resize(1U);
+    PresetDocument bypassed = enabled;
+    bypassed.id = "preset.route.bypassed";
+    bypassed.stages[0U].enabled = false;
+
+    std::string error;
+    const WasapiRuntimeInfo runtime{
+        48000U, static_cast<std::uint32_t>(kFrames), 2U, 2U};
+    require(processor.configure_initial(enabled, {}, runtime, error), error);
+    WasapiTransitionProfile result;
+    result.peak_overlap_bytes = processor.memory_bytes();
+    result.crossfade.elapsed_ns.reserve(200U);
+    std::array<float, kSamples> input{};
+    std::array<float, kSamples> output{};
+    std::size_t cursor = 0U;
+    using Clock = std::chrono::steady_clock;
+
+    for (std::size_t change = 0U; change < 100U; ++change) {
+        const PresetDocument& replacement = change % 2U == 0U
+            ? bypassed : enabled;
+        require(processor.request(
+                    replacement, {}, GraphTailPolicy::cut(), error), error);
+        result.peak_overlap_bytes = std::max(
+            result.peak_overlap_bytes, processor.memory_bytes());
+        for (std::size_t callback = 0U; callback < 2U; ++callback) {
+            next_input_block(audio, cursor, input);
+            const auto start = Clock::now();
+            const bool processed = processor.process(
+                input.data(), 2U, output.data(), 2U,
+                static_cast<std::uint32_t>(kFrames));
+            const double elapsed = std::chrono::duration<double, std::nano>(
+                Clock::now() - start).count();
+            require(processed, "WASAPI preset crossfade rejected a guitar block");
+            result.crossfade.elapsed_ns.push_back(elapsed);
+            if (elapsed > kCallbackBudgetNs) {
+                ++result.crossfade.deadline_misses;
+            }
+            result.crossfade.checksum += output[0U] + output[1U];
+            double input_energy = 0.0;
+            double output_energy = 0.0;
+            bool finite_output = true;
+            for (std::size_t sample = 0U; sample < kSamples; ++sample) {
+                input_energy += static_cast<double>(input[sample]) * input[sample];
+                output_energy += static_cast<double>(output[sample]) * output[sample];
+                finite_output = finite_output && std::isfinite(output[sample]);
+            }
+            require(finite_output &&
+                        (input_energy <= 1.0e-12 ||
+                         output_energy > input_energy * 0.25),
+                    "WASAPI preset toggle lost an audible guitar-DI block");
+        }
+        require(processor.active_preset_id() == replacement.id,
+                "WASAPI preset crossfade did not complete in two blocks");
+        require(processor.reclaim_retired(),
+                "WASAPI preset crossfade did not retire its previous graph");
+        ++result.completed_switches;
+    }
+    result.crossfade.memory_bytes = result.peak_overlap_bytes;
+    return result;
+}
+
 double percentile(const std::vector<double>& sorted, double fraction) {
     require(!sorted.empty(), "benchmark phase produced no callback samples");
     const auto index = static_cast<std::size_t>(
@@ -224,6 +344,10 @@ int main(int argc, char** argv) {
         const auto second = make_preset("preset.b", 2.0, 500.0, 0.35, 0.25);
         const auto steady = measure_steady(audio, first);
         auto transitions = measure_transitions(audio, first, second);
+        const auto wasapi_stereo = measure_wasapi_route(audio, first, 2U, 2U);
+        const auto wasapi_mono_input = measure_wasapi_route(audio, first, 1U, 2U);
+        const auto wasapi_mono_output = measure_wasapi_route(audio, first, 2U, 1U);
+        const auto wasapi_switches = measure_wasapi_switches(audio, first);
 
         std::cout << "cpu_profile=48kHz_stereo_128_frames callback_budget_ms="
                   << kCallbackBudgetNs / 1'000'000.0
@@ -231,7 +355,9 @@ int main(int argc, char** argv) {
                   << " warmup_callbacks=" << kWarmupCallbacks
                   << " measured_callbacks=" << kMeasuredCallbacks
                   << " effects_per_graph=CleanBoost+Delay"
-                  << " graph-switches=" << transitions.completed_switches << '\n';
+                  << " graph-switches=" << transitions.completed_switches
+                  << " wasapi-effect-switches=" << wasapi_switches.completed_switches
+                  << " route_latency_frames=0 route_pcm_conversions_inside_graph=0\n";
         std::cout << "memory_bytes one_graph_total=" << steady.memory_bytes
                   << " peak_overlap_total=" << transitions.peak_overlap_bytes
                   << " peak_pair_current_graph="
@@ -243,6 +369,18 @@ int main(int argc, char** argv) {
         print_profile("steady_single_graph", steady);
         print_profile("two_graph_crossfade", std::move(transitions.crossfade));
         print_profile("two_graph_tail_drain", std::move(transitions.tail_drain));
+        std::cout << "wasapi_route_memory_bytes stereo="
+                  << wasapi_stereo.memory_bytes
+                  << " mono_input_to_stereo=" << wasapi_mono_input.memory_bytes
+                  << " stereo_input_to_mono=" << wasapi_mono_output.memory_bytes
+                  << " endpoint_buffers_and_allocator_metadata=excluded\n";
+        print_profile("wasapi_route_stereo_to_stereo", wasapi_stereo);
+        print_profile("wasapi_route_mono_to_stereo", wasapi_mono_input);
+        print_profile("wasapi_route_stereo_to_mono", wasapi_mono_output);
+        std::cout << "wasapi_route_transition_peak_overlap_bytes="
+                  << wasapi_switches.peak_overlap_bytes << '\n';
+        print_profile("wasapi_route_256_frame_effect_crossfade",
+                      wasapi_switches.crossfade);
     } catch (const std::exception& error) {
         std::cerr << "preset graph runtime benchmark failed: " << error.what() << '\n';
         return 1;

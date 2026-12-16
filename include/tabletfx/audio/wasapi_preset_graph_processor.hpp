@@ -1,0 +1,64 @@
+#pragma once
+
+#include "tabletfx/audio/preset_graph_runtime.hpp"
+#include "tabletfx/audio/wasapi_backend.hpp"
+
+#include <atomic>
+#include <cstddef>
+#include <cstdint>
+#include <memory>
+#include <span>
+#include <string>
+#include <string_view>
+
+namespace tabletfx::audio {
+
+// Portable float32 adapter between the WASAPI callback and the prepared
+// versioned preset graph. Configure/load/request/reclaim belong to one control
+// thread. The callback only maps channels and processes existing float buffers.
+class WasapiPresetGraphProcessor final {
+public:
+    WasapiPresetGraphProcessor();
+    ~WasapiPresetGraphProcessor();
+    WasapiPresetGraphProcessor(const WasapiPresetGraphProcessor&) = delete;
+    WasapiPresetGraphProcessor& operator=(const WasapiPresetGraphProcessor&) = delete;
+    WasapiPresetGraphProcessor(WasapiPresetGraphProcessor&&) = delete;
+    WasapiPresetGraphProcessor& operator=(WasapiPresetGraphProcessor&&) = delete;
+
+    // Call after opening WASAPI, while callbacks dry-through, and before the
+    // control thread publishes the preset as ready. The document and graph are
+    // fully prepared here, outside the callback.
+    [[nodiscard]] bool configure_initial(
+        const preset::PresetDocument& document, std::string_view scene_id,
+        const WasapiRuntimeInfo& runtime, std::string& error);
+
+    // Build the requested preset/scene on the control thread, then hand it to
+    // audio at the next block boundary. The caller chooses tail policy.
+    [[nodiscard]] bool request(
+        const preset::PresetDocument& document, std::string_view scene_id,
+        GraphTailPolicy tail_policy, std::string& error);
+
+    // Reclaim a retired graph on the same control thread that requests changes.
+    [[nodiscard]] bool reclaim_retired() noexcept;
+
+    [[nodiscard]] bool process(
+        const float* input_interleaved, std::uint16_t input_channels,
+        float* output_interleaved, std::uint16_t output_channels,
+        std::uint32_t frames) noexcept;
+    static void process_callback(
+        void* context, const float* input_interleaved,
+        std::uint16_t input_channels, float* output_interleaved,
+        std::uint16_t output_channels, std::uint32_t frames) noexcept;
+
+    [[nodiscard]] bool ready() const noexcept;
+    [[nodiscard]] bool callback_failed() const noexcept;
+    [[nodiscard]] std::string_view active_preset_id() const noexcept;
+    [[nodiscard]] std::string_view active_scene_id() const noexcept;
+    [[nodiscard]] std::size_t memory_bytes() const noexcept;
+
+private:
+    struct Impl;
+    std::unique_ptr<Impl> impl_;
+};
+
+} // namespace tabletfx::audio

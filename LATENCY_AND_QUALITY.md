@@ -6610,8 +6610,24 @@ A single AMD Ryzen 9 5950X Linux Release run after the repeated-tail bound regre
 
 | Phase | p50 | p95 | p99 | p99.9 | Max | Deadline misses |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| One graph | 0.1091% | 0.2096% | 0.2400% | 0.5460% | 4.5185% | 0/100,000 |
-| 256-frame crossfade | 0.2295% | 0.4706% | 0.5528% | 0.6878% | 0.6878% | 0/196 |
-| Delay-tail drain | 0.2333% | 0.4710% | 0.5374% | 0.8044% | 4.5849% | 0/99,804 |
+| One graph | 0.1073% | 0.1343% | 0.2231% | 0.3874% | 1.8919% | 0/100,000 |
+| 256-frame crossfade | 0.2258% | 0.4204% | 0.6199% | 1.1355% | 1.1355% | 0/196 |
+| Delay-tail drain | 0.2288% | 0.2869% | 0.4692% | 0.6728% | 4.0520% | 0/99,804 |
 
-The measured graph uses 139,854 B with one graph. Peak overlap was 334,004 B total: the active graph reported 136,550 B, the retained graph 194,150 B, and the three stereo workspaces 3,072 B; allocator metadata and the fixture buffer are excluded. The run completed 102 graph switches. Host load averages were 12.02/11.01/13.89 before and 15.20/11.82/14.10 after the run, so these desktop timings are preliminary and noisy despite zero measured deadline misses. They do not predict production chains containing heavier effects or target-device performance; repeat under a quieter host load after broader graph integration.
+The measured graph uses 139,854 B with one graph. Peak overlap was 334,004 B total: the active graph reported 136,550 B, the retained graph 194,150 B, and the three stereo workspaces 3,072 B; allocator metadata and the fixture buffer are excluded. This run completed 102 graph switches. Host-load metadata was not captured for this run; an earlier run had 12.02/11.01/13.89 before and 15.20/11.82/14.10 after. These are preliminary desktop timings despite zero measured deadline misses; they do not predict heavier production chains or target-device performance.
+
+### WASAPI preset-graph callback adapter (2026-12-16)
+
+The portable callback adapter attaches the supported native preset graph to WASAPI's 48 kHz float32 callback. During off-callback graph setup it continues dry float passthrough. A replacement graph is prepared on the control thread, accepted at a callback block boundary, and crossfaded for 256 frames. Native synthetic 440 Hz tests verify preset and CleanBoost on/off changes produce no silent blocks, stay below a 0.04 full-scale adjacent-sample bound at 12 dB boost, and allocate nothing in callback processing. They also verify an oversized host block is dry-through and reported as an error. The 100-switch guitar-DI benchmark checks each block remains audible when its input contains signal. Failed graph processing falls back to a float dry channel map and records the callback error.
+
+The adapter keeps input and output sample-format conversion at the WASAPI endpoint: supported PCM is decoded once into float32 on capture, and the final float32 output is encoded once at render. Effects operate only on that float stream. A mono/stereo layout map is applied once on graph entry or exit only when that side differs from the graph; a matching side directly reuses the endpoint float buffer. The channel map adds no algorithmic latency. This is not another ADC or DAC; those conversions occur once in the audio interface at capture and render. The fixed 48 kHz graph is resampled only at a mismatched device boundary.
+
+On AMD Ryzen 9 5950X, GCC Release, with the local prerecorded 48 kHz stereo Guitar-TECHS DI, a CleanBoost+Delay graph, 128-frame callbacks (2.667 ms budget), 5,000 warm-up and 100,000 measured callbacks, the entire portable route reported:
+
+| Route | p50 | p95 | p99 | p99.9 | Max | Deadline misses | Route-owned bytes |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Stereo input → stereo graph → stereo output | 0.1065% | 0.1084% | 0.2078% | 0.3488% | 0.9068% | 0/100,000 | 139,934 B |
+| Mono input → stereo graph → stereo output | 0.1088% | 0.1110% | 0.2291% | 0.3510% | 1.4907% | 0/100,000 | 140,958 B |
+| Stereo input → stereo graph → mono output | 0.1084% | 0.1106% | 0.2367% | 0.3593% | 6.0347% | 0/100,000 | 140,958 B |
+
+Matching stereo routing owns 80 B more than the graph runtime wrapper and needs no extra channel scratch. Each mismatched side adds exactly 1,024 B of bounded scratch. On a prepared one-stage CleanBoost graph, 100 repeated effect on/off switches (200 fade callbacks) use 0.0154/0.0161/0.0169/0.0233/0.0233% p50/p95/p99/p99.9/max of the 2.667 ms budget, with 0/200 misses and 6,050 B peak graph-pair/route memory (allocator metadata excluded). Percentages describe the software callback, not whole-device/system CPU; endpoint buffers, physical WASAPI scheduling and actual device latency are excluded. The latest route run has no deadline misses, but lacks host-load metadata and is a single desktop measurement, not a Windows-device or Android/Linux guarantee. The current adapter is not yet wired into a user-facing Windows preset host or browser/WASM UI.

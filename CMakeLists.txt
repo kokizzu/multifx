@@ -356,7 +356,8 @@ endforeach()
 
 add_library(tabletfx_wasapi_live_processor STATIC
     src/audio/wasapi_live_effect_processor.cpp
-    src/audio/wasapi_live_host_options.cpp)
+    src/audio/wasapi_live_host_options.cpp
+    src/audio/wasapi_preset_graph_processor.cpp)
 target_include_directories(tabletfx_wasapi_live_processor PUBLIC include)
 target_link_libraries(tabletfx_wasapi_live_processor PUBLIC tabletfx_core)
 
@@ -601,7 +602,8 @@ target_link_libraries(tabletfx_cabinet_ir_filter_bench PRIVATE tabletfx_core)
 
 add_executable(tabletfx_preset_graph_runtime_bench
     apps/preset_graph_runtime_bench.cpp)
-target_link_libraries(tabletfx_preset_graph_runtime_bench PRIVATE tabletfx_core)
+target_link_libraries(tabletfx_preset_graph_runtime_bench
+    PRIVATE tabletfx_wasapi_live_processor)
 
 add_executable(tabletfx_tone_master_pro_3d_chorus_bench
     apps/tone_master_pro_3d_chorus_bench.cpp)
@@ -818,6 +820,13 @@ if(BUILD_TESTING)
         PRIVATE tabletfx_core)
     add_test(NAME tabletfx_preset_graph_runtime_tests
         COMMAND tabletfx_preset_graph_runtime_tests)
+
+    add_executable(tabletfx_wasapi_preset_graph_processor_tests
+        tests/test_wasapi_preset_graph_processor.cpp)
+    target_link_libraries(tabletfx_wasapi_preset_graph_processor_tests
+        PRIVATE tabletfx_wasapi_live_processor)
+    add_test(NAME tabletfx_wasapi_preset_graph_processor_tests
+        COMMAND tabletfx_wasapi_preset_graph_processor_tests)
 
     add_executable(tabletfx_nam_model_inspector_tests
         tests/test_nam_model_inspector.cpp)

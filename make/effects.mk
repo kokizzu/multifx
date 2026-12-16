@@ -164,6 +164,10 @@ test-preset-document:
 test-preset-graph-runtime:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_preset_graph_runtime_tests --test-filter '^tabletfx_preset_graph_runtime_tests$$' --verbose
 
+.PHONY: test-wasapi-preset-graph-processor
+test-wasapi-preset-graph-processor:
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_wasapi_preset_graph_processor_tests --test-filter '^tabletfx_wasapi_preset_graph_processor_tests$$' --verbose
+
 .PHONY: bench-preset-graph-runtime
 bench-preset-graph-runtime:
 	$(PYTHON) scripts/run_cmake.py bench-preset-graph-runtime

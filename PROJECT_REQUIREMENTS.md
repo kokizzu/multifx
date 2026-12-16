@@ -74,6 +74,18 @@ latency, and memory reporting aligned across the interface and DSP.
   for the render endpoint. The browser test path already uses floating-point
   samples. Android and Linux live host adapters are not present yet; verify
   these same boundaries when they are implemented.
+- The WASAPI preset-graph adapter uses the same callback boundary: dry float32
+  passthrough remains active during control-thread graph preparation, and the
+  prepared graph switches over 256 frames without a silent block or callback
+  allocation. Matching layouts use the endpoint float buffers directly; a
+  preallocated mono/stereo map is used only on a side whose layout differs.
+  Effects never perform PCM conversion, software ADC/DAC, or channel remapping
+  between stages. Keep the actual ADC at audio capture and DAC at render.
+- Validate every preset, scene, or effect-toggle handoff as a callback-boundary
+  swap: prepare all replacement DSP and workspaces off callback, render both
+  graphs through a bounded sample-counted crossfade, preserve the required old
+  tail, and reclaim the retired graph on the control thread. The live path must
+  remain audible during preparation and on rejected requests.
 
 ## Real-time DSP and resource use
 
