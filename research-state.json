@@ -66,6 +66,38 @@
   },
   "completed_checkpoints": [
     {
+      "name": "ToneGrid source adoption — 13-stage real-time graph capacity",
+      "date": "2026-12-16",
+      "device": "ToneGrid public source snapshot d1c6c58d9d4c36f3e6686228d0570c43df66004e; no device firmware or ToneGrid sound parity is claimed.",
+      "feature": "Raise the fixed real-time chain capacity from eight to thirteen stages so it can hold a ToneGrid-sized pedal graph.",
+      "category": "real-time graph capacity",
+      "documented_controls": "The pinned ToneGrid source describes a 13-slot board with nine NAM capture identities and four ordinary pedal roles. A slot count does not specify Multifx preset persistence, NAM model routing, or DSP behavior.",
+      "project_controls": "RealtimeEffectChain uses a fixed 13-stage capacity and rejects a 14th stage. Construction and ownership remain outside the audio callback; the change adds no per-effect format conversion or DSP.",
+      "verification": {
+        "native": "make -s test-block-mix passes the focused 13-stage regression: all stages process, a 14th is rejected, processing allocates nothing, and 256-frame enable/bypass fades have no silent samples or abrupt adjacent-sample step.",
+        "windows": "make -s windows-cross-build compiles all 39 MinGW targets; make -s test-windows-switch-continuity passes 1/1. These are build and portable processor checks, not physical Windows endpoint tests.",
+        "performance_and_memory": "AMD Ryzen 9 5950X Release, 48 kHz stereo/128 frames, 2,000 warm-up and 20,000 measured callbacks per profile. Thirteen simple-gain stages use p50/p95/p99/p99.9/max 0.0195/0.0431/0.0473/0.3439/1.7843% of the 2.6667 ms budget at steady state, 0.0431/0.0836/0.0979/0.2786/0.8483% during graph crossfade, and 0.0469/0.0983/0.1118/0.3360/0.9128% during tail drain; there were 0/20,000 misses per profile. Chain object size is 1,064 B (+400 B from eight stages), workspace 3,072 B. Host load was about 10 before and after; timings are preliminary and need a quieter repeat.",
+        "audio_boundary_and_continuity": "The shared chain remains float32 between effects. The 13-stage enable/bypass regression checks 256-frame transitions; Windows continuity checks pass. This change does not implement complete preset/scene loading or NAM model-slot routing.",
+        "documentation": "make -s test-docs passes with 326 source requirements / 354 tracked rows; git diff --check passes."
+      },
+      "remaining": [
+        "Implement complete 13-slot preset load/save and native, browser/WASM, and Windows graph switching with old-tail policy and callback-safe retirement.",
+        "Route supported NAM models through production slots and measure memory, CPU, latency, and allocations on each live host.",
+        "Repeat graph and effect timing under a controlled quiet-host window; physical endpoint and target-device checks remain manual."
+      ],
+      "official_source": {
+        "urls": [
+          "https://github.com/gbenselum/tonegrid-source/tree/d1c6c58d9d4c36f3e6686228d0570c43df66004e"
+        ]
+      },
+      "source_urls": [
+        "https://github.com/gbenselum/tonegrid-source/tree/d1c6c58d9d4c36f3e6686228d0570c43df66004e"
+      ],
+      "qualification": "This is an independently authored fixed-capacity change, not ToneGrid application code, a preset implementation, or sound/DSP parity. No ToneGrid code, model captures, presets, IRs, artwork, or lesson content is copied or bundled. The benchmark uses simple gain stages and a loaded desktop host; it is not a device DSP meter or sustained real-time guarantee.",
+      "implementation_commit": "4ea4a8f7a99521ad2d5c80f6f7d942b2aa952b63",
+      "status": "Implementation and validation are published as 4ea4a8f7a99521ad2d5c80f6f7d942b2aa952b63 on upstream main. Thirteen-stage DSP and switching tests, MinGW build, docs, and a preliminary graph benchmark pass; complete presets, NAM slot routing, and manual device checks remain open."
+    },
+    {
       "name": "ToneGrid source adoption — native NAM Amp EQ and Amp Normalization",
       "date": "2026-12-16",
       "device": "ToneGrid source snapshot d1c6c58d9d4c36f3e6686228d0570c43df66004e; native runtime uses NeuralAmpModelerCore v0.6.2. No ToneGrid device firmware or sound parity is claimed.",
@@ -10175,19 +10207,20 @@
       "feature": "Track all relevant ToneGrid DSP, audio-route, model, preset, and application features separately from Multifx's existing generic effect families.",
       "category": "source adoption audit",
       "documented_controls": "The source includes a 13-slot board (nine NAM capture identities and four ordinary pedals), a distinct mono PitchEngine, Tone Tilt, ADT Stereo Spread, static model-metadata Amp Normalization, and model-attached Amp EQ. The wider application includes device-rate conversion, NAM_ENABLE_A2_FAST, optional VST3 hosting, TONE3000 library/download integration, calibration/compensation, local preset/library flows, session recording, and PLAY/JAM/LEARN/RECORD modules.",
-      "project_controls": "Multifx keeps the existing 162-row categorized picker. Its separate pre-pedal Off/Transpose/Octaver stage uses EcoV1 and does not claim ToneGrid tracking or sound parity. The bounded user-supplied NAM inspector records exact-file SHA-256; the native runtime accepts bounded A2-shaped WaveNet and SlimmableContainer models, verifies an optional architecture-aware weights_hash claim, defaults absent sample_rate to 48 kHz, and requires a model/host rate match. Construction, reset, and prewarm occur off callback. Its float32 model output now supports disabled-by-default static metadata normalization (−18 LUFS target, ±12 dB automatic correction, optional ±24 dB trim) and model-attached Amp EQ; the EQ coefficients are prepared off callback, its wet path ramps over 25 ms, and the fixed post-processor state is 512 B with zero fixed latency. Native tests cover no-allocation processing, exact dry bypass, and a prepared 256-frame graph handoff without a silent block. The NAM path is not yet wired into the production picker, full preset flow, browser/WASM, or Windows live host. WASAPI decodes endpoint PCM once to float32 and encodes once at final render; effects remain float32.",
+      "project_controls": "Multifx keeps the existing 162-row categorized picker. Its separate pre-pedal Off/Transpose/Octaver stage uses EcoV1 and does not claim ToneGrid tracking or sound parity. The bounded user-supplied NAM inspector records exact-file SHA-256; the native runtime accepts bounded A2-shaped WaveNet and SlimmableContainer models, verifies an optional architecture-aware weights_hash claim, defaults absent sample_rate to 48 kHz, and requires a model/host rate match. Construction, reset, and prewarm occur off callback. Its float32 model output now supports disabled-by-default static metadata normalization (−18 LUFS target, ±12 dB automatic correction, optional ±24 dB trim) and model-attached Amp EQ; the EQ coefficients are prepared off callback, its wet path ramps over 25 ms, and the fixed post-processor state is 512 B with zero fixed latency. Native tests cover no-allocation processing, exact dry bypass, and a prepared 256-frame graph handoff without a silent block. The NAM path is not yet wired into the production picker, full preset flow, browser/WASM, or Windows live host. WASAPI decodes endpoint PCM once to float32 and encodes once at final render; effects remain float32. The fixed native real-time chain supports 13 stages. This capacity does not provide complete preset persistence, production NAM slot routing, or vendor DSP parity.",
       "verification": {
         "source_audit": "The pinned source snapshot, source files, build flags, licensing/content notices, and local requirements were compared. A 2026-12-16 refresh of the public README and LICENSING page reconfirmed AGPL-3.0-only for the original application code and separate terms for third-party content; the README also cautions that the public source snapshot is not a claim of complete correspondence to distributed binaries. The immutable source audit remains pinned at d1c6c58d9d4c36f3e6686228d0570c43df66004e.",
-        "documentation": "README.md, IMPLEMENTATION_CHECKLIST.md, and LATENCY_AND_QUALITY.md record the pinned ToneGrid feature map, independently implemented native NAM output DSP, exact source parameter ranges, benchmark qualifications, the float32 boundary, and open host/preset work. make -s test-docs passes with 326 source requirements / 354 tracked rows; after this record, make -s research-verify should report 275 completed checkpoints / 19 queued.",
+        "documentation": "README.md, IMPLEMENTATION_CHECKLIST.md, and LATENCY_AND_QUALITY.md record the pinned ToneGrid feature map, independently implemented native NAM output DSP, exact source parameter ranges, benchmark qualifications, the float32 boundary, and open host/preset work. make -s test-docs passes with 326 source requirements / 354 tracked rows; after this record, make -s research-verify should report 275 completed checkpoints / 19 queued. The 13-stage chain-capacity implementation, 256-frame transition tests, Windows checks, and preliminary graph benchmark are recorded in the project documentation; full preset loading and NAM slot routing remain open.",
         "pre_pedal_pitch_engine": "Implementation and full local validation are recorded in the separate completed checkpoint 'ToneGrid source adoption — pre-pedal PitchEngine' at 0f0e06800b04057c20490fb593be50027411c5cf.",
         "nam_metadata_inspector": "Implementation/docs commit d0f6209c56622428397921a4ce6d42e2b82a8505 is published and verified on origin/main. The focused native test, MinGW cross-build, effect/graph continuity checks, docs, JSON, research, and whitespace checks pass; NAM runtime, full preset loading, and physical device checks remain open.",
         "nam_native_runtime": "Implementation and local validation are published as 3003787115ce7c9dd8806d9226cf2e11204b1c51 on upstream main. Focused native runtime and inspector tests, MinGW cross-build, documentation, research, JSON, and whitespace checks pass. Browser/WASM and Windows live-host integration, prepared model swaps, complete presets, and physical device checks remain open.",
-        "nam_output_dsp": "Native implementation and local validation are published as 1089243a9c0cf2a6e01b4ddfbb432b2b0f5b5805 on upstream main. Focused native tests, MinGW cross-build, desktop DSP/memory measurements, documentation, JSON, and whitespace checks pass. Browser/WASM and Windows live-host routes, full presets, and physical device checks remain open."
+        "nam_output_dsp": "Native implementation and local validation are published as 1089243a9c0cf2a6e01b4ddfbb432b2b0f5b5805 on upstream main. Focused native tests, MinGW cross-build, desktop DSP/memory measurements, documentation, JSON, and whitespace checks pass. Browser/WASM and Windows live-host routes, full presets, and physical device checks remain open.",
+        "thirteen_stage_graph_capacity": "Implementation and validation are published as 4ea4a8f7a99521ad2d5c80f6f7d942b2aa952b63 on upstream main. Thirteen-stage DSP and switching tests, MinGW build, docs, and a preliminary graph benchmark pass; complete presets, NAM slot routing, and manual device checks remain open."
       },
       "remaining": [
         "Integrate the published native A2 NAM runtime and output processor into selectable production graphs, browser/WASM, and Windows live-host routes; complete prepared preset switching and old-state/tail policy; add model provenance and calibration; and measure CPU, memory, latency, and allocations per host. Native standalone playback, metadata Amp EQ/normalization, and a focused prepared 256-frame graph-handoff regression are published.",
         "Repeat the PitchEngine callback benchmark during a controlled quiet-host window; the post-optimization desktop run had one down-only deadline miss with a 184.165% outlier at host load 6.49.",
-        "Implement full 13-slot preset graphs and production preset/scene persistence.",
+        "The fixed native chain now holds 13 stages; complete 13-slot preset graphs and native/browser/WASM/Windows preset and scene persistence remain open.",
         "Add tested device-rate adaptation at capture/render boundaries where required.",
         "Implement input calibration/compensation and a general session recorder; native metadata-attached Amp EQ and static Amp Normalization are published, with browser/WASM and Windows live-host model-route integration still open.",
         "Review VST3 and TONE3000 separately for SDK/API terms, license, security, provenance, offline mode, and realtime budget; do not bundle content.",

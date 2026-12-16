@@ -1322,3 +1322,20 @@ verify-tonegrid-nam-output-dsp-checkpoint:
 
 test-tonegrid-nam-output-dsp-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_nam_output_dsp_checkpoint.py
+
+# ToneGrid-sized fixed graph capacity, separate from complete preset loading.
+.PHONY: plan-tonegrid-graph-capacity-checkpoint \
+	apply-tonegrid-graph-capacity-checkpoint \
+	verify-tonegrid-graph-capacity-checkpoint \
+	test-tonegrid-graph-capacity-checkpoint
+plan-tonegrid-graph-capacity-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_graph_capacity_checkpoint.py plan
+
+apply-tonegrid-graph-capacity-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_graph_capacity_checkpoint.py apply
+
+verify-tonegrid-graph-capacity-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_graph_capacity_checkpoint.py verify
+
+test-tonegrid-graph-capacity-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_graph_capacity_checkpoint.py
