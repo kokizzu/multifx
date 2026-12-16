@@ -161,6 +161,12 @@ struct PresetDocument {
 // A v1 document is accepted for import and migrated in memory to v2. All new
 // output is serialized using the current v2 field set.
 bool validate(const PresetDocument& document, std::string& error);
+// Changes a base-stage bypass value or writes a scene-specific enabled
+// override. The document is left unchanged when the scene/stage is missing or
+// the resulting document fails validation.
+bool set_stage_enabled(PresetDocument& document, std::string_view scene_id,
+                       std::string_view stage_id, bool enabled,
+                       std::string& error);
 bool parse(std::string_view json_text, PresetDocument& document,
            std::string& error);
 bool serialize(const PresetDocument& document, std::string& json_text,
@@ -175,5 +181,17 @@ bool save_atomic(const std::filesystem::path& path,
                  const PresetDocument& document,
                  std::filesystem::path* backup_path,
                  std::string& error);
+
+// Safe Save As rejects destinations that resolve to any currently loaded
+// source file. Existing separate destinations retain save_atomic's backup.
+bool validate_save_as_destination(
+    const std::filesystem::path& destination,
+    const std::vector<std::filesystem::path>& protected_sources,
+    std::string& error);
+bool save_as_file(
+    const std::filesystem::path& destination,
+    const PresetDocument& document,
+    const std::vector<std::filesystem::path>& protected_sources,
+    std::string& error);
 
 } // namespace tabletfx::audio::preset

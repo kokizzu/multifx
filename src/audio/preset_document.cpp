@@ -1051,6 +1051,53 @@ bool validate(const PresetDocument& document, std::string& error) {
     return true;
 }
 
+bool set_stage_enabled(PresetDocument& document, const std::string_view scene_id,
+                       const std::string_view stage_id, const bool enabled,
+                       std::string& error) {
+    error.clear();
+    PresetDocument candidate = document;
+    const auto stage = std::find_if(
+        candidate.stages.begin(), candidate.stages.end(),
+        [stage_id](const Stage& item) { return item.id == stage_id; });
+    if (stage == candidate.stages.end()) {
+        return fail(error, "stage enabled edit refers to an unknown stage");
+    }
+
+    if (scene_id.empty()) {
+        stage->enabled = enabled;
+    } else {
+        const auto scene = std::find_if(
+            candidate.scenes.begin(), candidate.scenes.end(),
+            [scene_id](const Scene& item) { return item.id == scene_id; });
+        if (scene == candidate.scenes.end()) {
+            return fail(error, "stage enabled edit refers to an unknown scene");
+        }
+
+        auto override_value = std::find_if(
+            scene->overrides.begin(), scene->overrides.end(),
+            [stage_id](const SceneOverride& item) {
+                return item.stage_id == stage_id;
+            });
+        if (enabled == stage->enabled) {
+            if (override_value != scene->overrides.end()) {
+                override_value->enabled.reset();
+                if (override_value->parameters.empty()) {
+                    scene->overrides.erase(override_value);
+                }
+            }
+        } else if (override_value == scene->overrides.end()) {
+            scene->overrides.push_back(
+                SceneOverride{std::string(stage_id), enabled, {}});
+        } else {
+            override_value->enabled = enabled;
+        }
+    }
+
+    if (!validate(candidate, error)) return false;
+    document = std::move(candidate);
+    return true;
+}
+
 bool parse(std::string_view json_text, PresetDocument& document,
            std::string& error) {
     error.clear();
@@ -1239,6 +1286,75 @@ bool save_atomic(const std::filesystem::path& path,
     }
     if (backup_path != nullptr) *backup_path = std::move(local_backup);
     return true;
+}
+
+bool validate_save_as_destination(
+    const std::filesystem::path& destination,
+    const std::vector<std::filesystem::path>& protected_sources,
+    std::string& error) {
+    error.clear();
+    if (destination.empty() || destination.filename().empty()) {
+        return fail(error, "Save As destination must name a file");
+    }
+
+    std::error_code filesystem_error;
+    const auto destination_canonical =
+        std::filesystem::weakly_canonical(destination, filesystem_error);
+    if (filesystem_error) {
+        return fail(error, "could not resolve Save As destination: " +
+                           filesystem_error.message());
+    }
+    for (const auto& source : protected_sources) {
+        filesystem_error.clear();
+        const auto source_canonical =
+            std::filesystem::weakly_canonical(source, filesystem_error);
+        if (filesystem_error) {
+            return fail(error, "could not resolve loaded preset path: " +
+                               filesystem_error.message());
+        }
+
+        filesystem_error.clear();
+        const bool destination_exists =
+            std::filesystem::exists(destination, filesystem_error);
+        if (filesystem_error) {
+            return fail(error, "could not inspect Save As destination: " +
+                               filesystem_error.message());
+        }
+        filesystem_error.clear();
+        const bool source_exists =
+            std::filesystem::exists(source, filesystem_error);
+        if (filesystem_error) {
+            return fail(error, "could not inspect loaded preset path: " +
+                               filesystem_error.message());
+        }
+        if (destination_exists && source_exists) {
+            filesystem_error.clear();
+            const bool same_file = std::filesystem::equivalent(
+                destination, source, filesystem_error);
+            if (filesystem_error) {
+                return fail(error, "could not compare preset paths: " +
+                                   filesystem_error.message());
+            }
+            if (same_file) {
+                return fail(error, "Save As must not overwrite a loaded preset");
+            }
+        }
+        if (destination_canonical == source_canonical) {
+            return fail(error, "Save As must not overwrite a loaded preset");
+        }
+    }
+    return true;
+}
+
+bool save_as_file(
+    const std::filesystem::path& destination,
+    const PresetDocument& document,
+    const std::vector<std::filesystem::path>& protected_sources,
+    std::string& error) {
+    if (!validate_save_as_destination(destination, protected_sources, error)) {
+        return false;
+    }
+    return save_atomic(destination, document, nullptr, error);
 }
 
 } // namespace tabletfx::audio::preset

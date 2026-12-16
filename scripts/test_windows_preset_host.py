@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 from pathlib import Path
 import shutil
@@ -47,6 +48,32 @@ def run_case(
     return False
 
 
+def write_minimal_preset(path: Path) -> None:
+    path.write_text(
+        json.dumps(
+            {
+                "format": "multifx.preset",
+                "schema_version": 2,
+                "id": "preset.smoke",
+                "name": "Preset host smoke",
+                "revision": 1,
+                "routing": {
+                    "mode": "serial",
+                    "input_layout": "mono",
+                    "output_layout": "stereo",
+                },
+                "tempo": {"bpm": 120, "sync": False},
+                "quality": {"profile": "balanced", "oversampling": 1},
+                "stages": [],
+                "assets": [],
+                "controllers": [],
+                "scenes": [],
+            }
+        ),
+        encoding="utf-8",
+    )
+
+
 def main() -> int:
     wine = shutil.which("wine")
     if wine is None:
@@ -89,6 +116,11 @@ def main() -> int:
             ("--preset requires a file path",), "stderr"
         ):
             return 1
+        if not run_case(
+            wine, environment, ["--save-as"], 2,
+            ("--save-as requires a file path",), "stderr"
+        ):
+            return 1
         missing_preset = Path(prefix) / "not-created-by-preset-host-test.json"
         wine_missing_preset = "Z:" + str(missing_preset).replace("/", "\\")
         if not run_case(
@@ -96,10 +128,23 @@ def main() -> int:
             ("Could not load preset",), "stderr"
         ):
             return 1
+        source_preset = Path(prefix) / "source-preset.json"
+        write_minimal_preset(source_preset)
+        wine_source_preset = "Z:" + str(source_preset).replace("/", "\\")
+        if not run_case(
+            wine, environment,
+            ["--preset", wine_source_preset,
+             "--save-as", wine_source_preset],
+            2,
+            ("Invalid --save-as destination", "must not overwrite a loaded preset"),
+            "stderr",
+        ):
+            return 1
 
     print(
         "Windows preset-host CLI smoke test passed (self-contained runtime, "
-        "help, invalid options, required arguments, and missing-file paths)"
+        "help, invalid options, required arguments, missing-file paths, and "
+        "loaded-preset Save As protection)"
     )
     return 0
 

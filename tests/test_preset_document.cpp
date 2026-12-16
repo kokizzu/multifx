@@ -202,6 +202,62 @@ void test_scene_and_controller_references() {
     expect(!validate(bad_controller, error), "inverted controller range is rejected");
 }
 
+void test_stage_enabled_edit_preserves_scene_data() {
+    auto document = minimal_document();
+    document.stages.front().enabled = true;
+    document.scenes.push_back(Scene{
+        "scene.a", "Scene A",
+        {SceneOverride{"stage.gain", true,
+                       {Parameter{"level", ParameterType::number, 6.0}}}}});
+    document.scenes.push_back(Scene{
+        "scene.b", "Scene B",
+        {SceneOverride{"stage.gain", false,
+                       {Parameter{"level", ParameterType::number, -3.0}}}}});
+    const auto original_other_scene = document.scenes[1];
+
+    std::string error;
+    expect(set_stage_enabled(document, "scene.a", "stage.gain", false, error),
+           "scene stage enabled state can be changed");
+    expect(document.scenes[0].overrides[0].parameters ==
+               std::vector<Parameter>{
+                   Parameter{"level", ParameterType::number, 6.0}},
+           "changing bypass preserves other parameters in the same scene");
+    expect(document.scenes[0].overrides[0].enabled == std::optional<bool>{false},
+           "scene bypass override records the requested value");
+    expect(document.scenes[1] == original_other_scene,
+           "changing one scene leaves all other scenes unchanged");
+    expect(document.stages.front().enabled,
+           "editing a scene does not change the base-stage bypass value");
+
+    expect(set_stage_enabled(document, {}, "stage.gain", false, error),
+           "base-stage enabled state can be changed");
+    expect(!document.stages.front().enabled,
+           "base-stage edit updates the base state");
+    expect(document.scenes[0].overrides[0].enabled == std::optional<bool>{false},
+           "base-stage edit preserves explicit scene bypass overrides");
+    expect(document.scenes[1] == original_other_scene,
+           "base-stage edit preserves unrelated scene parameters");
+
+    const auto before_failure = document;
+    expect(!set_stage_enabled(document, "missing.scene", "stage.gain", false,
+                              error),
+           "missing scene edits are rejected");
+    expect(document == before_failure,
+           "rejected scene edit leaves the complete document unchanged");
+    expect(!set_stage_enabled(document, "scene.a", "missing.stage", false,
+                              error),
+           "missing stage edits are rejected");
+    expect(document == before_failure,
+           "rejected stage edit leaves the complete document unchanged");
+
+    std::string json;
+    expect(serialize(document, json, error),
+           "edited document serializes with its scenes");
+    PresetDocument decoded;
+    expect(parse(json, decoded, error), "edited document reparses");
+    expect(decoded == document, "edited scenes survive a document round-trip");
+}
+
 void test_invalid_values_and_json_limits() {
     auto document = minimal_document();
     document.stages.front().parameters.front().value =
@@ -284,6 +340,31 @@ void test_atomic_save_backup_and_load() {
                                 "destination remains loadable") && loaded == second,
            "failed save leaves the previous destination intact");
 
+    auto edited = second;
+    edited.scenes.push_back(Scene{
+        "scene.saved", "Saved scene",
+        {SceneOverride{"stage.gain", true,
+                       {Parameter{"level", ParameterType::number, 4.5}}}}});
+    const auto save_as_destination = directory / "saved-as.preset.json";
+    const std::vector<std::filesystem::path> protected_sources{destination};
+    expect(validate_save_as_destination(save_as_destination, protected_sources,
+                                       error),
+           "Save As permits a separate destination");
+    expect(save_as_file(save_as_destination, edited, protected_sources, error),
+           "Save As writes an edited document to a new file");
+    expect(load_with_diagnostic(save_as_destination, loaded, error,
+                                "Save As output loads") && loaded == edited,
+           "Save As preserves all scenes and parameters in the saved document");
+    expect(!save_as_file(destination, edited, protected_sources, error),
+           "Save As rejects the loaded source file");
+    expect(load_with_diagnostic(destination, loaded, error,
+                                "protected source remains loadable") &&
+               loaded == second,
+           "rejected Save As leaves the loaded source unchanged");
+    const auto source_alias = directory / "." / destination.filename();
+    expect(!validate_save_as_destination(source_alias, protected_sources, error),
+           "Save As rejects a normalized alias of a loaded file");
+
     std::filesystem::remove_all(directory, fs_error);
     expect(!fs_error, "test-owned temporary preset directory is removed");
 }
@@ -296,6 +377,7 @@ int main() {
     test_stage_and_collection_bounds();
     test_asset_path_hash_and_provenance();
     test_scene_and_controller_references();
+    test_stage_enabled_edit_preserves_scene_data();
     test_invalid_values_and_json_limits();
     test_atomic_save_backup_and_load();
     if (failures != 0) {

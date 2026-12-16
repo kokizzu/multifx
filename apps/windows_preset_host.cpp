@@ -32,6 +32,7 @@ volatile std::sig_atomic_t stop_requested = 0;
 
 struct Options final {
     std::vector<std::filesystem::path> preset_paths;
+    std::filesystem::path save_as_path;
     std::string initial_scene;
     bool help = false;
 };
@@ -40,6 +41,7 @@ struct PendingTransition final {
     std::optional<PresetDocument> document;
     std::size_t preset_index = 0U;
     std::string scene_id;
+    bool update_loaded_preset = false;
 };
 
 void request_stop(int) noexcept {
@@ -48,7 +50,8 @@ void request_stop(int) noexcept {
 
 void print_usage(const char* executable) {
     std::cout << "Usage: " << executable
-              << " --preset FILE [--preset FILE ...] [--scene ID]\n"
+              << " --preset FILE [--preset FILE ...] [--scene ID]"
+                 " [--save-as FILE]\n"
               << "Loads up to 16 versioned preset JSON files. The first preset\n"
               << "starts by default; --scene applies only to that first file.\n\n"
               << "Controls:\n"
@@ -58,6 +61,7 @@ void print_usage(const char* executable) {
               << "  s       cycle through all scenes and the base scene\n"
               << "  [ / ]   select the previous / next stage\n"
               << "  t       toggle the selected stage with a 256-frame fade\n"
+              << "  w       save the active preset to the --save-as destination\n"
               << "  q       stop audio and quit\n\n"
               << "The host accepts only the native preset graph's supported stages.\n"
               << "Failed preset or scene requests leave the active graph playing.\n";
@@ -87,6 +91,12 @@ bool parse_options(int argc, char** argv, Options& options,
                 return false;
             }
             options.initial_scene = argv[++index];
+        } else if (argument == "--save-as") {
+            if (index + 1 >= argc || argv[index + 1][0] == '\0') {
+                error = "--save-as requires a file path";
+                return false;
+            }
+            options.save_as_path = argv[++index];
         } else {
             error = "unknown option '" + std::string(argument) + "'";
             return false;
@@ -200,12 +210,14 @@ void print_active(const PresetDocument& document, std::string_view scene_id,
                   std::size_t selected_stage) {
     std::cout << "Active preset: " << document.name << " [" << document.id << ']';
     std::cout << ", scene: " << (scene_id.empty() ? "base" : scene_id);
-    if (!document.stages.empty()) {
+    std::vector<Stage> stages;
+    std::string error;
+    if (!document.stages.empty() && scene_stages(document, scene_id, stages, error)) {
         const std::size_t stage_index =
-            std::min(selected_stage, document.stages.size() - 1U);
-        const auto& stage = document.stages[stage_index];
+            std::min(selected_stage, stages.size() - 1U);
+        const auto& stage = stages[stage_index];
         std::cout << ", selected stage " << (stage_index + 1U) << '/'
-                  << document.stages.size() << " (" << stage.effect_id << ", "
+                  << stages.size() << " (" << stage.effect_id << ", "
                   << (stage.enabled ? "on" : "off") << ')';
     }
     std::cout << '\n';
@@ -236,6 +248,12 @@ int main(int argc, char** argv) {
             return 1;
         }
         presets.push_back(std::move(document));
+    }
+    if (!options.save_as_path.empty() &&
+        !validate_save_as_destination(options.save_as_path,
+                                      options.preset_paths, error)) {
+        std::cerr << "Invalid --save-as destination: " << error << '\n';
+        return 2;
     }
     if (!options.initial_scene.empty() &&
         std::none_of(presets.front().scenes.begin(), presets.front().scenes.end(),
@@ -284,11 +302,12 @@ int main(int argc, char** argv) {
               << processor.memory_bytes() << " B.\n";
     print_active(active_document, active_scene, selected_stage);
     std::cout << "p preset | 0 base | 1..9 scene | s next scene | [ ] stage | "
-                 "t toggle | q quit\n";
+                 "t toggle | w save as | q quit\n";
 
     auto request_transition = [&](
         const PresetDocument& target, const std::size_t target_preset_index,
-        const std::string_view target_scene) {
+        const std::string_view target_scene,
+        const bool update_loaded_preset = false) {
         if (transition_pending) {
             std::cerr << "Previous graph transition or tail drain is still running.\n";
             return false;
@@ -304,6 +323,7 @@ int main(int argc, char** argv) {
             candidate.document = target;
             candidate.preset_index = target_preset_index;
             candidate.scene_id.assign(target_scene);
+            candidate.update_loaded_preset = update_loaded_preset;
             if (!processor.request(target, target_scene, tail_policy, error)) {
                 std::cerr << "Preset request rejected; active audio continues: "
                           << error << '\n';
@@ -322,8 +342,11 @@ int main(int argc, char** argv) {
     bool running = true;
     while (running && stop_requested == 0 && backend.running()) {
         if (transition_pending && processor.reclaim_retired()) {
-            active_document = std::move(*pending.document);
+            if (pending.update_loaded_preset) {
+                presets[pending.preset_index] = std::move(*pending.document);
+            }
             active_preset_index = pending.preset_index;
+            active_document = presets[active_preset_index];
             active_scene = std::move(pending.scene_id);
             pending.document.reset();
             transition_pending = false;
@@ -396,17 +419,37 @@ int main(int argc, char** argv) {
                 }
             } else if ((key == 't' || key == 'T') &&
                        !active_document.stages.empty()) {
-                PresetDocument modified = active_document;
                 std::vector<Stage> stages;
                 if (!scene_stages(active_document, active_scene, stages, error)) {
                     std::cerr << "Could not resolve current scene: " << error << '\n';
+                } else if (stages.size() != active_document.stages.size() ||
+                           selected_stage >= stages.size()) {
+                    std::cerr << "The active scene has an invalid stage layout.\n";
                 } else {
-                    modified.stages = std::move(stages);
-                    modified.scenes.clear();
-                    modified.stages[selected_stage].enabled =
-                        !modified.stages[selected_stage].enabled;
-                    (void)request_transition(
-                        modified, active_preset_index, {});
+                    PresetDocument modified = presets[active_preset_index];
+                    const std::string& stage_id =
+                        active_document.stages[selected_stage].id;
+                    if (!set_stage_enabled(modified, active_scene, stage_id,
+                                           !stages[selected_stage].enabled,
+                                           error)) {
+                        std::cerr << "Could not edit stage: " << error << '\n';
+                    } else {
+                        (void)request_transition(
+                            modified, active_preset_index, active_scene, true);
+                    }
+                }
+            } else if (key == 'w' || key == 'W') {
+                if (options.save_as_path.empty()) {
+                    std::cout << "Start with --save-as FILE to enable saving.\n";
+                } else if (transition_pending) {
+                    std::cout << "Wait for the active graph transition to finish before saving.\n";
+                } else if (!save_as_file(options.save_as_path,
+                                         presets[active_preset_index],
+                                         options.preset_paths, error)) {
+                    std::cerr << "Could not save preset: " << error << '\n';
+                } else {
+                    std::cout << "Saved active preset to "
+                              << options.save_as_path.string() << '\n';
                 }
             }
         }
