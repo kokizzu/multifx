@@ -66,6 +66,87 @@
   },
   "completed_checkpoints": [
     {
+      "name": "ToneGrid source adoption — Linux JACK live preset/scene CLI host",
+      "date": "2026-12-16",
+      "device": "Portable Linux JACK-host tests using local prerecorded Guitar-TECHS DI. No running JACK/PipeWire server, interactive live CLI session, physical interface, or audio device was tested.",
+      "feature": "Live Linux CLI preset and scene control over the prepared native preset-graph bridge; this is host integration, not ToneGrid DSP or application parity.",
+      "category": "host integration",
+      "documented_controls": "ToneGrid's pinned source includes a flexible pedal graph and local preset workflows. This implementation is independently authored and does not copy ToneGrid code, presets, graphics, lessons, or media.",
+      "project_controls": "The CLI loads and validates a saved preset before activating JACK, can list its scenes, and can select an initial scene. Stdin commands select the base preset, select a saved scene, or enable/bypass a stage. Graph preparation and retired-state reclamation stay on the control thread. Accepted changes use the existing 256-frame crossfade and a bounded eight-second delay-tail drain with a 100 ms quiet window; rejected changes leave the active graph running. Audio processing stays float32 between the JACK endpoint boundary and effects, with no per-effect ADC/DAC or PCM conversion.",
+      "verification": {
+        "portable_host_tests": "Root reports make -s test-linux-jack-host passing 7/7 and make -s test-linux-jack-preset-graph passing 1/1 with local prerecorded Guitar-TECHS DI, no silent transition blocks, zero callback allocations, and 0/2,000 deadline misses. The tests do not start a JACK/PipeWire server or exercise live stdin against a physical route.",
+        "performance": "48 kHz stereo/128-frame callback (2.667 ms deadline), 2,000 measured calls on local prerecorded guitar: p50/p95/p99/p99.9/max are 310/330/370/500/930 ns, or 0.01162/0.01238/0.01388/0.01875/0.03488% of the deadline; 0/2,000 misses and zero callback allocations. The graph-transition input/output RMS is 0.04822770/0.16002680. Workspace is 8,192 B and the known bridge-plus-graph route is 22,213 B; neither includes the JACK server or device. This is a portable callback measurement, not live CLI or hardware latency.",
+        "switch_policy": "Saved preset loading happens before JACK activation. Scene and stage-bypass requests are prepared off callback; accepted changes crossfade over 256 frames, with delay tails limited to an eight-second drain and 100 ms quiet window. Unsupported requests preserve the active graph.",
+        "audio_boundary": "JACK supplies planar float32. The bridge uses preallocated float32 interleaving workspaces and the preset graph remains float32; device conversion belongs at the JACK/server endpoints and no per-effect PCM, ADC, or DAC conversion occurs."
+      },
+      "remaining": [
+        "Manually run the saved-preset, initial-scene, base/scene, and stage-bypass CLI flow with a JACK/PipeWire server and physical interface; confirm routing, no-gap switching, delay-tail behavior, and recovery after route changes.",
+        "Measure physical round-trip latency and sustained CPU/memory on real Linux audio hardware, and perform manual listening. Portable prerecorded-DI callback tests do not establish endpoint behavior.",
+        "Expand the currently supported native preset stage/parameter subset before treating the host as a complete 13-slot ToneGrid-style pedalboard; do not claim full product, content, DSP, or sound parity."
+      ],
+      "official_source": {
+        "urls": [
+          "https://github.com/gbenselum/tonegrid-source/tree/d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+          "https://github.com/kokizzu/multifx/commit/f15d5292dc176307e0e008fef820cdb6b1fad727",
+          "https://github.com/kokizzu/multifx/blob/f15d5292dc176307e0e008fef820cdb6b1fad727/apps/linux_jack_host.cpp",
+          "https://github.com/kokizzu/multifx/blob/f15d5292dc176307e0e008fef820cdb6b1fad727/apps/linux_jack_host_control.hpp",
+          "https://github.com/kokizzu/multifx/blob/f15d5292dc176307e0e008fef820cdb6b1fad727/tests/test_linux_jack_host_control.cpp",
+          "https://github.com/kokizzu/multifx/blob/f15d5292dc176307e0e008fef820cdb6b1fad727/tests/fixtures/linux_jack_host_cli.preset.json"
+        ]
+      },
+      "source_urls": [
+        "https://github.com/gbenselum/tonegrid-source/tree/d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "https://github.com/kokizzu/multifx/commit/f15d5292dc176307e0e008fef820cdb6b1fad727",
+        "https://github.com/kokizzu/multifx/blob/f15d5292dc176307e0e008fef820cdb6b1fad727/apps/linux_jack_host.cpp",
+        "https://github.com/kokizzu/multifx/blob/f15d5292dc176307e0e008fef820cdb6b1fad727/apps/linux_jack_host_control.hpp",
+        "https://github.com/kokizzu/multifx/blob/f15d5292dc176307e0e008fef820cdb6b1fad727/tests/test_linux_jack_host_control.cpp",
+        "https://github.com/kokizzu/multifx/blob/f15d5292dc176307e0e008fef820cdb6b1fad727/tests/fixtures/linux_jack_host_cli.preset.json"
+      ],
+      "qualification": "Commit f15d529 adds a live CLI preset/scene/bypass host path and automated portable tests. No running server, interactive live session, or physical route was tested. The supported native preset subset is not the full ToneGrid board. ToneGrid application code is AGPL-3.0-only and lesson/media and other content keep separate terms; no source, presets, or assets are copied.",
+      "implementation_commit": "f15d5292dc176307e0e008fef820cdb6b1fad727",
+      "status": "Live Linux preset/scene host implementation f15d5292dc176307e0e008fef820cdb6b1fad727 is published and verified on origin/main. Portable host and graph tests pass with the recorded performance bounds. Running-server, interactive live CLI, hardware, physical latency, and manual listening checks remain open."
+    },
+    {
+      "name": "ToneGrid source adoption — Linux JACK prepared-preset-graph bridge",
+      "date": "2026-12-16",
+      "device": "Portable Linux host callback test on a Ryzen 9 5950X using the local prerecorded Guitar-TECHS 48 kHz stereo DI. No running JACK/PipeWire server, physical interface, or live audio device was used.",
+      "feature": "Project-authored planar-float32 Linux JACK adapter for the native prepared preset graph; a portable callback bridge, not ToneGrid DSP or application parity.",
+      "category": "host integration",
+      "documented_controls": "The pinned ToneGrid source describes a desktop guitar pedalboard and a flexible pedal graph. This checkpoint adopts no ToneGrid code, preset, graphic, or other asset.",
+      "project_controls": "The bridge prepares the graph and reusable mono/stereo buffers before callbacks. A control-thread request selects a preset scene through the existing graph runtime; callback processing only moves planar float32 samples through bounded preallocated interleaved float32 workspaces. The callback performs no allocation, lock, logging, I/O, or graph destruction; the control thread reclaims retired state. Internal effects stay float32 with no per-effect PCM, ADC, or DAC conversion. JACK/server owns physical endpoint conversion. The portable CLI still uses its original single-effect UI and does not expose live preset/scene selection.",
+      "verification": {
+        "native_contract": "make -s test-linux-jack-preset-graph passes 1/1 using local prerecorded 48 kHz stereo Guitar-TECHS DI. It checks base-to-scene processing without silent blocks, bounded sample continuity, zero callback allocations, unsupported replacement rejection without active-graph mutation, delay-tail-policy rejection, and oversized callback handling. This is a portable bridge test, not a live JACK or PipeWire server test.",
+        "performance": "Ryzen 9 5950X Release build, 48 kHz stereo/128-frame callbacks (2.667 ms deadline), 64 warm-up plus 2,000 measured calls on the local prerecorded DI: p50/p95/p99/p99.9/max are 390/410/450/580/4,960 ns, or 0.01463/0.01538/0.01688/0.02175/0.18600% of the deadline; 0/2,000 deadline misses and zero callback allocations. The scene switch test's maximum adjacent-sample delta is 0.01274487. Bridge workspace is 8,192 B and total known bridge-plus-graph route memory is 22,213 B; neither count includes JACK/server/device memory. These are portable desktop measurements, not live-server or hardware latency.",
+        "host_group": "make -s test-linux-jack-host passes 3/3. These portable host tests do not start a JACK/PipeWire server.",
+        "audio_boundary": "The bridge accepts planar float32 from JACK and only interleaves into preallocated float32 graph buffers and deinterleaves the float32 result. There is one endpoint-format boundary around the graph; per-effect ADC/DAC or PCM conversions are absent.",
+        "documentation": "README.md and IMPLEMENTATION_CHECKLIST.md record the metrics and the distinction between this callback contract, the single-effect CLI, and untested server/device routing."
+      },
+      "remaining": [
+        "Integrate this bridge into apps/linux_jack_host.cpp with live saved-preset and scene selection, file loading, and control-thread graph preparation/reclamation; verify the flow through the CLI.",
+        "Run the host with JACK and PipeWire servers and physical audio devices. Verify device negotiation, disconnect/recovery, no-gap preset/effect switching, endpoint latency, and callback load on real routes.",
+        "Repeat timing under a controlled quiet-host window and perform manual listening; the current callback benchmark is a portable prerecorded-audio test only."
+      ],
+      "official_source": {
+        "urls": [
+          "https://github.com/gbenselum/tonegrid-source/tree/d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+          "https://github.com/kokizzu/multifx/commit/379f5454c519c64368d6ad29764d92ce7cc80920",
+          "https://github.com/kokizzu/multifx/blob/379f5454c519c64368d6ad29764d92ce7cc80920/include/tabletfx/audio/linux_jack_preset_graph_bridge.hpp",
+          "https://github.com/kokizzu/multifx/blob/379f5454c519c64368d6ad29764d92ce7cc80920/src/audio/linux_jack_preset_graph_bridge.cpp",
+          "https://github.com/kokizzu/multifx/blob/379f5454c519c64368d6ad29764d92ce7cc80920/tests/test_linux_jack_preset_graph_bridge.cpp"
+        ]
+      },
+      "source_urls": [
+        "https://github.com/gbenselum/tonegrid-source/tree/d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "https://github.com/kokizzu/multifx/commit/379f5454c519c64368d6ad29764d92ce7cc80920",
+        "https://github.com/kokizzu/multifx/blob/379f5454c519c64368d6ad29764d92ce7cc80920/include/tabletfx/audio/linux_jack_preset_graph_bridge.hpp",
+        "https://github.com/kokizzu/multifx/blob/379f5454c519c64368d6ad29764d92ce7cc80920/src/audio/linux_jack_preset_graph_bridge.cpp",
+        "https://github.com/kokizzu/multifx/blob/379f5454c519c64368d6ad29764d92ce7cc80920/tests/test_linux_jack_preset_graph_bridge.cpp"
+      ],
+      "qualification": "The implementation commit publishes a reusable portable callback bridge and automated local-DI tests, not a running JACK/PipeWire server, real-device integration, or live CLI preset picker. ToneGrid's application code is AGPL-3.0-only and separate content retains separate terms; this project independently authors its implementation and copies no ToneGrid code or assets.",
+      "implementation_commit": "379f5454c519c64368d6ad29764d92ce7cc80920",
+      "status": "Linux preset-graph bridge implementation 379f5454c519c64368d6ad29764d92ce7cc80920 is published and verified on origin/main. Portable bridge, prerecorded audio, allocation, continuity, and callback-load checks pass. Live CLI preset/scene selection, real-server/device routing, and physical latency remain open."
+    },
+    {
       "name": "ToneGrid source adoption — Android Oboe host callback boundary",
       "date": "2026-12-16",
       "device": "Android Oboe duplex callback boundary. No Android SDK/NDK build, APK, tablet, or physical audio route was available for this checkpoint.",
@@ -195,7 +276,7 @@
       "remaining": [
         "Implement full session/tone snapshots, editable dry takes, multiple guitar and backing tracks, punch-in/range edits, broader import/export formats, and bounded persistence.",
         "Add equivalent recording flows to Windows, Android, and Linux hosts without callback stalls or per-effect sample-format conversions.",
-        "Finish the broader saved 13-slot preset/scene and NAM browser/host integration; retain calibration/provenance, optional VST3/TONE3000 review, and JAM/LEARN scope decisions.",
+        "Finish the broader saved 13-slot preset/scene and NAM browser/host integration; retain calibration/provenance and optional VST3/TONE3000 review, and implement independently authored JAM/LEARN workflows without copying or redistributing ToneGrid lesson/media content.",
         "Manual listening, target-device timing, and physical endpoint playback remain for final verification after automated work is complete."
       ],
       "official_source": {
@@ -470,7 +551,7 @@
       "remaining": [
         "Integrate NAM playback, Amp EQ, and Amp Normalization into selectable production, browser/WASM, and Windows live-host routes with per-host automated tests and resource measurements.",
         "Complete user-visible full preset load/save and graph switching, including old-tail policy and callback-safe retirement.",
-        "Implement device-rate adaptation, input calibration/model compensation, model provenance, and the general-session recorder where in scope; continue separate VST3/TONE3000 license/security review and decide JAM/LEARN scope.",
+        "Implement device-rate adaptation, input calibration/model compensation, model provenance, and the general-session recorder where in scope; continue separate VST3/TONE3000 license/security review; also implement independently authored JAM/LEARN workflows without copying or redistributing ToneGrid lesson/media content.",
         "Repeat desktop timing in a controlled quiet-host window and finish manual listening, target-device performance, and physical audio checks."
       ],
       "official_source": {
@@ -511,7 +592,7 @@
       "remaining": [
         "Integrate the native A2 runtime into production graphs and browser/WASM and Windows live routes, with prepared no-gap model swaps, old-state/tail policy, and per-host automated tests.",
         "Implement metadata-attached Amp EQ and static Amp Normalization; add input calibration/compensation, model provenance, and sample-rate adaptation where needed.",
-        "Complete 13-slot presets, session recording, and any in-scope JAM/LEARN, VST3, or TONE3000 work after their scope and license/security checks."
+        "Complete 13-slot presets and session recording; implement independently authored JAM/LEARN workflows without copying or redistributing ToneGrid lesson/media content; review optional VST3/TONE3000 scope, licensing, and security separately."
       ],
       "official_source": {
         "urls": [
@@ -10636,10 +10717,10 @@
         "Integrate the native A2 NAM runtime and output processor into the saved 13-slot production graph and browser/WASM; the Windows launch-time host route is available but does not provide a saved model slot. Complete prepared preset switching and old-state/tail policy; add model provenance and calibration; and measure CPU, memory, latency, and allocations per host. Native standalone playback, metadata Amp EQ/normalization, the prepared 256-frame graph-handoff regression, and the Windows launch-time route are published.",
         "Repeat the PitchEngine callback benchmark during a controlled quiet-host window; the post-optimization desktop run had one down-only deadline miss with a 184.165% outlier at host load 6.49.",
         "The fixed native chain now holds 13 stages; complete 13-slot preset graphs and native/browser/WASM/Windows preset and scene persistence remain open.",
-        "WASAPI device-rate adaptation is published at capture/render boundaries around a fixed 48 kHz float32 engine. The Android Oboe callback adapter and Linux JACK/PipeWire one-effect CLI host are published; full Android app/SDK/device integration, Linux preset-graph and real-server routing, physical Windows endpoint playback, sustained device-clock drift behavior, and physical round-trip latency remain open.",
+        "WASAPI device-rate adaptation is published at capture/render boundaries around a fixed 48 kHz float32 engine. Linux now has a JACK CLI host for saved preset graphs with preset loading, initial scene selection/listing, and stdin base/scene/bypass commands. Graph changes are prepared on the control thread, use a 256-frame crossfade and bounded eight-second delay-tail drain, and leave the active graph running when rejected. Automated local-DI coverage passes, but no interactive live session, JACK/PipeWire server, or physical device route was tested. Full Android app/SDK/device integration, physical Windows endpoint playback, sustained device-clock drift behavior, and physical round-trip latency remain open.",
         "Per-interface electrical input calibration, persistent per-model NAM compensation settings, and a general session recorder remain open; native metadata-attached Amp EQ and static Amp Normalization are published. The Windows launch-time compensation control is published, while browser/WASM model-route integration remains open.",
         "Review VST3 and TONE3000 separately for SDK/API terms, license, security, provenance, offline mode, and realtime budget; do not bundle content.",
-        "Decide whether JAM and LEARN modules belong in TabletFX scope; only human listening and target-device checks should remain after in-scope automation is complete."
+        "Implement independently authored JAM practice/scale and LEARN learning-catalogue workflows; keep this open until automated tests and manual verification cover both. Do not copy or redistribute ToneGrid lesson/media content, and do not claim full product or content parity."
       ],
       "reverb_mode_crosswalk": {
         "multifx_hall": "Hall Reverb ID 29 is the nearest broad role for a large sustained space, but is a separate project-authored algorithm with different controls and no ToneGrid Dattorro, parameter, or sound-parity claim.",
@@ -10681,7 +10762,7 @@
         "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/CONTENT.md"
       ],
       "qualification": "This is an adoption roadmap, not a claim of source or application parity. ToneGrid's original application code is AGPL-3.0-only; confirmed original illustrations and specific partner-contributed presets also fall under that grant to the extent applicable rights are held. NAM captures, IRs, lesson media, partner logos, and other third-party content keep separate terms. Multifx does not copy source or bundle those assets. VST3 and TONE3000 are separate optional integrations, not pedal DSP effects.",
-      "status": "The pre-pedal PitchEngine, bounded NAM metadata inspector, and native NAM A2 runtime are published. Native model-attached Amp EQ and static metadata normalization are published in 1089243a9c0cf2a6e01b4ddfbb432b2b0f5b5805. ToneGrid adoption continues with application graph and host integration, full presets, calibration, recording, and any in-scope application workflows. WASAPI device-rate adaptation is published in e731014fe37752c0359c94b5ee8a088e3ff6d718. Native preset graph runtime subset is published in 8a593c7df72547a1e31a94a1bc28c682b498f85c. Per-model NAM input compensation is implemented in the native runtime and Windows launch-time route; persistent settings, device/interface calibration, and browser/WASM routing remain open. Browser effect-scene schema v2 is published in 94fb8b3b9755c194dac754bc343c8715904bac97; it is a partial mask/Clean Boost scene feature, not complete preset loading. Browser effect-scene schema v3 is published in 75218e18c96060e70e22abbc505ad994c9cbc88e; it adds one validated Grunt Boost parameter to partial browser scenes, not complete preset loading. The bounded browser processed-take recorder is published in 070f346e02a2f7ee3786cbce521c8cadccf67192; it is one output-only recording slice, not a complete general session recorder. Browser native-v2 preset import is published in 46f891a9a071d165617822b6f0c1ffe5543b447a; it is a strict Clean Boost/Standard Delay subset, not complete browser preset or graph editing. Native and browser Grunt Boost preset-v2 support is published in b7de8764a03c94ce0ac09a9eeb556e123d921421; full graph and cross-platform host integration remain open. The Android Oboe callback boundary is published in 0b601a7db88b730db4bbf94cf22e1a44095bb0f3, and the Linux JACK/PipeWire one-effect CLI host is published in 70d03ae6810734715df3ddcdfc452eaa885938fc. These are partial host paths: Android app/device integration, Linux real-server routing, and complete no-gap preset/graph switching remain open."
+      "status": "The pre-pedal PitchEngine, bounded NAM metadata inspector, and native NAM A2 runtime are published. Native model-attached Amp EQ and static metadata normalization are published in 1089243a9c0cf2a6e01b4ddfbb432b2b0f5b5805. ToneGrid adoption continues with application graph and host integration, full presets, calibration, recording, and any in-scope application workflows. WASAPI device-rate adaptation is published in e731014fe37752c0359c94b5ee8a088e3ff6d718. Native preset graph runtime subset is published in 8a593c7df72547a1e31a94a1bc28c682b498f85c. Per-model NAM input compensation is implemented in the native runtime and Windows launch-time route; persistent settings, device/interface calibration, and browser/WASM routing remain open. Browser effect-scene schema v2 is published in 94fb8b3b9755c194dac754bc343c8715904bac97; it is a partial mask/Clean Boost scene feature, not complete preset loading. Browser effect-scene schema v3 is published in 75218e18c96060e70e22abbc505ad994c9cbc88e; it adds one validated Grunt Boost parameter to partial browser scenes, not complete preset loading. The bounded browser processed-take recorder is published in 070f346e02a2f7ee3786cbce521c8cadccf67192; it is one output-only recording slice, not a complete general session recorder. Browser native-v2 preset import is published in 46f891a9a071d165617822b6f0c1ffe5543b447a; it is a strict Clean Boost/Standard Delay subset, not complete browser preset or graph editing. Native and browser Grunt Boost preset-v2 support is published in b7de8764a03c94ce0ac09a9eeb556e123d921421; full graph and cross-platform host integration remain open. The Android Oboe callback boundary is published in 0b601a7db88b730db4bbf94cf22e1a44095bb0f3, and the Linux JACK/PipeWire one-effect CLI host is published in 70d03ae6810734715df3ddcdfc452eaa885938fc. These are partial host paths: Android app/device integration, Linux real-server routing, and complete no-gap preset/graph switching remain open. Linux live preset/scene CLI support is published in f15d5292dc176307e0e008fef820cdb6b1fad727 and passes portable local-DI tests. No interactive CLI session, running JACK/PipeWire server, or physical device route has been verified. Android app/device integration, physical Windows endpoint behavior, and complete cross-platform preset/scene workflows remain open. JAM and LEARN are explicit, independently authored workflow goals, not scope decisions; both remain unimplemented. Do not copy or redistribute ToneGrid lesson/media content, and do not claim full product or content parity."
     }
   ],
   "previous_checkpoint": {

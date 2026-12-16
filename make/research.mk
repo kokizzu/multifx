@@ -1272,6 +1272,23 @@ verify-tonegrid-android-oboe-checkpoint:
 test-tonegrid-android-oboe-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_android_oboe_checkpoint.py
 
+# Portable Linux JACK preset-graph callback bridge research ledger.
+.PHONY: plan-tonegrid-linux-jack-graph-checkpoint \
+	apply-tonegrid-linux-jack-graph-checkpoint \
+	verify-tonegrid-linux-jack-graph-checkpoint \
+	test-tonegrid-linux-jack-graph-checkpoint
+plan-tonegrid-linux-jack-graph-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_linux_jack_graph_checkpoint.py plan
+
+apply-tonegrid-linux-jack-graph-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_linux_jack_graph_checkpoint.py apply
+
+verify-tonegrid-linux-jack-graph-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_linux_jack_graph_checkpoint.py verify
+
+test-tonegrid-linux-jack-graph-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_linux_jack_graph_checkpoint.py
+
 # ToneGrid-inspired pre-pedal PitchEngine implementation history.
 .PHONY: plan-tonegrid-pre-pedal-pitch-checkpoint \
 	apply-tonegrid-pre-pedal-pitch-checkpoint \
