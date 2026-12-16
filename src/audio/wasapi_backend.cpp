@@ -239,6 +239,8 @@ void write_pcm_sample(std::byte* destination, const AudioFormat& format, float s
 } // namespace
 
 struct WasapiBackend::Impl final {
+    static constexpr std::uint32_t kEngineSampleRateHz = 48000U;
+
     WasapiConfig config{};
     WasapiProcessCallback callback = nullptr;
     void* callback_context = nullptr;
@@ -260,11 +262,17 @@ struct WasapiBackend::Impl final {
 
     std::vector<float> input_scratch;
     std::vector<float> output_scratch;
+    std::vector<float> capture_decode_scratch;
+    std::vector<float> capture_rate_scratch;
+    std::vector<float> render_rate_scratch;
     std::vector<float> capture_ring;
+    detail::FloatRateBoundaryAdapter capture_rate_adapter;
+    detail::FloatRateBoundaryAdapter render_rate_adapter;
     std::size_t ring_capacity_frames = 0;
     std::size_t ring_read_frame = 0;
     std::size_t ring_write_frame = 0;
     std::size_t ring_count_frames = 0;
+    std::uint64_t ring_overrun_input_remainder = 0U;
 
     AudioFormat input_format{};
     AudioFormat output_format{};
@@ -324,6 +332,13 @@ struct WasapiBackend::Impl final {
         ring_read_frame = 0;
         ring_write_frame = 0;
         ring_count_frames = 0;
+        ring_overrun_input_remainder = 0U;
+        ring_capacity_frames = 0;
+        capture_rate_adapter.disable();
+        render_rate_adapter.disable();
+        std::vector<float>().swap(capture_decode_scratch);
+        std::vector<float>().swap(capture_rate_scratch);
+        std::vector<float>().swap(render_rate_scratch);
 
         {
             std::lock_guard lock(startup_mutex);
@@ -344,10 +359,8 @@ struct WasapiBackend::Impl final {
         try {
             const std::size_t max_frames = requested.max_block_frames;
             constexpr std::size_t max_channels = 8;
-            ring_capacity_frames = std::max<std::size_t>(512, max_frames * 16);
             input_scratch.assign(max_frames * max_channels, 0.0F);
             output_scratch.assign(max_frames * max_channels, 0.0F);
-            capture_ring.assign(ring_capacity_frames * max_channels, 0.0F);
             worker = std::thread([this] { run_worker(); });
         } catch (const std::exception& exception) {
             set_error(std::string("Could not prepare WASAPI buffers/thread: ") + exception.what());
@@ -486,12 +499,6 @@ struct WasapiBackend::Impl final {
             failure = "Render " + format_error;
             return false;
         }
-        if (input_format.sample_rate != output_format.sample_rate) {
-            failure = "Default WASAPI capture and render endpoints use different sample rates; "
-                      "sample-rate conversion is not implemented yet";
-            return false;
-        }
-
         UniqueHandle capture_event(CreateEventW(nullptr, FALSE, FALSE, nullptr));
         if (!capture_event) {
             failure = win32_message("CreateEventW(capture)", GetLastError());
@@ -633,7 +640,57 @@ struct WasapiBackend::Impl final {
             return false;
         }
 
-        runtime.sample_rate_hz = input_format.sample_rate;
+        const std::size_t max_frames = config.max_block_frames;
+        const std::size_t adapter_capacity =
+            std::max<std::size_t>(512U, max_frames * 2U + 64U);
+        if (input_format.sample_rate != kEngineSampleRateHz) {
+            if (!capture_rate_adapter.configure(
+                    input_format.sample_rate, kEngineSampleRateHz,
+                    input_format.channels, adapter_capacity)) {
+                failure = "Could not configure bounded WASAPI input-rate converter";
+                return false;
+            }
+            capture_decode_scratch.assign(
+                max_frames * input_format.channels, 0.0F);
+            const std::size_t capture_output_capacity_frames =
+                detail::rate_boundary_output_capacity(
+                    max_frames, input_format.sample_rate,
+                    kEngineSampleRateHz,
+                    capture_rate_adapter.latency_output_frames());
+            capture_rate_scratch.assign(
+                capture_output_capacity_frames * input_format.channels, 0.0F);
+        }
+        if (output_format.sample_rate != kEngineSampleRateHz) {
+            if (!render_rate_adapter.configure(
+                    kEngineSampleRateHz, output_format.sample_rate,
+                    output_format.channels, adapter_capacity)) {
+                failure = "Could not configure bounded WASAPI output-rate converter";
+                return false;
+            }
+            render_rate_scratch.assign(
+                max_frames * output_format.channels, 0.0F);
+        }
+        const std::uint64_t engine_capture_buffer_frames =
+            (static_cast<std::uint64_t>(input_buffer_frames) *
+                 kEngineSampleRateHz + input_format.sample_rate - 1U) /
+            input_format.sample_rate;
+        const std::uint64_t required_ring_frames =
+            engine_capture_buffer_frames + max_frames * 2U + 16U;
+        const std::uint64_t ring_frames = std::max<std::uint64_t>(
+            std::max<std::uint64_t>(512U, max_frames * 16U),
+            required_ring_frames);
+        if (ring_frames > std::numeric_limits<std::size_t>::max() /
+                              input_format.channels) {
+            failure = "WASAPI capture buffer size exceeds the supported range";
+            return false;
+        }
+        ring_capacity_frames = static_cast<std::size_t>(ring_frames);
+        capture_ring.assign(ring_capacity_frames * input_format.channels, 0.0F);
+        ring_read_frame = 0U;
+        ring_write_frame = 0U;
+        ring_count_frames = 0U;
+
+        runtime.sample_rate_hz = kEngineSampleRateHz;
         runtime.max_block_frames = config.max_block_frames;
         runtime.input_channels = input_format.channels;
         runtime.output_channels = output_format.channels;
@@ -730,21 +787,88 @@ struct WasapiBackend::Impl final {
             const bool silent = (flags & AUDCLNT_BUFFERFLAGS_SILENT) != 0;
             const auto* bytes = reinterpret_cast<const std::byte*>(raw_data);
             const std::size_t bytes_per_sample = input_format.bits_per_sample / 8U;
-            for (UINT32 frame = 0; frame < frames; ++frame) {
-                if (ring_count_frames == ring_capacity_frames) {
-                    ring_read_frame = (ring_read_frame + 1) % ring_capacity_frames;
-                    --ring_count_frames;
-                    capture_overrun_frames.fetch_add(1, std::memory_order_relaxed);
+            const auto drop_oldest_capture_frame = [this]() noexcept {
+                ring_read_frame = (ring_read_frame + 1U) % ring_capacity_frames;
+                --ring_count_frames;
+                const std::uint64_t input_frame_numerator =
+                    ring_overrun_input_remainder + input_format.sample_rate;
+                const std::uint64_t input_frames_dropped =
+                    input_frame_numerator / kEngineSampleRateHz;
+                ring_overrun_input_remainder =
+                    input_frame_numerator % kEngineSampleRateHz;
+                if (input_frames_dropped > 0U) {
+                    capture_overrun_frames.fetch_add(
+                        input_frames_dropped, std::memory_order_relaxed);
                 }
-                const std::size_t ring_offset = ring_write_frame * input_format.channels;
-                for (std::uint16_t channel = 0; channel < input_format.channels; ++channel) {
-                    const std::size_t sample_index = static_cast<std::size_t>(frame) * input_format.channels + channel;
-                    capture_ring[ring_offset + channel] = silent
-                        ? 0.0F
-                        : read_pcm_sample(bytes + sample_index * bytes_per_sample, input_format);
+            };
+            const auto append_engine_frames = [this, &drop_oldest_capture_frame](
+                                                  const float* samples,
+                                                  std::size_t count) noexcept {
+                for (std::size_t frame = 0U; frame < count; ++frame) {
+                    if (ring_count_frames == ring_capacity_frames) {
+                        drop_oldest_capture_frame();
+                    }
+                    const std::size_t ring_offset =
+                        ring_write_frame * input_format.channels;
+                    std::copy_n(samples + frame * input_format.channels,
+                                input_format.channels,
+                                capture_ring.data() + ring_offset);
+                    ring_write_frame = (ring_write_frame + 1U) % ring_capacity_frames;
+                    ++ring_count_frames;
                 }
-                ring_write_frame = (ring_write_frame + 1) % ring_capacity_frames;
-                ++ring_count_frames;
+            };
+            std::size_t frame_offset = 0U;
+            while (frame_offset < frames) {
+                const std::size_t chunk_frames = std::min<std::size_t>(
+                    config.max_block_frames, frames - frame_offset);
+                if (!capture_rate_adapter.converting()) {
+                    for (std::size_t frame = 0U; frame < chunk_frames; ++frame) {
+                        if (ring_count_frames == ring_capacity_frames) {
+                            drop_oldest_capture_frame();
+                        }
+                        const std::size_t ring_offset =
+                            ring_write_frame * input_format.channels;
+                        for (std::uint16_t channel = 0U;
+                             channel < input_format.channels; ++channel) {
+                            const std::size_t sample_index =
+                                (frame_offset + frame) * input_format.channels + channel;
+                            capture_ring[ring_offset + channel] = silent
+                                ? 0.0F
+                                : read_pcm_sample(
+                                      bytes + sample_index * bytes_per_sample,
+                                      input_format);
+                        }
+                        ring_write_frame =
+                            (ring_write_frame + 1U) % ring_capacity_frames;
+                        ++ring_count_frames;
+                    }
+                    frame_offset += chunk_frames;
+                    continue;
+                }
+                for (std::size_t frame = 0U; frame < chunk_frames; ++frame) {
+                    for (std::uint16_t channel = 0U;
+                         channel < input_format.channels; ++channel) {
+                        const std::size_t sample_index =
+                            (frame_offset + frame) * input_format.channels + channel;
+                        capture_decode_scratch[
+                            frame * input_format.channels + channel] = silent
+                                ? 0.0F
+                                : read_pcm_sample(
+                                      bytes + sample_index * bytes_per_sample,
+                                      input_format);
+                    }
+                }
+                const std::size_t dropped = capture_rate_adapter.push(
+                    capture_decode_scratch.data(), chunk_frames);
+                if (dropped > 0U) {
+                    capture_overrun_frames.fetch_add(dropped,
+                                                     std::memory_order_relaxed);
+                }
+                (void)detail::drain_rate_boundary(
+                    capture_rate_adapter, capture_rate_scratch.data(),
+                    capture_rate_scratch.size() / input_format.channels,
+                    append_engine_frames);
+                frame_offset += chunk_frames;
             }
 
             result = client->ReleaseBuffer(frames);
@@ -792,40 +916,103 @@ struct WasapiBackend::Impl final {
         const std::size_t output_bytes_per_sample = output_format.bits_per_sample / 8U;
         UINT32 offset = 0;
         bool callback_underflow = false;
+        const auto encode_output = [this, bytes, output_bytes_per_sample](
+                                       UINT32 device_offset, const float* samples,
+                                       std::uint32_t frame_count) noexcept {
+            for (std::uint32_t frame = 0U; frame < frame_count; ++frame) {
+                const std::size_t scratch_offset =
+                    static_cast<std::size_t>(frame) * output_format.channels;
+                const std::size_t device_frame_offset =
+                    static_cast<std::size_t>(device_offset) + frame;
+                for (std::uint16_t channel = 0U;
+                     channel < output_format.channels; ++channel) {
+                    const std::size_t sample_index = scratch_offset + channel;
+                    write_pcm_sample(
+                        bytes + device_frame_offset * output_format.block_align +
+                            static_cast<std::size_t>(channel) * output_bytes_per_sample,
+                        output_format, samples[sample_index]);
+                }
+            }
+        };
         while (offset < available) {
             const std::uint32_t frames = static_cast<std::uint32_t>(
                 std::min<std::size_t>(max_frames, available - offset));
-            const std::size_t input_sample_count = static_cast<std::size_t>(frames) * input_format.channels;
-            const std::size_t output_sample_count = static_cast<std::size_t>(frames) * output_format.channels;
-            std::fill_n(input_scratch.data(), input_sample_count, 0.0F);
-            std::fill_n(output_scratch.data(), output_sample_count, 0.0F);
-
-            for (std::uint32_t frame = 0; frame < frames; ++frame) {
-                if (ring_count_frames == 0) {
-                    callback_underflow = true;
-                    continue;
+            if (!render_rate_adapter.converting()) {
+                const std::size_t input_sample_count =
+                    static_cast<std::size_t>(frames) * input_format.channels;
+                const std::size_t output_sample_count =
+                    static_cast<std::size_t>(frames) * output_format.channels;
+                std::fill_n(input_scratch.data(), input_sample_count, 0.0F);
+                std::fill_n(output_scratch.data(), output_sample_count, 0.0F);
+                const std::size_t available_input =
+                    std::min<std::size_t>(frames, ring_count_frames);
+                for (std::size_t frame = 0U; frame < available_input; ++frame) {
+                    const std::size_t ring_offset =
+                        ring_read_frame * input_format.channels;
+                    const std::size_t scratch_offset = frame * input_format.channels;
+                    std::copy_n(capture_ring.data() + ring_offset,
+                                input_format.channels,
+                                input_scratch.data() + scratch_offset);
+                    ring_read_frame = (ring_read_frame + 1U) % ring_capacity_frames;
+                    --ring_count_frames;
                 }
-                const std::size_t ring_offset = ring_read_frame * input_format.channels;
-                const std::size_t scratch_offset = static_cast<std::size_t>(frame) * input_format.channels;
-                std::copy_n(capture_ring.data() + ring_offset, input_format.channels,
-                            input_scratch.data() + scratch_offset);
-                ring_read_frame = (ring_read_frame + 1) % ring_capacity_frames;
-                --ring_count_frames;
+                callback_underflow = callback_underflow ||
+                                     available_input < frames;
+                callback(callback_context, input_scratch.data(), input_format.channels,
+                         output_scratch.data(), output_format.channels, frames);
+                encode_output(offset, output_scratch.data(), frames);
+                offset += frames;
+                continue;
             }
-            callback(callback_context, input_scratch.data(), input_format.channels,
-                     output_scratch.data(), output_format.channels, frames);
+            std::size_t rendered = 0U;
+            while (rendered < frames) {
+                const std::size_t pulled = render_rate_adapter.pull(
+                    render_rate_scratch.data() + rendered * output_format.channels,
+                    frames - rendered);
+                rendered += pulled;
+                if (rendered == frames) break;
 
-            const std::size_t output_frame_offset = static_cast<std::size_t>(offset);
-            for (std::uint32_t frame = 0; frame < frames; ++frame) {
-                const std::size_t scratch_offset = static_cast<std::size_t>(frame) * output_format.channels;
-                const std::size_t device_frame_offset = output_frame_offset + frame;
-                for (std::uint16_t channel = 0; channel < output_format.channels; ++channel) {
-                    const std::size_t sample_index = scratch_offset + channel;
-                    write_pcm_sample(bytes + device_frame_offset * output_format.block_align +
-                                         static_cast<std::size_t>(channel) * output_bytes_per_sample,
-                                     output_format, output_scratch[sample_index]);
+                const std::size_t needed = render_rate_adapter.input_frames_needed(
+                    frames - rendered);
+                if (needed == 0U) {
+                    failure = "WASAPI output rate converter made no progress";
+                    client->ReleaseBuffer(available, 0U);
+                    return false;
+                }
+                const std::size_t engine_frames =
+                    std::min<std::size_t>(max_frames, needed);
+                const std::size_t input_sample_count =
+                    engine_frames * input_format.channels;
+                const std::size_t output_sample_count =
+                    engine_frames * output_format.channels;
+                std::fill_n(input_scratch.data(), input_sample_count, 0.0F);
+                std::fill_n(output_scratch.data(), output_sample_count, 0.0F);
+
+                const std::size_t available_input =
+                    std::min(engine_frames, ring_count_frames);
+                for (std::size_t frame = 0U; frame < available_input; ++frame) {
+                    const std::size_t ring_offset =
+                        ring_read_frame * input_format.channels;
+                    const std::size_t scratch_offset = frame * input_format.channels;
+                    std::copy_n(capture_ring.data() + ring_offset,
+                                input_format.channels,
+                                input_scratch.data() + scratch_offset);
+                    ring_read_frame = (ring_read_frame + 1U) % ring_capacity_frames;
+                    --ring_count_frames;
+                }
+                callback_underflow = callback_underflow ||
+                                     available_input < engine_frames;
+                callback(callback_context, input_scratch.data(), input_format.channels,
+                         output_scratch.data(), output_format.channels,
+                         static_cast<std::uint32_t>(engine_frames));
+                if (render_rate_adapter.push(output_scratch.data(), engine_frames) != 0U) {
+                    failure = "WASAPI output rate converter overflowed its bounded buffer";
+                    client->ReleaseBuffer(available, 0U);
+                    return false;
                 }
             }
+
+            encode_output(offset, render_rate_scratch.data(), frames);
             offset += frames;
         }
         if (callback_underflow) {

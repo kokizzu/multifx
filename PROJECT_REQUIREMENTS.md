@@ -52,8 +52,9 @@ latency, and memory reporting aligned across the interface and DSP.
   supported PCM samples to the chain's float format once at input, then convert
   the final float output to the render endpoint format once immediately before
   output. Device sample-rate adaptation, when a host needs it, belongs at the
-  host boundary and happens once per direction; the current WASAPI backend
-  requires equal capture and render rates and does not resample.
+  host boundary and happens once per direction. WASAPI runs the graph at 48 kHz
+  and resamples only mismatched capture/render rates at those boundaries; the
+  48 kHz equal-rate path bypasses both converter FIFOs.
 - Effect-specific interpolation, resampling, or detector decimation may be part
   of an algorithm such as pitch shifting, variable-rate loop playback, or a
   reduced-rate detector path. These operations use float DSP state; they are not

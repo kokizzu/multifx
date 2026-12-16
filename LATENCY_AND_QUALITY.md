@@ -108,10 +108,72 @@ solely to the model. Native parser/hash and runtime tests pass, and
 `make -s windows-cross-build` successfully compiles the Core runtime and
 benchmark for MinGW; no physical Windows execution was performed.
 
-WASAPI still converts endpoint PCM once at capture into float32, keeps effects
-in float32, then encodes once at final render. Browser AudioWorklet also uses
-Float32. Android/Linux live adapters and device-rate conversion remain open;
-the NAM stage itself performs no ADC/DAC or PCM conversion.
+WASAPI decodes supported endpoint PCM once into float32, converts mismatched
+capture rates only at the input boundary to its fixed 48 kHz engine, keeps all
+effects in float32, resamples to the render-device rate only at the final
+output boundary, and encodes PCM once. Equal-rate 48 kHz capture/render routes
+bypass both resampler FIFOs and retain the existing callback block boundaries.
+Browser AudioWorklet also uses Float32. Android/Linux live adapters and their
+device-rate conversion remain open; the NAM stage itself performs no ADC/DAC or
+PCM conversion.
+
+### WASAPI device-rate adaptation (2026-12-16)
+
+The pinned [ToneGrid DeviceRateProcessor source](https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/DeviceRateProcessor.cpp)
+and [header](https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/DeviceRateProcessor.h)
+use a 48 kHz engine, accept integer endpoint rates from 8–192 kHz, bypass
+conversion at 48 kHz, and keep rate conversion at the stereo graph boundary.
+The wrapper also probes its resampler for latency and reports the peak frame.
+TabletFX implements an independent bounded 12-tap, 64-phase windowed-sinc
+converter; it does not copy ToneGrid code. Capture conversion maps the input
+device rate to 48 kHz, and render conversion maps 48 kHz to the output device
+rate. Only mismatched sides allocate a converter, its coefficient table, and
+scratch; coefficients and ring storage are prepared before the stream starts.
+The callback path performs no converter allocation. The equal-rate fast path
+decodes directly into the float capture ring, invokes the callback with the
+original output block size, and encodes directly from the final float block.
+
+On the AMD Ryzen 9 5950X x86_64 host, GCC Release, the focused portable test
+streamed a 44.1→48 kHz stereo converter for 20,000 128-frame blocks. An earlier
+run measured **78.480 ms** total (**0.14715%** average one-core real-time CPU),
+with p50/p95/p99/p99.9/max callback-budget use of
+**0.14325/0.14438/0.23888/0.40916/1.66466%**. The final full-suite run measured
+**85.934 ms** total (**0.16113%** of the 53.333 s audio duration), with
+**0.13688/0.25238/0.30788/0.70088/10.85843%** at those percentiles of a 2.667 ms
+deadline. The maximum remained below the deadline; host-load metadata was not
+captured, so both are single desktop runs. The stereo converter used
+**7,168 B** for its 512-frame FIFO and coefficient table, plus a **112 B**
+object; it made **0** allocations in the measured path. Its input lookahead was
+**8 frames at 48 kHz**. The corresponding 48→44.1 kHz converter reports
+**7 output frames** of lookahead.
+
+The minimum supported 8 kHz capture case is also covered with 64 stereo packets
+of 128 input frames each. Each packet expands sixfold into 48 kHz, so the
+preallocated conversion scratch is **810 stereo frames / 6,480 B** (768 output
+frames plus 42 frames of filter lookahead); PCM decode scratch is **1,024 B**.
+With the 7,168 B converter FIFO/table and 112 B adapter object, the known input
+boundary working storage is **14,784 B**, excluding the capture ring and other
+backend state. The test drains each packet into the engine-rate ring, verifies
+the expected frame ratio and no steady underfeed, and measures **0 callback
+allocations**. This 8 kHz regression verifies memory sizing and continuity, not
+worst-case 8 kHz CPU timing.
+
+That is about **0.325 ms** combined filter lookahead for the 44.1/44.1 kHz
+capture/render example, excluding endpoint buffers, event scheduling, and any
+physical round trip. Equal 48 kHz devices add zero resampler lookahead and
+preserve the old block boundaries. These are a single desktop timing run and
+filter-lookahead estimates, not hardware DSP use or a physical latency test.
+
+Focused automated checks verify bit-exact equal-rate copies, frame counts and
+440 Hz continuity for 44.1→48 and 48→44.1 kHz, 30 kHz rejection when reducing
+96→48 kHz, supported-rate/channel validation, and zero callback allocations.
+The final `make -s test` passed all 216 CTests; the separate `make -s
+test-windows-host` and `make -s test-wasapi-nam-model-route` checks passed 9/9
+and 1/1. `make -s windows-cross-build` passed the earlier 295-target build and
+rebuilt all 37 pending MinGW steps after the final WASAPI edits, including the
+backend and Windows host. No physical Windows endpoint was available, so
+different-rate capture/render playback, sustained clock-drift behavior, and
+electrical round-trip latency remain manual checks.
 
 ## ToneGrid-inspired NAM Amp Normalization and Amp EQ (2026-12-16)
 

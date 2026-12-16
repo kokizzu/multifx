@@ -2469,32 +2469,36 @@ void WasapiLiveEffectProcessor::process(
             callback_failed_.store(true, std::memory_order_release);
             return;
         }
-        const auto processing_channels = std::max(input_channels, output_channels);
-        const std::size_t input_samples =
-            static_cast<std::size_t>(frames) * input_channels;
-        const std::size_t processing_samples =
-            static_cast<std::size_t>(frames) * processing_channels;
-        const std::size_t output_samples =
-            static_cast<std::size_t>(frames) * output_channels;
-        const auto processing = std::span<float>(processing_scratch_.data(),
-                                                 processing_samples);
-        const auto input_conversion = convert_channels(
-            std::span<const float>(input_interleaved, input_samples),
-            input_channels, processing, processing_channels);
-        if (!input_conversion.succeeded()) {
-            callback_failed_.store(true, std::memory_order_release);
-            return;
-        }
-        startup_transition_.begin_block(processing, processing_channels, false);
-        startup_transition_.end_block(processing, processing_channels);
-        const auto output_conversion = convert_channels(
-            std::span<const float>(processing.data(), processing.size()),
-            processing_channels,
-            std::span<float>(output_interleaved, output_samples),
-            output_channels);
-        if (!output_conversion.succeeded()) {
-            std::fill_n(output_interleaved, output_samples, 0.0F);
-            callback_failed_.store(true, std::memory_order_release);
+        if (selected_effect_ == WasapiLiveEffectId::nam_amp) {
+            const auto processing_channels = std::max(input_channels,
+                                                      output_channels);
+            const std::size_t input_samples =
+                static_cast<std::size_t>(frames) * input_channels;
+            const std::size_t processing_samples =
+                static_cast<std::size_t>(frames) * processing_channels;
+            const std::size_t output_samples =
+                static_cast<std::size_t>(frames) * output_channels;
+            const auto processing = std::span<float>(
+                processing_scratch_.data(), processing_samples);
+            const auto input_conversion = convert_channels(
+                std::span<const float>(input_interleaved, input_samples),
+                input_channels, processing, processing_channels);
+            if (!input_conversion.succeeded()) {
+                callback_failed_.store(true, std::memory_order_release);
+                return;
+            }
+            startup_transition_.begin_block(processing, processing_channels,
+                                            false);
+            startup_transition_.end_block(processing, processing_channels);
+            const auto output_conversion = convert_channels(
+                std::span<const float>(processing.data(), processing.size()),
+                processing_channels,
+                std::span<float>(output_interleaved, output_samples),
+                output_channels);
+            if (!output_conversion.succeeded()) {
+                std::fill_n(output_interleaved, output_samples, 0.0F);
+                callback_failed_.store(true, std::memory_order_release);
+            }
         }
         return;
     }
