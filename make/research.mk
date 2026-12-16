@@ -1339,3 +1339,20 @@ verify-tonegrid-graph-capacity-checkpoint:
 
 test-tonegrid-graph-capacity-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_graph_capacity_checkpoint.py
+
+# Windows WASAPI NAM live-route publication record and regression checks.
+.PHONY: plan-tonegrid-nam-windows-route-checkpoint \
+	apply-tonegrid-nam-windows-route-checkpoint \
+	verify-tonegrid-nam-windows-route-checkpoint \
+	test-tonegrid-nam-windows-route-checkpoint
+plan-tonegrid-nam-windows-route-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_nam_windows_route_checkpoint.py plan $(IMPLEMENTATION_COMMIT)
+
+apply-tonegrid-nam-windows-route-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_nam_windows_route_checkpoint.py apply $(IMPLEMENTATION_COMMIT)
+
+verify-tonegrid-nam-windows-route-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_nam_windows_route_checkpoint.py verify $(IMPLEMENTATION_COMMIT)
+
+test-tonegrid-nam-windows-route-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_nam_windows_route_checkpoint.py
