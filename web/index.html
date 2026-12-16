@@ -50,6 +50,32 @@
       <p class="hint">Play sends the selected file through the enabled processors and to your browser’s audio output.</p>
     </section>
 
+    <section class="panel jam-panel" id="jam-fretboard" aria-labelledby="jam-title">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">JAM · PROJECT-AUTHORED GUIDE</p>
+          <h2 id="jam-title">Scale and fretboard</h2>
+        </div>
+      </div>
+      <div class="jam-controls">
+        <label for="jam-key">Key
+          <select id="jam-key" name="key" aria-describedby="jam-fretboard-help"></select>
+        </label>
+        <label for="jam-scale">Scale
+          <select id="jam-scale" name="scale" aria-describedby="jam-fretboard-help"></select>
+        </label>
+        <label for="jam-strings">Strings
+          <select id="jam-strings" name="strings" aria-describedby="jam-fretboard-help">
+            <option value="6" selected>6 strings</option>
+            <option value="7">7 strings</option>
+          </select>
+        </label>
+      </div>
+      <p class="hint" id="jam-fretboard-help">Choose a key and scale to show root notes and scale tones across standard 6- or 7-string tuning. This project-authored guide uses only local selections; it does not load backing tracks or change the audio chain.</p>
+      <p class="jam-fretboard-summary" id="jam-fretboard-summary" role="status" aria-live="polite"></p>
+      <div class="jam-fretboard-wrap" id="jam-fretboard-wrap" aria-describedby="jam-fretboard-help jam-fretboard-summary"></div>
+    </section>
+
     <section class="panel chain-panel" aria-labelledby="chain-title">
       <div class="section-heading">
         <div>

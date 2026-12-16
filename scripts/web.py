@@ -1055,6 +1055,41 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                     process.wait(timeout=5)
 
 
+def jam_fretboard_browser_test() -> None:
+    """Test the local JAM selector and fretboard UI without initializing audio."""
+    chrome = shutil.which("google-chrome")
+    if chrome is None:
+        raise SystemExit("Google Chrome is required for `make web-test-jam-fretboard`")
+
+    LocalWebHandler.test_files = {}
+    LocalWebHandler.request_paths = []
+    server = ThreadingHTTPServer(("127.0.0.1", 0), LocalWebHandler)
+    server.daemon_threads = True
+    server_thread = threading.Thread(target=server.serve_forever, daemon=True)
+    server_thread.start()
+    try:
+        with tempfile.TemporaryDirectory(prefix="multifx-jam-fretboard-test-") as temp_name:
+            temp_dir = Path(temp_name)
+            result, chrome_log = run_chrome_page(
+                chrome,
+                temp_dir / "chrome-profile",
+                f"http://127.0.0.1:{server.server_port}/web/jam_fretboard_test.html",
+                temp_dir / "chrome-stderr.log",
+                timeout_seconds=20,
+            )
+            print(json.dumps(result, indent=2))
+            if chrome_log:
+                print("Chrome stderr tail:")
+                print(chrome_log)
+            if result.get("status") != "passed":
+                raise SystemExit("JAM fretboard browser UI test failed.")
+            print("JAM fretboard browser UI test passed without creating an audio context.")
+    finally:
+        server.shutdown()
+        server.server_close()
+        server_thread.join(timeout=5)
+
+
 def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = False,
                  volume_pedal_only: bool = False,
                  guitar_graphic_eq_only: bool = False,
@@ -2853,6 +2888,7 @@ def main() -> None:
     parser.add_argument("action", choices=(
         "bootstrap-toolchain", "verify-toolchain", "build", "serve", "test",
         "test-guitar-graphic-eq",
+        "test-jam-fretboard",
         "test-tone-tilt",
         "test-enhancer-adt",
         "test-five-band-eq",
@@ -2994,6 +3030,8 @@ def main() -> None:
         browser_test()
     elif action == "test-guitar-graphic-eq":
         browser_test(guitar_graphic_eq_only=True)
+    elif action == "test-jam-fretboard":
+        jam_fretboard_browser_test()
     elif action == "test-tone-tilt":
         browser_test(tone_tilt_only=True)
     elif action == "test-enhancer-adt":

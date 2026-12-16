@@ -9,6 +9,10 @@ import {
 import { inspectOggOpusIR, OGG_OPUS_IR_LIMITS } from "./ogg_opus.js";
 import { runMuffFuzzBrowserSmokeTest as runMuffFuzzBrowserSmokeTestModule } from "./muff_fuzz_smoke.js";
 import { BrowserSessionRecorder } from "./session_recorder.mjs";
+import { mountJamFretboard } from "./jam_fretboard.js";
+
+const jamFretboardRoot = document.querySelector("#jam-fretboard");
+if (jamFretboardRoot) mountJamFretboard(jamFretboardRoot);
 
 const effectDescriptorManifestPromise = fetch("/web/effect-descriptors.json", { cache: "no-cache" })
   .then((response) => {

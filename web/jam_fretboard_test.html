@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>JAM fretboard UI test</title>
+  <link rel="stylesheet" href="/web/style.css">
+</head>
+<body>
+  <main class="app-shell">
+    <section class="panel" aria-labelledby="jam-fretboard-title">
+      <h1 id="jam-fretboard-title">JAM · Scale and fretboard</h1>
+      <div class="jam-controls">
+        <label for="jam-key">Key
+          <select id="jam-key" name="key"></select>
+        </label>
+        <label for="jam-scale">Scale
+          <select id="jam-scale" name="scale"></select>
+        </label>
+        <label for="jam-strings">Strings
+          <select id="jam-strings" name="strings">
+            <option value="6" selected>6 strings</option>
+            <option value="7">7 strings</option>
+          </select>
+        </label>
+      </div>
+      <p class="hint" id="jam-fretboard-help">Project-authored scale overlay for standard tuning. Notes change the guide only; the audio chain is unchanged.</p>
+      <p class="jam-fretboard-summary" id="jam-fretboard-summary" role="status" aria-live="polite"></p>
+      <div class="jam-fretboard-wrap" id="jam-fretboard-wrap"></div>
+    </section>
+    <pre id="browser-test-result" data-status="not-running" hidden></pre>
+  </main>
+  <script type="module" src="/web/jam_fretboard_test.js"></script>
+</body>
+</html>
