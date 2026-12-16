@@ -1,4 +1,30 @@
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    # The preset-graph planar/float32 adapter and its prerecorded-audio tests
+    # have no JACK header or library dependency. Keep this callback route
+    # buildable on Linux systems that do not have the JACK development package.
+    add_library(tabletfx_linux_jack_preset_graph_bridge STATIC
+        src/audio/linux_jack_preset_graph_bridge.cpp)
+    target_include_directories(tabletfx_linux_jack_preset_graph_bridge PUBLIC
+        include)
+    target_link_libraries(tabletfx_linux_jack_preset_graph_bridge
+        PUBLIC tabletfx_wasapi_live_processor)
+    target_compile_options(tabletfx_linux_jack_preset_graph_bridge PRIVATE
+        -Wall -Wextra -Wpedantic)
+
+    if(BUILD_TESTING)
+        add_executable(tabletfx_linux_jack_preset_graph_bridge_tests
+            tests/test_linux_jack_preset_graph_bridge.cpp)
+        target_link_libraries(tabletfx_linux_jack_preset_graph_bridge_tests
+            PRIVATE tabletfx_linux_jack_preset_graph_bridge)
+        target_compile_definitions(
+            tabletfx_linux_jack_preset_graph_bridge_tests PRIVATE
+            TABLETFX_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+        target_compile_options(tabletfx_linux_jack_preset_graph_bridge_tests
+            PRIVATE -Wall -Wextra -Wpedantic)
+        add_test(NAME tabletfx_linux_jack_preset_graph_bridge_tests
+            COMMAND tabletfx_linux_jack_preset_graph_bridge_tests)
+    endif()
+
     find_path(TABLETFX_JACK_INCLUDE_DIR jack/jack.h)
     find_library(TABLETFX_JACK_LIBRARY NAMES jack)
 

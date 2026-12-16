@@ -1,0 +1,480 @@
+#include "tabletfx/audio/linux_jack_preset_graph_bridge.hpp"
+#include "tabletfx/wav.hpp"
+
+#include <algorithm>
+#include <array>
+#include <atomic>
+#include <chrono>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <exception>
+#include <new>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+namespace {
+
+using namespace tabletfx::audio;
+using namespace tabletfx::audio::preset;
+
+std::atomic<bool> count_allocations{false};
+std::atomic<std::size_t> allocations{0U};
+
+void note_allocation() noexcept {
+    if (count_allocations.load(std::memory_order_relaxed)) {
+        allocations.fetch_add(1U, std::memory_order_relaxed);
+    }
+}
+
+bool expect(const bool condition, const char* label) {
+    if (!condition) std::fprintf(stderr, "LINUX_JACK_PRESET_GRAPH_FAIL %s\n", label);
+    return condition;
+}
+
+Stage clean_boost(const double gain_db) {
+    Stage stage;
+    stage.id = "stage.clean";
+    stage.effect_id = "clean-boost";
+    stage.effect_version = 1U;
+    stage.enabled = true;
+    stage.parameters.push_back(
+        Parameter{"gain_db", ParameterType::number, gain_db});
+    return stage;
+}
+
+PresetDocument boost_preset(const std::string& id, const double gain_db) {
+    PresetDocument document;
+    document.id = id;
+    document.name = "Linux JACK graph bridge test";
+    document.routing.input_layout = ChannelLayout::stereo;
+    document.routing.output_layout = ChannelLayout::stereo;
+    document.stages.push_back(clean_boost(gain_db));
+    return document;
+}
+
+PresetDocument delay_preset(const std::string& id) {
+    PresetDocument document;
+    document.id = id;
+    document.name = "Linux JACK delay-tail policy test";
+    document.routing.input_layout = ChannelLayout::stereo;
+    document.routing.output_layout = ChannelLayout::stereo;
+    Stage delay;
+    delay.id = "stage.delay";
+    delay.effect_id = "delay";
+    delay.effect_version = 1U;
+    delay.enabled = true;
+    delay.parameters = {
+        Parameter{"time_ms", ParameterType::number, 100.0},
+        Parameter{"feedback", ParameterType::number, 0.5},
+        Parameter{"mix", ParameterType::number, 0.5},
+    };
+    document.stages.push_back(std::move(delay));
+    return document;
+}
+
+std::size_t percentile_index(const std::size_t count,
+                             const unsigned percentile) noexcept {
+    if (count == 0U) return 0U;
+    return std::min(count - 1U, (count * percentile) / 100U);
+}
+
+bool test_prerecorded_guitar_scene_switch() {
+#ifndef TABLETFX_SOURCE_DIR
+    return expect(false, "build defines the source directory for the local guitar fixture");
+#else
+    const auto path = std::string(TABLETFX_SOURCE_DIR) +
+        "/testdata/reference_audio/guitar-techs-p3-music/P3_music/audio/"
+        "directinput/directinput_01.wav";
+    tabletfx::AudioBuffer guitar;
+    try {
+        guitar = tabletfx::read_wav(path);
+    } catch (const std::exception& error) {
+        std::fprintf(stderr, "Could not load local prerecorded guitar: %s\n",
+                     error.what());
+        return false;
+    }
+    constexpr std::size_t kBenchmarkStartFrame = 24000U;
+    constexpr std::uint32_t kBlockFrames = 128U;
+    if (!expect(guitar.sample_rate == 48000U && guitar.channels == 2U &&
+                    guitar.frames() > kBenchmarkStartFrame + kBlockFrames,
+                "load local stereo 48 kHz Guitar-TECHS DI recording")) {
+        return false;
+    }
+
+    auto document = boost_preset("preset.jack.guitar", 0.0);
+    Scene lift;
+    lift.id = "scene.lift";
+    lift.name = "Lift";
+    lift.overrides.push_back(SceneOverride{
+        "stage.clean", true,
+        {Parameter{"gain_db", ParameterType::number, 12.0}}});
+    document.scenes.push_back(std::move(lift));
+
+    constexpr std::size_t kCapacityFrames = 512U;
+    LinuxJackPresetGraphBridge bridge;
+    std::string error;
+    if (!expect(bridge.prepare(document, {}, guitar.sample_rate, guitar.channels,
+                               kCapacityFrames, error),
+                "prepare graph and interleaving workspaces before callbacks")) {
+        if (!error.empty()) std::fprintf(stderr, "prepare: %s\n", error.c_str());
+        return false;
+    }
+    if (!expect(bridge.ready() && bridge.active_preset_id() == document.id &&
+                    bridge.active_scene_id().empty(),
+                "initial preset is prepared on the control thread")) {
+        return false;
+    }
+
+    std::array<std::vector<float>, 2U> input_planes{
+        std::vector<float>(guitar.frames()),
+        std::vector<float>(guitar.frames())};
+    std::array<std::vector<float>, 2U> output_planes{
+        std::vector<float>(guitar.frames(), 0.0F),
+        std::vector<float>(guitar.frames(), 0.0F)};
+    for (std::size_t frame = 0U; frame < guitar.frames(); ++frame) {
+        input_planes[0][frame] = guitar.interleaved[frame * 2U];
+        input_planes[1][frame] = guitar.interleaved[frame * 2U + 1U];
+    }
+
+    // A malformed replacement must be rejected before any active-state change.
+    auto unsupported = boost_preset("preset.unsupported", 0.0);
+    unsupported.stages.front().effect_id = "not-implemented";
+    if (!expect(!bridge.request(unsupported, {}, GraphTailPolicy::cut(), error) &&
+                    bridge.active_preset_id() == document.id &&
+                    !bridge.callback_failed(),
+                "unsupported replacement leaves the active graph and callback healthy")) {
+        return false;
+    }
+
+    std::size_t offset = 12000U;
+    std::array<const float*, 2U> inputs{
+        input_planes[0].data() + offset,
+        input_planes[1].data() + offset};
+    std::array<float*, 2U> outputs{
+        output_planes[0].data() + offset,
+        output_planes[1].data() + offset};
+    bridge.process(inputs, outputs, kBlockFrames);
+    bool base_exact = true;
+    for (std::size_t frame = 0U; frame < kBlockFrames; ++frame) {
+        base_exact = base_exact &&
+            std::abs(output_planes[0][offset + frame] -
+                     input_planes[0][offset + frame]) < 1.0e-6F &&
+            std::abs(output_planes[1][offset + frame] -
+                     input_planes[1][offset + frame]) < 1.0e-6F;
+    }
+    if (!expect(base_exact,
+                "planar/interleaved float32 host movement preserves neutral gain exactly")) {
+        return false;
+    }
+
+    if (!expect(bridge.request(document, "scene.lift", GraphTailPolicy::cut(), error),
+                "request a prepared scene without touching the process callback")) {
+        if (!error.empty()) std::fprintf(stderr, "scene request: %s\n", error.c_str());
+        return false;
+    }
+
+    float largest_adjacent_delta = 0.0F;
+    std::array<float, 2U> previous{
+        output_planes[0][offset + kBlockFrames - 1U],
+        output_planes[1][offset + kBlockFrames - 1U]};
+    double input_energy = 0.0;
+    double output_energy = 0.0;
+    std::size_t nonzero_input_samples = 0U;
+    std::array<double, 4U> block_energy{};
+    const std::size_t switch_offset = offset + kBlockFrames;
+    const std::size_t transition_frames = 4U * kBlockFrames;
+    allocations.store(0U, std::memory_order_relaxed);
+    count_allocations.store(true, std::memory_order_release);
+    bool process_ok = true;
+    for (std::size_t block = 0U; block < 4U; ++block) {
+        offset = switch_offset + block * kBlockFrames;
+        inputs = {input_planes[0].data() + offset,
+                  input_planes[1].data() + offset};
+        outputs = {output_planes[0].data() + offset,
+                   output_planes[1].data() + offset};
+        bridge.process(inputs, outputs, kBlockFrames);
+        process_ok = process_ok && !bridge.callback_failed();
+        for (std::size_t frame = 0U; frame < kBlockFrames; ++frame) {
+            double sample_energy = 0.0;
+            for (std::size_t channel = 0U; channel < 2U; ++channel) {
+                const auto index = offset + frame;
+                const float input = input_planes[channel][index];
+                const float output = output_planes[channel][index];
+                process_ok = process_ok && std::isfinite(output);
+                if (std::abs(input) > 1.0e-5F) {
+                    process_ok = process_ok && std::abs(output) > 1.0e-6F;
+                    ++nonzero_input_samples;
+                }
+                input_energy += static_cast<double>(input) * input;
+                output_energy += static_cast<double>(output) * output;
+                sample_energy += static_cast<double>(output) * output;
+                largest_adjacent_delta = std::max(
+                    largest_adjacent_delta,
+                    std::abs(output - previous[channel]));
+                previous[channel] = output;
+            }
+            block_energy[block] += sample_energy;
+        }
+    }
+    count_allocations.store(false, std::memory_order_release);
+    const auto callback_allocations = allocations.load(std::memory_order_relaxed);
+    if (!expect(process_ok && nonzero_input_samples > 100U,
+                "recorded-guitar graph scene switch remains finite and gap-free")) {
+        return false;
+    }
+    if (!expect(callback_allocations == 0U,
+                "scene handoff and host planar/float32 bridge allocate nothing on callbacks")) {
+        return false;
+    }
+    if (!expect(largest_adjacent_delta < 0.5F,
+                "prepared scene handoff stays within the recorded-guitar continuity bound")) {
+        std::fprintf(stderr, "largest_adjacent_delta=%.9g\n",
+                     largest_adjacent_delta);
+        return false;
+    }
+    for (const auto energy : block_energy) {
+        if (!expect(energy > 1.0e-8,
+                    "every graph-switch callback block retains audible guitar energy")) {
+            return false;
+        }
+    }
+    if (!expect(bridge.active_preset_id() == document.id &&
+                    bridge.active_scene_id() == "scene.lift" &&
+                    bridge.reclaim_retired(),
+                "control thread observes and reclaims the completed scene handoff")) {
+        return false;
+    }
+
+    const double deadline_ns =
+        static_cast<double>(kBlockFrames) * 1.0e9 / guitar.sample_rate;
+    std::vector<std::uint64_t> durations_ns;
+    constexpr std::size_t kWarmupCallbacks = 64U;
+    constexpr std::size_t kMeasuredCallbacks = 2000U;
+    durations_ns.reserve(kMeasuredCallbacks);
+    for (std::size_t callback = 0U;
+         callback < kWarmupCallbacks + kMeasuredCallbacks; ++callback) {
+        offset = kBenchmarkStartFrame +
+            (callback * kBlockFrames) %
+                (guitar.frames() - kBlockFrames - kBenchmarkStartFrame);
+        inputs = {input_planes[0].data() + offset,
+                  input_planes[1].data() + offset};
+        outputs = {output_planes[0].data() + offset,
+                   output_planes[1].data() + offset};
+        const auto start = std::chrono::steady_clock::now();
+        bridge.process(inputs, outputs, kBlockFrames);
+        const auto stop = std::chrono::steady_clock::now();
+        if (callback >= kWarmupCallbacks) {
+            durations_ns.push_back(static_cast<std::uint64_t>(
+                std::chrono::duration_cast<std::chrono::nanoseconds>(stop - start)
+                    .count()));
+        }
+    }
+    if (!expect(!bridge.callback_failed(),
+                "benchmarked preset graph remains callback-safe")) {
+        return false;
+    }
+    std::sort(durations_ns.begin(), durations_ns.end());
+    const double p50 = static_cast<double>(durations_ns[
+        percentile_index(durations_ns.size(), 50U)]);
+    const double p95 = static_cast<double>(durations_ns[
+        percentile_index(durations_ns.size(), 95U)]);
+    const double p99 = static_cast<double>(durations_ns[
+        percentile_index(durations_ns.size(), 99U)]);
+    const auto p999_index = std::min(
+        durations_ns.size() - 1U, (durations_ns.size() * 999U) / 1000U);
+    const double p999 = static_cast<double>(durations_ns[
+        p999_index]);
+    const auto deadline_misses = static_cast<std::size_t>(std::count_if(
+        durations_ns.begin(), durations_ns.end(),
+        [deadline_ns](const std::uint64_t duration) {
+            return static_cast<double>(duration) > deadline_ns;
+        }));
+    std::printf(
+        "LINUX_JACK_PRESET_GRAPH rate_hz=%u block_frames=%u channels=%u "
+        "warmup_callbacks=%zu measured_callbacks=%zu deadline_ns=%.1f "
+        "p50_ns=%.1f p95_ns=%.1f p99_ns=%.1f p999_ns=%.1f max_ns=%llu "
+        "p50_percent=%.5f p95_percent=%.5f p99_percent=%.5f "
+        "p999_percent=%.5f max_percent=%.5f deadline_misses=%zu "
+        "transition_input_rms=%.8f transition_output_rms=%.8f "
+        "max_adjacent_delta=%.8f workspace_bytes=%zu total_known_bytes=%zu "
+        "callback_allocations=%zu\n",
+        guitar.sample_rate, kBlockFrames, guitar.channels, kWarmupCallbacks,
+        kMeasuredCallbacks, deadline_ns, p50, p95, p99, p999,
+        static_cast<unsigned long long>(durations_ns.back()),
+        100.0 * p50 / deadline_ns, 100.0 * p95 / deadline_ns,
+        100.0 * p99 / deadline_ns, 100.0 * p999 / deadline_ns,
+        100.0 * static_cast<double>(durations_ns.back()) / deadline_ns,
+        deadline_misses,
+        std::sqrt(input_energy / (transition_frames * 2.0)),
+        std::sqrt(output_energy / (transition_frames * 2.0)),
+        largest_adjacent_delta, bridge.workspace_bytes(), bridge.memory_bytes(),
+        callback_allocations);
+    return true;
+#endif
+}
+
+bool test_delay_tail_rejection_preserves_active_graph() {
+    LinuxJackPresetGraphBridge bridge;
+    std::string error;
+    const auto source = delay_preset("preset.jack.delay");
+    if (!expect(bridge.prepare(source, {}, 48000U, 2U, 256U, error),
+                "prepare saved delay graph for tail-policy validation")) {
+        return false;
+    }
+    const auto replacement = boost_preset("preset.jack.replacement", 0.0);
+    if (!expect(!bridge.request(replacement, {},
+                                GraphTailPolicy::drain(1024U, 128U), error),
+                "reject a delay tail budget that truncates its scheduled echo")) {
+        return false;
+    }
+    if (!expect(bridge.active_preset_id() == source.id &&
+                    bridge.active_scene_id().empty() && !bridge.callback_failed(),
+                "rejected tail policy leaves the active graph unchanged")) {
+        return false;
+    }
+
+    std::array<float, 128U> input_left{};
+    std::array<float, 128U> input_right{};
+    std::array<float, 128U> output_left{};
+    std::array<float, 128U> output_right{};
+    input_left.fill(0.1F);
+    input_right.fill(0.1F);
+    const std::array<const float*, 2U> inputs{
+        input_left.data(), input_right.data()};
+    const std::array<float*, 2U> outputs{
+        output_left.data(), output_right.data()};
+    allocations.store(0U, std::memory_order_relaxed);
+    count_allocations.store(true, std::memory_order_release);
+    bridge.process(inputs, outputs, 128U);
+    count_allocations.store(false, std::memory_order_release);
+    return expect(allocations.load(std::memory_order_relaxed) == 0U &&
+                      std::all_of(output_left.begin(), output_left.end(),
+                                  [](float sample) { return std::isfinite(sample); }) &&
+                      bridge.active_preset_id() == source.id,
+                  "active delay continues with finite allocation-free output after rejection");
+}
+
+bool test_oversized_callback_silences_and_requests_reprepare() {
+    constexpr std::size_t kCapacity = 128U;
+    constexpr std::uint32_t kOversized = 129U;
+    LinuxJackPresetGraphBridge bridge;
+    std::string error;
+    const auto document = boost_preset("preset.jack.bounds", 0.0);
+    if (!expect(bridge.prepare(document, {}, 48000U, 1U, kCapacity, error),
+                "prepare bounded mono graph bridge")) {
+        return false;
+    }
+    std::array<float, kOversized> input{};
+    std::array<float, kOversized> output{};
+    output.fill(1.0F);
+    const std::array<const float*, 2U> inputs{input.data(), nullptr};
+    const std::array<float*, 2U> outputs{output.data(), nullptr};
+    allocations.store(0U, std::memory_order_relaxed);
+    count_allocations.store(true, std::memory_order_release);
+    bridge.process(inputs, outputs, kOversized);
+    count_allocations.store(false, std::memory_order_release);
+    return expect(std::all_of(output.begin(), output.end(),
+                              [](float sample) { return sample == 0.0F; }) &&
+                      bridge.oversized_callback_count() == 1U &&
+                      bridge.requested_capacity_frames() == kOversized &&
+                      allocations.load(std::memory_order_relaxed) == 0U,
+                  "oversized JACK callback silences allocation-free and requests control-thread reprepare");
+}
+
+bool test_large_jack_block_is_split_into_bounded_graph_calls() {
+    constexpr std::uint32_t kFrames =
+        LinuxJackPresetGraphBridge::kMaximumProcessorBlockFrames + 1U;
+    LinuxJackPresetGraphBridge bridge;
+    std::string error;
+    const auto document = boost_preset("preset.jack.large-block", 0.0);
+    if (!expect(bridge.prepare(document, {}, 48000U, 1U, kFrames, error),
+                "prepare graph workspace for a block larger than the graph block bound")) {
+        return false;
+    }
+    std::vector<float> input(kFrames);
+    std::vector<float> output(kFrames, 0.0F);
+    for (std::size_t frame = 0U; frame < input.size(); ++frame) {
+        input[frame] = 0.1F * std::sin(static_cast<float>(frame) * 0.013F);
+    }
+    const std::array<const float*, 2U> inputs{input.data(), nullptr};
+    const std::array<float*, 2U> outputs{output.data(), nullptr};
+    allocations.store(0U, std::memory_order_relaxed);
+    count_allocations.store(true, std::memory_order_release);
+    bridge.process(inputs, outputs, kFrames);
+    count_allocations.store(false, std::memory_order_release);
+    bool exact = !bridge.callback_failed();
+    for (std::size_t frame = 0U; frame < input.size(); ++frame) {
+        exact = exact && std::abs(output[frame] - input[frame]) < 1.0e-6F;
+    }
+    return expect(exact && allocations.load(std::memory_order_relaxed) == 0U &&
+                      bridge.workspace_bytes() ==
+                          2U * LinuxJackPresetGraphBridge::kMaximumProcessorBlockFrames *
+                              sizeof(float),
+                  "large host event splits into bounded float32 graph calls without gaps or callback allocation");
+}
+
+} // namespace
+
+void* operator new(const std::size_t size) {
+    note_allocation();
+    if (void* memory = std::malloc(size == 0U ? 1U : size)) return memory;
+    throw std::bad_alloc();
+}
+
+void* operator new[](const std::size_t size) {
+    note_allocation();
+    if (void* memory = std::malloc(size == 0U ? 1U : size)) return memory;
+    throw std::bad_alloc();
+}
+
+void* operator new(const std::size_t size, const std::align_val_t alignment) {
+    note_allocation();
+    void* memory = nullptr;
+    if (posix_memalign(&memory, static_cast<std::size_t>(alignment),
+                       size == 0U ? 1U : size) == 0) {
+        return memory;
+    }
+    throw std::bad_alloc();
+}
+
+void* operator new[](const std::size_t size,
+                     const std::align_val_t alignment) {
+    return ::operator new(size, alignment);
+}
+
+void operator delete(void* memory) noexcept { std::free(memory); }
+void operator delete[](void* memory) noexcept { std::free(memory); }
+void operator delete(void* memory, std::align_val_t) noexcept {
+    std::free(memory);
+}
+void operator delete[](void* memory, std::align_val_t) noexcept {
+    std::free(memory);
+}
+void operator delete(void* memory, std::size_t) noexcept { std::free(memory); }
+void operator delete[](void* memory, std::size_t) noexcept {
+    std::free(memory);
+}
+void operator delete(void* memory, std::size_t,
+                     std::align_val_t) noexcept {
+    std::free(memory);
+}
+void operator delete[](void* memory, std::size_t,
+                       std::align_val_t) noexcept {
+    std::free(memory);
+}
+
+int main() {
+    if (!test_prerecorded_guitar_scene_switch() ||
+        !test_delay_tail_rejection_preserves_active_graph() ||
+        !test_oversized_callback_silences_and_requests_reprepare() ||
+        !test_large_jack_block_is_split_into_bounded_graph_calls()) {
+        return 1;
+    }
+    std::puts("Linux JACK preset graph bridge tests passed");
+    return 0;
+}

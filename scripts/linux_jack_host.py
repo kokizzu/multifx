@@ -14,6 +14,10 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 BUILD_DIR = ROOT / "build" / "linux-jack-host"
 TARGETS = ("tabletfx_linux_jack_host", "tabletfx_linux_jack_host_tests")
+GRAPH_TARGETS = (
+    "tabletfx_linux_jack_preset_graph_bridge",
+    "tabletfx_linux_jack_preset_graph_bridge_tests",
+)
 
 
 def executable(name: str) -> str:
@@ -48,25 +52,28 @@ def configure(cmake: str) -> None:
     run(command)
 
 
-def build_targets(cmake: str) -> None:
-    run([cmake, "--build", str(BUILD_DIR), "--target", *TARGETS,
+def build_targets(cmake: str, targets: tuple[str, ...]) -> None:
+    run([cmake, "--build", str(BUILD_DIR), "--target", *targets,
          "--parallel", str(min(4, os.cpu_count() or 1))])
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("build", "test"))
+    parser.add_argument(
+        "action", choices=("build", "test", "graph-build", "graph-test"))
     args = parser.parse_args()
     if sys.platform != "linux":
         raise SystemExit("The JACK host build target is Linux-only")
     cmake = executable("cmake")
     configure(cmake)
-    build_targets(cmake)
-    if args.action == "test":
+    graph_action = args.action.startswith("graph-")
+    build_targets(cmake, GRAPH_TARGETS if graph_action else TARGETS)
+    if args.action.endswith("test"):
         ctest = executable("ctest")
         run([ctest, "--test-dir", str(BUILD_DIR), "-C", "Release",
              "--output-on-failure", "-V", "-R",
-             "^tabletfx_linux_jack_host_(tests|help|effect_list)$"])
+             ("^tabletfx_linux_jack_preset_graph_bridge_tests$" if graph_action
+              else "^tabletfx_linux_jack_host_(tests|help|effect_list)$")])
 
 
 if __name__ == "__main__":
