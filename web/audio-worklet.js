@@ -1,4 +1,12 @@
 import createWasmModule from "../build/web/tabletfx_wasm.js";
+import {
+  SESSION_RECORDER_HEADER,
+  SESSION_RECORDER_STATE,
+  writeSessionRecorderBlock,
+} from "./session_recorder_ring.mjs";
+
+const SESSION_HEADER = SESSION_RECORDER_HEADER;
+const SESSION_STATE = SESSION_RECORDER_STATE;
 
 const EFFECTS = [
   "input-trim", "volume-pedal", "high-pass", "low-pass", "noise-gate",
@@ -434,6 +442,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
     this.captureStartOnInput = false;
     this.captureStarted = true;
     this.resetChainAtCaptureStart = false;
+    this.sessionRecorderControl = null;
+    this.sessionRecorderSamples = null;
+    this.sessionRecorderActive = false;
     this.primeRigWidthPercent = Number(config.primeRigWidthPercent ?? 100);
     this.testScheduledEffectEnable = null;
     this.tunerGeneration = 0;
@@ -2143,9 +2154,95 @@ class TabletFxProcessor extends AudioWorkletProcessor {
 
   onMessage(message) {
     if (!message || typeof message.type !== "string") return;
+    if (message.type === "session-recorder-start") {
+      const buffer = message.buffer;
+      if (!this.ready || typeof SharedArrayBuffer === "undefined" ||
+          !(buffer instanceof SharedArrayBuffer) ||
+          buffer.byteLength < Int32Array.BYTES_PER_ELEMENT * SESSION_HEADER.WORDS ||
+          this.sessionRecorderActive) {
+        this.port.postMessage({
+          type: "session-recorder-error",
+          message: "The processed-take recorder is unavailable or already active.",
+        });
+        return;
+      }
+      const control = new Int32Array(buffer, 0, SESSION_HEADER.WORDS);
+      const channels = Atomics.load(control, SESSION_HEADER.CHANNELS);
+      const maximumFrames = Atomics.load(control, SESSION_HEADER.MAX_FRAMES);
+      const capacityFrames = Atomics.load(control, SESSION_HEADER.CAPACITY_FRAMES);
+      const requestedSampleRate = Number(message.sampleRate);
+      const expectedBytes = Int32Array.BYTES_PER_ELEMENT * SESSION_HEADER.WORDS +
+        capacityFrames * channels * Float32Array.BYTES_PER_ELEMENT;
+      if (channels !== this.channels || channels < 1 || channels > 2 ||
+          maximumFrames <= 0 || maximumFrames > 0x7fffffff ||
+          maximumFrames * channels * 2 + 36 > 0xffffffff ||
+          capacityFrames < 2 || capacityFrames > (1 << 20) ||
+          (capacityFrames & (capacityFrames - 1)) !== 0 ||
+          !Number.isFinite(requestedSampleRate) ||
+          Math.abs(requestedSampleRate - globalThis.sampleRate) > 0.5 ||
+          buffer.byteLength !== expectedBytes ||
+          Atomics.load(control, SESSION_HEADER.STATE) !== SESSION_STATE.IDLE) {
+        const details = {
+          channels,
+          processorChannels: this.channels,
+          maximumFrames,
+          capacityFrames,
+          requestedSampleRate,
+          workletSampleRate: globalThis.sampleRate,
+          bufferBytes: buffer.byteLength,
+          expectedBytes,
+          state: Atomics.load(control, SESSION_HEADER.STATE),
+        };
+        this.port.postMessage({
+          type: "session-recorder-error",
+          message: `The processed-take ring has invalid channels, rate, capacity, or state: ${JSON.stringify(details)}`,
+        });
+        return;
+      }
+      this.sessionRecorderControl = control;
+      this.sessionRecorderSamples = new Float32Array(
+        buffer, Int32Array.BYTES_PER_ELEMENT * SESSION_HEADER.WORDS,
+      );
+      this.sessionRecorderActive = true;
+      Atomics.store(control, SESSION_HEADER.STATE, SESSION_STATE.RECORDING);
+      this.port.postMessage({
+        type: "session-recorder-started",
+        channels,
+        sampleRate: globalThis.sampleRate,
+        maximumFrames,
+        captureSampleCount: this.captureOffset,
+      });
+      return;
+    }
+    if (message.type === "session-recorder-stop") {
+      if (this.sessionRecorderControl && this.sessionRecorderActive) {
+        Atomics.store(
+          this.sessionRecorderControl, SESSION_HEADER.STATE,
+          SESSION_STATE.SEALED,
+        );
+        this.sessionRecorderActive = false;
+        this.port.postMessage({
+          type: "session-recorder-sealed",
+          frames: Atomics.load(
+            this.sessionRecorderControl, SESSION_HEADER.CAPTURED_FRAMES,
+          ),
+          droppedFrames: Atomics.load(
+            this.sessionRecorderControl, SESSION_HEADER.DROPPED_FRAMES,
+          ),
+        });
+      }
+      return;
+    }
     if (message.type === "dispose") {
       this.active = false;
       this.disposed = true;
+      if (this.sessionRecorderControl && this.sessionRecorderActive) {
+        Atomics.store(
+          this.sessionRecorderControl, SESSION_HEADER.STATE,
+          SESSION_STATE.SEALED,
+        );
+        this.sessionRecorderActive = false;
+      }
       this.pendingLooperLayerImport = null;
       this.cancelPendingLooperSlotImport();
       if (this.module && this.chain &&
@@ -4046,6 +4143,29 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       for (let channel = 0; channel < outputChannels.length; channel += 1) {
         const sampleIndex = frame * this.channels + Math.min(channel, this.channels - 1);
         outputChannels[channel][frame] = heap[this.outputIndex + sampleIndex];
+      }
+    }
+
+    if (this.sessionRecorderActive && this.sessionRecorderControl &&
+        this.sessionRecorderSamples) {
+      writeSessionRecorderBlock(
+        this.sessionRecorderControl, this.sessionRecorderSamples,
+        outputChannels, frames,
+      );
+      const capturedFrames = Atomics.load(
+        this.sessionRecorderControl, SESSION_HEADER.CAPTURED_FRAMES,
+      );
+      const droppedFrames = Atomics.load(
+        this.sessionRecorderControl, SESSION_HEADER.DROPPED_FRAMES,
+      );
+      if (Atomics.load(this.sessionRecorderControl, SESSION_HEADER.STATE) ===
+          SESSION_STATE.SEALED) {
+        this.sessionRecorderActive = false;
+        this.port.postMessage({
+          type: droppedFrames > 0 ? "session-recorder-overflow" : "session-recorder-limit",
+          frames: capturedFrames,
+          droppedFrames,
+        });
       }
     }
 

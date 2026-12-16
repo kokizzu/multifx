@@ -175,6 +175,29 @@ Windows/Android/Linux presets. Keep PRE-01/PRE-06/PRE-08 open until full
 preset/scene paths and prepared graph handoffs are integrated and verified on
 each supported host.
 
+## Session recording and export
+
+The browser currently provides a bounded processed-take recorder for the final
+mono/stereo AudioWorklet output. It taps the existing float32 result after the
+effect chain, writes into a 65,536-frame shared ring, and lets a background
+worker encode PCM16 WAV chunks. The audio callback does not wait, allocate, or
+convert samples between effects. At 48 kHz stereo the shared ring is 524,320 B
+and the five-minute PCM16 WAV limit is 57,600,044 B. On overflow, capture seals
+at the first missing frame, reports dropped frames, and exports only the
+contiguous prefix. The feature is local-only and does not upload recordings.
+
+HeadlessChrome 151 tests use the local prerecorded Guitar-TECHS stereo DI and
+verify Play, recording, stop, WAV decode and frame count, agreement with the
+AudioWorklet's final output within PCM16 quantization, zero dropped frames,
+stable worklet identity, and unchanged effect-chain/WASM memory. The 48 kHz
+stereo 128-frame Node V8 helper benchmark measured 0.034353% of the 2.667 ms
+callback budget; this is not a browser or hardware callback measurement.
+Recording adds no DSP stage, no per-effect conversion, and no audio-worklet
+restart. This is a processed-output take, not full ToneGrid RECORD parity:
+editable dry takes, persistent tone/session snapshots, multi-track guitar and
+backing tracks, punch-in/range editing, broader import and export formats, and
+equivalent Windows/Android/Linux workflows remain open.
+
 ## Verification and publication
 
 For each independent effect checkpoint:

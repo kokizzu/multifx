@@ -8,6 +8,7 @@ import {
 } from "./loop_file_slots.js";
 import { inspectOggOpusIR, OGG_OPUS_IR_LIMITS } from "./ogg_opus.js";
 import { runMuffFuzzBrowserSmokeTest as runMuffFuzzBrowserSmokeTestModule } from "./muff_fuzz_smoke.js";
+import { BrowserSessionRecorder } from "./session_recorder.mjs";
 
 const effectDescriptorManifestPromise = fetch("/web/effect-descriptors.json", { cache: "no-cache" })
   .then((response) => {
@@ -2185,6 +2186,10 @@ buildFourOscGeneratorControls();
 const playButton = document.querySelector("#play-button");
 const stopButton = document.querySelector("#stop-button");
 const rewindButton = document.querySelector("#rewind-button");
+const sessionRecordButton = document.querySelector("#session-record-button");
+const sessionRecordStopButton = document.querySelector("#session-record-stop");
+const sessionRecordDownload = document.querySelector("#session-record-download");
+const sessionRecordStatus = document.querySelector("#session-record-status");
 const audioStatus = document.querySelector("#audio-status");
 const inputPeakBar = document.querySelector("#input-peak-bar");
 const inputPeakValue = document.querySelector("#input-peak-value");
@@ -7826,6 +7831,11 @@ let shufflingLooperOneSwitchLongPressFired = false;
 let shufflingLooperOneSwitchIgnoreKeyboardClickUntil = 0;
 const pendingConvolutionIRLoads = new Map();
 const pendingCabinetIRLoads = new Map();
+let sessionRecorder = null;
+let sessionRecordResult = null;
+let sessionRecordObjectUrl = null;
+let sessionRecordStartTask = Promise.resolve();
+let sessionRecordStopTask = Promise.resolve();
 
 function setAudioStatus(text, state = "") {
   audioStatus.textContent = text;
@@ -7837,6 +7847,96 @@ function bytesLabel(bytes) {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KiB`;
   return `${(bytes / (1024 * 1024)).toFixed(2)} MiB`;
+}
+
+function updateSessionRecorderButtons() {
+  const routeReady = Boolean(workletNode && decodedAudio && audioContext);
+  sessionRecordButton.disabled = !routeReady || Boolean(sessionRecorder);
+  sessionRecordStopButton.disabled = !sessionRecorder ||
+    sessionRecorder.state !== "recording";
+}
+
+function finalizeSessionRecording(recorder, result) {
+  if (sessionRecorder !== recorder) return;
+  sessionRecordResult = result || null;
+  sessionRecorder = null;
+  if (sessionRecordObjectUrl) URL.revokeObjectURL(sessionRecordObjectUrl);
+  sessionRecordObjectUrl = null;
+  sessionRecordDownload.hidden = true;
+  sessionRecordDownload.removeAttribute("href");
+  sessionRecordDownload.removeAttribute("download");
+  if (result?.blob instanceof Blob && result.frames > 0) {
+    sessionRecordObjectUrl = URL.createObjectURL(result.blob);
+    sessionRecordDownload.href = sessionRecordObjectUrl;
+    sessionRecordDownload.download = `multifx-processed-${new Date().toISOString().replaceAll(":", "-")}.wav`;
+    sessionRecordDownload.hidden = false;
+    const seconds = result.frames / result.sampleRate;
+    const dropped = Number(result.droppedFrames) || 0;
+    sessionRecordStatus.textContent = dropped > 0
+      ? `Recording stopped at the first queue overflow · ${dropped} frames dropped · ${seconds.toFixed(2)} s captured · ${bytesLabel(result.wavBytes)} PCM16 WAV.`
+      : `Processed take ready · ${seconds.toFixed(2)} s · ${result.channels} ch at ${result.sampleRate} Hz · ${bytesLabel(result.wavBytes)} PCM16 WAV.`;
+  } else {
+    sessionRecordStatus.textContent = result?.message ||
+      "No processed audio was captured. Start playback while recording, then stop to export.";
+  }
+  updateSessionRecorderButtons();
+}
+
+async function startSessionRecording() {
+  if (sessionRecorder) throw new Error("A processed take is already recording.");
+  await processorReady;
+  if (!workletNode || !decodedAudio || !audioContext || preparedChannels < 1) {
+    throw new Error("Load an audio file and wait for the processor before recording.");
+  }
+  const recorder = new BrowserSessionRecorder({
+    node: workletNode,
+    channels: preparedChannels,
+    sampleRate: audioContext.sampleRate,
+    onProgress: (message) => {
+      if (message.type === "started") {
+        updateSessionRecorderButtons();
+        const maxWavBytes = 44 + message.maximumFrames * message.channels * 2;
+        sessionRecordStatus.textContent = `Capture is live; any pre-play silence is retained. Press Play to start the source · fixed ring ${bytesLabel(message.ringBytes)} · five-minute file cap ${bytesLabel(maxWavBytes)}.`;
+      } else if (message.type === "session-recorder-sealed" ||
+                 message.type === "session-recorder-limit" ||
+                 message.type === "session-recorder-overflow") {
+        updateSessionRecorderButtons();
+      } else if (message.type === "error") {
+        finalizeSessionRecording(recorder, { message: message.message });
+      } else if (message.type === "complete") {
+        finalizeSessionRecording(recorder, message);
+      }
+    },
+  });
+  sessionRecorder = recorder;
+  sessionRecordButton.disabled = true;
+  sessionRecordStopButton.disabled = true;
+  sessionRecordStatus.textContent = "Preparing the bounded recording ring…";
+  try {
+    return await recorder.start();
+  } catch (error) {
+    finalizeSessionRecording(recorder, {
+      message: error instanceof Error ? error.message : String(error),
+    });
+    throw error;
+  }
+}
+
+async function stopSessionRecording() {
+  const recorder = sessionRecorder;
+  if (!recorder) return null;
+  sessionRecordStopButton.disabled = true;
+  sessionRecordStatus.textContent = "Finalizing the PCM16 WAV in the background…";
+  try {
+    const result = await recorder.stop();
+    finalizeSessionRecording(recorder, result);
+    return result;
+  } catch (error) {
+    finalizeSessionRecording(recorder, {
+      message: error instanceof Error ? error.message : String(error),
+    });
+    throw error;
+  }
 }
 
 function enabledEffects() {
@@ -11239,6 +11339,9 @@ async function setupProcessor(testOptions = null) {
   );
   stopSource(false);
   if (workletNode) {
+    if (sessionRecorder && sessionRecorder.node === workletNode) {
+      await stopSessionRecording();
+    }
     for (const request of pendingConvolutionIRLoads.values()) {
       clearTimeout(request.timeout);
       request.reject(new Error("The audio processor was rebuilt while loading the convolution IR."));
@@ -11324,6 +11427,7 @@ async function setupProcessor(testOptions = null) {
       document.querySelector("#wasm-memory-use").textContent = bytesLabel(wasmMemoryBytes);
       document.querySelector("#memory-use").textContent = bytesLabel(chainMemoryBytes);
       setAudioStatus("Chain ready", "ready");
+      updateSessionRecorderButtons();
       lastTunerGeneration = 0;
       renderLoadRows(null);
       updateLooperOptions();
@@ -11416,6 +11520,7 @@ async function rebuildProcessorForChannelLayout() {
 
 async function loadFile(file, testOptions = null) {
   if (!file) return;
+  if (sessionRecorder) await stopSessionRecording();
   stopSource(false);
   decodedAudio = null;
   playButton.disabled = true;
@@ -11897,6 +12002,20 @@ updateCabinetIRFilters();
 playButton.addEventListener("click", () => {
   playTask = startPlayback();
   playTask.catch((error) => setAudioStatus(error.message || String(error), "error"));
+});
+
+sessionRecordButton.addEventListener("click", () => {
+  sessionRecordStartTask = startSessionRecording();
+  sessionRecordStartTask.catch((error) => {
+    sessionRecordStatus.textContent = error.message || String(error);
+  });
+});
+
+sessionRecordStopButton.addEventListener("click", () => {
+  sessionRecordStopTask = stopSessionRecording();
+  sessionRecordStopTask.catch((error) => {
+    sessionRecordStatus.textContent = error.message || String(error);
+  });
 });
 
 stopButton.addEventListener("click", () => {
@@ -41878,6 +41997,192 @@ async function runFractalThreeVoiceSynthBrowserSmokeTest(
   }
 }
 
+async function runToneGridSessionRecorderBrowserSmokeTest(
+  reference, captureView, captureBuffer,
+) {
+  await processorReady;
+  if (!workletNode || !decodedAudio || !audioContext ||
+      decodedAudio.numberOfChannels !== reference.channels ||
+      reference.channels < 1 || reference.channels > 2 || !window.crossOriginIsolated) {
+    throw new Error("Processed-take recording needs the local guitar fixture and an isolated browser route.");
+  }
+  if (sessionRecorder || sessionRecordButton.disabled ||
+      !(captureBuffer instanceof SharedArrayBuffer)) {
+    throw new Error("The processed-take recording controls or shared capture are not ready.");
+  }
+  const originalNode = workletNode;
+  const originalMemoryBytes = wasmMemoryBytes;
+  const originalChainBytes = chainMemoryBytes;
+  let sourceSquares = 0;
+  let sourceSamples = 0;
+  for (let channel = 0; channel < decodedAudio.numberOfChannels; channel += 1) {
+    for (const sample of decodedAudio.getChannelData(channel)) {
+      sourceSquares += sample * sample;
+      sourceSamples += 1;
+    }
+  }
+  const sourceRms = Math.sqrt(sourceSquares / Math.max(1, sourceSamples));
+  if (sourceRms <= 1e-4) {
+    throw new Error(`The local guitar fixture is unexpectedly silent (RMS ${sourceRms}).`);
+  }
+  stopSource(false);
+  globalBypass.checked = true;
+  inputMute.checked = false;
+  originalNode.port.postMessage({ type: "global-bypass", value: true });
+  originalNode.port.postMessage({ type: "input-mute", value: false });
+  originalNode.port.postMessage({ type: "reset" });
+  await waitForBrowserSmokeWorkletBarrier(false);
+  originalNode.port.postMessage({ type: "capture-reset" });
+  await waitForBrowserSmokeWorkletBarrier(false);
+  Atomics.store(captureView, 0, 0);
+  Atomics.store(captureView, 1, 0);
+
+  sessionRecordButton.click();
+  const startInfo = await Promise.race([
+    sessionRecordStartTask,
+    new Promise((_, reject) => setTimeout(
+      () => reject(new Error("Timed out arming the UI processed-take recorder.")), 5000,
+    )),
+  ]);
+  if (startInfo.captureSampleCount % reference.channels !== 0 ||
+      startInfo.maximumFrames !== audioContext.sampleRate * 300 ||
+      sessionRecordStopButton.disabled) {
+    throw new Error(`The session recorder returned invalid start state: ${JSON.stringify({
+      startInfo,
+      stopDisabled: sessionRecordStopButton.disabled,
+      recorderState: sessionRecorder?.state,
+      routeReady: Boolean(workletNode && decodedAudio && audioContext),
+    })}.`);
+  }
+
+  playbackOffset = 0;
+  if (playButton.disabled) {
+    throw new Error("The local-guitar Play control is still disabled before recorder playback.");
+  }
+  playButton.click();
+  await Promise.race([
+    playTask,
+    new Promise((_, reject) => setTimeout(
+      () => reject(new Error("Timed out starting recorded local guitar playback.")), 5000,
+    )),
+  ]);
+  if (!activeSource) {
+    throw new Error(`The Play control returned without an active guitar source: ${audioStatus.textContent}`);
+  }
+  const playbackDeadline = performance.now() + decodedAudio.duration * 1000 + 5000;
+  while (activeSource) {
+    if (performance.now() >= playbackDeadline) {
+      throw new Error("The recorded local-guitar source did not finish before the recorder test deadline.");
+    }
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  stopSource(false);
+  await waitForBrowserSmokeWorkletBarrier(false);
+  sessionRecordStopButton.click();
+  const result = await Promise.race([
+    sessionRecordStopTask,
+    new Promise((_, reject) => setTimeout(
+      () => reject(new Error("Timed out finalizing the processed WAV take.")), 8000,
+    )),
+  ]);
+
+  if (workletNode !== originalNode || result.droppedFrames !== 0 ||
+      result.frames <= 0 || result.sampleRate !== audioContext.sampleRate ||
+      result.channels !== reference.channels ||
+      result.wavBytes !== 44 + result.frames * result.channels * 2 ||
+      result.ringBytes !== 32 + 65536 * result.channels * 4 ||
+      wasmMemoryBytes !== originalMemoryBytes || chainMemoryBytes !== originalChainBytes ||
+      sessionRecorder || sessionRecordDownload.hidden ||
+      !sessionRecordDownload.download.endsWith(".wav")) {
+    throw new Error(`Session recording changed the route or produced invalid bounded output: ${JSON.stringify({
+      sameWorklet: workletNode === originalNode,
+      droppedFrames: result.droppedFrames,
+      frames: result.frames,
+      sampleRate: result.sampleRate,
+      channels: result.channels,
+      wavBytes: result.wavBytes,
+      ringBytes: result.ringBytes,
+      wasmMemoryBytes,
+      originalMemoryBytes,
+      chainMemoryBytes,
+      originalChainBytes,
+      downloadHidden: sessionRecordDownload.hidden,
+    })}`);
+  }
+
+  const audio = await audioContext.decodeAudioData(await result.blob.arrayBuffer());
+  if (audio.sampleRate !== result.sampleRate || audio.numberOfChannels !== result.channels ||
+      audio.length !== result.frames) {
+    throw new Error("The exported processed WAV did not decode to its declared format and frame count.");
+  }
+  const captured = new Float32Array(captureBuffer);
+  const firstSample = startInfo.captureSampleCount;
+  const sampleCount = result.frames * result.channels;
+  if (firstSample + sampleCount > captured.length ||
+      Atomics.load(captureView, 0) < firstSample + sampleCount) {
+    throw new Error("The session take did not align with the live AudioWorklet output capture.");
+  }
+  let maxQuantizationError = 0;
+  let sumSquares = 0;
+  let outputSquares = 0;
+  let capturedSquares = 0;
+  let capturedPeak = 0;
+  let exportedPeak = 0;
+  for (let frame = 0; frame < result.frames; frame += 1) {
+    for (let channel = 0; channel < result.channels; channel += 1) {
+      const index = frame * result.channels + channel;
+      const expected = captured[firstSample + index];
+      const exported = audio.getChannelData(channel)[frame];
+      if (!Number.isFinite(expected) || !Number.isFinite(exported)) {
+        throw new Error(`The processed take contains a non-finite sample at frame ${frame}.`);
+      }
+      const error = Math.abs(expected - exported);
+      maxQuantizationError = Math.max(maxQuantizationError, error);
+      sumSquares += error * error;
+      outputSquares += exported * exported;
+      capturedSquares += expected * expected;
+      capturedPeak = Math.max(capturedPeak, Math.abs(expected));
+      exportedPeak = Math.max(exportedPeak, Math.abs(exported));
+    }
+  }
+  const sampleCountSafe = Math.max(sampleCount, 1);
+  const rmsQuantizationError = Math.sqrt(sumSquares / sampleCountSafe);
+  const outputRms = Math.sqrt(outputSquares / sampleCountSafe);
+  const capturedRms = Math.sqrt(capturedSquares / sampleCountSafe);
+  if (maxQuantizationError > 1.1 / 32768 || outputRms <= 1e-4) {
+    throw new Error(`Exported WAV does not match the processed AudioWorklet output: ${JSON.stringify({
+      maxQuantizationError,
+      rmsQuantizationError,
+      outputRms,
+      capturedRms,
+      capturedPeak,
+      exportedPeak,
+      frames: result.frames,
+      audioContextState: audioContext.state,
+      activeSource: activeSource !== null,
+    })}`);
+  }
+  return {
+    format: "PCM16 WAV",
+    sourceRms,
+    sampleRate: result.sampleRate,
+    channels: result.channels,
+    frames: result.frames,
+    seconds: result.frames / result.sampleRate,
+    droppedFrames: result.droppedFrames,
+    ringBytes: result.ringBytes,
+    wavBytes: result.wavBytes,
+    maximumFiveMinuteStereoWavBytes: 44 + Math.floor(result.sampleRate * 300) * 2 * 2,
+    maxQuantizationError,
+    rmsQuantizationError,
+    outputRms,
+    sameWorklet: true,
+    addedDspStages: 0,
+    addedWasmBytes: 0,
+    pcmConversionsInsideEffectChain: 0,
+  };
+}
+
 async function runEffectSwitchContinuityBrowserSmokeTest(
   reference, captureView, captureBuffer, options = {},
 ) {
@@ -46299,7 +46604,7 @@ async function runBrowserSelfTest() {
     }
     const knownCategories = new Set([...effectCategoryFilter.options].map((option) => option.value));
         const expectedEffectIds = Array.from({ length: EFFECT_NAMES.length }, (_, index) => index);
-    const focusedEffectOnly = ["studio-pan-delay", "essex-vibe", "stadium-dynamics-sidechain", "fast-hard-gate", "gate-expander", "adaptive-noise-reducer", "fractal-plex-verb", "fractal-plex-detune", "fractal-plex-time-lfo", "cabinet-ir-filters", "muff-fuzz", "glooper", "deluxe-looper", "phrase-looper", "shuffling-looper", "fractal-tremolo-start-phase", "ladder-filter", "stereo-harmonic-tremolo", "step-tremolo", "heliosphere-delay", "dynamic-bloom", "crystal-echoes", "crisscross-delay", "tesselator-delay", "acoustic-simulator", "porta-box424", "prime-eleven-reverb", "spring-reverb", "room-reverb-tail-modes", "reverse-reverb", "prime-bbd-delay", "feedbacker", "project-shimmer-verb", "xr1-wow-flutter", "mice-distortion", "treble-booster", "audio-driven-synth", "tone-master-tube-bias-tremolo", "synth-texture-reverb", "five-band-eq", "prime-drum-machine", "fractal-global-mix-delay", "delay-tap-tempo", "project-tap-tempo", "fractal-multitap-global-mix", "fractal-resonator", "fractal-resonator-input-gain", "fractal-chromatic-pitch", "compressor-gain-reduction", "pedal-compressor-sidechain", "optical-compressor-sidechain", "fet-compressor-sidechain", "rhythm-tap-delay", "fractal-tzf-auto"].includes(
+    const focusedEffectOnly = ["studio-pan-delay", "essex-vibe", "stadium-dynamics-sidechain", "fast-hard-gate", "gate-expander", "adaptive-noise-reducer", "fractal-plex-verb", "fractal-plex-detune", "fractal-plex-time-lfo", "cabinet-ir-filters", "muff-fuzz", "glooper", "deluxe-looper", "phrase-looper", "shuffling-looper", "fractal-tremolo-start-phase", "ladder-filter", "stereo-harmonic-tremolo", "step-tremolo", "heliosphere-delay", "dynamic-bloom", "crystal-echoes", "crisscross-delay", "tesselator-delay", "acoustic-simulator", "porta-box424", "prime-eleven-reverb", "spring-reverb", "room-reverb-tail-modes", "reverse-reverb", "prime-bbd-delay", "feedbacker", "project-shimmer-verb", "xr1-wow-flutter", "mice-distortion", "treble-booster", "audio-driven-synth", "tone-master-tube-bias-tremolo", "synth-texture-reverb", "five-band-eq", "prime-drum-machine", "fractal-global-mix-delay", "delay-tap-tempo", "project-tap-tempo", "fractal-multitap-global-mix", "fractal-resonator", "fractal-resonator-input-gain", "fractal-chromatic-pitch", "compressor-gain-reduction", "pedal-compressor-sidechain", "optical-compressor-sidechain", "fet-compressor-sidechain", "rhythm-tap-delay", "fractal-tzf-auto", "tonegrid-session-recorder"].includes(
       new URLSearchParams(location.search).get("selftest"),
     ) || new URLSearchParams(location.search).get("selftest") === "noise-gate-sidechain" ||
       new URLSearchParams(location.search).get("selftest") === "optical-compressor-sidechain" ||
@@ -51892,6 +52197,24 @@ async function runBrowserSelfTest() {
           testResult.dataset.status = "passed";
           testResult.textContent = JSON.stringify(focusedReport);
           document.title = "PASS · TabletFX ADT Spread browser test";
+          return;
+        }
+        if (new URLSearchParams(location.search).get("selftest") === "tonegrid-session-recorder") {
+          testResult.textContent = "Recording and validating a processed PCM16 WAV from local guitar playback…";
+          const sessionRecorderSmoke = await runToneGridSessionRecorderBrowserSmokeTest(
+            reference, captureView, captureBuffer,
+          );
+          const focusedReport = {
+            result: "passed",
+            browser: navigator.userAgent,
+            sampleRate: audioContext.sampleRate,
+            channels: reference.channels,
+            frames: reference.frames,
+            sessionRecorder: sessionRecorderSmoke,
+          };
+          testResult.dataset.status = "passed";
+          testResult.textContent = JSON.stringify(focusedReport);
+          document.title = "PASS · TabletFX processed-session recorder test";
           return;
         }
         if (new URLSearchParams(location.search).get("selftest") === "effect-switch-continuity") {

@@ -1151,6 +1151,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                   stereo_harmonic_tremolo_only: bool = False,
                   ratchet_only: bool = False,
                   effect_switch_continuity_only: bool = False,
+                  session_recorder_only: bool = False,
                   multi_delay_echo_drive_only: bool = False,
                   nonlinear_reverb_only: bool = False,
                   heliosphere_delay_only: bool = False,
@@ -1247,6 +1248,10 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
         if effect_switch_continuity_only and prerecorded_guitar_source is None:
             raise SystemExit(
                 "Effect-switch continuity browser test requires the local prerecorded stereo Guitar-TECHS DI fixture."
+            )
+        if session_recorder_only and prerecorded_guitar_source is None:
+            raise SystemExit(
+                "Session-recorder browser test requires the local prerecorded Guitar-TECHS DI fixture."
             )
         if multi_delay_echo_drive_only and prerecorded_guitar_source is None:
             raise SystemExit(
@@ -1383,6 +1388,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                      or muff_fuzz_only or glooper_only or ladder_filter_only
                             or stereo_harmonic_tremolo_only or ratchet_only
                             or effect_switch_continuity_only
+                            or session_recorder_only
                         or nonlinear_reverb_only or heliosphere_delay_only
                           or dynamic_bloom_only or crystal_echoes_only
                            or crisscross_delay_only or tesselator_delay_only
@@ -2030,6 +2036,8 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             url = base_url + "/web/index.html?selftest=ratchet"
         elif effect_switch_continuity_only:
             url = base_url + "/web/index.html?selftest=effect-switch-continuity"
+        elif session_recorder_only:
+            url = base_url + "/web/index.html?selftest=tonegrid-session-recorder"
         elif multi_delay_echo_drive_only:
             url = base_url + "/web/index.html?selftest=multi-delay-echo-drive"
         elif nonlinear_reverb_only:
@@ -2551,6 +2559,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                 or ladder_filter_only
                 or stereo_harmonic_tremolo_only
                 or ratchet_only or effect_switch_continuity_only
+                or session_recorder_only
                 or nonlinear_reverb_only
                 or glooper_only or phrase_looper_only or shuffling_looper_only
                 or cabinet_ir_filters_only
@@ -2947,6 +2956,7 @@ def main() -> None:
         "test-stereo-harmonic-tremolo",
         "test-ratchet",
         "test-effect-switch-continuity",
+        "test-session-recorder",
         "test-multi-delay-echo-drive",
         "test-nonlinear-reverb",
         "test-heliosphere-delay",
@@ -3062,6 +3072,8 @@ def main() -> None:
         browser_test(ratchet_only=True)
     elif action == "test-effect-switch-continuity":
         browser_test(effect_switch_continuity_only=True)
+    elif action == "test-session-recorder":
+        browser_test(session_recorder_only=True)
     elif action == "test-multi-delay-echo-drive":
         browser_test(multi_delay_echo_drive_only=True)
     elif action == "test-nonlinear-reverb":
