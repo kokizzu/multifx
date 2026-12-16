@@ -10723,8 +10723,53 @@
         "If pursuing the VST3 host, pin the reviewed SDK and preserve MIT notices; require Ubuntu 24.04 LTS x86_64/GCC 13.3+ and a native supported-MSVC Windows build/host test. Define trust, isolation, crash recovery, and CPU/memory limits for arbitrary native plugin code before enabling untrusted plugins.",
         "If pursuing TONE3000, configure the developer account/client_id and user-authorized OAuth 2.0 PKCE; keep the secret server-only. Permit only explicit per-user model downloads; no scrape, bulk fetch, catalog mirror/cache, preload, bundle, rehost, or redistribution. Preserve creator metadata/licenses and TONE3000 branding/cross-promotion, require explicit opt-in for any audio upload, and clarify offline retention after revocation before promising it.",
         "Complete prepared browser/WASM full-graph/preset replacement and validate representative no-gap graph changes. Per-effect enabled-bit changes use the 256-frame EffectSwitchTransition output correction, not a wet/dry crossfade; the focused continuity test passes its listed cases but does not establish full graph replacement, and no effect-toggle defect was established by this audit.",
-        "Implement independently authored JAM practice/scale and LEARN learning-catalogue workflows; keep this open until automated tests and manual verification cover both. Do not copy or redistribute ToneGrid lesson/media content, and do not claim full product or content parity."
+        "Complete JAM beyond the published scale/key guide: determine an allowed backing-track source or user-supplied track flow, then implement and verify track filtering/playback and any track-derived key/scale suggestions. Do not copy ToneGrid catalog or media.",
+        "Implement the bounded local LEARN notebook using only user-entered song/artist labels, personal notes, and self-reported progress. Keep catalog search, video, lesson media, ToneBank, accounts, and network sync out of scope.",
+        "Manually verify the JAM guide on phone and tablet layouts and with a screen reader; the automated browser regression covers selector labels and table semantics, but these device/assistive-technology checks have not run."
       ],
+      "jam_learn_audit": {
+        "checked_at": "2026-12-16",
+        "tonegrid_source_snapshot": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "official_manual": {
+          "url": "https://www.tonegrid.net/documentation/",
+          "displayed_version": "Tonegrid 1.1.62",
+          "jam": "Section 12, Choose and play: choose a scale, key, and 6- or 7-string fretboard; filter and play tracks by style/key/tempo; player volume controls backing while Tonegrid Volume controls guitar. The manual says key/tempo filters do not transpose or time-stretch the video; online playback requires internet and a selected track may suggest a scale/key.",
+          "learn": "Section 13, Find a lesson: Guitar Club song/artist search, lesson parts, video pause/replay controls, saved lessons, and a matching ToneBank sound.",
+          "tonebank": "Section 6: ToneBank songs/artists and parts such as Rhythm, Intro, Clean, Lead, and Solo. This licensed preset/catalog content is explicitly out of scope."
+        },
+        "jam_guide": {
+          "implementation_commit": "600744c1bfa3f368f32946affc1cf77faa4992d0",
+          "status": "Project-authored browser scale/key fretboard guide implemented; broader JAM backing-track catalogue, filtering, playback, and track-suggested key/scale workflows remain open.",
+          "coverage": "Neutral C Major / standard six-string defaults; 12 chromatic keys; seven scales; standard six- or seven-string tuning; open string through fret 24; root and scale-tone markers. This is only the guide portion of the ToneGrid manual workflow.",
+          "automated_test": "make -s web-test-jam-fretboard passes in headless Chrome. It checks default/changed selectors, pitch-class mapping, six/seven-string rows, root markers, accessible labels/caption, and 175 rendered fret cells. The test created no AudioContext.",
+          "measurements": {
+            "rendered_fret_cells": 175,
+            "dom_nodes": 325,
+            "render_iterations": 30,
+            "median_render_ms": 0.7150001525878906,
+            "p95_render_ms": 1.1699998378753662,
+            "chrome_heap_snapshot_before_bytes": 635922,
+            "chrome_heap_snapshot_after_bytes": 635922,
+            "chrome_heap_snapshot_delta_bytes": 0,
+            "heap_note": "Chrome performance.memory whole-page snapshots; includes page overhead and unreclaimed garbage, not a precise retained-memory measure.",
+            "added_dsp_processors": 0,
+            "incremental_dsp_load_percent": 0,
+            "audio_context_created": false,
+            "added_audio_state_or_sample_buffer": false
+          },
+          "qualification": "UI-only browser run on this desktop, not a phone/tablet or assistive-technology validation, audio-path benchmark, or device-memory guarantee."
+        },
+        "learn_plan": {
+          "status": "Manual audit complete; local notebook not implemented.",
+          "bounded_scope": "Store only user-entered song/artist labels, personal practice notes, and self-reported progress locally. No catalog search, lesson/video embedding or download, licensed lesson/media, ToneBank preset data, account, or network sync.",
+          "manual_checks_remaining": [
+            "Phone layout and interaction",
+            "Tablet layout and interaction",
+            "Screen-reader navigation and announcements"
+          ]
+        },
+        "license_boundary": "ToneGrid application code is AGPL-3.0-only; third-party catalog, video, lesson, and ToneBank content have separate terms. Multifx uses behavior documentation only and copies no ToneGrid code or assets. The versioned online manual is separate evidence from the pinned source snapshot."
+      },
       "reverb_mode_crosswalk": {
         "multifx_hall": "Hall Reverb ID 29 is the nearest broad role for a large sustained space, but is a separate project-authored algorithm with different controls and no ToneGrid Dattorro, parameter, or sound-parity claim.",
         "multifx_room": "Room Reverb ID 28 Small/Large selects different comb-delay geometry; its Large setting is not ToneGrid's Large Dattorro mode.",
@@ -10792,7 +10837,7 @@
         }
       },
       "qualification": "This is an adoption roadmap, not a claim of source or application parity. ToneGrid's original application code is AGPL-3.0-only; confirmed original illustrations and specific partner-contributed presets also fall under that grant to the extent applicable rights are held. NAM captures, IRs, lesson media, partner logos, and other third-party content keep separate terms. Multifx does not copy source or bundle those assets. VST3 and TONE3000 are separate optional integrations, not pedal DSP effects.",
-      "status": "The pre-pedal PitchEngine, bounded NAM metadata inspector, and native NAM A2 runtime are published. Native model-attached Amp EQ and static metadata normalization are published in 1089243a9c0cf2a6e01b4ddfbb432b2b0f5b5805. ToneGrid adoption continues with application graph and host integration, full presets, calibration, recording, and any in-scope application workflows. WASAPI device-rate adaptation is published in e731014fe37752c0359c94b5ee8a088e3ff6d718. Native preset graph runtime subset is published in 8a593c7df72547a1e31a94a1bc28c682b498f85c. Per-model NAM input compensation is implemented in the native runtime and Windows launch-time route; persistent settings, device/interface calibration, and browser/WASM routing remain open. Browser effect-scene schema v2 is published in 94fb8b3b9755c194dac754bc343c8715904bac97; it is a partial mask/Clean Boost scene feature, not complete preset loading. Browser effect-scene schema v3 is published in 75218e18c96060e70e22abbc505ad994c9cbc88e; it adds one validated Grunt Boost parameter to partial browser scenes, not complete preset loading. The bounded browser processed-take recorder is published in 070f346e02a2f7ee3786cbce521c8cadccf67192; it is one output-only recording slice, not a complete general session recorder. Browser native-v2 preset import is published in 46f891a9a071d165617822b6f0c1ffe5543b447a; it is a strict Clean Boost/Standard Delay subset, not complete browser preset or graph editing. Native and browser Grunt Boost preset-v2 support is published in b7de8764a03c94ce0ac09a9eeb556e123d921421; full graph and cross-platform host integration remain open. The Android Oboe callback boundary is published in 0b601a7db88b730db4bbf94cf22e1a44095bb0f3, and the Linux JACK/PipeWire one-effect CLI host is published in 70d03ae6810734715df3ddcdfc452eaa885938fc. These are partial host paths: Android app/device integration, Linux real-server routing, and complete no-gap preset/graph switching remain open. Linux live preset/scene CLI support is published in f15d5292dc176307e0e008fef820cdb6b1fad727 and passes portable local-DI tests. No interactive CLI session, running JACK/PipeWire server, or physical device route has been verified. Android app/device integration, physical Windows endpoint behavior, and complete cross-platform preset/scene workflows remain open. JAM and LEARN are explicit, independently authored workflow goals, not scope decisions; both remain unimplemented. Do not copy or redistribute ToneGrid lesson/media content, and do not claim full product or content parity."
+      "status": "The pre-pedal PitchEngine, bounded NAM metadata inspector, and native NAM A2 runtime are published. Native model-attached Amp EQ and static metadata normalization are published in 1089243a9c0cf2a6e01b4ddfbb432b2b0f5b5805. ToneGrid adoption continues with application graph and host integration, full presets, calibration, recording, and any in-scope application workflows. WASAPI device-rate adaptation is published in e731014fe37752c0359c94b5ee8a088e3ff6d718. Native preset graph runtime subset is published in 8a593c7df72547a1e31a94a1bc28c682b498f85c. Per-model NAM input compensation is implemented in the native runtime and Windows launch-time route; persistent settings, device/interface calibration, and browser/WASM routing remain open. Browser effect-scene schema v2 is published in 94fb8b3b9755c194dac754bc343c8715904bac97; it is a partial mask/Clean Boost scene feature, not complete preset loading. Browser effect-scene schema v3 is published in 75218e18c96060e70e22abbc505ad994c9cbc88e; it adds one validated Grunt Boost parameter to partial browser scenes, not complete preset loading. The bounded browser processed-take recorder is published in 070f346e02a2f7ee3786cbce521c8cadccf67192; it is one output-only recording slice, not a complete general session recorder. Browser native-v2 preset import is published in 46f891a9a071d165617822b6f0c1ffe5543b447a; it is a strict Clean Boost/Standard Delay subset, not complete browser preset or graph editing. Native and browser Grunt Boost preset-v2 support is published in b7de8764a03c94ce0ac09a9eeb556e123d921421; full graph and cross-platform host integration remain open. The Android Oboe callback boundary is published in 0b601a7db88b730db4bbf94cf22e1a44095bb0f3, and the Linux JACK/PipeWire one-effect CLI host is published in 70d03ae6810734715df3ddcdfc452eaa885938fc. These are partial host paths: Android app/device integration, Linux real-server routing, and complete no-gap preset/graph switching remain open. Linux live preset/scene CLI support is published in f15d5292dc176307e0e008fef820cdb6b1fad727 and passes portable local-DI tests. No interactive CLI session, running JACK/PipeWire server, or physical device route has been verified. Android app/device integration, physical Windows endpoint behavior, and complete cross-platform preset/scene workflows remain open. The independently authored JAM scale/key guide is published in 600744c1bfa3f368f32946affc1cf77faa4992d0; full JAM backing-track cataloguing, filtering, playback, and track-suggested key/scale workflows remain open. The Manual v1.1.62 LEARN audit is complete; a bounded local user-entered notebook is planned and no licensed catalog, video, lesson, or ToneBank content is in scope. Manual phone, tablet, and screen-reader checks remain open. Do not copy or redistribute ToneGrid lesson/media content, and do not claim full product or content parity."
     }
   ],
   "previous_checkpoint": {
