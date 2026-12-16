@@ -1,0 +1,44 @@
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    find_path(TABLETFX_JACK_INCLUDE_DIR jack/jack.h)
+    find_library(TABLETFX_JACK_LIBRARY NAMES jack)
+
+    if(TABLETFX_JACK_INCLUDE_DIR AND TABLETFX_JACK_LIBRARY)
+        add_library(tabletfx_linux_jack_bridge STATIC
+            src/audio/linux_jack_bridge.cpp)
+        target_include_directories(tabletfx_linux_jack_bridge PUBLIC include)
+        target_link_libraries(tabletfx_linux_jack_bridge
+            PUBLIC tabletfx_wasapi_live_processor)
+        target_compile_options(tabletfx_linux_jack_bridge PRIVATE
+            -Wall -Wextra -Wpedantic)
+
+        add_executable(tabletfx_linux_jack_host apps/linux_jack_host.cpp)
+        target_include_directories(tabletfx_linux_jack_host PRIVATE
+            "${TABLETFX_JACK_INCLUDE_DIR}")
+        target_link_libraries(tabletfx_linux_jack_host PRIVATE
+            tabletfx_linux_jack_bridge "${TABLETFX_JACK_LIBRARY}")
+        target_compile_options(tabletfx_linux_jack_host PRIVATE
+            -Wall -Wextra -Wpedantic)
+
+        add_executable(tabletfx_linux_jack_host_tests
+            tests/test_linux_jack_bridge.cpp)
+        target_link_libraries(tabletfx_linux_jack_host_tests PRIVATE
+            tabletfx_linux_jack_bridge)
+        target_compile_definitions(tabletfx_linux_jack_host_tests PRIVATE
+            TABLETFX_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+        target_compile_options(tabletfx_linux_jack_host_tests PRIVATE
+            -Wall -Wextra -Wpedantic)
+        if(BUILD_TESTING)
+            add_test(NAME tabletfx_linux_jack_host_tests
+                COMMAND tabletfx_linux_jack_host_tests)
+            add_test(NAME tabletfx_linux_jack_host_help
+                COMMAND tabletfx_linux_jack_host --help)
+            add_test(NAME tabletfx_linux_jack_host_effect_list
+                COMMAND tabletfx_linux_jack_host --list-effects)
+            set_tests_properties(tabletfx_linux_jack_host_effect_list
+                PROPERTIES PASS_REGULAR_EXPRESSION "clean-boost")
+        endif()
+    else()
+        message(STATUS
+            "JACK development files were not found; Linux JACK host targets are disabled")
+    endif()
+endif()

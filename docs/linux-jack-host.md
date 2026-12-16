@@ -1,0 +1,86 @@
+# Linux JACK live audio host
+
+The Linux command-line host uses the JACK client API and works through a JACK
+server or a PipeWire JACK compatibility server. It reuses the portable
+`WasapiLiveEffectProcessor`; the effect code itself does not depend on WASAPI.
+The host selects one effect stage at startup and adds the shared processor's
+output stage. Loading and changing presets is outside this first host slice.
+
+## Build and run
+
+The JACK development headers and client library must already be installed.
+Configure/build in the separate ignored `build/linux-jack-host` directory:
+
+```sh
+make build-linux-jack-host
+make test-linux-jack-host
+```
+
+The host never starts JACK or changes system audio settings. When using
+PipeWire's JACK compatibility client, prefix it with `pw-jack`:
+
+```sh
+pw-jack build/linux-jack-host/tabletfx_linux_jack_host --list-ports
+pw-jack build/linux-jack-host/tabletfx_linux_jack_host \
+  --effect mice-distortion --channels 1
+```
+
+The host registers `Multifx:input_1` and `Multifx:output_1` for the default
+mono guitar path. It auto-connects the first physical audio capture and
+playback ports when JACK reports them. Otherwise, connect ports in a patchbay
+or pass exact names from `--list-ports`:
+
+```sh
+pw-jack build/linux-jack-host/tabletfx_linux_jack_host \
+  --effect mice-distortion --capture-port 'device:capture_1' \
+  --playback-port 'device:playback_1'
+```
+
+For stereo, use `--channels 2` and repeat each explicit port option once.
+`--manual-routing` registers the ports but leaves connections to a patchbay or
+`jack_connect`. A missing route is fail-silent; the main thread reports route
+loss and resumes processing after the connections return. If the JACK server
+stops, the client retries the connection. A sample-rate or quantum change
+silences the callback while the host rebuilds the effect and buffers outside
+the audio callback.
+
+## Audio and callback boundaries
+
+JACK delivers planar float32 at the server's one active sample rate. The bridge
+copies the selected mono or stereo planes into the processor's interleaved
+float32 workspace once at input and copies the result back to JACK's output
+planes once at output. This is layout adaptation only: channels and sample rate
+stay the same, and the DSP chain remains float32 from its first stage through
+its final stage. There is no PCM conversion, generic channel remapping, or
+device-rate conversion between effects. The JACK server or its hardware backend
+owns any physical-interface PCM conversion at the device boundary.
+
+All workspaces and effect state are prepared before activation. The JACK
+callback only reads JACK buffers, copies float samples, runs processor blocks
+of at most 128 frames, and writes output. It does not allocate, lock, log, or
+perform file/network I/O. Variable callback lengths up to the prepared
+capacity are split into bounded processor blocks. If a callback exceeds the
+capacity, it writes silence and asks the control thread to reprepare; capacities
+above 32,768 frames are rejected.
+
+The host reports the actual server sample rate and quantum, selected effect,
+registered port names, workspace bytes, processor object bytes, selected
+effect state when the processor exposes it, and JACK xrun count. The automated
+test reports the Mice Distortion bridge's p50/p95 time as a percentage of the
+48 kHz / 128-frame callback deadline, using local prerecorded Guitar-TECHS DI
+audio. That is a software callback measurement, not a complete chain budget or
+a hardware round-trip latency measurement.
+
+Repeated Release runs on an AMD Ryzen 9 5950X with GCC 13.3 measured 1.560–2.871 µs
+p50 and 1.660–3.080 µs p95 per stereo 128-frame callback: 0.05850–0.10766%
+p50 and 0.06225–0.11550% p95 of the 2.667 ms deadline. The measured path
+included the Mice Distortion processor, shared output limiter, and
+planar/interleaved copies. Both runs made zero callback allocations. The
+prepared 512-frame stereo test workspace was 8,192 B, the shared processor
+object was 11,360 B, and Mice Distortion state was 104 B. The run-to-run range
+is a reference point, not a target-device budget.
+
+Real JACK/PipeWire server routing, physical input/output, server restart,
+device removal/reconnect, and measured hardware round-trip latency still need a
+manual audio-interface check. The minimal host does not yet load a preset graph
+or switch among effects while running.

@@ -72,8 +72,10 @@ latency, and memory reporting aligned across the interface and DSP.
   blocks through the shared chain, converts the processor's channel layout at
   its input/output boundaries when needed, then encodes the final float block
   for the render endpoint. The browser test path already uses floating-point
-  samples. Android and Linux live host adapters are not present yet; verify
-  these same boundaries when they are implemented.
+  samples. Linux JACK/PipeWire receives planar float32 at the server rate and
+  uses preallocated planar/interleaved copies around the shared processor;
+  JACK/server owns physical-interface PCM and rate conversion. Android Oboe
+  remains unimplemented; verify the same single-boundary rule there.
 - The WASAPI preset-graph adapter uses the same callback boundary: dry float32
   passthrough remains active during control-thread graph preparation, and the
   prepared graph switches over 256 frames without a silent block or callback

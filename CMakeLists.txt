@@ -1744,3 +1744,5 @@ target_link_libraries(tabletfx_pre_pedal_pitch_engine_bench PRIVATE tabletfx_cor
 
 add_executable(tabletfx_lfo1_sync_bench apps/lfo1_sync_bench.cpp)
 target_link_libraries(tabletfx_lfo1_sync_bench PRIVATE tabletfx_core)
+
+include(cmake/LinuxJackHost.cmake)

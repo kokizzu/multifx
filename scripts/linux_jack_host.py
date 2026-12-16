@@ -1,0 +1,73 @@
+#!/usr/bin/env python3
+"""Build and test the Linux JACK host in its own ignored build directory."""
+
+from __future__ import annotations
+
+import argparse
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+
+
+ROOT = Path(__file__).resolve().parents[1]
+BUILD_DIR = ROOT / "build" / "linux-jack-host"
+TARGETS = ("tabletfx_linux_jack_host", "tabletfx_linux_jack_host_tests")
+
+
+def executable(name: str) -> str:
+    candidates = [Path("/usr/bin") / name, Path("/usr/local/bin") / name]
+    found = shutil.which(name)
+    if found:
+        candidates.append(Path(found))
+    for candidate in candidates:
+        if not candidate.is_file():
+            continue
+        try:
+            result = subprocess.run([str(candidate), "--version"],
+                                     capture_output=True, text=True,
+                                     check=False)
+        except OSError:
+            continue
+        if result.returncode == 0:
+            return str(candidate)
+    raise SystemExit(f"No working {name} executable was found")
+
+
+def run(command: list[str]) -> None:
+    print("+ " + " ".join(command), flush=True)
+    subprocess.run(command, cwd=ROOT, check=True)
+
+
+def configure(cmake: str) -> None:
+    command = [cmake, "-S", str(ROOT), "-B", str(BUILD_DIR),
+               "-DCMAKE_BUILD_TYPE=Release", "-DBUILD_TESTING=ON"]
+    if shutil.which("ninja"):
+        command.extend(["-G", "Ninja"])
+    run(command)
+
+
+def build_targets(cmake: str) -> None:
+    run([cmake, "--build", str(BUILD_DIR), "--target", *TARGETS,
+         "--parallel", str(min(4, os.cpu_count() or 1))])
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("action", choices=("build", "test"))
+    args = parser.parse_args()
+    if sys.platform != "linux":
+        raise SystemExit("The JACK host build target is Linux-only")
+    cmake = executable("cmake")
+    configure(cmake)
+    build_targets(cmake)
+    if args.action == "test":
+        ctest = executable("ctest")
+        run([ctest, "--test-dir", str(BUILD_DIR), "-C", "Release",
+             "--output-on-failure", "-V", "-R",
+             "^tabletfx_linux_jack_host_(tests|help|effect_list)$"])
+
+
+if __name__ == "__main__":
+    main()
