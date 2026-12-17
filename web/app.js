@@ -8590,6 +8590,7 @@ function parseEffectSceneDocument(parsed) {
 }
 
 const MAX_BROWSER_PRESET_IMPORT_BYTES = 1024 * 1024;
+const BROWSER_PRESET_NAM_EFFECT_ID = "nam-amp";
 const BROWSER_PRESET_EFFECT_INDEX = Object.freeze({
   compressor: 6,
   "envelope-wah": 8,
@@ -8686,10 +8687,113 @@ function validateBrowserPresetName(value, label) {
   }
 }
 
+const BROWSER_PRESET_NAM_NEUTRAL_PARAMETERS = Object.freeze({
+  input_compensation_db: { type: "number", value: 0 },
+  normalization_enabled: { type: "boolean", value: false },
+  normalization_trim_db: { type: "number", value: 0 },
+  amp_eq_enabled: { type: "boolean", value: false },
+  amp_eq_bass_db: { type: "number", value: 0 },
+  amp_eq_mid_db: { type: "number", value: 0 },
+  amp_eq_treble_db: { type: "number", value: 0 },
+  amp_eq_low_cut_enabled: { type: "boolean", value: false },
+  amp_eq_low_cut_hz: { type: "number", value: 80 },
+  amp_eq_high_cut_enabled: { type: "boolean", value: false },
+  amp_eq_high_cut_hz: { type: "number", value: 8000 },
+  amp_eq_low_mid_hz: { type: "number", value: 250 },
+  amp_eq_low_mid_db: { type: "number", value: 0 },
+  amp_eq_low_mid_q: { type: "number", value: 1 },
+  amp_eq_presence_hz: { type: "number", value: 3000 },
+  amp_eq_presence_db: { type: "number", value: 0 },
+  amp_eq_presence_q: { type: "number", value: 1 },
+  amp_eq_depth_db: { type: "number", value: 0 },
+  amp_eq_depth_hz: { type: "number", value: 100 },
+});
+
+function browserPresetNamAssets(assets) {
+  if (!Array.isArray(assets) || assets.length > 1) {
+    throw new Error("Browser preset import supports at most one exact-hash NAM model reference.");
+  }
+  const result = new Map();
+  for (const [index, asset] of assets.entries()) {
+    assertBrowserPresetObject(asset, `Preset asset ${index + 1}`, [
+      "id", "kind", "path", "sha256", "provenance",
+    ]);
+    validateBrowserPresetId(asset.id, `Preset asset ${index + 1} ID`);
+    if (result.has(asset.id) || asset.kind !== "nam_model" ||
+        typeof asset.path !== "string" || asset.path.length < 1 ||
+        asset.path.length > 240 || !/^[A-Za-z0-9._/-]+$/.test(asset.path) ||
+        asset.path.startsWith("/") || asset.path.includes("//") ||
+        asset.path.split("/").some((part) =>
+          !part || part === "." || part === ".." ||
+          /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\..*)?$/i.test(part)) ||
+        typeof asset.sha256 !== "string" ||
+        !/^[0-9a-f]{64}$/.test(asset.sha256)) {
+      throw new Error("Browser preset assets must be one safe, exact-hash NAM model reference.");
+    }
+    assertBrowserPresetObject(asset.provenance, `Preset asset '${asset.id}' provenance`, [
+      "origin", "license", "attribution",
+    ]);
+    for (const key of ["origin", "license", "attribution"]) {
+      const value = asset.provenance[key];
+      if (typeof value !== "string" || value.trim().length === 0 ||
+          value.length > 512) {
+        throw new Error(`Preset asset '${asset.id}' provenance '${key}' is invalid.`);
+      }
+    }
+    result.set(asset.id, asset);
+  }
+  return result;
+}
+
+function browserPresetNamAsset(parameters, assetsById, label) {
+  if (!Array.isArray(parameters) || parameters.length < 1 ||
+      parameters.length > Object.keys(BROWSER_PRESET_NAM_NEUTRAL_PARAMETERS).length + 1) {
+    throw new Error(`${label} requires one model reference and bounded neutral NAM settings.`);
+  }
+  let modelAsset = null;
+  const seen = new Set();
+  for (const parameter of parameters) {
+    assertBrowserPresetObject(parameter, `${label} parameter`, [
+      "id", "type", "value",
+    ]);
+    validateBrowserPresetId(parameter.id, `${label} parameter ID`);
+    if (seen.has(parameter.id)) {
+      throw new Error(`${label} contains a duplicate parameter.`);
+    }
+    seen.add(parameter.id);
+    if (parameter.id === "model") {
+      if (parameter.type !== "asset" || typeof parameter.value !== "string") {
+        throw new Error(`${label} model must reference a NAM asset ID.`);
+      }
+      modelAsset = assetsById.get(parameter.value) ?? null;
+      if (!modelAsset) {
+        throw new Error(`${label} model must reference its declared NAM asset.`);
+      }
+      continue;
+    }
+    const expected = BROWSER_PRESET_NAM_NEUTRAL_PARAMETERS[parameter.id];
+    if (!expected || parameter.type !== expected.type ||
+        (expected.type === "number" &&
+         (typeof parameter.value !== "number" ||
+          !Number.isFinite(parameter.value))) ||
+        parameter.value !== expected.value) {
+      throw new Error(`${label} uses NAM compensation, normalization, or Amp EQ settings that the browser importer cannot apply.`);
+    }
+  }
+  if (!modelAsset) throw new Error(`${label} must include a model asset reference.`);
+  return modelAsset;
+}
+
 function browserPresetParameterValues(effectId, parameters, label,
                                       includeDefaults = true) {
   if (!Array.isArray(parameters) || parameters.length > 64) {
     throw new Error(`${label} parameters must be a bounded array.`);
+  }
+  if (effectId === BROWSER_PRESET_NAM_EFFECT_ID) {
+    if (parameters.length !== 0) {
+      throw new Error(`${label} cannot change a NAM asset in a scene override.`);
+    }
+    return {};
   }
   const schemas = effectId === "compressor"
     ? {
@@ -8837,36 +8941,54 @@ function parseBrowserPresetDocument(documentText) {
       !Array.isArray(documentValue.scenes) || documentValue.scenes.length > 16) {
     throw new Error("Preset stage, asset, controller, or scene counts exceed the format limits.");
   }
-  if (documentValue.assets.length !== 0 || documentValue.controllers.length !== 0) {
-    throw new Error("Browser preset import does not support external assets or controller assignments yet.");
+  if (documentValue.controllers.length !== 0) {
+    throw new Error("Browser preset import does not support controller assignments yet.");
   }
+  const namAssetsById = browserPresetNamAssets(documentValue.assets);
 
   const stagesById = new Map();
   const effectIds = new Set();
   let previousEffectIndex = -1;
+  let referencedNamAsset = null;
   for (const [index, stage] of documentValue.stages.entries()) {
     assertBrowserPresetObject(stage, `Preset stage ${index + 1}`, [
       "id", "effect_id", "effect_version", "enabled", "parameters",
     ]);
     validateBrowserPresetId(stage.id, `Preset stage ${index + 1} ID`);
     validateBrowserPresetId(stage.effect_id, `Preset stage ${index + 1} effect ID`);
-    if (!Object.prototype.hasOwnProperty.call(
+    const isNamStage = stage.effect_id === BROWSER_PRESET_NAM_EFFECT_ID;
+    if (!isNamStage && !Object.prototype.hasOwnProperty.call(
       BROWSER_PRESET_EFFECT_INDEX, stage.effect_id,
     )) {
-      throw new Error("Browser preset import currently supports Studio Compressor, Envelope Wah, Clean Boost, Delay, Guitar Graphic EQ, project-authored Grunt Boost, and Dattorro Reverb stages.");
+      throw new Error("Browser preset import currently supports Studio Compressor, Envelope Wah, Clean Boost, Delay, Guitar Graphic EQ, project-authored Grunt Boost, Dattorro Reverb, and one final NAM stage.");
     }
-    const effectIndex = BROWSER_PRESET_EFFECT_INDEX[stage.effect_id];
+    const effectIndex = isNamStage
+      ? Math.max(...Object.values(BROWSER_PRESET_EFFECT_INDEX)) + 1
+      : BROWSER_PRESET_EFFECT_INDEX[stage.effect_id];
     if (stage.effect_version !== 1 || typeof stage.enabled !== "boolean" ||
         stagesById.has(stage.id) || effectIds.has(stage.effect_id) ||
-        effectIndex < previousEffectIndex) {
+        effectIndex < previousEffectIndex ||
+        (isNamStage && index !== documentValue.stages.length - 1)) {
       throw new Error("Preset stages require unique version-1 IDs and the supported browser chain order.");
     }
-    browserPresetParameterValues(
-      stage.effect_id, stage.parameters, `Preset stage '${stage.id}'`,
-    );
+    if (isNamStage) {
+      if (referencedNamAsset) {
+        throw new Error("Browser preset import supports only one NAM model stage.");
+      }
+      referencedNamAsset = browserPresetNamAsset(
+        stage.parameters, namAssetsById, `Preset stage '${stage.id}'`,
+      );
+    } else {
+      browserPresetParameterValues(
+        stage.effect_id, stage.parameters, `Preset stage '${stage.id}'`,
+      );
+    }
     previousEffectIndex = effectIndex;
     stagesById.set(stage.id, stage);
     effectIds.add(stage.effect_id);
+  }
+  if (namAssetsById.size !== (referencedNamAsset ? 1 : 0)) {
+    throw new Error("Browser preset NAM assets must be referenced by its single final NAM stage.");
   }
 
   const sceneIds = new Set();
@@ -8921,10 +9043,22 @@ function resolveBrowserPresetState(documentValue, sceneId, currentEnabled) {
   const stages = new Map(documentValue.stages.map((stage) => [stage.id, {
     effect_id: stage.effect_id,
     enabled: stage.enabled,
-    parameters: browserPresetParameterValues(
-      stage.effect_id, stage.parameters, `Preset stage '${stage.id}'`,
-    ),
+    parameters: stage.effect_id === BROWSER_PRESET_NAM_EFFECT_ID
+      ? {}
+      : browserPresetParameterValues(
+        stage.effect_id, stage.parameters, `Preset stage '${stage.id}'`,
+      ),
   }]));
+  const namAssetsById = browserPresetNamAssets(documentValue.assets);
+  const namDocumentStage = documentValue.stages.find(
+    (stage) => stage.effect_id === BROWSER_PRESET_NAM_EFFECT_ID,
+  );
+  const namAsset = namDocumentStage
+    ? browserPresetNamAsset(
+      namDocumentStage.parameters, namAssetsById,
+      `Preset stage '${namDocumentStage.id}'`,
+    )
+    : null;
   let sceneName = "Base preset";
   let outputDsp = documentValue.schema_version >= 3
     ? parseBrowserOutputDspSettings(documentValue.output_dsp, "Preset output DSP")
@@ -8949,6 +9083,7 @@ function resolveBrowserPresetState(documentValue, sceneId, currentEnabled) {
   }
   const enabled = currentEnabled.map((value, index) =>
     BROWSER_PRESET_HOST_CONTROL_INDICES.has(index) ? value : false);
+  const namStage = namDocumentStage ? stages.get(namDocumentStage.id) : null;
   const stageParameters = {
     compressor: {
       threshold_db: -18, ratio: 3, knee_db: 6, attack_ms: 8,
@@ -8962,6 +9097,7 @@ function resolveBrowserPresetState(documentValue, sceneId, currentEnabled) {
     [GUITAR_GRAPHIC_EQ_SCENE_EFFECT_ID]: guitarGraphicEQSceneParameterObject(),
   };
   for (const stage of stages.values()) {
+    if (stage.effect_id === BROWSER_PRESET_NAM_EFFECT_ID) continue;
     enabled[BROWSER_PRESET_EFFECT_INDEX[stage.effect_id]] = stage.enabled;
     if (stage.effect_id === DATTORRO_SCENE_EFFECT_ID) {
       stageParameters[DATTORRO_SCENE_EFFECT_ID] = [
@@ -8989,7 +9125,14 @@ function resolveBrowserPresetState(documentValue, sceneId, currentEnabled) {
       Object.assign(stageParameters[stage.effect_id], stage.parameters);
     }
   }
-  return { enabled, stageParameters, outputDsp, sceneName };
+  return {
+    enabled,
+    stageParameters,
+    outputDsp,
+    sceneName,
+    namEnabled: Boolean(namStage?.enabled),
+    namAssetSha256: namAsset?.sha256 ?? "",
+  };
 }
 
 let browserPresetDocument = null;
@@ -9137,6 +9280,10 @@ function commitBrowserPresetState(state) {
     state.stageParameters[GUITAR_GRAPHIC_EQ_SCENE_EFFECT_ID], false,
   );
   setOutputDspUi(state.outputDsp, false);
+  namModelDesiredEnabled = state.namEnabled;
+  namModelEnabledInput.checked = state.namEnabled;
+  updateNamControls();
+  updateNamModelStatus();
 }
 
 async function applyBrowserPresetSelection() {
@@ -9156,6 +9303,12 @@ async function applyBrowserPresetSelection() {
       : "Preset not applied.";
     return null;
   }
+  if (state.namAssetSha256 &&
+      (!selectedNamModelFile || namModelFileHash !== state.namAssetSha256)) {
+    browserPresetStatus.value =
+      "Preset not applied: select and load the NAM file whose SHA-256 matches this preset.";
+    return null;
+  }
   if (!workletNode) {
     commitBrowserPresetState(state);
     browserPresetStatus.value =
@@ -9163,6 +9316,11 @@ async function applyBrowserPresetSelection() {
     return { accepted: true, applied: false };
   }
   const node = workletNode;
+  if (state.namAssetSha256 && namModelWorkletNode !== node) {
+    browserPresetStatus.value =
+      "Preset not applied: load its exact-hash NAM model into the current audio chain while playback is stopped.";
+    return null;
+  }
   browserPresetApplyButton.disabled = true;
   browserPresetFile.disabled = true;
   try {
@@ -9176,6 +9334,7 @@ async function applyBrowserPresetSelection() {
       enabled: state.enabled,
       stageParameters: state.stageParameters,
       outputDsp: state.outputDsp,
+      namEnabled: state.namEnabled,
     });
     const result = await appliedPromise;
     if (!result.accepted) {
@@ -44672,6 +44831,190 @@ async function runNamModelWorkletBrowserSmokeTest(
   }
   const exactModelHash = namModelFileHash;
 
+  const namPresetFixture = {
+    format: "multifx.preset",
+    schema_version: 3,
+    id: "browser-nam-preset-smoke",
+    name: "Browser NAM preset smoke",
+    revision: 1,
+    routing: { mode: "serial", input_layout: "stereo", output_layout: "stereo" },
+    tempo: { bpm: 120, sync: false },
+    quality: { profile: "balanced", oversampling: 1 },
+    output_dsp: defaultOutputDspSettings(),
+    stages: [{
+      id: "stage.nam",
+      effect_id: BROWSER_PRESET_NAM_EFFECT_ID,
+      effect_version: 1,
+      enabled: true,
+      parameters: [{ id: "model", type: "asset", value: "asset.a2" }],
+    }],
+    assets: [{
+      id: "asset.a2",
+      kind: "nam_model",
+      path: "models/A2.nam",
+      sha256: exactModelHash,
+      provenance: {
+        origin: "local browser smoke fixture",
+        license: "repository test fixture",
+        attribution: "vendored A2 example",
+      },
+    }],
+    controllers: [],
+    scenes: [{
+      id: "scene.nam-bypass",
+      name: "NAM bypass",
+      overrides: [{ stage_id: "stage.nam", enabled: false, parameters: [] }],
+    }],
+  };
+  const browserPresetWithoutNamFixture = structuredClone(namPresetFixture);
+  browserPresetWithoutNamFixture.id = "browser-non-nam-preset-smoke";
+  browserPresetWithoutNamFixture.name = "Browser non-NAM preset smoke";
+  browserPresetWithoutNamFixture.stages = [{
+    id: "stage.clean-boost",
+    effect_id: "clean-boost",
+    effect_version: 1,
+    enabled: true,
+    parameters: [{ id: "gain_db", type: "number", value: 0 }],
+  }];
+  browserPresetWithoutNamFixture.assets = [];
+  browserPresetWithoutNamFixture.scenes = [];
+  const rejectedNamPresets = [];
+  const changedNamCompensation = structuredClone(namPresetFixture);
+  changedNamCompensation.stages[0].parameters.push({
+    id: "input_compensation_db", type: "number", value: 3,
+  });
+  rejectedNamPresets.push(changedNamCompensation);
+  const nonFinalNam = structuredClone(namPresetFixture);
+  nonFinalNam.stages.push({
+    id: "stage.after-nam",
+    effect_id: "clean-boost",
+    effect_version: 1,
+    enabled: true,
+    parameters: [{ id: "gain_db", type: "number", value: 0 }],
+  });
+  rejectedNamPresets.push(nonFinalNam);
+  const multipleNamAssets = structuredClone(namPresetFixture);
+  multipleNamAssets.assets.push({
+    ...multipleNamAssets.assets[0], id: "asset.second",
+  });
+  rejectedNamPresets.push(multipleNamAssets);
+  const unsupportedNamSettingsRejected = rejectedNamPresets.map((preset) => {
+    try {
+      parseBrowserPresetDocument(JSON.stringify(preset));
+      return false;
+    } catch {
+      return true;
+    }
+  });
+  if (unsupportedNamSettingsRejected.some((rejected) => !rejected)) {
+    throw new Error("The browser preset importer accepted unsupported NAM processing, placement, or extra assets.");
+  }
+
+  const mismatchedNamPreset = structuredClone(namPresetFixture);
+  mismatchedNamPreset.assets[0].sha256 = exactModelHash.startsWith("0")
+    ? `1${exactModelHash.slice(1)}` : `0${exactModelHash.slice(1)}`;
+  const effectMaskBeforeHashRejection = enabledEffects();
+  await importBrowserPresetFile(new File([
+    JSON.stringify(mismatchedNamPreset),
+  ], "mismatched-nam-preset.json", { type: "application/json" }));
+  const mismatchedNamApply = await applyBrowserPresetSelection();
+  if (mismatchedNamApply || namModelDesiredEnabled ||
+      namModelEnabledInput.checked || workletNode !== nodeAtStart ||
+      JSON.stringify(enabledEffects()) !== JSON.stringify(effectMaskBeforeHashRejection) ||
+      !browserPresetStatus.value.includes("SHA-256 matches")) {
+    throw new Error(`An exact-hash mismatch did not reject a browser NAM preset without mutating active audio or controls: ${JSON.stringify({ mismatchedNamApply, namModelDesiredEnabled, namEnabledChecked: namModelEnabledInput.checked, sameWorklet: workletNode === nodeAtStart, enabledMaskUnchanged: JSON.stringify(enabledEffects()) === JSON.stringify(effectMaskBeforeHashRejection), status: browserPresetStatus.value })}.`);
+  }
+
+  await importBrowserPresetFile(new File([
+    JSON.stringify(namPresetFixture),
+  ], "exact-nam-preset.json", { type: "application/json" }));
+  browserPresetScene.value = "";
+  const appliedNamPreset = await applyBrowserPresetSelection();
+  if (!appliedNamPreset?.accepted || !appliedNamPreset.namChanged ||
+      appliedNamPreset.namEnabled !== true ||
+      appliedNamPreset.namTransitionFrames !== 256 ||
+      !namModelDesiredEnabled || namModelFileHash !== exactModelHash) {
+    throw new Error(`The exact-hash browser NAM preset did not enable the loaded local model through the existing 256-frame path: ${JSON.stringify(appliedNamPreset)}.`);
+  }
+
+  const namPresetRun = await startCapture();
+  await waitForSamples(8192);
+  browserPresetScene.value = "scene.nam-bypass";
+  const presetBypass = await applyBrowserPresetSelection();
+  await waitForSamples(24576);
+  browserPresetScene.value = "";
+  const presetEnable = await applyBrowserPresetSelection();
+  await waitForSamples(49152);
+  await importBrowserPresetFile(new File([
+    JSON.stringify(browserPresetWithoutNamFixture),
+  ], "preset-without-nam.json", { type: "application/json" }));
+  browserPresetScene.value = "";
+  const presetWithoutNam = await applyBrowserPresetSelection();
+  await waitForSamples(65536);
+  const namPresetCapture = await finishCapture(namPresetRun.startSequence);
+  const namPresetSwitchLoad = measureStage(
+    namPresetCapture.startSequence, namPresetCapture.endSequence,
+  );
+  const namPresetTransitions = [presetBypass, presetEnable, presetWithoutNam];
+  if (namPresetTransitions.some((transition, index) =>
+      !transition?.accepted || !transition.namChanged ||
+      transition.namEnabled !== (index === 1) ||
+      transition.namTransitionFrames !== 256 ||
+      !Number.isInteger(transition.captureSampleCount) ||
+      transition.captureSampleCount % 2 !== 0) ||
+      presetEnable.captureSampleCount <= presetBypass.captureSampleCount ||
+      presetWithoutNam.captureSampleCount <= presetEnable.captureSampleCount ||
+      presetWithoutNam.captureSampleCount > namPresetCapture.sampleCount ||
+      workletNode !== nodeAtStart) {
+    throw new Error(`Browser preset/scene NAM switching missed a block boundary, skipped the 256-frame fade, or restarted playback: ${JSON.stringify(namPresetTransitions)}.`);
+  }
+  let namPresetNonFiniteSamples = 0;
+  for (const sample of namPresetCapture.samples) {
+    if (!Number.isFinite(sample)) namPresetNonFiniteSamples += 1;
+  }
+  const namPresetTransitionChecks = namPresetTransitions.map((transition) => {
+    const boundaryFrame = transition.captureSampleCount / 2;
+    const firstFrame = Math.max(0, boundaryFrame - 128);
+    const endFrame = Math.min(
+      namPresetCapture.sampleCount / 2, boundaryFrame + 384,
+    );
+    let silentAudibleBlocks = 0;
+    for (let blockStart = Math.floor(firstFrame / 128) * 128;
+         blockStart < endFrame; blockStart += 128) {
+      const blockEnd = Math.min(endFrame, blockStart + 128);
+      if (inputRms(inputFirstFrame + blockStart,
+                   inputFirstFrame + blockEnd) > 1e-4 &&
+          outputRms(namPresetCapture.samples, blockStart, blockEnd) < 1e-7) {
+        silentAudibleBlocks += 1;
+      }
+    }
+    return {
+      enabled: transition.namEnabled,
+      captureSampleCount: transition.captureSampleCount,
+      transitionFrames: transition.namTransitionFrames,
+      silentAudibleBlocks,
+    };
+  });
+  const memoryAfterNamPresetSwitches = {
+    chainBytes: chainMemoryBytes,
+    wasmBytes: wasmMemoryBytes,
+    modelLowerBoundBytes: namModelMemoryBytes,
+  };
+  if (namPresetNonFiniteSamples !== 0 ||
+      namPresetTransitionChecks.some((transition) =>
+        transition.silentAudibleBlocks !== 0) ||
+      memoryAfterNamPresetSwitches.chainBytes !== memoryAfterLoad.chainBytes ||
+      memoryAfterNamPresetSwitches.wasmBytes !== memoryAfterLoad.wasmBytes ||
+      memoryAfterNamPresetSwitches.modelLowerBoundBytes !==
+        memoryAfterLoad.modelLowerBoundBytes) {
+    throw new Error(`Preset-driven NAM switching added silence, invalid samples, or steady-state memory: ${JSON.stringify({ namPresetNonFiniteSamples, namPresetTransitionChecks, memoryAfterNamPresetSwitches, memoryAfterLoad })}.`);
+  }
+  await stopBrowserSmokePlaybackAndWait();
+  if (namModelDesiredEnabled || namModelEnabledInput.checked ||
+      activeSource !== null) {
+    throw new Error("The browser NAM preset smoke test did not restore the bypassed stopped state.");
+  }
+
   let malformedReplacementRejected = false;
   try {
     await uploadNamModelToWorklet(
@@ -44881,6 +45224,26 @@ async function runNamModelWorkletBrowserSmokeTest(
     defaultAfterLoad: "bypassed",
     malformedReplacementRejected: true,
     outputDifferenceRmsActiveVsBypass: activeVsBypassRms,
+    browserPreset: {
+      exactHashBound: true,
+      mismatchedHashRejectedWithoutMutation: true,
+      unsupportedNamSettingsRejected: true,
+      finalNamStageOnly: true,
+      controllerAssignmentsRemainUnsupported: true,
+      presetAndSceneTransitions: namPresetTransitionChecks,
+      silentAudibleTransitionBlocks: namPresetTransitionChecks.reduce(
+        (sum, transition) => sum + transition.silentAudibleBlocks, 0,
+      ),
+      nonFiniteSamples: namPresetNonFiniteSamples,
+      callbackBudgetPercent: namPresetSwitchLoad,
+      memory: {
+        afterModelLoad: memoryAfterLoad,
+        afterPresetSwitches: memoryAfterNamPresetSwitches,
+        additionalChainSizedAudioBufferBytes: 0,
+      },
+      localAssetLoading: "separate explicit stopped-playback action",
+      compensationNormalizationAmpEq: "only neutral settings accepted",
+    },
     transitionFrames: 256,
     liveToggleBoundaries: transitions,
     silentAudibleTransitionBlocks: silentTransitionBlocks,

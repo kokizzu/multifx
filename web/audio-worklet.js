@@ -2618,6 +2618,10 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       const hasOutputDsp = Object.prototype.hasOwnProperty.call(
         message, "outputDsp",
       );
+      const hasNamEnabled = Object.prototype.hasOwnProperty.call(
+        message, "namEnabled",
+      );
+      const requestedNamEnabled = message.namEnabled;
       const requestedOutputDsp = message.outputDsp;
       const outputDspValid = !hasOutputDsp ||
         validOutputDspSettings(requestedOutputDsp);
@@ -2738,6 +2742,16 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       let failedField = accepted ? "" : "enabled";
       let changedCount = 0;
       let rollbackSucceeded = true;
+      let namChanged = false;
+      if (accepted && hasNamEnabled &&
+          typeof requestedNamEnabled !== "boolean") {
+        accepted = false;
+        failedField = "namEnabled";
+      }
+      if (accepted && requestedNamEnabled === true && !this.namModelLoaded) {
+        accepted = false;
+        failedField = "namEnabled";
+      }
       if (accepted && (!(hasExactKeys(stageParameters, legacyStageParameterKeys) ||
           hasExactKeys(stageParameters, currentStageParameterKeys)) ||
           !compressorValid ||
@@ -2840,6 +2854,19 @@ class TabletFxProcessor extends AudioWorkletProcessor {
           this.outputDspSettings = requestedOutputDsp;
         }
       }
+      if (accepted && hasNamEnabled &&
+          requestedNamEnabled !== this.namModelEnabled) {
+        if (this.module._tf_chain_set_nam_enabled(
+          this.chain, requestedNamEnabled ? 1 : 0,
+        ) !== 1) {
+          accepted = false;
+          failedField = "namEnabled";
+          rollbackSucceeded = false;
+        } else {
+          this.namModelEnabled = requestedNamEnabled;
+          namChanged = true;
+        }
+      }
       this.port.postMessage({
         type: "versioned-preset-applied",
         requestId: Number.isSafeInteger(message.requestId) ? message.requestId : -1,
@@ -2847,6 +2874,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         failedIndex,
         failedField,
         changedCount,
+        namChanged,
+        namEnabled: this.namModelEnabled,
+        namTransitionFrames: namChanged ? 256 : 0,
         rollbackSucceeded,
         captureSampleCount: this.captureOffset,
         memoryBytes: this.module._tf_chain_memory_bytes(this.chain),

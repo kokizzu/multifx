@@ -453,12 +453,23 @@ peak was 0, with no stale-audio burst or AudioWorklet restart.
 `make -s windows-cross-build` pass. The Windows cross-build compiled all 140
 targets, including the live host and both focused tests. These portable
 Windows-route tests run on Linux; physical Windows endpoint playback and human
-listening remain manual. No full-preset load/switch path is present yet; the
-browser evidence covers the currently implemented effect bypass and saved
-effect-mask scenes. WASAPI inspection confirms one endpoint decode to float at
-capture, float-only processing between effects, and one final format encode at
-render. Browser worklet input/output is Float32. Android/Linux live audio
-adapters are not implemented yet; they must keep the same single conversion
+listening remain manual. Full 13-stage preset/graph replacement is incomplete.
+The browser native-v2/v3 importer now applies its supported subset, including one
+final NAM stage bound to an already-loaded local model by exact SHA-256; the
+model is selected and loaded separately while playback is stopped. Local-guitar
+HeadlessChrome coverage confirms 256-frame preset/scene transitions, including
+replacement with a preset that omits NAM, with no silent blocks, no non-finite
+output, no Worklet restart, and unchanged chain and WASM memory. Its latest
+coarse 1 ms timing sample is 37.5% p95 / 75% p99 / 150% maximum of the 2.667 ms
+block budget; the timer outlier is not a callback-deadline guarantee. Windows
+WASAPI and Linux JACK preset-graph adapters exist and have portable callback
+tests. Android has a tested PCM16 endpoint bridge and direct Float32 callback
+contract, not a complete app/device host. The audio graph keeps one Float32
+stream between effects: WASAPI/Android decode endpoint PCM once at capture and
+encode once after the final stage; Linux JACK only interleaves or deinterleaves
+Float32 planes; browser Worklet inputs and outputs are Float32. Physical ADC/DAC
+conversion happens at the hardware interface, not between software effects.
+Sample-rate adaptation, when required, remains at the host input/output
 boundary.
 
 ## Fender Tone Master Pro Diatonic Harmonizer range extension (2026-12-15)

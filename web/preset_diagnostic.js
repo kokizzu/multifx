@@ -1,6 +1,7 @@
 export const PRESET_DIAGNOSTIC_EVENT = "multifx:preset-diagnostic-summary";
 
 const EFFECT_PARAMETERS = Object.freeze({
+  "nam-amp": new Set(),
   compressor: new Set([
     "threshold_db", "ratio", "knee_db", "attack_ms", "release_ms", "makeup_db", "mix",
   ]),
@@ -18,6 +19,27 @@ const EFFECT_PARAMETERS = Object.freeze({
     "layout", "bandwidth_mode", "outer_band_mode", "master_q",
     ...Array.from({ length: 10 }, (_, index) => `band_${index + 1}_db`),
   ]),
+});
+const NAM_NEUTRAL_PARAMETERS = Object.freeze({
+  input_compensation_db: ["number", 0],
+  normalization_enabled: ["boolean", false],
+  normalization_trim_db: ["number", 0],
+  amp_eq_enabled: ["boolean", false],
+  amp_eq_bass_db: ["number", 0],
+  amp_eq_mid_db: ["number", 0],
+  amp_eq_treble_db: ["number", 0],
+  amp_eq_low_cut_enabled: ["boolean", false],
+  amp_eq_low_cut_hz: ["number", 80],
+  amp_eq_high_cut_enabled: ["boolean", false],
+  amp_eq_high_cut_hz: ["number", 8000],
+  amp_eq_low_mid_hz: ["number", 250],
+  amp_eq_low_mid_db: ["number", 0],
+  amp_eq_low_mid_q: ["number", 1],
+  amp_eq_presence_hz: ["number", 3000],
+  amp_eq_presence_db: ["number", 0],
+  amp_eq_presence_q: ["number", 1],
+  amp_eq_depth_db: ["number", 0],
+  amp_eq_depth_hz: ["number", 100],
 });
 const PARAMETER_RANGES = Object.freeze({
   compressor: {
@@ -165,6 +187,59 @@ function copyParameters(effectId, parameters, budget, label) {
   return copied;
 }
 
+function validateNamAssetBinding(stage, assetsById, label) {
+  if (!Array.isArray(stage.parameters) || stage.parameters.length < 1 ||
+      stage.parameters.length > Object.keys(NAM_NEUTRAL_PARAMETERS).length + 1) {
+    throw new Error(`${label} NAM settings are invalid.`);
+  }
+  const seen = new Set();
+  let asset = null;
+  for (const parameter of stage.parameters) {
+    requireExactKeys(parameter, ["id", "type", "value"], `${label} NAM parameter`);
+    if (typeof parameter.id !== "string" || !ID_PATTERN.test(parameter.id) ||
+        seen.has(parameter.id)) {
+      throw new Error(`${label} NAM settings are invalid.`);
+    }
+    seen.add(parameter.id);
+    if (parameter.id === "model") {
+      if (parameter.type !== "asset" || typeof parameter.value !== "string") {
+        throw new Error(`${label} NAM model reference is invalid.`);
+      }
+      asset = assetsById.get(parameter.value) ?? null;
+      if (!asset) throw new Error(`${label} NAM model reference is undeclared.`);
+      continue;
+    }
+    const expected = NAM_NEUTRAL_PARAMETERS[parameter.id];
+    if (!expected || parameter.type !== expected[0] ||
+        parameter.value !== expected[1]) {
+      throw new Error(`${label} NAM post-processing settings are unsupported.`);
+    }
+  }
+  if (!asset) throw new Error(`${label} NAM stage has no declared model reference.`);
+  return asset;
+}
+
+function validateNamAsset(asset) {
+  requireExactKeys(asset, ["id", "kind", "path", "sha256", "provenance"], "NAM asset");
+  if (typeof asset.id !== "string" || !ID_PATTERN.test(asset.id) ||
+      asset.kind !== "nam_model" || typeof asset.path !== "string" ||
+      asset.path.length < 1 || asset.path.length > 240 ||
+      !/^[A-Za-z0-9._/-]+$/.test(asset.path) || asset.path.startsWith("/") ||
+      asset.path.includes("//") || asset.path.split("/").some((part) =>
+        !part || part === "." || part === ".." ||
+        /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\..*)?$/i.test(part)) ||
+      typeof asset.sha256 !== "string" || !/^[0-9a-f]{64}$/.test(asset.sha256)) {
+    throw new Error("NAM asset metadata is invalid.");
+  }
+  requireExactKeys(asset.provenance, ["origin", "license", "attribution"], "NAM provenance");
+  for (const value of Object.values(asset.provenance)) {
+    if (typeof value !== "string" || value.trim().length === 0 || value.length > 512) {
+      throw new Error("NAM provenance is invalid.");
+    }
+  }
+  return asset;
+}
+
 function normalizeSummary(value) {
   requireRecord(value, "Preset summary");
   const required = ["source_schema_version", "routing", "tempo", "quality", "stages", "scenes", "omitted_parameter_count"];
@@ -205,20 +280,28 @@ function normalizeSummary(value) {
   const budget = { remaining: MAX_SUMMARY_PARAMETERS, omitted: 0 };
   const stageSlots = new Map();
   const stages = value.stages.map((stage, index) => {
-    requireExactKeys(stage, ["slot", "effect_id", "effect_version", "enabled", "parameters"], `Preset stage ${index + 1}`);
+    const hasModelAsset = Object.hasOwn(stage, "has_model_asset");
+    requireExactKeys(stage, hasModelAsset
+      ? ["slot", "effect_id", "effect_version", "enabled", "parameters", "has_model_asset"]
+      : ["slot", "effect_id", "effect_version", "enabled", "parameters"], `Preset stage ${index + 1}`);
     if (stage.slot !== index || !Object.hasOwn(EFFECT_PARAMETERS, stage.effect_id) ||
         stage.effect_version !== 1 || typeof stage.enabled !== "boolean" ||
-        stageSlots.has(stage.slot)) {
+        stageSlots.has(stage.slot) ||
+        (stage.effect_id === "nam-amp"
+          ? stage.has_model_asset !== true
+          : hasModelAsset)) {
       throw new Error("Preset stage summary is unsupported.");
     }
     stageSlots.set(stage.slot, stage.effect_id);
-    return {
+    const normalized = {
       slot: index,
       effect_id: stage.effect_id,
       effect_version: 1,
       enabled: stage.enabled,
       parameters: copyParameters(stage.effect_id, stage.parameters, budget, `Stage ${index + 1}`),
     };
+    if (stage.effect_id === "nam-amp") normalized.has_model_asset = true;
+    return normalized;
   });
 
   const scenes = value.scenes.map((scene, index) => {
@@ -278,9 +361,26 @@ export function buildBrowserPresetDiagnosticSummary(documentValue) {
   if (documentValue.format !== "multifx.preset" ||
       ![2, 3].includes(documentValue.schema_version) ||
       !Array.isArray(documentValue.stages) || !Array.isArray(documentValue.scenes) ||
-      !Array.isArray(documentValue.assets) || documentValue.assets.length !== 0 ||
+      !Array.isArray(documentValue.assets) || documentValue.assets.length > 1 ||
       !Array.isArray(documentValue.controllers) || documentValue.controllers.length !== 0) {
     throw new Error("Only validated browser-supported native v2/v3 presets can be summarized.");
+  }
+  const namAssetStage = documentValue.stages.find((stage) => stage.effect_id === "nam-amp");
+  const assetsById = new Map(documentValue.assets.map((asset) => {
+    const validated = validateNamAsset(asset);
+    if (documentValue.assets.filter((candidate) => candidate.id === validated.id).length !== 1) {
+      throw new Error("NAM asset IDs must be unique.");
+    }
+    return [validated.id, validated];
+  }));
+  if (namAssetStage) {
+    if (documentValue.stages.at(-1) !== namAssetStage || documentValue.assets.length !== 1 ||
+        validateNamAssetBinding(namAssetStage, assetsById, "NAM stage") !==
+          documentValue.assets[0]) {
+      throw new Error("Only one final NAM stage with one matching NAM asset can be summarized.");
+    }
+  } else if (documentValue.assets.length !== 0) {
+    throw new Error("Only a final NAM stage may reference an asset in a browser preset summary.");
   }
   const stageSlots = new Map(documentValue.stages.map((stage, index) => [stage.id, index]));
   const budget = { remaining: MAX_SUMMARY_PARAMETERS, omitted: 0 };
@@ -289,13 +389,18 @@ export function buildBrowserPresetDiagnosticSummary(documentValue) {
     routing: documentValue.routing,
     tempo: documentValue.tempo,
     quality: documentValue.quality,
-    stages: documentValue.stages.map((stage, index) => ({
-      slot: index,
-      effect_id: stage.effect_id,
-      effect_version: stage.effect_version,
-      enabled: stage.enabled,
-      parameters: copyParameters(stage.effect_id, stage.parameters, budget, `Stage ${index + 1}`),
-    })),
+    stages: documentValue.stages.map((stage, index) => {
+      const summary = {
+        slot: index,
+        effect_id: stage.effect_id,
+        effect_version: stage.effect_version,
+        enabled: stage.enabled,
+        parameters: stage.effect_id === "nam-amp"
+          ? [] : copyParameters(stage.effect_id, stage.parameters, budget, `Stage ${index + 1}`),
+      };
+      if (stage.effect_id === "nam-amp") summary.has_model_asset = true;
+      return summary;
+    }),
     scenes: documentValue.scenes.map((scene, index) => {
       const result = {
         slot: index,

@@ -90,7 +90,34 @@ An initial machine-local input-calibration profile store persists bounded refere
 
 ### Windows saved-preset NAM asset roots
 
-The Windows console preset host now derives a canonical asset root from each loaded preset file and passes the matching root during initial graph preparation and every preset/scene transition. The prepared graph runtime continues to confine relative model paths to that root and verify the exact file SHA-256. A Windows `--save-as` destination for an asset-bearing preset must stay in the same root until an explicit asset-copy/package flow exists; asset-free presets may still be saved elsewhere. Native tests use the repository-local A2 example model and prerecorded Guitar-TECHS stereo guitar DI to verify startup loading, rootless-request rejection without changing the active preset, a finite audible 256-frame preset handoff with no silent 128-frame block, and zero callback allocations. `make -s test-windows-preset-host-support`, `make -s test-wasapi-preset-graph-processor`, and `make -s windows-cross-build` pass. This path adds no DSP callback work (0% incremental callback budget) or audio buffers; it keeps the existing single endpoint PCM decode, shared Float32 graph, and final output PCM encode. The extra asset-root paths are control-side metadata. Physical Windows playback and browser/WASM model loading remain open.
+The Windows console preset host now derives a canonical asset root from each loaded preset file and passes the matching root during initial graph preparation and every preset/scene transition. The prepared graph runtime continues to confine relative model paths to that root and verify the exact file SHA-256. A Windows `--save-as` destination for an asset-bearing preset must stay in the same root until an explicit asset-copy/package flow exists; asset-free presets may still be saved elsewhere. Native tests use the repository-local A2 example model and prerecorded Guitar-TECHS stereo guitar DI to verify startup loading, rootless-request rejection without changing the active preset, a finite audible 256-frame preset handoff with no silent 128-frame block, and zero callback allocations. `make -s test-windows-preset-host-support`, `make -s test-wasapi-preset-graph-processor`, and `make -s windows-cross-build` pass. This path adds no DSP callback work (0% incremental callback budget) or audio buffers; it keeps the existing single endpoint PCM decode, shared Float32 graph, and final output PCM encode. The extra asset-root paths are control-side metadata. Physical Windows playback remains open; browser/WASM loading uses an explicit local-file selection and exact hash check described below.
+
+### Browser native-preset NAM binding
+
+The strict native v2/v3 browser importer now accepts one final `nam-amp` stage
+with a safe relative asset record and exact lowercase SHA-256. Applying the
+preset requires the user to separately select and load that exact local file
+while playback is stopped; the importer never opens the path, downloads a model,
+or loads one from the preset. NAM scenes can switch the already-loaded stage on
+or off through the existing 256-frame worklet transition. The browser currently
+rejects non-neutral NAM compensation, normalization, and Amp EQ values, extra
+assets, non-final NAM stages, mismatched hashes, and controller assignments.
+Diagnostic summaries expose only that a NAM asset is present; paths, hashes,
+provenance, and private IDs are omitted. The preset/share package still does not
+embed or transport model bytes.
+
+`make -s web-test-nam-model-worklet-current` passes HeadlessChrome 151 using the
+local prerecorded 48 kHz stereo Guitar-TECHS DI and repository-local A2 model:
+NAM preset enable, scene bypass/re-enable, and replacing it with a preset that
+has no NAM stage all use the 256-frame transition with zero silent blocks, zero
+non-finite samples, and no Worklet restart. Chain/WASM/model-lower-bound memory
+stays at 103,727,000 / 120,848,384 / 57,892 B, with no additional chain-sized
+audio buffer. The coarse 1 ms Worklet timer reports 37.5% p95, 75% p99, and
+150% maximum of a 2.667 ms callback budget in this run; this maximum is a coarse
+outlier and does not prove or disprove a device deadline. Preset control adds no
+per-sample DSP; enabling NAM runs the existing model stage. The importer does
+not persist or restore asset bytes; local sidecar save/restore remains an
+explicit separate library action.
 
 ### Browser-local NAM metadata inspector
 
