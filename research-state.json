@@ -66,6 +66,61 @@
   },
   "completed_checkpoints": [
     {
+      "name": "ToneGrid Clean Boost eight-gain comparison bank implementation",
+      "date": "2026-12-17",
+      "device": "HeadlessChrome 151 and native/WASAPI/Windows-host tests use the local prerecorded Guitar-TECHS stereo DI where applicable. No physical audio endpoint or pedal was tested.",
+      "feature": "Expose the pinned ToneGrid Clean Boost gain values as a comparison selector on existing Multifx Clean Boost ID 9; add no effect row or DSP stage.",
+      "category": "source-inspired effect / Clean Boost",
+      "source_revision": {
+        "commit": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "tree": "805ded65b61b76758a352598e5baf7a9a2d0cf5f"
+      },
+      "documented_controls": {
+        "gain_db_entries": [
+          1,
+          2,
+          3,
+          4,
+          6,
+          8,
+          10,
+          12
+        ],
+        "entry_names": "The source does not name the eight entries.",
+        "recommendation": "+1 dB (source preset index 0).",
+        "source_default": "The source pedalboard disables pedal slots by default."
+      },
+      "project_controls": "The browser comparison selector updates the existing clean-boost gain_db parameter. Multifx retains its 0 dB neutral default, current enable state, continuous 0…+24 dB / 0.5 dB slider, 10 ms gain ramp, scene-v7 and strict native-v2 saved fields. Manual values outside the comparison entries show Custom. No comparison selector is claimed for the native Windows host UI.",
+      "verification": {
+        "native": "make -s test-clean-boost passes 1/1; make -s test-preset-graph-runtime passes 1/1 with the existing prepared graph handoff and no silent preset-transition samples.",
+        "browser_wasm": "make -s web-test-tonegrid-clean-boost-bank passes on HeadlessChrome 151, 48 kHz stereo, 48,000 frames of local Guitar-TECHS DI. It selects all eight entries through the UI/worklet barrier, checks manual +5.5 dB Custom behavior, saved +6 dB scene/native-v2 restore, audible 256-frame scene/preset transitions, bounded sample steps, no silent transition blocks, no worklet restart, and unchanged processor/chain/WASM memory.",
+        "windows": "make -s test-wasapi-preset-graph-processor passes 1/1 with zero callback allocations and 0.009% p95 of a 2.667 ms deadline; make -s test-windows-preset-host passes the MinGW build and Wine CLI smoke. Physical WASAPI playback remains untested.",
+        "float32_boundaries": "No sample-format or host path changed. Endpoint PCM is decoded once before the shared Float32 chain and encoded once after its final stage; effects perform no inter-stage ADC/DAC or PCM conversion.",
+        "performance_and_memory": "The comparison control adds no processor, per-block work, callback allocation, fixed latency, buffer, or DSP state: 0% incremental DSP load. Existing Clean Boost state is 48 B native and 36 B in the browser. Browser selection leaves the effect, 102,859,676 B chain, and 120,848,384 B WASM memory unchanged. The existing processor's latest Linux p50/p95 is 0.0060/0.0064% of a 2.667 ms callback; this UI-only change does not rerun DSP.",
+        "documentation": "make -s test-docs verifies 326 source requirements / 354 tracked rows. make -s research-verify verifies 296 earlier completed / 19 queued checkpoints before this record; JSON and git diff checks pass."
+      },
+      "remaining": [
+        "Human listening, physical Windows/Android/Linux playback, and sustained target-device timing remain manual.",
+        "The pinned AGPL-3.0-only license does not separately classify these numeric vectors; no ToneGrid code or preset file is copied, and no DSP or sound parity is claimed.",
+        "Continue the independent post-chain output-DSP, tuner, app-workflow, and optional integration items; preserve all research cursors and the separate NAM asset licensing work."
+      ],
+      "official_sources": {
+        "urls": [
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Effects/Pedalboard/PedalDefinitions.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Effects/Pedalboard/PedalPresets.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/LICENSING.md"
+        ]
+      },
+      "source_urls": [
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Effects/Pedalboard/PedalDefinitions.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Effects/Pedalboard/PedalPresets.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/LICENSING.md"
+      ],
+      "qualification": "Gain values are source-derived comparison data from the pinned snapshot. The project selector, parameter routing, persistence, and audio transition are independently implemented. Numeric-vector licensing is not separately classified by the pinned license. No ToneGrid code, preset file, NAM capture, or media is copied or bundled; no DSP, control, latency, or sound parity is claimed.",
+      "implementation_commit": "70063feb558de9aea4925ca38672fb6399566c2e",
+      "status": "The Clean Boost gain comparison is published in 70063feb558de9aea4925ca38672fb6399566c2e on upstream main. Native and browser/WASM tests, browser scene/native-v2 restore, Windows preset-host smoke, graph continuity, boundary, docs, and research-ledger checks pass; physical playback and listening remain open."
+    },
+    {
       "name": "ToneGrid Guitar Graphic EQ eight-voice comparison bank implementation",
       "date": "2026-12-17",
       "device": "HeadlessChrome 151 and native/WASAPI/Android/Linux checks use local prerecorded Guitar-TECHS stereo DI. CPU benchmark: AMD Ryzen 9 5950X Release at 48 kHz stereo / 128 frames; no physical audio device was tested.",

@@ -1325,6 +1325,23 @@ verify-tonegrid-guitar-graphic-eq-checkpoint:
 test-tonegrid-guitar-graphic-eq-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_guitar_graphic_eq_checkpoint.py
 
+# ToneGrid Clean Boost gain-bank publication record.
+.PHONY: plan-tonegrid-clean-boost-checkpoint \
+	apply-tonegrid-clean-boost-checkpoint \
+	verify-tonegrid-clean-boost-checkpoint \
+	test-tonegrid-clean-boost-checkpoint
+plan-tonegrid-clean-boost-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_clean_boost_checkpoint.py plan
+
+apply-tonegrid-clean-boost-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_clean_boost_checkpoint.py apply
+
+verify-tonegrid-clean-boost-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_clean_boost_checkpoint.py verify
+
+test-tonegrid-clean-boost-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_clean_boost_checkpoint.py
+
 # ToneGrid whole-tree tuner, TONEX, and app-support inventory extension.
 .PHONY: plan-tonegrid-extended-inventory-checkpoint \
 	apply-tonegrid-extended-inventory-checkpoint \
