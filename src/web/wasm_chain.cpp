@@ -2,6 +2,7 @@
 #include "tabletfx/audio/block_mix.hpp"
 #include "tabletfx/audio/effect_switch_transition.hpp"
 #include "tabletfx/audio/lfo1_controller.hpp"
+#include "tabletfx/audio/output_dsp.hpp"
 #include "tabletfx/channel_conversion.hpp"
 #include "tabletfx/effects.hpp"
 #include "tabletfx/effects/euclidean_delay.hpp"
@@ -171,6 +172,17 @@ public:
           compressor_external_detector_(max_frames, 0.0F),
           output_gain_(0.0F, static_cast<float>(sample_rate), 10.0F),
           output_limiter_(static_cast<float>(sample_rate), -1.0F, 80.0F),
+          output_dsp_chorus_(std::make_unique<tabletfx::Chorus>(
+              static_cast<float>(sample_rate), channels)),
+          output_dsp_tremolo_(std::make_unique<tabletfx::Tremolo>(
+              static_cast<float>(sample_rate))),
+          output_dsp_phaser_(std::make_unique<tabletfx::Phaser>(
+              static_cast<float>(sample_rate), channels)),
+          output_dsp_flanger_(std::make_unique<tabletfx::Flanger>(
+              static_cast<float>(sample_rate), channels)),
+          output_dsp_delay_(std::make_unique<tabletfx::Delay>(
+              static_cast<float>(sample_rate), channels, 2000.0F,
+              320.0F, 0.25F, 0.18F)),
           prime_global_eq_(static_cast<float>(sample_rate)),
           signal_controls_(static_cast<float>(sample_rate)),
           pre_pedal_pitch_engine_(static_cast<float>(sample_rate), max_frames),
@@ -233,6 +245,7 @@ public:
         tabletfx::XR1GlobalEQParameters output_eq_defaults;
         output_eq_defaults.bypass = true;
         xr1_global_output_eq_.configure(output_eq_defaults);
+        output_dsp_delay_->configure_trails_on_bypass(true);
         effects_.reserve(126);
         effects_.push_back({std::make_unique<tabletfx::Gain>(
                                 0.0F, static_cast<float>(sample_rate), 10.0F),
@@ -2200,6 +2213,153 @@ public:
             std::span<float>(output_.data(), samples), channels_);
     }
 
+    [[nodiscard]] std::uint32_t configure_output_dsp(
+        const std::uint32_t modulation_enabled,
+        const std::uint32_t modulation_type,
+        const float chorus_rate, const float chorus_depth,
+        const float chorus_level, const float tremolo_rate,
+        const float tremolo_depth, const float tremolo_level,
+        const float phaser_rate, const float phaser_depth,
+        const float phaser_level, const float flanger_rate,
+        const float flanger_depth, const float flanger_level,
+        const std::uint32_t delay_enabled, const float delay_time_ms,
+        const float delay_feedback_percent,
+        const float delay_mix_percent) noexcept {
+        if (modulation_enabled > 1U || delay_enabled > 1U ||
+            modulation_type > 3U ||
+            !valid_output_dsp_voice(chorus_rate, chorus_depth, chorus_level) ||
+            !valid_output_dsp_voice(tremolo_rate, tremolo_depth, tremolo_level) ||
+            !valid_output_dsp_voice(phaser_rate, phaser_depth, phaser_level) ||
+            !valid_output_dsp_voice(flanger_rate, flanger_depth, flanger_level) ||
+            !std::isfinite(delay_time_ms) || delay_time_ms < 1.0F ||
+            delay_time_ms > 2000.0F ||
+            !std::isfinite(delay_feedback_percent) ||
+            delay_feedback_percent < 0.0F || delay_feedback_percent > 95.0F ||
+            !std::isfinite(delay_mix_percent) ||
+            delay_mix_percent < 0.0F || delay_mix_percent > 100.0F) {
+            return 0U;
+        }
+
+        tabletfx::audio::OutputDspSettings requested = output_dsp_settings_;
+        requested.modulation.enabled = modulation_enabled != 0U;
+        requested.modulation.type = static_cast<
+            tabletfx::audio::OutputModulationType>(modulation_type);
+        requested.modulation.voices = {{{chorus_rate, chorus_depth, chorus_level},
+                                        {tremolo_rate, tremolo_depth, tremolo_level},
+                                        {phaser_rate, phaser_depth, phaser_level},
+                                        {flanger_rate, flanger_depth, flanger_level}}};
+        requested.delay.enabled = delay_enabled != 0U;
+        requested.delay.time_ms = delay_time_ms;
+        requested.delay.feedback_percent = delay_feedback_percent;
+        requested.delay.mix_percent = delay_mix_percent;
+
+        const auto old_type = output_dsp_settings_.modulation.type;
+        const auto old_enabled = output_dsp_settings_.modulation.enabled;
+        const auto old_level = selected_output_dsp_voice(output_dsp_settings_).level_percent;
+        const auto& next_voice = selected_output_dsp_voice(requested);
+        const bool modulation_route_changed =
+            old_type != requested.modulation.type ||
+            old_enabled != requested.modulation.enabled || old_level != next_voice.level_percent;
+        if (modulation_route_changed) {
+            output_dsp_transition_from_ = output_dsp_settings_;
+            output_dsp_transition_remaining_ =
+                tabletfx::audio::EffectSwitchTransition::kFrames;
+        }
+
+        configure_output_dsp_modulation(requested.modulation.type, next_voice);
+        if (requested.delay.enabled) {
+            output_dsp_delay_->configure(
+                requested.delay.time_ms,
+                requested.delay.feedback_percent * 0.01F,
+                requested.delay.mix_percent * 0.01F);
+        }
+        output_dsp_settings_ = requested;
+        return 1U;
+    }
+
+    void process_output_dsp() noexcept {
+        if (frames_ == 0U) return;
+        const std::size_t samples = static_cast<std::size_t>(frames_) * channels_;
+        auto output = std::span<float>(output_.data(), samples);
+
+        if (output_dsp_transition_remaining_ > 0U) {
+            auto dry = std::span<float>(work_.data(), samples);
+            std::copy(output.begin(), output.end(), dry.begin());
+            const auto from_type = output_dsp_transition_from_.modulation.type;
+            const auto to_type = output_dsp_settings_.modulation.type;
+            const auto& from_voice = selected_output_dsp_voice(
+                output_dsp_transition_from_);
+            const auto& to_voice = selected_output_dsp_voice(output_dsp_settings_);
+            if (from_type == to_type) {
+                if (output_dsp_transition_from_.modulation.enabled ||
+                    output_dsp_settings_.modulation.enabled) {
+                    process_output_dsp_modulation(to_type, output);
+                    const float from_gain = output_dsp_transition_from_.modulation.enabled
+                        ? from_voice.level_percent * 0.01F : 0.0F;
+                    const float to_gain = output_dsp_settings_.modulation.enabled
+                        ? to_voice.level_percent * 0.01F : 0.0F;
+                    for (std::size_t frame = 0U; frame < frames_; ++frame) {
+                        const std::size_t remaining = output_dsp_transition_remaining_ > frame
+                            ? output_dsp_transition_remaining_ - frame : 0U;
+                        const float progress = remaining == 0U
+                            ? 1.0F
+                            : 1.0F - static_cast<float>(remaining - 1U) /
+                                static_cast<float>(tabletfx::audio::EffectSwitchTransition::kFrames - 1U);
+                        const float gain = from_gain + (to_gain - from_gain) * progress;
+                        for (std::uint16_t channel = 0U; channel < channels_; ++channel) {
+                            const std::size_t index = frame * channels_ + channel;
+                            output[index] = dry[index] + (output[index] - dry[index]) * gain;
+                        }
+                    }
+                }
+            } else {
+                if (output_dsp_transition_from_.modulation.enabled) {
+                    process_output_dsp_modulation(from_type, dry);
+                    apply_output_dsp_level(dry, from_voice.level_percent);
+                }
+                if (output_dsp_settings_.modulation.enabled) {
+                    process_output_dsp_modulation(to_type, output);
+                    apply_output_dsp_level(output, to_voice.level_percent);
+                }
+                for (std::size_t frame = 0U; frame < frames_; ++frame) {
+                    const std::size_t remaining = output_dsp_transition_remaining_ > frame
+                        ? output_dsp_transition_remaining_ - frame : 0U;
+                    const float progress = remaining == 0U
+                        ? 1.0F
+                        : 1.0F - static_cast<float>(remaining - 1U) /
+                            static_cast<float>(tabletfx::audio::EffectSwitchTransition::kFrames - 1U);
+                    for (std::uint16_t channel = 0U; channel < channels_; ++channel) {
+                        const std::size_t index = frame * channels_ + channel;
+                        output[index] = dry[index] + (output[index] - dry[index]) * progress;
+                    }
+                }
+            }
+            output_dsp_transition_remaining_ = output_dsp_transition_remaining_ > frames_
+                ? output_dsp_transition_remaining_ - frames_ : 0U;
+        } else if (output_dsp_settings_.modulation.enabled) {
+            const auto& voice = selected_output_dsp_voice(output_dsp_settings_);
+            process_output_dsp_modulation(output_dsp_settings_.modulation.type, output);
+            apply_output_dsp_level(output, voice.level_percent);
+        }
+
+        auto& delay_transition = output_dsp_delay_transition_;
+        delay_transition.begin_block(output, channels_, output_dsp_settings_.delay.enabled);
+        if (output_dsp_settings_.delay.enabled) {
+            output_dsp_delay_->process(output, channels_);
+            output_dsp_delay_was_enabled_ = true;
+        } else if (output_dsp_delay_was_enabled_) {
+            output_dsp_delay_->process_bypassed(output, channels_);
+        }
+        delay_transition.end_block(output, channels_);
+    }
+
+    [[nodiscard]] std::uint32_t output_dsp_memory_bytes() const noexcept {
+        return static_cast<std::uint32_t>(
+            output_dsp_chorus_->memory_bytes() + output_dsp_tremolo_->memory_bytes() +
+            output_dsp_phaser_->memory_bytes() + output_dsp_flanger_->memory_bytes() +
+            output_dsp_delay_->memory_bytes());
+    }
+
     void process_output_gain() noexcept {
         if (frames_ == 0) return;
         const std::size_t samples = static_cast<std::size_t>(frames_) * channels_;
@@ -2302,6 +2462,14 @@ public:
         }
         output_gain_.reset();
         output_limiter_.reset();
+        output_dsp_chorus_->reset();
+        output_dsp_tremolo_->reset();
+        output_dsp_phaser_->reset();
+        output_dsp_flanger_->reset();
+        output_dsp_delay_->reset();
+        output_dsp_transition_remaining_ = 0U;
+        output_dsp_delay_transition_.reset();
+        output_dsp_delay_was_enabled_ = false;
         prime_global_eq_.reset();
         tone_master_small_hall_->reset();
         tone_master_modulated_large_hall_->reset();
@@ -7121,6 +7289,7 @@ public:
         bytes += compressor_external_detector_.capacity() * sizeof(float);
         bytes += output_gain_.memory_bytes();
         bytes += output_limiter_.memory_bytes();
+        bytes += output_dsp_memory_bytes();
         bytes += fender_memory_delay_->memory_bytes();
         bytes += tone_master_small_hall_->memory_bytes();
         bytes += tone_master_modulated_large_hall_->memory_bytes();
@@ -8068,6 +8237,97 @@ public:
     }
 
 private:
+    [[nodiscard]] static bool valid_output_dsp_voice(
+        const float rate, const float depth, const float level) noexcept {
+        return std::isfinite(rate) && rate >= 0.05F && rate <= 10.0F &&
+            std::isfinite(depth) && depth >= 0.0F && depth <= 100.0F &&
+            std::isfinite(level) && level >= 0.0F && level <= 100.0F;
+    }
+
+    [[nodiscard]] static const tabletfx::audio::OutputModulationVoiceSettings&
+    selected_output_dsp_voice(
+        const tabletfx::audio::OutputDspSettings& settings) noexcept {
+        return settings.modulation.voices[
+            tabletfx::audio::output_modulation_index(settings.modulation.type)];
+    }
+
+    void configure_output_dsp_modulation(
+        const tabletfx::audio::OutputModulationType type,
+        const tabletfx::audio::OutputModulationVoiceSettings& voice) noexcept {
+        switch (type) {
+        case tabletfx::audio::OutputModulationType::Chorus: {
+            tabletfx::ChorusParameters parameters;
+            parameters.rate_hz = voice.rate_hz;
+            parameters.minimum_delay_ms = 8.0F;
+            parameters.delay_range_ms = std::clamp(
+                voice.depth_percent * 0.4F, 1.0F, 40.0F);
+            parameters.mix = 0.30F;
+            output_dsp_chorus_->set_parameters(parameters);
+            break;
+        }
+        case tabletfx::audio::OutputModulationType::Tremolo: {
+            tabletfx::TremoloParameters parameters;
+            parameters.rate_hz = voice.rate_hz;
+            parameters.depth = voice.depth_percent * 0.01F;
+            output_dsp_tremolo_->configure(static_cast<float>(sample_rate_),
+                                           parameters);
+            break;
+        }
+        case tabletfx::audio::OutputModulationType::Phaser: {
+            tabletfx::PhaserParameters parameters;
+            parameters.rate_hz = voice.rate_hz;
+            const float center_hz = std::sqrt(250.0F * 1600.0F);
+            const float full_range_ratio = std::pow(
+                1600.0F / 250.0F, 100.0F / 55.0F);
+            const float half_span = std::sqrt(std::pow(
+                full_range_ratio, voice.depth_percent * 0.01F));
+            parameters.minimum_hz = center_hz / half_span;
+            parameters.maximum_hz = center_hz * half_span;
+            parameters.feedback = 0.20F;
+            parameters.stages = 4U;
+            parameters.mix = 0.50F;
+            output_dsp_phaser_->set_parameters(parameters);
+            break;
+        }
+        case tabletfx::audio::OutputModulationType::Flanger: {
+            tabletfx::FlangerParameters parameters;
+            parameters.rate_hz = voice.rate_hz;
+            parameters.base_delay_ms = 2.0F;
+            parameters.depth_ms = voice.depth_percent * 0.045F;
+            parameters.feedback = 0.35F;
+            parameters.mix = 0.35F;
+            output_dsp_flanger_->set_parameters(parameters);
+            break;
+        }
+        }
+    }
+
+    void process_output_dsp_modulation(
+        const tabletfx::audio::OutputModulationType type,
+        std::span<float> audio) noexcept {
+        switch (type) {
+        case tabletfx::audio::OutputModulationType::Chorus:
+            output_dsp_chorus_->process(audio, channels_);
+            break;
+        case tabletfx::audio::OutputModulationType::Tremolo:
+            output_dsp_tremolo_->process(audio, channels_);
+            break;
+        case tabletfx::audio::OutputModulationType::Phaser:
+            output_dsp_phaser_->process(audio, channels_);
+            break;
+        case tabletfx::audio::OutputModulationType::Flanger:
+            output_dsp_flanger_->process(audio, channels_);
+            break;
+        }
+    }
+
+    static void apply_output_dsp_level(
+        std::span<float> audio, const float level_percent) noexcept {
+        const float gain = level_percent * 0.01F;
+        if (gain == 1.0F) return;
+        for (float& sample : audio) sample *= gain;
+    }
+
     std::uint32_t sample_rate_;
     tabletfx::audio::Lfo1Controller lfo1_controller_;
     tabletfx::Lfo1Block lfo1_block_{};
@@ -8103,6 +8363,16 @@ private:
     std::unique_ptr<tabletfx::MuffFuzz> muff_fuzz_;
     tabletfx::Gain output_gain_;
     tabletfx::PeakLimiter output_limiter_;
+    std::unique_ptr<tabletfx::Chorus> output_dsp_chorus_;
+    std::unique_ptr<tabletfx::Tremolo> output_dsp_tremolo_;
+    std::unique_ptr<tabletfx::Phaser> output_dsp_phaser_;
+    std::unique_ptr<tabletfx::Flanger> output_dsp_flanger_;
+    std::unique_ptr<tabletfx::Delay> output_dsp_delay_;
+    tabletfx::audio::OutputDspSettings output_dsp_settings_{};
+    tabletfx::audio::OutputDspSettings output_dsp_transition_from_{};
+    std::size_t output_dsp_transition_remaining_ = 0U;
+    tabletfx::audio::EffectSwitchTransition output_dsp_delay_transition_{};
+    bool output_dsp_delay_was_enabled_ = false;
     tabletfx::effects::PrimeGlobalEq prime_global_eq_;
     tabletfx::SignalControls signal_controls_;
     tabletfx::PrePedalPitchEngine pre_pedal_pitch_engine_;
@@ -8417,6 +8687,11 @@ TABLETFX_WASM_EXPORT std::uint32_t tf_chain_memory_bytes(void* opaque) noexcept 
     return opaque == nullptr ? 0U : as_chain(opaque)->memory_bytes();
 }
 
+TABLETFX_WASM_EXPORT std::uint32_t tf_chain_output_dsp_memory_bytes(
+    void* opaque) noexcept {
+    return opaque == nullptr ? 0U : as_chain(opaque)->output_dsp_memory_bytes();
+}
+
 TABLETFX_WASM_EXPORT std::uint32_t tf_chain_effect_memory_bytes(void* opaque,
                                                                std::uint32_t index) noexcept {
     return opaque == nullptr ? 0U : as_chain(opaque)->effect_memory_bytes(index);
@@ -8544,6 +8819,26 @@ TABLETFX_WASM_EXPORT void tf_chain_process_output_gain(void* opaque) noexcept {
     if (opaque != nullptr) {
         as_chain(opaque)->process_output_gain();
     }
+}
+
+TABLETFX_WASM_EXPORT std::uint32_t tf_chain_set_output_dsp(
+    void* opaque, std::uint32_t modulation_enabled,
+    std::uint32_t modulation_type, float chorus_rate, float chorus_depth,
+    float chorus_level, float tremolo_rate, float tremolo_depth,
+    float tremolo_level, float phaser_rate, float phaser_depth,
+    float phaser_level, float flanger_rate, float flanger_depth,
+    float flanger_level, std::uint32_t delay_enabled, float delay_time_ms,
+    float delay_feedback_percent, float delay_mix_percent) noexcept {
+    if (opaque == nullptr) return 0U;
+    return as_chain(opaque)->configure_output_dsp(
+        modulation_enabled, modulation_type, chorus_rate, chorus_depth,
+        chorus_level, tremolo_rate, tremolo_depth, tremolo_level, phaser_rate,
+        phaser_depth, phaser_level, flanger_rate, flanger_depth, flanger_level,
+        delay_enabled, delay_time_ms, delay_feedback_percent, delay_mix_percent);
+}
+
+TABLETFX_WASM_EXPORT void tf_chain_process_output_dsp(void* opaque) noexcept {
+    if (opaque != nullptr) as_chain(opaque)->process_output_dsp();
 }
 
 TABLETFX_WASM_EXPORT void tf_chain_process_prime_global_eq(void* opaque) noexcept {

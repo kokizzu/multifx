@@ -161,10 +161,51 @@
           </div>
           <output id="effect-scene-status" role="status" aria-live="polite">Slots are saved in this browser.</output>
         </div>
-        <p id="effect-scene-note" class="hint">Scenes store the enabled/bypassed mask plus supported parameters for Clean Boost, Grunt Boost, Dattorro Reverb, Envelope Wah, Studio Compressor, and Guitar Graphic EQ. Schema v7 adds Graphic EQ; older v1–v6 scenes remain loadable. Export/import transfers this supported subset as local JSON; it is not a full graph preset. Other effect parameters, routing, tempo, assets, and full presets are not stored. Import validates the whole file before replacing browser-local scene slots and does not change audio. Loading applies supported state in one audio-worklet message to the existing chain; effect changes use their no-gap transitions, and continuous controls use their existing ramps or crossfades. Playback continues on the same chain without a second audio graph.</p>
+        <p id="effect-scene-note" class="hint">Scenes store the enabled/bypassed mask plus supported parameters for Clean Boost, Grunt Boost, Dattorro Reverb, Envelope Wah, Studio Compressor, Guitar Graphic EQ, and the separate post-chain output route. Schema v7 added Graphic EQ; v8 adds output modulation and delay; older v1–v7 scenes remain loadable. Export/import transfers this supported subset as local JSON; it is not a full graph preset. Other effect parameters, routing, tempo, assets, and full presets are not stored. Import validates the whole file before replacing browser-local scene slots and does not change audio. Loading applies supported state in one audio-worklet message to the existing chain; effect changes use no-gap transitions, and continuous controls use their existing ramps or crossfades. Playback continues on the same chain without a second audio graph.</p>
+      </section>
+      <section class="effect-parameter-group" aria-labelledby="output-dsp-title">
+        <h3 id="output-dsp-title">Post-chain output effects · default off</h3>
+        <p class="hint">This route sits after the pedal chain and before output gain, global EQ, and limiting. It does not add a pedal slot. Settings are prepared with the WASM chain, then changed through the same Float32 stream without endpoint format conversions.</p>
+        <div class="effect-scene-controls">
+          <label for="output-modulation-enabled"><input id="output-modulation-enabled" type="checkbox"> Enable modulation</label>
+          <label for="output-modulation-type">Modulation type
+            <select id="output-modulation-type">
+              <option value="chorus">Chorus</option>
+              <option value="tremolo">Tremolo</option>
+              <option value="phaser">Phaser</option>
+              <option value="flanger">Flanger</option>
+            </select>
+          </label>
+          <label for="output-modulation-rate">Rate
+            <input id="output-modulation-rate" type="range" min="0.05" max="10" step="0.05" value="1">
+            <output id="output-modulation-rate-value">1.00 Hz</output>
+          </label>
+          <label for="output-modulation-depth">Depth
+            <input id="output-modulation-depth" type="range" min="0" max="100" step="1" value="35">
+            <output id="output-modulation-depth-value">35%</output>
+          </label>
+          <label for="output-modulation-level">Level
+            <input id="output-modulation-level" type="range" min="0" max="100" step="1" value="35">
+            <output id="output-modulation-level-value">35%</output>
+          </label>
+          <label for="output-delay-enabled"><input id="output-delay-enabled" type="checkbox"> Enable output delay</label>
+          <label for="output-delay-time">Delay time
+            <input id="output-delay-time" type="range" min="1" max="2000" step="1" value="320">
+            <output id="output-delay-time-value">320 ms</output>
+          </label>
+          <label for="output-delay-feedback">Feedback
+            <input id="output-delay-feedback" type="range" min="0" max="95" step="1" value="25">
+            <output id="output-delay-feedback-value">25%</output>
+          </label>
+          <label for="output-delay-mix">Mix
+            <input id="output-delay-mix" type="range" min="0" max="100" step="1" value="18">
+            <output id="output-delay-mix-value">18%</output>
+          </label>
+          <output id="output-dsp-status" role="status" aria-live="polite">Output effects are off.</output>
+        </div>
       </section>
       <section class="effect-parameter-group" aria-labelledby="browser-preset-title">
-        <h3 id="browser-preset-title">Versioned preset import · native format v2</h3>
+        <h3 id="browser-preset-title">Versioned preset import · native format v2–v3</h3>
         <div class="effect-scene-controls">
           <label for="browser-preset-file">Preset JSON
             <input id="browser-preset-file" type="file" accept="application/json,.json">

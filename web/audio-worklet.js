@@ -105,7 +105,7 @@ const FOUR_OSC_GENERATOR_INDEX = EFFECTS.indexOf("four-osc-generator");
 const MAX_BLOCK_FRAMES = 8192;
 const STATS_HEADER_WORDS = 2;
 const STATS_RING_BLOCKS = 512;
-const STATS_EFFECT_SLOTS = EFFECTS.length + 23;
+const STATS_EFFECT_SLOTS = EFFECTS.length + 24;
 const COMPRESSOR_GAIN_REDUCTION_READ_INTERVAL_BLOCKS = 16;
 const METER_INPUT_PEAK = EFFECTS.length + 2;
 const METER_INPUT_RMS = EFFECTS.length + 3;
@@ -124,7 +124,21 @@ const TUNER_TIME = EFFECTS.length + 15;
 const XR1_GLOBAL_OUTPUT_EQ_TIME = EFFECTS.length + 16;
 const COMPRESSOR_GAIN_REDUCTION_SLOT_BASE = EFFECTS.length + 17;
 const COMPRESSOR_GAIN_REDUCTION_TIME = EFFECTS.length + 22;
+const OUTPUT_DSP_TIME = EFFECTS.length + 23;
 const COMPRESSOR_GAIN_REDUCTION_EFFECT_IDS = [5, 6, 23, 24, 45];
+const DEFAULT_OUTPUT_DSP_SETTINGS = {
+  modulation: {
+    enabled: false,
+    type: "chorus",
+    voices: {
+      chorus: { rate_hz: 1, depth_percent: 35, level_percent: 35 },
+      tremolo: { rate_hz: 4, depth_percent: 55, level_percent: 100 },
+      phaser: { rate_hz: 0.6, depth_percent: 55, level_percent: 65 },
+      flanger: { rate_hz: 0.25, depth_percent: 35, level_percent: 35 },
+    },
+  },
+  delay: { enabled: false, time_ms: 320, feedback_percent: 25, mix_percent: 18 },
+};
 
 function configureMultiDelay(module, chain, parameters = {}) {
   const defaults = [
@@ -419,6 +433,68 @@ function nowMs() {
   return highResolutionNow();
 }
 
+function configureOutputDsp(module, chain, settings = DEFAULT_OUTPUT_DSP_SETTINGS) {
+  const modulation = settings?.modulation || DEFAULT_OUTPUT_DSP_SETTINGS.modulation;
+  const voices = modulation.voices || {};
+  const chorus = voices.chorus || { rate_hz: 1, depth_percent: 35, level_percent: 35 };
+  const tremolo = voices.tremolo || { rate_hz: 4, depth_percent: 55, level_percent: 100 };
+  const phaser = voices.phaser || { rate_hz: 0.6, depth_percent: 55, level_percent: 65 };
+  const flanger = voices.flanger || { rate_hz: 0.25, depth_percent: 35, level_percent: 35 };
+  const delay = settings?.delay || DEFAULT_OUTPUT_DSP_SETTINGS.delay;
+  const type = ["chorus", "tremolo", "phaser", "flanger"].indexOf(modulation.type);
+  if (type < 0) return 0;
+  return module._tf_chain_set_output_dsp(
+    chain,
+    modulation.enabled ? 1 : 0,
+    type,
+    Number(chorus.rate_hz), Number(chorus.depth_percent), Number(chorus.level_percent),
+    Number(tremolo.rate_hz), Number(tremolo.depth_percent), Number(tremolo.level_percent),
+    Number(phaser.rate_hz), Number(phaser.depth_percent), Number(phaser.level_percent),
+    Number(flanger.rate_hz), Number(flanger.depth_percent), Number(flanger.level_percent),
+    delay.enabled ? 1 : 0,
+    Number(delay.time_ms ?? 320),
+    Number(delay.feedback_percent ?? 25),
+    Number(delay.mix_percent ?? 18),
+  );
+}
+
+function validOutputDspSettings(settings) {
+  const exactKeys = (record, keys) => record !== null &&
+    typeof record === "object" && !Array.isArray(record) &&
+    Object.keys(record).length === keys.length &&
+    keys.every((key) => Object.prototype.hasOwnProperty.call(record, key));
+  if (!exactKeys(settings, ["modulation", "delay"]) ||
+      !exactKeys(settings.modulation, ["enabled", "type", "voices"]) ||
+      !exactKeys(settings.modulation.voices, ["chorus", "tremolo", "phaser", "flanger"]) ||
+      !exactKeys(settings.delay, ["enabled", "time_ms", "feedback_percent", "mix_percent"])) {
+    return false;
+  }
+  const modulation = settings.modulation;
+  if (typeof modulation.enabled !== "boolean" ||
+      !["chorus", "tremolo", "phaser", "flanger"].includes(modulation.type)) {
+    return false;
+  }
+  for (const type of ["chorus", "tremolo", "phaser", "flanger"]) {
+    const voice = modulation.voices[type];
+    if (!exactKeys(voice, ["rate_hz", "depth_percent", "level_percent"]) ||
+        typeof voice.rate_hz !== "number" || !Number.isFinite(voice.rate_hz) ||
+        voice.rate_hz < 0.05 || voice.rate_hz > 10 ||
+        typeof voice.depth_percent !== "number" || !Number.isFinite(voice.depth_percent) ||
+        voice.depth_percent < 0 || voice.depth_percent > 100 ||
+        typeof voice.level_percent !== "number" || !Number.isFinite(voice.level_percent) ||
+        voice.level_percent < 0 || voice.level_percent > 100) return false;
+  }
+  const delay = settings.delay;
+  return typeof delay.enabled === "boolean" &&
+    typeof delay.time_ms === "number" && Number.isFinite(delay.time_ms) &&
+    delay.time_ms >= 1 && delay.time_ms <= 2000 &&
+    typeof delay.feedback_percent === "number" &&
+    Number.isFinite(delay.feedback_percent) &&
+    delay.feedback_percent >= 0 && delay.feedback_percent <= 95 &&
+    typeof delay.mix_percent === "number" && Number.isFinite(delay.mix_percent) &&
+    delay.mix_percent >= 0 && delay.mix_percent <= 100;
+}
+
 class TabletFxProcessor extends AudioWorkletProcessor {
   constructor(options) {
     super();
@@ -447,6 +523,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
     this.sessionRecorderSamples = null;
     this.sessionRecorderActive = false;
     this.primeRigWidthPercent = Number(config.primeRigWidthPercent ?? 100);
+    this.outputDspSettings = config.parameters?.outputDsp ||
+      DEFAULT_OUTPUT_DSP_SETTINGS;
     this.testScheduledEffectEnable = null;
     this.tunerGeneration = 0;
     this.tunerReading = { valid: false, midiNote: -1, frequencyHz: 0, cents: 0, confidence: 0 };
@@ -1104,6 +1182,18 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         parameters.primeDrumMachine ||
           [120, 0.25, 1, 0.65, 0, 0.75, 0.65, 0.35, 0.30, 0, 0.5, 0, 0.12, 0, 1, 0],
       );
+      const initialOutputDspSettings = parameters.outputDsp ||
+        DEFAULT_OUTPUT_DSP_SETTINGS;
+      if (configureOutputDsp(
+        module, this.chain, initialOutputDspSettings,
+      ) !== 1) {
+        this.port.postMessage({
+          type: "error",
+          message: "The saved post-chain output DSP settings are invalid.",
+        });
+        return;
+      }
+      this.outputDspSettings = initialOutputDspSettings;
       const effectPreparationStartedAt = nowMs();
       const wasmMemoryBeforeEffectPreparation = module.HEAPF32.buffer.byteLength;
       for (const index of EFFECTS_REQUIRING_LAZY_PREPARATION) {
@@ -1145,6 +1235,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         indexCapacitySelfTest,
         effectMemoryBytes,
         tunerMemoryBytes: module._tf_chain_tuner_memory_bytes(this.chain),
+        outputDspMemoryBytes: module._tf_chain_output_dsp_memory_bytes(this.chain),
         primeRigWidthMemoryBytes:
           module._tf_chain_prime_rig_width_memory_bytes(this.chain),
         primeRigWidthSelfTest,
@@ -2406,6 +2497,12 @@ class TabletFxProcessor extends AudioWorkletProcessor {
     } else if (message.type === "apply-versioned-preset" && this.ready) {
       const requested = message.enabled;
       const stageParameters = message.stageParameters;
+      const hasOutputDsp = Object.prototype.hasOwnProperty.call(
+        message, "outputDsp",
+      );
+      const requestedOutputDsp = message.outputDsp;
+      const outputDspValid = !hasOutputDsp ||
+        validOutputDspSettings(requestedOutputDsp);
       const hasObject = (value) => value !== null &&
         typeof value === "object" && !Array.isArray(value);
       const hasExactKeys = (value, keys) => hasObject(value) &&
@@ -2543,6 +2640,10 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         accepted = false;
         failedField = "stageParameters";
       }
+      if (accepted && !outputDspValid) {
+        accepted = false;
+        failedField = "outputDsp";
+      }
       if (accepted) {
         for (let index = 0; index < EFFECTS.length; index += 1) {
           if (typeof requested[index] !== "boolean") {
@@ -2611,6 +2712,16 @@ class TabletFxProcessor extends AudioWorkletProcessor {
           );
         }
       }
+      if (accepted && hasOutputDsp) {
+        if (configureOutputDsp(
+          this.module, this.chain, requestedOutputDsp,
+        ) !== 1) {
+          accepted = false;
+          failedField = "outputDsp";
+        } else {
+          this.outputDspSettings = requestedOutputDsp;
+        }
+      }
       this.port.postMessage({
         type: "versioned-preset-applied",
         requestId: Number.isSafeInteger(message.requestId) ? message.requestId : -1,
@@ -2621,6 +2732,10 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         rollbackSucceeded,
         captureSampleCount: this.captureOffset,
         memoryBytes: this.module._tf_chain_memory_bytes(this.chain),
+        outputDspMemoryBytes:
+          this.module._tf_chain_output_dsp_memory_bytes(this.chain),
+        wasmMemoryBytes: this.module.HEAPF32.buffer.byteLength,
+        outputDsp: accepted && hasOutputDsp ? requestedOutputDsp : undefined,
       });
     } else if ((message.type === "enable-mask" ||
                 message.type === "apply-effect-scene") && this.ready) {
@@ -2638,6 +2753,12 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       const hasParameters = Object.prototype.hasOwnProperty.call(
         message, "parameters",
       );
+      const hasOutputDsp = Object.prototype.hasOwnProperty.call(
+        message, "outputDsp",
+      );
+      const requestedOutputDsp = message.outputDsp;
+      const outputDspValid = !hasOutputDsp ||
+        validOutputDspSettings(requestedOutputDsp);
       const requestedParameters = message.parameters;
       let hasGruntBoostGainDb = false;
       let gruntBoostGainDb = 0;
@@ -2821,6 +2942,10 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         accepted = false;
         failedField = "parameters";
       }
+      if (accepted && !outputDspValid) {
+        accepted = false;
+        failedField = "outputDsp";
+      }
       if (accepted) {
         for (let index = 0; index < EFFECTS.length; index += 1) {
           if (typeof requested[index] !== "boolean") {
@@ -2921,6 +3046,16 @@ class TabletFxProcessor extends AudioWorkletProcessor {
           guitarGraphicEQParameters.outer_band_mode === "shelving" ? 1 : 0,
         );
       }
+      if (accepted && hasOutputDsp) {
+        if (configureOutputDsp(
+          this.module, this.chain, requestedOutputDsp,
+        ) !== 1) {
+          accepted = false;
+          failedField = "outputDsp";
+        } else {
+          this.outputDspSettings = requestedOutputDsp;
+        }
+      }
       const response = {
         type: "effect-scene-applied",
         requestId: Number.isSafeInteger(message.requestId) ? message.requestId : -1,
@@ -2931,8 +3066,12 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         rollbackSucceeded,
         captureSampleCount: this.captureOffset,
         memoryBytes: this.module._tf_chain_memory_bytes(this.chain),
+        outputDspMemoryBytes:
+          this.module._tf_chain_output_dsp_memory_bytes(this.chain),
+        wasmMemoryBytes: this.module.HEAPF32.buffer.byteLength,
       };
       if (accepted && hasCleanBoostDb) response.cleanBoostDb = cleanBoostDb;
+      if (accepted && hasOutputDsp) response.outputDsp = requestedOutputDsp;
       if (accepted && hasGruntBoostGainDb) {
         response.parameters = {
           "grunt-boost-project-authored": { gain_db: gruntBoostGainDb },
@@ -3147,6 +3286,20 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       this.module._tf_chain_ramp_input_gain(this.chain, Number(message.value));
     } else if (message.type === "output-gain" && this.ready) {
       this.module._tf_chain_ramp_output_gain(this.chain, Number(message.value));
+    } else if (message.type === "output-dsp" && this.ready) {
+      const accepted = configureOutputDsp(
+        this.module, this.chain, message.value,
+      ) === 1;
+      if (accepted) this.outputDspSettings = message.value;
+      this.port.postMessage({
+        type: "output-dsp-applied",
+        requestId: Number.isSafeInteger(message.requestId) ? message.requestId : -1,
+        accepted,
+        captureSampleCount: this.captureOffset,
+        memoryBytes: this.module._tf_chain_output_dsp_memory_bytes(this.chain),
+        chainMemoryBytes: this.module._tf_chain_memory_bytes(this.chain),
+        wasmMemoryBytes: this.module.HEAPF32.buffer.byteLength,
+      });
     } else if (message.type === "prime-global-eq" && this.ready) {
       configurePrimeGlobalEq(this.module, this.chain, message.value || {});
     } else if (message.type === "prime-rig-width") {
@@ -4282,6 +4435,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         if (effect === FOUR_OSC_GENERATOR_INDEX) continue;
         module._tf_chain_process_effect(chain, effect);
       }
+      module._tf_chain_process_output_dsp(chain);
       module._tf_chain_process_output_gain(chain);
       module._tf_chain_process_prime_global_eq(chain);
       module._tf_chain_process_xr1_global_output_eq(chain);
@@ -4572,6 +4726,12 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       this.module._tf_chain_process_effect(this.chain, effect);
       const elapsedMs = nowMs() - startMs;
       if (this.stats) this.stats[ringOffset + effect] = Math.round(elapsedMs * 1000000);
+    }
+    const outputDspStartMs = nowMs();
+    this.module._tf_chain_process_output_dsp(this.chain);
+    const outputDspElapsedMs = nowMs() - outputDspStartMs;
+    if (this.stats) {
+      this.stats[ringOffset + OUTPUT_DSP_TIME] = Math.round(outputDspElapsedMs * 1000000);
     }
     const outputGainStartMs = nowMs();
     this.module._tf_chain_process_output_gain(this.chain);
