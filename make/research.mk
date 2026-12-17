@@ -1598,6 +1598,23 @@ verify-tonegrid-nam-input-compensation-checkpoint:
 test-tonegrid-nam-input-compensation-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_nam_input_compensation_checkpoint.py
 
+# Windows versioned-preset NAM input-compensation editor ledger.
+.PHONY: plan-tonegrid-nam-preset-editor-checkpoint \
+	apply-tonegrid-nam-preset-editor-checkpoint \
+	verify-tonegrid-nam-preset-editor-checkpoint \
+	test-tonegrid-nam-preset-editor-checkpoint
+plan-tonegrid-nam-preset-editor-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_nam_preset_editor_checkpoint.py plan $(IMPLEMENTATION_COMMIT)
+
+apply-tonegrid-nam-preset-editor-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_nam_preset_editor_checkpoint.py apply $(IMPLEMENTATION_COMMIT)
+
+verify-tonegrid-nam-preset-editor-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_nam_preset_editor_checkpoint.py verify $(IMPLEMENTATION_COMMIT)
+
+test-tonegrid-nam-preset-editor-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_nam_preset_editor_checkpoint.py
+
 # WASAPI device-rate boundary-adaptation research ledger.
 .PHONY: plan-tonegrid-device-rate-checkpoint \
 	apply-tonegrid-device-rate-checkpoint \
