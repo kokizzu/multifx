@@ -2,10 +2,58 @@
 
 #include "tabletfx/audio/preset_document.hpp"
 
+#include <algorithm>
+#include <array>
 #include <filesystem>
+#include <optional>
 #include <string>
+#include <string_view>
+#include <utility>
 
 namespace tabletfx::audio::preset_host {
+
+inline std::optional<std::pair<double, double>> supported_parameter_range(
+    const preset::Stage& stage, const std::string_view parameter_id) noexcept {
+    if (stage.effect_id == "clean-boost" && parameter_id == "gain_db") {
+        return std::pair{0.0, 24.0};
+    }
+    if (stage.effect_id == "compressor") {
+        if (parameter_id == "threshold_db") return std::pair{-60.0, 0.0};
+        if (parameter_id == "ratio") return std::pair{1.0, 20.0};
+        if (parameter_id == "knee_db") return std::pair{0.0, 18.0};
+        if (parameter_id == "attack_ms") return std::pair{0.1, 200.0};
+        if (parameter_id == "release_ms") return std::pair{5.0, 2000.0};
+        if (parameter_id == "makeup_db") return std::pair{-12.0, 18.0};
+        if (parameter_id == "mix") return std::pair{0.0, 1.0};
+    }
+    if (stage.effect_id == "delay") {
+        if (parameter_id == "time_ms") return std::pair{1.0, 2000.0};
+        if (parameter_id == "feedback") return std::pair{0.0, 0.95};
+        if (parameter_id == "mix") return std::pair{0.0, 1.0};
+    }
+    if (stage.effect_id == "dattorro-reverb") {
+        if (parameter_id == "time_seconds") return std::pair{0.2, 10.0};
+        if (parameter_id == "predelay_ms") return std::pair{0.0, 100.0};
+        if (parameter_id == "color_percent") return std::pair{0.0, 100.0};
+        if (parameter_id == "mix_percent") return std::pair{0.0, 100.0};
+    }
+    if (stage.effect_id == "guitar-graphic-eq") {
+        if (parameter_id == "master_q") return std::pair{0.25, 4.0};
+        constexpr std::array<std::string_view, 10U> band_parameters{
+            "band_1_db", "band_2_db", "band_3_db", "band_4_db",
+            "band_5_db", "band_6_db", "band_7_db", "band_8_db",
+            "band_9_db", "band_10_db"};
+        if (std::find(band_parameters.begin(), band_parameters.end(),
+                      parameter_id) != band_parameters.end()) {
+            return std::pair{-12.0, 12.0};
+        }
+    }
+    if (stage.effect_id == "nam-amp" &&
+        parameter_id == "input_compensation_db") {
+        return std::pair{-24.0, 24.0};
+    }
+    return std::nullopt;
+}
 
 inline bool asset_root_for_preset(const std::filesystem::path& preset_path,
                                   std::filesystem::path& asset_root,

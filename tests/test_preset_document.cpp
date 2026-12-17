@@ -1,5 +1,6 @@
 #include "tabletfx/audio/preset_document.hpp"
 
+#include <algorithm>
 #include <array>
 #include <chrono>
 #include <cmath>
@@ -136,6 +137,66 @@ void test_dattorro_v3_parameters_and_scene_round_trip() {
            "native-v3 import rejects a Dattorro choice with the wrong declared type");
     expect(decoded == before_rejection,
            "rejected Dattorro native-v3 import leaves the previous document unchanged");
+}
+
+void test_nam_input_compensation_parameter_and_scene_round_trip() {
+    auto document = minimal_document();
+    auto& nam = document.stages.front();
+    nam.effect_id = "nam-amp";
+    nam.parameters = {
+        Parameter{"model", ParameterType::asset, std::string{"asset.capture"}},
+        Parameter{"input_compensation_db", ParameterType::number, 0.0}};
+    document.assets.push_back(AssetRef{
+        "asset.capture", AssetKind::nam_model, "models/A2.nam",
+        std::string(64U, 'a'),
+        AssetProvenance{"test fixture", "external model terms", "A2 fixture"}});
+
+    Scene adjusted;
+    adjusted.id = "scene.adjusted";
+    adjusted.name = "Adjusted";
+    adjusted.overrides.push_back(SceneOverride{
+        nam.id, true,
+        {Parameter{"input_compensation_db", ParameterType::number, -6.0}}});
+    document.scenes.push_back(std::move(adjusted));
+
+    std::string error;
+    std::string json;
+    expect(validate(document, error),
+           "NAM stage keeps neutral per-model compensation and a scene override");
+    expect(serialize(document, json, error),
+           "NAM stage and scene input compensation serialize as native v3");
+    expect(json.find("\"schema_version\": 3") != std::string::npos,
+           "NAM stage exports with the current native preset schema");
+    PresetDocument decoded;
+    expect(parse(json, decoded, error),
+           "NAM stage and scene input compensation import from native v3");
+    expect(decoded == document,
+           "base and scene input compensation survive an exact preset round-trip");
+
+    expect(set_stage_parameter(
+               decoded, {}, nam.id,
+               Parameter{"input_compensation_db", ParameterType::number, 6.0},
+               error),
+           "base NAM input compensation can be edited independently");
+    expect(set_stage_parameter(
+               decoded, "scene.adjusted", nam.id,
+               Parameter{"input_compensation_db", ParameterType::number, 12.0},
+               error),
+           "scene NAM input compensation can override the base value");
+    expect(serialize(decoded, json, error) && parse(json, document, error),
+           "edited NAM compensation values save and reload");
+    const auto base_parameter = std::find_if(
+        document.stages.front().parameters.begin(),
+        document.stages.front().parameters.end(),
+        [](const Parameter& parameter) {
+            return parameter.id == "input_compensation_db";
+        });
+    const auto& scene_parameter = document.scenes.front().overrides.front()
+                                      .parameters.front();
+    expect(base_parameter != document.stages.front().parameters.end() &&
+               std::get<double>(base_parameter->value) == 6.0 &&
+               std::get<double>(scene_parameter.value) == 12.0,
+           "saved NAM model trim retains the base and scene values separately");
 }
 
 void test_output_dsp_round_trip_and_transactional_scene_edit() {
@@ -666,6 +727,7 @@ void test_atomic_save_backup_and_load() {
 int main() {
     test_deterministic_round_trip_and_empty_preset();
     test_dattorro_v3_parameters_and_scene_round_trip();
+    test_nam_input_compensation_parameter_and_scene_round_trip();
     test_output_dsp_round_trip_and_transactional_scene_edit();
     test_v2_migration_defaults_output_dsp_off();
     test_legacy_v1_migration();
