@@ -1545,6 +1545,23 @@ verify-tonegrid-browser-nam-inspector-checkpoint:
 test-tonegrid-browser-nam-inspector-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_browser_nam_inspector_checkpoint.py
 
+# Production AudioWorklet support for bounded user-supplied NAM A2 models.
+.PHONY: plan-tonegrid-browser-nam-processing-checkpoint \
+	apply-tonegrid-browser-nam-processing-checkpoint \
+	verify-tonegrid-browser-nam-processing-checkpoint \
+	test-tonegrid-browser-nam-processing-checkpoint
+plan-tonegrid-browser-nam-processing-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_browser_nam_processing_checkpoint.py plan
+
+apply-tonegrid-browser-nam-processing-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_browser_nam_processing_checkpoint.py apply
+
+verify-tonegrid-browser-nam-processing-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_browser_nam_processing_checkpoint.py verify
+
+test-tonegrid-browser-nam-processing-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_browser_nam_processing_checkpoint.py
+
 # Native A2 NAM runtime research ledger, separate from host integration work.
 .PHONY: plan-tonegrid-nam-runtime-checkpoint \
 	apply-tonegrid-nam-runtime-checkpoint \
