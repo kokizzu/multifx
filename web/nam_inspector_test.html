@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; worker-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'">
+  <title>NAM inspector browser regression</title>
+  <link rel="stylesheet" href="/web/nam_inspector.css">
+  <script type="module" src="/web/nam_inspector_test_setup.mjs"></script>
+  <script type="module" src="/web/nam_inspector.mjs?selftest"></script>
+  <script type="module" src="/web/nam_inspector_test.mjs"></script>
+</head>
+<body>
+  <main>
+    <p><a href="/web/nam_inspector.html">Open the NAM metadata inspector</a></p>
+    <h1>Automated NAM inspector regression</h1>
+    <p id="nam-status" class="status" role="status" aria-live="polite">Waiting for test setup…</p>
+    <label class="file-picker" for="nam-file">
+      Choose a local model file
+      <input id="nam-file" type="file" accept=".nam,application/json,.json">
+    </label>
+    <p id="nam-local-file-name"></p>
+    <button id="nam-inspect-button" type="button" disabled>Inspect selected file</button>
+    <section id="nam-results" hidden><dl id="nam-result-list"></dl></section>
+    <p id="nam-error" role="alert" hidden></p>
+    <output id="browser-test-result" data-status="waiting" aria-live="polite">Running…</output>
+  </main>
+</body>
+</html>

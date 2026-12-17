@@ -925,7 +925,8 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                     post_test_expression: str | None = None,
                     timeout_seconds: float = 360,
                     post_test_report_key: str = "stereoTapeEcho",
-                    drive_keyboard_waits: bool = False) -> tuple[dict, str]:
+                    drive_keyboard_waits: bool = False,
+                    file_input_steps: list[tuple[str, Path]] | None = None) -> tuple[dict, str]:
     command = [
         chrome, "--headless=new", "--no-first-run", "--no-default-browser-check",
         "--no-sandbox", "--disable-dev-shm-usage", "--autoplay-policy=no-user-gesture-required",
@@ -975,6 +976,79 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
             command_id += 1
             cdp_call(sock, stream, command_id, "Page.navigate", {"url": url})
             command_id += 1
+            file_input_steps = file_input_steps or []
+            file_input_index = 0
+
+            def select_file(path: Path) -> None:
+                nonlocal command_id
+                document = cdp_call(sock, stream, command_id, "DOM.getDocument")
+                command_id += 1
+                root_node_id = document.get("result", {}).get("root", {}).get("nodeId")
+                if not root_node_id:
+                    raise RuntimeError("Chrome DevTools did not expose the local file-input document.")
+                query = cdp_call(sock, stream, command_id, "DOM.querySelector", {
+                    "nodeId": root_node_id,
+                    "selector": "#nam-file",
+                })
+                command_id += 1
+                node_id = query.get("result", {}).get("nodeId")
+                if not node_id:
+                    raise RuntimeError("Chrome DevTools could not find the NAM test file input.")
+                cdp_call(sock, stream, command_id, "DOM.setFileInputFiles", {
+                    "files": [str(path)],
+                    "nodeId": node_id,
+                })
+                command_id += 1
+                state = cdp_call(sock, stream, command_id, "Runtime.evaluate", {
+                    "expression": (
+                        "(()=>{const input=document.querySelector('#nam-file');"
+                        "const status=document.querySelector('#nam-status');"
+                        "if(input?.files?.length && status?.textContent.startsWith('Waiting for the ')){"
+                        "input.dispatchEvent(new Event('change',{bubbles:true}))}"
+                        "const button=document.querySelector('#nam-inspect-button');"
+                        "return JSON.stringify({files:input?.files?.length||0,value:input?.value||'',"
+                        "buttonDisabled:button?.disabled??true,status:status?.textContent||''})})()"
+                    ),
+                    "returnByValue": True,
+                })
+                command_id += 1
+                state_value = state.get("result", {}).get("result", {}).get("value", "")
+                state_fields = json.loads(state_value) if state_value else {}
+                if not state_fields.get("files"):
+                    raise RuntimeError("Chrome DevTools did not select the local NAM test file.")
+                if state_fields.get("buttonDisabled"):
+                    raise RuntimeError("The NAM inspector did not enable its explicit inspect button.")
+                click_state = cdp_call(sock, stream, command_id, "Runtime.evaluate", {
+                    "expression": (
+                        "(()=>{document.querySelector('#nam-inspect-button')?.click();"
+                        "return document.querySelector('#nam-status')?.textContent||''})()"
+                    ),
+                    "returnByValue": True,
+                })
+                command_id += 1
+                print("NAM test file selection: "
+                      + str(click_state.get("result", {}).get("result", {}).get("value", "unavailable")),
+                      flush=True)
+
+            if file_input_steps:
+                ready_deadline = time.monotonic() + 10
+                while time.monotonic() < ready_deadline:
+                    ready = cdp_call(sock, stream, command_id, "Runtime.evaluate", {
+                        "expression": (
+                            "Boolean(window.namInspectorTestHooks && "
+                            "document.querySelector('#browser-test-result')?.dataset.status === "
+                            + json.dumps(file_input_steps[0][0]) + ")"
+                        ),
+                        "returnByValue": True,
+                    })
+                    command_id += 1
+                    if ready.get("result", {}).get("result", {}).get("value"):
+                        break
+                    time.sleep(0.05)
+                else:
+                    raise RuntimeError("The NAM browser test did not become ready for local file selection.")
+                select_file(file_input_steps[0][1])
+                file_input_index = 1
             expression = (
                 "(()=>{const n=document.querySelector('#browser-test-result');"
                 "const l=document.querySelector('#shuffling-looper-status');"
@@ -1006,6 +1080,10 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                         "waiting-for-escape": ("Escape", "Escape", 27),
                     }
                     status = result.get("status")
+                    if (file_input_index < len(file_input_steps) and
+                            status == file_input_steps[file_input_index][0]):
+                        select_file(file_input_steps[file_input_index][1])
+                        file_input_index += 1
                     if (drive_keyboard_waits and status in keyboard
                             and status not in sent_keyboard_statuses):
                         key, code, virtual_key = keyboard[status]
@@ -1107,6 +1185,94 @@ def jam_fretboard_browser_test() -> None:
             if result.get("status") != "passed":
                 raise SystemExit("JAM fretboard browser UI test failed.")
             print("JAM fretboard browser UI test passed without creating an audio context.")
+    finally:
+        server.shutdown()
+        server.server_close()
+        server_thread.join(timeout=5)
+
+
+def nam_inspector_browser_test() -> None:
+    """Exercise local NAM metadata inspection in an audio-isolated page."""
+    production_page = (ROOT / "web" / "nam_inspector.html").read_text(encoding="utf-8")
+    index_page = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
+    worker_source = (ROOT / "web" / "nam_inspector_worker.mjs").read_text(encoding="utf-8")
+    required_page_markers = (
+        "Content-Security-Policy", "nam_inspector.mjs", "16 MiB", "32 MiB",
+        "does not load, run, prewarm",
+    )
+    missing = [marker for marker in required_page_markers if marker not in production_page]
+    if missing:
+        raise SystemExit("Production NAM inspector page is missing: " + ", ".join(missing))
+    if 'href="/web/nam_inspector.html"' not in index_page:
+        raise SystemExit("The main browser app does not link to the local NAM inspector.")
+    if "/web/app.js" in production_page:
+        raise SystemExit("The NAM inspector page must not load the guitar audio app.")
+    if "AudioWorklet" in worker_source or "audio-worklet" in worker_source:
+        raise SystemExit("The NAM inspector worker must remain separate from AudioWorklet.")
+
+    chrome = shutil.which("google-chrome")
+    if chrome is None:
+        raise SystemExit("Google Chrome is required for `make web-test-nam-inspector`")
+
+    LocalWebHandler.test_files = {}
+    LocalWebHandler.request_paths = []
+    server = ThreadingHTTPServer(("127.0.0.1", 0), LocalWebHandler)
+    server.daemon_threads = True
+    server_thread = threading.Thread(target=server.serve_forever, daemon=True)
+    server_thread.start()
+    try:
+        with tempfile.TemporaryDirectory(prefix="multifx-nam-inspector-test-") as temp_name:
+            temp_dir = Path(temp_name)
+            malicious_text = '<img src=x onerror="window.__namXss=true">'
+            valid_document = json.dumps({
+                "version": "0.7.0",
+                "architecture": "WaveNet",
+                "config": {"layers": 2},
+                "weights": [0.25, -0.5],
+                "sample_rate": 44100,
+                "weights_hash": "nam-content-v1:" + "0" * 64,
+                "metadata": {
+                    "name": malicious_text,
+                    "modeled_by": "browser test",
+                    "gear_make": "Example",
+                },
+            }, ensure_ascii=False, separators=(",", ":"))
+            valid_path = temp_dir / "valid.nam"
+            duplicate_path = temp_dir / "duplicate.nam"
+            malformed_path = temp_dir / "malformed.nam"
+            inferred_rate_path = temp_dir / "inferred-rate.nam"
+            valid_path.write_text(valid_document, encoding="utf-8")
+            duplicate_path.write_text(
+                '{"version":"0.7.0","architecture":"Linear","config":{},"weights":[],"version":"0.7.0"}',
+                encoding="utf-8",
+            )
+            malformed_path.write_text('{"version":', encoding="utf-8")
+            inferred_rate_path.write_text(
+                '{"version":"0.7.0","architecture":"FutureNet",'
+                '"config":{},"weights":[]}',
+                encoding="utf-8",
+            )
+            result, chrome_log = run_chrome_page(
+                chrome,
+                temp_dir / "chrome-profile",
+                f"http://127.0.0.1:{server.server_port}/web/nam_inspector_test.html?selftest=1",
+                temp_dir / "chrome-stderr.log",
+                timeout_seconds=30,
+                file_input_steps=[
+                    ("waiting-valid", valid_path),
+                    ("waiting-duplicate", duplicate_path),
+                    ("waiting-malformed", malformed_path),
+                    ("waiting-inferred-rate", inferred_rate_path),
+                ],
+            )
+            print(json.dumps(result, indent=2))
+            if chrome_log:
+                print("Chrome stderr tail:")
+                print(chrome_log)
+            print("Local browser requests: " + json.dumps(LocalWebHandler.request_paths))
+            if result.get("status") != "passed":
+                raise SystemExit("Local NAM inspector browser regression failed.")
+            print("NAM file-input parsing, bounds, metadata escaping, worker isolation, and privacy checks passed.")
     finally:
         server.shutdown()
         server.server_close()
@@ -3272,6 +3438,7 @@ def main() -> None:
         "bootstrap-toolchain", "verify-toolchain", "build", "serve", "test",
         "test-guitar-graphic-eq",
         "test-jam-fretboard",
+        "test-nam-inspector",
         "test-jam-tracks",
         "test-onboarding",
         "test-diagnostics",
@@ -3423,6 +3590,8 @@ def main() -> None:
         browser_test(guitar_graphic_eq_only=True)
     elif action == "test-jam-fretboard":
         jam_fretboard_browser_test()
+    elif action == "test-nam-inspector":
+        nam_inspector_browser_test()
     elif action == "test-jam-tracks":
         jam_tracks_browser_test()
     elif action == "test-onboarding":

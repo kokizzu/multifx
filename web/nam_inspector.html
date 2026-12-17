@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; worker-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'">
+  <title>Local NAM metadata inspector · TabletFX</title>
+  <link rel="stylesheet" href="/web/nam_inspector.css">
+  <script type="module" src="/web/nam_inspector.mjs"></script>
+</head>
+<body>
+  <main>
+    <p><a href="/web/">← Back to the guitar chain tester</a></p>
+    <header>
+      <p>TABLETFX · LOCAL TOOL</p>
+      <h1>NAM metadata inspector</h1>
+      <p id="nam-status" class="status" role="status" aria-live="polite">Choose a model file to inspect its bounded JSON metadata.</p>
+    </header>
+
+    <section class="panel" aria-labelledby="nam-file-title">
+      <h2 id="nam-file-title">Inspect a local NAM JSON file</h2>
+      <label class="file-picker" for="nam-file">
+        Choose a <code>.nam</code> or JSON file (maximum 16 MiB)
+        <input id="nam-file" type="file" accept=".nam,application/json,.json">
+      </label>
+      <p id="nam-local-file-name">No file selected. File bytes are not saved or uploaded.</p>
+      <div class="actions">
+        <button id="nam-inspect-button" type="button" disabled>Inspect selected file</button>
+      </div>
+    </section>
+
+    <section class="panel warning" aria-label="Inspection limits">
+      <strong>Metadata inspection only.</strong>
+      This checks bounded JSON fields and hashes the exact file bytes. A <code>weights_hash</code> is reported as a claim only; the inspector does not recompute it. It does not load, run, prewarm, or validate runtime compatibility for a NAM model. It creates no audio context, does not change the guitar chain, and uses a separate 32 MiB maximum WebAssembly worker. Model contents remain in this browser and are not persisted.
+    </section>
+
+    <section id="nam-results" class="panel" aria-labelledby="nam-result-title" hidden>
+      <h2 id="nam-result-title">Inspected metadata</h2>
+      <dl id="nam-result-list"></dl>
+    </section>
+    <p id="nam-error" class="panel" role="alert" hidden></p>
+    <output id="browser-test-result" data-status="idle" hidden></output>
+  </main>
+</body>
+</html>
