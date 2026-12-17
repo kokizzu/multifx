@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>JAM local backing-track test</title>
+  <link rel="stylesheet" href="/web/style.css">
+</head>
+<body>
+  <main class="app-shell">
+    <section class="panel jam-panel" id="jam-fretboard" aria-labelledby="jam-title">
+      <h1 id="jam-title">JAM · scale and fretboard</h1>
+      <div class="jam-controls">
+        <label for="jam-key">Key<select id="jam-key"></select></label>
+        <label for="jam-scale">Scale<select id="jam-scale"></select></label>
+        <label for="jam-strings">Strings<select id="jam-strings"><option value="6">6 strings</option><option value="7">7 strings</option></select></label>
+      </div>
+      <p id="jam-fretboard-help" class="hint">Local guide for key and scale suggestions.</p>
+      <p id="jam-fretboard-summary" class="jam-fretboard-summary" role="status" aria-live="polite"></p>
+      <div id="jam-fretboard-wrap" class="jam-fretboard-wrap"></div>
+    </section>
+    <section class="panel" id="jam-tracks" aria-label="Production JAM player auto-mount fixture"></section>
+    <section class="panel" id="jam-track-test-root" aria-label="JAM local backing tracks"></section>
+    <pre id="browser-test-result" data-status="not-running" hidden></pre>
+  </main>
+  <script type="module" src="/web/jam_tracks_test.js"></script>
+</body>
+</html>

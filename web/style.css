@@ -137,6 +137,34 @@ h2 { margin-bottom: 0; font-size: 1.12rem; letter-spacing: -0.02em; }
 .jam-fretboard .jam-fret-cell.is-root { color: #061c17; background: #6ad7bd; font-weight: 800; }
 .jam-note-marker { display: inline-grid; min-width: 1.55rem; min-height: 1.55rem; place-items: center; border-radius: 50%; font-variant-numeric: tabular-nums; }
 .jam-fret-cell.is-root .jam-note-marker { color: #061c17; }
+.jam-track-library { margin-top: 18px; padding-top: 18px; border-top: 1px solid #293442; }
+.jam-track-heading h3 { margin: 0 0 6px; color: #dce5ef; font-size: 0.9rem; }
+.jam-track-heading p { margin: 0 0 12px; }
+.jam-track-import { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
+.jam-track-import > label, .jam-track-control { display: grid; gap: 6px; min-width: 0; color: #aab7c7; font-size: 0.72rem; font-weight: 650; }
+.jam-track-import .hint { flex: 1 1 240px; margin: 0; }
+.jam-track-filters, .jam-track-metadata { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.jam-track-filters { margin-top: 14px; }
+.jam-track-library select, .jam-track-library input:not([type="file"]):not([type="checkbox"]):not([type="range"]) { box-sizing: border-box; width: 100%; min-width: 0; min-height: 38px; padding: 7px 9px; border: 1px solid #344354; border-radius: 8px; color: #e7edf4; background: #111821; font: inherit; }
+.jam-track-library input[type="file"] { max-width: 100%; color: #d7e2ee; font: inherit; }
+.jam-track-library select:focus-visible, .jam-track-library input:focus-visible, .jam-track-library button:focus-visible, .jam-track-player:focus-visible { outline: 2px solid #6ad7bd; outline-offset: 2px; }
+.jam-track-player { display: block; width: 100%; margin-top: 14px; }
+.jam-track-playback-controls { display: grid; grid-template-columns: minmax(200px, 1fr) auto; gap: 12px; align-items: end; margin-top: 12px; }
+.jam-track-playback-controls > label { display: grid; grid-template-columns: auto minmax(100px, 1fr) auto; gap: 10px; align-items: center; color: #aab7c7; font-size: 0.72rem; font-weight: 650; }
+.jam-track-playback-controls output { min-width: 40px; color: #8fe2cb; font-variant-numeric: tabular-nums; text-align: right; }
+.jam-track-check { display: flex; gap: 8px; align-items: center; color: #aab7c7; font-size: 0.72rem; font-weight: 650; }
+.jam-track-check input { width: 18px; height: 18px; accent-color: #6ad7bd; }
+.jam-track-ab { grid-column: 1 / -1; min-width: 0; margin: 0; padding: 10px; border: 1px solid #344354; border-radius: 9px; }
+.jam-track-ab legend { padding: 0 5px; color: #aab7c7; font-size: 0.72rem; font-weight: 650; }
+.jam-track-ab-controls { display: grid; grid-template-columns: minmax(80px, 1fr) auto minmax(80px, 1fr) auto auto; gap: 8px; align-items: end; }
+.jam-track-ab-controls .jam-track-control { font-size: 0.68rem; }
+.jam-track-status { min-height: 1.2em; margin: 10px 0; color: #8fe2cb; font-size: 0.74rem; }
+.jam-track-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.jam-track-row { min-width: 0; padding: 12px; border: 1px solid #293442; border-radius: 10px; background: #141b24; }
+.jam-track-title { overflow-wrap: anywhere; margin: 0 0 10px; color: #dce5ef; font-size: 0.8rem; }
+.jam-track-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.jam-track-actions .button { min-height: 36px; }
+.jam-track-empty { padding: 14px; border: 1px dashed #344354; border-radius: 9px; color: #8999ac; font-size: 0.74rem; text-align: center; }
 .learn-toolbar, .learn-data-actions, .learn-form-actions, .learn-entry-actions { display: flex; align-items: end; flex-wrap: wrap; gap: 9px; }
 .learn-toolbar { margin: 14px 0; }
 .learn-field { display: grid; min-width: 0; gap: 6px; color: #aab7c7; font-size: 0.72rem; font-weight: 650; }
@@ -245,6 +273,8 @@ code { padding: 2px 5px; border-radius: 5px; background: #222b38; color: #d7e2ee
   .panel { padding: 16px; border-radius: 15px; }
   .section-heading { align-items: flex-start; flex-direction: column; }
   .jam-controls { grid-template-columns: 1fr; gap: 10px; }
+  .jam-track-filters, .jam-track-metadata, .jam-track-ab-controls { grid-template-columns: 1fr; }
+  .jam-track-playback-controls { grid-template-columns: 1fr; }
   .learn-form-grid, .learn-part-form { grid-template-columns: 1fr; }
   .learn-notes-field { grid-column: auto; }
   .runtime-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }

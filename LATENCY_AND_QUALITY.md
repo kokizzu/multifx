@@ -6929,3 +6929,28 @@ Float32 throughout the graph, and one final output encode. These are desktop
 processor and portable-host measurements, not physical device or sustained
 Android/Windows/Linux guarantees; repeat after browser/WASM integration and on
 target devices.
+
+## Browser JAM local backing-track player (2026-12-17)
+
+The JAM player accepts up to 50 user-selected audio files per page session,
+bounded to 512 MiB each. It creates one object URL per accepted file and revokes
+it on removal, clear, or page teardown; metadata is user-entered and remains
+in memory for this session. Style, key, and BPM filters do not modify playback.
+The player exposes independent backing volume (default 80%), whole-track loop,
+and a validated A/B repeat range. A track's key/scale suggestion updates the
+existing fretboard only after an explicit button press. No catalog, remote
+audio, key-detection model, or content is bundled; there is no upload, tempo
+change, transposition, or time-stretch. This follows the workflow distinctions
+in the [ToneGrid Manual v1.1.62 JAM section](https://www.tonegrid.net/documentation/)
+without copying its code or media.
+
+HeadlessChrome `make -s web-test-jam-tracks` exercises generated local WAVs,
+metadata filters/suggestions, playback, volume, both loop modes, file bounds,
+XSS-safe filenames, and object-URL cleanup. It observes zero network calls,
+zero `AudioContext` creation, zero additional guitar-effect buffers/state, and
+0% guitar DSP callback load. The backing audio uses the browser's media-element
+decoder/output path and remains outside the Float32 guitar effect graph, so it
+adds no per-effect ADC/DAC or PCM conversion. Browser decoder/system-mixer CPU,
+device buffering, physical playback latency, and retained file-handle memory are
+not measured by this UI test. Physical output listening and phone/tablet/screen-
+reader checks remain manual.

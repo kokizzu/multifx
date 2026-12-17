@@ -1113,6 +1113,45 @@ def jam_fretboard_browser_test() -> None:
         server_thread.join(timeout=5)
 
 
+def jam_tracks_browser_test() -> None:
+    """Test the local-only JAM backing-track library in isolated Chrome."""
+    production_html = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
+    if 'id="jam-tracks"' not in production_html or 'src="/web/jam_tracks.mjs"' not in production_html:
+        raise SystemExit("Production web/index.html is missing the JAM player mount point or module.")
+
+    chrome = shutil.which("google-chrome")
+    if chrome is None:
+        raise SystemExit("Google Chrome is required for `make web-test-jam-tracks`")
+
+    LocalWebHandler.test_files = {}
+    LocalWebHandler.request_paths = []
+    server = ThreadingHTTPServer(("127.0.0.1", 0), LocalWebHandler)
+    server.daemon_threads = True
+    server_thread = threading.Thread(target=server.serve_forever, daemon=True)
+    server_thread.start()
+    try:
+        with tempfile.TemporaryDirectory(prefix="multifx-jam-tracks-test-") as temp_name:
+            temp_dir = Path(temp_name)
+            result, chrome_log = run_chrome_page(
+                chrome,
+                temp_dir / "chrome-profile",
+                f"http://127.0.0.1:{server.server_port}/web/jam_tracks_test.html",
+                temp_dir / "chrome-stderr.log",
+                timeout_seconds=30,
+            )
+            print(json.dumps(result, indent=2))
+            if chrome_log:
+                print("Chrome stderr tail:")
+                print(chrome_log)
+            if result.get("status") != "passed":
+                raise SystemExit("JAM backing-track browser test failed.")
+            print("JAM backing-track browser test passed with local-only audio and no guitar DSP changes.")
+    finally:
+        server.shutdown()
+        server.server_close()
+        server_thread.join(timeout=5)
+
+
 def onboarding_browser_test() -> None:
     """Test the local first-run setup dialog in an isolated Chrome profile."""
     chrome = shutil.which("google-chrome")
@@ -3233,6 +3272,7 @@ def main() -> None:
         "bootstrap-toolchain", "verify-toolchain", "build", "serve", "test",
         "test-guitar-graphic-eq",
         "test-jam-fretboard",
+        "test-jam-tracks",
         "test-onboarding",
         "test-diagnostics",
         "test-scene-share",
@@ -3383,6 +3423,8 @@ def main() -> None:
         browser_test(guitar_graphic_eq_only=True)
     elif action == "test-jam-fretboard":
         jam_fretboard_browser_test()
+    elif action == "test-jam-tracks":
+        jam_tracks_browser_test()
     elif action == "test-onboarding":
         onboarding_browser_test()
     elif action == "test-diagnostics":

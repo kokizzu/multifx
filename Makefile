@@ -17,7 +17,7 @@ PYTHON ?= python3
 	test-multi-delay test-multi-delay-kill-dry test-multi-delay-cli test-multi-delay-cli-kill-dry \
 	test-windows-multi-delay-echo-drive test-windows-multi-delay-kill-dry \
 	web-build web-browser-test web-test web-test-mono-guitar-synth-arpeggiator \
-	web-test-jam-fretboard web-test-learn-notebook web-test-preset-share web-test-preset-library \
+	web-test-jam-fretboard web-test-jam-tracks web-test-learn-notebook web-test-preset-share web-test-preset-library \
 	web-test-multi-delay-echo-drive web-test-multi-delay-kill-dry web-test-pre-pedal-pitch-engine test-pre-pedal-pitch-engine bench-pre-pedal-pitch-engine \
 	web-test-mercator-distortion web-serve diff-check bench-pitch-ring-mod \
 	bench-mercator-distortion bench-muff-fuzz bench-multi-delay-echo-drive plan-stadium-tap-modulation-wasapi-checkpoint apply-stadium-tap-modulation-wasapi-checkpoint verify-stadium-tap-modulation-wasapi-checkpoint test-stadium-tap-modulation-wasapi-checkpoint
@@ -223,6 +223,10 @@ web-browser-test:
 .PHONY: web-test-jam-fretboard
 web-test-jam-fretboard:
 	$(PYTHON) scripts/web.py test-jam-fretboard
+
+.PHONY: web-test-jam-tracks
+web-test-jam-tracks:
+	$(PYTHON) scripts/web.py test-jam-tracks
 
 .PHONY: web-test-onboarding
 web-test-onboarding:
