@@ -1564,6 +1564,23 @@ verify-tonegrid-nam-windows-route-checkpoint:
 test-tonegrid-nam-windows-route-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_nam_windows_route_checkpoint.py
 
+# Saved Windows preset NAM asset-root handoff ledger and regression.
+.PHONY: plan-tonegrid-windows-preset-nam-asset-root-checkpoint \
+	apply-tonegrid-windows-preset-nam-asset-root-checkpoint \
+	verify-tonegrid-windows-preset-nam-asset-root-checkpoint \
+	test-tonegrid-windows-preset-nam-asset-root-checkpoint
+plan-tonegrid-windows-preset-nam-asset-root-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_windows_preset_nam_asset_root_checkpoint.py plan $(IMPLEMENTATION_COMMIT)
+
+apply-tonegrid-windows-preset-nam-asset-root-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_windows_preset_nam_asset_root_checkpoint.py apply $(IMPLEMENTATION_COMMIT)
+
+verify-tonegrid-windows-preset-nam-asset-root-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_windows_preset_nam_asset_root_checkpoint.py verify $(IMPLEMENTATION_COMMIT)
+
+test-tonegrid-windows-preset-nam-asset-root-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_windows_preset_nam_asset_root_checkpoint.py
+
 # Native/Windows per-model NAM input-compensation research ledger.
 .PHONY: plan-tonegrid-nam-input-compensation-checkpoint \
 	apply-tonegrid-nam-input-compensation-checkpoint \
