@@ -1817,6 +1817,23 @@ verify-tonegrid-browser-scene-v9-checkpoint:
 test-tonegrid-browser-scene-v9-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_browser_scene_v9_checkpoint.py
 
+# ToneGrid browser/WASM schema-v10 Tone Tilt preset/scene research ledger.
+.PHONY: plan-tonegrid-browser-scene-v10-checkpoint \
+	apply-tonegrid-browser-scene-v10-checkpoint \
+	verify-tonegrid-browser-scene-v10-checkpoint \
+	test-tonegrid-browser-scene-v10-checkpoint
+plan-tonegrid-browser-scene-v10-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_browser_scene_v10_checkpoint.py plan
+
+apply-tonegrid-browser-scene-v10-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_browser_scene_v10_checkpoint.py apply
+
+verify-tonegrid-browser-scene-v10-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_browser_scene_v10_checkpoint.py verify
+
+test-tonegrid-browser-scene-v10-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_browser_scene_v10_checkpoint.py
+
 # ToneGrid browser native-preset-v2 import research ledger.
 .PHONY: plan-tonegrid-browser-preset-v2-checkpoint \
 	apply-tonegrid-browser-preset-v2-checkpoint \
