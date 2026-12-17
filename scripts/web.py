@@ -1150,6 +1150,57 @@ def onboarding_browser_test() -> None:
         server_thread.join(timeout=5)
 
 
+def diagnostics_browser_test() -> None:
+    """Test explicit, local-only diagnostic preview and export in Chrome."""
+    production_page = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
+    required_mounts = (
+        'id="local-diagnostics"',
+        'id="diagnostics-include-device"',
+        'id="diagnostics-include-controls"',
+        'id="diagnostics-preview"',
+        'id="diagnostics-download"',
+        'id="diagnostics-preview-content"',
+        'src="/web/diagnostics.js"',
+    )
+    missing_mounts = [marker for marker in required_mounts if marker not in production_page]
+    if missing_mounts:
+        raise SystemExit("The production diagnostics panel is missing required markup: "
+                         + ", ".join(missing_mounts))
+
+    chrome = shutil.which("google-chrome")
+    if chrome is None:
+        raise SystemExit("Google Chrome is required for `make web-test-diagnostics`")
+
+    LocalWebHandler.test_files = {}
+    LocalWebHandler.request_paths = []
+    server = ThreadingHTTPServer(("127.0.0.1", 0), LocalWebHandler)
+    server.daemon_threads = True
+    server_thread = threading.Thread(target=server.serve_forever, daemon=True)
+    server_thread.start()
+    temp_dir = Path(tempfile.mkdtemp(prefix="multifx-diagnostics-test-"))
+    try:
+        url = f"http://127.0.0.1:{server.server_port}/web/diagnostics_test.html"
+        result, chrome_log = run_chrome_page(
+            chrome,
+            temp_dir / "chrome-profile",
+            url,
+            temp_dir / "chrome-stderr.log",
+            timeout_seconds=20,
+        )
+        print(json.dumps(result, indent=2))
+        if chrome_log:
+            print("Chrome stderr tail:")
+            print(chrome_log)
+        if result.get("status") != "passed":
+            raise SystemExit("Local diagnostic export browser test failed.")
+        print("Local diagnostic preview and export passed privacy, consent, and audio-isolation checks.")
+    finally:
+        server.shutdown()
+        server.server_close()
+        server_thread.join(timeout=5)
+        shutil.rmtree(temp_dir, ignore_errors=True)
+
+
 def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = False,
                  volume_pedal_only: bool = False,
                  guitar_graphic_eq_only: bool = False,
@@ -2963,6 +3014,7 @@ def main() -> None:
         "test-guitar-graphic-eq",
         "test-jam-fretboard",
         "test-onboarding",
+        "test-diagnostics",
         "test-tone-tilt",
         "test-enhancer-adt",
         "test-five-band-eq",
@@ -3109,6 +3161,8 @@ def main() -> None:
         jam_fretboard_browser_test()
     elif action == "test-onboarding":
         onboarding_browser_test()
+    elif action == "test-diagnostics":
+        diagnostics_browser_test()
     elif action == "test-tone-tilt":
         browser_test(tone_tilt_only=True)
     elif action == "test-enhancer-adt":

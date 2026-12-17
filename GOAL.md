@@ -804,7 +804,7 @@ These are supporting tools, not extra effect-algorithm counts.
 - [ ] **DAT-03 · P0** Keep native code out of preset import; only load bundled audited Android processors.
 - [ ] **DAT-04 · P1** Verify archive paths, asset hashes, duplicate IDs, malformed files, and missing dependencies.
 - [ ] **DAT-05 · P1** Keep device-specific physical port mapping separate from portable logical rig routing.
-- [ ] **DAT-06 · P1** Provide a local diagnostic export with user-controlled inclusion of device/preset data.
+- [ ] **DAT-06 · P1** Provide a local diagnostic export with user-controlled inclusion of device/preset data. The browser path now offers a reviewed, local JSON preview with optional coarse device details and current effect settings; native preset attachment and full host integration remain open.
 - [ ] **DAT-07 · P0** Keep user audio private by default; no automatic upload or runtime network requirement.
 - [ ] **DAT-08 · P1** Bound caches, release unused assets off-thread, and test low-memory recovery.
 

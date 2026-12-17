@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Local diagnostics test</title>
+  <link rel="stylesheet" href="/web/style.css">
+</head>
+<body>
+  <main class="app-shell">
+    <section class="panel chain-panel" aria-label="Fixture effect settings">
+      <label class="effect-row"><input type="checkbox" data-effect="9" checked><span class="effect-name">Clean boost</span></label>
+      <label for="clean-boost-gain-db">Gain</label>
+      <input id="clean-boost-gain-db" type="range" min="0" max="24" step="0.5" value="12">
+      <label for="tape-echo-record-level">Record level</label>
+      <input id="tape-echo-record-level" type="range" min="0" max="100" value="25">
+      <label for="saved-profile">Saved profile</label>
+      <select id="saved-profile"><option value="/home/kyz/private-profile" selected>Private profile</option></select>
+      <input id="api-token" type="number" value="1234">
+      <input id="api-key" type="number" value="67890">
+      <input id="model-bytes" type="number" value="2048">
+      <input id="recording-data" type="number" value="4096">
+      <label for="file-name">Selected file</label>
+      <input id="file-name" type="text" value="/home/kyz/private-guitar.wav">
+      <label><input id="global-bypass" type="checkbox" checked> Global bypass</label>
+    </section>
+    <output id="sample-rate">48000 Hz</output>
+    <output id="block-size">128 frames</output>
+    <section class="panel diagnostics-panel" id="local-diagnostics" aria-labelledby="diagnostics-title">
+      <h1 id="diagnostics-title">Local diagnostics</h1>
+      <p>Reports stay local and are not sent. Recordings and model files are excluded.</p>
+      <label for="diagnostics-include-device"><input id="diagnostics-include-device" type="checkbox"> Include coarse browser/device details</label>
+      <label for="diagnostics-include-controls"><input id="diagnostics-include-controls" type="checkbox"> Include current effect controls</label>
+      <button class="button" id="diagnostics-preview" type="button">Generate preview</button>
+      <button class="button" id="diagnostics-download" type="button" disabled>Download JSON</button>
+      <p id="diagnostics-status" role="status"></p>
+      <pre id="diagnostics-preview-content" tabindex="0"></pre>
+    </section>
+    <pre id="browser-test-result" data-status="not-running" hidden></pre>
+  </main>
+  <script>
+    window.__diagnosticAudioContextCreates = 0;
+    window.__diagnosticNetworkCalls = 0;
+    window.__diagnosticDeviceRequests = 0;
+    window.AudioContext = class {
+      constructor() { window.__diagnosticAudioContextCreates += 1; }
+    };
+    window.webkitAudioContext = window.AudioContext;
+    window.fetch = (...args) => {
+      window.__diagnosticNetworkCalls += 1;
+      return Promise.reject(new Error("Unexpected network call"));
+    };
+    XMLHttpRequest.prototype.open = (...args) => {
+      window.__diagnosticNetworkCalls += 1;
+      throw new Error("Unexpected XHR request");
+    };
+    navigator.sendBeacon = (...args) => {
+      window.__diagnosticNetworkCalls += 1;
+      return false;
+    };
+    if (navigator.mediaDevices?.getUserMedia) {
+      navigator.mediaDevices.getUserMedia = (...args) => {
+        window.__diagnosticDeviceRequests += 1;
+        return Promise.reject(new Error("Unexpected device request"));
+      };
+    }
+  </script>
+  <script type="module" src="/web/diagnostics_browser_test.js"></script>
+</body>
+</html>

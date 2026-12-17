@@ -49,6 +49,14 @@ h1 { margin-bottom: 0; font-size: clamp(1.7rem, 4vw, 2.4rem); letter-spacing: -0
 h2 { margin-bottom: 0; font-size: 1.12rem; letter-spacing: -0.02em; }
 .local-badge { padding: 8px 12px; border: 1px solid #2c6557; border-radius: 999px; color: #92e2cc; background: #153229; font-size: 0.8rem; white-space: nowrap; }
 .panel { margin-bottom: 16px; padding: 22px; border: 1px solid #293342; border-radius: 18px; background: #171e28; box-shadow: 0 12px 32px #0002; }
+.diagnostics-panel > summary { color: #dce5ef; font-size: 1rem; font-weight: 700; cursor: pointer; }
+.diagnostics-panel > summary:focus-visible, .diagnostics-panel button:focus-visible,
+.diagnostics-panel input:focus-visible, .diagnostics-preview:focus-visible { outline: 2px solid #6ad7bd; outline-offset: 3px; }
+.diagnostics-options { display: grid; gap: 10px; margin-top: 16px; color: #c7d1dd; font-size: 0.82rem; }
+.diagnostics-options label { display: flex; align-items: flex-start; gap: 9px; }
+.diagnostics-options input { width: 18px; height: 18px; flex: 0 0 auto; accent-color: #6ad7bd; }
+.diagnostics-actions { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 16px; }
+.diagnostics-preview { max-height: 22rem; margin: 12px 0 0; padding: 14px; overflow: auto; border: 1px solid #293442; border-radius: 10px; background: #111821; color: #dce5ef; font-size: 0.76rem; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
 .section-heading { margin-bottom: 20px; }
 .status { color: #aab6c7; font-size: 0.82rem; }
 .status[data-state="ready"] { color: #8fe0bd; }

@@ -228,6 +228,10 @@ web-test-jam-fretboard:
 web-test-onboarding:
 	$(PYTHON) scripts/web.py test-onboarding
 
+.PHONY: web-test-diagnostics
+web-test-diagnostics:
+	$(PYTHON) scripts/web.py test-diagnostics
+
 .PHONY: web-test-mono-guitar-synth-arpeggiator
 web-test-mono-guitar-synth-arpeggiator: test web-build
 	$(PYTHON) scripts/web.py test-mono-guitar-synth-arpeggiator

@@ -4584,10 +4584,26 @@
       <p id="isolation-note" class="hint" hidden>Level meters and per-effect CPU reporting need a local server with cross-origin isolation. Use <code>make web-serve</code>.</p>
     </section>
 
+    <details class="panel diagnostics-panel" id="local-diagnostics" aria-labelledby="diagnostics-title">
+      <summary id="diagnostics-title">Local diagnostics</summary>
+      <p class="hint">Build a report on this device, review it, then choose whether to save it. Nothing is sent automatically. Recordings, model files, calibration values, file names, and private paths are excluded.</p>
+      <div class="diagnostics-options">
+        <label><input id="diagnostics-include-device" type="checkbox"> Include coarse browser and audio-runtime details</label>
+        <label><input id="diagnostics-include-controls" type="checkbox"> Include current effect settings</label>
+      </div>
+      <div class="diagnostics-actions">
+        <button class="button" id="diagnostics-preview" type="button">Generate preview</button>
+        <button class="button" id="diagnostics-download" type="button" disabled>Download reviewed JSON</button>
+      </div>
+      <p id="diagnostics-status" class="status" role="status" aria-live="polite">No report generated.</p>
+      <pre id="diagnostics-preview-content" class="diagnostics-preview" tabindex="0" aria-label="Diagnostic report preview">Generate a preview to see exactly what would be saved.</pre>
+    </details>
+
     <footer>Browser prototype · Shared C++ DSP · No microphone access · No audio upload</footer>
     <pre id="browser-test-result" data-status="not-running" hidden></pre>
   </main>
   <script type="module" src="/web/onboarding.js"></script>
+  <script type="module" src="/web/diagnostics.js"></script>
   <script type="module" src="/web/app.js"></script>
 </body>
 </html>
