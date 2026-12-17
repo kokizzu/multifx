@@ -1970,6 +1970,23 @@ verify-tonegrid-browser-preset-library-checkpoint:
 test-tonegrid-browser-preset-library-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_browser_preset_library_checkpoint.py
 
+# Browser NAM input-compensation and preset-library research ledger.
+.PHONY: plan-tonegrid-browser-nam-compensation-checkpoint \
+	apply-tonegrid-browser-nam-compensation-checkpoint \
+	verify-tonegrid-browser-nam-compensation-checkpoint \
+	test-tonegrid-browser-nam-compensation-checkpoint
+plan-tonegrid-browser-nam-compensation-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_browser_nam_compensation_checkpoint.py plan
+
+apply-tonegrid-browser-nam-compensation-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_browser_nam_compensation_checkpoint.py apply
+
+verify-tonegrid-browser-nam-compensation-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_browser_nam_compensation_checkpoint.py verify
+
+test-tonegrid-browser-nam-compensation-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_browser_nam_compensation_checkpoint.py
+
 # Browser-local NAM attachment sidecar research ledger.
 .PHONY: plan-tonegrid-browser-nam-assets-checkpoint \
 	apply-tonegrid-browser-nam-assets-checkpoint \
