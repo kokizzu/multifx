@@ -28,6 +28,9 @@ namespace {
 using namespace tabletfx::audio;
 using namespace tabletfx::audio::preset;
 using preset_host::supported_parameter_range;
+using preset_host::supported_choice_values;
+using preset_host::numeric_parameter_value_supported;
+using preset_host::choice_parameter_value_supported;
 
 constexpr std::size_t kMaximumPresetFiles = 16U;
 constexpr std::size_t kTailQuietWindowMs = 100U;
@@ -65,7 +68,7 @@ void print_usage(const char* executable) {
               << "  [ / ]   select the previous / next stage\n"
               << "  , / .   move the selected stage left / right\n"
               << "  t       toggle the selected stage with a 256-frame fade\n"
-              << "  e       edit a selected stage's numeric parameter\n"
+              << "  e       edit a selected stage's numeric or choice parameter\n"
               << "  w       save the active preset to the --save-as destination\n"
               << "  q       stop audio and quit\n\n"
               << "The host accepts only the native preset graph's supported stages.\n"
@@ -567,58 +570,100 @@ int main(int argc, char** argv) {
                     continue;
                 }
                 const auto& stage = stages[selected_stage];
-                std::vector<const Parameter*> numeric_parameters;
+                std::vector<const Parameter*> editable_parameters;
                 for (const auto& parameter : stage.parameters) {
                     if (parameter.type == ParameterType::number &&
                         std::get_if<double>(&parameter.value) != nullptr &&
                         supported_parameter_range(stage, parameter.id).has_value()) {
-                        numeric_parameters.push_back(&parameter);
+                        editable_parameters.push_back(&parameter);
+                    } else if (parameter.type == ParameterType::choice &&
+                               std::get_if<std::string>(&parameter.value) != nullptr &&
+                               !supported_choice_values(stage, parameter.id).empty()) {
+                        editable_parameters.push_back(&parameter);
                     }
                 }
-                if (numeric_parameters.empty()) {
+                if (editable_parameters.empty()) {
                     std::cout << "Selected stage has no saved parameters supported by this graph runtime.\n";
                     continue;
                 }
-                std::cout << "Numeric parameters for " << stage.effect_id << ":\n";
+                std::cout << "Editable parameters for " << stage.effect_id << ":\n";
                 for (std::size_t index = 0U;
-                     index < numeric_parameters.size(); ++index) {
+                     index < editable_parameters.size(); ++index) {
+                    const auto& parameter = *editable_parameters[index];
                     std::cout << "  " << index + 1U << "  "
-                              << numeric_parameters[index]->id << " = "
-                              << std::get<double>(numeric_parameters[index]->value)
-                              << " ["
-                              << supported_parameter_range(
-                                     stage, numeric_parameters[index]->id)->first
-                              << ".."
-                              << supported_parameter_range(
-                                     stage, numeric_parameters[index]->id)->second
-                              << ']'
-                              << '\n';
+                              << parameter.id << " = ";
+                    if (parameter.type == ParameterType::number) {
+                        const auto range = supported_parameter_range(
+                            stage, parameter.id);
+                        std::cout << std::get<double>(parameter.value) << " ["
+                                  << range->first << ".." << range->second << ']';
+                    } else {
+                        const auto& selected = std::get<std::string>(parameter.value);
+                        const auto choices = supported_choice_values(
+                            stage, parameter.id);
+                        std::cout << selected << " {";
+                        for (std::size_t choice = 0U;
+                             choice < choices.size(); ++choice) {
+                            std::cout << (choice == 0U ? " " : ", ")
+                                      << choices[choice];
+                        }
+                        std::cout << " }";
+                    }
+                    std::cout << '\n';
                 }
-                std::cout << "Enter parameter number and new value (0 to cancel): "
+                std::cout << "Enter parameter number (0 to cancel): "
                           << std::flush;
                 std::size_t parameter_index = 0U;
-                double value = 0.0;
-                if (!(std::cin >> parameter_index >> value)) {
+                if (!(std::cin >> parameter_index)) {
                     std::cin.clear();
                     std::cin.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
                     std::cout << "Invalid parameter edit; active audio is unchanged.\n";
                     continue;
                 }
-                std::cin.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
-                if (parameter_index == 0U) continue;
-                if (parameter_index > numeric_parameters.size()) {
+                if (parameter_index == 0U) {
+                    std::cin.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
+                    continue;
+                }
+                if (parameter_index > editable_parameters.size()) {
+                    std::cin.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
                     std::cout << "Parameter selection or value is invalid.\n";
                     continue;
                 }
-                const auto range = supported_parameter_range(
-                    stage, numeric_parameters[parameter_index - 1U]->id);
-                if (!range || !std::isfinite(value) || value < range->first ||
-                    value > range->second) {
-                    std::cout << "Value is outside the supported range; active audio is unchanged.\n";
-                    continue;
+                const Parameter& selected_parameter =
+                    *editable_parameters[parameter_index - 1U];
+                Parameter updated = selected_parameter;
+                if (selected_parameter.type == ParameterType::number) {
+                    double value = 0.0;
+                    if (!(std::cin >> value)) {
+                        std::cin.clear();
+                        std::cin.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
+                        std::cout << "Invalid parameter edit; active audio is unchanged.\n";
+                        continue;
+                    }
+                    if (!numeric_parameter_value_supported(
+                            stage, selected_parameter.id, value)) {
+                        std::cin.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
+                        std::cout << "Value is outside the supported range; active audio is unchanged.\n";
+                        continue;
+                    }
+                    updated.value = value;
+                } else {
+                    std::string value;
+                    if (!(std::cin >> value)) {
+                        std::cin.clear();
+                        std::cin.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
+                        std::cout << "Invalid parameter edit; active audio is unchanged.\n";
+                        continue;
+                    }
+                    if (!choice_parameter_value_supported(
+                            stage, selected_parameter.id, value)) {
+                        std::cin.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
+                        std::cout << "Choice is not supported; active audio is unchanged.\n";
+                        continue;
+                    }
+                    updated.value = std::move(value);
                 }
-                Parameter updated = *numeric_parameters[parameter_index - 1U];
-                updated.value = value;
+                std::cin.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
                 PresetDocument modified = presets[active_preset_index];
                 if (!set_stage_parameter(modified, active_scene, stage.id,
                                          updated, error)) {

@@ -98,7 +98,7 @@ def main() -> int:
         if not run_case(
             wine, environment, ["--help"], 0,
             ("Usage:", "Controls:", "switch to the next loaded preset",
-             "edit a selected stage's numeric parameter",
+             "edit a selected stage's numeric or choice parameter",
              "move the selected stage left / right"),
             "stdout"
         ):

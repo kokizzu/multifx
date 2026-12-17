@@ -4,8 +4,10 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <filesystem>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -37,6 +39,16 @@ inline std::optional<std::pair<double, double>> supported_parameter_range(
         if (parameter_id == "color_percent") return std::pair{0.0, 100.0};
         if (parameter_id == "mix_percent") return std::pair{0.0, 100.0};
     }
+    if (stage.effect_id == "envelope-wah") {
+        if (parameter_id == "sensitivity") return std::pair{0.0, 1.0};
+        if (parameter_id == "minimum_hz") return std::pair{20.0, 5000.0};
+        if (parameter_id == "maximum_hz") return std::pair{20.0, 30000.0};
+        if (parameter_id == "resonance_q") return std::pair{0.7, 10.0};
+        if (parameter_id == "level_db") return std::pair{-24.0, 12.0};
+        if (parameter_id == "attack_ms") return std::pair{0.0, 2000.0};
+        if (parameter_id == "release_ms") return std::pair{0.0, 5000.0};
+        if (parameter_id == "smoothing_ms") return std::pair{0.0, 1000.0};
+    }
     if (stage.effect_id == "guitar-graphic-eq") {
         if (parameter_id == "master_q") return std::pair{0.25, 4.0};
         constexpr std::array<std::string_view, 10U> band_parameters{
@@ -53,6 +65,55 @@ inline std::optional<std::pair<double, double>> supported_parameter_range(
         return std::pair{-24.0, 24.0};
     }
     return std::nullopt;
+}
+
+inline std::span<const std::string_view> supported_choice_values(
+    const preset::Stage& stage, const std::string_view parameter_id) noexcept {
+    static constexpr std::array<std::string_view, 3U> dattorro_modes{
+        "room", "plate", "large"};
+    static constexpr std::array<std::string_view, 2U> wah_directions{
+        "up", "down"};
+    static constexpr std::array<std::string_view, 3U> wah_filter_modes{
+        "lowpass", "bandpass", "highpass"};
+    static constexpr std::array<std::string_view, 9U> wah_voicings{
+        "custom", "classic-funk", "soft-soul", "fast-quack", "wide-sweep",
+        "dark-vowel", "reverse-funk", "single-coils", "humbuckers"};
+    static constexpr std::array<std::string_view, 3U> graphic_eq_layouts{
+        "five", "seven", "ten"};
+    static constexpr std::array<std::string_view, 2U> graphic_eq_bandwidth_modes{
+        "constant", "variable"};
+    static constexpr std::array<std::string_view, 2U> graphic_eq_outer_band_modes{
+        "peaking", "shelving"};
+
+    if (stage.effect_id == "dattorro-reverb" && parameter_id == "mode") {
+        return dattorro_modes;
+    }
+    if (stage.effect_id == "envelope-wah") {
+        if (parameter_id == "direction") return wah_directions;
+        if (parameter_id == "filter_mode") return wah_filter_modes;
+        if (parameter_id == "voicing") return wah_voicings;
+    }
+    if (stage.effect_id == "guitar-graphic-eq") {
+        if (parameter_id == "layout") return graphic_eq_layouts;
+        if (parameter_id == "bandwidth_mode") return graphic_eq_bandwidth_modes;
+        if (parameter_id == "outer_band_mode") return graphic_eq_outer_band_modes;
+    }
+    return {};
+}
+
+inline bool numeric_parameter_value_supported(
+    const preset::Stage& stage, const std::string_view parameter_id,
+    const double value) noexcept {
+    const auto range = supported_parameter_range(stage, parameter_id);
+    return range.has_value() && std::isfinite(value) &&
+           value >= range->first && value <= range->second;
+}
+
+inline bool choice_parameter_value_supported(
+    const preset::Stage& stage, const std::string_view parameter_id,
+    const std::string_view value) noexcept {
+    const auto choices = supported_choice_values(stage, parameter_id);
+    return std::find(choices.begin(), choices.end(), value) != choices.end();
 }
 
 inline bool asset_root_for_preset(const std::filesystem::path& preset_path,
