@@ -1255,6 +1255,24 @@ verify-tonegrid-source-adoption-checkpoint:
 test-tonegrid-source-adoption-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_source_adoption_checkpoint.py
 
+# Local LEARN notebook publication ledger; does not advance the independent
+# flagship checkpoint, cursors, or general research queue.
+.PHONY: plan-tonegrid-learn-notebook-checkpoint \
+	apply-tonegrid-learn-notebook-checkpoint \
+	verify-tonegrid-learn-notebook-checkpoint \
+	test-tonegrid-learn-notebook-checkpoint
+plan-tonegrid-learn-notebook-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_learn_notebook_checkpoint.py plan
+
+apply-tonegrid-learn-notebook-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_learn_notebook_checkpoint.py apply
+
+verify-tonegrid-learn-notebook-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_learn_notebook_checkpoint.py verify
+
+test-tonegrid-learn-notebook-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_learn_notebook_checkpoint.py
+
 # Pinned-source pedal-slot and output-DSP crosswalk; preserves the independent
 # flagship checkpoint, both research cursors, and the general research queue.
 .PHONY: plan-tonegrid-source-crosswalk-checkpoint \
