@@ -5,6 +5,7 @@
 #include "tabletfx/audio/realtime_effect_graph_switcher.hpp"
 
 #include "linux_jack_host_control.hpp"
+#include "linux_jack_diagnostics.hpp"
 
 #include <jack/jack.h>
 
@@ -93,7 +94,7 @@ void print_usage(const char* program) {
 
 void print_live_commands() {
     std::cout << "Live preset commands (Enter after each): base, scene <ID>, "
-                 "bypass <STAGE-ID> on|off, help\n";
+                 "bypass <STAGE-ID> on|off, diagnostics, help\n";
 }
 
 bool parse_unsigned(std::string_view text, unsigned& value) noexcept {
@@ -680,10 +681,10 @@ bool preset_switch_tail_policy(
 }
 
 bool handle_live_command(
-    const std::string_view input, const Options& options,
+    const std::string_view input, const Options& options, Session& session,
     LinuxJackPresetGraphBridge& bridge, PresetDocument& active_document,
     std::string& active_scene, bool& switch_pending,
-    const std::uint32_t sample_rate_hz) {
+    const std::uint32_t sample_rate_hz, const jack_nframes_t quantum) {
     tabletfx::audio::linux_jack_host::LiveCommand command;
     std::string error;
     if (!tabletfx::audio::linux_jack_host::parse_live_command(
@@ -694,6 +695,41 @@ bool handle_live_command(
     using tabletfx::audio::linux_jack_host::LiveCommandKind;
     if (command.kind == LiveCommandKind::help) {
         print_live_commands();
+        return true;
+    }
+    if (command.kind == LiveCommandKind::diagnostics) {
+        tabletfx::audio::LinuxJackDiagnosticSnapshot snapshot;
+        snapshot.sample_rate_hz = sample_rate_hz;
+        snapshot.buffer_frames = quantum;
+        snapshot.channel_count = static_cast<std::uint16_t>(session.channels);
+        snapshot.configured_stage_count = active_document.stages.size();
+        snapshot.reported_graph_memory_bytes = bridge.memory_bytes();
+        snapshot.audio_workspace_bytes = bridge.workspace_bytes();
+        snapshot.callback_capacity_frames = bridge.capacity_frames();
+        snapshot.xrun_count = session.xruns.load(std::memory_order_relaxed);
+        snapshot.oversized_callback_count = bridge.oversized_callback_count();
+        snapshot.callback_failed = bridge.callback_failed();
+        snapshot.routing_connected =
+            session.all_routes_connected.load(std::memory_order_relaxed);
+        snapshot.graph_switch_pending = switch_pending;
+        // JACK exports this API weakly so clients can run against older
+        // libjack builds. GCC warns about this intentional weak-symbol check.
+#if defined(__GNUC__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Waddress"
+#endif
+        const bool has_server_cpu_load = jack_cpu_load != nullptr;
+#if defined(__GNUC__)
+#pragma GCC diagnostic pop
+#endif
+        if (has_server_cpu_load) {
+            const double server_cpu_load =
+                static_cast<double>(jack_cpu_load(session.client));
+            if (std::isfinite(server_cpu_load)) {
+                snapshot.jack_server_cpu_load_percent = server_cpu_load;
+            }
+        }
+        std::cout << tabletfx::audio::format_linux_jack_diagnostics_json(snapshot);
         return true;
     }
     if (switch_pending) {
@@ -732,6 +768,7 @@ bool handle_live_command(
             }
             break;
         case LiveCommandKind::help:
+        case LiveCommandKind::diagnostics:
             return true;
     }
 
@@ -768,10 +805,10 @@ struct ControlInput {
 };
 
 void dispatch_control_line(
-    ControlInput& input, const Options& options,
+    ControlInput& input, const Options& options, Session& session,
     LinuxJackPresetGraphBridge& bridge, PresetDocument& active_document,
     std::string& active_scene, bool& switch_pending,
-    const std::uint32_t sample_rate_hz) {
+    const std::uint32_t sample_rate_hz, const jack_nframes_t quantum) {
     if (input.overflow) {
         std::cerr << "Live command rejected: line exceeds 1024 bytes.\n";
     } else {
@@ -779,9 +816,9 @@ void dispatch_control_line(
             input.line.pop_back();
         }
         if (!input.line.empty()) {
-            (void)handle_live_command(input.line, options, bridge,
+            (void)handle_live_command(input.line, options, session, bridge,
                                       active_document, active_scene,
-                                      switch_pending, sample_rate_hz);
+                                      switch_pending, sample_rate_hz, quantum);
         }
     }
     input.line.clear();
@@ -789,10 +826,10 @@ void dispatch_control_line(
 }
 
 void poll_control_input(
-    ControlInput& input, const Options& options,
+    ControlInput& input, const Options& options, Session& session,
     LinuxJackPresetGraphBridge& bridge, PresetDocument& active_document,
     std::string& active_scene, bool& switch_pending,
-    const std::uint32_t sample_rate_hz) {
+    const std::uint32_t sample_rate_hz, const jack_nframes_t quantum) {
     if (!input.active) return;
     pollfd descriptor{STDIN_FILENO, POLLIN, 0};
     const int ready = ::poll(&descriptor, 1U, 0);
@@ -805,8 +842,9 @@ void poll_control_input(
     const auto count = ::read(STDIN_FILENO, bytes.data(), bytes.size());
     if (count == 0) {
         if (!input.line.empty() || input.overflow) {
-            dispatch_control_line(input, options, bridge, active_document,
-                                  active_scene, switch_pending, sample_rate_hz);
+            dispatch_control_line(input, options, session, bridge,
+                                  active_document, active_scene, switch_pending,
+                                  sample_rate_hz, quantum);
         }
         input.active = false;
         return;
@@ -816,8 +854,9 @@ void poll_control_input(
          ++index) {
         const char value = bytes[index];
         if (value == '\n') {
-            dispatch_control_line(input, options, bridge, active_document,
-                                  active_scene, switch_pending, sample_rate_hz);
+            dispatch_control_line(input, options, session, bridge,
+                                  active_document, active_scene, switch_pending,
+                                  sample_rate_hz, quantum);
         } else if (input.line.size() < 1024U) {
             input.line.push_back(value);
         } else {
@@ -1003,9 +1042,10 @@ SessionResult run_session(const Options& options, bool& open_failure_reported,
                 std::cout << "Live graph switch complete: scene="
                           << (active.empty() ? "base" : active) << '\n';
             }
-            poll_control_input(control_input, options, *session.preset_bridge,
-                               active_document, active_scene, switch_pending,
-                               sample_rate);
+            poll_control_input(control_input, options, session,
+                               *session.preset_bridge, active_document,
+                               active_scene, switch_pending, sample_rate,
+                               quantum);
         }
 
         const auto now = std::chrono::steady_clock::now();
