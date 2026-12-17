@@ -7,21 +7,27 @@ function assert(condition, message) {
 async function run() {
   try {
     const { redactDiagnosticText } = await import("./diagnostics.js");
+    const {
+      buildBrowserPresetDiagnosticSummary,
+      publishBrowserPresetDiagnosticSummary,
+    } = await import("./preset_diagnostic.js");
     const panel = document.querySelector("#local-diagnostics");
     const includeDevice = document.querySelector("#diagnostics-include-device");
     const includeControls = document.querySelector("#diagnostics-include-controls");
+    const includePreset = document.querySelector("#diagnostics-include-preset");
     const previewButton = document.querySelector("#diagnostics-preview");
     const downloadButton = document.querySelector("#diagnostics-download");
     const preview = document.querySelector("#diagnostics-preview-content");
 
-    assert(panel && includeDevice && includeControls && previewButton && downloadButton && preview,
+    assert(panel && includeDevice && includeControls && includePreset && previewButton && downloadButton && preview,
       "The local diagnostics panel should be mounted with labelled choices and actions.");
-    assert(includeDevice.labels.length > 0 && includeControls.labels.length > 0
+    assert(includeDevice.labels.length > 0 && includeControls.labels.length > 0 &&
+      includePreset.labels.length > 0
       && previewButton.textContent.trim() && downloadButton.textContent.trim()
       && preview.tabIndex === 0 && document.querySelector("#diagnostics-status").getAttribute("role") === "status",
     "The consent controls and report preview should have accessible labels and focus/status semantics.");
-    assert(!includeDevice.checked && !includeControls.checked,
-      "Optional device and effect data must be excluded by default.");
+    assert(!includeDevice.checked && !includeControls.checked && !includePreset.checked,
+      "Optional device, effect, and preset data must be excluded by default.");
     assert(downloadButton.disabled, "Export should remain unavailable until the user generates a preview.");
     assert(panel.textContent.toLowerCase().includes("not sent")
       && panel.textContent.toLowerCase().includes("recording"),
@@ -29,10 +35,112 @@ async function run() {
 
     previewButton.click();
     const baseReport = JSON.parse(preview.textContent);
-    assert(baseReport.schema === "multifx.local-diagnostic" && baseReport.schema_version === 1,
-      "The base report should use an explicit versioned schema.");
-    assert(!("device" in baseReport) && !("effect_settings" in baseReport),
-      "The default report should omit optional device and effect data.");
+    assert(baseReport.schema === "multifx.local-diagnostic" && baseReport.schema_version === 2,
+      "The report should use the new explicit schema version.");
+    assert(!("device" in baseReport) && !("effect_settings" in baseReport) &&
+      !("preset_summary" in baseReport),
+    "The default report should omit optional device, effect, and preset data.");
+
+    const privatePreset = {
+      format: "multifx.preset",
+      schema_version: 3,
+      id: "preset.private-user-name",
+      name: "/home/kyz/private-preset.json",
+      revision: 4,
+      routing: { mode: "serial", input_layout: "stereo", output_layout: "stereo" },
+      tempo: { bpm: 120, sync: false },
+      quality: { profile: "balanced", oversampling: 1 },
+      output_dsp: {
+        modulation: {
+          enabled: false,
+          type: "chorus",
+          voices: {
+            chorus: { rate_hz: 1, depth_percent: 35, level_percent: 35 },
+            tremolo: { rate_hz: 4, depth_percent: 55, level_percent: 100 },
+            phaser: { rate_hz: 0.6, depth_percent: 55, level_percent: 65 },
+            flanger: { rate_hz: 0.25, depth_percent: 35, level_percent: 35 },
+          },
+        },
+        delay: { enabled: false, time_ms: 320, feedback_percent: 25, mix_percent: 18 },
+      },
+      stages: [{
+        id: "stage.private-personal-id",
+        effect_id: "clean-boost",
+        effect_version: 1,
+        enabled: true,
+        parameters: [{ id: "gain_db", type: "number", value: 6 }],
+      }],
+      assets: [],
+      controllers: [],
+      scenes: [{
+        id: "scene.private-id",
+        name: "owner@example.test",
+        overrides: [{
+          stage_id: "stage.private-personal-id",
+          enabled: false,
+          parameters: [{ id: "gain_db", type: "number", value: 3 }],
+        }],
+      }],
+    };
+    const presetSummary = buildBrowserPresetDiagnosticSummary(privatePreset);
+    assert(presetSummary.stages[0].parameters[0].value === 6 &&
+      presetSummary.scenes[0].overrides[0].stage_slot === 0 &&
+      presetSummary.scenes[0].overrides[0].parameters[0].value === 3,
+    "The validated preset summary should keep supported effect settings and map scene overrides by slot.");
+    const presetSummaryText = JSON.stringify(presetSummary);
+    for (const privateText of [
+      "private-user-name", "private-preset.json", "private-personal-id",
+      "private-id", "owner@example.test",
+    ]) {
+      assert(!presetSummaryText.includes(privateText),
+        `Preset summary must omit private names and IDs: ${privateText}`);
+    }
+    assert(!("assets" in presetSummary) && !("controllers" in presetSummary),
+      "Preset summary must not attach asset references or controller/device IDs.");
+    const assetBearingPreset = structuredClone(privatePreset);
+    assetBearingPreset.assets = [{
+      id: "asset.private", kind: "nam_model", path: "models/private.nam",
+      sha256: "a".repeat(64),
+      provenance: { origin: "private-origin", license: "private-license", attribution: "private-owner" },
+    }];
+    let assetPresetRejected = false;
+    try {
+      buildBrowserPresetDiagnosticSummary(assetBearingPreset);
+    } catch {
+      assetPresetRejected = true;
+    }
+    assert(assetPresetRejected,
+      "Preset summaries must fail closed when a native document contains asset references.");
+    const invalidPresetSetting = structuredClone(privatePreset);
+    invalidPresetSetting.stages[0].parameters[0].value = 25;
+    let invalidPresetRejected = false;
+    try {
+      buildBrowserPresetDiagnosticSummary(invalidPresetSetting);
+    } catch {
+      invalidPresetRejected = true;
+    }
+    assert(invalidPresetRejected,
+      "Preset summaries must reject values outside the supported native effect range.");
+    publishBrowserPresetDiagnosticSummary(privatePreset);
+    includePreset.checked = true;
+    includePreset.dispatchEvent(new Event("change", { bubbles: true }));
+    assert(downloadButton.disabled,
+      "Choosing preset diagnostics should invalidate any existing preview.");
+    previewButton.click();
+    const withPresetReport = JSON.parse(preview.textContent);
+    assert(withPresetReport.schema_version === 2 &&
+      withPresetReport.preset_summary.stages[0].parameters[0].value === 6,
+    "Explicit opt-in should attach the validated preset summary to the version-2 report.");
+    for (const privateText of [
+      "private-user-name", "private-preset.json", "private-personal-id",
+      "private-id", "owner@example.test",
+    ]) {
+      assert(!preview.textContent.includes(privateText),
+        `Diagnostic preview must omit private preset text: ${privateText}`);
+    }
+    includePreset.checked = false;
+    includePreset.dispatchEvent(new Event("change", { bubbles: true }));
+    previewButton.click();
 
     includeDevice.checked = true;
     includeDevice.dispatchEvent(new Event("change", { bubbles: true }));
@@ -122,7 +230,7 @@ async function run() {
     };
     try {
       downloadButton.click();
-      assert(capturedFilename === "multifx-diagnostic-v1.json" && capturedBlob,
+      assert(capturedFilename === "multifx-diagnostic-v2.json" && capturedBlob,
         "Downloading should use a generic filename and a local JSON Blob.");
       assert(await capturedBlob.text() === boundedSerialized,
         "The downloaded file should match the reviewed preview exactly.");
@@ -135,7 +243,7 @@ async function run() {
     result.dataset.status = "passed";
     result.textContent = JSON.stringify({
       passed: true,
-      checks: ["default exclusions", "explicit inclusion", "path/secret redaction", "local reviewed download", "no AudioContext"],
+      checks: ["default exclusions", "explicit inclusion", "path/secret redaction", "sanitized preset summary", "local reviewed download", "no AudioContext"],
       reportBytes: new Blob([boundedSerialized]).size,
       includedControlCount: Object.keys(boundedReport.effect_settings.controls).length,
       cappedPreviewDurationMs,

@@ -1157,12 +1157,16 @@ def diagnostics_browser_test() -> None:
         'id="local-diagnostics"',
         'id="diagnostics-include-device"',
         'id="diagnostics-include-controls"',
+        'id="diagnostics-include-preset"',
         'id="diagnostics-preview"',
         'id="diagnostics-download"',
         'id="diagnostics-preview-content"',
         'src="/web/diagnostics.js"',
     )
     missing_mounts = [marker for marker in required_mounts if marker not in production_page]
+    app_source = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+    if "publishBrowserPresetDiagnosticSummary(documentValue)" not in app_source:
+        missing_mounts.append("validated browser preset summary event")
     if missing_mounts:
         raise SystemExit("The production diagnostics panel is missing required markup: "
                          + ", ".join(missing_mounts))
@@ -1194,6 +1198,21 @@ def diagnostics_browser_test() -> None:
         if result.get("status") != "passed":
             raise SystemExit("Local diagnostic export browser test failed.")
         print("Local diagnostic preview and export passed privacy, consent, and audio-isolation checks.")
+        integration_url = f"http://127.0.0.1:{server.server_port}/web/index.html?selftest=diagnostics-preset"
+        integration_result, integration_log = run_chrome_page(
+            chrome,
+            temp_dir / "production-profile",
+            integration_url,
+            temp_dir / "production-chrome-stderr.log",
+            timeout_seconds=20,
+        )
+        print(json.dumps(integration_result, indent=2))
+        if integration_log:
+            print("Production Chrome stderr tail:")
+            print(integration_log)
+        if integration_result.get("status") != "passed":
+            raise SystemExit("Validated preset diagnostic integration test failed.")
+        print("Production preset validation, privacy projection, and reviewed report integration passed.")
     finally:
         server.shutdown()
         server.server_close()

@@ -4604,11 +4604,13 @@
 
     <details class="panel diagnostics-panel" id="local-diagnostics" aria-labelledby="diagnostics-title">
       <summary id="diagnostics-title">Local diagnostics</summary>
-      <p class="hint">Build a report on this device, review it, then choose whether to save it. Nothing is sent automatically. Recordings, model files, calibration values, file names, and private paths are excluded.</p>
+      <p class="hint">Build a report on this device, review it, then choose whether to save it. Nothing is sent automatically. Recordings, model files, calibration values, file names, private paths, asset references, and controller/device IDs are excluded.</p>
       <div class="diagnostics-options">
         <label><input id="diagnostics-include-device" type="checkbox"> Include coarse browser and audio-runtime details</label>
         <label><input id="diagnostics-include-controls" type="checkbox"> Include current effect settings</label>
+        <label><input id="diagnostics-include-preset" type="checkbox"> Include the validated browser-supported native preset summary</label>
       </div>
+      <p id="diagnostics-preset-note" class="hint">The preset summary is available after a browser-supported native v2/v3 preset is validated. It omits preset/scene/stage IDs and names, assets, controllers, paths, and arbitrary text values; it does not apply or modify a preset.</p>
       <div class="diagnostics-actions">
         <button class="button" id="diagnostics-preview" type="button">Generate preview</button>
         <button class="button" id="diagnostics-download" type="button" disabled>Download reviewed JSON</button>

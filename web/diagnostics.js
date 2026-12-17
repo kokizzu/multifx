@@ -1,5 +1,10 @@
+import {
+  PRESET_DIAGNOSTIC_EVENT,
+  sanitizeBrowserPresetDiagnosticSummary,
+} from "./preset_diagnostic.js";
+
 const REPORT_SCHEMA = "multifx.local-diagnostic";
-const REPORT_VERSION = 1;
+const REPORT_VERSION = 2;
 const REPORT_MAX_BYTES = 64 * 1024;
 const CONTROL_LIMIT = 128;
 const EFFECT_LIMIT = 128;
@@ -136,7 +141,12 @@ function collectEffectSettings() {
   };
 }
 
-export function buildDiagnosticReport({ includeDevice = false, includeControls = false } = {}) {
+export function buildDiagnosticReport({
+  includeDevice = false,
+  includeControls = false,
+  includePreset = false,
+  presetSummary = null,
+} = {}) {
   const report = {
     schema: REPORT_SCHEMA,
     schema_version: REPORT_VERSION,
@@ -147,6 +157,9 @@ export function buildDiagnosticReport({ includeDevice = false, includeControls =
   };
   if (includeDevice) report.device = collectDeviceDetails();
   if (includeControls) report.effect_settings = collectEffectSettings();
+  if (includePreset) {
+    report.preset_summary = sanitizeBrowserPresetDiagnosticSummary(presetSummary);
+  }
 
   let serialized = JSON.stringify(report, null, 2);
   const byteLength = new TextEncoder().encode(serialized).byteLength;
@@ -160,13 +173,15 @@ export function initDiagnosticExport() {
   const panel = document.getElementById("local-diagnostics");
   const includeDevice = document.getElementById("diagnostics-include-device");
   const includeControls = document.getElementById("diagnostics-include-controls");
+  const includePreset = document.getElementById("diagnostics-include-preset");
   const previewButton = document.getElementById("diagnostics-preview");
   const downloadButton = document.getElementById("diagnostics-download");
   const preview = document.getElementById("diagnostics-preview-content");
   const status = document.getElementById("diagnostics-status");
-  if (!panel || !includeDevice || !includeControls || !previewButton || !downloadButton || !preview || !status) return;
+  if (!panel || !includeDevice || !includeControls || !includePreset || !previewButton || !downloadButton || !preview || !status) return;
 
   let currentSerialized = null;
+  let currentPresetSummary = null;
   const invalidate = () => {
     currentSerialized = null;
     downloadButton.disabled = true;
@@ -176,6 +191,15 @@ export function initDiagnosticExport() {
 
   includeDevice.addEventListener("change", invalidate);
   includeControls.addEventListener("change", invalidate);
+  includePreset.addEventListener("change", invalidate);
+  window.addEventListener(PRESET_DIAGNOSTIC_EVENT, (event) => {
+    try {
+      currentPresetSummary = sanitizeBrowserPresetDiagnosticSummary(event.detail?.summary);
+    } catch {
+      currentPresetSummary = null;
+    }
+    invalidate();
+  });
   const chain = document.querySelector(".chain-panel");
   chain?.addEventListener("input", invalidate, true);
   chain?.addEventListener("change", invalidate, true);
@@ -185,6 +209,8 @@ export function initDiagnosticExport() {
       const result = buildDiagnosticReport({
         includeDevice: includeDevice.checked,
         includeControls: includeControls.checked,
+        includePreset: includePreset.checked,
+        presetSummary: currentPresetSummary,
       });
       currentSerialized = result.serialized;
       preview.textContent = currentSerialized;
@@ -203,7 +229,7 @@ export function initDiagnosticExport() {
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement("a");
     anchor.href = url;
-    anchor.download = "multifx-diagnostic-v1.json";
+    anchor.download = "multifx-diagnostic-v2.json";
     anchor.hidden = true;
     document.body.append(anchor);
     anchor.click();

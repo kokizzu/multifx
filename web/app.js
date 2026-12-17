@@ -10,6 +10,10 @@ import { inspectOggOpusIR, OGG_OPUS_IR_LIMITS } from "./ogg_opus.js";
 import { runMuffFuzzBrowserSmokeTest as runMuffFuzzBrowserSmokeTestModule } from "./muff_fuzz_smoke.js";
 import { BrowserSessionRecorder } from "./session_recorder.mjs";
 import { mountJamFretboard } from "./jam_fretboard.js";
+import {
+  PRESET_DIAGNOSTIC_EVENT,
+  publishBrowserPresetDiagnosticSummary,
+} from "./preset_diagnostic.js";
 
 const jamFretboardRoot = document.querySelector("#jam-fretboard");
 if (jamFretboardRoot) mountJamFretboard(jamFretboardRoot);
@@ -8928,6 +8932,7 @@ function renderBrowserPresetScenes(documentValue) {
 
 function stageBrowserPresetDocument(documentValue) {
   browserPresetDocument = documentValue;
+  publishBrowserPresetDiagnosticSummary(documentValue);
   renderBrowserPresetScenes(documentValue);
   browserPresetStatus.value =
     `Loaded ${documentValue.name}; choose the base preset or a scene, then apply.`;
@@ -45662,6 +45667,11 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
       value: [new File([JSON.stringify(versionedPresetFixture)],
         "tabletfx-preset-v2.json", { type: "application/json" })],
     });
+    let stagedPresetDiagnosticSummary = null;
+    const recordStagedPresetDiagnosticSummary = (event) => {
+      stagedPresetDiagnosticSummary = event.detail?.summary ?? null;
+    };
+    window.addEventListener(PRESET_DIAGNOSTIC_EVENT, recordStagedPresetDiagnosticSummary);
     try {
       browserPresetFile.dispatchEvent(new Event("change"));
       for (let attempt = 0; attempt < 100 &&
@@ -45686,6 +45696,17 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
             value, text: textContent,
           })),
         })}`);
+      }
+      const serializedPresetDiagnosticSummary = JSON.stringify(stagedPresetDiagnosticSummary);
+      if (!stagedPresetDiagnosticSummary ||
+          stagedPresetDiagnosticSummary.source_schema_version !== 2 ||
+          stagedPresetDiagnosticSummary.stages.length !== versionedPresetFixture.stages.length ||
+          stagedPresetDiagnosticSummary.scenes.length !== versionedPresetFixture.scenes.length ||
+          serializedPresetDiagnosticSummary.includes(versionedPresetFixture.name) ||
+          versionedPresetFixture.stages.some(({ id }) => serializedPresetDiagnosticSummary.includes(id)) ||
+          versionedPresetFixture.scenes.some(({ id, name }) =>
+            serializedPresetDiagnosticSummary.includes(id) || serializedPresetDiagnosticSummary.includes(name))) {
+        throw new Error("A validated browser preset must publish only its sanitized, ID-free diagnostic summary.");
       }
       const audioStateBeforeRejectedPreset = JSON.stringify(enabledEffects());
       const uiStateBeforeRejectedPreset = {
@@ -45723,10 +45744,12 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
           touchWahVoicing.value !== uiStateBeforeRejectedPreset.envelopeWahVoicing ||
           localStorage.getItem(EFFECT_SCENE_STORAGE_KEY) !== uiStateBeforeRejectedPreset.sceneStorage ||
           browserPresetDocument !== uiStateBeforeRejectedPreset.presetDocument ||
-          workletNode !== uiStateBeforeRejectedPreset.workletNode) {
+          workletNode !== uiStateBeforeRejectedPreset.workletNode ||
+          JSON.stringify(stagedPresetDiagnosticSummary) !== serializedPresetDiagnosticSummary) {
         throw new Error("A rejected Grunt Boost preset file changed the staged preset, saved scene, or active audio state.");
       }
     } finally {
+      window.removeEventListener(PRESET_DIAGNOSTIC_EVENT, recordStagedPresetDiagnosticSummary);
       if (originalBrowserPresetFiles === undefined) {
         delete browserPresetFile.files;
       } else {
@@ -58100,10 +58123,133 @@ async function runBrowserSelfTest() {
   }
 }
 
+async function runBrowserPresetDiagnosticSelfTest() {
+  const result = document.querySelector("#browser-test-result");
+  const originalFiles = Object.getOwnPropertyDescriptor(browserPresetFile, "files");
+  let publishedSummary = null;
+  const onSummary = (event) => { publishedSummary = event.detail?.summary ?? null; };
+  window.addEventListener(PRESET_DIAGNOSTIC_EVENT, onSummary);
+  try {
+    result.hidden = false;
+    result.dataset.status = "running";
+    const privatePreset = {
+      format: "multifx.preset",
+      schema_version: 2,
+      id: "preset.private-id",
+      name: "/home/private-owner/private-preset.json",
+      revision: 1,
+      routing: { mode: "serial", input_layout: "stereo", output_layout: "stereo" },
+      tempo: { bpm: 120, sync: false },
+      quality: { profile: "balanced", oversampling: 1 },
+      stages: [{
+        id: "stage.private-stage-id",
+        effect_id: "clean-boost",
+        effect_version: 1,
+        enabled: true,
+        parameters: [{ id: "gain_db", type: "number", value: 6 }],
+      }],
+      assets: [],
+      controllers: [],
+      scenes: [{
+        id: "scene.private-scene-id",
+        name: "private-owner@example.test",
+        overrides: [{
+          stage_id: "stage.private-stage-id",
+          enabled: false,
+          parameters: [{ id: "gain_db", type: "number", value: 3 }],
+        }],
+      }],
+    };
+    Object.defineProperty(browserPresetFile, "files", {
+      configurable: true,
+      value: [new File([JSON.stringify(privatePreset)],
+        "private-preset.json", { type: "application/json" })],
+    });
+    browserPresetFile.dispatchEvent(new Event("change"));
+    for (let attempt = 0; attempt < 100 &&
+         !browserPresetStatus.value.startsWith("Loaded "); attempt += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+    if (!browserPresetStatus.value.startsWith("Loaded ") || !publishedSummary ||
+        publishedSummary.source_schema_version !== 2 ||
+        publishedSummary.stages[0]?.parameters[0]?.value !== 6 ||
+        publishedSummary.scenes[0]?.overrides[0]?.stage_slot !== 0) {
+      throw new Error("The real native preset file path did not publish the validated diagnostic summary.");
+    }
+    const sanitizedText = JSON.stringify(publishedSummary);
+    for (const privateValue of [
+      privatePreset.id, privatePreset.name, privatePreset.stages[0].id,
+      privatePreset.scenes[0].id, privatePreset.scenes[0].name, "private-preset.json",
+    ]) {
+      if (sanitizedText.includes(privateValue)) {
+        throw new Error("The native preset diagnostic summary exposed private preset text.");
+      }
+    }
+    const presetToggle = document.querySelector("#diagnostics-include-preset");
+    const diagnosticPreviewButton = document.querySelector("#diagnostics-preview");
+    const diagnosticPreview = document.querySelector("#diagnostics-preview-content");
+    const diagnosticDownload = document.querySelector("#diagnostics-download");
+    if (!presetToggle || !diagnosticPreviewButton || !diagnosticPreview || !diagnosticDownload) {
+      throw new Error("The local diagnostic controls are missing.");
+    }
+    presetToggle.checked = true;
+    presetToggle.dispatchEvent(new Event("change", { bubbles: true }));
+    diagnosticPreviewButton.click();
+    const reportText = diagnosticPreview.textContent;
+    const report = JSON.parse(reportText);
+    if (report.schema_version !== 2 ||
+        report.preset_summary.stages[0].parameters[0].value !== 6 ||
+        diagnosticDownload.disabled) {
+      throw new Error("The actual diagnostic preview did not include the reviewed preset summary.");
+    }
+    const rejected = structuredClone(privatePreset);
+    rejected.assets = [{
+      id: "asset.private", kind: "nam_model", path: "models/private.nam",
+      sha256: "a".repeat(64),
+      provenance: { origin: "private", license: "private", attribution: "private" },
+    }];
+    Object.defineProperty(browserPresetFile, "files", {
+      configurable: true,
+      value: [new File([JSON.stringify(rejected)], "unsupported.json",
+        { type: "application/json" })],
+    });
+    browserPresetFile.dispatchEvent(new Event("change"));
+    for (let attempt = 0; attempt < 100 &&
+         !browserPresetStatus.value.startsWith("Preset rejected;"); attempt += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+    if (!browserPresetStatus.value.startsWith("Preset rejected;") ||
+        JSON.stringify(publishedSummary) !== JSON.stringify(report.preset_summary)) {
+      throw new Error("A rejected asset-bearing preset changed the last validated diagnostic summary.");
+    }
+    result.dataset.status = "passed";
+    result.textContent = JSON.stringify({
+      status: "passed",
+      checks: ["native v2 file validation", "private names and IDs omitted", "reviewed report integration", "asset-bearing preset rejected"],
+      preset_summary_bytes: new TextEncoder().encode(sanitizedText).byteLength,
+      report_bytes: new TextEncoder().encode(reportText).byteLength,
+      preview_after_rejected_import_bytes: new TextEncoder().encode(diagnosticPreview.textContent).byteLength,
+      dsp_callback_load_percent: 0,
+    });
+    document.title = "PASS · Preset diagnostics";
+  } catch (error) {
+    result.hidden = false;
+    result.dataset.status = "failed";
+    result.textContent = error instanceof Error ? error.stack || error.message : String(error);
+    document.title = "FAIL · Preset diagnostics";
+  } finally {
+    window.removeEventListener(PRESET_DIAGNOSTIC_EVENT, onSummary);
+    if (originalFiles === undefined) delete browserPresetFile.files;
+    else Object.defineProperty(browserPresetFile, "files", originalFiles);
+  }
+}
+
 
 const selftestMode = new URLSearchParams(location.search).get("selftest");
 if (selftestMode === "fractal-chorus-controls") {
   void runFractalChorusControlsBrowserSelfTest();
+} else if (selftestMode === "diagnostics-preset") {
+  void runBrowserPresetDiagnosticSelfTest();
 } else if (selftestMode) {
   void runBrowserSelfTest();
 }

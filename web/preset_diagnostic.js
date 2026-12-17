@@ -1,0 +1,334 @@
+export const PRESET_DIAGNOSTIC_EVENT = "multifx:preset-diagnostic-summary";
+
+const EFFECT_PARAMETERS = Object.freeze({
+  compressor: new Set([
+    "threshold_db", "ratio", "knee_db", "attack_ms", "release_ms", "makeup_db", "mix",
+  ]),
+  "clean-boost": new Set(["gain_db"]),
+  delay: new Set(["time_ms", "feedback", "mix"]),
+  "grunt-boost-project-authored": new Set(["gain_db"]),
+  "dattorro-reverb": new Set([
+    "mode", "time_seconds", "predelay_ms", "color_percent", "mix_percent",
+  ]),
+  "envelope-wah": new Set([
+    "sensitivity", "minimum_hz", "maximum_hz", "resonance_q", "level_db",
+    "attack_ms", "release_ms", "smoothing_ms", "direction", "filter_mode", "voicing",
+  ]),
+  "guitar-graphic-eq": new Set([
+    "layout", "bandwidth_mode", "outer_band_mode", "master_q",
+    ...Array.from({ length: 10 }, (_, index) => `band_${index + 1}_db`),
+  ]),
+});
+const PARAMETER_RANGES = Object.freeze({
+  compressor: {
+    threshold_db: [-60, 0], ratio: [1, 20], knee_db: [0, 18],
+    attack_ms: [0.1, 200], release_ms: [5, 2000], makeup_db: [-12, 18], mix: [0, 1],
+  },
+  "clean-boost": { gain_db: [0, 24] },
+  delay: { time_ms: [1, 2000], feedback: [0, 0.95], mix: [0, 1] },
+  "grunt-boost-project-authored": { gain_db: [0, 20] },
+  "dattorro-reverb": {
+    time_seconds: [0.2, 10], predelay_ms: [0, 100],
+    color_percent: [0, 100], mix_percent: [0, 100],
+  },
+  "envelope-wah": {
+    sensitivity: [0, 1], minimum_hz: [20, 5000], maximum_hz: [20, 30000],
+    resonance_q: [0.7, 10], level_db: [-24, 12], attack_ms: [0, 2000],
+    release_ms: [0, 5000], smoothing_ms: [0, 1000],
+  },
+  "guitar-graphic-eq": {
+    master_q: [0.25, 4],
+    ...Object.fromEntries(Array.from({ length: 10 }, (_, index) => [
+      `band_${index + 1}_db`, [-12, 12],
+    ])),
+  },
+});
+const MAX_SUMMARY_PARAMETERS = 256;
+const MAX_SUMMARY_BYTES = 32 * 1024;
+const ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/;
+const CHOICE_VALUES = Object.freeze({
+  mode: new Set(["room", "plate", "large"]),
+  layout: new Set(["five", "seven", "ten"]),
+  bandwidth_mode: new Set(["constant", "variable"]),
+  outer_band_mode: new Set(["peaking", "shelving"]),
+  direction: new Set(["up", "down"]),
+  filter_mode: new Set(["lowpass", "bandpass", "highpass"]),
+  voicing: new Set([
+    "custom", "classic-funk", "soft-soul", "fast-quack", "wide-sweep",
+    "dark-vowel", "reverse-funk", "single-coils", "humbuckers",
+  ]),
+});
+
+function isRecord(value) {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return false;
+  const prototype = Object.getPrototypeOf(value);
+  return prototype === Object.prototype || prototype === null;
+}
+
+function requireRecord(value, label) {
+  if (!isRecord(value)) throw new Error(`${label} is invalid.`);
+}
+
+function requireExactKeys(value, keys, label) {
+  requireRecord(value, label);
+  const actual = Object.keys(value).sort();
+  const expected = [...keys].sort();
+  if (JSON.stringify(actual) !== JSON.stringify(expected)) {
+    throw new Error(`${label} is invalid.`);
+  }
+}
+
+function requireFinite(value, minimum, maximum, label) {
+  if (typeof value !== "number" || !Number.isFinite(value) ||
+      value < minimum || value > maximum) {
+    throw new Error(`${label} is invalid.`);
+  }
+  return value;
+}
+
+function copyOutputDsp(value, label) {
+  requireExactKeys(value, ["modulation", "delay"], `${label} output DSP`);
+  requireExactKeys(value.modulation, ["enabled", "type", "voices"], `${label} modulation`);
+  requireExactKeys(value.delay, ["enabled", "time_ms", "feedback_percent", "mix_percent"], `${label} delay`);
+  const modulation = value.modulation;
+  const delay = value.delay;
+  const kinds = ["chorus", "tremolo", "phaser", "flanger"];
+  requireExactKeys(modulation.voices, kinds, `${label} modulation voices`);
+  if (typeof modulation.enabled !== "boolean" ||
+      !kinds.includes(modulation.type) || typeof delay.enabled !== "boolean") {
+    throw new Error(`${label} output DSP is invalid.`);
+  }
+  const voices = {};
+  for (const kind of kinds) {
+    const voice = modulation.voices[kind];
+    requireExactKeys(voice, ["rate_hz", "depth_percent", "level_percent"], `${label} ${kind}`);
+    voices[kind] = {
+      rate_hz: requireFinite(voice.rate_hz, 0.05, 10, `${label} ${kind} rate`),
+      depth_percent: requireFinite(voice.depth_percent, 0, 100, `${label} ${kind} depth`),
+      level_percent: requireFinite(voice.level_percent, 0, 100, `${label} ${kind} level`),
+    };
+  }
+  return {
+    modulation: { enabled: modulation.enabled, type: modulation.type, voices },
+    delay: {
+      enabled: delay.enabled,
+      time_ms: requireFinite(delay.time_ms, 1, 2000, `${label} delay time`),
+      feedback_percent: requireFinite(delay.feedback_percent, 0, 95, `${label} feedback`),
+      mix_percent: requireFinite(delay.mix_percent, 0, 100, `${label} delay mix`),
+    },
+  };
+}
+
+function copyParameter(effectId, parameter) {
+  requireExactKeys(parameter, ["id", "type", "value"], "Preset parameter");
+  if (!EFFECT_PARAMETERS[effectId]?.has(parameter.id) ||
+      typeof parameter.id !== "string" || !ID_PATTERN.test(parameter.id)) {
+    throw new Error("Preset contains an unsupported diagnostic parameter.");
+  }
+  if (parameter.type === "number") {
+    const range = PARAMETER_RANGES[effectId]?.[parameter.id];
+    if (!range) throw new Error("Preset contains an unsupported diagnostic parameter.");
+    return {
+      id: parameter.id,
+      type: "number",
+      value: requireFinite(parameter.value, range[0], range[1], "Preset parameter value"),
+    };
+  }
+  if (parameter.type === "choice" && typeof parameter.value === "string" &&
+      parameter.value.length <= 64 && ID_PATTERN.test(parameter.value)) {
+    const allowed = CHOICE_VALUES[parameter.id];
+    if (!allowed || !allowed.has(parameter.value)) {
+      throw new Error("Preset contains an unsupported diagnostic choice.");
+    }
+    return { id: parameter.id, type: "choice", value: parameter.value };
+  }
+  throw new Error("Preset contains an unsupported diagnostic parameter type.");
+}
+
+function copyParameters(effectId, parameters, budget, label) {
+  if (!Array.isArray(parameters) || parameters.length > 64) {
+    throw new Error(`${label} parameters are invalid.`);
+  }
+  const seen = new Set();
+  const copied = [];
+  for (const parameter of parameters) {
+    const value = copyParameter(effectId, parameter);
+    if (seen.has(value.id)) throw new Error(`${label} has duplicate parameters.`);
+    seen.add(value.id);
+    if (budget.remaining > 0) {
+      copied.push(value);
+      budget.remaining -= 1;
+    } else {
+      budget.omitted += 1;
+    }
+  }
+  return copied;
+}
+
+function normalizeSummary(value) {
+  requireRecord(value, "Preset summary");
+  const required = ["source_schema_version", "routing", "tempo", "quality", "stages", "scenes", "omitted_parameter_count"];
+  const optional = ["output_dsp"];
+  const allowed = new Set([...required, ...optional]);
+  if (Object.keys(value).some((key) => !allowed.has(key)) ||
+      required.some((key) => !Object.hasOwn(value, key)) ||
+      ![2, 3].includes(value.source_schema_version)) {
+    throw new Error("Preset summary version is unsupported.");
+  }
+
+  requireExactKeys(value.routing, ["mode", "input_layout", "output_layout"], "Preset routing");
+  if (value.routing.mode !== "serial" || !["mono", "stereo"].includes(value.routing.input_layout) ||
+      !["mono", "stereo"].includes(value.routing.output_layout)) {
+    throw new Error("Preset routing is unsupported.");
+  }
+  requireExactKeys(value.tempo, ["bpm", "sync"], "Preset tempo");
+  if (typeof value.tempo.sync !== "boolean") throw new Error("Preset tempo is invalid.");
+  const tempo = { bpm: requireFinite(value.tempo.bpm, 20, 300, "Preset tempo"), sync: value.tempo.sync };
+  requireExactKeys(value.quality, ["profile", "oversampling"], "Preset quality");
+  if (!["low_latency", "balanced", "high_quality"].includes(value.quality.profile) ||
+      ![1, 2, 4, 8].includes(value.quality.oversampling)) {
+    throw new Error("Preset quality is unsupported.");
+  }
+  if (!Array.isArray(value.stages) || value.stages.length > 13 ||
+      !Array.isArray(value.scenes) || value.scenes.length > 16 ||
+      !Number.isInteger(value.omitted_parameter_count) ||
+      value.omitted_parameter_count < 0 || value.omitted_parameter_count > 4096) {
+    throw new Error("Preset summary exceeds its limits.");
+  }
+  if (value.source_schema_version === 3 && !Object.hasOwn(value, "output_dsp")) {
+    throw new Error("Preset summary is missing output DSP settings.");
+  }
+  if (value.source_schema_version === 2 && Object.hasOwn(value, "output_dsp")) {
+    throw new Error("Preset summary has unsupported output DSP settings.");
+  }
+
+  const budget = { remaining: MAX_SUMMARY_PARAMETERS, omitted: 0 };
+  const stageSlots = new Map();
+  const stages = value.stages.map((stage, index) => {
+    requireExactKeys(stage, ["slot", "effect_id", "effect_version", "enabled", "parameters"], `Preset stage ${index + 1}`);
+    if (stage.slot !== index || !Object.hasOwn(EFFECT_PARAMETERS, stage.effect_id) ||
+        stage.effect_version !== 1 || typeof stage.enabled !== "boolean" ||
+        stageSlots.has(stage.slot)) {
+      throw new Error("Preset stage summary is unsupported.");
+    }
+    stageSlots.set(stage.slot, stage.effect_id);
+    return {
+      slot: index,
+      effect_id: stage.effect_id,
+      effect_version: 1,
+      enabled: stage.enabled,
+      parameters: copyParameters(stage.effect_id, stage.parameters, budget, `Stage ${index + 1}`),
+    };
+  });
+
+  const scenes = value.scenes.map((scene, index) => {
+    const hasOutputDsp = Object.hasOwn(scene, "output_dsp");
+    requireExactKeys(scene, hasOutputDsp ? ["slot", "overrides", "output_dsp"] : ["slot", "overrides"], `Preset scene ${index + 1}`);
+    if (scene.slot !== index || !Array.isArray(scene.overrides) || scene.overrides.length > 13 ||
+        (value.source_schema_version === 2 && hasOutputDsp)) {
+      throw new Error("Preset scene summary is unsupported.");
+    }
+    const seenSlots = new Set();
+    const overrides = scene.overrides.map((override) => {
+      const hasEnabled = Object.hasOwn(override, "enabled");
+      requireExactKeys(override, hasEnabled
+        ? ["stage_slot", "enabled", "parameters"]
+        : ["stage_slot", "parameters"], "Preset scene override");
+      if (!Number.isInteger(override.stage_slot) || !stageSlots.has(override.stage_slot) ||
+          seenSlots.has(override.stage_slot) ||
+          (hasEnabled && typeof override.enabled !== "boolean")) {
+        throw new Error("Preset scene override is unsupported.");
+      }
+      seenSlots.add(override.stage_slot);
+      const copied = {
+        stage_slot: override.stage_slot,
+        parameters: copyParameters(stageSlots.get(override.stage_slot), override.parameters, budget, "Scene override"),
+      };
+      if (hasEnabled) copied.enabled = override.enabled;
+      if (!hasEnabled && copied.parameters.length === 0) {
+        throw new Error("Preset scene override is empty.");
+      }
+      return copied;
+    });
+    const result = { slot: index, overrides };
+    if (hasOutputDsp) result.output_dsp = copyOutputDsp(scene.output_dsp, `Scene ${index + 1}`);
+    return result;
+  });
+
+  const summary = {
+    source_schema_version: value.source_schema_version,
+    routing: { ...value.routing },
+    tempo,
+    quality: { ...value.quality },
+    stages,
+    scenes,
+    omitted_parameter_count: value.omitted_parameter_count + budget.omitted,
+  };
+  if (Object.hasOwn(value, "output_dsp")) {
+    summary.output_dsp = copyOutputDsp(value.output_dsp, "Preset");
+  }
+  if (new TextEncoder().encode(JSON.stringify(summary)).byteLength > MAX_SUMMARY_BYTES) {
+    throw new Error("Preset summary exceeds its local size limit.");
+  }
+  return summary;
+}
+
+export function buildBrowserPresetDiagnosticSummary(documentValue) {
+  requireRecord(documentValue, "Native preset");
+  if (documentValue.format !== "multifx.preset" ||
+      ![2, 3].includes(documentValue.schema_version) ||
+      !Array.isArray(documentValue.stages) || !Array.isArray(documentValue.scenes) ||
+      !Array.isArray(documentValue.assets) || documentValue.assets.length !== 0 ||
+      !Array.isArray(documentValue.controllers) || documentValue.controllers.length !== 0) {
+    throw new Error("Only validated browser-supported native v2/v3 presets can be summarized.");
+  }
+  const stageSlots = new Map(documentValue.stages.map((stage, index) => [stage.id, index]));
+  const budget = { remaining: MAX_SUMMARY_PARAMETERS, omitted: 0 };
+  const summary = {
+    source_schema_version: documentValue.schema_version,
+    routing: documentValue.routing,
+    tempo: documentValue.tempo,
+    quality: documentValue.quality,
+    stages: documentValue.stages.map((stage, index) => ({
+      slot: index,
+      effect_id: stage.effect_id,
+      effect_version: stage.effect_version,
+      enabled: stage.enabled,
+      parameters: copyParameters(stage.effect_id, stage.parameters, budget, `Stage ${index + 1}`),
+    })),
+    scenes: documentValue.scenes.map((scene, index) => {
+      const result = {
+        slot: index,
+        overrides: scene.overrides.map((override) => {
+          if (!stageSlots.has(override.stage_id)) throw new Error("Preset scene references an unsupported stage.");
+          const copied = {
+            stage_slot: stageSlots.get(override.stage_id),
+            parameters: copyParameters(
+              documentValue.stages[stageSlots.get(override.stage_id)].effect_id,
+              override.parameters,
+              budget,
+              `Scene ${index + 1} override`,
+            ),
+          };
+          if (Object.hasOwn(override, "enabled")) copied.enabled = override.enabled;
+          return copied;
+        }),
+      };
+      if (Object.hasOwn(scene, "output_dsp")) result.output_dsp = scene.output_dsp;
+      return result;
+    }),
+    omitted_parameter_count: budget.omitted,
+  };
+  if (documentValue.schema_version === 3) summary.output_dsp = documentValue.output_dsp;
+  return normalizeSummary(summary);
+}
+
+export function publishBrowserPresetDiagnosticSummary(documentValue, target = window) {
+  const summary = buildBrowserPresetDiagnosticSummary(documentValue);
+  target.dispatchEvent(new CustomEvent(PRESET_DIAGNOSTIC_EVENT, { detail: { summary } }));
+  return summary;
+}
+
+export function sanitizeBrowserPresetDiagnosticSummary(summary) {
+  return normalizeSummary(summary);
+}
