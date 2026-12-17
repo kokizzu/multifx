@@ -1732,3 +1732,20 @@ verify-tonegrid-preset-diagnostic-checkpoint:
 
 test-tonegrid-preset-diagnostic-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_preset_diagnostic_checkpoint.py
+
+# ToneGrid Linux JACK preset-host diagnostics ledger.
+.PHONY: plan-tonegrid-linux-jack-diagnostics-checkpoint \
+	apply-tonegrid-linux-jack-diagnostics-checkpoint \
+	verify-tonegrid-linux-jack-diagnostics-checkpoint \
+	test-tonegrid-linux-jack-diagnostics-checkpoint
+plan-tonegrid-linux-jack-diagnostics-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_linux_jack_diagnostics.py plan
+
+apply-tonegrid-linux-jack-diagnostics-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_linux_jack_diagnostics.py apply
+
+verify-tonegrid-linux-jack-diagnostics-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_linux_jack_diagnostics.py verify
+
+test-tonegrid-linux-jack-diagnostics-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_linux_jack_diagnostics.py
