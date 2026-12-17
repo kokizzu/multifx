@@ -32,6 +32,49 @@ function validNamAssetReference(value) {
     value.byteLength <= MAX_NAM_ASSET_BYTES;
 }
 
+function hasExactKeys(value, keys) {
+  return objectRecord(value) && Object.keys(value).length === keys.length &&
+    keys.every((key) => Object.prototype.hasOwnProperty.call(value, key));
+}
+
+function presetNamBinding(preset) {
+  if (!Array.isArray(preset?.assets)) return false;
+  const namStages = Array.isArray(preset.stages)
+    ? preset.stages.filter((stage) => stage?.effect_id === "nam-amp")
+    : [];
+  if (preset.assets.length === 0) return namStages.length === 0 ? null : false;
+  if (preset.assets.length !== 1 || namStages.length !== 1) return false;
+
+  const asset = preset.assets[0];
+  if (!hasExactKeys(asset, ["id", "kind", "path", "sha256", "provenance"]) ||
+      typeof asset.id !== "string" ||
+      !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/u.test(asset.id) ||
+      asset.kind !== "nam_model" ||
+      typeof asset.path !== "string" || asset.path.length < 1 ||
+      asset.path.length > 240 || !/^[A-Za-z0-9._/-]+$/u.test(asset.path) ||
+      asset.path.startsWith("/") || asset.path.includes("//") ||
+      asset.path.split("/").some((part) =>
+        !part || part === "." || part === ".." ||
+        /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\..*)?$/iu.test(part)) ||
+      typeof asset.sha256 !== "string" || !/^[0-9a-f]{64}$/u.test(asset.sha256) ||
+      !hasExactKeys(asset.provenance, ["origin", "license", "attribution"]) ||
+      ["origin", "license", "attribution"].some((key) =>
+        typeof asset.provenance[key] !== "string" ||
+        asset.provenance[key].trim().length === 0 ||
+        asset.provenance[key].length > 512)) {
+    return false;
+  }
+
+  const modelReferences = Array.isArray(namStages[0]?.parameters)
+    ? namStages[0].parameters.filter((parameter) => parameter?.id === "model")
+    : [];
+  if (modelReferences.length !== 1 || modelReferences[0].type !== "asset" ||
+      modelReferences[0].value !== asset.id) {
+    return false;
+  }
+  return { assetId: asset.id, sha256: asset.sha256 };
+}
+
 async function digestSha256(bytes) {
   if (!globalThis.crypto?.subtle) {
     throw new Error("Exact SHA-256 is required to store a NAM model in this browser.");
@@ -45,7 +88,7 @@ function supportedLoadedPreset(value) {
   if (!objectRecord(value) || value.format !== "multifx.preset" ||
       ![2, 3].includes(value.schema_version) || typeof value.id !== "string" ||
       typeof value.name !== "string" || !Array.isArray(value.assets) ||
-      value.assets.length !== 0 || !Array.isArray(value.controllers) ||
+      presetNamBinding(value) === false || !Array.isArray(value.controllers) ||
       value.controllers.length !== 0) {
     return false;
   }
@@ -122,6 +165,15 @@ function listRecords(database) {
 function addRecord(database, record, namAssetPayload = null) {
   return new Promise((resolve, reject) => {
     const hasNamAsset = namAssetPayload !== null;
+    const namBinding = presetNamBinding(record.preset);
+    if (namBinding === false) {
+      reject(new Error("The local preset has an unsupported NAM asset reference."));
+      return;
+    }
+    if (hasNamAsset && namBinding && record.namAsset.sha256 !== namBinding.sha256) {
+      reject(new Error("The attached NAM model does not match the preset's NAM model hash."));
+      return;
+    }
     if ((hasNamAsset && (!validNamAssetReference(record.namAsset) ||
         record.namAsset.sha256 !== namAssetPayload.sha256 ||
         record.namAsset.byteLength !== namAssetPayload.byteLength ||
@@ -556,6 +608,10 @@ export async function initializePresetLibrary() {
       let namAssetPayload = null;
       if (includeNamAsset.checked) {
         if (!currentNamAsset) throw new Error("The current NAM model cannot be attached safely.");
+        const namBinding = presetNamBinding(record.preset);
+        if (namBinding && currentNamAsset.sha256 !== namBinding.sha256) {
+          throw new Error("The attached NAM model does not match the preset's NAM model hash.");
+        }
         record.namAsset = {
           sha256: currentNamAsset.sha256,
           byteLength: currentNamAsset.byteLength,
@@ -592,11 +648,14 @@ export async function initializePresetLibrary() {
     status.textContent = "Sending the local preset to the app for validation and review.";
     try {
       const record = await loadRecord(database, item.id);
+      const namBinding = presetNamBinding(record?.preset);
       if (!record || record.id !== item.id || !validLocalName(record.name) ||
           !objectRecord(record.preset) ||
           !supportedLoadedPreset(record.preset) ||
           canonicalRecordSize(record.name, record.preset, record.namAsset ?? null) > MAX_PRESET_BYTES ||
-          (record.namAsset != null && !validNamAssetReference(record.namAsset))) {
+          (record.namAsset != null && !validNamAssetReference(record.namAsset)) ||
+          (namBinding && record.namAsset &&
+           namBinding.sha256 !== record.namAsset.sha256)) {
         throw new Error("The selected library entry is incomplete.");
       }
       await awaitPresetImporter(record.preset, fileInput, importStatus);
@@ -621,12 +680,21 @@ export async function initializePresetLibrary() {
     restoreNamAsset.disabled = true;
     status.textContent = "Verifying the saved NAM attachment before explicit restore.";
     try {
-      const bytes = await readAndVerifyNamAsset(database, item.namAsset);
+      const record = await loadRecord(database, item.id);
+      const namBinding = presetNamBinding(record?.preset);
+      if (!record || !supportedLoadedPreset(record.preset) || namBinding === false ||
+          !validNamAssetReference(record.namAsset) ||
+          (namBinding && namBinding.sha256 !== record.namAsset.sha256) ||
+          item.namAsset.sha256 !== record.namAsset.sha256 ||
+          item.namAsset.byteLength !== record.namAsset.byteLength) {
+        throw new Error("The saved NAM attachment does not match its preset reference.");
+      }
+      const bytes = await readAndVerifyNamAsset(database, record.namAsset);
       const file = new File(
-        [bytes], `local-nam-${item.namAsset.sha256.slice(0, 12)}.nam`,
+        [bytes], `local-nam-${record.namAsset.sha256.slice(0, 12)}.nam`,
         { type: "application/octet-stream" },
       );
-      await awaitNamModelLoad(file, item.namAsset, namFileInput);
+      await awaitNamModelLoad(file, record.namAsset, namFileInput);
       status.textContent = "NAM attachment verified and loaded bypassed. Stop playback before model loading or replacement; enable NAM separately.";
     } catch (error) {
       status.textContent = error instanceof Error

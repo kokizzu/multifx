@@ -198,6 +198,40 @@ function fixturePreset(index = 0) {
   };
 }
 
+function namPresetFixture(index, modelHash) {
+  const preset = fixturePreset(index);
+  preset.stages = [{
+    id: `stage-nam-${index}`,
+    effect_id: "nam-amp",
+    effect_version: 1,
+    enabled: true,
+    parameters: [
+      { id: "model", type: "asset", value: `asset-nam-${index}` },
+      { id: "input_compensation_db", type: "number", value: 6 },
+    ],
+  }];
+  preset.assets = [{
+    id: `asset-nam-${index}`,
+    kind: "nam_model",
+    path: "models/user-model.nam",
+    sha256: modelHash,
+    provenance: {
+      origin: "user-supplied local model",
+      license: "user supplied",
+      attribution: "user supplied",
+    },
+  }];
+  preset.scenes = [{
+    id: `scene-nam-${index}`,
+    name: "Lower input level",
+    overrides: [{
+      stage_id: `stage-nam-${index}`,
+      parameters: [{ id: "input_compensation_db", type: "number", value: -6 }],
+    }],
+  }];
+  return preset;
+}
+
 function waitFor(predicate, message, timeoutMs = 3000) {
   return new Promise((resolve, reject) => {
     const deadline = performance.now() + timeoutMs;
@@ -227,14 +261,27 @@ async function runFirstLoad() {
   assert(select.options.length === 2 && select.options[1].textContent === "Legacy v1 preset",
     "The v2 schema upgrade should retain the existing v1 preset and metadata index.");
 
-  dispatchLoadedPreset(fixturePreset(1));
-  assert(!save.disabled && name.value === "Local guitar preset 1",
-    "A validated native preset should enable a local save with its current name.");
-  const includeNam = document.querySelector("#preset-library-include-nam");
   const { file: modelFile, sha256: modelHash } = await createModelFile(9, "private-original-model-name.nam");
   await publishLoadedModel(modelFile, modelHash);
+  dispatchLoadedPreset(namPresetFixture(1, modelHash));
+  assert(!save.disabled && name.value === "Local guitar preset 1",
+    "A validated NAM preset with exact-hash model binding should enable a local save.");
+  const includeNam = document.querySelector("#preset-library-include-nam");
   assert(!includeNam.disabled && !includeNam.checked,
     "A model with an exact hash should make its attachment opt-in and leave it unchecked by default.");
+
+  const wrongModel = await createModelFile(71, "different-local-model.nam");
+  await publishLoadedModel(wrongModel.file, wrongModel.sha256);
+  includeNam.checked = true;
+  dispatchLoadedPreset(namPresetFixture(2, modelHash));
+  save.click();
+  await waitFor(() => status.textContent.includes("does not match the preset's NAM model hash"),
+    "The library should reject attaching a different model from the one the preset names.");
+  assert(select.options.length === 2 && await countLibraryEntries("presets") === 1,
+    "Rejecting a mismatched attachment must not write preset or asset data.");
+
+  await publishLoadedModel(modelFile, modelHash);
+  dispatchLoadedPreset(namPresetFixture(1, modelHash));
   includeNam.checked = true;
   const saveStartedAt = performance.now();
   save.click();
@@ -252,6 +299,10 @@ async function runFirstLoad() {
   const namAsset = await readLibraryEntry("nam_assets", modelHash);
   const namIndex = await readLibraryEntry("nam_asset_index", modelHash);
   assert(namReference?.sha256 === modelHash && namReference.byteLength === modelFile.size &&
+    presetRecord.preset.assets[0].sha256 === modelHash &&
+    presetRecord.preset.stages[0].parameters.find((parameter) =>
+      parameter.id === "input_compensation_db")?.value === 6 &&
+    presetRecord.preset.scenes[0].overrides[0].parameters[0].value === -6 &&
     !JSON.stringify(presetRecord.preset).includes(modelFile.name) &&
     namAsset?.bytes instanceof ArrayBuffer && namAsset.bytes.byteLength === modelFile.size &&
     !Object.hasOwn(namAsset, "name") &&
@@ -317,6 +368,12 @@ async function runAfterReload() {
   await waitFor(() => document.querySelector("#browser-preset-status").value.startsWith("Loaded Local guitar preset 1"),
     "Opening a local preset should send it to the existing versioned-preset importer.");
   const openMs = performance.now() - openStartedAt;
+  const reopenedPreset = JSON.parse(await document.querySelector("#browser-preset-file").files[0].text());
+  assert(reopenedPreset.assets[0].sha256 === savedState.namSha256 &&
+    reopenedPreset.stages[0].parameters.find((parameter) =>
+      parameter.id === "input_compensation_db")?.value === 6 &&
+    reopenedPreset.scenes[0].overrides[0].parameters[0].value === -6,
+    "Opening should round-trip the exact NAM hash and base/scene compensation values.");
   assert(window.__presetLibraryApplyCalls === 0 &&
     status.textContent.includes("opened for review"),
     "Opening should stage the preset for review without applying audio.");
