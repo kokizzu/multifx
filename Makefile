@@ -293,3 +293,4 @@ include make/session_recording.mk
 include make/linux_jack_host.mk
 include make/android_oboe_host.mk
 include make/windows_wasapi_diagnostics.mk
+include make/windows_preset_host.mk

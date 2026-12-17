@@ -1,6 +1,8 @@
 #include "tabletfx/audio/wasapi_preset_graph_processor.hpp"
 #include "tabletfx/audio/android_pcm_float_bridge.hpp"
+#include "tabletfx/nam/model_inspector.hpp"
 #include "preset_graph_test_support.hpp"
+#include "windows_preset_host_support.hpp"
 
 #include <algorithm>
 #include <array>
@@ -9,6 +11,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
+#include <filesystem>
 #include <iostream>
 #include <limits>
 #include <stdexcept>
@@ -827,6 +830,117 @@ void test_oversized_callback_falls_back_to_audible_dry_audio() {
             "route exposes the oversized callback as a recoverable host error");
 }
 
+void test_wasapi_graph_loads_a_model_from_its_asset_root() {
+    const std::filesystem::path source_root(TABLETFX_SOURCE_DIR);
+    const auto model_root = source_root /
+        "third_party/NeuralAmpModelerCore/example_models";
+    const auto model_path = model_root / "A2.nam";
+    const auto model_info = tabletfx::nam::inspect_nam_file(model_path);
+    auto nam = boost_preset("preset.wasapi.nam", 0.0F);
+    nam.stages.front() = Stage{
+        "stage.nam", "nam-amp", 1U, true,
+        {Parameter{"model", ParameterType::asset, std::string{"asset.nam"}},
+         Parameter{"input_compensation_db", ParameterType::number, 0.0},
+         Parameter{"normalization_enabled", ParameterType::boolean, false},
+         Parameter{"normalization_trim_db", ParameterType::number, 0.0},
+         Parameter{"amp_eq_enabled", ParameterType::boolean, false}}};
+    nam.assets.push_back(AssetRef{
+        "asset.nam", AssetKind::nam_model, "A2.nam", model_info.file_sha256,
+        AssetProvenance{"existing test fixture", "fixture terms remain external",
+                        "NeuralAmpModelerCore example_models/A2.nam"}});
+    std::string error;
+    require(validate(nam, error),
+            "NAM fixture records its exact model hash and provenance");
+
+    const auto guitar = maximum_graph_test::read_reference_guitar();
+    const std::size_t first_frame =
+        maximum_graph_test::find_active_window(guitar, 2U);
+    require(first_frame < guitar.frames(),
+            "NAM adapter test finds two active prerecorded guitar blocks");
+
+    WasapiPresetGraphProcessor processor;
+    const WasapiRuntimeInfo runtime{48000U, 128U, 2U, 2U};
+    const auto clean = boost_preset("preset.wasapi.clean", 0.0F);
+    require(processor.configure_initial(clean, {}, runtime, error),
+            "WASAPI route prepares a clean source graph");
+    require(!processor.request(nam, {}, GraphTailPolicy::cut(), error),
+            "asset-backed graph rejects a missing asset root");
+    require(processor.active_preset_id() == clean.id &&
+                processor.ready() && !processor.callback_failed(),
+            "rootless request leaves clean playback active");
+
+    std::filesystem::path preset_asset_root;
+    require(preset_host::asset_root_for_preset(
+                model_root / "local-preset.json", preset_asset_root, error),
+            "Windows preset helper derives a root from the target preset path");
+    require(preset_asset_root == std::filesystem::weakly_canonical(model_root),
+            "derived preset asset root is the model directory");
+
+    WasapiPresetGraphProcessor initial_model_processor;
+    require(initial_model_processor.configure_initial(
+                nam, {}, runtime, preset_asset_root, error),
+            "Windows host can prepare a saved NAM preset at startup");
+    std::array<float, 256U> initial_input{};
+    std::array<float, 256U> initial_output{};
+    const std::size_t initial_offset = first_frame * 2U;
+    std::copy_n(guitar.interleaved.data() + initial_offset,
+                initial_input.size(), initial_input.data());
+    require(initial_model_processor.process(initial_input.data(), 2U,
+                                            initial_output.data(), 2U, 128U),
+            "initial saved NAM graph processes the float32 guitar input");
+    double initial_energy = 0.0;
+    for (const float sample : initial_output) {
+        require(std::isfinite(sample), "initial NAM output remains finite");
+        initial_energy += static_cast<double>(sample) * sample;
+    }
+    require(initial_energy > 1.0e-8,
+            "initial saved NAM graph produces audible output");
+
+    const std::size_t memory_before = processor.memory_bytes();
+    require(processor.request(nam, {}, GraphTailPolicy::cut(),
+                             preset_asset_root, error),
+            "WASAPI graph prepares the model inside its preset asset root");
+    const std::size_t transition_memory = processor.memory_bytes();
+    require(transition_memory > memory_before,
+            "prepared NAM transition memory includes both active graphs");
+
+    std::array<float, 256U> input{};
+    std::array<float, 256U> output{};
+    bool callback_ok = true;
+    bool finite_output = true;
+    double output_energy = 0.0;
+    double minimum_block_energy = std::numeric_limits<double>::infinity();
+    const std::size_t allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    count_allocations.store(true, std::memory_order_release);
+    for (std::size_t block = 0U; block < 2U; ++block) {
+        const std::size_t offset =
+            (first_frame + block * 128U) * 2U;
+        std::copy_n(guitar.interleaved.data() + offset, input.size(), input.data());
+        callback_ok = processor.process(input.data(), 2U, output.data(), 2U, 128U) &&
+                      callback_ok;
+        double block_energy = 0.0;
+        for (const float sample : output) {
+            finite_output = finite_output && std::isfinite(sample);
+            const double square = static_cast<double>(sample) * sample;
+            output_energy += square;
+            block_energy += square;
+        }
+        minimum_block_energy = std::min(minimum_block_energy, block_energy);
+    }
+    count_allocations.store(false, std::memory_order_release);
+    require(callback_ok && finite_output && output_energy > 1.0e-8 &&
+                minimum_block_energy > 1.0e-8,
+            "asset-root NAM switch has no silent 128-frame block");
+    require(allocation_count.load(std::memory_order_relaxed) == allocations_before,
+            "WASAPI callbacks allocate nothing during the NAM graph handoff");
+    require(processor.active_preset_id() == nam.id &&
+                !processor.callback_failed(),
+            "NAM preset becomes active after a 256-frame graph crossfade");
+    require(processor.reclaim_retired(),
+            "outgoing NAM source graph is reclaimed outside the callback");
+}
+
 } // namespace
 
 void* operator new(const std::size_t size) {
@@ -856,6 +970,7 @@ int main() {
         test_wasapi_float32_route_switches_envelope_wah_voice_without_gap();
         test_android_float_boundary_runs_gapless_preset_scene_graph();
         test_oversized_callback_falls_back_to_audible_dry_audio();
+        test_wasapi_graph_loads_a_model_from_its_asset_root();
         std::cout << "WASAPI preset graph processor tests passed\n";
     } catch (const std::exception& error) {
         count_allocations.store(false, std::memory_order_release);

@@ -844,6 +844,8 @@ if(BUILD_TESTING)
     add_executable(tabletfx_wasapi_preset_graph_processor_tests
         src/audio/android_pcm_float_bridge.cpp
         tests/test_wasapi_preset_graph_processor.cpp)
+    target_include_directories(tabletfx_wasapi_preset_graph_processor_tests PRIVATE
+        apps)
     target_compile_definitions(tabletfx_wasapi_preset_graph_processor_tests PRIVATE
         TABLETFX_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
     target_link_libraries(tabletfx_wasapi_preset_graph_processor_tests
@@ -1780,3 +1782,4 @@ target_link_libraries(tabletfx_lfo1_sync_bench PRIVATE tabletfx_core)
 include(cmake/LinuxJackHost.cmake)
 include(cmake/AndroidOboeHost.cmake)
 include(cmake/WasapiDiagnostics.cmake)
+include(cmake/WindowsPresetHostSupport.cmake)

@@ -3,6 +3,7 @@
 #include "tabletfx/audio/wasapi_backend.hpp"
 #include "tabletfx/audio/wasapi_preset_graph_processor.hpp"
 #include "tabletfx/audio/realtime_effect_graph_switcher.hpp"
+#include "windows_preset_host_support.hpp"
 
 #include <conio.h>
 
@@ -353,7 +354,9 @@ int main(int argc, char** argv) {
     }
 
     std::vector<PresetDocument> presets;
+    std::vector<std::filesystem::path> preset_asset_roots;
     presets.reserve(options.preset_paths.size());
+    preset_asset_roots.reserve(options.preset_paths.size());
     for (const auto& path : options.preset_paths) {
         PresetDocument document;
         if (!load_file(path, document, error)) {
@@ -361,7 +364,14 @@ int main(int argc, char** argv) {
                       << "': " << error << '\n';
             return 1;
         }
+        std::filesystem::path asset_root;
+        if (!preset_host::asset_root_for_preset(path, asset_root, error)) {
+            std::cerr << "Could not resolve preset asset root for '"
+                      << path.string() << "': " << error << '\n';
+            return 1;
+        }
         presets.push_back(std::move(document));
+        preset_asset_roots.push_back(std::move(asset_root));
     }
     if (!options.save_as_path.empty() &&
         !validate_save_as_destination(options.save_as_path,
@@ -394,7 +404,7 @@ int main(int argc, char** argv) {
 
     const WasapiRuntimeInfo runtime = backend.runtime_info();
     if (!processor.configure_initial(presets.front(), options.initial_scene,
-                                     runtime, error)) {
+                                     runtime, preset_asset_roots.front(), error)) {
         backend.stop();
         std::cerr << "Could not prepare the initial preset: " << error << '\n';
         return 1;
@@ -439,7 +449,12 @@ int main(int argc, char** argv) {
             candidate.preset_index = target_preset_index;
             candidate.scene_id.assign(target_scene);
             candidate.update_loaded_preset = update_loaded_preset;
-            if (!processor.request(target, target_scene, tail_policy, error)) {
+            if (target_preset_index >= preset_asset_roots.size()) {
+                std::cerr << "Preset request rejected: target has no asset root.\n";
+                return false;
+            }
+            if (!processor.request(target, target_scene, tail_policy,
+                                   preset_asset_roots[target_preset_index], error)) {
                 std::cerr << "Preset request rejected; active audio continues: "
                           << error << '\n';
                 return false;
@@ -655,6 +670,11 @@ int main(int argc, char** argv) {
                     std::cout << "Start with --save-as FILE to enable saving.\n";
                 } else if (transition_pending) {
                     std::cout << "Wait for the active graph transition to finish before saving.\n";
+                } else if (!preset_host::validate_asset_save_as_destination(
+                               options.preset_paths[active_preset_index],
+                               options.save_as_path,
+                               presets[active_preset_index], error)) {
+                    std::cerr << "Could not save preset: " << error << '\n';
                 } else if (!save_as_file(options.save_as_path,
                                          presets[active_preset_index],
                                          options.preset_paths, error)) {
