@@ -1785,6 +1785,23 @@ verify-tonegrid-preset-share-checkpoint:
 test-tonegrid-preset-share-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_preset_share_checkpoint.py
 
+# Browser-local preset library research ledger.
+.PHONY: plan-tonegrid-browser-preset-library-checkpoint \
+	apply-tonegrid-browser-preset-library-checkpoint \
+	verify-tonegrid-browser-preset-library-checkpoint \
+	test-tonegrid-browser-preset-library-checkpoint
+plan-tonegrid-browser-preset-library-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_browser_preset_library_checkpoint.py plan
+
+apply-tonegrid-browser-preset-library-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_browser_preset_library_checkpoint.py apply
+
+verify-tonegrid-browser-preset-library-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_browser_preset_library_checkpoint.py verify
+
+test-tonegrid-browser-preset-library-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_browser_preset_library_checkpoint.py
+
 # ToneGrid Linux JACK preset-host diagnostics ledger.
 .PHONY: plan-tonegrid-linux-jack-diagnostics-checkpoint \
 	apply-tonegrid-linux-jack-diagnostics-checkpoint \
