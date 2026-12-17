@@ -1936,6 +1936,23 @@ verify-tonegrid-browser-preset-library-checkpoint:
 test-tonegrid-browser-preset-library-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_browser_preset_library_checkpoint.py
 
+# Browser-local NAM attachment sidecar research ledger.
+.PHONY: plan-tonegrid-browser-nam-assets-checkpoint \
+	apply-tonegrid-browser-nam-assets-checkpoint \
+	verify-tonegrid-browser-nam-assets-checkpoint \
+	test-tonegrid-browser-nam-assets-checkpoint
+plan-tonegrid-browser-nam-assets-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_browser_nam_assets_checkpoint.py plan
+
+apply-tonegrid-browser-nam-assets-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_browser_nam_assets_checkpoint.py apply
+
+verify-tonegrid-browser-nam-assets-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_browser_nam_assets_checkpoint.py verify
+
+test-tonegrid-browser-nam-assets-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_browser_nam_assets_checkpoint.py
+
 # ToneGrid Linux JACK preset-host diagnostics ledger.
 .PHONY: plan-tonegrid-linux-jack-diagnostics-checkpoint \
 	apply-tonegrid-linux-jack-diagnostics-checkpoint \
