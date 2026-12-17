@@ -1715,3 +1715,20 @@ verify-tonegrid-diagnostics-checkpoint:
 
 test-tonegrid-diagnostics-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_diagnostics_checkpoint.py
+
+# ToneGrid validated browser-native preset summary diagnostics ledger.
+.PHONY: plan-tonegrid-preset-diagnostic-checkpoint \
+	apply-tonegrid-preset-diagnostic-checkpoint \
+	verify-tonegrid-preset-diagnostic-checkpoint \
+	test-tonegrid-preset-diagnostic-checkpoint
+plan-tonegrid-preset-diagnostic-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_preset_diagnostic_checkpoint.py plan
+
+apply-tonegrid-preset-diagnostic-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_preset_diagnostic_checkpoint.py apply
+
+verify-tonegrid-preset-diagnostic-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_preset_diagnostic_checkpoint.py verify
+
+test-tonegrid-preset-diagnostic-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_preset_diagnostic_checkpoint.py
