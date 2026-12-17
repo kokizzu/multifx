@@ -1255,6 +1255,21 @@ verify-tonegrid-source-adoption-checkpoint:
 test-tonegrid-source-adoption-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_source_adoption_checkpoint.py
 
+# Reconcile the source-wide ToneGrid status with already-published features.
+.PHONY: plan-tonegrid-status-refresh apply-tonegrid-status-refresh \
+	verify-tonegrid-status-refresh test-tonegrid-status-refresh
+plan-tonegrid-status-refresh:
+	$(PYTHON) scripts/record_tonegrid_status_refresh.py plan
+
+apply-tonegrid-status-refresh:
+	$(PYTHON) scripts/record_tonegrid_status_refresh.py apply
+
+verify-tonegrid-status-refresh:
+	$(PYTHON) scripts/record_tonegrid_status_refresh.py verify
+
+test-tonegrid-status-refresh:
+	$(PYTHON) scripts/test_tonegrid_status_refresh.py
+
 # Local LEARN notebook publication ledger; does not advance the independent
 # flagship checkpoint, cursors, or general research queue.
 .PHONY: plan-tonegrid-learn-notebook-checkpoint \
