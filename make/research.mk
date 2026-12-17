@@ -1342,6 +1342,23 @@ verify-tonegrid-clean-boost-checkpoint:
 test-tonegrid-clean-boost-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_clean_boost_checkpoint.py
 
+# ToneGrid native post-chain output modulation/delay implementation result.
+.PHONY: plan-tonegrid-native-output-dsp-checkpoint \
+	apply-tonegrid-native-output-dsp-checkpoint \
+	verify-tonegrid-native-output-dsp-checkpoint \
+	test-tonegrid-native-output-dsp-checkpoint
+plan-tonegrid-native-output-dsp-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_native_output_dsp_checkpoint.py plan
+
+apply-tonegrid-native-output-dsp-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_native_output_dsp_checkpoint.py apply
+
+verify-tonegrid-native-output-dsp-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_native_output_dsp_checkpoint.py verify
+
+test-tonegrid-native-output-dsp-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_native_output_dsp_checkpoint.py
+
 # ToneGrid whole-tree tuner, TONEX, and app-support inventory extension.
 .PHONY: plan-tonegrid-extended-inventory-checkpoint \
 	apply-tonegrid-extended-inventory-checkpoint \

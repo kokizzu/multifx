@@ -66,6 +66,116 @@
   },
   "completed_checkpoints": [
     {
+      "name": "ToneGrid native post-chain output modulation and delay route",
+      "date": "2026-12-17",
+      "device": "Native Release measurements used an AMD Ryzen 9 5950X, GCC 13.3.0, 48 kHz stereo, 128-frame callbacks, and the local prerecorded Guitar-TECHS stereo DI. No physical endpoint or pedal was tested.",
+      "feature": "Add separately saved, default-off post-chain modulation and digital delay routes outside the 13 serial pedal stages and picker. Reuse the existing float DSP processors with route-specific normalized controls.",
+      "category": "source-inspired post-chain DSP / modulation and delay",
+      "source_revision": {
+        "commit": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "tree": "805ded65b61b76758a352598e5baf7a9a2d0cf5f"
+      },
+      "documented_controls": {
+        "modulation": {
+          "types": [
+            "Chorus",
+            "Tremolo",
+            "Phaser",
+            "Flanger"
+          ],
+          "rate_hz": {
+            "minimum": 0.05,
+            "maximum": 10.0
+          },
+          "depth_percent": {
+            "minimum": 0,
+            "maximum": 100
+          },
+          "level_percent": {
+            "minimum": 0,
+            "maximum": 100
+          },
+          "initial_values_rate_depth_level": {
+            "Chorus": [
+              1.0,
+              35,
+              35
+            ],
+            "Tremolo": [
+              4.0,
+              55,
+              100
+            ],
+            "Phaser": [
+              0.6,
+              55,
+              65
+            ],
+            "Flanger": [
+              0.25,
+              35,
+              35
+            ]
+          }
+        },
+        "digital_delay": {
+          "time_ms": [
+            1,
+            2000
+          ],
+          "feedback_percent": [
+            0,
+            95
+          ],
+          "mix_percent": [
+            0,
+            100
+          ],
+          "initial_values_time_feedback_mix": [
+            320,
+            25,
+            18
+          ]
+        },
+        "qualification": "The controls are checked against the pinned source snapshot; processor mapping and runtime behavior are project-authored."
+      },
+      "project_controls": "Native preset v3 stores output_dsp at preset level and supports an optional complete scene override. Both route enable flags default off. The order is modulation then Delay. The prepared full graph switches over 256 frames and drains outgoing delay tails under the existing bound. Existing in-chain Chorus/Flanger/Phaser retain their 8 Hz ceiling; only this separate route opts into 10 Hz. Older native preset versions migrate with the routes disabled. This adds no picker entry or serial stage.",
+      "verification": {
+        "native": "make -s test-preset-document and make -s test-preset-graph-runtime pass, including v1/v2 migration, strict v3 validation, prepared scene/preset replacement, modulation and Delay Off→On/On→Off transitions, audible output, bounded sample steps, tail drain, and zero callback allocations. Focused Chorus, Flanger, and Phaser regressions pass.",
+        "portable_hosts": "make -s test-wasapi-preset-graph-processor, make -s test-linux-jack-preset-graph, and make -s test-android-audio-boundary pass. Windows MinGW build and Wine CLI smoke pass through make -s test-windows-preset-host. These are automated host/boundary checks, not physical playback.",
+        "browser_wasm": "Browser/WASM controls, browser scene persistence, and native-v3 browser import are a separate unfinished checkpoint at this record's implementation revision.",
+        "performance_and_memory": "One Ryzen 9 5950X GCC 13.3.0 Release run used 2,000 warm-ups and 20,000 measured calls per route at 48 kHz stereo/128 frames (2.6667 ms budget). Processor-call p95 uses 0.06413–0.09229% for individual modulation, 0.13275% for Delay, and 0.16988–0.19875% for modulation plus Delay. All profiles have 0/20,000 deadline misses and zero operator-new allocations. State is 112 B disabled, 35,024 B Chorus, 272 B Tremolo, 472 B Phaser, 5,016 B Flanger, and 768,944 B Delay. The two-route graph switch uses 805,277 B active plus 770,733 B pending (1,579,314 B total), 1,572,936 B over the disabled-route transition. The profile is processor-only, not whole-app or target-device DSP.",
+        "audio_boundary": "WASAPI decodes endpoint PCM once at capture, keeps the graph Float32 between effects, and encodes once at final render. The route performs no per-effect ADC/DAC or PCM conversion.",
+        "documentation": "PRESET_FORMAT.md documents the native v3 fields and migration; LATENCY_AND_QUALITY.md records complete percentiles, memory, and host-load context. make -s test-docs passed 326 source requirements / 354 tracked rows."
+      },
+      "remaining": [
+        "Complete browser/WASM controls, scene schema migration, and native-v3 preset import/apply with local prerecorded guitar, no-gap switching, stable memory, and callback-allocation checks.",
+        "Repeat performance measurements on a quiet host and on sustained physical Android, Windows, and Linux audio devices; physical playback and listening remain manual.",
+        "No ToneGrid code, presets, captures, or other content assets are copied; numeric similarity does not establish DSP, sound, or device parity."
+      ],
+      "official_sources": {
+        "urls": [
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/OutputDspParameters.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/OutputDspState.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/OutputDspNodes.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Effects/Modulation/ModProcessor.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Effects/Delay/DigitalDelay.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Effects/Pedalboard/PedalBoard.h"
+        ]
+      },
+      "source_urls": [
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/OutputDspParameters.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/OutputDspState.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/OutputDspNodes.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Effects/Modulation/ModProcessor.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Effects/Delay/DigitalDelay.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Effects/Pedalboard/PedalBoard.h"
+      ],
+      "qualification": "This is an independently implemented, source-referenced control comparison. It does not claim ToneGrid DSP, settings beyond the recorded control values, sound parity, or target-device performance. Browser/WASM integration remains open at this checkpoint.",
+      "implementation_commit": "8bbc4220f988817cf068e23acf8af5b96ecd53ea",
+      "status": "Native implementation 8bbc4220f988817cf068e23acf8af5b96ecd53ea is published and verified on upstream main. Native, Linux, Android boundary, Windows MinGW/Wine, documentation, transition, memory, and processor-budget checks pass. Browser/WASM and physical-device verification remain open."
+    },
+    {
       "name": "ToneGrid Clean Boost eight-gain comparison bank implementation",
       "date": "2026-12-17",
       "device": "HeadlessChrome 151 and native/WASAPI/Windows-host tests use the local prerecorded Guitar-TECHS stereo DI where applicable. No physical audio endpoint or pedal was tested.",
