@@ -1359,6 +1359,23 @@ verify-tonegrid-native-output-dsp-checkpoint:
 test-tonegrid-native-output-dsp-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_native_output_dsp_checkpoint.py
 
+# ToneGrid browser/WASM post-chain modulation and delay route result.
+.PHONY: plan-tonegrid-browser-output-dsp-checkpoint \
+	apply-tonegrid-browser-output-dsp-checkpoint \
+	verify-tonegrid-browser-output-dsp-checkpoint \
+	test-tonegrid-browser-output-dsp-checkpoint
+plan-tonegrid-browser-output-dsp-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_browser_output_dsp_checkpoint.py plan
+
+apply-tonegrid-browser-output-dsp-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_browser_output_dsp_checkpoint.py apply
+
+verify-tonegrid-browser-output-dsp-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_browser_output_dsp_checkpoint.py verify
+
+test-tonegrid-browser-output-dsp-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_browser_output_dsp_checkpoint.py
+
 # ToneGrid whole-tree tuner, TONEX, and app-support inventory extension.
 .PHONY: plan-tonegrid-extended-inventory-checkpoint \
 	apply-tonegrid-extended-inventory-checkpoint \

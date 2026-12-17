@@ -66,6 +66,77 @@
   },
   "completed_checkpoints": [
     {
+      "name": "ToneGrid browser/WASM post-chain output modulation and delay route",
+      "date": "2026-12-17",
+      "device": "HeadlessChrome 151, 48 kHz stereo AudioWorklet, and the local prerecorded Guitar-TECHS DI fixture. This is automated browser playback, not physical audio-device or listening verification.",
+      "feature": "Expose and persist the separate post-chain modulation and digital delay routes in browser/WASM. These routes remain outside the 13 serial pedal slots and picker, are default-off, and use the existing Float32 worklet without restarting it for scene or supported preset changes.",
+      "category": "source-inspired browser/WASM output DSP and preset integration",
+      "source_revision": {
+        "commit": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "tree": "805ded65b61b76758a352598e5baf7a9a2d0cf5f"
+      },
+      "project_controls": {
+        "browser_scene_schema": 8,
+        "native_preset_import_version": 3,
+        "transition_frames": 256,
+        "modulation_order": [
+          "Chorus",
+          "Tremolo",
+          "Phaser",
+          "Flanger"
+        ],
+        "modulation_rate_hz": [
+          0.05,
+          10.0
+        ],
+        "delay_time_ms": [
+          1,
+          2000
+        ],
+        "delay_feedback_percent": [
+          0,
+          95
+        ],
+        "delay_mix_percent": [
+          0,
+          100
+        ],
+        "initial_output_routes_enabled": false,
+        "qualification": "Browser scene v8 stores the separate output route. The strict native-v3 importer applies the supported output-DSP subset; it does not establish full native-preset, graph-editing, or cross-platform parity."
+      },
+      "verification": {
+        "automated_playback": "make -s web-test-effect-switch-continuity passed after a full WASM build in HeadlessChrome 151 with the local prerecorded 48 kHz stereo Guitar-TECHS DI. Scene modulation/delay enable at frame 4608 had a maximum adjacent-sample step of 0.00452388 against a 0.02452388 limit and surrounding RMS 0.01109. Scene bypass at frame 4096 had a 0.00433034 step against a 0.02342742 limit and surrounding RMS 0.04322. A native-v3 Tremolo plus 65 ms Delay preset applied at frame 4608 had a 0.00282713 step against a 0.02282713 limit and surrounding RMS 0.026158. Each route remained audible through the 256-frame transition; there were no silent blocks, worklet restarts, or memory growth during the tested changes.",
+        "memory": "At the tested prepared state, output-DSP state was 808888 B, the effect chain was 103668788 B, and WASM memory was 120848384 B. These are measured browser allocation/state totals for this configuration, not target-device memory guarantees.",
+        "cpu": "No browser CPU percentage was measured for this route. The separate native processor benchmark reported modulation at 0.06413-0.09229% and Delay at 0.13275% p95 of a 2.667 ms 48 kHz/128-frame callback on a Ryzen 9 5950X; those processor-only figures are not browser, whole-chain, or target-device costs.",
+        "audio_boundary": "Browser processing stays Float32 inside the existing AudioWorklet. On the native WASAPI route, endpoint PCM is decoded once at input, kept Float32 through the effect graph, and encoded once at final output. No per-effect ADC/DAC or PCM conversion is introduced.",
+        "documentation": "README.md and IMPLEMENTATION_CHECKLIST.md describe browser scene schema v8, native-v3 import, no-gap local-guitar playback, and remaining physical-device checks."
+      },
+      "remaining": [
+        "Manual listening and sustained playback on physical Android, Windows, and Linux devices remain open; verify endpoint rate changes and clock drift on real hardware.",
+        "Measure browser route CPU on representative hardware. Native processor-only CPU figures do not estimate the browser worklet or whole application.",
+        "Full browser graph editing, general effect-parameter persistence, and cross-platform preset/scene parity remain separate roadmap items."
+      ],
+      "official_sources": {
+        "urls": [
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/OutputDspParameters.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/OutputDspState.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/OutputDspNodes.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Effects/Modulation/ModProcessor.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Effects/Delay/DigitalDelay.h"
+        ]
+      },
+      "source_urls": [
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/OutputDspParameters.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/OutputDspState.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/OutputDspNodes.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Effects/Modulation/ModProcessor.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Effects/Delay/DigitalDelay.h"
+      ],
+      "qualification": "This is a source-referenced, independently implemented browser route. It does not claim ToneGrid DSP, sound parity, or physical-device performance. ToneGrid code, presets, captures, IRs, and other content assets were not copied.",
+      "implementation_commit": "1d053c279a606fdd947d05c93dff366aeffcbb42",
+      "status": "Browser/WASM output-DSP controls, scene schema v8, and supported native-v3 import/apply are published in 1d053c279a606fdd947d05c93dff366aeffcbb42 and verified on upstream main. Automated local-guitar transitions pass without silent blocks, worklet restart, or memory growth; physical device listening and browser CPU profiling remain open."
+    },
+    {
       "name": "ToneGrid native post-chain output modulation and delay route",
       "date": "2026-12-17",
       "device": "Native Release measurements used an AMD Ryzen 9 5950X, GCC 13.3.0, 48 kHz stereo, 128-frame callbacks, and the local prerecorded Guitar-TECHS stereo DI. No physical endpoint or pedal was tested.",
