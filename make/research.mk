@@ -1784,3 +1784,20 @@ verify-tonegrid-linux-jack-diagnostics-checkpoint:
 
 test-tonegrid-linux-jack-diagnostics-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_linux_jack_diagnostics.py
+
+# ToneGrid Windows WASAPI diagnostics ledger.
+.PHONY: plan-tonegrid-windows-wasapi-diagnostics-checkpoint \
+	apply-tonegrid-windows-wasapi-diagnostics-checkpoint \
+	verify-tonegrid-windows-wasapi-diagnostics-checkpoint \
+	test-tonegrid-windows-wasapi-diagnostics-checkpoint
+plan-tonegrid-windows-wasapi-diagnostics-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_windows_wasapi_diagnostics_checkpoint.py plan
+
+apply-tonegrid-windows-wasapi-diagnostics-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_windows_wasapi_diagnostics_checkpoint.py apply
+
+verify-tonegrid-windows-wasapi-diagnostics-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_windows_wasapi_diagnostics_checkpoint.py verify
+
+test-tonegrid-windows-wasapi-diagnostics-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_windows_wasapi_diagnostics_checkpoint.py
