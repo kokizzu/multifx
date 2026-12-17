@@ -258,6 +258,24 @@
           <pre id="preset-share-preview" class="diagnostics-preview" tabindex="0" aria-label="Preset share file preview">Prepare a preview to see exactly what will be saved.</pre>
         </details>
       </section>
+      <section class="effect-parameter-group" aria-labelledby="preset-library-title">
+        <h3 id="preset-library-title">Local preset library</h3>
+        <div class="effect-scene-controls">
+          <label for="preset-library-name">Local preset name
+            <input id="preset-library-name" type="text" maxlength="80" autocomplete="off">
+          </label>
+          <button id="preset-library-save" class="button" type="button" disabled>Save loaded preset locally</button>
+          <label for="preset-library-select">Saved presets
+            <select id="preset-library-select" disabled>
+              <option value="">Opening local preset library</option>
+            </select>
+          </label>
+          <button id="preset-library-open" class="button" type="button" disabled>Open for review</button>
+          <button id="preset-library-delete" class="button" type="button" disabled>Delete saved preset</button>
+          <output id="preset-library-status" role="status" aria-live="polite">Opening local preset library.</output>
+        </div>
+        <p class="hint">Stores at most 16 validated browser-supported presets, with a 1 MiB limit per entry, in this browser's IndexedDB only. No model files, assets, controller assignments, or remote data are stored. Open sends a saved JSON document back through the bounded preset importer for review; it does not change sound. Choose a base preset or scene and use Apply preset to switch the active Float32 chain over its existing 256-frame fade.</p>
+      </section>
       <section class="effect-parameter-group" aria-label="HeadRush Prime Advanced Block Edit project controls">
         <h3>HeadRush Prime · Advanced Block Edit concepts</h3>
         <div class="gain-controls">
@@ -4648,5 +4666,6 @@
   <script type="module" src="/web/app.js"></script>
   <script type="module" src="/web/scene_share.js"></script>
   <script type="module" src="/web/preset_share.js"></script>
+  <script type="module" src="/web/preset_library.js"></script>
 </body>
 </html>

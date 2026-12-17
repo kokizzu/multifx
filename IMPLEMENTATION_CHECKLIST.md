@@ -2770,3 +2770,7 @@ The handoff-named `make comparison-plan` and `make comparison-verify` targets ar
 ## ToneGrid Windows saved-preset NAM asset roots (2026-12-17)
 
 - [x] 2026-12-17 16:46 (0:24) Publish `6f0613782e95b22b6707f38470d8289fd783c770`: Windows startup and preset/scene changes now pass the selected versioned preset's canonical parent as the NAM asset root. Asset-backed Save As is restricted to that root until asset copying exists. Native A2 plus prerecorded Guitar-TECHS stereo DI tests cover rootless rejection without mutation, initial NAM loading, audible 256-frame switching with no silent block, and zero callback allocations. `make -s test-windows-preset-host-support` passes 3/3, `make -s test-wasapi-preset-graph-processor` passes 1/1, and `make -s windows-cross-build` compiles the MinGW host. The change adds 0% DSP callback work and 0 audio-buffer bytes; PCM is still decoded once at capture, kept Float32 through the graph, and encoded once at render. Physical Windows playback and browser/WASM model loading remain open.
+
+## Browser local preset library (2026-12-17)
+
+- [ ] Add a browser-local IndexedDB library for validated native presets: bounded to 16 entries and 1 MiB each, metadata-only startup reads, strict re-import for review, separate explicit Apply, no external model/assets/controllers, no network or audio callback work. Require HeadlessChrome regression for reload persistence, bounds, user-visible open/delete, and no audio mutation; keep native Windows/Android/Linux library parity separate.

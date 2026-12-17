@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Local preset library test</title>
+</head>
+<body>
+  <main>
+    <section id="preset-library">
+      <label for="preset-library-name">Local preset name
+        <input id="preset-library-name" type="text" maxlength="80">
+      </label>
+      <button id="preset-library-save" type="button" disabled>Save loaded preset locally</button>
+      <label for="preset-library-select">Saved presets
+        <select id="preset-library-select" disabled></select>
+      </label>
+      <button id="preset-library-open" type="button" disabled>Open for review</button>
+      <button id="preset-library-delete" type="button" disabled>Delete saved preset</button>
+      <output id="preset-library-status" role="status" aria-live="polite">Opening local preset library.</output>
+    </section>
+    <input id="browser-preset-file" type="file" hidden>
+    <output id="browser-preset-status">No preset loaded.</output>
+    <button id="browser-preset-apply" type="button">Apply preset</button>
+    <output id="browser-preset-scene">Base preset</output>
+    <pre id="browser-test-result" data-status="running"></pre>
+  </main>
+  <script>
+    window.__presetLibraryNetworkCalls = 0;
+    window.__presetLibraryDeviceRequests = 0;
+    window.__presetLibraryAudioContexts = 0;
+    window.__presetLibraryApplyCalls = 0;
+    window.fetch = (...args) => {
+      window.__presetLibraryNetworkCalls += 1;
+      return Promise.reject(new Error("Unexpected network request"));
+    };
+    XMLHttpRequest.prototype.open = (...args) => {
+      window.__presetLibraryNetworkCalls += 1;
+      throw new Error("Unexpected XHR request");
+    };
+    navigator.sendBeacon = (...args) => {
+      window.__presetLibraryNetworkCalls += 1;
+      return false;
+    };
+    if (navigator.mediaDevices?.getUserMedia) {
+      navigator.mediaDevices.getUserMedia = (...args) => {
+        window.__presetLibraryDeviceRequests += 1;
+        return Promise.reject(new Error("Unexpected device request"));
+      };
+    }
+    Object.defineProperty(window, "AudioContext", {
+      configurable: true,
+      value: class {
+        constructor() {
+          window.__presetLibraryAudioContexts += 1;
+          throw new Error("AudioContext is out of scope for this test");
+        }
+      },
+    });
+    const browserPresetFile = document.querySelector("#browser-preset-file");
+    browserPresetFile.addEventListener("change", async () => {
+      const file = browserPresetFile.files?.[0];
+      if (!file) return;
+      const preset = JSON.parse(await file.text());
+      document.querySelector("#browser-preset-status").value = `Loaded ${preset.name}; choose a scene or apply.`;
+      window.dispatchEvent(new CustomEvent("multifx-browser-preset-loaded", {
+        detail: { preset },
+      }));
+    });
+    document.querySelector("#browser-preset-apply").addEventListener("click", () => {
+      window.__presetLibraryApplyCalls += 1;
+    });
+  </script>
+  <script type="module" src="/web/preset_library.js"></script>
+  <script type="module" src="/web/preset_library_test.js"></script>
+</body>
+</html>

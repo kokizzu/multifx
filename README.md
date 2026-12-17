@@ -222,3 +222,9 @@ The metadata-only inspector remains a separate import step: it caps and validate
 # Current implementation note
 
 The Modulation picker now includes a project-authored **Manual Through-Zero Flanger** with editable minimum/maximum delay, manual crossing position, feedback, phase reversal, mix, and smoothing controls. The browser Play path processes local audio through it. This implementation currently covers manual mode only; it is not a Fractal firmware or DSP match, and automatic/LFO through-zero modes remain unimplemented.
+
+## Browser local preset library
+
+The browser can save a validated supported native v2/v3 preset subset to its local IndexedDB library. It stores at most 16 entries of up to 1 MiB each, loads only small metadata records at startup, and reads one preset document when the user opens it. Reopening passes the JSON back through the existing bounded importer; choosing a scene and applying it remain separate explicit actions. External model files, assets, controllers, and network data are excluded. This is a browser-local library, not cross-device sync or native-host library parity.
+
+The library adds no DSP callback work, effect stage, audio buffer, or PCM conversion; open and delete do not change audio, and Apply uses the existing 256-frame path. Focused HeadlessChrome runs observed local-save times around 10.65–10.80 ms and reopen-through-importer times around 10.29–10.52 ms; these are UI/storage measurements, not audio CPU. The regression verifies persistence after reload, the 16-entry and 1 MiB bounds, explicit apply, blank-name rejection, zero network/device/AudioContext calls, and asset rejection. This independently authored workflow uses no ToneGrid code or assets.

@@ -1321,6 +1321,59 @@ def preset_share_browser_test() -> None:
         server_thread.join(timeout=5)
 
 
+def preset_library_browser_test() -> None:
+    """Test bounded, persistent browser-local preset storage and explicit apply."""
+    production_page = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
+    app_source = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+    required_mounts = (
+        'id="preset-library-name"',
+        'id="preset-library-save"',
+        'id="preset-library-select"',
+        'id="preset-library-open"',
+        'id="preset-library-delete"',
+        'src="/web/preset_library.js"',
+    )
+    missing_mounts = [marker for marker in required_mounts if marker not in production_page]
+    if missing_mounts:
+        raise SystemExit("The production local preset library is missing: "
+                         + ", ".join(missing_mounts))
+    if 'multifx-browser-preset-loaded' not in app_source:
+        raise SystemExit("The native browser preset validation event is not wired.")
+
+    chrome = shutil.which("google-chrome")
+    if chrome is None:
+        raise SystemExit("Google Chrome is required for `make web-test-preset-library`")
+
+    LocalWebHandler.test_files = {}
+    LocalWebHandler.request_paths = []
+    server = ThreadingHTTPServer(("127.0.0.1", 0), LocalWebHandler)
+    server.daemon_threads = True
+    server_thread = threading.Thread(target=server.serve_forever, daemon=True)
+    server_thread.start()
+    try:
+        with tempfile.TemporaryDirectory(prefix="multifx-preset-library-test-") as temp_name:
+            temp_dir = Path(temp_name)
+            url = f"http://127.0.0.1:{server.server_port}/web/preset_library_test.html"
+            result, chrome_log = run_chrome_page(
+                chrome,
+                temp_dir / "chrome-profile",
+                url,
+                temp_dir / "chrome-stderr.log",
+                timeout_seconds=30,
+            )
+            print(json.dumps(result, indent=2))
+            if chrome_log:
+                print("Chrome stderr tail:")
+                print(chrome_log)
+            if result.get("status") != "passed":
+                raise SystemExit("Local preset-library browser test failed.")
+            print("Local preset library passed reload persistence, bounds, review, and audio-isolation checks.")
+    finally:
+        server.shutdown()
+        server.server_close()
+        server_thread.join(timeout=5)
+
+
 def learn_notebook_browser_test() -> None:
     """Test the local LEARN notebook without audio, catalog, or network access."""
     production_page = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
@@ -3184,6 +3237,7 @@ def main() -> None:
         "test-diagnostics",
         "test-scene-share",
         "test-preset-share",
+        "test-preset-library",
         "test-learn-notebook",
         "test-tone-tilt",
         "test-enhancer-adt",
@@ -3337,6 +3391,8 @@ def main() -> None:
         scene_share_browser_test()
     elif action == "test-preset-share":
         preset_share_browser_test()
+    elif action == "test-preset-library":
+        preset_library_browser_test()
     elif action == "test-learn-notebook":
         learn_notebook_browser_test()
     elif action == "test-tone-tilt":
