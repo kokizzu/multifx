@@ -1751,6 +1751,23 @@ verify-tonegrid-preset-diagnostic-checkpoint:
 test-tonegrid-preset-diagnostic-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_preset_diagnostic_checkpoint.py
 
+# Reviewed browser native-preset sharing research ledger.
+.PHONY: plan-tonegrid-preset-share-checkpoint \
+	apply-tonegrid-preset-share-checkpoint \
+	verify-tonegrid-preset-share-checkpoint \
+	test-tonegrid-preset-share-checkpoint
+plan-tonegrid-preset-share-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_preset_share_checkpoint.py plan
+
+apply-tonegrid-preset-share-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_preset_share_checkpoint.py apply
+
+verify-tonegrid-preset-share-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_preset_share_checkpoint.py verify
+
+test-tonegrid-preset-share-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_preset_share_checkpoint.py
+
 # ToneGrid Linux JACK preset-host diagnostics ledger.
 .PHONY: plan-tonegrid-linux-jack-diagnostics-checkpoint \
 	apply-tonegrid-linux-jack-diagnostics-checkpoint \
