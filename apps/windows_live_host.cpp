@@ -8,6 +8,7 @@
 #include "tabletfx/audio/wasapi_live_effect_processor.hpp"
 #include "tabletfx/audio/wasapi_live_host_options.hpp"
 #include "tabletfx/audio/tap_tempo.hpp"
+#include "windows_wasapi_diagnostics.hpp"
 #include "tabletfx/wav.hpp"
 
 #include <chrono>
@@ -899,6 +900,7 @@ int main(int argc, char** argv) {
     }
 
     const auto runtime = backend.runtime_info();
+    std::cout << "Press F12 to print a privacy-safe local WASAPI diagnostics snapshot.\n";
     if (options.phrase_looper_load_slot != 0U) {
         const auto slot_channels = std::max(runtime.input_channels,
                                             runtime.output_channels);
@@ -1548,9 +1550,25 @@ int main(int argc, char** argv) {
     TapTempoEstimator delay_tap_estimator;
     bool delay_tap_key_pressed = false;
     bool modulation_phase_reset_key_pressed = false;
+    bool wasapi_diagnostics_key_pressed = false;
 
     while (stop_requested == 0 && backend.running() &&
            !processor.callback_failed()) {
+        const bool current_wasapi_diagnostics_key_pressed =
+            (GetAsyncKeyState(VK_F12) & 0x8000) != 0;
+        if (current_wasapi_diagnostics_key_pressed &&
+            !wasapi_diagnostics_key_pressed) {
+            const tabletfx::audio::WindowsWasapiDiagnosticSnapshot snapshot{
+                runtime, backend.counters(), backend.running(),
+                processor.callback_failed()};
+            std::cout
+                << tabletfx::audio::format_windows_wasapi_diagnostics_json(
+                       snapshot)
+                << std::flush;
+        }
+        wasapi_diagnostics_key_pressed =
+            current_wasapi_diagnostics_key_pressed;
+
         const bool current_pre_pedal_pitch_key_pressed =
             (GetAsyncKeyState('K') & 0x8000) != 0;
         if (current_pre_pedal_pitch_key_pressed &&

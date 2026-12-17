@@ -1779,3 +1779,4 @@ target_link_libraries(tabletfx_lfo1_sync_bench PRIVATE tabletfx_core)
 
 include(cmake/LinuxJackHost.cmake)
 include(cmake/AndroidOboeHost.cmake)
+include(cmake/WasapiDiagnostics.cmake)
