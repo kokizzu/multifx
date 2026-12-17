@@ -1273,6 +1273,23 @@ verify-tonegrid-learn-notebook-checkpoint:
 test-tonegrid-learn-notebook-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_learn_notebook_checkpoint.py
 
+# Local-only JAM player publication ledger; preserves the research queues and cursors.
+.PHONY: plan-tonegrid-jam-tracks-checkpoint \
+	apply-tonegrid-jam-tracks-checkpoint \
+	verify-tonegrid-jam-tracks-checkpoint \
+	test-tonegrid-jam-tracks-checkpoint
+plan-tonegrid-jam-tracks-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_jam_tracks_checkpoint.py plan
+
+apply-tonegrid-jam-tracks-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_jam_tracks_checkpoint.py apply
+
+verify-tonegrid-jam-tracks-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_jam_tracks_checkpoint.py verify
+
+test-tonegrid-jam-tracks-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_jam_tracks_checkpoint.py
+
 # Pinned-source pedal-slot and output-DSP crosswalk; preserves the independent
 # flagship checkpoint, both research cursors, and the general research queue.
 .PHONY: plan-tonegrid-source-crosswalk-checkpoint \
