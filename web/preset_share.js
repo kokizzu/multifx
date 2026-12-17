@@ -1,0 +1,447 @@
+const SHARE_FORMAT = "multifx.preset-share";
+const SHARE_SCHEMA_VERSION = 1;
+const MAX_SHARE_BYTES = 1024 * 1024;
+const PRESET_LOADED_EVENT = "multifx-browser-preset-loaded";
+const BROWSER_EFFECT_ORDER = Object.freeze({
+  compressor: 6,
+  "envelope-wah": 8,
+  "clean-boost": 9,
+  delay: 21,
+  "guitar-graphic-eq": 25,
+  "grunt-boost-project-authored": 160,
+  "dattorro-reverb": 162,
+});
+
+function isRecord(value) {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+    return false;
+  }
+  const prototype = Object.getPrototypeOf(value);
+  return prototype === Object.prototype || prototype === null;
+}
+
+function requireRecord(value, label) {
+  if (!isRecord(value)) throw new Error(`${label} must be an object.`);
+}
+
+function requireExactKeys(value, keys, label) {
+  requireRecord(value, label);
+  const actual = Object.keys(value).sort();
+  const expected = [...keys].sort();
+  if (JSON.stringify(actual) !== JSON.stringify(expected)) {
+    throw new Error(`${label} has missing or unsupported fields.`);
+  }
+}
+
+function requireKeys(value, required, optional, label) {
+  requireRecord(value, label);
+  const allowed = new Set([...required, ...optional]);
+  if (Object.keys(value).some((key) => !allowed.has(key)) ||
+      required.some((key) => !Object.hasOwn(value, key))) {
+    throw new Error(`${label} has missing or unsupported fields.`);
+  }
+}
+
+function stableJson(value) {
+  if (Array.isArray(value)) return `[${value.map(stableJson).join(",")}]`;
+  if (!isRecord(value)) return JSON.stringify(value);
+  return `{${Object.keys(value).sort().map((key) =>
+    `${JSON.stringify(key)}:${stableJson(value[key])}`).join(",")}}`;
+}
+
+function requireId(value, label) {
+  if (typeof value !== "string" || value.length < 1 || value.length > 64 ||
+      !/^[A-Za-z0-9][A-Za-z0-9._:-]*$/.test(value)) {
+    throw new Error(`${label} is invalid.`);
+  }
+}
+
+function requireName(value, label) {
+  if (typeof value !== "string" || value.trim().length === 0 ||
+      value.length > 128) {
+    throw new Error(`${label} is invalid.`);
+  }
+}
+
+function requireParameterList(parameters, label) {
+  if (!Array.isArray(parameters) || parameters.length > 64) {
+    throw new Error(`${label} must contain at most 64 parameters.`);
+  }
+  const ids = new Set();
+  for (const parameter of parameters) {
+    requireExactKeys(parameter, ["id", "type", "value"], `${label} parameter`);
+    requireId(parameter.id, `${label} parameter ID`);
+    if (ids.has(parameter.id) || !["number", "choice"].includes(parameter.type)) {
+      throw new Error(`${label} contains an unsupported parameter.`);
+    }
+    if (parameter.type === "number" &&
+        (typeof parameter.value !== "number" || !Number.isFinite(parameter.value))) {
+      throw new Error(`${label} contains a non-finite numeric value.`);
+    }
+    if (parameter.type === "choice" &&
+        (typeof parameter.value !== "string" || parameter.value.length > 128)) {
+      throw new Error(`${label} contains an invalid choice value.`);
+    }
+    ids.add(parameter.id);
+  }
+}
+
+function validatePresetShape(preset) {
+  requireKeys(preset, [
+    "format", "schema_version", "id", "name", "revision", "routing",
+    "tempo", "quality", "stages", "assets", "controllers", "scenes",
+  ], ["output_dsp"], "Preset document");
+  if (preset.format !== "multifx.preset" ||
+      ![2, 3].includes(preset.schema_version)) {
+    throw new Error("Preset sharing supports native schema versions 2 and 3.");
+  }
+  if ((preset.schema_version === 3) !== Object.hasOwn(preset, "output_dsp")) {
+    throw new Error("Preset output DSP fields do not match its schema version.");
+  }
+  requireId(preset.id, "Preset ID");
+  requireName(preset.name, "Preset name");
+  if (!Number.isSafeInteger(preset.revision) || preset.revision < 1) {
+    throw new Error("Preset revision is invalid.");
+  }
+  requireExactKeys(preset.routing,
+    ["mode", "input_layout", "output_layout"], "Preset routing");
+  requireExactKeys(preset.tempo, ["bpm", "sync"], "Preset tempo");
+  requireExactKeys(preset.quality, ["profile", "oversampling"], "Preset quality");
+  if (!Array.isArray(preset.stages) || preset.stages.length > 13 ||
+      !Array.isArray(preset.assets) || preset.assets.length > 32 ||
+      !Array.isArray(preset.controllers) || preset.controllers.length > 64 ||
+      !Array.isArray(preset.scenes) || preset.scenes.length > 16) {
+    throw new Error("Preset stage, asset, controller, or scene counts exceed the limits.");
+  }
+  if (preset.assets.length !== 0 || preset.controllers.length !== 0) {
+    throw new Error("Browser preset sharing cannot include external assets or controllers.");
+  }
+
+  const stageIds = new Set();
+  const effectIds = new Set();
+  let previousEffectIndex = -1;
+  for (const [index, stage] of preset.stages.entries()) {
+    requireExactKeys(stage, [
+      "id", "effect_id", "effect_version", "enabled", "parameters",
+    ], `Preset stage ${index + 1}`);
+    requireId(stage.id, `Preset stage ${index + 1} ID`);
+    requireId(stage.effect_id, `Preset stage ${index + 1} effect ID`);
+    const effectIndex = BROWSER_EFFECT_ORDER[stage.effect_id];
+    if (!Number.isSafeInteger(stage.effect_version) || stage.effect_version < 1 ||
+        typeof stage.enabled !== "boolean" || stageIds.has(stage.id) ||
+        effectIds.has(stage.effect_id) || effectIndex === undefined ||
+        stage.effect_version !== 1 || effectIndex < previousEffectIndex) {
+      throw new Error("Preset stages contain an unsupported, invalid, duplicate, or out-of-order effect.");
+    }
+    requireParameterList(stage.parameters, `Preset stage ${index + 1}`);
+    stageIds.add(stage.id);
+    effectIds.add(stage.effect_id);
+    previousEffectIndex = effectIndex;
+  }
+
+  const sceneIds = new Set();
+  for (const [index, scene] of preset.scenes.entries()) {
+    requireKeys(scene, ["id", "name", "overrides"], ["output_dsp"],
+      `Preset scene ${index + 1}`);
+    requireId(scene.id, `Preset scene ${index + 1} ID`);
+    requireName(scene.name, `Preset scene ${index + 1} name`);
+    if (sceneIds.has(scene.id) || !Array.isArray(scene.overrides) ||
+        scene.overrides.length > 13) {
+      throw new Error("Preset scene IDs or override counts are invalid.");
+    }
+    sceneIds.add(scene.id);
+    const overriddenStages = new Set();
+    for (const [overrideIndex, override] of scene.overrides.entries()) {
+      requireKeys(override, ["stage_id", "parameters"], ["enabled"],
+        `Preset scene ${index + 1} override ${overrideIndex + 1}`);
+      requireId(override.stage_id, "Preset scene stage ID");
+      if (!stageIds.has(override.stage_id) || overriddenStages.has(override.stage_id) ||
+          (override.enabled !== undefined && typeof override.enabled !== "boolean")) {
+        throw new Error("Preset scene overrides reference an invalid or duplicate stage.");
+      }
+      requireParameterList(override.parameters, "Preset scene override");
+      overriddenStages.add(override.stage_id);
+    }
+  }
+}
+
+function cloneJson(value) {
+  return JSON.parse(JSON.stringify(value));
+}
+
+function sanitizedPreset(source) {
+  validatePresetShape(source);
+  const preset = cloneJson(source);
+  preset.id = "shared-preset";
+  preset.name = "Shared preset";
+  const stageIds = new Map();
+  preset.stages.forEach((stage, index) => {
+    stageIds.set(stage.id, `stage-${index + 1}`);
+    stage.id = `stage-${index + 1}`;
+  });
+  preset.scenes.forEach((scene, index) => {
+    scene.id = `scene-${index + 1}`;
+    scene.name = `Scene ${index + 1}`;
+    scene.overrides.forEach((override) => {
+      override.stage_id = stageIds.get(override.stage_id);
+    });
+  });
+  return preset;
+}
+
+function dependenciesFor(preset) {
+  return {
+    preset_schema_version: preset.schema_version,
+    effects: preset.stages.map((stage) => ({
+      id: stage.effect_id,
+      version: stage.effect_version,
+    })),
+    external_assets: [],
+    controllers: [],
+  };
+}
+
+function requireUniqueJsonKeys(text) {
+  const stack = [];
+  let index = 0;
+  while (index < text.length) {
+    const character = text[index];
+    if (character === " " || character === "\t" ||
+        character === "\r" || character === "\n") {
+      index += 1;
+      continue;
+    }
+    if (character === '"') {
+      const start = index++;
+      let escaped = false;
+      let closed = false;
+      while (index < text.length) {
+        const current = text[index++];
+        if (escaped) escaped = false;
+        else if (current === "\\") escaped = true;
+        else if (current === '"') {
+          closed = true;
+          break;
+        }
+      }
+      if (!closed) throw new Error("Preset share JSON has an unterminated string.");
+      const object = stack.at(-1);
+      if (object?.kind === "object" && object.expectingKey) {
+        const key = JSON.parse(text.slice(start, index));
+        if (object.keys.has(key)) {
+          throw new Error("Preset share JSON contains a duplicate object key.");
+        }
+        object.keys.add(key);
+        object.expectingKey = false;
+      }
+      continue;
+    }
+    if (character === "{" || character === "[") {
+      if (stack.length >= 32) {
+        throw new Error("Preset share JSON exceeds the 32-level nesting limit.");
+      }
+      stack.push(character === "{"
+        ? { kind: "object", keys: new Set(), expectingKey: true }
+        : { kind: "array" });
+      index += 1;
+      continue;
+    }
+    if (character === "}" || character === "]") {
+      stack.pop();
+    } else if (character === "," && stack.at(-1)?.kind === "object") {
+      stack.at(-1).expectingKey = true;
+    }
+    index += 1;
+  }
+}
+
+export function buildPortablePresetShare(source) {
+  const preset = sanitizedPreset(source);
+  const share = {
+    format: SHARE_FORMAT,
+    share_schema_version: SHARE_SCHEMA_VERSION,
+    dependencies: dependenciesFor(preset),
+    preset,
+  };
+  const text = JSON.stringify(share, null, 2);
+  if (new TextEncoder().encode(text).byteLength > MAX_SHARE_BYTES) {
+    throw new Error("Preset share file exceeds the 1 MiB limit.");
+  }
+  return { document: share, text };
+}
+
+export function validatePortablePresetShare(documentValue) {
+  requireExactKeys(documentValue,
+    ["format", "share_schema_version", "dependencies", "preset"],
+    "Preset share file");
+  if (documentValue.format !== SHARE_FORMAT ||
+      documentValue.share_schema_version !== SHARE_SCHEMA_VERSION) {
+    throw new Error("This preset share version is not supported.");
+  }
+  const preset = sanitizedPreset(documentValue.preset);
+  requireExactKeys(documentValue.dependencies, [
+    "preset_schema_version", "effects", "external_assets", "controllers",
+  ], "Preset dependencies");
+  if (!Array.isArray(documentValue.dependencies.external_assets) ||
+      documentValue.dependencies.external_assets.length !== 0 ||
+      !Array.isArray(documentValue.dependencies.controllers) ||
+      documentValue.dependencies.controllers.length !== 0) {
+    throw new Error("Preset share files cannot carry external assets or controller assignments.");
+  }
+  const expectedDependencies = dependenciesFor(preset);
+  if (stableJson(documentValue.dependencies) !== stableJson(expectedDependencies)) {
+    throw new Error("Preset dependency versions do not match the included graph.");
+  }
+  return preset;
+}
+
+export function parsePortablePresetShare(text) {
+  if (typeof text !== "string" ||
+      new TextEncoder().encode(text).byteLength > MAX_SHARE_BYTES) {
+    throw new Error("Preset share file exceeds the 1 MiB limit.");
+  }
+  requireUniqueJsonKeys(text);
+  return validatePortablePresetShare(JSON.parse(text));
+}
+
+function initializePresetShare() {
+  const previewButton = document.querySelector("#preset-share-preview-button");
+  if (!previewButton) return;
+  const review = document.querySelector("#preset-share-review");
+  const download = document.querySelector("#preset-share-download");
+  const preview = document.querySelector("#preset-share-preview");
+  const status = document.querySelector("#preset-share-status");
+  const importButton = document.querySelector("#preset-share-import-button");
+  const importFile = document.querySelector("#preset-share-import-file");
+  const presetFile = document.querySelector("#browser-preset-file");
+  const presetStatus = document.querySelector("#browser-preset-status");
+  let loadedPreset = null;
+  let reviewedText = null;
+
+  const invalidate = (message) => {
+    reviewedText = null;
+    review.checked = false;
+    review.disabled = true;
+    download.disabled = true;
+    if (message) status.textContent = message;
+  };
+
+  window.addEventListener(PRESET_LOADED_EVENT, (event) => {
+    try {
+      validatePresetShape(event.detail?.preset);
+      loadedPreset = event.detail.preset;
+      invalidate("A validated preset is loaded. Prepare and review a fresh share preview.");
+    } catch {
+      loadedPreset = null;
+      invalidate("The app reported an invalid preset; sharing is disabled.");
+    }
+  });
+
+  presetFile?.addEventListener("change", () => {
+    invalidate("Preset selection changed; wait for browser validation before sharing.");
+  }, { capture: true });
+
+  previewButton.addEventListener("click", () => {
+    try {
+      if (!loadedPreset) throw new Error("Load a supported preset before preparing a share file.");
+      const { text } = buildPortablePresetShare(loadedPreset);
+      preview.textContent = text;
+      reviewedText = text;
+      review.checked = false;
+      review.disabled = false;
+      download.disabled = true;
+      status.textContent = "Preview ready. Private names and IDs were replaced; review the exact JSON before download.";
+    } catch (error) {
+      preview.textContent = "No preset share file is ready.";
+      invalidate(error instanceof Error ? error.message : "Could not prepare preset share file.");
+    }
+  });
+
+  review.addEventListener("change", () => {
+    download.disabled = !reviewedText || !review.checked;
+  });
+
+  download.addEventListener("click", () => {
+    if (!reviewedText || !review.checked || preview.textContent !== reviewedText) {
+      invalidate("Review the current preview before downloading.");
+      return;
+    }
+    const blob = new Blob([reviewedText], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = "multifx-preset-share-v1.json";
+    anchor.hidden = true;
+    document.body.append(anchor);
+    anchor.click();
+    anchor.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 0);
+    status.textContent = "Downloaded the reviewed preset file locally. It was not sent.";
+  });
+
+  importButton.addEventListener("click", () => importFile.click());
+  importFile.addEventListener("change", async () => {
+    const file = importFile.files?.[0];
+    importFile.value = "";
+    if (!file) return;
+    invalidate("Validating the local preset share file.");
+    if (file.size > MAX_SHARE_BYTES) {
+      status.textContent = "Preset share file exceeds the 1 MiB limit.";
+      return;
+    }
+    try {
+      const preset = parsePortablePresetShare(await file.text());
+      if (!presetFile || typeof DataTransfer !== "function") {
+        throw new Error("This browser cannot pass the validated preset to the app importer.");
+      }
+      const previousPresetStatus = presetStatus?.value ?? "";
+      const transfer = new DataTransfer();
+      transfer.items.add(new File([
+        JSON.stringify(preset),
+      ], "multifx-shared-preset-v1.json", { type: "application/json" }));
+      presetFile.files = transfer.files;
+      if (presetStatus) presetStatus.value = "Validating normalized preset in the browser app.";
+      const applied = await new Promise((resolve, reject) => {
+        const timer = setTimeout(() => finish(new Error(
+          "The browser preset importer did not confirm this share file.")), 5000);
+        const poll = setInterval(() => {
+          const current = presetStatus?.value ?? "";
+          if (current !== previousPresetStatus && current.startsWith("Preset rejected;")) {
+            finish(new Error(current));
+          }
+        }, 50);
+        const cleanup = () => {
+          clearTimeout(timer);
+          clearInterval(poll);
+          window.removeEventListener(PRESET_LOADED_EVENT, onLoaded);
+        };
+        const finish = (error, value) => {
+          cleanup();
+          if (error) reject(error);
+          else resolve(value);
+        };
+        const onLoaded = (event) => {
+          try {
+            const loaded = sanitizedPreset(event.detail?.preset);
+            if (stableJson(loaded) !== stableJson(preset)) {
+              throw new Error("The app loaded a different preset than the reviewed share file.");
+            }
+            finish(null, loaded);
+          } catch (error) {
+            finish(error);
+          }
+        };
+        window.addEventListener(PRESET_LOADED_EVENT, onLoaded);
+        presetFile.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+      loadedPreset = applied;
+      invalidate("Preset share passed the native browser validator and is loaded for review. Choose a scene and apply it when ready.");
+    } catch (error) {
+      status.textContent = error instanceof Error
+        ? `Import rejected; the loaded preset is unchanged: ${error.message}`
+        : "Import rejected; the loaded preset is unchanged.";
+    }
+  });
+}
+
+initializePresetShare();

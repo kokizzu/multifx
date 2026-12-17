@@ -1269,6 +1269,58 @@ def scene_share_browser_test() -> None:
         server_thread.join(timeout=5)
 
 
+def preset_share_browser_test() -> None:
+    """Test reviewed, local-only sharing for the supported native preset subset."""
+    production_page = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
+    app_source = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+    required_mounts = (
+        'id="preset-share-preview-button"',
+        'id="preset-share-review"',
+        'id="preset-share-download"',
+        'id="preset-share-import-file"',
+        'src="/web/preset_share.js"',
+    )
+    missing_mounts = [marker for marker in required_mounts if marker not in production_page]
+    if missing_mounts:
+        raise SystemExit("The production preset-sharing controls are missing: "
+                         + ", ".join(missing_mounts))
+    if 'multifx-browser-preset-loaded' not in app_source:
+        raise SystemExit("The native browser preset validation event is not wired.")
+
+    chrome = shutil.which("google-chrome")
+    if chrome is None:
+        raise SystemExit("Google Chrome is required for `make web-test-preset-share`")
+
+    LocalWebHandler.test_files = {}
+    LocalWebHandler.request_paths = []
+    server = ThreadingHTTPServer(("127.0.0.1", 0), LocalWebHandler)
+    server.daemon_threads = True
+    server_thread = threading.Thread(target=server.serve_forever, daemon=True)
+    server_thread.start()
+    try:
+        with tempfile.TemporaryDirectory(prefix="multifx-preset-share-test-") as temp_name:
+            temp_dir = Path(temp_name)
+            url = f"http://127.0.0.1:{server.server_port}/web/preset_share_test.html"
+            result, chrome_log = run_chrome_page(
+                chrome,
+                temp_dir / "chrome-profile",
+                url,
+                temp_dir / "chrome-stderr.log",
+                timeout_seconds=20,
+            )
+            print(json.dumps(result, indent=2))
+            if chrome_log:
+                print("Chrome stderr tail:")
+                print(chrome_log)
+            if result.get("status") != "passed":
+                raise SystemExit("Local preset-sharing browser test failed.")
+            print("Local preset sharing passed privacy, review, dependency, import, and audio-isolation checks.")
+    finally:
+        server.shutdown()
+        server.server_close()
+        server_thread.join(timeout=5)
+
+
 def learn_notebook_browser_test() -> None:
     """Test the local LEARN notebook without audio, catalog, or network access."""
     production_page = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
@@ -3131,6 +3183,7 @@ def main() -> None:
         "test-onboarding",
         "test-diagnostics",
         "test-scene-share",
+        "test-preset-share",
         "test-learn-notebook",
         "test-tone-tilt",
         "test-enhancer-adt",
@@ -3282,6 +3335,8 @@ def main() -> None:
         diagnostics_browser_test()
     elif action == "test-scene-share":
         scene_share_browser_test()
+    elif action == "test-preset-share":
+        preset_share_browser_test()
     elif action == "test-learn-notebook":
         learn_notebook_browser_test()
     elif action == "test-tone-tilt":

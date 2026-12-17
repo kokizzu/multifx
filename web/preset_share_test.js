@@ -1,0 +1,310 @@
+import {
+  buildPortablePresetShare,
+  parsePortablePresetShare,
+  validatePortablePresetShare,
+} from "./preset_share.js";
+
+const result = document.querySelector("#browser-test-result");
+
+function assert(condition, message) {
+  if (!condition) throw new Error(message);
+}
+
+function clone(value) {
+  return JSON.parse(JSON.stringify(value));
+}
+
+function chooseFile(input, content, name) {
+  const transfer = new DataTransfer();
+  transfer.items.add(new File([content], name, { type: "application/json" }));
+  input.files = transfer.files;
+  input.dispatchEvent(new Event("change", { bubbles: true }));
+}
+
+const outputDsp = {
+  modulation: {
+    enabled: true,
+    type: "phaser",
+    voices: {
+      chorus: { rate_hz: 1, depth_percent: 35, level_percent: 35 },
+      tremolo: { rate_hz: 4, depth_percent: 55, level_percent: 100 },
+      phaser: { rate_hz: 0.6, depth_percent: 55, level_percent: 65 },
+      flanger: { rate_hz: 0.25, depth_percent: 35, level_percent: 35 },
+    },
+  },
+  delay: { enabled: false, time_ms: 320, feedback_percent: 25, mix_percent: 18 },
+};
+
+const presetV3 = {
+  format: "multifx.preset",
+  schema_version: 3,
+  id: "private-user-preset",
+  name: "/home/private-user/private-rig.json",
+  revision: 7,
+  routing: { mode: "serial", input_layout: "stereo", output_layout: "stereo" },
+  tempo: { bpm: 120, sync: false },
+  quality: { profile: "balanced", oversampling: 1 },
+  stages: [
+    {
+      id: "private-stage-boost",
+      effect_id: "clean-boost",
+      effect_version: 1,
+      enabled: true,
+      parameters: [{ id: "gain_db", type: "number", value: 6 }],
+    },
+    {
+      id: "private-stage-delay",
+      effect_id: "delay",
+      effect_version: 1,
+      enabled: true,
+      parameters: [
+        { id: "time_ms", type: "number", value: 350 },
+        { id: "feedback", type: "number", value: 0.25 },
+        { id: "mix", type: "number", value: 0.25 },
+      ],
+    },
+    {
+      id: "private-stage-dattorro",
+      effect_id: "dattorro-reverb",
+      effect_version: 1,
+      enabled: false,
+      parameters: [
+        { id: "mode", type: "choice", value: "plate" },
+        { id: "time_seconds", type: "number", value: 1.5 },
+        { id: "predelay_ms", type: "number", value: 12 },
+        { id: "color_percent", type: "number", value: 40 },
+        { id: "mix_percent", type: "number", value: 15 },
+      ],
+    },
+  ],
+  assets: [],
+  controllers: [],
+  scenes: [{
+    id: "private-scene-id",
+    name: "person@example.test",
+    overrides: [{
+      stage_id: "private-stage-delay",
+      enabled: false,
+      parameters: [{ id: "feedback", type: "number", value: 0.5 }],
+    }],
+    output_dsp: clone(outputDsp),
+  }],
+  output_dsp: clone(outputDsp),
+};
+
+const presetV2 = {
+  ...clone(presetV3),
+  schema_version: 2,
+  id: "private-v2-preset",
+  name: "Private v2 rig",
+  output_dsp: undefined,
+};
+delete presetV2.output_dsp;
+delete presetV2.scenes[0].output_dsp;
+
+async function run() {
+  try {
+    const generationStart = performance.now();
+    const generatedV3 = buildPortablePresetShare(presetV3);
+    const generationMs = performance.now() - generationStart;
+    const packageValue = JSON.parse(generatedV3.text);
+    assert(packageValue.format === "multifx.preset-share" &&
+      packageValue.share_schema_version === 1,
+    "Share output should use the supported envelope version.");
+    assert(packageValue.dependencies.preset_schema_version === 3 &&
+      JSON.stringify(packageValue.dependencies.effects) === JSON.stringify([
+        { id: "clean-boost", version: 1 },
+        { id: "delay", version: 1 },
+        { id: "dattorro-reverb", version: 1 },
+      ]), "The package should retain ordered, versioned effect dependencies.");
+    assert(packageValue.dependencies.external_assets.length === 0 &&
+      packageValue.dependencies.controllers.length === 0,
+    "The package should declare empty unsupported external dependencies.");
+    assert(packageValue.preset.id === "shared-preset" &&
+      packageValue.preset.name === "Shared preset" &&
+      packageValue.preset.stages.map((stage) => stage.id).join(",") ===
+        "stage-1,stage-2,stage-3" &&
+      packageValue.preset.scenes[0].id === "scene-1" &&
+      packageValue.preset.scenes[0].name === "Scene 1" &&
+      packageValue.preset.scenes[0].overrides[0].stage_id === "stage-2",
+    "Private preset, stage, and scene names/IDs should be normalized.");
+    assert(packageValue.preset.stages[1].parameters[1].value === 0.25 &&
+      packageValue.preset.scenes[0].overrides[0].parameters[0].value === 0.5 &&
+      JSON.stringify(packageValue.preset.output_dsp) === JSON.stringify(outputDsp) &&
+      JSON.stringify(packageValue.preset.scenes[0].output_dsp) === JSON.stringify(outputDsp),
+    "Base and scene parameters plus schema-v3 output DSP should be preserved.");
+    const shareText = JSON.stringify(packageValue);
+    for (const privateValue of [
+      "private-user", "private-stage", "private-scene", "/home/", "example.test",
+    ]) {
+      assert(!shareText.includes(privateValue),
+        `Private identifiers should be absent: ${privateValue}`);
+    }
+    const roundTrip = parsePortablePresetShare(generatedV3.text);
+    assert(roundTrip.schema_version === 3 &&
+      roundTrip.scenes[0].overrides[0].stage_id === "stage-2",
+    "Schema-v3 shares should validate and retain remapped stage references.");
+    const generatedV2 = buildPortablePresetShare(presetV2);
+    assert(parsePortablePresetShare(generatedV2.text).schema_version === 2,
+      "Schema-v2 shares should remain supported without output DSP fields.");
+
+    const invalidCases = [
+      ["external assets", (value) => { value.preset.assets = [{ path: "model.nam" }]; }],
+      ["controller assignments", (value) => { value.preset.controllers = [{ id: "midi" }]; }],
+      ["effect version mismatch", (value) => { value.dependencies.effects[0].version = 9; }],
+      ["unsupported wrapper field", (value) => { value.account = "user@example.test"; }],
+      ["unsupported effect", (value) => { value.preset.stages[0].effect_id = "unknown-effect"; }],
+    ];
+    for (const [label, mutate] of invalidCases) {
+      const invalid = clone(packageValue);
+      mutate(invalid);
+      let rejected = false;
+      try {
+        validatePortablePresetShare(invalid);
+      } catch {
+        rejected = true;
+      }
+      assert(rejected, `The share parser should reject ${label}.`);
+    }
+    const wrongOrder = clone(packageValue);
+    [wrongOrder.preset.stages[0], wrongOrder.preset.stages[1]] =
+      [wrongOrder.preset.stages[1], wrongOrder.preset.stages[0]];
+    [wrongOrder.dependencies.effects[0], wrongOrder.dependencies.effects[1]] =
+      [wrongOrder.dependencies.effects[1], wrongOrder.dependencies.effects[0]];
+    let wrongOrderRejected = false;
+    try {
+      validatePortablePresetShare(wrongOrder);
+    } catch {
+      wrongOrderRejected = true;
+    }
+    assert(wrongOrderRejected, "The share parser should reject unsupported chain order.");
+    let duplicateRejected = false;
+    try {
+      parsePortablePresetShare(generatedV3.text.replace(
+        '"share_schema_version": 1,',
+        '"share_schema_version": 1, "share_schema_version": 1,',
+      ));
+    } catch {
+      duplicateRejected = true;
+    }
+    assert(duplicateRejected, "Duplicate JSON keys must be rejected before import.");
+    let oversizedRejected = false;
+    try {
+      parsePortablePresetShare(`${generatedV3.text}${" ".repeat(1024 * 1024)}`);
+    } catch {
+      oversizedRejected = true;
+    }
+    assert(oversizedRejected, "Oversized share files must be rejected.");
+
+    const previewButton = document.querySelector("#preset-share-preview-button");
+    const review = document.querySelector("#preset-share-review");
+    const download = document.querySelector("#preset-share-download");
+    const preview = document.querySelector("#preset-share-preview");
+    const status = document.querySelector("#preset-share-status");
+    assert(previewButton && review && download && preview && status &&
+      review.disabled && download.disabled,
+    "Share controls should be mounted and unavailable before a validated preset.");
+
+    window.dispatchEvent(new CustomEvent("multifx-browser-preset-loaded", {
+      detail: { preset: presetV3 },
+    }));
+    const previewStart = performance.now();
+    previewButton.click();
+    const uiPreviewMs = performance.now() - previewStart;
+    const uiPackage = JSON.parse(preview.textContent);
+    assert(uiPackage.preset.stages.length === 3 && download.disabled &&
+      !review.disabled && !review.checked,
+    "A loaded preset should create a review-gated complete supported graph preview.");
+
+    const originalCreateObjectUrl = Object.getOwnPropertyDescriptor(URL, "createObjectURL");
+    const originalRevokeObjectUrl = Object.getOwnPropertyDescriptor(URL, "revokeObjectURL");
+    const originalAnchorClick = Object.getOwnPropertyDescriptor(HTMLAnchorElement.prototype, "click");
+    let downloadedBlob = null;
+    let downloadedFilename = "";
+    Object.defineProperty(URL, "createObjectURL", {
+      configurable: true,
+      value: (blob) => {
+        downloadedBlob = blob;
+        return "blob:preset-share-test";
+      },
+    });
+    Object.defineProperty(URL, "revokeObjectURL", { configurable: true, value: () => {} });
+    Object.defineProperty(HTMLAnchorElement.prototype, "click", {
+      configurable: true,
+      value() { downloadedFilename = this.download; },
+    });
+    try {
+      review.checked = true;
+      review.dispatchEvent(new Event("change", { bubbles: true }));
+      assert(!download.disabled, "Review confirmation should enable the download.");
+      download.click();
+      assert(downloadedBlob && downloadedFilename === "multifx-preset-share-v1.json" &&
+        await downloadedBlob.text() === preview.textContent,
+      "The download should exactly match the reviewed preview.");
+    } finally {
+      if (originalCreateObjectUrl === undefined) delete URL.createObjectURL;
+      else Object.defineProperty(URL, "createObjectURL", originalCreateObjectUrl);
+      if (originalRevokeObjectUrl === undefined) delete URL.revokeObjectURL;
+      else Object.defineProperty(URL, "revokeObjectURL", originalRevokeObjectUrl);
+      if (originalAnchorClick === undefined) delete HTMLAnchorElement.prototype.click;
+      else Object.defineProperty(HTMLAnchorElement.prototype, "click", originalAnchorClick);
+    }
+
+    window.dispatchEvent(new CustomEvent("multifx-browser-preset-loaded", {
+      detail: { preset: presetV2 },
+    }));
+    assert(download.disabled && !review.checked,
+      "Loading another preset should invalidate the previous reviewed bytes.");
+
+    const importButton = document.querySelector("#preset-share-import-button");
+    const importFile = document.querySelector("#preset-share-import-file");
+    const importStart = performance.now();
+    chooseFile(importFile, generatedV3.text, "portable-preset.json");
+    const importDeadline = performance.now() + 1000;
+    while ((window.__presetShareImports.length === 0 ||
+            !status.textContent.includes("loaded for review")) &&
+           performance.now() < importDeadline) {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+    const importMs = performance.now() - importStart;
+    assert(importButton && window.__presetShareImports.length === 1 &&
+      window.__presetShareImports[0].id === "shared-preset" &&
+      window.__presetShareImports[0].scenes[0].name === "Scene 1" &&
+      status.textContent.includes("loaded for review"),
+    "A valid share should pass normalized JSON through the native preset-file route without applying it.");
+    const importsBeforeRejectedFile = window.__presetShareImports.length;
+    const unsafeShare = clone(packageValue);
+    unsafeShare.preset.assets = [{ path: "private/model.nam" }];
+    chooseFile(importFile, JSON.stringify(unsafeShare), "unsupported-preset.json");
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    assert(window.__presetShareImports.length === importsBeforeRejectedFile &&
+      status.textContent.startsWith("Import rejected;"),
+    "A share with external assets should be rejected before app import.");
+
+    assert(window.__presetShareNetworkCalls === 0 &&
+      window.__presetShareDeviceRequests === 0 &&
+      window.__presetShareAudioContexts === 0,
+    "Preset sharing must not access network services, audio devices, or AudioContext.");
+    result.dataset.status = "passed";
+    result.textContent = JSON.stringify({
+      status: "passed",
+      schema_versions: [2, 3],
+      included_stage_count: packageValue.preset.stages.length,
+      generated_bytes: new TextEncoder().encode(generatedV3.text).byteLength,
+      generation_ms: Number(generationMs.toFixed(3)),
+      browser_preview_ms: Number(uiPreviewMs.toFixed(3)),
+      import_validation_ms: Number(importMs.toFixed(3)),
+      maximum_share_bytes: 1024 * 1024,
+      audio_buffer_memory_bytes: 0,
+      dsp_callback_percent: 0,
+      audio_contexts: window.__presetShareAudioContexts,
+      network_calls: window.__presetShareNetworkCalls,
+      device_requests: window.__presetShareDeviceRequests,
+    });
+  } catch (error) {
+    result.dataset.status = "failed";
+    result.textContent = error instanceof Error ? error.stack || error.message : String(error);
+  }
+}
+
+await run();

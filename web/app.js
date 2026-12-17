@@ -8934,6 +8934,9 @@ function stageBrowserPresetDocument(documentValue) {
   browserPresetDocument = documentValue;
   publishBrowserPresetDiagnosticSummary(documentValue);
   renderBrowserPresetScenes(documentValue);
+  window.dispatchEvent(new CustomEvent("multifx-browser-preset-loaded", {
+    detail: { preset: documentValue },
+  }));
   browserPresetStatus.value =
     `Loaded ${documentValue.name}; choose the base preset or a scene, then apply.`;
 }

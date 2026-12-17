@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Preset sharing test</title>
+</head>
+<body>
+  <main>
+    <input id="browser-preset-file" type="file">
+    <output id="browser-preset-status">No preset loaded.</output>
+    <button id="preset-share-preview-button" type="button">Prepare preview</button>
+    <button id="preset-share-import-button" type="button">Import share file</button>
+    <input id="preset-share-import-file" type="file" hidden>
+    <label for="preset-share-review">
+      <input id="preset-share-review" type="checkbox" disabled>
+      I reviewed the exact preset JSON above
+    </label>
+    <button id="preset-share-download" type="button" disabled>Download</button>
+    <output id="preset-share-status" role="status" aria-live="polite">Load a preset.</output>
+    <pre id="preset-share-preview" tabindex="0">No preview.</pre>
+    <pre id="browser-test-result" data-status="running"></pre>
+  </main>
+  <script>
+    window.__presetShareNetworkCalls = 0;
+    window.__presetShareDeviceRequests = 0;
+    window.__presetShareAudioContexts = 0;
+    window.__presetShareImports = [];
+    window.fetch = (...args) => {
+      window.__presetShareNetworkCalls += 1;
+      return Promise.reject(new Error("Unexpected network request"));
+    };
+    XMLHttpRequest.prototype.open = (...args) => {
+      window.__presetShareNetworkCalls += 1;
+      throw new Error("Unexpected XHR request");
+    };
+    navigator.sendBeacon = (...args) => {
+      window.__presetShareNetworkCalls += 1;
+      return false;
+    };
+    if (navigator.mediaDevices?.getUserMedia) {
+      navigator.mediaDevices.getUserMedia = (...args) => {
+        window.__presetShareDeviceRequests += 1;
+        return Promise.reject(new Error("Unexpected device request"));
+      };
+    }
+    Object.defineProperty(window, "AudioContext", {
+      configurable: true,
+      value: class {
+        constructor() {
+          window.__presetShareAudioContexts += 1;
+          throw new Error("AudioContext is out of scope for this test");
+        }
+      },
+    });
+    document.querySelector("#browser-preset-file").addEventListener(
+      "change", async (event) => {
+        const file = event.currentTarget.files?.[0];
+        if (!file) return;
+        const preset = JSON.parse(await file.text());
+        if (preset.format !== "multifx.preset" ||
+            preset.assets.length !== 0 || preset.controllers.length !== 0) {
+          document.querySelector("#browser-preset-status").value =
+            "Preset rejected; test validator blocked unsupported fields.";
+          return;
+        }
+        window.__presetShareImports.push(preset);
+        window.dispatchEvent(new CustomEvent("multifx-browser-preset-loaded", {
+          detail: { preset },
+        }));
+        document.querySelector("#browser-preset-status").value =
+          `Loaded ${preset.name}; choose a scene or apply.`;
+      },
+    );
+  </script>
+  <script type="module" src="/web/preset_share.js"></script>
+  <script type="module" src="/web/preset_share_test.js"></script>
+</body>
+</html>
