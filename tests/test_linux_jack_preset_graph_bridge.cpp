@@ -592,9 +592,120 @@ bool test_user_supplied_nam_preset_uses_asset_root() {
         output_energy += static_cast<double>(output_left[frame]) * output_left[frame] +
                          static_cast<double>(output_right[frame]) * output_right[frame];
     }
-    return expect(finite_output && output_energy > 1.0e-8 &&
-                      allocations.load(std::memory_order_relaxed) == allocations_before,
-                  "NAM callback processes float32 audio without allocations or silence");
+    if (!expect(finite_output && output_energy > 1.0e-8 &&
+                    allocations.load(std::memory_order_relaxed) == allocations_before,
+                "NAM callback processes float32 audio without allocations or silence")) {
+        return false;
+    }
+
+    auto nine_slots = maximum_graph_test::make_nine_nam_slot_document(
+        "preset.user-nam-nine-slots", model_path);
+    const auto nine_slot_preset_path = fixture_root / "nine-slots.preset.json";
+    if (!expect(tabletfx::audio::preset::save_atomic(
+                    nine_slot_preset_path, nine_slots, nullptr, error),
+                "save the local 13-stage nine-model-slot regression preset")) {
+        std::fprintf(stderr, "save nine-slot fixture: %s\n", error.c_str());
+        return false;
+    }
+    PresetDocument loaded_nine_slots;
+    if (!expect(tabletfx::audio::preset::load_file(
+                    nine_slot_preset_path, loaded_nine_slots, error),
+                "reload the local 13-stage nine-model-slot regression preset")) {
+        std::fprintf(stderr, "load nine-slot fixture: %s\n", error.c_str());
+        return false;
+    }
+    const auto guitar = maximum_graph_test::read_reference_guitar();
+    constexpr std::size_t kSceneTransitionCount = 8U;
+    const std::size_t first_active_frame = maximum_graph_test::find_active_window(
+        guitar, 1U + kSceneTransitionCount * 2U);
+    if (!expect(first_active_frame < guitar.frames(),
+                "local Guitar-TECHS DI contains active blocks for all NAM scenes")) {
+        return false;
+    }
+    LinuxJackPresetGraphBridge nine_slot_bridge;
+    if (!expect(nine_slot_bridge.prepare(
+                    loaded_nine_slots, {}, 48000U, 2U, 256U,
+                    nine_slot_preset_path.parent_path(), error),
+                "Linux JACK prepares all 13 graph slots with one active NAM engine")) {
+        std::fprintf(stderr, "prepare nine-slot graph: %s\n", error.c_str());
+        return false;
+    }
+    std::array<float, 128U> guitar_left{};
+    std::array<float, 128U> guitar_right{};
+    std::array<float, 128U> graph_left{};
+    std::array<float, 128U> graph_right{};
+    std::array<float, 2U> previous{};
+    std::size_t cursor = first_active_frame;
+    const auto process_guitar_block = [&]() {
+        for (std::size_t frame = 0U; frame < 128U; ++frame) {
+            guitar_left[frame] = guitar.interleaved[(cursor + frame) * 2U];
+            guitar_right[frame] = guitar.interleaved[(cursor + frame) * 2U + 1U];
+        }
+        cursor += 128U;
+        const std::array<const float*, 2U> block_inputs{
+            guitar_left.data(), guitar_right.data()};
+        const std::array<float*, 2U> block_outputs{
+            graph_left.data(), graph_right.data()};
+        nine_slot_bridge.process(block_inputs, block_outputs, 128U);
+        return !nine_slot_bridge.callback_failed();
+    };
+    if (!expect(process_guitar_block(),
+                "Linux JACK initial nine-slot graph processes local Float32 DI")) {
+        return false;
+    }
+    previous = {graph_left.back(), graph_right.back()};
+    std::size_t nine_slot_callback_allocations = 0U;
+    float largest_adjacent_step = 0.0F;
+    bool gapless = true;
+    for (std::size_t transition = 0U;
+         transition < kSceneTransitionCount; ++transition) {
+        const std::size_t slot = transition + 2U;
+        const std::string scene_id = "scene.nam.slot." + std::to_string(slot);
+        if (!expect(nine_slot_bridge.request(
+                        loaded_nine_slots, scene_id, GraphTailPolicy::cut(),
+                        nine_slot_preset_path.parent_path(), error),
+                    "Linux JACK control path prepares one NAM scene outside callback")) {
+            std::fprintf(stderr, "request nine-slot scene: %s\n", error.c_str());
+            return false;
+        }
+        for (std::size_t block = 0U; block < 2U; ++block) {
+            const auto before = allocations.load(std::memory_order_relaxed);
+            count_allocations.store(true, std::memory_order_release);
+            const bool callback_ok = process_guitar_block();
+            count_allocations.store(false, std::memory_order_release);
+            nine_slot_callback_allocations +=
+                allocations.load(std::memory_order_relaxed) - before;
+            double input_energy = 0.0;
+            double output_energy_block = 0.0;
+            bool block_finite = callback_ok;
+            for (std::size_t frame = 0U; frame < 128U; ++frame) {
+                for (std::size_t channel = 0U; channel < 2U; ++channel) {
+                    const float input_sample = channel == 0U
+                        ? guitar_left[frame] : guitar_right[frame];
+                    const float output_sample = channel == 0U
+                        ? graph_left[frame] : graph_right[frame];
+                    block_finite = block_finite && std::isfinite(output_sample);
+                    input_energy += static_cast<double>(input_sample) * input_sample;
+                    output_energy_block +=
+                        static_cast<double>(output_sample) * output_sample;
+                    largest_adjacent_step = std::max(
+                        largest_adjacent_step,
+                        std::abs(output_sample - previous[channel]));
+                    previous[channel] = output_sample;
+                }
+            }
+            gapless = gapless && block_finite &&
+                (input_energy <= 1.0e-12 || output_energy_block > 1.0e-12);
+        }
+        if (!expect(nine_slot_bridge.active_scene_id() == scene_id &&
+                        nine_slot_bridge.reclaim_retired(),
+                    "Linux JACK publishes the selected NAM scene and reclaims its old graph")) {
+            return false;
+        }
+    }
+    return expect(gapless && largest_adjacent_step < 0.5F &&
+                      nine_slot_callback_allocations == 0U,
+                  "Linux JACK switches all eight NAM scenes without silence, clicks, or callback allocations");
 #endif
 }
 

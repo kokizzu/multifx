@@ -1794,18 +1794,112 @@ void test_user_supplied_nam_stage_in_versioned_graph() {
                 runtime.state() == RealtimeEffectGraphSwitcher::State::Idle,
             "bad NAM asset does not mutate active preset playback");
 
-    auto multiple_models = active;
-    multiple_models.id = "preset.two-nam-models";
-    multiple_models.stages.push_back(stage(
-        "stage.nam.2", "nam-amp", false,
+    auto nine_slots = maximum_graph_test::make_nine_nam_slot_document(
+        "preset.tonegrid-thirteen-slots", model_path);
+    require(nine_slots.stages.size() == 13U &&
+                validate(nine_slots, error),
+            "the 13-stage graph validates nine NAM slots and four pedal slots");
+    require(runtime.request(nine_slots, {}, GraphTailPolicy::cut(),
+                            model_root, error),
+            "nine user-supplied NAM slots prepare one active model off callback");
+    const std::size_t nam_slot_overlap_bytes = runtime.memory_bytes();
+    const std::size_t nam_slot_pending_bytes =
+        runtime.pending_graph_memory_bytes();
+    require(nam_slot_pending_bytes > 0U &&
+                nam_slot_overlap_bytes >= runtime.active_graph_memory_bytes() +
+                                              nam_slot_pending_bytes,
+            "one model graph is prepared beside the outgoing graph");
+    double nam_slot_minimum_block_energy =
+        std::numeric_limits<double>::infinity();
+    bool nam_slot_transition_finite = true;
+    count_allocations.store(true, std::memory_order_release);
+    for (std::size_t block = 0U; block < 8U; ++block) {
+        const std::size_t start = block * input.size() %
+            (guitar.interleaved.size() - input.size());
+        std::copy_n(guitar.interleaved.data() + start, input.size(), input.data());
+        require(runtime.process(input, output),
+                "13-stage NAM-slot handoff processes the existing guitar input");
+        double block_energy = 0.0;
+        for (const float sample : output) {
+            nam_slot_transition_finite =
+                nam_slot_transition_finite && std::isfinite(sample);
+            block_energy += static_cast<double>(sample) * sample;
+        }
+        nam_slot_minimum_block_energy = std::min(
+            nam_slot_minimum_block_energy, block_energy);
+    }
+    count_allocations.store(false, std::memory_order_release);
+    require(nam_slot_transition_finite && nam_slot_minimum_block_energy > 1.0e-12 &&
+                runtime.state() == RealtimeEffectGraphSwitcher::State::Retired,
+            "nine-slot NAM graph switches without a silent or non-finite block");
+    require(allocation_count.load(std::memory_order_relaxed) == allocations_before,
+            "nine-slot NAM graph handoff allocates nothing in callbacks");
+    require(runtime.reclaim_retired(),
+            "outgoing single-model graph is reclaimed off callback");
+
+    for (std::size_t slot = 2U; slot <= 9U; ++slot) {
+        const std::string scene_id = "scene.nam.slot." + std::to_string(slot);
+        require(runtime.request(nine_slots, scene_id, GraphTailPolicy::cut(),
+                                model_root, error),
+                "a scene can prepare any one of the nine model slots");
+        bool transition_finite = true;
+        double minimum_block_energy = std::numeric_limits<double>::infinity();
+        count_allocations.store(true, std::memory_order_release);
+        for (std::size_t block = 0U; block < 2U; ++block) {
+            const std::size_t start = block * input.size() %
+                (guitar.interleaved.size() - input.size());
+            std::copy_n(guitar.interleaved.data() + start, input.size(), input.data());
+            require(runtime.process(input, output),
+                    "NAM model-slot scene transition processes guitar audio");
+            double block_energy = 0.0;
+            for (const float sample : output) {
+                transition_finite = transition_finite && std::isfinite(sample);
+                block_energy += static_cast<double>(sample) * sample;
+            }
+            minimum_block_energy = std::min(minimum_block_energy, block_energy);
+        }
+        count_allocations.store(false, std::memory_order_release);
+        require(transition_finite && minimum_block_energy > 1.0e-12 &&
+                    runtime.state() == RealtimeEffectGraphSwitcher::State::Retired &&
+                    runtime.active_scene_id() == scene_id,
+                "256-frame NAM-slot scene transition is audible and gapless");
+        require(allocation_count.load(std::memory_order_relaxed) == allocations_before,
+                "NAM-slot scene transition allocates nothing in callbacks");
+        require(runtime.reclaim_retired(),
+                "outgoing NAM slot is reclaimed off callback after its transition");
+    }
+
+    auto multiple_enabled = nine_slots;
+    Scene two_nam_slots;
+    two_nam_slots.id = "scene.two-nam-slots";
+    two_nam_slots.name = "Two active NAM models";
+    two_nam_slots.overrides.push_back(
+        SceneOverride{"stage.nam.slot.9", true, {}});
+    multiple_enabled.scenes.push_back(two_nam_slots);
+    require(!runtime.request(multiple_enabled, two_nam_slots.id,
+                             GraphTailPolicy::cut(), model_root, error),
+            "a scene cannot enable more than one NAM inference engine");
+    require(runtime.active_preset_id() == nine_slots.id &&
+                runtime.active_scene_id() == "scene.nam.slot.9" &&
+                runtime.state() == RealtimeEffectGraphSwitcher::State::Idle,
+            "multiple active NAM models reject without changing playback");
+
+    auto ten_slots = nine_slots;
+    ten_slots.id = "preset.ten-nam-slots";
+    ten_slots.stages.pop_back();
+    ten_slots.stages.push_back(stage(
+        "stage.nam.slot.10", "nam-amp", false,
         {Parameter{"model", ParameterType::asset,
                    std::string{"asset.capture"}}}));
-    require(!runtime.request(multiple_models, {}, GraphTailPolicy::cut(),
+    require(ten_slots.stages.size() == 13U && validate(ten_slots, error),
+            "a 13-stage document can carry a negative ten-model-slot fixture");
+    require(!runtime.request(ten_slots, {}, GraphTailPolicy::cut(),
                              model_root, error),
-            "preset graph enforces one bounded NAM model slot");
-    require(runtime.active_preset_id() == "preset.after-nam" &&
+            "the preset graph rejects more than nine NAM slots");
+    require(runtime.active_preset_id() == nine_slots.id &&
+                runtime.active_scene_id() == "scene.nam.slot.9" &&
                 runtime.state() == RealtimeEffectGraphSwitcher::State::Idle,
-            "excess NAM model stages fail without changing active playback");
+            "an invalid NAM-slot graph leaves active playback unchanged");
 }
 
 } // namespace

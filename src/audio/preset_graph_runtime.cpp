@@ -44,6 +44,7 @@ constexpr std::array<std::string_view, 2U> kGuitarGraphicEQBandwidthModes{
 constexpr std::array<std::string_view, 2U> kGuitarGraphicEQOuterBandModes{
     "peaking", "shelving"};
 constexpr std::size_t kMaximumBlockFrames = 8192U;
+constexpr std::size_t kMaximumNamSlots = 9U;
 
 class DisabledNamStage final : public Effect {
 public:
@@ -378,11 +379,13 @@ struct PresetGraphRuntime::Impl final {
                 return nullptr;
             }
         }
-        if (std::count_if(document.stages.begin(), document.stages.end(),
-                          [](const preset::Stage& stage) {
-                              return stage.effect_id == "nam-amp";
-                          }) > 1) {
-            error = "preset graph supports one NAM model stage per graph";
+        const auto nam_slot_count = std::count_if(
+            document.stages.begin(), document.stages.end(),
+            [](const preset::Stage& stage) {
+                return stage.effect_id == "nam-amp";
+            });
+        if (nam_slot_count > static_cast<std::ptrdiff_t>(kMaximumNamSlots)) {
+            error = "preset graph supports at most nine NAM model slots";
             return nullptr;
         }
         if (document.tempo.sync ||
@@ -396,6 +399,14 @@ struct PresetGraphRuntime::Impl final {
         OutputDspSettings output_dsp_settings;
         if (!resolve_scene(document, scene_id, stages, output_dsp_settings,
                            error)) return nullptr;
+        const auto enabled_nam_count = std::count_if(
+            stages.begin(), stages.end(), [](const preset::Stage& stage) {
+                return stage.effect_id == "nam-amp" && stage.enabled;
+            });
+        if (enabled_nam_count > 1) {
+            error = "a preset scene can enable at most one NAM inference engine";
+            return nullptr;
+        }
         if (!switcher.atomics_lock_free()) {
             error = "preset graph handoff atomics are not lock-free on this target";
             return nullptr;

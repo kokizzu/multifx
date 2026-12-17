@@ -810,6 +810,157 @@ void test_android_float_boundary_runs_gapless_preset_scene_graph() {
               << '\n';
 }
 
+void test_nine_nam_slots_switch_gaplessly_on_wasapi_and_android_bridges() {
+    using maximum_graph_test::block_rms;
+    using maximum_graph_test::find_active_window;
+    using maximum_graph_test::make_nine_nam_slot_document;
+    using maximum_graph_test::read_reference_guitar;
+
+    const std::filesystem::path source_root(TABLETFX_SOURCE_DIR);
+    const auto model_root = source_root /
+        "third_party/NeuralAmpModelerCore/example_models";
+    const auto model_path = model_root / "A2.nam";
+    const auto document = make_nine_nam_slot_document(
+        "preset.tonegrid.nam-slots-wasapi", model_path);
+    const auto guitar = read_reference_guitar();
+    constexpr std::size_t kTransitionBlocks = 2U;
+    constexpr std::size_t kSceneTransitions = 8U;
+    const std::size_t first_frame = find_active_window(
+        guitar, 1U + kTransitionBlocks * kSceneTransitions);
+    require(first_frame < guitar.frames(),
+            "WASAPI NAM-slot test finds active prerecorded guitar for all scenes");
+
+    const WasapiRuntimeInfo runtime{48000U, 128U, 2U, 2U};
+    WasapiPresetGraphProcessor processor;
+    std::string error;
+    require(document.stages.size() == 13U &&
+                processor.configure_initial(document, {}, runtime,
+                                            model_root, error),
+            "WASAPI prepares a 13-stage graph with nine NAM slots and four pedals");
+
+    std::array<float, 256U> input{};
+    std::array<float, 256U> output{};
+    std::size_t source_cursor = first_frame;
+    const auto next_block = [&]() {
+        std::copy_n(guitar.interleaved.data() + source_cursor * 2U,
+                    input.size(), input.data());
+        source_cursor += 128U;
+    };
+    next_block();
+    require(processor.process(input.data(), 2U, output.data(), 2U, 128U),
+            "initial WASAPI NAM-slot graph processes prerecorded Float32 guitar");
+    std::array<float, 2U> previous{
+        output[output.size() - 2U], output[output.size() - 1U]};
+
+    bool finite_output = true;
+    bool no_silent_blocks = true;
+    float largest_adjacent_step = 0.0F;
+    std::size_t callback_allocations = 0U;
+    for (std::size_t transition = 0U; transition < kSceneTransitions;
+         ++transition) {
+        const std::size_t slot = transition + 2U;
+        const std::string scene_id = "scene.nam.slot." + std::to_string(slot);
+        require(processor.request(document, scene_id, GraphTailPolicy::cut(),
+                                  model_root, error),
+                "WASAPI control path prepares one selected NAM slot off callback");
+        for (std::size_t block = 0U; block < kTransitionBlocks; ++block) {
+            const std::size_t block_first_frame = source_cursor;
+            next_block();
+            const auto before =
+                allocation_count.load(std::memory_order_relaxed);
+            count_allocations.store(true, std::memory_order_release);
+            require(processor.process(input.data(), 2U, output.data(), 2U, 128U),
+                    "WASAPI NAM-slot scene transition processes a Float32 guitar block");
+            count_allocations.store(false, std::memory_order_release);
+            callback_allocations += allocation_count.load(
+                std::memory_order_relaxed) - before;
+            double energy = 0.0;
+            for (std::size_t frame = 0U; frame < 128U; ++frame) {
+                for (std::size_t channel = 0U; channel < 2U; ++channel) {
+                    const std::size_t sample_index = frame * 2U + channel;
+                    const float sample = output[sample_index];
+                    finite_output = finite_output && std::isfinite(sample);
+                    energy += static_cast<double>(sample) * sample;
+                    largest_adjacent_step = std::max(
+                        largest_adjacent_step,
+                        std::abs(sample - previous[channel]));
+                    previous[channel] = sample;
+                }
+            }
+            if (block_rms(guitar, block_first_frame, 128U) >= 0.0005) {
+                no_silent_blocks = no_silent_blocks && energy > 1.0e-12;
+            }
+        }
+        require(processor.active_scene_id() == scene_id &&
+                    processor.reclaim_retired(),
+                "WASAPI publishes the selected NAM slot and reclaims off callback");
+    }
+    require(finite_output && no_silent_blocks && largest_adjacent_step < 0.75F,
+            "WASAPI NAM-slot scene changes stay audible and sample-continuous");
+    require(callback_allocations == 0U,
+            "WASAPI NAM-slot callbacks allocate nothing");
+
+    WasapiPresetGraphProcessor android_graph;
+    require(android_graph.configure_initial(document, {}, runtime,
+                                            model_root, error),
+            "Android callback contract prepares the same 13-stage NAM graph");
+    AndroidGraphCallbackProbe probe{&android_graph};
+    AndroidPcmFloatBridge android_bridge;
+    require(android_bridge.prepare(AndroidPcmFormat::Float32,
+                                   AndroidPcmFormat::Float32, 2U, 2U, 128U,
+                                   android_graph_callback_probe, &probe) &&
+                android_bridge.workspace_bytes() == 0U,
+            "Android Float32 NAM graph route needs no conversion workspace");
+    next_block();
+    const auto* const endpoint_input = input.data();
+    auto* const endpoint_output = output.data();
+    auto android_allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    count_allocations.store(true, std::memory_order_release);
+    android_bridge.process(input.data(), 128U, output.data(), 128U);
+    count_allocations.store(false, std::memory_order_release);
+    std::size_t android_callback_allocations = allocation_count.load(
+        std::memory_order_relaxed) - android_allocations_before;
+    require(probe.observed_input == endpoint_input &&
+                probe.observed_output == endpoint_output,
+            "Android endpoint Float32 buffers reach the shared graph directly");
+    require(android_graph.request(document, "scene.nam.slot.9",
+                                  GraphTailPolicy::cut(), model_root, error),
+            "Android graph control path prepares one NAM model before handoff");
+    bool android_finite = true;
+    double android_energy = 0.0;
+    std::array<float, 2U> android_previous{
+        output[254U], output[255U]};
+    float android_largest_step = 0.0F;
+    for (std::size_t block = 0U; block < 2U; ++block) {
+        next_block();
+        android_allocations_before =
+            allocation_count.load(std::memory_order_relaxed);
+        count_allocations.store(true, std::memory_order_release);
+        android_bridge.process(input.data(), 128U, output.data(), 128U);
+        count_allocations.store(false, std::memory_order_release);
+        android_callback_allocations += allocation_count.load(
+            std::memory_order_relaxed) - android_allocations_before;
+        for (std::size_t frame = 0U; frame < 128U; ++frame) {
+            for (std::size_t channel = 0U; channel < 2U; ++channel) {
+                const float sample = output[frame * 2U + channel];
+                android_finite = android_finite && std::isfinite(sample);
+                android_energy += static_cast<double>(sample) * sample;
+                android_largest_step = std::max(
+                    android_largest_step,
+                    std::abs(sample - android_previous[channel]));
+                android_previous[channel] = sample;
+            }
+        }
+    }
+    require(android_finite && android_energy > 1.0e-12 &&
+                android_largest_step < 0.75F &&
+                android_callback_allocations == 0U &&
+                android_graph.active_scene_id() == "scene.nam.slot.9" &&
+                android_graph.reclaim_retired(),
+            "Android Float32 NAM-slot handoff stays audible, gapless, and bounded");
+}
+
 void test_oversized_callback_falls_back_to_audible_dry_audio() {
     WasapiPresetGraphProcessor processor;
     const PresetDocument preset = boost_preset("preset.block.limit", 6.0F);
@@ -969,6 +1120,7 @@ int main() {
         test_effect_on_off_switches_keep_audio_continuous();
         test_wasapi_float32_route_switches_envelope_wah_voice_without_gap();
         test_android_float_boundary_runs_gapless_preset_scene_graph();
+        test_nine_nam_slots_switch_gaplessly_on_wasapi_and_android_bridges();
         test_oversized_callback_falls_back_to_audible_dry_audio();
         test_wasapi_graph_loads_a_model_from_its_asset_root();
         std::cout << "WASAPI preset graph processor tests passed\n";

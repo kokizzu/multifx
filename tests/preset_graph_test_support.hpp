@@ -2,6 +2,7 @@
 
 #include "tabletfx/audio/preset_document.hpp"
 #include "tabletfx/effects/grunt_boost.hpp"
+#include "tabletfx/nam/model_inspector.hpp"
 #include "tabletfx/wav.hpp"
 
 #include <array>
@@ -14,6 +15,9 @@
 namespace maximum_graph_test {
 
 using tabletfx::audio::preset::ChannelLayout;
+using tabletfx::audio::preset::AssetKind;
+using tabletfx::audio::preset::AssetProvenance;
+using tabletfx::audio::preset::AssetRef;
 using tabletfx::audio::preset::Parameter;
 using tabletfx::audio::preset::ParameterType;
 using tabletfx::audio::preset::PresetDocument;
@@ -82,6 +86,57 @@ inline PresetDocument make_document(std::string id,
     effect_off.overrides.push_back(
         SceneOverride{"stage.slot.4", false, {}});
     result.scenes.push_back(std::move(effect_off));
+    return result;
+}
+
+inline PresetDocument make_nine_nam_slot_document(
+    std::string id, const std::filesystem::path& model_path) {
+    using tabletfx::audio::preset::Quality;
+    using tabletfx::audio::preset::SceneOverride;
+
+    PresetDocument result;
+    result.id = std::move(id);
+    result.name = "Nine NAM slots and four pedal slots";
+    result.revision = 1U;
+    result.routing = {ChannelLayout::stereo, ChannelLayout::stereo};
+    result.tempo = {120.0, false};
+    result.quality = Quality{QualityProfile::balanced, 1U};
+    result.stages.reserve(13U);
+    for (std::size_t slot = 1U; slot <= 9U; ++slot) {
+        result.stages.push_back(Stage{
+            "stage.nam.slot." + std::to_string(slot), "nam-amp", 1U,
+            slot == 1U,
+            {Parameter{"model", ParameterType::asset,
+                       std::string{"asset.capture"}},
+             Parameter{"input_compensation_db", ParameterType::number, 0.0}}});
+    }
+    result.stages.push_back(
+        Stage{"stage.pedal.wah", "envelope-wah", 1U, true, {}});
+    result.stages.push_back(
+        Stage{"stage.pedal.compressor", "compressor", 1U, true, {}});
+    result.stages.push_back(
+        Stage{"stage.pedal.graphic-eq", "guitar-graphic-eq", 1U, true, {}});
+    result.stages.push_back(Stage{
+        "stage.pedal.clean-boost", "clean-boost", 1U, true,
+        {Parameter{"gain_db", ParameterType::number, 0.0}}});
+
+    const auto inspection = tabletfx::nam::inspect_nam_file(model_path);
+    result.assets.push_back(AssetRef{
+        "asset.capture", AssetKind::nam_model, model_path.filename().string(),
+        inspection.file_sha256,
+        AssetProvenance{"repository-local A2 test fixture",
+                        "fixture terms remain external",
+                        "NeuralAmpModelerCore example_models/A2.nam"}});
+    for (std::size_t slot = 2U; slot <= 9U; ++slot) {
+        Scene scene;
+        scene.id = "scene.nam.slot." + std::to_string(slot);
+        scene.name = "NAM slot " + std::to_string(slot);
+        scene.overrides.push_back(SceneOverride{
+            "stage.nam.slot.1", false, {}});
+        scene.overrides.push_back(SceneOverride{
+            "stage.nam.slot." + std::to_string(slot), true, {}});
+        result.scenes.push_back(std::move(scene));
+    }
     return result;
 }
 
