@@ -1953,6 +1953,23 @@ verify-tonegrid-browser-nam-assets-checkpoint:
 test-tonegrid-browser-nam-assets-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_browser_nam_assets_checkpoint.py
 
+# Browser-local NAM attachment capacity research ledger.
+.PHONY: plan-tonegrid-browser-nam-capacity-checkpoint \
+	apply-tonegrid-browser-nam-capacity-checkpoint \
+	verify-tonegrid-browser-nam-capacity-checkpoint \
+	test-tonegrid-browser-nam-capacity-checkpoint
+plan-tonegrid-browser-nam-capacity-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_browser_nam_capacity_checkpoint.py plan
+
+apply-tonegrid-browser-nam-capacity-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_browser_nam_capacity_checkpoint.py apply
+
+verify-tonegrid-browser-nam-capacity-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_browser_nam_capacity_checkpoint.py verify
+
+test-tonegrid-browser-nam-capacity-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_browser_nam_capacity_checkpoint.py
+
 # ToneGrid Linux JACK preset-host diagnostics ledger.
 .PHONY: plan-tonegrid-linux-jack-diagnostics-checkpoint \
 	apply-tonegrid-linux-jack-diagnostics-checkpoint \
