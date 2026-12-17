@@ -19,6 +19,7 @@ const EFFECT_PARAMETERS = Object.freeze({
     "layout", "bandwidth_mode", "outer_band_mode", "master_q",
     ...Array.from({ length: 10 }, (_, index) => `band_${index + 1}_db`),
   ]),
+  "tone-tilt": new Set(["gain_db"]),
 });
 const NAM_NEUTRAL_PARAMETERS = Object.freeze({
   input_compensation_db: ["number", 0],
@@ -64,6 +65,7 @@ const PARAMETER_RANGES = Object.freeze({
       `band_${index + 1}_db`, [-12, 12],
     ])),
   },
+  "tone-tilt": { gain_db: [-6, 6] },
 });
 const MAX_SUMMARY_PARAMETERS = 256;
 const MAX_SUMMARY_BYTES = 32 * 1024;

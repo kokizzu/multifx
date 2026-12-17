@@ -139,6 +139,32 @@ bool test_envelope_wah_numeric_parameters_are_editable() {
                   "unknown Envelope Wah parameters remain unavailable");
 }
 
+bool test_tone_tilt_gain_is_editable_in_windows_presets() {
+    using tabletfx::audio::preset::Stage;
+    using tabletfx::audio::preset_host::numeric_parameter_value_supported;
+    using tabletfx::audio::preset_host::supported_parameter_range;
+
+    Stage tone_tilt;
+    tone_tilt.effect_id = "tone-tilt";
+    const auto gain = supported_parameter_range(tone_tilt, "gain_db");
+    bool ok = expect(gain.has_value(),
+                     "Tone Tilt gain appears in the Windows preset editor") &&
+              expect(gain->first == -6.0 && gain->second == 6.0,
+                     "Tone Tilt editor bounds match its native effect") &&
+              expect(numeric_parameter_value_supported(
+                         tone_tilt, "gain_db", -6.0) &&
+                         numeric_parameter_value_supported(
+                             tone_tilt, "gain_db", 6.0),
+                     "Tone Tilt editor accepts both inclusive bounds") &&
+              expect(!numeric_parameter_value_supported(
+                         tone_tilt, "gain_db", 6.1),
+                     "Tone Tilt editor rejects values above its bound");
+    tone_tilt.effect_id = "delay";
+    ok = expect(!supported_parameter_range(tone_tilt, "gain_db").has_value(),
+                "Tone Tilt gain is not exposed on unrelated stages") && ok;
+    return ok;
+}
+
 bool test_supported_choice_parameters_are_editable() {
     using tabletfx::audio::preset::Stage;
     using tabletfx::audio::preset_host::supported_choice_values;
@@ -231,10 +257,11 @@ int main() {
         !test_asset_free_save_as_can_change_directories() ||
         !test_nam_input_compensation_is_an_editable_preset_parameter() ||
         !test_envelope_wah_numeric_parameters_are_editable() ||
+        !test_tone_tilt_gain_is_editable_in_windows_presets() ||
         !test_supported_choice_parameters_are_editable() ||
         !test_parameter_editor_rejects_out_of_range_values()) {
         return 1;
     }
-    std::cout << "Windows preset host support tests passed (7/7)\n";
+    std::cout << "Windows preset host support tests passed (8/8)\n";
     return 0;
 }

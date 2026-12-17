@@ -1,7 +1,7 @@
 import { redactDiagnosticText } from "./diagnostics.js";
 
-const STORAGE_KEY = "tabletfx.effect-scenes.v9";
-const SCENE_SCHEMA_VERSION = 9;
+const STORAGE_KEY = "tabletfx.effect-scenes.v10";
+const SCENE_SCHEMA_VERSION = 10;
 const SHARE_SCHEMA_VERSION = 1;
 const MAX_SHARE_BYTES = 64 * 1024;
 const FORMAT = "multifx.scene-share";
@@ -15,6 +15,7 @@ const PARAMETER_EFFECT_VERSIONS = Object.freeze({
   compressor: 1,
   "guitar-graphic-eq": 1,
   delay: 1,
+  "tone-tilt": 1,
   "post-chain-output-dsp": 1,
 });
 const SENSITIVE_TITLE = /(?:path|file|token|secret|password|credential|calibration|recording|model|api[-_ ]?key|authorization|email|https?:\/\/)/i;
@@ -191,6 +192,11 @@ function copyParameters(parameters) {
         bpm: requireNumber(values.bpm, 20, 300, "Standard Delay BPM", 1),
         division: requireNumber(values.division, 0, 13, "Standard Delay division", 1),
       };
+    } else if (effectId === "tone-tilt") {
+      requireExactKeys(values, ["gain_db"], "Tone Tilt parameters");
+      result[effectId] = {
+        gain_db: requireNumber(values.gain_db, -6, 6, "Tone Tilt gain"),
+      };
     }
   }
   return result;
@@ -225,7 +231,7 @@ function projectSceneLibrary(parsed, effectSlotCount) {
   requireRecord(parsed, "Saved scene library");
   if (parsed.schemaVersion !== SCENE_SCHEMA_VERSION || !Array.isArray(parsed.slots) ||
       parsed.slots.length !== 8) {
-    throw new Error("Share packs currently require saved browser scene schema v9. Save or import scenes once to migrate older data.");
+    throw new Error("Share packs currently require saved browser scene schema v10. Save or import scenes once to migrate older data.");
   }
   const slots = parsed.slots.map((scene, index) => projectScene(scene, index, effectSlotCount));
   if (!slots.some(Boolean)) throw new Error("Save at least one scene before preparing a share file.");
@@ -319,7 +325,7 @@ export async function importPortableSceneShare(documentValue, currentEffectSlots
   const transfer = new DataTransfer();
   transfer.items.add(new File([
     JSON.stringify(sceneLibrary),
-  ], "multifx-shared-scenes-v9.json", { type: "application/json" }));
+  ], "multifx-shared-scenes-v10.json", { type: "application/json" }));
   input.files = transfer.files;
   input.dispatchEvent(new Event("change", { bubbles: true }));
   return { populatedSlots: sceneLibrary.slots.filter(Boolean).length };

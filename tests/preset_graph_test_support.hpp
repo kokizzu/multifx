@@ -35,7 +35,7 @@ inline const std::array<std::string_view, 13U> kMaximumGraphEffects{
     "clean-boost", tabletfx::GruntBoost::kStableId, "compressor", "delay",
     "dattorro-reverb", "envelope-wah", "guitar-graphic-eq", "clean-boost",
     "compressor", "delay", "dattorro-reverb", "envelope-wah",
-    "guitar-graphic-eq"};
+    "tone-tilt"};
 
 inline Parameter number(std::string id, const double value) {
     return Parameter{std::move(id), ParameterType::number, value};
@@ -76,6 +76,8 @@ inline PresetDocument make_document(std::string id,
                 choice("mode", "room"), number("time_seconds", 0.8),
                 number("predelay_ms", 8.0), number("color_percent", 40.0),
                 number("mix_percent", 12.0)};
+        } else if (stage.effect_id == "tone-tilt") {
+            stage.parameters = {number("gain_db", 0.0)};
         }
         result.stages.push_back(std::move(stage));
     }

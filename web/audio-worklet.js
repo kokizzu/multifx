@@ -2652,6 +2652,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       const dattorroValues = stageParameters?.["dattorro-reverb"];
       const envelopeWahParameters = stageParameters?.["envelope-wah"];
       const guitarGraphicEQParameters = stageParameters?.["guitar-graphic-eq"];
+      const toneTiltParameters = stageParameters?.["tone-tilt"];
+      const toneTiltGainDb = hasObject(toneTiltParameters)
+        ? toneTiltParameters.gain_db : Number.NaN;
       const cleanBoostDb = hasObject(stageParameters?.["clean-boost"])
         ? stageParameters["clean-boost"].gain_db : Number.NaN;
       const delay = stageParameters?.delay;
@@ -2728,6 +2731,11 @@ class TabletFxProcessor extends AudioWorkletProcessor {
             Math.abs(scaledGain - Math.round(scaledGain)) < 1e-6;
         })
       );
+      const toneTiltValid = toneTiltParameters === undefined || (
+        hasExactKeys(toneTiltParameters, ["gain_db"]) &&
+        typeof toneTiltGainDb === "number" && Number.isFinite(toneTiltGainDb) &&
+        toneTiltGainDb >= -6 && toneTiltGainDb <= 6
+      );
       const legacyStageParameterKeys = [
         "compressor", "clean-boost", "delay", "grunt-boost-project-authored",
         "dattorro-reverb", "envelope-wah",
@@ -2735,6 +2743,13 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       const currentStageParameterKeys = [
         ...legacyStageParameterKeys, "guitar-graphic-eq",
       ];
+      const toneTiltStageParameterKeys = [
+        ...currentStageParameterKeys, "tone-tilt",
+      ];
+      const stageParameterShapeValid =
+        hasExactKeys(stageParameters, legacyStageParameterKeys) ||
+        hasExactKeys(stageParameters, currentStageParameterKeys) ||
+        hasExactKeys(stageParameters, toneTiltStageParameterKeys);
       let accepted = Array.isArray(requested) &&
         requested.length === EFFECTS.length &&
         this.enabled.length === EFFECTS.length;
@@ -2752,8 +2767,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         accepted = false;
         failedField = "namEnabled";
       }
-      if (accepted && (!(hasExactKeys(stageParameters, legacyStageParameterKeys) ||
-          hasExactKeys(stageParameters, currentStageParameterKeys)) ||
+      if (accepted && (!stageParameterShapeValid ||
           !compressorValid ||
           !hasExactKeys(stageParameters["clean-boost"], cleanBoostKeys) ||
           !hasExactKeys(delay, delayKeys) ||
@@ -2768,7 +2782,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
           delay.mix < 0 || delay.mix > 1 ||
           typeof gruntBoostDb !== "number" || !Number.isFinite(gruntBoostDb) ||
           gruntBoostDb < 0 || gruntBoostDb > 20 || !dattorroValid ||
-          !envelopeWahValid || !guitarGraphicEQValid)) {
+          !envelopeWahValid || !guitarGraphicEQValid || !toneTiltValid)) {
         accepted = false;
         failedField = "stageParameters";
       }
@@ -2841,6 +2855,11 @@ class TabletFxProcessor extends AudioWorkletProcessor {
             guitarGraphicEQParameters.bandwidth_mode === "variable" ? 1 : 0,
             guitarGraphicEQMasterQ,
             guitarGraphicEQParameters.outer_band_mode === "shelving" ? 1 : 0,
+          );
+        }
+        if (toneTiltParameters !== undefined) {
+          this.module._tf_chain_set_shelf_tilt_eq(
+            this.chain, 3, 1000, toneTiltGainDb,
           );
         }
       }
@@ -2920,17 +2939,19 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       let guitarGraphicEQParameters = null;
       let hasStandardDelayParameters = false;
       let standardDelayParameters = null;
+      let hasToneTiltParameters = false;
+      let toneTiltParameters = null;
       let parametersValid = !hasParameters;
       if (hasParameters && message.type === "apply-effect-scene" &&
           requestedParameters !== null &&
           typeof requestedParameters === "object" &&
           !Array.isArray(requestedParameters)) {
         const effectIds = Object.keys(requestedParameters);
-        parametersValid = effectIds.length <= 6 && effectIds.every(
+        parametersValid = effectIds.length <= 7 && effectIds.every(
           (effectId) => effectId === "grunt-boost-project-authored" ||
             effectId === "dattorro-reverb" || effectId === "envelope-wah" ||
             effectId === "compressor" || effectId === "guitar-graphic-eq" ||
-            effectId === "delay",
+            effectId === "delay" || effectId === "tone-tilt",
         );
         if (parametersValid && effectIds.includes("grunt-boost-project-authored")) {
           const gruntBoostParameters = requestedParameters[
@@ -3118,6 +3139,19 @@ class TabletFxProcessor extends AudioWorkletProcessor {
             standardDelayParameters.division <= 13;
           parametersValid = hasStandardDelayParameters;
         }
+        if (parametersValid && effectIds.includes("tone-tilt")) {
+          toneTiltParameters = requestedParameters["tone-tilt"];
+          hasToneTiltParameters = toneTiltParameters !== null &&
+            typeof toneTiltParameters === "object" &&
+            !Array.isArray(toneTiltParameters) &&
+            Object.keys(toneTiltParameters).length === 1 &&
+            Object.prototype.hasOwnProperty.call(toneTiltParameters, "gain_db") &&
+            typeof toneTiltParameters.gain_db === "number" &&
+            Number.isFinite(toneTiltParameters.gain_db) &&
+            toneTiltParameters.gain_db >= -6 &&
+            toneTiltParameters.gain_db <= 6;
+          parametersValid = hasToneTiltParameters;
+        }
       }
       let accepted = Array.isArray(requested) &&
         requested.length === EFFECTS.length &&
@@ -3256,6 +3290,11 @@ class TabletFxProcessor extends AudioWorkletProcessor {
           );
         }
       }
+      if (accepted && hasToneTiltParameters) {
+        this.module._tf_chain_set_shelf_tilt_eq(
+          this.chain, 3, 1000, toneTiltParameters.gain_db,
+        );
+      }
       if (accepted && hasOutputDsp) {
         if (configureOutputDsp(
           this.module, this.chain, requestedOutputDsp,
@@ -3315,6 +3354,12 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         response.parameters = {
           ...response.parameters,
           delay: { ...standardDelayParameters },
+        };
+      }
+      if (accepted && hasToneTiltParameters) {
+        response.parameters = {
+          ...response.parameters,
+          "tone-tilt": { gain_db: toneTiltParameters.gain_db },
         };
       }
       this.port.postMessage(response);

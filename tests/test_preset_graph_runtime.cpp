@@ -5,6 +5,7 @@
 #include "tabletfx/effects/dattorro_reverb.hpp"
 #include "tabletfx/effects/guitar_graphic_eq.hpp"
 #include "tabletfx/effects/grunt_boost.hpp"
+#include "tabletfx/effects/shelf_tilt_eq.hpp"
 #include "tabletfx/nam/model_inspector.hpp"
 #include "tabletfx/wav.hpp"
 #include "preset_graph_test_support.hpp"
@@ -1250,6 +1251,113 @@ void test_guitar_graphic_eq_stage_round_trip_and_gapless_switch() {
             "Scoop scene becomes active and its outgoing graph is reclaimed off callback");
 }
 
+void test_tone_tilt_preset_stage_round_trip_and_gapless_switch() {
+    auto preset = document("preset.tone-tilt", {
+        stage("stage.tone-tilt", "tone-tilt", true,
+              {number("gain_db", 6.0)})});
+    Scene scene;
+    scene.id = "scene.tone-tilt-warm";
+    scene.name = "Warm";
+    scene.overrides.push_back(SceneOverride{
+        "stage.tone-tilt", true, {number("gain_db", -6.0)}});
+    preset.scenes.push_back(scene);
+    std::string error;
+    std::string serialized;
+    require(serialize(preset, serialized, error),
+            "Tone Tilt parameters serialize in a versioned preset");
+    PresetDocument imported;
+    require(parse(serialized, imported, error) && imported == preset,
+            "Tone Tilt parameters round-trip through native preset JSON");
+
+    PresetGraphRuntime runtime;
+    require(runtime.configure(48000.0F, 2U, 128U, error) &&
+                runtime.load_initial(imported, {}, error),
+            "Tone Tilt builds in the prepared preset graph");
+    require(runtime.active_graph_memory_bytes() >= sizeof(tabletfx::ShelfTiltEQ),
+            "Tone Tilt graph accounts for its fixed processor state");
+
+    auto invalid = imported;
+    invalid.id = "preset.tone-tilt-invalid";
+    invalid.scenes.clear();
+    invalid.stages.front().parameters.front() = number("gain_db", 6.01);
+    require(!runtime.request(invalid, {}, GraphTailPolicy::cut(), error) &&
+                runtime.active_preset_id() == imported.id &&
+                runtime.state() == RealtimeEffectGraphSwitcher::State::Idle,
+            "out-of-range Tone Tilt preset leaves the active graph unchanged");
+
+    const std::filesystem::path root(TABLETFX_SOURCE_DIR);
+    const auto guitar_path = root /
+        "testdata/reference_audio/guitar-techs-p3-music/P3_music/audio/"
+        "directinput/directinput_01.wav";
+    const auto guitar = tabletfx::read_wav(guitar_path);
+    require(guitar.sample_rate == 48000U && guitar.channels == 2U &&
+                guitar.frames() >= 4096U,
+            "Tone Tilt graph test requires local stereo prerecorded guitar");
+
+    constexpr std::size_t block_frames = 128U;
+    constexpr std::size_t block_samples = block_frames * 2U;
+    std::array<float, block_samples> input{};
+    std::array<float, block_samples> output{};
+    std::size_t cursor = 48000U * 4U * 2U;
+    const auto fill_input = [&]() {
+        if (cursor + block_samples > guitar.interleaved.size()) cursor = 0U;
+        std::copy_n(guitar.interleaved.data() + cursor, block_samples,
+                    input.data());
+        cursor += block_samples;
+    };
+    double base_difference_energy = 0.0;
+    for (std::size_t block = 0U; block < 12U; ++block) {
+        fill_input();
+        require(runtime.process(input, output),
+                "Tone Tilt base preset processes local guitar audio");
+        for (std::size_t sample = 0U; sample < block_samples; ++sample) {
+            const double difference = output[sample] - input[sample];
+            base_difference_energy += difference * difference;
+        }
+    }
+    require(base_difference_energy > 1.0e-7,
+            "Tone Tilt +6 dB preset changes the prerecorded guitar signal");
+
+    require(runtime.request(imported, scene.id, GraphTailPolicy::cut(), error),
+            "Tone Tilt scene prepares off the realtime callback");
+    const std::size_t allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    count_allocations.store(true, std::memory_order_release);
+    bool callback_ok = true;
+    bool finite = true;
+    bool every_block_audible = true;
+    float previous_sample = 0.0F;
+    bool has_previous = false;
+    float largest_step = 0.0F;
+    double scene_difference_energy = 0.0;
+    for (std::size_t block = 0U; block < 14U; ++block) {
+        fill_input();
+        callback_ok = runtime.process(input, output) && callback_ok;
+        double block_energy = 0.0;
+        for (std::size_t sample = 0U; sample < block_samples; ++sample) {
+            finite = finite && std::isfinite(output[sample]);
+            block_energy += static_cast<double>(output[sample]) * output[sample];
+            const double difference = output[sample] - input[sample];
+            scene_difference_energy += difference * difference;
+            if (has_previous) {
+                largest_step = std::max(largest_step,
+                    std::abs(output[sample] - previous_sample));
+            }
+            previous_sample = output[sample];
+            has_previous = true;
+        }
+        every_block_audible = every_block_audible && block_energy > 1.0e-9;
+    }
+    count_allocations.store(false, std::memory_order_release);
+    require(callback_ok && finite && every_block_audible &&
+                scene_difference_energy > 1.0e-7 && largest_step < 0.5F,
+            "Tone Tilt scene switch stays audible, finite, and bounded");
+    require(allocation_count.load(std::memory_order_relaxed) == allocations_before,
+            "Tone Tilt scene callback performs no allocations");
+    require(runtime.active_scene_id() == scene.id && runtime.reclaim_retired(),
+            "Tone Tilt scene becomes active and old graph retires off callback");
+}
+
 void test_unsupported_graph_leaves_active_graph_unchanged() {
     auto valid = document("preset.valid", {
         stage("stage.boost", "clean-boost", true,
@@ -1932,6 +2040,7 @@ int main() {
         test_envelope_wah_named_voice_scene_switch_on_prerecorded_guitar();
         test_studio_compressor_preset_scene_switch_on_prerecorded_guitar();
         test_guitar_graphic_eq_stage_round_trip_and_gapless_switch();
+        test_tone_tilt_preset_stage_round_trip_and_gapless_switch();
         test_unsupported_graph_leaves_active_graph_unchanged();
         test_workspace_and_channel_limits();
         test_output_dsp_normalized_controls_and_off_callback_state();

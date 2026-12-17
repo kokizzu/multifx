@@ -259,6 +259,10 @@ test-windows-shelf-tilt-eq:
 web-test-shelf-tilt-eq: test-shelf-tilt-eq web-build
 	$(PYTHON) scripts/web.py test-tone-tilt
 
+.PHONY: web-test-shelf-tilt-eq-cached
+web-test-shelf-tilt-eq-cached:
+	$(PYTHON) scripts/web.py test-tone-tilt
+
 bench-shelf-tilt-eq:
 	$(PYTHON) scripts/run_cmake.py bench-shelf-tilt-eq
 

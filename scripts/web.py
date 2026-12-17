@@ -3309,7 +3309,8 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                 or dattorro_reverb_only
                 or ladder_filter_only
                 or stereo_harmonic_tremolo_only
-                or ratchet_only or effect_switch_continuity_only or nam_model_worklet_only
+                or ratchet_only or effect_switch_continuity_only or tone_tilt_only
+                or nam_model_worklet_only
                 or session_recorder_only
                 or nonlinear_reverb_only
                 or glooper_only or phrase_looper_only or shuffling_looper_only

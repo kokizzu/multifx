@@ -7,6 +7,7 @@
 #include "tabletfx/effects/guitar_graphic_eq.hpp"
 #include "tabletfx/effects/grunt_boost.hpp"
 #include "tabletfx/nam/model_runtime.hpp"
+#include "tabletfx/effects/shelf_tilt_eq.hpp"
 
 #include <algorithm>
 #include <array>
@@ -43,6 +44,7 @@ constexpr std::array<std::string_view, 2U> kGuitarGraphicEQBandwidthModes{
     "constant", "variable"};
 constexpr std::array<std::string_view, 2U> kGuitarGraphicEQOuterBandModes{
     "peaking", "shelving"};
+constexpr std::array<std::string_view, 1U> kToneTiltParameters{"gain_db"};
 constexpr std::size_t kMaximumBlockFrames = 8192U;
 constexpr std::size_t kMaximumNamSlots = 9U;
 
@@ -680,6 +682,18 @@ struct PresetGraphRuntime::Impl final {
                     }
                 }
                 effect = std::move(graphic_eq);
+            } else if (stage.effect_id == "tone-tilt") {
+                if (!only_parameters(stage, kToneTiltParameters, error)) {
+                    return nullptr;
+                }
+                float gain_db = 0.0F;
+                if (!parameter_value(stage, "gain_db", 0.0, -6.0, 6.0,
+                                     gain_db, error)) {
+                    return nullptr;
+                }
+                effect = std::make_unique<ShelfTiltEQ>(
+                    sample_rate_hz, channels, ShelfTiltMode::ToneTilt,
+                    ShelfTiltEQ::kToneTiltPivotHz, gain_db);
             } else if (stage.effect_id == "nam-amp") {
                 tabletfx::nam::ModelRuntimeOptions options;
                 std::string model_asset_id;

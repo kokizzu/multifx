@@ -7006,3 +7006,30 @@ adds no per-effect ADC/DAC or PCM conversion. Browser decoder/system-mixer CPU,
 device buffering, physical playback latency, and retained file-handle memory are
 not measured by this UI test. Physical output listening and phone/tablet/screen-
 reader checks remain manual.
+
+## Tone Tilt native preset and browser scene persistence (2026-12-18)
+
+Tone Tilt now persists as the existing `tone-tilt` native graph stage and in the
+supported browser native-v2/v3 preset subset. Browser effect scenes and
+reviewed scene-share packages use schema v10 and retain its single `gain_db`
+value; older scene schemas v1–v9 still migrate without inventing Tone Tilt
+settings. The control remains fixed at 1 kHz with a neutral 0 dB default and
+−6…+6 dB bounds. The native stage uses the existing 128 B `ShelfTiltEQ` state;
+the browser reuses its prepared effect ID 27 and AudioWorklet chain. There is no
+additional audio buffer, fixed algorithmic latency, or callback allocation.
+
+On the AMD Ryzen 9 5950X Release benchmark at 48 kHz stereo / 128 frames,
+2,000 warm-up and 5,000 measured callbacks, fixed-1-kHz Tone Tilt reports
+0.0375% p50, 0.0638% p95, 0.0690% p99, 0.2243% p99.9, and 1.2979% maximum of
+the 2.667 ms budget, with 128 B state. These are processor-call measurements,
+not a whole graph, platform, or target-device guarantee. In HeadlessChrome 151,
+the local prerecorded 48 kHz stereo Guitar-TECHS Play/capture test applies
+Tone Tilt, bypasses it, restores browser scene and preset values, and checks
+audible transition blocks, bounded sample steps, no Worklet restart, and stable
+effect/chain/WASM memory. The current chain and WASM memory remain 103,669,108 B
+and 120,848,384 B through transitions. The portable Windows WASAPI processor,
+Windows preset-editor parameter bounds, MinGW cross-build, native preset graph,
+and Linux JACK graph tests pass; physical Windows/Linux endpoints and human
+listening remain manual. PCM is converted once at each capture/render endpoint;
+Tone Tilt and all other graph stages share Float32 samples, with no per-effect
+ADC/DAC or PCM-format conversion.

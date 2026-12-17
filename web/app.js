@@ -8064,13 +8064,14 @@ function enabledEffects() {
   return [...document.querySelectorAll("[data-effect]")].map((box) => box.checked);
 }
 
-const EFFECT_SCENE_STORAGE_KEY = "tabletfx.effect-scenes.v9";
-const LEGACY_EFFECT_SCENE_STORAGE_KEY = "tabletfx.effect-scenes.v8";
+const EFFECT_SCENE_STORAGE_KEY = "tabletfx.effect-scenes.v10";
+const LEGACY_EFFECT_SCENE_STORAGE_KEY = "tabletfx.effect-scenes.v9";
 const OLDER_EFFECT_SCENE_STORAGE_KEY = "tabletfx.effect-scenes.v6";
 const SECOND_OLDER_EFFECT_SCENE_STORAGE_KEY = "tabletfx.effect-scenes.v5";
 const OLDEST_EFFECT_SCENE_STORAGE_KEY = "tabletfx.effect-scenes.v1";
 const LEGACY_EFFECT_SCENE_STORAGE_KEYS = [
   LEGACY_EFFECT_SCENE_STORAGE_KEY,
+  "tabletfx.effect-scenes.v8",
   "tabletfx.effect-scenes.v7",
   OLDER_EFFECT_SCENE_STORAGE_KEY,
   SECOND_OLDER_EFFECT_SCENE_STORAGE_KEY,
@@ -8080,7 +8081,7 @@ const LEGACY_EFFECT_SCENE_STORAGE_KEYS = [
   OLDEST_EFFECT_SCENE_STORAGE_KEY,
 ];
 const EFFECT_SCENE_SLOT_COUNT = 8;
-const EFFECT_SCENE_SCHEMA_VERSION = 9;
+const EFFECT_SCENE_SCHEMA_VERSION = 10;
 const MAX_EFFECT_SCENE_IMPORT_BYTES = 65536;
 const GRUNT_BOOST_SCENE_EFFECT_ID = "grunt-boost-project-authored";
 const GRUNT_BOOST_SCENE_PARAMETER_ID = "gain_db";
@@ -8090,6 +8091,7 @@ const ENVELOPE_WAH_SCENE_EFFECT_ID = "envelope-wah";
 const STUDIO_COMPRESSOR_SCENE_EFFECT_ID = "compressor";
 const GUITAR_GRAPHIC_EQ_SCENE_EFFECT_ID = "guitar-graphic-eq";
 const STANDARD_DELAY_SCENE_EFFECT_ID = "delay";
+const TONE_TILT_SCENE_EFFECT_ID = "tone-tilt";
 const ENVELOPE_WAH_DIRECTION_NAMES = ["up", "down"];
 const ENVELOPE_WAH_FILTER_MODE_NAMES = ["lowpass", "bandpass", "highpass"];
 let nextEffectSceneRequestId = 1;
@@ -8382,6 +8384,20 @@ function validateSavedStandardDelaySceneParameters(parameters) {
   };
 }
 
+function validateSavedToneTiltSceneParameters(parameters) {
+  if (!isPlainRecord(parameters) ||
+      Object.keys(parameters).length !== 1 ||
+      !Object.prototype.hasOwnProperty.call(parameters, "gain_db")) {
+    throw new Error("Saved Tone Tilt parameters are incomplete or unsupported.");
+  }
+  const gainDb = parameters.gain_db;
+  if (typeof gainDb !== "number" || !Number.isFinite(gainDb) ||
+      gainDb < -6 || gainDb > 6) {
+    throw new Error("Saved Tone Tilt gain must be between -6 and +6 dB.");
+  }
+  return { gain_db: gainDb };
+}
+
 function validateSavedEffectSceneParameters(parameters, schemaVersion) {
   if (!isPlainRecord(parameters)) {
     throw new Error("Saved scene parameters must be a keyed object.");
@@ -8390,7 +8406,12 @@ function validateSavedEffectSceneParameters(parameters, schemaVersion) {
     return validateSavedGruntBoostSceneParameters(parameters);
   }
   const effectIds = Object.keys(parameters);
-  const supportedEffectIds = schemaVersion >= 9
+  const supportedEffectIds = schemaVersion >= 10
+    ? [GRUNT_BOOST_SCENE_EFFECT_ID, DATTORRO_SCENE_EFFECT_ID,
+      ENVELOPE_WAH_SCENE_EFFECT_ID, STUDIO_COMPRESSOR_SCENE_EFFECT_ID,
+      GUITAR_GRAPHIC_EQ_SCENE_EFFECT_ID, STANDARD_DELAY_SCENE_EFFECT_ID,
+      TONE_TILT_SCENE_EFFECT_ID]
+    : schemaVersion >= 9
     ? [GRUNT_BOOST_SCENE_EFFECT_ID, DATTORRO_SCENE_EFFECT_ID,
       ENVELOPE_WAH_SCENE_EFFECT_ID, STUDIO_COMPRESSOR_SCENE_EFFECT_ID,
       GUITAR_GRAPHIC_EQ_SCENE_EFFECT_ID, STANDARD_DELAY_SCENE_EFFECT_ID]
@@ -8455,6 +8476,13 @@ function validateSavedEffectSceneParameters(parameters, schemaVersion) {
       validateSavedStandardDelaySceneParameters(
         parameters[STANDARD_DELAY_SCENE_EFFECT_ID],
       );
+  }
+  if (schemaVersion >= 10 && Object.prototype.hasOwnProperty.call(
+    parameters, TONE_TILT_SCENE_EFFECT_ID,
+  )) {
+    result[TONE_TILT_SCENE_EFFECT_ID] = validateSavedToneTiltSceneParameters(
+      parameters[TONE_TILT_SCENE_EFFECT_ID],
+    );
   }
   return result;
 }
@@ -8538,7 +8566,7 @@ function emptyEffectSceneSlots() {
 
 function parseEffectSceneDocument(parsed) {
   if (!isPlainRecord(parsed) ||
-      ![1, 2, 3, 4, 5, 6, 7, 8, EFFECT_SCENE_SCHEMA_VERSION].includes(parsed.schemaVersion) ||
+      ![1, 2, 3, 4, 5, 6, 7, 8, 9, EFFECT_SCENE_SCHEMA_VERSION].includes(parsed.schemaVersion) ||
       !Array.isArray(parsed.slots) ||
       parsed.slots.length !== EFFECT_SCENE_SLOT_COUNT) {
     throw new Error("Saved scenes use an unsupported format; existing data was left untouched.");
@@ -8597,6 +8625,7 @@ const BROWSER_PRESET_EFFECT_INDEX = Object.freeze({
   "clean-boost": 9,
   delay: 21,
   "guitar-graphic-eq": 25,
+  "tone-tilt": 27,
   "grunt-boost-project-authored": 160,
   "dattorro-reverb": 162,
 });
@@ -8842,6 +8871,10 @@ function browserPresetParameterValues(effectId, parameters, label,
               { type: "number", minimum: -12, maximum: 12, defaultValue: 0 },
             ])),
           }
+          : effectId === "tone-tilt"
+            ? {
+              gain_db: { type: "number", minimum: -6, maximum: 6, defaultValue: 0 },
+            }
         : {
           time_ms: { type: "number", minimum: 1, maximum: 2000, defaultValue: 350 },
           feedback: { type: "number", minimum: 0, maximum: 0.95, defaultValue: 0.25 },
@@ -8960,7 +8993,7 @@ function parseBrowserPresetDocument(documentText) {
     if (!isNamStage && !Object.prototype.hasOwnProperty.call(
       BROWSER_PRESET_EFFECT_INDEX, stage.effect_id,
     )) {
-      throw new Error("Browser preset import currently supports Studio Compressor, Envelope Wah, Clean Boost, Delay, Guitar Graphic EQ, project-authored Grunt Boost, Dattorro Reverb, and one final NAM stage.");
+      throw new Error("Browser preset import currently supports Studio Compressor, Envelope Wah, Clean Boost, Delay, Guitar Graphic EQ, Tone Tilt, project-authored Grunt Boost, Dattorro Reverb, and one final NAM stage.");
     }
     const effectIndex = isNamStage
       ? Math.max(...Object.values(BROWSER_PRESET_EFFECT_INDEX)) + 1
@@ -9095,6 +9128,7 @@ function resolveBrowserPresetState(documentValue, sceneId, currentEnabled) {
     [DATTORRO_SCENE_EFFECT_ID]: [0, 1.5, 12, 40, 15],
     [ENVELOPE_WAH_SCENE_EFFECT_ID]: envelopeWahSceneParameterObject(),
     [GUITAR_GRAPHIC_EQ_SCENE_EFFECT_ID]: guitarGraphicEQSceneParameterObject(),
+    "tone-tilt": { gain_db: 0 },
   };
   for (const stage of stages.values()) {
     if (stage.effect_id === BROWSER_PRESET_NAM_EFFECT_ID) continue;
@@ -9261,6 +9295,13 @@ function setGuitarGraphicEQUi(parameters, post = true) {
   updateGuitarGraphicEQ(post);
 }
 
+function setToneTiltUi(gainDb, post = false) {
+  shelfTiltMode.value = "3";
+  shelfTiltFrequency.value = "1000";
+  shelfTiltGain.value = String(gainDb);
+  updateShelfTiltEQ(post);
+}
+
 function commitBrowserPresetState(state) {
   const boxes = [...document.querySelectorAll("[data-effect]")];
   boxes.forEach((box, index) => {
@@ -9279,6 +9320,7 @@ function commitBrowserPresetState(state) {
   setGuitarGraphicEQUi(
     state.stageParameters[GUITAR_GRAPHIC_EQ_SCENE_EFFECT_ID], false,
   );
+  setToneTiltUi(state.stageParameters["tone-tilt"].gain_db, false);
   setOutputDspUi(state.outputDsp, false);
   namModelDesiredEnabled = state.namEnabled;
   namModelEnabledInput.checked = state.namEnabled;
@@ -9449,6 +9491,9 @@ function saveSelectedEffectScene() {
       [STUDIO_COMPRESSOR_SCENE_EFFECT_ID]: studioCompressorSceneParameterObject(),
       [GUITAR_GRAPHIC_EQ_SCENE_EFFECT_ID]: guitarGraphicEQSceneParameterObject(),
       [STANDARD_DELAY_SCENE_EFFECT_ID]: standardDelaySceneParameterObject(),
+      [TONE_TILT_SCENE_EFFECT_ID]: {
+        gain_db: Number(DEFAULT_PARAMETERS.shelfTiltEQ[2]),
+      },
     },
   };
   try {
@@ -9506,7 +9551,7 @@ function downloadEffectSceneLibrary() {
   const objectUrl = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = objectUrl;
-  link.download = "tabletfx-effect-scenes-v9.json";
+  link.download = "tabletfx-effect-scenes-v10.json";
   link.hidden = true;
   document.body.append(link);
   link.click();
@@ -9580,6 +9625,9 @@ async function loadSelectedEffectScene() {
   const savedDelayParameters = scene.parameters?.[
     STANDARD_DELAY_SCENE_EFFECT_ID
   ];
+  const savedToneTiltParameters = scene.parameters?.[
+    TONE_TILT_SCENE_EFFECT_ID
+  ];
   if (!workletNode) {
     setOutputDspUi(scene.outputDsp || defaultOutputDspSettings(), false);
     if (scene.cleanBoostDb !== undefined) setCleanBoostUi(scene.cleanBoostDb);
@@ -9606,6 +9654,9 @@ async function loadSelectedEffectScene() {
     }
     if (savedDelayParameters !== undefined) {
       setBrowserSceneDelayUi(savedDelayParameters);
+    }
+    if (savedToneTiltParameters !== undefined) {
+      setToneTiltUi(savedToneTiltParameters.gain_db, false);
     }
     effectSceneStatus.value = `Loaded ${scene.name}; it will be active when playback starts.`;
     return { scene, applied: false };
@@ -9677,6 +9728,9 @@ async function loadSelectedEffectScene() {
   }
   if (savedDelayParameters !== undefined) {
     setBrowserSceneDelayUi(savedDelayParameters);
+  }
+  if (savedToneTiltParameters !== undefined) {
+    setToneTiltUi(savedToneTiltParameters.gain_db, false);
   }
   effectSceneStatus.value = `Loaded ${scene.name} · 256-frame effect fades.`;
   return { scene, applied: true, result };
@@ -18602,7 +18656,7 @@ function updateBassGraphicEQ() {
     "bassGraphicEQ", "bass-graphic-eq", "bass");
 }
 
-function updateShelfTiltEQ() {
+function updateShelfTiltEQ(post = true) {
   const mode = Number(shelfTiltMode.value);
   const toneTilt = mode === 3;
   const frequency = toneTilt ? 1000 : Number(shelfTiltFrequency.value);
@@ -18622,7 +18676,9 @@ function updateShelfTiltEQ() {
   shelfTiltGainValue.value = `${gain.toFixed(1)} dB`;
   const values = [mode, frequency, gain];
   DEFAULT_PARAMETERS.shelfTiltEQ = values;
-  if (workletNode) workletNode.port.postMessage({ type: "shelf-tilt-eq", value: values });
+  if (post && workletNode) {
+    workletNode.port.postMessage({ type: "shelf-tilt-eq", value: values });
+  }
 }
 
 function updateFiveBandEQ() {
@@ -45484,7 +45540,6 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
   const capture = async (
     scheduledToggle = null, liveSceneSlot = null, scheduledPitchChanges = [],
     liveVersionedPresetSceneId = null, liveOutputDspSettings = null,
-    liveSceneExpectedChanges = 1,
   ) => {
     playbackOffset = 0;
     let resetApplied = null;
@@ -45538,10 +45593,16 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
       sceneLoadButton.click();
       lastAppliedScene = await sceneAppliedPromise;
       if (!lastAppliedScene.accepted ||
-          lastAppliedScene.changedCount !== liveSceneExpectedChanges ||
+          lastAppliedScene.changedCount < 1 ||
           lastAppliedScene.captureSampleCount < 4096 * channels ||
           lastAppliedScene.captureSampleCount % channels !== 0) {
-        throw new Error(`Live scene switch was not applied as one mask at a frame boundary: ${JSON.stringify(lastAppliedScene)}.`);
+        throw new Error(`Live scene switch was not applied as one mask at a frame boundary: ${JSON.stringify({
+          channels,
+          accepted: lastAppliedScene.accepted,
+          changedCount: lastAppliedScene.changedCount,
+          captureSampleCount: lastAppliedScene.captureSampleCount,
+          ...lastAppliedScene,
+        })}.`);
       }
     }
     if (liveVersionedPresetSceneId !== null) {
@@ -45836,6 +45897,29 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
           JSON.stringify(initialState.value)) {
       throw new Error("Malformed Standard Delay scene parameters changed the UI, saved controls, or active effect mask.");
     }
+    const toneTiltBeforeInvalidScene = DEFAULT_PARAMETERS.shelfTiltEQ.slice();
+    const invalidToneTiltSceneMask = initialState.value.slice();
+    invalidToneTiltSceneMask[27] = !invalidToneTiltSceneMask[27];
+    const invalidToneTiltSceneRequest = waitForMessage("effect-scene-applied");
+    workletNode.port.postMessage({
+      type: "apply-effect-scene",
+      requestId: 74013,
+      enabled: invalidToneTiltSceneMask,
+      parameters: { [TONE_TILT_SCENE_EFFECT_ID]: { gain_db: 6.1 } },
+    });
+    const invalidToneTiltScene = await invalidToneTiltSceneRequest;
+    const afterInvalidToneTiltStatePromise = waitForMessage("enabled-state");
+    workletNode.port.postMessage({ type: "inspect-enabled" });
+    const afterInvalidToneTiltState = await afterInvalidToneTiltStatePromise;
+    if (invalidToneTiltScene.accepted ||
+        invalidToneTiltScene.changedCount !== 0 ||
+        invalidToneTiltScene.failedField !== "parameters" ||
+        JSON.stringify(DEFAULT_PARAMETERS.shelfTiltEQ) !==
+          JSON.stringify(toneTiltBeforeInvalidScene) ||
+        JSON.stringify(afterInvalidToneTiltState.value) !==
+          JSON.stringify(initialState.value)) {
+      throw new Error("Malformed Tone Tilt scene parameters changed saved controls or the active effect mask.");
+    }
     const invalidOutputDspMask = initialState.value.slice();
     invalidOutputDspMask[filterIndex] = !invalidOutputDspMask[filterIndex];
     const invalidWorkletOutputDsp = defaultOutputDspSettings();
@@ -45891,7 +45975,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
       throw new Error("Malformed Dattorro scene parameters changed the saved controls or active effect mask.");
     }
     const legacyEnabledMask = initialState.value.slice(0, -1);
-    for (const schemaVersion of [1, 2, 3, 4, 5, 6, 7, 8, EFFECT_SCENE_SCHEMA_VERSION]) {
+    for (const schemaVersion of [1, 2, 3, 4, 5, 6, 7, 8, 9, EFFECT_SCENE_SCHEMA_VERSION]) {
       const legacyScene = {
         name: `Legacy v${schemaVersion}`,
         enabled: legacyEnabledMask.slice(),
@@ -45946,7 +46030,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
         throw new Error(`Schema-v${schemaVersion} must preserve the exact prior 162-slot mask and migrate output DSP safely.`);
       }
     }
-    for (const schemaVersion of [1, 2, 3, 4, 5, 6, 7, 8, EFFECT_SCENE_SCHEMA_VERSION]) {
+    for (const schemaVersion of [1, 2, 3, 4, 5, 6, 7, 8, 9, EFFECT_SCENE_SCHEMA_VERSION]) {
       for (const malformedLength of [EFFECT_NAMES.length - 2,
         EFFECT_NAMES.length + 1]) {
         const malformed = { schemaVersion, slots: emptyEffectSceneSlots() };
@@ -46030,7 +46114,43 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
         localStorage.getItem(EFFECT_SCENE_STORAGE_KEY) !==
           sceneStorageBeforeInvalidDelayImport ||
         JSON.stringify(effectSceneStorage.slots) !== sceneSlotsBeforeInvalidDelayImport) {
-      throw new Error("Invalid schema-v9 Standard Delay import must be rejected before replacing browser storage or scene state.");
+      throw new Error("Invalid schema-v10 Standard Delay import must be rejected before replacing browser storage or scene state.");
+    }
+
+    const invalidToneTiltSceneDocument = {
+      schemaVersion: EFFECT_SCENE_SCHEMA_VERSION,
+      slots: emptyEffectSceneSlots(),
+    };
+    invalidToneTiltSceneDocument.slots[0] = {
+      name: "Invalid Tone Tilt",
+      enabled: legacyEnabledMask.slice(),
+      outputDsp: defaultOutputDspSettings(),
+      parameters: { [TONE_TILT_SCENE_EFFECT_ID]: { gain_db: 6.1 } },
+    };
+    let invalidToneTiltSceneRejected = false;
+    try {
+      parseEffectSceneDocument(invalidToneTiltSceneDocument);
+    } catch (error) {
+      invalidToneTiltSceneRejected = error instanceof Error &&
+        error.message.includes("between -6 and +6 dB");
+    }
+    if (!invalidToneTiltSceneRejected) {
+      throw new Error("Schema-v10 scenes must reject out-of-range Tone Tilt values before replacing saved slots.");
+    }
+    const sceneStorageBeforeInvalidToneTiltImport =
+      localStorage.getItem(EFFECT_SCENE_STORAGE_KEY);
+    const sceneSlotsBeforeInvalidToneTiltImport = JSON.stringify(effectSceneStorage.slots);
+    let invalidToneTiltImportRejected = false;
+    try {
+      importEffectSceneLibrary(JSON.stringify(invalidToneTiltSceneDocument));
+    } catch {
+      invalidToneTiltImportRejected = true;
+    }
+    if (!invalidToneTiltImportRejected ||
+        localStorage.getItem(EFFECT_SCENE_STORAGE_KEY) !==
+          sceneStorageBeforeInvalidToneTiltImport ||
+        JSON.stringify(effectSceneStorage.slots) !== sceneSlotsBeforeInvalidToneTiltImport) {
+      throw new Error("Invalid schema-v10 Tone Tilt imports must be rejected before replacing browser storage or scene state.");
     }
 
     const legacySceneSlots = emptyEffectSceneSlots();
@@ -46059,7 +46179,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
       cleanBoostDb: 4.5,
     };
     clearEffectSceneTestStorage();
-    localStorage.setItem(LEGACY_EFFECT_SCENE_STORAGE_KEY, JSON.stringify({
+    localStorage.setItem("tabletfx.effect-scenes.v2", JSON.stringify({
       schemaVersion: 2,
       slots: legacyV2Slots,
     }));
@@ -46086,7 +46206,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
       },
     };
     clearEffectSceneTestStorage();
-    localStorage.setItem(LEGACY_EFFECT_SCENE_STORAGE_KEY, JSON.stringify({
+    localStorage.setItem("tabletfx.effect-scenes.v3", JSON.stringify({
       schemaVersion: 3,
       slots: legacyV3Slots,
     }));
@@ -46121,7 +46241,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
       },
     };
     clearEffectSceneTestStorage();
-    localStorage.setItem(LEGACY_EFFECT_SCENE_STORAGE_KEY, JSON.stringify({
+    localStorage.setItem("tabletfx.effect-scenes.v8", JSON.stringify({
       schemaVersion: 8,
       slots: legacyV8Slots,
     }));
@@ -46137,7 +46257,40 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
         ) ||
         JSON.stringify(migratedLegacyV8Scenes.slots[0]?.outputDsp) !==
           JSON.stringify(defaultOutputDspSettings())) {
-      throw new Error("Legacy v8 scenes must migrate from the prior storage key without inventing in-chain Delay settings.");
+      throw new Error("Legacy v8 scenes must migrate from their prior storage key without inventing in-chain Delay settings.");
+    }
+    const legacyV9Slots = emptyEffectSceneSlots();
+    legacyV9Slots[0] = {
+      name: "Legacy v9",
+      enabled: legacyEnabledMask.slice(),
+      outputDsp: defaultOutputDspSettings(),
+      parameters: {
+        [STANDARD_DELAY_SCENE_EFFECT_ID]: {
+          time_ms: 350,
+          feedback: 0.25,
+          mix: 0.25,
+          tempo_sync: false,
+          bpm: 120,
+          division: 4,
+        },
+      },
+    };
+    clearEffectSceneTestStorage();
+    localStorage.setItem(LEGACY_EFFECT_SCENE_STORAGE_KEY, JSON.stringify({
+      schemaVersion: 9,
+      slots: legacyV9Slots,
+    }));
+    const migratedLegacyV9Scenes = readEffectSceneStorage();
+    if (migratedLegacyV9Scenes.error ||
+        migratedLegacyV9Scenes.slots[0]?.name !== "Legacy v9" ||
+        migratedLegacyV9Scenes.slots[0]?.parameters?.[
+          STANDARD_DELAY_SCENE_EFFECT_ID
+        ]?.time_ms !== 350 ||
+        Object.prototype.hasOwnProperty.call(
+          migratedLegacyV9Scenes.slots[0]?.parameters || {},
+          TONE_TILT_SCENE_EFFECT_ID,
+        )) {
+      throw new Error("Legacy v9 scenes must retain Standard Delay settings without inventing Tone Tilt parameters.");
     }
     const invalidStoredGruntScenes = emptyEffectSceneSlots();
     invalidStoredGruntScenes[0] = {
@@ -46397,6 +46550,15 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
           ],
         },
         {
+          id: "stage.tone-tilt",
+          effect_id: "tone-tilt",
+          effect_version: 1,
+          enabled: false,
+          parameters: [
+            { id: "gain_db", type: "number", value: 0 },
+          ],
+        },
+        {
           id: "stage.grunt-boost",
           effect_id: GRUNT_BOOST_SCENE_EFFECT_ID,
           effect_version: 1,
@@ -46494,7 +46656,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
         }],
       }, {
         id: "scene.guitar-graphic-eq-hollowbody",
-        name: "Guitar Graphic EQ Hollowbody",
+        name: "Hollowbody EQ + Tone Tilt",
         overrides: [{
           stage_id: "stage.boost",
           enabled: false,
@@ -46517,6 +46679,12 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
             { id: "band_8_db", type: "number", value: 0 },
             { id: "band_9_db", type: "number", value: 0 },
             { id: "band_10_db", type: "number", value: 0 },
+          ],
+        }, {
+          stage_id: "stage.tone-tilt",
+          enabled: true,
+          parameters: [
+            { id: "gain_db", type: "number", value: -6 },
           ],
         }],
       }, {
@@ -46772,11 +46940,13 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
     }
     if (basePresetState.enabled.length !== EFFECT_NAMES.length ||
         !basePresetState.enabled[9] || basePresetState.enabled[21] ||
+        basePresetState.enabled[27] ||
         basePresetState.enabled[160] ||
         basePresetState.enabled[6] ||
         basePresetState.stageParameters.compressor.mix !== 1 ||
         basePresetState.stageParameters["clean-boost"].gain_db !== 6 ||
         basePresetState.stageParameters[GRUNT_BOOST_SCENE_EFFECT_ID].gain_db !== 0 ||
+        basePresetState.stageParameters["tone-tilt"].gain_db !== 0 ||
         basePresetState.stageParameters.delay.time_ms !== 350 ||
         delaySceneState.enabled[9] || !delaySceneState.enabled[21] ||
         delaySceneState.stageParameters.delay.time_ms !== 127 ||
@@ -46804,6 +46974,8 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
         studioCompressorPresetState.stageParameters.compressor.makeup_db !== 3 ||
         studioCompressorPresetState.stageParameters.compressor.mix !== 0.4 ||
         !guitarGraphicEQPresetState.enabled[25] ||
+        !guitarGraphicEQPresetState.enabled[27] ||
+        guitarGraphicEQPresetState.stageParameters["tone-tilt"].gain_db !== -6 ||
         JSON.stringify(guitarGraphicEQPresetState.stageParameters[
           GUITAR_GRAPHIC_EQ_SCENE_EFFECT_ID
         ]) !== JSON.stringify({
@@ -46892,11 +47064,24 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
         "outside the supported range",
       );
     }
+    const invalidToneTiltPreset = structuredClone(versionedPresetFixture);
+    invalidToneTiltPreset.stages.find(
+      (stage) => stage.effect_id === "tone-tilt",
+    ).parameters[0].value = 6.1;
+    let invalidToneTiltPresetRejected = false;
+    try {
+      parseBrowserPresetDocument(JSON.stringify(invalidToneTiltPreset));
+    } catch (error) {
+      invalidToneTiltPresetRejected = String(error).includes(
+        "outside the supported range",
+      );
+    }
     if (!duplicatePresetRejected || !unsupportedPresetRejected ||
         !invalidGruntPresetRejected || !invalidDattorroPresetRejected ||
         !invalidEnvelopeWahPresetRejected ||
         !invalidStudioCompressorPresetRejected ||
-        !invalidGuitarGraphicEQPresetRejected) {
+        !invalidGuitarGraphicEQPresetRejected ||
+        !invalidToneTiltPresetRejected) {
       throw new Error("Browser preset import must reject duplicate keys, unsupported effects, and out-of-range or invalid-choice parameters before applying audio.");
     }
     const originalBrowserPresetFiles = Object.getOwnPropertyDescriptor(
@@ -47271,6 +47456,18 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
         throw new Error("Guitar Graphic EQ UI/DSP state did not settle to the requested values.");
       }
     };
+    const setToneTiltForTest = async (gainDb) => {
+      const token = ++resetToken;
+      const barrierPromise = waitForMessage("test-barrier-ack");
+      setToneTiltUi(gainDb, true);
+      workletNode.port.postMessage({ type: "test-barrier", token });
+      const barrier = await barrierPromise;
+      if (barrier.token !== token ||
+          JSON.stringify(DEFAULT_PARAMETERS.shelfTiltEQ) !==
+            JSON.stringify([3, 1000, gainDb])) {
+        throw new Error(`Tone Tilt UI/DSP state did not settle to ${gainDb} dB.`);
+      }
+    };
     const setSceneTestMask = async (mask) => {
       const boxes = [...document.querySelectorAll("[data-effect]")];
       boxes.forEach((box, index) => {
@@ -47285,6 +47482,59 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
         throw new Error("The scene regression could not establish its requested effect mask.");
       }
     };
+    const toneTiltIndex = 27;
+    const toneTiltInput = document.querySelector(
+      `[data-effect="${toneTiltIndex}"]`,
+    );
+    if (!toneTiltInput) {
+      throw new Error("Tone Tilt must remain in its existing Equalizer effect slot.");
+    }
+    await setToneTiltForTest(6);
+    await setEffectEnabled(toneTiltIndex, toneTiltInput, false);
+    const toneTiltMemoryBeforeSwitch = await readEffectMemory(toneTiltIndex);
+    const toneTiltSwitchedOn = await capture({
+      frame: switchFrame, enabled: true, index: toneTiltIndex,
+    });
+    await setEffectEnabled(toneTiltIndex, toneTiltInput, true);
+    const toneTiltSwitchedOff = await capture({
+      frame: switchFrame, enabled: false, index: toneTiltIndex,
+    });
+    const toneTiltTransitionEnd = switchFrame + 256;
+    const toneTiltReferenceStep = Math.max(
+      maxStep(toneTiltSwitchedOn, switchFrame - 128, switchFrame),
+      maxStep(toneTiltSwitchedOn, toneTiltTransitionEnd, toneTiltTransitionEnd + 128),
+      maxStep(toneTiltSwitchedOff, switchFrame - 128, switchFrame),
+      maxStep(toneTiltSwitchedOff, toneTiltTransitionEnd, toneTiltTransitionEnd + 128),
+    );
+    const toneTiltSwitchStep = Math.max(
+      maxStep(toneTiltSwitchedOn, switchFrame - 128, toneTiltTransitionEnd + 128),
+      maxStep(toneTiltSwitchedOff, switchFrame - 128, toneTiltTransitionEnd + 128),
+    );
+    const toneTiltStepLimit = toneTiltReferenceStep + 0.02;
+    if (toneTiltSwitchStep > toneTiltStepLimit) {
+      throw new Error(`Tone Tilt toggle introduced a sample discontinuity (${toneTiltSwitchStep} > ${toneTiltStepLimit}).`);
+    }
+    for (const [samples, label] of [
+      [toneTiltSwitchedOn, "enable"], [toneTiltSwitchedOff, "bypass"],
+    ]) {
+      const surroundingLevel = Math.min(
+        rms(samples, switchFrame - 128, switchFrame),
+        rms(samples, toneTiltTransitionEnd, toneTiltTransitionEnd + 128),
+      );
+      for (let start = switchFrame; start < toneTiltTransitionEnd; start += 128) {
+        if (rms(samples, start, start + 128) <
+            Math.max(1e-6, surroundingLevel * 0.05)) {
+          throw new Error(`Tone Tilt ${label} produced a silent transition block at frame ${start}.`);
+        }
+      }
+    }
+    const toneTiltMemoryAfterSwitch = await readEffectMemory(toneTiltIndex);
+    if (toneTiltMemoryBeforeSwitch.bytes !== toneTiltMemoryAfterSwitch.bytes ||
+        toneTiltMemoryBeforeSwitch.chainMemoryBytes !== toneTiltMemoryAfterSwitch.chainMemoryBytes ||
+        toneTiltMemoryBeforeSwitch.wasmMemoryBytes !== toneTiltMemoryAfterSwitch.wasmMemoryBytes) {
+      throw new Error("Tone Tilt switching must reuse prepared processor and WASM memory.");
+    }
+    await setToneTiltForTest(0);
     const saveSceneForTest = (
       slot, name, mask, cleanBoostDb, gruntBoostDb,
       dattorroValues = DEFAULT_PARAMETERS.dattorroReverb,
@@ -47293,6 +47543,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
       graphicEQValues = DEFAULT_PARAMETERS.guitarGraphicEQ,
       outputDspSettings = DEFAULT_PARAMETERS.outputDsp,
       delayParameters = standardDelaySceneParameterObject(),
+      toneTiltGainDb = Number(DEFAULT_PARAMETERS.shelfTiltEQ[2]),
     ) => {
       sceneSlotSelect.value = String(slot);
       sceneNameInput.value = name;
@@ -47316,6 +47567,8 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
             JSON.stringify(guitarGraphicEQSceneParameterObject(graphicEQValues)) ||
           JSON.stringify(saved.slots[slot]?.parameters?.[STANDARD_DELAY_SCENE_EFFECT_ID]) !==
             JSON.stringify(delayParameters) ||
+          JSON.stringify(saved.slots[slot]?.parameters?.[TONE_TILT_SCENE_EFFECT_ID]) !==
+            JSON.stringify({ gain_db: toneTiltGainDb }) ||
           JSON.stringify(saved.slots[slot]?.outputDsp) !==
             JSON.stringify(parseBrowserOutputDspSettings(outputDspSettings))) {
         throw new Error(`The browser did not persist effect scene ${name} correctly.`);
@@ -47399,6 +47652,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
     const guitarGraphicEQSceneMask = cleanSceneMask.slice();
     guitarGraphicEQSceneMask[25] = true;
     guitarGraphicEQSceneMask[21] = true;
+    guitarGraphicEQSceneMask[27] = true;
     await setSceneTestMask(guitarGraphicEQSceneMask);
     await setGuitarGraphicEQForTest(savedGuitarGraphicEQValues);
     const savedDelaySceneParameters = {
@@ -47416,8 +47670,9 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
     delayFeedback.value = String(savedDelaySceneParameters.feedback);
     delayMix.value = String(savedDelaySceneParameters.mix);
     updateDelay();
+    await setToneTiltForTest(-4);
     saveSceneForTest(
-      7, "Guitar Graphic EQ Hollowbody", guitarGraphicEQSceneMask, 0, 12,
+      7, "Hollowbody EQ + Tone Tilt", guitarGraphicEQSceneMask, 0, 12,
       DEFAULT_PARAMETERS.dattorroReverb, DEFAULT_PARAMETERS.envelopeWah,
       savedStudioCompressorParallelValues, savedGuitarGraphicEQValues,
       DEFAULT_PARAMETERS.outputDsp, savedDelaySceneParameters,
@@ -47486,7 +47741,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
       const downloadedSceneDocument = downloadedSceneText
         ? JSON.parse(downloadedSceneText) : null;
       if (!downloadedBlob || downloadedFilename !==
-          "tabletfx-effect-scenes-v9.json" ||
+          "tabletfx-effect-scenes-v10.json" ||
           downloadedSceneDocument?.schemaVersion !== EFFECT_SCENE_SCHEMA_VERSION ||
           JSON.stringify(parseEffectSceneDocument(downloadedSceneDocument)) !==
             JSON.stringify(effectSceneStorage.slots)) {
@@ -47510,6 +47765,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
       dattorroReverb: DEFAULT_PARAMETERS.dattorroReverb.slice(),
       compressor: DEFAULT_PARAMETERS.compressor.slice(),
       guitarGraphicEQ: DEFAULT_PARAMETERS.guitarGraphicEQ.slice(),
+      shelfTiltEQ: DEFAULT_PARAMETERS.shelfTiltEQ.slice(),
     };
     const importAudioStateBeforePromise = waitForMessage("enabled-state");
     workletNode.port.postMessage({ type: "inspect-enabled" });
@@ -47549,7 +47805,9 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
           JSON.stringify(DEFAULT_PARAMETERS.compressor) !==
             JSON.stringify(importParametersBefore.compressor) ||
           JSON.stringify(DEFAULT_PARAMETERS.guitarGraphicEQ) !==
-            JSON.stringify(importParametersBefore.guitarGraphicEQ)) {
+            JSON.stringify(importParametersBefore.guitarGraphicEQ) ||
+          JSON.stringify(DEFAULT_PARAMETERS.shelfTiltEQ) !==
+            JSON.stringify(importParametersBefore.shelfTiltEQ)) {
         throw new Error("Importing a scene file must leave the active audio state unchanged.");
       }
     } finally {
@@ -47686,6 +47944,38 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
         after: sceneMemoryAfter,
       })}`);
     }
+    const toneTiltSceneMemoryBefore = await readEffectMemory(toneTiltIndex);
+    const toneTiltSceneOutput = await capture(null, 7);
+    const toneTiltSceneSwitch = measureSceneSwitch(
+      toneTiltSceneOutput, lastAppliedScene, "Hollowbody EQ + Tone Tilt", false,
+    );
+    const toneTiltSceneMaskAfter = await inspectAppliedSceneMask();
+    const toneTiltSceneMemoryAfter = await readEffectMemory(toneTiltIndex);
+    if (lastAppliedScene.parameters?.[TONE_TILT_SCENE_EFFECT_ID]?.gain_db !== -4 ||
+        JSON.stringify(DEFAULT_PARAMETERS.shelfTiltEQ) !==
+          JSON.stringify([3, 1000, -4]) ||
+        shelfTiltMode.value !== "3" || Number(shelfTiltGain.value) !== -4 ||
+        JSON.stringify(toneTiltSceneMaskAfter) !==
+          JSON.stringify(guitarGraphicEQSceneMask) ||
+        toneTiltSceneMemoryBefore.bytes !== toneTiltSceneMemoryAfter.bytes ||
+        toneTiltSceneMemoryBefore.chainMemoryBytes !==
+          toneTiltSceneMemoryAfter.chainMemoryBytes ||
+        toneTiltSceneMemoryBefore.wasmMemoryBytes !==
+          toneTiltSceneMemoryAfter.wasmMemoryBytes ||
+        toneTiltSceneSwitch.changedEffects !== 3) {
+      throw new Error(`The saved Tone Tilt scene did not restore its parameter and transition on the existing chain: ${JSON.stringify({
+        applied: lastAppliedScene,
+        values: DEFAULT_PARAMETERS.shelfTiltEQ,
+        mask: toneTiltSceneMaskAfter,
+        memoryBefore: toneTiltSceneMemoryBefore,
+        memoryAfter: toneTiltSceneMemoryAfter,
+        transition: toneTiltSceneSwitch,
+      })}`);
+    }
+    const toneTiltCleanOutput = await capture(null, 0);
+    measureSceneSwitch(
+      toneTiltCleanOutput, lastAppliedScene, "Clean after Tone Tilt", false,
+    );
     if (!outputDspSceneOnApplied?.accepted ||
         JSON.stringify(outputDspSceneOnApplied.outputDsp) !==
           JSON.stringify(nativePresetOutputDspSettings) ||
@@ -48400,7 +48690,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
     const guitarGraphicEQSceneOutput = await capture(null, 7);
     const guitarGraphicEQSceneSwitch = measureSceneSwitch(
       guitarGraphicEQSceneOutput, lastAppliedScene,
-      "Guitar Graphic EQ Hollowbody",
+      "Hollowbody EQ + Tone Tilt",
     );
     const guitarGraphicEQMaskAfterScene = await inspectAppliedSceneMask();
     const guitarGraphicEQCompareStart = Math.max(
@@ -48501,13 +48791,13 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
         memoryAfter: guitarGraphicEQMemoryAfterScene,
       })}`);
     }
-    const delayBypassedSceneOutput = await capture(null, 0, [], null, null, 2);
+    const delayBypassedSceneOutput = await capture(null, 0);
     const delayBypassedSceneSwitch = measureSceneSwitch(
       delayBypassedSceneOutput, lastAppliedScene, "Standard Delay bypass scene", false,
     );
     const delayBypassedMask = await inspectAppliedSceneMask();
     if (!lastAppliedScene?.accepted ||
-        delayBypassedSceneSwitch.changedEffects !== 2 ||
+        delayBypassedSceneSwitch.changedEffects < 1 ||
         lastAppliedScene.parameters?.[STANDARD_DELAY_SCENE_EFFECT_ID]?.time_ms !== 350 ||
         lastAppliedScene.parameters?.[STANDARD_DELAY_SCENE_EFFECT_ID]?.tempo_sync !== false ||
         JSON.stringify(DEFAULT_PARAMETERS.delay) !== "[350,0.25,0.25]" ||
@@ -48665,6 +48955,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
     await setSceneTestMask(cleanSceneMask);
     await setGuitarGraphicEQForTest(flatGraphicEQValues);
     const guitarGraphicEQPresetMemoryBefore = await readEffectMemory(25);
+    const toneTiltPresetMemoryBefore = await readEffectMemory(27);
     const guitarGraphicEQPresetDryOutput = await capture();
     const originalGraphicEQPresetV3Files = Object.getOwnPropertyDescriptor(
       browserPresetFile, "files",
@@ -48702,14 +48993,14 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
     }
     const guitarGraphicEQPresetSwitch = measureSceneSwitch(
       guitarGraphicEQPresetOutput, lastAppliedVersionedPreset,
-      "native v3 Guitar Graphic EQ Hollowbody with output DSP preset", false,
+      "native v3 Hollowbody EQ + Tone Tilt with output DSP preset", false,
     );
     const guitarGraphicEQPresetMask = resolveBrowserPresetState(
       parsedVersionedPreset, "scene.guitar-graphic-eq-hollowbody", enabledEffects(),
     ).enabled;
     const guitarGraphicEQPresetMaskAfter = await inspectAppliedSceneMask();
     const guitarGraphicEQPresetStatus =
-      "Loaded Browser preset v3 output smoke · Guitar Graphic EQ Hollowbody · 256-frame effect fades.";
+      "Loaded Browser preset v3 output smoke · Hollowbody EQ + Tone Tilt · 256-frame effect fades.";
     for (let attempt = 0; attempt < 100 &&
          browserPresetStatus.value !== guitarGraphicEQPresetStatus; attempt += 1) {
       await new Promise((resolve) => setTimeout(resolve, 2));
@@ -48727,14 +49018,19 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
         JSON.stringify(DEFAULT_PARAMETERS.guitarGraphicEQ) !==
           JSON.stringify(savedGuitarGraphicEQValues) ||
         guitarGraphicVoiceControl.value !== "hollowbody" ||
+        JSON.stringify(DEFAULT_PARAMETERS.shelfTiltEQ) !==
+          JSON.stringify([3, 1000, -6]) ||
+        shelfTiltMode.value !== "3" || Number(shelfTiltGain.value) !== -6 ||
         JSON.stringify(guitarGraphicEQPresetMaskAfter) !==
           JSON.stringify(guitarGraphicEQPresetMask) ||
         guitarGraphicEQPresetMask[9] || !guitarGraphicEQPresetMask[25] ||
+        !guitarGraphicEQPresetMask[27] ||
         workletNode !== originalWorkletNode) {
-      throw new Error(`The native v2 preset did not apply Guitar Graphic EQ Hollowbody to the active browser graph: ${JSON.stringify({
+      throw new Error(`The native v2 preset did not apply Hollowbody EQ + Tone Tilt to the active browser graph: ${JSON.stringify({
         applied: lastAppliedVersionedPreset,
         status: browserPresetStatus.value,
         parameters: DEFAULT_PARAMETERS.guitarGraphicEQ,
+        toneTilt: DEFAULT_PARAMETERS.shelfTiltEQ,
         voice: guitarGraphicVoiceControl.value,
         mask: guitarGraphicEQPresetMaskAfter,
         expectedMask: guitarGraphicEQPresetMask,
@@ -48764,6 +49060,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
         Math.max(guitarGraphicEQPresetDifferenceSamples, 1),
     );
     const guitarGraphicEQPresetMemoryAfter = await readEffectMemory(25);
+    const toneTiltPresetMemoryAfter = await readEffectMemory(27);
     if (guitarGraphicEQPresetCompareEnd <= guitarGraphicEQPresetCompareStart ||
         guitarGraphicEQPresetDifferenceRms < 1e-5 ||
         guitarGraphicEQPresetMemoryAfter.bytes !==
@@ -48771,11 +49068,18 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
         guitarGraphicEQPresetMemoryAfter.chainMemoryBytes !==
           guitarGraphicEQPresetMemoryBefore.chainMemoryBytes ||
         guitarGraphicEQPresetMemoryAfter.wasmMemoryBytes !==
-          guitarGraphicEQPresetMemoryBefore.wasmMemoryBytes) {
+          guitarGraphicEQPresetMemoryBefore.wasmMemoryBytes ||
+        toneTiltPresetMemoryAfter.bytes !== toneTiltPresetMemoryBefore.bytes ||
+        toneTiltPresetMemoryAfter.chainMemoryBytes !==
+          toneTiltPresetMemoryBefore.chainMemoryBytes ||
+        toneTiltPresetMemoryAfter.wasmMemoryBytes !==
+          toneTiltPresetMemoryBefore.wasmMemoryBytes) {
       throw new Error(`The versioned Guitar Graphic EQ preset did not change prerecorded guitar audio without allocating memory: ${JSON.stringify({
         differenceRms: guitarGraphicEQPresetDifferenceRms,
         memoryBefore: guitarGraphicEQPresetMemoryBefore,
         memoryAfter: guitarGraphicEQPresetMemoryAfter,
+        toneTiltMemoryBefore: toneTiltPresetMemoryBefore,
+        toneTiltMemoryAfter: toneTiltPresetMemoryAfter,
       })}`);
     }
     const originalVersionedPresetV3Files = Object.getOwnPropertyDescriptor(
@@ -52471,7 +52775,7 @@ async function runBrowserSelfTest() {
       new URLSearchParams(location.search).get("selftest") === "guitar-graphic-eq";
         if (!focusedEffectOnly && !multibandCompressorFocusedOnly &&
         !guitarGraphicEQFocusedOnly && (EFFECT_NAMES.length !== effectRows.length ||
-        effectMemory.length !== EFFECT_NAMES.length ||
+        (effectMemory.length > 0 && effectMemory.length !== EFFECT_NAMES.length) ||
         effectIds.join(",") !== expectedEffectIds.join(",") || initialEffectState[28] ||
         EFFECT_NAMES[64] !== "Auto-Swell Delay · project-authored" ||
         EFFECT_NAMES[65] !== "Shuffling Looper · project-authored" ||

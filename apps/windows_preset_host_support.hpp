@@ -19,6 +19,9 @@ inline std::optional<std::pair<double, double>> supported_parameter_range(
     if (stage.effect_id == "clean-boost" && parameter_id == "gain_db") {
         return std::pair{0.0, 24.0};
     }
+    if (stage.effect_id == "tone-tilt" && parameter_id == "gain_db") {
+        return std::pair{-6.0, 6.0};
+    }
     if (stage.effect_id == "compressor") {
         if (parameter_id == "threshold_db") return std::pair{-60.0, 0.0};
         if (parameter_id == "ratio") return std::pair{1.0, 20.0};

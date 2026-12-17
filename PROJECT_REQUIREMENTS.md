@@ -148,8 +148,10 @@ latency, and memory reporting aligned across the interface and DSP.
   changes must prepare the replacement graph off the callback path, hand it off
   at a block boundary, and crossfade old/new outputs with preallocated buffers;
   retain the old graph until the callback has finished using it. Measure the
-  temporary CPU and memory overlap. A preset transition remains an open
-  requirement while the application has no complete preset load/switch path.
+  temporary CPU and memory overlap. The application-wide preset transition
+  requirement remains open while full graph load/switch support is incomplete
+  across hosts; the existing native, browser, and Windows subsets do not close
+  that broader requirement.
 - Compare C++ and Goose on matched representative workloads before choosing a
   language for a production kernel. Keep C++ for host and platform audio work
   where it remains the best fit; do not rewrite effects wholesale based on a
