@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'">
+  <title>NAM runtime Dedicated Worker probe</title>
+  <script type="module" src="/web/nam_runtime_worker_probe.mjs"></script>
+</head>
+<body>
+  <main>
+    <h1>NAM runtime Dedicated Worker feasibility probe</h1>
+    <p>This offline browser probe uses only the checked-in A2 model and prerecorded Guitar-TECHS DI audio. It does not open an audio device or claim live playback.</p>
+    <output id="browser-test-result" data-status="waiting" aria-live="polite">Waiting for the local test fixtures…</output>
+    <pre id="browser-test-report"></pre>
+  </main>
+</body>
+</html>

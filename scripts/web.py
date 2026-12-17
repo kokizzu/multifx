@@ -926,14 +926,17 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                     timeout_seconds: float = 360,
                     post_test_report_key: str = "stereoTapeEcho",
                     drive_keyboard_waits: bool = False,
-                    file_input_steps: list[tuple[str, Path]] | None = None) -> tuple[dict, str]:
+                    file_input_steps: list[tuple[str, Path]] | None = None,
+                    fake_media_devices: bool = True) -> tuple[dict, str]:
     command = [
         chrome, "--headless=new", "--no-first-run", "--no-default-browser-check",
         "--no-sandbox", "--disable-dev-shm-usage", "--autoplay-policy=no-user-gesture-required",
-        "--use-fake-device-for-media-stream", "--mute-audio",
+        "--mute-audio",
         "--disable-features=AudioServiceOutOfProcess", "--remote-debugging-port=0",
         "--user-data-dir=" + str(profile), "about:blank",
     ]
+    if fake_media_devices:
+        command.insert(-2, "--use-fake-device-for-media-stream")
     print("+ " + " ".join(command), flush=True)
     with stderr_path.open("w", encoding="utf-8") as stderr_file:
         process = subprocess.Popen(command, cwd=ROOT, stdout=subprocess.DEVNULL,
@@ -1273,6 +1276,86 @@ def nam_inspector_browser_test() -> None:
             if result.get("status") != "passed":
                 raise SystemExit("Local NAM inspector browser regression failed.")
             print("NAM file-input parsing, bounds, metadata escaping, worker isolation, and privacy checks passed.")
+    finally:
+        server.shutdown()
+        server.server_close()
+        server_thread.join(timeout=5)
+
+
+def nam_runtime_browser_probe() -> None:
+    """Probe an isolated NAM A2 runtime in a Dedicated Worker using local fixtures only."""
+    module_js = ROOT / "build" / "web-nam-runtime" / "nam_runtime.mjs"
+    module_wasm = ROOT / "build" / "web-nam-runtime" / "nam_runtime.wasm"
+    model = ROOT / "third_party" / "NeuralAmpModelerCore" / "example_models" / "A2.nam"
+    audio = (
+        ROOT / "testdata" / "reference_audio" / "guitar-techs-p3-music"
+        / "P3_music" / "audio" / "directinput" / "directinput_01.wav"
+    )
+    for path in (module_js, module_wasm, model, audio):
+        if not path.is_file():
+            raise SystemExit(f"NAM runtime browser probe input is missing: {path}")
+    worker_source = (ROOT / "web" / "nam_runtime_worker_probe_worker.mjs").read_text(encoding="utf-8")
+    forbidden_worker_patterns = (
+        "new AudioContext(", "new webkitAudioContext(", "new AudioWorkletNode(",
+        "audioWorklet.addModule(", ".getUserMedia(", "new WebSocket(",
+    )
+    used_forbidden_apis = [pattern for pattern in forbidden_worker_patterns if pattern in worker_source]
+    if used_forbidden_apis:
+        raise SystemExit("NAM runtime Worker probe must not use device/worklet/network APIs: "
+                         + ", ".join(used_forbidden_apis))
+
+    chrome = shutil.which("google-chrome")
+    if chrome is None:
+        raise SystemExit("Google Chrome is required for `make web-test-nam-runtime-probe`")
+
+    class ProbeWebHandler(LocalWebHandler):
+        request_paths: list[str] = []
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), ProbeWebHandler)
+    server.daemon_threads = True
+    server_thread = threading.Thread(target=server.serve_forever, daemon=True)
+    server_thread.start()
+    try:
+        with tempfile.TemporaryDirectory(prefix="multifx-nam-runtime-probe-") as temp_name:
+            temp_dir = Path(temp_name)
+            ProbeWebHandler.request_paths = []
+            result, chrome_log = run_chrome_page(
+                chrome,
+                temp_dir / "chrome-profile",
+                f"http://127.0.0.1:{server.server_port}/web/nam_runtime_worker_probe.html",
+                temp_dir / "chrome-stderr.log",
+                post_test_expression="(()=>document.querySelector('#browser-test-report')?.textContent||'')()",
+                post_test_report_key="namRuntimeProbe",
+                timeout_seconds=150,
+                fake_media_devices=False,
+            )
+            print(json.dumps(result, indent=2))
+            if chrome_log:
+                print("Chrome stderr tail:")
+                print(chrome_log)
+            allowed_paths = {
+                "/web/nam_runtime_worker_probe.html",
+                "/web/nam_runtime_worker_probe.mjs",
+                "/web/nam_runtime_worker_probe_worker.mjs",
+                "/build/web-nam-runtime/nam_runtime.mjs",
+                "/build/web-nam-runtime/nam_runtime.wasm",
+                "/third_party/NeuralAmpModelerCore/example_models/A2.nam",
+                "/testdata/reference_audio/guitar-techs-p3-music/P3_music/audio/directinput/directinput_01.wav",
+                "/favicon.ico",
+            }
+            unexpected_paths = sorted(set(ProbeWebHandler.request_paths) - allowed_paths)
+            print("Same-origin browser requests: " + json.dumps(ProbeWebHandler.request_paths))
+            print("Web runtime artifacts: " + json.dumps({
+                "moduleJsBytes": module_js.stat().st_size,
+                "moduleWasmBytes": module_wasm.stat().st_size,
+                "wholeWorkerProcessMemory": "unavailable in the browser sandbox",
+            }, indent=2))
+            if unexpected_paths:
+                raise SystemExit("NAM runtime probe made unexpected local requests: "
+                                 + ", ".join(unexpected_paths))
+            if result.get("status") != "passed":
+                raise SystemExit("NAM A2 Dedicated Worker feasibility probe failed.")
+            print("NAM A2 local-fixture Worker probe passed; no live audio, no-gap, or target-device claim is made.")
     finally:
         server.shutdown()
         server.server_close()
@@ -3439,6 +3522,7 @@ def main() -> None:
         "test-guitar-graphic-eq",
         "test-jam-fretboard",
         "test-nam-inspector",
+        "web-test-nam-runtime-probe",
         "test-jam-tracks",
         "test-onboarding",
         "test-diagnostics",
@@ -3592,6 +3676,8 @@ def main() -> None:
         jam_fretboard_browser_test()
     elif action == "test-nam-inspector":
         nam_inspector_browser_test()
+    elif action == "web-test-nam-runtime-probe":
+        nam_runtime_browser_probe()
     elif action == "test-jam-tracks":
         jam_tracks_browser_test()
     elif action == "test-onboarding":

@@ -1,5 +1,5 @@
 # Offline NAM model inspection and import safety.
-.PHONY: test-nam-model-inspector test-nam-model-runtime test-nam-post-processor bench-nam-model-runtime bench-wasapi-nam-model-route test-wasapi-nam-model-route web-build-nam-inspector web-test-nam-inspector
+.PHONY: test-nam-model-inspector test-nam-model-runtime test-nam-post-processor bench-nam-model-runtime bench-wasapi-nam-model-route test-wasapi-nam-model-route web-build-nam-inspector web-test-nam-inspector web-build-nam-runtime web-test-nam-runtime-probe
 test-nam-model-inspector:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_nam_model_inspector_tests --test-filter '^tabletfx_nam_model_inspector_tests$$' --verbose
 
@@ -8,6 +8,13 @@ web-build-nam-inspector:
 
 web-test-nam-inspector: web-build-nam-inspector
 	$(PYTHON) scripts/web.py test-nam-inspector
+
+# Offline Emscripten build of the bounded NAM A2 Worker runtime probe.
+web-build-nam-runtime:
+	$(PYTHON) scripts/build_nam_runtime_web.py
+
+web-test-nam-runtime-probe: web-build-nam-runtime
+	$(PYTHON) scripts/web.py web-test-nam-runtime-probe
 
 test-nam-model-runtime:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_nam_model_runtime_tests --test-filter '^tabletfx_nam_model_runtime_tests$$' --verbose
