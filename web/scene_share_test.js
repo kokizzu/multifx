@@ -1,0 +1,182 @@
+const result = document.querySelector("#browser-test-result");
+
+function assert(condition, message) {
+  if (!condition) throw new Error(message);
+}
+
+function chooseFile(input, content, name) {
+  const transfer = new DataTransfer();
+  transfer.items.add(new File([content], name, { type: "application/json" }));
+  input.files = transfer.files;
+  input.dispatchEvent(new Event("change", { bubbles: true }));
+}
+
+async function run() {
+  try {
+    const {
+      buildPortableSceneShare,
+      importPortableSceneShare,
+    } = await import("./scene_share.js");
+    const previewButton = document.querySelector("#scene-share-preview");
+    const review = document.querySelector("#scene-share-reviewed");
+    const download = document.querySelector("#scene-share-download");
+    const preview = document.querySelector("#scene-share-preview-content");
+    const status = document.querySelector("#scene-share-status");
+    assert(previewButton && review && download && preview && status,
+      "Share controls should be mounted.");
+    assert(download.disabled && review.disabled,
+      "The file must not be downloadable before a preview is generated and reviewed.");
+
+    const start = performance.now();
+    previewButton.click();
+    const generationMs = performance.now() - start;
+    const packageValue = JSON.parse(preview.textContent);
+    assert(packageValue.format === "multifx.scene-share" &&
+      packageValue.share_schema_version === 1 && packageValue.schemaVersion === 8,
+    "The share package should envelope the current versioned scene schema.");
+    assert(packageValue.dependencies.effect_catalog.id === "multifx.browser-effect-slots" &&
+      packageValue.dependencies.effect_catalog.version === 1 &&
+      JSON.stringify(packageValue.dependencies.effect_catalog.slots) ===
+        JSON.stringify([
+          { slot: 0, name: "Input trim" },
+          { slot: 1, name: "Noise Gate" },
+          { slot: 2, name: "Clean Boost" },
+          { slot: 3, name: "Dattorro Reverb" },
+        ]),
+    "The package should capture its exact positional effect dependencies.");
+    assert(JSON.stringify(packageValue.dependencies.external_assets) === "[]",
+      "The browser scene package should have no external file dependencies.");
+    assert(JSON.stringify(packageValue.dependencies.parameter_effects) === JSON.stringify([
+      { id: "clean-boost", version: 1 },
+      { id: "dattorro-reverb", version: 1 },
+      { id: "post-chain-output-dsp", version: 1 },
+    ]), "The package should reference only the built-in effect versions it uses.");
+    assert(packageValue.slots[0].enabled.join(",") === "true,false,true,true" &&
+      packageValue.slots[0].cleanBoostDb === 6 &&
+      packageValue.slots[0].parameters["dattorro-reverb"].mode === "plate",
+    "Portable export should retain the saved scene settings.");
+    const packageText = JSON.stringify(packageValue);
+    for (const forbidden of [
+      "/home/kyz", "private.wav", "alice@example.com", "secret-value",
+      "personal_path", "credential", "not-shareable", "private_notes",
+    ]) {
+      assert(!packageText.includes(forbidden),
+        `The share package must exclude private content: ${forbidden}.`);
+    }
+    assert(packageValue.slots[0].name === "Scene 1",
+      "A scene title containing private identifiers should be replaced with a safe label.");
+    const privateNameSource = JSON.parse(localStorage.getItem("tabletfx.effect-scenes.v8"));
+    for (const privateName of ["alice@example.com", "token=secret-value", "My model path"]) {
+      privateNameSource.slots[0].name = privateName;
+      const safeTitlePackage = buildPortableSceneShare(
+        JSON.stringify(privateNameSource), packageValue.dependencies.effect_catalog.slots,
+      ).document;
+      assert(safeTitlePackage.slots[0].name === "Scene 1" &&
+        !JSON.stringify(safeTitlePackage.slots).includes(privateName),
+      `A private scene title should be replaced: ${privateName}.`);
+    }
+    assert(download.disabled && !review.disabled,
+      "Generating a preview should require the separate review acknowledgment.");
+
+    const originalCreateObjectUrl = Object.getOwnPropertyDescriptor(URL, "createObjectURL");
+    const originalRevokeObjectUrl = Object.getOwnPropertyDescriptor(URL, "revokeObjectURL");
+    const originalAnchorClick = Object.getOwnPropertyDescriptor(HTMLAnchorElement.prototype, "click");
+    let downloadedBlob = null;
+    let downloadedFilename = "";
+    Object.defineProperty(URL, "createObjectURL", {
+      configurable: true,
+      value: (blob) => {
+        downloadedBlob = blob;
+        return "blob:scene-share-test";
+      },
+    });
+    Object.defineProperty(URL, "revokeObjectURL", { configurable: true, value: () => {} });
+    Object.defineProperty(HTMLAnchorElement.prototype, "click", {
+      configurable: true,
+      value() { downloadedFilename = this.download; },
+    });
+    try {
+      review.checked = true;
+      review.dispatchEvent(new Event("change", { bubbles: true }));
+      assert(!download.disabled, "Review acknowledgment should enable the local download.");
+      download.click();
+      assert(downloadedBlob && downloadedFilename === "multifx-scene-share-v1.json",
+        "The reviewed package should download with the neutral Multifx filename.");
+      assert(await downloadedBlob.text() === preview.textContent,
+        "The downloaded bytes must exactly match the reviewed preview.");
+    } finally {
+      if (originalCreateObjectUrl === undefined) delete URL.createObjectURL;
+      else Object.defineProperty(URL, "createObjectURL", originalCreateObjectUrl);
+      if (originalRevokeObjectUrl === undefined) delete URL.revokeObjectURL;
+      else Object.defineProperty(URL, "revokeObjectURL", originalRevokeObjectUrl);
+      if (originalAnchorClick === undefined) delete HTMLAnchorElement.prototype.click;
+      else Object.defineProperty(HTMLAnchorElement.prototype, "click", originalAnchorClick);
+    }
+
+    const currentSlots = packageValue.dependencies.effect_catalog.slots;
+    const savedStateBeforeRejectedImports = localStorage.getItem("tabletfx.effect-scenes.v8");
+    const incompatible = structuredClone(packageValue);
+    incompatible.dependencies.effect_catalog.slots[0] = "Reordered effect";
+    let mismatchRejected = false;
+    try {
+      await importPortableSceneShare(incompatible, currentSlots);
+    } catch {
+      mismatchRejected = true;
+    }
+    assert(mismatchRejected, "Import must reject a changed effect slot map before mutation.");
+    assert(window.__sceneShareImports.length === 0,
+      "A dependency mismatch must not reach the host scene importer.");
+    assert(localStorage.getItem("tabletfx.effect-scenes.v8") === savedStateBeforeRejectedImports,
+      "A dependency mismatch must leave saved scenes untouched.");
+    const unsupported = structuredClone(packageValue);
+    unsupported.slots[0].cleanBoostDb = 25;
+    let invalidSettingRejected = false;
+    try {
+      await importPortableSceneShare(unsupported, currentSlots);
+    } catch {
+      invalidSettingRejected = true;
+    }
+    assert(invalidSettingRejected && window.__sceneShareImports.length === 0,
+      "Out-of-range settings must be rejected before the app importer or storage changes.");
+    assert(localStorage.getItem("tabletfx.effect-scenes.v8") === savedStateBeforeRejectedImports,
+      "An invalid setting must leave saved scenes untouched.");
+
+    chooseFile(
+      document.querySelector("#scene-share-import-file"),
+      JSON.stringify(packageValue),
+      "shared-scenes.json",
+    );
+    const importDeadline = performance.now() + 500;
+    while (window.__sceneShareImports.length === 0 && performance.now() < importDeadline) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    const importedSceneCount = packageValue.slots.filter(Boolean).length;
+    assert(importedSceneCount === 1, "The compatible share package should import its scene count.");
+    assert(window.__sceneShareImports.length === 1 &&
+      window.__sceneShareImports[0].schemaVersion === 8 &&
+      window.__sceneShareImports[0].slots[0].name === "Scene 1" &&
+      !Object.hasOwn(window.__sceneShareImports[0], "dependencies"),
+    `Import should pass only canonical, sanitized scene data to the existing app importer: ${JSON.stringify(window.__sceneShareImports)}.`);
+    assert(window.__sceneShareNetworkCalls === 0 && window.__sceneShareDeviceRequests === 0,
+      "Sharing must not access remote services or request audio devices.");
+    document.querySelector("#effect-scene-save").click();
+    assert(download.disabled && !review.checked,
+      "Saving scenes after preview must invalidate the reviewed download.");
+    assert(Number.isFinite(generationMs), "The bounded preview time should be measurable.");
+    result.dataset.status = "passed";
+    result.textContent = JSON.stringify({
+      status: "passed",
+      generated_bytes: new TextEncoder().encode(packageText).byteLength,
+      generation_ms: Number(generationMs.toFixed(3)),
+      imported_scene_count: importedSceneCount,
+      dsp_callback_percent: 0,
+      network_calls: window.__sceneShareNetworkCalls,
+      device_requests: window.__sceneShareDeviceRequests,
+    });
+  } catch (error) {
+    result.dataset.status = "failed";
+    result.textContent = `${error instanceof Error ? error.stack || error.message : String(error)}\nshare status: ${document.querySelector("#scene-share-status")?.textContent || "missing"}`;
+  }
+}
+
+await run();

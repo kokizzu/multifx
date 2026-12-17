@@ -57,6 +57,11 @@ h2 { margin-bottom: 0; font-size: 1.12rem; letter-spacing: -0.02em; }
 .diagnostics-options input { width: 18px; height: 18px; flex: 0 0 auto; accent-color: #6ad7bd; }
 .diagnostics-actions { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 16px; }
 .diagnostics-preview { max-height: 22rem; margin: 12px 0 0; padding: 14px; overflow: auto; border: 1px solid #293442; border-radius: 10px; background: #111821; color: #dce5ef; font-size: 0.76rem; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.scene-share-panel { margin-top: 18px; padding: 14px; border: 1px solid #293442; border-radius: 12px; background: #111821; }
+.scene-share-panel > summary { color: #dce5ef; font-weight: 700; cursor: pointer; }
+.scene-share-panel > summary:focus-visible, .scene-share-review input:focus-visible { outline: 2px solid #6ad7bd; outline-offset: 3px; }
+.scene-share-review { display: flex; align-items: flex-start; gap: 9px; margin-top: 12px; color: #c7d1dd; font-size: 0.82rem; }
+.scene-share-review input { width: 18px; height: 18px; flex: 0 0 auto; accent-color: #6ad7bd; }
 .section-heading { margin-bottom: 20px; }
 .status { color: #aab6c7; font-size: 0.82rem; }
 .status[data-state="ready"] { color: #8fe0bd; }

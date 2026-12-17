@@ -232,6 +232,10 @@ web-test-onboarding:
 web-test-diagnostics:
 	$(PYTHON) scripts/web.py test-diagnostics
 
+.PHONY: web-test-scene-share
+web-test-scene-share:
+	$(PYTHON) scripts/web.py test-scene-share
+
 .PHONY: web-test-mono-guitar-synth-arpeggiator
 web-test-mono-guitar-synth-arpeggiator: test web-build
 	$(PYTHON) scripts/web.py test-mono-guitar-synth-arpeggiator

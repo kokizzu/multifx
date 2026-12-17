@@ -1,0 +1,402 @@
+import { redactDiagnosticText } from "./diagnostics.js";
+
+const STORAGE_KEY = "tabletfx.effect-scenes.v8";
+const SCENE_SCHEMA_VERSION = 8;
+const SHARE_SCHEMA_VERSION = 1;
+const MAX_SHARE_BYTES = 64 * 1024;
+const FORMAT = "multifx.scene-share";
+const EFFECT_CATALOG_ID = "multifx.browser-effect-slots";
+const EFFECT_CATALOG_VERSION = 1;
+const PARAMETER_EFFECT_VERSIONS = Object.freeze({
+  "clean-boost": 1,
+  "grunt-boost-project-authored": 1,
+  "dattorro-reverb": 1,
+  "envelope-wah": 1,
+  compressor: 1,
+  "guitar-graphic-eq": 1,
+  "post-chain-output-dsp": 1,
+});
+const SENSITIVE_TITLE = /(?:path|file|token|secret|password|credential|calibration|recording|model|api[-_ ]?key|authorization|email|https?:\/\/)/i;
+
+function isRecord(value) {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return false;
+  const prototype = Object.getPrototypeOf(value);
+  return prototype === Object.prototype || prototype === null;
+}
+
+function requireRecord(value, label) {
+  if (!isRecord(value)) throw new Error(`${label} must be an object.`);
+}
+
+function requireExactKeys(value, keys, label) {
+  requireRecord(value, label);
+  const actual = Object.keys(value).sort();
+  const expected = [...keys].sort();
+  if (JSON.stringify(actual) !== JSON.stringify(expected)) {
+    throw new Error(`${label} has missing or unsupported fields.`);
+  }
+}
+
+function stableJson(value) {
+  if (Array.isArray(value)) return `[${value.map(stableJson).join(",")}]`;
+  if (!isRecord(value)) return JSON.stringify(value);
+  return `{${Object.keys(value).sort().map((key) =>
+    `${JSON.stringify(key)}:${stableJson(value[key])}`).join(",")}}`;
+}
+
+function requireNumber(value, minimum, maximum, label, step = null) {
+  if (typeof value !== "number" || !Number.isFinite(value) ||
+      value < minimum || value > maximum ||
+      (step !== null && Math.abs(value / step - Math.round(value / step)) > 1e-6)) {
+    throw new Error(`${label} is outside its supported range.`);
+  }
+  return value;
+}
+
+function effectSlotReferences() {
+  const controls = [...document.querySelectorAll(
+    ".chain-panel input[type=checkbox][data-effect]",
+  )];
+  if (!controls.length || controls.length > 256) {
+    throw new Error("The current effect-slot catalog is unavailable or too large.");
+  }
+  const names = controls.map((control, slot) => {
+    const name = control.closest(".effect-row")?.querySelector(".effect-name")?.textContent?.trim();
+    if (!name || name.length > 128) {
+      throw new Error(`Effect slot ${slot + 1} has no safe display name.`);
+    }
+    return { slot, name };
+  });
+  if (new Set(names.map(({ name }) => name)).size !== names.length) {
+    throw new Error("The current effect-slot labels are ambiguous; sharing is disabled.");
+  }
+  return names;
+}
+
+function copyOutputDsp(value) {
+  requireExactKeys(value, ["modulation", "delay"], "Scene output DSP");
+  const modulation = value.modulation;
+  const delay = value.delay;
+  requireExactKeys(modulation, ["enabled", "type", "voices"], "Scene modulation");
+  requireExactKeys(delay, ["enabled", "time_ms", "feedback_percent", "mix_percent"], "Scene delay");
+  requireExactKeys(modulation.voices, ["chorus", "tremolo", "phaser", "flanger"], "Modulation voices");
+  if (typeof modulation.enabled !== "boolean" ||
+      !["chorus", "tremolo", "phaser", "flanger"].includes(modulation.type) ||
+      typeof delay.enabled !== "boolean") {
+    throw new Error("Scene output DSP contains an unsupported option.");
+  }
+  const voices = {};
+  for (const kind of ["chorus", "tremolo", "phaser", "flanger"]) {
+    const voice = modulation.voices[kind];
+    requireExactKeys(voice, ["rate_hz", "depth_percent", "level_percent"], `${kind} voice`);
+    voices[kind] = {
+      rate_hz: requireNumber(voice.rate_hz, 0.05, 10, `${kind} rate`),
+      depth_percent: requireNumber(voice.depth_percent, 0, 100, `${kind} depth`),
+      level_percent: requireNumber(voice.level_percent, 0, 100, `${kind} level`),
+    };
+  }
+  return {
+    modulation: { enabled: modulation.enabled, type: modulation.type, voices },
+    delay: {
+      enabled: delay.enabled,
+      time_ms: requireNumber(delay.time_ms, 1, 2000, "Delay time"),
+      feedback_percent: requireNumber(delay.feedback_percent, 0, 95, "Delay feedback"),
+      mix_percent: requireNumber(delay.mix_percent, 0, 100, "Delay mix"),
+    },
+  };
+}
+
+function copyParameters(parameters) {
+  requireRecord(parameters, "Scene parameters");
+  const result = {};
+  for (const [effectId, values] of Object.entries(parameters)) {
+    if (!Object.hasOwn(PARAMETER_EFFECT_VERSIONS, effectId) ||
+        effectId === "clean-boost" || effectId === "post-chain-output-dsp") {
+      throw new Error(`Scene parameter dependency '${effectId}' is unsupported.`);
+    }
+    requireRecord(values, `${effectId} parameters`);
+    if (effectId === "grunt-boost-project-authored") {
+      requireExactKeys(values, ["gain_db"], "Grunt Boost parameters");
+      result[effectId] = { gain_db: requireNumber(values.gain_db, 0, 20, "Grunt Boost", 0.1) };
+    } else if (effectId === "dattorro-reverb") {
+      requireExactKeys(values, ["mode", "time_seconds", "predelay_ms", "color_percent", "mix_percent"], "Dattorro parameters");
+      if (!["room", "plate", "large"].includes(values.mode)) throw new Error("Dattorro mode is unsupported.");
+      result[effectId] = {
+        mode: values.mode,
+        time_seconds: requireNumber(values.time_seconds, 0.2, 10, "Dattorro time"),
+        predelay_ms: requireNumber(values.predelay_ms, 0, 100, "Dattorro predelay"),
+        color_percent: requireNumber(values.color_percent, 0, 100, "Dattorro color"),
+        mix_percent: requireNumber(values.mix_percent, 0, 100, "Dattorro mix"),
+      };
+    } else if (effectId === "envelope-wah") {
+      const ranges = {
+        sensitivity: [0, 1], minimum_hz: [20, 5000], maximum_hz: [20, 30000],
+        resonance_q: [0.7, 10], level_db: [-24, 12], attack_ms: [0, 2000],
+        release_ms: [0, 5000], smoothing_ms: [0, 1000],
+      };
+      const choices = ["direction", "filter_mode", "voicing"];
+      requireExactKeys(values, [...Object.keys(ranges), ...choices], "Envelope Wah parameters");
+      if (!["up", "down"].includes(values.direction) ||
+          !["lowpass", "bandpass", "highpass"].includes(values.filter_mode) ||
+          typeof values.voicing !== "string" || !/^[a-z0-9-]{1,64}$/.test(values.voicing)) {
+        throw new Error("Envelope Wah choices are unsupported.");
+      }
+      result[effectId] = {
+        direction: values.direction,
+        filter_mode: values.filter_mode,
+        voicing: values.voicing,
+      };
+      for (const [key, [minimum, maximum]] of Object.entries(ranges)) {
+        result[effectId][key] = requireNumber(values[key], minimum, maximum, `Envelope Wah ${key}`);
+      }
+    } else if (effectId === "compressor") {
+      const ranges = {
+        threshold_db: [-60, 0], ratio: [1, 20], knee_db: [0, 18],
+        attack_ms: [0.1, 200], release_ms: [5, 2000], makeup_db: [-12, 18], mix: [0, 1],
+      };
+      requireExactKeys(values, Object.keys(ranges), "Compressor parameters");
+      result[effectId] = {};
+      for (const [key, [minimum, maximum]] of Object.entries(ranges)) {
+        result[effectId][key] = requireNumber(values[key], minimum, maximum, `Compressor ${key}`);
+      }
+    } else if (effectId === "guitar-graphic-eq") {
+      requireExactKeys(values, ["layout", "bandwidth_mode", "outer_band_mode", "master_q", "gains_db"], "Graphic EQ parameters");
+      if (!["five", "seven", "ten"].includes(values.layout) ||
+          !["constant", "variable"].includes(values.bandwidth_mode) ||
+          !["peaking", "shelving"].includes(values.outer_band_mode) ||
+          !Array.isArray(values.gains_db) || values.gains_db.length !== 10) {
+        throw new Error("Graphic EQ choices or bands are unsupported.");
+      }
+      result[effectId] = {
+        layout: values.layout,
+        bandwidth_mode: values.bandwidth_mode,
+        outer_band_mode: values.outer_band_mode,
+        master_q: requireNumber(values.master_q, 0.25, 4, "Graphic EQ Q", 0.05),
+        gains_db: values.gains_db.map((gain, index) =>
+          requireNumber(gain, -12, 12, `Graphic EQ band ${index + 1}`, 0.5)),
+      };
+    }
+  }
+  return result;
+}
+
+function projectScene(scene, index, effectSlotCount) {
+  if (scene === null) return null;
+  requireRecord(scene, `Scene ${index + 1}`);
+  if (typeof scene.name !== "string" || !scene.name.trim() || scene.name.length > 32 ||
+      !Array.isArray(scene.enabled) || scene.enabled.length !== effectSlotCount ||
+      scene.enabled.some((enabled) => typeof enabled !== "boolean")) {
+    throw new Error(`Scene ${index + 1} is incomplete or uses a different effect-slot count.`);
+  }
+  const originalName = scene.name.trim();
+  const redactedName = redactDiagnosticText(originalName);
+  const name = SENSITIVE_TITLE.test(originalName) || redactedName !== originalName
+    ? `Scene ${index + 1}`
+    : originalName;
+  const result = {
+    name,
+    enabled: scene.enabled.slice(),
+    outputDsp: copyOutputDsp(scene.outputDsp),
+  };
+  if (Object.hasOwn(scene, "cleanBoostDb")) {
+    result.cleanBoostDb = requireNumber(scene.cleanBoostDb, 0, 24, "Clean Boost", 0.5);
+  }
+  if (Object.hasOwn(scene, "parameters")) result.parameters = copyParameters(scene.parameters);
+  return result;
+}
+
+function projectSceneLibrary(parsed, effectSlotCount) {
+  requireRecord(parsed, "Saved scene library");
+  if (parsed.schemaVersion !== SCENE_SCHEMA_VERSION || !Array.isArray(parsed.slots) ||
+      parsed.slots.length !== 8) {
+    throw new Error("Share packs currently require saved browser scene schema v8. Save or import scenes once to migrate older data.");
+  }
+  const slots = parsed.slots.map((scene, index) => projectScene(scene, index, effectSlotCount));
+  if (!slots.some(Boolean)) throw new Error("Save at least one scene before preparing a share file.");
+  return { schemaVersion: SCENE_SCHEMA_VERSION, slots };
+}
+
+function dependencyReferences(sceneLibrary, effectSlots) {
+  const parameterEffects = new Set();
+  for (const scene of sceneLibrary.slots) {
+    if (!scene) continue;
+    if (Object.hasOwn(scene, "cleanBoostDb")) parameterEffects.add("clean-boost");
+    for (const effectId of Object.keys(scene.parameters || {})) parameterEffects.add(effectId);
+    if (scene.outputDsp) parameterEffects.add("post-chain-output-dsp");
+  }
+  return {
+    effect_catalog: {
+      id: EFFECT_CATALOG_ID,
+      version: EFFECT_CATALOG_VERSION,
+      slots: effectSlots,
+    },
+    parameter_effects: [...parameterEffects].sort().map((id) => ({
+      id,
+      version: PARAMETER_EFFECT_VERSIONS[id],
+    })),
+    external_assets: [],
+  };
+}
+
+export function buildPortableSceneShare(savedText, effectSlots = effectSlotReferences()) {
+  if (typeof savedText !== "string" || new TextEncoder().encode(savedText).byteLength > MAX_SHARE_BYTES) {
+    throw new Error("Saved scene data exceeds the 64 KiB share limit.");
+  }
+  const parsed = JSON.parse(savedText);
+  const sceneLibrary = projectSceneLibrary(parsed, effectSlots.length);
+  const share = {
+    format: FORMAT,
+    share_schema_version: SHARE_SCHEMA_VERSION,
+    schemaVersion: SCENE_SCHEMA_VERSION,
+    dependencies: dependencyReferences(sceneLibrary, effectSlots),
+    slots: sceneLibrary.slots,
+  };
+  const text = JSON.stringify(share, null, 2);
+  if (new TextEncoder().encode(text).byteLength > MAX_SHARE_BYTES) {
+    throw new Error("The reviewed scene share file would exceed the 64 KiB limit.");
+  }
+  return { document: share, text };
+}
+
+function validateShareDocument(documentValue, currentEffectSlots) {
+  requireExactKeys(documentValue, ["format", "share_schema_version", "schemaVersion", "dependencies", "slots"], "Scene share file");
+  if (documentValue.format !== FORMAT || documentValue.share_schema_version !== SHARE_SCHEMA_VERSION ||
+      documentValue.schemaVersion !== SCENE_SCHEMA_VERSION) {
+    throw new Error("This scene share file version is not supported.");
+  }
+  requireExactKeys(documentValue.dependencies, ["effect_catalog", "parameter_effects", "external_assets"], "Dependencies");
+  const dependencies = documentValue.dependencies;
+  requireExactKeys(dependencies.effect_catalog, ["id", "version", "slots"], "Effect catalog dependency");
+  if (dependencies.effect_catalog.id !== EFFECT_CATALOG_ID ||
+      dependencies.effect_catalog.version !== EFFECT_CATALOG_VERSION ||
+      stableJson(dependencies.effect_catalog.slots) !== stableJson(currentEffectSlots)) {
+    throw new Error("This scene file uses a different effect order; it was not imported.");
+  }
+  if (!Array.isArray(dependencies.external_assets) || dependencies.external_assets.length !== 0) {
+    throw new Error("Scene share files cannot contain external assets or model binaries.");
+  }
+  if (!Array.isArray(dependencies.parameter_effects) ||
+      dependencies.parameter_effects.some((item) => {
+        return !isRecord(item) || Object.keys(item).sort().join(",") !== "id,version" ||
+          !Object.hasOwn(PARAMETER_EFFECT_VERSIONS, item.id) ||
+          PARAMETER_EFFECT_VERSIONS[item.id] !== item.version;
+      })) {
+    throw new Error("Scene share file has an unsupported parameter dependency.");
+  }
+  const sceneLibrary = projectSceneLibrary({
+    schemaVersion: documentValue.schemaVersion,
+    slots: documentValue.slots,
+  }, currentEffectSlots.length);
+  const expected = dependencyReferences(sceneLibrary, currentEffectSlots);
+  if (stableJson(dependencies) !== stableJson(expected)) {
+    throw new Error("Scene dependency references do not match the saved settings.");
+  }
+  return sceneLibrary;
+}
+
+export async function importPortableSceneShare(documentValue, currentEffectSlots = effectSlotReferences()) {
+  const sceneLibrary = validateShareDocument(documentValue, currentEffectSlots);
+  const input = document.querySelector("#effect-scene-import-file");
+  if (!input || typeof DataTransfer !== "function") {
+    throw new Error("This browser cannot hand the validated scenes to the app importer.");
+  }
+  const transfer = new DataTransfer();
+  transfer.items.add(new File([
+    JSON.stringify(sceneLibrary),
+  ], "multifx-shared-scenes-v8.json", { type: "application/json" }));
+  input.files = transfer.files;
+  input.dispatchEvent(new Event("change", { bubbles: true }));
+  return { populatedSlots: sceneLibrary.slots.filter(Boolean).length };
+}
+
+function initializeSceneShare() {
+  const previewButton = document.querySelector("#scene-share-preview");
+  if (!previewButton) return;
+  const review = document.querySelector("#scene-share-reviewed");
+  const download = document.querySelector("#scene-share-download");
+  const preview = document.querySelector("#scene-share-preview-content");
+  const status = document.querySelector("#scene-share-status");
+  const importButton = document.querySelector("#scene-share-import-button");
+  const importFile = document.querySelector("#scene-share-import-file");
+  const sceneSaveButton = document.querySelector("#effect-scene-save");
+  const sceneImportFile = document.querySelector("#effect-scene-import-file");
+  let reviewedText = null;
+
+  const invalidate = (message) => {
+    reviewedText = null;
+    review.checked = false;
+    review.disabled = true;
+    download.disabled = true;
+    if (message) status.textContent = message;
+  };
+
+  previewButton.addEventListener("click", () => {
+    try {
+      const savedText = localStorage.getItem(STORAGE_KEY);
+      if (savedText === null) throw new Error("Save at least one scene before preparing a share file.");
+      const { text } = buildPortableSceneShare(savedText);
+      preview.textContent = text;
+      reviewedText = text;
+      review.checked = false;
+      review.disabled = false;
+      download.disabled = true;
+      status.textContent = "Preview ready. Private title text was replaced where detected; review the exact file before download.";
+    } catch (error) {
+      preview.textContent = "No share file is ready.";
+      invalidate(error instanceof Error ? error.message : "Could not prepare scene share file.");
+    }
+  });
+
+  review.addEventListener("change", () => {
+    download.disabled = !reviewedText || !review.checked;
+  });
+
+  download.addEventListener("click", () => {
+    if (!reviewedText || !review.checked || preview.textContent !== reviewedText) {
+      invalidate("Review the current preview before downloading.");
+      return;
+    }
+    const blob = new Blob([reviewedText], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = "multifx-scene-share-v1.json";
+    anchor.hidden = true;
+    document.body.append(anchor);
+    anchor.click();
+    anchor.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 0);
+    status.textContent = "Downloaded the reviewed scene file locally. It was not sent.";
+  });
+
+  importButton.addEventListener("click", () => importFile.click());
+  importFile.addEventListener("change", async () => {
+    const file = importFile.files?.[0];
+    importFile.value = "";
+    if (!file) return;
+    if (file.size > MAX_SHARE_BYTES) {
+      status.textContent = "Scene share file exceeds the 64 KiB limit.";
+      return;
+    }
+    try {
+      const documentValue = JSON.parse(await file.text());
+      const currentSlots = effectSlotReferences();
+      const result = await importPortableSceneShare(documentValue, currentSlots);
+      status.textContent = `Validated ${result.populatedSlots} scene${result.populatedSlots === 1 ? "" : "s"}; the app importer is checking each setting.`;
+    } catch (error) {
+      status.textContent = error instanceof Error
+        ? `Import rejected; saved scenes are unchanged: ${error.message}`
+        : "Import rejected; saved scenes are unchanged.";
+    }
+  });
+
+  sceneSaveButton?.addEventListener("click", () => invalidate("Saved scenes changed; prepare a fresh preview."));
+  sceneImportFile?.addEventListener("change", () => invalidate("Saved scenes changed; prepare a fresh preview."));
+  window.addEventListener("storage", (event) => {
+    if (event.key === STORAGE_KEY || event.key === null) {
+      invalidate("Saved scenes changed in another tab; prepare a fresh preview.");
+    }
+  });
+}
+
+initializeSceneShare();

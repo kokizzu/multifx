@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Local scene sharing test</title>
+  <link rel="stylesheet" href="/web/style.css">
+</head>
+<body>
+  <main class="app-shell">
+    <section class="panel chain-panel" aria-label="Scene dependency fixture">
+      <label class="effect-row"><input type="checkbox" data-effect="0"><span class="effect-name">Input trim</span></label>
+      <label class="effect-row"><input type="checkbox" data-effect="1"><span class="effect-name">Noise Gate</span></label>
+      <label class="effect-row"><input type="checkbox" data-effect="9"><span class="effect-name">Clean Boost</span></label>
+      <label class="effect-row"><input type="checkbox" data-effect="162"><span class="effect-name">Dattorro Reverb</span></label>
+    </section>
+    <section class="panel">
+      <button id="scene-share-preview" type="button">Prepare share file</button>
+      <label><input id="scene-share-reviewed" type="checkbox" disabled> I reviewed this file</label>
+      <button id="scene-share-download" type="button" disabled>Download reviewed file</button>
+      <p id="scene-share-status" role="status"></p>
+      <pre id="scene-share-preview-content" tabindex="0"></pre>
+      <button id="scene-share-import-button" type="button">Import shared scenes</button>
+      <input id="scene-share-import-file" type="file" hidden>
+      <input id="effect-scene-import-file" type="file" hidden>
+      <output id="effect-scene-status" role="status"></output>
+      <button id="effect-scene-save" type="button">Save scene test action</button>
+      <pre id="browser-test-result" data-status="not-running" hidden></pre>
+    </section>
+  </main>
+  <script>
+    window.__sceneShareNetworkCalls = 0;
+    window.__sceneShareDeviceRequests = 0;
+    window.fetch = (...args) => {
+      window.__sceneShareNetworkCalls += 1;
+      return Promise.reject(new Error("Unexpected network request"));
+    };
+    XMLHttpRequest.prototype.open = (...args) => {
+      window.__sceneShareNetworkCalls += 1;
+      throw new Error("Unexpected XHR request");
+    };
+    navigator.sendBeacon = (...args) => {
+      window.__sceneShareNetworkCalls += 1;
+      return false;
+    };
+    if (navigator.mediaDevices?.getUserMedia) {
+      navigator.mediaDevices.getUserMedia = (...args) => {
+        window.__sceneShareDeviceRequests += 1;
+        return Promise.reject(new Error("Unexpected device request"));
+      };
+    }
+    const sampleScene = {
+      name: "/home/kyz/private.wav",
+      enabled: [true, false, true, true],
+      cleanBoostDb: 6,
+      outputDsp: {
+        modulation: {
+          enabled: false,
+          type: "chorus",
+          voices: {
+            chorus: { rate_hz: 1, depth_percent: 35, level_percent: 35 },
+            tremolo: { rate_hz: 4, depth_percent: 55, level_percent: 100 },
+            phaser: { rate_hz: 0.6, depth_percent: 55, level_percent: 65 },
+            flanger: { rate_hz: 0.25, depth_percent: 35, level_percent: 35 },
+          },
+        },
+        delay: { enabled: false, time_ms: 320, feedback_percent: 25, mix_percent: 18 },
+      },
+      parameters: {
+        "dattorro-reverb": {
+          mode: "plate", time_seconds: 2.2, predelay_ms: 18,
+          color_percent: 52, mix_percent: 28,
+        },
+      },
+      personal_path: "/home/kyz/hidden.wav",
+      credential: "secret-value",
+      model_bytes: "not-shareable",
+    };
+    localStorage.setItem("tabletfx.effect-scenes.v8", JSON.stringify({
+      schemaVersion: 8,
+      slots: [sampleScene, null, null, null, null, null, null, null],
+      private_notes: "must not export",
+    }));
+    window.__sceneShareImports = [];
+    document.querySelector("#effect-scene-import-file").addEventListener("change", async (event) => {
+      const file = event.currentTarget.files?.[0];
+      if (file) window.__sceneShareImports.push(JSON.parse(await file.text()));
+    });
+  </script>
+  <script type="module" src="/web/scene_share_test.js"></script>
+</body>
+</html>
