@@ -8,6 +8,8 @@ from pathlib import Path
 import shutil
 import subprocess
 
+from nam_web_sources import nam_include_arguments, nam_source_paths
+
 
 ROOT = Path(__file__).resolve().parents[1]
 SDK_ROOT = Path(os.environ.get("TABLETFX_EMSDK_ROOT", "/tmp/multifx-emsdk"))
@@ -20,26 +22,6 @@ MAXIMUM_MEMORY_BYTES = 128 * 1024 * 1024
 MAX_DOCUMENT_BYTES = 16 * 1024 * 1024
 
 CORE_ROOT = ROOT / "third_party" / "NeuralAmpModelerCore"
-CORE_SOURCES = [
-    "activations.cpp",
-    "conv1d.cpp",
-    "convnet.cpp",
-    "container.cpp",
-    "dsp.cpp",
-    "get_dsp.cpp",
-    "linear.cpp",
-    "lstm.cpp",
-    "nam_file.cpp",
-    "ring_buffer.cpp",
-    "sequential.cpp",
-    "util.cpp",
-    "wav.cpp",
-    "wavenet/a2_fast.cpp",
-    "wavenet/model.cpp",
-    "wavenet/slimmable.cpp",
-]
-
-
 def emscripten_compiler() -> str:
     compiler = shutil.which("em++")
     if compiler is None:
@@ -61,26 +43,16 @@ def emscripten_compiler() -> str:
 
 
 def build_command(compiler: str) -> list[str]:
-    nam_root = CORE_ROOT / "NAM"
-    dependencies = CORE_ROOT / "Dependencies"
     sources = [
         ROOT / "src" / "web" / "nam_runtime_wasm.cpp",
-        ROOT / "src" / "nam" / "model_runtime.cpp",
-        ROOT / "src" / "nam" / "post_processor.cpp",
-        ROOT / "src" / "nam" / "weights_hash.cpp",
-        ROOT / "src" / "nam" / "model_inspector.cpp",
-        ROOT / "src" / "nam" / "sha256.cpp",
-        *(nam_root / source for source in CORE_SOURCES),
+        *(Path(source) for source in nam_source_paths(ROOT)),
     ]
     return [
         compiler,
         "-std=c++20", "-O3", "-flto", "-fexceptions",
         "-Wall", "-Wextra", "-Wpedantic", "-Wconversion", "-Wshadow",
-        "-DNAM_SAMPLE_FLOAT", "-DNAM_ENABLE_A2_FAST",
+        *nam_include_arguments(ROOT),
         "-I", str(ROOT / "include"),
-        "-isystem", str(nam_root),
-        "-isystem", str(dependencies / "eigen"),
-        "-isystem", str(dependencies / "nlohmann"),
         *(str(source) for source in sources),
         "-Wl,--gc-sections",
         "-sMODULARIZE=1", "-sEXPORT_ES6=1",

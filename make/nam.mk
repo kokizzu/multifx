@@ -1,5 +1,5 @@
 # Offline NAM model inspection and import safety.
-.PHONY: test-nam-model-inspector test-nam-model-runtime test-nam-post-processor bench-nam-model-runtime bench-wasapi-nam-model-route test-wasapi-nam-model-route web-build-nam-inspector web-test-nam-inspector web-build-nam-runtime web-test-nam-runtime-probe
+.PHONY: test-nam-model-inspector test-nam-model-runtime test-nam-post-processor bench-nam-model-runtime bench-wasapi-nam-model-route test-wasapi-nam-model-route web-build-nam-inspector web-test-nam-inspector web-build-nam-runtime web-test-nam-runtime-probe web-test-nam-chain web-test-nam-chain-current web-test-nam-model-worklet web-test-nam-model-worklet-current
 test-nam-model-inspector:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_nam_model_inspector_tests --test-filter '^tabletfx_nam_model_inspector_tests$$' --verbose
 
@@ -15,6 +15,20 @@ web-build-nam-runtime:
 
 web-test-nam-runtime-probe: web-build-nam-runtime
 	$(PYTHON) scripts/web.py web-test-nam-runtime-probe
+
+# Production browser-WASM NAM chain and AudioWorklet acceptance checks.
+web-test-nam-chain: web-build
+	$(PYTHON) scripts/web.py test-nam-chain
+
+# Re-run browser assertions against the most recently built production WASM.
+web-test-nam-chain-current:
+	$(PYTHON) scripts/web.py test-nam-chain
+
+web-test-nam-model-worklet: test web-build
+	$(PYTHON) scripts/web.py test-nam-model-worklet
+
+web-test-nam-model-worklet-current:
+	$(PYTHON) scripts/web.py test-nam-model-worklet
 
 test-nam-model-runtime:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_nam_model_runtime_tests --test-filter '^tabletfx_nam_model_runtime_tests$$' --verbose

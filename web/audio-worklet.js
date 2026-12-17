@@ -105,7 +105,7 @@ const FOUR_OSC_GENERATOR_INDEX = EFFECTS.indexOf("four-osc-generator");
 const MAX_BLOCK_FRAMES = 8192;
 const STATS_HEADER_WORDS = 2;
 const STATS_RING_BLOCKS = 512;
-const STATS_EFFECT_SLOTS = EFFECTS.length + 24;
+const STATS_EFFECT_SLOTS = EFFECTS.length + 25;
 const COMPRESSOR_GAIN_REDUCTION_READ_INTERVAL_BLOCKS = 16;
 const METER_INPUT_PEAK = EFFECTS.length + 2;
 const METER_INPUT_RMS = EFFECTS.length + 3;
@@ -125,6 +125,7 @@ const XR1_GLOBAL_OUTPUT_EQ_TIME = EFFECTS.length + 16;
 const COMPRESSOR_GAIN_REDUCTION_SLOT_BASE = EFFECTS.length + 17;
 const COMPRESSOR_GAIN_REDUCTION_TIME = EFFECTS.length + 22;
 const OUTPUT_DSP_TIME = EFFECTS.length + 23;
+const NAM_PROCESS_TIME = EFFECTS.length + 24;
 const COMPRESSOR_GAIN_REDUCTION_EFFECT_IDS = [5, 6, 23, 24, 45];
 const DEFAULT_OUTPUT_DSP_SETTINGS = {
   modulation: {
@@ -422,9 +423,24 @@ function configurePlexDelay(module, chain, parameters = {}) {
 
 const wasmModulePromise = createWasmModule({ noInitialRun: true });
 
-const hasHighResolutionTimer = Boolean(
-  globalThis.performance && typeof globalThis.performance.now === "function",
-);
+const timerResolutionEstimateMs = (() => {
+  if (!globalThis.performance || typeof globalThis.performance.now !== "function") {
+    return Number.POSITIVE_INFINITY;
+  }
+  let previous = globalThis.performance.now();
+  let minimumStep = Number.POSITIVE_INFINITY;
+  let observedSteps = 0;
+  for (let attempt = 0; attempt < 4096 && observedSteps < 32; attempt += 1) {
+    const current = globalThis.performance.now();
+    if (current > previous) {
+      minimumStep = Math.min(minimumStep, current - previous);
+      previous = current;
+      observedSteps += 1;
+    }
+  }
+  return minimumStep;
+})();
+const hasHighResolutionTimer = timerResolutionEstimateMs < 0.5;
 const highResolutionNow = hasHighResolutionTimer
   ? globalThis.performance.now.bind(globalThis.performance)
   : Date.now;
@@ -505,6 +521,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
     this.disposed = false;
     this.chain = 0;
     this.module = null;
+    this.namModelLoaded = false;
+    this.namModelEnabled = false;
     this.pendingLooperLayerImport = null;
     this.pendingLooperSlotImport = null;
     this.completedLooperSlotImport = null;
@@ -1239,6 +1257,10 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         primeRigWidthMemoryBytes:
           module._tf_chain_prime_rig_width_memory_bytes(this.chain),
         primeRigWidthSelfTest,
+        namMemoryLowerBoundBytes:
+          module._tf_chain_nam_memory_lower_bound_bytes(this.chain),
+        timerResolutionEstimateMs: Number.isFinite(timerResolutionEstimateMs)
+          ? timerResolutionEstimateMs : null,
         xr1GlobalOutputEQMemoryBytes:
           module._tf_chain_xr1_global_output_eq_memory_bytes(this.chain),
         timerResolution: hasHighResolutionTimer ? "high-resolution" : "millisecond-fallback",
@@ -1740,6 +1762,94 @@ class TabletFxProcessor extends AudioWorkletProcessor {
     } finally {
       if (pointer) this.module._free(pointer);
     }
+  }
+
+  loadNamModelDocument(message) {
+    const requestId = Number(message.requestId);
+    const documentBuffer = message.buffer;
+    if (!this.ready || !this.module || !this.chain || !this.module.HEAPU8 ||
+        typeof this.module._tf_chain_load_nam_document !== "function") {
+      this.port.postMessage({
+        type: "nam-model-load-result", requestId, accepted: false,
+        message: "The shared NAM audio chain is not ready.",
+      });
+      return;
+    }
+    if (this.active) {
+      this.port.postMessage({
+        type: "nam-model-load-result", requestId, accepted: false,
+        message: "Stop playback before loading or replacing a NAM model.",
+      });
+      return;
+    }
+    if (!(documentBuffer instanceof ArrayBuffer) ||
+        documentBuffer.byteLength === 0 ||
+        documentBuffer.byteLength > 16 * 1024 * 1024) {
+      this.port.postMessage({
+        type: "nam-model-load-result", requestId, accepted: false,
+        message: "Choose a non-empty NAM document no larger than 16 MiB.",
+      });
+      return;
+    }
+
+    let pointer = 0;
+    let accepted = false;
+    let failureMessage = "The shared NAM chain rejected this model.";
+    try {
+      pointer = this.module._malloc(documentBuffer.byteLength);
+      if (!pointer) throw new Error("The bounded WASM heap has no room for this NAM file.");
+      this.module.HEAPU8.set(new Uint8Array(documentBuffer), pointer);
+      accepted = this.module._tf_chain_load_nam_document(
+        this.chain, pointer, documentBuffer.byteLength,
+      ) === 1;
+      if (!accepted) {
+        const errorPointer = this.module._tf_chain_nam_last_error_message(this.chain);
+        failureMessage = errorPointer
+          ? this.module.UTF8ToString(errorPointer)
+          : "The shared NAM chain rejected this model.";
+      }
+    } catch (error) {
+      failureMessage = error instanceof Error ? error.message : String(error);
+    } finally {
+      if (pointer) this.module._free(pointer);
+    }
+    if (accepted) this.namModelLoaded = true;
+    if (accepted) this.namModelEnabled = false;
+    this.port.postMessage({
+      type: "nam-model-load-result", requestId, accepted,
+      message: accepted ? "NAM model loaded and starts bypassed." : failureMessage,
+      enabled: this.namModelEnabled,
+      modelMemoryBytes: accepted
+        ? this.module._tf_chain_nam_memory_lower_bound_bytes(this.chain) : 0,
+      chainMemoryBytes: this.module._tf_chain_memory_bytes(this.chain),
+      wasmMemoryBytes: this.module.HEAPF32.buffer.byteLength,
+    });
+  }
+
+  setNamModelEnabled(message) {
+    const requestId = Number(message.requestId);
+    const enabled = message.enabled === true;
+    const available = this.ready && this.module && this.chain &&
+      typeof this.module._tf_chain_set_nam_enabled === "function";
+    const accepted = Boolean(available && this.module._tf_chain_set_nam_enabled(
+      this.chain, enabled ? 1 : 0,
+    ) === 1);
+    if (accepted) this.namModelEnabled = enabled;
+    const errorPointer = !accepted && available
+      ? this.module._tf_chain_nam_last_error_message(this.chain) : 0;
+    this.port.postMessage({
+      type: "nam-model-enable-result", requestId, accepted,
+      enabled: this.namModelEnabled,
+      captureSampleCount: this.captureOffset,
+      statsSequence: this.stats ? Atomics.load(this.stats, 0) : 0,
+      message: accepted ? "NAM enable state applied with the existing 256-frame transition."
+        : errorPointer ? this.module.UTF8ToString(errorPointer)
+          : "Load a NAM model before enabling the NAM stage.",
+      modelMemoryBytes: available
+        ? this.module._tf_chain_nam_memory_lower_bound_bytes(this.chain) : 0,
+      chainMemoryBytes: available ? this.module._tf_chain_memory_bytes(this.chain) : 0,
+      wasmMemoryBytes: available ? this.module.HEAPF32.buffer.byteLength : 0,
+    });
   }
 
   configurePitchArpeggiator(values) {
@@ -2270,6 +2380,14 @@ class TabletFxProcessor extends AudioWorkletProcessor {
 
   onMessage(message) {
     if (!message || typeof message.type !== "string") return;
+    if (message.type === "nam-model-load") {
+      this.loadNamModelDocument(message);
+      return;
+    }
+    if (message.type === "nam-model-enable") {
+      this.setNamModelEnabled(message);
+      return;
+    }
     if (message.type === "session-recorder-start") {
       const buffer = message.buffer;
       if (!this.ready || typeof SharedArrayBuffer === "undefined" ||
@@ -4435,6 +4553,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         if (effect === FOUR_OSC_GENERATOR_INDEX) continue;
         module._tf_chain_process_effect(chain, effect);
       }
+      module._tf_chain_process_nam(chain);
       module._tf_chain_process_output_dsp(chain);
       module._tf_chain_process_output_gain(chain);
       module._tf_chain_process_prime_global_eq(chain);
@@ -4726,6 +4845,12 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       this.module._tf_chain_process_effect(this.chain, effect);
       const elapsedMs = nowMs() - startMs;
       if (this.stats) this.stats[ringOffset + effect] = Math.round(elapsedMs * 1000000);
+    }
+    const namStartMs = this.stats ? nowMs() : 0;
+    this.module._tf_chain_process_nam(this.chain);
+    if (this.stats) {
+      this.stats[ringOffset + NAM_PROCESS_TIME] =
+        Math.round((nowMs() - namStartMs) * 1000000);
     }
     const outputDspStartMs = nowMs();
     this.module._tf_chain_process_output_dsp(this.chain);

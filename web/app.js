@@ -993,7 +993,7 @@ DEFAULT_PARAMETERS.xr1GlobalOutputEq = [
 ];
 const STATS_HEADER_WORDS = 2;
 const STATS_RING_BLOCKS = 512;
-const STATS_EFFECT_SLOTS = EFFECT_NAMES.length + 24;
+const STATS_EFFECT_SLOTS = EFFECT_NAMES.length + 25;
 const COMPRESSOR_GAIN_REDUCTION_READ_INTERVAL_BLOCKS = 16;
 const METER_INPUT_PEAK = EFFECT_NAMES.length + 2;
 const METER_INPUT_RMS = EFFECT_NAMES.length + 3;
@@ -1013,6 +1013,7 @@ const XR1_GLOBAL_OUTPUT_EQ_TIME = EFFECT_NAMES.length + 16;
 const COMPRESSOR_GAIN_REDUCTION_SLOT_BASE = EFFECT_NAMES.length + 17;
 const COMPRESSOR_GAIN_REDUCTION_TIME = EFFECT_NAMES.length + 22;
 const OUTPUT_DSP_TIME = EFFECT_NAMES.length + 23;
+const NAM_PROCESS_TIME = EFFECT_NAMES.length + 24;
 const COMPRESSOR_GAIN_REDUCTION_EFFECT_IDS = [5, 6, 23, 24, 45];
 const compressorGainReductionMeterOutputs = new Map(
   Array.from(document.querySelectorAll("[data-compressor-gain-reduction]"), (element) => [
@@ -1022,6 +1023,9 @@ const compressorGainReductionMeterOutputs = new Map(
 const MAX_CONVOLUTION_IR_FRAMES = 480000;
 
 const fileInput = document.querySelector("#audio-file");
+const namModelFileInput = document.querySelector("#nam-model-file");
+const namModelEnabledInput = document.querySelector("#nam-model-enabled");
+const namModelStatus = document.querySelector("#nam-model-status");
 const convolutionIrFileInput = document.querySelector("#convolution-ir-file");
 const convolutionIrStatus = document.querySelector("#convolution-ir-status");
 const cabinetIrFileInput = document.querySelector("#cabinet-ir-file");
@@ -4288,7 +4292,7 @@ async function runCompressorGainReductionBrowserSmokeTest(reference, captureView
   if (COMPRESSOR_GAIN_REDUCTION_EFFECT_IDS.length !== 5 ||
       compressorGainReductionMeterOutputs.size !== 5 ||
       COMPRESSOR_GAIN_REDUCTION_READ_INTERVAL_BLOCKS !== 16 ||
-      STATS_EFFECT_SLOTS !== EFFECT_NAMES.length + 24) {
+      STATS_EFFECT_SLOTS !== EFFECT_NAMES.length + 25) {
     throw new Error("The five Dynamics compressor meters or their stats-ring slots are missing.");
   }
   await audioContext.resume();
@@ -7911,6 +7915,11 @@ let chainMemoryBytes = 0;
 let wasmMemoryBytes = 0;
 let timerResolution = "unknown";
 let activeSource = null;
+let selectedNamModelFile = null;
+let namModelWorkletNode = null;
+let namModelMemoryBytes = 0;
+let namModelDesiredEnabled = false;
+let namModelFileHash = "";
 let playbackOffset = 0;
 let playbackStartedAt = 0;
 let progressTimer = 0;
@@ -7941,6 +7950,8 @@ let shufflingLooperOneSwitchLongPressFired = false;
 let shufflingLooperOneSwitchIgnoreKeyboardClickUntil = 0;
 const pendingConvolutionIRLoads = new Map();
 const pendingCabinetIRLoads = new Map();
+const pendingNamModelRequests = new Map();
+let namModelRequestId = 0;
 let sessionRecorder = null;
 let sessionRecordResult = null;
 let sessionRecordObjectUrl = null;
@@ -12317,6 +12328,7 @@ function stopSource(updateOffset) {
     try { source.disconnect(); } catch { /* Already disconnected. */ }
   }
   if (workletNode) workletNode.port.postMessage({ type: "active", value: false });
+  updateNamControls();
   stopButton.disabled = true;
   if (progressTimer) {
     cancelAnimationFrame(progressTimer);
@@ -12370,13 +12382,26 @@ async function prepareProcessor(testOptions = null) {
     testOptions?.enabled || enabledEffects(),
     testOptions?.parameters || DEFAULT_PARAMETERS,
   );
-  if (workletNode && preparedChannels === channels) return processorReady;
-  if (processorSetupTask) return processorSetupTask;
-  processorSetupTask = setupProcessor(testOptions);
+  let ready;
+  if (workletNode && preparedChannels === channels) {
+    ready = processorReady;
+  } else if (processorSetupTask) {
+    ready = processorSetupTask;
+  } else {
+    processorSetupTask = setupProcessor(testOptions);
+    ready = processorSetupTask;
+  }
   try {
-    return await processorSetupTask;
+    await ready;
+    if (selectedNamModelFile && namModelWorkletNode !== workletNode) {
+      stopSource(false);
+      await uploadNamModelToWorklet(selectedNamModelFile);
+      if (namModelDesiredEnabled) await requestNamModelEnabled(true);
+      updateNamModelStatus();
+    }
+    return processorReady;
   } finally {
-    processorSetupTask = null;
+    if (processorSetupTask === ready) processorSetupTask = null;
   }
 }
 
@@ -12478,6 +12503,145 @@ async function ensureCabinetIRLoaded() {
     samples: samples.buffer,
   }, [samples.buffer]);
   await result;
+}
+
+function settleNamModelRequest(message) {
+  const requestId = Number(message.requestId);
+  const request = pendingNamModelRequests.get(requestId);
+  if (!request) return;
+  pendingNamModelRequests.delete(requestId);
+  clearTimeout(request.timeout);
+  if (message.accepted) request.resolve(message);
+  else request.reject(new Error(message.message || "The browser processor rejected the NAM request."));
+}
+
+function requestNamModelMessage(type, payload = {}, transfer = []) {
+  if (!workletNode) {
+    return Promise.reject(new Error("The browser audio processor is not ready."));
+  }
+  const requestId = ++namModelRequestId;
+  const result = new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => {
+      pendingNamModelRequests.delete(requestId);
+      reject(new Error("Timed out waiting for the browser NAM processor."));
+    }, 30000);
+    pendingNamModelRequests.set(requestId, { resolve, reject, timeout });
+  });
+  try {
+    workletNode.port.postMessage({ type, requestId, ...payload }, transfer);
+  } catch (error) {
+    const request = pendingNamModelRequests.get(requestId);
+    if (request) {
+      clearTimeout(request.timeout);
+      pendingNamModelRequests.delete(requestId);
+      request.reject(error);
+    }
+  }
+  return result;
+}
+
+async function uploadNamModelToWorklet(file) {
+  if (!workletNode) throw new Error("Prepare the shared audio chain before loading a NAM model.");
+  if (activeSource) throw new Error("Stop playback before loading or replacing a NAM model.");
+  stopSource(false);
+  const bytes = await file.arrayBuffer();
+  if (bytes.byteLength === 0 || bytes.byteLength > 16 * 1024 * 1024) {
+    throw new Error("NAM model files must be non-empty and no larger than 16 MiB.");
+  }
+  let fileHash = "unavailable";
+  if (globalThis.crypto?.subtle) {
+    try {
+      const digest = await globalThis.crypto.subtle.digest("SHA-256", bytes);
+      fileHash = Array.from(new Uint8Array(digest),
+        (value) => value.toString(16).padStart(2, "0")).join("");
+    } catch {
+      fileHash = "unavailable";
+    }
+  }
+  const result = await requestNamModelMessage(
+    "nam-model-load", { buffer: bytes }, [bytes],
+  );
+  namModelWorkletNode = workletNode;
+  namModelMemoryBytes = Number(result.modelMemoryBytes) || 0;
+  chainMemoryBytes = Number(result.chainMemoryBytes) || chainMemoryBytes;
+  wasmMemoryBytes = Number(result.wasmMemoryBytes) || wasmMemoryBytes;
+  namModelFileHash = fileHash;
+  document.querySelector("#wasm-memory-use").textContent = bytesLabel(wasmMemoryBytes);
+  document.querySelector("#memory-use").textContent = bytesLabel(chainMemoryBytes);
+  renderLoadRows(null);
+  updateNamControls();
+  return { result, fileHash };
+}
+
+async function requestNamModelEnabled(enabled) {
+  if (!selectedNamModelFile || namModelWorkletNode !== workletNode) {
+    throw new Error("Load a NAM model before enabling the NAM amp stage.");
+  }
+  const result = await requestNamModelMessage(
+    "nam-model-enable", { enabled: Boolean(enabled) },
+  );
+  namModelDesiredEnabled = Boolean(result.enabled);
+  namModelMemoryBytes = Number(result.modelMemoryBytes) || 0;
+  chainMemoryBytes = Number(result.chainMemoryBytes) || chainMemoryBytes;
+  wasmMemoryBytes = Number(result.wasmMemoryBytes) || wasmMemoryBytes;
+  document.querySelector("#wasm-memory-use").textContent = bytesLabel(wasmMemoryBytes);
+  document.querySelector("#memory-use").textContent = bytesLabel(chainMemoryBytes);
+  updateNamControls();
+  renderLoadRows(null);
+  return result;
+}
+
+function updateNamControls() {
+  const loadedInCurrentChain = Boolean(
+    selectedNamModelFile && workletNode && namModelWorkletNode === workletNode,
+  );
+  namModelFileInput.disabled = Boolean(activeSource) || !decodedAudio;
+  namModelEnabledInput.disabled = !loadedInCurrentChain;
+  namModelEnabledInput.checked = namModelDesiredEnabled;
+}
+
+function updateNamModelStatus() {
+  if (!selectedNamModelFile) {
+    namModelStatus.textContent = "No NAM model loaded";
+    return;
+  }
+  const hashText = namModelFileHash === "unavailable"
+    ? "exact-file SHA-256 unavailable"
+    : `SHA-256 ${namModelFileHash}`;
+  const state = namModelDesiredEnabled ? "enabled" : "loaded · bypassed";
+  namModelStatus.textContent =
+    `${selectedNamModelFile.name} · ${bytesLabel(selectedNamModelFile.size)} · ${hashText} · ${state}`;
+}
+
+async function loadNamModelFile(file) {
+  if (!file) return;
+  if (!decodedAudio) throw new Error("Choose a guitar audio file before loading a NAM model.");
+  if (activeSource) throw new Error("Stop playback before loading or replacing a NAM model.");
+  if (file.size === 0 || file.size > 16 * 1024 * 1024) {
+    throw new Error("NAM model files must be non-empty and no larger than 16 MiB.");
+  }
+  await prepareProcessor();
+  const { result, fileHash } = await uploadNamModelToWorklet(file);
+  selectedNamModelFile = file;
+  namModelDesiredEnabled = false;
+  namModelFileHash = fileHash;
+  namModelMemoryBytes = Number(result.modelMemoryBytes) || 0;
+  namModelEnabledInput.checked = false;
+  updateNamModelStatus();
+  updateNamControls();
+  renderLoadRows(null);
+}
+
+async function setNamModelEnabledFromControl() {
+  const requested = namModelEnabledInput.checked;
+  try {
+    const result = await requestNamModelEnabled(requested);
+    updateNamModelStatus();
+    return result;
+  } catch (error) {
+    namModelEnabledInput.checked = namModelDesiredEnabled;
+    namModelStatus.textContent = error instanceof Error ? error.message : String(error);
+  }
 }
 
 function updateCabinetIRFilters() {
@@ -12609,6 +12773,7 @@ async function setupProcessor(testOptions = null) {
       xr1GlobalOutputEQMemoryBytes = message.xr1GlobalOutputEQMemoryBytes || 0;
       primeRigWidthMemoryBytes = message.primeRigWidthMemoryBytes || 0;
       primeRigWidthSelfTestResult = message.primeRigWidthSelfTest ?? -1;
+      namModelMemoryBytes = Number(message.namMemoryLowerBoundBytes) || 0;
       timerResolution = message.timerResolution || "unknown";
       modulationTap.disabled = false;
       timerResolutionNote.hidden = timerResolution === "high-resolution";
@@ -12692,6 +12857,9 @@ async function setupProcessor(testOptions = null) {
      } else if (message?.type === "cabinet-ir-loaded" ||
                 message?.type === "cabinet-ir-error") {
        settleCabinetIRLoad(message);
+    } else if (message?.type === "nam-model-load-result" ||
+               message?.type === "nam-model-enable-result") {
+      settleNamModelRequest(message);
     } else if (message?.type === "error") {
       setAudioStatus(message.message || "Audio processor failed", "error");
       rejectReady(new Error(message.message || "Audio processor failed"));
@@ -12746,6 +12914,7 @@ async function loadFile(file, testOptions = null) {
     playButton.disabled = false;
     rewindButton.disabled = false;
     setAudioStatus("Audio ready; chain initializes before playback", "ready");
+    updateNamControls();
   } catch (error) {
     decodedAudio = null;
     setAudioStatus(error instanceof Error ? error.message : String(error), "error");
@@ -12926,10 +13095,13 @@ async function startPlayback({
   source.buffer = decodedAudio;
   source.connect(workletNode);
   activeSource = source;
+  updateNamControls();
   playbackStartedAt = context.currentTime;
   source.onended = () => {
     if (activeSource !== source) return;
     activeSource = null;
+    if (workletNode) workletNode.port.postMessage({ type: "active", value: false });
+    updateNamControls();
     playbackOffset = 0;
     stopButton.disabled = true;
     progressFill.style.width = "100%";
@@ -12956,8 +13128,8 @@ function readLoadWindow(startSequence = null) {
   const start = Math.max(0, end - STATS_RING_BLOCKS, requestedStart);
   const count = end - start;
   if (count <= 0) return null;
-  const sums = new Float64Array(EFFECT_NAMES.length + 5);
-  const peaks = new Float64Array(EFFECT_NAMES.length + 5);
+  const sums = new Float64Array(EFFECT_NAMES.length + 6);
+  const peaks = new Float64Array(EFFECT_NAMES.length + 6);
   let sampleRate = audioContext?.sampleRate || 48000;
   let blockFrames = 128;
   for (let sequence = start; sequence < end; sequence += 1) {
@@ -12991,6 +13163,11 @@ function readLoadWindow(startSequence = null) {
     sums[EFFECT_NAMES.length + 4] += outputDspPercent;
     peaks[EFFECT_NAMES.length + 4] =
       Math.max(peaks[EFFECT_NAMES.length + 4], outputDspPercent);
+    const namPercent =
+      (stats[slot + NAM_PROCESS_TIME] / 1000000) / deadlineMs * 100;
+    sums[EFFECT_NAMES.length + 5] += namPercent;
+    peaks[EFFECT_NAMES.length + 5] =
+      Math.max(peaks[EFFECT_NAMES.length + 5], namPercent);
   }
   return { count, sums, peaks, sampleRate, blockFrames };
 }
@@ -13158,6 +13335,14 @@ function renderLoadRows(load) {
       bytesLabel(outputDspMemoryBytes),
     ]);
     rows.push([
+      selectedNamModelFile
+        ? `NAM amp model (${namModelDesiredEnabled ? "enabled" : "bypassed; state follows input"})`
+        : "NAM amp model (not loaded)",
+      `${(load.sums[total + 5] / load.count).toFixed(3)}%`,
+      `${load.peaks[total + 5].toFixed(3)}%`,
+      bytesLabel(namModelMemoryBytes),
+    ]);
+    rows.push([
       "Compressor gain-reduction meter",
       `${(load.sums[total + 3] / load.count).toFixed(3)}%`,
       `${load.peaks[total + 3].toFixed(3)}%`,
@@ -13187,6 +13372,22 @@ fileInput.addEventListener("change", () => {
   loadTask = loadFile(fileInput.files?.[0] || null);
   loadTask.catch(() => {});
 });
+
+namModelFileInput.addEventListener("change", () => {
+  const file = namModelFileInput.files?.[0] || null;
+  loadNamModelFile(file).catch((error) => {
+    updateNamModelStatus();
+    namModelStatus.textContent = selectedNamModelFile
+      ? `${namModelStatus.textContent} · replacement rejected; the loaded model remains active: ${error instanceof Error ? error.message : String(error)}`
+      : `NAM model rejected: ${error instanceof Error ? error.message : String(error)}`;
+  }).finally(() => {
+    namModelFileInput.value = "";
+  });
+});
+
+namModelEnabledInput.addEventListener("change", setNamModelEnabledFromControl);
+updateNamControls();
+updateNamModelStatus();
 
 convolutionIrFileInput.addEventListener("change", () => {
   const file = convolutionIrFileInput.files?.[0] || null;
@@ -44171,6 +44372,339 @@ async function runToneGridSessionRecorderBrowserSmokeTest(
   };
 }
 
+async function runNamModelWorkletBrowserSmokeTest(
+  reference, captureView, captureBuffer,
+) {
+  const readyState = await processorReady;
+  const nodeAtStart = workletNode;
+  if (!nodeAtStart || !decodedAudio || !audioContext ||
+      decodedAudio.numberOfChannels !== 2 || reference.channels !== 2 ||
+      !(captureBuffer instanceof SharedArrayBuffer) || !stats) {
+    throw new Error("Browser NAM playback test requires the isolated stereo guitar capture route.");
+  }
+  if (selectedNamModelFile || namModelWorkletNode || namModelDesiredEnabled ||
+      namModelEnabledInput.checked || !namModelEnabledInput.disabled) {
+    throw new Error("A fresh browser NAM test must start unloaded, bypassed, and not enableable.");
+  }
+
+  let testToken = 0;
+  const waitForMessage = (type, node = nodeAtStart) => new Promise((resolve, reject) => {
+    const listener = (event) => {
+      if (event.data?.type !== type) return;
+      clearTimeout(timeout);
+      node.port.removeEventListener("message", listener);
+      resolve(event.data);
+    };
+    const timeout = setTimeout(() => {
+      node.port.removeEventListener("message", listener);
+      reject(new Error(`Timed out waiting for ${type} in the NAM browser test.`));
+    }, 5000);
+    node.port.addEventListener("message", listener);
+    node.port.start();
+  });
+  const waitForSamples = async (sampleCount) => {
+    const deadline = performance.now() + 8000;
+    while (Atomics.load(captureView, 0) < sampleCount) {
+      if (performance.now() >= deadline) {
+        throw new Error(`NAM audio capture stopped at ${Atomics.load(captureView, 0)} of ${sampleCount} samples.`);
+      }
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+  };
+  const startCapture = async () => {
+    playbackOffset = 0;
+    const token = ++testToken;
+    const resetPromise = waitForMessage("capture-reset-applied");
+    nodeAtStart.port.postMessage({
+      type: "capture-reset", token, startOnInput: true, resetChainAtInput: true,
+    });
+    const reset = await resetPromise;
+    if (reset.token !== token) throw new Error("NAM capture reset acknowledgement was mismatched.");
+    const startSequence = Atomics.load(stats, 0);
+    playTask = startPlayback({ resetChain: true, alignSourceStartOnQuantum: true });
+    await Promise.race([
+      playTask,
+      new Promise((_, reject) => setTimeout(
+        () => reject(new Error("Timed out starting the NAM guitar playback test.")), 5000,
+      )),
+    ]);
+    if (workletNode !== nodeAtStart) throw new Error("NAM playback replaced the prepared AudioWorklet node.");
+    return { startSequence };
+  };
+  const finishCapture = async (startSequence) => {
+    const sampleCount = Atomics.load(captureView, 0);
+    if (sampleCount <= 0 || sampleCount > captureBuffer.byteLength / Float32Array.BYTES_PER_ELEMENT) {
+      throw new Error(`NAM capture reported an invalid sample count (${sampleCount}).`);
+    }
+    const samples = new Float32Array(captureBuffer, 0, sampleCount).slice();
+    await stopBrowserSmokePlaybackAndWait();
+    if (workletNode !== nodeAtStart) throw new Error("NAM playback restarted the AudioWorklet node.");
+    return { samples, sampleCount, startSequence, endSequence: Atomics.load(stats, 0) };
+  };
+  const capture = async (sampleCount) => {
+    const run = await startCapture();
+    await waitForSamples(sampleCount);
+    return finishCapture(run.startSequence);
+  };
+  const measureStage = (startSequence, endSequence) => {
+    const currentSequence = Atomics.load(stats, 0);
+    const first = Math.max(startSequence, currentSequence - STATS_RING_BLOCKS);
+    const last = Math.min(endSequence, currentSequence);
+    const percentages = [];
+    for (let sequence = first; sequence < last; sequence += 1) {
+      const slot = STATS_HEADER_WORDS +
+        ((sequence % STATS_RING_BLOCKS) * STATS_EFFECT_SLOTS);
+      const frames = Math.max(1, stats[slot + EFFECT_NAMES.length + 1]);
+      const deadlineMs = frames * 1000 / audioContext.sampleRate;
+      percentages.push(
+        (stats[slot + NAM_PROCESS_TIME] / 1000000) / deadlineMs * 100,
+      );
+    }
+    percentages.sort((left, right) => left - right);
+    const percentile = (ratio) => percentages.length
+      ? percentages[Math.min(percentages.length - 1,
+        Math.floor((percentages.length - 1) * ratio))]
+      : 0;
+    return {
+      callbacks: percentages.length,
+      p50CallbackBudgetPercent: percentile(0.50),
+      p95CallbackBudgetPercent: percentile(0.95),
+      p99CallbackBudgetPercent: percentile(0.99),
+      maximumCallbackBudgetPercent: percentages.length
+        ? percentages[percentages.length - 1] : 0,
+    };
+  };
+  const inputFirstFrame = (() => {
+    const left = decodedAudio.getChannelData(0);
+    const right = decodedAudio.getChannelData(1);
+    for (let frame = 0; frame < decodedAudio.length; frame += 1) {
+      if (Math.abs(left[frame]) > 1e-6 || Math.abs(right[frame]) > 1e-6) return frame;
+    }
+    return decodedAudio.length;
+  })();
+  const outputRms = (samples, firstFrame, endFrame) => {
+    let squareSum = 0;
+    let count = 0;
+    for (let frame = Math.max(0, firstFrame); frame < Math.min(endFrame, samples.length / 2); frame += 1) {
+      squareSum += samples[frame * 2] ** 2 + samples[frame * 2 + 1] ** 2;
+      count += 2;
+    }
+    return count ? Math.sqrt(squareSum / count) : 0;
+  };
+  const inputRms = (firstFrame, endFrame) => {
+    const left = decodedAudio.getChannelData(0);
+    const right = decodedAudio.getChannelData(1);
+    let squareSum = 0;
+    let count = 0;
+    for (let frame = Math.max(0, firstFrame);
+         frame < Math.min(endFrame, decodedAudio.length); frame += 1) {
+      squareSum += left[frame] ** 2 + right[frame] ** 2;
+      count += 2;
+    }
+    return count ? Math.sqrt(squareSum / count) : 0;
+  };
+
+  const memoryBeforeModel = {
+    chainBytes: chainMemoryBytes,
+    wasmBytes: wasmMemoryBytes,
+    modelLowerBoundBytes: namModelMemoryBytes,
+  };
+  const unloadedCapture = await capture(24576);
+  const unloadedLoad = measureStage(unloadedCapture.startSequence, unloadedCapture.endSequence);
+  const unloadedOutputRms = outputRms(
+    unloadedCapture.samples, 0, unloadedCapture.samples.length / 2,
+  );
+  if (unloadedOutputRms < 1e-5) {
+    const lastSequence = Math.max(0, Atomics.load(stats, 0) - 1);
+    const lastSlot = STATS_HEADER_WORDS +
+      ((lastSequence % STATS_RING_BLOCKS) * STATS_EFFECT_SLOTS);
+    const capturedPeak = unloadedCapture.samples.reduce(
+      (peak, sample) => Math.max(peak, Math.abs(sample)), 0,
+    );
+    throw new Error(`The no-model browser baseline did not capture audible local guitar audio (capture RMS/peak ${unloadedOutputRms}/${capturedPeak}, input RMS ${inputRms(inputFirstFrame, inputFirstFrame + unloadedCapture.samples.length / 2)}, Worklet meter input/output RMS ${statsFloats[lastSlot + METER_INPUT_RMS]}/${statsFloats[lastSlot + METER_OUTPUT_RMS]}, first input frame ${inputFirstFrame}, captured frames ${unloadedCapture.samples.length / 2}).`);
+  }
+
+  const modelResponse = await fetch(
+    "/third_party/NeuralAmpModelerCore/example_models/A2.nam",
+    { cache: "no-store", credentials: "omit", redirect: "error" },
+  );
+  if (!modelResponse.ok ||
+      (modelResponse.url && new URL(modelResponse.url).origin !== location.origin)) {
+    throw new Error(`The local A2 NAM fixture could not be loaded: HTTP ${modelResponse.status}.`);
+  }
+  const modelBytes = await modelResponse.arrayBuffer();
+  const modelFile = new File([modelBytes], "A2.nam", { type: "application/json" });
+  const transfer = new DataTransfer();
+  transfer.items.add(modelFile);
+  namModelFileInput.files = transfer.files;
+  const modelLoadStarted = performance.now();
+  namModelFileInput.dispatchEvent(new Event("change", { bubbles: true }));
+  const modelLoadDeadline = performance.now() + 30000;
+  while (selectedNamModelFile !== modelFile || namModelWorkletNode !== nodeAtStart) {
+    if (namModelStatus.textContent.startsWith("NAM model rejected:")) {
+      throw new Error(namModelStatus.textContent);
+    }
+    if (performance.now() >= modelLoadDeadline) {
+      throw new Error("Timed out waiting for the production browser NAM loader.");
+    }
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  const modelLoadMs = performance.now() - modelLoadStarted;
+  const memoryAfterLoad = {
+    chainBytes: chainMemoryBytes,
+    wasmBytes: wasmMemoryBytes,
+    modelLowerBoundBytes: namModelMemoryBytes,
+  };
+  if (namModelDesiredEnabled || namModelEnabledInput.checked ||
+      namModelEnabledInput.disabled || namModelMemoryBytes <= 0 ||
+      selectedNamModelFile !== modelFile || namModelFileHash.length !== 64) {
+    throw new Error("A loaded browser NAM model must remain bypassed, enableable, and identified by exact-file SHA-256.");
+  }
+
+  let malformedReplacementRejected = false;
+  try {
+    await uploadNamModelToWorklet(
+      new File(["{\"version\":"], "invalid.nam", { type: "application/json" }),
+    );
+  } catch {
+    malformedReplacementRejected = true;
+  }
+  if (!malformedReplacementRejected || selectedNamModelFile !== modelFile ||
+      namModelWorkletNode !== nodeAtStart || namModelDesiredEnabled ||
+      namModelMemoryBytes !== memoryAfterLoad.modelLowerBoundBytes) {
+    throw new Error("A rejected browser model replacement changed or enabled the previously loaded NAM model.");
+  }
+
+  const bypassCapture = await capture(24576);
+  const bypassLoad = measureStage(bypassCapture.startSequence, bypassCapture.endSequence);
+  await requestNamModelEnabled(true);
+  const activeCapture = await capture(24576);
+  const activeLoad = measureStage(activeCapture.startSequence, activeCapture.endSequence);
+  let activeVsBypassSquared = 0;
+  let activeVsBypassCount = 0;
+  const compareStartFrame = 2048;
+  const compareEndFrame = Math.min(
+    10000, bypassCapture.samples.length / 2, activeCapture.samples.length / 2,
+  );
+  for (let frame = compareStartFrame; frame < compareEndFrame; frame += 1) {
+    for (let channel = 0; channel < 2; channel += 1) {
+      const index = frame * 2 + channel;
+      activeVsBypassSquared += (
+        activeCapture.samples[index] - bypassCapture.samples[index]
+      ) ** 2;
+      activeVsBypassCount += 1;
+    }
+  }
+  const activeVsBypassRms = Math.sqrt(
+    activeVsBypassSquared / Math.max(activeVsBypassCount, 1),
+  );
+  if (activeVsBypassRms < 1e-6) {
+    throw new Error(`The active A2 model did not audibly change prerecorded guitar audio (difference RMS ${activeVsBypassRms}).`);
+  }
+
+  await requestNamModelEnabled(false);
+  const transitionRun = await startCapture();
+  await waitForSamples(8192);
+  namModelEnabledInput.checked = true;
+  const enabledDuringPlayback = await setNamModelEnabledFromControl();
+  await waitForSamples(32768);
+  namModelEnabledInput.checked = false;
+  const bypassDuringPlayback = await setNamModelEnabledFromControl();
+  await waitForSamples(49152);
+  const transitionCapture = await finishCapture(transitionRun.startSequence);
+  const transitionLoad = measureStage(
+    transitionCapture.startSequence, transitionCapture.endSequence,
+  );
+  const toggles = [enabledDuringPlayback, bypassDuringPlayback];
+  if (toggles.some((toggle) => !toggle?.accepted ||
+      !Number.isInteger(toggle.captureSampleCount) ||
+      toggle.captureSampleCount % 2 !== 0) ||
+      toggles[1].captureSampleCount <= toggles[0].captureSampleCount ||
+      toggles[1].captureSampleCount > transitionCapture.sampleCount) {
+    throw new Error(`Live NAM controls were not applied between captured Float32 blocks: ${JSON.stringify(toggles)}.`);
+  }
+
+  let nonFiniteSamples = 0;
+  for (const sample of transitionCapture.samples) {
+    if (!Number.isFinite(sample)) nonFiniteSamples += 1;
+  }
+  if (nonFiniteSamples !== 0) throw new Error(`NAM playback produced ${nonFiniteSamples} non-finite samples.`);
+  const transitions = toggles.map((toggle) => {
+    const boundaryFrame = toggle.captureSampleCount / 2;
+    const firstFrame = Math.max(0, boundaryFrame - 128);
+    const endFrame = Math.min(transitionCapture.sampleCount / 2, boundaryFrame + 384);
+    const blocks = [];
+    for (let blockStart = Math.floor(firstFrame / 128) * 128;
+         blockStart < endFrame; blockStart += 128) {
+      const blockEnd = Math.min(endFrame, blockStart + 128);
+      const sourceStart = inputFirstFrame + blockStart;
+      const sourceEnd = inputFirstFrame + blockEnd;
+      const inputWindowRms = inputRms(sourceStart, sourceEnd);
+      const outputWindowRms = outputRms(
+        transitionCapture.samples, blockStart, blockEnd,
+      );
+      blocks.push({ blockStart, inputRms: inputWindowRms, outputRms: outputWindowRms });
+    }
+    const silentBlocks = blocks.filter((block) =>
+      block.inputRms > 1e-4 && block.outputRms < 1e-7).length;
+    return {
+      enabled: toggle.enabled,
+      captureSampleCount: toggle.captureSampleCount,
+      statsSequence: toggle.statsSequence,
+      transitionFrames: 256,
+      blocks,
+      silentAudibleBlocks: silentBlocks,
+    };
+  });
+  const silentTransitionBlocks = transitions.reduce(
+    (sum, transition) => sum + transition.silentAudibleBlocks, 0,
+  );
+  if (silentTransitionBlocks !== 0 || workletNode !== nodeAtStart ||
+      namModelDesiredEnabled || namModelEnabledInput.checked) {
+    throw new Error(`Live NAM switching produced silence, restarted the worklet, or stayed enabled: ${JSON.stringify({ silentTransitionBlocks, transitions })}.`);
+  }
+  const memoryAfterSwitches = {
+    chainBytes: chainMemoryBytes,
+    wasmBytes: wasmMemoryBytes,
+    modelLowerBoundBytes: namModelMemoryBytes,
+  };
+  if (memoryAfterSwitches.modelLowerBoundBytes !== memoryAfterLoad.modelLowerBoundBytes ||
+      memoryAfterSwitches.chainBytes !== memoryAfterLoad.chainBytes ||
+      memoryAfterSwitches.wasmBytes !== memoryAfterLoad.wasmBytes) {
+    throw new Error("Browser NAM enable/bypass switching changed prepared memory.");
+  }
+
+  return {
+    model: "vendored NeuralAmpModelerCore example A2.nam",
+    localModelBytes: modelBytes.byteLength,
+    exactFileSha256: namModelFileHash,
+    timerResolution: readyState.timerResolution,
+    timerResolutionEstimateMs: readyState.timerResolutionEstimateMs,
+    loadMs: modelLoadMs,
+    defaultAfterLoad: "bypassed",
+    malformedReplacementRejected: true,
+    outputDifferenceRmsActiveVsBypass: activeVsBypassRms,
+    transitionFrames: 256,
+    liveToggleBoundaries: transitions,
+    silentAudibleTransitionBlocks: silentTransitionBlocks,
+    nonFiniteSamples,
+    workletRestarted: false,
+    memory: {
+      beforeModel: memoryBeforeModel,
+      afterModelLoad: memoryAfterLoad,
+      afterLiveSwitches: memoryAfterSwitches,
+      noAdditionalChainSizedAudioBufferBytes: 0,
+    },
+    namStageCallbackBudgetPercent: {
+      noModel: unloadedLoad,
+      loadedBypassed: bypassLoad,
+      loadedEnabled: activeLoad,
+      liveToggleRun: transitionLoad,
+    },
+    audioBoundary: "one float32 WASM chain; NAM is in-place before output DSP; no per-effect PCM conversion",
+  };
+}
+
 async function runEffectSwitchContinuityBrowserSmokeTest(
   reference, captureView, captureBuffer, options = {},
 ) {
@@ -53556,6 +54090,9 @@ async function runBrowserSelfTest() {
       parityEnabled[145] = false;
     }
     const initialEnabled = parityEnabled.slice();
+    if (new URLSearchParams(location.search).get("namModelWorkletOnly") === "1") {
+      initialEnabled.fill(false);
+    }
     if (new URLSearchParams(location.search).get("selftest") ===
         "fractal-diatonic-harmonizer") {
       initialEnabled[115] = false;
@@ -56742,6 +57279,24 @@ async function runBrowserSelfTest() {
           return;
         }
         if (new URLSearchParams(location.search).get("selftest") === "effect-switch-continuity") {
+          if (new URLSearchParams(location.search).get("namModelWorkletOnly") === "1") {
+            testResult.textContent = "Checking bounded NAM load and live switching with local guitar playback…";
+            const namModelWorklet = await runNamModelWorkletBrowserSmokeTest(
+              reference, captureView, captureBuffer,
+            );
+            const focusedReport = {
+              result: "passed",
+              browser: navigator.userAgent,
+              sampleRate: audioContext.sampleRate,
+              channels: reference.channels,
+              frames: reference.frames,
+              namModelWorklet,
+            };
+            testResult.dataset.status = "passed";
+            testResult.textContent = JSON.stringify(focusedReport);
+            document.title = "PASS · TabletFX NAM Worklet browser test";
+            return;
+          }
           testResult.textContent = "Checking uninterrupted effect on/off switching with local guitar audio…";
           const effectSwitchContinuity = await runEffectSwitchContinuityBrowserSmokeTest(
             reference, captureView, captureBuffer,

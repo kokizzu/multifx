@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; connect-src 'self'; worker-src 'none'; img-src 'none'; media-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'">
+  <title>NAM chain WASM regression test</title>
+  <style>
+    body { max-width: 72rem; margin: 2rem auto; padding: 0 1rem; font: 16px/1.5 system-ui, sans-serif; }
+    pre { overflow: auto; padding: 1rem; background: #f2f2f2; }
+    output[data-status="passed"] { color: #075d2a; }
+    output[data-status="failed"] { color: #a00000; }
+  </style>
+  <script type="module" src="/web/nam_chain_runtime_test.mjs"></script>
+</head>
+<body>
+  <main>
+    <h1>Production WASM NAM chain regression test</h1>
+    <p>This focused test uses the checked-in A2 model and prerecorded Guitar-TECHS DI. It does not open an audio device, create an AudioContext, or run an AudioWorklet.</p>
+    <output id="browser-test-result" data-status="waiting" aria-live="polite">Waiting for the local test assets…</output>
+    <pre id="browser-test-report"></pre>
+  </main>
+</body>
+</html>

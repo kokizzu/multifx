@@ -23,6 +23,8 @@ from urllib.parse import urlsplit
 import zipfile
 import wave
 
+from nam_web_sources import nam_include_arguments, nam_source_paths
+
 
 SDK_VERSION = "7.0.0"
 SDK_ROOT = Path(os.environ.get("TABLETFX_EMSDK_ROOT", "/tmp/multifx-emsdk"))
@@ -123,6 +125,9 @@ def build_web() -> None:
         "_tf_chain_create", "_tf_chain_destroy", "_tf_chain_effect_count",
         "_tf_chain_input_buffer", "_tf_chain_work_buffer",
         "_tf_chain_output_buffer", "_tf_chain_memory_bytes",
+        "_tf_chain_load_nam_document", "_tf_chain_set_nam_enabled",
+        "_tf_chain_process_nam", "_tf_chain_nam_memory_lower_bound_bytes",
+        "_tf_chain_nam_last_error_message",
         "_tf_chain_effect_memory_bytes", "_tf_chain_set_enabled",
         "_tf_chain_index_capacity_self_test",
         "_tf_chain_set_treble_booster",
@@ -380,11 +385,13 @@ def build_web() -> None:
         "_tf_chain_tuner_cents", "_tf_chain_tuner_confidence",
         "_tf_chain_process_tuner", "_tf_chain_tuner_memory_bytes",
     ]
+    nam_sources = nam_source_paths(ROOT)
     command = [
         str(compiler), "-std=c++20", "-O3", "-flto", "-fno-rtti", "-fexceptions",
         "-Wall", "-Wextra", "-Wpedantic", "-Wconversion", "-Wshadow",
         "-I", str(ROOT / "include"),
         "-isystem", str(ROOT / "third_party" / "stft-pitch-shift"),
+        *nam_include_arguments(ROOT),
         str(ROOT / "src" / "effects.cpp"),
         str(ROOT / "src" / "effects" / "loop_quantizer.cpp"),
         str(ROOT / "src" / "channel_conversion.cpp"),
@@ -541,16 +548,17 @@ def build_web() -> None:
         str(ROOT / "src" / "effects" / "prime_bbd_delay.cpp"),
         str(ROOT / "src" / "effects" / "volume_pedal.cpp"),
         str(ROOT / "src" / "effects" / "wah.cpp"),
+        *nam_sources,
         str(ROOT / "src" / "level_meter.cpp"),
         str(ROOT / "src" / "web" / "wasm_chain.cpp"),
         "-o", str(WEB_BUILD_DIR / "tabletfx_wasm.js"),
         "-sMODULARIZE=1", "-sEXPORT_ES6=1", "-sSINGLE_FILE=1",
         "-sENVIRONMENT=web,worker,worklet", "-sALLOW_MEMORY_GROWTH=1",
-        "-sINITIAL_MEMORY=100663296", "-sMAXIMUM_MEMORY=134217728",
+        "-sINITIAL_MEMORY=100663296", "-sMAXIMUM_MEMORY=268435456",
         "-sSTACK_SIZE=262144",
         "-sNO_EXIT_RUNTIME=1", "-sFILESYSTEM=0",
         "-sEXPORTED_FUNCTIONS=" + json.dumps(exports),
-        "-sEXPORTED_RUNTIME_METHODS=HEAPF32",
+        "-sEXPORTED_RUNTIME_METHODS=HEAPF32,HEAPU8,UTF8ToString",
     ]
     c_sources = [argument for argument in command if argument.endswith(".c")]
     if c_sources:
@@ -1122,7 +1130,7 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                         f"app module diagnostic: {diagnostic}; "
                         f"live controls: {json.dumps({key: result.get(key) for key in ('shufflingLooper', 'oneSwitch', 'oneSwitchButton')})}",
                     }
-            if result.get("status") == "passed" and post_test_expression:
+            if result.get("status") in ("passed", "failed") and post_test_expression:
                 response = cdp_call(sock, stream, command_id, "Runtime.evaluate", {
                     "expression": post_test_expression,
                     "returnByValue": True,
@@ -1139,12 +1147,13 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                 if not value:
                     raise RuntimeError("Stereo Tape Echo browser verification returned no result")
                 post_test_report = json.loads(value)
-                if not post_test_report.get("passed"):
+                result[post_test_report_key] = post_test_report
+                if (result.get("status") == "passed" and
+                        not post_test_report.get("passed")):
                     raise RuntimeError(
                         "Post-test browser verification failed: "
                         + json.dumps(post_test_report)
                     )
-                result[post_test_report_key] = post_test_report
             sock.close()
             if not result:
                 raise RuntimeError("Chrome page did not expose its browser-test status")
@@ -1356,6 +1365,71 @@ def nam_runtime_browser_probe() -> None:
             if result.get("status") != "passed":
                 raise SystemExit("NAM A2 Dedicated Worker feasibility probe failed.")
             print("NAM A2 local-fixture Worker probe passed; no live audio, no-gap, or target-device claim is made.")
+    finally:
+        server.shutdown()
+        server.server_close()
+        server_thread.join(timeout=5)
+
+
+def nam_chain_browser_test() -> None:
+    """Exercise transactional NAM loading and Float32 chain processing in production Wasm."""
+    module_js = ROOT / "build" / "web" / "tabletfx_wasm.js"
+    harness_html = ROOT / "web" / "nam_chain_runtime_test.html"
+    harness_module = ROOT / "web" / "nam_chain_runtime_test.mjs"
+    model = ROOT / "third_party" / "NeuralAmpModelerCore" / "example_models" / "A2.nam"
+    audio = (
+        ROOT / "testdata" / "reference_audio" / "guitar-techs-p3-music"
+        / "P3_music" / "audio" / "directinput" / "directinput_01.wav"
+    )
+    for path in (module_js, harness_html, harness_module, model, audio):
+        if not path.is_file():
+            raise SystemExit(f"Production NAM chain browser-test input is missing: {path}")
+    chrome = shutil.which("google-chrome")
+    if chrome is None:
+        raise SystemExit("Google Chrome is required for `make web-test-nam-chain`")
+
+    class NamChainWebHandler(LocalWebHandler):
+        request_paths: list[str] = []
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), NamChainWebHandler)
+    server.daemon_threads = True
+    server_thread = threading.Thread(target=server.serve_forever, daemon=True)
+    server_thread.start()
+    try:
+        with tempfile.TemporaryDirectory(prefix="multifx-nam-chain-") as temp_name:
+            temp_dir = Path(temp_name)
+            NamChainWebHandler.request_paths = []
+            result, chrome_log = run_chrome_page(
+                chrome,
+                temp_dir / "chrome-profile",
+                f"http://127.0.0.1:{server.server_port}/web/nam_chain_runtime_test.html",
+                temp_dir / "chrome-stderr.log",
+                post_test_expression="(()=>document.querySelector('#browser-test-report')?.textContent||'')()",
+                post_test_report_key="namChain",
+                timeout_seconds=150,
+                fake_media_devices=False,
+            )
+            print(json.dumps(result, indent=2))
+            if chrome_log:
+                print("Chrome stderr tail:")
+                print(chrome_log)
+            allowed_paths = {
+                "/web/nam_chain_runtime_test.html",
+                "/web/nam_chain_runtime_test.mjs",
+                "/build/web/tabletfx_wasm.js",
+                "/build/web/tabletfx_wasm.wasm",
+                "/third_party/NeuralAmpModelerCore/example_models/A2.nam",
+                "/testdata/reference_audio/guitar-techs-p3-music/P3_music/audio/directinput/directinput_01.wav",
+                "/favicon.ico",
+            }
+            unexpected_paths = sorted(set(NamChainWebHandler.request_paths) - allowed_paths)
+            print("Same-origin browser requests: " + json.dumps(NamChainWebHandler.request_paths))
+            if unexpected_paths:
+                raise SystemExit("Production NAM chain test made unexpected local requests: "
+                                 + ", ".join(unexpected_paths))
+            if result.get("status") != "passed":
+                raise SystemExit("Production WASM NAM chain regression failed.")
+            print("Production WASM NAM C API, transactional rejection, state, Float32 output, and stage timing passed.")
     finally:
         server.shutdown()
         server.server_close()
@@ -1805,6 +1879,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                   stereo_harmonic_tremolo_only: bool = False,
                   ratchet_only: bool = False,
                   effect_switch_continuity_only: bool = False,
+                  nam_model_worklet_only: bool = False,
                   session_recorder_only: bool = False,
                   multi_delay_echo_drive_only: bool = False,
                   nonlinear_reverb_only: bool = False,
@@ -1904,6 +1979,10 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
         if effect_switch_continuity_only and prerecorded_guitar_source is None:
             raise SystemExit(
                 "Effect-switch continuity browser test requires the local prerecorded stereo Guitar-TECHS DI fixture."
+            )
+        if nam_model_worklet_only and prerecorded_guitar_source is None:
+            raise SystemExit(
+                "Browser NAM Worklet test requires the local prerecorded stereo Guitar-TECHS DI fixture."
             )
         if session_recorder_only and prerecorded_guitar_source is None:
             raise SystemExit(
@@ -2049,6 +2128,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                      or muff_fuzz_only or glooper_only or ladder_filter_only
                             or stereo_harmonic_tremolo_only or ratchet_only
                             or effect_switch_continuity_only
+                            or nam_model_worklet_only
                             or session_recorder_only
                         or nonlinear_reverb_only or heliosphere_delay_only
                           or dynamic_bloom_only or crystal_echoes_only
@@ -2697,6 +2777,8 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             url = base_url + "/web/index.html?selftest=stereo-harmonic-tremolo"
         elif ratchet_only:
             url = base_url + "/web/index.html?selftest=ratchet"
+        elif nam_model_worklet_only:
+            url = base_url + "/web/index.html?selftest=effect-switch-continuity&namModelWorkletOnly=1"
         elif effect_switch_continuity_only:
             url = base_url + "/web/index.html?selftest=effect-switch-continuity"
         elif session_recorder_only:
@@ -3222,7 +3304,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                 or dattorro_reverb_only
                 or ladder_filter_only
                 or stereo_harmonic_tremolo_only
-                or ratchet_only or effect_switch_continuity_only
+                or ratchet_only or effect_switch_continuity_only or nam_model_worklet_only
                 or session_recorder_only
                 or nonlinear_reverb_only
                 or glooper_only or phrase_looper_only or shuffling_looper_only
@@ -3236,7 +3318,8 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                 or fractal_multitap_capacity_only
                 or fractal_flanger_lfo_random_only
                 else stereo_tape_echo_expression,
-                timeout_seconds=60 if shuffling_looper_only or gate_expander_only or convolution_ir_opus_only or
+                timeout_seconds=180 if nam_model_worklet_only else
+                    60 if shuffling_looper_only or gate_expander_only or convolution_ir_opus_only or
                     treble_booster_only or
                     adaptive_noise_reducer_only or fractal_resonator_input_gain_only or
                     fractal_multitap_capacity_only else 360,
@@ -3268,6 +3351,9 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             )
         if fractal_multitap_capacity_only:
             print("Focused Multi-Delay 2,000 ms browser/WASM UI and local-guitar Play smoke passed.")
+            print(json.dumps(report, indent=2))
+        if nam_model_worklet_only:
+            print("Focused production NAM AudioWorklet local-guitar load, processing, enable/bypass, no-gap, and memory smoke passed.")
             print(json.dumps(report, indent=2))
         if studio_pan_delay_only:
             print("Focused Studio Pan Delay browser/WASM local-guitar modulation and spillover smoke passed.")
@@ -3523,6 +3609,8 @@ def main() -> None:
         "test-jam-fretboard",
         "test-nam-inspector",
         "web-test-nam-runtime-probe",
+        "test-nam-chain",
+        "test-nam-model-worklet",
         "test-jam-tracks",
         "test-onboarding",
         "test-diagnostics",
@@ -3678,6 +3766,10 @@ def main() -> None:
         nam_inspector_browser_test()
     elif action == "web-test-nam-runtime-probe":
         nam_runtime_browser_probe()
+    elif action == "test-nam-chain":
+        nam_chain_browser_test()
+    elif action == "test-nam-model-worklet":
+        browser_test(nam_model_worklet_only=True)
     elif action == "test-jam-tracks":
         jam_tracks_browser_test()
     elif action == "test-onboarding":

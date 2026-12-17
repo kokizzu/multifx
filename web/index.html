@@ -50,6 +50,22 @@
       <p id="session-record-status" class="hint" role="status">Records the final processed float output as a local PCM16 WAV. Five-minute limit; no upload.</p>
       <div class="progress-track" aria-label="Playback progress"><span id="progress-fill"></span></div>
       <p class="hint">Play sends the selected file through the enabled processors and to your browser’s audio output.</p>
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">NAM · LOCAL MODEL</p>
+          <h3>Amplifier model</h3>
+        </div>
+        <span id="nam-model-status" class="status" role="status">No NAM model loaded</span>
+      </div>
+      <label class="file-picker" for="nam-model-file">
+        <span class="file-icon" aria-hidden="true">NAM</span>
+        <span><strong>Load local NAM model</strong><small>16 MiB maximum · supported A2 model shapes · stays on this device</small></span>
+        <input id="nam-model-file" type="file" accept=".nam,application/json">
+      </label>
+      <div class="transport" aria-label="NAM amp controls">
+        <label><input id="nam-model-enabled" type="checkbox" disabled> Enable NAM amp</label>
+      </div>
+      <p class="hint">Stop playback before loading or replacing a model. New models start bypassed. Enable/bypass uses a 256-frame transition in the same Float32 chain. Bypass keeps model state current for smooth re-enable and therefore uses the model’s normal DSP time.</p>
     </section>
 
     <section class="panel jam-panel" id="jam-fretboard" aria-labelledby="jam-title">

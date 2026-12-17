@@ -126,16 +126,21 @@
 #include "tabletfx/parallel_mixer.hpp"
 #include "tabletfx/signal_controls.hpp"
 #include "tabletfx/tuner.hpp"
+#include "tabletfx/nam/model_runtime.hpp"
 
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <exception>
 #include <limits>
 #include <memory>
 #include <new>
 #include <span>
+#include <string>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 #if defined(__EMSCRIPTEN__)
@@ -157,6 +162,8 @@ constexpr std::size_t kEffectSlotCapacity =
     static_cast<std::size_t>(kDattorroReverbIndex) + 1U;
 constexpr std::size_t kPhaseInvertWordCapacity =
     (kEffectSlotCapacity + 63U) / 64U;
+constexpr std::uint32_t kNamDocumentLimitBytes = 16U * 1024U * 1024U;
+constexpr std::size_t kNamErrorCapacity = 256U;
 
 class WasmChain {
 public:
@@ -1419,11 +1426,15 @@ public:
     }
 
     [[nodiscard]] std::uint32_t begin(std::uint32_t frames) noexcept {
+        block_active_ = false;
+        block_finished_ = false;
+        nam_processed_this_block_ = false;
         if (frames == 0 || frames > max_frames_) {
             frames_ = 0;
             return 0;
         }
         frames_ = frames;
+        block_active_ = true;
         const std::size_t samples = static_cast<std::size_t>(frames) * channels_;
         input_meter_.process(std::span<const float>(input_.data(), samples), channels_);
         signal_controls_.process_input(
@@ -1459,6 +1470,7 @@ public:
             gate_expander_sidechain_enabled) {
             if (channels_ != 2U) {
                 frames_ = 0;
+                block_active_ = false;
                 return 0;
             }
             for (std::uint32_t frame = 0; frame < frames; ++frame) {
@@ -2203,7 +2215,9 @@ public:
     }
 
     void finish(std::uint32_t frames) noexcept {
-        if (frames_ == 0 || frames != frames_) {
+        if (!block_active_ || frames_ == 0 || frames != frames_) {
+            block_active_ = false;
+            block_finished_ = false;
             return;
         }
         const std::size_t samples = static_cast<std::size_t>(frames_) * channels_;
@@ -2211,6 +2225,119 @@ public:
             std::span<const float>(dry_.data(), samples),
             std::span<const float>(work_.data(), samples),
             std::span<float>(output_.data(), samples), channels_);
+        block_active_ = false;
+        block_finished_ = true;
+    }
+
+    // NAM import and replacement allocate, parse, prewarm, and retire a model.
+    // Call only while playback is stopped and outside begin()/finish(); the
+    // Worklet caller must never invoke this from process().
+    [[nodiscard]] bool load_nam_document(const char* document,
+                                         std::uint32_t length) noexcept {
+        clear_nam_error();
+        if (block_active_) {
+            set_nam_error("Stop audio processing before loading a NAM model.");
+            return false;
+        }
+        if (document == nullptr || length == 0U ||
+            length > kNamDocumentLimitBytes) {
+            set_nam_error("NAM document must be non-empty and at most 16 MiB.");
+            return false;
+        }
+
+        try {
+            tabletfx::nam::ModelRuntimeOptions options;
+            options.sample_rate_hz = static_cast<double>(sample_rate_);
+            // Keep the model's two mono scratch arrays sized for the standard
+            // Worklet quantum. Larger host blocks are split by NamAmpModel,
+            // so the chain's 8192-frame capacity does not allocate 64 KiB of
+            // unused NAM scratch for ordinary 128-frame callbacks.
+            options.max_block_frames = std::min<std::uint32_t>(max_frames_, 128U);
+            options.inspection_limits.max_file_bytes = kNamDocumentLimitBytes;
+            options.inspection_limits.max_weight_count = 750'000U;
+            options.inspection_limits.max_json_values = 1'000'000U;
+            options.inspection_limits.max_depth = 32U;
+            options.inspection_limits.max_object_members = 256U;
+            options.inspection_limits.max_key_bytes = 128U;
+            options.inspection_limits.max_string_bytes = 2048U;
+            options.inspection_limits.min_sample_rate_hz = 8000.0;
+            options.inspection_limits.max_sample_rate_hz = 192000.0;
+
+            std::string serialized(document, static_cast<std::size_t>(length));
+            auto candidate = std::make_unique<tabletfx::nam::NamAmpModel>(
+                tabletfx::nam::NamAmpModel::load_document(
+                    std::move(serialized), options));
+            // Publish only after full validation and prewarming succeed. The
+            // previous model is retired here, on the stopped control path.
+            nam_model_.swap(candidate);
+            nam_enabled_ = false;
+            nam_switch_transition_.reset();
+            nam_processed_this_block_ = false;
+            return true;
+        } catch (const std::exception& error) {
+            set_nam_error(error.what());
+        } catch (...) {
+            set_nam_error("Unexpected NAM model loading failure.");
+        }
+        return false;
+    }
+
+    [[nodiscard]] bool set_nam_enabled(std::uint32_t enabled) noexcept {
+        clear_nam_error();
+        if (enabled > 1U || nam_model_ == nullptr) {
+            set_nam_error(enabled > 1U
+                ? "NAM enabled must be 0 or 1."
+                : "Load a supported NAM model before enabling NAM.");
+            return false;
+        }
+        if (block_active_) {
+            set_nam_error("Change NAM enable state between audio blocks.");
+            return false;
+        }
+        nam_enabled_ = enabled != 0U;
+        return true;
+    }
+
+    // Called after finish() and after all pedal stages, before output DSP. The
+    // model processes the existing interleaved float32 output in place; device
+    // PCM conversion remains exclusively at the host capture/render edges.
+    void process_nam() noexcept {
+        if (nam_model_ == nullptr || !block_finished_ ||
+            nam_processed_this_block_ || frames_ == 0U) {
+            return;
+        }
+        const std::size_t samples = static_cast<std::size_t>(frames_) * channels_;
+        auto audio = std::span<float>(output_.data(), samples);
+        nam_switch_transition_.begin_block(audio, channels_, nam_enabled_);
+        if (nam_enabled_) {
+            nam_model_->process(audio, channels_);
+        } else {
+            // Advancing the recurrent model while bypassed costs the model's
+            // normal CPU, but avoids stale state and keeps re-enabling smooth.
+            nam_model_->process_bypassed(audio, channels_);
+        }
+        nam_switch_transition_.end_block(audio, channels_);
+        nam_processed_this_block_ = true;
+    }
+
+    [[nodiscard]] std::uint32_t nam_memory_lower_bound_bytes() const noexcept {
+        if (nam_model_ == nullptr) return 0U;
+        const std::size_t bytes = nam_model_->memory_bytes();
+        return bytes > std::numeric_limits<std::uint32_t>::max()
+            ? std::numeric_limits<std::uint32_t>::max()
+            : static_cast<std::uint32_t>(bytes);
+    }
+
+    [[nodiscard]] const char* nam_last_error_message() const noexcept {
+        return nam_last_error_.data();
+    }
+
+    [[nodiscard]] bool nam_is_loaded() const noexcept {
+        return nam_model_ != nullptr;
+    }
+
+    [[nodiscard]] bool nam_is_enabled() const noexcept {
+        return nam_model_ != nullptr && nam_enabled_;
     }
 
     [[nodiscard]] std::uint32_t configure_output_dsp(
@@ -2551,6 +2678,10 @@ public:
         input_meter_.reset();
         output_meter_.reset();
         frames_ = 0;
+        block_active_ = false;
+        block_finished_ = false;
+        nam_processed_this_block_ = false;
+        nam_switch_transition_.reset();
     }
 
     void reset_modulation_phase() noexcept {
@@ -7370,6 +7501,7 @@ public:
         for (const EffectEntry& entry : effects_) {
             bytes += entry.effect->memory_bytes();
         }
+        if (nam_model_ != nullptr) bytes += nam_model_->memory_bytes();
         return bytes > std::numeric_limits<std::uint32_t>::max()
                    ? std::numeric_limits<std::uint32_t>::max()
                    : static_cast<std::uint32_t>(bytes);
@@ -8237,6 +8369,18 @@ public:
     }
 
 private:
+    void clear_nam_error() noexcept {
+        nam_last_error_[0] = '\0';
+    }
+
+    void set_nam_error(std::string_view message) noexcept {
+        const std::size_t count = std::min(message.size(), nam_last_error_.size() - 1U);
+        if (count != 0U) {
+            std::copy_n(message.data(), count, nam_last_error_.data());
+        }
+        nam_last_error_[count] = '\0';
+    }
+
     [[nodiscard]] static bool valid_output_dsp_voice(
         const float rate, const float depth, const float level) noexcept {
         return std::isfinite(rate) && rate >= 0.05F && rate <= 10.0F &&
@@ -8334,6 +8478,13 @@ private:
     std::uint16_t channels_;
     std::uint32_t max_frames_;
     std::uint32_t frames_ = 0;
+    bool block_active_ = false;
+    bool block_finished_ = false;
+    bool nam_processed_this_block_ = false;
+    std::unique_ptr<tabletfx::nam::NamAmpModel> nam_model_;
+    tabletfx::audio::EffectSwitchTransition nam_switch_transition_{};
+    bool nam_enabled_ = false;
+    std::array<char, kNamErrorCapacity> nam_last_error_{};
     bool compressor_pre_effect_detector_ = false;
     bool compressor_external_sidechain_ = false;
     bool pedal_compressor_external_sidechain_ = false;
@@ -8813,6 +8964,51 @@ TABLETFX_WASM_EXPORT void tf_chain_finish(void* opaque, std::uint32_t frames) no
     if (opaque != nullptr) {
         as_chain(opaque)->finish(frames);
     }
+}
+
+// Control-path import. Invoke only with playback stopped; the chain rejects
+// calls during an active begin()/finish() block and failed imports keep the
+// current model and enable state intact.
+TABLETFX_WASM_EXPORT std::uint32_t tf_chain_load_nam_document(
+    void* opaque, const char* document, std::uint32_t length) noexcept {
+    return opaque != nullptr &&
+                   as_chain(opaque)->load_nam_document(document, length)
+        ? 1U : 0U;
+}
+
+TABLETFX_WASM_EXPORT std::uint32_t tf_chain_set_nam_enabled(
+    void* opaque, std::uint32_t enabled) noexcept {
+    return opaque != nullptr && as_chain(opaque)->set_nam_enabled(enabled)
+        ? 1U : 0U;
+}
+
+// Call after tf_chain_finish() and all pedal stages, before output DSP, once
+// for each completed block. This touches only the chain's existing float32
+// output buffer and never converts to or from endpoint PCM.
+TABLETFX_WASM_EXPORT void tf_chain_process_nam(void* opaque) noexcept {
+    if (opaque != nullptr) as_chain(opaque)->process_nam();
+}
+
+TABLETFX_WASM_EXPORT std::uint32_t
+tf_chain_nam_memory_lower_bound_bytes(void* opaque) noexcept {
+    return opaque == nullptr ? 0U
+                             : as_chain(opaque)->nam_memory_lower_bound_bytes();
+}
+
+TABLETFX_WASM_EXPORT const char* tf_chain_nam_last_error_message(
+    void* opaque) noexcept {
+    return opaque == nullptr ? "Invalid NAM chain handle."
+                             : as_chain(opaque)->nam_last_error_message();
+}
+
+TABLETFX_WASM_EXPORT std::uint32_t tf_chain_nam_is_loaded(
+    void* opaque) noexcept {
+    return opaque != nullptr && as_chain(opaque)->nam_is_loaded() ? 1U : 0U;
+}
+
+TABLETFX_WASM_EXPORT std::uint32_t tf_chain_nam_is_enabled(
+    void* opaque) noexcept {
+    return opaque != nullptr && as_chain(opaque)->nam_is_enabled() ? 1U : 0U;
 }
 
 TABLETFX_WASM_EXPORT void tf_chain_process_output_gain(void* opaque) noexcept {

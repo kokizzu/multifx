@@ -39,6 +39,21 @@ latency, and memory reporting aligned across the interface and DSP.
 - Support a browser/WebAssembly test path using existing prerecorded plain
   guitar DI audio. The user must be able to select and play the audio through an
   effect chain and hear or capture the processed result.
+- Browser NAM import is an explicit local-file action, capped at 16 MiB and
+  limited to the runtime's validated A2 model shapes and sample rate. Verify
+  the model's supported architecture and any claimed `weights_hash`; show the
+  exact selected-file SHA-256 for provenance. Load or replace only while
+  playback is stopped, begin bypassed, and process in place in the existing
+  Float32 chain after pedal stages and before output DSP. Enabling/bypassing
+  uses the existing 256-frame transition. The current bypass path keeps the
+  recurrent model state warm and therefore continues to incur normal inference
+  CPU. Do not add a chain-sized buffer or per-effect PCM conversion. Browser
+  preset/library persistence for NAM assets remains gated on explicit,
+  validated asset and provenance support.
+- Report NAM memory and CPU as bytes and percentages of the actual callback
+  budget. HeadlessChrome's current AudioWorklet timer has a 1 ms fallback, so
+  its per-block timing is coarse; separate direct DSP-call timing from Worklet
+  scheduling and do not treat the fallback as a deadline guarantee.
 - Prefer existing local audio fixtures. Keep large reusable fixtures in their
   established shared location and link them into the test tree where appropriate.
 
