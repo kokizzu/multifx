@@ -128,6 +128,17 @@ one shared Float32 chain, and one final endpoint encode; no per-effect ADC/DAC,
 PCM conversion, or extra Wah buffer is added. Human listening and physical
 device timing remain manual.
 
+The Windows versioned-preset host now exposes supported choice values as well
+as numeric parameters. Envelope Wah editing includes its existing numeric
+controls, Up/Down direction, Lowpass/Bandpass/Highpass mode, and all nine
+project voice choices including Custom; the Dattorro and Graphic EQ choices
+also match the native graph runtime. Edits prepare the same replacement graph
+off callback and use the existing 256-frame handoff. This control/UI change
+adds 0% DSP callback work, 0 B audio-buffer or processor-state memory, and zero
+algorithmic latency. The reused Envelope Wah processor benchmark remains
+0.12716–0.15338% p95 across named voices (Custom 0.15675%) with 640 B state;
+these processor-only figures do not measure the Windows host or device.
+
 ## ToneGrid-inspired pre-pedal PitchEngine (2026-12-16)
 
 The independently authored Off/Transpose/Octaver stage sits after input gating

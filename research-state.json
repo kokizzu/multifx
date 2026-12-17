@@ -66,6 +66,43 @@
   },
   "completed_checkpoints": [
     {
+      "name": "ToneGrid source adoption — Windows preset choice editing",
+      "date": "2026-12-17",
+      "device": "ToneGrid public source snapshot d1c6c58d9d4c36f3e6686228d0570c43df66004e; local prerecorded Guitar-TECHS stereo DI is the native graph test fixture.",
+      "feature": "Expose supported versioned-preset choice parameters and the existing Envelope Wah numeric controls in the Windows preset host.",
+      "category": "preset editing and host integration",
+      "documented_controls": "The pinned ToneGrid source includes the Auto Wah and its eight named voicings. This change exposes the independently implemented native graph runtime's typed choices and numeric ranges; it does not copy ToneGrid DSP or claim sound parity.",
+      "project_controls": "The Windows host edits eight existing Envelope Wah numeric fields, its nine project choices including Custom, direction and filter mode, Dattorro mode, and Graphic EQ layout/bandwidth/outer-band modes. The editor lists only values accepted by the native graph runtime, rejects invalid inputs before mutation, and prepares accepted edits through the existing 256-frame graph handoff.",
+      "verification": {
+        "host_support": "`make -s test-windows-preset-host-support` passes 7/7. Tests verify all eight Envelope Wah ranges, every supported Dattorro/Wah/Graphic EQ choice list, inclusive numeric bounds, non-finite rejection, unsupported choices, and effect scoping.",
+        "local_guitar_graph": "`make -s test-preset-graph-runtime` passes on the local prerecorded Guitar-TECHS stereo DI, including the prepared 256-frame Envelope Wah scene transition, audible finite output, zero callback allocations, and deferred graph reclamation.",
+        "windows": "`make -s test-windows-preset-host` passes the MinGW host build and Wine CLI smoke. Wine validates help text and guarded input paths; it does not exercise physical WASAPI playback or an interactive audio session.",
+        "performance_and_audio_path": "No effect algorithm or callback code changes. The editor adds 0% DSP callback work, 0 B processor or audio-buffer state, no fixed latency, and no PCM/device-format conversion. It uses the existing off-callback graph preparation and 256-frame handoff. The existing 640 B Envelope Wah processor benchmark reports named-voice p95 0.12716–0.15338% and Custom p95 0.15675% of the 2.667 ms budget; those are processor-only desktop measurements, not Windows or target-device guarantees.",
+        "documentation": "README.md and LATENCY_AND_QUALITY.md describe the supported Windows choice editor and its unchanged DSP/memory/latency costs. `make -s test-docs` passes 326/354 and `git diff --check` passes."
+      },
+      "remaining": [
+        "Manually test physical Windows WASAPI playback and listen to edited Wah, Dattorro, and Graphic EQ presets.",
+        "Complete general native/browser/Android/Linux preset graph editing, persistence, and host parity; this Windows editor remains constrained to graph-runtime supported stages and values."
+      ],
+      "official_sources": {
+        "urls": [
+          "https://github.com/gbenselum/tonegrid-source/tree/d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/README.md",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/LICENSING.md",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Effects/AutoWah/AutoWahProcessor.h"
+        ]
+      },
+      "source_urls": [
+        "https://github.com/gbenselum/tonegrid-source/tree/d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/README.md",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/LICENSING.md",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Effects/AutoWah/AutoWahProcessor.h"
+      ],
+      "qualification": "ToneGrid original application source is AGPL-3.0-only and third-party content keeps its separate terms. No ToneGrid code, captures, IRs, or assets are copied. The named Wah voice bank is an independent project implementation; this editor change adds no DSP algorithm or vendor parity claim.",
+      "implementation_commit": "340c89e2ced72f9f194d4a797ec227b292755245",
+      "status": "Implementation commit 340c89e2ced72f9f194d4a797ec227b292755245 is published and verified on upstream main. Windows preset-host support tests pass 7/7 for all Envelope Wah numeric ranges, its nine project voice choices and direction/filter choices, plus Dattorro and Graphic EQ choices; invalid values are rejected. The native preset graph runtime passes on local prerecorded Guitar-TECHS DI, and the MinGW build and Wine CLI smoke pass. This control change adds 0% DSP callback work, 0 B processor/audio-buffer state, and zero algorithmic latency; edits use the existing 256-frame graph transition. Physical Windows playback and human listening remain manual."
+    },
+    {
       "name": "ToneGrid source adoption — editable NAM preset compensation",
       "date": "2026-12-17",
       "device": "ToneGrid source snapshot d1c6c58d9d4c36f3e6686228d0570c43df66004e; the repository-local NAM A2 model and prerecorded Guitar-TECHS DI are test fixtures.",
@@ -12264,7 +12301,8 @@
         "local_diagnostic_export_windows_wasapi": "Windows WASAPI local diagnostics are published in 50768baf55a75b067fc40cbaf1334823df82f935. The user-triggered F12 snapshot emits bounded numeric/status JSON from the host control loop, samples only existing runtime fields and atomic capture counters, and omits endpoint/device names and IDs, effect/preset identifiers, and paths. Its report is capped at 512 bytes; formatting allocates only on the control thread and adds no audio callback work, state, or audio buffers. The portable formatter tests pass 2/2 and the MinGW Windows live host cross-build passes. Physical Windows endpoint use remains manual. Linux JACK live-server use is also unverified.",
         "windows_saved_preset_nam_asset_root": "Implementation commit 6f0613782e95b22b6707f38470d8289fd783c770 is published on upstream main. Portable root/Save As and WASAPI graph tests pass, including local-DI startup and 256-frame preset switching with zero callback allocations; the MinGW host build passes. Browser/WASM assets, cross-root asset packaging, and physical Windows playback remain open.",
         "browser_local_preset_library": "Implementation commit bc2d6981b90c8d461ab38aabd62e35488eefb7bc is published on upstream main and verified at zero ahead/behind. `make -s web-test-preset-library` passes in HeadlessChrome 151: IndexedDB survives a reload; 16 records are accepted and the seventeenth is rejected; a 1 MiB wrapped record is rejected; blank names and model assets are rejected; one selected record is deleted; open stages the preset for review without applying audio; network calls, device requests, and AudioContexts remain zero. The last run measured 10.730 ms save and 10.520 ms open, with observed successful runs around 10.65–10.80 ms / 10.29–10.52 ms. The feature adds 0% DSP callback load and 0 audio-buffer bytes. `make -s web-test-effect-switch-continuity-cached` passes on local prerecorded 48 kHz stereo Guitar-TECHS DI (48,000 frames): the 256-frame high-pass switch stays below its adjacent-sample bound, the first lazy Spectral Reverb switch, scene enable/bypass, and saved parameter restoration pass, and the AudioWorklet does not restart. Chain memory is 103,668,788 B and WASM memory 120,848,384 B with no growth across those switches. `make -s web-test-preset-share` passes; `make -s test-docs` verifies 326 requirements / 354 rows; `make -s research-verify` verifies 307 completed / 19 queued before this record; JSON and whitespace checks pass. A separate full arbitrary graph replacement remains unverified.",
-        "nam_preset_compensation_editor": "Implementation commit aa21fd605a3c0f7ac8f1c6c0d2694e3ca10cf24f is published and verified on upstream main. Native preset-v3 serialization, graph-runtime local-DI, Windows editor-range, MinGW build, and Wine CLI smoke tests pass. The editor adds 0% DSP callback work, 0 bytes of audio buffer/state, and no endpoint conversion; the existing 0 dB path and −24…+24 dB model runtime bounds are unchanged. Electrical interface calibration, browser/WASM NAM editing, and physical Windows playback remain open."
+        "nam_preset_compensation_editor": "Implementation commit aa21fd605a3c0f7ac8f1c6c0d2694e3ca10cf24f is published and verified on upstream main. Native preset-v3 serialization, graph-runtime local-DI, Windows editor-range, MinGW build, and Wine CLI smoke tests pass. The editor adds 0% DSP callback work, 0 bytes of audio buffer/state, and no endpoint conversion; the existing 0 dB path and −24…+24 dB model runtime bounds are unchanged. Electrical interface calibration, browser/WASM NAM editing, and physical Windows playback remain open.",
+        "windows_preset_choice_editing": "Implementation commit 340c89e2ced72f9f194d4a797ec227b292755245 is published and verified on upstream main. Windows preset-host support tests pass 7/7 for all Envelope Wah numeric ranges, its nine project voice choices and direction/filter choices, plus Dattorro and Graphic EQ choices; invalid values are rejected. The native preset graph runtime passes on local prerecorded Guitar-TECHS DI, and the MinGW build and Wine CLI smoke pass. This control change adds 0% DSP callback work, 0 B processor/audio-buffer state, and zero algorithmic latency; edits use the existing 256-frame graph transition. Physical Windows playback and human listening remain manual."
       },
       "remaining": [
         "Integrate the native A2 NAM runtime into browser/WASM and complete the user-facing saved 13-slot preset/library flows. The native runtime and the Linux JACK and Windows console hosts load one supported NAM stage from each selected preset's canonical asset root; Windows asset-bearing Save As remains same-root-only until an asset-copy flow exists. Browser/WASM external assets and controllers, complete preset editing/library management, model provenance and calibration, and measured per-host CPU/memory/latency/allocation evidence remain open.",

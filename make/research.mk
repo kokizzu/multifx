@@ -1615,6 +1615,23 @@ verify-tonegrid-nam-preset-editor-checkpoint:
 test-tonegrid-nam-preset-editor-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_nam_preset_editor_checkpoint.py
 
+# Windows preset-choice editor research ledger.
+.PHONY: plan-tonegrid-windows-preset-choice-checkpoint \
+	apply-tonegrid-windows-preset-choice-checkpoint \
+	verify-tonegrid-windows-preset-choice-checkpoint \
+	test-tonegrid-windows-preset-choice-checkpoint
+plan-tonegrid-windows-preset-choice-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_windows_preset_choice_checkpoint.py plan $(IMPLEMENTATION_COMMIT)
+
+apply-tonegrid-windows-preset-choice-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_windows_preset_choice_checkpoint.py apply $(IMPLEMENTATION_COMMIT)
+
+verify-tonegrid-windows-preset-choice-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_windows_preset_choice_checkpoint.py verify $(IMPLEMENTATION_COMMIT)
+
+test-tonegrid-windows-preset-choice-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_windows_preset_choice_checkpoint.py
+
 # WASAPI device-rate boundary-adaptation research ledger.
 .PHONY: plan-tonegrid-device-rate-checkpoint \
 	apply-tonegrid-device-rate-checkpoint \
