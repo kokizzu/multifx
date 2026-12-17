@@ -1749,6 +1749,23 @@ verify-tonegrid-preset-graph-runtime-checkpoint:
 test-tonegrid-preset-graph-runtime-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_preset_graph_runtime_checkpoint.py
 
+# Native NAM slot-graph research ledger.
+.PHONY: plan-tonegrid-native-nam-slot-graph-checkpoint \
+	apply-tonegrid-native-nam-slot-graph-checkpoint \
+	verify-tonegrid-native-nam-slot-graph-checkpoint \
+	test-tonegrid-native-nam-slot-graph-checkpoint
+plan-tonegrid-native-nam-slot-graph-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_native_nam_slot_graph_checkpoint.py plan
+
+apply-tonegrid-native-nam-slot-graph-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_native_nam_slot_graph_checkpoint.py apply
+
+verify-tonegrid-native-nam-slot-graph-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_native_nam_slot_graph_checkpoint.py verify
+
+test-tonegrid-native-nam-slot-graph-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_native_nam_slot_graph_checkpoint.py
+
 # ToneGrid browser/WASM parameterized effect-scene research ledger.
 .PHONY: plan-tonegrid-browser-scene-checkpoint \
 	apply-tonegrid-browser-scene-checkpoint \
