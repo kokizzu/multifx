@@ -1,13 +1,17 @@
 #include "tabletfx/tuner.hpp"
+#include "tabletfx/wav.hpp"
 
 #include <array>
 #include <atomic>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <cstdlib>
+#include <filesystem>
 #include <iostream>
 #include <limits>
 #include <new>
+#include <span>
 #include <stdexcept>
 #include <vector>
 
@@ -37,7 +41,7 @@ tabletfx::TunerReading feed_tone(tabletfx::ChromaticTuner& tuner, float frequenc
         }
         tuner.process(block, channels);
         const auto reading = tuner.reading();
-        if (reading.generation != 0) return reading;
+        if (reading.valid) return reading;
     }
     return tuner.reading();
 }
@@ -93,6 +97,18 @@ void test_low_e_and_reference_adjustment() {
 
 void test_lowest_guitar_range_pitch() {
     tabletfx::ChromaticTuner tuner;
+    const auto boundary = feed_tone(tuner, 50.0F, 48000.0F, 120);
+    if (!boundary.valid) {
+        std::cerr << "50 Hz diagnostic: valid=" << boundary.valid
+                  << " frequency=" << boundary.frequency_hz
+                  << " confidence=" << boundary.confidence
+                  << " generation=" << boundary.generation << '\n';
+    }
+    require(boundary.valid, "50 Hz lower-boundary tone was not detected");
+    require(std::abs(boundary.frequency_hz - 50.0F) < 1.0F,
+            "50 Hz lower-boundary estimate is outside the 1 Hz tolerance");
+
+    tuner.reset();
     const auto reading = feed_tone(tuner, 55.0F, 48000.0F, 120);
     require(reading.valid, "55 Hz lower-range tone was not detected");
     require(std::abs(reading.frequency_hz - 55.0F) < 1.0F,
@@ -108,6 +124,54 @@ void test_lowest_guitar_range_pitch() {
     require(high.valid, "1500 Hz upper-range tone was not detected");
     require(std::abs(high.frequency_hz - 1500.0F) < 4.0F,
             "1500 Hz upper-range estimate is outside the 4 Hz tolerance");
+}
+
+void test_prerecorded_single_note_guitar() {
+#ifdef TABLETFX_SOURCE_DIR
+    const auto fixture_path = std::filesystem::path(TABLETFX_SOURCE_DIR) /
+        "testdata/reference_audio/egfxset-clean/Clean/Bridge/3-0.wav";
+    if (!std::filesystem::exists(fixture_path)) {
+        std::cout << "Skipped prerecorded-guitar tuner check; shared fixture is not mounted.\n";
+        return;
+    }
+
+    auto audio = tabletfx::read_wav(fixture_path);
+    require(audio.sample_rate == 48000U && audio.channels == 1U &&
+                audio.frames() >= 4096U,
+            "local single-note guitar fixture should be 48 kHz mono and long enough for analysis");
+
+    tabletfx::ChromaticTuner tuner;
+    std::size_t valid_generations = 0U;
+    std::uint32_t last_generation = 0U;
+    tabletfx::TunerReading last_valid{};
+    constexpr std::size_t kBlockFrames = 128U;
+    for (std::size_t offset = 0U; offset + kBlockFrames <= audio.frames();
+         offset += kBlockFrames) {
+        auto block = std::span<float>(audio.interleaved.data() + offset, kBlockFrames);
+        tuner.process(block, audio.channels);
+        const auto reading = tuner.reading();
+        if (!reading.valid) continue;
+        require(std::isfinite(reading.frequency_hz) &&
+                    reading.frequency_hz >= 50.0F &&
+                    reading.frequency_hz <= 1500.0F &&
+                    reading.confidence >= 0.60F,
+                "prerecorded guitar produced an invalid tuner estimate");
+        if (reading.generation != last_generation) {
+            ++valid_generations;
+            last_generation = reading.generation;
+            last_valid = reading;
+        }
+    }
+    require(valid_generations > 1U,
+            "tuner did not detect a pitch in the prerecorded single-note guitar fixture");
+    require(last_valid.midi_note == 55 && std::abs(last_valid.cents) < 30.0F,
+            "prerecorded open G3 guitar note was not identified within 30 cents");
+    std::cout << "Prerecorded open G3 guitar produced " << valid_generations
+              << " valid tuner windows; last estimate=" << last_valid.frequency_hz
+              << " Hz, confidence=" << last_valid.confidence << ".\n";
+#else
+    std::cout << "Skipped prerecorded-guitar tuner check; source directory is undefined.\n";
+#endif
 }
 
 void test_silence_and_invalid_channel_handling() {
@@ -187,6 +251,7 @@ int main() {
         test_a4_frequency_note_and_cents();
         test_low_e_and_reference_adjustment();
         test_lowest_guitar_range_pitch();
+        test_prerecorded_single_note_guitar();
         test_silence_and_invalid_channel_handling();
         test_audible_and_muted_modes_ramp();
         test_stereo_and_no_audio_thread_allocations();

@@ -18,6 +18,7 @@ constexpr float kDifferenceThreshold = 0.40F;
 constexpr float kMinimumFrequencyHz = 50.0F;
 constexpr float kMinimumAnalysisFrequencyHz = 45.0F;
 constexpr float kMaximumFrequencyHz = 1500.0F;
+constexpr float kFrequencyBoundaryToleranceHz = 0.01F;
 
 } // namespace
 
@@ -305,8 +306,10 @@ void ChromaticTuner::finish_analysis() noexcept {
             const float refined_lag = static_cast<float>(selected_lag) + adjustment;
             const float frequency = analysis_rate_ / refined_lag;
             const float confidence = std::clamp(1.0F - best_score, 0.0F, 1.0F);
-            if (frequency >= kMinimumFrequencyHz &&
-                frequency <= kMaximumFrequencyHz &&
+            // Keep inclusive exact-boundary tones when float interpolation
+            // estimates them a few thousandths of a hertz outside the range.
+            if (frequency >= kMinimumFrequencyHz - kFrequencyBoundaryToleranceHz &&
+                frequency <= kMaximumFrequencyHz + kFrequencyBoundaryToleranceHz &&
                 confidence >= kMinimumConfidence) {
                 const float reference = reference_a4_hz();
                 const float note_float = 69.0F +

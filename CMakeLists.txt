@@ -1292,6 +1292,8 @@ add_test(NAME tabletfx_prime_global_eq_tests COMMAND tabletfx_prime_global_eq_te
 
     add_executable(tabletfx_tuner_tests tests/test_tuner.cpp)
     target_link_libraries(tabletfx_tuner_tests PRIVATE tabletfx_core)
+    target_compile_definitions(tabletfx_tuner_tests PRIVATE
+        TABLETFX_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
     add_test(NAME tabletfx_tuner_tests COMMAND tabletfx_tuner_tests)
 
     add_executable(tabletfx_poly_pitch_shifter_tests tests/test_poly_pitch_shifter.cpp)
