@@ -1528,6 +1528,23 @@ verify-tonegrid-nam-inspector-checkpoint:
 test-tonegrid-nam-inspector-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_nam_inspector_checkpoint.py
 
+# Published browser-local NAM inspection, kept separate from NAM playback.
+.PHONY: plan-tonegrid-browser-nam-inspector-checkpoint \
+	apply-tonegrid-browser-nam-inspector-checkpoint \
+	verify-tonegrid-browser-nam-inspector-checkpoint \
+	test-tonegrid-browser-nam-inspector-checkpoint
+plan-tonegrid-browser-nam-inspector-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_browser_nam_inspector_checkpoint.py plan
+
+apply-tonegrid-browser-nam-inspector-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_browser_nam_inspector_checkpoint.py apply
+
+verify-tonegrid-browser-nam-inspector-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_browser_nam_inspector_checkpoint.py verify
+
+test-tonegrid-browser-nam-inspector-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_browser_nam_inspector_checkpoint.py
+
 # Native A2 NAM runtime research ledger, separate from host integration work.
 .PHONY: plan-tonegrid-nam-runtime-checkpoint \
 	apply-tonegrid-nam-runtime-checkpoint \

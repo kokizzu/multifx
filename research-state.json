@@ -66,6 +66,40 @@
   },
   "completed_checkpoints": [
     {
+      "name": "ToneGrid source adoption — browser-local NAM metadata inspector",
+      "date": "2026-12-17",
+      "device": "ToneGrid public source crosswalk pinned at d1c6c58d9d4c36f3e6686228d0570c43df66004e; NAM format behavior is separately checked against the NAM model-file documentation.",
+      "feature": "Add an explicit, browser-local metadata inspection step for a user-selected NAM JSON file, isolated from the guitar AudioWorklet.",
+      "category": "NAM browser import safety and provenance",
+      "documented_controls": "NAM files expose version, architecture, config, weights, optional sample_rate, descriptive metadata, and an optional weights_hash claim. Missing sample_rate is treated as an assumed 48 kHz value by the format.",
+      "project_controls": "The separate inspector page requires an explicit Inspect click, reads the local File in a dedicated Web Worker, and uses a separate Emscripten 7.0.0 module. The file limit is 16 MiB; parser limits are 750,000 weights, 1,000,000 JSON values, depth 32, 256 members per object, 128-byte keys, and 2,048-byte strings. Duplicate keys and malformed input are rejected. It reports exact-file SHA-256, keeps unknown architectures unknown, and labels an absent sample rate as assumed. A weights_hash is reported as a claim; recognized encoding is not recomputed against model weights.",
+      "verification": {
+        "browser": "make -s web-test-nam-inspector builds 14,116 JS bytes and 190,579 WASM bytes, then passes HeadlessChrome real file selection and the explicit Inspect button. Coverage includes pre-read 16 MiB rejection, exact-file SHA-256, recognized-but-unverified weights_hash wording, literal metadata rendering, duplicate/malformed JSON rejection, unknown architecture and assumed 48 kHz labels, and zero external requests, AudioContext/device calls, storage writes, or chain changes. A tiny fixture uses 16.0 MiB of the inspector's 32 MiB maximum WASM linear memory.",
+        "native": "make -s test-nam-model-inspector passes 1/1 native parser tests for required fields, malformed JSON/UTF-8, duplicate keys, metadata, weight/rate bounds, unknown architectures, assumed sample rate, optional weights_hash claims, resource limits, and SHA-256 vectors.",
+        "shared_browser_runner": "make -s web-test-jam-fretboard passes after extending the browser runner for ordered local file-input steps.",
+        "documentation": "make -s test-docs verifies 326 source requirements / 354 tracked rows; git diff --check passes.",
+        "performance_and_resources": "The page and worker are outside the AudioWorklet, so incremental DSP callback CPU is 0% and audio-buffer bytes added are 0 B. The inspector WASM module starts at 16 MiB and is capped at 32 MiB; its reported linear memory excludes the browser File/ArrayBuffer and other process memory. Import CPU and total browser-process peak heap are not profiled. No audio conversion or effect stage is added.",
+        "platforms": "Browser verification ran on HeadlessChrome in Linux. The page uses standard Web Worker/WebAssembly APIs, but Windows and Android browser runs and physical-device/listening checks remain manual."
+      },
+      "remaining": [
+        "Implement supported user-supplied NAM playback with actual content-hash verification, explicit architecture/version/sample-rate support, off-callback load/prewarm, provenance, and native/browser/Windows automated resource measurements.",
+        "Complete the 13-slot graph, production preset/scene persistence, and tested no-gap graph loading with tail, overlap CPU, and overlap memory coverage."
+      ],
+      "official_source": {
+        "urls": [
+          "https://github.com/gbenselum/tonegrid-source/tree/d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+          "https://neural-amp-modeler.readthedocs.io/en/latest/model-file.html"
+        ]
+      },
+      "source_urls": [
+        "https://github.com/gbenselum/tonegrid-source/tree/d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "https://neural-amp-modeler.readthedocs.io/en/latest/model-file.html"
+      ],
+      "qualification": "This is a metadata-only import aid, not NAM inference, playback, architecture compatibility, or ToneGrid application parity. A full-file SHA-256 identifies the exact selected bytes; an optional weights_hash claim is not verified against architecture-aware weight content. No ToneGrid code, captures, IRs, presets, artwork, or lesson media is copied or bundled. The implementation commit contains no workflow changes.",
+      "implementation_commit": "2a206204f80ba23f35f988ee04bac71919f77afa",
+      "status": "Browser metadata-inspector implementation/docs commit 2a206204f80ba23f35f988ee04bac71919f77afa is published and freshly verified on origin/main. Native parser, browser file-selection, shared-browser-runner, docs, and whitespace checks pass. Browser NAM execution, supported model compatibility, gapless graph loading, and platform/device checks remain open."
+    },
+    {
       "name": "ToneGrid full-source adoption status reconciliation",
       "date": "2026-12-17",
       "source_revision": {
@@ -12377,10 +12411,11 @@
         "browser_local_preset_library": "Implementation commit bc2d6981b90c8d461ab38aabd62e35488eefb7bc is published on upstream main and verified at zero ahead/behind. `make -s web-test-preset-library` passes in HeadlessChrome 151: IndexedDB survives a reload; 16 records are accepted and the seventeenth is rejected; a 1 MiB wrapped record is rejected; blank names and model assets are rejected; one selected record is deleted; open stages the preset for review without applying audio; network calls, device requests, and AudioContexts remain zero. The last run measured 10.730 ms save and 10.520 ms open, with observed successful runs around 10.65–10.80 ms / 10.29–10.52 ms. The feature adds 0% DSP callback load and 0 audio-buffer bytes. `make -s web-test-effect-switch-continuity-cached` passes on local prerecorded 48 kHz stereo Guitar-TECHS DI (48,000 frames): the 256-frame high-pass switch stays below its adjacent-sample bound, the first lazy Spectral Reverb switch, scene enable/bypass, and saved parameter restoration pass, and the AudioWorklet does not restart. Chain memory is 103,668,788 B and WASM memory 120,848,384 B with no growth across those switches. `make -s web-test-preset-share` passes; `make -s test-docs` verifies 326 requirements / 354 rows; `make -s research-verify` verifies 307 completed / 19 queued before this record; JSON and whitespace checks pass. A separate full arbitrary graph replacement remains unverified.",
         "nam_preset_compensation_editor": "Implementation commit aa21fd605a3c0f7ac8f1c6c0d2694e3ca10cf24f is published and verified on upstream main. Native preset-v3 serialization, graph-runtime local-DI, Windows editor-range, MinGW build, and Wine CLI smoke tests pass. The editor adds 0% DSP callback work, 0 bytes of audio buffer/state, and no endpoint conversion; the existing 0 dB path and −24…+24 dB model runtime bounds are unchanged. Electrical interface calibration, browser/WASM NAM editing, and physical Windows playback remain open.",
         "windows_preset_choice_editing": "Implementation commit 340c89e2ced72f9f194d4a797ec227b292755245 is published and verified on upstream main. Windows preset-host support tests pass 7/7 for all Envelope Wah numeric ranges, its nine project voice choices and direction/filter choices, plus Dattorro and Graphic EQ choices; invalid values are rejected. The native preset graph runtime passes on local prerecorded Guitar-TECHS DI, and the MinGW build and Wine CLI smoke pass. This control change adds 0% DSP callback work, 0 B processor/audio-buffer state, and zero algorithmic latency; edits use the existing 256-frame graph transition. Physical Windows playback and human listening remain manual.",
-        "full_source_status_reconciliation": "Crosswalk and implementation status reconciled on 2026-12-17; source revision d1c6c58d9d4c36f3e6686228d0570c43df66004e is unchanged."
+        "full_source_status_reconciliation": "Crosswalk and implementation status reconciled on 2026-12-17; source revision d1c6c58d9d4c36f3e6686228d0570c43df66004e is unchanged.",
+        "browser_nam_metadata_inspector": "Browser metadata-inspector implementation/docs commit 2a206204f80ba23f35f988ee04bac71919f77afa is published and freshly verified on origin/main. Native parser, browser file-selection, shared-browser-runner, docs, and whitespace checks pass. Browser NAM execution, supported model compatibility, gapless graph loading, and platform/device checks remain open."
       },
       "remaining": [
-        "Integrate user-supplied NAM into browser/WASM, including bounded in-memory inspection and any playback route only after a measured A2 prototype. Keep parsing, model setup, prewarm, and graph retirement off the render callback; prove no-gap switching, allocations, latency, CPU, memory, and safe model provenance within the browser memory cap.",
+        "Integrate user-supplied NAM playback into browser/WASM only after a measured A2 prototype; the bounded metadata-only inspector is published in a separate Web Worker. For playback, keep model setup, prewarm, and graph retirement off the AudioWorklet render callback; prove no-gap switching, allocations, latency, CPU, memory, and safe model provenance within the browser memory cap.",
         "Complete the 13-slot preset graph and supported stage/parameter coverage across native, browser/WASM, Windows, Linux, and Android. Keep strict validation/migration, off-callback preparation, bounded tails, rejection-without-mutation, and measured no-gap transitions; the current 13-stage capacity and partial seven-stage runtime are not full graph support.",
         "Add browser/native external NAM assets and controller assignments only after safe loading, strict persistence, review, and cross-platform library paths are implemented; keep canonical path confinement, exact-file hashes, and creator provenance.",
         "Implement per-interface electrical input calibration and local profile persistence. Keep it distinct from the already-persisted per-model NAM input compensation, static normalization, and Amp EQ.",
