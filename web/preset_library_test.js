@@ -91,6 +91,48 @@ async function countLibraryEntries(storeName) {
   });
 }
 
+async function seedNamAssetIndex(entries) {
+  const database = await openLibraryDatabase();
+  return new Promise((resolve, reject) => {
+    const transaction = database.transaction("nam_asset_index", "readwrite");
+    const store = transaction.objectStore("nam_asset_index");
+    for (const entry of entries) store.put(entry);
+    transaction.oncomplete = () => {
+      database.close();
+      resolve();
+    };
+    transaction.onerror = () => {
+      database.close();
+      reject(transaction.error ?? new Error("Could not prepare the NAM quota test."));
+    };
+    transaction.onabort = () => {
+      database.close();
+      reject(transaction.error ?? new Error("Could not prepare the NAM quota test."));
+    };
+  });
+}
+
+async function removeNamAssetIndexes(hashes) {
+  const database = await openLibraryDatabase();
+  return new Promise((resolve, reject) => {
+    const transaction = database.transaction("nam_asset_index", "readwrite");
+    const store = transaction.objectStore("nam_asset_index");
+    for (const hash of hashes) store.delete(hash);
+    transaction.oncomplete = () => {
+      database.close();
+      resolve();
+    };
+    transaction.onerror = () => {
+      database.close();
+      reject(transaction.error ?? new Error("Could not clean the NAM quota test."));
+    };
+    transaction.onabort = () => {
+      database.close();
+      reject(transaction.error ?? new Error("Could not clean the NAM quota test."));
+    };
+  });
+}
+
 async function replaceStoredNamBytes(reference, bytes) {
   const database = await openLibraryDatabase();
   return new Promise((resolve, reject) => {
@@ -215,6 +257,26 @@ async function runFirstLoad() {
     !Object.hasOwn(namAsset, "name") &&
     namIndex?.sha256 === modelHash && !Object.hasOwn(namIndex, "bytes"),
     "The library should persist exact model bytes separately and store only a hash/size reference with the preset.");
+  const quotaIndexes = Array.from({ length: 4 }, (_, index) => ({
+    sha256: String(index + 1).repeat(64),
+    byteLength: index < 3 ? 16 * 1024 * 1024 : 16 * 1024 * 1024 - 8,
+  }));
+  await seedNamAssetIndex(quotaIndexes);
+  dispatchLoadedPreset(fixturePreset(2));
+  const quotaCandidate = await createModelFile(77);
+  await publishLoadedModel(quotaCandidate.file, quotaCandidate.sha256);
+  includeNam.checked = true;
+  save.click();
+  await waitFor(() => status.textContent.includes("64 MiB total"),
+    "The 64 MiB total storage bound should reject another unique model.");
+  assert(select.options.length === 3 &&
+    await countLibraryEntries("nam_assets") === 1 &&
+    await countLibraryEntries("nam_asset_index") === 5,
+  "Rejecting a model over the total-byte bound must leave preset and model bytes unchanged.");
+  await removeNamAssetIndexes(quotaIndexes.map((entry) => entry.sha256));
+  assert(await countLibraryEntries("nam_asset_index") === 1,
+    "Cleaning the quota fixture should retain the real local NAM attachment index.");
+  includeNam.checked = true;
   name.value = "   ";
   save.click();
   assert(status.textContent.includes("1 to 80 characters") &&
@@ -290,7 +352,7 @@ async function runAfterReload() {
   const namHashes = savedState.namHashes;
   let sharedNamRecordId = "";
   const includeNam = document.querySelector("#preset-library-include-nam");
-  for (let index = 2; index < 6; index += 1) {
+  for (let index = 2; index < 11; index += 1) {
     dispatchLoadedPreset(fixturePreset(index));
     const model = await createModelFile(index === 2 ? 9 : 20 + index);
     await publishLoadedModel(model.file, model.sha256);
@@ -301,20 +363,20 @@ async function runAfterReload() {
     if (index === 2) sharedNamRecordId = select.value;
     if (!namHashes.includes(model.sha256)) namHashes.push(model.sha256);
   }
-  assert(await countLibraryEntries("nam_assets") === 4,
-    "The library should deduplicate a shared model and store four unique NAM files.");
+  assert(await countLibraryEntries("nam_assets") === 9,
+    "The library should deduplicate a shared model and store nine unique NAM files.");
   dispatchLoadedPreset(fixturePreset(100));
-  const fifthModel = await createModelFile(50);
-  await publishLoadedModel(fifthModel.file, fifthModel.sha256);
+  const tenthModel = await createModelFile(50);
+  await publishLoadedModel(tenthModel.file, tenthModel.sha256);
   includeNam.checked = true;
   saveButton().click();
-  await waitFor(() => status.textContent.includes("4 unique NAM models"),
-    "A fifth distinct model should be rejected by the asset-count bound.");
+  await waitFor(() => status.textContent.includes("9 unique NAM models"),
+    "A tenth distinct model should be rejected by the asset-count bound.");
   includeNam.checked = false;
-  assert(select.options.length === 7 && await countLibraryEntries("nam_assets") === 4,
-    "Rejecting a fifth unique model must leave preset and asset records unchanged.");
+  assert(select.options.length === 12 && await countLibraryEntries("nam_assets") === 9,
+    "Rejecting a tenth unique model must leave preset and asset records unchanged.");
 
-  for (let index = 6; index < 16; index += 1) {
+  for (let index = 11; index < 16; index += 1) {
     dispatchLoadedPreset(fixturePreset(index));
     saveButton().click();
     await waitFor(() => select.options.length === index + 2,
@@ -362,7 +424,7 @@ async function runAfterReload() {
   await waitFor(() => select.options.length === 16,
     "Deleting one selected local entry should remove only that record.");
   assert(await readLibraryEntry("nam_assets", savedState.namSha256) !== null &&
-    await countLibraryEntries("nam_assets") === 4,
+    await countLibraryEntries("nam_assets") === 9,
     "Deleting one of two references should retain their shared model bytes.");
   select.value = sharedNamRecordId;
   select.dispatchEvent(new Event("change", { bubbles: true }));
@@ -371,8 +433,8 @@ async function runAfterReload() {
     "Deleting the second shared reference should remove just that additional preset.");
   assert(await readLibraryEntry("nam_assets", savedState.namSha256) === null &&
     await readLibraryEntry("nam_asset_index", savedState.namSha256) === null &&
-    await countLibraryEntries("nam_assets") === 3,
-    "Deleting the final reference to one model should prune that model and its index while retaining the other three.");
+    await countLibraryEntries("nam_assets") === 8,
+    "Deleting the final reference to one model should prune that model and its index while retaining the other eight.");
   assert(status.textContent.includes("removed from this browser") &&
     window.__presetLibraryNetworkCalls === 0 &&
     window.__presetLibraryDeviceRequests === 0 &&
@@ -385,6 +447,7 @@ async function runAfterReload() {
     status: "passed",
     persistence: "IndexedDB survives reload",
     maximumRecords: 16,
+    maximumNamAssets: 9,
     remainingRecords: select.options.length - 1,
     openAppliesAudio: false,
     saveMs: Number(savedState.saveMs.toFixed(3)),
@@ -392,6 +455,7 @@ async function runAfterReload() {
     restoreMs: Number(restoreMs.toFixed(3)),
     namModelLoads: window.__presetLibraryNamModelLoads,
     namAssetBytes: savedState.namByteLength,
+    namUniqueAssets: await countLibraryEntries("nam_assets"),
     maximumRecordBytes: maxBytes,
     applyCalls: window.__presetLibraryApplyCalls,
     networkCalls: window.__presetLibraryNetworkCalls,
