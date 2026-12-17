@@ -224,6 +224,10 @@ web-browser-test:
 web-test-jam-fretboard:
 	$(PYTHON) scripts/web.py test-jam-fretboard
 
+.PHONY: web-test-onboarding
+web-test-onboarding:
+	$(PYTHON) scripts/web.py test-onboarding
+
 .PHONY: web-test-mono-guitar-synth-arpeggiator
 web-test-mono-guitar-synth-arpeggiator: test web-build
 	$(PYTHON) scripts/web.py test-mono-guitar-synth-arpeggiator

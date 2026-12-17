@@ -924,7 +924,8 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                     stderr_path: Path,
                     post_test_expression: str | None = None,
                     timeout_seconds: float = 360,
-                    post_test_report_key: str = "stereoTapeEcho") -> tuple[dict, str]:
+                    post_test_report_key: str = "stereoTapeEcho",
+                    drive_keyboard_waits: bool = False) -> tuple[dict, str]:
     command = [
         chrome, "--headless=new", "--no-first-run", "--no-default-browser-check",
         "--no-sandbox", "--disable-dev-shm-usage", "--autoplay-policy=no-user-gesture-required",
@@ -988,6 +989,7 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
             # self-test reports its last visible step promptly.
             deadline = time.monotonic() + timeout_seconds
             result: dict = {}
+            sent_keyboard_statuses: set[str] = set()
             while time.monotonic() < deadline:
                 response = cdp_call(sock, stream, command_id, "Runtime.evaluate", {
                     "expression": expression,
@@ -999,6 +1001,24 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                 value = remote.get("value")
                 if value:
                     result = json.loads(value)
+                    keyboard = {
+                        "waiting-for-tab": ("Tab", "Tab", 9),
+                        "waiting-for-escape": ("Escape", "Escape", 27),
+                    }
+                    status = result.get("status")
+                    if (drive_keyboard_waits and status in keyboard
+                            and status not in sent_keyboard_statuses):
+                        key, code, virtual_key = keyboard[status]
+                        for event_type in ("keyDown", "keyUp"):
+                            cdp_call(sock, stream, command_id, "Input.dispatchKeyEvent", {
+                                "type": event_type,
+                                "key": key,
+                                "code": code,
+                                "windowsVirtualKeyCode": virtual_key,
+                                "nativeVirtualKeyCode": virtual_key,
+                            })
+                            command_id += 1
+                        sent_keyboard_statuses.add(status)
                     if result.get("status") in ("passed", "failed"):
                         break
                 time.sleep(0.15)
@@ -1087,6 +1107,43 @@ def jam_fretboard_browser_test() -> None:
             if result.get("status") != "passed":
                 raise SystemExit("JAM fretboard browser UI test failed.")
             print("JAM fretboard browser UI test passed without creating an audio context.")
+    finally:
+        server.shutdown()
+        server.server_close()
+        server_thread.join(timeout=5)
+
+
+def onboarding_browser_test() -> None:
+    """Test the local first-run setup dialog in an isolated Chrome profile."""
+    chrome = shutil.which("google-chrome")
+    if chrome is None:
+        raise SystemExit("Google Chrome is required for `make web-test-onboarding`")
+
+    LocalWebHandler.test_files = {}
+    LocalWebHandler.request_paths = []
+    server = ThreadingHTTPServer(("127.0.0.1", 0), LocalWebHandler)
+    server.daemon_threads = True
+    server_thread = threading.Thread(target=server.serve_forever, daemon=True)
+    server_thread.start()
+    try:
+        with tempfile.TemporaryDirectory(prefix="multifx-onboarding-test-") as temp_name:
+            temp_dir = Path(temp_name)
+            url = f"http://127.0.0.1:{server.server_port}/web/onboarding_test.html"
+            result, chrome_log = run_chrome_page(
+                chrome,
+                temp_dir / "chrome-profile",
+                url,
+                temp_dir / "chrome-stderr.log",
+                timeout_seconds=20,
+                drive_keyboard_waits=True,
+            )
+            print(json.dumps(result, indent=2))
+            if chrome_log:
+                print("Chrome stderr tail:")
+                print(chrome_log)
+            if result.get("status") != "passed":
+                raise SystemExit("First-run onboarding browser test failed.")
+            print("First-run onboarding passed keyboard, persistence, and audio-isolation checks.")
     finally:
         server.shutdown()
         server.server_close()
@@ -2905,6 +2962,7 @@ def main() -> None:
         "bootstrap-toolchain", "verify-toolchain", "build", "serve", "test",
         "test-guitar-graphic-eq",
         "test-jam-fretboard",
+        "test-onboarding",
         "test-tone-tilt",
         "test-enhancer-adt",
         "test-five-band-eq",
@@ -3049,6 +3107,8 @@ def main() -> None:
         browser_test(guitar_graphic_eq_only=True)
     elif action == "test-jam-fretboard":
         jam_fretboard_browser_test()
+    elif action == "test-onboarding":
+        onboarding_browser_test()
     elif action == "test-tone-tilt":
         browser_test(tone_tilt_only=True)
     elif action == "test-enhancer-adt":

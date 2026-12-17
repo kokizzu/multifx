@@ -9,6 +9,27 @@
 
 * { box-sizing: border-box; }
 
+.setup-dialog {
+  width: min(36rem, calc(100% - 32px));
+  max-width: none;
+  max-height: min(42rem, calc(100dvh - 32px));
+  margin: auto;
+  padding: clamp(20px, 4vw, 32px);
+  overflow: auto;
+  border: 1px solid #3d5b5c;
+  border-radius: 18px;
+  color: #f1f5f9;
+  background: #171e28;
+  box-shadow: 0 24px 80px #0009;
+}
+.setup-dialog::backdrop { background: #070b10c9; }
+.setup-dialog h2 { margin: 0 0 14px; font-size: clamp(1.25rem, 3vw, 1.65rem); line-height: 1.2; }
+.setup-dialog p:not(.eyebrow):not(.hint) { color: #c7d1dd; line-height: 1.55; }
+.setup-dialog ol { display: grid; gap: 10px; margin: 16px 0; padding-left: 24px; color: #d9e1ec; line-height: 1.5; }
+.setup-dialog li::marker { color: #76d8c1; font-weight: 750; }
+.setup-dialog-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 10px; margin-top: 22px; }
+.setup-dialog button:focus-visible { outline: 3px solid #8fe8d1; outline-offset: 3px; }
+
 body {
   min-width: 320px;
   min-height: 100vh;

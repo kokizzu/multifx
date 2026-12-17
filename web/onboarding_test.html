@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>First-run onboarding test</title>
+  <link rel="stylesheet" href="/web/style.css">
+</head>
+<body>
+  <main class="app-shell">
+    <section class="panel" aria-labelledby="test-title">
+      <h1 id="test-title">Audio setup test</h1>
+      <p>This isolated page verifies onboarding without starting audio.</p>
+    </section>
+    <pre id="browser-test-result" data-status="not-running" hidden></pre>
+  </main>
+  <script>
+    window.__onboardingAudioContextCreates = 0;
+    window.AudioContext = class {
+      constructor() { window.__onboardingAudioContextCreates += 1; }
+    };
+    window.webkitAudioContext = window.AudioContext;
+  </script>
+  <script type="module" src="/web/onboarding.js"></script>
+  <script type="module" src="/web/onboarding_browser_test.js"></script>
+</body>
+</html>
