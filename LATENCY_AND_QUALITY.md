@@ -1,5 +1,29 @@
 # Latency, quality, and DSP-load protocol
 
+## ToneGrid-inspired Clean Boost gain comparisons (2026-12-17)
+
+The browser selector exposes the pinned source's eight unlabeled gain entries
+as +1/+2/+3/+4/+6/+8/+10/+12 dB. The first +1 dB entry is the source's
+recommendation; Multifx keeps its existing 0 dB neutral default and continuous
+0–24 dB manual control. Values map to the existing `gain_db` field in browser
+scenes and strict native-v2 presets. This changes no DSP processor, worklet
+message shape, effect state, sample buffer, fixed latency, or per-block
+callback work. The existing 10 ms gain ramp and effect-switch handling remain
+in place. Numeric-vector licensing is not separately classified by the pinned
+source license; no source code or preset file is copied, and there is no DSP or
+sound-parity claim.
+
+HeadlessChrome 151 on the local prerecorded Guitar-TECHS stereo DI selects all
+eight values through the UI and waits for the worklet barrier after each; a
+manual +5.5 dB slider edit selects Custom. Scene-v7 and native-v2 paths restore
+the existing gain value; the saved +6 dB scene remains audible through its
+existing 256-frame transition with no silent blocks or AudioWorklet restart.
+Effect/chain/WASM memory remains 36 B / 102,859,676 B / 120,848,384 B across
+comparison selection, and callback allocations remain zero. Native processor
+state is 48 B. The existing stage's latest Linux p50/p95 is 0.0060/0.0064% of
+a 2.667 ms callback (`EFFECTS_MATRIX.md`); the comparison bank adds 0% DSP work
+per audio block. Physical-device playback and listening remain manual.
+
 ## ToneGrid-inspired Studio Compressor comparison bank (2026-12-17)
 
 Existing Studio Compressor ID 6 has eight editable comparison voices using the

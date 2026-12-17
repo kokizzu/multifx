@@ -2101,7 +2101,22 @@
           <span>Clean boost</span><output id="clean-boost-value" for="clean-boost-db">0.0 dB</output>
           <input id="clean-boost-db" type="range" min="0" max="24" step="0.5" value="0">
         </label>
+        <label class="mix-control" for="clean-boost-voice">
+          <span>Gain comparison</span>
+          <select id="clean-boost-voice" aria-label="Clean Boost comparison gain">
+            <option value="custom" selected>Custom · 0.0 dB</option>
+            <option value="1">+1 dB</option>
+            <option value="2">+2 dB</option>
+            <option value="3">+3 dB</option>
+            <option value="4">+4 dB</option>
+            <option value="6">+6 dB</option>
+            <option value="8">+8 dB</option>
+            <option value="10">+10 dB</option>
+            <option value="12">+12 dB</option>
+          </select>
+        </label>
       </div>
+      <p class="effect-default">The pinned ToneGrid comparison values are +1, +2, +3, +4, +6, +8, +10, and +12 dB. Its source recommends +1 dB; Multifx keeps the neutral 0 dB default and the continuous 0–24 dB control.</p>
       <div class="gain-controls" aria-label="Transparent overdrive controls">
         <label class="mix-control" for="overdrive-drive">
           <span>Overdrive drive</span><output id="overdrive-drive-value" for="overdrive-drive">0.15</output>

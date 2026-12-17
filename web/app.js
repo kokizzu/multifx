@@ -2426,6 +2426,9 @@ const mutantFilterControls = [
 ];
 const cleanBoost = document.querySelector("#clean-boost-db");
 const cleanBoostValue = document.querySelector("#clean-boost-value");
+const cleanBoostVoiceControl = document.querySelector("#clean-boost-voice");
+const cleanBoostCustomVoiceOption = cleanBoostVoiceControl.querySelector('option[value="custom"]');
+const CLEAN_BOOST_COMPARISON_GAINS_DB = Object.freeze([1, 2, 3, 4, 6, 8, 10, 12]);
 const overdriveDrive = document.querySelector("#overdrive-drive");
 const overdriveDriveValue = document.querySelector("#overdrive-drive-value");
 const overdriveLevel = document.querySelector("#overdrive-level-db");
@@ -15392,10 +15395,24 @@ function setCleanBoostUi(value) {
   DEFAULT_PARAMETERS.cleanBoostDb = value;
   cleanBoost.value = String(value);
   cleanBoostValue.value = `${value.toFixed(1)} dB`;
+  if (cleanBoostCustomVoiceOption) {
+    cleanBoostCustomVoiceOption.textContent = `Custom · ${value.toFixed(1)} dB`;
+  }
+  cleanBoostVoiceControl.value = CLEAN_BOOST_COMPARISON_GAINS_DB.includes(value)
+    ? String(value) : "custom";
 }
+
+setCleanBoostUi(DEFAULT_PARAMETERS.cleanBoostDb);
 
 cleanBoost.addEventListener("input", () => {
   const value = Number(cleanBoost.value);
+  setCleanBoostUi(value);
+  if (workletNode) workletNode.port.postMessage({ type: "clean-boost", value });
+});
+
+cleanBoostVoiceControl.addEventListener("change", () => {
+  const value = Number(cleanBoostVoiceControl.value);
+  if (!CLEAN_BOOST_COMPARISON_GAINS_DB.includes(value)) return;
   setCleanBoostUi(value);
   if (workletNode) workletNode.port.postMessage({ type: "clean-boost", value });
 });
@@ -45480,7 +45497,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
     const filteredSceneMask = cleanSceneMask.slice();
     filteredSceneMask[filterIndex] = true;
     const cleanBoostIndex = EFFECT_NAMES.indexOf("Clean boost");
-    if (cleanBoostIndex < 0 || !cleanBoost) {
+    if (cleanBoostIndex < 0 || !cleanBoost || !cleanBoostVoiceControl) {
       throw new Error("Clean Boost is required for versioned parameterized scenes.");
     }
     const gruntBoostIndex = EFFECT_NAMES.findIndex(
@@ -45505,8 +45522,24 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
       workletNode.port.postMessage({ type: "test-barrier", token });
       const barrier = await barrierPromise;
       if (barrier.token !== token || DEFAULT_PARAMETERS.cleanBoostDb !== value ||
-          Number(cleanBoost.value) !== value) {
+          Number(cleanBoost.value) !== value ||
+          cleanBoostVoiceControl.value !==
+            (CLEAN_BOOST_COMPARISON_GAINS_DB.includes(value) ? String(value) : "custom") ||
+          cleanBoostCustomVoiceOption.textContent !== `Custom · ${value.toFixed(1)} dB`) {
         throw new Error(`Clean Boost UI/DSP state did not settle to ${value} dB.`);
+      }
+    };
+    const setCleanBoostVoiceForTest = async (value) => {
+      const token = ++resetToken;
+      const barrierPromise = waitForMessage("test-barrier-ack");
+      cleanBoostVoiceControl.value = String(value);
+      cleanBoostVoiceControl.dispatchEvent(new Event("change", { bubbles: true }));
+      workletNode.port.postMessage({ type: "test-barrier", token });
+      const barrier = await barrierPromise;
+      if (barrier.token !== token || DEFAULT_PARAMETERS.cleanBoostDb !== value ||
+          Number(cleanBoost.value) !== value ||
+          cleanBoostVoiceControl.value !== String(value)) {
+        throw new Error(`Clean Boost comparison choice did not apply ${value} dB.`);
       }
     };
     const setGruntBoostForTest = async (value) => {
@@ -45621,6 +45654,25 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
         throw new Error(`The browser did not persist effect scene ${name} correctly.`);
       }
     };
+    const cleanBoostBankMemoryBefore = await readEffectMemory(cleanBoostIndex);
+    const verifiedCleanBoostComparisonGains = [];
+    for (const value of CLEAN_BOOST_COMPARISON_GAINS_DB) {
+      await setCleanBoostVoiceForTest(value);
+      verifiedCleanBoostComparisonGains.push(value);
+    }
+    await setCleanBoostForTest(5.5);
+    if (cleanBoostVoiceControl.value !== "custom") {
+      throw new Error("Manual Clean Boost values outside the comparison bank must select Custom.");
+    }
+    const cleanBoostBankMemoryAfter = await readEffectMemory(cleanBoostIndex);
+    if (cleanBoostBankMemoryAfter.bytes !== cleanBoostBankMemoryBefore.bytes ||
+        cleanBoostBankMemoryAfter.chainMemoryBytes !== cleanBoostBankMemoryBefore.chainMemoryBytes ||
+        cleanBoostBankMemoryAfter.wasmMemoryBytes !== cleanBoostBankMemoryBefore.wasmMemoryBytes) {
+      throw new Error(`Clean Boost comparison selection changed DSP memory: ${JSON.stringify({
+        before: cleanBoostBankMemoryBefore,
+        after: cleanBoostBankMemoryAfter,
+      })}`);
+    }
     await setSceneTestMask(cleanSceneMask);
     await setCleanBoostForTest(0);
     await setGruntBoostForTest(0);
@@ -45936,6 +45988,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
     );
     if (!lastAppliedScene.accepted || lastAppliedScene.cleanBoostDb !== 6 ||
         DEFAULT_PARAMETERS.cleanBoostDb !== 6 || Number(cleanBoost.value) !== 6 ||
+        cleanBoostVoiceControl.value !== "6" ||
         JSON.stringify(await inspectAppliedSceneMask()) !==
           JSON.stringify(boostSceneMask)) {
       throw new Error("The saved Clean Boost scene did not restore its parameter and bypass state.");
@@ -46970,6 +47023,10 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
       effectSceneSwitch: {
         savedSlots: 8,
         transitionFrames: 256,
+        cleanBoostComparisonGainsDb: verifiedCleanBoostComparisonGains,
+        bankEffectMemoryBytes: cleanBoostBankMemoryAfter.bytes,
+        bankChainMemoryBytes: cleanBoostBankMemoryAfter.chainMemoryBytes,
+        bankWasmMemoryBytes: cleanBoostBankMemoryAfter.wasmMemoryBytes,
         enable: sceneOn,
         bypass: sceneOff,
         parameterRestore: {

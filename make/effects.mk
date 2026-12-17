@@ -203,6 +203,11 @@ web-test-pre-pedal-pitch-engine: test-pre-pedal-pitch-engine web-test-effect-swi
 web-test-effect-switch-continuity-cached:
 	$(PYTHON) scripts/web.py test-effect-switch-continuity
 
+# All eight Clean Boost comparison values are covered inside the existing
+# scene/preset browser continuity test on local prerecorded guitar audio.
+.PHONY: web-test-tonegrid-clean-boost-bank
+web-test-tonegrid-clean-boost-bank: web-test-effect-switch-continuity-cached
+
 .PHONY: test-xr1-global-output-eq web-test-xr1-global-output-eq bench-xr1-global-output-eq
 test-xr1-global-output-eq:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_xr1_global_eq_tests --test-filter '^tabletfx_xr1_global_eq_tests$$' --verbose
@@ -217,7 +222,10 @@ web-test-xr1-global-output-eq-cached:
 bench-xr1-global-output-eq:
 	$(PYTHON) scripts/run_cmake.py bench-xr1-global-output-eq
 
-.PHONY: test-guitar-graphic-eq web-test-guitar-graphic-eq web-smoke-guitar-graphic-eq bench-guitar-graphic-eq
+.PHONY: test-clean-boost test-guitar-graphic-eq web-test-guitar-graphic-eq web-smoke-guitar-graphic-eq bench-guitar-graphic-eq
+test-clean-boost:
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_clean_boost_tests --test-filter '^tabletfx_clean_boost_tests$$' --verbose
+
 test-guitar-graphic-eq:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_guitar_graphic_eq_tests --test-filter '^tabletfx_guitar_graphic_eq_tests$$' --verbose
 
