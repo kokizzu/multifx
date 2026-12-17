@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>LEARN notebook test</title>
+  <link rel="stylesheet" href="/web/style.css">
+</head>
+<body>
+  <main class="app-shell">
+    <section class="panel learn-panel" id="learn-notebook"></section>
+    <pre id="browser-test-result" data-status="not-running" hidden></pre>
+  </main>
+  <script>
+    window.__learnNotebookAudioContextCreates = 0;
+    window.AudioContext = class {
+      constructor() { window.__learnNotebookAudioContextCreates += 1; }
+    };
+    window.webkitAudioContext = window.AudioContext;
+    window.__learnNotebookFetchCalls = 0;
+    const originalFetch = window.fetch.bind(window);
+    window.fetch = (...args) => {
+      window.__learnNotebookFetchCalls += 1;
+      return originalFetch(...args);
+    };
+    window.__learnNotebookOpenCalls = [];
+    window.open = (...args) => {
+      window.__learnNotebookOpenCalls.push(args);
+      return null;
+    };
+  </script>
+  <script type="module" src="/web/learn_notebook_browser_test.js"></script>
+</body>
+</html>
