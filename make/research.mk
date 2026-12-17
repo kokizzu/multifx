@@ -1783,6 +1783,23 @@ verify-tonegrid-browser-scene-v3-checkpoint:
 test-tonegrid-browser-scene-v3-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_browser_scene_v3_checkpoint.py
 
+# ToneGrid browser/WASM schema-v9 Standard Delay scene research ledger.
+.PHONY: plan-tonegrid-browser-scene-v9-checkpoint \
+	apply-tonegrid-browser-scene-v9-checkpoint \
+	verify-tonegrid-browser-scene-v9-checkpoint \
+	test-tonegrid-browser-scene-v9-checkpoint
+plan-tonegrid-browser-scene-v9-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_browser_scene_v9_checkpoint.py plan
+
+apply-tonegrid-browser-scene-v9-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_browser_scene_v9_checkpoint.py apply
+
+verify-tonegrid-browser-scene-v9-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_browser_scene_v9_checkpoint.py verify
+
+test-tonegrid-browser-scene-v9-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_browser_scene_v9_checkpoint.py
+
 # ToneGrid browser native-preset-v2 import research ledger.
 .PHONY: plan-tonegrid-browser-preset-v2-checkpoint \
 	apply-tonegrid-browser-preset-v2-checkpoint \
