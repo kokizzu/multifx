@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <bit>
 #include <cmath>
 #include <fstream>
 #include <limits>
@@ -14,6 +15,11 @@
 #include <vector>
 
 namespace tabletfx::nam {
+
+static_assert(std::atomic<std::uint32_t>::is_always_lock_free,
+              "NAM audio-thread control values require lock-free 32-bit atomics");
+static_assert(sizeof(float) == sizeof(std::uint32_t),
+              "NAM audio-thread float controls require 32-bit float values");
 namespace {
 
 [[nodiscard]] std::string read_bounded_document(
@@ -133,8 +139,14 @@ struct NamAmpModel::Impl {
     PostProcessor post_processor;
     std::vector<float> input_scratch;
     std::vector<float> output_scratch;
-    float input_compensation_db = 0.0F;
+    std::atomic<std::uint32_t> input_compensation_db_bits{
+        std::bit_cast<std::uint32_t>(0.0F)};
+    std::atomic<std::uint32_t> input_compensation_target_gain_bits{
+        std::bit_cast<std::uint32_t>(1.0F)};
     float input_compensation_gain = 1.0F;
+    float input_compensation_ramp_target_gain = 1.0F;
+    float input_compensation_gain_step = 0.0F;
+    std::uint16_t input_compensation_ramp_remaining = 0U;
     std::size_t max_block_frames = 0U;
     std::size_t weight_payload_bytes = 0U;
     bool weights_hash_verified = false;
@@ -250,9 +262,15 @@ NamAmpModel NamAmpModel::load_document(
     impl->post_processor = std::move(post_processor);
     impl->input_scratch.resize(options.max_block_frames);
     impl->output_scratch.resize(options.max_block_frames);
-    impl->input_compensation_db = options.input_compensation_db;
+    impl->input_compensation_db_bits.store(
+        std::bit_cast<std::uint32_t>(options.input_compensation_db),
+        std::memory_order_relaxed);
     impl->input_compensation_gain = std::pow(
         10.0F, options.input_compensation_db / 20.0F);
+    impl->input_compensation_target_gain_bits.store(
+        std::bit_cast<std::uint32_t>(impl->input_compensation_gain),
+        std::memory_order_relaxed);
+    impl->input_compensation_ramp_target_gain = impl->input_compensation_gain;
     impl->max_block_frames = options.max_block_frames;
     impl->weights_hash_verified = hash_verified;
     impl->weight_payload_bytes = impl->inspection.weight_count * sizeof(float);
@@ -293,7 +311,23 @@ std::size_t NamAmpModel::model_weight_payload_bytes() const noexcept {
 }
 
 float NamAmpModel::input_compensation_db() const noexcept {
-    return impl_ ? impl_->input_compensation_db : 0.0F;
+    return impl_
+        ? std::bit_cast<float>(impl_->input_compensation_db_bits.load(
+              std::memory_order_relaxed))
+        : 0.0F;
+}
+
+bool NamAmpModel::set_input_compensation_db(const float value) noexcept {
+    if (!impl_ || !std::isfinite(value) || value < -24.0F || value > 24.0F) {
+        return false;
+    }
+    const float gain = std::pow(10.0F, value / 20.0F);
+    if (!std::isfinite(gain) || gain <= 0.0F) return false;
+    impl_->input_compensation_db_bits.store(
+        std::bit_cast<std::uint32_t>(value), std::memory_order_relaxed);
+    impl_->input_compensation_target_gain_bits.store(
+        std::bit_cast<std::uint32_t>(gain), std::memory_order_release);
+    return true;
 }
 
 std::size_t NamAmpModel::post_processing_memory_bytes() const noexcept {
@@ -328,8 +362,42 @@ void NamAmpModel::process_impl(std::span<float> interleaved,
     for (std::size_t block_start = 0U; block_start < total_frames;) {
         const std::size_t block_frames = std::min(
             impl_->max_block_frames, total_frames - block_start);
+        const float requested_gain = std::bit_cast<float>(
+            impl_->input_compensation_target_gain_bits.load(
+                std::memory_order_acquire));
+        if (requested_gain != impl_->input_compensation_ramp_target_gain) {
+            impl_->input_compensation_ramp_target_gain = requested_gain;
+            constexpr std::uint16_t kCompensationRampFrames = 256U;
+            impl_->input_compensation_gain_step =
+                (requested_gain - impl_->input_compensation_gain) /
+                static_cast<float>(kCompensationRampFrames);
+            impl_->input_compensation_ramp_remaining = kCompensationRampFrames;
+        }
         bool finite_input = true;
-        if (impl_->input_compensation_gain == 1.0F) {
+        if (impl_->input_compensation_ramp_remaining > 0U) {
+            for (std::size_t frame = 0U; frame < block_frames; ++frame) {
+                const std::size_t sample_index = (block_start + frame) * channels;
+                const float sample = interleaved[sample_index];
+                if (!std::isfinite(sample)) {
+                    finite_input = false;
+                    break;
+                }
+                impl_->input_compensation_gain +=
+                    impl_->input_compensation_gain_step;
+                --impl_->input_compensation_ramp_remaining;
+                if (impl_->input_compensation_ramp_remaining == 0U) {
+                    impl_->input_compensation_gain =
+                        impl_->input_compensation_ramp_target_gain;
+                }
+                const float compensated =
+                    sample * impl_->input_compensation_gain;
+                if (!std::isfinite(compensated)) {
+                    finite_input = false;
+                    break;
+                }
+                impl_->input_scratch[frame] = compensated;
+            }
+        } else if (impl_->input_compensation_gain == 1.0F) {
             for (std::size_t frame = 0U; frame < block_frames; ++frame) {
                 const std::size_t sample_index = (block_start + frame) * channels;
                 const float sample = interleaved[sample_index];
@@ -347,7 +415,8 @@ void NamAmpModel::process_impl(std::span<float> interleaved,
                     finite_input = false;
                     break;
                 }
-                const float compensated = sample * impl_->input_compensation_gain;
+                const float compensated =
+                    sample * impl_->input_compensation_gain;
                 if (!std::isfinite(compensated)) {
                     finite_input = false;
                     break;

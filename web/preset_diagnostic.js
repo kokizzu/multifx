@@ -211,6 +211,14 @@ function validateNamAssetBinding(stage, assetsById, label) {
       if (!asset) throw new Error(`${label} NAM model reference is undeclared.`);
       continue;
     }
+    if (parameter.id === "input_compensation_db") {
+      if (parameter.type !== "number") {
+        throw new Error(`${label} NAM input compensation is invalid.`);
+      }
+      requireFinite(parameter.value, -24, 24,
+        `${label} NAM input compensation`);
+      continue;
+    }
     const expected = NAM_NEUTRAL_PARAMETERS[parameter.id];
     if (!expected || parameter.type !== expected[0] ||
         parameter.value !== expected[1]) {
@@ -219,6 +227,24 @@ function validateNamAssetBinding(stage, assetsById, label) {
   }
   if (!asset) throw new Error(`${label} NAM stage has no declared model reference.`);
   return asset;
+}
+
+function validateNamSceneParameters(parameters, label) {
+  if (!Array.isArray(parameters) || parameters.length > 64) {
+    throw new Error(`${label} NAM parameters are invalid.`);
+  }
+  const seen = new Set();
+  for (const parameter of parameters) {
+    requireExactKeys(parameter, ["id", "type", "value"], `${label} NAM parameter`);
+    if (parameter.id !== "input_compensation_db" || seen.has(parameter.id) ||
+        parameter.type !== "number") {
+      throw new Error(`${label} has an unsupported NAM scene parameter.`);
+    }
+    seen.add(parameter.id);
+    requireFinite(parameter.value, -24, 24,
+      `${label} NAM input compensation`);
+  }
+  return [];
 }
 
 function validateNamAsset(asset) {
@@ -408,14 +434,22 @@ export function buildBrowserPresetDiagnosticSummary(documentValue) {
         slot: index,
         overrides: scene.overrides.map((override) => {
           if (!stageSlots.has(override.stage_id)) throw new Error("Preset scene references an unsupported stage.");
-          const copied = {
-            stage_slot: stageSlots.get(override.stage_id),
-            parameters: copyParameters(
-              documentValue.stages[stageSlots.get(override.stage_id)].effect_id,
+          const effectId = documentValue.stages[
+            stageSlots.get(override.stage_id)
+          ].effect_id;
+          const parameters = effectId === "nam-amp"
+            ? validateNamSceneParameters(
+              override.parameters, `Scene ${index + 1} NAM override`,
+            )
+            : copyParameters(
+              effectId,
               override.parameters,
               budget,
               `Scene ${index + 1} override`,
-            ),
+            );
+          const copied = {
+            stage_slot: stageSlots.get(override.stage_id),
+            parameters,
           };
           if (Object.hasOwn(override, "enabled")) copied.enabled = override.enabled;
           return copied;

@@ -83,6 +83,9 @@ public:
     [[nodiscard]] std::size_t scratch_bytes() const noexcept;
     [[nodiscard]] std::size_t model_weight_payload_bytes() const noexcept;
     [[nodiscard]] float input_compensation_db() const noexcept;
+    // Lock-free target update for control threads. The audio thread ramps the
+    // pre-inference gain over 256 samples without allocating or resetting NAM.
+    [[nodiscard]] bool set_input_compensation_db(float value) noexcept;
     [[nodiscard]] std::size_t post_processing_memory_bytes() const noexcept;
     [[nodiscard]] float normalization_adjustment_db() const noexcept;
 

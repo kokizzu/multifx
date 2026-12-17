@@ -126,6 +126,7 @@ def build_web() -> None:
         "_tf_chain_input_buffer", "_tf_chain_work_buffer",
         "_tf_chain_output_buffer", "_tf_chain_memory_bytes",
         "_tf_chain_load_nam_document", "_tf_chain_set_nam_enabled",
+        "_tf_chain_set_nam_input_compensation_db",
         "_tf_chain_process_nam", "_tf_chain_nam_memory_lower_bound_bytes",
         "_tf_chain_nam_last_error_message",
         "_tf_chain_effect_memory_bytes", "_tf_chain_set_enabled",

@@ -333,6 +333,60 @@ void test_model_input_compensation_is_pre_model_and_bounded() {
     require(compensated.memory_bytes() == neutral.memory_bytes(),
             "NAM input compensation allocated a per-sample buffer");
 
+    auto live = tabletfx::nam::NamAmpModel::load_file(model_path);
+    auto live_reference = tabletfx::nam::NamAmpModel::load_file(model_path);
+    const std::size_t live_memory_before = live.memory_bytes();
+    require(live.set_input_compensation_db(6.0F) &&
+                live.input_compensation_db() == 6.0F,
+            "live NAM compensation did not accept a bounded target");
+    require(!live.set_input_compensation_db(24.01F) &&
+                !live.set_input_compensation_db(
+                    std::numeric_limits<float>::quiet_NaN()) &&
+                live.input_compensation_db() == 6.0F,
+            "invalid live NAM compensation changed the accepted target");
+    require(live.memory_bytes() == live_memory_before,
+            "live NAM compensation allocated or resized model state");
+
+    constexpr std::size_t live_frames = 4096U;
+    constexpr std::size_t live_block_frames = 128U;
+    std::vector<float> live_audio(
+        guitar.interleaved.begin(),
+        guitar.interleaved.begin() +
+            static_cast<std::ptrdiff_t>(live_frames * 2U));
+    std::vector<float> reference_audio = live_audio;
+    bool live_output_differs = false;
+    double live_output_square_sum = 0.0;
+    allocation_count.store(0U, std::memory_order_relaxed);
+    count_allocations.store(true, std::memory_order_release);
+    for (std::size_t first_frame = 0U; first_frame < live_frames;
+         first_frame += live_block_frames) {
+        if (first_frame == 1024U) {
+            require(live.set_input_compensation_db(-6.0F),
+                    "live NAM compensation ramp could not change target");
+        }
+        const auto offset = first_frame * 2U;
+        const auto count = live_block_frames * 2U;
+        live.process(std::span<float>(live_audio.data() + offset, count), 2U);
+        live_reference.process(
+            std::span<float>(reference_audio.data() + offset, count), 2U);
+        for (std::size_t sample = 0U; sample < count; sample += 2U) {
+            const float left = live_audio[offset + sample];
+            const float right = live_audio[offset + sample + 1U];
+            require(std::isfinite(left) && left == right,
+                    "live-compensated NAM output is invalid or not duplicated mono");
+            live_output_square_sum += static_cast<double>(left) * left;
+            if (first_frame >= 2048U) {
+                live_output_differs = live_output_differs ||
+                    std::abs(left - reference_audio[offset + sample]) > 1.0e-7F;
+            }
+        }
+    }
+    count_allocations.store(false, std::memory_order_release);
+    require(allocation_count.load(std::memory_order_relaxed) == 0U,
+            "live NAM compensation allocated in the audio processing path");
+    require(live_output_square_sum > 1.0e-8 && live_output_differs,
+            "live NAM compensation failed to change audible guitar processing");
+
     constexpr std::array<float, 2U> compensation_endpoints{-24.0F, 24.0F};
     for (const float endpoint : compensation_endpoints) {
         tabletfx::nam::ModelRuntimeOptions endpoint_options;

@@ -523,6 +523,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
     this.module = null;
     this.namModelLoaded = false;
     this.namModelEnabled = false;
+    this.namInputCompensationDb = 0;
     this.pendingLooperLayerImport = null;
     this.pendingLooperSlotImport = null;
     this.completedLooperSlotImport = null;
@@ -1767,6 +1768,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
   loadNamModelDocument(message) {
     const requestId = Number(message.requestId);
     const documentBuffer = message.buffer;
+    const requestedInputCompensationDb =
+      message.inputCompensationDb === undefined
+        ? this.namInputCompensationDb : message.inputCompensationDb;
     if (!this.ready || !this.module || !this.chain || !this.module.HEAPU8 ||
         typeof this.module._tf_chain_load_nam_document !== "function") {
       this.port.postMessage({
@@ -1791,6 +1795,15 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       });
       return;
     }
+    if (typeof requestedInputCompensationDb !== "number" ||
+        !Number.isFinite(requestedInputCompensationDb) ||
+        requestedInputCompensationDb < -24 || requestedInputCompensationDb > 24) {
+      this.port.postMessage({
+        type: "nam-model-load-result", requestId, accepted: false,
+        message: "NAM input compensation must be finite and between -24 and +24 dB.",
+      });
+      return;
+    }
 
     let pointer = 0;
     let accepted = false;
@@ -1802,6 +1815,12 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       accepted = this.module._tf_chain_load_nam_document(
         this.chain, pointer, documentBuffer.byteLength,
       ) === 1;
+      if (accepted && this.module._tf_chain_set_nam_input_compensation_db(
+        this.chain, requestedInputCompensationDb,
+      ) !== 1) {
+        accepted = false;
+        failureMessage = "The loaded NAM model rejected input compensation.";
+      }
       if (!accepted) {
         const errorPointer = this.module._tf_chain_nam_last_error_message(this.chain);
         failureMessage = errorPointer
@@ -1813,12 +1832,16 @@ class TabletFxProcessor extends AudioWorkletProcessor {
     } finally {
       if (pointer) this.module._free(pointer);
     }
-    if (accepted) this.namModelLoaded = true;
-    if (accepted) this.namModelEnabled = false;
+    if (accepted) {
+      this.namModelLoaded = true;
+      this.namModelEnabled = false;
+      this.namInputCompensationDb = requestedInputCompensationDb;
+    }
     this.port.postMessage({
       type: "nam-model-load-result", requestId, accepted,
       message: accepted ? "NAM model loaded and starts bypassed." : failureMessage,
       enabled: this.namModelEnabled,
+      inputCompensationDb: this.namInputCompensationDb,
       modelMemoryBytes: accepted
         ? this.module._tf_chain_nam_memory_lower_bound_bytes(this.chain) : 0,
       chainMemoryBytes: this.module._tf_chain_memory_bytes(this.chain),
@@ -1849,6 +1872,36 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         ? this.module._tf_chain_nam_memory_lower_bound_bytes(this.chain) : 0,
       chainMemoryBytes: available ? this.module._tf_chain_memory_bytes(this.chain) : 0,
       wasmMemoryBytes: available ? this.module.HEAPF32.buffer.byteLength : 0,
+    });
+  }
+
+  setNamModelInputCompensation(message) {
+    const requestId = Number(message.requestId);
+    const value = message.inputCompensationDb;
+    const available = this.ready && this.module && this.chain &&
+      this.namModelLoaded &&
+      typeof this.module._tf_chain_set_nam_input_compensation_db === "function";
+    const valid = typeof value === "number" && Number.isFinite(value) &&
+      value >= -24 && value <= 24;
+    const previousValue = this.namInputCompensationDb;
+    const accepted = Boolean(available && valid &&
+      this.module._tf_chain_set_nam_input_compensation_db(this.chain, value) === 1);
+    if (accepted) this.namInputCompensationDb = value;
+    const errorPointer = !accepted && available && valid
+      ? this.module._tf_chain_nam_last_error_message(this.chain) : 0;
+    this.port.postMessage({
+      type: "nam-model-input-compensation-result", requestId, accepted,
+      inputCompensationDb: this.namInputCompensationDb,
+      transitionFrames: accepted && value !== previousValue ? 256 : 0,
+      captureSampleCount: this.captureOffset,
+      statsSequence: this.stats ? Atomics.load(this.stats, 0) : 0,
+      modelMemoryBytes: available
+        ? this.module._tf_chain_nam_memory_lower_bound_bytes(this.chain) : 0,
+      chainMemoryBytes: available ? this.module._tf_chain_memory_bytes(this.chain) : 0,
+      wasmMemoryBytes: available ? this.module.HEAPF32.buffer.byteLength : 0,
+      message: accepted ? "NAM compensation target accepted with a 256-frame input ramp."
+        : errorPointer ? this.module.UTF8ToString(errorPointer)
+          : "Load a NAM model and choose compensation from -24 to +24 dB.",
     });
   }
 
@@ -2388,6 +2441,10 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       this.setNamModelEnabled(message);
       return;
     }
+    if (message.type === "nam-model-input-compensation") {
+      this.setNamModelInputCompensation(message);
+      return;
+    }
     if (message.type === "session-recorder-start") {
       const buffer = message.buffer;
       if (!this.ready || typeof SharedArrayBuffer === "undefined" ||
@@ -2621,8 +2678,19 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       const hasNamEnabled = Object.prototype.hasOwnProperty.call(
         message, "namEnabled",
       );
+      const hasNamInputCompensation = Object.prototype.hasOwnProperty.call(
+        message, "namInputCompensationDb",
+      );
       const requestedNamEnabled = message.namEnabled;
+      const requestedNamInputCompensationDb = message.namInputCompensationDb;
       const requestedOutputDsp = message.outputDsp;
+      const namInputCompensationValid = !hasNamInputCompensation || (
+        typeof requestedNamInputCompensationDb === "number" &&
+        Number.isFinite(requestedNamInputCompensationDb) &&
+        requestedNamInputCompensationDb >= -24 &&
+        requestedNamInputCompensationDb <= 24 &&
+        (this.namModelLoaded || requestedNamInputCompensationDb === 0)
+      );
       const outputDspValid = !hasOutputDsp ||
         validOutputDspSettings(requestedOutputDsp);
       const hasObject = (value) => value !== null &&
@@ -2767,6 +2835,10 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         accepted = false;
         failedField = "namEnabled";
       }
+      if (accepted && !namInputCompensationValid) {
+        accepted = false;
+        failedField = "namInputCompensationDb";
+      }
       if (accepted && (!stageParameterShapeValid ||
           !compressorValid ||
           !hasExactKeys(stageParameters["clean-boost"], cleanBoostKeys) ||
@@ -2886,6 +2958,20 @@ class TabletFxProcessor extends AudioWorkletProcessor {
           namChanged = true;
         }
       }
+      let namInputCompensationTransitionFrames = 0;
+      if (accepted && hasNamInputCompensation &&
+          requestedNamInputCompensationDb !== this.namInputCompensationDb) {
+        if (this.module._tf_chain_set_nam_input_compensation_db(
+          this.chain, requestedNamInputCompensationDb,
+        ) !== 1) {
+          accepted = false;
+          failedField = "namInputCompensationDb";
+          rollbackSucceeded = false;
+        } else {
+          this.namInputCompensationDb = requestedNamInputCompensationDb;
+          namInputCompensationTransitionFrames = 256;
+        }
+      }
       this.port.postMessage({
         type: "versioned-preset-applied",
         requestId: Number.isSafeInteger(message.requestId) ? message.requestId : -1,
@@ -2896,6 +2982,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         namChanged,
         namEnabled: this.namModelEnabled,
         namTransitionFrames: namChanged ? 256 : 0,
+        namInputCompensationDb: this.namInputCompensationDb,
+        namInputCompensationTransitionFrames,
         rollbackSucceeded,
         captureSampleCount: this.captureOffset,
         memoryBytes: this.module._tf_chain_memory_bytes(this.chain),

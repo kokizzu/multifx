@@ -117,7 +117,10 @@ async function run() {
       effect_id: "nam-amp",
       effect_version: 1,
       enabled: true,
-      parameters: [{ id: "model", type: "asset", value: "asset.private" }],
+      parameters: [
+        { id: "model", type: "asset", value: "asset.private" },
+        { id: "input_compensation_db", type: "number", value: 6 },
+      ],
     }];
     localNamPreset.assets = [{
       id: "asset.private", kind: "nam_model", path: "models/private.nam",
@@ -128,7 +131,8 @@ async function run() {
       id: "scene.private-nam-scene",
       name: "private-nam-scene-name",
       overrides: [{
-        stage_id: "stage.private-nam-id", enabled: false, parameters: [],
+        stage_id: "stage.private-nam-id", enabled: false,
+        parameters: [{ id: "input_compensation_db", type: "number", value: -6 }],
       }],
     }];
     const localNamSummary = buildBrowserPresetDiagnosticSummary(localNamPreset);
@@ -136,7 +140,9 @@ async function run() {
     assert(localNamSummary.stages[0].effect_id === "nam-amp" &&
       localNamSummary.stages[0].has_model_asset === true &&
       localNamSummary.stages[0].parameters.length === 0 &&
-      localNamSummary.scenes[0].overrides[0].enabled === false,
+      localNamSummary.scenes[0].overrides[0].enabled === false &&
+      localNamSummary.scenes[0].overrides[0].parameters.length === 0 &&
+      !localNamSummaryText.includes("input_compensation_db"),
     "A valid final NAM stage should summarize only its presence and scene bypass state.");
     for (const privateText of [
       "private-nam-id", "private-nam-scene-name", "private-origin",
@@ -145,6 +151,16 @@ async function run() {
       assert(!localNamSummaryText.includes(privateText),
         `NAM diagnostic summaries must omit asset paths, hashes, provenance, and private labels: ${privateText}`);
     }
+    const outOfRangeNamCompensation = structuredClone(localNamPreset);
+    outOfRangeNamCompensation.stages[0].parameters[1].value = 24.01;
+    let outOfRangeNamCompensationRejected = false;
+    try {
+      buildBrowserPresetDiagnosticSummary(outOfRangeNamCompensation);
+    } catch {
+      outOfRangeNamCompensationRejected = true;
+    }
+    assert(outOfRangeNamCompensationRejected,
+      "NAM diagnostic validation must reject input compensation outside -24..+24 dB.");
     const invalidPresetSetting = structuredClone(privatePreset);
     invalidPresetSetting.stages[0].parameters[0].value = 25;
     let invalidPresetRejected = false;

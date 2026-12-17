@@ -65,6 +65,11 @@
       <div class="transport" aria-label="NAM amp controls">
         <label><input id="nam-model-enabled" type="checkbox" disabled> Enable NAM amp</label>
       </div>
+      <label class="control-row" for="nam-input-compensation">
+        <span>Model input compensation</span>
+        <input id="nam-input-compensation" type="range" min="-24" max="24" step="0.1" value="0" disabled>
+        <output id="nam-input-compensation-value" for="nam-input-compensation">0 dB</output>
+      </label>
       <p class="hint">Stop playback before loading or replacing a model. New models start bypassed. Enable/bypass uses a 256-frame transition in the same Float32 chain. Bypass keeps model state current for smooth re-enable and therefore uses the model’s normal DSP time.</p>
     </section>
 

@@ -1025,6 +1025,8 @@ const MAX_CONVOLUTION_IR_FRAMES = 480000;
 const fileInput = document.querySelector("#audio-file");
 const namModelFileInput = document.querySelector("#nam-model-file");
 const namModelEnabledInput = document.querySelector("#nam-model-enabled");
+const namInputCompensationInput = document.querySelector("#nam-input-compensation");
+const namInputCompensationValue = document.querySelector("#nam-input-compensation-value");
 const namModelStatus = document.querySelector("#nam-model-status");
 const convolutionIrFileInput = document.querySelector("#convolution-ir-file");
 const convolutionIrStatus = document.querySelector("#convolution-ir-status");
@@ -7919,6 +7921,7 @@ let selectedNamModelFile = null;
 let namModelWorkletNode = null;
 let namModelMemoryBytes = 0;
 let namModelDesiredEnabled = false;
+let namInputCompensationDb = 0;
 let namModelFileHash = "";
 let playbackOffset = 0;
 let playbackStartedAt = 0;
@@ -8780,6 +8783,7 @@ function browserPresetNamAsset(parameters, assetsById, label) {
     throw new Error(`${label} requires one model reference and bounded neutral NAM settings.`);
   }
   let modelAsset = null;
+  let inputCompensationDb = 0;
   const seen = new Set();
   for (const parameter of parameters) {
     assertBrowserPresetObject(parameter, `${label} parameter`, [
@@ -8800,6 +8804,16 @@ function browserPresetNamAsset(parameters, assetsById, label) {
       }
       continue;
     }
+    if (parameter.id === "input_compensation_db") {
+      if (parameter.type !== "number" ||
+          typeof parameter.value !== "number" ||
+          !Number.isFinite(parameter.value) ||
+          parameter.value < -24 || parameter.value > 24) {
+        throw new Error(`${label} NAM input compensation must be between -24 and +24 dB.`);
+      }
+      inputCompensationDb = parameter.value;
+      continue;
+    }
     const expected = BROWSER_PRESET_NAM_NEUTRAL_PARAMETERS[parameter.id];
     if (!expected || parameter.type !== expected.type ||
         (expected.type === "number" &&
@@ -8810,7 +8824,7 @@ function browserPresetNamAsset(parameters, assetsById, label) {
     }
   }
   if (!modelAsset) throw new Error(`${label} must include a model asset reference.`);
-  return modelAsset;
+  return { asset: modelAsset, inputCompensationDb };
 }
 
 function browserPresetParameterValues(effectId, parameters, label,
@@ -8819,10 +8833,30 @@ function browserPresetParameterValues(effectId, parameters, label,
     throw new Error(`${label} parameters must be a bounded array.`);
   }
   if (effectId === BROWSER_PRESET_NAM_EFFECT_ID) {
-    if (parameters.length !== 0) {
-      throw new Error(`${label} cannot change a NAM asset in a scene override.`);
+    const schemas = {
+      input_compensation_db: {
+        type: "number", minimum: -24, maximum: 24, defaultValue: 0,
+      },
+    };
+    const values = includeDefaults
+      ? { input_compensation_db: 0 } : {};
+    const seen = new Set();
+    for (const parameter of parameters) {
+      assertBrowserPresetObject(
+        parameter, `${label} parameter`, ["id", "type", "value"],
+      );
+      const schema = schemas[parameter.id];
+      if (!schema || seen.has(parameter.id) ||
+          parameter.type !== schema.type ||
+          typeof parameter.value !== "number" ||
+          !Number.isFinite(parameter.value) ||
+          parameter.value < schema.minimum || parameter.value > schema.maximum) {
+        throw new Error(`${label} has an unsupported or invalid NAM parameter.`);
+      }
+      values[parameter.id] = parameter.value;
+      seen.add(parameter.id);
     }
-    return {};
+    return values;
   }
   const schemas = effectId === "compressor"
     ? {
@@ -9010,7 +9044,7 @@ function parseBrowserPresetDocument(documentText) {
       }
       referencedNamAsset = browserPresetNamAsset(
         stage.parameters, namAssetsById, `Preset stage '${stage.id}'`,
-      );
+      ).asset;
     } else {
       browserPresetParameterValues(
         stage.effect_id, stage.parameters, `Preset stage '${stage.id}'`,
@@ -9073,25 +9107,30 @@ function resolveBrowserPresetState(documentValue, sceneId, currentEnabled) {
       currentEnabled.some((enabled) => typeof enabled !== "boolean")) {
     throw new Error("The browser effect list changed; this preset cannot be applied safely.");
   }
+  const namAssetsById = browserPresetNamAssets(documentValue.assets);
   const stages = new Map(documentValue.stages.map((stage) => [stage.id, {
     effect_id: stage.effect_id,
     enabled: stage.enabled,
     parameters: stage.effect_id === BROWSER_PRESET_NAM_EFFECT_ID
-      ? {}
+      ? {
+        input_compensation_db: browserPresetNamAsset(
+          stage.parameters, namAssetsById, `Preset stage '${stage.id}'`,
+        ).inputCompensationDb,
+      }
       : browserPresetParameterValues(
         stage.effect_id, stage.parameters, `Preset stage '${stage.id}'`,
       ),
   }]));
-  const namAssetsById = browserPresetNamAssets(documentValue.assets);
   const namDocumentStage = documentValue.stages.find(
     (stage) => stage.effect_id === BROWSER_PRESET_NAM_EFFECT_ID,
   );
-  const namAsset = namDocumentStage
+  const namConfiguration = namDocumentStage
     ? browserPresetNamAsset(
       namDocumentStage.parameters, namAssetsById,
       `Preset stage '${namDocumentStage.id}'`,
     )
     : null;
+  const namAsset = namConfiguration?.asset ?? null;
   let sceneName = "Base preset";
   let outputDsp = documentValue.schema_version >= 3
     ? parseBrowserOutputDspSettings(documentValue.output_dsp, "Preset output DSP")
@@ -9108,10 +9147,12 @@ function resolveBrowserPresetState(documentValue, sceneId, currentEnabled) {
     for (const override of scene.overrides) {
       const stage = stages.get(override.stage_id);
       if (override.enabled !== undefined) stage.enabled = override.enabled;
-      Object.assign(stage.parameters, browserPresetParameterValues(
+      const overrideParameters = browserPresetParameterValues(
         stage.effect_id, override.parameters,
         `Preset scene '${scene.id}' override`,
-      ));
+        stage.effect_id !== BROWSER_PRESET_NAM_EFFECT_ID,
+      );
+      Object.assign(stage.parameters, overrideParameters);
     }
   }
   const enabled = currentEnabled.map((value, index) =>
@@ -9165,6 +9206,8 @@ function resolveBrowserPresetState(documentValue, sceneId, currentEnabled) {
     outputDsp,
     sceneName,
     namEnabled: Boolean(namStage?.enabled),
+    namInputCompensationDb:
+      namStage?.parameters.input_compensation_db ?? 0,
     namAssetSha256: namAsset?.sha256 ?? "",
   };
 }
@@ -9323,6 +9366,9 @@ function commitBrowserPresetState(state) {
   setToneTiltUi(state.stageParameters["tone-tilt"].gain_db, false);
   setOutputDspUi(state.outputDsp, false);
   namModelDesiredEnabled = state.namEnabled;
+  namInputCompensationDb = state.namInputCompensationDb;
+  namInputCompensationInput.value = String(namInputCompensationDb);
+  namInputCompensationValue.value = `${namInputCompensationDb.toFixed(1)} dB`;
   namModelEnabledInput.checked = state.namEnabled;
   updateNamControls();
   updateNamModelStatus();
@@ -9377,6 +9423,7 @@ async function applyBrowserPresetSelection() {
       stageParameters: state.stageParameters,
       outputDsp: state.outputDsp,
       namEnabled: state.namEnabled,
+      namInputCompensationDb: state.namInputCompensationDb,
     });
     const result = await appliedPromise;
     if (!result.accepted) {
@@ -12875,10 +12922,14 @@ async function uploadNamModelToWorklet(file) {
     }
   }
   const result = await requestNamModelMessage(
-    "nam-model-load", { buffer: bytes }, [bytes],
+    "nam-model-load", {
+      buffer: bytes,
+      inputCompensationDb: namInputCompensationDb,
+    }, [bytes],
   );
   namModelWorkletNode = workletNode;
   namModelMemoryBytes = Number(result.modelMemoryBytes) || 0;
+  namInputCompensationDb = Number(result.inputCompensationDb) || 0;
   chainMemoryBytes = Number(result.chainMemoryBytes) || chainMemoryBytes;
   wasmMemoryBytes = Number(result.wasmMemoryBytes) || wasmMemoryBytes;
   namModelFileHash = fileHash;
@@ -12907,12 +12958,34 @@ async function requestNamModelEnabled(enabled) {
   return result;
 }
 
+async function requestNamInputCompensationDb(value) {
+  if (!selectedNamModelFile || namModelWorkletNode !== workletNode) {
+    throw new Error("Load a NAM model before changing its input compensation.");
+  }
+  const result = await requestNamModelMessage(
+    "nam-model-input-compensation", { inputCompensationDb: value },
+  );
+  namInputCompensationDb = Number(result.inputCompensationDb);
+  namModelMemoryBytes = Number(result.modelMemoryBytes) || 0;
+  chainMemoryBytes = Number(result.chainMemoryBytes) || chainMemoryBytes;
+  wasmMemoryBytes = Number(result.wasmMemoryBytes) || wasmMemoryBytes;
+  document.querySelector("#wasm-memory-use").textContent = bytesLabel(wasmMemoryBytes);
+  document.querySelector("#memory-use").textContent = bytesLabel(chainMemoryBytes);
+  updateNamControls();
+  updateNamModelStatus();
+  renderLoadRows(null);
+  return result;
+}
+
 function updateNamControls() {
   const loadedInCurrentChain = Boolean(
     selectedNamModelFile && workletNode && namModelWorkletNode === workletNode,
   );
   namModelFileInput.disabled = Boolean(activeSource) || !decodedAudio;
   namModelEnabledInput.disabled = !loadedInCurrentChain;
+  namInputCompensationInput.disabled = !loadedInCurrentChain;
+  namInputCompensationInput.value = String(namInputCompensationDb);
+  namInputCompensationValue.value = `${namInputCompensationDb.toFixed(1)} dB`;
   namModelEnabledInput.checked = namModelDesiredEnabled;
 }
 
@@ -12926,7 +12999,7 @@ function updateNamModelStatus() {
     : `SHA-256 ${namModelFileHash}`;
   const state = namModelDesiredEnabled ? "enabled" : "loaded · bypassed";
   namModelStatus.textContent =
-    `${selectedNamModelFile.name} · ${bytesLabel(selectedNamModelFile.size)} · ${hashText} · ${state}`;
+    `${selectedNamModelFile.name} · ${bytesLabel(selectedNamModelFile.size)} · ${hashText} · ${state} · input ${namInputCompensationDb.toFixed(1)} dB`;
 }
 
 async function loadNamModelFile(file) {
@@ -12959,6 +13032,17 @@ async function setNamModelEnabledFromControl() {
     return result;
   } catch (error) {
     namModelEnabledInput.checked = namModelDesiredEnabled;
+    namModelStatus.textContent = error instanceof Error ? error.message : String(error);
+  }
+}
+
+async function setNamInputCompensationFromControl() {
+  const requested = Number(namInputCompensationInput.value);
+  try {
+    return await requestNamInputCompensationDb(requested);
+  } catch (error) {
+    namInputCompensationInput.value = String(namInputCompensationDb);
+    namInputCompensationValue.value = `${namInputCompensationDb.toFixed(1)} dB`;
     namModelStatus.textContent = error instanceof Error ? error.message : String(error);
   }
 }
@@ -13177,7 +13261,8 @@ async function setupProcessor(testOptions = null) {
                 message?.type === "cabinet-ir-error") {
        settleCabinetIRLoad(message);
     } else if (message?.type === "nam-model-load-result" ||
-               message?.type === "nam-model-enable-result") {
+               message?.type === "nam-model-enable-result" ||
+               message?.type === "nam-model-input-compensation-result") {
       settleNamModelRequest(message);
     } else if (message?.type === "error") {
       setAudioStatus(message.message || "Audio processor failed", "error");
@@ -13709,6 +13794,9 @@ namModelFileInput.addEventListener("change", () => {
 });
 
 namModelEnabledInput.addEventListener("change", setNamModelEnabledFromControl);
+namInputCompensationInput.addEventListener(
+  "change", setNamInputCompensationFromControl,
+);
 updateNamControls();
 updateNamModelStatus();
 
@@ -44708,7 +44796,9 @@ async function runNamModelWorkletBrowserSmokeTest(
     throw new Error("Browser NAM playback test requires the isolated stereo guitar capture route.");
   }
   if (selectedNamModelFile || namModelWorkletNode || namModelDesiredEnabled ||
-      namModelEnabledInput.checked || !namModelEnabledInput.disabled) {
+      namModelEnabledInput.checked || !namModelEnabledInput.disabled ||
+      namInputCompensationDb !== 0 || namInputCompensationInput.value !== "0" ||
+      !namInputCompensationInput.disabled) {
     throw new Error("A fresh browser NAM test must start unloaded, bypassed, and not enableable.");
   }
 
@@ -44882,7 +44972,9 @@ async function runNamModelWorkletBrowserSmokeTest(
   };
   if (namModelDesiredEnabled || namModelEnabledInput.checked ||
       namModelEnabledInput.disabled || namModelMemoryBytes <= 0 ||
-      selectedNamModelFile !== modelFile || namModelFileHash.length !== 64) {
+      selectedNamModelFile !== modelFile || namModelFileHash.length !== 64 ||
+      namInputCompensationDb !== 0 || namInputCompensationInput.disabled ||
+      namInputCompensationInput.value !== "0") {
     throw new Error("A loaded browser NAM model must remain bypassed, enableable, and identified by exact-file SHA-256.");
   }
   const exactModelHash = namModelFileHash;
@@ -44902,7 +44994,10 @@ async function runNamModelWorkletBrowserSmokeTest(
       effect_id: BROWSER_PRESET_NAM_EFFECT_ID,
       effect_version: 1,
       enabled: true,
-      parameters: [{ id: "model", type: "asset", value: "asset.a2" }],
+      parameters: [
+        { id: "model", type: "asset", value: "asset.a2" },
+        { id: "input_compensation_db", type: "number", value: 6 },
+      ],
     }],
     assets: [{
       id: "asset.a2",
@@ -44919,9 +45014,33 @@ async function runNamModelWorkletBrowserSmokeTest(
     scenes: [{
       id: "scene.nam-bypass",
       name: "NAM bypass",
-      overrides: [{ stage_id: "stage.nam", enabled: false, parameters: [] }],
+      overrides: [{
+        stage_id: "stage.nam", enabled: false,
+        parameters: [{ id: "input_compensation_db", type: "number", value: -6 }],
+      }],
+    }, {
+      id: "scene.nam-inherit",
+      name: "NAM inherits preset input compensation",
+      overrides: [{ stage_id: "stage.nam", enabled: true, parameters: [] }],
     }],
   };
+  const parsedNamCompensationPreset = parseBrowserPresetDocument(
+    JSON.stringify(namPresetFixture),
+  );
+  const resolvedNamCompensationBase = resolveBrowserPresetState(
+    parsedNamCompensationPreset, "", enabledEffects(),
+  );
+  const resolvedNamCompensationScene = resolveBrowserPresetState(
+    parsedNamCompensationPreset, "scene.nam-bypass", enabledEffects(),
+  );
+  const resolvedNamCompensationInheritedScene = resolveBrowserPresetState(
+    parsedNamCompensationPreset, "scene.nam-inherit", enabledEffects(),
+  );
+  if (resolvedNamCompensationBase.namInputCompensationDb !== 6 ||
+      resolvedNamCompensationScene.namInputCompensationDb !== -6 ||
+      resolvedNamCompensationInheritedScene.namInputCompensationDb !== 6) {
+    throw new Error("Browser NAM preset and scene compensation values did not resolve independently.");
+  }
   const browserPresetWithoutNamFixture = structuredClone(namPresetFixture);
   browserPresetWithoutNamFixture.id = "browser-non-nam-preset-smoke";
   browserPresetWithoutNamFixture.name = "Browser non-NAM preset smoke";
@@ -44935,11 +45054,14 @@ async function runNamModelWorkletBrowserSmokeTest(
   browserPresetWithoutNamFixture.assets = [];
   browserPresetWithoutNamFixture.scenes = [];
   const rejectedNamPresets = [];
-  const changedNamCompensation = structuredClone(namPresetFixture);
-  changedNamCompensation.stages[0].parameters.push({
-    id: "input_compensation_db", type: "number", value: 3,
-  });
-  rejectedNamPresets.push(changedNamCompensation);
+  const outOfRangeNamCompensation = structuredClone(namPresetFixture);
+  outOfRangeNamCompensation.stages[0].parameters.find(
+    (parameter) => parameter.id === "input_compensation_db",
+  ).value = 24.01;
+  rejectedNamPresets.push(outOfRangeNamCompensation);
+  const invalidSceneNamCompensation = structuredClone(namPresetFixture);
+  invalidSceneNamCompensation.scenes[0].overrides[0].parameters[0].value = -24.01;
+  rejectedNamPresets.push(invalidSceneNamCompensation);
   const nonFinalNam = structuredClone(namPresetFixture);
   nonFinalNam.stages.push({
     id: "stage.after-nam",
@@ -44984,18 +45106,39 @@ async function runNamModelWorkletBrowserSmokeTest(
   await importBrowserPresetFile(new File([
     JSON.stringify(namPresetFixture),
   ], "exact-nam-preset.json", { type: "application/json" }));
+  const sceneOptionsAfterExactImport =
+    [...browserPresetScene.options].map((option) => option.value);
+  if (sceneOptionsAfterExactImport.length !== namPresetFixture.scenes.length + 1 ||
+      namPresetFixture.scenes.some((scene) =>
+        !sceneOptionsAfterExactImport.includes(scene.id))) {
+    throw new Error(`The browser preset scene picker did not retain the imported scenes: ${JSON.stringify({ sceneOptionsAfterExactImport, expected: namPresetFixture.scenes.map((scene) => scene.id), presetStatus: browserPresetStatus.value })}.`);
+  }
   browserPresetScene.value = "";
   const appliedNamPreset = await applyBrowserPresetSelection();
   if (!appliedNamPreset?.accepted || !appliedNamPreset.namChanged ||
       appliedNamPreset.namEnabled !== true ||
       appliedNamPreset.namTransitionFrames !== 256 ||
+      appliedNamPreset.namInputCompensationDb !== 6 ||
+      appliedNamPreset.namInputCompensationTransitionFrames !== 256 ||
+      namInputCompensationDb !== 6 || namInputCompensationInput.value !== "6" ||
       !namModelDesiredEnabled || namModelFileHash !== exactModelHash) {
     throw new Error(`The exact-hash browser NAM preset did not enable the loaded local model through the existing 256-frame path: ${JSON.stringify(appliedNamPreset)}.`);
   }
+  const sceneOptionsAfterBasePreset =
+    [...browserPresetScene.options].map((option) => option.value);
 
   const namPresetRun = await startCapture();
   await waitForSamples(8192);
+  const sceneOptionsBeforeNamBypass =
+    [...browserPresetScene.options].map((option) => option.value);
   browserPresetScene.value = "scene.nam-bypass";
+  const requestedNamBypassState = resolveBrowserPresetState(
+    browserPresetDocument, browserPresetScene.value, enabledEffects(),
+  );
+  if (requestedNamBypassState.namEnabled !== false ||
+      requestedNamBypassState.namInputCompensationDb !== -6) {
+    throw new Error(`The selected browser NAM scene resolved incorrectly: ${JSON.stringify({ scene: browserPresetScene.value, sceneOptionsAfterExactImport, sceneOptionsAfterBasePreset, sceneOptionsBeforeNamBypass, documentScenes: browserPresetDocument?.scenes?.map((scene) => scene.id), namEnabled: requestedNamBypassState.namEnabled, inputCompensationDb: requestedNamBypassState.namInputCompensationDb })}.`);
+  }
   const presetBypass = await applyBrowserPresetSelection();
   await waitForSamples(24576);
   browserPresetScene.value = "";
@@ -45016,13 +45159,15 @@ async function runNamModelWorkletBrowserSmokeTest(
       !transition?.accepted || !transition.namChanged ||
       transition.namEnabled !== (index === 1) ||
       transition.namTransitionFrames !== 256 ||
+      transition.namInputCompensationDb !== [-6, 6, 0][index] ||
+      transition.namInputCompensationTransitionFrames !== 256 ||
       !Number.isInteger(transition.captureSampleCount) ||
       transition.captureSampleCount % 2 !== 0) ||
       presetEnable.captureSampleCount <= presetBypass.captureSampleCount ||
       presetWithoutNam.captureSampleCount <= presetEnable.captureSampleCount ||
       presetWithoutNam.captureSampleCount > namPresetCapture.sampleCount ||
       workletNode !== nodeAtStart) {
-    throw new Error(`Browser preset/scene NAM switching missed a block boundary, skipped the 256-frame fade, or restarted playback: ${JSON.stringify(namPresetTransitions)}.`);
+    throw new Error(`Browser preset/scene NAM switching missed a block boundary, skipped the 256-frame fade, or restarted playback: ${JSON.stringify({ transitions: namPresetTransitions, scene: browserPresetScene.value, resolvedScene: requestedNamBypassState, compensationUiDb: namInputCompensationDb })}.`);
   }
   let namPresetNonFiniteSamples = 0;
   for (const sample of namPresetCapture.samples) {
@@ -45110,6 +45255,71 @@ async function runNamModelWorkletBrowserSmokeTest(
   );
   if (activeVsBypassRms < 1e-6) {
     throw new Error(`The active A2 model did not audibly change prerecorded guitar audio (difference RMS ${activeVsBypassRms}).`);
+  }
+
+  const compensationRun = await startCapture();
+  await waitForSamples(8192);
+  namInputCompensationInput.value = "9";
+  const compensationDuringPlayback = await setNamInputCompensationFromControl();
+  await waitForSamples(32768);
+  const compensationCapture = await finishCapture(compensationRun.startSequence);
+  const compensationLoad = measureStage(
+    compensationRun.startSequence, compensationCapture.endSequence,
+  );
+  const memoryAfterCompensation = {
+    chainBytes: chainMemoryBytes,
+    wasmBytes: wasmMemoryBytes,
+    modelLowerBoundBytes: namModelMemoryBytes,
+  };
+  const compensationBoundaryFrame = compensationDuringPlayback.captureSampleCount / 2;
+  let compensationSilentAudibleBlocks = 0;
+  for (let blockStart = Math.floor(Math.max(0, compensationBoundaryFrame - 128) / 128) * 128;
+       blockStart < compensationBoundaryFrame + 384; blockStart += 128) {
+    const blockEnd = Math.min(
+      compensationCapture.sampleCount / 2, blockStart + 128,
+    );
+    if (inputRms(inputFirstFrame + blockStart, inputFirstFrame + blockEnd) > 1e-4 &&
+        outputRms(compensationCapture.samples, blockStart, blockEnd) < 1e-7) {
+      compensationSilentAudibleBlocks += 1;
+    }
+  }
+  let compensationVsNeutralSquared = 0;
+  let compensationVsNeutralCount = 0;
+  const compensationCompareStart = Math.ceil(
+    (compensationBoundaryFrame + 512) / 128,
+  ) * 128;
+  const compensationCompareEnd = Math.min(
+    compensationCapture.sampleCount / 2, activeCapture.samples.length / 2,
+  );
+  for (let frame = compensationCompareStart;
+       frame < compensationCompareEnd; frame += 1) {
+    for (let channel = 0; channel < 2; channel += 1) {
+      const index = frame * 2 + channel;
+      compensationVsNeutralSquared += (
+        compensationCapture.samples[index] - activeCapture.samples[index]
+      ) ** 2;
+      compensationVsNeutralCount += 1;
+    }
+  }
+  const compensationVsNeutralRms = Math.sqrt(
+    compensationVsNeutralSquared / Math.max(compensationVsNeutralCount, 1),
+  );
+  if (!compensationDuringPlayback?.accepted ||
+      compensationDuringPlayback.inputCompensationDb !== 9 ||
+      compensationDuringPlayback.transitionFrames !== 256 ||
+      !Number.isInteger(compensationDuringPlayback.captureSampleCount) ||
+      compensationDuringPlayback.captureSampleCount % 2 !== 0 ||
+      compensationDuringPlayback.modelMemoryBytes !== memoryAfterLoad.modelLowerBoundBytes ||
+      compensationDuringPlayback.chainMemoryBytes !== memoryAfterLoad.chainBytes ||
+      compensationDuringPlayback.wasmMemoryBytes !== memoryAfterLoad.wasmBytes ||
+      memoryAfterCompensation.modelLowerBoundBytes !== memoryAfterLoad.modelLowerBoundBytes ||
+      memoryAfterCompensation.chainBytes !== memoryAfterLoad.chainBytes ||
+      memoryAfterCompensation.wasmBytes !== memoryAfterLoad.wasmBytes ||
+      compensationSilentAudibleBlocks !== 0 ||
+      compensationVsNeutralRms < 1e-6 ||
+      namInputCompensationDb !== 9 || workletNode !== nodeAtStart ||
+      compensationCapture.samples.some((sample) => !Number.isFinite(sample))) {
+    throw new Error(`Live NAM input compensation failed bounded no-gap, audible-change, or steady-memory application: ${JSON.stringify({ compensationDuringPlayback, memoryAfterLoad, memoryAfterCompensation, compensationSilentAudibleBlocks, compensationVsNeutralRms, sameWorklet: workletNode === nodeAtStart, namInputCompensationDb })}.`);
   }
 
   await requestNamModelEnabled(false);
@@ -45270,6 +45480,15 @@ async function runNamModelWorkletBrowserSmokeTest(
     throw new Error("Restoring a local NAM attachment exposed its original filename.");
   }
 
+  namInputCompensationInput.value = "0";
+  const resetCompensation = await setNamInputCompensationFromControl();
+  if (!resetCompensation?.accepted || resetCompensation.inputCompensationDb !== 0 ||
+      ![0, 256].includes(resetCompensation.transitionFrames) ||
+      namInputCompensationDb !== 0 || namInputCompensationInput.value !== "0" ||
+      workletNode !== nodeAtStart) {
+    throw new Error(`The browser NAM smoke test did not restore the neutral compensation default: ${JSON.stringify(resetCompensation)}.`);
+  }
+
   return {
     model: "vendored NeuralAmpModelerCore example A2.nam",
     localModelBytes: modelBytes.byteLength,
@@ -45283,9 +45502,16 @@ async function runNamModelWorkletBrowserSmokeTest(
     browserPreset: {
       exactHashBound: true,
       mismatchedHashRejectedWithoutMutation: true,
-      unsupportedNamSettingsRejected: true,
+      outOfRangeNamCompensationPlacementAndExtraAssetsRejected: true,
       finalNamStageOnly: true,
       controllerAssignmentsRemainUnsupported: true,
+      inputCompensationDb: {
+        presetBase: resolvedNamCompensationBase.namInputCompensationDb,
+        explicitSceneOverride: resolvedNamCompensationScene.namInputCompensationDb,
+        inheritedScene: resolvedNamCompensationInheritedScene.namInputCompensationDb,
+        rangeDb: [-24, 24],
+        neutralDefaultDb: 0,
+      },
       presetAndSceneTransitions: namPresetTransitionChecks,
       silentAudibleTransitionBlocks: namPresetTransitionChecks.reduce(
         (sum, transition) => sum + transition.silentAudibleBlocks, 0,
@@ -45298,7 +45524,19 @@ async function runNamModelWorkletBrowserSmokeTest(
         additionalChainSizedAudioBufferBytes: 0,
       },
       localAssetLoading: "separate explicit stopped-playback action",
-      compensationNormalizationAmpEq: "only neutral settings accepted",
+      normalizationAndAmpEq: "browser importer still accepts neutral values only",
+    },
+    liveInputCompensation: {
+      targetDb: 9,
+      rampFrames: compensationDuringPlayback.transitionFrames,
+      callbackBudgetPercent: compensationLoad,
+      rmsDifferenceFromNeutral: compensationVsNeutralRms,
+      memoryBefore: memoryAfterLoad,
+      memoryAfter: memoryAfterCompensation,
+      additionalChainSizedAudioBufferBytes: 0,
+      silentAudibleBlocks: compensationSilentAudibleBlocks,
+      workletRestarted: workletNode !== nodeAtStart,
+      resetToNeutral: resetCompensation.inputCompensationDb === 0,
     },
     transitionFrames: 256,
     liveToggleBoundaries: transitions,

@@ -6793,6 +6793,35 @@ Host-load metadata was not recorded; the separate runs were noisy, and input amp
 
 The follow-up portable Windows-route run on the same Ryzen 9 5950X used the default 0 dB setting and the same local model/guitar fixture. It reported p50/p95/p99/p99.9/max callback-budget use of 5.8869/9.7735/12.1132/16.2661/52.7058%, with 0/5,000 misses. Route preparation took 21.906 ms; the processor object is 11,360 B, the NAM lower bound is 58,188 B, and the known route lower bound is 387,164 B. Process RSS rose 2,981,888 B during preparation; this is process-wide, not exact model memory. Host load averages rose from 30.25/26.80/20.12 before to 35.48/28.76/21.17 after, so these timings are noisy and preliminary. The route remains zero-allocation in focused callback tests and adds no algorithmic latency; no physical Windows endpoint was used.
 
+### Follow-up native NAM compensation benchmark (2026-12-18)
+
+The updated runtime was measured again on the AMD Ryzen 9 5950X Release build using the local A2 SlimmableContainer model, prerecorded 48 kHz stereo Guitar-TECHS DI, 128-frame callbacks (2.6667 ms budget), 1,000 warm-up blocks, and 5,000 measured blocks per process:
+
+| Input compensation | p50 | p95 | p99 | p99.9 | Maximum | Deadline misses |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0 dB | 5.7628% | 6.4824% | 10.1425% | 10.7351% | 10.9571% | 0/5,000 |
+| +6 dB | 5.7392% | 6.6497% | 8.3743% | 9.9160% | 10.5734% | 0/5,000 |
+
+Both runs report a 58,204 B model-memory lower bound (56,068 B model-weight payload, 1,024 B scratch, and wrapper/control state) and 0.1501–0.1529 ms mean callback duration. The prior runtime lower bound was 58,188 B; the dynamic lock-free control and ramp fields account for the 16 B increase. Host load was not recorded and the separate runs vary, so these whole-NAM timings do not isolate the compensation multiply. The changed control path adds no extra buffer and the native tests still report zero process allocations.
+
+The updated portable WASAPI route benchmark on the same CPU/fixture measured p50/p95/p99/p99.9/max callback use of 4.826738/6.481650/8.927475/10.505513/12.489375%, with 0/5,000 misses. It prepared in 15.224 ms; the processor object is 11,368 B, the NAM lower bound 58,204 B, and the known route lower bound 387,188 B. Process RSS rose 3,035,136 B, which includes Core/runtime overhead. Host load was not captured. `make -s test-wasapi-nam-model-route` and the 141-step MinGW cross-build pass; no physical Windows endpoint was used.
+
+## Browser NAM input compensation (2026-12-18)
+
+HeadlessChrome 151 used the local vendored A2 model (665,758 B) and prerecorded 48 kHz stereo Guitar-TECHS DI (48,000 frames). The browser imports a base compensation of +6 dB, a scene override of −6 dB, and an inherited +6 dB scene; live control changes to +9 dB during playback and ramps over 256 model-input frames without a silent audible block or Worklet restart. The smoke test restores the control to neutral before exit. The browser preset importer rejects compensation outside −24…+24 dB, unsupported stage placement, and extra NAM assets before applying state.
+
+| Measurement | Result |
+| --- | ---: |
+| Live NAM callback budget use during the compensation run, p50 / p95 / p99 / max | 37.5% / 37.5% / 37.5% / 37.5% |
+| Output RMS difference from the neutral run after the +9 dB target | 0.06947 |
+| Model memory lower bound | 57,908 B |
+| Existing WASM chain memory | 103,727,024 B |
+| WASM linear memory | 120,848,384 B |
+| Additional chain-sized audio buffers for compensation | 0 B |
+| Added fixed latency / DSP stages | 0 frames / 0 stages |
+
+The callback clock falls back to a coarse 1 ms timer, so these percentages describe the whole NAM callback, not the isolated compensation multiply; this run's 37.5% readings are timer-quantized and do not establish device deadline safety. The parameter adds one multiply per mono NAM input sample at a stable non-neutral value; 0 dB keeps the copy-only path. A control update ramps its coefficient for 256 input samples (5.33 ms at 48 kHz, not signal delay). The gain target uses lock-free 32-bit atomics, and an update performs no allocation or model reset. Memory remains identical before and after the live change. Incremental CPU cost, target-device timing, physical audio playback, and saving NAM compensation through the browser-local preset library remain unverified.
+
 ## Native preset graph runtime — CPU and overlap memory (2026-12-16)
 
 At the initial 2026-12-16 checkpoint, the native runtime accepted only version 1 CleanBoost and Standard Delay stages. It has since added Grunt Boost, Compressor, Dattorro Reverb, Envelope Wah, Guitar Graphic EQ, and one optional user-supplied NAM stage, with up to 13 serial stages total. IDs, parameters, bounds, defaults, scenes, layouts, assets, controllers, tempo, quality, and tail windows remain validated; unsupported requests preserve the active graph. Replacement graphs and workspaces are prepared off callback, crossfaded over 256 frames, and reclaimed on the control thread. The graph remains a constrained preset subset, not an arbitrary graph editor or complete cross-platform preset UI. Input endpoint samples are decoded to float32 once, all effects share that float32 path, and final samples are encoded once at output; there is no per-effect PCM/device-format conversion.

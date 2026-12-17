@@ -2248,6 +2248,7 @@ public:
         try {
             tabletfx::nam::ModelRuntimeOptions options;
             options.sample_rate_hz = static_cast<double>(sample_rate_);
+            options.input_compensation_db = nam_input_compensation_db_;
             // Keep the model's two mono scratch arrays sized for the standard
             // Worklet quantum. Larger host blocks are split by NamAmpModel,
             // so the chain's 8192-frame capacity does not allocate 64 KiB of
@@ -2295,6 +2296,29 @@ public:
             return false;
         }
         nam_enabled_ = enabled != 0U;
+        return true;
+    }
+
+    [[nodiscard]] bool set_nam_input_compensation_db(float value) noexcept {
+        clear_nam_error();
+        if (!std::isfinite(value) || value < -24.0F || value > 24.0F) {
+            set_nam_error("NAM input compensation must be finite and between -24 and +24 dB.");
+            return false;
+        }
+        if (block_active_) {
+            set_nam_error("Change NAM input compensation between audio blocks.");
+            return false;
+        }
+        if (nam_model_ != nullptr &&
+            !nam_model_->set_input_compensation_db(value)) {
+            set_nam_error("The loaded NAM model rejected input compensation.");
+            return false;
+        }
+        if (nam_model_ == nullptr && value != 0.0F) {
+            set_nam_error("Load a NAM model before setting non-neutral compensation.");
+            return false;
+        }
+        nam_input_compensation_db_ = value;
         return true;
     }
 
@@ -8484,6 +8508,7 @@ private:
     std::unique_ptr<tabletfx::nam::NamAmpModel> nam_model_;
     tabletfx::audio::EffectSwitchTransition nam_switch_transition_{};
     bool nam_enabled_ = false;
+    float nam_input_compensation_db_ = 0.0F;
     std::array<char, kNamErrorCapacity> nam_last_error_{};
     bool compressor_pre_effect_detector_ = false;
     bool compressor_external_sidechain_ = false;
@@ -8979,6 +9004,13 @@ TABLETFX_WASM_EXPORT std::uint32_t tf_chain_load_nam_document(
 TABLETFX_WASM_EXPORT std::uint32_t tf_chain_set_nam_enabled(
     void* opaque, std::uint32_t enabled) noexcept {
     return opaque != nullptr && as_chain(opaque)->set_nam_enabled(enabled)
+        ? 1U : 0U;
+}
+
+TABLETFX_WASM_EXPORT std::uint32_t tf_chain_set_nam_input_compensation_db(
+    void* opaque, float value) noexcept {
+    return opaque != nullptr &&
+                   as_chain(opaque)->set_nam_input_compensation_db(value)
         ? 1U : 0U;
 }
 
