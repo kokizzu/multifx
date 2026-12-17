@@ -412,6 +412,96 @@ bool parse_quality(const Json& object, Quality& quality) {
     return true;
 }
 
+std::string_view output_modulation_type_name(
+    const OutputModulationType type) noexcept {
+    switch (type) {
+    case OutputModulationType::Chorus: return "chorus";
+    case OutputModulationType::Tremolo: return "tremolo";
+    case OutputModulationType::Phaser: return "phaser";
+    case OutputModulationType::Flanger: return "flanger";
+    }
+    return "chorus";
+}
+
+bool parse_output_modulation_type(std::string_view value,
+                                  OutputModulationType& type) noexcept {
+    if (value == "chorus") {
+        type = OutputModulationType::Chorus;
+    } else if (value == "tremolo") {
+        type = OutputModulationType::Tremolo;
+    } else if (value == "phaser") {
+        type = OutputModulationType::Phaser;
+    } else if (value == "flanger") {
+        type = OutputModulationType::Flanger;
+    } else {
+        return false;
+    }
+    return true;
+}
+
+bool parse_output_modulation_voice(
+    const Json& object, OutputModulationVoiceSettings& voice) {
+    double rate_hz = 0.0;
+    double depth_percent = 0.0;
+    double level_percent = 0.0;
+    if (!only_keys(object, {"rate_hz", "depth_percent", "level_percent"}) ||
+        !read_finite_number(object, "rate_hz", rate_hz) ||
+        !read_finite_number(object, "depth_percent", depth_percent) ||
+        !read_finite_number(object, "level_percent", level_percent)) {
+        return false;
+    }
+    voice = {static_cast<float>(rate_hz), static_cast<float>(depth_percent),
+             static_cast<float>(level_percent)};
+    return true;
+}
+
+bool parse_output_dsp(const Json& object, OutputDspSettings& settings) {
+    if (!only_keys(object, {"modulation", "delay"})) return false;
+    const auto modulation = object.find("modulation");
+    const auto delay = object.find("delay");
+    if (modulation == object.end() || delay == object.end() ||
+        !only_keys(*modulation, {"enabled", "type", "voices"}) ||
+        !only_keys(*delay, {"enabled", "time_ms", "feedback_percent",
+                            "mix_percent"})) {
+        return false;
+    }
+
+    std::string type;
+    const auto voices = modulation->find("voices");
+    if (!read_bool(*modulation, "enabled", settings.modulation.enabled) ||
+        !read_string(*modulation, "type", type) ||
+        !parse_output_modulation_type(type, settings.modulation.type) ||
+        voices == modulation->end() ||
+        !only_keys(*voices, {"chorus", "tremolo", "phaser", "flanger"})) {
+        return false;
+    }
+    constexpr std::array<std::string_view, 4U> names{
+        "chorus", "tremolo", "phaser", "flanger"};
+    for (std::size_t index = 0U; index < names.size(); ++index) {
+        const auto voice = voices->find(std::string(names[index]));
+        if (voice == voices->end() ||
+            !parse_output_modulation_voice(
+                *voice, settings.modulation.voices[index])) {
+            return false;
+        }
+    }
+
+    double time_ms = 0.0;
+    double feedback_percent = 0.0;
+    double mix_percent = 0.0;
+    if (!read_bool(*delay, "enabled", settings.delay.enabled) ||
+        !read_finite_number(*delay, "time_ms", time_ms) ||
+        !read_finite_number(*delay, "feedback_percent", feedback_percent) ||
+        !read_finite_number(*delay, "mix_percent", mix_percent)) {
+        return false;
+    }
+    settings.delay.time_ms = static_cast<float>(time_ms);
+    settings.delay.feedback_percent = static_cast<float>(feedback_percent);
+    settings.delay.mix_percent = static_cast<float>(mix_percent);
+    std::string validation_error;
+    return validate_output_dsp_settings(settings, validation_error);
+}
+
 bool parse_asset_kind(std::string_view value, AssetKind& kind) noexcept {
     if (value == "nam_model") {
         kind = AssetKind::nam_model;
@@ -504,10 +594,23 @@ bool parse_scene_override(const Json& object, SceneOverride& override_value) {
 }
 
 bool parse_scene(const Json& object, Scene& scene) {
-    if (!only_keys(object, {"id", "name", "overrides"}) ||
+    if (!object.is_object() || (object.size() != 3U && object.size() != 4U) ||
+        !object.contains("overrides") ||
         !read_string(object, "id", scene.id) ||
         !read_string(object, "name", scene.name)) {
         return false;
+    }
+    scene.output_dsp.reset();
+    for (const auto& item : object.items()) {
+        if (item.key() != "id" && item.key() != "name" &&
+            item.key() != "overrides" && item.key() != "output_dsp") {
+            return false;
+        }
+    }
+    if (object.contains("output_dsp")) {
+        OutputDspSettings settings;
+        if (!parse_output_dsp(object.at("output_dsp"), settings)) return false;
+        scene.output_dsp = settings;
     }
     const auto overrides = object.find("overrides");
     if (overrides == object.end() || !overrides->is_array() ||
@@ -774,6 +877,29 @@ Json controller_to_json(const ControllerAssignment& controller) {
                 {"inverted", controller.inverted}};
 }
 
+Json output_dsp_to_json(const OutputDspSettings& settings) {
+    constexpr std::array<std::string_view, 4U> names{
+        "chorus", "tremolo", "phaser", "flanger"};
+    Json voices = Json::object();
+    for (std::size_t index = 0U; index < names.size(); ++index) {
+        const auto& voice = settings.modulation.voices[index];
+        voices[std::string(names[index])] = Json{
+            {"rate_hz", voice.rate_hz},
+            {"depth_percent", voice.depth_percent},
+            {"level_percent", voice.level_percent}};
+    }
+    return Json{
+        {"modulation", Json{
+            {"enabled", settings.modulation.enabled},
+            {"type", output_modulation_type_name(settings.modulation.type)},
+            {"voices", std::move(voices)}}},
+        {"delay", Json{
+            {"enabled", settings.delay.enabled},
+            {"time_ms", settings.delay.time_ms},
+            {"feedback_percent", settings.delay.feedback_percent},
+            {"mix_percent", settings.delay.mix_percent}}}};
+}
+
 Json scene_to_json(const Scene& scene) {
     Json overrides = Json::array();
     for (const auto& override_value : scene.overrides) {
@@ -788,8 +914,12 @@ Json scene_to_json(const Scene& scene) {
         object["parameters"] = std::move(parameters);
         overrides.push_back(std::move(object));
     }
-    return Json{{"id", scene.id}, {"name", scene.name},
+    Json object{{"id", scene.id}, {"name", scene.name},
                 {"overrides", std::move(overrides)}};
+    if (scene.output_dsp.has_value()) {
+        object["output_dsp"] = output_dsp_to_json(*scene.output_dsp);
+    }
+    return object;
 }
 
 Json document_to_json(const PresetDocument& document) {
@@ -815,6 +945,7 @@ Json document_to_json(const PresetDocument& document) {
                 {"tempo", Json{{"bpm", document.tempo.bpm}, {"sync", document.tempo.sync}}},
                 {"quality", Json{{"profile", profile_name(document.quality.profile)},
                                  {"oversampling", document.quality.oversampling}}},
+                {"output_dsp", output_dsp_to_json(document.output_dsp)},
                 {"stages", std::move(stages)},
                 {"assets", std::move(assets)},
                 {"controllers", std::move(controllers)},
@@ -880,6 +1011,10 @@ bool validate(const PresetDocument& document, std::string& error) {
     error.clear();
     if (document.schema_version != kCurrentSchemaVersion) {
         return fail(error, "in-memory preset must use the current schema version");
+    }
+    std::string output_dsp_error;
+    if (!validate_output_dsp_settings(document.output_dsp, output_dsp_error)) {
+        return fail(error, std::move(output_dsp_error));
     }
     if (!valid_identifier(document.id) ||
         !valid_utf8_text(document.name, kMaxNameBytes, false) ||
@@ -1012,6 +1147,10 @@ bool validate(const PresetDocument& document, std::string& error) {
             !valid_utf8_text(scene.name, kMaxNameBytes, false) ||
             !scene_names.insert(scene.name).second) {
             return fail(error, "scene ID or name is invalid or duplicated");
+        }
+        if (scene.output_dsp.has_value() &&
+            !validate_output_dsp_settings(*scene.output_dsp, output_dsp_error)) {
+            return fail(error, "scene output DSP is invalid: " + output_dsp_error);
         }
         if (scene.overrides.size() > kMaxOverridesPerScene) {
             return fail(error, "scene contains too many stage overrides");
@@ -1157,6 +1296,26 @@ bool set_stage_parameter(PresetDocument& document,
     return true;
 }
 
+bool set_output_dsp(PresetDocument& document, const std::string_view scene_id,
+                    const OutputDspSettings& settings, std::string& error) {
+    error.clear();
+    PresetDocument candidate = document;
+    if (scene_id.empty()) {
+        candidate.output_dsp = settings;
+    } else {
+        auto scene = std::find_if(
+            candidate.scenes.begin(), candidate.scenes.end(),
+            [scene_id](const Scene& item) { return item.id == scene_id; });
+        if (scene == candidate.scenes.end()) {
+            return fail(error, "output DSP target scene does not exist");
+        }
+        scene->output_dsp = settings;
+    }
+    if (!validate(candidate, error)) return false;
+    document = std::move(candidate);
+    return true;
+}
+
 bool move_stage(PresetDocument& document, const std::string_view stage_id,
                 const std::size_t target_index, std::string& error) {
     error.clear();
@@ -1201,16 +1360,21 @@ bool parse(std::string_view json_text, PresetDocument& document,
         return fail(error, "preset schema_version must be an unsigned integer");
     }
     const bool is_v1 = version == 1U;
-    const bool is_v2 = version == kCurrentSchemaVersion;
-    if (!is_v1 && !is_v2) {
+    const bool is_v2 = version == 2U;
+    const bool is_v3 = version == kCurrentSchemaVersion;
+    if (!is_v1 && !is_v2 && !is_v3) {
         return fail(error, "preset schema version is unsupported");
     }
     const bool known_root_keys = is_v1
         ? only_keys(root, {"format", "schema_version", "id", "name", "revision",
                            "routing", "tempo", "quality", "stages"})
-        : only_keys(root, {"format", "schema_version", "id", "name", "revision",
-                           "routing", "tempo", "quality", "stages", "assets",
-                           "controllers", "scenes"});
+        : is_v2
+            ? only_keys(root, {"format", "schema_version", "id", "name", "revision",
+                               "routing", "tempo", "quality", "stages", "assets",
+                               "controllers", "scenes"})
+            : only_keys(root, {"format", "schema_version", "id", "name", "revision",
+                               "routing", "tempo", "quality", "output_dsp", "stages",
+                               "assets", "controllers", "scenes"});
     if (!known_root_keys) {
         return fail(error, "preset has missing or unsupported top-level fields");
     }
@@ -1228,12 +1392,22 @@ bool parse(std::string_view json_text, PresetDocument& document,
     }
     parsed.revision = revision;
 
-    if (is_v2 &&
+    if ((is_v2 || is_v3) &&
         (!parse_collection(root, "assets", kMaxAssets, parsed.assets, parse_asset) ||
          !parse_collection(root, "controllers", kMaxControllers,
                            parsed.controllers, parse_controller) ||
          !parse_collection(root, "scenes", kMaxScenes, parsed.scenes, parse_scene))) {
         return fail(error, "preset contains an invalid asset, controller, or scene field");
+    }
+    if (is_v3) {
+        if (!parse_output_dsp(root.at("output_dsp"), parsed.output_dsp)) {
+            return fail(error, "preset output DSP settings are invalid");
+        }
+    } else if (std::any_of(parsed.scenes.begin(), parsed.scenes.end(),
+                           [](const Scene& scene) {
+                               return scene.output_dsp.has_value();
+                           })) {
+        return fail(error, "output DSP scene overrides require preset schema v3");
     }
     if (!validate(parsed, error)) return false;
     document = std::move(parsed);

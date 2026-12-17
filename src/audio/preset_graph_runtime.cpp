@@ -275,8 +275,10 @@ bool only_parameters(const preset::Stage& stage,
 bool resolve_scene(const preset::PresetDocument& document,
                    std::string_view scene_id,
                    std::vector<preset::Stage>& stages,
+                   OutputDspSettings& output_dsp,
                    std::string& error) {
     stages = document.stages;
+    output_dsp = document.output_dsp;
     if (scene_id.empty()) return true;
     const auto scene = std::find_if(
         document.scenes.begin(), document.scenes.end(),
@@ -285,6 +287,7 @@ bool resolve_scene(const preset::PresetDocument& document,
         error = "requested preset scene does not exist";
         return false;
     }
+    if (scene->output_dsp.has_value()) output_dsp = *scene->output_dsp;
     for (const auto& override_value : scene->overrides) {
         const auto stage = std::find_if(
             stages.begin(), stages.end(), [&override_value](const preset::Stage& item) {
@@ -316,16 +319,25 @@ bool resolve_scene(const preset::PresetDocument& document,
 } // namespace
 
 struct PresetGraphRuntime::Impl final {
-    struct Graph final {
+    struct Graph final : RealtimeGraphProcessor {
         std::string preset_id;
         std::string scene_id;
         std::size_t enabled_delay_tail_lead_frames = 0U;
         std::size_t enabled_reverb_tail_lead_frames = 0U;
         std::array<std::unique_ptr<Effect>, preset::kMaxStages> effects{};
         RealtimeEffectChain chain;
+        OutputDspProcessor output_dsp;
+
+        [[nodiscard]] bool process(std::span<float> interleaved,
+                                   const std::uint16_t channels,
+                                   std::span<float> dry_scratch = {}) noexcept override {
+            return chain.process(interleaved, channels, dry_scratch) &&
+                   output_dsp.process(interleaved, channels);
+        }
 
         [[nodiscard]] std::size_t memory_bytes() const noexcept {
             return sizeof(*this) + chain.processor_bytes() +
+                   output_dsp.memory_bytes() +
                    preset_id.capacity() + scene_id.capacity();
         }
     };
@@ -381,7 +393,9 @@ struct PresetGraphRuntime::Impl final {
         }
 
         std::vector<preset::Stage> stages;
-        if (!resolve_scene(document, scene_id, stages, error)) return nullptr;
+        OutputDspSettings output_dsp_settings;
+        if (!resolve_scene(document, scene_id, stages, output_dsp_settings,
+                           error)) return nullptr;
         if (!switcher.atomics_lock_free()) {
             error = "preset graph handoff atomics are not lock-free on this target";
             return nullptr;
@@ -394,6 +408,12 @@ struct PresetGraphRuntime::Impl final {
             error = "could not configure the preset graph modulation clock";
             return nullptr;
         }
+        if (!graph->output_dsp.configure(sample_rate_hz, channels,
+                                          output_dsp_settings, error)) {
+            return nullptr;
+        }
+        graph->enabled_delay_tail_lead_frames =
+            graph->output_dsp.delay_tail_lead_frames();
 
         constexpr std::array<std::string_view, 1> clean_boost_parameters{
             "gain_db"};
@@ -760,7 +780,7 @@ bool PresetGraphRuntime::load_initial(
     try {
         auto graph = impl_->build(document, scene_id, asset_root, error);
         if (graph == nullptr) return false;
-        if (!impl_->switcher.set_initial_graph(graph->chain)) {
+        if (!impl_->switcher.set_initial_graph(*graph)) {
             error = "the real-time preset graph switcher rejected its initial graph";
             return false;
         }
@@ -821,7 +841,7 @@ bool PresetGraphRuntime::request(
             }
             tail_policy.quiet_frames += delay_lead;
         }
-        if (!impl_->switcher.request_graph(graph->chain, tail_policy)) {
+        if (!impl_->switcher.request_graph(*graph, tail_policy)) {
             error = "the real-time preset graph switcher rejected the prepared graph";
             return false;
         }
@@ -851,9 +871,9 @@ bool PresetGraphRuntime::reclaim_retired() noexcept {
     if (impl_ == nullptr || impl_->active == nullptr || impl_->pending == nullptr) {
         return false;
     }
-    RealtimeEffectChain* const retired = impl_->switcher.take_retired_graph();
+    RealtimeGraphProcessor* const retired = impl_->switcher.take_retired_graph();
     if (retired == nullptr) return false;
-    if (retired != &impl_->active->chain) return false;
+    if (retired != impl_->active.get()) return false;
     impl_->active.swap(impl_->pending);
     impl_->pending.reset();
     return true;
@@ -868,7 +888,7 @@ RealtimeEffectGraphSwitcher::State PresetGraphRuntime::state() const noexcept {
 std::string_view PresetGraphRuntime::active_preset_id() const noexcept {
     if (impl_ == nullptr) return {};
     const auto* const current = impl_->switcher.current_graph();
-    if (impl_->pending != nullptr && current == &impl_->pending->chain) {
+    if (impl_->pending != nullptr && current == impl_->pending.get()) {
         return impl_->pending->preset_id;
     }
     return impl_->active == nullptr ? std::string_view{}
@@ -878,7 +898,7 @@ std::string_view PresetGraphRuntime::active_preset_id() const noexcept {
 std::string_view PresetGraphRuntime::active_scene_id() const noexcept {
     if (impl_ == nullptr) return {};
     const auto* const current = impl_->switcher.current_graph();
-    if (impl_->pending != nullptr && current == &impl_->pending->chain) {
+    if (impl_->pending != nullptr && current == impl_->pending.get()) {
         return impl_->pending->scene_id;
     }
     return impl_->active == nullptr ? std::string_view{}
@@ -888,7 +908,7 @@ std::string_view PresetGraphRuntime::active_scene_id() const noexcept {
 std::size_t PresetGraphRuntime::active_graph_memory_bytes() const noexcept {
     if (impl_ == nullptr) return 0U;
     const auto* const current = impl_->switcher.current_graph();
-    if (impl_->pending != nullptr && current == &impl_->pending->chain) {
+    if (impl_->pending != nullptr && current == impl_->pending.get()) {
         return impl_->pending->memory_bytes();
     }
     return impl_->active == nullptr ? 0U : impl_->active->memory_bytes();
@@ -897,7 +917,7 @@ std::size_t PresetGraphRuntime::active_graph_memory_bytes() const noexcept {
 std::size_t PresetGraphRuntime::pending_graph_memory_bytes() const noexcept {
     if (impl_ == nullptr || impl_->pending == nullptr) return 0U;
     const auto* const current = impl_->switcher.current_graph();
-    if (current == &impl_->pending->chain) {
+    if (current == impl_->pending.get()) {
         return impl_->active == nullptr ? 0U : impl_->active->memory_bytes();
     }
     return impl_->pending->memory_bytes();

@@ -884,6 +884,21 @@ def bench_preset_graph_runtime(cmake: str) -> None:
     run([str(executable), str(guitar), str(model)])
 
 
+def bench_output_dsp(cmake: str) -> None:
+    build(cmake, "tabletfx_output_dsp_bench")
+    print(f"CPU: {cpu_name()}")
+    executable = BUILD_DIR / (
+        "tabletfx_output_dsp_bench.exe"
+        if os.name == "nt"
+        else "tabletfx_output_dsp_bench"
+    )
+    guitar = ROOT / (
+        "testdata/reference_audio/guitar-techs-p3-music/P3_music/audio/"
+        "directinput/directinput_01.wav"
+    )
+    run([str(executable), str(guitar)])
+
+
 def bench_wasapi_nam_model_route(cmake: str) -> None:
     configure(cmake)
     target = "tabletfx_wasapi_nam_model_route_bench"
@@ -942,6 +957,7 @@ def main() -> None:
             "bench-adt-spread",
             "bench-nam-model-runtime",
             "bench-preset-graph-runtime",
+            "bench-output-dsp",
             "bench-wasapi-nam-model-route",
             "bench-pre-pedal-pitch-engine",
             "configure",
@@ -1333,6 +1349,8 @@ def main() -> None:
         bench_nam_model_runtime(cmake)
     elif action == "bench-preset-graph-runtime":
         bench_preset_graph_runtime(cmake)
+    elif action == "bench-output-dsp":
+        bench_output_dsp(cmake)
     elif action == "bench-wasapi-nam-model-route":
         bench_wasapi_nam_model_route(cmake)
 

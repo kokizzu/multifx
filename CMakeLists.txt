@@ -17,6 +17,7 @@ add_library(tabletfx_core
     src/effects/loop_quantizer.cpp
     src/audio/phrase_looper_slots.cpp
     src/audio/preset_document.cpp
+    src/audio/output_dsp.cpp
     src/audio/preset_graph_runtime.cpp
     src/channel_conversion.cpp
     src/parallel_mixer.cpp
@@ -604,6 +605,10 @@ target_link_libraries(tabletfx_cabinet_ir_filter_bench PRIVATE tabletfx_core)
 add_executable(tabletfx_preset_graph_runtime_bench
     apps/preset_graph_runtime_bench.cpp)
 target_link_libraries(tabletfx_preset_graph_runtime_bench
+    PRIVATE tabletfx_wasapi_live_processor)
+
+add_executable(tabletfx_output_dsp_bench apps/output_dsp_bench.cpp)
+target_link_libraries(tabletfx_output_dsp_bench
     PRIVATE tabletfx_wasapi_live_processor)
 
 add_executable(tabletfx_tone_master_pro_3d_chorus_bench

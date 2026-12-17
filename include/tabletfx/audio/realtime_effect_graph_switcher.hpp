@@ -62,7 +62,7 @@ public:
 
     // Call before playback starts. The graph and all its processors must remain
     // alive until take_retired_graph() returns them to the control thread.
-    [[nodiscard]] bool set_initial_graph(RealtimeEffectChain& graph) noexcept {
+    [[nodiscard]] bool set_initial_graph(RealtimeGraphProcessor& graph) noexcept {
         if (!atomics_lock_free()) return false;
         State expected = State::Unconfigured;
         if (!state_.compare_exchange_strong(
@@ -81,7 +81,7 @@ public:
     // has been reclaimed. A successful request is applied at a later block
     // boundary, never while processing an effect.
     [[nodiscard]] bool request_graph(
-        RealtimeEffectChain& replacement,
+        RealtimeGraphProcessor& replacement,
         GraphTailPolicy tail_policy = GraphTailPolicy::cut()) noexcept {
         if (current_graph_.load(std::memory_order_acquire) == &replacement) {
             return false;
@@ -101,20 +101,20 @@ public:
 
     // The control thread calls this after the fade. It is the only path that
     // transfers the old graph back to its owner for reuse or destruction.
-    [[nodiscard]] RealtimeEffectChain* take_retired_graph() noexcept {
+    [[nodiscard]] RealtimeGraphProcessor* take_retired_graph() noexcept {
         State expected = State::Retired;
         if (!state_.compare_exchange_strong(
                 expected, State::Reclaiming,
                 std::memory_order_acq_rel, std::memory_order_acquire)) {
             return nullptr;
         }
-        RealtimeEffectChain* const retired =
+        RealtimeGraphProcessor* const retired =
             retired_graph_.exchange(nullptr, std::memory_order_acq_rel);
         state_.store(State::Idle, std::memory_order_release);
         return retired;
     }
 
-    [[nodiscard]] RealtimeEffectChain* current_graph() const noexcept {
+    [[nodiscard]] RealtimeGraphProcessor* current_graph() const noexcept {
         return current_graph_.load(std::memory_order_acquire);
     }
 
@@ -170,7 +170,7 @@ public:
             return false;
         }
         if (observed == State::Pending) {
-            RealtimeEffectChain* const replacement =
+            RealtimeGraphProcessor* const replacement =
                 pending_graph_.exchange(nullptr, std::memory_order_acq_rel);
             if (replacement == nullptr) {
                 return false;
@@ -235,7 +235,7 @@ private:
     }
 
     void retire_transition_graph() noexcept {
-        RealtimeEffectChain* const retired = transition_from_;
+        RealtimeGraphProcessor* const retired = transition_from_;
         transition_from_ = nullptr;
         transition_to_ = nullptr;
         retired_graph_.store(retired, std::memory_order_release);
@@ -368,12 +368,12 @@ private:
     }
 
     std::atomic<State> state_{State::Unconfigured};
-    std::atomic<RealtimeEffectChain*> current_graph_{nullptr};
-    std::atomic<RealtimeEffectChain*> pending_graph_{nullptr};
-    std::atomic<RealtimeEffectChain*> retired_graph_{nullptr};
-    RealtimeEffectChain* active_ = nullptr;
-    RealtimeEffectChain* transition_from_ = nullptr;
-    RealtimeEffectChain* transition_to_ = nullptr;
+    std::atomic<RealtimeGraphProcessor*> current_graph_{nullptr};
+    std::atomic<RealtimeGraphProcessor*> pending_graph_{nullptr};
+    std::atomic<RealtimeGraphProcessor*> retired_graph_{nullptr};
+    RealtimeGraphProcessor* active_ = nullptr;
+    RealtimeGraphProcessor* transition_from_ = nullptr;
+    RealtimeGraphProcessor* transition_to_ = nullptr;
     GraphTailPolicy tail_policy_{};
     std::size_t remaining_frames_ = 0U;
     std::size_t tail_frames_ = 0U;

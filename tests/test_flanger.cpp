@@ -94,6 +94,12 @@ void test_defaults_bounds_and_memory() {
                 flanger.effective_mix() == 0.5F,
             "flanger bounds or invalid polarity fallback changed");
 
+    tabletfx::FlangerParameters output_rate_parameters;
+    output_rate_parameters.rate_hz = 9.5F;
+    tabletfx::Flanger output_rate(48000.0F, 2, output_rate_parameters, true);
+    require(output_rate.parameters().rate_hz == 9.5F,
+            "explicit output flanger rate range was not retained");
+
     parameters.lfo_high_cut_hz = 75.0F;
     flanger.set_parameters(parameters);
     require(flanger.parameters().lfo_high_cut_hz == 50.0F,

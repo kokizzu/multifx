@@ -37,7 +37,8 @@ struct PhaserParameters {
 class Phaser final : public Effect {
 public:
     explicit Phaser(float sample_rate = 48000.0F, std::uint16_t channels = 2,
-                    PhaserParameters parameters = {});
+                    PhaserParameters parameters = {},
+                    bool allow_extended_rate = false);
 
     [[nodiscard]] std::string_view id() const noexcept override { return "phaser"; }
     [[nodiscard]] std::size_t memory_bytes() const noexcept override { return sizeof(*this); }
@@ -60,6 +61,8 @@ private:
     static constexpr std::size_t kMaximumStages = 12;
     static constexpr float kMinimumSampleRate = 8000.0F;
     static constexpr float kMaximumSampleRate = 384000.0F;
+    static constexpr float kMaximumRateHz = 8.0F;
+    static constexpr float kMaximumExtendedRateHz = 10.0F;
     static constexpr float kMinimumFrequencyHz = 40.0F;
     static constexpr float kMaximumFeedback = 0.7F;
     static constexpr float kMinimumTempoBpm = 20.0F;
@@ -79,6 +82,7 @@ private:
 
     float sample_rate_ = 48000.0F;
     std::uint16_t channels_ = 2;
+    bool allow_extended_rate_ = false;
     PhaserParameters parameters_{};
     std::array<std::array<StageState, kMaximumStages>, 2> state_{};
     std::array<float, 2> previous_wet_{};

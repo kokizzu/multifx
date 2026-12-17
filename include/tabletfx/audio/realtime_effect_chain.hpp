@@ -14,10 +14,21 @@
 
 namespace tabletfx::audio {
 
+// Minimal prepared-graph process contract used by the block-boundary
+// switcher. A graph may wrap the fixed pedal chain with separate output DSP
+// while keeping all state ownership and preparation off the callback.
+class RealtimeGraphProcessor {
+public:
+    virtual ~RealtimeGraphProcessor() = default;
+    [[nodiscard]] virtual bool process(
+        std::span<float> interleaved, std::uint16_t channels,
+        std::span<float> dry_scratch = {}) noexcept = 0;
+};
+
 // Fixed-capacity, non-owning serial chain for real-time callbacks. Build the
 // chain and keep every Effect alive before publishing it to the audio thread.
 // Stage enable changes are atomic; adding stages is setup-only.
-class RealtimeEffectChain final {
+class RealtimeEffectChain final : public RealtimeGraphProcessor {
 public:
     // Matches the 13-slot production graph required by the ToneGrid source
     // crosswalk while keeping all stage ownership outside the callback.
@@ -113,7 +124,7 @@ public:
     // waiting.
     [[nodiscard]] bool process(std::span<float> interleaved,
                                std::uint16_t channels,
-                               std::span<float> dry_scratch = {}) noexcept {
+                               std::span<float> dry_scratch = {}) noexcept override {
         return process_stages(
             interleaved, channels, dry_scratch,
             [&](Effect& effect, const Lfo1Block& lfo1) noexcept {

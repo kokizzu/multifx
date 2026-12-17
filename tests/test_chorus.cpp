@@ -105,6 +105,12 @@ void test_defaults_bounds_and_memory() {
                 limits.phase_reverse == tabletfx::ChorusPhaseReverse::None,
             "chorus parameter bounds were not enforced");
 
+    tabletfx::ChorusParameters output_rate_parameters;
+    output_rate_parameters.rate_hz = 9.5F;
+    tabletfx::Chorus output_rate(48000.0F, 2, output_rate_parameters, true);
+    require(output_rate.parameters().rate_hz == 9.5F,
+            "explicit output chorus rate range was not retained");
+
     bounded.rate_hz = std::numeric_limits<float>::quiet_NaN();
     bounded.base_delay_ms = std::numeric_limits<float>::infinity();
     bounded.depth_ms = std::numeric_limits<float>::quiet_NaN();

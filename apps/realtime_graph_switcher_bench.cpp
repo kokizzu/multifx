@@ -15,6 +15,7 @@ using tabletfx::Effect;
 using tabletfx::audio::GraphTailPolicy;
 using tabletfx::audio::RealtimeEffectChain;
 using tabletfx::audio::RealtimeEffectGraphSwitcher;
+using tabletfx::audio::RealtimeGraphProcessor;
 
 constexpr float kSampleRateHz = 48000.0F;
 constexpr std::size_t kFrames = 128U;
@@ -83,7 +84,7 @@ Profile run_profile(bool transitions, GraphTailPolicy tail_policy,
                     Graph& first, Graph& second) {
     RealtimeEffectGraphSwitcher switcher;
     if (!switcher.set_initial_graph(first.chain)) std::abort();
-    RealtimeEffectChain* replacement = &second.chain;
+    RealtimeGraphProcessor* replacement = &second.chain;
     std::array<float, kSamples> input{};
     std::array<float, kSamples> output{};
     std::array<float, kSamples> active_audio{};

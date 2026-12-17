@@ -6857,3 +6857,50 @@ These short desktop processor-call runs are not target-device guarantees. The
 core and graph process float32; Windows decodes endpoint PCM at capture and
 encodes once at render, while browser audio uses AudioWorklet Float32. No effect
 performs an ADC/DAC or PCM-format conversion between stages.
+
+## ToneGrid-style output modulation and digital delay (2026-12-17)
+
+The native preset graph has a separate default-off modulation choice (Chorus,
+Tremolo, Phaser, or Flanger) and a separate default-off digital delay. These
+processors reuse existing float DSP, but are prepared outside the audio callback
+and are not extra picker stages. Existing in-chain Chorus/Flanger/Phaser keep
+their 8 Hz free-rate ceiling; only the separate output route opts into the
+source-referenced 10 Hz ceiling. Output depth is mapped to the existing
+algorithm-specific controls and a linear per-effect Level follows the selected
+modulator. The post-chain order is modulation then Delay. The dry path adds zero
+fixed frames of latency; the wet delay is 1–2,000 ms and stores up to two seconds
+per channel. This is project-authored behavior and does not claim ToneGrid DSP,
+settings, or sound parity.
+
+The benchmark used an AMD Ryzen 9 5950X (32 logical CPUs), GCC 13.3.0, CMake
+Release, 48 kHz stereo, 128-frame callbacks (2.6667 ms budget), 2,000 warm-up
+and 20,000 measured calls per route, using the local prerecorded Guitar-TECHS
+stereo DI. Host load averages changed from 3.95/5.29/4.65 before the run to
+3.65/5.18/4.62 afterward. Percentages are the output processor call alone; they
+exclude the rest of the graph, crossfade, scheduler, and device I/O.
+
+| Route | State bytes | Average | p50 | p95 | p99 | p99.9 | Max | Deadline misses |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Disabled | 112 | 0.00090% | 0.00075% | 0.00113% | 0.00113% | 0.00150% | 0.30188% | 0/20,000 |
+| Chorus | 35,024 | 0.09424% | 0.09075% | 0.09229% | 0.15675% | 0.42262% | 2.43458% | 0/20,000 |
+| Tremolo | 272 | 0.06343% | 0.06225% | 0.06413% | 0.06600% | 0.33263% | 1.41941% | 0/20,000 |
+| Phaser | 472 | 0.07443% | 0.07312% | 0.07350% | 0.11363% | 0.28313% | 0.37391% | 0/20,000 |
+| Flanger | 5,016 | 0.06783% | 0.06525% | 0.08138% | 0.11100% | 0.34275% | 1.17304% | 0/20,000 |
+| Digital Delay | 768,944 | 0.11274% | 0.10613% | 0.13275% | 0.23663% | 0.68700% | 1.95307% | 0/20,000 |
+| Chorus + Delay | 803,856 | 0.20362% | 0.19650% | 0.19875% | 0.38812% | 0.62138% | 1.64329% | 0/20,000 |
+| Tremolo + Delay | 769,104 | 0.17436% | 0.16762% | 0.16988% | 0.29738% | 0.69079% | 2.97533% | 0/20,000 |
+| Phaser + Delay | 769,304 | 0.18458% | 0.17854% | 0.18075% | 0.34091% | 0.57638% | 1.57279% | 0/20,000 |
+| Flanger + Delay | 773,848 | 0.17916% | 0.17062% | 0.17288% | 0.35550% | 0.82579% | 1.49216% | 0/20,000 |
+
+All profiles report zero callback operator-new allocations. The prepared graph
+switch with two enabled routes reports 805,277 B active and 770,733 B pending
+graph state, 1,579,314 B total runtime transition memory, and 1,572,936 B more
+than a two-graph switch with both routes disabled. Native graph tests cover
+modulation/delay Off→On and On→Off transitions, audible output, bounded sample
+steps, tail drain, and zero callback allocations; the portable WASAPI processor,
+Linux JACK bridge, Android PCM-boundary test, and MinGW/Wine host smoke also
+pass. PCM conversion remains only at endpoint capture/render: one input decode,
+Float32 throughout the graph, and one final output encode. These are desktop
+processor and portable-host measurements, not physical device or sustained
+Android/Windows/Linux guarantees; repeat after browser/WASM integration and on
+target devices.

@@ -88,8 +88,9 @@ float flanger_auto_depth_scale(const FlangerAutoDepth auto_depth,
 }
 
 Flanger::Flanger(float sample_rate, std::uint16_t channels,
-                 FlangerParameters parameters)
-    : sample_rate_(sample_rate), channels_(channels) {
+                 FlangerParameters parameters, const bool allow_extended_rate)
+    : sample_rate_(sample_rate), channels_(channels),
+      allow_extended_rate_(allow_extended_rate) {
     if (!std::isfinite(sample_rate_) || sample_rate_ < kMinimumSampleRate ||
         sample_rate_ > kMaximumSampleRate || channels_ == 0 || channels_ > 2) {
         throw std::invalid_argument("Flanger requires 8–384 kHz and mono or stereo channels");
@@ -109,7 +110,9 @@ Flanger::Flanger(float sample_rate, std::uint16_t channels,
 void Flanger::set_parameters(FlangerParameters parameters) noexcept {
     const bool lfo_high_cut_was_unfiltered = lfo_high_cut_alpha_ >= 1.0F;
     const bool was_filter_mode = parameters_.mode == FlangerMode::Filter;
-    parameters.rate_hz = bounded(parameters.rate_hz, 0.25F, 0.05F, 8.0F);
+    parameters.rate_hz = bounded(parameters.rate_hz, 0.25F, 0.05F,
+                                 allow_extended_rate_
+                                     ? kMaximumExtendedRateHz : kMaximumRateHz);
     parameters.mode = sanitize_mode(parameters.mode);
     parameters.lfo_waveform = sanitize_lfo_waveform(parameters.lfo_waveform);
     parameters.auto_depth = sanitize_auto_depth(parameters.auto_depth);

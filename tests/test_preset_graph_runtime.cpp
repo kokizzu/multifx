@@ -1,4 +1,5 @@
 #include "tabletfx/audio/preset_graph_runtime.hpp"
+#include "tabletfx/audio/output_dsp.hpp"
 #include "tabletfx/audio/preset_tail_budget.hpp"
 #include "tabletfx/effects/compressor.hpp"
 #include "tabletfx/effects/dattorro_reverb.hpp"
@@ -1225,6 +1226,299 @@ void test_workspace_and_channel_limits() {
             "maximum-size mono workspace configures successfully");
 }
 
+void test_output_dsp_normalized_controls_and_off_callback_state() {
+    std::string error;
+    OutputDspSettings settings;
+    require(!settings.modulation.enabled && !settings.delay.enabled,
+            "post-chain modulation and delay default off");
+    require(settings.modulation.voices[output_modulation_index(
+                OutputModulationType::Chorus)] ==
+                OutputModulationVoiceSettings{1.0F, 35.0F, 35.0F} &&
+                settings.modulation.voices[output_modulation_index(
+                    OutputModulationType::Tremolo)] ==
+                    OutputModulationVoiceSettings{4.0F, 55.0F, 100.0F} &&
+                settings.modulation.voices[output_modulation_index(
+                    OutputModulationType::Phaser)] ==
+                    OutputModulationVoiceSettings{0.6F, 55.0F, 65.0F} &&
+                settings.modulation.voices[output_modulation_index(
+                    OutputModulationType::Flanger)] ==
+                    OutputModulationVoiceSettings{0.25F, 35.0F, 35.0F},
+            "each output modulator keeps its distinct source-referenced defaults");
+
+    OutputDspProcessor processor;
+    require(processor.configure(48000.0F, 2U, settings, error),
+            "disabled output DSP configures at 48 kHz stereo");
+    require(processor.memory_bytes() == sizeof(OutputDspProcessor),
+            "disabled output DSP allocates no processor or delay state");
+
+    constexpr std::size_t block_frames = 128U;
+    constexpr std::size_t block_samples = block_frames * 2U;
+    std::array<float, block_samples> input{};
+    std::array<float, block_samples> work{};
+    double frame_position = 0.0;
+    const auto fill_guitar = [&]() {
+        for (std::size_t frame = 0U; frame < block_frames; ++frame) {
+            const double time = (frame_position + static_cast<double>(frame)) /
+                48000.0;
+            const float left = static_cast<float>(
+                0.25 * std::sin(2.0 * 3.141592653589793 * 110.0 * time) +
+                0.06 * std::sin(2.0 * 3.141592653589793 * 329.63 * time));
+            input[frame * 2U] = left;
+            input[frame * 2U + 1U] = left * 0.83F;
+        }
+        frame_position += static_cast<double>(block_frames);
+    };
+
+    bool exact_passthrough = true;
+    bool finite_guitar = true;
+    for (std::size_t block = 0U; block < 4U; ++block) {
+        fill_guitar();
+        work = input;
+        require(processor.process(work, 2U),
+                "disabled output DSP accepts aligned stereo float blocks");
+        for (std::size_t sample = 0U; sample < block_samples; ++sample) {
+            exact_passthrough = exact_passthrough && work[sample] == input[sample];
+            finite_guitar = finite_guitar && std::isfinite(work[sample]);
+        }
+    }
+    require(exact_passthrough && finite_guitar,
+            "disabled output DSP is bit-identical and finite");
+
+    constexpr std::array<OutputModulationType, 4U> types{
+        OutputModulationType::Chorus, OutputModulationType::Tremolo,
+        OutputModulationType::Phaser, OutputModulationType::Flanger};
+    for (const auto type : types) {
+        settings = {};
+        settings.modulation.enabled = true;
+        settings.modulation.type = type;
+        auto& voice = settings.modulation.voices[
+            output_modulation_index(type)];
+        voice.rate_hz = 1.0F;
+        voice.depth_percent = 55.0F;
+        voice.level_percent = 100.0F;
+        require(processor.configure(48000.0F, 2U, settings, error),
+                "each supported output modulator prepares off callback");
+        const std::size_t memory = processor.memory_bytes();
+        require(memory > sizeof(OutputDspProcessor),
+                "enabled modulation reports its allocated processor state");
+        bool changed = false;
+        bool finite = true;
+        for (std::size_t block = 0U; block < 96U; ++block) {
+            fill_guitar();
+            work = input;
+            const std::size_t allocations_before =
+                allocation_count.load(std::memory_order_relaxed);
+            count_allocations.store(true, std::memory_order_release);
+            const bool processed = processor.process(work, 2U);
+            count_allocations.store(false, std::memory_order_release);
+            require(processed, "enabled output modulation processes float32 blocks");
+            require(allocation_count.load(std::memory_order_relaxed) ==
+                        allocations_before,
+                    "output modulation processing performs no callback allocations");
+            for (std::size_t sample = 0U; sample < block_samples; ++sample) {
+                changed = changed || std::abs(work[sample] - input[sample]) > 1.0e-6F;
+                finite = finite && std::isfinite(work[sample]);
+            }
+        }
+        require(changed && finite && processor.memory_bytes() == memory,
+                "output modulation is audible, finite, and memory-stable");
+    }
+
+    settings = {};
+    settings.modulation.enabled = true;
+    settings.modulation.type = OutputModulationType::Tremolo;
+    settings.modulation.voices[output_modulation_index(
+        OutputModulationType::Tremolo)].level_percent = 0.0F;
+    require(processor.configure(48000.0F, 2U, settings, error),
+            "zero-level output modulation prepares");
+    fill_guitar();
+    work = input;
+    require(processor.process(work, 2U), "zero-level modulation processes");
+    require(std::all_of(work.begin(), work.end(), [](float sample) {
+                return std::abs(sample) < 1.0e-7F;
+            }),
+            "normalized modulation Level is separate from wet/dry Mix");
+
+    settings = {};
+    settings.delay.enabled = true;
+    settings.delay.time_ms = 320.0F;
+    settings.delay.feedback_percent = 25.0F;
+    settings.delay.mix_percent = 18.0F;
+    require(processor.configure(48000.0F, 2U, settings, error),
+            "post-chain 320 ms delay prepares independently from picker Delay");
+    require(processor.memory_bytes() >= 768008U &&
+                processor.delay_tail_lead_frames() == 15360U,
+            "2-second stereo delay state and exact 320 ms tail lead are reported");
+    settings.delay.feedback_percent = 95.1F;
+    require(!processor.configure(48000.0F, 2U, settings, error),
+            "output delay rejects feedback beyond its documented bound");
+}
+
+void test_output_dsp_scene_handoff_is_gapless_and_drains_delay() {
+    const std::filesystem::path root(TABLETFX_SOURCE_DIR);
+    const auto guitar_path = root /
+        "testdata/reference_audio/guitar-techs-p3-music/P3_music/audio/"
+        "directinput/directinput_01.wav";
+    const auto guitar = tabletfx::read_wav(guitar_path);
+    require(guitar.sample_rate == 48000U && guitar.channels == 2U &&
+                guitar.frames() >= 48000U,
+            "output DSP scene test uses the local stereo guitar DI");
+
+    auto source = document("preset.output-dsp", {});
+    source.output_dsp.modulation.enabled = true;
+    source.output_dsp.modulation.type = OutputModulationType::Tremolo;
+    source.output_dsp.delay.enabled = true;
+    source.output_dsp.delay.time_ms = 320.0F;
+    source.output_dsp.delay.feedback_percent = 25.0F;
+    source.output_dsp.delay.mix_percent = 18.0F;
+    Scene alternate;
+    alternate.id = "scene.output-alt";
+    alternate.name = "Alternate Output";
+    auto replacement_settings = source.output_dsp;
+    replacement_settings.modulation.enabled = false;
+    replacement_settings.modulation.type = OutputModulationType::Flanger;
+    replacement_settings.delay.enabled = false;
+    alternate.output_dsp = replacement_settings;
+    source.scenes.push_back(alternate);
+
+    PresetGraphRuntime runtime;
+    std::string error;
+    require(runtime.configure(48000.0F, 2U, 128U, error) &&
+                runtime.load_initial(source, {}, error),
+            "post-chain modulation and delay are prepared inside the initial graph");
+    require(runtime.active_graph_memory_bytes() > 768008U,
+            "active graph memory includes its dedicated two-second stereo delay");
+
+    constexpr std::size_t block_frames = 128U;
+    constexpr std::size_t block_samples = block_frames * 2U;
+    std::array<float, block_samples> input{};
+    std::array<float, block_samples> output{};
+    std::size_t source_cursor = 48000U * 4U * 2U;
+    const auto fill_guitar = [&]() {
+        if (source_cursor + block_samples > guitar.interleaved.size()) {
+            source_cursor = 48000U * 4U * 2U;
+        }
+        std::copy_n(guitar.interleaved.data() + source_cursor,
+                    block_samples, input.data());
+        source_cursor += block_samples;
+    };
+    const std::size_t allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    count_allocations.store(true, std::memory_order_release);
+    bool callback_ok = true;
+    bool finite = true;
+    for (std::size_t block = 0U; block < 160U; ++block) {
+        fill_guitar();
+        callback_ok = runtime.process(input, output) && callback_ok;
+        for (const float sample : output) finite = finite && std::isfinite(sample);
+    }
+    count_allocations.store(false, std::memory_order_release);
+    require(callback_ok && finite &&
+                allocation_count.load(std::memory_order_relaxed) == allocations_before,
+            "active post-chain processors run on prerecorded guitar without allocation");
+
+    constexpr std::size_t delay_lead_frames = 15360U;
+    constexpr std::size_t quiet_frames = 4800U;
+    constexpr std::size_t ramp_frames =
+        RealtimeEffectGraphSwitcher::kTailRampFrames;
+    constexpr std::size_t minimum_frames =
+        2U * delay_lead_frames + quiet_frames + ramp_frames;
+    require(!runtime.request(
+                source, "scene.output-alt",
+                GraphTailPolicy::drain(minimum_frames - 1U, quiet_frames), error),
+            "output delay tail budget rejects a one-frame-short drain");
+    require(runtime.state() == RealtimeEffectGraphSwitcher::State::Idle,
+            "short output delay drain rejection preserves the active graph");
+    require(runtime.request(
+                source, "scene.output-alt",
+                GraphTailPolicy::drain(210000U, quiet_frames), error),
+            "scene output DSP is prepared off callback and queued for switching");
+    require(runtime.memory_bytes() >= runtime.active_graph_memory_bytes() +
+                                      runtime.pending_graph_memory_bytes(),
+            "output DSP transition memory includes both prepared graph routes");
+
+    input.fill(0.0F);
+    double transition_energy = 0.0;
+    double drained_tail_energy = 0.0;
+    float maximum_adjacent_step = 0.0F;
+    float previous = 0.0F;
+    bool have_previous = false;
+    const std::size_t allocations_before_transition =
+        allocation_count.load(std::memory_order_relaxed);
+    count_allocations.store(true, std::memory_order_release);
+    std::size_t blocks = 0U;
+    for (; blocks < 1800U &&
+           runtime.state() != RealtimeEffectGraphSwitcher::State::Retired;
+         ++blocks) {
+        if (blocks < 2U) fill_guitar();
+        else input.fill(0.0F);
+        callback_ok = runtime.process(input, output) && callback_ok;
+        double block_energy = 0.0;
+        for (const float sample : output) {
+            finite = finite && std::isfinite(sample);
+            block_energy += static_cast<double>(sample) * sample;
+            if (have_previous) {
+                maximum_adjacent_step = std::max(
+                    maximum_adjacent_step, std::abs(sample - previous));
+            }
+            previous = sample;
+            have_previous = true;
+        }
+        if (blocks < 2U) transition_energy += block_energy;
+        if (runtime.state() == RealtimeEffectGraphSwitcher::State::DrainingTail) {
+            drained_tail_energy += block_energy;
+        }
+    }
+    count_allocations.store(false, std::memory_order_release);
+    require(callback_ok && finite,
+            "post-chain preset/scene switching produces only finite audio");
+    require(transition_energy > 1.0e-7 && maximum_adjacent_step < 0.1F,
+            "256-frame output-DSP scene crossfade remains audible and bounded");
+    require(drained_tail_energy > 1.0e-8,
+            "outgoing post-chain delay repeats remain audible after the switch");
+    require(allocation_count.load(std::memory_order_relaxed) ==
+                allocations_before_transition,
+            "post-chain graph fade and delay tail drain allocate nothing in callbacks");
+    require(runtime.state() == RealtimeEffectGraphSwitcher::State::Retired &&
+                runtime.active_scene_id() == "scene.output-alt" &&
+                runtime.reclaim_retired(),
+            "outgoing output DSP route is reclaimed on the control thread");
+
+    require(runtime.request(source, "", GraphTailPolicy::cut(), error),
+            "post-chain modulation and delay can be switched back on");
+    input.fill(0.0F);
+    double activation_energy = 0.0;
+    float activation_maximum_step = 0.0F;
+    previous = 0.0F;
+    have_previous = false;
+    const std::size_t allocations_before_activation =
+        allocation_count.load(std::memory_order_relaxed);
+    count_allocations.store(true, std::memory_order_release);
+    for (std::size_t block = 0U; block < 4U; ++block) {
+        fill_guitar();
+        callback_ok = runtime.process(input, output) && callback_ok;
+        double block_energy = 0.0;
+        for (const float sample : output) {
+            finite = finite && std::isfinite(sample);
+            block_energy += static_cast<double>(sample) * sample;
+            if (have_previous) {
+                activation_maximum_step = std::max(
+                    activation_maximum_step, std::abs(sample - previous));
+            }
+            previous = sample;
+            have_previous = true;
+        }
+        activation_energy += block_energy;
+    }
+    count_allocations.store(false, std::memory_order_release);
+    require(callback_ok && finite && activation_energy > 1.0e-7 &&
+                activation_maximum_step < 0.1F,
+            "256-frame output-DSP activation stays audible without a gap");
+    require(allocation_count.load(std::memory_order_relaxed) ==
+                allocations_before_activation,
+            "output-DSP activation crossfade allocates nothing in callbacks");
+}
+
 PresetDocument make_nam_graph_document(const std::filesystem::path& model_path,
                                        std::string id, bool enabled) {
     PresetDocument result = document(std::move(id), {
@@ -1418,6 +1712,8 @@ int main() {
         test_guitar_graphic_eq_stage_round_trip_and_gapless_switch();
         test_unsupported_graph_leaves_active_graph_unchanged();
         test_workspace_and_channel_limits();
+        test_output_dsp_normalized_controls_and_off_callback_state();
+        test_output_dsp_scene_handoff_is_gapless_and_drains_delay();
         test_user_supplied_nam_stage_in_versioned_graph();
     } catch (const std::exception& error) {
         count_allocations.store(false, std::memory_order_release);

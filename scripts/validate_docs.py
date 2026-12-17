@@ -40,6 +40,37 @@ def main() -> None:
             not isinstance(research_state.get("next_research"), list)):
         raise SystemExit("research-state.json is missing its required workflow state")
 
+    preset_v2 = json.loads(
+        (ROOT / "schemas/multifx-preset-v2.schema.json").read_text(encoding="utf-8")
+    )
+    preset_v3 = json.loads(
+        (ROOT / "schemas/multifx-preset-v3.schema.json").read_text(encoding="utf-8")
+    )
+    if preset_v2.get("properties", {}).get("schema_version", {}).get("const") != 2:
+        raise SystemExit("native preset v2 schema version is inconsistent")
+    if (preset_v3.get("properties", {}).get("schema_version", {}).get("const") != 3 or
+            "output_dsp" not in preset_v3.get("required", [])):
+        raise SystemExit("native preset v3 schema is missing its output DSP field")
+    output_dsp = preset_v3.get("$defs", {}).get("outputDsp", {})
+    modulation = output_dsp.get("properties", {}).get("modulation", {}).get("$ref")
+    delay = output_dsp.get("properties", {}).get("delay", {}).get("$ref")
+    if (modulation != "#/$defs/outputModulation" or
+            delay != "#/$defs/outputDelay" or
+            "output_dsp" not in preset_v3.get("$defs", {}).get("scene", {}).get(
+                "properties", {})):
+        raise SystemExit("native preset v3 schema is missing its output DSP scene override")
+    voice_properties = preset_v3["$defs"]["outputModulationVoice"].get(
+        "properties", {}
+    )
+    delay_properties = preset_v3["$defs"]["outputDelay"].get("properties", {})
+    if (voice_properties.get("rate_hz", {}).get("maximum") != 10 or
+            voice_properties.get("depth_percent", {}).get("maximum") != 100 or
+            voice_properties.get("level_percent", {}).get("maximum") != 100 or
+            delay_properties.get("time_ms", {}).get("maximum") != 2000 or
+            delay_properties.get("feedback_percent", {}).get("maximum") != 95 or
+            delay_properties.get("mix_percent", {}).get("maximum") != 100):
+        raise SystemExit("native preset v3 schema output DSP ranges are inconsistent")
+
     goal = (ROOT / "GOAL.md").read_text(encoding="utf-8")
     checklist = (ROOT / "IMPLEMENTATION_CHECKLIST.md").read_text(encoding="utf-8")
     if "Maintainer-approved additions" not in goal or "Windows is a required implementation target" not in goal:

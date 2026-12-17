@@ -13,6 +13,7 @@
 namespace {
 
 using namespace tabletfx::audio::preset;
+using namespace tabletfx::audio;
 
 int failures = 0;
 
@@ -80,7 +81,7 @@ void test_deterministic_round_trip_and_empty_preset() {
     expect(decoded.scenes.empty(), "a dry preset may have no scenes");
 }
 
-void test_dattorro_v2_parameters_and_scene_round_trip() {
+void test_dattorro_v3_parameters_and_scene_round_trip() {
     auto document = minimal_document();
     document.stages.clear();
     Stage reverb;
@@ -112,14 +113,14 @@ void test_dattorro_v2_parameters_and_scene_round_trip() {
     std::string json;
     std::string error;
     expect(serialize(document, json, error),
-           "Dattorro typed parameters and scene serialize as native v2");
-    expect(json.find("\"schema_version\": 2") != std::string::npos,
+           "Dattorro typed parameters and scene serialize as native v3");
+    expect(json.find("\"schema_version\": 3") != std::string::npos,
            "Dattorro preset exports with the current native schema version");
     PresetDocument decoded;
     expect(parse(json, decoded, error),
-           "Dattorro native-v2 parameters and scene import");
+           "Dattorro native-v3 parameters and scene import");
     expect(decoded == document,
-           "Room/Plate/Large choice and numeric values survive native-v2 round-trip");
+           "Room/Plate/Large choice and numeric values survive native-v3 round-trip");
 
     const auto before_rejection = decoded;
     std::string invalid = json;
@@ -132,9 +133,92 @@ void test_dattorro_v2_parameters_and_scene_round_trip() {
                         "\"type\": \"number\"");
     }
     expect(!parse(invalid, decoded, error),
-           "native-v2 import rejects a Dattorro choice with the wrong declared type");
+           "native-v3 import rejects a Dattorro choice with the wrong declared type");
     expect(decoded == before_rejection,
-           "rejected Dattorro native-v2 import leaves the previous document unchanged");
+           "rejected Dattorro native-v3 import leaves the previous document unchanged");
+}
+
+void test_output_dsp_round_trip_and_transactional_scene_edit() {
+    auto document = minimal_document();
+    Scene scene;
+    scene.id = "scene.wide";
+    scene.name = "Wide";
+    scene.overrides.push_back(SceneOverride{
+        "stage.gain", true, {Parameter{"level", ParameterType::number, 3.0}}});
+    document.scenes.push_back(scene);
+
+    OutputDspSettings base;
+    base.modulation.enabled = true;
+    base.modulation.type = OutputModulationType::Flanger;
+    base.modulation.voices[output_modulation_index(
+        OutputModulationType::Flanger)] = {2.5F, 62.0F, 47.0F};
+    base.delay.enabled = true;
+    base.delay.time_ms = 422.5F;
+    base.delay.feedback_percent = 48.0F;
+    base.delay.mix_percent = 22.0F;
+    std::string error;
+    expect(set_output_dsp(document, {}, base, error),
+           "valid base output DSP settings are saved transactionally");
+
+    OutputDspSettings scene_settings = base;
+    scene_settings.modulation.type = OutputModulationType::Phaser;
+    scene_settings.modulation.voices[output_modulation_index(
+        OutputModulationType::Phaser)] = {3.0F, 70.0F, 80.0F};
+    scene_settings.delay.enabled = false;
+    expect(set_output_dsp(document, "scene.wide", scene_settings, error),
+           "complete output DSP settings can be overridden by a scene");
+
+    const auto before_invalid_edit = document;
+    auto invalid = scene_settings;
+    invalid.delay.feedback_percent = 95.1F;
+    expect(!set_output_dsp(document, "scene.wide", invalid, error),
+           "out-of-range scene output delay is rejected");
+    expect(document == before_invalid_edit,
+           "rejected output DSP edit leaves its preset unchanged");
+
+    std::string json;
+    expect(serialize(document, json, error),
+           "base and scene output DSP settings serialize");
+    PresetDocument decoded;
+    expect(parse(json, decoded, error),
+           "base and scene output DSP settings parse");
+    expect(decoded == document && decoded.output_dsp == base &&
+               decoded.scenes.front().output_dsp == scene_settings,
+           "output modulation voices, delay values, and scene override round-trip");
+
+    const auto previous = decoded;
+    const std::string invalid_number = "\"depth_percent\": 62";
+    const auto position = json.find(invalid_number);
+    expect(position != std::string::npos,
+           "serialized output settings expose typed normalized depth fields");
+    if (position != std::string::npos) {
+        json.replace(position, invalid_number.size(), "\"depth_percent\": 101");
+    }
+    expect(!parse(json, decoded, error),
+           "import rejects an invalid normalized output modulation depth");
+    expect(decoded == previous,
+           "rejected output DSP import does not mutate the previous document");
+}
+
+void test_v2_migration_defaults_output_dsp_off() {
+    constexpr std::string_view legacy = R"json({
+      "format":"multifx.preset",
+      "schema_version":2,
+      "id":"preset.v2",
+      "name":"Schema v2",
+      "revision":1,
+      "routing":{"mode":"serial","input_layout":"stereo","output_layout":"stereo"},
+      "tempo":{"bpm":120,"sync":false},
+      "quality":{"profile":"balanced","oversampling":1},
+      "stages":[],"assets":[],"controllers":[],"scenes":[]
+    })json";
+    PresetDocument migrated;
+    std::string error;
+    expect(parse(legacy, migrated, error), "native v2 preset migrates to v3");
+    expect(migrated.schema_version == kCurrentSchemaVersion &&
+               !migrated.output_dsp.modulation.enabled &&
+               !migrated.output_dsp.delay.enabled,
+           "v2 migration defaults all post-chain output DSP off");
 }
 
 void test_legacy_v1_migration() {
@@ -156,14 +240,15 @@ void test_legacy_v1_migration() {
     expect(migrated.schema_version == kCurrentSchemaVersion,
            "migration writes the current schema version");
     expect(migrated.assets.empty() && migrated.controllers.empty() &&
-               migrated.scenes.empty(),
-           "v1 migration defaults v2 collections without inventing values");
+               migrated.scenes.empty() && !migrated.output_dsp.modulation.enabled &&
+               !migrated.output_dsp.delay.enabled,
+           "v1 migration defaults newer collections and output DSP without inventing values");
 
     std::string current;
-    expect(serialize(migrated, current, error), "migrated preset serializes as v2");
+    expect(serialize(migrated, current, error), "migrated preset serializes as v3");
     PresetDocument round_trip;
     parse_with_diagnostic(current, round_trip, error,
-                          "migrated v2 preset reparses");
+                          "migrated v3 preset reparses");
     expect(round_trip == migrated, "migration result is deterministic on round-trip");
 }
 
@@ -580,7 +665,9 @@ void test_atomic_save_backup_and_load() {
 
 int main() {
     test_deterministic_round_trip_and_empty_preset();
-    test_dattorro_v2_parameters_and_scene_round_trip();
+    test_dattorro_v3_parameters_and_scene_round_trip();
+    test_output_dsp_round_trip_and_transactional_scene_edit();
+    test_v2_migration_defaults_output_dsp_off();
     test_legacy_v1_migration();
     test_stage_and_collection_bounds();
     test_asset_path_hash_and_provenance();

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "tabletfx/audio/output_dsp.hpp"
+
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -11,7 +13,7 @@
 
 namespace tabletfx::audio::preset {
 
-inline constexpr std::uint32_t kCurrentSchemaVersion = 2U;
+inline constexpr std::uint32_t kCurrentSchemaVersion = 3U;
 inline constexpr std::size_t kMaxDocumentBytes = 1024U * 1024U;
 inline constexpr std::size_t kMaxJsonDepth = 32U;
 inline constexpr std::size_t kMaxStages = 13U;
@@ -138,6 +140,7 @@ struct Scene {
     std::string id;
     std::string name;
     std::vector<SceneOverride> overrides;
+    std::optional<OutputDspSettings> output_dsp;
 
     bool operator==(const Scene&) const = default;
 };
@@ -150,6 +153,7 @@ struct PresetDocument {
     Routing routing;
     Tempo tempo;
     Quality quality;
+    OutputDspSettings output_dsp;
     std::vector<Stage> stages;
     std::vector<AssetRef> assets;
     std::vector<ControllerAssignment> controllers;
@@ -158,8 +162,8 @@ struct PresetDocument {
     bool operator==(const PresetDocument&) const = default;
 };
 
-// A v1 document is accepted for import and migrated in memory to v2. All new
-// output is serialized using the current v2 field set.
+// v1 and v2 documents are accepted for import and migrated in memory to v3.
+// All new output is serialized using the current v3 field set.
 bool validate(const PresetDocument& document, std::string& error);
 // Changes a base-stage bypass value or writes a scene-specific enabled
 // override. The document is left unchanged when the scene/stage is missing or
@@ -173,6 +177,10 @@ bool set_stage_enabled(PresetDocument& document, std::string_view scene_id,
 bool set_stage_parameter(PresetDocument& document, std::string_view scene_id,
                          std::string_view stage_id,
                          const Parameter& parameter, std::string& error);
+// Updates the root output-DSP settings or one scene's complete output-DSP
+// override. The document remains unchanged if the target or settings are invalid.
+bool set_output_dsp(PresetDocument& document, std::string_view scene_id,
+                    const OutputDspSettings& settings, std::string& error);
 // Moves a stage to a final zero-based position while preserving its stable ID
 // and all scene references. Invalid requests leave the document unchanged.
 bool move_stage(PresetDocument& document, std::string_view stage_id,

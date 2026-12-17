@@ -73,6 +73,12 @@ void test_defaults_bounds_and_stage_choices() {
                 bounds.smoothing_ms == 1000.0F,
             "phaser parameter bounds or stage fallback changed");
 
+    tabletfx::PhaserParameters output_rate_parameters;
+    output_rate_parameters.rate_hz = 9.5F;
+    tabletfx::Phaser output_rate(48000.0F, 2, output_rate_parameters, true);
+    require(output_rate.parameters().rate_hz == 9.5F,
+            "explicit output phaser rate range was not retained");
+
     parameters.stages = 6;
     parameters.feedback = -0.7F;
     phaser.set_parameters(parameters);

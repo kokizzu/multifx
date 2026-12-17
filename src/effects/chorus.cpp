@@ -8,8 +8,9 @@
 namespace tabletfx {
 
 Chorus::Chorus(float sample_rate, std::uint16_t channels,
-               ChorusParameters parameters)
-    : sample_rate_(sample_rate), channels_(channels) {
+               ChorusParameters parameters, const bool allow_extended_rate)
+    : sample_rate_(sample_rate), channels_(channels),
+      allow_extended_rate_(allow_extended_rate) {
     if (!std::isfinite(sample_rate_) || sample_rate_ < kMinimumSampleRate ||
         sample_rate_ > kMaximumSampleRate || channels_ == 0 || channels_ > 2) {
         throw std::invalid_argument("Chorus requires 8–384 kHz and mono or stereo channels");
@@ -26,7 +27,9 @@ Chorus::Chorus(float sample_rate, std::uint16_t channels,
 }
 
 void Chorus::set_parameters(ChorusParameters parameters) noexcept {
-    parameters.rate_hz = bounded(parameters.rate_hz, 0.8F, 0.05F, 8.0F);
+    parameters.rate_hz = bounded(parameters.rate_hz, 0.8F, 0.05F,
+                                 allow_extended_rate_
+                                     ? kMaximumExtendedRateHz : kMaximumRateHz);
     parameters.tempo_bpm = bounded(parameters.tempo_bpm, 120.0F, 20.0F, 300.0F);
     parameters.number_of_voices = std::clamp<std::uint8_t>(
         parameters.number_of_voices, std::uint8_t{1U}, std::uint8_t{8U});

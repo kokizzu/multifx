@@ -189,6 +189,10 @@ test-windows-preset-host: windows-cross-build
 bench-preset-graph-runtime:
 	$(PYTHON) scripts/run_cmake.py bench-preset-graph-runtime
 
+.PHONY: bench-output-dsp
+bench-output-dsp:
+	$(PYTHON) scripts/run_cmake.py bench-output-dsp
+
 web-test-prime-block-mix: test-block-mix web-build
 	$(PYTHON) scripts/web.py test-prime-block-mix
 

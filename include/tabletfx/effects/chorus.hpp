@@ -64,7 +64,8 @@ struct ChorusParameters {
 class Chorus final : public Effect {
 public:
     explicit Chorus(float sample_rate = 48000.0F, std::uint16_t channels = 2,
-                    ChorusParameters parameters = {});
+                    ChorusParameters parameters = {},
+                    bool allow_extended_rate = false);
 
     [[nodiscard]] std::string_view id() const noexcept override { return "chorus"; }
     [[nodiscard]] std::size_t memory_bytes() const noexcept override {
@@ -97,6 +98,8 @@ public:
 private:
     static constexpr float kMinimumSampleRate = 8000.0F;
     static constexpr float kMaximumSampleRate = 384000.0F;
+    static constexpr float kMaximumRateHz = 8.0F;
+    static constexpr float kMaximumExtendedRateHz = 10.0F;
     static constexpr float kMinimumDelayMs = 0.1F;
     static constexpr float kMaximumMinimumDelayMs = 50.0F;
     static constexpr float kMinimumDelayRangeMs = 1.0F;
@@ -119,6 +122,7 @@ private:
 
     float sample_rate_ = 48000.0F;
     std::uint16_t channels_ = 2;
+    bool allow_extended_rate_ = false;
     std::size_t capacity_frames_ = 0;
     std::size_t write_frame_ = 0;
     std::vector<float> storage_;
