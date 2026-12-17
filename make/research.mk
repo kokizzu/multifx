@@ -1987,6 +1987,23 @@ verify-tonegrid-browser-nam-capacity-checkpoint:
 test-tonegrid-browser-nam-capacity-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_browser_nam_capacity_checkpoint.py
 
+# Browser native-preset NAM binding research ledger.
+.PHONY: plan-tonegrid-browser-nam-preset-binding-checkpoint \
+	apply-tonegrid-browser-nam-preset-binding-checkpoint \
+	verify-tonegrid-browser-nam-preset-binding-checkpoint \
+	test-tonegrid-browser-nam-preset-binding-checkpoint
+plan-tonegrid-browser-nam-preset-binding-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_browser_nam_preset_binding_checkpoint.py plan
+
+apply-tonegrid-browser-nam-preset-binding-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_browser_nam_preset_binding_checkpoint.py apply
+
+verify-tonegrid-browser-nam-preset-binding-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_browser_nam_preset_binding_checkpoint.py verify
+
+test-tonegrid-browser-nam-preset-binding-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_browser_nam_preset_binding_checkpoint.py
+
 # ToneGrid Linux JACK preset-host diagnostics ledger.
 .PHONY: plan-tonegrid-linux-jack-diagnostics-checkpoint \
 	apply-tonegrid-linux-jack-diagnostics-checkpoint \
