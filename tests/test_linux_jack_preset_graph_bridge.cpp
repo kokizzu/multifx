@@ -1,6 +1,7 @@
 #include "tabletfx/audio/linux_jack_preset_graph_bridge.hpp"
 #include "tabletfx/nam/model_inspector.hpp"
 #include "tabletfx/wav.hpp"
+#include "preset_graph_test_support.hpp"
 
 #include <algorithm>
 #include <array>
@@ -320,6 +321,141 @@ bool test_prerecorded_guitar_scene_switch() {
 #endif
 }
 
+bool test_maximum_graph_preset_and_effect_switches_on_prerecorded_guitar() {
+    using namespace maximum_graph_test;
+    const auto guitar = read_reference_guitar();
+    constexpr std::size_t kTransitionBlocks = 4U;
+    constexpr std::size_t kTransitions = 3U;
+    const std::size_t source_start = find_active_window(
+        guitar, 1U + kTransitionBlocks * kTransitions);
+    if (!expect(source_start < guitar.frames(),
+                "local guitar has active frames across all maximum-graph switches")) {
+        return false;
+    }
+
+    auto first = make_document("preset.jack.max-a", 3.0);
+    auto second = make_document("preset.jack.max-b", 3.5);
+    LinuxJackPresetGraphBridge bridge;
+    std::string error;
+    if (!expect(first.stages.size() == 13U && second.stages.size() == 13U &&
+                    bridge.prepare(first, {}, guitar.sample_rate, guitar.channels,
+                                   kBlockFrames, error),
+                "prepare the full 13-stage JACK graph off callback")) {
+        if (!error.empty()) std::fprintf(stderr, "prepare: %s\n", error.c_str());
+        return false;
+    }
+
+    std::array<float, kBlockFrames> input_left{};
+    std::array<float, kBlockFrames> input_right{};
+    std::array<float, kBlockFrames> output_left{};
+    std::array<float, kBlockFrames> output_right{};
+    const std::array<const float*, 2U> inputs{
+        input_left.data(), input_right.data()};
+    const std::array<float*, 2U> outputs{
+        output_left.data(), output_right.data()};
+    std::size_t source_cursor = source_start;
+    double current_input_rms = 0.0;
+    const auto next_input = [&]() {
+        double square_sum = 0.0;
+        for (std::size_t frame = 0U; frame < kBlockFrames; ++frame) {
+            const std::size_t source_frame = source_cursor + frame;
+            input_left[frame] = guitar.interleaved[source_frame * kChannels];
+            input_right[frame] =
+                guitar.interleaved[source_frame * kChannels + 1U];
+            square_sum += static_cast<double>(input_left[frame]) * input_left[frame];
+            square_sum += static_cast<double>(input_right[frame]) * input_right[frame];
+        }
+        current_input_rms = std::sqrt(
+            square_sum / static_cast<double>(kBlockFrames * kChannels));
+        source_cursor += kBlockFrames;
+    };
+    next_input();
+    bridge.process(inputs, outputs, kBlockFrames);
+    if (!expect(!bridge.callback_failed(),
+                "initial maximum graph callback accepts local guitar Float32")) {
+        return false;
+    }
+    std::array<float, kChannels> previous{
+        output_left.back(), output_right.back()};
+
+    std::size_t stable_memory = bridge.memory_bytes();
+    const auto exercise_transition = [&](
+        const PresetDocument& target, const std::string_view scene_id) {
+        if (!expect(bridge.request(target, scene_id, GraphTailPolicy::cut(), error),
+                    "prepare a full-graph preset or effect switch on control thread")) {
+            if (!error.empty()) std::fprintf(stderr, "request: %s\n", error.c_str());
+            return false;
+        }
+        const std::size_t overlap_memory = bridge.memory_bytes();
+        if (!expect(overlap_memory > stable_memory,
+                    "JACK reports both graphs while a maximum-size replacement is pending")) {
+            return false;
+        }
+
+        allocations.store(0U, std::memory_order_relaxed);
+        count_allocations.store(true, std::memory_order_release);
+        bool finite_output = true;
+        bool no_silent_blocks = true;
+        std::size_t active_blocks = 0U;
+        float largest_adjacent_delta = 0.0F;
+        for (std::size_t block = 0U; block < kTransitionBlocks; ++block) {
+            next_input();
+            bridge.process(inputs, outputs, kBlockFrames);
+            finite_output = finite_output && !bridge.callback_failed();
+            double output_square_sum = 0.0;
+            for (std::size_t frame = 0U; frame < kBlockFrames; ++frame) {
+                const std::array<float, kChannels> samples{
+                    output_left[frame], output_right[frame]};
+                for (std::size_t channel = 0U; channel < kChannels; ++channel) {
+                    const float sample = samples[channel];
+                    finite_output = finite_output && std::isfinite(sample);
+                    output_square_sum += static_cast<double>(sample) * sample;
+                    largest_adjacent_delta = std::max(
+                        largest_adjacent_delta,
+                        std::abs(sample - previous[channel]));
+                    previous[channel] = sample;
+                }
+            }
+            if (current_input_rms >= 0.0005) {
+                ++active_blocks;
+                const double block_rms = std::sqrt(
+                    output_square_sum /
+                    static_cast<double>(kBlockFrames * kChannels));
+                no_silent_blocks = no_silent_blocks && block_rms > 1.0e-6;
+            }
+        }
+        count_allocations.store(false, std::memory_order_release);
+        if (!expect(finite_output && active_blocks == kTransitionBlocks &&
+                        no_silent_blocks,
+                    "13-stage JACK preset/effect transition has audible finite blocks")) {
+            return false;
+        }
+        if (!expect(largest_adjacent_delta < 0.75F,
+                    "13-stage JACK transition stays within the sample-step bound")) {
+            std::fprintf(stderr, "max_adjacent_delta=%.9g\n",
+                         largest_adjacent_delta);
+            return false;
+        }
+        if (!expect(allocations.load(std::memory_order_relaxed) == 0U,
+                    "JACK maximum-graph callbacks allocate nothing")) {
+            return false;
+        }
+        if (!expect(bridge.active_preset_id() == target.id &&
+                        bridge.active_scene_id() == scene_id &&
+                        bridge.reclaim_retired(),
+                    "JACK activates the requested preset/scene and reclaims off callback")) {
+            return false;
+        }
+        stable_memory = bridge.memory_bytes();
+        return expect(stable_memory < overlap_memory,
+                      "JACK releases the outgoing graph after control-thread reclaim");
+    };
+
+    return exercise_transition(second, {}) &&
+           exercise_transition(first, kEffectOffScene) &&
+           exercise_transition(first, {});
+}
+
 bool test_user_supplied_nam_preset_uses_asset_root() {
 #ifndef TABLETFX_SOURCE_DIR
     return expect(false, "build defines the source directory for the NAM fixture");
@@ -625,6 +761,7 @@ void operator delete[](void* memory, std::size_t,
 
 int main() {
     if (!test_prerecorded_guitar_scene_switch() ||
+        !test_maximum_graph_preset_and_effect_switches_on_prerecorded_guitar() ||
         !test_user_supplied_nam_preset_uses_asset_root() ||
         !test_delay_tail_rejection_preserves_active_graph() ||
         !test_oversized_callback_dry_through_requests_reprepare() ||

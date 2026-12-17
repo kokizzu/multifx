@@ -844,6 +844,8 @@ if(BUILD_TESTING)
     add_executable(tabletfx_wasapi_preset_graph_processor_tests
         src/audio/android_pcm_float_bridge.cpp
         tests/test_wasapi_preset_graph_processor.cpp)
+    target_compile_definitions(tabletfx_wasapi_preset_graph_processor_tests PRIVATE
+        TABLETFX_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
     target_link_libraries(tabletfx_wasapi_preset_graph_processor_tests
         PRIVATE tabletfx_wasapi_live_processor)
     add_test(NAME tabletfx_wasapi_preset_graph_processor_tests

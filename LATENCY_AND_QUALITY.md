@@ -6748,7 +6748,7 @@ The follow-up portable Windows-route run on the same Ryzen 9 5950X used the defa
 
 ## Native preset graph runtime — CPU and overlap memory (2026-12-16)
 
-The initial native runtime accepts only version 1 CleanBoost and Standard Delay stages with explicitly checked IDs, parameter types, bounds, defaults, and supported scene overrides. It rejects unsupported stages, layouts, assets, controllers, tempo sync, quality modes, and invalid drain windows while preserving the active graph. Replacement graphs and their workspaces are prepared off the callback; the existing switcher crossfades over 256 frames. Automated tests cover no-silent-sample handoff, zero callback allocations, delayed-echo tail retention, fail-closed loads, and control-thread reclamation. The endpoint still decodes PCM once into float32 and encodes once after the graph; effects do not convert audio formats between stages. This is a native runtime subset, not preset UI, WASAPI, browser/WASM, or full 13-effect preset integration.
+At the initial 2026-12-16 checkpoint, the native runtime accepted only version 1 CleanBoost and Standard Delay stages. It has since added Grunt Boost, Compressor, Dattorro Reverb, Envelope Wah, Guitar Graphic EQ, and one optional user-supplied NAM stage, with up to 13 serial stages total. IDs, parameters, bounds, defaults, scenes, layouts, assets, controllers, tempo, quality, and tail windows remain validated; unsupported requests preserve the active graph. Replacement graphs and workspaces are prepared off callback, crossfaded over 256 frames, and reclaimed on the control thread. The graph remains a constrained preset subset, not an arbitrary graph editor or complete cross-platform preset UI. Input endpoint samples are decoded to float32 once, all effects share that float32 path, and final samples are encoded once at output; there is no per-effect PCM/device-format conversion.
 
 A single AMD Ryzen 9 5950X Linux Release run after the repeated-tail bound regression fix used the local prerecorded Guitar-TECHS DI graph, 48 kHz stereo, 128-frame callbacks (2.6667 ms budget), 5,000 warm-up callbacks, and 100,000 steady-state callbacks. The benchmark reports the whole graph callback as a share of one callback budget, not an audio-device DSP meter or whole-application CPU:
 
@@ -6759,6 +6759,20 @@ A single AMD Ryzen 9 5950X Linux Release run after the repeated-tail bound regre
 | Delay-tail drain | 0.2288% | 0.2869% | 0.4692% | 0.6728% | 4.0520% | 0/99,804 |
 
 The measured graph uses 139,854 B with one graph. Peak overlap was 334,004 B total: the active graph reported 136,550 B, the retained graph 194,150 B, and the three stereo workspaces 3,072 B; allocator metadata and the fixture buffer are excluded. This run completed 102 graph switches. Host-load metadata was not captured for this run; an earlier run had 12.02/11.01/13.89 before and 15.20/11.82/14.10 after. These are preliminary desktop timings despite zero measured deadline misses; they do not predict heavier production chains or target-device performance.
+
+### Maximum-capacity graph handoff (2026-12-17)
+
+The Release regression and benchmark use the local prerecorded 48 kHz stereo Guitar-TECHS DI. Each graph fills all 13 serial slots with supported Clean Boost, project-authored Grunt Boost, Compressor, Delay, Dattorro Reverb, Envelope Wah, and Guitar Graphic EQ stages; repeated effect types are allowed. The test switches between two full graphs, then bypasses and re-enables a Dattorro stage through scenes. Native runtime, the portable WASAPI float32 adapter, and the Linux JACK planar-float32 bridge each verify audible active-input blocks, finite output, a maximum adjacent-sample step below 0.75, zero callback allocations, and off-callback graph reclamation. Every handoff uses the existing 256-frame transition. This acceptance profile excludes NAM from the 13-stage graph; NAM's separate route has its own benchmark.
+
+On an AMD Ryzen 9 5950X Linux Release build (GCC 13.3), 48 kHz stereo/128 frames (2.6667 ms callback budget), with 5,000 warm-up and 100,000 measured callbacks, the no-NAM 13-stage graph measured:
+
+| Phase | p50 | p95 | p99 | p99.9 | Max | Deadline misses |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| One 13-stage graph | 2.55908% | 4.43486% | 5.50928% | 14.52980% | 106.97300% | 1/100,000 |
+| 256-frame graph crossfade | 5.19015% | 6.26419% | 7.53435% | 9.26914% | 9.26914% | 0/304 |
+| Tail drain with both graphs active | 5.16277% | 6.30278% | 8.13023% | 10.97580% | 39.81030% | 0/99,696 |
+
+One graph reports 475,294 B. Peak overlap reports 953,892 B total, with 475,294 B in each graph and 3,072 B of three stereo workspaces; allocator metadata, the fixture buffer, and optional NAM Core activation storage are excluded. The benchmark completed 159 graph switches. The host load average sampled after the run was 8.56/10.27/11.30; there were other local background jobs, so treat the isolated 1/100,000 steady-state deadline miss and high maximum as a loaded-host outlier to recheck under quieter conditions. The median and p95 leave substantial callback budget, and the tested crossfade/tail profiles had no deadline misses. These are software callback estimates, not physical Windows/Linux device measurements or a whole-system CPU meter.
 
 ### WASAPI preset-graph callback adapter (2026-12-16)
 

@@ -1,5 +1,6 @@
 #include "tabletfx/audio/wasapi_preset_graph_processor.hpp"
 #include "tabletfx/audio/android_pcm_float_bridge.hpp"
+#include "preset_graph_test_support.hpp"
 
 #include <algorithm>
 #include <array>
@@ -239,6 +240,113 @@ void test_gapless_scene_switch_has_no_callback_allocations() {
             "active scene identity follows the completed audio handoff");
     require(processor.reclaim_retired(),
             "control thread reclaims the prior scene graph after the fade");
+}
+
+void test_maximum_graph_switch_and_effect_bypass_with_local_guitar() {
+    using namespace maximum_graph_test;
+    const auto guitar = read_reference_guitar();
+    constexpr std::size_t kTransitionBlocks = 4U;
+    constexpr std::size_t kTransitions = 3U;
+    const std::size_t source_start = find_active_window(
+        guitar, 1U + kTransitionBlocks * kTransitions);
+    require(source_start < guitar.frames(),
+            "local guitar has an active window for maximum-graph switching");
+
+    auto first = make_document("preset.wasapi.max-a", 3.0);
+    auto second = make_document("preset.wasapi.max-b", 3.5);
+    const WasapiRuntimeInfo runtime_info{48000U, 128U, 2U, 2U};
+    WasapiPresetGraphProcessor processor;
+    std::string error;
+    require(first.stages.size() == 13U && second.stages.size() == 13U &&
+                processor.configure_initial(first, {}, runtime_info, error),
+            "WASAPI float32 route prepares the full 13-stage graph off callback");
+
+    std::array<float, kBlockSamples> input{};
+    std::array<float, kBlockSamples> output{};
+    std::size_t source_cursor = source_start;
+    const auto next_input = [&]() {
+        std::copy_n(guitar.interleaved.data() + source_cursor * kChannels,
+                    kBlockSamples, input.data());
+        source_cursor += kBlockFrames;
+    };
+    next_input();
+    require(processor.process(input.data(), 2U, output.data(), 2U, 128U),
+            "maximum graph produces its initial prerecorded-guitar block");
+    std::array<float, kChannels> previous{
+        output[kBlockSamples - 2U], output[kBlockSamples - 1U]};
+    double initial_energy = 0.0;
+    for (const float sample : output) {
+        require(std::isfinite(sample), "initial WASAPI graph output is finite");
+        initial_energy += static_cast<double>(sample) * sample;
+    }
+    require(initial_energy > 1.0e-8,
+            "maximum WASAPI graph is audible before switching");
+
+    std::size_t stable_memory = processor.memory_bytes();
+    const auto exercise_transition = [&](const PresetDocument& target,
+                                        const std::string_view scene_id) {
+        require(processor.request(target, scene_id, GraphTailPolicy::cut(), error),
+                "WASAPI control thread prepares a 13-stage replacement");
+        const std::size_t overlap_memory = processor.memory_bytes();
+        require(overlap_memory > stable_memory,
+                "WASAPI overlap accounts for active and pending graph memory");
+        const std::size_t allocations_before =
+            allocation_count.load(std::memory_order_relaxed);
+        count_allocations.store(true, std::memory_order_release);
+        bool callback_ok = true;
+        bool finite_output = true;
+        bool no_silent_blocks = true;
+        std::size_t active_blocks = 0U;
+        float largest_adjacent_step = 0.0F;
+        for (std::size_t block = 0U; block < kTransitionBlocks; ++block) {
+            const double input_rms = block_rms(guitar, source_cursor,
+                                               kBlockFrames);
+            next_input();
+            callback_ok = processor.process(
+                input.data(), 2U, output.data(), 2U, 128U) && callback_ok;
+            double block_energy = 0.0;
+            for (std::size_t frame = 0U; frame < kBlockFrames; ++frame) {
+                for (std::size_t channel = 0U; channel < kChannels; ++channel) {
+                    const float sample = output[frame * kChannels + channel];
+                    finite_output = finite_output && std::isfinite(sample);
+                    block_energy += static_cast<double>(sample) * sample;
+                    largest_adjacent_step = std::max(
+                        largest_adjacent_step,
+                        std::abs(sample - previous[channel]));
+                    previous[channel] = sample;
+                }
+            }
+            if (input_rms >= 0.0005) {
+                ++active_blocks;
+                no_silent_blocks = no_silent_blocks &&
+                    std::sqrt(block_energy /
+                              static_cast<double>(kBlockSamples)) > 1.0e-6;
+            }
+        }
+        count_allocations.store(false, std::memory_order_release);
+        require(callback_ok && finite_output,
+                "WASAPI maximum-graph callbacks produce finite samples");
+        require(active_blocks == kTransitionBlocks && no_silent_blocks,
+                "WASAPI preset/effect switches have no silent guitar blocks");
+        require(largest_adjacent_step < 0.75F,
+                "WASAPI maximum-graph transition stays within its sample-step bound");
+        require(allocation_count.load(std::memory_order_relaxed) ==
+                    allocations_before,
+                "WASAPI maximum-graph callbacks allocate nothing during switching");
+        require(processor.active_preset_id() == target.id &&
+                    processor.active_scene_id() == scene_id &&
+                    !processor.callback_failed(),
+                "WASAPI route activates the requested preset or scene cleanly");
+        require(processor.reclaim_retired(),
+                "WASAPI control thread reclaims the outgoing maximum graph");
+        stable_memory = processor.memory_bytes();
+        require(stable_memory < overlap_memory,
+                "WASAPI graph overlap memory drops after control-thread reclaim");
+    };
+
+    exercise_transition(second, {});
+    exercise_transition(first, kEffectOffScene);
+    exercise_transition(first, {});
 }
 
 void test_concurrent_callback_and_graph_reclamation() {
@@ -742,6 +850,7 @@ int main() {
         test_startup_dry_passthrough_and_channel_mapping();
         test_gapless_live_preset_switch_has_no_callback_allocations();
         test_gapless_scene_switch_has_no_callback_allocations();
+        test_maximum_graph_switch_and_effect_bypass_with_local_guitar();
         test_concurrent_callback_and_graph_reclamation();
         test_effect_on_off_switches_keep_audio_continuous();
         test_wasapi_float32_route_switches_envelope_wah_voice_without_gap();

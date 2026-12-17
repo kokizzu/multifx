@@ -7,6 +7,7 @@
 #include "tabletfx/effects/grunt_boost.hpp"
 #include "tabletfx/nam/model_inspector.hpp"
 #include "tabletfx/wav.hpp"
+#include "preset_graph_test_support.hpp"
 
 #include <algorithm>
 #include <array>
@@ -353,6 +354,132 @@ void test_reordered_graph_handoff_is_gapless() {
             "stage reorder handoff allocates nothing in callbacks");
     require(runtime.reclaim_retired(),
             "old ordered graph is reclaimed off callback");
+}
+
+void test_maximum_capacity_guitar_preset_and_effect_switches_are_gapless() {
+    using namespace maximum_graph_test;
+    const auto guitar = read_reference_guitar();
+    require(guitar.sample_rate == 48000U && guitar.channels == kChannels,
+            "maximum graph test reads the local 48 kHz stereo guitar DI");
+    constexpr std::size_t kTransitionBlocks = 4U;
+    constexpr std::size_t kTransitions = 3U;
+    const std::size_t source_start = find_active_window(
+        guitar, 1U + kTransitionBlocks * kTransitions);
+    require(source_start < guitar.frames(),
+            "local guitar DI has a continuous active window for all switch cases");
+
+    auto first = make_document("preset.max-graph-a", 3.0);
+    auto second = make_document("preset.max-graph-b", 3.5);
+    std::string error;
+    require(first.stages.size() == tabletfx::audio::preset::kMaxStages &&
+                second.stages.size() == tabletfx::audio::preset::kMaxStages,
+            "both documents use all 13 supported graph slots");
+    require(validate(first, error) && validate(second, error),
+            "maximum supported graph documents pass preset validation");
+
+    PresetGraphRuntime runtime;
+    require(runtime.configure(48000.0F, 2U, kBlockFrames, error) &&
+                runtime.load_initial(first, {}, error),
+            "13-stage preset graph is prepared before callback processing");
+    std::array<float, kBlockSamples> input{};
+    std::array<float, kBlockSamples> output{};
+    std::size_t source_cursor = source_start;
+    const auto next_input = [&]() {
+        std::copy_n(guitar.interleaved.data() + source_cursor * kChannels,
+                    kBlockSamples, input.data());
+        source_cursor += kBlockFrames;
+    };
+    next_input();
+    require(runtime.process(input, output),
+            "maximum graph produces its initial prerecorded-guitar block");
+    std::array<float, kChannels> previous{
+        output[kChannels * (kBlockFrames - 1U)],
+        output[kChannels * (kBlockFrames - 1U) + 1U]};
+    double initial_energy = 0.0;
+    for (const float sample : output) {
+        require(std::isfinite(sample), "initial maximum graph output is finite");
+        initial_energy += static_cast<double>(sample) * sample;
+    }
+    require(initial_energy > 1.0e-8,
+            "maximum graph has audible output before switching");
+
+    std::size_t maximum_overlap_bytes = 0U;
+    const auto exercise_transition = [&](const PresetDocument& target,
+                                        const std::string_view scene_id,
+                                        const std::string_view label) {
+        require(runtime.request(target, scene_id, GraphTailPolicy::cut(), error),
+                label);
+        const std::size_t overlap_bytes = runtime.memory_bytes();
+        maximum_overlap_bytes = std::max(maximum_overlap_bytes, overlap_bytes);
+        require(runtime.active_graph_memory_bytes() > 0U &&
+                    runtime.pending_graph_memory_bytes() > 0U &&
+                    overlap_bytes >= runtime.active_graph_memory_bytes() +
+                                        runtime.pending_graph_memory_bytes(),
+                "handoff memory accounts for both maximum-size graphs");
+
+        const std::size_t allocations_before =
+            allocation_count.load(std::memory_order_relaxed);
+        count_allocations.store(true, std::memory_order_release);
+        bool callback_ok = true;
+        bool finite_output = true;
+        bool no_silent_blocks = true;
+        std::size_t active_blocks = 0U;
+        double output_energy = 0.0;
+        float largest_adjacent_step = 0.0F;
+        for (std::size_t block = 0U; block < kTransitionBlocks; ++block) {
+            const double input_rms = block_rms(guitar, source_cursor,
+                                               kBlockFrames);
+            next_input();
+            callback_ok = runtime.process(input, output) && callback_ok;
+            double block_energy = 0.0;
+            for (std::size_t frame = 0U; frame < kBlockFrames; ++frame) {
+                for (std::size_t channel = 0U; channel < kChannels; ++channel) {
+                    const float sample = output[frame * kChannels + channel];
+                    finite_output = finite_output && std::isfinite(sample);
+                    block_energy += static_cast<double>(sample) * sample;
+                    largest_adjacent_step = std::max(
+                        largest_adjacent_step,
+                        std::abs(sample - previous[channel]));
+                    previous[channel] = sample;
+                }
+            }
+            output_energy += block_energy;
+            if (input_rms >= 0.0005) {
+                ++active_blocks;
+                no_silent_blocks = no_silent_blocks &&
+                    std::sqrt(block_energy /
+                              static_cast<double>(kBlockSamples)) > 1.0e-6;
+            }
+        }
+        count_allocations.store(false, std::memory_order_release);
+        require(callback_ok && finite_output,
+                "maximum graph transition returns finite audio blocks");
+        require(active_blocks == kTransitionBlocks && no_silent_blocks &&
+                    output_energy > 1.0e-8,
+                "13-stage preset/effect handoff has no silent guitar blocks");
+        require(largest_adjacent_step < 0.75F,
+                "13-stage preset/effect handoff stays within its sample-step bound");
+        require(allocation_count.load(std::memory_order_relaxed) ==
+                    allocations_before,
+                "13-stage handoff callback performs zero allocations");
+        require(runtime.state() == RealtimeEffectGraphSwitcher::State::Retired &&
+                    runtime.active_preset_id() == target.id &&
+                    runtime.active_scene_id() == scene_id,
+                "target preset/scene becomes active after its crossfade");
+        require(runtime.reclaim_retired(),
+                "retired maximum-size graph is reclaimed on the control thread");
+        require(runtime.memory_bytes() < overlap_bytes,
+                "reclamation releases the outgoing graph after the handoff");
+    };
+
+    exercise_transition(second, {},
+                        "second 13-stage preset prepares off callback");
+    exercise_transition(first, kEffectOffScene,
+                        "Dattorro effect-off scene prepares off callback");
+    exercise_transition(first, {},
+                        "Dattorro effect-on preset prepares off callback");
+    require(maximum_overlap_bytes > runtime.active_graph_memory_bytes(),
+            "peak overlap includes both active and pending graph state");
 }
 
 void test_delay_tail_and_bounded_memory() {
@@ -1703,6 +1830,7 @@ int main() {
         test_grunt_boost_validation_preserves_active_graph();
         test_grunt_boost_memory_and_neutral_default();
         test_reordered_graph_handoff_is_gapless();
+        test_maximum_capacity_guitar_preset_and_effect_switches_are_gapless();
         test_delay_tail_and_bounded_memory();
         test_dattorro_scene_choice_memory_and_validation();
         test_host_tail_budget_matches_runtime_float_values();

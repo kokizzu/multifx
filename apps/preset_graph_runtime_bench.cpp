@@ -1,5 +1,6 @@
 #include "tabletfx/audio/preset_graph_runtime.hpp"
 #include "tabletfx/audio/wasapi_preset_graph_processor.hpp"
+#include "tabletfx/effects/grunt_boost.hpp"
 #include "tabletfx/nam/model_inspector.hpp"
 #include "tabletfx/wav.hpp"
 
@@ -60,6 +61,51 @@ PresetDocument make_preset(std::string id, double gain_db,
         {Parameter{"time_ms", ParameterType::number, time_ms},
          Parameter{"feedback", ParameterType::number, feedback},
          Parameter{"mix", ParameterType::number, mix}}});
+    return result;
+}
+
+PresetDocument make_maximum_preset(std::string id, const double gain_db) {
+    constexpr std::array<std::string_view, 13U> effect_ids{
+        "clean-boost", tabletfx::GruntBoost::kStableId, "compressor", "delay",
+        "dattorro-reverb", "envelope-wah", "guitar-graphic-eq", "clean-boost",
+        "compressor", "delay", "dattorro-reverb", "envelope-wah",
+        "guitar-graphic-eq"};
+    PresetDocument result;
+    result.id = std::move(id);
+    result.name = "Maximum supported graph benchmark";
+    result.revision = 1U;
+    result.routing.input_layout = ChannelLayout::stereo;
+    result.routing.output_layout = ChannelLayout::stereo;
+    result.tempo = {120.0, false};
+    result.quality = {QualityProfile::balanced, 1U};
+    result.stages.reserve(effect_ids.size());
+    for (std::size_t index = 0U; index < effect_ids.size(); ++index) {
+        const std::string effect_id(effect_ids[index]);
+        std::vector<Parameter> parameters;
+        if (index == 0U) {
+            parameters.push_back(
+                Parameter{"gain_db", ParameterType::number, gain_db});
+        } else if (effect_id == "clean-boost" ||
+                   effect_id == tabletfx::GruntBoost::kStableId) {
+            parameters.push_back(
+                Parameter{"gain_db", ParameterType::number, 0.0});
+        } else if (effect_id == "delay") {
+            parameters = {
+                Parameter{"time_ms", ParameterType::number, 180.0},
+                Parameter{"feedback", ParameterType::number, 0.18},
+                Parameter{"mix", ParameterType::number, 0.12}};
+        } else if (effect_id == "dattorro-reverb") {
+            parameters = {
+                Parameter{"mode", ParameterType::choice, std::string{"room"}},
+                Parameter{"time_seconds", ParameterType::number, 0.8},
+                Parameter{"predelay_ms", ParameterType::number, 8.0},
+                Parameter{"color_percent", ParameterType::number, 40.0},
+                Parameter{"mix_percent", ParameterType::number, 12.0}};
+        }
+        result.stages.push_back(Stage{
+            "stage.slot." + std::to_string(index), effect_id, 1U, true,
+            std::move(parameters)});
+    }
     return result;
 }
 
@@ -366,6 +412,11 @@ int main(int argc, char** argv) {
         const auto first = make_preset("preset.a", 0.0, 350.0, 0.25, 0.25);
         const auto second = make_preset("preset.b", 2.0, 500.0, 0.35, 0.25);
         const auto steady = measure_steady(audio, first);
+        const auto maximum_first = make_maximum_preset("preset.max.a", 3.0);
+        const auto maximum_second = make_maximum_preset("preset.max.b", 3.5);
+        const auto maximum_steady = measure_steady(audio, maximum_first);
+        auto maximum_transitions = measure_transitions(
+            audio, maximum_first, maximum_second);
         CallbackProfile nam_graph;
         TransitionProfiles nam_transitions;
         std::filesystem::path nam_model_path;
@@ -401,7 +452,20 @@ int main(int argc, char** argv) {
                   << transitions.retained_graph_bytes_at_peak
                   << " workspace=" << (kSamples * 3U * sizeof(float))
                   << " allocator_metadata_and_fixture_buffer=excluded\n";
+        std::cout << "max_graph_stages=" << maximum_first.stages.size()
+                  << " effects=CleanBoost+GruntBoost+Compressor+Delay+"
+                     "Dattorro+EnvelopeWah+GuitarGraphicEQ(repeated)"
+                  << " graph_switches=" << maximum_transitions.completed_switches
+                  << " peak_overlap_total_bytes="
+                  << maximum_transitions.peak_overlap_bytes
+                  << " active_graph_bytes_at_peak="
+                  << maximum_transitions.active_graph_bytes_at_peak
+                  << " retained_graph_bytes_at_peak="
+                  << maximum_transitions.retained_graph_bytes_at_peak
+                  << " workspace_bytes=" << (kSamples * 3U * sizeof(float))
+                  << " allocator_metadata_and_fixture_buffer=excluded\n";
         print_profile("steady_single_graph", steady);
+        print_profile("steady_max_graph_13_stage", maximum_steady);
         if (argc > 2) {
             std::cout << "nam_graph_model=" << nam_model_path.filename().string()
                       << " effects_per_graph=NAM+CleanBoost+Delay"
@@ -421,6 +485,10 @@ int main(int argc, char** argv) {
         }
         print_profile("two_graph_crossfade", std::move(transitions.crossfade));
         print_profile("two_graph_tail_drain", std::move(transitions.tail_drain));
+        print_profile("max_graph_13_stage_crossfade",
+                      std::move(maximum_transitions.crossfade));
+        print_profile("max_graph_13_stage_tail_drain",
+                      std::move(maximum_transitions.tail_drain));
         std::cout << "wasapi_route_memory_bytes stereo="
                   << wasapi_stereo.memory_bytes
                   << " mono_input_to_stereo=" << wasapi_mono_input.memory_bytes
