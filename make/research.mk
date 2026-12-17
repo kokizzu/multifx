@@ -1393,6 +1393,23 @@ verify-tonegrid-extended-inventory-checkpoint:
 test-tonegrid-extended-inventory-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_extended_inventory_checkpoint.py
 
+# ToneGrid worker-thread tuner comparison with Multifx UTL-09.
+.PHONY: plan-tonegrid-tuner-comparison-checkpoint \
+	apply-tonegrid-tuner-comparison-checkpoint \
+	verify-tonegrid-tuner-comparison-checkpoint \
+	test-tonegrid-tuner-comparison-checkpoint
+plan-tonegrid-tuner-comparison-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_tuner_comparison_checkpoint.py plan
+
+apply-tonegrid-tuner-comparison-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_tuner_comparison_checkpoint.py apply
+
+verify-tonegrid-tuner-comparison-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_tuner_comparison_checkpoint.py verify
+
+test-tonegrid-tuner-comparison-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_tuner_comparison_checkpoint.py
+
 # Android Oboe callback boundary for the ToneGrid cross-platform adoption plan.
 .PHONY: plan-tonegrid-android-oboe-checkpoint \
 	apply-tonegrid-android-oboe-checkpoint \
