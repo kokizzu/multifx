@@ -12733,6 +12733,9 @@ async function loadNamModelFile(file) {
   updateNamModelStatus();
   updateNamControls();
   renderLoadRows(null);
+  window.dispatchEvent(new CustomEvent("multifx-browser-nam-model-loaded", {
+    detail: { file, sha256: fileHash, byteLength: file.size },
+  }));
 }
 
 async function setNamModelEnabledFromControl() {
@@ -13479,10 +13482,14 @@ fileInput.addEventListener("change", () => {
 namModelFileInput.addEventListener("change", () => {
   const file = namModelFileInput.files?.[0] || null;
   loadNamModelFile(file).catch((error) => {
+    const message = error instanceof Error ? error.message : String(error);
+    window.dispatchEvent(new CustomEvent("multifx-browser-nam-model-load-failed", {
+      detail: { file, fileName: file?.name ?? "", message },
+    }));
     updateNamModelStatus();
     namModelStatus.textContent = selectedNamModelFile
-      ? `${namModelStatus.textContent} · replacement rejected; the loaded model remains active: ${error instanceof Error ? error.message : String(error)}`
-      : `NAM model rejected: ${error instanceof Error ? error.message : String(error)}`;
+      ? `${namModelStatus.textContent} · replacement rejected; the loaded model remains active: ${message}`
+      : `NAM model rejected: ${message}`;
   }).finally(() => {
     namModelFileInput.value = "";
   });
@@ -44663,6 +44670,7 @@ async function runNamModelWorkletBrowserSmokeTest(
       selectedNamModelFile !== modelFile || namModelFileHash.length !== 64) {
     throw new Error("A loaded browser NAM model must remain bypassed, enableable, and identified by exact-file SHA-256.");
   }
+  const exactModelHash = namModelFileHash;
 
   let malformedReplacementRejected = false;
   try {
@@ -44777,6 +44785,92 @@ async function runNamModelWorkletBrowserSmokeTest(
     throw new Error("Browser NAM enable/bypass switching changed prepared memory.");
   }
 
+  const presetLibraryName = document.querySelector("#preset-library-name");
+  const presetLibrarySave = document.querySelector("#preset-library-save");
+  const presetLibraryIncludeNam = document.querySelector("#preset-library-include-nam");
+  const presetLibrarySelect = document.querySelector("#preset-library-select");
+  const presetLibraryRestoreNam = document.querySelector("#preset-library-restore-nam");
+  const presetLibraryStatus = document.querySelector("#preset-library-status");
+  const libraryReadyDeadline = performance.now() + 10000;
+  while ((!presetLibraryStatus || !presetLibraryStatus.textContent.includes("library ready") ||
+          !presetLibraryIncludeNam || presetLibraryIncludeNam.disabled) &&
+         performance.now() < libraryReadyDeadline) {
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  if (!presetLibraryName || !presetLibrarySave || !presetLibraryIncludeNam ||
+      !presetLibrarySelect || !presetLibraryRestoreNam || !presetLibraryStatus ||
+      presetLibraryIncludeNam.disabled || presetLibraryIncludeNam.checked) {
+    throw new Error("The production local preset library did not enable its default-off NAM attachment control.");
+  }
+  const libraryPreset = {
+    format: "multifx.preset",
+    schema_version: 3,
+    id: "browser-nam-attachment-smoke",
+    name: "Browser NAM attachment smoke",
+    assets: [],
+    controllers: [],
+  };
+  window.dispatchEvent(new CustomEvent("multifx-browser-preset-loaded", {
+    detail: { preset: libraryPreset },
+  }));
+  if (presetLibrarySave.disabled) {
+    throw new Error("The production preset library did not accept the validated browser preset event.");
+  }
+  presetLibraryIncludeNam.checked = true;
+  const attachmentSaveStartedAt = performance.now();
+  presetLibrarySave.click();
+  const saveDeadline = performance.now() + 10000;
+  while (presetLibrarySelect.options.length < 2 && performance.now() < saveDeadline) {
+    if (presetLibraryStatus.textContent.startsWith("Could not") ||
+        presetLibraryStatus.textContent.includes("limit is")) {
+      throw new Error(`The production browser NAM attachment save failed: ${presetLibraryStatus.textContent}`);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  if (presetLibrarySelect.options.length !== 2 ||
+      !presetLibraryStatus.textContent.includes("separate local NAM attachment")) {
+    throw new Error(`The production browser NAM attachment was not saved: ${presetLibraryStatus.textContent}`);
+  }
+  const attachmentSaveMs = performance.now() - attachmentSaveStartedAt;
+  const libraryRecord = presetLibrarySelect.options[1];
+  presetLibrarySelect.value = libraryRecord.value;
+  presetLibrarySelect.dispatchEvent(new Event("change", { bubbles: true }));
+  if (presetLibraryRestoreNam.disabled) {
+    throw new Error("The production local NAM attachment was not selectable for explicit restore.");
+  }
+  const fileBeforeRestore = selectedNamModelFile;
+  const attachmentRestoreStartedAt = performance.now();
+  presetLibraryRestoreNam.click();
+  const restoreDeadline = performance.now() + 30000;
+  while ((selectedNamModelFile === fileBeforeRestore ||
+          !presetLibraryStatus.textContent.includes("loaded bypassed")) &&
+         performance.now() < restoreDeadline) {
+    if (presetLibraryStatus.textContent.startsWith("Could not restore")) {
+      throw new Error(presetLibraryStatus.textContent);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  if (selectedNamModelFile === fileBeforeRestore || namModelFileHash !== exactModelHash ||
+      namModelDesiredEnabled || namModelEnabledInput.checked ||
+      workletNode !== nodeAtStart || activeSource !== null) {
+    throw new Error("The restored production NAM did not remain hash-matched, bypassed, stopped, and on the existing Worklet.");
+  }
+  const attachmentRestoreMs = performance.now() - attachmentRestoreStartedAt;
+  const memoryAfterAttachmentRestore = {
+    chainBytes: chainMemoryBytes,
+    wasmBytes: wasmMemoryBytes,
+    modelLowerBoundBytes: namModelMemoryBytes,
+  };
+  if (memoryAfterAttachmentRestore.modelLowerBoundBytes !== memoryAfterLoad.modelLowerBoundBytes ||
+      memoryAfterAttachmentRestore.chainBytes !== memoryAfterLoad.chainBytes ||
+      memoryAfterAttachmentRestore.wasmBytes !== memoryAfterLoad.wasmBytes) {
+    throw new Error("Restoring the same local NAM model changed steady-state chain or WASM memory.");
+  }
+  const restoredFileName = selectedNamModelFile.name;
+  if (restoredFileName !== `local-nam-${namModelFileHash.slice(0, 12)}.nam`) {
+    throw new Error("Restoring a local NAM attachment exposed its original filename.");
+  }
+
   return {
     model: "vendored NeuralAmpModelerCore example A2.nam",
     localModelBytes: modelBytes.byteLength,
@@ -44796,7 +44890,21 @@ async function runNamModelWorkletBrowserSmokeTest(
       beforeModel: memoryBeforeModel,
       afterModelLoad: memoryAfterLoad,
       afterLiveSwitches: memoryAfterSwitches,
+      afterLocalAttachmentRestore: memoryAfterAttachmentRestore,
       noAdditionalChainSizedAudioBufferBytes: 0,
+    },
+    localPresetAttachment: {
+      explicitOptIn: true,
+      savedModelBytes: modelBytes.byteLength,
+      saveWallMs: Number(attachmentSaveMs.toFixed(3)),
+      restoreWallMs: Number(attachmentRestoreMs.toFixed(3)),
+      reloadAndRestore: "HeadlessChrome local IndexedDB test",
+      productionWorkletRestore: true,
+      restoredFileName: "hash-derived; original name omitted",
+      restoredBypassed: !namModelDesiredEnabled,
+      playbackWasStopped: activeSource === null,
+      sameWorklet: workletNode === nodeAtStart,
+      dspCallbackPercentAdded: 0,
     },
     namStageCallbackBudgetPercent: {
       noModel: unloadedLoad,

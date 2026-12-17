@@ -1,7 +1,120 @@
-import { presetLibraryReady } from "./preset_library.js";
-
 const result = document.querySelector("#browser-test-result");
-const TEST_STATE_KEY = "multifx-preset-library-test-state-v1";
+const TEST_STATE_KEY = "multifx-preset-library-test-state-v2";
+const DATABASE_NAME = "multifx-browser-preset-library";
+const NAM_MODEL_LOADED_EVENT = "multifx-browser-nam-model-loaded";
+
+async function sha256(bytes) {
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  return Array.from(new Uint8Array(digest),
+    (value) => value.toString(16).padStart(2, "0")).join("");
+}
+
+async function createModelFile(seed, name = `test-${seed}.nam`) {
+  const bytes = new Uint8Array([seed, seed + 1, seed + 2, seed + 3, seed + 4, seed + 5, seed + 6, seed + 7]);
+  const file = new File([bytes], name);
+  return { file, sha256: await sha256(await file.arrayBuffer()) };
+}
+
+async function publishLoadedModel(file, digest) {
+  window.dispatchEvent(new CustomEvent(NAM_MODEL_LOADED_EVENT, {
+    detail: { file, sha256: digest, byteLength: file.size },
+  }));
+}
+
+function seedLegacyDatabase() {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open(DATABASE_NAME, 1);
+    request.onupgradeneeded = () => {
+      const presets = request.result.createObjectStore("presets", { keyPath: "id" });
+      const presetIndex = request.result.createObjectStore("preset_index", { keyPath: "id" });
+      const legacyPreset = {
+        format: "multifx.preset",
+        schema_version: 2,
+        id: "legacy-v1-preset",
+        name: "Legacy v1 preset",
+        assets: [],
+        controllers: [],
+      };
+      presets.add({
+        id: legacyPreset.id,
+        name: legacyPreset.name,
+        preset: legacyPreset,
+        updatedAt: 1,
+      });
+      presetIndex.add({ id: legacyPreset.id, name: legacyPreset.name, updatedAt: 1 });
+    };
+    request.onsuccess = () => {
+      request.result.close();
+      resolve();
+    };
+    request.onerror = () => reject(request.error ?? new Error("Could not create the v1 migration fixture."));
+  });
+}
+
+function openLibraryDatabase() {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open(DATABASE_NAME, 2);
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error ?? new Error("Could not inspect the test library."));
+  });
+}
+
+async function readLibraryEntry(storeName, key) {
+  const database = await openLibraryDatabase();
+  return new Promise((resolve, reject) => {
+    const transaction = database.transaction(storeName, "readonly");
+    const request = transaction.objectStore(storeName).get(key);
+    request.onsuccess = () => {
+      database.close();
+      resolve(request.result ?? null);
+    };
+    request.onerror = () => {
+      database.close();
+      reject(request.error ?? new Error(`Could not read ${storeName}.`));
+    };
+  });
+}
+
+async function countLibraryEntries(storeName) {
+  const database = await openLibraryDatabase();
+  return new Promise((resolve, reject) => {
+    const transaction = database.transaction(storeName, "readonly");
+    const request = transaction.objectStore(storeName).count();
+    request.onsuccess = () => {
+      database.close();
+      resolve(request.result);
+    };
+    request.onerror = () => {
+      database.close();
+      reject(request.error ?? new Error(`Could not count ${storeName}.`));
+    };
+  });
+}
+
+async function replaceStoredNamBytes(reference, bytes) {
+  const database = await openLibraryDatabase();
+  return new Promise((resolve, reject) => {
+    const transaction = database.transaction("nam_assets", "readwrite");
+    transaction.objectStore("nam_assets").put({
+      sha256: reference.sha256,
+      byteLength: reference.byteLength,
+      bytes,
+      updatedAt: Date.now(),
+    });
+    transaction.oncomplete = () => {
+      database.close();
+      resolve();
+    };
+    transaction.onerror = () => {
+      database.close();
+      reject(transaction.error ?? new Error("Could not prepare the integrity test."));
+    };
+    transaction.onabort = () => {
+      database.close();
+      reject(transaction.error ?? new Error("Could not prepare the integrity test."));
+    };
+  });
+}
 
 function assert(condition, message) {
   if (!condition) throw new Error(message);
@@ -69,26 +182,51 @@ async function runFirstLoad() {
   const select = document.querySelector("#preset-library-select");
   assert(save && name && status && select && save.disabled,
     "Saving must stay disabled before the app validates a preset.");
+  assert(select.options.length === 2 && select.options[1].textContent === "Legacy v1 preset",
+    "The v2 schema upgrade should retain the existing v1 preset and metadata index.");
 
   dispatchLoadedPreset(fixturePreset(1));
   assert(!save.disabled && name.value === "Local guitar preset 1",
     "A validated native preset should enable a local save with its current name.");
+  const includeNam = document.querySelector("#preset-library-include-nam");
+  const { file: modelFile, sha256: modelHash } = await createModelFile(9, "private-original-model-name.nam");
+  await publishLoadedModel(modelFile, modelHash);
+  assert(!includeNam.disabled && !includeNam.checked,
+    "A model with an exact hash should make its attachment opt-in and leave it unchecked by default.");
+  includeNam.checked = true;
   const saveStartedAt = performance.now();
   save.click();
-  await waitFor(() => select.options.length === 2,
+  await waitFor(() => select.options.length === 3,
     "The saved preset should appear in the bounded local library.");
-  await waitFor(() => status.textContent.includes("saved in this browser"),
-    "The completed save should be reported to the user.");
+  await waitFor(() => status.textContent.includes("separate local NAM attachment"),
+    "The completed save should report the separately stored NAM attachment.");
   const saveMs = performance.now() - saveStartedAt;
-  const recordId = select.options[1].value;
-  assert(status.textContent.includes("saved in this browser") && recordId,
+  const recordId = select.value;
+  assert(status.textContent.includes("separate local NAM attachment") && recordId &&
+    !includeNam.checked,
     "Saving should report local-only storage and return a selectable record.");
+  const presetRecord = await readLibraryEntry("presets", recordId);
+  const namReference = presetRecord?.namAsset;
+  const namAsset = await readLibraryEntry("nam_assets", modelHash);
+  const namIndex = await readLibraryEntry("nam_asset_index", modelHash);
+  assert(namReference?.sha256 === modelHash && namReference.byteLength === modelFile.size &&
+    !JSON.stringify(presetRecord.preset).includes(modelFile.name) &&
+    namAsset?.bytes instanceof ArrayBuffer && namAsset.bytes.byteLength === modelFile.size &&
+    !Object.hasOwn(namAsset, "name") &&
+    namIndex?.sha256 === modelHash && !Object.hasOwn(namIndex, "bytes"),
+    "The library should persist exact model bytes separately and store only a hash/size reference with the preset.");
   name.value = "   ";
   save.click();
   assert(status.textContent.includes("1 to 80 characters") &&
-    select.options.length === 2,
+    select.options.length === 3,
     "An empty local display name must be rejected before storage.");
-  sessionStorage.setItem(TEST_STATE_KEY, JSON.stringify({ recordId, saveMs }));
+  sessionStorage.setItem(TEST_STATE_KEY, JSON.stringify({
+    recordId,
+    saveMs,
+    namSha256: modelHash,
+    namByteLength: modelFile.size,
+    namHashes: [modelHash],
+  }));
   location.reload();
 }
 
@@ -98,15 +236,20 @@ async function runAfterReload() {
   assert(savedState?.recordId, "The reload test should have a saved local preset ID.");
   const select = document.querySelector("#preset-library-select");
   const open = document.querySelector("#preset-library-open");
+  const restoreNam = document.querySelector("#preset-library-restore-nam");
   const remove = document.querySelector("#preset-library-delete");
   const status = document.querySelector("#preset-library-status");
-  assert(select.options.length === 2 && select.options[1].value === savedState.recordId,
-    "IndexedDB should retain the preset after a full page reload.");
+  assert(Array.from(select.options).some((option) => option.value === savedState.recordId) &&
+    Array.from(select.options).some((option) => option.textContent === "Legacy v1 preset"),
+    "IndexedDB should retain both v1 and new preset records after a full page reload.");
+  assert(Array.from(select.options).some((option) => option.value === savedState.recordId &&
+    option.textContent.includes("NAM attached")),
+    "The library index should identify a saved local NAM attachment.");
 
   select.value = savedState.recordId;
   select.dispatchEvent(new Event("change", { bubbles: true }));
-  assert(!open.disabled && !remove.disabled,
-    "Selecting a stored preset should enable open and delete actions.");
+  assert(!open.disabled && !remove.disabled && !restoreNam.disabled,
+    "Selecting a stored preset should enable review, delete, and explicit NAM restore.");
   const openStartedAt = performance.now();
   open.click();
   await waitFor(() => document.querySelector("#browser-preset-status").value.startsWith("Loaded Local guitar preset 1"),
@@ -115,19 +258,71 @@ async function runAfterReload() {
   assert(window.__presetLibraryApplyCalls === 0 &&
     status.textContent.includes("opened for review"),
     "Opening should stage the preset for review without applying audio.");
+  assert(window.__presetLibraryNamModelLoads === 0,
+    "Opening a saved preset must not automatically restore or load its NAM file.");
   document.querySelector("#browser-preset-apply").click();
   assert(window.__presetLibraryApplyCalls === 1,
     "Applying should remain a separate explicit user action.");
 
-  for (let index = 2; index < 17; index += 1) {
+  const restoreStartedAt = performance.now();
+  restoreNam.click();
+  await waitFor(() => window.__presetLibraryNamModelLoads === 1 &&
+    status.textContent.includes("loaded bypassed"),
+  "Explicit restore should pass a hash-verified synthetic File through the NAM file input.");
+  const restoreMs = performance.now() - restoreStartedAt;
+  assert(document.querySelector("#nam-model-file").files[0].name ===
+    `local-nam-${savedState.namSha256.slice(0, 12)}.nam` &&
+    document.querySelector("#nam-model-file").files[0].size === savedState.namByteLength,
+    "Restore should use a sanitized hash-derived filename without the original filename.");
+
+  const corruptedBytes = new Uint8Array(savedState.namByteLength);
+  corruptedBytes.fill(255);
+  await replaceStoredNamBytes(
+    { sha256: savedState.namSha256, byteLength: savedState.namByteLength },
+    corruptedBytes.buffer,
+  );
+  restoreNam.click();
+  await waitFor(() => status.textContent.includes("SHA-256 integrity check"),
+    "Modified model bytes should fail verification before reaching the NAM input.");
+  assert(window.__presetLibraryNamModelLoads === 1,
+    "A hash-mismatched attachment must not reach the model loader.");
+
+  const namHashes = savedState.namHashes;
+  let sharedNamRecordId = "";
+  const includeNam = document.querySelector("#preset-library-include-nam");
+  for (let index = 2; index < 6; index += 1) {
+    dispatchLoadedPreset(fixturePreset(index));
+    const model = await createModelFile(index === 2 ? 9 : 20 + index);
+    await publishLoadedModel(model.file, model.sha256);
+    includeNam.checked = true;
+    saveButton().click();
+    await waitFor(() => select.options.length === index + 2,
+      `Saved preset ${index} should appear in the library.`);
+    if (index === 2) sharedNamRecordId = select.value;
+    if (!namHashes.includes(model.sha256)) namHashes.push(model.sha256);
+  }
+  assert(await countLibraryEntries("nam_assets") === 4,
+    "The library should deduplicate a shared model and store four unique NAM files.");
+  dispatchLoadedPreset(fixturePreset(100));
+  const fifthModel = await createModelFile(50);
+  await publishLoadedModel(fifthModel.file, fifthModel.sha256);
+  includeNam.checked = true;
+  saveButton().click();
+  await waitFor(() => status.textContent.includes("4 unique NAM models"),
+    "A fifth distinct model should be rejected by the asset-count bound.");
+  includeNam.checked = false;
+  assert(select.options.length === 7 && await countLibraryEntries("nam_assets") === 4,
+    "Rejecting a fifth unique model must leave preset and asset records unchanged.");
+
+  for (let index = 6; index < 16; index += 1) {
     dispatchLoadedPreset(fixturePreset(index));
     saveButton().click();
-    await waitFor(() => select.options.length === Math.min(index + 1, 17),
+    await waitFor(() => select.options.length === index + 2,
       `Saved preset ${index} should appear in the library.`);
   }
   assert(select.options.length === 17,
     "The library should hold at most 16 records plus its placeholder option.");
-  dispatchLoadedPreset(fixturePreset(17));
+  dispatchLoadedPreset(fixturePreset(16));
   saveButton().click();
   await waitFor(() => status.textContent.includes("limit is 16"),
     "The seventeenth preset should be rejected without replacing stored records.");
@@ -166,20 +361,37 @@ async function runAfterReload() {
   remove.click();
   await waitFor(() => select.options.length === 16,
     "Deleting one selected local entry should remove only that record.");
+  assert(await readLibraryEntry("nam_assets", savedState.namSha256) !== null &&
+    await countLibraryEntries("nam_assets") === 4,
+    "Deleting one of two references should retain their shared model bytes.");
+  select.value = sharedNamRecordId;
+  select.dispatchEvent(new Event("change", { bubbles: true }));
+  remove.click();
+  await waitFor(() => select.options.length === 15,
+    "Deleting the second shared reference should remove just that additional preset.");
+  assert(await readLibraryEntry("nam_assets", savedState.namSha256) === null &&
+    await readLibraryEntry("nam_asset_index", savedState.namSha256) === null &&
+    await countLibraryEntries("nam_assets") === 3,
+    "Deleting the final reference to one model should prune that model and its index while retaining the other three.");
   assert(status.textContent.includes("removed from this browser") &&
     window.__presetLibraryNetworkCalls === 0 &&
     window.__presetLibraryDeviceRequests === 0 &&
-    window.__presetLibraryAudioContexts === 0,
-    "Local library actions must not access network, audio devices, or an AudioContext.");
+    window.__presetLibraryAudioContexts === 0 &&
+    window.__presetLibraryNamModelLoads === 1,
+    "Local library actions must avoid network/device/audio startup and only restore NAM after explicit user action.");
   sessionStorage.removeItem(TEST_STATE_KEY);
   result.dataset.status = "passed";
   result.textContent = JSON.stringify({
     status: "passed",
     persistence: "IndexedDB survives reload",
-    records: 16,
+    maximumRecords: 16,
+    remainingRecords: select.options.length - 1,
     openAppliesAudio: false,
     saveMs: Number(savedState.saveMs.toFixed(3)),
     openMs: Number(openMs.toFixed(3)),
+    restoreMs: Number(restoreMs.toFixed(3)),
+    namModelLoads: window.__presetLibraryNamModelLoads,
+    namAssetBytes: savedState.namByteLength,
     maximumRecordBytes: maxBytes,
     applyCalls: window.__presetLibraryApplyCalls,
     networkCalls: window.__presetLibraryNetworkCalls,
@@ -205,4 +417,6 @@ async function run() {
   }
 }
 
+if (sessionStorage.getItem(TEST_STATE_KEY) === null) await seedLegacyDatabase();
+const { presetLibraryReady } = await import("./preset_library.js");
 void run();

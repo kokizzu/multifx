@@ -1690,8 +1690,10 @@ def preset_library_browser_test() -> None:
     required_mounts = (
         'id="preset-library-name"',
         'id="preset-library-save"',
+        'id="preset-library-include-nam"',
         'id="preset-library-select"',
         'id="preset-library-open"',
+        'id="preset-library-restore-nam"',
         'id="preset-library-delete"',
         'src="/web/preset_library.js"',
     )
@@ -1701,6 +1703,9 @@ def preset_library_browser_test() -> None:
                          + ", ".join(missing_mounts))
     if 'multifx-browser-preset-loaded' not in app_source:
         raise SystemExit("The native browser preset validation event is not wired.")
+    if 'multifx-browser-nam-model-loaded' not in app_source or \
+            'multifx-browser-nam-model-load-failed' not in app_source:
+        raise SystemExit("The production NAM model library events are not wired.")
 
     chrome = shutil.which("google-chrome")
     if chrome is None:
