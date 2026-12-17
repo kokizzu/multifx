@@ -61,6 +61,13 @@ public:
     [[nodiscard]] static NamAmpModel load_file(
         const std::filesystem::path& path,
         const ModelRuntimeOptions& options = {});
+    // Takes ownership of a bounded serialized NAM document so the input JSON
+    // and weight envelope can be released before Core model prewarming. This
+    // preparation operation must run on a control/worker thread, never an audio
+    // callback.
+    [[nodiscard]] static NamAmpModel load_document(
+        std::string document,
+        const ModelRuntimeOptions& options = {});
 
     ~NamAmpModel() override;
     NamAmpModel(NamAmpModel&& other) noexcept;

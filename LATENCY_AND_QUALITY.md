@@ -247,6 +247,31 @@ solely to the model. Native parser/hash and runtime tests pass, and
 `make -s windows-cross-build` successfully compiles the Core runtime and
 benchmark for MinGW; no physical Windows execution was performed.
 
+The control-thread API also accepts a bounded owned serialized document through
+`NamAmpModel::load_document()`. Its native regression compares 4,096 prerecorded
+Guitar-TECHS frames against file-backed loading and requires bit-identical
+output; it also rejects an over-limit document and verifies valid and false
+`weights_hash` claims. This API enables worker/offline hosts without filesystem
+mounting, but does not itself connect NAM to browser playback or the
+AudioWorklet.
+
+A post-loader Release rerun on the same CPU, local A2 example, prerecorded
+48 kHz stereo DI, 128-frame/2.6667 ms budget, 1,000 warm-up and 5,000 measured
+callbacks reported the following whole NAM-call budget use:
+
+| Input compensation | p50 / p95 / p99 / p99.9 / maximum | Deadline misses | Load + prewarm | Model-load RSS increase |
+| --- | ---: | ---: | ---: | ---: |
+| 0 dB | 5.6229 / 6.1963 / 7.1053 / 11.8005 / 17.4069% | 0 / 5,000 | 17.0369 ms | 3,440,640 B |
+| +6 dB | 5.7140 / 6.2177 / 6.8754 / 8.6650 / 12.0108% | 0 / 5,000 | 23.1717 ms | 3,461,120 B |
+
+Both routes reported a 56,068 B weight-payload lower bound, 1,024 B wrapper
+scratch, and 58,188 B reported model-memory lower bound. Core activation/history
+storage and allocator overhead are not fully accounted for by that lower bound.
+Host load was not recorded for this rerun; single-run timings are preliminary,
+not a stable incremental CPU comparison or a target-device guarantee. These
+measurements describe the existing native NAM effect, not extra DSP work from
+the in-memory loading API.
+
 WASAPI decodes supported endpoint PCM once into float32, converts mismatched
 capture rates only at the input boundary to its fixed 48 kHz engine, keeps all
 effects in float32, resamples to the render-device rate only at the final

@@ -11,9 +11,11 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <iterator>
 #include <limits>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -89,6 +91,16 @@ void test_hash_claim_mismatch_is_rejected_before_architecture_loading() {
     std::error_code ignored;
     std::filesystem::remove(path, ignored);
 
+    bool memory_hash_rejected = false;
+    try {
+        (void)tabletfx::nam::NamAmpModel::load_document(mismatched);
+    } catch (const tabletfx::nam::ModelRuntimeError& error) {
+        memory_hash_rejected = error.code() ==
+            tabletfx::nam::ModelRuntimeErrorCode::WeightsHashMismatch;
+    }
+    require(memory_hash_rejected,
+            "in-memory NAM loading accepted a false weights_hash claim");
+
     const std::string valid_claim =
         R"({"version":"0.7.0","architecture":"Linear","config":{},"weights":[1,2,0],"weights_hash":"nam-content-v1:9fbc5cf74b19f1471f76735db8faafd858e56f003a4c084b0b5e8f6eee355e02"})";
     const auto valid_path = write_temp_model(valid_claim);
@@ -109,6 +121,16 @@ void test_hash_claim_mismatch_is_rejected_before_architecture_loading() {
     }
     std::error_code ignored_valid;
     std::filesystem::remove(valid_path, ignored_valid);
+
+    bool memory_hash_accepted = false;
+    try {
+        (void)tabletfx::nam::NamAmpModel::load_document(valid_claim);
+    } catch (const tabletfx::nam::ModelRuntimeError& error) {
+        memory_hash_accepted = error.code() ==
+            tabletfx::nam::ModelRuntimeErrorCode::UnsupportedArchitecture;
+    }
+    require(memory_hash_accepted,
+            "in-memory NAM loading rejected a valid hash before checking architecture");
 }
 
 void test_a2_runtime_on_local_prerecorded_guitar() {
@@ -176,6 +198,56 @@ void test_a2_runtime_on_local_prerecorded_guitar() {
             "NAM process or bypass-state advancement allocated on the audio path");
     require(bypassed == dry, "NAM bypass advancement changed the dry samples");
     require(!model.processing_failed(), "NAM model failed during repeated processing");
+}
+
+void test_in_memory_a2_load_matches_file_runtime() {
+    const std::filesystem::path root(TABLETFX_SOURCE_DIR);
+    const auto model_path = root /
+        "third_party/NeuralAmpModelerCore/example_models/A2.nam";
+    const auto guitar_path = root /
+        "testdata/reference_audio/guitar-techs-p3-music/P3_music/audio/"
+        "directinput/directinput_01.wav";
+    std::ifstream model_file(model_path, std::ios::binary);
+    require(static_cast<bool>(model_file), "A2 example model could not be opened");
+    std::string document{std::istreambuf_iterator<char>(model_file),
+                         std::istreambuf_iterator<char>()};
+    require(!document.empty(), "A2 example model document is empty");
+
+    const tabletfx::AudioBuffer guitar = tabletfx::read_wav(guitar_path);
+    constexpr std::size_t frames = 4096U;
+    std::vector<float> from_file(guitar.interleaved.begin(),
+        guitar.interleaved.begin() + static_cast<std::ptrdiff_t>(frames * 2U));
+    std::vector<float> from_memory = from_file;
+    tabletfx::nam::ModelRuntimeOptions options;
+    options.max_block_frames = 128U;
+    auto file_model = tabletfx::nam::NamAmpModel::load_file(model_path, options);
+    auto memory_model = tabletfx::nam::NamAmpModel::load_document(
+        std::move(document), options);
+    file_model.process(from_file, 2U);
+    memory_model.process(from_memory, 2U);
+
+    require(from_memory == from_file,
+            "in-memory A2 loading changed output versus file-backed loading");
+    require(!memory_model.processing_failed(),
+            "in-memory A2 runtime reported a processing failure");
+    require(memory_model.inspection().architecture_id ==
+                file_model.inspection().architecture_id &&
+                memory_model.model_weight_payload_bytes() ==
+                    file_model.model_weight_payload_bytes(),
+            "in-memory A2 load changed architecture or weight accounting");
+
+    tabletfx::nam::ModelRuntimeOptions bounded_options;
+    bounded_options.inspection_limits.max_file_bytes = 16U;
+    bool oversized_rejected = false;
+    try {
+        (void)tabletfx::nam::NamAmpModel::load_document(
+            std::string(17U, ' '), bounded_options);
+    } catch (const tabletfx::nam::InspectionError& error) {
+        oversized_rejected = error.code() ==
+            tabletfx::nam::InspectionErrorCode::FileTooLarge;
+    }
+    require(oversized_rejected,
+            "in-memory NAM loading ignored its serialized document size bound");
 }
 
 void test_nam_metadata_drives_post_model_processing() {
@@ -465,6 +537,7 @@ int main() {
         test_nam_weights_hash_vectors_and_structure();
         test_hash_claim_mismatch_is_rejected_before_architecture_loading();
         test_a2_runtime_on_local_prerecorded_guitar();
+        test_in_memory_a2_load_matches_file_runtime();
         test_nam_metadata_drives_post_model_processing();
         test_model_input_compensation_is_pre_model_and_bounded();
         test_prepared_nam_graph_switch_has_no_silent_gap();

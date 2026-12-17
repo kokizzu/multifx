@@ -101,6 +101,22 @@ namespace {
     return true;
 }
 
+void validate_runtime_options(const ModelRuntimeOptions& options) {
+    if (!std::isfinite(options.sample_rate_hz) ||
+        options.sample_rate_hz < 8000.0 || options.sample_rate_hz > 384000.0 ||
+        options.max_block_frames == 0U || options.max_block_frames > 4096U ||
+        options.max_block_frames > static_cast<std::size_t>(
+                                       std::numeric_limits<int>::max()) ||
+        options.inspection_limits.max_file_bytes == 0U ||
+        !std::isfinite(options.input_compensation_db) ||
+        options.input_compensation_db < -24.0F ||
+        options.input_compensation_db > 24.0F ||
+        !valid_post_processing_options(options.post_processing)) {
+        throw ModelRuntimeError(ModelRuntimeErrorCode::InvalidOptions,
+                                "NAM runtime options are outside the supported bounds");
+    }
+}
+
 } // namespace
 
 ModelRuntimeError::ModelRuntimeError(ModelRuntimeErrorCode code,
@@ -134,22 +150,27 @@ NamAmpModel& NamAmpModel::operator=(NamAmpModel&& other) noexcept = default;
 
 NamAmpModel NamAmpModel::load_file(const std::filesystem::path& path,
                                    const ModelRuntimeOptions& options) {
-    if (!std::isfinite(options.sample_rate_hz) ||
-        options.sample_rate_hz < 8000.0 || options.sample_rate_hz > 384000.0 ||
-        options.max_block_frames == 0U || options.max_block_frames > 4096U ||
-        options.max_block_frames > static_cast<std::size_t>(
-                                       std::numeric_limits<int>::max()) ||
-        options.inspection_limits.max_file_bytes == 0U ||
-        !std::isfinite(options.input_compensation_db) ||
-        options.input_compensation_db < -24.0F ||
-        options.input_compensation_db > 24.0F ||
-        !valid_post_processing_options(options.post_processing)) {
-        throw ModelRuntimeError(ModelRuntimeErrorCode::InvalidOptions,
-                                "NAM runtime options are outside the supported bounds");
-    }
-
+    validate_runtime_options(options);
     std::string document = read_bounded_document(
         path, options.inspection_limits);
+    return load_document(std::move(document), options);
+}
+
+NamAmpModel NamAmpModel::load_document(
+    std::string document, const ModelRuntimeOptions& options) {
+    validate_runtime_options(options);
+    constexpr std::uintmax_t hard_file_limit = 64U * 1024U * 1024U;
+    const std::uintmax_t document_bytes =
+        static_cast<std::uintmax_t>(document.size());
+    const std::uintmax_t document_limit = std::min(
+        static_cast<std::uintmax_t>(options.inspection_limits.max_file_bytes),
+        hard_file_limit);
+    if (document.empty() || document_bytes > document_limit) {
+        throw InspectionError(document.empty() ? InspectionErrorCode::MalformedJson
+                                                : InspectionErrorCode::FileTooLarge,
+                              "NAM document is empty or exceeds the configured byte limit");
+    }
+
     Inspection inspection = inspect_nam_document(
         document, options.inspection_limits);
     PostProcessor post_processor;
