@@ -1698,3 +1698,20 @@ verify-tonegrid-session-recorder-checkpoint:
 
 test-tonegrid-session-recorder-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_session_recorder_checkpoint.py
+
+# ToneGrid browser diagnostic export research ledger.
+.PHONY: plan-tonegrid-diagnostics-checkpoint \
+	apply-tonegrid-diagnostics-checkpoint \
+	verify-tonegrid-diagnostics-checkpoint \
+	test-tonegrid-diagnostics-checkpoint
+plan-tonegrid-diagnostics-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_diagnostics_checkpoint.py plan
+
+apply-tonegrid-diagnostics-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_diagnostics_checkpoint.py apply
+
+verify-tonegrid-diagnostics-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_diagnostics_checkpoint.py verify
+
+test-tonegrid-diagnostics-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_diagnostics_checkpoint.py
