@@ -17,6 +17,7 @@ add_library(tabletfx_core
     src/effects/loop_quantizer.cpp
     src/audio/phrase_looper_slots.cpp
     src/audio/preset_document.cpp
+    src/audio/input_calibration_profile.cpp
     src/audio/output_dsp.cpp
     src/audio/preset_graph_runtime.cpp
     src/channel_conversion.cpp
@@ -831,6 +832,13 @@ if(BUILD_TESTING)
         PRIVATE tabletfx_core)
     add_test(NAME tabletfx_preset_document_tests
         COMMAND tabletfx_preset_document_tests)
+
+    add_executable(tabletfx_input_calibration_profile_tests
+        tests/test_input_calibration_profile.cpp)
+    target_link_libraries(tabletfx_input_calibration_profile_tests
+        PRIVATE tabletfx_core)
+    add_test(NAME tabletfx_input_calibration_profile_tests
+        COMMAND tabletfx_input_calibration_profile_tests)
 
     add_executable(tabletfx_preset_graph_runtime_tests
         tests/test_preset_graph_runtime.cpp)

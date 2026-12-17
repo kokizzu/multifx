@@ -1,0 +1,70 @@
+#pragma once
+
+#include <cstddef>
+#include <filesystem>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace tabletfx::audio::input_calibration {
+
+inline constexpr std::size_t kMaxOpaqueKeyBytes = 128U;
+inline constexpr std::size_t kMaxProfiles = 64U;
+inline constexpr std::size_t kMaxDocumentBytes = 64U * 1024U;
+inline constexpr double kMinReferenceLevelDbU = -120.0;
+inline constexpr double kMaxReferenceLevelDbU = 40.0;
+inline constexpr double kMinMeasuredReferenceDbfs = -160.0;
+inline constexpr double kMaxMeasuredReferenceDbfs = 0.0;
+
+enum class ReferenceSource {
+    manufacturer,
+    manual,
+};
+
+struct Profile {
+    // Platform-generated opaque identifiers, never used as filesystem paths.
+    std::string endpoint_key;
+    std::string input_key;
+
+    // Known analog reference level and the measured digital level for that input.
+    double reference_level_dbu = 0.0;
+    double measured_reference_dbfs = 0.0;
+    ReferenceSource reference_source = ReferenceSource::manual;
+
+    friend bool operator==(const Profile&, const Profile&) = default;
+};
+
+// Profiles are machine-local input metadata. No-profile means a neutral host
+// input path. These APIs are control-thread only; parsing, mutation, and file
+// operations allocate or perform I/O and are not real-time callback APIs.
+bool validate_profile(const Profile& profile, std::string& error);
+
+class ProfileStore {
+public:
+    [[nodiscard]] std::size_t size() const noexcept;
+    [[nodiscard]] const std::vector<Profile>& profiles() const noexcept;
+    [[nodiscard]] const Profile* find(std::string_view endpoint_key,
+                                      std::string_view input_key) const noexcept;
+
+    bool upsert(const Profile& profile, std::string& error);
+    bool erase(std::string_view endpoint_key,
+               std::string_view input_key) noexcept;
+
+private:
+    std::vector<Profile> profiles_;
+};
+
+bool serialize(const ProfileStore& store, std::string& json_text,
+               std::string& error);
+bool parse(std::string_view json_text, ProfileStore& store,
+           std::string& error);
+
+// The caller chooses a local application-data path. Save uses a bounded,
+// owner-only POSIX temporary file and atomic replacement; load rejects links,
+// non-regular files, oversized documents, duplicate keys, and invalid records.
+bool save_file(const std::filesystem::path& path, const ProfileStore& store,
+               std::string& error);
+bool load_file(const std::filesystem::path& path, ProfileStore& store,
+               std::string& error);
+
+} // namespace tabletfx::audio::input_calibration
