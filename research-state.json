@@ -1218,6 +1218,7 @@
         "tree": "805ded65b61b76758a352598e5baf7a9a2d0cf5f",
         "displayed_source_revision": "4854b2a1ed3cca8059a95b9cf6120ca00f5ca0e5"
       },
+      "published_platform_scope": "The pinned repository README reports distributed builds for Windows x64 and macOS Apple Silicon; Linux has build support but no validated released Linux binary in this source audit. The public snapshot is not asserted to exactly match distributed binaries, and current ToneBank editorial changes postdate the Windows release.",
       "pedal_slots": [
         {
           "audio_order": 1,
