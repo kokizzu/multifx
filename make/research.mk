@@ -1562,6 +1562,23 @@ verify-tonegrid-nam-runtime-checkpoint:
 test-tonegrid-nam-runtime-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_nam_runtime_checkpoint.py
 
+# Bounded in-memory NAM A2 loader checkpoint; separate from browser playback.
+.PHONY: plan-nam-memory-loader-checkpoint \
+	apply-nam-memory-loader-checkpoint \
+	verify-nam-memory-loader-checkpoint \
+	test-nam-memory-loader-checkpoint
+plan-nam-memory-loader-checkpoint:
+	$(PYTHON) scripts/record_nam_memory_loader_checkpoint.py plan
+
+apply-nam-memory-loader-checkpoint:
+	$(PYTHON) scripts/record_nam_memory_loader_checkpoint.py apply
+
+verify-nam-memory-loader-checkpoint:
+	$(PYTHON) scripts/record_nam_memory_loader_checkpoint.py verify
+
+test-nam-memory-loader-checkpoint:
+	$(PYTHON) scripts/test_nam_memory_loader_checkpoint.py
+
 # Native NAM output DSP research ledger, separate from host integration work.
 .PHONY: plan-tonegrid-nam-output-dsp-checkpoint \
 	apply-tonegrid-nam-output-dsp-checkpoint \

@@ -66,6 +66,49 @@
   },
   "completed_checkpoints": [
     {
+      "name": "NAM A2 bounded in-memory document loader",
+      "date": "2026-12-17",
+      "device": "Standalone native NAM A2 runtime; no physical device was measured.",
+      "feature": "Add bounded, owned in-memory A2 document loading through NamAmpModel::load_document().",
+      "category": "NAM model loading",
+      "documented_controls": "This is an implementation checkpoint, not a new pedal control or a ToneGrid behavior claim. Existing NAM architecture, sample-rate, and optional weights_hash qualifications continue to apply.",
+      "project_controls": "NamAmpModel::load_document() takes ownership of a serialized document and uses the same bounded inspection and architecture-aware weights_hash validation as file loading. The file loader delegates to the in-memory loader after bounded reading. No preset graph, browser playback, Windows live route, picker, or active-model membership is added by this checkpoint.",
+      "verification": {
+        "runtime": "make -s test-nam-model-runtime passes. With the bundled upstream NAM Core A2 example and local Guitar-TECHS prerecorded DI, file-backed and in-memory output is bit-for-bit equal for 4,096 stereo frames. The in-memory path rejects a document over its configured size limit and rejects a false weights_hash claim.",
+        "preset_wasapi_windows": "The published validation run reports the preset graph runtime, WASAPI preset processor, portable Windows host tests, and Windows cross-build passing. These are automated processor/build checks; they do not establish browser/WASM NAM playback or physical Windows endpoint behavior.",
+        "performance": "Release native A2 runtime on 48 kHz stereo, 128-frame callbacks (2.6667 ms budget), with 1,000 warm-up and 5,000 measured calls: whole NAM-call p95 budget use was 6.1963% at 0 dB input compensation and 6.2177% at +6 dB; both runs had 0/5,000 deadline misses. These are single-run desktop processor-call results, not incremental DSP-meter readings or device guarantees.",
+        "memory": "Reported model-memory lower bound is 58,188 B. Process RSS rose 3,440,640 B at 0 dB and 3,461,120 B at +6 dB during model load; these process-wide increases include Core/runtime and allocator overhead and are not exact model size.",
+        "open_host_gates": "Host load was not recorded, so these measurements are preliminary and do not support a stable-device claim. Browser/WASM playback and NAM-specific no-gap effect/preset/model switching remain open."
+      },
+      "remaining": [
+        "Integrate bounded in-memory NAM playback in browser/WASM and verify its output, realtime budget, and memory bounds with automated tests.",
+        "Integrate NAM into live preset/effect routes and implement automated no-gap model/effect/preset switching with preparation and reclamation off the audio callback.",
+        "Measure controlled-host and target-device CPU, memory, latency, and physical audio behavior; current single-run desktop measurements are not device evidence."
+      ],
+      "source_revision": {
+        "implementation_commit": "f076c3faf57ec1985152c580c90c2be4f1ce650f",
+        "nam_core_commit": "c52bc01c510fefeb466b674a6f4441719f690177",
+        "tonegrid_comparison_pin": "d1c6c58d9d4c36f3e6686228d0570c43df66004e"
+      },
+      "official_source": {
+        "urls": [
+          "https://github.com/kokizzu/multifx/commit/f076c3faf57ec1985152c580c90c2be4f1ce650f",
+          "https://github.com/sdatkinson/NeuralAmpModelerCore/tree/c52bc01c510fefeb466b674a6f4441719f690177",
+          "https://neural-amp-modeler.readthedocs.io/en/latest/model-file.html",
+          "https://github.com/gbenselum/tonegrid-source/tree/d1c6c58d9d4c36f3e6686228d0570c43df66004e"
+        ]
+      },
+      "source_urls": [
+        "https://github.com/kokizzu/multifx/commit/f076c3faf57ec1985152c580c90c2be4f1ce650f",
+        "https://github.com/sdatkinson/NeuralAmpModelerCore/tree/c52bc01c510fefeb466b674a6f4441719f690177",
+        "https://neural-amp-modeler.readthedocs.io/en/latest/model-file.html",
+        "https://github.com/gbenselum/tonegrid-source/tree/d1c6c58d9d4c36f3e6686228d0570c43df66004e"
+      ],
+      "qualification": "This publishes only bounded in-memory loading for the supported native NAM A2 runtime. It does not complete the broader NAM browser gate or NAM-specific no-gap switching. Host load was not recorded, and no stable-device or physical Windows claim is made. The ToneGrid source revision is retained as a comparison pin; no ToneGrid code, captures, IRs, presets, artwork, or lesson content is copied or bundled.",
+      "implementation_commit": "f076c3faf57ec1985152c580c90c2be4f1ce650f",
+      "status": "Published in f076c3faf57ec1985152c580c90c2be4f1ce650f on upstream main. Native runtime equivalence, size/hash rejection, preset/WASAPI/Windows automated checks, and the stated preliminary desktop measurements are recorded. Browser/WASM playback, NAM-specific no-gap switching, controlled-host timings, and physical-device checks remain open."
+    },
+    {
       "name": "ToneGrid source adoption — browser-local NAM metadata inspector",
       "date": "2026-12-17",
       "device": "ToneGrid public source crosswalk pinned at d1c6c58d9d4c36f3e6686228d0570c43df66004e; NAM format behavior is separately checked against the NAM model-file documentation.",
