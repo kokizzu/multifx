@@ -1,7 +1,7 @@
 import { redactDiagnosticText } from "./diagnostics.js";
 
-const STORAGE_KEY = "tabletfx.effect-scenes.v8";
-const SCENE_SCHEMA_VERSION = 8;
+const STORAGE_KEY = "tabletfx.effect-scenes.v9";
+const SCENE_SCHEMA_VERSION = 9;
 const SHARE_SCHEMA_VERSION = 1;
 const MAX_SHARE_BYTES = 64 * 1024;
 const FORMAT = "multifx.scene-share";
@@ -14,6 +14,7 @@ const PARAMETER_EFFECT_VERSIONS = Object.freeze({
   "envelope-wah": 1,
   compressor: 1,
   "guitar-graphic-eq": 1,
+  delay: 1,
   "post-chain-output-dsp": 1,
 });
 const SENSITIVE_TITLE = /(?:path|file|token|secret|password|credential|calibration|recording|model|api[-_ ]?key|authorization|email|https?:\/\/)/i;
@@ -175,6 +176,21 @@ function copyParameters(parameters) {
         gains_db: values.gains_db.map((gain, index) =>
           requireNumber(gain, -12, 12, `Graphic EQ band ${index + 1}`, 0.5)),
       };
+    } else if (effectId === "delay") {
+      requireExactKeys(values, [
+        "time_ms", "feedback", "mix", "tempo_sync", "bpm", "division",
+      ], "Standard Delay parameters");
+      if (typeof values.tempo_sync !== "boolean") {
+        throw new Error("Standard Delay tempo sync is unsupported.");
+      }
+      result[effectId] = {
+        time_ms: requireNumber(values.time_ms, 1, 16000, "Standard Delay time", 1),
+        feedback: requireNumber(values.feedback, 0, 0.95, "Standard Delay feedback", 0.01),
+        mix: requireNumber(values.mix, 0, 1, "Standard Delay mix", 0.01),
+        tempo_sync: values.tempo_sync,
+        bpm: requireNumber(values.bpm, 20, 300, "Standard Delay BPM", 1),
+        division: requireNumber(values.division, 0, 13, "Standard Delay division", 1),
+      };
     }
   }
   return result;
@@ -209,7 +225,7 @@ function projectSceneLibrary(parsed, effectSlotCount) {
   requireRecord(parsed, "Saved scene library");
   if (parsed.schemaVersion !== SCENE_SCHEMA_VERSION || !Array.isArray(parsed.slots) ||
       parsed.slots.length !== 8) {
-    throw new Error("Share packs currently require saved browser scene schema v8. Save or import scenes once to migrate older data.");
+    throw new Error("Share packs currently require saved browser scene schema v9. Save or import scenes once to migrate older data.");
   }
   const slots = parsed.slots.map((scene, index) => projectScene(scene, index, effectSlotCount));
   if (!slots.some(Boolean)) throw new Error("Save at least one scene before preparing a share file.");
@@ -303,7 +319,7 @@ export async function importPortableSceneShare(documentValue, currentEffectSlots
   const transfer = new DataTransfer();
   transfer.items.add(new File([
     JSON.stringify(sceneLibrary),
-  ], "multifx-shared-scenes-v8.json", { type: "application/json" }));
+  ], "multifx-shared-scenes-v9.json", { type: "application/json" }));
   input.files = transfer.files;
   input.dispatchEvent(new Event("change", { bubbles: true }));
   return { populatedSlots: sceneLibrary.slots.filter(Boolean).length };

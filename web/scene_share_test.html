@@ -71,13 +71,17 @@
           mode: "plate", time_seconds: 2.2, predelay_ms: 18,
           color_percent: 52, mix_percent: 28,
         },
+        delay: {
+          time_ms: 350, feedback: 0.25, mix: 0.25,
+          tempo_sync: false, bpm: 120, division: 4,
+        },
       },
       personal_path: "/home/kyz/hidden.wav",
       credential: "secret-value",
       model_bytes: "not-shareable",
     };
-    localStorage.setItem("tabletfx.effect-scenes.v8", JSON.stringify({
-      schemaVersion: 8,
+    localStorage.setItem("tabletfx.effect-scenes.v9", JSON.stringify({
+      schemaVersion: 9,
       slots: [sampleScene, null, null, null, null, null, null, null],
       private_notes: "must not export",
     }));

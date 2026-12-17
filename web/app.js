@@ -8064,13 +8064,14 @@ function enabledEffects() {
   return [...document.querySelectorAll("[data-effect]")].map((box) => box.checked);
 }
 
-const EFFECT_SCENE_STORAGE_KEY = "tabletfx.effect-scenes.v8";
-const LEGACY_EFFECT_SCENE_STORAGE_KEY = "tabletfx.effect-scenes.v7";
+const EFFECT_SCENE_STORAGE_KEY = "tabletfx.effect-scenes.v9";
+const LEGACY_EFFECT_SCENE_STORAGE_KEY = "tabletfx.effect-scenes.v8";
 const OLDER_EFFECT_SCENE_STORAGE_KEY = "tabletfx.effect-scenes.v6";
 const SECOND_OLDER_EFFECT_SCENE_STORAGE_KEY = "tabletfx.effect-scenes.v5";
 const OLDEST_EFFECT_SCENE_STORAGE_KEY = "tabletfx.effect-scenes.v1";
 const LEGACY_EFFECT_SCENE_STORAGE_KEYS = [
   LEGACY_EFFECT_SCENE_STORAGE_KEY,
+  "tabletfx.effect-scenes.v7",
   OLDER_EFFECT_SCENE_STORAGE_KEY,
   SECOND_OLDER_EFFECT_SCENE_STORAGE_KEY,
   "tabletfx.effect-scenes.v4",
@@ -8079,7 +8080,7 @@ const LEGACY_EFFECT_SCENE_STORAGE_KEYS = [
   OLDEST_EFFECT_SCENE_STORAGE_KEY,
 ];
 const EFFECT_SCENE_SLOT_COUNT = 8;
-const EFFECT_SCENE_SCHEMA_VERSION = 8;
+const EFFECT_SCENE_SCHEMA_VERSION = 9;
 const MAX_EFFECT_SCENE_IMPORT_BYTES = 65536;
 const GRUNT_BOOST_SCENE_EFFECT_ID = "grunt-boost-project-authored";
 const GRUNT_BOOST_SCENE_PARAMETER_ID = "gain_db";
@@ -8088,6 +8089,7 @@ const DATTORRO_SCENE_MODE_NAMES = ["room", "plate", "large"];
 const ENVELOPE_WAH_SCENE_EFFECT_ID = "envelope-wah";
 const STUDIO_COMPRESSOR_SCENE_EFFECT_ID = "compressor";
 const GUITAR_GRAPHIC_EQ_SCENE_EFFECT_ID = "guitar-graphic-eq";
+const STANDARD_DELAY_SCENE_EFFECT_ID = "delay";
 const ENVELOPE_WAH_DIRECTION_NAMES = ["up", "down"];
 const ENVELOPE_WAH_FILTER_MODE_NAMES = ["lowpass", "bandpass", "highpass"];
 let nextEffectSceneRequestId = 1;
@@ -8337,6 +8339,49 @@ function validateSavedGuitarGraphicEQSceneParameters(parameters) {
   };
 }
 
+function validateSavedStandardDelaySceneParameters(parameters) {
+  if (!isPlainRecord(parameters)) {
+    throw new Error("Saved Standard Delay parameters must be a keyed object.");
+  }
+  const expectedKeys = [
+    "time_ms", "feedback", "mix", "tempo_sync", "bpm", "division",
+  ];
+  if (Object.keys(parameters).length !== expectedKeys.length ||
+      expectedKeys.some((key) => !Object.prototype.hasOwnProperty.call(parameters, key))) {
+    throw new Error("Saved Standard Delay parameters are incomplete or unsupported.");
+  }
+  const feedbackScaled = typeof parameters.feedback === "number"
+    ? parameters.feedback * 100 : Number.NaN;
+  const mixScaled = typeof parameters.mix === "number"
+    ? parameters.mix * 100 : Number.NaN;
+  if (typeof parameters.time_ms !== "number" ||
+      !Number.isInteger(parameters.time_ms) || parameters.time_ms < 1 ||
+      parameters.time_ms > 16000 ||
+      typeof parameters.feedback !== "number" ||
+      !Number.isFinite(parameters.feedback) || parameters.feedback < 0 ||
+      parameters.feedback > 0.95 ||
+      Math.abs(feedbackScaled - Math.round(feedbackScaled)) >= 1e-6 ||
+      typeof parameters.mix !== "number" || !Number.isFinite(parameters.mix) ||
+      parameters.mix < 0 || parameters.mix > 1 ||
+      Math.abs(mixScaled - Math.round(mixScaled)) >= 1e-6 ||
+      typeof parameters.tempo_sync !== "boolean" ||
+      typeof parameters.bpm !== "number" || !Number.isInteger(parameters.bpm) ||
+      parameters.bpm < 20 || parameters.bpm > 300 ||
+      typeof parameters.division !== "number" ||
+      !Number.isInteger(parameters.division) ||
+      parameters.division < 0 || parameters.division > 13) {
+    throw new Error("Saved Standard Delay values are outside their supported ranges.");
+  }
+  return {
+    time_ms: parameters.time_ms,
+    feedback: parameters.feedback,
+    mix: parameters.mix,
+    tempo_sync: parameters.tempo_sync,
+    bpm: parameters.bpm,
+    division: parameters.division,
+  };
+}
+
 function validateSavedEffectSceneParameters(parameters, schemaVersion) {
   if (!isPlainRecord(parameters)) {
     throw new Error("Saved scene parameters must be a keyed object.");
@@ -8345,7 +8390,11 @@ function validateSavedEffectSceneParameters(parameters, schemaVersion) {
     return validateSavedGruntBoostSceneParameters(parameters);
   }
   const effectIds = Object.keys(parameters);
-  const supportedEffectIds = schemaVersion >= 7
+  const supportedEffectIds = schemaVersion >= 9
+    ? [GRUNT_BOOST_SCENE_EFFECT_ID, DATTORRO_SCENE_EFFECT_ID,
+      ENVELOPE_WAH_SCENE_EFFECT_ID, STUDIO_COMPRESSOR_SCENE_EFFECT_ID,
+      GUITAR_GRAPHIC_EQ_SCENE_EFFECT_ID, STANDARD_DELAY_SCENE_EFFECT_ID]
+    : schemaVersion >= 7
     ? [GRUNT_BOOST_SCENE_EFFECT_ID, DATTORRO_SCENE_EFFECT_ID,
       ENVELOPE_WAH_SCENE_EFFECT_ID, STUDIO_COMPRESSOR_SCENE_EFFECT_ID,
       GUITAR_GRAPHIC_EQ_SCENE_EFFECT_ID]
@@ -8399,7 +8448,28 @@ function validateSavedEffectSceneParameters(parameters, schemaVersion) {
         parameters[GUITAR_GRAPHIC_EQ_SCENE_EFFECT_ID],
       );
   }
+  if (schemaVersion >= 9 && Object.prototype.hasOwnProperty.call(
+    parameters, STANDARD_DELAY_SCENE_EFFECT_ID,
+  )) {
+    result[STANDARD_DELAY_SCENE_EFFECT_ID] =
+      validateSavedStandardDelaySceneParameters(
+        parameters[STANDARD_DELAY_SCENE_EFFECT_ID],
+      );
+  }
   return result;
+}
+
+function standardDelaySceneParameterObject() {
+  const delay = DEFAULT_PARAMETERS.delay;
+  const tempo = DEFAULT_PARAMETERS.delayTempo;
+  return {
+    time_ms: Number(delay[0]),
+    feedback: Number(delay[1]),
+    mix: Number(delay[2]),
+    tempo_sync: Number(tempo?.[0]) === 1,
+    bpm: Number(tempo?.[1] ?? 120),
+    division: Number(tempo?.[2] ?? 4),
+  };
 }
 
 function dattorroSceneParameterObject(values = DEFAULT_PARAMETERS.dattorroReverb) {
@@ -8468,7 +8538,7 @@ function emptyEffectSceneSlots() {
 
 function parseEffectSceneDocument(parsed) {
   if (!isPlainRecord(parsed) ||
-      ![1, 2, 3, 4, 5, 6, 7, EFFECT_SCENE_SCHEMA_VERSION].includes(parsed.schemaVersion) ||
+      ![1, 2, 3, 4, 5, 6, 7, 8, EFFECT_SCENE_SCHEMA_VERSION].includes(parsed.schemaVersion) ||
       !Array.isArray(parsed.slots) ||
       parsed.slots.length !== EFFECT_SCENE_SLOT_COUNT) {
     throw new Error("Saved scenes use an unsupported format; existing data was left untouched.");
@@ -9002,6 +9072,27 @@ function setBrowserPresetDelayUi(delay) {
   delayPreset.value = "custom";
 }
 
+function setBrowserSceneDelayUi(delay) {
+  DEFAULT_PARAMETERS.delay = [delay.time_ms, delay.feedback, delay.mix];
+  DEFAULT_PARAMETERS.delayTempo = [
+    delay.tempo_sync ? 1 : 0, delay.bpm, delay.division,
+  ];
+  delayMode.value = delay.tempo_sync ? "tempo" : "free";
+  delayMs.value = String(delay.time_ms);
+  delayMs.disabled = delay.tempo_sync;
+  delayBpm.value = String(delay.bpm);
+  delayBpm.disabled = !delay.tempo_sync;
+  delayDivision.value = String(delay.division);
+  delayDivision.disabled = !delay.tempo_sync;
+  delayMsValue.value = `${delay.time_ms.toFixed(0)} ms`;
+  delayBpmValue.value = `${delay.bpm.toFixed(0)} BPM`;
+  delayFeedback.value = String(delay.feedback);
+  delayFeedbackValue.value = `${Math.round(delay.feedback * 100)}%`;
+  delayMix.value = String(delay.mix);
+  delayMixValue.value = `${Math.round(delay.mix * 100)}%`;
+  delayPreset.value = "custom";
+}
+
 function setStudioCompressorUi(parameters, post = true) {
   const values = [
     parameters.threshold_db, parameters.ratio, parameters.knee_db,
@@ -9198,6 +9289,7 @@ function saveSelectedEffectScene() {
       [ENVELOPE_WAH_SCENE_EFFECT_ID]: envelopeWahSceneParameterObject(),
       [STUDIO_COMPRESSOR_SCENE_EFFECT_ID]: studioCompressorSceneParameterObject(),
       [GUITAR_GRAPHIC_EQ_SCENE_EFFECT_ID]: guitarGraphicEQSceneParameterObject(),
+      [STANDARD_DELAY_SCENE_EFFECT_ID]: standardDelaySceneParameterObject(),
     },
   };
   try {
@@ -9255,7 +9347,7 @@ function downloadEffectSceneLibrary() {
   const objectUrl = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = objectUrl;
-  link.download = "tabletfx-effect-scenes-v8.json";
+  link.download = "tabletfx-effect-scenes-v9.json";
   link.hidden = true;
   document.body.append(link);
   link.click();
@@ -9312,6 +9404,7 @@ async function loadSelectedEffectScene() {
   const previousEnvelopeWahParameters = DEFAULT_PARAMETERS.envelopeWah.slice();
   const previousStudioCompressorParameters = studioCompressorSceneParameterObject();
   const previousGuitarGraphicEQParameters = guitarGraphicEQSceneParameterObject();
+  const previousDelayParameters = standardDelaySceneParameterObject();
   const savedGruntBoostDb = scene.parameters?.[
     GRUNT_BOOST_SCENE_EFFECT_ID
   ]?.[GRUNT_BOOST_SCENE_PARAMETER_ID];
@@ -9324,6 +9417,9 @@ async function loadSelectedEffectScene() {
   ];
   const savedGuitarGraphicEQParameters = scene.parameters?.[
     GUITAR_GRAPHIC_EQ_SCENE_EFFECT_ID
+  ];
+  const savedDelayParameters = scene.parameters?.[
+    STANDARD_DELAY_SCENE_EFFECT_ID
   ];
   if (!workletNode) {
     setOutputDspUi(scene.outputDsp || defaultOutputDspSettings(), false);
@@ -9348,6 +9444,9 @@ async function loadSelectedEffectScene() {
     }
     if (savedGuitarGraphicEQParameters !== undefined) {
       setGuitarGraphicEQUi(savedGuitarGraphicEQParameters, false);
+    }
+    if (savedDelayParameters !== undefined) {
+      setBrowserSceneDelayUi(savedDelayParameters);
     }
     effectSceneStatus.value = `Loaded ${scene.name}; it will be active when playback starts.`;
     return { scene, applied: false };
@@ -9381,6 +9480,7 @@ async function loadSelectedEffectScene() {
     setEnvelopeWahUi(previousEnvelopeWahParameters, false);
     setStudioCompressorUi(previousStudioCompressorParameters, false);
     setGuitarGraphicEQUi(previousGuitarGraphicEQParameters, false);
+    setBrowserSceneDelayUi(previousDelayParameters);
     setOutputDspUi(previousOutputDsp, false);
     effectSceneStatus.value = result.failedField === "cleanBoostDb"
       ? "Scene not applied; its Clean Boost value was invalid."
@@ -9415,6 +9515,9 @@ async function loadSelectedEffectScene() {
   }
   if (savedGuitarGraphicEQParameters !== undefined) {
     setGuitarGraphicEQUi(savedGuitarGraphicEQParameters, false);
+  }
+  if (savedDelayParameters !== undefined) {
+    setBrowserSceneDelayUi(savedDelayParameters);
   }
   effectSceneStatus.value = `Loaded ${scene.name} · 256-frame effect fades.`;
   return { scene, applied: true, result };
@@ -44910,6 +45013,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
   const capture = async (
     scheduledToggle = null, liveSceneSlot = null, scheduledPitchChanges = [],
     liveVersionedPresetSceneId = null, liveOutputDspSettings = null,
+    liveSceneExpectedChanges = 1,
   ) => {
     playbackOffset = 0;
     let resetApplied = null;
@@ -44962,7 +45066,8 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
       const sceneAppliedPromise = waitForMessage("effect-scene-applied", nodeAtStart);
       sceneLoadButton.click();
       lastAppliedScene = await sceneAppliedPromise;
-      if (!lastAppliedScene.accepted || lastAppliedScene.changedCount !== 1 ||
+      if (!lastAppliedScene.accepted ||
+          lastAppliedScene.changedCount !== liveSceneExpectedChanges ||
           lastAppliedScene.captureSampleCount < 4096 * channels ||
           lastAppliedScene.captureSampleCount % channels !== 0) {
         throw new Error(`Live scene switch was not applied as one mask at a frame boundary: ${JSON.stringify(lastAppliedScene)}.`);
@@ -45211,6 +45316,55 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
           JSON.stringify(initialState.value)) {
       throw new Error("Malformed Guitar Graphic EQ scene parameters changed the UI or active effect mask.");
     }
+    const delayBeforeInvalidScene = {
+      parameters: DEFAULT_PARAMETERS.delay.slice(),
+      tempo: DEFAULT_PARAMETERS.delayTempo.slice(),
+      mode: delayMode.value,
+      time: delayMs.value,
+      bpm: delayBpm.value,
+      division: delayDivision.value,
+      feedback: delayFeedback.value,
+      mix: delayMix.value,
+    };
+    const invalidStandardDelaySceneMask = initialState.value.slice();
+    invalidStandardDelaySceneMask[21] = !invalidStandardDelaySceneMask[21];
+    const invalidStandardDelaySceneRequest = waitForMessage("effect-scene-applied");
+    workletNode.port.postMessage({
+      type: "apply-effect-scene",
+      requestId: 74011,
+      enabled: invalidStandardDelaySceneMask,
+      parameters: {
+        [STANDARD_DELAY_SCENE_EFFECT_ID]: {
+          time_ms: 500,
+          feedback: 0.4,
+          mix: 1.01,
+          tempo_sync: true,
+          bpm: 96,
+          division: 7,
+        },
+      },
+    });
+    const invalidStandardDelayScene = await invalidStandardDelaySceneRequest;
+    const afterInvalidStandardDelayStatePromise = waitForMessage("enabled-state");
+    workletNode.port.postMessage({ type: "inspect-enabled" });
+    const afterInvalidStandardDelayState = await afterInvalidStandardDelayStatePromise;
+    if (invalidStandardDelayScene.accepted ||
+        invalidStandardDelayScene.changedCount !== 0 ||
+        invalidStandardDelayScene.failedField !== "parameters" ||
+        JSON.stringify(DEFAULT_PARAMETERS.delay) !==
+          JSON.stringify(delayBeforeInvalidScene.parameters) ||
+        JSON.stringify(DEFAULT_PARAMETERS.delayTempo) !==
+          JSON.stringify(delayBeforeInvalidScene.tempo) ||
+        delayMode.value !== delayBeforeInvalidScene.mode ||
+        delayMs.value !== delayBeforeInvalidScene.time ||
+        delayBpm.value !== delayBeforeInvalidScene.bpm ||
+        delayDivision.value !== delayBeforeInvalidScene.division ||
+        delayFeedback.value !== delayBeforeInvalidScene.feedback ||
+        delayMix.value !== delayBeforeInvalidScene.mix ||
+        JSON.stringify(afterInvalidStandardDelayState.value) !==
+          JSON.stringify(initialState.value)) {
+      throw new Error("Malformed Standard Delay scene parameters changed the UI, saved controls, or active effect mask.");
+    }
     const invalidOutputDspMask = initialState.value.slice();
     invalidOutputDspMask[filterIndex] = !invalidOutputDspMask[filterIndex];
     const invalidWorkletOutputDsp = defaultOutputDspSettings();
@@ -45266,7 +45420,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
       throw new Error("Malformed Dattorro scene parameters changed the saved controls or active effect mask.");
     }
     const legacyEnabledMask = initialState.value.slice(0, -1);
-    for (const schemaVersion of [1, 2, 3, 4, 5, 6, 7, EFFECT_SCENE_SCHEMA_VERSION]) {
+    for (const schemaVersion of [1, 2, 3, 4, 5, 6, 7, 8, EFFECT_SCENE_SCHEMA_VERSION]) {
       const legacyScene = {
         name: `Legacy v${schemaVersion}`,
         enabled: legacyEnabledMask.slice(),
@@ -45321,7 +45475,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
         throw new Error(`Schema-v${schemaVersion} must preserve the exact prior 162-slot mask and migrate output DSP safely.`);
       }
     }
-    for (const schemaVersion of [1, 2, 3, 4, 5, 6, 7, EFFECT_SCENE_SCHEMA_VERSION]) {
+    for (const schemaVersion of [1, 2, 3, 4, 5, 6, 7, 8, EFFECT_SCENE_SCHEMA_VERSION]) {
       for (const malformedLength of [EFFECT_NAMES.length - 2,
         EFFECT_NAMES.length + 1]) {
         const malformed = { schemaVersion, slots: emptyEffectSceneSlots() };
@@ -45361,7 +45515,51 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
         error.message.includes("outside its supported range");
     }
     if (!invalidOutputDspSceneRejected) {
-      throw new Error("Schema-v8 scene import must reject out-of-range output DSP before changing saved slots.");
+      throw new Error("Schema-v9 scene import must reject out-of-range output DSP before changing saved slots.");
+    }
+    const invalidStandardDelaySceneDocument = {
+      schemaVersion: EFFECT_SCENE_SCHEMA_VERSION,
+      slots: emptyEffectSceneSlots(),
+    };
+    invalidStandardDelaySceneDocument.slots[0] = {
+      name: "Invalid Standard Delay",
+      enabled: legacyEnabledMask.slice(),
+      outputDsp: defaultOutputDspSettings(),
+      parameters: {
+        [STANDARD_DELAY_SCENE_EFFECT_ID]: {
+          time_ms: 350,
+          feedback: 0.25,
+          mix: 1.01,
+          tempo_sync: false,
+          bpm: 120,
+          division: 4,
+        },
+      },
+    };
+    let invalidStandardDelaySceneRejected = false;
+    try {
+      parseEffectSceneDocument(invalidStandardDelaySceneDocument);
+    } catch (error) {
+      invalidStandardDelaySceneRejected = error instanceof Error &&
+        error.message.includes("outside their supported ranges");
+    }
+    if (!invalidStandardDelaySceneRejected) {
+      throw new Error("Schema-v9 scene import must reject invalid Standard Delay values before replacing saved slots.");
+    }
+    const sceneStorageBeforeInvalidDelayImport =
+      localStorage.getItem(EFFECT_SCENE_STORAGE_KEY);
+    const sceneSlotsBeforeInvalidDelayImport = JSON.stringify(effectSceneStorage.slots);
+    let invalidStandardDelayImportRejected = false;
+    try {
+      importEffectSceneLibrary(JSON.stringify(invalidStandardDelaySceneDocument));
+    } catch {
+      invalidStandardDelayImportRejected = true;
+    }
+    if (!invalidStandardDelayImportRejected ||
+        localStorage.getItem(EFFECT_SCENE_STORAGE_KEY) !==
+          sceneStorageBeforeInvalidDelayImport ||
+        JSON.stringify(effectSceneStorage.slots) !== sceneSlotsBeforeInvalidDelayImport) {
+      throw new Error("Invalid schema-v9 Standard Delay import must be rejected before replacing browser storage or scene state.");
     }
 
     const legacySceneSlots = emptyEffectSceneSlots();
@@ -45435,6 +45633,40 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
           DATTORRO_SCENE_EFFECT_ID,
         )) {
       throw new Error("Legacy v3 parameterized scenes must retain their settings and append Dattorro as disabled.");
+    }
+    const legacyV8Slots = emptyEffectSceneSlots();
+    legacyV8Slots[0] = {
+      name: "Legacy v8",
+      enabled: legacyEnabledMask.slice(),
+      outputDsp: defaultOutputDspSettings(),
+      parameters: {
+        [GUITAR_GRAPHIC_EQ_SCENE_EFFECT_ID]: {
+          layout: "seven",
+          bandwidth_mode: "constant",
+          outer_band_mode: "peaking",
+          master_q: 1,
+          gains_db: Array(10).fill(0),
+        },
+      },
+    };
+    clearEffectSceneTestStorage();
+    localStorage.setItem(LEGACY_EFFECT_SCENE_STORAGE_KEY, JSON.stringify({
+      schemaVersion: 8,
+      slots: legacyV8Slots,
+    }));
+    const migratedLegacyV8Scenes = readEffectSceneStorage();
+    if (migratedLegacyV8Scenes.error ||
+        migratedLegacyV8Scenes.slots[0]?.name !== "Legacy v8" ||
+        migratedLegacyV8Scenes.slots[0]?.parameters?.[
+          GUITAR_GRAPHIC_EQ_SCENE_EFFECT_ID
+        ]?.layout !== "seven" ||
+        Object.prototype.hasOwnProperty.call(
+          migratedLegacyV8Scenes.slots[0]?.parameters || {},
+          STANDARD_DELAY_SCENE_EFFECT_ID,
+        ) ||
+        JSON.stringify(migratedLegacyV8Scenes.slots[0]?.outputDsp) !==
+          JSON.stringify(defaultOutputDspSettings())) {
+      throw new Error("Legacy v8 scenes must migrate from the prior storage key without inventing in-chain Delay settings.");
     }
     const invalidStoredGruntScenes = emptyEffectSceneSlots();
     invalidStoredGruntScenes[0] = {
@@ -46589,6 +46821,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
       compressorValues = DEFAULT_PARAMETERS.compressor,
       graphicEQValues = DEFAULT_PARAMETERS.guitarGraphicEQ,
       outputDspSettings = DEFAULT_PARAMETERS.outputDsp,
+      delayParameters = standardDelaySceneParameterObject(),
     ) => {
       sceneSlotSelect.value = String(slot);
       sceneNameInput.value = name;
@@ -46610,6 +46843,8 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
             JSON.stringify(studioCompressorSceneParameterObject(compressorValues)) ||
           JSON.stringify(saved.slots[slot]?.parameters?.[GUITAR_GRAPHIC_EQ_SCENE_EFFECT_ID]) !==
             JSON.stringify(guitarGraphicEQSceneParameterObject(graphicEQValues)) ||
+          JSON.stringify(saved.slots[slot]?.parameters?.[STANDARD_DELAY_SCENE_EFFECT_ID]) !==
+            JSON.stringify(delayParameters) ||
           JSON.stringify(saved.slots[slot]?.outputDsp) !==
             JSON.stringify(parseBrowserOutputDspSettings(outputDspSettings))) {
         throw new Error(`The browser did not persist effect scene ${name} correctly.`);
@@ -46638,6 +46873,13 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
     await setCleanBoostForTest(0);
     await setGruntBoostForTest(0);
     await setDattorroForTest([0, 1.5, 12, 40, 15]);
+    delayMode.value = "free";
+    delayMs.value = "350";
+    delayBpm.value = "120";
+    delayDivision.value = "4";
+    delayFeedback.value = "0.25";
+    delayMix.value = "0.25";
+    updateDelay();
     saveSceneForTest(0, "Clean", cleanSceneMask, 0, 0);
     await setSceneTestMask(filteredSceneMask);
     setOutputDspUi(nativePresetOutputDspSettings, false);
@@ -46685,12 +46927,29 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
     ];
     const guitarGraphicEQSceneMask = cleanSceneMask.slice();
     guitarGraphicEQSceneMask[25] = true;
+    guitarGraphicEQSceneMask[21] = true;
     await setSceneTestMask(guitarGraphicEQSceneMask);
     await setGuitarGraphicEQForTest(savedGuitarGraphicEQValues);
+    const savedDelaySceneParameters = {
+      time_ms: 257,
+      feedback: 0.4,
+      mix: 0.35,
+      tempo_sync: true,
+      bpm: 96,
+      division: 7,
+    };
+    delayMode.value = "tempo";
+    delayMs.value = String(savedDelaySceneParameters.time_ms);
+    delayBpm.value = String(savedDelaySceneParameters.bpm);
+    delayDivision.value = String(savedDelaySceneParameters.division);
+    delayFeedback.value = String(savedDelaySceneParameters.feedback);
+    delayMix.value = String(savedDelaySceneParameters.mix);
+    updateDelay();
     saveSceneForTest(
       7, "Guitar Graphic EQ Hollowbody", guitarGraphicEQSceneMask, 0, 12,
       DEFAULT_PARAMETERS.dattorroReverb, DEFAULT_PARAMETERS.envelopeWah,
       savedStudioCompressorParallelValues, savedGuitarGraphicEQValues,
+      DEFAULT_PARAMETERS.outputDsp, savedDelaySceneParameters,
     );
     const exportedSceneLibrary = serializeEffectSceneLibrary();
     const exportedSceneDocument = JSON.parse(exportedSceneLibrary);
@@ -46756,7 +47015,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
       const downloadedSceneDocument = downloadedSceneText
         ? JSON.parse(downloadedSceneText) : null;
       if (!downloadedBlob || downloadedFilename !==
-          "tabletfx-effect-scenes-v8.json" ||
+          "tabletfx-effect-scenes-v9.json" ||
           downloadedSceneDocument?.schemaVersion !== EFFECT_SCENE_SCHEMA_VERSION ||
           JSON.stringify(parseEffectSceneDocument(downloadedSceneDocument)) !==
             JSON.stringify(effectSceneStorage.slots)) {
@@ -46866,7 +47125,10 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
       exportButtonDownloadPassed: true,
       fileInputImportPassed: true,
       version2MigrationPreservedCleanBoost: true,
+      legacyV8MigratedWithoutInventingDelay: true,
       malformedImportRejectedWithoutMutation: true,
+      invalidStandardDelayImportRejectedWithoutMutation:
+        invalidStandardDelayImportRejected,
       oversizedImportRejectedWithoutMutation: true,
       audioStateUnchangedOnImport: true,
     };
@@ -47651,6 +47913,19 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
     await setGuitarGraphicEQForTest(flatGraphicEQValues);
     const guitarGraphicEQMemoryBeforeScene = await readEffectMemory(25);
     const guitarGraphicEQDryOutput = await capture();
+    const guitarGraphicEQSceneMaskWithoutDelay = guitarGraphicEQSceneMask.slice();
+    guitarGraphicEQSceneMaskWithoutDelay[21] = false;
+    await setSceneTestMask(guitarGraphicEQSceneMaskWithoutDelay);
+    await setGuitarGraphicEQForTest(savedGuitarGraphicEQValues);
+    const delayMemoryBeforeScene = await readEffectMemory(21);
+    const delayBaselineOutput = await capture();
+    delayMode.value = "free";
+    delayMs.value = "350";
+    delayBpm.value = "120";
+    delayDivision.value = "4";
+    delayFeedback.value = "0.25";
+    delayMix.value = "0.25";
+    updateDelay();
     const guitarGraphicEQSceneOutput = await capture(null, 7);
     const guitarGraphicEQSceneSwitch = measureSceneSwitch(
       guitarGraphicEQSceneOutput, lastAppliedScene,
@@ -47680,11 +47955,41 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
       guitarGraphicEQDifferenceSquared /
         Math.max(guitarGraphicEQDifferenceSamples, 1),
     );
+    const delayCompareStart = Math.max(
+      guitarGraphicEQSceneSwitch.switchFrame + 256 +
+        Math.round(312.5 * audioContext.sampleRate / 1000),
+      8192,
+    );
+    const delayCompareEnd = Math.min(reference.frames, delayCompareStart + 4096);
+    let delayDifferenceSquared = 0;
+    let delayDifferenceSamples = 0;
+    for (let frame = delayCompareStart; frame < delayCompareEnd; ++frame) {
+      for (let channel = 0; channel < channels; ++channel) {
+        const sampleIndex = frame * channels + channel;
+        delayDifferenceSquared += (
+          guitarGraphicEQSceneOutput[sampleIndex] -
+          delayBaselineOutput[sampleIndex]
+        ) ** 2;
+        delayDifferenceSamples += 1;
+      }
+    }
+    const delaySceneDifferenceRms = Math.sqrt(
+      delayDifferenceSquared / Math.max(delayDifferenceSamples, 1),
+    );
     const guitarGraphicEQMemoryAfterScene = await readEffectMemory(25);
+    const delaySceneMemoryAfter = await readEffectMemory(21);
     if (!lastAppliedScene?.accepted ||
         lastAppliedScene.parameters?.[
           GUITAR_GRAPHIC_EQ_SCENE_EFFECT_ID
         ]?.gains_db?.join(",") !== "-5,-3,-1,1,2,1,-1,0,0,0" ||
+        JSON.stringify(lastAppliedScene.parameters?.[
+          STANDARD_DELAY_SCENE_EFFECT_ID
+        ]) !== JSON.stringify(savedDelaySceneParameters) ||
+        JSON.stringify(DEFAULT_PARAMETERS.delay) !== "[257,0.4,0.35]" ||
+        JSON.stringify(DEFAULT_PARAMETERS.delayTempo) !== "[1,96,7]" ||
+        delayMode.value !== "tempo" || delayMs.value !== "257" ||
+        delayBpm.value !== "96" || delayDivision.value !== "7" ||
+        !delayMs.disabled || delayBpm.disabled || delayDivision.disabled ||
         JSON.stringify(DEFAULT_PARAMETERS.guitarGraphicEQ) !==
           JSON.stringify(savedGuitarGraphicEQValues) ||
         guitarGraphicVoiceControl.value !== "hollowbody" ||
@@ -47693,19 +47998,58 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
         workletNode !== originalWorkletNode ||
         guitarGraphicEQCompareEnd <= guitarGraphicEQCompareStart ||
         guitarGraphicEQSceneDifferenceRms < 1e-5 ||
+        delayCompareEnd <= delayCompareStart || delaySceneDifferenceRms < 1e-5 ||
         guitarGraphicEQMemoryAfterScene.bytes !==
           guitarGraphicEQMemoryBeforeScene.bytes ||
         guitarGraphicEQMemoryAfterScene.chainMemoryBytes !==
           guitarGraphicEQMemoryBeforeScene.chainMemoryBytes ||
         guitarGraphicEQMemoryAfterScene.wasmMemoryBytes !==
-          guitarGraphicEQMemoryBeforeScene.wasmMemoryBytes) {
-      throw new Error(`The saved Guitar Graphic EQ scene did not restore its curve and mask without a worklet restart or allocation: ${JSON.stringify({
+          guitarGraphicEQMemoryBeforeScene.wasmMemoryBytes ||
+        delaySceneMemoryAfter.bytes !== delayMemoryBeforeScene.bytes ||
+        delaySceneMemoryAfter.chainMemoryBytes !== delayMemoryBeforeScene.chainMemoryBytes ||
+        delaySceneMemoryAfter.wasmMemoryBytes !== delayMemoryBeforeScene.wasmMemoryBytes) {
+      throw new Error(`The saved Guitar Graphic EQ and Standard Delay scene did not restore its settings without a worklet restart or allocation: ${JSON.stringify({
         applied: lastAppliedScene,
         parameters: DEFAULT_PARAMETERS.guitarGraphicEQ,
+        delay: {
+          parameters: DEFAULT_PARAMETERS.delay,
+          tempo: DEFAULT_PARAMETERS.delayTempo,
+          mode: delayMode.value,
+          timeDisabled: delayMs.disabled,
+          bpmDisabled: delayBpm.disabled,
+          divisionDisabled: delayDivision.disabled,
+          differenceRms: delaySceneDifferenceRms,
+          compareStart: delayCompareStart,
+          compareEnd: delayCompareEnd,
+          memoryBefore: delayMemoryBeforeScene,
+          memoryAfter: delaySceneMemoryAfter,
+        },
         voice: guitarGraphicVoiceControl.value,
         differenceRms: guitarGraphicEQSceneDifferenceRms,
         memoryBefore: guitarGraphicEQMemoryBeforeScene,
         memoryAfter: guitarGraphicEQMemoryAfterScene,
+      })}`);
+    }
+    const delayBypassedSceneOutput = await capture(null, 0, [], null, null, 2);
+    const delayBypassedSceneSwitch = measureSceneSwitch(
+      delayBypassedSceneOutput, lastAppliedScene, "Standard Delay bypass scene", false,
+    );
+    const delayBypassedMask = await inspectAppliedSceneMask();
+    if (!lastAppliedScene?.accepted ||
+        delayBypassedSceneSwitch.changedEffects !== 2 ||
+        lastAppliedScene.parameters?.[STANDARD_DELAY_SCENE_EFFECT_ID]?.time_ms !== 350 ||
+        lastAppliedScene.parameters?.[STANDARD_DELAY_SCENE_EFFECT_ID]?.tempo_sync !== false ||
+        JSON.stringify(DEFAULT_PARAMETERS.delay) !== "[350,0.25,0.25]" ||
+        JSON.stringify(DEFAULT_PARAMETERS.delayTempo) !== "[0,120,4]" ||
+        delayBypassedMask[21] !== false ||
+        JSON.stringify(delayBypassedMask) !== JSON.stringify(cleanSceneMask) ||
+        workletNode !== originalWorkletNode) {
+      throw new Error(`The Clean scene did not restore the free-time Standard Delay state while bypassing without a gap: ${JSON.stringify({
+        applied: lastAppliedScene,
+        delay: DEFAULT_PARAMETERS.delay,
+        tempo: DEFAULT_PARAMETERS.delayTempo,
+        enabled: delayBypassedMask[21],
+        transition: delayBypassedSceneSwitch,
       })}`);
     }
     await setSceneTestMask(cleanSceneMask);
@@ -48151,6 +48495,18 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
         effectMemoryBytes: guitarGraphicEQPresetMemoryAfter.bytes,
         chainMemoryBytes: guitarGraphicEQPresetMemoryAfter.chainMemoryBytes,
         wasmMemoryBytes: guitarGraphicEQPresetMemoryAfter.wasmMemoryBytes,
+        inChainStandardDelay: {
+          parameters: savedDelaySceneParameters,
+          enable: guitarGraphicEQSceneSwitch,
+          bypass: delayBypassedSceneSwitch,
+          outputDifferenceRms: delaySceneDifferenceRms,
+          effectStateBytesBefore: delayMemoryBeforeScene.bytes,
+          effectStateBytesAfter: delaySceneMemoryAfter.bytes,
+          chainMemoryBytesBefore: delayMemoryBeforeScene.chainMemoryBytes,
+          chainMemoryBytesAfter: delaySceneMemoryAfter.chainMemoryBytes,
+          wasmMemoryBytesBefore: delayMemoryBeforeScene.wasmMemoryBytes,
+          wasmMemoryBytesAfter: delaySceneMemoryAfter.wasmMemoryBytes,
+        },
       },
       effectSceneSwitch: {
         savedSlots: 8,

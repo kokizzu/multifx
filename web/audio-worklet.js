@@ -2888,16 +2888,19 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       let studioCompressorParameters = null;
       let hasGuitarGraphicEQParameters = false;
       let guitarGraphicEQParameters = null;
+      let hasStandardDelayParameters = false;
+      let standardDelayParameters = null;
       let parametersValid = !hasParameters;
       if (hasParameters && message.type === "apply-effect-scene" &&
           requestedParameters !== null &&
           typeof requestedParameters === "object" &&
           !Array.isArray(requestedParameters)) {
         const effectIds = Object.keys(requestedParameters);
-        parametersValid = effectIds.length <= 5 && effectIds.every(
+        parametersValid = effectIds.length <= 6 && effectIds.every(
           (effectId) => effectId === "grunt-boost-project-authored" ||
             effectId === "dattorro-reverb" || effectId === "envelope-wah" ||
-            effectId === "compressor" || effectId === "guitar-graphic-eq",
+            effectId === "compressor" || effectId === "guitar-graphic-eq" ||
+            effectId === "delay",
         );
         if (parametersValid && effectIds.includes("grunt-boost-project-authored")) {
           const gruntBoostParameters = requestedParameters[
@@ -3044,6 +3047,47 @@ class TabletFxProcessor extends AudioWorkletProcessor {
             });
           parametersValid = hasGuitarGraphicEQParameters;
         }
+        if (parametersValid && effectIds.includes("delay")) {
+          standardDelayParameters = requestedParameters.delay;
+          const expectedKeys = [
+            "time_ms", "feedback", "mix", "tempo_sync", "bpm", "division",
+          ];
+          const hasExactKeys = standardDelayParameters !== null &&
+            typeof standardDelayParameters === "object" &&
+            !Array.isArray(standardDelayParameters) &&
+            Object.keys(standardDelayParameters).length === expectedKeys.length &&
+            expectedKeys.every((key) => Object.prototype.hasOwnProperty.call(
+              standardDelayParameters, key,
+            ));
+          const feedbackScaled = typeof standardDelayParameters?.feedback === "number"
+            ? standardDelayParameters.feedback * 100 : Number.NaN;
+          const mixScaled = typeof standardDelayParameters?.mix === "number"
+            ? standardDelayParameters.mix * 100 : Number.NaN;
+          hasStandardDelayParameters = hasExactKeys &&
+            typeof standardDelayParameters.time_ms === "number" &&
+            Number.isInteger(standardDelayParameters.time_ms) &&
+            standardDelayParameters.time_ms >= 1 &&
+            standardDelayParameters.time_ms <= 16000 &&
+            typeof standardDelayParameters.feedback === "number" &&
+            Number.isFinite(standardDelayParameters.feedback) &&
+            standardDelayParameters.feedback >= 0 &&
+            standardDelayParameters.feedback <= 0.95 &&
+            Math.abs(feedbackScaled - Math.round(feedbackScaled)) < 1e-6 &&
+            typeof standardDelayParameters.mix === "number" &&
+            Number.isFinite(standardDelayParameters.mix) &&
+            standardDelayParameters.mix >= 0 && standardDelayParameters.mix <= 1 &&
+            Math.abs(mixScaled - Math.round(mixScaled)) < 1e-6 &&
+            typeof standardDelayParameters.tempo_sync === "boolean" &&
+            typeof standardDelayParameters.bpm === "number" &&
+            Number.isInteger(standardDelayParameters.bpm) &&
+            standardDelayParameters.bpm >= 20 &&
+            standardDelayParameters.bpm <= 300 &&
+            typeof standardDelayParameters.division === "number" &&
+            Number.isInteger(standardDelayParameters.division) &&
+            standardDelayParameters.division >= 0 &&
+            standardDelayParameters.division <= 13;
+          parametersValid = hasStandardDelayParameters;
+        }
       }
       let accepted = Array.isArray(requested) &&
         requested.length === EFFECTS.length &&
@@ -3164,6 +3208,24 @@ class TabletFxProcessor extends AudioWorkletProcessor {
           guitarGraphicEQParameters.outer_band_mode === "shelving" ? 1 : 0,
         );
       }
+      if (accepted && hasStandardDelayParameters) {
+        if (standardDelayParameters.tempo_sync) {
+          this.module._tf_chain_set_delay_tempo(
+            this.chain,
+            standardDelayParameters.bpm,
+            standardDelayParameters.division,
+            standardDelayParameters.feedback,
+            standardDelayParameters.mix,
+          );
+        } else {
+          this.module._tf_chain_set_delay(
+            this.chain,
+            standardDelayParameters.time_ms,
+            standardDelayParameters.feedback,
+            standardDelayParameters.mix,
+          );
+        }
+      }
       if (accepted && hasOutputDsp) {
         if (configureOutputDsp(
           this.module, this.chain, requestedOutputDsp,
@@ -3217,6 +3279,12 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         response.parameters = {
           ...response.parameters,
           "guitar-graphic-eq": { ...guitarGraphicEQParameters },
+        };
+      }
+      if (accepted && hasStandardDelayParameters) {
+        response.parameters = {
+          ...response.parameters,
+          delay: { ...standardDelayParameters },
         };
       }
       this.port.postMessage(response);
