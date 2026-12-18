@@ -611,6 +611,14 @@ function defaultOutputDspSettings() {
       },
     },
     delay: { enabled: false, time_ms: 320, feedback_percent: 25, mix_percent: 18 },
+    reverb: {
+      enabled: false,
+      mode: "room",
+      time_seconds: 1.5,
+      predelay_ms: 12,
+      color_percent: 40,
+      mix_percent: 15,
+    },
   };
 }
 
@@ -2277,6 +2285,16 @@ const outputDelayFeedback = document.querySelector("#output-delay-feedback");
 const outputDelayFeedbackValue = document.querySelector("#output-delay-feedback-value");
 const outputDelayMix = document.querySelector("#output-delay-mix");
 const outputDelayMixValue = document.querySelector("#output-delay-mix-value");
+const outputReverbEnabled = document.querySelector("#output-reverb-enabled");
+const outputReverbMode = document.querySelector("#output-reverb-mode");
+const outputReverbTime = document.querySelector("#output-reverb-time");
+const outputReverbTimeValue = document.querySelector("#output-reverb-time-value");
+const outputReverbPredelay = document.querySelector("#output-reverb-predelay");
+const outputReverbPredelayValue = document.querySelector("#output-reverb-predelay-value");
+const outputReverbColor = document.querySelector("#output-reverb-color");
+const outputReverbColorValue = document.querySelector("#output-reverb-color-value");
+const outputReverbMix = document.querySelector("#output-reverb-mix");
+const outputReverbMixValue = document.querySelector("#output-reverb-mix-value");
 const outputDspStatus = document.querySelector("#output-dsp-status");
 const primeGlobalEqBrowserProfile = document.querySelector("#prime-global-eq-browser-profile");
 const primeGlobalEqProfileContainer = document.querySelector("#prime-global-eq-profile-controls");
@@ -8067,13 +8085,14 @@ function enabledEffects() {
   return [...document.querySelectorAll("[data-effect]")].map((box) => box.checked);
 }
 
-const EFFECT_SCENE_STORAGE_KEY = "tabletfx.effect-scenes.v10";
-const LEGACY_EFFECT_SCENE_STORAGE_KEY = "tabletfx.effect-scenes.v9";
+const EFFECT_SCENE_STORAGE_KEY = "tabletfx.effect-scenes.v11";
+const LEGACY_EFFECT_SCENE_STORAGE_KEY = "tabletfx.effect-scenes.v10";
 const OLDER_EFFECT_SCENE_STORAGE_KEY = "tabletfx.effect-scenes.v6";
 const SECOND_OLDER_EFFECT_SCENE_STORAGE_KEY = "tabletfx.effect-scenes.v5";
 const OLDEST_EFFECT_SCENE_STORAGE_KEY = "tabletfx.effect-scenes.v1";
 const LEGACY_EFFECT_SCENE_STORAGE_KEYS = [
   LEGACY_EFFECT_SCENE_STORAGE_KEY,
+  "tabletfx.effect-scenes.v9",
   "tabletfx.effect-scenes.v8",
   "tabletfx.effect-scenes.v7",
   OLDER_EFFECT_SCENE_STORAGE_KEY,
@@ -8084,7 +8103,7 @@ const LEGACY_EFFECT_SCENE_STORAGE_KEYS = [
   OLDEST_EFFECT_SCENE_STORAGE_KEY,
 ];
 const EFFECT_SCENE_SLOT_COUNT = 8;
-const EFFECT_SCENE_SCHEMA_VERSION = 10;
+const EFFECT_SCENE_SCHEMA_VERSION = 11;
 const MAX_EFFECT_SCENE_IMPORT_BYTES = 65536;
 const GRUNT_BOOST_SCENE_EFFECT_ID = "grunt-boost-project-authored";
 const GRUNT_BOOST_SCENE_PARAMETER_ID = "gain_db";
@@ -8107,11 +8126,15 @@ function isPlainRecord(value) {
   return prototype === Object.prototype || prototype === null;
 }
 
-function parseBrowserOutputDspSettings(value, label = "Output DSP settings") {
+function parseBrowserOutputDspSettings(
+  value, label = "Output DSP settings", allowLegacy = false,
+) {
   const exactKeys = (record, keys) => isPlainRecord(record) &&
     Object.keys(record).length === keys.length &&
     keys.every((key) => Object.prototype.hasOwnProperty.call(record, key));
-  if (!exactKeys(value, ["modulation", "delay"]) ||
+  const hasCurrentShape = exactKeys(value, ["modulation", "delay", "reverb"]);
+  const hasLegacyShape = allowLegacy && exactKeys(value, ["modulation", "delay"]);
+  if ((!hasCurrentShape && !hasLegacyShape) ||
       !exactKeys(value.modulation, ["enabled", "type", "voices"]) ||
       !exactKeys(value.delay, ["enabled", "time_ms", "feedback_percent", "mix_percent"]) ||
       !exactKeys(value.modulation.voices, ["chorus", "tremolo", "phaser", "flanger"])) {
@@ -8150,6 +8173,20 @@ function parseBrowserOutputDspSettings(value, label = "Output DSP settings") {
       delay.mix_percent < 0 || delay.mix_percent > 100) {
     throw new Error(`${label} delay time, feedback, or mix is outside its supported range.`);
   }
+  const reverb = hasCurrentShape ? value.reverb : defaultOutputDspSettings().reverb;
+  if (!exactKeys(reverb, ["enabled", "mode", "time_seconds", "predelay_ms", "color_percent", "mix_percent"]) ||
+      typeof reverb.enabled !== "boolean" ||
+      !["room", "plate", "large"].includes(reverb.mode) ||
+      typeof reverb.time_seconds !== "number" || !Number.isFinite(reverb.time_seconds) ||
+      reverb.time_seconds < 0.2 || reverb.time_seconds > 10 ||
+      typeof reverb.predelay_ms !== "number" || !Number.isFinite(reverb.predelay_ms) ||
+      reverb.predelay_ms < 0 || reverb.predelay_ms > 100 ||
+      typeof reverb.color_percent !== "number" || !Number.isFinite(reverb.color_percent) ||
+      reverb.color_percent < 0 || reverb.color_percent > 100 ||
+      typeof reverb.mix_percent !== "number" || !Number.isFinite(reverb.mix_percent) ||
+      reverb.mix_percent < 0 || reverb.mix_percent > 100) {
+    throw new Error(`${label} reverb mode, time, pre-delay, color, or mix is outside its supported range.`);
+  }
   return {
     modulation: {
       enabled: modulation.enabled,
@@ -8161,6 +8198,14 @@ function parseBrowserOutputDspSettings(value, label = "Output DSP settings") {
       time_ms: delay.time_ms,
       feedback_percent: delay.feedback_percent,
       mix_percent: delay.mix_percent,
+    },
+    reverb: {
+      enabled: reverb.enabled,
+      mode: reverb.mode,
+      time_seconds: reverb.time_seconds,
+      predelay_ms: reverb.predelay_ms,
+      color_percent: reverb.color_percent,
+      mix_percent: reverb.mix_percent,
     },
   };
 }
@@ -8569,7 +8614,7 @@ function emptyEffectSceneSlots() {
 
 function parseEffectSceneDocument(parsed) {
   if (!isPlainRecord(parsed) ||
-      ![1, 2, 3, 4, 5, 6, 7, 8, 9, EFFECT_SCENE_SCHEMA_VERSION].includes(parsed.schemaVersion) ||
+      ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, EFFECT_SCENE_SCHEMA_VERSION].includes(parsed.schemaVersion) ||
       !Array.isArray(parsed.slots) ||
       parsed.slots.length !== EFFECT_SCENE_SLOT_COUNT) {
     throw new Error("Saved scenes use an unsupported format; existing data was left untouched.");
@@ -8592,9 +8637,15 @@ function parseEffectSceneDocument(parsed) {
         ? [...scene.enabled, false]
         : scene.enabled.slice(),
       outputDsp: parsed.schemaVersion >= 8
-        ? parseBrowserOutputDspSettings(scene.outputDsp, "Saved scene output DSP")
+        ? parseBrowserOutputDspSettings(
+          scene.outputDsp, "Saved scene output DSP", parsed.schemaVersion < 11,
+        )
         : defaultOutputDspSettings(),
     };
+    if (parsed.schemaVersion < 11 && parsed.schemaVersion >= 8 &&
+        Object.prototype.hasOwnProperty.call(scene.outputDsp || {}, "reverb")) {
+      throw new Error("Saved scene output DSP reverb requires schema v11.");
+    }
     if (parsed.schemaVersion >= 2 &&
         Object.prototype.hasOwnProperty.call(scene, "cleanBoostDb")) {
       const cleanBoostDb = scene.cleanBoostDb;
@@ -8959,19 +9010,25 @@ function parseBrowserPresetDocument(documentText) {
     "tempo", "quality", "stages", "assets", "controllers", "scenes",
   ], ["output_dsp"]);
   if (documentValue.format !== "multifx.preset" ||
-      ![2, 3].includes(documentValue.schema_version)) {
-    throw new Error("Browser preset import supports native schema versions 2 and 3.");
+      ![2, 3, 4].includes(documentValue.schema_version)) {
+    throw new Error("Browser preset import supports native schema versions 2 through 4.");
   }
-  if (documentValue.schema_version === 3 &&
+  if (documentValue.schema_version >= 3 &&
       !Object.prototype.hasOwnProperty.call(documentValue, "output_dsp")) {
-    throw new Error("Native schema v3 presets must include output_dsp settings.");
+    throw new Error("Native schema v3 and v4 presets must include output_dsp settings.");
   }
   if (documentValue.schema_version === 2 &&
       Object.prototype.hasOwnProperty.call(documentValue, "output_dsp")) {
     throw new Error("Preset output_dsp requires schema v3.");
   }
-  if (documentValue.schema_version === 3) {
-    parseBrowserOutputDspSettings(documentValue.output_dsp, "Preset output DSP");
+  if (documentValue.schema_version >= 3) {
+    if (documentValue.schema_version === 3 &&
+        Object.prototype.hasOwnProperty.call(documentValue.output_dsp, "reverb")) {
+      throw new Error("Post-chain reverb settings require native schema v4.");
+    }
+    parseBrowserOutputDspSettings(
+      documentValue.output_dsp, "Preset output DSP", documentValue.schema_version === 3,
+    );
   }
   validateBrowserPresetId(documentValue.id, "Preset ID");
   validateBrowserPresetName(documentValue.name, "Preset name");
@@ -9065,11 +9122,16 @@ function parseBrowserPresetDocument(documentText) {
     ], ["output_dsp"]);
     if (documentValue.schema_version === 2 &&
         Object.prototype.hasOwnProperty.call(scene, "output_dsp")) {
-      throw new Error(`Preset scene '${scene.id}' output_dsp requires schema v3.`);
+      throw new Error(`Preset scene '${scene.id}' output_dsp requires schema v3 or v4.`);
     }
     if (Object.prototype.hasOwnProperty.call(scene, "output_dsp")) {
+      if (documentValue.schema_version === 3 &&
+          Object.prototype.hasOwnProperty.call(scene.output_dsp, "reverb")) {
+        throw new Error(`Preset scene '${scene.id}' output reverb requires schema v4.`);
+      }
       parseBrowserOutputDspSettings(
         scene.output_dsp, `Preset scene '${scene.id}' output DSP`,
+        documentValue.schema_version === 3,
       );
     }
     validateBrowserPresetId(scene.id, `Preset scene ${index + 1} ID`);
@@ -9133,7 +9195,10 @@ function resolveBrowserPresetState(documentValue, sceneId, currentEnabled) {
   const namAsset = namConfiguration?.asset ?? null;
   let sceneName = "Base preset";
   let outputDsp = documentValue.schema_version >= 3
-    ? parseBrowserOutputDspSettings(documentValue.output_dsp, "Preset output DSP")
+    ? parseBrowserOutputDspSettings(
+      documentValue.output_dsp, "Preset output DSP",
+      documentValue.schema_version === 3,
+    )
     : defaultOutputDspSettings();
   if (sceneId !== "") {
     const scene = documentValue.scenes.find((candidate) => candidate.id === sceneId);
@@ -9142,6 +9207,7 @@ function resolveBrowserPresetState(documentValue, sceneId, currentEnabled) {
     if (scene.output_dsp !== undefined) {
       outputDsp = parseBrowserOutputDspSettings(
         scene.output_dsp, `Preset scene '${scene.id}' output DSP`,
+        documentValue.schema_version === 3,
       );
     }
     for (const override of scene.overrides) {
@@ -9598,7 +9664,7 @@ function downloadEffectSceneLibrary() {
   const objectUrl = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = objectUrl;
-  link.download = "tabletfx-effect-scenes-v10.json";
+  link.download = "tabletfx-effect-scenes-v11.json";
   link.hidden = true;
   document.body.append(link);
   link.click();
@@ -13199,7 +13265,8 @@ async function setupProcessor(testOptions = null) {
       outputDspMemoryBytes = Number(message.memoryBytes) || outputDspMemoryBytes;
       outputDspStatus.value = message.accepted
         ? DEFAULT_PARAMETERS.outputDsp.modulation.enabled ||
-          DEFAULT_PARAMETERS.outputDsp.delay.enabled
+          DEFAULT_PARAMETERS.outputDsp.delay.enabled ||
+          DEFAULT_PARAMETERS.outputDsp.reverb.enabled
           ? `Post-chain output DSP ready · ${bytesLabel(outputDspMemoryBytes)} prepared state.`
           : "Output effects are off."
         : "Output DSP settings were rejected; the previous settings remain active.";
@@ -15095,7 +15162,18 @@ function setOutputDspUi(settings, post = false) {
   outputDelayFeedbackValue.value = `${Math.round(next.delay.feedback_percent)}%`;
   outputDelayMix.value = String(next.delay.mix_percent);
   outputDelayMixValue.value = `${Math.round(next.delay.mix_percent)}%`;
-  const outputDspActive = next.modulation.enabled || next.delay.enabled;
+  outputReverbEnabled.checked = next.reverb.enabled;
+  outputReverbMode.value = next.reverb.mode;
+  outputReverbTime.value = String(next.reverb.time_seconds);
+  outputReverbTimeValue.value = `${next.reverb.time_seconds.toFixed(1)} s`;
+  outputReverbPredelay.value = String(next.reverb.predelay_ms);
+  outputReverbPredelayValue.value = `${Math.round(next.reverb.predelay_ms)} ms`;
+  outputReverbColor.value = String(next.reverb.color_percent);
+  outputReverbColorValue.value = `${Math.round(next.reverb.color_percent)}%`;
+  outputReverbMix.value = String(next.reverb.mix_percent);
+  outputReverbMixValue.value = `${Math.round(next.reverb.mix_percent)}%`;
+  const outputDspActive = next.modulation.enabled || next.delay.enabled ||
+    next.reverb.enabled;
   outputDspStatus.value = !outputDspActive
     ? "Output effects are off."
     : !workletNode
@@ -15123,6 +15201,12 @@ function updateOutputDspFromControls() {
   next.delay.time_ms = Number(outputDelayTime.value);
   next.delay.feedback_percent = Number(outputDelayFeedback.value);
   next.delay.mix_percent = Number(outputDelayMix.value);
+  next.reverb.enabled = outputReverbEnabled.checked;
+  next.reverb.mode = outputReverbMode.value;
+  next.reverb.time_seconds = Number(outputReverbTime.value);
+  next.reverb.predelay_ms = Number(outputReverbPredelay.value);
+  next.reverb.color_percent = Number(outputReverbColor.value);
+  next.reverb.mix_percent = Number(outputReverbMix.value);
   setOutputDspUi(next, true);
 }
 
@@ -15136,6 +15220,12 @@ outputDelayEnabled.addEventListener("change", updateOutputDspFromControls);
 outputDelayTime.addEventListener("input", updateOutputDspFromControls);
 outputDelayFeedback.addEventListener("input", updateOutputDspFromControls);
 outputDelayMix.addEventListener("input", updateOutputDspFromControls);
+outputReverbEnabled.addEventListener("change", updateOutputDspFromControls);
+outputReverbMode.addEventListener("change", updateOutputDspFromControls);
+outputReverbTime.addEventListener("input", updateOutputDspFromControls);
+outputReverbPredelay.addEventListener("input", updateOutputDspFromControls);
+outputReverbColor.addEventListener("input", updateOutputDspFromControls);
+outputReverbMix.addEventListener("input", updateOutputDspFromControls);
 
 pitchSemitones.addEventListener("input", () => {
   const value = Number(pitchSemitones.value);
@@ -45916,6 +46006,21 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
     return Math.sqrt(sum / Math.max(last - first, 1));
   };
   try {
+    const outputReverbEnabled = document.querySelector("#output-reverb-enabled");
+    const outputReverbMode = document.querySelector("#output-reverb-mode");
+    const outputReverbTime = document.querySelector("#output-reverb-time");
+    const outputReverbPredelay = document.querySelector("#output-reverb-predelay");
+    const outputReverbColor = document.querySelector("#output-reverb-color");
+    const outputReverbMix = document.querySelector("#output-reverb-mix");
+    if (!outputReverbEnabled || !outputReverbMode || !outputReverbTime ||
+        !outputReverbPredelay || !outputReverbColor || !outputReverbMix ||
+        outputReverbEnabled.checked || outputReverbMode.value !== "room" ||
+        Number(outputReverbTime.value) !== 1.5 ||
+        Number(outputReverbPredelay.value) !== 12 ||
+        Number(outputReverbColor.value) !== 40 ||
+        Number(outputReverbMix.value) !== 15) {
+      throw new Error("Post-chain reverb controls must expose the safe, disabled ToneGrid-derived defaults.");
+    }
     if (!document.querySelector("#effect-scene-slot") ||
         !document.querySelector("#effect-scene-name") ||
         !document.querySelector("#effect-scene-save") ||
@@ -46213,7 +46318,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
       throw new Error("Malformed Dattorro scene parameters changed the saved controls or active effect mask.");
     }
     const legacyEnabledMask = initialState.value.slice(0, -1);
-    for (const schemaVersion of [1, 2, 3, 4, 5, 6, 7, 8, 9, EFFECT_SCENE_SCHEMA_VERSION]) {
+    for (const schemaVersion of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, EFFECT_SCENE_SCHEMA_VERSION]) {
       const legacyScene = {
         name: `Legacy v${schemaVersion}`,
         enabled: legacyEnabledMask.slice(),
@@ -46240,6 +46345,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
       }
       if (schemaVersion >= 8) {
         legacyScene.outputDsp = defaultOutputDspSettings();
+        if (schemaVersion < 11) delete legacyScene.outputDsp.reverb;
       }
       const document = { schemaVersion, slots: emptyEffectSceneSlots() };
       document.slots[0] = legacyScene;
@@ -46268,7 +46374,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
         throw new Error(`Schema-v${schemaVersion} must preserve the exact prior 162-slot mask and migrate output DSP safely.`);
       }
     }
-    for (const schemaVersion of [1, 2, 3, 4, 5, 6, 7, 8, 9, EFFECT_SCENE_SCHEMA_VERSION]) {
+    for (const schemaVersion of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, EFFECT_SCENE_SCHEMA_VERSION]) {
       for (const malformedLength of [EFFECT_NAMES.length - 2,
         EFFECT_NAMES.length + 1]) {
         const malformed = { schemaVersion, slots: emptyEffectSceneSlots() };
@@ -46278,6 +46384,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
         };
         if (schemaVersion >= 8) {
           malformed.slots[0].outputDsp = defaultOutputDspSettings();
+          if (schemaVersion < 11) delete malformed.slots[0].outputDsp.reverb;
         }
         let rejected = false;
         try {
@@ -46308,7 +46415,26 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
         error.message.includes("outside its supported range");
     }
     if (!invalidOutputDspSceneRejected) {
-      throw new Error("Schema-v9 scene import must reject out-of-range output DSP before changing saved slots.");
+      throw new Error("Schema-v11 scene import must reject out-of-range output DSP before changing saved slots.");
+    }
+    const futureOutputDspSceneDocument = {
+      schemaVersion: 10,
+      slots: emptyEffectSceneSlots(),
+    };
+    futureOutputDspSceneDocument.slots[0] = {
+      name: "Future output DSP field",
+      enabled: legacyEnabledMask.slice(),
+      outputDsp: defaultOutputDspSettings(),
+    };
+    let futureOutputDspSceneRejected = false;
+    try {
+      parseEffectSceneDocument(futureOutputDspSceneDocument);
+    } catch (error) {
+      futureOutputDspSceneRejected = error instanceof Error &&
+        error.message.includes("requires schema v11");
+    }
+    if (!futureOutputDspSceneRejected) {
+      throw new Error("Schema-v10 scene import must reject the schema-v11 reverb field.");
     }
     const invalidStandardDelaySceneDocument = {
       schemaVersion: EFFECT_SCENE_SCHEMA_VERSION,
@@ -46478,6 +46604,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
         },
       },
     };
+    delete legacyV8Slots[0].outputDsp.reverb;
     clearEffectSceneTestStorage();
     localStorage.setItem("tabletfx.effect-scenes.v8", JSON.stringify({
       schemaVersion: 8,
@@ -46513,6 +46640,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
         },
       },
     };
+    delete legacyV9Slots[0].outputDsp.reverb;
     clearEffectSceneTestStorage();
     localStorage.setItem(LEGACY_EFFECT_SCENE_STORAGE_KEY, JSON.stringify({
       schemaVersion: 9,
@@ -46964,20 +47092,42 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
       feedback_percent: 18,
       mix_percent: 22,
     };
+    const legacyV3OutputDspSettings = structuredClone(nativePresetOutputDspSettings);
+    delete legacyV3OutputDspSettings.reverb;
     const versionedPresetV3Fixture = structuredClone(versionedPresetFixture);
     versionedPresetV3Fixture.schema_version = 3;
     versionedPresetV3Fixture.name = "Browser preset v3 output smoke";
     versionedPresetV3Fixture.output_dsp = defaultOutputDspSettings();
+    delete versionedPresetV3Fixture.output_dsp.reverb;
     versionedPresetV3Fixture.stages.find(
       (stage) => stage.effect_id === "clean-boost",
     ).enabled = false;
     versionedPresetV3Fixture.scenes.find(
       (scene) => scene.id === "scene.guitar-graphic-eq-hollowbody",
-    ).output_dsp = nativePresetOutputDspSettings;
+    ).output_dsp = legacyV3OutputDspSettings;
     versionedPresetV3Fixture.scenes.push({
       id: "scene.output-dsp",
       name: "Post-chain output effects",
-      output_dsp: nativePresetOutputDspSettings,
+      output_dsp: legacyV3OutputDspSettings,
+      overrides: [],
+    });
+    const outputDspReverbSettings = defaultOutputDspSettings();
+    outputDspReverbSettings.reverb = {
+      enabled: true,
+      mode: "plate",
+      time_seconds: 2.4,
+      predelay_ms: 18,
+      color_percent: 52,
+      mix_percent: 28,
+    };
+    const versionedPresetV4Fixture = structuredClone(versionedPresetFixture);
+    versionedPresetV4Fixture.schema_version = 4;
+    versionedPresetV4Fixture.name = "Browser preset v4 output reverb smoke";
+    versionedPresetV4Fixture.output_dsp = defaultOutputDspSettings();
+    versionedPresetV4Fixture.scenes.push({
+      id: "scene.output-reverb",
+      name: "Post-chain plate reverb",
+      output_dsp: outputDspReverbSettings,
       overrides: [],
     });
     const customEnvelopeWahParameters = {
@@ -47149,6 +47299,9 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
     const basePresetV3State = resolveBrowserPresetState(
       parsedVersionedPresetV3, "", initialState.value,
     );
+    const expectedV3OutputDspSettings = parseBrowserOutputDspSettings(
+      legacyV3OutputDspSettings, "Preset output DSP", true,
+    );
     const outputDspPresetV3State = resolveBrowserPresetState(
       parsedVersionedPresetV3, "scene.output-dsp", initialState.value,
     );
@@ -47167,6 +47320,27 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
       invalidOutputDspPresetV3Rejected = error instanceof Error &&
         error.message.includes("outside its supported range");
     }
+    const futureOutputDspInPresetV3 = structuredClone(
+      versionedPresetV3Fixture,
+    );
+    futureOutputDspInPresetV3.output_dsp.reverb =
+      structuredClone(outputDspReverbSettings.reverb);
+    let futureOutputDspV3Rejected = false;
+    try {
+      parseBrowserPresetDocument(JSON.stringify(futureOutputDspInPresetV3));
+    } catch (error) {
+      futureOutputDspV3Rejected = error instanceof Error &&
+        error.message.includes("require native schema v4");
+    }
+    const parsedVersionedPresetV4 = parseBrowserPresetDocument(
+      JSON.stringify(versionedPresetV4Fixture),
+    );
+    const basePresetV4State = resolveBrowserPresetState(
+      parsedVersionedPresetV4, "", initialState.value,
+    );
+    const outputDspPresetV4State = resolveBrowserPresetState(
+      parsedVersionedPresetV4, "scene.output-reverb", initialState.value,
+    );
     const invalidVersion2OutputDsp = structuredClone(versionedPresetFixture);
     invalidVersion2OutputDsp.output_dsp = defaultOutputDspSettings();
     let version2OutputDspRejected = false;
@@ -47228,8 +47402,12 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
         basePresetV3State.outputDsp.modulation.enabled ||
         basePresetV3State.outputDsp.delay.enabled ||
         JSON.stringify(outputDspPresetV3State.outputDsp) !==
-          JSON.stringify(nativePresetOutputDspSettings) ||
-        !invalidOutputDspPresetV3Rejected || !version2OutputDspRejected) {
+          JSON.stringify(expectedV3OutputDspSettings) ||
+        !invalidOutputDspPresetV3Rejected || !futureOutputDspV3Rejected ||
+        basePresetV4State.outputDsp.reverb.enabled ||
+        !outputDspPresetV4State.outputDsp.reverb.enabled ||
+        outputDspPresetV4State.outputDsp.reverb.mode !== "plate" ||
+        !version2OutputDspRejected) {
       throw new Error("Native v2 preset base/scene resolution did not preserve the supported ordered stages and host controls.");
     }
     const duplicatePresetKey = JSON.stringify(versionedPresetFixture)
@@ -47979,7 +48157,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
       const downloadedSceneDocument = downloadedSceneText
         ? JSON.parse(downloadedSceneText) : null;
       if (!downloadedBlob || downloadedFilename !==
-          "tabletfx-effect-scenes-v10.json" ||
+          "tabletfx-effect-scenes-v11.json" ||
           downloadedSceneDocument?.schemaVersion !== EFFECT_SCENE_SCHEMA_VERSION ||
           JSON.stringify(parseEffectSceneDocument(downloadedSceneDocument)) !==
             JSON.stringify(effectSceneStorage.slots)) {
@@ -49391,6 +49569,131 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
         );
       }
     }
+    const originalVersionedPresetV4Files = Object.getOwnPropertyDescriptor(
+      browserPresetFile, "files",
+    );
+    let versionedPresetV4OutputReverbResult = null;
+    try {
+      Object.defineProperty(browserPresetFile, "files", {
+        configurable: true,
+        value: [new File([JSON.stringify(versionedPresetV4Fixture)],
+          "tabletfx-preset-v4-output-reverb.json", { type: "application/json" })],
+      });
+      browserPresetFile.dispatchEvent(new Event("change"));
+      for (let attempt = 0; attempt < 100 &&
+           !browserPresetStatus.value.startsWith(
+             "Loaded Browser preset v4 output reverb smoke",
+           ); attempt += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 5));
+      }
+      if (!browserPresetStatus.value.startsWith(
+            "Loaded Browser preset v4 output reverb smoke",
+          ) ||
+          browserPresetScene.options.length !== 8 ||
+          browserPresetScene.options[browserPresetScene.options.length - 1]?.value !==
+            "scene.output-reverb") {
+        throw new Error(`The browser preset file input did not stage the schema-v4 reverb scene: ${JSON.stringify({
+          status: browserPresetStatus.value,
+          scenes: [...browserPresetScene.options].map(({ value }) => value),
+        })}`);
+      }
+      const presetV4ReverbOnOutput = await capture(
+        null, null, [], "scene.output-reverb",
+      );
+      const presetV4ReverbOnApplied = lastAppliedVersionedPreset;
+      const presetV4ReverbOnTransition = measureSceneSwitch(
+        presetV4ReverbOnOutput, presetV4ReverbOnApplied,
+        "native v4 post-chain reverb enable", false,
+      );
+      if (!presetV4ReverbOnApplied?.accepted ||
+          JSON.stringify(presetV4ReverbOnApplied.outputDsp) !==
+            JSON.stringify(outputDspReverbSettings) ||
+          JSON.stringify(DEFAULT_PARAMETERS.outputDsp) !==
+            JSON.stringify(outputDspReverbSettings) ||
+          presetV4ReverbOnApplied.outputDspMemoryBytes !==
+            outputDspInitialOff.memoryBytes ||
+          presetV4ReverbOnApplied.memoryBytes !==
+            outputDspInitialOff.chainMemoryBytes ||
+          presetV4ReverbOnApplied.wasmMemoryBytes !==
+            outputDspInitialOff.wasmMemoryBytes ||
+          workletNode !== originalWorkletNode) {
+        throw new Error(`The schema-v4 preset did not enable post-chain reverb on the existing browser chain without allocating memory: ${JSON.stringify({
+          applied: presetV4ReverbOnApplied,
+          ui: DEFAULT_PARAMETERS.outputDsp,
+        })}`);
+      }
+      const presetV4ReverbOffOutput = await capture(null, null, [], "");
+      const presetV4ReverbOffApplied = lastAppliedVersionedPreset;
+      const presetV4ReverbOffTransition = measureSceneSwitch(
+        presetV4ReverbOffOutput, presetV4ReverbOffApplied,
+        "native v4 post-chain reverb bypass", false,
+      );
+      if (!presetV4ReverbOffApplied?.accepted ||
+          presetV4ReverbOffApplied.outputDsp.reverb.enabled ||
+          DEFAULT_PARAMETERS.outputDsp.reverb.enabled ||
+          presetV4ReverbOffApplied.outputDspMemoryBytes !==
+            outputDspInitialOff.memoryBytes ||
+          presetV4ReverbOffApplied.memoryBytes !==
+            outputDspInitialOff.chainMemoryBytes ||
+          presetV4ReverbOffApplied.wasmMemoryBytes !==
+            outputDspInitialOff.wasmMemoryBytes ||
+          workletNode !== originalWorkletNode) {
+        throw new Error(`The schema-v4 preset did not bypass post-chain reverb on the existing browser chain without allocating memory: ${JSON.stringify({
+          applied: presetV4ReverbOffApplied,
+          ui: DEFAULT_PARAMETERS.outputDsp,
+        })}`);
+      }
+      const reverbCompareStart = Math.max(
+        8192,
+        presetV4ReverbOnTransition.switchFrame + 1024,
+        presetV4ReverbOffTransition.switchFrame + 1024,
+      );
+      const reverbCompareEnd = Math.min(
+        reference.frames, reverbCompareStart + 4096,
+      );
+      const outputReverbDifferenceRms = differenceRms(
+        presetV4ReverbOnOutput, presetV4ReverbOffOutput,
+        reverbCompareStart, reverbCompareEnd,
+      );
+      const outputReverbMemoryAfter = await readEffectMemory(0);
+      if (reverbCompareEnd <= reverbCompareStart ||
+          outputReverbDifferenceRms < 1e-5 ||
+          outputReverbMemoryAfter.chainMemoryBytes !==
+            outputDspInitialOff.chainMemoryBytes ||
+          outputReverbMemoryAfter.wasmMemoryBytes !==
+            outputDspInitialOff.wasmMemoryBytes) {
+        throw new Error(`The native v4 post-chain reverb did not measurably process local guitar or changed prepared memory: ${JSON.stringify({
+          outputReverbDifferenceRms,
+          outputReverbMemoryAfter,
+          outputDspInitialOff,
+        })}`);
+      }
+      versionedPresetV4OutputReverbResult = {
+        accepted: true,
+        mode: outputDspReverbSettings.reverb.mode,
+        mixPercent: outputDspReverbSettings.reverb.mix_percent,
+        enable: presetV4ReverbOnTransition,
+        bypass: presetV4ReverbOffTransition,
+        localGuitarOutputDifferenceRms: outputReverbDifferenceRms,
+        outputDspMemoryBytes: presetV4ReverbOnApplied.outputDspMemoryBytes,
+        chainMemoryBytes: outputReverbMemoryAfter.chainMemoryBytes,
+        wasmMemoryBytes: outputReverbMemoryAfter.wasmMemoryBytes,
+        memoryStableAcrossSwitches:
+          presetV4ReverbOnApplied.memoryBytes ===
+            presetV4ReverbOffApplied.memoryBytes &&
+          presetV4ReverbOnApplied.wasmMemoryBytes ===
+            presetV4ReverbOffApplied.wasmMemoryBytes,
+        workletRestarted: false,
+      };
+    } finally {
+      if (originalVersionedPresetV4Files === undefined) {
+        delete browserPresetFile.files;
+      } else {
+        Object.defineProperty(
+          browserPresetFile, "files", originalVersionedPresetV4Files,
+        );
+      }
+    }
     return {
       effect: effectName,
       effectIndex: filterIndex,
@@ -49434,6 +49737,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
           outputDspSceneOnApplied.wasmMemoryBytes ===
             outputDspSceneOffApplied.wasmMemoryBytes,
         presetV3: versionedPresetV3OutputResult,
+        presetV4Reverb: versionedPresetV4OutputReverbResult,
       },
       versionedPresetImport: {
         schemaVersion: 2,

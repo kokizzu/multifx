@@ -1,7 +1,7 @@
 import { redactDiagnosticText } from "./diagnostics.js";
 
-const STORAGE_KEY = "tabletfx.effect-scenes.v10";
-const SCENE_SCHEMA_VERSION = 10;
+const STORAGE_KEY = "tabletfx.effect-scenes.v11";
+const SCENE_SCHEMA_VERSION = 11;
 const SHARE_SCHEMA_VERSION = 1;
 const MAX_SHARE_BYTES = 64 * 1024;
 const FORMAT = "multifx.scene-share";
@@ -75,16 +75,30 @@ function effectSlotReferences() {
   return names;
 }
 
-function copyOutputDsp(value) {
-  requireExactKeys(value, ["modulation", "delay"], "Scene output DSP");
+function copyOutputDsp(value, allowLegacy = false) {
+  const hasCurrentShape = !allowLegacy && isRecord(value) &&
+    Object.keys(value).length === 3 &&
+    ["modulation", "delay", "reverb"].every((key) => Object.hasOwn(value, key));
+  const hasLegacyShape = allowLegacy && isRecord(value) &&
+    Object.keys(value).length === 2 &&
+    ["modulation", "delay"].every((key) => Object.hasOwn(value, key));
+  if (!hasCurrentShape && !hasLegacyShape) {
+    throw new Error("Scene output DSP has missing or unsupported fields.");
+  }
   const modulation = value.modulation;
   const delay = value.delay;
+  const reverb = hasCurrentShape ? value.reverb : {
+    enabled: false, mode: "room", time_seconds: 1.5,
+    predelay_ms: 12, color_percent: 40, mix_percent: 15,
+  };
   requireExactKeys(modulation, ["enabled", "type", "voices"], "Scene modulation");
   requireExactKeys(delay, ["enabled", "time_ms", "feedback_percent", "mix_percent"], "Scene delay");
+  requireExactKeys(reverb, ["enabled", "mode", "time_seconds", "predelay_ms", "color_percent", "mix_percent"], "Scene reverb");
   requireExactKeys(modulation.voices, ["chorus", "tremolo", "phaser", "flanger"], "Modulation voices");
   if (typeof modulation.enabled !== "boolean" ||
       !["chorus", "tremolo", "phaser", "flanger"].includes(modulation.type) ||
-      typeof delay.enabled !== "boolean") {
+      typeof delay.enabled !== "boolean" || typeof reverb.enabled !== "boolean" ||
+      !["room", "plate", "large"].includes(reverb.mode)) {
     throw new Error("Scene output DSP contains an unsupported option.");
   }
   const voices = {};
@@ -104,6 +118,14 @@ function copyOutputDsp(value) {
       time_ms: requireNumber(delay.time_ms, 1, 2000, "Delay time"),
       feedback_percent: requireNumber(delay.feedback_percent, 0, 95, "Delay feedback"),
       mix_percent: requireNumber(delay.mix_percent, 0, 100, "Delay mix"),
+    },
+    reverb: {
+      enabled: reverb.enabled,
+      mode: reverb.mode,
+      time_seconds: requireNumber(reverb.time_seconds, 0.2, 10, "Reverb time"),
+      predelay_ms: requireNumber(reverb.predelay_ms, 0, 100, "Reverb pre-delay"),
+      color_percent: requireNumber(reverb.color_percent, 0, 100, "Reverb color"),
+      mix_percent: requireNumber(reverb.mix_percent, 0, 100, "Reverb mix"),
     },
   };
 }
@@ -202,7 +224,7 @@ function copyParameters(parameters) {
   return result;
 }
 
-function projectScene(scene, index, effectSlotCount) {
+function projectScene(scene, index, effectSlotCount, allowLegacyOutputDsp) {
   if (scene === null) return null;
   requireRecord(scene, `Scene ${index + 1}`);
   if (typeof scene.name !== "string" || !scene.name.trim() || scene.name.length > 32 ||
@@ -218,7 +240,7 @@ function projectScene(scene, index, effectSlotCount) {
   const result = {
     name,
     enabled: scene.enabled.slice(),
-    outputDsp: copyOutputDsp(scene.outputDsp),
+    outputDsp: copyOutputDsp(scene.outputDsp, allowLegacyOutputDsp),
   };
   if (Object.hasOwn(scene, "cleanBoostDb")) {
     result.cleanBoostDb = requireNumber(scene.cleanBoostDb, 0, 24, "Clean Boost", 0.5);
@@ -229,11 +251,12 @@ function projectScene(scene, index, effectSlotCount) {
 
 function projectSceneLibrary(parsed, effectSlotCount) {
   requireRecord(parsed, "Saved scene library");
-  if (parsed.schemaVersion !== SCENE_SCHEMA_VERSION || !Array.isArray(parsed.slots) ||
+  if (![10, SCENE_SCHEMA_VERSION].includes(parsed.schemaVersion) || !Array.isArray(parsed.slots) ||
       parsed.slots.length !== 8) {
-    throw new Error("Share packs currently require saved browser scene schema v10. Save or import scenes once to migrate older data.");
+    throw new Error("Share packs currently require saved browser scene schema v10 or v11. Save or import scenes once to migrate older data.");
   }
-  const slots = parsed.slots.map((scene, index) => projectScene(scene, index, effectSlotCount));
+  const slots = parsed.slots.map((scene, index) =>
+    projectScene(scene, index, effectSlotCount, parsed.schemaVersion < SCENE_SCHEMA_VERSION));
   if (!slots.some(Boolean)) throw new Error("Save at least one scene before preparing a share file.");
   return { schemaVersion: SCENE_SCHEMA_VERSION, slots };
 }
@@ -283,7 +306,7 @@ export function buildPortableSceneShare(savedText, effectSlots = effectSlotRefer
 function validateShareDocument(documentValue, currentEffectSlots) {
   requireExactKeys(documentValue, ["format", "share_schema_version", "schemaVersion", "dependencies", "slots"], "Scene share file");
   if (documentValue.format !== FORMAT || documentValue.share_schema_version !== SHARE_SCHEMA_VERSION ||
-      documentValue.schemaVersion !== SCENE_SCHEMA_VERSION) {
+      ![10, SCENE_SCHEMA_VERSION].includes(documentValue.schemaVersion)) {
     throw new Error("This scene share file version is not supported.");
   }
   requireExactKeys(documentValue.dependencies, ["effect_catalog", "parameter_effects", "external_assets"], "Dependencies");
@@ -325,7 +348,7 @@ export async function importPortableSceneShare(documentValue, currentEffectSlots
   const transfer = new DataTransfer();
   transfer.items.add(new File([
     JSON.stringify(sceneLibrary),
-  ], "multifx-shared-scenes-v10.json", { type: "application/json" }));
+  ], "multifx-shared-scenes-v11.json", { type: "application/json" }));
   input.files = transfer.files;
   input.dispatchEvent(new Event("change", { bubbles: true }));
   return { populatedSlots: sceneLibrary.slots.filter(Boolean).length };

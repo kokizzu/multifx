@@ -86,17 +86,75 @@ function requireParameterList(parameters, label) {
   }
 }
 
+function validateOutputDsp(value, hasReverb, label) {
+  requireExactKeys(value, hasReverb
+    ? ["modulation", "delay", "reverb"]
+    : ["modulation", "delay"], `${label} output DSP`);
+  requireExactKeys(value.modulation, ["enabled", "type", "voices"], `${label} modulation`);
+  requireExactKeys(value.modulation.voices,
+    ["chorus", "tremolo", "phaser", "flanger"], `${label} modulation voices`);
+  if (typeof value.modulation.enabled !== "boolean" ||
+      !["chorus", "tremolo", "phaser", "flanger"].includes(value.modulation.type)) {
+    throw new Error(`${label} modulation settings are invalid.`);
+  }
+  for (const kind of ["chorus", "tremolo", "phaser", "flanger"]) {
+    const voice = value.modulation.voices[kind];
+    requireExactKeys(voice, ["rate_hz", "depth_percent", "level_percent"], `${label} ${kind}`);
+    if (typeof voice.rate_hz !== "number" || !Number.isFinite(voice.rate_hz) ||
+        voice.rate_hz < 0.05 || voice.rate_hz > 10 ||
+        typeof voice.depth_percent !== "number" || !Number.isFinite(voice.depth_percent) ||
+        voice.depth_percent < 0 || voice.depth_percent > 100 ||
+        typeof voice.level_percent !== "number" || !Number.isFinite(voice.level_percent) ||
+        voice.level_percent < 0 || voice.level_percent > 100) {
+      throw new Error(`${label} ${kind} settings are invalid.`);
+    }
+  }
+  requireExactKeys(value.delay,
+    ["enabled", "time_ms", "feedback_percent", "mix_percent"], `${label} delay`);
+  const delay = value.delay;
+  if (typeof delay.enabled !== "boolean" ||
+      typeof delay.time_ms !== "number" || !Number.isFinite(delay.time_ms) ||
+      delay.time_ms < 1 || delay.time_ms > 2000 ||
+      typeof delay.feedback_percent !== "number" || !Number.isFinite(delay.feedback_percent) ||
+      delay.feedback_percent < 0 || delay.feedback_percent > 95 ||
+      typeof delay.mix_percent !== "number" || !Number.isFinite(delay.mix_percent) ||
+      delay.mix_percent < 0 || delay.mix_percent > 100) {
+    throw new Error(`${label} delay settings are invalid.`);
+  }
+  if (hasReverb) {
+    requireExactKeys(value.reverb,
+      ["enabled", "mode", "time_seconds", "predelay_ms", "color_percent", "mix_percent"],
+      `${label} reverb`);
+    const reverb = value.reverb;
+    if (typeof reverb.enabled !== "boolean" ||
+        !["room", "plate", "large"].includes(reverb.mode) ||
+        typeof reverb.time_seconds !== "number" || !Number.isFinite(reverb.time_seconds) ||
+        reverb.time_seconds < 0.2 || reverb.time_seconds > 10 ||
+        typeof reverb.predelay_ms !== "number" || !Number.isFinite(reverb.predelay_ms) ||
+        reverb.predelay_ms < 0 || reverb.predelay_ms > 100 ||
+        typeof reverb.color_percent !== "number" || !Number.isFinite(reverb.color_percent) ||
+        reverb.color_percent < 0 || reverb.color_percent > 100 ||
+        typeof reverb.mix_percent !== "number" || !Number.isFinite(reverb.mix_percent) ||
+        reverb.mix_percent < 0 || reverb.mix_percent > 100) {
+      throw new Error(`${label} reverb settings are invalid.`);
+    }
+  }
+}
+
 function validatePresetShape(preset) {
   requireKeys(preset, [
     "format", "schema_version", "id", "name", "revision", "routing",
     "tempo", "quality", "stages", "assets", "controllers", "scenes",
   ], ["output_dsp"], "Preset document");
   if (preset.format !== "multifx.preset" ||
-      ![2, 3].includes(preset.schema_version)) {
-    throw new Error("Preset sharing supports native schema versions 2 and 3.");
+      ![2, 3, 4].includes(preset.schema_version)) {
+    throw new Error("Preset sharing supports native schema versions 2 through 4.");
   }
-  if ((preset.schema_version === 3) !== Object.hasOwn(preset, "output_dsp")) {
+  if ((preset.schema_version >= 3) !== Object.hasOwn(preset, "output_dsp")) {
     throw new Error("Preset output DSP fields do not match its schema version.");
+  }
+  if (Object.hasOwn(preset, "output_dsp")) {
+    validateOutputDsp(preset.output_dsp, preset.schema_version >= 4, "Preset");
   }
   requireId(preset.id, "Preset ID");
   requireName(preset.name, "Preset name");
@@ -145,6 +203,13 @@ function validatePresetShape(preset) {
       `Preset scene ${index + 1}`);
     requireId(scene.id, `Preset scene ${index + 1} ID`);
     requireName(scene.name, `Preset scene ${index + 1} name`);
+    if (Object.hasOwn(scene, "output_dsp")) {
+      if (preset.schema_version === 2) {
+        throw new Error("Preset scene output DSP requires native schema v3 or v4.");
+      }
+      validateOutputDsp(scene.output_dsp, preset.schema_version >= 4,
+        `Preset scene ${index + 1}`);
+    }
     if (sceneIds.has(scene.id) || !Array.isArray(scene.overrides) ||
         scene.overrides.length > 13) {
       throw new Error("Preset scene IDs or override counts are invalid.");

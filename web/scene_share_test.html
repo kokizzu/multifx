@@ -65,6 +65,10 @@
           },
         },
         delay: { enabled: false, time_ms: 320, feedback_percent: 25, mix_percent: 18 },
+        reverb: {
+          enabled: true, mode: "plate", time_seconds: 2.4,
+          predelay_ms: 18, color_percent: 52, mix_percent: 28,
+        },
       },
       parameters: {
         "dattorro-reverb": {
@@ -81,8 +85,8 @@
       credential: "secret-value",
       model_bytes: "not-shareable",
     };
-    localStorage.setItem("tabletfx.effect-scenes.v10", JSON.stringify({
-      schemaVersion: 10,
+    localStorage.setItem("tabletfx.effect-scenes.v11", JSON.stringify({
+      schemaVersion: 11,
       slots: [sampleScene, null, null, null, null, null, null, null],
       private_notes: "must not export",
     }));

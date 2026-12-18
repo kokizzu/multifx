@@ -6975,10 +6975,12 @@ the separate output modulation route uses the source-referenced 10 Hz ceiling.
 Output depth is mapped to existing algorithm-specific controls and a linear
 per-effect Level follows the selected modulator. Processing order is modulation,
 delay, then Dattorro reverb. The native schema is now v4; v1–v3 retain their
-existing modulation/delay values and migrate the new reverb route disabled. This
-is project-authored behavior and does not claim ToneGrid DSP, settings, or sound
-parity. Spring, browser/WASM post-chain reverb, and separate Tone Tilt/ADT output
-routes remain open.
+existing modulation/delay values and migrate the new reverb route disabled. The
+browser scene/share schema v11 and native-v4 importer now persist and apply the
+separate output Dattorro route; earlier browser scene schemas v1–v10 migrate it
+disabled. This is project-authored behavior and does not claim ToneGrid DSP,
+settings, or sound parity. Spring and separate Tone Tilt/ADT output routes remain
+open.
 
 The benchmark used an AMD Ryzen 9 5950X (32 logical CPUs), GCC 13.3.0, CMake
 Release, 48 kHz stereo, 128-frame callbacks (2.6667 ms budget), 2,000 warm-up
@@ -7014,8 +7016,31 @@ Linux JACK, Android Float32-boundary graph, MinGW/Wine CLI, and Windows
 cross-build checks pass. PCM conversion remains only at endpoint capture/render:
 one input decode, Float32 throughout the graph, and one final output encode.
 These are desktop processor and portable-host measurements, not physical device
-or sustained Android/Windows/Linux guarantees; repeat after browser/WASM
-integration and on target devices.
+or sustained Android/Windows/Linux guarantees. Browser output reverb is covered
+by separate local-guitar Play/capture checks below; sustained target-device tests
+remain manual.
+
+### Browser/WASM output-reverb acceptance (2026-12-18)
+
+`make -s web-test-effect-switch-continuity-cached` passes in HeadlessChrome 151
+with local prerecorded Guitar-TECHS stereo DI. Native-v4 import enables the
+separate Plate output route on the existing worklet; scene-schema-v11 controls
+also enable and bypass it without restarting the worklet. The 256-frame enable
+transition has maximum adjacent sample step 0.007376 (limit 0.027376); bypass is
+0.008036 (limit 0.028036). Captured Plate-on versus bypass output differs by RMS
+0.090747 over the compared samples. Output-DSP memory stays 973,892 B, effect-
+chain memory 103,834,224 B, and WASM memory 120,848,384 B through switching.
+Dattorro contributes 165,004 B of browser processor state. These checks establish
+routing and continuity on this fixture, not subjective reverb quality or sound
+parity.
+
+A separate repeat native Release run on Ryzen 9 5950X at 48 kHz stereo/128
+frames (2.6667 ms callback budget; 2,000 warm-up and 20,000 measured callbacks)
+reported Room/Plate/Large processor-only p95 at 0.95291%/1.04404%/1.15429% of
+the budget, with 0/20,000 deadline misses and zero processing allocations in all
+three profiles. Maximum samples were 25.28243%/7.68319%/10.19201%; these isolated
+desktop timing outliers make the p95 and zero-miss counts preliminary and do not
+predict browser or target-device CPU. Browser callback CPU remains unmeasured.
 
 ## Browser JAM local backing-track player (2026-12-17)
 
@@ -7045,9 +7070,9 @@ reader checks remain manual.
 ## Tone Tilt native preset and browser scene persistence (2026-12-18)
 
 Tone Tilt now persists as the existing `tone-tilt` native graph stage and in the
-supported browser native-v2/v3 preset subset. Browser effect scenes and
-reviewed scene-share packages use schema v10 and retain its single `gain_db`
-value; older scene schemas v1–v9 still migrate without inventing Tone Tilt
+supported browser native-v2/v3/v4 preset subset. Browser effect scenes and
+reviewed scene-share packages use schema v11 and retain its single `gain_db`
+value; older scene schemas v1–v10 still migrate without inventing Tone Tilt
 settings. The control remains fixed at 1 kHz with a neutral 0 dB default and
 −6…+6 dB bounds. The native stage uses the existing 128 B `ShelfTiltEQ` state;
 the browser reuses its prepared effect ID 27 and AudioWorklet chain. There is no

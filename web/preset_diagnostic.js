@@ -110,12 +110,27 @@ function requireFinite(value, minimum, maximum, label) {
   return value;
 }
 
-function copyOutputDsp(value, label) {
-  requireExactKeys(value, ["modulation", "delay"], `${label} output DSP`);
+function copyOutputDsp(value, label, allowLegacy = false) {
+  const hasReverb = !allowLegacy && isRecord(value) &&
+    Object.keys(value).length === 3 &&
+    ["modulation", "delay", "reverb"].every((key) => Object.hasOwn(value, key));
+  const hasLegacyShape = allowLegacy && isRecord(value) &&
+    Object.keys(value).length === 2 &&
+    ["modulation", "delay"].every((key) => Object.hasOwn(value, key));
+  if (!hasReverb && !hasLegacyShape) {
+    throw new Error(`${label} output DSP is invalid.`);
+  }
+  requireExactKeys(value, hasReverb
+    ? ["modulation", "delay", "reverb"] : ["modulation", "delay"],
+  `${label} output DSP`);
   requireExactKeys(value.modulation, ["enabled", "type", "voices"], `${label} modulation`);
   requireExactKeys(value.delay, ["enabled", "time_ms", "feedback_percent", "mix_percent"], `${label} delay`);
   const modulation = value.modulation;
   const delay = value.delay;
+  const reverb = hasReverb ? value.reverb : {
+    enabled: false, mode: "room", time_seconds: 1.5,
+    predelay_ms: 12, color_percent: 40, mix_percent: 15,
+  };
   const kinds = ["chorus", "tremolo", "phaser", "flanger"];
   requireExactKeys(modulation.voices, kinds, `${label} modulation voices`);
   if (typeof modulation.enabled !== "boolean" ||
@@ -132,7 +147,7 @@ function copyOutputDsp(value, label) {
       level_percent: requireFinite(voice.level_percent, 0, 100, `${label} ${kind} level`),
     };
   }
-  return {
+  const result = {
     modulation: { enabled: modulation.enabled, type: modulation.type, voices },
     delay: {
       enabled: delay.enabled,
@@ -141,6 +156,24 @@ function copyOutputDsp(value, label) {
       mix_percent: requireFinite(delay.mix_percent, 0, 100, `${label} delay mix`),
     },
   };
+  if (hasReverb) {
+    requireExactKeys(reverb,
+      ["enabled", "mode", "time_seconds", "predelay_ms", "color_percent", "mix_percent"],
+      `${label} reverb`);
+    if (typeof reverb.enabled !== "boolean" ||
+        !["room", "plate", "large"].includes(reverb.mode)) {
+      throw new Error(`${label} reverb is invalid.`);
+    }
+    result.reverb = {
+      enabled: reverb.enabled,
+      mode: reverb.mode,
+      time_seconds: requireFinite(reverb.time_seconds, 0.2, 10, `${label} reverb time`),
+      predelay_ms: requireFinite(reverb.predelay_ms, 0, 100, `${label} reverb pre-delay`),
+      color_percent: requireFinite(reverb.color_percent, 0, 100, `${label} reverb color`),
+      mix_percent: requireFinite(reverb.mix_percent, 0, 100, `${label} reverb mix`),
+    };
+  }
+  return result;
 }
 
 function copyParameter(effectId, parameter) {
@@ -275,7 +308,7 @@ function normalizeSummary(value) {
   const allowed = new Set([...required, ...optional]);
   if (Object.keys(value).some((key) => !allowed.has(key)) ||
       required.some((key) => !Object.hasOwn(value, key)) ||
-      ![2, 3].includes(value.source_schema_version)) {
+      ![2, 3, 4].includes(value.source_schema_version)) {
     throw new Error("Preset summary version is unsupported.");
   }
 
@@ -298,7 +331,7 @@ function normalizeSummary(value) {
       value.omitted_parameter_count < 0 || value.omitted_parameter_count > 4096) {
     throw new Error("Preset summary exceeds its limits.");
   }
-  if (value.source_schema_version === 3 && !Object.hasOwn(value, "output_dsp")) {
+  if (value.source_schema_version >= 3 && !Object.hasOwn(value, "output_dsp")) {
     throw new Error("Preset summary is missing output DSP settings.");
   }
   if (value.source_schema_version === 2 && Object.hasOwn(value, "output_dsp")) {
@@ -362,7 +395,15 @@ function normalizeSummary(value) {
       return copied;
     });
     const result = { slot: index, overrides };
-    if (hasOutputDsp) result.output_dsp = copyOutputDsp(scene.output_dsp, `Scene ${index + 1}`);
+    if (hasOutputDsp) {
+      if (value.source_schema_version === 2) {
+        throw new Error("Preset scene summary has unsupported output DSP settings.");
+      }
+      result.output_dsp = copyOutputDsp(
+        scene.output_dsp, `Scene ${index + 1}`,
+        value.source_schema_version === 3,
+      );
+    }
     return result;
   });
 
@@ -376,7 +417,9 @@ function normalizeSummary(value) {
     omitted_parameter_count: value.omitted_parameter_count + budget.omitted,
   };
   if (Object.hasOwn(value, "output_dsp")) {
-    summary.output_dsp = copyOutputDsp(value.output_dsp, "Preset");
+    summary.output_dsp = copyOutputDsp(
+      value.output_dsp, "Preset", value.source_schema_version === 3,
+    );
   }
   if (new TextEncoder().encode(JSON.stringify(summary)).byteLength > MAX_SUMMARY_BYTES) {
     throw new Error("Preset summary exceeds its local size limit.");
@@ -387,11 +430,11 @@ function normalizeSummary(value) {
 export function buildBrowserPresetDiagnosticSummary(documentValue) {
   requireRecord(documentValue, "Native preset");
   if (documentValue.format !== "multifx.preset" ||
-      ![2, 3].includes(documentValue.schema_version) ||
+      ![2, 3, 4].includes(documentValue.schema_version) ||
       !Array.isArray(documentValue.stages) || !Array.isArray(documentValue.scenes) ||
       !Array.isArray(documentValue.assets) || documentValue.assets.length > 1 ||
       !Array.isArray(documentValue.controllers) || documentValue.controllers.length !== 0) {
-    throw new Error("Only validated browser-supported native v2/v3 presets can be summarized.");
+    throw new Error("Only validated browser-supported native v2-v4 presets can be summarized.");
   }
   const namAssetStage = documentValue.stages.find((stage) => stage.effect_id === "nam-amp");
   const assetsById = new Map(documentValue.assets.map((asset) => {
@@ -460,7 +503,7 @@ export function buildBrowserPresetDiagnosticSummary(documentValue) {
     }),
     omitted_parameter_count: budget.omitted,
   };
-  if (documentValue.schema_version === 3) summary.output_dsp = documentValue.output_dsp;
+  if (documentValue.schema_version >= 3) summary.output_dsp = documentValue.output_dsp;
   return normalizeSummary(summary);
 }
 

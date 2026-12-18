@@ -32,7 +32,7 @@ async function run() {
     const generationMs = performance.now() - start;
     const packageValue = JSON.parse(preview.textContent);
     assert(packageValue.format === "multifx.scene-share" &&
-      packageValue.share_schema_version === 1 && packageValue.schemaVersion === 10,
+      packageValue.share_schema_version === 1 && packageValue.schemaVersion === 11,
     "The share package should envelope the current versioned scene schema.");
     assert(packageValue.dependencies.effect_catalog.id === "multifx.browser-effect-slots" &&
       packageValue.dependencies.effect_catalog.version === 1 &&
@@ -61,6 +61,32 @@ async function run() {
         tempo_sync: false, bpm: 120, division: 4,
       }) && packageValue.slots[0].parameters["tone-tilt"].gain_db === 2.5,
     "Portable export should retain the saved scene settings.");
+    assert(packageValue.slots[0].outputDsp.reverb.enabled &&
+      packageValue.slots[0].outputDsp.reverb.mode === "plate" &&
+      packageValue.slots[0].outputDsp.reverb.mix_percent === 28,
+    "Portable export should retain post-chain Dattorro settings.");
+    const legacyV10 = JSON.parse(localStorage.getItem("tabletfx.effect-scenes.v11"));
+    legacyV10.schemaVersion = 10;
+    let futureOutputDspRejectedByV10 = false;
+    try {
+      buildPortableSceneShare(
+        JSON.stringify(legacyV10), packageValue.dependencies.effect_catalog.slots,
+      );
+    } catch {
+      futureOutputDspRejectedByV10 = true;
+    }
+    assert(futureOutputDspRejectedByV10,
+      "A schema-v10 scene must reject v11 reverb fields instead of silently accepting or discarding them.");
+    for (const scene of legacyV10.slots) {
+      if (scene?.outputDsp) delete scene.outputDsp.reverb;
+    }
+    const migratedV10 = buildPortableSceneShare(
+      JSON.stringify(legacyV10), packageValue.dependencies.effect_catalog.slots,
+    ).document;
+    assert(migratedV10.schemaVersion === 11 &&
+      migratedV10.slots[0].outputDsp.reverb.enabled === false &&
+      migratedV10.slots[0].outputDsp.reverb.mode === "room",
+    "A v10 share should migrate with post-chain reverb safely disabled.");
     const packageText = JSON.stringify(packageValue);
     for (const forbidden of [
       "/home/kyz", "private.wav", "alice@example.com", "secret-value",
@@ -71,7 +97,7 @@ async function run() {
     }
     assert(packageValue.slots[0].name === "Scene 1",
       "A scene title containing private identifiers should be replaced with a safe label.");
-    const privateNameSource = JSON.parse(localStorage.getItem("tabletfx.effect-scenes.v10"));
+    const privateNameSource = JSON.parse(localStorage.getItem("tabletfx.effect-scenes.v11"));
     for (const privateName of ["alice@example.com", "token=secret-value", "My model path"]) {
       privateNameSource.slots[0].name = privateName;
       const safeTitlePackage = buildPortableSceneShare(
@@ -120,7 +146,7 @@ async function run() {
     }
 
     const currentSlots = packageValue.dependencies.effect_catalog.slots;
-    const savedStateBeforeRejectedImports = localStorage.getItem("tabletfx.effect-scenes.v10");
+    const savedStateBeforeRejectedImports = localStorage.getItem("tabletfx.effect-scenes.v11");
     const incompatible = structuredClone(packageValue);
     incompatible.dependencies.effect_catalog.slots[0] = "Reordered effect";
     let mismatchRejected = false;
@@ -132,7 +158,7 @@ async function run() {
     assert(mismatchRejected, "Import must reject a changed effect slot map before mutation.");
     assert(window.__sceneShareImports.length === 0,
       "A dependency mismatch must not reach the host scene importer.");
-    assert(localStorage.getItem("tabletfx.effect-scenes.v10") === savedStateBeforeRejectedImports,
+    assert(localStorage.getItem("tabletfx.effect-scenes.v11") === savedStateBeforeRejectedImports,
       "A dependency mismatch must leave saved scenes untouched.");
     const unsupported = structuredClone(packageValue);
     unsupported.slots[0].cleanBoostDb = 25;
@@ -144,7 +170,7 @@ async function run() {
     }
     assert(invalidSettingRejected && window.__sceneShareImports.length === 0,
       "Out-of-range settings must be rejected before the app importer or storage changes.");
-    assert(localStorage.getItem("tabletfx.effect-scenes.v10") === savedStateBeforeRejectedImports,
+    assert(localStorage.getItem("tabletfx.effect-scenes.v11") === savedStateBeforeRejectedImports,
       "An invalid setting must leave saved scenes untouched.");
 
     const invalidDelay = structuredClone(packageValue);
@@ -157,7 +183,7 @@ async function run() {
     }
     assert(invalidDelayRejected && window.__sceneShareImports.length === 0,
       "Out-of-range in-chain Delay settings must reject before the app importer.");
-    assert(localStorage.getItem("tabletfx.effect-scenes.v10") === savedStateBeforeRejectedImports,
+    assert(localStorage.getItem("tabletfx.effect-scenes.v11") === savedStateBeforeRejectedImports,
       "An invalid in-chain Delay setting must leave saved scenes untouched.");
 
     const invalidToneTilt = structuredClone(packageValue);
@@ -170,7 +196,7 @@ async function run() {
     }
     assert(invalidToneTiltRejected && window.__sceneShareImports.length === 0,
       "Out-of-range Tone Tilt settings must reject before the app importer.");
-    assert(localStorage.getItem("tabletfx.effect-scenes.v10") === savedStateBeforeRejectedImports,
+    assert(localStorage.getItem("tabletfx.effect-scenes.v11") === savedStateBeforeRejectedImports,
       "An invalid Tone Tilt setting must leave saved scenes untouched.");
 
     chooseFile(
@@ -185,7 +211,7 @@ async function run() {
     const importedSceneCount = packageValue.slots.filter(Boolean).length;
     assert(importedSceneCount === 1, "The compatible share package should import its scene count.");
     assert(window.__sceneShareImports.length === 1 &&
-      window.__sceneShareImports[0].schemaVersion === 10 &&
+      window.__sceneShareImports[0].schemaVersion === 11 &&
       window.__sceneShareImports[0].slots[0].name === "Scene 1" &&
       !Object.hasOwn(window.__sceneShareImports[0], "dependencies"),
     `Import should pass only canonical, sanitized scene data to the existing app importer: ${JSON.stringify(window.__sceneShareImports)}.`);

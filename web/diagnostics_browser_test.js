@@ -97,6 +97,41 @@ async function run() {
     }
     assert(!("assets" in presetSummary) && !("controllers" in presetSummary),
       "Preset summary must not attach asset references or controller/device IDs.");
+    const v4PresetForSummary = structuredClone(privatePreset);
+    v4PresetForSummary.schema_version = 4;
+    v4PresetForSummary.output_dsp.reverb = {
+      enabled: true, mode: "plate", time_seconds: 2.4,
+      predelay_ms: 18, color_percent: 52, mix_percent: 28,
+    };
+    v4PresetForSummary.scenes[0].output_dsp = structuredClone(
+      v4PresetForSummary.output_dsp,
+    );
+    const v4PresetSummary = buildBrowserPresetDiagnosticSummary(v4PresetForSummary);
+    assert(v4PresetSummary.source_schema_version === 4 &&
+      v4PresetSummary.output_dsp.reverb.mode === "plate" &&
+      v4PresetSummary.scenes[0].output_dsp.reverb.mix_percent === 28,
+    "The diagnostic summary should preserve safe native-v4 post-chain reverb settings.");
+    const futureOutputDspInV3 = structuredClone(privatePreset);
+    futureOutputDspInV3.output_dsp.reverb =
+      structuredClone(v4PresetForSummary.output_dsp.reverb);
+    let futureOutputDspV3Rejected = false;
+    try {
+      buildBrowserPresetDiagnosticSummary(futureOutputDspInV3);
+    } catch {
+      futureOutputDspV3Rejected = true;
+    }
+    assert(futureOutputDspV3Rejected,
+      "A native-v3 diagnostic must reject a native-v4 reverb field.");
+    const malformedV4Preset = structuredClone(v4PresetForSummary);
+    malformedV4Preset.output_dsp.reverb.time_seconds = 10.1;
+    let malformedV4Rejected = false;
+    try {
+      buildBrowserPresetDiagnosticSummary(malformedV4Preset);
+    } catch {
+      malformedV4Rejected = true;
+    }
+    assert(malformedV4Rejected,
+      "The diagnostic summary should reject out-of-range native-v4 reverb values.");
     const assetBearingPreset = structuredClone(privatePreset);
     assetBearingPreset.assets = [{
       id: "asset.private", kind: "nam_model", path: "models/private.nam",

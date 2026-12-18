@@ -139,6 +139,14 @@ const DEFAULT_OUTPUT_DSP_SETTINGS = {
     },
   },
   delay: { enabled: false, time_ms: 320, feedback_percent: 25, mix_percent: 18 },
+  reverb: {
+    enabled: false,
+    mode: "room",
+    time_seconds: 1.5,
+    predelay_ms: 12,
+    color_percent: 40,
+    mix_percent: 15,
+  },
 };
 
 function configureMultiDelay(module, chain, parameters = {}) {
@@ -457,8 +465,10 @@ function configureOutputDsp(module, chain, settings = DEFAULT_OUTPUT_DSP_SETTING
   const phaser = voices.phaser || { rate_hz: 0.6, depth_percent: 55, level_percent: 65 };
   const flanger = voices.flanger || { rate_hz: 0.25, depth_percent: 35, level_percent: 35 };
   const delay = settings?.delay || DEFAULT_OUTPUT_DSP_SETTINGS.delay;
+  const reverb = settings?.reverb || DEFAULT_OUTPUT_DSP_SETTINGS.reverb;
   const type = ["chorus", "tremolo", "phaser", "flanger"].indexOf(modulation.type);
-  if (type < 0) return 0;
+  const reverbMode = ["room", "plate", "large"].indexOf(reverb.mode);
+  if (type < 0 || reverbMode < 0) return 0;
   return module._tf_chain_set_output_dsp(
     chain,
     modulation.enabled ? 1 : 0,
@@ -471,6 +481,12 @@ function configureOutputDsp(module, chain, settings = DEFAULT_OUTPUT_DSP_SETTING
     Number(delay.time_ms ?? 320),
     Number(delay.feedback_percent ?? 25),
     Number(delay.mix_percent ?? 18),
+    reverb.enabled ? 1 : 0,
+    reverbMode,
+    Number(reverb.time_seconds ?? 1.5),
+    Number(reverb.predelay_ms ?? 12),
+    Number(reverb.color_percent ?? 40),
+    Number(reverb.mix_percent ?? 15),
   );
 }
 
@@ -479,10 +495,11 @@ function validOutputDspSettings(settings) {
     typeof record === "object" && !Array.isArray(record) &&
     Object.keys(record).length === keys.length &&
     keys.every((key) => Object.prototype.hasOwnProperty.call(record, key));
-  if (!exactKeys(settings, ["modulation", "delay"]) ||
+  if (!exactKeys(settings, ["modulation", "delay", "reverb"]) ||
       !exactKeys(settings.modulation, ["enabled", "type", "voices"]) ||
       !exactKeys(settings.modulation.voices, ["chorus", "tremolo", "phaser", "flanger"]) ||
-      !exactKeys(settings.delay, ["enabled", "time_ms", "feedback_percent", "mix_percent"])) {
+      !exactKeys(settings.delay, ["enabled", "time_ms", "feedback_percent", "mix_percent"]) ||
+      !exactKeys(settings.reverb, ["enabled", "mode", "time_seconds", "predelay_ms", "color_percent", "mix_percent"])) {
     return false;
   }
   const modulation = settings.modulation;
@@ -501,7 +518,7 @@ function validOutputDspSettings(settings) {
         voice.level_percent < 0 || voice.level_percent > 100) return false;
   }
   const delay = settings.delay;
-  return typeof delay.enabled === "boolean" &&
+  const validDelay = typeof delay.enabled === "boolean" &&
     typeof delay.time_ms === "number" && Number.isFinite(delay.time_ms) &&
     delay.time_ms >= 1 && delay.time_ms <= 2000 &&
     typeof delay.feedback_percent === "number" &&
@@ -509,6 +526,17 @@ function validOutputDspSettings(settings) {
     delay.feedback_percent >= 0 && delay.feedback_percent <= 95 &&
     typeof delay.mix_percent === "number" && Number.isFinite(delay.mix_percent) &&
     delay.mix_percent >= 0 && delay.mix_percent <= 100;
+  const reverb = settings.reverb;
+  return validDelay && typeof reverb.enabled === "boolean" &&
+    ["room", "plate", "large"].includes(reverb.mode) &&
+    typeof reverb.time_seconds === "number" && Number.isFinite(reverb.time_seconds) &&
+    reverb.time_seconds >= 0.2 && reverb.time_seconds <= 10 &&
+    typeof reverb.predelay_ms === "number" && Number.isFinite(reverb.predelay_ms) &&
+    reverb.predelay_ms >= 0 && reverb.predelay_ms <= 100 &&
+    typeof reverb.color_percent === "number" && Number.isFinite(reverb.color_percent) &&
+    reverb.color_percent >= 0 && reverb.color_percent <= 100 &&
+    typeof reverb.mix_percent === "number" && Number.isFinite(reverb.mix_percent) &&
+    reverb.mix_percent >= 0 && reverb.mix_percent <= 100;
 }
 
 class TabletFxProcessor extends AudioWorkletProcessor {

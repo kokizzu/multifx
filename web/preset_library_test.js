@@ -261,6 +261,16 @@ async function runFirstLoad() {
   assert(select.options.length === 2 && select.options[1].textContent === "Legacy v1 preset",
     "The v2 schema upgrade should retain the existing v1 preset and metadata index.");
 
+  const v4Preset = fixturePreset(40);
+  v4Preset.schema_version = 4;
+  v4Preset.output_dsp.reverb = {
+    enabled: true, mode: "plate", time_seconds: 2.4,
+    predelay_ms: 18, color_percent: 52, mix_percent: 28,
+  };
+  dispatchLoadedPreset(v4Preset);
+  assert(!save.disabled && name.value === "Local guitar preset 40",
+    "The local preset library should accept native v4 reverb settings.");
+
   const { file: modelFile, sha256: modelHash } = await createModelFile(9, "private-original-model-name.nam");
   await publishLoadedModel(modelFile, modelHash);
   dispatchLoadedPreset(namPresetFixture(1, modelHash));

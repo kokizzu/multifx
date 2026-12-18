@@ -245,11 +245,35 @@
             <input id="output-delay-mix" type="range" min="0" max="100" step="1" value="18">
             <output id="output-delay-mix-value">18%</output>
           </label>
+          <label for="output-reverb-enabled"><input id="output-reverb-enabled" type="checkbox"> Enable post-chain Dattorro reverb</label>
+          <label for="output-reverb-mode">Reverb mode
+            <select id="output-reverb-mode">
+              <option value="room">Room</option>
+              <option value="plate">Plate</option>
+              <option value="large">Large</option>
+            </select>
+          </label>
+          <label for="output-reverb-time">Reverb time
+            <input id="output-reverb-time" type="range" min="0.2" max="10" step="0.1" value="1.5">
+            <output id="output-reverb-time-value">1.5 s</output>
+          </label>
+          <label for="output-reverb-predelay">Pre-delay
+            <input id="output-reverb-predelay" type="range" min="0" max="100" step="1" value="12">
+            <output id="output-reverb-predelay-value">12 ms</output>
+          </label>
+          <label for="output-reverb-color">Color
+            <input id="output-reverb-color" type="range" min="0" max="100" step="1" value="40">
+            <output id="output-reverb-color-value">40%</output>
+          </label>
+          <label for="output-reverb-mix">Mix
+            <input id="output-reverb-mix" type="range" min="0" max="100" step="1" value="15">
+            <output id="output-reverb-mix-value">15%</output>
+          </label>
           <output id="output-dsp-status" role="status" aria-live="polite">Output effects are off.</output>
         </div>
       </section>
       <section class="effect-parameter-group" aria-labelledby="browser-preset-title">
-        <h3 id="browser-preset-title">Versioned preset import · native format v2–v3</h3>
+        <h3 id="browser-preset-title">Versioned preset import · native format v2–v4</h3>
         <div class="effect-scene-controls">
           <label for="browser-preset-file">Preset JSON
             <input id="browser-preset-file" type="file" accept="application/json,.json">

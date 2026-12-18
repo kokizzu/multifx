@@ -190,6 +190,8 @@ public:
           output_dsp_delay_(std::make_unique<tabletfx::Delay>(
               static_cast<float>(sample_rate), channels, 2000.0F,
               320.0F, 0.25F, 0.18F)),
+          output_dsp_reverb_(std::make_unique<tabletfx::DattorroReverb>(
+              static_cast<float>(sample_rate), channels)),
           prime_global_eq_(static_cast<float>(sample_rate)),
           signal_controls_(static_cast<float>(sample_rate)),
           pre_pedal_pitch_engine_(static_cast<float>(sample_rate), max_frames),
@@ -2375,8 +2377,12 @@ public:
         const float flanger_depth, const float flanger_level,
         const std::uint32_t delay_enabled, const float delay_time_ms,
         const float delay_feedback_percent,
-        const float delay_mix_percent) noexcept {
+        const float delay_mix_percent, const std::uint32_t reverb_enabled,
+        const std::uint32_t reverb_mode, const float reverb_time_seconds,
+        const float reverb_predelay_ms, const float reverb_color_percent,
+        const float reverb_mix_percent) noexcept {
         if (modulation_enabled > 1U || delay_enabled > 1U ||
+            reverb_enabled > 1U || reverb_mode > 2U ||
             modulation_type > 3U ||
             !valid_output_dsp_voice(chorus_rate, chorus_depth, chorus_level) ||
             !valid_output_dsp_voice(tremolo_rate, tremolo_depth, tremolo_level) ||
@@ -2387,7 +2393,15 @@ public:
             !std::isfinite(delay_feedback_percent) ||
             delay_feedback_percent < 0.0F || delay_feedback_percent > 95.0F ||
             !std::isfinite(delay_mix_percent) ||
-            delay_mix_percent < 0.0F || delay_mix_percent > 100.0F) {
+            delay_mix_percent < 0.0F || delay_mix_percent > 100.0F ||
+            !std::isfinite(reverb_time_seconds) ||
+            reverb_time_seconds < 0.2F || reverb_time_seconds > 10.0F ||
+            !std::isfinite(reverb_predelay_ms) ||
+            reverb_predelay_ms < 0.0F || reverb_predelay_ms > 100.0F ||
+            !std::isfinite(reverb_color_percent) ||
+            reverb_color_percent < 0.0F || reverb_color_percent > 100.0F ||
+            !std::isfinite(reverb_mix_percent) ||
+            reverb_mix_percent < 0.0F || reverb_mix_percent > 100.0F) {
             return 0U;
         }
 
@@ -2403,6 +2417,13 @@ public:
         requested.delay.time_ms = delay_time_ms;
         requested.delay.feedback_percent = delay_feedback_percent;
         requested.delay.mix_percent = delay_mix_percent;
+        requested.reverb.enabled = reverb_enabled != 0U;
+        requested.reverb.mode = static_cast<
+            tabletfx::audio::OutputReverbMode>(reverb_mode);
+        requested.reverb.time_seconds = reverb_time_seconds;
+        requested.reverb.predelay_ms = reverb_predelay_ms;
+        requested.reverb.color_percent = reverb_color_percent;
+        requested.reverb.mix_percent = reverb_mix_percent;
 
         const auto old_type = output_dsp_settings_.modulation.type;
         const auto old_enabled = output_dsp_settings_.modulation.enabled;
@@ -2424,6 +2445,14 @@ public:
                 requested.delay.feedback_percent * 0.01F,
                 requested.delay.mix_percent * 0.01F);
         }
+        tabletfx::DattorroReverbParameters reverb_parameters;
+        reverb_parameters.mode = static_cast<tabletfx::DattorroReverbMode>(
+            reverb_mode);
+        reverb_parameters.time_seconds = reverb_time_seconds;
+        reverb_parameters.predelay_ms = reverb_predelay_ms;
+        reverb_parameters.color_percent = reverb_color_percent;
+        reverb_parameters.mix_percent = reverb_mix_percent;
+        output_dsp_reverb_->configure(reverb_parameters);
         output_dsp_settings_ = requested;
         return 1U;
     }
@@ -2502,13 +2531,24 @@ public:
             output_dsp_delay_->process_bypassed(output, channels_);
         }
         delay_transition.end_block(output, channels_);
+
+        auto& reverb_transition = output_dsp_reverb_transition_;
+        reverb_transition.begin_block(
+            output, channels_, output_dsp_settings_.reverb.enabled);
+        if (output_dsp_settings_.reverb.enabled) {
+            output_dsp_reverb_->process(output, channels_);
+            output_dsp_reverb_was_enabled_ = true;
+        } else if (output_dsp_reverb_was_enabled_) {
+            output_dsp_reverb_->process_bypassed(output, channels_);
+        }
+        reverb_transition.end_block(output, channels_);
     }
 
     [[nodiscard]] std::uint32_t output_dsp_memory_bytes() const noexcept {
         return static_cast<std::uint32_t>(
             output_dsp_chorus_->memory_bytes() + output_dsp_tremolo_->memory_bytes() +
             output_dsp_phaser_->memory_bytes() + output_dsp_flanger_->memory_bytes() +
-            output_dsp_delay_->memory_bytes());
+            output_dsp_delay_->memory_bytes() + output_dsp_reverb_->memory_bytes());
     }
 
     void process_output_gain() noexcept {
@@ -2618,9 +2658,12 @@ public:
         output_dsp_phaser_->reset();
         output_dsp_flanger_->reset();
         output_dsp_delay_->reset();
+        output_dsp_reverb_->reset();
         output_dsp_transition_remaining_ = 0U;
         output_dsp_delay_transition_.reset();
         output_dsp_delay_was_enabled_ = false;
+        output_dsp_reverb_transition_.reset();
+        output_dsp_reverb_was_enabled_ = false;
         prime_global_eq_.reset();
         tone_master_small_hall_->reset();
         tone_master_modulated_large_hall_->reset();
@@ -8544,11 +8587,14 @@ private:
     std::unique_ptr<tabletfx::Phaser> output_dsp_phaser_;
     std::unique_ptr<tabletfx::Flanger> output_dsp_flanger_;
     std::unique_ptr<tabletfx::Delay> output_dsp_delay_;
+    std::unique_ptr<tabletfx::DattorroReverb> output_dsp_reverb_;
     tabletfx::audio::OutputDspSettings output_dsp_settings_{};
     tabletfx::audio::OutputDspSettings output_dsp_transition_from_{};
     std::size_t output_dsp_transition_remaining_ = 0U;
     tabletfx::audio::EffectSwitchTransition output_dsp_delay_transition_{};
     bool output_dsp_delay_was_enabled_ = false;
+    tabletfx::audio::EffectSwitchTransition output_dsp_reverb_transition_{};
+    bool output_dsp_reverb_was_enabled_ = false;
     tabletfx::effects::PrimeGlobalEq prime_global_eq_;
     tabletfx::SignalControls signal_controls_;
     tabletfx::PrePedalPitchEngine pre_pedal_pitch_engine_;
@@ -9056,13 +9102,18 @@ TABLETFX_WASM_EXPORT std::uint32_t tf_chain_set_output_dsp(
     float tremolo_level, float phaser_rate, float phaser_depth,
     float phaser_level, float flanger_rate, float flanger_depth,
     float flanger_level, std::uint32_t delay_enabled, float delay_time_ms,
-    float delay_feedback_percent, float delay_mix_percent) noexcept {
+    float delay_feedback_percent, float delay_mix_percent,
+    std::uint32_t reverb_enabled, std::uint32_t reverb_mode,
+    float reverb_time_seconds, float reverb_predelay_ms,
+    float reverb_color_percent, float reverb_mix_percent) noexcept {
     if (opaque == nullptr) return 0U;
     return as_chain(opaque)->configure_output_dsp(
         modulation_enabled, modulation_type, chorus_rate, chorus_depth,
         chorus_level, tremolo_rate, tremolo_depth, tremolo_level, phaser_rate,
         phaser_depth, phaser_level, flanger_rate, flanger_depth, flanger_level,
-        delay_enabled, delay_time_ms, delay_feedback_percent, delay_mix_percent);
+        delay_enabled, delay_time_ms, delay_feedback_percent, delay_mix_percent,
+        reverb_enabled, reverb_mode, reverb_time_seconds, reverb_predelay_ms,
+        reverb_color_percent, reverb_mix_percent);
 }
 
 TABLETFX_WASM_EXPORT void tf_chain_process_output_dsp(void* opaque) noexcept {

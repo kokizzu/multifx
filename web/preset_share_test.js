@@ -34,6 +34,13 @@ const outputDsp = {
   },
   delay: { enabled: false, time_ms: 320, feedback_percent: 25, mix_percent: 18 },
 };
+const outputDspV4 = {
+  ...clone(outputDsp),
+  reverb: {
+    enabled: true, mode: "plate", time_seconds: 2.4,
+    predelay_ms: 18, color_percent: 52, mix_percent: 28,
+  },
+};
 
 const presetV3 = {
   format: "multifx.preset",
@@ -101,6 +108,14 @@ const presetV2 = {
 };
 delete presetV2.output_dsp;
 delete presetV2.scenes[0].output_dsp;
+const presetV4 = {
+  ...clone(presetV3),
+  schema_version: 4,
+  id: "private-v4-preset",
+  name: "Private v4 rig",
+  output_dsp: clone(outputDspV4),
+};
+presetV4.scenes[0].output_dsp = clone(outputDspV4);
 
 async function run() {
   try {
@@ -147,6 +162,13 @@ async function run() {
     const generatedV2 = buildPortablePresetShare(presetV2);
     assert(parsePortablePresetShare(generatedV2.text).schema_version === 2,
       "Schema-v2 shares should remain supported without output DSP fields.");
+    const generatedV4 = buildPortablePresetShare(presetV4);
+    const packageV4 = JSON.parse(generatedV4.text);
+    assert(packageV4.dependencies.preset_schema_version === 4 &&
+      packageV4.preset.output_dsp.reverb.mode === "plate" &&
+      packageV4.preset.scenes[0].output_dsp.reverb.mix_percent === 28 &&
+      parsePortablePresetShare(generatedV4.text).schema_version === 4,
+    "Schema-v4 shares should preserve the separate post-chain reverb settings.");
 
     const invalidCases = [
       ["external assets", (value) => { value.preset.assets = [{ path: "model.nam" }]; }],
@@ -166,6 +188,16 @@ async function run() {
       }
       assert(rejected, `The share parser should reject ${label}.`);
     }
+    const invalidOutputReverbV4 = clone(packageV4);
+    invalidOutputReverbV4.preset.output_dsp.reverb.mix_percent = 100.1;
+    let invalidOutputReverbV4Rejected = false;
+    try {
+      validatePortablePresetShare(invalidOutputReverbV4);
+    } catch {
+      invalidOutputReverbV4Rejected = true;
+    }
+    assert(invalidOutputReverbV4Rejected,
+      "The schema-v4 share parser should reject out-of-range post-chain reverb settings.");
     const wrongOrder = clone(packageValue);
     [wrongOrder.preset.stages[0], wrongOrder.preset.stages[1]] =
       [wrongOrder.preset.stages[1], wrongOrder.preset.stages[0]];
@@ -288,7 +320,7 @@ async function run() {
     result.dataset.status = "passed";
     result.textContent = JSON.stringify({
       status: "passed",
-      schema_versions: [2, 3],
+      schema_versions: [2, 3, 4],
       included_stage_count: packageValue.preset.stages.length,
       generated_bytes: new TextEncoder().encode(generatedV3.text).byteLength,
       generation_ms: Number(generationMs.toFixed(3)),
