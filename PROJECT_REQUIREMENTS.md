@@ -50,6 +50,16 @@ latency, and memory reporting aligned across the interface and DSP.
   CPU. Do not add a chain-sized buffer or per-effect PCM conversion. Browser
   preset/library persistence for NAM assets remains gated on explicit,
   validated asset and provenance support.
+- Electrical interface calibration is a separate control-thread profile, keyed
+  by the exact endpoint/input identity. Derive the analog dBu represented by
+  ADC full scale from the known analog reference dBu minus the measured input
+  dBFS, then pass that value to each supported NAM stage. Use the model's
+  `input_level_dbu` metadata to calculate a per-model pre-inference correction
+  in the existing Float32 input copy; keep it separate from user listening
+  compensation and static output normalization. Missing profile or metadata
+  means unity. Do not apply this per-model calibration as a global capture gain
+  or add another conversion, effect pass, or audio buffer. Exact device/input
+  selection and a live calibration workflow remain required host integration.
 - Report NAM memory and CPU as bytes and percentages of the actual callback
   budget. HeadlessChrome's current AudioWorklet timer has a 1 ms fallback, so
   its per-block timing is coarse; separate direct DSP-call timing from Worklet

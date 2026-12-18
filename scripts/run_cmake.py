@@ -865,8 +865,13 @@ def bench_nam_model_runtime(cmake: str) -> None:
         "testdata/reference_audio/guitar-techs-p3-music/P3_music/audio/"
         "directinput/directinput_01.wav"
     )
-    for input_compensation_db in ("0", "6"):
-        run([str(executable), str(model), str(guitar), input_compensation_db])
+    run([str(executable), str(model), str(guitar), "0"])
+    run([str(executable), str(model), str(guitar), "6"])
+    run([str(executable), str(model), str(guitar),
+         "--input-calibration-reference-dbu", "20.76"])
+    run([str(executable), str(model), str(guitar),
+         "--input-compensation-db", "6",
+         "--input-calibration-reference-dbu", "20.76"])
 
 
 def bench_preset_graph_runtime(cmake: str) -> None:

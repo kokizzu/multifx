@@ -1,10 +1,12 @@
 #include "tabletfx/audio/input_calibration_profile.hpp"
 
 #include <chrono>
+#include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <limits>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -53,6 +55,38 @@ void test_empty_store_is_neutral_and_exact_keyed() {
            "a different input on the same interface has no inherited profile");
     expect(store.find("another-interface", profile.input_key) == nullptr,
            "a different interface has no inherited profile");
+}
+
+void test_profile_derives_full_scale_reference_only_when_exact_and_in_range() {
+    const auto profile = make_profile("wasapi:{interface-guid}", "capture/input-1",
+                                      -12.0, -18.0,
+                                      ReferenceSource::manufacturer);
+    const auto reference = full_scale_reference_db_u(profile);
+    expect(reference.has_value() && std::abs(*reference - 6.0) < 1.0e-12,
+           "known analog reference minus measured dBFS derives ADC full-scale dBu");
+
+    ProfileStore store;
+    std::string error;
+    expect(store.upsert(profile, error), "valid reference profile inserts");
+    const auto exact = full_scale_reference_db_u(
+        store, "wasapi:{interface-guid}", "capture/input-1");
+    expect(exact.has_value() && *exact == 6.0,
+           "profile calibration resolves by exact endpoint and input keys");
+    expect(!full_scale_reference_db_u(
+               store, "wasapi:{other-interface}", "capture/input-1").has_value() &&
+               !full_scale_reference_db_u(
+                   store, "wasapi:{interface-guid}", "capture/other-input").has_value(),
+           "a different endpoint or input keeps calibration neutral");
+
+    auto invalid = profile;
+    invalid.endpoint_key.clear();
+    expect(!full_scale_reference_db_u(invalid).has_value(),
+           "invalid profile identifiers cannot activate calibration");
+    invalid = profile;
+    invalid.reference_level_dbu = 20.0;
+    invalid.measured_reference_dbfs = -30.0;
+    expect(!full_scale_reference_db_u(invalid).has_value(),
+           "derived full-scale reference outside the source-supported range is inactive");
 }
 
 void test_profile_validation_is_bounded_and_finite() {
@@ -221,6 +255,7 @@ void test_local_file_save_reload_and_failed_load_preserve_store() {
 
 int main() {
     test_empty_store_is_neutral_and_exact_keyed();
+    test_profile_derives_full_scale_reference_only_when_exact_and_in_range();
     test_profile_validation_is_bounded_and_finite();
     test_store_upserts_per_input_and_obeys_profile_limit();
     test_json_round_trip_is_deterministic_and_transactional();

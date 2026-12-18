@@ -117,6 +117,10 @@ void validate_runtime_options(const ModelRuntimeOptions& options) {
         !std::isfinite(options.input_compensation_db) ||
         options.input_compensation_db < -24.0F ||
         options.input_compensation_db > 24.0F ||
+        (options.input_calibration_reference_db_u.has_value() &&
+         (!std::isfinite(*options.input_calibration_reference_db_u) ||
+          *options.input_calibration_reference_db_u < -20.0 ||
+          *options.input_calibration_reference_db_u > 40.0)) ||
         !valid_post_processing_options(options.post_processing)) {
         throw ModelRuntimeError(ModelRuntimeErrorCode::InvalidOptions,
                                 "NAM runtime options are outside the supported bounds");
@@ -143,6 +147,7 @@ struct NamAmpModel::Impl {
         std::bit_cast<std::uint32_t>(0.0F)};
     std::atomic<std::uint32_t> input_compensation_target_gain_bits{
         std::bit_cast<std::uint32_t>(1.0F)};
+    float input_calibration_adjustment_db = 0.0F;
     float input_compensation_gain = 1.0F;
     float input_compensation_ramp_target_gain = 1.0F;
     float input_compensation_gain_step = 0.0F;
@@ -265,8 +270,15 @@ NamAmpModel NamAmpModel::load_document(
     impl->input_compensation_db_bits.store(
         std::bit_cast<std::uint32_t>(options.input_compensation_db),
         std::memory_order_relaxed);
+    if (options.input_calibration_reference_db_u.has_value() &&
+        impl->inspection.metadata.input_level_dbu.has_value()) {
+        impl->input_calibration_adjustment_db = static_cast<float>(
+            *options.input_calibration_reference_db_u -
+            *impl->inspection.metadata.input_level_dbu);
+    }
     impl->input_compensation_gain = std::pow(
-        10.0F, options.input_compensation_db / 20.0F);
+        10.0F, (options.input_compensation_db +
+                impl->input_calibration_adjustment_db) / 20.0F);
     impl->input_compensation_target_gain_bits.store(
         std::bit_cast<std::uint32_t>(impl->input_compensation_gain),
         std::memory_order_relaxed);
@@ -317,11 +329,16 @@ float NamAmpModel::input_compensation_db() const noexcept {
         : 0.0F;
 }
 
+float NamAmpModel::input_calibration_adjustment_db() const noexcept {
+    return impl_ ? impl_->input_calibration_adjustment_db : 0.0F;
+}
+
 bool NamAmpModel::set_input_compensation_db(const float value) noexcept {
     if (!impl_ || !std::isfinite(value) || value < -24.0F || value > 24.0F) {
         return false;
     }
-    const float gain = std::pow(10.0F, value / 20.0F);
+    const float gain = std::pow(
+        10.0F, (value + impl_->input_calibration_adjustment_db) / 20.0F);
     if (!std::isfinite(gain) || gain <= 0.0F) return false;
     impl_->input_compensation_db_bits.store(
         std::bit_cast<std::uint32_t>(value), std::memory_order_relaxed);

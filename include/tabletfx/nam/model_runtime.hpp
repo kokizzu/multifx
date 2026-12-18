@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <memory>
+#include <optional>
 #include <span>
 #include <stdexcept>
 #include <string>
@@ -41,6 +42,10 @@ struct ModelRuntimeOptions {
     // Model-specific pre-inference listening compensation. This is a digital
     // level adjustment, not interface calibration or global Input Trim.
     float input_compensation_db = 0.0F;
+    // Exact endpoint/input profile result: analog dBu represented by 0 dBFS.
+    // The NAM input_level_dbu metadata derives a per-model correction. Missing
+    // profile or metadata leaves this model at its ordinary compensation gain.
+    std::optional<double> input_calibration_reference_db_u;
     PostProcessingOptions post_processing{};
 };
 
@@ -83,6 +88,7 @@ public:
     [[nodiscard]] std::size_t scratch_bytes() const noexcept;
     [[nodiscard]] std::size_t model_weight_payload_bytes() const noexcept;
     [[nodiscard]] float input_compensation_db() const noexcept;
+    [[nodiscard]] float input_calibration_adjustment_db() const noexcept;
     // Lock-free target update for control threads. The audio thread ramps the
     // pre-inference gain over 256 samples without allocating or resetting NAM.
     [[nodiscard]] bool set_input_compensation_db(float value) noexcept;

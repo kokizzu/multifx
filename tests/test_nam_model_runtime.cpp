@@ -452,6 +452,109 @@ void test_model_input_compensation_is_pre_model_and_bounded() {
             "NAM loader accepted non-finite model input compensation");
 }
 
+void test_interface_calibration_is_metadata_aware_and_composes_once() {
+    const std::filesystem::path root(TABLETFX_SOURCE_DIR);
+    const auto model_path = root /
+        "third_party/NeuralAmpModelerCore/example_models/A2.nam";
+    const auto guitar_path = root /
+        "testdata/reference_audio/guitar-techs-p3-music/P3_music/audio/"
+        "directinput/directinput_01.wav";
+    const tabletfx::AudioBuffer guitar = tabletfx::read_wav(guitar_path);
+
+    auto reference_options = tabletfx::nam::ModelRuntimeOptions{};
+    reference_options.input_calibration_reference_db_u = 20.76;
+    auto calibrated = tabletfx::nam::NamAmpModel::load_file(
+        model_path, reference_options);
+    require(calibrated.inspection().metadata.input_level_dbu.has_value() &&
+                std::abs(*calibrated.inspection().metadata.input_level_dbu - 14.76) <
+                    1.0e-9,
+            "local Guitar-TECHS A2 fixture no longer has the expected input calibration metadata");
+    require(calibrated.input_compensation_db() == 0.0F &&
+                std::abs(calibrated.input_calibration_adjustment_db() - 6.0F) <
+                    1.0e-5F,
+            "interface calibration was not derived from full-scale reference minus model input level");
+
+    auto explicit_options = tabletfx::nam::ModelRuntimeOptions{};
+    explicit_options.input_compensation_db = 6.0F;
+    auto explicit_gain = tabletfx::nam::NamAmpModel::load_file(
+        model_path, explicit_options);
+    auto combined_options = reference_options;
+    combined_options.input_compensation_db = 6.0F;
+    combined_options.input_calibration_reference_db_u = 20.76;
+    auto combined = tabletfx::nam::NamAmpModel::load_file(
+        model_path, combined_options);
+    require(std::abs(combined.input_calibration_adjustment_db() - 6.0F) <
+                1.0e-5F && combined.input_compensation_db() == 6.0F,
+            "calibration metadata and the separate user compensation were not retained independently");
+
+    constexpr std::size_t frames = 1024U;
+    std::vector<float> calibrated_audio(
+        guitar.interleaved.begin(), guitar.interleaved.begin() +
+            static_cast<std::ptrdiff_t>(frames * 2U));
+    std::vector<float> explicit_audio = calibrated_audio;
+    const auto calibration_scratch = calibrated.scratch_bytes();
+    const auto explicit_scratch = explicit_gain.scratch_bytes();
+    require(calibration_scratch == explicit_scratch,
+            "interface calibration allocated additional sample buffers");
+    allocation_count.store(0U, std::memory_order_relaxed);
+    count_allocations.store(true, std::memory_order_release);
+    calibrated.process(calibrated_audio, 2U);
+    explicit_gain.process(explicit_audio, 2U);
+    count_allocations.store(false, std::memory_order_release);
+    require(allocation_count.load(std::memory_order_relaxed) == 0U,
+            "per-model interface calibration allocated during audio processing");
+    require(calibrated_audio == explicit_audio,
+            "calibrated input did not match the equivalent single pre-model gain");
+
+    std::vector<float> combined_audio(
+        guitar.interleaved.begin(), guitar.interleaved.begin() +
+            static_cast<std::ptrdiff_t>(frames * 2U));
+    std::vector<float> twelve_db_audio = combined_audio;
+    auto twelve_db_options = tabletfx::nam::ModelRuntimeOptions{};
+    twelve_db_options.input_compensation_db = 12.0F;
+    auto twelve_db = tabletfx::nam::NamAmpModel::load_file(
+        model_path, twelve_db_options);
+    combined.process(combined_audio, 2U);
+    twelve_db.process(twelve_db_audio, 2U);
+    require(combined_audio == twelve_db_audio,
+            "electrical calibration was not composed exactly once with user compensation");
+
+    auto no_reference_model = tabletfx::nam::NamAmpModel::load_file(model_path);
+    require(no_reference_model.input_calibration_adjustment_db() == 0.0F,
+            "absent endpoint calibration did not keep NAM input at its neutral default");
+
+    std::ifstream input(model_path, std::ios::binary);
+    require(static_cast<bool>(input), "NAM fixture could not be reopened for metadata check");
+    std::string document((std::istreambuf_iterator<char>(input)),
+                         std::istreambuf_iterator<char>());
+    const auto metadata_key = document.find("\"input_level_dbu\"");
+    require(metadata_key != std::string::npos,
+            "NAM fixture input calibration metadata could not be located");
+    const auto metadata_comma = document.rfind(',', metadata_key);
+    const auto metadata_line_end = document.find('\n', metadata_key);
+    require(metadata_comma != std::string::npos &&
+                metadata_line_end != std::string::npos,
+            "NAM fixture input calibration metadata could not be isolated");
+    document.erase(metadata_comma, metadata_line_end - metadata_comma);
+    auto missing_metadata = tabletfx::nam::NamAmpModel::load_document(
+        std::move(document), reference_options);
+    require(!missing_metadata.inspection().metadata.input_level_dbu.has_value() &&
+                missing_metadata.input_calibration_adjustment_db() == 0.0F,
+            "missing NAM input level metadata did not leave calibration neutral");
+
+    auto invalid_options = reference_options;
+    invalid_options.input_calibration_reference_db_u = 40.01;
+    bool invalid_reference_rejected = false;
+    try {
+        (void)tabletfx::nam::NamAmpModel::load_file(model_path, invalid_options);
+    } catch (const tabletfx::nam::ModelRuntimeError& error) {
+        invalid_reference_rejected = error.code() ==
+            tabletfx::nam::ModelRuntimeErrorCode::InvalidOptions;
+    }
+    require(invalid_reference_rejected,
+            "out-of-range electrical calibration reference was accepted");
+}
+
 void test_prepared_nam_graph_switch_has_no_silent_gap() {
     const std::filesystem::path root(TABLETFX_SOURCE_DIR);
     const auto model_path = root /
@@ -466,6 +569,7 @@ void test_prepared_nam_graph_switch_has_no_silent_gap() {
     replacement_options.post_processing.normalization_enabled = true;
     replacement_options.post_processing.amp_eq.enabled = true;
     replacement_options.post_processing.amp_eq.mid_db = 2.0F;
+    replacement_options.input_calibration_reference_db_u = 20.76;
     auto replacement_model = tabletfx::nam::NamAmpModel::load_file(
         model_path, replacement_options);
     tabletfx::audio::RealtimeEffectChain old_graph;
@@ -594,6 +698,7 @@ int main() {
         test_in_memory_a2_load_matches_file_runtime();
         test_nam_metadata_drives_post_model_processing();
         test_model_input_compensation_is_pre_model_and_bounded();
+        test_interface_calibration_is_metadata_aware_and_composes_once();
         test_prepared_nam_graph_switch_has_no_silent_gap();
         test_rate_and_architecture_limits();
     } catch (const std::exception& error) {

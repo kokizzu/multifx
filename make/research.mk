@@ -1681,6 +1681,23 @@ verify-tonegrid-nam-input-compensation-checkpoint:
 test-tonegrid-nam-input-compensation-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_nam_input_compensation_checkpoint.py
 
+# Per-model NAM electrical input-calibration calculation and ledger.
+.PHONY: plan-tonegrid-nam-interface-calibration \
+	apply-tonegrid-nam-interface-calibration \
+	verify-tonegrid-nam-interface-calibration \
+	test-tonegrid-nam-interface-calibration
+plan-tonegrid-nam-interface-calibration:
+	$(PYTHON) scripts/record_tonegrid_nam_interface_calibration_checkpoint.py plan
+
+apply-tonegrid-nam-interface-calibration:
+	$(PYTHON) scripts/record_tonegrid_nam_interface_calibration_checkpoint.py apply
+
+verify-tonegrid-nam-interface-calibration:
+	$(PYTHON) scripts/record_tonegrid_nam_interface_calibration_checkpoint.py verify
+
+test-tonegrid-nam-interface-calibration:
+	$(PYTHON) scripts/test_tonegrid_nam_interface_calibration_checkpoint.py
+
 # Windows versioned-preset NAM input-compensation editor ledger.
 .PHONY: plan-tonegrid-nam-preset-editor-checkpoint \
 	apply-tonegrid-nam-preset-editor-checkpoint \

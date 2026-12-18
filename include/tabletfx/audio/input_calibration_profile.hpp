@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <filesystem>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -15,6 +16,8 @@ inline constexpr double kMinReferenceLevelDbU = -120.0;
 inline constexpr double kMaxReferenceLevelDbU = 40.0;
 inline constexpr double kMinMeasuredReferenceDbfs = -160.0;
 inline constexpr double kMaxMeasuredReferenceDbfs = 0.0;
+inline constexpr double kMinFullScaleReferenceDbU = -20.0;
+inline constexpr double kMaxFullScaleReferenceDbU = 40.0;
 
 enum class ReferenceSource {
     manufacturer,
@@ -53,6 +56,16 @@ public:
 private:
     std::vector<Profile> profiles_;
 };
+
+// The analog reference tone's known dBu minus its measured digital dBFS gives
+// the analog dBu represented by 0 dBFS at this input. Only completed profile
+// values within ToneGrid's documented -20..+40 dBu full-scale range activate
+// NAM calibration; missing, invalid, or out-of-range values stay neutral.
+[[nodiscard]] std::optional<double> full_scale_reference_db_u(
+    const Profile& profile);
+[[nodiscard]] std::optional<double> full_scale_reference_db_u(
+    const ProfileStore& store, std::string_view endpoint_key,
+    std::string_view input_key);
 
 bool serialize(const ProfileStore& store, std::string& json_text,
                std::string& error);

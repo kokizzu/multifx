@@ -450,6 +450,27 @@ const Profile* ProfileStore::find(std::string_view endpoint_key,
     return iterator == profiles_.end() ? nullptr : &*iterator;
 }
 
+std::optional<double> full_scale_reference_db_u(const Profile& profile) {
+    std::string error;
+    if (!validate_profile(profile, error)) return std::nullopt;
+    const double reference_db_u =
+        profile.reference_level_dbu - profile.measured_reference_dbfs;
+    if (!std::isfinite(reference_db_u) ||
+        reference_db_u < kMinFullScaleReferenceDbU ||
+        reference_db_u > kMaxFullScaleReferenceDbU) {
+        return std::nullopt;
+    }
+    return reference_db_u;
+}
+
+std::optional<double> full_scale_reference_db_u(
+    const ProfileStore& store, const std::string_view endpoint_key,
+    const std::string_view input_key) {
+    const Profile* const profile = store.find(endpoint_key, input_key);
+    return profile == nullptr ? std::nullopt
+                              : full_scale_reference_db_u(*profile);
+}
+
 bool ProfileStore::upsert(const Profile& profile, std::string& error) {
     if (!validate_profile(profile, error)) return false;
     Profile candidate = profile;

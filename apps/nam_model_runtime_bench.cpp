@@ -15,6 +15,7 @@
 #include <iomanip>
 #include <iostream>
 #include <numeric>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -202,26 +203,56 @@ void benchmark_prepared_model_swap(
 } // namespace
 
 int main(int argc, char** argv) {
-    if (argc != 3 && argc != 4) {
+    if (argc < 3) {
         std::cerr << "usage: tabletfx_nam_model_runtime_bench <model.nam> "
-                     "<guitar-di.wav> [input-compensation-db]\n";
+                     "<guitar-di.wav> [input-compensation-db] "
+                     "[--input-compensation-db value] "
+                     "[--input-calibration-reference-dbu value]\n";
         return 2;
     }
 
     try {
         float input_compensation_db = 0.0F;
-        if (argc == 4) {
+        std::optional<double> input_calibration_reference_db_u;
+        if (argc == 4 && !std::string_view(argv[3]).starts_with("--")) {
             const std::string_view text(argv[3]);
-            const auto parsed = std::from_chars(
-                text.data(), text.data() + text.size(), input_compensation_db);
+            const auto parsed = std::from_chars(text.data(),
+                text.data() + text.size(), input_compensation_db);
             if (text.empty() || parsed.ec != std::errc{} ||
-                parsed.ptr != text.data() + text.size() ||
-                !std::isfinite(input_compensation_db) ||
-                input_compensation_db < -24.0F ||
-                input_compensation_db > 24.0F) {
-                throw std::runtime_error(
-                    "input compensation must be within -24..24 dB");
+                parsed.ptr != text.data() + text.size()) {
+                throw std::runtime_error("invalid legacy input compensation value");
             }
+        }
+        for (int index = argc == 4 && !std::string_view(argv[3]).starts_with("--")
+                 ? argc : 3; index < argc;) {
+            const std::string_view option(argv[index++]);
+            if (index >= argc) {
+                throw std::runtime_error("NAM benchmark option is missing its value");
+            }
+            const std::string_view text(argv[index++]);
+            if (option == "--input-compensation-db") {
+                const auto parsed = std::from_chars(
+                    text.data(), text.data() + text.size(), input_compensation_db);
+                if (text.empty() || parsed.ec != std::errc{} ||
+                    parsed.ptr != text.data() + text.size()) {
+                    throw std::runtime_error("invalid input compensation value");
+                }
+            } else if (option == "--input-calibration-reference-dbu") {
+                double value = 0.0;
+                const auto parsed = std::from_chars(
+                    text.data(), text.data() + text.size(), value);
+                if (text.empty() || parsed.ec != std::errc{} ||
+                    parsed.ptr != text.data() + text.size()) {
+                    throw std::runtime_error("invalid input calibration reference");
+                }
+                input_calibration_reference_db_u = value;
+            } else {
+                throw std::runtime_error("unknown NAM benchmark option");
+            }
+        }
+        if (!std::isfinite(input_compensation_db) ||
+            input_compensation_db < -24.0F || input_compensation_db > 24.0F) {
+            throw std::runtime_error("input compensation must be within -24..24 dB");
         }
         const auto rss_before = resident_bytes();
         const auto load_start = std::chrono::steady_clock::now();
@@ -229,6 +260,8 @@ int main(int argc, char** argv) {
         options.sample_rate_hz = kSampleRate;
         options.max_block_frames = kBlockFrames;
         options.input_compensation_db = input_compensation_db;
+        options.input_calibration_reference_db_u =
+            input_calibration_reference_db_u;
         auto amp = tabletfx::nam::NamAmpModel::load_file(argv[1], options);
         const auto load_end = std::chrono::steady_clock::now();
         const auto rss_after_model = resident_bytes();
@@ -287,6 +320,14 @@ int main(int argc, char** argv) {
                   << "sample_rate_hz=" << kSampleRate << '\n'
                   << "block_frames=" << kBlockFrames << '\n'
                   << "input_compensation_db=" << amp.input_compensation_db() << '\n'
+                  << "input_calibration_reference_available="
+                  << (input_calibration_reference_db_u.has_value()
+                          ? "true" : "false") << '\n'
+                  << "input_calibration_reference_db_u="
+                  << (input_calibration_reference_db_u.has_value()
+                          ? *input_calibration_reference_db_u : 0.0) << '\n'
+                  << "input_calibration_adjustment_db="
+                  << amp.input_calibration_adjustment_db() << '\n'
                   << "deadline_ms=" << kBlockDeadlineMs << '\n'
                   << "warmup_blocks=" << kWarmupBlocks << '\n'
                   << "measured_blocks=" << kMeasuredBlocks << '\n'
@@ -347,6 +388,9 @@ int main(int argc, char** argv) {
         tabletfx::nam::ModelRuntimeOptions replacement_options;
         replacement_options.sample_rate_hz = kSampleRate;
         replacement_options.max_block_frames = kBlockFrames;
+        replacement_options.input_compensation_db = input_compensation_db;
+        replacement_options.input_calibration_reference_db_u =
+            input_calibration_reference_db_u;
         replacement_options.post_processing = combined;
         std::uint64_t rss_after_overlap = 0U;
         benchmark_prepared_model_swap(amp, argv[1], replacement_options,
