@@ -66,6 +66,75 @@
   },
   "completed_checkpoints": [
     {
+      "name": "ToneGrid placement audit — per-NAM Tone Tilt and output Stereo Spread",
+      "date": "2026-12-18",
+      "device": "ToneGrid public source commit d1c6c58d9d4c36f3e6686228d0570c43df66004e, tree 805ded65b61b76758a352598e5baf7a9a2d0cf5f; Multifx source baseline 087f3c8226f719183a925e042cfa9b5977ca148f on main.",
+      "feature": "Correct the source-to-project placement crosswalk for Tone Tilt and Stereo Spread before implementing the remaining ToneGrid-inspired per-NAM and output-route work.",
+      "category": "source audit / NAM and output-DSP placement",
+      "source_revision": {
+        "commit": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "tree": "805ded65b61b76758a352598e5baf7a9a2d0cf5f"
+      },
+      "source_files": {
+        "pedalboard": {
+          "path": "Source/Effects/Pedalboard/PedalBoard.h",
+          "blob": "810f94b3039804ca0ef2e0da58cece329a126eda"
+        },
+        "tone_tilt": {
+          "path": "Source/Effects/Pedalboard/ToneTilt.h",
+          "blob": "b345e53684affcd35ca0a748a0f42c388d91fbd7"
+        },
+        "output_parameters": {
+          "path": "Source/OutputDspParameters.h",
+          "blob": "eeb6c4c89566bd7afb6ec5a028a3d7e66307cb71"
+        },
+        "output_nodes": {
+          "path": "Source/OutputDspNodes.h",
+          "blob": "1770028585b87147991b29212aa9f6652a4278ce"
+        },
+        "stereo_spread": {
+          "path": "Source/Effects/StereoSpread/StereoSpreadProcessor.h",
+          "blob": "58a99001d485d5dbbf98045d51361d18cf583a5c"
+        }
+      },
+      "source_placement": {
+        "tone_tilt": "ToneTilt.h implements a first-order, 1 kHz-prewarped, unit-magnitude tilt. PedalBoard owns one ToneTilt filter per pedal; processBlock applies the NAM pedal's tone value to that pedal's NAM output. The value is clamped to -6..+6 dB and smoothed over 20 ms. Tone Tilt is absent from OutputDspParameters and OutputDspNodes; it is not a separate post-chain node.",
+        "stereo_spread": "Stereo Spread is a separate SpreadNode in OutputDspNodes, configured by spread fields in OutputDspParameters. Its placement is a post-chain output route, distinct from a serial picker effect.",
+        "pitch_engine": "The mono PitchEngine is a separate pre-pedal path; its oscillator or transpose role is not another post-chain output node."
+      },
+      "project_mapping": {
+        "native_schema": 5,
+        "browser_scene_schema": 12,
+        "tone_tilt": "Multifx has a separately authored serial Tone Tilt picker stage and persists its single gain value, but does not yet expose a separate Tone Tilt value on each NAM stage.",
+        "stereo_spread": "Multifx has an independently authored serial ADT picker effect, but does not yet persist it as a separate output route.",
+        "switching_and_audio_boundary": "Published graph-switch tests use prepared 256-frame transitions without silent blocks or worklet restart. The physical input is decoded once, all effects use the shared Float32 stream, and final output is encoded once; no effect performs per-pedal ADC/DAC or integer/float conversion."
+      },
+      "verification": "Read-only review of the exact pinned source files and their blob IDs; crosswalk, schema-version, and ledger guard tests are required before publication. No ToneGrid source/assets are copied or downloaded.",
+      "official_sources": {
+        "urls": [
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Effects/Pedalboard/PedalBoard.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Effects/Pedalboard/ToneTilt.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/OutputDspParameters.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/OutputDspNodes.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Effects/StereoSpread/StereoSpreadProcessor.h"
+        ]
+      },
+      "source_urls": [
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Effects/Pedalboard/PedalBoard.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Effects/Pedalboard/ToneTilt.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/OutputDspParameters.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/OutputDspNodes.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Effects/StereoSpread/StereoSpreadProcessor.h"
+      ],
+      "remaining": [
+        "Represent Tone Tilt as a per-NAM-stage value and apply it after each corresponding NAM capture, with safe defaults, persistence, no callback allocation, and measured CPU/memory.",
+        "Implement ADT Stereo Spread as a separately persisted output node, preserving prepared tail-aware no-gap transitions and measuring CPU/memory.",
+        "Integrate the supported complete output graph on Android; physical device playback and listening remain manual."
+      ],
+      "qualification": "ToneGrid application code is AGPL-3.0-only. This is a read-only source placement audit; no ToneGrid code or assets were copied. Existing Multifx Tone Tilt/ADT stages are independent implementations and do not imply algorithm, control, or sound parity.",
+      "status": "Source placements and the project mapping are corrected in the current crosswalk. Per-NAM Tone Tilt, separate ADT output routing, and Android full-graph integration remain open; switching and endpoint conversion requirements remain explicit."
+    },
+    {
       "name": "ToneGrid separate Spring output route",
       "date": "2026-12-18",
       "device": "ToneGrid public source snapshot d1c6c58d9d4c36f3e6686228d0570c43df66004e, tree 805ded65b61b76758a352598e5baf7a9a2d0cf5f; native benchmark on AMD Ryzen 9 5950X. Local Guitar-TECHS stereo DI used for automated browser playback; no physical endpoint tested.",
@@ -13328,8 +13397,8 @@
         "source_revision": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
         "public_main_rechecked": true,
         "status": "tracked_open",
-        "current_multifx": "Native preset v5 and browser scene schema v12 now persist the separate default-off Room/Plate/Large/Spring output-reverb route alongside modulation and delay. Native v1-v4 and browser scenes v1-v11 preserve earlier settings and reject Spring. Native and WASM Spring-to-Plate switches retain prepared memory and have no silent blocks; portable WASAPI and Linux JACK graph checks pass. The graph remains one endpoint decode, shared Float32 processing, and one final output encode.",
-        "gap": "Add separate Tone Tilt and ADT output placement where graph contracts permit, and integrate the full output graph on Android. Browser CPU, physical endpoint behavior, listening, and target-device timing remain unmeasured.",
+        "current_multifx": "Native preset v5 and browser scene schema v12 persist separate default-off modulation, delay, Dattorro Room/Plate/Large, and Spring output routes. ToneGrid's source Tone Tilt is a per-NAM-pedal filter, while its Stereo Spread is a separate OutputDsp node; Multifx's existing Tone Tilt/ADT serial picker effects do not provide either placement. Prepared graph switches retain the tested 256-frame no-gap transition. The physical input is decoded once, the chain stays Float32, and final output is encoded once.",
+        "gap": "Implement a per-NAM Tone Tilt setting and a separate ADT Stereo Spread output route, then integrate the supported full output graph on Android. Browser callback CPU, physical endpoint behavior, listening, and target-device timing remain unmeasured.",
         "requirements": "Backward-compatible native/browser schemas, off-callback preparation, tail-aware 256-frame no-gap swaps, Float32 between endpoints, and measured callback CPU/memory.",
         "native_dattorro_checkpoint": {
           "date": "2026-12-18",
@@ -13353,6 +13422,52 @@
           "performance": "AMD Ryzen 9 5950X, GCC 13.3.0 Release, 48 kHz stereo, 128 frames (2.6667 ms budget), 2,000 warm-up and 20,000 measured callbacks. Spring state is 59,652 B; processor-only average/p50/p95/p99/p99.9/max uses 0.72131/0.70650/0.73725/1.12613/1.31291/2.14770% of the budget. There were zero processing allocations and 0/20,000 deadline misses. A prepared transition with Spring adds 119,016 B over disabled two-graph memory: 125,538 B total versus 6,522 B disabled. These are desktop processor-call and graph-memory measurements, not device guarantees.",
           "audio_boundary": "One physical input ADC and endpoint decode/capture feed the shared Float32 graph; effects and output DSP retain that stream, and only the final render path encodes output for the single physical output DAC. There is no per-effect ADC/DAC or integer/float conversion.",
           "remaining": "The route reuses the project's independently authored SpringReverb; no ToneGrid/AELAPSE source or assets were copied or linked. This does not claim algorithm, topology, control-mapping, or audio parity. Browser callback CPU is unmeasured; Android full-graph integration, Tone Tilt/ADT output placement, human listening, physical endpoints, and sustained target-device timing remain open."
+        },
+        "placement_audit": {
+          "date": "2026-12-18",
+          "source_revision": {
+            "commit": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+            "tree": "805ded65b61b76758a352598e5baf7a9a2d0cf5f"
+          },
+          "source_files": {
+            "pedalboard": {
+              "path": "Source/Effects/Pedalboard/PedalBoard.h",
+              "blob": "810f94b3039804ca0ef2e0da58cece329a126eda"
+            },
+            "tone_tilt": {
+              "path": "Source/Effects/Pedalboard/ToneTilt.h",
+              "blob": "b345e53684affcd35ca0a748a0f42c388d91fbd7"
+            },
+            "output_parameters": {
+              "path": "Source/OutputDspParameters.h",
+              "blob": "eeb6c4c89566bd7afb6ec5a028a3d7e66307cb71"
+            },
+            "output_nodes": {
+              "path": "Source/OutputDspNodes.h",
+              "blob": "1770028585b87147991b29212aa9f6652a4278ce"
+            },
+            "stereo_spread": {
+              "path": "Source/Effects/StereoSpread/StereoSpreadProcessor.h",
+              "blob": "58a99001d485d5dbbf98045d51361d18cf583a5c"
+            }
+          },
+          "source_placement": {
+            "tone_tilt": "ToneTilt.h implements a first-order, 1 kHz-prewarped, unit-magnitude tilt. PedalBoard owns one ToneTilt filter per pedal; processBlock applies the NAM pedal's tone value to that pedal's NAM output. The value is clamped to -6..+6 dB and smoothed over 20 ms. Tone Tilt is absent from OutputDspParameters and OutputDspNodes; it is not a separate post-chain node.",
+            "stereo_spread": "Stereo Spread is a separate SpreadNode in OutputDspNodes, configured by spread fields in OutputDspParameters. Its placement is a post-chain output route, distinct from a serial picker effect.",
+            "pitch_engine": "The mono PitchEngine is a separate pre-pedal path; its oscillator or transpose role is not another post-chain output node."
+          },
+          "project_mapping": {
+            "native_schema": 5,
+            "browser_scene_schema": 12,
+            "tone_tilt": "Multifx has a separately authored serial Tone Tilt picker stage and persists its single gain value, but does not yet expose a separate Tone Tilt value on each NAM stage.",
+            "stereo_spread": "Multifx has an independently authored serial ADT picker effect, but does not yet persist it as a separate output route.",
+            "switching_and_audio_boundary": "Published graph-switch tests use prepared 256-frame transitions without silent blocks or worklet restart. The physical input is decoded once, all effects use the shared Float32 stream, and final output is encoded once; no effect performs per-pedal ADC/DAC or integer/float conversion."
+          },
+          "remaining": [
+            "Represent Tone Tilt as a per-NAM-stage value and apply it after each corresponding NAM capture, with safe defaults, persistence, no callback allocation, and measured CPU/memory.",
+            "Implement ADT Stereo Spread as a separately persisted output node, preserving prepared tail-aware no-gap transitions and measuring CPU/memory.",
+            "Integrate the supported complete output graph on Android; physical device playback and listening remain manual."
+          ]
         }
       },
       "source_recheck_2026_12_18": {

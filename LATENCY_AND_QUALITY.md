@@ -6975,15 +6975,17 @@ Existing in-chain Chorus/Flanger/Phaser keep their 8 Hz free-rate ceiling; only
 the separate output modulation route uses the source-referenced 10 Hz ceiling.
 Output depth is mapped to existing algorithm-specific controls and a linear
 per-effect Level follows the selected modulator. Processing order is modulation,
-delay, then Dattorro reverb. The native schema is now v4; v1–v3 retain their
-existing modulation/delay values and migrate the new reverb route disabled. The
-browser scene/share schema v12 and native-v5 importer now persist and apply
-separate output reverb routes; earlier browser scene schemas v1–v11 and native
-v1–v4 preserve prior settings and reject the Spring mode. The Spring output
+delay, then Dattorro reverb. Native preset schema v5 retains the v4 output
+settings; native v1–v4 preserve prior values and migrate the Spring route
+disabled. Browser scene/share schema v12 and the native-v5 importer persist and
+apply separate output reverb routes; earlier browser scene schemas v1–v11
+preserve prior settings and reject the Spring mode. The Spring output
 route reuses the project's separately authored Spring processor, remains off by
 default, and does not claim ToneGrid or AELAPSE code, DSP, settings, topology, or
-sound parity. Separate Tone Tilt/ADT output placement and Android full-graph
-integration remain open.
+sound parity. The pinned source applies Tone Tilt per NAM pedal and implements
+ADT Stereo Spread as a separate output node; Multifx's serial picker stages do
+not supply those placements. The per-NAM Tone Tilt setting, ADT output route,
+and Android full-graph integration remain open.
 
 The benchmark used an AMD Ryzen 9 5950X (32 logical CPUs), GCC 13.3.0, CMake
 Release, 48 kHz stereo, 128-frame callbacks (2.6667 ms budget), 2,000 warm-up
@@ -7111,9 +7113,9 @@ reader checks remain manual.
 ## Tone Tilt native preset and browser scene persistence (2026-12-18)
 
 Tone Tilt now persists as the existing `tone-tilt` native graph stage and in the
-supported browser native-v2/v3/v4 preset subset. Browser effect scenes and
-reviewed scene-share packages use schema v11 and retain its single `gain_db`
-value; older scene schemas v1–v10 still migrate without inventing Tone Tilt
+supported browser native-v2/v3/v4/v5 preset subset. Browser effect scenes and
+reviewed scene-share packages use schema v12 and retain its single `gain_db`
+value; older scene schemas v1–v11 still migrate without inventing Tone Tilt
 settings. The control remains fixed at 1 kHz with a neutral 0 dB default and
 −6…+6 dB bounds. The native stage uses the existing 128 B `ShelfTiltEQ` state;
 the browser reuses its prepared effect ID 27 and AudioWorklet chain. There is no

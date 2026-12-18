@@ -1460,6 +1460,23 @@ verify-tonegrid-spring-output-checkpoint:
 test-tonegrid-spring-output-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_spring_output_checkpoint.py
 
+# Correct the pinned ToneGrid per-NAM Tone Tilt and output Stereo Spread placement.
+.PHONY: plan-tonegrid-placement-audit-checkpoint \
+	apply-tonegrid-placement-audit-checkpoint \
+	verify-tonegrid-placement-audit-checkpoint \
+	test-tonegrid-placement-audit-checkpoint
+plan-tonegrid-placement-audit-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_placement_audit_checkpoint.py plan
+
+apply-tonegrid-placement-audit-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_placement_audit_checkpoint.py apply
+
+verify-tonegrid-placement-audit-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_placement_audit_checkpoint.py verify
+
+test-tonegrid-placement-audit-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_placement_audit_checkpoint.py
+
 # ToneGrid whole-tree tuner, TONEX, and app-support inventory extension.
 .PHONY: plan-tonegrid-extended-inventory-checkpoint \
 	apply-tonegrid-extended-inventory-checkpoint \
