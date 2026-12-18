@@ -7136,3 +7136,47 @@ and Linux JACK graph tests pass; physical Windows/Linux endpoints and human
 listening remain manual. PCM is converted once at each capture/render endpoint;
 Tone Tilt and all other graph stages share Float32 samples, with no per-effect
 ADC/DAC or PCM-format conversion.
+
+## Project-authored native ADT Stereo Spread output route (2026-12-18)
+
+The native preset graph now has a separate, default-off stereo ADT Spread route
+after the serial pedal chain and before output. This placement is independent
+of the existing serial ADT picker effect. Its project-authored controls are
+offset −24…+24 ms (default 15 ms), wobble 0…100% (25%), crossover 32.5…520 Hz
+(130 Hz), mix 0…100% (100%), and independently enabled wobble, crossover, and
+diffusion branches. The route reuses the existing Enhancer implementation in
+ADT Spread mode; the numeric ranges/defaults and processing remain project
+choices and do not claim ToneGrid DSP or sound parity. Mono graphs reject the
+route rather than silently accepting an inaudible setting.
+
+Graph configuration and processor preparation happen off callback. Switching
+the route on/off or switching presets/scenes uses the existing prepared
+256-frame old/new graph handoff. The outgoing route contributes a conservative
+75.2 ms (3,610 frames at 48 kHz) lead to the tail-drain bound, followed by the
+quiet window and final ramp. Regression coverage uses local prerecorded
+Guitar-TECHS stereo DI, checks the exact drain boundary and audible outgoing
+tail, and confirms finite output, no callback allocation, and control-thread
+reclamation. Existing maximum-capacity graph and effect-enable tests assert
+non-silent transition samples on prerecorded guitar; these do not prove
+physical-device continuity on every host.
+
+On an AMD Ryzen 9 5950X with GCC 13.3.0 Release, 48 kHz stereo/128 frames
+(2.6667 ms budget), 2,000 warm-up and 20,000 measured processor calls, ADT
+Spread used 0.34071% average, 0.34687% p50, 0.36154% p95, 0.43312% p99,
+0.63041% p99.9, and 2.10795% maximum of the budget. There were 0/20,000
+deadline misses. The enabled processor reports 5,520 B of state, 5,336 B above
+the 184 B disabled object; the prepared two-graph transition reports 10,672 B
+incremental state for Spread. It adds no fixed algorithmic latency or new
+chain-sized buffer. These are a single desktop processor-call run, not
+whole-graph, browser, Android, or target-device guarantees.
+
+The route is persisted in native preset schema v6, including scene overrides;
+v1–v5 migrate with Spread disabled and reject version-inappropriate fields.
+Browser scene schema v12 and its preset/share import path still lack this
+separate route. The native WASAPI graph, Linux JACK graph, Android Float32
+boundary contract, and MinGW/Wine preset-host smoke use the same prepared graph
+contract. At every host boundary, captured PCM is decoded once before the
+shared Float32 chain and the final Float32 render is encoded once before the
+output endpoint. Effects do not perform ADC/DAC or PCM-format conversion
+between stages. Full Android graph integration, browser/WASM Spread, physical
+endpoint continuity, and human listening remain open.

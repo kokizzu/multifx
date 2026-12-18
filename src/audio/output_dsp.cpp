@@ -5,6 +5,7 @@
 #include "tabletfx/effects/flanger.hpp"
 #include "tabletfx/effects/phaser.hpp"
 #include "tabletfx/effects/dattorro_reverb.hpp"
+#include "tabletfx/effects/enhancer.hpp"
 #include "tabletfx/effects/spring_reverb.hpp"
 #include "tabletfx/effects/tremolo.hpp"
 
@@ -23,6 +24,13 @@ constexpr float kMaximumDelayMs = 2000.0F;
 constexpr float kMinimumReverbTimeSeconds = 0.2F;
 constexpr float kMaximumReverbTimeSeconds = 10.0F;
 constexpr float kMaximumReverbPredelayMs = 100.0F;
+constexpr float kMinimumSpreadCrossoverHz = 32.5F;
+constexpr float kMaximumSpreadCrossoverHz = 520.0F;
+constexpr float kMaximumSpreadOffsetMs = 24.0F;
+constexpr float kMaximumSpreadWobbleMs = 1.2F;
+// Six first-order diffuser stages decay below the switcher's silence threshold
+// within this conservative allowance at the supported sample rates.
+constexpr float kSpreadDiffuserDecayAllowanceMs = 50.0F;
 
 bool valid_type(const OutputModulationType type) noexcept {
     return type == OutputModulationType::Chorus ||
@@ -143,6 +151,21 @@ bool validate_output_dsp_settings(const OutputDspSettings& settings,
         error = "output reverb mode, time, predelay, color, or mix are outside their bounds";
         return false;
     }
+    if (!std::isfinite(settings.spread.offset_ms) ||
+        settings.spread.offset_ms < -kMaximumSpreadOffsetMs ||
+        settings.spread.offset_ms > kMaximumSpreadOffsetMs ||
+        !std::isfinite(settings.spread.wobble_percent) ||
+        settings.spread.wobble_percent < 0.0F ||
+        settings.spread.wobble_percent > 100.0F ||
+        !std::isfinite(settings.spread.crossover_hz) ||
+        settings.spread.crossover_hz < kMinimumSpreadCrossoverHz ||
+        settings.spread.crossover_hz > kMaximumSpreadCrossoverHz ||
+        !std::isfinite(settings.spread.mix_percent) ||
+        settings.spread.mix_percent < 0.0F ||
+        settings.spread.mix_percent > 100.0F) {
+        error = "output Stereo Spread offset, wobble, crossover, or mix are outside their bounds";
+        return false;
+    }
     return true;
 }
 
@@ -157,12 +180,18 @@ bool OutputDspProcessor::configure(
         return false;
     }
     if (!validate_output_dsp_settings(settings, error)) return false;
+    if (settings.spread.enabled && channels != 2U) {
+        error = "output Stereo Spread requires a stereo graph";
+        return false;
+    }
 
     std::unique_ptr<Effect> modulation;
     std::unique_ptr<Effect> delay;
     std::unique_ptr<Effect> reverb;
+    std::unique_ptr<Effect> spread;
     std::size_t delay_tail_lead_frames = 0U;
     std::size_t reverb_tail_lead_frames = 0U;
+    std::size_t spread_tail_lead_frames = 0U;
     const auto& voice = selected_voice(settings.modulation);
     if (settings.modulation.enabled) {
         modulation = make_modulation(sample_rate_hz, channels,
@@ -226,16 +255,44 @@ bool OutputDspProcessor::configure(
         }
         reverb_tail_lead_frames = static_cast<std::size_t>(frames);
     }
+    if (settings.spread.enabled) {
+        tabletfx::EnhancerParameters parameters;
+        parameters.mode = tabletfx::EnhancerMode::ADTSpread;
+        parameters.mix = settings.spread.mix_percent * 0.01F;
+        parameters.adt_spread_offset_ms = settings.spread.offset_ms;
+        parameters.adt_spread_wobble_percent = settings.spread.wobble_percent;
+        parameters.adt_spread_crossover_hz = settings.spread.crossover_hz;
+        parameters.adt_spread_wobble_enabled = settings.spread.wobble_enabled;
+        parameters.adt_spread_crossover_enabled =
+            settings.spread.crossover_enabled;
+        parameters.adt_spread_diffuse_enabled = settings.spread.diffuse_enabled;
+        spread = std::make_unique<tabletfx::Enhancer>(
+            sample_rate_hz, channels, parameters);
+        const double frames = std::ceil(
+            static_cast<double>(sample_rate_hz) *
+            static_cast<double>(kMaximumSpreadOffsetMs +
+                                kMaximumSpreadWobbleMs +
+                                kSpreadDiffuserDecayAllowanceMs) / 1000.0);
+        if (!std::isfinite(frames) || frames < 1.0 ||
+            frames > static_cast<double>(
+                std::numeric_limits<std::size_t>::max())) {
+            error = "output Stereo Spread tail lead exceeds the supported frame range";
+            return false;
+        }
+        spread_tail_lead_frames = static_cast<std::size_t>(frames);
+    }
 
     sample_rate_hz_ = sample_rate_hz;
     channels_ = channels;
     modulation_level_gain_ = voice.level_percent * 0.01F;
     delay_tail_lead_frames_ = delay_tail_lead_frames;
     reverb_tail_lead_frames_ = reverb_tail_lead_frames;
+    spread_tail_lead_frames_ = spread_tail_lead_frames;
     settings_ = settings;
     modulation_ = std::move(modulation);
     delay_ = std::move(delay);
     reverb_ = std::move(reverb);
+    spread_ = std::move(spread);
     error.clear();
     return true;
 }
@@ -253,6 +310,7 @@ bool OutputDspProcessor::process(std::span<float> interleaved,
         }
     }
     if (delay_ != nullptr) delay_->process(interleaved, channels);
+    if (spread_ != nullptr) spread_->process(interleaved, channels);
     if (reverb_ != nullptr) reverb_->process(interleaved, channels);
     return true;
 }
@@ -261,6 +319,7 @@ std::size_t OutputDspProcessor::memory_bytes() const noexcept {
     std::size_t bytes = sizeof(*this);
     if (modulation_ != nullptr) bytes += modulation_->memory_bytes();
     if (delay_ != nullptr) bytes += delay_->memory_bytes();
+    if (spread_ != nullptr) bytes += spread_->memory_bytes();
     if (reverb_ != nullptr) bytes += reverb_->memory_bytes();
     return bytes;
 }

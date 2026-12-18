@@ -17,6 +17,19 @@ the manufacturer does not publish them. Use the flagship comparison and
 implementation checklist to track coverage without implying a fresh full
 catalogue audit.
 
+Also use the public ToneGrid source as a separate feature and architecture
+reference, pinned to the exact commit recorded in the README and
+`research-state.json`. Audit its complete relevant application scope: source
+signal placement, pre-pedal/output/NAM-attached DSP, presets and library,
+calibration and device-rate adaptation, PLAY/JAM/LEARN/RECORD, and supporting
+onboarding, diagnostics, and update paths. Track verified behavior and each
+host's real implementation status; shared DSP is not proof of UI, persistence,
+or platform parity. ToneGrid's original code is AGPL-3.0-only, and its model,
+IR, lesson, and other bundled content has separate rights. Implement
+project-authored features without copying its source or content assets, and do
+not claim algorithm, control-mapping, preset, binary, or sound parity without
+specific evidence.
+
 Ship the shared C++ DSP core on Android, Linux, and Windows, with a browser/WASM
 path for testing categorized effect chains on local prerecorded dry-guitar
 audio. Pressing Play must audibly play the processed chain result. Keep native,

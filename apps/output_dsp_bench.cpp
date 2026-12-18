@@ -138,6 +138,7 @@ void run_profile(const std::string_view name,
 
 std::size_t prepared_transition_memory(const bool enabled,
                                       const bool reverb_enabled,
+                                      const bool spread_enabled,
                                       const tabletfx::audio::OutputReverbMode
                                           reverb_mode =
                                               tabletfx::audio::OutputReverbMode::Room) {
@@ -149,6 +150,7 @@ std::size_t prepared_transition_memory(const bool enabled,
         enabled, OutputModulationType::Chorus, enabled);
     document.output_dsp.reverb.enabled = reverb_enabled;
     document.output_dsp.reverb.mode = reverb_mode;
+    document.output_dsp.spread.enabled = spread_enabled;
     preset::Scene scene;
     scene.id = "scene.output-dsp-memory";
     scene.name = "Prepared output scene";
@@ -156,6 +158,7 @@ std::size_t prepared_transition_memory(const bool enabled,
         enabled, OutputModulationType::Phaser, enabled);
     scene.output_dsp->reverb.enabled = reverb_enabled;
     scene.output_dsp->reverb.mode = reverb_mode;
+    scene.output_dsp->spread.enabled = spread_enabled;
     document.scenes.push_back(scene);
 
     PresetGraphRuntime runtime;
@@ -172,7 +175,9 @@ std::size_t prepared_transition_memory(const bool enabled,
     }
     const auto pending_graph_bytes = runtime.pending_graph_memory_bytes();
     const auto transition_bytes = runtime.memory_bytes();
-    const std::string_view profile_name = reverb_enabled
+    const std::string_view profile_name = spread_enabled
+        ? "prepared_transition_stereo_spread"
+        : reverb_enabled
         ? reverb_mode == OutputReverbMode::Spring
             ? "prepared_transition_spring_reverb"
             : "prepared_transition_reverb"
@@ -190,6 +195,12 @@ tabletfx::audio::OutputDspSettings reverb_settings(
     tabletfx::audio::OutputDspSettings settings;
     settings.reverb.enabled = true;
     settings.reverb.mode = mode;
+    return settings;
+}
+
+tabletfx::audio::OutputDspSettings spread_settings() {
+    tabletfx::audio::OutputDspSettings settings;
+    settings.spread.enabled = true;
     return settings;
 }
 
@@ -256,11 +267,14 @@ int main(int argc, char** argv) {
         run_profile("dattorro-plate", reverb_settings(OutputReverbMode::Plate), guitar);
         run_profile("dattorro-large", reverb_settings(OutputReverbMode::Large), guitar);
         run_profile("spring", reverb_settings(OutputReverbMode::Spring), guitar);
-        const auto disabled_transition_bytes = prepared_transition_memory(false, false);
-        const auto enabled_transition_bytes = prepared_transition_memory(true, false);
-        const auto reverb_transition_bytes = prepared_transition_memory(false, true);
+        run_profile("adt-spread", spread_settings(), guitar);
+        const auto disabled_transition_bytes = prepared_transition_memory(false, false, false);
+        const auto enabled_transition_bytes = prepared_transition_memory(true, false, false);
+        const auto reverb_transition_bytes = prepared_transition_memory(false, true, false);
         const auto spring_transition_bytes = prepared_transition_memory(
-            false, true, OutputReverbMode::Spring);
+            false, true, false, OutputReverbMode::Spring);
+        const auto spread_transition_bytes = prepared_transition_memory(
+            false, false, true);
         if (enabled_transition_bytes < disabled_transition_bytes) {
             throw std::runtime_error(
                 "enabling output DSP unexpectedly reduced prepared transition memory");
@@ -271,6 +285,8 @@ int main(int argc, char** argv) {
                   << reverb_transition_bytes - disabled_transition_bytes << '\n';
         std::cout << "spring_reverb_added_during_two_graph_switch_bytes="
                   << spring_transition_bytes - disabled_transition_bytes << '\n';
+        std::cout << "stereo_spread_added_during_two_graph_switch_bytes="
+                  << spread_transition_bytes - disabled_transition_bytes << '\n';
     } catch (const std::exception& error) {
         count_allocations.store(false, std::memory_order_release);
         std::cerr << "Output DSP benchmark failed: " << error.what() << '\n';

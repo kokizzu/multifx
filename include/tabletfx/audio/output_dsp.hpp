@@ -67,10 +67,24 @@ struct OutputReverbSettings final {
     bool operator==(const OutputReverbSettings&) const = default;
 };
 
+struct OutputSpreadSettings final {
+    bool enabled = false;
+    float offset_ms = 15.0F;
+    float wobble_percent = 25.0F;
+    float crossover_hz = 130.0F;
+    float mix_percent = 100.0F;
+    bool wobble_enabled = true;
+    bool crossover_enabled = true;
+    bool diffuse_enabled = true;
+
+    bool operator==(const OutputSpreadSettings&) const = default;
+};
+
 struct OutputDspSettings final {
     OutputModulationSettings modulation;
     OutputDelaySettings delay;
     OutputReverbSettings reverb;
+    OutputSpreadSettings spread;
 
     bool operator==(const OutputDspSettings&) const = default;
 };
@@ -111,6 +125,9 @@ public:
     [[nodiscard]] std::size_t reverb_tail_lead_frames() const noexcept {
         return reverb_tail_lead_frames_;
     }
+    [[nodiscard]] std::size_t spread_tail_lead_frames() const noexcept {
+        return spread_tail_lead_frames_;
+    }
 
 private:
     float sample_rate_hz_ = 0.0F;
@@ -118,10 +135,12 @@ private:
     float modulation_level_gain_ = 1.0F;
     std::size_t delay_tail_lead_frames_ = 0U;
     std::size_t reverb_tail_lead_frames_ = 0U;
+    std::size_t spread_tail_lead_frames_ = 0U;
     OutputDspSettings settings_{};
     std::unique_ptr<Effect> modulation_;
     std::unique_ptr<Effect> delay_;
     std::unique_ptr<Effect> reverb_;
+    std::unique_ptr<Effect> spread_;
 };
 
 } // namespace tabletfx::audio

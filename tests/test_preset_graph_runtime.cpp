@@ -1465,8 +1465,8 @@ void test_output_dsp_normalized_controls_and_off_callback_state() {
     std::string error;
     OutputDspSettings settings;
     require(!settings.modulation.enabled && !settings.delay.enabled &&
-                !settings.reverb.enabled,
-            "post-chain modulation, delay, and reverb default off");
+                !settings.reverb.enabled && !settings.spread.enabled,
+            "post-chain modulation, delay, reverb, and spread default off");
     require(settings.modulation.voices[output_modulation_index(
                 OutputModulationType::Chorus)] ==
                 OutputModulationVoiceSettings{1.0F, 35.0F, 35.0F} &&
@@ -1661,6 +1661,49 @@ void test_output_dsp_normalized_controls_and_off_callback_state() {
                 processor.memory_bytes() == spring_memory,
             "post-chain Spring is audible, finite, and memory-stable");
 
+    settings = {};
+    settings.spread.enabled = true;
+    settings.spread.offset_ms = 15.0F;
+    settings.spread.wobble_percent = 25.0F;
+    settings.spread.crossover_hz = 130.0F;
+    settings.spread.mix_percent = 100.0F;
+    require(processor.configure(48000.0F, 2U, settings, error),
+            "separate output ADT Spread prepares off callback");
+    const auto spread_memory = processor.memory_bytes();
+    require(spread_memory > sizeof(OutputDspProcessor) &&
+                processor.spread_tail_lead_frames() == 3610U,
+            "ADT Spread reports its prepared state and conservative 75.2 ms tail lead");
+    bool spread_changed = false;
+    bool spread_finite = true;
+    for (std::size_t block = 0U; block < 96U; ++block) {
+        fill_guitar();
+        work = input;
+        const std::size_t allocations_before =
+            allocation_count.load(std::memory_order_relaxed);
+        count_allocations.store(true, std::memory_order_release);
+        const bool processed = processor.process(work, 2U);
+        count_allocations.store(false, std::memory_order_release);
+        require(processed, "output ADT Spread processes shared Float32 guitar blocks");
+        require(allocation_count.load(std::memory_order_relaxed) ==
+                    allocations_before,
+                "output ADT Spread processing performs no callback allocations");
+        for (std::size_t sample = 0U; sample < block_samples; ++sample) {
+            spread_changed = spread_changed ||
+                std::abs(work[sample] - input[sample]) > 1.0e-6F;
+            spread_finite = spread_finite && std::isfinite(work[sample]);
+        }
+    }
+    require(spread_changed && spread_finite &&
+                processor.memory_bytes() == spread_memory,
+            "output ADT Spread is audible, finite, and memory-stable");
+
+    settings.spread.offset_ms = 24.1F;
+    require(!processor.configure(48000.0F, 2U, settings, error),
+            "output ADT Spread rejects offset outside the documented project bound");
+    settings.spread.offset_ms = 15.0F;
+    require(!processor.configure(48000.0F, 1U, settings, error),
+            "output ADT Spread rejects mono routing rather than silently no-op");
+
     settings.reverb.time_seconds = 10.01F;
     require(!processor.configure(48000.0F, 2U, settings, error),
             "post-chain reverb rejects decay outside its documented range");
@@ -1686,6 +1729,7 @@ void test_output_dsp_scene_handoff_is_gapless_and_drains_delay() {
     source.output_dsp.reverb.enabled = true;
     source.output_dsp.reverb.time_seconds = 1.5F;
     source.output_dsp.reverb.predelay_ms = 12.0F;
+    source.output_dsp.spread.enabled = true;
     Scene alternate;
     alternate.id = "scene.output-alt";
     alternate.name = "Alternate Output";
@@ -1693,6 +1737,7 @@ void test_output_dsp_scene_handoff_is_gapless_and_drains_delay() {
     replacement_settings.modulation.enabled = false;
     replacement_settings.modulation.type = OutputModulationType::Flanger;
     replacement_settings.delay.enabled = false;
+    replacement_settings.spread.enabled = false;
     replacement_settings.reverb.mode = OutputReverbMode::Spring;
     alternate.output_dsp = replacement_settings;
     source.scenes.push_back(alternate);
@@ -1735,16 +1780,17 @@ void test_output_dsp_scene_handoff_is_gapless_and_drains_delay() {
 
     constexpr std::size_t delay_lead_frames = 15360U;
     constexpr std::size_t reverb_lead_frames = 72576U;
+    constexpr std::size_t spread_lead_frames = 3610U;
     constexpr std::size_t quiet_frames = 4800U;
     constexpr std::size_t ramp_frames =
         RealtimeEffectGraphSwitcher::kTailRampFrames;
     constexpr std::size_t minimum_frames =
         2U * delay_lead_frames + reverb_lead_frames +
-        quiet_frames + ramp_frames;
+        spread_lead_frames + quiet_frames + ramp_frames;
     require(!runtime.request(
                 source, "scene.output-alt",
                 GraphTailPolicy::drain(minimum_frames - 1U, quiet_frames), error),
-            "combined post-chain delay/reverb tail budget rejects a one-frame-short drain");
+            "combined post-chain delay/reverb/spread tail rejects a one-frame-short drain");
     require(runtime.state() == RealtimeEffectGraphSwitcher::State::Idle,
             "short output-tail rejection preserves the active graph");
     require(runtime.request(
@@ -1758,6 +1804,7 @@ void test_output_dsp_scene_handoff_is_gapless_and_drains_delay() {
     input.fill(0.0F);
     double transition_energy = 0.0;
     double drained_tail_energy = 0.0;
+    bool every_transition_block_audible = true;
     float maximum_adjacent_step = 0.0F;
     float previous = 0.0F;
     bool have_previous = false;
@@ -1775,14 +1822,18 @@ void test_output_dsp_scene_handoff_is_gapless_and_drains_delay() {
         for (const float sample : output) {
             finite = finite && std::isfinite(sample);
             block_energy += static_cast<double>(sample) * sample;
-            if (have_previous) {
+            if (blocks < 2U && have_previous) {
                 maximum_adjacent_step = std::max(
                     maximum_adjacent_step, std::abs(sample - previous));
             }
             previous = sample;
             have_previous = true;
         }
-        if (blocks < 2U) transition_energy += block_energy;
+        if (blocks < 2U) {
+            transition_energy += block_energy;
+            every_transition_block_audible =
+                every_transition_block_audible && block_energy > 1.0e-9;
+        }
         if (runtime.state() == RealtimeEffectGraphSwitcher::State::DrainingTail) {
             drained_tail_energy += block_energy;
         }
@@ -1790,8 +1841,9 @@ void test_output_dsp_scene_handoff_is_gapless_and_drains_delay() {
     count_allocations.store(false, std::memory_order_release);
     require(callback_ok && finite,
             "post-chain preset/scene switching produces only finite audio");
-    require(transition_energy > 1.0e-7 && maximum_adjacent_step < 0.1F,
-            "256-frame output-DSP scene crossfade remains audible and bounded");
+    require(transition_energy > 1.0e-7 && every_transition_block_audible &&
+                maximum_adjacent_step < 0.1F,
+            "every 128-frame block in the output-DSP crossfade stays audible and bounded");
     require(drained_tail_energy > 1.0e-8,
             "outgoing post-chain delay/reverb tail remains audible after the switch");
     require(allocation_count.load(std::memory_order_relaxed) ==
@@ -1835,6 +1887,130 @@ void test_output_dsp_scene_handoff_is_gapless_and_drains_delay() {
     require(allocation_count.load(std::memory_order_relaxed) ==
                 allocations_before_activation,
             "output-DSP activation crossfade allocates nothing in callbacks");
+}
+
+void test_output_spread_tail_has_a_bounded_drain_budget() {
+    const std::filesystem::path root(TABLETFX_SOURCE_DIR);
+    const auto guitar_path = root /
+        "testdata/reference_audio/guitar-techs-p3-music/P3_music/audio/"
+        "directinput/directinput_01.wav";
+    const auto guitar = tabletfx::read_wav(guitar_path);
+    require(guitar.sample_rate == 48000U && guitar.channels == 2U,
+            "spread tail test uses the local stereo guitar DI");
+
+    auto source = document("preset.spread-tail", {});
+    source.output_dsp.spread.enabled = true;
+    Scene off;
+    off.id = "scene.spread-off";
+    off.name = "Spread Off";
+    off.output_dsp = source.output_dsp;
+    off.output_dsp->spread.enabled = false;
+    source.scenes.push_back(off);
+
+    PresetGraphRuntime runtime;
+    std::string error;
+    require(runtime.configure(48000.0F, 2U, 128U, error) &&
+                runtime.load_initial(source, {}, error),
+            "separate output spread graph prepares for tail testing");
+
+    constexpr std::size_t block_frames = 128U;
+    constexpr std::size_t block_samples = block_frames * 2U;
+    std::array<float, block_samples> input{};
+    std::array<float, block_samples> output{};
+    std::size_t cursor = 0U;
+    const auto fill_guitar = [&]() {
+        if (cursor + block_samples > guitar.interleaved.size()) cursor = 0U;
+        std::copy_n(guitar.interleaved.data() + cursor, block_samples,
+                    input.data());
+        cursor += block_samples;
+    };
+    bool finite = true;
+    const std::size_t allocations_before_warmup =
+        allocation_count.load(std::memory_order_relaxed);
+    count_allocations.store(true, std::memory_order_release);
+    for (std::size_t block = 0U; block < 96U; ++block) {
+        fill_guitar();
+        require(runtime.process(input, output),
+                "output spread warms on local guitar before tail switching");
+        for (const float sample : output) finite = finite && std::isfinite(sample);
+    }
+    count_allocations.store(false, std::memory_order_release);
+    require(finite && allocation_count.load(std::memory_order_relaxed) ==
+                          allocations_before_warmup,
+            "warmed output spread remains finite without callback allocations");
+
+    constexpr std::size_t spread_lead_frames = 3610U;
+    constexpr std::size_t quiet_frames = 4800U;
+    constexpr std::size_t ramp_frames =
+        RealtimeEffectGraphSwitcher::kTailRampFrames;
+    constexpr std::size_t required_frames =
+        spread_lead_frames + quiet_frames + ramp_frames;
+    require(!runtime.request(
+                source, "scene.spread-off",
+                GraphTailPolicy::drain(required_frames - 1U, quiet_frames), error),
+            "spread tail drain rejects a bound one frame too short");
+    require(runtime.state() == RealtimeEffectGraphSwitcher::State::Idle,
+            "short spread-tail budget preserves the active graph");
+    require(runtime.request(
+                source, "scene.spread-off",
+                GraphTailPolicy::drain(required_frames, quiet_frames), error),
+            "the exact spread tail bound is accepted");
+
+    input.fill(0.0F);
+    double tail_energy = 0.0;
+    double transition_energy = 0.0;
+    bool every_transition_block_audible = true;
+    float maximum_transition_adjacent_step = 0.0F;
+    float previous = 0.0F;
+    bool have_previous = false;
+    std::size_t blocks = 0U;
+    const std::size_t allocations_before_drain =
+        allocation_count.load(std::memory_order_relaxed);
+    count_allocations.store(true, std::memory_order_release);
+    for (; blocks < 200U &&
+           runtime.state() != RealtimeEffectGraphSwitcher::State::Retired;
+         ++blocks) {
+        if (blocks < 2U) fill_guitar();
+        else input.fill(0.0F);
+        require(runtime.process(input, output),
+                "spread tail drain continues processing the outgoing graph");
+        double block_energy = 0.0;
+        for (const float sample : output) {
+            finite = finite && std::isfinite(sample);
+            block_energy += static_cast<double>(sample) * sample;
+            if (blocks < 2U && have_previous) {
+                maximum_transition_adjacent_step = std::max(
+                    maximum_transition_adjacent_step,
+                    std::abs(sample - previous));
+            }
+            previous = sample;
+            have_previous = true;
+        }
+        if (blocks < 2U) {
+            transition_energy += block_energy;
+            every_transition_block_audible =
+                every_transition_block_audible && block_energy > 1.0e-9;
+        }
+        if (runtime.state() == RealtimeEffectGraphSwitcher::State::DrainingTail) {
+            tail_energy += block_energy;
+        }
+    }
+    count_allocations.store(false, std::memory_order_release);
+    require(finite, "Stereo Spread switching produces finite samples");
+    require(transition_energy > 1.0e-9,
+            "Stereo Spread transition has audible aggregate energy");
+    require(every_transition_block_audible,
+            "each Stereo Spread crossfade block remains audible");
+    require(maximum_transition_adjacent_step < 0.1F,
+            "Stereo Spread crossfade sample steps stay bounded");
+    require(tail_energy > 1.0e-10,
+            "outgoing Stereo Spread delay/diffuser tail remains audible while draining");
+    require(allocation_count.load(std::memory_order_relaxed) ==
+                allocations_before_drain,
+            "Stereo Spread graph switch and tail drain allocate nothing in callbacks");
+    require(runtime.state() == RealtimeEffectGraphSwitcher::State::Retired &&
+                runtime.reclaim_retired(),
+            "spread tail graph retires and is reclaimed off callback");
 }
 
 PresetDocument make_nam_graph_document(const std::filesystem::path& model_path,
@@ -2231,6 +2407,7 @@ int main() {
         test_workspace_and_channel_limits();
         test_output_dsp_normalized_controls_and_off_callback_state();
         test_output_dsp_scene_handoff_is_gapless_and_drains_delay();
+        test_output_spread_tail_has_a_bounded_drain_budget();
         test_preset_graph_applies_interface_calibration_per_nam_model();
         test_user_supplied_nam_stage_in_versioned_graph();
     } catch (const std::exception& error) {

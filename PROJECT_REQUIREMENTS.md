@@ -136,6 +136,32 @@ latency, and memory reporting aligned across the interface and DSP.
   tail, and reclaim the retired graph on the control thread. The live path must
   remain audible during preparation and on rejected requests.
 
+## ToneGrid source adoption scope
+
+- Treat the public `gbenselum/tonegrid-source` tree at the pinned revision in
+  `README.md` and `research-state.json` as an additional feature and placement
+  reference alongside the six flagship pedal manuals. Reconcile the full source
+  inventory, not only its effect names: pedalboard topology, pre-pedal and
+  post-chain processing, NAM-attached processing, device-rate/input calibration,
+  preset/library flows, PLAY/JAM/LEARN/RECORD workflows, and onboarding,
+  diagnostics, and update behavior.
+- Verify each source feature in its exact file/revision and record its actual
+  parameter controls, signal position, firmware/platform assumptions, and
+  unsupported or unknown behavior. Track each implementation by host and keep
+  browser/WASM, Windows, Android, and Linux gaps visible; shared native DSP does
+  not by itself prove every host exposes or persists the feature.
+- Implement project-authored algorithms and UI/workflows using the project’s
+  own code, tests, defaults, and performance measurements. ToneGrid's original
+  code is AGPL-3.0-only, and its bundled NAM captures, IRs, lesson media, logos,
+  and other third-party content have separate terms. Do not copy source or
+  content assets into Multifx or make them runtime dependencies. Do not claim
+  DSP, control-mapping, preset, binary, or sound parity from a name or feature
+  resemblance.
+- Keep licensed catalogs, partner/Factory model files, music/lesson media, and
+  remote account services outside this port unless their rights and data flows
+  are separately verified. Use only local test fixtures for automated audio
+  validation.
+
 ## Real-time DSP and resource use
 
 - Choose safe, musically useful defaults. Effects are disabled by default unless

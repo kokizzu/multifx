@@ -328,6 +328,7 @@ struct PresetGraphRuntime::Impl final {
         std::string scene_id;
         std::size_t enabled_delay_tail_lead_frames = 0U;
         std::size_t enabled_reverb_tail_lead_frames = 0U;
+        std::size_t enabled_spread_tail_lead_frames = 0U;
         std::array<std::unique_ptr<Effect>, preset::kMaxStages> effects{};
         RealtimeEffectChain chain;
         OutputDspProcessor output_dsp;
@@ -431,6 +432,8 @@ struct PresetGraphRuntime::Impl final {
             graph->output_dsp.delay_tail_lead_frames();
         graph->enabled_reverb_tail_lead_frames =
             graph->output_dsp.reverb_tail_lead_frames();
+        graph->enabled_spread_tail_lead_frames =
+            graph->output_dsp.spread_tail_lead_frames();
 
         constexpr std::array<std::string_view, 1> clean_boost_parameters{
             "gain_db"};
@@ -863,6 +866,8 @@ bool PresetGraphRuntime::request(
                 impl_->active->enabled_delay_tail_lead_frames;
             const std::size_t reverb_lead =
                 impl_->active->enabled_reverb_tail_lead_frames;
+            const std::size_t spread_lead =
+                impl_->active->enabled_spread_tail_lead_frames;
             const std::size_t ramp_frames =
                 RealtimeEffectGraphSwitcher::kTailRampFrames;
             const std::size_t maximum =
@@ -877,6 +882,7 @@ bool PresetGraphRuntime::request(
             if (!add_required_frames(delay_lead) ||
                 !add_required_frames(delay_lead) ||
                 !add_required_frames(reverb_lead) ||
+                !add_required_frames(spread_lead) ||
                 !add_required_frames(tail_policy.quiet_frames) ||
                 !add_required_frames(ramp_frames) ||
                 tail_policy.maximum_frames < minimum_frames) {

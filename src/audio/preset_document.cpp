@@ -483,16 +483,21 @@ bool parse_output_modulation_voice(
 
 bool parse_output_dsp(const Json& object, OutputDspSettings& settings,
                       const bool include_reverb,
-                      const bool allow_spring) {
-    if (include_reverb
-            ? !only_keys(object, {"modulation", "delay", "reverb"})
-            : !only_keys(object, {"modulation", "delay"})) {
+                      const bool allow_spring,
+                      const bool include_spread) {
+    const bool known_shape = include_spread
+        ? only_keys(object, {"modulation", "delay", "reverb", "spread"})
+        : include_reverb
+            ? only_keys(object, {"modulation", "delay", "reverb"})
+            : only_keys(object, {"modulation", "delay"});
+    if (!known_shape) {
         return false;
     }
     const auto modulation = object.find("modulation");
     const auto delay = object.find("delay");
     if (modulation == object.end() || delay == object.end() ||
         (include_reverb && object.find("reverb") == object.end()) ||
+        (include_spread && object.find("spread") == object.end()) ||
         !only_keys(*modulation, {"enabled", "type", "voices"}) ||
         !only_keys(*delay, {"enabled", "time_ms", "feedback_percent",
                             "mix_percent"})) {
@@ -556,6 +561,35 @@ bool parse_output_dsp(const Json& object, OutputDspSettings& settings,
         settings.reverb.predelay_ms = static_cast<float>(predelay_ms);
         settings.reverb.color_percent = static_cast<float>(color_percent);
         settings.reverb.mix_percent = static_cast<float>(reverb_mix_percent);
+    }
+    if (include_spread) {
+        const auto spread = object.find("spread");
+        double offset_ms = 0.0;
+        double wobble_percent = 0.0;
+        double crossover_hz = 0.0;
+        double spread_mix_percent = 0.0;
+        if (spread == object.end() ||
+            !only_keys(*spread, {"enabled", "offset_ms", "wobble_percent",
+                                 "crossover_hz", "mix_percent",
+                                 "wobble_enabled", "crossover_enabled",
+                                 "diffuse_enabled"}) ||
+            !read_bool(*spread, "enabled", settings.spread.enabled) ||
+            !read_finite_number(*spread, "offset_ms", offset_ms) ||
+            !read_finite_number(*spread, "wobble_percent", wobble_percent) ||
+            !read_finite_number(*spread, "crossover_hz", crossover_hz) ||
+            !read_finite_number(*spread, "mix_percent", spread_mix_percent) ||
+            !read_bool(*spread, "wobble_enabled",
+                       settings.spread.wobble_enabled) ||
+            !read_bool(*spread, "crossover_enabled",
+                       settings.spread.crossover_enabled) ||
+            !read_bool(*spread, "diffuse_enabled",
+                       settings.spread.diffuse_enabled)) {
+            return false;
+        }
+        settings.spread.offset_ms = static_cast<float>(offset_ms);
+        settings.spread.wobble_percent = static_cast<float>(wobble_percent);
+        settings.spread.crossover_hz = static_cast<float>(crossover_hz);
+        settings.spread.mix_percent = static_cast<float>(spread_mix_percent);
     }
     std::string validation_error;
     return validate_output_dsp_settings(settings, validation_error);
@@ -654,7 +688,8 @@ bool parse_scene_override(const Json& object, SceneOverride& override_value) {
 
 bool parse_scene(const Json& object, Scene& scene,
                  const bool include_reverb,
-                 const bool allow_spring) {
+                 const bool allow_spring,
+                 const bool include_spread) {
     if (!object.is_object() || (object.size() != 3U && object.size() != 4U) ||
         !object.contains("overrides") ||
         !read_string(object, "id", scene.id) ||
@@ -671,7 +706,7 @@ bool parse_scene(const Json& object, Scene& scene,
     if (object.contains("output_dsp")) {
         OutputDspSettings settings;
         if (!parse_output_dsp(object.at("output_dsp"), settings,
-                              include_reverb, allow_spring)) return false;
+                              include_reverb, allow_spring, include_spread)) return false;
         scene.output_dsp = settings;
     }
     const auto overrides = object.find("overrides");
@@ -966,7 +1001,16 @@ Json output_dsp_to_json(const OutputDspSettings& settings) {
             {"time_seconds", settings.reverb.time_seconds},
             {"predelay_ms", settings.reverb.predelay_ms},
             {"color_percent", settings.reverb.color_percent},
-            {"mix_percent", settings.reverb.mix_percent}}}};
+            {"mix_percent", settings.reverb.mix_percent}}},
+        {"spread", Json{
+            {"enabled", settings.spread.enabled},
+            {"offset_ms", settings.spread.offset_ms},
+            {"wobble_percent", settings.spread.wobble_percent},
+            {"crossover_hz", settings.spread.crossover_hz},
+            {"mix_percent", settings.spread.mix_percent},
+            {"wobble_enabled", settings.spread.wobble_enabled},
+            {"crossover_enabled", settings.spread.crossover_enabled},
+            {"diffuse_enabled", settings.spread.diffuse_enabled}}}};
 }
 
 Json scene_to_json(const Scene& scene) {
@@ -1433,8 +1477,10 @@ bool parse(std::string_view json_text, PresetDocument& document,
     const bool is_v3 = version == 3U;
     const bool is_v4 = version == 4U;
     const bool is_v5 = version == 5U;
-    const bool has_output_reverb = is_v4 || is_v5;
-    if (!is_v1 && !is_v2 && !is_v3 && !is_v4 && !is_v5) {
+    const bool is_v6 = version == 6U;
+    const bool has_output_reverb = is_v4 || is_v5 || is_v6;
+    const bool has_spread = is_v6;
+    if (!is_v1 && !is_v2 && !is_v3 && !is_v4 && !is_v5 && !is_v6) {
         return fail(error, "preset schema version is unsupported");
     }
     const bool known_root_keys = is_v1
@@ -1464,21 +1510,22 @@ bool parse(std::string_view json_text, PresetDocument& document,
     }
     parsed.revision = revision;
 
-    const bool has_v3_collections = is_v2 || is_v3 || is_v4 || is_v5;
+    const bool has_v3_collections = is_v2 || is_v3 || is_v4 || is_v5 || is_v6;
     if (has_v3_collections &&
         (!parse_collection(root, "assets", kMaxAssets, parsed.assets, parse_asset) ||
          !parse_collection(root, "controllers", kMaxControllers,
                            parsed.controllers, parse_controller) ||
          !parse_collection(root, "scenes", kMaxScenes, parsed.scenes,
-                           [has_output_reverb, is_v5](const Json& value, Scene& scene) {
+                           [has_output_reverb, is_v5, is_v6](
+                               const Json& value, Scene& scene) {
                                return parse_scene(value, scene, has_output_reverb,
-                                                  is_v5);
+                                                  is_v5 || is_v6, is_v6);
                            }))) {
         return fail(error, "preset contains an invalid asset, controller, or scene field");
     }
     if (is_v3 || has_output_reverb) {
         if (!parse_output_dsp(root.at("output_dsp"), parsed.output_dsp,
-                              has_output_reverb, is_v5)) {
+                              has_output_reverb, is_v5 || is_v6, has_spread)) {
             return fail(error, "preset output DSP settings are invalid");
         }
     } else if (std::any_of(parsed.scenes.begin(), parsed.scenes.end(),
