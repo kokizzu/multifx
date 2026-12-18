@@ -245,12 +245,13 @@
             <input id="output-delay-mix" type="range" min="0" max="100" step="1" value="18">
             <output id="output-delay-mix-value">18%</output>
           </label>
-          <label for="output-reverb-enabled"><input id="output-reverb-enabled" type="checkbox"> Enable post-chain Dattorro reverb</label>
+          <label for="output-reverb-enabled"><input id="output-reverb-enabled" type="checkbox"> Enable post-chain reverb</label>
           <label for="output-reverb-mode">Reverb mode
             <select id="output-reverb-mode">
               <option value="room">Room</option>
               <option value="plate">Plate</option>
               <option value="large">Large</option>
+              <option value="spring">Spring</option>
             </select>
           </label>
           <label for="output-reverb-time">Reverb time
@@ -273,7 +274,7 @@
         </div>
       </section>
       <section class="effect-parameter-group" aria-labelledby="browser-preset-title">
-        <h3 id="browser-preset-title">Versioned preset import · native format v2–v4</h3>
+        <h3 id="browser-preset-title">Versioned preset import · native format v2–v5</h3>
         <div class="effect-scene-controls">
           <label for="browser-preset-file">Preset JSON
             <input id="browser-preset-file" type="file" accept="application/json,.json">

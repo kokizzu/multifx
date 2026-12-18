@@ -111,6 +111,27 @@ async function run() {
       v4PresetSummary.output_dsp.reverb.mode === "plate" &&
       v4PresetSummary.scenes[0].output_dsp.reverb.mix_percent === 28,
     "The diagnostic summary should preserve safe native-v4 post-chain reverb settings.");
+    const springPresetForSummary = structuredClone(v4PresetForSummary);
+    springPresetForSummary.schema_version = 5;
+    springPresetForSummary.output_dsp.reverb.mode = "spring";
+    springPresetForSummary.scenes[0].output_dsp.reverb.mode = "spring";
+    const springPresetSummary = buildBrowserPresetDiagnosticSummary(
+      springPresetForSummary,
+    );
+    assert(springPresetSummary.source_schema_version === 5 &&
+      springPresetSummary.output_dsp.reverb.mode === "spring" &&
+      springPresetSummary.scenes[0].output_dsp.reverb.mode === "spring",
+    "The diagnostic summary should preserve schema-v5 Spring output settings.");
+    const springInV4Preset = structuredClone(v4PresetForSummary);
+    springInV4Preset.output_dsp.reverb.mode = "spring";
+    let springInV4Rejected = false;
+    try {
+      buildBrowserPresetDiagnosticSummary(springInV4Preset);
+    } catch {
+      springInV4Rejected = true;
+    }
+    assert(springInV4Rejected,
+      "The diagnostic summary must reject Spring in a native-v4 preset.");
     const futureOutputDspInV3 = structuredClone(privatePreset);
     futureOutputDspInV3.output_dsp.reverb =
       structuredClone(v4PresetForSummary.output_dsp.reverb);

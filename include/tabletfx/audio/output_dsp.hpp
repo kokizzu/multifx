@@ -22,6 +22,7 @@ enum class OutputReverbMode : std::uint8_t {
     Room,
     Plate,
     Large,
+    Spring,
 };
 
 struct OutputModulationVoiceSettings final {

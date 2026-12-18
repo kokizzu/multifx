@@ -31,7 +31,8 @@ struct SpringReverbParameters {
 // Project-authored spring-style reverb using dispersive feedback delay lines.
 // Predelay applies only to the wet path, and process() uses storage allocated
 // at construction. Dwell controls tank excitation and nonlinear drive; it is
-// not a model of any particular amplifier or spring unit.
+// not a model of any particular amplifier or spring unit. Decay is bounded to
+// 10 seconds and wet predelay to 100 ms.
 class SpringReverb final : public Effect {
 public:
     SpringReverb(float sample_rate, std::uint16_t channels,

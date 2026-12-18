@@ -137,7 +137,10 @@ void run_profile(const std::string_view name,
 }
 
 std::size_t prepared_transition_memory(const bool enabled,
-                                      const bool reverb_enabled) {
+                                      const bool reverb_enabled,
+                                      const tabletfx::audio::OutputReverbMode
+                                          reverb_mode =
+                                              tabletfx::audio::OutputReverbMode::Room) {
     using namespace tabletfx::audio;
     preset::PresetDocument document;
     document.id = "preset.output-dsp-memory";
@@ -145,12 +148,14 @@ std::size_t prepared_transition_memory(const bool enabled,
     document.output_dsp = settings_for(
         enabled, OutputModulationType::Chorus, enabled);
     document.output_dsp.reverb.enabled = reverb_enabled;
+    document.output_dsp.reverb.mode = reverb_mode;
     preset::Scene scene;
     scene.id = "scene.output-dsp-memory";
     scene.name = "Prepared output scene";
     scene.output_dsp = settings_for(
         enabled, OutputModulationType::Phaser, enabled);
     scene.output_dsp->reverb.enabled = reverb_enabled;
+    scene.output_dsp->reverb.mode = reverb_mode;
     document.scenes.push_back(scene);
 
     PresetGraphRuntime runtime;
@@ -167,9 +172,13 @@ std::size_t prepared_transition_memory(const bool enabled,
     }
     const auto pending_graph_bytes = runtime.pending_graph_memory_bytes();
     const auto transition_bytes = runtime.memory_bytes();
-    std::cout << (reverb_enabled ? "prepared_transition_reverb"
-                                 : enabled ? "prepared_transition_enabled"
-                                           : "prepared_transition_disabled")
+    const std::string_view profile_name = reverb_enabled
+        ? reverb_mode == OutputReverbMode::Spring
+            ? "prepared_transition_spring_reverb"
+            : "prepared_transition_reverb"
+        : enabled ? "prepared_transition_enabled"
+                  : "prepared_transition_disabled";
+    std::cout << profile_name
               << " active_graph_bytes=" << active_graph_bytes
               << " pending_graph_bytes=" << pending_graph_bytes
               << " runtime_transition_bytes=" << transition_bytes << '\n';
@@ -246,9 +255,12 @@ int main(int argc, char** argv) {
         run_profile("dattorro-room", reverb_settings(OutputReverbMode::Room), guitar);
         run_profile("dattorro-plate", reverb_settings(OutputReverbMode::Plate), guitar);
         run_profile("dattorro-large", reverb_settings(OutputReverbMode::Large), guitar);
+        run_profile("spring", reverb_settings(OutputReverbMode::Spring), guitar);
         const auto disabled_transition_bytes = prepared_transition_memory(false, false);
         const auto enabled_transition_bytes = prepared_transition_memory(true, false);
         const auto reverb_transition_bytes = prepared_transition_memory(false, true);
+        const auto spring_transition_bytes = prepared_transition_memory(
+            false, true, OutputReverbMode::Spring);
         if (enabled_transition_bytes < disabled_transition_bytes) {
             throw std::runtime_error(
                 "enabling output DSP unexpectedly reduced prepared transition memory");
@@ -257,6 +269,8 @@ int main(int argc, char** argv) {
                   << enabled_transition_bytes - disabled_transition_bytes << '\n';
         std::cout << "dattorro_reverb_added_during_two_graph_switch_bytes="
                   << reverb_transition_bytes - disabled_transition_bytes << '\n';
+        std::cout << "spring_reverb_added_during_two_graph_switch_bytes="
+                  << spring_transition_bytes - disabled_transition_bytes << '\n';
     } catch (const std::exception& error) {
         count_allocations.store(false, std::memory_order_release);
         std::cerr << "Output DSP benchmark failed: " << error.what() << '\n';

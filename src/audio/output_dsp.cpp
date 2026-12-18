@@ -5,6 +5,7 @@
 #include "tabletfx/effects/flanger.hpp"
 #include "tabletfx/effects/phaser.hpp"
 #include "tabletfx/effects/dattorro_reverb.hpp"
+#include "tabletfx/effects/spring_reverb.hpp"
 #include "tabletfx/effects/tremolo.hpp"
 
 #include <algorithm>
@@ -33,7 +34,8 @@ bool valid_type(const OutputModulationType type) noexcept {
 bool valid_reverb_mode(const OutputReverbMode mode) noexcept {
     return mode == OutputReverbMode::Room ||
            mode == OutputReverbMode::Plate ||
-           mode == OutputReverbMode::Large;
+           mode == OutputReverbMode::Large ||
+           mode == OutputReverbMode::Spring;
 }
 
 const OutputModulationVoiceSettings& selected_voice(
@@ -187,17 +189,28 @@ bool OutputDspProcessor::configure(
         delay_tail_lead_frames = static_cast<std::size_t>(frames);
     }
     if (settings.reverb.enabled) {
-        DattorroReverbParameters parameters;
-        parameters.mode = settings.reverb.mode == OutputReverbMode::Plate
-            ? DattorroReverbMode::Plate
-            : settings.reverb.mode == OutputReverbMode::Large
-                ? DattorroReverbMode::Large : DattorroReverbMode::Room;
-        parameters.time_seconds = settings.reverb.time_seconds;
-        parameters.predelay_ms = settings.reverb.predelay_ms;
-        parameters.color_percent = settings.reverb.color_percent;
-        parameters.mix_percent = settings.reverb.mix_percent;
-        reverb = std::make_unique<tabletfx::DattorroReverb>(
-            sample_rate_hz, channels, parameters);
+        if (settings.reverb.mode == OutputReverbMode::Spring) {
+            SpringReverbParameters parameters;
+            parameters.decay_seconds = settings.reverb.time_seconds;
+            parameters.pre_delay_ms = settings.reverb.predelay_ms;
+            parameters.damping_hz = 1000.0F +
+                settings.reverb.color_percent * 170.0F;
+            parameters.mix = settings.reverb.mix_percent * 0.01F;
+            reverb = std::make_unique<tabletfx::SpringReverb>(
+                sample_rate_hz, channels, parameters);
+        } else {
+            DattorroReverbParameters parameters;
+            parameters.mode = settings.reverb.mode == OutputReverbMode::Plate
+                ? DattorroReverbMode::Plate
+                : settings.reverb.mode == OutputReverbMode::Large
+                    ? DattorroReverbMode::Large : DattorroReverbMode::Room;
+            parameters.time_seconds = settings.reverb.time_seconds;
+            parameters.predelay_ms = settings.reverb.predelay_ms;
+            parameters.color_percent = settings.reverb.color_percent;
+            parameters.mix_percent = settings.reverb.mix_percent;
+            reverb = std::make_unique<tabletfx::DattorroReverb>(
+                sample_rate_hz, channels, parameters);
+        }
         const double mode_scale = settings.reverb.mode == OutputReverbMode::Large
             ? 1.2 : 1.0;
         const double seconds =

@@ -9,6 +9,7 @@
 #include "tabletfx/effects/spectral_reverb.hpp"
 #include "tabletfx/effects/chamber_reverb.hpp"
 #include "tabletfx/effects/dattorro_reverb.hpp"
+#include "tabletfx/effects/spring_reverb.hpp"
 #include "tabletfx/effects/synth_texture_reverb.hpp"
 #include "tabletfx/effects/prime_drum_machine.hpp"
 #include "tabletfx/effects/prime_global_eq.hpp"
@@ -191,6 +192,8 @@ public:
               static_cast<float>(sample_rate), channels, 2000.0F,
               320.0F, 0.25F, 0.18F)),
           output_dsp_reverb_(std::make_unique<tabletfx::DattorroReverb>(
+              static_cast<float>(sample_rate), channels)),
+          output_dsp_spring_reverb_(std::make_unique<tabletfx::SpringReverb>(
               static_cast<float>(sample_rate), channels)),
           prime_global_eq_(static_cast<float>(sample_rate)),
           signal_controls_(static_cast<float>(sample_rate)),
@@ -2382,7 +2385,7 @@ public:
         const float reverb_predelay_ms, const float reverb_color_percent,
         const float reverb_mix_percent) noexcept {
         if (modulation_enabled > 1U || delay_enabled > 1U ||
-            reverb_enabled > 1U || reverb_mode > 2U ||
+            reverb_enabled > 1U || reverb_mode > 3U ||
             modulation_type > 3U ||
             !valid_output_dsp_voice(chorus_rate, chorus_depth, chorus_level) ||
             !valid_output_dsp_voice(tremolo_rate, tremolo_depth, tremolo_level) ||
@@ -2425,6 +2428,22 @@ public:
         requested.reverb.color_percent = reverb_color_percent;
         requested.reverb.mix_percent = reverb_mix_percent;
 
+        const auto old_reverb_mode = output_dsp_settings_.reverb.mode;
+        const bool old_spring =
+            old_reverb_mode == tabletfx::audio::OutputReverbMode::Spring;
+        const bool new_spring = requested.reverb.mode ==
+            tabletfx::audio::OutputReverbMode::Spring;
+        if (output_dsp_settings_.reverb.enabled && requested.reverb.enabled &&
+            old_reverb_mode != requested.reverb.mode &&
+            old_spring != new_spring) {
+            output_dsp_reverb_route_from_mode_ = old_reverb_mode;
+            output_dsp_reverb_route_transition_remaining_ =
+                tabletfx::audio::EffectSwitchTransition::kFrames;
+        } else if (!requested.reverb.enabled ||
+                   old_spring == new_spring) {
+            output_dsp_reverb_route_transition_remaining_ = 0U;
+        }
+
         const auto old_type = output_dsp_settings_.modulation.type;
         const auto old_enabled = output_dsp_settings_.modulation.enabled;
         const auto old_level = selected_output_dsp_voice(output_dsp_settings_).level_percent;
@@ -2445,14 +2464,25 @@ public:
                 requested.delay.feedback_percent * 0.01F,
                 requested.delay.mix_percent * 0.01F);
         }
-        tabletfx::DattorroReverbParameters reverb_parameters;
-        reverb_parameters.mode = static_cast<tabletfx::DattorroReverbMode>(
-            reverb_mode);
-        reverb_parameters.time_seconds = reverb_time_seconds;
-        reverb_parameters.predelay_ms = reverb_predelay_ms;
-        reverb_parameters.color_percent = reverb_color_percent;
-        reverb_parameters.mix_percent = reverb_mix_percent;
-        output_dsp_reverb_->configure(reverb_parameters);
+        if (requested.reverb.mode ==
+            tabletfx::audio::OutputReverbMode::Spring) {
+            tabletfx::SpringReverbParameters spring_parameters;
+            spring_parameters.decay_seconds = reverb_time_seconds;
+            spring_parameters.pre_delay_ms = reverb_predelay_ms;
+            spring_parameters.damping_hz =
+                1000.0F + reverb_color_percent * 170.0F;
+            spring_parameters.mix = reverb_mix_percent * 0.01F;
+            output_dsp_spring_reverb_->configure(spring_parameters);
+        } else {
+            tabletfx::DattorroReverbParameters reverb_parameters;
+            reverb_parameters.mode = static_cast<tabletfx::DattorroReverbMode>(
+                reverb_mode);
+            reverb_parameters.time_seconds = reverb_time_seconds;
+            reverb_parameters.predelay_ms = reverb_predelay_ms;
+            reverb_parameters.color_percent = reverb_color_percent;
+            reverb_parameters.mix_percent = reverb_mix_percent;
+            output_dsp_reverb_->configure(reverb_parameters);
+        }
         output_dsp_settings_ = requested;
         return 1U;
     }
@@ -2536,10 +2566,54 @@ public:
         reverb_transition.begin_block(
             output, channels_, output_dsp_settings_.reverb.enabled);
         if (output_dsp_settings_.reverb.enabled) {
-            output_dsp_reverb_->process(output, channels_);
+            const auto process_reverb = [this](
+                std::span<float> block,
+                const tabletfx::audio::OutputReverbMode mode) noexcept {
+                if (mode == tabletfx::audio::OutputReverbMode::Spring) {
+                    output_dsp_spring_reverb_->process(block, channels_);
+                } else {
+                    output_dsp_reverb_->process(block, channels_);
+                }
+            };
+            const std::size_t sample_count =
+                static_cast<std::size_t>(frames_) * channels_;
+            if (output_dsp_reverb_route_transition_remaining_ > 0U) {
+                auto previous = std::span<float>(work_.data(), sample_count);
+                std::copy(output.begin(), output.end(), previous.begin());
+                process_reverb(previous, output_dsp_reverb_route_from_mode_);
+                process_reverb(output, output_dsp_settings_.reverb.mode);
+                const std::size_t frames = sample_count / channels_;
+                for (std::size_t frame = 0U; frame < frames; ++frame) {
+                    const std::size_t remaining =
+                        output_dsp_reverb_route_transition_remaining_ > frame
+                            ? output_dsp_reverb_route_transition_remaining_ - frame
+                            : 0U;
+                    const float progress = remaining == 0U
+                        ? 1.0F
+                        : 1.0F - static_cast<float>(remaining - 1U) /
+                            static_cast<float>(tabletfx::audio::
+                                EffectSwitchTransition::kFrames - 1U);
+                    for (std::uint16_t channel = 0U; channel < channels_; ++channel) {
+                        const std::size_t index = frame * channels_ + channel;
+                        output[index] = previous[index] +
+                            (output[index] - previous[index]) * progress;
+                    }
+                }
+                output_dsp_reverb_route_transition_remaining_ =
+                    output_dsp_reverb_route_transition_remaining_ > frames_
+                        ? output_dsp_reverb_route_transition_remaining_ - frames_
+                        : 0U;
+            } else {
+                process_reverb(output, output_dsp_settings_.reverb.mode);
+            }
             output_dsp_reverb_was_enabled_ = true;
         } else if (output_dsp_reverb_was_enabled_) {
-            output_dsp_reverb_->process_bypassed(output, channels_);
+            if (output_dsp_settings_.reverb.mode ==
+                tabletfx::audio::OutputReverbMode::Spring) {
+                output_dsp_spring_reverb_->process_bypassed(output, channels_);
+            } else {
+                output_dsp_reverb_->process_bypassed(output, channels_);
+            }
         }
         reverb_transition.end_block(output, channels_);
     }
@@ -2548,7 +2622,8 @@ public:
         return static_cast<std::uint32_t>(
             output_dsp_chorus_->memory_bytes() + output_dsp_tremolo_->memory_bytes() +
             output_dsp_phaser_->memory_bytes() + output_dsp_flanger_->memory_bytes() +
-            output_dsp_delay_->memory_bytes() + output_dsp_reverb_->memory_bytes());
+            output_dsp_delay_->memory_bytes() + output_dsp_reverb_->memory_bytes() +
+            output_dsp_spring_reverb_->memory_bytes());
     }
 
     void process_output_gain() noexcept {
@@ -2659,10 +2734,14 @@ public:
         output_dsp_flanger_->reset();
         output_dsp_delay_->reset();
         output_dsp_reverb_->reset();
+        output_dsp_spring_reverb_->reset();
         output_dsp_transition_remaining_ = 0U;
         output_dsp_delay_transition_.reset();
         output_dsp_delay_was_enabled_ = false;
         output_dsp_reverb_transition_.reset();
+        output_dsp_reverb_route_from_mode_ =
+            tabletfx::audio::OutputReverbMode::Room;
+        output_dsp_reverb_route_transition_remaining_ = 0U;
         output_dsp_reverb_was_enabled_ = false;
         prime_global_eq_.reset();
         tone_master_small_hall_->reset();
@@ -8588,12 +8667,16 @@ private:
     std::unique_ptr<tabletfx::Flanger> output_dsp_flanger_;
     std::unique_ptr<tabletfx::Delay> output_dsp_delay_;
     std::unique_ptr<tabletfx::DattorroReverb> output_dsp_reverb_;
+    std::unique_ptr<tabletfx::SpringReverb> output_dsp_spring_reverb_;
     tabletfx::audio::OutputDspSettings output_dsp_settings_{};
     tabletfx::audio::OutputDspSettings output_dsp_transition_from_{};
     std::size_t output_dsp_transition_remaining_ = 0U;
     tabletfx::audio::EffectSwitchTransition output_dsp_delay_transition_{};
     bool output_dsp_delay_was_enabled_ = false;
     tabletfx::audio::EffectSwitchTransition output_dsp_reverb_transition_{};
+    tabletfx::audio::OutputReverbMode output_dsp_reverb_route_from_mode_ =
+        tabletfx::audio::OutputReverbMode::Room;
+    std::size_t output_dsp_reverb_route_transition_remaining_ = 0U;
     bool output_dsp_reverb_was_enabled_ = false;
     tabletfx::effects::PrimeGlobalEq prime_global_eq_;
     tabletfx::SignalControls signal_controls_;

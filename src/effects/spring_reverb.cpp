@@ -59,7 +59,7 @@ SpringReverb::SpringReverb(float sample_rate, std::uint16_t channels,
     wet_tone_alpha_ =
         std::exp(-6.28318530718F * wet_tone_pivot_hz / sample_rate_);
 
-    predelay_capacity_ = samples_for_ms(sample_rate_, 80.0F) + 2;
+    predelay_capacity_ = samples_for_ms(sample_rate_, 100.0F) + 2;
     std::size_t storage_samples = predelay_capacity_ * channels_;
     for (std::uint16_t channel = 0; channel < channels_; ++channel) {
         predelay_offset_[channel] = static_cast<std::size_t>(channel) * predelay_capacity_;
@@ -166,9 +166,9 @@ void SpringReverb::update_targets() noexcept {
 
 void SpringReverb::configure(SpringReverbParameters parameters) noexcept {
     parameters.decay_seconds = std::clamp(finite_or(parameters.decay_seconds, 2.4F),
-                                          0.15F, 8.0F);
+                                          0.15F, 10.0F);
     parameters.pre_delay_ms = std::clamp(finite_or(parameters.pre_delay_ms, 0.0F),
-                                         0.0F, 80.0F);
+                                         0.0F, 100.0F);
     const float maximum_damping_hz = std::min(18000.0F, sample_rate_ * 0.45F);
     parameters.damping_hz = std::clamp(finite_or(parameters.damping_hz, 8000.0F),
                                        200.0F, maximum_damping_hz);

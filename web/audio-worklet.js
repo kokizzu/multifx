@@ -467,7 +467,7 @@ function configureOutputDsp(module, chain, settings = DEFAULT_OUTPUT_DSP_SETTING
   const delay = settings?.delay || DEFAULT_OUTPUT_DSP_SETTINGS.delay;
   const reverb = settings?.reverb || DEFAULT_OUTPUT_DSP_SETTINGS.reverb;
   const type = ["chorus", "tremolo", "phaser", "flanger"].indexOf(modulation.type);
-  const reverbMode = ["room", "plate", "large"].indexOf(reverb.mode);
+  const reverbMode = ["room", "plate", "large", "spring"].indexOf(reverb.mode);
   if (type < 0 || reverbMode < 0) return 0;
   return module._tf_chain_set_output_dsp(
     chain,
@@ -528,7 +528,7 @@ function validOutputDspSettings(settings) {
     delay.mix_percent >= 0 && delay.mix_percent <= 100;
   const reverb = settings.reverb;
   return validDelay && typeof reverb.enabled === "boolean" &&
-    ["room", "plate", "large"].includes(reverb.mode) &&
+    ["room", "plate", "large", "spring"].includes(reverb.mode) &&
     typeof reverb.time_seconds === "number" && Number.isFinite(reverb.time_seconds) &&
     reverb.time_seconds >= 0.2 && reverb.time_seconds <= 10 &&
     typeof reverb.predelay_ms === "number" && Number.isFinite(reverb.predelay_ms) &&

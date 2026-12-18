@@ -8085,12 +8085,13 @@ function enabledEffects() {
   return [...document.querySelectorAll("[data-effect]")].map((box) => box.checked);
 }
 
-const EFFECT_SCENE_STORAGE_KEY = "tabletfx.effect-scenes.v11";
+const EFFECT_SCENE_STORAGE_KEY = "tabletfx.effect-scenes.v12";
 const LEGACY_EFFECT_SCENE_STORAGE_KEY = "tabletfx.effect-scenes.v10";
 const OLDER_EFFECT_SCENE_STORAGE_KEY = "tabletfx.effect-scenes.v6";
 const SECOND_OLDER_EFFECT_SCENE_STORAGE_KEY = "tabletfx.effect-scenes.v5";
 const OLDEST_EFFECT_SCENE_STORAGE_KEY = "tabletfx.effect-scenes.v1";
 const LEGACY_EFFECT_SCENE_STORAGE_KEYS = [
+  "tabletfx.effect-scenes.v11",
   LEGACY_EFFECT_SCENE_STORAGE_KEY,
   "tabletfx.effect-scenes.v9",
   "tabletfx.effect-scenes.v8",
@@ -8103,7 +8104,7 @@ const LEGACY_EFFECT_SCENE_STORAGE_KEYS = [
   OLDEST_EFFECT_SCENE_STORAGE_KEY,
 ];
 const EFFECT_SCENE_SLOT_COUNT = 8;
-const EFFECT_SCENE_SCHEMA_VERSION = 11;
+const EFFECT_SCENE_SCHEMA_VERSION = 12;
 const MAX_EFFECT_SCENE_IMPORT_BYTES = 65536;
 const GRUNT_BOOST_SCENE_EFFECT_ID = "grunt-boost-project-authored";
 const GRUNT_BOOST_SCENE_PARAMETER_ID = "gain_db";
@@ -8128,6 +8129,7 @@ function isPlainRecord(value) {
 
 function parseBrowserOutputDspSettings(
   value, label = "Output DSP settings", allowLegacy = false,
+  allowSpring = true,
 ) {
   const exactKeys = (record, keys) => isPlainRecord(record) &&
     Object.keys(record).length === keys.length &&
@@ -8176,7 +8178,8 @@ function parseBrowserOutputDspSettings(
   const reverb = hasCurrentShape ? value.reverb : defaultOutputDspSettings().reverb;
   if (!exactKeys(reverb, ["enabled", "mode", "time_seconds", "predelay_ms", "color_percent", "mix_percent"]) ||
       typeof reverb.enabled !== "boolean" ||
-      !["room", "plate", "large"].includes(reverb.mode) ||
+      !["room", "plate", "large", "spring"].includes(reverb.mode) ||
+      (!allowSpring && reverb.mode === "spring") ||
       typeof reverb.time_seconds !== "number" || !Number.isFinite(reverb.time_seconds) ||
       reverb.time_seconds < 0.2 || reverb.time_seconds > 10 ||
       typeof reverb.predelay_ms !== "number" || !Number.isFinite(reverb.predelay_ms) ||
@@ -8614,7 +8617,7 @@ function emptyEffectSceneSlots() {
 
 function parseEffectSceneDocument(parsed) {
   if (!isPlainRecord(parsed) ||
-      ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, EFFECT_SCENE_SCHEMA_VERSION].includes(parsed.schemaVersion) ||
+      ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, EFFECT_SCENE_SCHEMA_VERSION].includes(parsed.schemaVersion) ||
       !Array.isArray(parsed.slots) ||
       parsed.slots.length !== EFFECT_SCENE_SLOT_COUNT) {
     throw new Error("Saved scenes use an unsupported format; existing data was left untouched.");
@@ -8639,6 +8642,7 @@ function parseEffectSceneDocument(parsed) {
       outputDsp: parsed.schemaVersion >= 8
         ? parseBrowserOutputDspSettings(
           scene.outputDsp, "Saved scene output DSP", parsed.schemaVersion < 11,
+          parsed.schemaVersion >= 12,
         )
         : defaultOutputDspSettings(),
     };
@@ -9010,12 +9014,12 @@ function parseBrowserPresetDocument(documentText) {
     "tempo", "quality", "stages", "assets", "controllers", "scenes",
   ], ["output_dsp"]);
   if (documentValue.format !== "multifx.preset" ||
-      ![2, 3, 4].includes(documentValue.schema_version)) {
-    throw new Error("Browser preset import supports native schema versions 2 through 4.");
+      ![2, 3, 4, 5].includes(documentValue.schema_version)) {
+    throw new Error("Browser preset import supports native schema versions 2 through 5.");
   }
   if (documentValue.schema_version >= 3 &&
       !Object.prototype.hasOwnProperty.call(documentValue, "output_dsp")) {
-    throw new Error("Native schema v3 and v4 presets must include output_dsp settings.");
+    throw new Error("Native schema v3 through v5 presets must include output_dsp settings.");
   }
   if (documentValue.schema_version === 2 &&
       Object.prototype.hasOwnProperty.call(documentValue, "output_dsp")) {
@@ -9028,6 +9032,7 @@ function parseBrowserPresetDocument(documentText) {
     }
     parseBrowserOutputDspSettings(
       documentValue.output_dsp, "Preset output DSP", documentValue.schema_version === 3,
+      documentValue.schema_version >= 5,
     );
   }
   validateBrowserPresetId(documentValue.id, "Preset ID");
@@ -9122,7 +9127,7 @@ function parseBrowserPresetDocument(documentText) {
     ], ["output_dsp"]);
     if (documentValue.schema_version === 2 &&
         Object.prototype.hasOwnProperty.call(scene, "output_dsp")) {
-      throw new Error(`Preset scene '${scene.id}' output_dsp requires schema v3 or v4.`);
+      throw new Error(`Preset scene '${scene.id}' output_dsp requires schema v3 or later.`);
     }
     if (Object.prototype.hasOwnProperty.call(scene, "output_dsp")) {
       if (documentValue.schema_version === 3 &&
@@ -9132,6 +9137,7 @@ function parseBrowserPresetDocument(documentText) {
       parseBrowserOutputDspSettings(
         scene.output_dsp, `Preset scene '${scene.id}' output DSP`,
         documentValue.schema_version === 3,
+        documentValue.schema_version >= 5,
       );
     }
     validateBrowserPresetId(scene.id, `Preset scene ${index + 1} ID`);
@@ -9198,6 +9204,7 @@ function resolveBrowserPresetState(documentValue, sceneId, currentEnabled) {
     ? parseBrowserOutputDspSettings(
       documentValue.output_dsp, "Preset output DSP",
       documentValue.schema_version === 3,
+      documentValue.schema_version >= 5,
     )
     : defaultOutputDspSettings();
   if (sceneId !== "") {
@@ -9208,6 +9215,7 @@ function resolveBrowserPresetState(documentValue, sceneId, currentEnabled) {
       outputDsp = parseBrowserOutputDspSettings(
         scene.output_dsp, `Preset scene '${scene.id}' output DSP`,
         documentValue.schema_version === 3,
+        documentValue.schema_version >= 5,
       );
     }
     for (const override of scene.overrides) {
@@ -9664,7 +9672,7 @@ function downloadEffectSceneLibrary() {
   const objectUrl = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = objectUrl;
-  link.download = "tabletfx-effect-scenes-v11.json";
+  link.download = "tabletfx-effect-scenes-v12.json";
   link.hidden = true;
   document.body.append(link);
   link.click();
@@ -46318,7 +46326,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
       throw new Error("Malformed Dattorro scene parameters changed the saved controls or active effect mask.");
     }
     const legacyEnabledMask = initialState.value.slice(0, -1);
-    for (const schemaVersion of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, EFFECT_SCENE_SCHEMA_VERSION]) {
+    for (const schemaVersion of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, EFFECT_SCENE_SCHEMA_VERSION]) {
       const legacyScene = {
         name: `Legacy v${schemaVersion}`,
         enabled: legacyEnabledMask.slice(),
@@ -46374,7 +46382,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
         throw new Error(`Schema-v${schemaVersion} must preserve the exact prior 162-slot mask and migrate output DSP safely.`);
       }
     }
-    for (const schemaVersion of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, EFFECT_SCENE_SCHEMA_VERSION]) {
+    for (const schemaVersion of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, EFFECT_SCENE_SCHEMA_VERSION]) {
       for (const malformedLength of [EFFECT_NAMES.length - 2,
         EFFECT_NAMES.length + 1]) {
         const malformed = { schemaVersion, slots: emptyEffectSceneSlots() };
@@ -46711,6 +46719,26 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
     }
     if (!invalidDattorroSceneRejected) {
       throw new Error("Schema-v4 scenes must reject unsupported Dattorro modes before changing audio state.");
+    }
+    const invalidSpringOutputSceneV11 = {
+      schemaVersion: 11,
+      slots: emptyEffectSceneSlots(),
+    };
+    invalidSpringOutputSceneV11.slots[0] = {
+      name: "Future Spring output",
+      enabled: initialState.value.slice(),
+      outputDsp: defaultOutputDspSettings(),
+      parameters: {},
+    };
+    invalidSpringOutputSceneV11.slots[0].outputDsp.reverb.mode = "spring";
+    let springOutputV11Rejected = false;
+    try {
+      parseEffectSceneDocument(invalidSpringOutputSceneV11);
+    } catch {
+      springOutputV11Rejected = true;
+    }
+    if (!springOutputV11Rejected) {
+      throw new Error("Schema-v11 scenes must reject the Spring output mode introduced in schema v12.");
     }
     clearEffectSceneTestStorage();
     localStorage.setItem(OLDER_EFFECT_SCENE_STORAGE_KEY, JSON.stringify(dattorroSceneV4));
@@ -47120,6 +47148,8 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
       color_percent: 52,
       mix_percent: 28,
     };
+    const outputDspSpringSettings = structuredClone(outputDspReverbSettings);
+    outputDspSpringSettings.reverb.mode = "spring";
     const versionedPresetV4Fixture = structuredClone(versionedPresetFixture);
     versionedPresetV4Fixture.schema_version = 4;
     versionedPresetV4Fixture.name = "Browser preset v4 output reverb smoke";
@@ -47128,6 +47158,15 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
       id: "scene.output-reverb",
       name: "Post-chain plate reverb",
       output_dsp: outputDspReverbSettings,
+      overrides: [],
+    });
+    const versionedPresetV5Fixture = structuredClone(versionedPresetV4Fixture);
+    versionedPresetV5Fixture.schema_version = 5;
+    versionedPresetV5Fixture.name = "Browser preset v5 Spring output smoke";
+    versionedPresetV5Fixture.scenes.push({
+      id: "scene.output-spring",
+      name: "Post-chain Spring reverb",
+      output_dsp: outputDspSpringSettings,
       overrides: [],
     });
     const customEnvelopeWahParameters = {
@@ -47335,6 +47374,28 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
     const parsedVersionedPresetV4 = parseBrowserPresetDocument(
       JSON.stringify(versionedPresetV4Fixture),
     );
+    const springInV4Preset = structuredClone(versionedPresetV4Fixture);
+    springInV4Preset.output_dsp.reverb.mode = "spring";
+    let springInV4BaseRejected = false;
+    try {
+      parseBrowserPresetDocument(JSON.stringify(springInV4Preset));
+    } catch {
+      springInV4BaseRejected = true;
+    }
+    const springInV4ScenePreset = structuredClone(versionedPresetV4Fixture);
+    springInV4ScenePreset.scenes.at(-1).output_dsp.reverb.mode = "spring";
+    let springInV4SceneRejected = false;
+    try {
+      parseBrowserPresetDocument(JSON.stringify(springInV4ScenePreset));
+    } catch {
+      springInV4SceneRejected = true;
+    }
+    const parsedVersionedPresetV5 = parseBrowserPresetDocument(
+      JSON.stringify(versionedPresetV5Fixture),
+    );
+    const outputDspPresetV5SpringState = resolveBrowserPresetState(
+      parsedVersionedPresetV5, "scene.output-spring", initialState.value,
+    );
     const basePresetV4State = resolveBrowserPresetState(
       parsedVersionedPresetV4, "", initialState.value,
     );
@@ -47404,6 +47465,8 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
         JSON.stringify(outputDspPresetV3State.outputDsp) !==
           JSON.stringify(expectedV3OutputDspSettings) ||
         !invalidOutputDspPresetV3Rejected || !futureOutputDspV3Rejected ||
+        !springInV4BaseRejected || !springInV4SceneRejected ||
+        outputDspPresetV5SpringState.outputDsp.reverb.mode !== "spring" ||
         basePresetV4State.outputDsp.reverb.enabled ||
         !outputDspPresetV4State.outputDsp.reverb.enabled ||
         outputDspPresetV4State.outputDsp.reverb.mode !== "plate" ||
@@ -48157,7 +48220,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
       const downloadedSceneDocument = downloadedSceneText
         ? JSON.parse(downloadedSceneText) : null;
       if (!downloadedBlob || downloadedFilename !==
-          "tabletfx-effect-scenes-v11.json" ||
+          "tabletfx-effect-scenes-v12.json" ||
           downloadedSceneDocument?.schemaVersion !== EFFECT_SCENE_SCHEMA_VERSION ||
           JSON.stringify(parseEffectSceneDocument(downloadedSceneDocument)) !==
             JSON.stringify(effectSceneStorage.slots)) {
@@ -49694,6 +49757,106 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
         );
       }
     }
+    const originalVersionedPresetV5Files = Object.getOwnPropertyDescriptor(
+      browserPresetFile, "files",
+    );
+    let versionedPresetV5ReverbRouteResult = null;
+    try {
+      Object.defineProperty(browserPresetFile, "files", {
+        configurable: true,
+        value: [new File([JSON.stringify(versionedPresetV5Fixture)],
+          "tabletfx-preset-v5-output-spring.json", { type: "application/json" })],
+      });
+      browserPresetFile.dispatchEvent(new Event("change"));
+      for (let attempt = 0; attempt < 100 &&
+           !browserPresetStatus.value.startsWith(
+             "Loaded Browser preset v5 Spring output smoke",
+           ); attempt += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 5));
+      }
+      if (!browserPresetStatus.value.startsWith(
+            "Loaded Browser preset v5 Spring output smoke",
+          ) ||
+          browserPresetScene.options.length !== 9 ||
+          browserPresetScene.options[browserPresetScene.options.length - 1]?.value !==
+            "scene.output-spring") {
+        throw new Error(`The browser preset file input did not stage the schema-v5 Spring scene: ${JSON.stringify({
+          status: browserPresetStatus.value,
+          scenes: [...browserPresetScene.options].map(({ value }) => value),
+        })}`);
+      }
+      const springV5Output = await capture(
+        null, null, [], "scene.output-spring",
+      );
+      const springV5Applied = lastAppliedVersionedPreset;
+      const springV5Transition = measureSceneSwitch(
+        springV5Output, springV5Applied,
+        "native v5 post-chain Spring enable", false,
+      );
+      if (!springV5Applied?.accepted ||
+          springV5Applied.outputDsp.reverb.mode !== "spring" ||
+          !springV5Applied.outputDsp.reverb.enabled ||
+          springV5Applied.outputDspMemoryBytes !== outputDspInitialOff.memoryBytes ||
+          springV5Applied.memoryBytes !== outputDspInitialOff.chainMemoryBytes ||
+          springV5Applied.wasmMemoryBytes !== outputDspInitialOff.wasmMemoryBytes ||
+          workletNode !== originalWorkletNode) {
+        throw new Error(`The schema-v5 preset did not enable Spring on the existing browser chain with prepared memory: ${JSON.stringify({
+          applied: springV5Applied,
+          initial: outputDspInitialOff,
+        })}`);
+      }
+      const plateV5Output = await capture(
+        null, null, [], "scene.output-reverb",
+      );
+      const plateV5Applied = lastAppliedVersionedPreset;
+      const springToPlateTransition = measureSceneSwitch(
+        plateV5Output, plateV5Applied,
+        "native v5 Spring-to-Plate output reverb route", false,
+      );
+      const routeCompareStart = Math.max(
+        8192, springV5Transition.switchFrame + 1024,
+        springToPlateTransition.switchFrame + 1024,
+      );
+      const routeCompareEnd = Math.min(reference.frames, routeCompareStart + 4096);
+      const springToPlateDifferenceRms = differenceRms(
+        springV5Output, plateV5Output, routeCompareStart, routeCompareEnd,
+      );
+      if (!plateV5Applied?.accepted ||
+          plateV5Applied.outputDsp.reverb.mode !== "plate" ||
+          !plateV5Applied.outputDsp.reverb.enabled ||
+          springToPlateDifferenceRms < 1e-5 ||
+          plateV5Applied.outputDspMemoryBytes !== outputDspInitialOff.memoryBytes ||
+          plateV5Applied.memoryBytes !== outputDspInitialOff.chainMemoryBytes ||
+          plateV5Applied.wasmMemoryBytes !== outputDspInitialOff.wasmMemoryBytes ||
+          workletNode !== originalWorkletNode) {
+        throw new Error(`The schema-v5 live Spring-to-Plate switch changed memory, restarted the worklet, or failed to process local guitar: ${JSON.stringify({
+          applied: plateV5Applied,
+          springToPlateDifferenceRms,
+          routeCompareStart,
+          routeCompareEnd,
+        })}`);
+      }
+      versionedPresetV5ReverbRouteResult = {
+        accepted: true,
+        route: "spring-to-plate",
+        springEnable: springV5Transition,
+        routeSwitch: springToPlateTransition,
+        localGuitarOutputDifferenceRms: springToPlateDifferenceRms,
+        outputDspMemoryBytes: plateV5Applied.outputDspMemoryBytes,
+        chainMemoryBytes: plateV5Applied.memoryBytes,
+        wasmMemoryBytes: plateV5Applied.wasmMemoryBytes,
+        memoryStableAcrossSwitches: true,
+        workletRestarted: false,
+      };
+    } finally {
+      if (originalVersionedPresetV5Files === undefined) {
+        delete browserPresetFile.files;
+      } else {
+        Object.defineProperty(
+          browserPresetFile, "files", originalVersionedPresetV5Files,
+        );
+      }
+    }
     return {
       effect: effectName,
       effectIndex: filterIndex,
@@ -49738,6 +49901,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
             outputDspSceneOffApplied.wasmMemoryBytes,
         presetV3: versionedPresetV3OutputResult,
         presetV4Reverb: versionedPresetV4OutputReverbResult,
+        presetV5SpringRoute: versionedPresetV5ReverbRouteResult,
       },
       versionedPresetImport: {
         schemaVersion: 2,

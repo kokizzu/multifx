@@ -110,7 +110,7 @@ function requireFinite(value, minimum, maximum, label) {
   return value;
 }
 
-function copyOutputDsp(value, label, allowLegacy = false) {
+function copyOutputDsp(value, label, allowLegacy = false, allowSpring = true) {
   const hasReverb = !allowLegacy && isRecord(value) &&
     Object.keys(value).length === 3 &&
     ["modulation", "delay", "reverb"].every((key) => Object.hasOwn(value, key));
@@ -161,7 +161,8 @@ function copyOutputDsp(value, label, allowLegacy = false) {
       ["enabled", "mode", "time_seconds", "predelay_ms", "color_percent", "mix_percent"],
       `${label} reverb`);
     if (typeof reverb.enabled !== "boolean" ||
-        !["room", "plate", "large"].includes(reverb.mode)) {
+        !["room", "plate", "large", "spring"].includes(reverb.mode) ||
+        (!allowSpring && reverb.mode === "spring")) {
       throw new Error(`${label} reverb is invalid.`);
     }
     result.reverb = {
@@ -308,7 +309,7 @@ function normalizeSummary(value) {
   const allowed = new Set([...required, ...optional]);
   if (Object.keys(value).some((key) => !allowed.has(key)) ||
       required.some((key) => !Object.hasOwn(value, key)) ||
-      ![2, 3, 4].includes(value.source_schema_version)) {
+      ![2, 3, 4, 5].includes(value.source_schema_version)) {
     throw new Error("Preset summary version is unsupported.");
   }
 
@@ -402,6 +403,7 @@ function normalizeSummary(value) {
       result.output_dsp = copyOutputDsp(
         scene.output_dsp, `Scene ${index + 1}`,
         value.source_schema_version === 3,
+        value.source_schema_version >= 5,
       );
     }
     return result;
@@ -419,6 +421,7 @@ function normalizeSummary(value) {
   if (Object.hasOwn(value, "output_dsp")) {
     summary.output_dsp = copyOutputDsp(
       value.output_dsp, "Preset", value.source_schema_version === 3,
+      value.source_schema_version >= 5,
     );
   }
   if (new TextEncoder().encode(JSON.stringify(summary)).byteLength > MAX_SUMMARY_BYTES) {
@@ -430,11 +433,11 @@ function normalizeSummary(value) {
 export function buildBrowserPresetDiagnosticSummary(documentValue) {
   requireRecord(documentValue, "Native preset");
   if (documentValue.format !== "multifx.preset" ||
-      ![2, 3, 4].includes(documentValue.schema_version) ||
+      ![2, 3, 4, 5].includes(documentValue.schema_version) ||
       !Array.isArray(documentValue.stages) || !Array.isArray(documentValue.scenes) ||
       !Array.isArray(documentValue.assets) || documentValue.assets.length > 1 ||
       !Array.isArray(documentValue.controllers) || documentValue.controllers.length !== 0) {
-    throw new Error("Only validated browser-supported native v2-v4 presets can be summarized.");
+    throw new Error("Only validated browser-supported native v2-v5 presets can be summarized.");
   }
   const namAssetStage = documentValue.stages.find((stage) => stage.effect_id === "nam-amp");
   const assetsById = new Map(documentValue.assets.map((asset) => {

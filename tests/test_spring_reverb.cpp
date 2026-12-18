@@ -87,7 +87,7 @@ void test_defaults_bounds_and_memory() {
     extreme.scattering = 2.0F;
     reverb.configure(extreme);
     const auto bounded = reverb.parameters();
-    require(bounded.decay_seconds == 8.0F && bounded.pre_delay_ms == 80.0F &&
+    require(bounded.decay_seconds == 10.0F && bounded.pre_delay_ms == 100.0F &&
                 bounded.damping_hz == 18000.0F && bounded.dwell == 1.0F &&
                 bounded.mix == 1.0F && bounded.level_db == 12.0F &&
                 bounded.wet_tone_db == 12.0F &&

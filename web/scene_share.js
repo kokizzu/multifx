@@ -1,7 +1,7 @@
 import { redactDiagnosticText } from "./diagnostics.js";
 
-const STORAGE_KEY = "tabletfx.effect-scenes.v11";
-const SCENE_SCHEMA_VERSION = 11;
+const STORAGE_KEY = "tabletfx.effect-scenes.v12";
+const SCENE_SCHEMA_VERSION = 12;
 const SHARE_SCHEMA_VERSION = 1;
 const MAX_SHARE_BYTES = 64 * 1024;
 const FORMAT = "multifx.scene-share";
@@ -75,7 +75,7 @@ function effectSlotReferences() {
   return names;
 }
 
-function copyOutputDsp(value, allowLegacy = false) {
+function copyOutputDsp(value, allowLegacy = false, allowSpring = true) {
   const hasCurrentShape = !allowLegacy && isRecord(value) &&
     Object.keys(value).length === 3 &&
     ["modulation", "delay", "reverb"].every((key) => Object.hasOwn(value, key));
@@ -98,7 +98,8 @@ function copyOutputDsp(value, allowLegacy = false) {
   if (typeof modulation.enabled !== "boolean" ||
       !["chorus", "tremolo", "phaser", "flanger"].includes(modulation.type) ||
       typeof delay.enabled !== "boolean" || typeof reverb.enabled !== "boolean" ||
-      !["room", "plate", "large"].includes(reverb.mode)) {
+      !["room", "plate", "large", "spring"].includes(reverb.mode) ||
+      (!allowSpring && reverb.mode === "spring")) {
     throw new Error("Scene output DSP contains an unsupported option.");
   }
   const voices = {};
@@ -224,7 +225,9 @@ function copyParameters(parameters) {
   return result;
 }
 
-function projectScene(scene, index, effectSlotCount, allowLegacyOutputDsp) {
+function projectScene(
+  scene, index, effectSlotCount, allowLegacyOutputDsp, allowSpring,
+) {
   if (scene === null) return null;
   requireRecord(scene, `Scene ${index + 1}`);
   if (typeof scene.name !== "string" || !scene.name.trim() || scene.name.length > 32 ||
@@ -240,7 +243,9 @@ function projectScene(scene, index, effectSlotCount, allowLegacyOutputDsp) {
   const result = {
     name,
     enabled: scene.enabled.slice(),
-    outputDsp: copyOutputDsp(scene.outputDsp, allowLegacyOutputDsp),
+    outputDsp: copyOutputDsp(
+      scene.outputDsp, allowLegacyOutputDsp, allowSpring,
+    ),
   };
   if (Object.hasOwn(scene, "cleanBoostDb")) {
     result.cleanBoostDb = requireNumber(scene.cleanBoostDb, 0, 24, "Clean Boost", 0.5);
@@ -251,12 +256,13 @@ function projectScene(scene, index, effectSlotCount, allowLegacyOutputDsp) {
 
 function projectSceneLibrary(parsed, effectSlotCount) {
   requireRecord(parsed, "Saved scene library");
-  if (![10, SCENE_SCHEMA_VERSION].includes(parsed.schemaVersion) || !Array.isArray(parsed.slots) ||
+  if (![10, 11, SCENE_SCHEMA_VERSION].includes(parsed.schemaVersion) || !Array.isArray(parsed.slots) ||
       parsed.slots.length !== 8) {
-    throw new Error("Share packs currently require saved browser scene schema v10 or v11. Save or import scenes once to migrate older data.");
+    throw new Error("Share packs currently require saved browser scene schema v10 through v12. Save or import scenes once to migrate older data.");
   }
   const slots = parsed.slots.map((scene, index) =>
-    projectScene(scene, index, effectSlotCount, parsed.schemaVersion < SCENE_SCHEMA_VERSION));
+    projectScene(scene, index, effectSlotCount,
+      parsed.schemaVersion < 11, parsed.schemaVersion >= SCENE_SCHEMA_VERSION));
   if (!slots.some(Boolean)) throw new Error("Save at least one scene before preparing a share file.");
   return { schemaVersion: SCENE_SCHEMA_VERSION, slots };
 }
@@ -306,7 +312,7 @@ export function buildPortableSceneShare(savedText, effectSlots = effectSlotRefer
 function validateShareDocument(documentValue, currentEffectSlots) {
   requireExactKeys(documentValue, ["format", "share_schema_version", "schemaVersion", "dependencies", "slots"], "Scene share file");
   if (documentValue.format !== FORMAT || documentValue.share_schema_version !== SHARE_SCHEMA_VERSION ||
-      ![10, SCENE_SCHEMA_VERSION].includes(documentValue.schemaVersion)) {
+      ![10, 11, SCENE_SCHEMA_VERSION].includes(documentValue.schemaVersion)) {
     throw new Error("This scene share file version is not supported.");
   }
   requireExactKeys(documentValue.dependencies, ["effect_catalog", "parameter_effects", "external_assets"], "Dependencies");
@@ -348,7 +354,7 @@ export async function importPortableSceneShare(documentValue, currentEffectSlots
   const transfer = new DataTransfer();
   transfer.items.add(new File([
     JSON.stringify(sceneLibrary),
-  ], "multifx-shared-scenes-v11.json", { type: "application/json" }));
+  ], "multifx-shared-scenes-v12.json", { type: "application/json" }));
   input.files = transfer.files;
   input.dispatchEvent(new Event("change", { bubbles: true }));
   return { populatedSlots: sceneLibrary.slots.filter(Boolean).length };

@@ -1626,6 +1626,41 @@ void test_output_dsp_normalized_controls_and_off_callback_state() {
                 processor.memory_bytes() == reverb_memory,
             "post-chain reverb is audible, finite, and memory-stable");
 
+    settings.reverb.mode = OutputReverbMode::Spring;
+    settings.reverb.time_seconds = 10.0F;
+    settings.reverb.predelay_ms = 100.0F;
+    settings.reverb.color_percent = 40.0F;
+    settings.reverb.mix_percent = 15.0F;
+    require(processor.configure(48000.0F, 2U, settings, error),
+            "project-authored Spring output reverb prepares off callback");
+    const auto spring_memory = processor.memory_bytes();
+    require(spring_memory > sizeof(OutputDspProcessor) &&
+                processor.reverb_tail_lead_frames() == 484800U,
+            "Spring output reports its prepared state and 10.1 second tail lead");
+    bool spring_changed = false;
+    bool spring_finite = true;
+    for (std::size_t block = 0U; block < 96U; ++block) {
+        fill_guitar();
+        work = input;
+        const std::size_t allocations_before =
+            allocation_count.load(std::memory_order_relaxed);
+        count_allocations.store(true, std::memory_order_release);
+        const bool processed = processor.process(work, 2U);
+        count_allocations.store(false, std::memory_order_release);
+        require(processed, "post-chain Spring processes shared Float32 guitar blocks");
+        require(allocation_count.load(std::memory_order_relaxed) ==
+                    allocations_before,
+                "post-chain Spring processing performs no callback allocations");
+        for (std::size_t sample = 0U; sample < block_samples; ++sample) {
+            spring_changed = spring_changed ||
+                std::abs(work[sample] - input[sample]) > 1.0e-6F;
+            spring_finite = spring_finite && std::isfinite(work[sample]);
+        }
+    }
+    require(spring_changed && spring_finite &&
+                processor.memory_bytes() == spring_memory,
+            "post-chain Spring is audible, finite, and memory-stable");
+
     settings.reverb.time_seconds = 10.01F;
     require(!processor.configure(48000.0F, 2U, settings, error),
             "post-chain reverb rejects decay outside its documented range");
@@ -1658,6 +1693,7 @@ void test_output_dsp_scene_handoff_is_gapless_and_drains_delay() {
     replacement_settings.modulation.enabled = false;
     replacement_settings.modulation.type = OutputModulationType::Flanger;
     replacement_settings.delay.enabled = false;
+    replacement_settings.reverb.mode = OutputReverbMode::Spring;
     alternate.output_dsp = replacement_settings;
     source.scenes.push_back(alternate);
 
@@ -1666,7 +1702,7 @@ void test_output_dsp_scene_handoff_is_gapless_and_drains_delay() {
     require(runtime.configure(48000.0F, 2U, 128U, error) &&
                 runtime.load_initial(source, {}, error),
             "post-chain modulation, delay, and reverb are prepared inside the initial graph");
-    require(runtime.active_graph_memory_bytes() > 930000U,
+    require(runtime.active_graph_memory_bytes() > 800000U,
             "active graph memory includes the two-second delay and prepared reverb tank");
 
     constexpr std::size_t block_frames = 128U;

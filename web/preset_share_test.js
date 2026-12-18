@@ -41,6 +41,10 @@ const outputDspV4 = {
     predelay_ms: 18, color_percent: 52, mix_percent: 28,
   },
 };
+const outputDspV5 = {
+  ...clone(outputDspV4),
+  reverb: { ...clone(outputDspV4.reverb), mode: "spring" },
+};
 
 const presetV3 = {
   format: "multifx.preset",
@@ -116,6 +120,14 @@ const presetV4 = {
   output_dsp: clone(outputDspV4),
 };
 presetV4.scenes[0].output_dsp = clone(outputDspV4);
+const presetV5 = {
+  ...clone(presetV4),
+  schema_version: 5,
+  id: "private-v5-preset",
+  name: "Private v5 rig",
+  output_dsp: clone(outputDspV5),
+};
+presetV5.scenes[0].output_dsp = clone(outputDspV5);
 
 async function run() {
   try {
@@ -169,6 +181,24 @@ async function run() {
       packageV4.preset.scenes[0].output_dsp.reverb.mix_percent === 28 &&
       parsePortablePresetShare(generatedV4.text).schema_version === 4,
     "Schema-v4 shares should preserve the separate post-chain reverb settings.");
+    const generatedV5 = buildPortablePresetShare(presetV5);
+    const packageV5 = JSON.parse(generatedV5.text);
+    assert(packageV5.dependencies.preset_schema_version === 5 &&
+      packageV5.preset.output_dsp.reverb.mode === "spring" &&
+      packageV5.preset.scenes[0].output_dsp.reverb.mode === "spring" &&
+      parsePortablePresetShare(generatedV5.text).schema_version === 5,
+    "Schema-v5 shares should preserve the Spring output reverb route.");
+    const springInV4 = clone(presetV4);
+    springInV4.output_dsp.reverb.mode = "spring";
+    springInV4.scenes[0].output_dsp.reverb.mode = "spring";
+    let springInV4Rejected = false;
+    try {
+      buildPortablePresetShare(springInV4);
+    } catch {
+      springInV4Rejected = true;
+    }
+    assert(springInV4Rejected,
+      "Schema-v4 shares must reject the Spring mode introduced in schema v5.");
 
     const invalidCases = [
       ["external assets", (value) => { value.preset.assets = [{ path: "model.nam" }]; }],
@@ -320,7 +350,7 @@ async function run() {
     result.dataset.status = "passed";
     result.textContent = JSON.stringify({
       status: "passed",
-      schema_versions: [2, 3, 4],
+      schema_versions: [2, 3, 4, 5],
       included_stage_count: packageValue.preset.stages.length,
       generated_bytes: new TextEncoder().encode(generatedV3.text).byteLength,
       generation_ms: Number(generationMs.toFixed(3)),

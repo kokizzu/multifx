@@ -114,14 +114,14 @@ void test_dattorro_parameters_and_scene_round_trip() {
     std::string json;
     std::string error;
     expect(serialize(document, json, error),
-           "Dattorro typed parameters and scene serialize as native v4");
-    expect(json.find("\"schema_version\": 4") != std::string::npos,
+           "Dattorro typed parameters and scene serialize as native v5");
+    expect(json.find("\"schema_version\": 5") != std::string::npos,
            "Dattorro preset exports with the current native schema version");
     PresetDocument decoded;
     expect(parse(json, decoded, error),
-           "Dattorro native-v4 parameters and scene import");
+           "Dattorro native-v5 parameters and scene import");
     expect(decoded == document,
-           "Room/Plate/Large choice and numeric values survive native-v4 round-trip");
+           "Room/Plate/Large choice and numeric values survive native-v5 round-trip");
 
     const auto before_rejection = decoded;
     std::string invalid = json;
@@ -134,9 +134,9 @@ void test_dattorro_parameters_and_scene_round_trip() {
                         "\"type\": \"number\"");
     }
     expect(!parse(invalid, decoded, error),
-           "native-v4 import rejects a Dattorro choice with the wrong declared type");
+           "native-v5 import rejects a Dattorro choice with the wrong declared type");
     expect(decoded == before_rejection,
-           "rejected Dattorro native-v4 import leaves the previous document unchanged");
+           "rejected Dattorro native-v5 import leaves the previous document unchanged");
 }
 
 void test_nam_input_compensation_parameter_and_scene_round_trip() {
@@ -164,12 +164,12 @@ void test_nam_input_compensation_parameter_and_scene_round_trip() {
     expect(validate(document, error),
            "NAM stage keeps neutral per-model compensation and a scene override");
     expect(serialize(document, json, error),
-           "NAM stage and scene input compensation serialize as native v4");
-    expect(json.find("\"schema_version\": 4") != std::string::npos,
+           "NAM stage and scene input compensation serialize as native v5");
+    expect(json.find("\"schema_version\": 5") != std::string::npos,
            "NAM stage exports with the current native preset schema");
     PresetDocument decoded;
     expect(parse(json, decoded, error),
-           "NAM stage and scene input compensation import from native v4");
+           "NAM stage and scene input compensation import from native v5");
     expect(decoded == document,
            "base and scene input compensation survive an exact preset round-trip");
 
@@ -256,6 +256,21 @@ void test_output_dsp_round_trip_and_transactional_scene_edit() {
                decoded.scenes.front().output_dsp == scene_settings,
            "output modulation, delay, reverb, and scene values round-trip");
 
+    auto spring_document = document;
+    auto spring_settings = base;
+    spring_settings.reverb.mode = OutputReverbMode::Spring;
+    spring_settings.reverb.time_seconds = 10.0F;
+    spring_settings.reverb.predelay_ms = 100.0F;
+    expect(set_output_dsp(spring_document, {}, spring_settings, error),
+           "project-authored Spring output reverb settings validate");
+    std::string spring_json;
+    expect(serialize(spring_document, spring_json, error),
+           "Spring output reverb settings serialize");
+    PresetDocument spring_decoded;
+    expect(parse(spring_json, spring_decoded, error) &&
+               spring_decoded.output_dsp == spring_settings,
+           "Spring output reverb settings survive native preset round-trip");
+
     const auto previous = decoded;
     const std::string invalid_number = "\"depth_percent\": 62";
     const auto position = json.find(invalid_number);
@@ -275,6 +290,70 @@ void test_output_dsp_round_trip_and_transactional_scene_edit() {
            "out-of-range output reverb decay is rejected transactionally");
     expect(document == before_invalid_edit,
            "rejected output reverb edit leaves the preset unchanged");
+}
+
+void test_v4_migration_preserves_output_reverb() {
+    auto legacy = minimal_document();
+    legacy.output_dsp.reverb.enabled = true;
+    legacy.output_dsp.reverb.mode = OutputReverbMode::Plate;
+    legacy.output_dsp.reverb.time_seconds = 2.7F;
+    legacy.output_dsp.reverb.predelay_ms = 24.0F;
+    legacy.output_dsp.reverb.color_percent = 61.0F;
+    legacy.output_dsp.reverb.mix_percent = 42.0F;
+    std::string json;
+    std::string error;
+    expect(serialize(legacy, json, error),
+           "native-v5 fixture serializes before constructing a v4 migration case");
+    const std::string current_version = "\"schema_version\": 5";
+    const auto version_position = json.find(current_version);
+    expect(version_position != std::string::npos,
+           "native-v5 fixture has its version marker");
+    if (version_position != std::string::npos) {
+        json.replace(version_position, current_version.size(),
+                     "\"schema_version\": 4");
+    }
+
+    PresetDocument migrated;
+    expect(parse(json, migrated, error), "native v4 preset migrates to v5");
+    expect(migrated.schema_version == kCurrentSchemaVersion &&
+               migrated.output_dsp.reverb.enabled &&
+               migrated.output_dsp.reverb.mode == OutputReverbMode::Plate &&
+               migrated.output_dsp.reverb.time_seconds == 2.7F &&
+               migrated.output_dsp.reverb.predelay_ms == 24.0F &&
+               migrated.output_dsp.reverb.color_percent == 61.0F &&
+               migrated.output_dsp.reverb.mix_percent == 42.0F,
+           "v4 migration preserves its separate output reverb fields");
+
+    const auto serialize_as_v4 = [&](PresetDocument source) {
+        std::string source_json;
+        expect(serialize(source, source_json, error),
+               "schema-v5 Spring fixture serializes before v4 rejection test");
+        const auto marker = source_json.find(current_version);
+        expect(marker != std::string::npos,
+               "schema-v5 Spring fixture includes its version marker");
+        if (marker != std::string::npos) {
+            source_json.replace(marker, current_version.size(),
+                                "\"schema_version\": 4");
+        }
+        return source_json;
+    };
+
+    auto spring_root = minimal_document();
+    spring_root.output_dsp.reverb.mode = OutputReverbMode::Spring;
+    const auto spring_root_v4 = serialize_as_v4(spring_root);
+    expect(!parse(spring_root_v4, migrated, error),
+           "native v4 rejects the schema-v5 Spring output mode");
+
+    auto spring_scene = minimal_document();
+    Scene scene;
+    scene.id = "scene.spring-output";
+    scene.name = "Spring output";
+    scene.output_dsp = spring_scene.output_dsp;
+    scene.output_dsp->reverb.mode = OutputReverbMode::Spring;
+    spring_scene.scenes.push_back(scene);
+    const auto spring_scene_v4 = serialize_as_v4(spring_scene);
+    expect(!parse(spring_scene_v4, migrated, error),
+           "native v4 rejects the schema-v5 Spring scene output mode");
 }
 
 void test_v3_migration_defaults_output_reverb_off() {
@@ -298,7 +377,7 @@ void test_v3_migration_defaults_output_reverb_off() {
     })json";
     PresetDocument migrated;
     std::string error;
-    expect(parse(legacy, migrated, error), "native v3 preset migrates to v4");
+    expect(parse(legacy, migrated, error), "native v3 preset migrates to v5");
     expect(migrated.schema_version == kCurrentSchemaVersion &&
                !migrated.output_dsp.reverb.enabled &&
                migrated.output_dsp.reverb.mode == OutputReverbMode::Room &&
@@ -321,7 +400,7 @@ void test_v2_migration_defaults_output_dsp_off() {
     })json";
     PresetDocument migrated;
     std::string error;
-    expect(parse(legacy, migrated, error), "native v2 preset migrates to v4");
+    expect(parse(legacy, migrated, error), "native v2 preset migrates to v5");
     expect(migrated.schema_version == kCurrentSchemaVersion &&
                !migrated.output_dsp.modulation.enabled &&
                !migrated.output_dsp.delay.enabled &&
@@ -354,10 +433,10 @@ void test_legacy_v1_migration() {
            "v1 migration defaults newer collections and output DSP without inventing values");
 
     std::string current;
-    expect(serialize(migrated, current, error), "migrated preset serializes as v4");
+    expect(serialize(migrated, current, error), "migrated preset serializes as v5");
     PresetDocument round_trip;
     parse_with_diagnostic(current, round_trip, error,
-                          "migrated v4 preset reparses");
+                          "migrated v5 preset reparses");
     expect(round_trip == migrated, "migration result is deterministic on round-trip");
 }
 
@@ -777,6 +856,7 @@ int main() {
     test_dattorro_parameters_and_scene_round_trip();
     test_nam_input_compensation_parameter_and_scene_round_trip();
     test_output_dsp_round_trip_and_transactional_scene_edit();
+    test_v4_migration_preserves_output_reverb();
     test_v3_migration_defaults_output_reverb_off();
     test_v2_migration_defaults_output_dsp_off();
     test_legacy_v1_migration();

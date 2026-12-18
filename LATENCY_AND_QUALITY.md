@@ -6967,7 +6967,8 @@ performs an ADC/DAC or PCM-format conversion between stages.
 ## ToneGrid-style post-chain modulation, delay, and Dattorro output reverb (2026-12-18)
 
 The native preset graph has separate default-off modulation (Chorus, Tremolo,
-Phaser, or Flanger), digital delay, and Dattorro Room/Plate/Large routes. The
+Phaser, or Flanger), digital delay, and output-reverb routes for Dattorro
+Room/Plate/Large or project-authored Spring. The
 new Dattorro output route is distinct from the serial preset-stage Dattorro
 effect. All three prepare outside the audio callback and add no picker stage.
 Existing in-chain Chorus/Flanger/Phaser keep their 8 Hz free-rate ceiling; only
@@ -6976,11 +6977,13 @@ Output depth is mapped to existing algorithm-specific controls and a linear
 per-effect Level follows the selected modulator. Processing order is modulation,
 delay, then Dattorro reverb. The native schema is now v4; v1–v3 retain their
 existing modulation/delay values and migrate the new reverb route disabled. The
-browser scene/share schema v11 and native-v4 importer now persist and apply the
-separate output Dattorro route; earlier browser scene schemas v1–v10 migrate it
-disabled. This is project-authored behavior and does not claim ToneGrid DSP,
-settings, or sound parity. Spring and separate Tone Tilt/ADT output routes remain
-open.
+browser scene/share schema v12 and native-v5 importer now persist and apply
+separate output reverb routes; earlier browser scene schemas v1–v11 and native
+v1–v4 preserve prior settings and reject the Spring mode. The Spring output
+route reuses the project's separately authored Spring processor, remains off by
+default, and does not claim ToneGrid or AELAPSE code, DSP, settings, topology, or
+sound parity. Separate Tone Tilt/ADT output placement and Android full-graph
+integration remain open.
 
 The benchmark used an AMD Ryzen 9 5950X (32 logical CPUs), GCC 13.3.0, CMake
 Release, 48 kHz stereo, 128-frame callbacks (2.6667 ms budget), 2,000 warm-up
@@ -7020,7 +7023,7 @@ or sustained Android/Windows/Linux guarantees. Browser output reverb is covered
 by separate local-guitar Play/capture checks below; sustained target-device tests
 remain manual.
 
-### Browser/WASM output-reverb acceptance (2026-12-18)
+### Browser/WASM Dattorro output-reverb acceptance (2026-12-18)
 
 `make -s web-test-effect-switch-continuity-cached` passes in HeadlessChrome 151
 with local prerecorded Guitar-TECHS stereo DI. Native-v4 import enables the
@@ -7041,6 +7044,44 @@ the budget, with 0/20,000 deadline misses and zero processing allocations in all
 three profiles. Maximum samples were 25.28243%/7.68319%/10.19201%; these isolated
 desktop timing outliers make the p95 and zero-miss counts preliminary and do not
 predict browser or target-device CPU. Browser callback CPU remains unmeasured.
+
+### Project-authored Spring output route (2026-12-18)
+
+The independent ToneGrid source snapshot lists Spring as a fourth output-reverb
+mode, with 0.2–10 s time, 0–100 ms predelay, and normalized Color/Mix. The
+project route uses its existing independently authored Spring engine and limits
+time/predelay to 0.2–10 s and 0–100 ms. The
+existing native Room/Plate/Large mappings remain unchanged; Spring color uses a
+project mapping and the route is disabled by default. Native preset schema v5
+and browser scene schema v12 introduce Spring explicitly; older native and
+browser schemas migrate with prior settings preserved and reject Spring before
+state mutation. This source-inspired control family does not imply algorithm,
+topology, parameter mapping, or sound parity. ToneGrid AGPL/GPL vendor code was
+not copied or linked.
+
+On Ryzen 9 5950X, GCC 13.3.0 Release at 48 kHz stereo/128 frames (2.6667 ms
+callback budget), 2,000 warm-up and 20,000 measured callbacks gave Spring
+processor-only p50/p95/p99/p99.9/max of 0.70650/0.73725/1.12613/1.31291/2.14770%
+of the budget; average was 0.72131%. State is 59,652 B. There were zero
+processing allocations and zero deadline misses. A prepared switch with Spring
+adds 119,016 B over the disabled two-graph transition (125,538 B total versus
+6,522 B disabled); these are desktop processor-call and graph-memory figures,
+not target-device guarantees.
+
+`make -s test-preset-document`, `test-preset-graph-runtime`, and
+`test-spring-reverb` pass. Windows WASAPI preset-graph tests and the MinGW/Wine
+Windows preset-host smoke pass; Linux JACK preset-graph tests pass. The rebuilt
+WASM browser continuity test passes in HeadlessChrome 151 with local 48 kHz
+Guitar-TECHS stereo DI. It imports a native-v5 Spring scene, enables Spring,
+then switches to Plate on the same AudioWorklet and prepared memory, with
+audible output, no silent transition blocks, and no Worklet restart. Browser
+Spring state/chain/WASM memory remains stable during switching; Chrome's
+available worklet timer does not support a useful per-effect CPU measurement.
+The native and browser paths keep one endpoint decode at capture, a shared
+Float32 stream through every effect and output processor, and one final endpoint
+encode at render. No effect performs ADC/DAC or PCM conversion between stages.
+Android's full graph does not yet include this output route. Human listening,
+physical endpoints, and sustained target-device CPU remain manual checks.
 
 ## Browser JAM local backing-track player (2026-12-17)
 

@@ -428,6 +428,7 @@ std::string_view output_reverb_mode_name(const OutputReverbMode mode) noexcept {
     case OutputReverbMode::Room: return "room";
     case OutputReverbMode::Plate: return "plate";
     case OutputReverbMode::Large: return "large";
+    case OutputReverbMode::Spring: return "spring";
     }
     return "room";
 }
@@ -440,6 +441,8 @@ bool parse_output_reverb_mode(std::string_view value,
         mode = OutputReverbMode::Plate;
     } else if (value == "large") {
         mode = OutputReverbMode::Large;
+    } else if (value == "spring") {
+        mode = OutputReverbMode::Spring;
     } else {
         return false;
     }
@@ -479,7 +482,8 @@ bool parse_output_modulation_voice(
 }
 
 bool parse_output_dsp(const Json& object, OutputDspSettings& settings,
-                      const bool include_reverb) {
+                      const bool include_reverb,
+                      const bool allow_spring) {
     if (include_reverb
             ? !only_keys(object, {"modulation", "delay", "reverb"})
             : !only_keys(object, {"modulation", "delay"})) {
@@ -540,6 +544,8 @@ bool parse_output_dsp(const Json& object, OutputDspSettings& settings,
             !read_bool(*reverb, "enabled", settings.reverb.enabled) ||
             !read_string(*reverb, "mode", mode) ||
             !parse_output_reverb_mode(mode, settings.reverb.mode) ||
+            (!allow_spring &&
+             settings.reverb.mode == OutputReverbMode::Spring) ||
             !read_finite_number(*reverb, "time_seconds", time_seconds) ||
             !read_finite_number(*reverb, "predelay_ms", predelay_ms) ||
             !read_finite_number(*reverb, "color_percent", color_percent) ||
@@ -647,7 +653,8 @@ bool parse_scene_override(const Json& object, SceneOverride& override_value) {
 }
 
 bool parse_scene(const Json& object, Scene& scene,
-                 const bool include_reverb) {
+                 const bool include_reverb,
+                 const bool allow_spring) {
     if (!object.is_object() || (object.size() != 3U && object.size() != 4U) ||
         !object.contains("overrides") ||
         !read_string(object, "id", scene.id) ||
@@ -664,7 +671,7 @@ bool parse_scene(const Json& object, Scene& scene,
     if (object.contains("output_dsp")) {
         OutputDspSettings settings;
         if (!parse_output_dsp(object.at("output_dsp"), settings,
-                              include_reverb)) return false;
+                              include_reverb, allow_spring)) return false;
         scene.output_dsp = settings;
     }
     const auto overrides = object.find("overrides");
@@ -1424,8 +1431,10 @@ bool parse(std::string_view json_text, PresetDocument& document,
     const bool is_v1 = version == 1U;
     const bool is_v2 = version == 2U;
     const bool is_v3 = version == 3U;
-    const bool is_v4 = version == kCurrentSchemaVersion;
-    if (!is_v1 && !is_v2 && !is_v3 && !is_v4) {
+    const bool is_v4 = version == 4U;
+    const bool is_v5 = version == 5U;
+    const bool has_output_reverb = is_v4 || is_v5;
+    if (!is_v1 && !is_v2 && !is_v3 && !is_v4 && !is_v5) {
         return fail(error, "preset schema version is unsupported");
     }
     const bool known_root_keys = is_v1
@@ -1455,19 +1464,21 @@ bool parse(std::string_view json_text, PresetDocument& document,
     }
     parsed.revision = revision;
 
-    const bool has_v3_collections = is_v2 || is_v3 || is_v4;
+    const bool has_v3_collections = is_v2 || is_v3 || is_v4 || is_v5;
     if (has_v3_collections &&
         (!parse_collection(root, "assets", kMaxAssets, parsed.assets, parse_asset) ||
          !parse_collection(root, "controllers", kMaxControllers,
                            parsed.controllers, parse_controller) ||
          !parse_collection(root, "scenes", kMaxScenes, parsed.scenes,
-                           [is_v4](const Json& value, Scene& scene) {
-                               return parse_scene(value, scene, is_v4);
+                           [has_output_reverb, is_v5](const Json& value, Scene& scene) {
+                               return parse_scene(value, scene, has_output_reverb,
+                                                  is_v5);
                            }))) {
         return fail(error, "preset contains an invalid asset, controller, or scene field");
     }
-    if (is_v3 || is_v4) {
-        if (!parse_output_dsp(root.at("output_dsp"), parsed.output_dsp, is_v4)) {
+    if (is_v3 || has_output_reverb) {
+        if (!parse_output_dsp(root.at("output_dsp"), parsed.output_dsp,
+                              has_output_reverb, is_v5)) {
             return fail(error, "preset output DSP settings are invalid");
         }
     } else if (std::any_of(parsed.scenes.begin(), parsed.scenes.end(),

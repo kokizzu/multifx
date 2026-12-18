@@ -13,7 +13,7 @@
 
 namespace tabletfx::audio::preset {
 
-inline constexpr std::uint32_t kCurrentSchemaVersion = 4U;
+inline constexpr std::uint32_t kCurrentSchemaVersion = 5U;
 inline constexpr std::size_t kMaxDocumentBytes = 1024U * 1024U;
 inline constexpr std::size_t kMaxJsonDepth = 32U;
 inline constexpr std::size_t kMaxStages = 13U;
