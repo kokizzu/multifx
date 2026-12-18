@@ -7329,6 +7329,23 @@ and 3.63 ms final WAV Blob assembly for 48,128 frames. These are worker work
 times, not time added to the audio callback; they exclude browser/device
 callback CPU and peak Blob heap.
 
+The browser now has a non-destructive frame-range export for that aligned pair.
+HeadlessChrome 151 used `[9,625, 38,502)` from the 48,128-frame local-guitar
+take and decoded two 28,877-frame stereo WAVs (115,552 B each). Every decoded
+trimmed sample matched the same offset in the corresponding full take, and the
+original Blob references and full-length download links remained intact. Codec
+tests also cover mono, stereo, mono-dry/stereo-processed metadata, fresh RIFF
+headers, empty/reversed/out-of-bounds ranges, and source immutability.
+
+Trimming runs from the browser control path after recording. It reads each
+44-byte source header, creates 44 B of new header bytes per exported track, and
+uses Blob slices for the PCM ranges rather than allocating a PCM sample array.
+Additional effect/WASM state, callback ring/sample memory, callback DSP CPU,
+fixed latency, and in-chain PCM conversions are all zero. Browser Blob backing
+storage is implementation-managed and unmeasured; trim control-path CPU is not
+separately benchmarked, so no callback-budget percentage is claimed.
+
 Full ToneGrid RECORD parity is still open: editable takes, session/tone
-snapshots, multitrack guitar/backing, punch-in/range edits, broader formats, and
-Windows/Android/Linux capture and export workflows.
+snapshots, multitrack guitar/backing, punch-in and multi-range editing, broader
+formats, and Windows/Android/Linux capture and export workflows. Basic
+sample-aligned trim/export is now covered only in the browser.

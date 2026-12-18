@@ -9,6 +9,7 @@ import {
 import { inspectOggOpusIR, OGG_OPUS_IR_LIMITS } from "./ogg_opus.js";
 import { runMuffFuzzBrowserSmokeTest as runMuffFuzzBrowserSmokeTestModule } from "./muff_fuzz_smoke.js";
 import { BrowserSessionRecorder } from "./session_recorder.mjs";
+import { trimSessionRecorderPair } from "./session_recorder_wav.mjs";
 import { mountJamFretboard } from "./jam_fretboard.js";
 import {
   PRESET_DIAGNOSTIC_EVENT,
@@ -2258,6 +2259,12 @@ const sessionRecordButton = document.querySelector("#session-record-button");
 const sessionRecordStopButton = document.querySelector("#session-record-stop");
 const sessionRecordDryDownload = document.querySelector("#session-record-dry-download");
 const sessionRecordDownload = document.querySelector("#session-record-download");
+const sessionRecordRange = document.querySelector("#session-record-range");
+const sessionRecordRangeStart = document.querySelector("#session-record-range-start");
+const sessionRecordRangeEnd = document.querySelector("#session-record-range-end");
+const sessionRecordRangeExport = document.querySelector("#session-record-range-export");
+const sessionRecordTrimDryDownload = document.querySelector("#session-record-trim-dry-download");
+const sessionRecordTrimDownload = document.querySelector("#session-record-trim-download");
 const sessionRecordStatus = document.querySelector("#session-record-status");
 const audioStatus = document.querySelector("#audio-status");
 const inputPeakBar = document.querySelector("#input-peak-bar");
@@ -8004,8 +8011,12 @@ let sessionRecorder = null;
 let sessionRecordResult = null;
 let sessionRecordDryObjectUrl = null;
 let sessionRecordObjectUrl = null;
+let sessionRecordTrimResult = null;
+let sessionRecordTrimDryObjectUrl = null;
+let sessionRecordTrimObjectUrl = null;
 let sessionRecordStartTask = Promise.resolve();
 let sessionRecordStopTask = Promise.resolve();
+let sessionRecordTrimTask = Promise.resolve();
 
 function setAudioStatus(text, state = "") {
   audioStatus.textContent = text;
@@ -8024,6 +8035,11 @@ function updateSessionRecorderButtons() {
   sessionRecordButton.disabled = !routeReady || Boolean(sessionRecorder);
   sessionRecordStopButton.disabled = !sessionRecorder ||
     sessionRecorder.state !== "recording";
+  const startFrame = sessionRecordRangeStart.valueAsNumber;
+  const endFrame = sessionRecordRangeEnd.valueAsNumber;
+  sessionRecordRangeExport.disabled = !sessionRecordResult || Boolean(sessionRecorder) ||
+    !Number.isSafeInteger(startFrame) || !Number.isSafeInteger(endFrame) ||
+    startFrame < 0 || endFrame > sessionRecordResult?.frames || startFrame >= endFrame;
 }
 
 function finalizeSessionRecording(recorder, result) {
@@ -8034,12 +8050,24 @@ function finalizeSessionRecording(recorder, result) {
   sessionRecordDryObjectUrl = null;
   if (sessionRecordObjectUrl) URL.revokeObjectURL(sessionRecordObjectUrl);
   sessionRecordObjectUrl = null;
+  if (sessionRecordTrimDryObjectUrl) URL.revokeObjectURL(sessionRecordTrimDryObjectUrl);
+  sessionRecordTrimDryObjectUrl = null;
+  if (sessionRecordTrimObjectUrl) URL.revokeObjectURL(sessionRecordTrimObjectUrl);
+  sessionRecordTrimObjectUrl = null;
+  sessionRecordTrimResult = null;
   sessionRecordDryDownload.hidden = true;
   sessionRecordDryDownload.removeAttribute("href");
   sessionRecordDryDownload.removeAttribute("download");
   sessionRecordDownload.hidden = true;
   sessionRecordDownload.removeAttribute("href");
   sessionRecordDownload.removeAttribute("download");
+  sessionRecordTrimDryDownload.hidden = true;
+  sessionRecordTrimDryDownload.removeAttribute("href");
+  sessionRecordTrimDryDownload.removeAttribute("download");
+  sessionRecordTrimDownload.hidden = true;
+  sessionRecordTrimDownload.removeAttribute("href");
+  sessionRecordTrimDownload.removeAttribute("download");
+  sessionRecordRange.hidden = true;
   if (result?.dryBlob instanceof Blob && result?.processedBlob instanceof Blob &&
       result.frames > 0) {
     const filenameTime = new Date().toISOString().replaceAll(":", "-");
@@ -8051,6 +8079,13 @@ function finalizeSessionRecording(recorder, result) {
     sessionRecordDownload.href = sessionRecordObjectUrl;
     sessionRecordDownload.download = `multifx-processed-${filenameTime}.wav`;
     sessionRecordDownload.hidden = false;
+    sessionRecordRangeStart.min = "0";
+    sessionRecordRangeStart.max = String(result.frames - 1);
+    sessionRecordRangeStart.value = "0";
+    sessionRecordRangeEnd.min = "1";
+    sessionRecordRangeEnd.max = String(result.frames);
+    sessionRecordRangeEnd.value = String(result.frames);
+    sessionRecordRange.hidden = false;
     const seconds = result.frames / result.sampleRate;
     const dropped = Number(result.droppedFrames) || 0;
     sessionRecordStatus.textContent = dropped > 0
@@ -8061,6 +8096,38 @@ function finalizeSessionRecording(recorder, result) {
       "No aligned dry and processed audio pair was captured. Start playback while recording, then stop to export.";
   }
   updateSessionRecorderButtons();
+}
+
+async function exportSelectedSessionRecordingRange() {
+  const result = sessionRecordResult;
+  if (!result || sessionRecorder) {
+    throw new Error("Finish recording before trimming the paired WAV takes.");
+  }
+  const startFrame = sessionRecordRangeStart.valueAsNumber;
+  const endFrame = sessionRecordRangeEnd.valueAsNumber;
+  sessionRecordRangeExport.disabled = true;
+  sessionRecordStatus.textContent = `Preparing the aligned range [${startFrame}, ${endFrame}) off the audio callback…`;
+  try {
+    const trimmed = await trimSessionRecorderPair(result, startFrame, endFrame);
+    const filenameTime = new Date().toISOString().replaceAll(":", "-");
+    if (sessionRecordTrimDryObjectUrl) URL.revokeObjectURL(sessionRecordTrimDryObjectUrl);
+    if (sessionRecordTrimObjectUrl) URL.revokeObjectURL(sessionRecordTrimObjectUrl);
+    sessionRecordTrimDryObjectUrl = URL.createObjectURL(trimmed.dryBlob);
+    sessionRecordTrimObjectUrl = URL.createObjectURL(trimmed.processedBlob);
+    sessionRecordTrimDryDownload.href = sessionRecordTrimDryObjectUrl;
+    sessionRecordTrimDryDownload.download =
+      `multifx-dry-frames-${trimmed.startFrame}-${trimmed.endFrame}-${filenameTime}.wav`;
+    sessionRecordTrimDryDownload.hidden = false;
+    sessionRecordTrimDownload.href = sessionRecordTrimObjectUrl;
+    sessionRecordTrimDownload.download =
+      `multifx-processed-frames-${trimmed.startFrame}-${trimmed.endFrame}-${filenameTime}.wav`;
+    sessionRecordTrimDownload.hidden = false;
+    sessionRecordTrimResult = trimmed;
+    sessionRecordStatus.textContent = `Aligned range [${trimmed.startFrame}, ${trimmed.endFrame}) exported from both full takes · ${trimmed.frames} frames · ${(trimmed.frames / trimmed.sampleRate).toFixed(3)} s.`;
+    return trimmed;
+  } finally {
+    updateSessionRecorderButtons();
+  }
 }
 
 async function startSessionRecording() {
@@ -14114,6 +14181,18 @@ sessionRecordButton.addEventListener("click", () => {
 sessionRecordStopButton.addEventListener("click", () => {
   sessionRecordStopTask = stopSessionRecording();
   sessionRecordStopTask.catch((error) => {
+    sessionRecordStatus.textContent = error.message || String(error);
+  });
+});
+
+for (const control of [sessionRecordRangeStart, sessionRecordRangeEnd]) {
+  control.addEventListener("input", updateSessionRecorderButtons);
+  control.addEventListener("change", updateSessionRecorderButtons);
+}
+
+sessionRecordRangeExport.addEventListener("click", () => {
+  sessionRecordTrimTask = exportSelectedSessionRecordingRange();
+  sessionRecordTrimTask.catch((error) => {
     sessionRecordStatus.textContent = error.message || String(error);
   });
 });
@@ -44928,6 +45007,94 @@ async function runFractalThreeVoiceSynthBrowserSmokeTest(
   }
 }
 
+async function runToneGridSessionRangeTrimBrowserCheck(
+  result, sourceProcessedAudio, sourceDryAudio,
+) {
+  const originalDryBlob = result.dryBlob;
+  const originalProcessedBlob = result.processedBlob;
+  const originalDryDownloadHref = sessionRecordDryDownload.href;
+  const originalProcessedDownloadHref = sessionRecordDownload.href;
+  const startFrame = Math.floor(result.frames / 5);
+  const endFrame = Math.floor(result.frames * 4 / 5);
+  if (startFrame < 1 || endFrame <= startFrame || endFrame >= result.frames) {
+    throw new Error(`The local fixture take is too short for paired range editing (${result.frames} frames).`);
+  }
+  sessionRecordRangeStart.value = String(startFrame);
+  sessionRecordRangeEnd.value = String(startFrame);
+  sessionRecordRangeStart.dispatchEvent(new Event("input", { bubbles: true }));
+  sessionRecordRangeEnd.dispatchEvent(new Event("input", { bubbles: true }));
+  if (!sessionRecordRangeExport.disabled) {
+    throw new Error("The browser left export enabled for an empty frame range.");
+  }
+  sessionRecordRangeStart.value = String(startFrame);
+  sessionRecordRangeEnd.value = String(endFrame);
+  sessionRecordRangeStart.dispatchEvent(new Event("input", { bubbles: true }));
+  sessionRecordRangeEnd.dispatchEvent(new Event("input", { bubbles: true }));
+  if (sessionRecordRangeExport.disabled) {
+    throw new Error("The browser rejected a valid sample-aligned range before export.");
+  }
+  sessionRecordRangeExport.click();
+  const trimmed = await Promise.race([
+    sessionRecordTrimTask,
+    new Promise((_, reject) => setTimeout(
+      () => reject(new Error("Timed out exporting the selected aligned WAV range.")), 5000,
+    )),
+  ]);
+  const expectedFrames = endFrame - startFrame;
+  if (trimmed !== sessionRecordTrimResult || trimmed.startFrame !== startFrame ||
+      trimmed.endFrame !== endFrame || trimmed.frames !== expectedFrames ||
+      trimmed.sampleRate !== result.sampleRate || trimmed.channels !== result.channels ||
+      trimmed.dryChannels !== result.dryChannels ||
+      trimmed.dryWavBytes !== 44 + expectedFrames * result.dryChannels * 2 ||
+      trimmed.processedWavBytes !== 44 + expectedFrames * result.channels * 2 ||
+      sessionRecordTrimDryDownload.hidden || sessionRecordTrimDownload.hidden ||
+      sessionRecordRangeExport.disabled || !sessionRecordTrimDryDownload.download.endsWith(".wav") ||
+      !sessionRecordTrimDownload.download.endsWith(".wav")) {
+    throw new Error("Range export did not produce a matching frame-aligned WAV pair.");
+  }
+  const [trimmedProcessed, trimmedDry] = await Promise.all([
+    audioContext.decodeAudioData(await trimmed.processedBlob.arrayBuffer()),
+    audioContext.decodeAudioData(await trimmed.dryBlob.arrayBuffer()),
+  ]);
+  if (trimmedProcessed.sampleRate !== result.sampleRate ||
+      trimmedProcessed.numberOfChannels !== result.channels ||
+      trimmedProcessed.length !== expectedFrames ||
+      trimmedDry.sampleRate !== result.sampleRate ||
+      trimmedDry.numberOfChannels !== result.dryChannels ||
+      trimmedDry.length !== expectedFrames) {
+    throw new Error("Trimmed WAVs did not decode with the selected frame count and source formats.");
+  }
+  for (let frame = 0; frame < expectedFrames; frame += 1) {
+    for (let channel = 0; channel < result.channels; channel += 1) {
+      if (trimmedProcessed.getChannelData(channel)[frame] !==
+          sourceProcessedAudio.getChannelData(channel)[startFrame + frame]) {
+        throw new Error(`Processed range export changed frame ${startFrame + frame}, channel ${channel}.`);
+      }
+    }
+    for (let channel = 0; channel < result.dryChannels; channel += 1) {
+      if (trimmedDry.getChannelData(channel)[frame] !==
+          sourceDryAudio.getChannelData(channel)[startFrame + frame]) {
+        throw new Error(`Dry range export changed frame ${startFrame + frame}, channel ${channel}.`);
+      }
+    }
+  }
+  if (result.dryBlob !== originalDryBlob || result.processedBlob !== originalProcessedBlob ||
+      sessionRecordDryDownload.href !== originalDryDownloadHref ||
+      sessionRecordDownload.href !== originalProcessedDownloadHref ||
+      result.dryBlob.size !== 44 + result.frames * result.dryChannels * 2 ||
+      result.processedBlob.size !== 44 + result.frames * result.channels * 2) {
+    throw new Error("Range export mutated or replaced one of the original full-length takes.");
+  }
+  return {
+    startFrame,
+    endFrame,
+    frames: expectedFrames,
+    dryWavBytes: trimmed.dryWavBytes,
+    processedWavBytes: trimmed.processedWavBytes,
+    originalTakesPreserved: true,
+  };
+}
+
 async function runToneGridSessionRecorderBrowserSmokeTest(
   reference, captureView, captureBuffer, captureInputView, captureInputBuffer,
 ) {
@@ -44940,7 +45107,7 @@ async function runToneGridSessionRecorderBrowserSmokeTest(
   if (sessionRecorder || sessionRecordButton.disabled ||
       !(captureBuffer instanceof SharedArrayBuffer) ||
       !(captureInputBuffer instanceof SharedArrayBuffer) ||
-      !(captureInputView instanceof Int32Array)) {
+      !(captureInputView instanceof Int32Array) || !sessionRecordRange.hidden) {
     throw new Error("The processed-take recording controls or shared capture are not ready.");
   }
   const originalNode = workletNode;
@@ -45034,6 +45201,7 @@ async function runToneGridSessionRecorderBrowserSmokeTest(
       result.ringBytes !== 36 + 65536 * (result.dryChannels + result.channels) * 4 ||
       wasmMemoryBytes !== originalMemoryBytes || chainMemoryBytes !== originalChainBytes ||
       sessionRecorder || sessionRecordDryDownload.hidden || sessionRecordDownload.hidden ||
+      sessionRecordRange.hidden ||
       !sessionRecordDryDownload.download.endsWith(".wav") ||
       !sessionRecordDownload.download.endsWith(".wav")) {
     throw new Error(`Session recording changed the route or produced invalid bounded output: ${JSON.stringify({
@@ -45147,6 +45315,7 @@ async function runToneGridSessionRecorderBrowserSmokeTest(
       audioContextState: audioContext.state,
     })}`);
   }
+  const trimmedRange = await runToneGridSessionRangeTrimBrowserCheck(result, audio, dryAudio);
   return {
     format: "frame-aligned dry + processed PCM16 WAV pair",
     sourceRms,
@@ -45172,6 +45341,7 @@ async function runToneGridSessionRecorderBrowserSmokeTest(
     dryCapturedRms,
     dryPeak,
     outputRms,
+    trimmedRange,
     sameWorklet: true,
     addedDspStages: 0,
     addedWasmBytes: 0,

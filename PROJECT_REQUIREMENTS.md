@@ -292,6 +292,16 @@ dropped count, and exports the identical contiguous prefix. Nothing is uploaded.
 The worker reports PCM chunk-copy/encoding and final Blob assembly time as
 worker CPU time, separate from the audio callback.
 
+After capture, let the user export a shared half-open frame range `[start,end)`
+from both WAVs. Validate each source header and its own channel count, require
+`0 <= start < end <= capturedFrames`, preserve the original full-length takes,
+and write fresh PCM16 headers for the selected frame count. Range slicing and
+header work stay on the control/UI path, outside the AudioWorklet; it adds no
+callback sample storage, DSP stage, or conversion in the live chain. The trim
+operation applies the same frame bounds to both takes and validates each WAV's
+own mono/stereo channel layout; the current browser capture UI produces matching
+dry/output channel counts.
+
 At 48 kHz stereo, the paired shared ring is 1,048,612 B; mono input/output is
 524,324 B. Each five-minute stereo WAV is at most 57,600,044 B, or 115,200,088 B
 for the pair. HeadlessChrome 151 tests use the local prerecorded Guitar-TECHS
@@ -315,10 +325,11 @@ in-chain format conversion. Existing endpoint paths decode input once, keep all
 effects in Float32, and encode final output once; physical ADC/DAC conversions
 are at the audio interface endpoints. A separate HeadlessChrome local-guitar
 regression verifies 256-frame effect/preset transitions stay audible without
-silent blocks or Worklet restart. Full ToneGrid RECORD workflows remain open:
-editable dry takes, session/tone snapshots, multiple guitar and backing tracks,
-punch-in/range editing, broader formats, and equivalent Windows/Android/Linux
-recording workflows.
+silent blocks or Worklet restart. The browser now supports non-destructive
+sample-aligned range trim/export for the captured pair. Full ToneGrid RECORD
+workflows remain open: persistent session/tone snapshots, multiple guitar and
+backing tracks, punch-in and multi-range editing, broader formats, and
+equivalent Windows/Android/Linux recording workflows.
 
 ## Verification and publication
 

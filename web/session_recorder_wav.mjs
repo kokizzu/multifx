@@ -49,6 +49,94 @@ export function makeWavHeader(channels, sampleRate, frames) {
   return header;
 }
 
+function readTag(header, offset, tag) {
+  for (let index = 0; index < tag.length; index += 1) {
+    if (header[offset + index] !== tag.charCodeAt(index)) return false;
+  }
+  return true;
+}
+
+async function validatePcm16WavBlob(blob, channels, sampleRate, frames) {
+  if (!(blob instanceof Blob)) {
+    throw new TypeError("A PCM16 WAV Blob is required for range export.");
+  }
+  assertChannels(channels);
+  assertInteger(sampleRate, "sampleRate", 8000, 192000);
+  assertInteger(frames, "frames", 1, 0x7fffffff);
+  const dataBytes = frames * channels * 2;
+  if (!Number.isSafeInteger(dataBytes) || dataBytes > PCM16_MAX_DATA_BYTES ||
+      dataBytes + 36 > PCM16_MAX_RIFF_BYTES || blob.size !== 44 + dataBytes) {
+    throw new RangeError("PCM16 WAV size does not match its frame metadata.");
+  }
+  const headerBytes = new Uint8Array(await blob.slice(0, 44).arrayBuffer());
+  const header = new DataView(headerBytes.buffer, headerBytes.byteOffset, headerBytes.byteLength);
+  if (headerBytes.length !== 44 || !readTag(headerBytes, 0, "RIFF") ||
+      header.getUint32(4, true) !== 36 + dataBytes ||
+      !readTag(headerBytes, 8, "WAVE") || !readTag(headerBytes, 12, "fmt ") ||
+      header.getUint32(16, true) !== 16 || header.getUint16(20, true) !== 1 ||
+      header.getUint16(22, true) !== channels ||
+      header.getUint32(24, true) !== sampleRate ||
+      header.getUint32(28, true) !== sampleRate * channels * 2 ||
+      header.getUint16(32, true) !== channels * 2 ||
+      header.getUint16(34, true) !== 16 || !readTag(headerBytes, 36, "data") ||
+      header.getUint32(40, true) !== dataBytes) {
+    throw new Error("PCM16 WAV header does not match its frame metadata.");
+  }
+}
+
+async function trimPcm16WavBlob(blob, {
+  channels,
+  sampleRate,
+  frames,
+  startFrame,
+  endFrame,
+}) {
+  if (!Number.isSafeInteger(startFrame) || !Number.isSafeInteger(endFrame) ||
+      startFrame < 0 || endFrame > frames || startFrame >= endFrame) {
+    throw new RangeError("Frame selection must be a non-empty range within the captured take.");
+  }
+  await validatePcm16WavBlob(blob, channels, sampleRate, frames);
+  const bytesPerFrame = channels * 2;
+  const dataStart = 44 + startFrame * bytesPerFrame;
+  const dataEnd = 44 + endFrame * bytesPerFrame;
+  return new Blob([
+    makeWavHeader(channels, sampleRate, endFrame - startFrame),
+    blob.slice(dataStart, dataEnd),
+  ], { type: "audio/wav" });
+}
+
+/** Return sample-aligned WAV slices for a captured dry/processed pair. */
+export async function trimSessionRecorderPair(result, startFrame, endFrame) {
+  if (!result || !Number.isSafeInteger(result.frames) || result.frames < 1 ||
+      (result.dryChannels !== 1 && result.dryChannels !== 2) ||
+      (result.channels !== 1 && result.channels !== 2)) {
+    throw new RangeError("Paired take metadata must describe mono/stereo frame streams.");
+  }
+  if (!Number.isSafeInteger(startFrame) || !Number.isSafeInteger(endFrame) ||
+      startFrame < 0 || endFrame > result.frames || startFrame >= endFrame) {
+    throw new RangeError("Frame selection must be a non-empty range within the captured take.");
+  }
+  const selection = { sampleRate: result.sampleRate, frames: result.frames, startFrame, endFrame };
+  const [dryBlob, processedBlob] = await Promise.all([
+    trimPcm16WavBlob(result.dryBlob, { ...selection, channels: result.dryChannels }),
+    trimPcm16WavBlob(result.processedBlob, { ...selection, channels: result.channels }),
+  ]);
+  const frames = endFrame - startFrame;
+  return {
+    dryBlob,
+    processedBlob,
+    dryChannels: result.dryChannels,
+    channels: result.channels,
+    sampleRate: result.sampleRate,
+    frames,
+    startFrame,
+    endFrame,
+    dryWavBytes: dryBlob.size,
+    processedWavBytes: processedBlob.size,
+    totalWavBytes: dryBlob.size + processedBlob.size,
+  };
+}
+
 /** Encode one interleaved float sample chunk as little-endian signed PCM16. */
 export function encodePcm16Samples(samples) {
   if (!ArrayBuffer.isView(samples) || samples instanceof DataView ||

@@ -10,6 +10,7 @@ import {
 import {
   encodePcm16Samples,
   makeWavHeader,
+  trimSessionRecorderPair,
 } from "../web/session_recorder_wav.mjs";
 
 function recordingBuffer(options) {
@@ -26,6 +27,30 @@ function wavU16(bytes, offset) {
 function wavU32(bytes, offset) {
   return new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
     .getUint32(offset, true);
+}
+
+function pcm16Wav(samples, channels, sampleRate) {
+  const frames = samples.length / channels;
+  return new Blob([
+    makeWavHeader(channels, sampleRate, frames),
+    encodePcm16Samples(samples),
+  ], { type: "audio/wav" });
+}
+
+function assertTrimmedWavHeader(bytes, channels, sampleRate, frames) {
+  assert.equal(bytes.length, 44 + frames * channels * 2);
+  assert.equal(String.fromCharCode(...bytes.subarray(0, 4)), "RIFF");
+  assert.equal(wavU32(bytes, 4), bytes.length - 8);
+  assert.equal(String.fromCharCode(...bytes.subarray(8, 12)), "WAVE");
+  assert.equal(String.fromCharCode(...bytes.subarray(12, 16)), "fmt ");
+  assert.equal(wavU16(bytes, 20), 1);
+  assert.equal(wavU16(bytes, 22), channels);
+  assert.equal(wavU32(bytes, 24), sampleRate);
+  assert.equal(wavU32(bytes, 28), sampleRate * channels * 2);
+  assert.equal(wavU16(bytes, 32), channels * 2);
+  assert.equal(wavU16(bytes, 34), 16);
+  assert.equal(String.fromCharCode(...bytes.subarray(36, 40)), "data");
+  assert.equal(wavU32(bytes, 40), frames * channels * 2);
 }
 
 test("allocates a bounded mono or stereo SharedArrayBuffer ring", () => {
@@ -197,6 +222,119 @@ test("chunked PCM encoding forms a valid RIFF/WAVE file without a full-take copy
   assert.deepEqual([...bytes.subarray(44)], [
     ...encodePcm16Samples(samples),
   ]);
+});
+
+test("trims a mono take on exact inclusive-start/exclusive-end frame boundaries", async () => {
+  const sampleRate = 48000;
+  const dryBlob = pcm16Wav(Float32Array.of(-1, -0.5, 0, 0.5, 1), 1, sampleRate);
+  const processedBlob = pcm16Wav(Float32Array.of(0.1, 0.2, 0.3, 0.4, 0.5), 1, sampleRate);
+  const originalDry = new Uint8Array(await dryBlob.arrayBuffer());
+  const originalProcessed = new Uint8Array(await processedBlob.arrayBuffer());
+
+  const trimmed = await trimSessionRecorderPair({
+    dryBlob,
+    processedBlob,
+    dryChannels: 1,
+    channels: 1,
+    sampleRate,
+    frames: 5,
+  }, 1, 4);
+  const dry = new Uint8Array(await trimmed.dryBlob.arrayBuffer());
+  const processed = new Uint8Array(await trimmed.processedBlob.arrayBuffer());
+
+  assert.equal(trimmed.frames, 3);
+  assert.equal(trimmed.sampleRate, sampleRate);
+  assert.equal(trimmed.dryChannels, 1);
+  assert.equal(trimmed.channels, 1);
+  assertTrimmedWavHeader(dry, 1, sampleRate, 3);
+  assertTrimmedWavHeader(processed, 1, sampleRate, 3);
+  assert.deepEqual([...dry.subarray(44)], [...originalDry.subarray(46, 52)]);
+  assert.deepEqual([...processed.subarray(44)], [...originalProcessed.subarray(46, 52)]);
+  assert.deepEqual(new Uint8Array(await dryBlob.arrayBuffer()), originalDry);
+  assert.deepEqual(new Uint8Array(await processedBlob.arrayBuffer()), originalProcessed);
+});
+
+test("trims a stereo take without splitting interleaved frames", async () => {
+  const sampleRate = 44100;
+  const dryBlob = pcm16Wav(Float32Array.of(
+    0.01, -0.01, 0.02, -0.02, 0.03, -0.03, 0.04, -0.04,
+  ), 2, sampleRate);
+  const processedBlob = pcm16Wav(Float32Array.of(
+    0.11, -0.11, 0.12, -0.12, 0.13, -0.13, 0.14, -0.14,
+  ), 2, sampleRate);
+  const originalDry = new Uint8Array(await dryBlob.arrayBuffer());
+  const originalProcessed = new Uint8Array(await processedBlob.arrayBuffer());
+
+  const trimmed = await trimSessionRecorderPair({
+    dryBlob,
+    processedBlob,
+    dryChannels: 2,
+    channels: 2,
+    sampleRate,
+    frames: 4,
+  }, 1, 3);
+  const dry = new Uint8Array(await trimmed.dryBlob.arrayBuffer());
+  const processed = new Uint8Array(await trimmed.processedBlob.arrayBuffer());
+
+  assert.equal(trimmed.frames, 2);
+  assertTrimmedWavHeader(dry, 2, sampleRate, 2);
+  assertTrimmedWavHeader(processed, 2, sampleRate, 2);
+  assert.deepEqual([...dry.subarray(44)], [...originalDry.subarray(48, 56)]);
+  assert.deepEqual([...processed.subarray(44)], [...originalProcessed.subarray(48, 56)]);
+});
+
+test("uses one shared frame range with independent dry and processed channel counts", async () => {
+  const sampleRate = 48000;
+  const dryBlob = pcm16Wav(Float32Array.of(0.1, 0.2, 0.3, 0.4), 1, sampleRate);
+  const processedBlob = pcm16Wav(Float32Array.of(
+    0.11, -0.11, 0.22, -0.22, 0.33, -0.33, 0.44, -0.44,
+  ), 2, sampleRate);
+  const originalDry = new Uint8Array(await dryBlob.arrayBuffer());
+  const originalProcessed = new Uint8Array(await processedBlob.arrayBuffer());
+
+  const trimmed = await trimSessionRecorderPair({
+    dryBlob,
+    processedBlob,
+    dryChannels: 1,
+    channels: 2,
+    sampleRate,
+    frames: 4,
+  }, 1, 3);
+  const dry = new Uint8Array(await trimmed.dryBlob.arrayBuffer());
+  const processed = new Uint8Array(await trimmed.processedBlob.arrayBuffer());
+
+  assert.equal(trimmed.frames, 2);
+  assert.equal(trimmed.dryChannels, 1);
+  assert.equal(trimmed.channels, 2);
+  assertTrimmedWavHeader(dry, 1, sampleRate, 2);
+  assertTrimmedWavHeader(processed, 2, sampleRate, 2);
+  assert.deepEqual([...dry.subarray(44)], [...originalDry.subarray(46, 50)]);
+  assert.deepEqual([...processed.subarray(44)], [...originalProcessed.subarray(48, 56)]);
+});
+
+test("rejects empty, reversed, and out-of-range paired frame selections", async () => {
+  const source = pcm16Wav(Float32Array.of(0.1, 0.2, 0.3, 0.4), 1, 48000);
+  const pair = {
+    dryBlob: source,
+    processedBlob: source,
+    dryChannels: 1,
+    channels: 1,
+    sampleRate: 48000,
+    frames: 4,
+  };
+  for (const [startFrame, endFrame] of [
+    [0, 0], [2, 2], [3, 2], [-1, 2], [0, 5], [4, 5],
+  ]) {
+    await assert.rejects(
+      trimSessionRecorderPair(pair, startFrame, endFrame),
+      /frame selection|range/,
+      `range [${startFrame}, ${endFrame})`,
+    );
+  }
+  await assert.rejects(trimSessionRecorderPair({
+    ...pair,
+    processedBlob: pcm16Wav(Float32Array.of(0.1, 0.2), 1, 48000),
+  }, 0, 2), /metadata|size|frame/);
 });
 
 test("rejects unsupported rings, WAV metadata, and unbounded sample input", () => {
