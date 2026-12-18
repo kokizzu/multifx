@@ -26,6 +26,7 @@ void MultibandCompressor::configure(
                            sample_rate <= kMaximumSampleRate
         ? sample_rate
         : 48000.0F;
+    prepare_low_band_audio_high_pass();
     set_parameters(parameters);
 }
 
@@ -73,7 +74,20 @@ void MultibandCompressor::set_parameters(
             band.detector = MultibandDetector::Rms;
         }
     }
+    const float high_pass_target =
+        parameters.low_band_audio_high_pass ? 1.0F : 0.0F;
     parameters_ = parameters;
+    if (high_pass_target != low_band_audio_high_pass_target_mix_) {
+        low_band_audio_high_pass_target_mix_ = high_pass_target;
+        low_band_audio_high_pass_ramp_remaining_ = std::max<std::size_t>(
+            1U, static_cast<std::size_t>(std::lround(
+                    static_cast<double>(sample_rate_) *
+                    kLowBandAudioHighPassRampMs / 1000.0)));
+        low_band_audio_high_pass_mix_step_ =
+            (low_band_audio_high_pass_target_mix_ -
+             low_band_audio_high_pass_mix_) /
+            static_cast<float>(low_band_audio_high_pass_ramp_remaining_);
+    }
     prepare_crossover();
     prepare_time_coefficients();
     prepare_band_levels();
@@ -268,6 +282,19 @@ void MultibandCompressor::process_impl(
                 maximum_reduction_db, band_reduction_db[band]);
         }
 
+        if (low_band_audio_high_pass_ramp_remaining_ > 0U) {
+            low_band_audio_high_pass_mix_ +=
+                low_band_audio_high_pass_mix_step_;
+            --low_band_audio_high_pass_ramp_remaining_;
+            if (low_band_audio_high_pass_ramp_remaining_ == 0U) {
+                low_band_audio_high_pass_mix_ =
+                    low_band_audio_high_pass_target_mix_;
+                if (low_band_audio_high_pass_target_mix_ == 0.0F) {
+                    low_band_audio_high_pass_state_ = {};
+                }
+            }
+        }
+
         std::array<float, kMaximumChannels> output{};
         for (std::size_t band = 0; band < kBandCount; ++band) {
             const MultibandBandParameters& band_parameters =
@@ -276,10 +303,19 @@ void MultibandCompressor::process_impl(
                 parameters_.cross_band_link *
                     (maximum_reduction_db - band_reduction_db[band]);
             const float compression = db_to_linear(-linked_reduction_db);
-            const float gain = compression * band_level_gain_[band];
             for (std::uint16_t channel = 0; channel < channels_; ++channel) {
+                float band_sample = band_audio[band][channel] * compression;
+                if (band == 0U &&
+                    (low_band_audio_high_pass_mix_ > 0.0F ||
+                     low_band_audio_high_pass_target_mix_ > 0.0F)) {
+                    const float filtered = run_biquad(
+                        band_sample, low_band_audio_high_pass_state_[channel],
+                        low_band_audio_high_pass_coefficients_);
+                    band_sample += low_band_audio_high_pass_mix_ *
+                                   (filtered - band_sample);
+                }
                 if (!band_parameters.muted) {
-                    output[channel] += band_audio[band][channel] * gain *
+                    output[channel] += band_sample * band_level_gain_[band] *
                                        output_level_gain * balance_gain[channel];
                 }
             }
@@ -305,6 +341,20 @@ void MultibandCompressor::process_bypassed(
 
 void MultibandCompressor::reset() noexcept {
     crossover_state_ = {};
+    low_band_audio_high_pass_state_ = {};
+    low_band_audio_high_pass_mix_ = 0.0F;
+    low_band_audio_high_pass_ramp_remaining_ =
+        low_band_audio_high_pass_target_mix_ > 0.0F
+            ? std::max<std::size_t>(
+                  1U, static_cast<std::size_t>(std::lround(
+                          static_cast<double>(sample_rate_) *
+                          kLowBandAudioHighPassRampMs / 1000.0)))
+            : 0U;
+    low_band_audio_high_pass_mix_step_ =
+        low_band_audio_high_pass_ramp_remaining_ > 0U
+            ? low_band_audio_high_pass_target_mix_ /
+                  static_cast<float>(low_band_audio_high_pass_ramp_remaining_)
+            : 0.0F;
     band_state_ = {};
     for (std::size_t band = 0; band < kBandCount; ++band) {
         effective_attack_ms_[band] = parameters_.bands[band].attack_ms;
@@ -532,6 +582,23 @@ void MultibandCompressor::prepare_crossover() noexcept {
     auto_fast_probe_coefficient_ = time_coefficient(fast_ms, sample_rate_);
     auto_slow_probe_coefficient_ = time_coefficient(slow_ms, sample_rate_);
     auto_hold_decay_coefficient_ = time_coefficient(hold_ms, sample_rate_);
+}
+
+void MultibandCompressor::prepare_low_band_audio_high_pass() noexcept {
+    const float omega = 2.0F * kPi * kLowBandAudioHighPassHz / sample_rate_;
+    const float cosine = std::cos(omega);
+    const float sine = std::sin(omega);
+    constexpr float butterworth_q = 0.70710678118F;
+    const float alpha = sine / (2.0F * butterworth_q);
+    const float inverse_a0 = 1.0F / (1.0F + alpha);
+    const float numerator = (1.0F + cosine) * 0.5F;
+    low_band_audio_high_pass_coefficients_ = {
+        numerator * inverse_a0,
+        -(1.0F + cosine) * inverse_a0,
+        numerator * inverse_a0,
+        (-2.0F * cosine) * inverse_a0,
+        (1.0F - alpha) * inverse_a0,
+    };
 }
 
 void MultibandCompressor::prepare_time_coefficients() noexcept {

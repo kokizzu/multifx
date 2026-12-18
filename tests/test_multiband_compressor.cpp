@@ -256,6 +256,156 @@ void test_cross_band_link_shares_gain_reduction_across_bands() {
             "full cross-band link did not share low-band gain reduction");
 }
 
+void test_low_band_audio_high_pass_is_opt_in_audio_only_and_smooth() {
+    constexpr float sample_rate = 48000.0F;
+    auto dry_parameters = neutral_parameters();
+    require(!dry_parameters.low_band_audio_high_pass,
+            "low-band audio high-pass must default off");
+    auto filtered_parameters = dry_parameters;
+    filtered_parameters.low_band_audio_high_pass = true;
+
+    const float dry_40 = tone_rms(dry_parameters, 40.0F);
+    const float filtered_40 = tone_rms(filtered_parameters, 40.0F);
+    const float dry_80 = tone_rms(dry_parameters, 80.0F);
+    const float filtered_80 = tone_rms(filtered_parameters, 80.0F);
+    const float dry_150 = tone_rms(dry_parameters, 150.0F);
+    const float filtered_150 = tone_rms(filtered_parameters, 150.0F);
+    const float dry_1000 = tone_rms(dry_parameters, 1000.0F);
+    const float filtered_1000 = tone_rms(filtered_parameters, 1000.0F);
+    require(filtered_40 < dry_40 * 0.30F,
+            "80 Hz low-band audio high-pass did not attenuate 40 Hz");
+    require(filtered_80 > dry_80 * 0.55F && filtered_80 < dry_80 * 0.85F,
+            "80 Hz Butterworth high-pass did not have its expected corner");
+    require(filtered_150 > dry_150 * 0.85F,
+            "80 Hz low-band high-pass over-attenuated its low-band pass region");
+    require(std::abs(filtered_1000 - dry_1000) < 1.0e-5F,
+            "low-band audio high-pass changed the mid/high program output");
+
+    auto compressed_dry = dry_parameters;
+    for (auto& band : compressed_dry.bands) {
+        band.threshold_db = -30.0F;
+        band.ratio = 8.0F;
+        band.attack_ms = 0.1F;
+        band.release_ms = 50.0F;
+        band.detector = tabletfx::MultibandDetector::Peak;
+    }
+    auto compressed_filtered = compressed_dry;
+    compressed_filtered.low_band_audio_high_pass = true;
+    tabletfx::MultibandCompressor dry_compressor(
+        sample_rate, 2U, compressed_dry);
+    tabletfx::MultibandCompressor filtered_compressor(
+        sample_rate, 2U, compressed_filtered);
+    std::vector<float> dry_input(8192U * 2U);
+    std::vector<float> filtered_input(dry_input.size());
+    for (std::size_t frame = 0U; frame < dry_input.size() / 2U; ++frame) {
+        const float sample = 0.45F * std::sin(
+            2.0F * 3.14159265358979323846F * 55.0F *
+            static_cast<float>(frame) / sample_rate);
+        dry_input[frame * 2U] = sample;
+        dry_input[frame * 2U + 1U] = sample;
+        filtered_input[frame * 2U] = sample;
+        filtered_input[frame * 2U + 1U] = sample;
+    }
+    const std::size_t before_allocations =
+        allocation_count.load(std::memory_order_relaxed);
+    dry_compressor.process(dry_input, 2U);
+    filtered_compressor.process(filtered_input, 2U);
+    const std::size_t after_allocations =
+        allocation_count.load(std::memory_order_relaxed);
+    require(after_allocations == before_allocations,
+            "low-band audio high-pass processing allocated memory");
+    require(dry_compressor.gain_reduction_db() ==
+                filtered_compressor.gain_reduction_db(),
+            "low-band audio high-pass changed the compressor detector path");
+
+    tabletfx::MultibandCompressor switching(sample_rate, 1U,
+                                             dry_parameters);
+    std::vector<float> warm(4096U);
+    for (std::size_t frame = 0U; frame < warm.size(); ++frame) {
+        warm[frame] = 0.25F * std::sin(
+            2.0F * 3.14159265358979323846F * 80.0F *
+            static_cast<float>(frame) / sample_rate);
+    }
+    switching.process(warm, 1U);
+    switching.set_parameters(filtered_parameters);
+    std::vector<float> transition(1024U);
+    for (std::size_t frame = 0U; frame < transition.size(); ++frame) {
+        transition[frame] = 0.25F * std::sin(
+            2.0F * 3.14159265358979323846F * 80.0F *
+            static_cast<float>(warm.size() + frame) / sample_rate);
+    }
+    switching.process(transition, 1U);
+    float maximum_step = std::abs(transition.front() - warm.back());
+    for (std::size_t frame = 1U; frame < transition.size(); ++frame) {
+        maximum_step = std::max(maximum_step,
+                                std::abs(transition[frame] - transition[frame - 1U]));
+    }
+    require(maximum_step < 0.02F,
+            "live low-band high-pass switch produced an abrupt output step");
+
+    switching.set_parameters(dry_parameters);
+    std::vector<float> disable_transition(1024U);
+    for (std::size_t frame = 0U; frame < disable_transition.size(); ++frame) {
+        disable_transition[frame] = 0.25F * std::sin(
+            2.0F * 3.14159265358979323846F * 80.0F *
+            static_cast<float>(warm.size() + transition.size() + frame) /
+            sample_rate);
+    }
+    switching.process(disable_transition, 1U);
+    maximum_step = std::abs(disable_transition.front() - transition.back());
+    for (std::size_t frame = 1U; frame < disable_transition.size(); ++frame) {
+        maximum_step = std::max(
+            maximum_step,
+            std::abs(disable_transition[frame] - disable_transition[frame - 1U]));
+    }
+    require(maximum_step < 0.02F,
+            "live low-band high-pass bypass produced an abrupt output step");
+
+    constexpr std::size_t partition_frames = 3072U;
+    constexpr std::size_t warm_frames = 1024U;
+    auto partitioned_on = dry_parameters;
+    auto whole_on = dry_parameters;
+    tabletfx::MultibandCompressor partitioned(sample_rate, 1U,
+                                               partitioned_on);
+    tabletfx::MultibandCompressor whole(sample_rate, 1U, whole_on);
+    std::vector<float> warm_signal(warm_frames);
+    std::vector<float> whole_warm_signal(warm_frames);
+    for (std::size_t frame = 0U; frame < warm_frames; ++frame) {
+        const float sample = 0.2F * std::sin(
+            2.0F * 3.14159265358979323846F * 55.0F *
+            static_cast<float>(frame) / sample_rate);
+        warm_signal[frame] = sample;
+        whole_warm_signal[frame] = sample;
+    }
+    partitioned.process(warm_signal, 1U);
+    whole.process(whole_warm_signal, 1U);
+    partitioned_on.low_band_audio_high_pass = true;
+    whole_on.low_band_audio_high_pass = true;
+    partitioned.set_parameters(partitioned_on);
+    whole.set_parameters(whole_on);
+    std::vector<float> partitioned_signal(partition_frames);
+    std::vector<float> whole_signal(partition_frames);
+    for (std::size_t frame = 0U; frame < partition_frames; ++frame) {
+        const float sample = 0.2F * std::sin(
+            2.0F * 3.14159265358979323846F * 55.0F *
+            static_cast<float>(warm_frames + frame) / sample_rate);
+        partitioned_signal[frame] = sample;
+        whole_signal[frame] = sample;
+    }
+    whole.process(whole_signal, 1U);
+    for (std::size_t offset = 0U; offset < partition_frames;) {
+        const std::size_t count = std::min<std::size_t>(127U,
+                                                        partition_frames - offset);
+        partitioned.process(
+            std::span<float>(partitioned_signal.data() + offset, count), 1U);
+        offset += count;
+    }
+    for (std::size_t frame = 0U; frame < partition_frames; ++frame) {
+        require(std::abs(partitioned_signal[frame] - whole_signal[frame]) < 1.0e-7F,
+                "low-band audio high-pass changed with process block partitioning");
+    }
+}
+
 void test_neutral_multiband_sum_has_unity_magnitude_and_no_fixed_latency() {
     auto parameters = neutral_parameters();
     tabletfx::MultibandCompressor compressor(48000.0F, 1U, parameters);
@@ -667,6 +817,7 @@ int main() {
         test_external_key_is_split_into_independent_frequency_bands();
         test_external_detector_validation_leakage_and_zero_allocations();
         test_cross_band_link_shares_gain_reduction_across_bands();
+        test_low_band_audio_high_pass_is_opt_in_audio_only_and_smooth();
         test_process_does_not_allocate();
         std::cout << "All TabletFX multiband compressor tests passed.\n";
         return 0;

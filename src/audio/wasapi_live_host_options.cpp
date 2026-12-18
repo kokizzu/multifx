@@ -1342,6 +1342,11 @@ bool parse_wasapi_live_host_options(
             multiband_compressor_sidechain_option_seen = true;
             continue;
         }
+        if (option == "--multiband-low-band-audio-high-pass") {
+            parsed.multiband_compressor.low_band_audio_high_pass = true;
+            multiband_compressor_option_seen = true;
+            continue;
+        }
         if (option == "--multiband-cross-band-link-percent") {
             if (argument >= arguments.size()) {
                 error = "--multiband-cross-band-link-percent requires a numeric value";

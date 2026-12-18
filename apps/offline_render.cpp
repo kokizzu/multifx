@@ -2401,6 +2401,11 @@ Options parse_options(int argc, char** argv, int first) {
             options.multiband_compressor_enabled = true;
             continue;
         }
+        if (key == "--multiband-low-band-audio-high-pass") {
+            options.multiband_compressor.low_band_audio_high_pass = true;
+            options.multiband_compressor_enabled = true;
+            continue;
+        }
         if (key == "--reverse-delay") {
             options.reverse_delay_enabled = true;
             continue;
@@ -7633,6 +7638,7 @@ void print_usage() {
                    << "                 [--multiband-compressor] [--multiband-slope db12|db24]"
                       " [--multiband-low-mid-hz 50..5000] [--multiband-mid-high-hz 100..10000]"
                       " [--multiband-cross-band-link-percent 0..100]"
+                      " [--multiband-low-band-audio-high-pass (project 80 Hz)]"
                       " [--multiband-{low|mid|high}-threshold-db -60..0]"
                       " [--multiband-{low|mid|high}-ratio 1..20]"
                       " [--multiband-{low|mid|high}-knee-db 0..18]"

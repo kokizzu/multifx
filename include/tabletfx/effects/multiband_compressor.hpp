@@ -50,6 +50,10 @@ struct MultibandCompressorParameters {
     // bands; 1 moves each band's gain reduction toward the largest reduction.
     // It is not a ToneGrid DSP or sound-parity claim.
     float cross_band_link = 0.0F;
+    // Project-authored fixed 80 Hz, second-order Butterworth high-pass on the
+    // processed Low-band audio only. The detector paths are unchanged. Off is
+    // the default; live changes crossfade over 8 ms.
+    bool low_band_audio_high_pass = false;
     MultibandCrossoverSlope crossover_slope =
         MultibandCrossoverSlope::TwentyFourDbPerOctave;
     std::array<MultibandBandParameters, 3> bands{};
@@ -136,6 +140,8 @@ private:
     static constexpr float kAutoFastProbeMs = 3.0F;
     static constexpr float kAutoSlowProbeMs = 100.0F;
     static constexpr float kAutoHoldMs = 40.0F;
+    static constexpr float kLowBandAudioHighPassHz = 80.0F;
+    static constexpr float kLowBandAudioHighPassRampMs = 8.0F;
     static constexpr float kDenormalGuard = 1.0e-20F;
     static constexpr float kPi = 3.14159265358979323846F;
 
@@ -206,6 +212,7 @@ private:
         const TimeCoefficientTable& table, std::size_t band,
         float transient_strength) const noexcept;
     void prepare_crossover() noexcept;
+    void prepare_low_band_audio_high_pass() noexcept;
     void prepare_time_coefficients() noexcept;
     void prepare_band_levels() noexcept;
     void process_impl(std::span<float> interleaved, std::uint16_t channels,
@@ -224,6 +231,9 @@ private:
         low_biquad_coefficients_{};
     std::array<std::array<BiquadCoefficients, 2>, kCrossoverCount>
         high_biquad_coefficients_{};
+    std::array<BiquadState, kMaximumChannels>
+        low_band_audio_high_pass_state_{};
+    BiquadCoefficients low_band_audio_high_pass_coefficients_{};
     std::array<BandState, kBandCount> band_state_{};
     TimeCoefficientTable attack_coefficient_{};
     TimeCoefficientTable release_coefficient_{};
@@ -233,6 +243,10 @@ private:
     float auto_fast_probe_coefficient_ = 0.0F;
     float auto_slow_probe_coefficient_ = 0.0F;
     float auto_hold_decay_coefficient_ = 0.0F;
+    float low_band_audio_high_pass_mix_ = 0.0F;
+    float low_band_audio_high_pass_target_mix_ = 0.0F;
+    float low_band_audio_high_pass_mix_step_ = 0.0F;
+    std::size_t low_band_audio_high_pass_ramp_remaining_ = 0U;
 };
 
 } // namespace tabletfx

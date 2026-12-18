@@ -8404,10 +8404,17 @@ bool test_multiband_compressor_sidechain_option_parser() {
     constexpr std::array<std::string_view, 4U> invalid_link_args{
         "--effect", "multiband-compressor",
         "--multiband-cross-band-link-percent", "101"};
+    constexpr std::array<std::string_view, 3U> low_band_high_pass_args{
+        "--effect", "multiband-compressor",
+        "--multiband-low-band-audio-high-pass"};
+    constexpr std::array<std::string_view, 3U> wrong_effect_high_pass_args{
+        "--effect", "peak-limiter",
+        "--multiband-low-band-audio-high-pass"};
     return expect(parse_wasapi_live_host_options(defaults, options, error) &&
                       !options.multiband_compressor_external_sidechain &&
+                      !options.multiband_compressor.low_band_audio_high_pass &&
                       options.multiband_compressor.bands[0].ratio == 1.0F,
-                  "Multiband Compressor defaults to Block Input and neutral band ratios") &&
+                  "Multiband Compressor defaults to Block Input, disabled low-band audio high-pass, and neutral band ratios") &&
            expect(parse_wasapi_live_host_options(external_args, options, error) &&
                       options.selected_effect == WasapiLiveEffectId::multiband_compressor &&
                       options.multiband_compressor_external_sidechain &&
@@ -8417,10 +8424,17 @@ bool test_multiband_compressor_sidechain_option_parser() {
                       options.multiband_compressor.bands[1].ratio == 6.0F &&
                       options.multiband_compressor.cross_band_link == 0.65F,
                   "parse multiband External Right, per-band thresholds, and ratios") &&
+           expect(parse_wasapi_live_host_options(
+                      low_band_high_pass_args, options, error) &&
+                      options.selected_effect == WasapiLiveEffectId::multiband_compressor &&
+                      options.multiband_compressor.low_band_audio_high_pass,
+                  "parse the explicit project low-band audio high-pass option") &&
            expect(parse_wasapi_live_host_options(block_args, options, error) &&
                       !options.multiband_compressor_external_sidechain,
                   "parse Multiband Compressor Block Input routing") &&
            expect(!parse_wasapi_live_host_options(wrong_effect_args, options, error) &&
+                      !parse_wasapi_live_host_options(
+                          wrong_effect_high_pass_args, options, error) &&
                       !parse_wasapi_live_host_options(invalid_source_args, options, error) &&
                       !parse_wasapi_live_host_options(invalid_ratio_args, options, error) &&
                       !parse_wasapi_live_host_options(invalid_link_args, options, error),
@@ -8543,6 +8557,81 @@ bool test_multiband_compressor_external_sidechain_wasapi_path_and_performance() 
     if (!expect(std::sqrt(block_error_energy / block_output.size()) < 1.0e-6 &&
                     !block_input.callback_failed(),
                 "Multiband Compressor Block Input retains its internal per-band detector")) {
+        return false;
+    }
+
+    auto high_pass_off_parameters = parameters;
+    for (auto& band : high_pass_off_parameters.bands) {
+        band.threshold_db = -60.0F;
+        band.ratio = 1.0F;
+    }
+    auto high_pass_on_parameters = high_pass_off_parameters;
+    high_pass_on_parameters.low_band_audio_high_pass = true;
+    WasapiLiveEffectProcessor high_pass_off(
+        WasapiLiveEffectId::multiband_compressor);
+    WasapiLiveEffectProcessor high_pass_on(
+        WasapiLiveEffectId::multiband_compressor);
+    if (!expect(
+            high_pass_off.configure_multiband_compressor(
+                high_pass_off_parameters) &&
+                high_pass_on.configure_multiband_compressor(
+                    high_pass_on_parameters) &&
+                high_pass_off.configure_runtime(stereo_runtime) &&
+                high_pass_on.configure_runtime(stereo_runtime),
+            "prepare WASAPI Multiband Compressor audio high-pass comparison")) {
+        return false;
+    }
+    std::array<float, frames * 2U> high_pass_input_off{};
+    std::array<float, frames * 2U> high_pass_input_on{};
+    std::array<float, frames * 2U> high_pass_output_off{};
+    std::array<float, frames * 2U> high_pass_output_on{};
+    double high_pass_off_energy = 0.0;
+    double high_pass_on_energy = 0.0;
+    std::size_t high_pass_samples = 0U;
+    const std::size_t high_pass_allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    constexpr std::size_t high_pass_callbacks = 384U;
+    constexpr std::size_t high_pass_warmup_frames = 24000U;
+    for (std::size_t callback = 0U; callback < high_pass_callbacks; ++callback) {
+        for (std::size_t frame = 0U; frame < frames; ++frame) {
+            const std::size_t absolute_frame = callback * frames + frame;
+            const float sample = 0.25F * std::sin(
+                two_pi * 80.0F * static_cast<float>(absolute_frame) /
+                48000.0F);
+            high_pass_input_off[frame * 2U] = sample;
+            high_pass_input_off[frame * 2U + 1U] = sample;
+            high_pass_input_on[frame * 2U] = sample;
+            high_pass_input_on[frame * 2U + 1U] = sample;
+        }
+        WasapiLiveEffectProcessor::process_callback(
+            &high_pass_off, high_pass_input_off.data(), 2U,
+            high_pass_output_off.data(), 2U,
+            static_cast<std::uint32_t>(frames));
+        WasapiLiveEffectProcessor::process_callback(
+            &high_pass_on, high_pass_input_on.data(), 2U,
+            high_pass_output_on.data(), 2U,
+            static_cast<std::uint32_t>(frames));
+        for (std::size_t frame = 0U; frame < frames; ++frame) {
+            if (callback * frames + frame < high_pass_warmup_frames) continue;
+            for (std::size_t channel = 0U; channel < 2U; ++channel) {
+                const float off = high_pass_output_off[frame * 2U + channel];
+                const float on = high_pass_output_on[frame * 2U + channel];
+                high_pass_off_energy += static_cast<double>(off) * off;
+                high_pass_on_energy += static_cast<double>(on) * on;
+                ++high_pass_samples;
+            }
+        }
+    }
+    const std::size_t high_pass_allocations_after =
+        allocation_count.load(std::memory_order_relaxed);
+    const double high_pass_ratio = std::sqrt(
+        high_pass_on_energy / std::max(high_pass_off_energy, 1.0e-12));
+    if (!expect(high_pass_ratio > 0.55 && high_pass_ratio < 0.85 &&
+                    high_pass_samples > 0U &&
+                    high_pass_allocations_before == high_pass_allocations_after &&
+                    !high_pass_off.callback_failed() &&
+                    !high_pass_on.callback_failed(),
+                "WASAPI low-band 80 Hz audio high-pass changes only its processed audio path without callback allocations")) {
         return false;
     }
 

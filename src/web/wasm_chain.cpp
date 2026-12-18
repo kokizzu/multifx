@@ -7081,6 +7081,15 @@ public:
         compressor->set_parameters(parameters);
     }
 
+    void configure_multiband_low_band_audio_high_pass(
+        std::uint32_t enabled) noexcept {
+        auto* compressor = static_cast<tabletfx::MultibandCompressor*>(
+            effects_[45].effect.get());
+        auto parameters = compressor->parameters();
+        parameters.low_band_audio_high_pass = enabled != 0U;
+        compressor->set_parameters(parameters);
+    }
+
     void configure_multiband_band(std::uint32_t band, float threshold_db,
                                   float ratio, float knee_db, float attack_ms,
                                   float release_ms, float level_db,
@@ -10348,6 +10357,14 @@ TABLETFX_WASM_EXPORT void tf_chain_set_multiband_crossover(
             low_mid_hz, mid_high_hz, slope, auto_attack_release,
             output_level_db, balance_percent, bypass_mode,
             cross_band_link);
+    }
+}
+
+TABLETFX_WASM_EXPORT void tf_chain_set_multiband_low_band_audio_high_pass(
+    void* opaque, std::uint32_t enabled) noexcept {
+    if (opaque != nullptr) {
+        as_chain(opaque)->configure_multiband_low_band_audio_high_pass(
+            enabled);
     }
 }
 

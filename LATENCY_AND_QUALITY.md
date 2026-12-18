@@ -7459,6 +7459,42 @@ input/output boundaries; all effects share the existing Float32 path, with no
 per-effect ADC/DAC or sample-format conversion. Manual listening and physical
 endpoint tests remain open.
 
+### ToneGrid `feature/bassv1` low-band audio high-pass subset (2026-12-19)
+
+The same existing Dynamics Multiband Compressor has a separate, default-off
+80 Hz two-pole Butterworth high-pass on the processed Low-band audio, after
+compression. It does not filter the audio feeding any detector. Enabling or
+bypassing the filter crossfades over 8 ms and allocates no audio buffer. The
+implementation uses an independently designed RBJ biquad; ToneGrid's source
+comment calls its filter Butterworth, while the inspected implementation uses
+two cascaded one-pole sections. This is not a code port or DSP/sound parity
+claim. The source branch remains unmerged and is not ToneGrid `main` behavior.
+
+`make -s test-multiband-compressor` passes filter response, detector-unchanged,
+block-partition, no-allocation, and enable/bypass no-pop checks, including
+sample changes at toggle boundaries. The same target passes the WASAPI parser
+and live-processor filter-route tests plus offline CLI filtering assertions.
+`make -s web-test-multiband-compressor` passes its HeadlessChrome/WASM browser
+regression with a default-off checkbox, runtime parameter slot 32 (no
+saved-preset persistence claim), and an 80 Hz/6 kHz test tone
+(enabled/disabled Low-band RMS ratio 0.70834). The
+cached local prerecorded Guitar-TECHS DI effect-switch test confirms the same
+AudioWorklet is retained, no transition blocks are silent, and chain/WASM
+memory remains 103,907,056 / 120,848,384 B. The continuity fixture separately
+validates picker and preset restore paths; it does not test physical hardware.
+
+On an AMD Ryzen 9 5950X Release build at 48 kHz stereo/128 frames (2.6667 ms),
+the 20,000-callback enabled-filter profile measured p50/p95/p99/p99.9/max at
+0.4185/0.4999/0.6923/0.9079/1.7434% of one callback budget, with zero process
+allocations and deadline misses. Manual-default p95 in that run was 0.4939%;
+the small difference is within run/scheduling variation and does not establish
+a stable marginal CPU cost. Native MBC state is 2,312 B and active WASM MBC
+state is 2,300 B. No fixed latency or sample buffer is added. One host capture
+decode feeds the shared Float32 chain and one final render encode precedes the
+output endpoint; the filter adds no intermediate ADC, DAC, or PCM conversion.
+Physical endpoint playback, sustained device timing, and human listening remain
+manual.
+
 ## ToneGrid `feature/bassv1` partial three-band drive core (2026-12-19)
 
 The project-authored `ThreeBandDrive` core is an independently implemented

@@ -954,7 +954,7 @@ const DEFAULT_PARAMETERS = {
   multibandCompressor: [250, 2500, 1, 0,
     -24, 2, 6, 10, 100, 0, 1, 0,
     -24, 2, 6, 10, 100, 0, 1, 0,
-    -24, 2, 6, 10, 100, 0, 1, 0, 0, 0, 0, 0],
+    -24, 2, 6, 10, 100, 0, 1, 0, 0, 0, 0, 0, 0],
   reverseDelay: [350, 0.25, 0.35, 10, 0, 4, 120, 0, 0, 0, 0],
   reverseDelayRun: true,
   modulatedDelay: [350, 0.25, 0.25, 0.8, 2, 0, 180, -24],
@@ -4539,8 +4539,9 @@ async function runMultibandCompressorBrowserSmokeTest(reference, captureView, ca
         effectInput?.defaultChecked !== false || multibandBandControls.length !== 3 ||
       !multibandAutoAttackRelease || !multibandOutputLevel || !multibandBalance ||
       !multibandBypassMode || !multibandCrossBandLink ||
-      !multibandCrossBandLinkValue ||
-      DEFAULT_PARAMETERS.multibandCompressor.length !== 32 ||
+      !multibandCrossBandLinkValue || !multibandLowBandAudioHighPass ||
+      DEFAULT_PARAMETERS.multibandCompressor.length !== 33 ||
+      multibandLowBandAudioHighPass.checked ||
       multibandOutputLevel.value !== "0" || multibandBalance.value !== "0" ||
       multibandBypassMode.value !== "0" ||
       multibandCrossBandLink.value !== "0" ||
@@ -4568,6 +4569,7 @@ async function runMultibandCompressorBrowserSmokeTest(reference, captureView, ca
     multibandMidHigh.value = "2500";
     multibandSlope.value = "1";
     multibandAutoAttackRelease.checked = false;
+    multibandLowBandAudioHighPass.checked = false;
     for (let bandIndex = 0; bandIndex < multibandBandControls.length; bandIndex += 1) {
       const band = multibandBandControls[bandIndex];
       band.threshold.value = "0";
@@ -4738,12 +4740,26 @@ async function runMultibandCompressorBrowserSmokeTest(reference, captureView, ca
     band.mute.checked = false;
   }
   multibandAutoAttackRelease.checked = false;
+  multibandLowBandAudioHighPass.checked = false;
   multibandCrossBandLink.value = "0";
   updateMultibandCompressor();
   effectInput.checked = true;
   workletNode.port.postMessage({ type: "enable", index: 45, value: true });
   const independentLinkOutput = await capture();
   const independentLinkHighRms = componentRms(independentLinkOutput, 6000);
+  const independentLowBandRms = componentRms(independentLinkOutput, 80);
+  multibandLowBandAudioHighPass.checked = true;
+  updateMultibandCompressor();
+  const lowBandHighPassOutput = await capture();
+  const lowBandHighPassRms = componentRms(lowBandHighPassOutput, 80);
+  const lowBandHighPassRatio = lowBandHighPassRms /
+    Math.max(independentLowBandRms, 1e-12);
+  if (DEFAULT_PARAMETERS.multibandCompressor[32] !== 1 ||
+      !(lowBandHighPassRatio > 0.50 && lowBandHighPassRatio < 0.85)) {
+    throw new Error(`Low-band audio high-pass did not serialize and filter its audio-only path: ratio=${lowBandHighPassRatio}, parameters=${DEFAULT_PARAMETERS.multibandCompressor[32]}.`);
+  }
+  multibandLowBandAudioHighPass.checked = false;
+  updateMultibandCompressor();
   multibandCrossBandLink.value = "100";
   updateMultibandCompressor();
   const linkedOutput = await capture();
@@ -4848,6 +4864,13 @@ async function runMultibandCompressorBrowserSmokeTest(reference, captureView, ca
       independentHighBandRms: independentLinkHighRms,
       fullyLinkedHighBandRms: linkedHighRms,
       fullyLinkedToIndependentRmsRatio: crossBandLinkHighRmsRatio,
+    },
+    lowBandAudioHighPass: {
+      enabledRms: lowBandHighPassRms,
+      disabledRms: independentLowBandRms,
+      enabledToDisabledRmsRatio: lowBandHighPassRatio,
+      serializedSlot: 32,
+      defaultOff: !multibandLowBandAudioHighPass.checked,
     },
     externalSidechain: {
       source: "synchronized prerecorded stereo guitar DI; Left program / Right key",
@@ -7733,6 +7756,7 @@ const multibandMidHighValue = document.querySelector("#multiband-mid-high-hz-val
 const multibandSlope = document.querySelector("#multiband-crossover-slope");
 const multibandCrossBandLink = document.querySelector("#multiband-cross-band-link");
 const multibandCrossBandLinkValue = document.querySelector("#multiband-cross-band-link-value");
+const multibandLowBandAudioHighPass = document.querySelector("#multiband-low-band-audio-high-pass");
 const multibandAutoAttackRelease = document.querySelector("#multiband-auto-attack-release");
 const multibandOutputLevel = document.querySelector("#multiband-output-level");
 const multibandOutputLevelValue = document.querySelector("#multiband-output-level-value");
@@ -14724,6 +14748,7 @@ for (const control of [
   multibandMidHigh,
   multibandSlope,
   multibandCrossBandLink,
+  multibandLowBandAudioHighPass,
   multibandAutoAttackRelease,
   multibandOutputLevel,
   multibandBalance,
@@ -19942,6 +19967,7 @@ function updateMultibandCompressor() {
   const crossBandLinkPercent = Number(multibandCrossBandLink.value);
   multibandCrossBandLinkValue.value = `${Math.round(crossBandLinkPercent)}%`;
   values.push(crossBandLinkPercent / 100);
+  values.push(Number(multibandLowBandAudioHighPass.checked));
   multibandOutputLevelValue.value = `${Number(multibandOutputLevel.value).toFixed(1)} dB`;
   const balance = Number(multibandBalance.value);
   multibandBalanceValue.value = balance === 0 ? "Center"
@@ -46948,7 +46974,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
     throw new Error("Effect-switch continuity test requires the local stereo guitar DI fixture.");
   }
   const preparedLazyEffectIndices = [
-    112, 115, 123, 125, 126, 127, 129, 130, 131, 132, 133, 134,
+    112, 115, 123, 125, 126, 127, 128, 129, 130, 131, 132, 133, 134,
     135, 136, 137, 138, 139, 146, 149, 150, 151, 152, 153, 154,
     155, 156, 157, 158, 159, 160, 161, 162,
   ];
@@ -57541,7 +57567,7 @@ async function runBrowserSelfTest() {
           multibandCompressor: [500, 4000, 0, 0,
           -30, 4, 0, 1, 30, 6, 0, 0,
           -24, 2, 6, 10, 100, 0, 1, 0,
-          -18, 3, 3, 5, 250, -2, 1, 0, 0, 0, 0, 0],
+          -18, 3, 3, 5, 250, -2, 1, 0, 0, 0, 0, 0, 0],
          bitCrusher: [8, 4, 0.65],
         dimensionChorus: [0, 0, 0.5, 0],
         tripleDoubleChorus: [0, 0, 0.8, 7, 5, 8, 0.1, 0.2, 1],
@@ -57683,6 +57709,7 @@ async function runBrowserSelfTest() {
     multibandBalance.value = String(multibandParameters[29] ?? 0);
     multibandBypassMode.value = String(multibandParameters[30] ?? 0);
     multibandCrossBandLink.value = String((multibandParameters[31] ?? 0) * 100);
+    multibandLowBandAudioHighPass.checked = Boolean(multibandParameters[32] ?? 0);
     for (let bandIndex = 0; bandIndex < 3; bandIndex += 1) {
     const offset = 4 + bandIndex * 8;
       const band = multibandBandControls[bandIndex];
@@ -57696,11 +57723,12 @@ async function runBrowserSelfTest() {
       band.mute.checked = Boolean(multibandParameters[offset + 7]);
     }
     updateMultibandCompressor();
-    if (DEFAULT_PARAMETERS.multibandCompressor.length !== 32 ||
+    if (DEFAULT_PARAMETERS.multibandCompressor.length !== 33 ||
         DEFAULT_PARAMETERS.multibandCompressor[28] !== Number(multibandOutputLevel.value) ||
         DEFAULT_PARAMETERS.multibandCompressor[29] !== Number(multibandBalance.value) ||
         DEFAULT_PARAMETERS.multibandCompressor[30] !== Number(multibandBypassMode.value) ||
-        DEFAULT_PARAMETERS.multibandCompressor[31] !== Number(multibandCrossBandLink.value) / 100) {
+        DEFAULT_PARAMETERS.multibandCompressor[31] !== Number(multibandCrossBandLink.value) / 100 ||
+        DEFAULT_PARAMETERS.multibandCompressor[32] !== Number(multibandLowBandAudioHighPass.checked)) {
       throw new Error("Three-band compressor block-level and cross-band controls did not map into the appended WASM parameter slots.");
     }
     multibandCrossBandLink.value = "65";
@@ -57711,6 +57739,13 @@ async function runBrowserSelfTest() {
     }
     multibandCrossBandLink.value = "0";
     multibandCrossBandLink.dispatchEvent(new Event("input", { bubbles: true }));
+    multibandLowBandAudioHighPass.checked = true;
+    multibandLowBandAudioHighPass.dispatchEvent(new Event("change", { bubbles: true }));
+    if (DEFAULT_PARAMETERS.multibandCompressor[32] !== 1) {
+      throw new Error("Low-band audio high-pass did not serialize to its WASM setting.");
+    }
+    multibandLowBandAudioHighPass.checked = false;
+    multibandLowBandAudioHighPass.dispatchEvent(new Event("change", { bubbles: true }));
     const configuredCrossover = multibandLowMid.value;
     multibandLowMid.value = "350";
     multibandLowMid.dispatchEvent(new Event("input", { bubbles: true }));

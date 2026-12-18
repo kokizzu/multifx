@@ -4475,10 +4475,10 @@ def check_multiband_compressor(executable: Path) -> None:
         cross_band_source = root / "cross-band-link.wav"
         write_pcm16(cross_band_source, sample_rate, cross_band_samples)
 
-        def render_link(percent: int, filename: str) -> list[float]:
+        def render_link(percent: int, filename: str,
+                        low_band_high_pass: bool = False) -> list[float]:
             linked_output = root / filename
-            subprocess.run(
-                [str(executable), "render", str(cross_band_source), str(linked_output),
+            arguments = [str(executable), "render", str(cross_band_source), str(linked_output),
                  "--multiband-compressor", "--multiband-slope", "db24",
                  "--multiband-low-mid-hz", "350", "--multiband-mid-high-hz", "2500",
                  "--multiband-cross-band-link-percent", str(percent),
@@ -4490,7 +4490,11 @@ def check_multiband_compressor(executable: Path) -> None:
                  "--multiband-mid-release-ms", "50",
                  "--multiband-high-threshold-db", "-30", "--multiband-high-ratio", "8",
                  "--multiband-high-knee-db", "0", "--multiband-high-attack-ms", "0.1",
-                 "--multiband-high-release-ms", "50"],
+                 "--multiband-high-release-ms", "50"]
+            if low_band_high_pass:
+                arguments.append("--multiband-low-band-audio-high-pass")
+            subprocess.run(
+                arguments,
                 capture_output=True, text=True, check=True,
             )
             return list(struct.unpack("<" + "f" * frame_count,
@@ -4506,6 +4510,24 @@ def check_multiband_compressor(executable: Path) -> None:
             return math.hypot(in_phase, quadrature) * math.sqrt(2.0) / frame_count
 
         independent_output = render_link(0, "cross-band-independent.wav")
+        high_pass_output = render_link(
+            0, "low-band-audio-high-pass.wav", low_band_high_pass=True)
+        low_band_high_pass_ratio = (
+            projected_rms(high_pass_output, 80.0) /
+            max(projected_rms(independent_output, 80.0), 1e-12))
+        high_band_high_pass_ratio = (
+            projected_rms(high_pass_output, 6000.0) /
+            max(projected_rms(independent_output, 6000.0), 1e-12))
+        if not 0.50 < low_band_high_pass_ratio < 0.85:
+            raise AssertionError(
+                "80 Hz low-band audio high-pass did not filter its corner tone: "
+                f"enabled/disabled ratio={low_band_high_pass_ratio}")
+        # The sequential crossover has a small residual Low-band component at
+        # 6 kHz, so filtering that branch changes the projected tone slightly.
+        if abs(high_band_high_pass_ratio - 1.0) > 1e-3:
+            raise AssertionError(
+                "Low-band audio high-pass changed high-band output: "
+                f"enabled/disabled ratio={high_band_high_pass_ratio}")
         linked_output = render_link(100, "cross-band-linked.wav")
         independent_high_rms = projected_rms(independent_output, 6000.0)
         linked_high_rms = projected_rms(linked_output, 6000.0)
