@@ -16,11 +16,13 @@ namespace tabletfx::audio {
 // call prepare() after both streams are open, and start_pair().
 //
 // The class intentionally does not select a device or request Android
-// permissions. onErrorAfterClose() only publishes a lock-free reconnect
-// request; an app foreground-service/control thread must stop and reopen the
-// input/output pair together before calling prepare() again.
+// permissions. Stream-error and routing callbacks only publish a lock-free
+// reconnect request; an app foreground-service/control thread must stop and
+// reopen the input/output pair together before resolving route-bound profiles
+// and calling prepare() again.
 class AndroidOboeFullDuplex final : public oboe::FullDuplexStream,
-                                    public oboe::AudioStreamErrorCallback {
+                                    public oboe::AudioStreamErrorCallback,
+                                    public oboe::AudioStreamRoutingCallback {
 public:
     AndroidOboeFullDuplex() noexcept = default;
     AndroidOboeFullDuplex(const AndroidOboeFullDuplex&) = delete;
@@ -32,6 +34,10 @@ public:
         AndroidFloatProcessorCallback processor,
         void* processor_context) noexcept;
 
+    // Called by the stream factory before opening a fresh pair. A route/error
+    // event after this point remains latched until the control thread reopens.
+    [[nodiscard]] bool begin_stream_open_attempt() noexcept;
+
     [[nodiscard]] oboe::Result start_pair() noexcept;
     [[nodiscard]] oboe::Result stop_pair() noexcept;
 
@@ -40,10 +46,13 @@ public:
         return running_.load(std::memory_order_acquire);
     }
     [[nodiscard]] bool reconnect_requested() const noexcept {
-        return reconnect_requested_.load(std::memory_order_acquire);
+        return reconnect_requested_.load(std::memory_order_acquire) ||
+               route_invalidated_.load(std::memory_order_acquire);
     }
     [[nodiscard]] bool take_reconnect_request() noexcept {
-        return reconnect_requested_.exchange(false, std::memory_order_acq_rel);
+        const bool requested =
+            reconnect_requested_.exchange(false, std::memory_order_acq_rel);
+        return requested || route_invalidated_.load(std::memory_order_acquire);
     }
     [[nodiscard]] AndroidPcmFloatBridgeStats stats() const noexcept {
         return bridge_.stats();
@@ -76,6 +85,9 @@ public:
 
     void onErrorAfterClose(oboe::AudioStream* stream,
                            oboe::Result error) override;
+    void onRoutingChanged(oboe::AudioStream* stream,
+                          const std::int32_t* device_ids,
+                          std::int32_t device_count) override;
 
 private:
     [[nodiscard]] static bool convert_format(
@@ -88,6 +100,7 @@ private:
     std::atomic<oboe::AudioStream*> expected_output_stream_{nullptr};
     std::atomic<bool> running_{false};
     std::atomic<bool> reconnect_requested_{false};
+    std::atomic<bool> route_invalidated_{false};
     std::uint32_t sample_rate_hz_ = 0U;
     std::uint16_t input_channels_ = 0U;
     std::uint16_t output_channels_ = 0U;

@@ -22,6 +22,7 @@ namespace {
     const bool output, const std::int32_t sample_rate_hz,
     const std::uint16_t channels, const std::int32_t device_id,
     const AndroidPcmFormat format, AndroidOboeFullDuplex& host,
+    const std::shared_ptr<oboe::AudioStreamRoutingCallback>& routing_callback,
     std::shared_ptr<oboe::AudioStream>& stream,
     oboe::Result& failure) noexcept {
     oboe::AudioStreamBuilder builder;
@@ -36,7 +37,8 @@ namespace {
         ->setChannelConversionAllowed(false)
         ->setFramesPerDataCallback(
             AndroidPcmFloatBridge::kMaximumProcessorBlockFrames)
-        ->setErrorCallback(&host);
+        ->setErrorCallback(&host)
+        ->setRoutingCallback(routing_callback);
     if (device_id >= 0) builder.setDeviceId(device_id);
     if (output) {
         builder.setUsage(oboe::Usage::Media)
@@ -86,6 +88,16 @@ bool open_android_oboe_stream_pair(
          options.preferred_format != AndroidPcmFormat::Int16)) {
         return false;
     }
+    if (!host.begin_stream_open_attempt()) return false;
+
+    std::shared_ptr<oboe::AudioStreamRoutingCallback> routing_callback;
+    try {
+        routing_callback = std::shared_ptr<oboe::AudioStreamRoutingCallback>(
+            &host, [](oboe::AudioStreamRoutingCallback*) noexcept {});
+    } catch (...) {
+        failure = oboe::Result::ErrorInvalidState;
+        return false;
+    }
 
     const std::array<AndroidPcmFormat, 2U> attempts{
         options.preferred_format, alternate_format(options.preferred_format)};
@@ -94,7 +106,8 @@ bool open_android_oboe_stream_pair(
     for (const auto format : attempts) {
         if (open_one_stream(true, options.requested_sample_rate_hz,
                             options.output_channels, options.output_device_id,
-                            format, host, output_stream, failure)) {
+                            format, host, routing_callback, output_stream,
+                            failure)) {
             output_format = format;
             output_open = true;
             break;
@@ -107,7 +120,8 @@ bool open_android_oboe_stream_pair(
     for (const auto format : attempts) {
         if (open_one_stream(false, output_stream->getSampleRate(),
                             options.input_channels, options.input_device_id,
-                            format, host, input_stream, failure)) {
+                            format, host, routing_callback, input_stream,
+                            failure)) {
             input_format = format;
             input_open = true;
             break;

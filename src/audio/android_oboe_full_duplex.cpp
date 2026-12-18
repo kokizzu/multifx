@@ -12,9 +12,12 @@ bool AndroidOboeFullDuplex::prepare(
     std::shared_ptr<oboe::AudioStream>& output_stream,
     const AndroidFloatProcessorCallback processor,
     void* const processor_context) noexcept {
-    if (running_.load(std::memory_order_acquire)) return false;
+    if (running_.load(std::memory_order_acquire) ||
+        reconnect_requested_.load(std::memory_order_acquire) ||
+        route_invalidated_.load(std::memory_order_acquire)) {
+        return false;
+    }
     running_.store(false, std::memory_order_release);
-    reconnect_requested_.store(false, std::memory_order_relaxed);
     sample_rate_hz_ = 0U;
     input_channels_ = 0U;
     output_channels_ = 0U;
@@ -63,8 +66,17 @@ bool AndroidOboeFullDuplex::prepare(
     return true;
 }
 
+bool AndroidOboeFullDuplex::begin_stream_open_attempt() noexcept {
+    if (running_.load(std::memory_order_acquire)) return false;
+    reconnect_requested_.store(false, std::memory_order_release);
+    route_invalidated_.store(false, std::memory_order_release);
+    return true;
+}
+
 oboe::Result AndroidOboeFullDuplex::start_pair() noexcept {
-    if (!bridge_.ready() || !input_stream_ || !output_stream_) {
+    if (!bridge_.ready() || !input_stream_ || !output_stream_ ||
+        reconnect_requested_.load(std::memory_order_acquire) ||
+        route_invalidated_.load(std::memory_order_acquire)) {
         return oboe::Result::ErrorInvalidState;
     }
     // The output callback may start before FullDuplexStream::start() returns,
@@ -115,6 +127,16 @@ void AndroidOboeFullDuplex::onErrorAfterClose(
         running_.store(false, std::memory_order_release);
         reconnect_requested_.store(true, std::memory_order_release);
     }
+}
+
+void AndroidOboeFullDuplex::onRoutingChanged(
+    oboe::AudioStream*, const std::int32_t*, std::int32_t) {
+    // Route IDs are ephemeral selectors; never retain or log them. Any route
+    // change invalidates the confirmed pair, so the control thread must reopen
+    // both endpoints and resolve its profile selection again.
+    running_.store(false, std::memory_order_release);
+    route_invalidated_.store(true, std::memory_order_release);
+    reconnect_requested_.store(true, std::memory_order_release);
 }
 
 bool AndroidOboeFullDuplex::convert_format(

@@ -306,6 +306,9 @@ bool test_oboe_factory_opens_output_then_matched_input() {
     using namespace tabletfx::audio;
     oboe::AudioStreamBuilder::open_directions.clear();
     oboe::AudioStreamBuilder::error_callbacks.clear();
+    oboe::AudioStreamBuilder::routing_callbacks.clear();
+    oboe::AudioStreamBuilder::input_device_id_override =
+        std::numeric_limits<std::int32_t>::min();
     oboe::AudioStreamBuilder::failed_open_format = oboe::AudioFormat::Unspecified;
     AndroidOboeStreamOptions options{};
     options.input_device_id = 21;
@@ -338,13 +341,71 @@ bool test_oboe_factory_opens_output_then_matched_input() {
                     oboe::AudioStreamBuilder::error_callbacks[0] == &host &&
                     oboe::AudioStreamBuilder::error_callbacks[1] == &host,
                 "both stream endpoints publish asynchronous errors")) return false;
+    if (!expect(oboe::AudioStreamBuilder::routing_callbacks.size() == 2U &&
+                    oboe::AudioStreamBuilder::routing_callbacks[0] != nullptr &&
+                    oboe::AudioStreamBuilder::routing_callbacks[1] != nullptr,
+                "both endpoints install a retained routing-change callback")) {
+        return false;
+    }
     if (!expect(failure == oboe::Result::OK && info.sample_rate_hz == 48000U &&
                     info.input_channels == 1U && info.output_channels == 2U &&
                     info.input_device_id == 21 && info.output_device_id == 34 &&
                     info.input_format == AndroidPcmFormat::Float32 &&
                     info.output_format == AndroidPcmFormat::Float32,
                 "matched rate and actual route details are reported")) return false;
+
+    ProcessorHarness processor{};
+    if (!expect(host.prepare(input_stream, output_stream, test_processor,
+                             &processor) &&
+                    host.start_pair() == oboe::Result::OK && host.running(),
+                "prepared route pair starts before route-change regression")) {
+        return false;
+    }
+    const std::array<std::int32_t, 1U> changed_device_ids{99};
+    allocation_count.store(0U, std::memory_order_relaxed);
+    track_allocations.store(true, std::memory_order_release);
+    oboe::AudioStreamBuilder::routing_callbacks[1]->onRoutingChanged(
+        input_stream.get(), changed_device_ids.data(),
+        static_cast<std::int32_t>(changed_device_ids.size()));
+    track_allocations.store(false, std::memory_order_release);
+    if (!expect(host.reconnect_requested() && !host.running() &&
+                    allocation_count.load(std::memory_order_relaxed) == 0U,
+                "route change invalidates active selection without allocation")) {
+        return false;
+    }
+    if (!expect(host.take_reconnect_request() && host.reconnect_requested() &&
+                    host.start_pair() == oboe::Result::ErrorInvalidState &&
+                    !host.prepare(input_stream, output_stream,
+                                  test_processor, &processor),
+                "route invalidation stays latched after request consumption")) {
+        return false;
+    }
+    std::array<float, 2U> route_change_output{};
+    if (!expect(host.onBothStreamsReady(nullptr, 0, route_change_output.data(), 1) ==
+                    oboe::DataCallbackResult::Stop,
+                "audio callback stops the stale routed stream pair")) {
+        return false;
+    }
+    static_cast<void>(host.stop_pair());
     close_android_oboe_stream_pair(input_stream, output_stream);
+    oboe::AudioStreamBuilder::routing_callbacks.clear();
+
+    oboe::AudioStream::close_calls = 0U;
+    oboe::AudioStreamBuilder::input_device_id_override = 22;
+    info.sample_rate_hz = 123U;
+    if (!expect(!open_android_oboe_stream_pair(
+                    options, host, input_stream, output_stream, info, failure) &&
+                    !input_stream && !output_stream &&
+                    failure == oboe::Result::ErrorInvalidState &&
+                    info.sample_rate_hz == 0U &&
+                    oboe::AudioStream::close_calls == 2U,
+                "mismatched actual input route closes both streams and clears info")) {
+        oboe::AudioStreamBuilder::input_device_id_override =
+            std::numeric_limits<std::int32_t>::min();
+        return false;
+    }
+    oboe::AudioStreamBuilder::input_device_id_override =
+        std::numeric_limits<std::int32_t>::min();
 
     oboe::AudioStreamBuilder::open_directions.clear();
     oboe::AudioStreamBuilder::failed_open_format = oboe::AudioFormat::Float;
@@ -362,6 +423,7 @@ bool test_oboe_factory_opens_output_then_matched_input() {
         oboe::AudioStreamBuilder::open_directions.size() == 4U;
     oboe::AudioStreamBuilder::failed_open_format = oboe::AudioFormat::Unspecified;
     close_android_oboe_stream_pair(input_stream, output_stream);
+    oboe::AudioStreamBuilder::routing_callbacks.clear();
     return expect(fallback_ok,
                   "fallback retains output-first ordering and exact-format PCM");
 }

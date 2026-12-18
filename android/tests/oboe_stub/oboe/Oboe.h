@@ -1,7 +1,9 @@
 #pragma once
 
 #include <cstdint>
+#include <limits>
 #include <memory>
+#include <utility>
 #include <vector>
 
 namespace oboe {
@@ -32,6 +34,8 @@ private:
 
 class AudioStream {
 public:
+    inline static std::uint32_t close_calls = 0U;
+
     AudioStream(std::int32_t sample_rate, std::int32_t channels,
                 std::int32_t capacity, AudioFormat format,
                 std::int32_t device_id = -1) noexcept
@@ -47,7 +51,10 @@ public:
     [[nodiscard]] std::int32_t getDeviceId() const noexcept { return device_id_; }
     [[nodiscard]] std::int32_t getFramesPerBurst() const noexcept { return 128; }
     Result requestStop() noexcept { return Result::OK; }
-    Result close() noexcept { return Result::OK; }
+    Result close() noexcept {
+        ++close_calls;
+        return Result::OK;
+    }
     void setReadResult(Result result) noexcept { read_result_ = result; }
     ResultWithValue<std::int32_t> read(void*, std::int32_t frames,
                                        std::int64_t) noexcept {
@@ -68,6 +75,13 @@ class AudioStreamErrorCallback {
 public:
     virtual ~AudioStreamErrorCallback() = default;
     virtual void onErrorAfterClose(AudioStream*, Result) {}
+};
+
+class AudioStreamRoutingCallback {
+public:
+    virtual ~AudioStreamRoutingCallback() = default;
+    virtual void onRoutingChanged(AudioStream*, const std::int32_t*,
+                                  std::int32_t) {}
 };
 
 class AudioStreamDataCallback {
@@ -107,7 +121,11 @@ class AudioStreamBuilder {
 public:
     inline static std::vector<Direction> open_directions{};
     inline static std::vector<AudioStreamErrorCallback*> error_callbacks{};
+    inline static std::vector<std::shared_ptr<AudioStreamRoutingCallback>>
+        routing_callbacks{};
     inline static AudioFormat failed_open_format = AudioFormat::Unspecified;
+    inline static std::int32_t input_device_id_override =
+        std::numeric_limits<std::int32_t>::min();
 
     AudioStreamBuilder* setDirection(Direction value) noexcept { direction_ = value; return this; }
     AudioStreamBuilder* setPerformanceMode(PerformanceMode) noexcept { return this; }
@@ -126,12 +144,23 @@ public:
         error_callbacks.push_back(value);
         return this;
     }
+    AudioStreamBuilder* setRoutingCallback(
+        std::shared_ptr<AudioStreamRoutingCallback> value) noexcept {
+        routing_callbacks.push_back(std::move(value));
+        return this;
+    }
     AudioStreamBuilder* setInputPreset(InputPreset) noexcept { return this; }
     Result openStream(std::shared_ptr<AudioStream>& stream) noexcept {
         open_directions.push_back(direction_);
         if (format_ == failed_open_format) return Result::ErrorInvalidState;
+        const auto actual_device_id =
+            direction_ == Direction::Input &&
+                    input_device_id_override !=
+                        std::numeric_limits<std::int32_t>::min()
+                ? input_device_id_override
+                : device_id_;
         stream = std::make_shared<AudioStream>(sample_rate_, channels_, 512,
-                                               format_, device_id_);
+                                               format_, actual_device_id);
         return Result::OK;
     }
 

@@ -16,6 +16,12 @@ can be reversed). The result reports the actual sample rate,
 formats, channel counts, device IDs, buffer capacities, and burst sizes.
 `AndroidOboeFullDuplex::prepare()` rejects rates/layouts that the current
 boundary cannot handle; it will not hide a sample-rate conversion in an effect.
+When a device ID was requested, the factory compares it with the opened
+stream's actual ID and closes both streams if either route differs. It installs
+an Oboe routing callback on both streams. Any later route-change notification
+stops the active pair and latches a lock-free reconnect request; the app must
+reopen both streams and confirm the selected input/profile again before audio
+starts. Route IDs from the callback are not retained or logged.
 
 The control thread configures the shared float processor using the reported
 rate and channel counts, calls `prepare()`, then `start_pair()`. Oboe's
@@ -59,9 +65,14 @@ buffers (2,048 B). Oboe's own stream/input buffers are additional and must be
 measured on the device.
 
 An Oboe error or failed nonblocking input read sets a lock-free reconnect
-request. The app's lifecycle/control thread must stop and reopen both streams
-together, reconfigure the processor using the new negotiated settings, and
-start the pair again. This library layer does not own Android permissions,
+request. A routing-change notification also invalidates the current pair, and
+the callback refuses to start that pair again until the stream factory opens a
+fresh one. The app's lifecycle/control thread must stop and reopen both
+streams together, confirm the actual route, resolve any profile off callback,
+reconfigure the processor using the new negotiated settings, and start the pair
+again. A hardware route change can require a stream interruption; the no-gap
+effect/preset transition guarantee applies while the same stream remains open.
+This library layer does not own Android permissions,
 foreground-service notifications, Activity lifecycle, or device-selection UI.
 
 ## Local checks and limits
@@ -74,7 +85,8 @@ make -s test-android-audio-boundary
 
 The suite uses a local Oboe API stub to exercise callback setup, format fallback,
 output-first stream order, matched rate, partial reads, boundary conversion,
-channel edge handling, reconnect signalling, and allocation-free callbacks.
+channel edge handling, rejection/closure on an actual-route mismatch, route
+change invalidation, reconnect signalling, and allocation-free callbacks.
 It does not download Oboe, Android SDK/NDK packages, or build an APK. The root
 CMake project includes `cmake/AndroidOboeHost.cmake`; an Android build enables
 the host target when it provides an installed Oboe CMake package exporting
@@ -130,3 +142,9 @@ Identity limits were checked on 2026-12-18 against Android's
 [AudioDeviceInfo API](https://developer.android.com/reference/android/media/AudioDeviceInfo)
 and Google's [Oboe AudioStreamBuilder API](https://google.github.io/oboe/classoboe_1_1_audio_stream_builder.html)
 and [AudioStream API](https://google.github.io/oboe/classoboe_1_1_audio_stream.html).
+The routing callback interface and builder registration are documented by
+[Oboe AudioStreamRoutingCallback](https://google.github.io/oboe/classoboe_1_1_audio_stream_routing_callback.html)
+and [AudioStreamBuilder::setRoutingCallback](https://google.github.io/oboe/classoboe_1_1_audio_stream_builder.html).
+The Oboe version is still unpinned and no Android SDK/NDK build was available;
+the native stub test verifies the callback contract, while an Android build and
+device route-change exercise remain manual integration checks.
