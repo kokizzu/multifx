@@ -166,6 +166,40 @@ constexpr std::size_t kPhaseInvertWordCapacity =
     (kEffectSlotCapacity + 63U) / 64U;
 constexpr std::uint32_t kNamDocumentLimitBytes = 16U * 1024U * 1024U;
 constexpr std::size_t kNamErrorCapacity = 256U;
+constexpr std::size_t kNamPostProcessingValueCount = 19U;
+
+[[nodiscard]] bool parse_nam_post_processing_values(
+    const std::span<const float> values,
+    tabletfx::nam::PostProcessingOptions& options) noexcept {
+    const auto flag = [&](const std::size_t index, bool& output) {
+        if (values[index] != 0.0F && values[index] != 1.0F) return false;
+        output = values[index] == 1.0F;
+        return true;
+    };
+    if (values.size() != kNamPostProcessingValueCount) return false;
+    auto& eq = options.amp_eq;
+    if (!flag(0U, options.normalization_enabled) ||
+        !flag(2U, eq.enabled) || !flag(6U, eq.low_cut_enabled) ||
+        !flag(8U, eq.high_cut_enabled)) {
+        return false;
+    }
+    options.normalization_trim_db = values[1U];
+    eq.bass_db = values[3U];
+    eq.mid_db = values[4U];
+    eq.treble_db = values[5U];
+    eq.low_cut_hz = values[7U];
+    eq.high_cut_hz = values[9U];
+    eq.low_mid_hz = values[10U];
+    eq.low_mid_db = values[11U];
+    eq.low_mid_q = values[12U];
+    eq.presence_hz = values[13U];
+    eq.presence_db = values[14U];
+    eq.presence_q = values[15U];
+    eq.depth_db = values[16U];
+    eq.depth_hz = values[17U];
+    options.tone_tilt_gain_db = values[18U];
+    return tabletfx::nam::valid_post_processing_options(options);
+}
 
 class WasmChain {
 public:
@@ -2244,6 +2278,13 @@ public:
     // Worklet caller must never invoke this from process().
     [[nodiscard]] bool load_nam_document(const char* document,
                                          std::uint32_t length) noexcept {
+        return load_nam_document(document, length,
+                                 nam_post_processing_options_);
+    }
+
+    [[nodiscard]] bool load_nam_document(
+        const char* document, const std::uint32_t length,
+        const tabletfx::nam::PostProcessingOptions& post_processing) noexcept {
         clear_nam_error();
         if (block_active_) {
             set_nam_error("Stop audio processing before loading a NAM model.");
@@ -2259,7 +2300,7 @@ public:
             tabletfx::nam::ModelRuntimeOptions options;
             options.sample_rate_hz = static_cast<double>(sample_rate_);
             options.input_compensation_db = nam_input_compensation_db_;
-            options.post_processing.tone_tilt_gain_db = nam_tone_tilt_gain_db_;
+            options.post_processing = post_processing;
             // Keep the model's two mono scratch arrays sized for the standard
             // Worklet quantum. Larger host blocks are split by NamAmpModel,
             // so the chain's 8192-frame capacity does not allocate 64 KiB of
@@ -2283,6 +2324,8 @@ public:
             // previous model is retired here, on the stopped control path.
             nam_model_.swap(candidate);
             nam_enabled_ = false;
+            nam_post_processing_options_ = post_processing;
+            nam_tone_tilt_gain_db_ = post_processing.tone_tilt_gain_db;
             nam_switch_transition_.reset();
             nam_processed_this_block_ = false;
             return true;
@@ -2353,7 +2396,37 @@ public:
             return false;
         }
         nam_tone_tilt_gain_db_ = value;
+        nam_post_processing_options_.tone_tilt_gain_db = value;
         return true;
+    }
+
+    [[nodiscard]] bool set_nam_post_processing(
+        const tabletfx::nam::PostProcessingOptions& options) noexcept {
+        clear_nam_error();
+        if (!tabletfx::nam::valid_post_processing_options(options)) {
+            set_nam_error("NAM normalization and Amp EQ settings are outside the supported bounds.");
+            return false;
+        }
+        if (block_active_) {
+            set_nam_error("Change NAM output processing between audio blocks.");
+            return false;
+        }
+        if (nam_model_ == nullptr) {
+            set_nam_error("Load a NAM model before setting its output processing.");
+            return false;
+        }
+        if (!nam_model_->set_post_processing_options(options)) {
+            set_nam_error("Wait for the current NAM output processing fade to finish.");
+            return false;
+        }
+        nam_post_processing_options_ = options;
+        nam_tone_tilt_gain_db_ = options.tone_tilt_gain_db;
+        return true;
+    }
+
+    [[nodiscard]] std::uint32_t nam_post_processing_transition_frames() const noexcept {
+        return nam_model_ == nullptr ? 0U : static_cast<std::uint32_t>(
+            nam_model_->post_processing_transition_frames());
     }
 
     // Called after finish() and after all pedal stages, before output DSP. The
@@ -8722,6 +8795,7 @@ private:
     bool nam_enabled_ = false;
     float nam_input_compensation_db_ = 0.0F;
     float nam_tone_tilt_gain_db_ = 0.0F;
+    tabletfx::nam::PostProcessingOptions nam_post_processing_options_{};
     std::array<char, kNamErrorCapacity> nam_last_error_{};
     bool compressor_pre_effect_detector_ = false;
     bool compressor_external_sidechain_ = false;
@@ -9224,6 +9298,23 @@ TABLETFX_WASM_EXPORT std::uint32_t tf_chain_load_nam_document(
         ? 1U : 0U;
 }
 
+TABLETFX_WASM_EXPORT std::uint32_t
+tf_chain_load_nam_document_with_post_processing(
+    void* opaque, const char* document, std::uint32_t length,
+    const float* values, std::uint32_t value_count) noexcept {
+    if (opaque == nullptr || values == nullptr ||
+        value_count != kNamPostProcessingValueCount) {
+        return 0U;
+    }
+    tabletfx::nam::PostProcessingOptions options;
+    if (!parse_nam_post_processing_values(
+            std::span<const float>(values, value_count), options)) {
+        return 0U;
+    }
+    return as_chain(opaque)->load_nam_document(document, length, options)
+        ? 1U : 0U;
+}
+
 TABLETFX_WASM_EXPORT std::uint32_t tf_chain_set_nam_enabled(
     void* opaque, std::uint32_t enabled) noexcept {
     return opaque != nullptr && as_chain(opaque)->set_nam_enabled(enabled)
@@ -9242,6 +9333,28 @@ TABLETFX_WASM_EXPORT std::uint32_t tf_chain_set_nam_tone_tilt_gain_db(
     return opaque != nullptr &&
                    as_chain(opaque)->set_nam_tone_tilt_gain_db(value)
         ? 1U : 0U;
+}
+
+TABLETFX_WASM_EXPORT std::uint32_t tf_chain_set_nam_post_processing(
+    void* opaque, const float* values,
+    std::uint32_t value_count) noexcept {
+    if (opaque == nullptr || values == nullptr ||
+        value_count != kNamPostProcessingValueCount) {
+        return 0U;
+    }
+    tabletfx::nam::PostProcessingOptions options;
+    if (!parse_nam_post_processing_values(
+            std::span<const float>(values, value_count), options)) {
+        return 0U;
+    }
+    return as_chain(opaque)->set_nam_post_processing(options) ? 1U : 0U;
+}
+
+TABLETFX_WASM_EXPORT std::uint32_t
+tf_chain_nam_post_processing_transition_frames(void* opaque) noexcept {
+    return opaque == nullptr
+        ? 0U
+        : as_chain(opaque)->nam_post_processing_transition_frames();
 }
 
 // Call after tf_chain_finish() and all pedal stages, before output DSP, once

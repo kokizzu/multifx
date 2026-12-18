@@ -96,6 +96,14 @@ public:
     // Lock-free target update for control threads. The linear gain is
     // precomputed here; the audio thread starts the post-inference ramp.
     [[nodiscard]] bool set_tone_tilt_gain_db(float value) noexcept;
+    // Control-thread update for model-attached normalization/Amp EQ. It
+    // prepares the inactive fixed processor bank, then publishes a 25 ms
+    // crossfade for the audio thread. A second update is rejected until that
+    // transition completes; no model reload, audio buffer, or callback
+    // allocation is required.
+    [[nodiscard]] bool set_post_processing_options(
+        const PostProcessingOptions& options) noexcept;
+    [[nodiscard]] std::size_t post_processing_transition_frames() const noexcept;
     [[nodiscard]] std::size_t post_processing_memory_bytes() const noexcept;
     [[nodiscard]] float normalization_adjustment_db() const noexcept;
 

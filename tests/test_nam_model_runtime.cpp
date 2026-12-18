@@ -277,7 +277,7 @@ void test_nam_metadata_drives_post_model_processing() {
     require(std::abs(processed.normalization_adjustment_db() - expected_db) < 1e-5F,
             "NAM runtime did not apply the inspected model loudness and trim");
     require(processed.post_processing_memory_bytes() ==
-                sizeof(tabletfx::nam::PostProcessor) &&
+                2U * sizeof(tabletfx::nam::PostProcessor) &&
                 processed.memory_bytes() >= processed.post_processing_memory_bytes(),
             "NAM runtime omitted embedded post-processing state from its memory lower bound");
 
@@ -495,6 +495,14 @@ void test_per_nam_tone_tilt_live_edit_is_smoothed_and_allocation_free() {
         live.process(std::span<float>(live_audio.data() + offset, count), 2U);
         reference.process(
             std::span<float>(reference_audio.data() + offset, count), 2U);
+        double block_energy = 0.0;
+        for (std::size_t frame = first_frame;
+             frame < first_frame + block_frames; ++frame) {
+            const double sample = live_audio[frame * 2U];
+            block_energy += sample * sample;
+        }
+        require(block_energy > 1.0e-12,
+                "live NAM output processing introduced a silent guitar block");
     }
     count_allocations.store(false, std::memory_order_release);
     require(allocation_count.load(std::memory_order_relaxed) == 0U,
@@ -549,6 +557,100 @@ void test_per_nam_tone_tilt_live_edit_is_smoothed_and_allocation_free() {
                     std::numeric_limits<float>::quiet_NaN()) &&
                 live.tone_tilt_gain_db() == 0.0F,
             "invalid live per-NAM Tone Tilt target was accepted");
+}
+
+void test_live_nam_output_processing_switch_is_gapless_and_allocation_free() {
+    const std::filesystem::path root(TABLETFX_SOURCE_DIR);
+    const auto model_path = root /
+        "third_party/NeuralAmpModelerCore/example_models/A2.nam";
+    const auto guitar_path = root /
+        "testdata/reference_audio/guitar-techs-p3-music/P3_music/audio/"
+        "directinput/directinput_01.wav";
+    const tabletfx::AudioBuffer guitar = tabletfx::read_wav(guitar_path);
+
+    auto live = tabletfx::nam::NamAmpModel::load_file(model_path);
+    auto reference = tabletfx::nam::NamAmpModel::load_file(model_path);
+    constexpr std::size_t frames = 6144U;
+    constexpr std::size_t block_frames = 128U;
+    require(guitar.frames() >= frames,
+            "the local guitar fixture is too short for output processing coverage");
+    std::vector<float> live_audio(
+        guitar.interleaved.begin(),
+        guitar.interleaved.begin() + static_cast<std::ptrdiff_t>(frames * 2U));
+    std::vector<float> reference_audio = live_audio;
+    const std::size_t original_memory = live.memory_bytes();
+    require(live.post_processing_transition_frames() == 0U &&
+                live.post_processing_memory_bytes() ==
+                    2U * sizeof(tabletfx::nam::PostProcessor),
+            "NAM output processors were not initialized as two fixed transition banks");
+
+    tabletfx::nam::PostProcessingOptions target;
+    target.normalization_enabled = true;
+    target.normalization_trim_db = 1.0F;
+    target.amp_eq.enabled = true;
+    target.amp_eq.bass_db = 3.0F;
+    target.amp_eq.mid_db = -2.0F;
+    target.amp_eq.low_cut_enabled = true;
+    target.amp_eq.low_cut_hz = 80.0F;
+
+    allocation_count.store(0U, std::memory_order_relaxed);
+    count_allocations.store(true, std::memory_order_release);
+    for (std::size_t first_frame = 0U; first_frame < frames;
+         first_frame += block_frames) {
+        if (first_frame == 1024U) {
+            require(live.set_post_processing_options(target),
+                    "live NAM Amp EQ and normalization rejected valid settings");
+            require(live.post_processing_transition_frames() == 1200U,
+                    "NAM output processing did not start its 25 ms transition");
+        } else if (first_frame == 1152U) {
+            auto overlapping = target;
+            overlapping.amp_eq.bass_db = 4.0F;
+            require(!live.set_post_processing_options(overlapping),
+                    "a second NAM output update replaced an in-flight transition");
+        }
+        const std::size_t offset = first_frame * 2U;
+        const std::size_t count = block_frames * 2U;
+        live.process(std::span<float>(live_audio.data() + offset, count), 2U);
+        reference.process(
+            std::span<float>(reference_audio.data() + offset, count), 2U);
+    }
+    count_allocations.store(false, std::memory_order_release);
+    require(allocation_count.load(std::memory_order_relaxed) == 0U,
+            "NAM output processing update or callback allocated memory");
+    require(live.memory_bytes() == original_memory,
+            "NAM output processing update changed the model's fixed memory");
+    require(live.post_processing_transition_frames() == 0U,
+            "NAM output processing transition did not complete");
+
+    double steady_difference = 0.0;
+    float largest_difference_step = 0.0F;
+    float previous_difference = 0.0F;
+    for (std::size_t frame = 0U; frame < frames; ++frame) {
+        const float output = live_audio[frame * 2U];
+        require(std::isfinite(output) &&
+                    output == live_audio[frame * 2U + 1U],
+                "NAM output processing transition produced invalid stereo output");
+        const float difference = output - reference_audio[frame * 2U];
+        if (frame >= 4096U) steady_difference += std::abs(difference);
+        if (frame >= 1024U && frame < 2304U) {
+            largest_difference_step = std::max(
+                largest_difference_step,
+                std::abs(difference - previous_difference));
+        }
+        previous_difference = difference;
+    }
+    require(steady_difference > 1.0e-3,
+            "live NAM normalization/Amp EQ did not change prerecorded guitar output");
+    require(largest_difference_step < 0.05F,
+            "live NAM output processing caused a discontinuous sample step");
+
+    auto invalid = target;
+    invalid.amp_eq.bass_db = 12.01F;
+    require(!live.set_post_processing_options(invalid) &&
+                live.post_processing_transition_frames() == 0U,
+            "invalid NAM output processing settings were accepted");
+    require(!live.processing_failed() && !reference.processing_failed(),
+            "live NAM output processing caused a runtime failure");
 }
 
 void test_interface_calibration_is_metadata_aware_and_composes_once() {
@@ -798,6 +900,7 @@ int main() {
         test_nam_metadata_drives_post_model_processing();
         test_model_input_compensation_is_pre_model_and_bounded();
         test_per_nam_tone_tilt_live_edit_is_smoothed_and_allocation_free();
+        test_live_nam_output_processing_switch_is_gapless_and_allocation_free();
         test_interface_calibration_is_metadata_aware_and_composes_once();
         test_prepared_nam_graph_switch_has_no_silent_gap();
         test_rate_and_architecture_limits();

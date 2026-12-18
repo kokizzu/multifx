@@ -50,6 +50,16 @@ latency, and memory reporting aligned across the interface and DSP.
   CPU. Do not add a chain-sized buffer or per-effect PCM conversion. Browser
   preset/library persistence for NAM assets remains gated on explicit,
   validated asset and provenance support.
+- Keep model-attached static normalization and Amp EQ distinct from serial
+  effect-picker stages. Their defaults are neutral/off; browser preset/scene
+  values apply only to a separately selected local NAM file whose exact hash
+  matches. Prepare the inactive fixed processor bank on the control thread,
+  then crossfade the old and new output settings for 25 ms without reloading
+  the model. Steady processing runs one bank; the live-transition reservation
+  is 1,296 B per model with no extra audio buffer, callback allocation, fixed
+  latency, or per-effect PCM conversion. Reject unsupported fields and bounds
+  before mutating preset state; keep complete host and saved-graph parity open
+  until each platform path is independently tested.
 - Electrical interface calibration is a separate control-thread profile, keyed
   by the exact endpoint/input identity. Derive the analog dBu represented by
   ADC full scale from the known analog reference dBu minus the measured input

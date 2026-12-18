@@ -58,6 +58,7 @@ public:
         double sample_rate_hz, std::optional<double> loudness_db,
         const PostProcessingOptions& options) noexcept;
     void process(std::span<float> mono_samples) noexcept;
+    [[nodiscard]] float process_sample(float mono_sample) noexcept;
     void reset() noexcept;
     // Audio-thread only. The caller computes the linear gain off callback and
     // publishes it through its lock-free control target. The filter ramps the

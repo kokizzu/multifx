@@ -7965,6 +7965,7 @@ let namModelMemoryBytes = 0;
 let namModelDesiredEnabled = false;
 let namInputCompensationDb = 0;
 let namToneTiltGainDb = 0;
+let namPostProcessing = null;
 let namModelFileHash = "";
 let playbackOffset = 0;
 let playbackStartedAt = 0;
@@ -8837,27 +8838,98 @@ function validateBrowserPresetName(value, label) {
   }
 }
 
-const BROWSER_PRESET_NAM_NEUTRAL_PARAMETERS = Object.freeze({
-  input_compensation_db: { type: "number", value: 0 },
+const BROWSER_PRESET_NAM_PARAMETER_SCHEMA = Object.freeze({
+  input_compensation_db: { type: "number", value: 0, minimum: -24, maximum: 24 },
   normalization_enabled: { type: "boolean", value: false },
-  normalization_trim_db: { type: "number", value: 0 },
+  normalization_trim_db: { type: "number", value: 0, minimum: -24, maximum: 24 },
   amp_eq_enabled: { type: "boolean", value: false },
-  amp_eq_bass_db: { type: "number", value: 0 },
-  amp_eq_mid_db: { type: "number", value: 0 },
-  amp_eq_treble_db: { type: "number", value: 0 },
+  amp_eq_bass_db: { type: "number", value: 0, minimum: -12, maximum: 12 },
+  amp_eq_mid_db: { type: "number", value: 0, minimum: -12, maximum: 12 },
+  amp_eq_treble_db: { type: "number", value: 0, minimum: -12, maximum: 12 },
   amp_eq_low_cut_enabled: { type: "boolean", value: false },
-  amp_eq_low_cut_hz: { type: "number", value: 80 },
+  amp_eq_low_cut_hz: { type: "number", value: 80, minimum: 20, maximum: 500 },
   amp_eq_high_cut_enabled: { type: "boolean", value: false },
-  amp_eq_high_cut_hz: { type: "number", value: 8000 },
-  amp_eq_low_mid_hz: { type: "number", value: 250 },
-  amp_eq_low_mid_db: { type: "number", value: 0 },
-  amp_eq_low_mid_q: { type: "number", value: 1 },
-  amp_eq_presence_hz: { type: "number", value: 3000 },
-  amp_eq_presence_db: { type: "number", value: 0 },
-  amp_eq_presence_q: { type: "number", value: 1 },
-  amp_eq_depth_db: { type: "number", value: 0 },
-  amp_eq_depth_hz: { type: "number", value: 100 },
+  amp_eq_high_cut_hz: { type: "number", value: 8000, minimum: 2000, maximum: 20000 },
+  amp_eq_low_mid_hz: { type: "number", value: 250, minimum: 80, maximum: 2000 },
+  amp_eq_low_mid_db: { type: "number", value: 0, minimum: -12, maximum: 12 },
+  amp_eq_low_mid_q: { type: "number", value: 1, minimum: 0.3, maximum: 4 },
+  amp_eq_presence_hz: { type: "number", value: 3000, minimum: 400, maximum: 12000 },
+  amp_eq_presence_db: { type: "number", value: 0, minimum: -12, maximum: 12 },
+  amp_eq_presence_q: { type: "number", value: 1, minimum: 0.3, maximum: 4 },
+  amp_eq_depth_db: { type: "number", value: 0, minimum: -6, maximum: 6 },
+  amp_eq_depth_hz: { type: "number", value: 100, minimum: 40, maximum: 250 },
 });
+const BROWSER_PRESET_NAM_POST_PROCESSING_KEYS = Object.freeze([
+  "normalization_enabled", "normalization_trim_db", "amp_eq_enabled",
+  "amp_eq_bass_db", "amp_eq_mid_db", "amp_eq_treble_db",
+  "amp_eq_low_cut_enabled", "amp_eq_low_cut_hz",
+  "amp_eq_high_cut_enabled", "amp_eq_high_cut_hz",
+  "amp_eq_low_mid_hz", "amp_eq_low_mid_db", "amp_eq_low_mid_q",
+  "amp_eq_presence_hz", "amp_eq_presence_db", "amp_eq_presence_q",
+  "amp_eq_depth_db", "amp_eq_depth_hz",
+]);
+const BROWSER_PRESET_NAM_DEFAULT_POST_PROCESSING = Object.freeze(
+  Object.fromEntries(BROWSER_PRESET_NAM_POST_PROCESSING_KEYS.map((key) => [
+    key, BROWSER_PRESET_NAM_PARAMETER_SCHEMA[key].value,
+  ])),
+);
+namPostProcessing = { ...BROWSER_PRESET_NAM_DEFAULT_POST_PROCESSING };
+
+function browserPresetNamParameterValues(parameters, label,
+                                         schemaVersion = 7,
+                                         includeDefaults = true) {
+  if (!Array.isArray(parameters) || parameters.length >
+      Object.keys(BROWSER_PRESET_NAM_PARAMETER_SCHEMA).length + 3) {
+    throw new Error(`${label} has too many NAM parameters.`);
+  }
+  const schemas = {
+    ...BROWSER_PRESET_NAM_PARAMETER_SCHEMA,
+    tone_tilt_gain_db: {
+      type: "number", value: 0, minimum: -6, maximum: 6,
+    },
+  };
+  const values = includeDefaults
+    ? Object.fromEntries(Object.entries(schemas).map(([id, schema]) => [
+      id, schema.value,
+    ]))
+    : {};
+  const seen = new Set();
+  for (const parameter of parameters) {
+    assertBrowserPresetObject(parameter, `${label} parameter`, [
+      "id", "type", "value",
+    ]);
+    validateBrowserPresetId(parameter.id, `${label} parameter ID`);
+    if (parameter.id === "model") {
+      if (!includeDefaults) {
+        throw new Error(`${label} scene overrides cannot replace the NAM model asset.`);
+      }
+      continue;
+    }
+    if (seen.has(parameter.id)) {
+      throw new Error(`${label} contains a duplicate NAM parameter.`);
+    }
+    seen.add(parameter.id);
+    const schema = schemas[parameter.id];
+    const validBoolean = schema?.type === "boolean" &&
+      typeof parameter.value === "boolean";
+    const validNumber = schema?.type === "number" &&
+      typeof parameter.value === "number" &&
+      Number.isFinite(parameter.value) &&
+      parameter.value >= schema.minimum &&
+      parameter.value <= schema.maximum;
+    if (!schema || parameter.type !== schema.type ||
+        !(validBoolean || validNumber) ||
+        (parameter.id === "tone_tilt_gain_db" && schemaVersion < 7)) {
+      throw new Error(`${label} has an unsupported or invalid NAM parameter.`);
+    }
+    values[parameter.id] = parameter.value;
+  }
+  if (includeDefaults && schemaVersion >= 7 &&
+      !seen.has("tone_tilt_gain_db")) {
+    throw new Error(`${label} native-v7 NAM stage requires tone_tilt_gain_db.`);
+  }
+  return values;
+}
 
 function browserPresetNamAssets(assets) {
   if (!Array.isArray(assets) || assets.length > 1) {
@@ -8897,101 +8969,44 @@ function browserPresetNamAssets(assets) {
 
 function browserPresetNamAsset(parameters, assetsById, label, schemaVersion = 7) {
   if (!Array.isArray(parameters) || parameters.length < 1 ||
-      parameters.length > Object.keys(BROWSER_PRESET_NAM_NEUTRAL_PARAMETERS).length + 3) {
-    throw new Error(`${label} requires one model reference and bounded neutral NAM settings.`);
+      parameters.length > Object.keys(BROWSER_PRESET_NAM_PARAMETER_SCHEMA).length + 3) {
+    throw new Error(`${label} requires one model reference and bounded NAM settings.`);
   }
-  let modelAsset = null;
-  let inputCompensationDb = 0;
-  let toneTiltGainDb = 0;
-  const seen = new Set();
-  for (const parameter of parameters) {
-    assertBrowserPresetObject(parameter, `${label} parameter`, [
-      "id", "type", "value",
-    ]);
-    validateBrowserPresetId(parameter.id, `${label} parameter ID`);
-    if (seen.has(parameter.id)) {
-      throw new Error(`${label} contains a duplicate parameter.`);
-    }
-    seen.add(parameter.id);
-    if (parameter.id === "model") {
-      if (parameter.type !== "asset" || typeof parameter.value !== "string") {
-        throw new Error(`${label} model must reference a NAM asset ID.`);
-      }
-      modelAsset = assetsById.get(parameter.value) ?? null;
-      if (!modelAsset) {
-        throw new Error(`${label} model must reference its declared NAM asset.`);
-      }
-      continue;
-    }
-    if (parameter.id === "input_compensation_db") {
-      if (parameter.type !== "number" ||
-          typeof parameter.value !== "number" ||
-          !Number.isFinite(parameter.value) ||
-          parameter.value < -24 || parameter.value > 24) {
-        throw new Error(`${label} NAM input compensation must be between -24 and +24 dB.`);
-      }
-      inputCompensationDb = parameter.value;
-      continue;
-    }
-    if (parameter.id === "tone_tilt_gain_db") {
-      if (schemaVersion < 7 || parameter.type !== "number" ||
-          typeof parameter.value !== "number" ||
-          !Number.isFinite(parameter.value) ||
-          parameter.value < -6 || parameter.value > 6) {
-        throw new Error(`${label} per-NAM Tone Tilt requires native schema v7 and must be between -6 and +6 dB.`);
-      }
-      toneTiltGainDb = parameter.value;
-      continue;
-    }
-    const expected = BROWSER_PRESET_NAM_NEUTRAL_PARAMETERS[parameter.id];
-    if (!expected || parameter.type !== expected.type ||
-        (expected.type === "number" &&
-         (typeof parameter.value !== "number" ||
-          !Number.isFinite(parameter.value))) ||
-        parameter.value !== expected.value) {
-      throw new Error(`${label} uses NAM compensation, normalization, or Amp EQ settings that the browser importer cannot apply.`);
-    }
+  const modelParameters = parameters.filter((parameter) =>
+    parameter?.id === "model");
+  if (modelParameters.length !== 1 ||
+      modelParameters[0].type !== "asset" ||
+      typeof modelParameters[0].value !== "string") {
+    throw new Error(`${label} must reference exactly one NAM asset ID.`);
   }
-  if (!modelAsset) throw new Error(`${label} must include a model asset reference.`);
-  if (schemaVersion >= 7 && !seen.has("tone_tilt_gain_db")) {
-    throw new Error(`${label} native-v7 NAM stage requires tone_tilt_gain_db.`);
+  const modelAsset = assetsById.get(modelParameters[0].value) ?? null;
+  if (!modelAsset) {
+    throw new Error(`${label} model must reference its declared NAM asset.`);
   }
-  return { asset: modelAsset, inputCompensationDb, toneTiltGainDb };
+  const values = browserPresetNamParameterValues(
+    parameters, label, schemaVersion, true,
+  );
+  const postProcessing = Object.fromEntries(
+    BROWSER_PRESET_NAM_POST_PROCESSING_KEYS.map((key) => [key, values[key]]),
+  );
+  return {
+    asset: modelAsset,
+    inputCompensationDb: values.input_compensation_db,
+    toneTiltGainDb: values.tone_tilt_gain_db,
+    postProcessing,
+  };
 }
 
 function browserPresetParameterValues(effectId, parameters, label,
-                                      includeDefaults = true) {
+                                      includeDefaults = true,
+                                      schemaVersion = 7) {
   if (!Array.isArray(parameters) || parameters.length > 64) {
     throw new Error(`${label} parameters must be a bounded array.`);
   }
   if (effectId === BROWSER_PRESET_NAM_EFFECT_ID) {
-    const schemas = {
-      input_compensation_db: {
-        type: "number", minimum: -24, maximum: 24, defaultValue: 0,
-      },
-      tone_tilt_gain_db: {
-        type: "number", minimum: -6, maximum: 6, defaultValue: 0,
-      },
-    };
-    const values = includeDefaults
-      ? { input_compensation_db: 0, tone_tilt_gain_db: 0 } : {};
-    const seen = new Set();
-    for (const parameter of parameters) {
-      assertBrowserPresetObject(
-        parameter, `${label} parameter`, ["id", "type", "value"],
-      );
-      const schema = schemas[parameter.id];
-      if (!schema || seen.has(parameter.id) ||
-          parameter.type !== schema.type ||
-          typeof parameter.value !== "number" ||
-          !Number.isFinite(parameter.value) ||
-          parameter.value < schema.minimum || parameter.value > schema.maximum) {
-        throw new Error(`${label} has an unsupported or invalid NAM parameter.`);
-      }
-      values[parameter.id] = parameter.value;
-      seen.add(parameter.id);
-    }
-    return values;
+    return browserPresetNamParameterValues(
+      parameters, label, schemaVersion, includeDefaults,
+    );
   }
   const schemas = effectId === "compressor"
     ? {
@@ -9253,6 +9268,7 @@ function parseBrowserPresetDocument(documentText) {
       browserPresetParameterValues(
         baseStage.effect_id, override.parameters,
         `Preset scene '${scene.id}' override`, false,
+        documentValue.schema_version,
       );
       if (baseStage.effect_id === BROWSER_PRESET_NAM_EFFECT_ID &&
           documentValue.schema_version < 7 &&
@@ -9285,6 +9301,7 @@ function resolveBrowserPresetState(documentValue, sceneId, currentEnabled) {
         return {
           input_compensation_db: settings.inputCompensationDb,
           tone_tilt_gain_db: settings.toneTiltGainDb,
+          ...settings.postProcessing,
         };
       })()
       : browserPresetParameterValues(
@@ -9329,6 +9346,7 @@ function resolveBrowserPresetState(documentValue, sceneId, currentEnabled) {
         stage.effect_id, override.parameters,
         `Preset scene '${scene.id}' override`,
         stage.effect_id !== BROWSER_PRESET_NAM_EFFECT_ID,
+        documentValue.schema_version,
       );
       Object.assign(stage.parameters, overrideParameters);
     }
@@ -9388,6 +9406,11 @@ function resolveBrowserPresetState(documentValue, sceneId, currentEnabled) {
       namStage?.parameters.input_compensation_db ?? 0,
     namToneTiltGainDb:
       namStage?.parameters.tone_tilt_gain_db ?? 0,
+    namPostProcessing: namStage
+      ? Object.fromEntries(BROWSER_PRESET_NAM_POST_PROCESSING_KEYS.map(
+        (key) => [key, namStage.parameters[key]],
+      ))
+      : null,
     namAssetSha256: namAsset?.sha256 ?? "",
   };
 }
@@ -9552,6 +9575,9 @@ function commitBrowserPresetState(state) {
   namToneTiltGainDb = state.namToneTiltGainDb;
   namToneTiltInput.value = String(namToneTiltGainDb);
   namToneTiltValue.value = `${namToneTiltGainDb.toFixed(1)} dB`;
+  if (state.namPostProcessing) {
+    namPostProcessing = { ...state.namPostProcessing };
+  }
   namModelEnabledInput.checked = state.namEnabled;
   updateNamControls();
   updateNamModelStatus();
@@ -9608,6 +9634,8 @@ async function applyBrowserPresetSelection() {
       namEnabled: state.namEnabled,
       namInputCompensationDb: state.namInputCompensationDb,
       namToneTiltGainDb: state.namToneTiltGainDb,
+      ...(state.namPostProcessing
+        ? { namPostProcessing: state.namPostProcessing } : {}),
     });
     const result = await appliedPromise;
     if (!result.accepted) {
@@ -13110,12 +13138,14 @@ async function uploadNamModelToWorklet(file) {
       buffer: bytes,
       inputCompensationDb: namInputCompensationDb,
       toneTiltGainDb: namToneTiltGainDb,
+      namPostProcessing,
     }, [bytes],
   );
   namModelWorkletNode = workletNode;
   namModelMemoryBytes = Number(result.modelMemoryBytes) || 0;
   namInputCompensationDb = Number(result.inputCompensationDb) || 0;
   namToneTiltGainDb = Number(result.toneTiltGainDb) || 0;
+  namPostProcessing = { ...result.namPostProcessing };
   chainMemoryBytes = Number(result.chainMemoryBytes) || chainMemoryBytes;
   wasmMemoryBytes = Number(result.wasmMemoryBytes) || wasmMemoryBytes;
   namModelFileHash = fileHash;
@@ -13206,8 +13236,12 @@ function updateNamModelStatus() {
     ? "exact-file SHA-256 unavailable"
     : `SHA-256 ${namModelFileHash}`;
   const state = namModelDesiredEnabled ? "enabled" : "loaded · bypassed";
+  const outputSettings = [
+    namPostProcessing?.normalization_enabled ? "normalization on" : "normalization off",
+    namPostProcessing?.amp_eq_enabled ? "Amp EQ on" : "Amp EQ off",
+  ].join(" · ");
   namModelStatus.textContent =
-    `${selectedNamModelFile.name} · ${bytesLabel(selectedNamModelFile.size)} · ${hashText} · ${state} · input ${namInputCompensationDb.toFixed(1)} dB · Tone Tilt ${namToneTiltGainDb.toFixed(1)} dB`;
+    `${selectedNamModelFile.name} · ${bytesLabel(selectedNamModelFile.size)} · ${hashText} · ${state} · input ${namInputCompensationDb.toFixed(1)} dB · Tone Tilt ${namToneTiltGainDb.toFixed(1)} dB · ${outputSettings}`;
 }
 
 async function loadNamModelFile(file) {
@@ -45326,9 +45360,25 @@ async function runNamModelWorkletBrowserSmokeTest(
   namToneTiltPresetFixture.output_dsp = defaultOutputDspSettings();
   namToneTiltPresetFixture.stages[0].parameters.push({
     id: "tone_tilt_gain_db", type: "number", value: 3,
+  }, {
+    id: "normalization_enabled", type: "boolean", value: true,
+  }, {
+    id: "normalization_trim_db", type: "number", value: 1,
+  }, {
+    id: "amp_eq_enabled", type: "boolean", value: true,
+  }, {
+    id: "amp_eq_bass_db", type: "number", value: 3,
+  }, {
+    id: "amp_eq_low_cut_enabled", type: "boolean", value: true,
+  }, {
+    id: "amp_eq_low_cut_hz", type: "number", value: 80,
   });
   namToneTiltPresetFixture.scenes[0].overrides[0].parameters.push({
     id: "tone_tilt_gain_db", type: "number", value: -2,
+  }, {
+    id: "normalization_trim_db", type: "number", value: -1,
+  }, {
+    id: "amp_eq_bass_db", type: "number", value: -3,
   });
   const parsedNamToneTiltPreset = parseBrowserPresetDocument(
     JSON.stringify(namToneTiltPresetFixture),
@@ -45346,6 +45396,15 @@ async function runNamModelWorkletBrowserSmokeTest(
       resolvedNamToneTiltScene.namToneTiltGainDb !== -2 ||
       resolvedNamToneTiltInheritedScene.namToneTiltGainDb !== 3) {
     throw new Error("Native-v7 base, scene, and inherited per-NAM Tone Tilt did not resolve independently.");
+  }
+  if (!resolvedNamToneTiltBase.namPostProcessing.normalization_enabled ||
+      resolvedNamToneTiltBase.namPostProcessing.normalization_trim_db !== 1 ||
+      resolvedNamToneTiltBase.namPostProcessing.amp_eq_enabled !== true ||
+      resolvedNamToneTiltBase.namPostProcessing.amp_eq_bass_db !== 3 ||
+      resolvedNamToneTiltScene.namPostProcessing.normalization_trim_db !== -1 ||
+      resolvedNamToneTiltScene.namPostProcessing.amp_eq_bass_db !== -3 ||
+      resolvedNamToneTiltInheritedScene.namPostProcessing.amp_eq_bass_db !== 3) {
+    throw new Error("Browser NAM normalization/Amp EQ base, scene, and inherited values did not resolve independently.");
   }
   const legacyNamV6Fixture = structuredClone(namToneTiltPresetFixture);
   legacyNamV6Fixture.schema_version = 6;
@@ -45414,6 +45473,21 @@ async function runNamModelWorkletBrowserSmokeTest(
   const invalidSceneNamCompensation = structuredClone(namPresetFixture);
   invalidSceneNamCompensation.scenes[0].overrides[0].parameters[0].value = -24.01;
   rejectedNamPresets.push(invalidSceneNamCompensation);
+  const outOfRangeAmpEq = structuredClone(namPresetFixture);
+  outOfRangeAmpEq.stages[0].parameters.push({
+    id: "amp_eq_bass_db", type: "number", value: 12.01,
+  });
+  rejectedNamPresets.push(outOfRangeAmpEq);
+  const invalidAmpEqFlag = structuredClone(namPresetFixture);
+  invalidAmpEqFlag.stages[0].parameters.push({
+    id: "amp_eq_enabled", type: "number", value: 1,
+  });
+  rejectedNamPresets.push(invalidAmpEqFlag);
+  const outOfRangeSceneNormalization = structuredClone(namPresetFixture);
+  outOfRangeSceneNormalization.scenes[0].overrides[0].parameters.push({
+    id: "normalization_trim_db", type: "number", value: 24.01,
+  });
+  rejectedNamPresets.push(outOfRangeSceneNormalization);
   const nonFinalNam = structuredClone(namPresetFixture);
   nonFinalNam.stages.push({
     id: "stage.after-nam",
@@ -45474,6 +45548,8 @@ async function runNamModelWorkletBrowserSmokeTest(
       appliedNamPreset.namInputCompensationTransitionFrames !== 256 ||
       appliedNamPreset.namToneTiltGainDb !== 3 ||
       appliedNamPreset.namToneTiltTransitionFrames !== 960 ||
+      appliedNamPreset.namPostProcessingTransitionFrames !== 1200 ||
+      appliedNamPreset.namPostProcessing?.amp_eq_bass_db !== 3 ||
       namToneTiltGainDb !== 3 || namToneTiltInput.value !== "3" ||
       namInputCompensationDb !== 6 || namInputCompensationInput.value !== "6" ||
       !namModelDesiredEnabled || namModelFileHash !== exactModelHash) {
@@ -45519,6 +45595,7 @@ async function runNamModelWorkletBrowserSmokeTest(
       transition.namInputCompensationTransitionFrames !== 256 ||
       transition.namToneTiltGainDb !== [-2, 3, 0][index] ||
       transition.namToneTiltTransitionFrames !== 960 ||
+      transition.namPostProcessingTransitionFrames !== [1200, 1200, 0][index] ||
       !Number.isInteger(transition.captureSampleCount) ||
       transition.captureSampleCount % 2 !== 0) ||
       presetEnable.captureSampleCount <= presetBypass.captureSampleCount ||

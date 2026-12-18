@@ -19,6 +19,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #if defined(__linux__)
@@ -110,6 +111,157 @@ void benchmark_post_stage(
               << "post_stage_use_percent_p999=" << percent(0.999) << '\n'
               << "post_stage_use_percent_max=" << percent(1.0) << '\n'
               << "post_stage_deadline_misses=" << misses << '\n';
+}
+
+void benchmark_live_post_processing(
+    tabletfx::nam::NamAmpModel& model,
+    const tabletfx::AudioBuffer& guitar,
+    const tabletfx::nam::PostProcessingOptions& target) {
+    const tabletfx::nam::PostProcessingOptions neutral{};
+    std::array<float, kBlockFrames * 2U> block{};
+    const std::size_t source_frames = guitar.frames() - kBlockFrames;
+    const auto process_block = [&](std::size_t block_index) {
+        const std::size_t frame = (block_index * kBlockFrames) % source_frames;
+        const std::size_t offset = frame * guitar.channels;
+        std::copy_n(guitar.interleaved.data() + offset,
+                    block.size(), block.data());
+        const auto start = std::chrono::steady_clock::now();
+        model.process(block, 2U);
+        const auto end = std::chrono::steady_clock::now();
+        if (model.processing_failed()) {
+            throw std::runtime_error(
+                "NAM output-processing benchmark reported a model failure");
+        }
+        return std::chrono::duration<double, std::milli>(end - start).count();
+    };
+    const auto process_transition = [&](const auto& record_block,
+                                        std::size_t first_block) {
+        if (!model.set_post_processing_options(target)) {
+            throw std::runtime_error(
+                "NAM output-processing benchmark rejected its target settings");
+        }
+        const std::size_t transition_frames =
+            model.post_processing_transition_frames();
+        if (transition_frames == 0U) {
+            throw std::runtime_error(
+                "NAM output-processing benchmark started no transition");
+        }
+        const std::size_t transition_blocks =
+            (transition_frames + kBlockFrames - 1U) / kBlockFrames;
+        for (std::size_t index = 0U; index < transition_blocks; ++index) {
+            record_block(first_block + index);
+        }
+        if (model.post_processing_transition_frames() != 0U) {
+            throw std::runtime_error(
+                "NAM output-processing benchmark transition did not finish");
+        }
+        return std::pair{transition_frames, transition_blocks};
+    };
+
+    (void)process_transition(
+        [&](std::size_t index) { (void)process_block(index); }, 0U);
+    for (std::size_t index = 0U; index < kWarmupBlocks; ++index) {
+        (void)process_block(index);
+    }
+    std::vector<double> steady_durations;
+    steady_durations.reserve(kMeasuredBlocks);
+    for (std::size_t index = 0U; index < kMeasuredBlocks; ++index) {
+        steady_durations.push_back(process_block(kWarmupBlocks + index));
+    }
+    std::sort(steady_durations.begin(), steady_durations.end());
+
+    if (!model.set_post_processing_options(neutral)) {
+        throw std::runtime_error(
+            "NAM output-processing benchmark rejected neutral settings");
+    }
+    const std::size_t neutral_transition_frames =
+        model.post_processing_transition_frames();
+    if (neutral_transition_frames == 0U) {
+        throw std::runtime_error(
+            "NAM output-processing benchmark started no neutral transition");
+    }
+    const std::size_t transition_blocks =
+        (neutral_transition_frames + kBlockFrames - 1U) / kBlockFrames;
+    std::size_t sequence_block = 0U;
+    for (std::size_t index = 0U; index < transition_blocks; ++index) {
+        (void)process_block(sequence_block++);
+    }
+    for (std::size_t index = 0U; index < kWarmupBlocks; ++index) {
+        (void)process_block(sequence_block++);
+    }
+
+    constexpr std::size_t kMeasuredTransitions = 250U;
+    std::vector<double> transition_durations;
+    transition_durations.reserve(kMeasuredTransitions *
+                                 transition_blocks * 2U);
+    std::size_t transition_frames = neutral_transition_frames;
+    for (std::size_t cycle = 0U; cycle < kMeasuredTransitions; ++cycle) {
+        const auto target_measurement = process_transition(
+            [&](std::size_t index) {
+                transition_durations.push_back(process_block(index));
+            }, sequence_block);
+        transition_frames = target_measurement.first;
+        sequence_block += target_measurement.second;
+
+        if (!model.set_post_processing_options(neutral)) {
+            throw std::runtime_error(
+                "NAM output-processing benchmark rejected neutral settings");
+        }
+        const std::size_t frames = model.post_processing_transition_frames();
+        if (frames != transition_frames) {
+            throw std::runtime_error(
+                "NAM output-processing transition duration changed between banks");
+        }
+        const std::size_t blocks = (frames + kBlockFrames - 1U) / kBlockFrames;
+        for (std::size_t index = 0U; index < blocks; ++index) {
+            transition_durations.push_back(process_block(sequence_block++));
+        }
+        if (model.post_processing_transition_frames() != 0U) {
+            throw std::runtime_error(
+                "NAM output-processing benchmark neutral fade did not finish");
+        }
+    }
+    std::sort(transition_durations.begin(), transition_durations.end());
+    const auto misses = [](const std::vector<double>& durations) {
+        return static_cast<std::size_t>(std::count_if(
+            durations.begin(), durations.end(), [](double milliseconds) {
+                return milliseconds >= kBlockDeadlineMs;
+            }));
+    };
+    const auto percent = [](std::vector<double>& durations, double fraction) {
+        return 100.0 * percentile(durations, fraction) / kBlockDeadlineMs;
+    };
+    tabletfx::nam::PostProcessor processor;
+    std::cout << "nam_post_processing_state_bytes="
+              << model.post_processing_memory_bytes() << '\n'
+              << "nam_post_processing_transition_extra_state_bytes="
+              << sizeof(tabletfx::nam::PostProcessor) << '\n'
+              << "nam_post_processing_fixed_latency_samples="
+              << processor.fixed_latency_samples() << '\n'
+              << "nam_post_processing_live_transition_frames="
+              << transition_frames << '\n'
+              << "nam_post_processing_live_transition_blocks="
+              << transition_blocks << '\n'
+              << "nam_post_processing_steady_use_percent_p50="
+              << percent(steady_durations, 0.50) << '\n'
+              << "nam_post_processing_steady_use_percent_p95="
+              << percent(steady_durations, 0.95) << '\n'
+              << "nam_post_processing_steady_use_percent_max="
+              << percent(steady_durations, 1.0) << '\n'
+              << "nam_post_processing_steady_deadline_misses="
+              << misses(steady_durations) << '\n'
+              << "nam_post_processing_transition_use_percent_p50="
+              << percent(transition_durations, 0.50) << '\n'
+              << "nam_post_processing_transition_use_percent_p95="
+              << percent(transition_durations, 0.95) << '\n'
+              << "nam_post_processing_transition_use_percent_p99="
+              << percent(transition_durations, 0.99) << '\n'
+              << "nam_post_processing_transition_use_percent_p999="
+              << percent(transition_durations, 0.999) << '\n'
+              << "nam_post_processing_transition_use_percent_max="
+              << percent(transition_durations, 1.0) << '\n'
+              << "nam_post_processing_transition_deadline_misses="
+              << misses(transition_durations) << '\n';
 }
 
 void benchmark_prepared_model_swap(
@@ -393,6 +545,7 @@ int main(int argc, char** argv) {
         combined.amp_eq = amp_eq.amp_eq;
         benchmark_post_stage("normalization-plus-amp-eq", combined,
                              amp.inspection().metadata.loudness_db, nam_output);
+        benchmark_live_post_processing(amp, guitar, combined);
 
         tabletfx::nam::PostProcessingOptions tone_tilt_neutral;
         benchmark_post_stage("per-nam-tone-tilt-neutral-warm",

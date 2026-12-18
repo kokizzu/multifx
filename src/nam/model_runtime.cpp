@@ -107,6 +107,25 @@ namespace {
     return true;
 }
 
+[[nodiscard]] bool same_post_processing_options(
+    const PostProcessingOptions& left,
+    const PostProcessingOptions& right) noexcept {
+    const AmpEqSettings& a = left.amp_eq;
+    const AmpEqSettings& b = right.amp_eq;
+    return left.normalization_enabled == right.normalization_enabled &&
+        left.normalization_trim_db == right.normalization_trim_db &&
+        a.enabled == b.enabled && a.bass_db == b.bass_db &&
+        a.mid_db == b.mid_db && a.treble_db == b.treble_db &&
+        a.low_cut_enabled == b.low_cut_enabled &&
+        a.high_cut_enabled == b.high_cut_enabled &&
+        a.low_cut_hz == b.low_cut_hz && a.high_cut_hz == b.high_cut_hz &&
+        a.low_mid_hz == b.low_mid_hz && a.low_mid_db == b.low_mid_db &&
+        a.low_mid_q == b.low_mid_q && a.presence_hz == b.presence_hz &&
+        a.presence_db == b.presence_db && a.presence_q == b.presence_q &&
+        a.depth_db == b.depth_db && a.depth_hz == b.depth_hz &&
+        left.tone_tilt_gain_db == right.tone_tilt_gain_db;
+}
+
 void validate_runtime_options(const ModelRuntimeOptions& options) {
     if (!std::isfinite(options.sample_rate_hz) ||
         options.sample_rate_hz < 8000.0 || options.sample_rate_hz > 384000.0 ||
@@ -140,7 +159,7 @@ ModelRuntimeErrorCode ModelRuntimeError::code() const noexcept {
 struct NamAmpModel::Impl {
     Inspection inspection;
     std::unique_ptr<::nam::DSP> dsp;
-    PostProcessor post_processor;
+    PostProcessor post_processors[2]{};
     std::vector<float> input_scratch;
     std::vector<float> output_scratch;
     std::atomic<std::uint32_t> input_compensation_db_bits{
@@ -151,12 +170,20 @@ struct NamAmpModel::Impl {
         std::bit_cast<std::uint32_t>(0.0F)};
     std::atomic<std::uint32_t> tone_tilt_target_gain_bits{
         std::bit_cast<std::uint32_t>(1.0F)};
+    std::atomic<std::uint32_t> post_processing_active_index{0U};
+    std::atomic<bool> post_processing_transition_active{false};
+    std::atomic<std::uint32_t> post_processing_transition_remaining{0U};
     float input_calibration_adjustment_db = 0.0F;
     float input_compensation_gain = 1.0F;
     float input_compensation_ramp_target_gain = 1.0F;
     float input_compensation_gain_step = 0.0F;
     std::uint16_t input_compensation_ramp_remaining = 0U;
     float tone_tilt_ramp_target_gain = 1.0F;
+    double sample_rate_hz = 48000.0;
+    PostProcessingOptions post_processing_options{};
+    std::uint32_t post_processing_transition_target_index = 1U;
+    std::uint32_t post_processing_transition_total = 0U;
+    std::uint32_t post_processing_transition_position = 0U;
     std::size_t max_block_frames = 0U;
     std::size_t weight_payload_bytes = 0U;
     bool weights_hash_verified = false;
@@ -195,12 +222,14 @@ NamAmpModel NamAmpModel::load_document(
 
     Inspection inspection = inspect_nam_document(
         document, options.inspection_limits);
-    PostProcessor post_processor;
-    if (!post_processor.prepare(options.sample_rate_hz,
-                                inspection.metadata.loudness_db,
-                                options.post_processing)) {
-        throw ModelRuntimeError(ModelRuntimeErrorCode::InvalidOptions,
-                                "NAM post-processing settings are outside the supported bounds");
+    PostProcessor post_processors[2]{};
+    for (PostProcessor& post_processor : post_processors) {
+        if (!post_processor.prepare(options.sample_rate_hz,
+                                    inspection.metadata.loudness_db,
+                                    options.post_processing)) {
+            throw ModelRuntimeError(ModelRuntimeErrorCode::InvalidOptions,
+                                    "NAM post-processing settings are outside the supported bounds");
+        }
     }
 
     bool hash_verified = false;
@@ -269,7 +298,10 @@ NamAmpModel NamAmpModel::load_document(
     auto impl = std::make_unique<Impl>();
     impl->inspection = std::move(inspection);
     impl->dsp = std::move(dsp);
-    impl->post_processor = std::move(post_processor);
+    impl->post_processors[0] = std::move(post_processors[0]);
+    impl->post_processors[1] = std::move(post_processors[1]);
+    impl->sample_rate_hz = options.sample_rate_hz;
+    impl->post_processing_options = options.post_processing;
     impl->input_scratch.resize(options.max_block_frames);
     impl->output_scratch.resize(options.max_block_frames);
     impl->input_compensation_db_bits.store(
@@ -374,6 +406,7 @@ bool NamAmpModel::set_tone_tilt_gain_db(const float value) noexcept {
     }
     const float gain = std::pow(10.0F, value / 20.0F);
     if (!std::isfinite(gain) || gain <= 0.0F) return false;
+    impl_->post_processing_options.tone_tilt_gain_db = value;
     impl_->tone_tilt_gain_db_bits.store(
         std::bit_cast<std::uint32_t>(value), std::memory_order_relaxed);
     impl_->tone_tilt_target_gain_bits.store(
@@ -381,12 +414,63 @@ bool NamAmpModel::set_tone_tilt_gain_db(const float value) noexcept {
     return true;
 }
 
+bool NamAmpModel::set_post_processing_options(
+    const PostProcessingOptions& options) noexcept {
+    if (!impl_ || !valid_post_processing_options(options) ||
+        impl_->post_processing_transition_active.load(
+            std::memory_order_acquire)) {
+        return false;
+    }
+    if (same_post_processing_options(options,
+                                    impl_->post_processing_options)) {
+        return true;
+    }
+
+    PostProcessor candidate;
+    if (!candidate.prepare(impl_->sample_rate_hz,
+                           impl_->inspection.metadata.loudness_db,
+                           options)) {
+        return false;
+    }
+    const std::uint32_t active = impl_->post_processing_active_index.load(
+        std::memory_order_acquire);
+    const std::uint32_t target = active == 0U ? 1U : 0U;
+    impl_->post_processors[target] = std::move(candidate);
+    impl_->post_processing_options = options;
+    const float tone_tilt_gain = std::pow(
+        10.0F, options.tone_tilt_gain_db / 20.0F);
+    impl_->tone_tilt_gain_db_bits.store(
+        std::bit_cast<std::uint32_t>(options.tone_tilt_gain_db),
+        std::memory_order_relaxed);
+    impl_->tone_tilt_target_gain_bits.store(
+        std::bit_cast<std::uint32_t>(tone_tilt_gain),
+        std::memory_order_release);
+    impl_->post_processing_transition_target_index = target;
+    impl_->post_processing_transition_total = static_cast<std::uint32_t>(
+        std::ceil(impl_->sample_rate_hz * PostProcessor::kSmoothingSeconds));
+    impl_->post_processing_transition_position = 0U;
+    impl_->post_processing_transition_remaining.store(
+        impl_->post_processing_transition_total, std::memory_order_relaxed);
+    impl_->post_processing_transition_active.store(
+        true, std::memory_order_release);
+    return true;
+}
+
+std::size_t NamAmpModel::post_processing_transition_frames() const noexcept {
+    return impl_ ? impl_->post_processing_transition_remaining.load(
+                       std::memory_order_acquire)
+                 : 0U;
+}
+
 std::size_t NamAmpModel::post_processing_memory_bytes() const noexcept {
-    return impl_ ? impl_->post_processor.memory_bytes() : 0U;
+    return impl_ ? 2U * sizeof(PostProcessor) : 0U;
 }
 
 float NamAmpModel::normalization_adjustment_db() const noexcept {
-    return impl_ ? impl_->post_processor.normalization_adjustment_db() : 0.0F;
+    if (!impl_) return 0.0F;
+    const std::uint32_t active = impl_->post_processing_active_index.load(
+        std::memory_order_acquire);
+    return impl_->post_processors[active].normalization_adjustment_db();
 }
 
 void NamAmpModel::process(std::span<float> interleaved,
@@ -497,11 +581,57 @@ void NamAmpModel::process_impl(std::span<float> interleaved,
             impl_->tone_tilt_target_gain_bits.load(std::memory_order_acquire));
         if (requested_tone_tilt_gain != impl_->tone_tilt_ramp_target_gain) {
             impl_->tone_tilt_ramp_target_gain = requested_tone_tilt_gain;
-            impl_->post_processor.set_tone_tilt_target_gain(
-                requested_tone_tilt_gain);
+            for (PostProcessor& processor : impl_->post_processors) {
+                processor.set_tone_tilt_target_gain(requested_tone_tilt_gain);
+            }
         }
-        impl_->post_processor.process(
-            std::span<float>(impl_->output_scratch.data(), block_frames));
+        std::span<float> output(
+            impl_->output_scratch.data(), block_frames);
+        std::size_t output_frame = 0U;
+        while (output_frame < output.size()) {
+            if (!impl_->post_processing_transition_active.load(
+                    std::memory_order_acquire)) {
+                const std::uint32_t active =
+                    impl_->post_processing_active_index.load(
+                        std::memory_order_acquire);
+                impl_->post_processors[active].process(
+                    output.subspan(output_frame));
+                break;
+            }
+
+            const std::uint32_t active =
+                impl_->post_processing_active_index.load(
+                    std::memory_order_acquire);
+            const std::uint32_t target =
+                impl_->post_processing_transition_target_index;
+            const std::uint32_t total =
+                impl_->post_processing_transition_total;
+            std::uint32_t& position =
+                impl_->post_processing_transition_position;
+            for (; output_frame < output.size() && position < total;
+                 ++output_frame) {
+                const float input = output[output_frame];
+                const float previous =
+                    impl_->post_processors[active].process_sample(input);
+                const float next =
+                    impl_->post_processors[target].process_sample(input);
+                const float mix = static_cast<float>(position + 1U) /
+                    static_cast<float>(total);
+                output[output_frame] = previous + (next - previous) * mix;
+                ++position;
+            }
+            if (position >= total) {
+                impl_->post_processing_active_index.store(
+                    target, std::memory_order_release);
+                impl_->post_processing_transition_remaining.store(
+                    0U, std::memory_order_relaxed);
+                impl_->post_processing_transition_active.store(
+                    false, std::memory_order_release);
+            } else {
+                impl_->post_processing_transition_remaining.store(
+                    total - position, std::memory_order_release);
+            }
+        }
         for (std::size_t frame = 0U; frame < block_frames; ++frame) {
             if (!std::isfinite(impl_->output_scratch[frame])) {
                 impl_->processing_failed.store(true, std::memory_order_release);

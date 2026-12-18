@@ -7246,3 +7246,44 @@ integrated. Captured PCM is decoded once at the input boundary, all stages share
 Float32, and final render is encoded once at the output boundary. Effects do
 not perform ADC/DAC or PCM-format conversion between stages. Physical endpoint
 continuity and human listening remain manual.
+
+## Live browser NAM normalization and Amp EQ settings (2026-12-18)
+
+Browser native-v2–v7 presets and scenes now carry bounded per-model input
+compensation, metadata normalization, and Amp EQ for one explicitly selected,
+exact-hash local NAM A2 file. Model bytes are not embedded or downloaded. The
+settings remain attached to the final NAM model stage and do not add a picker
+slot. Normalization is static metadata gain toward −18 LUFS with ±12 dB
+automatic correction and ±24 dB trim; it is not a detector, compressor, or
+limiter. Amp EQ is the fixed-state eight-filter model EQ described above.
+
+At 48 kHz the model runtime prepares the inactive processor bank on the control
+thread and crossfades old and new settings over 1,200 frames (25 ms). Steady
+processing runs one bank. The transition reserves two fixed 648 B banks (1,296
+B per loaded model, 648 B above the prior one-bank runtime), adds no audio
+buffer, callback allocation, or fixed algorithmic latency, and leaves the
+existing endpoint format path unchanged: the host decodes input once, effects
+share Float32, and the host encodes the final output once.
+
+On an AMD Ryzen 9 5950X Release build, with the vendored NAM Core A2 example and
+local Guitar-TECHS stereo DI, 48 kHz / 128-frame blocks (2.6667 ms budget), the
+benchmark measured 1,000 warm-up and 5,000 steady callbacks, then 5,000 blocks
+across 250 repeated changes in each direction. One no-compensation run reported:
+
+| Measurement | p50 | p95 | p99 | p99.9 | max | Misses |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Isolated normalization + eight-filter EQ stage | 0.0998% | 0.1140% | 0.1166% | 0.3870% | 0.5974% | 0 / 5,000 |
+| Full NAM model with settled settings | 5.3008% | 6.8961% | — | — | 20.9957% | 0 / 5,000 |
+| Full NAM model while the settings crossfade | 5.9803% | 7.0993% | 8.9860% | 12.8925% | 17.5115% | 0 / 5,000 |
+
+These callback timings exclude control-thread preparation of the inactive
+processor bank; that preparation runs before the live transition is requested.
+They are a single desktop run under unrecorded host load, not target-device or
+hard real-time guarantees. The HeadlessChrome 151 production AudioWorklet test
+uses the local A2 file and Guitar-TECHS DI, confirms bounded preset/scene
+settings, audible processing, no silent transition blocks, no non-finite
+samples, no Worklet restart, and unchanged chain/WASM memory. Its 1 ms timer
+fallback cannot measure callback CPU precisely; browser CPU remains unmeasured.
+Windows cross-compilation confirms the shared C++ runtime builds there, but the
+Windows saved-preset editor, Android app graph, physical endpoint playback, and
+human listening remain separate work.

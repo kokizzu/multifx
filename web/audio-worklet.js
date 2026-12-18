@@ -159,6 +159,98 @@ const DEFAULT_OUTPUT_DSP_SETTINGS = {
   },
 };
 
+const NAM_POST_PROCESSING_KEYS = [
+  "normalization_enabled", "normalization_trim_db", "amp_eq_enabled",
+  "amp_eq_bass_db", "amp_eq_mid_db", "amp_eq_treble_db",
+  "amp_eq_low_cut_enabled", "amp_eq_low_cut_hz",
+  "amp_eq_high_cut_enabled", "amp_eq_high_cut_hz",
+  "amp_eq_low_mid_hz", "amp_eq_low_mid_db", "amp_eq_low_mid_q",
+  "amp_eq_presence_hz", "amp_eq_presence_db", "amp_eq_presence_q",
+  "amp_eq_depth_db", "amp_eq_depth_hz",
+];
+const NAM_POST_PROCESSING_DEFAULTS = Object.freeze({
+  normalization_enabled: false,
+  normalization_trim_db: 0,
+  amp_eq_enabled: false,
+  amp_eq_bass_db: 0,
+  amp_eq_mid_db: 0,
+  amp_eq_treble_db: 0,
+  amp_eq_low_cut_enabled: false,
+  amp_eq_low_cut_hz: 80,
+  amp_eq_high_cut_enabled: false,
+  amp_eq_high_cut_hz: 8000,
+  amp_eq_low_mid_hz: 250,
+  amp_eq_low_mid_db: 0,
+  amp_eq_low_mid_q: 1,
+  amp_eq_presence_hz: 3000,
+  amp_eq_presence_db: 0,
+  amp_eq_presence_q: 1,
+  amp_eq_depth_db: 0,
+  amp_eq_depth_hz: 100,
+});
+const NAM_POST_PROCESSING_BOUNDS = Object.freeze({
+  normalization_trim_db: [-24, 24],
+  amp_eq_bass_db: [-12, 12],
+  amp_eq_mid_db: [-12, 12],
+  amp_eq_treble_db: [-12, 12],
+  amp_eq_low_cut_hz: [20, 500],
+  amp_eq_high_cut_hz: [2000, 20000],
+  amp_eq_low_mid_hz: [80, 2000],
+  amp_eq_low_mid_db: [-12, 12],
+  amp_eq_low_mid_q: [0.3, 4],
+  amp_eq_presence_hz: [400, 12000],
+  amp_eq_presence_db: [-12, 12],
+  amp_eq_presence_q: [0.3, 4],
+  amp_eq_depth_db: [-6, 6],
+  amp_eq_depth_hz: [40, 250],
+});
+
+function validNamPostProcessingSettings(value) {
+  if (value === null || typeof value !== "object" || Array.isArray(value) ||
+      Object.keys(value).length !== NAM_POST_PROCESSING_KEYS.length ||
+      NAM_POST_PROCESSING_KEYS.some((key) =>
+        !Object.prototype.hasOwnProperty.call(value, key))) return false;
+  for (const key of NAM_POST_PROCESSING_KEYS) {
+    const setting = value[key];
+    if (typeof NAM_POST_PROCESSING_DEFAULTS[key] === "boolean") {
+      if (typeof setting !== "boolean") return false;
+      continue;
+    }
+    const bounds = NAM_POST_PROCESSING_BOUNDS[key];
+    if (typeof setting !== "number" || !Number.isFinite(setting) ||
+        setting < bounds[0] || setting > bounds[1]) return false;
+  }
+  return true;
+}
+
+function namPostProcessingValues(value, toneTiltGainDb) {
+  return new Float32Array([
+    value.normalization_enabled ? 1 : 0,
+    value.normalization_trim_db,
+    value.amp_eq_enabled ? 1 : 0,
+    value.amp_eq_bass_db,
+    value.amp_eq_mid_db,
+    value.amp_eq_treble_db,
+    value.amp_eq_low_cut_enabled ? 1 : 0,
+    value.amp_eq_low_cut_hz,
+    value.amp_eq_high_cut_enabled ? 1 : 0,
+    value.amp_eq_high_cut_hz,
+    value.amp_eq_low_mid_hz,
+    value.amp_eq_low_mid_db,
+    value.amp_eq_low_mid_q,
+    value.amp_eq_presence_hz,
+    value.amp_eq_presence_db,
+    value.amp_eq_presence_q,
+    value.amp_eq_depth_db,
+    value.amp_eq_depth_hz,
+    toneTiltGainDb,
+  ]);
+}
+
+function equalNamPostProcessingSettings(left, right) {
+  return NAM_POST_PROCESSING_KEYS.every((key) => left[key] === right[key]);
+}
+
 function configureMultiDelay(module, chain, parameters = {}) {
   const defaults = [
     { timeMs: 250, timeMode: 0, division: 4, feedback: 0, crossFeedback: 0, level: 1, pan: 0.1, chorusRateHz: 0.5, chorusDepthMs: 0, bandpassFrequencyHz: 1000, bandpassQ: 1, combTimeMs: 2, combFeedback: 0.5 },
@@ -590,6 +682,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
     this.namModelEnabled = false;
     this.namInputCompensationDb = 0;
     this.namToneTiltGainDb = 0;
+    this.namPostProcessing = { ...NAM_POST_PROCESSING_DEFAULTS };
     this.pendingLooperLayerImport = null;
     this.pendingLooperSlotImport = null;
     this.completedLooperSlotImport = null;
@@ -1840,8 +1933,10 @@ class TabletFxProcessor extends AudioWorkletProcessor {
     const requestedToneTiltGainDb =
       message.toneTiltGainDb === undefined
         ? this.namToneTiltGainDb : message.toneTiltGainDb;
+    const requestedNamPostProcessing = message.namPostProcessing === undefined
+      ? this.namPostProcessing : message.namPostProcessing;
     if (!this.ready || !this.module || !this.chain || !this.module.HEAPU8 ||
-        typeof this.module._tf_chain_load_nam_document !== "function" ||
+        typeof this.module._tf_chain_load_nam_document_with_post_processing !== "function" ||
         typeof this.module._tf_chain_set_nam_tone_tilt_gain_db !== "function") {
       this.port.postMessage({
         type: "nam-model-load-result", requestId, accepted: false,
@@ -1883,16 +1978,35 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       });
       return;
     }
+    if (!validNamPostProcessingSettings(requestedNamPostProcessing)) {
+      this.port.postMessage({
+        type: "nam-model-load-result", requestId, accepted: false,
+        message: "NAM normalization and Amp EQ settings are invalid.",
+      });
+      return;
+    }
 
     let pointer = 0;
+    let settingsPointer = 0;
     let accepted = false;
     let failureMessage = "The shared NAM chain rejected this model.";
     try {
       pointer = this.module._malloc(documentBuffer.byteLength);
       if (!pointer) throw new Error("The bounded WASM heap has no room for this NAM file.");
+      const postProcessingValues = namPostProcessingValues(
+        requestedNamPostProcessing, requestedToneTiltGainDb,
+      );
+      settingsPointer = this.module._malloc(
+        postProcessingValues.length * Float32Array.BYTES_PER_ELEMENT,
+      );
+      if (!settingsPointer) {
+        throw new Error("The bounded WASM heap has no room for NAM processing settings.");
+      }
       this.module.HEAPU8.set(new Uint8Array(documentBuffer), pointer);
-      accepted = this.module._tf_chain_load_nam_document(
+      this.module.HEAPF32.set(postProcessingValues, settingsPointer >>> 2);
+      accepted = this.module._tf_chain_load_nam_document_with_post_processing(
         this.chain, pointer, documentBuffer.byteLength,
+        settingsPointer, postProcessingValues.length,
       ) === 1;
       if (accepted && this.module._tf_chain_set_nam_input_compensation_db(
         this.chain, requestedInputCompensationDb,
@@ -1915,6 +2029,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
     } catch (error) {
       failureMessage = error instanceof Error ? error.message : String(error);
     } finally {
+      if (settingsPointer) this.module._free(settingsPointer);
       if (pointer) this.module._free(pointer);
     }
     if (accepted) {
@@ -1922,6 +2037,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       this.namModelEnabled = false;
       this.namInputCompensationDb = requestedInputCompensationDb;
       this.namToneTiltGainDb = requestedToneTiltGainDb;
+      this.namPostProcessing = { ...requestedNamPostProcessing };
     }
     this.port.postMessage({
       type: "nam-model-load-result", requestId, accepted,
@@ -1929,6 +2045,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       enabled: this.namModelEnabled,
       inputCompensationDb: this.namInputCompensationDb,
       toneTiltGainDb: this.namToneTiltGainDb,
+      namPostProcessing: { ...this.namPostProcessing },
       modelMemoryBytes: accepted
         ? this.module._tf_chain_nam_memory_lower_bound_bytes(this.chain) : 0,
       chainMemoryBytes: this.module._tf_chain_memory_bytes(this.chain),
@@ -2021,6 +2138,62 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         : errorPointer ? this.module.UTF8ToString(errorPointer)
           : "Load a NAM model and choose Tone Tilt from -6 to +6 dB.",
     });
+  }
+
+  applyNamPostProcessingSettings(value, toneTiltGainDb) {
+    const available = this.ready && this.module && this.chain &&
+      this.namModelLoaded &&
+      typeof this.module._tf_chain_set_nam_post_processing === "function" &&
+      typeof this.module._tf_chain_nam_post_processing_transition_frames === "function";
+    if (!available || !validNamPostProcessingSettings(value)) {
+      return { accepted: false, transitionFrames: 0,
+        message: "The NAM model or its normalization/Amp EQ controls are unavailable." };
+    }
+    const changed = !equalNamPostProcessingSettings(
+      this.namPostProcessing, value,
+    ) || toneTiltGainDb !== this.namToneTiltGainDb;
+    if (!changed) {
+      return { accepted: true, transitionFrames: 0,
+        namPostProcessing: { ...this.namPostProcessing } };
+    }
+    if (this.module._tf_chain_nam_post_processing_transition_frames(
+      this.chain,
+    ) > 0) {
+      return { accepted: false, transitionFrames: 0,
+        message: "Wait for the current NAM output processing fade to finish." };
+    }
+
+    const values = namPostProcessingValues(value, toneTiltGainDb);
+    const pointer = this.module._malloc(
+      values.length * Float32Array.BYTES_PER_ELEMENT,
+    );
+    if (!pointer) {
+      return { accepted: false, transitionFrames: 0,
+        message: "The bounded WASM heap has no room for NAM processing settings." };
+    }
+    let accepted = false;
+    try {
+      this.module.HEAPF32.set(values, pointer >>> 2);
+      accepted = this.module._tf_chain_set_nam_post_processing(
+        this.chain, pointer, values.length,
+      ) === 1;
+    } finally {
+      this.module._free(pointer);
+    }
+    if (accepted) this.namPostProcessing = { ...value };
+    const errorPointer = !accepted
+      ? this.module._tf_chain_nam_last_error_message(this.chain) : 0;
+    return {
+      accepted,
+      transitionFrames: accepted
+        ? Math.round((globalThis.sampleRate || 48000) * 0.025) : 0,
+      namPostProcessing: { ...this.namPostProcessing },
+      message: accepted
+        ? "NAM normalization/Amp EQ applied with a 25 ms crossfade."
+        : errorPointer
+          ? this.module.UTF8ToString(errorPointer)
+          : "NAM output processing settings were rejected.",
+    };
   }
 
   configurePitchArpeggiator(values) {
@@ -2806,9 +2979,13 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       const hasNamToneTilt = Object.prototype.hasOwnProperty.call(
         message, "namToneTiltGainDb",
       );
+      const hasNamPostProcessing = Object.prototype.hasOwnProperty.call(
+        message, "namPostProcessing",
+      );
       const requestedNamEnabled = message.namEnabled;
       const requestedNamInputCompensationDb = message.namInputCompensationDb;
       const requestedNamToneTiltGainDb = message.namToneTiltGainDb;
+      const requestedNamPostProcessing = message.namPostProcessing;
       const requestedOutputDsp = message.outputDsp;
       const namInputCompensationValid = !hasNamInputCompensation || (
         typeof requestedNamInputCompensationDb === "number" &&
@@ -2824,6 +3001,22 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         requestedNamToneTiltGainDb <= 6 &&
         (this.namModelLoaded || requestedNamToneTiltGainDb === 0)
       );
+      const namPostProcessingValid = !hasNamPostProcessing || (
+        this.namModelLoaded &&
+        validNamPostProcessingSettings(requestedNamPostProcessing) &&
+        typeof this.module._tf_chain_set_nam_post_processing === "function" &&
+        typeof this.module._tf_chain_nam_post_processing_transition_frames === "function"
+      );
+      const namPostProcessingChanged = hasNamPostProcessing &&
+        validNamPostProcessingSettings(requestedNamPostProcessing) &&
+        !equalNamPostProcessingSettings(
+          this.namPostProcessing, requestedNamPostProcessing,
+        );
+      const namPostProcessingTransitionPending =
+        namPostProcessingChanged && this.namModelLoaded &&
+        this.module && this.chain &&
+        typeof this.module._tf_chain_nam_post_processing_transition_frames === "function" &&
+        this.module._tf_chain_nam_post_processing_transition_frames(this.chain) > 0;
       const outputDspValid = !hasOutputDsp ||
         validOutputDspSettings(requestedOutputDsp, this.channels);
       const hasObject = (value) => value !== null &&
@@ -2976,6 +3169,14 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         accepted = false;
         failedField = "namToneTiltGainDb";
       }
+      if (accepted && !namPostProcessingValid) {
+        accepted = false;
+        failedField = "namPostProcessing";
+      }
+      if (accepted && namPostProcessingTransitionPending) {
+        accepted = false;
+        failedField = "namPostProcessingTransition";
+      }
       if (accepted && (!stageParameterShapeValid ||
           !compressorValid ||
           !hasExactKeys(stageParameters["clean-boost"], cleanBoostKeys) ||
@@ -3125,6 +3326,21 @@ class TabletFxProcessor extends AudioWorkletProcessor {
           );
         }
       }
+      let namPostProcessingTransitionFrames = 0;
+      if (accepted && hasNamPostProcessing) {
+        const postProcessingResult = this.applyNamPostProcessingSettings(
+          requestedNamPostProcessing,
+          hasNamToneTilt ? requestedNamToneTiltGainDb : this.namToneTiltGainDb,
+        );
+        if (!postProcessingResult.accepted) {
+          accepted = false;
+          failedField = "namPostProcessing";
+          rollbackSucceeded = false;
+        } else {
+          namPostProcessingTransitionFrames =
+            postProcessingResult.transitionFrames;
+        }
+      }
       this.port.postMessage({
         type: "versioned-preset-applied",
         requestId: Number.isSafeInteger(message.requestId) ? message.requestId : -1,
@@ -3139,6 +3355,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         namInputCompensationTransitionFrames,
         namToneTiltGainDb: this.namToneTiltGainDb,
         namToneTiltTransitionFrames,
+        namPostProcessing: { ...this.namPostProcessing },
+        namPostProcessingTransitionFrames,
         rollbackSucceeded,
         captureSampleCount: this.captureOffset,
         memoryBytes: this.module._tf_chain_memory_bytes(this.chain),

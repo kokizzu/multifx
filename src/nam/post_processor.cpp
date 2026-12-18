@@ -158,38 +158,38 @@ bool PostProcessor::prepare(
 }
 
 void PostProcessor::process(std::span<float> mono_samples) noexcept {
-    for (float& sample : mono_samples) {
-        float value = sample;
-        if (eq_active_) {
-            float filtered = value;
-            for (std::size_t index = 0U; index < filter_count_; ++index) {
-                filtered = filters_[index].process(filtered);
-            }
-            if (eq_mix_remaining_ > 0U) {
-                eq_mix_ = std::min(1.0F, eq_mix_ + eq_mix_step_);
-                --eq_mix_remaining_;
-                if (eq_mix_remaining_ == 0U) eq_mix_ = 1.0F;
-            }
-            value += (filtered - value) * eq_mix_;
+    for (float& sample : mono_samples) sample = process_sample(sample);
+}
+
+float PostProcessor::process_sample(const float mono_sample) noexcept {
+    float value = mono_sample;
+    if (eq_active_) {
+        float filtered = value;
+        for (std::size_t index = 0U; index < filter_count_; ++index) {
+            filtered = filters_[index].process(filtered);
         }
-        if (normalization_active_) {
-            if (normalization_remaining_ > 0U) {
-                normalization_gain_ += normalization_step_;
-                --normalization_remaining_;
-                if (normalization_remaining_ == 0U) {
-                    normalization_gain_ = normalization_target_;
-                }
-            }
-            value *= normalization_gain_;
+        if (eq_mix_remaining_ > 0U) {
+            eq_mix_ = std::min(1.0F, eq_mix_ + eq_mix_step_);
+            --eq_mix_remaining_;
+            if (eq_mix_remaining_ == 0U) eq_mix_ = 1.0F;
         }
-        // Advance the 1 kHz TPT state even at neutral gain. This keeps the
-        // filter warm so an off-callback parameter update can ramp smoothly
-        // without an activation transient.
-        (void)tone_tilt_.next_tone_tilt_gain();
-        value = tone_tilt_.process_tone_tilt(
-            value, tone_tilt_.states_[0]);
-        sample = value;
+        value += (filtered - value) * eq_mix_;
     }
+    if (normalization_active_) {
+        if (normalization_remaining_ > 0U) {
+            normalization_gain_ += normalization_step_;
+            --normalization_remaining_;
+            if (normalization_remaining_ == 0U) {
+                normalization_gain_ = normalization_target_;
+            }
+        }
+        value *= normalization_gain_;
+    }
+    // Advance the 1 kHz TPT state even at neutral gain. This keeps the
+    // filter warm so an off-callback parameter update can ramp smoothly
+    // without an activation transient.
+    (void)tone_tilt_.next_tone_tilt_gain();
+    return tone_tilt_.process_tone_tilt(value, tone_tilt_.states_[0]);
 }
 
 void PostProcessor::set_tone_tilt_target_gain(float linear_gain) noexcept {
