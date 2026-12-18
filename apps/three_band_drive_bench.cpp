@@ -93,6 +93,8 @@ bool run_benchmark() {
     const double p50_ns = percentile(durations, 0.50);
     const double p95_ns = percentile(durations, 0.95);
     const double p99_ns = percentile(durations, 0.99);
+    const double p999_ns = percentile(durations, 0.999);
+    const double maximum_ns = durations.back();
     const double p99_percent = percent_of_deadline(p99_ns);
     std::cout << std::fixed << std::setprecision(4)
               << "ThreeBandDrive isolated native benchmark; 48 kHz stereo, "
@@ -110,6 +112,10 @@ bool run_benchmark() {
               << " p95_deadline_percent=" << percent_of_deadline(p95_ns)
               << " callback_p99_us=" << p99_ns / 1000.0
               << " p99_deadline_percent=" << p99_percent
+              << " callback_p99_9_us=" << p999_ns / 1000.0
+              << " p99_9_deadline_percent=" << percent_of_deadline(p999_ns)
+              << " callback_max_us=" << maximum_ns / 1000.0
+              << " max_deadline_percent=" << percent_of_deadline(maximum_ns)
               << " finite_output=" << (finite_output ? "true" : "false")
               << " checksum=" << checksum << '\n'
               << "aliasing_note=nonlinear shaping is not oversampled; alias "

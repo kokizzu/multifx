@@ -7458,3 +7458,34 @@ compatibility but is not physical WASAPI playback evidence. PCM remains at the
 input/output boundaries; all effects share the existing Float32 path, with no
 per-effect ADC/DAC or sample-format conversion. Manual listening and physical
 endpoint tests remain open.
+
+## ToneGrid `feature/bassv1` partial three-band drive core (2026-12-19)
+
+The project-authored `ThreeBandDrive` core is an independently implemented
+subset of the unmerged ToneGrid `feature/bassv1` TRI-DRIVE. Two complementary
+cascaded one-pole splits produce Low/Mid/High bands; Low remains clean while
+Mid and High use separate normalized base-rate shaping. The neutral default
+has zero drive. Crossover, level, drive, mute, and solo controls ramp over
+10 ms. The processor supports mono/stereo, uses 216 B of object/state memory,
+adds no fixed sample latency or audio buffer, and allocates nothing while
+processing. The nonlinear path is not oversampled, so alias products are
+possible. There is no cabinet/IR path, mode bank, post-EQ, preset/UI/picker, or
+live-host integration yet; this is not TRI-DRIVE DSP or sound parity.
+
+`make -s test-three-band-drive` passes its focused native signal, parameter,
+reset, bounds, and allocation checks. `make -s bench-three-band-drive` uses an
+AMD Ryzen 9 5950X, GCC 13.3.0, CMake Release, 48 kHz stereo, 128 frames
+(2.6667 ms callback budget), 3,000 warm-up calls, and 20,000 measured calls.
+The latest isolated processor run reports:
+
+| p50 | p95 | p99 | p99.9 | Maximum | Deadline misses | Process allocations | State | Fixed latency |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0.0900% | 0.1129% | 0.1733% | 0.3169% | 1.1554% | 0/20,000 | 0 | 216 B | 0 frames |
+
+These are processor-call timings on one desktop run, not total-chain,
+browser/Windows, or target-device guarantees. Benchmark sampling exposes
+rare scheduling outliers; no audio deadline miss occurred in this run.
+Endpoint PCM is still decoded once at capture, processed in shared Float32,
+and encoded once at final output; no effect performs per-stage ADC/DAC or PCM
+conversion. Picker, browser/WASM, Windows and saved-state integration remain
+open before this can be treated as an end-to-end feature.

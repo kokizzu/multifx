@@ -1270,6 +1270,23 @@ verify-tonegrid-status-refresh:
 test-tonegrid-status-refresh:
 	$(PYTHON) scripts/test_tonegrid_status_refresh.py
 
+# Record the partial, independently authored ToneGrid TRI-DRIVE native core.
+.PHONY: plan-tonegrid-tridrive-core-checkpoint \
+	apply-tonegrid-tridrive-core-checkpoint \
+	verify-tonegrid-tridrive-core-checkpoint \
+	test-tonegrid-tridrive-core-checkpoint
+plan-tonegrid-tridrive-core-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_tridrive_core_checkpoint.py plan
+
+apply-tonegrid-tridrive-core-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_tridrive_core_checkpoint.py apply
+
+verify-tonegrid-tridrive-core-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_tridrive_core_checkpoint.py verify
+
+test-tonegrid-tridrive-core-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_tridrive_core_checkpoint.py
+
 # Local LEARN notebook publication ledger; does not advance the independent
 # flagship checkpoint, cursors, or general research queue.
 .PHONY: plan-tonegrid-learn-notebook-checkpoint \
