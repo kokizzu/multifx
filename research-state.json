@@ -66,6 +66,96 @@
   },
   "completed_checkpoints": [
     {
+      "name": "ToneGrid browser/WASM separate Dattorro output-reverb route",
+      "date": "2026-12-18",
+      "device": "HeadlessChrome 151 with the existing local prerecorded Guitar-TECHS stereo DI; native processor timing on Ryzen 9 5950X, GCC 13.3.0, CMake Release. No physical audio device was tested.",
+      "feature": "Persist and apply the separate default-off Dattorro Room/Plate/Large post-chain output route in browser/WASM and accept native preset v4 on the existing AudioWorklet chain, outside the 13 serial pedal slots.",
+      "category": "source-inspired browser/WASM output DSP and preset integration",
+      "source_revision": {
+        "commit": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "tree": "805ded65b61b76758a352598e5baf7a9a2d0cf5f"
+      },
+      "project_controls": {
+        "native_preset_schema": 4,
+        "browser_scene_schema": 11,
+        "native_preset_import_versions": [
+          2,
+          3,
+          4
+        ],
+        "legacy_browser_schemas": [
+          1,
+          10
+        ],
+        "transition_frames": 256,
+        "default_enabled": false,
+        "modes": [
+          "room",
+          "plate",
+          "large"
+        ],
+        "time_seconds": [
+          0.2,
+          10.0
+        ],
+        "predelay_ms": [
+          0,
+          100
+        ],
+        "color_percent": [
+          0,
+          100
+        ],
+        "mix_percent": [
+          0,
+          100
+        ],
+        "initial_values": {
+          "mode": "room",
+          "time_seconds": 1.5,
+          "predelay_ms": 12,
+          "color_percent": 40,
+          "mix_percent": 15
+        },
+        "qualification": "Controls are project-authored and source-referenced. The route does not claim ToneGrid DSP, topology, or sound parity."
+      },
+      "verification": {
+        "browser_playback_and_switching": "make -s web-test-effect-switch-continuity-cached passes HeadlessChrome 151 with the local Guitar-TECHS stereo DI. Native-v4 preset import and schema-v11 scene settings enable and bypass Plate on the same worklet. Both transitions span 256 frames: enable maximum adjacent step 0.007376 / limit 0.027376; bypass 0.008036 / limit 0.028036. On-versus-bypass captured output difference RMS is 0.090747. No silent transition blocks or worklet restart were observed.",
+        "schema_and_sharing": "make -s web-test-scene-share, web-test-preset-share, web-test-preset-library, and web-test-diagnostics pass. Scene v1-v10 migrations default output reverb off; future fields reject under legacy schemas before state mutation. v4 preset sharing and local library validation preserve the typed route.",
+        "memory": "During browser switching, output-DSP memory stays 973892 B, chain memory 103834224 B, and WASM memory 120848384 B. Dattorro state contributes 165004 B; no chain-sized audio buffer is added.",
+        "native_processor_cpu": "Repeat Ryzen 9 5950X Release benchmark at 48 kHz stereo/128 frames (2.6667 ms budget, 2000 warm-up and 20000 measured callbacks): Room/Plate/Large processor-only p95 0.95291%/1.04404%/1.15429%, 0/20000 deadline misses and zero processing allocations. Maximum samples 25.28243%/7.68319%/10.19201% are isolated desktop outliers. Browser callback CPU remains unmeasured.",
+        "audio_boundary": "The browser AudioWorklet stays Float32. Native hosts decode endpoint PCM once at capture, retain Float32 through the graph, and encode once at final render; no effect performs per-stage ADC/DAC or PCM conversion.",
+        "documentation": "README.md, IMPLEMENTATION_CHECKLIST.md, and LATENCY_AND_QUALITY.md record schema migration, control defaults, no-gap tests, CPU and memory evidence, and remaining route/platform limits. make -s test-docs verifies 326 source requirements / 354 tracked rows."
+      },
+      "remaining": [
+        "Browser callback CPU profiling and human reverb-quality listening remain unmeasured.",
+        "Separate Spring, Tone Tilt, and ADT output placements plus Android full-graph integration remain open.",
+        "Sustained physical Android, Windows, and Linux endpoint playback and target-device timing remain manual.",
+        "No ToneGrid source code or third-party assets were copied; DSP and sound parity are not claimed."
+      ],
+      "official_sources": {
+        "urls": [
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/OutputDspParameters.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/OutputDspState.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/OutputDspNodes.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Effects/Reverb/ReverbParameters.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Effects/Reverb/DattorroReverbCore.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Effects/Reverb/ReverbProcessor.cpp"
+        ]
+      },
+      "source_urls": [
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/OutputDspParameters.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/OutputDspState.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/OutputDspNodes.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Effects/Reverb/ReverbParameters.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Effects/Reverb/DattorroReverbCore.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Effects/Reverb/ReverbProcessor.cpp"
+      ],
+      "qualification": "This is an independently authored C++/WASM route guided by the pinned ToneGrid source behavior. Room/Plate/Large mode availability and control similarity do not establish source-code, DSP, or audio parity.",
+      "implementation_commit": "55c9069962fbd28200574b2a822756567ca8069e",
+      "status": "Browser/WASM output-reverb schema-v11 and native-v4 import/apply are published in 55c9069962fbd28200574b2a822756567ca8069e on upstream main. Automated local-guitar playback, schema migration, and no-gap switching pass; manual listening, device timing, and the listed separate output routes remain open."
+    },
+    {
       "name": "ToneGrid source adoption — persistent input identity evidence audit",
       "date": "2026-12-18",
       "device": "Pinned ToneGrid calibration source d1c6c58d9d4c36f3e6686228d0570c43df66004e; Android and Linux findings are from current official platform APIs. No physical audio device was tested.",

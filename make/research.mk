@@ -1426,6 +1426,23 @@ verify-tonegrid-browser-output-dsp-checkpoint:
 test-tonegrid-browser-output-dsp-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_browser_output_dsp_checkpoint.py
 
+# ToneGrid browser/WASM separate output-reverb checkpoint.
+.PHONY: plan-tonegrid-browser-output-reverb-checkpoint \
+	apply-tonegrid-browser-output-reverb-checkpoint \
+	verify-tonegrid-browser-output-reverb-checkpoint \
+	test-tonegrid-browser-output-reverb-checkpoint
+plan-tonegrid-browser-output-reverb-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_browser_output_reverb_checkpoint.py plan
+
+apply-tonegrid-browser-output-reverb-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_browser_output_reverb_checkpoint.py apply
+
+verify-tonegrid-browser-output-reverb-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_browser_output_reverb_checkpoint.py verify
+
+test-tonegrid-browser-output-reverb-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_browser_output_reverb_checkpoint.py
+
 # ToneGrid whole-tree tuner, TONEX, and app-support inventory extension.
 .PHONY: plan-tonegrid-extended-inventory-checkpoint \
 	apply-tonegrid-extended-inventory-checkpoint \
