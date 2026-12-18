@@ -1715,6 +1715,23 @@ verify-tonegrid-windows-capture-calibration:
 test-tonegrid-windows-capture-calibration:
 	$(PYTHON) scripts/test_tonegrid_windows_capture_calibration.py
 
+# Linux JACK's explicitly selected capture-port session-key NAM integration.
+.PHONY: plan-tonegrid-linux-capture-calibration \
+	apply-tonegrid-linux-capture-calibration \
+	verify-tonegrid-linux-capture-calibration \
+	test-tonegrid-linux-capture-calibration
+plan-tonegrid-linux-capture-calibration:
+	$(PYTHON) scripts/record_tonegrid_linux_capture_calibration.py plan
+
+apply-tonegrid-linux-capture-calibration:
+	$(PYTHON) scripts/record_tonegrid_linux_capture_calibration.py apply
+
+verify-tonegrid-linux-capture-calibration:
+	$(PYTHON) scripts/record_tonegrid_linux_capture_calibration.py verify
+
+test-tonegrid-linux-capture-calibration:
+	$(PYTHON) scripts/test_tonegrid_linux_capture_calibration.py
+
 # Windows versioned-preset NAM input-compensation editor ledger.
 .PHONY: plan-tonegrid-nam-preset-editor-checkpoint \
 	apply-tonegrid-nam-preset-editor-checkpoint \

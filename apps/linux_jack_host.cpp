@@ -1,9 +1,11 @@
 #include "tabletfx/audio/linux_jack_bridge.hpp"
 #include "tabletfx/audio/linux_jack_preset_graph_bridge.hpp"
+#include "tabletfx/audio/input_calibration_profile.hpp"
 #include "tabletfx/audio/preset_document.hpp"
 #include "tabletfx/audio/preset_tail_budget.hpp"
 #include "tabletfx/audio/realtime_effect_graph_switcher.hpp"
 
+#include "linux_jack_preset_host_support.hpp"
 #include "linux_jack_host_control.hpp"
 #include "linux_jack_diagnostics.hpp"
 
@@ -22,6 +24,7 @@
 #include <iostream>
 #include <limits>
 #include <memory>
+#include <optional>
 #include <poll.h>
 #include <string>
 #include <string_view>
@@ -63,6 +66,7 @@ struct Options {
     bool effect_explicit = false;
     std::string preset_path;
     std::string initial_scene;
+    std::filesystem::path input_calibration_profile_path;
     bool scene_explicit = false;
     bool list_scenes = false;
     PresetDocument preset_document;
@@ -81,6 +85,13 @@ void print_usage(const char* program) {
         << "  --effect ID            Effect ID (default: clean-boost)\n"
         << "  --preset PATH          Run a saved preset graph instead of one effect\n"
         << "  --scene ID             Start in a saved scene (preset mode only)\n"
+        << "  --input-calibration-profile FILE\n"
+        << "                         Load local NAM input calibration. Requires a\n"
+        << "                         preset and explicit --capture-port entries;\n"
+        << "                         the JACK port name is only a user-verified\n"
+        << "                         session key, not a persistent hardware ID.\n"
+        << "                         Stereo activates only if both channel profiles\n"
+        << "                         match and have the same reference level.\n"
         << "  --list-scenes          List preset scenes and exit without JACK\n"
         << "  --channels 1|2         Matching channels (default: preset layout or 1)\n"
         << "  --capture-port NAME    JACK capture port; repeat for stereo\n"
@@ -160,6 +171,16 @@ bool parse_options(int argc, char** argv, Options& options,
                 return false;
             }
             options.preset_path.assign(value);
+            continue;
+        }
+        if (argument == "--input-calibration-profile") {
+            const auto value = next_value("--input-calibration-profile");
+            if (!error.empty()) return false;
+            if (value.empty()) {
+                error = "--input-calibration-profile must not be empty";
+                return false;
+            }
+            options.input_calibration_profile_path.assign(value);
             continue;
         }
         if (argument == "--scene") {
@@ -247,6 +268,16 @@ bool parse_options(int argc, char** argv, Options& options,
     if (options.list_scenes && options.list_effects) {
         error = "--list-scenes and --list-effects cannot be combined";
         return false;
+    }
+    if (!options.input_calibration_profile_path.empty()) {
+        if (!preset_mode) {
+            error = "--input-calibration-profile requires --preset";
+            return false;
+        }
+        if (options.capture_ports.empty()) {
+            error = "--input-calibration-profile requires explicit --capture-port entries";
+            return false;
+        }
     }
     return true;
 }
@@ -873,7 +904,9 @@ enum class SessionResult {
 };
 
 SessionResult run_session(const Options& options, bool& open_failure_reported,
-                          std::size_t& preferred_capacity_frames) {
+                          std::size_t& preferred_capacity_frames,
+                          const std::optional<double>
+                              input_calibration_reference_db_u) {
     jack_status_t status = static_cast<jack_status_t>(0);
     jack_client_t* client = jack_client_open(
         options.client_name.c_str(), JackNoStartServer, &status);
@@ -926,7 +959,8 @@ SessionResult run_session(const Options& options, bool& open_failure_reported,
         if (!session.preset_bridge->prepare(
                 options.preset_document, options.initial_scene, sample_rate,
                 static_cast<std::uint16_t>(options.channels), capacity,
-                options.preset_asset_root, error)) {
+                options.preset_asset_root, error,
+                input_calibration_reference_db_u)) {
             std::cerr << "Could not prepare preset '" << options.preset_document.id
                       << "' for JACK at " << sample_rate << " Hz / quantum "
                       << quantum << ": " << error << "\n"
@@ -1003,6 +1037,13 @@ SessionResult run_session(const Options& options, bool& open_failure_reported,
                   << " B; float32 workspace="
                   << session.preset_bridge->workspace_bytes() << " B\n";
         print_live_commands();
+        if (!options.input_calibration_profile_path.empty()) {
+            std::cout << "Input calibration: "
+                      << (input_calibration_reference_db_u.has_value()
+                              ? "exact explicit JACK capture-port profiles matched"
+                              : "neutral (no exact profile match)")
+                      << ".\n";
+        }
     } else {
         std::cout << "effect=" << wasapi_live_effect_id(options.effect)
                   << " Float32 workspace=" << session.bridge->workspace_bytes()
@@ -1173,6 +1214,11 @@ int main(int argc, char** argv) {
             std::cerr << "--channels does not match the preset routing layout.\n";
             return 2;
         }
+        if (!options.input_calibration_profile_path.empty() &&
+            options.capture_ports.size() != options.channels) {
+            std::cerr << "--input-calibration-profile requires one explicit --capture-port per preset input channel.\n";
+            return 2;
+        }
         if (options.scene_explicit) {
             const auto scene = std::find_if(
                 options.preset_document.scenes.begin(),
@@ -1197,13 +1243,31 @@ int main(int argc, char** argv) {
         return 0;
     }
 
+    std::optional<double> input_calibration_reference_db_u;
+    if (!options.input_calibration_profile_path.empty()) {
+        tabletfx::audio::input_calibration::ProfileStore calibration_profiles;
+        if (!tabletfx::audio::input_calibration::load_file(
+                options.input_calibration_profile_path, calibration_profiles,
+                error)) {
+            std::cerr << "Could not load input calibration profiles: "
+                      << error << '\n';
+            return 2;
+        }
+        input_calibration_reference_db_u =
+            tabletfx::audio::linux_jack::input_calibration_reference_for_capture(
+                calibration_profiles, options.capture_ports,
+                options.capture_ports.empty(),
+                static_cast<std::uint16_t>(options.channels));
+    }
+
     std::signal(SIGINT, signal_stop);
     std::signal(SIGTERM, signal_stop);
     bool open_failure_reported = false;
     std::size_t preferred_capacity_frames = 0U;
     while (stop_requested == 0) {
         const auto result = run_session(options, open_failure_reported,
-                                        preferred_capacity_frames);
+                                        preferred_capacity_frames,
+                                        input_calibration_reference_db_u);
         if (result == SessionResult::stopped) return 0;
         if (result == SessionResult::failed) return 1;
         std::this_thread::sleep_for(std::chrono::milliseconds(250));

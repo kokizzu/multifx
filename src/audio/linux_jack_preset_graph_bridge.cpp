@@ -33,7 +33,8 @@ bool LinuxJackPresetGraphBridge::prepare(
     const preset::PresetDocument& document, const std::string_view scene_id,
     const std::uint32_t sample_rate_hz, const std::uint16_t channels,
     const std::size_t capacity_frames,
-    const std::filesystem::path& asset_root, std::string& error) {
+    const std::filesystem::path& asset_root, std::string& error,
+    const std::optional<double> input_calibration_reference_db_u) {
     if (processor_ != nullptr) {
         error = "Linux JACK preset graph bridge is already prepared";
         return false;
@@ -54,7 +55,8 @@ bool LinuxJackPresetGraphBridge::prepare(
         const WasapiRuntimeInfo runtime{
             sample_rate_hz, processor_block_frames, channels, channels};
         if (!candidate->configure_initial(
-                document, scene_id, runtime, asset_root, error)) {
+                document, scene_id, runtime, asset_root, error,
+                input_calibration_reference_db_u)) {
             return false;
         }
 

@@ -1,6 +1,7 @@
 #include "tabletfx/audio/linux_jack_preset_graph_bridge.hpp"
 #include "tabletfx/nam/model_inspector.hpp"
 #include "tabletfx/wav.hpp"
+#include "linux_jack_preset_host_support.hpp"
 #include "preset_graph_test_support.hpp"
 
 #include <algorithm>
@@ -321,6 +322,75 @@ bool test_prerecorded_guitar_scene_switch() {
 #endif
 }
 
+bool test_capture_calibration_requires_exact_selected_ports() {
+    using tabletfx::audio::input_calibration::Profile;
+    using tabletfx::audio::input_calibration::ProfileStore;
+    using tabletfx::audio::input_calibration::ReferenceSource;
+
+    ProfileStore profiles;
+    std::string error;
+    if (!expect(profiles.upsert(Profile{
+                    "system:capture_1", "jack/capture/channel-0",
+                    0.0, -20.76, ReferenceSource::manual}, error) &&
+                profiles.upsert(Profile{
+                    "system:capture_2", "jack/capture/channel-1",
+                    0.0, -20.76, ReferenceSource::manual}, error),
+                "store exact local profiles for both explicitly selected JACK ports")) {
+        return false;
+    }
+
+    const std::array<std::string, 1U> mono_ports{"system:capture_1"};
+    const auto mono_reference =
+        tabletfx::audio::linux_jack::input_calibration_reference_for_capture(
+            profiles, mono_ports, false, 1U);
+    if (!expect(mono_reference.has_value() &&
+                    std::abs(*mono_reference - 20.76) < 1.0e-12,
+                "exact explicitly selected mono capture port resolves its profile")) {
+        return false;
+    }
+
+    const std::array<std::string, 2U> stereo_ports{
+        "system:capture_1", "system:capture_2"};
+    const std::array<std::string, 1U> unknown_port{"system:capture_unknown"};
+    if (!expect(
+            !tabletfx::audio::linux_jack::input_calibration_reference_for_capture(
+                profiles, unknown_port, false, 1U).has_value(),
+            "an unknown explicit capture port stays at neutral calibration")) {
+        return false;
+    }
+    if (!expect(
+            tabletfx::audio::linux_jack::input_calibration_reference_for_capture(
+                profiles, stereo_ports, false, 2U).has_value(),
+            "stereo route resolves only when both channel profiles match")) {
+        return false;
+    }
+    if (!expect(
+            !tabletfx::audio::linux_jack::input_calibration_reference_for_capture(
+                profiles, stereo_ports, true, 2U).has_value(),
+            "automatic JACK routing never selects a persistent calibration profile")) {
+        return false;
+    }
+    if (!expect(
+            !tabletfx::audio::linux_jack::input_calibration_reference_for_capture(
+                profiles, std::span<const std::string>(stereo_ports.data(), 1U),
+                false, 2U).has_value(),
+            "a missing explicitly routed stereo channel stays neutral")) {
+        return false;
+    }
+
+    auto mismatched_right = Profile{
+        "system:capture_2", "jack/capture/channel-1",
+        0.0, -19.0, ReferenceSource::manual};
+    if (!expect(profiles.upsert(mismatched_right, error),
+                "store a valid but different right-channel calibration")) {
+        return false;
+    }
+    return expect(
+        !tabletfx::audio::linux_jack::input_calibration_reference_for_capture(
+            profiles, stereo_ports, false, 2U).has_value(),
+        "different per-channel references stay neutral because the NAM runtime uses one scalar");
+}
+
 bool test_maximum_graph_preset_and_effect_switches_on_prerecorded_guitar() {
     using namespace maximum_graph_test;
     const auto guitar = read_reference_guitar();
@@ -551,6 +621,179 @@ bool test_user_supplied_nam_preset_uses_asset_root() {
     if (!expect(bridge.ready() && bridge.active_preset_id() == loaded.id &&
                     !bridge.callback_failed(),
                 "user NAM preset becomes active on the prepared JACK bridge")) {
+        return false;
+    }
+
+    if (!expect(inspection.metadata.input_level_dbu.has_value() &&
+                    std::abs(20.76 - *inspection.metadata.input_level_dbu - 6.0) <
+                        1.0e-9,
+                "the local A2 metadata makes the test profile equivalent to +6 dB compensation")) {
+        return false;
+    }
+    input_calibration::ProfileStore calibration_profiles;
+    if (!expect(calibration_profiles.upsert(
+                    input_calibration::Profile{
+                        "system:capture_1", "jack/capture/channel-0",
+                        0.0, -20.76,
+                        input_calibration::ReferenceSource::manual}, error) &&
+                calibration_profiles.upsert(
+                    input_calibration::Profile{
+                        "system:capture_2", "jack/capture/channel-1",
+                        0.0, -20.76,
+                        input_calibration::ReferenceSource::manual}, error),
+                "build matching selected-port calibration profiles for the NAM graph")) {
+        return false;
+    }
+    const std::array<std::string, 2U> selected_capture_ports{
+        "system:capture_1", "system:capture_2"};
+    const auto calibration_reference =
+        tabletfx::audio::linux_jack::input_calibration_reference_for_capture(
+            calibration_profiles, selected_capture_ports, false, 2U);
+    if (!expect(calibration_reference.has_value(),
+                "resolve the same reference from exact selected-port profiles")) {
+        return false;
+    }
+    auto compensated_document = loaded;
+    auto compensation_parameter = std::find_if(
+        compensated_document.stages.front().parameters.begin(),
+        compensated_document.stages.front().parameters.end(),
+        [](const Parameter& parameter) {
+            return parameter.id == "input_compensation_db";
+        });
+    if (!expect(compensation_parameter !=
+                    compensated_document.stages.front().parameters.end(),
+                "the NAM preset exposes its separate input-compensation control")) {
+        return false;
+    }
+    std::get<double>(compensation_parameter->value) = 6.0;
+    LinuxJackPresetGraphBridge calibrated_bridge;
+    LinuxJackPresetGraphBridge compensated_bridge;
+    if (!expect(calibrated_bridge.prepare(
+                    loaded, {}, 48000U, 2U, 256U, asset_root, error,
+                    calibration_reference) &&
+                compensated_bridge.prepare(
+                    compensated_document, {}, 48000U, 2U, 256U,
+                    asset_root, error),
+                "prepare calibrated and equivalent-compensation graphs off callback")) {
+        if (!error.empty()) std::fprintf(stderr, "calibration prepare: %s\n", error.c_str());
+        return false;
+    }
+    tabletfx::AudioBuffer calibration_guitar;
+    try {
+        calibration_guitar = tabletfx::read_wav(source_root /
+            "testdata/reference_audio/guitar-techs-p3-music/P3_music/audio/"
+            "directinput/directinput_01.wav");
+    } catch (const std::exception& exception) {
+        std::fprintf(stderr, "Could not load local Guitar-TECHS DI: %s\n",
+                     exception.what());
+        return false;
+    }
+    if (!expect(calibration_guitar.sample_rate == 48000U &&
+                    calibration_guitar.channels == 2U &&
+                    calibration_guitar.frames() >= 256U,
+                "load the existing local stereo Guitar-TECHS recording for NAM calibration")) {
+        return false;
+    }
+    const std::size_t first_calibration_frame =
+        maximum_graph_test::find_active_window(calibration_guitar, 4U);
+    if (!expect(first_calibration_frame + 512U <= calibration_guitar.frames(),
+                "find active prerecorded guitar blocks for the calibrated graph")) {
+        return false;
+    }
+    std::array<float, 128U> calibration_guitar_left{};
+    std::array<float, 128U> calibration_guitar_right{};
+    std::array<float, 128U> calibrated_left{};
+    std::array<float, 128U> calibrated_right{};
+    std::array<float, 128U> compensated_left{};
+    std::array<float, 128U> compensated_right{};
+    for (std::size_t block = 0U; block < 2U; ++block) {
+        const std::size_t input_offset =
+            (first_calibration_frame + block * 128U) * 2U;
+        for (std::size_t frame = 0U; frame < calibration_guitar_left.size(); ++frame) {
+            calibration_guitar_left[frame] =
+                calibration_guitar.interleaved[input_offset + frame * 2U];
+            calibration_guitar_right[frame] =
+                calibration_guitar.interleaved[input_offset + frame * 2U + 1U];
+        }
+        calibrated_bridge.process(
+            {calibration_guitar_left.data(), calibration_guitar_right.data()},
+            {calibrated_left.data(), calibrated_right.data()}, 128U);
+        compensated_bridge.process(
+            {calibration_guitar_left.data(), calibration_guitar_right.data()},
+            {compensated_left.data(), compensated_right.data()}, 128U);
+        if (!expect(!calibrated_bridge.callback_failed() &&
+                        !compensated_bridge.callback_failed(),
+                    "Linux NAM graph processes prerecorded guitar through Float32")) {
+            return false;
+        }
+        if (!expect(calibrated_left == compensated_left &&
+                        calibrated_right == compensated_right,
+                    "Linux interface calibration is bit-identical to +6 dB NAM input compensation")) {
+            return false;
+        }
+    }
+
+    auto replacement_document = loaded;
+    replacement_document.id = "preset.user-nam-replacement";
+    auto compensated_replacement_document = compensated_document;
+    compensated_replacement_document.id = replacement_document.id;
+    if (!expect(calibrated_bridge.request(
+                    replacement_document, {}, GraphTailPolicy::cut(),
+                    asset_root, error) &&
+                compensated_bridge.request(
+                    compensated_replacement_document, {}, GraphTailPolicy::cut(),
+                    asset_root, error),
+                "prepare calibrated and equivalent input-gain replacement graphs")) {
+        if (!error.empty()) std::fprintf(stderr, "calibration replacement: %s\n", error.c_str());
+        return false;
+    }
+    const std::size_t allocations_before_transition =
+        allocations.load(std::memory_order_relaxed);
+    count_allocations.store(true, std::memory_order_release);
+    bool transition_finite_and_audible = true;
+    for (std::size_t block = 0U; block < 2U; ++block) {
+        const std::size_t input_offset =
+            (first_calibration_frame + 256U + block * 128U) * 2U;
+        for (std::size_t frame = 0U; frame < calibration_guitar_left.size(); ++frame) {
+            calibration_guitar_left[frame] =
+                calibration_guitar.interleaved[input_offset + frame * 2U];
+            calibration_guitar_right[frame] =
+                calibration_guitar.interleaved[input_offset + frame * 2U + 1U];
+        }
+        calibrated_bridge.process(
+            {calibration_guitar_left.data(), calibration_guitar_right.data()},
+            {calibrated_left.data(), calibrated_right.data()}, 128U);
+        compensated_bridge.process(
+            {calibration_guitar_left.data(), calibration_guitar_right.data()},
+            {compensated_left.data(), compensated_right.data()}, 128U);
+        double block_energy = 0.0;
+        for (std::size_t frame = 0U; frame < calibrated_left.size(); ++frame) {
+            transition_finite_and_audible =
+                transition_finite_and_audible &&
+                std::isfinite(calibrated_left[frame]) &&
+                std::isfinite(calibrated_right[frame]);
+            block_energy += static_cast<double>(calibrated_left[frame]) *
+                            calibrated_left[frame] +
+                            static_cast<double>(calibrated_right[frame]) *
+                            calibrated_right[frame];
+        }
+        transition_finite_and_audible = transition_finite_and_audible &&
+            block_energy > 1.0e-10 &&
+            calibrated_left == compensated_left &&
+            calibrated_right == compensated_right &&
+            !calibrated_bridge.callback_failed() &&
+            !compensated_bridge.callback_failed();
+    }
+    count_allocations.store(false, std::memory_order_release);
+    if (!expect(transition_finite_and_audible &&
+                    allocations.load(std::memory_order_relaxed) ==
+                        allocations_before_transition,
+                "replacement NAM calibration stays equivalent, audible, and allocation-free across the 256-frame fade")) {
+        return false;
+    }
+    if (!expect(calibrated_bridge.reclaim_retired() &&
+                    compensated_bridge.reclaim_retired(),
+                "replacement NAM graphs retire on the control thread")) {
         return false;
     }
 
@@ -871,7 +1114,8 @@ void operator delete[](void* memory, std::size_t,
 }
 
 int main() {
-    if (!test_prerecorded_guitar_scene_switch() ||
+    if (!test_capture_calibration_requires_exact_selected_ports() ||
+        !test_prerecorded_guitar_scene_switch() ||
         !test_maximum_graph_preset_and_effect_switches_on_prerecorded_guitar() ||
         !test_user_supplied_nam_preset_uses_asset_root() ||
         !test_delay_tail_rejection_preserves_active_graph() ||

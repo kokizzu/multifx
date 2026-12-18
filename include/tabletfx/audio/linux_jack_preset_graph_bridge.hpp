@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -46,7 +47,8 @@ public:
         const preset::PresetDocument& document, std::string_view scene_id,
         std::uint32_t sample_rate_hz, std::uint16_t channels,
         std::size_t capacity_frames,
-        const std::filesystem::path& asset_root, std::string& error);
+        const std::filesystem::path& asset_root, std::string& error,
+        std::optional<double> input_calibration_reference_db_u = std::nullopt);
 
     // Build and queue a validated preset or scene on the control thread. A
     // rejected document or tail budget leaves the active graph untouched.

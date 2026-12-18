@@ -61,8 +61,13 @@ latency, and memory reporting aligned across the interface and DSP.
   or add another conversion, effect pass, or audio buffer. The Windows saved-
   preset host may load a local profile with `--input-calibration-profile FILE`
   and matches it against the opened WASAPI endpoint and channel-0 input key;
-  missing or mismatched identity is neutral. Profile measurement/creation and
-  Android/Linux durable identity remain required host integration.
+  missing or mismatched identity is neutral. Linux JACK can load the same
+  machine-local store for explicitly selected capture-port names and exact
+  per-channel keys; automatic routing, missing channels, or unequal stereo
+  reference levels remain neutral. JACK port names are routing labels, not
+  persistent hardware IDs, so this is an explicit session binding rather than
+  durable device identity. Android device identity and user-facing profile
+  measurement/creation remain required host integration.
 - Report NAM memory and CPU as bytes and percentages of the actual callback
   budget. HeadlessChrome's current AudioWorklet timer has a 1 ms fallback, so
   its per-block timing is coarse; separate direct DSP-call timing from Worklet

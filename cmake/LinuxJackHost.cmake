@@ -24,6 +24,8 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
             tests/test_linux_jack_preset_graph_bridge.cpp)
         target_link_libraries(tabletfx_linux_jack_preset_graph_bridge_tests
             PRIVATE tabletfx_linux_jack_preset_graph_bridge)
+        target_include_directories(tabletfx_linux_jack_preset_graph_bridge_tests
+            PRIVATE apps)
         target_compile_definitions(
             tabletfx_linux_jack_preset_graph_bridge_tests PRIVATE
             TABLETFX_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
@@ -94,6 +96,14 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
                     --scene scene.missing
                     --list-scenes)
             set_tests_properties(tabletfx_linux_jack_host_unknown_scene
+                PROPERTIES WILL_FAIL TRUE)
+            add_test(NAME tabletfx_linux_jack_host_calibration_requires_explicit_capture
+                COMMAND tabletfx_linux_jack_host
+                    --preset
+                    "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/linux_jack_host_cli.preset.json"
+                    --input-calibration-profile ignored.json)
+            set_tests_properties(
+                tabletfx_linux_jack_host_calibration_requires_explicit_capture
                 PROPERTIES WILL_FAIL TRUE)
         endif()
     else()
