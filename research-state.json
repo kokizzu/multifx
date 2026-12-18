@@ -66,6 +66,40 @@
   },
   "completed_checkpoints": [
     {
+      "name": "ToneGrid source adoption — per-model NAM interface calibration",
+      "date": "2026-12-18",
+      "device": "ToneGrid source snapshot d1c6c58d9d4c36f3e6686228d0570c43df66004e; local NAM A2 metadata and prerecorded Guitar-TECHS DI are test inputs, not bundled assets.",
+      "feature": "Resolve a machine-local exact-endpoint/input calibration profile to the ADC full-scale reference and apply the documented input-level correction per supported NAM model.",
+      "category": "NAM interface calibration",
+      "documented_controls": "The pinned LevelCalibration.h defines reference dBu as the analog level represented by 0 dBFS at the instrument ADC. NamCalibrationMetadata.h validates input_level_dbu metadata. NamAmp.h applies the resulting input correction before inference; its playback path does not use the helper's outputGain function.",
+      "project_controls": "The local profile helper derives full-scale dBu as known analog reference dBu minus measured input dBFS, only for an exact endpoint/input key and a -20..+40 dBu result. The NAM runtime applies reference dBu minus model input_level_dbu in its existing mono Float32 input copy, composing that correction with the separate -24..+24 dB user compensation. Missing profile or model metadata leaves the model at unity calibration.",
+      "verification": {
+        "tests": "`make -s test-input-calibration-profile` and `make -s test-nam-model-runtime` pass with prerecorded local Guitar-TECHS DI. Tests verify exact-key lookup, profile bounds, the A2 model's 14.76 dBu metadata, +6 dB calibration equivalence, +12 dB combined calibration/compensation equivalence, neutral missing-profile/metadata behavior, invalid-reference rejection, zero callback allocations, unchanged 1,024 B scratch, and a gapless 256-frame calibrated NAM graph handoff.",
+        "performance_and_memory": "`make -s bench-nam-model-runtime` on AMD Ryzen 9 5950X Release, 48 kHz stereo/128 frames, 1,000 warm-up and 5,000 measured blocks per run reports 6.2986% p95 of the 2.667 ms block budget for +6 dB interface calibration, 0/5,000 misses, 58,212 B reported model/wrapper lower-bound memory, and 1,024 B scratch. Equivalent +6 dB user compensation measured 6.5810% p95 in a separate run; separate short runs under a 7.27 host load average do not isolate incremental CPU or prove quiet-host/device timing. Calibration itself is computed at model setup and reuses the existing input multiply, adding no sample pass or audio buffer.",
+        "audio_boundary": "WASAPI keeps endpoint PCM decode/encode at its input/output boundaries. NAM and intermediate effects share Float32; this calibration is per NAM model, not global capture gain. No ADC/DAC or per-effect PCM conversion is added."
+      },
+      "remaining": [
+        "Connect stored profiles to real Windows, Android, and Linux endpoint/input identities and a user-facing measurement workflow; no live host selects a matching profile yet.",
+        "Keep output calibration unimplemented unless a verified ToneGrid playback call site or an independently specified requirement needs it; the pinned NamAmp playback path applies only input calibration.",
+        "Repeat the full NAM benchmark under controlled quiet host load and verify sustained device deadlines and physical playback manually."
+      ],
+      "official_source": {
+        "urls": [
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/LevelCalibration.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/NamCalibrationMetadata.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/NamAmp.h"
+        ]
+      },
+      "source_urls": [
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/LevelCalibration.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/NamCalibrationMetadata.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/NamAmp.h"
+      ],
+      "qualification": "This is independently authored calibration support, not ToneGrid code, UI, model, capture, DSP, or sound parity. The source code is AGPL-3.0-only and third-party content has separate terms; no source or asset is copied or bundled. Electrical input calibration remains distinct from per-model listening compensation, static output normalization, and Amp EQ.",
+      "implementation_commit": "72edba66bf813dfb5e770467477b7cb3f5b56c60",
+      "status": "Implementation/docs commit 72edba66bf813dfb5e770467477b7cb3f5b56c60 is published and verified on upstream main. Focused profile/runtime tests and the NAM benchmark pass. Exact endpoint identity, live profile measurement/selection, quiet-host/device timing, and physical playback remain open."
+    },
+    {
       "name": "ToneGrid source adoption — browser NAM compensation library persistence",
       "date": "2026-12-18",
       "device": "ToneGrid public source snapshot d1c6c58d9d4c36f3e6686228d0570c43df66004e; this is an independent browser-local extension over the existing NAM preset path.",
