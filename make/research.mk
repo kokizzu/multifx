@@ -1460,6 +1460,23 @@ verify-tonegrid-spring-output-checkpoint:
 test-tonegrid-spring-output-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_spring_output_checkpoint.py
 
+# Record the published browser/WASM ToneGrid Stereo Spread output route.
+.PHONY: plan-tonegrid-browser-spread-checkpoint \
+	apply-tonegrid-browser-spread-checkpoint \
+	verify-tonegrid-browser-spread-checkpoint \
+	test-tonegrid-browser-spread-checkpoint
+plan-tonegrid-browser-spread-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_browser_spread_checkpoint.py plan
+
+apply-tonegrid-browser-spread-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_browser_spread_checkpoint.py apply
+
+verify-tonegrid-browser-spread-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_browser_spread_checkpoint.py verify
+
+test-tonegrid-browser-spread-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_browser_spread_checkpoint.py
+
 # Correct the pinned ToneGrid per-NAM Tone Tilt and output Stereo Spread placement.
 .PHONY: plan-tonegrid-placement-audit-checkpoint \
 	apply-tonegrid-placement-audit-checkpoint \
