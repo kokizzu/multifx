@@ -68,6 +68,15 @@ latency, and memory reporting aligned across the interface and DSP.
   persistent hardware IDs, so this is an explicit session binding rather than
   durable device identity. Android device identity and user-facing profile
   measurement/creation remain required host integration.
+- The offline reference-tone analyzer is a control-thread helper. It measures
+  one selected channel from recorded Float32 audio, fits the fundamental after
+  removing DC, and rejects recordings shorter than 250 ms or 20 cycles, tones
+  more than 1.5% from the requested frequency, signal-to-residual ratio below
+  30 dB, sample peaks at or above 0.999, four-window level spread over 0.5 dB,
+  non-finite input, and levels below -80 dBFS. It must never run in an audio
+  callback. A valid measurement is not yet a saved or selected endpoint
+  profile; every host must bind an exact input identity and persist it outside
+  the callback, with missing or ambiguous identities staying neutral.
 - Report NAM memory and CPU as bytes and percentages of the actual callback
   budget. HeadlessChrome's current AudioWorklet timer has a 1 ms fallback, so
   its per-block timing is coarse; separate direct DSP-call timing from Worklet

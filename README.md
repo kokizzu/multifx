@@ -78,6 +78,25 @@ The ToneGrid-style Off/Transpose/Octaver PitchEngine is implemented as a separat
 
 ## ToneGrid application workflow coverage
 
+The ToneGrid source is an explicit adoption target for every project-feasible
+feature and workflow, not only a list of effects to borrow. Its pinned full-tree
+crosswalk tracks effect algorithms and their signal positions, preset/model
+libraries, calibration and device-rate handling, tuner/MIDI, diagnostics,
+onboarding, updates, and PLAY/JAM/LEARN/RECORD host coverage. Existing generic
+effects do not close a ToneGrid source item without an item-level comparison;
+the AGPL source and separately licensed captures, presets, models, and media
+remain outside this implementation.
+
+The offline reference-tone analyzer is available through
+`make -s test-input-calibration-measurement`. It measures one selected channel
+from recorded Float32 audio using an O(1)-scratch least-squares sine fit and
+reports frequency, fundamental RMS dBFS, residual ratio, peak, and frame count.
+It rejects clipped, noisy/distorted, unstable, too-short, or mistuned recordings
+before the result can be used. This control-thread calculation adds 0% audio
+callback DSP, no audio-chain state or buffer, and no endpoint conversion. A
+user-facing profile-creation command, exact host identity selection, live
+capture/calibration, and Android app integration are still open.
+
 The default-off post-chain routes now include modulation, delay, Room/Plate/Large and Spring reverb, and a separate ADT-style Stereo Spread route in native preset schema v6. Browser scene schema v13 persists Spread, and the browser imports/shares native v6 presets. Local Guitar-TECHS playback verifies on/off scene switching with bounded 256-frame transitions, audible output difference, stable prepared memory, and no worklet restart. The worklet timer is millisecond-resolution in HeadlessChrome, so browser Spread CPU is reported unavailable there; native CPU, state memory, prepared-transition memory, tail budget, and remaining platform work are recorded in [`LATENCY_AND_QUALITY.md`](LATENCY_AND_QUALITY.md). Per-NAM Tone Tilt is implemented as a NAM postprocessor, with a 20 ms ramp and no extra graph stage or audio buffer; Android full-graph integration remains open. Stereo Spread reuses this project's independently authored ADT processor; its numeric settings are project choices and do not claim ToneGrid DSP or sound parity. No ToneGrid source or assets were copied.
 
 The browser uses one prepared 163-slot WASM chain for its eight local effect scenes. Scene schema v3 persists the enabled/bypassed mask, Clean Boost gain, and Grunt Boost `gain_db` keyed by stable effect ID; legacy v1/v2 scenes remain readable without fabricated Grunt Boost values. A single worklet message validates and applies supported state to the existing chain. On local prerecorded 48 kHz stereo Guitar-TECHS DI, HeadlessChrome verifies saved +6 dB Clean Boost and +12 dB Grunt Boost scenes during playback, malformed-value rejection without mutation and audible output change; the 256-frame output-correction window stays within adjacent-sample thresholds without restarting the worklet (not a wet/dry crossfade), and unchanged chain/WASM memory (102,694,180 B / 120,848,384 B). The browser also imports a strict native preset-v2 subset for Clean Boost, Grunt Boost, and Standard Delay, including scenes, with one message to this same chain and no rebuild. Its local-DI regression rejects out-of-range Grunt parameters without changing the preset, saved scene, UI, worklet, or effect mask; a live +12 dB Grunt scene is audible in the measured 256-frame output-correction window (not a wet/dry crossfade). Grunt state (56 B), chain (102,694,180 B), and WASM memory (120,848,384 B) remain unchanged. This adds no effect DSP stage or sample buffer; control-message CPU is not separately benchmarked. Other effect parameters, routing, assets, and full graph persistence remain open for this incremental slice.

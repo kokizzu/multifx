@@ -178,6 +178,10 @@ test-preset-document:
 test-input-calibration-profile:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_input_calibration_profile_tests --test-filter '^tabletfx_input_calibration_profile_tests$$' --verbose
 
+.PHONY: test-input-calibration-measurement
+test-input-calibration-measurement:
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_input_calibration_measurement_tests --test-filter '^tabletfx_input_calibration_measurement_tests$$' --verbose
+
 .PHONY: test-preset-graph-runtime
 test-preset-graph-runtime:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_preset_graph_runtime_tests --test-filter '^tabletfx_preset_graph_runtime_tests$$' --verbose
