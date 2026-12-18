@@ -8,6 +8,7 @@
 #include <limits>
 #include <numbers>
 #include <string>
+#include <utility>
 
 namespace tabletfx::audio::input_calibration {
 namespace {
@@ -242,6 +243,34 @@ bool measure_reference_tone(const AudioBuffer& audio, std::size_t channel,
 
     measurement = Measurement{measured_frequency, measured_rms_dbfs,
                               signal_to_residual_db, peak, frames};
+    error.clear();
+    return true;
+}
+
+bool make_profile_from_reference_tone(
+    const AudioBuffer& audio, const std::size_t channel,
+    const double expected_frequency_hz, const std::string_view endpoint_key,
+    const std::string_view input_key, const double reference_level_dbu,
+    const ReferenceSource reference_source, Profile& profile,
+    Measurement& measurement, double& full_scale_reference_db_u_out,
+    std::string& error) {
+    Profile candidate{std::string(endpoint_key), std::string(input_key),
+                      reference_level_dbu, 0.0, reference_source};
+    Measurement candidate_measurement;
+    if (!measure_reference_tone(audio, channel, expected_frequency_hz,
+                                candidate_measurement, error)) {
+        return false;
+    }
+    candidate.measured_reference_dbfs = candidate_measurement.measured_rms_dbfs;
+    if (!validate_profile(candidate, error)) return false;
+    const auto full_scale = full_scale_reference_db_u(candidate);
+    if (!full_scale.has_value()) {
+        return fail(error, "measured profile is outside the supported full-scale dBu range");
+    }
+
+    profile = std::move(candidate);
+    measurement = candidate_measurement;
+    full_scale_reference_db_u_out = *full_scale;
     error.clear();
     return true;
 }

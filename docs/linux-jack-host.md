@@ -62,6 +62,27 @@ exact match for every selected port. JACK port names are session routing keys,
 not persistent device identities. Missing matches and unequal stereo channel
 references stay neutral.
 
+To create or update profiles from a known reference recording, add the WAV and
+its known analog reference level:
+
+```sh
+pw-jack build/linux-jack-host/tabletfx_linux_jack_host \
+  --preset ./preset.json --channels 2 \
+  --capture-port 'device:capture_1' \
+  --capture-port 'device:capture_2' \
+  --input-calibration-profile ./input-calibration.json \
+  --calibration-reference-recording ./known-1k-tone.wav \
+  --calibration-reference-dbu -18 \
+  --calibration-tone-hz 1000 \
+  --calibration-reference-source manual
+```
+
+The WAV must contain one recorded channel for each selected capture port in the
+same order, recorded through those inputs at the same gain setting. Profile
+measurement is control-thread work; invalid channel data rejects the complete
+update. A later exact session-key match is required before NAM calibration can
+activate. A JACK port name does not prove persistent hardware identity.
+
 For stereo, use `--channels 2` and repeat each explicit port option once.
 `--manual-routing` registers the ports but leaves connections to a patchbay or
 `jack_connect`. A missing route is fail-silent; the main thread reports route

@@ -1,9 +1,11 @@
 #pragma once
 
+#include "tabletfx/audio/input_calibration_profile.hpp"
 #include "tabletfx/wav.hpp"
 
 #include <cstddef>
 #include <string>
+#include <string_view>
 
 namespace tabletfx::audio::input_calibration {
 
@@ -21,5 +23,16 @@ struct Measurement {
 bool measure_reference_tone(const AudioBuffer& audio, std::size_t channel,
                             double expected_frequency_hz,
                             Measurement& measurement, std::string& error);
+
+// Create a validated exact-route profile from a known analog reference. The
+// caller persists the returned profile on the control thread after verifying
+// that its endpoint/input keys came from the currently selected host route.
+bool make_profile_from_reference_tone(
+    const AudioBuffer& audio, std::size_t channel,
+    double expected_frequency_hz, std::string_view endpoint_key,
+    std::string_view input_key, double reference_level_dbu,
+    ReferenceSource reference_source, Profile& profile,
+    Measurement& measurement, double& full_scale_reference_db_u_out,
+    std::string& error);
 
 } // namespace tabletfx::audio::input_calibration

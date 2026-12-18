@@ -1,9 +1,11 @@
 #include "tabletfx/audio/linux_jack_bridge.hpp"
 #include "tabletfx/audio/linux_jack_preset_graph_bridge.hpp"
 #include "tabletfx/audio/input_calibration_profile.hpp"
+#include "tabletfx/audio/input_calibration_measurement.hpp"
 #include "tabletfx/audio/preset_document.hpp"
 #include "tabletfx/audio/preset_tail_budget.hpp"
 #include "tabletfx/audio/realtime_effect_graph_switcher.hpp"
+#include "tabletfx/wav.hpp"
 
 #include "linux_jack_preset_host_support.hpp"
 #include "linux_jack_host_control.hpp"
@@ -67,6 +69,12 @@ struct Options {
     std::string preset_path;
     std::string initial_scene;
     std::filesystem::path input_calibration_profile_path;
+    std::filesystem::path calibration_reference_recording_path;
+    double calibration_reference_level_dbu = 0.0;
+    double calibration_tone_frequency_hz = 1000.0;
+    tabletfx::audio::input_calibration::ReferenceSource calibration_reference_source =
+        tabletfx::audio::input_calibration::ReferenceSource::manual;
+    bool calibration_reference_level_set = false;
     bool scene_explicit = false;
     bool list_scenes = false;
     PresetDocument preset_document;
@@ -92,6 +100,14 @@ void print_usage(const char* program) {
         << "                         session key, not a persistent hardware ID.\n"
         << "                         Stereo activates only if both channel profiles\n"
         << "                         match and have the same reference level.\n"
+        << "  --calibration-reference-recording WAV\n"
+        << "  --calibration-reference-dbu DBU\n"
+        << "                         Create/update a local profile from a known\n"
+        << "                         analog tone recorded through the selected\n"
+        << "                         capture port(s) at the same gain setting.\n"
+        << "  --calibration-tone-hz HZ\n"
+        << "                         Reference frequency (default: 1000).\n"
+        << "  --calibration-reference-source manual|manufacturer\n"
         << "  --list-scenes          List preset scenes and exit without JACK\n"
         << "  --channels 1|2         Matching channels (default: preset layout or 1)\n"
         << "  --capture-port NAME    JACK capture port; repeat for stereo\n"
@@ -118,6 +134,14 @@ bool parse_unsigned(std::string_view text, unsigned& value) noexcept {
     }
     value = parsed;
     return true;
+}
+
+bool parse_finite_double(std::string_view text, double& value) noexcept {
+    if (text.empty()) return false;
+    const auto result = std::from_chars(text.data(), text.data() + text.size(),
+                                        value, std::chars_format::general);
+    return result.ec == std::errc{} && result.ptr == text.data() + text.size() &&
+           std::isfinite(value);
 }
 
 bool parse_options(int argc, char** argv, Options& options,
@@ -181,6 +205,53 @@ bool parse_options(int argc, char** argv, Options& options,
                 return false;
             }
             options.input_calibration_profile_path.assign(value);
+            continue;
+        }
+        if (argument == "--calibration-reference-recording") {
+            const auto value = next_value("--calibration-reference-recording");
+            if (!error.empty()) return false;
+            if (value.empty()) {
+                error = "--calibration-reference-recording must not be empty";
+                return false;
+            }
+            options.calibration_reference_recording_path.assign(value);
+            continue;
+        }
+        if (argument == "--calibration-reference-dbu") {
+            const auto value = next_value("--calibration-reference-dbu");
+            if (!error.empty()) return false;
+            if (!parse_finite_double(value,
+                                     options.calibration_reference_level_dbu)) {
+                error = "--calibration-reference-dbu requires a finite number";
+                return false;
+            }
+            options.calibration_reference_level_set = true;
+            continue;
+        }
+        if (argument == "--calibration-tone-hz") {
+            const auto value = next_value("--calibration-tone-hz");
+            if (!error.empty()) return false;
+            if (!parse_finite_double(value,
+                                     options.calibration_tone_frequency_hz) ||
+                options.calibration_tone_frequency_hz <= 0.0) {
+                error = "--calibration-tone-hz requires a positive finite number";
+                return false;
+            }
+            continue;
+        }
+        if (argument == "--calibration-reference-source") {
+            const auto value = next_value("--calibration-reference-source");
+            if (!error.empty()) return false;
+            if (value == "manual") {
+                options.calibration_reference_source =
+                    tabletfx::audio::input_calibration::ReferenceSource::manual;
+            } else if (value == "manufacturer") {
+                options.calibration_reference_source =
+                    tabletfx::audio::input_calibration::ReferenceSource::manufacturer;
+            } else {
+                error = "--calibration-reference-source must be manual or manufacturer";
+                return false;
+            }
             continue;
         }
         if (argument == "--scene") {
@@ -278,6 +349,17 @@ bool parse_options(int argc, char** argv, Options& options,
             error = "--input-calibration-profile requires explicit --capture-port entries";
             return false;
         }
+    }
+    const bool has_reference_recording =
+        !options.calibration_reference_recording_path.empty();
+    if (has_reference_recording != options.calibration_reference_level_set) {
+        error = "calibration reference recording and --calibration-reference-dbu must be supplied together";
+        return false;
+    }
+    if (has_reference_recording &&
+        options.input_calibration_profile_path.empty()) {
+        error = "calibration profile creation requires --input-calibration-profile";
+        return false;
     }
     return true;
 }
@@ -1246,12 +1328,50 @@ int main(int argc, char** argv) {
     std::optional<double> input_calibration_reference_db_u;
     if (!options.input_calibration_profile_path.empty()) {
         tabletfx::audio::input_calibration::ProfileStore calibration_profiles;
-        if (!tabletfx::audio::input_calibration::load_file(
+        std::error_code filesystem_error;
+        const bool profiles_exist = std::filesystem::exists(
+            options.input_calibration_profile_path, filesystem_error);
+        if (filesystem_error ||
+            (profiles_exist && !tabletfx::audio::input_calibration::load_file(
                 options.input_calibration_profile_path, calibration_profiles,
-                error)) {
+                error)) ||
+            (!profiles_exist &&
+             options.calibration_reference_recording_path.empty())) {
             std::cerr << "Could not load input calibration profiles: "
-                      << error << '\n';
+                      << (filesystem_error ? filesystem_error.message()
+                                           : error.empty()
+                                                 ? "file does not exist"
+                                                 : error)
+                      << '\n';
             return 2;
+        }
+
+        if (!options.calibration_reference_recording_path.empty()) {
+            tabletfx::AudioBuffer recording;
+            try {
+                recording = tabletfx::read_wav(
+                    options.calibration_reference_recording_path);
+            } catch (const std::exception& exception) {
+                std::cerr << "Could not read calibration reference WAV: "
+                          << exception.what() << '\n';
+                return 2;
+            }
+            std::vector<tabletfx::audio::input_calibration::Measurement>
+                measurements;
+            if (!tabletfx::audio::linux_jack::add_input_calibration_from_recording(
+                    calibration_profiles, recording,
+                    options.calibration_tone_frequency_hz,
+                    options.calibration_reference_level_dbu,
+                    options.calibration_reference_source, options.capture_ports,
+                    measurements, error) ||
+                !tabletfx::audio::input_calibration::save_file(
+                    options.input_calibration_profile_path,
+                    calibration_profiles, error)) {
+                std::cerr << "Could not create input calibration profile: "
+                          << error << '\n';
+                return 2;
+            }
+            std::cout << "Input calibration profiles saved.\n";
         }
         input_calibration_reference_db_u =
             tabletfx::audio::linux_jack::input_calibration_reference_for_capture(

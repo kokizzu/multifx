@@ -68,6 +68,28 @@ checks after the automated gates pass.
   implementation must be built and tested; a Linux-only result is not evidence
   of Windows support.
 
+## Continuous audio and format boundaries
+
+- Perform the interface ADC once at physical capture and DAC once at final
+  render. Convert endpoint PCM to Float32 once when capture requires it, keep
+  that stream through every effect, and encode the final buffer once when
+  render requires it. Never insert ADC/DAC or integer/float conversion between
+  effects. Algorithm-specific float interpolation belongs to DSP, not to
+  another device-format boundary.
+- Preset, scene, effect enable/bypass, and live mode changes must keep the
+  existing callback running and produce no silent gap. Prepare replacement
+  processors and scratch off-callback, hand off at a block boundary, use the
+  existing sample-counted transition, and keep retired state alive until its
+  final callback use. No callback allocation, lock, wait, device restart, or
+  sample-format conversion is allowed during a switch. Preserve each effect's
+  tail policy and measure transition CPU/memory overlap.
+- Automated switching checks inspect the samples on the supported route, not
+  only a state flag: assert finite audible output for every transition block,
+  bounded adjacent-sample steps, callback continuity, and zero callback
+  allocations. Verify that native, browser/WASM, Linux, Windows, and Android
+  adapters preserve endpoint-only format conversion. Physical ADC/DAC behavior
+  and target-device timing remain manual checks.
+
 ## Language benchmark checklist
 
 - [x] Add a repeatable Goose-versus-C++ benchmark for drive, one-pole low-pass,

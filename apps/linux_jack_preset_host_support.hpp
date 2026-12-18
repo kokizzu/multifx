@@ -1,6 +1,7 @@
 #pragma once
 
 #include "tabletfx/audio/input_calibration_profile.hpp"
+#include "tabletfx/audio/input_calibration_measurement.hpp"
 
 #include <array>
 #include <cmath>
@@ -9,6 +10,8 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
+#include <vector>
 
 namespace tabletfx::audio::linux_jack {
 
@@ -44,6 +47,49 @@ input_calibration_reference_for_capture(
         common_reference = reference;
     }
     return common_reference;
+}
+
+[[nodiscard]] inline bool add_input_calibration_from_recording(
+    input_calibration::ProfileStore& profiles,
+    const tabletfx::AudioBuffer& recording,
+    const double expected_frequency_hz, const double reference_level_dbu,
+    const input_calibration::ReferenceSource reference_source,
+    const std::span<const std::string> capture_port_names,
+    std::vector<input_calibration::Measurement>& measurements,
+    std::string& error) {
+    if (capture_port_names.empty() ||
+        capture_port_names.size() > kCaptureInputKeys.size() ||
+        recording.channels < capture_port_names.size()) {
+        error = "reference recording must include one channel per selected JACK capture port";
+        return false;
+    }
+
+    auto updated_profiles = profiles;
+    std::vector<input_calibration::Measurement> updated_measurements;
+    updated_measurements.reserve(capture_port_names.size());
+    for (std::size_t channel = 0U; channel < capture_port_names.size(); ++channel) {
+        if (capture_port_names[channel].empty()) {
+            error = "selected JACK capture port name is empty";
+            return false;
+        }
+        input_calibration::Profile profile;
+        input_calibration::Measurement measurement;
+        double full_scale_reference_db_u = 0.0;
+        if (!input_calibration::make_profile_from_reference_tone(
+                recording, channel, expected_frequency_hz,
+                capture_port_names[channel], kCaptureInputKeys[channel],
+                reference_level_dbu, reference_source, profile, measurement,
+                full_scale_reference_db_u, error) ||
+            !updated_profiles.upsert(profile, error)) {
+            return false;
+        }
+        updated_measurements.push_back(measurement);
+    }
+
+    profiles = std::move(updated_profiles);
+    measurements = std::move(updated_measurements);
+    error.clear();
+    return true;
 }
 
 } // namespace tabletfx::audio::linux_jack

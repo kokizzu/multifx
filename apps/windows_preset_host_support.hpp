@@ -1,6 +1,7 @@
 #pragma once
 
 #include "tabletfx/audio/input_calibration_profile.hpp"
+#include "tabletfx/audio/input_calibration_measurement.hpp"
 #include "tabletfx/audio/preset_document.hpp"
 #include "tabletfx/audio/wasapi_backend.hpp"
 
@@ -28,6 +29,36 @@ inline std::optional<double> input_calibration_reference_for_capture(
     if (endpoint.empty()) return std::nullopt;
     return input_calibration::full_scale_reference_db_u(
         profiles, endpoint, kWasapiCaptureChannelZeroInputKey);
+}
+
+inline bool add_wasapi_input_calibration_from_recording(
+    input_calibration::ProfileStore& profiles,
+    const WasapiRuntimeInfo& runtime, const AudioBuffer& recording,
+    const std::size_t recording_channel,
+    const double expected_frequency_hz, const double reference_level_dbu,
+    const input_calibration::ReferenceSource reference_source,
+    input_calibration::Measurement& measurement,
+    double& full_scale_reference_db_u, std::string& error) {
+    const auto endpoint = runtime.capture_endpoint_identity();
+    if (endpoint.empty()) {
+        error = "opened WASAPI capture endpoint has no usable identity";
+        return false;
+    }
+
+    input_calibration::Profile profile;
+    input_calibration::Measurement measured;
+    double full_scale = 0.0;
+    if (!input_calibration::make_profile_from_reference_tone(
+            recording, recording_channel, expected_frequency_hz, endpoint,
+            kWasapiCaptureChannelZeroInputKey, reference_level_dbu,
+            reference_source, profile, measured, full_scale, error) ||
+        !profiles.upsert(profile, error)) {
+        return false;
+    }
+    measurement = measured;
+    full_scale_reference_db_u = full_scale;
+    error.clear();
+    return true;
 }
 
 inline std::optional<std::pair<double, double>> supported_parameter_range(

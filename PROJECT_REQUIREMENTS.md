@@ -66,17 +66,27 @@ latency, and memory reporting aligned across the interface and DSP.
   per-channel keys; automatic routing, missing channels, or unequal stereo
   reference levels remain neutral. JACK port names are routing labels, not
   persistent hardware IDs, so this is an explicit session binding rather than
-  durable device identity. Android device identity and user-facing profile
-  measurement/creation remain required host integration.
+  durable device identity. Windows and Linux now support profile creation from
+  a recorded reference WAV with a known analog level. Android device identity,
+  app-side profile creation, and durable platform route mapping remain required
+  host integration.
 - The offline reference-tone analyzer is a control-thread helper. It measures
   one selected channel from recorded Float32 audio, fits the fundamental after
   removing DC, and rejects recordings shorter than 250 ms or 20 cycles, tones
   more than 1.5% from the requested frequency, signal-to-residual ratio below
   30 dB, sample peaks at or above 0.999, four-window level spread over 0.5 dB,
   non-finite input, and levels below -80 dBFS. It must never run in an audio
-  callback. A valid measurement is not yet a saved or selected endpoint
-  profile; every host must bind an exact input identity and persist it outside
-  the callback, with missing or ambiguous identities staying neutral.
+  callback. Windows and Linux preset hosts create or update machine-local
+  profiles from a reference WAV and known analog dBu level. Windows binds the
+  profile to the actual opened WASAPI endpoint and channel-0 key. Linux requires
+  an explicit capture-port name per channel and binds WAV channels in that
+  order; names remain session routing keys, not persistent device identities.
+  Both hosts preserve other profiles and save atomically outside the callback.
+  The WAV must have been recorded through the same selected input and gain
+  setting. Invalid or unidentified measurements do not create or replace a
+  profile, and unequal stereo references remain neutral. Android still lacks
+  app-side profile creation and persistent route mapping. Offline profile
+  creation does not measure a live endpoint or replace physical verification.
 - Report NAM memory and CPU as bytes and percentages of the actual callback
   budget. HeadlessChrome's current AudioWorklet timer has a 1 ms fallback, so
   its per-block timing is coarse; separate direct DSP-call timing from Worklet

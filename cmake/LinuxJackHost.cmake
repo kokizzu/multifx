@@ -105,6 +105,41 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
             set_tests_properties(
                 tabletfx_linux_jack_host_calibration_requires_explicit_capture
                 PROPERTIES WILL_FAIL TRUE)
+            add_test(NAME tabletfx_linux_jack_host_calibration_options_parse
+                COMMAND tabletfx_linux_jack_host
+                    --preset
+                    "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/linux_jack_host_cli.preset.json"
+                    --capture-port test:capture
+                    --input-calibration-profile ignored.json
+                    --calibration-reference-recording ignored.wav
+                    --calibration-reference-dbu -18
+                    --calibration-tone-hz 1000
+                    --calibration-reference-source manual
+                    --list-scenes)
+            set_tests_properties(tabletfx_linux_jack_host_calibration_options_parse
+                PROPERTIES PASS_REGULAR_EXPRESSION "scene.lift")
+            add_test(NAME tabletfx_linux_jack_host_calibration_requires_reference_level
+                COMMAND tabletfx_linux_jack_host
+                    --preset
+                    "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/linux_jack_host_cli.preset.json"
+                    --capture-port test:capture
+                    --input-calibration-profile ignored.json
+                    --calibration-reference-recording ignored.wav
+                    --list-scenes)
+            set_tests_properties(
+                tabletfx_linux_jack_host_calibration_requires_reference_level
+                PROPERTIES WILL_FAIL TRUE)
+            add_test(NAME tabletfx_linux_jack_host_calibration_requires_profile_file
+                COMMAND tabletfx_linux_jack_host
+                    --preset
+                    "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/linux_jack_host_cli.preset.json"
+                    --capture-port test:capture
+                    --calibration-reference-recording ignored.wav
+                    --calibration-reference-dbu -18
+                    --list-scenes)
+            set_tests_properties(
+                tabletfx_linux_jack_host_calibration_requires_profile_file
+                PROPERTIES WILL_FAIL TRUE)
         endif()
     else()
         message(STATUS

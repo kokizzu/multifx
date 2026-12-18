@@ -100,7 +100,9 @@ def main() -> int:
             ("Usage:", "Controls:", "switch to the next loaded preset",
              "edit a selected stage's numeric or choice parameter",
              "move the selected stage left / right",
-             "--input-calibration-profile FILE"),
+             "--input-calibration-profile FILE",
+             "--calibration-reference-recording WAV",
+             "--calibration-reference-source manual|manufacturer"),
             "stdout"
         ):
             return 1
@@ -129,6 +131,11 @@ def main() -> int:
             ("--input-calibration-profile requires a file path",), "stderr"
         ):
             return 1
+        if not run_case(
+            wine, environment, ["--calibration-reference-recording"], 2,
+            ("--calibration-reference-recording requires a WAV path",), "stderr"
+        ):
+            return 1
         missing_preset = Path(prefix) / "not-created-by-preset-host-test.json"
         wine_missing_preset = "Z:" + str(missing_preset).replace("/", "\\")
         if not run_case(
@@ -145,6 +152,28 @@ def main() -> int:
              "--save-as", wine_source_preset],
             2,
             ("Invalid --save-as destination", "must not overwrite a loaded preset"),
+            "stderr",
+        ):
+            return 1
+        wine_profile = "Z:" + str(Path(prefix) / "calibration.json").replace("/", "\\")
+        if not run_case(
+            wine, environment,
+            ["--preset", wine_source_preset,
+             "--input-calibration-profile", wine_profile,
+             "--calibration-reference-recording", "Z:\\tone.wav"],
+            2,
+            ("calibration reference recording and --calibration-reference-dbu must be supplied together",),
+            "stderr",
+        ):
+            return 1
+        if not run_case(
+            wine, environment,
+            ["--preset", wine_source_preset,
+             "--input-calibration-profile", wine_profile,
+             "--calibration-reference-recording", "Z:\\tone.wav",
+             "--calibration-reference-dbu", "not-a-number"],
+            2,
+            ("--calibration-reference-dbu requires a finite number",),
             "stderr",
         ):
             return 1

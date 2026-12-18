@@ -843,6 +843,8 @@ if(BUILD_TESTING)
 
     add_executable(tabletfx_input_calibration_measurement_tests
         tests/test_input_calibration_measurement.cpp)
+    target_include_directories(tabletfx_input_calibration_measurement_tests
+        PRIVATE apps)
     target_link_libraries(tabletfx_input_calibration_measurement_tests
         PRIVATE tabletfx_core)
     add_test(NAME tabletfx_input_calibration_measurement_tests

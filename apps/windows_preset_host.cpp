@@ -4,11 +4,13 @@
 #include "tabletfx/audio/wasapi_backend.hpp"
 #include "tabletfx/audio/wasapi_preset_graph_processor.hpp"
 #include "tabletfx/audio/realtime_effect_graph_switcher.hpp"
+#include "tabletfx/wav.hpp"
 #include "windows_preset_host_support.hpp"
 
 #include <conio.h>
 
 #include <algorithm>
+#include <charconv>
 #include <chrono>
 #include <cmath>
 #include <csignal>
@@ -41,7 +43,14 @@ struct Options final {
     std::vector<std::filesystem::path> preset_paths;
     std::filesystem::path save_as_path;
     std::filesystem::path input_calibration_profile_path;
+    std::filesystem::path calibration_reference_recording_path;
     std::string initial_scene;
+    std::size_t calibration_recording_channel = 0U;
+    double calibration_reference_level_dbu = 0.0;
+    double calibration_tone_frequency_hz = 1000.0;
+    input_calibration::ReferenceSource calibration_reference_source =
+        input_calibration::ReferenceSource::manual;
+    bool calibration_reference_level_set = false;
     bool help = false;
 };
 
@@ -60,6 +69,11 @@ void print_usage(const char* executable) {
     std::cout << "Usage: " << executable
               << " --preset FILE [--preset FILE ...] [--scene ID]"
                  " [--save-as FILE] [--input-calibration-profile FILE]\n"
+                 " [--calibration-reference-recording WAV"
+                 " --calibration-reference-dbu DBU]\n"
+                 " [--calibration-recording-channel INDEX]"
+                 " [--calibration-tone-hz HZ]"
+                 " [--calibration-reference-source manual|manufacturer]\n"
               << "Loads up to 16 versioned preset JSON files. The first preset\n"
               << "starts by default; --scene applies only to that first file.\n\n"
               << "Controls:\n"
@@ -74,7 +88,17 @@ void print_usage(const char* executable) {
               << "  w       save the active preset to the --save-as destination\n"
               << "  q       stop audio and quit\n\n"
               << "The host accepts only the native preset graph's supported stages.\n"
-              << "Failed preset or scene requests leave the active graph playing.\n";
+              << "Failed preset or scene requests leave the active graph playing.\n"
+              << "Calibration WAVs must be recorded from the known analog tone\n"
+              << "through the same input, endpoint, and gain setting.\n";
+}
+
+bool parse_finite_double(std::string_view text, double& value) noexcept {
+    if (text.empty()) return false;
+    const auto result = std::from_chars(text.data(), text.data() + text.size(),
+                                        value, std::chars_format::general);
+    return result.ec == std::errc{} && result.ptr == text.data() + text.size() &&
+           std::isfinite(value);
 }
 
 bool parse_options(int argc, char** argv, Options& options,
@@ -113,6 +137,61 @@ bool parse_options(int argc, char** argv, Options& options,
                 return false;
             }
             options.input_calibration_profile_path = argv[++index];
+        } else if (argument == "--calibration-reference-recording") {
+            if (index + 1 >= argc || argv[index + 1][0] == '\0') {
+                error = "--calibration-reference-recording requires a WAV path";
+                return false;
+            }
+            options.calibration_reference_recording_path = argv[++index];
+        } else if (argument == "--calibration-reference-dbu") {
+            if (index + 1 >= argc ||
+                !parse_finite_double(argv[index + 1],
+                                     options.calibration_reference_level_dbu)) {
+                error = "--calibration-reference-dbu requires a finite number";
+                return false;
+            }
+            ++index;
+            options.calibration_reference_level_set = true;
+        } else if (argument == "--calibration-recording-channel") {
+            if (index + 1 >= argc) {
+                error = "--calibration-recording-channel requires an index";
+                return false;
+            }
+            const std::string_view value(argv[index + 1]);
+            const auto parsed = std::from_chars(
+                value.data(), value.data() + value.size(),
+                options.calibration_recording_channel);
+            if (value.empty() || parsed.ec != std::errc{} ||
+                parsed.ptr != value.data() + value.size()) {
+                error = "--calibration-recording-channel requires a nonnegative integer";
+                return false;
+            }
+            ++index;
+        } else if (argument == "--calibration-tone-hz") {
+            if (index + 1 >= argc ||
+                !parse_finite_double(argv[index + 1],
+                                     options.calibration_tone_frequency_hz) ||
+                options.calibration_tone_frequency_hz <= 0.0) {
+                error = "--calibration-tone-hz requires a positive finite number";
+                return false;
+            }
+            ++index;
+        } else if (argument == "--calibration-reference-source") {
+            if (index + 1 >= argc) {
+                error = "--calibration-reference-source requires manual or manufacturer";
+                return false;
+            }
+            const std::string_view value(argv[++index]);
+            if (value == "manual") {
+                options.calibration_reference_source =
+                    input_calibration::ReferenceSource::manual;
+            } else if (value == "manufacturer") {
+                options.calibration_reference_source =
+                    input_calibration::ReferenceSource::manufacturer;
+            } else {
+                error = "--calibration-reference-source must be manual or manufacturer";
+                return false;
+            }
         } else {
             error = "unknown option '" + std::string(argument) + "'";
             return false;
@@ -120,6 +199,17 @@ bool parse_options(int argc, char** argv, Options& options,
     }
     if (!options.help && options.preset_paths.empty()) {
         error = "at least one --preset file is required";
+        return false;
+    }
+    const bool has_reference_recording =
+        !options.calibration_reference_recording_path.empty();
+    if (has_reference_recording != options.calibration_reference_level_set) {
+        error = "calibration reference recording and --calibration-reference-dbu must be supplied together";
+        return false;
+    }
+    if (has_reference_recording &&
+        options.input_calibration_profile_path.empty()) {
+        error = "calibration profile creation requires --input-calibration-profile";
         return false;
     }
     return true;
@@ -363,13 +453,36 @@ int main(int argc, char** argv) {
     }
 
     input_calibration::ProfileStore calibration_profiles;
-    if (!options.input_calibration_profile_path.empty() &&
-        !input_calibration::load_file(
-            options.input_calibration_profile_path, calibration_profiles,
-            error)) {
-        std::cerr << "Could not load input calibration profiles: " << error
-                  << '\n';
-        return 1;
+    if (!options.input_calibration_profile_path.empty()) {
+        std::error_code filesystem_error;
+        const bool profiles_exist = std::filesystem::exists(
+            options.input_calibration_profile_path, filesystem_error);
+        if (filesystem_error ||
+            (profiles_exist && !input_calibration::load_file(
+                options.input_calibration_profile_path, calibration_profiles,
+                error)) ||
+            (!profiles_exist &&
+             options.calibration_reference_recording_path.empty())) {
+            std::cerr << "Could not load input calibration profiles: "
+                      << (filesystem_error ? filesystem_error.message()
+                                           : error.empty()
+                                                 ? "file does not exist"
+                                                 : error)
+                      << '\n';
+            return 1;
+        }
+    }
+
+    tabletfx::AudioBuffer calibration_recording;
+    if (!options.calibration_reference_recording_path.empty()) {
+        try {
+            calibration_recording = tabletfx::read_wav(
+                options.calibration_reference_recording_path);
+        } catch (const std::exception& exception) {
+            std::cerr << "Could not read calibration reference WAV: "
+                      << exception.what() << '\n';
+            return 1;
+        }
     }
 
     WasapiPresetGraphProcessor processor;
@@ -386,6 +499,26 @@ int main(int argc, char** argv) {
     }
 
     const WasapiRuntimeInfo runtime = backend.runtime_info();
+    if (!options.calibration_reference_recording_path.empty()) {
+        input_calibration::Measurement measurement;
+        double full_scale_reference_db_u = 0.0;
+        if (!preset_host::add_wasapi_input_calibration_from_recording(
+                calibration_profiles, runtime, calibration_recording,
+                options.calibration_recording_channel,
+                options.calibration_tone_frequency_hz,
+                options.calibration_reference_level_dbu,
+                options.calibration_reference_source, measurement,
+                full_scale_reference_db_u, error) ||
+            !input_calibration::save_file(
+                options.input_calibration_profile_path,
+                calibration_profiles, error)) {
+            backend.stop();
+            std::cerr << "Could not create input calibration profile: "
+                      << error << '\n';
+            return 1;
+        }
+        std::cout << "Input calibration profile saved.\n";
+    }
     const auto calibration_reference =
         preset_host::input_calibration_reference_for_capture(
             calibration_profiles, runtime);
