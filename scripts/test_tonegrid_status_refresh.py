@@ -9,6 +9,13 @@ import unittest
 from record_tonegrid_status_refresh import (
     DATE,
     OPERATIONS_ROW,
+    BRANCH_AUDIT_PARAGRAPH,
+    BRANCH_SNAPSHOTS,
+    CHECKLIST_AUDIT_ENTRY,
+    CHECKLIST_BASS_FOLLOWUP,
+    CHECKLIST_MBC_FOLLOWUP,
+    CURRENT_UMBRELLA_LINE,
+    MIDI_SCOPE,
     README_REPLACEMENTS,
     REMAINING,
     RECORD_NAME,
@@ -17,6 +24,7 @@ from record_tonegrid_status_refresh import (
     SOURCE_TREE,
     STATUS,
     build_updated_readme,
+    build_updated_checklist,
     build_updated_state,
     checkpoint_record,
 )
@@ -64,6 +72,7 @@ class ToneGridStatusRefreshTests(unittest.TestCase):
         readme = (
             f"Source pin {SOURCE_REVISION} / {SOURCE_TREE}\n"
             + "\n".join(old for old, _ in README_REPLACEMENTS)
+            + "\n| ToneGrid area | Source behavior | Multifx status and remaining work |\n"
             + "\n| VST3 and TONE3000 | row |\n"
         )
 
@@ -74,20 +83,42 @@ class ToneGridStatusRefreshTests(unittest.TestCase):
             self.assertNotIn(old, updated)
             self.assertIn(new, updated)
         self.assertIn(OPERATIONS_ROW, updated)
-        self.assertIn("native preset v7", updated)
-        self.assertIn("native-v2–v7", updated)
-        self.assertIn("per-NAM Tone Tilt", updated)
+        self.assertIn("Program Change", updated)
+        self.assertIn("value ≥64", updated)
+        self.assertIn("It does not map continuous CC values", updated)
+        self.assertIn(BRANCH_AUDIT_PARAGRAPH, updated)
         self.assertLess(updated.index(OPERATIONS_ROW), updated.index("| VST3 and TONE3000 |"))
         self.assertEqual(build_updated_readme(updated), updated)
 
-    def test_status_reflects_current_nam_support_without_claiming_parity(self) -> None:
-        self.assertIn("per-NAM Tone Tilt", STATUS)
-        self.assertIn("native preset v7", STATUS)
-        self.assertNotIn("Browser NAM execution", STATUS)
+    def test_status_records_branch_and_midi_scope_without_claiming_parity(self) -> None:
+        self.assertIn("Program Change", STATUS)
+        self.assertIn(">=64", STATUS)
+        self.assertIn("unmerged/not shipped", STATUS)
+        self.assertIn(BRANCH_SNAPSHOTS["feature/bassv1"]["revision"], BRANCH_AUDIT_PARAGRAPH)
+        self.assertIn(BRANCH_SNAPSHOTS["feature/multiband_compressor"]["revision"], BRANCH_AUDIT_PARAGRAPH)
         self.assertIn(
-            "Source/Effects/Pedalboard/ToneTilt.h",
+            "Source/MidiController.h",
             "\n".join(checkpoint_record()["source_urls"]),
         )
+
+    def test_checklist_consolidates_umbrella_and_records_branch_audit(self) -> None:
+        source = (
+            "- [ ] Implement every project-feasible capability in the pinned ToneGrid source crosswalk, with details.\n"
+            "- [ ] Complete the pinned ToneGrid source-to-project audit and implement every project-feasible DSP, with details.\n"
+            "- [ ] Complete remaining ToneGrid placement parity: native preset v7 and the supported browser importer persist per-NAM Tone Tilt.\n"
+            "## ToneGrid browser NAM normalization and Amp EQ (2026-12-18)\n"
+        )
+
+        updated = build_updated_checklist(source)
+
+        self.assertNotIn("Implement every project-feasible capability in the pinned ToneGrid source crosswalk", updated)
+        self.assertNotIn("Complete the pinned ToneGrid source-to-project audit", updated)
+        self.assertNotIn("Complete remaining ToneGrid placement parity", updated)
+        self.assertIn(CURRENT_UMBRELLA_LINE, updated)
+        self.assertIn(CHECKLIST_AUDIT_ENTRY, updated)
+        self.assertIn(CHECKLIST_BASS_FOLLOWUP, updated)
+        self.assertIn(CHECKLIST_MBC_FOLLOWUP, updated)
+        self.assertEqual(build_updated_checklist(updated), updated)
 
     def test_reconciles_only_roadmap_and_preserves_source_and_independent_state(self) -> None:
         before = fixture_state()
@@ -101,6 +132,9 @@ class ToneGridStatusRefreshTests(unittest.TestCase):
         self.assertEqual(refreshed["status"], STATUS)
         self.assertEqual(refreshed["status_checked_at"], DATE)
         self.assertEqual(refreshed["remaining"], REMAINING)
+        self.assertEqual(len(refreshed["remaining"]), 16)
+        self.assertIn("feature/bassv1", refreshed["remaining"][0])
+        self.assertIn("feature/multiband_compressor", refreshed["remaining"][1])
         self.assertEqual(
             refreshed["status_history"],
             [
@@ -120,6 +154,9 @@ class ToneGridStatusRefreshTests(unittest.TestCase):
             "Build, installer, signing, security, and publication records are "
             "repository-maintenance practices rather than guitar-audio features",
         )
+        self.assertEqual(refreshed["source_inventory"]["branch_snapshots"], BRANCH_SNAPSHOTS)
+        self.assertEqual(refreshed["source_inventory"]["midi_controller_scope"], MIDI_SCOPE)
+        self.assertIn("branch_and_midi_scope", refreshed["verification"])
         self.assertEqual(after["completed_checkpoints"][2:], before["completed_checkpoints"][1:])
         self.assertEqual(after["completed_checkpoints"][0], checkpoint_record())
         for key in (

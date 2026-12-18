@@ -66,6 +66,71 @@
   },
   "completed_checkpoints": [
     {
+      "name": "ToneGrid branch snapshots and MIDI controller boundaries",
+      "date": "2026-12-19",
+      "source_revision": {
+        "commit": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "tree": "805ded65b61b76758a352598e5baf7a9a2d0cf5f",
+        "branches": {
+          "verified_at": "2026-12-19",
+          "main": {
+            "revision": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+            "tree": "805ded65b61b76758a352598e5baf7a9a2d0cf5f",
+            "scope": "Pinned source revision used for current-source comparisons."
+          },
+          "feature/bassv1": {
+            "revision": "a148f8d77df108d98e5be14ebc354c0a29e05820",
+            "commits_ahead_of_main": 3,
+            "status": "unmerged/not shipped on main; excluded from pinned-main claims",
+            "adds": [
+              "Guitar/Bass instrument mode",
+              "Bass Rack view",
+              "TRI-COMP and TRI-DRIVE",
+              "three-band splitter/dynamics",
+              "preset serialization and tests"
+            ],
+            "paths": [
+              "Source/InstrumentMode.h",
+              "Source/Effects/Multiband/DynamicsCore.h",
+              "Source/Effects/Multiband/Saturators.h",
+              "Source/Effects/Multiband/SpectrumFifo.h",
+              "Source/Effects/Multiband/ThreeBandSplitter.h",
+              "Source/Effects/TriComp/TriCompProcessor.h",
+              "Source/Effects/TriDrive/TriDriveProcessor.h",
+              "Source/Modules/Play/UI/BassRackView.h",
+              "Tests/BassModeTests.h"
+            ],
+            "comparison": "https://github.com/gbenselum/tonegrid-source/compare/d1c6c58d9d4c36f3e6686228d0570c43df66004e...a148f8d77df108d98e5be14ebc354c0a29e05820"
+          },
+          "feature/multiband_compressor": {
+            "revision": "d37e80a8acfa8de8151a287241f48f205c21da70",
+            "commits_ahead_of_main": 1,
+            "status": "unmerged/not shipped on main; proposal only",
+            "adds": [
+              "Draft Low-End Sculptor feature proposal; no implementation"
+            ],
+            "paths": [
+              "docs/feature-requests/lowend-sculptor/"
+            ],
+            "comparison": "https://github.com/gbenselum/tonegrid-source/compare/d1c6c58d9d4c36f3e6686228d0570c43df66004e...d37e80a8acfa8de8151a287241f48f205c21da70"
+          }
+        }
+      },
+      "feature": "Record current ToneGrid main and unmerged branch heads, distinguish implemented bass DSP from the proposal-only multiband-compressor branch, and correct the pinned MIDI Program Change/CC behavior and limits.",
+      "verification": {
+        "documentation": "README.md records the pinned main revision, both branch heads/statuses, exact MIDI mapping/limits, and the implemented browser-local LEARN notebook. IMPLEMENTATION_CHECKLIST.md keeps one consolidated pinned-main implementation item, tracks the two branch-specific comparisons separately, removes a duplicate and stale completed placement item, and records this branch/MIDI audit.",
+        "source_boundary": "The bassv1 additions and proposal-only multiband_compressor branch are not merged into main and are excluded from pinned-main parity. No ToneGrid source code or assets are copied.",
+        "research_state": "research-state.json records exact branch refs and MIDI semantics while preserving source history, qualifications, independent checkpoint/cursors, and all 19 queued items."
+      },
+      "qualification": "The comparison remains pinned to ToneGrid main. Branch-only code is recorded as unmerged/not shipped, not adopted. ToneGrid application code is AGPL-3.0-only and third-party assets/content have separate terms; no source code, licensed content, assets, or workflows are copied or imported.",
+      "source_urls": [
+        "https://github.com/gbenselum/tonegrid-source/tree/d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "https://github.com/gbenselum/tonegrid-source/compare/d1c6c58d9d4c36f3e6686228d0570c43df66004e...a148f8d77df108d98e5be14ebc354c0a29e05820",
+        "https://github.com/gbenselum/tonegrid-source/compare/d1c6c58d9d4c36f3e6686228d0570c43df66004e...d37e80a8acfa8de8151a287241f48f205c21da70",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/MidiController.h"
+      ]
+    },
+    {
       "name": "ToneGrid source adoption — browser native-v7 preset library and sharing",
       "date": "2026-12-19",
       "device": "ToneGrid public source snapshot d1c6c58d9d4c36f3e6686228d0570c43df66004e; this checkpoint extends Multifx's existing independently authored browser preset subset.",
@@ -13501,7 +13566,7 @@
       "feature": "Track all relevant ToneGrid DSP, audio-route, model, preset, and application features separately from Multifx's existing generic effect families.",
       "category": "source adoption audit",
       "source_inventory": {
-        "verified_at": "2026-12-16",
+        "verified_at": "2026-12-19",
         "branch": "main",
         "revision": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
         "tree": "805ded65b61b76758a352598e5baf7a9a2d0cf5f",
@@ -13578,6 +13643,60 @@
             "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/PUBLICATION-STATUS.json"
           ],
           "status": "Build, installer, signing, security, and publication records are repository-maintenance practices rather than guitar-audio features. They are inventoried in README.md but not imported; Multifx keeps its own build/release policy and does not adopt ToneGrid .github workflows."
+        },
+        "branch_snapshots": {
+          "verified_at": "2026-12-19",
+          "main": {
+            "revision": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+            "tree": "805ded65b61b76758a352598e5baf7a9a2d0cf5f",
+            "scope": "Pinned source revision used for current-source comparisons."
+          },
+          "feature/bassv1": {
+            "revision": "a148f8d77df108d98e5be14ebc354c0a29e05820",
+            "commits_ahead_of_main": 3,
+            "status": "unmerged/not shipped on main; excluded from pinned-main claims",
+            "adds": [
+              "Guitar/Bass instrument mode",
+              "Bass Rack view",
+              "TRI-COMP and TRI-DRIVE",
+              "three-band splitter/dynamics",
+              "preset serialization and tests"
+            ],
+            "paths": [
+              "Source/InstrumentMode.h",
+              "Source/Effects/Multiband/DynamicsCore.h",
+              "Source/Effects/Multiband/Saturators.h",
+              "Source/Effects/Multiband/SpectrumFifo.h",
+              "Source/Effects/Multiband/ThreeBandSplitter.h",
+              "Source/Effects/TriComp/TriCompProcessor.h",
+              "Source/Effects/TriDrive/TriDriveProcessor.h",
+              "Source/Modules/Play/UI/BassRackView.h",
+              "Tests/BassModeTests.h"
+            ],
+            "comparison": "https://github.com/gbenselum/tonegrid-source/compare/d1c6c58d9d4c36f3e6686228d0570c43df66004e...a148f8d77df108d98e5be14ebc354c0a29e05820"
+          },
+          "feature/multiband_compressor": {
+            "revision": "d37e80a8acfa8de8151a287241f48f205c21da70",
+            "commits_ahead_of_main": 1,
+            "status": "unmerged/not shipped on main; proposal only",
+            "adds": [
+              "Draft Low-End Sculptor feature proposal; no implementation"
+            ],
+            "paths": [
+              "docs/feature-requests/lowend-sculptor/"
+            ],
+            "comparison": "https://github.com/gbenselum/tonegrid-source/compare/d1c6c58d9d4c36f3e6686228d0570c43df66004e...d37e80a8acfa8de8151a287241f48f205c21da70"
+          }
+        },
+        "midi_controller_scope": {
+          "source_path": "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/MidiController.h",
+          "program_change": "Selects a preset/rig slot.",
+          "control_change": "A rising edge at value >=64 toggles pedal bypass.",
+          "binding_scope": "Bindings are global in midi.xml.",
+          "not_provided": [
+            "continuous CC-to-parameter mapping",
+            "scene-specific controller assignment"
+          ]
         }
       },
       "documented_controls": "The source includes a 13-slot board (nine NAM capture identities and four ordinary pedals), a distinct mono PitchEngine, Tone Tilt, ADT Stereo Spread, static model-metadata Amp Normalization, and model-attached Amp EQ. The wider application includes device-rate conversion, NAM_ENABLE_A2_FAST, optional VST3 hosting, TONE3000 library/download integration, calibration/compensation, local preset/library flows, session recording, and PLAY/JAM/LEARN/RECORD modules.",
@@ -13611,7 +13730,7 @@
         "browser_local_preset_library": "Implementation commit bc2d6981b90c8d461ab38aabd62e35488eefb7bc is published on upstream main and verified at zero ahead/behind. `make -s web-test-preset-library` passes in HeadlessChrome 151: IndexedDB survives a reload; 16 records are accepted and the seventeenth is rejected; a 1 MiB wrapped record is rejected; blank names and model assets are rejected; one selected record is deleted; open stages the preset for review without applying audio; network calls, device requests, and AudioContexts remain zero. The last run measured 10.730 ms save and 10.520 ms open, with observed successful runs around 10.65–10.80 ms / 10.29–10.52 ms. The feature adds 0% DSP callback load and 0 audio-buffer bytes. `make -s web-test-effect-switch-continuity-cached` passes on local prerecorded 48 kHz stereo Guitar-TECHS DI (48,000 frames): the 256-frame high-pass switch stays below its adjacent-sample bound, the first lazy Spectral Reverb switch, scene enable/bypass, and saved parameter restoration pass, and the AudioWorklet does not restart. Chain memory is 103,668,788 B and WASM memory 120,848,384 B with no growth across those switches. `make -s web-test-preset-share` passes; `make -s test-docs` verifies 326 requirements / 354 rows; `make -s research-verify` verifies 307 completed / 19 queued before this record; JSON and whitespace checks pass. A separate full arbitrary graph replacement remains unverified.",
         "nam_preset_compensation_editor": "Implementation commit aa21fd605a3c0f7ac8f1c6c0d2694e3ca10cf24f is published and verified on upstream main. Native preset-v3 serialization, graph-runtime local-DI, Windows editor-range, MinGW build, and Wine CLI smoke tests pass. The editor adds 0% DSP callback work, 0 bytes of audio buffer/state, and no endpoint conversion; the existing 0 dB path and −24…+24 dB model runtime bounds are unchanged. Electrical interface calibration, browser/WASM NAM editing, and physical Windows playback remain open.",
         "windows_preset_choice_editing": "Implementation commit 340c89e2ced72f9f194d4a797ec227b292755245 is published and verified on upstream main. Windows preset-host support tests pass 7/7 for all Envelope Wah numeric ranges, its nine project voice choices and direction/filter choices, plus Dattorro and Graphic EQ choices; invalid values are rejected. The native preset graph runtime passes on local prerecorded Guitar-TECHS DI, and the MinGW build and Wine CLI smoke pass. This control change adds 0% DSP callback work, 0 B processor/audio-buffer state, and zero algorithmic latency; edits use the existing 256-frame graph transition. Physical Windows playback and human listening remain manual.",
-        "full_source_status_reconciliation": "Crosswalk and implementation status reconciled on 2026-12-18; source revision d1c6c58d9d4c36f3e6686228d0570c43df66004e is unchanged.",
+        "full_source_status_reconciliation": "Crosswalk and implementation status reconciled on 2026-12-19; source revision d1c6c58d9d4c36f3e6686228d0570c43df66004e is unchanged.",
         "browser_nam_metadata_inspector": "Browser metadata-inspector implementation/docs commit 2a206204f80ba23f35f988ee04bac71919f77afa is published and freshly verified on origin/main. Native parser, browser file-selection, shared-browser-runner, docs, and whitespace checks pass. Browser NAM execution, supported model compatibility, gapless graph loading, and platform/device checks remain open.",
         "browser_nam_playback": "Production browser NAM playback is published in e8549bc2d71764e01ece6e58a7f6cb1228415084. HeadlessChrome local-guitar tests validate bounded local A2 loading, in-place Float32 processing, transactional rejection, bypassed safe start, and 256-frame live enable/bypass transitions without silent blocks or a Worklet restart. Stopped-only replacement, preset/library asset persistence, full graph parity, Worklet deadline proof, and physical-device checks remain open.",
         "browser_effect_scene_v9": "Implementation/docs commit d44dce5230c91c419f91d874d8a92d9f2e078d3b is published and verified on upstream main. `make -s web-test-scene-share` and `make -s web-test-effect-switch-continuity-cached` pass in HeadlessChrome 151 with local prerecorded 48 kHz stereo Guitar-TECHS DI. Schema v9 round-trips free-time and tempo-synced Standard Delay settings; v8 scenes migrate without invented Delay settings; malformed scene/share/worklet values reject before mutation. The existing effect transition has no silent blocks and does not restart the AudioWorklet. Delay state remains 6,144,648 B, chain memory 103,669,108 B, and WASM memory 120,848,384 B. This persistence change adds no DSP stage or audio buffer; control-message CPU is not separately measured.",
@@ -13624,9 +13743,12 @@
         "browser_nam_compensation_library": "Implementation/docs commit 35dc8984fdc874b3781c1f2077653b6048d61e6c is published and verified on upstream main. HeadlessChrome verifies exact-hash NAM preset save/reload/open, +6/−6 dB compensation round-trip, explicit review/apply and restore, existing storage bounds, and rejection of a mismatched model before any write. Model bytes remain an opt-in, hash-verified sidecar; library persistence adds no DSP callback work, audio buffers, or sample conversions.",
         "browser_nam_output_settings": "Browser NAM normalization and Amp EQ live updates are published in 8466fba22253f36f91e14711042d26e5a7ba96b9. Strict browser native-v2–v7 preset/scene import applies bounded settings to the exact-hash selected local A2 file. The inactive 648 B bank is prepared off callback; only the live 25 ms transition runs both banks. There are no added audio buffers, callback allocations, or fixed sample latency. Native Release callbacks at 48 kHz/128 frames report 0.1140% p95 budget use for the isolated normalization/eight-filter EQ stage, 6.8961% for settled full NAM, and 7.0993% during settings fades, with 0/5,000 misses per measured case. These are single desktop runs under unrecorded host load; browser callback CPU and physical-device timing remain unmeasured.",
         "browser_session_recorder_paired": "The paired browser dry-DI and processed-output recorder is published in 6beac12a5c9ca03dc56decdffffb6c4541f41b9f. It keeps the same AudioWorklet frame clock and overflow prefix for both tracks, writes both WAVs in a background worker, and reports worker encode/finalization CPU separately from the callback. The source audit remains pinned and complete as a crosswalk; remaining implementation work includes editable session/tone snapshots, multitrack recording, native host capture workflows, cross-host graph/library parity, Android app/device integration, and manual endpoint/listening checks.",
-        "browser_local_preset_library_native_v7": "Implementation commit 44f3433d961754178775e39ff3add21f31f5b5c8 is published on upstream main and verified at zero ahead/behind. `make -s web-test-preset-library` passes HeadlessChrome 151: the browser library saves and reopens native schema v7 with an exact NAM SHA-256 reference, base input compensation and Tone Tilt, plus scene overrides for both values. Open remains review only until explicit Apply. The last 8-byte-fixture save/reopen/restore times were 10.835/10.410/10.400 ms; these are browser storage/UI measurements, not DSP. `make -s web-test-preset-share` passes supported asset-free v7 round-trip and confirms NAM stages, model assets, and controllers stay excluded. Share generation/preview/import validation measured 1.160/0.325/7.500 ms in the last run, outside the audio callback. Both tests report zero DSP callback load, audio buffers, network calls, device requests, and AudioContext creation. `make -s test-docs` verifies 326 source requirements / 354 tracked rows; the focused changes pass `git diff --check`. The effect chain, Worklet, and Float32 endpoint conversion path are unchanged."
+        "browser_local_preset_library_native_v7": "Implementation commit 44f3433d961754178775e39ff3add21f31f5b5c8 is published on upstream main and verified at zero ahead/behind. `make -s web-test-preset-library` passes HeadlessChrome 151: the browser library saves and reopens native schema v7 with an exact NAM SHA-256 reference, base input compensation and Tone Tilt, plus scene overrides for both values. Open remains review only until explicit Apply. The last 8-byte-fixture save/reopen/restore times were 10.835/10.410/10.400 ms; these are browser storage/UI measurements, not DSP. `make -s web-test-preset-share` passes supported asset-free v7 round-trip and confirms NAM stages, model assets, and controllers stay excluded. Share generation/preview/import validation measured 1.160/0.325/7.500 ms in the last run, outside the audio callback. Both tests report zero DSP callback load, audio buffers, network calls, device requests, and AudioContext creation. `make -s test-docs` verifies 326 source requirements / 354 tracked rows; the focused changes pass `git diff --check`. The effect chain, Worklet, and Float32 endpoint conversion path are unchanged.",
+        "branch_and_midi_scope": "Current main remains pinned at d1c6c58d9d4c36f3e6686228d0570c43df66004e; bassv1 a148f8d77df108d98e5be14ebc354c0a29e05820 is three commits ahead and unmerged/not shipped, while multiband_compressor d37e80a8acfa8de8151a287241f48f205c21da70 is one commit ahead and proposal-only. Pinned MIDI maps Program Change to a preset slot and CC rising edge >=64 to pedal bypass; no continuous parameter or scene mapping. Separate branch review/adaptation items remain open."
       },
       "remaining": [
+        "Compare the unmerged ToneGrid feature/bassv1 head a148f8d77df108d98e5be14ebc354c0a29e05820 with Multifx's existing instrument-mode, Bass, and multiband DSP. Review Bass Rack interaction, TRI-COMP/TRI-DRIVE behavior, three-band processing, preset/state serialization, and tests; implement only verified project gaps as independent code with automated tests, CPU/memory measurements, and gapless switching. This branch is not shipped on ToneGrid main.",
+        "Review the proposal-only, unmerged ToneGrid feature/multiband_compressor head d37e80a8acfa8de8151a287241f48f205c21da70 against Multifx's existing multiband and compressor effects. Its Low-End Sculptor material has no source implementation; identify unique requirements and independently implement only a verified useful gap. This branch is not shipped on ToneGrid main.",
         "Complete NAM preset/library integration across native, browser/WASM, Windows, Linux, and Android: the current implementation supports user-supplied A2 models, but browser-local library persistence, full graph editing, portable assets, broader model-shape coverage, and safe live replacement remain incomplete. Keep exact-hash provenance, preparation/retirement off the callback, rollback, peak memory/CPU, and gapless transitions measured.",
         "Complete the 13-slot preset graph and supported stage/parameter coverage across native, browser/WASM, Windows, Linux, and Android. Keep strict validation/migration, off-callback preparation, bounded tails, rejection-without-mutation, and measured no-gap transitions; the current 13-stage capacity and partial seven-stage runtime are not full graph support.",
         "Complete controller assignments and cross-platform NAM library/asset lifecycle only after safe loading, strict persistence, review, and each host's library path are implemented; keep canonical path confinement, exact-file hashes, and creator provenance.",
@@ -13758,7 +13880,7 @@
         }
       },
       "qualification": "This is an adoption roadmap, not a claim of source or application parity. ToneGrid's original application code is AGPL-3.0-only; confirmed original illustrations and specific partner-contributed presets also fall under that grant to the extent applicable rights are held. NAM captures, IRs, lesson media, partner logos, and other third-party content keep separate terms. Multifx does not copy source or bundle those assets. VST3 and TONE3000 are separate optional integrations, not pedal DSP effects.",
-      "status": "The paired browser dry-DI and processed-output recorder is published in 6beac12a5c9ca03dc56decdffffb6c4541f41b9f. It keeps the same AudioWorklet frame clock and overflow prefix for both tracks, writes both WAVs in a background worker, and reports worker encode/finalization CPU separately from the callback. The source audit remains pinned and complete as a crosswalk; remaining implementation work includes editable session/tone snapshots, multitrack recording, native host capture workflows, cross-host graph/library parity, Android app/device integration, and manual endpoint/listening checks. Browser effect-scene schema v2 is published in 94fb8b3b9755c194dac754bc343c8715904bac97; it is a partial mask/Clean Boost scene feature, not complete preset loading. Browser effect-scene schema v3 is published in 75218e18c96060e70e22abbc505ad994c9cbc88e; it adds one validated Grunt Boost parameter to partial browser scenes, not complete preset loading. Browser native-v2 preset import is published in 46f891a9a071d165617822b6f0c1ffe5543b447a; it is a strict Clean Boost/Standard Delay subset, not complete browser preset or graph editing. Browser-local IndexedDB persistence for the validated browser-supported native v2/v3 asset-free preset subset is published in bc2d6981b90c8d461ab38aabd62e35488eefb7bc; it is not complete graph editing, external-asset/controller persistence, or native Windows/Android/Linux library parity. Native-v7 browser preset-library and asset-free sharing support is published in 44f3433d961754178775e39ff3add21f31f5b5c8; local NAM references/settings remain separate from portable shares, and full graph/library parity is still open.",
+      "status": "Refreshed 2026-12-19 against pinned ToneGrid main revision d1c6c58d9d4c36f3e6686228d0570c43df66004e (tree 805ded65b61b76758a352598e5baf7a9a2d0cf5f) and current upstream branch snapshots. Pinned MIDI maps Program Change to a preset/rig slot and a CC rising edge at value >=64 to a pedal-bypass toggle; bindings are global in midi.xml, without continuous CC-to-parameter or scene assignment. The bassv1 branch adds Guitar/Bass mode, Bass Rack, TRI-COMP, TRI-DRIVE, and three-band DSP but is unmerged/not shipped on main; the one-commit multiband_compressor branch is an unmerged draft proposal without implementation. Neither is treated as pinned-main behavior; separate comparison and possible independent implementation remain open. The paired browser dry-DI/processed-output recorder is published in 6beac12a5c9ca03dc56decdffffb6c4541f41b9f. Project-authored effect banks, pre-pedal PitchEngine, NAM/output-DSP, JAM/LEARN, onboarding, diagnostics, and browser preset/library features remain independent implementations, not ToneGrid code, asset, DSP, or application parity. Cross-host graph coverage, calibration, MIDI Learn/parameter mapping, expanded recording, Android/live device integration, update notices, and optional VST3/TONE3000 remain open or gated. Earlier status, citations, license/content qualifications, independent checkpoint, cursors, and queued research are preserved.",
       "status_history": [
         {
           "date": "2026-12-16",
@@ -13781,9 +13903,17 @@
         {
           "date": "2026-12-19",
           "status": "Refreshed 2026-12-18 after browser NAM output-settings commit 8466fba22253f36f91e14711042d26e5a7ba96b9. The strict browser native-v2–v7 importer now carries bounded per-model input compensation, Tone Tilt, static metadata normalization, and Amp EQ values for an exact-hash local NAM file; live normalization/EQ changes use off-callback preparation and a measured 25 ms fade. This remains a supported subset, not full ToneGrid application or DSP parity. Complete graph editing, safe model replacement, cross-host preset library support, Android integration, and device verification remain open. The pinned source, AGPL/third-party content boundary, independent cursors, and all 19 queued research items are preserved."
+        },
+        {
+          "date": "2026-12-16",
+          "status": "The paired browser dry-DI and processed-output recorder is published in 6beac12a5c9ca03dc56decdffffb6c4541f41b9f. It keeps the same AudioWorklet frame clock and overflow prefix for both tracks, writes both WAVs in a background worker, and reports worker encode/finalization CPU separately from the callback. The source audit remains pinned and complete as a crosswalk; remaining implementation work includes editable session/tone snapshots, multitrack recording, native host capture workflows, cross-host graph/library parity, Android app/device integration, and manual endpoint/listening checks. Browser effect-scene schema v2 is published in 94fb8b3b9755c194dac754bc343c8715904bac97; it is a partial mask/Clean Boost scene feature, not complete preset loading. Browser effect-scene schema v3 is published in 75218e18c96060e70e22abbc505ad994c9cbc88e; it adds one validated Grunt Boost parameter to partial browser scenes, not complete preset loading. Browser native-v2 preset import is published in 46f891a9a071d165617822b6f0c1ffe5543b447a; it is a strict Clean Boost/Standard Delay subset, not complete browser preset or graph editing. Browser-local IndexedDB persistence for the validated browser-supported native v2/v3 asset-free preset subset is published in bc2d6981b90c8d461ab38aabd62e35488eefb7bc; it is not complete graph editing, external-asset/controller persistence, or native Windows/Android/Linux library parity. Native-v7 browser preset-library and asset-free sharing support is published in 44f3433d961754178775e39ff3add21f31f5b5c8; local NAM references/settings remain separate from portable shares, and full graph/library parity is still open."
+        },
+        {
+          "date": "2026-12-16",
+          "status": "Refreshed 2026-12-19 against pinned ToneGrid main revision d1c6c58d9d4c36f3e6686228d0570c43df66004e (tree 805ded65b61b76758a352598e5baf7a9a2d0cf5f) and current upstream branch snapshots. Pinned MIDI maps Program Change to a preset/rig slot and a CC rising edge at value >=64 to a pedal-bypass toggle; bindings are global in midi.xml, without continuous CC-to-parameter or scene assignment. The bassv1 branch adds Guitar/Bass mode, Bass Rack, TRI-COMP, TRI-DRIVE, and three-band DSP but is unmerged/not shipped on main; the one-commit multiband_compressor branch is an unmerged draft proposal without implementation. Neither is treated as pinned-main behavior. The paired browser dry-DI/processed-output recorder is published in 6beac12a5c9ca03dc56decdffffb6c4541f41b9f. Project-authored effect banks, pre-pedal PitchEngine, NAM/output-DSP, JAM/LEARN, onboarding, diagnostics, and browser preset/library features remain independent implementations, not ToneGrid code, asset, DSP, or application parity. Cross-host graph coverage, calibration, MIDI Learn/parameter mapping, expanded recording, Android/live device integration, update notices, and optional VST3/TONE3000 remain open or gated. Earlier status, citations, license/content qualifications, independent checkpoint, cursors, and queued research are preserved."
         }
       ],
-      "status_checked_at": "2026-12-18",
+      "status_checked_at": "2026-12-19",
       "android_route_change_safety": {
         "checked_at": "2026-12-18",
         "source_revision": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
