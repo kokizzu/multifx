@@ -66,6 +66,41 @@
   },
   "completed_checkpoints": [
     {
+      "name": "ToneGrid bassv1 TRI-COMP subset — cross-band gain-reduction link",
+      "date": "2026-12-19",
+      "source_revision": {
+        "pinned_main": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "unmerged_feature_bassv1": "a148f8d77df108d98e5be14ebc354c0a29e05820",
+        "source_path": "Source/Effects/TriComp/TriCompProcessor.h"
+      },
+      "feature": "Implement an independently authored cross-band gain-reduction link on the existing Multifx Dynamics Multiband Compressor; no new picker row or claim of TRI-COMP parity.",
+      "category": "Dynamics",
+      "picker_index": 45,
+      "display_number": 46,
+      "documented_controls": "The unmerged ToneGrid feature/bassv1 source exposes a 0..1 linkAmount for cross-band sidechain blending. It separately contains harmonic processing and an optional 80 Hz low-band audio high-pass; these are not implemented by this checkpoint. The branch remains unmerged and is not ToneGrid main behavior.",
+      "project_controls": "The project-authored 0..1 (UI 0..100%) parameter blends each of the existing three band's computed gain reduction toward the largest band reduction. Default is 0% (independent bands). The live setting is not included in the strict native preset/browser scene subset. No new effect stage, audio buffer, fixed latency, or per-effect format conversion is added.",
+      "verification": {
+        "automated": "make -s test-multiband-compressor passes native DSP, WASAPI parser, and offline CLI tests; make -s web-test-multiband-compressor passes HeadlessChrome/WASM parameter mapping and the 80 Hz/6 kHz gain-sharing assertion; make -s windows-cross-build passes MinGW compilation; make -s web-test-effect-switch-continuity-cached on local prerecorded Guitar-TECHS DI reports no silent transition block or AudioWorklet restart; git diff --check passes.",
+        "performance": "Two AMD Ryzen 9 5950X Release runs at 48 kHz stereo, 128-frame callbacks, 3,000 warm-up and 20,000 measured callbacks each: full-link block-input p95 is 0.5944..0.7459% and external-right p95 is 0.8183..0.8190% of the 2.6667 ms callback budget. Native processor state is 2,256 B; WASM state is 2,248 B. Both profiles report zero processing allocations and 0/20,000 deadline misses. Paired timing varies; a stable marginal CPU delta is not established.",
+        "audio_boundary": "PCM is decoded once at the input boundary, Float32 is shared through the chain, and output PCM is encoded once at the final boundary. No per-effect ADC/DAC or PCM conversion.",
+        "publication": "Implementation commit 418bc18af5b7b20bc14b4873bcd4fca9ecb0ea17 is verified on origin/main at zero ahead/behind."
+      },
+      "remaining": [
+        "This is only the cross-band gain-reduction-link subset; TRI-COMP harmonic modes and its optional low-band audio high-pass are not implemented.",
+        "TRI-DRIVE split-band processing, Bass Rack/instrument mode, and preset/state integration remain open.",
+        "Multiband link persistence, physical endpoint playback, human listening, and sustained target-device performance remain unverified."
+      ],
+      "official_sources": {
+        "urls": [
+          "https://github.com/gbenselum/tonegrid-source/blob/a148f8d77df108d98e5be14ebc354c0a29e05820/Source/Effects/TriComp/TriCompProcessor.h",
+          "https://github.com/gbenselum/tonegrid-source/compare/d1c6c58d9d4c36f3e6686228d0570c43df66004e...a148f8d77df108d98e5be14ebc354c0a29e05820"
+        ]
+      },
+      "qualification": "ToneGrid source code is AGPL-3.0-only and content/assets have separate terms. No ToneGrid source, content, model, or asset was copied. Project controls and response are independent and do not establish DSP, GUI, settings, or sound parity.",
+      "implementation_commit": "418bc18af5b7b20bc14b4873bcd4fca9ecb0ea17",
+      "status": "The default-off cross-band gain-reduction control is published and automated host/browser tests pass. Source-specific TRI-COMP harmonics/audio filtering, TRI-DRIVE, Bass Rack, preset integration, physical endpoint behavior, and human listening remain open."
+    },
+    {
       "name": "ToneGrid source adoption — privacy-safe browser recording-start tone snapshot",
       "date": "2026-12-19",
       "device": "ToneGrid public source snapshot d1c6c58d9d4c36f3e6686228d0570c43df66004e; the browser recording-start sidecar is independently implemented in Multifx.",
