@@ -66,6 +66,45 @@
   },
   "completed_checkpoints": [
     {
+      "name": "ToneGrid source adoption — privacy-safe browser recording-start tone snapshot",
+      "date": "2026-12-19",
+      "device": "ToneGrid public source snapshot d1c6c58d9d4c36f3e6686228d0570c43df66004e; the browser recording-start sidecar is independently implemented in Multifx.",
+      "feature": "Pair an immutable snapshot of supported browser tone settings with the dry-input and processed-output recording files.",
+      "category": "browser session recording",
+      "documented_controls": "The pinned ToneGrid source has a RECORD workflow and session/tone concepts. This JSON schema and browser field subset are project-authored and do not claim ToneGrid format or full session parity.",
+      "project_controls": "At Record start the browser captures its supported effect mask, output DSP, clean boost, and serialized per-effect parameters. A versioned JSON sidecar and both PCM16 WAV names share one UUID. Later tone edits do not mutate the captured settings. The sidecar includes sample rate, channel counts, exact frame count, and dropped-frame count. Its strict allowlist omits scene names, model/IR assets, device identities, input calibration, controller bindings, and parameters without a browser scene serializer. Generation occurs on the browser control path; finalization occurs after recording.",
+      "verification": {
+        "browser_worklet": "`make -s web-test-session-recorder-cached` passes HeadlessChrome 151 with local prerecorded 48 kHz stereo Guitar-TECHS DI. It records 48,128 frames with zero drops, verifies the start mask stays intact after a live effect toggle, checks the UUID across the JSON and both WAV names, and validates matching rate/channels/frame/drop metadata with no private source/device/controller fields. The JSON sidecar is 5,446 bytes; ring size remains 1,048,612 B, with no added DSP stage, WASM bytes, or in-chain conversion.",
+        "schema_tests": "`make -s test-session-recorder-codec` passes 13 paired-recorder codec tests and 3 snapshot tests. Coverage includes exact frame metadata, take identity, immutability after tone edits, allowlisted modulation/delay/reverb/spread settings, private-field omission, malformed UUID/mask rejection, and audio-dimension mismatch.",
+        "resources_and_boundary": "The Node v24.18 Linux V8 ring-helper run at 48 kHz stereo/128 frames measured 0.044002% processed-only and 0.091009% paired of a 2.667 ms callback budget, with zero drops. This is not browser/device callback CPU and does not isolate JSON serialization. Snapshot generation adds no AudioWorklet callback work, audio ring/chain/WASM memory, fixed latency, or PCM conversion; control-path serialization time and browser Blob backing storage are unmeasured.",
+        "documentation": "README.md, PROJECT_REQUIREMENTS.md, LATENCY_AND_QUALITY.md, and IMPLEMENTATION_CHECKLIST.md describe the supported fields, take-ID pairing, privacy exclusions, test evidence, memory boundary, and remaining full-session work. Documentation and research validators pass with the 19-item queue and independent cursors preserved."
+      },
+      "remaining": [
+        "Full persistent graph/session snapshots, editable takes, multitrack audio, and broader formats remain open.",
+        "Equivalent tone sidecars for native Windows, Android, and Linux recording remain open.",
+        "Browser control-path serialization CPU, peak Blob/JavaScript heap, physical endpoints, and target-device timing remain unmeasured or manual."
+      ],
+      "official_sources": {
+        "urls": [
+          "https://github.com/gbenselum/tonegrid-source/tree/d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/README.md",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Modules/Record/RecordController.cpp",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Core/RecordAudioEngine.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Modules/Record/Model/RecordSession.h"
+        ]
+      },
+      "source_urls": [
+        "https://github.com/gbenselum/tonegrid-source/tree/d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/README.md",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Modules/Record/RecordController.cpp",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Core/RecordAudioEngine.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Modules/Record/Model/RecordSession.h"
+      ],
+      "qualification": "The browser sidecar is an independent, bounded reference to supported browser scene fields; it is not a full restorable project, ToneGrid schema, or DSP/sound parity. No ToneGrid source code, licensed content, models, presets, or assets are copied.",
+      "implementation_commit": "79890d1b61fe2663c0b7cb195b9c5f3263632ec3",
+      "status": "The browser recording-start tone snapshot is published in 79890d1b61fe2663c0b7cb195b9c5f3263632ec3. A HeadlessChrome 151 test changes the live effect mask after recording starts and verifies the downloaded JSON retains the original mask and shares its take UUID with both WAVs. The sidecar records supported browser tone fields, audio dimensions, and exact frame/drop counts while excluding scene names, assets, calibration, device identity, and controller bindings. This browser subset adds no audio DSP, ring/chain/WASM memory, fixed latency, or PCM conversion. Full graph/session persistence, editing, multitrack recording, non-browser sidecars, and physical endpoint checks remain open."
+    },
+    {
       "name": "ToneGrid branch snapshots and MIDI controller boundaries",
       "date": "2026-12-19",
       "source_revision": {
