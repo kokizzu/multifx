@@ -200,6 +200,8 @@ The complete pinned tree also contains a separate tuner engine/UI, a TONEX VST3 
 
 This inventory was checked against public `main` at `d1c6c58d9d4c36f3e6686228d0570c43df66004e` (tree `805ded65b61b76758a352598e5baf7a9a2d0cf5f`). It maps source workflows to current Multifx status; it does not claim binary, DSP, or sound parity.
 
+Input-profile identity remains a separate integration gap. Checked Android APIs expose an internal route ID and device-specific address parameters but do not promise a durable profile identity. Generic JACK port names and UUIDs are session/object-scoped; PipeWire serials are optional, and the JACK compatibility mapping does not expose the device object. See `docs/android-oboe-host.md` and `docs/linux-jack-host.md`; until an Android app-side mapping or PipeWire-native provider can validate a user-confirmed local key, ambiguous routes remain uncalibrated.
+
 | ToneGrid area | Source behavior | Multifx status and remaining work |
 | --- | --- | --- |
 | PLAY pedalboard and DSP | Thirteen-slot pedalboard, named NAM capture identities, ordinary pedals, output effects, and scenes. | Multifx has a 13-stage native chain and independently implemented generic effect families plus the separate pre-pedal Off/Transpose/Octaver, Tone Tilt, ADT Spread, NAM Amp EQ, static Amp Normalization, and native v3 output modulation/delay settings. Browser scene schema v10 persists the supported effect controls, in-chain Standard Delay and Tone Tilt, and separate output route; the strict native-v2/v3 importer applies its supported subset live on the existing AudioWorklet with a tested 256-frame transition. Full browser graph editing, broader parameter persistence, and cross-platform preset/scene parity remain open. |

@@ -66,6 +66,46 @@
   },
   "completed_checkpoints": [
     {
+      "name": "ToneGrid source adoption — persistent input identity evidence audit",
+      "date": "2026-12-18",
+      "device": "Pinned ToneGrid calibration source d1c6c58d9d4c36f3e6686228d0570c43df66004e; Android and Linux findings are from current official platform APIs. No physical audio device was tested.",
+      "feature": "Audit whether Android Oboe and Linux JACK/PipeWire expose an identity safe enough to persist NAM input-calibration profile matching.",
+      "category": "Audio host / input calibration identity",
+      "source_revision": {
+        "tonegrid_commit": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "tonegrid_tree": "805ded65b61b76758a352598e5baf7a9a2d0cf5f",
+        "platform_docs_checked": "2026-12-18"
+      },
+      "findings": {
+        "android": "Android AudioDeviceInfo documents getId() as an internal device ID; Oboe setDeviceId() requests a route with that ID and the opened stream exposes its actual ID for verification. AudioDeviceInfo.getAddress() contains device-specific parameters, but the APIs do not promise a durable identity contract. The native adapter has no AudioManager app layer or locally confirmed persistent key. Do not persist or log raw IDs or addresses; leave calibration neutral until the app verifies the opened route and supplies an explicit local profile identity.",
+        "linux": "JACK port names can change; a JACK UUID is stable only for the lifetime of its object, and optional JACK metadata does not guarantee persistent physical identity. PipeWire exposes device.serial when applicable and may expose vendor/product properties, but its documented JACK compatibility mapping maps a PipeWire device to N/A. The current generic JACK API cannot reliably recover those device properties from a selected capture port. A future PipeWire-native provider may resolve a user-confirmed local key off-callback; direct JACK and absent, ambiguous, or changed identity remain neutral.",
+        "boundary": "No implementation or DSP was added by this audit. The existing audio path continues to decode endpoint PCM once at capture, keep every effect in Float32, and encode once at final render. Identity and profile lookup stay on a control thread; no callback lookup, buffer, effect stage, conversion, ADC, or DAC work is introduced."
+      },
+      "verification": {
+        "documentation": "docs/android-oboe-host.md and docs/linux-jack-host.md record these limits, sources, privacy rules, and next integration requirements. Documentation and existing portable host tests were run for this record.",
+        "scope": "Documentation/source audit only. It does not implement persistent Android or Linux identity, electrical reference-tone measurement, physical route verification, or target-device timing."
+      },
+      "remaining": [
+        "Build the Android app-side AudioManager route mapping and user-confirmed local profile identity; verify requested and actual stream routes after every open.",
+        "Add an optional PipeWire-native identity provider that maps selected capture ports to device properties without assuming serials exist or are unique; keep generic JACK fail-neutral.",
+        "Implement a user-facing analog reference-tone measurement and profile-creation flow, then test reconnect, route changes, and physical inputs.",
+        "Do not log raw IDs, addresses, serial numbers, or profile contents; measure sustained callback behavior on target devices manually."
+      ],
+      "official_sources": {
+        "urls": [
+          "https://developer.android.com/reference/android/media/AudioDeviceInfo",
+          "https://google.github.io/oboe/classoboe_1_1_audio_stream_builder.html",
+          "https://google.github.io/oboe/classoboe_1_1_audio_stream.html",
+          "https://jackaudio.org/metadata/",
+          "https://jackaudio.org/api/group__PortFunctions.html",
+          "https://docs.pipewire.org/page_man_pipewire-props_7.html",
+          "https://docs.pipewire.org/page_objects_design.html"
+        ]
+      },
+      "qualification": "This is an identity evidence audit, not an implementation. Runtime route IDs, object-lifetime UUIDs, optional device serials, and human-readable names are not treated as universal durable hardware identity. No raw identifier is committed or logged. ToneGrid source and third-party assets were not copied.",
+      "status": "Identity audit recorded in docs/android-oboe-host.md and docs/linux-jack-host.md. Android app integration and a native PipeWire identity provider remain open; all ambiguous matches stay neutral."
+    },
+    {
       "name": "ToneGrid source adoption — Linux JACK capture profile binding",
       "date": "2026-12-18",
       "device": "ToneGrid source snapshot d1c6c58d9d4c36f3e6686228d0570c43df66004e; local NAM A2 metadata and prerecorded Guitar-TECHS DI are test inputs. JACK host routing was tested without claiming a physical interface identity.",

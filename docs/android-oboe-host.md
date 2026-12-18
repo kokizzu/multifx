@@ -104,3 +104,29 @@ and [AudioStreamBuilder API](https://google.github.io/oboe/classoboe_1_1_audio_s
 on 2026-12-16. Oboe dependency version, NDK, minimum Android API, and the target
 tablet ABI remain unpinned because the repository has no Android application
 project or installed NDK.
+
+## Persistent input-profile identity
+
+The native adapter receives the requested and actual Oboe device IDs, but these
+are routing values for the current Android audio session, not durable profile
+identities. Android documents `AudioDeviceInfo.getId()` as an internal device
+ID. Oboe's `setDeviceId()` requests a stream route using that ID, and the opened
+stream exposes its actual ID for verification. `AudioDeviceInfo.getAddress()`
+contains device-specific parameters, but the API does not promise that the value
+is stable across reconnects or device changes. Do not persist or log those raw
+values as calibration keys.
+
+The repository has no Android app to enumerate `AudioManager` devices, confirm a
+user-selected input, or provide a locally persisted opaque key. Until that app
+layer exists, Android profile lookup remains neutral. A future app must verify
+the actual opened input route on every stream start, resolve any user-confirmed
+local profile key on the control thread before audio begins, and leave the
+profile unapplied when the route is missing or ambiguous. No device-ID lookup,
+profile I/O, or identifier logging belongs in the audio callback. The capture
+PCM decode, shared Float32 effect chain, and final render encode boundaries
+remain unchanged.
+
+Identity limits were checked on 2026-12-18 against Android's
+[AudioDeviceInfo API](https://developer.android.com/reference/android/media/AudioDeviceInfo)
+and Google's [Oboe AudioStreamBuilder API](https://google.github.io/oboe/classoboe_1_1_audio_stream_builder.html)
+and [AudioStream API](https://google.github.io/oboe/classoboe_1_1_audio_stream.html).

@@ -112,3 +112,32 @@ routing, physical input/output, server restart, device removal/reconnect,
 profile matching on actual hardware, and measured hardware round-trip latency
 still need a manual audio-interface check. The CLI does not provide arbitrary
 graph editing or save edited presets.
+
+## Persistent input-profile identity
+
+Explicit JACK capture-port names are session routing keys only. JACK documents
+that port names may change and that a JACK UUID identifies an object only for
+that object's lifetime. JACK metadata is optional key/value data attached to
+JACK objects; it does not create or guarantee a persistent hardware identity.
+The current host therefore does not persist a physical interface identity from
+a JACK port name or UUID.
+
+PipeWire can expose device properties such as `device.serial` when available,
+along with vendor and product properties. However, PipeWire's documented JACK
+compatibility mapping exposes a device as `N/A`; JACK clients see nodes as
+clients and ports as ports. The generic JACK API path used here cannot reliably
+map a selected capture port back to those PipeWire device properties. A future
+PipeWire-native identity provider could resolve and validate a locally
+user-confirmed device key on the control thread. When running against JACK
+without such a provider, or when a property is absent, shared, changed, or
+ambiguous, calibration must remain neutral. Do not persist or log raw serials
+or other hardware identifiers.
+
+These identity limits were checked on 2026-12-18 against the JACK
+[metadata guide](https://jackaudio.org/metadata/) and
+[port API](https://jackaudio.org/api/group__PortFunctions.html), plus the
+PipeWire [device properties](https://docs.pipewire.org/page_man_pipewire-props_7.html)
+and [JACK object mapping](https://docs.pipewire.org/page_objects_design.html).
+This audit does not add a new audio backend, callback lookup, buffer, sample
+conversion, or ADC/DAC stage; the existing single host input/output boundary
+and Float32 effect path remain unchanged.
