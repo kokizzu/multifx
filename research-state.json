@@ -66,6 +66,47 @@
   },
   "completed_checkpoints": [
     {
+      "name": "ToneGrid source adoption — Linux JACK capture profile binding",
+      "date": "2026-12-18",
+      "device": "ToneGrid source snapshot d1c6c58d9d4c36f3e6686228d0570c43df66004e; local NAM A2 metadata and prerecorded Guitar-TECHS DI are test inputs. JACK host routing was tested without claiming a physical interface identity.",
+      "feature": "Bind a machine-local NAM input-calibration profile to explicitly selected Linux JACK capture-port session keys.",
+      "category": "Linux JACK NAM capture profile binding",
+      "documented_controls": "The pinned ToneGrid LevelCalibration.h defines reference dBu as the analog level represented by 0 dBFS at the instrument ADC. NamCalibrationMetadata.h validates model input level, and NamAmp.h applies the resulting correction before inference. JACK metadata is optional and user-defined; JACK object identifiers do not provide a portable persistent hardware identity at this host boundary.",
+      "project_controls": "Linux saved-preset mode accepts --input-calibration-profile FILE only with an explicit --capture-port for every input channel. Profile keys use the selected JACK capture-port names plus jack/capture/channel-0 or channel-1. Automatic routing, absent or unmatched keys, more than two channels, and stereo profiles with different full-scale references remain neutral because the NAM runtime accepts one calibration reference for the whole signal. The resolved value is supplied while preparing the graph on the control thread. Port names are user-selected session labels, not durable endpoint IDs; a reconnected or renamed physical device requires manual profile revalidation.",
+      "verification": {
+        "tests": "`make -s test-linux-jack-preset-graph` passes exact mono and stereo profile resolution, unknown and automatic routes, missing stereo channels, and unequal stereo references. Local prerecorded Guitar-TECHS DI through the A2 NAM example is bit-identical to equivalent +6 dB per-model compensation before and during the existing 256-frame graph replacement. The test checks audible finite output, zero callback allocations, and control-thread graph retirement. `make -s test-linux-jack-host` passes its CLI and host suite, including rejection when explicit capture ports are omitted.",
+        "performance_and_memory": "The profile file is read and resolved before audio starts; graph configuration receives the scalar on the control thread. No audio buffer, effect stage, callback profile lookup, or process-time allocation is added. The calibration reuses the existing NAM Float32 input multiply. Its incremental CPU percentage was not isolated, so no DSP percentage is claimed. The profile document uses the existing bounded 64 KiB/64-entry store; physical-device timing and JACK server memory are not measured.",
+        "audio_boundary": "JACK supplies the capture callback's float buffers; every effect stage remains Float32, and the final Float32 output is written once to JACK render ports. The host adds no per-effect ADC/DAC or sample-format conversion. Physical conversion occurs at the audio interface. Graph switching retains the existing 256-frame fade rather than inserting a silent block.",
+        "manual_limitations": "No physical interface, reconnect/replug identity, PipeWire device-switch scenario, electrical reference-tone measurement, or sustained device timing was tested. JACK port names are only session keys and cannot safely establish persistent hardware identity on their own. Android profile binding remains open."
+      },
+      "remaining": [
+        "Find a privacy-safe persistent Linux/JACK/PipeWire hardware identity and verify reconnect, rename, and device-switch behavior; keep ambiguous identity neutral.",
+        "Implement Android capture-device identity and profile binding.",
+        "Add user-facing electrical reference-tone measurement and profile creation for supported hosts.",
+        "Verify physical interface playback and sustained target-device timing manually."
+      ],
+      "official_sources": {
+        "urls": [
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/LevelCalibration.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/NamCalibrationMetadata.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/NamAmp.h",
+          "https://jackaudio.org/metadata/",
+          "https://jackaudio.org/api/group__Metadata.html"
+        ],
+        "revision": "Pinned public ToneGrid main snapshot d1c6c58d9d4c36f3e6686228d0570c43df66004e; source tree 805ded65b61b76758a352598e5baf7a9a2d0cf5f. JACK metadata and API pages were consulted for host identity limits."
+      },
+      "source_urls": [
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/LevelCalibration.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/NamCalibrationMetadata.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/NamAmp.h",
+        "https://jackaudio.org/metadata/",
+        "https://jackaudio.org/api/group__Metadata.html"
+      ],
+      "qualification": "This is independently authored Linux host integration, not ToneGrid source, UI, models, captures, DSP, or sound parity. ToneGrid application code is AGPL-3.0-only and third-party content has separate terms; no source or asset is copied or bundled. Selected JACK port names are not persistent physical-device proof.",
+      "implementation_commit": "b325330e1c99471bc42f7bb3aa5413f7001bcd8f",
+      "status": "Implementation/docs commit b325330e1c99471bc42f7bb3aa5413f7001bcd8f is published and verified on upstream main. Local prerecorded-guitar exact/mismatch routing, stereo fail-neutral behavior, Float32 graph continuity, and Linux host tests pass. Persistent Linux identity, Android integration, electrical profile creation, physical playback, and device timing remain open."
+    },
+    {
       "name": "ToneGrid source adoption — Windows capture profile binding",
       "date": "2026-12-18",
       "device": "ToneGrid source snapshot d1c6c58d9d4c36f3e6686228d0570c43df66004e; endpoint resolution is covered with a synthetic WASAPI identity and local prerecorded Guitar-TECHS DI, not a physical Windows interface.",
