@@ -429,6 +429,8 @@ struct PresetGraphRuntime::Impl final {
         }
         graph->enabled_delay_tail_lead_frames =
             graph->output_dsp.delay_tail_lead_frames();
+        graph->enabled_reverb_tail_lead_frames =
+            graph->output_dsp.reverb_tail_lead_frames();
 
         constexpr std::array<std::string_view, 1> clean_boost_parameters{
             "gain_db"};

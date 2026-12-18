@@ -1464,8 +1464,9 @@ void test_workspace_and_channel_limits() {
 void test_output_dsp_normalized_controls_and_off_callback_state() {
     std::string error;
     OutputDspSettings settings;
-    require(!settings.modulation.enabled && !settings.delay.enabled,
-            "post-chain modulation and delay default off");
+    require(!settings.modulation.enabled && !settings.delay.enabled &&
+                !settings.reverb.enabled,
+            "post-chain modulation, delay, and reverb default off");
     require(settings.modulation.voices[output_modulation_index(
                 OutputModulationType::Chorus)] ==
                 OutputModulationVoiceSettings{1.0F, 35.0F, 35.0F} &&
@@ -1587,6 +1588,47 @@ void test_output_dsp_normalized_controls_and_off_callback_state() {
     settings.delay.feedback_percent = 95.1F;
     require(!processor.configure(48000.0F, 2U, settings, error),
             "output delay rejects feedback beyond its documented bound");
+
+    settings = {};
+    settings.reverb.enabled = true;
+    settings.reverb.mode = OutputReverbMode::Plate;
+    settings.reverb.time_seconds = 2.25F;
+    settings.reverb.predelay_ms = 24.0F;
+    settings.reverb.color_percent = 61.0F;
+    settings.reverb.mix_percent = 42.0F;
+    require(processor.configure(48000.0F, 2U, settings, error),
+            "post-chain Dattorro reverb prepares off callback");
+    const auto reverb_memory = processor.memory_bytes();
+    require(reverb_memory > sizeof(OutputDspProcessor) &&
+                processor.reverb_tail_lead_frames() == 109152U,
+            "enabled post-chain reverb reports its prepared memory and exact tail lead");
+    bool reverb_changed = false;
+    bool reverb_finite = true;
+    for (std::size_t block = 0U; block < 96U; ++block) {
+        fill_guitar();
+        work = input;
+        const std::size_t allocations_before =
+            allocation_count.load(std::memory_order_relaxed);
+        count_allocations.store(true, std::memory_order_release);
+        const bool processed = processor.process(work, 2U);
+        count_allocations.store(false, std::memory_order_release);
+        require(processed, "post-chain reverb processes shared Float32 guitar blocks");
+        require(allocation_count.load(std::memory_order_relaxed) ==
+                    allocations_before,
+                "post-chain reverb processing performs no callback allocations");
+        for (std::size_t sample = 0U; sample < block_samples; ++sample) {
+            reverb_changed = reverb_changed ||
+                std::abs(work[sample] - input[sample]) > 1.0e-6F;
+            reverb_finite = reverb_finite && std::isfinite(work[sample]);
+        }
+    }
+    require(reverb_changed && reverb_finite &&
+                processor.memory_bytes() == reverb_memory,
+            "post-chain reverb is audible, finite, and memory-stable");
+
+    settings.reverb.time_seconds = 10.01F;
+    require(!processor.configure(48000.0F, 2U, settings, error),
+            "post-chain reverb rejects decay outside its documented range");
 }
 
 void test_output_dsp_scene_handoff_is_gapless_and_drains_delay() {
@@ -1606,6 +1648,9 @@ void test_output_dsp_scene_handoff_is_gapless_and_drains_delay() {
     source.output_dsp.delay.time_ms = 320.0F;
     source.output_dsp.delay.feedback_percent = 25.0F;
     source.output_dsp.delay.mix_percent = 18.0F;
+    source.output_dsp.reverb.enabled = true;
+    source.output_dsp.reverb.time_seconds = 1.5F;
+    source.output_dsp.reverb.predelay_ms = 12.0F;
     Scene alternate;
     alternate.id = "scene.output-alt";
     alternate.name = "Alternate Output";
@@ -1620,9 +1665,9 @@ void test_output_dsp_scene_handoff_is_gapless_and_drains_delay() {
     std::string error;
     require(runtime.configure(48000.0F, 2U, 128U, error) &&
                 runtime.load_initial(source, {}, error),
-            "post-chain modulation and delay are prepared inside the initial graph");
-    require(runtime.active_graph_memory_bytes() > 768008U,
-            "active graph memory includes its dedicated two-second stereo delay");
+            "post-chain modulation, delay, and reverb are prepared inside the initial graph");
+    require(runtime.active_graph_memory_bytes() > 930000U,
+            "active graph memory includes the two-second delay and prepared reverb tank");
 
     constexpr std::size_t block_frames = 128U;
     constexpr std::size_t block_samples = block_frames * 2U;
@@ -1653,17 +1698,19 @@ void test_output_dsp_scene_handoff_is_gapless_and_drains_delay() {
             "active post-chain processors run on prerecorded guitar without allocation");
 
     constexpr std::size_t delay_lead_frames = 15360U;
+    constexpr std::size_t reverb_lead_frames = 72576U;
     constexpr std::size_t quiet_frames = 4800U;
     constexpr std::size_t ramp_frames =
         RealtimeEffectGraphSwitcher::kTailRampFrames;
     constexpr std::size_t minimum_frames =
-        2U * delay_lead_frames + quiet_frames + ramp_frames;
+        2U * delay_lead_frames + reverb_lead_frames +
+        quiet_frames + ramp_frames;
     require(!runtime.request(
                 source, "scene.output-alt",
                 GraphTailPolicy::drain(minimum_frames - 1U, quiet_frames), error),
-            "output delay tail budget rejects a one-frame-short drain");
+            "combined post-chain delay/reverb tail budget rejects a one-frame-short drain");
     require(runtime.state() == RealtimeEffectGraphSwitcher::State::Idle,
-            "short output delay drain rejection preserves the active graph");
+            "short output-tail rejection preserves the active graph");
     require(runtime.request(
                 source, "scene.output-alt",
                 GraphTailPolicy::drain(210000U, quiet_frames), error),
@@ -1710,10 +1757,10 @@ void test_output_dsp_scene_handoff_is_gapless_and_drains_delay() {
     require(transition_energy > 1.0e-7 && maximum_adjacent_step < 0.1F,
             "256-frame output-DSP scene crossfade remains audible and bounded");
     require(drained_tail_energy > 1.0e-8,
-            "outgoing post-chain delay repeats remain audible after the switch");
+            "outgoing post-chain delay/reverb tail remains audible after the switch");
     require(allocation_count.load(std::memory_order_relaxed) ==
                 allocations_before_transition,
-            "post-chain graph fade and delay tail drain allocate nothing in callbacks");
+            "post-chain graph fade and delay/reverb tail drain allocate nothing in callbacks");
     require(runtime.state() == RealtimeEffectGraphSwitcher::State::Retired &&
                 runtime.active_scene_id() == "scene.output-alt" &&
                 runtime.reclaim_retired(),

@@ -82,7 +82,7 @@ void test_deterministic_round_trip_and_empty_preset() {
     expect(decoded.scenes.empty(), "a dry preset may have no scenes");
 }
 
-void test_dattorro_v3_parameters_and_scene_round_trip() {
+void test_dattorro_parameters_and_scene_round_trip() {
     auto document = minimal_document();
     document.stages.clear();
     Stage reverb;
@@ -114,14 +114,14 @@ void test_dattorro_v3_parameters_and_scene_round_trip() {
     std::string json;
     std::string error;
     expect(serialize(document, json, error),
-           "Dattorro typed parameters and scene serialize as native v3");
-    expect(json.find("\"schema_version\": 3") != std::string::npos,
+           "Dattorro typed parameters and scene serialize as native v4");
+    expect(json.find("\"schema_version\": 4") != std::string::npos,
            "Dattorro preset exports with the current native schema version");
     PresetDocument decoded;
     expect(parse(json, decoded, error),
-           "Dattorro native-v3 parameters and scene import");
+           "Dattorro native-v4 parameters and scene import");
     expect(decoded == document,
-           "Room/Plate/Large choice and numeric values survive native-v3 round-trip");
+           "Room/Plate/Large choice and numeric values survive native-v4 round-trip");
 
     const auto before_rejection = decoded;
     std::string invalid = json;
@@ -134,9 +134,9 @@ void test_dattorro_v3_parameters_and_scene_round_trip() {
                         "\"type\": \"number\"");
     }
     expect(!parse(invalid, decoded, error),
-           "native-v3 import rejects a Dattorro choice with the wrong declared type");
+           "native-v4 import rejects a Dattorro choice with the wrong declared type");
     expect(decoded == before_rejection,
-           "rejected Dattorro native-v3 import leaves the previous document unchanged");
+           "rejected Dattorro native-v4 import leaves the previous document unchanged");
 }
 
 void test_nam_input_compensation_parameter_and_scene_round_trip() {
@@ -164,12 +164,12 @@ void test_nam_input_compensation_parameter_and_scene_round_trip() {
     expect(validate(document, error),
            "NAM stage keeps neutral per-model compensation and a scene override");
     expect(serialize(document, json, error),
-           "NAM stage and scene input compensation serialize as native v3");
-    expect(json.find("\"schema_version\": 3") != std::string::npos,
+           "NAM stage and scene input compensation serialize as native v4");
+    expect(json.find("\"schema_version\": 4") != std::string::npos,
            "NAM stage exports with the current native preset schema");
     PresetDocument decoded;
     expect(parse(json, decoded, error),
-           "NAM stage and scene input compensation import from native v3");
+           "NAM stage and scene input compensation import from native v4");
     expect(decoded == document,
            "base and scene input compensation survive an exact preset round-trip");
 
@@ -217,6 +217,12 @@ void test_output_dsp_round_trip_and_transactional_scene_edit() {
     base.delay.time_ms = 422.5F;
     base.delay.feedback_percent = 48.0F;
     base.delay.mix_percent = 22.0F;
+    base.reverb.enabled = true;
+    base.reverb.mode = OutputReverbMode::Large;
+    base.reverb.time_seconds = 6.4F;
+    base.reverb.predelay_ms = 72.0F;
+    base.reverb.color_percent = 73.0F;
+    base.reverb.mix_percent = 42.0F;
     std::string error;
     expect(set_output_dsp(document, {}, base, error),
            "valid base output DSP settings are saved transactionally");
@@ -226,6 +232,9 @@ void test_output_dsp_round_trip_and_transactional_scene_edit() {
     scene_settings.modulation.voices[output_modulation_index(
         OutputModulationType::Phaser)] = {3.0F, 70.0F, 80.0F};
     scene_settings.delay.enabled = false;
+    scene_settings.reverb.mode = OutputReverbMode::Plate;
+    scene_settings.reverb.time_seconds = 2.7F;
+    scene_settings.reverb.predelay_ms = 24.0F;
     expect(set_output_dsp(document, "scene.wide", scene_settings, error),
            "complete output DSP settings can be overridden by a scene");
 
@@ -245,7 +254,7 @@ void test_output_dsp_round_trip_and_transactional_scene_edit() {
            "base and scene output DSP settings parse");
     expect(decoded == document && decoded.output_dsp == base &&
                decoded.scenes.front().output_dsp == scene_settings,
-           "output modulation voices, delay values, and scene override round-trip");
+           "output modulation, delay, reverb, and scene values round-trip");
 
     const auto previous = decoded;
     const std::string invalid_number = "\"depth_percent\": 62";
@@ -259,6 +268,43 @@ void test_output_dsp_round_trip_and_transactional_scene_edit() {
            "import rejects an invalid normalized output modulation depth");
     expect(decoded == previous,
            "rejected output DSP import does not mutate the previous document");
+
+    auto invalid_reverb = scene_settings;
+    invalid_reverb.reverb.time_seconds = 10.1F;
+    expect(!set_output_dsp(document, "scene.wide", invalid_reverb, error),
+           "out-of-range output reverb decay is rejected transactionally");
+    expect(document == before_invalid_edit,
+           "rejected output reverb edit leaves the preset unchanged");
+}
+
+void test_v3_migration_defaults_output_reverb_off() {
+    constexpr std::string_view legacy = R"json({
+      "format":"multifx.preset",
+      "schema_version":3,
+      "id":"preset.v3",
+      "name":"Schema v3",
+      "revision":1,
+      "routing":{"mode":"serial","input_layout":"stereo","output_layout":"stereo"},
+      "tempo":{"bpm":120,"sync":false},
+      "quality":{"profile":"balanced","oversampling":1},
+      "output_dsp":{
+        "modulation":{"enabled":false,"type":"chorus","voices":{
+          "chorus":{"rate_hz":1,"depth_percent":35,"level_percent":35},
+          "tremolo":{"rate_hz":4,"depth_percent":55,"level_percent":100},
+          "phaser":{"rate_hz":0.6,"depth_percent":55,"level_percent":65},
+          "flanger":{"rate_hz":0.25,"depth_percent":35,"level_percent":35}}},
+        "delay":{"enabled":false,"time_ms":320,"feedback_percent":25,"mix_percent":18}},
+      "stages":[],"assets":[],"controllers":[],"scenes":[]
+    })json";
+    PresetDocument migrated;
+    std::string error;
+    expect(parse(legacy, migrated, error), "native v3 preset migrates to v4");
+    expect(migrated.schema_version == kCurrentSchemaVersion &&
+               !migrated.output_dsp.reverb.enabled &&
+               migrated.output_dsp.reverb.mode == OutputReverbMode::Room &&
+               migrated.output_dsp.reverb.time_seconds == 1.5F &&
+               migrated.output_dsp.reverb.mix_percent == 15.0F,
+           "v3 migration preserves existing output settings and defaults new reverb off");
 }
 
 void test_v2_migration_defaults_output_dsp_off() {
@@ -275,10 +321,11 @@ void test_v2_migration_defaults_output_dsp_off() {
     })json";
     PresetDocument migrated;
     std::string error;
-    expect(parse(legacy, migrated, error), "native v2 preset migrates to v3");
+    expect(parse(legacy, migrated, error), "native v2 preset migrates to v4");
     expect(migrated.schema_version == kCurrentSchemaVersion &&
                !migrated.output_dsp.modulation.enabled &&
-               !migrated.output_dsp.delay.enabled,
+               !migrated.output_dsp.delay.enabled &&
+               !migrated.output_dsp.reverb.enabled,
            "v2 migration defaults all post-chain output DSP off");
 }
 
@@ -302,14 +349,15 @@ void test_legacy_v1_migration() {
            "migration writes the current schema version");
     expect(migrated.assets.empty() && migrated.controllers.empty() &&
                migrated.scenes.empty() && !migrated.output_dsp.modulation.enabled &&
-               !migrated.output_dsp.delay.enabled,
+               !migrated.output_dsp.delay.enabled &&
+               !migrated.output_dsp.reverb.enabled,
            "v1 migration defaults newer collections and output DSP without inventing values");
 
     std::string current;
-    expect(serialize(migrated, current, error), "migrated preset serializes as v3");
+    expect(serialize(migrated, current, error), "migrated preset serializes as v4");
     PresetDocument round_trip;
     parse_with_diagnostic(current, round_trip, error,
-                          "migrated v3 preset reparses");
+                          "migrated v4 preset reparses");
     expect(round_trip == migrated, "migration result is deterministic on round-trip");
 }
 
@@ -726,9 +774,10 @@ void test_atomic_save_backup_and_load() {
 
 int main() {
     test_deterministic_round_trip_and_empty_preset();
-    test_dattorro_v3_parameters_and_scene_round_trip();
+    test_dattorro_parameters_and_scene_round_trip();
     test_nam_input_compensation_parameter_and_scene_round_trip();
     test_output_dsp_round_trip_and_transactional_scene_edit();
+    test_v3_migration_defaults_output_reverb_off();
     test_v2_migration_defaults_output_dsp_off();
     test_legacy_v1_migration();
     test_stage_and_collection_bounds();

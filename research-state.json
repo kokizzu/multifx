@@ -13127,9 +13127,17 @@
         "source_revision": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
         "public_main_rechecked": true,
         "status": "tracked_open",
-        "current_multifx": "OutputDspSettings persists post-chain modulation and delay only. Reverb/Dattorro is a serial preset stage, Tone Tilt and ADT are serial effect modes, and Amp EQ/static normalization are NAM-attached.",
-        "gap": "Distinct post-chain routing and persistence for source reverb, Tone Tilt, and ADT output families.",
+        "current_multifx": "Native preset schema v4 now persists a distinct default-off Dattorro Room/Plate/Large output route alongside modulation and delay. Native v1-v3 migrate with the new route off; graph preparation occurs outside callbacks, and the shared native Float32 graph provides tail-aware 256-frame changes for Windows WASAPI and Linux JACK. Browser/WASM remains modulation/delay only; serial Dattorro, Tone Tilt, ADT, and NAM-attached Amp EQ/normalization are distinct existing paths.",
+        "gap": "Add browser/WASM native-v4 import and separate output-reverb scene routing; add the distinct Spring, Tone Tilt, and ADT output families where their graph contracts permit; retain Android full-graph integration as a separate host gap.",
         "requirements": "Backward-compatible native/browser schemas, off-callback preparation, tail-aware 256-frame no-gap swaps, Float32 between endpoints, and measured callback CPU/memory.",
+      "native_dattorro_checkpoint": {
+        "date": "2026-12-18",
+        "schema": "Native preset v4; native v1-v3 migrate with the new output route disabled.",
+        "modes": ["room", "plate", "large"],
+        "defaults": "Disabled; Room; 1.5 s decay; 12 ms predelay; 40% color; 15% mix.",
+        "validation": "Typed bounds and round-trip, v3 migration, audible prerecorded-guitar processing, zero callback allocations, stable prepared memory, tail drain, and bounded 256-frame scene transition are covered by native graph/preset tests. WASAPI preset-scene and Android Float32-boundary tests exercise on-to-off switching; Linux JACK preset graph and Windows cross-build/host checks passed before publication. Documentation, source-crosswalk regression, research-state, JSON, and whitespace checks also pass.",
+        "performance": "AMD Ryzen 9 5950X, GCC 13.3 Release, 48 kHz stereo, 128 frames, 2,000 warm-up and 20,000 measured callbacks. Dattorro Room/Plate/Large p95 was 1.17116%/0.89700%/0.98854% of the 2.6667 ms deadline; 0/20,000 deadline misses and zero process allocations for every mode. Enabled output reverb adds 330,592 bytes across the two prepared graphs. Single desktop run; target-device timing remains unknown."
+      },
         "checklist": "IMPLEMENTATION_CHECKLIST.md and the active task checklist"
       },
       "source_recheck_2026_12_18": {

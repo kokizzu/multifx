@@ -136,18 +136,21 @@ void run_profile(const std::string_view name,
     print_profile(name, std::move(profile), processor.memory_bytes());
 }
 
-std::size_t prepared_transition_memory(const bool enabled) {
+std::size_t prepared_transition_memory(const bool enabled,
+                                      const bool reverb_enabled) {
     using namespace tabletfx::audio;
     preset::PresetDocument document;
     document.id = "preset.output-dsp-memory";
     document.name = "Output DSP memory probe";
     document.output_dsp = settings_for(
         enabled, OutputModulationType::Chorus, enabled);
+    document.output_dsp.reverb.enabled = reverb_enabled;
     preset::Scene scene;
     scene.id = "scene.output-dsp-memory";
     scene.name = "Prepared output scene";
     scene.output_dsp = settings_for(
         enabled, OutputModulationType::Phaser, enabled);
+    scene.output_dsp->reverb.enabled = reverb_enabled;
     document.scenes.push_back(scene);
 
     PresetGraphRuntime runtime;
@@ -164,12 +167,21 @@ std::size_t prepared_transition_memory(const bool enabled) {
     }
     const auto pending_graph_bytes = runtime.pending_graph_memory_bytes();
     const auto transition_bytes = runtime.memory_bytes();
-    std::cout << (enabled ? "prepared_transition_enabled"
-                          : "prepared_transition_disabled")
+    std::cout << (reverb_enabled ? "prepared_transition_reverb"
+                                 : enabled ? "prepared_transition_enabled"
+                                           : "prepared_transition_disabled")
               << " active_graph_bytes=" << active_graph_bytes
               << " pending_graph_bytes=" << pending_graph_bytes
               << " runtime_transition_bytes=" << transition_bytes << '\n';
     return transition_bytes;
+}
+
+tabletfx::audio::OutputDspSettings reverb_settings(
+    const tabletfx::audio::OutputReverbMode mode) {
+    tabletfx::audio::OutputDspSettings settings;
+    settings.reverb.enabled = true;
+    settings.reverb.mode = mode;
+    return settings;
 }
 
 } // namespace
@@ -230,14 +242,21 @@ int main(int argc, char** argv) {
                                                    true), guitar);
         run_profile("flanger+delay", settings_for(true, OutputModulationType::Flanger,
                                                     true), guitar);
-        const auto disabled_transition_bytes = prepared_transition_memory(false);
-        const auto enabled_transition_bytes = prepared_transition_memory(true);
+        using tabletfx::audio::OutputReverbMode;
+        run_profile("dattorro-room", reverb_settings(OutputReverbMode::Room), guitar);
+        run_profile("dattorro-plate", reverb_settings(OutputReverbMode::Plate), guitar);
+        run_profile("dattorro-large", reverb_settings(OutputReverbMode::Large), guitar);
+        const auto disabled_transition_bytes = prepared_transition_memory(false, false);
+        const auto enabled_transition_bytes = prepared_transition_memory(true, false);
+        const auto reverb_transition_bytes = prepared_transition_memory(false, true);
         if (enabled_transition_bytes < disabled_transition_bytes) {
             throw std::runtime_error(
                 "enabling output DSP unexpectedly reduced prepared transition memory");
         }
         std::cout << "output_dsp_added_during_two_graph_switch_bytes="
                   << enabled_transition_bytes - disabled_transition_bytes << '\n';
+        std::cout << "dattorro_reverb_added_during_two_graph_switch_bytes="
+                  << reverb_transition_bytes - disabled_transition_bytes << '\n';
     } catch (const std::exception& error) {
         count_allocations.store(false, std::memory_order_release);
         std::cerr << "Output DSP benchmark failed: " << error.what() << '\n';

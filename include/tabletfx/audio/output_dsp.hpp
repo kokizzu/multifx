@@ -18,6 +18,12 @@ enum class OutputModulationType : std::uint8_t {
     Flanger,
 };
 
+enum class OutputReverbMode : std::uint8_t {
+    Room,
+    Plate,
+    Large,
+};
+
 struct OutputModulationVoiceSettings final {
     float rate_hz = 1.0F;
     float depth_percent = 35.0F;
@@ -49,9 +55,21 @@ struct OutputDelaySettings final {
     bool operator==(const OutputDelaySettings&) const = default;
 };
 
+struct OutputReverbSettings final {
+    bool enabled = false;
+    OutputReverbMode mode = OutputReverbMode::Room;
+    float time_seconds = 1.5F;
+    float predelay_ms = 12.0F;
+    float color_percent = 40.0F;
+    float mix_percent = 15.0F;
+
+    bool operator==(const OutputReverbSettings&) const = default;
+};
+
 struct OutputDspSettings final {
     OutputModulationSettings modulation;
     OutputDelaySettings delay;
+    OutputReverbSettings reverb;
 
     bool operator==(const OutputDspSettings&) const = default;
 };
@@ -89,15 +107,20 @@ public:
     [[nodiscard]] std::size_t delay_tail_lead_frames() const noexcept {
         return delay_tail_lead_frames_;
     }
+    [[nodiscard]] std::size_t reverb_tail_lead_frames() const noexcept {
+        return reverb_tail_lead_frames_;
+    }
 
 private:
     float sample_rate_hz_ = 0.0F;
     std::uint16_t channels_ = 0U;
     float modulation_level_gain_ = 1.0F;
     std::size_t delay_tail_lead_frames_ = 0U;
+    std::size_t reverb_tail_lead_frames_ = 0U;
     OutputDspSettings settings_{};
     std::unique_ptr<Effect> modulation_;
     std::unique_ptr<Effect> delay_;
+    std::unique_ptr<Effect> reverb_;
 };
 
 } // namespace tabletfx::audio

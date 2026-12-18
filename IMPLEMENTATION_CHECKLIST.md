@@ -2850,6 +2850,12 @@ The handoff-named `make comparison-plan` and `make comparison-verify` targets ar
 
 - [ ] Add the source-specific output-path distinction: `OutputDspSettings` stores modulation and delay only. Separate post-chain reverb/Tone Tilt/ADT routing is not provided by serial Dattorro/EQ/Enhancer rows. Preserve existing schema versions, tail-aware gapless swaps, Float32 audio, and measured callback/memory budgets.
 
+### Native Dattorro output route
+
+- [x] 2026-12-18 14:01 (0:27) Add the separate default-off Room/Plate/Large Dattorro route to native output DSP and preset schema v4; native v1-v3 migrate with it disabled. Tests cover bounds, round-trip/migration, prerecorded-guitar audibility, zero callback allocations, prepared memory, combined tail drain, and 256-frame no-gap scene switching. WASAPI scene and Android Float32-boundary on/off transitions pass; Linux JACK preset graph passes with zero callback allocations and deadline misses; MinGW cross-build and Windows host CLI smoke pass. On Ryzen 9 5950X, 48 kHz stereo/128-frame, 20,000-call runs measured Dattorro Room/Plate/Large p95 at 1.17116%/0.89700%/0.98854% of the 2.6667 ms budget, with zero misses/allocations; the prepared two-graph route adds 330,592 B. A single desktop run is not a target-device guarantee. Browser/WASM output reverb, Spring, separate Tone Tilt/ADT output placement, and Android full-graph integration remain open.
+
+- [ ] Continue the output-DSP route with browser/WASM v4 and Dattorro scene support, then implement source-supported Spring/Tone Tilt/ADT routes with focused continuity, memory, CPU, and platform checks.
+
 ## ToneGrid full-source crosswalk refresh (2026-12-18)
 
 - [x] 2026-12-18 13:24 (0:24) Recheck the public source main with `git ls-remote` (still `d1c6c58d9d4c36f3e6686228d0570c43df66004e`) and clarify the eight-family crosswalk: Mono PitchEngine is pre-pedal; only modulation/delay are currently separate persisted post-chain routes; Dattorro is serial, Tone Tilt/ADT are effect modes, and Amp EQ/normalization are NAM-attached. Add the missing route task to the matrix/checklist and correct stale JAM-player and Android-adapter status text. `make -s test-docs` verifies 326/354; `make -s test-tonegrid-source-crosswalk-checkpoint` passes 3/3; `make -s research-verify` verifies 327/19; `git diff --check` passes. The source remains AGPL-3.0-only with third-party assets separately licensed; no source or assets were copied or downloaded. Published with `355a19ae012e33d00e7a5ace7c236f804496ebe7`.

@@ -13,7 +13,7 @@
 
 namespace tabletfx::audio::preset {
 
-inline constexpr std::uint32_t kCurrentSchemaVersion = 3U;
+inline constexpr std::uint32_t kCurrentSchemaVersion = 4U;
 inline constexpr std::size_t kMaxDocumentBytes = 1024U * 1024U;
 inline constexpr std::size_t kMaxJsonDepth = 32U;
 inline constexpr std::size_t kMaxStages = 13U;
@@ -162,8 +162,8 @@ struct PresetDocument {
     bool operator==(const PresetDocument&) const = default;
 };
 
-// v1 and v2 documents are accepted for import and migrated in memory to v3.
-// All new output is serialized using the current v3 field set.
+// v1–v3 documents are accepted for import and migrated in memory to v4.
+// All new output is serialized using the current v4 field set.
 bool validate(const PresetDocument& document, std::string& error);
 // Changes a base-stage bypass value or writes a scene-specific enabled
 // override. The document is left unchanged when the scene/stage is missing or

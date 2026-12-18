@@ -4,6 +4,7 @@
 #include "tabletfx/effects/chorus.hpp"
 #include "tabletfx/effects/flanger.hpp"
 #include "tabletfx/effects/phaser.hpp"
+#include "tabletfx/effects/dattorro_reverb.hpp"
 #include "tabletfx/effects/tremolo.hpp"
 
 #include <algorithm>
@@ -18,12 +19,21 @@ constexpr float kMinimumRateHz = 0.05F;
 constexpr float kMaximumRateHz = 10.0F;
 constexpr float kMinimumDelayMs = 1.0F;
 constexpr float kMaximumDelayMs = 2000.0F;
+constexpr float kMinimumReverbTimeSeconds = 0.2F;
+constexpr float kMaximumReverbTimeSeconds = 10.0F;
+constexpr float kMaximumReverbPredelayMs = 100.0F;
 
 bool valid_type(const OutputModulationType type) noexcept {
     return type == OutputModulationType::Chorus ||
         type == OutputModulationType::Tremolo ||
         type == OutputModulationType::Phaser ||
         type == OutputModulationType::Flanger;
+}
+
+bool valid_reverb_mode(const OutputReverbMode mode) noexcept {
+    return mode == OutputReverbMode::Room ||
+           mode == OutputReverbMode::Plate ||
+           mode == OutputReverbMode::Large;
 }
 
 const OutputModulationVoiceSettings& selected_voice(
@@ -115,6 +125,22 @@ bool validate_output_dsp_settings(const OutputDspSettings& settings,
         error = "output delay time, feedback, or mix are outside their bounds";
         return false;
     }
+    if (!valid_reverb_mode(settings.reverb.mode) ||
+        !std::isfinite(settings.reverb.time_seconds) ||
+        settings.reverb.time_seconds < kMinimumReverbTimeSeconds ||
+        settings.reverb.time_seconds > kMaximumReverbTimeSeconds ||
+        !std::isfinite(settings.reverb.predelay_ms) ||
+        settings.reverb.predelay_ms < 0.0F ||
+        settings.reverb.predelay_ms > kMaximumReverbPredelayMs ||
+        !std::isfinite(settings.reverb.color_percent) ||
+        settings.reverb.color_percent < 0.0F ||
+        settings.reverb.color_percent > 100.0F ||
+        !std::isfinite(settings.reverb.mix_percent) ||
+        settings.reverb.mix_percent < 0.0F ||
+        settings.reverb.mix_percent > 100.0F) {
+        error = "output reverb mode, time, predelay, color, or mix are outside their bounds";
+        return false;
+    }
     return true;
 }
 
@@ -132,7 +158,9 @@ bool OutputDspProcessor::configure(
 
     std::unique_ptr<Effect> modulation;
     std::unique_ptr<Effect> delay;
+    std::unique_ptr<Effect> reverb;
     std::size_t delay_tail_lead_frames = 0U;
+    std::size_t reverb_tail_lead_frames = 0U;
     const auto& voice = selected_voice(settings.modulation);
     if (settings.modulation.enabled) {
         modulation = make_modulation(sample_rate_hz, channels,
@@ -158,14 +186,43 @@ bool OutputDspProcessor::configure(
         }
         delay_tail_lead_frames = static_cast<std::size_t>(frames);
     }
+    if (settings.reverb.enabled) {
+        DattorroReverbParameters parameters;
+        parameters.mode = settings.reverb.mode == OutputReverbMode::Plate
+            ? DattorroReverbMode::Plate
+            : settings.reverb.mode == OutputReverbMode::Large
+                ? DattorroReverbMode::Large : DattorroReverbMode::Room;
+        parameters.time_seconds = settings.reverb.time_seconds;
+        parameters.predelay_ms = settings.reverb.predelay_ms;
+        parameters.color_percent = settings.reverb.color_percent;
+        parameters.mix_percent = settings.reverb.mix_percent;
+        reverb = std::make_unique<tabletfx::DattorroReverb>(
+            sample_rate_hz, channels, parameters);
+        const double mode_scale = settings.reverb.mode == OutputReverbMode::Large
+            ? 1.2 : 1.0;
+        const double seconds =
+            static_cast<double>(settings.reverb.time_seconds) * mode_scale +
+            static_cast<double>(settings.reverb.predelay_ms) / 1000.0;
+        const double frames = std::ceil(
+            static_cast<double>(sample_rate_hz) * seconds);
+        if (!std::isfinite(frames) || frames < 1.0 ||
+            frames > static_cast<double>(
+                std::numeric_limits<std::size_t>::max())) {
+            error = "output reverb tail lead exceeds the supported frame range";
+            return false;
+        }
+        reverb_tail_lead_frames = static_cast<std::size_t>(frames);
+    }
 
     sample_rate_hz_ = sample_rate_hz;
     channels_ = channels;
     modulation_level_gain_ = voice.level_percent * 0.01F;
     delay_tail_lead_frames_ = delay_tail_lead_frames;
+    reverb_tail_lead_frames_ = reverb_tail_lead_frames;
     settings_ = settings;
     modulation_ = std::move(modulation);
     delay_ = std::move(delay);
+    reverb_ = std::move(reverb);
     error.clear();
     return true;
 }
@@ -183,6 +240,7 @@ bool OutputDspProcessor::process(std::span<float> interleaved,
         }
     }
     if (delay_ != nullptr) delay_->process(interleaved, channels);
+    if (reverb_ != nullptr) reverb_->process(interleaved, channels);
     return true;
 }
 
@@ -190,6 +248,7 @@ std::size_t OutputDspProcessor::memory_bytes() const noexcept {
     std::size_t bytes = sizeof(*this);
     if (modulation_ != nullptr) bytes += modulation_->memory_bytes();
     if (delay_ != nullptr) bytes += delay_->memory_bytes();
+    if (reverb_ != nullptr) bytes += reverb_->memory_bytes();
     return bytes;
 }
 

@@ -186,12 +186,15 @@ void test_gapless_live_preset_switch_has_no_callback_allocations() {
 void test_gapless_scene_switch_has_no_callback_allocations() {
     WasapiPresetGraphProcessor processor;
     PresetDocument document = boost_preset("preset.scene", 0.0F);
+    document.output_dsp.reverb.enabled = true;
     Scene scene;
     scene.id = "scene.lift";
     scene.name = "Lift";
     scene.overrides.push_back(SceneOverride{
         "stage.boost", true,
         {Parameter{"gain_db", ParameterType::number, 6.0}}});
+    scene.output_dsp = document.output_dsp;
+    scene.output_dsp->reverb.enabled = false;
     document.scenes.push_back(std::move(scene));
 
     const WasapiRuntimeInfo runtime{48000U, 128U, 2U, 2U};
@@ -655,12 +658,15 @@ void test_wasapi_float32_route_switches_envelope_wah_voice_without_gap() {
 void test_android_float_boundary_runs_gapless_preset_scene_graph() {
     WasapiPresetGraphProcessor graph;
     PresetDocument document = boost_preset("preset.android.scene", 0.0F);
+    document.output_dsp.reverb.enabled = true;
     Scene scene;
     scene.id = "scene.android.lift";
     scene.name = "Android Lift";
     scene.overrides.push_back(SceneOverride{
         "stage.boost", true,
         {Parameter{"gain_db", ParameterType::number, 6.0}}});
+    scene.output_dsp = document.output_dsp;
+    scene.output_dsp->reverb.enabled = false;
     document.scenes.push_back(std::move(scene));
 
     const WasapiRuntimeInfo runtime{48000U, 128U, 2U, 2U};
