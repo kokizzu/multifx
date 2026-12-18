@@ -4460,6 +4460,14 @@ Options parse_options(int argc, char** argv, int first) {
             options.multiband_compressor.mid_high_crossover_hz = value;
             options.multiband_compressor_enabled = true;
         }
+        else if (key == "--multiband-cross-band-link-percent") {
+            if (value < 0.0F || value > 100.0F) {
+                throw std::invalid_argument(
+                    "Multiband cross-band link percent must be within 0..100");
+            }
+            options.multiband_compressor.cross_band_link = value / 100.0F;
+            options.multiband_compressor_enabled = true;
+        }
         else if (key == "--multiband-low-threshold-db") {
             options.multiband_compressor.bands[0].threshold_db = value;
             options.multiband_compressor_enabled = true;
@@ -7624,6 +7632,7 @@ void print_usage() {
                       " [--harmonic-resonator-mix 0..1]\n"
                    << "                 [--multiband-compressor] [--multiband-slope db12|db24]"
                       " [--multiband-low-mid-hz 50..5000] [--multiband-mid-high-hz 100..10000]"
+                      " [--multiband-cross-band-link-percent 0..100]"
                       " [--multiband-{low|mid|high}-threshold-db -60..0]"
                       " [--multiband-{low|mid|high}-ratio 1..20]"
                       " [--multiband-{low|mid|high}-knee-db 0..18]"

@@ -647,7 +647,7 @@ def bench_prime_eleven_reverb(cmake: str) -> None:
 
 
 def bench_multiband_compressor(cmake: str) -> None:
-    build(cmake)
+    build(cmake, "tabletfx_multiband_compressor_bench")
     print(f"CPU: {cpu_name()}")
     executable = BUILD_DIR / (
         "tabletfx_multiband_compressor_bench.exe"

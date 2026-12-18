@@ -1324,7 +1324,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       const multiband = parameters.multibandCompressor || [250, 2500, 1, 0,
         -24, 2, 6, 10, 100, 0, 1, 0,
         -24, 2, 6, 10, 100, 0, 1, 0,
-        -24, 2, 6, 10, 100, 0, 1, 0, 0, 0, 0];
+        -24, 2, 6, 10, 100, 0, 1, 0, 0, 0, 0, 0];
       this.configureMultiband(multiband);
       const bitCrusher = parameters.bitCrusher || [16, 1, 1];
       module._tf_chain_set_bit_crusher(this.chain, ...bitCrusher);
@@ -1438,10 +1438,11 @@ class TabletFxProcessor extends AudioWorkletProcessor {
   }
 
   configureMultiband(values) {
-    if (!this.chain || !Array.isArray(values) || values.length !== 31) return;
+    if (!this.chain || !Array.isArray(values) ||
+        (values.length !== 31 && values.length !== 32)) return;
     this.module._tf_chain_set_multiband_crossover(
       this.chain, values[0], values[1], values[2], values[3],
-      values[28], values[29], values[30]);
+      values[28], values[29], values[30], values[31] ?? 0);
     for (let band = 0; band < 3; band += 1) {
       const offset = 4 + band * 8;
       this.module._tf_chain_set_multiband_band(

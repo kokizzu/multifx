@@ -1251,6 +1251,21 @@ bool parse_wasapi_live_host_options(
             multiband_compressor_sidechain_option_seen = true;
             continue;
         }
+        if (option == "--multiband-cross-band-link-percent") {
+            if (argument >= arguments.size()) {
+                error = "--multiband-cross-band-link-percent requires a numeric value";
+                return false;
+            }
+            float value = 0.0F;
+            if (!parse_float(arguments[argument++], value) ||
+                value < 0.0F || value > 100.0F) {
+                error = "--multiband-cross-band-link-percent must be within 0..100";
+                return false;
+            }
+            parsed.multiband_compressor.cross_band_link = value / 100.0F;
+            multiband_compressor_option_seen = true;
+            continue;
+        }
         if (option == "--multiband-low-threshold-db" ||
             option == "--multiband-mid-threshold-db" ||
             option == "--multiband-high-threshold-db" ||

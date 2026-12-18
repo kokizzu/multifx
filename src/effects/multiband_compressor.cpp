@@ -42,6 +42,8 @@ void MultibandCompressor::set_parameters(
     parameters.low_mid_crossover_hz = bounded(
         parameters.low_mid_crossover_hz, 250.0F, 50.0F,
         std::max(50.0F, low_mid_maximum));
+    parameters.cross_band_link = bounded(
+        parameters.cross_band_link, 0.0F, 0.0F, 1.0F);
     if (parameters.crossover_slope !=
             MultibandCrossoverSlope::TwelveDbPerOctave &&
         parameters.crossover_slope !=
@@ -257,12 +259,23 @@ void MultibandCompressor::process_impl(
             }
         }
 
+        std::array<float, kBandCount> band_reduction_db{};
+        float maximum_reduction_db = 0.0F;
+        for (std::size_t band = 0U; band < kBandCount; ++band) {
+            band_reduction_db[band] = compression_reduction_db(
+                band_state_[band].envelope, parameters_.bands[band]);
+            maximum_reduction_db = std::max(
+                maximum_reduction_db, band_reduction_db[band]);
+        }
+
         std::array<float, kMaximumChannels> output{};
         for (std::size_t band = 0; band < kBandCount; ++band) {
             const MultibandBandParameters& band_parameters =
                 parameters_.bands[band];
-            const float compression = compression_gain(
-                band_state_[band].envelope, band_parameters);
+            const float linked_reduction_db = band_reduction_db[band] +
+                parameters_.cross_band_link *
+                    (maximum_reduction_db - band_reduction_db[band]);
+            const float compression = db_to_linear(-linked_reduction_db);
             const float gain = compression * band_level_gain_[band];
             for (std::uint16_t channel = 0; channel < channels_; ++channel) {
                 if (!band_parameters.muted) {
@@ -306,13 +319,9 @@ float MultibandCompressor::gain_reduction_db() const noexcept {
         if (parameters.muted) {
             continue;
         }
-        const float compression = compression_gain(
+        const float reduction_db = compression_reduction_db(
             band_state_[band].envelope, parameters);
-        if (compression < 1.0F) {
-            const float bounded_gain = std::clamp(compression, 1.0e-20F, 1.0F);
-            maximum_reduction_db = std::max(
-                maximum_reduction_db, -20.0F * std::log10(bounded_gain));
-        }
+        maximum_reduction_db = std::max(maximum_reduction_db, reduction_db);
     }
     return maximum_reduction_db;
 }
@@ -331,11 +340,11 @@ float MultibandCompressor::db_to_linear(float decibels) noexcept {
     return std::pow(10.0F, decibels / 20.0F);
 }
 
-float MultibandCompressor::compression_gain(
+float MultibandCompressor::compression_reduction_db(
     float detector_level,
     const MultibandBandParameters& parameters) noexcept {
     if (detector_level <= 0.0F || parameters.ratio <= 1.0F) {
-        return 1.0F;
+        return 0.0F;
     }
 
     const float level_db = 20.0F * std::log10(detector_level);
@@ -358,7 +367,7 @@ float MultibandCompressor::compression_gain(
                            (2.0F * parameters.knee_db);
         }
     }
-    return db_to_linear(reduction_db);
+    return -reduction_db;
 }
 
 float MultibandCompressor::run_crossover_low(

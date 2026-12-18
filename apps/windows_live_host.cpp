@@ -140,6 +140,7 @@ void print_usage(const char* executable) {
                  " [--pedal-compressor-sidechain-source block-input|external-right]"
                  " (project-only external-right requires stereo capture: left=mono program, right=detector)"
                  " [--multiband-compressor-sidechain-source block-input|external-right]"
+                 " [--multiband-cross-band-link-percent 0..100]"
                  " [--multiband-{low|mid|high}-threshold-db -60..0]"
                  " [--multiband-{low|mid|high}-ratio 1..20]"
                  " (external-right needs stereo capture: left=mono program, right=per-band detector)"

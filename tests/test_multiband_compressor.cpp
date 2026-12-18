@@ -214,6 +214,48 @@ void test_external_detector_validation_leakage_and_zero_allocations() {
             "external multiband detector processing allocated memory");
 }
 
+void test_cross_band_link_shares_gain_reduction_across_bands() {
+    constexpr float sample_rate = 48000.0F;
+    constexpr std::size_t frames = 24000U;
+    auto parameters = neutral_parameters();
+    for (auto& band : parameters.bands) {
+        band.threshold_db = -30.0F;
+        band.ratio = 8.0F;
+        band.attack_ms = 0.1F;
+        band.release_ms = 50.0F;
+        band.detector = tabletfx::MultibandDetector::Peak;
+    }
+
+    std::array<float, frames> independent{};
+    std::array<float, frames> linked{};
+    for (std::size_t frame = 0U; frame < frames; ++frame) {
+        const float time = static_cast<float>(frame) / sample_rate;
+        const float bass = 0.4F * std::sin(
+            2.0F * 3.14159265358979323846F * 80.0F * time);
+        const float quiet_high = 0.02F * std::sin(
+            2.0F * 3.14159265358979323846F * 6000.0F * time);
+        independent[frame] = bass + quiet_high;
+        linked[frame] = independent[frame];
+    }
+
+    tabletfx::MultibandCompressor independent_bands(
+        sample_rate, 1U, parameters);
+    independent_bands.process(independent, 1U);
+    parameters.cross_band_link = 1.0F;
+    tabletfx::MultibandCompressor cross_linked(
+        sample_rate, 1U, parameters);
+    cross_linked.process(linked, 1U);
+
+    const double independent_high = component_rms(
+        independent, 1U, 0U, 6000.0F, sample_rate);
+    const double linked_high = component_rms(
+        linked, 1U, 0U, 6000.0F, sample_rate);
+    require(independent_high > 1.0e-4,
+            "the independent high-band reference was not measurable");
+    require(linked_high < independent_high * 0.2,
+            "full cross-band link did not share low-band gain reduction");
+}
+
 void test_neutral_multiband_sum_has_unity_magnitude_and_no_fixed_latency() {
     auto parameters = neutral_parameters();
     tabletfx::MultibandCompressor compressor(48000.0F, 1U, parameters);
@@ -367,6 +409,7 @@ void test_crossover_ranges_and_invalid_parameters_are_bounded() {
     auto parameters = neutral_parameters();
     parameters.low_mid_crossover_hz = 9000.0F;
     parameters.mid_high_crossover_hz = 20.0F;
+    parameters.cross_band_link = 1.5F;
     parameters.crossover_slope =
         static_cast<tabletfx::MultibandCrossoverSlope>(255U);
     parameters.bands[0].threshold_db = -100.0F;
@@ -389,6 +432,12 @@ void test_crossover_ranges_and_invalid_parameters_are_bounded() {
     require(bounded.crossover_slope ==
                 tabletfx::MultibandCrossoverSlope::TwentyFourDbPerOctave,
             "invalid crossover slope did not use its project default");
+    require(bounded.cross_band_link == 1.0F,
+            "cross-band link exceeded its project 0..1 range");
+    parameters.cross_band_link = -0.5F;
+    tabletfx::MultibandCompressor negative_link(48000.0F, 1U, parameters);
+    require(negative_link.parameters().cross_band_link == 0.0F,
+            "negative cross-band link did not clamp to the neutral default");
     require(bounded.bands[0].threshold_db == -60.0F &&
                 bounded.bands[0].ratio == 20.0F &&
                 bounded.bands[0].attack_ms == 0.1F &&
@@ -406,6 +455,7 @@ void test_reset_block_invariance_finite_and_bounded_output() {
         const auto default_values = transparent.parameters();
         require(default_values.output_level_db == 0.0F &&
                     default_values.balance_percent == 0.0F &&
+                    default_values.cross_band_link == 0.0F &&
                     default_values.bypass_mode ==
                         tabletfx::MultibandBypassMode::Thru,
                 "block-level controls must default to transparent output");
@@ -616,6 +666,7 @@ int main() {
         test_reset_block_invariance_finite_and_bounded_output();
         test_external_key_is_split_into_independent_frequency_bands();
         test_external_detector_validation_leakage_and_zero_allocations();
+        test_cross_band_link_shares_gain_reduction_across_bands();
         test_process_does_not_allocate();
         std::cout << "All TabletFX multiband compressor tests passed.\n";
         return 0;

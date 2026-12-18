@@ -7004,7 +7004,8 @@ public:
                                        std::uint32_t auto_attack_release,
                                        float output_level_db,
                                        float balance_percent,
-                                       std::uint32_t bypass_mode) noexcept {
+                                       std::uint32_t bypass_mode,
+                                       float cross_band_link) noexcept {
         auto* compressor = static_cast<tabletfx::MultibandCompressor*>(
             effects_[45].effect.get());
         auto parameters = compressor->parameters();
@@ -7018,6 +7019,7 @@ public:
         parameters.crossover_slope =
             static_cast<tabletfx::MultibandCrossoverSlope>(slope);
         parameters.auto_attack_release = auto_attack_release != 0U;
+        parameters.cross_band_link = cross_band_link;
         compressor->set_parameters(parameters);
     }
 
@@ -10270,11 +10272,12 @@ TABLETFX_WASM_EXPORT void tf_chain_set_multiband_crossover(
     void* opaque, float low_mid_hz, float mid_high_hz,
     std::uint32_t slope, std::uint32_t auto_attack_release,
     float output_level_db, float balance_percent,
-    std::uint32_t bypass_mode) noexcept {
+    std::uint32_t bypass_mode, float cross_band_link) noexcept {
     if (opaque != nullptr) {
         as_chain(opaque)->configure_multiband_crossover(
             low_mid_hz, mid_high_hz, slope, auto_attack_release,
-            output_level_db, balance_percent, bypass_mode);
+            output_level_db, balance_percent, bypass_mode,
+            cross_band_link);
     }
 }
 

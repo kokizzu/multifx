@@ -179,6 +179,8 @@ int main() {
         band.attack_ms = 5.0F;
         band.release_ms = 120.0F;
     }
+    tabletfx::MultibandCompressorParameters cross_band_link = auto_stress;
+    cross_band_link.cross_band_link = 1.0F;
 
     std::cout << std::fixed << std::setprecision(4)
               << "Project-authored Multiband Compressor isolated DSP benchmark; "
@@ -195,7 +197,12 @@ int main() {
         run_profile({"auto-transient", auto_stress, true, false});
     const bool auto_external_ok =
         run_profile({"auto-transient-external", auto_stress, true, true});
-    return defaults_ok && defaults_external_ok && auto_ok && auto_external_ok
+    const bool cross_band_link_ok = run_profile(
+        {"cross-band-link-full", cross_band_link, true, false});
+    const bool cross_band_link_external_ok = run_profile(
+        {"cross-band-link-full-external", cross_band_link, true, true});
+    return defaults_ok && defaults_external_ok && auto_ok && auto_external_ok &&
+                   cross_band_link_ok && cross_band_link_external_ok
                ? 0
                : 1;
 }

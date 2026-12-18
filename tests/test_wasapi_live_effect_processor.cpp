@@ -8381,9 +8381,10 @@ bool test_multiband_compressor_sidechain_option_parser() {
     WasapiLiveHostOptions options;
     std::string error;
     constexpr std::array<std::string_view, 0U> defaults{};
-    constexpr std::array<std::string_view, 12U> external_args{
+    constexpr std::array<std::string_view, 14U> external_args{
         "--effect", "multiband-compressor",
         "--multiband-compressor-sidechain-source", "external-right",
+        "--multiband-cross-band-link-percent", "65",
         "--multiband-low-threshold-db", "-36",
         "--multiband-low-ratio", "8",
         "--multiband-mid-threshold-db", "-42",
@@ -8400,6 +8401,9 @@ bool test_multiband_compressor_sidechain_option_parser() {
     constexpr std::array<std::string_view, 4U> invalid_ratio_args{
         "--effect", "multiband-compressor",
         "--multiband-low-ratio", "21"};
+    constexpr std::array<std::string_view, 4U> invalid_link_args{
+        "--effect", "multiband-compressor",
+        "--multiband-cross-band-link-percent", "101"};
     return expect(parse_wasapi_live_host_options(defaults, options, error) &&
                       !options.multiband_compressor_external_sidechain &&
                       options.multiband_compressor.bands[0].ratio == 1.0F,
@@ -8410,15 +8414,17 @@ bool test_multiband_compressor_sidechain_option_parser() {
                       options.multiband_compressor.bands[0].threshold_db == -36.0F &&
                       options.multiband_compressor.bands[0].ratio == 8.0F &&
                       options.multiband_compressor.bands[1].threshold_db == -42.0F &&
-                      options.multiband_compressor.bands[1].ratio == 6.0F,
+                      options.multiband_compressor.bands[1].ratio == 6.0F &&
+                      options.multiband_compressor.cross_band_link == 0.65F,
                   "parse multiband External Right, per-band thresholds, and ratios") &&
            expect(parse_wasapi_live_host_options(block_args, options, error) &&
                       !options.multiband_compressor_external_sidechain,
                   "parse Multiband Compressor Block Input routing") &&
            expect(!parse_wasapi_live_host_options(wrong_effect_args, options, error) &&
                       !parse_wasapi_live_host_options(invalid_source_args, options, error) &&
-                      !parse_wasapi_live_host_options(invalid_ratio_args, options, error),
-                  "reject Multiband Compressor routing on another effect, unknown source, or out-of-range ratio");
+                      !parse_wasapi_live_host_options(invalid_ratio_args, options, error) &&
+                      !parse_wasapi_live_host_options(invalid_link_args, options, error),
+                  "reject Multiband Compressor routing on another effect, unknown source, or out-of-range controls");
 }
 
 bool test_multiband_compressor_external_sidechain_wasapi_path_and_performance() {

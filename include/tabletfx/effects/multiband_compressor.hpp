@@ -46,6 +46,10 @@ struct MultibandCompressorParameters {
     // defaults and the 10 Hz minimum separation are project choices.
     float low_mid_crossover_hz = 250.0F;
     float mid_high_crossover_hz = 2500.0F;
+    // Project-authored Bass TRI-COMP-inspired control. 0 preserves independent
+    // bands; 1 moves each band's gain reduction toward the largest reduction.
+    // It is not a ToneGrid DSP or sound-parity claim.
+    float cross_band_link = 0.0F;
     MultibandCrossoverSlope crossover_slope =
         MultibandCrossoverSlope::TwentyFourDbPerOctave;
     std::array<MultibandBandParameters, 3> bands{};
@@ -184,7 +188,7 @@ private:
     [[nodiscard]] static float time_coefficient(float milliseconds,
                                                 float sample_rate) noexcept;
     [[nodiscard]] static float db_to_linear(float decibels) noexcept;
-    [[nodiscard]] static float compression_gain(
+    [[nodiscard]] static float compression_reduction_db(
         float detector_level, const MultibandBandParameters& parameters) noexcept;
     [[nodiscard]] float run_crossover_low(std::size_t crossover, float input,
                                           std::uint16_t channel,

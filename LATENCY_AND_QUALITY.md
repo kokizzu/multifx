@@ -7408,3 +7408,53 @@ benchmark was active during this run. It recorded 260,096 frames with zero
 drops, and worker write/finalization took 14.998 ms outside the callback.
 This repeat is retained to show host-load variation; it does not replace the
 earlier matched run or establish a stable Windows-device CPU cost.
+
+## ToneGrid TRI-COMP cross-band link on the existing Multiband Compressor (2026-12-19)
+
+ToneGrid's unmerged `feature/bassv1` snapshot at
+`a148f8d77df108d98e5be14ebc354c0a29e05820` defines `linkAmount` as a 0–1
+cross-band sidechain blend in `Source/Effects/TriComp/TriCompProcessor.h`.
+That branch is not shipped on ToneGrid `main`; its TRI-COMP also contains
+harmonic processing and an optional 80 Hz low-band audio high-pass. Multifx
+implements only a project-authored control on its existing Dynamics Multiband
+Compressor: 0% keeps its three compressor bands independent, and 100% moves
+each band’s computed gain reduction to the largest current reduction. The
+default is 0%. This adds no picker row, separate TRI-COMP effect, harmonic mode,
+audio HPF, or saved-preset claim; the current Multiband Compressor control
+values are not persisted through the strict native preset/browser scene subset.
+The DSP is independently written, with no ToneGrid code or assets and no
+algorithm, settings, or sound-parity claim.
+
+The native 48 kHz stereo processor state is 2,256 B, an 8 B increase from the
+preceding external-detector implementation; active browser/WASM state is 2,248
+B, 4 B above its previous value. The link adds no sample buffer, process
+allocation, fixed latency, or endpoint conversion. Native, WASAPI, offline CLI,
+and browser/WASM tests cover parameter bounds, low-band-to-high-band reduction,
+the CLI option, and UI-to-WASM mapping. The browser harness uses a deterministic
+80 Hz / 6 kHz two-tone fixture to verify that full link reduces the quiet 6 kHz
+component to 0.1520 of its independent-band RMS; its other checks continue to
+use the prerecorded Guitar-TECHS DI.
+The separate effect-continuity test on local Guitar-TECHS audio reports no
+silent transition block or AudioWorklet restart and stable chain/WASM memory.
+
+Two runs of `make -s bench-multiband-compressor` used an AMD Ryzen 9 5950X,
+Release build, 48 kHz stereo, 128-frame callbacks (2.6667 ms budget), 3,000
+warm-up callbacks and 20,000 measured callbacks per profile. The figures below
+are processor-call time as a percentage of one callback deadline, not total
+chain or device CPU. The range shows the two runs; state, allocations, fixed
+latency, and deadline misses were identical in each.
+
+| Full-link profile | p50 % | p95 % | p99 % | p99.9 % | Max % | Misses | Process allocations |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Block Input | 0.5895–0.5907 | 0.5944–0.7459 | 0.7872–0.9585 | 1.1062–1.2090 | 1.8871–2.0258 | 0/20,000 | 0 |
+| External Right | 0.8157–0.8160 | 0.8183–0.8190 | 1.0069–1.3564 | 1.3590–1.4629 | 1.8743–2.0550 | 0/20,000 | 0 |
+
+The paired independent-link profiles were affected by scheduling variation,
+including occasional high maxima, so these measurements do not establish a
+stable marginal CPU delta for enabling the link. The measured full-link
+processor stays below 0.75% p95 of a block callback with Block Input and 0.82%
+p95 with External Right in these runs. The Windows cross-build validates source
+compatibility but is not physical WASAPI playback evidence. PCM remains at the
+input/output boundaries; all effects share the existing Float32 path, with no
+per-effect ADC/DAC or sample-format conversion. Manual listening and physical
+endpoint tests remain open.

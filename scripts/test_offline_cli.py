@@ -4466,6 +4466,64 @@ def check_multiband_compressor(executable: Path) -> None:
         if max(abs(a - b) for a, b in zip(dry, rendered, strict=True)) < 1.0e-3:
             raise AssertionError("Multiband Compressor controls did not change rendered audio")
 
+        cross_band_samples = [
+            round(32767 * (
+                0.4 * math.sin(2.0 * math.pi * 80.0 * frame / sample_rate) +
+                0.02 * math.sin(2.0 * math.pi * 6000.0 * frame / sample_rate)))
+            for frame in range(frame_count)
+        ]
+        cross_band_source = root / "cross-band-link.wav"
+        write_pcm16(cross_band_source, sample_rate, cross_band_samples)
+
+        def render_link(percent: int, filename: str) -> list[float]:
+            linked_output = root / filename
+            subprocess.run(
+                [str(executable), "render", str(cross_band_source), str(linked_output),
+                 "--multiband-compressor", "--multiband-slope", "db24",
+                 "--multiband-low-mid-hz", "350", "--multiband-mid-high-hz", "2500",
+                 "--multiband-cross-band-link-percent", str(percent),
+                 "--multiband-low-threshold-db", "-30", "--multiband-low-ratio", "8",
+                 "--multiband-low-knee-db", "0", "--multiband-low-attack-ms", "0.1",
+                 "--multiband-low-release-ms", "50",
+                 "--multiband-mid-threshold-db", "-30", "--multiband-mid-ratio", "8",
+                 "--multiband-mid-knee-db", "0", "--multiband-mid-attack-ms", "0.1",
+                 "--multiband-mid-release-ms", "50",
+                 "--multiband-high-threshold-db", "-30", "--multiband-high-ratio", "8",
+                 "--multiband-high-knee-db", "0", "--multiband-high-attack-ms", "0.1",
+                 "--multiband-high-release-ms", "50"],
+                capture_output=True, text=True, check=True,
+            )
+            return list(struct.unpack("<" + "f" * frame_count,
+                                      linked_output.read_bytes()[44:]))
+
+        def projected_rms(samples: list[float], frequency_hz: float) -> float:
+            in_phase = 0.0
+            quadrature = 0.0
+            for frame, sample in enumerate(samples):
+                phase = 2.0 * math.pi * frequency_hz * frame / sample_rate
+                in_phase += sample * math.cos(phase)
+                quadrature += sample * math.sin(phase)
+            return math.hypot(in_phase, quadrature) * math.sqrt(2.0) / frame_count
+
+        independent_output = render_link(0, "cross-band-independent.wav")
+        linked_output = render_link(100, "cross-band-linked.wav")
+        independent_high_rms = projected_rms(independent_output, 6000.0)
+        linked_high_rms = projected_rms(linked_output, 6000.0)
+        if independent_high_rms <= 1.0e-4 or linked_high_rms >= independent_high_rms * 0.2:
+            raise AssertionError(
+                "Full cross-band link did not share low-band gain reduction with the quiet high band: "
+                f"independent={independent_high_rms}, linked={linked_high_rms}"
+            )
+
+        invalid_link_output = root / "invalid-cross-band-link.wav"
+        invalid_link = subprocess.run(
+            [str(executable), "render", str(cross_band_source), str(invalid_link_output),
+             "--multiband-cross-band-link-percent", "101"],
+            capture_output=True, text=True, check=False,
+        )
+        if invalid_link.returncode == 0 or "within 0..100" not in invalid_link.stderr:
+            raise AssertionError("Offline CLI accepted an out-of-range cross-band link percentage")
+
 
 def check_five_band_parametric_eq(executable: Path) -> None:
     sample_rate = 48000
