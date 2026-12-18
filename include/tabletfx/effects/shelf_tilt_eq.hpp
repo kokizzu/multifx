@@ -6,6 +6,10 @@
 #include <cstdint>
 #include <span>
 
+namespace tabletfx::nam {
+class PostProcessor;
+}
+
 namespace tabletfx {
 
 enum class ShelfTiltMode : std::uint8_t {
@@ -61,6 +65,8 @@ public:
     void reset() noexcept override;
 
 private:
+    friend class nam::PostProcessor;
+
     struct Coefficients {
         float b0 = 1.0F;
         float b1 = 0.0F;
@@ -88,11 +94,13 @@ private:
     [[nodiscard]] static bool process_section(float& sample,
                                               const Coefficients& coefficients,
                                               SectionState& state) noexcept;
-    [[nodiscard]] float process_tone_tilt(float input, ChannelState& state,
-                                          float gain) noexcept;
+    [[nodiscard]] float process_tone_tilt(float input,
+                                          ChannelState& state) noexcept;
+    void update_tone_tilt_coefficients() noexcept;
 
     void rebuild_coefficients() noexcept;
     void set_tone_tilt_target(float gain_db) noexcept;
+    void set_tone_tilt_target_gain(float gain) noexcept;
     [[nodiscard]] float next_tone_tilt_gain() noexcept;
     void reset_channel(std::uint16_t channel) noexcept;
 
@@ -107,6 +115,8 @@ private:
     float tone_tilt_warp_ = 0.0F;
     float tone_tilt_current_gain_ = 1.0F;
     float tone_tilt_target_gain_ = 1.0F;
+    float tone_tilt_coefficient_ = 0.0F;
+    float tone_tilt_low_output_scale_ = 0.0F;
     float tone_tilt_gain_step_ = 0.0F;
     std::uint32_t tone_tilt_ramp_remaining_ = 0;
 };

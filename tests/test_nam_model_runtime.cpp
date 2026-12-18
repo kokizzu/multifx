@@ -452,6 +452,105 @@ void test_model_input_compensation_is_pre_model_and_bounded() {
             "NAM loader accepted non-finite model input compensation");
 }
 
+void test_per_nam_tone_tilt_live_edit_is_smoothed_and_allocation_free() {
+    const std::filesystem::path root(TABLETFX_SOURCE_DIR);
+    const auto model_path = root /
+        "third_party/NeuralAmpModelerCore/example_models/A2.nam";
+    const auto guitar_path = root /
+        "testdata/reference_audio/guitar-techs-p3-music/P3_music/audio/"
+        "directinput/directinput_01.wav";
+    const tabletfx::AudioBuffer guitar = tabletfx::read_wav(guitar_path);
+
+    tabletfx::nam::ModelRuntimeOptions options;
+    options.max_block_frames = 128U;
+    auto live = tabletfx::nam::NamAmpModel::load_file(model_path, options);
+    auto reference = tabletfx::nam::NamAmpModel::load_file(model_path, options);
+    require(live.tone_tilt_gain_db() == 0.0F &&
+                live.memory_bytes() == reference.memory_bytes(),
+            "per-NAM Tone Tilt default or fixed-state accounting changed");
+
+    constexpr std::size_t frames = 4096U;
+    constexpr std::size_t block_frames = 128U;
+    std::vector<float> live_audio(
+        guitar.interleaved.begin(),
+        guitar.interleaved.begin() + static_cast<std::ptrdiff_t>(frames * 2U));
+    std::vector<float> reference_audio = live_audio;
+    const std::size_t original_memory = live.memory_bytes();
+    allocation_count.store(0U, std::memory_order_relaxed);
+    count_allocations.store(true, std::memory_order_release);
+    for (std::size_t first_frame = 0U; first_frame < frames;
+         first_frame += block_frames) {
+        if (first_frame == 1024U) {
+            require(live.set_tone_tilt_gain_db(6.0F),
+                    "live per-NAM Tone Tilt rejected the +6 dB endpoint");
+        } else if (first_frame == 2048U) {
+            require(live.set_tone_tilt_gain_db(-6.0F),
+                    "live per-NAM Tone Tilt rejected the -6 dB endpoint");
+        } else if (first_frame == 3072U) {
+            require(live.set_tone_tilt_gain_db(0.0F),
+                    "live per-NAM Tone Tilt rejected its neutral target");
+        }
+        const std::size_t offset = first_frame * 2U;
+        const std::size_t count = block_frames * 2U;
+        live.process(std::span<float>(live_audio.data() + offset, count), 2U);
+        reference.process(
+            std::span<float>(reference_audio.data() + offset, count), 2U);
+    }
+    count_allocations.store(false, std::memory_order_release);
+    require(allocation_count.load(std::memory_order_relaxed) == 0U,
+            "live per-NAM Tone Tilt allocated while editing or processing");
+    require(live.memory_bytes() == original_memory,
+            "live per-NAM Tone Tilt resized or reloaded the NAM model");
+    require(live.tone_tilt_gain_db() == 0.0F,
+            "live per-NAM Tone Tilt did not retain its latest target");
+
+    double positive_difference = 0.0;
+    double negative_difference = 0.0;
+    double neutral_difference = 0.0;
+    float largest_control_step = 0.0F;
+    float previous_difference = 0.0F;
+    for (std::size_t frame = 0U; frame < frames; ++frame) {
+        const float output = live_audio[frame * 2U];
+        require(std::isfinite(output) && output == live_audio[frame * 2U + 1U],
+                "live per-NAM Tone Tilt produced invalid or non-mono output");
+        const float difference = output - reference_audio[frame * 2U];
+        if (frame >= 1984U && frame < 2048U) {
+            positive_difference += std::abs(difference);
+        } else if (frame >= 3008U && frame < 3072U) {
+            negative_difference += std::abs(difference);
+        } else if (frame >= 4032U) {
+            neutral_difference += std::abs(difference);
+        }
+        if (frame == 1024U || frame == 2048U || frame == 3072U) {
+            previous_difference = difference;
+        } else if (frame > 1024U) {
+            if (frame == 1025U || frame == 2049U || frame == 3073U) {
+                largest_control_step = std::max(
+                    largest_control_step,
+                    std::abs(difference - previous_difference));
+            }
+            if (frame == 1024U || frame == 2048U || frame == 3072U) {
+                previous_difference = difference;
+            }
+        }
+    }
+    require(positive_difference > 1.0e-4 && negative_difference > 1.0e-4,
+            "live ±6 dB Tone Tilt changes did not affect prerecorded guitar");
+    require(neutral_difference < 1.0e-5,
+            "20 ms Tone Tilt return did not reach the neutral response");
+    require(largest_control_step < 1.0e-2F,
+            "live Tone Tilt target caused an abrupt control discontinuity");
+    require(!live.processing_failed() && !reference.processing_failed(),
+            "live per-NAM Tone Tilt caused a NAM runtime fault");
+
+    require(!live.set_tone_tilt_gain_db(6.01F) &&
+                !live.set_tone_tilt_gain_db(-6.01F) &&
+                !live.set_tone_tilt_gain_db(
+                    std::numeric_limits<float>::quiet_NaN()) &&
+                live.tone_tilt_gain_db() == 0.0F,
+            "invalid live per-NAM Tone Tilt target was accepted");
+}
+
 void test_interface_calibration_is_metadata_aware_and_composes_once() {
     const std::filesystem::path root(TABLETFX_SOURCE_DIR);
     const auto model_path = root /
@@ -698,6 +797,7 @@ int main() {
         test_in_memory_a2_load_matches_file_runtime();
         test_nam_metadata_drives_post_model_processing();
         test_model_input_compensation_is_pre_model_and_bounded();
+        test_per_nam_tone_tilt_live_edit_is_smoothed_and_allocation_free();
         test_interface_calibration_is_metadata_aware_and_composes_once();
         test_prepared_nam_graph_switch_has_no_silent_gap();
         test_rate_and_architecture_limits();

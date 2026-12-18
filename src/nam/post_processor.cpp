@@ -44,6 +44,7 @@ bool valid_post_processing_options(
                        eq.low_mid_db, eq.presence_db}) {
         if (!in_range(gain, -12.0F, 12.0F)) return false;
     }
+    if (!in_range(options.tone_tilt_gain_db, -6.0F, 6.0F)) return false;
     return in_range(eq.low_cut_hz, 20.0F, 500.0F) &&
         in_range(eq.high_cut_hz, 2000.0F, 20000.0F) &&
         in_range(eq.low_mid_hz, 80.0F, 2000.0F) &&
@@ -82,6 +83,11 @@ bool PostProcessor::prepare(
     } else {
         normalization_target_ = 1.0F;
     }
+
+    tone_tilt_ = ShelfTiltEQ(
+        static_cast<float>(sample_rate_hz_), 1U, ShelfTiltMode::ToneTilt,
+        ShelfTiltEQ::kToneTiltPivotHz, options.tone_tilt_gain_db);
+    tone_tilt_active_ = options.tone_tilt_gain_db != 0.0F;
 
     filter_count_ = 0U;
     eq_mix_ = 0.0F;
@@ -152,7 +158,6 @@ bool PostProcessor::prepare(
 }
 
 void PostProcessor::process(std::span<float> mono_samples) noexcept {
-    if (!active()) return;
     for (float& sample : mono_samples) {
         float value = sample;
         if (eq_active_) {
@@ -177,8 +182,19 @@ void PostProcessor::process(std::span<float> mono_samples) noexcept {
             }
             value *= normalization_gain_;
         }
+        // Advance the 1 kHz TPT state even at neutral gain. This keeps the
+        // filter warm so an off-callback parameter update can ramp smoothly
+        // without an activation transient.
+        (void)tone_tilt_.next_tone_tilt_gain();
+        value = tone_tilt_.process_tone_tilt(
+            value, tone_tilt_.states_[0]);
         sample = value;
     }
+}
+
+void PostProcessor::set_tone_tilt_target_gain(float linear_gain) noexcept {
+    tone_tilt_active_ = true;
+    tone_tilt_.set_tone_tilt_target_gain(linear_gain);
 }
 
 void PostProcessor::reset() noexcept {
@@ -197,6 +213,7 @@ void PostProcessor::reset() noexcept {
         ? (normalization_target_ - 1.0F) /
             static_cast<float>(normalization_remaining_)
         : 0.0F;
+    tone_tilt_.reset();
 }
 
 float PostProcessor::Biquad::process(float input) noexcept {

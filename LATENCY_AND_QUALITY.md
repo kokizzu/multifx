@@ -6984,8 +6984,8 @@ add the separate Stereo Spread route described below. Spring reuses the
 project's independently authored processor and does not claim ToneGrid or
 AELAPSE code, DSP, settings, topology, or sound parity. The pinned source applies
 Tone Tilt per NAM pedal and implements Stereo Spread as a separate output node;
-the standalone ADT output route is now implemented, while per-NAM Tone Tilt and
-Android full-graph integration remain open.
+the standalone ADT output route and per-NAM Tone Tilt are implemented, while
+Android full-graph integration remains open.
 
 The benchmark used an AMD Ryzen 9 5950X (32 logical CPUs), GCC 13.3.0, CMake
 Release, 48 kHz stereo, 128-frame callbacks (2.6667 ms budget), 2,000 warm-up
@@ -7136,6 +7136,67 @@ and Linux JACK graph tests pass; physical Windows/Linux endpoints and human
 listening remain manual. PCM is converted once at each capture/render endpoint;
 Tone Tilt and all other graph stages share Float32 samples, with no per-effect
 ADC/DAC or PCM-format conversion.
+
+## Per-NAM Tone Tilt postprocessor (2026-12-18)
+
+Tone Tilt is a separate per-model setting on the existing NAM stage, applied to
+the NAM model's mono Float32 output before stereo fan-out. It is distinct from
+the existing serial Equalizer-row Tone Tilt and is not a new graph slot. Native
+preset schema v7 stores `tone_tilt_gain_db` on the NAM stage and permits scene
+overrides; v1–v6 migrate to 0 dB. The browser's supported native-v2–v7 importer
+resolves those base/scene values into the existing AudioWorklet, and the
+Windows saved-preset host exposes the bounded control. The setting defaults to
+0 dB, accepts −6…+6 dB, and changes ramp over 20 ms (960 samples at 48 kHz).
+Updating it changes an atomic target consumed at a block boundary; it does not
+reload the model or rebuild the graph. At neutral gain the filter state still
+advances to stay warm for a later change.
+
+On an AMD Ryzen 9 5950X with GCC 13.3 Release, the isolated `PostProcessor`
+Tone Tilt profiles used 48 kHz mono NAM output in 128-frame callbacks against a
+2.667 ms budget, with 1,000 warm-up and 5,000 measured callbacks. The latest
+neutral, +6 dB, and first 128 samples of a 20 ms ramp from 0 to +6 dB reported:
+
+| Per-NAM Tone Tilt profile | p50 | p95 | p99 | p99.9 | maximum |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Neutral, state warm | 0.0259% | 0.0259% | 0.0259% | 0.0262% | 0.2542% |
+| +6 dB, settled | 0.0262% | 0.0266% | 0.0274% | 0.0360% | 0.2828% |
+| +6 dB, ramping | 0.0278% | 0.0281% | 0.0281% | 0.0285% | 0.3090% |
+
+Percentages are of the 2.667 ms callback budget. At p95 this is about 0.69 µs
+neutral, 0.71 µs settled, and 0.75 µs while ramping. Each profile had zero
+deadline misses in 5,000 callbacks. The ramp benchmark restores the neutral
+processor between blocks and sets the +6 dB target before timing, so all 128
+measured samples exercise the ramp's coefficient update; target setup and
+`prepare()` are outside the timed interval. An earlier pair of runs reported
+neutral/+6 dB p95 values from 0.0259% to 0.0364%; this spread shows that the
+small incremental difference is within desktop timing variation and is not a
+stable exact cost estimate. These are isolated post-stage measurements, not the
+complete NAM model or graph. The latest complete native NAM run on the same
+48 kHz/128-frame local prerecorded-guitar fixture measured 6.2308% p95 and
+26.7499% maximum of budget, with zero of 5,000 block misses; that whole-model
+figure must not be attributed to Tone Tilt. The complete `PostProcessor`
+reports 648 B total fixed state, including its other existing fields; Tone Tilt
+adds no dynamic allocation, audio buffer, or fixed latency.
+
+HeadlessChrome 151 local Guitar-TECHS stereo DI coverage exercises native-v7
+import, base and scene overrides, live Tone Tilt changes, preset/scene
+transitions, and exact neutral migration. The same Worklet remains active, the
+20 ms ramp has no silent blocks, and observed chain/WASM memory stays at
+103,964,732 B / 120,848,384 B; the NAM model lower bound is 58,052 B. This
+memory lower bound is not total browser process memory. The separate WASM NAM
+C API timing run reported 0.695 ms p95 (26.06% of a 2.667 ms block) and 2.83
+ms maximum (106.1%); its maximum exceeded one block and therefore does not
+establish deadline safety. HeadlessChrome's 1 ms Worklet timer cannot resolve
+the isolated browser Tone Tilt CPU cost.
+
+Native processor/preset/graph tests, the browser/WASM local-DI Worklet test,
+Windows saved-preset host tests with MinGW/Wine smoke, Linux JACK graph tests,
+and Android Float32-boundary contract tests pass. Android has no integrated
+NAM application graph yet; the Android test does not claim Tone Tilt runtime
+coverage. Physical Windows/Linux endpoint playback and human listening remain
+manual. Endpoint PCM is decoded once at capture and encoded once at final
+render when required; every effect and the NAM postprocessor share Float32, so
+there is no per-effect ADC/DAC or PCM-format conversion.
 
 ## Project-authored native ADT Stereo Spread output route (2026-12-18)
 

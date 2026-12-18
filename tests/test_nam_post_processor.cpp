@@ -1,4 +1,5 @@
 #include "tabletfx/nam/post_processor.hpp"
+#include "tabletfx/effects/shelf_tilt_eq.hpp"
 
 #include <algorithm>
 #include <array>
@@ -218,6 +219,63 @@ void test_amp_eq_full_control_set_is_bounded_and_allocation_free() {
     require(changed, "full NAM Amp EQ control set produced only silence");
 }
 
+void test_per_nam_tone_tilt_matches_the_existing_mono_effect() {
+    using tabletfx::nam::PostProcessingOptions;
+    using tabletfx::nam::PostProcessor;
+
+    PostProcessor neutral;
+    require(neutral.prepare(48000.0, std::nullopt, {}),
+            "neutral per-NAM Tone Tilt default was rejected");
+    std::array<float, 64U> neutral_samples{};
+    for (std::size_t index = 0U; index < neutral_samples.size(); ++index) {
+        neutral_samples[index] = static_cast<float>(index + 1U) / 128.0F;
+    }
+    const auto original = neutral_samples;
+    neutral.process(neutral_samples);
+    require(neutral_samples == original,
+            "the default 0 dB per-NAM Tone Tilt changed the audio");
+
+    PostProcessingOptions options;
+    options.tone_tilt_gain_db = 6.0F;
+    PostProcessor per_nam;
+    require(per_nam.prepare(48000.0, std::nullopt, options),
+            "the +6 dB per-NAM Tone Tilt endpoint was rejected");
+    tabletfx::ShelfTiltEQ serial(
+        48000.0F, 1U, tabletfx::ShelfTiltMode::ToneTilt, 1000.0F, 6.0F);
+    std::array<float, 8192U> per_nam_samples{};
+    for (std::size_t index = 0U; index < per_nam_samples.size(); ++index) {
+        per_nam_samples[index] = static_cast<float>(
+            0.2 * std::sin(0.013 * static_cast<double>(index)));
+    }
+    auto serial_samples = per_nam_samples;
+    per_nam.process(per_nam_samples);
+    serial.process(serial_samples, 1U);
+    require(per_nam_samples == serial_samples,
+            "per-NAM Tone Tilt differs from the project's existing Tone Tilt DSP");
+
+    options.tone_tilt_gain_db = -6.0F;
+    PostProcessor negative_endpoint;
+    require(negative_endpoint.prepare(48000.0, std::nullopt, options),
+            "the -6 dB per-NAM Tone Tilt endpoint was rejected");
+    options.tone_tilt_gain_db = 6.01F;
+    PostProcessor too_high;
+    require(!too_high.prepare(48000.0, std::nullopt, options),
+            "per-NAM Tone Tilt above +6 dB was accepted");
+    options.tone_tilt_gain_db = -6.01F;
+    PostProcessor too_low;
+    require(!too_low.prepare(48000.0, std::nullopt, options),
+            "per-NAM Tone Tilt below -6 dB was accepted");
+
+    allocation_count.store(0U, std::memory_order_relaxed);
+    count_allocations.store(true, std::memory_order_release);
+    per_nam.process(per_nam_samples);
+    count_allocations.store(false, std::memory_order_release);
+    require(allocation_count.load(std::memory_order_relaxed) == 0U,
+            "per-NAM Tone Tilt allocated on the audio path");
+    require(per_nam.fixed_latency_samples() == 0U,
+            "per-NAM Tone Tilt added fixed sample latency");
+}
+
 } // namespace
 
 void* operator new(std::size_t size) {
@@ -241,6 +299,7 @@ int main() {
         test_model_metadata_is_static_and_invalid_loudness_is_ignored();
         test_amp_eq_low_cut_is_smooth_and_audio_remains_finite();
         test_amp_eq_full_control_set_is_bounded_and_allocation_free();
+        test_per_nam_tone_tilt_matches_the_existing_mono_effect();
     } catch (const std::exception& error) {
         count_allocations.store(false, std::memory_order_release);
         std::cerr << "NAM post-processor test failed: " << error.what() << '\n';

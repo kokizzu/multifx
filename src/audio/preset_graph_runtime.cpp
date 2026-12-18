@@ -48,6 +48,7 @@ constexpr std::array<std::string_view, 2U> kGuitarGraphicEQOuterBandModes{
 constexpr std::array<std::string_view, 1U> kToneTiltParameters{"gain_db"};
 constexpr std::size_t kMaximumBlockFrames = 8192U;
 constexpr std::size_t kMaximumNamSlots = 9U;
+constexpr std::size_t kMaximumPresetIdentifierBytes = 64U;
 
 class DisabledNamStage final : public Effect {
 public:
@@ -158,14 +159,14 @@ bool resolve_asset_path(const std::filesystem::path& asset_root,
 bool build_nam_options(const preset::Stage& stage,
                        tabletfx::nam::ModelRuntimeOptions& options,
                        std::string& asset_id, std::string& error) {
-    constexpr std::array<std::string_view, 20U> allowed{
+    constexpr std::array<std::string_view, 21U> allowed{
         "model", "input_compensation_db", "normalization_enabled",
         "normalization_trim_db", "amp_eq_enabled", "amp_eq_bass_db",
         "amp_eq_mid_db", "amp_eq_treble_db", "amp_eq_low_cut_enabled",
         "amp_eq_low_cut_hz", "amp_eq_high_cut_enabled", "amp_eq_high_cut_hz",
         "amp_eq_low_mid_hz", "amp_eq_low_mid_db", "amp_eq_low_mid_q",
         "amp_eq_presence_hz", "amp_eq_presence_db", "amp_eq_presence_q",
-        "amp_eq_depth_db", "amp_eq_depth_hz"};
+        "amp_eq_depth_db", "amp_eq_depth_hz", "tone_tilt_gain_db"};
     if (!only_parameters(stage, allowed, error) ||
         !asset_parameter(stage, "model", asset_id, error)) {
         return false;
@@ -176,6 +177,10 @@ bool build_nam_options(const preset::Stage& stage,
     if (!parameter_value(stage, "input_compensation_db", 0.0, -24.0, 24.0,
                          value, error)) return false;
     options.input_compensation_db = value;
+    if (!parameter_value(stage, "tone_tilt_gain_db", 0.0, -6.0, 6.0,
+                         options.post_processing.tone_tilt_gain_db, error)) {
+        return false;
+    }
     if (!boolean_parameter(stage, "normalization_enabled", false,
                            options.post_processing.normalization_enabled,
                            error) ||
@@ -320,6 +325,44 @@ bool resolve_scene(const preset::PresetDocument& document,
     return true;
 }
 
+bool same_graph_except_per_nam_tone_tilt(
+    std::span<const preset::Stage> current,
+    std::span<const preset::Stage> requested,
+    bool& tone_tilt_changed) noexcept {
+    tone_tilt_changed = false;
+    if (current.size() != requested.size()) return false;
+    for (std::size_t stage_index = 0U; stage_index < current.size();
+         ++stage_index) {
+        const auto& left = current[stage_index];
+        const auto& right = requested[stage_index];
+        if (left.id != right.id || left.effect_id != right.effect_id ||
+            left.effect_version != right.effect_version ||
+            left.enabled != right.enabled ||
+            left.parameters.size() != right.parameters.size()) {
+            return false;
+        }
+        for (std::size_t parameter_index = 0U;
+             parameter_index < left.parameters.size(); ++parameter_index) {
+            const auto& old_parameter = left.parameters[parameter_index];
+            const auto& new_parameter = right.parameters[parameter_index];
+            if (old_parameter.id != new_parameter.id ||
+                old_parameter.type != new_parameter.type) {
+                return false;
+            }
+            if (left.effect_id == "nam-amp" &&
+                old_parameter.id == "tone_tilt_gain_db") {
+                const auto* old_gain = std::get_if<double>(&old_parameter.value);
+                const auto* new_gain = std::get_if<double>(&new_parameter.value);
+                if (old_gain == nullptr || new_gain == nullptr) return false;
+                tone_tilt_changed = tone_tilt_changed || *old_gain != *new_gain;
+            } else if (old_parameter.value != new_parameter.value) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
 } // namespace
 
 struct PresetGraphRuntime::Impl final {
@@ -330,8 +373,14 @@ struct PresetGraphRuntime::Impl final {
         std::size_t enabled_reverb_tail_lead_frames = 0U;
         std::size_t enabled_spread_tail_lead_frames = 0U;
         std::array<std::unique_ptr<Effect>, preset::kMaxStages> effects{};
+        std::vector<preset::Stage> resolved_stages;
+        std::vector<preset::AssetRef> asset_refs;
         RealtimeEffectChain chain;
         OutputDspProcessor output_dsp;
+        OutputDspSettings output_dsp_settings{};
+        preset::Routing routing{};
+        preset::Tempo tempo{};
+        preset::Quality quality{};
 
         [[nodiscard]] bool process(std::span<float> interleaved,
                                    const std::uint16_t channels,
@@ -341,9 +390,29 @@ struct PresetGraphRuntime::Impl final {
         }
 
         [[nodiscard]] std::size_t memory_bytes() const noexcept {
-            return sizeof(*this) + chain.processor_bytes() +
-                   output_dsp.memory_bytes() +
-                   preset_id.capacity() + scene_id.capacity();
+            std::size_t bytes = sizeof(*this) + chain.processor_bytes() +
+                output_dsp.memory_bytes() + preset_id.capacity() +
+                scene_id.capacity() +
+                resolved_stages.capacity() * sizeof(preset::Stage) +
+                asset_refs.capacity() * sizeof(preset::AssetRef);
+            for (const auto& stage : resolved_stages) {
+                bytes += stage.id.capacity() + stage.effect_id.capacity() +
+                    stage.parameters.capacity() * sizeof(preset::Parameter);
+                for (const auto& parameter : stage.parameters) {
+                    bytes += parameter.id.capacity();
+                    if (const auto* string_value =
+                            std::get_if<std::string>(&parameter.value)) {
+                        bytes += string_value->capacity();
+                    }
+                }
+            }
+            for (const auto& asset : asset_refs) {
+                bytes += asset.id.capacity() + asset.relative_path.capacity() +
+                    asset.sha256.capacity() + asset.provenance.origin.capacity() +
+                    asset.provenance.license.capacity() +
+                    asset.provenance.attribution.capacity();
+            }
+            return bytes;
         }
     };
 
@@ -361,8 +430,9 @@ struct PresetGraphRuntime::Impl final {
 
     [[nodiscard]] std::unique_ptr<Graph> build(
         const preset::PresetDocument& document, std::string_view scene_id,
-        const std::filesystem::path& asset_root,
-        std::string& error) const {
+        const std::filesystem::path& asset_root, std::string& error,
+        std::vector<preset::Stage>* pre_resolved_stages = nullptr,
+        const OutputDspSettings* pre_resolved_output_dsp = nullptr) const {
         if (!preset::validate(document, error)) return nullptr;
         if (document.routing.input_layout != document.routing.output_layout) {
             error = "preset runtime requires matching input and output layouts";
@@ -402,8 +472,14 @@ struct PresetGraphRuntime::Impl final {
 
         std::vector<preset::Stage> stages;
         OutputDspSettings output_dsp_settings;
-        if (!resolve_scene(document, scene_id, stages, output_dsp_settings,
-                           error)) return nullptr;
+        if (pre_resolved_stages != nullptr &&
+            pre_resolved_output_dsp != nullptr) {
+            stages = std::move(*pre_resolved_stages);
+            output_dsp_settings = *pre_resolved_output_dsp;
+        } else if (!resolve_scene(document, scene_id, stages,
+                                  output_dsp_settings, error)) {
+            return nullptr;
+        }
         const auto enabled_nam_count = std::count_if(
             stages.begin(), stages.end(), [](const preset::Stage& stage) {
                 return stage.effect_id == "nam-amp" && stage.enabled;
@@ -420,6 +496,17 @@ struct PresetGraphRuntime::Impl final {
         auto graph = std::make_unique<Graph>();
         graph->preset_id = document.id;
         graph->scene_id = std::string(scene_id);
+        graph->routing = document.routing;
+        graph->tempo = document.tempo;
+        graph->quality = document.quality;
+        const bool has_nam_stage = std::any_of(
+            stages.begin(), stages.end(), [](const preset::Stage& stage) {
+                return stage.effect_id == "nam-amp";
+            });
+        if (has_nam_stage) {
+            graph->asset_refs = document.assets;
+            graph->scene_id.reserve(kMaximumPresetIdentifierBytes);
+        }
         if (!graph->chain.configure_lfo1(sample_rate_hz)) {
             error = "could not configure the preset graph modulation clock";
             return nullptr;
@@ -749,6 +836,8 @@ struct PresetGraphRuntime::Impl final {
             }
             graph->effects[index] = std::move(effect);
         }
+        if (has_nam_stage) graph->resolved_stages = std::move(stages);
+        graph->output_dsp_settings = output_dsp_settings;
         return graph;
     }
 
@@ -825,7 +914,16 @@ bool PresetGraphRuntime::load_initial(
         return false;
     }
     try {
-        auto graph = impl_->build(document, scene_id, asset_root, error);
+        std::vector<preset::Stage> resolved_stages;
+        OutputDspSettings requested_output_dsp;
+        if (!preset::validate(document, error) ||
+            !resolve_scene(document, scene_id, resolved_stages,
+                           requested_output_dsp, error)) {
+            return false;
+        }
+        auto graph = impl_->build(document, scene_id, asset_root, error,
+                                  &resolved_stages,
+                                  &requested_output_dsp);
         if (graph == nullptr) return false;
         if (!impl_->switcher.set_initial_graph(*graph)) {
             error = "the real-time preset graph switcher rejected its initial graph";
@@ -859,7 +957,71 @@ bool PresetGraphRuntime::request(
         return false;
     }
     try {
-        auto graph = impl_->build(document, scene_id, asset_root, error);
+        std::vector<preset::Stage> resolved_stages;
+        OutputDspSettings requested_output_dsp;
+        if (!preset::validate(document, error) ||
+            !resolve_scene(document, scene_id, resolved_stages,
+                           requested_output_dsp, error)) {
+            return false;
+        }
+        bool tone_tilt_changed = false;
+        const bool same_active_graph = impl_->active->preset_id == document.id &&
+            document.controllers.empty() &&
+            impl_->active->asset_refs == document.assets &&
+            impl_->active->routing == document.routing &&
+            impl_->active->tempo == document.tempo &&
+            impl_->active->quality == document.quality &&
+            impl_->active->output_dsp_settings == requested_output_dsp &&
+            same_graph_except_per_nam_tone_tilt(
+                impl_->active->resolved_stages, resolved_stages,
+                tone_tilt_changed);
+        if (same_active_graph && tone_tilt_changed) {
+            std::string next_scene_id;
+            next_scene_id.reserve(kMaximumPresetIdentifierBytes);
+            next_scene_id.assign(scene_id);
+            for (std::size_t index = 0U; index < resolved_stages.size(); ++index) {
+                const auto& requested_stage = resolved_stages[index];
+                if (requested_stage.effect_id != "nam-amp" ||
+                    !requested_stage.enabled) continue;
+                const auto requested_parameter = std::find_if(
+                    requested_stage.parameters.begin(),
+                    requested_stage.parameters.end(),
+                    [](const preset::Parameter& value) {
+                        return value.id == "tone_tilt_gain_db";
+                    });
+                const auto current_parameter = std::find_if(
+                    impl_->active->resolved_stages[index].parameters.begin(),
+                    impl_->active->resolved_stages[index].parameters.end(),
+                    [](const preset::Parameter& value) {
+                        return value.id == "tone_tilt_gain_db";
+                    });
+                const auto* gain = requested_parameter ==
+                        requested_stage.parameters.end()
+                    ? nullptr : std::get_if<double>(&requested_parameter->value);
+                const auto* current_gain = current_parameter ==
+                        impl_->active->resolved_stages[index].parameters.end()
+                    ? nullptr : std::get_if<double>(&current_parameter->value);
+                if (gain == nullptr || current_gain == nullptr) {
+                    error = "active NAM stage has no valid per-pedal Tone Tilt value";
+                    return false;
+                }
+                if (*gain == *current_gain) continue;
+                auto* const model = dynamic_cast<tabletfx::nam::NamAmpModel*>(
+                    impl_->active->effects[index].get());
+                if (model == nullptr ||
+                    !model->set_tone_tilt_gain_db(static_cast<float>(*gain))) {
+                    error = "active NAM model rejected the per-pedal Tone Tilt update";
+                    return false;
+                }
+            }
+            impl_->active->resolved_stages = std::move(resolved_stages);
+            impl_->active->scene_id.swap(next_scene_id);
+            error.clear();
+            return true;
+        }
+        auto graph = impl_->build(document, scene_id, asset_root, error,
+                                  &resolved_stages,
+                                  &requested_output_dsp);
         if (graph == nullptr) return false;
         if (tail_policy.mode == GraphTailPolicy::Mode::Drain) {
             const std::size_t delay_lead =

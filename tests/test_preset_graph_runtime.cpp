@@ -7,6 +7,7 @@
 #include "tabletfx/effects/grunt_boost.hpp"
 #include "tabletfx/effects/shelf_tilt_eq.hpp"
 #include "tabletfx/nam/model_inspector.hpp"
+#include "tabletfx/nam/model_runtime.hpp"
 #include "tabletfx/wav.hpp"
 #include "preset_graph_test_support.hpp"
 
@@ -2020,6 +2021,7 @@ PresetDocument make_nam_graph_document(const std::filesystem::path& model_path,
               {Parameter{"model", ParameterType::asset,
                          std::string{"asset.capture"}},
                number("input_compensation_db", 0.0),
+               number("tone_tilt_gain_db", 0.0),
                Parameter{"normalization_enabled", ParameterType::boolean, false},
                number("normalization_trim_db", 0.0),
                Parameter{"amp_eq_enabled", ParameterType::boolean, false}})});
@@ -2031,6 +2033,115 @@ PresetDocument make_nam_graph_document(const std::filesystem::path& model_path,
                          "fixture terms remain external to this project",
                          "NeuralAmpModelerCore example_models/A2.nam"}});
     return result;
+}
+
+void test_per_nam_tone_tilt_scene_update_reuses_live_model() {
+    const std::filesystem::path root(TABLETFX_SOURCE_DIR);
+    const auto model_path = root /
+        "third_party/NeuralAmpModelerCore/example_models/A2.nam";
+    const auto model_root = model_path.parent_path();
+    const auto guitar_path = root /
+        "testdata/reference_audio/guitar-techs-p3-music/P3_music/audio/"
+        "directinput/directinput_01.wav";
+    const auto guitar = tabletfx::read_wav(guitar_path);
+    require(guitar.sample_rate == 48000U && guitar.channels == 2U &&
+                guitar.frames() >= 4096U,
+            "per-NAM Tone Tilt test requires local prerecorded guitar DI");
+
+    auto preset = make_nam_graph_document(
+        model_path, "preset.per-nam-tone-tilt", true);
+    Scene warm;
+    warm.id = "scene.per-nam-tone-tilt-warm";
+    warm.name = "Per-NAM warm";
+    warm.overrides.push_back(SceneOverride{
+        "stage.nam", true, {number("tone_tilt_gain_db", 6.0)}});
+    preset.scenes.push_back(warm);
+
+    std::string error;
+    PresetGraphRuntime runtime;
+    require(runtime.configure(48000.0F, 2U, 128U, error) &&
+                runtime.load_initial(preset, {}, model_root, error),
+            "base NAM graph loads with neutral per-NAM Tone Tilt");
+    tabletfx::nam::NamAmpModel reference =
+        tabletfx::nam::NamAmpModel::load_file(model_path);
+
+    constexpr std::size_t block_samples = 256U;
+    std::array<float, block_samples> target_input{};
+    std::array<float, block_samples> reference_input{};
+    std::array<float, block_samples> target_output{};
+    std::size_t cursor = 48000U * 3U * 2U;
+    const auto next_guitar_block = [&](std::array<float, block_samples>& block) {
+        if (cursor + block_samples > guitar.interleaved.size()) cursor = 0U;
+        std::copy_n(guitar.interleaved.data() + cursor, block_samples,
+                    block.data());
+        cursor += block_samples;
+    };
+    double neutral_difference_energy = 0.0;
+    for (std::size_t block = 0U; block < 8U; ++block) {
+        next_guitar_block(target_input);
+        reference_input = target_input;
+        require(runtime.process(target_input, target_output),
+                "neutral NAM preset processes prerecorded guitar");
+        reference.process(reference_input, 2U);
+        for (std::size_t sample = 0U; sample < block_samples; ++sample) {
+            const double difference = target_output[sample] - reference_input[sample];
+            neutral_difference_energy += difference * difference;
+        }
+    }
+    require(neutral_difference_energy < 1.0e-10,
+            "neutral per-NAM Tone Tilt matches the unchanged NAM signal");
+
+    const std::size_t memory_before = runtime.memory_bytes();
+    require(runtime.request(preset, warm.id, GraphTailPolicy::cut(),
+                            model_root, error),
+            "per-NAM Tone Tilt scene is accepted");
+    require(runtime.state() == RealtimeEffectGraphSwitcher::State::Idle &&
+                runtime.pending_graph_memory_bytes() == 0U &&
+                runtime.memory_bytes() == memory_before &&
+                runtime.active_scene_id() == warm.id,
+            "Tone Tilt scene updates the existing model without a second graph");
+
+    const std::size_t allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    count_allocations.store(true, std::memory_order_release);
+    bool callback_ok = true;
+    bool finite = true;
+    bool every_block_audible = true;
+    float previous_sample = 0.0F;
+    bool has_previous = false;
+    float largest_step = 0.0F;
+    double tilted_difference_energy = 0.0;
+    for (std::size_t block = 0U; block < 14U; ++block) {
+        next_guitar_block(target_input);
+        reference_input = target_input;
+        callback_ok = runtime.process(target_input, target_output) && callback_ok;
+        reference.process(reference_input, 2U);
+        double block_energy = 0.0;
+        for (std::size_t sample = 0U; sample < block_samples; ++sample) {
+            finite = finite && std::isfinite(target_output[sample]);
+            block_energy += static_cast<double>(target_output[sample]) *
+                target_output[sample];
+            const double difference = target_output[sample] - reference_input[sample];
+            tilted_difference_energy += difference * difference;
+            if (has_previous) {
+                largest_step = std::max(largest_step,
+                    std::abs(target_output[sample] - previous_sample));
+            }
+            previous_sample = target_output[sample];
+            has_previous = true;
+        }
+        every_block_audible = every_block_audible && block_energy > 1.0e-10;
+    }
+    count_allocations.store(false, std::memory_order_release);
+    require(callback_ok && finite && every_block_audible &&
+                tilted_difference_energy > 1.0e-8 && largest_step < 0.5F,
+            "per-NAM Tone Tilt ramps audibly without a silent or abrupt block");
+    require(allocation_count.load(std::memory_order_relaxed) == allocations_before,
+            "per-NAM Tone Tilt update and callback processing allocate nothing");
+    require(runtime.memory_bytes() == memory_before &&
+                runtime.state() == RealtimeEffectGraphSwitcher::State::Idle &&
+                runtime.active_scene_id() == warm.id,
+            "live Tone Tilt keeps prepared memory and graph identity stable");
 }
 
 void test_preset_graph_applies_interface_calibration_per_nam_model() {
@@ -2360,7 +2471,8 @@ void test_user_supplied_nam_stage_in_versioned_graph() {
     ten_slots.stages.push_back(stage(
         "stage.nam.slot.10", "nam-amp", false,
         {Parameter{"model", ParameterType::asset,
-                   std::string{"asset.capture"}}}));
+                   std::string{"asset.capture"}},
+         number("tone_tilt_gain_db", 0.0)}));
     require(ten_slots.stages.size() == 13U && validate(ten_slots, error),
             "a 13-stage document can carry a negative ten-model-slot fixture");
     require(!runtime.request(ten_slots, {}, GraphTailPolicy::cut(),
@@ -2409,6 +2521,7 @@ int main() {
         test_output_dsp_scene_handoff_is_gapless_and_drains_delay();
         test_output_spread_tail_has_a_bounded_drain_budget();
         test_preset_graph_applies_interface_calibration_per_nam_model();
+        test_per_nam_tone_tilt_scene_update_reuses_live_model();
         test_user_supplied_nam_stage_in_versioned_graph();
     } catch (const std::exception& error) {
         count_allocations.store(false, std::memory_order_release);

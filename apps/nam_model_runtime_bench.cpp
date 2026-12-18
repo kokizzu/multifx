@@ -63,13 +63,21 @@ void benchmark_post_stage(
     std::string_view name,
     const tabletfx::nam::PostProcessingOptions& options,
     std::optional<double> loudness_db,
-    const std::array<float, kBlockFrames>& source) {
+    const std::array<float, kBlockFrames>& source,
+    std::optional<float> tone_tilt_ramp_gain = std::nullopt) {
     tabletfx::nam::PostProcessor processor;
     if (!processor.prepare(kSampleRate, loudness_db, options)) {
         throw std::runtime_error("NAM post-processing benchmark options were rejected");
     }
     std::array<float, kBlockFrames> block{};
     const auto process_block = [&]() {
+        if (tone_tilt_ramp_gain.has_value()) {
+            if (!processor.prepare(kSampleRate, loudness_db, options)) {
+                throw std::runtime_error(
+                    "NAM post-processing ramp benchmark options were rejected");
+            }
+            processor.set_tone_tilt_target_gain(*tone_tilt_ramp_gain);
+        }
         block = source;
         const auto start = std::chrono::steady_clock::now();
         processor.process(block);
@@ -385,6 +393,18 @@ int main(int argc, char** argv) {
         combined.amp_eq = amp_eq.amp_eq;
         benchmark_post_stage("normalization-plus-amp-eq", combined,
                              amp.inspection().metadata.loudness_db, nam_output);
+
+        tabletfx::nam::PostProcessingOptions tone_tilt_neutral;
+        benchmark_post_stage("per-nam-tone-tilt-neutral-warm",
+                             tone_tilt_neutral, std::nullopt, nam_output);
+        tabletfx::nam::PostProcessingOptions tone_tilt_active;
+        tone_tilt_active.tone_tilt_gain_db = 6.0F;
+        benchmark_post_stage("per-nam-tone-tilt-plus-6db",
+                             tone_tilt_active, std::nullopt, nam_output);
+        benchmark_post_stage("per-nam-tone-tilt-plus-6db-ramp",
+                             tone_tilt_neutral, std::nullopt, nam_output,
+                             std::pow(10.0F, 6.0F / 20.0F));
+
         tabletfx::nam::ModelRuntimeOptions replacement_options;
         replacement_options.sample_rate_hz = kSampleRate;
         replacement_options.max_block_frames = kBlockFrames;

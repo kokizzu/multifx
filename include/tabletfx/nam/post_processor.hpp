@@ -1,5 +1,7 @@
 #pragma once
 
+#include "tabletfx/effects/shelf_tilt_eq.hpp"
+
 #include <cstddef>
 #include <optional>
 #include <span>
@@ -29,6 +31,9 @@ struct PostProcessingOptions final {
     bool normalization_enabled = false;
     float normalization_trim_db = 0.0F;
     AmpEqSettings amp_eq{};
+    // ToneGrid's role is a per-NAM post-inference tilt. This remains distinct
+    // from the same project's serial tone-tilt picker effect.
+    float tone_tilt_gain_db = 0.0F;
 };
 
 // ToneGrid-inspired static correction semantics, independently implemented:
@@ -54,12 +59,18 @@ public:
         const PostProcessingOptions& options) noexcept;
     void process(std::span<float> mono_samples) noexcept;
     void reset() noexcept;
+    // Audio-thread only. The caller computes the linear gain off callback and
+    // publishes it through its lock-free control target. The filter ramps the
+    // applied gain over its fixed 20 ms control interval without allocation.
+    void set_tone_tilt_target_gain(float linear_gain) noexcept;
 
     [[nodiscard]] float normalization_adjustment_db() const noexcept {
         return normalization_adjustment_db_;
     }
+    // Indicates non-neutral post-processing settings. Tone Tilt state is still
+    // advanced at 0 dB so a later live change starts from a warm filter.
     [[nodiscard]] bool active() const noexcept {
-        return normalization_active_ || eq_active_;
+        return normalization_active_ || eq_active_ || tone_tilt_active_;
     }
     [[nodiscard]] std::size_t memory_bytes() const noexcept {
         return sizeof(*this);
@@ -107,7 +118,10 @@ private:
     std::size_t filter_count_ = 0U;
     bool normalization_active_ = false;
     bool eq_active_ = false;
+    bool tone_tilt_active_ = false;
     Biquad filters_[8]{};
+    ShelfTiltEQ tone_tilt_{48000.0F, 1U, ShelfTiltMode::ToneTilt,
+                           ShelfTiltEQ::kToneTiltPivotHz, 0.0F};
 };
 
 } // namespace tabletfx::nam

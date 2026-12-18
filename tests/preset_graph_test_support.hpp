@@ -110,7 +110,8 @@ inline PresetDocument make_nine_nam_slot_document(
             slot == 1U,
             {Parameter{"model", ParameterType::asset,
                        std::string{"asset.capture"}},
-             Parameter{"input_compensation_db", ParameterType::number, 0.0}}});
+             Parameter{"input_compensation_db", ParameterType::number, 0.0},
+             Parameter{"tone_tilt_gain_db", ParameterType::number, 0.0}}});
     }
     result.stages.push_back(
         Stage{"stage.pedal.wah", "envelope-wah", 1U, true, {}});

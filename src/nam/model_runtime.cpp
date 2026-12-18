@@ -147,11 +147,16 @@ struct NamAmpModel::Impl {
         std::bit_cast<std::uint32_t>(0.0F)};
     std::atomic<std::uint32_t> input_compensation_target_gain_bits{
         std::bit_cast<std::uint32_t>(1.0F)};
+    std::atomic<std::uint32_t> tone_tilt_gain_db_bits{
+        std::bit_cast<std::uint32_t>(0.0F)};
+    std::atomic<std::uint32_t> tone_tilt_target_gain_bits{
+        std::bit_cast<std::uint32_t>(1.0F)};
     float input_calibration_adjustment_db = 0.0F;
     float input_compensation_gain = 1.0F;
     float input_compensation_ramp_target_gain = 1.0F;
     float input_compensation_gain_step = 0.0F;
     std::uint16_t input_compensation_ramp_remaining = 0U;
+    float tone_tilt_ramp_target_gain = 1.0F;
     std::size_t max_block_frames = 0U;
     std::size_t weight_payload_bytes = 0U;
     bool weights_hash_verified = false;
@@ -283,6 +288,15 @@ NamAmpModel NamAmpModel::load_document(
         std::bit_cast<std::uint32_t>(impl->input_compensation_gain),
         std::memory_order_relaxed);
     impl->input_compensation_ramp_target_gain = impl->input_compensation_gain;
+    const float tone_tilt_gain_db = options.post_processing.tone_tilt_gain_db;
+    const float tone_tilt_gain = std::pow(10.0F, tone_tilt_gain_db / 20.0F);
+    impl->tone_tilt_gain_db_bits.store(
+        std::bit_cast<std::uint32_t>(tone_tilt_gain_db),
+        std::memory_order_relaxed);
+    impl->tone_tilt_target_gain_bits.store(
+        std::bit_cast<std::uint32_t>(tone_tilt_gain),
+        std::memory_order_relaxed);
+    impl->tone_tilt_ramp_target_gain = tone_tilt_gain;
     impl->max_block_frames = options.max_block_frames;
     impl->weights_hash_verified = hash_verified;
     impl->weight_payload_bytes = impl->inspection.weight_count * sizeof(float);
@@ -343,6 +357,26 @@ bool NamAmpModel::set_input_compensation_db(const float value) noexcept {
     impl_->input_compensation_db_bits.store(
         std::bit_cast<std::uint32_t>(value), std::memory_order_relaxed);
     impl_->input_compensation_target_gain_bits.store(
+        std::bit_cast<std::uint32_t>(gain), std::memory_order_release);
+    return true;
+}
+
+float NamAmpModel::tone_tilt_gain_db() const noexcept {
+    return impl_
+        ? std::bit_cast<float>(impl_->tone_tilt_gain_db_bits.load(
+              std::memory_order_relaxed))
+        : 0.0F;
+}
+
+bool NamAmpModel::set_tone_tilt_gain_db(const float value) noexcept {
+    if (!impl_ || !std::isfinite(value) || value < -6.0F || value > 6.0F) {
+        return false;
+    }
+    const float gain = std::pow(10.0F, value / 20.0F);
+    if (!std::isfinite(gain) || gain <= 0.0F) return false;
+    impl_->tone_tilt_gain_db_bits.store(
+        std::bit_cast<std::uint32_t>(value), std::memory_order_relaxed);
+    impl_->tone_tilt_target_gain_bits.store(
         std::bit_cast<std::uint32_t>(gain), std::memory_order_release);
     return true;
 }
@@ -458,6 +492,13 @@ void NamAmpModel::process_impl(std::span<float> interleaved,
                 impl_->processing_failed.store(true, std::memory_order_release);
                 return;
             }
+        }
+        const float requested_tone_tilt_gain = std::bit_cast<float>(
+            impl_->tone_tilt_target_gain_bits.load(std::memory_order_acquire));
+        if (requested_tone_tilt_gain != impl_->tone_tilt_ramp_target_gain) {
+            impl_->tone_tilt_ramp_target_gain = requested_tone_tilt_gain;
+            impl_->post_processor.set_tone_tilt_target_gain(
+                requested_tone_tilt_gain);
         }
         impl_->post_processor.process(
             std::span<float>(impl_->output_scratch.data(), block_frames));

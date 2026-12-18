@@ -1179,6 +1179,18 @@ bool validate(const PresetDocument& document, std::string& error) {
                                  total_parameters, error)) {
             return false;
         }
+        if (stage.effect_id == "nam-amp") {
+            const Parameter* tone_tilt =
+                find_parameter(stage, "tone_tilt_gain_db");
+            const auto* gain = tone_tilt == nullptr ||
+                    tone_tilt->type != ParameterType::number
+                ? nullptr : std::get_if<double>(&tone_tilt->value);
+            if (gain == nullptr || !std::isfinite(*gain) || *gain < -6.0 ||
+                *gain > 6.0) {
+                return fail(error,
+                            "NAM stage requires tone_tilt_gain_db within -6 through +6 dB");
+            }
+        }
     }
 
     std::unordered_set<std::string> asset_ids;
@@ -1478,9 +1490,11 @@ bool parse(std::string_view json_text, PresetDocument& document,
     const bool is_v4 = version == 4U;
     const bool is_v5 = version == 5U;
     const bool is_v6 = version == 6U;
-    const bool has_output_reverb = is_v4 || is_v5 || is_v6;
-    const bool has_spread = is_v6;
-    if (!is_v1 && !is_v2 && !is_v3 && !is_v4 && !is_v5 && !is_v6) {
+    const bool is_v7 = version == 7U;
+    const bool has_output_reverb = is_v4 || is_v5 || is_v6 || is_v7;
+    const bool has_spread = is_v6 || is_v7;
+    if (!is_v1 && !is_v2 && !is_v3 && !is_v4 && !is_v5 && !is_v6 &&
+        !is_v7) {
         return fail(error, "preset schema version is unsupported");
     }
     const bool known_root_keys = is_v1
@@ -1510,22 +1524,44 @@ bool parse(std::string_view json_text, PresetDocument& document,
     }
     parsed.revision = revision;
 
-    const bool has_v3_collections = is_v2 || is_v3 || is_v4 || is_v5 || is_v6;
+    for (auto& stage : parsed.stages) {
+        if (stage.effect_id != "nam-amp") continue;
+        const Parameter* tone_tilt =
+            find_parameter(stage, "tone_tilt_gain_db");
+        if (is_v7) {
+            if (tone_tilt == nullptr) {
+                return fail(error,
+                            "native v7 NAM stage requires tone_tilt_gain_db");
+            }
+        } else {
+            if (tone_tilt != nullptr) {
+                return fail(error,
+                            "per-NAM Tone Tilt requires preset schema v7");
+            }
+            stage.parameters.push_back(
+                Parameter{"tone_tilt_gain_db", ParameterType::number, 0.0});
+        }
+    }
+
+    const bool has_v3_collections =
+        is_v2 || is_v3 || is_v4 || is_v5 || is_v6 || is_v7;
     if (has_v3_collections &&
         (!parse_collection(root, "assets", kMaxAssets, parsed.assets, parse_asset) ||
          !parse_collection(root, "controllers", kMaxControllers,
                            parsed.controllers, parse_controller) ||
          !parse_collection(root, "scenes", kMaxScenes, parsed.scenes,
-                           [has_output_reverb, is_v5, is_v6](
+                           [has_output_reverb, is_v5, is_v6, is_v7](
                                const Json& value, Scene& scene) {
                                return parse_scene(value, scene, has_output_reverb,
-                                                  is_v5 || is_v6, is_v6);
+                                                  is_v5 || is_v6 || is_v7,
+                                                  is_v6 || is_v7);
                            }))) {
         return fail(error, "preset contains an invalid asset, controller, or scene field");
     }
     if (is_v3 || has_output_reverb) {
         if (!parse_output_dsp(root.at("output_dsp"), parsed.output_dsp,
-                              has_output_reverb, is_v5 || is_v6, has_spread)) {
+                              has_output_reverb, is_v5 || is_v6 || is_v7,
+                              has_spread)) {
             return fail(error, "preset output DSP settings are invalid");
         }
     } else if (std::any_of(parsed.scenes.begin(), parsed.scenes.end(),

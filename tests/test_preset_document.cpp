@@ -98,6 +98,33 @@ void strip_spread_fields_for_legacy_fixture(std::string& json) {
     }
 }
 
+void strip_parameter_for_legacy_fixture(std::string& json,
+                                        std::string_view parameter_id) {
+    const std::string marker = "\"id\": \"" + std::string(parameter_id) + "\"";
+    std::size_t search = 0U;
+    while (true) {
+        const std::size_t id = json.find(marker, search);
+        if (id == std::string::npos) return;
+        const std::size_t open = json.rfind('{', id);
+        const std::size_t close = json.find('}', id);
+        if (open == std::string::npos || close == std::string::npos) return;
+
+        std::size_t after = close + 1U;
+        while (after < json.size() && json_space(json[after])) ++after;
+        std::size_t begin = open;
+        while (begin > 0U && json_space(json[begin - 1U])) --begin;
+        if (after < json.size() && json[after] == ',') {
+            json.erase(begin, after + 1U - begin);
+        } else {
+            std::size_t comma = begin;
+            while (comma > 0U && json_space(json[comma - 1U])) --comma;
+            if (comma == 0U || json[comma - 1U] != ',') return;
+            json.erase(comma - 1U, close - (comma - 1U) + 1U);
+        }
+        search = begin;
+    }
+}
+
 PresetDocument minimal_document() {
     PresetDocument document;
     document.id = "preset.clean-tone";
@@ -166,12 +193,12 @@ void test_dattorro_parameters_and_scene_round_trip() {
     std::string json;
     std::string error;
     expect(serialize(document, json, error),
-           "Dattorro typed parameters and scene serialize as native v6");
-    expect(json.find("\"schema_version\": 6") != std::string::npos,
+           "Dattorro typed parameters and scene serialize as native v7");
+    expect(json.find("\"schema_version\": 7") != std::string::npos,
            "Dattorro preset exports with the current native schema version");
     PresetDocument decoded;
     expect(parse(json, decoded, error),
-           "Dattorro native-v6 parameters and scene import");
+           "Dattorro native-v7 parameters and scene import");
     expect(decoded == document,
            "Room/Plate/Large choice and numeric values survive native-v5 round-trip");
 
@@ -195,9 +222,11 @@ void test_nam_input_compensation_parameter_and_scene_round_trip() {
     auto document = minimal_document();
     auto& nam = document.stages.front();
     nam.effect_id = "nam-amp";
+    const std::string nam_stage_id = nam.id;
     nam.parameters = {
         Parameter{"model", ParameterType::asset, std::string{"asset.capture"}},
-        Parameter{"input_compensation_db", ParameterType::number, 0.0}};
+        Parameter{"input_compensation_db", ParameterType::number, 0.0},
+        Parameter{"tone_tilt_gain_db", ParameterType::number, 0.0}};
     document.assets.push_back(AssetRef{
         "asset.capture", AssetKind::nam_model, "models/A2.nam",
         std::string(64U, 'a'),
@@ -207,8 +236,9 @@ void test_nam_input_compensation_parameter_and_scene_round_trip() {
     adjusted.id = "scene.adjusted";
     adjusted.name = "Adjusted";
     adjusted.overrides.push_back(SceneOverride{
-        nam.id, true,
-        {Parameter{"input_compensation_db", ParameterType::number, -6.0}}});
+        nam_stage_id, true,
+        {Parameter{"input_compensation_db", ParameterType::number, -6.0},
+         Parameter{"tone_tilt_gain_db", ParameterType::number, 3.5}}});
     document.scenes.push_back(std::move(adjusted));
 
     std::string error;
@@ -216,22 +246,84 @@ void test_nam_input_compensation_parameter_and_scene_round_trip() {
     expect(validate(document, error),
            "NAM stage keeps neutral per-model compensation and a scene override");
     expect(serialize(document, json, error),
-           "NAM stage and scene input compensation serialize as native v6");
-    expect(json.find("\"schema_version\": 6") != std::string::npos,
+           "NAM stage and scene controls serialize as native v7");
+    expect(json.find("\"schema_version\": 7") != std::string::npos,
            "NAM stage exports with the current native preset schema");
     PresetDocument decoded;
     expect(parse(json, decoded, error),
-           "NAM stage and scene input compensation import from native v6");
+           "NAM stage and scene controls import from native v7");
     expect(decoded == document,
-           "base and scene input compensation survive an exact preset round-trip");
+           "base and scene NAM controls survive an exact preset round-trip");
 
     expect(set_stage_parameter(
-               decoded, {}, nam.id,
+               decoded, {}, nam_stage_id,
+               Parameter{"tone_tilt_gain_db", ParameterType::number, -5.0},
+               error),
+           "base per-NAM Tone Tilt can be edited independently");
+    expect(set_stage_parameter(
+               decoded, "scene.adjusted", nam_stage_id,
+               Parameter{"tone_tilt_gain_db", ParameterType::number, -2.0},
+               error),
+           "scene per-NAM Tone Tilt can override the base value");
+    expect(serialize(decoded, json, error) && parse(json, document, error),
+           "edited per-NAM Tone Tilt values save and reload");
+    const auto base_tilt = std::find_if(
+        document.stages.front().parameters.begin(),
+        document.stages.front().parameters.end(),
+        [](const Parameter& parameter) {
+            return parameter.id == "tone_tilt_gain_db";
+        });
+    const auto scene_tilt = std::find_if(
+        document.scenes.front().overrides.front().parameters.begin(),
+        document.scenes.front().overrides.front().parameters.end(),
+        [](const Parameter& parameter) {
+            return parameter.id == "tone_tilt_gain_db";
+        });
+    expect(base_tilt != document.stages.front().parameters.end() &&
+               std::get<double>(base_tilt->value) == -5.0 &&
+               scene_tilt != document.scenes.front().overrides.front().parameters.end() &&
+               std::get<double>(scene_tilt->value) == -2.0,
+           "base and scene per-NAM Tone Tilt values remain independent");
+
+    std::string legacy_v6 = json;
+    strip_parameter_for_legacy_fixture(legacy_v6, "tone_tilt_gain_db");
+    const std::string v7_marker = "\"schema_version\": 7";
+    const auto legacy_version = legacy_v6.find(v7_marker);
+    expect(legacy_version != std::string::npos,
+           "native v7 NAM fixture has a schema marker before legacy conversion");
+    if (legacy_version != std::string::npos) {
+        legacy_v6.replace(legacy_version, v7_marker.size(),
+                          "\"schema_version\": 6");
+    }
+    PresetDocument migrated_v6;
+    expect(parse(legacy_v6, migrated_v6, error),
+           "native v6 NAM preset migrates with neutral per-NAM Tone Tilt");
+    const auto migrated_tilt = std::find_if(
+        migrated_v6.stages.front().parameters.begin(),
+        migrated_v6.stages.front().parameters.end(),
+        [](const Parameter& parameter) {
+            return parameter.id == "tone_tilt_gain_db";
+        });
+    expect(migrated_v6.schema_version == kCurrentSchemaVersion &&
+               migrated_tilt != migrated_v6.stages.front().parameters.end() &&
+               std::get<double>(migrated_tilt->value) == 0.0,
+           "legacy NAM stage gets a neutral, explicit v7 Tone Tilt default");
+    std::string rejected_v6 = json;
+    const auto rejected_version = rejected_v6.find(v7_marker);
+    if (rejected_version != std::string::npos) {
+        rejected_v6.replace(rejected_version, v7_marker.size(),
+                             "\"schema_version\": 6");
+    }
+    expect(!parse(rejected_v6, migrated_v6, error),
+           "native v6 rejects a per-NAM Tone Tilt field that requires v7");
+
+    expect(set_stage_parameter(
+               decoded, {}, nam_stage_id,
                Parameter{"input_compensation_db", ParameterType::number, 6.0},
                error),
            "base NAM input compensation can be edited independently");
     expect(set_stage_parameter(
-               decoded, "scene.adjusted", nam.id,
+               decoded, "scene.adjusted", nam_stage_id,
                Parameter{"input_compensation_db", ParameterType::number, 12.0},
                error),
            "scene NAM input compensation can override the base value");
@@ -316,7 +408,7 @@ void test_output_dsp_round_trip_and_transactional_scene_edit() {
     std::string json;
     expect(serialize(document, json, error),
            "base and scene output DSP settings serialize");
-    expect(json.find("\"schema_version\": 6") != std::string::npos,
+    expect(json.find("\"schema_version\": 7") != std::string::npos,
            "separate output spread exports with native schema v6");
     PresetDocument decoded;
     expect(parse(json, decoded, error),
@@ -375,7 +467,7 @@ void test_output_dsp_round_trip_and_transactional_scene_edit() {
     expect(serialize(v5, v5_json, error),
            "schema-v6 preset serializes before constructing a v5 fixture");
     strip_spread_fields_for_legacy_fixture(v5_json);
-    const std::string current_version = "\"schema_version\": 6";
+    const std::string current_version = "\"schema_version\": 7";
     const auto version_position = v5_json.find(current_version);
     expect(version_position != std::string::npos,
            "schema-v6 fixture has its version marker");
@@ -385,7 +477,7 @@ void test_output_dsp_round_trip_and_transactional_scene_edit() {
     }
     PresetDocument migrated_v5;
     expect(parse(v5_json, migrated_v5, error),
-           "native v5 Spring output preset migrates to v6");
+           "native v5 Spring output preset migrates to v7");
     expect(migrated_v5.schema_version == kCurrentSchemaVersion &&
                migrated_v5.output_dsp.reverb.mode == OutputReverbMode::Spring &&
                migrated_v5.output_dsp.reverb.time_seconds == 4.0F &&
@@ -393,12 +485,12 @@ void test_output_dsp_round_trip_and_transactional_scene_edit() {
            "v5 migration preserves Spring and defaults output spread off");
 
     std::string spread_in_v5 = json;
-    const auto schema_marker = spread_in_v5.find("\"schema_version\": 6");
+    const auto schema_marker = spread_in_v5.find("\"schema_version\": 7");
     expect(schema_marker != std::string::npos,
            "spread fixture includes the schema-v6 marker");
     if (schema_marker != std::string::npos) {
         spread_in_v5.replace(schema_marker,
-                             std::string_view("\"schema_version\": 6").size(),
+                             std::string_view("\"schema_version\": 7").size(),
                              "\"schema_version\": 5");
     }
     expect(!parse(spread_in_v5, decoded, error),
@@ -418,7 +510,7 @@ void test_v4_migration_preserves_output_reverb() {
     expect(serialize(legacy, json, error),
            "native-v6 fixture serializes before constructing a v4 migration case");
     strip_spread_fields_for_legacy_fixture(json);
-    const std::string current_version = "\"schema_version\": 6";
+    const std::string current_version = "\"schema_version\": 7";
     const auto version_position = json.find(current_version);
     expect(version_position != std::string::npos,
            "native-v6 fixture has its version marker");
@@ -428,7 +520,7 @@ void test_v4_migration_preserves_output_reverb() {
     }
 
     PresetDocument migrated;
-    expect(parse(json, migrated, error), "native v4 preset migrates to v6");
+    expect(parse(json, migrated, error), "native v4 preset migrates to v7");
     expect(migrated.schema_version == kCurrentSchemaVersion &&
                migrated.output_dsp.reverb.enabled &&
                migrated.output_dsp.reverb.mode == OutputReverbMode::Plate &&
@@ -493,7 +585,7 @@ void test_v3_migration_defaults_output_reverb_off() {
     })json";
     PresetDocument migrated;
     std::string error;
-    expect(parse(legacy, migrated, error), "native v3 preset migrates to v6");
+    expect(parse(legacy, migrated, error), "native v3 preset migrates to v7");
     expect(migrated.schema_version == kCurrentSchemaVersion &&
                !migrated.output_dsp.reverb.enabled &&
                migrated.output_dsp.reverb.mode == OutputReverbMode::Room &&
@@ -517,7 +609,7 @@ void test_v2_migration_defaults_output_dsp_off() {
     })json";
     PresetDocument migrated;
     std::string error;
-    expect(parse(legacy, migrated, error), "native v2 preset migrates to v6");
+    expect(parse(legacy, migrated, error), "native v2 preset migrates to v7");
     expect(migrated.schema_version == kCurrentSchemaVersion &&
                !migrated.output_dsp.modulation.enabled &&
                !migrated.output_dsp.delay.enabled &&
@@ -552,7 +644,7 @@ void test_legacy_v1_migration() {
            "v1 migration defaults newer collections and output DSP without inventing values");
 
     std::string current;
-    expect(serialize(migrated, current, error), "migrated preset serializes as v6");
+    expect(serialize(migrated, current, error), "migrated preset serializes as v7");
     PresetDocument round_trip;
     parse_with_diagnostic(current, round_trip, error,
                           "migrated v6 preset reparses");

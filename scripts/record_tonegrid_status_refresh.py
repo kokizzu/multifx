@@ -15,12 +15,12 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 README_PATH = ROOT / "README.md"
 STATE_PATH = ROOT / "research-state.json"
-DATE = "2026-12-17"
+DATE = "2026-12-18"
 BASE_COMMIT = "c146e5dc40dca00cc640393707465b6648c223e2"
 SOURCE_REVISION = "d1c6c58d9d4c36f3e6686228d0570c43df66004e"
 SOURCE_TREE = "805ded65b61b76758a352598e5baf7a9a2d0cf5f"
 ROADMAP_NAME = "ToneGrid full-source feature adoption roadmap"
-RECORD_NAME = "ToneGrid full-source adoption status reconciliation"
+RECORD_NAME = "ToneGrid per-NAM Tone Tilt implementation and source status reconciliation"
 CURRENT_CHECKPOINT = (
     "Fractal FM9-family Multi-Delay Kill Dry — project-authored direct-path control"
 )
@@ -29,20 +29,64 @@ SOURCE_BASE = f"https://github.com/gbenselum/tonegrid-source/blob/{SOURCE_REVISI
 
 README_REPLACEMENTS = (
     (
-        "Browser scene/native-v2 parameter persistence remains unfinished.",
-        "Browser scene schema v4 and strict native-v2 presets now persist the supported Dattorro modes and parameters; full graph editing and external asset/controller routes remain open.",
+        "Multifx's Tone Tilt and ADT selector effects are independently authored, but their serial picker placement does not implement ToneGrid's per-NAM Tone Tilt setting or separate Stereo Spread output node; adding Dattorro in Reverb brings the picker to 163 rows.",
+        "Multifx now exposes per-NAM Tone Tilt through native preset v7, the supported browser native-v2–v7 importer, and Windows saved-preset editing; native v1–v6 migrate that value to neutral. The serial Tone Tilt remains a separate effect. The project-authored Stereo Spread is likewise a separate output route from the serial ADT picker; adding Dattorro in Reverb brings the picker to 163 rows.",
     ),
     (
-        "browser/WASM picker/control route is published; mode and parameter persistence remain open.",
-        "browser/WASM picker/control route and supported mode/parameter persistence are published in browser scene schema v4 and strict native-v2 presets; full graph editing and external asset/controller routes remain open.",
+        "Per-NAM Tone Tilt and Android full-graph integration remain open.",
+        "Per-NAM Tone Tilt is implemented as a NAM postprocessor, with a 20 ms ramp and no extra graph stage or audio buffer; Android full-graph integration remains open.",
     ),
     (
-        "Browser/WASM selection and controls are published; mode and parameter persistence remain open.",
-        "Browser/WASM selection/controls and supported mode/parameter persistence are published in browser scene schema v4 and strict native-v2 presets; full graph editing and external asset/controller support remain open.",
+        "That serial effect does not implement a separate Tone Tilt value on each NAM pedal.",
+        "Native preset v7 stores the per-NAM `tone_tilt_gain_db` value (0 dB default, ±6 dB); v1–v6 migrate it to 0 dB. The supported browser native-v2–v7 importer resolves base and scene overrides for the live NAM AudioWorklet, and the Windows saved-preset host exposes the same value. The shared postprocessor reports 648 B total state, adds no fixed latency or processing allocation, and leaves the existing serial Tone Tilt separate; physical playback remains unverified.",
     ),
     (
-        "It includes no external assets and adds 0% DSP callback load. Full browser graph editing, general effect parameters, arbitrary stage order, NAM/assets, controller assignments, shared library management, and cross-platform parity remain open.",
-        "It includes no external assets and adds 0% DSP callback load. The browser-local IndexedDB library stores up to 16 validated browser-supported native v2/v3 presets, capped at 1 MiB each, with explicit review and Apply and no DSP callback or audio-buffer cost. Post-import edit persistence, full graph editing, arbitrary stage order/parameters, NAM/assets, controller assignments, and native Windows/Android/Linux library parity remain open.",
+        "while Multifx's serial Tone Tilt row does not yet expose that per-NAM setting.",
+        "while Multifx now applies the per-NAM setting in the existing NAM postprocessor; its serial Tone Tilt row remains separate. Full NAM Amp EQ/normalization placement and Android full-graph integration remain tracked.",
+    ),
+    (
+        "Those serial Tone Tilt/ADT stages do not match ToneGrid placement: its Tone Tilt is per NAM pedal, while Stereo Spread is a separate output node.",
+        "Per-NAM Tone Tilt is now implemented and persisted on native NAM stages (preset v7); the browser's supported native-v2–v7 importer resolves its preset/scene values live, while the serial Tone Tilt remains a separate effect. Stereo Spread remains a separate output node and route from the serial ADT effect.",
+    ),
+    (
+        "Browser/WASM controls and native-v2 through v6 import apply live to the existing worklet",
+        "Browser/WASM controls and native-v2 through v7 import apply live to the existing worklet",
+    ),
+    (
+        "Multifx native preset v6 and browser scene schema v13 persist separate modulation, delay, Dattorro Room/Plate/Large, Spring, and Stereo Spread routes.",
+        "Multifx native preset v7 (retaining the output routes introduced in v6) and browser scene schema v13 persist separate modulation, delay, Dattorro Room/Plate/Large, Spring, and Stereo Spread routes.",
+    ),
+    (
+        "Native preset v6 stores output modulation/delay/Dattorro/Spring/Stereo Spread settings at preset and scene level; v1–v5 migrate with newly introduced routes disabled.",
+        "Native preset v7 stores per-NAM Tone Tilt on NAM stages and retains the v6 output modulation/delay/Dattorro/Spring/Stereo Spread settings at preset and scene level; v1–v6 migrate per-NAM Tone Tilt to 0 dB.",
+    ),
+    (
+        "The strict native-v2–v6 importer applies its supported subset live",
+        "The strict native-v2–v7 importer applies its supported subset live",
+    ),
+    (
+        "native preset graphs and the supported browser native-v2–v6 importer persist `gain_db`",
+        "native preset graphs and the supported browser native-v2–v7 importer persist `gain_db`",
+    ),
+    (
+        "native preset v6/browser scene v13 modulation",
+        "native preset v7 (retaining output routes introduced in v6) and browser scene v13 both persist modulation",
+    ),
+    (
+        "The supported native-v2–v6 importer applies its subset live",
+        "The supported native-v2–v7 importer applies its subset live",
+    ),
+    (
+        "Full NAM Amp EQ/normalization placement and Android full-graph integration remain tracked. NAM Amp EQ/normalization placement and Android full-graph integration remain tracked.",
+        "Full NAM Amp EQ/normalization placement and Android full-graph integration remain tracked.",
+    ),
+    (
+        ", and browser scene/share schema v13 persists it in scenes.",
+        "; browser scene/share schema v13 persists the serial effect value in scenes.",
+    ),
+    (
+        "The processor reports 128 B native state and zero fixed latency; physical playback is unverified.",
+        "The separate serial processor reports 128 B native state and zero fixed latency; physical audio playback remains unverified.",
     ),
 )
 
@@ -63,9 +107,9 @@ OPERATIONS_ROW_LEGACY = (
 OPERATIONS_ROW_BEFORE = "| VST3 and TONE3000 |"
 
 REMAINING = [
-    "Integrate user-supplied NAM into browser/WASM, including bounded in-memory inspection and any playback route only after a measured A2 prototype. Keep parsing, model setup, prewarm, and graph retirement off the render callback; prove no-gap switching, allocations, latency, CPU, memory, and safe model provenance within the browser memory cap.",
+    "Complete NAM preset/library integration across native, browser/WASM, Windows, Linux, and Android: the current implementation supports user-supplied A2 models, but browser-local library persistence, full graph editing, portable assets, broader model-shape coverage, and safe live replacement remain incomplete. Keep exact-hash provenance, preparation/retirement off the callback, rollback, peak memory/CPU, and gapless transitions measured.",
     "Complete the 13-slot preset graph and supported stage/parameter coverage across native, browser/WASM, Windows, Linux, and Android. Keep strict validation/migration, off-callback preparation, bounded tails, rejection-without-mutation, and measured no-gap transitions; the current 13-stage capacity and partial seven-stage runtime are not full graph support.",
-    "Add browser/native external NAM assets and controller assignments only after safe loading, strict persistence, review, and cross-platform library paths are implemented; keep canonical path confinement, exact-file hashes, and creator provenance.",
+    "Complete controller assignments and cross-platform NAM library/asset lifecycle only after safe loading, strict persistence, review, and each host's library path are implemented; keep canonical path confinement, exact-file hashes, and creator provenance.",
     "Implement per-interface electrical input calibration and local profile persistence. Keep it distinct from the already-persisted per-model NAM input compensation, static normalization, and Amp EQ.",
     "Implement MIDI Learn end to end: control discovery, explicit learn/assignment, bounded parameter routing, and preset/scene save/restore without callback allocation or control-thread stalls.",
     "Expand RECORD beyond one processed browser take to session/tone snapshots, editable dry takes, multiple guitar/backing tracks, punch/range edits, broader formats, and native host paths.",
@@ -84,12 +128,14 @@ STATUS = (
     f"(tree {SOURCE_TREE}) and the published Multifx crosswalk. The existing "
     "implementation now includes project-authored comparison banks for Auto Wah, "
     "Studio Compressor, Graphic EQ, and Clean Boost; the pre-pedal PitchEngine; "
-    "native A2 NAM runtime, model-attached Amp EQ/static normalization, and "
-    "per-model input compensation; separate post-chain modulation/delay; Dattorro "
+    "native and browser A2 NAM runtime, model-attached Amp EQ/static normalization, "
+    "per-model input compensation, and per-NAM Tone Tilt in native preset v7, "
+    "browser native-v2–v7 preset/scene import, and Windows saved-preset editing; "
+    "separate post-chain modulation/delay; Dattorro "
     "browser controls with schema-v4/native-v2 persistence; JAM and LEARN local "
     "workflows; onboarding, diagnostics, reviewed browser preset sharing, and a "
     "bounded IndexedDB preset library. This is not ToneGrid code, asset, DSP, or "
-    "application parity. Browser NAM execution, complete graph/preset coverage, "
+    "application parity. Complete graph/preset coverage, "
     "electrical calibration, MIDI Learn, general session recording, Android/live "
     "device integration, update notices, and optional VST3/TONE3000 remain as listed "
     "below. The prior status text is retained in status_history; source citations, "
@@ -213,17 +259,21 @@ def checkpoint_record() -> dict[str, object]:
         "date": DATE,
         "source_revision": {"commit": SOURCE_REVISION, "tree": SOURCE_TREE},
         "feature": (
-            "Reconcile published ToneGrid implementation status, remove stale "
-            "completed roadmap items, and distinguish repository release operations "
-            "from guitar-audio product features."
+            "Implement the distinct per-NAM Tone Tilt setting and reconcile the "
+            "ToneGrid source crosswalk, removing stale status while preserving the "
+            "source/license boundary and distinguishing release operations from "
+            "guitar-audio product features."
         ),
         "verification": {
             "documentation": (
-                "README.md now records browser schema-v4/native-v2 Dattorro persistence "
-                "and the 16-entry/1 MiB browser-local IndexedDB preset library. The "
-                "ToneGrid source crosswalk inventories build/installer/signing/security "
-                "and publication materials as out-of-scope repo operations; no workflows "
-                "or third-party build/release configuration are imported."
+                "README.md records native preset v7 per-NAM Tone Tilt, neutral v1-v6 "
+                "migration, browser native-v2-v7 base/scene import, Windows saved-preset "
+                "editing, and the existing 20 ms NAM postprocessor path. Automated "
+                "native, browser/WASM local-guitar, Windows host, Linux graph, and Android "
+                "Float32-boundary tests pass; CPU/memory/latency limits are recorded in "
+                "LATENCY_AND_QUALITY.md. The ToneGrid source crosswalk inventories "
+                "build/installer/signing/security and publication materials as out-of-scope "
+                "repo operations; no workflows or third-party release configuration are imported."
             ),
             "roadmap": (
                 "research-state.json preserves the old status in status_history, records "
@@ -233,13 +283,16 @@ def checkpoint_record() -> dict[str, object]:
             ),
         },
         "qualification": (
-            "This is status/documentation reconciliation only. It does not copy ToneGrid "
-            "code, licensed content, assets, signing configuration, or GitHub workflows; "
-            "no DSP or audio behavior changes."
+            "The processor and settings are independently authored from the pinned "
+            "behavioral reference. No ToneGrid code, licensed content, assets, signing "
+            "configuration, or GitHub workflows are copied or imported, and no DSP or "
+            "sound parity is claimed."
         ),
         "source_urls": [
             f"https://github.com/gbenselum/tonegrid-source/tree/{SOURCE_REVISION}",
             f"{SOURCE_BASE}/README.md",
+            f"{SOURCE_BASE}/Source/Effects/Pedalboard/ToneTilt.h",
+            f"{SOURCE_BASE}/Source/Effects/Pedalboard/PedalBoard.h",
             *OPERATIONS["source_files"],
         ],
     }
@@ -262,10 +315,8 @@ def build_updated_state(source: dict[str, object]) -> dict[str, object]:
         raise ValueError("ToneGrid roadmap status must remain text")
 
     prior_status_history = old_roadmap.get("status_history", [])
-    if not isinstance(prior_status_history, list) or any(
-        not isinstance(item, dict) for item in prior_status_history
-    ):
-        raise ValueError("ToneGrid status_history must remain a list of objects")
+    if not isinstance(prior_status_history, list):
+        raise ValueError("ToneGrid status_history must remain a list")
 
     result = copy.deepcopy(source)
     target = roadmap(result)
@@ -351,7 +402,7 @@ def main() -> int:
     if args.action == "plan":
         print(f"base source commit: {BASE_COMMIT}")
         print(f"ToneGrid source pin: {SOURCE_REVISION} / {SOURCE_TREE}")
-        print("README changes: correct Dattorro persistence, add IndexedDB library, inventory repo operations")
+        print("README changes: publish per-NAM Tone Tilt status, preserve current schema/import scope, inventory repo operations")
         print(f"research record count: {len(records(state))} -> {len(records(updated_state))}")
         print(f"roadmap remaining items: {len(roadmap(state)['remaining'])} -> {len(REMAINING)}")
         print("older roadmap status is archived; source citations, qualifications, cursors, and 19 queued items are preserved")

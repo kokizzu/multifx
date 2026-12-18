@@ -96,11 +96,17 @@ bool test_nam_input_compensation_is_an_editable_preset_parameter() {
         "model", ParameterType::asset, std::string{"asset.capture"}});
     nam.parameters.push_back(Parameter{
         "input_compensation_db", ParameterType::number, 0.0});
+    nam.parameters.push_back(Parameter{
+        "tone_tilt_gain_db", ParameterType::number, 0.0});
     const auto range = supported_parameter_range(nam, "input_compensation_db");
+    const auto tilt_range = supported_parameter_range(nam, "tone_tilt_gain_db");
     bool ok = expect(range.has_value(),
                      "NAM input compensation appears in the numeric editor") &&
               expect(range->first == -24.0 && range->second == 24.0,
-                     "NAM input compensation retains the runtime bounds");
+                     "NAM input compensation retains the runtime bounds") &&
+              expect(tilt_range.has_value() && tilt_range->first == -6.0 &&
+                         tilt_range->second == 6.0,
+                     "per-NAM Tone Tilt appears in the Windows preset editor with exact bounds");
     ok = expect(!supported_parameter_range(nam, "model").has_value(),
                 "NAM asset references are not numeric editor parameters") && ok;
     nam.effect_id = "clean-boost";

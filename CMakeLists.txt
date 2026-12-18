@@ -889,7 +889,7 @@ if(BUILD_TESTING)
     add_executable(tabletfx_nam_post_processor_tests
         tests/test_nam_post_processor.cpp)
     target_link_libraries(tabletfx_nam_post_processor_tests
-        PRIVATE tabletfx_nam_runtime)
+        PRIVATE tabletfx_nam_runtime tabletfx_core)
     add_test(NAME tabletfx_nam_post_processor_tests
         COMMAND tabletfx_nam_post_processor_tests)
 

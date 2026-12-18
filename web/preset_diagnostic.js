@@ -257,9 +257,9 @@ function copyParameters(effectId, parameters, budget, label) {
   return copied;
 }
 
-function validateNamAssetBinding(stage, assetsById, label) {
+function validateNamAssetBinding(stage, assetsById, label, schemaVersion = 7) {
   if (!Array.isArray(stage.parameters) || stage.parameters.length < 1 ||
-      stage.parameters.length > Object.keys(NAM_NEUTRAL_PARAMETERS).length + 1) {
+      stage.parameters.length > Object.keys(NAM_NEUTRAL_PARAMETERS).length + 3) {
     throw new Error(`${label} NAM settings are invalid.`);
   }
   const seen = new Set();
@@ -287,6 +287,14 @@ function validateNamAssetBinding(stage, assetsById, label) {
         `${label} NAM input compensation`);
       continue;
     }
+    if (parameter.id === "tone_tilt_gain_db") {
+      if (schemaVersion < 7 || parameter.type !== "number") {
+        throw new Error(`${label} per-NAM Tone Tilt requires schema v7.`);
+      }
+      requireFinite(parameter.value, -6, 6,
+        `${label} per-NAM Tone Tilt`);
+      continue;
+    }
     const expected = NAM_NEUTRAL_PARAMETERS[parameter.id];
     if (!expected || parameter.type !== expected[0] ||
         parameter.value !== expected[1]) {
@@ -297,20 +305,28 @@ function validateNamAssetBinding(stage, assetsById, label) {
   return asset;
 }
 
-function validateNamSceneParameters(parameters, label) {
+function validateNamSceneParameters(parameters, label, schemaVersion = 7) {
   if (!Array.isArray(parameters) || parameters.length > 64) {
     throw new Error(`${label} NAM parameters are invalid.`);
   }
   const seen = new Set();
   for (const parameter of parameters) {
     requireExactKeys(parameter, ["id", "type", "value"], `${label} NAM parameter`);
-    if (parameter.id !== "input_compensation_db" || seen.has(parameter.id) ||
-        parameter.type !== "number") {
+    if (!new Set(["input_compensation_db", "tone_tilt_gain_db"]).has(parameter.id) ||
+        seen.has(parameter.id) || parameter.type !== "number") {
       throw new Error(`${label} has an unsupported NAM scene parameter.`);
     }
     seen.add(parameter.id);
-    requireFinite(parameter.value, -24, 24,
-      `${label} NAM input compensation`);
+    if (parameter.id === "input_compensation_db") {
+      requireFinite(parameter.value, -24, 24,
+        `${label} NAM input compensation`);
+    } else {
+      if (schemaVersion < 7) {
+        throw new Error(`${label} per-NAM Tone Tilt requires schema v7.`);
+      }
+      requireFinite(parameter.value, -6, 6,
+        `${label} per-NAM Tone Tilt`);
+    }
   }
   return [];
 }
@@ -343,7 +359,7 @@ function normalizeSummary(value) {
   const allowed = new Set([...required, ...optional]);
   if (Object.keys(value).some((key) => !allowed.has(key)) ||
       required.some((key) => !Object.hasOwn(value, key)) ||
-      ![2, 3, 4, 5, 6].includes(value.source_schema_version)) {
+      ![2, 3, 4, 5, 6, 7].includes(value.source_schema_version)) {
     throw new Error("Preset summary version is unsupported.");
   }
 
@@ -469,11 +485,11 @@ function normalizeSummary(value) {
 export function buildBrowserPresetDiagnosticSummary(documentValue) {
   requireRecord(documentValue, "Native preset");
   if (documentValue.format !== "multifx.preset" ||
-      ![2, 3, 4, 5, 6].includes(documentValue.schema_version) ||
+      ![2, 3, 4, 5, 6, 7].includes(documentValue.schema_version) ||
       !Array.isArray(documentValue.stages) || !Array.isArray(documentValue.scenes) ||
       !Array.isArray(documentValue.assets) || documentValue.assets.length > 1 ||
       !Array.isArray(documentValue.controllers) || documentValue.controllers.length !== 0) {
-    throw new Error("Only validated browser-supported native v2-v6 presets can be summarized.");
+    throw new Error("Only validated browser-supported native v2-v7 presets can be summarized.");
   }
   const namAssetStage = documentValue.stages.find((stage) => stage.effect_id === "nam-amp");
   const assetsById = new Map(documentValue.assets.map((asset) => {
@@ -485,7 +501,9 @@ export function buildBrowserPresetDiagnosticSummary(documentValue) {
   }));
   if (namAssetStage) {
     if (documentValue.stages.at(-1) !== namAssetStage || documentValue.assets.length !== 1 ||
-        validateNamAssetBinding(namAssetStage, assetsById, "NAM stage") !==
+        validateNamAssetBinding(
+          namAssetStage, assetsById, "NAM stage", documentValue.schema_version,
+        ) !==
           documentValue.assets[0]) {
       throw new Error("Only one final NAM stage with one matching NAM asset can be summarized.");
     }
@@ -522,6 +540,7 @@ export function buildBrowserPresetDiagnosticSummary(documentValue) {
           const parameters = effectId === "nam-amp"
             ? validateNamSceneParameters(
               override.parameters, `Scene ${index + 1} NAM override`,
+              documentValue.schema_version,
             )
             : copyParameters(
               effectId,

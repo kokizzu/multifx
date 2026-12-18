@@ -2259,6 +2259,7 @@ public:
             tabletfx::nam::ModelRuntimeOptions options;
             options.sample_rate_hz = static_cast<double>(sample_rate_);
             options.input_compensation_db = nam_input_compensation_db_;
+            options.post_processing.tone_tilt_gain_db = nam_tone_tilt_gain_db_;
             // Keep the model's two mono scratch arrays sized for the standard
             // Worklet quantum. Larger host blocks are split by NamAmpModel,
             // so the chain's 8192-frame capacity does not allocate 64 KiB of
@@ -2329,6 +2330,29 @@ public:
             return false;
         }
         nam_input_compensation_db_ = value;
+        return true;
+    }
+
+    [[nodiscard]] bool set_nam_tone_tilt_gain_db(float value) noexcept {
+        clear_nam_error();
+        if (!std::isfinite(value) || value < -6.0F || value > 6.0F) {
+            set_nam_error("Per-NAM Tone Tilt must be finite and between -6 and +6 dB.");
+            return false;
+        }
+        if (block_active_) {
+            set_nam_error("Change per-NAM Tone Tilt between audio blocks.");
+            return false;
+        }
+        if (nam_model_ != nullptr &&
+            !nam_model_->set_tone_tilt_gain_db(value)) {
+            set_nam_error("The loaded NAM model rejected per-pedal Tone Tilt.");
+            return false;
+        }
+        if (nam_model_ == nullptr && value != 0.0F) {
+            set_nam_error("Load a NAM model before setting non-neutral Tone Tilt.");
+            return false;
+        }
+        nam_tone_tilt_gain_db_ = value;
         return true;
     }
 
@@ -8697,6 +8721,7 @@ private:
     tabletfx::audio::EffectSwitchTransition nam_switch_transition_{};
     bool nam_enabled_ = false;
     float nam_input_compensation_db_ = 0.0F;
+    float nam_tone_tilt_gain_db_ = 0.0F;
     std::array<char, kNamErrorCapacity> nam_last_error_{};
     bool compressor_pre_effect_detector_ = false;
     bool compressor_external_sidechain_ = false;
@@ -9209,6 +9234,13 @@ TABLETFX_WASM_EXPORT std::uint32_t tf_chain_set_nam_input_compensation_db(
     void* opaque, float value) noexcept {
     return opaque != nullptr &&
                    as_chain(opaque)->set_nam_input_compensation_db(value)
+        ? 1U : 0U;
+}
+
+TABLETFX_WASM_EXPORT std::uint32_t tf_chain_set_nam_tone_tilt_gain_db(
+    void* opaque, float value) noexcept {
+    return opaque != nullptr &&
+                   as_chain(opaque)->set_nam_tone_tilt_gain_db(value)
         ? 1U : 0U;
 }
 

@@ -92,6 +92,10 @@ public:
     // Lock-free target update for control threads. The audio thread ramps the
     // pre-inference gain over 256 samples without allocating or resetting NAM.
     [[nodiscard]] bool set_input_compensation_db(float value) noexcept;
+    [[nodiscard]] float tone_tilt_gain_db() const noexcept;
+    // Lock-free target update for control threads. The linear gain is
+    // precomputed here; the audio thread starts the post-inference ramp.
+    [[nodiscard]] bool set_tone_tilt_gain_db(float value) noexcept;
     [[nodiscard]] std::size_t post_processing_memory_bytes() const noexcept;
     [[nodiscard]] float normalization_adjustment_db() const noexcept;
 

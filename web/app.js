@@ -1045,6 +1045,8 @@ const namModelFileInput = document.querySelector("#nam-model-file");
 const namModelEnabledInput = document.querySelector("#nam-model-enabled");
 const namInputCompensationInput = document.querySelector("#nam-input-compensation");
 const namInputCompensationValue = document.querySelector("#nam-input-compensation-value");
+const namToneTiltInput = document.querySelector("#nam-tone-tilt");
+const namToneTiltValue = document.querySelector("#nam-tone-tilt-value");
 const namModelStatus = document.querySelector("#nam-model-status");
 const convolutionIrFileInput = document.querySelector("#convolution-ir-file");
 const convolutionIrStatus = document.querySelector("#convolution-ir-status");
@@ -7962,6 +7964,7 @@ let namModelWorkletNode = null;
 let namModelMemoryBytes = 0;
 let namModelDesiredEnabled = false;
 let namInputCompensationDb = 0;
+let namToneTiltGainDb = 0;
 let namModelFileHash = "";
 let playbackOffset = 0;
 let playbackStartedAt = 0;
@@ -8892,13 +8895,14 @@ function browserPresetNamAssets(assets) {
   return result;
 }
 
-function browserPresetNamAsset(parameters, assetsById, label) {
+function browserPresetNamAsset(parameters, assetsById, label, schemaVersion = 7) {
   if (!Array.isArray(parameters) || parameters.length < 1 ||
-      parameters.length > Object.keys(BROWSER_PRESET_NAM_NEUTRAL_PARAMETERS).length + 1) {
+      parameters.length > Object.keys(BROWSER_PRESET_NAM_NEUTRAL_PARAMETERS).length + 3) {
     throw new Error(`${label} requires one model reference and bounded neutral NAM settings.`);
   }
   let modelAsset = null;
   let inputCompensationDb = 0;
+  let toneTiltGainDb = 0;
   const seen = new Set();
   for (const parameter of parameters) {
     assertBrowserPresetObject(parameter, `${label} parameter`, [
@@ -8929,6 +8933,16 @@ function browserPresetNamAsset(parameters, assetsById, label) {
       inputCompensationDb = parameter.value;
       continue;
     }
+    if (parameter.id === "tone_tilt_gain_db") {
+      if (schemaVersion < 7 || parameter.type !== "number" ||
+          typeof parameter.value !== "number" ||
+          !Number.isFinite(parameter.value) ||
+          parameter.value < -6 || parameter.value > 6) {
+        throw new Error(`${label} per-NAM Tone Tilt requires native schema v7 and must be between -6 and +6 dB.`);
+      }
+      toneTiltGainDb = parameter.value;
+      continue;
+    }
     const expected = BROWSER_PRESET_NAM_NEUTRAL_PARAMETERS[parameter.id];
     if (!expected || parameter.type !== expected.type ||
         (expected.type === "number" &&
@@ -8939,7 +8953,10 @@ function browserPresetNamAsset(parameters, assetsById, label) {
     }
   }
   if (!modelAsset) throw new Error(`${label} must include a model asset reference.`);
-  return { asset: modelAsset, inputCompensationDb };
+  if (schemaVersion >= 7 && !seen.has("tone_tilt_gain_db")) {
+    throw new Error(`${label} native-v7 NAM stage requires tone_tilt_gain_db.`);
+  }
+  return { asset: modelAsset, inputCompensationDb, toneTiltGainDb };
 }
 
 function browserPresetParameterValues(effectId, parameters, label,
@@ -8952,9 +8969,12 @@ function browserPresetParameterValues(effectId, parameters, label,
       input_compensation_db: {
         type: "number", minimum: -24, maximum: 24, defaultValue: 0,
       },
+      tone_tilt_gain_db: {
+        type: "number", minimum: -6, maximum: 6, defaultValue: 0,
+      },
     };
     const values = includeDefaults
-      ? { input_compensation_db: 0 } : {};
+      ? { input_compensation_db: 0, tone_tilt_gain_db: 0 } : {};
     const seen = new Set();
     for (const parameter of parameters) {
       assertBrowserPresetObject(
@@ -9074,12 +9094,12 @@ function parseBrowserPresetDocument(documentText) {
     "tempo", "quality", "stages", "assets", "controllers", "scenes",
   ], ["output_dsp"]);
   if (documentValue.format !== "multifx.preset" ||
-      ![2, 3, 4, 5, 6].includes(documentValue.schema_version)) {
-    throw new Error("Browser preset import supports native schema versions 2 through 6.");
+      ![2, 3, 4, 5, 6, 7].includes(documentValue.schema_version)) {
+    throw new Error("Browser preset import supports native schema versions 2 through 7.");
   }
   if (documentValue.schema_version >= 3 &&
       !Object.prototype.hasOwnProperty.call(documentValue, "output_dsp")) {
-    throw new Error("Native schema v3 through v6 presets must include output_dsp settings.");
+    throw new Error("Native schema v3 through v7 presets must include output_dsp settings.");
   }
   if (documentValue.schema_version === 2 &&
       Object.prototype.hasOwnProperty.call(documentValue, "output_dsp")) {
@@ -9171,6 +9191,7 @@ function parseBrowserPresetDocument(documentText) {
       }
       referencedNamAsset = browserPresetNamAsset(
         stage.parameters, namAssetsById, `Preset stage '${stage.id}'`,
+        documentValue.schema_version,
       ).asset;
     } else {
       browserPresetParameterValues(
@@ -9233,6 +9254,12 @@ function parseBrowserPresetDocument(documentText) {
         baseStage.effect_id, override.parameters,
         `Preset scene '${scene.id}' override`, false,
       );
+      if (baseStage.effect_id === BROWSER_PRESET_NAM_EFFECT_ID &&
+          documentValue.schema_version < 7 &&
+          override.parameters.some((parameter) =>
+            parameter.id === "tone_tilt_gain_db")) {
+        throw new Error(`Preset scene '${scene.id}' per-NAM Tone Tilt requires native schema v7.`);
+      }
       overrideStageIds.add(override.stage_id);
     }
   }
@@ -9250,11 +9277,16 @@ function resolveBrowserPresetState(documentValue, sceneId, currentEnabled) {
     effect_id: stage.effect_id,
     enabled: stage.enabled,
     parameters: stage.effect_id === BROWSER_PRESET_NAM_EFFECT_ID
-      ? {
-        input_compensation_db: browserPresetNamAsset(
+      ? (() => {
+        const settings = browserPresetNamAsset(
           stage.parameters, namAssetsById, `Preset stage '${stage.id}'`,
-        ).inputCompensationDb,
-      }
+          documentValue.schema_version,
+        );
+        return {
+          input_compensation_db: settings.inputCompensationDb,
+          tone_tilt_gain_db: settings.toneTiltGainDb,
+        };
+      })()
       : browserPresetParameterValues(
         stage.effect_id, stage.parameters, `Preset stage '${stage.id}'`,
       ),
@@ -9265,7 +9297,7 @@ function resolveBrowserPresetState(documentValue, sceneId, currentEnabled) {
   const namConfiguration = namDocumentStage
     ? browserPresetNamAsset(
       namDocumentStage.parameters, namAssetsById,
-      `Preset stage '${namDocumentStage.id}'`,
+      `Preset stage '${namDocumentStage.id}'`, documentValue.schema_version,
     )
     : null;
   const namAsset = namConfiguration?.asset ?? null;
@@ -9354,6 +9386,8 @@ function resolveBrowserPresetState(documentValue, sceneId, currentEnabled) {
     namEnabled: Boolean(namStage?.enabled),
     namInputCompensationDb:
       namStage?.parameters.input_compensation_db ?? 0,
+    namToneTiltGainDb:
+      namStage?.parameters.tone_tilt_gain_db ?? 0,
     namAssetSha256: namAsset?.sha256 ?? "",
   };
 }
@@ -9515,6 +9549,9 @@ function commitBrowserPresetState(state) {
   namInputCompensationDb = state.namInputCompensationDb;
   namInputCompensationInput.value = String(namInputCompensationDb);
   namInputCompensationValue.value = `${namInputCompensationDb.toFixed(1)} dB`;
+  namToneTiltGainDb = state.namToneTiltGainDb;
+  namToneTiltInput.value = String(namToneTiltGainDb);
+  namToneTiltValue.value = `${namToneTiltGainDb.toFixed(1)} dB`;
   namModelEnabledInput.checked = state.namEnabled;
   updateNamControls();
   updateNamModelStatus();
@@ -9570,6 +9607,7 @@ async function applyBrowserPresetSelection() {
       outputDsp: state.outputDsp,
       namEnabled: state.namEnabled,
       namInputCompensationDb: state.namInputCompensationDb,
+      namToneTiltGainDb: state.namToneTiltGainDb,
     });
     const result = await appliedPromise;
     if (!result.accepted) {
@@ -13071,11 +13109,13 @@ async function uploadNamModelToWorklet(file) {
     "nam-model-load", {
       buffer: bytes,
       inputCompensationDb: namInputCompensationDb,
+      toneTiltGainDb: namToneTiltGainDb,
     }, [bytes],
   );
   namModelWorkletNode = workletNode;
   namModelMemoryBytes = Number(result.modelMemoryBytes) || 0;
   namInputCompensationDb = Number(result.inputCompensationDb) || 0;
+  namToneTiltGainDb = Number(result.toneTiltGainDb) || 0;
   chainMemoryBytes = Number(result.chainMemoryBytes) || chainMemoryBytes;
   wasmMemoryBytes = Number(result.wasmMemoryBytes) || wasmMemoryBytes;
   namModelFileHash = fileHash;
@@ -13123,6 +13163,25 @@ async function requestNamInputCompensationDb(value) {
   return result;
 }
 
+async function requestNamToneTiltGainDb(value) {
+  if (!selectedNamModelFile || namModelWorkletNode !== workletNode) {
+    throw new Error("Load a NAM model before changing its per-pedal Tone Tilt.");
+  }
+  const result = await requestNamModelMessage(
+    "nam-model-tone-tilt", { toneTiltGainDb: value },
+  );
+  namToneTiltGainDb = Number(result.toneTiltGainDb);
+  namModelMemoryBytes = Number(result.modelMemoryBytes) || 0;
+  chainMemoryBytes = Number(result.chainMemoryBytes) || chainMemoryBytes;
+  wasmMemoryBytes = Number(result.wasmMemoryBytes) || wasmMemoryBytes;
+  document.querySelector("#wasm-memory-use").textContent = bytesLabel(wasmMemoryBytes);
+  document.querySelector("#memory-use").textContent = bytesLabel(chainMemoryBytes);
+  updateNamControls();
+  updateNamModelStatus();
+  renderLoadRows(null);
+  return result;
+}
+
 function updateNamControls() {
   const loadedInCurrentChain = Boolean(
     selectedNamModelFile && workletNode && namModelWorkletNode === workletNode,
@@ -13130,8 +13189,11 @@ function updateNamControls() {
   namModelFileInput.disabled = Boolean(activeSource) || !decodedAudio;
   namModelEnabledInput.disabled = !loadedInCurrentChain;
   namInputCompensationInput.disabled = !loadedInCurrentChain;
+  namToneTiltInput.disabled = !loadedInCurrentChain;
   namInputCompensationInput.value = String(namInputCompensationDb);
   namInputCompensationValue.value = `${namInputCompensationDb.toFixed(1)} dB`;
+  namToneTiltInput.value = String(namToneTiltGainDb);
+  namToneTiltValue.value = `${namToneTiltGainDb.toFixed(1)} dB`;
   namModelEnabledInput.checked = namModelDesiredEnabled;
 }
 
@@ -13145,7 +13207,7 @@ function updateNamModelStatus() {
     : `SHA-256 ${namModelFileHash}`;
   const state = namModelDesiredEnabled ? "enabled" : "loaded · bypassed";
   namModelStatus.textContent =
-    `${selectedNamModelFile.name} · ${bytesLabel(selectedNamModelFile.size)} · ${hashText} · ${state} · input ${namInputCompensationDb.toFixed(1)} dB`;
+    `${selectedNamModelFile.name} · ${bytesLabel(selectedNamModelFile.size)} · ${hashText} · ${state} · input ${namInputCompensationDb.toFixed(1)} dB · Tone Tilt ${namToneTiltGainDb.toFixed(1)} dB`;
 }
 
 async function loadNamModelFile(file) {
@@ -13189,6 +13251,17 @@ async function setNamInputCompensationFromControl() {
   } catch (error) {
     namInputCompensationInput.value = String(namInputCompensationDb);
     namInputCompensationValue.value = `${namInputCompensationDb.toFixed(1)} dB`;
+    namModelStatus.textContent = error instanceof Error ? error.message : String(error);
+  }
+}
+
+async function setNamToneTiltFromControl() {
+  const requested = Number(namToneTiltInput.value);
+  try {
+    return await requestNamToneTiltGainDb(requested);
+  } catch (error) {
+    namToneTiltInput.value = String(namToneTiltGainDb);
+    namToneTiltValue.value = `${namToneTiltGainDb.toFixed(1)} dB`;
     namModelStatus.textContent = error instanceof Error ? error.message : String(error);
   }
 }
@@ -13412,7 +13485,8 @@ async function setupProcessor(testOptions = null) {
        settleCabinetIRLoad(message);
     } else if (message?.type === "nam-model-load-result" ||
                message?.type === "nam-model-enable-result" ||
-               message?.type === "nam-model-input-compensation-result") {
+               message?.type === "nam-model-input-compensation-result" ||
+               message?.type === "nam-model-tone-tilt-result") {
       settleNamModelRequest(message);
     } else if (message?.type === "error") {
       setAudioStatus(message.message || "Audio processor failed", "error");
@@ -13947,6 +14021,7 @@ namModelEnabledInput.addEventListener("change", setNamModelEnabledFromControl);
 namInputCompensationInput.addEventListener(
   "change", setNamInputCompensationFromControl,
 );
+namToneTiltInput.addEventListener("change", setNamToneTiltFromControl);
 updateNamControls();
 updateNamModelStatus();
 
@@ -45180,6 +45255,9 @@ async function runNamModelWorkletBrowserSmokeTest(
   }
   const exactModelHash = namModelFileHash;
 
+  const legacyNamOutputDsp = structuredClone(defaultOutputDspSettings());
+  delete legacyNamOutputDsp.reverb;
+  delete legacyNamOutputDsp.spread;
   const namPresetFixture = {
     format: "multifx.preset",
     schema_version: 3,
@@ -45189,7 +45267,7 @@ async function runNamModelWorkletBrowserSmokeTest(
     routing: { mode: "serial", input_layout: "stereo", output_layout: "stereo" },
     tempo: { bpm: 120, sync: false },
     quality: { profile: "balanced", oversampling: 1 },
-    output_dsp: defaultOutputDspSettings(),
+    output_dsp: legacyNamOutputDsp,
     stages: [{
       id: "stage.nam",
       effect_id: BROWSER_PRESET_NAM_EFFECT_ID,
@@ -45241,6 +45319,79 @@ async function runNamModelWorkletBrowserSmokeTest(
       resolvedNamCompensationScene.namInputCompensationDb !== -6 ||
       resolvedNamCompensationInheritedScene.namInputCompensationDb !== 6) {
     throw new Error("Browser NAM preset and scene compensation values did not resolve independently.");
+  }
+  const namToneTiltPresetFixture = structuredClone(namPresetFixture);
+  namToneTiltPresetFixture.schema_version = 7;
+  namToneTiltPresetFixture.name = "Browser per-NAM Tone Tilt smoke";
+  namToneTiltPresetFixture.output_dsp = defaultOutputDspSettings();
+  namToneTiltPresetFixture.stages[0].parameters.push({
+    id: "tone_tilt_gain_db", type: "number", value: 3,
+  });
+  namToneTiltPresetFixture.scenes[0].overrides[0].parameters.push({
+    id: "tone_tilt_gain_db", type: "number", value: -2,
+  });
+  const parsedNamToneTiltPreset = parseBrowserPresetDocument(
+    JSON.stringify(namToneTiltPresetFixture),
+  );
+  const resolvedNamToneTiltBase = resolveBrowserPresetState(
+    parsedNamToneTiltPreset, "", enabledEffects(),
+  );
+  const resolvedNamToneTiltScene = resolveBrowserPresetState(
+    parsedNamToneTiltPreset, "scene.nam-bypass", enabledEffects(),
+  );
+  const resolvedNamToneTiltInheritedScene = resolveBrowserPresetState(
+    parsedNamToneTiltPreset, "scene.nam-inherit", enabledEffects(),
+  );
+  if (resolvedNamToneTiltBase.namToneTiltGainDb !== 3 ||
+      resolvedNamToneTiltScene.namToneTiltGainDb !== -2 ||
+      resolvedNamToneTiltInheritedScene.namToneTiltGainDb !== 3) {
+    throw new Error("Native-v7 base, scene, and inherited per-NAM Tone Tilt did not resolve independently.");
+  }
+  const legacyNamV6Fixture = structuredClone(namToneTiltPresetFixture);
+  legacyNamV6Fixture.schema_version = 6;
+  legacyNamV6Fixture.stages[0].parameters =
+    legacyNamV6Fixture.stages[0].parameters.filter(
+      (parameter) => parameter.id !== "tone_tilt_gain_db",
+    );
+  legacyNamV6Fixture.scenes[0].overrides[0].parameters =
+    legacyNamV6Fixture.scenes[0].overrides[0].parameters.filter(
+      (parameter) => parameter.id !== "tone_tilt_gain_db",
+    );
+  const parsedLegacyNamV6 = parseBrowserPresetDocument(
+    JSON.stringify(legacyNamV6Fixture),
+  );
+  if (resolveBrowserPresetState(parsedLegacyNamV6, "", enabledEffects())
+        .namToneTiltGainDb !== 0 ||
+      resolveBrowserPresetState(
+        parsedLegacyNamV6, "scene.nam-bypass", enabledEffects(),
+      ).namToneTiltGainDb !== 0) {
+    throw new Error("Native-v6 NAM presets did not migrate Tone Tilt to neutral");
+  }
+  const rejectedNamToneTiltPresets = [];
+  const v6WithToneTilt = structuredClone(namToneTiltPresetFixture);
+  v6WithToneTilt.schema_version = 6;
+  rejectedNamToneTiltPresets.push(v6WithToneTilt);
+  const missingV7ToneTilt = structuredClone(namToneTiltPresetFixture);
+  missingV7ToneTilt.stages[0].parameters =
+    missingV7ToneTilt.stages[0].parameters.filter(
+      (parameter) => parameter.id !== "tone_tilt_gain_db",
+    );
+  rejectedNamToneTiltPresets.push(missingV7ToneTilt);
+  const invalidV7ToneTilt = structuredClone(namToneTiltPresetFixture);
+  invalidV7ToneTilt.stages[0].parameters.find(
+    (parameter) => parameter.id === "tone_tilt_gain_db",
+  ).value = 6.01;
+  rejectedNamToneTiltPresets.push(invalidV7ToneTilt);
+  const rejectedToneTiltPresets = rejectedNamToneTiltPresets.map((preset) => {
+    try {
+      parseBrowserPresetDocument(JSON.stringify(preset));
+      return false;
+    } catch {
+      return true;
+    }
+  });
+  if (rejectedToneTiltPresets.some((rejected) => !rejected)) {
+    throw new Error("Browser NAM preset validation accepted an invalid native-v7 per-pedal Tone Tilt.");
   }
   const browserPresetWithoutNamFixture = structuredClone(namPresetFixture);
   browserPresetWithoutNamFixture.id = "browser-non-nam-preset-smoke";
@@ -45305,14 +45456,14 @@ async function runNamModelWorkletBrowserSmokeTest(
   }
 
   await importBrowserPresetFile(new File([
-    JSON.stringify(namPresetFixture),
+    JSON.stringify(namToneTiltPresetFixture),
   ], "exact-nam-preset.json", { type: "application/json" }));
   const sceneOptionsAfterExactImport =
     [...browserPresetScene.options].map((option) => option.value);
-  if (sceneOptionsAfterExactImport.length !== namPresetFixture.scenes.length + 1 ||
-      namPresetFixture.scenes.some((scene) =>
+  if (sceneOptionsAfterExactImport.length !== namToneTiltPresetFixture.scenes.length + 1 ||
+      namToneTiltPresetFixture.scenes.some((scene) =>
         !sceneOptionsAfterExactImport.includes(scene.id))) {
-    throw new Error(`The browser preset scene picker did not retain the imported scenes: ${JSON.stringify({ sceneOptionsAfterExactImport, expected: namPresetFixture.scenes.map((scene) => scene.id), presetStatus: browserPresetStatus.value })}.`);
+    throw new Error(`The browser preset scene picker did not retain the imported scenes: ${JSON.stringify({ sceneOptionsAfterExactImport, expected: namToneTiltPresetFixture.scenes.map((scene) => scene.id), presetStatus: browserPresetStatus.value })}.`);
   }
   browserPresetScene.value = "";
   const appliedNamPreset = await applyBrowserPresetSelection();
@@ -45321,6 +45472,9 @@ async function runNamModelWorkletBrowserSmokeTest(
       appliedNamPreset.namTransitionFrames !== 256 ||
       appliedNamPreset.namInputCompensationDb !== 6 ||
       appliedNamPreset.namInputCompensationTransitionFrames !== 256 ||
+      appliedNamPreset.namToneTiltGainDb !== 3 ||
+      appliedNamPreset.namToneTiltTransitionFrames !== 960 ||
+      namToneTiltGainDb !== 3 || namToneTiltInput.value !== "3" ||
       namInputCompensationDb !== 6 || namInputCompensationInput.value !== "6" ||
       !namModelDesiredEnabled || namModelFileHash !== exactModelHash) {
     throw new Error(`The exact-hash browser NAM preset did not enable the loaded local model through the existing 256-frame path: ${JSON.stringify(appliedNamPreset)}.`);
@@ -45337,7 +45491,8 @@ async function runNamModelWorkletBrowserSmokeTest(
     browserPresetDocument, browserPresetScene.value, enabledEffects(),
   );
   if (requestedNamBypassState.namEnabled !== false ||
-      requestedNamBypassState.namInputCompensationDb !== -6) {
+      requestedNamBypassState.namInputCompensationDb !== -6 ||
+      requestedNamBypassState.namToneTiltGainDb !== -2) {
     throw new Error(`The selected browser NAM scene resolved incorrectly: ${JSON.stringify({ scene: browserPresetScene.value, sceneOptionsAfterExactImport, sceneOptionsAfterBasePreset, sceneOptionsBeforeNamBypass, documentScenes: browserPresetDocument?.scenes?.map((scene) => scene.id), namEnabled: requestedNamBypassState.namEnabled, inputCompensationDb: requestedNamBypassState.namInputCompensationDb })}.`);
   }
   const presetBypass = await applyBrowserPresetSelection();
@@ -45362,6 +45517,8 @@ async function runNamModelWorkletBrowserSmokeTest(
       transition.namTransitionFrames !== 256 ||
       transition.namInputCompensationDb !== [-6, 6, 0][index] ||
       transition.namInputCompensationTransitionFrames !== 256 ||
+      transition.namToneTiltGainDb !== [-2, 3, 0][index] ||
+      transition.namToneTiltTransitionFrames !== 960 ||
       !Number.isInteger(transition.captureSampleCount) ||
       transition.captureSampleCount % 2 !== 0) ||
       presetEnable.captureSampleCount <= presetBypass.captureSampleCount ||
@@ -45393,7 +45550,7 @@ async function runNamModelWorkletBrowserSmokeTest(
     return {
       enabled: transition.namEnabled,
       captureSampleCount: transition.captureSampleCount,
-      transitionFrames: transition.namTransitionFrames,
+      transitionFrames: transition.namToneTiltTransitionFrames,
       silentAudibleBlocks,
     };
   });

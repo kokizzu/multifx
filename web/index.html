@@ -70,6 +70,11 @@
         <input id="nam-input-compensation" type="range" min="-24" max="24" step="0.1" value="0" disabled>
         <output id="nam-input-compensation-value" for="nam-input-compensation">0 dB</output>
       </label>
+      <label class="control-row" for="nam-tone-tilt">
+        <span>Per-NAM Tone Tilt · 1 kHz pivot</span>
+        <input id="nam-tone-tilt" type="range" min="-6" max="6" step="0.1" value="0" disabled>
+        <output id="nam-tone-tilt-value" for="nam-tone-tilt">0 dB</output>
+      </label>
       <p class="hint">Stop playback before loading or replacing a model. New models start bypassed. Enable/bypass uses a 256-frame transition in the same Float32 chain. Bypass keeps model state current for smooth re-enable and therefore uses the model’s normal DSP time.</p>
     </section>
 

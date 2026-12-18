@@ -1034,6 +1034,7 @@ void test_wasapi_graph_loads_a_model_from_its_asset_root() {
         "stage.nam", "nam-amp", 1U, true,
         {Parameter{"model", ParameterType::asset, std::string{"asset.nam"}},
          Parameter{"input_compensation_db", ParameterType::number, 0.0},
+         Parameter{"tone_tilt_gain_db", ParameterType::number, 0.0},
          Parameter{"normalization_enabled", ParameterType::boolean, false},
          Parameter{"normalization_trim_db", ParameterType::number, 0.0},
          Parameter{"amp_eq_enabled", ParameterType::boolean, false}}};

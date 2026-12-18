@@ -572,6 +572,7 @@ bool test_user_supplied_nam_preset_uses_asset_root() {
     nam.parameters = {
         Parameter{"model", ParameterType::asset, std::string{"asset.capture"}},
         Parameter{"input_compensation_db", ParameterType::number, 0.0},
+        Parameter{"tone_tilt_gain_db", ParameterType::number, 0.0},
         Parameter{"normalization_enabled", ParameterType::boolean, false},
         Parameter{"normalization_trim_db", ParameterType::number, 0.0},
         Parameter{"amp_eq_enabled", ParameterType::boolean, false},

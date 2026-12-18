@@ -83,6 +83,10 @@ inline std::optional<std::pair<double, double>> supported_parameter_range(
         parameter_id == "input_compensation_db") {
         return std::pair{-24.0, 24.0};
     }
+    if (stage.effect_id == "nam-amp" &&
+        parameter_id == "tone_tilt_gain_db") {
+        return std::pair{-6.0, 6.0};
+    }
     return std::nullopt;
 }
 

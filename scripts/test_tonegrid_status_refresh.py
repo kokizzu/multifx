@@ -37,6 +37,7 @@ def fixture_state() -> dict:
             "Implement first-run audio/setup onboarding.",
             "Implement user-controlled local preset share/export.",
         ],
+        "status_history": ["legacy status-history entry"],
         "source_inventory": {
             "revision": SOURCE_REVISION,
             "tree": SOURCE_TREE,
@@ -73,8 +74,20 @@ class ToneGridStatusRefreshTests(unittest.TestCase):
             self.assertNotIn(old, updated)
             self.assertIn(new, updated)
         self.assertIn(OPERATIONS_ROW, updated)
+        self.assertIn("native preset v7", updated)
+        self.assertIn("native-v2–v7", updated)
+        self.assertIn("per-NAM Tone Tilt", updated)
         self.assertLess(updated.index(OPERATIONS_ROW), updated.index("| VST3 and TONE3000 |"))
         self.assertEqual(build_updated_readme(updated), updated)
+
+    def test_status_reflects_current_nam_support_without_claiming_parity(self) -> None:
+        self.assertIn("per-NAM Tone Tilt", STATUS)
+        self.assertIn("native preset v7", STATUS)
+        self.assertNotIn("Browser NAM execution", STATUS)
+        self.assertIn(
+            "Source/Effects/Pedalboard/ToneTilt.h",
+            "\n".join(checkpoint_record()["source_urls"]),
+        )
 
     def test_reconciles_only_roadmap_and_preserves_source_and_independent_state(self) -> None:
         before = fixture_state()
@@ -88,7 +101,13 @@ class ToneGridStatusRefreshTests(unittest.TestCase):
         self.assertEqual(refreshed["status"], STATUS)
         self.assertEqual(refreshed["status_checked_at"], DATE)
         self.assertEqual(refreshed["remaining"], REMAINING)
-        self.assertEqual(refreshed["status_history"], [{"date": "2026-12-16", "status": old_roadmap["status"]}])
+        self.assertEqual(
+            refreshed["status_history"],
+            [
+                "legacy status-history entry",
+                {"date": "2026-12-16", "status": old_roadmap["status"]},
+            ],
+        )
         self.assertEqual(refreshed["source_inventory"]["sources"], old_roadmap["source_inventory"]["sources"])
         self.assertEqual(
             refreshed["source_inventory"]["licensing_and_content_boundary"],

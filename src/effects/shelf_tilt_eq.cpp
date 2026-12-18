@@ -130,9 +130,9 @@ void ShelfTiltEQ::process(std::span<float> interleaved,
 
     const std::size_t frames = interleaved.size() / channels_;
     for (std::size_t frame = 0; frame < frames; ++frame) {
-        const float tone_gain = mode_ == ShelfTiltMode::ToneTilt
-            ? next_tone_tilt_gain()
-            : tone_tilt_current_gain_;
+        if (mode_ == ShelfTiltMode::ToneTilt) {
+            (void)next_tone_tilt_gain();
+        }
         for (std::uint16_t channel = 0; channel < channels_; ++channel) {
             const std::size_t index = frame * channels_ + channel;
             float& sample = interleaved[index];
@@ -144,7 +144,7 @@ void ShelfTiltEQ::process(std::span<float> interleaved,
 
             ChannelState& state = states_[channel];
             if (mode_ == ShelfTiltMode::ToneTilt) {
-                sample = process_tone_tilt(sample, state, tone_gain);
+                sample = process_tone_tilt(sample, state);
                 continue;
             }
 
@@ -172,7 +172,7 @@ void ShelfTiltEQ::process_bypassed(std::span<float> interleaved,
 
     const std::size_t frames = interleaved.size() / channels_;
     for (std::size_t frame = 0; frame < frames; ++frame) {
-        const float tone_gain = next_tone_tilt_gain();
+        (void)next_tone_tilt_gain();
         for (std::uint16_t channel = 0; channel < channels_; ++channel) {
             const std::size_t index = frame * channels_ + channel;
             const float input = interleaved[index];
@@ -180,7 +180,7 @@ void ShelfTiltEQ::process_bypassed(std::span<float> interleaved,
                 reset_channel(channel);
                 continue;
             }
-            (void)process_tone_tilt(input, states_[channel], tone_gain);
+            (void)process_tone_tilt(input, states_[channel]);
         }
     }
 }
@@ -192,6 +192,7 @@ void ShelfTiltEQ::reset() noexcept {
     tone_tilt_current_gain_ = tone_tilt_target_gain_;
     tone_tilt_gain_step_ = 0.0F;
     tone_tilt_ramp_remaining_ = 0;
+    update_tone_tilt_coefficients();
 }
 
 ShelfTiltMode ShelfTiltEQ::valid_mode(ShelfTiltMode mode) noexcept {
@@ -282,45 +283,39 @@ bool ShelfTiltEQ::process_section(float& sample,
     return true;
 }
 
-float ShelfTiltEQ::process_tone_tilt(float input, ChannelState& state,
-                                    float gain) noexcept {
-    if (!std::isfinite(gain) || gain <= 0.0F) {
-        state.tone_tilt_integrator = 0.0F;
-        return 0.0F;
-    }
-    const float denominator = 1.0F + tone_tilt_warp_ * gain;
-    if (!std::isfinite(denominator) || denominator <= 0.0F) {
-        state.tone_tilt_integrator = 0.0F;
-        return 0.0F;
-    }
-
+float ShelfTiltEQ::process_tone_tilt(float input,
+                                    ChannelState& state) noexcept {
     // Bilinear-transform realization of H(s)=(g*s+w)/(s+g*w), with
     // prewarping at the fixed 1 kHz pivot. This first-order form keeps the
     // pivot at unity while the low and high asymptotes move by opposite gains.
-    const float coefficient = tone_tilt_warp_ * gain / denominator;
-    const float v = (input - state.tone_tilt_integrator) * coefficient;
+    const float v = (input - state.tone_tilt_integrator) *
+                    tone_tilt_coefficient_;
     const float low = v + state.tone_tilt_integrator;
     const float next_integrator = low + v;
-    if (!std::isfinite(coefficient) || !std::isfinite(low) ||
-        !std::isfinite(next_integrator)) {
+    if (!std::isfinite(low) || !std::isfinite(next_integrator)) {
         state.tone_tilt_integrator = 0.0F;
         return 0.0F;
     }
     state.tone_tilt_integrator =
         std::abs(next_integrator) < kDenormalThreshold ? 0.0F : next_integrator;
 
-    if (gain == 1.0F) {
+    if (tone_tilt_current_gain_ == 1.0F) {
         return input;
     }
-    const float output = gain * input + (1.0F / gain - gain) * low;
+    const float output = tone_tilt_current_gain_ * input +
+                         tone_tilt_low_output_scale_ * low;
     return std::isfinite(output) ? output : 0.0F;
 }
 
 void ShelfTiltEQ::set_tone_tilt_target(float gain_db) noexcept {
-    tone_tilt_target_gain_ = std::pow(10.0F, gain_db / 20.0F);
-    if (!std::isfinite(tone_tilt_target_gain_) || tone_tilt_target_gain_ <= 0.0F) {
-        tone_tilt_target_gain_ = 1.0F;
-    }
+    set_tone_tilt_target_gain(std::pow(10.0F, gain_db / 20.0F));
+}
+
+void ShelfTiltEQ::set_tone_tilt_target_gain(float gain) noexcept {
+    constexpr float minimum_gain = 0.501187234F;
+    constexpr float maximum_gain = 1.995262315F;
+    tone_tilt_target_gain_ = std::isfinite(gain) && gain > 0.0F
+        ? std::clamp(gain, minimum_gain, maximum_gain) : 1.0F;
     const auto ramp_frames = static_cast<std::uint32_t>(
         std::max(1.0F, std::round(sample_rate_ * kToneTiltRampSeconds)));
     tone_tilt_ramp_remaining_ = ramp_frames;
@@ -337,8 +332,25 @@ float ShelfTiltEQ::next_tone_tilt_gain() noexcept {
             tone_tilt_current_gain_ = tone_tilt_target_gain_;
             tone_tilt_gain_step_ = 0.0F;
         }
+        update_tone_tilt_coefficients();
     }
     return tone_tilt_current_gain_;
+}
+
+void ShelfTiltEQ::update_tone_tilt_coefficients() noexcept {
+    const float denominator =
+        1.0F + tone_tilt_warp_ * tone_tilt_current_gain_;
+    if (!std::isfinite(denominator) || denominator <= 0.0F ||
+        !std::isfinite(tone_tilt_current_gain_) ||
+        tone_tilt_current_gain_ <= 0.0F) {
+        tone_tilt_coefficient_ = 0.0F;
+        tone_tilt_low_output_scale_ = 0.0F;
+        return;
+    }
+    tone_tilt_coefficient_ =
+        tone_tilt_warp_ * tone_tilt_current_gain_ / denominator;
+    tone_tilt_low_output_scale_ =
+        1.0F / tone_tilt_current_gain_ - tone_tilt_current_gain_;
 }
 
 void ShelfTiltEQ::rebuild_coefficients() noexcept {
