@@ -108,7 +108,10 @@ class ToneGridSessionRecorderCheckpointTests(unittest.TestCase):
             build_updated_state(duplicate)
 
         conflicting = v3.build_updated_state(fixture_state())
-        conflicting["completed_checkpoints"].append({**copy.deepcopy(RECORD), "status": "different"})
+        conflicting["completed_checkpoints"].append({
+            **copy.deepcopy(RECORD),
+            "implementation_commit": "0" * 40,
+        })
         with self.assertRaises(ValueError):
             build_updated_state(conflicting)
 

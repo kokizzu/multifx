@@ -283,6 +283,8 @@ callback only copies Float32 samples and updates atomics; it does not wait,
 allocate a status object, post seal/overflow messages, or convert samples between
 effects. Overflow seals both tracks at the first missing frame, reports the
 dropped count, and exports the identical contiguous prefix. Nothing is uploaded.
+The worker reports PCM chunk-copy/encoding and final Blob assembly time as
+worker CPU time, separate from the audio callback.
 
 At 48 kHz stereo, the paired shared ring is 1,048,612 B; mono input/output is
 524,324 B. Each five-minute stereo WAV is at most 57,600,044 B, or 115,200,088 B
@@ -296,6 +298,11 @@ benchmark (20,000 stereo 128-frame blocks) measured 0.038476% of the 2.667 ms
 callback budget for processed-only ring copying and 0.079358% for paired copying,
 an observed 0.040882 percentage-point increment. This is average helper time,
 not a browser callback, device CPU, or DSP percentage measurement.
+The same browser run measured 6.32 ms of worker chunk-copy/PCM encoding and
+3.63 ms of WAV Blob finalization, outside the audio callback. A repeat matched
+Node helper run measured 0.039159% processed-only and 0.077441% paired copying,
+with zero drops; this remains a helper benchmark rather than browser callback
+or device CPU.
 
 The recorder adds no effect DSP stage, WASM memory, fixed audio latency, or
 in-chain format conversion. Existing endpoint paths decode input once, keep all

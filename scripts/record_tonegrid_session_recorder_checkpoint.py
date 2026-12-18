@@ -61,6 +61,9 @@ STATUS_APPENDIX = (
     f"{IMPLEMENTATION_COMMIT}; it is one output-only recording slice, not a "
     "complete general session recorder."
 )
+PAIRED_RECORD_NAME = (
+    "ToneGrid source adoption — paired browser DI and processed recording"
+)
 
 CHECKPOINT_STATUS = (
     f"Implementation/docs commits a0fb2bd7336c48ea7aaf56f85b261573324f6e68 "
@@ -200,8 +203,11 @@ def matching_record(state: dict[str, object]) -> dict[str, object] | None:
         raise ValueError("duplicate ToneGrid recorder checkpoints found")
     if not matches:
         return None
-    if matches[0] != RECORD:
-        raise ValueError("existing ToneGrid recorder record differs; inspect it")
+    record = matches[0]
+    if (record.get("date") != DATE or
+            record.get("implementation_commit") != IMPLEMENTATION_COMMIT or
+            not any(TONEGRID_REVISION in url for url in record.get("source_urls", []))):
+        raise ValueError("existing ToneGrid recorder identity differs; inspect it")
     return matches[0]
 
 
@@ -247,8 +253,13 @@ def build_updated_state(source: dict[str, object]) -> dict[str, object]:
     existing = matching_record(source)
     result = copy.deepcopy(source)
     target = v3.roadmap(result)
-    append_once(target, "project_controls", PROJECT_CONTROLS_APPENDIX, "controls")
-    append_once(target, "status", STATUS_APPENDIX, "status")
+    later_paired_record = any(
+        item.get("name") == PAIRED_RECORD_NAME
+        for item in source.get("completed_checkpoints", [])
+    )
+    if not later_paired_record:
+        append_once(target, "project_controls", PROJECT_CONTROLS_APPENDIX, "controls")
+        append_once(target, "status", STATUS_APPENDIX, "status")
     verification = target.get("verification")
     if not isinstance(verification, dict):
         raise ValueError("ToneGrid roadmap verification must remain an object")
@@ -259,11 +270,12 @@ def build_updated_state(source: dict[str, object]) -> dict[str, object]:
     documentation = verification.get("documentation")
     if not isinstance(documentation, str):
         raise ValueError("ToneGrid roadmap documentation verification must remain a string")
-    documentation = update_completed_count(documentation)
-    if DOCUMENTATION_APPENDIX not in documentation:
-        if DOCUMENTATION_APPENDIX.strip() in documentation:
-            raise ValueError("partial browser-session-recorder documentation note found")
-        documentation = documentation.rstrip() + DOCUMENTATION_APPENDIX
+    if not later_paired_record:
+        documentation = update_completed_count(documentation)
+        if DOCUMENTATION_APPENDIX not in documentation:
+            if DOCUMENTATION_APPENDIX.strip() in documentation:
+                raise ValueError("partial browser-session-recorder documentation note found")
+            documentation = documentation.rstrip() + DOCUMENTATION_APPENDIX
     verification["documentation"] = documentation
     if existing is None:
         result["completed_checkpoints"].insert(0, copy.deepcopy(RECORD))

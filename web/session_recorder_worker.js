@@ -51,6 +51,7 @@ self.onmessage = (event) => {
     dryChunks: [],
     processedChunks: [],
     drainedFrames: 0,
+    workerEncodeWorkMs: 0,
   };
   drain();
 };
@@ -65,6 +66,7 @@ function drain() {
   const write = Atomics.load(control, HEADER.WRITE_FRAME);
   const available = Math.max(0, write - read);
   if (available > 0) {
+    const encodeStartedAt = performance.now();
     const frames = Math.min(available, CHUNK_FRAMES);
     const dryChunkSamples = dryChannels > 0
       ? new Float32Array(frames * dryChannels) : null;
@@ -87,6 +89,7 @@ function drain() {
     }
     current.processedChunks.push(encodePcm16Samples(processedChunkSamples));
     current.drainedFrames += frames;
+    current.workerEncodeWorkMs += performance.now() - encodeStartedAt;
     Atomics.store(control, HEADER.READ_FRAME, read + frames);
   }
 
@@ -102,6 +105,7 @@ function drain() {
 
 function completeRecording(current) {
   if (recording !== current) return;
+  const finalizeStartedAt = performance.now();
   const frames = Atomics.load(current.control, HEADER.CAPTURED_FRAMES);
   const droppedFrames = Atomics.load(current.control, HEADER.DROPPED_FRAMES);
   if (frames <= 0 || current.drainedFrames !== frames) {
@@ -128,6 +132,7 @@ function completeRecording(current) {
     );
     dryBlob = new Blob([dryHeader, ...current.dryChunks], { type: "audio/wav" });
   }
+  const workerFinalizeMs = performance.now() - finalizeStartedAt;
   self.postMessage({
     type: "complete",
     blob: processedBlob,
@@ -143,6 +148,8 @@ function completeRecording(current) {
     processedWavBytes: processedBlob.size,
     dryWavBytes: dryBlob?.size ?? 0,
     totalWavBytes: processedBlob.size + (dryBlob?.size ?? 0),
+    workerEncodeWorkMs: current.workerEncodeWorkMs,
+    workerFinalizeMs,
     truncated: droppedFrames > 0,
   });
   recording = null;

@@ -2055,6 +2055,23 @@ verify-tonegrid-session-recorder-checkpoint:
 test-tonegrid-session-recorder-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_session_recorder_checkpoint.py
 
+# Paired browser DI and processed-output recording research ledger.
+.PHONY: plan-tonegrid-paired-session-recorder-checkpoint \
+	apply-tonegrid-paired-session-recorder-checkpoint \
+	verify-tonegrid-paired-session-recorder-checkpoint \
+	test-tonegrid-paired-session-recorder-checkpoint
+plan-tonegrid-paired-session-recorder-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_paired_session_recorder_checkpoint.py plan
+
+apply-tonegrid-paired-session-recorder-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_paired_session_recorder_checkpoint.py apply
+
+verify-tonegrid-paired-session-recorder-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_paired_session_recorder_checkpoint.py verify
+
+test-tonegrid-paired-session-recorder-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_paired_session_recorder_checkpoint.py
+
 # ToneGrid browser diagnostic export research ledger.
 .PHONY: plan-tonegrid-diagnostics-checkpoint \
 	apply-tonegrid-diagnostics-checkpoint \

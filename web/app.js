@@ -45025,6 +45025,8 @@ async function runToneGridSessionRecorderBrowserSmokeTest(
       result.frames <= 0 || result.sampleRate !== audioContext.sampleRate ||
       result.channels !== reference.channels ||
       result.dryChannels !== reference.channels ||
+      !Number.isFinite(result.workerEncodeWorkMs) || result.workerEncodeWorkMs < 0 ||
+      !Number.isFinite(result.workerFinalizeMs) || result.workerFinalizeMs < 0 ||
       result.dryWavBytes !== 44 + result.frames * result.dryChannels * 2 ||
       result.processedWavBytes !== 44 + result.frames * result.channels * 2 ||
       result.wavBytes !== result.processedWavBytes ||
@@ -45158,6 +45160,8 @@ async function runToneGridSessionRecorderBrowserSmokeTest(
     dryWavBytes: result.dryWavBytes,
     processedWavBytes: result.processedWavBytes,
     totalWavBytes: result.totalWavBytes,
+    workerEncodeWorkMs: result.workerEncodeWorkMs,
+    workerFinalizeMs: result.workerFinalizeMs,
     maximumFiveMinuteStereoWavPairBytes: 2 * (
       44 + Math.floor(result.sampleRate * 300) * 2 * 2
     ),

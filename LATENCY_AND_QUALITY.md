@@ -7313,11 +7313,21 @@ The matched Node v24.18 Linux V8 ring-helper benchmark uses 20,000 stereo
 128-frame callbacks at 48 kHz. Processed-only copy averages 0.038476% of the
 2.667 ms callback budget; paired copy averages 0.079358%, an observed +0.040882
 percentage-point increment, with no dropped frames. These are average helper
-timings, not AudioWorklet/device CPU or per-effect DSP percentages. The browser
-does not expose callback CPU at adequate timer precision. Native endpoint
-processing remains one capture decode to Float32, Float32 through every effect,
+timings, not AudioWorklet/device CPU or per-effect DSP percentages. The worker
+reports measured per-take chunk-copy/PCM encoding and final Blob assembly CPU
+time separately; browser callback CPU remains unavailable at adequate timer
+precision. Native endpoint processing remains one capture decode to Float32,
+Float32 through every effect,
 and one final render encode; physical ADC/DAC conversion occurs at the audio
 interface endpoints.
+
+After worker timing was added, a repeated Node V8 run measured 1.044 µs per
+processed-only ring block (0.039159% of budget) and 2.065 µs paired
+(0.077441%, +0.038282 percentage points), with zero drops. The paired
+HeadlessChrome test measured 6.32 ms cumulative worker chunk-copy/PCM encoding
+and 3.63 ms final WAV Blob assembly for 48,128 frames. These are worker work
+times, not time added to the audio callback; they exclude browser/device
+callback CPU and peak Blob heap.
 
 Full ToneGrid RECORD parity is still open: editable takes, session/tone
 snapshots, multitrack guitar/backing, punch-in/range edits, broader formats, and
