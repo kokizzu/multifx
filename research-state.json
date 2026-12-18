@@ -13108,7 +13108,36 @@
           "status": "Refreshed 2026-12-18 after published browser NAM compensation commits f8a1e98ace912c9c4707c9a3e6611e61f8c4a2f3 and 35dc8984fdc874b3781c1f2077653b6048d61e6c. The browser library now round-trips one exact-hash NAM model reference and its bounded input-compensation base/scene values; model bytes remain an opt-in sidecar. Broader graph and host work remains open."
         }
       ],
-      "status_checked_at": "2026-12-18"
+      "status_checked_at": "2026-12-18",
+      "android_route_change_safety": {
+        "checked_at": "2026-12-18",
+        "source_revision": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "implementation_commit": "355a19ae012e33d00e7a5ace7c236f804496ebe7",
+        "status": "published",
+        "verification": "make -s test-android-audio-boundary passes CTest 1/1 and 8 native contract cases using the local Oboe stub. Coverage includes output-first opening, actual requested-versus-opened route mismatch closure of both streams, registration of route callbacks, route invalidation that stays latched after reconnect-request consumption, stale-pair restart/reprepare rejection, and zero allocations in the routing callback. make -s test-docs verifies 326 source requirements / 354 rows; make -s research-verify verifies 327 completed / 19 queued; make -s test-tonegrid-source-crosswalk-checkpoint passes 3/3; make -s windows-cross-build reports no pending targets; git diff --check passes.",
+        "audio_path": "No new effect/DSP stage, sample buffer, per-effect PCM conversion, or endpoint conversion was added. The capture path remains one endpoint decode to the shared Float32 chain and one final render encode. The route callback event is not a DSP stage and was not separately timed.",
+        "remaining": [
+          "Build the Oboe adapter against a pinned Android Oboe/NDK SDK.",
+          "Implement app-side route enumeration, user confirmation, and calibration-profile mapping.",
+          "Exercise disconnect/reconnect and route changes on Android hardware; hardware route changes may interrupt the stream."
+        ]
+      },
+      "separate_postchain_output_gap": {
+        "checked_at": "2026-12-18",
+        "source_revision": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "public_main_rechecked": true,
+        "status": "tracked_open",
+        "current_multifx": "OutputDspSettings persists post-chain modulation and delay only. Reverb/Dattorro is a serial preset stage, Tone Tilt and ADT are serial effect modes, and Amp EQ/static normalization are NAM-attached.",
+        "gap": "Distinct post-chain routing and persistence for source reverb, Tone Tilt, and ADT output families.",
+        "requirements": "Backward-compatible native/browser schemas, off-callback preparation, tail-aware 256-frame no-gap swaps, Float32 between endpoints, and measured callback CPU/memory.",
+        "checklist": "IMPLEMENTATION_CHECKLIST.md and the active task checklist"
+      },
+      "source_recheck_2026_12_18": {
+        "revision": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "public_main_matches_pin": true,
+        "implementation_commit": "355a19ae012e33d00e7a5ace7c236f804496ebe7",
+        "status": "README crosswalk distinguishes the pre-pedal PitchEngine, separate post-chain modulation/delay, serial Dattorro/Tone Tilt/ADT modes, and NAM-attached Amp EQ/normalization. No ToneGrid code or assets were copied or downloaded."
+      }
     }
   ],
   "previous_checkpoint": {
