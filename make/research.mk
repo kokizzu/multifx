@@ -2191,6 +2191,23 @@ verify-tonegrid-browser-nam-preset-binding-checkpoint:
 test-tonegrid-browser-nam-preset-binding-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_browser_nam_preset_binding_checkpoint.py
 
+# Browser NAM normalization and Amp EQ live-update research ledger.
+.PHONY: plan-tonegrid-browser-nam-output-settings-checkpoint \
+	apply-tonegrid-browser-nam-output-settings-checkpoint \
+	verify-tonegrid-browser-nam-output-settings-checkpoint \
+	test-tonegrid-browser-nam-output-settings-checkpoint
+plan-tonegrid-browser-nam-output-settings-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_browser_nam_output_settings_checkpoint.py plan
+
+apply-tonegrid-browser-nam-output-settings-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_browser_nam_output_settings_checkpoint.py apply
+
+verify-tonegrid-browser-nam-output-settings-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_browser_nam_output_settings_checkpoint.py verify
+
+test-tonegrid-browser-nam-output-settings-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_browser_nam_output_settings_checkpoint.py
+
 # ToneGrid Linux JACK preset-host diagnostics ledger.
 .PHONY: plan-tonegrid-linux-jack-diagnostics-checkpoint \
 	apply-tonegrid-linux-jack-diagnostics-checkpoint \
