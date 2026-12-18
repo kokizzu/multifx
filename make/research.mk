@@ -1477,6 +1477,23 @@ verify-tonegrid-placement-audit-checkpoint:
 test-tonegrid-placement-audit-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_placement_audit_checkpoint.py
 
+# Record the published native ToneGrid-style Stereo Spread output route.
+.PHONY: plan-tonegrid-native-spread-checkpoint \
+	apply-tonegrid-native-spread-checkpoint \
+	verify-tonegrid-native-spread-checkpoint \
+	test-tonegrid-native-spread-checkpoint
+plan-tonegrid-native-spread-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_native_spread_checkpoint.py plan
+
+apply-tonegrid-native-spread-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_native_spread_checkpoint.py apply
+
+verify-tonegrid-native-spread-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_native_spread_checkpoint.py verify
+
+test-tonegrid-native-spread-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_native_spread_checkpoint.py
+
 # ToneGrid whole-tree tuner, TONEX, and app-support inventory extension.
 .PHONY: plan-tonegrid-extended-inventory-checkpoint \
 	apply-tonegrid-extended-inventory-checkpoint \

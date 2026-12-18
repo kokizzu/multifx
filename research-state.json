@@ -66,6 +66,112 @@
   },
   "completed_checkpoints": [
     {
+      "name": "ToneGrid native ADT Stereo Spread output route",
+      "date": "2026-12-18",
+      "device": "Native Release benchmark on AMD Ryzen 9 5950X, GCC 13.3.0, 48 kHz stereo/128 frames using the local prerecorded Guitar-TECHS DI; no physical endpoint or ToneGrid product was tested.",
+      "feature": "Add project-authored ADT Stereo Spread as a separate default-off, stereo-only native output route after the serial pedal graph, persist it at preset and scene level, and include its tail in prepared graph switching.",
+      "category": "source-inspired separate post-chain output DSP",
+      "source_revision": {
+        "commit": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "tree": "805ded65b61b76758a352598e5baf7a9a2d0cf5f"
+      },
+      "source_files": {
+        "pedalboard": {
+          "path": "Source/Effects/Pedalboard/PedalBoard.h",
+          "blob": "810f94b3039804ca0ef2e0da58cece329a126eda"
+        },
+        "tone_tilt": {
+          "path": "Source/Effects/Pedalboard/ToneTilt.h",
+          "blob": "b345e53684affcd35ca0a748a0f42c388d91fbd7"
+        },
+        "output_parameters": {
+          "path": "Source/OutputDspParameters.h",
+          "blob": "eeb6c4c89566bd7afb6ec5a028a3d7e66307cb71"
+        },
+        "output_nodes": {
+          "path": "Source/OutputDspNodes.h",
+          "blob": "1770028585b87147991b29212aa9f6652a4278ce"
+        },
+        "stereo_spread": {
+          "path": "Source/Effects/StereoSpread/StereoSpreadProcessor.h",
+          "blob": "58a99001d485d5dbbf98045d51361d18cf583a5c"
+        }
+      },
+      "project_controls": {
+        "native_schema": 6,
+        "browser_scene_schema": 12,
+        "legacy_migration": "Native v1-v5 migrate with Spread disabled; a v5 document containing the v6 field is rejected.",
+        "default_and_layout": "Disabled by default; requires stereo routing.",
+        "settings": {
+          "offset_ms": {
+            "range": [
+              -24,
+              24
+            ],
+            "default": 15
+          },
+          "wobble_percent": {
+            "range": [
+              0,
+              100
+            ],
+            "default": 25
+          },
+          "crossover_hz": {
+            "range": [
+              32.5,
+              520
+            ],
+            "default": 130
+          },
+          "mix_percent": {
+            "range": [
+              0,
+              100
+            ],
+            "default": 100
+          },
+          "wobble_enabled": true,
+          "crossover_enabled": true,
+          "diffuse_enabled": true
+        },
+        "tail_bound": "75.2 ms maximum lead at 48 kHz: 24 ms offset + 1.2 ms wobble + 50 ms diffuser allowance, followed by the quiet window and final 256-frame ramp.",
+        "switching": "Prepared off callback and applied by a 256-frame old/new graph crossfade; outgoing Spread remains audible during the bounded tail drain."
+      },
+      "verification": {
+        "native": "make -s test-preset-document and test-preset-graph-runtime pass. Native preset v6 round-trips root and scene Spread settings; v1-v5 preserve prior settings with Spread off, and v5 rejects the v6 Spread field. The local prerecorded Guitar-TECHS stereo DI graph test verifies finite processing, zero callback allocations, both 128-frame crossfade blocks audible, bounded transition sample steps, audible outgoing tail, exact tail-bound acceptance, and rejection one frame below the bound.",
+        "portable_hosts": "make -s test-wasapi-preset-graph-processor, test-linux-jack-preset-graph, and test-android-audio-boundary pass; Android boundary tests pass 8/8. make -s test-windows-preset-host passes the MinGW/Wine CLI smoke and make -s windows-cross-build passes. These are portable host/boundary checks, not physical Android or Windows device playback.",
+        "performance_and_memory": "AMD Ryzen 9 5950X, GCC 13.3.0 Release, 48 kHz stereo, 128-frame callbacks (2.6667 ms budget), 2,000 warm-up and 20,000 measured calls on the local prerecorded Guitar-TECHS DI. ADT Spread processor-only average/p50/p95/p99/p99.9/max is 0.34071/0.34687/0.36154/0.43312/0.63041/2.10795% of budget; there are 0/20,000 deadline misses and zero process allocations. Enabled state is 5,520 B (5,336 B above the 184 B disabled processor). The prepared two-graph transition adds 10,672 B. This is one desktop processor-call run, not whole-graph or target-device performance.",
+        "audio_boundary": "The input ADC and endpoint decoder run once at capture; every pedal and output processor shares the existing Float32 stream; the final render encoder and physical output DAC run once at the output boundary. Effect and preset switches keep the live stream and use a prepared 256-frame crossfade. No per-effect ADC/DAC or integer/float conversion is added.",
+        "documentation": "PRESET_FORMAT.md records native schema v6 and v1-v5 migration; README.md and IMPLEMENTATION_CHECKLIST.md distinguish native support from the still-open browser and Android routes. make -s test-docs, make -s research-verify, jq empty research-state.json, and git diff --check pass."
+      },
+      "remaining": [
+        "Add the separate Stereo Spread output route to browser/WASM controls and scene schema, then support native-v6 import/share with local prerecorded-guitar, migration, no-gap, memory, and allocation tests.",
+        "Implement per-NAM Tone Tilt and integrate the supported complete output graph on Android; full app/SDK/device behavior remains unverified.",
+        "Measure browser callback CPU and repeat native/host performance on quiet and physical target devices; physical playback and human listening remain manual.",
+        "ToneGrid application code is AGPL-3.0-only; no source code or content assets were copied. The project-authored route does not claim algorithm, settings beyond documented source evidence, control, or sound parity."
+      ],
+      "official_sources": {
+        "urls": [
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/OutputDspParameters.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/OutputDspNodes.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Effects/StereoSpread/StereoSpreadProcessor.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Effects/Pedalboard/PedalBoard.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/LICENSING.md"
+        ]
+      },
+      "source_urls": [
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/OutputDspParameters.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/OutputDspNodes.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Effects/StereoSpread/StereoSpreadProcessor.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Effects/Pedalboard/PedalBoard.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/LICENSING.md"
+      ],
+      "implementation_commit": "74e608319c91032c69775babbae9bdf113b23771",
+      "qualification": "ToneGrid application code is AGPL-3.0-only and its content has separate rights. Multifx reuses its independently authored Enhancer processor in ADT Spread mode; these project-authored controls and implementation do not claim ToneGrid code, algorithm, DSP, control, or sound parity. No ToneGrid source or assets were copied or linked.",
+      "status": "Native preset-v6 Stereo Spread implementation 74e608319c91032c69775babbae9bdf113b23771 is published and verified on upstream main. Native, WASAPI, Linux, Android boundary, Windows cross-build/CLI, schema, continuity, tail, CPU/memory, documentation, and ledger guard checks pass. Browser/WASM persistence/import, per-NAM Tone Tilt, full Android graph integration, and physical-device checks remain open."
+    },
+    {
       "name": "ToneGrid placement audit — per-NAM Tone Tilt and output Stereo Spread",
       "date": "2026-12-18",
       "device": "ToneGrid public source commit d1c6c58d9d4c36f3e6686228d0570c43df66004e, tree 805ded65b61b76758a352598e5baf7a9a2d0cf5f; Multifx source baseline 087f3c8226f719183a925e042cfa9b5977ca148f on main.",
@@ -13397,8 +13503,8 @@
         "source_revision": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
         "public_main_rechecked": true,
         "status": "tracked_open",
-        "current_multifx": "Native preset v5 and browser scene schema v12 persist separate default-off modulation, delay, Dattorro Room/Plate/Large, and Spring output routes. ToneGrid's source Tone Tilt is a per-NAM-pedal filter, while its Stereo Spread is a separate OutputDsp node; Multifx's existing Tone Tilt/ADT serial picker effects do not provide either placement. Prepared graph switches retain the tested 256-frame no-gap transition. The physical input is decoded once, the chain stays Float32, and final output is encoded once.",
-        "gap": "Implement a per-NAM Tone Tilt setting and a separate ADT Stereo Spread output route, then integrate the supported full output graph on Android. Browser callback CPU, physical endpoint behavior, listening, and target-device timing remain unmeasured.",
+        "current_multifx": "Native preset v6 now persists default-off modulation, delay, Dattorro Room/Plate/Large, Spring, and a separate stereo ADT Spread route at preset and scene level. Browser scene schema v12 still persists the other route families but not Spread. ToneGrid's source Tone Tilt is per NAM pedal; Multifx's serial Tone Tilt effect does not yet expose that separate per-model value. Native, WASAPI, and Linux graph switches use the prepared 256-frame handoff; both transition blocks are tested audible on local guitar. The input is decoded once, all effects share Float32, and output is encoded once at render.",
+        "gap": "Add separate Stereo Spread controls and persistence to browser/WASM scene schema v13 and native-v6 import/share; implement per-NAM Tone Tilt; then integrate the supported complete output graph on Android. Browser callback CPU, physical endpoint behavior, listening, and target-device timing remain unmeasured.",
         "requirements": "Backward-compatible native/browser schemas, off-callback preparation, tail-aware 256-frame no-gap swaps, Float32 between endpoints, and measured callback CPU/memory.",
         "native_dattorro_checkpoint": {
           "date": "2026-12-18",
@@ -13467,6 +13573,62 @@
             "Represent Tone Tilt as a per-NAM-stage value and apply it after each corresponding NAM capture, with safe defaults, persistence, no callback allocation, and measured CPU/memory.",
             "Implement ADT Stereo Spread as a separately persisted output node, preserving prepared tail-aware no-gap transitions and measuring CPU/memory.",
             "Integrate the supported complete output graph on Android; physical device playback and listening remain manual."
+          ]
+        },
+        "native_spread_checkpoint": {
+          "date": "2026-12-18",
+          "implementation_commit": "74e608319c91032c69775babbae9bdf113b23771",
+          "schema": "Native preset v6; v1-v5 migrate with the newly added Spread route disabled; browser scene schema v12 does not yet persist Spread.",
+          "controls_and_tail": {
+            "native_schema": 6,
+            "browser_scene_schema": 12,
+            "legacy_migration": "Native v1-v5 migrate with Spread disabled; a v5 document containing the v6 field is rejected.",
+            "default_and_layout": "Disabled by default; requires stereo routing.",
+            "settings": {
+              "offset_ms": {
+                "range": [
+                  -24,
+                  24
+                ],
+                "default": 15
+              },
+              "wobble_percent": {
+                "range": [
+                  0,
+                  100
+                ],
+                "default": 25
+              },
+              "crossover_hz": {
+                "range": [
+                  32.5,
+                  520
+                ],
+                "default": 130
+              },
+              "mix_percent": {
+                "range": [
+                  0,
+                  100
+                ],
+                "default": 100
+              },
+              "wobble_enabled": true,
+              "crossover_enabled": true,
+              "diffuse_enabled": true
+            },
+            "tail_bound": "75.2 ms maximum lead at 48 kHz: 24 ms offset + 1.2 ms wobble + 50 ms diffuser allowance, followed by the quiet window and final 256-frame ramp.",
+            "switching": "Prepared off callback and applied by a 256-frame old/new graph crossfade; outgoing Spread remains audible during the bounded tail drain."
+          },
+          "validation": "make -s test-preset-document and test-preset-graph-runtime pass. Native preset v6 round-trips root and scene Spread settings; v1-v5 preserve prior settings with Spread off, and v5 rejects the v6 Spread field. The local prerecorded Guitar-TECHS stereo DI graph test verifies finite processing, zero callback allocations, both 128-frame crossfade blocks audible, bounded transition sample steps, audible outgoing tail, exact tail-bound acceptance, and rejection one frame below the bound. make -s test-wasapi-preset-graph-processor, test-linux-jack-preset-graph, and test-android-audio-boundary pass; Android boundary tests pass 8/8. make -s test-windows-preset-host passes the MinGW/Wine CLI smoke and make -s windows-cross-build passes. These are portable host/boundary checks, not physical Android or Windows device playback.",
+          "performance": "AMD Ryzen 9 5950X, GCC 13.3.0 Release, 48 kHz stereo, 128-frame callbacks (2.6667 ms budget), 2,000 warm-up and 20,000 measured calls on the local prerecorded Guitar-TECHS DI. ADT Spread processor-only average/p50/p95/p99/p99.9/max is 0.34071/0.34687/0.36154/0.43312/0.63041/2.10795% of budget; there are 0/20,000 deadline misses and zero process allocations. Enabled state is 5,520 B (5,336 B above the 184 B disabled processor). The prepared two-graph transition adds 10,672 B. This is one desktop processor-call run, not whole-graph or target-device performance.",
+          "audio_boundary": "The input ADC and endpoint decoder run once at capture; every pedal and output processor shares the existing Float32 stream; the final render encoder and physical output DAC run once at the output boundary. Effect and preset switches keep the live stream and use a prepared 256-frame crossfade. No per-effect ADC/DAC or integer/float conversion is added.",
+          "documentation": "PRESET_FORMAT.md records native schema v6 and v1-v5 migration; README.md and IMPLEMENTATION_CHECKLIST.md distinguish native support from the still-open browser and Android routes. make -s test-docs, make -s research-verify, jq empty research-state.json, and git diff --check pass.",
+          "remaining": [
+            "Add the separate Stereo Spread output route to browser/WASM controls and scene schema, then support native-v6 import/share with local prerecorded-guitar, migration, no-gap, memory, and allocation tests.",
+            "Implement per-NAM Tone Tilt and integrate the supported complete output graph on Android; full app/SDK/device behavior remains unverified.",
+            "Measure browser callback CPU and repeat native/host performance on quiet and physical target devices; physical playback and human listening remain manual.",
+            "ToneGrid application code is AGPL-3.0-only; no source code or content assets were copied. The project-authored route does not claim algorithm, settings beyond documented source evidence, control, or sound parity."
           ]
         }
       },
