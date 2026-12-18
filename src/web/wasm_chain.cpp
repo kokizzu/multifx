@@ -31,6 +31,7 @@
 #include "tabletfx/effects/essex_vibe.hpp"
 #include "tabletfx/effects/mercator_distortion.hpp"
 #include "tabletfx/effects/clean_boost.hpp"
+#include "tabletfx/effects/three_band_drive.hpp"
 #include "tabletfx/effects/chorus.hpp"
 #include "tabletfx/effects/dimension_chorus.hpp"
 #include "tabletfx/effects/tone_master_pro_3d_chorus.hpp"
@@ -160,8 +161,9 @@ struct EffectEntry {
 };
 
 constexpr std::uint32_t kDattorroReverbIndex = 162U;
+constexpr std::uint32_t kThreeBandDriveIndex = 163U;
 constexpr std::size_t kEffectSlotCapacity =
-    static_cast<std::size_t>(kDattorroReverbIndex) + 1U;
+    static_cast<std::size_t>(kThreeBandDriveIndex) + 1U;
 constexpr std::size_t kPhaseInvertWordCapacity =
     (kEffectSlotCapacity + 63U) / 64U;
 constexpr std::uint32_t kNamDocumentLimitBytes = 16U * 1024U * 1024U;
@@ -612,7 +614,7 @@ public:
     }
 
     [[nodiscard]] std::size_t effect_count() const noexcept {
-        return effects_.size() + 69; // Optional IDs through 162 are exposed here.
+        return effects_.size() + 70; // Optional IDs through 163 are exposed here.
     }
 
     bool acoustic_simulator_enabled_ = false;
@@ -1334,6 +1336,23 @@ public:
             // continues producing its tail and can be re-enabled smoothly.
             return true;
         }
+        if (index == kThreeBandDriveIndex) {
+            if (enabled && !three_band_drive_) {
+                try {
+                    three_band_drive_ = std::make_unique<
+                        tabletfx::ThreeBandDrive>(
+                            static_cast<float>(sample_rate_), channels_);
+                    three_band_drive_->set_parameters(
+                        three_band_drive_parameters_);
+                } catch (...) {
+                    three_band_drive_enabled_ = false;
+                    return false;
+                }
+            }
+            three_band_drive_enabled_ = enabled;
+            if (!enabled && three_band_drive_) three_band_drive_->reset();
+            return true;
+        }
         if (index >= effects_.size()) {
             return false;
         }
@@ -1449,7 +1468,7 @@ public:
     }
 
     [[nodiscard]] std::uint32_t index_capacity_self_test() noexcept {
-        constexpr std::uint32_t last_index = kDattorroReverbIndex;
+        constexpr std::uint32_t last_index = kThreeBandDriveIndex;
         constexpr std::uint32_t past_last_index = last_index + 1U;
         if (effect_count() != kEffectSlotCapacity) return 4U;
         if (!set_block_mix_percent(last_index, 73U) ||
@@ -2182,6 +2201,17 @@ public:
                     dattorro_reverb_->process(block, channels_);
                 } else {
                     dattorro_reverb_->process_bypassed(block, channels_);
+                }
+            }
+            return;
+        }
+        if (index == kThreeBandDriveIndex) {
+            if (three_band_drive_) {
+                const std::span<float> block(output_.data(), samples);
+                if (three_band_drive_enabled_) {
+                    three_band_drive_->process(block, channels_);
+                } else {
+                    three_band_drive_->process_bypassed(block, channels_);
                 }
             }
             return;
@@ -4473,6 +4503,7 @@ public:
     }
 
     [[nodiscard]] bool effect_enabled(std::uint32_t index) const noexcept {
+        if (index == kThreeBandDriveIndex) return three_band_drive_enabled_;
         return index < effects_.size() && effects_[index].enabled;
     }
 
@@ -6232,6 +6263,33 @@ public:
         }
     }
 
+    void configure_three_band_drive(
+        float low_mid_crossover_hz, float mid_high_crossover_hz,
+        float mid_drive, float high_drive, float low_level_db,
+        float mid_level_db, float high_level_db, std::uint32_t low_mute,
+        std::uint32_t mid_mute, std::uint32_t high_mute,
+        std::uint32_t low_solo, std::uint32_t mid_solo,
+        std::uint32_t high_solo) noexcept {
+        three_band_drive_parameters_.low_mid_crossover_hz =
+            low_mid_crossover_hz;
+        three_band_drive_parameters_.mid_high_crossover_hz =
+            mid_high_crossover_hz;
+        three_band_drive_parameters_.mid_drive = mid_drive;
+        three_band_drive_parameters_.high_drive = high_drive;
+        three_band_drive_parameters_.low_level_db = low_level_db;
+        three_band_drive_parameters_.mid_level_db = mid_level_db;
+        three_band_drive_parameters_.high_level_db = high_level_db;
+        three_band_drive_parameters_.low_mute = low_mute != 0U;
+        three_band_drive_parameters_.mid_mute = mid_mute != 0U;
+        three_band_drive_parameters_.high_mute = high_mute != 0U;
+        three_band_drive_parameters_.low_solo = low_solo != 0U;
+        three_band_drive_parameters_.mid_solo = mid_solo != 0U;
+        three_band_drive_parameters_.high_solo = high_solo != 0U;
+        if (three_band_drive_) {
+            three_band_drive_->set_parameters(three_band_drive_parameters_);
+        }
+    }
+
     void configure_twelve_string_doubler(float wet_level, float delay_ms,
                                          float detune_depth_ms,
                                          float rate_hz) noexcept {
@@ -7771,6 +7829,7 @@ public:
         if (grunt_boost_) bytes += grunt_boost_->memory_bytes();
         if (treble_booster_) bytes += treble_booster_->memory_bytes();
         if (dattorro_reverb_) bytes += dattorro_reverb_->memory_bytes();
+        if (three_band_drive_) bytes += three_band_drive_->memory_bytes();
         if (gate_expander_) bytes += gate_expander_->memory_bytes();
         if (adaptive_noise_reducer_) {
             bytes += adaptive_noise_reducer_->memory_bytes();
@@ -8218,6 +8277,12 @@ public:
                           ? std::numeric_limits<std::uint32_t>::max()
                           : static_cast<std::uint32_t>(bytes);
         }
+        if (index == kThreeBandDriveIndex && three_band_drive_) {
+            const std::size_t bytes = three_band_drive_->memory_bytes();
+            return bytes > std::numeric_limits<std::uint32_t>::max()
+                       ? std::numeric_limits<std::uint32_t>::max()
+                       : static_cast<std::uint32_t>(bytes);
+        }
         if (index >= effects_.size()) {
             return 0;
         }
@@ -8313,6 +8378,8 @@ private:
         case 161U: return treble_booster_ != nullptr && treble_booster_enabled_;
         case kDattorroReverbIndex:
             return dattorro_reverb_ != nullptr && dattorro_reverb_enabled_;
+        case kThreeBandDriveIndex:
+            return three_band_drive_ != nullptr && three_band_drive_enabled_;
         default: return false;
         }
     }
@@ -8978,6 +9045,9 @@ private:
     std::unique_ptr<tabletfx::DattorroReverb> dattorro_reverb_;
     tabletfx::DattorroReverbParameters dattorro_reverb_parameters_{};
     bool dattorro_reverb_enabled_ = false;
+    std::unique_ptr<tabletfx::ThreeBandDrive> three_band_drive_;
+    tabletfx::ThreeBandDriveParameters three_band_drive_parameters_{};
+    bool three_band_drive_enabled_ = false;
     std::unique_ptr<tabletfx::GateExpander> gate_expander_;
     tabletfx::GateExpanderParameters gate_expander_parameters_{};
     bool gate_expander_enabled_ = false;
@@ -10947,6 +11017,21 @@ TABLETFX_WASM_EXPORT void tf_chain_set_dattorro_reverb(
     if (opaque != nullptr) {
         as_chain(opaque)->configure_dattorro_reverb(
             mode, time_seconds, predelay_ms, color_percent, mix_percent);
+    }
+}
+
+TABLETFX_WASM_EXPORT void tf_chain_set_three_band_drive(
+    void* opaque, float low_mid_crossover_hz, float mid_high_crossover_hz,
+    float mid_drive, float high_drive, float low_level_db,
+    float mid_level_db, float high_level_db, std::uint32_t low_mute,
+    std::uint32_t mid_mute, std::uint32_t high_mute,
+    std::uint32_t low_solo, std::uint32_t mid_solo,
+    std::uint32_t high_solo) noexcept {
+    if (opaque != nullptr) {
+        as_chain(opaque)->configure_three_band_drive(
+            low_mid_crossover_hz, mid_high_crossover_hz, mid_drive,
+            high_drive, low_level_db, mid_level_db, high_level_db, low_mute,
+            mid_mute, high_mute, low_solo, mid_solo, high_solo);
     }
 }
 

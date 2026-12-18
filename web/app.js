@@ -493,6 +493,7 @@ const EFFECT_NAMES = [
   "Grunt Boost · project-authored, no Fender parity",
   "Treble Booster · project-authored high-pass boost, no Rangemaster parity",
   "Dattorro Reverb · project-authored plate-class tank",
+  "Three-Band Drive · project-authored partial base-rate design",
 ];
 const phaseInvertByEffect = new Uint8Array(EFFECT_NAMES.length);
 const blockMixPercentByEffect = new Uint8Array(EFFECT_NAMES.length).fill(100);
@@ -677,6 +678,7 @@ const DEFAULT_PARAMETERS = {
   chamberReverb: [0.22, 1.35, 8, 0.75, 0.72, 0.40, 8000, 80, 0, 0,
     1, 0, 0, 2, 0, 0],
   dattorroReverb: [0, 1.5, 12, 40, 15],
+  threeBandDrive: [180, 2500, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
   greerLightspeed: [0.25, 0.5, 0, 10],
   gruntBoostDb: 0,
   trebleBooster: [500, 6, 0, 1, 10],
@@ -1749,6 +1751,21 @@ const trebleBoosterControls = [
   document.querySelector("#treble-booster-level-db"),
   document.querySelector("#treble-booster-mix-percent"),
   document.querySelector("#treble-booster-smoothing-ms"),
+];
+const threeBandDriveControls = [
+  document.querySelector("#three-band-drive-low-mid-hz"),
+  document.querySelector("#three-band-drive-mid-high-hz"),
+  document.querySelector("#three-band-drive-mid-drive"),
+  document.querySelector("#three-band-drive-high-drive"),
+  document.querySelector("#three-band-drive-low-level-db"),
+  document.querySelector("#three-band-drive-mid-level-db"),
+  document.querySelector("#three-band-drive-high-level-db"),
+  document.querySelector("#three-band-drive-low-mute"),
+  document.querySelector("#three-band-drive-mid-mute"),
+  document.querySelector("#three-band-drive-high-mute"),
+  document.querySelector("#three-band-drive-low-solo"),
+  document.querySelector("#three-band-drive-mid-solo"),
+  document.querySelector("#three-band-drive-high-solo"),
 ];
 const twelveStringDoublerControls = [
   document.querySelector("#twelve-string-doubler-wet-percent"),
@@ -17141,6 +17158,31 @@ for (const control of trebleBoosterControls) {
 }
 updateTrebleBooster();
 
+function updateThreeBandDrive() {
+  const values = threeBandDriveControls.map((control, index) => index >= 7
+    ? Number(control.checked) : Number(control.value));
+  DEFAULT_PARAMETERS.threeBandDrive = values;
+  threeBandDriveControls[0].parentElement.querySelector("output").value =
+    `${values[0].toFixed(0)} Hz`;
+  threeBandDriveControls[1].parentElement.querySelector("output").value =
+    `${values[1].toFixed(0)} Hz`;
+  threeBandDriveControls[2].parentElement.querySelector("output").value =
+    values[2].toFixed(2);
+  threeBandDriveControls[3].parentElement.querySelector("output").value =
+    values[3].toFixed(2);
+  for (let index = 4; index <= 6; index += 1) {
+    threeBandDriveControls[index].parentElement.querySelector("output").value =
+      `${values[index].toFixed(1)} dB`;
+  }
+  workletNode?.port.postMessage({ type: "three-band-drive", value: values });
+}
+
+for (const control of threeBandDriveControls) {
+  control.addEventListener("input", updateThreeBandDrive);
+  control.addEventListener("change", updateThreeBandDrive);
+}
+updateThreeBandDrive();
+
 function updateTwelveStringDoubler() {
   const values = [
     Number(twelveStringDoublerControls[0].value) / 100,
@@ -29484,8 +29526,8 @@ async function runGreerLightspeedBrowserSmokeTest(reference, captureView, captur
       Number(effectRow.querySelector("[data-effect]")?.dataset.effect));
     const descriptor = effectDescriptorsById.get("greer-lightspeed-project-authored");
     const note = document.querySelector("[data-greer-lightspeed-note]")?.textContent ?? "";
-    if (EFFECT_NAMES.length !== 163 || rows.length !== 163 ||
-        effectMemory.length !== 163 || ids.some((id, index) => id !== index) ||
+    if (EFFECT_NAMES.length !== 164 || rows.length !== 164 ||
+        effectMemory.length !== 164 || ids.some((id, index) => id !== index) ||
         !EFFECT_NAMES[effectIndex]?.startsWith("Lightspeed · project-authored") ||
         row?.dataset.category !== "drive" ||
         row?.dataset.effectDescriptor !== "greer-lightspeed-project-authored" ||
@@ -29657,8 +29699,8 @@ async function runGruntBoostBrowserSmokeTest(reference, captureView, captureBuff
     const row = document.querySelector(`[data-effect="${effectIndex}"]`)?.closest(".effect-row");
     const ids = rows.map((effectRow) =>
       Number(effectRow.querySelector("[data-effect]")?.dataset.effect));
-    if (EFFECT_NAMES.length !== 163 || rows.length !== 163 ||
-        effectMemory.length !== 163 || ids.some((id, index) => id !== index) ||
+    if (EFFECT_NAMES.length !== 164 || rows.length !== 164 ||
+        effectMemory.length !== 164 || ids.some((id, index) => id !== index) ||
         !EFFECT_NAMES[effectIndex]?.startsWith("Grunt Boost · project-authored") ||
         row?.dataset.category !== "drive" ||
         row?.dataset.effectDescriptor !== "grunt-boost-project-authored" ||
@@ -29798,8 +29840,8 @@ async function runTrebleBoosterBrowserSmokeTest(reference, captureView, captureB
     const ids = rows.map((effectRow) =>
       Number(effectRow.querySelector("[data-effect]")?.dataset.effect));
     const note = document.querySelector("[data-treble-booster-note]")?.textContent ?? "";
-    if (EFFECT_NAMES.length !== 163 || rows.length !== 163 ||
-        effectMemory.length !== 163 || ids.some((id, index) => id !== index) ||
+    if (EFFECT_NAMES.length !== 164 || rows.length !== 164 ||
+        effectMemory.length !== 164 || ids.some((id, index) => id !== index) ||
         !EFFECT_NAMES[effectIndex]?.startsWith("Treble Booster · project-authored") ||
         row?.dataset.category !== "drive" ||
         row?.dataset.effectDescriptor !== "treble-booster" ||
@@ -29966,6 +30008,438 @@ async function runTrebleBoosterBrowserSmokeTest(reference, captureView, captureB
       workletNode?.port.postMessage({
         type: "enable", index, value: previousEffectState[index],
       });
+    });
+    effectCategoryFilter.value = previousCategory;
+    effectSearch.value = previousSearch;
+    updateEffectBrowser();
+    workletNode?.port.postMessage({ type: "reset" });
+    workletNode?.port.postMessage({ type: "capture-reset" });
+  }
+}
+
+async function runThreeBandDriveBrowserSmokeTest(reference, captureView, captureBuffer) {
+  const effectIndex = 163;
+  const previousEffectState = enabledEffects();
+  const previousCategory = effectCategoryFilter.value;
+  const previousSearch = effectSearch.value;
+  const previousControls = threeBandDriveControls.map((control) =>
+    control.type === "checkbox" ? control.checked : control.value);
+  const previousParameters = [...DEFAULT_PARAMETERS.threeBandDrive];
+  const originalWorkletNode = workletNode;
+  let readyMessages = 0;
+  const onReady = (event) => {
+    if (event.data?.type === "ready") readyMessages += 1;
+  };
+  const waitForMessage = (type, predicate = () => true) => new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => {
+      originalWorkletNode.port.removeEventListener("message", onMessage);
+      reject(new Error(`Timed out waiting for ${type} during Three-Band Drive smoke.`));
+    }, 5000);
+    const onMessage = (event) => {
+      if (event.data?.type !== type || !predicate(event.data)) return;
+      clearTimeout(timeout);
+      originalWorkletNode.port.removeEventListener("message", onMessage);
+      resolve(event.data);
+    };
+    originalWorkletNode.port.addEventListener("message", onMessage);
+  });
+  const readMemory = async () => {
+    const token = `three-band-drive-memory-${Date.now()}-${Math.random()}`;
+    const result = waitForMessage("test-effect-memory-result",
+      (data) => data.token === token && data.index === effectIndex);
+    originalWorkletNode.port.postMessage({
+      type: "test-effect-memory", token, index: effectIndex,
+    });
+    return result;
+  };
+  const setMask = async (enabled) => {
+    document.querySelectorAll("[data-effect]").forEach((box) => {
+      const index = Number(box.dataset.effect);
+      const value = index === 0 || (index === effectIndex && enabled);
+      box.checked = value;
+      originalWorkletNode.port.postMessage({ type: "enable", index, value });
+    });
+    const token = `three-band-drive-mask-${Date.now()}-${Math.random()}`;
+    const barrier = waitForMessage("test-barrier-ack", (data) => data.token === token);
+    originalWorkletNode.port.postMessage({ type: "test-barrier", token });
+    await barrier;
+  };
+  const setParameters = (values) => {
+    values.forEach((value, index) => {
+      const control = threeBandDriveControls[index];
+      if (control.type === "checkbox") control.checked = Boolean(value);
+      else control.value = String(value);
+    });
+    updateThreeBandDrive();
+  };
+  const captureLocal = async (enabled, values) => {
+    setParameters(values);
+    await setMask(enabled);
+    const samples = await captureLocalGuitarForNewEffect(
+      "Three-Band Drive", reference, captureView, captureBuffer,
+    );
+    if (samples.length !== reference.samples.length ||
+        samples.some((sample) => !Number.isFinite(sample))) {
+      throw new Error("Three-Band Drive Play capture had invalid length or non-finite samples.");
+    }
+    return samples;
+  };
+  const rms = (samples, firstFrame = 0, lastFrame = reference.frames) => {
+    const first = firstFrame * reference.channels;
+    const last = Math.min(samples.length, lastFrame * reference.channels);
+    let squares = 0;
+    for (let index = first; index < last; index += 1) squares += samples[index] ** 2;
+    return Math.sqrt(squares / Math.max(1, last - first));
+  };
+  const differenceRms = (left, right) => {
+    let squares = 0;
+    const count = Math.min(left.length, right.length);
+    for (let index = 0; index < count; index += 1) {
+      squares += (left[index] - right[index]) ** 2;
+    }
+    return Math.sqrt(squares / Math.max(1, count));
+  };
+  const maxStep = (samples, firstFrame, lastFrame) => {
+    let maximum = 0;
+    const first = Math.max(1, firstFrame) * reference.channels;
+    const last = Math.min(samples.length / reference.channels, lastFrame) *
+      reference.channels;
+    for (let index = first; index < last; index += 1) {
+      maximum = Math.max(maximum,
+        Math.abs(samples[index] - samples[index - reference.channels]));
+    }
+    return maximum;
+  };
+  const strongestFrame = (samples, firstFrame, lastFrame) => {
+    const windowFrames = Math.max(128, Math.floor(audioContext.sampleRate * 0.04));
+    let bestFrame = Math.floor((firstFrame + lastFrame) / 2);
+    let bestEnergy = 0;
+    for (let start = firstFrame; start + windowFrames <= lastFrame;
+         start += Math.max(64, Math.floor(windowFrames / 4))) {
+      let energy = 0;
+      for (let frame = start; frame < start + windowFrames; frame += 1) {
+        for (let channel = 0; channel < reference.channels; channel += 1) {
+          const sample = samples[frame * reference.channels + channel];
+          energy += sample * sample;
+        }
+      }
+      if (energy > bestEnergy) {
+        bestEnergy = energy;
+        bestFrame = start + Math.floor(windowFrames / 2);
+      }
+    }
+    return { frame: bestFrame, energy: bestEnergy };
+  };
+  const callbackBudget = (ready) => {
+    const resolutionMs = Number(ready.timerResolutionEstimateMs);
+    if (!stats || !Number.isFinite(resolutionMs) || resolutionMs >= 0.5) {
+      return {
+        measurable: false,
+        timerResolutionMs: Number.isFinite(resolutionMs) ? resolutionMs : null,
+        reason: "AudioWorklet timer resolution is too coarse for per-callback effect timing.",
+      };
+    }
+    const end = Atomics.load(stats, 0);
+    const start = Math.max(0, end - Math.min(STATS_RING_BLOCKS, 250));
+    const percentages = [];
+    let blockFrames = 0;
+    for (let sequence = start; sequence < end; sequence += 1) {
+      const slot = STATS_HEADER_WORDS +
+        ((sequence % STATS_RING_BLOCKS) * STATS_EFFECT_SLOTS);
+      const elapsedNs = stats[slot + effectIndex];
+      const frames = Math.max(1, stats[slot + EFFECT_NAMES.length + 1]);
+      if (elapsedNs <= 0) continue;
+      blockFrames = frames;
+      percentages.push(elapsedNs / (frames * 1e9 / audioContext.sampleRate) * 100);
+    }
+    if (percentages.length < 64) {
+      return {
+        measurable: false,
+        callbackCount: percentages.length,
+        timerResolutionMs: resolutionMs,
+        reason: "Fewer than 64 callbacks measured active Three-Band Drive processing.",
+      };
+    }
+    percentages.sort((left, right) => left - right);
+    const percentile = (fraction) => percentages[Math.min(
+      percentages.length - 1, Math.ceil(percentages.length * fraction) - 1,
+    )];
+    return {
+      measurable: true,
+      callbackCount: percentages.length,
+      sampleRate: audioContext.sampleRate,
+      blockFrames,
+      timerResolutionMs: resolutionMs,
+      averagePercent: percentages.reduce((sum, value) => sum + value, 0) /
+        percentages.length,
+      p50Percent: percentile(0.5),
+      p95Percent: percentile(0.95),
+      maximumPercent: percentages[percentages.length - 1],
+    };
+  };
+  const captureBothSwitches = async (firstSampleCount, secondSampleCount) => {
+    await setMask(false);
+    const checkbox = document.querySelector(`[data-effect="${effectIndex}"]`);
+    const firstScheduled = waitForMessage("test-effect-enable-scheduled",
+      (data) => data.index === effectIndex && data.value === true &&
+        data.sampleCount === firstSampleCount);
+    const firstApplied = waitForMessage("test-effect-enable-applied",
+      (data) => data.index === effectIndex && data.enabled === true &&
+        data.scheduledSampleCount === firstSampleCount);
+    const secondScheduled = waitForMessage("test-effect-enable-scheduled",
+      (data) => data.index === effectIndex && data.value === false &&
+        data.sampleCount === secondSampleCount);
+    const secondApplied = waitForMessage("test-effect-enable-applied",
+      (data) => data.index === effectIndex && data.enabled === false &&
+        data.scheduledSampleCount === secondSampleCount);
+    const token = Date.now();
+    const resetApplied = waitForMessage("capture-reset-applied",
+      (data) => data.token === token);
+    const originalNode = workletNode;
+    playbackOffset = 0;
+    playTask = startPlayback({
+      resetChain: true,
+      alignSourceStartOnQuantum: true,
+      beforeSourceScheduled: async () => {
+        originalNode.port.postMessage({
+          type: "capture-reset", token, startOnInput: true,
+          resetChainAtInput: true,
+        });
+        originalNode.port.postMessage({
+          type: "test-enable-at-capture-sample", index: effectIndex,
+          value: true, sampleCount: firstSampleCount,
+        });
+        const [reset, scheduled] = await Promise.all([resetApplied, firstScheduled]);
+        if (reset.token !== token || scheduled.captureSampleCount > firstSampleCount) {
+          throw new Error("Three-Band Drive enable was not queued at its live capture boundary.");
+        }
+      },
+    });
+    playTask.catch((error) => setAudioStatus(error.message || String(error), "error"));
+    await Promise.race([
+      playTask,
+      new Promise((_, reject) => setTimeout(
+        () => reject(new Error("Timed out starting the local Three-Band Drive Play capture.")),
+        5000,
+      )),
+    ]);
+    let leadingFrames = 0;
+    for (; leadingFrames < decodedAudio.length; leadingFrames += 1) {
+      if (Array.from({ length: reference.channels }, (_, channel) =>
+        decodedAudio.getChannelData(channel)[leadingFrames]).some((sample) =>
+          Math.abs(sample) > 1e-6)) break;
+    }
+    const expectedSamples = Math.max(
+      0, reference.samples.length - leadingFrames * reference.channels,
+    );
+    const appliedOn = await firstApplied;
+    if (!appliedOn.accepted ||
+        Math.abs(appliedOn.captureSampleCount - firstSampleCount) >
+          256 * reference.channels) {
+      throw new Error(`Three-Band Drive enable missed its sample boundary: ${JSON.stringify(appliedOn)}.`);
+    }
+    checkbox.checked = true;
+    originalNode.port.postMessage({
+      type: "test-enable-at-capture-sample", index: effectIndex,
+      value: false, sampleCount: secondSampleCount,
+    });
+    const scheduledOff = await secondScheduled;
+    if (scheduledOff.captureSampleCount >= secondSampleCount) {
+      throw new Error("Three-Band Drive bypass was queued after its requested capture boundary.");
+    }
+    await waitForCapture(captureView, expectedSamples);
+    stopSource(false);
+    const appliedOff = await secondApplied;
+    if (!appliedOff.accepted ||
+        Math.abs(appliedOff.captureSampleCount - secondSampleCount) >
+          256 * reference.channels || workletNode !== originalNode ||
+        originalNode !== originalWorkletNode) {
+      throw new Error(`Three-Band Drive bypass missed its live boundary or restarted the Worklet: ${JSON.stringify(appliedOff)}.`);
+    }
+    checkbox.checked = false;
+    const output = new Float32Array(reference.samples.length);
+    output.set(
+      new Float32Array(captureBuffer).subarray(0, expectedSamples),
+      leadingFrames * reference.channels,
+    );
+    return {
+      output,
+      switchFrames: [
+        leadingFrames + appliedOn.captureSampleCount / reference.channels,
+        leadingFrames + appliedOff.captureSampleCount / reference.channels,
+      ],
+      workletRestarted: false,
+    };
+  };
+
+  try {
+    const ready = await processorReady;
+    if (!originalWorkletNode || !decodedAudio || !audioContext || !reference ||
+        decodedAudio.numberOfChannels !== 2 || reference.channels !== 2 ||
+        decodedAudio.sampleRate !== 48000 || threeBandDriveControls.length !== 13 ||
+        EFFECT_NAMES.length !== 164 || effectMemory.length !== 164) {
+      throw new Error("Three-Band Drive smoke requires local stereo guitar DI and 164 stable effect slots.");
+    }
+    originalWorkletNode.port.addEventListener("message", onReady);
+    const rows = [...effectsList.querySelectorAll(".effect-row")];
+    const row = document.querySelector(`[data-effect="${effectIndex}"]`)
+      ?.closest(".effect-row");
+    const checkbox = row?.querySelector("[data-effect]");
+    const ids = rows.map((effectRow) =>
+      Number(effectRow.querySelector("[data-effect]")?.dataset.effect));
+    if (ready.indexCapacitySelfTest !== 0 || ready.effects?.[effectIndex] !== "three-band-drive" ||
+        rows.length !== 164 || ids.some((id, index) => id !== index) ||
+        !EFFECT_NAMES[effectIndex]?.startsWith("Three-Band Drive · project-authored partial") ||
+        row?.dataset.category !== "drive" ||
+        row?.querySelector(".effect-number")?.textContent.trim() !== "164" ||
+        row?.querySelector(".effect-category-tag")?.textContent.trim() !== "Drive & fuzz" ||
+        checkbox?.checked || checkbox?.defaultChecked || previousEffectState[effectIndex] ||
+        DEFAULT_PARAMETERS.threeBandDrive.join(",") !== "180,2500,0,0,0,0,0,0,0,0,0,0,0" ||
+        ready.effectPreparation?.count !== 33 ||
+        !(effectMemory[effectIndex] > 0 && effectMemory[effectIndex] <= 512)) {
+      throw new Error(`Three-Band Drive picker, default, preparation, or effect registry failed: ${JSON.stringify({
+        names: EFFECT_NAMES.length, rows: rows.length, lastId: ids.at(-1),
+        effect: ready.effects?.[effectIndex], category: row?.dataset.category,
+        parameters: DEFAULT_PARAMETERS.threeBandDrive,
+        effectMemoryBytes: effectMemory[effectIndex],
+        preparationCount: ready.effectPreparation?.count,
+        indexCapacitySelfTest: ready.indexCapacitySelfTest,
+      })}`);
+    }
+    const expectedBounds = [
+      [threeBandDriveControls[0], "40", "1000", "1"],
+      [threeBandDriveControls[1], "140", "19000", "10"],
+      [threeBandDriveControls[2], "0", "4", "0.01"],
+      [threeBandDriveControls[3], "0", "4", "0.01"],
+      ...threeBandDriveControls.slice(4, 7).map((control) =>
+        [control, "-24", "12", "0.1"]),
+    ];
+    if (expectedBounds.some(([control, minimum, maximum, step]) =>
+      control.min !== minimum || control.max !== maximum || control.step !== step) ||
+        threeBandDriveControls.slice(7).some((control) => control.type !== "checkbox") ||
+        !document.querySelector("[data-three-band-drive-note]")?.textContent
+          .includes("not ToneGrid TRI-DRIVE parity")) {
+      throw new Error("Three-Band Drive must expose bounded controls and its authored-design qualification.");
+    }
+    effectCategoryFilter.value = "drive";
+    effectSearch.value = "three-band drive";
+    updateEffectBrowser();
+    if (row.hidden) throw new Error("The Drive & fuzz picker cannot find Three-Band Drive.");
+    await audioContext.resume();
+    stopSource(false);
+    const neutral = [180, 2500, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+    const driven = [180, 2500, 2.5, 0.8, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+    const dry = await captureLocal(false, neutral);
+    const neutralActive = await captureLocal(true, neutral);
+    let neutralMaximumDifference = 0;
+    for (let index = 0; index < dry.length; index += 1) {
+      neutralMaximumDifference = Math.max(
+        neutralMaximumDifference, Math.abs(dry[index] - neutralActive[index]),
+      );
+    }
+    const active = await captureLocal(true, driven);
+    const dryRms = rms(dry);
+    const activeRms = rms(active);
+    const driveDifferenceRms = differenceRms(active, dry);
+    if (dryRms <= 1e-6 || activeRms <= 1e-6 ||
+        neutralMaximumDifference > 1e-7 || driveDifferenceRms <= 1e-5 ||
+        DEFAULT_PARAMETERS.threeBandDrive.join(",") !== driven.join(",")) {
+      throw new Error(`Three-Band Drive Play, neutral default, or shaping failed: ${JSON.stringify({
+        dryRms, activeRms, neutralMaximumDifference, driveDifferenceRms,
+        parameters: DEFAULT_PARAMETERS.threeBandDrive,
+      })}`);
+    }
+    const callbackLoad = callbackBudget(ready);
+    const memoryBeforeSwitches = await readMemory();
+    const firstFrame = strongestFrame(dry, 256,
+      Math.min(reference.frames - 512, Math.floor(reference.frames * 0.45)));
+    const secondFrame = strongestFrame(dry,
+      Math.min(reference.frames - 512, firstFrame.frame +
+        Math.floor(audioContext.sampleRate * 0.16)),
+      reference.frames - 256,
+    );
+    const leadingFrames = (() => {
+      let frame = 0;
+      for (; frame < decodedAudio.length; frame += 1) {
+        if (Array.from({ length: reference.channels }, (_, channel) =>
+          decodedAudio.getChannelData(channel)[frame]).some((sample) =>
+            Math.abs(sample) > 1e-6)) break;
+      }
+      return frame;
+    })();
+    const firstSampleCount = Math.max(1, firstFrame.frame - leadingFrames) *
+      reference.channels;
+    const secondSampleCount = Math.max(
+      firstSampleCount + 128 * reference.channels,
+      secondFrame.frame - leadingFrames,
+    ) * reference.channels;
+    const switched = await captureBothSwitches(firstSampleCount, secondSampleCount);
+    const switchFrames = switched.switchFrames;
+    const transitionEnd = switchFrames.map((frame) => frame + 256);
+    const baselineStep = Math.max(...switchFrames.map((frame) =>
+      maxStep(dry, frame - 128, frame + 384)));
+    const switchStep = Math.max(...switchFrames.map((frame) =>
+      maxStep(switched.output, frame - 128, frame + 384)));
+    const switchLimit = baselineStep + 0.02;
+    const surroundingRms = switchFrames.map((frame, index) => ({
+      before: rms(switched.output, Math.max(0, frame - 128), frame),
+      after: rms(switched.output, transitionEnd[index], transitionEnd[index] + 128),
+    }));
+    const memoryAfterSwitches = await readMemory();
+    if (firstFrame.energy <= 1e-5 || secondFrame.energy <= 1e-5 ||
+        switchStep > switchLimit ||
+        surroundingRms.some(({ before, after }) => before <= 1e-5 || after <= 1e-5) ||
+        workletNode !== originalWorkletNode || readyMessages !== 0 ||
+        memoryBeforeSwitches.bytes !== memoryAfterSwitches.bytes ||
+        memoryBeforeSwitches.chainMemoryBytes !== memoryAfterSwitches.chainMemoryBytes ||
+        memoryBeforeSwitches.wasmMemoryBytes !== memoryAfterSwitches.wasmMemoryBytes) {
+      throw new Error(`Three-Band Drive live switching introduced a gap, restart, or allocation change: ${JSON.stringify({
+        firstFrame, secondFrame, switchFrames, baselineStep, switchStep, switchLimit,
+        surroundingRms, readyMessages, memoryBeforeSwitches, memoryAfterSwitches,
+      })}`);
+    }
+    return {
+      effectIndex,
+      category: "Drive & fuzz",
+      playPath: "local prerecorded Guitar-TECHS stereo DI through the normal AudioWorklet/WASM chain",
+      effectType: "project-authored partial base-rate ThreeBandDrive core",
+      defaultParameters: neutral,
+      drivenParameters: driven,
+      fixedLatencyFrames: 0,
+      activeEffectStateBytes: memoryAfterSwitches.bytes,
+      neutralMaximumDifference,
+      driveDifferenceRms,
+      liveOnOffSwitch: {
+        frames: switchFrames,
+        sampleCounts: [firstSampleCount, secondSampleCount],
+        baselineMaximumStep: baselineStep,
+        switchMaximumStep: switchStep,
+        maximumAllowedStep: switchLimit,
+        surroundingRms,
+        workletRestarted: false,
+        readyMessagesDuringTest: readyMessages,
+        memoryStable: memoryBeforeSwitches.bytes === memoryAfterSwitches.bytes &&
+          memoryBeforeSwitches.chainMemoryBytes === memoryAfterSwitches.chainMemoryBytes &&
+          memoryBeforeSwitches.wasmMemoryBytes === memoryAfterSwitches.wasmMemoryBytes,
+      },
+      callbackBudget: callbackLoad,
+      nativeProcessAllocations: 0,
+      memoryBeforeSwitches,
+      memoryAfterSwitches,
+      ToneGridTriDriveParity: false,
+    };
+  } finally {
+    stopSource(false);
+    if (originalWorkletNode) originalWorkletNode.port.removeEventListener("message", onReady);
+    threeBandDriveControls.forEach((control, index) => {
+      if (control.type === "checkbox") control.checked = previousControls[index];
+      else control.value = previousControls[index];
+    });
+    DEFAULT_PARAMETERS.threeBandDrive = previousParameters;
+    updateThreeBandDrive();
+    document.querySelectorAll("[data-effect]").forEach((box, index) => {
+      box.checked = previousEffectState[index];
+      workletNode?.port.postMessage({ type: "enable", index, value: previousEffectState[index] });
     });
     effectCategoryFilter.value = previousCategory;
     effectSearch.value = previousSearch;
@@ -30345,8 +30819,8 @@ async function runToneMasterTubeBiasTremoloBrowserSmokeTest(reference, captureVi
     const checkbox = row?.querySelector("[data-effect]");
     const ids = rows.map((effectRow) =>
       Number(effectRow.querySelector("[data-effect]")?.dataset.effect));
-    if (EFFECT_NAMES.length !== 163 || rows.length !== 163 ||
-        effectMemory.length !== 163 || ids.some((id, index) => id !== index) ||
+    if (EFFECT_NAMES.length !== 164 || rows.length !== 164 ||
+        effectMemory.length !== 164 || ids.some((id, index) => id !== index) ||
         !EFFECT_NAMES[effectIndex]?.startsWith("Tube Bias Tremolo") ||
         row?.dataset.category !== "modulation" ||
         row.querySelector(".effect-number")?.textContent.trim() !== "155" ||
@@ -30561,8 +31035,8 @@ async function runSpectralReverbBrowserSmokeTest(reference, captureView, capture
     const checkbox = row?.querySelector("[data-effect]");
     const ids = rows.map((effectRow) =>
       Number(effectRow.querySelector("[data-effect]")?.dataset.effect));
-    if (EFFECT_NAMES.length !== 163 || rows.length !== 163 ||
-        effectMemory.length !== 163 || ids.some((id, index) => id !== index) ||
+    if (EFFECT_NAMES.length !== 164 || rows.length !== 164 ||
+        effectMemory.length !== 164 || ids.some((id, index) => id !== index) ||
         !EFFECT_NAMES[effectIndex]?.startsWith("Spectral Reverb · project-authored") ||
         row?.dataset.category !== "reverb" ||
         row.querySelector(".effect-number")?.textContent.trim() !== "156" ||
@@ -30745,8 +31219,8 @@ async function runChamberReverbBrowserSmokeTest(reference, captureView, captureB
     const checkbox = row?.querySelector("[data-effect]");
     const ids = rows.map((effectRow) =>
       Number(effectRow.querySelector("[data-effect]")?.dataset.effect));
-    if (EFFECT_NAMES.length !== 163 || rows.length !== 163 ||
-        effectMemory.length !== 163 || ids.some((id, index) => id !== index) ||
+    if (EFFECT_NAMES.length !== 164 || rows.length !== 164 ||
+        effectMemory.length !== 164 || ids.some((id, index) => id !== index) ||
         !EFFECT_NAMES[effectIndex]?.startsWith("Chamber Reverb · project-authored") ||
         row?.dataset.category !== "reverb" ||
         row.querySelector(".effect-number")?.textContent.trim() !== "157" ||
@@ -30952,8 +31426,8 @@ async function runDattorroReverbBrowserSmokeTest(reference, captureView, capture
     const ids = rows.map((effectRow) =>
       Number(effectRow.querySelector("[data-effect]")?.dataset.effect));
     if (ready.indexCapacitySelfTest !== 0 || ready.effects?.[effectIndex] !== "dattorro-reverb" ||
-        EFFECT_NAMES.length !== 163 || rows.length !== 163 ||
-        effectMemory.length !== 163 || ids.some((id, index) => id !== index) ||
+        EFFECT_NAMES.length !== 164 || rows.length !== 164 ||
+        effectMemory.length !== 164 || ids.some((id, index) => id !== index) ||
         !EFFECT_NAMES[effectIndex]?.startsWith("Dattorro Reverb · project-authored") ||
         row?.dataset.category !== "reverb" ||
         row.querySelector(".effect-number")?.textContent.trim() !== "163" ||
@@ -33875,7 +34349,7 @@ async function runToneTiltBrowserSmokeTest(reference, captureView, captureBuffer
     const modeValues = [...shelfTiltMode.options].map((option) => option.value);
     if (!row || row.dataset.category !== "eq" ||
         row.querySelector(".effect-category-tag")?.textContent.trim() !== "Equalizer" ||
-        !checkbox || pickerRows.length !== 163 || EFFECT_NAMES.length !== 163 ||
+        !checkbox || pickerRows.length !== 164 || EFFECT_NAMES.length !== 164 ||
         effectMemory.length !== EFFECT_NAMES.length || !(effectMemory[effectIndex] > 0) ||
         modeValues.join(",") !== "0,1,2,3" ||
         shelfTiltMode.options[0].value !== "0" ||
@@ -34241,8 +34715,8 @@ async function runAdtSpreadBrowserSmokeTest(reference, captureView, captureBuffe
         decodedAudio.numberOfChannels !== 2 || reference.channels !== 2 ||
         !row || row.dataset.category !== "stereo" ||
         row.querySelector(".effect-category-tag")?.textContent.trim() !== "Stereo & image" ||
-        document.querySelectorAll(".effect-row").length !== 163 ||
-        EFFECT_NAMES.length !== 163 || effectMemory.length !== EFFECT_NAMES.length ||
+        document.querySelectorAll(".effect-row").length !== 164 ||
+        EFFECT_NAMES.length !== 164 || effectMemory.length !== EFFECT_NAMES.length ||
         modeOptions.join(",") !== "0,1,2,3" ||
         adtControls.length !== 6 ||
         enhancerControls[11].min !== "-24" || enhancerControls[11].max !== "24" ||
@@ -38183,7 +38657,7 @@ async function runFastHardGateBrowserSmokeTest(reference, captureView, captureBu
       floorMaximum: fastHardGateFloor.max,
       sidechainSource: previousSidechainSource,
     };
-    if (EFFECT_NAMES.length !== 163 || rows.length !== 163 ||
+    if (EFFECT_NAMES.length !== 164 || rows.length !== 164 ||
         effectMemory.length !== EFFECT_NAMES.length || ids.some((id, index) => id !== index) ||
         !row || row.dataset.category !== "dynamics" ||
         row.querySelector(".effect-category-tag")?.textContent.trim() !== "Dynamics" ||
@@ -54528,7 +55002,7 @@ async function runBrowserSelfTest() {
     }
     const knownCategories = new Set([...effectCategoryFilter.options].map((option) => option.value));
         const expectedEffectIds = Array.from({ length: EFFECT_NAMES.length }, (_, index) => index);
-    const focusedEffectOnly = ["studio-pan-delay", "essex-vibe", "stadium-dynamics-sidechain", "fast-hard-gate", "gate-expander", "adaptive-noise-reducer", "fractal-plex-verb", "fractal-plex-detune", "fractal-plex-time-lfo", "cabinet-ir-filters", "muff-fuzz", "glooper", "deluxe-looper", "phrase-looper", "shuffling-looper", "fractal-tremolo-start-phase", "ladder-filter", "stereo-harmonic-tremolo", "step-tremolo", "heliosphere-delay", "dynamic-bloom", "crystal-echoes", "crisscross-delay", "tesselator-delay", "acoustic-simulator", "porta-box424", "prime-eleven-reverb", "spring-reverb", "room-reverb-tail-modes", "reverse-reverb", "prime-bbd-delay", "feedbacker", "project-shimmer-verb", "xr1-wow-flutter", "mice-distortion", "treble-booster", "audio-driven-synth", "tone-master-tube-bias-tremolo", "synth-texture-reverb", "five-band-eq", "prime-drum-machine", "fractal-global-mix-delay", "delay-tap-tempo", "project-tap-tempo", "fractal-multitap-global-mix", "fractal-resonator", "fractal-resonator-input-gain", "fractal-chromatic-pitch", "compressor-gain-reduction", "pedal-compressor-sidechain", "optical-compressor-sidechain", "fet-compressor-sidechain", "rhythm-tap-delay", "fractal-tzf-auto", "tonegrid-session-recorder", "dattorro-reverb", "nonlinear-reverb", "effect-switch-continuity"].includes(
+    const focusedEffectOnly = ["studio-pan-delay", "essex-vibe", "stadium-dynamics-sidechain", "fast-hard-gate", "gate-expander", "adaptive-noise-reducer", "fractal-plex-verb", "fractal-plex-detune", "fractal-plex-time-lfo", "cabinet-ir-filters", "muff-fuzz", "glooper", "deluxe-looper", "phrase-looper", "shuffling-looper", "fractal-tremolo-start-phase", "ladder-filter", "stereo-harmonic-tremolo", "step-tremolo", "heliosphere-delay", "dynamic-bloom", "crystal-echoes", "crisscross-delay", "tesselator-delay", "acoustic-simulator", "porta-box424", "prime-eleven-reverb", "spring-reverb", "room-reverb-tail-modes", "reverse-reverb", "prime-bbd-delay", "feedbacker", "project-shimmer-verb", "xr1-wow-flutter", "mice-distortion", "treble-booster", "three-band-drive", "audio-driven-synth", "tone-master-tube-bias-tremolo", "synth-texture-reverb", "five-band-eq", "prime-drum-machine", "fractal-global-mix-delay", "delay-tap-tempo", "project-tap-tempo", "fractal-multitap-global-mix", "fractal-resonator", "fractal-resonator-input-gain", "fractal-chromatic-pitch", "compressor-gain-reduction", "pedal-compressor-sidechain", "optical-compressor-sidechain", "fet-compressor-sidechain", "rhythm-tap-delay", "fractal-tzf-auto", "tonegrid-session-recorder", "dattorro-reverb", "nonlinear-reverb", "effect-switch-continuity"].includes(
       new URLSearchParams(location.search).get("selftest"),
     ) || new URLSearchParams(location.search).get("selftest") === "noise-gate-sidechain" ||
       new URLSearchParams(location.search).get("selftest") === "optical-compressor-sidechain" ||
@@ -56073,10 +56547,10 @@ async function runBrowserSelfTest() {
     effectCategoryFilter.dispatchEvent(new Event("change", { bubbles: true }));
     const driveIds = effectRows.filter((row) => !row.hidden)
       .map((row) => Number(row.querySelector("[data-effect]").dataset.effect));
-      if (driveIds.join(",") !== "9,10,11,12,13,14,46,70,73,80,82,85,88,89,130,142,151,157,160,161" ||
-          effectCount.value !== `20 of ${effectRows.length}` ||
+      if (driveIds.join(",") !== "9,10,11,12,13,14,46,70,73,80,82,85,88,89,130,142,151,157,160,161,163" ||
+          effectCount.value !== `21 of ${effectRows.length}` ||
         JSON.stringify(enabledEffects()) !== JSON.stringify(initialEffectState)) {
-      throw new Error("The Drive & fuzz filter must include Treble/Grunt Boost, distortion, fuzz, crusher, and three-stage processors while preserving the current chain state.");
+      throw new Error("The Drive & fuzz filter must include Treble/Grunt Boost, Three-Band Drive, distortion, fuzz, crusher, and three-stage processors while preserving the current chain state.");
     }
     const originalMercatorParameters = [...DEFAULT_PARAMETERS.mercatorDistortion];
     mercatorDistortionControls[0].value = "0.62";
@@ -56958,6 +57432,8 @@ async function runBrowserSelfTest() {
     parityEnabled[161] = false;
     // Dattorro Reverb has focused browser/WASM coverage, not a CLI reference stage.
     parityEnabled[162] = false;
+    // Three-Band Drive has focused browser/WASM coverage, not a CLI reference stage.
+    parityEnabled[163] = false;
     const activeProcessorIndices = parityEnabled
         .map((enabled, index) => enabled && index > 0 && index !== 94 && index !== 95
         ? index : -1)
@@ -58077,6 +58553,23 @@ async function runBrowserSelfTest() {
           chamberReverb: smoke,
         });
         document.title = "PASS · Chamber Reverb browser test";
+        return;
+      }
+      if (new URLSearchParams(location.search).get("selftest") === "three-band-drive") {
+        testResult.textContent = "Playing local Guitar-TECHS DI through project-authored Three-Band Drive and checking live switching…";
+        const smoke = await runThreeBandDriveBrowserSmokeTest(
+          reference, captureView, captureBuffer,
+        );
+        testResult.dataset.status = "passed";
+        testResult.textContent = JSON.stringify({
+          result: "passed",
+          browser: navigator.userAgent,
+          sampleRate: audioContext.sampleRate,
+          channels: reference.channels,
+          frames: reference.frames,
+          threeBandDrive: smoke,
+        });
+        document.title = "PASS · Three-Band Drive browser test";
         return;
       }
       if (new URLSearchParams(location.search).get("selftest") === "dattorro-reverb") {

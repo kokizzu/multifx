@@ -599,6 +599,7 @@
         <label class="effect-row" data-category="drive" data-effect-descriptor="grunt-boost-project-authored"><input type="checkbox" data-effect="160"><span class="effect-number">161</span><span class="effect-name">Grunt Boost · project-authored, no Fender parity</span><span class="effect-default">0 dB safe default · 0–20 dB boost · disabled by default</span><span class="effect-category-tag">Drive &amp; fuzz</span></label>
         <label class="effect-row" data-category="drive" data-effect-descriptor="treble-booster"><input type="checkbox" data-effect="161"><span class="effect-number">162</span><span class="effect-name">Treble Booster · project-authored, no Rangemaster parity</span><span class="effect-default">500 Hz high-pass · +6 dB boost · 0 dB level · disabled by default</span><span class="effect-category-tag">Drive &amp; fuzz</span></label>
         <label class="effect-row" data-category="reverb"><input type="checkbox" data-effect="162"><span class="effect-number">163</span><span class="effect-name">Dattorro Reverb · project-authored plate tank</span><span class="effect-default">Room · 1.5 s · 12 ms pre-delay · 40% color · 15% mix · disabled by default</span><span class="effect-category-tag">Reverb</span></label>
+        <label class="effect-row" data-category="drive"><input type="checkbox" data-effect="163"><span class="effect-number">164</span><span class="effect-name">Three-Band Drive · project-authored partial base-rate design</span><span class="effect-default">180 / 2,500 Hz crossovers · clean bands · disabled by default</span><span class="effect-category-tag">Drive &amp; fuzz</span></label>
       </div>
       <p id="effects-empty" class="effects-empty" hidden>No processors match this search.</p>
       <div class="gain-controls">
@@ -931,6 +932,27 @@
           <label class="mix-control" for="treble-booster-smoothing-ms"><span>Parameter smoothing · project range 0–100 ms</span><output for="treble-booster-smoothing-ms">10 ms</output><input id="treble-booster-smoothing-ms" data-effect-descriptor="treble-booster" data-effect-parameter="smoothing_ms" type="range" min="0" max="100" step="1" value="10"></label>
         </div>
         <p class="hint" data-treble-booster-note>The XRecer XR1 Effects List names Treble Booster and gives Dallas Rangemaster as its reference, but publishes no model-specific controls, ranges, defaults, DSP, or latency. The high-pass filter, boost, level, mix, smoothing, and all numeric settings here are project-authored; this is not an analog circuit model and no Rangemaster or XR1 DSP or sound parity is claimed. <a href="https://wiki.xrecer.com/docs/effect-list/index.html" target="_blank" rel="noreferrer">XRecer XR1 Effects List</a>.</p>
+      </div>
+      <div class="effect-parameter-group" aria-label="Three-Band Drive project-authored controls">
+        <h3>Three-Band Drive · project-authored partial base-rate design</h3>
+        <div class="gain-controls">
+          <label class="mix-control" for="three-band-drive-low-mid-hz"><span>Low / mid crossover · project range 40–1,000 Hz</span><output for="three-band-drive-low-mid-hz">180 Hz</output><input id="three-band-drive-low-mid-hz" type="range" min="40" max="1000" step="1" value="180"></label>
+          <label class="mix-control" for="three-band-drive-mid-high-hz"><span>Mid / high crossover · project range 140–19,000 Hz</span><output for="three-band-drive-mid-high-hz">2,500 Hz</output><input id="three-band-drive-mid-high-hz" type="range" min="140" max="19000" step="10" value="2500"></label>
+          <label class="mix-control" for="three-band-drive-mid-drive"><span>Mid-band drive · project range 0–4</span><output for="three-band-drive-mid-drive">0.00</output><input id="three-band-drive-mid-drive" type="range" min="0" max="4" step="0.01" value="0"></label>
+          <label class="mix-control" for="three-band-drive-high-drive"><span>High-band drive · project range 0–4</span><output for="three-band-drive-high-drive">0.00</output><input id="three-band-drive-high-drive" type="range" min="0" max="4" step="0.01" value="0"></label>
+          <label class="mix-control" for="three-band-drive-low-level-db"><span>Low level · project range −24…+12 dB</span><output for="three-band-drive-low-level-db">0.0 dB</output><input id="three-band-drive-low-level-db" type="range" min="-24" max="12" step="0.1" value="0"></label>
+          <label class="mix-control" for="three-band-drive-mid-level-db"><span>Mid level · project range −24…+12 dB</span><output for="three-band-drive-mid-level-db">0.0 dB</output><input id="three-band-drive-mid-level-db" type="range" min="-24" max="12" step="0.1" value="0"></label>
+          <label class="mix-control" for="three-band-drive-high-level-db"><span>High level · project range −24…+12 dB</span><output for="three-band-drive-high-level-db">0.0 dB</output><input id="three-band-drive-high-level-db" type="range" min="-24" max="12" step="0.1" value="0"></label>
+        </div>
+        <div class="effect-scene-controls" aria-label="Three-band mute and solo controls">
+          <label for="three-band-drive-low-mute"><input id="three-band-drive-low-mute" type="checkbox"> Mute low</label>
+          <label for="three-band-drive-mid-mute"><input id="three-band-drive-mid-mute" type="checkbox"> Mute mid</label>
+          <label for="three-band-drive-high-mute"><input id="three-band-drive-high-mute" type="checkbox"> Mute high</label>
+          <label for="three-band-drive-low-solo"><input id="three-band-drive-low-solo" type="checkbox"> Solo low</label>
+          <label for="three-band-drive-mid-solo"><input id="three-band-drive-mid-solo" type="checkbox"> Solo mid</label>
+          <label for="three-band-drive-high-solo"><input id="three-band-drive-high-solo" type="checkbox"> Solo high</label>
+        </div>
+        <p class="hint" data-three-band-drive-note>This project-authored partial base-rate three-band drive exposes clean low, shaped mid/high, level, mute, and solo controls. It uses the existing shared Float32 chain after input decoding and before output encoding, with no added fixed latency and no audio resampling. A neutral 0 drive / 0 dB setting passes guitar through unchanged. This is not ToneGrid TRI-DRIVE parity; no vendor DSP, oversampling, circuit behavior, or sound match is claimed.</p>
       </div>
       <div class="effect-parameter-group" aria-label="Twelve-String Doubler project-authored controls">
         <h3>Twelve-String Doubler · project-authored</h3>
