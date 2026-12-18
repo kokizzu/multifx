@@ -47,6 +47,7 @@
         <button id="session-record-stop" class="button" type="button" disabled>Stop recording</button>
         <a id="session-record-dry-download" class="button" hidden>Download dry DI WAV</a>
         <a id="session-record-download" class="button" hidden>Download processed WAV</a>
+        <a id="session-record-tone-download" class="button" hidden>Download start-tone snapshot JSON</a>
       </div>
       <div id="session-record-range" class="effect-browser-controls" aria-label="Trim aligned dry and processed takes" hidden>
         <label for="session-record-range-start">Start frame (inclusive)
@@ -60,7 +61,7 @@
         <a id="session-record-trim-download" class="button" hidden>Download trimmed processed WAV</a>
         <p class="hint session-record-range-hint">Choose an inclusive start frame and exclusive end frame. The same sample-aligned range is exported from both WAVs; full takes remain available above.</p>
       </div>
-      <p id="session-record-status" class="hint" role="status">Records dry input and final processed output on the same audio frames as local PCM16 WAV files. Five-minute limit; no upload.</p>
+      <p id="session-record-status" class="hint" role="status">Records dry input and final processed output as aligned local PCM16 WAV files, with a JSON snapshot of supported tone settings from recording start. Five-minute limit; no upload.</p>
       <div class="progress-track" aria-label="Playback progress"><span id="progress-fill"></span></div>
       <p class="hint">Play sends the selected file through the enabled processors and to your browser’s audio output.</p>
       <div class="section-heading">

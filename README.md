@@ -347,7 +347,7 @@ The automated graph fixture references the repository-local A2 example in every 
 
 ## Paired browser DI recording
 
-The local browser recorder exports raw AudioWorklet input and final processed output as frame-aligned PCM16 WAV files from one shared bounded Float32 ring. It adds no DSP stage or in-chain conversion; see PROJECT_REQUIREMENTS.md and LATENCY_AND_QUALITY.md for the ring budget, CPU measurement, limits, and remaining ToneGrid RECORD work.
+The local browser recorder exports raw AudioWorklet input and final processed output as frame-aligned PCM16 WAV files from one shared bounded Float32 ring. It also exports a privacy-safe JSON snapshot of supported browser tone settings captured when recording starts; the JSON and both WAV filenames share one take ID. Later tone edits do not change the snapshot. It omits scene names, model/IR assets, device identities, and controller bindings, and does not describe the full native graph. The snapshot adds no DSP, audio buffer, or in-chain conversion; see PROJECT_REQUIREMENTS.md and LATENCY_AND_QUALITY.md for recorder limits and remaining ToneGrid RECORD work.
 
 ## Paired browser DI recording
 

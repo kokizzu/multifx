@@ -7337,6 +7337,25 @@ original Blob references and full-length download links remained intact. Codec
 tests also cover mono, stereo, mono-dry/stereo-processed metadata, fresh RIFF
 headers, empty/reversed/out-of-bounds ranges, and source immutability.
 
+## Browser recording-start tone snapshot — 2026-12-19
+
+Each browser take now also offers a JSON sidecar containing only the
+browser-supported tone settings captured at Record start. The same UUID is used
+in the snapshot and dry/processed WAV filenames. The HeadlessChrome 151 local
+Guitar-TECHS test changes an effect after recording begins and verifies the
+downloaded snapshot retains the original effect mask; it also checks the same
+take ID, audio dimensions, frame/drop counts, and exclusion of private paths,
+source names, device IDs, and controller IDs. In the recorded run, the two WAVs
+and sidecar describe 48,128 frames at 48 kHz with zero drops; the JSON is 5,446
+bytes.
+
+Snapshot generation is on the browser control path at recording start, and
+completion metadata is added after capture. It adds 0% audio DSP callback work,
+0 ring/chain/WASM bytes, no fixed latency, and no PCM conversion. The JSON string
+and Blob are temporary browser-side data; Blob backing storage and control-path
+serialization time were not measured. It is not a full graph, asset, device,
+calibration, controller, or persistent session snapshot.
+
 Trimming runs from the browser control path after recording. It reads each
 44-byte source header, creates 44 B of new header bytes per exported track, and
 uses Blob slices for the PCM ranges rather than allocating a PCM sample array.
@@ -7345,9 +7364,11 @@ fixed latency, and in-chain PCM conversions are all zero. Browser Blob backing
 storage is implementation-managed and unmeasured; trim control-path CPU is not
 separately benchmarked, so no callback-budget percentage is claimed.
 
-Full ToneGrid RECORD parity is still open: editable takes, session/tone
-snapshots, multitrack guitar/backing, punch-in and multi-range editing, broader
-formats, Android/Linux capture and export, and Windows range editing/export.
+Full ToneGrid RECORD parity is still open: persistent full-graph session/tone
+snapshots, editable takes, multitrack guitar/backing, punch-in and multi-range
+editing, broader formats, Android/Linux capture and export, and Windows range
+editing/export. The browser's recording-start sidecar covers supported scene
+fields only.
 Basic sample-aligned trim/export is covered in the browser; Windows currently
 records paired takes but does not provide the same range-edit workflow.
 

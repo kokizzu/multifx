@@ -292,6 +292,19 @@ dropped count, and exports the identical contiguous prefix. Nothing is uploaded.
 The worker reports PCM chunk-copy/encoding and final Blob assembly time as
 worker CPU time, separate from the audio callback.
 
+At Record start, capture the browser scene's currently supported effect mask,
+output-DSP settings, clean-boost value, and serialized per-effect parameters.
+Keep that snapshot immutable for the take even if the user changes the tone
+while recording. Export it as a local JSON sidecar whose UUID is also present
+in both WAV filenames. Include the take's sample rate, channel counts, exact
+frame count, and dropped-frame count. Fail closed to the explicitly supported
+scene fields: omit scene names, model and impulse-response assets, device and
+controller identities, calibration profiles, and parameters that have no
+browser scene serializer. This sidecar is a useful recording-start reference,
+not a restorable full graph or persistent multitrack session. Serialize on the
+browser control path and finalize after recording; do not add work to the
+AudioWorklet callback, DSP chain, ring, or sample-conversion path.
+
 After capture, let the user export a shared half-open frame range `[start,end)`
 from both WAVs. Validate each source header and its own channel count, require
 `0 <= start < end <= capturedFrames`, preserve the original full-length takes,

@@ -9,6 +9,10 @@ import {
 import { inspectOggOpusIR, OGG_OPUS_IR_LIMITS } from "./ogg_opus.js";
 import { runMuffFuzzBrowserSmokeTest as runMuffFuzzBrowserSmokeTestModule } from "./muff_fuzz_smoke.js";
 import { BrowserSessionRecorder } from "./session_recorder.mjs";
+import {
+  completeSessionToneSnapshot,
+  createSessionToneSnapshot,
+} from "./session_tone_snapshot.mjs";
 import { trimSessionRecorderPair } from "./session_recorder_wav.mjs";
 import { mountJamFretboard } from "./jam_fretboard.js";
 import {
@@ -2259,6 +2263,7 @@ const sessionRecordButton = document.querySelector("#session-record-button");
 const sessionRecordStopButton = document.querySelector("#session-record-stop");
 const sessionRecordDryDownload = document.querySelector("#session-record-dry-download");
 const sessionRecordDownload = document.querySelector("#session-record-download");
+const sessionRecordToneDownload = document.querySelector("#session-record-tone-download");
 const sessionRecordRange = document.querySelector("#session-record-range");
 const sessionRecordRangeStart = document.querySelector("#session-record-range-start");
 const sessionRecordRangeEnd = document.querySelector("#session-record-range-end");
@@ -8011,6 +8016,7 @@ let sessionRecorder = null;
 let sessionRecordResult = null;
 let sessionRecordDryObjectUrl = null;
 let sessionRecordObjectUrl = null;
+let sessionRecordToneObjectUrl = null;
 let sessionRecordTrimResult = null;
 let sessionRecordTrimDryObjectUrl = null;
 let sessionRecordTrimObjectUrl = null;
@@ -8050,6 +8056,8 @@ function finalizeSessionRecording(recorder, result) {
   sessionRecordDryObjectUrl = null;
   if (sessionRecordObjectUrl) URL.revokeObjectURL(sessionRecordObjectUrl);
   sessionRecordObjectUrl = null;
+  if (sessionRecordToneObjectUrl) URL.revokeObjectURL(sessionRecordToneObjectUrl);
+  sessionRecordToneObjectUrl = null;
   if (sessionRecordTrimDryObjectUrl) URL.revokeObjectURL(sessionRecordTrimDryObjectUrl);
   sessionRecordTrimDryObjectUrl = null;
   if (sessionRecordTrimObjectUrl) URL.revokeObjectURL(sessionRecordTrimObjectUrl);
@@ -8061,6 +8069,9 @@ function finalizeSessionRecording(recorder, result) {
   sessionRecordDownload.hidden = true;
   sessionRecordDownload.removeAttribute("href");
   sessionRecordDownload.removeAttribute("download");
+  sessionRecordToneDownload.hidden = true;
+  sessionRecordToneDownload.removeAttribute("href");
+  sessionRecordToneDownload.removeAttribute("download");
   sessionRecordTrimDryDownload.hidden = true;
   sessionRecordTrimDryDownload.removeAttribute("href");
   sessionRecordTrimDryDownload.removeAttribute("download");
@@ -8071,14 +8082,36 @@ function finalizeSessionRecording(recorder, result) {
   if (result?.dryBlob instanceof Blob && result?.processedBlob instanceof Blob &&
       result.frames > 0) {
     const filenameTime = new Date().toISOString().replaceAll(":", "-");
+    const takeSuffix = recorder.takeId;
     sessionRecordDryObjectUrl = URL.createObjectURL(result.dryBlob);
     sessionRecordDryDownload.href = sessionRecordDryObjectUrl;
-    sessionRecordDryDownload.download = `multifx-dry-${filenameTime}.wav`;
+    sessionRecordDryDownload.download = `multifx-dry-${filenameTime}-${takeSuffix}.wav`;
     sessionRecordDryDownload.hidden = false;
     sessionRecordObjectUrl = URL.createObjectURL(result.processedBlob);
     sessionRecordDownload.href = sessionRecordObjectUrl;
-    sessionRecordDownload.download = `multifx-processed-${filenameTime}.wav`;
+    sessionRecordDownload.download = `multifx-processed-${filenameTime}-${takeSuffix}.wav`;
     sessionRecordDownload.hidden = false;
+    let toneSnapshotStatus = "· recording-start tone snapshot ready";
+    try {
+      const toneSnapshotText = completeSessionToneSnapshot(
+        recorder.toneSnapshotText,
+        {
+          frames: result.frames,
+          sampleRate: result.sampleRate,
+          dryChannels: result.dryChannels,
+          channels: result.channels,
+          droppedFrames: result.droppedFrames,
+        },
+      );
+      sessionRecordToneObjectUrl = URL.createObjectURL(new Blob(
+        [toneSnapshotText], { type: "application/json" },
+      ));
+      sessionRecordToneDownload.href = sessionRecordToneObjectUrl;
+      sessionRecordToneDownload.download = `multifx-tone-${filenameTime}-${takeSuffix}.json`;
+      sessionRecordToneDownload.hidden = false;
+    } catch {
+      toneSnapshotStatus = "· recording-start tone snapshot could not be finalized";
+    }
     sessionRecordRangeStart.min = "0";
     sessionRecordRangeStart.max = String(result.frames - 1);
     sessionRecordRangeStart.value = "0";
@@ -8089,8 +8122,8 @@ function finalizeSessionRecording(recorder, result) {
     const seconds = result.frames / result.sampleRate;
     const dropped = Number(result.droppedFrames) || 0;
     sessionRecordStatus.textContent = dropped > 0
-      ? `Both tracks stop at the same first queue overflow · ${dropped} frames dropped · ${seconds.toFixed(2)} s aligned · ${bytesLabel(result.totalWavBytes)} combined PCM16 WAV data.`
-      : `Aligned DI + processed pair ready · ${seconds.toFixed(2)} s · ${result.dryChannels} dry / ${result.channels} processed channels at ${result.sampleRate} Hz · ${bytesLabel(result.totalWavBytes)} combined PCM16 WAV data.`;
+      ? `Both tracks stop at the same first queue overflow · ${dropped} frames dropped · ${seconds.toFixed(2)} s aligned · ${bytesLabel(result.totalWavBytes)} combined PCM16 WAV data ${toneSnapshotStatus}.`
+      : `Aligned DI + processed pair ready · ${seconds.toFixed(2)} s · ${result.dryChannels} dry / ${result.channels} processed channels at ${result.sampleRate} Hz · ${bytesLabel(result.totalWavBytes)} combined PCM16 WAV data ${toneSnapshotStatus}.`;
   } else {
     sessionRecordStatus.textContent = result?.message ||
       "No aligned dry and processed audio pair was captured. Start playback while recording, then stop to export.";
@@ -8136,6 +8169,10 @@ async function startSessionRecording() {
   if (!workletNode || !decodedAudio || !audioContext || preparedChannels < 1) {
     throw new Error("Load an audio file and wait for the processor before recording.");
   }
+  const takeId = crypto.randomUUID();
+  const toneSnapshotText = createRecordingToneSnapshot(
+    takeId, new Date().toISOString(),
+  );
   const recorder = new BrowserSessionRecorder({
     node: workletNode,
     channels: preparedChannels,
@@ -8144,7 +8181,7 @@ async function startSessionRecording() {
       if (message.type === "started") {
         updateSessionRecorderButtons();
         const maxPairWavBytes = 2 * (44 + message.maximumFrames * message.channels * 2);
-        sessionRecordStatus.textContent = `Aligned dry and processed capture is live; pre-play silence is retained in both tracks. Press Play to start · fixed ring ${bytesLabel(message.ringBytes)} · five-minute pair cap ${bytesLabel(maxPairWavBytes)}.`;
+        sessionRecordStatus.textContent = `Aligned dry and processed capture is live; pre-play silence is retained in both tracks. A start-tone JSON snapshot will be paired with the WAVs. Press Play to start · fixed ring ${bytesLabel(message.ringBytes)} · five-minute pair cap ${bytesLabel(maxPairWavBytes)}.`;
       } else if (message.type === "session-recorder-sealed" ||
                  message.type === "session-recorder-limit" ||
                  message.type === "session-recorder-overflow") {
@@ -8156,6 +8193,8 @@ async function startSessionRecording() {
       }
     },
   });
+  recorder.takeId = takeId;
+  recorder.toneSnapshotText = toneSnapshotText;
   sessionRecorder = recorder;
   sessionRecordButton.disabled = true;
   sessionRecordStopButton.disabled = true;
@@ -9802,6 +9841,47 @@ function renderEffectSceneOptions() {
 function refreshEffectSceneStorage() {
   effectSceneStorage = readEffectSceneStorage();
   renderEffectSceneOptions();
+}
+
+function captureCurrentEffectScene(name) {
+  return {
+    name,
+    enabled: enabledEffects(),
+    outputDsp: parseBrowserOutputDspSettings(DEFAULT_PARAMETERS.outputDsp),
+    cleanBoostDb: Number(DEFAULT_PARAMETERS.cleanBoostDb),
+    parameters: {
+      [GRUNT_BOOST_SCENE_EFFECT_ID]: {
+        [GRUNT_BOOST_SCENE_PARAMETER_ID]: Number(DEFAULT_PARAMETERS.gruntBoostDb),
+      },
+      [DATTORRO_SCENE_EFFECT_ID]: dattorroSceneParameterObject(),
+      [ENVELOPE_WAH_SCENE_EFFECT_ID]: envelopeWahSceneParameterObject(),
+      [STUDIO_COMPRESSOR_SCENE_EFFECT_ID]: studioCompressorSceneParameterObject(),
+      [GUITAR_GRAPHIC_EQ_SCENE_EFFECT_ID]: guitarGraphicEQSceneParameterObject(),
+      [STANDARD_DELAY_SCENE_EFFECT_ID]: standardDelaySceneParameterObject(),
+      [TONE_TILT_SCENE_EFFECT_ID]: {
+        gain_db: Number(DEFAULT_PARAMETERS.shelfTiltEQ[2]),
+      },
+    },
+  };
+}
+
+function createRecordingToneSnapshot(takeId, capturedAt) {
+  const slots = emptyEffectSceneSlots();
+  slots[0] = captureCurrentEffectScene("Recording start");
+  const [scene] = parseEffectSceneDocument({
+    schemaVersion: EFFECT_SCENE_SCHEMA_VERSION,
+    slots,
+  });
+  if (!scene) throw new Error("Could not validate the current recording-start tone.");
+  return createSessionToneSnapshot({
+    takeId,
+    capturedAt,
+    sampleRate: audioContext.sampleRate,
+    dryChannels: preparedChannels,
+    processedChannels: preparedChannels,
+    effectCatalogVersion: 1,
+    scene,
+  });
 }
 
 function saveSelectedEffectScene() {
@@ -45139,6 +45219,7 @@ async function runToneGridSessionRecorderBrowserSmokeTest(
   Atomics.store(captureInputView, 0, 0);
   Atomics.store(captureInputView, 1, 0);
 
+  const startingEnabledMask = enabledEffects();
   sessionRecordButton.click();
   const startInfo = await Promise.race([
     sessionRecordStartTask,
@@ -45156,6 +45237,13 @@ async function runToneGridSessionRecorderBrowserSmokeTest(
       routeReady: Boolean(workletNode && decodedAudio && audioContext),
     })}.`);
   }
+
+  const effectCheckboxes = [...document.querySelectorAll("[data-effect]")];
+  const editedEffectIndex = effectCheckboxes.length > 0 ? 0 : -1;
+  if (editedEffectIndex < 0) throw new Error("The browser effect mask is unavailable.");
+  const editedEffectCheckbox = effectCheckboxes[editedEffectIndex];
+  editedEffectCheckbox.checked = !startingEnabledMask[editedEffectIndex];
+  editedEffectCheckbox.dispatchEvent(new Event("change", { bubbles: true }));
 
   playbackOffset = 0;
   if (playButton.disabled) {
@@ -45201,6 +45289,7 @@ async function runToneGridSessionRecorderBrowserSmokeTest(
       result.ringBytes !== 36 + 65536 * (result.dryChannels + result.channels) * 4 ||
       wasmMemoryBytes !== originalMemoryBytes || chainMemoryBytes !== originalChainBytes ||
       sessionRecorder || sessionRecordDryDownload.hidden || sessionRecordDownload.hidden ||
+      sessionRecordToneDownload.hidden ||
       sessionRecordRange.hidden ||
       !sessionRecordDryDownload.download.endsWith(".wav") ||
       !sessionRecordDownload.download.endsWith(".wav")) {
@@ -45224,6 +45313,40 @@ async function runToneGridSessionRecorderBrowserSmokeTest(
       processedDownloadHidden: sessionRecordDownload.hidden,
     })}`);
   }
+
+  const toneIdMatch = sessionRecordToneDownload.download.match(
+    /^multifx-tone-.*-([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\.json$/i,
+  );
+  const dryIdMatch = sessionRecordDryDownload.download.match(
+    /-([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\.wav$/i,
+  );
+  const processedIdMatch = sessionRecordDownload.download.match(
+    /-([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\.wav$/i,
+  );
+  if (!toneIdMatch || !dryIdMatch || !processedIdMatch ||
+      toneIdMatch[1] !== dryIdMatch[1] || toneIdMatch[1] !== processedIdMatch[1]) {
+    throw new Error("The start-tone sidecar and both WAV downloads do not share one take ID.");
+  }
+  const snapshotResponse = await fetch(sessionRecordToneDownload.href);
+  if (!snapshotResponse.ok) throw new Error("The session tone sidecar could not be read back.");
+  const snapshotText = await snapshotResponse.text();
+  const toneSnapshot = JSON.parse(snapshotText);
+  if (toneSnapshot.take_id !== toneIdMatch[1] ||
+      toneSnapshot.snapshot_kind !== "recording-start" ||
+      toneSnapshot.audio.sample_rate_hz !== result.sampleRate ||
+      toneSnapshot.audio.dry_channels !== result.dryChannels ||
+      toneSnapshot.audio.processed_channels !== result.channels ||
+      toneSnapshot.capture.frames !== result.frames ||
+      toneSnapshot.capture.dropped_frames !== result.droppedFrames ||
+      JSON.stringify(toneSnapshot.tone.enabled_effect_slots) !==
+        JSON.stringify(startingEnabledMask) ||
+      editedEffectCheckbox.checked === startingEnabledMask[editedEffectIndex] ||
+      snapshotText.includes("source_filename") || snapshotText.includes("model_path") ||
+      snapshotText.includes("device_id") || snapshotText.includes("controller_id")) {
+    throw new Error("The saved tone sidecar changed after live edits or contains mismatched/private metadata.");
+  }
+  editedEffectCheckbox.checked = startingEnabledMask[editedEffectIndex];
+  editedEffectCheckbox.dispatchEvent(new Event("change", { bubbles: true }));
 
   const audio = await audioContext.decodeAudioData(await result.blob.arrayBuffer());
   if (audio.sampleRate !== result.sampleRate || audio.numberOfChannels !== result.channels ||
@@ -45341,6 +45464,12 @@ async function runToneGridSessionRecorderBrowserSmokeTest(
     dryCapturedRms,
     dryPeak,
     outputRms,
+    toneSnapshot: {
+      schemaVersion: toneSnapshot.schema_version,
+      sidecarBytes: snapshotText.length,
+      sameTakeIdAsBothWavs: true,
+      startTonePreservedAfterLiveEdit: true,
+    },
     trimmedRange,
     sameWorklet: true,
     addedDspStages: 0,

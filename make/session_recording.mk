@@ -9,9 +9,12 @@ test-windows-session-recorder:
 
 .PHONY: test-session-recorder-codec
 test-session-recorder-codec:
+	$(NODE) --check web/app.js
 	$(NODE) --check web/session_recorder.mjs
 	$(NODE) --check web/session_recorder_worker.js
+	$(NODE) --check web/session_tone_snapshot.mjs
 	$(NODE) --test tests/test_session_recorder_codec.mjs
+	$(NODE) --test tests/test_session_tone_snapshot.mjs
 	$(NODE) tests/bench_session_recorder_ring.mjs
 
 .PHONY: web-test-session-recorder

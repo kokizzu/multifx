@@ -1,0 +1,136 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+
+import {
+  completeSessionToneSnapshot,
+  createSessionToneSnapshot,
+} from "../web/session_tone_snapshot.mjs";
+
+const takeId = "4c9dc3f4-6b95-4fd8-8b0b-0c1d9b57c42e";
+
+function scene() {
+  return {
+    name: "/private/home/user/session-name",
+    enabled: [true, false, true],
+    outputDsp: {
+      modulation: {
+        enabled: false,
+        type: "chorus",
+        voices: {
+          chorus: { rate_hz: 0.5, depth_percent: 25, level_percent: 100 },
+          tremolo: { rate_hz: 4, depth_percent: 50, level_percent: 100 },
+          phaser: { rate_hz: 0.8, depth_percent: 20, level_percent: 100 },
+          flanger: { rate_hz: 0.2, depth_percent: 40, level_percent: 100 },
+        },
+      },
+      delay: { enabled: false, time_ms: 350, feedback_percent: 25, mix_percent: 25 },
+      reverb: {
+        enabled: false, mode: "room", time_seconds: 1.5,
+        predelay_ms: 12, color_percent: 40, mix_percent: 15,
+      },
+      spread: {
+        enabled: false, offset_ms: 15, wobble_percent: 25,
+        crossover_hz: 130, mix_percent: 100, wobble_enabled: true,
+        crossover_enabled: true, diffuse_enabled: true,
+      },
+    },
+    cleanBoostDb: 3.5,
+    parameters: {
+      "dattorro-reverb": {
+        mode: "plate", time_seconds: 2.4, predelay_ms: 18,
+        color_percent: 50, mix_percent: 24,
+      },
+      "tone-tilt": { gain_db: -1.25 },
+    },
+  };
+}
+
+function snapshotText(value = scene()) {
+  return createSessionToneSnapshot({
+    takeId,
+    capturedAt: "2026-12-19T03:00:00.000Z",
+    sampleRate: 48000,
+    dryChannels: 2,
+    processedChannels: 2,
+    scene: value,
+  });
+}
+
+test("pairs an immutable recording-start tone snapshot with exact take dimensions", () => {
+  const captured = scene();
+  const startText = snapshotText(captured);
+  const start = JSON.parse(startText);
+  captured.name = "later private scene title";
+  captured.enabled[0] = false;
+  captured.outputDsp.delay.time_ms = 777;
+  captured.parameters["tone-tilt"].gain_db = 4;
+
+  const completed = JSON.parse(completeSessionToneSnapshot(startText, {
+    frames: 12345,
+    sampleRate: 48000,
+    dryChannels: 2,
+    channels: 2,
+    droppedFrames: 7,
+  }));
+
+  assert.equal(completed.format, "multifx.session-tone-snapshot");
+  assert.equal(completed.schema_version, 1);
+  assert.equal(completed.snapshot_kind, "recording-start");
+  assert.equal(completed.take_id, takeId);
+  assert.equal(completed.effect_catalog.id, "multifx.browser-effect-slots");
+  assert.equal(completed.effect_catalog.slot_count, 3);
+  assert.deepEqual(completed.tone.enabled_effect_slots, [true, false, true]);
+  assert.equal(completed.tone.output_dsp.modulation.enabled, false);
+  assert.equal(completed.tone.output_dsp.modulation.type, "chorus");
+  assert.equal(completed.tone.output_dsp.modulation.voices.chorus.rate_hz, 0.5);
+  assert.equal(completed.tone.output_dsp.delay.time_ms, 350);
+  assert.equal(completed.tone.output_dsp.reverb.mode, "room");
+  assert.equal(completed.tone.output_dsp.spread.offset_ms, 15);
+  assert.equal(completed.tone.parameters["tone-tilt"].gain_db, -1.25);
+  assert.deepEqual(completed.capture, {
+    frames: 12345,
+    dropped_frames: 7,
+    truncated: true,
+  });
+  assert.deepEqual(completed.audio, {
+    sample_rate_hz: 48000,
+    dry_channels: 2,
+    processed_channels: 2,
+    encoding: "pcm_s16le",
+  });
+  assert.equal(Object.hasOwn(completed, "name"), false);
+  assert.equal(Object.hasOwn(completed.tone, "name"), false);
+  assert.ok(!JSON.stringify(completed).includes("/private/home/user"));
+  assert.ok(!JSON.stringify(completed).includes("later private scene title"));
+  assert.ok(start.capture === undefined);
+});
+
+test("omits unlisted fields without leaking private paths or source names", () => {
+  const withPrivateFields = scene();
+  withPrivateFields.source_filename = "private-guitar.wav";
+  withPrivateFields.parameters["tone-tilt"].model_path = "/home/user/model.nam";
+  const serialized = snapshotText(withPrivateFields);
+  assert.ok(!serialized.includes("private-guitar.wav"));
+  assert.ok(!serialized.includes("/home/user/model.nam"));
+  assert.ok(!serialized.includes("source_filename"));
+  assert.ok(!serialized.includes("model_path"));
+});
+
+test("rejects malformed identifiers, masks, and take dimension mismatches", () => {
+  assert.throws(() => createSessionToneSnapshot({
+    takeId: "private/session-id", capturedAt: "2026-12-19T03:00:00.000Z",
+    sampleRate: 48000, dryChannels: 2, processedChannels: 2, scene: scene(),
+  }), /UUID/);
+
+  const invalidMask = scene();
+  invalidMask.enabled[1] = 1;
+  assert.throws(() => snapshotText(invalidMask), /effect mask/);
+
+  const startText = snapshotText();
+  assert.throws(() => completeSessionToneSnapshot(startText, {
+    frames: 100, sampleRate: 44100, dryChannels: 2, channels: 2, droppedFrames: 0,
+  }), /does not match/);
+  assert.throws(() => completeSessionToneSnapshot(startText, {
+    frames: 0, sampleRate: 48000, dryChannels: 2, channels: 2, droppedFrames: 0,
+  }), /frames/);
+});
