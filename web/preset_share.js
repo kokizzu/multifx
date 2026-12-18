@@ -86,10 +86,11 @@ function requireParameterList(parameters, label) {
   }
 }
 
-function validateOutputDsp(value, hasReverb, label, allowSpring) {
-  requireExactKeys(value, hasReverb
-    ? ["modulation", "delay", "reverb"]
-    : ["modulation", "delay"], `${label} output DSP`);
+function validateOutputDsp(value, hasReverb, label, allowSpring, hasSpread = false) {
+  requireExactKeys(value, hasSpread
+    ? ["modulation", "delay", "reverb", "spread"]
+    : hasReverb ? ["modulation", "delay", "reverb"]
+      : ["modulation", "delay"], `${label} output DSP`);
   requireExactKeys(value.modulation, ["enabled", "type", "voices"], `${label} modulation`);
   requireExactKeys(value.modulation.voices,
     ["chorus", "tremolo", "phaser", "flanger"], `${label} modulation voices`);
@@ -140,6 +141,30 @@ function validateOutputDsp(value, hasReverb, label, allowSpring) {
       throw new Error(`${label} reverb settings are invalid.`);
     }
   }
+  if (hasSpread) {
+    requireExactKeys(value.spread,
+      ["enabled", "offset_ms", "wobble_percent", "crossover_hz",
+        "mix_percent", "wobble_enabled", "crossover_enabled",
+        "diffuse_enabled"], `${label} Stereo Spread`);
+    const spread = value.spread;
+    if (typeof spread.enabled !== "boolean" ||
+        typeof spread.wobble_enabled !== "boolean" ||
+        typeof spread.crossover_enabled !== "boolean" ||
+        typeof spread.diffuse_enabled !== "boolean" ||
+        typeof spread.offset_ms !== "number" || !Number.isFinite(spread.offset_ms) ||
+        spread.offset_ms < -24 || spread.offset_ms > 24 ||
+        typeof spread.wobble_percent !== "number" ||
+        !Number.isFinite(spread.wobble_percent) ||
+        spread.wobble_percent < 0 || spread.wobble_percent > 100 ||
+        typeof spread.crossover_hz !== "number" ||
+        !Number.isFinite(spread.crossover_hz) ||
+        spread.crossover_hz < 32.5 || spread.crossover_hz > 520 ||
+        typeof spread.mix_percent !== "number" ||
+        !Number.isFinite(spread.mix_percent) ||
+        spread.mix_percent < 0 || spread.mix_percent > 100) {
+      throw new Error(`${label} Stereo Spread settings are invalid.`);
+    }
+  }
 }
 
 function validatePresetShape(preset) {
@@ -148,15 +173,15 @@ function validatePresetShape(preset) {
     "tempo", "quality", "stages", "assets", "controllers", "scenes",
   ], ["output_dsp"], "Preset document");
   if (preset.format !== "multifx.preset" ||
-      ![2, 3, 4, 5].includes(preset.schema_version)) {
-    throw new Error("Preset sharing supports native schema versions 2 through 5.");
+      ![2, 3, 4, 5, 6].includes(preset.schema_version)) {
+    throw new Error("Preset sharing supports native schema versions 2 through 6.");
   }
   if ((preset.schema_version >= 3) !== Object.hasOwn(preset, "output_dsp")) {
     throw new Error("Preset output DSP fields do not match its schema version.");
   }
   if (Object.hasOwn(preset, "output_dsp")) {
     validateOutputDsp(preset.output_dsp, preset.schema_version >= 4, "Preset",
-      preset.schema_version >= 5);
+      preset.schema_version >= 5, preset.schema_version >= 6);
   }
   requireId(preset.id, "Preset ID");
   requireName(preset.name, "Preset name");
@@ -210,7 +235,8 @@ function validatePresetShape(preset) {
         throw new Error("Preset scene output DSP requires native schema v3 or later.");
       }
       validateOutputDsp(scene.output_dsp, preset.schema_version >= 4,
-        `Preset scene ${index + 1}`, preset.schema_version >= 5);
+        `Preset scene ${index + 1}`, preset.schema_version >= 5,
+        preset.schema_version >= 6);
     }
     if (sceneIds.has(scene.id) || !Array.isArray(scene.overrides) ||
         scene.overrides.length > 13) {

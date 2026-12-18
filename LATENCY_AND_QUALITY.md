@@ -6975,17 +6975,17 @@ Existing in-chain Chorus/Flanger/Phaser keep their 8 Hz free-rate ceiling; only
 the separate output modulation route uses the source-referenced 10 Hz ceiling.
 Output depth is mapped to existing algorithm-specific controls and a linear
 per-effect Level follows the selected modulator. Processing order is modulation,
-delay, then Dattorro reverb. Native preset schema v5 retains the v4 output
-settings; native v1–v4 preserve prior values and migrate the Spring route
-disabled. Browser scene/share schema v12 and the native-v5 importer persist and
-apply separate output reverb routes; earlier browser scene schemas v1–v11
-preserve prior settings and reject the Spring mode. The Spring output
-route reuses the project's separately authored Spring processor, remains off by
-default, and does not claim ToneGrid or AELAPSE code, DSP, settings, topology, or
-sound parity. The pinned source applies Tone Tilt per NAM pedal and implements
-ADT Stereo Spread as a separate output node; Multifx's serial picker stages do
-not supply those placements. The per-NAM Tone Tilt setting, ADT output route,
-and Android full-graph integration remain open.
+delay, then Dattorro reverb. Native preset schema v5 introduced Spring while
+retaining the v4 output settings; native v1–v4 preserve prior values and migrate
+Spring disabled. Browser scene/share schema v12 and the native-v5 importer
+introduced the separate Spring route; browser v1–v11 preserve prior settings
+and reject Spring. Current formats are native v6 and browser scene v13, which
+add the separate Stereo Spread route described below. Spring reuses the
+project's independently authored processor and does not claim ToneGrid or
+AELAPSE code, DSP, settings, topology, or sound parity. The pinned source applies
+Tone Tilt per NAM pedal and implements Stereo Spread as a separate output node;
+the standalone ADT output route is now implemented, while per-NAM Tone Tilt and
+Android full-graph integration remain open.
 
 The benchmark used an AMD Ryzen 9 5950X (32 logical CPUs), GCC 13.3.0, CMake
 Release, 48 kHz stereo, 128-frame callbacks (2.6667 ms budget), 2,000 warm-up
@@ -7112,10 +7112,10 @@ reader checks remain manual.
 
 ## Tone Tilt native preset and browser scene persistence (2026-12-18)
 
-Tone Tilt now persists as the existing `tone-tilt` native graph stage and in the
-supported browser native-v2/v3/v4/v5 preset subset. Browser effect scenes and
-reviewed scene-share packages use schema v12 and retain its single `gain_db`
-value; older scene schemas v1–v11 still migrate without inventing Tone Tilt
+Tone Tilt persists as the existing `tone-tilt` native graph stage and in the
+supported browser native-v2–v6 preset subset. Its single `gain_db` value was
+introduced in browser scene schema v12 and remains available in current schema
+v13; older scene schemas v1–v11 still migrate without inventing Tone Tilt
 settings. The control remains fixed at 1 kHz with a neutral 0 dB default and
 −6…+6 dB bounds. The native stage uses the existing 128 B `ShelfTiltEQ` state;
 the browser reuses its prepared effect ID 27 and AudioWorklet chain. There is no
@@ -7172,11 +7172,16 @@ whole-graph, browser, Android, or target-device guarantees.
 
 The route is persisted in native preset schema v6, including scene overrides;
 v1–v5 migrate with Spread disabled and reject version-inappropriate fields.
-Browser scene schema v12 and its preset/share import path still lack this
-separate route. The native WASAPI graph, Linux JACK graph, Android Float32
-boundary contract, and MinGW/Wine preset-host smoke use the same prepared graph
-contract. At every host boundary, captured PCM is decoded once before the
-shared Float32 chain and the final Float32 render is encoded once before the
-output endpoint. Effects do not perform ADC/DAC or PCM-format conversion
-between stages. Full Android graph integration, browser/WASM Spread, physical
-endpoint continuity, and human listening remain open.
+Browser scene schema v13 persists the route, and the browser's strict preset
+importer and reviewed share package accept native v6. Schemas v1–v12 migrate
+with Spread disabled. HeadlessChrome 151 Play/capture on local 48 kHz
+Guitar-TECHS stereo DI verifies native-v6 import, audible on/off output, bounded
+256-frame transitions, no silent blocks, no AudioWorklet restart, and stable
+chain/WASM memory. A millisecond-resolution worklet timer makes browser
+per-callback CPU unavailable; it is reported as unavailable, not zero. The
+native WASAPI graph and Linux JACK graph use the prepared graph contract;
+Android's Float32 boundary contract is tested, but its full output graph is not
+integrated. Captured PCM is decoded once at the input boundary, all stages share
+Float32, and final render is encoded once at the output boundary. Effects do
+not perform ADC/DAC or PCM-format conversion between stages. Physical endpoint
+continuity and human listening remain manual.

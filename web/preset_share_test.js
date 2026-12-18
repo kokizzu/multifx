@@ -45,6 +45,14 @@ const outputDspV5 = {
   ...clone(outputDspV4),
   reverb: { ...clone(outputDspV4.reverb), mode: "spring" },
 };
+const outputDspV6 = {
+  ...clone(outputDspV5),
+  spread: {
+    enabled: true, offset_ms: 12.5, wobble_percent: 37,
+    crossover_hz: 165, mix_percent: 85, wobble_enabled: true,
+    crossover_enabled: true, diffuse_enabled: false,
+  },
+};
 
 const presetV3 = {
   format: "multifx.preset",
@@ -128,6 +136,14 @@ const presetV5 = {
   output_dsp: clone(outputDspV5),
 };
 presetV5.scenes[0].output_dsp = clone(outputDspV5);
+const presetV6 = {
+  ...clone(presetV5),
+  schema_version: 6,
+  id: "private-v6-preset",
+  name: "Private v6 rig",
+  output_dsp: clone(outputDspV6),
+};
+presetV6.scenes[0].output_dsp = clone(outputDspV6);
 
 async function run() {
   try {
@@ -188,6 +204,25 @@ async function run() {
       packageV5.preset.scenes[0].output_dsp.reverb.mode === "spring" &&
       parsePortablePresetShare(generatedV5.text).schema_version === 5,
     "Schema-v5 shares should preserve the Spring output reverb route.");
+    const generatedV6 = buildPortablePresetShare(presetV6);
+    const packageV6 = JSON.parse(generatedV6.text);
+    assert(packageV6.dependencies.preset_schema_version === 6 &&
+      packageV6.preset.output_dsp.spread.enabled &&
+      packageV6.preset.output_dsp.spread.offset_ms === 12.5 &&
+      packageV6.preset.scenes[0].output_dsp.spread.diffuse_enabled === false &&
+      parsePortablePresetShare(generatedV6.text).schema_version === 6,
+    "Schema-v6 shares should preserve the separate Stereo Spread output route.");
+    const spreadInV5 = clone(presetV5);
+    spreadInV5.output_dsp.spread = clone(outputDspV6.spread);
+    spreadInV5.scenes[0].output_dsp.spread = clone(outputDspV6.spread);
+    let spreadInV5Rejected = false;
+    try {
+      buildPortablePresetShare(spreadInV5);
+    } catch {
+      spreadInV5Rejected = true;
+    }
+    assert(spreadInV5Rejected,
+      "Schema-v5 shares must reject Stereo Spread introduced in schema v6.");
     const springInV4 = clone(presetV4);
     springInV4.output_dsp.reverb.mode = "spring";
     springInV4.scenes[0].output_dsp.reverb.mode = "spring";
@@ -350,7 +385,7 @@ async function run() {
     result.dataset.status = "passed";
     result.textContent = JSON.stringify({
       status: "passed",
-      schema_versions: [2, 3, 4, 5],
+      schema_versions: [2, 3, 4, 5, 6],
       included_stage_count: packageValue.preset.stages.length,
       generated_bytes: new TextEncoder().encode(generatedV3.text).byteLength,
       generation_ms: Number(generationMs.toFixed(3)),

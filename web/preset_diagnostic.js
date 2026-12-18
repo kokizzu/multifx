@@ -110,18 +110,24 @@ function requireFinite(value, minimum, maximum, label) {
   return value;
 }
 
-function copyOutputDsp(value, label, allowLegacy = false, allowSpring = true) {
-  const hasReverb = !allowLegacy && isRecord(value) &&
+function copyOutputDsp(
+  value, label, allowLegacy = false, allowSpring = true, allowSpread = false,
+) {
+  const hasSpread = allowSpread && isRecord(value) &&
+    Object.keys(value).length === 4 &&
+    ["modulation", "delay", "reverb", "spread"].every((key) => Object.hasOwn(value, key));
+  const hasReverb = !allowLegacy && !allowSpread && isRecord(value) &&
     Object.keys(value).length === 3 &&
     ["modulation", "delay", "reverb"].every((key) => Object.hasOwn(value, key));
-  const hasLegacyShape = allowLegacy && isRecord(value) &&
+  const hasLegacyShape = allowLegacy && !allowSpread && isRecord(value) &&
     Object.keys(value).length === 2 &&
     ["modulation", "delay"].every((key) => Object.hasOwn(value, key));
-  if (!hasReverb && !hasLegacyShape) {
+  if (!hasSpread && !hasReverb && !hasLegacyShape) {
     throw new Error(`${label} output DSP is invalid.`);
   }
-  requireExactKeys(value, hasReverb
-    ? ["modulation", "delay", "reverb"] : ["modulation", "delay"],
+  requireExactKeys(value, hasSpread
+    ? ["modulation", "delay", "reverb", "spread"]
+    : hasReverb ? ["modulation", "delay", "reverb"] : ["modulation", "delay"],
   `${label} output DSP`);
   requireExactKeys(value.modulation, ["enabled", "type", "voices"], `${label} modulation`);
   requireExactKeys(value.delay, ["enabled", "time_ms", "feedback_percent", "mix_percent"], `${label} delay`);
@@ -156,7 +162,7 @@ function copyOutputDsp(value, label, allowLegacy = false, allowSpring = true) {
       mix_percent: requireFinite(delay.mix_percent, 0, 100, `${label} delay mix`),
     },
   };
-  if (hasReverb) {
+  if (hasReverb || hasSpread) {
     requireExactKeys(reverb,
       ["enabled", "mode", "time_seconds", "predelay_ms", "color_percent", "mix_percent"],
       `${label} reverb`);
@@ -172,6 +178,34 @@ function copyOutputDsp(value, label, allowLegacy = false, allowSpring = true) {
       predelay_ms: requireFinite(reverb.predelay_ms, 0, 100, `${label} reverb pre-delay`),
       color_percent: requireFinite(reverb.color_percent, 0, 100, `${label} reverb color`),
       mix_percent: requireFinite(reverb.mix_percent, 0, 100, `${label} reverb mix`),
+    };
+  }
+  if (hasSpread) {
+    const spread = value.spread;
+    requireExactKeys(spread, [
+      "enabled", "offset_ms", "wobble_percent", "crossover_hz",
+      "mix_percent", "wobble_enabled", "crossover_enabled",
+      "diffuse_enabled",
+    ], `${label} Stereo Spread`);
+    if (typeof spread.enabled !== "boolean" ||
+        typeof spread.wobble_enabled !== "boolean" ||
+        typeof spread.crossover_enabled !== "boolean" ||
+        typeof spread.diffuse_enabled !== "boolean") {
+      throw new Error(`${label} Stereo Spread is invalid.`);
+    }
+    result.spread = {
+      enabled: spread.enabled,
+      offset_ms: requireFinite(spread.offset_ms, -24, 24,
+        `${label} Stereo Spread offset`),
+      wobble_percent: requireFinite(spread.wobble_percent, 0, 100,
+        `${label} Stereo Spread wobble`),
+      crossover_hz: requireFinite(spread.crossover_hz, 32.5, 520,
+        `${label} Stereo Spread crossover`),
+      mix_percent: requireFinite(spread.mix_percent, 0, 100,
+        `${label} Stereo Spread mix`),
+      wobble_enabled: spread.wobble_enabled,
+      crossover_enabled: spread.crossover_enabled,
+      diffuse_enabled: spread.diffuse_enabled,
     };
   }
   return result;
@@ -309,7 +343,7 @@ function normalizeSummary(value) {
   const allowed = new Set([...required, ...optional]);
   if (Object.keys(value).some((key) => !allowed.has(key)) ||
       required.some((key) => !Object.hasOwn(value, key)) ||
-      ![2, 3, 4, 5].includes(value.source_schema_version)) {
+      ![2, 3, 4, 5, 6].includes(value.source_schema_version)) {
     throw new Error("Preset summary version is unsupported.");
   }
 
@@ -404,6 +438,7 @@ function normalizeSummary(value) {
         scene.output_dsp, `Scene ${index + 1}`,
         value.source_schema_version === 3,
         value.source_schema_version >= 5,
+        value.source_schema_version >= 6,
       );
     }
     return result;
@@ -422,6 +457,7 @@ function normalizeSummary(value) {
     summary.output_dsp = copyOutputDsp(
       value.output_dsp, "Preset", value.source_schema_version === 3,
       value.source_schema_version >= 5,
+      value.source_schema_version >= 6,
     );
   }
   if (new TextEncoder().encode(JSON.stringify(summary)).byteLength > MAX_SUMMARY_BYTES) {
@@ -433,11 +469,11 @@ function normalizeSummary(value) {
 export function buildBrowserPresetDiagnosticSummary(documentValue) {
   requireRecord(documentValue, "Native preset");
   if (documentValue.format !== "multifx.preset" ||
-      ![2, 3, 4, 5].includes(documentValue.schema_version) ||
+      ![2, 3, 4, 5, 6].includes(documentValue.schema_version) ||
       !Array.isArray(documentValue.stages) || !Array.isArray(documentValue.scenes) ||
       !Array.isArray(documentValue.assets) || documentValue.assets.length > 1 ||
       !Array.isArray(documentValue.controllers) || documentValue.controllers.length !== 0) {
-    throw new Error("Only validated browser-supported native v2-v5 presets can be summarized.");
+    throw new Error("Only validated browser-supported native v2-v6 presets can be summarized.");
   }
   const namAssetStage = documentValue.stages.find((stage) => stage.effect_id === "nam-amp");
   const assetsById = new Map(documentValue.assets.map((asset) => {

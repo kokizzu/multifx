@@ -122,6 +122,49 @@ async function run() {
       springPresetSummary.output_dsp.reverb.mode === "spring" &&
       springPresetSummary.scenes[0].output_dsp.reverb.mode === "spring",
     "The diagnostic summary should preserve schema-v5 Spring output settings.");
+    const spreadPresetForSummary = structuredClone(springPresetForSummary);
+    spreadPresetForSummary.schema_version = 6;
+    const spreadParameters = {
+      enabled: true,
+      offset_ms: 12.5,
+      wobble_percent: 37,
+      crossover_hz: 165,
+      mix_percent: 85,
+      wobble_enabled: true,
+      crossover_enabled: true,
+      diffuse_enabled: false,
+    };
+    spreadPresetForSummary.output_dsp.spread = structuredClone(spreadParameters);
+    spreadPresetForSummary.scenes[0].output_dsp.spread = structuredClone(
+      spreadParameters,
+    );
+    const spreadPresetSummary = buildBrowserPresetDiagnosticSummary(
+      spreadPresetForSummary,
+    );
+    assert(spreadPresetSummary.source_schema_version === 6 &&
+      spreadPresetSummary.output_dsp.spread.offset_ms === 12.5 &&
+      spreadPresetSummary.scenes[0].output_dsp.spread.enabled === true,
+    "The diagnostic summary should preserve validated native-v6 Stereo Spread settings.");
+    const spreadInV5Preset = structuredClone(spreadPresetForSummary);
+    spreadInV5Preset.schema_version = 5;
+    let spreadInV5Rejected = false;
+    try {
+      buildBrowserPresetDiagnosticSummary(spreadInV5Preset);
+    } catch {
+      spreadInV5Rejected = true;
+    }
+    assert(spreadInV5Rejected,
+      "The diagnostic summary must reject Stereo Spread in a native-v5 preset.");
+    const missingV6Spread = structuredClone(spreadPresetForSummary);
+    delete missingV6Spread.output_dsp.spread;
+    let missingV6SpreadRejected = false;
+    try {
+      buildBrowserPresetDiagnosticSummary(missingV6Spread);
+    } catch {
+      missingV6SpreadRejected = true;
+    }
+    assert(missingV6SpreadRejected,
+      "The diagnostic summary must reject a native-v6 preset without its required Stereo Spread state.");
     const springInV4Preset = structuredClone(v4PresetForSummary);
     springInV4Preset.output_dsp.reverb.mode = "spring";
     let springInV4Rejected = false;

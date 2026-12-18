@@ -32,7 +32,7 @@ async function run() {
     const generationMs = performance.now() - start;
     const packageValue = JSON.parse(preview.textContent);
     assert(packageValue.format === "multifx.scene-share" &&
-      packageValue.share_schema_version === 1 && packageValue.schemaVersion === 12,
+      packageValue.share_schema_version === 1 && packageValue.schemaVersion === 13,
     "The share package should envelope the current versioned scene schema.");
     assert(packageValue.dependencies.effect_catalog.id === "multifx.browser-effect-slots" &&
       packageValue.dependencies.effect_catalog.version === 1 &&
@@ -65,20 +65,26 @@ async function run() {
       packageValue.slots[0].outputDsp.reverb.mode === "plate" &&
       packageValue.slots[0].outputDsp.reverb.mix_percent === 28,
     "Portable export should retain post-chain Dattorro settings.");
-    const springSource = JSON.parse(localStorage.getItem("tabletfx.effect-scenes.v12"));
+    assert(JSON.stringify(packageValue.slots[0].outputDsp.spread) === JSON.stringify({
+      enabled: true, offset_ms: 12.5, wobble_percent: 37,
+      crossover_hz: 165, mix_percent: 85, wobble_enabled: true,
+      crossover_enabled: true, diffuse_enabled: false,
+    }), "Portable export should retain the separate Stereo Spread output route.");
+    const springSource = JSON.parse(localStorage.getItem("tabletfx.effect-scenes.v13"));
     springSource.slots[0].outputDsp.reverb.mode = "spring";
     const springPackage = buildPortableSceneShare(
       JSON.stringify(springSource), packageValue.dependencies.effect_catalog.slots,
     );
-    assert(springPackage.document.schemaVersion === 12 &&
+    assert(springPackage.document.schemaVersion === 13 &&
       springPackage.document.slots[0].outputDsp.reverb.mode === "spring",
     "Portable export should retain the separate Spring output-reverb route.");
-    const springInV11 = JSON.parse(localStorage.getItem("tabletfx.effect-scenes.v12"));
+    const springInV11 = JSON.parse(localStorage.getItem("tabletfx.effect-scenes.v13"));
     springInV11.schemaVersion = 11;
+    delete springInV11.slots[0].outputDsp.spread;
     const portableV11 = buildPortableSceneShare(
       JSON.stringify(springInV11), packageValue.dependencies.effect_catalog.slots,
     );
-    assert(portableV11.document.schemaVersion === 12 &&
+    assert(portableV11.document.schemaVersion === 13 &&
       portableV11.document.slots[0].outputDsp.reverb.mode === "plate",
     "Schema-v11 plate settings should still migrate into the current share format.");
     springInV11.slots[0].outputDsp.reverb.mode = "spring";
@@ -92,7 +98,7 @@ async function run() {
     }
     assert(springInV11Rejected,
       "Schema-v11 shares must reject the Spring mode introduced in schema v12.");
-    const legacyV10 = JSON.parse(localStorage.getItem("tabletfx.effect-scenes.v12"));
+    const legacyV10 = JSON.parse(localStorage.getItem("tabletfx.effect-scenes.v13"));
     legacyV10.schemaVersion = 10;
     let futureOutputDspRejectedByV10 = false;
     try {
@@ -105,15 +111,42 @@ async function run() {
     assert(futureOutputDspRejectedByV10,
       "A schema-v10 scene must reject v11 reverb fields instead of silently accepting or discarding them.");
     for (const scene of legacyV10.slots) {
-      if (scene?.outputDsp) delete scene.outputDsp.reverb;
+      if (scene?.outputDsp) {
+        delete scene.outputDsp.reverb;
+        delete scene.outputDsp.spread;
+      }
     }
     const migratedV10 = buildPortableSceneShare(
       JSON.stringify(legacyV10), packageValue.dependencies.effect_catalog.slots,
     ).document;
-    assert(migratedV10.schemaVersion === 12 &&
+    assert(migratedV10.schemaVersion === 13 &&
       migratedV10.slots[0].outputDsp.reverb.enabled === false &&
-      migratedV10.slots[0].outputDsp.reverb.mode === "room",
+      migratedV10.slots[0].outputDsp.reverb.mode === "room" &&
+      migratedV10.slots[0].outputDsp.spread.enabled === false,
     "A v10 share should migrate with post-chain reverb safely disabled.");
+    const legacyV12 = JSON.parse(localStorage.getItem("tabletfx.effect-scenes.v13"));
+    legacyV12.schemaVersion = 12;
+    delete legacyV12.slots[0].outputDsp.spread;
+    const migratedV12 = buildPortableSceneShare(
+      JSON.stringify(legacyV12), packageValue.dependencies.effect_catalog.slots,
+    ).document;
+    assert(migratedV12.schemaVersion === 13 &&
+      migratedV12.slots[0].outputDsp.reverb.mode === "plate" &&
+      migratedV12.slots[0].outputDsp.spread.enabled === false,
+    "A v12 share should migrate with the new Stereo Spread route disabled.");
+    legacyV12.slots[0].outputDsp.spread = structuredClone(
+      packageValue.slots[0].outputDsp.spread,
+    );
+    let spreadInV12Rejected = false;
+    try {
+      buildPortableSceneShare(
+        JSON.stringify(legacyV12), packageValue.dependencies.effect_catalog.slots,
+      );
+    } catch {
+      spreadInV12Rejected = true;
+    }
+    assert(spreadInV12Rejected,
+      "Schema-v12 scenes must reject the Stereo Spread field introduced in schema v13.");
     const packageText = JSON.stringify(packageValue);
     for (const forbidden of [
       "/home/kyz", "private.wav", "alice@example.com", "secret-value",
@@ -124,7 +157,7 @@ async function run() {
     }
     assert(packageValue.slots[0].name === "Scene 1",
       "A scene title containing private identifiers should be replaced with a safe label.");
-    const privateNameSource = JSON.parse(localStorage.getItem("tabletfx.effect-scenes.v12"));
+    const privateNameSource = JSON.parse(localStorage.getItem("tabletfx.effect-scenes.v13"));
     for (const privateName of ["alice@example.com", "token=secret-value", "My model path"]) {
       privateNameSource.slots[0].name = privateName;
       const safeTitlePackage = buildPortableSceneShare(
@@ -173,7 +206,7 @@ async function run() {
     }
 
     const currentSlots = packageValue.dependencies.effect_catalog.slots;
-    const savedStateBeforeRejectedImports = localStorage.getItem("tabletfx.effect-scenes.v12");
+    const savedStateBeforeRejectedImports = localStorage.getItem("tabletfx.effect-scenes.v13");
     const incompatible = structuredClone(packageValue);
     incompatible.dependencies.effect_catalog.slots[0] = "Reordered effect";
     let mismatchRejected = false;
@@ -185,7 +218,7 @@ async function run() {
     assert(mismatchRejected, "Import must reject a changed effect slot map before mutation.");
     assert(window.__sceneShareImports.length === 0,
       "A dependency mismatch must not reach the host scene importer.");
-    assert(localStorage.getItem("tabletfx.effect-scenes.v12") === savedStateBeforeRejectedImports,
+    assert(localStorage.getItem("tabletfx.effect-scenes.v13") === savedStateBeforeRejectedImports,
       "A dependency mismatch must leave saved scenes untouched.");
     const unsupported = structuredClone(packageValue);
     unsupported.slots[0].cleanBoostDb = 25;
@@ -197,7 +230,7 @@ async function run() {
     }
     assert(invalidSettingRejected && window.__sceneShareImports.length === 0,
       "Out-of-range settings must be rejected before the app importer or storage changes.");
-    assert(localStorage.getItem("tabletfx.effect-scenes.v12") === savedStateBeforeRejectedImports,
+    assert(localStorage.getItem("tabletfx.effect-scenes.v13") === savedStateBeforeRejectedImports,
       "An invalid setting must leave saved scenes untouched.");
 
     const invalidDelay = structuredClone(packageValue);
@@ -210,7 +243,7 @@ async function run() {
     }
     assert(invalidDelayRejected && window.__sceneShareImports.length === 0,
       "Out-of-range in-chain Delay settings must reject before the app importer.");
-    assert(localStorage.getItem("tabletfx.effect-scenes.v12") === savedStateBeforeRejectedImports,
+    assert(localStorage.getItem("tabletfx.effect-scenes.v13") === savedStateBeforeRejectedImports,
       "An invalid in-chain Delay setting must leave saved scenes untouched.");
 
     const invalidToneTilt = structuredClone(packageValue);
@@ -223,7 +256,7 @@ async function run() {
     }
     assert(invalidToneTiltRejected && window.__sceneShareImports.length === 0,
       "Out-of-range Tone Tilt settings must reject before the app importer.");
-    assert(localStorage.getItem("tabletfx.effect-scenes.v12") === savedStateBeforeRejectedImports,
+    assert(localStorage.getItem("tabletfx.effect-scenes.v13") === savedStateBeforeRejectedImports,
       "An invalid Tone Tilt setting must leave saved scenes untouched.");
 
     chooseFile(
@@ -238,7 +271,7 @@ async function run() {
     const importedSceneCount = packageValue.slots.filter(Boolean).length;
     assert(importedSceneCount === 1, "The compatible share package should import its scene count.");
     assert(window.__sceneShareImports.length === 1 &&
-      window.__sceneShareImports[0].schemaVersion === 12 &&
+      window.__sceneShareImports[0].schemaVersion === 13 &&
       window.__sceneShareImports[0].slots[0].name === "Scene 1" &&
       !Object.hasOwn(window.__sceneShareImports[0], "dependencies"),
     `Import should pass only canonical, sanitized scene data to the existing app importer: ${JSON.stringify(window.__sceneShareImports)}.`);

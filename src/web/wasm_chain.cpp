@@ -9,6 +9,7 @@
 #include "tabletfx/effects/spectral_reverb.hpp"
 #include "tabletfx/effects/chamber_reverb.hpp"
 #include "tabletfx/effects/dattorro_reverb.hpp"
+#include "tabletfx/effects/enhancer.hpp"
 #include "tabletfx/effects/spring_reverb.hpp"
 #include "tabletfx/effects/synth_texture_reverb.hpp"
 #include "tabletfx/effects/prime_drum_machine.hpp"
@@ -195,6 +196,10 @@ public:
               static_cast<float>(sample_rate), channels)),
           output_dsp_spring_reverb_(std::make_unique<tabletfx::SpringReverb>(
               static_cast<float>(sample_rate), channels)),
+          output_dsp_spread_(channels == 2U
+              ? std::make_unique<tabletfx::Enhancer>(
+                    static_cast<float>(sample_rate), channels)
+              : nullptr),
           prime_global_eq_(static_cast<float>(sample_rate)),
           signal_controls_(static_cast<float>(sample_rate)),
           pre_pedal_pitch_engine_(static_cast<float>(sample_rate), max_frames),
@@ -2383,9 +2388,16 @@ public:
         const float delay_mix_percent, const std::uint32_t reverb_enabled,
         const std::uint32_t reverb_mode, const float reverb_time_seconds,
         const float reverb_predelay_ms, const float reverb_color_percent,
-        const float reverb_mix_percent) noexcept {
+        const float reverb_mix_percent, const std::uint32_t spread_enabled,
+        const float spread_offset_ms, const float spread_wobble_percent,
+        const float spread_crossover_hz, const float spread_mix_percent,
+        const std::uint32_t spread_wobble_enabled,
+        const std::uint32_t spread_crossover_enabled,
+        const std::uint32_t spread_diffuse_enabled) noexcept {
         if (modulation_enabled > 1U || delay_enabled > 1U ||
             reverb_enabled > 1U || reverb_mode > 3U ||
+            spread_enabled > 1U || spread_wobble_enabled > 1U ||
+            spread_crossover_enabled > 1U || spread_diffuse_enabled > 1U ||
             modulation_type > 3U ||
             !valid_output_dsp_voice(chorus_rate, chorus_depth, chorus_level) ||
             !valid_output_dsp_voice(tremolo_rate, tremolo_depth, tremolo_level) ||
@@ -2404,7 +2416,16 @@ public:
             !std::isfinite(reverb_color_percent) ||
             reverb_color_percent < 0.0F || reverb_color_percent > 100.0F ||
             !std::isfinite(reverb_mix_percent) ||
-            reverb_mix_percent < 0.0F || reverb_mix_percent > 100.0F) {
+            reverb_mix_percent < 0.0F || reverb_mix_percent > 100.0F ||
+            !std::isfinite(spread_offset_ms) || spread_offset_ms < -24.0F ||
+            spread_offset_ms > 24.0F ||
+            !std::isfinite(spread_wobble_percent) ||
+            spread_wobble_percent < 0.0F || spread_wobble_percent > 100.0F ||
+            !std::isfinite(spread_crossover_hz) ||
+            spread_crossover_hz < 32.5F || spread_crossover_hz > 520.0F ||
+            !std::isfinite(spread_mix_percent) || spread_mix_percent < 0.0F ||
+            spread_mix_percent > 100.0F ||
+            (spread_enabled != 0U && output_dsp_spread_ == nullptr)) {
             return 0U;
         }
 
@@ -2427,6 +2448,33 @@ public:
         requested.reverb.predelay_ms = reverb_predelay_ms;
         requested.reverb.color_percent = reverb_color_percent;
         requested.reverb.mix_percent = reverb_mix_percent;
+        requested.spread.enabled = spread_enabled != 0U;
+        requested.spread.offset_ms = spread_offset_ms;
+        requested.spread.wobble_percent = spread_wobble_percent;
+        requested.spread.crossover_hz = spread_crossover_hz;
+        requested.spread.mix_percent = spread_mix_percent;
+        requested.spread.wobble_enabled = spread_wobble_enabled != 0U;
+        requested.spread.crossover_enabled =
+            spread_crossover_enabled != 0U;
+        requested.spread.diffuse_enabled = spread_diffuse_enabled != 0U;
+
+        tabletfx::EnhancerParameters spread_parameters;
+        spread_parameters.mode = tabletfx::EnhancerMode::ADTSpread;
+        spread_parameters.mix = requested.spread.mix_percent * 0.01F;
+        spread_parameters.adt_spread_offset_ms = requested.spread.offset_ms;
+        spread_parameters.adt_spread_wobble_percent =
+            requested.spread.wobble_percent;
+        spread_parameters.adt_spread_crossover_hz =
+            requested.spread.crossover_hz;
+        spread_parameters.adt_spread_wobble_enabled =
+            requested.spread.wobble_enabled;
+        spread_parameters.adt_spread_crossover_enabled =
+            requested.spread.crossover_enabled;
+        spread_parameters.adt_spread_diffuse_enabled =
+            requested.spread.diffuse_enabled;
+        if (output_dsp_spread_ != nullptr) {
+            output_dsp_spread_->set_parameters(spread_parameters);
+        }
 
         const auto old_reverb_mode = output_dsp_settings_.reverb.mode;
         const bool old_spring =
@@ -2562,6 +2610,19 @@ public:
         }
         delay_transition.end_block(output, channels_);
 
+        auto& spread_transition = output_dsp_spread_transition_;
+        spread_transition.begin_block(
+            output, channels_, output_dsp_settings_.spread.enabled);
+        if (output_dsp_settings_.spread.enabled &&
+            output_dsp_spread_ != nullptr) {
+            output_dsp_spread_->process(output, channels_);
+            output_dsp_spread_was_enabled_ = true;
+        } else if (output_dsp_spread_was_enabled_ &&
+                   output_dsp_spread_ != nullptr) {
+            output_dsp_spread_->process_bypassed(output, channels_);
+        }
+        spread_transition.end_block(output, channels_);
+
         auto& reverb_transition = output_dsp_reverb_transition_;
         reverb_transition.begin_block(
             output, channels_, output_dsp_settings_.reverb.enabled);
@@ -2623,7 +2684,9 @@ public:
             output_dsp_chorus_->memory_bytes() + output_dsp_tremolo_->memory_bytes() +
             output_dsp_phaser_->memory_bytes() + output_dsp_flanger_->memory_bytes() +
             output_dsp_delay_->memory_bytes() + output_dsp_reverb_->memory_bytes() +
-            output_dsp_spring_reverb_->memory_bytes());
+            output_dsp_spring_reverb_->memory_bytes() +
+            (output_dsp_spread_ == nullptr
+                ? 0U : output_dsp_spread_->memory_bytes()));
     }
 
     void process_output_gain() noexcept {
@@ -2735,6 +2798,7 @@ public:
         output_dsp_delay_->reset();
         output_dsp_reverb_->reset();
         output_dsp_spring_reverb_->reset();
+        if (output_dsp_spread_ != nullptr) output_dsp_spread_->reset();
         output_dsp_transition_remaining_ = 0U;
         output_dsp_delay_transition_.reset();
         output_dsp_delay_was_enabled_ = false;
@@ -2743,6 +2807,8 @@ public:
             tabletfx::audio::OutputReverbMode::Room;
         output_dsp_reverb_route_transition_remaining_ = 0U;
         output_dsp_reverb_was_enabled_ = false;
+        output_dsp_spread_transition_.reset();
+        output_dsp_spread_was_enabled_ = false;
         prime_global_eq_.reset();
         tone_master_small_hall_->reset();
         tone_master_modulated_large_hall_->reset();
@@ -8668,6 +8734,7 @@ private:
     std::unique_ptr<tabletfx::Delay> output_dsp_delay_;
     std::unique_ptr<tabletfx::DattorroReverb> output_dsp_reverb_;
     std::unique_ptr<tabletfx::SpringReverb> output_dsp_spring_reverb_;
+    std::unique_ptr<tabletfx::Enhancer> output_dsp_spread_;
     tabletfx::audio::OutputDspSettings output_dsp_settings_{};
     tabletfx::audio::OutputDspSettings output_dsp_transition_from_{};
     std::size_t output_dsp_transition_remaining_ = 0U;
@@ -8678,6 +8745,8 @@ private:
         tabletfx::audio::OutputReverbMode::Room;
     std::size_t output_dsp_reverb_route_transition_remaining_ = 0U;
     bool output_dsp_reverb_was_enabled_ = false;
+    tabletfx::audio::EffectSwitchTransition output_dsp_spread_transition_{};
+    bool output_dsp_spread_was_enabled_ = false;
     tabletfx::effects::PrimeGlobalEq prime_global_eq_;
     tabletfx::SignalControls signal_controls_;
     tabletfx::PrePedalPitchEngine pre_pedal_pitch_engine_;
@@ -9188,7 +9257,12 @@ TABLETFX_WASM_EXPORT std::uint32_t tf_chain_set_output_dsp(
     float delay_feedback_percent, float delay_mix_percent,
     std::uint32_t reverb_enabled, std::uint32_t reverb_mode,
     float reverb_time_seconds, float reverb_predelay_ms,
-    float reverb_color_percent, float reverb_mix_percent) noexcept {
+    float reverb_color_percent, float reverb_mix_percent,
+    std::uint32_t spread_enabled, float spread_offset_ms,
+    float spread_wobble_percent, float spread_crossover_hz,
+    float spread_mix_percent, std::uint32_t spread_wobble_enabled,
+    std::uint32_t spread_crossover_enabled,
+    std::uint32_t spread_diffuse_enabled) noexcept {
     if (opaque == nullptr) return 0U;
     return as_chain(opaque)->configure_output_dsp(
         modulation_enabled, modulation_type, chorus_rate, chorus_depth,
@@ -9196,7 +9270,10 @@ TABLETFX_WASM_EXPORT std::uint32_t tf_chain_set_output_dsp(
         phaser_depth, phaser_level, flanger_rate, flanger_depth, flanger_level,
         delay_enabled, delay_time_ms, delay_feedback_percent, delay_mix_percent,
         reverb_enabled, reverb_mode, reverb_time_seconds, reverb_predelay_ms,
-        reverb_color_percent, reverb_mix_percent);
+        reverb_color_percent, reverb_mix_percent, spread_enabled,
+        spread_offset_ms, spread_wobble_percent, spread_crossover_hz,
+        spread_mix_percent, spread_wobble_enabled,
+        spread_crossover_enabled, spread_diffuse_enabled);
 }
 
 TABLETFX_WASM_EXPORT void tf_chain_process_output_dsp(void* opaque) noexcept {

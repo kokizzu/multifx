@@ -270,11 +270,31 @@
             <input id="output-reverb-mix" type="range" min="0" max="100" step="1" value="15">
             <output id="output-reverb-mix-value">15%</output>
           </label>
+          <label for="output-spread-enabled"><input id="output-spread-enabled" type="checkbox"> Enable stereo spread</label>
+          <label for="output-spread-offset">Spread offset
+            <input id="output-spread-offset" type="range" min="-24" max="24" step="0.1" value="15">
+            <output id="output-spread-offset-value">15.0 ms</output>
+          </label>
+          <label for="output-spread-wobble">Wobble depth
+            <input id="output-spread-wobble" type="range" min="0" max="100" step="1" value="25">
+            <output id="output-spread-wobble-value">25%</output>
+          </label>
+          <label for="output-spread-crossover">Crossover
+            <input id="output-spread-crossover" type="range" min="32.5" max="520" step="0.5" value="130">
+            <output id="output-spread-crossover-value">130 Hz</output>
+          </label>
+          <label for="output-spread-mix">Spread mix
+            <input id="output-spread-mix" type="range" min="0" max="100" step="1" value="100">
+            <output id="output-spread-mix-value">100%</output>
+          </label>
+          <label for="output-spread-wobble-enabled"><input id="output-spread-wobble-enabled" type="checkbox" checked> Wobble enabled</label>
+          <label for="output-spread-crossover-enabled"><input id="output-spread-crossover-enabled" type="checkbox" checked> Low-frequency crossover enabled</label>
+          <label for="output-spread-diffuse-enabled"><input id="output-spread-diffuse-enabled" type="checkbox" checked> Diffusion enabled</label>
           <output id="output-dsp-status" role="status" aria-live="polite">Output effects are off.</output>
         </div>
       </section>
       <section class="effect-parameter-group" aria-labelledby="browser-preset-title">
-        <h3 id="browser-preset-title">Versioned preset import · native format v2–v5</h3>
+        <h3 id="browser-preset-title">Versioned preset import · native format v2–v6</h3>
         <div class="effect-scene-controls">
           <label for="browser-preset-file">Preset JSON
             <input id="browser-preset-file" type="file" accept="application/json,.json">
@@ -287,10 +307,10 @@
           <button id="browser-preset-apply" class="button button-primary" type="button" disabled>Apply preset</button>
           <output id="browser-preset-status" role="status" aria-live="polite">Choose a local Multifx preset JSON file.</output>
         </div>
-        <p id="browser-preset-note" class="hint">This browser imports a bounded native v2/v3 preset subset: stereo serial routing, balanced quality without oversampling, no external assets or controller assignments, and version-1 Compressor, Envelope Wah, Clean Boost, Delay, Guitar Graphic EQ, project-authored Grunt Boost, and Dattorro Reverb stages in the supported browser order. Schema v3 carries the supported post-chain output modulation/delay settings. Unsupported stages or document settings are rejected before playback state changes. Applying updates the existing float32 WASM chain with one worklet message; effect switches use the existing 256-frame fades and parameter controls use their existing ramps. It allocates no second chain or audio buffer and does no per-effect PCM conversion. Browser-only Delay extras are not encoded by native presets. This is a supported-subset loader, not arbitrary graph editing or full cross-platform parity.</p>
+        <p id="browser-preset-note" class="hint">This browser imports a bounded native v2–v6 preset subset: stereo serial routing, balanced quality without oversampling, no external assets or controller assignments, and supported version-1 Compressor, Envelope Wah, Clean Boost, Delay, Guitar Graphic EQ, project-authored Grunt Boost, and Dattorro Reverb stages in the supported browser order. Native schema v6 carries the separate post-chain Stereo Spread route alongside output modulation, delay, and reverb. Older schema versions migrate the route off. Unsupported stages or document settings are rejected before playback state changes. Applying updates the existing float32 WASM chain with one worklet message; effect switches use the existing 256-frame fades and parameter controls use their existing ramps. It allocates no second chain or audio buffer and does no per-effect PCM conversion. Browser-only Delay extras are not encoded by native presets. This is a supported-subset loader, not arbitrary graph editing or full cross-platform parity.</p>
         <details class="scene-share-panel" id="browser-preset-share">
           <summary>Share a supported full preset</summary>
-          <p class="hint">After a native v2 or v3 preset passes the browser importer, prepare a portable file for its supported graph, stage parameters, and scenes. Private preset/stage/scene names and IDs are replaced. The package records its schema and effect versions, contains no external assets or controller assignments, and must pass the native browser validator when imported. Review the exact JSON before download; import only loads the preset for review and does not apply it or change audio. This transfers the browser-supported preset subset, not native host/library attachments.</p>
+          <p class="hint">After a supported native v2–v6 preset passes the browser importer, prepare a portable file for its supported graph, stage parameters, and scenes. Private preset/stage/scene names and IDs are replaced. The package records its schema and effect versions, contains no external assets or controller assignments, and must pass the native browser validator when imported. Review the exact JSON before download; import only loads the preset for review and does not apply it or change audio. This transfers the browser-supported preset subset, not native host/library attachments.</p>
           <div class="diagnostics-actions">
             <button class="button" id="preset-share-preview-button" type="button">Prepare preview</button>
             <button class="button" id="preset-share-import-button" type="button">Import share file</button>

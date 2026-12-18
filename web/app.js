@@ -619,6 +619,16 @@ function defaultOutputDspSettings() {
       color_percent: 40,
       mix_percent: 15,
     },
+    spread: {
+      enabled: false,
+      offset_ms: 15,
+      wobble_percent: 25,
+      crossover_hz: 130,
+      mix_percent: 100,
+      wobble_enabled: true,
+      crossover_enabled: true,
+      diffuse_enabled: true,
+    },
   };
 }
 
@@ -2295,6 +2305,18 @@ const outputReverbColor = document.querySelector("#output-reverb-color");
 const outputReverbColorValue = document.querySelector("#output-reverb-color-value");
 const outputReverbMix = document.querySelector("#output-reverb-mix");
 const outputReverbMixValue = document.querySelector("#output-reverb-mix-value");
+const outputSpreadEnabled = document.querySelector("#output-spread-enabled");
+const outputSpreadOffset = document.querySelector("#output-spread-offset");
+const outputSpreadOffsetValue = document.querySelector("#output-spread-offset-value");
+const outputSpreadWobble = document.querySelector("#output-spread-wobble");
+const outputSpreadWobbleValue = document.querySelector("#output-spread-wobble-value");
+const outputSpreadCrossover = document.querySelector("#output-spread-crossover");
+const outputSpreadCrossoverValue = document.querySelector("#output-spread-crossover-value");
+const outputSpreadMix = document.querySelector("#output-spread-mix");
+const outputSpreadMixValue = document.querySelector("#output-spread-mix-value");
+const outputSpreadWobbleEnabled = document.querySelector("#output-spread-wobble-enabled");
+const outputSpreadCrossoverEnabled = document.querySelector("#output-spread-crossover-enabled");
+const outputSpreadDiffuseEnabled = document.querySelector("#output-spread-diffuse-enabled");
 const outputDspStatus = document.querySelector("#output-dsp-status");
 const primeGlobalEqBrowserProfile = document.querySelector("#prime-global-eq-browser-profile");
 const primeGlobalEqProfileContainer = document.querySelector("#prime-global-eq-profile-controls");
@@ -8085,12 +8107,13 @@ function enabledEffects() {
   return [...document.querySelectorAll("[data-effect]")].map((box) => box.checked);
 }
 
-const EFFECT_SCENE_STORAGE_KEY = "tabletfx.effect-scenes.v12";
+const EFFECT_SCENE_STORAGE_KEY = "tabletfx.effect-scenes.v13";
 const LEGACY_EFFECT_SCENE_STORAGE_KEY = "tabletfx.effect-scenes.v10";
 const OLDER_EFFECT_SCENE_STORAGE_KEY = "tabletfx.effect-scenes.v6";
 const SECOND_OLDER_EFFECT_SCENE_STORAGE_KEY = "tabletfx.effect-scenes.v5";
 const OLDEST_EFFECT_SCENE_STORAGE_KEY = "tabletfx.effect-scenes.v1";
 const LEGACY_EFFECT_SCENE_STORAGE_KEYS = [
+  "tabletfx.effect-scenes.v12",
   "tabletfx.effect-scenes.v11",
   LEGACY_EFFECT_SCENE_STORAGE_KEY,
   "tabletfx.effect-scenes.v9",
@@ -8104,7 +8127,7 @@ const LEGACY_EFFECT_SCENE_STORAGE_KEYS = [
   OLDEST_EFFECT_SCENE_STORAGE_KEY,
 ];
 const EFFECT_SCENE_SLOT_COUNT = 8;
-const EFFECT_SCENE_SCHEMA_VERSION = 12;
+const EFFECT_SCENE_SCHEMA_VERSION = 13;
 const MAX_EFFECT_SCENE_IMPORT_BYTES = 65536;
 const GRUNT_BOOST_SCENE_EFFECT_ID = "grunt-boost-project-authored";
 const GRUNT_BOOST_SCENE_PARAMETER_ID = "gain_db";
@@ -8129,14 +8152,17 @@ function isPlainRecord(value) {
 
 function parseBrowserOutputDspSettings(
   value, label = "Output DSP settings", allowLegacy = false,
-  allowSpring = true,
+  allowSpring = true, allowSpread = true,
 ) {
   const exactKeys = (record, keys) => isPlainRecord(record) &&
     Object.keys(record).length === keys.length &&
     keys.every((key) => Object.prototype.hasOwnProperty.call(record, key));
   const hasCurrentShape = exactKeys(value, ["modulation", "delay", "reverb"]);
+  const hasSpreadShape = allowSpread && exactKeys(value, [
+    "modulation", "delay", "reverb", "spread",
+  ]);
   const hasLegacyShape = allowLegacy && exactKeys(value, ["modulation", "delay"]);
-  if ((!hasCurrentShape && !hasLegacyShape) ||
+  if ((!hasCurrentShape && !hasSpreadShape && !hasLegacyShape) ||
       !exactKeys(value.modulation, ["enabled", "type", "voices"]) ||
       !exactKeys(value.delay, ["enabled", "time_ms", "feedback_percent", "mix_percent"]) ||
       !exactKeys(value.modulation.voices, ["chorus", "tremolo", "phaser", "flanger"])) {
@@ -8175,7 +8201,8 @@ function parseBrowserOutputDspSettings(
       delay.mix_percent < 0 || delay.mix_percent > 100) {
     throw new Error(`${label} delay time, feedback, or mix is outside its supported range.`);
   }
-  const reverb = hasCurrentShape ? value.reverb : defaultOutputDspSettings().reverb;
+  const reverb = hasCurrentShape || hasSpreadShape
+    ? value.reverb : defaultOutputDspSettings().reverb;
   if (!exactKeys(reverb, ["enabled", "mode", "time_seconds", "predelay_ms", "color_percent", "mix_percent"]) ||
       typeof reverb.enabled !== "boolean" ||
       !["room", "plate", "large", "spring"].includes(reverb.mode) ||
@@ -8189,6 +8216,28 @@ function parseBrowserOutputDspSettings(
       typeof reverb.mix_percent !== "number" || !Number.isFinite(reverb.mix_percent) ||
       reverb.mix_percent < 0 || reverb.mix_percent > 100) {
     throw new Error(`${label} reverb mode, time, pre-delay, color, or mix is outside its supported range.`);
+  }
+  const spread = hasSpreadShape
+    ? value.spread : defaultOutputDspSettings().spread;
+  if (!exactKeys(spread, [
+    "enabled", "offset_ms", "wobble_percent", "crossover_hz",
+    "mix_percent", "wobble_enabled", "crossover_enabled", "diffuse_enabled",
+  ]) || typeof spread.enabled !== "boolean" ||
+      typeof spread.offset_ms !== "number" || !Number.isFinite(spread.offset_ms) ||
+      spread.offset_ms < -24 || spread.offset_ms > 24 ||
+      typeof spread.wobble_percent !== "number" ||
+      !Number.isFinite(spread.wobble_percent) ||
+      spread.wobble_percent < 0 || spread.wobble_percent > 100 ||
+      typeof spread.crossover_hz !== "number" ||
+      !Number.isFinite(spread.crossover_hz) ||
+      spread.crossover_hz < 32.5 || spread.crossover_hz > 520 ||
+      typeof spread.mix_percent !== "number" ||
+      !Number.isFinite(spread.mix_percent) ||
+      spread.mix_percent < 0 || spread.mix_percent > 100 ||
+      typeof spread.wobble_enabled !== "boolean" ||
+      typeof spread.crossover_enabled !== "boolean" ||
+      typeof spread.diffuse_enabled !== "boolean") {
+    throw new Error(`${label} Stereo Spread controls are outside their supported range.`);
   }
   return {
     modulation: {
@@ -8209,6 +8258,16 @@ function parseBrowserOutputDspSettings(
       predelay_ms: reverb.predelay_ms,
       color_percent: reverb.color_percent,
       mix_percent: reverb.mix_percent,
+    },
+    spread: {
+      enabled: spread.enabled,
+      offset_ms: spread.offset_ms,
+      wobble_percent: spread.wobble_percent,
+      crossover_hz: spread.crossover_hz,
+      mix_percent: spread.mix_percent,
+      wobble_enabled: spread.wobble_enabled,
+      crossover_enabled: spread.crossover_enabled,
+      diffuse_enabled: spread.diffuse_enabled,
     },
   };
 }
@@ -8617,7 +8676,7 @@ function emptyEffectSceneSlots() {
 
 function parseEffectSceneDocument(parsed) {
   if (!isPlainRecord(parsed) ||
-      ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, EFFECT_SCENE_SCHEMA_VERSION].includes(parsed.schemaVersion) ||
+      ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, EFFECT_SCENE_SCHEMA_VERSION].includes(parsed.schemaVersion) ||
       !Array.isArray(parsed.slots) ||
       parsed.slots.length !== EFFECT_SCENE_SLOT_COUNT) {
     throw new Error("Saved scenes use an unsupported format; existing data was left untouched.");
@@ -8643,6 +8702,7 @@ function parseEffectSceneDocument(parsed) {
         ? parseBrowserOutputDspSettings(
           scene.outputDsp, "Saved scene output DSP", parsed.schemaVersion < 11,
           parsed.schemaVersion >= 12,
+          parsed.schemaVersion >= 13,
         )
         : defaultOutputDspSettings(),
     };
@@ -9014,18 +9074,22 @@ function parseBrowserPresetDocument(documentText) {
     "tempo", "quality", "stages", "assets", "controllers", "scenes",
   ], ["output_dsp"]);
   if (documentValue.format !== "multifx.preset" ||
-      ![2, 3, 4, 5].includes(documentValue.schema_version)) {
-    throw new Error("Browser preset import supports native schema versions 2 through 5.");
+      ![2, 3, 4, 5, 6].includes(documentValue.schema_version)) {
+    throw new Error("Browser preset import supports native schema versions 2 through 6.");
   }
   if (documentValue.schema_version >= 3 &&
       !Object.prototype.hasOwnProperty.call(documentValue, "output_dsp")) {
-    throw new Error("Native schema v3 through v5 presets must include output_dsp settings.");
+    throw new Error("Native schema v3 through v6 presets must include output_dsp settings.");
   }
   if (documentValue.schema_version === 2 &&
       Object.prototype.hasOwnProperty.call(documentValue, "output_dsp")) {
     throw new Error("Preset output_dsp requires schema v3.");
   }
   if (documentValue.schema_version >= 3) {
+    if (documentValue.schema_version >= 6 &&
+        !Object.prototype.hasOwnProperty.call(documentValue.output_dsp, "spread")) {
+      throw new Error("Native schema v6 output DSP requires Stereo Spread settings.");
+    }
     if (documentValue.schema_version === 3 &&
         Object.prototype.hasOwnProperty.call(documentValue.output_dsp, "reverb")) {
       throw new Error("Post-chain reverb settings require native schema v4.");
@@ -9033,6 +9097,7 @@ function parseBrowserPresetDocument(documentText) {
     parseBrowserOutputDspSettings(
       documentValue.output_dsp, "Preset output DSP", documentValue.schema_version === 3,
       documentValue.schema_version >= 5,
+      documentValue.schema_version >= 6,
     );
   }
   validateBrowserPresetId(documentValue.id, "Preset ID");
@@ -9130,6 +9195,10 @@ function parseBrowserPresetDocument(documentText) {
       throw new Error(`Preset scene '${scene.id}' output_dsp requires schema v3 or later.`);
     }
     if (Object.prototype.hasOwnProperty.call(scene, "output_dsp")) {
+      if (documentValue.schema_version >= 6 &&
+          !Object.prototype.hasOwnProperty.call(scene.output_dsp, "spread")) {
+        throw new Error(`Preset scene '${scene.id}' native v6 output DSP requires Stereo Spread settings.`);
+      }
       if (documentValue.schema_version === 3 &&
           Object.prototype.hasOwnProperty.call(scene.output_dsp, "reverb")) {
         throw new Error(`Preset scene '${scene.id}' output reverb requires schema v4.`);
@@ -9138,6 +9207,7 @@ function parseBrowserPresetDocument(documentText) {
         scene.output_dsp, `Preset scene '${scene.id}' output DSP`,
         documentValue.schema_version === 3,
         documentValue.schema_version >= 5,
+        documentValue.schema_version >= 6,
       );
     }
     validateBrowserPresetId(scene.id, `Preset scene ${index + 1} ID`);
@@ -9205,6 +9275,7 @@ function resolveBrowserPresetState(documentValue, sceneId, currentEnabled) {
       documentValue.output_dsp, "Preset output DSP",
       documentValue.schema_version === 3,
       documentValue.schema_version >= 5,
+      documentValue.schema_version >= 6,
     )
     : defaultOutputDspSettings();
   if (sceneId !== "") {
@@ -9216,6 +9287,7 @@ function resolveBrowserPresetState(documentValue, sceneId, currentEnabled) {
         scene.output_dsp, `Preset scene '${scene.id}' output DSP`,
         documentValue.schema_version === 3,
         documentValue.schema_version >= 5,
+        documentValue.schema_version >= 6,
       );
     }
     for (const override of scene.overrides) {
@@ -9672,7 +9744,7 @@ function downloadEffectSceneLibrary() {
   const objectUrl = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = objectUrl;
-  link.download = "tabletfx-effect-scenes-v12.json";
+  link.download = "tabletfx-effect-scenes-v13.json";
   link.hidden = true;
   document.body.append(link);
   link.click();
@@ -13274,10 +13346,13 @@ async function setupProcessor(testOptions = null) {
       outputDspStatus.value = message.accepted
         ? DEFAULT_PARAMETERS.outputDsp.modulation.enabled ||
           DEFAULT_PARAMETERS.outputDsp.delay.enabled ||
-          DEFAULT_PARAMETERS.outputDsp.reverb.enabled
+          DEFAULT_PARAMETERS.outputDsp.reverb.enabled ||
+          DEFAULT_PARAMETERS.outputDsp.spread.enabled
           ? `Post-chain output DSP ready · ${bytesLabel(outputDspMemoryBytes)} prepared state.`
           : "Output effects are off."
-        : "Output DSP settings were rejected; the previous settings remain active.";
+        : DEFAULT_PARAMETERS.outputDsp.spread.enabled
+          ? "Stereo Spread requires stereo audio; previous settings remain active."
+          : "Output DSP settings were rejected; the previous settings remain active.";
       renderLoadRows(null);
     } else if (message?.type === "effect-memory") {
       if (Number.isInteger(message.index) && message.index >= 0 &&
@@ -15180,8 +15255,20 @@ function setOutputDspUi(settings, post = false) {
   outputReverbColorValue.value = `${Math.round(next.reverb.color_percent)}%`;
   outputReverbMix.value = String(next.reverb.mix_percent);
   outputReverbMixValue.value = `${Math.round(next.reverb.mix_percent)}%`;
+  outputSpreadEnabled.checked = next.spread.enabled;
+  outputSpreadOffset.value = String(next.spread.offset_ms);
+  outputSpreadOffsetValue.value = `${next.spread.offset_ms.toFixed(1)} ms`;
+  outputSpreadWobble.value = String(next.spread.wobble_percent);
+  outputSpreadWobbleValue.value = `${Math.round(next.spread.wobble_percent)}%`;
+  outputSpreadCrossover.value = String(next.spread.crossover_hz);
+  outputSpreadCrossoverValue.value = `${Math.round(next.spread.crossover_hz)} Hz`;
+  outputSpreadMix.value = String(next.spread.mix_percent);
+  outputSpreadMixValue.value = `${Math.round(next.spread.mix_percent)}%`;
+  outputSpreadWobbleEnabled.checked = next.spread.wobble_enabled;
+  outputSpreadCrossoverEnabled.checked = next.spread.crossover_enabled;
+  outputSpreadDiffuseEnabled.checked = next.spread.diffuse_enabled;
   const outputDspActive = next.modulation.enabled || next.delay.enabled ||
-    next.reverb.enabled;
+    next.reverb.enabled || next.spread.enabled;
   outputDspStatus.value = !outputDspActive
     ? "Output effects are off."
     : !workletNode
@@ -15215,6 +15302,14 @@ function updateOutputDspFromControls() {
   next.reverb.predelay_ms = Number(outputReverbPredelay.value);
   next.reverb.color_percent = Number(outputReverbColor.value);
   next.reverb.mix_percent = Number(outputReverbMix.value);
+  next.spread.enabled = outputSpreadEnabled.checked;
+  next.spread.offset_ms = Number(outputSpreadOffset.value);
+  next.spread.wobble_percent = Number(outputSpreadWobble.value);
+  next.spread.crossover_hz = Number(outputSpreadCrossover.value);
+  next.spread.mix_percent = Number(outputSpreadMix.value);
+  next.spread.wobble_enabled = outputSpreadWobbleEnabled.checked;
+  next.spread.crossover_enabled = outputSpreadCrossoverEnabled.checked;
+  next.spread.diffuse_enabled = outputSpreadDiffuseEnabled.checked;
   setOutputDspUi(next, true);
 }
 
@@ -15234,6 +15329,14 @@ outputReverbTime.addEventListener("input", updateOutputDspFromControls);
 outputReverbPredelay.addEventListener("input", updateOutputDspFromControls);
 outputReverbColor.addEventListener("input", updateOutputDspFromControls);
 outputReverbMix.addEventListener("input", updateOutputDspFromControls);
+outputSpreadEnabled.addEventListener("change", updateOutputDspFromControls);
+outputSpreadOffset.addEventListener("input", updateOutputDspFromControls);
+outputSpreadWobble.addEventListener("input", updateOutputDspFromControls);
+outputSpreadCrossover.addEventListener("input", updateOutputDspFromControls);
+outputSpreadMix.addEventListener("input", updateOutputDspFromControls);
+outputSpreadWobbleEnabled.addEventListener("change", updateOutputDspFromControls);
+outputSpreadCrossoverEnabled.addEventListener("change", updateOutputDspFromControls);
+outputSpreadDiffuseEnabled.addEventListener("change", updateOutputDspFromControls);
 
 pitchSemitones.addEventListener("input", () => {
   const value = Number(pitchSemitones.value);
@@ -45771,6 +45874,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
   let lastAppliedScene = null;
   let lastAppliedVersionedPreset = null;
   let lastAppliedOutputDsp = null;
+  let lastCaptureOutputDspLoad = null;
   let lastPrePedalPitchSchedules = [];
   const waitForMessage = (type, node = workletNode) => new Promise((resolve, reject) => {
     const listener = (event) => {
@@ -45876,6 +45980,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
   const capture = async (
     scheduledToggle = null, liveSceneSlot = null, scheduledPitchChanges = [],
     liveVersionedPresetSceneId = null, liveOutputDspSettings = null,
+    measureOutputDspLoad = false,
   ) => {
     playbackOffset = 0;
     let resetApplied = null;
@@ -45884,6 +45989,9 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
     lastAppliedScene = null;
     lastAppliedOutputDsp = null;
     lastPrePedalPitchSchedules = [];
+    lastCaptureOutputDspLoad = null;
+    const outputDspStatsStart = measureOutputDspLoad && stats
+      ? Atomics.load(stats, 0) : null;
     const nodeAtStart = workletNode;
     let scheduledIndex = filterIndex;
     playTask = startPlayback({
@@ -45985,6 +46093,60 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
     stopSource(false);
     if (workletNode !== nodeAtStart || nodeAtStart !== originalWorkletNode) {
       throw new Error("Effect toggle restarted or replaced the active AudioWorklet node.");
+    }
+    if (measureOutputDspLoad) {
+      if (outputDspStatsStart === null || !stats) {
+        throw new Error("The browser output-DSP callback timer is unavailable.");
+      }
+      const endSequence = Atomics.load(stats, 0);
+      const startSequence = Math.max(
+        outputDspStatsStart + 36, endSequence - STATS_RING_BLOCKS,
+      );
+      const callbackCount = endSequence - startSequence;
+      if (callbackCount < 64) {
+        throw new Error(`The Stereo Spread CPU window is too short (${callbackCount} callbacks).`);
+      }
+      const timerResolutionMs = Number(readyState.timerResolutionEstimateMs);
+      if (!Number.isFinite(timerResolutionMs) || timerResolutionMs >= 0.5) {
+        lastCaptureOutputDspLoad = {
+          measurable: false,
+          callbackCount,
+          timerResolutionMs: Number.isFinite(timerResolutionMs)
+            ? timerResolutionMs : null,
+          reason: "AudioWorklet timer resolution is too coarse for per-callback DSP timing.",
+        };
+      } else {
+        const percentages = [];
+        let measuredBlockFrames = 0;
+        for (let sequence = startSequence; sequence < endSequence; sequence += 1) {
+          const slot = STATS_HEADER_WORDS +
+            ((sequence % STATS_RING_BLOCKS) * STATS_EFFECT_SLOTS);
+          measuredBlockFrames = Math.max(
+            1, stats[slot + EFFECT_NAMES.length + 1],
+          );
+          const deadlineNs = measuredBlockFrames * 1e9 / audioContext.sampleRate;
+          percentages.push(
+            Math.max(0, stats[slot + OUTPUT_DSP_TIME]) / deadlineNs * 100,
+          );
+        }
+        percentages.sort((left, right) => left - right);
+        const percentile = (fraction) => percentages[Math.min(
+          percentages.length - 1,
+          Math.ceil(percentages.length * fraction) - 1,
+        )];
+        lastCaptureOutputDspLoad = {
+          measurable: true,
+          callbackCount: percentages.length,
+          sampleRate: audioContext.sampleRate,
+          timerResolutionMs,
+          blockFrames: measuredBlockFrames,
+          averagePercent: percentages.reduce((sum, value) => sum + value, 0) /
+            percentages.length,
+          p50Percent: percentile(0.5),
+          p95Percent: percentile(0.95),
+          maximumPercent: percentages[percentages.length - 1],
+        };
+      }
     }
     return new Float32Array(captureBuffer, 0, reference.samples.length).slice();
   };
@@ -46326,7 +46488,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
       throw new Error("Malformed Dattorro scene parameters changed the saved controls or active effect mask.");
     }
     const legacyEnabledMask = initialState.value.slice(0, -1);
-    for (const schemaVersion of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, EFFECT_SCENE_SCHEMA_VERSION]) {
+    for (const schemaVersion of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, EFFECT_SCENE_SCHEMA_VERSION]) {
       const legacyScene = {
         name: `Legacy v${schemaVersion}`,
         enabled: legacyEnabledMask.slice(),
@@ -46354,6 +46516,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
       if (schemaVersion >= 8) {
         legacyScene.outputDsp = defaultOutputDspSettings();
         if (schemaVersion < 11) delete legacyScene.outputDsp.reverb;
+        if (schemaVersion < 13) delete legacyScene.outputDsp.spread;
       }
       const document = { schemaVersion, slots: emptyEffectSceneSlots() };
       document.slots[0] = legacyScene;
@@ -46382,7 +46545,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
         throw new Error(`Schema-v${schemaVersion} must preserve the exact prior 162-slot mask and migrate output DSP safely.`);
       }
     }
-    for (const schemaVersion of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, EFFECT_SCENE_SCHEMA_VERSION]) {
+    for (const schemaVersion of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, EFFECT_SCENE_SCHEMA_VERSION]) {
       for (const malformedLength of [EFFECT_NAMES.length - 2,
         EFFECT_NAMES.length + 1]) {
         const malformed = { schemaVersion, slots: emptyEffectSceneSlots() };
@@ -46393,6 +46556,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
         if (schemaVersion >= 8) {
           malformed.slots[0].outputDsp = defaultOutputDspSettings();
           if (schemaVersion < 11) delete malformed.slots[0].outputDsp.reverb;
+          if (schemaVersion < 13) delete malformed.slots[0].outputDsp.spread;
         }
         let rejected = false;
         try {
@@ -46434,6 +46598,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
       enabled: legacyEnabledMask.slice(),
       outputDsp: defaultOutputDspSettings(),
     };
+    delete futureOutputDspSceneDocument.slots[0].outputDsp.spread;
     let futureOutputDspSceneRejected = false;
     try {
       parseEffectSceneDocument(futureOutputDspSceneDocument);
@@ -46613,6 +46778,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
       },
     };
     delete legacyV8Slots[0].outputDsp.reverb;
+    delete legacyV8Slots[0].outputDsp.spread;
     clearEffectSceneTestStorage();
     localStorage.setItem("tabletfx.effect-scenes.v8", JSON.stringify({
       schemaVersion: 8,
@@ -46649,6 +46815,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
       },
     };
     delete legacyV9Slots[0].outputDsp.reverb;
+    delete legacyV9Slots[0].outputDsp.spread;
     clearEffectSceneTestStorage();
     localStorage.setItem(LEGACY_EFFECT_SCENE_STORAGE_KEY, JSON.stringify({
       schemaVersion: 9,
@@ -46730,6 +46897,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
       outputDsp: defaultOutputDspSettings(),
       parameters: {},
     };
+    delete invalidSpringOutputSceneV11.slots[0].outputDsp.spread;
     invalidSpringOutputSceneV11.slots[0].outputDsp.reverb.mode = "spring";
     let springOutputV11Rejected = false;
     try {
@@ -47122,11 +47290,13 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
     };
     const legacyV3OutputDspSettings = structuredClone(nativePresetOutputDspSettings);
     delete legacyV3OutputDspSettings.reverb;
+    delete legacyV3OutputDspSettings.spread;
     const versionedPresetV3Fixture = structuredClone(versionedPresetFixture);
     versionedPresetV3Fixture.schema_version = 3;
     versionedPresetV3Fixture.name = "Browser preset v3 output smoke";
     versionedPresetV3Fixture.output_dsp = defaultOutputDspSettings();
     delete versionedPresetV3Fixture.output_dsp.reverb;
+    delete versionedPresetV3Fixture.output_dsp.spread;
     versionedPresetV3Fixture.stages.find(
       (stage) => stage.effect_id === "clean-boost",
     ).enabled = false;
@@ -47154,19 +47324,64 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
     versionedPresetV4Fixture.schema_version = 4;
     versionedPresetV4Fixture.name = "Browser preset v4 output reverb smoke";
     versionedPresetV4Fixture.output_dsp = defaultOutputDspSettings();
+    delete versionedPresetV4Fixture.output_dsp.spread;
+    const legacyOutputDspReverbSettings = structuredClone(
+      outputDspReverbSettings,
+    );
+    delete legacyOutputDspReverbSettings.spread;
     versionedPresetV4Fixture.scenes.push({
       id: "scene.output-reverb",
       name: "Post-chain plate reverb",
-      output_dsp: outputDspReverbSettings,
+      output_dsp: legacyOutputDspReverbSettings,
       overrides: [],
     });
     const versionedPresetV5Fixture = structuredClone(versionedPresetV4Fixture);
     versionedPresetV5Fixture.schema_version = 5;
     versionedPresetV5Fixture.name = "Browser preset v5 Spring output smoke";
+    const legacyOutputDspSpringSettings = structuredClone(
+      outputDspSpringSettings,
+    );
+    delete legacyOutputDspSpringSettings.spread;
     versionedPresetV5Fixture.scenes.push({
       id: "scene.output-spring",
       name: "Post-chain Spring reverb",
-      output_dsp: outputDspSpringSettings,
+      output_dsp: legacyOutputDspSpringSettings,
+      overrides: [],
+    });
+    const outputDspSpreadSettings = defaultOutputDspSettings();
+    outputDspSpreadSettings.spread = {
+      enabled: true,
+      offset_ms: 12.5,
+      wobble_percent: 37,
+      crossover_hz: 165,
+      mix_percent: 85,
+      wobble_enabled: true,
+      crossover_enabled: true,
+      diffuse_enabled: false,
+    };
+    const versionedPresetV6Fixture = structuredClone(versionedPresetV5Fixture);
+    versionedPresetV6Fixture.schema_version = 6;
+    versionedPresetV6Fixture.name = "Browser preset v6 Stereo Spread output smoke";
+    versionedPresetV6Fixture.output_dsp = structuredClone(outputDspSpreadSettings);
+    for (const scene of versionedPresetV6Fixture.scenes) {
+      if (scene.output_dsp) {
+        scene.output_dsp.spread = defaultOutputDspSettings().spread;
+      }
+    }
+    versionedPresetV6Fixture.scenes.push({
+      id: "scene.output-spread",
+      name: "Post-chain Stereo Spread",
+      output_dsp: structuredClone(outputDspSpreadSettings),
+      overrides: [],
+    });
+    const outputDspSpreadBypassedSettings = structuredClone(
+      outputDspSpreadSettings,
+    );
+    outputDspSpreadBypassedSettings.spread.enabled = false;
+    versionedPresetV6Fixture.scenes.push({
+      id: "scene.output-spread-off",
+      name: "Post-chain Stereo Spread bypass",
+      output_dsp: outputDspSpreadBypassedSettings,
       overrides: [],
     });
     const customEnvelopeWahParameters = {
@@ -47393,6 +47608,28 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
     const parsedVersionedPresetV5 = parseBrowserPresetDocument(
       JSON.stringify(versionedPresetV5Fixture),
     );
+    const parsedVersionedPresetV6 = parseBrowserPresetDocument(
+      JSON.stringify(versionedPresetV6Fixture),
+    );
+    const outputDspPresetV6SpreadState = resolveBrowserPresetState(
+      parsedVersionedPresetV6, "scene.output-spread", initialState.value,
+    );
+    const spreadMissingFromV6 = structuredClone(versionedPresetV6Fixture);
+    delete spreadMissingFromV6.output_dsp.spread;
+    let spreadMissingV6Rejected = false;
+    try {
+      parseBrowserPresetDocument(JSON.stringify(spreadMissingFromV6));
+    } catch {
+      spreadMissingV6Rejected = true;
+    }
+    const spreadInV5Preset = structuredClone(versionedPresetV6Fixture);
+    spreadInV5Preset.schema_version = 5;
+    let spreadInV5Rejected = false;
+    try {
+      parseBrowserPresetDocument(JSON.stringify(spreadInV5Preset));
+    } catch {
+      spreadInV5Rejected = true;
+    }
     const outputDspPresetV5SpringState = resolveBrowserPresetState(
       parsedVersionedPresetV5, "scene.output-spring", initialState.value,
     );
@@ -47467,7 +47704,14 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
         !invalidOutputDspPresetV3Rejected || !futureOutputDspV3Rejected ||
         !springInV4BaseRejected || !springInV4SceneRejected ||
         outputDspPresetV5SpringState.outputDsp.reverb.mode !== "spring" ||
+        outputDspPresetV5SpringState.outputDsp.spread.enabled ||
+        !outputDspPresetV6SpreadState.outputDsp.spread.enabled ||
+        outputDspPresetV6SpreadState.outputDsp.spread.offset_ms !== 12.5 ||
+        outputDspPresetV6SpreadState.outputDsp.spread.crossover_hz !== 165 ||
+        outputDspPresetV6SpreadState.outputDsp.spread.diffuse_enabled !== false ||
+        !spreadMissingV6Rejected || !spreadInV5Rejected ||
         basePresetV4State.outputDsp.reverb.enabled ||
+        basePresetV4State.outputDsp.spread.enabled ||
         !outputDspPresetV4State.outputDsp.reverb.enabled ||
         outputDspPresetV4State.outputDsp.reverb.mode !== "plate" ||
         !version2OutputDspRejected) {
@@ -48220,7 +48464,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
       const downloadedSceneDocument = downloadedSceneText
         ? JSON.parse(downloadedSceneText) : null;
       if (!downloadedBlob || downloadedFilename !==
-          "tabletfx-effect-scenes-v12.json" ||
+          "tabletfx-effect-scenes-v13.json" ||
           downloadedSceneDocument?.schemaVersion !== EFFECT_SCENE_SCHEMA_VERSION ||
           JSON.stringify(parseEffectSceneDocument(downloadedSceneDocument)) !==
             JSON.stringify(effectSceneStorage.slots)) {
@@ -49857,6 +50101,130 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
         );
       }
     }
+    const originalVersionedPresetV6Files = Object.getOwnPropertyDescriptor(
+      browserPresetFile, "files",
+    );
+    let versionedPresetV6SpreadRouteResult = null;
+    try {
+      Object.defineProperty(browserPresetFile, "files", {
+        configurable: true,
+        value: [new File([JSON.stringify(versionedPresetV6Fixture)],
+          "tabletfx-preset-v6-output-spread.json", { type: "application/json" })],
+      });
+      browserPresetFile.dispatchEvent(new Event("change"));
+      for (let attempt = 0; attempt < 100 &&
+           !browserPresetStatus.value.startsWith(
+             "Loaded Browser preset v6 Stereo Spread output smoke",
+           ); attempt += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 5));
+      }
+      const stagedSpreadScenes = [...browserPresetScene.options].map(
+        ({ value }) => value,
+      );
+      if (!browserPresetStatus.value.startsWith(
+            "Loaded Browser preset v6 Stereo Spread output smoke",
+          ) ||
+          !stagedSpreadScenes.includes("scene.output-spread") ||
+          !stagedSpreadScenes.includes("scene.output-spread-off")) {
+        throw new Error(`The browser preset file input did not stage both native-v6 Stereo Spread scenes: ${JSON.stringify({
+          status: browserPresetStatus.value,
+          scenes: stagedSpreadScenes,
+        })}`);
+      }
+      const spreadV6OnOutput = await capture(
+        null, null, [], "scene.output-spread", null, true,
+      );
+      const spreadV6OnApplied = lastAppliedVersionedPreset;
+      const spreadV6OnTransition = measureSceneSwitch(
+        spreadV6OnOutput, spreadV6OnApplied,
+        "native v6 post-chain Stereo Spread enable", false,
+      );
+      const spreadV6OnLoad = lastCaptureOutputDspLoad;
+      if (!spreadV6OnApplied?.accepted ||
+          !spreadV6OnApplied.outputDsp.spread.enabled ||
+          spreadV6OnApplied.outputDsp.spread.offset_ms !== 12.5 ||
+          spreadV6OnApplied.outputDsp.spread.crossover_hz !== 165 ||
+          spreadV6OnApplied.outputDsp.spread.diffuse_enabled !== false ||
+          spreadV6OnApplied.outputDspMemoryBytes !== outputDspInitialOff.memoryBytes ||
+          spreadV6OnApplied.memoryBytes !== outputDspInitialOff.chainMemoryBytes ||
+          spreadV6OnApplied.wasmMemoryBytes !== outputDspInitialOff.wasmMemoryBytes ||
+          workletNode !== originalWorkletNode) {
+        throw new Error(`The schema-v6 preset did not apply Stereo Spread on the prepared browser chain: ${JSON.stringify({
+          applied: spreadV6OnApplied,
+          initial: outputDspInitialOff,
+        })}`);
+      }
+      const spreadV6OffOutput = await capture(
+        null, null, [], "scene.output-spread-off", null, true,
+      );
+      const spreadV6OffApplied = lastAppliedVersionedPreset;
+      const spreadV6OffTransition = measureSceneSwitch(
+        spreadV6OffOutput, spreadV6OffApplied,
+        "native v6 post-chain Stereo Spread bypass", false,
+      );
+      const spreadV6OffLoad = lastCaptureOutputDspLoad;
+      const spreadCompareStart = Math.max(
+        8192,
+        spreadV6OnTransition.switchFrame + 1024,
+        spreadV6OffTransition.switchFrame + 1024,
+      );
+      const spreadCompareEnd = Math.min(
+        reference.frames, spreadCompareStart + 4096,
+      );
+      const spreadOutputDifferenceRms = differenceRms(
+        spreadV6OnOutput, spreadV6OffOutput,
+        spreadCompareStart, spreadCompareEnd,
+      );
+      const spreadMemoryAfter = await readEffectMemory(0);
+      if (!spreadV6OffApplied?.accepted ||
+          spreadV6OffApplied.outputDsp.spread.enabled ||
+          spreadCompareEnd <= spreadCompareStart ||
+          spreadOutputDifferenceRms < 1e-5 ||
+          !spreadV6OnLoad || !spreadV6OffLoad ||
+          spreadV6OffApplied.outputDspMemoryBytes !== outputDspInitialOff.memoryBytes ||
+          spreadMemoryAfter.chainMemoryBytes !== outputDspInitialOff.chainMemoryBytes ||
+          spreadMemoryAfter.wasmMemoryBytes !== outputDspInitialOff.wasmMemoryBytes ||
+          workletNode !== originalWorkletNode) {
+        throw new Error(`The schema-v6 Stereo Spread live switch failed on local guitar or changed prepared memory: ${JSON.stringify({
+          applied: spreadV6OffApplied,
+          outputDifferenceRms: spreadOutputDifferenceRms,
+          outputDspLoadOn: spreadV6OnLoad,
+          outputDspLoadOff: spreadV6OffLoad,
+          memory: spreadMemoryAfter,
+        })}`);
+      }
+      versionedPresetV6SpreadRouteResult = {
+        accepted: true,
+        route: "stereo-spread-on-off",
+        enable: spreadV6OnTransition,
+        bypass: spreadV6OffTransition,
+        localGuitarOutputDifferenceRms: spreadOutputDifferenceRms,
+        outputDspCpuPercentOfCallbackBudget: {
+          spreadDisabled: spreadV6OffLoad,
+          spreadEnabled: spreadV6OnLoad,
+          p95DeltaPercentagePoints: spreadV6OnLoad.measurable &&
+            spreadV6OffLoad.measurable
+            ? spreadV6OnLoad.p95Percent - spreadV6OffLoad.p95Percent : null,
+          browserMeasurementUnavailable:
+            !spreadV6OnLoad.measurable || !spreadV6OffLoad.measurable,
+        },
+        outputDspMemoryBytes: spreadV6OffApplied.outputDspMemoryBytes,
+        chainMemoryBytes: spreadMemoryAfter.chainMemoryBytes,
+        wasmMemoryBytes: spreadMemoryAfter.wasmMemoryBytes,
+        memoryStableAcrossSwitches:
+          spreadV6OnApplied.memoryBytes === spreadV6OffApplied.memoryBytes &&
+          spreadV6OnApplied.wasmMemoryBytes === spreadV6OffApplied.wasmMemoryBytes,
+        workletRestarted: false,
+      };
+    } finally {
+      if (originalVersionedPresetV6Files === undefined) {
+        delete browserPresetFile.files;
+      } else {
+        Object.defineProperty(
+          browserPresetFile, "files", originalVersionedPresetV6Files,
+        );
+      }
+    }
     return {
       effect: effectName,
       effectIndex: filterIndex,
@@ -49902,6 +50270,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
         presetV3: versionedPresetV3OutputResult,
         presetV4Reverb: versionedPresetV4OutputReverbResult,
         presetV5SpringRoute: versionedPresetV5ReverbRouteResult,
+        presetV6SpreadRoute: versionedPresetV6SpreadRouteResult,
       },
       versionedPresetImport: {
         schemaVersion: 2,

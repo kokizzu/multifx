@@ -69,6 +69,11 @@
           enabled: true, mode: "plate", time_seconds: 2.4,
           predelay_ms: 18, color_percent: 52, mix_percent: 28,
         },
+        spread: {
+          enabled: true, offset_ms: 12.5, wobble_percent: 37,
+          crossover_hz: 165, mix_percent: 85, wobble_enabled: true,
+          crossover_enabled: true, diffuse_enabled: false,
+        },
       },
       parameters: {
         "dattorro-reverb": {
@@ -85,8 +90,8 @@
       credential: "secret-value",
       model_bytes: "not-shareable",
     };
-    localStorage.setItem("tabletfx.effect-scenes.v12", JSON.stringify({
-      schemaVersion: 12,
+    localStorage.setItem("tabletfx.effect-scenes.v13", JSON.stringify({
+      schemaVersion: 13,
       slots: [sampleScene, null, null, null, null, null, null, null],
       private_notes: "must not export",
     }));

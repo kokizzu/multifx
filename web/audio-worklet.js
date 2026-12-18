@@ -147,6 +147,16 @@ const DEFAULT_OUTPUT_DSP_SETTINGS = {
     color_percent: 40,
     mix_percent: 15,
   },
+  spread: {
+    enabled: false,
+    offset_ms: 15,
+    wobble_percent: 25,
+    crossover_hz: 130,
+    mix_percent: 100,
+    wobble_enabled: true,
+    crossover_enabled: true,
+    diffuse_enabled: true,
+  },
 };
 
 function configureMultiDelay(module, chain, parameters = {}) {
@@ -466,6 +476,7 @@ function configureOutputDsp(module, chain, settings = DEFAULT_OUTPUT_DSP_SETTING
   const flanger = voices.flanger || { rate_hz: 0.25, depth_percent: 35, level_percent: 35 };
   const delay = settings?.delay || DEFAULT_OUTPUT_DSP_SETTINGS.delay;
   const reverb = settings?.reverb || DEFAULT_OUTPUT_DSP_SETTINGS.reverb;
+  const spread = settings?.spread || DEFAULT_OUTPUT_DSP_SETTINGS.spread;
   const type = ["chorus", "tremolo", "phaser", "flanger"].indexOf(modulation.type);
   const reverbMode = ["room", "plate", "large", "spring"].indexOf(reverb.mode);
   if (type < 0 || reverbMode < 0) return 0;
@@ -487,19 +498,28 @@ function configureOutputDsp(module, chain, settings = DEFAULT_OUTPUT_DSP_SETTING
     Number(reverb.predelay_ms ?? 12),
     Number(reverb.color_percent ?? 40),
     Number(reverb.mix_percent ?? 15),
+    spread.enabled ? 1 : 0,
+    Number(spread.offset_ms ?? 15),
+    Number(spread.wobble_percent ?? 25),
+    Number(spread.crossover_hz ?? 130),
+    Number(spread.mix_percent ?? 100),
+    spread.wobble_enabled ? 1 : 0,
+    spread.crossover_enabled ? 1 : 0,
+    spread.diffuse_enabled ? 1 : 0,
   );
 }
 
-function validOutputDspSettings(settings) {
+function validOutputDspSettings(settings, channels) {
   const exactKeys = (record, keys) => record !== null &&
     typeof record === "object" && !Array.isArray(record) &&
     Object.keys(record).length === keys.length &&
     keys.every((key) => Object.prototype.hasOwnProperty.call(record, key));
-  if (!exactKeys(settings, ["modulation", "delay", "reverb"]) ||
+  if (!exactKeys(settings, ["modulation", "delay", "reverb", "spread"]) ||
       !exactKeys(settings.modulation, ["enabled", "type", "voices"]) ||
       !exactKeys(settings.modulation.voices, ["chorus", "tremolo", "phaser", "flanger"]) ||
       !exactKeys(settings.delay, ["enabled", "time_ms", "feedback_percent", "mix_percent"]) ||
-      !exactKeys(settings.reverb, ["enabled", "mode", "time_seconds", "predelay_ms", "color_percent", "mix_percent"])) {
+      !exactKeys(settings.reverb, ["enabled", "mode", "time_seconds", "predelay_ms", "color_percent", "mix_percent"]) ||
+      !exactKeys(settings.spread, ["enabled", "offset_ms", "wobble_percent", "crossover_hz", "mix_percent", "wobble_enabled", "crossover_enabled", "diffuse_enabled"])) {
     return false;
   }
   const modulation = settings.modulation;
@@ -527,6 +547,7 @@ function validOutputDspSettings(settings) {
     typeof delay.mix_percent === "number" && Number.isFinite(delay.mix_percent) &&
     delay.mix_percent >= 0 && delay.mix_percent <= 100;
   const reverb = settings.reverb;
+  const spread = settings.spread;
   return validDelay && typeof reverb.enabled === "boolean" &&
     ["room", "plate", "large", "spring"].includes(reverb.mode) &&
     typeof reverb.time_seconds === "number" && Number.isFinite(reverb.time_seconds) &&
@@ -536,7 +557,23 @@ function validOutputDspSettings(settings) {
     typeof reverb.color_percent === "number" && Number.isFinite(reverb.color_percent) &&
     reverb.color_percent >= 0 && reverb.color_percent <= 100 &&
     typeof reverb.mix_percent === "number" && Number.isFinite(reverb.mix_percent) &&
-    reverb.mix_percent >= 0 && reverb.mix_percent <= 100;
+    reverb.mix_percent >= 0 && reverb.mix_percent <= 100 &&
+    typeof spread.enabled === "boolean" &&
+    typeof spread.offset_ms === "number" && Number.isFinite(spread.offset_ms) &&
+    spread.offset_ms >= -24 && spread.offset_ms <= 24 &&
+    typeof spread.wobble_percent === "number" &&
+    Number.isFinite(spread.wobble_percent) &&
+    spread.wobble_percent >= 0 && spread.wobble_percent <= 100 &&
+    typeof spread.crossover_hz === "number" &&
+    Number.isFinite(spread.crossover_hz) &&
+    spread.crossover_hz >= 32.5 && spread.crossover_hz <= 520 &&
+    typeof spread.mix_percent === "number" &&
+    Number.isFinite(spread.mix_percent) &&
+    spread.mix_percent >= 0 && spread.mix_percent <= 100 &&
+    typeof spread.wobble_enabled === "boolean" &&
+    typeof spread.crossover_enabled === "boolean" &&
+    typeof spread.diffuse_enabled === "boolean" &&
+    (!spread.enabled || channels === 2);
 }
 
 class TabletFxProcessor extends AudioWorkletProcessor {
@@ -2720,7 +2757,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         (this.namModelLoaded || requestedNamInputCompensationDb === 0)
       );
       const outputDspValid = !hasOutputDsp ||
-        validOutputDspSettings(requestedOutputDsp);
+        validOutputDspSettings(requestedOutputDsp, this.channels);
       const hasObject = (value) => value !== null &&
         typeof value === "object" && !Array.isArray(value);
       const hasExactKeys = (value, keys) => hasObject(value) &&
@@ -3041,7 +3078,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       );
       const requestedOutputDsp = message.outputDsp;
       const outputDspValid = !hasOutputDsp ||
-        validOutputDspSettings(requestedOutputDsp);
+        validOutputDspSettings(requestedOutputDsp, this.channels);
       const requestedParameters = message.parameters;
       let hasGruntBoostGainDb = false;
       let gruntBoostGainDb = 0;
