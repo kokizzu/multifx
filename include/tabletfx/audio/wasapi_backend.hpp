@@ -1,11 +1,13 @@
 #pragma once
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace tabletfx::audio {
@@ -350,10 +352,22 @@ struct WasapiConfig {
 };
 
 struct WasapiRuntimeInfo {
+    static constexpr std::size_t kCaptureEndpointIdUtf8Capacity = 512U;
+
     std::uint32_t sample_rate_hz = 0;
     std::uint32_t max_block_frames = 0;
     std::uint16_t input_channels = 0;
     std::uint16_t output_channels = 0;
+    // Opaque UTF-8 MMDevice ID for the capture endpoint actually opened.
+    // Empty means identity lookup failed and must keep profile calibration
+    // neutral; this identifier is control-thread metadata, not callback data.
+    std::array<char, kCaptureEndpointIdUtf8Capacity> capture_endpoint_id_utf8{};
+    std::uint16_t capture_endpoint_id_utf8_length = 0U;
+
+    [[nodiscard]] std::string_view capture_endpoint_identity() const noexcept {
+        if (capture_endpoint_id_utf8_length > capture_endpoint_id_utf8.size()) return {};
+        return {capture_endpoint_id_utf8.data(), capture_endpoint_id_utf8_length};
+    }
 };
 
 struct WasapiCounters {

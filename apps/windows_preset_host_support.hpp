@@ -1,6 +1,8 @@
 #pragma once
 
+#include "tabletfx/audio/input_calibration_profile.hpp"
 #include "tabletfx/audio/preset_document.hpp"
+#include "tabletfx/audio/wasapi_backend.hpp"
 
 #include <algorithm>
 #include <array>
@@ -13,6 +15,20 @@
 #include <utility>
 
 namespace tabletfx::audio::preset_host {
+
+inline constexpr std::string_view kWasapiCaptureChannelZeroInputKey =
+    "wasapi/capture/channel-0";
+
+// Resolve only on the host control thread. WASAPI's opaque endpoint ID is not
+// logged or sent to the callback; missing identity/profile stays neutral.
+inline std::optional<double> input_calibration_reference_for_capture(
+    const input_calibration::ProfileStore& profiles,
+    const WasapiRuntimeInfo& runtime) {
+    const std::string_view endpoint = runtime.capture_endpoint_identity();
+    if (endpoint.empty()) return std::nullopt;
+    return input_calibration::full_scale_reference_db_u(
+        profiles, endpoint, kWasapiCaptureChannelZeroInputKey);
+}
 
 inline std::optional<std::pair<double, double>> supported_parameter_range(
     const preset::Stage& stage, const std::string_view parameter_id) noexcept {

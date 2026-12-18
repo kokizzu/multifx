@@ -1,5 +1,6 @@
 #include "tabletfx/audio/preset_graph_runtime.hpp"
 
+#include "tabletfx/audio/input_calibration_profile.hpp"
 #include "tabletfx/effects.hpp"
 #include "tabletfx/effects/compressor.hpp"
 #include "tabletfx/effects/clean_boost.hpp"
@@ -355,6 +356,7 @@ struct PresetGraphRuntime::Impl final {
     std::unique_ptr<Graph> pending;
     RealtimeEffectGraphSwitcher switcher;
     bool configured = false;
+    std::optional<double> input_calibration_reference_db_u;
 
     [[nodiscard]] std::unique_ptr<Graph> build(
         const preset::PresetDocument& document, std::string_view scene_id,
@@ -701,6 +703,8 @@ struct PresetGraphRuntime::Impl final {
                     return nullptr;
                 }
                 options.sample_rate_hz = sample_rate_hz;
+                options.input_calibration_reference_db_u =
+                    input_calibration_reference_db_u;
                 const auto asset = std::find_if(
                     document.assets.begin(), document.assets.end(),
                     [&model_asset_id](const preset::AssetRef& item) {
@@ -759,7 +763,18 @@ PresetGraphRuntime::~PresetGraphRuntime() = default;
 bool PresetGraphRuntime::configure(float sample_rate_hz,
                                    std::uint16_t channels,
                                    std::size_t max_block_frames,
-                                   std::string& error) {
+                                   std::string& error,
+                                   const std::optional<double>
+                                       input_calibration_reference_db_u) {
+    if (input_calibration_reference_db_u.has_value() &&
+        (!std::isfinite(*input_calibration_reference_db_u) ||
+         *input_calibration_reference_db_u <
+             input_calibration::kMinFullScaleReferenceDbU ||
+         *input_calibration_reference_db_u >
+             input_calibration::kMaxFullScaleReferenceDbU)) {
+        error = "preset graph input calibration reference is outside the supported range";
+        return false;
+    }
     if (impl_ != nullptr && (impl_->active != nullptr || impl_->pending != nullptr)) {
         error = "cannot reconfigure a preset graph runtime after loading";
         return false;
@@ -780,6 +795,8 @@ bool PresetGraphRuntime::configure(float sample_rate_hz,
         impl_->sample_rate_hz = sample_rate_hz;
         impl_->channels = channels;
         impl_->max_block_frames = max_block_frames;
+        impl_->input_calibration_reference_db_u =
+            input_calibration_reference_db_u;
         impl_->configured = true;
         error.clear();
         return true;

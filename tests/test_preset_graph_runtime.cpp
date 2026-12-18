@@ -1774,6 +1774,109 @@ PresetDocument make_nam_graph_document(const std::filesystem::path& model_path,
     return result;
 }
 
+void test_preset_graph_applies_interface_calibration_per_nam_model() {
+    const std::filesystem::path root(TABLETFX_SOURCE_DIR);
+    const auto model_path = root /
+        "third_party/NeuralAmpModelerCore/example_models/A2.nam";
+    const auto model_root = model_path.parent_path();
+    const auto guitar_path = root /
+        "testdata/reference_audio/guitar-techs-p3-music/P3_music/audio/"
+        "directinput/directinput_01.wav";
+    const auto guitar = tabletfx::read_wav(guitar_path);
+
+    auto calibrated_document = make_nam_graph_document(
+        model_path, "preset.calibrated", true);
+    auto compensated_document = calibrated_document;
+    for (auto& parameter : compensated_document.stages.front().parameters) {
+        if (parameter.id == "input_compensation_db") parameter.value = 6.0;
+    }
+    std::string error;
+    require(validate(calibrated_document, error) &&
+                validate(compensated_document, error),
+            "both NAM calibration-equivalence presets are valid");
+
+    PresetGraphRuntime calibrated;
+    PresetGraphRuntime explicit_compensation;
+    require(calibrated.configure(
+                48000.0F, 2U, 128U, error, 20.76) &&
+                explicit_compensation.configure(48000.0F, 2U, 128U, error),
+            "NAM graph accepts a validated session calibration reference");
+    require(calibrated.load_initial(calibrated_document, {}, model_root, error) &&
+                explicit_compensation.load_initial(
+                    compensated_document, {}, model_root, error),
+            "calibrated and explicit-compensation NAM graphs prepare off callback");
+    require(calibrated.active_graph_memory_bytes() ==
+                explicit_compensation.active_graph_memory_bytes(),
+            "interface calibration adds no graph processor or scratch memory");
+
+    std::array<float, 256U> input{};
+    std::array<float, 256U> calibrated_output{};
+    std::array<float, 256U> explicit_output{};
+    bool callback_ok = true;
+    bool audible = true;
+    const std::size_t allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    count_allocations.store(true, std::memory_order_release);
+    for (std::size_t block = 0U; block < 8U; ++block) {
+        const std::size_t start = block * input.size();
+        std::copy_n(guitar.interleaved.data() + start, input.size(), input.data());
+        callback_ok = calibrated.process(input, calibrated_output) && callback_ok;
+        callback_ok = explicit_compensation.process(input, explicit_output) &&
+            callback_ok;
+        audible = audible &&
+            std::any_of(calibrated_output.begin(), calibrated_output.end(),
+                        [](const float sample) { return std::abs(sample) > 1.0e-7F; });
+        require(calibrated_output == explicit_output,
+                "session calibration matches the equivalent per-model compensation");
+    }
+    count_allocations.store(false, std::memory_order_release);
+    require(callback_ok && audible &&
+                allocation_count.load(std::memory_order_relaxed) == allocations_before,
+            "calibrated NAM graph stays audible and allocation-free on prerecorded guitar");
+
+    auto next_calibrated_document = make_nam_graph_document(
+        model_path, "preset.calibrated.next", true);
+    auto next_compensated_document = next_calibrated_document;
+    for (auto& parameter : next_compensated_document.stages.front().parameters) {
+        if (parameter.id == "input_compensation_db") parameter.value = 6.0;
+    }
+    require(calibrated.request(next_calibrated_document, {},
+                               tabletfx::audio::GraphTailPolicy::cut(),
+                               model_root, error) &&
+                explicit_compensation.request(
+                    next_compensated_document, {},
+                    tabletfx::audio::GraphTailPolicy::cut(), model_root, error),
+            "all replacement NAM presets inherit the resolved session calibration");
+    double minimum_transition_energy = std::numeric_limits<double>::infinity();
+    bool replacement_ok = true;
+    for (std::size_t block = 0U; block < 2U; ++block) {
+        const std::size_t start = 8U * input.size() + block * input.size();
+        std::copy_n(guitar.interleaved.data() + start, input.size(), input.data());
+        replacement_ok = calibrated.process(input, calibrated_output) && replacement_ok;
+        replacement_ok = explicit_compensation.process(input, explicit_output) &&
+            replacement_ok;
+        require(calibrated_output == explicit_output,
+                "replacement graph preserves interface calibration without preset edits");
+        double transition_energy = 0.0;
+        for (const float sample : calibrated_output) {
+            transition_energy += static_cast<double>(sample) * sample;
+        }
+        minimum_transition_energy =
+            std::min(minimum_transition_energy, transition_energy);
+    }
+    require(replacement_ok && minimum_transition_energy > 1.0e-8 &&
+                calibrated.active_preset_id() == "preset.calibrated.next" &&
+                explicit_compensation.active_preset_id() == "preset.calibrated.next" &&
+                calibrated.reclaim_retired() &&
+                explicit_compensation.reclaim_retired(),
+            "calibrated preset replacement completes through the gapless graph handoff");
+
+    PresetGraphRuntime invalid;
+    require(!invalid.configure(48000.0F, 2U, 128U, error, 40.01) &&
+                error.find("calibration") != std::string::npos,
+            "preset runtime rejects an out-of-range interface reference");
+}
+
 void test_user_supplied_nam_stage_in_versioned_graph() {
     const std::filesystem::path root(TABLETFX_SOURCE_DIR);
     const auto model_root = root /
@@ -2045,6 +2148,7 @@ int main() {
         test_workspace_and_channel_limits();
         test_output_dsp_normalized_controls_and_off_callback_state();
         test_output_dsp_scene_handoff_is_gapless_and_drains_delay();
+        test_preset_graph_applies_interface_calibration_per_nam_model();
         test_user_supplied_nam_stage_in_versioned_graph();
     } catch (const std::exception& error) {
         count_allocations.store(false, std::memory_order_release);

@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -33,7 +34,9 @@ public:
     // or stereo, matching input/output layouts, and bounded host blocks.
     [[nodiscard]] bool configure(float sample_rate_hz, std::uint16_t channels,
                                  std::size_t max_block_frames,
-                                 std::string& error);
+                                 std::string& error,
+                                 std::optional<double>
+                                     input_calibration_reference_db_u = std::nullopt);
 
     // Build and install the initial graph before the callback starts. An empty
     // scene ID selects the preset's base stage values.

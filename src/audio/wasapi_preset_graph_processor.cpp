@@ -39,15 +39,18 @@ WasapiPresetGraphProcessor::~WasapiPresetGraphProcessor() = default;
 
 bool WasapiPresetGraphProcessor::configure_initial(
     const preset::PresetDocument& document, const std::string_view scene_id,
-    const WasapiRuntimeInfo& runtime, std::string& error) {
+    const WasapiRuntimeInfo& runtime, std::string& error,
+    const std::optional<double> input_calibration_reference_db_u) {
     return configure_initial(document, scene_id, runtime,
-                             std::filesystem::path{}, error);
+                             std::filesystem::path{}, error,
+                             input_calibration_reference_db_u);
 }
 
 bool WasapiPresetGraphProcessor::configure_initial(
     const preset::PresetDocument& document, const std::string_view scene_id,
     const WasapiRuntimeInfo& runtime,
-    const std::filesystem::path& asset_root, std::string& error) {
+    const std::filesystem::path& asset_root, std::string& error,
+    const std::optional<double> input_calibration_reference_db_u) {
     if (impl_ == nullptr || impl_->ready.load(std::memory_order_acquire) ||
         !supported_channels(runtime.input_channels) ||
         !supported_channels(runtime.output_channels) ||
@@ -80,7 +83,8 @@ bool WasapiPresetGraphProcessor::configure_initial(
         }
         if (!impl_->graph.configure(static_cast<float>(runtime.sample_rate_hz),
                                     graph_channels,
-                                    runtime.max_block_frames, error) ||
+                                    runtime.max_block_frames, error,
+                                    input_calibration_reference_db_u) ||
             !impl_->graph.load_initial(document, scene_id, asset_root, error)) {
             std::vector<float>().swap(impl_->input_scratch);
             std::vector<float>().swap(impl_->output_scratch);

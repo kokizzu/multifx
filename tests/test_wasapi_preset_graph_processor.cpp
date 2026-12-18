@@ -981,6 +981,42 @@ void test_oversized_callback_falls_back_to_audible_dry_audio() {
             "route exposes the oversized callback as a recoverable host error");
 }
 
+void test_wasapi_calibration_profile_requires_exact_capture_identity() {
+    input_calibration::ProfileStore profiles;
+    const input_calibration::Profile profile{
+        "wasapi/default-capture/opaque-id",
+        std::string(preset_host::kWasapiCaptureChannelZeroInputKey),
+        0.0, -20.76, input_calibration::ReferenceSource::manual};
+    std::string error;
+    require(profiles.upsert(profile, error),
+            "valid endpoint calibration profile is accepted");
+
+    WasapiRuntimeInfo runtime{};
+    std::copy(profile.endpoint_key.begin(), profile.endpoint_key.end(),
+              runtime.capture_endpoint_id_utf8.begin());
+    runtime.capture_endpoint_id_utf8_length =
+        static_cast<std::uint16_t>(profile.endpoint_key.size());
+    const auto matched =
+        preset_host::input_calibration_reference_for_capture(profiles, runtime);
+    require(matched.has_value() && std::abs(*matched - 20.76) < 1.0e-12,
+            "WASAPI calibration resolves for the exact endpoint and capture channel");
+
+    input_calibration::ProfileStore other_channel_profiles;
+    auto other_channel = profile;
+    other_channel.input_key = "wasapi/capture/channel-1";
+    require(other_channel_profiles.upsert(other_channel, error) &&
+                !preset_host::input_calibration_reference_for_capture(
+                    other_channel_profiles, runtime),
+            "a profile for a different capture channel stays neutral");
+
+    runtime.capture_endpoint_id_utf8[0] = 'x';
+    require(!preset_host::input_calibration_reference_for_capture(profiles, runtime),
+            "a different capture endpoint stays at neutral calibration");
+    runtime.capture_endpoint_id_utf8_length = 0U;
+    require(!preset_host::input_calibration_reference_for_capture(profiles, runtime),
+            "missing endpoint identity stays at neutral calibration");
+}
+
 void test_wasapi_graph_loads_a_model_from_its_asset_root() {
     const std::filesystem::path source_root(TABLETFX_SOURCE_DIR);
     const auto model_root = source_root /
@@ -1028,17 +1064,56 @@ void test_wasapi_graph_loads_a_model_from_its_asset_root() {
             "derived preset asset root is the model directory");
 
     WasapiPresetGraphProcessor initial_model_processor;
+    WasapiRuntimeInfo calibrated_runtime{48000U, 128U, 2U, 2U};
+    const std::string endpoint_key = "wasapi/calibration-test-endpoint";
+    std::copy(endpoint_key.begin(), endpoint_key.end(),
+              calibrated_runtime.capture_endpoint_id_utf8.begin());
+    calibrated_runtime.capture_endpoint_id_utf8_length =
+        static_cast<std::uint16_t>(endpoint_key.size());
+    input_calibration::ProfileStore profiles;
+    const input_calibration::Profile profile{
+        endpoint_key,
+        std::string(preset_host::kWasapiCaptureChannelZeroInputKey),
+        0.0, -20.76, input_calibration::ReferenceSource::manual};
+    require(profiles.upsert(profile, error),
+            "NAM calibration fixture stores a local endpoint profile");
+    const auto calibration_reference =
+        preset_host::input_calibration_reference_for_capture(
+            profiles, calibrated_runtime);
+    require(calibration_reference.has_value(),
+            "WASAPI host resolves the exact endpoint calibration profile");
     require(initial_model_processor.configure_initial(
-                nam, {}, runtime, preset_asset_root, error),
+                nam, {}, calibrated_runtime, preset_asset_root, error,
+                calibration_reference),
             "Windows host can prepare a saved NAM preset at startup");
+    auto compensated_nam = nam;
+    auto compensation = std::find_if(
+        compensated_nam.stages.front().parameters.begin(),
+        compensated_nam.stages.front().parameters.end(),
+        [](const Parameter& parameter) {
+            return parameter.id == "input_compensation_db";
+        });
+    require(compensation != compensated_nam.stages.front().parameters.end(),
+            "NAM test preset contains its separate user compensation control");
+    std::get<double>(compensation->value) = 6.0;
+    WasapiPresetGraphProcessor equivalent_compensation_processor;
+    require(equivalent_compensation_processor.configure_initial(
+                compensated_nam, {}, runtime, preset_asset_root, error),
+            "explicit compensation prepares through the same WASAPI graph");
     std::array<float, 256U> initial_input{};
     std::array<float, 256U> initial_output{};
+    std::array<float, 256U> compensation_output{};
     const std::size_t initial_offset = first_frame * 2U;
     std::copy_n(guitar.interleaved.data() + initial_offset,
                 initial_input.size(), initial_input.data());
     require(initial_model_processor.process(initial_input.data(), 2U,
                                             initial_output.data(), 2U, 128U),
             "initial saved NAM graph processes the float32 guitar input");
+    require(equivalent_compensation_processor.process(
+                initial_input.data(), 2U, compensation_output.data(), 2U, 128U),
+            "explicit compensation graph processes the same float32 guitar input");
+    require(initial_output == compensation_output,
+            "matched interface calibration equals the existing NAM input-gain control");
     double initial_energy = 0.0;
     for (const float sample : initial_output) {
         require(std::isfinite(sample), "initial NAM output remains finite");
@@ -1122,6 +1197,7 @@ int main() {
         test_android_float_boundary_runs_gapless_preset_scene_graph();
         test_nine_nam_slots_switch_gaplessly_on_wasapi_and_android_bridges();
         test_oversized_callback_falls_back_to_audible_dry_audio();
+        test_wasapi_calibration_profile_requires_exact_capture_identity();
         test_wasapi_graph_loads_a_model_from_its_asset_root();
         std::cout << "WASAPI preset graph processor tests passed\n";
     } catch (const std::exception& error) {

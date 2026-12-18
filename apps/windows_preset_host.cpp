@@ -1,4 +1,5 @@
 #include "tabletfx/audio/preset_document.hpp"
+#include "tabletfx/audio/input_calibration_profile.hpp"
 #include "tabletfx/audio/preset_tail_budget.hpp"
 #include "tabletfx/audio/wasapi_backend.hpp"
 #include "tabletfx/audio/wasapi_preset_graph_processor.hpp"
@@ -39,6 +40,7 @@ volatile std::sig_atomic_t stop_requested = 0;
 struct Options final {
     std::vector<std::filesystem::path> preset_paths;
     std::filesystem::path save_as_path;
+    std::filesystem::path input_calibration_profile_path;
     std::string initial_scene;
     bool help = false;
 };
@@ -57,7 +59,7 @@ void request_stop(int) noexcept {
 void print_usage(const char* executable) {
     std::cout << "Usage: " << executable
               << " --preset FILE [--preset FILE ...] [--scene ID]"
-                 " [--save-as FILE]\n"
+                 " [--save-as FILE] [--input-calibration-profile FILE]\n"
               << "Loads up to 16 versioned preset JSON files. The first preset\n"
               << "starts by default; --scene applies only to that first file.\n\n"
               << "Controls:\n"
@@ -105,6 +107,12 @@ bool parse_options(int argc, char** argv, Options& options,
                 return false;
             }
             options.save_as_path = argv[++index];
+        } else if (argument == "--input-calibration-profile") {
+            if (index + 1 >= argc || argv[index + 1][0] == '\0') {
+                error = "--input-calibration-profile requires a file path";
+                return false;
+            }
+            options.input_calibration_profile_path = argv[++index];
         } else {
             error = "unknown option '" + std::string(argument) + "'";
             return false;
@@ -354,6 +362,16 @@ int main(int argc, char** argv) {
         return 1;
     }
 
+    input_calibration::ProfileStore calibration_profiles;
+    if (!options.input_calibration_profile_path.empty() &&
+        !input_calibration::load_file(
+            options.input_calibration_profile_path, calibration_profiles,
+            error)) {
+        std::cerr << "Could not load input calibration profiles: " << error
+                  << '\n';
+        return 1;
+    }
+
     WasapiPresetGraphProcessor processor;
     WasapiBackend backend;
     WasapiConfig config;
@@ -368,8 +386,12 @@ int main(int argc, char** argv) {
     }
 
     const WasapiRuntimeInfo runtime = backend.runtime_info();
+    const auto calibration_reference =
+        preset_host::input_calibration_reference_for_capture(
+            calibration_profiles, runtime);
     if (!processor.configure_initial(presets.front(), options.initial_scene,
-                                     runtime, preset_asset_roots.front(), error)) {
+                                     runtime, preset_asset_roots.front(), error,
+                                     calibration_reference)) {
         backend.stop();
         std::cerr << "Could not prepare the initial preset: " << error << '\n';
         return 1;
@@ -389,6 +411,11 @@ int main(int argc, char** argv) {
               << runtime.output_channels << " output channel(s), "
               << runtime.max_block_frames << " max frames. Route memory: "
               << processor.memory_bytes() << " B.\n";
+    std::cout << "Input calibration: "
+              << (calibration_reference.has_value()
+                      ? "exact capture profile matched"
+                      : "neutral (no exact capture profile match)")
+              << ".\n";
     print_active(active_document, active_scene, selected_stage);
     std::cout << "p preset | 0 base | 1..9 scene | s next scene | [ ] select | "
                  ", . move | "

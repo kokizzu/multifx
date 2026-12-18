@@ -58,8 +58,11 @@ latency, and memory reporting aligned across the interface and DSP.
   in the existing Float32 input copy; keep it separate from user listening
   compensation and static output normalization. Missing profile or metadata
   means unity. Do not apply this per-model calibration as a global capture gain
-  or add another conversion, effect pass, or audio buffer. Exact device/input
-  selection and a live calibration workflow remain required host integration.
+  or add another conversion, effect pass, or audio buffer. The Windows saved-
+  preset host may load a local profile with `--input-calibration-profile FILE`
+  and matches it against the opened WASAPI endpoint and channel-0 input key;
+  missing or mismatched identity is neutral. Profile measurement/creation and
+  Android/Linux durable identity remain required host integration.
 - Report NAM memory and CPU as bytes and percentages of the actual callback
   budget. HeadlessChrome's current AudioWorklet timer has a 1 ms fallback, so
   its per-block timing is coarse; separate direct DSP-call timing from Worklet

@@ -95,6 +95,34 @@ constexpr GUID kIeeeFloatSubtype{0x00000003, 0x0000, 0x0010,
     return stream.str();
 }
 
+void store_capture_endpoint_id_utf8(
+    IMMDevice* device, WasapiRuntimeInfo& runtime) noexcept {
+    runtime.capture_endpoint_id_utf8.fill('\0');
+    runtime.capture_endpoint_id_utf8_length = 0U;
+    if (device == nullptr) return;
+
+    LPWSTR raw_id = nullptr;
+    const HRESULT result = device->GetId(&raw_id);
+    const std::unique_ptr<wchar_t, decltype(&CoTaskMemFree)> id(
+        raw_id, &CoTaskMemFree);
+    if (FAILED(result) || id == nullptr) return;
+
+    const int required_bytes = WideCharToMultiByte(
+        CP_UTF8, WC_ERR_INVALID_CHARS, id.get(), -1, nullptr, 0, nullptr, nullptr);
+    if (required_bytes <= 1 ||
+        static_cast<std::size_t>(required_bytes) >
+            runtime.capture_endpoint_id_utf8.size()) return;
+    const int written_bytes = WideCharToMultiByte(
+        CP_UTF8, WC_ERR_INVALID_CHARS, id.get(), -1,
+        runtime.capture_endpoint_id_utf8.data(), required_bytes, nullptr, nullptr);
+    if (written_bytes != required_bytes) {
+        runtime.capture_endpoint_id_utf8.fill('\0');
+        return;
+    }
+    runtime.capture_endpoint_id_utf8_length =
+        static_cast<std::uint16_t>(required_bytes - 1);
+}
+
 [[nodiscard]] std::string win32_message(const char* operation, DWORD result) {
     std::ostringstream stream;
     stream << operation << " failed (Win32 error " << result << ")";
@@ -453,6 +481,10 @@ struct WasapiBackend::Impl final {
             failure = hresult_message("GetDefaultAudioEndpoint(capture)", result);
             return false;
         }
+        // This ID is read off callback so a future profile lookup can be bound
+        // to the exact endpoint WASAPI opened. If the ID cannot be obtained or
+        // encoded, keep the route usable and leave calibration neutral.
+        store_capture_endpoint_id_utf8(capture_device.get(), runtime);
         ComPtr<IMMDevice> render_device;
         result = enumerator->GetDefaultAudioEndpoint(eRender, eConsole, render_device.put());
         if (FAILED(result)) {

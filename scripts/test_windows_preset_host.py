@@ -99,7 +99,8 @@ def main() -> int:
             wine, environment, ["--help"], 0,
             ("Usage:", "Controls:", "switch to the next loaded preset",
              "edit a selected stage's numeric or choice parameter",
-             "move the selected stage left / right"),
+             "move the selected stage left / right",
+             "--input-calibration-profile FILE"),
             "stdout"
         ):
             return 1
@@ -121,6 +122,11 @@ def main() -> int:
         if not run_case(
             wine, environment, ["--save-as"], 2,
             ("--save-as requires a file path",), "stderr"
+        ):
+            return 1
+        if not run_case(
+            wine, environment, ["--input-calibration-profile"], 2,
+            ("--input-calibration-profile requires a file path",), "stderr"
         ):
             return 1
         missing_preset = Path(prefix) / "not-created-by-preset-host-test.json"
@@ -145,7 +151,8 @@ def main() -> int:
 
     print(
         "Windows preset-host CLI smoke test passed (self-contained runtime, "
-        "help, invalid options, required arguments, missing-file paths, and "
+        "help, invalid options, required arguments, calibration option validation, "
+        "missing-file paths, and "
         "loaded-preset Save As protection)"
     )
     return 0

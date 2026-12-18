@@ -1698,6 +1698,23 @@ verify-tonegrid-nam-interface-calibration:
 test-tonegrid-nam-interface-calibration:
 	$(PYTHON) scripts/test_tonegrid_nam_interface_calibration_checkpoint.py
 
+# Windows WASAPI endpoint identity and NAM interface-profile integration ledger.
+.PHONY: plan-tonegrid-windows-capture-calibration \
+	apply-tonegrid-windows-capture-calibration \
+	verify-tonegrid-windows-capture-calibration \
+	test-tonegrid-windows-capture-calibration
+plan-tonegrid-windows-capture-calibration:
+	$(PYTHON) scripts/record_tonegrid_windows_capture_calibration.py plan
+
+apply-tonegrid-windows-capture-calibration:
+	$(PYTHON) scripts/record_tonegrid_windows_capture_calibration.py apply
+
+verify-tonegrid-windows-capture-calibration:
+	$(PYTHON) scripts/record_tonegrid_windows_capture_calibration.py verify
+
+test-tonegrid-windows-capture-calibration:
+	$(PYTHON) scripts/test_tonegrid_windows_capture_calibration.py
+
 # Windows versioned-preset NAM input-compensation editor ledger.
 .PHONY: plan-tonegrid-nam-preset-editor-checkpoint \
 	apply-tonegrid-nam-preset-editor-checkpoint \

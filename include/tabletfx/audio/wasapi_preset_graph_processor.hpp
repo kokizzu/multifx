@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -31,11 +32,13 @@ public:
     // fully prepared here, outside the callback.
     [[nodiscard]] bool configure_initial(
         const preset::PresetDocument& document, std::string_view scene_id,
-        const WasapiRuntimeInfo& runtime, std::string& error);
+        const WasapiRuntimeInfo& runtime, std::string& error,
+        std::optional<double> input_calibration_reference_db_u = std::nullopt);
     [[nodiscard]] bool configure_initial(
         const preset::PresetDocument& document, std::string_view scene_id,
         const WasapiRuntimeInfo& runtime,
-        const std::filesystem::path& asset_root, std::string& error);
+        const std::filesystem::path& asset_root, std::string& error,
+        std::optional<double> input_calibration_reference_db_u = std::nullopt);
 
     // Build the requested preset/scene on the control thread, then hand it to
     // audio at the next block boundary. The caller chooses tail policy.

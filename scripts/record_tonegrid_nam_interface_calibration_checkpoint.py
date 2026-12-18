@@ -111,7 +111,7 @@ def checkpoint(commit: str) -> dict[str, object]:
             ),
         },
         "remaining": [
-            "Connect stored profiles to real Windows, Android, and Linux endpoint/input identities and a user-facing measurement workflow; no live host selects a matching profile yet.",
+            "Add a user-facing measurement/profile-creation workflow and durable exact input identity for Android and Linux; the Windows saved-preset WASAPI host now matches the actual opened capture endpoint and channel-0 profile.",
             "Keep output calibration unimplemented unless a verified ToneGrid playback call site or an independently specified requirement needs it; the pinned NamAmp playback path applies only input calibration.",
             "Repeat the full NAM benchmark under controlled quiet host load and verify sustained device deadlines and physical playback manually.",
         ],
@@ -129,8 +129,10 @@ def checkpoint(commit: str) -> dict[str, object]:
         "status": (
             f"Implementation/docs commit {commit} is published and verified on "
             "upstream main. Focused profile/runtime tests and the NAM benchmark "
-            "pass. Exact endpoint identity, live profile measurement/selection, "
-            "quiet-host/device timing, and physical playback remain open."
+            "pass. Exact Windows capture-profile binding is recorded in the "
+            "separate Windows capture-calibration checkpoint. Profile "
+            "measurement/creation, Android/Linux identity, quiet-host/device "
+            "timing, and physical playback remain open."
         ),
     }
 
