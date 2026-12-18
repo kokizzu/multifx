@@ -1817,6 +1817,23 @@ verify-tonegrid-linux-capture-calibration:
 test-tonegrid-linux-capture-calibration:
 	$(PYTHON) scripts/test_tonegrid_linux_capture_calibration.py
 
+# Shared offline reference-recording profile-creation research ledger.
+.PHONY: plan-tonegrid-capture-profile-creation \
+	apply-tonegrid-capture-profile-creation \
+	verify-tonegrid-capture-profile-creation \
+	test-tonegrid-capture-profile-creation
+plan-tonegrid-capture-profile-creation:
+	$(PYTHON) scripts/record_tonegrid_capture_profile_creation.py plan
+
+apply-tonegrid-capture-profile-creation:
+	$(PYTHON) scripts/record_tonegrid_capture_profile_creation.py apply
+
+verify-tonegrid-capture-profile-creation:
+	$(PYTHON) scripts/record_tonegrid_capture_profile_creation.py verify
+
+test-tonegrid-capture-profile-creation:
+	$(PYTHON) scripts/test_tonegrid_capture_profile_creation.py
+
 # Windows versioned-preset NAM input-compensation editor ledger.
 .PHONY: plan-tonegrid-nam-preset-editor-checkpoint \
 	apply-tonegrid-nam-preset-editor-checkpoint \

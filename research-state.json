@@ -66,6 +66,48 @@
   },
   "completed_checkpoints": [
     {
+      "name": "ToneGrid source adoption — recorded-reference profile creation",
+      "date": "2026-12-18",
+      "device": "ToneGrid source snapshot d1c6c58d9d4c36f3e6686228d0570c43df66004e; local synthetic-tone, WAV, endpoint-identity, and prerecorded Guitar-TECHS fixtures were used. No physical audio interface or electrical reference was tested.",
+      "source_revision": {
+        "tonegrid_commit": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "tonegrid_tree": "805ded65b61b76758a352598e5baf7a9a2d0cf5f",
+        "platform_docs_checked": "2026-12-18"
+      },
+      "feature": "Create bounded machine-local NAM input-calibration profiles on Windows and Linux from a recorded reference WAV with a known analog level.",
+      "category": "NAM input calibration / recorded reference",
+      "documented_controls": "The pinned ToneGrid LevelCalibration.h defines reference dBu as the analog level represented by 0 dBFS at the instrument ADC. The local reference WAV supplies measured input dBFS; known analog dBu minus measured dBFS yields full-scale dBu. NamCalibrationMetadata.h and NamAmp.h describe the model-level calibration use.",
+      "project_controls": "Both saved-preset hosts accept a local reference WAV, an explicit known analog dBu level, optional test tone frequency (1 kHz default), and reference source (manual default). The shared offline analyzer rejects clipped, mistuned, noisy, unstable, short, or invalid captures. Windows binds the result to the actual opened WASAPI capture endpoint and wasapi/capture/channel-0; the recording channel can be selected. Linux requires an explicit capture-port name per input channel and maps WAV channels in that order to jack/capture/channel-0 or channel-1. JACK port names are session keys, not persistent device identities. The existing bounded profile store is preserved and saved atomically. Invalid measurements and unidentified routes do not mutate profiles. Stereo Linux profile creation is transactional and resolves only when both channels agree on the calibration reference.",
+      "verification": {
+        "tests": "`make -s test-input-calibration-profile test-input-calibration-measurement test-linux-jack-host test-windows-preset-host` passes, including measurement rejection, actual/synthetic WASAPI endpoint binding, explicit JACK port/channel mapping, transactional failure, CLI validation, MinGW cross-build, and Wine help/input smoke. The native profile tests verify invalid measurement and route failures leave existing output/profile state unchanged.",
+        "performance_and_memory": "Recording analysis, profile lookup, and bounded file I/O run off the audio callback before the selected host route starts. The workflow adds 0% DSP callback CPU, no audio-chain state or buffer, and no callback profile lookup. Offline analysis wall time and physical endpoint performance are not separately benchmarked.",
+        "audio_boundary": "Capture PCM is decoded once at the endpoint when necessary; all effects share Float32; final render is encoded once when required. The workflow adds no per-effect ADC/DAC or sample-format conversion. Preset, scene, and effect transitions use the existing prepared 256-frame handoff; automated native, WASAPI, JACK, Android-boundary, Windows, and browser/WASM local-guitar tests report no silent transition blocks or callback allocations.",
+        "manual_limitations": "This analyzes a user-supplied recording; it does not capture a live reference signal, measure analog dBu, verify hardware gain, or prove physical ADC/DAC behavior. Android app-side profile creation and persistent route mapping remain open. Linux JACK names are session labels; a PipeWire-native persistent identity provider remains open."
+      },
+      "remaining": [
+        "Implement Android app-side profile creation and a privacy-safe mapping from its verified opened route to a user-confirmed local profile key.",
+        "Add a PipeWire-native Linux provider if persistent device identity is required; keep generic JACK session keys explicit and fail-neutral.",
+        "Perform a real known-level electrical reference test and verify physical endpoint gain/channel mapping manually.",
+        "Measure sustained callback deadlines and underrun behavior on supported physical devices manually."
+      ],
+      "official_sources": {
+        "urls": [
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/LevelCalibration.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/NamCalibrationMetadata.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/NamAmp.h"
+        ],
+        "revision": "Pinned public ToneGrid main snapshot d1c6c58d9d4c36f3e6686228d0570c43df66004e; source tree 805ded65b61b76758a352598e5baf7a9a2d0cf5f."
+      },
+      "source_urls": [
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/LevelCalibration.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/NamCalibrationMetadata.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/NamAmp.h"
+      ],
+      "qualification": "This is independently authored host integration, not copied ToneGrid code, UI, DSP, models, captures, or sound parity. ToneGrid application code is AGPL-3.0-only and third-party content has separate terms; no source or asset is copied or bundled. User WAV files remain local. Offline analysis does not verify a physical analog level.",
+      "implementation_commit": "6042191a45812f51ac59cd6605cde78774a7810e",
+      "status": "Implementation/docs commit 6042191a45812f51ac59cd6605cde78774a7810e is published and verified on upstream main. Windows and Linux offline profile-creation flows and focused analyzer, profile, host, no-gap, and audio-boundary checks pass. Android app integration, persistent Linux hardware identity, live electrical measurement, and physical device verification remain open."
+    },
+    {
       "name": "ToneGrid per-NAM Tone Tilt implementation and source status reconciliation",
       "date": "2026-12-18",
       "source_revision": {
