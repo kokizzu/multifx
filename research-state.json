@@ -66,6 +66,42 @@
   },
   "completed_checkpoints": [
     {
+      "name": "ToneGrid source adoption — Windows capture profile binding",
+      "date": "2026-12-18",
+      "device": "ToneGrid source snapshot d1c6c58d9d4c36f3e6686228d0570c43df66004e; endpoint resolution is covered with a synthetic WASAPI identity and local prerecorded Guitar-TECHS DI, not a physical Windows interface.",
+      "feature": "Bind the machine-local input-calibration profile store to the actual opened Windows WASAPI capture endpoint and NAM runtime.",
+      "category": "Windows WASAPI NAM interface calibration",
+      "documented_controls": "The pinned ToneGrid LevelCalibration.h defines the ADC full-scale reference as the analog dBu represented by 0 dBFS. NamCalibrationMetadata.h supplies the per-model input level, and NamAmp.h applies its correction before inference.",
+      "project_controls": "The Windows saved-preset host accepts --input-calibration-profile FILE. It reads the bounded local profile store before starting audio, obtains the opaque identity of the opened default WASAPI capture endpoint on the control path, and resolves only the exact wasapi/capture/channel-0 key. A missing, oversized, or unmatched endpoint identity leaves calibration neutral. The resolved dBu reference is passed to each supported NAM stage; the correction reuses its existing Float32 input multiply and remains separate from user input compensation and normalization.",
+      "verification": {
+        "tests": "`make -s test-wasapi-preset-graph-processor` passes on local prerecorded Guitar-TECHS DI. It verifies exact endpoint/input matching, neutral behavior for mismatched or unavailable identity, bit-identical output to equivalent +6 dB per-model NAM compensation, finite audible output, zero callback allocations, and existing 256-frame no-gap graph switching. `make -s test-windows-preset-host` passes the MinGW host build and Wine CLI/help/input-validation smoke.",
+        "performance_and_memory": "Profile parsing and lookup occur before graph preparation on the control thread; the audio callback performs no profile I/O or lookup. The endpoint identity uses a fixed 512-byte UTF-8 buffer plus a 2-byte length in WasapiRuntimeInfo. No effect stage, callback buffer, sample pass, or process-time allocation is added. NAM calibration reuses the existing input multiply; a new incremental DSP percentage is therefore not claimed. The prior calibrated A2 benchmark remains a whole-model measurement and does not isolate incremental cost.",
+        "audio_boundary": "WASAPI decodes endpoint PCM once at capture and encodes final output once at render. NAM and every intermediate effect share Float32; the 256-frame prepared graph handoff adds no ADC/DAC or per-effect format conversion.",
+        "manual_limitations": "No physical Windows endpoint, electrical test-tone measurement, or sustained device timing was exercised. The profile file is consumed but no calibration wizard creates or measures it. Android/Linux durable identity integration remains open."
+      },
+      "remaining": [
+        "Implement a user-facing analog reference-tone measurement and profile-creation workflow.",
+        "Add exact, privacy-safe input identity plumbing to Android and Linux live hosts; verify physical Windows endpoint selection and input-channel semantics manually.",
+        "Measure sustained target-device timing and repeat the NAM benchmark under a controlled quiet host window."
+      ],
+      "official_sources": {
+        "urls": [
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/LevelCalibration.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/NamCalibrationMetadata.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/NamAmp.h"
+        ],
+        "revision": "Pinned public ToneGrid main snapshot d1c6c58d9d4c36f3e6686228d0570c43df66004e; source tree 805ded65b61b76758a352598e5baf7a9a2d0cf5f."
+      },
+      "source_urls": [
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/LevelCalibration.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/NamCalibrationMetadata.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/NamAmp.h"
+      ],
+      "qualification": "This is independently authored Windows host integration, not ToneGrid code, UI, models, captures, DSP, or sound parity. ToneGrid application code is AGPL-3.0-only and third-party content has separate terms; no source or asset is copied or bundled. Physical endpoint behavior and a profile measurement workflow are not verified.",
+      "implementation_commit": "4a25fe34c17c6c9ced24f6e18c5c1a5b34416e6b",
+      "status": "Implementation/docs commit 4a25fe34c17c6c9ced24f6e18c5c1a5b34416e6b is published and verified on upstream main. Synthetic exact-identity/profile matching, prerecorded-guitar NAM equivalence, callback continuity, and the Windows MinGW/Wine smoke pass. Electrical profile creation, physical endpoint playback, Android/Linux identity, and device timing remain open."
+    },
+    {
       "name": "ToneGrid source adoption — per-model NAM interface calibration",
       "date": "2026-12-18",
       "device": "ToneGrid source snapshot d1c6c58d9d4c36f3e6686228d0570c43df66004e; local NAM A2 metadata and prerecorded Guitar-TECHS DI are test inputs, not bundled assets.",
@@ -79,7 +115,7 @@
         "audio_boundary": "WASAPI keeps endpoint PCM decode/encode at its input/output boundaries. NAM and intermediate effects share Float32; this calibration is per NAM model, not global capture gain. No ADC/DAC or per-effect PCM conversion is added."
       },
       "remaining": [
-        "Connect stored profiles to real Windows, Android, and Linux endpoint/input identities and a user-facing measurement workflow; no live host selects a matching profile yet.",
+        "Add a user-facing measurement/profile-creation workflow and durable exact input identity for Android and Linux; the Windows saved-preset WASAPI host now matches the actual opened capture endpoint and channel-0 profile.",
         "Keep output calibration unimplemented unless a verified ToneGrid playback call site or an independently specified requirement needs it; the pinned NamAmp playback path applies only input calibration.",
         "Repeat the full NAM benchmark under controlled quiet host load and verify sustained device deadlines and physical playback manually."
       ],
@@ -97,7 +133,7 @@
       ],
       "qualification": "This is independently authored calibration support, not ToneGrid code, UI, model, capture, DSP, or sound parity. The source code is AGPL-3.0-only and third-party content has separate terms; no source or asset is copied or bundled. Electrical input calibration remains distinct from per-model listening compensation, static output normalization, and Amp EQ.",
       "implementation_commit": "72edba66bf813dfb5e770467477b7cb3f5b56c60",
-      "status": "Implementation/docs commit 72edba66bf813dfb5e770467477b7cb3f5b56c60 is published and verified on upstream main. Focused profile/runtime tests and the NAM benchmark pass. Exact endpoint identity, live profile measurement/selection, quiet-host/device timing, and physical playback remain open."
+      "status": "Implementation/docs commit 72edba66bf813dfb5e770467477b7cb3f5b56c60 is published and verified on upstream main. Focused profile/runtime tests and the NAM benchmark pass. Exact Windows capture-profile binding is recorded in the separate Windows capture-calibration checkpoint. Profile measurement/creation, Android/Linux identity, quiet-host/device timing, and physical playback remain open."
     },
     {
       "name": "ToneGrid source adoption — browser NAM compensation library persistence",
