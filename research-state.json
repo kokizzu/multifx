@@ -66,6 +66,117 @@
   },
   "completed_checkpoints": [
     {
+      "name": "ToneGrid separate Spring output route",
+      "date": "2026-12-18",
+      "device": "ToneGrid public source snapshot d1c6c58d9d4c36f3e6686228d0570c43df66004e, tree 805ded65b61b76758a352598e5baf7a9a2d0cf5f; native benchmark on AMD Ryzen 9 5950X. Local Guitar-TECHS stereo DI used for automated browser playback; no physical endpoint tested.",
+      "feature": "Add the independently authored Spring reverb as a separate default-off post-chain output route, persisted by native preset v5 and browser scene schema v12, outside the serial effect-picker stages.",
+      "category": "source-inspired post-chain DSP / Spring output route",
+      "source_revision": {
+        "commit": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "tree": "805ded65b61b76758a352598e5baf7a9a2d0cf5f"
+      },
+      "source_controls": {
+        "modes": [
+          "Room",
+          "Plate",
+          "Large",
+          "Spring"
+        ],
+        "time_seconds": [
+          0.2,
+          10.0
+        ],
+        "predelay_ms": [
+          0,
+          100
+        ],
+        "color_percent": [
+          0,
+          100
+        ],
+        "mix_percent": [
+          0,
+          100
+        ],
+        "defaults": {
+          "enabled": false,
+          "mode": "Room",
+          "time_seconds": 1.5,
+          "predelay_ms": 12,
+          "color_percent": 40,
+          "mix_percent": 15
+        },
+        "algorithm_boundary": "The pinned source uses a separate Spring tank from its shared Dattorro Room/Plate/Large core."
+      },
+      "project_controls": {
+        "native_schema": 5,
+        "browser_scene_schema": 12,
+        "native_legacy_versions": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "browser_legacy_scene_versions": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11
+        ],
+        "spring_enabled_by_default": false,
+        "spring_time_seconds": [
+          0.2,
+          10.0
+        ],
+        "spring_predelay_ms": [
+          0,
+          100
+        ],
+        "color_mapping_hz": "1000 + 170 * color_percent",
+        "transition_frames": 256,
+        "qualification": "The route reuses the project's existing independently authored SpringReverb; source-informed controls do not establish source algorithm, topology, control mapping, or sound parity."
+      },
+      "verification": {
+        "native_and_schema": "make -s test-spring-reverb, test-preset-document, and test-preset-graph-runtime pass. Native v5 round-trips Spring, v1-v4 migrate prior state, and v4 rejects Spring before mutation. Spring prepares off callback, processes finite audible shared-Float32 blocks, and keeps memory fixed with zero callback allocations.",
+        "browser_and_sharing": "make -s web-test-effect-switch-continuity-cached passes in HeadlessChrome 151 with local prerecorded 48 kHz Guitar-TECHS stereo DI. Native-v5 Spring import applies to the existing AudioWorklet; a live Spring-to-Plate route change uses the same worklet and prepared memory, produces audible output, and has no silent transition blocks. Browser scene v12 persists Spring; v11 rejects it. Scene sharing, preset sharing, and diagnostics tests pass. Memory stays stable while switching.",
+        "portable_hosts": "make -s test-wasapi-preset-graph-processor, test-linux-jack-preset-graph, and test-windows-preset-host pass; the Windows preset host uses the MinGW/Wine smoke path. These are portable automated paths, not physical device playback.",
+        "performance_and_memory": "AMD Ryzen 9 5950X, GCC 13.3.0 Release, 48 kHz stereo, 128 frames (2.6667 ms budget), 2,000 warm-up and 20,000 measured callbacks. Spring state is 59,652 B; processor-only average/p50/p95/p99/p99.9/max uses 0.72131/0.70650/0.73725/1.12613/1.31291/2.14770% of the budget. There were zero processing allocations and 0/20,000 deadline misses. A prepared transition with Spring adds 119,016 B over disabled two-graph memory: 125,538 B total versus 6,522 B disabled. These are desktop processor-call and graph-memory measurements, not device guarantees.",
+        "audio_boundary": "One physical input ADC and endpoint decode/capture feed the shared Float32 graph; effects and output DSP retain that stream, and only the final render path encodes output for the single physical output DAC. There is no per-effect ADC/DAC or integer/float conversion.",
+        "scope_and_limits": "The route reuses the project's independently authored SpringReverb; no ToneGrid/AELAPSE source or assets were copied or linked. This does not claim algorithm, topology, control-mapping, or audio parity. Browser callback CPU is unmeasured; Android full-graph integration, Tone Tilt/ADT output placement, human listening, physical endpoints, and sustained target-device timing remain open."
+      },
+      "implementation_commit": "82e6c7970eb7219dcda5cf03554b644ed20e3069",
+      "official_sources": {
+        "urls": [
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Effects/Reverb/ReverbParameters.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Effects/Reverb/SpringReverbProcessor.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/OutputDspParameters.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/OutputDspNodes.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/LICENSING.md"
+        ]
+      },
+      "source_urls": [
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Effects/Reverb/ReverbParameters.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Effects/Reverb/SpringReverbProcessor.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/OutputDspParameters.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/OutputDspNodes.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/LICENSING.md"
+      ],
+      "remaining": [
+        "Separate Tone Tilt and ADT output placement, plus Android full-graph integration, remain open.",
+        "Browser callback CPU, physical-device playback, listening quality, and sustained target-device CPU remain unmeasured.",
+        "No ToneGrid/AELAPSE source or assets were copied; DSP and sound parity are not claimed."
+      ],
+      "qualification": "ToneGrid original application code is AGPL-3.0-only and its Spring adapter uses separately licensed vendor code. This project reuses its own existing SpringReverb and copies no ToneGrid/AELAPSE implementation or assets.",
+      "status": "Native-v5 and browser-scene-v12 Spring routing is published in 82e6c7970eb7219dcda5cf03554b644ed20e3069 on upstream main. Automated local-guitar, schema, native, Windows, and Linux checks pass; the remaining output route and device questions are explicitly listed."
+    },
+    {
       "name": "ToneGrid browser/WASM separate Dattorro output-reverb route",
       "date": "2026-12-18",
       "device": "HeadlessChrome 151 with the existing local prerecorded Guitar-TECHS stereo DI; native processor timing on Ryzen 9 5950X, GCC 13.3.0, CMake Release. No physical audio device was tested.",
@@ -13217,18 +13328,32 @@
         "source_revision": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
         "public_main_rechecked": true,
         "status": "tracked_open",
-        "current_multifx": "Native preset schema v4 now persists a distinct default-off Dattorro Room/Plate/Large output route alongside modulation and delay. Native v1-v3 migrate with the new route off; graph preparation occurs outside callbacks, and the shared native Float32 graph provides tail-aware 256-frame changes for Windows WASAPI and Linux JACK. Browser/WASM remains modulation/delay only; serial Dattorro, Tone Tilt, ADT, and NAM-attached Amp EQ/normalization are distinct existing paths.",
-        "gap": "Add browser/WASM native-v4 import and separate output-reverb scene routing; add the distinct Spring, Tone Tilt, and ADT output families where their graph contracts permit; retain Android full-graph integration as a separate host gap.",
+        "current_multifx": "Native preset v5 and browser scene schema v12 now persist the separate default-off Room/Plate/Large/Spring output-reverb route alongside modulation and delay. Native v1-v4 and browser scenes v1-v11 preserve earlier settings and reject Spring. Native and WASM Spring-to-Plate switches retain prepared memory and have no silent blocks; portable WASAPI and Linux JACK graph checks pass. The graph remains one endpoint decode, shared Float32 processing, and one final output encode.",
+        "gap": "Add separate Tone Tilt and ADT output placement where graph contracts permit, and integrate the full output graph on Android. Browser CPU, physical endpoint behavior, listening, and target-device timing remain unmeasured.",
         "requirements": "Backward-compatible native/browser schemas, off-callback preparation, tail-aware 256-frame no-gap swaps, Float32 between endpoints, and measured callback CPU/memory.",
-      "native_dattorro_checkpoint": {
-        "date": "2026-12-18",
-        "schema": "Native preset v4; native v1-v3 migrate with the new output route disabled.",
-        "modes": ["room", "plate", "large"],
-        "defaults": "Disabled; Room; 1.5 s decay; 12 ms predelay; 40% color; 15% mix.",
-        "validation": "Typed bounds and round-trip, v3 migration, audible prerecorded-guitar processing, zero callback allocations, stable prepared memory, tail drain, and bounded 256-frame scene transition are covered by native graph/preset tests. WASAPI preset-scene and Android Float32-boundary tests exercise on-to-off switching; Linux JACK preset graph and Windows cross-build/host checks passed before publication. Documentation, source-crosswalk regression, research-state, JSON, and whitespace checks also pass.",
-        "performance": "AMD Ryzen 9 5950X, GCC 13.3 Release, 48 kHz stereo, 128 frames, 2,000 warm-up and 20,000 measured callbacks. Dattorro Room/Plate/Large p95 was 1.17116%/0.89700%/0.98854% of the 2.6667 ms deadline; 0/20,000 deadline misses and zero process allocations for every mode. Enabled output reverb adds 330,592 bytes across the two prepared graphs. Single desktop run; target-device timing remains unknown."
-      },
-        "checklist": "IMPLEMENTATION_CHECKLIST.md and the active task checklist"
+        "native_dattorro_checkpoint": {
+          "date": "2026-12-18",
+          "schema": "Native preset v4; native v1-v3 migrate with the new output route disabled.",
+          "modes": [
+            "room",
+            "plate",
+            "large"
+          ],
+          "defaults": "Disabled; Room; 1.5 s decay; 12 ms predelay; 40% color; 15% mix.",
+          "validation": "Typed bounds and round-trip, v3 migration, audible prerecorded-guitar processing, zero callback allocations, stable prepared memory, tail drain, and bounded 256-frame scene transition are covered by native graph/preset tests. WASAPI preset-scene and Android Float32-boundary tests exercise on-to-off switching; Linux JACK preset graph and Windows cross-build/host checks passed before publication. Documentation, source-crosswalk regression, research-state, JSON, and whitespace checks also pass.",
+          "performance": "AMD Ryzen 9 5950X, GCC 13.3 Release, 48 kHz stereo, 128 frames, 2,000 warm-up and 20,000 measured callbacks. Dattorro Room/Plate/Large p95 was 1.17116%/0.89700%/0.98854% of the 2.6667 ms deadline; 0/20,000 deadline misses and zero process allocations for every mode. Enabled output reverb adds 330,592 bytes across the two prepared graphs. Single desktop run; target-device timing remains unknown."
+        },
+        "checklist": "IMPLEMENTATION_CHECKLIST.md and the active task checklist",
+        "spring_checkpoint": {
+          "date": "2026-12-18",
+          "implementation_commit": "82e6c7970eb7219dcda5cf03554b644ed20e3069",
+          "schema": "Native preset v5; browser scene schema v12; Spring disabled by default.",
+          "mode_and_bounds": "Spring is a separate mode; 0.2-10 s decay and 0-100 ms wet predelay; 0-100% color and mix.",
+          "validation": "make -s test-spring-reverb, test-preset-document, and test-preset-graph-runtime pass. Native v5 round-trips Spring, v1-v4 migrate prior state, and v4 rejects Spring before mutation. Spring prepares off callback, processes finite audible shared-Float32 blocks, and keeps memory fixed with zero callback allocations. make -s web-test-effect-switch-continuity-cached passes in HeadlessChrome 151 with local prerecorded 48 kHz Guitar-TECHS stereo DI. Native-v5 Spring import applies to the existing AudioWorklet; a live Spring-to-Plate route change uses the same worklet and prepared memory, produces audible output, and has no silent transition blocks. Browser scene v12 persists Spring; v11 rejects it. Scene sharing, preset sharing, and diagnostics tests pass. Memory stays stable while switching. make -s test-wasapi-preset-graph-processor, test-linux-jack-preset-graph, and test-windows-preset-host pass; the Windows preset host uses the MinGW/Wine smoke path. These are portable automated paths, not physical device playback.",
+          "performance": "AMD Ryzen 9 5950X, GCC 13.3.0 Release, 48 kHz stereo, 128 frames (2.6667 ms budget), 2,000 warm-up and 20,000 measured callbacks. Spring state is 59,652 B; processor-only average/p50/p95/p99/p99.9/max uses 0.72131/0.70650/0.73725/1.12613/1.31291/2.14770% of the budget. There were zero processing allocations and 0/20,000 deadline misses. A prepared transition with Spring adds 119,016 B over disabled two-graph memory: 125,538 B total versus 6,522 B disabled. These are desktop processor-call and graph-memory measurements, not device guarantees.",
+          "audio_boundary": "One physical input ADC and endpoint decode/capture feed the shared Float32 graph; effects and output DSP retain that stream, and only the final render path encodes output for the single physical output DAC. There is no per-effect ADC/DAC or integer/float conversion.",
+          "remaining": "The route reuses the project's independently authored SpringReverb; no ToneGrid/AELAPSE source or assets were copied or linked. This does not claim algorithm, topology, control-mapping, or audio parity. Browser callback CPU is unmeasured; Android full-graph integration, Tone Tilt/ADT output placement, human listening, physical endpoints, and sustained target-device timing remain open."
+        }
       },
       "source_recheck_2026_12_18": {
         "revision": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",

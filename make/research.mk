@@ -1443,6 +1443,23 @@ verify-tonegrid-browser-output-reverb-checkpoint:
 test-tonegrid-browser-output-reverb-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_browser_output_reverb_checkpoint.py
 
+# ToneGrid separate Spring output-route checkpoint.
+.PHONY: plan-tonegrid-spring-output-checkpoint \
+	apply-tonegrid-spring-output-checkpoint \
+	verify-tonegrid-spring-output-checkpoint \
+	test-tonegrid-spring-output-checkpoint
+plan-tonegrid-spring-output-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_spring_output_checkpoint.py plan
+
+apply-tonegrid-spring-output-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_spring_output_checkpoint.py apply
+
+verify-tonegrid-spring-output-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_spring_output_checkpoint.py verify
+
+test-tonegrid-spring-output-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_spring_output_checkpoint.py
+
 # ToneGrid whole-tree tuner, TONEX, and app-support inventory extension.
 .PHONY: plan-tonegrid-extended-inventory-checkpoint \
 	apply-tonegrid-extended-inventory-checkpoint \
