@@ -173,8 +173,8 @@ function validatePresetShape(preset) {
     "tempo", "quality", "stages", "assets", "controllers", "scenes",
   ], ["output_dsp"], "Preset document");
   if (preset.format !== "multifx.preset" ||
-      ![2, 3, 4, 5, 6].includes(preset.schema_version)) {
-    throw new Error("Preset sharing supports native schema versions 2 through 6.");
+      ![2, 3, 4, 5, 6, 7].includes(preset.schema_version)) {
+    throw new Error("Preset sharing supports native schema versions 2 through 7.");
   }
   if ((preset.schema_version >= 3) !== Object.hasOwn(preset, "output_dsp")) {
     throw new Error("Preset output DSP fields do not match its schema version.");

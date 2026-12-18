@@ -86,7 +86,8 @@ async function digestSha256(bytes) {
 
 function supportedLoadedPreset(value) {
   if (!objectRecord(value) || value.format !== "multifx.preset" ||
-      ![2, 3, 4].includes(value.schema_version) || typeof value.id !== "string" ||
+      ![2, 3, 4, 5, 6, 7].includes(value.schema_version) ||
+      typeof value.id !== "string" ||
       typeof value.name !== "string" || !Array.isArray(value.assets) ||
       presetNamBinding(value) === false || !Array.isArray(value.controllers) ||
       value.controllers.length !== 0) {

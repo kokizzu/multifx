@@ -179,6 +179,12 @@ latency, and memory reporting aligned across the interface and DSP.
   unsupported or unknown behavior. Track each implementation by host and keep
   browser/WASM, Windows, Android, and Linux gaps visible; shared native DSP does
   not by itself prove every host exposes or persists the feature.
+- Keep the browser's validated native-v2–v7 importer, local IndexedDB library,
+  and portable share bounds aligned. Local storage may preserve one exact-hash
+  NAM reference and its per-model values, with model bytes stored only in the
+  separate opt-in sidecar. Portable shares remain asset/controller-free and do
+  not carry NAM stages or per-NAM values. This is a supported subset, not full
+  graph editing or cross-host library parity.
 - Implement project-authored algorithms and UI/workflows using the project’s
   own code, tests, defaults, and performance measurements. ToneGrid's original
   code is AGPL-3.0-only, and its bundled NAM captures, IRs, lesson media, logos,

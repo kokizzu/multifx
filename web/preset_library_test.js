@@ -200,6 +200,16 @@ function fixturePreset(index = 0) {
 
 function namPresetFixture(index, modelHash) {
   const preset = fixturePreset(index);
+  preset.schema_version = 7;
+  preset.output_dsp.reverb = {
+    enabled: false, mode: "room", time_seconds: 1.5,
+    predelay_ms: 12, color_percent: 40, mix_percent: 15,
+  };
+  preset.output_dsp.spread = {
+    enabled: false, offset_ms: 15, wobble_percent: 25,
+    crossover_hz: 130, mix_percent: 100, wobble_enabled: true,
+    crossover_enabled: true, diffuse_enabled: true,
+  };
   preset.stages = [{
     id: `stage-nam-${index}`,
     effect_id: "nam-amp",
@@ -208,6 +218,7 @@ function namPresetFixture(index, modelHash) {
     parameters: [
       { id: "model", type: "asset", value: `asset-nam-${index}` },
       { id: "input_compensation_db", type: "number", value: 6 },
+      { id: "tone_tilt_gain_db", type: "number", value: -3.5 },
     ],
   }];
   preset.assets = [{
@@ -226,7 +237,10 @@ function namPresetFixture(index, modelHash) {
     name: "Lower input level",
     overrides: [{
       stage_id: `stage-nam-${index}`,
-      parameters: [{ id: "input_compensation_db", type: "number", value: -6 }],
+      parameters: [
+        { id: "input_compensation_db", type: "number", value: -6 },
+        { id: "tone_tilt_gain_db", type: "number", value: 2.25 },
+      ],
     }],
   }];
   return preset;
@@ -380,10 +394,16 @@ async function runAfterReload() {
   const openMs = performance.now() - openStartedAt;
   const reopenedPreset = JSON.parse(await document.querySelector("#browser-preset-file").files[0].text());
   assert(reopenedPreset.assets[0].sha256 === savedState.namSha256 &&
+    reopenedPreset.schema_version === 7 &&
     reopenedPreset.stages[0].parameters.find((parameter) =>
       parameter.id === "input_compensation_db")?.value === 6 &&
-    reopenedPreset.scenes[0].overrides[0].parameters[0].value === -6,
-    "Opening should round-trip the exact NAM hash and base/scene compensation values.");
+    reopenedPreset.stages[0].parameters.find((parameter) =>
+      parameter.id === "tone_tilt_gain_db")?.value === -3.5 &&
+    reopenedPreset.scenes[0].overrides[0].parameters.find((parameter) =>
+      parameter.id === "input_compensation_db")?.value === -6 &&
+    reopenedPreset.scenes[0].overrides[0].parameters.find((parameter) =>
+      parameter.id === "tone_tilt_gain_db")?.value === 2.25,
+  "Opening should round-trip the exact NAM hash and native-v7 base/scene settings.");
   assert(window.__presetLibraryApplyCalls === 0 &&
     status.textContent.includes("opened for review"),
     "Opening should stage the preset for review without applying audio.");

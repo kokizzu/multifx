@@ -144,6 +144,12 @@ const presetV6 = {
   output_dsp: clone(outputDspV6),
 };
 presetV6.scenes[0].output_dsp = clone(outputDspV6);
+const presetV7 = {
+  ...clone(presetV6),
+  schema_version: 7,
+  id: "private-v7-preset",
+  name: "Private v7 rig",
+};
 
 async function run() {
   try {
@@ -212,6 +218,57 @@ async function run() {
       packageV6.preset.scenes[0].output_dsp.spread.diffuse_enabled === false &&
       parsePortablePresetShare(generatedV6.text).schema_version === 6,
     "Schema-v6 shares should preserve the separate Stereo Spread output route.");
+    const generatedV7 = buildPortablePresetShare(presetV7);
+    const packageV7 = JSON.parse(generatedV7.text);
+    assert(packageV7.dependencies.preset_schema_version === 7 &&
+      packageV7.preset.output_dsp.spread.offset_ms === 12.5 &&
+      packageV7.preset.scenes[0].output_dsp.spread.diffuse_enabled === false &&
+      parsePortablePresetShare(generatedV7.text).schema_version === 7,
+    "Schema-v7 shares should preserve supported non-asset preset settings.");
+    const namStageOnlyV7 = clone(presetV7);
+    namStageOnlyV7.stages.push({
+      id: "private-nam-stage",
+      effect_id: "nam-amp",
+      effect_version: 1,
+      enabled: true,
+      parameters: [
+        { id: "tone_tilt_gain_db", type: "number", value: 2 },
+      ],
+    });
+    let namStageOnlyV7Rejected = false;
+    try {
+      buildPortablePresetShare(namStageOnlyV7);
+    } catch {
+      namStageOnlyV7Rejected = true;
+    }
+    assert(namStageOnlyV7Rejected,
+      "Schema-v7 shares must continue to exclude NAM stages and per-model values.");
+    const namPresetV7 = clone(presetV7);
+    namPresetV7.assets = [{
+      id: "private-model",
+      kind: "nam_model",
+      path: "models/private.nam",
+      sha256: "a".repeat(64),
+      provenance: { origin: "user", license: "user", attribution: "user" },
+    }];
+    namPresetV7.stages.push({
+      id: "private-nam-stage",
+      effect_id: "nam-amp",
+      effect_version: 1,
+      enabled: true,
+      parameters: [
+        { id: "model", type: "asset", value: "private-model" },
+        { id: "tone_tilt_gain_db", type: "number", value: 2 },
+      ],
+    });
+    let namPresetV7Rejected = false;
+    try {
+      buildPortablePresetShare(namPresetV7);
+    } catch {
+      namPresetV7Rejected = true;
+    }
+    assert(namPresetV7Rejected,
+      "Schema-v7 sharing must continue to reject external model assets.");
     const spreadInV5 = clone(presetV5);
     spreadInV5.output_dsp.spread = clone(outputDspV6.spread);
     spreadInV5.scenes[0].output_dsp.spread = clone(outputDspV6.spread);
@@ -385,7 +442,7 @@ async function run() {
     result.dataset.status = "passed";
     result.textContent = JSON.stringify({
       status: "passed",
-      schema_versions: [2, 3, 4, 5, 6],
+      schema_versions: [2, 3, 4, 5, 6, 7],
       included_stage_count: packageValue.preset.stages.length,
       generated_bytes: new TextEncoder().encode(generatedV3.text).byteLength,
       generation_ms: Number(generationMs.toFixed(3)),
