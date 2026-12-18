@@ -156,6 +156,7 @@ add_library(tabletfx_core
     src/effects/formant_filter.cpp
     src/effects/harmonic_resonator.cpp
     src/effects/multiband_compressor.cpp
+    src/effects/three_band_drive.cpp
     src/effects/bit_crusher.cpp
     src/effects/reverse_delay.cpp
     src/effects/ducking_delay.cpp
@@ -558,6 +559,14 @@ target_link_libraries(tabletfx_gate_expander_bench PRIVATE tabletfx_core)
 add_executable(tabletfx_adaptive_noise_reducer_bench
     apps/adaptive_noise_reducer_bench.cpp)
 target_link_libraries(tabletfx_adaptive_noise_reducer_bench PRIVATE tabletfx_core)
+
+add_executable(tabletfx_three_band_drive_bench
+    apps/three_band_drive_bench.cpp)
+target_link_libraries(tabletfx_three_band_drive_bench PRIVATE tabletfx_core)
+add_custom_target(tabletfx_three_band_drive_bench_run
+    COMMAND $<TARGET_FILE:tabletfx_three_band_drive_bench>
+    DEPENDS tabletfx_three_band_drive_bench
+    USES_TERMINAL)
 
 add_executable(tabletfx_plex_verb_bench apps/plex_verb_bench.cpp)
 target_link_libraries(tabletfx_plex_verb_bench PRIVATE tabletfx_core)
@@ -1026,6 +1035,12 @@ add_test(NAME tabletfx_prime_global_eq_tests COMMAND tabletfx_prime_global_eq_te
     target_link_libraries(tabletfx_adaptive_noise_reducer_tests PRIVATE tabletfx_core)
     add_test(NAME tabletfx_adaptive_noise_reducer_tests
         COMMAND tabletfx_adaptive_noise_reducer_tests)
+
+    add_executable(tabletfx_three_band_drive_tests
+        tests/test_three_band_drive.cpp)
+    target_link_libraries(tabletfx_three_band_drive_tests PRIVATE tabletfx_core)
+    add_test(NAME tabletfx_three_band_drive_tests
+        COMMAND tabletfx_three_band_drive_tests)
 
     add_executable(tabletfx_plex_verb_tests tests/test_plex_verb.cpp)
     target_link_libraries(tabletfx_plex_verb_tests PRIVATE tabletfx_core)
