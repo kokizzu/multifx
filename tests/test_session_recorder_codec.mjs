@@ -35,11 +35,37 @@ test("allocates a bounded mono or stereo SharedArrayBuffer ring", () => {
     maxFrames: 48000 * 300,
   });
   assert.equal(ring.samples.length, 2048);
-  assert.equal(ring.bytes, 32 + 2048 * Float32Array.BYTES_PER_ELEMENT);
+  assert.equal(ring.bytes, H.WORDS * Int32Array.BYTES_PER_ELEMENT +
+    2048 * Float32Array.BYTES_PER_ELEMENT);
   assert.equal(Atomics.load(ring.control, H.STATE), S.IDLE);
   assert.equal(Atomics.load(ring.control, H.CHANNELS), 2);
+  assert.equal(Atomics.load(ring.control, H.DRY_CHANNELS), 0);
   assert.equal(Atomics.load(ring.control, H.CAPACITY_FRAMES), 1024);
   assert.equal(Atomics.load(ring.control, H.MAX_FRAMES), 14_400_000);
+});
+
+test("keeps dry input and processed output in one aligned interleaved ring", () => {
+  const ring = recordingBuffer({
+    channels: 2, dryChannels: 1, capacityFrames: 4, maxFrames: 8,
+  });
+  const inputChannels = [Float32Array.of(0.125, 0.25, 0.375)];
+  const outputChannels = [
+    Float32Array.of(1, 2, 3),
+    Float32Array.of(-1, -2, -3),
+  ];
+  assert.equal(writeSessionRecorderBlock(
+    ring.control, ring.samples, outputChannels, 3, inputChannels,
+  ), 3);
+  assert.deepEqual([...ring.samples.slice(0, 9)], [
+    0.125, 1, -1,
+    0.25, 2, -2,
+    0.375, 3, -3,
+  ]);
+  assert.equal(ring.totalChannels, 3);
+  assert.equal(ring.bytes, H.WORDS * Int32Array.BYTES_PER_ELEMENT +
+    4 * 3 * Float32Array.BYTES_PER_ELEMENT);
+  assert.equal(Atomics.load(ring.control, H.CAPTURED_FRAMES), 3);
+  assert.equal(Atomics.load(ring.control, H.WRITE_FRAME), 3);
 });
 
 test("writes interleaved blocks across ring wrap", () => {
@@ -79,6 +105,25 @@ test("seals on overflow after a contiguous prefix and records the dropped frames
   ], 2), 0);
   assert.equal(Atomics.load(ring.control, H.CAPTURED_FRAMES), 4);
   assert.equal(Atomics.load(ring.control, H.DROPPED_FRAMES), 1);
+});
+
+test("truncates dry and processed streams at the same first missing frame", () => {
+  const ring = recordingBuffer({
+    channels: 1, dryChannels: 1, capacityFrames: 4, maxFrames: 20,
+  });
+  assert.equal(writeSessionRecorderBlock(
+    ring.control, ring.samples, [Float32Array.of(10, 20, 30)], 3,
+    [Float32Array.of(1, 2, 3)],
+  ), 3);
+  assert.equal(writeSessionRecorderBlock(
+    ring.control, ring.samples, [Float32Array.of(40, 50)], 2,
+    [Float32Array.of(4, 5)],
+  ), 1);
+  assert.deepEqual([...ring.samples], [1, 10, 2, 20, 3, 30, 4, 40]);
+  assert.equal(Atomics.load(ring.control, H.CAPTURED_FRAMES), 4);
+  assert.equal(Atomics.load(ring.control, H.DROPPED_FRAMES), 1);
+  assert.equal(Atomics.load(ring.control, H.WRITE_FRAME), 4);
+  assert.equal(Atomics.load(ring.control, H.STATE), S.SEALED);
 });
 
 test("seals at maxFrames without counting the intentionally unrecorded tail as overflow", () => {
@@ -161,6 +206,9 @@ test("rejects unsupported rings, WAV metadata, and unbounded sample input", () =
   assert.throws(() => createSessionRecorderBuffer({
     channels: 2, capacityFrames: 3, maxFrames: 4,
   }), /power of two/);
+  assert.throws(() => createSessionRecorderBuffer({
+    channels: 2, dryChannels: 3, capacityFrames: 4, maxFrames: 4,
+  }), /zero, one, or two dry channels/);
   assert.throws(() => createSessionRecorderBuffer({
     channels: 1, capacityFrames: 4, maxFrames: 0,
   }), /maxFrames/);

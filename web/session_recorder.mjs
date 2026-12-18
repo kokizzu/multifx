@@ -5,17 +5,19 @@ const RING_CAPACITY_FRAMES = 65536;
 const START_TIMEOUT_MS = 5000;
 
 export class BrowserSessionRecorder {
-  constructor({ node, channels, sampleRate, onProgress = null }) {
+  constructor({ node, channels, dryChannels = channels, sampleRate, onProgress = null }) {
     if (!node || !Number.isInteger(channels) || channels < 1 || channels > 2 ||
+        !Number.isInteger(dryChannels) || dryChannels !== channels ||
         !Number.isInteger(sampleRate) || sampleRate < 8000 || sampleRate > 192000) {
-      throw new Error("The processed-take recorder needs a ready mono/stereo audio route.");
+      throw new Error("The paired recorder needs matching mono/stereo input and output channels.");
     }
     if (!globalThis.crossOriginIsolated ||
         typeof globalThis.SharedArrayBuffer === "undefined") {
-      throw new Error("Processed-take recording needs a cross-origin-isolated local server.");
+      throw new Error("Paired recording needs a cross-origin-isolated local server.");
     }
     this.node = node;
     this.channels = channels;
+    this.dryChannels = dryChannels;
     this.sampleRate = sampleRate;
     this.onProgress = onProgress;
     this.state = "new";
@@ -34,11 +36,12 @@ export class BrowserSessionRecorder {
 
   async start() {
     if (this.state !== "new") {
-      throw new Error("This processed-take recorder has already been started.");
+      throw new Error("This paired recorder has already been started.");
     }
     const maxFrames = Math.floor(this.sampleRate * MAX_RECORD_SECONDS);
     this.ring = createSessionRecorderBuffer({
       channels: this.channels,
+      dryChannels: this.dryChannels,
       capacityFrames: RING_CAPACITY_FRAMES,
       maxFrames,
     });
@@ -58,7 +61,7 @@ export class BrowserSessionRecorder {
     );
     this.worker.onmessage = (event) => this.handleWorkerMessage(event.data);
     this.worker.onerror = (event) => {
-      this.fail(new Error(event.message || "The processed-take encoder stopped."));
+      this.fail(new Error(event.message || "The paired-take encoder stopped."));
     };
     this.node.port.addEventListener("message", this.portListener);
     this.node.port.start();
@@ -66,17 +69,19 @@ export class BrowserSessionRecorder {
       type: "start",
       buffer: this.ring.buffer,
       channels: this.channels,
+      dryChannels: this.dryChannels,
       sampleRate: this.sampleRate,
     });
     this.node.port.postMessage({
       type: "session-recorder-start",
       buffer: this.ring.buffer,
+      dryChannels: this.dryChannels,
       sampleRate: this.sampleRate,
     });
     let timeoutId = 0;
     const timeout = new Promise((_, reject) => {
       timeoutId = setTimeout(
-        () => reject(new Error("Timed out arming the processed-take recorder.")),
+        () => reject(new Error("Timed out arming the paired recorder.")),
         START_TIMEOUT_MS,
       );
     });
@@ -106,6 +111,7 @@ export class BrowserSessionRecorder {
   handlePortMessage(message) {
     if (message?.type === "session-recorder-started") {
       if (message.channels !== this.channels ||
+          message.dryChannels !== this.dryChannels ||
           message.sampleRate !== this.sampleRate ||
           !Number.isInteger(message.captureSampleCount) ||
           message.captureSampleCount < 0) {
@@ -138,7 +144,7 @@ export class BrowserSessionRecorder {
       this.rejectCompleted = null;
       this.onProgress?.({ type: "complete", ...message });
     } else if (message?.type === "error") {
-      this.fail(new Error(message.message || "The processed-take WAV could not be created."));
+      this.fail(new Error(message.message || "The aligned WAV pair could not be created."));
     }
   }
 

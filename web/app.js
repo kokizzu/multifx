@@ -2256,6 +2256,7 @@ const stopButton = document.querySelector("#stop-button");
 const rewindButton = document.querySelector("#rewind-button");
 const sessionRecordButton = document.querySelector("#session-record-button");
 const sessionRecordStopButton = document.querySelector("#session-record-stop");
+const sessionRecordDryDownload = document.querySelector("#session-record-dry-download");
 const sessionRecordDownload = document.querySelector("#session-record-download");
 const sessionRecordStatus = document.querySelector("#session-record-status");
 const audioStatus = document.querySelector("#audio-status");
@@ -8001,6 +8002,7 @@ const pendingNamModelRequests = new Map();
 let namModelRequestId = 0;
 let sessionRecorder = null;
 let sessionRecordResult = null;
+let sessionRecordDryObjectUrl = null;
 let sessionRecordObjectUrl = null;
 let sessionRecordStartTask = Promise.resolve();
 let sessionRecordStopTask = Promise.resolve();
@@ -8028,30 +8030,41 @@ function finalizeSessionRecording(recorder, result) {
   if (sessionRecorder !== recorder) return;
   sessionRecordResult = result || null;
   sessionRecorder = null;
+  if (sessionRecordDryObjectUrl) URL.revokeObjectURL(sessionRecordDryObjectUrl);
+  sessionRecordDryObjectUrl = null;
   if (sessionRecordObjectUrl) URL.revokeObjectURL(sessionRecordObjectUrl);
   sessionRecordObjectUrl = null;
+  sessionRecordDryDownload.hidden = true;
+  sessionRecordDryDownload.removeAttribute("href");
+  sessionRecordDryDownload.removeAttribute("download");
   sessionRecordDownload.hidden = true;
   sessionRecordDownload.removeAttribute("href");
   sessionRecordDownload.removeAttribute("download");
-  if (result?.blob instanceof Blob && result.frames > 0) {
-    sessionRecordObjectUrl = URL.createObjectURL(result.blob);
+  if (result?.dryBlob instanceof Blob && result?.processedBlob instanceof Blob &&
+      result.frames > 0) {
+    const filenameTime = new Date().toISOString().replaceAll(":", "-");
+    sessionRecordDryObjectUrl = URL.createObjectURL(result.dryBlob);
+    sessionRecordDryDownload.href = sessionRecordDryObjectUrl;
+    sessionRecordDryDownload.download = `multifx-dry-${filenameTime}.wav`;
+    sessionRecordDryDownload.hidden = false;
+    sessionRecordObjectUrl = URL.createObjectURL(result.processedBlob);
     sessionRecordDownload.href = sessionRecordObjectUrl;
-    sessionRecordDownload.download = `multifx-processed-${new Date().toISOString().replaceAll(":", "-")}.wav`;
+    sessionRecordDownload.download = `multifx-processed-${filenameTime}.wav`;
     sessionRecordDownload.hidden = false;
     const seconds = result.frames / result.sampleRate;
     const dropped = Number(result.droppedFrames) || 0;
     sessionRecordStatus.textContent = dropped > 0
-      ? `Recording stopped at the first queue overflow · ${dropped} frames dropped · ${seconds.toFixed(2)} s captured · ${bytesLabel(result.wavBytes)} PCM16 WAV.`
-      : `Processed take ready · ${seconds.toFixed(2)} s · ${result.channels} ch at ${result.sampleRate} Hz · ${bytesLabel(result.wavBytes)} PCM16 WAV.`;
+      ? `Both tracks stop at the same first queue overflow · ${dropped} frames dropped · ${seconds.toFixed(2)} s aligned · ${bytesLabel(result.totalWavBytes)} combined PCM16 WAV data.`
+      : `Aligned DI + processed pair ready · ${seconds.toFixed(2)} s · ${result.dryChannels} dry / ${result.channels} processed channels at ${result.sampleRate} Hz · ${bytesLabel(result.totalWavBytes)} combined PCM16 WAV data.`;
   } else {
     sessionRecordStatus.textContent = result?.message ||
-      "No processed audio was captured. Start playback while recording, then stop to export.";
+      "No aligned dry and processed audio pair was captured. Start playback while recording, then stop to export.";
   }
   updateSessionRecorderButtons();
 }
 
 async function startSessionRecording() {
-  if (sessionRecorder) throw new Error("A processed take is already recording.");
+  if (sessionRecorder) throw new Error("A dry/processed pair is already recording.");
   await processorReady;
   if (!workletNode || !decodedAudio || !audioContext || preparedChannels < 1) {
     throw new Error("Load an audio file and wait for the processor before recording.");
@@ -8063,8 +8076,8 @@ async function startSessionRecording() {
     onProgress: (message) => {
       if (message.type === "started") {
         updateSessionRecorderButtons();
-        const maxWavBytes = 44 + message.maximumFrames * message.channels * 2;
-        sessionRecordStatus.textContent = `Capture is live; any pre-play silence is retained. Press Play to start the source · fixed ring ${bytesLabel(message.ringBytes)} · five-minute file cap ${bytesLabel(maxWavBytes)}.`;
+        const maxPairWavBytes = 2 * (44 + message.maximumFrames * message.channels * 2);
+        sessionRecordStatus.textContent = `Aligned dry and processed capture is live; pre-play silence is retained in both tracks. Press Play to start · fixed ring ${bytesLabel(message.ringBytes)} · five-minute pair cap ${bytesLabel(maxPairWavBytes)}.`;
       } else if (message.type === "session-recorder-sealed" ||
                  message.type === "session-recorder-limit" ||
                  message.type === "session-recorder-overflow") {
@@ -8094,7 +8107,7 @@ async function stopSessionRecording() {
   const recorder = sessionRecorder;
   if (!recorder) return null;
   sessionRecordStopButton.disabled = true;
-  sessionRecordStatus.textContent = "Finalizing the PCM16 WAV in the background…";
+  sessionRecordStatus.textContent = "Finalizing the aligned PCM16 WAV pair in the background…";
   try {
     const result = await recorder.stop();
     finalizeSessionRecording(recorder, result);
@@ -13394,6 +13407,12 @@ async function setupProcessor(testOptions = null) {
   if (statsBuffer) processorOptions.statsBuffer = statsBuffer;
   if (testOptions?.captureBuffer) processorOptions.captureBuffer = testOptions.captureBuffer;
   if (testOptions?.captureControl) processorOptions.captureControl = testOptions.captureControl;
+  if (testOptions?.captureInputBuffer) {
+    processorOptions.captureInputBuffer = testOptions.captureInputBuffer;
+  }
+  if (testOptions?.captureInputControl) {
+    processorOptions.captureInputControl = testOptions.captureInputControl;
+  }
 
   let resolveReady;
   let rejectReady;
@@ -44910,7 +44929,7 @@ async function runFractalThreeVoiceSynthBrowserSmokeTest(
 }
 
 async function runToneGridSessionRecorderBrowserSmokeTest(
-  reference, captureView, captureBuffer,
+  reference, captureView, captureBuffer, captureInputView, captureInputBuffer,
 ) {
   await processorReady;
   if (!workletNode || !decodedAudio || !audioContext ||
@@ -44919,7 +44938,9 @@ async function runToneGridSessionRecorderBrowserSmokeTest(
     throw new Error("Processed-take recording needs the local guitar fixture and an isolated browser route.");
   }
   if (sessionRecorder || sessionRecordButton.disabled ||
-      !(captureBuffer instanceof SharedArrayBuffer)) {
+      !(captureBuffer instanceof SharedArrayBuffer) ||
+      !(captureInputBuffer instanceof SharedArrayBuffer) ||
+      !(captureInputView instanceof Int32Array)) {
     throw new Error("The processed-take recording controls or shared capture are not ready.");
   }
   const originalNode = workletNode;
@@ -44948,6 +44969,8 @@ async function runToneGridSessionRecorderBrowserSmokeTest(
   await waitForBrowserSmokeWorkletBarrier(false);
   Atomics.store(captureView, 0, 0);
   Atomics.store(captureView, 1, 0);
+  Atomics.store(captureInputView, 0, 0);
+  Atomics.store(captureInputView, 1, 0);
 
   sessionRecordButton.click();
   const startInfo = await Promise.race([
@@ -45001,10 +45024,15 @@ async function runToneGridSessionRecorderBrowserSmokeTest(
   if (workletNode !== originalNode || result.droppedFrames !== 0 ||
       result.frames <= 0 || result.sampleRate !== audioContext.sampleRate ||
       result.channels !== reference.channels ||
-      result.wavBytes !== 44 + result.frames * result.channels * 2 ||
-      result.ringBytes !== 32 + 65536 * result.channels * 4 ||
+      result.dryChannels !== reference.channels ||
+      result.dryWavBytes !== 44 + result.frames * result.dryChannels * 2 ||
+      result.processedWavBytes !== 44 + result.frames * result.channels * 2 ||
+      result.wavBytes !== result.processedWavBytes ||
+      result.totalWavBytes !== result.dryWavBytes + result.processedWavBytes ||
+      result.ringBytes !== 36 + 65536 * (result.dryChannels + result.channels) * 4 ||
       wasmMemoryBytes !== originalMemoryBytes || chainMemoryBytes !== originalChainBytes ||
-      sessionRecorder || sessionRecordDownload.hidden ||
+      sessionRecorder || sessionRecordDryDownload.hidden || sessionRecordDownload.hidden ||
+      !sessionRecordDryDownload.download.endsWith(".wav") ||
       !sessionRecordDownload.download.endsWith(".wav")) {
     throw new Error(`Session recording changed the route or produced invalid bounded output: ${JSON.stringify({
       sameWorklet: workletNode === originalNode,
@@ -45012,13 +45040,18 @@ async function runToneGridSessionRecorderBrowserSmokeTest(
       frames: result.frames,
       sampleRate: result.sampleRate,
       channels: result.channels,
+      dryChannels: result.dryChannels,
       wavBytes: result.wavBytes,
+      dryWavBytes: result.dryWavBytes,
+      processedWavBytes: result.processedWavBytes,
+      totalWavBytes: result.totalWavBytes,
       ringBytes: result.ringBytes,
       wasmMemoryBytes,
       originalMemoryBytes,
       chainMemoryBytes,
       originalChainBytes,
-      downloadHidden: sessionRecordDownload.hidden,
+      dryDownloadHidden: sessionRecordDryDownload.hidden,
+      processedDownloadHidden: sessionRecordDownload.hidden,
     })}`);
   }
 
@@ -45028,11 +45061,20 @@ async function runToneGridSessionRecorderBrowserSmokeTest(
     throw new Error("The exported processed WAV did not decode to its declared format and frame count.");
   }
   const captured = new Float32Array(captureBuffer);
+  const dryAudio = await audioContext.decodeAudioData(await result.dryBlob.arrayBuffer());
+  if (dryAudio.sampleRate !== result.sampleRate ||
+      dryAudio.numberOfChannels !== result.dryChannels ||
+      dryAudio.length !== result.frames) {
+    throw new Error("The exported dry WAV did not decode to its declared format and shared frame count.");
+  }
+  const capturedInput = new Float32Array(captureInputBuffer);
   const firstSample = startInfo.captureSampleCount;
   const sampleCount = result.frames * result.channels;
   if (firstSample + sampleCount > captured.length ||
-      Atomics.load(captureView, 0) < firstSample + sampleCount) {
-    throw new Error("The session take did not align with the live AudioWorklet output capture.");
+      firstSample + result.frames * result.dryChannels > capturedInput.length ||
+      Atomics.load(captureView, 0) < firstSample + sampleCount ||
+      Atomics.load(captureInputView, 0) < firstSample + result.frames * result.dryChannels) {
+    throw new Error("The exported pair did not align with the input and output AudioWorklet captures.");
   }
   let maxQuantizationError = 0;
   let sumSquares = 0;
@@ -45040,6 +45082,10 @@ async function runToneGridSessionRecorderBrowserSmokeTest(
   let capturedSquares = 0;
   let capturedPeak = 0;
   let exportedPeak = 0;
+  let maxDryQuantizationError = 0;
+  let drySquares = 0;
+  let dryCapturedSquares = 0;
+  let dryPeak = 0;
   for (let frame = 0; frame < result.frames; frame += 1) {
     for (let channel = 0; channel < result.channels; channel += 1) {
       const index = frame * result.channels + channel;
@@ -45056,11 +45102,26 @@ async function runToneGridSessionRecorderBrowserSmokeTest(
       capturedPeak = Math.max(capturedPeak, Math.abs(expected));
       exportedPeak = Math.max(exportedPeak, Math.abs(exported));
     }
+    for (let channel = 0; channel < result.dryChannels; channel += 1) {
+      const index = frame * result.dryChannels + channel;
+      const expected = capturedInput[firstSample + index];
+      const exported = dryAudio.getChannelData(channel)[frame];
+      if (!Number.isFinite(expected) || !Number.isFinite(exported)) {
+        throw new Error(`The dry input take contains a non-finite sample at frame ${frame}.`);
+      }
+      maxDryQuantizationError = Math.max(maxDryQuantizationError, Math.abs(expected - exported));
+      drySquares += exported * exported;
+      dryCapturedSquares += expected * expected;
+      dryPeak = Math.max(dryPeak, Math.abs(exported));
+    }
   }
   const sampleCountSafe = Math.max(sampleCount, 1);
   const rmsQuantizationError = Math.sqrt(sumSquares / sampleCountSafe);
   const outputRms = Math.sqrt(outputSquares / sampleCountSafe);
   const capturedRms = Math.sqrt(capturedSquares / sampleCountSafe);
+  const dryRms = Math.sqrt(drySquares / Math.max(1, result.frames * result.dryChannels));
+  const dryCapturedRms = Math.sqrt(dryCapturedSquares /
+    Math.max(1, result.frames * result.dryChannels));
   if (maxQuantizationError > 1.1 / 32768 || outputRms <= 1e-4) {
     throw new Error(`Exported WAV does not match the processed AudioWorklet output: ${JSON.stringify({
       maxQuantizationError,
@@ -45074,8 +45135,18 @@ async function runToneGridSessionRecorderBrowserSmokeTest(
       activeSource: activeSource !== null,
     })}`);
   }
+  if (maxDryQuantizationError > 1.1 / 32768 || dryCapturedRms <= 1e-4) {
+    throw new Error(`Exported dry WAV does not match the live AudioWorklet input capture: ${JSON.stringify({
+      maxDryQuantizationError,
+      dryRms,
+      dryCapturedRms,
+      dryPeak,
+      frames: result.frames,
+      audioContextState: audioContext.state,
+    })}`);
+  }
   return {
-    format: "PCM16 WAV",
+    format: "frame-aligned dry + processed PCM16 WAV pair",
     sourceRms,
     sampleRate: result.sampleRate,
     channels: result.channels,
@@ -45084,9 +45155,18 @@ async function runToneGridSessionRecorderBrowserSmokeTest(
     droppedFrames: result.droppedFrames,
     ringBytes: result.ringBytes,
     wavBytes: result.wavBytes,
-    maximumFiveMinuteStereoWavBytes: 44 + Math.floor(result.sampleRate * 300) * 2 * 2,
+    dryWavBytes: result.dryWavBytes,
+    processedWavBytes: result.processedWavBytes,
+    totalWavBytes: result.totalWavBytes,
+    maximumFiveMinuteStereoWavPairBytes: 2 * (
+      44 + Math.floor(result.sampleRate * 300) * 2 * 2
+    ),
     maxQuantizationError,
     rmsQuantizationError,
+    maxDryQuantizationError,
+    dryRms,
+    dryCapturedRms,
+    dryPeak,
     outputRms,
     sameWorklet: true,
     addedDspStages: 0,
@@ -56342,6 +56422,16 @@ async function runBrowserSelfTest() {
     );
     const captureControl = new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT * 2);
     const captureView = new Int32Array(captureControl);
+    const sessionRecorderSelftest =
+      new URLSearchParams(location.search).get("selftest") === "tonegrid-session-recorder";
+    const captureInputBuffer = sessionRecorderSelftest
+      ? new SharedArrayBuffer(browserCaptureSamples * Float32Array.BYTES_PER_ELEMENT)
+      : null;
+    const captureInputControl = sessionRecorderSelftest
+      ? new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT * 2)
+      : null;
+    const captureInputView = captureInputControl
+      ? new Int32Array(captureInputControl) : null;
     const parityEnabled = Array.from({ length: EFFECT_NAMES.length }, () => true);
      // These new project-authored effects have dedicated browser/WASM Play
      // smokes, but no independent CLI reference renderer stage yet.
@@ -56643,6 +56733,8 @@ async function runBrowserSelfTest() {
       },
       captureBuffer,
       captureControl,
+      captureInputBuffer,
+      captureInputControl,
     };
     testOptions.parameters.grainDelay.forEach((value, index) => {
       grainDelayControls[index].value = String(value);
@@ -59701,9 +59793,9 @@ async function runBrowserSelfTest() {
           return;
         }
         if (new URLSearchParams(location.search).get("selftest") === "tonegrid-session-recorder") {
-          testResult.textContent = "Recording and validating a processed PCM16 WAV from local guitar playback…";
+          testResult.textContent = "Recording and validating frame-aligned dry and processed PCM16 WAVs from local guitar playback…";
           const sessionRecorderSmoke = await runToneGridSessionRecorderBrowserSmokeTest(
-            reference, captureView, captureBuffer,
+            reference, captureView, captureBuffer, captureInputView, captureInputBuffer,
           );
           const focusedReport = {
             result: "passed",
@@ -59715,7 +59807,7 @@ async function runBrowserSelfTest() {
           };
           testResult.dataset.status = "passed";
           testResult.textContent = JSON.stringify(focusedReport);
-          document.title = "PASS · TabletFX processed-session recorder test";
+          document.title = "PASS · TabletFX paired-session recorder test";
           return;
         }
         if (new URLSearchParams(location.search).get("selftest") === "effect-switch-continuity") {

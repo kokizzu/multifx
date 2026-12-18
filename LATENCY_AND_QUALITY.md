@@ -7287,3 +7287,38 @@ fallback cannot measure callback CPU precisely; browser CPU remains unmeasured.
 Windows cross-compilation confirms the shared C++ runtime builds there, but the
 Windows saved-preset editor, Android app graph, physical endpoint playback, and
 human listening remain separate work.
+
+## Paired browser dry-input and processed-output recording — 2026-12-19
+
+The browser session recorder now taps raw Float32 AudioWorklet input and final
+processed output on each same Worklet frame. A single SPSC ring interleaves dry
+channels before processed channels, with common read/write/capture counters; an
+overflow seals both files at the same first missing frame. PCM16 conversion and
+WAV assembly stay in the background worker. This adds no effect DSP, WASM
+memory, chain buffer, fixed latency, per-effect conversion, or Worklet restart.
+At 48 kHz stereo, ring memory is 1,048,612 B. The bounded five-minute WAV
+payload is 57,600,044 B per file / 115,200,088 B combined. Peak browser heap
+during Blob construction is not measured.
+
+HeadlessChrome 151 used the existing local prerecorded Guitar-TECHS stereo DI.
+It decoded both exports at 48 kHz / 48,128 frames; each file is 192,556 B.
+The exported dry audio matches the Worklet input within 0.00000562 maximum
+error; processed output stays within one PCM16 quantization step. There are zero
+dropped frames, no Worklet restart, and unchanged chain/WASM memory. A separate
+local-guitar `web-test-effect-switch-continuity-cached` run verifies the existing
+256-frame effect/preset transition path stays audible with no silent blocks or
+Worklet restart; it does not claim a physical endpoint test.
+
+The matched Node v24.18 Linux V8 ring-helper benchmark uses 20,000 stereo
+128-frame callbacks at 48 kHz. Processed-only copy averages 0.038476% of the
+2.667 ms callback budget; paired copy averages 0.079358%, an observed +0.040882
+percentage-point increment, with no dropped frames. These are average helper
+timings, not AudioWorklet/device CPU or per-effect DSP percentages. The browser
+does not expose callback CPU at adequate timer precision. Native endpoint
+processing remains one capture decode to Float32, Float32 through every effect,
+and one final render encode; physical ADC/DAC conversion occurs at the audio
+interface endpoints.
+
+Full ToneGrid RECORD parity is still open: editable takes, session/tone
+snapshots, multitrack guitar/backing, punch-in/range edits, broader formats, and
+Windows/Android/Linux capture and export workflows.

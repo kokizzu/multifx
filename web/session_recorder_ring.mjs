@@ -7,7 +7,8 @@ export const SESSION_RECORDER_HEADER = Object.freeze({
   MAX_FRAMES: 5,
   CAPACITY_FRAMES: 6,
   CHANNELS: 7,
-  WORDS: 8,
+  DRY_CHANNELS: 8,
+  WORDS: 9,
 });
 
 export const SESSION_RECORDER_STATE = Object.freeze({
@@ -33,15 +34,19 @@ function validateChannels(channels) {
 
 /**
  * Allocate the bounded single-producer/single-consumer float ring shared by
- * the AudioWorklet and a non-realtime writer worker. The ring stores only the
- * final processed stream; its data area is channels-interleaved Float32.
+ * the AudioWorklet and a non-realtime writer worker. Each frame stores dry
+ * input channels followed by final processed-output channels as Float32.
  */
 export function createSessionRecorderBuffer({
   channels,
+  dryChannels = 0,
   capacityFrames = 65536,
   maxFrames,
 }) {
   validateChannels(channels);
+  if (dryChannels !== 0 && dryChannels !== 1 && dryChannels !== 2) {
+    throw new RangeError("Session recording supports zero, one, or two dry channels.");
+  }
   if (typeof SharedArrayBuffer === "undefined") {
     throw new Error("SharedArrayBuffer is required for callback-safe session recording.");
   }
@@ -51,7 +56,8 @@ export function createSessionRecorderBuffer({
   if (!Number.isSafeInteger(maxFrames) || maxFrames < 1 || maxFrames > MAX_CAPTURE_FRAMES) {
     throw new RangeError("Session recorder maxFrames must be an integer from 1 to 2,147,483,647.");
   }
-  const sampleCount = capacityFrames * channels;
+  const totalChannels = dryChannels + channels;
+  const sampleCount = capacityFrames * totalChannels;
   const dataBytes = sampleCount * Float32Array.BYTES_PER_ELEMENT;
   const byteLength = HEADER_BYTES + dataBytes;
   if (!Number.isSafeInteger(byteLength)) {
@@ -64,11 +70,14 @@ export function createSessionRecorderBuffer({
   control[SESSION_RECORDER_HEADER.MAX_FRAMES] = maxFrames;
   control[SESSION_RECORDER_HEADER.CAPACITY_FRAMES] = capacityFrames;
   control[SESSION_RECORDER_HEADER.CHANNELS] = channels;
+  control[SESSION_RECORDER_HEADER.DRY_CHANNELS] = dryChannels;
   return {
     buffer,
     control,
     samples,
     channels,
+    dryChannels,
+    totalChannels,
     capacityFrames,
     maxFrames,
     bytes: byteLength,
@@ -76,16 +85,19 @@ export function createSessionRecorderBuffer({
 }
 
 /**
- * Copy one final-output block into the SPSC ring without allocation. The
- * caller owns start/stop notifications; this function seals the ring once
- * maxFrames have been captured. It writes only the space currently available
+ * Copy the input and final-output blocks into one aligned SPSC ring without
+ * allocation. The ring stores dry channels first and processed channels
+ * second. The caller owns start/stop notifications; this function seals the
+ * ring once maxFrames have been captured. It writes only the space currently available
  * and accounts for any remainder in DROPPED_FRAMES rather than blocking audio.
  * Any overflow seals the capture at the first missing frame so the worker
  * cannot append later samples and silently compress the recorded timeline.
  *
  * @returns number of frames copied into the ring
  */
-export function writeSessionRecorderBlock(control, samples, outputChannels, frames) {
+export function writeSessionRecorderBlock(
+  control, samples, outputChannels, frames, inputChannels = null,
+) {
   if (!(control instanceof Int32Array) || !(samples instanceof Float32Array) ||
       !Array.isArray(outputChannels) || !Number.isInteger(frames) || frames <= 0 ||
       control.length < SESSION_RECORDER_HEADER.WORDS) {
@@ -96,10 +108,14 @@ export function writeSessionRecorderBlock(control, samples, outputChannels, fram
   if (Atomics.load(control, h.STATE) !== SESSION_RECORDER_STATE.RECORDING) return 0;
 
   const channels = Atomics.load(control, h.CHANNELS);
+  const dryChannels = Atomics.load(control, h.DRY_CHANNELS);
   const capacityFrames = Atomics.load(control, h.CAPACITY_FRAMES);
   const maxFrames = Atomics.load(control, h.MAX_FRAMES);
+  const totalChannels = channels + dryChannels;
   if ((channels !== 1 && channels !== 2) || !isPowerOfTwo(capacityFrames) ||
-      samples.length < capacityFrames * channels || outputChannels.length === 0) {
+      (dryChannels !== 0 && dryChannels !== 1 && dryChannels !== 2) ||
+      samples.length < capacityFrames * totalChannels || outputChannels.length === 0 ||
+      (inputChannels !== null && !Array.isArray(inputChannels))) {
     return 0;
   }
 
@@ -120,10 +136,14 @@ export function writeSessionRecorderBlock(control, samples, outputChannels, fram
     const mask = capacityFrames - 1;
     for (let frame = 0; frame < storedFrames; frame += 1) {
       const ringFrame = (writeFrame + frame) & mask;
-      const ringOffset = ringFrame * channels;
+      const ringOffset = ringFrame * totalChannels;
+      for (let channel = 0; channel < dryChannels; channel += 1) {
+        const source = inputChannels?.[channel] || inputChannels?.[0];
+        samples[ringOffset + channel] = source ? source[frame] : 0;
+      }
       for (let channel = 0; channel < channels; channel += 1) {
         const source = outputChannels[channel] || outputChannels[0];
-        samples[ringOffset + channel] = source ? source[frame] : 0;
+        samples[ringOffset + dryChannels + channel] = source ? source[frame] : 0;
       }
     }
     Atomics.store(control, h.CAPTURED_FRAMES, capturedFrames + storedFrames);

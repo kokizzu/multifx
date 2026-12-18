@@ -22,13 +22,18 @@ self.onmessage = (event) => {
   const capacityFrames = Atomics.load(control, HEADER.CAPACITY_FRAMES);
   const maxFrames = Atomics.load(control, HEADER.MAX_FRAMES);
   const actualChannels = Atomics.load(control, HEADER.CHANNELS);
+  const dryChannels = Atomics.load(control, HEADER.DRY_CHANNELS);
+  const totalChannels = actualChannels + dryChannels;
   const expectedBytes = Int32Array.BYTES_PER_ELEMENT * HEADER.WORDS +
-    capacityFrames * actualChannels * Float32Array.BYTES_PER_ELEMENT;
+    capacityFrames * totalChannels * Float32Array.BYTES_PER_ELEMENT;
   if ((actualChannels !== 1 && actualChannels !== 2) || actualChannels !== channels ||
+      (dryChannels !== 0 && dryChannels !== 1 && dryChannels !== 2) ||
+      dryChannels !== event.data.dryChannels ||
       !Number.isSafeInteger(capacityFrames) || capacityFrames < 2 ||
       capacityFrames > (1 << 20) || (capacityFrames & (capacityFrames - 1)) !== 0 ||
       !Number.isSafeInteger(maxFrames) || maxFrames < 1 || maxFrames > 0x7fffffff ||
       maxFrames * actualChannels * 2 + 36 > 0xffffffff ||
+      (dryChannels > 0 && maxFrames * dryChannels * 2 + 36 > 0xffffffff) ||
       buffer.byteLength !== expectedBytes ||
       !Number.isInteger(sampleRate) || sampleRate < 8000 || sampleRate > 192000) {
     self.postMessage({ type: "error", message: "The processed-take format is unsupported." });
@@ -39,9 +44,12 @@ self.onmessage = (event) => {
     control,
     samples: new Float32Array(buffer, Int32Array.BYTES_PER_ELEMENT * HEADER.WORDS),
     channels,
+    dryChannels,
+    totalChannels,
     sampleRate,
     capacityFrames,
-    chunks: [],
+    dryChunks: [],
+    processedChunks: [],
     drainedFrames: 0,
   };
   drain();
@@ -50,22 +58,34 @@ self.onmessage = (event) => {
 function drain() {
   const current = recording;
   if (!current) return;
-  const { control, samples, capacityFrames, channels } = current;
+  const {
+    control, samples, capacityFrames, channels, dryChannels, totalChannels,
+  } = current;
   const read = Atomics.load(control, HEADER.READ_FRAME);
   const write = Atomics.load(control, HEADER.WRITE_FRAME);
   const available = Math.max(0, write - read);
   if (available > 0) {
     const frames = Math.min(available, CHUNK_FRAMES);
-    const chunkSamples = new Float32Array(frames * channels);
+    const dryChunkSamples = dryChannels > 0
+      ? new Float32Array(frames * dryChannels) : null;
+    const processedChunkSamples = new Float32Array(frames * channels);
     for (let frame = 0; frame < frames; frame += 1) {
       const ringFrame = (read + frame) % capacityFrames;
-      const ringOffset = ringFrame * channels;
-      const chunkOffset = frame * channels;
+      const ringOffset = ringFrame * totalChannels;
+      const dryChunkOffset = frame * dryChannels;
+      const processedChunkOffset = frame * channels;
+      for (let channel = 0; channel < dryChannels; channel += 1) {
+        dryChunkSamples[dryChunkOffset + channel] = samples[ringOffset + channel];
+      }
       for (let channel = 0; channel < channels; channel += 1) {
-        chunkSamples[chunkOffset + channel] = samples[ringOffset + channel];
+        processedChunkSamples[processedChunkOffset + channel] =
+          samples[ringOffset + dryChannels + channel];
       }
     }
-    current.chunks.push(encodePcm16Samples(chunkSamples));
+    if (dryChunkSamples) {
+      current.dryChunks.push(encodePcm16Samples(dryChunkSamples));
+    }
+    current.processedChunks.push(encodePcm16Samples(processedChunkSamples));
     current.drainedFrames += frames;
     Atomics.store(control, HEADER.READ_FRAME, read + frames);
   }
@@ -87,7 +107,7 @@ function completeRecording(current) {
   if (frames <= 0 || current.drainedFrames !== frames) {
     self.postMessage({
       type: "error",
-      message: "No complete processed audio was available to export.",
+      message: "No complete aligned audio pair was available to export.",
       frames,
       drainedFrames: current.drainedFrames,
       droppedFrames,
@@ -95,17 +115,34 @@ function completeRecording(current) {
     recording = null;
     return;
   }
-  const header = makeWavHeader(current.channels, current.sampleRate, frames);
-  const blob = new Blob([header, ...current.chunks], { type: "audio/wav" });
+  const processedHeader = makeWavHeader(
+    current.channels, current.sampleRate, frames,
+  );
+  const processedBlob = new Blob(
+    [processedHeader, ...current.processedChunks], { type: "audio/wav" },
+  );
+  let dryBlob = null;
+  if (current.dryChannels > 0) {
+    const dryHeader = makeWavHeader(
+      current.dryChannels, current.sampleRate, frames,
+    );
+    dryBlob = new Blob([dryHeader, ...current.dryChunks], { type: "audio/wav" });
+  }
   self.postMessage({
     type: "complete",
-    blob,
+    blob: processedBlob,
+    processedBlob,
+    dryBlob,
     frames,
     channels: current.channels,
+    dryChannels: current.dryChannels,
     sampleRate: current.sampleRate,
     droppedFrames,
     ringBytes: current.buffer.byteLength,
-    wavBytes: blob.size,
+    wavBytes: processedBlob.size,
+    processedWavBytes: processedBlob.size,
+    dryWavBytes: dryBlob?.size ?? 0,
+    totalWavBytes: processedBlob.size + (dryBlob?.size ?? 0),
     truncated: droppedFrames > 0,
   });
   recording = null;

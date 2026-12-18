@@ -692,8 +692,14 @@ class TabletFxProcessor extends AudioWorkletProcessor {
     this.statsFloats = config.statsBuffer ? new Float32Array(config.statsBuffer) : null;
     this.capture = config.captureBuffer ? new Float32Array(config.captureBuffer) : null;
     this.captureControl = config.captureControl ? new Int32Array(config.captureControl) : null;
+    this.captureInput = config.captureInputBuffer
+      ? new Float32Array(config.captureInputBuffer) : null;
+    this.captureInputControl = config.captureInputControl
+      ? new Int32Array(config.captureInputControl) : null;
     this.captureOffset = 0;
+    this.captureInputOffset = 0;
     this.captureComplete = false;
+    this.captureInputComplete = false;
     this.captureStartOnInput = false;
     this.captureStarted = true;
     this.resetChainAtCaptureStart = false;
@@ -2748,20 +2754,24 @@ class TabletFxProcessor extends AudioWorkletProcessor {
           this.sessionRecorderActive) {
         this.port.postMessage({
           type: "session-recorder-error",
-          message: "The processed-take recorder is unavailable or already active.",
+          message: "The paired recorder is unavailable or already active.",
         });
         return;
       }
       const control = new Int32Array(buffer, 0, SESSION_HEADER.WORDS);
       const channels = Atomics.load(control, SESSION_HEADER.CHANNELS);
+      const dryChannels = Atomics.load(control, SESSION_HEADER.DRY_CHANNELS);
       const maximumFrames = Atomics.load(control, SESSION_HEADER.MAX_FRAMES);
       const capacityFrames = Atomics.load(control, SESSION_HEADER.CAPACITY_FRAMES);
       const requestedSampleRate = Number(message.sampleRate);
+      const totalChannels = channels + dryChannels;
       const expectedBytes = Int32Array.BYTES_PER_ELEMENT * SESSION_HEADER.WORDS +
-        capacityFrames * channels * Float32Array.BYTES_PER_ELEMENT;
+        capacityFrames * totalChannels * Float32Array.BYTES_PER_ELEMENT;
       if (channels !== this.channels || channels < 1 || channels > 2 ||
+          dryChannels !== this.channels || message.dryChannels !== dryChannels ||
           maximumFrames <= 0 || maximumFrames > 0x7fffffff ||
           maximumFrames * channels * 2 + 36 > 0xffffffff ||
+          maximumFrames * dryChannels * 2 + 36 > 0xffffffff ||
           capacityFrames < 2 || capacityFrames > (1 << 20) ||
           (capacityFrames & (capacityFrames - 1)) !== 0 ||
           !Number.isFinite(requestedSampleRate) ||
@@ -2770,6 +2780,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
           Atomics.load(control, SESSION_HEADER.STATE) !== SESSION_STATE.IDLE) {
         const details = {
           channels,
+          dryChannels,
           processorChannels: this.channels,
           maximumFrames,
           capacityFrames,
@@ -2781,7 +2792,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         };
         this.port.postMessage({
           type: "session-recorder-error",
-          message: `The processed-take ring has invalid channels, rate, capacity, or state: ${JSON.stringify(details)}`,
+          message: `The paired recording ring has invalid channels, rate, capacity, or state: ${JSON.stringify(details)}`,
         });
         return;
       }
@@ -2794,6 +2805,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       this.port.postMessage({
         type: "session-recorder-started",
         channels,
+        dryChannels,
         sampleRate: globalThis.sampleRate,
         maximumFrames,
         captureSampleCount: this.captureOffset,
@@ -2926,7 +2938,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       this.port.postMessage({ type: "enabled-state", value: this.enabled.slice() });
     } else if (message.type === "capture-reset") {
       this.captureOffset = 0;
+      this.captureInputOffset = 0;
       this.captureComplete = false;
+      this.captureInputComplete = false;
       this.captureStartOnInput = Boolean(message.startOnInput);
       this.captureStarted = !this.captureStartOnInput;
       this.resetChainAtCaptureStart =
@@ -2935,6 +2949,10 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       if (this.captureControl) {
         Atomics.store(this.captureControl, 0, 0);
         Atomics.store(this.captureControl, 1, 0);
+      }
+      if (this.captureInputControl) {
+        Atomics.store(this.captureInputControl, 0, 0);
+        Atomics.store(this.captureInputControl, 1, 0);
       }
       if (Number.isSafeInteger(message.token)) {
         this.port.postMessage({ type: "capture-reset-applied", token: message.token });
@@ -5503,7 +5521,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         this.sessionRecorderSamples) {
       writeSessionRecorderBlock(
         this.sessionRecorderControl, this.sessionRecorderSamples,
-        outputChannels, frames,
+        outputChannels, frames, inputChannels,
       );
       if (Atomics.load(this.sessionRecorderControl, SESSION_HEADER.STATE) ===
           SESSION_STATE.SEALED) {
@@ -5585,6 +5603,26 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       if (this.captureOffset >= this.capture.length) {
         this.captureComplete = true;
         Atomics.store(this.captureControl, 1, 1);
+      }
+    }
+
+    if (this.active && this.captureInput && this.captureInputControl &&
+        this.captureStarted && !this.captureInputComplete) {
+      for (let frame = captureStartFrame;
+           frame < frames && this.captureInputOffset < this.captureInput.length;
+           frame += 1) {
+        for (let channel = 0;
+             channel < this.channels && this.captureInputOffset < this.captureInput.length;
+             channel += 1) {
+          const source = inputChannels?.[channel] || inputChannels?.[0];
+          this.captureInput[this.captureInputOffset] = source ? source[frame] : 0;
+          this.captureInputOffset += 1;
+        }
+      }
+      Atomics.store(this.captureInputControl, 0, this.captureInputOffset);
+      if (this.captureInputOffset >= this.captureInput.length) {
+        this.captureInputComplete = true;
+        Atomics.store(this.captureInputControl, 1, 1);
       }
     }
 

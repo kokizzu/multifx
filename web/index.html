@@ -42,12 +42,13 @@
         <button id="rewind-button" class="button" type="button" disabled>Rewind</button>
         <button id="panic-mute" class="button button-danger" type="button" aria-pressed="false">Panic mute</button>
       </div>
-      <div class="transport" aria-label="Processed take recording">
-        <button id="session-record-button" class="button" type="button" disabled>Record processed take</button>
+      <div class="transport" aria-label="Dry and processed take recording">
+        <button id="session-record-button" class="button" type="button" disabled>Record dry DI + processed</button>
         <button id="session-record-stop" class="button" type="button" disabled>Stop recording</button>
+        <a id="session-record-dry-download" class="button" hidden>Download dry DI WAV</a>
         <a id="session-record-download" class="button" hidden>Download processed WAV</a>
       </div>
-      <p id="session-record-status" class="hint" role="status">Records the final processed float output as a local PCM16 WAV. Five-minute limit; no upload.</p>
+      <p id="session-record-status" class="hint" role="status">Records dry input and final processed output on the same audio frames as local PCM16 WAV files. Five-minute limit; no upload.</p>
       <div class="progress-track" aria-label="Playback progress"><span id="progress-fill"></span></div>
       <p class="hint">Play sends the selected file through the enabled processors and to your browser’s audio output.</p>
       <div class="section-heading">
