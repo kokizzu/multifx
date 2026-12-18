@@ -7,6 +7,7 @@
 #include "tabletfx/audio/wasapi_backend.hpp"
 #include "tabletfx/audio/wasapi_live_effect_processor.hpp"
 #include "tabletfx/audio/wasapi_live_host_options.hpp"
+#include "tabletfx/audio/wasapi_session_recorder.hpp"
 #include "tabletfx/audio/tap_tempo.hpp"
 #include "windows_wasapi_diagnostics.hpp"
 #include "tabletfx/wav.hpp"
@@ -16,6 +17,7 @@
 #include <csignal>
 #include <cstdint>
 #include <exception>
+#include <filesystem>
 #include <iomanip>
 #include <iostream>
 #include <string>
@@ -542,6 +544,9 @@ int main(int argc, char** argv) {
     using tabletfx::audio::WasapiLiveEffectId;
     using tabletfx::audio::WasapiLiveEffectProcessor;
     using tabletfx::audio::WasapiLiveHostOptions;
+    using tabletfx::audio::WasapiSessionRecorder;
+    using tabletfx::audio::WasapiSessionRecorderState;
+    using tabletfx::audio::WasapiSessionRecordingCallbackContext;
     using tabletfx::audio::PhraseLooperSlots;
     using tabletfx::audio::parse_wasapi_live_host_options;
     using tabletfx::audio::wasapi_live_effect_id;
@@ -888,11 +893,16 @@ int main(int argc, char** argv) {
     std::signal(SIGINT, request_stop);
     std::signal(SIGTERM, request_stop);
 
+    WasapiSessionRecorder session_recorder;
+    WasapiSessionRecordingCallbackContext recording_callback{
+        &WasapiLiveEffectProcessor::process_callback, &processor,
+        &session_recorder};
     WasapiBackend backend;
     WasapiConfig config;
     config.max_block_frames = WasapiLiveEffectProcessor::kMaxCallbackFrames;
-    if (!backend.start(config, &WasapiLiveEffectProcessor::process_callback,
-                       &processor)) {
+    if (!backend.start(config,
+                       &WasapiSessionRecordingCallbackContext::process_callback,
+                       &recording_callback)) {
         const std::string error = backend.error_message();
         std::cerr << "Could not start WASAPI: "
                   << (error.empty() ? "unknown backend error" : error) << '\n';
@@ -969,6 +979,16 @@ int main(int argc, char** argv) {
         }
         std::cerr << ".\n";
         return 1;
+    }
+
+    const bool session_recording_available = session_recorder.configure_route(
+        runtime.sample_rate_hz, runtime.input_channels,
+        runtime.output_channels);
+    if (session_recording_available) {
+        std::cout << "Press F9 to start/stop paired dry + processed WAV recording "
+                     "in ./multifx-recordings (48 kHz graph audio, PCM16).\n";
+    } else {
+        std::cerr << "Paired session recording is unavailable for this WASAPI route.\n";
     }
 
     std::cout << "WASAPI live host running: effect="
@@ -1551,9 +1571,57 @@ int main(int argc, char** argv) {
     bool delay_tap_key_pressed = false;
     bool modulation_phase_reset_key_pressed = false;
     bool wasapi_diagnostics_key_pressed = false;
+    bool session_record_key_pressed = false;
+    bool session_recording_completion_reported = false;
 
     while (stop_requested == 0 && backend.running() &&
            !processor.callback_failed()) {
+        const bool current_session_record_key_pressed =
+            (GetAsyncKeyState(VK_F9) & 0x8000) != 0;
+        if (session_recording_available && current_session_record_key_pressed &&
+            !session_record_key_pressed) {
+            const auto recorder_state = session_recorder.state();
+            if (recorder_state == WasapiSessionRecorderState::recording) {
+                if (session_recorder.request_stop()) {
+                    std::cout << "Paired recording stop queued.\n";
+                }
+            } else if (recorder_state == WasapiSessionRecorderState::ready ||
+                       recorder_state == WasapiSessionRecorderState::complete) {
+                std::string recording_error;
+                if (session_recorder.start_recording(
+                        "multifx-recordings", recording_error)) {
+                    session_recording_completion_reported = false;
+                    std::cout << "Paired dry + processed recording started.\n";
+                } else {
+                    std::cerr << "Could not start paired recording: "
+                              << recording_error << '\n';
+                }
+            } else {
+                std::cout << "Paired recorder is busy (state "
+                          << static_cast<unsigned>(recorder_state) << ").\n";
+            }
+        }
+        session_record_key_pressed = current_session_record_key_pressed;
+        const auto recorder_state = session_recorder.state();
+        if (recorder_state == WasapiSessionRecorderState::complete &&
+            !session_recording_completion_reported) {
+            const auto paths = session_recorder.output_paths();
+            const auto recorder_stats = session_recorder.stats();
+            std::cout << "Paired recording complete: " << recorder_stats.frames
+                      << " aligned frames, " << recorder_stats.dropped_frames
+                      << " dropped; fixed memory "
+                      << recorder_stats.fixed_memory_bytes
+                      << " B; worker conversion/write "
+                      << recorder_stats.worker_write_ms << " ms.\n"
+                      << "  dry: " << paths[0].string() << '\n'
+                      << "  processed: " << paths[1].string() << '\n';
+            session_recording_completion_reported = true;
+        } else if (recorder_state == WasapiSessionRecorderState::failed &&
+                   !session_recording_completion_reported) {
+            std::cerr << "Paired recording failed: "
+                      << session_recorder.error_message() << '\n';
+            session_recording_completion_reported = true;
+        }
         const bool current_wasapi_diagnostics_key_pressed =
             (GetAsyncKeyState(VK_F12) & 0x8000) != 0;
         if (current_wasapi_diagnostics_key_pressed &&
@@ -1953,6 +2021,33 @@ int main(int argc, char** argv) {
     }
 
     backend.stop();
+    session_recorder.audio_stopped();
+    const auto final_recorder_state = session_recorder.state();
+    if (final_recorder_state == WasapiSessionRecorderState::sealed ||
+        final_recorder_state == WasapiSessionRecorderState::finalizing) {
+        (void)session_recorder.wait_for_completion(std::chrono::seconds(10));
+    }
+    if (session_recorder.state() == WasapiSessionRecorderState::complete &&
+        !session_recording_completion_reported) {
+        const auto paths = session_recorder.output_paths();
+        const auto recorder_stats = session_recorder.stats();
+        std::cout << "Paired recording complete: " << recorder_stats.frames
+                  << " aligned frames, " << recorder_stats.dropped_frames
+                  << " dropped; fixed memory "
+                  << recorder_stats.fixed_memory_bytes
+                  << " B; worker conversion/write "
+                  << recorder_stats.worker_write_ms << " ms.\n"
+                  << "  dry: " << paths[0].string() << '\n'
+                  << "  processed: " << paths[1].string() << '\n';
+    } else if (session_recorder.state() == WasapiSessionRecorderState::failed &&
+               !session_recording_completion_reported) {
+        std::cerr << "Paired recording failed: "
+                  << session_recorder.error_message() << '\n';
+    } else if (final_recorder_state == WasapiSessionRecorderState::sealed ||
+               final_recorder_state == WasapiSessionRecorderState::finalizing) {
+        std::cerr << "Paired recording finalization exceeded 10 seconds; "
+                     "partial files remain in ./multifx-recordings.\n";
+    }
     if (compressor_selected) std::cout << '\n';
     if (processor.callback_failed()) {
         std::cerr << "WASAPI callback stopped after an unsupported runtime layout.\n";

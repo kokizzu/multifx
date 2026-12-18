@@ -7347,5 +7347,43 @@ separately benchmarked, so no callback-budget percentage is claimed.
 
 Full ToneGrid RECORD parity is still open: editable takes, session/tone
 snapshots, multitrack guitar/backing, punch-in and multi-range editing, broader
-formats, and Windows/Android/Linux capture and export workflows. Basic
-sample-aligned trim/export is now covered only in the browser.
+formats, Android/Linux capture and export, and Windows range editing/export.
+Basic sample-aligned trim/export is covered in the browser; Windows currently
+records paired takes but does not provide the same range-edit workflow.
+
+## Windows paired dry-input and processed-output recording — 2026-12-19
+
+The WASAPI console host's F9 toggle taps Float32 capture before the existing
+processor and processed Float32 output after it. One bounded SPSC ring hands
+aligned frames to a worker that writes two exclusive, no-overwrite PCM16 WAV
+files. Overflow seals the pair at the same first missing frame. The recorder
+tap in the audio callback only copies fixed frames and updates recorder state;
+it does not allocate, lock, wait, log, or write files. Focused automated tests
+verify local guitar input, unchanged processor output with recording enabled, sample
+alignment and WAV contents, zero callback allocations, overflow-prefix
+behavior, and stop/failure handling. The MinGW cross-build compiles the Windows
+host and recorder; physical Windows WASAPI recording remains untested.
+
+Default fixed recorder memory is 1,105,920 B: the 1,048,576 B ring plus fixed
+scratch and stdio buffers. Five minutes of 48 kHz stereo PCM16 takes use up to
+57,600,044 B each / 115,200,088 B total. One matched Linux-hosted callback run
+measured capture-off p50/p95/max of 1,240/1,250/13,470 ns and capture-on
+2,160/2,190/507,544 ns. The p95 values are 0.04687% and 0.08212% of the
+2.667 ms callback budget; the 507,544 ns maximum is a scheduling outlier at
+19.03% of budget. The worker wrote and finalized a 260,096-frame pair in
+6.330 ms, outside the callback. This single Linux-hosted measurement is a
+portable callback-path comparison, not Windows-device performance evidence.
+The test also verifies recording does not alter processed samples. Recorder
+copy adds no effect DSP stage, graph/WASM memory, float conversion between
+effects, or fixed audio latency; input decode and final output encode remain at
+the host boundaries, with Float32 through the chain.
+
+A repeat of the same 2,000-block callback benchmark at 02:40 SGT measured
+capture-off p50/p95/max of 1,230/1,940/70,622 ns and capture-on
+2,630/4,580/40,692 ns. The p95 values were 0.07275% and 0.17175% of budget,
+an observed +0.09900 percentage-point increase with recording; the maximum
+off/on values are scheduler-sensitive. A background Ollama/llama-server
+benchmark was active during this run. It recorded 260,096 frames with zero
+drops, and worker write/finalization took 14.998 ms outside the callback.
+This repeat is retained to show host-load variation; it does not replace the
+earlier matched run or establish a stable Windows-device CPU cost.

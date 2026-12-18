@@ -1,4 +1,11 @@
 NODE ?= node
+PYTHON ?= python3
+
+.PHONY: test-windows-session-recorder
+test-windows-session-recorder:
+	$(PYTHON) scripts/run_cmake.py test-target \
+		--build-target tabletfx_wasapi_session_recorder_tests \
+		--test-filter '^tabletfx_wasapi_session_recorder_tests$$' --verbose
 
 .PHONY: test-session-recorder-codec
 test-session-recorder-codec:

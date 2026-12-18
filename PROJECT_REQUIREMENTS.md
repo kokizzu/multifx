@@ -329,7 +329,22 @@ silent blocks or Worklet restart. The browser now supports non-destructive
 sample-aligned range trim/export for the captured pair. Full ToneGrid RECORD
 workflows remain open: persistent session/tone snapshots, multiple guitar and
 backing tracks, punch-in and multi-range editing, broader formats, and
-equivalent Windows/Android/Linux recording workflows.
+Android/Linux recording workflows. The Windows console host now records aligned
+dry-input and processed-output WAV pairs as a separate native host path; its
+portable callback, alignment, overflow, and file tests pass, while physical
+WASAPI endpoint recording remains a manual check.
+
+On Windows, F9 toggles recording under `multifx-recordings/`. The host copies
+Float32 capture immediately before graph processing and processed Float32 output
+immediately after it, through one bounded SPSC ring. A worker writes exclusive,
+no-overwrite PCM16 WAV files; both tracks stop at the same first missing frame
+on ring overflow. The recorder tap adds no allocation, lock, wait, log, or file
+I/O to the callback. Tests confirm recording leaves processed samples
+unchanged and that the captured input/output frames remain aligned. The fixed
+recorder buffers use 1,105,920 B by default (including a 1,048,576 B ring);
+five minutes of 48 kHz stereo PCM16 takes up to 115,200,088 B for the pair.
+Physical endpoint timing, storage performance, and sustained recording remain
+device checks.
 
 ## Verification and publication
 

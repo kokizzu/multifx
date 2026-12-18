@@ -361,7 +361,8 @@ endforeach()
 add_library(tabletfx_wasapi_live_processor STATIC
     src/audio/wasapi_live_effect_processor.cpp
     src/audio/wasapi_live_host_options.cpp
-    src/audio/wasapi_preset_graph_processor.cpp)
+    src/audio/wasapi_preset_graph_processor.cpp
+    src/audio/wasapi_session_recorder.cpp)
 target_include_directories(tabletfx_wasapi_live_processor PUBLIC include)
 target_link_libraries(tabletfx_wasapi_live_processor PUBLIC tabletfx_core)
 
@@ -370,6 +371,13 @@ add_executable(tabletfx_wasapi_live_processor_tests
 target_link_libraries(tabletfx_wasapi_live_processor_tests
     PRIVATE tabletfx_wasapi_live_processor)
 target_compile_definitions(tabletfx_wasapi_live_processor_tests PRIVATE
+    TABLETFX_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+
+add_executable(tabletfx_wasapi_session_recorder_tests
+    tests/test_wasapi_session_recorder.cpp)
+target_link_libraries(tabletfx_wasapi_session_recorder_tests
+    PRIVATE tabletfx_wasapi_live_processor)
+target_compile_definitions(tabletfx_wasapi_session_recorder_tests PRIVATE
     TABLETFX_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
 
 add_executable(tabletfx_wasapi_pre_pedal_pitch_engine_tests
@@ -1648,6 +1656,8 @@ add_test(NAME tabletfx_sweep_delay_goose_parity_tests
 
     add_test(NAME tabletfx_wasapi_live_effect_processor_tests
         COMMAND tabletfx_wasapi_live_processor_tests)
+    add_test(NAME tabletfx_wasapi_session_recorder_tests
+        COMMAND tabletfx_wasapi_session_recorder_tests)
     add_test(NAME tabletfx_wasapi_pre_pedal_pitch_engine_tests
         COMMAND tabletfx_wasapi_pre_pedal_pitch_engine_tests)
     add_test(NAME tabletfx_wasapi_diatonic_harmonizer_tests
