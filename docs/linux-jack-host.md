@@ -3,8 +3,13 @@
 The Linux command-line host uses the JACK client API and works through a JACK
 server or a PipeWire JACK compatibility server. It reuses the portable
 `WasapiLiveEffectProcessor`; the effect code itself does not depend on WASAPI.
-The host selects one effect stage at startup and adds the shared processor's
-output stage. Loading and changing presets is outside this first host slice.
+The host can run one selected effect with `--effect`, or load a supported saved
+preset graph with `--preset`. Preset mode can start at a saved scene, and the
+terminal accepts live `base`, `scene <ID>`, and `bypass <STAGE-ID> on|off`
+commands. The host validates and prepares graph changes away from the audio
+callback, then uses the prepared 256-frame handoff; rejected requests leave the
+active graph running. The preset runtime rejects unsupported stages and
+settings rather than silently ignoring them.
 
 ## Build and run
 
@@ -35,6 +40,27 @@ pw-jack build/linux-jack-host/tabletfx_linux_jack_host \
   --effect mice-distortion --capture-port 'device:capture_1' \
   --playback-port 'device:playback_1'
 ```
+
+To load a saved graph, select its optional initial scene by ID:
+
+```sh
+pw-jack build/linux-jack-host/tabletfx_linux_jack_host \
+  --preset ./preset.json --scene SCENE_ID
+```
+
+Replace `SCENE_ID` with an ID printed by `--list-scenes`.
+
+`--list-scenes` validates and lists the preset's scene IDs without opening a
+JACK client. In preset mode, type `base`, `scene <ID>`, or
+`bypass <STAGE-ID> on|off` and press Enter to request a live graph change.
+Changes are prepared on the control thread. The active graph continues to run
+if a request is invalid or cannot be prepared.
+
+An optional `--input-calibration-profile FILE` loads local NAM input reference
+profiles. It requires one explicit `--capture-port` per input channel and an
+exact match for every selected port. JACK port names are session routing keys,
+not persistent device identities. Missing matches and unequal stereo channel
+references stay neutral.
 
 For stereo, use `--channels 2` and repeat each explicit port option once.
 `--manual-routing` registers the ports but leaves connections to a patchbay or
@@ -80,7 +106,9 @@ prepared 512-frame stereo test workspace was 8,192 B, the shared processor
 object was 11,360 B, and Mice Distortion state was 104 B. The run-to-run range
 is a reference point, not a target-device budget.
 
-Real JACK/PipeWire server routing, physical input/output, server restart,
-device removal/reconnect, and measured hardware round-trip latency still need a
-manual audio-interface check. The minimal host does not yet load a preset graph
-or switch among effects while running.
+The effect-only and saved-preset modes have automated local prerecorded-guitar
+coverage, including preset/scene/bypass transitions. Real JACK/PipeWire server
+routing, physical input/output, server restart, device removal/reconnect,
+profile matching on actual hardware, and measured hardware round-trip latency
+still need a manual audio-interface check. The CLI does not provide arbitrary
+graph editing or save edited presets.
