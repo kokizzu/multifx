@@ -253,6 +253,7 @@ bench-guitar-graphic-eq:
 
 .PHONY: test-shelf-tilt-eq test-windows-shelf-tilt-eq web-test-shelf-tilt-eq bench-shelf-tilt-eq
 .PHONY: test-windows-adt-spread web-test-adt-spread
+.PHONY: test-windows-three-band-drive
 test-shelf-tilt-eq:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_shelf_tilt_eq_tests --test-filter '^tabletfx_shelf_tilt_eq_tests$$' --verbose
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_offline --test-filter '^tabletfx_offline_cli_test$$' --verbose
@@ -277,6 +278,9 @@ test-enhancer:
 
 test-windows-adt-spread:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_wasapi_adt_spread_tests --test-filter '^tabletfx_wasapi_adt_spread_tests$$' --verbose
+
+test-windows-three-band-drive:
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_wasapi_three_band_drive_tests --test-filter '^tabletfx_wasapi_three_band_drive_tests$$' --verbose
 
 web-test-adt-spread: test-enhancer web-build
 	$(PYTHON) scripts/web.py test-enhancer-adt

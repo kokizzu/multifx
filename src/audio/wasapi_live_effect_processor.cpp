@@ -68,6 +68,33 @@ constexpr float kLimiterReleaseMs = 80.0F;
            config.mix >= 0.0F && config.mix <= 1.0F;
 }
 
+[[nodiscard]] bool supported_three_band_drive_parameters(
+    const ThreeBandDriveParameters& parameters,
+    const float sample_rate_hz) noexcept {
+    const float low_mid_max = std::min(1000.0F, sample_rate_hz * 0.12F);
+    const float mid_high_max = sample_rate_hz * 0.40F;
+    return std::isfinite(parameters.low_mid_crossover_hz) &&
+           std::isfinite(parameters.mid_high_crossover_hz) &&
+           std::isfinite(parameters.mid_drive) &&
+           std::isfinite(parameters.high_drive) &&
+           std::isfinite(parameters.low_level_db) &&
+           std::isfinite(parameters.mid_level_db) &&
+           std::isfinite(parameters.high_level_db) &&
+           parameters.low_mid_crossover_hz >= 40.0F &&
+           parameters.low_mid_crossover_hz <= low_mid_max &&
+           parameters.mid_high_crossover_hz >=
+               parameters.low_mid_crossover_hz + 100.0F &&
+           parameters.mid_high_crossover_hz <= mid_high_max &&
+           parameters.mid_drive >= 0.0F && parameters.mid_drive <= 4.0F &&
+           parameters.high_drive >= 0.0F && parameters.high_drive <= 4.0F &&
+           parameters.low_level_db >= -24.0F &&
+           parameters.low_level_db <= 12.0F &&
+           parameters.mid_level_db >= -24.0F &&
+           parameters.mid_level_db <= 12.0F &&
+           parameters.high_level_db >= -24.0F &&
+           parameters.high_level_db <= 12.0F;
+}
+
 [[nodiscard]] bool has_modulation_phase_reset_hook(
     WasapiLiveEffectId effect) noexcept {
     switch (effect) {
@@ -155,6 +182,10 @@ bool parse_wasapi_live_effect_id(std::string_view text,
     }
     if (text == "adt-spread") {
         effect = WasapiLiveEffectId::adt_spread;
+        return true;
+    }
+    if (text == "three-band-drive") {
+        effect = WasapiLiveEffectId::three_band_drive;
         return true;
     }
     if (text == "greer-lightspeed") {
@@ -364,6 +395,8 @@ std::string_view wasapi_live_effect_id(WasapiLiveEffectId effect) noexcept {
         return "shelf-tilt-eq";
     case WasapiLiveEffectId::adt_spread:
         return "adt-spread";
+    case WasapiLiveEffectId::three_band_drive:
+        return "three-band-drive";
     case WasapiLiveEffectId::greer_lightspeed:
         return "greer-lightspeed";
     case WasapiLiveEffectId::gate_expander:
@@ -672,6 +705,18 @@ bool WasapiLiveEffectProcessor::configure_adt_spread(
         return false;
     }
     adt_spread_config_ = config;
+    return true;
+}
+
+bool WasapiLiveEffectProcessor::configure_three_band_drive(
+    const ThreeBandDriveParameters& parameters) noexcept {
+    if (!supported_ ||
+        selected_effect_ != WasapiLiveEffectId::three_band_drive ||
+        ready_.load(std::memory_order_acquire) ||
+        !supported_three_band_drive_parameters(parameters, 192000.0F)) {
+        return false;
+    }
+    three_band_drive_config_ = parameters;
     return true;
 }
 
@@ -1359,6 +1404,19 @@ bool WasapiLiveEffectProcessor::set_poly_sustain_enabled(
     return true;
 }
 
+bool WasapiLiveEffectProcessor::set_three_band_drive_enabled(
+    const bool enabled) noexcept {
+    if (selected_effect_ != WasapiLiveEffectId::three_band_drive ||
+        !three_band_drive_ ||
+        three_band_drive_chain_stage_ >= chain_.size() ||
+        !ready_.load(std::memory_order_acquire)) {
+        return false;
+    }
+    three_band_drive_enabled_requested_.store(
+        enabled, std::memory_order_release);
+    return true;
+}
+
 bool WasapiLiveEffectProcessor::set_delay_tap_tempo_bpm(
     const float bpm) noexcept {
     if (selected_effect_ != WasapiLiveEffectId::delay ||
@@ -1481,6 +1539,11 @@ std::size_t WasapiLiveEffectProcessor::shelf_tilt_eq_memory_bytes()
 std::size_t WasapiLiveEffectProcessor::adt_spread_memory_bytes()
     const noexcept {
     return adt_spread_ ? adt_spread_->memory_bytes() : 0U;
+}
+
+std::size_t WasapiLiveEffectProcessor::three_band_drive_memory_bytes()
+    const noexcept {
+    return three_band_drive_ ? three_band_drive_->memory_bytes() : 0U;
 }
 
 std::size_t WasapiLiveEffectProcessor::nam_model_memory_bytes() const noexcept {
@@ -1672,6 +1735,10 @@ bool WasapiLiveEffectProcessor::configure_runtime(
          runtime.sample_rate_hz > 96000U) ||
         (selected_effect_ == WasapiLiveEffectId::adt_spread &&
          runtime.output_channels != 2U) ||
+        (selected_effect_ == WasapiLiveEffectId::three_band_drive &&
+         !supported_three_band_drive_parameters(
+             three_band_drive_config_,
+             static_cast<float>(runtime.sample_rate_hz))) ||
         (selected_effect_ == WasapiLiveEffectId::nam_amp &&
          nam_model_path_.empty()) ||
         runtime.max_block_frames == 0U ||
@@ -1759,6 +1826,7 @@ bool WasapiLiveEffectProcessor::configure_runtime(
     std::unique_ptr<GuitarGraphicEQ> prepared_guitar_graphic_eq;
     std::unique_ptr<ShelfTiltEQ> prepared_shelf_tilt_eq;
     std::unique_ptr<Enhancer> prepared_adt_spread;
+    std::unique_ptr<ThreeBandDrive> prepared_three_band_drive;
     std::unique_ptr<GruntBoost> prepared_grunt_boost;
     std::unique_ptr<TrebleBooster> prepared_treble_booster;
     std::unique_ptr<GreerLightspeed> prepared_greer_lightspeed;
@@ -1866,6 +1934,12 @@ bool WasapiLiveEffectProcessor::configure_runtime(
             parameters.mix = adt_spread_config_.mix;
             prepared_adt_spread = std::make_unique<Enhancer>(
                 sample_rate, processing_channels, parameters);
+        }
+        if (selected_effect_ == WasapiLiveEffectId::three_band_drive) {
+            prepared_three_band_drive = std::make_unique<ThreeBandDrive>(
+                sample_rate, processing_channels);
+            prepared_three_band_drive->set_parameters(
+                three_band_drive_config_);
         }
         if (selected_effect_ == WasapiLiveEffectId::greer_lightspeed) {
             prepared_greer_lightspeed = std::make_unique<GreerLightspeed>(
@@ -2148,6 +2222,13 @@ bool WasapiLiveEffectProcessor::configure_runtime(
     if (prepared_adt_spread && !chain_.add(*prepared_adt_spread, true)) {
         return false;
     }
+    if (prepared_three_band_drive) {
+        three_band_drive_chain_stage_ = chain_.size();
+        if (!chain_.add(*prepared_three_band_drive, true)) {
+            three_band_drive_chain_stage_ = RealtimeEffectChain::kMaxStages;
+            return false;
+        }
+    }
     if (prepared_greer_lightspeed &&
         !chain_.add(*prepared_greer_lightspeed, true)) {
         return false;
@@ -2326,6 +2407,9 @@ bool WasapiLiveEffectProcessor::configure_runtime(
     nam_model_ = std::move(prepared_nam_model);
     nam_model_enabled_requested_.store(true, std::memory_order_relaxed);
     nam_model_enabled_applied_ = true;
+    three_band_drive_ = std::move(prepared_three_band_drive);
+    three_band_drive_enabled_requested_.store(true, std::memory_order_relaxed);
+    three_band_drive_enabled_applied_ = true;
     grunt_boost_ = std::move(prepared_grunt_boost);
     treble_booster_ = std::move(prepared_treble_booster);
     mono_guitar_synth_ = std::move(prepared_mono_guitar_synth);
@@ -2618,6 +2702,18 @@ void WasapiLiveEffectProcessor::process(
                 return;
             }
             poly_sustain_enabled_applied_ = requested;
+        }
+    }
+    if (selected_effect_ == WasapiLiveEffectId::three_band_drive &&
+        three_band_drive_) {
+        const bool requested = three_band_drive_enabled_requested_.load(
+            std::memory_order_acquire);
+        if (requested != three_band_drive_enabled_applied_) {
+            if (!chain_.set_enabled(three_band_drive_chain_stage_, requested)) {
+                callback_failed_.store(true, std::memory_order_release);
+                return;
+            }
+            three_band_drive_enabled_applied_ = requested;
         }
     }
     if (selected_effect_ == WasapiLiveEffectId::nam_amp && nam_model_) {

@@ -533,6 +533,7 @@ bool parse_wasapi_live_host_options(
     bool shelf_tilt_option_seen = false;
     bool shelf_tilt_frequency_seen = false;
     bool adt_spread_option_seen = false;
+    bool three_band_drive_option_seen = false;
     bool greer_lightspeed_option_seen = false;
     bool adaptive_noise_reducer_option_seen = false;
     bool fractal_chromatic_pitch_option_seen = false;
@@ -848,6 +849,96 @@ bool parse_wasapi_live_host_options(
                 parsed.adt_spread.diffuse_enabled = enabled;
             }
             adt_spread_option_seen = true;
+            continue;
+        }
+        if (option == "--three-band-drive-low-mid-crossover-hz" ||
+            option == "--three-band-drive-mid-high-crossover-hz" ||
+            option == "--three-band-drive-mid-drive" ||
+            option == "--three-band-drive-high-drive" ||
+            option == "--three-band-drive-low-level-db" ||
+            option == "--three-band-drive-mid-level-db" ||
+            option == "--three-band-drive-high-level-db") {
+            float value = 0.0F;
+            if (argument >= arguments.size() ||
+                !parse_float(arguments[argument++], value)) {
+                error = std::string(option) + " requires a finite numeric value";
+                return false;
+            }
+            if (option == "--three-band-drive-low-mid-crossover-hz") {
+                if (value < 40.0F || value > 1000.0F) {
+                    error = "--three-band-drive-low-mid-crossover-hz must be within 40..1000 Hz";
+                    return false;
+                }
+                parsed.three_band_drive.low_mid_crossover_hz = value;
+            } else if (option == "--three-band-drive-mid-high-crossover-hz") {
+                if (value < 140.0F || value > 76800.0F) {
+                    error = "--three-band-drive-mid-high-crossover-hz must be within 140..76800 Hz";
+                    return false;
+                }
+                parsed.three_band_drive.mid_high_crossover_hz = value;
+            } else if (option == "--three-band-drive-mid-drive") {
+                if (value < 0.0F || value > 4.0F) {
+                    error = "--three-band-drive-mid-drive must be within 0..4";
+                    return false;
+                }
+                parsed.three_band_drive.mid_drive = value;
+            } else if (option == "--three-band-drive-high-drive") {
+                if (value < 0.0F || value > 4.0F) {
+                    error = "--three-band-drive-high-drive must be within 0..4";
+                    return false;
+                }
+                parsed.three_band_drive.high_drive = value;
+            } else if (option == "--three-band-drive-low-level-db") {
+                if (value < -24.0F || value > 12.0F) {
+                    error = "--three-band-drive-low-level-db must be within -24..12 dB";
+                    return false;
+                }
+                parsed.three_band_drive.low_level_db = value;
+            } else if (option == "--three-band-drive-mid-level-db") {
+                if (value < -24.0F || value > 12.0F) {
+                    error = "--three-band-drive-mid-level-db must be within -24..12 dB";
+                    return false;
+                }
+                parsed.three_band_drive.mid_level_db = value;
+            } else {
+                if (value < -24.0F || value > 12.0F) {
+                    error = "--three-band-drive-high-level-db must be within -24..12 dB";
+                    return false;
+                }
+                parsed.three_band_drive.high_level_db = value;
+            }
+            three_band_drive_option_seen = true;
+            continue;
+        }
+        if (option == "--three-band-drive-low-mute" ||
+            option == "--three-band-drive-mid-mute" ||
+            option == "--three-band-drive-high-mute" ||
+            option == "--three-band-drive-low-solo" ||
+            option == "--three-band-drive-mid-solo" ||
+            option == "--three-band-drive-high-solo") {
+            if (argument >= arguments.size()) {
+                error = std::string(option) + " requires on or off";
+                return false;
+            }
+            bool enabled = false;
+            if (!parse_boolean(arguments[argument++], enabled)) {
+                error = std::string(option) + " requires on or off";
+                return false;
+            }
+            if (option == "--three-band-drive-low-mute") {
+                parsed.three_band_drive.low_mute = enabled;
+            } else if (option == "--three-band-drive-mid-mute") {
+                parsed.three_band_drive.mid_mute = enabled;
+            } else if (option == "--three-band-drive-high-mute") {
+                parsed.three_band_drive.high_mute = enabled;
+            } else if (option == "--three-band-drive-low-solo") {
+                parsed.three_band_drive.low_solo = enabled;
+            } else if (option == "--three-band-drive-mid-solo") {
+                parsed.three_band_drive.mid_solo = enabled;
+            } else {
+                parsed.three_band_drive.high_solo = enabled;
+            }
+            three_band_drive_option_seen = true;
             continue;
         }
         if (option == "--convolution-ir") {
@@ -4224,6 +4315,17 @@ bool parse_wasapi_live_host_options(
     if (adt_spread_option_seen &&
         parsed.selected_effect != WasapiLiveEffectId::adt_spread) {
         error = "ADT Spread options require --effect adt-spread";
+        return false;
+    }
+    if (three_band_drive_option_seen &&
+        parsed.selected_effect != WasapiLiveEffectId::three_band_drive) {
+        error = "Three-Band Drive controls require --effect three-band-drive";
+        return false;
+    }
+    if (parsed.selected_effect == WasapiLiveEffectId::three_band_drive &&
+        parsed.three_band_drive.mid_high_crossover_hz <
+            parsed.three_band_drive.low_mid_crossover_hz + 100.0F) {
+        error = "Three-Band Drive mid/high crossover must be at least 100 Hz above low/mid";
         return false;
     }
     if (greer_lightspeed_option_seen &&

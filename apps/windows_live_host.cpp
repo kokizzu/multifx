@@ -39,7 +39,7 @@ void print_usage(const char* executable) {
               << " [--effect clean-boost|grunt-boost-project-authored|treble-booster|peak-limiter|pedal-compressor|compressor|"
                  "optical-compressor|fet-compressor|multiband-compressor|audio-driven-synth|"
                  "prime-drum-machine|prime-drum-machine-count-in|"
-                 "mono-guitar-synth|fractal-three-voice-synth|guitar-graphic-eq|shelf-tilt-eq|adt-spread|greer-lightspeed|gate-expander|"
+                 "mono-guitar-synth|fractal-three-voice-synth|guitar-graphic-eq|shelf-tilt-eq|adt-spread|three-band-drive|greer-lightspeed|gate-expander|"
                  "adaptive-noise-reducer|fractal-chromatic-pitch|poly-pitch-shifter|"
                  "five-band-parametric-eq|flanger|manual-thru-zero-flanger|plate-reverb|"
                  "four-band-resonator|formant-filter|fractal-diatonic-harmonizer|diatonic-harmonizer|"
@@ -337,6 +337,11 @@ void print_usage(const char* executable) {
                  " [--adt-spread-crossover-hz 32.5..520] [--adt-spread-mix-percent 0..100]"
                  " [--adt-spread-wobble on|off] [--adt-spread-crossover on|off]"
                  " [--adt-spread-diffuse on|off]"
+                 " [--three-band-drive-low-mid-crossover-hz 40..1000]"
+                 " [--three-band-drive-mid-high-crossover-hz 140..76800]"
+                 " [--three-band-drive-mid-drive 0..4] [--three-band-drive-high-drive 0..4]"
+                 " [--three-band-drive-{low,mid,high}-level-db -24..12]"
+                 " [--three-band-drive-{low,mid,high}-{mute,solo} on|off]"
                  " [--five-band-eq-band-enabled 1..5 on|off]..."
                  " [--prime-drum-accent-select kick|snare|hi-hat|tom|crash]"
                  " [--prime-drum-one-shot on|off]"
@@ -512,6 +517,11 @@ void print_usage(const char* executable) {
                  "25% wobble, 130 Hz crossover, enabled crossover/diffusion, and "
                  "100% wet mix by default. It requires stereo output; all DSP state "
                  "is prepared before callbacks.\n"
+              << "three-band-drive uses the project complementary low/mid/high "
+                 "split and mid/high shaping. Crossovers default to 180/2500 Hz, "
+                 "drives and levels default neutral, all bands default active. "
+                 "The core adds no fixed audio-path latency; press B to toggle "
+                 "with the standard 256-frame transition.\n"
               << "five-band-parametric-eq starts with five neutral, enabled bands. "
                  "Use --five-band-eq-band-enabled N on|off to choose startup state; "
                  "runtime controller changes use a 5 ms project crossfade.\n"
@@ -626,6 +636,11 @@ int main(int argc, char** argv) {
     if (options.selected_effect == WasapiLiveEffectId::adt_spread &&
         !processor.configure_adt_spread(options.adt_spread)) {
         std::cerr << "Could not configure ADT Spread before WASAPI startup.\n";
+        return 1;
+    }
+    if (options.selected_effect == WasapiLiveEffectId::three_band_drive &&
+        !processor.configure_three_band_drive(options.three_band_drive)) {
+        std::cerr << "Could not configure Three-Band Drive before WASAPI startup.\n";
         return 1;
     }
     if (options.selected_effect == WasapiLiveEffectId::treble_booster &&
@@ -1100,6 +1115,17 @@ int main(int argc, char** argv) {
                   << " (project-authored DSP)";
     }
     if (options.selected_effect ==
+        tabletfx::audio::WasapiLiveEffectId::three_band_drive) {
+        const auto& drive = options.three_band_drive;
+        std::cout << ", low/mid-hz=" << drive.low_mid_crossover_hz
+                  << ", mid/high-hz=" << drive.mid_high_crossover_hz
+                  << ", mid-drive=" << drive.mid_drive
+                  << ", high-drive=" << drive.high_drive
+                  << ", effect-state-bytes="
+                  << processor.three_band_drive_memory_bytes()
+                  << " (zero fixed latency; project-authored DSP)";
+    }
+    if (options.selected_effect ==
         tabletfx::audio::WasapiLiveEffectId::greer_lightspeed) {
         std::cout << ", drive=" << options.greer_lightspeed.drive
                   << ", freq=" << options.greer_lightspeed.freq
@@ -1241,6 +1267,8 @@ int main(int argc, char** argv) {
         tabletfx::audio::WasapiLiveEffectId::rhythm_tap_delay;
     const bool nam_amp_selected = options.selected_effect ==
         tabletfx::audio::WasapiLiveEffectId::nam_amp;
+    const bool three_band_drive_selected = options.selected_effect ==
+        tabletfx::audio::WasapiLiveEffectId::three_band_drive;
     const bool tesselator_delay_selected = options.selected_effect ==
         tabletfx::audio::WasapiLiveEffectId::tesselator_delay;
     const bool poly_sustain_selected = options.selected_effect ==
@@ -1472,6 +1500,8 @@ int main(int argc, char** argv) {
     bool rhythm_tap_delay_enabled = true;
     bool nam_amp_bypass_key_pressed = false;
     bool nam_amp_enabled = true;
+    bool three_band_drive_bypass_key_pressed = false;
+    bool three_band_drive_enabled = true;
     bool tesselator_space_pressed = false;
     bool poly_sustain_space_pressed = false;
     bool poly_pitch_left_pressed = false;
@@ -1523,6 +1553,9 @@ int main(int argc, char** argv) {
     }
     if (rhythm_tap_delay_selected) {
         std::cout << "Press B to toggle Rhythm Tap Delay; MUTE FX IN preserves series tails.\n";
+    }
+    if (three_band_drive_selected) {
+        std::cout << "Three-Band Drive is active. Press B to bypass or re-enable with a 256-frame wet transition.\n";
     }
     if (tesselator_delay_selected) {
         std::cout << "Tesselator Delay is bypassed by default. Hold Space to play the captured sequence; release to return to live input.\n";
@@ -1857,6 +1890,22 @@ int main(int argc, char** argv) {
             }
             rhythm_tap_bypass_key_pressed = current_bypass_key_pressed;
         }
+        if (three_band_drive_selected) {
+            const bool current_bypass_key_pressed =
+                (GetAsyncKeyState('B') & 0x8000) != 0;
+            if (current_bypass_key_pressed &&
+                !three_band_drive_bypass_key_pressed) {
+                const bool requested_enabled = !three_band_drive_enabled;
+                if (processor.set_three_band_drive_enabled(
+                        requested_enabled)) {
+                    three_band_drive_enabled = requested_enabled;
+                    std::cout << "Three-Band Drive "
+                              << (three_band_drive_enabled ? "enabled" : "bypassed")
+                              << ".\n";
+                }
+            }
+            three_band_drive_bypass_key_pressed = current_bypass_key_pressed;
+        }
         if (nam_amp_selected) {
             const bool current_bypass_key_pressed =
                 (GetAsyncKeyState('B') & 0x8000) != 0;
@@ -2015,7 +2064,7 @@ int main(int argc, char** argv) {
             }
             std::this_thread::sleep_for(std::chrono::milliseconds(
                 standard_delay_selected || tesselator_delay_selected ||
-                        poly_sustain_selected
+                        poly_sustain_selected || three_band_drive_selected
                     ? 5
                     : 25));
         }

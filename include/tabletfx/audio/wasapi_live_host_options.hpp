@@ -27,6 +27,7 @@ struct WasapiLiveHostOptions {
     WasapiGuitarGraphicEQConfig guitar_graphic_eq{};
     WasapiShelfTiltEQConfig shelf_tilt_eq{};
     WasapiADTSpreadConfig adt_spread{};
+    ThreeBandDriveParameters three_band_drive{};
     GreerLightspeedParameters greer_lightspeed{};
     GateExpanderParameters gate_expander{};
     bool gate_expander_external_sidechain = false;

@@ -66,6 +66,7 @@
 #include "tabletfx/effects/poly_sustain.hpp"
 #include "tabletfx/effects/looper.hpp"
 #include "tabletfx/effects/glooper.hpp"
+#include "tabletfx/effects/three_band_drive.hpp"
 #include "tabletfx/effects.hpp"
 #include "tabletfx/effects/shelf_tilt_eq.hpp"
 #include "tabletfx/effects/enhancer.hpp"
@@ -132,6 +133,7 @@ enum class WasapiLiveEffectId : std::uint8_t {
     shuffling_looper,
     shelf_tilt_eq,
     adt_spread,
+    three_band_drive,
     nam_amp,
 };
 
@@ -323,6 +325,9 @@ public:
     // Configure the core ADT Spread effect before WASAPI startup.
     [[nodiscard]] bool configure_adt_spread(
         const WasapiADTSpreadConfig& config) noexcept;
+    // Configure the selected three-band drive before WASAPI startup.
+    [[nodiscard]] bool configure_three_band_drive(
+        const ThreeBandDriveParameters& parameters) noexcept;
     // Load and prewarm one bounded, user-supplied A2 model before playback.
     [[nodiscard]] bool configure_nam_model_path(
         std::string_view path,
@@ -536,6 +541,9 @@ public:
     [[nodiscard]] bool set_tesselator_delay_enabled(bool enabled) noexcept;
     // Lock-free host-thread hold/release request consumed by the audio callback.
     [[nodiscard]] bool set_poly_sustain_enabled(bool enabled) noexcept;
+    // Lock-free live bypass request; transitions use the chain's 256-frame
+    // wet-difference fade and retain the prepared effect state.
+    [[nodiscard]] bool set_three_band_drive_enabled(bool enabled) noexcept;
     // Lock-free request consumed by the audio callback. A release stops the
     // accent only when the selected project One-Shot setting is off.
     [[nodiscard]] bool set_prime_drum_machine_accent_pressed(
@@ -554,6 +562,7 @@ public:
     [[nodiscard]] std::size_t global_output_eq_memory_bytes() const noexcept;
     [[nodiscard]] std::size_t shelf_tilt_eq_memory_bytes() const noexcept;
     [[nodiscard]] std::size_t adt_spread_memory_bytes() const noexcept;
+    [[nodiscard]] std::size_t three_band_drive_memory_bytes() const noexcept;
     [[nodiscard]] std::size_t nam_model_memory_bytes() const noexcept;
     [[nodiscard]] std::size_t prime_rig_width_memory_bytes() const noexcept {
         return prime_rig_width_.memory_bytes();
@@ -649,6 +658,11 @@ private:
     std::unique_ptr<ShelfTiltEQ> shelf_tilt_eq_;
     WasapiADTSpreadConfig adt_spread_config_{};
     std::unique_ptr<Enhancer> adt_spread_;
+    ThreeBandDriveParameters three_band_drive_config_{};
+    std::unique_ptr<ThreeBandDrive> three_band_drive_;
+    std::size_t three_band_drive_chain_stage_ = RealtimeEffectChain::kMaxStages;
+    std::atomic<bool> three_band_drive_enabled_requested_{true};
+    bool three_band_drive_enabled_applied_ = true;
     std::string nam_model_path_;
     float nam_input_compensation_db_ = 0.0F;
     std::unique_ptr<nam::NamAmpModel> nam_model_;
