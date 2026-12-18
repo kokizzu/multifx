@@ -170,6 +170,27 @@ def matching_record(state: dict[str, object], commit: str) -> bool:
     return True
 
 
+def implementation_commit_for_state(
+    source: dict[str, object], head: str
+) -> str:
+    records = source.get("completed_checkpoints")
+    if not isinstance(records, list):
+        raise ValueError("completed_checkpoints must be a list")
+    matches = [
+        item for item in records
+        if isinstance(item, dict) and item.get("name") == NAME
+    ]
+    if len(matches) > 1:
+        raise ValueError("duplicate NAM interface-calibration records found")
+    if not matches:
+        return head
+    commit = matches[0].get("implementation_commit")
+    if not isinstance(commit, str):
+        raise ValueError("NAM interface-calibration record has no implementation commit")
+    checkpoint(commit)
+    return commit
+
+
 def build_updated_state(
     source: dict[str, object], commit: str
 ) -> dict[str, object]:
@@ -218,10 +239,10 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("action", choices=("plan", "apply", "verify"))
     args = parser.parse_args()
-    commit = git("rev-parse", "HEAD")
-    require_published_implementation(commit)
     state = json.loads(STATE_PATH.read_text(encoding="utf-8"))
     validate_state(state)
+    commit = implementation_commit_for_state(state, git("rev-parse", "HEAD"))
+    require_published_implementation(commit)
     applied = matching_record(state, commit)
     if args.action == "plan":
         print(json.dumps({"record": checkpoint(commit), "already_applied": applied}, indent=2))

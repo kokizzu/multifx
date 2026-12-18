@@ -11,6 +11,7 @@ from record_tonegrid_nam_interface_calibration_checkpoint import (
     NAME,
     build_updated_state,
     checkpoint,
+    implementation_commit_for_state,
     validate_state,
 )
 
@@ -46,6 +47,17 @@ class ToneGridNamInterfaceCalibrationTests(unittest.TestCase):
         self.assertEqual(build_updated_state(once, "b" * 40), once)
         self.assertEqual(
             sum(item.get("name") == NAME for item in once["completed_checkpoints"]), 1
+        )
+
+    def test_ledger_verification_uses_recorded_implementation(
+        self,
+    ) -> None:
+        state = build_updated_state(fixture_state(), "c" * 40)
+        self.assertEqual(implementation_commit_for_state(state, "d" * 40), "c" * 40)
+
+    def test_initial_plan_uses_current_head_when_no_record_exists(self) -> None:
+        self.assertEqual(
+            implementation_commit_for_state(fixture_state(), "e" * 40), "e" * 40
         )
 
     def test_changed_queue_and_stale_checkpoint_fail_closed(self) -> None:
