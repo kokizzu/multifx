@@ -7,6 +7,8 @@ import unittest
 
 from record_tonegrid_tridrive_core_checkpoint import (
     IMPLEMENTATION_COMMIT,
+    BROWSER_MBC_REMAINING,
+    BROWSER_ROADMAP_ITEM,
     MBC_NAME,
     NAME,
     NEW_MBC_REMAINING,
@@ -17,6 +19,8 @@ from record_tonegrid_tridrive_core_checkpoint import (
     ROADMAP_NAME,
     SOURCE_BRANCH,
     STATUS,
+    WINDOWS_MBC_REMAINING,
+    WINDOWS_ROADMAP_ITEM,
     build_updated_state,
 )
 
@@ -91,6 +95,36 @@ class ToneGridTriDriveCoreCheckpointTests(unittest.TestCase):
         self.assertIn("not source-code, DSP, or sound parity", RECORD["feature"])
         self.assertIn("base-rate path can alias", RECORD["project_implementation"]["limitations"])
         self.assertEqual(RECORD["source_revision"]["unmerged_feature_bassv1"], SOURCE_BRANCH)
+
+    def test_preserves_a_later_windows_host_checkpoint(self) -> None:
+        later = build_updated_state(fixture_state())
+        roadmap = next(
+            item for item in later["completed_checkpoints"]
+            if item["name"] == ROADMAP_NAME
+        )
+        roadmap["remaining"] = [WINDOWS_ROADMAP_ITEM]
+        roadmap["status"] += " Later Windows-host checkpoint supersedes the open route item."
+        mbc = next(
+            item for item in later["completed_checkpoints"]
+            if item["name"] == MBC_NAME
+        )
+        mbc["remaining"][0] = WINDOWS_MBC_REMAINING
+        self.assertEqual(build_updated_state(later), later)
+
+    def test_preserves_a_later_browser_checkpoint(self) -> None:
+        later = build_updated_state(fixture_state())
+        roadmap = next(
+            item for item in later["completed_checkpoints"]
+            if item["name"] == ROADMAP_NAME
+        )
+        roadmap["remaining"] = [BROWSER_ROADMAP_ITEM]
+        roadmap["status"] += " Later browser checkpoint supersedes the open route item."
+        mbc = next(
+            item for item in later["completed_checkpoints"]
+            if item["name"] == MBC_NAME
+        )
+        mbc["remaining"][0] = BROWSER_MBC_REMAINING
+        self.assertEqual(build_updated_state(later), later)
 
 
 if __name__ == "__main__":

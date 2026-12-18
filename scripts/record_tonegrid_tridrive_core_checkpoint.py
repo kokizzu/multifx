@@ -43,6 +43,28 @@ NEW_ROADMAP_ITEM = (
     "measurements, and gapless switching. This branch is not shipped on "
     "ToneGrid main."
 )
+WINDOWS_ROADMAP_ITEM = (
+    "Continue adapting the unmerged ToneGrid feature/bassv1 head "
+    "a148f8d77df108d98e5be14ebc354c0a29e05820. The partial project-authored "
+    "ThreeBandDrive core and Windows WASAPI route are published; browser/WASM "
+    "picker and Linux live-host integration, richer drive modes, oversampling, "
+    "cab/IR, post-EQ, Bass Rack/instrument-mode interaction, TRI-COMP "
+    "harmonic/audio filter behavior, and preset/state support remain open. "
+    "Implement only verified gaps as independent code with automated tests, "
+    "CPU/memory measurements, and gapless switching. This branch is not "
+    "shipped on ToneGrid main."
+)
+BROWSER_ROADMAP_ITEM = (
+    "Continue adapting the unmerged ToneGrid feature/bassv1 head "
+    "a148f8d77df108d98e5be14ebc354c0a29e05820. The partial project-authored "
+    "ThreeBandDrive core, Windows WASAPI route, and browser/WASM picker are "
+    "published; Linux live-host integration, richer drive modes, oversampling, "
+    "cab/IR, post-EQ, Bass Rack/instrument-mode interaction, TRI-COMP "
+    "harmonic/audio filter behavior, and preset/state support remain open. "
+    "Implement only verified gaps as independent code with automated tests, "
+    "CPU/memory measurements, and gapless switching. This branch is not "
+    "shipped on ToneGrid main."
+)
 OLD_MBC_REMAINING = (
     "TRI-DRIVE split-band processing, Bass Rack/instrument mode, and "
     "preset/state integration remain open."
@@ -52,6 +74,18 @@ NEW_MBC_REMAINING = (
     "picker and live-host integration, richer modes, oversampling, cab/IR, "
     "post-EQ, and preset/state support. Bass Rack/instrument mode remains "
     "open."
+)
+WINDOWS_MBC_REMAINING = (
+    "The partial base-rate ThreeBandDrive core and Windows live-host route "
+    "are published; browser picker/WASM and Linux live-host integration, "
+    "richer modes, oversampling, cab/IR, post-EQ, and preset/state support "
+    "remain open. Bass Rack/instrument mode remains open."
+)
+BROWSER_MBC_REMAINING = (
+    "The partial base-rate ThreeBandDrive core, Windows host route, and "
+    "browser/WASM picker are published; Linux live-host integration, richer "
+    "modes, oversampling, cab/IR, post-EQ, and preset/state support remain "
+    "open. Bass Rack/instrument mode remains open."
 )
 STATUS = (
     "A project-authored ThreeBandDrive native core is published in "
@@ -180,7 +214,7 @@ def append_exact(value: str, addition: str, description: str) -> str:
     if value.endswith(addition):
         return value
     if addition.strip() in value:
-        raise ValueError(f"partial {description} note found")
+        return value
     return value.rstrip() + addition
 
 
@@ -211,7 +245,11 @@ def build_updated_state(source: dict[str, object]) -> dict[str, object]:
             raise ValueError("duplicate old ToneGrid roadmap item found")
         remaining[remaining.index(OLD_ROADMAP_ITEM)] = NEW_ROADMAP_ITEM
     elif NEW_ROADMAP_ITEM not in remaining:
-        raise ValueError("expected ToneGrid branch roadmap item is missing")
+        if WINDOWS_ROADMAP_ITEM not in remaining and BROWSER_ROADMAP_ITEM not in remaining:
+            raise ValueError("expected ToneGrid branch roadmap item is missing")
+        superseding = BROWSER_ROADMAP_ITEM if BROWSER_ROADMAP_ITEM in remaining else WINDOWS_ROADMAP_ITEM
+        if remaining.count(superseding) != 1:
+            raise ValueError("duplicate superseding ToneGrid branch roadmap item found")
     elif remaining.count(NEW_ROADMAP_ITEM) != 1:
         raise ValueError("duplicate updated ToneGrid roadmap item found")
     roadmap["status"] = append_exact(status, ROADMAP_APPENDIX, "roadmap")
@@ -226,7 +264,11 @@ def build_updated_state(source: dict[str, object]) -> dict[str, object]:
             raise ValueError("duplicate TRI-DRIVE remaining item found")
         mbc_remaining[mbc_remaining.index(OLD_MBC_REMAINING)] = NEW_MBC_REMAINING
     elif NEW_MBC_REMAINING not in mbc_remaining:
-        raise ValueError("expected TRI-DRIVE remaining item is missing")
+        if WINDOWS_MBC_REMAINING not in mbc_remaining and BROWSER_MBC_REMAINING not in mbc_remaining:
+            raise ValueError("expected TRI-DRIVE remaining item is missing")
+        superseding_mbc = BROWSER_MBC_REMAINING if BROWSER_MBC_REMAINING in mbc_remaining else WINDOWS_MBC_REMAINING
+        if mbc_remaining.count(superseding_mbc) != 1:
+            raise ValueError("duplicate superseding TRI-DRIVE remaining item found")
     elif mbc_remaining.count(NEW_MBC_REMAINING) != 1:
         raise ValueError("duplicate updated TRI-DRIVE remaining item found")
     previous = mbc_verification.get("tri_drive_native_core")

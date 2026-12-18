@@ -87,6 +87,20 @@ effects do not close a ToneGrid source item without an item-level comparison;
 the AGPL source and separately licensed captures, presets, models, and media
 remain outside this implementation.
 
+The unmerged `feature/bassv1` TRI-DRIVE now has an independently authored
+partial native core and a Windows WASAPI live-host route. The host prepares
+the processor before capture, keeps the shared Float32 graph, and uses the
+existing 256-frame effect transition for bypass/re-enable. The Windows route
+reports 216 B effect state, zero fixed algorithmic latency, and no callback
+allocations in its focused prerecorded-guitar test. This does not implement
+ToneGrid's oversampling, named modes, cab/IR, post-EQ, or Bass Rack, and does
+not claim DSP or sound parity. The categorized browser/WASM picker also exposes
+ID 163 and verifies neutral passthrough plus live on/off continuity on the same
+AudioWorklet using local Guitar-TECHS DI; its per-effect callback CPU is
+unmeasured in HeadlessChrome. Linux live-host integration, saved preset state,
+and physical Windows playback remain open; see
+`IMPLEMENTATION_CHECKLIST.md` and `LATENCY_AND_QUALITY.md`.
+
 The Windows WASAPI and Linux JACK preset hosts can create or update a
 machine-local NAM calibration profile from a recorded known reference tone.
 Supply `--input-calibration-profile FILE`,

@@ -7487,5 +7487,27 @@ browser/Windows, or target-device guarantees. Benchmark sampling exposes
 rare scheduling outliers; no audio deadline miss occurred in this run.
 Endpoint PCM is still decoded once at capture, processed in shared Float32,
 and encoded once at final output; no effect performs per-stage ADC/DAC or PCM
-conversion. Picker, browser/WASM, Windows and saved-state integration remain
-open before this can be treated as an end-to-end feature.
+conversion. The Windows WASAPI host route is now available with neutral drive
+and gain defaults, prepared effect state, and a 256-frame wet transition on
+bypass/re-enable. `make -s test-windows-three-band-drive` passed on local
+prerecorded Guitar-TECHS DI at 48 kHz stereo/128 frames. Its latest 4,096-call
+run measured p50/p95/p99/p99.9/max at 0.121/0.129/0.200/0.344/1.359% of the
+2.6667 ms callback budget, with zero deadline misses or callback allocations;
+effect state is 216 B and fixed algorithmic latency is zero. This is one
+desktop processor/parser run, not physical WASAPI playback or a whole-chain
+guarantee. The focused test verifies finite, audible output and no silent
+blocks around bypass/re-enable. The MinGW `windows-cross-build` target passes
+with the host and focused test target available. Browser/WASM now exposes ID
+163 in Drive & fuzz and runs the same local stereo DI through the normal
+AudioWorklet chain. HeadlessChrome 151 reports neutral output bit-identical to
+dry, driven-minus-dry RMS 0.06575, zero fixed latency, a stable 200 B active
+effect object, stable 103,907,004 B chain and 120,848,384 B WASM memory across
+switches, and no Worklet restart or silent blocks. Its measured switch peak
+step (0.01066) stayed below the dry baseline-based limit (0.02559). Browser
+callback CPU is unavailable because the timer produced zero usable active-
+effect samples; it is not inferred from native timings. The corresponding
+native 20,000-call run measured p50/p95/p99/p99.9/max at
+0.0990/0.1234/0.1534/0.3360/1.0811% of the 2.6667 ms budget, with zero
+deadline misses, allocations, and fixed latency, and 216 B state. These are
+separate native and browser measurements. Linux live-host integration, saved
+preset support, and physical Windows endpoint playback remain open.

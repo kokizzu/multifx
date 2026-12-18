@@ -66,6 +66,83 @@
   },
   "completed_checkpoints": [
     {
+      "name": "ToneGrid feature/bassv1 TRI-DRIVE browser/WASM picker route",
+      "date": "2026-12-19",
+      "source_revision": {
+        "pinned_main": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "unmerged_feature_bassv1": "a148f8d77df108d98e5be14ebc354c0a29e05820",
+        "source_path": "Source/Effects/TriDrive/TriDriveProcessor.h"
+      },
+      "feature": "Expose the independent partial ThreeBandDrive core in the categorized browser/WASM picker; do not claim ToneGrid code, DSP, or sound parity.",
+      "category": "Drive & fuzz",
+      "picker_index": 163,
+      "display_number": 164,
+      "project_implementation": {
+        "behavior": "A browser picker entry exposes crossovers, independent Mid/High drive, band levels, mute, and solo. Safe defaults are 180/2500 Hz, zero drive/gain, and no mute/solo. Processing uses the shared Float32 AudioWorklet/WASM chain with no added fixed latency.",
+        "memory": "The enabled effect reports 200 B in WASM; chain and WASM memory remain stable at 103,907,004 B and 120,848,384 B across the tested on/off switches.",
+        "audio_boundary": "Audio input is decoded at the host boundary, effects share Float32 samples, and output is encoded at the final boundary; no per-effect ADC/DAC or PCM conversion.",
+        "limitations": "The base-rate nonlinear path can alias. No oversampling, named ToneGrid drive modes, cabinet/IR, post-EQ, Bass Rack, saved preset state, or sound parity is implemented."
+      },
+      "verification": {
+        "browser": "make -s web-test-three-band-drive passes the native test, WASM build, and HeadlessChrome 151 smoke with local 48 kHz stereo Guitar-TECHS DI. Neutral output is bit-identical to dry; driven-minus-dry RMS is 0.0657465. Enabling at frame 1,792 and bypassing at frame 10,368 keeps the same Worklet, produces no silent blocks, and leaves memory stable. Switch peak step is 0.01066 versus the 0.02559 baseline limit.",
+        "browser_performance": "HeadlessChrome timer yielded zero usable active-effect callback samples, so browser DSP CPU is unmeasured. The separate native 20,000-call Release benchmark at 48 kHz stereo/128 frames reports p50/p95/p99/p99.9/max = 0.0990/0.1234/0.1534/0.3360/1.0811% of the 2.6667 ms budget, zero misses/allocations, 216 B state, and zero fixed latency; it is not a browser CPU estimate.",
+        "windows_route": "The separate Windows host route is published in ce818bf4299500a2cc8a3a4b94f19455b7f96d84.",
+        "implementation_commit": "4a78269122406fd006f251b007a18a109edbcd3e"
+      },
+      "remaining": [
+        "Linux live-host route and persistent preset/state integration remain open.",
+        "Browser per-effect CPU timing, human listening, and physical device playback remain unverified/manual.",
+        "TRI-COMP harmonic/audio filtering, richer drive modes, anti-aliasing, cab/IR, post-EQ, and Bass Rack remain separate candidate gaps."
+      ],
+      "source_urls": [
+        "https://github.com/gbenselum/tonegrid-source/blob/a148f8d77df108d98e5be14ebc354c0a29e05820/Source/Effects/TriDrive/TriDriveProcessor.h",
+        "https://github.com/gbenselum/tonegrid-source/compare/d1c6c58d9d4c36f3e6686228d0570c43df66004e...a148f8d77df108d98e5be14ebc354c0a29e05820"
+      ],
+      "qualification": "feature/bassv1 is unmerged and not ToneGrid main behavior. This independent project route copies no source/assets and claims no ToneGrid algorithm, controls, DSP, GUI, or sound parity.",
+      "status": "Browser/WASM route implementation 4a78269122406fd006f251b007a18a109edbcd3e is published. HeadlessChrome 151 verifies the categorized Drive & fuzz picker, local guitar-DI playback, neutral passthrough, effect switching, and stable memory. Browser callback CPU remains unmeasurable; physical listening remains manual."
+    },
+    {
+      "name": "ToneGrid feature/bassv1 TRI-DRIVE Windows live-host route",
+      "date": "2026-12-19",
+      "source_revision": {
+        "pinned_main": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "unmerged_feature_bassv1": "a148f8d77df108d98e5be14ebc354c0a29e05820",
+        "source_path": "Source/Effects/TriDrive/TriDriveProcessor.h"
+      },
+      "feature": "Expose the independently authored partial ThreeBandDrive processor through the Windows WASAPI live host; no ToneGrid source, DSP, or sound parity.",
+      "category": "Windows live-host control / Drive & fuzz",
+      "project_implementation": {
+        "files": [
+          "apps/windows_live_host.cpp",
+          "include/tabletfx/audio/wasapi_live_effect_processor.hpp",
+          "include/tabletfx/audio/wasapi_live_host_options.hpp",
+          "src/audio/wasapi_live_effect_processor.cpp",
+          "src/audio/wasapi_live_host_options.cpp"
+        ],
+        "behavior": "Bounded crossover, Mid/High drive, band level, mute, and solo controls use safe neutral defaults and prepare DSP state before callbacks. Bypass/re-enable uses the existing 256-frame wet transition. Effect state is 216 B.",
+        "audio_boundary": "WASAPI decodes endpoint PCM once at capture, shares Float32 through the effect graph, and encodes once at final output; no per-effect ADC/DAC or sample-format conversion.",
+        "limitations": "Portable tests use local prerecorded guitar DI; physical WASAPI playback remains untested. The core is base-rate and can alias; it does not implement ToneGrid's oversampling, NAM-in-band captures, cabinet/IR, post-EQ, named modes, Bass Rack, or saved preset state."
+      },
+      "verification": {
+        "focused_test": "make -s test-windows-three-band-drive passes 1/1 with local 48 kHz stereo Guitar-TECHS DI. It checks defaults and bounds, wrong-effect rejection, finite/audible output, no silent blocks around bypass/re-enable, stable effect memory, and zero callback allocations. The benchmark covers 4,096 callbacks (10.923 seconds of equivalent audio).",
+        "performance": "Latest Ryzen 9 5950X Release run at 48 kHz stereo/128 frames (2.6667 ms budget): p50/p95/p99/p99.9/max = 0.121/0.129/0.200/0.344/1.359% of budget; 0/4,096 deadline misses, zero allocations, 216 B effect state, and zero fixed algorithmic latency. One desktop run, not a device/whole-chain guarantee.",
+        "windows_cross_build": "make -s windows-cross-build passes with the Windows host and focused processor test executable; the verified incremental rerun had no pending build work.",
+        "implementation_commit": "ce818bf4299500a2cc8a3a4b94f19455b7f96d84"
+      },
+      "remaining": [
+        "Browser/WASM categorized picker integration and local prerecorded-guitar effect-switch continuity remain open.",
+        "Linux live-host and saved preset/state integration remain open.",
+        "TRI-COMP harmonic modes/audio high-pass, richer TRI-DRIVE modes and oversampling, cabinet/IR, post-EQ, and Bass Rack are separate gaps to assess for CPU, memory, latency, and behavior.",
+        "Physical Windows playback and human listening remain manual."
+      ],
+      "source_urls": [
+        "https://github.com/gbenselum/tonegrid-source/blob/a148f8d77df108d98e5be14ebc354c0a29e05820/Source/Effects/TriDrive/TriDriveProcessor.h",
+        "https://github.com/gbenselum/tonegrid-source/compare/d1c6c58d9d4c36f3e6686228d0570c43df66004e...a148f8d77df108d98e5be14ebc354c0a29e05820"
+      ],
+      "qualification": "feature/bassv1 is unmerged and not ToneGrid main behavior. This independent project route copies no source or assets and claims no ToneGrid algorithm, settings, GUI, DSP, or sound parity. ToneGrid application code is AGPL-3.0-only.",
+      "status": "Windows route implementation ce818bf4299500a2cc8a3a4b94f19455b7f96d84 is published and its portable parser/processor test and MinGW cross-build pass. Physical WASAPI playback remains manual."
+    },
+    {
       "name": "ToneGrid feature/bassv1 TRI-DRIVE partial native core",
       "date": "2026-12-19",
       "source_revision": {
@@ -123,7 +200,7 @@
       },
       "remaining": [
         "This is only the cross-band gain-reduction-link subset; TRI-COMP harmonic modes and its optional low-band audio high-pass are not implemented.",
-        "A partial base-rate ThreeBandDrive core is published but lacks browser picker and live-host integration, richer modes, oversampling, cab/IR, post-EQ, and preset/state support. Bass Rack/instrument mode remains open.",
+        "The partial base-rate ThreeBandDrive core, Windows host route, and browser/WASM picker are published; Linux live-host integration, richer modes, oversampling, cab/IR, post-EQ, and preset/state support remain open. Bass Rack/instrument mode remains open.",
         "Multiband link persistence, physical endpoint playback, human listening, and sustained target-device performance remain unverified."
       ],
       "official_sources": {
@@ -13855,10 +13932,12 @@
         "browser_session_recorder_paired": "The paired browser dry-DI and processed-output recorder is published in 6beac12a5c9ca03dc56decdffffb6c4541f41b9f. It keeps the same AudioWorklet frame clock and overflow prefix for both tracks, writes both WAVs in a background worker, and reports worker encode/finalization CPU separately from the callback. The source audit remains pinned and complete as a crosswalk; remaining implementation work includes editable session/tone snapshots, multitrack recording, native host capture workflows, cross-host graph/library parity, Android app/device integration, and manual endpoint/listening checks.",
         "browser_local_preset_library_native_v7": "Implementation commit 44f3433d961754178775e39ff3add21f31f5b5c8 is published on upstream main and verified at zero ahead/behind. `make -s web-test-preset-library` passes HeadlessChrome 151: the browser library saves and reopens native schema v7 with an exact NAM SHA-256 reference, base input compensation and Tone Tilt, plus scene overrides for both values. Open remains review only until explicit Apply. The last 8-byte-fixture save/reopen/restore times were 10.835/10.410/10.400 ms; these are browser storage/UI measurements, not DSP. `make -s web-test-preset-share` passes supported asset-free v7 round-trip and confirms NAM stages, model assets, and controllers stay excluded. Share generation/preview/import validation measured 1.160/0.325/7.500 ms in the last run, outside the audio callback. Both tests report zero DSP callback load, audio buffers, network calls, device requests, and AudioContext creation. `make -s test-docs` verifies 326 source requirements / 354 tracked rows; the focused changes pass `git diff --check`. The effect chain, Worklet, and Float32 endpoint conversion path are unchanged.",
         "branch_and_midi_scope": "Current main remains pinned at d1c6c58d9d4c36f3e6686228d0570c43df66004e; bassv1 a148f8d77df108d98e5be14ebc354c0a29e05820 is three commits ahead and unmerged/not shipped, while multiband_compressor d37e80a8acfa8de8151a287241f48f205c21da70 is one commit ahead and proposal-only. Pinned MIDI maps Program Change to a preset slot and CC rising edge >=64 to pedal bypass; no continuous parameter or scene mapping. Separate branch review/adaptation items remain open.",
-        "three_band_drive_core": "A project-authored ThreeBandDrive native core is published in e585301d9be0d7a8e9098a2fc7a21b36b6a74100. It provides complementary three-band splits, a clean low band, separate base-rate Mid/High shaping, safe neutral defaults, 10 ms parameter ramps, and no added fixed latency or process allocations. It is a partial core only: no picker/browser/Windows/Linux route, oversampling, cabinet/IR, named modes, post-EQ, saved preset, Bass Rack, or ToneGrid DSP/sound parity is claimed."
+        "three_band_drive_core": "A project-authored ThreeBandDrive native core is published in e585301d9be0d7a8e9098a2fc7a21b36b6a74100. It provides complementary three-band splits, a clean low band, separate base-rate Mid/High shaping, safe neutral defaults, 10 ms parameter ramps, and no added fixed latency or process allocations. It is a partial core only: no picker/browser/Windows/Linux route, oversampling, cabinet/IR, named modes, post-EQ, saved preset, Bass Rack, or ToneGrid DSP/sound parity is claimed.",
+        "three_band_drive_windows_host": "Windows route implementation ce818bf4299500a2cc8a3a4b94f19455b7f96d84 is published and its portable parser/processor test and MinGW cross-build pass. Physical WASAPI playback remains manual.",
+        "three_band_drive_browser_wasm": "Browser/WASM route implementation 4a78269122406fd006f251b007a18a109edbcd3e is published. HeadlessChrome 151 verifies the categorized Drive & fuzz picker, local guitar-DI playback, neutral passthrough, effect switching, and stable memory. Browser callback CPU remains unmeasurable; physical listening remains manual."
       },
       "remaining": [
-        "Continue adapting the unmerged ToneGrid feature/bassv1 head a148f8d77df108d98e5be14ebc354c0a29e05820. The partial project-authored ThreeBandDrive core is published, while browser/WASM picker integration, Windows/Linux live-host routes, richer drive modes, oversampling, cab/IR, post-EQ, Bass Rack/instrument-mode interaction, TRI-COMP harmonic/audio filter behavior, and preset/state support remain open. Implement only verified gaps as independent code with automated tests, CPU/memory measurements, and gapless switching. This branch is not shipped on ToneGrid main.",
+        "Continue adapting the unmerged ToneGrid feature/bassv1 head a148f8d77df108d98e5be14ebc354c0a29e05820. The partial project-authored ThreeBandDrive core, Windows WASAPI route, and browser/WASM picker are published; Linux live-host integration, richer drive modes, oversampling, cab/IR, post-EQ, Bass Rack/instrument-mode interaction, TRI-COMP harmonic/audio filter behavior, and preset/state support remain open. Implement only verified gaps as independent code with automated tests, CPU/memory measurements, and gapless switching. This branch is not shipped on ToneGrid main.",
         "Review the proposal-only, unmerged ToneGrid feature/multiband_compressor head d37e80a8acfa8de8151a287241f48f205c21da70 against Multifx's existing multiband and compressor effects. Its Low-End Sculptor material has no source implementation; identify unique requirements and independently implement only a verified useful gap. This branch is not shipped on ToneGrid main.",
         "Complete NAM preset/library integration across native, browser/WASM, Windows, Linux, and Android: the current implementation supports user-supplied A2 models, but browser-local library persistence, full graph editing, portable assets, broader model-shape coverage, and safe live replacement remain incomplete. Keep exact-hash provenance, preparation/retirement off the callback, rollback, peak memory/CPU, and gapless transitions measured.",
         "Complete the 13-slot preset graph and supported stage/parameter coverage across native, browser/WASM, Windows, Linux, and Android. Keep strict validation/migration, off-callback preparation, bounded tails, rejection-without-mutation, and measured no-gap transitions; the current 13-stage capacity and partial seven-stage runtime are not full graph support.",
@@ -13991,7 +14070,7 @@
         }
       },
       "qualification": "This is an adoption roadmap, not a claim of source or application parity. ToneGrid's original application code is AGPL-3.0-only; confirmed original illustrations and specific partner-contributed presets also fall under that grant to the extent applicable rights are held. NAM captures, IRs, lesson media, partner logos, and other third-party content keep separate terms. Multifx does not copy source or bundle those assets. VST3 and TONE3000 are separate optional integrations, not pedal DSP effects.",
-      "status": "Refreshed 2026-12-19 against pinned ToneGrid main revision d1c6c58d9d4c36f3e6686228d0570c43df66004e (tree 805ded65b61b76758a352598e5baf7a9a2d0cf5f) and current upstream branch snapshots. Pinned MIDI maps Program Change to a preset/rig slot and a CC rising edge at value >=64 to a pedal-bypass toggle; bindings are global in midi.xml, without continuous CC-to-parameter or scene assignment. The bassv1 branch adds Guitar/Bass mode, Bass Rack, TRI-COMP, TRI-DRIVE, and three-band DSP but is unmerged/not shipped on main; the one-commit multiband_compressor branch is an unmerged draft proposal without implementation. Neither is treated as pinned-main behavior; separate comparison and possible independent implementation remain open. The paired browser dry-DI/processed-output recorder is published in 6beac12a5c9ca03dc56decdffffb6c4541f41b9f. Project-authored effect banks, pre-pedal PitchEngine, NAM/output-DSP, JAM/LEARN, onboarding, diagnostics, and browser preset/library features remain independent implementations, not ToneGrid code, asset, DSP, or application parity. Cross-host graph coverage, calibration, MIDI Learn/parameter mapping, expanded recording, Android/live device integration, update notices, and optional VST3/TONE3000 remain open or gated. Earlier status, citations, license/content qualifications, independent checkpoint, cursors, and queued research are preserved. A project-authored ThreeBandDrive native core is published in e585301d9be0d7a8e9098a2fc7a21b36b6a74100. It provides complementary three-band splits, a clean low band, separate base-rate Mid/High shaping, safe neutral defaults, 10 ms parameter ramps, and no added fixed latency or process allocations. It is a partial core only: no picker/browser/Windows/Linux route, oversampling, cabinet/IR, named modes, post-EQ, saved preset, Bass Rack, or ToneGrid DSP/sound parity is claimed.",
+      "status": "Refreshed 2026-12-19 against pinned ToneGrid main revision d1c6c58d9d4c36f3e6686228d0570c43df66004e (tree 805ded65b61b76758a352598e5baf7a9a2d0cf5f) and current upstream branch snapshots. Pinned MIDI maps Program Change to a preset/rig slot and a CC rising edge at value >=64 to a pedal-bypass toggle; bindings are global in midi.xml, without continuous CC-to-parameter or scene assignment. The bassv1 branch adds Guitar/Bass mode, Bass Rack, TRI-COMP, TRI-DRIVE, and three-band DSP but is unmerged/not shipped on main; the one-commit multiband_compressor branch is an unmerged draft proposal without implementation. Neither is treated as pinned-main behavior; separate comparison and possible independent implementation remain open. The paired browser dry-DI/processed-output recorder is published in 6beac12a5c9ca03dc56decdffffb6c4541f41b9f. Project-authored effect banks, pre-pedal PitchEngine, NAM/output-DSP, JAM/LEARN, onboarding, diagnostics, and browser preset/library features remain independent implementations, not ToneGrid code, asset, DSP, or application parity. Cross-host graph coverage, calibration, MIDI Learn/parameter mapping, expanded recording, Android/live device integration, update notices, and optional VST3/TONE3000 remain open or gated. Earlier status, citations, license/content qualifications, independent checkpoint, cursors, and queued research are preserved. A project-authored ThreeBandDrive native core is published in e585301d9be0d7a8e9098a2fc7a21b36b6a74100. It provides complementary three-band splits, a clean low band, separate base-rate Mid/High shaping, safe neutral defaults, 10 ms parameter ramps, and no added fixed latency or process allocations. It is a partial core only: no picker/browser/Windows/Linux route, oversampling, cabinet/IR, named modes, post-EQ, saved preset, Bass Rack, or ToneGrid DSP/sound parity is claimed. The partial ThreeBandDrive core and Windows WASAPI route are published; the project uses neutral drive defaults, a prepared 216 B processor, shared Float32 audio, zero fixed algorithmic latency, zero callback allocations, and the host's 256-frame wet transition. Browser/WASM picker and Linux host work remain open; no ToneGrid DSP or sound parity is claimed. The categorized browser/WASM picker now exposes partial ThreeBandDrive as Drive & fuzz ID 163/display 164. HeadlessChrome confirms bit-identical neutral output, driven-minus-dry RMS 0.06575, no Worklet restart or silent switching blocks, zero fixed latency, and stable 200 B effect, 103,907,004 B chain, and 120,848,384 B WASM memory. Browser per-effect callback CPU remains unmeasured because no active-effect timer samples were usable. This remains independent project DSP with no ToneGrid parity claim. Linux host, saved state, and physical listening remain open.",
       "status_history": [
         {
           "date": "2026-12-16",

@@ -1287,6 +1287,40 @@ verify-tonegrid-tridrive-core-checkpoint:
 test-tonegrid-tridrive-core-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_tridrive_core_checkpoint.py
 
+# Record the published ThreeBandDrive Windows live-host route.
+.PHONY: plan-tonegrid-tridrive-windows-checkpoint \
+	apply-tonegrid-tridrive-windows-checkpoint \
+	verify-tonegrid-tridrive-windows-checkpoint \
+	test-tonegrid-tridrive-windows-checkpoint
+plan-tonegrid-tridrive-windows-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_tridrive_windows_checkpoint.py plan
+
+apply-tonegrid-tridrive-windows-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_tridrive_windows_checkpoint.py apply
+
+verify-tonegrid-tridrive-windows-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_tridrive_windows_checkpoint.py verify
+
+test-tonegrid-tridrive-windows-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_tridrive_windows_checkpoint.py
+
+# Record the published ThreeBandDrive browser/WASM picker route.
+.PHONY: plan-tonegrid-tridrive-browser-checkpoint \
+	apply-tonegrid-tridrive-browser-checkpoint \
+	verify-tonegrid-tridrive-browser-checkpoint \
+	test-tonegrid-tridrive-browser-checkpoint
+plan-tonegrid-tridrive-browser-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_tridrive_browser_checkpoint.py plan
+
+apply-tonegrid-tridrive-browser-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_tridrive_browser_checkpoint.py apply
+
+verify-tonegrid-tridrive-browser-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_tridrive_browser_checkpoint.py verify
+
+test-tonegrid-tridrive-browser-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_tridrive_browser_checkpoint.py
+
 # Local LEARN notebook publication ledger; does not advance the independent
 # flagship checkpoint, cursors, or general research queue.
 .PHONY: plan-tonegrid-learn-notebook-checkpoint \
