@@ -66,6 +66,40 @@
   },
   "completed_checkpoints": [
     {
+      "name": "ToneGrid bassv1 TRI-COMP low-band audio high-pass — project-authored MBC follow-up",
+      "date": "2026-12-19",
+      "source_revision": {
+        "pinned_main": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "unmerged_feature_bassv1": "a148f8d77df108d98e5be14ebc354c0a29e05820",
+        "source_path": "Source/Effects/TriComp/TriCompProcessor.h"
+      },
+      "feature": "Add an independently authored low-band audio high-pass to the existing Multiband Compressor ID 45/display 46; no new effect row or claim of TRI-COMP parity.",
+      "category": "Dynamics",
+      "picker_index": 45,
+      "display_number": 46,
+      "documented_controls": "The unmerged ToneGrid feature/bassv1 TRI-COMP includes a fixed 80 Hz low-band audio high-pass. Its source comment calls the filter Butterworth, while the inspected implementation uses two cascaded one-pole sections. This branch is not shipped on ToneGrid main.",
+      "project_controls": "The project-authored fixed 80 Hz two-pole Butterworth filter runs on processed Low-band audio after compression; it does not filter any detector input. Default is Off. Changes crossfade over 8 ms. The live control is not included in the strict native preset/browser scene subset. No new effect stage, audio buffer, process allocation, fixed latency, or per-effect format conversion is added.",
+      "verification": {
+        "native_wasapi_offline": "`make -s test-multiband-compressor` passes native frequency-response, detector-unchanged, block-partition, no-allocation, and enable/bypass no-pop checks, plus the WASAPI option parser and live-processor route and offline CLI filtering assertions.",
+        "browser_and_continuity": "`make -s web-test-multiband-compressor` passes HeadlessChrome 151 using local prerecorded 48 kHz stereo Guitar-TECHS DI and an 80 Hz/6 kHz fixture; enabled/disabled Low-band RMS ratio is 0.708335, the runtime value is slot 32, and default is Off. `make -s web-test-effect-switch-continuity-cached` verifies effect and supported preset restores remain audible without restarting the same AudioWorklet; chain/WASM memory remains 103,907,056 / 120,848,384 B.",
+        "windows": "`make -s windows-cross-build` passes the MinGW Windows build, including the WASAPI live processor and offline renderer.",
+        "performance": "One AMD Ryzen 9 5950X Release run at 48 kHz stereo/128 frames (2.6667 ms callback budget), 3,000 warm-up and 20,000 measured callbacks: enabled-filter p50/p95/p99/p99.9/max is 0.4185/0.4999/0.6923/0.9079/1.7434% of budget, with zero process allocations and deadline misses. Manual-default p95 is 0.4939%; this small difference does not establish a stable marginal CPU cost.",
+        "memory_latency": "Native MBC state is 2,312 B and active WASM MBC state is 2,300 B. The filter adds 56 B native / 52 B WASM state, no audio buffer, no fixed algorithmic latency, and no callback allocation.",
+        "audio_boundary": "Host input PCM is decoded once at capture, all effect stages share Float32 samples, and final output is encoded once at render. The new filter adds no intermediate ADC, DAC, or PCM conversion.",
+        "implementation_commit": "8f21668b7bec311b6ca7693e8ea6e9bdf68646eb"
+      },
+      "remaining": [
+        "TRI-COMP harmonic modes, Bass Rack/instrument-mode interaction, richer TRI-DRIVE modes, oversampling, cabinet/IR, post-EQ, and preset/state migration remain separate source-branch gaps.",
+        "The filter is not saved through the strict native preset/browser scene subset; physical endpoint playback, human listening, and sustained target-device performance remain manual or unverified."
+      ],
+      "source_urls": [
+        "https://github.com/gbenselum/tonegrid-source/blob/a148f8d77df108d98e5be14ebc354c0a29e05820/Source/Effects/TriComp/TriCompProcessor.h",
+        "https://github.com/gbenselum/tonegrid-source/compare/d1c6c58d9d4c36f3e6686228d0570c43df66004e...a148f8d77df108d98e5be14ebc354c0a29e05820"
+      ],
+      "qualification": "feature/bassv1 is unmerged and not ToneGrid main behavior. The filter is independently designed; no ToneGrid source, content, models, or assets were copied. No ToneGrid algorithm, settings, DSP, or sound parity is claimed.",
+      "status": "The default-off 80 Hz low-band audio filter is published in implementation commit 8f21668b7bec311b6ca7693e8ea6e9bdf68646eb and native, browser/WASM, WASAPI/offline, MinGW, and audio-continuity tests pass. Detector processing is unchanged. Preset persistence, physical playback, and human listening remain open."
+    },
+    {
       "name": "ToneGrid feature/bassv1 TRI-DRIVE browser/WASM picker route",
       "date": "2026-12-19",
       "source_revision": {
