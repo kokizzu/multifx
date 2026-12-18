@@ -2140,6 +2140,23 @@ verify-tonegrid-browser-preset-library-checkpoint:
 test-tonegrid-browser-preset-library-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_browser_preset_library_checkpoint.py
 
+# Native-v7 browser preset-library and share compatibility research ledger.
+.PHONY: plan-tonegrid-browser-preset-v7-checkpoint \
+	apply-tonegrid-browser-preset-v7-checkpoint \
+	verify-tonegrid-browser-preset-v7-checkpoint \
+	test-tonegrid-browser-preset-v7-checkpoint
+plan-tonegrid-browser-preset-v7-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_browser_preset_v7_checkpoint.py plan
+
+apply-tonegrid-browser-preset-v7-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_browser_preset_v7_checkpoint.py apply
+
+verify-tonegrid-browser-preset-v7-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_browser_preset_v7_checkpoint.py verify
+
+test-tonegrid-browser-preset-v7-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_browser_preset_v7_checkpoint.py
+
 # Browser NAM input-compensation and preset-library research ledger.
 .PHONY: plan-tonegrid-browser-nam-compensation-checkpoint \
 	apply-tonegrid-browser-nam-compensation-checkpoint \
