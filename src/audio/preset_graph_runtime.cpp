@@ -7,6 +7,7 @@
 #include "tabletfx/effects/envelope_wah.hpp"
 #include "tabletfx/effects/guitar_graphic_eq.hpp"
 #include "tabletfx/effects/grunt_boost.hpp"
+#include "tabletfx/effects/multiband_compressor.hpp"
 #include "tabletfx/nam/model_runtime.hpp"
 #include "tabletfx/effects/shelf_tilt_eq.hpp"
 
@@ -46,6 +47,8 @@ constexpr std::array<std::string_view, 2U> kGuitarGraphicEQBandwidthModes{
 constexpr std::array<std::string_view, 2U> kGuitarGraphicEQOuterBandModes{
     "peaking", "shelving"};
 constexpr std::array<std::string_view, 1U> kToneTiltParameters{"gain_db"};
+constexpr std::array<std::string_view, 1U> kMultibandCompressorParameters{
+    "peak_maximize"};
 constexpr std::size_t kMaximumBlockFrames = 8192U;
 constexpr std::size_t kMaximumNamSlots = 9U;
 constexpr std::size_t kMaximumPresetIdentifierBytes = 64U;
@@ -588,6 +591,18 @@ struct PresetGraphRuntime::Impl final {
                     return nullptr;
                 }
                 effect = std::make_unique<Compressor>(sample_rate_hz, parameters);
+            } else if (stage.effect_id == "multiband-compressor") {
+                if (!only_parameters(stage, kMultibandCompressorParameters,
+                                     error)) {
+                    return nullptr;
+                }
+                MultibandCompressorParameters parameters;
+                if (!boolean_parameter(stage, "peak_maximize", false,
+                                       parameters.peak_maximize, error)) {
+                    return nullptr;
+                }
+                effect = std::make_unique<MultibandCompressor>(
+                    sample_rate_hz, channels, parameters);
             } else if (stage.effect_id == "delay") {
                 if (!only_parameters(stage, delay_parameters, error)) return nullptr;
                 float time_ms = 350.0F;

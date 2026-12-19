@@ -20,6 +20,7 @@ const EFFECT_PARAMETERS = Object.freeze({
     ...Array.from({ length: 10 }, (_, index) => `band_${index + 1}_db`),
   ]),
   "tone-tilt": new Set(["gain_db"]),
+  "multiband-compressor": new Set(["peak_maximize"]),
 });
 const NAM_NEUTRAL_PARAMETERS = Object.freeze({
   input_compensation_db: ["number", 0],
@@ -234,6 +235,11 @@ function copyParameter(effectId, parameter) {
     }
     return { id: parameter.id, type: "choice", value: parameter.value };
   }
+  if (effectId === "multiband-compressor" &&
+      parameter.id === "peak_maximize" && parameter.type === "boolean" &&
+      typeof parameter.value === "boolean") {
+    return { id: parameter.id, type: "boolean", value: parameter.value };
+  }
   throw new Error("Preset contains an unsupported diagnostic parameter type.");
 }
 
@@ -359,7 +365,7 @@ function normalizeSummary(value) {
   const allowed = new Set([...required, ...optional]);
   if (Object.keys(value).some((key) => !allowed.has(key)) ||
       required.some((key) => !Object.hasOwn(value, key)) ||
-      ![2, 3, 4, 5, 6, 7].includes(value.source_schema_version)) {
+      ![2, 3, 4, 5, 6, 7, 8].includes(value.source_schema_version)) {
     throw new Error("Preset summary version is unsupported.");
   }
 
@@ -485,11 +491,11 @@ function normalizeSummary(value) {
 export function buildBrowserPresetDiagnosticSummary(documentValue) {
   requireRecord(documentValue, "Native preset");
   if (documentValue.format !== "multifx.preset" ||
-      ![2, 3, 4, 5, 6, 7].includes(documentValue.schema_version) ||
+      ![2, 3, 4, 5, 6, 7, 8].includes(documentValue.schema_version) ||
       !Array.isArray(documentValue.stages) || !Array.isArray(documentValue.scenes) ||
       !Array.isArray(documentValue.assets) || documentValue.assets.length > 1 ||
       !Array.isArray(documentValue.controllers) || documentValue.controllers.length !== 0) {
-    throw new Error("Only validated browser-supported native v2-v7 presets can be summarized.");
+    throw new Error("Only validated browser-supported native v2-v8 presets can be summarized.");
   }
   const namAssetStage = documentValue.stages.find((stage) => stage.effect_id === "nam-amp");
   const assetsById = new Map(documentValue.assets.map((asset) => {

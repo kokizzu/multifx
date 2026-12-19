@@ -183,6 +183,86 @@ void test_gapless_live_preset_switch_has_no_callback_allocations() {
             "reclaimed route remains healthy on the new preset");
 }
 
+void test_mbc_peak_maximize_preset_switch_on_wasapi() {
+    const auto guitar = maximum_graph_test::read_reference_guitar();
+    require(guitar.sample_rate == 48000U && guitar.channels == 2U &&
+                guitar.frames() > 48000U * 4U,
+            "WASAPI MBC preset test requires the local stereo Guitar-TECHS DI");
+
+    PresetDocument preset;
+    preset.id = "preset.wasapi.mbc-peak";
+    preset.name = "WASAPI Multiband Compressor preset";
+    preset.routing.input_layout = ChannelLayout::stereo;
+    preset.routing.output_layout = ChannelLayout::stereo;
+    Stage mbc;
+    mbc.id = "stage.mbc";
+    mbc.effect_id = "multiband-compressor";
+    mbc.effect_version = 1U;
+    mbc.enabled = false;
+    mbc.parameters.push_back(
+        Parameter{"peak_maximize", ParameterType::boolean, false});
+    preset.stages.push_back(mbc);
+    Scene scene;
+    scene.id = "scene.mbc.max";
+    scene.name = "MBC Max";
+    scene.overrides.push_back(SceneOverride{
+        "stage.mbc", true,
+        {Parameter{"peak_maximize", ParameterType::boolean, true}}});
+    preset.scenes.push_back(scene);
+
+    const WasapiRuntimeInfo runtime{48000U, 128U, 2U, 2U};
+    WasapiPresetGraphProcessor processor;
+    std::string error;
+    require(processor.configure_initial(preset, {}, runtime, error),
+            "Windows host loads a saved MBC preset with the safe Off default");
+
+    constexpr std::size_t block_samples = 128U * 2U;
+    std::array<float, block_samples> input{};
+    std::array<float, block_samples> output{};
+    std::size_t cursor = 48000U * 4U * 2U;
+    const auto fill_input = [&]() {
+        if (cursor + block_samples > guitar.interleaved.size()) cursor = 0U;
+        std::copy_n(guitar.interleaved.data() + cursor, block_samples,
+                    input.data());
+        cursor += block_samples;
+    };
+    fill_input();
+    require(processor.process(input.data(), 2U, output.data(), 2U, 128U),
+            "Windows saved MBC preset processes prerecorded guitar before switching");
+    require(processor.request(preset, "scene.mbc.max",
+                              GraphTailPolicy::cut(), error),
+            "Windows host prepares the Peak Maximize scene off callback");
+
+    const std::size_t allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    count_allocations.store(true, std::memory_order_release);
+    bool no_silent_blocks = true;
+    bool finite = true;
+    float largest_step = 0.0F;
+    float previous = output.back();
+    for (std::size_t block = 0U; block < 4U; ++block) {
+        fill_input();
+        require(processor.process(input.data(), 2U, output.data(), 2U, 128U),
+                "Windows Peak Maximize graph transition processes its callback");
+        double energy = 0.0;
+        for (const float sample : output) {
+            finite = finite && std::isfinite(sample);
+            energy += static_cast<double>(sample) * sample;
+            largest_step = std::max(largest_step, std::abs(sample - previous));
+            previous = sample;
+        }
+        no_silent_blocks = no_silent_blocks && energy > 1.0e-9;
+    }
+    count_allocations.store(false, std::memory_order_release);
+    require(no_silent_blocks && finite && largest_step < 0.75F,
+            "Windows saved MBC scene stays audible, finite, and bounded through its fade");
+    require(allocation_count.load(std::memory_order_relaxed) == allocations_before,
+            "Windows MBC preset callback allocates nothing during the scene fade");
+    require(processor.active_scene_id() == "scene.mbc.max" &&
+                processor.reclaim_retired(),
+            "Windows MBC Peak Maximize scene activates and retires off callback");
+}
+
 void test_gapless_scene_switch_has_no_callback_allocations() {
     WasapiPresetGraphProcessor processor;
     PresetDocument document = boost_preset("preset.scene", 0.0F);
@@ -1196,6 +1276,7 @@ int main() {
     try {
         test_startup_dry_passthrough_and_channel_mapping();
         test_gapless_live_preset_switch_has_no_callback_allocations();
+        test_mbc_peak_maximize_preset_switch_on_wasapi();
         test_gapless_scene_switch_has_no_callback_allocations();
         test_maximum_graph_switch_and_effect_bypass_with_local_guitar();
         test_concurrent_callback_and_graph_reclamation();

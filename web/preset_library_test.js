@@ -200,7 +200,7 @@ function fixturePreset(index = 0) {
 
 function namPresetFixture(index, modelHash) {
   const preset = fixturePreset(index);
-  preset.schema_version = 7;
+  preset.schema_version = 8;
   preset.output_dsp.reverb = {
     enabled: false, mode: "room", time_seconds: 1.5,
     predelay_ms: 12, color_percent: 40, mix_percent: 15,
@@ -211,6 +211,12 @@ function namPresetFixture(index, modelHash) {
     crossover_enabled: true, diffuse_enabled: true,
   };
   preset.stages = [{
+    id: `stage-mbc-${index}`,
+    effect_id: "multiband-compressor",
+    effect_version: 1,
+    enabled: true,
+    parameters: [{ id: "peak_maximize", type: "boolean", value: true }],
+  }, {
     id: `stage-nam-${index}`,
     effect_id: "nam-amp",
     effect_version: 1,
@@ -241,6 +247,9 @@ function namPresetFixture(index, modelHash) {
         { id: "input_compensation_db", type: "number", value: -6 },
         { id: "tone_tilt_gain_db", type: "number", value: 2.25 },
       ],
+    }, {
+      stage_id: `stage-mbc-${index}`,
+      parameters: [{ id: "peak_maximize", type: "boolean", value: false }],
     }],
   }];
   return preset;
@@ -324,9 +333,12 @@ async function runFirstLoad() {
   const namIndex = await readLibraryEntry("nam_asset_index", modelHash);
   assert(namReference?.sha256 === modelHash && namReference.byteLength === modelFile.size &&
     presetRecord.preset.assets[0].sha256 === modelHash &&
-    presetRecord.preset.stages[0].parameters.find((parameter) =>
+    presetRecord.preset.stages[0].parameters[0].id === "peak_maximize" &&
+    presetRecord.preset.stages[0].parameters[0].value === true &&
+    presetRecord.preset.stages[1].parameters.find((parameter) =>
       parameter.id === "input_compensation_db")?.value === 6 &&
     presetRecord.preset.scenes[0].overrides[0].parameters[0].value === -6 &&
+    presetRecord.preset.scenes[0].overrides[1].parameters[0].value === false &&
     !JSON.stringify(presetRecord.preset).includes(modelFile.name) &&
     namAsset?.bytes instanceof ArrayBuffer && namAsset.bytes.byteLength === modelFile.size &&
     !Object.hasOwn(namAsset, "name") &&
@@ -394,16 +406,20 @@ async function runAfterReload() {
   const openMs = performance.now() - openStartedAt;
   const reopenedPreset = JSON.parse(await document.querySelector("#browser-preset-file").files[0].text());
   assert(reopenedPreset.assets[0].sha256 === savedState.namSha256 &&
-    reopenedPreset.schema_version === 7 &&
-    reopenedPreset.stages[0].parameters.find((parameter) =>
+    reopenedPreset.schema_version === 8 &&
+    reopenedPreset.stages[0].parameters[0].id === "peak_maximize" &&
+    reopenedPreset.stages[0].parameters[0].value === true &&
+    reopenedPreset.stages[1].parameters.find((parameter) =>
       parameter.id === "input_compensation_db")?.value === 6 &&
-    reopenedPreset.stages[0].parameters.find((parameter) =>
+    reopenedPreset.stages[1].parameters.find((parameter) =>
       parameter.id === "tone_tilt_gain_db")?.value === -3.5 &&
     reopenedPreset.scenes[0].overrides[0].parameters.find((parameter) =>
       parameter.id === "input_compensation_db")?.value === -6 &&
     reopenedPreset.scenes[0].overrides[0].parameters.find((parameter) =>
-      parameter.id === "tone_tilt_gain_db")?.value === 2.25,
-  "Opening should round-trip the exact NAM hash and native-v7 base/scene settings.");
+      parameter.id === "tone_tilt_gain_db")?.value === 2.25 &&
+    reopenedPreset.scenes[0].overrides[1].parameters[0].id === "peak_maximize" &&
+    reopenedPreset.scenes[0].overrides[1].parameters[0].value === false,
+  "Opening should round-trip the exact NAM hash, native-v8 MBC, and v7 NAM base/scene settings.");
   assert(window.__presetLibraryApplyCalls === 0 &&
     status.textContent.includes("opened for review"),
     "Opening should stage the preset for review without applying audio.");

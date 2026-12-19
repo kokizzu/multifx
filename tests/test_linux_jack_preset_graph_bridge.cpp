@@ -16,6 +16,7 @@
 #include <exception>
 #include <filesystem>
 #include <new>
+#include <numeric>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -389,6 +390,147 @@ bool test_capture_calibration_requires_exact_selected_ports() {
         !tabletfx::audio::linux_jack::input_calibration_reference_for_capture(
             profiles, stereo_ports, false, 2U).has_value(),
         "different per-channel references stay neutral because the NAM runtime uses one scalar");
+}
+
+bool test_mbc_peak_maximize_saved_preset_switch_on_linux_jack() {
+    using namespace maximum_graph_test;
+    const auto guitar = read_reference_guitar();
+    if (!expect(guitar.sample_rate == 48000U && guitar.channels == 2U &&
+                    guitar.frames() > 48000U * 4U,
+                "Linux JACK MBC preset test uses local stereo guitar DI")) {
+        return false;
+    }
+
+    PresetDocument document;
+    document.id = "preset.jack.mbc-peak";
+    document.name = "Linux JACK Multiband Compressor preset";
+    document.routing.input_layout = ChannelLayout::stereo;
+    document.routing.output_layout = ChannelLayout::stereo;
+    Stage mbc;
+    mbc.id = "stage.mbc";
+    mbc.effect_id = "multiband-compressor";
+    mbc.effect_version = 1U;
+    mbc.enabled = false;
+    mbc.parameters.push_back(
+        Parameter{"peak_maximize", ParameterType::boolean, false});
+    document.stages.push_back(mbc);
+    Scene scene;
+    scene.id = "scene.mbc.max";
+    scene.name = "MBC Max";
+    scene.overrides.push_back(SceneOverride{
+        "stage.mbc", true,
+        {Parameter{"peak_maximize", ParameterType::boolean, true}}});
+    document.scenes.push_back(scene);
+
+    std::string json;
+    std::string error;
+    PresetDocument loaded;
+    if (!expect(serialize(document, json, error) &&
+                    parse(json, loaded, error) && loaded == document,
+                "Linux JACK loads native schema-v8 MBC preset round-trip")) {
+        if (!error.empty()) std::fprintf(stderr, "native preset: %s\n", error.c_str());
+        return false;
+    }
+
+    constexpr std::size_t block_frames = 128U;
+    std::array<float, block_frames> input_left{};
+    std::array<float, block_frames> input_right{};
+    std::array<float, block_frames> output_left{};
+    std::array<float, block_frames> output_right{};
+    std::array<const float*, 2U> inputs{
+        input_left.data(), input_right.data()};
+    std::array<float*, 2U> outputs{
+        output_left.data(), output_right.data()};
+    std::size_t cursor = 48000U * 4U;
+    const auto fill_input = [&]() {
+        if (cursor + block_frames > guitar.frames()) cursor = 0U;
+        for (std::size_t frame = 0U; frame < block_frames; ++frame) {
+            input_left[frame] = guitar.interleaved[(cursor + frame) * 2U];
+            input_right[frame] = guitar.interleaved[(cursor + frame) * 2U + 1U];
+        }
+        cursor += block_frames;
+    };
+
+    LinuxJackPresetGraphBridge bridge;
+    if (!expect(bridge.prepare(loaded, {}, 48000U, 2U, 512U, error),
+                "Linux JACK prepares imported MBC preset before callbacks")) {
+        if (!error.empty()) std::fprintf(stderr, "prepare: %s\n", error.c_str());
+        return false;
+    }
+    fill_input();
+    bridge.process(inputs, outputs, block_frames);
+    if (!expect(!bridge.callback_failed(),
+                "Linux JACK MBC Off preset processes initial guitar block")) {
+        return false;
+    }
+    if (!expect(bridge.request(loaded, "scene.mbc.max",
+                               GraphTailPolicy::cut(), error),
+                "Linux JACK prepares the MBC Peak Maximize scene off callback")) {
+        if (!error.empty()) std::fprintf(stderr, "scene request: %s\n", error.c_str());
+        return false;
+    }
+
+    float previous_left = output_left.back();
+    float previous_right = output_right.back();
+    float largest_step = 0.0F;
+    bool no_silent_blocks = true;
+    bool finite = true;
+    allocations.store(0U, std::memory_order_relaxed);
+    count_allocations.store(true, std::memory_order_release);
+    for (std::size_t block = 0U; block < 4U; ++block) {
+        fill_input();
+        bridge.process(inputs, outputs, block_frames);
+        double energy = 0.0;
+        for (std::size_t frame = 0U; frame < block_frames; ++frame) {
+            finite = finite && std::isfinite(output_left[frame]) &&
+                     std::isfinite(output_right[frame]);
+            energy += static_cast<double>(output_left[frame]) * output_left[frame] +
+                      static_cast<double>(output_right[frame]) * output_right[frame];
+            largest_step = std::max(largest_step,
+                std::abs(output_left[frame] - previous_left));
+            largest_step = std::max(largest_step,
+                std::abs(output_right[frame] - previous_right));
+            previous_left = output_left[frame];
+            previous_right = output_right[frame];
+        }
+        no_silent_blocks = no_silent_blocks && energy > 1.0e-9;
+    }
+    count_allocations.store(false, std::memory_order_release);
+    if (!expect(!bridge.callback_failed() && finite && no_silent_blocks &&
+                    largest_step < 0.75F,
+                "Linux JACK MBC preset/scene transition remains audible and bounded")) {
+        return false;
+    }
+    if (!expect(allocations.load(std::memory_order_relaxed) == 0U,
+                "Linux JACK MBC callback uses no processing allocations")) {
+        return false;
+    }
+    if (!expect(bridge.active_scene_id() == "scene.mbc.max" &&
+                    bridge.reclaim_retired(),
+                "Linux JACK Peak Maximize scene activates and retires off callback")) {
+        return false;
+    }
+
+    PresetDocument disabled = loaded;
+    disabled.id = "preset.jack.mbc-off";
+    disabled.scenes.clear();
+    if (!expect(bridge.request(disabled, {}, GraphTailPolicy::cut(), error),
+                "Linux JACK prepares MBC and Peak Maximize bypass")) {
+        return false;
+    }
+    bool disabled_no_silent_blocks = true;
+    for (std::size_t block = 0U; block < 4U; ++block) {
+        fill_input();
+        bridge.process(inputs, outputs, block_frames);
+        const double energy = std::inner_product(
+            output_left.begin(), output_left.end(), output_left.begin(), 0.0) +
+            std::inner_product(output_right.begin(), output_right.end(),
+                               output_right.begin(), 0.0);
+        disabled_no_silent_blocks = disabled_no_silent_blocks &&
+                                    !bridge.callback_failed() && energy > 1.0e-9;
+    }
+    return expect(disabled_no_silent_blocks && bridge.reclaim_retired(),
+                  "Linux JACK MBC stage and Peak Maximize switch Off without a gap");
 }
 
 bool test_maximum_graph_preset_and_effect_switches_on_prerecorded_guitar() {
@@ -1117,6 +1259,7 @@ void operator delete[](void* memory, std::size_t,
 int main() {
     if (!test_capture_calibration_requires_exact_selected_ports() ||
         !test_prerecorded_guitar_scene_switch() ||
+        !test_mbc_peak_maximize_saved_preset_switch_on_linux_jack() ||
         !test_maximum_graph_preset_and_effect_switches_on_prerecorded_guitar() ||
         !test_user_supplied_nam_preset_uses_asset_root() ||
         !test_delay_tail_rejection_preserves_active_graph() ||

@@ -150,6 +150,22 @@ const presetV7 = {
   id: "private-v7-preset",
   name: "Private v7 rig",
 };
+const presetV8 = clone(presetV7);
+presetV8.schema_version = 8;
+presetV8.id = "private-v8-preset";
+presetV8.name = "Private v8 rig";
+presetV8.stages.splice(2, 0, {
+  id: "private-mbc-stage",
+  effect_id: "multiband-compressor",
+  effect_version: 1,
+  enabled: true,
+  parameters: [{ id: "peak_maximize", type: "boolean", value: true }],
+});
+presetV8.scenes[0].overrides.push({
+  stage_id: "private-mbc-stage",
+  enabled: true,
+  parameters: [{ id: "peak_maximize", type: "boolean", value: false }],
+});
 
 async function run() {
   try {
@@ -225,6 +241,32 @@ async function run() {
       packageV7.preset.scenes[0].output_dsp.spread.diffuse_enabled === false &&
       parsePortablePresetShare(generatedV7.text).schema_version === 7,
     "Schema-v7 shares should preserve supported non-asset preset settings.");
+    const generatedV8 = buildPortablePresetShare(presetV8);
+    const packageV8 = JSON.parse(generatedV8.text);
+    assert(packageV8.dependencies.preset_schema_version === 8 &&
+      packageV8.preset.stages[2].effect_id === "multiband-compressor" &&
+      packageV8.preset.stages[2].parameters[0].value === true &&
+      packageV8.preset.scenes[0].overrides[1].parameters[0].value === false &&
+      parsePortablePresetShare(generatedV8.text).schema_version === 8,
+    "Schema-v8 shares should preserve the strict MBC boolean base and scene state.");
+    const invalidV8MbcShare = clone(presetV8);
+    invalidV8MbcShare.stages[2].parameters[0].value = "true";
+    let invalidV8MbcShareRejected = false;
+    try {
+      buildPortablePresetShare(invalidV8MbcShare);
+    } catch {
+      invalidV8MbcShareRejected = true;
+    }
+    const v7MbcShare = clone(presetV8);
+    v7MbcShare.schema_version = 7;
+    let v7MbcShareRejected = false;
+    try {
+      buildPortablePresetShare(v7MbcShare);
+    } catch {
+      v7MbcShareRejected = true;
+    }
+    assert(invalidV8MbcShareRejected && v7MbcShareRejected,
+      "Preset sharing must reject invalid MBC booleans and v8 fields in schema v7.");
     const namStageOnlyV7 = clone(presetV7);
     namStageOnlyV7.stages.push({
       id: "private-nam-stage",
@@ -442,7 +484,7 @@ async function run() {
     result.dataset.status = "passed";
     result.textContent = JSON.stringify({
       status: "passed",
-      schema_versions: [2, 3, 4, 5, 6, 7],
+      schema_versions: [2, 3, 4, 5, 6, 7, 8],
       included_stage_count: packageValue.preset.stages.length,
       generated_bytes: new TextEncoder().encode(generatedV3.text).byteLength,
       generation_ms: Number(generationMs.toFixed(3)),

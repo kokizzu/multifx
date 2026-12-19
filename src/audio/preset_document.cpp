@@ -1179,6 +1179,18 @@ bool validate(const PresetDocument& document, std::string& error) {
                                  total_parameters, error)) {
             return false;
         }
+        if (stage.effect_id == "multiband-compressor") {
+            if (stage.parameters.size() != 1U ||
+                stage.parameters.front().id != "peak_maximize" ||
+                stage.parameters.front().type != ParameterType::boolean ||
+                std::get_if<bool>(&stage.parameters.front().value) == nullptr) {
+                return fail(error,
+                            "Multiband Compressor stage requires only a boolean peak_maximize parameter");
+            }
+        } else if (find_parameter(stage, "peak_maximize") != nullptr) {
+            return fail(error,
+                        "peak_maximize is supported only on Multiband Compressor stages");
+        }
         if (stage.effect_id == "nam-amp") {
             const Parameter* tone_tilt =
                 find_parameter(stage, "tone_tilt_gain_db");
@@ -1301,6 +1313,13 @@ bool validate(const PresetDocument& document, std::string& error) {
                 return false;
             }
             for (const auto& parameter : override_value.parameters) {
+                if (stage->effect_id == "multiband-compressor" &&
+                    (parameter.id != "peak_maximize" ||
+                     parameter.type != ParameterType::boolean ||
+                     std::get_if<bool>(&parameter.value) == nullptr)) {
+                    return fail(error,
+                                "Multiband Compressor scene supports only boolean peak_maximize");
+                }
                 const auto* base_parameter = find_parameter(*stage, parameter.id);
                 if (base_parameter == nullptr || base_parameter->type != parameter.type) {
                     return fail(error, "scene parameter must match an existing stage parameter type");
@@ -1491,10 +1510,11 @@ bool parse(std::string_view json_text, PresetDocument& document,
     const bool is_v5 = version == 5U;
     const bool is_v6 = version == 6U;
     const bool is_v7 = version == 7U;
-    const bool has_output_reverb = is_v4 || is_v5 || is_v6 || is_v7;
-    const bool has_spread = is_v6 || is_v7;
+    const bool is_v8 = version == 8U;
+    const bool has_output_reverb = is_v4 || is_v5 || is_v6 || is_v7 || is_v8;
+    const bool has_spread = is_v6 || is_v7 || is_v8;
     if (!is_v1 && !is_v2 && !is_v3 && !is_v4 && !is_v5 && !is_v6 &&
-        !is_v7) {
+        !is_v7 && !is_v8) {
         return fail(error, "preset schema version is unsupported");
     }
     const bool known_root_keys = is_v1
@@ -1525,42 +1545,83 @@ bool parse(std::string_view json_text, PresetDocument& document,
     parsed.revision = revision;
 
     for (auto& stage : parsed.stages) {
-        if (stage.effect_id != "nam-amp") continue;
-        const Parameter* tone_tilt =
-            find_parameter(stage, "tone_tilt_gain_db");
-        if (is_v7) {
-            if (tone_tilt == nullptr) {
-                return fail(error,
-                            "native v7 NAM stage requires tone_tilt_gain_db");
+        if (stage.effect_id == "nam-amp") {
+            const Parameter* tone_tilt =
+                find_parameter(stage, "tone_tilt_gain_db");
+            if (is_v7 || is_v8) {
+                if (tone_tilt == nullptr) {
+                    return fail(error,
+                                "native v7+ NAM stage requires tone_tilt_gain_db");
+                }
+            } else {
+                if (tone_tilt != nullptr) {
+                    return fail(error,
+                                "per-NAM Tone Tilt requires preset schema v7");
+                }
+                stage.parameters.push_back(
+                    Parameter{"tone_tilt_gain_db", ParameterType::number, 0.0});
             }
-        } else {
-            if (tone_tilt != nullptr) {
-                return fail(error,
-                            "per-NAM Tone Tilt requires preset schema v7");
+        }
+        if (stage.effect_id == "multiband-compressor") {
+            const Parameter* peak_maximize =
+                find_parameter(stage, "peak_maximize");
+            if (is_v8) {
+                if (peak_maximize == nullptr) {
+                    return fail(error,
+                                "native v8 Multiband Compressor requires peak_maximize");
+                }
+            } else {
+                if (peak_maximize != nullptr) {
+                    return fail(error,
+                                "MBC Peak Maximize requires preset schema v8");
+                }
+                stage.parameters.push_back(
+                    Parameter{"peak_maximize", ParameterType::boolean, false});
             }
-            stage.parameters.push_back(
-                Parameter{"tone_tilt_gain_db", ParameterType::number, 0.0});
         }
     }
 
     const bool has_v3_collections =
-        is_v2 || is_v3 || is_v4 || is_v5 || is_v6 || is_v7;
+        is_v2 || is_v3 || is_v4 || is_v5 || is_v6 || is_v7 || is_v8;
     if (has_v3_collections &&
         (!parse_collection(root, "assets", kMaxAssets, parsed.assets, parse_asset) ||
          !parse_collection(root, "controllers", kMaxControllers,
                            parsed.controllers, parse_controller) ||
          !parse_collection(root, "scenes", kMaxScenes, parsed.scenes,
-                           [has_output_reverb, is_v5, is_v6, is_v7](
+                           [has_output_reverb, is_v5, is_v6, is_v7, is_v8](
                                const Json& value, Scene& scene) {
                                return parse_scene(value, scene, has_output_reverb,
-                                                  is_v5 || is_v6 || is_v7,
-                                                  is_v6 || is_v7);
+                                                  is_v5 || is_v6 || is_v7 || is_v8,
+                                                  is_v6 || is_v7 || is_v8);
                            }))) {
         return fail(error, "preset contains an invalid asset, controller, or scene field");
     }
+    if (!is_v8) {
+        for (const auto& scene : parsed.scenes) {
+            for (const auto& override_value : scene.overrides) {
+                const auto stage = std::find_if(
+                    parsed.stages.begin(), parsed.stages.end(),
+                    [&](const Stage& candidate) {
+                        return candidate.id == override_value.stage_id;
+                    });
+                if (stage != parsed.stages.end() &&
+                    stage->effect_id == "multiband-compressor" &&
+                    std::any_of(
+                        override_value.parameters.begin(),
+                        override_value.parameters.end(),
+                        [](const Parameter& parameter) {
+                            return parameter.id == "peak_maximize";
+                        })) {
+                    return fail(error,
+                                "MBC Peak Maximize scene overrides require preset schema v8");
+                }
+            }
+        }
+    }
     if (is_v3 || has_output_reverb) {
         if (!parse_output_dsp(root.at("output_dsp"), parsed.output_dsp,
-                              has_output_reverb, is_v5 || is_v6 || is_v7,
+                              has_output_reverb,
+                              is_v5 || is_v6 || is_v7 || is_v8,
                               has_spread)) {
             return fail(error, "preset output DSP settings are invalid");
         }

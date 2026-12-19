@@ -7554,8 +7554,34 @@ is 0% because no DSP callback operation was added; browser audio callback
 timing for the effect remains unavailable at HeadlessChrome's millisecond
 timer resolution.
 
-This checkpoint does not persist Peak Maximize in versioned native presets or
-Windows/Linux saved-preset files. Those routes remain open.
+## MBC native preset persistence (2026-12-19)
+
+Native preset schema v8 stores the existing `peak_maximize` boolean on each
+Multiband Compressor base stage. A scene can override it with its own boolean.
+Native v1–v7 migrate the value to Off; the parser rejects the v8 field in
+older schemas, rejects a missing or non-boolean v8 base value, and rejects
+non-boolean scene overrides before changing active state. The Windows WASAPI
+and Linux JACK preset graph runtimes restore the value through the existing
+prepared graph path. Browser native-preset import, portable sharing, the local
+library, and redacted diagnostics accept the v8 value; native v7 restores Off.
+
+Focused native document, graph-runtime, Windows WASAPI graph, and Linux JACK
+bridge tests pass. HeadlessChrome 151 with local prerecorded Guitar-TECHS
+stereo DI applies v8 base and scene values to the same AudioWorklet, restores
+Off from a v7 file, produces no silent transition blocks, and preserves MBC,
+chain, and WASM state memory at 2,328 / 103,907,084 / 120,848,384 B. Parameter
+only On/Off transitions remain within the sample-step regression bound; the
+separate combined transition that also enables the MBC has no silent block but
+still reaches 0.057218 versus the generic 0.025504 sample-step limit, so it is
+not described as click-free. Preset persistence adds no per-sample DSP, audio
+buffer, fixed latency, or intermediate PCM/ADC/DAC conversion. The existing
+MBC enabled profile measurement above covers DSP load; browser per-callback
+timing remains unavailable at HeadlessChrome's millisecond timer resolution.
+
+`make -s web-test-preset-share`, `web-test-preset-library`,
+`web-test-diagnostics`, and `web-test-effect-switch-continuity-cached` pass.
+Windows endpoint playback, live JACK server routing, and human listening
+remain manual checks.
 
 ## ToneGrid `feature/bassv1` partial three-band drive core (2026-12-19)
 

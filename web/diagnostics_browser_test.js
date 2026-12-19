@@ -145,6 +145,27 @@ async function run() {
       spreadPresetSummary.output_dsp.spread.offset_ms === 12.5 &&
       spreadPresetSummary.scenes[0].output_dsp.spread.enabled === true,
     "The diagnostic summary should preserve validated native-v6 Stereo Spread settings.");
+    const peakMaximizePresetForSummary = structuredClone(spreadPresetForSummary);
+    peakMaximizePresetForSummary.schema_version = 8;
+    peakMaximizePresetForSummary.stages.push({
+      id: "private-mbc-stage",
+      effect_id: "multiband-compressor",
+      effect_version: 1,
+      enabled: true,
+      parameters: [{ id: "peak_maximize", type: "boolean", value: true }],
+    });
+    peakMaximizePresetForSummary.scenes[0].overrides.push({
+      stage_id: "private-mbc-stage",
+      enabled: true,
+      parameters: [{ id: "peak_maximize", type: "boolean", value: false }],
+    });
+    const peakMaximizePresetSummary = buildBrowserPresetDiagnosticSummary(
+      peakMaximizePresetForSummary,
+    );
+    assert(peakMaximizePresetSummary.source_schema_version === 8 &&
+      peakMaximizePresetSummary.stages[1].parameters[0].value === true &&
+      peakMaximizePresetSummary.scenes[0].overrides[1].parameters[0].value === false,
+    "The diagnostic summary should preserve native-v8 MBC boolean state safely.");
     const spreadInV5Preset = structuredClone(spreadPresetForSummary);
     spreadInV5Preset.schema_version = 5;
     let spreadInV5Rejected = false;

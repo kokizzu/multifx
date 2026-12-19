@@ -3087,6 +3087,11 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       const toneTiltParameters = stageParameters?.["tone-tilt"];
       const toneTiltGainDb = hasObject(toneTiltParameters)
         ? toneTiltParameters.gain_db : Number.NaN;
+      const multibandCompressorParameters =
+        stageParameters?.["multiband-compressor"];
+      const multibandCompressorPeakMaximize =
+        hasObject(multibandCompressorParameters)
+          ? multibandCompressorParameters.peak_maximize : false;
       const cleanBoostDb = hasObject(stageParameters?.["clean-boost"])
         ? stageParameters["clean-boost"].gain_db : Number.NaN;
       const delay = stageParameters?.delay;
@@ -3178,10 +3183,19 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       const toneTiltStageParameterKeys = [
         ...currentStageParameterKeys, "tone-tilt",
       ];
+      const toneTiltAndMultibandStageParameterKeys = [
+        ...toneTiltStageParameterKeys, "multiband-compressor",
+      ];
       const stageParameterShapeValid =
         hasExactKeys(stageParameters, legacyStageParameterKeys) ||
         hasExactKeys(stageParameters, currentStageParameterKeys) ||
-        hasExactKeys(stageParameters, toneTiltStageParameterKeys);
+        hasExactKeys(stageParameters, toneTiltStageParameterKeys) ||
+        hasExactKeys(stageParameters, toneTiltAndMultibandStageParameterKeys);
+      const multibandCompressorValid =
+        multibandCompressorParameters === undefined || (
+          hasExactKeys(multibandCompressorParameters, ["peak_maximize"]) &&
+          typeof multibandCompressorPeakMaximize === "boolean"
+        );
       let accepted = Array.isArray(requested) &&
         requested.length === EFFECTS.length &&
         this.enabled.length === EFFECTS.length;
@@ -3230,7 +3244,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
           delay.mix < 0 || delay.mix > 1 ||
           typeof gruntBoostDb !== "number" || !Number.isFinite(gruntBoostDb) ||
           gruntBoostDb < 0 || gruntBoostDb > 20 || !dattorroValid ||
-          !envelopeWahValid || !guitarGraphicEQValid || !toneTiltValid)) {
+          !envelopeWahValid || !guitarGraphicEQValid || !toneTiltValid ||
+          !multibandCompressorValid)) {
         accepted = false;
         failedField = "stageParameters";
       }
@@ -3378,6 +3393,11 @@ class TabletFxProcessor extends AudioWorkletProcessor {
           namPostProcessingTransitionFrames =
             postProcessingResult.transitionFrames;
         }
+      }
+      if (accepted) {
+        this.module._tf_chain_set_multiband_peak_maximize(
+          this.chain, multibandCompressorPeakMaximize ? 1 : 0,
+        );
       }
       this.port.postMessage({
         type: "versioned-preset-applied",
