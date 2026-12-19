@@ -7233,7 +7233,7 @@ whole-graph, browser, Android, or target-device guarantees.
 
 The route is persisted in native preset schema v6, including scene overrides;
 v1–v5 migrate with Spread disabled and reject version-inappropriate fields.
-Browser scene schema v13 persists the route, and the browser's strict preset
+Browser scene schema v14 persists the route, and the browser's strict preset
 importer and reviewed share package accept native v6. Schemas v1–v12 migrate
 with Spread disabled. HeadlessChrome 151 Play/capture on local 48 kHz
 Guitar-TECHS stereo DI verifies native-v6 import, audible on/off output, bounded
@@ -7534,6 +7534,28 @@ and final output is encoded once. No effect performs an intermediate ADC,
 DAC, or PCM conversion. The existing 256-frame preset/effect graph handoffs
 remain responsible for graph switching; this control adds only its 8 ms gain
 ramp. Physical device playback and human listening remain manual.
+
+## MBC browser scene persistence (2026-12-19)
+
+Browser scene schema v14 stores the existing Peak Maximize boolean and
+includes it in the reviewed portable scene-share package. Browser schemas
+v1–v13 migrate with the control Off. Invalid values reject before scene
+mutation. This is control serialization only: it adds no DSP, callback work,
+effect memory, audio buffer, fixed latency, or sample conversion.
+
+HeadlessChrome 151 with the local prerecorded Guitar-TECHS stereo DI passes
+scene export/import and active restore without restarting the AudioWorklet.
+The parameter-only restore maximum adjacent-sample step is 0.003927. The
+combined transition that enables MBC and restores Peak Maximize has no silent
+blocks, but reached 0.057218 against the generic 0.025504 sample-step limit;
+this result is not click-free and remains a follow-up. MBC/chain/WASM memory
+stays 2,328 / 103,907,084 / 120,848,384 B. Browser CPU for persistence itself
+is 0% because no DSP callback operation was added; browser audio callback
+timing for the effect remains unavailable at HeadlessChrome's millisecond
+timer resolution.
+
+This checkpoint does not persist Peak Maximize in versioned native presets or
+Windows/Linux saved-preset files. Those routes remain open.
 
 ## ToneGrid `feature/bassv1` partial three-band drive core (2026-12-19)
 

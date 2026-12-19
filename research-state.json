@@ -4,50 +4,39 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "74ac82f60c91e4b397898ec452683851970536e1",
+  "previous_checkpoint_commit": "5ab45f9aaa973c41dfcdd7db397552fefcb1a8f3",
   "latest_audit": {
-    "name": "ToneGrid TRI-COMP — independent MBC sample-peak maximizer",
+    "name": "MBC browser scene persistence — Peak Maximize",
     "date": "2026-12-19",
-    "device": "ToneGrid feature/bassv1 TRI-COMP is an unmerged source reference; it is not ToneGrid main behavior.",
-    "feature": "Add a separate project-authored optional sample-peak maximizer to existing Dynamics Multiband Compressor ID 45/display 46. No picker entry or active-model membership change.",
-    "category": "Dynamics",
+    "device": "HeadlessChrome 151 on Linux with the existing local prerecorded Guitar-TECHS stereo DI. No physical endpoint was tested.",
+    "feature": "Persist the existing project-authored MBC Peak Maximize boolean in browser-local effect scenes and the reviewed portable scene-share format; add no effect row or DSP.",
+    "category": "Dynamics / browser scene persistence",
     "picker_index": 45,
     "display_number": 46,
-    "documented_controls": "The pinned ToneGrid feature/bassv1 TRI-COMP source documents band compression, linked gain reduction, harmonic modes, and an optional 80 Hz low-band audio high-pass; it does not document a sample-peak maximizer or automatic 0 dBFS normalization. This project control is independently specified.",
-    "project_controls": "Peak maximize is Off by default, stereo-linked, targets 0 dBFS, allows at most +24 dB, applies immediate peak reduction, and has 250 ms recovery. Disable ramps gain to unity over 8 ms while retaining the sample ceiling. It has no lookahead, true-peak oversampling, audio buffer, or fixed latency.",
+    "project_controls": {
+      "browser_scene_schema": 14,
+      "share_schema": 1,
+      "parameter": "multiband-compressor.peak_maximize",
+      "type": "strict boolean",
+      "default_for_legacy_schemas": false,
+      "transition_frames": 256,
+      "scope": "browser scenes and reviewed portable scene share only"
+    },
     "verification": {
-      "native_and_host": "make -s test-multiband-compressor passes native sustained-tone ceiling/stereo-link/default/toggle/allocation tests, the Windows WASAPI parser/processor tests, and offline CLI coverage.",
-      "browser_wasm": "make -s web-test-multiband-compressor-cached passes HeadlessChrome 151 using local prerecorded Guitar-TECHS stereo DI. With 0.1 input peak, enabled/disabled peaks are 0.62199/0.07312, a gain multiple of 8.506. This transient does not reach the app's -1 dBFS output limiter; no full-scale result is claimed for it. WASM slot 33 maps correctly and the default remains Off.",
-      "continuity_and_boundaries": "make -s test-realtime-graph-switcher test-preset-graph-runtime test-windows-switch-continuity test-android-audio-boundary test-linux-jack-preset-graph and make -s web-test-effect-switch-continuity-cached pass. Effect and preset handoffs stay audible on tested routes.",
-      "windows": "make -s windows-cross-build passes the MinGW build.",
-      "performance": "AMD Ryzen 9 5950X Release, 48 kHz stereo/128 frames, 3,000 warm-up and 20,000 measured callbacks: enabled p50/p95/p99/p99.9/max is 0.3773/0.3795/0.6518/0.8378/1.2150% of the 2.6667 ms deadline; manual default p95 is 0.4587%. Both have zero misses and allocations; this single run does not establish an incremental CPU delta.",
-      "memory_latency": "MBC state is 2,344 B native and 2,328 B active WASM; this adds 32 B native and 28 B WASM versus the prior MBC build. No buffer, process allocation, or fixed algorithmic latency is added.",
-      "audio_boundary": "Host capture decodes endpoint PCM once where required, effects share Float32, and final output is encoded once. No per-effect ADC, DAC, or PCM conversion is introduced."
+      "scene_share": "make -s web-test-scene-share passes: v14 retains true through export/import, v13 browser storage remains readable without an invented MBC value, malformed values reject before mutation, and the test performs no network or device requests. Control-only persistence adds 0% DSP callback work.",
+      "playback_and_restore": "make -s web-test-effect-switch-continuity-cached passes with the local prerecorded stereo guitar DI. A v14 restore retains true; legacy v13 restores Off. The same Worklet remains active, with no silent blocks. MBC/chain/WASM memory stays 2,328 / 103,907,084 / 120,848,384 B. Parameter-only restore maximum step is 0.003927.",
+      "combined_transition": "Enabling MBC and restoring Peak Maximize together has no silent blocks or Worklet restart, but measured maximum adjacent-sample step is 0.057218 against the generic 0.025504 limit. This does not meet the generic click-step bound and is not claimed click-free; investigate separately.",
+      "audio_boundary": "This persistence change adds no processing stage or conversion. Endpoint capture decodes once, effects share Float32, and final render encodes once; no per-effect ADC/DAC or PCM conversion.",
+      "documentation": "README.md, IMPLEMENTATION_CHECKLIST.md, and LATENCY_AND_QUALITY.md record browser schema v14, compatibility, measured continuity, and the remaining native/host persistence scope."
     },
     "remaining": [
-      "Human listening and physical Windows endpoint playback remain manual.",
-      "Physical Android/Linux/Windows target-device timing remains unverified.",
-      "Preset persistence for this new control was not asserted by these tests."
+      "Add the parameter to strict versioned native preset save/import and Windows/Linux saved-preset paths, with legacy Off defaults and continuity tests.",
+      "Reduce and regression-test the combined MBC-enable plus Peak Maximize scene-restore sample step.",
+      "Physical listening and sustained Android/Linux/Windows device validation remain manual."
     ],
-    "official_sources": [
-      {
-        "title": "ToneGrid TRI-COMP source, unmerged feature/bassv1 snapshot",
-        "url": "https://github.com/gbenselum/tonegrid-source/blob/a148f8d77df108d98e5be14ebc354c0a29e05820/Source/Effects/TriComp/TriCompProcessor.h",
-        "revision": "Commit a148f8d77df108d98e5be14ebc354c0a29e05820; checked 2026-12-19. The branch is three commits ahead of pinned main d1c6c58d9d4c36f3e6686228d0570c43df66004e and is unmerged."
-      },
-      {
-        "title": "ToneGrid feature/bassv1 comparison",
-        "url": "https://github.com/gbenselum/tonegrid-source/compare/d1c6c58d9d4c36f3e6686228d0570c43df66004e...a148f8d77df108d98e5be14ebc354c0a29e05820",
-        "revision": "Compared to pinned ToneGrid main on 2026-12-19."
-      }
-    ],
-    "source_urls": [
-      "https://github.com/gbenselum/tonegrid-source/blob/a148f8d77df108d98e5be14ebc354c0a29e05820/Source/Effects/TriComp/TriCompProcessor.h",
-      "https://github.com/gbenselum/tonegrid-source/compare/d1c6c58d9d4c36f3e6686228d0570c43df66004e...a148f8d77df108d98e5be14ebc354c0a29e05820"
-    ],
-    "qualification": "The optional peak maximizer is independently project-authored and is not a documented ToneGrid TRI-COMP control. No ToneGrid source, asset, algorithm, setting, DSP, or sound parity is claimed.",
-    "implementation_commit": "74ac82f60c91e4b397898ec452683851970536e1",
-    "status": "Implementation commit 74ac82f60c91e4b397898ec452683851970536e1 is published on upstream main. Focused native, offline, browser/WASM, portable Windows, preset/effect continuity, Android/Linux boundary, benchmark, and MinGW checks pass. Manual listening and physical-device checks remain open."
+    "implementation_commit": "5ab45f9aaa973c41dfcdd7db397552fefcb1a8f3",
+    "status": "Browser scene/share persistence is published in 5ab45f9aaa973c41dfcdd7db397552fefcb1a8f3 on upstream main. Browser v14 retains Peak Maximize, v1-v13 scenes default it Off, and invalid values reject before mutation. No silent transition blocks or Worklet restart were observed. The combined MBC-enable plus scene restore reached a 0.057218 adjacent-sample step versus the generic 0.025504 limit; it is not claimed click-free. Native/versioned preset and Windows/Linux persistence remain open.",
+    "qualification": "This is persistence for an independently project-authored Multifx control. It makes no ToneGrid source, DSP, or sound-parity claim."
   },
   "continuation_cursor": {
     "task": "Flagship effects implementation and capability audit",
@@ -56,6 +45,39 @@
     "qualification": "The project Chorus phase reset is covered across native and browser/WASM with retained state; the official manual documents generic LFO-based TAP reset but does not explicitly name Chorus or its phase. Continue the exact-source Stadium audit while preserving the blocked 3 OSC Synth question and all independent research queues."
   },
   "completed_checkpoints": [
+    {
+      "name": "MBC browser scene persistence — Peak Maximize",
+      "date": "2026-12-19",
+      "device": "HeadlessChrome 151 on Linux with the existing local prerecorded Guitar-TECHS stereo DI. No physical endpoint was tested.",
+      "feature": "Persist the existing project-authored MBC Peak Maximize boolean in browser-local effect scenes and the reviewed portable scene-share format; add no effect row or DSP.",
+      "category": "Dynamics / browser scene persistence",
+      "picker_index": 45,
+      "display_number": 46,
+      "project_controls": {
+        "browser_scene_schema": 14,
+        "share_schema": 1,
+        "parameter": "multiband-compressor.peak_maximize",
+        "type": "strict boolean",
+        "default_for_legacy_schemas": false,
+        "transition_frames": 256,
+        "scope": "browser scenes and reviewed portable scene share only"
+      },
+      "verification": {
+        "scene_share": "make -s web-test-scene-share passes: v14 retains true through export/import, v13 browser storage remains readable without an invented MBC value, malformed values reject before mutation, and the test performs no network or device requests. Control-only persistence adds 0% DSP callback work.",
+        "playback_and_restore": "make -s web-test-effect-switch-continuity-cached passes with the local prerecorded stereo guitar DI. A v14 restore retains true; legacy v13 restores Off. The same Worklet remains active, with no silent blocks. MBC/chain/WASM memory stays 2,328 / 103,907,084 / 120,848,384 B. Parameter-only restore maximum step is 0.003927.",
+        "combined_transition": "Enabling MBC and restoring Peak Maximize together has no silent blocks or Worklet restart, but measured maximum adjacent-sample step is 0.057218 against the generic 0.025504 limit. This does not meet the generic click-step bound and is not claimed click-free; investigate separately.",
+        "audio_boundary": "This persistence change adds no processing stage or conversion. Endpoint capture decodes once, effects share Float32, and final render encodes once; no per-effect ADC/DAC or PCM conversion.",
+        "documentation": "README.md, IMPLEMENTATION_CHECKLIST.md, and LATENCY_AND_QUALITY.md record browser schema v14, compatibility, measured continuity, and the remaining native/host persistence scope."
+      },
+      "remaining": [
+        "Add the parameter to strict versioned native preset save/import and Windows/Linux saved-preset paths, with legacy Off defaults and continuity tests.",
+        "Reduce and regression-test the combined MBC-enable plus Peak Maximize scene-restore sample step.",
+        "Physical listening and sustained Android/Linux/Windows device validation remain manual."
+      ],
+      "implementation_commit": "5ab45f9aaa973c41dfcdd7db397552fefcb1a8f3",
+      "status": "Browser scene/share persistence is published in 5ab45f9aaa973c41dfcdd7db397552fefcb1a8f3 on upstream main. Browser v14 retains Peak Maximize, v1-v13 scenes default it Off, and invalid values reject before mutation. No silent transition blocks or Worklet restart were observed. The combined MBC-enable plus scene restore reached a 0.057218 adjacent-sample step versus the generic 0.025504 limit; it is not claimed click-free. Native/versioned preset and Windows/Linux persistence remain open.",
+      "qualification": "This is persistence for an independently project-authored Multifx control. It makes no ToneGrid source, DSP, or sound-parity claim."
+    },
     {
       "name": "ToneGrid feature/bassv1 TRI-COMP and TRI-DRIVE exact source audit",
       "date": "2026-12-19",
@@ -14455,20 +14477,20 @@
     }
   ],
   "previous_checkpoint": {
-    "name": "Fractal FM9-family Multi-Delay Kill Dry — project-authored direct-path control",
-    "date": "2026-12-16",
-    "category": "Delay",
-    "picker_index": 72,
-    "display_number": 73,
-    "status": "Implementation/docs commit 54912c7c9d4fcd9d9533bbd5ec359ef1f8360036 is published and verified on origin/main. Native, offline CLI, browser/WASM, Windows host, and MinGW checks pass; quiet-host timing and physical/manual checks remain."
-  },
-  "current_checkpoint": {
     "name": "ToneGrid TRI-COMP — independent MBC sample-peak maximizer",
     "date": "2026-12-19",
     "category": "Dynamics",
     "picker_index": 45,
     "display_number": 46,
     "status": "Implementation commit 74ac82f60c91e4b397898ec452683851970536e1 is published on upstream main. Focused native, offline, browser/WASM, portable Windows, preset/effect continuity, Android/Linux boundary, benchmark, and MinGW checks pass. Manual listening and physical-device checks remain open."
+  },
+  "current_checkpoint": {
+    "name": "MBC browser scene persistence — Peak Maximize",
+    "date": "2026-12-19",
+    "category": "Dynamics / browser scene persistence",
+    "picker_index": 45,
+    "display_number": 46,
+    "status": "Browser scene/share persistence is published in 5ab45f9aaa973c41dfcdd7db397552fefcb1a8f3 on upstream main. Browser v14 retains Peak Maximize, v1-v13 scenes default it Off, and invalid values reject before mutation. No silent transition blocks or Worklet restart were observed. The combined MBC-enable plus scene restore reached a 0.057218 adjacent-sample step versus the generic 0.025504 limit; it is not claimed click-free. Native/versioned preset and Windows/Linux persistence remain open."
   },
   "next_research": [
     {
@@ -14761,6 +14783,39 @@
     }
   ],
   "active_goal_checkpoints": [
+    {
+      "name": "MBC browser scene persistence — Peak Maximize",
+      "date": "2026-12-19",
+      "device": "HeadlessChrome 151 on Linux with the existing local prerecorded Guitar-TECHS stereo DI. No physical endpoint was tested.",
+      "feature": "Persist the existing project-authored MBC Peak Maximize boolean in browser-local effect scenes and the reviewed portable scene-share format; add no effect row or DSP.",
+      "category": "Dynamics / browser scene persistence",
+      "picker_index": 45,
+      "display_number": 46,
+      "project_controls": {
+        "browser_scene_schema": 14,
+        "share_schema": 1,
+        "parameter": "multiband-compressor.peak_maximize",
+        "type": "strict boolean",
+        "default_for_legacy_schemas": false,
+        "transition_frames": 256,
+        "scope": "browser scenes and reviewed portable scene share only"
+      },
+      "verification": {
+        "scene_share": "make -s web-test-scene-share passes: v14 retains true through export/import, v13 browser storage remains readable without an invented MBC value, malformed values reject before mutation, and the test performs no network or device requests. Control-only persistence adds 0% DSP callback work.",
+        "playback_and_restore": "make -s web-test-effect-switch-continuity-cached passes with the local prerecorded stereo guitar DI. A v14 restore retains true; legacy v13 restores Off. The same Worklet remains active, with no silent blocks. MBC/chain/WASM memory stays 2,328 / 103,907,084 / 120,848,384 B. Parameter-only restore maximum step is 0.003927.",
+        "combined_transition": "Enabling MBC and restoring Peak Maximize together has no silent blocks or Worklet restart, but measured maximum adjacent-sample step is 0.057218 against the generic 0.025504 limit. This does not meet the generic click-step bound and is not claimed click-free; investigate separately.",
+        "audio_boundary": "This persistence change adds no processing stage or conversion. Endpoint capture decodes once, effects share Float32, and final render encodes once; no per-effect ADC/DAC or PCM conversion.",
+        "documentation": "README.md, IMPLEMENTATION_CHECKLIST.md, and LATENCY_AND_QUALITY.md record browser schema v14, compatibility, measured continuity, and the remaining native/host persistence scope."
+      },
+      "remaining": [
+        "Add the parameter to strict versioned native preset save/import and Windows/Linux saved-preset paths, with legacy Off defaults and continuity tests.",
+        "Reduce and regression-test the combined MBC-enable plus Peak Maximize scene-restore sample step.",
+        "Physical listening and sustained Android/Linux/Windows device validation remain manual."
+      ],
+      "implementation_commit": "5ab45f9aaa973c41dfcdd7db397552fefcb1a8f3",
+      "status": "Browser scene/share persistence is published in 5ab45f9aaa973c41dfcdd7db397552fefcb1a8f3 on upstream main. Browser v14 retains Peak Maximize, v1-v13 scenes default it Off, and invalid values reject before mutation. No silent transition blocks or Worklet restart were observed. The combined MBC-enable plus scene restore reached a 0.057218 adjacent-sample step versus the generic 0.025504 limit; it is not claimed click-free. Native/versioned preset and Windows/Linux persistence remain open.",
+      "qualification": "This is persistence for an independently project-authored Multifx control. It makes no ToneGrid source, DSP, or sound-parity claim."
+    },
     {
       "name": "ToneGrid TRI-COMP — independent MBC sample-peak maximizer",
       "date": "2026-12-19",

@@ -143,6 +143,19 @@ apply-mbc-peak-maximizer-checkpoint:
 verify-mbc-peak-maximizer-checkpoint:
 	$(PYTHON) scripts/record_mbc_peak_maximizer_checkpoint.py verify
 
+.PHONY: plan-mbc-browser-scene-checkpoint apply-mbc-browser-scene-checkpoint verify-mbc-browser-scene-checkpoint test-mbc-browser-scene-checkpoint
+plan-mbc-browser-scene-checkpoint:
+	$(PYTHON) scripts/record_mbc_browser_scene_checkpoint.py plan
+
+apply-mbc-browser-scene-checkpoint:
+	$(PYTHON) scripts/record_mbc_browser_scene_checkpoint.py apply
+
+verify-mbc-browser-scene-checkpoint:
+	$(PYTHON) scripts/record_mbc_browser_scene_checkpoint.py verify
+
+test-mbc-browser-scene-checkpoint:
+	$(PYTHON) scripts/test_mbc_browser_scene_checkpoint.py
+
 .PHONY: plan-fender-studio-delay-tap-tempo-checkpoint
 .PHONY: apply-fender-studio-delay-tap-tempo-checkpoint
 .PHONY: verify-fender-studio-delay-tap-tempo-checkpoint
