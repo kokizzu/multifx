@@ -1,4 +1,5 @@
 #include "tabletfx/effects/multiband_compressor.hpp"
+#include "tabletfx/effects/multiband_compressor_profiles.hpp"
 
 #include <algorithm>
 #include <array>
@@ -1385,6 +1386,102 @@ void test_process_does_not_allocate() {
     require(after == before, "process() allocated memory on the audio path");
 }
 
+void test_project_profile_bank_is_complete_bounded_and_preserves_defaults() {
+    using namespace tabletfx;
+    const auto& profiles = multiband_compressor_profiles::profiles();
+    require(profiles.size() == 8U,
+            "project multiband compressor profile bank must have eight entries");
+    require(!multiband_compressor_profiles::profile_at(profiles.size()).has_value(),
+            "profile lookup must reject an out-of-range index");
+
+    const auto same_band = [](const MultibandBandParameters& left,
+                              const MultibandBandParameters& right) {
+        return left.threshold_db == right.threshold_db &&
+            left.ratio == right.ratio && left.attack_ms == right.attack_ms &&
+            left.release_ms == right.release_ms && left.level_db == right.level_db &&
+            left.knee_db == right.knee_db && left.detector == right.detector &&
+            left.harmonic_mode == right.harmonic_mode && left.muted == right.muted;
+    };
+    const auto same_parameters = [&same_band](
+        const MultibandCompressorParameters& left,
+        const MultibandCompressorParameters& right) {
+        if (left.low_mid_crossover_hz != right.low_mid_crossover_hz ||
+            left.mid_high_crossover_hz != right.mid_high_crossover_hz ||
+            left.mix != right.mix || left.cross_band_link != right.cross_band_link ||
+            left.low_band_audio_high_pass != right.low_band_audio_high_pass ||
+            left.crossover_slope != right.crossover_slope ||
+            left.auto_attack_release != right.auto_attack_release ||
+            left.peak_maximize != right.peak_maximize ||
+            left.output_level_db != right.output_level_db ||
+            left.balance_percent != right.balance_percent ||
+            left.bypass_mode != right.bypass_mode) {
+            return false;
+        }
+        for (std::size_t band = 0U; band < left.bands.size(); ++band) {
+            if (!same_band(left.bands[band], right.bands[band])) {
+                return false;
+            }
+        }
+        return true;
+    };
+
+    const MultibandCompressor untouched_default;
+    const auto default_parameters = untouched_default.parameters();
+    require(same_parameters(profiles[0U].parameters, default_parameters),
+            "the first profile must exactly match the constructor's neutral default");
+    for (std::size_t index = 0U; index < profiles.size(); ++index) {
+        const auto selected = multiband_compressor_profiles::profile_at(index);
+        require(selected.has_value(), "every profile index must resolve");
+        const auto& profile = *selected;
+        require(!profile.id.empty() && !profile.name.empty(),
+                "profile ids and names must be nonempty");
+        for (std::size_t previous = 0U; previous < index; ++previous) {
+            require(profiles[previous].id != profile.id,
+                    "profile ids must be unique");
+            require(profiles[previous].name != profile.name,
+                    "profile names must be unique");
+        }
+
+        const auto& parameters = profile.parameters;
+        require(parameters.low_mid_crossover_hz >= 50.0F &&
+                    parameters.low_mid_crossover_hz <= 5000.0F &&
+                    parameters.mid_high_crossover_hz >= 100.0F &&
+                    parameters.mid_high_crossover_hz <= 10000.0F &&
+                    parameters.mid_high_crossover_hz -
+                            parameters.low_mid_crossover_hz >= 10.0F,
+                "profile crossovers must stay within separated project bounds");
+        require(parameters.mix >= 0.0F && parameters.mix <= 1.0F &&
+                    parameters.cross_band_link >= 0.0F &&
+                    parameters.cross_band_link <= 1.0F &&
+                    parameters.output_level_db >= -24.0F &&
+                    parameters.output_level_db <= 12.0F &&
+                    parameters.balance_percent >= -100.0F &&
+                    parameters.balance_percent <= 100.0F,
+                "profile block parameters must stay within project bounds");
+        require(!parameters.low_band_audio_high_pass &&
+                    !parameters.auto_attack_release && !parameters.peak_maximize,
+                "profiles must leave optional processing modes off");
+        for (const auto& band : parameters.bands) {
+            require(band.threshold_db >= -60.0F && band.threshold_db <= 0.0F &&
+                        band.ratio >= 1.0F && band.ratio <= 20.0F &&
+                        band.attack_ms >= 0.1F && band.attack_ms <= 200.0F &&
+                        band.release_ms >= 5.0F && band.release_ms <= 2000.0F &&
+                        band.level_db >= -24.0F && band.level_db <= 24.0F &&
+                        band.knee_db >= 0.0F && band.knee_db <= 18.0F,
+                    "profile band parameters must stay within project bounds");
+            require(!band.muted &&
+                        band.harmonic_mode == MultibandHarmonicMode::Clean,
+                    "profiles must leave mute and harmonic modes off");
+        }
+
+        const MultibandCompressor configured(48000.0F, 2U, parameters);
+        require(same_parameters(configured.parameters(), parameters),
+                "profile must be a complete already-bounded parameter snapshot");
+    }
+    require(same_parameters(untouched_default.parameters(), default_parameters),
+            "enumerating profiles must not change the compressor default");
+}
+
 } // namespace
 
 void* operator new(std::size_t size) {
@@ -1410,6 +1507,7 @@ void operator delete[](void* memory, std::size_t) noexcept { std::free(memory); 
 
 int main() {
     try {
+        test_project_profile_bank_is_complete_bounded_and_preserves_defaults();
         test_neutral_multiband_sum_has_unity_magnitude_and_no_fixed_latency();
         test_phase_aligned_mix_defaults_wet_and_supports_dry_endpoint();
         test_phase_aligned_mix_midpoint_and_live_ramp();

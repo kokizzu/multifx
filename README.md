@@ -125,9 +125,15 @@ before and after MBC, places fixed-size records in a bounded race-free shared
 ring, and performs the 2048-frame FFT and canvas drawing in a worker. Capture
 stops while the panel is collapsed, stale windows are discarded, and the view
 adds no effect row, processing stage, fixed audio latency, or callback
-allocation. The branch's eight macro presets and version-1 Bass Rack
-serialization remain separate work; its comments, validators, and UI also
-disagree on some parameter bounds. These are source facts from
+allocation. Multifx now has a static, project-authored bank of eight complete
+MBC parameter snapshots; Neutral Default matches the existing constructor and
+the other seven are independent starting points. The table is not connected to
+a user-facing selector or saved state, adds no DSP callback work, per-instance
+audio memory, buffer, latency, or picker row, and does not copy ToneGrid names
+or parameter tuples. It is not the branch's eight macro presets. ToneGrid's
+macro UI and version-1 Bass Rack serialization remain separate work; its
+comments, validators, and UI also disagree on some parameter bounds. These are
+source facts from
 [`TriCompProcessor.h`](https://github.com/gbenselum/tonegrid-source/blob/a148f8d77df108d98e5be14ebc354c0a29e05820/Source/Effects/TriComp/TriCompProcessor.h),
 [`SpectrumFifo.h`](https://github.com/gbenselum/tonegrid-source/blob/a148f8d77df108d98e5be14ebc354c0a29e05820/Source/Effects/Multiband/SpectrumFifo.h),
 and [`BassRackView.h`](https://github.com/gbenselum/tonegrid-source/blob/a148f8d77df108d98e5be14ebc354c0a29e05820/Source/Modules/Play/UI/BassRackView.h),
