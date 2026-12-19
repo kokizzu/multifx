@@ -133,6 +133,16 @@ record-published-prime-looper-double-speed-checkpoint:
 research-verify:
 	$(PYTHON) scripts/validate_research_state.py
 
+.PHONY: plan-mbc-peak-maximizer-checkpoint apply-mbc-peak-maximizer-checkpoint verify-mbc-peak-maximizer-checkpoint
+plan-mbc-peak-maximizer-checkpoint:
+	$(PYTHON) scripts/record_mbc_peak_maximizer_checkpoint.py plan
+
+apply-mbc-peak-maximizer-checkpoint:
+	$(PYTHON) scripts/record_mbc_peak_maximizer_checkpoint.py apply
+
+verify-mbc-peak-maximizer-checkpoint:
+	$(PYTHON) scripts/record_mbc_peak_maximizer_checkpoint.py verify
+
 .PHONY: plan-fender-studio-delay-tap-tempo-checkpoint
 .PHONY: apply-fender-studio-delay-tap-tempo-checkpoint
 .PHONY: verify-fender-studio-delay-tap-tempo-checkpoint

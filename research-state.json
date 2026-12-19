@@ -4,59 +4,50 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "2ee3c83164e8b353fc49c05d37f81df700b49794",
+  "previous_checkpoint_commit": "74ac82f60c91e4b397898ec452683851970536e1",
   "latest_audit": {
-    "name": "Fractal FM9-family Multi-Delay Kill Dry — project-authored direct-path control",
-    "date": "2026-12-16",
-    "device": "Fractal FM9 family; exact FM9 Mark II Turbo applicability and installed firmware remain unknown.",
-    "feature": "Project-authored Kill Dry direct-path control on existing Multi-Delay processor, Delay picker ID 72; no new processor or active-model entry.",
-    "category": "Delay",
-    "picker_index": 72,
-    "display_number": 73,
-    "documented_controls": "The November 2026 Fractal Audio Blocks Guide common Mix/Level page (PDF p. 5 / printed p. 4) defines Kill Dry as suppressing direct signal for parallel wet/dry routing. The Multi-Delay Mix page (PDF p. 69 / printed p. 68) lists Kill Dry On/Off but does not give its default or transition law. The FM9 Downloads page does not separately establish Mark II Turbo compatibility; installed firmware is unknown.",
-    "project_controls": "The project adds a default-Off direct-path gain control with a project-authored 256-frame transition from unity to zero. Wet mix and delay history remain unchanged. It adds 24 B of state, no delay storage, fixed latency, callback allocation, picker row, or active-model member. In a serial chain, wet-only output can be silent between repeats or at Mix 0. This is not a Fractal default, control law, or sound/DSP parity claim.",
+    "name": "ToneGrid TRI-COMP — independent MBC sample-peak maximizer",
+    "date": "2026-12-19",
+    "device": "ToneGrid feature/bassv1 TRI-COMP is an unmerged source reference; it is not ToneGrid main behavior.",
+    "feature": "Add a separate project-authored optional sample-peak maximizer to existing Dynamics Multiband Compressor ID 45/display 46. No picker entry or active-model membership change.",
+    "category": "Dynamics",
+    "picker_index": 45,
+    "display_number": 46,
+    "documented_controls": "The pinned ToneGrid feature/bassv1 TRI-COMP source documents band compression, linked gain reduction, harmonic modes, and an optional 80 Hz low-band audio high-pass; it does not document a sample-peak maximizer or automatic 0 dBFS normalization. This project control is independently specified.",
+    "project_controls": "Peak maximize is Off by default, stereo-linked, targets 0 dBFS, allows at most +24 dB, applies immediate peak reduction, and has 250 ms recovery. Disable ramps gain to unity over 8 ms while retaining the sample ceiling. It has no lookahead, true-peak oversampling, audio buffer, or fixed latency.",
     "verification": {
-      "native": "make -s test-multi-delay-kill-dry passes default-Off, dry suppression, wet-path preservation, transition, bounds, and allocation checks.",
-      "offline_cli": "make -s test-multi-delay-cli-kill-dry passes the one-stage offline signal-path assertions.",
-      "browser_wasm": "make -s web-test-multi-delay-kill-dry passes HeadlessChrome 151 Play/capture on local prerecorded 48 kHz stereo Guitar-TECHS DI across all six Multi-Delay topologies. Off dry pre-echo RMS is 0.0275908, On is 0, and wet RMS is 0.0285182.",
-      "windows": "make -s test-windows-multi-delay-kill-dry and make -s test-windows-host pass the focused route and all 9 host checks; physical endpoint playback remains untested.",
-      "mingw": "make -s windows-cross-build passes with no work pending.",
-      "performance": "Preliminary 48 kHz stereo/128-frame Ryzen 9 5950X Release profile, 3,000 warm-up plus 20,000 measured callbacks per case: Off/On p50 0.1474/0.1481%, p95 0.1751/0.1774%, p99 0.3146/0.3083%, p99.9 0.5051/0.5423%, max 3.8806/3.8393% of the 2.6667 ms deadline. Paired p50/p95/p99 deltas are 0.0007/0.0023/0.1399 percentage points; 0/20,000 misses and zero allocations per profile. Total state is 1,553,256 B (+24 B). Host-load metadata was not captured, so repeat during a quiet controlled window.",
-      "audio_boundary": "WASAPI decodes endpoint PCM once to the capture float ring, keeps the effect chain float32, and encodes once after the final effect. Browser AudioWorklet remains Float32. There is no per-effect ADC/DAC or PCM conversion.",
-      "documentation": "brand/FRACTAL.md, FLAGSHIP_EFFECT_COMPARISON.md, EFFECTS_MATRIX.md, LATENCY_AND_QUALITY.md, PROJECT_REQUIREMENTS.md, and IMPLEMENTATION_CHECKLIST.md document the exact scope and limits. make -s test-docs, make -s research-verify, JSON parsing, and git diff --check passed before implementation publication."
+      "native_and_host": "make -s test-multiband-compressor passes native sustained-tone ceiling/stereo-link/default/toggle/allocation tests, the Windows WASAPI parser/processor tests, and offline CLI coverage.",
+      "browser_wasm": "make -s web-test-multiband-compressor-cached passes HeadlessChrome 151 using local prerecorded Guitar-TECHS stereo DI. With 0.1 input peak, enabled/disabled peaks are 0.62199/0.07312, a gain multiple of 8.506. This transient does not reach the app's -1 dBFS output limiter; no full-scale result is claimed for it. WASM slot 33 maps correctly and the default remains Off.",
+      "continuity_and_boundaries": "make -s test-realtime-graph-switcher test-preset-graph-runtime test-windows-switch-continuity test-android-audio-boundary test-linux-jack-preset-graph and make -s web-test-effect-switch-continuity-cached pass. Effect and preset handoffs stay audible on tested routes.",
+      "windows": "make -s windows-cross-build passes the MinGW build.",
+      "performance": "AMD Ryzen 9 5950X Release, 48 kHz stereo/128 frames, 3,000 warm-up and 20,000 measured callbacks: enabled p50/p95/p99/p99.9/max is 0.3773/0.3795/0.6518/0.8378/1.2150% of the 2.6667 ms deadline; manual default p95 is 0.4587%. Both have zero misses and allocations; this single run does not establish an incremental CPU delta.",
+      "memory_latency": "MBC state is 2,344 B native and 2,328 B active WASM; this adds 32 B native and 28 B WASM versus the prior MBC build. No buffer, process allocation, or fixed algorithmic latency is added.",
+      "audio_boundary": "Host capture decodes endpoint PCM once where required, effects share Float32, and final output is encoded once. No per-effect ADC, DAC, or PCM conversion is introduced."
     },
     "remaining": [
-      "Repeat callback timing during a controlled quiet host window.",
-      "Manual listening and physical Windows endpoint playback.",
-      "Exact FM9 Mark II Turbo applicability and installed firmware remain unknown.",
-      "Full preset and scene switching remain incomplete; no claim of whole-preset gapless switching.",
-      "Android/Linux live audio adapters and sustained target-device timing remain open."
+      "Human listening and physical Windows endpoint playback remain manual.",
+      "Physical Android/Linux/Windows target-device timing remains unverified.",
+      "Preset persistence for this new control was not asserted by these tests."
     ],
     "official_sources": [
       {
-        "title": "Fractal Audio Systems Blocks Guide, common Mix/Level controls",
-        "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=5",
-        "revision": "November 2026 guide; PDF p. 5 / printed p. 4. Defines Kill Dry's direct-signal role for parallel wet/dry routing, without a default or transition law. Checked 2026-12-15."
+        "title": "ToneGrid TRI-COMP source, unmerged feature/bassv1 snapshot",
+        "url": "https://github.com/gbenselum/tonegrid-source/blob/a148f8d77df108d98e5be14ebc354c0a29e05820/Source/Effects/TriComp/TriCompProcessor.h",
+        "revision": "Commit a148f8d77df108d98e5be14ebc354c0a29e05820; checked 2026-12-19. The branch is three commits ahead of pinned main d1c6c58d9d4c36f3e6686228d0570c43df66004e and is unmerged."
       },
       {
-        "title": "Fractal Audio Systems Blocks Guide, Multi-Delay Mix controls",
-        "url": "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=69",
-        "revision": "November 2026 guide; PDF p. 69 / printed p. 68. Lists Kill Dry On/Off, without documenting a default. Checked 2026-12-15."
-      },
-      {
-        "title": "Fractal Audio FM9 downloads and firmware",
-        "url": "https://www.fractalaudio.com/fm9-downloads/",
-        "revision": "Checked 2026-12-15. Current page does not establish exact FM9 Mark II Turbo applicability or installed firmware."
+        "title": "ToneGrid feature/bassv1 comparison",
+        "url": "https://github.com/gbenselum/tonegrid-source/compare/d1c6c58d9d4c36f3e6686228d0570c43df66004e...a148f8d77df108d98e5be14ebc354c0a29e05820",
+        "revision": "Compared to pinned ToneGrid main on 2026-12-19."
       }
     ],
     "source_urls": [
-      "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=5",
-      "https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf#page=69",
-      "https://www.fractalaudio.com/fm9-downloads/"
+      "https://github.com/gbenselum/tonegrid-source/blob/a148f8d77df108d98e5be14ebc354c0a29e05820/Source/Effects/TriComp/TriCompProcessor.h",
+      "https://github.com/gbenselum/tonegrid-source/compare/d1c6c58d9d4c36f3e6686228d0570c43df66004e...a148f8d77df108d98e5be14ebc354c0a29e05820"
     ],
-    "qualification": "Kill Dry is a project-authored direct-path control on existing Multi-Delay ID 72. It adds no new model, and does not claim Fractal default, transition behavior, firmware applicability, DSP, or sound parity. Serial wet-only operation may be silent between repeats or at Mix 0.",
-    "implementation_commit": "54912c7c9d4fcd9d9533bbd5ec359ef1f8360036",
-    "status": "Implementation/docs commit 54912c7c9d4fcd9d9533bbd5ec359ef1f8360036 is published and verified on origin/main. Native, offline CLI, browser/WASM, Windows host, and MinGW checks pass; quiet-host timing and physical/manual checks remain."
+    "qualification": "The optional peak maximizer is independently project-authored and is not a documented ToneGrid TRI-COMP control. No ToneGrid source, asset, algorithm, setting, DSP, or sound parity is claimed.",
+    "implementation_commit": "74ac82f60c91e4b397898ec452683851970536e1",
+    "status": "Implementation commit 74ac82f60c91e4b397898ec452683851970536e1 is published on upstream main. Focused native, offline, browser/WASM, portable Windows, preset/effect continuity, Android/Linux boundary, benchmark, and MinGW checks pass. Manual listening and physical-device checks remain open."
   },
   "continuation_cursor": {
     "task": "Flagship effects implementation and capability audit",
@@ -65,6 +56,50 @@
     "qualification": "The project Chorus phase reset is covered across native and browser/WASM with retained state; the official manual documents generic LFO-based TAP reset but does not explicitly name Chorus or its phase. Continue the exact-source Stadium audit while preserving the blocked 3 OSC Synth question and all independent research queues."
   },
   "completed_checkpoints": [
+    {
+      "name": "ToneGrid TRI-COMP — independent MBC sample-peak maximizer",
+      "date": "2026-12-19",
+      "device": "ToneGrid feature/bassv1 TRI-COMP is an unmerged source reference; it is not ToneGrid main behavior.",
+      "feature": "Add a separate project-authored optional sample-peak maximizer to existing Dynamics Multiband Compressor ID 45/display 46. No picker entry or active-model membership change.",
+      "category": "Dynamics",
+      "picker_index": 45,
+      "display_number": 46,
+      "documented_controls": "The pinned ToneGrid feature/bassv1 TRI-COMP source documents band compression, linked gain reduction, harmonic modes, and an optional 80 Hz low-band audio high-pass; it does not document a sample-peak maximizer or automatic 0 dBFS normalization. This project control is independently specified.",
+      "project_controls": "Peak maximize is Off by default, stereo-linked, targets 0 dBFS, allows at most +24 dB, applies immediate peak reduction, and has 250 ms recovery. Disable ramps gain to unity over 8 ms while retaining the sample ceiling. It has no lookahead, true-peak oversampling, audio buffer, or fixed latency.",
+      "verification": {
+        "native_and_host": "make -s test-multiband-compressor passes native sustained-tone ceiling/stereo-link/default/toggle/allocation tests, the Windows WASAPI parser/processor tests, and offline CLI coverage.",
+        "browser_wasm": "make -s web-test-multiband-compressor-cached passes HeadlessChrome 151 using local prerecorded Guitar-TECHS stereo DI. With 0.1 input peak, enabled/disabled peaks are 0.62199/0.07312, a gain multiple of 8.506. This transient does not reach the app's -1 dBFS output limiter; no full-scale result is claimed for it. WASM slot 33 maps correctly and the default remains Off.",
+        "continuity_and_boundaries": "make -s test-realtime-graph-switcher test-preset-graph-runtime test-windows-switch-continuity test-android-audio-boundary test-linux-jack-preset-graph and make -s web-test-effect-switch-continuity-cached pass. Effect and preset handoffs stay audible on tested routes.",
+        "windows": "make -s windows-cross-build passes the MinGW build.",
+        "performance": "AMD Ryzen 9 5950X Release, 48 kHz stereo/128 frames, 3,000 warm-up and 20,000 measured callbacks: enabled p50/p95/p99/p99.9/max is 0.3773/0.3795/0.6518/0.8378/1.2150% of the 2.6667 ms deadline; manual default p95 is 0.4587%. Both have zero misses and allocations; this single run does not establish an incremental CPU delta.",
+        "memory_latency": "MBC state is 2,344 B native and 2,328 B active WASM; this adds 32 B native and 28 B WASM versus the prior MBC build. No buffer, process allocation, or fixed algorithmic latency is added.",
+        "audio_boundary": "Host capture decodes endpoint PCM once where required, effects share Float32, and final output is encoded once. No per-effect ADC, DAC, or PCM conversion is introduced."
+      },
+      "remaining": [
+        "Human listening and physical Windows endpoint playback remain manual.",
+        "Physical Android/Linux/Windows target-device timing remains unverified.",
+        "Preset persistence for this new control was not asserted by these tests."
+      ],
+      "official_sources": [
+        {
+          "title": "ToneGrid TRI-COMP source, unmerged feature/bassv1 snapshot",
+          "url": "https://github.com/gbenselum/tonegrid-source/blob/a148f8d77df108d98e5be14ebc354c0a29e05820/Source/Effects/TriComp/TriCompProcessor.h",
+          "revision": "Commit a148f8d77df108d98e5be14ebc354c0a29e05820; checked 2026-12-19. The branch is three commits ahead of pinned main d1c6c58d9d4c36f3e6686228d0570c43df66004e and is unmerged."
+        },
+        {
+          "title": "ToneGrid feature/bassv1 comparison",
+          "url": "https://github.com/gbenselum/tonegrid-source/compare/d1c6c58d9d4c36f3e6686228d0570c43df66004e...a148f8d77df108d98e5be14ebc354c0a29e05820",
+          "revision": "Compared to pinned ToneGrid main on 2026-12-19."
+        }
+      ],
+      "source_urls": [
+        "https://github.com/gbenselum/tonegrid-source/blob/a148f8d77df108d98e5be14ebc354c0a29e05820/Source/Effects/TriComp/TriCompProcessor.h",
+        "https://github.com/gbenselum/tonegrid-source/compare/d1c6c58d9d4c36f3e6686228d0570c43df66004e...a148f8d77df108d98e5be14ebc354c0a29e05820"
+      ],
+      "qualification": "The optional peak maximizer is independently project-authored and is not a documented ToneGrid TRI-COMP control. No ToneGrid source, asset, algorithm, setting, DSP, or sound parity is claimed.",
+      "implementation_commit": "74ac82f60c91e4b397898ec452683851970536e1",
+      "status": "Implementation commit 74ac82f60c91e4b397898ec452683851970536e1 is published on upstream main. Focused native, offline, browser/WASM, portable Windows, preset/effect continuity, Android/Linux boundary, benchmark, and MinGW checks pass. Manual listening and physical-device checks remain open."
+    },
     {
       "name": "ToneGrid bassv1 TRI-COMP low-band audio high-pass — project-authored MBC follow-up",
       "date": "2026-12-19",
@@ -14366,60 +14401,20 @@
     }
   ],
   "previous_checkpoint": {
-    "name": "Line 6 Stadium global LFO phase reset — Windows WASAPI route coverage",
-    "date": "2026-12-15",
-    "device": "Line 6 Helix Stadium XL common TAP/LFO behavior; live Effects selector reads v1.4 Rev D / v1.3 Rev B / v1.2. Installed device firmware is unknown.",
-    "feature": "Extend the existing Windows WASAPI M-key phase-reset command to supported project LFO effect routes; no picker or inventory change.",
-    "category": "Windows live-host control",
-    "documented_controls": "The Stadium Effects manual's common Speed/Rate text says one TAP press resets modulation in LFO-based effects and gives tremolos and rotary speakers as examples. It does not name these project routes as Stadium TAP targets or specify a reset angle, numeric setting, per-model behavior, or timing. The live page cover says Firmware 1.4 and its footer says Rev E / Firmware v1.4.1, while the Effects selector reads v1.4 Rev D / v1.3 Rev B / v1.2. Hardware v1.4.2 notes are dated 2026-10-27; installed firmware remains unknown.",
-    "project_controls": "The Windows single-effect host maps M to phase-only reset for Chorus, Flanger, Manual Through-Zero Flanger, Step Tremolo, Stereo Harmonic Tremolo, Tone Master Tube Bias Tremolo, Barber Pole Phaser, and XR1 Wow Flutter. Supported routes perform one lock-free atomic request load per callback and exchange the flag only when a request is pending; unsupported routes skip the flag. The request reuses the prior Chorus atomic field. No effect state, audio buffer, allocation, or per-sample work is added. Flanger delay history is retained. Step Tremolo keeps its gain and uses its existing ramp if the reset selects a different step. M is separate from T tap-tempo. Rotary is a manual example but is not a supported WASAPI route.",
-    "implementation_commit": "2ee3c83164e8b353fc49c05d37f81df700b49794",
-    "status": "Implementation/docs commit 2ee3c83164e8b353fc49c05d37f81df700b49794 is verified on upstream main. The focused reset test, WASAPI host group, switch-continuity checks, MinGW cross-build, and documentation/research checks pass. Physical Windows playback and Stadium hardware response remain manual.",
-    "verification": {
-      "focused": "make -s test-windows-stadium-tap-modulation-reset passes the portable WASAPI regression for all eight supported routes, unsupported/pre-runtime rejection, callback consumption, finite/non-silent output, Flanger tail retention, Step Tremolo smoothing, and zero callback allocations.",
-      "continuity": "make -s test-windows-switch-continuity, make -s web-test-effect-switch-continuity-cached, and make -s test-realtime-graph-switcher verify the existing effect-toggle and prepared-graph handoffs. Browser coverage uses the existing local prerecorded Guitar-TECHS DI and HeadlessChrome.",
-      "host_and_windows": "The WASAPI host test group passes and make -s windows-cross-build compiles the M-key route for Windows. This is portable processor/cross-compile coverage, not physical Windows endpoint playback.",
-      "audio_io_boundary": "WASAPI decodes endpoint PCM once into the capture float ring; the serial Effect::process(float span) chain stays float32; render encodes once after the final stage. Channel-layout mapping is only at chain entry/exit and is not ADC/DAC or sample-format conversion. Browser AudioWorklet uses Float32. Android/Linux live adapters remain unimplemented and must follow the same single-boundary conversion rule.",
-      "resources": "The phase reset adds no DSP stage, audio storage, processor field, fixed latency, or per-sample work. Supported WASAPI routes perform one lock-free request load per callback and exchange only for a pending event. Incremental callback-budget percentage for this host-side atomic check was not separately benchmarked; no new effect DSP percentage applies.",
-      "documentation": "brand/LINE6.md, FLAGSHIP_EFFECT_COMPARISON.md, LATENCY_AND_QUALITY.md, IMPLEMENTATION_CHECKLIST.md, and research-state.json record the source limits, route scope, single-float-stream boundary, tests, and manual checks."
-    },
-    "remaining": [
-      "Human listening and comparison against Stadium hardware/current installed firmware.",
-      "Physical Windows WASAPI endpoint playback and sustained Android/Linux/Windows target-device timing.",
-      "The manual does not specify reset angle or per-model applicability; Rotary has no project WASAPI route.",
-      "Incremental callback-budget percentage for the atomic flag check is not separately measured."
-    ],
-    "official_sources": [
-      {
-        "title": "Helix Stadium Effects manual, Common Effect Parameters",
-        "url": "https://manuals.line6.com/en/helix-stadium/live/effect-blocks",
-        "revision": "Checked 2026-12-15. Live Effects selector reads v1.4 Rev D / v1.3 Rev B / v1.2; cover/footer show different revision labels. Common Speed/Rate text documents generic LFO-based TAP reset with tremolos and rotary speakers as examples, without a reset angle or project-route-specific behavior."
-      },
-      {
-        "title": "Helix Stadium 1.4 release notes",
-        "url": "https://kb.line6.com/helix-stadium-1-4-release-notes",
-        "revision": "Hardware v1.4.2 notes dated 2026-10-27; they do not identify firmware installed on a device."
-      }
-    ],
-    "official_source": {
-      "urls": [
-        "https://manuals.line6.com/en/helix-stadium/live/effect-blocks",
-        "https://kb.line6.com/helix-stadium-1-4-release-notes"
-      ]
-    },
-    "source_urls": [
-      "https://manuals.line6.com/en/helix-stadium/live/effect-blocks",
-      "https://kb.line6.com/helix-stadium-1-4-release-notes"
-    ],
-    "qualification": "This is a project-authored Windows host command and phase-only processor behavior. It does not establish Line 6's per-model TAP coverage, reset phase, settings, DSP use, or sound parity. The conversion path remains one endpoint decode to float32 before the chain and one final encode after it."
-  },
-  "current_checkpoint": {
     "name": "Fractal FM9-family Multi-Delay Kill Dry — project-authored direct-path control",
     "date": "2026-12-16",
     "category": "Delay",
     "picker_index": 72,
     "display_number": 73,
     "status": "Implementation/docs commit 54912c7c9d4fcd9d9533bbd5ec359ef1f8360036 is published and verified on origin/main. Native, offline CLI, browser/WASM, Windows host, and MinGW checks pass; quiet-host timing and physical/manual checks remain."
+  },
+  "current_checkpoint": {
+    "name": "ToneGrid TRI-COMP — independent MBC sample-peak maximizer",
+    "date": "2026-12-19",
+    "category": "Dynamics",
+    "picker_index": 45,
+    "display_number": 46,
+    "status": "Implementation commit 74ac82f60c91e4b397898ec452683851970536e1 is published on upstream main. Focused native, offline, browser/WASM, portable Windows, preset/effect continuity, Android/Linux boundary, benchmark, and MinGW checks pass. Manual listening and physical-device checks remain open."
   },
   "next_research": [
     {
@@ -14712,6 +14707,50 @@
     }
   ],
   "active_goal_checkpoints": [
+    {
+      "name": "ToneGrid TRI-COMP — independent MBC sample-peak maximizer",
+      "date": "2026-12-19",
+      "device": "ToneGrid feature/bassv1 TRI-COMP is an unmerged source reference; it is not ToneGrid main behavior.",
+      "feature": "Add a separate project-authored optional sample-peak maximizer to existing Dynamics Multiband Compressor ID 45/display 46. No picker entry or active-model membership change.",
+      "category": "Dynamics",
+      "picker_index": 45,
+      "display_number": 46,
+      "documented_controls": "The pinned ToneGrid feature/bassv1 TRI-COMP source documents band compression, linked gain reduction, harmonic modes, and an optional 80 Hz low-band audio high-pass; it does not document a sample-peak maximizer or automatic 0 dBFS normalization. This project control is independently specified.",
+      "project_controls": "Peak maximize is Off by default, stereo-linked, targets 0 dBFS, allows at most +24 dB, applies immediate peak reduction, and has 250 ms recovery. Disable ramps gain to unity over 8 ms while retaining the sample ceiling. It has no lookahead, true-peak oversampling, audio buffer, or fixed latency.",
+      "verification": {
+        "native_and_host": "make -s test-multiband-compressor passes native sustained-tone ceiling/stereo-link/default/toggle/allocation tests, the Windows WASAPI parser/processor tests, and offline CLI coverage.",
+        "browser_wasm": "make -s web-test-multiband-compressor-cached passes HeadlessChrome 151 using local prerecorded Guitar-TECHS stereo DI. With 0.1 input peak, enabled/disabled peaks are 0.62199/0.07312, a gain multiple of 8.506. This transient does not reach the app's -1 dBFS output limiter; no full-scale result is claimed for it. WASM slot 33 maps correctly and the default remains Off.",
+        "continuity_and_boundaries": "make -s test-realtime-graph-switcher test-preset-graph-runtime test-windows-switch-continuity test-android-audio-boundary test-linux-jack-preset-graph and make -s web-test-effect-switch-continuity-cached pass. Effect and preset handoffs stay audible on tested routes.",
+        "windows": "make -s windows-cross-build passes the MinGW build.",
+        "performance": "AMD Ryzen 9 5950X Release, 48 kHz stereo/128 frames, 3,000 warm-up and 20,000 measured callbacks: enabled p50/p95/p99/p99.9/max is 0.3773/0.3795/0.6518/0.8378/1.2150% of the 2.6667 ms deadline; manual default p95 is 0.4587%. Both have zero misses and allocations; this single run does not establish an incremental CPU delta.",
+        "memory_latency": "MBC state is 2,344 B native and 2,328 B active WASM; this adds 32 B native and 28 B WASM versus the prior MBC build. No buffer, process allocation, or fixed algorithmic latency is added.",
+        "audio_boundary": "Host capture decodes endpoint PCM once where required, effects share Float32, and final output is encoded once. No per-effect ADC, DAC, or PCM conversion is introduced."
+      },
+      "remaining": [
+        "Human listening and physical Windows endpoint playback remain manual.",
+        "Physical Android/Linux/Windows target-device timing remains unverified.",
+        "Preset persistence for this new control was not asserted by these tests."
+      ],
+      "official_sources": [
+        {
+          "title": "ToneGrid TRI-COMP source, unmerged feature/bassv1 snapshot",
+          "url": "https://github.com/gbenselum/tonegrid-source/blob/a148f8d77df108d98e5be14ebc354c0a29e05820/Source/Effects/TriComp/TriCompProcessor.h",
+          "revision": "Commit a148f8d77df108d98e5be14ebc354c0a29e05820; checked 2026-12-19. The branch is three commits ahead of pinned main d1c6c58d9d4c36f3e6686228d0570c43df66004e and is unmerged."
+        },
+        {
+          "title": "ToneGrid feature/bassv1 comparison",
+          "url": "https://github.com/gbenselum/tonegrid-source/compare/d1c6c58d9d4c36f3e6686228d0570c43df66004e...a148f8d77df108d98e5be14ebc354c0a29e05820",
+          "revision": "Compared to pinned ToneGrid main on 2026-12-19."
+        }
+      ],
+      "source_urls": [
+        "https://github.com/gbenselum/tonegrid-source/blob/a148f8d77df108d98e5be14ebc354c0a29e05820/Source/Effects/TriComp/TriCompProcessor.h",
+        "https://github.com/gbenselum/tonegrid-source/compare/d1c6c58d9d4c36f3e6686228d0570c43df66004e...a148f8d77df108d98e5be14ebc354c0a29e05820"
+      ],
+      "qualification": "The optional peak maximizer is independently project-authored and is not a documented ToneGrid TRI-COMP control. No ToneGrid source, asset, algorithm, setting, DSP, or sound parity is claimed.",
+      "implementation_commit": "74ac82f60c91e4b397898ec452683851970536e1",
+      "status": "Implementation commit 74ac82f60c91e4b397898ec452683851970536e1 is published on upstream main. Focused native, offline, browser/WASM, portable Windows, preset/effect continuity, Android/Linux boundary, benchmark, and MinGW checks pass. Manual listening and physical-device checks remain open."
+    },
     {
       "name": "Line 6 Helix Stadium TAP-to-Chorus project phase reset",
       "date": "2026-12-15",
