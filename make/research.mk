@@ -1532,6 +1532,23 @@ verify-tonegrid-source-crosswalk-checkpoint:
 test-tonegrid-source-crosswalk-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_source_crosswalk_checkpoint.py
 
+# Pinned-source Cabinet IR library and NAM A2 quality gap audit.
+.PHONY: plan-tonegrid-cabinet-nam-quality-audit-checkpoint \
+	apply-tonegrid-cabinet-nam-quality-audit-checkpoint \
+	verify-tonegrid-cabinet-nam-quality-audit-checkpoint \
+	test-tonegrid-cabinet-nam-quality-audit-checkpoint
+plan-tonegrid-cabinet-nam-quality-audit-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_cabinet_nam_quality_audit.py plan
+
+apply-tonegrid-cabinet-nam-quality-audit-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_cabinet_nam_quality_audit.py apply
+
+verify-tonegrid-cabinet-nam-quality-audit-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_cabinet_nam_quality_audit.py verify
+
+test-tonegrid-cabinet-nam-quality-audit-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_cabinet_nam_quality_audit.py
+
 # ToneGrid Auto Wah implementation result; preserves the source crosswalk and
 # all independent research cursors when its voice-bank checkpoint is published.
 .PHONY: plan-tonegrid-auto-wah-checkpoint \

@@ -442,6 +442,52 @@ Public source refs were checked on 2026-12-19: `main` remains at `d1c6c58d9d4c36
 | Build, installer, signing and publication operations | The pinned source repository includes [BUILDING.md](https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/BUILDING.md), [Windows installer notes](https://github.com/gbenselum/tonegrid-source/tree/d1c6c58d9d4c36f3e6686228d0570c43df66004e/installer/windows), [PREPARATION-VALIDATION.md](https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/PREPARATION-VALIDATION.md), [CODE_SIGNING_POLICY.md](https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/CODE_SIGNING_POLICY.md), [SECURITY.md](https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/SECURITY.md), and third-party license/source manifests ([index](https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/THIRD-PARTY-LICENSE-INDEX.json), [preparation](https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/SOURCE-PREPARATION.json), [publication status](https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/PUBLICATION-STATUS.json)). | These are repository release practices, not pedalboard features. Multifx retains its own build, license, security, and release policies; do not import ToneGrid installer/signing configuration, release metadata, or `.github` workflows. GitHub Actions changes remain out of scope. |
 | VST3 and TONE3000 | Optional plugin hosting and a remote model-library path. | The read-only audit is complete; neither integration is enabled. SDK/runtime trust, licensing, user consent, creator rights, branding, and retention gates remain open below. |
 
+### Cabinet library and NAM A2 quality gaps
+
+The pinned ToneGrid cabinet path is a separate, content-addressed library and
+selection workflow, not just an IR decoder. `CabinetProcessor.h` validates
+WAVs off the audio callback (up to 16 MiB, mono/stereo, 8–192 kHz, and two
+seconds), rejects non-finite or silent responses, and normalizes response
+energy over 80–8,000 Hz. `CabinetState.h` binds a safe relative file path to
+SHA-256 and stores lock/bypass state; `CabinetFolders.h` and `CabinetBrowser.h`
+scan the user/factory libraries, validate provenance metadata, and support
+refresh, capture recommendations, and fail-closed handling for changed or
+missing files. Cabinet-head capture handling also has a separate output
+bypass preference. These are source behaviors, not instructions to ingest
+ToneGrid cabinet assets.
+
+Multifx's current Cabinet IR picker ID 100 is a narrower project-authored
+processor: it accepts one local mono integer-PCM WAV at 24-bit/48 kHz/2,048
+frames and prepares a 64-frame partitioned convolution. It has no hash-bound
+user/factory library, persistent lock/recommendation workflow, or head/full-rig
+capture association. Keep that distinction visible; do not silently turn the
+existing one-IR processor into a broad library claim. Any extension should
+retain off-callback scanning/loading, bounded memory, failed-load rollback, and
+the shared Float32 audio path, then measure latency and resource use.
+
+ToneGrid's `NamQuality.h` stores a version-1 Lite preference and calls
+`SetSlimmableSize(0.0)` for Lite or `SetSlimmableSize(1.0)` for Full on the
+model-control thread before publication/prewarm. The choice applies only when
+the loaded model implements `nam::SlimmableModel`; A1 and other non-slimmable
+models are unchanged. The default is Full. Multifx already recognizes and
+loads supported A2 `SlimmableContainer` models, but currently exposes no Lite /
+Full choice and leaves the Core's full-size default in place. A project-owned
+implementation must remain Full by default, apply the selection before the
+model becomes active, preserve it with the exact model identity, and report
+CPU or memory savings only after per-model measurements.
+
+Evidence is pinned to ToneGrid `main` at
+[`d1c6c58d9d4c36f3e6686228d0570c43df66004e`](https://github.com/gbenselum/tonegrid-source/commit/d1c6c58d9d4c36f3e6686228d0570c43df66004e):
+[`CabinetProcessor.h`](https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/CabinetProcessor.h),
+[`CabinetState.h`](https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/CabinetState.h),
+[`CabinetFolders.h`](https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Content/Cabinets/CabinetFolders.h),
+[`CabinetBrowser.h`](https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Content/Cabinets/CabinetBrowser.h),
+[`CabinetHost.inl`](https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/App/CabinetHost.inl),
+[`NamQuality.h`](https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/NamQuality.h),
+[`NamAmp.h`](https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/NamAmp.h), and
+[`PresetLoadingHost.inl`](https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/App/PresetLoadingHost.inl).
+No ToneGrid code or bundled assets were copied.
+
 #### Tuner comparison
 
 At 48 kHz, ToneGrid decimates to 24 kHz and analyzes 2,048 samples (85.3 ms); its 32,768-float FIFO alone is 131,072 B, with another 16,384 B for its worker ring/window arrays and 16,384 B of local YIN scratch, excluding thread/FIFO/object overhead. The worker polls every 25 ms and the UI refreshes at 60 Hz; no source end-to-end latency or CPU benchmark is published. ToneGrid uses a −55 dBFS level gate and requires 0.7 confidence for display; A4 is fixed at 440 Hz and opening the tuner mutes this app's output with a 5 ms ramp.

@@ -75,6 +75,65 @@
   },
   "completed_checkpoints": [
     {
+      "name": "ToneGrid Cabinet IR library and NAM A2 quality source-gap audit",
+      "date": "2026-12-19",
+      "category": "source adoption audit",
+      "source_revision": {
+        "branch": "main",
+        "commit": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "tree": "805ded65b61b76758a352598e5baf7a9a2d0cf5f",
+        "verified_at": "2026-12-19"
+      },
+      "feature": "Read-only recheck of the pinned Cabinet IR library/host workflow and NAM A2 Lite/Full model-quality selection against the current Multifx implementation. This records source gaps; it does not claim either feature is implemented.",
+      "cabinet_library": {
+        "source_behavior": "Preparation and WAV decode happen off callback. Files are confined to a canonical library root, reject unsafe relative paths and symlinks, and are limited to 16 MiB, mono/stereo, 8–192 kHz, and two seconds. The processor rejects invalid/non-finite or silent responses, normalizes mean response energy from 80–8000 Hz, and binds state to relative path plus SHA-256. Library/browser behavior includes user/factory roots, refresh, provenance metadata, capture recommendations, lock/bypass, and changed/missing-file rejection. Head-only capture output bypass is a separate preference.",
+        "multifx_status": "Cabinet IR picker ID 100 accepts a single local mono integer-PCM WAV at 24-bit/48 kHz/2048 frames and prepares a 64-frame partitioned convolution. It does not implement the separate content-hash-bound user/factory library, capture association, lock, or recommendation workflow.",
+        "remaining": "Implement a bounded, off-callback, content-hash-bound Cabinet IR library flow with safe relative paths/no symlinks, refresh, selection and rollback; distinguish it from existing Cabinet IR picker ID 100, preserve the shared Float32 path, and measure CPU, memory, and latency."
+      },
+      "nam_a2_quality": {
+        "source_behavior": "Version-1 NamQuality preference defaults to Full. On the control thread before publication/prewarm, Lite calls nam::SlimmableModel::SetSlimmableSize(0.0) and Full calls it with 1.0. A1 and any non-slimmable model are unchanged.",
+        "multifx_status": "The current NAM runtime recognizes supported A2-shaped WaveNet and SlimmableContainer models with at most two submodels. It constructs, resets, and prewarms the Core model without exposing a Lite/Full selection; the Core full-size default remains active.",
+        "remaining": "Add an optional Full/Lite preference for supported NAM SlimmableModel A2 files, default Full, applied before prewarm/publication and persisted for the exact model identity. Leave A1/non-slimmable models unchanged and measure each model before claiming CPU or memory savings.",
+        "performance_claim": "Any CPU or memory reduction is unknown until representative per-model Lite/Full benchmarks are run with equivalent audio, block size, sample rate, and build settings."
+      },
+      "remaining": [
+        "Implement a bounded, off-callback, content-hash-bound Cabinet IR library flow with safe relative paths/no symlinks, refresh, selection and rollback; distinguish it from existing Cabinet IR picker ID 100, preserve the shared Float32 path, and measure CPU, memory, and latency.",
+        "Add an optional Full/Lite preference for supported NAM SlimmableModel A2 files, default Full, applied before prewarm/publication and persisted for the exact model identity. Leave A1/non-slimmable models unchanged and measure each model before claiming CPU or memory savings."
+      ],
+      "verification": {
+        "source_method": "GitHub repository metadata confirms default branch main; the most recent commit and each cited file were checked against this exact commit. No ToneGrid repository clone, code, or assets were copied.",
+        "project_method": "Reviewed src/effects/cabinet_ir.cpp, include/tabletfx/effects/cabinet_ir.hpp, src/nam/model_runtime.cpp, and the vendored NAM Core SlimmableModel interface.",
+        "documentation": "README.md and IMPLEMENTATION_CHECKLIST.md state the exact source behavior, current project boundary, two open features, and per-model benchmark requirement.",
+        "ledger_integrity": "Append exactly one source-audit record newest-first while keeping the active/current checkpoint, latest implementation audit, source roadmap, both cursors, and all 19 queued research items unchanged."
+      },
+      "official_sources": {
+        "urls": [
+          "https://github.com/gbenselum/tonegrid-source/commit/d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/CabinetProcessor.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/CabinetState.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Content/Cabinets/CabinetFolders.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Content/Cabinets/CabinetBrowser.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/App/CabinetHost.inl",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/NamQuality.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/NamAmp.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/App/PresetLoadingHost.inl"
+        ]
+      },
+      "source_urls": [
+        "https://github.com/gbenselum/tonegrid-source/commit/d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/CabinetProcessor.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/CabinetState.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Content/Cabinets/CabinetFolders.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Content/Cabinets/CabinetBrowser.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/App/CabinetHost.inl",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/NamQuality.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/NamAmp.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/App/PresetLoadingHost.inl"
+      ],
+      "qualification": "This is source behavior and a project gap audit, not DSP, sound, preset, binary, or firmware parity. ToneGrid application code is AGPL-3.0-only and its third-party captures, IRs, presets, and media retain separate terms. Do not copy code or bundle ToneGrid assets. Do not claim Lite performance savings before measuring each supported model.",
+      "status": "Source audit complete; Cabinet IR library workflow and NAM A2 Lite/Full selection remain implementation work. Existing Cabinet IR picker ID 100 and NAM A2 loading are narrower project features, not proof these gaps are complete."
+    },
+    {
       "name": "ToneGrid TRI-DRIVE-inspired seven-band post-EQ",
       "date": "2026-12-19",
       "device": "AMD Ryzen 9 5950X Release benchmark, portable WASAPI processor test, 144-target MinGW cross-build, and HeadlessChrome 151 using the existing local prerecorded 48 kHz stereo Guitar-TECHS DI. No physical endpoint or human listening test was performed.",
