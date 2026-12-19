@@ -166,6 +166,19 @@ apply-mbc-browser-scene-transition-fix-checkpoint:
 verify-mbc-browser-scene-transition-fix-checkpoint:
 	$(PYTHON) scripts/record_mbc_browser_scene_checkpoint.py transition-verify
 
+.PHONY: plan-mbc-mix-checkpoint apply-mbc-mix-checkpoint verify-mbc-mix-checkpoint test-mbc-mix-checkpoint
+plan-mbc-mix-checkpoint:
+	$(PYTHON) scripts/record_mbc_mix_checkpoint.py plan
+
+apply-mbc-mix-checkpoint:
+	$(PYTHON) scripts/record_mbc_mix_checkpoint.py apply
+
+verify-mbc-mix-checkpoint:
+	$(PYTHON) scripts/record_mbc_mix_checkpoint.py verify
+
+test-mbc-mix-checkpoint:
+	$(PYTHON) scripts/test_mbc_mix_checkpoint.py
+
 .PHONY: plan-fender-studio-delay-tap-tempo-checkpoint
 .PHONY: apply-fender-studio-delay-tap-tempo-checkpoint
 .PHONY: verify-fender-studio-delay-tap-tempo-checkpoint

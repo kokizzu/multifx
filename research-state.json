@@ -4,43 +4,44 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "e1dce1719167318c9cfa3a65bca5a5badb5b556c",
+  "previous_checkpoint_commit": "25143eb94a81cea403c0488fd47b2a018daa3619",
   "latest_audit": {
-    "name": "MBC browser scene persistence — Peak Maximize",
+    "name": "MBC phase-aligned Mix — native v9 / browser scene v15",
     "date": "2026-12-19",
-    "device": "HeadlessChrome 151 on Linux with the existing local prerecorded Guitar-TECHS stereo DI. No physical endpoint was tested.",
-    "feature": "Persist the existing project-authored MBC Peak Maximize boolean in browser-local scenes and portable scene share, and warm its crossover state while bypassed so a scene can enable MBC without a cold-state step. No effect row or DSP algorithm parity is added.",
-    "category": "Dynamics / browser scene persistence",
+    "device": "Linux Ryzen 9 5950X Release measurements and HeadlessChrome 151 using the existing local prerecorded Guitar-TECHS stereo DI; native Linux JACK and Windows WASAPI preset paths were automated, but no physical endpoint was tested.",
+    "feature": "Add a project-authored 0-100% phase-aligned dry/wet Mix to the existing Dynamics Multiband Compressor (picker ID 45/display 46), default 100% wet with a 12 ms live ramp, and persist it through strict native preset schema v9 and browser scene schema v15. No effect row or ToneGrid DSP parity is claimed.",
+    "category": "Dynamics / multiband compressor mix and persistence",
     "picker_index": 45,
     "display_number": 46,
     "project_controls": {
-      "browser_scene_schema": 14,
-      "share_schema": 1,
-      "parameter": "multiband-compressor.peak_maximize",
-      "type": "strict boolean",
-      "default_for_legacy_schemas": false,
+      "parameter": "multiband-compressor.mix",
+      "range_percent": [
+        0,
+        100
+      ],
+      "default_percent": 100,
+      "live_ramp_ms": 12,
+      "native_preset_schema": 9,
+      "browser_scene_schema": 15,
+      "native_legacy_schemas": "v1-v8 default Mix to 100% wet",
+      "browser_legacy_schemas": "v1-v14 default Mix to 100% wet",
       "transition_frames": 256,
-      "scope": "browser scenes and reviewed portable scene share only"
+      "scope": "existing MBC block; native presets and browser scenes/share/library"
     },
     "verification": {
-      "scene_share": "make -s web-test-scene-share passes: v14 retains true through export/import, v13 browser storage remains readable without an invented MBC value, malformed values reject before mutation, and the test performs no network or device requests. Control-only persistence adds 0% DSP callback work.",
-      "playback_and_restore": "make -s web-test-effect-switch-continuity-cached passes with the local prerecorded stereo guitar DI. A v14 restore retains true; legacy v13 restores Off. The same Worklet remains active, with no silent blocks. MBC/chain/WASM memory stays 2,328 / 103,907,084 / 120,848,384 B. Parameter-only restore maximum step is 0.003927.",
-      "combined_transition": "The regression uses the local prerecorded Guitar-TECHS stereo DI at 48 kHz/48,000 frames. The pre-fix maximum step was 0.057218 against the generic 0.025504 limit. After warming bypassed crossover state, three consecutive `make -s web-test-mbc-peak-maximize-scene-cached` runs and the full `make -s web-test-effect-switch-continuity-cached` run passed. Each focused run measured 0.00993218 against the strict 0.02550357 bound, with no silent blocks and no AudioWorklet restart. Native Thru/HPF-off and Mute/HPF-on first-active-block comparisons pass below 1e-6 maximum sample error.",
-      "audio_boundary": "This persistence change adds no processing stage or conversion. Endpoint capture decodes once, effects share Float32, and final render encodes once; no per-effect ADC/DAC or PCM conversion.",
-      "documentation": "README.md, IMPLEMENTATION_CHECKLIST.md, and LATENCY_AND_QUALITY.md retain browser schema v14, compatibility and pre-fix measurements, and now record the resolved transition, matched bypass CPU profile, and remaining manual device checks.",
-      "pre_fix_combined_transition": "Enabling MBC and restoring Peak Maximize together has no silent blocks or Worklet restart, but measured maximum adjacent-sample step is 0.057218 against the generic 0.025504 limit. This does not meet the generic click-step bound and is not claimed click-free; investigate separately.",
-      "bypassed_cpu": "A matched 48 kHz stereo/128-frame Linux Release benchmark on Ryzen 9 5950X compares the old passthrough/Mute-fill plus peak-state-reset body with the warmed crossover path, using 3,000 warm-up and 20,000 measured callbacks. With HPF off, p95 rose from 0.0011% to 0.2269% of the 2.6667 ms callback deadline; with HPF on, it rose from 0.0011% to 0.2794%. The four profiles had zero callback allocations and deadline misses; native effect state remains 2,344 B. Browser per-effect CPU readings are unavailable because p50/p95 quantize to zero and only 2–3 of 376 samples were nonzero.",
-      "windows_validation": "`make -s test-multiband-compressor` and `make -s test-windows-host` pass; the Windows host target passes 9/9 tests. `make -s windows-cross-build` compiles the updated shared DSP and benchmark. No physical Windows endpoint was tested."
+      "automated_targets": "`make -s test-multiband-compressor test-preset-document test-preset-graph-runtime test-linux-jack-preset-graph test-windows-preset-host web-test-scene-share web-test-preset-share web-test-preset-library web-test-multiband-compressor-cached web-test-diagnostics test-docs research-verify` and `git diff --check` pass. The Windows host target includes its MinGW build and Wine CLI smoke test.",
+      "preset_scene_continuity": "HeadlessChrome 151 with local Guitar-TECHS stereo DI imports a native v9 preset at 60% Mix, switches to a scene at 40%, and returns to 60%. The same AudioWorklet remains active, no silent blocks are reported, and effect/chain/WASM memory remains stable. Native Linux JACK and Windows saved-preset graph tests pass.",
+      "cpu_memory_latency": "At 48 kHz stereo/128 frames on Ryzen 9 5950X Release, 50% Mix measured mean/p50/p95/p99/p99.9/max CPU of 0.4131/0.4001/0.5025/0.6908/0.9462/8.9170% of the 2.667 ms callback budget; default 100% wet measured 0.4833/0.4793/0.4826/0.6881/0.8097/1.6231%. Both runs had zero processing allocations and deadline misses. Scheduler variation does not support a stable incremental Mix CPU claim. Native state is 2,368 B (+24 B); active browser/WASM state is 2,348 B (+20 B). No extra audio buffer or fixed latency was added.",
+      "audio_boundary": "The host decodes input once, processes shared Float32 through the effect chain, then encodes output once. No per-effect ADC/DAC or PCM conversion was added.",
+      "documentation": "README.md, IMPLEMENTATION_CHECKLIST.md, and LATENCY_AND_QUALITY.md document the control, compatibility, benchmark, memory, and endpoint-conversion boundary."
     },
     "remaining": [
-      "Add the parameter to strict versioned native preset save/import and Windows/Linux saved-preset paths, with legacy Off defaults and continuity tests.",
-      "Physical listening and sustained Android/Linux/Windows device validation remain manual."
+      "Implement and measure per-band harmonic modes only after documenting their independent controls and default behavior; this is a separate pending MBC item.",
+      "Physical listening and sustained Android/Linux/Windows endpoint validation remain manual."
     ],
-    "implementation_commit": "e1dce1719167318c9cfa3a65bca5a5badb5b556c",
-    "status": "Browser scene/share persistence is published in 5ab45f9aaa973c41dfcdd7db397552fefcb1a8f3 and the bypassed-crossover warm-state fix is published in e1dce1719167318c9cfa3a65bca5a5badb5b556c on upstream main. The pre-fix combined MBC-enable/Peak-Maximize scene restore reached a 0.057218 adjacent-sample step against a 0.025504 limit. After the fix, three focused HeadlessChrome runs and the full continuity run measured 0.00993218 against a strict 0.02550357 bound, without silent blocks or an AudioWorklet restart. The native/host preset scope and physical device listening remain separate checks.",
-    "qualification": "This is persistence for an independently project-authored Multifx control. It makes no ToneGrid source, DSP, or sound-parity claim.",
-    "scene_persistence_commit": "5ab45f9aaa973c41dfcdd7db397552fefcb1a8f3",
-    "transition_fix_commit": "e1dce1719167318c9cfa3a65bca5a5badb5b556c"
+    "implementation_commit": "25143eb94a81cea403c0488fd47b2a018daa3619",
+    "status": "Project-authored phase-aligned dry/wet Mix is published on upstream main. Native preset schema v9 and browser scene schema v15 preserve the control; native v1-v8 and browser v1-v14 migrations default to 100% wet. The local Guitar-TECHS preset/scene path restores 60%/40%/60% without silent blocks or Worklet restart. No new audio buffer, fixed latency, processing allocation, or per-effect endpoint conversion was added. Physical listening and sustained Android/Linux/Windows device checks remain open.",
+    "qualification": "The Mix control is independently authored. Similarity to a source parameter does not establish copied implementation or sound parity."
   },
   "continuation_cursor": {
     "task": "Flagship effects implementation and capability audit",
@@ -49,6 +50,44 @@
     "qualification": "The project Chorus phase reset is covered across native and browser/WASM with retained state; the official manual documents generic LFO-based TAP reset but does not explicitly name Chorus or its phase. Continue the exact-source Stadium audit while preserving the blocked 3 OSC Synth question and all independent research queues."
   },
   "completed_checkpoints": [
+    {
+      "name": "MBC phase-aligned Mix — native v9 / browser scene v15",
+      "date": "2026-12-19",
+      "device": "Linux Ryzen 9 5950X Release measurements and HeadlessChrome 151 using the existing local prerecorded Guitar-TECHS stereo DI; native Linux JACK and Windows WASAPI preset paths were automated, but no physical endpoint was tested.",
+      "feature": "Add a project-authored 0-100% phase-aligned dry/wet Mix to the existing Dynamics Multiband Compressor (picker ID 45/display 46), default 100% wet with a 12 ms live ramp, and persist it through strict native preset schema v9 and browser scene schema v15. No effect row or ToneGrid DSP parity is claimed.",
+      "category": "Dynamics / multiband compressor mix and persistence",
+      "picker_index": 45,
+      "display_number": 46,
+      "project_controls": {
+        "parameter": "multiband-compressor.mix",
+        "range_percent": [
+          0,
+          100
+        ],
+        "default_percent": 100,
+        "live_ramp_ms": 12,
+        "native_preset_schema": 9,
+        "browser_scene_schema": 15,
+        "native_legacy_schemas": "v1-v8 default Mix to 100% wet",
+        "browser_legacy_schemas": "v1-v14 default Mix to 100% wet",
+        "transition_frames": 256,
+        "scope": "existing MBC block; native presets and browser scenes/share/library"
+      },
+      "verification": {
+        "automated_targets": "`make -s test-multiband-compressor test-preset-document test-preset-graph-runtime test-linux-jack-preset-graph test-windows-preset-host web-test-scene-share web-test-preset-share web-test-preset-library web-test-multiband-compressor-cached web-test-diagnostics test-docs research-verify` and `git diff --check` pass. The Windows host target includes its MinGW build and Wine CLI smoke test.",
+        "preset_scene_continuity": "HeadlessChrome 151 with local Guitar-TECHS stereo DI imports a native v9 preset at 60% Mix, switches to a scene at 40%, and returns to 60%. The same AudioWorklet remains active, no silent blocks are reported, and effect/chain/WASM memory remains stable. Native Linux JACK and Windows saved-preset graph tests pass.",
+        "cpu_memory_latency": "At 48 kHz stereo/128 frames on Ryzen 9 5950X Release, 50% Mix measured mean/p50/p95/p99/p99.9/max CPU of 0.4131/0.4001/0.5025/0.6908/0.9462/8.9170% of the 2.667 ms callback budget; default 100% wet measured 0.4833/0.4793/0.4826/0.6881/0.8097/1.6231%. Both runs had zero processing allocations and deadline misses. Scheduler variation does not support a stable incremental Mix CPU claim. Native state is 2,368 B (+24 B); active browser/WASM state is 2,348 B (+20 B). No extra audio buffer or fixed latency was added.",
+        "audio_boundary": "The host decodes input once, processes shared Float32 through the effect chain, then encodes output once. No per-effect ADC/DAC or PCM conversion was added.",
+        "documentation": "README.md, IMPLEMENTATION_CHECKLIST.md, and LATENCY_AND_QUALITY.md document the control, compatibility, benchmark, memory, and endpoint-conversion boundary."
+      },
+      "remaining": [
+        "Implement and measure per-band harmonic modes only after documenting their independent controls and default behavior; this is a separate pending MBC item.",
+        "Physical listening and sustained Android/Linux/Windows endpoint validation remain manual."
+      ],
+      "implementation_commit": "25143eb94a81cea403c0488fd47b2a018daa3619",
+      "status": "Project-authored phase-aligned dry/wet Mix is published on upstream main. Native preset schema v9 and browser scene schema v15 preserve the control; native v1-v8 and browser v1-v14 migrations default to 100% wet. The local Guitar-TECHS preset/scene path restores 60%/40%/60% without silent blocks or Worklet restart. No new audio buffer, fixed latency, processing allocation, or per-effect endpoint conversion was added. Physical listening and sustained Android/Linux/Windows device checks remain open.",
+      "qualification": "The Mix control is independently authored. Similarity to a source parameter does not establish copied implementation or sound parity."
+    },
     {
       "name": "ToneGrid feature/bassv1 TRI-DRIVE parameter bounds audit",
       "date": "2026-12-19",
@@ -14535,20 +14574,20 @@
     }
   ],
   "previous_checkpoint": {
-    "name": "ToneGrid TRI-COMP — independent MBC sample-peak maximizer",
-    "date": "2026-12-19",
-    "category": "Dynamics",
-    "picker_index": 45,
-    "display_number": 46,
-    "status": "Implementation commit 74ac82f60c91e4b397898ec452683851970536e1 is published on upstream main. Focused native, offline, browser/WASM, portable Windows, preset/effect continuity, Android/Linux boundary, benchmark, and MinGW checks pass. Manual listening and physical-device checks remain open."
-  },
-  "current_checkpoint": {
     "name": "MBC browser scene persistence — Peak Maximize",
     "date": "2026-12-19",
     "category": "Dynamics / browser scene persistence",
     "picker_index": 45,
     "display_number": 46,
     "status": "Browser scene/share persistence is published in 5ab45f9aaa973c41dfcdd7db397552fefcb1a8f3 and the bypassed-crossover warm-state fix is published in e1dce1719167318c9cfa3a65bca5a5badb5b556c on upstream main. The pre-fix combined MBC-enable/Peak-Maximize scene restore reached a 0.057218 adjacent-sample step against a 0.025504 limit. After the fix, three focused HeadlessChrome runs and the full continuity run measured 0.00993218 against a strict 0.02550357 bound, without silent blocks or an AudioWorklet restart. The native/host preset scope and physical device listening remain separate checks."
+  },
+  "current_checkpoint": {
+    "name": "MBC phase-aligned Mix — native v9 / browser scene v15",
+    "date": "2026-12-19",
+    "category": "Dynamics / multiband compressor mix and persistence",
+    "picker_index": 45,
+    "display_number": 46,
+    "status": "Project-authored phase-aligned dry/wet Mix is published on upstream main. Native preset schema v9 and browser scene schema v15 preserve the control; native v1-v8 and browser v1-v14 migrations default to 100% wet. The local Guitar-TECHS preset/scene path restores 60%/40%/60% without silent blocks or Worklet restart. No new audio buffer, fixed latency, processing allocation, or per-effect endpoint conversion was added. Physical listening and sustained Android/Linux/Windows device checks remain open."
   },
   "next_research": [
     {
@@ -14841,6 +14880,44 @@
     }
   ],
   "active_goal_checkpoints": [
+    {
+      "name": "MBC phase-aligned Mix — native v9 / browser scene v15",
+      "date": "2026-12-19",
+      "device": "Linux Ryzen 9 5950X Release measurements and HeadlessChrome 151 using the existing local prerecorded Guitar-TECHS stereo DI; native Linux JACK and Windows WASAPI preset paths were automated, but no physical endpoint was tested.",
+      "feature": "Add a project-authored 0-100% phase-aligned dry/wet Mix to the existing Dynamics Multiband Compressor (picker ID 45/display 46), default 100% wet with a 12 ms live ramp, and persist it through strict native preset schema v9 and browser scene schema v15. No effect row or ToneGrid DSP parity is claimed.",
+      "category": "Dynamics / multiband compressor mix and persistence",
+      "picker_index": 45,
+      "display_number": 46,
+      "project_controls": {
+        "parameter": "multiband-compressor.mix",
+        "range_percent": [
+          0,
+          100
+        ],
+        "default_percent": 100,
+        "live_ramp_ms": 12,
+        "native_preset_schema": 9,
+        "browser_scene_schema": 15,
+        "native_legacy_schemas": "v1-v8 default Mix to 100% wet",
+        "browser_legacy_schemas": "v1-v14 default Mix to 100% wet",
+        "transition_frames": 256,
+        "scope": "existing MBC block; native presets and browser scenes/share/library"
+      },
+      "verification": {
+        "automated_targets": "`make -s test-multiband-compressor test-preset-document test-preset-graph-runtime test-linux-jack-preset-graph test-windows-preset-host web-test-scene-share web-test-preset-share web-test-preset-library web-test-multiband-compressor-cached web-test-diagnostics test-docs research-verify` and `git diff --check` pass. The Windows host target includes its MinGW build and Wine CLI smoke test.",
+        "preset_scene_continuity": "HeadlessChrome 151 with local Guitar-TECHS stereo DI imports a native v9 preset at 60% Mix, switches to a scene at 40%, and returns to 60%. The same AudioWorklet remains active, no silent blocks are reported, and effect/chain/WASM memory remains stable. Native Linux JACK and Windows saved-preset graph tests pass.",
+        "cpu_memory_latency": "At 48 kHz stereo/128 frames on Ryzen 9 5950X Release, 50% Mix measured mean/p50/p95/p99/p99.9/max CPU of 0.4131/0.4001/0.5025/0.6908/0.9462/8.9170% of the 2.667 ms callback budget; default 100% wet measured 0.4833/0.4793/0.4826/0.6881/0.8097/1.6231%. Both runs had zero processing allocations and deadline misses. Scheduler variation does not support a stable incremental Mix CPU claim. Native state is 2,368 B (+24 B); active browser/WASM state is 2,348 B (+20 B). No extra audio buffer or fixed latency was added.",
+        "audio_boundary": "The host decodes input once, processes shared Float32 through the effect chain, then encodes output once. No per-effect ADC/DAC or PCM conversion was added.",
+        "documentation": "README.md, IMPLEMENTATION_CHECKLIST.md, and LATENCY_AND_QUALITY.md document the control, compatibility, benchmark, memory, and endpoint-conversion boundary."
+      },
+      "remaining": [
+        "Implement and measure per-band harmonic modes only after documenting their independent controls and default behavior; this is a separate pending MBC item.",
+        "Physical listening and sustained Android/Linux/Windows endpoint validation remain manual."
+      ],
+      "implementation_commit": "25143eb94a81cea403c0488fd47b2a018daa3619",
+      "status": "Project-authored phase-aligned dry/wet Mix is published on upstream main. Native preset schema v9 and browser scene schema v15 preserve the control; native v1-v8 and browser v1-v14 migrations default to 100% wet. The local Guitar-TECHS preset/scene path restores 60%/40%/60% without silent blocks or Worklet restart. No new audio buffer, fixed latency, processing allocation, or per-effect endpoint conversion was added. Physical listening and sustained Android/Linux/Windows device checks remain open.",
+      "qualification": "The Mix control is independently authored. Similarity to a source parameter does not establish copied implementation or sound parity."
+    },
     {
       "name": "MBC browser scene persistence — Peak Maximize",
       "date": "2026-12-19",
