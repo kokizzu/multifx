@@ -1111,13 +1111,17 @@ void test_mbc_mix_and_peak_maximize_saved_preset_and_gapless_switch() {
 
     auto preset = document("preset.mbc-peak-maximize", {
         stage("stage.mbc", "multiband-compressor", false,
-              {boolean("peak_maximize", false), number("mix", 1.0)})});
+              {boolean("peak_maximize", false), number("mix", 1.0),
+               choice("low_harmonic_mode", "clean"),
+               choice("mid_harmonic_mode", "clean"),
+               choice("high_harmonic_mode", "clean")})});
     Scene scene;
     scene.id = "scene.maximized";
     scene.name = "Maximized";
     scene.overrides.push_back(SceneOverride{
         "stage.mbc", true,
-        {boolean("peak_maximize", true), number("mix", 0.0)}});
+        {boolean("peak_maximize", true), number("mix", 0.0),
+         choice("mid_harmonic_mode", "dist2")}});
     preset.scenes.push_back(scene);
 
     PresetGraphRuntime runtime;

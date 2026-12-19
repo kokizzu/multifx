@@ -47,8 +47,11 @@ constexpr std::array<std::string_view, 2U> kGuitarGraphicEQBandwidthModes{
 constexpr std::array<std::string_view, 2U> kGuitarGraphicEQOuterBandModes{
     "peaking", "shelving"};
 constexpr std::array<std::string_view, 1U> kToneTiltParameters{"gain_db"};
-constexpr std::array<std::string_view, 2U> kMultibandCompressorParameters{
-    "peak_maximize", "mix"};
+constexpr std::array<std::string_view, 5U> kMultibandCompressorParameters{
+    "peak_maximize", "mix", "low_harmonic_mode", "mid_harmonic_mode",
+    "high_harmonic_mode"};
+constexpr std::array<std::string_view, 3U> kMultibandHarmonicModes{
+    "clean", "dist2", "dist3"};
 constexpr std::size_t kMaximumBlockFrames = 8192U;
 constexpr std::size_t kMaximumNamSlots = 9U;
 constexpr std::size_t kMaximumPresetIdentifierBytes = 64U;
@@ -602,6 +605,21 @@ struct PresetGraphRuntime::Impl final {
                     !parameter_value(stage, "mix", 1.0, 0.0, 1.0,
                                      parameters.mix, error)) {
                     return nullptr;
+                }
+                constexpr std::array<std::string_view, 3U> mode_parameter_ids{
+                    "low_harmonic_mode", "mid_harmonic_mode",
+                    "high_harmonic_mode"};
+                for (std::size_t band = 0U; band < mode_parameter_ids.size();
+                     ++band) {
+                    std::string mode;
+                    if (!choice_value(stage, mode_parameter_ids[band], "clean",
+                                      kMultibandHarmonicModes, mode, error)) {
+                        return nullptr;
+                    }
+                    parameters.bands[band].harmonic_mode = mode == "dist2"
+                        ? MultibandHarmonicMode::Dist2
+                        : mode == "dist3" ? MultibandHarmonicMode::Dist3
+                                           : MultibandHarmonicMode::Clean;
                 }
                 effect = std::make_unique<MultibandCompressor>(
                     sample_rate_hz, channels, parameters);

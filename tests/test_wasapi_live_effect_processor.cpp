@@ -8374,6 +8374,7 @@ bool test_fet_compressor_external_sidechain_wasapi_path_and_performance() {
 }
 
 bool test_multiband_compressor_sidechain_option_parser() {
+    using tabletfx::MultibandHarmonicMode;
     using tabletfx::audio::WasapiLiveEffectId;
     using tabletfx::audio::WasapiLiveHostOptions;
     using tabletfx::audio::parse_wasapi_live_host_options;
@@ -8416,10 +8417,26 @@ bool test_multiband_compressor_sidechain_option_parser() {
     constexpr std::array<std::string_view, 3U> wrong_effect_peak_maximize_args{
         "--effect", "peak-limiter",
         "--multiband-peak-maximize"};
+    constexpr std::array<std::string_view, 8U> harmonic_mode_args{
+        "--effect", "multiband-compressor",
+        "--multiband-low-harmonic-mode", "dist2",
+        "--multiband-mid-harmonic-mode", "dist3",
+        "--multiband-high-harmonic-mode", "clean"};
+    constexpr std::array<std::string_view, 4U> invalid_harmonic_mode_args{
+        "--effect", "multiband-compressor",
+        "--multiband-mid-harmonic-mode", "tape"};
+    constexpr std::array<std::string_view, 4U> wrong_effect_harmonic_mode_args{
+        "--effect", "peak-limiter",
+        "--multiband-low-harmonic-mode", "dist2"};
+    constexpr std::array<std::string_view, 3U> missing_harmonic_mode_args{
+        "--effect", "multiband-compressor",
+        "--multiband-low-harmonic-mode"};
     return expect(parse_wasapi_live_host_options(defaults, options, error) &&
                       !options.multiband_compressor_external_sidechain &&
                       !options.multiband_compressor.low_band_audio_high_pass &&
                       !options.multiband_compressor.peak_maximize &&
+                      options.multiband_compressor.bands[0].harmonic_mode ==
+                          MultibandHarmonicMode::Clean &&
                       options.multiband_compressor.bands[0].ratio == 1.0F,
                   "Multiband Compressor defaults to Block Input, disabled optional controls, and neutral band ratios") &&
            expect(parse_wasapi_live_host_options(external_args, options, error) &&
@@ -8441,6 +8458,15 @@ bool test_multiband_compressor_sidechain_option_parser() {
                       options.selected_effect == WasapiLiveEffectId::multiband_compressor &&
                       options.multiband_compressor.peak_maximize,
                   "parse the project peak-maximizer option") &&
+           expect(parse_wasapi_live_host_options(
+                      harmonic_mode_args, options, error) &&
+                      options.multiband_compressor.bands[0].harmonic_mode ==
+                          MultibandHarmonicMode::Dist2 &&
+                      options.multiband_compressor.bands[1].harmonic_mode ==
+                          MultibandHarmonicMode::Dist3 &&
+                      options.multiband_compressor.bands[2].harmonic_mode ==
+                          MultibandHarmonicMode::Clean,
+                  "parse the three independently selectable Windows harmonic modes") &&
            expect(parse_wasapi_live_host_options(block_args, options, error) &&
                       !options.multiband_compressor_external_sidechain,
                   "parse Multiband Compressor Block Input routing") &&
@@ -8451,8 +8477,14 @@ bool test_multiband_compressor_sidechain_option_parser() {
                           wrong_effect_peak_maximize_args, options, error) &&
                       !parse_wasapi_live_host_options(invalid_source_args, options, error) &&
                       !parse_wasapi_live_host_options(invalid_ratio_args, options, error) &&
-                      !parse_wasapi_live_host_options(invalid_link_args, options, error),
-                  "reject Multiband Compressor routing on another effect, unknown source, or out-of-range controls");
+                      !parse_wasapi_live_host_options(invalid_link_args, options, error) &&
+                      !parse_wasapi_live_host_options(invalid_harmonic_mode_args,
+                                                      options, error) &&
+                      !parse_wasapi_live_host_options(wrong_effect_harmonic_mode_args,
+                                                      options, error) &&
+                      !parse_wasapi_live_host_options(missing_harmonic_mode_args,
+                                                      options, error),
+                  "reject Multiband Compressor routing on another effect, invalid mode, missing mode, or out-of-range controls");
 }
 
 bool test_multiband_compressor_external_sidechain_wasapi_path_and_performance() {
@@ -14597,6 +14629,7 @@ int main(int argc, char** argv) {
                         !processor.callback_failed(),
                     "Windows midpoint linearly scales the stereo side signal")) return 1;
     }
+
     {
         WasapiLiveEffectProcessor processor;
         const WasapiRuntimeInfo stereo_to_mono{48000U, 128U, 2U, 1U};
@@ -14634,6 +14667,7 @@ int main(int argc, char** argv) {
                         !processor.ready(),
                     "reject mono guitar synth sample rate above its 96 kHz limit")) return 1;
     }
+
 
     {
         WasapiLiveEffectProcessor processor;

@@ -36,7 +36,20 @@ void MultibandCompressor::configure(
     peak_maximizer_gain_ = 1.0F;
     peak_maximizer_disable_ramp_remaining_ = 0U;
     peak_maximizer_disable_gain_step_ = 0.0F;
+    harmonic_mode_mix_ = {};
+    harmonic_mode_step_ = {};
+    harmonic_mode_ramp_remaining_ = {};
+    harmonic_dc_x1_ = {};
+    harmonic_dc_y1_ = {};
+    harmonic_dc_initialized_ = {};
+    for (auto& mix : harmonic_mode_mix_) {
+        mix[static_cast<std::size_t>(MultibandHarmonicMode::Clean)] = 1.0F;
+    }
+    harmonic_dc_blocker_coefficient_ = std::exp(
+        -2.0F * kPi * kHarmonicDcBlockerHz / sample_rate_);
     set_parameters(parameters);
+    restart_harmonic_modes_from_clean();
+    was_bypassed_ = false;
 }
 
 void MultibandCompressor::set_parameters(
@@ -88,7 +101,9 @@ void MultibandCompressor::set_parameters(
             static_cast<float>(peak_maximizer_disable_ramp_remaining_);
     }
 
-    for (MultibandBandParameters& band : parameters.bands) {
+    for (std::size_t band_index = 0U; band_index < kBandCount;
+         ++band_index) {
+        MultibandBandParameters& band = parameters.bands[band_index];
         band.threshold_db = bounded(band.threshold_db, -18.0F, -60.0F, 0.0F);
         band.ratio = bounded(band.ratio, 1.0F, 1.0F, 20.0F);
         band.attack_ms = bounded(band.attack_ms, 10.0F, 0.1F, 200.0F);
@@ -98,6 +113,28 @@ void MultibandCompressor::set_parameters(
         if (band.detector != MultibandDetector::Rms &&
             band.detector != MultibandDetector::Peak) {
             band.detector = MultibandDetector::Rms;
+        }
+        if (band.harmonic_mode != MultibandHarmonicMode::Clean &&
+            band.harmonic_mode != MultibandHarmonicMode::Dist2 &&
+            band.harmonic_mode != MultibandHarmonicMode::Dist3) {
+            band.harmonic_mode = MultibandHarmonicMode::Clean;
+        }
+        if (band.harmonic_mode !=
+            parameters_.bands[band_index].harmonic_mode) {
+            const std::size_t ramp_frames = std::max<std::size_t>(
+                1U, static_cast<std::size_t>(std::lround(
+                        static_cast<double>(sample_rate_) *
+                        kHarmonicModeRampMs / 1000.0)));
+            auto& mix = harmonic_mode_mix_[band_index];
+            auto& step = harmonic_mode_step_[band_index];
+            const std::size_t target =
+                static_cast<std::size_t>(band.harmonic_mode);
+            harmonic_mode_ramp_remaining_[band_index] = ramp_frames;
+            for (std::size_t mode = 0U; mode < mix.size(); ++mode) {
+                const float target_mix = mode == target ? 1.0F : 0.0F;
+                step[mode] = (target_mix - mix[mode]) /
+                             static_cast<float>(ramp_frames);
+            }
         }
     }
     const float high_pass_target =
@@ -170,6 +207,10 @@ void MultibandCompressor::process_impl(
     std::uint16_t detector_channels) noexcept {
     if (channels != channels_ || channels == 0) {
         return;
+    }
+    if (was_bypassed_) {
+        restart_harmonic_modes_from_clean();
+        was_bypassed_ = false;
     }
 
     const float output_level_gain = db_to_linear(parameters_.output_level_db);
@@ -350,6 +391,9 @@ void MultibandCompressor::process_impl(
                 parameters_.cross_band_link *
                     (maximum_reduction_db - band_reduction_db[band]);
             const float compression = db_to_linear(-linked_reduction_db);
+            const bool harmonic_mode_active =
+                harmonic_mode_ramp_remaining_[band] > 0U ||
+                band_parameters.harmonic_mode != MultibandHarmonicMode::Clean;
             for (std::uint16_t channel = 0; channel < channels_; ++channel) {
                 float band_sample = band_audio[band][channel] * compression;
                 if (band == 0U &&
@@ -361,10 +405,17 @@ void MultibandCompressor::process_impl(
                     band_sample += low_band_audio_high_pass_mix_ *
                                    (filtered - band_sample);
                 }
+                if (harmonic_mode_active) {
+                    band_sample = process_harmonic_mode(
+                        band, channel, band_sample);
+                }
                 if (!band_parameters.muted) {
                     wet_output[channel] += band_sample * band_level_gain_[band] *
                                            output_level_gain * balance_gain[channel];
                 }
+            }
+            if (harmonic_mode_active) {
+                advance_harmonic_mode(band);
             }
         }
 
@@ -454,9 +505,11 @@ void MultibandCompressor::process_bypassed(
     std::span<float> interleaved, std::uint16_t channels) noexcept {
     if (channels == channels_ && channels != 0U &&
         interleaved.size() % channels == 0U) {
+        was_bypassed_ = true;
         const std::size_t frames = interleaved.size() / channels;
         for (std::size_t frame = 0U; frame < frames; ++frame) {
-            std::array<float, kMaximumChannels> low_band_audio{};
+            std::array<std::array<float, kMaximumChannels>, kBandCount>
+                band_audio{};
             const std::size_t offset = frame * channels;
             for (std::uint16_t channel = 0U; channel < channels; ++channel) {
                 const float input = std::clamp(
@@ -468,11 +521,11 @@ void MultibandCompressor::process_bypassed(
                     0U, input, channel, kProgramLowMidPath);
                 const float above_low = run_crossover_high(
                     0U, input, channel, kProgramLowMidPath);
-                low_band_audio[channel] = run_crossover_allpass(
+                band_audio[0U][channel] = run_crossover_allpass(
                     1U, low_band, channel, kProgramLowMidPath);
-                (void)run_crossover_low(
+                band_audio[1U][channel] = run_crossover_low(
                     1U, above_low, channel, kProgramMidHighPath);
-                (void)run_crossover_high(
+                band_audio[2U][channel] = run_crossover_high(
                     1U, above_low, channel, kProgramMidHighPath);
             }
 
@@ -507,7 +560,7 @@ void MultibandCompressor::process_bypassed(
                 for (std::uint16_t channel = 0U; channel < channels;
                      ++channel) {
                     const float band_sample =
-                        low_band_audio[channel] * compression;
+                        band_audio[0U][channel] * compression;
                     (void)run_biquad(
                         band_sample, low_band_audio_high_pass_state_[channel],
                         low_band_audio_high_pass_coefficients_);
@@ -553,14 +606,93 @@ void MultibandCompressor::reset() noexcept {
         ? (mix_target_ - mix_) / static_cast<float>(mix_ramp_remaining_)
         : 0.0F;
     band_state_ = {};
+    harmonic_dc_x1_ = {};
+    harmonic_dc_y1_ = {};
+    harmonic_dc_initialized_ = {};
+    was_bypassed_ = false;
     peak_maximizer_envelope_ = 0.0F;
     peak_maximizer_target_gain_ = 1.0F;
     peak_maximizer_gain_ = 1.0F;
     peak_maximizer_disable_gain_step_ = 0.0F;
     peak_maximizer_disable_ramp_remaining_ = 0U;
+    restart_harmonic_modes_from_clean();
     for (std::size_t band = 0; band < kBandCount; ++band) {
         effective_attack_ms_[band] = parameters_.bands[band].attack_ms;
         effective_release_ms_[band] = parameters_.bands[band].release_ms;
+    }
+}
+
+float MultibandCompressor::run_harmonic_mode(
+    std::size_t band, std::uint16_t channel, float input,
+    MultibandHarmonicMode mode) noexcept {
+    if (mode == MultibandHarmonicMode::Clean) {
+        return input;
+    }
+    const float magnitude = std::abs(input);
+    const float normalized = input / (1.0F + magnitude);
+    if (mode == MultibandHarmonicMode::Dist2) {
+        const float shaped = normalized + 0.35F * normalized * normalized;
+        if (!harmonic_dc_initialized_[band][channel]) {
+            harmonic_dc_x1_[band][channel] = shaped;
+            harmonic_dc_y1_[band][channel] = 0.0F;
+            harmonic_dc_initialized_[band][channel] = true;
+            return 0.0F;
+        }
+        const float output = shaped - harmonic_dc_x1_[band][channel] +
+            harmonic_dc_blocker_coefficient_ *
+                harmonic_dc_y1_[band][channel];
+        harmonic_dc_x1_[band][channel] = shaped;
+        harmonic_dc_y1_[band][channel] = output;
+        return output;
+    }
+    // Odd-symmetric cubic saturation emphasizes odd harmonics while the
+    // shared rational normalization bounds high-level inputs without a
+    // separate limiter, lookahead, buffer, or oversampling delay.
+    return normalized * (1.30F - 0.30F * normalized * normalized);
+}
+
+float MultibandCompressor::process_harmonic_mode(
+    std::size_t band, std::uint16_t channel, float input) noexcept {
+    if (harmonic_mode_ramp_remaining_[band] == 0U) {
+        return run_harmonic_mode(
+            band, channel, input, parameters_.bands[band].harmonic_mode);
+    }
+    constexpr std::array<MultibandHarmonicMode, 3U> modes{
+        MultibandHarmonicMode::Clean, MultibandHarmonicMode::Dist2,
+        MultibandHarmonicMode::Dist3};
+    float output = 0.0F;
+    for (std::size_t mode = 0U; mode < modes.size(); ++mode) {
+        const float weight = harmonic_mode_mix_[band][mode];
+        if (weight != 0.0F) {
+            output += weight * run_harmonic_mode(
+                band, channel, input, modes[mode]);
+        }
+    }
+    return output;
+}
+
+void MultibandCompressor::advance_harmonic_mode(std::size_t band) noexcept {
+    if (harmonic_mode_ramp_remaining_[band] == 0U) {
+        return;
+    }
+    auto& mix = harmonic_mode_mix_[band];
+    const auto& step = harmonic_mode_step_[band];
+    for (std::size_t mode = 0U; mode < mix.size(); ++mode) {
+        mix[mode] += step[mode];
+    }
+    --harmonic_mode_ramp_remaining_[band];
+    if (harmonic_mode_ramp_remaining_[band] == 0U) {
+        mix = {};
+        const std::size_t target = static_cast<std::size_t>(
+            parameters_.bands[band].harmonic_mode);
+        mix[target] = 1.0F;
+        harmonic_mode_step_[band] = {};
+        if (target !=
+            static_cast<std::size_t>(MultibandHarmonicMode::Dist2)) {
+            harmonic_dc_initialized_[band] = {};
+            harmonic_dc_x1_[band] = {};
+            harmonic_dc_y1_[band] = {};
+        }
     }
 }
 
@@ -837,6 +969,35 @@ void MultibandCompressor::prepare_time_coefficients() noexcept {
 void MultibandCompressor::prepare_band_levels() noexcept {
     for (std::size_t band = 0; band < kBandCount; ++band) {
         band_level_gain_[band] = db_to_linear(parameters_.bands[band].level_db);
+    }
+}
+
+void MultibandCompressor::restart_harmonic_modes_from_clean() noexcept {
+    harmonic_mode_mix_ = {};
+    harmonic_mode_step_ = {};
+    harmonic_mode_ramp_remaining_ = {};
+    harmonic_dc_x1_ = {};
+    harmonic_dc_y1_ = {};
+    harmonic_dc_initialized_ = {};
+    for (std::size_t band = 0U; band < kBandCount; ++band) {
+        harmonic_mode_mix_[band][
+            static_cast<std::size_t>(MultibandHarmonicMode::Clean)] = 1.0F;
+        const std::size_t target = static_cast<std::size_t>(
+            parameters_.bands[band].harmonic_mode);
+        if (target ==
+            static_cast<std::size_t>(MultibandHarmonicMode::Clean)) {
+            continue;
+        }
+        const std::size_t ramp_frames = std::max<std::size_t>(
+            1U, static_cast<std::size_t>(std::lround(
+                    static_cast<double>(sample_rate_) *
+                    kHarmonicModeRampMs / 1000.0)));
+        harmonic_mode_ramp_remaining_[band] = ramp_frames;
+        harmonic_mode_step_[band][
+            static_cast<std::size_t>(MultibandHarmonicMode::Clean)] =
+                -1.0F / static_cast<float>(ramp_frames);
+        harmonic_mode_step_[band][target] =
+            1.0F / static_cast<float>(ramp_frames);
     }
 }
 

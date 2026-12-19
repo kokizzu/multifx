@@ -19,6 +19,12 @@ enum class MultibandDetector : std::uint8_t {
     Peak,
 };
 
+enum class MultibandHarmonicMode : std::uint8_t {
+    Clean,
+    Dist2,
+    Dist3,
+};
+
 enum class MultibandBypassMode : std::uint8_t {
     Thru,
     Mute,
@@ -37,6 +43,10 @@ struct MultibandBandParameters {
     float level_db = 0.0F;
     float knee_db = 6.0F;
     MultibandDetector detector = MultibandDetector::Rms;
+    // Project-authored per-band harmonic coloration. Clean is bit-identical
+    // to the established path; Dist2/Dist3 are distinct bounded shapers and
+    // do not claim ToneGrid DSP or sound parity.
+    MultibandHarmonicMode harmonic_mode = MultibandHarmonicMode::Clean;
     bool muted = false;
 };
 
@@ -155,6 +165,8 @@ private:
     static constexpr float kLowBandAudioHighPassHz = 80.0F;
     static constexpr float kLowBandAudioHighPassRampMs = 8.0F;
     static constexpr float kMixRampMs = 12.0F;
+    static constexpr float kHarmonicModeRampMs = 8.0F;
+    static constexpr float kHarmonicDcBlockerHz = 5.0F;
     static constexpr float kPeakMaximizerCeiling = 0.99999F;
     static constexpr float kPeakMaximizerMaximumGain = 15.848932F;
     static constexpr float kPeakMaximizerReleaseMs = 250.0F;
@@ -228,6 +240,13 @@ private:
     [[nodiscard]] float time_coefficient_for(
         const TimeCoefficientTable& table, std::size_t band,
         float transient_strength) const noexcept;
+    [[nodiscard]] float run_harmonic_mode(
+        std::size_t band, std::uint16_t channel, float input,
+        MultibandHarmonicMode mode) noexcept;
+    [[nodiscard]] float process_harmonic_mode(
+        std::size_t band, std::uint16_t channel, float input) noexcept;
+    void advance_harmonic_mode(std::size_t band) noexcept;
+    void restart_harmonic_modes_from_clean() noexcept;
     void prepare_crossover() noexcept;
     void prepare_low_band_audio_high_pass() noexcept;
     void prepare_time_coefficients() noexcept;
@@ -258,6 +277,19 @@ private:
     std::array<float, kBandCount> band_level_gain_{};
     std::array<float, kBandCount> effective_attack_ms_{};
     std::array<float, kBandCount> effective_release_ms_{};
+    std::array<std::array<float, 3U>, kBandCount> harmonic_mode_mix_{{
+        {{1.0F, 0.0F, 0.0F}}, {{1.0F, 0.0F, 0.0F}},
+        {{1.0F, 0.0F, 0.0F}}}};
+    std::array<std::array<float, 3U>, kBandCount> harmonic_mode_step_{};
+    std::array<std::size_t, kBandCount> harmonic_mode_ramp_remaining_{};
+    std::array<std::array<float, kMaximumChannels>, kBandCount>
+        harmonic_dc_x1_{};
+    std::array<std::array<float, kMaximumChannels>, kBandCount>
+        harmonic_dc_y1_{};
+    std::array<std::array<bool, kMaximumChannels>, kBandCount>
+        harmonic_dc_initialized_{};
+    float harmonic_dc_blocker_coefficient_ = 0.0F;
+    bool was_bypassed_ = false;
     float auto_fast_probe_coefficient_ = 0.0F;
     float auto_slow_probe_coefficient_ = 0.0F;
     float auto_hold_decay_coefficient_ = 0.0F;

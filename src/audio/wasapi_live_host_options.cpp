@@ -1352,6 +1352,35 @@ bool parse_wasapi_live_host_options(
             multiband_compressor_option_seen = true;
             continue;
         }
+        if (option == "--multiband-low-harmonic-mode" ||
+            option == "--multiband-mid-harmonic-mode" ||
+            option == "--multiband-high-harmonic-mode") {
+            if (argument >= arguments.size()) {
+                error = std::string(option) +
+                        " requires clean, dist2, or dist3";
+                return false;
+            }
+            const std::string_view mode = arguments[argument++];
+            MultibandHarmonicMode parsed_mode = MultibandHarmonicMode::Clean;
+            if (mode == "clean") {
+                parsed_mode = MultibandHarmonicMode::Clean;
+            } else if (mode == "dist2") {
+                parsed_mode = MultibandHarmonicMode::Dist2;
+            } else if (mode == "dist3") {
+                parsed_mode = MultibandHarmonicMode::Dist3;
+            } else {
+                error = std::string(option) +
+                        " must be clean, dist2, or dist3";
+                return false;
+            }
+            const std::size_t band =
+                option.starts_with("--multiband-low-") ? 0U :
+                option.starts_with("--multiband-mid-") ? 1U : 2U;
+            parsed.multiband_compressor.bands[band].harmonic_mode =
+                parsed_mode;
+            multiband_compressor_option_seen = true;
+            continue;
+        }
         if (option == "--multiband-cross-band-link-percent") {
             if (argument >= arguments.size()) {
                 error = "--multiband-cross-band-link-percent requires a numeric value";

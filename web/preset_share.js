@@ -92,6 +92,34 @@ function requireParameterList(parameters, label, allowBoolean = false) {
   }
 }
 
+function validateMultibandParameters(parameters, schemaVersion, label, scene = false) {
+  const modeIds = [
+    "low_harmonic_mode", "mid_harmonic_mode", "high_harmonic_mode",
+  ];
+  const available = new Set([
+    ...(schemaVersion >= 8 ? ["peak_maximize"] : []),
+    ...(schemaVersion >= 9 ? ["mix"] : []),
+    ...(schemaVersion >= 10 ? modeIds : []),
+  ]);
+  const ids = new Set(parameters.map(({ id }) => id));
+  if (ids.size !== parameters.length || [...ids].some((id) => !available.has(id)) ||
+      (!scene && ids.size !== available.size) ||
+      (scene && schemaVersion < 10 && parameters.length > 0 &&
+       ids.size !== available.size)) {
+    throw new Error(`${label} Multiband Compressor parameters do not match the preset schema.`);
+  }
+  const peak = parameters.find(({ id }) => id === "peak_maximize");
+  const mix = parameters.find(({ id }) => id === "mix");
+  if ((peak && (peak.type !== "boolean" || typeof peak.value !== "boolean")) ||
+      (mix && (mix.type !== "number" || typeof mix.value !== "number" ||
+       !Number.isFinite(mix.value) || mix.value < 0 || mix.value > 1)) ||
+      parameters.some((parameter) => modeIds.includes(parameter.id) &&
+        (parameter.type !== "choice" ||
+         !["clean", "dist2", "dist3"].includes(parameter.value)))) {
+    throw new Error(`${label} Multiband Compressor parameters are invalid.`);
+  }
+}
+
 function validateOutputDsp(value, hasReverb, label, allowSpring, hasSpread = false) {
   requireExactKeys(value, hasSpread
     ? ["modulation", "delay", "reverb", "spread"]
@@ -179,8 +207,8 @@ function validatePresetShape(preset) {
     "tempo", "quality", "stages", "assets", "controllers", "scenes",
   ], ["output_dsp"], "Preset document");
   if (preset.format !== "multifx.preset" ||
-      ![2, 3, 4, 5, 6, 7, 8, 9].includes(preset.schema_version)) {
-    throw new Error("Preset sharing supports native schema versions 2 through 9.");
+      ![2, 3, 4, 5, 6, 7, 8, 9, 10].includes(preset.schema_version)) {
+    throw new Error("Preset sharing supports native schema versions 2 through 10.");
   }
   if ((preset.schema_version >= 3) !== Object.hasOwn(preset, "output_dsp")) {
     throw new Error("Preset output DSP fields do not match its schema version.");
@@ -228,24 +256,8 @@ function validatePresetShape(preset) {
     requireParameterList(stage.parameters, `Preset stage ${index + 1}`,
       stage.effect_id === "multiband-compressor" && preset.schema_version >= 8);
     if (stage.effect_id === "multiband-compressor") {
-      const peakMaximize = stage.parameters.filter(
-        (parameter) => parameter.id === "peak_maximize",
-      );
-      const mix = stage.parameters.filter((parameter) => parameter.id === "mix");
-      const expectedMbcParameterCount = preset.schema_version >= 9 ? 2
-        : preset.schema_version >= 8 ? 1 : 0;
-      if (stage.parameters.length !== expectedMbcParameterCount ||
-          (preset.schema_version >= 8 &&
-           (peakMaximize.length !== 1 || peakMaximize[0].type !== "boolean" ||
-            typeof peakMaximize[0].value !== "boolean")) ||
-          (preset.schema_version < 8 && peakMaximize.length !== 0) ||
-          (preset.schema_version >= 9 &&
-           (mix.length !== 1 || mix[0].type !== "number" ||
-            typeof mix[0].value !== "number" || !Number.isFinite(mix[0].value) ||
-            mix[0].value < 0 || mix[0].value > 1)) ||
-          (preset.schema_version < 9 && mix.length !== 0)) {
-        throw new Error("Multiband Compressor parameters do not match the preset schema.");
-      }
+      validateMultibandParameters(stage.parameters, preset.schema_version,
+        `Preset stage ${index + 1}`);
     }
     stageIds.add(stage.id);
     stagesById.set(stage.id, stage);
@@ -287,23 +299,8 @@ function validatePresetShape(preset) {
           preset.schema_version >= 8);
       if (baseStage.effect_id === "multiband-compressor" &&
           override.parameters.length > 0) {
-        const peakMaximize = override.parameters.filter(
-          (parameter) => parameter.id === "peak_maximize",
-        );
-        const mix = override.parameters.filter((parameter) => parameter.id === "mix");
-        const expectedMbcParameterCount = preset.schema_version >= 9 ? 2
-          : preset.schema_version >= 8 ? 1 : 0;
-        if (preset.schema_version < 8 ||
-            override.parameters.length !== expectedMbcParameterCount ||
-            peakMaximize.length !== 1 || peakMaximize[0].type !== "boolean" ||
-            typeof peakMaximize[0].value !== "boolean" ||
-            (preset.schema_version >= 9 &&
-             (mix.length !== 1 || mix[0].type !== "number" ||
-              typeof mix[0].value !== "number" || !Number.isFinite(mix[0].value) ||
-              mix[0].value < 0 || mix[0].value > 1)) ||
-            (preset.schema_version < 9 && mix.length !== 0)) {
-          throw new Error("Multiband Compressor scene parameters do not match the preset schema.");
-        }
+        validateMultibandParameters(override.parameters, preset.schema_version,
+          `Preset scene ${index + 1} override`, true);
       }
       overriddenStages.add(override.stage_id);
     }

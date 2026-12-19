@@ -143,6 +143,7 @@ void print_usage(const char* executable) {
                  " [--multiband-cross-band-link-percent 0..100]"
                  " [--multiband-low-band-audio-high-pass (project 80 Hz)]"
                  " [--multiband-peak-maximize (project sample-peak, max +24 dB)]"
+                 " [--multiband-{low|mid|high}-harmonic-mode clean|dist2|dist3 (project-authored, default clean)]"
                  " [--multiband-{low|mid|high}-threshold-db -60..0]"
                  " [--multiband-{low|mid|high}-ratio 1..20]"
                  " (external-right needs stereo capture: left=mono program, right=per-band detector)"

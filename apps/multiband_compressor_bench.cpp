@@ -35,6 +35,7 @@ struct Profile {
     bool external_detector;
     bool bypassed = false;
     bool pre_warm_bypass_reference = false;
+    bool switch_harmonic_mode = false;
 };
 
 struct PreWarmBypassState {
@@ -127,12 +128,22 @@ bool run_profile(const Profile& profile) {
     std::size_t deadline_misses = 0U;
     double checksum = 0.0;
     bool finite = true;
+    auto current_parameters = profile.parameters;
+    bool next_mode_is_dist2 = true;
 
     for (std::size_t callback = 0U;
          callback < kWarmupCallbacks + kMeasuredCallbacks; ++callback) {
         block = input;
         const auto start = std::chrono::steady_clock::now();
         track_process_allocations = true;
+        if (profile.switch_harmonic_mode && callback >= kWarmupCallbacks &&
+            (callback - kWarmupCallbacks) % 256U == 0U) {
+            current_parameters.bands[1].harmonic_mode = next_mode_is_dist2
+                ? tabletfx::MultibandHarmonicMode::Dist2
+                : tabletfx::MultibandHarmonicMode::Dist3;
+            effect.set_parameters(current_parameters);
+            next_mode_is_dist2 = !next_mode_is_dist2;
+        }
         if (profile.pre_warm_bypass_reference) {
             process_pre_warm_bypass_reference(
                 block, profile.parameters.bypass_mode, pre_warm_bypass_state);
@@ -176,6 +187,13 @@ bool run_profile(const Profile& profile) {
               << " callback_deadline_us=" << std::fixed << std::setprecision(4)
               << kDeadlineUs
               << " processor_state_bytes=" << effect.memory_bytes()
+              << " mid_harmonic_mode="
+              << (profile.parameters.bands[1].harmonic_mode ==
+                          tabletfx::MultibandHarmonicMode::Dist2 ? "dist2" :
+                  profile.parameters.bands[1].harmonic_mode ==
+                          tabletfx::MultibandHarmonicMode::Dist3 ? "dist3" :
+                                                                   "clean")
+              << " switches_mode=" << (profile.switch_harmonic_mode ? "true" : "false")
               << " processing_mode="
               << (profile.pre_warm_bypass_reference
                       ? "pre-warm-bypass-reference"
@@ -238,6 +256,12 @@ int main() {
     peak_maximize.peak_maximize = true;
     tabletfx::MultibandCompressorParameters half_mix = defaults;
     half_mix.mix = 0.5F;
+    tabletfx::MultibandCompressorParameters harmonic_dist2 = defaults;
+    harmonic_dist2.bands[1].harmonic_mode =
+        tabletfx::MultibandHarmonicMode::Dist2;
+    tabletfx::MultibandCompressorParameters harmonic_dist3 = defaults;
+    harmonic_dist3.bands[1].harmonic_mode =
+        tabletfx::MultibandHarmonicMode::Dist3;
     tabletfx::MultibandCompressorParameters bypass_low_band_high_pass = defaults;
     bypass_low_band_high_pass.low_band_audio_high_pass = true;
 
@@ -258,6 +282,13 @@ int main() {
         run_profile({"peak-maximize", peak_maximize, false, false});
     const bool half_mix_ok =
         run_profile({"mix-50-percent", half_mix, false, false});
+    const bool harmonic_dist2_ok =
+        run_profile({"harmonic-dist2-mid", harmonic_dist2, false, false});
+    const bool harmonic_dist3_ok =
+        run_profile({"harmonic-dist3-mid", harmonic_dist3, false, false});
+    const bool harmonic_switch_ok = run_profile(
+        {"harmonic-mid-mode-switch", harmonic_dist2, false, false, false,
+         false, true});
     const bool auto_ok =
         run_profile({"auto-transient", auto_stress, true, false});
     const bool auto_external_ok =
@@ -280,6 +311,8 @@ int main() {
                    low_band_audio_high_pass_ok && cross_band_link_ok &&
                    cross_band_link_external_ok && peak_maximize_ok &&
                    half_mix_ok &&
+                   harmonic_dist2_ok && harmonic_dist3_ok &&
+                   harmonic_switch_ok &&
                    bypassed_ok && bypassed_high_pass_ok &&
                    pre_warm_bypass_reference_ok &&
                    pre_warm_bypass_high_pass_reference_ok

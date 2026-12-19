@@ -7681,6 +7681,52 @@ other effect inserts ADC/DAC or integer/float conversion between processors.
 The implementation and reference remain separate: ToneGrid's original source
 is AGPL-3.0-only, and no source, assets, or algorithm/sound parity are claimed.
 
+## MBC per-band harmonic modes (2026-12-19)
+
+The existing Dynamics Multiband Compressor adds a Clean/Dist2/Dist3 choice to
+each Low/Mid/High band. Clean is the safe default and returns the established
+band signal unchanged. Dist2 and Dist3 are project-authored, bounded shaping
+curves intended to emphasize even- and odd-harmonic coloration; Dist2 uses a
+5 Hz DC blocker. This is not an analog circuit model, ToneGrid code, or
+sound-parity claim. The source reference is the unmerged ToneGrid
+`feature/bassv1` snapshot `a148f8d77df108d98e5be14ebc354c0a29e05820`; the
+source project's default branch remains separately pinned at
+`d1c6c58d9d4c36f3e6686228d0570c43df66004e`. The original ToneGrid application
+code is AGPL-3.0-only, and no source or assets were copied.
+
+Mode changes crossfade over 8 ms. The change adds 160 B to native MBC state
+(2,528 B total) and 148 B to active WASM MBC state (2,496 B total), but adds
+no audio buffer, process allocation, fixed latency, or callback conversion.
+The native preset schema is v10; native v1–v9 load all modes as Clean. Browser
+scene schema v16 persists base and partial-scene overrides; browser v1–v15
+load all modes as Clean. Strict importers reject unknown modes and reject the
+fields in older schemas. Scene overrides merge into the base MBC parameters,
+preserving Mix, Peak Maximize, and the two unaffected band modes. The browser
+local-guitar test verifies audible Dist2/Dist3 changes and restore on the same
+AudioWorklet with stable 2,496 B MBC state, 103,907,252 B chain memory, and
+120,848,384 B WASM heap. Its prepared scene switch has no silent blocks or
+worklet restart. It exercises browser/WASM only; Android full-graph preset
+integration remains open.
+
+The matched desktop benchmark uses an AMD Ryzen 9 5950X, Release build, 48 kHz
+stereo, 128-frame blocks (2.6667 ms deadline), 3,000 warm-up callbacks, and
+20,000 measured callbacks. These are whole-processor CPU percentages, not
+isolated mode overhead:
+
+| Profile | Mean | p50 | p95 | p99 | p99.9 | Max | State | Misses / allocations | Fixed latency |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Clean/default | 0.4331% | 0.4204% | 0.4609% | 0.7467% | 1.0459% | 2.1942% | 2,528 B | 0 / 0 | 0 frames |
+| Dist2, Mid | 0.4259% | 0.4133% | 0.4170% | 0.7643% | 0.9698% | 2.0130% | 2,528 B | 0 / 0 | 0 frames |
+| Dist3, Mid | 0.4196% | 0.4088% | 0.4144% | 0.7335% | 0.9345% | 2.0003% | 2,528 B | 0 / 0 | 0 frames |
+| Mid mode switching | 0.4251% | 0.4125% | 0.4586% | 0.7489% | 0.9814% | 5.3064% | 2,528 B | 0 / 0 | 0 frames |
+
+The run has scheduler variation; the lower Dist2/Dist3 percentiles do not
+establish that either mode is cheaper than Clean. The MBC Peak Maximize and the
+separate final sample-peak limiter are unchanged; the latter remains bypassable
+and is not a true-peak guarantee. Capture audio is converted once at the host
+input boundary, processed as shared Float32, and converted once at final
+output. No effect performs an intermediate ADC/DAC or PCM conversion.
+
 ## ToneGrid `feature/bassv1` partial three-band drive core (2026-12-19)
 
 The project-authored `ThreeBandDrive` core is an independently implemented

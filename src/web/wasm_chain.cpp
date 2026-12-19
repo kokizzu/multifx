@@ -7130,6 +7130,22 @@ public:
         compressor->set_parameters(parameters);
     }
 
+    void configure_multiband_harmonic_mode(
+        std::uint32_t band, std::uint32_t mode) noexcept {
+        if (band >= 3U) {
+            return;
+        }
+        auto* compressor = static_cast<tabletfx::MultibandCompressor*>(
+            effects_[45].effect.get());
+        auto parameters = compressor->parameters();
+        parameters.bands[band].harmonic_mode =
+            mode <= static_cast<std::uint32_t>(
+                        tabletfx::MultibandHarmonicMode::Dist3)
+                ? static_cast<tabletfx::MultibandHarmonicMode>(mode)
+                : tabletfx::MultibandHarmonicMode::Clean;
+        compressor->set_parameters(parameters);
+    }
+
     void configure_bit_crusher(std::uint32_t bit_depth,
                                std::uint32_t sample_rate_divisor,
                                float mix) noexcept {
@@ -10406,6 +10422,13 @@ TABLETFX_WASM_EXPORT void tf_chain_set_multiband_band(
         as_chain(opaque)->configure_multiband_band(
             band, threshold_db, ratio, knee_db, attack_ms, release_ms,
             level_db, detector, mute);
+    }
+}
+
+TABLETFX_WASM_EXPORT void tf_chain_set_multiband_harmonic_mode(
+    void* opaque, std::uint32_t band, std::uint32_t mode) noexcept {
+    if (opaque != nullptr) {
+        as_chain(opaque)->configure_multiband_harmonic_mode(band, mode);
     }
 }
 

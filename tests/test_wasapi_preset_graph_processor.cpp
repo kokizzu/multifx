@@ -201,13 +201,23 @@ void test_mbc_peak_maximize_preset_switch_on_wasapi() {
     mbc.enabled = false;
     mbc.parameters.push_back(
         Parameter{"peak_maximize", ParameterType::boolean, false});
+    mbc.parameters.push_back(Parameter{"mix", ParameterType::number, 1.0});
+    mbc.parameters.push_back(Parameter{
+        "low_harmonic_mode", ParameterType::choice, std::string("clean")});
+    mbc.parameters.push_back(Parameter{
+        "mid_harmonic_mode", ParameterType::choice, std::string("clean")});
+    mbc.parameters.push_back(Parameter{
+        "high_harmonic_mode", ParameterType::choice, std::string("clean")});
     preset.stages.push_back(mbc);
     Scene scene;
     scene.id = "scene.mbc.max";
     scene.name = "MBC Max";
     scene.overrides.push_back(SceneOverride{
         "stage.mbc", true,
-        {Parameter{"peak_maximize", ParameterType::boolean, true}}});
+        {Parameter{"peak_maximize", ParameterType::boolean, true},
+         Parameter{"mix", ParameterType::number, 1.0},
+         Parameter{"high_harmonic_mode", ParameterType::choice,
+                   std::string("dist2")}}});
     preset.scenes.push_back(scene);
 
     const WasapiRuntimeInfo runtime{48000U, 128U, 2U, 2U};

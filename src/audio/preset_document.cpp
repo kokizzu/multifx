@@ -1180,6 +1180,11 @@ bool validate(const PresetDocument& document, std::string& error) {
             return false;
         }
         if (stage.effect_id == "multiband-compressor") {
+            constexpr std::array<std::string_view, 3U> harmonic_parameter_ids{
+                "low_harmonic_mode", "mid_harmonic_mode",
+                "high_harmonic_mode"};
+            constexpr std::array<std::string_view, 3U> harmonic_modes{
+                "clean", "dist2", "dist3"};
             const Parameter* peak_maximize =
                 find_parameter(stage, "peak_maximize");
             const Parameter* mix = find_parameter(stage, "mix");
@@ -1189,11 +1194,24 @@ bool validate(const PresetDocument& document, std::string& error) {
             const auto* mix_value = mix == nullptr ||
                     mix->type != ParameterType::number
                 ? nullptr : std::get_if<double>(&mix->value);
-            if (stage.parameters.size() != 2U || peak_value == nullptr ||
+            bool harmonic_modes_valid = true;
+            for (const std::string_view parameter_id : harmonic_parameter_ids) {
+                const Parameter* parameter = find_parameter(stage, parameter_id);
+                const auto* value = parameter == nullptr ||
+                        parameter->type != ParameterType::choice
+                    ? nullptr : std::get_if<std::string>(&parameter->value);
+                if (value == nullptr ||
+                    std::find(harmonic_modes.begin(), harmonic_modes.end(),
+                              *value) == harmonic_modes.end()) {
+                    harmonic_modes_valid = false;
+                }
+            }
+            if (stage.parameters.size() != 5U || peak_value == nullptr ||
                 mix_value == nullptr || !std::isfinite(*mix_value) ||
-                *mix_value < 0.0 || *mix_value > 1.0) {
+                *mix_value < 0.0 || *mix_value > 1.0 ||
+                !harmonic_modes_valid) {
                 return fail(error,
-                            "Multiband Compressor stage requires boolean peak_maximize and numeric mix from 0 through 1");
+                            "Multiband Compressor stage requires peak_maximize, bounded mix, and Clean/Dist2/Dist3 mode choices for all bands");
             }
         } else if (find_parameter(stage, "peak_maximize") != nullptr) {
             return fail(error,
@@ -1338,10 +1356,31 @@ bool validate(const PresetDocument& document, std::string& error) {
                                     "Multiband Compressor scene mix must be numeric from 0 through 1");
                     }
                 }
+                constexpr std::array<std::string_view, 3U> harmonic_parameter_ids{
+                    "low_harmonic_mode", "mid_harmonic_mode",
+                    "high_harmonic_mode"};
+                constexpr std::array<std::string_view, 3U> harmonic_modes{
+                    "clean", "dist2", "dist3"};
                 if (stage->effect_id == "multiband-compressor" &&
-                    parameter.id != "peak_maximize" && parameter.id != "mix") {
+                    std::find(harmonic_parameter_ids.begin(),
+                              harmonic_parameter_ids.end(), parameter.id) !=
+                        harmonic_parameter_ids.end()) {
+                    const auto* mode = parameter.type == ParameterType::choice
+                        ? std::get_if<std::string>(&parameter.value) : nullptr;
+                    if (mode == nullptr ||
+                        std::find(harmonic_modes.begin(), harmonic_modes.end(),
+                                  *mode) == harmonic_modes.end()) {
+                        return fail(error,
+                                    "Multiband Compressor scene harmonic mode must be Clean, Dist2, or Dist3");
+                    }
+                }
+                if (stage->effect_id == "multiband-compressor" &&
+                    parameter.id != "peak_maximize" && parameter.id != "mix" &&
+                    std::find(harmonic_parameter_ids.begin(),
+                              harmonic_parameter_ids.end(), parameter.id) ==
+                        harmonic_parameter_ids.end()) {
                     return fail(error,
-                                "Multiband Compressor scene supports only peak_maximize and mix");
+                                "Multiband Compressor scene contains an unsupported parameter");
                 }
                 const auto* base_parameter = find_parameter(*stage, parameter.id);
                 if (base_parameter == nullptr || base_parameter->type != parameter.type) {
@@ -1535,11 +1574,12 @@ bool parse(std::string_view json_text, PresetDocument& document,
     const bool is_v7 = version == 7U;
     const bool is_v8 = version == 8U;
     const bool is_v9 = version == 9U;
+    const bool is_v10 = version == 10U;
     const bool has_output_reverb =
-        is_v4 || is_v5 || is_v6 || is_v7 || is_v8 || is_v9;
-    const bool has_spread = is_v6 || is_v7 || is_v8 || is_v9;
+        is_v4 || is_v5 || is_v6 || is_v7 || is_v8 || is_v9 || is_v10;
+    const bool has_spread = is_v6 || is_v7 || is_v8 || is_v9 || is_v10;
     if (!is_v1 && !is_v2 && !is_v3 && !is_v4 && !is_v5 && !is_v6 &&
-        !is_v7 && !is_v8 && !is_v9) {
+        !is_v7 && !is_v8 && !is_v9 && !is_v10) {
         return fail(error, "preset schema version is unsupported");
     }
     const bool known_root_keys = is_v1
@@ -1573,7 +1613,7 @@ bool parse(std::string_view json_text, PresetDocument& document,
         if (stage.effect_id == "nam-amp") {
             const Parameter* tone_tilt =
                 find_parameter(stage, "tone_tilt_gain_db");
-            if (is_v7 || is_v8 || is_v9) {
+            if (is_v7 || is_v8 || is_v9 || is_v10) {
                 if (tone_tilt == nullptr) {
                     return fail(error,
                                 "native v7+ NAM stage requires tone_tilt_gain_db");
@@ -1590,7 +1630,7 @@ bool parse(std::string_view json_text, PresetDocument& document,
         if (stage.effect_id == "multiband-compressor") {
             const Parameter* peak_maximize =
                 find_parameter(stage, "peak_maximize");
-            if (is_v8 || is_v9) {
+            if (is_v8 || is_v9 || is_v10) {
                 if (peak_maximize == nullptr) {
                     return fail(error,
                                 "native v8+ Multiband Compressor requires peak_maximize");
@@ -1605,7 +1645,7 @@ bool parse(std::string_view json_text, PresetDocument& document,
             }
 
             const Parameter* mix = find_parameter(stage, "mix");
-            if (is_v9) {
+            if (is_v9 || is_v10) {
                 if (mix == nullptr) {
                     return fail(error,
                                 "native v9 Multiband Compressor requires mix");
@@ -1618,24 +1658,47 @@ bool parse(std::string_view json_text, PresetDocument& document,
                 stage.parameters.push_back(
                     Parameter{"mix", ParameterType::number, 1.0});
             }
+
+            constexpr std::array<std::string_view, 3U> harmonic_parameter_ids{
+                "low_harmonic_mode", "mid_harmonic_mode",
+                "high_harmonic_mode"};
+            for (const std::string_view parameter_id : harmonic_parameter_ids) {
+                const Parameter* harmonic_mode =
+                    find_parameter(stage, parameter_id);
+                if (is_v10) {
+                    if (harmonic_mode == nullptr) {
+                        return fail(error,
+                                    "native v10 Multiband Compressor requires a harmonic mode for every band");
+                    }
+                } else {
+                    if (harmonic_mode != nullptr) {
+                        return fail(error,
+                                    "MBC per-band harmonic modes require preset schema v10");
+                    }
+                    stage.parameters.push_back(Parameter{
+                        std::string(parameter_id), ParameterType::choice,
+                        std::string("clean")});
+                }
+            }
         }
     }
 
     const bool has_v3_collections =
-        is_v2 || is_v3 || is_v4 || is_v5 || is_v6 || is_v7 || is_v8 || is_v9;
+        is_v2 || is_v3 || is_v4 || is_v5 || is_v6 || is_v7 || is_v8 ||
+        is_v9 || is_v10;
     if (has_v3_collections &&
         (!parse_collection(root, "assets", kMaxAssets, parsed.assets, parse_asset) ||
          !parse_collection(root, "controllers", kMaxControllers,
                            parsed.controllers, parse_controller) ||
          !parse_collection(root, "scenes", kMaxScenes, parsed.scenes,
                            [has_output_reverb, is_v5, is_v6, is_v7, is_v8,
-                            is_v9](
+                           is_v9, is_v10](
                                const Json& value, Scene& scene) {
                                return parse_scene(value, scene, has_output_reverb,
                                                   is_v5 || is_v6 || is_v7 ||
-                                                      is_v8 || is_v9,
+                                                      is_v8 || is_v9 || is_v10,
                                                   is_v6 || is_v7 || is_v8 ||
-                                                      is_v9);
+                                                      is_v9 || is_v10);
                            }))) {
         return fail(error, "preset contains an invalid asset, controller, or scene field");
     }
@@ -1651,13 +1714,24 @@ bool parse(std::string_view json_text, PresetDocument& document,
                 continue;
             }
             for (const auto& parameter : override_value.parameters) {
-                if (!is_v8 && !is_v9 && parameter.id == "peak_maximize") {
+                if (!is_v8 && !is_v9 && !is_v10 &&
+                    parameter.id == "peak_maximize") {
                     return fail(error,
                                 "MBC Peak Maximize scene overrides require preset schema v8");
                 }
-                if (!is_v9 && parameter.id == "mix") {
+                if (!is_v9 && !is_v10 && parameter.id == "mix") {
                     return fail(error,
                                 "MBC Mix scene overrides require preset schema v9");
+                }
+                constexpr std::array<std::string_view, 3U> harmonic_parameter_ids{
+                    "low_harmonic_mode", "mid_harmonic_mode",
+                    "high_harmonic_mode"};
+                if (!is_v10 &&
+                    std::find(harmonic_parameter_ids.begin(),
+                              harmonic_parameter_ids.end(), parameter.id) !=
+                        harmonic_parameter_ids.end()) {
+                    return fail(error,
+                                "MBC harmonic-mode scene overrides require preset schema v10");
                 }
             }
         }
@@ -1665,7 +1739,7 @@ bool parse(std::string_view json_text, PresetDocument& document,
     if (is_v3 || has_output_reverb) {
         if (!parse_output_dsp(root.at("output_dsp"), parsed.output_dsp,
                               has_output_reverb,
-                              is_v5 || is_v6 || is_v7 || is_v8 || is_v9,
+                              is_v5 || is_v6 || is_v7 || is_v8 || is_v9 || is_v10,
                               has_spread)) {
             return fail(error, "preset output DSP settings are invalid");
         }

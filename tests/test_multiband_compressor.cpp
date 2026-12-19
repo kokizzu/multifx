@@ -606,6 +606,248 @@ void test_phase_aligned_mix_midpoint_and_live_ramp() {
     }
 }
 
+void test_per_band_harmonic_modes_are_opt_in_distinct_and_gapless() {
+    constexpr float sample_rate = 48000.0F;
+    constexpr float frequency_hz = 400.0F;
+    constexpr std::size_t frames = 48000U;
+    constexpr std::size_t transition_frames = 384U;
+    auto clean_parameters = neutral_parameters();
+    require(clean_parameters.bands[1U].harmonic_mode ==
+                tabletfx::MultibandHarmonicMode::Clean,
+            "MBC harmonic modes must default to Clean in every band");
+
+    auto explicit_clean_parameters = clean_parameters;
+    explicit_clean_parameters.bands[1U].harmonic_mode =
+        tabletfx::MultibandHarmonicMode::Clean;
+    tabletfx::MultibandCompressor default_clean(sample_rate, 1U,
+                                                 clean_parameters);
+    tabletfx::MultibandCompressor explicit_clean(sample_rate, 1U,
+                                                  explicit_clean_parameters);
+    std::vector<float> clean(frames);
+    std::vector<float> explicit_clean_audio(frames);
+    for (std::size_t frame = 0U; frame < frames; ++frame) {
+        const float sample = 0.4F * std::sin(
+            2.0F * 3.14159265358979323846F * frequency_hz *
+            static_cast<float>(frame) / sample_rate);
+        clean[frame] = sample;
+        explicit_clean_audio[frame] = sample;
+    }
+    default_clean.process(clean, 1U);
+    explicit_clean.process(explicit_clean_audio, 1U);
+    require(clean == explicit_clean_audio,
+            "explicit Clean must preserve the default sample path exactly");
+
+    auto even_parameters = clean_parameters;
+    even_parameters.bands[1U].harmonic_mode =
+        tabletfx::MultibandHarmonicMode::Dist2;
+    auto odd_parameters = clean_parameters;
+    odd_parameters.bands[1U].harmonic_mode =
+        tabletfx::MultibandHarmonicMode::Dist3;
+    tabletfx::MultibandCompressor even_effect(sample_rate, 1U,
+                                               even_parameters);
+    tabletfx::MultibandCompressor odd_effect(sample_rate, 1U,
+                                              odd_parameters);
+    std::vector<float> even(frames);
+    std::vector<float> odd(frames);
+    for (std::size_t frame = 0U; frame < frames; ++frame) {
+        const float sample = 0.4F * std::sin(
+            2.0F * 3.14159265358979323846F * frequency_hz *
+            static_cast<float>(frame) / sample_rate);
+        even[frame] = sample;
+        odd[frame] = sample;
+    }
+    even_effect.process(even, 1U);
+    odd_effect.process(odd, 1U);
+    require(component_rms(even, 1U, 0U, frequency_hz * 2.0F,
+                          sample_rate) > 0.002,
+            "Dist2 must add measurable second-harmonic energy to its selected band");
+    require(component_rms(odd, 1U, 0U, frequency_hz * 3.0F,
+                          sample_rate) > 0.002,
+            "Dist3 must add measurable third-harmonic energy to its selected band");
+
+    auto invalid_parameters = clean_parameters;
+    invalid_parameters.bands[1U].harmonic_mode =
+        static_cast<tabletfx::MultibandHarmonicMode>(255U);
+    tabletfx::MultibandCompressor invalid_effect(sample_rate, 1U,
+                                                  invalid_parameters);
+    require(invalid_effect.parameters().bands[1U].harmonic_mode ==
+                tabletfx::MultibandHarmonicMode::Clean,
+            "an unsupported MBC harmonic mode must normalize to Clean");
+
+    tabletfx::MultibandCompressor transition(sample_rate, 1U,
+                                              clean_parameters);
+    tabletfx::MultibandCompressor partitioned(sample_rate, 1U,
+                                               clean_parameters);
+    constexpr std::size_t warm_frames = 2048U;
+    std::array<float, warm_frames> warm{};
+    std::array<float, warm_frames> partitioned_warm{};
+    for (std::size_t frame = 0U; frame < warm_frames; ++frame) {
+        const float sample = 0.3F * std::sin(
+            2.0F * 3.14159265358979323846F * frequency_hz *
+            static_cast<float>(frame) / sample_rate);
+        warm[frame] = sample;
+        partitioned_warm[frame] = sample;
+    }
+    transition.process(warm, 1U);
+    partitioned.process(partitioned_warm, 1U);
+    auto transition_parameters = clean_parameters;
+    transition_parameters.bands[1U].harmonic_mode =
+        tabletfx::MultibandHarmonicMode::Dist2;
+    transition.set_parameters(transition_parameters);
+    partitioned.set_parameters(transition_parameters);
+    std::array<float, transition_frames> actual{};
+    std::array<float, transition_frames> actual_partitioned{};
+    for (std::size_t frame = 0U; frame < transition_frames; ++frame) {
+        const float sample = 0.3F * std::sin(
+            2.0F * 3.14159265358979323846F * frequency_hz *
+            static_cast<float>(warm_frames + frame) / sample_rate);
+        actual[frame] = sample;
+        actual_partitioned[frame] = sample;
+    }
+    transition.process(actual, 1U);
+    constexpr std::array<std::size_t, 6U> partitions{1U, 127U, 3U,
+                                                     64U, 188U, 1U};
+    std::size_t offset = 0U;
+    for (const std::size_t count : partitions) {
+        partitioned.process(
+            std::span<float>(actual_partitioned.data() + offset, count), 1U);
+        offset += count;
+    }
+    require(offset == transition_frames,
+            "MBC harmonic-mode partition fixture must cover the full transition");
+    float maximum_step = 0.0F;
+    bool audible = false;
+    for (std::size_t frame = 0U; frame < transition_frames; ++frame) {
+        require(std::isfinite(actual[frame]),
+                "MBC harmonic-mode transition produced a non-finite sample");
+        audible = audible || std::abs(actual[frame]) > 0.01F;
+        if (frame > 0U) {
+            maximum_step = std::max(maximum_step,
+                                    std::abs(actual[frame] - actual[frame - 1U]));
+        }
+        require(std::abs(actual[frame] - actual_partitioned[frame]) < 1.0e-7F,
+                "MBC harmonic-mode ramp must not depend on process block partitioning");
+    }
+    require(audible && maximum_step < 0.1F,
+            "live MBC harmonic-mode switching must remain audible and gapless");
+
+    std::array<float, transition_frames> returned_to_clean{};
+    for (std::size_t frame = 0U; frame < transition_frames; ++frame) {
+        returned_to_clean[frame] = 0.3F * std::sin(
+            2.0F * 3.14159265358979323846F * frequency_hz *
+            static_cast<float>(warm_frames + transition_frames + frame) /
+            sample_rate);
+    }
+    const float before_return = actual.back();
+    const std::size_t allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    transition.set_parameters(clean_parameters);
+    transition.process(returned_to_clean, 1U);
+    if (allocation_count.load(std::memory_order_relaxed) != allocations_before) {
+        throw std::runtime_error(
+            "live MBC harmonic-mode changes and processing must not allocate");
+    }
+    float return_maximum_step = std::abs(
+        returned_to_clean.front() - before_return);
+    for (std::size_t frame = 1U; frame < transition_frames; ++frame) {
+        require(std::isfinite(returned_to_clean[frame]),
+                "MBC harmonic-mode return transition produced a non-finite sample");
+        return_maximum_step = std::max(
+            return_maximum_step,
+            std::abs(returned_to_clean[frame] - returned_to_clean[frame - 1U]));
+    }
+    require(return_maximum_step < 0.1F,
+            "Dist2-to-Clean retarget must remain gapless");
+}
+
+void test_harmonic_modes_restart_clean_after_reconfigure_and_bypass() {
+    constexpr float sample_rate = 48000.0F;
+    constexpr float frequency_hz = 400.0F;
+    constexpr float amplitude = 0.8F;
+    constexpr std::size_t warm_frames = 4096U;
+    constexpr std::size_t bypass_frames = 500U;
+    constexpr std::size_t active_frames = 384U;
+    auto dist2_parameters = neutral_parameters();
+    dist2_parameters.bands[1U].harmonic_mode =
+        tabletfx::MultibandHarmonicMode::Dist2;
+
+    tabletfx::MultibandCompressor reconfigured(
+        sample_rate, 1U, dist2_parameters);
+    tabletfx::MultibandCompressor steady(
+        sample_rate, 1U, dist2_parameters);
+    std::array<float, warm_frames> reconfigured_warm{};
+    std::array<float, warm_frames> steady_warm{};
+    for (std::size_t frame = 0U; frame < warm_frames; ++frame) {
+        const float sample = amplitude * std::sin(
+            2.0F * 3.14159265358979323846F * frequency_hz *
+            static_cast<float>(frame) / sample_rate);
+        reconfigured_warm[frame] = sample;
+        steady_warm[frame] = sample;
+    }
+    reconfigured.process(reconfigured_warm, 1U);
+    steady.process(steady_warm, 1U);
+    reconfigured.configure(sample_rate, dist2_parameters);
+    std::array<float, active_frames> reconfigured_output{};
+    std::array<float, active_frames> steady_output{};
+    for (std::size_t frame = 0U; frame < active_frames; ++frame) {
+        const float sample = amplitude * std::sin(
+            2.0F * 3.14159265358979323846F * frequency_hz *
+            static_cast<float>(warm_frames + frame) / sample_rate);
+        reconfigured_output[frame] = sample;
+        steady_output[frame] = sample;
+    }
+    steady.process(steady_output, 1U);
+    reconfigured.process(reconfigured_output, 1U);
+    require(std::abs(reconfigured_output.front()) > 0.2F,
+            "reconfiguring the same Dist2 mode must restart through Clean, not a cold zero-state shaper");
+    for (std::size_t frame = 0U; frame < active_frames; ++frame) {
+        require(std::isfinite(reconfigured_output[frame]),
+                "same-mode reconfiguration produced a non-finite output");
+    }
+
+    tabletfx::MultibandCompressor bypass_return(
+        sample_rate, 1U, dist2_parameters);
+    tabletfx::MultibandCompressor clean_bypass_return(
+        sample_rate, 1U, neutral_parameters());
+    std::array<float, warm_frames> bypass_warm{};
+    std::array<float, warm_frames> clean_bypass_warm{};
+    for (std::size_t frame = 0U; frame < warm_frames; ++frame) {
+        bypass_warm[frame] = amplitude * std::sin(
+            2.0F * 3.14159265358979323846F * frequency_hz *
+            static_cast<float>(frame) / sample_rate);
+        clean_bypass_warm[frame] = bypass_warm[frame];
+    }
+    bypass_return.process(bypass_warm, 1U);
+    clean_bypass_return.process(clean_bypass_warm, 1U);
+    std::array<float, bypass_frames> bypassed{};
+    std::array<float, bypass_frames> clean_bypassed{};
+    for (std::size_t frame = 0U; frame < bypass_frames; ++frame) {
+        bypassed[frame] = amplitude * std::sin(
+            2.0F * 3.14159265358979323846F * frequency_hz *
+            static_cast<float>(warm_frames + frame) / sample_rate);
+        clean_bypassed[frame] = bypassed[frame];
+    }
+    bypass_return.process_bypassed(bypassed, 1U);
+    clean_bypass_return.process_bypassed(clean_bypassed, 1U);
+    std::array<float, active_frames> resumed{};
+    std::array<float, active_frames> clean_resumed{};
+    for (std::size_t frame = 0U; frame < active_frames; ++frame) {
+        resumed[frame] = amplitude * std::sin(
+            2.0F * 3.14159265358979323846F * frequency_hz *
+            static_cast<float>(warm_frames + bypass_frames + frame) /
+            sample_rate);
+        clean_resumed[frame] = resumed[frame];
+    }
+    bypass_return.process(resumed, 1U);
+    clean_bypass_return.process(clean_resumed, 1U);
+    require(std::abs(resumed.front() - clean_resumed.front()) < 1.0e-6F,
+            "MBC Dist2 bypass return must resume from the warmed Clean path");
+    for (std::size_t frame = 0U; frame < active_frames; ++frame) {
+        require(std::isfinite(resumed[frame]),
+                "MBC Dist2 bypass return produced a non-finite sample");
+    }
+}
+
 void test_independent_band_gain_and_mute() {
     const auto neutral = neutral_parameters();
     const std::array<float, 3U> frequencies{80.0F, 1000.0F, 7000.0F};
@@ -1166,6 +1408,8 @@ int main() {
         test_neutral_multiband_sum_has_unity_magnitude_and_no_fixed_latency();
         test_phase_aligned_mix_defaults_wet_and_supports_dry_endpoint();
         test_phase_aligned_mix_midpoint_and_live_ramp();
+        test_per_band_harmonic_modes_are_opt_in_distinct_and_gapless();
+        test_harmonic_modes_restart_clean_after_reconfigure_and_bypass();
         test_independent_band_gain_and_mute();
         test_crossover_frequency_and_slope_change_band_distribution();
         test_stereo_link_applies_the_same_gain_to_both_channels();

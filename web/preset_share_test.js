@@ -174,6 +174,18 @@ presetV9.stages[2].parameters.push({ id: "mix", type: "number", value: 0.4 });
 presetV9.scenes[0].overrides.at(-1).parameters.push({
   id: "mix", type: "number", value: 0.25,
 });
+const presetV10 = clone(presetV9);
+presetV10.schema_version = 10;
+presetV10.id = "private-v10-preset";
+presetV10.name = "Private v10 rig";
+presetV10.stages[2].parameters.push(
+  { id: "low_harmonic_mode", type: "choice", value: "clean" },
+  { id: "mid_harmonic_mode", type: "choice", value: "dist2" },
+  { id: "high_harmonic_mode", type: "choice", value: "dist3" },
+);
+presetV10.scenes[0].overrides.at(-1).parameters.push(
+  { id: "mid_harmonic_mode", type: "choice", value: "dist3" },
+);
 
 async function run() {
   try {
@@ -267,6 +279,16 @@ async function run() {
       packageV9.preset.scenes[0].overrides[1].parameters[1].value === 0.25 &&
       parsedV9.schema_version === 9,
     "Schema-v9 shares should preserve strict MBC Mix and Peak Maximize base and scene state.");
+    const generatedV10 = buildPortablePresetShare(presetV10);
+    const packageV10 = JSON.parse(generatedV10.text);
+    const parsedV10 = parsePortablePresetShare(generatedV10.text);
+    assert(packageV10.dependencies.preset_schema_version === 10 &&
+      packageV10.preset.stages[2].parameters.some((parameter) =>
+        parameter.id === "mid_harmonic_mode" && parameter.value === "dist2") &&
+      packageV10.preset.scenes[0].overrides[1].parameters.some((parameter) =>
+        parameter.id === "mid_harmonic_mode" && parameter.value === "dist3") &&
+      parsedV10.schema_version === 10,
+    "Schema-v10 shares should preserve three MBC modes and a partial scene override.");
     const invalidV8MbcShare = clone(presetV8);
     invalidV8MbcShare.stages[2].parameters[0].value = "true";
     let invalidV8MbcShareRejected = false;
@@ -312,6 +334,21 @@ async function run() {
     assert(invalidV9MbcMixShareRejected && missingV9MbcMixRejected &&
       v8MbcMixRejected,
     "Preset sharing must validate v9 MBC Mix bounds and reject missing or future-schema Mix fields.");
+    const invalidV10Mode = clone(presetV10);
+    invalidV10Mode.stages[2].parameters.find((parameter) =>
+      parameter.id === "mid_harmonic_mode").value = "tube";
+    const missingV10Mode = clone(presetV10);
+    missingV10Mode.stages[2].parameters.pop();
+    const futureModeInV9 = clone(presetV10);
+    futureModeInV9.schema_version = 9;
+    assert([invalidV10Mode, missingV10Mode, futureModeInV9].every((invalid) => {
+      try {
+        buildPortablePresetShare(invalid);
+        return false;
+      } catch {
+        return true;
+      }
+    }), "Preset sharing must reject unknown, missing, and future-schema MBC modes.");
     const namStageOnlyV7 = clone(presetV7);
     namStageOnlyV7.stages.push({
       id: "private-nam-stage",
@@ -529,7 +566,7 @@ async function run() {
     result.dataset.status = "passed";
     result.textContent = JSON.stringify({
       status: "passed",
-      schema_versions: [2, 3, 4, 5, 6, 7, 8, 9],
+      schema_versions: [2, 3, 4, 5, 6, 7, 8, 9, 10],
       included_stage_count: packageValue.preset.stages.length,
       generated_bytes: new TextEncoder().encode(generatedV3.text).byteLength,
       generation_ms: Number(generationMs.toFixed(3)),
