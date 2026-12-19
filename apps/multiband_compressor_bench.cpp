@@ -10,6 +10,7 @@
 #include <iomanip>
 #include <iostream>
 #include <new>
+#include <span>
 #include <vector>
 
 namespace {
@@ -31,7 +32,43 @@ struct Profile {
     tabletfx::MultibandCompressorParameters parameters;
     bool alternating_level;
     bool external_detector;
+    bool bypassed = false;
+    bool pre_warm_bypass_reference = false;
 };
+
+struct PreWarmBypassState {
+    float peak_maximizer_envelope = 0.0F;
+    float peak_maximizer_target_gain = 1.0F;
+    float peak_maximizer_gain = 1.0F;
+    float peak_maximizer_disable_gain_step = 0.0F;
+    std::uint32_t peak_maximizer_disable_ramp_remaining = 0U;
+};
+
+#if defined(_MSC_VER)
+#define MULTIFX_BENCH_NOINLINE __declspec(noinline)
+#elif defined(__GNUC__) || defined(__clang__)
+#define MULTIFX_BENCH_NOINLINE __attribute__((noinline))
+#else
+#define MULTIFX_BENCH_NOINLINE
+#endif
+
+// Reproduce the pre-warm-up Thru/Mute bypass body so its callback cost can be
+// compared under the same timer, input, compiler, and benchmark workload.
+MULTIFX_BENCH_NOINLINE void process_pre_warm_bypass_reference(
+    std::span<float> interleaved,
+    tabletfx::MultibandBypassMode bypass_mode,
+    PreWarmBypassState& state) noexcept {
+    if (bypass_mode == tabletfx::MultibandBypassMode::Mute) {
+        std::fill(interleaved.begin(), interleaved.end(), 0.0F);
+    }
+    state.peak_maximizer_envelope = 0.0F;
+    state.peak_maximizer_target_gain = 1.0F;
+    state.peak_maximizer_gain = 1.0F;
+    state.peak_maximizer_disable_gain_step = 0.0F;
+    state.peak_maximizer_disable_ramp_remaining = 0U;
+}
+
+#undef MULTIFX_BENCH_NOINLINE
 
 double percentile(const std::vector<double>& sorted, double fraction) {
     const double rank = std::ceil(fraction * static_cast<double>(sorted.size()));
@@ -81,6 +118,7 @@ bool run_profile(const Profile& profile) {
         kSampleRate, kChannels, profile.parameters);
     const auto input = make_input(profile.alternating_level);
     const auto detector = make_detector();
+    PreWarmBypassState pre_warm_bypass_state{};
     std::array<float, kSamples> block{};
     std::vector<double> durations;
     durations.reserve(kMeasuredCallbacks);
@@ -94,7 +132,12 @@ bool run_profile(const Profile& profile) {
         block = input;
         const auto start = std::chrono::steady_clock::now();
         track_process_allocations = true;
-        if (profile.external_detector) {
+        if (profile.pre_warm_bypass_reference) {
+            process_pre_warm_bypass_reference(
+                block, profile.parameters.bypass_mode, pre_warm_bypass_state);
+        } else if (profile.bypassed) {
+            effect.process_bypassed(block, kChannels);
+        } else if (profile.external_detector) {
             effect.process_with_detector(block, kChannels, detector, kChannels);
         } else {
             effect.process(block, kChannels);
@@ -130,6 +173,10 @@ bool run_profile(const Profile& profile) {
               << " callback_deadline_us=" << std::fixed << std::setprecision(4)
               << kDeadlineUs
               << " processor_state_bytes=" << effect.memory_bytes()
+              << " processing_mode="
+              << (profile.pre_warm_bypass_reference
+                      ? "pre-warm-bypass-reference"
+                      : profile.bypassed ? "bypassed" : "active")
               << " detector_route="
               << (profile.external_detector ? "external-right" : "block-input")
               << " fixed_audio_path_latency_frames=0"
@@ -185,6 +232,8 @@ int main() {
     low_band_audio_high_pass.low_band_audio_high_pass = true;
     tabletfx::MultibandCompressorParameters peak_maximize = defaults;
     peak_maximize.peak_maximize = true;
+    tabletfx::MultibandCompressorParameters bypass_low_band_high_pass = defaults;
+    bypass_low_band_high_pass.low_band_audio_high_pass = true;
 
     std::cout << std::fixed << std::setprecision(4)
               << "Project-authored Multiband Compressor isolated DSP benchmark; "
@@ -209,9 +258,22 @@ int main() {
         {"cross-band-link-full", cross_band_link, true, false});
     const bool cross_band_link_external_ok = run_profile(
         {"cross-band-link-full-external", cross_band_link, true, true});
+    const bool pre_warm_bypass_reference_ok = run_profile(
+        {"pre-warm-bypassed-reference", defaults, false, false, false, true});
+    const bool bypassed_ok =
+        run_profile({"bypassed-warm-crossovers", defaults, false, false, true});
+    const bool pre_warm_bypass_high_pass_reference_ok = run_profile(
+        {"pre-warm-bypassed-reference-low-band-hpf", bypass_low_band_high_pass,
+         false, false, false, true});
+    const bool bypassed_high_pass_ok = run_profile(
+        {"bypassed-warm-crossovers-low-band-hpf", bypass_low_band_high_pass,
+         false, false, true});
     return defaults_ok && defaults_external_ok && auto_ok && auto_external_ok &&
                    low_band_audio_high_pass_ok && cross_band_link_ok &&
-                   cross_band_link_external_ok && peak_maximize_ok
+                   cross_band_link_external_ok && peak_maximize_ok &&
+                   bypassed_ok && bypassed_high_pass_ok &&
+                   pre_warm_bypass_reference_ok &&
+                   pre_warm_bypass_high_pass_reference_ok
                ? 0
                : 1;
 }

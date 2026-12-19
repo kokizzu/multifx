@@ -7546,13 +7546,53 @@ effect memory, audio buffer, fixed latency, or sample conversion.
 HeadlessChrome 151 with the local prerecorded Guitar-TECHS stereo DI passes
 scene export/import and active restore without restarting the AudioWorklet.
 The parameter-only restore maximum adjacent-sample step is 0.003927. The
-combined transition that enables MBC and restores Peak Maximize has no silent
-blocks, but reached 0.057218 against the generic 0.025504 sample-step limit;
-this result is not click-free and remains a follow-up. MBC/chain/WASM memory
-stays 2,328 / 103,907,084 / 120,848,384 B. Browser CPU for persistence itself
-is 0% because no DSP callback operation was added; browser audio callback
-timing for the effect remains unavailable at HeadlessChrome's millisecond
-timer resolution.
+combined transition that enables MBC and restores Peak Maximize initially had
+no silent blocks but reached 0.057218 against the 0.025504 sample-step limit.
+The cold crossover state and its verified fix are recorded below.
+MBC/chain/WASM memory stays 2,328 / 103,907,084 / 120,848,384 B. Browser CPU
+for persistence itself is 0% because no DSP callback operation was added;
+browser audio callback timing for the effect remains too coarsely quantized for
+a stable estimate.
+
+### MBC bypass crossover warm-state and scene transition (2026-12-19)
+
+The failed transition came from the MBC crossover IIR state not advancing while
+the effect was bypassed. `process_bypassed()` now feeds sanitized incoming
+Float32 program samples through the same crossover paths used by active MBC,
+then leaves Thru samples unchanged or applies Mute. When the optional Low-band
+audio HPF is enabled or ramping, it also warms that filter state without
+updating compressor detector envelopes. This adds no effect state, audio
+buffer, callback allocation, fixed latency, ADC/DAC boundary, or PCM conversion.
+
+The deterministic native regression compares the first enabled block with a
+continuously active MBC and passes below 1e-6 maximum sample error for Thru
+bypass with HPF off and Mute bypass with HPF on. On the Ryzen 9 5950X Release
+build at 48 kHz stereo/128 frames (2.6667 ms budget; 3,000 warm-up and 20,000
+measured callbacks), a benchmark-only reference reproduces the previous bypass
+body (Thru passthrough or Mute fill plus peak-maximizer state reset) under the
+same input and timer. With HPF off, the pre-warm reference p50/p95 is
+0.0008/0.0011% of the deadline and the new bypass warm-up is 0.2265/0.2269%,
+an observed p95 increase of 0.2258 percentage points. With HPF on, reference
+p50/p95 is 0.0008/0.0011% and warm-up is 0.2771/0.2794%, an observed p95
+increase of 0.2783 percentage points. The warm-up p99/p99.9/max is
+0.4110/0.5929/1.8660% with HPF off and 0.5021/0.6896/1.2762% with HPF on.
+All four profiles report zero process allocations and deadline misses; the
+MBC object's native state remains 2,344 B. These desktop function measurements
+do not predict target-device performance.
+
+HeadlessChrome 151 with the local prerecorded Guitar-TECHS stereo DI
+(`directinput_01.wav`, 48 kHz, 48,000 frames) passed three consecutive focused
+runs and the full cached effect/preset continuity run. Each focused run had a
+0.00550357 baseline adjacent-sample step, a strict 0.02550357 bound, and a
+0.00993218 maximum during the combined MBC-enable/Peak-Maximize restore; there
+were no silent blocks or AudioWorklet restarts. The browser per-effect timer is
+not suitable for estimating this bypass cost: its 376 callback samples had
+zero p50/p95 and only 2–3 nonzero values, with a 37.5% maximum timer outlier.
+The browser test reports that CPU measurement as unavailable rather than
+treating the quantized readings as a stable percentage. `make -s
+test-multiband-compressor` and `make -s test-windows-host` pass, and
+`make -s windows-cross-build` compiles the updated shared DSP. Actual Windows
+device playback and human listening remain manual.
 
 ## MBC native preset persistence (2026-12-19)
 
@@ -7570,13 +7610,12 @@ bridge tests pass. HeadlessChrome 151 with local prerecorded Guitar-TECHS
 stereo DI applies v8 base and scene values to the same AudioWorklet, restores
 Off from a v7 file, produces no silent transition blocks, and preserves MBC,
 chain, and WASM state memory at 2,328 / 103,907,084 / 120,848,384 B. Parameter
-only On/Off transitions remain within the sample-step regression bound; the
-separate combined transition that also enables the MBC has no silent block but
-still reaches 0.057218 versus the generic 0.025504 sample-step limit, so it is
-not described as click-free. Preset persistence adds no per-sample DSP, audio
-buffer, fixed latency, or intermediate PCM/ADC/DAC conversion. The existing
-MBC enabled profile measurement above covers DSP load; browser per-callback
-timing remains unavailable at HeadlessChrome's millisecond timer resolution.
+only On/Off transitions remain within the sample-step regression bound. The
+separate combined transition that also enables the MBC now passes the bypass
+crossover warm-state regression above. Preset
+persistence adds no per-sample DSP, audio buffer, fixed latency, or intermediate
+PCM/ADC/DAC conversion. Browser per-callback MBC timing remains too coarsely
+quantized for a stable CPU estimate.
 
 `make -s web-test-preset-share`, `web-test-preset-library`,
 `web-test-diagnostics`, and `web-test-effect-switch-continuity-cached` pass.

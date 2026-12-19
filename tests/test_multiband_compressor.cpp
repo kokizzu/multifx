@@ -801,6 +801,88 @@ void test_peak_maximizer_reaches_full_scale_without_sample_clipping() {
     }
 }
 
+void test_bypassed_crossover_state_is_warm_for_effect_enable() {
+    constexpr float sample_rate = 48000.0F;
+    constexpr std::size_t channels = 2U;
+    constexpr std::size_t frames = 4096U;
+    constexpr std::size_t block_frames = 128U;
+    constexpr std::size_t enable_frame = 2048U;
+    const auto verify_bypass_case = [&](bool high_pass, bool mute) {
+        auto active_parameters = neutral_parameters();
+        active_parameters.low_band_audio_high_pass = high_pass;
+        auto bypass_parameters = active_parameters;
+        if (mute) {
+            bypass_parameters.bypass_mode =
+                tabletfx::MultibandBypassMode::Mute;
+        }
+        tabletfx::MultibandCompressor continuous(
+            sample_rate, channels, active_parameters);
+        tabletfx::MultibandCompressor switched(
+            sample_rate, channels, bypass_parameters);
+        std::array<float, block_frames * channels> expected{};
+        std::array<float, block_frames * channels> actual{};
+        float maximum_error = 0.0F;
+        std::size_t maximum_error_index = 0U;
+
+        for (std::size_t start = 0U; start < frames; start += block_frames) {
+            for (std::size_t frame = 0U; frame < block_frames; ++frame) {
+                const float time =
+                    static_cast<float>(start + frame) / sample_rate;
+                const float guitar =
+                    0.24F * std::sin(
+                        2.0F * 3.14159265358979323846F * 73.0F * time) +
+                    0.17F * std::sin(
+                        2.0F * 3.14159265358979323846F * 733.0F * time) +
+                    0.09F * std::sin(
+                        2.0F * 3.14159265358979323846F * 4361.0F * time);
+                expected[frame * channels] = guitar;
+                expected[frame * channels + 1U] = guitar * 0.83F;
+            }
+            actual = expected;
+            continuous.process(expected, channels);
+            if (start < enable_frame) {
+                const auto dry = actual;
+                switched.process_bypassed(actual, channels);
+                if (mute) {
+                    require(std::all_of(
+                                actual.begin(), actual.end(),
+                                [](float sample) { return sample == 0.0F; }),
+                            "Mute bypass changed its silent output");
+                } else {
+                    require(actual == dry,
+                            "Thru bypass changed the dry samples");
+                }
+            } else {
+                if (start == enable_frame && mute) {
+                    switched.set_parameters(active_parameters);
+                }
+                switched.process(actual, channels);
+                if (start == enable_frame) {
+                    for (std::size_t index = 0U; index < actual.size(); ++index) {
+                        maximum_error = std::max(
+                            maximum_error, std::abs(actual[index] - expected[index]));
+                        if (std::abs(actual[index] - expected[index]) >=
+                            maximum_error) {
+                            maximum_error_index = index;
+                        }
+                    }
+                }
+            }
+        }
+        require(maximum_error < 1.0e-6F,
+                std::string("MBC bypass warm-state mismatch (low-band HPF=") +
+                    (high_pass ? "on" : "off") + ", mute=" +
+                    (mute ? "on" : "off") + "); first active block differed from continuous processing by " +
+                    std::to_string(maximum_error) + " at sample " +
+                    std::to_string(maximum_error_index) + " (" +
+                    std::to_string(actual[maximum_error_index]) + " vs " +
+                    std::to_string(expected[maximum_error_index]) + ")");
+    };
+
+    verify_bypass_case(false, false);
+    verify_bypass_case(true, true);
+}
+
 void test_peak_maximizer_enable_and_disable_are_gapless() {
     constexpr std::size_t block_frames = 128U;
     constexpr std::size_t channels = 2U;
@@ -934,6 +1016,7 @@ int main() {
         test_external_detector_validation_leakage_and_zero_allocations();
         test_cross_band_link_shares_gain_reduction_across_bands();
         test_low_band_audio_high_pass_is_opt_in_audio_only_and_smooth();
+        test_bypassed_crossover_state_is_warm_for_effect_enable();
         test_peak_maximizer_reaches_full_scale_without_sample_clipping();
         test_peak_maximizer_enable_and_disable_are_gapless();
         test_process_does_not_allocate();

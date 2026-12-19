@@ -50149,6 +50149,160 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
         ),
       };
     };
+    if (new URLSearchParams(location.search).get(
+      "mbcPeakMaximizeSceneOnly",
+    ) === "1") {
+      const mbcIndex = 45;
+      const measureMbcLoad = (startSequence) => {
+        if (!stats || !Number.isInteger(startSequence)) {
+          return { measurable: false, reason: "shared DSP timing is unavailable" };
+        }
+        const endSequence = Atomics.load(stats, 0);
+        const firstSequence = Math.max(
+          startSequence, endSequence - STATS_RING_BLOCKS,
+        );
+        const percentages = [];
+        let blockFrames = 0;
+        for (let sequence = firstSequence; sequence < endSequence; sequence += 1) {
+          const slot = STATS_HEADER_WORDS +
+            ((sequence % STATS_RING_BLOCKS) * STATS_EFFECT_SLOTS);
+          blockFrames = Math.max(
+            1, stats[slot + EFFECT_NAMES.length + 1],
+          );
+          const deadlineNs = blockFrames * 1e9 / audioContext.sampleRate;
+          percentages.push(
+            Math.max(0, stats[slot + mbcIndex]) / deadlineNs * 100,
+          );
+        }
+        if (percentages.length === 0) {
+          return { measurable: false, reason: "no MBC callback samples were recorded" };
+        }
+        percentages.sort((left, right) => left - right);
+        const percentile = (fraction) => percentages[Math.min(
+          percentages.length - 1,
+          Math.ceil(percentages.length * fraction) - 1,
+        )];
+        const timerResolutionMs = Number(readyState.timerResolutionEstimateMs);
+        const medianPercent = percentile(0.5);
+        const p95Percent = percentile(0.95);
+        const hasStableMeasuredCost = medianPercent > 0 && p95Percent > 0;
+        const measurable = Number.isFinite(timerResolutionMs) &&
+          timerResolutionMs < 0.5 && hasStableMeasuredCost;
+        return {
+          measurable,
+          callbackCount: percentages.length,
+          sampleRate: audioContext.sampleRate,
+          blockFrames,
+          callbackDeadlineMs: blockFrames * 1000 / audioContext.sampleRate,
+          timerResolutionEstimateMs: Number.isFinite(timerResolutionMs)
+            ? timerResolutionMs : null,
+          nonzeroCallbackCount: percentages.filter((value) => value > 0).length,
+          averagePercent: percentages.reduce((sum, value) => sum + value, 0) /
+            percentages.length,
+          p50Percent: medianPercent,
+          p95Percent,
+          maximumPercent: percentages[percentages.length - 1],
+          ...(!hasStableMeasuredCost
+            ? { reason: "MBC per-effect callback samples were too coarsely quantized for stable percentile timing" }
+            : Number.isFinite(timerResolutionMs) && timerResolutionMs < 0.5
+              ? {}
+              : { reason: "AudioWorklet timer resolution is too coarse for per-callback DSP timing" }),
+        };
+      };
+      await setSceneTestMask(cleanSceneMask);
+      await setMultibandPeakMaximizeForTest(false);
+      const mbcBypassStatsStart = stats ? Atomics.load(stats, 0) : null;
+      const cleanBaseline = await capture();
+      const mbcBypassedLoad = measureMbcLoad(mbcBypassStatsStart);
+
+      const peakMaximizeMask = cleanSceneMask.slice();
+      peakMaximizeMask[mbcIndex] = true;
+      await setSceneTestMask(peakMaximizeMask);
+      await setMultibandPeakMaximizeForTest(true);
+      saveSceneForTest(
+        7, "MBC Peak Maximize transition", peakMaximizeMask,
+        Number(DEFAULT_PARAMETERS.cleanBoostDb),
+        Number(DEFAULT_PARAMETERS.gruntBoostDb),
+      );
+
+      await setSceneTestMask(cleanSceneMask);
+      await setMultibandPeakMaximizeForTest(false);
+      const switchedOutput = await capture(null, 7);
+      const transition = measureSceneNoSilentGap(
+        switchedOutput, lastAppliedScene,
+        "MBC enable with Peak Maximize scene",
+      );
+      const transitionStart = transition.switchFrame - 128;
+      const transitionEnd = transition.switchFrame + 256 + 128;
+      const baselineStep = maxStep(
+        cleanBaseline, transitionStart, transitionEnd,
+      );
+      let maximumStepFrame = -1;
+      let maximumStepChannel = -1;
+      let maximumStepBefore = 0;
+      let maximumStepAfter = 0;
+      let maximumObservedStep = -1;
+      for (let frame = Math.max(1, transitionStart);
+           frame < transitionEnd; frame += 1) {
+        for (let channel = 0; channel < channels; channel += 1) {
+          const sampleIndex = frame * channels + channel;
+          const step = Math.abs(
+            switchedOutput[sampleIndex] - switchedOutput[sampleIndex - channels],
+          );
+          if (step >= maximumObservedStep) {
+            maximumObservedStep = step;
+            maximumStepFrame = frame;
+            maximumStepChannel = channel;
+            maximumStepBefore = switchedOutput[sampleIndex - channels];
+            maximumStepAfter = switchedOutput[sampleIndex];
+          }
+        }
+      }
+      const maximumAllowedStep = baselineStep + 0.02;
+      const inputChannels = Array.from(
+        { length: decodedAudio.numberOfChannels },
+        (_, channel) => decodedAudio.getChannelData(channel),
+      );
+      const traceFrames = [];
+      for (let frame = Math.max(0, transition.switchFrame - 2);
+           frame <= transition.switchFrame + 6; frame += 1) {
+        traceFrames.push({
+          frame,
+          input: inputChannels.map((samples) => samples[frame]),
+          clean: Array.from({ length: channels }, (_, channel) =>
+            cleanBaseline[frame * channels + channel]),
+          switched: Array.from({ length: channels }, (_, channel) =>
+            switchedOutput[frame * channels + channel]),
+        });
+      }
+      if (transition.maximumSampleStep > maximumAllowedStep) {
+        throw new Error(`MBC scene restore exceeded the same-input switch-step bound: ${JSON.stringify({
+          transition,
+          baselineStep,
+          maximumAllowedStep,
+          mbcBypassedLoad,
+          maximumStepFrame,
+          maximumStepChannel,
+          maximumStepBefore,
+          maximumStepAfter,
+          traceFrames,
+        })}`);
+      }
+      return {
+        effect: "MBC Peak Maximize scene restore",
+        sampleRate: audioContext.sampleRate,
+        baselineStep,
+        maximumAllowedStep,
+        mbcBypassedLoad,
+        transition,
+        maximumStepFrame,
+        maximumStepChannel,
+        maximumStepBefore,
+        maximumStepAfter,
+        traceFrames,
+        workletRestarted: false,
+      };
+    }
     const inspectAppliedSceneMask = async () => {
       const statePromise = waitForMessage("enabled-state");
       workletNode.port.postMessage({ type: "inspect-enabled" });
@@ -51144,11 +51298,17 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
     }
     await setSceneTestMask(cleanSceneMask);
     effectSceneStorage.slots[7] = peakMaximizeScene;
+    const combinedPeakMaximizeBaselineOutput = await capture();
     const combinedPeakMaximizeMemoryBefore = await readEffectMemory(45);
     const combinedPeakMaximizeOutput = await capture(null, 7);
     const combinedPeakMaximizeSwitch = measureSceneNoSilentGap(
       combinedPeakMaximizeOutput, lastAppliedScene,
       "MBC enable with Peak Maximize scene",
+    );
+    const combinedPeakMaximizeReferenceStep = maxStep(
+      combinedPeakMaximizeBaselineOutput,
+      combinedPeakMaximizeSwitch.switchFrame - 128,
+      combinedPeakMaximizeSwitch.switchFrame + 256 + 128,
     );
     const combinedPeakMaximizeMemoryAfter = await readEffectMemory(45);
     if (!lastAppliedScene?.accepted ||
@@ -52217,7 +52377,13 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
             ]?.peak_maximize === false,
           enable: peakMaximizeSceneSwitch,
           legacyV13Off: legacyPeakMaximizeSwitch,
-          combinedEffectEnable: combinedPeakMaximizeSwitch,
+          combinedEffectEnable: {
+            ...combinedPeakMaximizeSwitch,
+            maxBaselineStep: combinedPeakMaximizeReferenceStep,
+            maxStepIncrease:
+              combinedPeakMaximizeSwitch.maximumSampleStep -
+              combinedPeakMaximizeReferenceStep,
+          },
           memoryBytesBefore: peakMaximizeMemoryBefore.bytes,
           memoryBytesAfter: peakMaximizeMemoryAfter.bytes,
           combinedEnableMemoryBytesBefore:
@@ -61401,6 +61567,22 @@ async function runBrowserSelfTest() {
           const effectSwitchContinuity = await runEffectSwitchContinuityBrowserSmokeTest(
             reference, captureView, captureBuffer,
           );
+          if (new URLSearchParams(location.search).get(
+            "mbcPeakMaximizeSceneOnly",
+          ) === "1") {
+            const focusedReport = {
+              result: "passed",
+              browser: navigator.userAgent,
+              sampleRate: audioContext.sampleRate,
+              channels: reference.channels,
+              frames: reference.frames,
+              mbcPeakMaximizeSceneTransition: effectSwitchContinuity,
+            };
+            testResult.dataset.status = "passed";
+            testResult.textContent = JSON.stringify(focusedReport);
+            document.title = "PASS · TabletFX MBC scene-transition test";
+            return;
+          }
           const monoEnhancerSwitch = await runMonoModernEnhancerBrowserSmokeTest(
             decodedAudio, null,
           );

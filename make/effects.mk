@@ -216,6 +216,14 @@ web-test-pre-pedal-pitch-engine: test-pre-pedal-pitch-engine web-test-effect-swi
 web-test-effect-switch-continuity-cached:
 	$(PYTHON) scripts/web.py test-effect-switch-continuity
 
+# Focused local-guitar regression for the combined MBC-enable scene restore.
+.PHONY: web-test-mbc-peak-maximize-scene web-test-mbc-peak-maximize-scene-cached
+web-test-mbc-peak-maximize-scene: web-build
+	$(PYTHON) scripts/web.py test-mbc-peak-maximize-scene
+
+web-test-mbc-peak-maximize-scene-cached:
+	$(PYTHON) scripts/web.py test-mbc-peak-maximize-scene
+
 # All eight Clean Boost comparison values are covered inside the existing
 # scene/preset browser continuity test on local prerecorded guitar audio.
 .PHONY: web-test-tonegrid-clean-boost-bank

@@ -417,6 +417,67 @@ void MultibandCompressor::process_impl(
 
 void MultibandCompressor::process_bypassed(
     std::span<float> interleaved, std::uint16_t channels) noexcept {
+    if (channels == channels_ && channels != 0U &&
+        interleaved.size() % channels == 0U) {
+        const std::size_t frames = interleaved.size() / channels;
+        for (std::size_t frame = 0U; frame < frames; ++frame) {
+            std::array<float, kMaximumChannels> low_band_audio{};
+            const std::size_t offset = frame * channels;
+            for (std::uint16_t channel = 0U; channel < channels; ++channel) {
+                const float input = std::clamp(
+                    std::isfinite(interleaved[offset + channel])
+                        ? interleaved[offset + channel]
+                        : 0.0F,
+                    -kInputLimit, kInputLimit);
+                const float low_band = run_crossover_low(
+                    0U, input, channel, kProgramLowMidPath);
+                const float above_low = run_crossover_high(
+                    0U, input, channel, kProgramLowMidPath);
+                low_band_audio[channel] = run_crossover_allpass(
+                    1U, low_band, channel, kProgramLowMidPath);
+                (void)run_crossover_low(
+                    1U, above_low, channel, kProgramMidHighPath);
+                (void)run_crossover_high(
+                    1U, above_low, channel, kProgramMidHighPath);
+            }
+
+            if (low_band_audio_high_pass_ramp_remaining_ > 0U) {
+                low_band_audio_high_pass_mix_ +=
+                    low_band_audio_high_pass_mix_step_;
+                --low_band_audio_high_pass_ramp_remaining_;
+                if (low_band_audio_high_pass_ramp_remaining_ == 0U) {
+                    low_band_audio_high_pass_mix_ =
+                        low_band_audio_high_pass_target_mix_;
+                    if (low_band_audio_high_pass_target_mix_ == 0.0F) {
+                        low_band_audio_high_pass_state_ = {};
+                    }
+                }
+            }
+            if (low_band_audio_high_pass_mix_ > 0.0F ||
+                low_band_audio_high_pass_target_mix_ > 0.0F) {
+                float maximum_reduction_db = 0.0F;
+                std::array<float, kBandCount> reduction_db{};
+                for (std::size_t band = 0U; band < kBandCount; ++band) {
+                    reduction_db[band] = compression_reduction_db(
+                        band_state_[band].envelope, parameters_.bands[band]);
+                    maximum_reduction_db = std::max(
+                        maximum_reduction_db, reduction_db[band]);
+                }
+                const float linked_reduction_db = reduction_db[0U] +
+                    parameters_.cross_band_link *
+                        (maximum_reduction_db - reduction_db[0U]);
+                const float compression = db_to_linear(-linked_reduction_db);
+                for (std::uint16_t channel = 0U; channel < channels;
+                     ++channel) {
+                    const float band_sample =
+                        low_band_audio[channel] * compression;
+                    (void)run_biquad(
+                        band_sample, low_band_audio_high_pass_state_[channel],
+                        low_band_audio_high_pass_coefficients_);
+                }
+            }
+        }
+    }
     if (parameters_.bypass_mode == MultibandBypassMode::Mute) {
         std::fill(interleaved.begin(), interleaved.end(), 0.0F);
     }

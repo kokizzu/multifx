@@ -1893,6 +1893,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                   stereo_harmonic_tremolo_only: bool = False,
                   ratchet_only: bool = False,
                   effect_switch_continuity_only: bool = False,
+                  mbc_peak_maximize_scene_only: bool = False,
                   nam_model_worklet_only: bool = False,
                   session_recorder_only: bool = False,
                   multi_delay_echo_drive_only: bool = False,
@@ -1930,6 +1931,9 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                   chamber_reverb_only: bool = False,
                   dattorro_reverb_only: bool = False,
                   plate_reverb_tone_only: bool = False) -> None:
+    effect_switch_continuity_only = (
+        effect_switch_continuity_only or mbc_peak_maximize_scene_only
+    )
     compiler = emscripten_cpp()
     if compiler is None or not (WEB_BUILD_DIR / "tabletfx_wasm.js").is_file():
         raise SystemExit("Build the browser module first with `make web-build`")
@@ -2802,6 +2806,8 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             url = base_url + "/web/index.html?selftest=effect-switch-continuity&namModelWorkletOnly=1"
         elif effect_switch_continuity_only:
             url = base_url + "/web/index.html?selftest=effect-switch-continuity"
+            if mbc_peak_maximize_scene_only:
+                url += "&mbcPeakMaximizeSceneOnly=1"
         elif session_recorder_only:
             url = base_url + "/web/index.html?selftest=tonegrid-session-recorder"
         elif multi_delay_echo_drive_only:
@@ -3749,6 +3755,7 @@ def main() -> None:
         "test-stereo-harmonic-tremolo",
         "test-ratchet",
         "test-effect-switch-continuity",
+        "test-mbc-peak-maximize-scene",
         "test-session-recorder",
         "test-multi-delay-echo-drive",
         "test-nonlinear-reverb",
@@ -3893,6 +3900,8 @@ def main() -> None:
         browser_test(ratchet_only=True)
     elif action == "test-effect-switch-continuity":
         browser_test(effect_switch_continuity_only=True)
+    elif action == "test-mbc-peak-maximize-scene":
+        browser_test(mbc_peak_maximize_scene_only=True)
     elif action == "test-session-recorder":
         browser_test(session_recorder_only=True)
     elif action == "test-multi-delay-echo-drive":
