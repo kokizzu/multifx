@@ -1427,6 +1427,23 @@ verify-tonegrid-tridrive-modes-checkpoint:
 test-tonegrid-tridrive-modes-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_tridrive_modes_checkpoint.py
 
+# Record the measured, aligned ThreeBandDrive 4x processing checkpoint.
+.PHONY: plan-tonegrid-tridrive-oversampling-checkpoint \
+	apply-tonegrid-tridrive-oversampling-checkpoint \
+	verify-tonegrid-tridrive-oversampling-checkpoint \
+	test-tonegrid-tridrive-oversampling-checkpoint
+plan-tonegrid-tridrive-oversampling-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_tridrive_oversampling_checkpoint.py plan
+
+apply-tonegrid-tridrive-oversampling-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_tridrive_oversampling_checkpoint.py apply
+
+verify-tonegrid-tridrive-oversampling-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_tridrive_oversampling_checkpoint.py verify
+
+test-tonegrid-tridrive-oversampling-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_tridrive_oversampling_checkpoint.py
+
 # Local LEARN notebook publication ledger; does not advance the independent
 # flagship checkpoint, cursors, or general research queue.
 .PHONY: plan-tonegrid-learn-notebook-checkpoint \

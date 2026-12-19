@@ -4,60 +4,59 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "c6332451507cf96928656fef9e0079fb72b4184f",
+  "previous_checkpoint_commit": "24ed9b11238b37cedb1f200557f35174367e072e",
   "latest_audit": {
-    "name": "ToneGrid TRI-DRIVE-inspired project-authored Mid/High voice modes",
+    "name": "ToneGrid TRI-DRIVE-inspired aligned 4x Mid/High oversampling",
     "date": "2026-12-19",
-    "device": "AMD Ryzen 9 5950X Release measurements, MinGW cross-build, and HeadlessChrome 151 using the existing local prerecorded 48 kHz stereo Guitar-TECHS DI. No physical endpoint was tested.",
+    "device": "AMD Ryzen 9 5950X Release benchmark, portable Windows/WASAPI tests, 407-step MinGW cross-build, and HeadlessChrome 151 using local prerecorded 48 kHz stereo Guitar-TECHS DI. No physical endpoint or human listening test was performed.",
     "source_revision": {
       "pinned_main": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
       "unmerged_feature_bassv1": "a148f8d77df108d98e5be14ebc354c0a29e05820",
       "source_path": "Source/Effects/TriDrive/TriDriveProcessor.h"
     },
-    "feature": "Add independent project-authored base-rate Mid and High voice choices to the existing ThreeBandDrive; keep Soft/Soft with zero drive neutral and mode changes gapless. This is not a ToneGrid port or DSP/sound-parity claim.",
-    "category": "Drive & fuzz / TRI-DRIVE-inspired base-rate voices",
+    "feature": "Add project-authored optional 4x processing to the existing ThreeBandDrive Mid/High nonlinear bands. Keep 1x as the zero-added-latency default, prepare coefficients off callback, align Low/Mid/High and block-Mix dry, and smooth quality changes. This is not a ToneGrid port or DSP/sound-parity claim.",
+    "category": "Drive & fuzz / TRI-DRIVE-inspired 4x processing",
     "target_effect": "ThreeBandDrive picker ID 163 / display 164",
     "project_controls": {
-      "mid_voices": [
-        "Soft",
-        "Tube",
-        "Grind",
-        "Fuzz"
+      "quality_modes": [
+        "1x",
+        "4x"
       ],
-      "high_voices": [
-        "Soft",
-        "Tube",
-        "Fizz"
-      ],
-      "default": "Soft / Soft; both drive amounts 0",
-      "transition_ms": 10,
-      "sample_rate_path": "base rate; no oversampling",
-      "browser_wasm": "categorized picker controls, not saved-preset state",
-      "windows": "WASAPI live-host startup CLI options",
-      "effect_state_bytes_native": 296,
-      "effect_state_bytes_browser_wasm": 284
+      "default": "1x; existing neutral Soft/Soft voices and zero drive",
+      "halfband_taps_per_stage": 17,
+      "aligned_latency_frames": 12,
+      "latency_ms_at_48khz": 0.25,
+      "quality_transition_ms": 10,
+      "alignment": "Low/Mid/High and generic block-Mix dry",
+      "native_effect_state_bytes": 1744,
+      "browser_wasm_effect_state_bytes": 1576,
+      "extra_audio_buffer_bytes": 0,
+      "coefficient_preparation": "constructor/control side; never callback",
+      "browser_wasm": "categorized picker; no saved-preset persistence",
+      "windows": "WASAPI live-host startup option --three-band-drive-oversampling 1x|4x"
     },
     "verification": {
-      "native": "make -s test-three-band-drive passes signal, parameter bounds, mode-transition smoothness, partition invariance, finite output, reset, and process-allocation checks.",
-      "windows": "make -s test-windows-three-band-drive passes parser and WASAPI processor checks. Its 48 kHz stereo/128-frame run reports 296 B state, p95 0.186% of the 2.6667 ms callback budget, zero fixed latency, allocations, or deadline misses. make -s windows-cross-build compiles all 144 targets, including the Windows live host and focused tests.",
-      "browser": "make -s web-test-three-band-drive passes native tests, WASM build, and HeadlessChrome local-Guitar-TECHS smoke. Neutral output is bit-identical; Grind/Fizz versus Tube/Tube output difference RMS is 0.0980843911. Effect on/off keeps the same Worklet, with no silent blocks or restart; maximum adjacent sample step is 0.00901 versus a 0.02559 limit. Active effect/chain/WASM memory is 284 / 103,907,344 / 120,848,384 B.",
-      "performance": "Ryzen 9 5950X, GCC 13.3.0 Release, 48 kHz stereo/128 frames, 3,000 warm-up plus 20,000 measured callbacks per profile: p95 callback-budget use is Soft/Soft 0.1275%, Tube/Soft 0.1493%, Grind/Soft 0.1815%, Fuzz/Soft 0.1849%, Soft/Tube 0.1189%, Soft/Fizz 0.1943%, Grind/Fizz 0.1129%, and repeated Tube/Grind/Fizz switching 0.1646%. All report 296 B state, zero fixed latency, zero allocations, and 0/20,000 deadline misses. One Soft/Fizz maximum timing outlier is 19.9678% of a callback budget (about 532 us). One desktop run is not a whole-chain or target-device guarantee.",
-      "browser_cpu": "HeadlessChrome did not provide usable active-effect callback timing samples; browser DSP CPU remains unmeasured and is not inferred from native results.",
-      "audio_boundary": "The host converts endpoint input to Float32 once, effects share the same Float32 chain, and final output is encoded once. Physical ADC/DAC conversion is at the endpoints; this effect adds no serial per-effect ADC/DAC or PCM conversion.",
-      "implementation_commit": "c6332451507cf96928656fef9e0079fb72b4184f"
+      "native": "make -s test-three-band-drive and make -s test-block-mix pass. Coverage includes measured 12-frame alignment, Low/Mid/High/dry mix phase, 50% block-Mix 1x/4x/1x transitions, chunk invariance, finite output, alias reduction, and zero process allocations.",
+      "windows": "make -s test-windows-three-band-drive and make -s test-windows-block-mix pass. The 4x WASAPI test reports 1,744 B state, 12 frames, p95 1.544% and maximum 3.848% of the 2.6667 ms callback budget across 4,096 callbacks (10.923 s), with zero allocations and missed deadlines. Existing 50% Mix coverage measures 0.00190% incremental budget and zero allocations. make -s windows-cross-build completes 407 MinGW build steps, including the live host and focused tests; no physical Windows endpoint was tested.",
+      "browser": "make -s web-test-three-band-drive passes its WASM build and HeadlessChrome 151 local Guitar-TECHS stereo-DI Play capture. At 50% block Mix, output matches 0.5 x 12-frame-delayed dry + 0.5 x 4x wet to maximum absolute error 1.4901161193847656e-8. The same Worklet stays audible across effect on/off, with max adjacent-sample step 0.0117904 versus 0.0255900 allowed and stable 1,576 B effect, 103,908,636 B chain, and 120,848,384 B WASM memory.",
+      "performance": "AMD Ryzen 9 5950X, GCC 13.3.0 Release, 48 kHz stereo/128 frames (2.66667 ms deadline), 3,000 warm-up plus 20,000 measured callbacks per profile. 4x Fuzz/Fizz p95/p99/p99.9/max is 1.4869/1.9111/2.1462/2.7665% of budget; repeated 1x/4x quality switching is 1.3838/1.8522/2.2294/3.9462%. Both have 1,744 B object state, zero processing allocations, and 0/20,000 deadline misses. A synthetic 7 kHz High-Fizz probe reduces its 13 kHz alias component from 0.077501 at 1x to 0.001331 at 4x (35.3007 dB). This isolated probe is not a perceptual or all-signal guarantee.",
+      "browser_cpu": "Only two active-effect callback timing samples were available, below the 64-sample minimum. Browser DSP CPU remains unmeasured and is not inferred from desktop timings.",
+      "audio_boundary": "All quality modes remain in the existing shared Float32 chain. The host decodes endpoint input once, all effects share that Float32 path, and final output is encoded once. No per-effect ADC/DAC, PCM conversion, callback allocation, or extra audio buffer is added.",
+      "implementation_commit": "24ed9b11238b37cedb1f200557f35174367e072e"
     },
     "remaining": [
-      "Measure and, if worthwhile, implement Mid/High oversampling only after verifying true latency and phase alignment with Low and dry paths; keep coefficient preparation off callback and mode switches gapless.",
-      "Evaluate the integrated cabinet/custom 512-tap IR and seven-band post-EQ as separately prepared, bounded, persisted features with CPU/memory/latency measurements.",
-      "Implement supported native/browser/Windows/Linux/Android saved-state and live-host routes; physical device tests remain separate."
+      "Evaluate integrated cabinet/custom 512-tap IR and seven-band post-EQ as separate prepared features, with measured latency/phase alignment, bounded tail/state memory, and supported hosts.",
+      "Persist the supported ThreeBandDrive controls and quality selection across native, browser/WASM, Windows, Linux, and Android; integrate supported Linux/Android live routes.",
+      "Implement project-authored Bass mode and eight Bass Rack macro presets with cross-platform persistence and measured CPU/memory.",
+      "Manual physical endpoint playback, listening, and sustained target-device timing remain separate from automated verification."
     ],
     "source_urls": [
       "https://github.com/gbenselum/tonegrid-source/blob/a148f8d77df108d98e5be14ebc354c0a29e05820/Source/Effects/TriDrive/TriDriveProcessor.h",
       "https://github.com/gbenselum/tonegrid-source/compare/d1c6c58d9d4c36f3e6686228d0570c43df66004e...a148f8d77df108d98e5be14ebc354c0a29e05820"
     ],
-    "qualification": "The reference implementation is on the unmerged ToneGrid feature/bassv1 branch and is not pinned ToneGrid main behavior. These independently authored voice curves do not reproduce its DSP, circuit behavior, settings, or sound. ToneGrid application code is AGPL-3.0-only; no code or assets were copied.",
-    "implementation_commit": "c6332451507cf96928656fef9e0079fb72b4184f",
-    "status": "Project-authored ThreeBandDrive Mid/High voice selectors are published in c6332451507cf96928656fef9e0079fb72b4184f. Mid supports Soft/Tube/Grind/Fuzz; High supports Soft/Tube/Fizz; Soft with zero drive remains neutral. Voice changes crossfade over 10 ms. Browser/WASM and Windows WASAPI startup controls, local guitar-DI tests, native/WASAPI benchmarks, docs, and MinGW build pass. The base-rate processor adds no fixed latency or callback allocation; browser CPU is unmeasured. Four-times oversampling, cabinet/IR, post-EQ, preset/state persistence, Linux/Android routes, physical playback, and listening remain open. No ToneGrid source or assets were copied; no DSP or sound parity is claimed."
+    "qualification": "The reference 4x implementation is on the unmerged ToneGrid feature/bassv1 branch and is not pinned ToneGrid main behavior. This independently authored oversampler does not reproduce its DSP, filters, circuit behavior, settings, or sound. ToneGrid application code is AGPL-3.0-only; no code or assets were copied.",
+    "implementation_commit": "24ed9b11238b37cedb1f200557f35174367e072e",
+    "status": "Project-authored optional 4x Mid/High processing is published in 24ed9b11238b37cedb1f200557f35174367e072e. The default remains 1x; prepared 17-tap halfband filters add 12 frames (0.25 ms at 48 kHz), with Low/Mid/High and block-Mix dry aligned and quality transitions ramped over 10 ms. Native, HeadlessChrome local-guitar Play, Windows processor, shared block-Mix, documentation, and MinGW checks pass. The stressed native 4x profile uses 1.4869% p95 of a 2.6667 ms callback budget, with 1,744 B state, zero callback allocations, and 0/20,000 deadline misses. Browser 50% Mix matches its delayed dry/wet reference to 1.49e-8 maximum error; browser callback CPU remains unmeasured. No ToneGrid code or assets were copied; no DSP or sound parity is claimed. Integrated cabinet/IR, post-EQ, saved state, Linux/Android routes, Bass mode, and Bass Rack macros remain open."
   },
   "continuation_cursor": {
     "task": "Flagship effects implementation and capability audit",
@@ -66,6 +65,59 @@
     "qualification": "The project Chorus phase reset is covered across native and browser/WASM with retained state; the official manual documents generic LFO-based TAP reset but does not explicitly name Chorus or its phase. Continue the exact-source Stadium audit while preserving the blocked 3 OSC Synth question and all independent research queues."
   },
   "completed_checkpoints": [
+    {
+      "name": "ToneGrid TRI-DRIVE-inspired aligned 4x Mid/High oversampling",
+      "date": "2026-12-19",
+      "device": "AMD Ryzen 9 5950X Release benchmark, portable Windows/WASAPI tests, 407-step MinGW cross-build, and HeadlessChrome 151 using local prerecorded 48 kHz stereo Guitar-TECHS DI. No physical endpoint or human listening test was performed.",
+      "source_revision": {
+        "pinned_main": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "unmerged_feature_bassv1": "a148f8d77df108d98e5be14ebc354c0a29e05820",
+        "source_path": "Source/Effects/TriDrive/TriDriveProcessor.h"
+      },
+      "feature": "Add project-authored optional 4x processing to the existing ThreeBandDrive Mid/High nonlinear bands. Keep 1x as the zero-added-latency default, prepare coefficients off callback, align Low/Mid/High and block-Mix dry, and smooth quality changes. This is not a ToneGrid port or DSP/sound-parity claim.",
+      "category": "Drive & fuzz / TRI-DRIVE-inspired 4x processing",
+      "target_effect": "ThreeBandDrive picker ID 163 / display 164",
+      "project_controls": {
+        "quality_modes": [
+          "1x",
+          "4x"
+        ],
+        "default": "1x; existing neutral Soft/Soft voices and zero drive",
+        "halfband_taps_per_stage": 17,
+        "aligned_latency_frames": 12,
+        "latency_ms_at_48khz": 0.25,
+        "quality_transition_ms": 10,
+        "alignment": "Low/Mid/High and generic block-Mix dry",
+        "native_effect_state_bytes": 1744,
+        "browser_wasm_effect_state_bytes": 1576,
+        "extra_audio_buffer_bytes": 0,
+        "coefficient_preparation": "constructor/control side; never callback",
+        "browser_wasm": "categorized picker; no saved-preset persistence",
+        "windows": "WASAPI live-host startup option --three-band-drive-oversampling 1x|4x"
+      },
+      "verification": {
+        "native": "make -s test-three-band-drive and make -s test-block-mix pass. Coverage includes measured 12-frame alignment, Low/Mid/High/dry mix phase, 50% block-Mix 1x/4x/1x transitions, chunk invariance, finite output, alias reduction, and zero process allocations.",
+        "windows": "make -s test-windows-three-band-drive and make -s test-windows-block-mix pass. The 4x WASAPI test reports 1,744 B state, 12 frames, p95 1.544% and maximum 3.848% of the 2.6667 ms callback budget across 4,096 callbacks (10.923 s), with zero allocations and missed deadlines. Existing 50% Mix coverage measures 0.00190% incremental budget and zero allocations. make -s windows-cross-build completes 407 MinGW build steps, including the live host and focused tests; no physical Windows endpoint was tested.",
+        "browser": "make -s web-test-three-band-drive passes its WASM build and HeadlessChrome 151 local Guitar-TECHS stereo-DI Play capture. At 50% block Mix, output matches 0.5 x 12-frame-delayed dry + 0.5 x 4x wet to maximum absolute error 1.4901161193847656e-8. The same Worklet stays audible across effect on/off, with max adjacent-sample step 0.0117904 versus 0.0255900 allowed and stable 1,576 B effect, 103,908,636 B chain, and 120,848,384 B WASM memory.",
+        "performance": "AMD Ryzen 9 5950X, GCC 13.3.0 Release, 48 kHz stereo/128 frames (2.66667 ms deadline), 3,000 warm-up plus 20,000 measured callbacks per profile. 4x Fuzz/Fizz p95/p99/p99.9/max is 1.4869/1.9111/2.1462/2.7665% of budget; repeated 1x/4x quality switching is 1.3838/1.8522/2.2294/3.9462%. Both have 1,744 B object state, zero processing allocations, and 0/20,000 deadline misses. A synthetic 7 kHz High-Fizz probe reduces its 13 kHz alias component from 0.077501 at 1x to 0.001331 at 4x (35.3007 dB). This isolated probe is not a perceptual or all-signal guarantee.",
+        "browser_cpu": "Only two active-effect callback timing samples were available, below the 64-sample minimum. Browser DSP CPU remains unmeasured and is not inferred from desktop timings.",
+        "audio_boundary": "All quality modes remain in the existing shared Float32 chain. The host decodes endpoint input once, all effects share that Float32 path, and final output is encoded once. No per-effect ADC/DAC, PCM conversion, callback allocation, or extra audio buffer is added.",
+        "implementation_commit": "24ed9b11238b37cedb1f200557f35174367e072e"
+      },
+      "remaining": [
+        "Evaluate integrated cabinet/custom 512-tap IR and seven-band post-EQ as separate prepared features, with measured latency/phase alignment, bounded tail/state memory, and supported hosts.",
+        "Persist the supported ThreeBandDrive controls and quality selection across native, browser/WASM, Windows, Linux, and Android; integrate supported Linux/Android live routes.",
+        "Implement project-authored Bass mode and eight Bass Rack macro presets with cross-platform persistence and measured CPU/memory.",
+        "Manual physical endpoint playback, listening, and sustained target-device timing remain separate from automated verification."
+      ],
+      "source_urls": [
+        "https://github.com/gbenselum/tonegrid-source/blob/a148f8d77df108d98e5be14ebc354c0a29e05820/Source/Effects/TriDrive/TriDriveProcessor.h",
+        "https://github.com/gbenselum/tonegrid-source/compare/d1c6c58d9d4c36f3e6686228d0570c43df66004e...a148f8d77df108d98e5be14ebc354c0a29e05820"
+      ],
+      "qualification": "The reference 4x implementation is on the unmerged ToneGrid feature/bassv1 branch and is not pinned ToneGrid main behavior. This independently authored oversampler does not reproduce its DSP, filters, circuit behavior, settings, or sound. ToneGrid application code is AGPL-3.0-only; no code or assets were copied.",
+      "implementation_commit": "24ed9b11238b37cedb1f200557f35174367e072e",
+      "status": "Project-authored optional 4x Mid/High processing is published in 24ed9b11238b37cedb1f200557f35174367e072e. The default remains 1x; prepared 17-tap halfband filters add 12 frames (0.25 ms at 48 kHz), with Low/Mid/High and block-Mix dry aligned and quality transitions ramped over 10 ms. Native, HeadlessChrome local-guitar Play, Windows processor, shared block-Mix, documentation, and MinGW checks pass. The stressed native 4x profile uses 1.4869% p95 of a 2.6667 ms callback budget, with 1,744 B state, zero callback allocations, and 0/20,000 deadline misses. Browser 50% Mix matches its delayed dry/wet reference to 1.49e-8 maximum error; browser callback CPU remains unmeasured. No ToneGrid code or assets were copied; no DSP or sound parity is claimed. Integrated cabinet/IR, post-EQ, saved state, Linux/Android routes, Bass mode, and Bass Rack macros remain open."
+    },
     {
       "name": "ToneGrid TRI-DRIVE-inspired project-authored Mid/High voice modes",
       "date": "2026-12-19",
@@ -577,11 +629,12 @@
         "audio_boundary": "PCM is decoded once at the input boundary, Float32 is shared through the chain, and output PCM is encoded once at the final boundary. No per-effect ADC/DAC or PCM conversion.",
         "publication": "Implementation commit 418bc18af5b7b20bc14b4873bcd4fca9ecb0ea17 is verified on origin/main at zero ahead/behind.",
         "tri_drive_native_core": "A project-authored ThreeBandDrive native core is published in e585301d9be0d7a8e9098a2fc7a21b36b6a74100. It provides complementary three-band splits, a clean low band, separate base-rate Mid/High shaping, safe neutral defaults, 10 ms parameter ramps, and no added fixed latency or process allocations. It is a partial core only: no picker/browser/Windows/Linux route, oversampling, cabinet/IR, named modes, post-EQ, saved preset, Bass Rack, or ToneGrid DSP/sound parity is claimed.",
-        "tri_drive_selectable_modes": "Project-authored ThreeBandDrive Mid/High voice selectors are published in c6332451507cf96928656fef9e0079fb72b4184f. Mid supports Soft/Tube/Grind/Fuzz; High supports Soft/Tube/Fizz; Soft with zero drive remains neutral. Voice changes crossfade over 10 ms. Browser/WASM and Windows WASAPI startup controls, local guitar-DI tests, native/WASAPI benchmarks, docs, and MinGW build pass. The base-rate processor adds no fixed latency or callback allocation; browser CPU is unmeasured. Four-times oversampling, cabinet/IR, post-EQ, preset/state persistence, Linux/Android routes, physical playback, and listening remain open. No ToneGrid source or assets were copied; no DSP or sound parity is claimed."
+        "tri_drive_selectable_modes": "Project-authored ThreeBandDrive Mid/High voice selectors are published in c6332451507cf96928656fef9e0079fb72b4184f. Mid supports Soft/Tube/Grind/Fuzz; High supports Soft/Tube/Fizz; Soft with zero drive remains neutral. Voice changes crossfade over 10 ms. Browser/WASM and Windows WASAPI startup controls, local guitar-DI tests, native/WASAPI benchmarks, docs, and MinGW build pass. The base-rate processor adds no fixed latency or callback allocation; browser CPU is unmeasured. Four-times oversampling, cabinet/IR, post-EQ, preset/state persistence, Linux/Android routes, physical playback, and listening remain open. No ToneGrid source or assets were copied; no DSP or sound parity is claimed.",
+        "tri_drive_4x_oversampling": "Project-authored optional 4x Mid/High processing is published in 24ed9b11238b37cedb1f200557f35174367e072e. The default remains 1x; prepared 17-tap halfband filters add 12 frames (0.25 ms at 48 kHz), with Low/Mid/High and block-Mix dry aligned and quality transitions ramped over 10 ms. Native, HeadlessChrome local-guitar Play, Windows processor, shared block-Mix, documentation, and MinGW checks pass. The stressed native 4x profile uses 1.4869% p95 of a 2.6667 ms callback budget, with 1,744 B state, zero callback allocations, and 0/20,000 deadline misses. Browser 50% Mix matches its delayed dry/wet reference to 1.49e-8 maximum error; browser callback CPU remains unmeasured. No ToneGrid code or assets were copied; no DSP or sound parity is claimed. Integrated cabinet/IR, post-EQ, saved state, Linux/Android routes, Bass mode, and Bass Rack macros remain open."
       },
       "remaining": [
         "This is only the cross-band gain-reduction-link subset; TRI-COMP harmonic modes and its optional low-band audio high-pass are not implemented.",
-        "The project-authored ThreeBandDrive has selectable base-rate Mid/High voices in browser/WASM and the Windows live host. Four-times oversampling with measured Low/Mid/High/dry alignment, cabinet/IR, post-EQ, saved preset/state, and Linux live-host support remain open. Bass Rack/instrument mode remains separate work.",
+        "The project-authored ThreeBandDrive has selectable Mid/High voices and optional 4x processing in browser/WASM and the Windows live host. Its 17-tap path reports 12 aligned frames (0.25 ms at 48 kHz), including Low, High, and block-Mix dry; quality changes ramp over 10 ms. Integrated cabinet/IR, post-EQ, saved preset/state, and Linux/Android live routes remain open. Bass Rack/instrument mode is separate work.",
         "Multiband link persistence, physical endpoint playback, human listening, and sustained target-device performance remain unverified."
       ],
       "official_sources": {
@@ -14331,10 +14384,11 @@
         "three_band_drive_browser_wasm": "Browser/WASM route implementation 4a78269122406fd006f251b007a18a109edbcd3e is published. HeadlessChrome 151 verifies the categorized Drive & fuzz picker, local guitar-DI playback, neutral passthrough, effect switching, and stable memory. Browser callback CPU remains unmeasurable; physical listening remains manual.",
         "tridrive_parameter_bounds": "Read exact feature/bassv1 source files at the pinned commit and live-verified main and feature branch refs. Resolved TRI-DRIVE comment, validator, runtime clamp, and UI differences; README records the exact ranges and independent project-control candidates. This is source-only research; no ToneGrid code or assets were copied, and the branch is not shipped main behavior.",
         "user_pedal_library": "The pinned Source/UserPedalLibrary.h behavior and platform boundary are recorded in README.md and source_inventory. Current exact-hash NAM A2 preset attachments are not treated as the separate per-slot user pedal-capture library.",
-        "three_band_drive_selectable_modes": "Project-authored ThreeBandDrive Mid/High voice selectors are published in c6332451507cf96928656fef9e0079fb72b4184f. Mid supports Soft/Tube/Grind/Fuzz; High supports Soft/Tube/Fizz; Soft with zero drive remains neutral. Voice changes crossfade over 10 ms. Browser/WASM and Windows WASAPI startup controls, local guitar-DI tests, native/WASAPI benchmarks, docs, and MinGW build pass. The base-rate processor adds no fixed latency or callback allocation; browser CPU is unmeasured. Four-times oversampling, cabinet/IR, post-EQ, preset/state persistence, Linux/Android routes, physical playback, and listening remain open. No ToneGrid source or assets were copied; no DSP or sound parity is claimed."
+        "three_band_drive_selectable_modes": "Project-authored ThreeBandDrive Mid/High voice selectors are published in c6332451507cf96928656fef9e0079fb72b4184f. Mid supports Soft/Tube/Grind/Fuzz; High supports Soft/Tube/Fizz; Soft with zero drive remains neutral. Voice changes crossfade over 10 ms. Browser/WASM and Windows WASAPI startup controls, local guitar-DI tests, native/WASAPI benchmarks, docs, and MinGW build pass. The base-rate processor adds no fixed latency or callback allocation; browser CPU is unmeasured. Four-times oversampling, cabinet/IR, post-EQ, preset/state persistence, Linux/Android routes, physical playback, and listening remain open. No ToneGrid source or assets were copied; no DSP or sound parity is claimed.",
+        "three_band_drive_4x_oversampling": "Project-authored optional 4x Mid/High processing is published in 24ed9b11238b37cedb1f200557f35174367e072e. The default remains 1x; prepared 17-tap halfband filters add 12 frames (0.25 ms at 48 kHz), with Low/Mid/High and block-Mix dry aligned and quality transitions ramped over 10 ms. Native, HeadlessChrome local-guitar Play, Windows processor, shared block-Mix, documentation, and MinGW checks pass. The stressed native 4x profile uses 1.4869% p95 of a 2.6667 ms callback budget, with 1,744 B state, zero callback allocations, and 0/20,000 deadline misses. Browser 50% Mix matches its delayed dry/wet reference to 1.49e-8 maximum error; browser callback CPU remains unmeasured. No ToneGrid code or assets were copied; no DSP or sound parity is claimed. Integrated cabinet/IR, post-EQ, saved state, Linux/Android routes, Bass mode, and Bass Rack macros remain open."
       },
       "remaining": [
-        "The project-authored ThreeBandDrive now has base-rate selectable Mid/High voices and browser/WASM plus Windows live-host controls. Still pending: measured 4x Mid/High oversampling with Low/Mid/High/dry latency and phase alignment, cabinet/IR, post-EQ, saved preset/state support, Linux/Android live routes, Bass mode, and Bass Rack macros. Implement only verified project gaps with tests, CPU/memory/latency measurements, and gapless switching; do not claim ToneGrid parity.",
+        "The project-authored ThreeBandDrive has browser/WASM and Windows controls for selectable Mid/High voices and optional aligned 4x processing. The measured 17-tap halfband path adds 12 frames (0.25 ms at 48 kHz), aligns Low/Mid/High and block-Mix dry, and crossfades quality changes over 10 ms. Still pending: integrated cabinet/IR and post-EQ, saved preset/state, Linux/Android live routes, Bass mode, and Bass Rack macros. Implement only verified project gaps with tests and CPU/memory/latency measurements; do not claim ToneGrid parity.",
         "Review the proposal-only, unmerged ToneGrid feature/multiband_compressor head d37e80a8acfa8de8151a287241f48f205c21da70 against Multifx's existing multiband and compressor effects. Its Low-End Sculptor material has no source implementation; identify unique requirements and independently implement only a verified useful gap. This branch is not shipped on ToneGrid main.",
         "Implement a project-authored per-slot user NAM pedal-capture library corresponding to the pinned UserPedalLibrary source behavior: content-hash identity, documented-format validation, calibration/provenance sidecars, asynchronous indexing, atomic imports, and fail-closed changed/missing/deleted asset handling. Integrate it with the supported saved graph/library paths without copying ToneGrid source or capture assets.",
         "Complete cross-host NAM preset/library integration: native, Windows, and Linux saved graphs resolve supported user assets under canonical roots, and browser IndexedDB can persist exact-hash A2 attachments for its supported native-v2–v8 subset. Full graph editing, broader model-shape coverage, post-import edit persistence, asset-copy/portable packaging, safe live replacement, Android integration, and cross-host library parity remain incomplete. Keep loading/retirement off callback and measure overlap memory/CPU and no-gap transitions.",
@@ -14468,7 +14522,7 @@
         }
       },
       "qualification": "This is an adoption roadmap, not a claim of source or application parity. ToneGrid's original application code is AGPL-3.0-only; confirmed original illustrations and specific partner-contributed presets also fall under that grant to the extent applicable rights are held. NAM captures, IRs, lesson media, partner logos, and other third-party content keep separate terms. Multifx does not copy source or bundle those assets. VST3 and TONE3000 are separate optional integrations, not pedal DSP effects.",
-      "status": "Refreshed 2026-12-19 against pinned ToneGrid main revision d1c6c58d9d4c36f3e6686228d0570c43df66004e (tree 805ded65b61b76758a352598e5baf7a9a2d0cf5f) and current upstream branch snapshots. Pinned MIDI maps Program Change to a preset/rig slot and a CC rising edge at value >=64 to a pedal-bypass toggle; bindings are global in midi.xml, without continuous CC-to-parameter or scene assignment. The bassv1 branch adds Guitar/Bass mode, Bass Rack, TRI-COMP, TRI-DRIVE, and three-band DSP but is unmerged/not shipped on main; the one-commit multiband_compressor branch is an unmerged draft proposal without implementation. Neither is treated as pinned-main behavior; separate comparison and possible independent implementation remain open. The browser publishes paired frame-aligned dry-DI/processed recording, shared range export, and a recording-start tone snapshot. The per-slot UserPedalLibrary remains a separate project-feasible gap: current Multifx hash-attached user A2 model assets do not provide that personal NAM pedal-capture library/assignment flow. Multifx has no native macOS app or host target; the pinned ToneGrid README's macOS Apple Silicon support does not transfer to this project. Project-authored effects and app workflows remain independent, with no ToneGrid source code or licensed assets copied. Cross-host graph/library coverage, calibration, MIDI Learn, further recording, Android/live-device integration, update notices, and optional VST3/TONE3000 remain open or gated. Earlier status, citations, license/content qualifications, independent checkpoint, cursors, and queued research are preserved. Project-authored ThreeBandDrive Mid/High voice selectors are published in c6332451507cf96928656fef9e0079fb72b4184f. Mid supports Soft/Tube/Grind/Fuzz; High supports Soft/Tube/Fizz; Soft with zero drive remains neutral. Voice changes crossfade over 10 ms. Browser/WASM and Windows WASAPI startup controls, local guitar-DI tests, native/WASAPI benchmarks, docs, and MinGW build pass. The base-rate processor adds no fixed latency or callback allocation; browser CPU is unmeasured. Four-times oversampling, cabinet/IR, post-EQ, preset/state persistence, Linux/Android routes, physical playback, and listening remain open. No ToneGrid source or assets were copied; no DSP or sound parity is claimed.",
+      "status": "Refreshed 2026-12-19 against pinned ToneGrid main revision d1c6c58d9d4c36f3e6686228d0570c43df66004e (tree 805ded65b61b76758a352598e5baf7a9a2d0cf5f) and current upstream branch snapshots. Pinned MIDI maps Program Change to a preset/rig slot and a CC rising edge at value >=64 to a pedal-bypass toggle; bindings are global in midi.xml, without continuous CC-to-parameter or scene assignment. The bassv1 branch adds Guitar/Bass mode, Bass Rack, TRI-COMP, TRI-DRIVE, and three-band DSP but is unmerged/not shipped on main; the one-commit multiband_compressor branch is an unmerged draft proposal without implementation. Neither is treated as pinned-main behavior; separate comparison and possible independent implementation remain open. The browser publishes paired frame-aligned dry-DI/processed recording, shared range export, and a recording-start tone snapshot. The per-slot UserPedalLibrary remains a separate project-feasible gap: current Multifx hash-attached user A2 model assets do not provide that personal NAM pedal-capture library/assignment flow. Multifx has no native macOS app or host target; the pinned ToneGrid README's macOS Apple Silicon support does not transfer to this project. Project-authored effects and app workflows remain independent, with no ToneGrid source code or licensed assets copied. Cross-host graph/library coverage, calibration, MIDI Learn, further recording, Android/live-device integration, update notices, and optional VST3/TONE3000 remain open or gated. Earlier status, citations, license/content qualifications, independent checkpoint, cursors, and queued research are preserved. Project-authored ThreeBandDrive Mid/High voice selectors are published in c6332451507cf96928656fef9e0079fb72b4184f. Mid supports Soft/Tube/Grind/Fuzz; High supports Soft/Tube/Fizz; Soft with zero drive remains neutral. Voice changes crossfade over 10 ms. Browser/WASM and Windows WASAPI startup controls, local guitar-DI tests, native/WASAPI benchmarks, docs, and MinGW build pass. The base-rate processor adds no fixed latency or callback allocation; browser CPU is unmeasured. Four-times oversampling, cabinet/IR, post-EQ, preset/state persistence, Linux/Android routes, physical playback, and listening remain open. No ToneGrid source or assets were copied; no DSP or sound parity is claimed. Project-authored optional 4x Mid/High processing is published in 24ed9b11238b37cedb1f200557f35174367e072e. The default remains 1x; prepared 17-tap halfband filters add 12 frames (0.25 ms at 48 kHz), with Low/Mid/High and block-Mix dry aligned and quality transitions ramped over 10 ms. Native, HeadlessChrome local-guitar Play, Windows processor, shared block-Mix, documentation, and MinGW checks pass. The stressed native 4x profile uses 1.4869% p95 of a 2.6667 ms callback budget, with 1,744 B state, zero callback allocations, and 0/20,000 deadline misses. Browser 50% Mix matches its delayed dry/wet reference to 1.49e-8 maximum error; browser callback CPU remains unmeasured. No ToneGrid code or assets were copied; no DSP or sound parity is claimed. Integrated cabinet/IR, post-EQ, saved state, Linux/Android routes, Bass mode, and Bass Rack macros remain open.",
       "status_history": [
         {
           "date": "2026-12-16",
@@ -14734,18 +14788,18 @@
     }
   ],
   "previous_checkpoint": {
-    "name": "Bass Rack spectrum analyzer — MBC pre/post view",
-    "date": "2026-12-19",
-    "category": "Analysis / Dynamics",
-    "target_effect": "Existing Dynamics Multiband Compressor ID 45/display 46",
-    "status": "Implementation commit 1b5d3eb931d949bf14a33a8b688c238d8a616b06 is published on upstream main. Snapshot-ring, FFT, panel, browser/WASM, effect/preset continuity, Windows cross-build, documentation, and research checks pass. Manual listening, physical endpoints, macro presets, and saved Bass Rack state remain open."
-  },
-  "current_checkpoint": {
     "name": "ToneGrid TRI-DRIVE-inspired project-authored Mid/High voice modes",
     "date": "2026-12-19",
     "category": "Drive & fuzz / TRI-DRIVE-inspired base-rate voices",
     "target_effect": "ThreeBandDrive picker ID 163 / display 164",
     "status": "Project-authored ThreeBandDrive Mid/High voice selectors are published in c6332451507cf96928656fef9e0079fb72b4184f. Mid supports Soft/Tube/Grind/Fuzz; High supports Soft/Tube/Fizz; Soft with zero drive remains neutral. Voice changes crossfade over 10 ms. Browser/WASM and Windows WASAPI startup controls, local guitar-DI tests, native/WASAPI benchmarks, docs, and MinGW build pass. The base-rate processor adds no fixed latency or callback allocation; browser CPU is unmeasured. Four-times oversampling, cabinet/IR, post-EQ, preset/state persistence, Linux/Android routes, physical playback, and listening remain open. No ToneGrid source or assets were copied; no DSP or sound parity is claimed."
+  },
+  "current_checkpoint": {
+    "name": "ToneGrid TRI-DRIVE-inspired aligned 4x Mid/High oversampling",
+    "date": "2026-12-19",
+    "category": "Drive & fuzz / TRI-DRIVE-inspired 4x processing",
+    "target_effect": "ThreeBandDrive picker ID 163 / display 164",
+    "status": "Project-authored optional 4x Mid/High processing is published in 24ed9b11238b37cedb1f200557f35174367e072e. The default remains 1x; prepared 17-tap halfband filters add 12 frames (0.25 ms at 48 kHz), with Low/Mid/High and block-Mix dry aligned and quality transitions ramped over 10 ms. Native, HeadlessChrome local-guitar Play, Windows processor, shared block-Mix, documentation, and MinGW checks pass. The stressed native 4x profile uses 1.4869% p95 of a 2.6667 ms callback budget, with 1,744 B state, zero callback allocations, and 0/20,000 deadline misses. Browser 50% Mix matches its delayed dry/wet reference to 1.49e-8 maximum error; browser callback CPU remains unmeasured. No ToneGrid code or assets were copied; no DSP or sound parity is claimed. Integrated cabinet/IR, post-EQ, saved state, Linux/Android routes, Bass mode, and Bass Rack macros remain open."
   },
   "next_research": [
     {
@@ -15038,6 +15092,59 @@
     }
   ],
   "active_goal_checkpoints": [
+    {
+      "name": "ToneGrid TRI-DRIVE-inspired aligned 4x Mid/High oversampling",
+      "date": "2026-12-19",
+      "device": "AMD Ryzen 9 5950X Release benchmark, portable Windows/WASAPI tests, 407-step MinGW cross-build, and HeadlessChrome 151 using local prerecorded 48 kHz stereo Guitar-TECHS DI. No physical endpoint or human listening test was performed.",
+      "source_revision": {
+        "pinned_main": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "unmerged_feature_bassv1": "a148f8d77df108d98e5be14ebc354c0a29e05820",
+        "source_path": "Source/Effects/TriDrive/TriDriveProcessor.h"
+      },
+      "feature": "Add project-authored optional 4x processing to the existing ThreeBandDrive Mid/High nonlinear bands. Keep 1x as the zero-added-latency default, prepare coefficients off callback, align Low/Mid/High and block-Mix dry, and smooth quality changes. This is not a ToneGrid port or DSP/sound-parity claim.",
+      "category": "Drive & fuzz / TRI-DRIVE-inspired 4x processing",
+      "target_effect": "ThreeBandDrive picker ID 163 / display 164",
+      "project_controls": {
+        "quality_modes": [
+          "1x",
+          "4x"
+        ],
+        "default": "1x; existing neutral Soft/Soft voices and zero drive",
+        "halfband_taps_per_stage": 17,
+        "aligned_latency_frames": 12,
+        "latency_ms_at_48khz": 0.25,
+        "quality_transition_ms": 10,
+        "alignment": "Low/Mid/High and generic block-Mix dry",
+        "native_effect_state_bytes": 1744,
+        "browser_wasm_effect_state_bytes": 1576,
+        "extra_audio_buffer_bytes": 0,
+        "coefficient_preparation": "constructor/control side; never callback",
+        "browser_wasm": "categorized picker; no saved-preset persistence",
+        "windows": "WASAPI live-host startup option --three-band-drive-oversampling 1x|4x"
+      },
+      "verification": {
+        "native": "make -s test-three-band-drive and make -s test-block-mix pass. Coverage includes measured 12-frame alignment, Low/Mid/High/dry mix phase, 50% block-Mix 1x/4x/1x transitions, chunk invariance, finite output, alias reduction, and zero process allocations.",
+        "windows": "make -s test-windows-three-band-drive and make -s test-windows-block-mix pass. The 4x WASAPI test reports 1,744 B state, 12 frames, p95 1.544% and maximum 3.848% of the 2.6667 ms callback budget across 4,096 callbacks (10.923 s), with zero allocations and missed deadlines. Existing 50% Mix coverage measures 0.00190% incremental budget and zero allocations. make -s windows-cross-build completes 407 MinGW build steps, including the live host and focused tests; no physical Windows endpoint was tested.",
+        "browser": "make -s web-test-three-band-drive passes its WASM build and HeadlessChrome 151 local Guitar-TECHS stereo-DI Play capture. At 50% block Mix, output matches 0.5 x 12-frame-delayed dry + 0.5 x 4x wet to maximum absolute error 1.4901161193847656e-8. The same Worklet stays audible across effect on/off, with max adjacent-sample step 0.0117904 versus 0.0255900 allowed and stable 1,576 B effect, 103,908,636 B chain, and 120,848,384 B WASM memory.",
+        "performance": "AMD Ryzen 9 5950X, GCC 13.3.0 Release, 48 kHz stereo/128 frames (2.66667 ms deadline), 3,000 warm-up plus 20,000 measured callbacks per profile. 4x Fuzz/Fizz p95/p99/p99.9/max is 1.4869/1.9111/2.1462/2.7665% of budget; repeated 1x/4x quality switching is 1.3838/1.8522/2.2294/3.9462%. Both have 1,744 B object state, zero processing allocations, and 0/20,000 deadline misses. A synthetic 7 kHz High-Fizz probe reduces its 13 kHz alias component from 0.077501 at 1x to 0.001331 at 4x (35.3007 dB). This isolated probe is not a perceptual or all-signal guarantee.",
+        "browser_cpu": "Only two active-effect callback timing samples were available, below the 64-sample minimum. Browser DSP CPU remains unmeasured and is not inferred from desktop timings.",
+        "audio_boundary": "All quality modes remain in the existing shared Float32 chain. The host decodes endpoint input once, all effects share that Float32 path, and final output is encoded once. No per-effect ADC/DAC, PCM conversion, callback allocation, or extra audio buffer is added.",
+        "implementation_commit": "24ed9b11238b37cedb1f200557f35174367e072e"
+      },
+      "remaining": [
+        "Evaluate integrated cabinet/custom 512-tap IR and seven-band post-EQ as separate prepared features, with measured latency/phase alignment, bounded tail/state memory, and supported hosts.",
+        "Persist the supported ThreeBandDrive controls and quality selection across native, browser/WASM, Windows, Linux, and Android; integrate supported Linux/Android live routes.",
+        "Implement project-authored Bass mode and eight Bass Rack macro presets with cross-platform persistence and measured CPU/memory.",
+        "Manual physical endpoint playback, listening, and sustained target-device timing remain separate from automated verification."
+      ],
+      "source_urls": [
+        "https://github.com/gbenselum/tonegrid-source/blob/a148f8d77df108d98e5be14ebc354c0a29e05820/Source/Effects/TriDrive/TriDriveProcessor.h",
+        "https://github.com/gbenselum/tonegrid-source/compare/d1c6c58d9d4c36f3e6686228d0570c43df66004e...a148f8d77df108d98e5be14ebc354c0a29e05820"
+      ],
+      "qualification": "The reference 4x implementation is on the unmerged ToneGrid feature/bassv1 branch and is not pinned ToneGrid main behavior. This independently authored oversampler does not reproduce its DSP, filters, circuit behavior, settings, or sound. ToneGrid application code is AGPL-3.0-only; no code or assets were copied.",
+      "implementation_commit": "24ed9b11238b37cedb1f200557f35174367e072e",
+      "status": "Project-authored optional 4x Mid/High processing is published in 24ed9b11238b37cedb1f200557f35174367e072e. The default remains 1x; prepared 17-tap halfband filters add 12 frames (0.25 ms at 48 kHz), with Low/Mid/High and block-Mix dry aligned and quality transitions ramped over 10 ms. Native, HeadlessChrome local-guitar Play, Windows processor, shared block-Mix, documentation, and MinGW checks pass. The stressed native 4x profile uses 1.4869% p95 of a 2.6667 ms callback budget, with 1,744 B state, zero callback allocations, and 0/20,000 deadline misses. Browser 50% Mix matches its delayed dry/wet reference to 1.49e-8 maximum error; browser callback CPU remains unmeasured. No ToneGrid code or assets were copied; no DSP or sound parity is claimed. Integrated cabinet/IR, post-EQ, saved state, Linux/Android routes, Bass mode, and Bass Rack macros remain open."
+    },
     {
       "name": "ToneGrid TRI-DRIVE-inspired project-authored Mid/High voice modes",
       "date": "2026-12-19",
