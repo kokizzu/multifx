@@ -6291,7 +6291,10 @@ public:
         std::uint32_t low_solo, std::uint32_t mid_solo,
         std::uint32_t high_solo, std::uint32_t mid_character,
         std::uint32_t high_character,
-        std::uint32_t oversampling_4x) noexcept {
+        std::uint32_t oversampling_4x, float post_eq_80_db,
+        float post_eq_180_db, float post_eq_400_db, float post_eq_800_db,
+        float post_eq_1600_db, float post_eq_3000_db,
+        float post_eq_5000_db) noexcept {
         three_band_drive_parameters_.low_mid_crossover_hz =
             low_mid_crossover_hz;
         three_band_drive_parameters_.mid_high_crossover_hz =
@@ -6318,6 +6321,9 @@ public:
                 ? static_cast<tabletfx::ThreeBandDriveCharacter>(high_character)
                 : tabletfx::ThreeBandDriveCharacter::Soft;
         three_band_drive_parameters_.oversampling_4x = oversampling_4x != 0U;
+        three_band_drive_parameters_.post_eq_gain_db = {{
+            post_eq_80_db, post_eq_180_db, post_eq_400_db, post_eq_800_db,
+            post_eq_1600_db, post_eq_3000_db, post_eq_5000_db}};
         if (three_band_drive_) {
             three_band_drive_->set_parameters(three_band_drive_parameters_);
         }
@@ -11147,13 +11153,18 @@ TABLETFX_WASM_EXPORT void tf_chain_set_three_band_drive(
     std::uint32_t low_solo, std::uint32_t mid_solo,
     std::uint32_t high_solo, std::uint32_t mid_character,
     std::uint32_t high_character,
-    std::uint32_t oversampling_4x) noexcept {
+    std::uint32_t oversampling_4x, float post_eq_80_db,
+    float post_eq_180_db, float post_eq_400_db, float post_eq_800_db,
+    float post_eq_1600_db, float post_eq_3000_db,
+    float post_eq_5000_db) noexcept {
     if (opaque != nullptr) {
         as_chain(opaque)->configure_three_band_drive(
             low_mid_crossover_hz, mid_high_crossover_hz, mid_drive,
             high_drive, low_level_db, mid_level_db, high_level_db, low_mute,
             mid_mute, high_mute, low_solo, mid_solo, high_solo,
-            mid_character, high_character, oversampling_4x);
+            mid_character, high_character, oversampling_4x,
+            post_eq_80_db, post_eq_180_db, post_eq_400_db, post_eq_800_db,
+            post_eq_1600_db, post_eq_3000_db, post_eq_5000_db);
     }
 }
 

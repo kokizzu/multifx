@@ -908,6 +908,22 @@ bool parse_wasapi_live_host_options(
             three_band_drive_option_seen = true;
             continue;
         }
+        if (option == "--three-band-drive-post-eq-db") {
+            constexpr std::size_t kPostEqBands = 7U;
+            if (arguments.size() - argument < kPostEqBands) {
+                error = "--three-band-drive-post-eq-db requires seven gains from -12..12 dB";
+                return false;
+            }
+            for (float& gain_db : parsed.three_band_drive.post_eq_gain_db) {
+                if (!parse_float(arguments[argument++], gain_db) ||
+                    gain_db < -12.0F || gain_db > 12.0F) {
+                    error = "--three-band-drive-post-eq-db gains must each be within -12..12 dB";
+                    return false;
+                }
+            }
+            three_band_drive_option_seen = true;
+            continue;
+        }
         if (option == "--three-band-drive-low-mid-crossover-hz" ||
             option == "--three-band-drive-mid-high-crossover-hz" ||
             option == "--three-band-drive-mid-drive" ||

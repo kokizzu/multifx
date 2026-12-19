@@ -584,7 +584,7 @@ bench-poly-sustain:
 
 
 .PHONY: test-multiband-compressor web-test-multiband-compressor web-test-multiband-compressor-cached bench-multiband-compressor test-multiband-publish-selector test-bass-rack-snapshot-ring
-# Native three-band bass drive DSP verification and isolated callback benchmark.
+# Native three-band bass drive DSP verification and callback benchmark.
 .PHONY: test-three-band-drive bench-three-band-drive
 test-three-band-drive:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_three_band_drive_tests --test-filter '^tabletfx_three_band_drive_tests$$' --verbose

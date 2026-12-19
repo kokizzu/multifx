@@ -1461,6 +1461,24 @@ verify-tonegrid-tridrive-fir-checkpoint:
 test-tonegrid-tridrive-fir-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_tridrive_fir_checkpoint.py
 
+# Record the independently implemented TRI-DRIVE-inspired seven-band EQ.
+.PHONY: plan-tonegrid-tridrive-post-eq-checkpoint \
+	apply-tonegrid-tridrive-post-eq-checkpoint \
+	verify-tonegrid-tridrive-post-eq-checkpoint \
+	test-tonegrid-tridrive-post-eq-checkpoint
+TONEGRID_TRIDRIVE_POST_EQ_COMMIT ?=
+plan-tonegrid-tridrive-post-eq-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_tridrive_post_eq_checkpoint.py plan --implementation-commit "$(TONEGRID_TRIDRIVE_POST_EQ_COMMIT)"
+
+apply-tonegrid-tridrive-post-eq-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_tridrive_post_eq_checkpoint.py apply --implementation-commit "$(TONEGRID_TRIDRIVE_POST_EQ_COMMIT)"
+
+verify-tonegrid-tridrive-post-eq-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_tridrive_post_eq_checkpoint.py verify --implementation-commit "$(TONEGRID_TRIDRIVE_POST_EQ_COMMIT)"
+
+test-tonegrid-tridrive-post-eq-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_tridrive_post_eq_checkpoint.py
+
 # Local LEARN notebook publication ledger; does not advance the independent
 # flagship checkpoint, cursors, or general research queue.
 .PHONY: plan-tonegrid-learn-notebook-checkpoint \

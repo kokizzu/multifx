@@ -76,7 +76,7 @@ bool test_host_options() {
         return false;
     }
 
-    constexpr std::array<std::string_view, 20U> configured{
+    constexpr std::array<std::string_view, 28U> configured{
         "--effect", "three-band-drive",
         "--three-band-drive-low-mid-crossover-hz", "220",
         "--three-band-drive-mid-high-crossover-hz", "2800",
@@ -86,7 +86,9 @@ bool test_host_options() {
         "--three-band-drive-mid-character", "grind",
         "--three-band-drive-high-character", "fizz",
         "--three-band-drive-high-solo", "on",
-        "--three-band-drive-oversampling", "4x"};
+        "--three-band-drive-oversampling", "4x",
+        "--three-band-drive-post-eq-db", "-12", "-8", "-4", "0",
+        "4", "8", "12"};
     if (!expect(parse_wasapi_live_host_options(configured, options, error) &&
                     options.three_band_drive.low_mid_crossover_hz == 220.0F &&
                     options.three_band_drive.mid_high_crossover_hz == 2800.0F &&
@@ -98,8 +100,11 @@ bool test_host_options() {
                     options.three_band_drive.high_character ==
                         tabletfx::ThreeBandDriveCharacter::Fizz &&
                     options.three_band_drive.high_solo &&
-                    options.three_band_drive.oversampling_4x,
-                "parse crossover, drive, voice, level, solo and 4x quality controls")) {
+                    options.three_band_drive.oversampling_4x &&
+                    options.three_band_drive.post_eq_gain_db ==
+                        std::array<float, 7U>{{-12.0F, -8.0F, -4.0F, 0.0F,
+                                               4.0F, 8.0F, 12.0F}},
+                "parse crossover, drive, voice, level, solo, 4x and seven-band EQ controls")) {
         return false;
     }
 
@@ -116,6 +121,8 @@ bool test_host_options() {
             rejects({"--effect", "three-band-drive", "--three-band-drive-high-drive", "4.1"}) &&
             rejects({"--effect", "three-band-drive", "--three-band-drive-high-level-db", "12.1"}) &&
             rejects({"--effect", "three-band-drive", "--three-band-drive-oversampling", "2x"}) &&
+            rejects({"--effect", "three-band-drive", "--three-band-drive-post-eq-db",
+                     "0", "0", "0", "0", "0", "0", "12.1"}) &&
             rejects({"--effect", "three-band-drive", "--three-band-drive-mid-high-crossover-hz", "250"}),
         "reject controls on another effect and invalid values or crossover separation");
 }

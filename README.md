@@ -85,15 +85,20 @@ the lowest-latency path. Optional 4x processing uses prepared 17-tap halfband
 filters on Mid/High, delays Low and the block-Mix dry leg to align all bands, and
 adds 12 frames (0.25 ms at 48 kHz). Quality changes crossfade over 10 ms.
 Browser/WASM and Windows WASAPI expose the controls; choices are not yet saved
-in presets, and Linux/Android live-host routes are not implemented. On a Ryzen 9
+in presets, and Linux/Android live-host routes are not implemented. A separate
+fixed-center seven-band post-EQ (80, 180, 400, 800, 1,600, 3,000, and 5,000 Hz)
+is now flat by default, bounded to ±12 dB per band, smoothed over 10 ms, and
+available in native, browser/WASM, and Windows WASAPI startup controls. It adds
+no fixed latency, audio buffer, or callback allocation. On a Ryzen 9
 5950X Release benchmark at 48 kHz stereo/128 frames, 4x Fuzz/Fizz uses 1.4869%
 of the 2.667 ms callback budget at p95, with 1,744 B effect state, no callback
 allocations, and no deadline misses in 20,000 callbacks. The same 7 kHz high-Fizz
 probe measured 35.30 dB less 13 kHz alias energy at 4x than 1x. The 4x route
 stays in the shared Float32 chain: endpoint input is decoded once and output is
-encoded once, with no per-effect ADC/DAC conversion. Integrated cabinet/IR,
-post-EQ and saved state remain separate work. This independent effect does not
-copy ToneGrid code/assets or claim ToneGrid DSP or sound parity.
+encoded once, with no per-effect ADC/DAC conversion. User-facing custom IR
+import, IR phase alignment, preset persistence, and Linux/Android host routes
+remain separate work. This independent effect does not copy ToneGrid code/assets
+or claim ToneGrid DSP or sound parity.
 
 ## ToneGrid application workflow coverage
 
@@ -174,8 +179,10 @@ native, browser/WASM, and Windows paths. A native-only bounded FIR core accepts
 1–512 finite mono taps in [-16, 16], defaults off, and filters only the shaped
 Mid+High sum. It has no user-facing file loader or live IR replacement, preset
 state, or browser/Windows/Linux/Android control. Arbitrary IR group delay and
-phase are not aligned to the clean Low or dry path; the seven-band post-EQ also
-remains open. ToneGrid does not publish a measured end-to-end latency for these
+phase are not aligned to the clean Low or dry path. The independent seven-band
+post-EQ is implemented with native, browser/WASM, and Windows startup controls;
+it is not yet persisted, and Linux/Android live routes remain open. ToneGrid does
+not publish a measured end-to-end latency for these
 branch paths. Its source compensates
 Low/dry against the oversampled Mid stage, but cabinet/IR delay and phase are
 not aligned to the clean Low band, and NAM bypasses the oversampler. Filter
@@ -215,9 +222,11 @@ processor before capture, keeps the shared Float32 graph, and uses the existing
 256-frame effect transition for bypass/re-enable. The project now also offers
 optional, independently authored 4x Mid/High processing with 12-frame aligned
 latency and a 10 ms quality crossfade, plus a native fixed-capacity custom FIR
-core. Neither copies ToneGrid DSP or claims sound parity. User-facing IR import,
-phase alignment to Low/dry, post-EQ, saved state, and browser/Windows/Linux/
-Android controls remain open. The separate Bass Rack spectrum panel does not
+core. A project-authored seven-band post-EQ is now available with a flat
+default in native, browser/WASM, and Windows startup controls; it adds no fixed
+latency or callback allocation. User-facing IR import, phase alignment to
+Low/dry, saved state, and Linux/Android controls remain open. The separate Bass
+Rack spectrum panel does not
 implement TRI-DRIVE or the branch's eight macro presets and serialization. The
 categorized browser/WASM picker also exposes
 ID 163 and verifies neutral passthrough plus live on/off continuity on the same
@@ -411,7 +420,7 @@ Input-profile identity remains a separate integration gap. Checked Android APIs 
 
 Public ToneGrid refs were checked on 2026-12-19: `main` remains at `d1c6c58d9d4c36f3e6686228d0570c43df66004e` (tree `805ded65b61b76758a352598e5baf7a9a2d0cf5f`). The `feature/bassv1` head `a148f8d77df108d98e5be14ebc354c0a29e05820` is three commits ahead and unmerged/not shipped on main; it adds Guitar/Bass mode, Bass Rack, TRI-COMP/TRI-DRIVE, three-band splitter/dynamics, preset serialization, and tests. Its [TRI-COMP source](https://github.com/gbenselum/tonegrid-source/blob/a148f8d77df108d98e5be14ebc354c0a29e05820/Source/Effects/TriComp/TriCompProcessor.h) exposes a cross-band link amount, harmonic modes, and an optional 80 Hz low-band audio high-pass. Multifx now has an independently authored 0–100% cross-band gain-reduction link and separate default-off 80 Hz, two-pole Butterworth high-pass on the processed Low-band audio in the existing Dynamics Multiband Compressor; filter changes crossfade over 8 ms, detectors are unchanged, and the control adds no buffer or fixed latency. The ToneGrid source comment calls its filter Butterworth, but the inspected code uses two cascaded one-pole sections; Multifx's filter is independently designed and does not claim ToneGrid DSP or sound parity. Multifx has independently authored Clean Dist2 and Dist3 modes per band; ToneGrid DSP and sound parity remain unverified. The Bass Rack spectrum analyzer is implemented; its macro presets and saved-preset parity remain open. The separate `feature/multiband_compressor` head `d37e80a8acfa8de8151a287241f48f205c21da70` is one commit ahead and unmerged/not shipped; its Low-End Sculptor files are a proposal and mockups, not a compressor implementation. Its optional high-pass proposal targets the Low-band detector, not program audio, and is not covered by the `bassv1` audio filter. Branch-only content remains separate from pinned-main claims. The separate project-authored peak maximizer is not documented by ToneGrid TRI-COMP and is not claimed as code, DSP, or sound parity. See the [bassv1 diff](https://github.com/gbenselum/tonegrid-source/compare/d1c6c58d9d4c36f3e6686228d0570c43df66004e...a148f8d77df108d98e5be14ebc354c0a29e05820), the [Low-End Sculptor proposal](https://github.com/gbenselum/tonegrid-source/blob/feature/multiband_compressor/docs/feature-requests/lowend-sculptor/multiband-compressor-spec.md), and the [multiband-compressor diff](https://github.com/gbenselum/tonegrid-source/compare/d1c6c58d9d4c36f3e6686228d0570c43df66004e...d37e80a8acfa8de8151a287241f48f205c21da70).
 
-The project has also published a partial, independently authored three-band drive core in `include/tabletfx/effects/three_band_drive.hpp` and `src/effects/three_band_drive.cpp`. It splits Low/Mid/High, keeps Low clean, shapes Mid and High separately, and ramps control changes over 10 ms. This is a base-rate native processor only: no ToneGrid code/assets, oversampling, cabinet path, named drive modes, post-EQ, picker/UI, live-host route, or preset serialization is included. It therefore does not claim TRI-DRIVE DSP or sound parity. Focused native tests pass. The isolated Ryzen 9 5950X Release benchmark uses 0.1129% p95 and 0.3169% p99.9 of a 2.667 ms callback budget, with 0.0900% p50, 0.1733% p99, 1.1554% maximum, 216 B state, 0 fixed latency frames, zero process allocations, and 0/20,000 deadline misses. The nonlinear stages are not oversampled and may alias. Picker, browser/WASM, Windows, saved-state, and richer three-band behavior remain open.
+The project first published a partial, independently authored three-band drive core in `include/tabletfx/effects/three_band_drive.hpp` and `src/effects/three_band_drive.cpp`; later additions are described above. That original base-rate-only result is historical: the current processor also has selectable project-authored voices, optional aligned 4x Mid/High processing, a native bounded custom FIR, and a flat-default seven-band post-EQ with browser/WASM and Windows controls. User-facing IR import/phase alignment, saved-state integration, Linux/Android routes, and physical playback remain open. No ToneGrid code/assets or DSP/sound parity are claimed.
 
 Public source refs were checked on 2026-12-19: `main` remains at `d1c6c58d9d4c36f3e6686228d0570c43df66004e` (tree `805ded65b61b76758a352598e5baf7a9a2d0cf5f`). The `feature/bassv1` head `a148f8d77df108d98e5be14ebc354c0a29e05820` is three commits ahead of main and is unmerged/not shipped on main; its branch adds Guitar/Bass mode, a Bass Rack view, TRI-COMP and TRI-DRIVE, three-band splitter/dynamics code, preset serialization, and tests. The `feature/multiband_compressor` head `d37e80a8acfa8de8151a287241f48f205c21da70` is one commit ahead and likewise unmerged/not shipped on main; its `docs/feature-requests/lowend-sculptor/` material is a draft proposal, not an implemented compressor. These branch-only snapshots are recorded for scope; they are excluded from pinned-main parity claims and are not adopted as shipped Multifx behavior. Separate checklist and research items track comparison and any independently authored follow-up; they are not main-branch features. See the [bassv1 diff](https://github.com/gbenselum/tonegrid-source/compare/d1c6c58d9d4c36f3e6686228d0570c43df66004e...a148f8d77df108d98e5be14ebc354c0a29e05820) and [multiband-compressor diff](https://github.com/gbenselum/tonegrid-source/compare/d1c6c58d9d4c36f3e6686228d0570c43df66004e...d37e80a8acfa8de8151a287241f48f205c21da70).
 

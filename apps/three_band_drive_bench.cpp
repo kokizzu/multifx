@@ -83,7 +83,8 @@ bool run_benchmark(const std::string_view scenario,
                    const bool alternate_mid_mode = false,
                    const bool oversampling_4x = false,
                    const bool alternate_oversampling = false,
-                   const bool custom_cabinet_ir_512 = false) {
+                   const bool custom_cabinet_ir_512 = false,
+                   const bool post_eq_all_bands = false) {
     tabletfx::ThreeBandDrive effect(kSampleRateHz, kChannels);
     if (custom_cabinet_ir_512) {
         std::array<float,
@@ -105,6 +106,10 @@ bool run_benchmark(const std::string_view scenario,
     parameters.high_character = high_character;
     parameters.oversampling_4x = oversampling_4x;
     parameters.custom_cabinet_ir_enabled = custom_cabinet_ir_512;
+    if (post_eq_all_bands) {
+        parameters.post_eq_gain_db = {{-12.0F, -8.0F, -4.0F, 4.0F,
+                                       8.0F, 12.0F, -6.0F}};
+    }
     effect.set_parameters(parameters);
 
     std::array<float, kSamplesPerCallback> input{};
@@ -244,6 +249,12 @@ int main() {
     passed = run_benchmark("4x-Fuzz/Fizz+custom-512tap-MidHigh",
                            Character::Fuzz, Character::Fizz, false, true,
                            false, true) && passed;
+    passed = run_benchmark("seven-band-post-EQ",
+                           Character::Soft, Character::Soft, false, false,
+                           false, false, true) && passed;
+    passed = run_benchmark("4x-Fuzz/Fizz+custom-512tap+seven-band-post-EQ",
+                           Character::Fuzz, Character::Fizz, false, true,
+                           false, true, true) && passed;
     const float alias_1x = alias_amplitude(false);
     const float alias_4x = alias_amplitude(true);
     const double alias_reduction_db = 20.0 * std::log10(

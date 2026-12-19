@@ -25,6 +25,9 @@ enum class ThreeBandDriveCharacter : std::uint8_t {
 // conversion is used, so the algorithm adds zero fixed audio-path latency and
 // does not suppress the aliasing produced by nonlinear shaping.
 struct ThreeBandDriveParameters {
+    static constexpr std::array<float, 7> kPostEqCenterFrequenciesHz{{
+        80.0F, 180.0F, 400.0F, 800.0F, 1600.0F, 3000.0F, 5000.0F}};
+
     float low_mid_crossover_hz = 180.0F;
     float mid_high_crossover_hz = 2500.0F;
     float mid_drive = 0.0F;
@@ -47,6 +50,9 @@ struct ThreeBandDriveParameters {
     // outside this filter. Off by default; arbitrary IR phase is not aligned
     // with the unfiltered Low band.
     bool custom_cabinet_ir_enabled = false;
+    // Fixed-center project-authored peaking EQ after the complete band sum.
+    // Gains are independently bounded to ±12 dB; zero is flat and default.
+    std::array<float, 7> post_eq_gain_db{};
 };
 
 class ThreeBandDrive final : public Effect {
@@ -142,12 +148,36 @@ private:
         std::size_t head = 0U;
     };
 
+    struct PostEqCoefficients {
+        float b0 = 1.0F;
+        float b1 = 0.0F;
+        float b2 = 0.0F;
+        float a1 = 0.0F;
+        float a2 = 0.0F;
+    };
+
+    struct PostEqCoefficientStep {
+        float b0 = 0.0F;
+        float b1 = 0.0F;
+        float b2 = 0.0F;
+        float a1 = 0.0F;
+        float a2 = 0.0F;
+    };
+
+    struct PostEqState {
+        float z1 = 0.0F;
+        float z2 = 0.0F;
+    };
+
     static constexpr float kMinimumSampleRateHz = 8000.0F;
     static constexpr float kMaximumSampleRateHz = 192000.0F;
     static constexpr float kMaximumInputMagnitude = 8.0F;
     static constexpr float kMaximumOutputMagnitude = 32.0F;
     static constexpr float kMaximumDrive = 4.0F;
     static constexpr float kParameterRampMs = 10.0F;
+    static constexpr float kPostEqMinimumGainDb = -12.0F;
+    static constexpr float kPostEqMaximumGainDb = 12.0F;
+    static constexpr float kPostEqQuality = 0.707F;
     static constexpr std::size_t kCharacterCount = 5U;
     static constexpr std::size_t kMaximumChannels = 2U;
 
@@ -182,6 +212,11 @@ private:
     void reset_channel(std::uint16_t channel) noexcept;
     [[nodiscard]] float process_custom_cabinet_ir(
         float input, std::uint16_t channel, bool calculate_output) noexcept;
+    [[nodiscard]] static PostEqCoefficients make_post_eq_coefficients(
+        float frequency_hz, float gain_db, float q,
+        float sample_rate) noexcept;
+    [[nodiscard]] float process_post_eq(float input,
+                                        std::uint16_t channel) noexcept;
     void warm_custom_cabinet_ir_history(float input,
                                         std::uint16_t channel) noexcept;
 
@@ -207,6 +242,14 @@ private:
     std::array<CustomCabinetIrChannelState, kMaximumChannels>
         custom_cabinet_ir_state_{};
     std::size_t custom_cabinet_ir_tap_count_ = 0U;
+    std::array<float, 7> post_eq_gain_db_{};
+    std::array<float, 7> post_eq_gain_step_{};
+    std::array<PostEqCoefficients, 7> post_eq_coefficients_{};
+    std::array<PostEqCoefficients, 7> target_post_eq_coefficients_{};
+    std::array<PostEqCoefficientStep, 7> post_eq_coefficient_steps_{};
+    std::array<std::array<PostEqState, 7>, kMaximumChannels> post_eq_state_{};
+    std::array<bool, 7> post_eq_band_active_{};
+    bool post_eq_ramping_ = false;
 
     float low_alpha_ = 0.0233F;
     float target_low_alpha_ = 0.0233F;

@@ -1780,7 +1780,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
 
   configureThreeBandDrive(values) {
     if (!this.module || !this.chain || !Array.isArray(values) ||
-        values.length !== 16) {
+        values.length !== 23) {
       return;
     }
     this.module._tf_chain_set_three_band_drive(

@@ -679,7 +679,8 @@ const DEFAULT_PARAMETERS = {
   chamberReverb: [0.22, 1.35, 8, 0.75, 0.72, 0.40, 8000, 80, 0, 0,
     1, 0, 0, 2, 0, 0],
   dattorroReverb: [0, 1.5, 12, 40, 15],
-  threeBandDrive: [180, 2500, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+  threeBandDrive: [180, 2500, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1,
+    0, 0, 0, 0, 0, 0, 0],
   greerLightspeed: [0.25, 0.5, 0, 10],
   gruntBoostDb: 0,
   trebleBooster: [500, 6, 0, 1, 10],
@@ -1770,6 +1771,8 @@ const threeBandDriveControls = [
   document.querySelector("#three-band-drive-mid-character"),
   document.querySelector("#three-band-drive-high-character"),
   document.querySelector("#three-band-drive-oversampling"),
+  ...Array.from({ length: 7 }, (_, band) =>
+    document.querySelector(`#three-band-drive-post-eq-${band}`)),
 ];
 const twelveStringDoublerControls = [
   document.querySelector("#twelve-string-doubler-wet-percent"),
@@ -17598,6 +17601,10 @@ function updateThreeBandDrive() {
     threeBandDriveControls[index].parentElement.querySelector("output").value =
       `${values[index].toFixed(1)} dB`;
   }
+  for (let index = 16; index < threeBandDriveControls.length; index += 1) {
+    threeBandDriveControls[index].parentElement.querySelector("output").value =
+      `${values[index].toFixed(1)} dB`;
+  }
   workletNode?.port.postMessage({ type: "three-band-drive", value: values });
 }
 
@@ -30764,7 +30771,7 @@ async function runThreeBandDriveBrowserSmokeTest(reference, captureView, capture
     const ready = await processorReady;
     if (!originalWorkletNode || !decodedAudio || !audioContext || !reference ||
         decodedAudio.numberOfChannels !== 2 || reference.channels !== 2 ||
-        decodedAudio.sampleRate !== 48000 || threeBandDriveControls.length !== 16 ||
+        decodedAudio.sampleRate !== 48000 || threeBandDriveControls.length !== 23 ||
         EFFECT_NAMES.length !== 164 || effectMemory.length !== 164) {
       throw new Error("Three-Band Drive smoke requires local stereo guitar DI and 164 stable effect slots.");
     }
@@ -30782,9 +30789,9 @@ async function runThreeBandDriveBrowserSmokeTest(reference, captureView, capture
         row?.querySelector(".effect-number")?.textContent.trim() !== "164" ||
         row?.querySelector(".effect-category-tag")?.textContent.trim() !== "Drive & fuzz" ||
         checkbox?.checked || checkbox?.defaultChecked || previousEffectState[effectIndex] ||
-        DEFAULT_PARAMETERS.threeBandDrive.join(",") !== "180,2500,0,0,0,0,0,0,0,0,0,0,0,0,0,1" ||
+        DEFAULT_PARAMETERS.threeBandDrive.join(",") !== "180,2500,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0" ||
         ready.effectPreparation?.count !== 33 ||
-        !(effectMemory[effectIndex] > 0 && effectMemory[effectIndex] <= 2048)) {
+        !(effectMemory[effectIndex] > 0 && effectMemory[effectIndex] <= 12 * 1024)) {
       throw new Error(`Three-Band Drive picker, default, preparation, or effect registry failed: ${JSON.stringify({
         names: EFFECT_NAMES.length, rows: rows.length, lastId: ids.at(-1),
         effect: ready.effects?.[effectIndex], category: row?.dataset.category,
@@ -30801,11 +30808,14 @@ async function runThreeBandDriveBrowserSmokeTest(reference, captureView, capture
       [threeBandDriveControls[3], "0", "4", "0.01"],
       ...threeBandDriveControls.slice(4, 7).map((control) =>
         [control, "-24", "12", "0.1"]),
+      ...threeBandDriveControls.slice(16).map((control) =>
+        [control, "-12", "12", "0.1"]),
     ];
     if (expectedBounds.some(([control, minimum, maximum, step]) =>
       control.min !== minimum || control.max !== maximum || control.step !== step) ||
         threeBandDriveControls.slice(7, 13).some((control) => control.type !== "checkbox") ||
-        threeBandDriveControls.slice(13).some((control) => control.type !== "select-one") ||
+        threeBandDriveControls.slice(13, 16).some((control) => control.type !== "select-one") ||
+        threeBandDriveControls.slice(16).some((control) => control.type !== "range") ||
         [...threeBandDriveControls[13].options].map((option) => option.value).join(",") !== "0,1,2,3" ||
         [...threeBandDriveControls[14].options].map((option) => option.value).join(",") !== "0,1,4" ||
         [...threeBandDriveControls[15].options].map((option) => option.value).join(",") !== "1,4" ||
@@ -30820,18 +30830,32 @@ async function runThreeBandDriveBrowserSmokeTest(reference, captureView, capture
     await setBlockMix(100);
     await audioContext.resume();
     stopSource(false);
-    const neutral = [180, 2500, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1];
-    const driven = [180, 2500, 2.5, 0.8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 4, 1];
+    const neutral = [180, 2500, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1,
+      0, 0, 0, 0, 0, 0, 0];
+    const driven = [180, 2500, 2.5, 0.8, 0, 0, 0, 0, 0, 0, 0, 1, 0, 2, 4, 1,
+      0, 0, 0, 0, 0, 0, 0];
     const dry = await captureLocal(false, neutral);
     const neutralActive = await captureLocal(true, neutral);
     let neutralMaximumDifference = 0;
-    for (let index = 0; index < dry.length; index += 1) {
+    let neutralDifferenceSquares = 0;
+    const neutralComparisonStart = 1024 * reference.channels;
+    for (let index = neutralComparisonStart; index < dry.length; index += 1) {
+      const difference = Math.abs(dry[index] - neutralActive[index]);
       neutralMaximumDifference = Math.max(
-        neutralMaximumDifference, Math.abs(dry[index] - neutralActive[index]),
+        neutralMaximumDifference, difference,
       );
+      neutralDifferenceSquares += difference * difference;
     }
+    const neutralDifferenceRms = Math.sqrt(
+      neutralDifferenceSquares / Math.max(1, dry.length - neutralComparisonStart),
+    );
     const active = await captureLocal(true, driven);
-    const tubeVoices = [180, 2500, 2.5, 0.8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1];
+    const postEq = [...neutral];
+    postEq[19] = 6;
+    const postEqActive = await captureLocal(true, postEq);
+    const postEqDifferenceRms = differenceRms(postEqActive, neutralActive);
+    const tubeVoices = [180, 2500, 2.5, 0.8, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 1, 1,
+      0, 0, 0, 0, 0, 0, 0];
     const tubeActive = await captureLocal(true, tubeVoices);
     const fourXVoices = [...driven];
     fourXVoices[15] = 4;
@@ -30860,15 +30884,19 @@ async function runThreeBandDriveBrowserSmokeTest(reference, captureView, capture
     const activeRms = rms(active);
     const driveDifferenceRms = differenceRms(active, dry);
     if (dryRms <= 1e-6 || activeRms <= 1e-6 ||
-        neutralMaximumDifference > 1e-7 || driveDifferenceRms <= 1e-5 ||
+        neutralMaximumDifference > 1e-7 || neutralDifferenceRms > 1e-8 ||
+        driveDifferenceRms <= 1e-5 ||
+        postEqDifferenceRms <= 1e-5 ||
         differenceRms(active, tubeActive) <= 1e-5 ||
         differenceRms(active, fourXActive) <= 1e-5 ||
         fourXMemory.threeBandDriveLatencyFrames !== 12 ||
         baseRateMemory.threeBandDriveLatencyFrames !== 0 ||
         DEFAULT_PARAMETERS.threeBandDrive.join(",") !== driven.join(",")) {
       throw new Error(`Three-Band Drive Play, neutral default, or shaping failed: ${JSON.stringify({
-        dryRms, activeRms, neutralMaximumDifference, driveDifferenceRms,
+        dryRms, activeRms, neutralMaximumDifference, neutralDifferenceRms,
+        neutralComparisonStartFrames: 1024, driveDifferenceRms,
         characterDifferenceRms: differenceRms(active, tubeActive),
+        postEqDifferenceRms,
         fourXDifferenceRms: differenceRms(active, fourXActive),
         fourXMemory,
         baseRateMemory,
@@ -30945,9 +30973,11 @@ async function runThreeBandDriveBrowserSmokeTest(reference, captureView, capture
       fixedLatencyFrames: memoryAfterSwitches.threeBandDriveLatencyFrames,
       activeEffectStateBytes: memoryAfterSwitches.bytes,
       neutralMaximumDifference,
+      neutralDifferenceRms,
       driveDifferenceRms,
       fourXDifferenceRms: differenceRms(active, fourXActive),
       fourXBlockMix50MaximumError: blockMixMaximumError,
+      postEqDifferenceRms,
       fourXBlockMixPercent: 50,
       fourXLatencyFrames: fourXMemory.threeBandDriveLatencyFrames,
       baseRateLatencyFrames: baseRateMemory.threeBandDriveLatencyFrames,

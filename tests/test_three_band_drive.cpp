@@ -2,6 +2,7 @@
 #include "tabletfx/audio/realtime_effect_chain.hpp"
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cassert>
 #include <cmath>
@@ -939,11 +940,142 @@ void test_custom_cabinet_ir_chunking_and_bypass_reenable_continuity() {
             "bypass and re-enable must remain finite, audible, and free of an output gap");
 }
 
+void test_post_eq_is_flat_by_default_and_boosts_all_source_centers() {
+    using tabletfx::ThreeBandDrive;
+    constexpr float sample_rate = 48000.0F;
+    constexpr std::size_t frame_count = 48000U;
+    constexpr std::array<float, 7U> centers{{
+        80.0F, 180.0F, 400.0F, 800.0F, 1600.0F, 3000.0F, 5000.0F}};
+
+    ThreeBandDrive neutral(sample_rate, 1U);
+    auto neutral_audio = sine(sample_rate, 800.0F, 4096U, 0.1F);
+    const auto original = neutral_audio;
+    neutral.process(neutral_audio, 1U);
+    require(neutral_audio == original && neutral.fixed_latency_frames() == 0U,
+            "flat post-EQ defaults must preserve the existing zero-latency output exactly");
+
+    for (std::size_t band = 0U; band < centers.size(); ++band) {
+        ThreeBandDrive effect(sample_rate, 1U);
+        auto parameters = effect.parameters();
+        parameters.post_eq_gain_db[band] = 6.0F;
+        effect.set_parameters(parameters);
+        auto audio = sine(sample_rate, centers[band], frame_count, 0.1F);
+        const float input_amplitude = sine_amplitude(
+            audio, sample_rate, centers[band], frame_count / 4U);
+        effect.process(audio, 1U);
+        const float output_amplitude = sine_amplitude(
+            audio, sample_rate, centers[band], frame_count / 4U);
+        require(output_amplitude > input_amplitude * 1.7F &&
+                    effect.fixed_latency_frames() == 0U,
+                "each integrated post-EQ center must boost with no added fixed latency");
+    }
+}
+
+void test_post_eq_bounds_chunking_and_stereo_isolation() {
+    using tabletfx::ThreeBandDrive;
+    constexpr float sample_rate = 48000.0F;
+    ThreeBandDrive whole(sample_rate, 2U);
+    ThreeBandDrive chunked(sample_rate, 2U);
+    auto parameters = whole.parameters();
+    parameters.post_eq_gain_db = {{-12.0F, -6.0F, -3.0F, 0.0F,
+                                   3.0F, 6.0F, 12.0F}};
+    whole.set_parameters(parameters);
+    chunked.set_parameters(parameters);
+
+    auto invalid = parameters;
+    invalid.post_eq_gain_db[0] = -100.0F;
+    invalid.post_eq_gain_db[1] = std::numeric_limits<float>::quiet_NaN();
+    invalid.post_eq_gain_db[2] = std::numeric_limits<float>::infinity();
+    whole.set_parameters(invalid);
+    const auto sanitized = whole.parameters().post_eq_gain_db;
+    require(sanitized[0] == -12.0F && sanitized[1] == 0.0F &&
+                sanitized[2] == 0.0F && sanitized[3] == 0.0F,
+            "post-EQ gains must clamp to ±12 dB and replace nonfinite values with flat");
+    whole.set_parameters(parameters);
+
+    constexpr std::size_t frame_count = 4096U;
+    std::vector<float> input(frame_count * 2U, 0.0F);
+    for (std::size_t frame = 0U; frame < frame_count; ++frame) {
+        input[frame * 2U + 1U] = 0.2F * std::sin(
+            static_cast<float>(frame) * 0.113F);
+    }
+    auto output_whole = input;
+    auto output_chunked = input;
+    whole.process(output_whole, 2U);
+    for (std::size_t offset = 0U; offset < output_chunked.size();) {
+        const std::size_t remaining_frames =
+            (output_chunked.size() - offset) / 2U;
+        const std::size_t frames = std::min<std::size_t>(
+            remaining_frames, ((offset / 2U) % 71U) + 1U);
+        chunked.process(std::span<float>(output_chunked).subspan(
+                            offset, frames * 2U), 2U);
+        offset += frames * 2U;
+    }
+    require(output_whole == output_chunked,
+            "seven-band post-EQ state and control ramps must be block-partition invariant");
+    require(std::all_of(output_whole.begin(), output_whole.end(),
+                        [](float sample) { return std::isfinite(sample); }),
+            "post-EQ must remain finite across the full ±12 dB control range");
+    for (std::size_t frame = 0U; frame < frame_count; ++frame) {
+        require(output_whole[frame * 2U] == 0.0F,
+                "right-channel post-EQ state must not leak into the left channel");
+    }
+}
+
+void test_post_eq_bypass_switch_is_gapless() {
+    using tabletfx::ThreeBandDrive;
+    constexpr float sample_rate = 48000.0F;
+    constexpr std::size_t frame_count = 8192U;
+    ThreeBandDrive effect(sample_rate, 1U);
+    auto parameters = effect.parameters();
+    parameters.post_eq_gain_db[3] = 9.0F;
+    effect.set_parameters(parameters);
+    tabletfx::audio::RealtimeEffectChain chain;
+    require(chain.add(effect, true),
+            "post-EQ transition fixture must enter the real-time chain");
+    auto audio = sine(sample_rate, 800.0F, frame_count, 0.25F);
+    std::array<float, 128U> dry_scratch{};
+    const auto process_blocks = [&](const std::size_t begin,
+                                    const std::size_t end) {
+        for (std::size_t first = begin; first < end; first += 128U) {
+            const std::size_t count = std::min<std::size_t>(128U, end - first);
+            require(chain.process(std::span<float>(audio).subspan(first, count),
+                                  1U,
+                                  std::span<float>(dry_scratch).first(count)),
+                    "post-EQ transition chain must process every block");
+        }
+    };
+    process_blocks(0U, 2048U);
+    require(chain.set_enabled(0U, false), "post-EQ must bypass in the chain");
+    process_blocks(2048U, 4096U);
+    require(chain.set_enabled(0U, true), "post-EQ must re-enable in the chain");
+    process_blocks(4096U, frame_count);
+
+    float maximum_step = 0.0F;
+    for (std::size_t frame = 513U; frame < audio.size(); ++frame) {
+        maximum_step = std::max(
+            maximum_step, std::abs(audio[frame] - audio[frame - 1U]));
+    }
+    float minimum_window_rms = std::numeric_limits<float>::max();
+    for (std::size_t first = 512U; first + 64U <= audio.size(); ++first) {
+        minimum_window_rms = std::min(
+            minimum_window_rms,
+            rms(std::span<const float>(audio).subspan(first, 64U), 0U));
+    }
+    require(maximum_step < 0.16F && minimum_window_rms > 0.08F &&
+                std::all_of(audio.begin(), audio.end(), [](float sample) {
+                    return std::isfinite(sample);
+                }),
+            "post-EQ bypass and re-enable must remain finite, audible, and gapless");
+}
+
 void test_no_process_allocations() {
     tabletfx::ThreeBandDrive effect(48000.0F, 2U);
     auto parameters = effect.parameters();
     parameters.mid_drive = 2.0F;
     parameters.high_drive = 1.5F;
+    parameters.post_eq_gain_db = {{-6.0F, -3.0F, 0.0F, 3.0F,
+                                   6.0F, 9.0F, 12.0F}};
     parameters.mid_character = tabletfx::ThreeBandDriveCharacter::Tube;
     parameters.high_character = tabletfx::ThreeBandDriveCharacter::Fizz;
     effect.set_parameters(parameters);
@@ -1046,5 +1178,8 @@ int main() {
     test_custom_cabinet_ir_validation_default_off_and_clear();
     test_custom_cabinet_ir_matches_scalar_impulse_reference();
     test_custom_cabinet_ir_chunking_and_bypass_reenable_continuity();
+    test_post_eq_is_flat_by_default_and_boosts_all_source_centers();
+    test_post_eq_bounds_chunking_and_stereo_isolation();
+    test_post_eq_bypass_switch_is_gapless();
     test_no_process_allocations();
 }

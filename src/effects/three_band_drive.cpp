@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 namespace tabletfx {
 namespace {
@@ -146,6 +147,11 @@ ThreeBandDriveParameters ThreeBandDrive::sanitize(
                                            kMinimumGainDb, kMaximumGainDb);
     parameters.high_level_db = clamp_finite(parameters.high_level_db, 0.0F,
                                              kMinimumGainDb, kMaximumGainDb);
+    for (float& gain_db : parameters.post_eq_gain_db) {
+        gain_db = clamp_finite(gain_db, 0.0F,
+                               kPostEqMinimumGainDb,
+                               kPostEqMaximumGainDb);
+    }
     if (!valid_mid_character(parameters.mid_character)) {
         parameters.mid_character = ThreeBandDriveCharacter::Soft;
     }
@@ -163,6 +169,39 @@ float ThreeBandDrive::crossover_alpha(float frequency_hz) const noexcept {
 
 float ThreeBandDrive::linear_gain(float gain_db) noexcept {
     return std::pow(10.0F, gain_db / 20.0F);
+}
+
+ThreeBandDrive::PostEqCoefficients ThreeBandDrive::make_post_eq_coefficients(
+    const float frequency_hz, const float gain_db, const float q,
+    const float sample_rate) noexcept {
+    if (gain_db == 0.0F) return {};
+    constexpr double kPiDouble = 3.141592653589793238462643383279502884;
+    const double omega = 2.0 * kPiDouble * static_cast<double>(frequency_hz) /
+                         static_cast<double>(sample_rate);
+    const double cosine = std::cos(omega);
+    const double alpha = std::sin(omega) / (2.0 * static_cast<double>(q));
+    const double amplitude = std::pow(10.0, static_cast<double>(gain_db) / 40.0);
+    const double a0 = 1.0 + alpha / amplitude;
+    if (!std::isfinite(a0) ||
+        std::abs(a0) < std::numeric_limits<double>::min()) {
+        return {};
+    }
+    const double inverse_a0 = 1.0 / a0;
+    const PostEqCoefficients coefficients{
+        static_cast<float>((1.0 + alpha * amplitude) * inverse_a0),
+        static_cast<float>((-2.0 * cosine) * inverse_a0),
+        static_cast<float>((1.0 - alpha * amplitude) * inverse_a0),
+        static_cast<float>((-2.0 * cosine) * inverse_a0),
+        static_cast<float>((1.0 - alpha / amplitude) * inverse_a0),
+    };
+    if (!std::isfinite(coefficients.b0) ||
+        !std::isfinite(coefficients.b1) ||
+        !std::isfinite(coefficients.b2) ||
+        !std::isfinite(coefficients.a1) ||
+        !std::isfinite(coefficients.a2)) {
+        return {};
+    }
+    return coefficients;
 }
 
 float ThreeBandDrive::fast_tanh(float value) noexcept {
@@ -330,7 +369,9 @@ bool ThreeBandDrive::parameters_are_neutral() const noexcept {
            custom_cabinet_ir_mix_ <= 0.0F &&
            low_gain_ == 1.0F &&
            mid_gain_ == 1.0F && high_gain_ == 1.0F &&
-           mid_drive_ == 0.0F && high_drive_ == 0.0F;
+           mid_drive_ == 0.0F && high_drive_ == 0.0F &&
+           std::all_of(post_eq_gain_db_.begin(), post_eq_gain_db_.end(),
+                       [](const float gain_db) { return gain_db == 0.0F; });
 }
 
 void ThreeBandDrive::set_targets_from_parameters() noexcept {
@@ -370,6 +411,32 @@ void ThreeBandDrive::set_targets_from_parameters() noexcept {
     custom_cabinet_ir_mix_step_ =
         (target_custom_cabinet_ir_mix_ - custom_cabinet_ir_mix_) /
         static_cast<float>(ramp_total_);
+    post_eq_ramping_ = false;
+    for (std::size_t band = 0U; band < post_eq_gain_db_.size(); ++band) {
+        const float frequency_hz = std::min(
+            ThreeBandDriveParameters::kPostEqCenterFrequenciesHz[band],
+            sample_rate_ * 0.45F);
+        target_post_eq_coefficients_[band] = make_post_eq_coefficients(
+            frequency_hz, parameters_.post_eq_gain_db[band],
+            kPostEqQuality, sample_rate_);
+        const float inverse_ramp = 1.0F / static_cast<float>(ramp_total_);
+        post_eq_gain_step_[band] =
+            (parameters_.post_eq_gain_db[band] - post_eq_gain_db_[band]) *
+            inverse_ramp;
+        PostEqCoefficientStep& step = post_eq_coefficient_steps_[band];
+        const PostEqCoefficients& current = post_eq_coefficients_[band];
+        const PostEqCoefficients& target = target_post_eq_coefficients_[band];
+        step.b0 = (target.b0 - current.b0) * inverse_ramp;
+        step.b1 = (target.b1 - current.b1) * inverse_ramp;
+        step.b2 = (target.b2 - current.b2) * inverse_ramp;
+        step.a1 = (target.a1 - current.a1) * inverse_ramp;
+        step.a2 = (target.a2 - current.a2) * inverse_ramp;
+        post_eq_ramping_ = post_eq_ramping_ ||
+            parameters_.post_eq_gain_db[band] != post_eq_gain_db_[band];
+        post_eq_band_active_[band] =
+            parameters_.post_eq_gain_db[band] != 0.0F ||
+            post_eq_gain_db_[band] != 0.0F;
+    }
 
     const auto set_character_steps = [this](
         const ThreeBandDriveCharacter target,
@@ -437,6 +504,19 @@ void ThreeBandDrive::advance_parameter_ramp() noexcept {
     high_normalization_ += high_normalization_step_;
     oversampling_mix_ += oversampling_mix_step_;
     custom_cabinet_ir_mix_ += custom_cabinet_ir_mix_step_;
+    if (post_eq_ramping_) {
+        for (std::size_t band = 0U; band < post_eq_gain_db_.size(); ++band) {
+            post_eq_gain_db_[band] += post_eq_gain_step_[band];
+            PostEqCoefficients& current = post_eq_coefficients_[band];
+            const PostEqCoefficientStep& step =
+                post_eq_coefficient_steps_[band];
+            current.b0 += step.b0;
+            current.b1 += step.b1;
+            current.b2 += step.b2;
+            current.a1 += step.a1;
+            current.a2 += step.a2;
+        }
+    }
     if (mid_character_ramping_) {
         for (std::size_t index = 0U; index < kCharacterCount; ++index) {
             mid_character_mix_[index] += mid_character_step_[index];
@@ -461,6 +541,12 @@ void ThreeBandDrive::advance_parameter_ramp() noexcept {
         high_normalization_ = target_high_normalization_;
         oversampling_mix_ = parameters_.oversampling_4x ? 1.0F : 0.0F;
         custom_cabinet_ir_mix_ = target_custom_cabinet_ir_mix_;
+        post_eq_ramping_ = false;
+        for (std::size_t band = 0U; band < post_eq_gain_db_.size(); ++band) {
+            post_eq_gain_db_[band] = parameters_.post_eq_gain_db[band];
+            post_eq_coefficients_[band] = target_post_eq_coefficients_[band];
+            post_eq_band_active_[band] = post_eq_gain_db_[band] != 0.0F;
+        }
         const std::size_t mid_index = character_index(parameters_.mid_character);
         const std::size_t high_index = character_index(parameters_.high_character);
         mid_character_mix_.fill(0.0F);
@@ -471,6 +557,7 @@ void ThreeBandDrive::advance_parameter_ramp() noexcept {
         high_character_ramping_ = false;
         if (parameters_are_neutral()) {
             state_ = {};
+            post_eq_state_ = {};
             static_bypass_ = true;
         }
     }
@@ -481,6 +568,7 @@ void ThreeBandDrive::reset_channel(std::uint16_t channel) noexcept {
     if (channel < custom_cabinet_ir_state_.size()) {
         custom_cabinet_ir_state_[channel] = {};
     }
+    if (channel < post_eq_state_.size()) post_eq_state_[channel] = {};
 }
 
 float ThreeBandDrive::process_custom_cabinet_ir(
@@ -506,6 +594,26 @@ float ThreeBandDrive::process_custom_cabinet_ir(
     }
     state.head = (state.head + 1U) % kMaximumCustomCabinetIrTaps;
     return output;
+}
+
+float ThreeBandDrive::process_post_eq(
+    float input, const std::uint16_t channel) noexcept {
+    if (channel >= post_eq_state_.size()) return input;
+    for (std::size_t band = 0U; band < post_eq_band_active_.size(); ++band) {
+        if (!post_eq_band_active_[band]) continue;
+        PostEqState& state = post_eq_state_[channel][band];
+        const PostEqCoefficients& coefficients = post_eq_coefficients_[band];
+        const float output = coefficients.b0 * input + state.z1;
+        state.z1 = coefficients.b1 * input - coefficients.a1 * output + state.z2;
+        state.z2 = coefficients.b2 * input - coefficients.a2 * output;
+        if (!std::isfinite(output) || !std::isfinite(state.z1) ||
+            !std::isfinite(state.z2)) {
+            state = {};
+            return 0.0F;
+        }
+        input = output;
+    }
+    return input;
 }
 
 void ThreeBandDrive::warm_custom_cabinet_ir_history(
@@ -669,6 +777,12 @@ void ThreeBandDrive::process(std::span<float> interleaved,
                               custom_cabinet_ir_mix_;
                 }
             }
+            if (post_eq_band_active_[0] || post_eq_band_active_[1] ||
+                post_eq_band_active_[2] || post_eq_band_active_[3] ||
+                post_eq_band_active_[4] || post_eq_band_active_[5] ||
+                post_eq_band_active_[6]) {
+                output = process_post_eq(output, channel);
+            }
             if (!std::isfinite(output)) {
                 reset_channel(channel);
                 interleaved[index] = 0.0F;
@@ -743,12 +857,18 @@ void ThreeBandDrive::process_bypassed(std::span<float> interleaved,
         (interleaved.size() / channels_) * channels_;
     store_dry_mix_history(
         std::span<const float>(interleaved.data(), valid_samples), channels_);
-    if (custom_cabinet_ir_tap_count_ == 0U) return;
+    const bool post_eq_active = std::any_of(
+        post_eq_band_active_.begin(), post_eq_band_active_.end(),
+        [](const bool active) { return active; });
+    if (custom_cabinet_ir_tap_count_ == 0U && !post_eq_active) return;
     const std::size_t frames = valid_samples / channels_;
     for (std::size_t frame = 0U; frame < frames; ++frame) {
         for (std::uint16_t channel = 0U; channel < channels_; ++channel) {
-            warm_custom_cabinet_ir_history(
-                interleaved[frame * channels_ + channel], channel);
+            const float sample = interleaved[frame * channels_ + channel];
+            if (custom_cabinet_ir_tap_count_ > 0U) {
+                warm_custom_cabinet_ir_history(sample, channel);
+            }
+            if (post_eq_active) (void)process_post_eq(sample, channel);
         }
     }
 }
@@ -756,6 +876,7 @@ void ThreeBandDrive::process_bypassed(std::span<float> interleaved,
 void ThreeBandDrive::reset() noexcept {
     state_ = {};
     custom_cabinet_ir_state_ = {};
+    post_eq_state_ = {};
     dry_mix_history_ = {};
     block_mix_start_ = oversampling_mix_;
     block_mix_step_ = 0.0F;
@@ -773,6 +894,12 @@ void ThreeBandDrive::reset() noexcept {
     oversampling_mix_step_ = 0.0F;
     custom_cabinet_ir_mix_ = target_custom_cabinet_ir_mix_;
     custom_cabinet_ir_mix_step_ = 0.0F;
+    post_eq_ramping_ = false;
+    for (std::size_t band = 0U; band < post_eq_gain_db_.size(); ++band) {
+        post_eq_gain_db_[band] = parameters_.post_eq_gain_db[band];
+        post_eq_coefficients_[band] = target_post_eq_coefficients_[band];
+        post_eq_band_active_[band] = post_eq_gain_db_[band] != 0.0F;
+    }
     const std::size_t mid_index = character_index(parameters_.mid_character);
     const std::size_t high_index = character_index(parameters_.high_character);
     mid_character_mix_.fill(0.0F);

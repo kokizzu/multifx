@@ -7953,3 +7953,56 @@ remained below the 2.667 ms callback deadline. These are one-host processor
 measurements, not browser, Windows-device, Android, or whole-chain guarantees.
 The sample-level impulse delay is a property of the chosen coefficients and is
 not yet compensated on the clean Low or block-Mix dry path.
+
+### Seven-band post-EQ (2026-12-19)
+
+The independent post-EQ processes the complete Low+Mid+High output sum after
+the optional Mid/High cabinet FIR. It uses seven fixed-center peaking biquads
+at 80, 180, 400, 800, 1,600, 3,000, and 5,000 Hz, project Q=0.707, ±12 dB per
+band, a flat/zero-gain default, and 10 ms coefficient smoothing. The API
+sanitizes non-finite values and bounds each band; fixed coefficient/state arrays
+are prepared before processing. The native effect state is 8,544 B and the
+active WASM effect state is 8,368 B. This EQ adds no fixed latency, audio
+buffer, or process allocation. The surrounding optional 4x path retains its
+12-frame alignment; the FIR's arbitrary phase/group delay is still not aligned
+to Low or block-Mix dry, so this does not establish a fully phase-aligned
+integrated cabinet.
+
+`make -s test-three-band-drive` covers exact flat-default output after startup,
+bounded/non-finite gains, frequency-selective response, smoothing and block
+partition invariance, finite output, and zero process allocations.
+`make -s test-windows-three-band-drive` covers WASAPI parser bounds, changed
+output, fixed memory, and callback continuity. `make -s web-test-three-band-drive`
+builds the current WASM chain and runs HeadlessChrome Play on the existing local
+prerecorded Guitar-TECHS stereo DI, checking the neutral and active EQ bands,
+4x dry/wet alignment, live effect switching, and stable memory. These are
+automated signal/routing checks, not human listening.
+
+The Ryzen 9 5950X Release benchmark at 48 kHz stereo/128 frames (2.667 ms
+deadline; 3,000 warm-up and 20,000 measured callbacks) reports the following
+whole-processor results:
+
+| Profile | State | p50 | p95 | p99 | p99.9 | Maximum | Misses | Allocations |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Seven-band post-EQ only | 8,544 B | 0.3101% | 0.3221% | 0.4309% | 0.6176% | 1.4348% | 0/20,000 | 0 |
+| 4x Fuzz/Fizz + 512-tap FIR + post-EQ | 8,544 B | 4.4761% | 5.7448% | 6.5769% | 8.9200% | 15.3780% | 0/20,000 | 0 |
+
+The Windows portable WASAPI processor run used 1.657% p95 of its 2.667 ms
+callback budget across 4,096 callbacks, with 8,544 B state, 12 frames through
+the surrounding 4x path, zero allocations, and no missed deadlines. This ran
+on the Linux test host, not a physical Windows device. Browser callback CPU
+could not be measured: the HeadlessChrome timer did not provide 64 usable
+callback samples. Native and Windows percentages are not extrapolated to
+browser, Android, or target devices. The browser smoke held effect state at
+8,368 B and chain/WASM memory at 103,915,460/120,848,384 B, with no growth or
+AudioWorklet restart during on/off switching. The existing single endpoint
+decode, shared Float32 graph, and final endpoint encode remain in place; no
+effect performs intermediate ADC/DAC or PCM conversion.
+
+The browser exposes all seven controls; Windows currently offers a
+startup-only `--three-band-drive-post-eq-db` option. Neither route persists the
+values in presets yet. Linux and Android live-host controls, custom IR file
+loading/replacement, measured FIR-to-Low/dry phase alignment, and physical
+endpoint listening remain open. This project-authored EQ is not a ToneGrid DSP
+or sound-parity claim; the source reference is on the unmerged
+`feature/bassv1` branch.
