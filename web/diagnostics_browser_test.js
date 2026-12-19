@@ -309,6 +309,31 @@ async function run() {
       assert(!localNamSummaryText.includes(privateText),
         `NAM diagnostic summaries must omit asset paths, hashes, provenance, and private labels: ${privateText}`);
     }
+    const liteNamPreset = structuredClone(localNamPreset);
+    liteNamPreset.schema_version = 10;
+    liteNamPreset.output_dsp = structuredClone(spreadPresetForSummary.output_dsp);
+    liteNamPreset.stages[0].effect_version = 2;
+    liteNamPreset.stages[0].parameters.push(
+      { id: "model_quality", type: "choice", value: "lite" },
+      { id: "model_quality_sha256", type: "string", value: "a".repeat(64) },
+    );
+    const liteNamSummary = buildBrowserPresetDiagnosticSummary(liteNamPreset);
+    const liteNamSummaryText = JSON.stringify(liteNamSummary);
+    assert(liteNamSummary.stages[0].effect_version === 2 &&
+      liteNamSummary.stages[0].model_quality === "lite" &&
+      !liteNamSummaryText.includes("a".repeat(64)),
+    "The diagnostic summary should report Full/Lite without exposing the exact model hash.");
+    const mismatchedNamQualityHash = structuredClone(liteNamPreset);
+    mismatchedNamQualityHash.stages[0].parameters.find((parameter) =>
+      parameter.id === "model_quality_sha256").value = "b".repeat(64);
+    let mismatchedNamQualityHashRejected = false;
+    try {
+      buildBrowserPresetDiagnosticSummary(mismatchedNamQualityHash);
+    } catch {
+      mismatchedNamQualityHashRejected = true;
+    }
+    assert(mismatchedNamQualityHashRejected,
+      "The diagnostic summary must reject NAM quality bound to another asset hash.");
     const outOfRangeNamCompensation = structuredClone(localNamPreset);
     outOfRangeNamCompensation.stages[0].parameters[1].value = 24.01;
     let outOfRangeNamCompensationRejected = false;

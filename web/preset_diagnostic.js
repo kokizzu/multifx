@@ -301,11 +301,15 @@ function validateMbcParameterShape(
 
 function validateNamAssetBinding(stage, assetsById, label, schemaVersion = 7) {
   if (!Array.isArray(stage.parameters) || stage.parameters.length < 1 ||
-      stage.parameters.length > Object.keys(NAM_NEUTRAL_PARAMETERS).length + 3) {
+      stage.parameters.length > Object.keys(NAM_NEUTRAL_PARAMETERS).length + 5 ||
+      (stage.effect_version !== 1 && stage.effect_version !== 2) ||
+      (stage.effect_version === 2 && schemaVersion < 10)) {
     throw new Error(`${label} NAM settings are invalid.`);
   }
   const seen = new Set();
   let asset = null;
+  let modelQuality = null;
+  let modelQualitySha256 = null;
   for (const parameter of stage.parameters) {
     requireExactKeys(parameter, ["id", "type", "value"], `${label} NAM parameter`);
     if (typeof parameter.id !== "string" || !ID_PATTERN.test(parameter.id) ||
@@ -337,6 +341,23 @@ function validateNamAssetBinding(stage, assetsById, label, schemaVersion = 7) {
         `${label} per-NAM Tone Tilt`);
       continue;
     }
+    if (parameter.id === "model_quality") {
+      if (stage.effect_version !== 2 || parameter.type !== "choice" ||
+          !["full", "lite"].includes(parameter.value)) {
+        throw new Error(`${label} NAM model quality requires stage version 2.`);
+      }
+      modelQuality = parameter.value;
+      continue;
+    }
+    if (parameter.id === "model_quality_sha256") {
+      if (stage.effect_version !== 2 || parameter.type !== "string" ||
+          typeof parameter.value !== "string" ||
+          !/^[0-9a-f]{64}$/.test(parameter.value)) {
+        throw new Error(`${label} NAM quality identity requires stage version 2.`);
+      }
+      modelQualitySha256 = parameter.value;
+      continue;
+    }
     const expected = NAM_NEUTRAL_PARAMETERS[parameter.id];
     if (!expected || parameter.type !== expected[0] ||
         parameter.value !== expected[1]) {
@@ -344,6 +365,14 @@ function validateNamAssetBinding(stage, assetsById, label, schemaVersion = 7) {
     }
   }
   if (!asset) throw new Error(`${label} NAM stage has no declared model reference.`);
+  if (stage.effect_version === 1 &&
+      (modelQuality !== null || modelQualitySha256 !== null)) {
+    throw new Error(`${label} NAM quality preferences require stage version 2.`);
+  }
+  if (stage.effect_version === 2 &&
+      (modelQuality === null || modelQualitySha256 !== asset.sha256)) {
+    throw new Error(`${label} NAM quality must bind to the exact model asset.`);
+  }
   return asset;
 }
 
@@ -435,11 +464,21 @@ function normalizeSummary(value) {
   const stageSlots = new Map();
   const stages = value.stages.map((stage, index) => {
     const hasModelAsset = Object.hasOwn(stage, "has_model_asset");
-    requireExactKeys(stage, hasModelAsset
-      ? ["slot", "effect_id", "effect_version", "enabled", "parameters", "has_model_asset"]
-      : ["slot", "effect_id", "effect_version", "enabled", "parameters"], `Preset stage ${index + 1}`);
+    const hasModelQuality = Object.hasOwn(stage, "model_quality");
+    requireExactKeys(stage, [
+      "slot", "effect_id", "effect_version", "enabled", "parameters",
+      ...(hasModelAsset ? ["has_model_asset"] : []),
+      ...(hasModelQuality ? ["model_quality"] : []),
+    ], `Preset stage ${index + 1}`);
     if (stage.slot !== index || !Object.hasOwn(EFFECT_PARAMETERS, stage.effect_id) ||
-        stage.effect_version !== 1 || typeof stage.enabled !== "boolean" ||
+        (stage.effect_id === "nam-amp"
+          ? (stage.effect_version !== 1 && stage.effect_version !== 2) ||
+            (stage.effect_version === 2 && value.source_schema_version < 10) ||
+            (stage.effect_version === 2
+              ? !hasModelQuality || !["full", "lite"].includes(stage.model_quality)
+              : hasModelQuality)
+          : stage.effect_version !== 1 || hasModelQuality) ||
+        typeof stage.enabled !== "boolean" ||
         stageSlots.has(stage.slot) ||
         (stage.effect_id === "nam-amp"
           ? stage.has_model_asset !== true
@@ -450,7 +489,7 @@ function normalizeSummary(value) {
     const normalized = {
       slot: index,
       effect_id: stage.effect_id,
-      effect_version: 1,
+      effect_version: stage.effect_version,
       enabled: stage.enabled,
       parameters: copyParameters(
         stage.effect_id, stage.parameters, budget, `Stage ${index + 1}`,
@@ -458,6 +497,9 @@ function normalizeSummary(value) {
       ),
     };
     if (stage.effect_id === "nam-amp") normalized.has_model_asset = true;
+    if (stage.effect_id === "nam-amp" && stage.effect_version === 2) {
+      normalized.model_quality = stage.model_quality;
+    }
     return normalized;
   });
 
@@ -582,6 +624,11 @@ export function buildBrowserPresetDiagnosticSummary(documentValue) {
           ),
       };
       if (stage.effect_id === "nam-amp") summary.has_model_asset = true;
+      if (stage.effect_id === "nam-amp" && stage.effect_version === 2) {
+        const quality = stage.parameters.find((parameter) =>
+          parameter.id === "model_quality");
+        summary.model_quality = quality?.value;
+      }
       return summary;
     }),
     scenes: documentValue.scenes.map((scene, index) => {

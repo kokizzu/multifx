@@ -683,6 +683,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
     this.module = null;
     this.namModelLoaded = false;
     this.namModelEnabled = false;
+    this.namModelQuality = "full";
+    this.namSlimmableQualityApplied = false;
     this.namInputCompensationDb = 0;
     this.namToneTiltGainDb = 0;
     this.namPostProcessing = { ...NAM_POST_PROCESSING_DEFAULTS };
@@ -1974,14 +1976,43 @@ class TabletFxProcessor extends AudioWorkletProcessor {
     const requestedToneTiltGainDb =
       message.toneTiltGainDb === undefined
         ? this.namToneTiltGainDb : message.toneTiltGainDb;
+    const requestedModelQuality = message.modelQuality === undefined
+      ? "full" : message.modelQuality;
+    const requestedModelFileSha256 = message.modelFileSha256 === undefined
+      ? "" : message.modelFileSha256;
     const requestedNamPostProcessing = message.namPostProcessing === undefined
       ? this.namPostProcessing : message.namPostProcessing;
     if (!this.ready || !this.module || !this.chain || !this.module.HEAPU8 ||
         typeof this.module._tf_chain_load_nam_document_with_post_processing !== "function" ||
+        typeof this.module._tf_chain_nam_slimmable_quality_applied !== "function" ||
         typeof this.module._tf_chain_set_nam_tone_tilt_gain_db !== "function") {
       this.port.postMessage({
         type: "nam-model-load-result", requestId, accepted: false,
         message: "The shared NAM audio chain is not ready.",
+      });
+      return;
+    }
+    if (requestedModelQuality !== "full" && requestedModelQuality !== "lite") {
+      this.port.postMessage({
+        type: "nam-model-load-result", requestId, accepted: false,
+        message: "NAM model quality must be Full or Lite.",
+      });
+      return;
+    }
+    if (requestedModelFileSha256 !== "" &&
+        (typeof requestedModelFileSha256 !== "string" ||
+         !/^[0-9a-f]{64}$/.test(requestedModelFileSha256))) {
+      this.port.postMessage({
+        type: "nam-model-load-result", requestId, accepted: false,
+        message: "NAM model identity must be a lowercase SHA-256 digest.",
+      });
+      return;
+    }
+    if (requestedModelQuality === "lite" &&
+        !/^[0-9a-f]{64}$/.test(requestedModelFileSha256)) {
+      this.port.postMessage({
+        type: "nam-model-load-result", requestId, accepted: false,
+        message: "Lite quality requires the exact SHA-256 of the selected NAM file.",
       });
       return;
     }
@@ -2029,6 +2060,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
 
     let pointer = 0;
     let settingsPointer = 0;
+    let modelIdentityPointer = 0;
     let accepted = false;
     let failureMessage = "The shared NAM chain rejected this model.";
     try {
@@ -2045,9 +2077,26 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       }
       this.module.HEAPU8.set(new Uint8Array(documentBuffer), pointer);
       this.module.HEAPF32.set(postProcessingValues, settingsPointer >>> 2);
+      let modelIdentityLength = 0;
+      if (requestedModelFileSha256) {
+        // The SHA-256 has already been constrained to lowercase ASCII hex.
+        // Copy it directly because AudioWorkletGlobalScope does not guarantee
+        // TextEncoder and this fixed-size identifier needs no UTF-8 machinery.
+        modelIdentityLength = requestedModelFileSha256.length;
+        modelIdentityPointer = this.module._malloc(modelIdentityLength);
+        if (!modelIdentityPointer) {
+          throw new Error("The bounded WASM heap has no room for NAM model identity.");
+        }
+        for (let index = 0; index < modelIdentityLength; index += 1) {
+          this.module.HEAPU8[modelIdentityPointer + index] =
+            requestedModelFileSha256.charCodeAt(index);
+        }
+      }
       accepted = this.module._tf_chain_load_nam_document_with_post_processing(
         this.chain, pointer, documentBuffer.byteLength,
         settingsPointer, postProcessingValues.length,
+        requestedModelQuality === "lite" ? 1 : 0,
+        modelIdentityPointer, modelIdentityLength,
       ) === 1;
       if (accepted && this.module._tf_chain_set_nam_input_compensation_db(
         this.chain, requestedInputCompensationDb,
@@ -2070,12 +2119,16 @@ class TabletFxProcessor extends AudioWorkletProcessor {
     } catch (error) {
       failureMessage = error instanceof Error ? error.message : String(error);
     } finally {
+      if (modelIdentityPointer) this.module._free(modelIdentityPointer);
       if (settingsPointer) this.module._free(settingsPointer);
       if (pointer) this.module._free(pointer);
     }
     if (accepted) {
       this.namModelLoaded = true;
       this.namModelEnabled = false;
+      this.namModelQuality = requestedModelQuality;
+      this.namSlimmableQualityApplied =
+        this.module._tf_chain_nam_slimmable_quality_applied(this.chain) === 1;
       this.namInputCompensationDb = requestedInputCompensationDb;
       this.namToneTiltGainDb = requestedToneTiltGainDb;
       this.namPostProcessing = { ...requestedNamPostProcessing };
@@ -2084,6 +2137,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       type: "nam-model-load-result", requestId, accepted,
       message: accepted ? "NAM model loaded and starts bypassed." : failureMessage,
       enabled: this.namModelEnabled,
+      modelQuality: this.namModelQuality,
+      slimmableQualityApplied: this.namSlimmableQualityApplied,
       inputCompensationDb: this.namInputCompensationDb,
       toneTiltGainDb: this.namToneTiltGainDb,
       namPostProcessing: { ...this.namPostProcessing },

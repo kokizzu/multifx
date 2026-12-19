@@ -8060,9 +8060,22 @@ passes on the local prerecorded Guitar-TECHS DI. Coverage includes the default
 Full choice, Lite selection, mismatched or missing hashes, native preset
 round-trip, rejection of a copied identity, A1 rejection, and unchanged output
 for non-slimmable A2. `make -s windows-cross-build` compiled all 147 targets
-with MinGW. The versioned native preset graph has an automated Windows build;
-physical WASAPI and browser/WASM selection are not verified because no browser
-selector or browser preset serialization is integrated yet.
+with MinGW; this is a compile check, not physical WASAPI playback.
+
+The browser adds a Full-default selector and a stopped-playback reload path.
+Native browser preset stage v2 stores the quality and exact model-file SHA-256;
+legacy stage v1 remains Full. The local Guitar-TECHS/A2 HeadlessChrome test
+verifies both modes, exact-hash preset application, mismatch rejection before
+mutation, active-playback rejection, finite audible output, the existing
+256-frame NAM enable/bypass transition, zero silent blocks, no Worklet restart,
+and no additional chain-sized audio buffer. Chain/WASM/model lower-bound memory
+is 103,965,664 / 120,848,384 / 58,780 B in both modes. The AudioWorklet timer
+falls back to millisecond resolution, quantizing both browser CPU profiles too
+coarsely to estimate incremental Full/Lite cost; no browser CPU reduction is
+claimed. `make -s web-build`, `web-test-nam-model-worklet-current`,
+`web-test-preset-library`, `web-test-diagnostics`, and
+`web-test-effect-switch-continuity-cached` pass. Physical browser-device and
+WASAPI playback remain untested.
 
 The paired benchmark used the vendored A2 SlimmableContainer example and local
 48 kHz stereo Guitar-TECHS direct input, 48 kHz stereo/128-frame blocks

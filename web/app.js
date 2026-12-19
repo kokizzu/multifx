@@ -1051,6 +1051,7 @@ const MAX_CONVOLUTION_IR_FRAMES = 480000;
 
 const fileInput = document.querySelector("#audio-file");
 const namModelFileInput = document.querySelector("#nam-model-file");
+const namModelQualityInput = document.querySelector("#nam-model-quality");
 const namModelEnabledInput = document.querySelector("#nam-model-enabled");
 const namInputCompensationInput = document.querySelector("#nam-input-compensation");
 const namInputCompensationValue = document.querySelector("#nam-input-compensation-value");
@@ -8352,6 +8353,8 @@ let namModelMemoryBytes = 0;
 let namModelDesiredEnabled = false;
 let namInputCompensationDb = 0;
 let namToneTiltGainDb = 0;
+let namModelQuality = "full";
+let namModelQualityApplied = false;
 let namPostProcessing = null;
 let namModelFileHash = "";
 let playbackOffset = 0;
@@ -9427,9 +9430,10 @@ namPostProcessing = { ...BROWSER_PRESET_NAM_DEFAULT_POST_PROCESSING };
 
 function browserPresetNamParameterValues(parameters, label,
                                          schemaVersion = 7,
-                                         includeDefaults = true) {
+                                         includeDefaults = true,
+                                         stageVersion = 1) {
   if (!Array.isArray(parameters) || parameters.length >
-      Object.keys(BROWSER_PRESET_NAM_PARAMETER_SCHEMA).length + 3) {
+      Object.keys(BROWSER_PRESET_NAM_PARAMETER_SCHEMA).length + 5) {
     throw new Error(`${label} has too many NAM parameters.`);
   }
   const schemas = {
@@ -9453,6 +9457,31 @@ function browserPresetNamParameterValues(parameters, label,
       if (!includeDefaults) {
         throw new Error(`${label} scene overrides cannot replace the NAM model asset.`);
       }
+      if (parameter.type !== "asset" || typeof parameter.value !== "string") {
+        throw new Error(`${label} has an invalid NAM model reference.`);
+      }
+      continue;
+    }
+    if (parameter.id === "model_quality" ||
+        parameter.id === "model_quality_sha256") {
+      if (!includeDefaults || stageVersion !== 2) {
+        throw new Error(`${label} NAM quality preferences require stage version 2.`);
+      }
+      const validQuality = parameter.id === "model_quality" &&
+        parameter.type === "choice" &&
+        (parameter.value === "full" || parameter.value === "lite");
+      const validIdentity = parameter.id === "model_quality_sha256" &&
+        parameter.type === "string" &&
+        typeof parameter.value === "string" &&
+        /^[0-9a-f]{64}$/.test(parameter.value);
+      if (!validQuality && !validIdentity) {
+        throw new Error(`${label} has an invalid NAM quality preference or model hash.`);
+      }
+      if (seen.has(parameter.id)) {
+        throw new Error(`${label} contains a duplicate NAM parameter.`);
+      }
+      seen.add(parameter.id);
+      values[parameter.id] = parameter.value;
       continue;
     }
     if (seen.has(parameter.id)) {
@@ -9477,6 +9506,10 @@ function browserPresetNamParameterValues(parameters, label,
   if (includeDefaults && schemaVersion >= 7 &&
       !seen.has("tone_tilt_gain_db")) {
     throw new Error(`${label} native-v7 NAM stage requires tone_tilt_gain_db.`);
+  }
+  if (includeDefaults && stageVersion === 2 &&
+      (!seen.has("model_quality") || !seen.has("model_quality_sha256"))) {
+    throw new Error(`${label} NAM stage version 2 requires Full/Lite quality and its exact model SHA-256.`);
   }
   return values;
 }
@@ -9517,9 +9550,10 @@ function browserPresetNamAssets(assets) {
   return result;
 }
 
-function browserPresetNamAsset(parameters, assetsById, label, schemaVersion = 7) {
+function browserPresetNamAsset(parameters, assetsById, label,
+                               schemaVersion = 7, stageVersion = 1) {
   if (!Array.isArray(parameters) || parameters.length < 1 ||
-      parameters.length > Object.keys(BROWSER_PRESET_NAM_PARAMETER_SCHEMA).length + 3) {
+      parameters.length > Object.keys(BROWSER_PRESET_NAM_PARAMETER_SCHEMA).length + 5) {
     throw new Error(`${label} requires one model reference and bounded NAM settings.`);
   }
   const modelParameters = parameters.filter((parameter) =>
@@ -9534,13 +9568,19 @@ function browserPresetNamAsset(parameters, assetsById, label, schemaVersion = 7)
     throw new Error(`${label} model must reference its declared NAM asset.`);
   }
   const values = browserPresetNamParameterValues(
-    parameters, label, schemaVersion, true,
+    parameters, label, schemaVersion, true, stageVersion,
   );
+  if (stageVersion === 2 &&
+      values.model_quality_sha256 !== modelAsset.sha256) {
+    throw new Error(`${label} NAM quality hash does not match the declared model asset.`);
+  }
   const postProcessing = Object.fromEntries(
     BROWSER_PRESET_NAM_POST_PROCESSING_KEYS.map((key) => [key, values[key]]),
   );
   return {
     asset: modelAsset,
+    modelQuality: values.model_quality ?? "full",
+    modelQualitySha256: values.model_quality_sha256 ?? modelAsset.sha256,
     inputCompensationDb: values.input_compensation_db,
     toneTiltGainDb: values.tone_tilt_gain_db,
     postProcessing,
@@ -9789,11 +9829,17 @@ function parseBrowserPresetDocument(documentText) {
     const effectIndex = isNamStage
       ? Math.max(...Object.values(BROWSER_PRESET_EFFECT_INDEX)) + 1
       : BROWSER_PRESET_EFFECT_INDEX[stage.effect_id];
-    if (stage.effect_version !== 1 || typeof stage.enabled !== "boolean" ||
+    const supportedStageVersion = isNamStage
+      ? stage.effect_version === 1 || stage.effect_version === 2
+      : stage.effect_version === 1;
+    if (!supportedStageVersion ||
+        (isNamStage && stage.effect_version === 2 &&
+         documentValue.schema_version < 10) ||
+        typeof stage.enabled !== "boolean" ||
         stagesById.has(stage.id) || effectIds.has(stage.effect_id) ||
         effectIndex < previousEffectIndex ||
         (isNamStage && index !== documentValue.stages.length - 1)) {
-      throw new Error("Preset stages require unique version-1 IDs and the supported browser chain order.");
+      throw new Error("Preset stages require unique supported versions and the supported browser chain order.");
     }
     if (isNamStage) {
       if (referencedNamAsset) {
@@ -9801,7 +9847,7 @@ function parseBrowserPresetDocument(documentText) {
       }
       referencedNamAsset = browserPresetNamAsset(
         stage.parameters, namAssetsById, `Preset stage '${stage.id}'`,
-        documentValue.schema_version,
+        documentValue.schema_version, stage.effect_version,
       ).asset;
     } else {
       browserPresetParameterValues(
@@ -9892,7 +9938,7 @@ function resolveBrowserPresetState(documentValue, sceneId, currentEnabled) {
       ? (() => {
         const settings = browserPresetNamAsset(
           stage.parameters, namAssetsById, `Preset stage '${stage.id}'`,
-          documentValue.schema_version,
+          documentValue.schema_version, stage.effect_version,
         );
         return {
           input_compensation_db: settings.inputCompensationDb,
@@ -9912,6 +9958,7 @@ function resolveBrowserPresetState(documentValue, sceneId, currentEnabled) {
     ? browserPresetNamAsset(
       namDocumentStage.parameters, namAssetsById,
       `Preset stage '${namDocumentStage.id}'`, documentValue.schema_version,
+      namDocumentStage.effect_version,
     )
     : null;
   const namAsset = namConfiguration?.asset ?? null;
@@ -10014,6 +10061,8 @@ function resolveBrowserPresetState(documentValue, sceneId, currentEnabled) {
       ))
       : null,
     namAssetSha256: namAsset?.sha256 ?? "",
+    namModelQuality: namConfiguration?.modelQuality ?? null,
+    namModelQualitySha256: namConfiguration?.modelQualitySha256 ?? "",
   };
 }
 
@@ -10174,6 +10223,10 @@ function commitBrowserPresetState(state) {
   );
   setOutputDspUi(state.outputDsp, false);
   namModelDesiredEnabled = state.namEnabled;
+  if (state.namModelQuality !== null) {
+    namModelQuality = state.namModelQuality;
+    namModelQualityInput.value = namModelQuality;
+  }
   namInputCompensationDb = state.namInputCompensationDb;
   namInputCompensationInput.value = String(namInputCompensationDb);
   namInputCompensationValue.value = `${namInputCompensationDb.toFixed(1)} dB`;
@@ -10209,6 +10262,11 @@ async function applyBrowserPresetSelection() {
       (!selectedNamModelFile || namModelFileHash !== state.namAssetSha256)) {
     browserPresetStatus.value =
       "Preset not applied: select and load the NAM file whose SHA-256 matches this preset.";
+    return null;
+  }
+  if (state.namAssetSha256 && state.namModelQuality !== namModelQuality) {
+    browserPresetStatus.value =
+      `Preset not applied: load its ${state.namModelQuality === "lite" ? "Lite" : "Full"} NAM quality while playback is stopped, then apply again.`;
     return null;
   }
   if (!workletNode) {
@@ -13778,7 +13836,7 @@ function requestNamModelMessage(type, payload = {}, transfer = []) {
   return result;
 }
 
-async function uploadNamModelToWorklet(file) {
+async function uploadNamModelToWorklet(file, modelQuality = namModelQuality) {
   if (!workletNode) throw new Error("Prepare the shared audio chain before loading a NAM model.");
   if (activeSource) throw new Error("Stop playback before loading or replacing a NAM model.");
   stopSource(false);
@@ -13801,11 +13859,15 @@ async function uploadNamModelToWorklet(file) {
       buffer: bytes,
       inputCompensationDb: namInputCompensationDb,
       toneTiltGainDb: namToneTiltGainDb,
+      modelFileSha256: /^[0-9a-f]{64}$/.test(fileHash) ? fileHash : "",
+      modelQuality,
       namPostProcessing,
     }, [bytes],
   );
   namModelWorkletNode = workletNode;
   namModelMemoryBytes = Number(result.modelMemoryBytes) || 0;
+  namModelQuality = result.modelQuality === "lite" ? "lite" : "full";
+  namModelQualityApplied = result.slimmableQualityApplied === true;
   namInputCompensationDb = Number(result.inputCompensationDb) || 0;
   namToneTiltGainDb = Number(result.toneTiltGainDb) || 0;
   namPostProcessing = { ...result.namPostProcessing };
@@ -13880,6 +13942,8 @@ function updateNamControls() {
     selectedNamModelFile && workletNode && namModelWorkletNode === workletNode,
   );
   namModelFileInput.disabled = Boolean(activeSource) || !decodedAudio;
+  namModelQualityInput.disabled = Boolean(activeSource);
+  namModelQualityInput.value = namModelQuality;
   namModelEnabledInput.disabled = !loadedInCurrentChain;
   namInputCompensationInput.disabled = !loadedInCurrentChain;
   namToneTiltInput.disabled = !loadedInCurrentChain;
@@ -13899,12 +13963,15 @@ function updateNamModelStatus() {
     ? "exact-file SHA-256 unavailable"
     : `SHA-256 ${namModelFileHash}`;
   const state = namModelDesiredEnabled ? "enabled" : "loaded · bypassed";
+  const quality = namModelQuality === "lite" && !namModelQualityApplied
+    ? "Lite requested · this model uses its normal behavior"
+    : `${namModelQuality === "lite" ? "Lite" : "Full"} quality`;
   const outputSettings = [
     namPostProcessing?.normalization_enabled ? "normalization on" : "normalization off",
     namPostProcessing?.amp_eq_enabled ? "Amp EQ on" : "Amp EQ off",
   ].join(" · ");
   namModelStatus.textContent =
-    `${selectedNamModelFile.name} · ${bytesLabel(selectedNamModelFile.size)} · ${hashText} · ${state} · input ${namInputCompensationDb.toFixed(1)} dB · Tone Tilt ${namToneTiltGainDb.toFixed(1)} dB · ${outputSettings}`;
+    `${selectedNamModelFile.name} · ${bytesLabel(selectedNamModelFile.size)} · ${hashText} · ${quality} · ${state} · input ${namInputCompensationDb.toFixed(1)} dB · Tone Tilt ${namToneTiltGainDb.toFixed(1)} dB · ${outputSettings}`;
 }
 
 async function loadNamModelFile(file) {
@@ -13917,6 +13984,8 @@ async function loadNamModelFile(file) {
   await prepareProcessor();
   const { result, fileHash } = await uploadNamModelToWorklet(file);
   selectedNamModelFile = file;
+  namModelQuality = result.modelQuality === "lite" ? "lite" : "full";
+  namModelQualityApplied = result.slimmableQualityApplied === true;
   namModelDesiredEnabled = false;
   namModelFileHash = fileHash;
   namModelMemoryBytes = Number(result.modelMemoryBytes) || 0;
@@ -13925,8 +13994,45 @@ async function loadNamModelFile(file) {
   updateNamControls();
   renderLoadRows(null);
   window.dispatchEvent(new CustomEvent("multifx-browser-nam-model-loaded", {
-    detail: { file, sha256: fileHash, byteLength: file.size },
+    detail: {
+      file, sha256: fileHash, byteLength: file.size,
+      modelQuality: namModelQuality,
+      slimmableQualityApplied: namModelQualityApplied,
+    },
   }));
+}
+
+async function setNamModelQualityFromControl() {
+  const requested = String(namModelQualityInput.value);
+  if (requested !== "full" && requested !== "lite") {
+    namModelQualityInput.value = namModelQuality;
+    namModelStatus.textContent = "Choose Full or Lite NAM model quality.";
+    return null;
+  }
+  if (activeSource) {
+    namModelQualityInput.value = namModelQuality;
+    namModelStatus.textContent = "Stop playback before changing NAM model quality.";
+    return null;
+  }
+  if (requested === namModelQuality) return null;
+  const previous = namModelQuality;
+  namModelQuality = requested;
+  if (selectedNamModelFile && namModelWorkletNode === workletNode) {
+    try {
+      await loadNamModelFile(selectedNamModelFile);
+    } catch (error) {
+      namModelQuality = previous;
+      namModelQualityInput.value = previous;
+      updateNamModelStatus();
+      namModelStatus.textContent = `${namModelStatus.textContent} · quality reload rejected: ${error instanceof Error ? error.message : String(error)}`;
+      updateNamControls();
+      return null;
+    }
+  } else {
+    updateNamControls();
+    updateNamModelStatus();
+  }
+  return { accepted: true, modelQuality: namModelQuality };
 }
 
 async function setNamModelEnabledFromControl() {
@@ -14738,6 +14844,7 @@ namModelFileInput.addEventListener("change", () => {
 });
 
 namModelEnabledInput.addEventListener("change", setNamModelEnabledFromControl);
+namModelQualityInput.addEventListener("change", setNamModelQualityFromControl);
 namInputCompensationInput.addEventListener(
   "change", setNamInputCompensationFromControl,
 );
@@ -46935,6 +47042,59 @@ async function runNamModelWorkletBrowserSmokeTest(
   const parsedNamCompensationPreset = parseBrowserPresetDocument(
     JSON.stringify(namPresetFixture),
   );
+  const legacyNamQualityState = resolveBrowserPresetState(
+    parsedNamCompensationPreset, "", enabledEffects(),
+  );
+  if (legacyNamQualityState.namModelQuality !== "full") {
+    throw new Error("Legacy NAM preset stages must retain the Full model-quality default.");
+  }
+  const namQualityPresetFixture = structuredClone(namPresetFixture);
+  namQualityPresetFixture.schema_version = 10;
+  namQualityPresetFixture.name = "Browser exact-hash NAM quality smoke";
+  namQualityPresetFixture.output_dsp = defaultOutputDspSettings();
+  namQualityPresetFixture.stages[0].effect_version = 2;
+  namQualityPresetFixture.stages[0].parameters.push(
+    { id: "tone_tilt_gain_db", type: "number", value: 0 },
+    { id: "model_quality", type: "choice", value: "lite" },
+    { id: "model_quality_sha256", type: "string", value: exactModelHash },
+  );
+  const parsedNamQualityPreset = parseBrowserPresetDocument(
+    JSON.stringify(namQualityPresetFixture),
+  );
+  const resolvedNamQualityPreset = resolveBrowserPresetState(
+    parsedNamQualityPreset, "", enabledEffects(),
+  );
+  if (resolvedNamQualityPreset.namModelQuality !== "lite" ||
+      resolvedNamQualityPreset.namModelQualitySha256 !== exactModelHash) {
+    throw new Error("Native NAM stage v2 must bind its selected quality to the exact model SHA-256.");
+  }
+  const wrongNamQualityIdentity = structuredClone(namQualityPresetFixture);
+  wrongNamQualityIdentity.stages[0].parameters.find(
+    (parameter) => parameter.id === "model_quality_sha256",
+  ).value = "a".repeat(64);
+  let wrongNamQualityIdentityRejected = false;
+  try {
+    parseBrowserPresetDocument(JSON.stringify(wrongNamQualityIdentity));
+  } catch {
+    wrongNamQualityIdentityRejected = true;
+  }
+  if (!wrongNamQualityIdentityRejected) {
+    throw new Error("NAM stage v2 must reject a quality hash that differs from its model asset.");
+  }
+  const qualityOnLegacyNamStage = structuredClone(namPresetFixture);
+  qualityOnLegacyNamStage.stages[0].parameters.push(
+    { id: "model_quality", type: "choice", value: "lite" },
+    { id: "model_quality_sha256", type: "string", value: exactModelHash },
+  );
+  let qualityOnLegacyNamStageRejected = false;
+  try {
+    parseBrowserPresetDocument(JSON.stringify(qualityOnLegacyNamStage));
+  } catch {
+    qualityOnLegacyNamStageRejected = true;
+  }
+  if (!qualityOnLegacyNamStageRejected) {
+    throw new Error("Legacy NAM stage v1 must reject Full/Lite parameters.");
+  }
   const resolvedNamCompensationBase = resolveBrowserPresetState(
     parsedNamCompensationPreset, "", enabledEffects(),
   );
@@ -47519,6 +47679,131 @@ async function runNamModelWorkletBrowserSmokeTest(
     throw new Error(`The browser NAM smoke test did not restore the neutral compensation default: ${JSON.stringify(resetCompensation)}.`);
   }
 
+  const qualitySettingsBeforeSwitch = {
+    inputCompensationDb: namInputCompensationDb,
+    toneTiltGainDb: namToneTiltGainDb,
+    postProcessing: { ...namPostProcessing },
+  };
+  await requestNamModelEnabled(true);
+  const fullQualityCapture = await capture(24576);
+  const fullQualityLoad = measureStage(
+    fullQualityCapture.startSequence, fullQualityCapture.endSequence,
+  );
+  if (fullQualityCapture.samples.some((sample) => !Number.isFinite(sample)) ||
+      outputRms(fullQualityCapture.samples, 0,
+        fullQualityCapture.samples.length / 2) <= 1e-5 ||
+      fullQualityLoad.callbacks === 0) {
+    throw new Error("The Full NAM quality browser baseline did not produce measurable, finite prerecorded-guitar output.");
+  }
+  await requestNamModelEnabled(false);
+
+  const memoryBeforeQualityReload = {
+    chainBytes: chainMemoryBytes,
+    wasmBytes: wasmMemoryBytes,
+    modelLowerBoundBytes: namModelMemoryBytes,
+  };
+  namModelQualityInput.value = "lite";
+  const liteSelectionResult = await Promise.race([
+    setNamModelQualityFromControl(),
+    new Promise((_, reject) => setTimeout(() => reject(new Error(
+      `Timed out waiting for the stopped-playback Lite model reload: ${namModelStatus.textContent}`,
+    )), 30000)),
+  ]);
+  const liteReload = {
+    modelQuality: namModelQuality,
+    slimmableQualityApplied: namModelQualityApplied,
+    sha256: namModelFileHash,
+    selectionAccepted: liteSelectionResult?.accepted === true,
+  };
+  if (liteReload?.modelQuality !== "lite" ||
+      liteReload?.slimmableQualityApplied !== true ||
+      liteReload?.sha256 !== exactModelHash ||
+      namModelQuality !== "lite" || !namModelQualityApplied ||
+      namModelDesiredEnabled || namModelEnabledInput.checked ||
+      namModelWorkletNode !== nodeAtStart || workletNode !== nodeAtStart ||
+      activeSource !== null || !liteReload.selectionAccepted ||
+      namInputCompensationDb !== qualitySettingsBeforeSwitch.inputCompensationDb ||
+      namToneTiltGainDb !== qualitySettingsBeforeSwitch.toneTiltGainDb ||
+      JSON.stringify(namPostProcessing) !==
+        JSON.stringify(qualitySettingsBeforeSwitch.postProcessing) ||
+      chainMemoryBytes !== memoryBeforeQualityReload.chainBytes ||
+      wasmMemoryBytes !== memoryBeforeQualityReload.wasmBytes ||
+      namModelMemoryBytes !== memoryBeforeQualityReload.modelLowerBoundBytes) {
+    throw new Error(`Stopped Full/Lite selection changed model identity, other NAM controls, bypass state, memory, or the shared Worklet: ${JSON.stringify({ liteReload, quality: namModelQuality, qualityApplied: namModelQualityApplied, enabled: namModelDesiredEnabled, sameWorklet: workletNode === nodeAtStart, activeSource: activeSource !== null, memoryBeforeQualityReload, memoryAfterQualityReload: { chainBytes: chainMemoryBytes, wasmBytes: wasmMemoryBytes, modelLowerBoundBytes: namModelMemoryBytes } })}.`);
+  }
+
+  const qualityMismatchMask = enabledEffects();
+  await importBrowserPresetFile(new File([
+    JSON.stringify(namPresetFixture),
+  ], "legacy-full-nam-preset.json", { type: "application/json" }));
+  const qualityMismatchApply = await applyBrowserPresetSelection();
+  if (qualityMismatchApply || namModelQuality !== "lite" ||
+      namModelDesiredEnabled || namModelEnabledInput.checked ||
+      JSON.stringify(enabledEffects()) !== JSON.stringify(qualityMismatchMask) ||
+      !browserPresetStatus.value.includes("Full NAM quality") ||
+      workletNode !== nodeAtStart) {
+    throw new Error("A legacy Full preset must reject before changing the loaded Lite model or active effects.");
+  }
+
+  const liteQualityApplyPreset = structuredClone(namPresetFixture);
+  liteQualityApplyPreset.schema_version = 10;
+  liteQualityApplyPreset.id = "browser-nam-lite-quality-apply";
+  liteQualityApplyPreset.name = "Browser NAM Lite quality apply";
+  liteQualityApplyPreset.output_dsp = defaultOutputDspSettings();
+  const liteQualityStage = liteQualityApplyPreset.stages[0];
+  liteQualityStage.effect_version = 2;
+  liteQualityStage.parameters = [
+    { id: "model", type: "asset", value: "asset.a2" },
+    { id: "input_compensation_db", type: "number", value: namInputCompensationDb },
+    { id: "tone_tilt_gain_db", type: "number", value: namToneTiltGainDb },
+    ...BROWSER_PRESET_NAM_POST_PROCESSING_KEYS.map((id) => ({
+      id,
+      type: BROWSER_PRESET_NAM_PARAMETER_SCHEMA[id].type,
+      value: namPostProcessing[id],
+    })),
+    { id: "model_quality", type: "choice", value: "lite" },
+    { id: "model_quality_sha256", type: "string", value: exactModelHash },
+  ];
+  await importBrowserPresetFile(new File([
+    JSON.stringify(liteQualityApplyPreset),
+  ], "exact-lite-nam-preset.json", { type: "application/json" }));
+  const litePresetApply = await applyBrowserPresetSelection();
+  if (!litePresetApply?.accepted || !litePresetApply.namChanged ||
+      litePresetApply.namEnabled !== true ||
+      litePresetApply.namTransitionFrames !== 256 ||
+      namModelQuality !== "lite" || !namModelDesiredEnabled ||
+      namInputCompensationDb !== qualitySettingsBeforeSwitch.inputCompensationDb ||
+      namToneTiltGainDb !== qualitySettingsBeforeSwitch.toneTiltGainDb ||
+      JSON.stringify(namPostProcessing) !==
+        JSON.stringify(qualitySettingsBeforeSwitch.postProcessing) ||
+      workletNode !== nodeAtStart || activeSource !== null) {
+    throw new Error(`An exact-hash Lite preset did not apply through the existing 256-frame NAM path: ${JSON.stringify({ litePresetApply, quality: namModelQuality, enabled: namModelDesiredEnabled, inputCompensationDb: namInputCompensationDb, toneTiltGainDb: namToneTiltGainDb, sameWorklet: workletNode === nodeAtStart })}.`);
+  }
+  const liteQualityRun = await startCapture();
+  await waitForSamples(24576);
+  namModelQualityInput.value = "full";
+  const activeQualityChange = await setNamModelQualityFromControl();
+  const liteQualityCapture = await finishCapture(liteQualityRun.startSequence);
+  const liteQualityLoad = measureStage(
+    liteQualityRun.startSequence, liteQualityCapture.endSequence,
+  );
+  const liteQualityOutputRms = outputRms(
+    liteQualityCapture.samples, 0, liteQualityCapture.samples.length / 2,
+  );
+  await requestNamModelEnabled(false);
+  if (activeQualityChange !== null || namModelQuality !== "lite" ||
+      namModelQualityInput.value !== "lite" ||
+      liteQualityCapture.samples.some((sample) => !Number.isFinite(sample)) ||
+      liteQualityOutputRms <= 1e-5 || liteQualityLoad.callbacks === 0 ||
+      liteQualityLoad.p95CallbackBudgetPercent < 0 ||
+      namModelDesiredEnabled || activeSource !== null ||
+      workletNode !== nodeAtStart || namModelWorkletNode !== nodeAtStart ||
+      chainMemoryBytes !== memoryBeforeQualityReload.chainBytes ||
+      wasmMemoryBytes !== memoryBeforeQualityReload.wasmBytes ||
+      namModelMemoryBytes !== memoryBeforeQualityReload.modelLowerBoundBytes) {
+    throw new Error(`Lite playback or active quality-change rejection failed finite audio, callback timing, bypass, memory, or Worklet invariants: ${JSON.stringify({ activeQualityChange, quality: namModelQuality, selector: namModelQualityInput.value, outputRms: liteQualityOutputRms, liteQualityLoad, enabled: namModelDesiredEnabled, sameWorklet: workletNode === nodeAtStart })}.`);
+  }
+
   return {
     model: "vendored NeuralAmpModelerCore example A2.nam",
     localModelBytes: modelBytes.byteLength,
@@ -47598,6 +47883,23 @@ async function runNamModelWorkletBrowserSmokeTest(
       loadedBypassed: bypassLoad,
       loadedEnabled: activeLoad,
       liveToggleRun: transitionLoad,
+    },
+    modelQuality: {
+      legacyPresetDefault: "Full",
+      liteChoiceAppliedToA2: liteReload.slimmableQualityApplied,
+      qualityBoundToExactFileHash: true,
+      changingQualityDuringPlaybackRejected: true,
+      mismatchedLegacyFullPresetRejectedWithoutMutation: true,
+      exactLitePresetAppliedWithNamRampFrames: litePresetApply.namTransitionFrames,
+      fullQualityCallbackBudgetPercent: fullQualityLoad,
+      liteQualityCallbackBudgetPercent: liteQualityLoad,
+      memoryBeforeReload: memoryBeforeQualityReload,
+      memoryAfterLiteProcessing: {
+        chainBytes: chainMemoryBytes,
+        wasmBytes: wasmMemoryBytes,
+        modelLowerBoundBytes: namModelMemoryBytes,
+      },
+      samples: { full: fullQualityCapture.sampleCount, lite: liteQualityCapture.sampleCount },
     },
     audioBoundary: "one float32 WASM chain; NAM is in-place before output DSP; no per-effect PCM conversion",
   };

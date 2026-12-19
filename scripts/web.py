@@ -132,6 +132,7 @@ def build_web() -> None:
         "_tf_chain_set_nam_post_processing",
         "_tf_chain_nam_post_processing_transition_frames",
         "_tf_chain_process_nam", "_tf_chain_nam_memory_lower_bound_bytes",
+        "_tf_chain_nam_slimmable_quality_applied",
         "_tf_chain_nam_last_error_message",
         "_tf_chain_effect_memory_bytes", "_tf_chain_set_enabled",
         "_tf_chain_index_capacity_self_test",

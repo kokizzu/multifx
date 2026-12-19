@@ -2314,13 +2314,21 @@ public:
     [[nodiscard]] bool load_nam_document(const char* document,
                                          std::uint32_t length) noexcept {
         return load_nam_document(document, length,
-                                 nam_post_processing_options_);
+                                 nam_post_processing_options_,
+                                 tabletfx::nam::ModelQuality::Full, {});
     }
 
     [[nodiscard]] bool load_nam_document(
         const char* document, const std::uint32_t length,
-        const tabletfx::nam::PostProcessingOptions& post_processing) noexcept {
+        const tabletfx::nam::PostProcessingOptions& post_processing,
+        const tabletfx::nam::ModelQuality model_quality,
+        const std::string_view expected_model_file_sha256) noexcept {
         clear_nam_error();
+        if (model_quality != tabletfx::nam::ModelQuality::Full &&
+            model_quality != tabletfx::nam::ModelQuality::Lite) {
+            set_nam_error("NAM model quality must be Full or Lite.");
+            return false;
+        }
         if (block_active_) {
             set_nam_error("Stop audio processing before loading a NAM model.");
             return false;
@@ -2335,7 +2343,12 @@ public:
             tabletfx::nam::ModelRuntimeOptions options;
             options.sample_rate_hz = static_cast<double>(sample_rate_);
             options.input_compensation_db = nam_input_compensation_db_;
+            options.model_quality = model_quality;
             options.post_processing = post_processing;
+            if (!expected_model_file_sha256.empty()) {
+                options.expected_model_file_sha256 =
+                    std::string(expected_model_file_sha256);
+            }
             // Keep the model's two mono scratch arrays sized for the standard
             // Worklet quantum. Larger host blocks are split by NamAmpModel,
             // so the chain's 8192-frame capacity does not allocate 64 KiB of
@@ -2492,6 +2505,11 @@ public:
         return bytes > std::numeric_limits<std::uint32_t>::max()
             ? std::numeric_limits<std::uint32_t>::max()
             : static_cast<std::uint32_t>(bytes);
+    }
+
+    [[nodiscard]] std::uint32_t nam_slimmable_quality_applied() const noexcept {
+        return nam_model_ != nullptr && nam_model_->slimmable_quality_applied()
+            ? 1U : 0U;
     }
 
     [[nodiscard]] const char* nam_last_error_message() const noexcept {
@@ -9469,9 +9487,14 @@ TABLETFX_WASM_EXPORT std::uint32_t tf_chain_load_nam_document(
 TABLETFX_WASM_EXPORT std::uint32_t
 tf_chain_load_nam_document_with_post_processing(
     void* opaque, const char* document, std::uint32_t length,
-    const float* values, std::uint32_t value_count) noexcept {
+    const float* values, std::uint32_t value_count,
+    std::uint32_t model_quality, const char* expected_model_file_sha256,
+    std::uint32_t expected_model_file_sha256_length) noexcept {
     if (opaque == nullptr || values == nullptr ||
-        value_count != kNamPostProcessingValueCount) {
+        value_count != kNamPostProcessingValueCount ||
+        (expected_model_file_sha256 == nullptr &&
+         expected_model_file_sha256_length != 0U) ||
+        expected_model_file_sha256_length > 64U) {
         return 0U;
     }
     tabletfx::nam::PostProcessingOptions options;
@@ -9479,7 +9502,16 @@ tf_chain_load_nam_document_with_post_processing(
             std::span<const float>(values, value_count), options)) {
         return 0U;
     }
-    return as_chain(opaque)->load_nam_document(document, length, options)
+    const auto quality = model_quality == 1U
+        ? tabletfx::nam::ModelQuality::Lite
+        : static_cast<tabletfx::nam::ModelQuality>(model_quality);
+    const std::string_view expected_hash =
+        expected_model_file_sha256_length == 0U
+            ? std::string_view{}
+            : std::string_view(expected_model_file_sha256,
+                               expected_model_file_sha256_length);
+    return as_chain(opaque)->load_nam_document(
+               document, length, options, quality, expected_hash)
         ? 1U : 0U;
 }
 
@@ -9536,6 +9568,13 @@ TABLETFX_WASM_EXPORT std::uint32_t
 tf_chain_nam_memory_lower_bound_bytes(void* opaque) noexcept {
     return opaque == nullptr ? 0U
                              : as_chain(opaque)->nam_memory_lower_bound_bytes();
+}
+
+TABLETFX_WASM_EXPORT std::uint32_t
+tf_chain_nam_slimmable_quality_applied(void* opaque) noexcept {
+    return opaque == nullptr
+        ? 0U
+        : as_chain(opaque)->nam_slimmable_quality_applied();
 }
 
 TABLETFX_WASM_EXPORT const char* tf_chain_nam_last_error_message(

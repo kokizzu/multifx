@@ -68,9 +68,33 @@ function presetNamBinding(preset) {
   const modelReferences = Array.isArray(namStages[0]?.parameters)
     ? namStages[0].parameters.filter((parameter) => parameter?.id === "model")
     : [];
+  const stage = namStages[0];
+  if ((stage.effect_version !== 1 && stage.effect_version !== 2) ||
+      (stage.effect_version === 2 && preset.schema_version < 10)) {
+    return false;
+  }
   if (modelReferences.length !== 1 || modelReferences[0].type !== "asset" ||
       modelReferences[0].value !== asset.id) {
     return false;
+  }
+  const qualityParameters = Array.isArray(stage.parameters)
+    ? stage.parameters.filter((parameter) =>
+      parameter?.id === "model_quality" ||
+      parameter?.id === "model_quality_sha256")
+    : [];
+  if (stage.effect_version === 1 && qualityParameters.length !== 0) {
+    return false;
+  }
+  if (stage.effect_version === 2) {
+    const quality = qualityParameters.find((parameter) =>
+      parameter.id === "model_quality");
+    const identity = qualityParameters.find((parameter) =>
+      parameter.id === "model_quality_sha256");
+    if (qualityParameters.length !== 2 || quality?.type !== "choice" ||
+        !["full", "lite"].includes(quality.value) ||
+        identity?.type !== "string" || identity.value !== asset.sha256) {
+      return false;
+    }
   }
   return { assetId: asset.id, sha256: asset.sha256 };
 }
@@ -86,7 +110,7 @@ async function digestSha256(bytes) {
 
 function supportedLoadedPreset(value) {
   if (!objectRecord(value) || value.format !== "multifx.preset" ||
-      ![2, 3, 4, 5, 6, 7, 8, 9].includes(value.schema_version) ||
+      ![2, 3, 4, 5, 6, 7, 8, 9, 10].includes(value.schema_version) ||
       typeof value.id !== "string" ||
       typeof value.name !== "string" || !Array.isArray(value.assets) ||
       presetNamBinding(value) === false || !Array.isArray(value.controllers) ||

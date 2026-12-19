@@ -198,9 +198,9 @@ function fixturePreset(index = 0) {
   };
 }
 
-function namPresetFixture(index, modelHash) {
+function namPresetFixture(index, modelHash, modelQuality = null) {
   const preset = fixturePreset(index);
-  preset.schema_version = 9;
+  preset.schema_version = modelQuality === null ? 9 : 10;
   preset.output_dsp.reverb = {
     enabled: false, mode: "room", time_seconds: 1.5,
     predelay_ms: 12, color_percent: 40, mix_percent: 15,
@@ -222,12 +222,16 @@ function namPresetFixture(index, modelHash) {
   }, {
     id: `stage-nam-${index}`,
     effect_id: "nam-amp",
-    effect_version: 1,
+    effect_version: modelQuality === null ? 1 : 2,
     enabled: true,
     parameters: [
       { id: "model", type: "asset", value: `asset-nam-${index}` },
       { id: "input_compensation_db", type: "number", value: 6 },
       { id: "tone_tilt_gain_db", type: "number", value: -3.5 },
+      ...(modelQuality === null ? [] : [
+        { id: "model_quality", type: "choice", value: modelQuality },
+        { id: "model_quality_sha256", type: "string", value: modelHash },
+      ]),
     ],
   }];
   preset.assets = [{
@@ -302,9 +306,16 @@ async function runFirstLoad() {
 
   const { file: modelFile, sha256: modelHash } = await createModelFile(9, "private-original-model-name.nam");
   await publishLoadedModel(modelFile, modelHash);
-  dispatchLoadedPreset(namPresetFixture(1, modelHash));
+  const qualityPreset = namPresetFixture(1, modelHash, "lite");
+  const mismatchedQualityHashPreset = structuredClone(qualityPreset);
+  mismatchedQualityHashPreset.stages[1].parameters.find((parameter) =>
+    parameter.id === "model_quality_sha256").value = "a".repeat(64);
+  dispatchLoadedPreset(mismatchedQualityHashPreset);
+  assert(save.disabled,
+    "The local library must reject a v2 NAM quality identity that differs from its exact-hash model asset.");
+  dispatchLoadedPreset(qualityPreset);
   assert(!save.disabled && name.value === "Local guitar preset 1",
-    "A validated NAM preset with exact-hash model binding should enable a local save.");
+    "A validated v2 Lite NAM preset with exact-hash quality binding should enable a local save.");
   const includeNam = document.querySelector("#preset-library-include-nam");
   assert(!includeNam.disabled && !includeNam.checked,
     "A model with an exact hash should make its attachment opt-in and leave it unchecked by default.");
@@ -320,7 +331,7 @@ async function runFirstLoad() {
     "Rejecting a mismatched attachment must not write preset or asset data.");
 
   await publishLoadedModel(modelFile, modelHash);
-  dispatchLoadedPreset(namPresetFixture(1, modelHash));
+  dispatchLoadedPreset(qualityPreset);
   includeNam.checked = true;
   const saveStartedAt = performance.now();
   save.click();
@@ -415,7 +426,7 @@ async function runAfterReload() {
   const openMs = performance.now() - openStartedAt;
   const reopenedPreset = JSON.parse(await document.querySelector("#browser-preset-file").files[0].text());
   assert(reopenedPreset.assets[0].sha256 === savedState.namSha256 &&
-    reopenedPreset.schema_version === 9 &&
+    reopenedPreset.schema_version === 10 &&
     reopenedPreset.stages[0].parameters[0].id === "peak_maximize" &&
     reopenedPreset.stages[0].parameters[0].value === true &&
     reopenedPreset.stages[0].parameters[1].id === "mix" &&
@@ -424,6 +435,11 @@ async function runAfterReload() {
       parameter.id === "input_compensation_db")?.value === 6 &&
     reopenedPreset.stages[1].parameters.find((parameter) =>
       parameter.id === "tone_tilt_gain_db")?.value === -3.5 &&
+    reopenedPreset.stages[1].effect_version === 2 &&
+    reopenedPreset.stages[1].parameters.find((parameter) =>
+      parameter.id === "model_quality")?.value === "lite" &&
+    reopenedPreset.stages[1].parameters.find((parameter) =>
+      parameter.id === "model_quality_sha256")?.value === savedState.namSha256 &&
     reopenedPreset.scenes[0].overrides[0].parameters.find((parameter) =>
       parameter.id === "input_compensation_db")?.value === -6 &&
     reopenedPreset.scenes[0].overrides[0].parameters.find((parameter) =>

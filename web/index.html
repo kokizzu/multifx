@@ -76,6 +76,14 @@
         <span><strong>Load local NAM model</strong><small>16 MiB maximum · supported A2 model shapes · stays on this device</small></span>
         <input id="nam-model-file" type="file" accept=".nam,application/json">
       </label>
+      <label class="control-row" for="nam-model-quality">
+        <span>NAM A2 model size</span>
+        <select id="nam-model-quality" aria-describedby="nam-model-quality-help">
+          <option value="full" selected>Full · maximum model size</option>
+          <option value="lite">Lite · lower processing cost</option>
+        </select>
+      </label>
+      <p class="hint" id="nam-model-quality-help">Full is the default. Lite applies only to compatible slimmable A2 models; A1 and other models keep their normal behavior. A changed choice reloads the selected model while playback is stopped.</p>
       <div class="transport" aria-label="NAM amp controls">
         <label><input id="nam-model-enabled" type="checkbox" disabled> Enable NAM amp</label>
       </div>

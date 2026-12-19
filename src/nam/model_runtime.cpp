@@ -2,8 +2,10 @@
 
 #include "get_dsp.h"
 #include "json.hpp"
+#include "container.h"
 #include "slimmable.h"
 #include "wavenet/a2_fast.h"
+#include "wavenet/slimmable.h"
 
 #include <algorithm>
 #include <atomic>
@@ -106,6 +108,43 @@ namespace {
         previous_maximum = maximum;
     }
     return true;
+}
+
+[[nodiscard]] bool is_slimmable_wavenet_config(
+    const nlohmann::json& config) {
+    if (!config.is_object() || !config.contains("layers") ||
+        !config["layers"].is_array()) {
+        return false;
+    }
+    for (const auto& layer : config["layers"]) {
+        if (!layer.is_object() || !layer.contains("slimmable") ||
+            !layer["slimmable"].is_object()) {
+            continue;
+        }
+        const auto& slimmable = layer["slimmable"];
+        if (slimmable.value("method", std::string{}) ==
+            "slice_channels_uniform") {
+            return true;
+        }
+    }
+    return false;
+}
+
+[[nodiscard]] ::nam::SlimmableModel* slimmable_model_for(
+    ::nam::DSP* dsp, const nlohmann::json& model) {
+    if (dsp == nullptr || !model.is_object() ||
+        !model.contains("architecture") ||
+        !model["architecture"].is_string()) {
+        return nullptr;
+    }
+    if (model["architecture"] == "SlimmableContainer") {
+        return static_cast<::nam::container::ContainerModel*>(dsp);
+    }
+    if (model["architecture"] == "WaveNet" && model.contains("config") &&
+        is_slimmable_wavenet_config(model["config"])) {
+        return static_cast<::nam::slimmable_wavenet::SlimmableWavenet*>(dsp);
+    }
+    return nullptr;
 }
 
 [[nodiscard]] bool same_post_processing_options(
@@ -283,6 +322,7 @@ NamAmpModel NamAmpModel::load_document(
     }
 
     std::unique_ptr<::nam::DSP> dsp;
+    bool slimmable_quality_applied = false;
     try {
         ::nam::dspData config;
         config.version = model.at("version").get<std::string>();
@@ -295,6 +335,8 @@ NamAmpModel NamAmpModel::load_document(
         ::nam::DspLoadOptions load_options;
         load_options.prewarm = false;
         dsp = ::nam::get_dsp(config, load_options);
+        auto* const slimmable = slimmable_model_for(dsp.get(), model);
+        slimmable_quality_applied = slimmable != nullptr;
         // Release the parsed envelope and nested serialized weights before the
         // model state is reset and prewarmed. The Core owns the active DSP data.
         model = nullptr;
@@ -308,7 +350,6 @@ NamAmpModel NamAmpModel::load_document(
         dsp->SetPrewarmOnReset(false);
         dsp->Reset(options.sample_rate_hz,
                    static_cast<int>(options.max_block_frames));
-        auto* const slimmable = dynamic_cast<::nam::SlimmableModel*>(dsp.get());
         if (slimmable != nullptr) {
             // Core implementations select/reset their target model here. This
             // remains on the control thread and precedes the first prewarm and
@@ -362,8 +403,7 @@ NamAmpModel NamAmpModel::load_document(
     impl->max_block_frames = options.max_block_frames;
     impl->weights_hash_verified = hash_verified;
     impl->model_quality = options.model_quality;
-    impl->slimmable_quality_applied =
-        dynamic_cast<::nam::SlimmableModel*>(impl->dsp.get()) != nullptr;
+    impl->slimmable_quality_applied = slimmable_quality_applied;
     impl->weight_payload_bytes = impl->inspection.weight_count * sizeof(float);
     return NamAmpModel(std::move(impl));
 }
