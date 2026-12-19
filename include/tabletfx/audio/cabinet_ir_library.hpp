@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <future>
 #include <string>
 #include <vector>
 
@@ -34,6 +35,7 @@ struct CabinetIrLibraryEntry {
     // This is an absolute library path, not a preset AssetRef path. A preset
     // must copy/package the bytes below its own asset root before referencing it.
     std::filesystem::path absolute_path;
+    std::filesystem::path relative_path;
     std::string file_name;
     std::string sha256;
     std::uint64_t byte_length = 0U;
@@ -55,8 +57,18 @@ struct CabinetIrLibraryScan {
     // Malformed individual WAVs are reported in issues and omitted; a
     // traversal, permission, I/O, or resource-limit failure is incomplete.
     bool complete = false;
+    // Cached records are metadata only. Re-scan before loading any asset bytes.
+    bool from_persistent_cache = false;
+    std::filesystem::path user_collection_root;
+    std::filesystem::path factory_collection_root;
     std::vector<CabinetIrLibraryEntry> entries;
     std::vector<CabinetIrLibraryIssue> issues;
+};
+
+struct CabinetIrLibraryRefreshResult {
+    bool committed = false;
+    CabinetIrLibraryScan snapshot;
+    std::string error;
 };
 
 // Scan user and factory WAV folders on a control/worker thread. Never call
@@ -68,5 +80,31 @@ struct CabinetIrLibraryScan {
     const std::filesystem::path& user_root,
     const std::filesystem::path& factory_root,
     const CabinetIrLibraryScanLimits& limits = {});
+
+// Load a bounded, integrity-checked metadata cache. Cache entries are marked
+// from_persistent_cache and are not safe for asset loading until refresh passes.
+// On failure, output is left unchanged.
+[[nodiscard]] bool load_cabinet_ir_library_index(
+    const std::filesystem::path& index_path,
+    CabinetIrLibraryScan& output,
+    std::string& error);
+
+// Scan and atomically save a new index. On scan or write failure, last_good is
+// returned unchanged and the on-disk index is preserved. Caller-owned refresh
+// work belongs on a worker/control thread, never on the audio callback.
+[[nodiscard]] CabinetIrLibraryRefreshResult refresh_cabinet_ir_library_index(
+    const std::filesystem::path& index_path,
+    const std::filesystem::path& user_root,
+    const std::filesystem::path& factory_root,
+    const CabinetIrLibraryScan& last_good,
+    const CabinetIrLibraryScanLimits& limits = {});
+
+[[nodiscard]] std::future<CabinetIrLibraryRefreshResult>
+refresh_cabinet_ir_library_index_async(
+    std::filesystem::path index_path,
+    std::filesystem::path user_root,
+    std::filesystem::path factory_root,
+    CabinetIrLibraryScan last_good,
+    CabinetIrLibraryScanLimits limits = {});
 
 } // namespace tabletfx::audio

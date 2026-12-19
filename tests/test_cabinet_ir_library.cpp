@@ -130,6 +130,11 @@ int main() {
         require(user->sample_rate == 48000U && user->channels == 1U &&
                     user->frames == 256U,
                 "validated WAV metadata is recorded");
+        require(!user->relative_path.empty() &&
+                    user->relative_path.is_relative() &&
+                    user->absolute_path ==
+                        scan.user_collection_root / user->relative_path,
+                "each indexed path is rooted and has a safe relative identity");
         require(user->provenance_status == CabinetIrProvenanceStatus::complete &&
                     user->provenance.origin == "Local capture" &&
                     user->provenance.license == "CC BY 4.0" &&
@@ -158,6 +163,50 @@ int main() {
                         repeated.entries[index].sha256 == scan.entries[index].sha256,
                     "refresh order and identities are deterministic");
         }
+
+        const auto index_path = temporary.path() / "cabinet-ir-index.json";
+        const auto first_refresh =
+            tabletfx::audio::refresh_cabinet_ir_library_index(
+                index_path, user_root, factory_root, {});
+        require(first_refresh.committed && first_refresh.snapshot.complete &&
+                    !first_refresh.snapshot.from_persistent_cache &&
+                    first_refresh.snapshot.entries.size() == scan.entries.size(),
+                "a complete scan is atomically committed as the first index");
+        tabletfx::audio::CabinetIrLibraryScan cached;
+        std::string index_error;
+        require(tabletfx::audio::load_cabinet_ir_library_index(
+                    index_path, cached, index_error) &&
+                    cached.complete && cached.from_persistent_cache &&
+                    cached.entries.size() == scan.entries.size(),
+                "the persisted metadata cache reloads as explicitly stale");
+        require(cached.entries[0].sha256 == scan.entries[0].sha256 &&
+                    cached.entries[0].relative_path == scan.entries[0].relative_path,
+                "the persistent index preserves asset identity and rooted paths");
+
+        auto asynchronous =
+            tabletfx::audio::refresh_cabinet_ir_library_index_async(
+                index_path, user_root, factory_root, cached);
+        const auto async_refresh = asynchronous.get();
+        require(async_refresh.committed &&
+                    !async_refresh.snapshot.from_persistent_cache,
+                "worker refresh returns a verified snapshot before replacement");
+
+        write_ir(user_ir, 0.6F);
+        const auto changed_refresh =
+            tabletfx::audio::refresh_cabinet_ir_library_index(
+                index_path, user_root, factory_root, async_refresh.snapshot);
+        const auto changed_user = std::find_if(
+            changed_refresh.snapshot.entries.begin(),
+            changed_refresh.snapshot.entries.end(),
+            [](const auto& entry) {
+                return entry.collection == CabinetIrLibraryCollection::user;
+            });
+        require(changed_refresh.committed &&
+                    changed_user != changed_refresh.snapshot.entries.end() &&
+                    changed_user->sha256 != user->sha256,
+                "refresh detects changed bytes and updates their exact hash");
+
+        const auto last_good_bytes = file_bytes(index_path);
 
         tabletfx::audio::CabinetIrLibraryScanLimits tight_limits;
         tight_limits.maximum_total_bytes = 1U;
@@ -201,10 +250,15 @@ int main() {
         require(!symlink_error, "the symlink security fixture is created");
 #endif
         if (!symlink_error) {
-            const auto linked = tabletfx::audio::scan_cabinet_ir_library(
-                user_root, factory_root);
-            require(!linked.complete && linked.entries.empty(),
-                    "symlink entries fail closed without returning partial assets");
+            const auto linked =
+                tabletfx::audio::refresh_cabinet_ir_library_index(
+                    index_path, user_root, factory_root,
+                    changed_refresh.snapshot);
+            require(!linked.committed &&
+                        linked.snapshot.entries.size() ==
+                            changed_refresh.snapshot.entries.size() &&
+                        file_bytes(index_path) == last_good_bytes,
+                    "failed refresh preserves last good memory and disk snapshots");
             std::filesystem::remove(linked_ir, symlink_error);
             require(!symlink_error, "the symlink fixture is removed before root testing");
         }
@@ -217,11 +271,53 @@ int main() {
         require(!symlink_error, "the root symlink security fixture is created");
 #endif
         if (!symlink_error) {
-            const auto root_link = tabletfx::audio::scan_cabinet_ir_library(
-                user_root, linked_root);
-            require(!root_link.complete && root_link.entries.empty(),
-                    "symlink roots are rejected before scanning");
+            const auto root_link =
+                tabletfx::audio::refresh_cabinet_ir_library_index(
+                    index_path, user_root, linked_root,
+                    changed_refresh.snapshot);
+            require(!root_link.committed &&
+                        file_bytes(index_path) == last_good_bytes,
+                    "failed root validation preserves the last index file");
         }
+
+        const auto failed_write =
+            tabletfx::audio::refresh_cabinet_ir_library_index(
+                temporary.path() / "missing-parent" / "index.json",
+                user_root, factory_root, changed_refresh.snapshot);
+        require(!failed_write.committed &&
+                    failed_write.snapshot.entries.size() ==
+                        changed_refresh.snapshot.entries.size() &&
+                    file_bytes(index_path) == last_good_bytes,
+                "failed index writes retain the caller's snapshot and index file");
+
+        const auto saved_snapshot = changed_refresh.snapshot;
+        auto unsafe_index = last_good_bytes;
+        const std::string safe_path =
+            "\"relative_path\": \"amps/clean/user.wav\"";
+        const auto safe_path_position = unsafe_index.find(safe_path);
+        require(safe_path_position != std::string::npos,
+                "the cache contains the expected rooted relative identity");
+        unsafe_index.replace(safe_path_position, safe_path.size(),
+            "\"relative_path\": \"../outside.wav\"");
+        write_text(index_path, unsafe_index);
+        auto preserved_output = saved_snapshot;
+        index_error.clear();
+        require(!tabletfx::audio::load_cabinet_ir_library_index(
+                    index_path, preserved_output, index_error) &&
+                    preserved_output.entries.size() == saved_snapshot.entries.size() &&
+                    preserved_output.entries[0].sha256 ==
+                        saved_snapshot.entries[0].sha256,
+                "a traversal path in the metadata cache is rejected transactionally");
+
+        write_text(index_path, "{\"broken\":true}");
+        preserved_output = saved_snapshot;
+        index_error.clear();
+        require(!tabletfx::audio::load_cabinet_ir_library_index(
+                    index_path, preserved_output, index_error) &&
+                    preserved_output.entries.size() == saved_snapshot.entries.size() &&
+                    preserved_output.entries[0].sha256 ==
+                        saved_snapshot.entries[0].sha256,
+                "invalid cache data is rejected without mutating the prior snapshot");
 
         std::cout << "Cabinet IR native library tests passed\n";
         return 0;

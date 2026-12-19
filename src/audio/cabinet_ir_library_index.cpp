@@ -1,0 +1,708 @@
+#include "tabletfx/audio/cabinet_ir_library.hpp"
+
+#include "json.hpp"
+
+#include <algorithm>
+#include <atomic>
+#include <cerrno>
+#include <chrono>
+#include <cstdio>
+#include <cstdint>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <limits>
+#include <string>
+#include <string_view>
+#include <system_error>
+#include <utility>
+
+#if defined(_WIN32)
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#else
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
+
+namespace tabletfx::audio {
+namespace {
+
+using Json = nlohmann::json;
+
+constexpr std::string_view kIndexFormat = "multifx.cabinet-ir-library";
+constexpr std::uint64_t kIndexVersion = 1U;
+constexpr std::size_t kMaximumIndexBytes = 1024U * 1024U;
+constexpr std::size_t kMaximumIndexDepth = 8U;
+constexpr std::size_t kMaximumEntries = 4096U;
+constexpr std::size_t kMaximumIssues = 16384U;
+constexpr std::size_t kMaximumPathBytes = 4096U;
+constexpr std::size_t kMaximumFileNameBytes = 512U;
+constexpr std::size_t kMaximumMessageBytes = 512U;
+constexpr std::size_t kMaximumProvenanceBytes = 512U;
+constexpr std::size_t kMaximumTemporaryAttempts = 64U;
+
+bool fail(std::string& error, std::string message) {
+    error = std::move(message);
+    return false;
+}
+
+std::string path_to_utf8(const std::filesystem::path& path) {
+    const auto encoded = path.generic_u8string();
+    return {reinterpret_cast<const char*>(encoded.data()), encoded.size()};
+}
+
+std::filesystem::path path_from_utf8(std::string_view value) {
+    std::u8string encoded;
+    encoded.reserve(value.size());
+    for (const unsigned char byte : value) {
+        encoded.push_back(static_cast<char8_t>(byte));
+    }
+    return std::filesystem::path(encoded);
+}
+
+bool valid_utf8(std::string_view value) noexcept {
+    std::size_t offset = 0U;
+    while (offset < value.size()) {
+        const auto first = static_cast<unsigned char>(value[offset]);
+        if (first < 0x80U) {
+            if (first < 0x20U || first == 0x7fU) return false;
+            ++offset;
+            continue;
+        }
+        std::size_t continuation_count = 0U;
+        unsigned char second_min = 0x80U;
+        unsigned char second_max = 0xbfU;
+        if (first >= 0xc2U && first <= 0xdfU) {
+            continuation_count = 1U;
+        } else if (first >= 0xe0U && first <= 0xefU) {
+            continuation_count = 2U;
+            if (first == 0xe0U) second_min = 0xa0U;
+            if (first == 0xedU) second_max = 0x9fU;
+        } else if (first >= 0xf0U && first <= 0xf4U) {
+            continuation_count = 3U;
+            if (first == 0xf0U) second_min = 0x90U;
+            if (first == 0xf4U) second_max = 0x8fU;
+        } else {
+            return false;
+        }
+        if (continuation_count > value.size() - offset - 1U) return false;
+        const auto second = static_cast<unsigned char>(value[offset + 1U]);
+        if (second < second_min || second > second_max) return false;
+        for (std::size_t index = 2U; index <= continuation_count; ++index) {
+            const auto byte = static_cast<unsigned char>(value[offset + index]);
+            if (byte < 0x80U || byte > 0xbfU) return false;
+        }
+        offset += continuation_count + 1U;
+    }
+    return true;
+}
+
+bool safe_relative_path(const std::filesystem::path& path,
+                        std::string_view encoded) {
+    if (encoded.empty() || encoded.size() > kMaximumPathBytes ||
+        !valid_utf8(encoded) || encoded.find('\\') != std::string_view::npos ||
+        encoded.find(':') != std::string_view::npos || path.empty() ||
+        path.is_absolute() || path.has_root_name() || path.has_root_directory() ||
+        path.lexically_normal() != path) {
+        return false;
+    }
+    for (const auto& component : path) {
+        if (component.empty() || component == "." || component == "..") {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool valid_sha256(std::string_view value) noexcept {
+    if (value.size() != 64U) return false;
+    return std::all_of(value.begin(), value.end(), [](unsigned char character) {
+        return (character >= '0' && character <= '9') ||
+               (character >= 'a' && character <= 'f');
+    });
+}
+
+bool is_reparse_or_symlink(const std::filesystem::path& path,
+                           const std::filesystem::file_status& status,
+                           std::error_code& error) {
+    if (std::filesystem::is_symlink(status)) return true;
+#if defined(_WIN32)
+    const DWORD attributes = GetFileAttributesW(path.c_str());
+    if (attributes == INVALID_FILE_ATTRIBUTES) {
+        error = std::error_code(static_cast<int>(GetLastError()),
+                                std::system_category());
+        return false;
+    }
+    return (attributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0U;
+#else
+    (void)path;
+    (void)error;
+    return false;
+#endif
+}
+
+bool read_index_bytes(const std::filesystem::path& path, std::string& bytes,
+                      std::string& error) {
+    std::error_code filesystem_error;
+    const auto status = std::filesystem::symlink_status(path, filesystem_error);
+    if (filesystem_error || !std::filesystem::is_regular_file(status) ||
+        is_reparse_or_symlink(path, status, filesystem_error) ||
+        filesystem_error) {
+        return fail(error, "Cabinet IR index must be a regular non-link file");
+    }
+    const auto size = std::filesystem::file_size(path, filesystem_error);
+    if (filesystem_error || size == 0U || size > kMaximumIndexBytes ||
+        size > static_cast<std::uint64_t>(
+                   std::numeric_limits<std::streamsize>::max())) {
+        return fail(error, "Cabinet IR index is empty, unavailable, or too large");
+    }
+    std::ifstream input(path, std::ios::binary);
+    if (!input) return fail(error, "Cabinet IR index could not be opened");
+    bytes.assign(static_cast<std::size_t>(size), '\0');
+    input.read(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+    if (input.gcount() != static_cast<std::streamsize>(bytes.size()) ||
+        input.peek() != std::char_traits<char>::eof() || input.bad()) {
+        bytes.clear();
+        return fail(error, "Cabinet IR index changed or failed while being read");
+    }
+    return true;
+}
+
+bool number_as_u64(const Json& value, std::uint64_t& output) {
+    if (!value.is_number_integer()) return false;
+    try {
+        output = value.get<std::uint64_t>();
+        return true;
+    } catch (...) {
+        return false;
+    }
+}
+
+std::string_view collection_name(CabinetIrLibraryCollection collection) {
+    return collection == CabinetIrLibraryCollection::user ? "user" : "factory";
+}
+
+bool parse_collection(std::string_view value,
+                      CabinetIrLibraryCollection& collection) {
+    if (value == "user") {
+        collection = CabinetIrLibraryCollection::user;
+        return true;
+    }
+    if (value == "factory") {
+        collection = CabinetIrLibraryCollection::factory;
+        return true;
+    }
+    return false;
+}
+
+std::string_view provenance_status_name(CabinetIrProvenanceStatus status) {
+    switch (status) {
+    case CabinetIrProvenanceStatus::unknown: return "unknown";
+    case CabinetIrProvenanceStatus::partial: return "partial";
+    case CabinetIrProvenanceStatus::complete: return "complete";
+    }
+    return "unknown";
+}
+
+bool parse_provenance_status(std::string_view value,
+                             CabinetIrProvenanceStatus& status) {
+    if (value == "unknown") {
+        status = CabinetIrProvenanceStatus::unknown;
+        return true;
+    }
+    if (value == "partial") {
+        status = CabinetIrProvenanceStatus::partial;
+        return true;
+    }
+    if (value == "complete") {
+        status = CabinetIrProvenanceStatus::complete;
+        return true;
+    }
+    return false;
+}
+
+Json encode_snapshot(const CabinetIrLibraryScan& snapshot) {
+    Json document;
+    document["format"] = kIndexFormat;
+    document["version"] = kIndexVersion;
+    document["complete"] = snapshot.complete;
+    document["user_root"] = path_to_utf8(snapshot.user_collection_root);
+    document["factory_root"] = path_to_utf8(snapshot.factory_collection_root);
+    document["entries"] = Json::array();
+    for (const auto& entry : snapshot.entries) {
+        Json item;
+        item["collection"] = collection_name(entry.collection);
+        item["relative_path"] = path_to_utf8(entry.relative_path);
+        item["file_name"] = entry.file_name;
+        item["sha256"] = entry.sha256;
+        item["byte_length"] = entry.byte_length;
+        item["sample_rate"] = entry.sample_rate;
+        item["channels"] = entry.channels;
+        item["frames"] = entry.frames;
+        item["provenance_status"] = provenance_status_name(entry.provenance_status);
+        item["provenance"] = {
+            {"origin", entry.provenance.origin},
+            {"license", entry.provenance.license},
+            {"attribution", entry.provenance.attribution}};
+        document["entries"].push_back(std::move(item));
+    }
+    document["issues"] = Json::array();
+    for (const auto& issue : snapshot.issues) {
+        document["issues"].push_back({
+            {"path", path_to_utf8(issue.path)}, {"message", issue.message}});
+    }
+    return document;
+}
+
+bool decode_snapshot(const Json& document, CabinetIrLibraryScan& output,
+                     std::string& error) {
+    if (!document.is_object() ||
+        document.value("format", std::string{}) != kIndexFormat ||
+        !document.contains("version") ||
+        document["version"] != kIndexVersion ||
+        !document.contains("complete") || !document["complete"].is_boolean() ||
+        !document["complete"].get<bool>() ||
+        !document.contains("user_root") || !document["user_root"].is_string() ||
+        !document.contains("factory_root") ||
+        !document["factory_root"].is_string() ||
+        !document.contains("entries") || !document["entries"].is_array() ||
+        !document.contains("issues") || !document["issues"].is_array()) {
+        return fail(error, "Cabinet IR index has an unsupported or incomplete format");
+    }
+
+    const auto& user_root_text = document["user_root"].get_ref<const std::string&>();
+    const auto& factory_root_text =
+        document["factory_root"].get_ref<const std::string&>();
+    if (user_root_text.size() > kMaximumPathBytes ||
+        factory_root_text.size() > kMaximumPathBytes ||
+        !valid_utf8(user_root_text) || !valid_utf8(factory_root_text)) {
+        return fail(error, "Cabinet IR index contains an invalid collection root");
+    }
+
+    CabinetIrLibraryScan decoded;
+    decoded.complete = true;
+    decoded.from_persistent_cache = true;
+    try {
+        if (!user_root_text.empty()) {
+            decoded.user_collection_root = path_from_utf8(user_root_text);
+        }
+        if (!factory_root_text.empty()) {
+            decoded.factory_collection_root = path_from_utf8(factory_root_text);
+        }
+    } catch (...) {
+        return fail(error, "Cabinet IR index collection root could not be decoded");
+    }
+    if ((!decoded.user_collection_root.empty() &&
+         !decoded.user_collection_root.is_absolute()) ||
+        (!decoded.factory_collection_root.empty() &&
+         !decoded.factory_collection_root.is_absolute()) ||
+        document["entries"].size() > kMaximumEntries ||
+        document["issues"].size() > kMaximumIssues) {
+        return fail(error, "Cabinet IR index exceeds a metadata limit");
+    }
+
+    for (const auto& item : document["entries"]) {
+        if (!item.is_object() || !item.contains("collection") ||
+            !item["collection"].is_string() || !item.contains("relative_path") ||
+            !item["relative_path"].is_string() || !item.contains("file_name") ||
+            !item["file_name"].is_string() || !item.contains("sha256") ||
+            !item["sha256"].is_string() || !item.contains("byte_length") ||
+            !item.contains("sample_rate") || !item.contains("channels") ||
+            !item.contains("frames") || !item.contains("provenance_status") ||
+            !item["provenance_status"].is_string() ||
+            !item.contains("provenance") || !item["provenance"].is_object()) {
+            return fail(error, "Cabinet IR index contains an invalid entry");
+        }
+
+        CabinetIrLibraryEntry entry;
+        std::uint64_t byte_length = 0U;
+        std::uint64_t sample_rate = 0U;
+        std::uint64_t channels = 0U;
+        std::uint64_t frames = 0U;
+        const auto& collection_text = item["collection"].get_ref<const std::string&>();
+        const auto& relative_text = item["relative_path"].get_ref<const std::string&>();
+        const auto& file_name = item["file_name"].get_ref<const std::string&>();
+        const auto& sha256 = item["sha256"].get_ref<const std::string&>();
+        const auto& provenance_status_text =
+            item["provenance_status"].get_ref<const std::string&>();
+        if (!parse_collection(collection_text, entry.collection) ||
+            !safe_relative_path(path_from_utf8(relative_text), relative_text) ||
+            file_name.empty() || file_name.size() > kMaximumFileNameBytes ||
+            !valid_utf8(file_name) || !valid_sha256(sha256) ||
+            !number_as_u64(item["byte_length"], byte_length) ||
+            byte_length == 0U || byte_length > 16U * 1024U * 1024U ||
+            !number_as_u64(item["sample_rate"], sample_rate) ||
+            sample_rate < 8000U || sample_rate > 384000U ||
+            !number_as_u64(item["channels"], channels) ||
+            (channels != 1U && channels != 2U) ||
+            !number_as_u64(item["frames"], frames) || frames == 0U ||
+            frames > 16U * 1024U * 1024U ||
+            !parse_provenance_status(provenance_status_text,
+                                     entry.provenance_status)) {
+            return fail(error, "Cabinet IR index entry metadata failed validation");
+        }
+        const auto& root = entry.collection == CabinetIrLibraryCollection::user
+            ? decoded.user_collection_root : decoded.factory_collection_root;
+        if (root.empty()) {
+            return fail(error, "Cabinet IR index entry has no collection root");
+        }
+        entry.relative_path = path_from_utf8(relative_text);
+        if (path_to_utf8(entry.relative_path.filename()) != file_name) {
+            return fail(error, "Cabinet IR index entry filename does not match its path");
+        }
+        entry.absolute_path = (root / entry.relative_path).lexically_normal();
+        entry.file_name = file_name;
+        entry.sha256 = sha256;
+        entry.byte_length = byte_length;
+        entry.sample_rate = static_cast<std::uint32_t>(sample_rate);
+        entry.channels = static_cast<std::uint16_t>(channels);
+        entry.frames = frames;
+
+        const auto& provenance = item["provenance"];
+        if (!provenance.contains("origin") || !provenance["origin"].is_string() ||
+            !provenance.contains("license") || !provenance["license"].is_string() ||
+            !provenance.contains("attribution") ||
+            !provenance["attribution"].is_string()) {
+            return fail(error, "Cabinet IR index provenance is malformed");
+        }
+        entry.provenance.origin = provenance["origin"].get<std::string>();
+        entry.provenance.license = provenance["license"].get<std::string>();
+        entry.provenance.attribution =
+            provenance["attribution"].get<std::string>();
+        for (const auto* field : {&entry.provenance.origin,
+                                  &entry.provenance.license,
+                                  &entry.provenance.attribution}) {
+            if (field->size() > kMaximumProvenanceBytes || !valid_utf8(*field)) {
+                return fail(error, "Cabinet IR index provenance exceeds its limit");
+            }
+        }
+        const auto populated =
+            static_cast<std::size_t>(!entry.provenance.origin.empty()) +
+            static_cast<std::size_t>(!entry.provenance.license.empty()) +
+            static_cast<std::size_t>(!entry.provenance.attribution.empty());
+        const auto expected_status = populated == 0U
+            ? CabinetIrProvenanceStatus::unknown
+            : populated == 3U ? CabinetIrProvenanceStatus::complete
+                              : CabinetIrProvenanceStatus::partial;
+        if (entry.provenance_status != expected_status) {
+            return fail(error, "Cabinet IR index provenance status is inconsistent");
+        }
+        decoded.entries.push_back(std::move(entry));
+    }
+
+    for (const auto& item : document["issues"]) {
+        if (!item.is_object() || !item.contains("path") ||
+            !item["path"].is_string() || !item.contains("message") ||
+            !item["message"].is_string()) {
+            return fail(error, "Cabinet IR index contains a malformed issue");
+        }
+        const auto path_text = item["path"].get<std::string>();
+        const auto message = item["message"].get<std::string>();
+        if (path_text.size() > kMaximumPathBytes ||
+            message.size() > kMaximumMessageBytes || !valid_utf8(path_text) ||
+            !valid_utf8(message)) {
+            return fail(error, "Cabinet IR index issue exceeds its limit");
+        }
+        decoded.issues.push_back({path_from_utf8(path_text), message});
+    }
+
+    std::sort(decoded.entries.begin(), decoded.entries.end(),
+        [](const CabinetIrLibraryEntry& left,
+           const CabinetIrLibraryEntry& right) {
+            if (left.collection != right.collection) {
+                return left.collection < right.collection;
+            }
+            return left.absolute_path < right.absolute_path;
+        });
+    output = std::move(decoded);
+    return true;
+}
+
+std::filesystem::path temporary_sibling_path(
+    const std::filesystem::path& destination, std::uint64_t sequence) {
+    static std::atomic<std::uint64_t> counter{0U};
+    const auto tick = std::chrono::steady_clock::now().time_since_epoch().count();
+    auto temporary = destination;
+    temporary += ".tmp." + std::to_string(tick) + "." +
+        std::to_string(sequence) + "." +
+        std::to_string(counter.fetch_add(1U, std::memory_order_relaxed));
+    return temporary;
+}
+
+bool write_exclusive_file(const std::filesystem::path& path,
+                          std::string_view contents, bool& already_exists,
+                          std::string& error) {
+    already_exists = false;
+#if defined(_WIN32)
+    HANDLE handle = CreateFileW(path.c_str(), GENERIC_WRITE, 0, nullptr,
+                                CREATE_NEW, FILE_ATTRIBUTE_TEMPORARY, nullptr);
+    if (handle == INVALID_HANDLE_VALUE) {
+        const DWORD code = GetLastError();
+        if (code == ERROR_FILE_EXISTS || code == ERROR_ALREADY_EXISTS) {
+            already_exists = true;
+            return false;
+        }
+        return fail(error, "could not create a private Cabinet IR index temporary");
+    }
+    std::size_t offset = 0U;
+    bool ok = true;
+    DWORD failure_code = ERROR_SUCCESS;
+    while (offset < contents.size()) {
+        const auto remaining = contents.size() - offset;
+        const DWORD chunk = static_cast<DWORD>(std::min<std::size_t>(
+            remaining, static_cast<std::size_t>(std::numeric_limits<DWORD>::max())));
+        DWORD written = 0U;
+        if (WriteFile(handle, contents.data() + offset, chunk, &written, nullptr) == 0 ||
+            written == 0U) {
+            failure_code = GetLastError();
+            ok = false;
+            break;
+        }
+        offset += static_cast<std::size_t>(written);
+    }
+    if (ok && FlushFileBuffers(handle) == 0) {
+        failure_code = GetLastError();
+        ok = false;
+    }
+    if (CloseHandle(handle) == 0 && ok) {
+        failure_code = GetLastError();
+        ok = false;
+    }
+    if (!ok) {
+        (void)DeleteFileW(path.c_str());
+        return fail(error, "could not write the complete Cabinet IR index temporary: " +
+            std::error_code(static_cast<int>(failure_code),
+                            std::system_category()).message());
+    }
+#else
+    const int descriptor = ::open(path.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC,
+                                  S_IRUSR | S_IWUSR);
+    if (descriptor < 0) {
+        if (errno == EEXIST) {
+            already_exists = true;
+            return false;
+        }
+        return fail(error, "could not create a private Cabinet IR index temporary: " +
+            std::error_code(errno, std::generic_category()).message());
+    }
+    std::size_t offset = 0U;
+    bool ok = true;
+    int failure_code = 0;
+    while (offset < contents.size()) {
+        const ssize_t written = ::write(descriptor, contents.data() + offset,
+                                        contents.size() - offset);
+        if (written < 0) {
+            if (errno == EINTR) continue;
+            failure_code = errno;
+            ok = false;
+            break;
+        }
+        if (written == 0) {
+            failure_code = EIO;
+            ok = false;
+            break;
+        }
+        offset += static_cast<std::size_t>(written);
+    }
+    if (ok && ::fsync(descriptor) != 0) {
+        failure_code = errno;
+        ok = false;
+    }
+    if (::close(descriptor) != 0 && ok) {
+        failure_code = errno;
+        ok = false;
+    }
+    if (!ok) {
+        std::error_code ignored;
+        std::filesystem::remove(path, ignored);
+        return fail(error, "could not write the complete Cabinet IR index temporary: " +
+            std::error_code(failure_code, std::generic_category()).message());
+    }
+#endif
+    return true;
+}
+
+bool valid_destination(const std::filesystem::path& destination,
+                       std::filesystem::path& normalized,
+                       std::string& error) {
+    if (destination.empty() || destination.filename().empty()) {
+        return fail(error, "Cabinet IR index destination must name a file");
+    }
+    std::error_code filesystem_error;
+    normalized = std::filesystem::absolute(destination, filesystem_error);
+    if (filesystem_error) {
+        return fail(error, "Cabinet IR index destination could not be resolved");
+    }
+    normalized = normalized.lexically_normal();
+    const auto parent = normalized.parent_path();
+    if (!std::filesystem::is_directory(parent, filesystem_error) ||
+        filesystem_error) {
+        return fail(error, "Cabinet IR index parent directory is unavailable");
+    }
+    filesystem_error.clear();
+    const auto status = std::filesystem::symlink_status(normalized, filesystem_error);
+    if (filesystem_error &&
+        filesystem_error != std::errc::no_such_file_or_directory) {
+        return fail(error, "Cabinet IR index destination could not be inspected");
+    }
+    if (!filesystem_error && status.type() != std::filesystem::file_type::not_found &&
+        (!std::filesystem::is_regular_file(status) ||
+         is_reparse_or_symlink(normalized, status, filesystem_error) ||
+         filesystem_error)) {
+        return fail(error, "Cabinet IR index destination must be a regular non-link file");
+    }
+    return true;
+}
+
+bool replace_file_atomically(const std::filesystem::path& temporary,
+                             const std::filesystem::path& destination,
+                             std::string& error) {
+#if defined(_WIN32)
+    if (MoveFileExW(temporary.c_str(), destination.c_str(),
+                    MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) == 0) {
+        return fail(error, "atomic Cabinet IR index replacement failed: " +
+            std::error_code(static_cast<int>(GetLastError()),
+                            std::system_category()).message());
+    }
+#else
+    if (std::rename(temporary.c_str(), destination.c_str()) != 0) {
+        return fail(error, "atomic Cabinet IR index replacement failed: " +
+            std::error_code(errno, std::generic_category()).message());
+    }
+    const int directory = ::open(destination.parent_path().c_str(), O_RDONLY | O_CLOEXEC);
+    if (directory >= 0) {
+        (void)::fsync(directory);
+        (void)::close(directory);
+    }
+#endif
+    return true;
+}
+
+bool write_snapshot(const std::filesystem::path& destination,
+                    const CabinetIrLibraryScan& snapshot, std::string& error) {
+    if (!snapshot.complete || snapshot.from_persistent_cache ||
+        snapshot.entries.size() > kMaximumEntries ||
+        snapshot.issues.size() > kMaximumIssues) {
+        return fail(error, "only a complete fresh Cabinet IR scan can be indexed");
+    }
+    std::filesystem::path normalized;
+    if (!valid_destination(destination, normalized, error)) return false;
+
+    std::string serialized;
+    try {
+        serialized = encode_snapshot(snapshot).dump(2);
+    } catch (...) {
+        return fail(error, "Cabinet IR metadata could not be serialized");
+    }
+    if (serialized.empty() || serialized.size() > kMaximumIndexBytes) {
+        return fail(error, "Cabinet IR metadata exceeds the index size limit");
+    }
+
+    std::filesystem::path temporary;
+    bool created = false;
+    for (std::size_t attempt = 0U; attempt < kMaximumTemporaryAttempts; ++attempt) {
+        const auto candidate = temporary_sibling_path(
+            normalized, static_cast<std::uint64_t>(attempt));
+        bool already_exists = false;
+        if (write_exclusive_file(candidate, serialized, already_exists, error)) {
+            temporary = candidate;
+            created = true;
+            break;
+        }
+        if (!already_exists) return false;
+    }
+    if (!created) {
+        return fail(error, "could not reserve a unique Cabinet IR index temporary");
+    }
+    if (!replace_file_atomically(temporary, normalized, error)) {
+        std::error_code ignored;
+        std::filesystem::remove(temporary, ignored);
+        return false;
+    }
+    return true;
+}
+
+} // namespace
+
+bool load_cabinet_ir_library_index(const std::filesystem::path& index_path,
+                                   CabinetIrLibraryScan& output,
+                                   std::string& error) {
+    std::string bytes;
+    if (!read_index_bytes(index_path, bytes, error)) return false;
+    CabinetIrLibraryScan decoded;
+    try {
+        std::size_t depth = 0U;
+        bool depth_valid = true;
+        const auto callback = [&depth, &depth_valid](
+            int, Json::parse_event_t event, Json&) {
+            if (event == Json::parse_event_t::object_start ||
+                event == Json::parse_event_t::array_start) {
+                ++depth;
+                if (depth > kMaximumIndexDepth) depth_valid = false;
+            } else if (event == Json::parse_event_t::object_end ||
+                       event == Json::parse_event_t::array_end) {
+                if (depth > 0U) --depth;
+            }
+            return depth_valid;
+        };
+        const auto document = Json::parse(bytes, callback, true, false);
+        if (!depth_valid) {
+            return fail(error, "Cabinet IR index exceeds the JSON nesting limit");
+        }
+        if (!decode_snapshot(document, decoded, error)) return false;
+    } catch (...) {
+        return fail(error, "Cabinet IR index could not be parsed safely");
+    }
+    output = std::move(decoded);
+    error.clear();
+    return true;
+}
+
+CabinetIrLibraryRefreshResult refresh_cabinet_ir_library_index(
+    const std::filesystem::path& index_path,
+    const std::filesystem::path& user_root,
+    const std::filesystem::path& factory_root,
+    const CabinetIrLibraryScan& last_good,
+    const CabinetIrLibraryScanLimits& limits) {
+    CabinetIrLibraryRefreshResult result;
+    result.snapshot = last_good;
+    try {
+        auto fresh = scan_cabinet_ir_library(user_root, factory_root, limits);
+        if (!fresh.complete) {
+            result.error = fresh.issues.empty()
+                ? "Cabinet IR scan was incomplete"
+                : fresh.issues.front().message;
+            return result;
+        }
+        if (!write_snapshot(index_path, fresh, result.error)) return result;
+        result.committed = true;
+        result.snapshot = std::move(fresh);
+        result.error.clear();
+        return result;
+    } catch (...) {
+        result.error = "Cabinet IR library refresh failed safely";
+        return result;
+    }
+}
+
+std::future<CabinetIrLibraryRefreshResult>
+refresh_cabinet_ir_library_index_async(
+    std::filesystem::path index_path,
+    std::filesystem::path user_root,
+    std::filesystem::path factory_root,
+    CabinetIrLibraryScan last_good,
+    CabinetIrLibraryScanLimits limits) {
+    return std::async(std::launch::async,
+        [index_path = std::move(index_path), user_root = std::move(user_root),
+         factory_root = std::move(factory_root), last_good = std::move(last_good),
+         limits = std::move(limits)]() mutable {
+            return refresh_cabinet_ir_library_index(
+                index_path, user_root, factory_root, last_good, limits);
+        });
+}
+
+} // namespace tabletfx::audio

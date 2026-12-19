@@ -92,6 +92,11 @@ bool path_is_within(const std::filesystem::path& root,
     return first != relative.end() && *first != "..";
 }
 
+std::string path_to_utf8(const std::filesystem::path& path) {
+    const auto encoded = path.generic_u8string();
+    return {reinterpret_cast<const char*>(encoded.data()), encoded.size()};
+}
+
 bool read_bounded_file(const std::filesystem::path& path,
                        std::uint64_t maximum_bytes,
                        std::string& bytes, std::string& error) {
@@ -376,7 +381,20 @@ void scan_root(const std::filesystem::path& requested_root,
                                 CabinetIrLibraryEntry item;
                                 item.collection = collection;
                                 item.absolute_path = canonical_path;
-                                item.file_name = canonical_path.filename().string();
+                                item.relative_path =
+                                    canonical_path.lexically_relative(canonical_root);
+                                if (item.relative_path.empty() ||
+                                    item.relative_path.is_absolute() ||
+                                    item.relative_path.has_root_name() ||
+                                    item.relative_path.has_root_directory() ||
+                                    item.relative_path.lexically_normal() !=
+                                        item.relative_path) {
+                                    fail_scan(context, entry_path,
+                                              "WAV path has no safe library-relative identity");
+                                    continue;
+                                }
+                                item.file_name = path_to_utf8(
+                                    canonical_path.filename());
                                 item.sha256 = tabletfx::nam::sha256_hex(encoded);
                                 item.byte_length =
                                     static_cast<std::uint64_t>(encoded.size());
@@ -465,6 +483,11 @@ CabinetIrLibraryScan scan_cabinet_ir_library(
          path_is_within(canonical_factory, canonical_user))) {
         fail_scan(context, factory_root,
                   "user and factory library roots must not overlap");
+    }
+
+    if (!context.failed) {
+        context.result.user_collection_root = canonical_user;
+        context.result.factory_collection_root = canonical_factory;
     }
 
     if (!context.failed) {

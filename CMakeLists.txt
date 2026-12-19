@@ -814,8 +814,11 @@ add_library(tabletfx_nam_inspector STATIC
 target_include_directories(tabletfx_nam_inspector PUBLIC include)
 
 add_library(tabletfx_cabinet_ir_library STATIC
-    src/audio/cabinet_ir_library.cpp)
+    src/audio/cabinet_ir_library.cpp
+    src/audio/cabinet_ir_library_index.cpp)
 target_include_directories(tabletfx_cabinet_ir_library PUBLIC include)
+target_include_directories(tabletfx_cabinet_ir_library SYSTEM PRIVATE
+    "${TABLETFX_NAM_CORE_ROOT}/Dependencies/nlohmann")
 target_link_libraries(tabletfx_cabinet_ir_library
     PUBLIC tabletfx_core tabletfx_nam_inspector)
 
