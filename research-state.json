@@ -203,7 +203,8 @@
       ],
       "qualification": "The optional peak maximizer is independently project-authored and is not a documented ToneGrid TRI-COMP control. No ToneGrid source, asset, algorithm, setting, DSP, or sound parity is claimed.",
       "implementation_commit": "74ac82f60c91e4b397898ec452683851970536e1",
-      "status": "Implementation commit 74ac82f60c91e4b397898ec452683851970536e1 is published on upstream main. Focused native, offline, browser/WASM, portable Windows, preset/effect continuity, Android/Linux boundary, benchmark, and MinGW checks pass. Manual listening and physical-device checks remain open."
+      "status": "Implementation commit 74ac82f60c91e4b397898ec452683851970536e1 is published on upstream main. Focused native, offline, browser/WASM, portable Windows, preset/effect continuity, Android/Linux boundary, benchmark, and MinGW checks pass. Manual listening and physical-device checks remain open.",
+      "output_ceiling_decision": "Output-protection decision (checked 2026-12-19): do not add a duplicate MBC-local ceiling control. Multifx already has a separate final, stereo-linked sample-peak Peak Limiter (picker index 95/display row 96) after Output level. Browser/WASM defaults to -1 dBFS and 80 ms, with project controls for -24..0 dBFS and 5..500 ms; the Windows live processor uses the same fixed -1 dBFS / 80 ms safety stage, and offline rendering exposes an optional limiter. It has zero lookahead and fixed algorithm latency, but is not true-peak limiting and can be bypassed. This verifies browser/WASM and Windows live coverage only; Android and Linux JACK live-host output protection remain unverified."
     },
     {
       "name": "ToneGrid bassv1 TRI-COMP low-band audio high-pass — project-authored MBC follow-up",
@@ -14888,7 +14889,8 @@
       ],
       "qualification": "The optional peak maximizer is independently project-authored and is not a documented ToneGrid TRI-COMP control. No ToneGrid source, asset, algorithm, setting, DSP, or sound parity is claimed.",
       "implementation_commit": "74ac82f60c91e4b397898ec452683851970536e1",
-      "status": "Implementation commit 74ac82f60c91e4b397898ec452683851970536e1 is published on upstream main. Focused native, offline, browser/WASM, portable Windows, preset/effect continuity, Android/Linux boundary, benchmark, and MinGW checks pass. Manual listening and physical-device checks remain open."
+      "status": "Implementation commit 74ac82f60c91e4b397898ec452683851970536e1 is published on upstream main. Focused native, offline, browser/WASM, portable Windows, preset/effect continuity, Android/Linux boundary, benchmark, and MinGW checks pass. Manual listening and physical-device checks remain open.",
+      "output_ceiling_decision": "Output-protection decision (checked 2026-12-19): do not add a duplicate MBC-local ceiling control. Multifx already has a separate final, stereo-linked sample-peak Peak Limiter (picker index 95/display row 96) after Output level. Browser/WASM defaults to -1 dBFS and 80 ms, with project controls for -24..0 dBFS and 5..500 ms; the Windows live processor uses the same fixed -1 dBFS / 80 ms safety stage, and offline rendering exposes an optional limiter. It has zero lookahead and fixed algorithm latency, but is not true-peak limiting and can be bypassed. This verifies browser/WASM and Windows live coverage only; Android and Linux JACK live-host output protection remain unverified."
     },
     {
       "name": "Line 6 Helix Stadium TAP-to-Chorus project phase reset",

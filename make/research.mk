@@ -1295,6 +1295,19 @@ verify-tonegrid-tridrive-bounds-checkpoint:
 test-tonegrid-tridrive-bounds-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_tridrive_bounds_checkpoint.py
 
+.PHONY: plan-tonegrid-output-ceiling-decision apply-tonegrid-output-ceiling-decision verify-tonegrid-output-ceiling-decision test-tonegrid-output-ceiling-decision
+plan-tonegrid-output-ceiling-decision:
+	$(PYTHON) scripts/record_tonegrid_output_ceiling_decision.py plan
+
+apply-tonegrid-output-ceiling-decision:
+	$(PYTHON) scripts/record_tonegrid_output_ceiling_decision.py apply
+
+verify-tonegrid-output-ceiling-decision:
+	$(PYTHON) scripts/record_tonegrid_output_ceiling_decision.py verify
+
+test-tonegrid-output-ceiling-decision:
+	$(PYTHON) scripts/test_tonegrid_output_ceiling_decision.py
+
 # Reconcile the source-wide ToneGrid status with already-published features.
 .PHONY: plan-tonegrid-status-refresh apply-tonegrid-status-refresh \
 	verify-tonegrid-status-refresh test-tonegrid-status-refresh

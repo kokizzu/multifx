@@ -1,7 +1,7 @@
 PYTHON ?= python3
 
 .PHONY: bootstrap-docs doctor repo-status inspect-effect-draft test-docs test build configure bench audio-regression \
-	test-pitch-ring-mod test-tuner \
+	test-pitch-ring-mod test-tuner test-peak-limiter \
 	audio-fixtures-plan audio-fixtures-fetch audio-fixtures-verify audio-fixtures-inspect \
 	test-audio-fixtures test-web-chrome-startup windows-cross-build web-toolchain-bootstrap web-toolchain-verify \
 	test-windows-host test-windows-switch-continuity test-windows-pre-pedal-pitch-engine test-windows-treble-booster test-windows-block-mix test-windows-poly-pitch-shifter test-windows-stereo-filter test-windows-stereo-filter-random-lfo test-windows-convolution-reverb test-windows-phrase-looper test-windows-glooper test-windows-shuffling-looper test-windows-compressor-sidechain test-windows-stadium-tap-chorus \
@@ -80,6 +80,9 @@ bench-muff-fuzz:
 
 test-pitch-ring-mod:
 	$(PYTHON) scripts/run_cmake.py test --test-filter tabletfx_pitch_ring_mod_tests
+
+test-peak-limiter:
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_peak_limiter_tests --test-filter '^tabletfx_peak_limiter_tests$$' --verbose
 
 # Focused utility regression for the fixed-storage chromatic tuner.
 test-tuner:

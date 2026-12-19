@@ -103,6 +103,20 @@ bounds. These are source facts from
 and [`BassRackView.h`](https://github.com/gbenselum/tonegrid-source/blob/a148f8d77df108d98e5be14ebc354c0a29e05820/Source/Modules/Play/UI/BassRackView.h),
 not implementation instructions or claims of parity.
 
+Multifx does not need a second MBC-specific ceiling control: its separate final
+stereo-linked Peak Limiter (picker index 95 / display row 96) follows Output
+level. Browser/WASM starts at −1 dBFS with an 80 ms release and exposes project
+controls from −24 to 0 dBFS and 5 to 500 ms; the Windows live processor uses a
+fixed −1 dBFS / 80 ms safety stage, and offline rendering offers an optional
+limiter. The limiter has zero lookahead and fixed algorithmic latency, but it
+only limits sample peaks, can be bypassed, and is not a true-peak guarantee.
+The Windows processor's existing limiter baseline measured 0.0244% of a 2.6667 ms
+callback at p95 with zero callback allocations or deadline misses on a Ryzen 9
+5950X Linux test host; this is not a Windows-device measurement (see
+`LATENCY_AND_QUALITY.md`). This verifies browser/WASM and Windows live paths;
+Android and Linux JACK live output protection remain unverified and are tracked
+with those host integrations.
+
 The same unmerged branch's TRI-DRIVE has selectable Tube, Grind, Fuzz, Fizz,
 and NAM characters, 4x oversampling for Mid/High, a Mid+High cabinet path, an
 optional custom 512-tap mono FIR, pre-drive band filters, Mid presence, seven
