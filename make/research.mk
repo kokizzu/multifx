@@ -2366,6 +2366,23 @@ verify-tonegrid-paired-session-recorder-checkpoint:
 test-tonegrid-paired-session-recorder-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_paired_session_recorder_checkpoint.py
 
+# Portable local manifest for restoring the paired browser take bundle.
+.PHONY: plan-tonegrid-session-manifest-checkpoint \
+	apply-tonegrid-session-manifest-checkpoint \
+	verify-tonegrid-session-manifest-checkpoint \
+	test-tonegrid-session-manifest-checkpoint
+plan-tonegrid-session-manifest-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_session_manifest_checkpoint.py plan
+
+apply-tonegrid-session-manifest-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_session_manifest_checkpoint.py apply
+
+verify-tonegrid-session-manifest-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_session_manifest_checkpoint.py verify
+
+test-tonegrid-session-manifest-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_session_manifest_checkpoint.py
+
 # ToneGrid browser recording-start tone snapshot research ledger.
 .PHONY: plan-tonegrid-browser-tone-snapshot-checkpoint \
 	apply-tonegrid-browser-tone-snapshot-checkpoint \
