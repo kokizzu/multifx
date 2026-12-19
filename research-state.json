@@ -75,6 +75,57 @@
   },
   "completed_checkpoints": [
     {
+      "name": "ToneGrid-inspired native Cabinet IR user/factory scanner",
+      "date": "2026-12-20",
+      "category": "Cabinet IR library indexing",
+      "source_revision": {
+        "branch": "main",
+        "commit": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "tree": "805ded65b61b76758a352598e5baf7a9a2d0cf5f",
+        "verified_at": "2026-12-19"
+      },
+      "feature": "Add a project-authored native user/factory Cabinet IR folder scan inspired by the pinned ToneGrid library workflow. No ToneGrid code or assets are copied.",
+      "project_controls": {
+        "operation": "scan_cabinet_ir_library runs synchronously on a caller-owned control/worker thread; it must never run from the audio callback.",
+        "limits": {
+          "directory_depth": 8,
+          "directory_entries": 16384,
+          "wav_files": 4096,
+          "accepted_assets": 128,
+          "aggregate_wav_bytes": 536870912,
+          "single_wav_bytes": 16777216,
+          "provenance_bytes": 4096,
+          "provenance_field_bytes": 512
+        },
+        "identity_and_metadata": "SHA-256 covers the exact bytes decoded by the bounded Cabinet IR WAV decoder. The index records absolute library path, collection, filename, byte length, sample rate, channels, and frames. A sibling .provenance sidecar carries origin/license/attribution with unknown, partial, or complete state; no license is inferred.",
+        "failure": "Complete snapshots are deterministic. Malformed individual WAVs are reported and omitted; symlink/reparse entries, overlapping roots, traversal/depth/count/byte limits, and read errors fail the candidate snapshot with no partial replacement entries.",
+        "preset_boundary": "Library absolute paths are not preset AssetRef paths. Preset asset copying/association and host selection are not implemented by this scanner."
+      },
+      "verification": {
+        "native": "make -s test-cabinet-ir-library-native passes fixtures for valid nested user/factory WAVs, exact-byte hash, deterministic refresh, audio metadata, complete/partial/unknown provenance, malformed metadata/WAV, silent WAV, absent roots, overlapping roots, resource limits, symlinked file, and symlinked root.",
+        "windows": "make -s windows-cross-build compiles and links the new portable static library with MinGW. This does not run Windows filesystem or host playback tests.",
+        "documentation": "make -s test-docs verifies 326 source requirements and 354 tracked rows.",
+        "research_state": "make -s research-verify passes after adding this record; the source queue and independent continuation cursor are preserved.",
+        "resource_bound": "At most 16 MiB encoded WAV bytes and 3,072,000 decoded float sample bytes per candidate, plus allocator and metadata overhead. Scan CPU and process RSS were not benchmarked.",
+        "audio_boundary": "No effect or callback code is added: 0% audio-callback DSP, no audio buffer, endpoint conversion, or latency."
+      },
+      "remaining": [
+        "Persist and refresh the user/factory library index and keep the last good snapshot on failed refresh.",
+        "Copy or package a selected library IR beneath the preset asset root and associate it by content hash.",
+        "Add native/browser/Windows/Linux/Android selection and restore paths, recommendations, and persisted lock/bypass behavior; verify actual host routes and manual playback."
+      ],
+      "official_sources": {
+        "urls": [
+          "https://github.com/gbenselum/tonegrid-source/commit/d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Content/Cabinets/CabinetFolders.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Content/Cabinets/CabinetBrowser.h"
+        ]
+      },
+      "implementation_commit": "3d7604e288ec923844462e1a28b5b04607c0af2a",
+      "qualification": "This is a bounded discovery API, not a persistent library, UI, DSP, sound, or workflow parity claim. Scan CPU/RSS and Windows filesystem behavior are unmeasured. ToneGrid AGPL-3.0-only code and separately licensed assets were not copied.",
+      "status": "Published as 3d7604e288ec923844462e1a28b5b04607c0af2a on upstream main. Native fixtures, MinGW compile/link, and documentation checks pass; persistent index, preset association, picker/host integration, Android, and manual playback remain open."
+    },
+    {
       "name": "ToneGrid NAM A2 Full/Lite quality implementation",
       "date": "2026-12-20",
       "category": "NAM model quality selection",
