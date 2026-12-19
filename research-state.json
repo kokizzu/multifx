@@ -75,6 +75,47 @@
   },
   "completed_checkpoints": [
     {
+      "name": "ToneGrid bassv1 — project-authored MBC starting profile data",
+      "date": "2026-12-20",
+      "device": "ToneGrid public main remains pinned at d1c6c58d9d4c36f3e6686228d0570c43df66004e; feature/bassv1 is an unmerged source snapshot at a148f8d77df108d98e5be14ebc354c0a29e05820. No physical audio device was tested.",
+      "feature": "Add a static bank of eight complete, project-authored starting parameter snapshots for existing Dynamics Multiband Compressor ID 45, without a new picker row, DSP mode, or source-parity claim.",
+      "category": "ToneGrid source comparison / Multiband Compressor profile data",
+      "source_revision": {
+        "main": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "unmerged_feature_bassv1": "a148f8d77df108d98e5be14ebc354c0a29e05820"
+      },
+      "documented_controls": "The unmerged bassv1 branch presents eight Bass Rack macro presets; this branch is not ToneGrid main behavior. Its macro UI and version-1 Bass Rack saved-state path are separate from project data values.",
+      "project_controls": "Neutral Default exactly matches the existing MBC constructor; the other seven complete snapshots use independently selected values and project names. Values are compile-time bounded; optional processing modes remain off. The bank is not wired to a selector or persistence, does not copy ToneGrid names/tuples, and does not represent the branch's macro bank.",
+      "verification": {
+        "native": "make -s test-multiband-compressor passes the profile-count, unique-name/ID, complete-range, clean-mode, neutral-default, and constructor-preservation checks.",
+        "windows": "The Windows WASAPI MBC regression passes with 2,528 B effect state, 11,472 B processor state, zero callback allocations and zero deadline misses. This static data bank is not yet consumed by the Windows host.",
+        "switching_and_boundaries": "Native realtime graph, Windows WASAPI switch continuity, Linux JACK prepared-graph switching, Android PCM boundary (8/8 cases), and HeadlessChrome 151 effect/preset continuity on local Guitar-TECHS stereo DI pass. Browser transitions are 256 frames, audible, memory-stable, and do not restart the Worklet.",
+        "dsp_memory_and_audio_boundary": "The profile table is metadata only and is not linked into the audio-processing product path: 0% DSP callback work, 0 added per-instance/audio-state bytes, no buffer, and no fixed latency. Endpoint decode/encode remains at host boundaries with shared Float32 between effects; no per-effect ADC/DAC or PCM conversion. Browser benchmark callback time and physical-device behavior were not measured in this data-only checkpoint.",
+        "documentation": "make -s test-docs verifies 326 requirements / 354 tracked rows; git diff --check passes."
+      },
+      "remaining": [
+        "Expose the project-authored bank through a user-facing Bass Rack/MBC macro selector and persist its supported values.",
+        "Implement and persist the remaining project-authored Bass mode across supported native, browser/WASM, Windows, Linux, and Android routes.",
+        "Do not treat this data bank as ToneGrid's unmerged macro presets or as algorithm, sound, or state parity.",
+        "Human listening, physical audio-device switching, and sustained target-device timing remain manual."
+      ],
+      "official_sources": {
+        "urls": [
+          "https://github.com/gbenselum/tonegrid-source/compare/d1c6c58d9d4c36f3e6686228d0570c43df66004e...a148f8d77df108d98e5be14ebc354c0a29e05820",
+          "https://github.com/gbenselum/tonegrid-source/blob/a148f8d77df108d98e5be14ebc354c0a29e05820/Source/Effects/TriComp/TriCompProcessor.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/a148f8d77df108d98e5be14ebc354c0a29e05820/Source/Modules/Play/UI/BassRackView.h"
+        ]
+      },
+      "source_urls": [
+        "https://github.com/gbenselum/tonegrid-source/compare/d1c6c58d9d4c36f3e6686228d0570c43df66004e...a148f8d77df108d98e5be14ebc354c0a29e05820",
+        "https://github.com/gbenselum/tonegrid-source/blob/a148f8d77df108d98e5be14ebc354c0a29e05820/Source/Effects/TriComp/TriCompProcessor.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/a148f8d77df108d98e5be14ebc354c0a29e05820/Source/Modules/Play/UI/BassRackView.h"
+      ],
+      "qualification": "This is independent project-authored parameter data, not ToneGrid code, preset tuples, UI, DSP, sound, or saved-state parity. The feature/bassv1 branch is unmerged; source data and assets were not copied or bundled.",
+      "implementation_commit": "cedc64b9e5ff56eb6f79f3bde6b8316faaf46cc3",
+      "status": "The static profile-data implementation is published in cedc64b9e5ff56eb6f79f3bde6b8316faaf46cc3 on upstream main. Its native tests, MBC Windows regression, host-boundary/switching checks, docs, and whitespace validation pass; selector/persistence and manual checks remain open."
+    },
+    {
       "name": "ToneGrid-inspired Cabinet IR preset asset packaging",
       "date": "2026-12-20",
       "category": "Cabinet IR library preset association",

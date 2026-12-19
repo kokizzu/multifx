@@ -1635,6 +1635,23 @@ verify-tonegrid-studio-compressor-checkpoint:
 test-tonegrid-studio-compressor-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_studio_compressor_checkpoint.py
 
+# Project-authored multiband profile data; this is not ToneGrid macro parity.
+.PHONY: plan-tonegrid-mbc-profile-bank-checkpoint \
+	apply-tonegrid-mbc-profile-bank-checkpoint \
+	verify-tonegrid-mbc-profile-bank-checkpoint \
+	test-tonegrid-mbc-profile-bank-checkpoint
+plan-tonegrid-mbc-profile-bank-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_mbc_profile_bank_checkpoint.py plan
+
+apply-tonegrid-mbc-profile-bank-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_mbc_profile_bank_checkpoint.py apply
+
+verify-tonegrid-mbc-profile-bank-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_mbc_profile_bank_checkpoint.py verify
+
+test-tonegrid-mbc-profile-bank-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_mbc_profile_bank_checkpoint.py
+
 # ToneGrid Guitar Graphic EQ comparison-bank implementation result.
 .PHONY: plan-tonegrid-guitar-graphic-eq-checkpoint \
 	apply-tonegrid-guitar-graphic-eq-checkpoint \
