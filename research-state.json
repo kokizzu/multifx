@@ -4,52 +4,48 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "e29f61d0773eb066d9fd29234609a26e17497e0d",
+  "previous_checkpoint_commit": "1b5d3eb931d949bf14a33a8b688c238d8a616b06",
   "latest_audit": {
-    "name": "MBC per-band harmonic modes — native v10 / browser scene v16",
+    "name": "Bass Rack spectrum analyzer — MBC pre/post view",
     "date": "2026-12-19",
-    "device": "AMD Ryzen 9 5950X Release benchmark and HeadlessChrome 151 using the existing local prerecorded Guitar-TECHS stereo DI. Native Linux JACK and Windows WASAPI preset paths were automated; no physical endpoint was tested.",
-    "feature": "Add independently selectable project-authored Clean, Dist2, and Dist3 harmonic shaping to each existing Low/Mid/High Dynamics Multiband Compressor band. Keep Clean as the safe default and persist the modes without adding a picker row. This is not ToneGrid DSP or sound parity.",
-    "category": "Dynamics / multiband compressor per-band harmonic modes",
-    "picker_index": 45,
-    "display_number": 46,
-    "project_controls": {
-      "bands": [
-        "low",
-        "mid",
-        "high"
-      ],
-      "modes": [
-        "clean",
-        "dist2",
-        "dist3"
-      ],
-      "default": "clean",
-      "transition_ms": 8,
-      "native_preset_schema": 10,
-      "browser_scene_schema": 16,
-      "native_legacy_schemas": "v1-v9 default every band to Clean",
-      "browser_legacy_schemas": "v1-v15 default every band to Clean",
-      "scope": "existing MBC; native presets, browser scenes/share/library, Linux and Windows saved-preset paths"
-    },
+    "device": "HeadlessChrome 151 on Linux using the existing local prerecorded Guitar-TECHS stereo DI; MinGW cross-build passed. No physical audio endpoint was tested.",
+    "feature": "Add a project-authored pre/post spectrum and Low/Mid/High gain-reduction view to existing Dynamics Multiband Compressor ID 45/display 46. No effect-picker row or active-model membership change. This is an analysis view, not ToneGrid DSP or sound parity.",
+    "category": "Analysis / Dynamics",
+    "target_effect": "Existing Dynamics Multiband Compressor ID 45/display 46",
+    "documented_source": "The unmerged ToneGrid feature/bassv1 Bass Rack displays pre/post 2048-point spectra, band handles, and gain reduction. Its source FIFO has no producer/consumer snapshot or slot-ownership protocol; the branch is not ToneGrid main behavior.",
+    "project_controls": "A collapsible browser/WASM panel captures the in-place shared Float32 signal before and after MBC and its three band gain-reduction values. An 8,192-frame single-producer/single-consumer SharedArrayBuffer ring carries seven floats per frame. A Dedicated Worker computes Hann-windowed 2,048-frame stereo spectra and draws with OffscreenCanvas; it consumes the newest window and drops stale frames. Capture stops while the panel is collapsed. No source FIFO, ToneGrid code/assets, effect row, preset data, audio stage, or fixed audio latency is added.",
     "verification": {
-      "automated_targets": "Passed: `make -s test-multiband-compressor test-preset-document test-preset-graph-runtime test-linux-jack-preset-graph test-windows-preset-host web-test-multiband-compressor-cached web-test-scene-share web-test-preset-share web-test-preset-library web-test-diagnostics` and `make -s test-docs`; `git diff --check` passed. The Windows preset-host target includes MinGW build and preset-host CLI smoke coverage.",
-      "preset_scene_continuity": "HeadlessChrome 151 with local Guitar-TECHS stereo DI applies Dist2 and Dist3, imports native v10 state, and restores a partial scene override without changing Mix, Peak Maximize, or unaffected band modes. The same AudioWorklet remains active; transitions have no silent blocks and effect/chain/WASM memory remains stable at 2,496 / 103,907,252 / 120,848,384 B. The existing cached full effect-switch continuity regression also passes.",
-      "cpu_memory_latency": "AMD Ryzen 9 5950X Release at 48 kHz stereo/128 frames, 2.6667 ms callback budget, 3,000 warm-up and 20,000 measured callbacks: Clean mean/p50/p95/p99/p99.9/max is 0.4331/0.4204/0.4609/0.7467/1.0459/2.1942%; Dist2 Mid is 0.4259/0.4133/0.4170/0.7643/0.9698/2.0130%; Dist3 Mid is 0.4196/0.4088/0.4144/0.7335/0.9345/2.0003%; switching is 0.4251/0.4125/0.4586/0.7489/0.9814/5.3064%. All had zero processing allocations, deadline misses, and fixed latency. Timing noise does not establish a mode's marginal CPU cost. Native MBC state is 2,528 B (+160 B); active browser/WASM MBC state is 2,496 B (+148 B).",
-      "audio_boundary": "Input is decoded once at the host boundary, all effects share the Float32 chain, and final output is encoded once. No per-effect ADC/DAC or PCM conversion was added.",
-      "documentation": "README.md, IMPLEMENTATION_CHECKLIST.md, FLAGSHIP_EFFECT_COMPARISON.md, and LATENCY_AND_QUALITY.md record the modes, migrations, performance, memory, continuity, source qualification, and audio boundary."
+      "automated": "`make -s test-bass-rack` and `make -s web-smoke-bass-rack` pass; the browser test uses local prerecorded stereo Guitar-TECHS DI and verifies bounded snapshots, FFT, band meters, live-heap non-mutation, and audible output within a 5% separate-capture RMS tolerance.",
+      "continuity": "`make -s web-test-effect-switch-continuity-cached` passes with no silent blocks, AudioWorklet restart, or chain/WASM memory growth. This is an automated browser signal-path result, not physical endpoint listening.",
+      "windows": "`make -s windows-cross-build` passes and compiles the shared MBC per-band reporting API for MinGW. The analysis panel is a browser/WASM UI; no native Windows chart exists.",
+      "cpu_memory_latency": "HeadlessChrome 151 worker FFT/canvas time measured 1.08% of wall-time. The 8,192-frame ring uses 229,408 B; preallocated AudioWorklet tap scratch uses 65,536 B; worker backing stores use 1,128,000 B including the 800x300 canvas estimate. Total known backing memory is 1,422,944 B (about 1.36 MiB), excluding JavaScript runtime/object overhead. The Worklet timer rounded capture-off and capture-on MBC p95 to 1,000,000 ns (37.5% of the 2.6667 ms budget); its 1 ms resolution cannot establish an incremental callback CPU delta. No fixed audio latency or callback allocation is added.",
+      "audio_boundary": "Hardware ADC is at capture and DAC at render; each host converts endpoint PCM to Float32 once before the graph and encodes the final output once. Effects share the same Float32 stream. The Bass Rack tap is an observational copy and adds no per-effect ADC, DAC, PCM-format, or device-rate conversion."
     },
     "remaining": [
-      "Integrate the browser/native preset graph into a supported Android full-graph route and test prepared no-gap switching on a target device.",
-      "Perform human listening and sustained physical Linux/Windows/Android endpoint timing."
+      "Manual listening and physical endpoint playback remain open.",
+      "Physical Android/Linux/Windows target-device timing remains unverified.",
+      "The eight macro presets and saved Bass Rack state are a separate implementation item.",
+      "Native Windows chart UI is not implemented; MinGW validates the shared MBC API only."
     ],
     "official_sources": [
-      "https://github.com/gbenselum/tonegrid-source/tree/a148f8d77df108d98e5be14ebc354c0a29e05820",
-      "https://github.com/gbenselum/tonegrid-source/tree/d1c6c58d9d4c36f3e6686228d0570c43df66004e"
+      {
+        "title": "ToneGrid Bass Rack view, unmerged feature/bassv1 snapshot",
+        "url": "https://github.com/gbenselum/tonegrid-source/blob/a148f8d77df108d98e5be14ebc354c0a29e05820/Source/Modules/Play/UI/BassRackView.h",
+        "revision": "Commit a148f8d77df108d98e5be14ebc354c0a29e05820; checked 2026-12-19. This branch is unmerged and is not ToneGrid main behavior."
+      },
+      {
+        "title": "ToneGrid spectrum FIFO, unmerged feature/bassv1 snapshot",
+        "url": "https://github.com/gbenselum/tonegrid-source/blob/a148f8d77df108d98e5be14ebc354c0a29e05820/Source/Effects/Multiband/SpectrumFifo.h",
+        "revision": "Commit a148f8d77df108d98e5be14ebc354c0a29e05820; inspected 2026-12-19. Multifx does not copy its unsynchronized FIFO."
+      }
     ],
-    "implementation_commit": "e29f61d0773eb066d9fd29234609a26e17497e0d",
-    "status": "Project-authored per-band Clean/Dist2/Dist3 harmonic modes are published in e29f61d0773eb066d9fd29234609a26e17497e0d on upstream main. Clean remains the default; native preset v10 and browser scene v16 persist all three band modes, while older schemas default them to Clean. Live mode changes crossfade over 8 ms. The local Guitar-TECHS browser path restores base and partial scene state on the same AudioWorklet with no silent blocks or memory growth. No callback allocation, audio buffer, fixed latency, or per-effect endpoint conversion was added. Android full-graph preset integration, physical listening, and sustained endpoint checks remain open.",
-    "qualification": "The source reference is the unmerged ToneGrid feature/bassv1 snapshot; the default branch is separately pinned to d1c6c58. The original ToneGrid application is AGPL-3.0-only. These independently authored shaping modes do not claim source, algorithm, control, or sound parity."
+    "source_urls": [
+      "https://github.com/gbenselum/tonegrid-source/blob/a148f8d77df108d98e5be14ebc354c0a29e05820/Source/Modules/Play/UI/BassRackView.h",
+      "https://github.com/gbenselum/tonegrid-source/blob/a148f8d77df108d98e5be14ebc354c0a29e05820/Source/Effects/Multiband/SpectrumFifo.h"
+    ],
+    "qualification": "This independently authored analysis view does not reproduce the source's 30 Hz presentation, band handles, macro presets, saved state, FFT implementation, DSP, or sound. No ToneGrid code or assets were copied; its application source is AGPL-3.0-only.",
+    "implementation_commit": "1b5d3eb931d949bf14a33a8b688c238d8a616b06",
+    "status": "Implementation commit 1b5d3eb931d949bf14a33a8b688c238d8a616b06 is published on upstream main. Snapshot-ring, FFT, panel, browser/WASM, effect/preset continuity, Windows cross-build, documentation, and research checks pass. Manual listening, physical endpoints, macro presets, and saved Bass Rack state remain open."
   },
   "continuation_cursor": {
     "task": "Flagship effects implementation and capability audit",
@@ -58,6 +54,48 @@
     "qualification": "The project Chorus phase reset is covered across native and browser/WASM with retained state; the official manual documents generic LFO-based TAP reset but does not explicitly name Chorus or its phase. Continue the exact-source Stadium audit while preserving the blocked 3 OSC Synth question and all independent research queues."
   },
   "completed_checkpoints": [
+    {
+      "name": "Bass Rack spectrum analyzer — MBC pre/post view",
+      "date": "2026-12-19",
+      "device": "HeadlessChrome 151 on Linux using the existing local prerecorded Guitar-TECHS stereo DI; MinGW cross-build passed. No physical audio endpoint was tested.",
+      "feature": "Add a project-authored pre/post spectrum and Low/Mid/High gain-reduction view to existing Dynamics Multiband Compressor ID 45/display 46. No effect-picker row or active-model membership change. This is an analysis view, not ToneGrid DSP or sound parity.",
+      "category": "Analysis / Dynamics",
+      "target_effect": "Existing Dynamics Multiband Compressor ID 45/display 46",
+      "documented_source": "The unmerged ToneGrid feature/bassv1 Bass Rack displays pre/post 2048-point spectra, band handles, and gain reduction. Its source FIFO has no producer/consumer snapshot or slot-ownership protocol; the branch is not ToneGrid main behavior.",
+      "project_controls": "A collapsible browser/WASM panel captures the in-place shared Float32 signal before and after MBC and its three band gain-reduction values. An 8,192-frame single-producer/single-consumer SharedArrayBuffer ring carries seven floats per frame. A Dedicated Worker computes Hann-windowed 2,048-frame stereo spectra and draws with OffscreenCanvas; it consumes the newest window and drops stale frames. Capture stops while the panel is collapsed. No source FIFO, ToneGrid code/assets, effect row, preset data, audio stage, or fixed audio latency is added.",
+      "verification": {
+        "automated": "`make -s test-bass-rack` and `make -s web-smoke-bass-rack` pass; the browser test uses local prerecorded stereo Guitar-TECHS DI and verifies bounded snapshots, FFT, band meters, live-heap non-mutation, and audible output within a 5% separate-capture RMS tolerance.",
+        "continuity": "`make -s web-test-effect-switch-continuity-cached` passes with no silent blocks, AudioWorklet restart, or chain/WASM memory growth. This is an automated browser signal-path result, not physical endpoint listening.",
+        "windows": "`make -s windows-cross-build` passes and compiles the shared MBC per-band reporting API for MinGW. The analysis panel is a browser/WASM UI; no native Windows chart exists.",
+        "cpu_memory_latency": "HeadlessChrome 151 worker FFT/canvas time measured 1.08% of wall-time. The 8,192-frame ring uses 229,408 B; preallocated AudioWorklet tap scratch uses 65,536 B; worker backing stores use 1,128,000 B including the 800x300 canvas estimate. Total known backing memory is 1,422,944 B (about 1.36 MiB), excluding JavaScript runtime/object overhead. The Worklet timer rounded capture-off and capture-on MBC p95 to 1,000,000 ns (37.5% of the 2.6667 ms budget); its 1 ms resolution cannot establish an incremental callback CPU delta. No fixed audio latency or callback allocation is added.",
+        "audio_boundary": "Hardware ADC is at capture and DAC at render; each host converts endpoint PCM to Float32 once before the graph and encodes the final output once. Effects share the same Float32 stream. The Bass Rack tap is an observational copy and adds no per-effect ADC, DAC, PCM-format, or device-rate conversion."
+      },
+      "remaining": [
+        "Manual listening and physical endpoint playback remain open.",
+        "Physical Android/Linux/Windows target-device timing remains unverified.",
+        "The eight macro presets and saved Bass Rack state are a separate implementation item.",
+        "Native Windows chart UI is not implemented; MinGW validates the shared MBC API only."
+      ],
+      "official_sources": [
+        {
+          "title": "ToneGrid Bass Rack view, unmerged feature/bassv1 snapshot",
+          "url": "https://github.com/gbenselum/tonegrid-source/blob/a148f8d77df108d98e5be14ebc354c0a29e05820/Source/Modules/Play/UI/BassRackView.h",
+          "revision": "Commit a148f8d77df108d98e5be14ebc354c0a29e05820; checked 2026-12-19. This branch is unmerged and is not ToneGrid main behavior."
+        },
+        {
+          "title": "ToneGrid spectrum FIFO, unmerged feature/bassv1 snapshot",
+          "url": "https://github.com/gbenselum/tonegrid-source/blob/a148f8d77df108d98e5be14ebc354c0a29e05820/Source/Effects/Multiband/SpectrumFifo.h",
+          "revision": "Commit a148f8d77df108d98e5be14ebc354c0a29e05820; inspected 2026-12-19. Multifx does not copy its unsynchronized FIFO."
+        }
+      ],
+      "source_urls": [
+        "https://github.com/gbenselum/tonegrid-source/blob/a148f8d77df108d98e5be14ebc354c0a29e05820/Source/Modules/Play/UI/BassRackView.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/a148f8d77df108d98e5be14ebc354c0a29e05820/Source/Effects/Multiband/SpectrumFifo.h"
+      ],
+      "qualification": "This independently authored analysis view does not reproduce the source's 30 Hz presentation, band handles, macro presets, saved state, FFT implementation, DSP, or sound. No ToneGrid code or assets were copied; its application source is AGPL-3.0-only.",
+      "implementation_commit": "1b5d3eb931d949bf14a33a8b688c238d8a616b06",
+      "status": "Implementation commit 1b5d3eb931d949bf14a33a8b688c238d8a616b06 is published on upstream main. Snapshot-ring, FFT, panel, browser/WASM, effect/preset continuity, Windows cross-build, documentation, and research checks pass. Manual listening, physical endpoints, macro presets, and saved Bass Rack state remain open."
+    },
     {
       "name": "MBC per-band harmonic modes — native v10 / browser scene v16",
       "date": "2026-12-19",
@@ -14628,20 +14666,19 @@
     }
   ],
   "previous_checkpoint": {
-    "name": "MBC phase-aligned Mix — native v9 / browser scene v15",
-    "date": "2026-12-19",
-    "category": "Dynamics / multiband compressor mix and persistence",
-    "picker_index": 45,
-    "display_number": 46,
-    "status": "Project-authored phase-aligned dry/wet Mix is published on upstream main. Native preset schema v9 and browser scene schema v15 preserve the control; native v1-v8 and browser v1-v14 migrations default to 100% wet. The local Guitar-TECHS preset/scene path restores 60%/40%/60% without silent blocks or Worklet restart. No new audio buffer, fixed latency, processing allocation, or per-effect endpoint conversion was added. Physical listening and sustained Android/Linux/Windows device checks remain open."
-  },
-  "current_checkpoint": {
     "name": "MBC per-band harmonic modes — native v10 / browser scene v16",
     "date": "2026-12-19",
     "category": "Dynamics / multiband compressor per-band harmonic modes",
     "picker_index": 45,
     "display_number": 46,
     "status": "Project-authored per-band Clean/Dist2/Dist3 harmonic modes are published in e29f61d0773eb066d9fd29234609a26e17497e0d on upstream main. Clean remains the default; native preset v10 and browser scene v16 persist all three band modes, while older schemas default them to Clean. Live mode changes crossfade over 8 ms. The local Guitar-TECHS browser path restores base and partial scene state on the same AudioWorklet with no silent blocks or memory growth. No callback allocation, audio buffer, fixed latency, or per-effect endpoint conversion was added. Android full-graph preset integration, physical listening, and sustained endpoint checks remain open."
+  },
+  "current_checkpoint": {
+    "name": "Bass Rack spectrum analyzer — MBC pre/post view",
+    "date": "2026-12-19",
+    "category": "Analysis / Dynamics",
+    "target_effect": "Existing Dynamics Multiband Compressor ID 45/display 46",
+    "status": "Implementation commit 1b5d3eb931d949bf14a33a8b688c238d8a616b06 is published on upstream main. Snapshot-ring, FFT, panel, browser/WASM, effect/preset continuity, Windows cross-build, documentation, and research checks pass. Manual listening, physical endpoints, macro presets, and saved Bass Rack state remain open."
   },
   "next_research": [
     {
@@ -14934,6 +14971,48 @@
     }
   ],
   "active_goal_checkpoints": [
+    {
+      "name": "Bass Rack spectrum analyzer — MBC pre/post view",
+      "date": "2026-12-19",
+      "device": "HeadlessChrome 151 on Linux using the existing local prerecorded Guitar-TECHS stereo DI; MinGW cross-build passed. No physical audio endpoint was tested.",
+      "feature": "Add a project-authored pre/post spectrum and Low/Mid/High gain-reduction view to existing Dynamics Multiband Compressor ID 45/display 46. No effect-picker row or active-model membership change. This is an analysis view, not ToneGrid DSP or sound parity.",
+      "category": "Analysis / Dynamics",
+      "target_effect": "Existing Dynamics Multiband Compressor ID 45/display 46",
+      "documented_source": "The unmerged ToneGrid feature/bassv1 Bass Rack displays pre/post 2048-point spectra, band handles, and gain reduction. Its source FIFO has no producer/consumer snapshot or slot-ownership protocol; the branch is not ToneGrid main behavior.",
+      "project_controls": "A collapsible browser/WASM panel captures the in-place shared Float32 signal before and after MBC and its three band gain-reduction values. An 8,192-frame single-producer/single-consumer SharedArrayBuffer ring carries seven floats per frame. A Dedicated Worker computes Hann-windowed 2,048-frame stereo spectra and draws with OffscreenCanvas; it consumes the newest window and drops stale frames. Capture stops while the panel is collapsed. No source FIFO, ToneGrid code/assets, effect row, preset data, audio stage, or fixed audio latency is added.",
+      "verification": {
+        "automated": "`make -s test-bass-rack` and `make -s web-smoke-bass-rack` pass; the browser test uses local prerecorded stereo Guitar-TECHS DI and verifies bounded snapshots, FFT, band meters, live-heap non-mutation, and audible output within a 5% separate-capture RMS tolerance.",
+        "continuity": "`make -s web-test-effect-switch-continuity-cached` passes with no silent blocks, AudioWorklet restart, or chain/WASM memory growth. This is an automated browser signal-path result, not physical endpoint listening.",
+        "windows": "`make -s windows-cross-build` passes and compiles the shared MBC per-band reporting API for MinGW. The analysis panel is a browser/WASM UI; no native Windows chart exists.",
+        "cpu_memory_latency": "HeadlessChrome 151 worker FFT/canvas time measured 1.08% of wall-time. The 8,192-frame ring uses 229,408 B; preallocated AudioWorklet tap scratch uses 65,536 B; worker backing stores use 1,128,000 B including the 800x300 canvas estimate. Total known backing memory is 1,422,944 B (about 1.36 MiB), excluding JavaScript runtime/object overhead. The Worklet timer rounded capture-off and capture-on MBC p95 to 1,000,000 ns (37.5% of the 2.6667 ms budget); its 1 ms resolution cannot establish an incremental callback CPU delta. No fixed audio latency or callback allocation is added.",
+        "audio_boundary": "Hardware ADC is at capture and DAC at render; each host converts endpoint PCM to Float32 once before the graph and encodes the final output once. Effects share the same Float32 stream. The Bass Rack tap is an observational copy and adds no per-effect ADC, DAC, PCM-format, or device-rate conversion."
+      },
+      "remaining": [
+        "Manual listening and physical endpoint playback remain open.",
+        "Physical Android/Linux/Windows target-device timing remains unverified.",
+        "The eight macro presets and saved Bass Rack state are a separate implementation item.",
+        "Native Windows chart UI is not implemented; MinGW validates the shared MBC API only."
+      ],
+      "official_sources": [
+        {
+          "title": "ToneGrid Bass Rack view, unmerged feature/bassv1 snapshot",
+          "url": "https://github.com/gbenselum/tonegrid-source/blob/a148f8d77df108d98e5be14ebc354c0a29e05820/Source/Modules/Play/UI/BassRackView.h",
+          "revision": "Commit a148f8d77df108d98e5be14ebc354c0a29e05820; checked 2026-12-19. This branch is unmerged and is not ToneGrid main behavior."
+        },
+        {
+          "title": "ToneGrid spectrum FIFO, unmerged feature/bassv1 snapshot",
+          "url": "https://github.com/gbenselum/tonegrid-source/blob/a148f8d77df108d98e5be14ebc354c0a29e05820/Source/Effects/Multiband/SpectrumFifo.h",
+          "revision": "Commit a148f8d77df108d98e5be14ebc354c0a29e05820; inspected 2026-12-19. Multifx does not copy its unsynchronized FIFO."
+        }
+      ],
+      "source_urls": [
+        "https://github.com/gbenselum/tonegrid-source/blob/a148f8d77df108d98e5be14ebc354c0a29e05820/Source/Modules/Play/UI/BassRackView.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/a148f8d77df108d98e5be14ebc354c0a29e05820/Source/Effects/Multiband/SpectrumFifo.h"
+      ],
+      "qualification": "This independently authored analysis view does not reproduce the source's 30 Hz presentation, band handles, macro presets, saved state, FFT implementation, DSP, or sound. No ToneGrid code or assets were copied; its application source is AGPL-3.0-only.",
+      "implementation_commit": "1b5d3eb931d949bf14a33a8b688c238d8a616b06",
+      "status": "Implementation commit 1b5d3eb931d949bf14a33a8b688c238d8a616b06 is published on upstream main. Snapshot-ring, FFT, panel, browser/WASM, effect/preset continuity, Windows cross-build, documentation, and research checks pass. Manual listening, physical endpoints, macro presets, and saved Bass Rack state remain open."
+    },
     {
       "name": "MBC per-band harmonic modes — native v10 / browser scene v16",
       "date": "2026-12-19",

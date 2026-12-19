@@ -2432,3 +2432,20 @@ verify-tonegrid-windows-wasapi-diagnostics-checkpoint:
 
 test-tonegrid-windows-wasapi-diagnostics-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_windows_wasapi_diagnostics_checkpoint.py
+
+# Bass Rack analyzer implementation research ledger.
+.PHONY: plan-bass-rack-analyzer-checkpoint \
+	apply-bass-rack-analyzer-checkpoint \
+	verify-bass-rack-analyzer-checkpoint \
+	test-bass-rack-analyzer-checkpoint
+plan-bass-rack-analyzer-checkpoint:
+	$(PYTHON) scripts/record_bass_rack_analyzer_checkpoint.py plan
+
+apply-bass-rack-analyzer-checkpoint:
+	$(PYTHON) scripts/record_bass_rack_analyzer_checkpoint.py apply
+
+verify-bass-rack-analyzer-checkpoint:
+	$(PYTHON) scripts/record_bass_rack_analyzer_checkpoint.py verify
+
+test-bass-rack-analyzer-checkpoint:
+	$(PYTHON) scripts/test_bass_rack_analyzer_checkpoint.py
