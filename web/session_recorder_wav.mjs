@@ -1,5 +1,6 @@
 const PCM16_MAX_DATA_BYTES = 0xffffffff;
 const PCM16_MAX_RIFF_BYTES = 0xffffffff;
+const SESSION_RECORDER_MAX_SECONDS = 300;
 
 function assertInteger(value, name, minimum, maximum) {
   if (!Number.isSafeInteger(value) || value < minimum || value > maximum) {
@@ -82,6 +83,40 @@ async function validatePcm16WavBlob(blob, channels, sampleRate, frames) {
       header.getUint32(40, true) !== dataBytes) {
     throw new Error("PCM16 WAV header does not match its frame metadata.");
   }
+}
+
+/** Read canonical PCM16 WAV metadata without decoding or copying its sample data. */
+export async function inspectPcm16WavBlob(blob) {
+  if (!(blob instanceof Blob) || blob.size < 44) {
+    throw new TypeError("A complete PCM16 WAV Blob is required.");
+  }
+  const headerBytes = new Uint8Array(await blob.slice(0, 44).arrayBuffer());
+  const header = new DataView(headerBytes.buffer, headerBytes.byteOffset, headerBytes.byteLength);
+  if (headerBytes.length !== 44 || !readTag(headerBytes, 0, "RIFF") ||
+      !readTag(headerBytes, 8, "WAVE") || !readTag(headerBytes, 12, "fmt ") ||
+      !readTag(headerBytes, 36, "data") || header.getUint32(16, true) !== 16 ||
+      header.getUint16(20, true) !== 1 || header.getUint16(34, true) !== 16) {
+    throw new Error("WAV must use the canonical PCM16 RIFF layout.");
+  }
+  const channels = header.getUint16(22, true);
+  const sampleRate = header.getUint32(24, true);
+  const blockAlign = header.getUint16(32, true);
+  const dataBytes = header.getUint32(40, true);
+  assertChannels(channels);
+  assertInteger(sampleRate, "sampleRate", 8000, 192000);
+  if (blockAlign !== channels * 2 || dataBytes % blockAlign !== 0 ||
+      dataBytes + 36 > PCM16_MAX_RIFF_BYTES || blob.size !== 44 + dataBytes ||
+      header.getUint32(4, true) !== 36 + dataBytes ||
+      header.getUint32(28, true) !== sampleRate * blockAlign) {
+    throw new Error("PCM16 WAV lengths or block layout do not match the file size.");
+  }
+  const frames = dataBytes / blockAlign;
+  if (!Number.isSafeInteger(frames) || frames < 1 ||
+      frames > sampleRate * SESSION_RECORDER_MAX_SECONDS) {
+    throw new RangeError("PCM16 WAV exceeds the supported take duration.");
+  }
+  await validatePcm16WavBlob(blob, channels, sampleRate, frames);
+  return Object.freeze({ channels, sampleRate, frames, encoding: "pcm_s16le" });
 }
 
 async function trimPcm16WavBlob(blob, {

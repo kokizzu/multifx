@@ -45,10 +45,14 @@
       <div class="transport" aria-label="Dry and processed take recording">
         <button id="session-record-button" class="button" type="button" disabled>Record dry DI + processed</button>
         <button id="session-record-stop" class="button" type="button" disabled>Stop recording</button>
+        <button id="session-record-import-button" class="button" type="button">Import take files</button>
+        <input id="session-record-import-files" type="file" accept=".json,.wav,audio/wav,application/json" multiple hidden>
         <a id="session-record-dry-download" class="button" hidden>Download dry DI WAV</a>
         <a id="session-record-download" class="button" hidden>Download processed WAV</a>
         <a id="session-record-tone-download" class="button" hidden>Download start-tone snapshot JSON</a>
+        <a id="session-record-manifest-download" class="button" hidden>Download take manifest JSON</a>
       </div>
+      <p class="hint">To restore a take later, select its manifest, both WAV files, and tone JSON together. Import checks the local files and does not upload, decode, or render them.</p>
       <div id="session-record-range" class="effect-browser-controls" aria-label="Trim aligned dry and processed takes" hidden>
         <label for="session-record-range-start">Start frame (inclusive)
           <input id="session-record-range-start" type="number" min="0" step="1" value="0">
@@ -61,7 +65,7 @@
         <a id="session-record-trim-download" class="button" hidden>Download trimmed processed WAV</a>
         <p class="hint session-record-range-hint">Choose an inclusive start frame and exclusive end frame. The same sample-aligned range is exported from both WAVs; full takes remain available above.</p>
       </div>
-      <p id="session-record-status" class="hint" role="status">Records dry input and final processed output as aligned local PCM16 WAV files, with a JSON snapshot of supported tone settings from recording start. Five-minute limit; no upload.</p>
+      <p id="session-record-status" class="hint" role="status">Records dry input and final processed output as aligned local PCM16 WAV files, with a start-tone snapshot and take manifest. Import a manifest, its two WAVs, and its tone JSON together to restore range export. Five-minute limit; files stay local.</p>
       <div class="progress-track" aria-label="Playback progress"><span id="progress-fill"></span></div>
       <p class="hint">Play sends the selected file through the enabled processors and to your browser’s audio output.</p>
       <div class="section-heading">

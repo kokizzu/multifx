@@ -316,6 +316,20 @@ operation applies the same frame bounds to both takes and validates each WAV's
 own mono/stereo channel layout; the current browser capture UI produces matching
 dry/output channel counts.
 
+Provide a small local take manifest so a browser take can be restored after a
+reopen when the user selects the manifest, dry WAV, processed WAV, and tone
+snapshot together. Accept exactly those four files and validate bounded JSON,
+safe basenames without paths, canonical PCM16 RIFF/WAV headers, matching take
+UUID/timestamp, sample rate, frame count, channel counts, dropped-frame state,
+and the descriptive recording-start tone metadata before changing the visible
+take. Reject invalid imports without replacing current download links or range
+controls. Retain the selected local File/Blob objects and restore paired range
+export. Inspect only WAV metadata; do not decode/copy sample data, upload,
+resample, or re-render the chain. The snapshot does not recreate the full graph
+or guarantee arbitrary offline rendering. Keep import work outside the live
+audio callback and do not add a DSP stage, effect-chain memory, buffer, or
+format conversion.
+
 At 48 kHz stereo, the paired shared ring is 1,048,612 B; mono input/output is
 524,324 B. Each five-minute stereo WAV is at most 57,600,044 B, or 115,200,088 B
 for the pair. HeadlessChrome 151 tests use the local prerecorded Guitar-TECHS
@@ -340,10 +354,12 @@ effects in Float32, and encode final output once; physical ADC/DAC conversions
 are at the audio interface endpoints. A separate HeadlessChrome local-guitar
 regression verifies 256-frame effect/preset transitions stay audible without
 silent blocks or Worklet restart. The browser now supports non-destructive
-sample-aligned range trim/export for the captured pair. Full ToneGrid RECORD
-workflows remain open: persistent session/tone snapshots, multiple guitar and
-backing tracks, punch-in and multi-range editing, broader formats, and
-Android/Linux recording workflows. The Windows console host now records aligned
+sample-aligned range trim/export for the captured pair. The browser can restore
+a local take bundle from its four selected files; it does not yet persist a
+full session automatically or reconstruct the tone graph. Full ToneGrid RECORD
+workflows remain open: multiple guitar and backing tracks, punch-in and
+multi-range editing, broader formats, and Android/Linux recording workflows.
+The Windows console host now records aligned
 dry-input and processed-output WAV pairs as a separate native host path; its
 portable callback, alignment, overflow, and file tests pass, while physical
 WASAPI endpoint recording remains a manual check.

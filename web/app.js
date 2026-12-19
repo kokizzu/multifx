@@ -9,6 +9,11 @@ import {
 import { inspectOggOpusIR, OGG_OPUS_IR_LIMITS } from "./ogg_opus.js";
 import { runMuffFuzzBrowserSmokeTest as runMuffFuzzBrowserSmokeTestModule } from "./muff_fuzz_smoke.js";
 import { BrowserSessionRecorder } from "./session_recorder.mjs";
+import {
+  createSessionTakeFileNames,
+  createSessionTakeManifest,
+  restoreSessionTakeFiles,
+} from "./session_recorder_manifest.mjs";
 import "./bass_rack_view.mjs";
 import {
   completeSessionToneSnapshot,
@@ -2289,6 +2294,9 @@ const sessionRecordStopButton = document.querySelector("#session-record-stop");
 const sessionRecordDryDownload = document.querySelector("#session-record-dry-download");
 const sessionRecordDownload = document.querySelector("#session-record-download");
 const sessionRecordToneDownload = document.querySelector("#session-record-tone-download");
+const sessionRecordManifestDownload = document.querySelector("#session-record-manifest-download");
+const sessionRecordImportButton = document.querySelector("#session-record-import-button");
+const sessionRecordImportFiles = document.querySelector("#session-record-import-files");
 const sessionRecordRange = document.querySelector("#session-record-range");
 const sessionRecordRangeStart = document.querySelector("#session-record-range-start");
 const sessionRecordRangeEnd = document.querySelector("#session-record-range-end");
@@ -8394,12 +8402,15 @@ let sessionRecordResult = null;
 let sessionRecordDryObjectUrl = null;
 let sessionRecordObjectUrl = null;
 let sessionRecordToneObjectUrl = null;
+let sessionRecordManifestObjectUrl = null;
 let sessionRecordTrimResult = null;
 let sessionRecordTrimDryObjectUrl = null;
 let sessionRecordTrimObjectUrl = null;
 let sessionRecordStartTask = Promise.resolve();
 let sessionRecordStopTask = Promise.resolve();
 let sessionRecordTrimTask = Promise.resolve();
+let sessionRecordImportTask = Promise.resolve();
+let sessionRecordImportBusy = false;
 
 function setAudioStatus(text, state = "") {
   audioStatus.textContent = text;
@@ -8418,6 +8429,7 @@ function updateSessionRecorderButtons() {
   sessionRecordButton.disabled = !routeReady || Boolean(sessionRecorder);
   sessionRecordStopButton.disabled = !sessionRecorder ||
     sessionRecorder.state !== "recording";
+  sessionRecordImportButton.disabled = Boolean(sessionRecorder) || sessionRecordImportBusy;
   const startFrame = sessionRecordRangeStart.valueAsNumber;
   const endFrame = sessionRecordRangeEnd.valueAsNumber;
   sessionRecordRangeExport.disabled = !sessionRecordResult || Boolean(sessionRecorder) ||
@@ -8425,16 +8437,16 @@ function updateSessionRecorderButtons() {
     startFrame < 0 || endFrame > sessionRecordResult?.frames || startFrame >= endFrame;
 }
 
-function finalizeSessionRecording(recorder, result) {
-  if (sessionRecorder !== recorder) return;
-  sessionRecordResult = result || null;
-  sessionRecorder = null;
+function clearSessionRecordingPresentation() {
+  sessionRecordResult = null;
   if (sessionRecordDryObjectUrl) URL.revokeObjectURL(sessionRecordDryObjectUrl);
   sessionRecordDryObjectUrl = null;
   if (sessionRecordObjectUrl) URL.revokeObjectURL(sessionRecordObjectUrl);
   sessionRecordObjectUrl = null;
   if (sessionRecordToneObjectUrl) URL.revokeObjectURL(sessionRecordToneObjectUrl);
   sessionRecordToneObjectUrl = null;
+  if (sessionRecordManifestObjectUrl) URL.revokeObjectURL(sessionRecordManifestObjectUrl);
+  sessionRecordManifestObjectUrl = null;
   if (sessionRecordTrimDryObjectUrl) URL.revokeObjectURL(sessionRecordTrimDryObjectUrl);
   sessionRecordTrimDryObjectUrl = null;
   if (sessionRecordTrimObjectUrl) URL.revokeObjectURL(sessionRecordTrimObjectUrl);
@@ -8449,6 +8461,9 @@ function finalizeSessionRecording(recorder, result) {
   sessionRecordToneDownload.hidden = true;
   sessionRecordToneDownload.removeAttribute("href");
   sessionRecordToneDownload.removeAttribute("download");
+  sessionRecordManifestDownload.hidden = true;
+  sessionRecordManifestDownload.removeAttribute("href");
+  sessionRecordManifestDownload.removeAttribute("download");
   sessionRecordTrimDryDownload.hidden = true;
   sessionRecordTrimDryDownload.removeAttribute("href");
   sessionRecordTrimDryDownload.removeAttribute("download");
@@ -8456,21 +8471,54 @@ function finalizeSessionRecording(recorder, result) {
   sessionRecordTrimDownload.removeAttribute("href");
   sessionRecordTrimDownload.removeAttribute("download");
   sessionRecordRange.hidden = true;
+}
+
+function presentSessionRecordingResult(result, fileNames, toneBlob, manifestBlob) {
+  sessionRecordResult = result;
+  sessionRecordDryObjectUrl = URL.createObjectURL(result.dryBlob);
+  sessionRecordDryDownload.href = sessionRecordDryObjectUrl;
+  sessionRecordDryDownload.download = fileNames.dryWav;
+  sessionRecordDryDownload.hidden = false;
+  sessionRecordObjectUrl = URL.createObjectURL(result.processedBlob);
+  sessionRecordDownload.href = sessionRecordObjectUrl;
+  sessionRecordDownload.download = fileNames.processedWav;
+  sessionRecordDownload.hidden = false;
+  if (toneBlob instanceof Blob) {
+    sessionRecordToneObjectUrl = URL.createObjectURL(toneBlob);
+    sessionRecordToneDownload.href = sessionRecordToneObjectUrl;
+    sessionRecordToneDownload.download = fileNames.toneSnapshot;
+    sessionRecordToneDownload.hidden = false;
+  }
+  if (manifestBlob instanceof Blob) {
+    sessionRecordManifestObjectUrl = URL.createObjectURL(manifestBlob);
+    sessionRecordManifestDownload.href = sessionRecordManifestObjectUrl;
+    sessionRecordManifestDownload.download = fileNames.manifest;
+    sessionRecordManifestDownload.hidden = false;
+  }
+  sessionRecordRangeStart.min = "0";
+  sessionRecordRangeStart.max = String(result.frames - 1);
+  sessionRecordRangeStart.value = "0";
+  sessionRecordRangeEnd.min = "1";
+  sessionRecordRangeEnd.max = String(result.frames);
+  sessionRecordRangeEnd.value = String(result.frames);
+  sessionRecordRange.hidden = false;
+}
+
+function finalizeSessionRecording(recorder, result) {
+  if (sessionRecorder !== recorder) return;
+  sessionRecorder = null;
+  clearSessionRecordingPresentation();
   if (result?.dryBlob instanceof Blob && result?.processedBlob instanceof Blob &&
       result.frames > 0) {
     const filenameTime = new Date().toISOString().replaceAll(":", "-");
-    const takeSuffix = recorder.takeId;
-    sessionRecordDryObjectUrl = URL.createObjectURL(result.dryBlob);
-    sessionRecordDryDownload.href = sessionRecordDryObjectUrl;
-    sessionRecordDryDownload.download = `multifx-dry-${filenameTime}-${takeSuffix}.wav`;
-    sessionRecordDryDownload.hidden = false;
-    sessionRecordObjectUrl = URL.createObjectURL(result.processedBlob);
-    sessionRecordDownload.href = sessionRecordObjectUrl;
-    sessionRecordDownload.download = `multifx-processed-${filenameTime}-${takeSuffix}.wav`;
-    sessionRecordDownload.hidden = false;
+    const fileNames = createSessionTakeFileNames(filenameTime, recorder.takeId);
+    let toneSnapshotText = null;
+    let toneBlob = null;
+    let manifestBlob = null;
     let toneSnapshotStatus = "· recording-start tone snapshot ready";
+    let manifestStatus = "· portable take manifest ready";
     try {
-      const toneSnapshotText = completeSessionToneSnapshot(
+      toneSnapshotText = completeSessionToneSnapshot(
         recorder.toneSnapshotText,
         {
           frames: result.frames,
@@ -8480,32 +8528,64 @@ function finalizeSessionRecording(recorder, result) {
           droppedFrames: result.droppedFrames,
         },
       );
-      sessionRecordToneObjectUrl = URL.createObjectURL(new Blob(
-        [toneSnapshotText], { type: "application/json" },
-      ));
-      sessionRecordToneDownload.href = sessionRecordToneObjectUrl;
-      sessionRecordToneDownload.download = `multifx-tone-${filenameTime}-${takeSuffix}.json`;
-      sessionRecordToneDownload.hidden = false;
+      toneBlob = new Blob([toneSnapshotText], { type: "application/json" });
     } catch {
       toneSnapshotStatus = "· recording-start tone snapshot could not be finalized";
+      manifestStatus = "· portable take manifest could not be created";
     }
-    sessionRecordRangeStart.min = "0";
-    sessionRecordRangeStart.max = String(result.frames - 1);
-    sessionRecordRangeStart.value = "0";
-    sessionRecordRangeEnd.min = "1";
-    sessionRecordRangeEnd.max = String(result.frames);
-    sessionRecordRangeEnd.value = String(result.frames);
-    sessionRecordRange.hidden = false;
+    if (toneSnapshotText) {
+      try {
+        const manifest = createSessionTakeManifest({
+          takeId: recorder.takeId,
+          files: {
+            dryWav: fileNames.dryWav,
+            processedWav: fileNames.processedWav,
+            toneSnapshot: fileNames.toneSnapshot,
+          },
+          recording: result,
+          toneSnapshotText,
+        });
+        manifestBlob = new Blob([manifest.manifestText], { type: "application/json" });
+      } catch {
+        manifestStatus = "· portable take manifest could not be created";
+      }
+    }
+    presentSessionRecordingResult(result, fileNames, toneBlob, manifestBlob);
     const seconds = result.frames / result.sampleRate;
     const dropped = Number(result.droppedFrames) || 0;
     sessionRecordStatus.textContent = dropped > 0
-      ? `Both tracks stop at the same first queue overflow · ${dropped} frames dropped · ${seconds.toFixed(2)} s aligned · ${bytesLabel(result.totalWavBytes)} combined PCM16 WAV data ${toneSnapshotStatus}.`
-      : `Aligned DI + processed pair ready · ${seconds.toFixed(2)} s · ${result.dryChannels} dry / ${result.channels} processed channels at ${result.sampleRate} Hz · ${bytesLabel(result.totalWavBytes)} combined PCM16 WAV data ${toneSnapshotStatus}.`;
+      ? `Both tracks stop at the same first queue overflow · ${dropped} frames dropped · ${seconds.toFixed(2)} s aligned · ${bytesLabel(result.totalWavBytes)} combined PCM16 WAV data ${toneSnapshotStatus} ${manifestStatus}.`
+      : `Aligned DI + processed pair ready · ${seconds.toFixed(2)} s · ${result.dryChannels} dry / ${result.channels} processed channels at ${result.sampleRate} Hz · ${bytesLabel(result.totalWavBytes)} combined PCM16 WAV data ${toneSnapshotStatus} ${manifestStatus}.`;
   } else {
     sessionRecordStatus.textContent = result?.message ||
       "No aligned dry and processed audio pair was captured. Start playback while recording, then stop to export.";
   }
   updateSessionRecorderButtons();
+}
+
+async function importSessionRecordingFiles(files) {
+  if (sessionRecorder) throw new Error("Stop recording before importing a take.");
+  if (sessionRecordImportBusy) throw new Error("A take import is already in progress.");
+  sessionRecordImportBusy = true;
+  try {
+    const restored = await restoreSessionTakeFiles(files);
+    if (sessionRecorder) throw new Error("Stop recording before importing a take.");
+    const fileNames = {
+      manifest: restored.manifestBlob.name,
+      dryWav: restored.dryBlob.name,
+      processedWav: restored.processedBlob.name,
+      toneSnapshot: restored.toneBlob.name,
+    };
+    clearSessionRecordingPresentation();
+    presentSessionRecordingResult(
+      restored, fileNames, restored.toneBlob, restored.manifestBlob,
+    );
+    sessionRecordStatus.textContent = `Restored local take · ${restored.frames} frames at ${restored.sampleRate} Hz · ${restored.dryChannels} dry / ${restored.channels} processed channels · source WAV files retained · tone snapshot is descriptive and does not guarantee re-rendering.`;
+    return restored;
+  } finally {
+    sessionRecordImportBusy = false;
+    updateSessionRecorderButtons();
+  }
 }
 
 async function exportSelectedSessionRecordingRange() {
@@ -14934,6 +15014,20 @@ sessionRecordStopButton.addEventListener("click", () => {
   sessionRecordStopTask = stopSessionRecording();
   sessionRecordStopTask.catch((error) => {
     sessionRecordStatus.textContent = error.message || String(error);
+  });
+});
+
+sessionRecordImportButton.addEventListener("click", () => {
+  sessionRecordImportFiles.click();
+});
+
+sessionRecordImportFiles.addEventListener("change", () => {
+  const files = Array.from(sessionRecordImportFiles.files || []);
+  sessionRecordImportFiles.value = "";
+  if (files.length === 0) return;
+  sessionRecordImportTask = importSessionRecordingFiles(files);
+  sessionRecordImportTask.catch((error) => {
+    sessionRecordStatus.textContent = `Take import rejected: ${error.message || String(error)}`;
   });
 });
 
@@ -46699,10 +46793,12 @@ async function runToneGridSessionRecorderBrowserSmokeTest(
       result.ringBytes !== 36 + 65536 * (result.dryChannels + result.channels) * 4 ||
       wasmMemoryBytes !== originalMemoryBytes || chainMemoryBytes !== originalChainBytes ||
       sessionRecorder || sessionRecordDryDownload.hidden || sessionRecordDownload.hidden ||
-      sessionRecordToneDownload.hidden ||
+      sessionRecordToneDownload.hidden || sessionRecordManifestDownload.hidden ||
       sessionRecordRange.hidden ||
       !sessionRecordDryDownload.download.endsWith(".wav") ||
-      !sessionRecordDownload.download.endsWith(".wav")) {
+      !sessionRecordDownload.download.endsWith(".wav") ||
+      !sessionRecordToneDownload.download.endsWith(".json") ||
+      !sessionRecordManifestDownload.download.endsWith(".json")) {
     throw new Error(`Session recording changed the route or produced invalid bounded output: ${JSON.stringify({
       sameWorklet: workletNode === originalNode,
       droppedFrames: result.droppedFrames,
@@ -46715,6 +46811,7 @@ async function runToneGridSessionRecorderBrowserSmokeTest(
       processedWavBytes: result.processedWavBytes,
       totalWavBytes: result.totalWavBytes,
       ringBytes: result.ringBytes,
+      manifestHidden: sessionRecordManifestDownload.hidden,
       wasmMemoryBytes,
       originalMemoryBytes,
       chainMemoryBytes,
@@ -46849,6 +46946,83 @@ async function runToneGridSessionRecorderBrowserSmokeTest(
     })}`);
   }
   const trimmedRange = await runToneGridSessionRangeTrimBrowserCheck(result, audio, dryAudio);
+  const manifestResponse = await fetch(sessionRecordManifestDownload.href);
+  if (!manifestResponse.ok) throw new Error("The exported take manifest could not be read back.");
+  const manifestText = await manifestResponse.text();
+  const manifest = JSON.parse(manifestText);
+  const fileNames = {
+    manifest: sessionRecordManifestDownload.download,
+    dryWav: sessionRecordDryDownload.download,
+    processedWav: sessionRecordDownload.download,
+    toneSnapshot: sessionRecordToneDownload.download,
+  };
+  if (manifest.format !== "multifx.session-take" || manifest.schema_version !== 1 ||
+      manifest.take_id !== toneIdMatch[1] ||
+      manifest.files.dry_wav !== fileNames.dryWav ||
+      manifest.files.processed_wav !== fileNames.processedWav ||
+      manifest.files.tone_snapshot !== fileNames.toneSnapshot ||
+      manifest.audio.frames !== result.frames ||
+      manifest.audio.sample_rate_hz !== result.sampleRate ||
+      manifest.audio.dry_channels !== result.dryChannels ||
+      manifest.audio.processed_channels !== result.channels ||
+      manifest.capture.dropped_frames !== result.droppedFrames) {
+    throw new Error("The take manifest does not match its WAV pair and start-tone sidecar.");
+  }
+  const nameBlob = (blob, name) => {
+    Object.defineProperty(blob, "name", { value: name, configurable: true });
+    return blob;
+  };
+  const importFiles = [
+    nameBlob(new Blob([manifestText], { type: "application/json" }), fileNames.manifest),
+    nameBlob(result.dryBlob, fileNames.dryWav),
+    nameBlob(result.processedBlob, fileNames.processedWav),
+    nameBlob(new Blob([snapshotText], { type: "application/json" }), fileNames.toneSnapshot),
+  ];
+  const resultBeforeRejectedImport = sessionRecordResult;
+  const dryHrefBeforeRejectedImport = sessionRecordDryDownload.href;
+  const statusBeforeRejectedImport = sessionRecordStatus.textContent;
+  const invalidManifest = { ...manifest, take_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" };
+  const invalidManifestBlob = nameBlob(
+    new Blob([JSON.stringify(invalidManifest)], { type: "application/json" }),
+    fileNames.manifest,
+  );
+  let invalidImportRejected = false;
+  try {
+    await importSessionRecordingFiles([
+      invalidManifestBlob, ...importFiles.slice(1),
+    ]);
+  } catch {
+    invalidImportRejected = true;
+  }
+  if (!invalidImportRejected || sessionRecordResult !== resultBeforeRejectedImport ||
+      sessionRecordDryDownload.href !== dryHrefBeforeRejectedImport ||
+      sessionRecordStatus.textContent !== statusBeforeRejectedImport) {
+    throw new Error("A rejected take import changed the visible session or its source links.");
+  }
+  clearSessionRecordingPresentation();
+  const restored = await importSessionRecordingFiles(importFiles);
+  if (sessionRecordResult !== restored || restored.dryBlob !== result.dryBlob ||
+      restored.processedBlob !== result.processedBlob ||
+      restored.toneBlob !== importFiles[3] || restored.manifestBlob !== importFiles[0] ||
+      sessionRecordRange.hidden || sessionRecordRangeExport.disabled ||
+      sessionRecordDryDownload.download !== fileNames.dryWav ||
+      sessionRecordDownload.download !== fileNames.processedWav ||
+      sessionRecordToneDownload.download !== fileNames.toneSnapshot ||
+      sessionRecordManifestDownload.download !== fileNames.manifest ||
+      workletNode !== originalNode || wasmMemoryBytes !== originalMemoryBytes ||
+      chainMemoryBytes !== originalChainBytes) {
+    throw new Error("Take restore did not recover the range UI and original local file references.");
+  }
+  const restoredTrimmedRange = await runToneGridSessionRangeTrimBrowserCheck(
+    restored, audio, dryAudio,
+  );
+  if (restoredTrimmedRange.startFrame !== trimmedRange.startFrame ||
+      restoredTrimmedRange.endFrame !== trimmedRange.endFrame ||
+      restoredTrimmedRange.frames !== trimmedRange.frames ||
+      workletNode !== originalNode || wasmMemoryBytes !== originalMemoryBytes ||
+      chainMemoryBytes !== originalChainBytes) {
+    throw new Error("Restored range export changed frame selection or the live audio route.");
+  }
   return {
     format: "frame-aligned dry + processed PCM16 WAV pair",
     sourceRms,
@@ -46881,6 +47055,14 @@ async function runToneGridSessionRecorderBrowserSmokeTest(
       startTonePreservedAfterLiveEdit: true,
     },
     trimmedRange,
+    manifest: {
+      schemaVersion: manifest.schema_version,
+      bytes: manifestText.length,
+      sameTakeIdAsToneAndWavs: true,
+      invalidImportPreservedVisibleTake: true,
+      restoredFileBackingReferences: true,
+      restoredTrimmedRange,
+    },
     sameWorklet: true,
     addedDspStages: 0,
     addedWasmBytes: 0,
