@@ -71,6 +71,14 @@ struct CabinetIrLibraryRefreshResult {
     std::string error;
 };
 
+struct CabinetIrLibraryPackageResult {
+    bool committed = false;
+    bool reused_existing = false;
+    preset::AssetRef asset;
+    std::filesystem::path absolute_path;
+    std::string error;
+};
+
 // Scan user and factory WAV folders on a control/worker thread. Never call
 // this from an audio callback. It performs bounded file I/O, SHA-256, and WAV
 // decoding; it does not allocate DSP state or alter the active audio graph.
@@ -106,5 +114,17 @@ refresh_cabinet_ir_library_index_async(
     std::filesystem::path factory_root,
     CabinetIrLibraryScan last_good,
     CabinetIrLibraryScanLimits limits = {});
+
+// Copy one selected entry from a fresh scan into the preset asset directory
+// as cabinet-ir/<sha256>.wav. Source bytes and WAV metadata are revalidated
+// before reuse; new files are written by same-directory temporary and atomic
+// replacement. Returns an impulse_response AssetRef bound to the exact bytes.
+// This performs bounded file/hash/decode work and belongs on a control/worker
+// thread, never on the audio callback.
+[[nodiscard]] CabinetIrLibraryPackageResult
+package_cabinet_ir_library_asset(
+    const CabinetIrLibraryScan& fresh_snapshot,
+    const CabinetIrLibraryEntry& selected_entry,
+    const std::filesystem::path& preset_asset_root);
 
 } // namespace tabletfx::audio

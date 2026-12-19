@@ -1266,7 +1266,8 @@ add_test(NAME tabletfx_prime_global_eq_tests COMMAND tabletfx_prime_global_eq_te
     add_executable(tabletfx_preset_graph_cabinet_ir_tests
         tests/test_preset_graph_cabinet_ir.cpp)
     target_link_libraries(tabletfx_preset_graph_cabinet_ir_tests
-        PRIVATE tabletfx_core tabletfx_nam_runtime)
+        PRIVATE tabletfx_core tabletfx_nam_runtime
+                tabletfx_cabinet_ir_library)
     add_test(NAME tabletfx_preset_graph_cabinet_ir_tests
         COMMAND tabletfx_preset_graph_cabinet_ir_tests)
 

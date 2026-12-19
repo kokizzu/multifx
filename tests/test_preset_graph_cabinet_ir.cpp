@@ -1,4 +1,5 @@
 #include "tabletfx/audio/preset_graph_runtime.hpp"
+#include "tabletfx/audio/cabinet_ir_library.hpp"
 #include "tabletfx/audio/preset_tail_budget.hpp"
 #include "tabletfx/nam/model_inspector.hpp"
 #include "tabletfx/wav.hpp"
@@ -138,9 +139,9 @@ RenderStats render_blocks(PresetGraphRuntime& runtime,
 
 void test_cabinet_ir_asset_load_and_gapless_scene_switch() {
     TemporaryDirectory temporary;
-    const auto asset_directory = temporary.path() / "cabinet";
-    std::filesystem::create_directories(asset_directory);
-    const auto asset_path = asset_directory / "user.wav";
+    const auto library_directory = temporary.path() / "library";
+    std::filesystem::create_directories(library_directory);
+    const auto library_path = library_directory / "user.wav";
 
     tabletfx::AudioBuffer ir;
     ir.sample_rate = 48000U;
@@ -148,23 +149,42 @@ void test_cabinet_ir_asset_load_and_gapless_scene_switch() {
     ir.interleaved.assign(2048U, 0.0F);
     ir.interleaved[0U] = 0.5F;
     ir.interleaved[73U] = 0.125F;
-    tabletfx::write_wav_float32(asset_path, ir);
-    const auto document = cabinet_preset(file_sha256(asset_path));
+    tabletfx::write_wav_float32(library_path, ir);
+    const auto library = scan_cabinet_ir_library(library_directory, {});
+    require(library.complete && library.entries.size() == 1U,
+            "the local fixture is discovered by a fresh library scan");
+    const auto package = package_cabinet_ir_library_asset(
+        library, library.entries.front(), temporary.path() / "preset.assets");
+    require(package.committed && package.asset.sha256 ==
+                file_sha256(package.absolute_path),
+            "the exact scanned Cabinet IR is atomically packaged for a preset");
+    auto document = cabinet_preset(package.asset.sha256,
+                                   package.asset.relative_path);
+    document.assets.front() = package.asset;
+    document.stages.front().parameters.front().value = package.asset.id;
+    require(package.asset.provenance.origin == "Unknown" &&
+                package.asset.provenance.license == "Unknown" &&
+                package.asset.provenance.attribution == "Unknown",
+            "absent source provenance is retained explicitly as Unknown");
+    std::string preset_error;
+    require(validate(document, preset_error),
+            "packaged AssetRef and stage association pass preset validation");
 
     PresetGraphRuntime runtime;
     std::string error;
     require(runtime.configure(48000.0F, 2U, 128U, error),
             "cabinet preset graph configures before playback");
-    require(runtime.load_initial(document, {}, temporary.path(), error),
-            "disabled Cabinet IR stage accepts its exact local asset record");
+    const auto preset_asset_root = temporary.path() / "preset.assets";
+    require(runtime.load_initial(document, {}, preset_asset_root, error),
+            "disabled Cabinet IR stage loads the packaged hash-bound asset");
 
     const RenderStats dry = render_blocks(runtime, 4U);
     require(dry.callbacks_ok && dry.allocations == 0U,
             "disabled Cabinet IR leaves callback output finite without allocation");
 
     require(runtime.request(document, "scene.cabinet", GraphTailPolicy::cut(),
-                            temporary.path(), error),
-            "enabled Cabinet IR is hash-checked and prepared off callback");
+                            preset_asset_root, error),
+            "enabled packaged Cabinet IR is hash-checked off callback");
     const RenderStats enabled = render_blocks(runtime, 6U);
     require(enabled.callbacks_ok && enabled.allocations == 0U,
             "Cabinet IR scene crossfade stays finite and allocation-free");
@@ -177,7 +197,7 @@ void test_cabinet_ir_asset_load_and_gapless_scene_switch() {
             "enabled Cabinet IR graph becomes active and retires off callback");
 
     require(runtime.request(document, {}, GraphTailPolicy::cut(),
-                            temporary.path(), error),
+                            preset_asset_root, error),
             "Cabinet IR bypass graph prepares without recreating the stream");
     const RenderStats bypassed = render_blocks(runtime, 6U);
     const RenderStats settled_bypass = render_blocks(runtime, 4U);

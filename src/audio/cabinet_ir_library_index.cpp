@@ -1,6 +1,8 @@
 #include "tabletfx/audio/cabinet_ir_library.hpp"
 
 #include "json.hpp"
+#include "tabletfx/nam/model_inspector.hpp"
+#include "tabletfx/wav.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -12,6 +14,7 @@
 #include <fstream>
 #include <iterator>
 #include <limits>
+#include <span>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -44,6 +47,8 @@ constexpr std::size_t kMaximumFileNameBytes = 512U;
 constexpr std::size_t kMaximumMessageBytes = 512U;
 constexpr std::size_t kMaximumProvenanceBytes = 512U;
 constexpr std::size_t kMaximumTemporaryAttempts = 64U;
+constexpr std::uint64_t kMaximumCabinetIrBytes =
+    static_cast<std::uint64_t>(tabletfx::kMaximumCabinetIrWavBytes);
 
 bool fail(std::string& error, std::string message) {
     error = std::move(message);
@@ -143,6 +148,230 @@ bool is_reparse_or_symlink(const std::filesystem::path& path,
     (void)error;
     return false;
 #endif
+}
+
+bool path_is_within(const std::filesystem::path& root,
+                    const std::filesystem::path& candidate) {
+    const auto relative = candidate.lexically_relative(root);
+    if (relative.empty()) return candidate == root;
+    if (relative.is_absolute()) return false;
+    const auto first = relative.begin();
+    return first != relative.end() && *first != "..";
+}
+
+bool safe_library_relative_path(const std::filesystem::path& path) {
+    if (path.empty() || path.is_absolute() || path.has_root_name() ||
+        path.has_root_directory() || path.lexically_normal() != path) {
+        return false;
+    }
+    for (const auto& component : path) {
+        if (component.empty() || component == "." || component == "..") {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool read_cabinet_wav_bytes(const std::filesystem::path& path,
+                            std::string& bytes, std::string& error) {
+    std::error_code filesystem_error;
+    const auto status = std::filesystem::symlink_status(path, filesystem_error);
+    if (filesystem_error || !std::filesystem::is_regular_file(status) ||
+        is_reparse_or_symlink(path, status, filesystem_error) ||
+        filesystem_error) {
+        return fail(error, "Cabinet IR source/destination is not a regular non-link file");
+    }
+    const auto size = std::filesystem::file_size(path, filesystem_error);
+    if (filesystem_error || size == 0U || size > kMaximumCabinetIrBytes ||
+        size > static_cast<std::uint64_t>(
+                   std::numeric_limits<std::size_t>::max()) ||
+        size > static_cast<std::uint64_t>(
+                   std::numeric_limits<std::streamsize>::max())) {
+        return fail(error, "Cabinet IR WAV is empty or exceeds the 16 MiB limit");
+    }
+    std::ifstream input(path, std::ios::binary);
+    if (!input) return fail(error, "Cabinet IR WAV could not be opened");
+    bytes.assign(static_cast<std::size_t>(size), '\0');
+    input.read(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+    if (input.gcount() != static_cast<std::streamsize>(bytes.size()) ||
+        input.peek() != std::char_traits<char>::eof() || input.bad()) {
+        bytes.clear();
+        return fail(error, "Cabinet IR WAV changed or failed while being read");
+    }
+    return true;
+}
+
+bool ensure_preset_asset_root(const std::filesystem::path& requested,
+                              std::filesystem::path& canonical_root,
+                              std::string& error) {
+    if (requested.empty()) {
+        return fail(error, "preset asset root must name a directory");
+    }
+    std::error_code filesystem_error;
+    auto absolute = std::filesystem::absolute(requested, filesystem_error);
+    if (filesystem_error) {
+        return fail(error, "preset asset root could not be resolved");
+    }
+    absolute = absolute.lexically_normal();
+    const auto leaf = absolute.filename();
+    const auto parent = absolute.parent_path();
+    if (leaf.empty() || leaf == "." || leaf == ".." || parent.empty()) {
+        return fail(error, "preset asset root must be a child directory");
+    }
+
+    std::filesystem::file_status status;
+    filesystem_error.clear();
+    status = std::filesystem::symlink_status(absolute, filesystem_error);
+    if (filesystem_error == std::errc::no_such_file_or_directory ||
+        (!filesystem_error && status.type() ==
+                                  std::filesystem::file_type::not_found)) {
+        filesystem_error.clear();
+        const auto canonical_parent =
+            std::filesystem::canonical(parent, filesystem_error);
+        if (filesystem_error ||
+            !std::filesystem::is_directory(canonical_parent, filesystem_error) ||
+            filesystem_error) {
+            return fail(error, "preset asset root parent is unavailable");
+        }
+        const auto new_root = canonical_parent / leaf;
+        filesystem_error.clear();
+        (void)std::filesystem::create_directory(new_root, filesystem_error);
+        if (filesystem_error) {
+            return fail(error, "preset asset root could not be created");
+        }
+        absolute = new_root;
+    } else if (filesystem_error) {
+        return fail(error, "preset asset root could not be inspected");
+    }
+
+    filesystem_error.clear();
+    status = std::filesystem::symlink_status(absolute, filesystem_error);
+    if (filesystem_error || !std::filesystem::is_directory(status) ||
+        is_reparse_or_symlink(absolute, status, filesystem_error) ||
+        filesystem_error) {
+        return fail(error, "preset asset root must be a regular non-link directory");
+    }
+    canonical_root = std::filesystem::canonical(absolute, filesystem_error);
+    if (filesystem_error ||
+        !std::filesystem::is_directory(canonical_root, filesystem_error) ||
+        filesystem_error) {
+        return fail(error, "preset asset root could not be canonicalized");
+    }
+    return true;
+}
+
+bool ensure_cabinet_asset_directory(const std::filesystem::path& root,
+                                    std::filesystem::path& directory,
+                                    std::string& error) {
+    const auto requested = root / "cabinet-ir";
+    std::error_code filesystem_error;
+    auto status = std::filesystem::symlink_status(requested, filesystem_error);
+    if (filesystem_error == std::errc::no_such_file_or_directory ||
+        (!filesystem_error && status.type() ==
+                                  std::filesystem::file_type::not_found)) {
+        filesystem_error.clear();
+        (void)std::filesystem::create_directory(requested, filesystem_error);
+        if (filesystem_error) {
+            return fail(error, "Cabinet IR preset asset folder could not be created");
+        }
+    } else if (filesystem_error) {
+        return fail(error, "Cabinet IR preset asset folder could not be inspected");
+    }
+    filesystem_error.clear();
+    status = std::filesystem::symlink_status(requested, filesystem_error);
+    if (filesystem_error || !std::filesystem::is_directory(status) ||
+        is_reparse_or_symlink(requested, status, filesystem_error) ||
+        filesystem_error) {
+        return fail(error, "Cabinet IR preset asset folder must be a non-link directory");
+    }
+    directory = std::filesystem::canonical(requested, filesystem_error);
+    if (filesystem_error || !path_is_within(root, directory)) {
+        return fail(error, "Cabinet IR preset asset folder escaped its root");
+    }
+    return true;
+}
+
+bool ensure_asset_root_contains(const CabinetIrLibraryScan& snapshot,
+                                const CabinetIrLibraryEntry& selected,
+                                std::filesystem::path& source,
+                                std::string& bytes, std::string& error) {
+    if (!snapshot.complete || snapshot.from_persistent_cache) {
+        return fail(error, "Cabinet IR assets require a complete fresh library scan");
+    }
+    const auto matching = std::find_if(
+        snapshot.entries.begin(), snapshot.entries.end(),
+        [&selected](const CabinetIrLibraryEntry& item) {
+            return item.collection == selected.collection &&
+                   item.relative_path == selected.relative_path &&
+                   item.sha256 == selected.sha256;
+        });
+    if (matching == snapshot.entries.end()) {
+        return fail(error, "selected Cabinet IR entry is not in the fresh snapshot");
+    }
+
+    const auto& root = matching->collection == CabinetIrLibraryCollection::user
+        ? snapshot.user_collection_root : snapshot.factory_collection_root;
+    if (root.empty() || !root.is_absolute() ||
+        !safe_library_relative_path(matching->relative_path) ||
+        !valid_sha256(matching->sha256)) {
+        return fail(error, "selected Cabinet IR entry has an invalid library identity");
+    }
+
+    std::error_code filesystem_error;
+    const auto root_status = std::filesystem::symlink_status(root, filesystem_error);
+    if (filesystem_error || !std::filesystem::is_directory(root_status) ||
+        is_reparse_or_symlink(root, root_status, filesystem_error) ||
+        filesystem_error) {
+        return fail(error, "Cabinet IR source collection is no longer a safe directory");
+    }
+    const auto canonical_root = std::filesystem::canonical(root, filesystem_error);
+    if (filesystem_error || canonical_root != root.lexically_normal()) {
+        return fail(error, "Cabinet IR source collection root changed after scanning");
+    }
+
+    auto candidate = canonical_root;
+    for (auto component = matching->relative_path.begin();
+         component != matching->relative_path.end(); ++component) {
+        candidate /= *component;
+        const auto status = std::filesystem::symlink_status(candidate,
+                                                             filesystem_error);
+        if (filesystem_error || !std::filesystem::exists(status) ||
+            is_reparse_or_symlink(candidate, status, filesystem_error) ||
+            filesystem_error) {
+            return fail(error, "Cabinet IR source path changed or contains a link");
+        }
+        if (std::next(component) != matching->relative_path.end() &&
+            !std::filesystem::is_directory(status)) {
+            return fail(error, "Cabinet IR source path has a non-directory parent");
+        }
+    }
+    const auto canonical_source = std::filesystem::canonical(candidate,
+                                                              filesystem_error);
+    if (filesystem_error || !path_is_within(canonical_root, canonical_source) ||
+        canonical_source != matching->absolute_path.lexically_normal()) {
+        return fail(error, "Cabinet IR source path changed after scanning");
+    }
+    if (!read_cabinet_wav_bytes(canonical_source, bytes, error)) return false;
+    if (bytes.size() != matching->byte_length ||
+        tabletfx::nam::sha256_hex(bytes) != matching->sha256) {
+        return fail(error, "Cabinet IR source bytes changed after scanning");
+    }
+    try {
+        const auto decoded = tabletfx::decode_cabinet_ir_wav(
+            std::as_bytes(std::span<const char>(bytes.data(), bytes.size())));
+        const bool non_silent = std::any_of(
+            decoded.interleaved.begin(), decoded.interleaved.end(),
+            [](float sample) { return sample != 0.0F; });
+        if (!non_silent || decoded.sample_rate != matching->sample_rate ||
+            decoded.channels != matching->channels ||
+            decoded.frames() != matching->frames) {
+            return fail(error, "Cabinet IR source metadata changed after scanning");
+        }
+    } catch (...) {
+        return fail(error, "Cabinet IR source no longer passes WAV validation");
+    }
+    source = canonical_source;
+    return true;
 }
 
 bool read_index_bytes(const std::filesystem::path& path, std::string& bytes,
@@ -703,6 +932,154 @@ refresh_cabinet_ir_library_index_async(
             return refresh_cabinet_ir_library_index(
                 index_path, user_root, factory_root, last_good, limits);
         });
+}
+
+CabinetIrLibraryPackageResult package_cabinet_ir_library_asset(
+    const CabinetIrLibraryScan& fresh_snapshot,
+    const CabinetIrLibraryEntry& selected_entry,
+    const std::filesystem::path& preset_asset_root) {
+    CabinetIrLibraryPackageResult result;
+    try {
+        const auto source_item = std::find_if(
+            fresh_snapshot.entries.begin(), fresh_snapshot.entries.end(),
+            [&selected_entry](const CabinetIrLibraryEntry& item) {
+                return item.collection == selected_entry.collection &&
+                       item.relative_path == selected_entry.relative_path &&
+                       item.sha256 == selected_entry.sha256;
+            });
+        if (source_item == fresh_snapshot.entries.end()) {
+            result.error = "selected Cabinet IR entry is not in the fresh snapshot";
+            return result;
+        }
+        for (const auto* field : {&source_item->provenance.origin,
+                                  &source_item->provenance.license,
+                                  &source_item->provenance.attribution}) {
+            if (field->size() > kMaximumProvenanceBytes || !valid_utf8(*field)) {
+                result.error = "Cabinet IR provenance must be bounded UTF-8 text";
+                return result;
+            }
+        }
+
+        std::filesystem::path source;
+        std::string source_bytes;
+        if (!ensure_asset_root_contains(fresh_snapshot, selected_entry,
+                                        source, source_bytes, result.error)) {
+            return result;
+        }
+
+        std::filesystem::path canonical_root;
+        if (!ensure_preset_asset_root(preset_asset_root, canonical_root,
+                                      result.error)) {
+            return result;
+        }
+        std::filesystem::path asset_directory;
+        if (!ensure_cabinet_asset_directory(canonical_root, asset_directory,
+                                            result.error)) {
+            return result;
+        }
+
+        const std::string relative_path =
+            "cabinet-ir/" + selected_entry.sha256 + ".wav";
+        auto destination = asset_directory / (selected_entry.sha256 + ".wav");
+        std::filesystem::path normalized_destination;
+        if (!valid_destination(destination, normalized_destination,
+                               result.error)) {
+            return result;
+        }
+        destination = std::move(normalized_destination);
+
+        std::error_code filesystem_error;
+        auto destination_status =
+            std::filesystem::symlink_status(destination, filesystem_error);
+        bool already_present = false;
+        if (filesystem_error == std::errc::no_such_file_or_directory ||
+            (!filesystem_error && destination_status.type() ==
+                                      std::filesystem::file_type::not_found)) {
+            filesystem_error.clear();
+        } else if (filesystem_error) {
+            result.error = "Cabinet IR package destination could not be inspected";
+            return result;
+        } else {
+            already_present = true;
+            if (!std::filesystem::is_regular_file(destination_status) ||
+                is_reparse_or_symlink(destination, destination_status,
+                                      filesystem_error) ||
+                filesystem_error) {
+                result.error = "Cabinet IR package destination is not a regular non-link file";
+                return result;
+            }
+            std::string existing_bytes;
+            if (!read_cabinet_wav_bytes(destination, existing_bytes,
+                                        result.error)) {
+                return result;
+            }
+            if (existing_bytes != source_bytes ||
+                tabletfx::nam::sha256_hex(existing_bytes) !=
+                    selected_entry.sha256) {
+                result.error = "content-addressed Cabinet IR destination has different bytes";
+                return result;
+            }
+        }
+
+        if (!already_present) {
+            std::filesystem::path temporary;
+            bool created = false;
+            for (std::size_t attempt = 0U;
+                 attempt < kMaximumTemporaryAttempts; ++attempt) {
+                const auto candidate = temporary_sibling_path(
+                    destination, static_cast<std::uint64_t>(attempt));
+                bool temporary_exists = false;
+                if (write_exclusive_file(candidate, source_bytes,
+                                         temporary_exists, result.error)) {
+                    temporary = candidate;
+                    created = true;
+                    break;
+                }
+                if (!temporary_exists) return result;
+            }
+            if (!created) {
+                result.error = "could not reserve a unique Cabinet IR package temporary";
+                return result;
+            }
+            if (!replace_file_atomically(temporary, destination, result.error)) {
+                std::error_code ignored;
+                std::filesystem::remove(temporary, ignored);
+                return result;
+            }
+            std::string copied_bytes;
+            if (!read_cabinet_wav_bytes(destination, copied_bytes,
+                                        result.error) ||
+                copied_bytes != source_bytes ||
+                tabletfx::nam::sha256_hex(copied_bytes) !=
+                    selected_entry.sha256) {
+                if (result.error.empty()) {
+                    result.error = "Cabinet IR package failed exact-byte verification";
+                }
+                return result;
+            }
+        }
+
+        result.asset.id = "ir-" + selected_entry.sha256.substr(0U, 61U);
+        result.asset.kind = preset::AssetKind::impulse_response;
+        result.asset.relative_path = relative_path;
+        result.asset.sha256 = selected_entry.sha256;
+        const auto explicit_provenance = [](const std::string& value) {
+            return value.empty() ? std::string("Unknown") : value;
+        };
+        result.asset.provenance = preset::AssetProvenance{
+            explicit_provenance(source_item->provenance.origin),
+            explicit_provenance(source_item->provenance.license),
+            explicit_provenance(source_item->provenance.attribution)};
+        result.absolute_path = std::move(destination);
+        result.reused_existing = already_present;
+        result.committed = true;
+        result.error.clear();
+        return result;
+    } catch (...) {
+        result.committed = false;
+        result.error = "Cabinet IR asset packaging failed safely";
+        return result;
+    }
 }
 
 } // namespace tabletfx::audio

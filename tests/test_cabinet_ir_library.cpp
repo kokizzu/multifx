@@ -153,6 +153,87 @@ int main() {
                     unknown->provenance.attribution.empty(),
                 "missing or malformed provenance remains unknown");
 
+        const auto preset_asset_root = temporary.path() / "preset.assets";
+        const auto packaged =
+            tabletfx::audio::package_cabinet_ir_library_asset(
+                scan, *user, preset_asset_root);
+        require(packaged.committed && !packaged.reused_existing,
+                "a selected fresh library asset is packaged once");
+        require(packaged.asset.kind ==
+                    tabletfx::audio::preset::AssetKind::impulse_response &&
+                    packaged.asset.sha256 == user->sha256 &&
+                    packaged.asset.provenance == user->provenance &&
+                    packaged.asset.relative_path ==
+                        "cabinet-ir/" + user->sha256 + ".wav" &&
+                    packaged.absolute_path ==
+                        preset_asset_root / packaged.asset.relative_path,
+                "packaged AssetRef uses a portable content-addressed path and metadata");
+        require(file_bytes(packaged.absolute_path) == file_bytes(user_ir),
+                "packaging preserves the exact validated WAV bytes");
+        const auto packaged_again =
+            tabletfx::audio::package_cabinet_ir_library_asset(
+                scan, *user, preset_asset_root);
+        require(packaged_again.committed && packaged_again.reused_existing &&
+                    packaged_again.asset == packaged.asset,
+                "repeat package reuses only the exact hash-verified asset");
+        const auto partial_package =
+            tabletfx::audio::package_cabinet_ir_library_asset(
+                scan, *factory, temporary.path() / "partial.assets");
+        require(partial_package.committed &&
+                    partial_package.asset.provenance.origin == "Bundled demo" &&
+                    partial_package.asset.provenance.license == "Unknown" &&
+                    partial_package.asset.provenance.attribution == "Unknown",
+                "missing provenance remains explicitly Unknown when packaged");
+
+        auto oversized_provenance_snapshot = scan;
+        auto oversized_provenance_entry = std::find_if(
+            oversized_provenance_snapshot.entries.begin(),
+            oversized_provenance_snapshot.entries.end(),
+            [user](const auto& entry) { return entry.sha256 == user->sha256; });
+        require(oversized_provenance_entry !=
+                    oversized_provenance_snapshot.entries.end(),
+                "the copied snapshot retains the selected source entry");
+        oversized_provenance_entry->provenance.origin.assign(513U, 'x');
+        const auto oversized_asset_root = temporary.path() / "oversized.assets";
+        const auto oversized_package =
+            tabletfx::audio::package_cabinet_ir_library_asset(
+                oversized_provenance_snapshot, *oversized_provenance_entry,
+                oversized_asset_root);
+        require(!oversized_package.committed &&
+                    !std::filesystem::exists(oversized_asset_root),
+                "oversized provenance is rejected before creating preset assets");
+
+        auto invalid_utf8_snapshot = scan;
+        auto invalid_utf8_entry = std::find_if(
+            invalid_utf8_snapshot.entries.begin(),
+            invalid_utf8_snapshot.entries.end(),
+            [user](const auto& entry) { return entry.sha256 == user->sha256; });
+        require(invalid_utf8_entry != invalid_utf8_snapshot.entries.end(),
+                "the invalid-UTF-8 fixture retains its selected source entry");
+        invalid_utf8_entry->provenance.attribution.assign("\xc3", 1U);
+        const auto invalid_utf8_asset_root = temporary.path() / "invalid-utf8.assets";
+        const auto invalid_utf8_package =
+            tabletfx::audio::package_cabinet_ir_library_asset(
+                invalid_utf8_snapshot, *invalid_utf8_entry,
+                invalid_utf8_asset_root);
+        require(!invalid_utf8_package.committed &&
+                    !std::filesystem::exists(invalid_utf8_asset_root),
+                "invalid UTF-8 provenance is rejected before creating preset assets");
+
+        tabletfx::audio::preset::PresetDocument packaged_document;
+        packaged_document.id = "preset.packaged";
+        packaged_document.name = "Packaged cabinet IR";
+        packaged_document.stages.push_back({
+            "stage.cabinet", "cabinet-ir", 1U, false,
+            {tabletfx::audio::preset::Parameter{
+                "ir", tabletfx::audio::preset::ParameterType::asset,
+                packaged.asset.id}}});
+        packaged_document.assets.push_back(packaged.asset);
+        std::string packaged_document_error;
+        require(tabletfx::audio::preset::validate(
+                    packaged_document, packaged_document_error),
+                "the packaged AssetRef binds to a valid Cabinet IR preset stage");
+
         const auto repeated = tabletfx::audio::scan_cabinet_ir_library(
             user_root, factory_root);
         require(repeated.complete && repeated.entries.size() == scan.entries.size(),
@@ -182,6 +263,12 @@ int main() {
         require(cached.entries[0].sha256 == scan.entries[0].sha256 &&
                     cached.entries[0].relative_path == scan.entries[0].relative_path,
                 "the persistent index preserves asset identity and rooted paths");
+        const auto cached_package =
+            tabletfx::audio::package_cabinet_ir_library_asset(
+                cached, cached.entries[0], temporary.path() / "stale.assets");
+        require(!cached_package.committed &&
+                    !std::filesystem::exists(temporary.path() / "stale.assets"),
+                "cached metadata cannot package unverified source bytes");
 
         auto asynchronous =
             tabletfx::audio::refresh_cabinet_ir_library_index_async(
@@ -205,6 +292,47 @@ int main() {
                     changed_user != changed_refresh.snapshot.entries.end() &&
                     changed_user->sha256 != user->sha256,
                 "refresh detects changed bytes and updates their exact hash");
+        const auto changed_package =
+            tabletfx::audio::package_cabinet_ir_library_asset(
+                scan, *user, temporary.path() / "changed-source.assets");
+        require(!changed_package.committed &&
+                    !std::filesystem::exists(temporary.path() /
+                                             "changed-source.assets"),
+                "a source file changed since scan cannot be packaged");
+
+        const auto corrupt_root = temporary.path() / "corrupt.assets";
+        const auto corrupt_directory = corrupt_root / "cabinet-ir";
+        std::filesystem::create_directories(corrupt_directory);
+        const auto corrupt_destination = corrupt_directory /
+            (factory->sha256 + ".wav");
+        write_text(corrupt_destination, "wrong bytes");
+        const auto corrupt_package =
+            tabletfx::audio::package_cabinet_ir_library_asset(
+                repeated, *factory, corrupt_root);
+        require(!corrupt_package.committed &&
+                    file_bytes(corrupt_destination) == "wrong bytes",
+                "a corrupted content-addressed destination is rejected unchanged");
+
+#ifndef _WIN32
+        const auto source_backup = temporary.path() / "factory-source-backup.wav";
+        std::filesystem::rename(factory_ir, source_backup);
+        std::error_code package_symlink_error;
+        std::filesystem::create_symlink(source_backup, factory_ir,
+                                        package_symlink_error);
+        require(!package_symlink_error,
+                "the package symlink fixture is created");
+        const auto linked_package =
+            tabletfx::audio::package_cabinet_ir_library_asset(
+                scan, *factory, temporary.path() / "linked-source.assets");
+        require(!linked_package.committed &&
+                    !std::filesystem::exists(temporary.path() /
+                                             "linked-source.assets"),
+                "a library entry replaced with a symlink cannot be packaged");
+        std::filesystem::remove(factory_ir, package_symlink_error);
+        require(!package_symlink_error,
+                "the package symlink fixture is removed");
+        std::filesystem::rename(source_backup, factory_ir);
+#endif
 
         const auto last_good_bytes = file_bytes(index_path);
 
