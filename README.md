@@ -87,6 +87,39 @@ effects do not close a ToneGrid source item without an item-level comparison;
 the AGPL source and separately licensed captures, presets, models, and media
 remain outside this implementation.
 
+The unmerged `feature/bassv1` TRI-COMP has a phase-aligned dry/wet Mix (default
+100% wet, 12 ms ramp), ±24 dB input/output trims and per-band levels, and no
+final limiter or sample clamp; output can exceed full scale and its peak meter
+does not protect it. Its Clean, Dist2, and Dist3 band modes add distinct even- or
+odd-harmonic processing without oversampling. Bass Rack shows pre/post 2048
+point spectra at 30 Hz, band handles, and gain-reduction meters. Its audio/UI
+float FIFO has no producer/consumer snapshot or slot-ownership protocol, so the
+project's analyzer must use a bounded race-free snapshot and move FFT work off
+the callback. The branch also has eight macro presets and version-1 Bass Rack
+serialization, but its comments, validators, and UI disagree on some parameter
+bounds. These are source facts from
+[`TriCompProcessor.h`](https://github.com/gbenselum/tonegrid-source/blob/a148f8d77df108d98e5be14ebc354c0a29e05820/Source/Effects/TriComp/TriCompProcessor.h),
+[`SpectrumFifo.h`](https://github.com/gbenselum/tonegrid-source/blob/a148f8d77df108d98e5be14ebc354c0a29e05820/Source/Effects/Multiband/SpectrumFifo.h),
+and [`BassRackView.h`](https://github.com/gbenselum/tonegrid-source/blob/a148f8d77df108d98e5be14ebc354c0a29e05820/Source/Modules/Play/UI/BassRackView.h),
+not implementation instructions or claims of parity.
+
+The same unmerged branch's TRI-DRIVE has selectable Tube, Grind, Fuzz, Fizz,
+and NAM characters, 4x oversampling for Mid/High, a Mid+High cabinet path, an
+optional custom 512-tap mono FIR, pre-drive band filters, Mid presence, seven
+post-EQ bands, per-band levels/mute/solo, and Blend. The current project
+ThreeBandDrive is a base-rate partial core with browser and Windows routes; its
+mode, oversampling, integrated cabinet, post-EQ, Linux, and saved-state routes
+remain open. ToneGrid does not publish a measured end-to-end latency for these
+branch paths. Its source compensates Low/dry against the oversampled Mid stage,
+but cabinet/IR delay and phase are not aligned to the clean Low band, and NAM
+bypasses the oversampler. Filter preparation and some mode switches occur
+abruptly in the source. Multifx must prepare coefficients off-callback, smooth
+or crossfade state changes, and measure/align all bands and dry audio before
+adding oversampling or cab/IR processing. See the pinned
+[`TriDriveProcessor.h`](https://github.com/gbenselum/tonegrid-source/blob/a148f8d77df108d98e5be14ebc354c0a29e05820/Source/Effects/TriDrive/TriDriveProcessor.h),
+[`Saturators.h`](https://github.com/gbenselum/tonegrid-source/blob/a148f8d77df108d98e5be14ebc354c0a29e05820/Source/Effects/Multiband/Saturators.h),
+and [`ThreeBandSplitter.h`](https://github.com/gbenselum/tonegrid-source/blob/a148f8d77df108d98e5be14ebc354c0a29e05820/Source/Effects/Multiband/ThreeBandSplitter.h).
+
 The unmerged `feature/bassv1` TRI-DRIVE now has an independently authored
 partial native core and a Windows WASAPI live-host route. The host prepares
 the processor before capture, keeps the shared Float32 graph, and uses the

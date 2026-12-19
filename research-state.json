@@ -57,6 +57,60 @@
   },
   "completed_checkpoints": [
     {
+      "name": "ToneGrid feature/bassv1 TRI-COMP and TRI-DRIVE exact source audit",
+      "date": "2026-12-19",
+      "device": "Public unmerged feature/bassv1 commit a148f8d77df108d98e5be14ebc354c0a29e05820; it is three commits ahead of pinned ToneGrid main d1c6c58d9d4c36f3e6686228d0570c43df66004e and is not shipped main behavior.",
+      "feature": "Read-only exact-model audit of TRI-COMP, TRI-DRIVE, Bass Rack spectrum/preset behavior, ranges, routing, latency caveats, and current Multifx gaps.",
+      "category": "source adoption audit",
+      "source_revision": {
+        "main": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "feature_bassv1": "a148f8d77df108d98e5be14ebc354c0a29e05820"
+      },
+      "tricom": {
+        "mix": "Phase-aligned dry/wet mix combines summed low+mid+high bands and wet recombination; Mix defaults to 100% wet and ramps over 12 ms.",
+        "gain_and_headroom": "Input/output trims and each band level are ±24 dB. Output trim has no final limiter or sample clamp; output can exceed full scale. The output peak value is metering only.",
+        "harmonics": "Band modes are Clean, Dist2, and Dist3. Dist2 uses gain-reduction-driven even-harmonic asymmetric shaping (GR*0.08 clamped to 0..1.5); Dist3 adds odd third-harmonic shaping. Neither path is oversampled.",
+        "analyzer": "Bass Rack displays 2048-point pre/post spectra at 30 Hz, band split/level handles, gain-reduction bars, and a harmonic meter. The source float FIFO has unsynchronized producer/consumer access without slot ownership or a snapshot protocol; do not reproduce this concurrency pattern."
+      },
+      "tridrive": {
+        "controls": "Preset index 0..7; input/output ±24 dB; blend 0..1; default crossovers 150/1800 Hz. Low comp defaults 4.5, with LPF default 220 Hz; Mid Grind drive defaults 5.5 and presence +1 dB; High Fizz drive defaults 5 and HPF 1600 Hz. The Low/High filter bounds differ between UI and validation code and require resolution before adopting exact ranges. Seven post-EQ centers are 80/180/400/800/1600/3000/5000 Hz, each ±12 dB.",
+        "modes": "Tube is envelope-biased asymmetric tanh; Grind blends a 140 Hz high-pass then uses rational clip/tanh; Fuzz uses two tanh stages and DC blocking; Fizz uses high-pass and even-harmonic shaping then tanh; NAM uses external per-band captures and calibration gains, with missing capture fallback to Grind on Mid and Fizz on High.",
+        "oversampling_and_alignment": "Mid/High use JUCE half-band polyphase-IIR 4x oversampling. The queried oversampler latency is compensated in Low/dry using 64-sample rings; the exact latency is not published. Cab/custom IR leading delay and phase are not compensated against clean Low; NAM bypasses the oversampler while Low/dry retain its delay. No branch CPU/latency benchmark establishes end-to-end deadline safety.",
+        "switching": "Cab/post-EQ/mode changes can be abrupt, and source high/low filter preparation occurs in the processing path. These are risks to measure and avoid, not behavior to copy."
+      },
+      "bass_rack": {
+        "presets": "Eight Bass Rack macro presets are present. Version-1 Bass Rack serialization is emitted in Bass mode or when a source effect is enabled.",
+        "range_qualification": "Source comments, validator bounds, and UI controls disagree for several parameters; no single range set is safe to publish as authoritative without tracing effective runtime behavior."
+      },
+      "project_crosswalk": "Multifx already implements a default-off cross-band gain-reduction link and an independent default-off 80 Hz processed Low-band audio high-pass in its existing Multiband Compressor. Its project-authored sample-peak maximizer is a separate control. ThreeBandDrive currently has a partial base-rate core, browser/WASM picker, and Windows route; there are no TRI-COMP harmonic modes or phase-aligned Mix, no Bass Rack analyzer, no TRI-DRIVE selectable modes/oversampling/cab/post-EQ integration, and no full cross-platform saved-state parity.",
+      "remaining": [
+        "Implement and measure a project-authored phase-aligned MBC wet/dry mix and per-band harmonic modes with bounded smooth transitions, safe headroom, presets, Windows/browser/native tests, and CPU/memory/latency results.",
+        "If a Bass Rack analyzer is added, use a race-free bounded audio-to-UI snapshot, compute FFT off the audio callback, and test snapshot contention and stale-frame handling.",
+        "Resolve effective TRI-DRIVE parameter bounds from source runtime validation and implement useful mode/oversampling work only after measuring latency, CPU, memory, and gain/phase alignment across all bands.",
+        "Evaluate and integrate the TRI-DRIVE cabinet/custom FIR and seven-band post-EQ paths with prepared off-callback state, smoothed switches, stereo behavior, saved state, and Windows/browser/Linux/Android coverage where supported.",
+        "Implement Bass Rack mode, the eight project-authored macro presets, and compatible strict preset/scene persistence across supported hosts without copying source code or assets."
+      ],
+      "official_sources": [
+        "https://github.com/gbenselum/tonegrid-source/blob/a148f8d77df108d98e5be14ebc354c0a29e05820/Source/Effects/TriComp/TriCompProcessor.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/a148f8d77df108d98e5be14ebc354c0a29e05820/Source/Effects/Multiband/DynamicsCore.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/a148f8d77df108d98e5be14ebc354c0a29e05820/Source/Effects/Multiband/Saturators.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/a148f8d77df108d98e5be14ebc354c0a29e05820/Source/Effects/Multiband/SpectrumFifo.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/a148f8d77df108d98e5be14ebc354c0a29e05820/Source/Effects/Multiband/ThreeBandSplitter.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/a148f8d77df108d98e5be14ebc354c0a29e05820/Source/Effects/TriDrive/TriDriveProcessor.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/a148f8d77df108d98e5be14ebc354c0a29e05820/Source/Modules/Play/UI/BassRackView.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/a148f8d77df108d98e5be14ebc354c0a29e05820/Source/Content/Presets/RigCodec.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/a148f8d77df108d98e5be14ebc354c0a29e05820/Tests/BassModeTests.h",
+        "https://github.com/gbenselum/tonegrid-source/compare/d1c6c58d9d4c36f3e6686228d0570c43df66004e...a148f8d77df108d98e5be14ebc354c0a29e05820"
+      ],
+      "verification": {
+        "method": "Read-only exact-file review at the pinned public GitHub revisions; no dependency, source tree, or asset was downloaded or executed.",
+        "documentation": "README.md and IMPLEMENTATION_CHECKLIST.md identify unmerged branch facts, source limits, and the remaining project-owned implementation work.",
+        "automated_checks": "make -s test-docs, make -s research-verify, jq empty research-state.json, and git diff --check are run for this ledger/documentation update."
+      },
+      "qualification": "ToneGrid application code is AGPL-3.0-only. This source audit is behavior evidence only; no ToneGrid code, presets, models, captures, graphics, or other assets are copied, bundled, or redistributed. The unmerged branch does not establish ToneGrid main, release, firmware, or sound behavior.",
+      "status": "Exact branch capabilities and limitations are recorded. Implementation and manual validation remain open; the broad source-adoption goal is not complete."
+    },
+    {
       "name": "ToneGrid TRI-COMP — independent MBC sample-peak maximizer",
       "date": "2026-12-19",
       "device": "ToneGrid feature/bassv1 TRI-COMP is an unmerged source reference; it is not ToneGrid main behavior.",
