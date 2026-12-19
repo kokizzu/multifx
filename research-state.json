@@ -75,6 +75,54 @@
   },
   "completed_checkpoints": [
     {
+      "name": "ToneGrid-inspired persistent native Cabinet IR library index",
+      "date": "2026-12-20",
+      "category": "Cabinet IR library indexing",
+      "source_revision": {
+        "branch": "main",
+        "commit": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "tree": "805ded65b61b76758a352598e5baf7a9a2d0cf5f",
+        "verified_at": "2026-12-20"
+      },
+      "feature": "Add a bounded persistent index for the project-authored native user/factory Cabinet IR scan. Cached metadata is stale until a fresh off-callback scan revalidates file bytes.",
+      "project_controls": {
+        "format": "Versioned JSON metadata; no WAV bytes are copied into the index.",
+        "bounds": {
+          "index_bytes": 1048576,
+          "cached_entries": 4096,
+          "cached_issues": 16384,
+          "scan_entries_default": 128,
+          "single_wav_bytes": 16777216
+        },
+        "identity": "Each entry stores its collection, canonical collection root, safe UTF-8 relative path, filename, exact WAV SHA-256, audio metadata, and explicit unknown/partial/complete provenance.",
+        "refresh": "The synchronous API is for a control thread; the future API schedules the same bounded scan, hash, validation, serialization, and atomic sibling replacement away from the audio callback.",
+        "failure": "Malformed cache data, traversal paths, incomplete scans, invalid roots, and failed writes leave the caller's prior snapshot unchanged. Writes use an exclusive private temporary followed by atomic replacement; failed replacement preserves the previous index file."
+      },
+      "verification": {
+        "native": "make -s test-cabinet-ir-library-native passes initial write/load, explicit stale-cache marking, async refresh, changed-file hash refresh, traversal and malformed JSON rejection, and last-good in-memory/on-disk preservation for scan and write failures.",
+        "audio_graph": "make -s test-preset-graph-cabinet-ir passes the existing Cabinet IR preset scene/bypass handoff test: transitions remain audible and callback-safe. This index adds no audio stage or callback path.",
+        "windows": "make -s windows-cross-build compiles and links the Windows filesystem/index implementation with MinGW. Windows runtime filesystem behavior is not claimed as tested.",
+        "audio_boundary": "0% audio-callback DSP; no effect state, audio buffer, PCM conversion, endpoint ADC/DAC work, or algorithmic latency is added. The shared chain remains Float32 between the single endpoint input decode and final output encode.",
+        "resource_measurement": "Index input and output are bounded to 1 MiB. Scan work remains off callback; index CPU/RSS and whole-scan CPU/RSS are not benchmarked."
+      },
+      "remaining": [
+        "Copy/package a selected library WAV under a preset asset root and associate it by exact content hash.",
+        "Add capture recommendations plus persisted lock/bypass behavior.",
+        "Wire user/factory selection and restore through browser, Windows, Linux, and Android; run platform filesystem and live-host checks.",
+        "Measure graph-transition overlap CPU/memory and perform physical playback/listening checks."
+      ],
+      "official_sources": {
+        "urls": [
+          "https://github.com/gbenselum/tonegrid-source/commit/d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Content/Cabinets/CabinetFolders.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Content/Cabinets/CabinetBrowser.h"
+        ]
+      },
+      "qualification": "This is a metadata cache/refresh API, not the full user-facing Cabinet IR library workflow or ToneGrid parity. The public ToneGrid source main remains d1c6c58d9d4c36f3e6686228d0570c43df66004e; a148f8d77df108d98e5be14ebc354c0a29e05820 is unmerged feature/bassv1 and d37e80a8acfa8de8151a287241f48f205c21da70 is a separate proposal-only branch. ToneGrid code is AGPL-3.0-only; third-party captures, IRs, presets, and media retain separate terms. No ToneGrid code or assets were copied.",
+      "implementation_commit": "cffa89b406d35c91e61aff1b643119dbf8230a25",
+      "status": "Persistent native Cabinet IR metadata index published in cffa89b406d35c91e61aff1b643119dbf8230a25 on upstream main. Linux index tests, existing gapless Cabinet IR graph regression, MinGW compile/link, and diff checks pass. Preset association, recommendations, lock/bypass, UI/host routes, Android, and manual playback remain open."
+    },
+    {
       "name": "ToneGrid-inspired native Cabinet IR user/factory scanner",
       "date": "2026-12-20",
       "category": "Cabinet IR library indexing",
@@ -15372,6 +15420,54 @@
     }
   ],
   "active_goal_checkpoints": [
+    {
+      "name": "ToneGrid-inspired persistent native Cabinet IR library index",
+      "date": "2026-12-20",
+      "category": "Cabinet IR library indexing",
+      "source_revision": {
+        "branch": "main",
+        "commit": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "tree": "805ded65b61b76758a352598e5baf7a9a2d0cf5f",
+        "verified_at": "2026-12-20"
+      },
+      "feature": "Add a bounded persistent index for the project-authored native user/factory Cabinet IR scan. Cached metadata is stale until a fresh off-callback scan revalidates file bytes.",
+      "project_controls": {
+        "format": "Versioned JSON metadata; no WAV bytes are copied into the index.",
+        "bounds": {
+          "index_bytes": 1048576,
+          "cached_entries": 4096,
+          "cached_issues": 16384,
+          "scan_entries_default": 128,
+          "single_wav_bytes": 16777216
+        },
+        "identity": "Each entry stores its collection, canonical collection root, safe UTF-8 relative path, filename, exact WAV SHA-256, audio metadata, and explicit unknown/partial/complete provenance.",
+        "refresh": "The synchronous API is for a control thread; the future API schedules the same bounded scan, hash, validation, serialization, and atomic sibling replacement away from the audio callback.",
+        "failure": "Malformed cache data, traversal paths, incomplete scans, invalid roots, and failed writes leave the caller's prior snapshot unchanged. Writes use an exclusive private temporary followed by atomic replacement; failed replacement preserves the previous index file."
+      },
+      "verification": {
+        "native": "make -s test-cabinet-ir-library-native passes initial write/load, explicit stale-cache marking, async refresh, changed-file hash refresh, traversal and malformed JSON rejection, and last-good in-memory/on-disk preservation for scan and write failures.",
+        "audio_graph": "make -s test-preset-graph-cabinet-ir passes the existing Cabinet IR preset scene/bypass handoff test: transitions remain audible and callback-safe. This index adds no audio stage or callback path.",
+        "windows": "make -s windows-cross-build compiles and links the Windows filesystem/index implementation with MinGW. Windows runtime filesystem behavior is not claimed as tested.",
+        "audio_boundary": "0% audio-callback DSP; no effect state, audio buffer, PCM conversion, endpoint ADC/DAC work, or algorithmic latency is added. The shared chain remains Float32 between the single endpoint input decode and final output encode.",
+        "resource_measurement": "Index input and output are bounded to 1 MiB. Scan work remains off callback; index CPU/RSS and whole-scan CPU/RSS are not benchmarked."
+      },
+      "remaining": [
+        "Copy/package a selected library WAV under a preset asset root and associate it by exact content hash.",
+        "Add capture recommendations plus persisted lock/bypass behavior.",
+        "Wire user/factory selection and restore through browser, Windows, Linux, and Android; run platform filesystem and live-host checks.",
+        "Measure graph-transition overlap CPU/memory and perform physical playback/listening checks."
+      ],
+      "official_sources": {
+        "urls": [
+          "https://github.com/gbenselum/tonegrid-source/commit/d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Content/Cabinets/CabinetFolders.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Content/Cabinets/CabinetBrowser.h"
+        ]
+      },
+      "qualification": "This is a metadata cache/refresh API, not the full user-facing Cabinet IR library workflow or ToneGrid parity. The public ToneGrid source main remains d1c6c58d9d4c36f3e6686228d0570c43df66004e; a148f8d77df108d98e5be14ebc354c0a29e05820 is unmerged feature/bassv1 and d37e80a8acfa8de8151a287241f48f205c21da70 is a separate proposal-only branch. ToneGrid code is AGPL-3.0-only; third-party captures, IRs, presets, and media retain separate terms. No ToneGrid code or assets were copied.",
+      "implementation_commit": "cffa89b406d35c91e61aff1b643119dbf8230a25",
+      "status": "Persistent native Cabinet IR metadata index published in cffa89b406d35c91e61aff1b643119dbf8230a25 on upstream main. Linux index tests, existing gapless Cabinet IR graph regression, MinGW compile/link, and diff checks pass. Preset association, recommendations, lock/bypass, UI/host routes, Android, and manual playback remain open."
+    },
     {
       "name": "ToneGrid TRI-DRIVE-inspired seven-band post-EQ",
       "date": "2026-12-19",
