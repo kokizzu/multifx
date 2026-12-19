@@ -1347,6 +1347,11 @@ bool parse_wasapi_live_host_options(
             multiband_compressor_option_seen = true;
             continue;
         }
+        if (option == "--multiband-peak-maximize") {
+            parsed.multiband_compressor.peak_maximize = true;
+            multiband_compressor_option_seen = true;
+            continue;
+        }
         if (option == "--multiband-cross-band-link-percent") {
             if (argument >= arguments.size()) {
                 error = "--multiband-cross-band-link-percent requires a numeric value";

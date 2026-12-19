@@ -7495,6 +7495,46 @@ output endpoint; the filter adds no intermediate ADC, DAC, or PCM conversion.
 Physical endpoint playback, sustained device timing, and human listening remain
 manual.
 
+## Multiband Compressor sample-peak maximizer (2026-12-19)
+
+The existing Dynamics Multiband Compressor ID 45/display 46 has a separate
+project-authored sample-peak maximizer, Off by default. It links stereo gain,
+targets 0 dBFS, permits at most +24 dB gain, reduces peaks immediately, and
+recovers over 250 ms. Turning it off ramps gain back to unity over 8 ms and
+keeps the sample ceiling active during that transition. It has no lookahead,
+true-peak oversampling, audio buffer, fixed algorithmic latency, or
+process-time allocation. It is not a documented ToneGrid TRI-COMP control and
+does not claim ToneGrid code, DSP, setting, or sound parity.
+
+The control is available in native DSP, the browser/WASM parameter slot 33,
+offline render, and the Windows WASAPI startup option. The native regression
+checks a sustained 440 Hz input approaches 0 dBFS without crossing the sample
+ceiling, stereo gain stays linked, and Off is the default. Native and Windows
+toggle tests verify finite, audible blocks, bounded adjacent-sample steps, and
+zero callback allocations. In HeadlessChrome 151, the local Guitar-TECHS DI
+profile scaled to 0.1 peak produces 0.62199 peak enabled versus 0.07312 Off
+(8.506x); this one-second transient does not reach the browser application's
+-1 dBFS output limiter. The browser check tests the measured gain ratio and
+ceiling without claiming that every short transient reaches full scale.
+
+On an AMD Ryzen 9 5950X Release build, 48 kHz stereo/128-frame callbacks
+(2.6667 ms budget), 3,000 warm-up and 20,000 measured processor calls per
+profile, the complete MBC processor with peak maximize enabled uses
+0.3773/0.3795/0.6518/0.8378/1.2150% p50/p95/p99/p99.9/max of one callback
+budget. It reports 2,344 B native state, zero process allocations, zero
+deadline misses, and zero fixed latency. The same run's manual-default profile
+uses 0.4545/0.4587/0.7755/1.0005/1.4768%; these different signal profiles do
+not establish a stable incremental CPU delta. Active browser/WASM effect state
+is 2,328 B. The peak-max state adds 32 B native and 28 B WASM versus the
+previous MBC build.
+
+The browser and Windows routes keep endpoint conversion at the edges: capture
+decodes once to Float32 where needed, every effect shares the Float32 chain,
+and final output is encoded once. No effect performs an intermediate ADC,
+DAC, or PCM conversion. The existing 256-frame preset/effect graph handoffs
+remain responsible for graph switching; this control adds only its 8 ms gain
+ramp. Physical device playback and human listening remain manual.
+
 ## ToneGrid `feature/bassv1` partial three-band drive core (2026-12-19)
 
 The project-authored `ThreeBandDrive` core is an independently implemented

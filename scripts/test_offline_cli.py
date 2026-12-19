@@ -4466,6 +4466,33 @@ def check_multiband_compressor(executable: Path) -> None:
         if max(abs(a - b) for a, b in zip(dry, rendered, strict=True)) < 1.0e-3:
             raise AssertionError("Multiband Compressor controls did not change rendered audio")
 
+        maximize_frames = sample_rate
+        maximize_source = root / "peak-maximizer-source.wav"
+        maximize_output = root / "peak-maximizer-output.wav"
+        maximize_samples = [
+            round(0.1 * 32767 * math.sin(
+                2.0 * math.pi * 440.0 * frame / sample_rate))
+            for frame in range(maximize_frames)
+        ]
+        write_pcm16(maximize_source, sample_rate, maximize_samples)
+        maximize_args = [
+            str(executable), "render", str(maximize_source),
+            str(maximize_output), "--multiband-peak-maximize",
+        ]
+        for band in ("low", "mid", "high"):
+            maximize_args.extend((f"--multiband-{band}-threshold-db", "0"))
+            maximize_args.extend((f"--multiband-{band}-ratio", "1"))
+        subprocess.run(maximize_args, capture_output=True, text=True, check=True)
+        maximized = struct.unpack(
+            "<" + "f" * maximize_frames,
+            maximize_output.read_bytes()[44:])
+        maximized_peak = max(abs(value) for value in maximized)
+        if not all(math.isfinite(value) for value in maximized) or not (
+                0.95 < maximized_peak <= 1.0):
+            raise AssertionError(
+                "Offline peak maximizer did not approach 0 dBFS without clipping: "
+                f"peak={maximized_peak}")
+
         cross_band_samples = [
             round(32767 * (
                 0.4 * math.sin(2.0 * math.pi * 80.0 * frame / sample_rate) +

@@ -65,6 +65,12 @@ struct MultibandCompressorParameters {
     // default; when enabled, the shortest time is 20% of the manual setting.
     bool auto_attack_release = false;
 
+    // Project-authored adaptive sample-peak maximizer. It aims for 0 dBFS with
+    // linked stereo gain, instant peak limiting, 250 ms recovery, and at most
+    // +24 dB boost. Off preserves the existing output. This is not a ToneGrid
+    // control or a true-peak limiter.
+    bool peak_maximize = false;
+
     // These block-level roles are documented for Fractal MBC, but its guide
     // does not publish their ranges, defaults, or bypass choices. These values
     // and their behavior are project-authored.
@@ -79,11 +85,14 @@ struct MultibandCompressorParameters {
 // band has a stereo-linked detector and independent compression controls. The
 // linked detector, crossover design, parameter bounds/defaults, and ±4 output
 // safety ceiling are implementation choices, not claims of Fractal Audio
-// algorithm parity. An optional synchronized detector input is split through
-// the same crossovers and drives each matching band detector without changing
-// the program signal; its extra filter state is reserved in the object even
-// when the route is off. All state is fixed in the object; process() performs
-// no allocations and uses no lookahead buffer.
+// algorithm parity. The project-authored optional peak maximizer applies
+// stereo-linked sample-peak gain toward 0 dBFS, capped at +24 dB, with no
+// lookahead or fixed latency; true-peak oversampling is not provided. An
+// optional synchronized detector input is split through the same crossovers
+// and drives each matching band detector without changing the program signal;
+// its extra filter state is reserved in the object even when the route is off.
+// All state is fixed in the object; process() performs no allocations and uses
+// no lookahead buffer.
 class MultibandCompressor final : public Effect {
 public:
     explicit MultibandCompressor(
@@ -142,6 +151,10 @@ private:
     static constexpr float kAutoHoldMs = 40.0F;
     static constexpr float kLowBandAudioHighPassHz = 80.0F;
     static constexpr float kLowBandAudioHighPassRampMs = 8.0F;
+    static constexpr float kPeakMaximizerCeiling = 0.99999F;
+    static constexpr float kPeakMaximizerMaximumGain = 15.848932F;
+    static constexpr float kPeakMaximizerReleaseMs = 250.0F;
+    static constexpr float kPeakMaximizerDisableRampMs = 8.0F;
     static constexpr float kDenormalGuard = 1.0e-20F;
     static constexpr float kPi = 3.14159265358979323846F;
 
@@ -247,6 +260,13 @@ private:
     float low_band_audio_high_pass_target_mix_ = 0.0F;
     float low_band_audio_high_pass_mix_step_ = 0.0F;
     std::size_t low_band_audio_high_pass_ramp_remaining_ = 0U;
+    float peak_maximizer_envelope_ = 0.0F;
+    float peak_maximizer_target_gain_ = 1.0F;
+    float peak_maximizer_gain_ = 1.0F;
+    float peak_maximizer_release_coefficient_ = 0.0F;
+    float peak_maximizer_inverse_release_coefficient_ = 0.0F;
+    float peak_maximizer_disable_gain_step_ = 0.0F;
+    std::size_t peak_maximizer_disable_ramp_remaining_ = 0U;
 };
 
 } // namespace tabletfx

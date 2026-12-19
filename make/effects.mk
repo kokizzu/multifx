@@ -575,7 +575,7 @@ bench-poly-sustain:
 
 
 
-.PHONY: test-multiband-compressor web-test-multiband-compressor bench-multiband-compressor test-multiband-publish-selector
+.PHONY: test-multiband-compressor web-test-multiband-compressor web-test-multiband-compressor-cached bench-multiband-compressor test-multiband-publish-selector
 # Native three-band bass drive DSP verification and isolated callback benchmark.
 .PHONY: test-three-band-drive bench-three-band-drive
 test-three-band-drive:
@@ -590,6 +590,10 @@ test-multiband-compressor:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_offline --test-filter '^tabletfx_offline_cli_test$$' --verbose
 
 web-test-multiband-compressor: test-multiband-compressor web-build
+	$(PYTHON) scripts/web.py test-multiband-compressor
+
+# Reuse the last successful WASM build for fast browser-test iterations.
+web-test-multiband-compressor-cached:
 	$(PYTHON) scripts/web.py test-multiband-compressor
 
 bench-multiband-compressor:

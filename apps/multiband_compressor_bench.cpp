@@ -183,6 +183,8 @@ int main() {
     cross_band_link.cross_band_link = 1.0F;
     tabletfx::MultibandCompressorParameters low_band_audio_high_pass = defaults;
     low_band_audio_high_pass.low_band_audio_high_pass = true;
+    tabletfx::MultibandCompressorParameters peak_maximize = defaults;
+    peak_maximize.peak_maximize = true;
 
     std::cout << std::fixed << std::setprecision(4)
               << "Project-authored Multiband Compressor isolated DSP benchmark; "
@@ -197,6 +199,8 @@ int main() {
         run_profile({"manual-default-external", defaults, false, true});
     const bool low_band_audio_high_pass_ok = run_profile(
         {"low-band-audio-high-pass", low_band_audio_high_pass, false, false});
+    const bool peak_maximize_ok =
+        run_profile({"peak-maximize", peak_maximize, false, false});
     const bool auto_ok =
         run_profile({"auto-transient", auto_stress, true, false});
     const bool auto_external_ok =
@@ -207,7 +211,7 @@ int main() {
         {"cross-band-link-full-external", cross_band_link, true, true});
     return defaults_ok && defaults_external_ok && auto_ok && auto_external_ok &&
                    low_band_audio_high_pass_ok && cross_band_link_ok &&
-                   cross_band_link_external_ok
+                   cross_band_link_external_ok && peak_maximize_ok
                ? 0
                : 1;
 }

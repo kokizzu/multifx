@@ -758,9 +758,125 @@ void test_reset_block_invariance_finite_and_bounded_output() {
     }
 }
 
+void test_peak_maximizer_reaches_full_scale_without_sample_clipping() {
+    auto parameters = neutral_parameters();
+    require(!parameters.peak_maximize,
+            "peak maximizer must be off by default");
+    parameters.peak_maximize = true;
+
+    tabletfx::MultibandCompressor maximizer(48000.0F, 2U, parameters);
+    constexpr std::size_t frames = 48000U;
+    std::array<float, frames * 2U> quiet_guitar{};
+    for (std::size_t frame = 0U; frame < frames; ++frame) {
+        const float sample = 0.1F * std::sin(
+            2.0F * 3.14159265358979323846F * 440.0F *
+            static_cast<float>(frame) / 48000.0F);
+        quiet_guitar[frame * 2U] = sample * 0.5F;
+        quiet_guitar[frame * 2U + 1U] = sample;
+    }
+    maximizer.process(quiet_guitar, 2U);
+
+    float quiet_peak = 0.0F;
+    for (std::size_t frame = frames / 2U; frame < frames; ++frame) {
+        const float left = quiet_guitar[frame * 2U];
+        const float right = quiet_guitar[frame * 2U + 1U];
+        require(std::isfinite(left) && std::isfinite(right),
+                "peak maximizer emitted non-finite guitar audio");
+        quiet_peak = std::max(quiet_peak, std::abs(right));
+        require(std::abs(left - 0.5F * right) < 1.5e-3F,
+                "peak maximizer must link stereo gain to preserve image");
+    }
+    require(quiet_peak > 0.95F && quiet_peak <= 1.0F,
+            "peak maximizer did not approach unity without exceeding full scale");
+
+    auto hot_parameters = neutral_parameters();
+    hot_parameters.peak_maximize = true;
+    tabletfx::MultibandCompressor hot(48000.0F, 2U, hot_parameters);
+    std::array<float, 2048U> hot_signal{};
+    hot_signal.fill(2.0F);
+    hot.process(hot_signal, 2U);
+    for (float sample : hot_signal) {
+        require(std::isfinite(sample) && std::abs(sample) <= 1.0F,
+                "peak maximizer allowed a hot sample to clip");
+    }
+}
+
+void test_peak_maximizer_enable_and_disable_are_gapless() {
+    constexpr std::size_t block_frames = 128U;
+    constexpr std::size_t channels = 2U;
+    constexpr std::size_t enabled_blocks = 375U;
+    tabletfx::MultibandCompressorParameters parameters = neutral_parameters();
+    tabletfx::MultibandCompressor compressor(48000.0F, channels, parameters);
+    std::array<float, block_frames * channels> input{};
+    std::array<float, block_frames * channels> output{};
+    float previous_left = 0.0F;
+    float previous_right = 0.0F;
+    float largest_step = 0.0F;
+    bool no_silent_block = true;
+    bool finite_output = true;
+    const std::size_t allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+
+    const auto process_block = [&](std::size_t absolute_start_frame,
+                                   bool check_audible) {
+        double energy = 0.0;
+        for (std::size_t frame = 0U; frame < block_frames; ++frame) {
+            const float sample = 0.1F * std::sin(
+                2.0F * 3.14159265358979323846F * 440.0F *
+                static_cast<float>(absolute_start_frame + frame) / 48000.0F);
+            input[frame * channels] = sample;
+            input[frame * channels + 1U] = sample;
+        }
+        std::copy(input.begin(), input.end(), output.begin());
+        compressor.process(output, channels);
+        for (std::size_t frame = 0U; frame < block_frames; ++frame) {
+            const float left = output[frame * channels];
+            const float right = output[frame * channels + 1U];
+            finite_output = finite_output && std::isfinite(left) &&
+                            std::isfinite(right);
+            energy += static_cast<double>(left) * left +
+                      static_cast<double>(right) * right;
+            largest_step = std::max(largest_step,
+                std::max(std::abs(left - previous_left),
+                         std::abs(right - previous_right)));
+            previous_left = left;
+            previous_right = right;
+        }
+        if (check_audible) {
+            const double rms = std::sqrt(energy /
+                static_cast<double>(block_frames * channels));
+            no_silent_block = no_silent_block && rms > 1.0e-4;
+        }
+    };
+
+    process_block(0U, true);
+    parameters.peak_maximize = true;
+    compressor.set_parameters(parameters);
+    for (std::size_t block = 0U; block < enabled_blocks; ++block) {
+        process_block((block + 1U) * block_frames, true);
+    }
+    parameters.peak_maximize = false;
+    compressor.set_parameters(parameters);
+    for (std::size_t block = 0U; block < 4U; ++block) {
+        process_block((enabled_blocks + block + 1U) * block_frames, true);
+    }
+
+    const std::size_t allocations_after =
+        allocation_count.load(std::memory_order_relaxed);
+    require(no_silent_block,
+            "enabling or disabling peak maximization created a silent block");
+    require(finite_output,
+            "peak maximizer toggle emitted non-finite audio");
+    require(largest_step < 0.08F,
+            "peak maximizer enable/disable transition introduced an excessive sample step");
+    require(allocations_after == allocations_before,
+            "peak maximizer enable/disable transition allocated memory");
+}
+
 void test_process_does_not_allocate() {
     auto parameters = neutral_parameters();
     parameters.auto_attack_release = true;
+    parameters.peak_maximize = true;
     tabletfx::MultibandCompressor compressor(44100.0F, 2U, parameters);
     require(compressor.memory_bytes() == sizeof(compressor),
             "effect state should remain fixed in the processor object");
@@ -818,6 +934,8 @@ int main() {
         test_external_detector_validation_leakage_and_zero_allocations();
         test_cross_band_link_shares_gain_reduction_across_bands();
         test_low_band_audio_high_pass_is_opt_in_audio_only_and_smooth();
+        test_peak_maximizer_reaches_full_scale_without_sample_clipping();
+        test_peak_maximizer_enable_and_disable_are_gapless();
         test_process_does_not_allocate();
         std::cout << "All TabletFX multiband compressor tests passed.\n";
         return 0;

@@ -27,11 +27,21 @@ void MultibandCompressor::configure(
         ? sample_rate
         : 48000.0F;
     prepare_low_band_audio_high_pass();
+    peak_maximizer_release_coefficient_ = std::exp(
+        -1.0F / (sample_rate_ * kPeakMaximizerReleaseMs * 0.001F));
+    peak_maximizer_inverse_release_coefficient_ =
+        1.0F / peak_maximizer_release_coefficient_;
+    peak_maximizer_envelope_ = 0.0F;
+    peak_maximizer_target_gain_ = 1.0F;
+    peak_maximizer_gain_ = 1.0F;
+    peak_maximizer_disable_ramp_remaining_ = 0U;
+    peak_maximizer_disable_gain_step_ = 0.0F;
     set_parameters(parameters);
 }
 
 void MultibandCompressor::set_parameters(
     MultibandCompressorParameters parameters) noexcept {
+    const bool was_peak_maximize_enabled = parameters_.peak_maximize;
     const float maximum_frequency = sample_rate_ * 0.45F;
     const float maximum_low_mid = std::min(5000.0F, maximum_frequency);
     const float maximum_mid_high = std::min(10000.0F, maximum_frequency);
@@ -60,6 +70,21 @@ void MultibandCompressor::set_parameters(
     if (parameters.bypass_mode != MultibandBypassMode::Thru &&
         parameters.bypass_mode != MultibandBypassMode::Mute) {
         parameters.bypass_mode = MultibandBypassMode::Thru;
+    }
+
+    if (parameters.peak_maximize && !was_peak_maximize_enabled) {
+        peak_maximizer_envelope_ = 0.0F;
+        peak_maximizer_target_gain_ = 1.0F;
+        peak_maximizer_disable_ramp_remaining_ = 0U;
+        peak_maximizer_disable_gain_step_ = 0.0F;
+    } else if (!parameters.peak_maximize && was_peak_maximize_enabled) {
+        peak_maximizer_disable_ramp_remaining_ = std::max<std::size_t>(
+            1U, static_cast<std::size_t>(std::lround(
+                    static_cast<double>(sample_rate_) *
+                    kPeakMaximizerDisableRampMs / 1000.0)));
+        peak_maximizer_disable_gain_step_ =
+            (1.0F - peak_maximizer_gain_) /
+            static_cast<float>(peak_maximizer_disable_ramp_remaining_);
     }
 
     for (MultibandBandParameters& band : parameters.bands) {
@@ -321,12 +346,71 @@ void MultibandCompressor::process_impl(
             }
         }
 
+        float frame_peak = 0.0F;
         for (std::uint16_t channel = 0; channel < channels_; ++channel) {
             const float value = std::isfinite(output[channel])
                 ? output[channel]
                 : 0.0F;
-            interleaved[offset + channel] =
-                std::clamp(value, -kOutputLimit, kOutputLimit);
+            output[channel] = std::clamp(value, -kOutputLimit, kOutputLimit);
+            frame_peak = std::max(frame_peak, std::abs(output[channel]));
+        }
+
+        bool enforce_peak_ceiling = parameters_.peak_maximize;
+        if (parameters_.peak_maximize) {
+            const float released_peak = peak_maximizer_envelope_ *
+                peak_maximizer_release_coefficient_;
+            if (frame_peak > released_peak) {
+                peak_maximizer_envelope_ = frame_peak;
+                const float maximum_gain_peak =
+                    kPeakMaximizerCeiling / kPeakMaximizerMaximumGain;
+                peak_maximizer_target_gain_ = frame_peak > maximum_gain_peak
+                    ? kPeakMaximizerCeiling / frame_peak
+                    : kPeakMaximizerMaximumGain;
+            } else {
+                peak_maximizer_envelope_ = released_peak;
+                peak_maximizer_target_gain_ = std::min(
+                    kPeakMaximizerMaximumGain,
+                    peak_maximizer_target_gain_ *
+                        peak_maximizer_inverse_release_coefficient_);
+            }
+            if (peak_maximizer_target_gain_ < peak_maximizer_gain_) {
+                peak_maximizer_gain_ = peak_maximizer_target_gain_;
+            } else {
+                peak_maximizer_gain_ = peak_maximizer_target_gain_ -
+                    (peak_maximizer_target_gain_ - peak_maximizer_gain_) *
+                        peak_maximizer_release_coefficient_;
+            }
+        } else if (peak_maximizer_disable_ramp_remaining_ > 0U) {
+            peak_maximizer_gain_ += peak_maximizer_disable_gain_step_;
+            // A newly arriving transient can rise above full scale while the
+            // control is fading back to unity. Keep the ceiling active for
+            // the remaining transition samples, then return to normal MBC
+            // output behavior once the control is fully off.
+            if (frame_peak > 0.0F) {
+                peak_maximizer_gain_ = std::min(
+                    peak_maximizer_gain_,
+                    kPeakMaximizerCeiling / frame_peak);
+            }
+            enforce_peak_ceiling = true;
+            --peak_maximizer_disable_ramp_remaining_;
+            if (peak_maximizer_disable_ramp_remaining_ == 0U) {
+                peak_maximizer_gain_ = 1.0F;
+                peak_maximizer_envelope_ = 0.0F;
+                peak_maximizer_target_gain_ = 1.0F;
+                peak_maximizer_disable_gain_step_ = 0.0F;
+            }
+        } else {
+            peak_maximizer_envelope_ = 0.0F;
+            peak_maximizer_target_gain_ = 1.0F;
+            peak_maximizer_gain_ = 1.0F;
+        }
+
+        for (std::uint16_t channel = 0; channel < channels_; ++channel) {
+            float value = output[channel] * peak_maximizer_gain_;
+            if (enforce_peak_ceiling) {
+                value = std::clamp(value, -1.0F, 1.0F);
+            }
+            interleaved[offset + channel] = value;
         }
     }
 }
@@ -336,6 +420,11 @@ void MultibandCompressor::process_bypassed(
     if (parameters_.bypass_mode == MultibandBypassMode::Mute) {
         std::fill(interleaved.begin(), interleaved.end(), 0.0F);
     }
+    peak_maximizer_envelope_ = 0.0F;
+    peak_maximizer_target_gain_ = 1.0F;
+    peak_maximizer_gain_ = 1.0F;
+    peak_maximizer_disable_gain_step_ = 0.0F;
+    peak_maximizer_disable_ramp_remaining_ = 0U;
     (void)channels;
 }
 
@@ -356,6 +445,11 @@ void MultibandCompressor::reset() noexcept {
                   static_cast<float>(low_band_audio_high_pass_ramp_remaining_)
             : 0.0F;
     band_state_ = {};
+    peak_maximizer_envelope_ = 0.0F;
+    peak_maximizer_target_gain_ = 1.0F;
+    peak_maximizer_gain_ = 1.0F;
+    peak_maximizer_disable_gain_step_ = 0.0F;
+    peak_maximizer_disable_ramp_remaining_ = 0U;
     for (std::size_t band = 0; band < kBandCount; ++band) {
         effective_attack_ms_[band] = parameters_.bands[band].attack_ms;
         effective_release_ms_[band] = parameters_.bands[band].release_ms;

@@ -8410,11 +8410,18 @@ bool test_multiband_compressor_sidechain_option_parser() {
     constexpr std::array<std::string_view, 3U> wrong_effect_high_pass_args{
         "--effect", "peak-limiter",
         "--multiband-low-band-audio-high-pass"};
+    constexpr std::array<std::string_view, 3U> peak_maximize_args{
+        "--effect", "multiband-compressor",
+        "--multiband-peak-maximize"};
+    constexpr std::array<std::string_view, 3U> wrong_effect_peak_maximize_args{
+        "--effect", "peak-limiter",
+        "--multiband-peak-maximize"};
     return expect(parse_wasapi_live_host_options(defaults, options, error) &&
                       !options.multiband_compressor_external_sidechain &&
                       !options.multiband_compressor.low_band_audio_high_pass &&
+                      !options.multiband_compressor.peak_maximize &&
                       options.multiband_compressor.bands[0].ratio == 1.0F,
-                  "Multiband Compressor defaults to Block Input, disabled low-band audio high-pass, and neutral band ratios") &&
+                  "Multiband Compressor defaults to Block Input, disabled optional controls, and neutral band ratios") &&
            expect(parse_wasapi_live_host_options(external_args, options, error) &&
                       options.selected_effect == WasapiLiveEffectId::multiband_compressor &&
                       options.multiband_compressor_external_sidechain &&
@@ -8429,12 +8436,19 @@ bool test_multiband_compressor_sidechain_option_parser() {
                       options.selected_effect == WasapiLiveEffectId::multiband_compressor &&
                       options.multiband_compressor.low_band_audio_high_pass,
                   "parse the explicit project low-band audio high-pass option") &&
+           expect(parse_wasapi_live_host_options(
+                      peak_maximize_args, options, error) &&
+                      options.selected_effect == WasapiLiveEffectId::multiband_compressor &&
+                      options.multiband_compressor.peak_maximize,
+                  "parse the project peak-maximizer option") &&
            expect(parse_wasapi_live_host_options(block_args, options, error) &&
                       !options.multiband_compressor_external_sidechain,
                   "parse Multiband Compressor Block Input routing") &&
            expect(!parse_wasapi_live_host_options(wrong_effect_args, options, error) &&
                       !parse_wasapi_live_host_options(
                           wrong_effect_high_pass_args, options, error) &&
+                      !parse_wasapi_live_host_options(
+                          wrong_effect_peak_maximize_args, options, error) &&
                       !parse_wasapi_live_host_options(invalid_source_args, options, error) &&
                       !parse_wasapi_live_host_options(invalid_ratio_args, options, error) &&
                       !parse_wasapi_live_host_options(invalid_link_args, options, error),
@@ -8707,6 +8721,67 @@ bool test_multiband_compressor_external_sidechain_wasapi_path_and_performance() 
                       !benchmark_block.callback_failed() &&
                       !benchmark_external.callback_failed(),
                   "Multiband Compressor Windows block and external detector callbacks remain allocation-free");
+}
+
+bool test_wasapi_multiband_peak_maximizer() {
+    using tabletfx::MultibandCompressorParameters;
+    using tabletfx::audio::WasapiLiveEffectId;
+    using tabletfx::audio::WasapiLiveEffectProcessor;
+    using tabletfx::audio::WasapiRuntimeInfo;
+
+    constexpr WasapiRuntimeInfo runtime{48000U, 128U, 2U, 2U};
+    constexpr std::size_t frames = 128U;
+    constexpr std::size_t callbacks = 375U;
+    MultibandCompressorParameters parameters;
+    parameters.peak_maximize = true;
+    for (auto& band : parameters.bands) {
+        band.threshold_db = -60.0F;
+        band.ratio = 1.0F;
+        band.knee_db = 0.0F;
+    }
+
+    WasapiLiveEffectProcessor processor(WasapiLiveEffectId::multiband_compressor);
+    if (!expect(processor.configure_multiband_compressor(parameters) &&
+                    processor.configure_runtime(runtime),
+                "prepare the WASAPI peak maximizer")) {
+        return false;
+    }
+
+    std::array<float, frames * 2U> input{};
+    std::array<float, frames * 2U> output{};
+    float maximized_peak = 0.0F;
+    bool finite_and_bounded = true;
+    const std::size_t allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    for (std::size_t callback = 0U; callback < callbacks; ++callback) {
+        for (std::size_t frame = 0U; frame < frames; ++frame) {
+            const std::size_t absolute_frame = callback * frames + frame;
+            const float sample = 0.1F * std::sin(
+                6.28318530717958647692F * 440.0F *
+                static_cast<float>(absolute_frame) / 48000.0F);
+            input[frame * 2U] = sample;
+            input[frame * 2U + 1U] = sample;
+        }
+        WasapiLiveEffectProcessor::process_callback(
+            &processor, input.data(), 2U, output.data(), 2U,
+            static_cast<std::uint32_t>(frames));
+        for (const float sample : output) {
+            finite_and_bounded = finite_and_bounded && std::isfinite(sample) &&
+                                 std::abs(sample) <= 1.0F;
+            maximized_peak = std::max(maximized_peak, std::abs(sample));
+        }
+    }
+    const std::size_t allocations_after =
+        allocation_count.load(std::memory_order_relaxed);
+    if (!expect(finite_and_bounded && maximized_peak > 0.88F &&
+                    maximized_peak <= 0.90F &&
+                    allocations_before == allocations_after &&
+                    !processor.callback_failed(),
+                "WASAPI peak maximizer reaches the app's -1 dBFS output ceiling without clipping or callback allocation")) {
+        return false;
+    }
+
+    return true;
 }
 
 bool test_gate_expander_sidechain_option_parser() {
@@ -12754,6 +12829,7 @@ int main(int argc, char** argv) {
         std::string_view(argv[1]) == "--multiband-compressor-sidechain-only") {
         if (!test_multiband_compressor_sidechain_option_parser()) return 1;
         if (!test_multiband_compressor_external_sidechain_wasapi_path_and_performance()) return 1;
+        if (!test_wasapi_multiband_peak_maximizer()) return 1;
         return 0;
     }
     if (argc == 2 &&
@@ -12848,6 +12924,7 @@ int main(int argc, char** argv) {
     if (!test_fet_compressor_external_sidechain_wasapi_path_and_performance()) return 1;
     if (!test_multiband_compressor_sidechain_option_parser()) return 1;
     if (!test_multiband_compressor_external_sidechain_wasapi_path_and_performance()) return 1;
+    if (!test_wasapi_multiband_peak_maximizer()) return 1;
     if (!test_gate_expander_sidechain_option_parser()) return 1;
     if (!test_gate_expander_external_sidechain_wasapi_path_and_performance()) return 1;
     if (!test_auto_swell_sidechain_option_parser()) return 1;
