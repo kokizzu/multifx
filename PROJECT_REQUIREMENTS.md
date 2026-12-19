@@ -209,7 +209,13 @@ channel-specific. A CC pedal binding toggles only on a low-to-high edge at
 value 64 or greater. After queue overflow, report the loss and suppress stale
 queued CC events until a new release followed by a press. MIDI Learn must
 produce a candidate binding; the host persists it before committing the active
-map, and failed persistence must leave the old binding active. Device selection,
+map, and failed persistence must leave the old binding active. A bounded,
+platform-neutral version-1 binary binding-document codec now provides
+canonical ordering, CRC-32 validation, strict capacity/range checks, and
+fail-closed decode that leaves the active map untouched. The fixed document is
+at most 1,552 bytes; encoding/decoding has no dynamic allocation. The host must
+perform durable file I/O and atomic replacement off callback, then publish the
+candidate map only after the save succeeds. Device selection, actual durable
 global binding persistence, native/browser/Windows/Linux/Android command
 dispatch, and Learn UI are separate host integrations. This control core adds
 no DSP callback work, audio buffers, or input/output sample conversion. When a

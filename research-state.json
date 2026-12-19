@@ -14799,7 +14799,7 @@
             "continuous CC-to-parameter mapping",
             "scene-specific controller assignment"
           ],
-          "multifx_status": "A project-authored host-neutral fixed-capacity MIDI command core is published in 036e824b856d7bf574953ea6185265bbd6f2c9af. It handles channel-specific Program Change/preset and Control Change/pedal bindings, CC rising-edge commands at value >=64, staged Learn candidates, and observable overflow recovery. It has no device I/O or audio callback integration.",
+          "multifx_status": "A project-authored host-neutral fixed-capacity MIDI command core is published in 036e824b856d7bf574953ea6185265bbd6f2c9af. It handles channel-specific Program Change/preset and Control Change/pedal bindings, CC rising-edge commands at value >=64, staged Learn candidates, and observable overflow recovery. A bounded project-authored v1 binding-document codec is published in c44776091f5528c392998bce138eb750cc68caa2: maximum 1,552-byte document, canonical ordering, CRC-32, strict decoding, and candidate-map publication only after the host reports a successful save. It performs no file I/O, device I/O, or audio callback work; durable global storage and host dispatch remain unintegrated.",
           "next_step": "Add host-specific MIDI input selection, durable global binding storage, Learn UI, and preset/effect command dispatch separately for browser, Windows, Linux, and Android."
         },
         "user_pedal_library": {
