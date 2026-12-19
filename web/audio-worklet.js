@@ -4,6 +4,7 @@ import {
   SESSION_RECORDER_STATE,
   writeSessionRecorderBlock,
 } from "./session_recorder_ring.mjs";
+import { BassRackSnapshotProducer } from "./bass_rack_snapshot_ring.mjs";
 
 const SESSION_HEADER = SESSION_RECORDER_HEADER;
 const SESSION_STATE = SESSION_RECORDER_STATE;
@@ -103,6 +104,7 @@ const FIRST_EXTRA_EFFECT_INDEX = 96;
 const OUTPUT_LEVEL_INDEX = 94;
 const PEAK_LIMITER_INDEX = 95;
 const FOUR_OSC_GENERATOR_INDEX = EFFECTS.indexOf("four-osc-generator");
+const MULTIBAND_COMPRESSOR_INDEX = EFFECTS.indexOf("multiband-compressor");
 const MAX_BLOCK_FRAMES = 8192;
 const STATS_HEADER_WORDS = 2;
 const STATS_RING_BLOCKS = 512;
@@ -688,7 +690,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
     this.pendingLooperSlotImport = null;
     this.completedLooperSlotImport = null;
     this.inputIndex = 0;
+    this.workIndex = 0;
     this.outputIndex = 0;
+    this.bassRackProducer = null;
     this.stats = config.statsBuffer ? new Int32Array(config.statsBuffer) : null;
     this.statsFloats = config.statsBuffer ? new Float32Array(config.statsBuffer) : null;
     this.capture = config.captureBuffer ? new Float32Array(config.captureBuffer) : null;
@@ -794,6 +798,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         return;
       }
       this.inputIndex = module._tf_chain_input_buffer(this.chain) >>> 2;
+      this.workIndex = module._tf_chain_work_buffer(this.chain) >>> 2;
       this.outputIndex = module._tf_chain_output_buffer(this.chain) >>> 2;
       for (let i = 0; i < EFFECTS.length; i += 1) {
         module._tf_chain_set_enabled(this.chain, i, this.enabled[i] ? 1 : 0);
@@ -2771,6 +2776,49 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       this.setNamModelToneTilt(message);
       return;
     }
+    if (message.type === "bass-rack-snapshot-start") {
+      const buffer = message.buffer;
+      const channels = Number(message.channels);
+      const requestedSampleRate = Number(message.sampleRateHz);
+      if (!this.ready || this.bassRackProducer ||
+          typeof SharedArrayBuffer === "undefined" ||
+          !(buffer instanceof SharedArrayBuffer) || channels !== this.channels ||
+          !Number.isFinite(requestedSampleRate) ||
+          Math.abs(requestedSampleRate - globalThis.sampleRate) > 0.5 ||
+          typeof this.module?._tf_chain_multiband_compressor_band_gain_reduction_buffer !== "function") {
+        this.port.postMessage({
+          type: "bass-rack-snapshot-error",
+          message: "Bass Rack analysis requires a ready matching Float32 audio chain and cross-origin-isolated browser.",
+        });
+        return;
+      }
+      try {
+        this.bassRackProducer = new BassRackSnapshotProducer(buffer, {
+          maxBlockFrames: MAX_BLOCK_FRAMES,
+          preScratch: message.preScratch,
+        });
+      } catch (error) {
+        this.port.postMessage({
+          type: "bass-rack-snapshot-error",
+          message: `Bass Rack snapshot setup failed: ${String(error?.message || error)}`,
+        });
+        return;
+      }
+      this.port.postMessage({
+        type: "bass-rack-snapshot-started",
+        sampleRateHz: globalThis.sampleRate,
+        channels: this.channels,
+      });
+      return;
+    }
+    if (message.type === "bass-rack-snapshot-stop") {
+      if (this.bassRackProducer) {
+        this.bassRackProducer.dispose();
+        this.bassRackProducer = null;
+      }
+      this.port.postMessage({ type: "bass-rack-snapshot-stopped" });
+      return;
+    }
     if (message.type === "session-recorder-start") {
       const buffer = message.buffer;
       if (!this.ready || typeof SharedArrayBuffer === "undefined" ||
@@ -2859,6 +2907,10 @@ class TabletFxProcessor extends AudioWorkletProcessor {
     if (message.type === "dispose") {
       this.active = false;
       this.disposed = true;
+      if (this.bassRackProducer) {
+        this.bassRackProducer.dispose();
+        this.bassRackProducer = null;
+      }
       if (this.sessionRecorderControl && this.sessionRecorderActive) {
         Atomics.store(
           this.sessionRecorderControl, SESSION_HEADER.STATE,
@@ -5612,7 +5664,27 @@ class TabletFxProcessor extends AudioWorkletProcessor {
     }
     for (let effect = 0; effect < EFFECT_PIPELINE_EFFECT_COUNT; effect += 1) {
       const startMs = nowMs();
-      this.module._tf_chain_process_effect(this.chain, effect);
+      if (effect === MULTIBAND_COMPRESSOR_INDEX && this.bassRackProducer) {
+        const byteOffset = this.workIndex * Float32Array.BYTES_PER_ELEMENT;
+        const before = this.module.HEAPF32;
+        const captured = this.bassRackProducer.capturePreBlock(
+          before, byteOffset, frames, this.channels,
+        );
+        this.module._tf_chain_process_effect(this.chain, effect);
+        if (captured) {
+          const grIndex = this.module
+            ._tf_chain_multiband_compressor_band_gain_reduction_buffer(this.chain) >>> 2;
+          const after = this.module.HEAPF32;
+          const grLow = after[grIndex] || 0;
+          const grMid = after[grIndex + 1] || 0;
+          const grHigh = after[grIndex + 2] || 0;
+          this.bassRackProducer.commitPostBlock(
+            after, byteOffset, frames, this.channels, grLow, grMid, grHigh,
+          );
+        }
+      } else {
+        this.module._tf_chain_process_effect(this.chain, effect);
+      }
       const elapsedMs = nowMs() - startMs;
       if (this.stats) this.stats[ringOffset + effect] = Math.round(elapsedMs * 1000000);
     }

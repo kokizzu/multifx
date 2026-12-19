@@ -4524,6 +4524,21 @@ public:
         }
     }
 
+    [[nodiscard]] std::uintptr_t
+    multiband_compressor_band_gain_reduction_buffer() noexcept {
+        if (!effect_enabled(45U)) {
+            multiband_compressor_band_gain_reduction_snapshot_ = {};
+        } else {
+            const auto* compressor =
+                static_cast<const tabletfx::MultibandCompressor*>(
+                    effects_[45U].effect.get());
+            multiband_compressor_band_gain_reduction_snapshot_ =
+                compressor->gain_reduction_db_by_band();
+        }
+        return reinterpret_cast<std::uintptr_t>(
+            multiband_compressor_band_gain_reduction_snapshot_.data());
+    }
+
     void configure_delay_trails_on_bypass(bool enabled) noexcept {
         static_cast<tabletfx::Delay*>(effects_[21].effect.get())
             ->configure_trails_on_bypass(enabled);
@@ -8918,6 +8933,7 @@ private:
     bool fast_hard_gate_external_sidechain_ = false;
     bool gate_expander_external_sidechain_ = false;
     bool fractal_diatonic_external_guide_ = false;
+    std::array<float, 3U> multiband_compressor_band_gain_reduction_snapshot_{};
     std::vector<EffectEntry> effects_;
     std::vector<float> input_;
     std::vector<float> dry_;
@@ -9600,6 +9616,14 @@ TABLETFX_WASM_EXPORT float tf_chain_compressor_gain_reduction_db(
     return opaque == nullptr
                ? 0.0F
                : as_chain(opaque)->compressor_gain_reduction_db(index);
+}
+
+TABLETFX_WASM_EXPORT std::uintptr_t
+tf_chain_multiband_compressor_band_gain_reduction_buffer(
+    void* opaque) noexcept {
+    return opaque == nullptr
+               ? 0U
+               : as_chain(opaque)->multiband_compressor_band_gain_reduction_buffer();
 }
 
 TABLETFX_WASM_EXPORT std::uint32_t tf_chain_meter_flags(

@@ -1152,6 +1152,17 @@
           </fieldset>
         </div>
         <p class="hint">Independent Low, Mid, and High Peak/RMS compression with linked stereo detection, per-band Level/Mute, and optional even/odd harmonic coloration. Clean is the safe default. Dist2 and Dist3 use independent bounded project-authored shapers, not ToneGrid code or DSP/sound parity; switching ramps over 8 ms. Crossover ranges follow the Fractal guide; other bounds and filter behavior are project-authored. No look-ahead, added buffer, fixed algorithmic latency, or per-effect PCM conversion is used.</p>
+        <details id="bass-rack-analysis" class="bass-rack-analysis">
+          <summary>Bass Rack · pre/post spectrum and Low/Mid/High gain reduction</summary>
+          <p id="bass-rack-status" class="hint" role="status" aria-live="polite">Open this panel while playing guitar audio to analyze the signal around the Multiband Compressor.</p>
+          <canvas id="bass-rack-spectrum" width="800" height="300" role="img" aria-label="Channel-averaged pre and post Multiband Compressor spectrum with three band gain reduction"></canvas>
+          <div class="bass-rack-readings" aria-label="Bass Rack gain reduction">
+            <span>Low <output id="bass-rack-low-gr">— dB</output></span>
+            <span>Mid <output id="bass-rack-mid-gr">— dB</output></span>
+            <span>High <output id="bass-rack-high-gr">— dB</output></span>
+          </div>
+          <p class="hint">The tap copies the existing shared Float32 block immediately before and after the in-place MBC stage. A bounded shared ring feeds an off-thread FFT; it adds no effect, graph stage, ADC/DAC conversion, or fixed audio latency. Analysis is stopped when this panel is closed. Snapshot CPU is included in the MBC Worklet timing while active.</p>
+        </details>
       </div>
       <div class="effect-parameter-group" aria-label="Reverse Delay controls">
         <h3>Reverse Delay · project-authored</h3>

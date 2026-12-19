@@ -254,6 +254,11 @@ void test_cross_band_link_shares_gain_reduction_across_bands() {
             "the independent high-band reference was not measurable");
     require(linked_high < independent_high * 0.2,
             "full cross-band link did not share low-band gain reduction");
+    const auto linked_reduction = cross_linked.gain_reduction_db_by_band();
+    const auto [minimum_reduction, maximum_reduction] = std::minmax_element(
+        linked_reduction.begin(), linked_reduction.end());
+    require(*maximum_reduction - *minimum_reduction < 1.0e-4F,
+            "per-band gain-reduction reporting did not include full cross-band link");
 }
 
 void test_low_band_audio_high_pass_is_opt_in_audio_only_and_smooth() {

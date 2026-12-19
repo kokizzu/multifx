@@ -710,6 +710,21 @@ float MultibandCompressor::gain_reduction_db() const noexcept {
     return maximum_reduction_db;
 }
 
+std::array<float, 3> MultibandCompressor::gain_reduction_db_by_band() const noexcept {
+    std::array<float, kBandCount> reduction_db{};
+    float maximum_reduction_db = 0.0F;
+    for (std::size_t band = 0U; band < kBandCount; ++band) {
+        reduction_db[band] = compression_reduction_db(
+            band_state_[band].envelope, parameters_.bands[band]);
+        maximum_reduction_db = std::max(maximum_reduction_db, reduction_db[band]);
+    }
+    for (float& band_reduction_db : reduction_db) {
+        band_reduction_db += parameters_.cross_band_link *
+            (maximum_reduction_db - band_reduction_db);
+    }
+    return reduction_db;
+}
+
 void MultibandCompressor::advance_mix() noexcept {
     if (mix_ramp_remaining_ == 0U) {
         return;

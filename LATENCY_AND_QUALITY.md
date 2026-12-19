@@ -7727,6 +7727,51 @@ and is not a true-peak guarantee. Capture audio is converted once at the host
 input boundary, processed as shared Float32, and converted once at final
 output. No effect performs an intermediate ADC/DAC or PCM conversion.
 
+## Bass Rack pre/post spectrum view (2026-12-19)
+
+The existing Dynamics Multiband Compressor includes a collapsible, project-authored
+pre/post spectrum panel. While open during playback, the AudioWorklet copies
+samples from its shared in-place Float32 buffer immediately before and after
+MBC and captures the MBC's three gain-reduction values. An 8,192-frame
+single-producer/single-consumer `SharedArrayBuffer` ring carries seven floats
+per frame; a worker reads only the newest 2,048-frame window, drops stale
+frames, computes a Hann-windowed stereo spectrum, and draws through
+`OffscreenCanvas`. Closing the panel stops capture. The analysis window is
+visualization history, not fixed audio-path latency, and the view adds no
+effect row, graph stage, processing allocation, or persistent preset state.
+
+For a 48 kHz stereo browser run, the ring occupies 229,408 B, the preallocated
+AudioWorklet tap scratch occupies 65,536 B, and the worker reports 1,128,000 B
+of known backing storage (168,000 B for FFT/record arrays plus a 960,000 B
+800×300 canvas backing estimate). Those known buffers total 1,422,944 B
+(about 1.36 MiB); JavaScript object/runtime overhead is excluded. The worker's
+FFT/canvas processing measured 1.08% wall-time in HeadlessChrome 151. The
+AudioWorklet timer rounded both capture-off and capture-on MBC p95 to 1,000,000
+ns, or 37.5% of the 2.6667 ms callback budget. Its 1 ms resolution cannot
+resolve a reliable incremental callback CPU percentage; this is not evidence
+of zero tap cost. Snapshot work is included in MBC timing while active.
+
+`make -s test-bass-rack` passes the snapshot-ring, FFT, panel, and MBC tests;
+`make -s web-smoke-bass-rack` passes HeadlessChrome playback on the existing
+local prerecorded stereo Guitar-TECHS DI. It checks the captured pre/post
+signal without mutating the live WASM heap, bounded stale-frame handling,
+displayed gain reduction, and audible output within its 5% separate-capture
+RMS tolerance. The cached effect/preset continuity test reports no silent
+blocks, AudioWorklet restart, or chain/WASM memory growth. The project-wide
+requirements also keep effect toggles and prepared preset changes on the
+continuous callback path; these browser harness results do not replace
+physical endpoint listening. `make -s windows-cross-build` compiles the shared
+MBC API for MinGW; the analyzer UI itself is the browser/WASM view, and physical
+Windows browser/audio-device behavior remains untested.
+
+The endpoint path remains unchanged: the interface performs its hardware ADC
+at capture and DAC at render. A host converts endpoint PCM to Float32 once at
+chain entry, all effects and the analyzer tap share those Float32 samples, and
+the host converts the final output once before render. No effect performs an
+intermediate ADC/DAC, PCM-format conversion, or repeated device-rate
+conversion. Bass Rack copies are observational float snapshots, not another
+audio-processing stage.
+
 ## ToneGrid `feature/bassv1` partial three-band drive core (2026-12-19)
 
 The project-authored `ThreeBandDrive` core is an independently implemented

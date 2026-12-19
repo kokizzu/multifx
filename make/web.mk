@@ -4,3 +4,26 @@ web-test-three-band-drive: test-three-band-drive web-build
 
 web-smoke-three-band-drive:
 	$(PYTHON) scripts/web.py test-three-band-drive
+
+NODE ?= node
+.PHONY: test-bass-rack-spectrum-fft
+test-bass-rack-spectrum-fft:
+	$(NODE) --check web/bass_rack_spectrum_fft.mjs
+	$(NODE) --test web/bass_rack_spectrum_fft_test.mjs
+
+.PHONY: test-bass-rack-view test-bass-rack
+test-bass-rack-view:
+	$(NODE) --check web/bass_rack_view.mjs
+	$(NODE) --test web/bass_rack_view_test.mjs
+
+test-bass-rack: test-multiband-compressor test-bass-rack-snapshot-ring test-bass-rack-spectrum-fft test-bass-rack-view
+	$(NODE) --check web/bass_rack_spectrum_worker.mjs
+
+.PHONY: web-test-bass-rack
+web-test-bass-rack: test-bass-rack web-build
+	$(PYTHON) scripts/web.py test-bass-rack
+
+# Reuse the already-built WASM module for fast browser-test iteration.
+.PHONY: web-smoke-bass-rack
+web-smoke-bass-rack: test-bass-rack
+	$(PYTHON) scripts/web.py test-bass-rack

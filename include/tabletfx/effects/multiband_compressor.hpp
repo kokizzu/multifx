@@ -120,6 +120,10 @@ public:
     }
     // Maximum current reduction across unmuted bands; band/output level is excluded.
     [[nodiscard]] float gain_reduction_db() const noexcept override;
+    // Current per-band reduction after the configured cross-band link. A muted
+    // band's detector remains visible, matching the detector behavior used by
+    // the audio path; the caller may present mute state separately.
+    [[nodiscard]] std::array<float, 3> gain_reduction_db_by_band() const noexcept;
 
     void configure(float sample_rate,
                    MultibandCompressorParameters parameters) noexcept;

@@ -387,6 +387,7 @@ def build_web() -> None:
         "_tf_chain_set_panic_mute",
         "_tf_chain_meter_peak", "_tf_chain_meter_rms", "_tf_chain_meter_flags",
         "_tf_chain_compressor_gain_reduction_db",
+        "_tf_chain_multiband_compressor_band_gain_reduction_buffer",
         "_tf_chain_meter_invalid_samples", "_tf_chain_clear_meter_clip",
         "_tf_chain_set_tuner_reference", "_tf_chain_set_tuner_muted",
         "_tf_chain_tuner_generation", "_tf_chain_tuner_valid",
@@ -1916,6 +1917,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                        barber_pole_phaser_only: bool = False,
                        poly_sustain_only: bool = False,
                      multiband_compressor_only: bool = False,
+                     bass_rack_only: bool = False,
                  compressor_gain_reduction_only: bool = False,
                  pedal_compressor_sidechain_only: bool = False,
                  optical_compressor_sidechain_only: bool = False,
@@ -2167,7 +2169,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                                or reverse_reverb_only
                                or barber_pole_phaser_only
                                or poly_sustain_only
-                             or multiband_compressor_only or phrase_looper_only
+                             or multiband_compressor_only or bass_rack_only or phrase_looper_only
                              or compressor_gain_reduction_only
                              or pedal_compressor_sidechain_only
                              or optical_compressor_sidechain_only
@@ -2848,6 +2850,8 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
             url = base_url + "/web/index.html?selftest=reverse-reverb"
         elif barber_pole_phaser_only:
             url = base_url + "/web/index.html?selftest=barber-pole-phaser"
+        elif bass_rack_only:
+            url = base_url + "/web/index.html?selftest=bass-rack"
         elif multiband_compressor_only:
             url = base_url + "/web/index.html?selftest=multiband-compressor"
         elif compressor_gain_reduction_only:
@@ -3340,7 +3344,7 @@ def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = Fa
                 or nonlinear_reverb_only
                 or glooper_only or phrase_looper_only or shuffling_looper_only
                 or cabinet_ir_filters_only
-                or crisscross_delay_only or multiband_compressor_only
+                or crisscross_delay_only or multiband_compressor_only or bass_rack_only
                 or compressor_gain_reduction_only
                 or pedal_compressor_sidechain_only
                 or optical_compressor_sidechain_only
@@ -3780,6 +3784,7 @@ def main() -> None:
         "test-reverse-reverb",
         "test-barber-pole-phaser",
         "test-multiband-compressor",
+        "test-bass-rack",
         "test-compressor-gain-reduction",
         "test-pedal-compressor-sidechain",
         "test-optical-compressor-sidechain",
@@ -3946,6 +3951,8 @@ def main() -> None:
         browser_test(barber_pole_phaser_only=True)
     elif action == "test-multiband-compressor":
         browser_test(multiband_compressor_only=True)
+    elif action == "test-bass-rack":
+        browser_test(bass_rack_only=True)
     elif action == "test-compressor-gain-reduction":
         browser_test(compressor_gain_reduction_only=True)
     elif action == "test-xr1-cabinet-ir-filters":

@@ -9,6 +9,7 @@ import {
 import { inspectOggOpusIR, OGG_OPUS_IR_LIMITS } from "./ogg_opus.js";
 import { runMuffFuzzBrowserSmokeTest as runMuffFuzzBrowserSmokeTestModule } from "./muff_fuzz_smoke.js";
 import { BrowserSessionRecorder } from "./session_recorder.mjs";
+import "./bass_rack_view.mjs";
 import {
   completeSessionToneSnapshot,
   createSessionToneSnapshot,
@@ -4518,6 +4519,168 @@ async function runCompressorGainReductionBrowserSmokeTest(reference, captureView
     meterReadIntervalCallbacks: COMPRESSOR_GAIN_REDUCTION_READ_INTERVAL_BLOCKS,
     additionalCompressorStateBytes: 0,
     fixedAudioLatencyFrames: 0,
+  };
+}
+
+async function runBassRackBrowserSmokeTest(reference, captureView, captureBuffer) {
+  await processorReady;
+  if (!workletNode || !decodedAudio || !audioContext ||
+      decodedAudio.numberOfChannels !== 2 || reference.channels !== 2 || !stats) {
+    throw new Error("Bass Rack requires the local stereo guitar fixture, a ready Worklet, and shared timing telemetry.");
+  }
+  // The browser self-test creates an isolated processor with testOptions, so
+  // setupProcessor intentionally does not publish the app's normal ready event.
+  // Attach the observational Bass Rack view to this already-ready test node.
+  window.dispatchEvent(new CustomEvent("tabletfx-worklet-ready", {
+    detail: { node: workletNode, sampleRate: audioContext.sampleRate, channels: preparedChannels },
+  }));
+  const panel = document.querySelector("#bass-rack-analysis");
+  const spectrumStatus = document.querySelector("#bass-rack-status");
+  const effectInput = document.querySelector('[data-effect="45"]');
+  if (!panel || !spectrumStatus || !effectInput ||
+      !document.querySelector("#bass-rack-spectrum")) {
+    throw new Error("Bass Rack controls or spectrum canvas are missing.");
+  }
+
+  for (const band of multibandBandControls) {
+    band.threshold.value = "-60";
+    band.ratio.value = "8";
+    band.knee.value = "0";
+    band.attack.value = "0.1";
+    band.release.value = "50";
+    band.level.value = "0";
+    band.mute.checked = false;
+  }
+  updateMultibandCompressor();
+  // Keep the guitar route and output utilities while isolating MBC. The shared
+  // all-effects parity chain is intentionally very quiet and is not a useful
+  // audibility baseline for this observational meter test.
+  for (const checkbox of document.querySelectorAll("[data-effect]")) {
+    const index = Number(checkbox.dataset.effect);
+    const enabled = index === 0 || index === 45 || index === 94 || index === 95;
+    checkbox.checked = enabled;
+    workletNode.port.postMessage({ type: "enable", index, value: enabled });
+  }
+  effectInput.checked = true;
+
+  const capture = async () => {
+    workletNode.port.postMessage({ type: "reset" });
+    workletNode.port.postMessage({ type: "capture-reset" });
+    Atomics.store(captureView, 0, 0);
+    Atomics.store(captureView, 1, 0);
+    playbackOffset = 0;
+    playButton.click();
+    await Promise.race([
+      playTask,
+      new Promise((_, reject) => setTimeout(
+        () => reject(new Error("Timed out during Bass Rack guitar playback.")), 10000,
+      )),
+    ]);
+    await waitForCapture(captureView, reference.samples.length);
+    stopSource(false);
+    return new Float32Array(captureBuffer).slice(0, reference.samples.length);
+  };
+  const stageP95Nanoseconds = (startSequence, endSequence) => {
+    const first = Math.max(startSequence, endSequence - STATS_RING_BLOCKS);
+    const values = [];
+    for (let sequence = first; sequence < endSequence; sequence += 1) {
+      const slot = STATS_HEADER_WORDS +
+        ((sequence % STATS_RING_BLOCKS) * STATS_EFFECT_SLOTS) + 45;
+      const elapsed = stats[slot];
+      if (elapsed > 0) values.push(elapsed);
+    }
+    if (!values.length) return null;
+    values.sort((left, right) => left - right);
+    return values[Math.min(values.length - 1, Math.floor(values.length * 0.95))];
+  };
+  const outputSummary = (samples) => {
+    let peak = 0;
+    let sumSquares = 0;
+    for (const sample of samples) {
+      if (!Number.isFinite(sample)) throw new Error("Bass Rack playback produced a non-finite output sample.");
+      peak = Math.max(peak, Math.abs(sample));
+      sumSquares += sample * sample;
+    }
+    return { peak, rms: Math.sqrt(sumSquares / Math.max(samples.length, 1)) };
+  };
+  const baselineStart = Atomics.load(stats, 0);
+  const baseline = await capture();
+  const baselineEnd = Atomics.load(stats, 0);
+  const startMemory = {
+    chain: chainMemoryBytes,
+    wasm: wasmMemoryBytes,
+    effect: effectMemory[45],
+  };
+  panel.open = true;
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  const analysisStart = Atomics.load(stats, 0);
+  const analyzed = await capture();
+  const analysisEnd = Atomics.load(stats, 0);
+
+  const spectrumDeadline = performance.now() + 3000;
+  while (!spectrumStatus.textContent.includes(" Hz · 2048-frame ") &&
+         performance.now() < spectrumDeadline) {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  if (!spectrumStatus.textContent.includes(" Hz · 2048-frame ")) {
+    panel.open = false;
+    throw new Error(`Bass Rack did not publish an analyzed guitar window: ${spectrumStatus.textContent}`);
+  }
+  const activeSpectrumStatus = spectrumStatus.textContent;
+  const baselineMetrics = outputSummary(baseline);
+  const analysisMetrics = outputSummary(analyzed);
+  const rmsDifferencePercent = baselineMetrics.rms > 0
+    ? Math.abs(analysisMetrics.rms - baselineMetrics.rms) / baselineMetrics.rms * 100
+    : Infinity;
+  const peakDifferencePercent = baselineMetrics.peak > 0
+    ? Math.abs(analysisMetrics.peak - baselineMetrics.peak) / baselineMetrics.peak * 100
+    : Infinity;
+  const expectedBytes = 32 + 8192 * 28;
+  if (!(baselineMetrics.peak > 1e-6) || !(analysisMetrics.peak > 1e-6) ||
+      rmsDifferencePercent > 5 || peakDifferencePercent > 5 ||
+      !spectrumStatus.textContent.includes(`ring ${bytesLabel(expectedBytes)}`) ||
+      chainMemoryBytes !== startMemory.chain || wasmMemoryBytes !== startMemory.wasm ||
+      effectMemory[45] !== startMemory.effect) {
+    panel.open = false;
+    throw new Error(`Bass Rack must remain observational, audible, and outside chain/WASM allocation: rmsDifferencePercent=${rmsDifferencePercent}, peakDifferencePercent=${peakDifferencePercent}, baseline=${JSON.stringify(baselineMetrics)}, analyzed=${JSON.stringify(analysisMetrics)}, memory=${JSON.stringify(startMemory)}/${chainMemoryBytes}/${wasmMemoryBytes}/${effectMemory[45]}, status=${spectrumStatus.textContent}.`);
+  }
+  const budgetNanoseconds = 128 / audioContext.sampleRate * 1e9;
+  const baselineP95 = stageP95Nanoseconds(baselineStart, baselineEnd);
+  const analysisP95 = stageP95Nanoseconds(analysisStart, analysisEnd);
+  if (baselineP95 === null || analysisP95 === null) {
+    panel.open = false;
+    throw new Error("Bass Rack timing telemetry did not contain MBC callback samples.");
+  }
+  panel.open = false;
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  return {
+    fixture: "local stereo prerecorded guitar DI",
+    fftFrames: 2048,
+    sampleRateHz: audioContext.sampleRate,
+    ringBytes: expectedBytes,
+    workerSpectrumStatus: activeSpectrumStatus,
+    baselineOutput: baselineMetrics,
+    analysisOutput: analysisMetrics,
+    captureLevelDifferencePercent: {
+      rms: rmsDifferencePercent,
+      peak: peakDifferencePercent,
+      acceptedMaximum: 5,
+    },
+    chainMemoryBytes: chainMemoryBytes,
+    wasmMemoryBytes: wasmMemoryBytes,
+    effectMemoryBytes: effectMemory[45],
+    mbcCallbackP95: {
+      baselineNanoseconds: baselineP95,
+      withSnapshotNanoseconds: analysisP95,
+      baselineBudgetPercent: baselineP95 / budgetNanoseconds * 100,
+      withSnapshotBudgetPercent: analysisP95 / budgetNanoseconds * 100,
+      incrementalP95PercentagePoints: (analysisP95 - baselineP95) /
+        budgetNanoseconds * 100,
+      budgetNanoseconds,
+    },
+    noNewAudioBufferOrEndpointConversion: true,
+    audioLevelRemainsAudibleWithAnalysis:
+      rmsDifferencePercent <= 5 && peakDifferencePercent <= 5,
   };
 }
 
@@ -13843,6 +14006,9 @@ async function setupProcessor(testOptions = null) {
     if (sessionRecorder && sessionRecorder.node === workletNode) {
       await stopSessionRecording();
     }
+    window.dispatchEvent(new CustomEvent("tabletfx-worklet-disposed", {
+      detail: { node: workletNode },
+    }));
     for (const request of pendingConvolutionIRLoads.values()) {
       clearTimeout(request.timeout);
       request.reject(new Error("The audio processor was rebuilt while loading the convolution IR."));
@@ -13945,6 +14111,11 @@ async function setupProcessor(testOptions = null) {
        workletNode.port.postMessage({ type: "shuffling-looper-status-request" });
        updateDeluxeLooperOptions();
        workletNode.port.postMessage({ type: "deluxe-looper-status-request" });
+      if (!testOptions) {
+        window.dispatchEvent(new CustomEvent("tabletfx-worklet-ready", {
+          detail: { node: workletNode, sampleRate: context.sampleRate, channels },
+        }));
+      }
       resolveReady(message);
     } else if (message?.type === "output-dsp-applied") {
       outputDspMemoryBytes = Number(message.memoryBytes) || outputDspMemoryBytes;
@@ -62301,6 +62472,16 @@ async function runBrowserSelfTest() {
           testResult.dataset.status = "passed";
           testResult.textContent = JSON.stringify(focusedReport);
           document.title = "PASS · TabletFX Crystal Echoes browser test";
+          return;
+        }
+        if (new URLSearchParams(location.search).get("selftest") === "bass-rack") {
+          testResult.textContent = "Analyzing local stereo guitar around the Multiband Compressor…";
+          const bassRackSmoke = await runBassRackBrowserSmokeTest(
+            reference, captureView, captureBuffer,
+          );
+          testResult.dataset.status = "passed";
+          testResult.textContent = JSON.stringify(bassRackSmoke);
+          document.title = "PASS · TabletFX Bass Rack browser test";
           return;
         }
         if (new URLSearchParams(location.search).get("selftest") === "multiband-compressor") {

@@ -214,6 +214,11 @@ h2 { margin-bottom: 0; font-size: 1.12rem; letter-spacing: -0.02em; }
 .effect-parameter-group[aria-label="Three-band compressor controls"] .gain-controls:last-of-type { grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; }
 .multiband-band { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; margin: 0; padding: 12px; border: 1px solid #293442; border-radius: 10px; }
 .multiband-band legend { padding: 0 6px; color: #dce5ef; font-weight: 700; }
+.bass-rack-analysis { margin-top: 16px; padding: 12px; border: 1px solid #344152; border-radius: 10px; background: #101720; }
+.bass-rack-analysis summary { color: #dce5ef; font-weight: 700; cursor: pointer; }
+.bass-rack-analysis canvas { display: block; width: 100%; height: auto; margin-top: 10px; border-radius: 8px; background: #101720; }
+.bass-rack-readings { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 10px 0; color: #c9f3e8; font-size: 0.75rem; font-variant-numeric: tabular-nums; }
+.bass-rack-readings span { display: flex; justify-content: space-between; gap: 8px; }
 .toggle-control { display: flex; align-items: center; gap: 8px; min-height: 40px; color: #dce5ef; }
 .toggle-control input { width: 18px; height: 18px; }
 .slicer-global-controls { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-bottom: 18px; }
@@ -280,6 +285,7 @@ code { padding: 2px 5px; border-radius: 5px; background: #222b38; color: #d7e2ee
   .learn-notes-field { grid-column: auto; }
   .runtime-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .meter-grid { grid-template-columns: 1fr; }
+  .bass-rack-readings { grid-template-columns: 1fr; }
   .mix-control { width: 100%; grid-template-columns: auto auto; }
   .mix-control input { width: 100%; }
   .gain-controls { grid-template-columns: 1fr; gap: 12px; }
