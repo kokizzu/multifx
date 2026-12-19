@@ -75,6 +75,45 @@
   },
   "completed_checkpoints": [
     {
+      "name": "ToneGrid-inspired Cabinet IR preset asset packaging",
+      "date": "2026-12-20",
+      "category": "Cabinet IR library preset association",
+      "source_revision": {
+        "branch": "main",
+        "commit": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "tree": "805ded65b61b76758a352598e5baf7a9a2d0cf5f",
+        "verified_at": "2026-12-20"
+      },
+      "feature": "Package one selected Cabinet IR from a complete fresh native library scan under the preset asset root and bind it with an exact-hash AssetRef.",
+      "project_controls": {
+        "source": "Only complete fresh snapshots are accepted; persistent cached metadata must be refreshed before packaging. Source path components, bytes, SHA-256, WAV metadata, and provenance bounds are revalidated.",
+        "destination": "Write cabinet-ir/<sha256>.wav beneath the preset asset root using a same-directory temporary and atomic replacement. Reuse an existing file only when its exact bytes and SHA-256 match; reject corrupt or linked files.",
+        "identity": "Return an impulse_response AssetRef with the full lowercase SHA-256, portable relative path, and bounded provenance. Empty provenance fields become explicit Unknown; malformed UTF-8 or oversized fields reject before creating preset assets."
+      },
+      "verification": {
+        "native": "make -s test-cabinet-ir-library-native passes exact-byte packaging, idempotent reuse, AssetRef validation, stale-cache and changed-source rejection, corrupt destination preservation, source symlink rejection, and invalid provenance rejection before output creation.",
+        "audio_graph": "make -s test-preset-graph-cabinet-ir packages a fixture from a fresh scan, validates and loads its AssetRef, then checks audible allocation-free 256-frame scene enable/bypass transitions.",
+        "windows": "make -s windows-cross-build compiles and links the updated filesystem and packaging implementation with MinGW; Windows filesystem runtime is not claimed as tested.",
+        "audio_boundary": "0% audio-callback DSP; no DSP state, audio buffer, PCM conversion, endpoint ADC/DAC work, or algorithmic latency is added. Packaging runs on a control/worker thread; the graph retains shared Float32 effects and the existing prepared gapless switch.",
+        "resource_measurement": "Source WAV input is capped at 16 MiB. Control-thread packaging CPU/RSS and prepared graph-transition overlap CPU/memory are not measured."
+      },
+      "remaining": [
+        "Add capture recommendations and persisted lock/bypass behavior.",
+        "Wire native/browser/Windows/Linux/Android user/factory selection and restore; test platform filesystem behavior and asset-bearing live hosts.",
+        "Measure prepared graph-transition overlap CPU/memory and perform physical playback/listening checks."
+      ],
+      "official_sources": {
+        "urls": [
+          "https://github.com/gbenselum/tonegrid-source/commit/d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Content/Cabinets/CabinetFolders.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Content/Cabinets/CabinetBrowser.h"
+        ]
+      },
+      "qualification": "This is a native control-thread package API, not the full searchable or cross-platform Cabinet IR workflow. The public ToneGrid source main remains d1c6c58d9d4c36f3e6686228d0570c43df66004e; a148f8d77df108d98e5be14ebc354c0a29e05820 is unmerged feature/bassv1 and d37e80a8acfa8de8151a287241f48f205c21da70 is a separate proposal-only branch. ToneGrid code is AGPL-3.0-only; third-party captures, IRs, presets, and media retain separate terms. No ToneGrid code or assets were copied.",
+      "implementation_commit": "500e64a2a59bc87d6c9339a4ff8b8d8b6dc64b8f",
+      "status": "Native fresh-scan Cabinet IR packaging is published in 500e64a2a59bc87d6c9339a4ff8b8d8b6dc64b8f on upstream main. Linux packaging and gapless graph tests plus the MinGW compile/link pass. Capture recommendations, lock/bypass persistence, UI/host routes, Android, transition overlap measurement, and manual playback remain open."
+    },
+    {
       "name": "ToneGrid-inspired persistent native Cabinet IR library index",
       "date": "2026-12-20",
       "category": "Cabinet IR library indexing",
@@ -15420,6 +15459,45 @@
     }
   ],
   "active_goal_checkpoints": [
+    {
+      "name": "ToneGrid-inspired Cabinet IR preset asset packaging",
+      "date": "2026-12-20",
+      "category": "Cabinet IR library preset association",
+      "source_revision": {
+        "branch": "main",
+        "commit": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "tree": "805ded65b61b76758a352598e5baf7a9a2d0cf5f",
+        "verified_at": "2026-12-20"
+      },
+      "feature": "Package one selected Cabinet IR from a complete fresh native library scan under the preset asset root and bind it with an exact-hash AssetRef.",
+      "project_controls": {
+        "source": "Only complete fresh snapshots are accepted; persistent cached metadata must be refreshed before packaging. Source path components, bytes, SHA-256, WAV metadata, and provenance bounds are revalidated.",
+        "destination": "Write cabinet-ir/<sha256>.wav beneath the preset asset root using a same-directory temporary and atomic replacement. Reuse an existing file only when its exact bytes and SHA-256 match; reject corrupt or linked files.",
+        "identity": "Return an impulse_response AssetRef with the full lowercase SHA-256, portable relative path, and bounded provenance. Empty provenance fields become explicit Unknown; malformed UTF-8 or oversized fields reject before creating preset assets."
+      },
+      "verification": {
+        "native": "make -s test-cabinet-ir-library-native passes exact-byte packaging, idempotent reuse, AssetRef validation, stale-cache and changed-source rejection, corrupt destination preservation, source symlink rejection, and invalid provenance rejection before output creation.",
+        "audio_graph": "make -s test-preset-graph-cabinet-ir packages a fixture from a fresh scan, validates and loads its AssetRef, then checks audible allocation-free 256-frame scene enable/bypass transitions.",
+        "windows": "make -s windows-cross-build compiles and links the updated filesystem and packaging implementation with MinGW; Windows filesystem runtime is not claimed as tested.",
+        "audio_boundary": "0% audio-callback DSP; no DSP state, audio buffer, PCM conversion, endpoint ADC/DAC work, or algorithmic latency is added. Packaging runs on a control/worker thread; the graph retains shared Float32 effects and the existing prepared gapless switch.",
+        "resource_measurement": "Source WAV input is capped at 16 MiB. Control-thread packaging CPU/RSS and prepared graph-transition overlap CPU/memory are not measured."
+      },
+      "remaining": [
+        "Add capture recommendations and persisted lock/bypass behavior.",
+        "Wire native/browser/Windows/Linux/Android user/factory selection and restore; test platform filesystem behavior and asset-bearing live hosts.",
+        "Measure prepared graph-transition overlap CPU/memory and perform physical playback/listening checks."
+      ],
+      "official_sources": {
+        "urls": [
+          "https://github.com/gbenselum/tonegrid-source/commit/d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Content/Cabinets/CabinetFolders.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Content/Cabinets/CabinetBrowser.h"
+        ]
+      },
+      "qualification": "This is a native control-thread package API, not the full searchable or cross-platform Cabinet IR workflow. The public ToneGrid source main remains d1c6c58d9d4c36f3e6686228d0570c43df66004e; a148f8d77df108d98e5be14ebc354c0a29e05820 is unmerged feature/bassv1 and d37e80a8acfa8de8151a287241f48f205c21da70 is a separate proposal-only branch. ToneGrid code is AGPL-3.0-only; third-party captures, IRs, presets, and media retain separate terms. No ToneGrid code or assets were copied.",
+      "implementation_commit": "500e64a2a59bc87d6c9339a4ff8b8d8b6dc64b8f",
+      "status": "Native fresh-scan Cabinet IR packaging is published in 500e64a2a59bc87d6c9339a4ff8b8d8b6dc64b8f on upstream main. Linux packaging and gapless graph tests plus the MinGW compile/link pass. Capture recommendations, lock/bypass persistence, UI/host routes, Android, transition overlap measurement, and manual playback remain open."
+    },
     {
       "name": "ToneGrid-inspired persistent native Cabinet IR library index",
       "date": "2026-12-20",

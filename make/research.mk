@@ -1566,6 +1566,23 @@ verify-tonegrid-cabinet-ir-index-checkpoint:
 test-tonegrid-cabinet-ir-index-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_cabinet_ir_index_checkpoint.py
 
+# Published native Cabinet IR preset-asset packaging implementation record.
+.PHONY: plan-tonegrid-cabinet-ir-packaging-checkpoint \
+	apply-tonegrid-cabinet-ir-packaging-checkpoint \
+	verify-tonegrid-cabinet-ir-packaging-checkpoint \
+	test-tonegrid-cabinet-ir-packaging-checkpoint
+plan-tonegrid-cabinet-ir-packaging-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_cabinet_ir_packaging_checkpoint.py plan
+
+apply-tonegrid-cabinet-ir-packaging-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_cabinet_ir_packaging_checkpoint.py apply
+
+verify-tonegrid-cabinet-ir-packaging-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_cabinet_ir_packaging_checkpoint.py verify
+
+test-tonegrid-cabinet-ir-packaging-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_cabinet_ir_packaging_checkpoint.py
+
 # Published native NAM A2 Full/Lite quality implementation record.
 .PHONY: plan-tonegrid-nam-quality-implementation \
 	apply-tonegrid-nam-quality-implementation \
