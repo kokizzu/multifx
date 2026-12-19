@@ -78,17 +78,22 @@ The ToneGrid-style Off/Transpose/Octaver PitchEngine is implemented as a separat
 
 ## TRI-DRIVE-inspired project-authored drive voices
 
-The existing ThreeBandDrive keeps its clean Low band and now offers independent
-base-rate voices for Mid (Soft, Tube, Grind, Fuzz) and High (Soft, Tube, Fizz).
-Soft with both drive controls at zero remains the neutral default. Voice changes
-crossfade over 10 ms; the core adds no fixed samples of latency, audio buffer,
-callback allocation, or per-effect ADC/DAC conversion. The browser/WASM picker
-exposes the selectors, and the Windows WASAPI live host accepts startup voice
-choices. These choices are not yet persisted in saved presets, and Linux/Android
-live-host routes are not implemented. The shaping remains at base rate and can
-alias; Mid/High oversampling, cabinet/IR, and post-EQ still need separate
-latency/alignment and CPU/memory evaluation. This independently authored effect
-does not copy ToneGrid code/assets or claim ToneGrid DSP or sound parity.
+The existing ThreeBandDrive keeps its clean Low band and offers project-authored
+Mid voices (Soft, Tube, Grind, Fuzz) and High voices (Soft, Tube, Fizz). Soft
+with both drive controls at zero remains the neutral default. The 1x setting is
+the lowest-latency path. Optional 4x processing uses prepared 17-tap halfband
+filters on Mid/High, delays Low and the block-Mix dry leg to align all bands, and
+adds 12 frames (0.25 ms at 48 kHz). Quality changes crossfade over 10 ms.
+Browser/WASM and Windows WASAPI expose the controls; choices are not yet saved
+in presets, and Linux/Android live-host routes are not implemented. On a Ryzen 9
+5950X Release benchmark at 48 kHz stereo/128 frames, 4x Fuzz/Fizz uses 1.4869%
+of the 2.667 ms callback budget at p95, with 1,744 B effect state, no callback
+allocations, and no deadline misses in 20,000 callbacks. The same 7 kHz high-Fizz
+probe measured 35.30 dB less 13 kHz alias energy at 4x than 1x. The 4x route
+stays in the shared Float32 chain: endpoint input is decoded once and output is
+encoded once, with no per-effect ADC/DAC conversion. Integrated cabinet/IR,
+post-EQ and saved state remain separate work. This independent effect does not
+copy ToneGrid code/assets or claim ToneGrid DSP or sound parity.
 
 ## ToneGrid application workflow coverage
 
@@ -163,16 +168,18 @@ with those host integrations.
 The same unmerged branch's TRI-DRIVE has selectable Tube, Grind, Fuzz, Fizz,
 and NAM characters, 4x oversampling for Mid/High, a Mid+High cabinet path, an
 optional custom 512-tap mono FIR, pre-drive band filters, Mid presence, seven
-post-EQ bands, per-band levels/mute/solo, and Blend. The current project
-ThreeBandDrive is a base-rate partial core with browser and Windows routes; its
-mode, oversampling, integrated cabinet, post-EQ, Linux, and saved-state routes
-remain open. ToneGrid does not publish a measured end-to-end latency for these
-branch paths. Its source compensates Low/dry against the oversampled Mid stage,
-but cabinet/IR delay and phase are not aligned to the clean Low band, and NAM
-bypasses the oversampler. Filter preparation and some mode switches occur
-abruptly in the source. Multifx must prepare coefficients off-callback, smooth
-or crossfade state changes, and measure/align all bands and dry audio before
-adding oversampling or cab/IR processing. See the pinned
+post-EQ bands, per-band levels/mute/solo, and Blend. The project ThreeBandDrive
+now has independently authored selectable modes and optional 4x processing in
+native, browser/WASM, and Windows paths; its integrated cabinet/IR, post-EQ,
+Linux/Android routes, and saved state remain open. ToneGrid does not publish a
+measured end-to-end latency for these branch paths. Its source compensates
+Low/dry against the oversampled Mid stage, but cabinet/IR delay and phase are
+not aligned to the clean Low band, and NAM bypasses the oversampler. Filter
+preparation and some mode switches occur abruptly in the source. Multifx's
+separate 4x path prepares coefficients off-callback, crossfades quality over
+10 ms, and aligns Low/Mid/High and block-Mix dry audio; this is not ToneGrid DSP
+or sound parity. Cabinet/IR latency and phase must be measured before adding
+that path. See the pinned
 [`TriDriveProcessor.h`](https://github.com/gbenselum/tonegrid-source/blob/a148f8d77df108d98e5be14ebc354c0a29e05820/Source/Effects/TriDrive/TriDriveProcessor.h),
 [`Saturators.h`](https://github.com/gbenselum/tonegrid-source/blob/a148f8d77df108d98e5be14ebc354c0a29e05820/Source/Effects/Multiband/Saturators.h),
 and [`ThreeBandSplitter.h`](https://github.com/gbenselum/tonegrid-source/blob/a148f8d77df108d98e5be14ebc354c0a29e05820/Source/Effects/Multiband/ThreeBandSplitter.h).
@@ -199,13 +206,13 @@ ToneGrid DSP or sound parity. See the pinned [parameter validator](https://githu
 and [UI bounds](https://github.com/gbenselum/tonegrid-source/blob/a148f8d77df108d98e5be14ebc354c0a29e05820/Source/Modules/Play/UI/BassRackView.h).
 
 The unmerged `feature/bassv1` TRI-DRIVE now has an independently authored
-partial native core and a Windows WASAPI live-host route. The host prepares
-the processor before capture, keeps the shared Float32 graph, and uses the
-existing 256-frame effect transition for bypass/re-enable. The Windows route
-reports 216 B effect state, zero fixed algorithmic latency, and no callback
-allocations in its focused prerecorded-guitar test. This does not implement
-ToneGrid's oversampling, named drive modes, cab/IR, or post-EQ, and does not
-claim DSP or sound parity. The separate Bass Rack spectrum panel does not
+partial core and a Windows WASAPI live-host route. The host prepares the
+processor before capture, keeps the shared Float32 graph, and uses the existing
+256-frame effect transition for bypass/re-enable. The project now also offers
+optional, independently authored 4x Mid/High processing with 12-frame aligned
+latency and a 10 ms quality crossfade; it does not copy ToneGrid's oversampler
+or claim DSP or sound parity. The cabinet/IR, post-EQ, saved-state, and Linux
+live-host routes remain open. The separate Bass Rack spectrum panel does not
 implement TRI-DRIVE or the branch's eight macro presets and serialization. The
 categorized browser/WASM picker also exposes
 ID 163 and verifies neutral passthrough plus live on/off continuity on the same

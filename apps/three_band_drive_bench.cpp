@@ -42,16 +42,54 @@ double percent_of_deadline(double nanoseconds) {
     return 100.0 * nanoseconds / kDeadlineNanoseconds;
 }
 
+float alias_amplitude(bool oversampling_4x) {
+    constexpr std::size_t frame_count = 48000U;
+    constexpr float input_frequency_hz = 7000.0F;
+    tabletfx::ThreeBandDrive effect(kSampleRateHz, 1U);
+    auto parameters = effect.parameters();
+    parameters.high_drive = 4.0F;
+    parameters.high_character = tabletfx::ThreeBandDriveCharacter::Fizz;
+    parameters.oversampling_4x = oversampling_4x;
+    effect.set_parameters(parameters);
+    effect.reset();
+
+    std::vector<float> samples(frame_count);
+    constexpr double kTwoPi = 6.28318530717958647692;
+    for (std::size_t frame = 0U; frame < frame_count; ++frame) {
+        samples[frame] = 0.65F * static_cast<float>(std::sin(
+            kTwoPi * static_cast<double>(input_frequency_hz) *
+            static_cast<double>(frame) / kSampleRateHz));
+    }
+    effect.process(samples, 1U);
+
+    constexpr float probe_frequency_hz = 13000.0F;
+    double real = 0.0;
+    double imaginary = 0.0;
+    std::size_t count = 0U;
+    for (std::size_t frame = 6000U; frame < samples.size(); ++frame) {
+        const double phase = kTwoPi * static_cast<double>(probe_frequency_hz) *
+                             static_cast<double>(frame) / kSampleRateHz;
+        real += static_cast<double>(samples[frame]) * std::cos(phase);
+        imaginary -= static_cast<double>(samples[frame]) * std::sin(phase);
+        ++count;
+    }
+    return static_cast<float>(2.0 * std::sqrt(real * real + imaginary * imaginary) /
+                              static_cast<double>(count));
+}
+
 bool run_benchmark(const std::string_view scenario,
                    const tabletfx::ThreeBandDriveCharacter mid_character,
                    const tabletfx::ThreeBandDriveCharacter high_character,
-                   const bool alternate_mid_mode = false) {
+                   const bool alternate_mid_mode = false,
+                   const bool oversampling_4x = false,
+                   const bool alternate_oversampling = false) {
     tabletfx::ThreeBandDrive effect(kSampleRateHz, kChannels);
     auto parameters = effect.parameters();
     parameters.mid_drive = 2.8F;
     parameters.high_drive = 2.2F;
     parameters.mid_character = mid_character;
     parameters.high_character = high_character;
+    parameters.oversampling_4x = oversampling_4x;
     effect.set_parameters(parameters);
 
     std::array<float, kSamplesPerCallback> input{};
@@ -80,6 +118,10 @@ bool run_benchmark(const std::string_view scenario,
             parameters.mid_character = mid_mode_is_tube
                                            ? tabletfx::ThreeBandDriveCharacter::Tube
                                            : tabletfx::ThreeBandDriveCharacter::Grind;
+            effect.set_parameters(parameters);
+        }
+        if (alternate_oversampling && callback % 5U == 0U) {
+            parameters.oversampling_4x = !parameters.oversampling_4x;
             effect.set_parameters(parameters);
         }
         block = input;
@@ -113,7 +155,8 @@ bool run_benchmark(const std::string_view scenario,
     std::cout << std::fixed << std::setprecision(4)
               << "scenario=" << scenario
               << " object_state_bytes=" << effect.memory_bytes()
-              << " fixed_audio_path_latency_frames=0"
+              << " fixed_audio_path_latency_frames="
+              << effect.fixed_latency_frames()
               << " warmup_callbacks=" << kWarmupCallbacks
               << " measured_callbacks=" << kMeasuredCallbacks
               << " callback_allocations=" << allocations
@@ -166,7 +209,7 @@ int main() {
               << "128 frames; callback deadline="
               << kDeadlineNanoseconds / 1'000'000.0
               << " ms; 20,000 measured callbacks per scenario\n"
-              << "Drive shaping remains base-rate; alias products are possible.\n";
+              << "1x remains the neutral default; 4x uses prepared linear-phase FIRs.\n";
     bool passed = true;
     passed = run_benchmark("Soft/Soft", Character::Soft, Character::Soft) && passed;
     passed = run_benchmark("Tube/Soft", Character::Tube, Character::Soft) && passed;
@@ -177,5 +220,19 @@ int main() {
     passed = run_benchmark("Grind/Fizz", Character::Grind, Character::Fizz) && passed;
     passed = run_benchmark("switching-Tube-Grind/Fizz", Character::Tube,
                            Character::Fizz, true) && passed;
+    passed = run_benchmark("4x-Fuzz/Fizz", Character::Fuzz,
+                           Character::Fizz, false, true) && passed;
+    passed = run_benchmark("switching-1x-4x", Character::Fuzz,
+                           Character::Fizz, false, false, true) && passed;
+    const float alias_1x = alias_amplitude(false);
+    const float alias_4x = alias_amplitude(true);
+    const double alias_reduction_db = 20.0 * std::log10(
+        static_cast<double>(alias_4x) / std::max(1.0e-12F, alias_1x));
+    std::cout << std::fixed << std::setprecision(6)
+              << "alias_probe=13kHz input=7kHz high_drive=4 character=Fizz"
+              << " alias_1x_amplitude=" << alias_1x
+              << " alias_4x_amplitude=" << alias_4x
+              << " reduction_db=" << alias_reduction_db << '\n';
+    passed = passed && alias_1x > 1.0e-4F && alias_4x < alias_1x * 0.5F;
     return passed ? 0 : 1;
 }

@@ -494,7 +494,7 @@ const EFFECT_NAMES = [
   "Grunt Boost · project-authored, no Fender parity",
   "Treble Booster · project-authored high-pass boost, no Rangemaster parity",
   "Dattorro Reverb · project-authored plate-class tank",
-  "Three-Band Drive · project-authored partial base-rate design",
+  "Three-Band Drive · project-authored partial 1x/4x design",
 ];
 const phaseInvertByEffect = new Uint8Array(EFFECT_NAMES.length);
 const blockMixPercentByEffect = new Uint8Array(EFFECT_NAMES.length).fill(100);
@@ -679,7 +679,7 @@ const DEFAULT_PARAMETERS = {
   chamberReverb: [0.22, 1.35, 8, 0.75, 0.72, 0.40, 8000, 80, 0, 0,
     1, 0, 0, 2, 0, 0],
   dattorroReverb: [0, 1.5, 12, 40, 15],
-  threeBandDrive: [180, 2500, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+  threeBandDrive: [180, 2500, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
   greerLightspeed: [0.25, 0.5, 0, 10],
   gruntBoostDb: 0,
   trebleBooster: [500, 6, 0, 1, 10],
@@ -1769,6 +1769,7 @@ const threeBandDriveControls = [
   document.querySelector("#three-band-drive-high-solo"),
   document.querySelector("#three-band-drive-mid-character"),
   document.querySelector("#three-band-drive-high-character"),
+  document.querySelector("#three-band-drive-oversampling"),
 ];
 const twelveStringDoublerControls = [
   document.querySelector("#twelve-string-doubler-wet-percent"),
@@ -30488,11 +30489,14 @@ async function runThreeBandDriveBrowserSmokeTest(reference, captureView, capture
   const previousEffectState = enabledEffects();
   const previousCategory = effectCategoryFilter.value;
   const previousSearch = effectSearch.value;
+  const previousBlockMix = blockMixPercentByEffect[effectIndex];
+  const previousBlockMixTarget = phaseInvertTarget.value;
   const previousControls = threeBandDriveControls.map((control) =>
     control.type === "checkbox" ? control.checked : control.value);
   const previousParameters = [...DEFAULT_PARAMETERS.threeBandDrive];
   const originalWorkletNode = workletNode;
   let readyMessages = 0;
+  let barrierSequence = 0;
   const onReady = (event) => {
     if (event.data?.type === "ready") readyMessages += 1;
   };
@@ -30537,6 +30541,24 @@ async function runThreeBandDriveBrowserSmokeTest(reference, captureView, capture
       else control.value = String(value);
     });
     updateThreeBandDrive();
+  };
+  const setBlockMix = async (percent) => {
+    phaseInvertTarget.value = String(effectIndex);
+    updatePhaseInvertControl();
+    const acknowledgement = waitForMessage(
+      "block-mix-state",
+      (data) => data.index === effectIndex && data.value === percent,
+    );
+    blockMixPercent.value = String(percent);
+    blockMixPercent.dispatchEvent(new Event("input", { bubbles: true }));
+    await acknowledgement;
+    await waitForWorkletBarrier(
+      originalWorkletNode.port,
+      `three-band-drive-block-mix-${++barrierSequence}`,
+    );
+    if (blockMixPercentByEffect[effectIndex] !== percent) {
+      throw new Error(`Three-Band Drive block Mix did not retain ${percent}%.`);
+    }
   };
   const captureLocal = async (enabled, values) => {
     setParameters(values);
@@ -30742,7 +30764,7 @@ async function runThreeBandDriveBrowserSmokeTest(reference, captureView, capture
     const ready = await processorReady;
     if (!originalWorkletNode || !decodedAudio || !audioContext || !reference ||
         decodedAudio.numberOfChannels !== 2 || reference.channels !== 2 ||
-        decodedAudio.sampleRate !== 48000 || threeBandDriveControls.length !== 15 ||
+        decodedAudio.sampleRate !== 48000 || threeBandDriveControls.length !== 16 ||
         EFFECT_NAMES.length !== 164 || effectMemory.length !== 164) {
       throw new Error("Three-Band Drive smoke requires local stereo guitar DI and 164 stable effect slots.");
     }
@@ -30755,14 +30777,14 @@ async function runThreeBandDriveBrowserSmokeTest(reference, captureView, capture
       Number(effectRow.querySelector("[data-effect]")?.dataset.effect));
     if (ready.indexCapacitySelfTest !== 0 || ready.effects?.[effectIndex] !== "three-band-drive" ||
         rows.length !== 164 || ids.some((id, index) => id !== index) ||
-        !EFFECT_NAMES[effectIndex]?.startsWith("Three-Band Drive · project-authored partial") ||
+        !EFFECT_NAMES[effectIndex]?.startsWith("Three-Band Drive · project-authored partial 1x/4x") ||
         row?.dataset.category !== "drive" ||
         row?.querySelector(".effect-number")?.textContent.trim() !== "164" ||
         row?.querySelector(".effect-category-tag")?.textContent.trim() !== "Drive & fuzz" ||
         checkbox?.checked || checkbox?.defaultChecked || previousEffectState[effectIndex] ||
-        DEFAULT_PARAMETERS.threeBandDrive.join(",") !== "180,2500,0,0,0,0,0,0,0,0,0,0,0,0,0" ||
+        DEFAULT_PARAMETERS.threeBandDrive.join(",") !== "180,2500,0,0,0,0,0,0,0,0,0,0,0,0,0,1" ||
         ready.effectPreparation?.count !== 33 ||
-        !(effectMemory[effectIndex] > 0 && effectMemory[effectIndex] <= 512)) {
+        !(effectMemory[effectIndex] > 0 && effectMemory[effectIndex] <= 2048)) {
       throw new Error(`Three-Band Drive picker, default, preparation, or effect registry failed: ${JSON.stringify({
         names: EFFECT_NAMES.length, rows: rows.length, lastId: ids.at(-1),
         effect: ready.effects?.[effectIndex], category: row?.dataset.category,
@@ -30786,6 +30808,7 @@ async function runThreeBandDriveBrowserSmokeTest(reference, captureView, capture
         threeBandDriveControls.slice(13).some((control) => control.type !== "select-one") ||
         [...threeBandDriveControls[13].options].map((option) => option.value).join(",") !== "0,1,2,3" ||
         [...threeBandDriveControls[14].options].map((option) => option.value).join(",") !== "0,1,4" ||
+        [...threeBandDriveControls[15].options].map((option) => option.value).join(",") !== "1,4" ||
         !document.querySelector("[data-three-band-drive-note]")?.textContent
           .includes("not ToneGrid TRI-DRIVE parity")) {
       throw new Error("Three-Band Drive must expose bounded controls and its authored-design qualification.");
@@ -30794,10 +30817,11 @@ async function runThreeBandDriveBrowserSmokeTest(reference, captureView, capture
     effectSearch.value = "three-band drive";
     updateEffectBrowser();
     if (row.hidden) throw new Error("The Drive & fuzz picker cannot find Three-Band Drive.");
+    await setBlockMix(100);
     await audioContext.resume();
     stopSource(false);
-    const neutral = [180, 2500, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
-    const driven = [180, 2500, 2.5, 0.8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 4];
+    const neutral = [180, 2500, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1];
+    const driven = [180, 2500, 2.5, 0.8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 4, 1];
     const dry = await captureLocal(false, neutral);
     const neutralActive = await captureLocal(true, neutral);
     let neutralMaximumDifference = 0;
@@ -30807,23 +30831,61 @@ async function runThreeBandDriveBrowserSmokeTest(reference, captureView, capture
       );
     }
     const active = await captureLocal(true, driven);
-    const tubeVoices = [180, 2500, 2.5, 0.8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1];
+    const tubeVoices = [180, 2500, 2.5, 0.8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1];
     const tubeActive = await captureLocal(true, tubeVoices);
+    const fourXVoices = [...driven];
+    fourXVoices[15] = 4;
+    const fourXActive = await captureLocal(true, fourXVoices);
+    const fourXMemory = await readMemory();
+    await setBlockMix(50);
+    const fourXBlockMix50 = await captureLocal(true, fourXVoices);
+    let blockMixMaximumError = 0;
+    for (let frame = 1024; frame < reference.frames; frame += 1) {
+      for (let channel = 0; channel < reference.channels; channel += 1) {
+        const index = frame * reference.channels + channel;
+        const delayedIndex = (frame - 12) * reference.channels + channel;
+        const expected = 0.5 * dry[delayedIndex] + 0.5 * fourXActive[index];
+        blockMixMaximumError = Math.max(
+          blockMixMaximumError, Math.abs(fourXBlockMix50[index] - expected),
+        );
+      }
+    }
+    if (blockMixMaximumError > 3e-5) {
+      throw new Error(`Three-Band Drive 50% Mix dry alignment error is ${blockMixMaximumError}.`);
+    }
+    await setBlockMix(100);
+    const baseRateActive = await captureLocal(true, driven);
+    const baseRateMemory = await readMemory();
     const dryRms = rms(dry);
     const activeRms = rms(active);
     const driveDifferenceRms = differenceRms(active, dry);
     if (dryRms <= 1e-6 || activeRms <= 1e-6 ||
         neutralMaximumDifference > 1e-7 || driveDifferenceRms <= 1e-5 ||
         differenceRms(active, tubeActive) <= 1e-5 ||
-        DEFAULT_PARAMETERS.threeBandDrive.join(",") !== tubeVoices.join(",")) {
+        differenceRms(active, fourXActive) <= 1e-5 ||
+        fourXMemory.threeBandDriveLatencyFrames !== 12 ||
+        baseRateMemory.threeBandDriveLatencyFrames !== 0 ||
+        DEFAULT_PARAMETERS.threeBandDrive.join(",") !== driven.join(",")) {
       throw new Error(`Three-Band Drive Play, neutral default, or shaping failed: ${JSON.stringify({
         dryRms, activeRms, neutralMaximumDifference, driveDifferenceRms,
         characterDifferenceRms: differenceRms(active, tubeActive),
+        fourXDifferenceRms: differenceRms(active, fourXActive),
+        fourXMemory,
+        baseRateMemory,
         parameters: DEFAULT_PARAMETERS.threeBandDrive,
       })}`);
     }
+    const fourXControls = [...fourXVoices];
+    setParameters(fourXControls);
+    await waitForWorkletBarrier(
+      originalWorkletNode.port,
+      `three-band-drive-4x-ready-${++barrierSequence}`,
+    );
     const callbackLoad = callbackBudget(ready);
     const memoryBeforeSwitches = await readMemory();
+    if (memoryBeforeSwitches.threeBandDriveLatencyFrames !== 12) {
+      throw new Error(`Three-Band Drive 4x latency was not active before switching: ${JSON.stringify(memoryBeforeSwitches)}.`);
+    }
     const firstFrame = strongestFrame(dry, 256,
       Math.min(reference.frames - 512, Math.floor(reference.frames * 0.45)));
     const secondFrame = strongestFrame(dry,
@@ -30846,6 +30908,7 @@ async function runThreeBandDriveBrowserSmokeTest(reference, captureView, capture
       firstSampleCount + 128 * reference.channels,
       secondFrame.frame - leadingFrames,
     ) * reference.channels;
+    await setBlockMix(50);
     const switched = await captureBothSwitches(firstSampleCount, secondSampleCount);
     const switchFrames = switched.switchFrames;
     const transitionEnd = switchFrames.map((frame) => frame + 256);
@@ -30875,14 +30938,19 @@ async function runThreeBandDriveBrowserSmokeTest(reference, captureView, capture
       effectIndex,
       category: "Drive & fuzz",
       playPath: "local prerecorded Guitar-TECHS stereo DI through the normal AudioWorklet/WASM chain",
-      effectType: "project-authored partial base-rate ThreeBandDrive core",
+      effectType: "project-authored partial 1x/4x ThreeBandDrive core",
       defaultParameters: neutral,
       drivenParameters: driven,
       tubeModeParameters: tubeVoices,
-      fixedLatencyFrames: 0,
+      fixedLatencyFrames: memoryAfterSwitches.threeBandDriveLatencyFrames,
       activeEffectStateBytes: memoryAfterSwitches.bytes,
       neutralMaximumDifference,
       driveDifferenceRms,
+      fourXDifferenceRms: differenceRms(active, fourXActive),
+      fourXBlockMix50MaximumError: blockMixMaximumError,
+      fourXBlockMixPercent: 50,
+      fourXLatencyFrames: fourXMemory.threeBandDriveLatencyFrames,
+      baseRateLatencyFrames: baseRateMemory.threeBandDriveLatencyFrames,
       liveOnOffSwitch: {
         frames: switchFrames,
         sampleCounts: [firstSampleCount, secondSampleCount],
@@ -30911,6 +30979,12 @@ async function runThreeBandDriveBrowserSmokeTest(reference, captureView, capture
     });
     DEFAULT_PARAMETERS.threeBandDrive = previousParameters;
     updateThreeBandDrive();
+    blockMixPercentByEffect[effectIndex] = previousBlockMix;
+    originalWorkletNode?.port.postMessage({
+      type: "block-mix", index: effectIndex, value: previousBlockMix,
+    });
+    phaseInvertTarget.value = previousBlockMixTarget;
+    updatePhaseInvertControl();
     document.querySelectorAll("[data-effect]").forEach((box, index) => {
       box.checked = previousEffectState[index];
       workletNode?.port.postMessage({ type: "enable", index, value: previousEffectState[index] });

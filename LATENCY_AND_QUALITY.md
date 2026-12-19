@@ -7838,19 +7838,22 @@ choices in presets and does not add a Linux or Android live-host route. These
 project-authored curves do not copy ToneGrid source/assets and make no DSP or
 sound-parity claim.
 
-The effect stays at base sample rate: it adds zero fixed frames of latency and
-no audio buffer, but nonlinear alias products remain possible. Four-times
-Mid/High oversampling is still pending until a measured implementation can
-confirm Low/Mid/High/dry delay and phase alignment. No coefficients are built
-in the callback. At the endpoint, hardware conversion occurs once at capture
-and render; host PCM is decoded once into the shared Float32 graph, then encoded
-once at final output. Effects do not perform serial ADC/DAC or PCM conversion.
+The default 1x path stays at base sample rate and adds zero fixed frames of
+latency. Optional 4x Mid/High processing uses precomputed 17-tap halfband FIRs,
+delays Low and the block-Mix dry leg to align with the measured 12-frame wet
+latency, and crossfades the quality setting over 10 ms. Coefficients are built
+outside the callback, with fixed bounded state and no process allocation. At
+the endpoint, hardware conversion occurs once at capture and render; host PCM
+is decoded once into the shared Float32 graph, then encoded once at final
+output. Effects do not perform serial ADC/DAC or PCM conversion.
 
+The following base-rate voice results were captured before the 4x state was
+added. They retain the original 296 B processor-state size for that build and
+are a historical comparison, not the current object's memory footprint.
 On AMD Ryzen 9 5950X, GCC 13.3.0, CMake Release, 48 kHz stereo with 128-frame
 callbacks (2.6667 ms budget), the benchmark used 3,000 warm-up plus 20,000
-measured callbacks per profile. Each profile had 296 B processor state, zero
-fixed latency, zero callback allocations, and 0/20,000 deadline misses. The
-table reports p95 processor-call time as a percentage of one callback budget:
+measured callbacks per profile. The table reports p95 processor-call time as a
+percentage of one callback budget:
 
 | Mid / High | p95 budget use |
 | --- | ---: |
@@ -7865,10 +7868,51 @@ table reports p95 processor-call time as a percentage of one callback budget:
 
 One Soft/Fizz timing outlier reached 19.9678% of a callback budget (about
 532 microseconds) without missing the 2.6667 ms deadline. This is an isolated
-desktop processor benchmark, not whole-chain or target-device timing. The
-portable WASAPI test reports 296 B state, p95 0.186% budget use, no callback
-allocations or missed deadlines, and zero fixed latency. The MinGW cross-build
+desktop processor benchmark, not whole-chain or target-device timing.
+
+### Optional 4x Mid/High quality path (2026-12-19)
+
+The project-authored 4x path cascades two halfband stages around Mid/High
+nonlinear shaping. Each stage uses 17 taps. Their total aligned latency is 12
+frames (0.25 ms at 48 kHz); Low and the generic block-Mix dry leg are delayed to
+match. The core blends between 1x and 4x over the existing 10 ms parameter
+ramp, so changing quality does not switch the waveform abruptly. 1x remains the
+safe default.
+
+On the same Ryzen 9 5950X / GCC 13.3.0 Release setup (48 kHz, stereo, 128-frame
+callbacks, 2.66667 ms deadline, 3,000 warm-up plus 20,000 measured callbacks),
+the current object occupies 1,744 B in either quality mode. Every profile below
+reported zero callback allocations and 0/20,000 deadline misses:
+
+| Profile | Fixed latency | p95 callback-budget use | p99 | p99.9 | Maximum |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1x Soft/Soft | 0 frames | 0.1365% | 0.1706% | 0.3218% | 0.8340% |
+| 1x Fuzz/Soft | 0 frames | 0.1871% | 0.2831% | 0.4943% | 4.4776% |
+| 1x Soft/Fizz | 0 frames | 0.1673% | 0.2441% | 0.5006% | 9.7188% |
+| 1x Tube/Grind/Fizz switching | 0 frames | 0.2025% | 0.2797% | 0.5228% | 1.2551% |
+| 4x Fuzz/Fizz | 12 frames | 1.4869% | 1.9111% | 2.1462% | 2.7665% |
+| 1x/4x quality switching | ramps between 0/12 | 1.3838% | 1.8522% | 2.2294% | 3.9462% |
+
+The focused Windows WASAPI processor test, using the same 48 kHz stereo,
+128-frame callback, reports 1,744 B effect state, 12-frame 4x latency, p95
+1.544% and maximum 3.848% callback-budget use across 4,096 callbacks (10.923 s),
+with zero allocations and missed deadlines. This is a portable host test on the
+Linux build machine, not physical Windows-device timing. The MinGW cross-build
 includes the Windows live host and focused test executable.
+
+On a synthetic 7 kHz input with high-band drive 4 and Fizz, the isolated 13 kHz
+alias component measured 0.077501 at 1x and 0.001331 at 4x, a 35.3007 dB
+reduction in this specific probe. It is not a perceptual or all-signal guarantee.
+
+HeadlessChrome 151 with the local prerecorded Guitar-TECHS stereo DI reports
+1,576 B active effect state, 103,908,636 B chain memory, and 120,848,384 B WASM
+memory. The actual 50% block-Mix output matches `0.5 × 12-frame-delayed dry +
+0.5 × 4x wet` to maximum absolute error 1.49e-8. Live on/off at 50% block Mix
+has maximum adjacent-sample step 0.01179 against a 0.02559 limit; surrounding
+RMS stays nonzero, the Worklet does not restart, and the chain/WASM memories
+remain stable. Browser callback CPU remains unmeasurable: only two active
+samples were available, below the 64-sample minimum. The measured desktop CPU
+values are not extrapolated to browsers or target devices.
 
 HeadlessChrome 151 with the local prerecorded 48 kHz stereo Guitar-TECHS DI
 verifies distinct selectable voice output (Grind/Fizz versus Tube/Tube RMS

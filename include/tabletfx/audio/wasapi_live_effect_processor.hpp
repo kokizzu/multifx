@@ -563,6 +563,8 @@ public:
     [[nodiscard]] std::size_t shelf_tilt_eq_memory_bytes() const noexcept;
     [[nodiscard]] std::size_t adt_spread_memory_bytes() const noexcept;
     [[nodiscard]] std::size_t three_band_drive_memory_bytes() const noexcept;
+    [[nodiscard]] std::size_t three_band_drive_fixed_latency_frames()
+        const noexcept;
     [[nodiscard]] std::size_t nam_model_memory_bytes() const noexcept;
     [[nodiscard]] std::size_t prime_rig_width_memory_bytes() const noexcept {
         return prime_rig_width_.memory_bytes();

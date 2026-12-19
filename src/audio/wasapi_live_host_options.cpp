@@ -891,6 +891,23 @@ bool parse_wasapi_live_host_options(
             three_band_drive_option_seen = true;
             continue;
         }
+        if (option == "--three-band-drive-oversampling") {
+            if (argument >= arguments.size()) {
+                error = "--three-band-drive-oversampling requires 1x or 4x";
+                return false;
+            }
+            const std::string_view mode = arguments[argument++];
+            if (mode == "1x") {
+                parsed.three_band_drive.oversampling_4x = false;
+            } else if (mode == "4x") {
+                parsed.three_band_drive.oversampling_4x = true;
+            } else {
+                error = "--three-band-drive-oversampling requires 1x or 4x";
+                return false;
+            }
+            three_band_drive_option_seen = true;
+            continue;
+        }
         if (option == "--three-band-drive-low-mid-crossover-hz" ||
             option == "--three-band-drive-mid-high-crossover-hz" ||
             option == "--three-band-drive-mid-drive" ||

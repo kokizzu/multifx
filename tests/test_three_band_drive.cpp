@@ -1,4 +1,5 @@
 #include "tabletfx/effects/three_band_drive.hpp"
+#include "tabletfx/audio/realtime_effect_chain.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -66,6 +67,29 @@ float sine_amplitude(std::span<const float> samples, float sample_rate,
     return count == 0U ? 0.0F : static_cast<float>(2.0 *
         std::sqrt(real * real + imaginary * imaginary) /
         static_cast<double>(count));
+}
+
+double sine_phase(std::span<const float> samples, float sample_rate,
+                  float frequency, std::size_t begin, std::size_t end) {
+    constexpr double kTwoPi = 6.28318530717958647692;
+    double real = 0.0;
+    double imaginary = 0.0;
+    for (std::size_t index = begin; index < end; ++index) {
+        const double phase = kTwoPi * static_cast<double>(frequency) *
+                             static_cast<double>(index) /
+                             static_cast<double>(sample_rate);
+        real += static_cast<double>(samples[index]) * std::cos(phase);
+        imaginary -= static_cast<double>(samples[index]) * std::sin(phase);
+    }
+    return std::atan2(imaginary, real);
+}
+
+double wrap_phase(double phase) {
+    constexpr double kPi = 3.14159265358979323846;
+    constexpr double kTwoPi = 2.0 * kPi;
+    while (phase > kPi) phase -= kTwoPi;
+    while (phase < -kPi) phase += kTwoPi;
+    return phase;
 }
 
 void test_defaults_bounds_and_memory() {
@@ -337,6 +361,161 @@ void test_independent_mid_and_high_characters() {
             "unsupported band/character pairs must fall back to Soft");
 }
 
+void test_oversampling_quality_is_opt_in_and_reports_latency() {
+    tabletfx::ThreeBandDrive drive(48000.0F, 1U);
+    auto parameters = drive.parameters();
+    require(!parameters.oversampling_4x && drive.fixed_latency_frames() == 0U,
+            "the default path must stay base-rate with zero added latency");
+
+    parameters.oversampling_4x = true;
+    drive.set_parameters(parameters);
+    std::vector<float> warmup(1024U, 0.0F);
+    drive.process(warmup, 1U);
+    require(drive.fixed_latency_frames() ==
+                tabletfx::ThreeBandDrive::kOversamplingLatencyFrames,
+            "the 4x path must report its measured fixed latency");
+
+    drive.reset();
+    std::vector<float> impulse(96U, 0.0F);
+    impulse[0] = 1.0F;
+    drive.process(impulse, 1U);
+    const auto peak = static_cast<std::size_t>(std::distance(
+        impulse.begin(), std::max_element(impulse.begin(), impulse.end(),
+            [](float left, float right) {
+                return std::abs(left) < std::abs(right);
+            })));
+    require(peak == tabletfx::ThreeBandDrive::kOversamplingLatencyFrames,
+            "the Low/Mid/High sum must peak at the documented 4x latency");
+}
+
+void test_oversampling_aligns_all_bands() {
+    constexpr float sample_rate = 48000.0F;
+    constexpr std::size_t frame_count = 48000U;
+    constexpr std::size_t analysis_begin = 6000U;
+    constexpr std::size_t analysis_end = 42000U;
+    constexpr double kTwoPi = 6.28318530717958647692;
+    struct BandTone {
+        float frequency;
+        bool low;
+        bool mid;
+        bool high;
+    };
+    const std::array<BandTone, 3U> tones{{
+        {90.0F, true, false, false},
+        {1000.0F, false, true, false},
+        {5000.0F, false, false, true},
+    }};
+
+    for (const BandTone& tone : tones) {
+        tabletfx::ThreeBandDrive base(sample_rate, 1U);
+        tabletfx::ThreeBandDrive oversampled(sample_rate, 1U);
+        auto base_parameters = base.parameters();
+        base_parameters.low_solo = tone.low;
+        base_parameters.mid_solo = tone.mid;
+        base_parameters.high_solo = tone.high;
+        auto oversampled_parameters = base_parameters;
+        oversampled_parameters.oversampling_4x = true;
+        base.set_parameters(base_parameters);
+        oversampled.set_parameters(oversampled_parameters);
+        base.reset();
+        oversampled.reset();
+
+        std::vector<float> input(frame_count);
+        for (std::size_t frame = 0U; frame < frame_count; ++frame) {
+            input[frame] = 0.3F * static_cast<float>(std::sin(
+                kTwoPi * static_cast<double>(tone.frequency) *
+                static_cast<double>(frame) / static_cast<double>(sample_rate)));
+        }
+        auto base_output = input;
+        auto oversampled_output = input;
+        base.process(base_output, 1U);
+        oversampled.process(oversampled_output, 1U);
+
+        const double base_phase = sine_phase(base_output, sample_rate,
+                                             tone.frequency, analysis_begin,
+                                             analysis_end);
+        const double oversampled_phase = sine_phase(
+            oversampled_output, sample_rate, tone.frequency, analysis_begin,
+            analysis_end);
+        const double expected_phase = -kTwoPi * tone.frequency *
+                                      static_cast<double>(
+                                          tabletfx::ThreeBandDrive::
+                                              kOversamplingLatencyFrames) /
+                                      static_cast<double>(sample_rate);
+        const double error = wrap_phase(oversampled_phase - base_phase -
+                                        expected_phase);
+        require(std::abs(error) < 0.04,
+                "Low, Mid, and High must share the same measured 4x delay");
+    }
+}
+
+void test_oversampling_reduces_high_band_alias_products() {
+    constexpr float sample_rate = 48000.0F;
+    constexpr float input_frequency = 7000.0F;
+    constexpr std::size_t frame_count = 48000U;
+    tabletfx::ThreeBandDrive base(sample_rate, 1U);
+    tabletfx::ThreeBandDrive oversampled(sample_rate, 1U);
+    auto base_parameters = base.parameters();
+    base_parameters.high_drive = 4.0F;
+    base_parameters.high_character = tabletfx::ThreeBandDriveCharacter::Fizz;
+    auto oversampled_parameters = base_parameters;
+    oversampled_parameters.oversampling_4x = true;
+    base.set_parameters(base_parameters);
+    oversampled.set_parameters(oversampled_parameters);
+    base.reset();
+    oversampled.reset();
+
+    auto input = sine(sample_rate, input_frequency, frame_count, 0.65F);
+    auto base_output = input;
+    auto oversampled_output = input;
+    base.process(base_output, 1U);
+    oversampled.process(oversampled_output, 1U);
+    const float base_alias = sine_amplitude(base_output, sample_rate, 13000.0F,
+                                            6000U);
+    const float oversampled_alias = sine_amplitude(
+        oversampled_output, sample_rate, 13000.0F, 6000U);
+    require(base_alias > 1.0e-4F && oversampled_alias < base_alias * 0.5F,
+            "4x Mid/High processing must reduce the measured 13 kHz alias");
+}
+
+void test_oversampling_quality_switch_has_no_audio_gap() {
+    constexpr float sample_rate = 48000.0F;
+    constexpr std::size_t segment_frames = 1024U;
+    tabletfx::ThreeBandDrive effect(sample_rate, 1U);
+    auto parameters = effect.parameters();
+    parameters.mid_drive = 2.2F;
+    parameters.high_drive = 1.7F;
+    parameters.mid_character = tabletfx::ThreeBandDriveCharacter::Tube;
+    parameters.high_character = tabletfx::ThreeBandDriveCharacter::Fizz;
+    effect.set_parameters(parameters);
+
+    auto audio = sine(sample_rate, 440.0F, segment_frames * 3U, 0.45F);
+    effect.process(std::span<float>(audio).subspan(0U, segment_frames), 1U);
+    parameters.oversampling_4x = true;
+    effect.set_parameters(parameters);
+    effect.process(std::span<float>(audio).subspan(segment_frames,
+                                                   segment_frames), 1U);
+    parameters.oversampling_4x = false;
+    effect.set_parameters(parameters);
+    effect.process(std::span<float>(audio).subspan(segment_frames * 2U,
+                                                   segment_frames), 1U);
+
+    float maximum_step = 0.0F;
+    for (std::size_t frame = 513U; frame < audio.size(); ++frame) {
+        maximum_step = std::max(maximum_step,
+                               std::abs(audio[frame] - audio[frame - 1U]));
+    }
+    float minimum_window_rms = std::numeric_limits<float>::max();
+    for (std::size_t begin = 512U; begin + 64U <= audio.size(); ++begin) {
+        minimum_window_rms = std::min(minimum_window_rms,
+                                      rms(std::span<const float>(audio).subspan(
+                                          begin, 64U), 0U));
+    }
+    require(maximum_step < 0.10F && minimum_window_rms > 0.02F &&
+                effect.fixed_latency_frames() == 0U,
+            "1x/4x quality transitions must be ramped, audible, and return to zero added latency");
+}
+
 void test_character_switch_is_smooth_and_partition_invariant() {
     using tabletfx::ThreeBandDrive;
     using tabletfx::ThreeBandDriveCharacter;
@@ -436,6 +615,152 @@ void test_ramp_reset_and_chunk_invariance() {
             "drive updates should ramp instead of switching abruptly");
 }
 
+void test_oversampling_chunk_invariance() {
+    constexpr float sample_rate = 48000.0F;
+    tabletfx::ThreeBandDrive whole(sample_rate, 2U);
+    tabletfx::ThreeBandDrive chunked(sample_rate, 2U);
+    auto parameters = whole.parameters();
+    parameters.mid_drive = 2.4F;
+    parameters.high_drive = 1.7F;
+    parameters.mid_character = tabletfx::ThreeBandDriveCharacter::Fuzz;
+    parameters.high_character = tabletfx::ThreeBandDriveCharacter::Fizz;
+    parameters.oversampling_4x = true;
+    whole.set_parameters(parameters);
+    chunked.set_parameters(parameters);
+    whole.reset();
+    chunked.reset();
+
+    std::vector<float> whole_audio(8192U);
+    for (std::size_t index = 0U; index < whole_audio.size(); ++index) {
+        whole_audio[index] = 0.3F * std::sin(static_cast<float>(index) * 0.093F);
+    }
+    std::vector<float> chunked_audio = whole_audio;
+    whole.process(whole_audio, 2U);
+    for (std::size_t offset = 0U; offset < chunked_audio.size();) {
+        const std::size_t remaining = chunked_audio.size() - offset;
+        const std::size_t frames =
+            std::min<std::size_t>(remaining / 2U, (offset / 2U) % 31U + 1U);
+        const std::size_t samples = frames * 2U;
+        chunked.process(std::span<float>(chunked_audio).subspan(offset, samples),
+                        2U);
+        offset += samples;
+    }
+    require(whole_audio == chunked_audio,
+            "4x FIR state and output must be invariant to callback partitioning");
+}
+
+void test_oversampling_block_mix_aligns_dry_path() {
+    constexpr float sample_rate = 48000.0F;
+    constexpr std::size_t frame_count = 4096U;
+    constexpr std::size_t latency_frames =
+        tabletfx::ThreeBandDrive::kOversamplingLatencyFrames;
+
+    tabletfx::ThreeBandDrive reference(sample_rate, 1U);
+    auto parameters = reference.parameters();
+    parameters.oversampling_4x = true;
+    reference.set_parameters(parameters);
+    reference.reset();
+
+    tabletfx::ThreeBandDrive chained(sample_rate, 1U);
+    chained.set_parameters(parameters);
+    chained.reset();
+    tabletfx::audio::RealtimeEffectChain chain;
+    require(chain.add(chained, true) && chain.set_block_mix_percent(0U, 50U),
+            "the 4x drive must support the chain's 50% block mix");
+
+    const auto input = sine(sample_rate, 1000.0F, frame_count, 0.3F);
+    auto wet = input;
+    reference.process(wet, 1U);
+    auto actual = input;
+    std::vector<float> dry_scratch(frame_count, 0.0F);
+    require(chain.process(actual, 1U, dry_scratch),
+            "the 4x drive chain must process its block-mixed input");
+
+    float maximum_error = 0.0F;
+    for (std::size_t frame = 1024U; frame < frame_count; ++frame) {
+        const float delayed_dry = input[frame - latency_frames];
+        const float expected = 0.5F * delayed_dry + 0.5F * wet[frame];
+        maximum_error = std::max(maximum_error,
+                                 std::abs(actual[frame] - expected));
+    }
+    require(maximum_error < 1.0e-5F,
+            "the 4x block-mix dry path must align to the measured wet latency");
+}
+
+void test_oversampling_block_mix_transition_has_no_gap() {
+    constexpr float sample_rate = 48000.0F;
+    constexpr std::size_t block_frames = 128U;
+    constexpr std::size_t frame_count = 4096U;
+
+    tabletfx::ThreeBandDrive effect(sample_rate, 1U);
+    auto parameters = effect.parameters();
+    parameters.mid_drive = 2.5F;
+    parameters.high_drive = 2.0F;
+    parameters.mid_character = tabletfx::ThreeBandDriveCharacter::Fuzz;
+    parameters.high_character = tabletfx::ThreeBandDriveCharacter::Fizz;
+    effect.set_parameters(parameters);
+
+    tabletfx::audio::RealtimeEffectChain chain;
+    require(chain.add(effect, true) && chain.set_block_mix_percent(0U, 50U),
+            "quality transitions must retain the selected 50% block Mix");
+
+    const auto input = sine(sample_rate, 440.0F, frame_count, 0.35F);
+    auto output = input;
+    std::vector<float> dry_scratch(block_frames, 0.0F);
+    const auto process_range = [&](const std::size_t first_frame,
+                                   const std::size_t end_frame) {
+        for (std::size_t frame = first_frame; frame < end_frame;
+             frame += block_frames) {
+            const std::size_t count = std::min(block_frames, end_frame - frame);
+            require(chain.process(
+                        std::span<float>(output).subspan(frame, count), 1U,
+                        std::span<float>(dry_scratch).first(count)),
+                    "50% Mix processing must remain valid during quality changes");
+        }
+    };
+
+    process_range(0U, 1024U);
+    float baseline_step = 0.0F;
+    for (std::size_t frame = 513U; frame < 1024U; ++frame) {
+        baseline_step = std::max(
+            baseline_step, std::abs(output[frame] - output[frame - 1U]));
+    }
+
+    parameters.oversampling_4x = true;
+    effect.set_parameters(parameters);
+    require(effect.fixed_latency_frames() ==
+                tabletfx::ThreeBandDrive::kOversamplingLatencyFrames,
+            "the 4x latency must be reported as soon as its crossfade starts");
+    process_range(1024U, 2048U);
+
+    parameters.oversampling_4x = false;
+    effect.set_parameters(parameters);
+    process_range(2048U, frame_count);
+
+    float transition_step = 0.0F;
+    for (const std::size_t boundary : {1024U, 2048U}) {
+        const std::size_t first = boundary - 128U;
+        const std::size_t last = boundary + 640U;
+        for (std::size_t frame = first + 1U; frame < last; ++frame) {
+            transition_step = std::max(
+                transition_step,
+                std::abs(output[frame] - output[frame - 1U]));
+        }
+    }
+    float minimum_window_rms = std::numeric_limits<float>::max();
+    for (std::size_t first = 512U; first + 64U <= frame_count; ++first) {
+        minimum_window_rms = std::min(
+            minimum_window_rms,
+            rms(std::span<const float>(output).subspan(first, 64U), 0U));
+    }
+    require(std::all_of(output.begin(), output.end(),
+                        [](const float sample) { return std::isfinite(sample); }) &&
+                transition_step < baseline_step + 0.12F &&
+                minimum_window_rms > 0.02F &&
+                effect.fixed_latency_frames() == 0U,
+            "50% block Mix must remain audible and click-free across 1x/4x/1x transitions");
+}
+
 void test_no_process_allocations() {
     tabletfx::ThreeBandDrive effect(48000.0F, 2U);
     auto parameters = effect.parameters();
@@ -456,6 +781,24 @@ void test_no_process_allocations() {
     g_count_allocations.store(false, std::memory_order_relaxed);
     require(g_allocation_count.load(std::memory_order_relaxed) == 0U,
             "process must not allocate");
+
+    tabletfx::ThreeBandDrive oversampled_effect(48000.0F, 2U);
+    parameters = oversampled_effect.parameters();
+    parameters.mid_drive = 2.0F;
+    parameters.high_drive = 1.5F;
+    parameters.mid_character = tabletfx::ThreeBandDriveCharacter::Tube;
+    parameters.high_character = tabletfx::ThreeBandDriveCharacter::Fizz;
+    parameters.oversampling_4x = true;
+    oversampled_effect.set_parameters(parameters);
+    std::vector<float> oversampled_audio(128U * 2U, 0.15F);
+    g_allocation_count.store(0U, std::memory_order_relaxed);
+    g_count_allocations.store(true, std::memory_order_relaxed);
+    for (std::size_t callback = 0U; callback < 100U; ++callback) {
+        oversampled_effect.process(oversampled_audio, 2U);
+    }
+    g_count_allocations.store(false, std::memory_order_relaxed);
+    require(g_allocation_count.load(std::memory_order_relaxed) == 0U,
+            "4x processing must not allocate");
 }
 
 } // namespace
@@ -491,7 +834,14 @@ int main() {
     test_band_isolation_and_controls();
     test_rates_and_finite_saturated_spectrum();
     test_independent_mid_and_high_characters();
+    test_oversampling_quality_is_opt_in_and_reports_latency();
+    test_oversampling_aligns_all_bands();
+    test_oversampling_reduces_high_band_alias_products();
+    test_oversampling_quality_switch_has_no_audio_gap();
     test_character_switch_is_smooth_and_partition_invariant();
     test_ramp_reset_and_chunk_invariance();
+    test_oversampling_chunk_invariance();
+    test_oversampling_block_mix_aligns_dry_path();
+    test_oversampling_block_mix_transition_has_no_gap();
     test_no_process_allocations();
 }

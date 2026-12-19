@@ -345,6 +345,7 @@ void print_usage(const char* executable) {
                  " [--three-band-drive-mid-drive 0..4] [--three-band-drive-high-drive 0..4]"
                  " [--three-band-drive-mid-character soft|tube|grind|fuzz]"
                  " [--three-band-drive-high-character soft|tube|fizz]"
+                 " [--three-band-drive-oversampling 1x|4x]"
                  " [--three-band-drive-{low,mid,high}-level-db -24..12]"
                  " [--three-band-drive-{low,mid,high}-{mute,solo} on|off]"
                  " [--five-band-eq-band-enabled 1..5 on|off]..."

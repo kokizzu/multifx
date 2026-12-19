@@ -70,12 +70,13 @@ bool test_host_options() {
                     !options.three_band_drive.high_mute &&
                     !options.three_band_drive.low_solo &&
                     !options.three_band_drive.mid_solo &&
-                    !options.three_band_drive.high_solo,
+                    !options.three_band_drive.high_solo &&
+                    !options.three_band_drive.oversampling_4x,
                 "default crossovers with neutral gain, drive, mute and solo")) {
         return false;
     }
 
-    constexpr std::array<std::string_view, 18U> configured{
+    constexpr std::array<std::string_view, 20U> configured{
         "--effect", "three-band-drive",
         "--three-band-drive-low-mid-crossover-hz", "220",
         "--three-band-drive-mid-high-crossover-hz", "2800",
@@ -84,7 +85,8 @@ bool test_host_options() {
         "--three-band-drive-mid-level-db", "-3",
         "--three-band-drive-mid-character", "grind",
         "--three-band-drive-high-character", "fizz",
-        "--three-band-drive-high-solo", "on"};
+        "--three-band-drive-high-solo", "on",
+        "--three-band-drive-oversampling", "4x"};
     if (!expect(parse_wasapi_live_host_options(configured, options, error) &&
                     options.three_band_drive.low_mid_crossover_hz == 220.0F &&
                     options.three_band_drive.mid_high_crossover_hz == 2800.0F &&
@@ -95,8 +97,9 @@ bool test_host_options() {
                         tabletfx::ThreeBandDriveCharacter::Grind &&
                     options.three_band_drive.high_character ==
                         tabletfx::ThreeBandDriveCharacter::Fizz &&
-                    options.three_band_drive.high_solo,
-                "parse crossover, drive, voice, level and solo controls")) {
+                    options.three_band_drive.high_solo &&
+                    options.three_band_drive.oversampling_4x,
+                "parse crossover, drive, voice, level, solo and 4x quality controls")) {
         return false;
     }
 
@@ -112,6 +115,7 @@ bool test_host_options() {
             rejects({"--effect", "three-band-drive", "--three-band-drive-high-character", "grind"}) &&
             rejects({"--effect", "three-band-drive", "--three-band-drive-high-drive", "4.1"}) &&
             rejects({"--effect", "three-band-drive", "--three-band-drive-high-level-db", "12.1"}) &&
+            rejects({"--effect", "three-band-drive", "--three-band-drive-oversampling", "2x"}) &&
             rejects({"--effect", "three-band-drive", "--three-band-drive-mid-high-crossover-hz", "250"}),
         "reject controls on another effect and invalid values or crossover separation");
 }
@@ -144,6 +148,7 @@ bool test_live_callback_and_switching() {
     parameters.mid_drive = 2.0F;
     parameters.high_drive = 1.5F;
     parameters.mid_level_db = -1.0F;
+    parameters.oversampling_4x = true;
     if (!expect(processor.supported() &&
                     !wrong_effect.configure_three_band_drive(parameters) &&
                     processor.configure_three_band_drive(parameters) &&
@@ -155,6 +160,8 @@ bool test_live_callback_and_switching() {
     constexpr WasapiRuntimeInfo runtime{48000U, 128U, 2U, 2U};
     if (!expect(processor.configure_runtime(runtime) && processor.ready() &&
                     processor.three_band_drive_memory_bytes() == sizeof(ThreeBandDrive) &&
+                    processor.three_band_drive_fixed_latency_frames() ==
+                        ThreeBandDrive::kOversamplingLatencyFrames &&
                     !processor.configure_three_band_drive(parameters),
                 "prepare fixed DSP state off-callback and report its exact memory")) {
         return false;
@@ -292,7 +299,7 @@ bool test_live_callback_and_switching() {
         static_cast<double>(kMeasuredCallbacks * kFrames) / kSampleRateHz;
     std::printf("WASAPI_THREE_BAND_DRIVE_METRICS sample_rate_hz=48000 "
                 "block_frames=%zu audio_window_seconds=%.3f "
-                "memory_bytes=%zu fixed_latency_frames=0 "
+                "memory_bytes=%zu fixed_latency_frames=%zu "
                 "callback_mean_us=%.3f p50_us=%.3f p95_us=%.3f "
                 "p99_us=%.3f p99_9_us=%.3f max_us=%.3f "
                 "callback_deadline_us=%.3f mean_percent=%.3f "
@@ -301,6 +308,7 @@ bool test_live_callback_and_switching() {
                 "callbacks=%zu missed_deadlines=%zu allocations=%zu\n",
                 kFrames, audio_window_seconds,
                 processor.three_band_drive_memory_bytes(),
+                processor.three_band_drive_fixed_latency_frames(),
                 average_microseconds, p50, p95, p99, p99_9, maximum,
                 kCallbackDeadlineMicroseconds, average_dsp_percent,
                 budget_percent(p50), budget_percent(p95), budget_percent(p99),

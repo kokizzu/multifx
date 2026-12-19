@@ -1556,6 +1556,11 @@ std::size_t WasapiLiveEffectProcessor::three_band_drive_memory_bytes()
     return three_band_drive_ ? three_band_drive_->memory_bytes() : 0U;
 }
 
+std::size_t WasapiLiveEffectProcessor::three_band_drive_fixed_latency_frames()
+    const noexcept {
+    return three_band_drive_ ? three_band_drive_->fixed_latency_frames() : 0U;
+}
+
 std::size_t WasapiLiveEffectProcessor::nam_model_memory_bytes() const noexcept {
     return nam_model_ ? nam_model_->memory_bytes() : 0U;
 }

@@ -253,11 +253,15 @@ private:
                               dry_scratch.begin());
                 }
                 process_enabled(*stage.effect, lfo1);
-                if (wet_percent < kDefaultBlockMixPercent &&
-                    !apply_linear_block_mix(
-                        std::span<const float>(dry_scratch.data(), samples),
-                        interleaved, wet_percent)) {
-                    return false;
+                if (wet_percent < kDefaultBlockMixPercent) {
+                    const std::span<float> dry(
+                        dry_scratch.data(), samples);
+                    (void)stage.effect->align_block_mix_dry(
+                        dry, channels, wet_percent);
+                    if (!apply_linear_block_mix(dry, interleaved,
+                                                wet_percent)) {
+                        return false;
+                    }
                 }
             } else {
                 stage.effect->process_bypassed(interleaved, channels);

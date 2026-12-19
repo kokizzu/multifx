@@ -1591,8 +1591,13 @@ public:
         }
 
         if (mix_stage) {
+            const std::span<float> dry(scratch, samples);
+            if (index == kThreeBandDriveIndex && three_band_drive_) {
+                (void)three_band_drive_->align_block_mix_dry(
+                    dry, channels_, wet_percent);
+            }
             (void)tabletfx::audio::apply_linear_block_mix(
-                std::span<const float>(scratch, samples),
+                std::span<const float>(dry.data(), dry.size()),
                 audio_span, wet_percent);
             if (four_osc_generator) {
                 std::copy_n(work_.begin(), samples, dry_.begin());
@@ -6285,7 +6290,8 @@ public:
         std::uint32_t mid_mute, std::uint32_t high_mute,
         std::uint32_t low_solo, std::uint32_t mid_solo,
         std::uint32_t high_solo, std::uint32_t mid_character,
-        std::uint32_t high_character) noexcept {
+        std::uint32_t high_character,
+        std::uint32_t oversampling_4x) noexcept {
         three_band_drive_parameters_.low_mid_crossover_hz =
             low_mid_crossover_hz;
         three_band_drive_parameters_.mid_high_crossover_hz =
@@ -6311,9 +6317,17 @@ public:
                                   tabletfx::ThreeBandDriveCharacter::Fizz)
                 ? static_cast<tabletfx::ThreeBandDriveCharacter>(high_character)
                 : tabletfx::ThreeBandDriveCharacter::Soft;
+        three_band_drive_parameters_.oversampling_4x = oversampling_4x != 0U;
         if (three_band_drive_) {
             three_band_drive_->set_parameters(three_band_drive_parameters_);
         }
+    }
+
+    [[nodiscard]] std::uint32_t three_band_drive_latency_frames()
+        const noexcept {
+        return three_band_drive_ ? static_cast<std::uint32_t>(
+                                       three_band_drive_->fixed_latency_frames())
+                                 : 0U;
     }
 
     void configure_twelve_string_doubler(float wet_level, float delay_ms,
@@ -11132,14 +11146,22 @@ TABLETFX_WASM_EXPORT void tf_chain_set_three_band_drive(
     std::uint32_t mid_mute, std::uint32_t high_mute,
     std::uint32_t low_solo, std::uint32_t mid_solo,
     std::uint32_t high_solo, std::uint32_t mid_character,
-    std::uint32_t high_character) noexcept {
+    std::uint32_t high_character,
+    std::uint32_t oversampling_4x) noexcept {
     if (opaque != nullptr) {
         as_chain(opaque)->configure_three_band_drive(
             low_mid_crossover_hz, mid_high_crossover_hz, mid_drive,
             high_drive, low_level_db, mid_level_db, high_level_db, low_mute,
             mid_mute, high_mute, low_solo, mid_solo, high_solo,
-            mid_character, high_character);
+            mid_character, high_character, oversampling_4x);
     }
+}
+
+TABLETFX_WASM_EXPORT std::uint32_t
+tf_chain_three_band_drive_latency_frames(void* opaque) noexcept {
+    return opaque != nullptr
+               ? as_chain(opaque)->three_band_drive_latency_frames()
+               : 0U;
 }
 
 TABLETFX_WASM_EXPORT void tf_chain_set_stereo_panner(

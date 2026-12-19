@@ -7,6 +7,7 @@ namespace tabletfx {
 namespace {
 
 constexpr float kTwoPi = 6.28318530717958647692F;
+constexpr float kPi = 3.14159265358979323846F;
 constexpr float kDefaultLowMidHz = 180.0F;
 constexpr float kDefaultMidHighHz = 2500.0F;
 constexpr float kMinimumCrossoverHz = 40.0F;
@@ -41,6 +42,7 @@ ThreeBandDrive::ThreeBandDrive(float sample_rate, std::uint16_t channels)
     ramp_total_ = std::max<std::size_t>(
         1U, static_cast<std::size_t>(std::lround(
                 static_cast<double>(sample_rate_) * kParameterRampMs / 1000.0)));
+    prepare_oversampling_coefficients();
     parameters_ = sanitize({});
     set_targets_from_parameters();
     low_alpha_ = target_low_alpha_;
@@ -52,6 +54,36 @@ ThreeBandDrive::ThreeBandDrive(float sample_rate, std::uint16_t channels)
     high_drive_ = target_high_drive_;
     mid_normalization_ = target_mid_normalization_;
     high_normalization_ = target_high_normalization_;
+}
+
+void ThreeBandDrive::prepare_oversampling_coefficients() noexcept {
+    float sum = 0.0F;
+    for (std::size_t tap = 0U; tap < kHalfBandTaps; ++tap) {
+        const int offset = static_cast<int>(tap) -
+                           static_cast<int>(kHalfBandTaps / 2U);
+        if (offset != 0 && offset % 2 == 0) {
+            halfband_coefficients_[tap] = 0.0F;
+            continue;
+        }
+
+        const float ideal = offset == 0
+                                ? 0.5F
+                                : std::sin(kPi * 0.5F *
+                                           static_cast<float>(offset)) /
+                                      (kPi * static_cast<float>(offset));
+        const float position = static_cast<float>(tap) /
+                               static_cast<float>(kHalfBandTaps - 1U);
+        const float window = 0.42F - 0.5F *
+                                       std::cos(kTwoPi * position) +
+                             0.08F * std::cos(2.0F * kTwoPi * position);
+        halfband_coefficients_[tap] = ideal * window;
+        sum += halfband_coefficients_[tap];
+    }
+    if (sum > 0.0F) {
+        for (float& coefficient : halfband_coefficients_) {
+            coefficient /= sum;
+        }
+    }
 }
 
 ThreeBandDriveParameters ThreeBandDrive::sanitize(
@@ -181,8 +213,84 @@ float ThreeBandDrive::shape_high(const float value) const noexcept {
     return output;
 }
 
+float ThreeBandDrive::oversample_band(
+    const float value, OversampledBandState& state,
+    const bool high_band) noexcept {
+    const auto upsample = [this](Upsampler2xState& up, const float input,
+                                 std::array<float, 2U>& output) noexcept {
+        up.history[up.head] = input;
+        const std::size_t delayed_index =
+            (up.head + kUpsamplerHistory - kHalfBandTaps / 4U) %
+            kUpsamplerHistory;
+        output[0] = 2.0F * halfband_coefficients_[kHalfBandTaps / 2U] *
+                    up.history[delayed_index];
+
+        float odd_phase = 0.0F;
+        for (std::size_t tap = 1U; tap < kHalfBandTaps; tap += 2U) {
+            const std::size_t age = (tap - 1U) / 2U;
+            const std::size_t input_index =
+                (up.head + kUpsamplerHistory - age) % kUpsamplerHistory;
+            odd_phase += halfband_coefficients_[tap] * up.history[input_index];
+        }
+        output[1] = 2.0F * odd_phase;
+        up.head = (up.head + 1U) % kUpsamplerHistory;
+    };
+
+    const auto downsample = [this](Downsampler2xState& down,
+                                   const float input, float& output) noexcept {
+        down.history[down.head] = input;
+        const bool emit = down.emit;
+        down.emit = !down.emit;
+        if (emit) {
+            float sum = 0.0F;
+            std::size_t index = down.head;
+            for (std::size_t tap = 0U; tap < kHalfBandTaps; ++tap) {
+                if (tap == kHalfBandTaps / 2U || (tap % 2U) == 1U) {
+                    sum += halfband_coefficients_[tap] * down.history[index];
+                }
+                index = index == 0U ? kHalfBandTaps - 1U : index - 1U;
+            }
+            output = sum;
+        }
+        down.head = (down.head + 1U) % kHalfBandTaps;
+        return emit;
+    };
+
+    std::array<float, 2U> first_stage{};
+    std::array<float, 2U> second_stage{};
+    upsample(state.first_up, value, first_stage);
+    float result = 0.0F;
+    for (const float first : first_stage) {
+        upsample(state.second_up, first, second_stage);
+        for (const float sample : second_stage) {
+            const float shaped = high_band ? shape_high(sample)
+                                           : shape_mid(sample);
+            float intermediate = 0.0F;
+            if (downsample(state.second_down, shaped, intermediate)) {
+                float decimated = 0.0F;
+                if (downsample(state.first_down, intermediate, decimated)) {
+                    result = decimated;
+                }
+            }
+        }
+    }
+    return result;
+}
+
+float ThreeBandDrive::oversample_mid(
+    const float value, OversampledBandState& state) noexcept {
+    return oversample_band(value, state, false);
+}
+
+float ThreeBandDrive::oversample_high(
+    const float value, OversampledBandState& state) noexcept {
+    return oversample_band(value, state, true);
+}
+
 bool ThreeBandDrive::parameters_are_neutral() const noexcept {
-    return low_gain_ == 1.0F && mid_gain_ == 1.0F && high_gain_ == 1.0F &&
+    return !parameters_.oversampling_4x && oversampling_mix_ <= 0.0F &&
+           low_gain_ == 1.0F &&
+           mid_gain_ == 1.0F && high_gain_ == 1.0F &&
            mid_drive_ == 0.0F && high_drive_ == 0.0F;
 }
 
@@ -210,6 +318,11 @@ void ThreeBandDrive::set_targets_from_parameters() noexcept {
     target_high_normalization_ = target_high_drive_ <= 1.0e-5F
                                      ? 1.0F
                                      : 1.0F / fast_tanh(target_high_drive_);
+    const float target_oversampling_mix =
+        parameters_.oversampling_4x ? 1.0F : 0.0F;
+    oversampling_mix_step_ =
+        (target_oversampling_mix - oversampling_mix_) /
+        static_cast<float>(ramp_total_);
 
     const auto set_character_steps = [this](
         const ThreeBandDriveCharacter target,
@@ -246,7 +359,18 @@ void ThreeBandDrive::set_targets_from_parameters() noexcept {
 
 void ThreeBandDrive::set_parameters(
     ThreeBandDriveParameters parameters) noexcept {
+    const bool enabling_oversampling =
+        parameters.oversampling_4x && !parameters_.oversampling_4x &&
+        oversampling_mix_ <= 0.0F;
     parameters_ = sanitize(parameters);
+    if (enabling_oversampling) {
+        for (ChannelState& channel : state_) {
+            channel.mid_oversampling = {};
+            channel.high_oversampling = {};
+            channel.low_delay = {};
+            channel.low_delay_head = 0U;
+        }
+    }
     set_targets_from_parameters();
     ramp_remaining_ = ramp_total_;
     static_bypass_ = false;
@@ -264,6 +388,7 @@ void ThreeBandDrive::advance_parameter_ramp() noexcept {
     high_drive_ += high_drive_step_;
     mid_normalization_ += mid_normalization_step_;
     high_normalization_ += high_normalization_step_;
+    oversampling_mix_ += oversampling_mix_step_;
     if (mid_character_ramping_) {
         for (std::size_t index = 0U; index < kCharacterCount; ++index) {
             mid_character_mix_[index] += mid_character_step_[index];
@@ -286,6 +411,7 @@ void ThreeBandDrive::advance_parameter_ramp() noexcept {
         high_drive_ = target_high_drive_;
         mid_normalization_ = target_mid_normalization_;
         high_normalization_ = target_high_normalization_;
+        oversampling_mix_ = parameters_.oversampling_4x ? 1.0F : 0.0F;
         const std::size_t mid_index = character_index(parameters_.mid_character);
         const std::size_t high_index = character_index(parameters_.high_character);
         mid_character_mix_.fill(0.0F);
@@ -310,6 +436,22 @@ void ThreeBandDrive::process(std::span<float> interleaved,
     if (channels == 0U || channels != channels_) return;
     const std::size_t frames = interleaved.size() / channels_;
     const std::size_t valid_samples = frames * channels_;
+    block_mix_start_ = oversampling_mix_;
+    block_mix_step_ = oversampling_mix_step_;
+    block_mix_ramp_frames_ = ramp_remaining_;
+    for (std::uint16_t channel = 0U; channel < channels_; ++channel) {
+        const ChannelState& state = state_[channel];
+        for (std::size_t frame = 0U;
+             frame < kOversamplingLatencyFrames; ++frame) {
+            const std::size_t history_index =
+                (state.dry_mix_delay_head + frame) %
+                kOversamplingLatencyFrames;
+            dry_mix_history_[channel][frame] =
+                state.dry_mix_delay[history_index];
+        }
+    }
+    store_dry_mix_history(
+        std::span<const float>(interleaved.data(), valid_samples), channels_);
     if (static_bypass_) {
         for (std::size_t index = 0U; index < valid_samples; ++index) {
             if (!std::isfinite(interleaved[index])) interleaved[index] = 0.0F;
@@ -331,14 +473,26 @@ void ThreeBandDrive::process(std::span<float> interleaved,
             for (std::size_t index = first; index < first + channels_; ++index) {
                 if (!std::isfinite(interleaved[index])) interleaved[index] = 0.0F;
             }
-            state_ = {};
+            for (std::uint16_t channel = 0U; channel < channels_; ++channel) {
+                const auto dry_delay = state_[channel].dry_mix_delay;
+                const std::size_t dry_delay_head =
+                    state_[channel].dry_mix_delay_head;
+                state_[channel] = {};
+                state_[channel].dry_mix_delay = dry_delay;
+                state_[channel].dry_mix_delay_head = dry_delay_head;
+            }
             continue;
         }
         for (std::uint16_t channel = 0U; channel < channels_; ++channel) {
             const std::size_t index = frame * channels_ + channel;
             const float sample = interleaved[index];
             if (!std::isfinite(sample)) {
+                const auto dry_delay = state_[channel].dry_mix_delay;
+                const std::size_t dry_delay_head =
+                    state_[channel].dry_mix_delay_head;
                 reset_channel(channel);
+                state_[channel].dry_mix_delay = dry_delay;
+                state_[channel].dry_mix_delay_head = dry_delay_head;
                 interleaved[index] = 0.0F;
                 continue;
             }
@@ -359,9 +513,23 @@ void ThreeBandDrive::process(std::span<float> interleaved,
             const float mid = state.upper_second;
             const float high = upper_input - mid;
 
-            const float output = low * low_gain_ +
-                                 shape_mid(mid) * mid_gain_ +
-                                 shape_high(high) * high_gain_;
+            const float base_output = low * low_gain_ +
+                                      shape_mid(mid) * mid_gain_ +
+                                      shape_high(high) * high_gain_;
+            float output = base_output;
+            if (parameters_.oversampling_4x || oversampling_mix_ > 0.0F) {
+                const std::size_t delay_head = state.low_delay_head;
+                const float delayed_low = state.low_delay[delay_head];
+                state.low_delay[delay_head] = low;
+                state.low_delay_head =
+                    (delay_head + 1U) % kOversamplingLatencyFrames;
+                const float oversampled_output =
+                    delayed_low * low_gain_ +
+                    oversample_mid(mid, state.mid_oversampling) * mid_gain_ +
+                    oversample_high(high, state.high_oversampling) * high_gain_;
+                output = base_output * (1.0F - oversampling_mix_) +
+                         oversampled_output * oversampling_mix_;
+            }
             if (!std::isfinite(output)) {
                 reset_channel(channel);
                 interleaved[index] = 0.0F;
@@ -373,8 +541,77 @@ void ThreeBandDrive::process(std::span<float> interleaved,
     }
 }
 
+bool ThreeBandDrive::align_block_mix_dry(
+    std::span<float> dry, const std::uint16_t channels,
+    const std::uint32_t wet_percent) noexcept {
+    if ((channels != 1U && channels != 2U) || channels != channels_ ||
+        dry.size() % channels != 0U || wet_percent >= 100U) {
+        return false;
+    }
+    const std::size_t frames = dry.size() / channels;
+    std::array<std::array<float, kOversamplingLatencyFrames>,
+               kMaximumChannels> recent_input{};
+    for (std::size_t frame = 0U; frame < frames; ++frame) {
+        const std::size_t ramped_frames = block_mix_ramp_frames_ == 0U
+            ? 0U : std::min(frame + 1U, block_mix_ramp_frames_);
+        const float quality_mix = std::clamp(
+            block_mix_start_ + block_mix_step_ *
+                static_cast<float>(ramped_frames),
+            0.0F, 1.0F);
+        const std::size_t ring_index = frame % kOversamplingLatencyFrames;
+        for (std::uint16_t channel = 0U; channel < channels_; ++channel) {
+            const std::size_t index = frame * channels_ + channel;
+            const float input = std::isfinite(dry[index]) ? dry[index] : 0.0F;
+            const float delayed = frame < kOversamplingLatencyFrames
+                ? dry_mix_history_[channel][frame]
+                : recent_input[channel][ring_index];
+            recent_input[channel][ring_index] = input;
+            dry[index] = input * (1.0F - quality_mix) +
+                         delayed * quality_mix;
+        }
+    }
+    return true;
+}
+
+void ThreeBandDrive::store_dry_mix_history(
+    const std::span<const float> interleaved,
+    const std::uint16_t channels) noexcept {
+    if ((channels != 1U && channels != 2U) || channels != channels_) return;
+    const std::size_t frames = interleaved.size() / channels_;
+    const std::size_t stored_frames =
+        std::min(frames, kOversamplingLatencyFrames);
+    const std::size_t first_frame = frames - stored_frames;
+    for (std::uint16_t channel = 0U; channel < channels_; ++channel) {
+        ChannelState& state = state_[channel];
+        const std::size_t original_head = state.dry_mix_delay_head;
+        for (std::size_t offset = 0U; offset < stored_frames; ++offset) {
+            const std::size_t frame = first_frame + offset;
+            const float sample = interleaved[frame * channels_ + channel];
+            const std::size_t slot =
+                (original_head + frame) % kOversamplingLatencyFrames;
+            state.dry_mix_delay[slot] =
+                std::isfinite(sample) ? sample : 0.0F;
+        }
+        state.dry_mix_delay_head =
+            (original_head + frames) % kOversamplingLatencyFrames;
+    }
+}
+
+void ThreeBandDrive::process_bypassed(std::span<float> interleaved,
+                                      const std::uint16_t channels) noexcept {
+    if ((channels != 1U && channels != 2U) || channels != channels_) return;
+    const std::size_t valid_samples =
+        (interleaved.size() / channels_) * channels_;
+    store_dry_mix_history(
+        std::span<const float>(interleaved.data(), valid_samples), channels_);
+}
+
 void ThreeBandDrive::reset() noexcept {
     state_ = {};
+    dry_mix_history_ = {};
+    block_mix_start_ = oversampling_mix_;
+    block_mix_step_ = 0.0F;
+    block_mix_ramp_frames_ = 0U;
     low_alpha_ = target_low_alpha_;
     upper_alpha_ = target_upper_alpha_;
     low_gain_ = target_low_gain_;
@@ -384,6 +621,8 @@ void ThreeBandDrive::reset() noexcept {
     high_drive_ = target_high_drive_;
     mid_normalization_ = target_mid_normalization_;
     high_normalization_ = target_high_normalization_;
+    oversampling_mix_ = parameters_.oversampling_4x ? 1.0F : 0.0F;
+    oversampling_mix_step_ = 0.0F;
     const std::size_t mid_index = character_index(parameters_.mid_character);
     const std::size_t high_index = character_index(parameters_.high_character);
     mid_character_mix_.fill(0.0F);

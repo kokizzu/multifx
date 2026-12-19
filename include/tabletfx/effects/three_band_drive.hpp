@@ -39,10 +39,17 @@ struct ThreeBandDriveParameters {
     bool high_solo = false;
     ThreeBandDriveCharacter mid_character = ThreeBandDriveCharacter::Soft;
     ThreeBandDriveCharacter high_character = ThreeBandDriveCharacter::Soft;
+    // Optional linear-phase 4x processing for the nonlinear Mid/High stages.
+    // Off by default to preserve the zero-latency, lowest-CPU path.
+    bool oversampling_4x = false;
 };
 
 class ThreeBandDrive final : public Effect {
 public:
+    static constexpr std::size_t kOversamplingFIRLength = 17U;
+    static constexpr std::size_t kOversamplingLatencyFrames =
+        (kOversamplingFIRLength - 1U) * 3U / 4U;
+
     explicit ThreeBandDrive(float sample_rate = 48000.0F,
                             std::uint16_t channels = 2U);
 
@@ -51,6 +58,11 @@ public:
     }
     [[nodiscard]] std::size_t memory_bytes() const noexcept override {
         return sizeof(*this);
+    }
+    [[nodiscard]] std::size_t fixed_latency_frames() const noexcept {
+        return (parameters_.oversampling_4x || oversampling_mix_ > 0.0F)
+                   ? kOversamplingLatencyFrames
+                   : 0U;
     }
 
     // Updates target controls in place; the prepared graph and allocated state
@@ -63,14 +75,46 @@ public:
 
     void process(std::span<float> interleaved,
                  std::uint16_t channels) noexcept override;
+    [[nodiscard]] bool align_block_mix_dry(
+        std::span<float> dry, std::uint16_t channels,
+        std::uint32_t wet_percent) noexcept override;
+    void process_bypassed(std::span<float> interleaved,
+                          std::uint16_t channels) noexcept override;
     void reset() noexcept override;
 
 private:
+    static constexpr std::size_t kHalfBandTaps = kOversamplingFIRLength;
+    static constexpr std::size_t kUpsamplerHistory = kHalfBandTaps / 2U;
+
+    struct Upsampler2xState {
+        std::array<float, kUpsamplerHistory> history{};
+        std::size_t head = 0U;
+    };
+
+    struct Downsampler2xState {
+        std::array<float, kHalfBandTaps> history{};
+        std::size_t head = 0U;
+        bool emit = true;
+    };
+
+    struct OversampledBandState {
+        Upsampler2xState first_up{};
+        Upsampler2xState second_up{};
+        Downsampler2xState second_down{};
+        Downsampler2xState first_down{};
+    };
+
     struct ChannelState {
         float low_first = 0.0F;
         float low_second = 0.0F;
         float upper_first = 0.0F;
         float upper_second = 0.0F;
+        OversampledBandState mid_oversampling{};
+        OversampledBandState high_oversampling{};
+        std::array<float, kOversamplingLatencyFrames> low_delay{};
+        std::size_t low_delay_head = 0U;
+        std::array<float, kOversamplingLatencyFrames> dry_mix_delay{};
+        std::size_t dry_mix_delay_head = 0U;
     };
 
     static constexpr float kMinimumSampleRateHz = 8000.0F;
@@ -80,6 +124,7 @@ private:
     static constexpr float kMaximumDrive = 4.0F;
     static constexpr float kParameterRampMs = 10.0F;
     static constexpr std::size_t kCharacterCount = 5U;
+    static constexpr std::size_t kMaximumChannels = 2U;
 
     [[nodiscard]] ThreeBandDriveParameters sanitize(
         ThreeBandDriveParameters parameters) const noexcept;
@@ -91,6 +136,15 @@ private:
                                      ThreeBandDriveCharacter character) noexcept;
     [[nodiscard]] float shape_mid(float value) const noexcept;
     [[nodiscard]] float shape_high(float value) const noexcept;
+    [[nodiscard]] float oversample_mid(float value,
+                                       OversampledBandState& state) noexcept;
+    [[nodiscard]] float oversample_high(float value,
+                                        OversampledBandState& state) noexcept;
+    [[nodiscard]] float oversample_band(
+        float value, OversampledBandState& state, bool high_band) noexcept;
+    void store_dry_mix_history(std::span<const float> interleaved,
+                               std::uint16_t channels) noexcept;
+    void prepare_oversampling_coefficients() noexcept;
     [[nodiscard]] static std::size_t character_index(
         ThreeBandDriveCharacter character) noexcept;
     [[nodiscard]] static bool valid_mid_character(
@@ -107,7 +161,15 @@ private:
     std::size_t ramp_total_ = 480U;
     std::size_t ramp_remaining_ = 0U;
     bool static_bypass_ = true;
+    float oversampling_mix_ = 0.0F;
+    float oversampling_mix_step_ = 0.0F;
+    float block_mix_start_ = 0.0F;
+    float block_mix_step_ = 0.0F;
+    std::size_t block_mix_ramp_frames_ = 0U;
     ThreeBandDriveParameters parameters_{};
+    std::array<float, kHalfBandTaps> halfband_coefficients_{};
+    std::array<std::array<float, kOversamplingLatencyFrames>,
+               kMaximumChannels> dry_mix_history_{};
 
     float low_alpha_ = 0.0233F;
     float target_low_alpha_ = 0.0233F;

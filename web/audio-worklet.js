@@ -1780,12 +1780,13 @@ class TabletFxProcessor extends AudioWorkletProcessor {
 
   configureThreeBandDrive(values) {
     if (!this.module || !this.chain || !Array.isArray(values) ||
-        values.length !== 15) {
+        values.length !== 16) {
       return;
     }
     this.module._tf_chain_set_three_band_drive(
       this.chain, ...values.map((value, index) =>
-        index >= 7 && index <= 12 ? Number(Boolean(value)) : Number(value)),
+        index >= 7 && index <= 12 ? Number(Boolean(value))
+          : index === 15 ? Number(Number(value) === 4) : Number(value)),
     );
   }
 
@@ -2964,6 +2965,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         token: message.token,
         index,
         bytes,
+        threeBandDriveLatencyFrames: index === 163 && this.module && this.chain
+          ? this.module._tf_chain_three_band_drive_latency_frames(this.chain)
+          : 0,
         chainMemoryBytes: this.module && this.chain
           ? this.module._tf_chain_memory_bytes(this.chain) : 0,
         wasmMemoryBytes: this.module && this.chain

@@ -45,6 +45,17 @@ public:
                                    const Lfo1Block&) noexcept {
         process(interleaved, channels);
     }
+    // Latency-bearing effects may override this to align their dry path before
+    // the caller applies its ordinary block wet/dry gain. Return true only
+    // when the supplied dry span has been aligned in place.
+    virtual bool align_block_mix_dry(std::span<float> dry,
+                                     std::uint16_t channels,
+                                     std::uint32_t wet_percent) noexcept {
+        (void)dry;
+        (void)channels;
+        (void)wet_percent;
+        return false;
+    }
     // Dynamics that support an independent detector can override this entry.
     // Other effects process their program signal and ignore the detector bus.
     // Both spans are frame-aligned and remain caller-owned.
