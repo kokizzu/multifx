@@ -5,6 +5,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <span>
 #include <stdexcept>
 #include <string_view>
 
@@ -42,11 +43,17 @@ struct ThreeBandDriveParameters {
     // Optional linear-phase 4x processing for the nonlinear Mid/High stages.
     // Off by default to preserve the zero-latency, lowest-CPU path.
     bool oversampling_4x = false;
+    // Optional custom mono FIR on the shaped Mid+High sum. The Low band stays
+    // outside this filter. Off by default; arbitrary IR phase is not aligned
+    // with the unfiltered Low band.
+    bool custom_cabinet_ir_enabled = false;
 };
 
 class ThreeBandDrive final : public Effect {
 public:
     static constexpr std::size_t kOversamplingFIRLength = 17U;
+    static constexpr std::size_t kMaximumCustomCabinetIrTaps = 512U;
+    static constexpr float kMaximumCustomCabinetIrCoefficientMagnitude = 16.0F;
     static constexpr std::size_t kOversamplingLatencyFrames =
         (kOversamplingFIRLength - 1U) * 3U / 4U;
 
@@ -71,6 +78,19 @@ public:
     void set_parameters(ThreeBandDriveParameters parameters) noexcept;
     [[nodiscard]] ThreeBandDriveParameters parameters() const noexcept {
         return parameters_;
+    }
+
+    // Copy 1..512 finite, mono coefficients in [-16, 16] into fixed storage.
+    // Invalid input leaves the current IR unchanged. Tap 0 multiplies the
+    // current Mid+High sample. The caller must prepare/resample coefficients
+    // for this processor's sample rate and call only while audio processing is
+    // stopped. It must not race with process(). No allocation occurs.
+    [[nodiscard]] bool set_custom_cabinet_ir(
+        std::span<const float> coefficients) noexcept;
+    // Clear a loaded IR only after it is disabled and its crossfade has ended.
+    [[nodiscard]] bool clear_custom_cabinet_ir() noexcept;
+    [[nodiscard]] std::size_t custom_cabinet_ir_tap_count() const noexcept {
+        return custom_cabinet_ir_tap_count_;
     }
 
     void process(std::span<float> interleaved,
@@ -117,6 +137,11 @@ private:
         std::size_t dry_mix_delay_head = 0U;
     };
 
+    struct CustomCabinetIrChannelState {
+        std::array<float, kMaximumCustomCabinetIrTaps> history{};
+        std::size_t head = 0U;
+    };
+
     static constexpr float kMinimumSampleRateHz = 8000.0F;
     static constexpr float kMaximumSampleRateHz = 192000.0F;
     static constexpr float kMaximumInputMagnitude = 8.0F;
@@ -155,6 +180,10 @@ private:
     void set_targets_from_parameters() noexcept;
     void advance_parameter_ramp() noexcept;
     void reset_channel(std::uint16_t channel) noexcept;
+    [[nodiscard]] float process_custom_cabinet_ir(
+        float input, std::uint16_t channel, bool calculate_output) noexcept;
+    void warm_custom_cabinet_ir_history(float input,
+                                        std::uint16_t channel) noexcept;
 
     float sample_rate_ = 48000.0F;
     std::uint16_t channels_ = 2U;
@@ -163,6 +192,9 @@ private:
     bool static_bypass_ = true;
     float oversampling_mix_ = 0.0F;
     float oversampling_mix_step_ = 0.0F;
+    float custom_cabinet_ir_mix_ = 0.0F;
+    float target_custom_cabinet_ir_mix_ = 0.0F;
+    float custom_cabinet_ir_mix_step_ = 0.0F;
     float block_mix_start_ = 0.0F;
     float block_mix_step_ = 0.0F;
     std::size_t block_mix_ramp_frames_ = 0U;
@@ -170,6 +202,11 @@ private:
     std::array<float, kHalfBandTaps> halfband_coefficients_{};
     std::array<std::array<float, kOversamplingLatencyFrames>,
                kMaximumChannels> dry_mix_history_{};
+    std::array<float, kMaximumCustomCabinetIrTaps>
+        custom_cabinet_ir_coefficients_{};
+    std::array<CustomCabinetIrChannelState, kMaximumChannels>
+        custom_cabinet_ir_state_{};
+    std::size_t custom_cabinet_ir_tap_count_ = 0U;
 
     float low_alpha_ = 0.0233F;
     float target_low_alpha_ = 0.0233F;

@@ -103,7 +103,8 @@ void test_defaults_bounds_and_memory() {
                 defaults.low_level_db == 0.0F && defaults.mid_level_db == 0.0F &&
                 defaults.high_level_db == 0.0F && !defaults.low_mute &&
                 !defaults.mid_mute && !defaults.high_mute &&
-                !defaults.low_solo && !defaults.mid_solo && !defaults.high_solo,
+                !defaults.low_solo && !defaults.mid_solo && !defaults.high_solo &&
+                !defaults.custom_cabinet_ir_enabled,
             "default settings must be neutral and all bands active");
 
     auto bounded = defaults;
@@ -761,6 +762,183 @@ void test_oversampling_block_mix_transition_has_no_gap() {
             "50% block Mix must remain audible and click-free across 1x/4x/1x transitions");
 }
 
+void test_custom_cabinet_ir_validation_default_off_and_clear() {
+    using tabletfx::ThreeBandDrive;
+    ThreeBandDrive dry(48000.0F, 2U);
+    ThreeBandDrive loaded(48000.0F, 2U);
+    const std::array<float, 3U> coefficients{{0.7F, -0.2F, 0.05F}};
+    require(!loaded.set_custom_cabinet_ir({}) &&
+                loaded.custom_cabinet_ir_tap_count() == 0U,
+            "an empty custom IR must be rejected without loading state");
+    std::array<float, ThreeBandDrive::kMaximumCustomCabinetIrTaps + 1U>
+        oversized{};
+    require(!loaded.set_custom_cabinet_ir(oversized),
+            "custom IRs above the fixed 512 tap capacity must be rejected");
+    const std::array<float, 2U> nonfinite{{0.5F,
+        std::numeric_limits<float>::quiet_NaN()}};
+    require(!loaded.set_custom_cabinet_ir(nonfinite) &&
+                loaded.custom_cabinet_ir_tap_count() == 0U,
+            "nonfinite custom IR coefficients must be rejected");
+    const std::array<float, 2U> infinite{{0.5F,
+        std::numeric_limits<float>::infinity()}};
+    require(!loaded.set_custom_cabinet_ir(infinite),
+            "infinite custom IR coefficients must be rejected");
+    const std::array<float, 2U> oversized_finite{{0.5F, 16.1F}};
+    require(!loaded.set_custom_cabinet_ir(oversized_finite) &&
+                loaded.custom_cabinet_ir_tap_count() == 0U,
+            "finite coefficients outside the documented magnitude bound must be rejected");
+    require(loaded.set_custom_cabinet_ir(coefficients) &&
+                loaded.custom_cabinet_ir_tap_count() == coefficients.size(),
+            "a finite custom IR within the fixed capacity must load");
+
+    std::vector<float> input(2048U);
+    for (std::size_t index = 0U; index < input.size(); ++index) {
+        input[index] = 0.6F * std::sin(static_cast<float>(index) * 0.073F);
+    }
+    auto dry_output = input;
+    auto loaded_output = input;
+    dry.process(dry_output, 2U);
+    loaded.process(loaded_output, 2U);
+    require(dry_output == loaded_output,
+            "a loaded but disabled IR must preserve exact neutral output");
+    require(loaded.clear_custom_cabinet_ir() &&
+                loaded.custom_cabinet_ir_tap_count() == 0U,
+            "a disabled IR must be removable after its fade has completed");
+}
+
+void test_custom_cabinet_ir_matches_scalar_impulse_reference() {
+    using tabletfx::ThreeBandDrive;
+    constexpr float sample_rate = 48000.0F;
+    const std::array<float, 5U> coefficients{{0.72F, -0.19F, 0.11F,
+                                              0.035F, -0.015F}};
+    ThreeBandDrive reference(sample_rate, 2U);
+    ThreeBandDrive filtered(sample_rate, 2U);
+    require(filtered.set_custom_cabinet_ir(coefficients),
+            "the scalar reference fixture must load its finite FIR");
+    const std::array<float, 2U> out_of_range{{0.3F, 16.1F}};
+    require(!filtered.set_custom_cabinet_ir(out_of_range) &&
+                filtered.custom_cabinet_ir_tap_count() == coefficients.size(),
+            "an out-of-range replacement must preserve the previously loaded IR");
+    auto parameters = reference.parameters();
+    parameters.low_mute = true;
+    auto filtered_parameters = parameters;
+    filtered_parameters.custom_cabinet_ir_enabled = true;
+    reference.set_parameters(parameters);
+    filtered.set_parameters(filtered_parameters);
+    reference.reset();
+    filtered.reset();
+
+    constexpr std::size_t frame_count = 1800U;
+    std::vector<float> input(frame_count * 2U, 0.0F);
+    input[0] = 0.8F;
+    input[1] = -0.55F;
+    auto unfiltered = input;
+    auto actual = input;
+    reference.process(unfiltered, 2U);
+    filtered.process(actual, 2U);
+
+    for (std::size_t frame = 0U; frame < frame_count; ++frame) {
+        for (std::uint16_t channel = 0U; channel < 2U; ++channel) {
+            float expected = 0.0F;
+            for (std::size_t tap = 0U;
+                 tap < coefficients.size() && tap <= frame; ++tap) {
+                expected += coefficients[tap] *
+                    unfiltered[(frame - tap) * 2U + channel];
+            }
+            require(near(actual[frame * 2U + channel], expected, 3.0e-5F),
+                    "custom FIR output must match scalar convolution independently per channel");
+        }
+    }
+}
+
+void test_custom_cabinet_ir_chunking_and_bypass_reenable_continuity() {
+    using tabletfx::ThreeBandDrive;
+    using tabletfx::ThreeBandDriveCharacter;
+    constexpr float sample_rate = 48000.0F;
+    constexpr std::size_t frame_count = 4096U;
+    const std::array<float, 9U> coefficients{{0.74F, 0.16F, 0.08F,
+        0.04F, 0.025F, 0.016F, 0.01F, 0.006F, 0.003F}};
+    ThreeBandDrive whole(sample_rate, 2U);
+    ThreeBandDrive chunked(sample_rate, 2U);
+    require(whole.set_custom_cabinet_ir(coefficients) &&
+                chunked.set_custom_cabinet_ir(coefficients),
+            "chunk invariance fixtures must load the same custom FIR");
+    auto parameters = whole.parameters();
+    parameters.mid_drive = 1.6F;
+    parameters.high_drive = 1.1F;
+    parameters.mid_character = ThreeBandDriveCharacter::Tube;
+    parameters.high_character = ThreeBandDriveCharacter::Fizz;
+    parameters.custom_cabinet_ir_enabled = true;
+    whole.set_parameters(parameters);
+    chunked.set_parameters(parameters);
+    whole.reset();
+    chunked.reset();
+
+    std::vector<float> input(frame_count * 2U);
+    for (std::size_t frame = 0U; frame < frame_count; ++frame) {
+        input[frame * 2U] = 0.31F * std::sin(static_cast<float>(frame) * 0.071F);
+        input[frame * 2U + 1U] = 0.23F * std::sin(
+            static_cast<float>(frame) * 0.113F + 0.4F);
+    }
+    auto whole_output = input;
+    auto chunked_output = input;
+    whole.process(whole_output, 2U);
+    for (std::size_t offset = 0U; offset < chunked_output.size();) {
+        const std::size_t remaining_frames =
+            (chunked_output.size() - offset) / 2U;
+        const std::size_t frames = std::min<std::size_t>(
+            remaining_frames, ((offset / 2U) % 67U) + 1U);
+        chunked.process(std::span<float>(chunked_output).subspan(
+                            offset, frames * 2U), 2U);
+        offset += frames * 2U;
+    }
+    require(whole_output == chunked_output,
+            "stereo FIR state must be invariant to callback partitioning");
+
+    ThreeBandDrive switching(sample_rate, 1U);
+    require(switching.set_custom_cabinet_ir(coefficients),
+            "switching fixture must load its custom FIR");
+    auto switching_parameters = switching.parameters();
+    switching_parameters.custom_cabinet_ir_enabled = true;
+    switching.set_parameters(switching_parameters);
+    switching.reset();
+    tabletfx::audio::RealtimeEffectChain chain;
+    require(chain.add(switching, true),
+            "switching fixture must enter the real-time chain");
+    auto audio = sine(sample_rate, 440.0F, frame_count, 0.32F);
+    std::array<float, 128U> dry_scratch{};
+    const auto process_blocks = [&](const std::size_t begin,
+                                    const std::size_t end) {
+        for (std::size_t first = begin; first < end; first += 128U) {
+            const std::size_t count = std::min<std::size_t>(128U, end - first);
+            require(chain.process(std::span<float>(audio).subspan(first, count),
+                                  1U, std::span<float>(dry_scratch).first(count)),
+                    "custom FIR chain must process each transition block");
+        }
+    };
+    process_blocks(0U, 1024U);
+    require(chain.set_enabled(0U, false), "the chain must bypass the IR stage");
+    process_blocks(1024U, 1536U);
+    require(chain.set_enabled(0U, true), "the chain must re-enable the IR stage");
+    process_blocks(1536U, frame_count);
+
+    float maximum_step = 0.0F;
+    for (std::size_t frame = 513U; frame < audio.size(); ++frame) {
+        maximum_step = std::max(maximum_step,
+            std::abs(audio[frame] - audio[frame - 1U]));
+    }
+    float minimum_window_rms = std::numeric_limits<float>::max();
+    for (std::size_t first = 512U; first + 64U <= audio.size(); ++first) {
+        minimum_window_rms = std::min(minimum_window_rms,
+            rms(std::span<const float>(audio).subspan(first, 64U), 0U));
+    }
+    require(maximum_step < 0.12F && minimum_window_rms > 0.02F &&
+                std::all_of(audio.begin(), audio.end(), [](const float sample) {
+                    return std::isfinite(sample);
+                }),
+            "bypass and re-enable must remain finite, audible, and free of an output gap");
+}
+
 void test_no_process_allocations() {
     tabletfx::ThreeBandDrive effect(48000.0F, 2U);
     auto parameters = effect.parameters();
@@ -799,6 +977,28 @@ void test_no_process_allocations() {
     g_count_allocations.store(false, std::memory_order_relaxed);
     require(g_allocation_count.load(std::memory_order_relaxed) == 0U,
             "4x processing must not allocate");
+
+    tabletfx::ThreeBandDrive cabinet_effect(48000.0F, 2U);
+    std::array<float, tabletfx::ThreeBandDrive::kMaximumCustomCabinetIrTaps>
+        coefficients{};
+    for (std::size_t tap = 0U; tap < coefficients.size(); ++tap) {
+        coefficients[tap] = 0.001F * std::exp(-static_cast<float>(tap) / 90.0F);
+    }
+    require(cabinet_effect.set_custom_cabinet_ir(coefficients),
+            "allocation fixture must load a full-size custom FIR");
+    parameters = cabinet_effect.parameters();
+    parameters.custom_cabinet_ir_enabled = true;
+    cabinet_effect.set_parameters(parameters);
+    cabinet_effect.reset();
+    std::vector<float> cabinet_audio(128U * 2U, 0.15F);
+    g_allocation_count.store(0U, std::memory_order_relaxed);
+    g_count_allocations.store(true, std::memory_order_relaxed);
+    for (std::size_t callback = 0U; callback < 100U; ++callback) {
+        cabinet_effect.process(cabinet_audio, 2U);
+    }
+    g_count_allocations.store(false, std::memory_order_relaxed);
+    require(g_allocation_count.load(std::memory_order_relaxed) == 0U,
+            "active 512 tap custom FIR processing must not allocate");
 }
 
 } // namespace
@@ -843,5 +1043,8 @@ int main() {
     test_oversampling_chunk_invariance();
     test_oversampling_block_mix_aligns_dry_path();
     test_oversampling_block_mix_transition_has_no_gap();
+    test_custom_cabinet_ir_validation_default_off_and_clear();
+    test_custom_cabinet_ir_matches_scalar_impulse_reference();
+    test_custom_cabinet_ir_chunking_and_bypass_reenable_continuity();
     test_no_process_allocations();
 }

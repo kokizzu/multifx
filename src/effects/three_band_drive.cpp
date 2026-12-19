@@ -56,6 +56,44 @@ ThreeBandDrive::ThreeBandDrive(float sample_rate, std::uint16_t channels)
     high_normalization_ = target_high_normalization_;
 }
 
+bool ThreeBandDrive::set_custom_cabinet_ir(
+    const std::span<const float> coefficients) noexcept {
+    if (coefficients.empty() ||
+        coefficients.size() > kMaximumCustomCabinetIrTaps ||
+        parameters_.custom_cabinet_ir_enabled ||
+        custom_cabinet_ir_mix_ > 0.0F ||
+        target_custom_cabinet_ir_mix_ > 0.0F) {
+        return false;
+    }
+    if (!std::all_of(coefficients.begin(), coefficients.end(),
+                     [](const float value) {
+                         return std::isfinite(value) &&
+                             std::abs(value) <=
+                                 kMaximumCustomCabinetIrCoefficientMagnitude;
+                     })) {
+        return false;
+    }
+
+    custom_cabinet_ir_coefficients_.fill(0.0F);
+    std::copy(coefficients.begin(), coefficients.end(),
+              custom_cabinet_ir_coefficients_.begin());
+    custom_cabinet_ir_tap_count_ = coefficients.size();
+    custom_cabinet_ir_state_ = {};
+    return true;
+}
+
+bool ThreeBandDrive::clear_custom_cabinet_ir() noexcept {
+    if (parameters_.custom_cabinet_ir_enabled ||
+        custom_cabinet_ir_mix_ > 0.0F ||
+        target_custom_cabinet_ir_mix_ > 0.0F) {
+        return false;
+    }
+    custom_cabinet_ir_coefficients_.fill(0.0F);
+    custom_cabinet_ir_tap_count_ = 0U;
+    custom_cabinet_ir_state_ = {};
+    return true;
+}
+
 void ThreeBandDrive::prepare_oversampling_coefficients() noexcept {
     float sum = 0.0F;
     for (std::size_t tap = 0U; tap < kHalfBandTaps; ++tap) {
@@ -289,6 +327,7 @@ float ThreeBandDrive::oversample_high(
 
 bool ThreeBandDrive::parameters_are_neutral() const noexcept {
     return !parameters_.oversampling_4x && oversampling_mix_ <= 0.0F &&
+           custom_cabinet_ir_mix_ <= 0.0F &&
            low_gain_ == 1.0F &&
            mid_gain_ == 1.0F && high_gain_ == 1.0F &&
            mid_drive_ == 0.0F && high_drive_ == 0.0F;
@@ -322,6 +361,14 @@ void ThreeBandDrive::set_targets_from_parameters() noexcept {
         parameters_.oversampling_4x ? 1.0F : 0.0F;
     oversampling_mix_step_ =
         (target_oversampling_mix - oversampling_mix_) /
+        static_cast<float>(ramp_total_);
+    target_custom_cabinet_ir_mix_ =
+        custom_cabinet_ir_tap_count_ > 0U &&
+                parameters_.custom_cabinet_ir_enabled
+            ? 1.0F
+            : 0.0F;
+    custom_cabinet_ir_mix_step_ =
+        (target_custom_cabinet_ir_mix_ - custom_cabinet_ir_mix_) /
         static_cast<float>(ramp_total_);
 
     const auto set_character_steps = [this](
@@ -389,6 +436,7 @@ void ThreeBandDrive::advance_parameter_ramp() noexcept {
     mid_normalization_ += mid_normalization_step_;
     high_normalization_ += high_normalization_step_;
     oversampling_mix_ += oversampling_mix_step_;
+    custom_cabinet_ir_mix_ += custom_cabinet_ir_mix_step_;
     if (mid_character_ramping_) {
         for (std::size_t index = 0U; index < kCharacterCount; ++index) {
             mid_character_mix_[index] += mid_character_step_[index];
@@ -412,6 +460,7 @@ void ThreeBandDrive::advance_parameter_ramp() noexcept {
         mid_normalization_ = target_mid_normalization_;
         high_normalization_ = target_high_normalization_;
         oversampling_mix_ = parameters_.oversampling_4x ? 1.0F : 0.0F;
+        custom_cabinet_ir_mix_ = target_custom_cabinet_ir_mix_;
         const std::size_t mid_index = character_index(parameters_.mid_character);
         const std::size_t high_index = character_index(parameters_.high_character);
         mid_character_mix_.fill(0.0F);
@@ -429,6 +478,57 @@ void ThreeBandDrive::advance_parameter_ramp() noexcept {
 
 void ThreeBandDrive::reset_channel(std::uint16_t channel) noexcept {
     if (channel < state_.size()) state_[channel] = {};
+    if (channel < custom_cabinet_ir_state_.size()) {
+        custom_cabinet_ir_state_[channel] = {};
+    }
+}
+
+float ThreeBandDrive::process_custom_cabinet_ir(
+    const float input, const std::uint16_t channel,
+    const bool calculate_output) noexcept {
+    if (channel >= custom_cabinet_ir_state_.size() ||
+        custom_cabinet_ir_tap_count_ == 0U) {
+        return 0.0F;
+    }
+    CustomCabinetIrChannelState& state = custom_cabinet_ir_state_[channel];
+    state.history[state.head] = input;
+
+    float output = 0.0F;
+    if (calculate_output) {
+        std::size_t history_index = state.head;
+        for (std::size_t tap = 0U; tap < custom_cabinet_ir_tap_count_; ++tap) {
+            output += custom_cabinet_ir_coefficients_[tap] *
+                      state.history[history_index];
+            history_index = history_index == 0U
+                ? kMaximumCustomCabinetIrTaps - 1U
+                : history_index - 1U;
+        }
+    }
+    state.head = (state.head + 1U) % kMaximumCustomCabinetIrTaps;
+    return output;
+}
+
+void ThreeBandDrive::warm_custom_cabinet_ir_history(
+    const float sample, const std::uint16_t channel) noexcept {
+    if (channel >= state_.size() || custom_cabinet_ir_tap_count_ == 0U) return;
+    if (!std::isfinite(sample)) {
+        reset_channel(channel);
+        return;
+    }
+
+    const float input = std::clamp(sample, -kMaximumInputMagnitude,
+                                   kMaximumInputMagnitude);
+    ChannelState& state = state_[channel];
+    state.low_first += low_alpha_ * (input - state.low_first);
+    state.low_second += low_alpha_ * (state.low_first - state.low_second);
+    const float upper_input = input - state.low_second;
+    state.upper_first += upper_alpha_ * (upper_input - state.upper_first);
+    state.upper_second += upper_alpha_ * (state.upper_first - state.upper_second);
+    const float mid = state.upper_second;
+    const float high = upper_input - mid;
+    const float shaped_mid_high = shape_mid(mid) * mid_gain_ +
+                                  shape_high(high) * high_gain_;
+    (void)process_custom_cabinet_ir(shaped_mid_high, channel, false);
 }
 
 void ThreeBandDrive::process(std::span<float> interleaved,
@@ -453,8 +553,22 @@ void ThreeBandDrive::process(std::span<float> interleaved,
     store_dry_mix_history(
         std::span<const float>(interleaved.data(), valid_samples), channels_);
     if (static_bypass_) {
-        for (std::size_t index = 0U; index < valid_samples; ++index) {
-            if (!std::isfinite(interleaved[index])) interleaved[index] = 0.0F;
+        if (custom_cabinet_ir_tap_count_ == 0U) {
+            for (std::size_t index = 0U; index < valid_samples; ++index) {
+                if (!std::isfinite(interleaved[index])) interleaved[index] = 0.0F;
+            }
+            return;
+        }
+        for (std::size_t frame = 0U; frame < frames; ++frame) {
+            for (std::uint16_t channel = 0U; channel < channels_; ++channel) {
+                const std::size_t index = frame * channels_ + channel;
+                if (!std::isfinite(interleaved[index])) {
+                    interleaved[index] = 0.0F;
+                    reset_channel(channel);
+                } else if (custom_cabinet_ir_tap_count_ > 0U) {
+                    warm_custom_cabinet_ir_history(interleaved[index], channel);
+                }
+            }
         }
         return;
     }
@@ -513,22 +627,47 @@ void ThreeBandDrive::process(std::span<float> interleaved,
             const float mid = state.upper_second;
             const float high = upper_input - mid;
 
+            const float shaped_mid = shape_mid(mid);
+            const float shaped_high = shape_high(high);
             const float base_output = low * low_gain_ +
-                                      shape_mid(mid) * mid_gain_ +
-                                      shape_high(high) * high_gain_;
+                                      shaped_mid * mid_gain_ +
+                                      shaped_high * high_gain_;
             float output = base_output;
+            float mid_high_for_cabinet = 0.0F;
+            if (custom_cabinet_ir_tap_count_ > 0U) {
+                mid_high_for_cabinet =
+                    shaped_mid * mid_gain_ + shaped_high * high_gain_;
+            }
             if (parameters_.oversampling_4x || oversampling_mix_ > 0.0F) {
                 const std::size_t delay_head = state.low_delay_head;
                 const float delayed_low = state.low_delay[delay_head];
                 state.low_delay[delay_head] = low;
                 state.low_delay_head =
                     (delay_head + 1U) % kOversamplingLatencyFrames;
-                const float oversampled_output =
-                    delayed_low * low_gain_ +
-                    oversample_mid(mid, state.mid_oversampling) * mid_gain_ +
-                    oversample_high(high, state.high_oversampling) * high_gain_;
+                const float oversampled_mid =
+                    oversample_mid(mid, state.mid_oversampling);
+                const float oversampled_high =
+                    oversample_high(high, state.high_oversampling);
+                const float oversampled_output = delayed_low * low_gain_ +
+                    oversampled_mid * mid_gain_ +
+                    oversampled_high * high_gain_;
                 output = base_output * (1.0F - oversampling_mix_) +
                          oversampled_output * oversampling_mix_;
+                if (custom_cabinet_ir_tap_count_ > 0U) {
+                    mid_high_for_cabinet = mid_high_for_cabinet *
+                                               (1.0F - oversampling_mix_) +
+                        (oversampled_mid * mid_gain_ +
+                         oversampled_high * high_gain_) * oversampling_mix_;
+                }
+            }
+            if (custom_cabinet_ir_tap_count_ > 0U) {
+                const bool calculate_ir = custom_cabinet_ir_mix_ > 0.0F;
+                const float cabinet_output = process_custom_cabinet_ir(
+                    mid_high_for_cabinet, channel, calculate_ir);
+                if (calculate_ir) {
+                    output += (cabinet_output - mid_high_for_cabinet) *
+                              custom_cabinet_ir_mix_;
+                }
             }
             if (!std::isfinite(output)) {
                 reset_channel(channel);
@@ -604,10 +743,19 @@ void ThreeBandDrive::process_bypassed(std::span<float> interleaved,
         (interleaved.size() / channels_) * channels_;
     store_dry_mix_history(
         std::span<const float>(interleaved.data(), valid_samples), channels_);
+    if (custom_cabinet_ir_tap_count_ == 0U) return;
+    const std::size_t frames = valid_samples / channels_;
+    for (std::size_t frame = 0U; frame < frames; ++frame) {
+        for (std::uint16_t channel = 0U; channel < channels_; ++channel) {
+            warm_custom_cabinet_ir_history(
+                interleaved[frame * channels_ + channel], channel);
+        }
+    }
 }
 
 void ThreeBandDrive::reset() noexcept {
     state_ = {};
+    custom_cabinet_ir_state_ = {};
     dry_mix_history_ = {};
     block_mix_start_ = oversampling_mix_;
     block_mix_step_ = 0.0F;
@@ -623,6 +771,8 @@ void ThreeBandDrive::reset() noexcept {
     high_normalization_ = target_high_normalization_;
     oversampling_mix_ = parameters_.oversampling_4x ? 1.0F : 0.0F;
     oversampling_mix_step_ = 0.0F;
+    custom_cabinet_ir_mix_ = target_custom_cabinet_ir_mix_;
+    custom_cabinet_ir_mix_step_ = 0.0F;
     const std::size_t mid_index = character_index(parameters_.mid_character);
     const std::size_t high_index = character_index(parameters_.high_character);
     mid_character_mix_.fill(0.0F);

@@ -82,14 +82,29 @@ bool run_benchmark(const std::string_view scenario,
                    const tabletfx::ThreeBandDriveCharacter high_character,
                    const bool alternate_mid_mode = false,
                    const bool oversampling_4x = false,
-                   const bool alternate_oversampling = false) {
+                   const bool alternate_oversampling = false,
+                   const bool custom_cabinet_ir_512 = false) {
     tabletfx::ThreeBandDrive effect(kSampleRateHz, kChannels);
+    if (custom_cabinet_ir_512) {
+        std::array<float,
+                   tabletfx::ThreeBandDrive::kMaximumCustomCabinetIrTaps>
+            cabinet_ir{};
+        for (std::size_t tap = 0U; tap < cabinet_ir.size(); ++tap) {
+            const float position = static_cast<float>(tap);
+            cabinet_ir[tap] = tap == 0U
+                ? 0.7F
+                : 0.03F * std::exp(-position / 80.0F) *
+                    std::cos(position * 0.17F);
+        }
+        if (!effect.set_custom_cabinet_ir(cabinet_ir)) return false;
+    }
     auto parameters = effect.parameters();
     parameters.mid_drive = 2.8F;
     parameters.high_drive = 2.2F;
     parameters.mid_character = mid_character;
     parameters.high_character = high_character;
     parameters.oversampling_4x = oversampling_4x;
+    parameters.custom_cabinet_ir_enabled = custom_cabinet_ir_512;
     effect.set_parameters(parameters);
 
     std::array<float, kSamplesPerCallback> input{};
@@ -154,7 +169,7 @@ bool run_benchmark(const std::string_view scenario,
     const double p99_percent = percent_of_deadline(p99_ns);
     std::cout << std::fixed << std::setprecision(4)
               << "scenario=" << scenario
-              << " object_state_bytes=" << effect.memory_bytes()
+              << " state_bytes=" << effect.memory_bytes()
               << " fixed_audio_path_latency_frames="
               << effect.fixed_latency_frames()
               << " warmup_callbacks=" << kWarmupCallbacks
@@ -224,6 +239,11 @@ int main() {
                            Character::Fizz, false, true) && passed;
     passed = run_benchmark("switching-1x-4x", Character::Fuzz,
                            Character::Fizz, false, false, true) && passed;
+    passed = run_benchmark("custom-512tap-MidHigh", Character::Soft,
+                           Character::Fizz, false, false, false, true) && passed;
+    passed = run_benchmark("4x-Fuzz/Fizz+custom-512tap-MidHigh",
+                           Character::Fuzz, Character::Fizz, false, true,
+                           false, true) && passed;
     const float alias_1x = alias_amplitude(false);
     const float alias_4x = alias_amplitude(true);
     const double alias_reduction_db = 20.0 * std::log10(
