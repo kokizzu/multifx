@@ -22,11 +22,20 @@ SOURCE_REVISION = "d1c6c58d9d4c36f3e6686228d0570c43df66004e"
 SOURCE_TREE = "805ded65b61b76758a352598e5baf7a9a2d0cf5f"
 ROADMAP_NAME = "ToneGrid full-source feature adoption roadmap"
 RECORD_NAME = "ToneGrid branch snapshots and MIDI controller boundaries"
-CURRENT_CHECKPOINT = (
-    "Fractal FM9-family Multi-Delay Kill Dry — project-authored direct-path control"
-)
-
 SOURCE_BASE = f"https://github.com/gbenselum/tonegrid-source/blob/{SOURCE_REVISION}"
+USER_PEDAL_LIBRARY_SOURCE = f"{SOURCE_BASE}/Source/UserPedalLibrary.h"
+USER_PEDAL_LIBRARY_BLOB_SHA = "9a8311fecacd08078c80b7ac994e9b47a0fed3b1"
+
+USER_PEDAL_LIBRARY_ROW = (
+    "| Per-slot user NAM pedal library | The pinned [UserPedalLibrary.h]"
+    f"({USER_PEDAL_LIBRARY_SOURCE}) provides a personal library of NAM pedal captures, "
+    "content-hash identity, 48 kHz mono validation, calibration/provenance sidecars, "
+    "asynchronous index refresh, atomic pack import, and safe handling of changed, "
+    "missing, or deleted captures. | Multifx has opt-in, hash-verified user A2 model "
+    "attachments for presets, but not the separate personal capture library and "
+    "per-slot assignment flow. Track this as an open project-authored feature; do not "
+    "copy ToneGrid code or capture assets. |"
+)
 
 README_REPLACEMENTS = (
     (
@@ -44,6 +53,21 @@ README_REPLACEMENTS = (
     (
         "### ToneGrid reverb-mode crosswalk",
         "### ToneGrid source-to-project crosswalk",
+    ),
+    (
+        "The pinned README reports distributed builds for Windows x64 and macOS Apple Silicon, Linux build support without a validated released Linux binary, and explicitly cautions that this public source snapshot does not establish exact correspondence with distributed binaries or later ToneBank editorial changes.",
+        "ToneGrid's pinned README lists Windows x64 and macOS Apple Silicon distributions and Linux build support without a validated Linux release, while cautioning that the public snapshot may not match its distributed binaries or later ToneBank editorial changes. Multifx currently targets browser/WASM, Windows, Android, and Linux; it has no native macOS app or host target.",
+    ),
+    (
+        "a general recording module. Its README describes PLAY/JAM/LEARN/RECORD app modules.",
+        (
+            "a general recording module. The pinned [UserPedalLibrary.h]"
+            f"({USER_PEDAL_LIBRARY_SOURCE}) also defines the personal per-slot NAM "
+            "pedal-capture library: content-hash identity, 48 kHz mono validation, "
+            "calibration/provenance sidecars, asynchronous index refresh, atomic pack "
+            "imports, and safe handling of changed, missing, or deleted captures. Its "
+            "README describes PLAY/JAM/LEARN/RECORD app modules."
+        ),
     ),
     (
         "| MIDI learn and controllers | Assignable controller learning for live pedalboard parameters. | Preset v2 contains controller data fields, but the partial runtime rejects unsupported controllers. No end-to-end learn/assign/store/recall route is implemented yet. |",
@@ -165,6 +189,10 @@ PREVIOUS_CHECKPOINT_DOCUMENTATION = (
     "item, removes a duplicate and a stale completed placement item, and records this "
     "branch/MIDI audit."
 )
+STALE_STATUS_HISTORY_MARKER = (
+    "This remains independent project DSP with no ToneGrid parity claim. "
+    "Linux host, saved state, and physical listening remain open."
+)
 
 OLD_DUPLICATE_UMBRELLA = "- [ ] Implement every project-feasible capability in the pinned ToneGrid source crosswalk"
 CURRENT_UMBRELLA = "- [ ] Implement the remaining project-feasible capabilities listed in the pinned-main ToneGrid crosswalk"
@@ -174,6 +202,59 @@ CURRENT_UMBRELLA_LINE = (
 )
 OLD_AUDIT_UMBRELLA = "- [ ] Complete the pinned ToneGrid source-to-project audit and implement every project-feasible DSP"
 OLD_PLACEMENT_ITEM = "- [ ] Complete remaining ToneGrid placement parity: native preset v7 and the supported browser importer persist per-NAM Tone Tilt"
+
+CHECKLIST_REPLACEMENTS = (
+    (
+        "The browser imports a supported native v2/v3 subset,",
+        "The browser imports a supported native v2–v8 subset,",
+    ),
+    (
+        "a strict native v2/v3 importer are implemented below",
+        "a strict native v2–v8 importer are implemented below",
+    ),
+    (
+        "The strict browser importer supports native v2–v7,",
+        "The strict browser importer supports native v2–v8,",
+    ),
+    (
+        "while local library persistence now includes v7.",
+        "while the browser-local preset library now persists native v2–v8.",
+    ),
+    (
+        "Native preset persistence and the combined-transition step limit remain open.",
+        "At this checkpoint native preset persistence remained open; it is implemented and verified in the later v8 checkpoint below, and the combined transition was fixed below.",
+    ),
+)
+
+OLD_NAM_GRAPH_PREFIX = "- [ ] Complete full NAM graph and saved-asset/library parity"
+CURRENT_NAM_GRAPH_TASK = (
+    "- [ ] Complete NAM graph/preset/library integration across browser/WASM, Windows, Linux, Android, and native. "
+    "The native graph supports up to nine NAM model slots; browser preset import currently supports one final exact-hash A2 stage, "
+    "while its IndexedDB attachment can store up to nine user models. Windows and Linux load supported saved-preset assets from "
+    "canonical roots. Full browser multi-model graph editing, the separate per-slot UserPedalLibrary flow, broader model-shape "
+    "coverage, safe live replacement, Android app integration, and cross-host asset/library parity remain open. Keep provenance, "
+    "callback safety, overlap memory/CPU, rollback, and no-gap transitions verified."
+)
+OLD_PEAK_MAXIMIZE_PREFIX = "- [ ] Add Peak Maximize to strict versioned native preset serialization/import"
+PEAK_MAXIMIZE_COMPLETED = (
+    "- [x] 2026-12-19 13:12 (0:19) Verify native v8 persistence for MBC Peak Maximize; v1–v7 migration defaults it Off. "
+    "Native validation rejects misplaced/wrong-type parameters, and Windows/Linux saved-preset graph paths retain and switch it "
+    "without losing the prepared 256-frame transition. `test-preset-document`, `test-preset-graph-runtime`, `test-windows-preset-host`, "
+    "and `test-linux-jack-preset-graph` pass. Implementation commit `bcea859` is published on upstream main."
+)
+OLD_ENDPOINT_BOUNDARY_PREFIX = "- [x] Checked TabletFX hosts:"
+CURRENT_ENDPOINT_BOUNDARY = (
+    "- [x] Host-scope correction: the browser AudioWorklet retains one input/output with up to two channels, and Windows uses its "
+    "WASAPI capture/render boundary. Since the earlier audit, Multifx added a Linux JACK/PipeWire-compatible CLI preset host and an "
+    "Android Oboe callback adapter. Automated local-guitar and boundary tests cover these paths; live Linux server/device routing and "
+    "Android app/SDK integration remain open."
+)
+USER_PEDAL_LIBRARY_TASK = (
+    "- [ ] Implement a project-authored personal NAM pedal-capture library assignable per board slot. Track hash identity, 48 kHz mono "
+    "validation, calibration/provenance sidecars, asynchronous indexing, atomic import, fail-closed changed/missing/deleted asset handling, "
+    "and supported host/library integration. Multifx's exact-hash NAM A2 preset attachments are a distinct, narrower feature; do not copy "
+    "ToneGrid code or capture assets."
+)
 
 OPERATIONS_ROW = (
     "| Build, installer, signing and publication operations | The pinned source repository includes [BUILDING.md]("
@@ -207,14 +288,15 @@ REMAINING = [
         "identify unique requirements and independently implement only a verified useful "
         "gap. This branch is not shipped on ToneGrid main."
     ),
-    "Complete NAM preset/library integration across native, browser/WASM, Windows, Linux, and Android: the current implementation supports user-supplied A2 models, but browser-local library persistence, full graph editing, portable assets, broader model-shape coverage, and safe live replacement remain incomplete. Keep exact-hash provenance, preparation/retirement off the callback, rollback, peak memory/CPU, and gapless transitions measured.",
-    "Complete the 13-slot preset graph and supported stage/parameter coverage across native, browser/WASM, Windows, Linux, and Android. Keep strict validation/migration, off-callback preparation, bounded tails, rejection-without-mutation, and measured no-gap transitions; the current 13-stage capacity and partial seven-stage runtime are not full graph support.",
-    "Complete controller assignments and cross-platform NAM library/asset lifecycle only after safe loading, strict persistence, review, and each host's library path are implemented; keep canonical path confinement, exact-file hashes, and creator provenance.",
-    "Implement per-interface electrical input calibration and local profile persistence. Keep it distinct from the already-persisted per-model NAM input compensation, static normalization, and Amp EQ.",
+    "Implement a project-authored per-slot user NAM pedal-capture library corresponding to the pinned UserPedalLibrary source behavior: content-hash identity, documented-format validation, calibration/provenance sidecars, asynchronous indexing, atomic imports, and fail-closed changed/missing/deleted asset handling. Integrate it with the supported saved graph/library paths without copying ToneGrid source or capture assets.",
+    "Complete cross-host NAM preset/library integration: native, Windows, and Linux saved graphs resolve supported user assets under canonical roots, and browser IndexedDB can persist exact-hash A2 attachments for its supported native-v2–v8 subset. Full graph editing, broader model-shape coverage, post-import edit persistence, asset-copy/portable packaging, safe live replacement, Android integration, and cross-host library parity remain incomplete. Keep loading/retirement off callback and measure overlap memory/CPU and no-gap transitions.",
+    "Complete the 13-slot preset graph and supported stage/parameter coverage across native, browser/WASM, Windows, Linux, and Android. The fixed capacity is 13, while the runtime supports only a subset of stage types; browser editing, arbitrary routing/parameters, strict host-specific migration, off-callback preparation, bounded tails, rejection-without-mutation, and measured no-gap transitions remain open.",
+    "Complete controller assignments and cross-platform NAM asset lifecycle after safe loading, strict persistence, review, and each host's library path are implemented; keep canonical path confinement, exact-file hashes, and creator provenance. The pinned ToneGrid MIDI behavior itself maps Program Change to a slot and CC rising-edge bypass only; Multifx MIDI Learn remains separate work.",
+    "Complete device-profile calibration beyond existing offline recorded-reference creation in Windows and Linux. Windows can match the opened capture endpoint/channel; Linux requires explicitly selected session ports and does not provide durable device identity. Live electrical measurement, Android profile creation/route identity, and durable Android/Linux identity remain open. Keep this separate from model compensation, static normalization, and Amp EQ.",
     "Implement MIDI Learn end to end: control discovery, explicit learn/assignment, bounded parameter routing, and preset/scene save/restore without callback allocation or control-thread stalls.",
-    "Expand RECORD beyond one processed browser take to session/tone snapshots, editable dry takes, multiple guitar/backing tracks, punch/range edits, broader formats, and native host paths.",
+    "Continue RECORD expansion beyond the published browser pair of frame-aligned dry-DI/processed WAVs, sample-accurate shared-range export, and recording-start tone snapshot. Multi-track guitar/backing, punch/overdub editing, broader formats, and Windows/Android/Linux session recording remain open.",
     "Build an Android application around the published Oboe callback adapter, with SDK/NDK configuration, permissions, foreground lifecycle, route selection, diagnostics, full graph support, and real-device verification.",
-    "Verify Linux JACK/PipeWire live-server routing, physical Windows endpoint playback, device-clock drift, physical round-trip latency, and sustained target-device callback budgets; portable tests do not replace these device checks.",
+    "Verify Linux JACK/PipeWire live-server routing, physical Windows endpoint playback, Android app/device routing, device-clock drift, physical round-trip latency, and sustained target-device callback budgets; portable tests do not replace these device checks.",
     "Repeat the PitchEngine callback benchmark during a controlled quiet-host window; the previous desktop run recorded one down-only deadline outlier under shared-host load.",
     "Audit and, if useful, implement a user-triggered update notice with bounded and integrity-checked metadata, compatibility, cancellation, stale/offline behavior, privacy, and no automatic install or ToneBank/catalog mirroring.",
     "Keep VST3 hosting disabled until SDK licensing/notices, native supported Windows builds, plugin trust/isolation, crash recovery, and bounded CPU/memory gates are satisfied; never load a plugin without explicit user selection.",
@@ -233,15 +315,18 @@ STATUS = (
     "on main; the one-commit multiband_compressor branch is an unmerged draft "
     "proposal without implementation. Neither is treated as pinned-main behavior; "
     "separate comparison and possible independent implementation remain open. "
-    "The paired browser dry-DI/processed-output recorder is published in "
-    "6beac12a5c9ca03dc56decdffffb6c4541f41b9f. Project-authored effect banks, "
-    "pre-pedal PitchEngine, NAM/output-DSP, JAM/LEARN, onboarding, diagnostics, and "
-    "browser preset/library features remain independent implementations, not "
-    "ToneGrid code, asset, DSP, or application parity. Cross-host graph coverage, "
-    "calibration, MIDI Learn/parameter mapping, expanded recording, Android/live "
-    "device integration, update notices, and optional VST3/TONE3000 remain open or "
-    "gated. Earlier status, citations, license/content qualifications, independent "
-    "checkpoint, cursors, and queued research are preserved."
+    "The browser publishes paired frame-aligned dry-DI/processed recording, shared "
+    "range export, and a recording-start tone snapshot. The per-slot "
+    "UserPedalLibrary remains a separate project-feasible gap: current Multifx "
+    "hash-attached user A2 model assets do not provide that personal NAM pedal-capture "
+    "library/assignment flow. Multifx has no native macOS app or host target; the "
+    "pinned ToneGrid README's macOS Apple Silicon support does not transfer to this "
+    "project. Project-authored effects and app workflows remain independent, with no "
+    "ToneGrid source code or licensed assets copied. Cross-host graph/library coverage, "
+    "calibration, MIDI Learn, further recording, Android/live-device integration, "
+    "update notices, and optional VST3/TONE3000 remain open or gated. Earlier status, "
+    "citations, license/content qualifications, independent checkpoint, cursors, and "
+    "queued research are preserved."
 )
 
 OPERATIONS = {
@@ -352,6 +437,12 @@ def build_updated_readme(source: str) -> str:
             raise ValueError("expected one ToneGrid crosswalk table marker")
         result = result.replace(marker, BRANCH_AUDIT_PARAGRAPH + "\n\n" + marker, 1)
 
+    if USER_PEDAL_LIBRARY_ROW not in result:
+        library_marker = "| NAM and cabinet library |"
+        if result.count(library_marker) != 1:
+            raise ValueError("expected one NAM/cabinet library row")
+        result = result.replace(library_marker, USER_PEDAL_LIBRARY_ROW + "\n" + library_marker, 1)
+
     if OPERATIONS_ROW in result:
         return result
     if OPERATIONS_ROW_LEGACY in result:
@@ -362,7 +453,10 @@ def build_updated_readme(source: str) -> str:
 
 
 def build_updated_checklist(source: str) -> str:
-    lines = source.splitlines(keepends=True)
+    result = source
+    for index, (old, new) in enumerate(CHECKLIST_REPLACEMENTS, start=1):
+        result = replace_once_or_verify(result, old, new, f"checklist replacement {index}")
+    lines = result.splitlines(keepends=True)
 
     def transform(prefix: str, label: str, replacement: str | None = None) -> None:
         matches = [index for index, line in enumerate(lines) if line.startswith(prefix)]
@@ -413,6 +507,26 @@ def build_updated_checklist(source: str) -> str:
             lines.insert(audit_index + 1, item + "\n")
             audit_index += 1
 
+    for prefix, item, label in (
+        (OLD_NAM_GRAPH_PREFIX, CURRENT_NAM_GRAPH_TASK, "current NAM graph status"),
+        (OLD_PEAK_MAXIMIZE_PREFIX, PEAK_MAXIMIZE_COMPLETED, "MBC preset persistence"),
+        (OLD_ENDPOINT_BOUNDARY_PREFIX, CURRENT_ENDPOINT_BOUNDARY, "current host boundaries"),
+    ):
+        matches = [index for index, line in enumerate(lines) if line.startswith(prefix)]
+        if len(matches) > 1:
+            raise ValueError(f"multiple checklist entries match {label}")
+        if matches:
+            lines[matches[0]] = item + "\n"
+        elif not any(line.startswith(item) for line in lines):
+            raise ValueError(f"missing checklist entry for {label}")
+
+    if not any(line.startswith(USER_PEDAL_LIBRARY_TASK) for line in lines):
+        heading = "## ToneGrid browser NAM normalization and Amp EQ (2026-12-18)"
+        heading_matches = [index for index, line in enumerate(lines) if line.rstrip("\n") == heading]
+        if len(heading_matches) != 1:
+            raise ValueError("expected one ToneGrid NAM section for the pedal-library task")
+        lines.insert(heading_matches[0] + 1, USER_PEDAL_LIBRARY_TASK + "\n")
+
     result = "".join(lines)
     if OLD_DUPLICATE_UMBRELLA in result or OLD_AUDIT_UMBRELLA in result or OLD_PLACEMENT_ITEM in result:
         raise ValueError("stale duplicate ToneGrid checklist work remains")
@@ -421,8 +535,10 @@ def build_updated_checklist(source: str) -> str:
         or result.count(CHECKLIST_AUDIT_ENTRY) != 1
         or result.count(CHECKLIST_BASS_FOLLOWUP) != 1
         or result.count(CHECKLIST_MBC_FOLLOWUP) != 1
+        or result.count(USER_PEDAL_LIBRARY_TASK) != 1
+        or result.count(PEAK_MAXIMIZE_COMPLETED) != 1
     ):
-        raise ValueError("expected one umbrella, one audit record, and two branch follow-ups")
+        raise ValueError("expected one umbrella, audit record, branch follow-ups, and library task")
     return result
 
 
@@ -441,10 +557,12 @@ def roadmap(state: dict[str, object]) -> dict[str, object]:
 
 
 def validate_independent_state(state: dict[str, object]) -> None:
-    for key in ("current_checkpoint", "latest_audit"):
-        value = state.get(key)
-        if not isinstance(value, dict) or value.get("name") != CURRENT_CHECKPOINT:
-            raise ValueError(f"{key} changed; preserve and inspect the independent research stream")
+    current = state.get("current_checkpoint")
+    latest = state.get("latest_audit")
+    if not isinstance(current, dict) or not isinstance(latest, dict):
+        raise ValueError("current checkpoint and latest audit must remain objects")
+    if not current.get("name") or current.get("name") != latest.get("name"):
+        raise ValueError("current checkpoint and latest audit must identify the same item")
     queue = state.get("next_research")
     if not isinstance(queue, list) or len(queue) != 19:
         raise ValueError("the independent 19-item research queue changed")
@@ -513,9 +631,25 @@ def build_updated_state(source: dict[str, object]) -> dict[str, object]:
     if not isinstance(history, list):
         raise ValueError("ToneGrid status_history must remain a list")
     if old_status != STATUS:
-        archived = {"date": target.get("date", "unknown"), "status": old_status}
+        archive_date = target.get("status_checked_at", target.get("date", "unknown"))
+        archived = {"date": archive_date, "status": old_status}
+        previous_date_record = {"date": target.get("date", "unknown"), "status": old_status}
+        if previous_date_record != archived and previous_date_record in history:
+            history.remove(previous_date_record)
         if archived not in history:
             history.append(archived)
+    else:
+        checked_at = target.get("status_checked_at")
+        original_date = target.get("date")
+        if checked_at and original_date and checked_at != original_date:
+            for entry in history:
+                if (
+                    isinstance(entry, dict)
+                    and entry.get("date") == original_date
+                    and isinstance(entry.get("status"), str)
+                    and entry["status"].endswith(STALE_STATUS_HISTORY_MARKER)
+                ):
+                    entry["date"] = checked_at
 
     inventory_target = target.get("source_inventory")
     if not isinstance(inventory_target, dict):
@@ -524,6 +658,31 @@ def build_updated_state(source: dict[str, object]) -> dict[str, object]:
     inventory_target["verified_at"] = DATE
     inventory_target["branch_snapshots"] = copy.deepcopy(BRANCH_SNAPSHOTS)
     inventory_target["midi_controller_scope"] = copy.deepcopy(MIDI_SCOPE)
+    sources = inventory_target.get("sources")
+    if not isinstance(sources, list) or any(not isinstance(source, str) for source in sources):
+        raise ValueError("ToneGrid source_inventory.sources must remain a string list")
+    if USER_PEDAL_LIBRARY_SOURCE not in sources:
+        sources.append(USER_PEDAL_LIBRARY_SOURCE)
+    inventory_target["user_pedal_library"] = {
+        "source_path": "Source/UserPedalLibrary.h",
+        "source_url": USER_PEDAL_LIBRARY_SOURCE,
+        "source_blob_sha": USER_PEDAL_LIBRARY_BLOB_SHA,
+        "source_behavior": (
+            "Personal NAM pedal-capture library with content-hash identity, 48 kHz mono "
+            "validation, calibration/provenance sidecars, asynchronous index refresh, "
+            "atomic pack imports, and safe rejection/handling for changed, missing, or "
+            "deleted capture files."
+        ),
+        "multifx_status": (
+            "Opt-in exact-hash NAM A2 model attachments exist for saved presets, but "
+            "they are not a personal NAM pedal-capture library assignable per board slot."
+        ),
+        "next_step": "Implement the useful project-authored per-slot library behavior and host integration without copying source code or capture assets.",
+    }
+    inventory_target["platform_boundary"] = {
+        "tonegrid_pinned_readme": "Windows x64 and macOS Apple Silicon distributions; Linux build support without a validated released Linux binary.",
+        "multifx": "Browser/WASM, Windows, Android, and Linux targets; no native macOS application or host target.",
+    }
 
     verification = target.setdefault("verification", {})
     if not isinstance(verification, dict):
@@ -539,6 +698,10 @@ def build_updated_state(source: dict[str, object]) -> dict[str, object]:
         "Pinned MIDI maps Program Change to a preset slot and CC rising edge >=64 "
         "to pedal bypass; no continuous parameter or scene mapping. Separate branch "
         "review/adaptation items remain open."
+    )
+    verification["user_pedal_library"] = (
+        "The pinned Source/UserPedalLibrary.h behavior and platform boundary are recorded in README.md and source_inventory. "
+        "Current exact-hash NAM A2 preset attachments are not treated as the separate per-slot user pedal-capture library."
     )
     target["status"] = STATUS
     target["status_checked_at"] = DATE
@@ -610,11 +773,12 @@ def main() -> int:
         print(f"base source commit: {BASE_COMMIT}")
         print(f"ToneGrid source pin: {SOURCE_REVISION} / {SOURCE_TREE}")
         print(f"ToneGrid branch heads: bassv1={BASSV1_REVISION}; multiband_compressor={MULTIBAND_COMPRESSOR_REVISION} (both unmerged/not shipped)")
-        print("README changes: correct LEARN and exact MIDI scope; record branch snapshot boundaries")
-        print("checklist changes: consolidate duplicate adoption umbrella; remove stale completed placement task")
+        print("README changes: correct LEARN/MIDI scope, add the per-slot UserPedalLibrary row, and state the macOS platform boundary")
+        print("checklist changes: reconcile active schema/host/NAM/Peak Maximize claims and track the per-slot library gap")
         print(f"research record count: {len(records(state))} -> {len(records(updated_state))}")
         print(f"roadmap remaining items: {len(roadmap(state)['remaining'])} -> {len(REMAINING)}")
-        print("older roadmap status is archived; source citations, qualifications, cursors, and 19 queued items are preserved")
+        print("research changes: record UserPedalLibrary source behavior and platform scope; refresh the source roadmap")
+        print("older roadmap status is archived; source citations, qualifications, current checkpoint, cursors, and 19 queued items are preserved")
         return 0
 
     write_atomic(README_PATH, updated_readme)

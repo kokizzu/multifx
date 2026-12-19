@@ -14,6 +14,7 @@ from record_tonegrid_status_refresh import (
     CHECKLIST_AUDIT_ENTRY,
     CHECKLIST_BASS_FOLLOWUP,
     CHECKLIST_MBC_FOLLOWUP,
+    CURRENT_ENDPOINT_BOUNDARY,
     CURRENT_UMBRELLA_LINE,
     MIDI_SCOPE,
     README_REPLACEMENTS,
@@ -22,7 +23,16 @@ from record_tonegrid_status_refresh import (
     ROADMAP_NAME,
     SOURCE_REVISION,
     SOURCE_TREE,
+    STALE_STATUS_HISTORY_MARKER,
     STATUS,
+    USER_PEDAL_LIBRARY_ROW,
+    USER_PEDAL_LIBRARY_SOURCE,
+    USER_PEDAL_LIBRARY_BLOB_SHA,
+    USER_PEDAL_LIBRARY_TASK,
+    PEAK_MAXIMIZE_COMPLETED,
+    OLD_NAM_GRAPH_PREFIX,
+    OLD_PEAK_MAXIMIZE_PREFIX,
+    OLD_ENDPOINT_BOUNDARY_PREFIX,
     build_updated_readme,
     build_updated_checklist,
     build_updated_state,
@@ -30,9 +40,7 @@ from record_tonegrid_status_refresh import (
 )
 
 
-CURRENT_CHECKPOINT = (
-    "Fractal FM9-family Multi-Delay Kill Dry — project-authored direct-path control"
-)
+CURRENT_CHECKPOINT = "MBC browser scene persistence — Peak Maximize"
 
 
 def fixture_state() -> dict:
@@ -73,6 +81,7 @@ class ToneGridStatusRefreshTests(unittest.TestCase):
             f"Source pin {SOURCE_REVISION} / {SOURCE_TREE}\n"
             + "\n".join(old for old, _ in README_REPLACEMENTS)
             + "\n| ToneGrid area | Source behavior | Multifx status and remaining work |\n"
+            + "| NAM and cabinet library | row |\n"
             + "\n| VST3 and TONE3000 | row |\n"
         )
 
@@ -87,6 +96,9 @@ class ToneGridStatusRefreshTests(unittest.TestCase):
         self.assertIn("value ≥64", updated)
         self.assertIn("It does not map continuous CC values", updated)
         self.assertIn(BRANCH_AUDIT_PARAGRAPH, updated)
+        self.assertIn("UserPedalLibrary.h", updated)
+        self.assertIn("no native macOS app or host target", updated)
+        self.assertIn(USER_PEDAL_LIBRARY_ROW, updated)
         self.assertLess(updated.index(OPERATIONS_ROW), updated.index("| VST3 and TONE3000 |"))
         self.assertEqual(build_updated_readme(updated), updated)
 
@@ -106,6 +118,12 @@ class ToneGridStatusRefreshTests(unittest.TestCase):
             "- [ ] Implement every project-feasible capability in the pinned ToneGrid source crosswalk, with details.\n"
             "- [ ] Complete the pinned ToneGrid source-to-project audit and implement every project-feasible DSP, with details.\n"
             "- [ ] Complete remaining ToneGrid placement parity: native preset v7 and the supported browser importer persist per-NAM Tone Tilt.\n"
+            "- [ ] Integrate a complete saved graph/preset: The browser imports a supported native v2/v3 subset, with more stages open.\n"
+            "- [ ] Integrate full preset/scene switching. Browser on/off-mask scenes and a strict native v2/v3 importer are implemented below.\n"
+            "- [ ] Complete whole-preset and cross-platform scene paths; The strict browser importer supports native v2–v7, while local library persistence now includes v7. Native preset persistence and the combined-transition step limit remain open.\n"
+            + OLD_NAM_GRAPH_PREFIX + "; previous NAM graph summary.\n"
+            + OLD_PEAK_MAXIMIZE_PREFIX + "; older versions default Off.\n"
+            + OLD_ENDPOINT_BOUNDARY_PREFIX + " previous boundary check.\n"
             "## ToneGrid browser NAM normalization and Amp EQ (2026-12-18)\n"
         )
 
@@ -118,6 +136,12 @@ class ToneGridStatusRefreshTests(unittest.TestCase):
         self.assertIn(CHECKLIST_AUDIT_ENTRY, updated)
         self.assertIn(CHECKLIST_BASS_FOLLOWUP, updated)
         self.assertIn(CHECKLIST_MBC_FOLLOWUP, updated)
+        self.assertIn(USER_PEDAL_LIBRARY_TASK, updated)
+        self.assertIn(PEAK_MAXIMIZE_COMPLETED, updated)
+        self.assertIn(CURRENT_ENDPOINT_BOUNDARY, updated)
+        self.assertNotIn("native v2/v3 subset", updated)
+        self.assertNotIn("native v2/v3 importer", updated)
+        self.assertNotIn("native v2–v7, while local library persistence", updated)
         self.assertEqual(build_updated_checklist(updated), updated)
 
     def test_reconciles_only_roadmap_and_preserves_source_and_independent_state(self) -> None:
@@ -132,9 +156,10 @@ class ToneGridStatusRefreshTests(unittest.TestCase):
         self.assertEqual(refreshed["status"], STATUS)
         self.assertEqual(refreshed["status_checked_at"], DATE)
         self.assertEqual(refreshed["remaining"], REMAINING)
-        self.assertEqual(len(refreshed["remaining"]), 16)
+        self.assertEqual(len(refreshed["remaining"]), 17)
         self.assertIn("feature/bassv1", refreshed["remaining"][0])
         self.assertIn("feature/multiband_compressor", refreshed["remaining"][1])
+        self.assertIn("per-slot user NAM pedal-capture library", refreshed["remaining"][2])
         self.assertEqual(
             refreshed["status_history"],
             [
@@ -142,7 +167,10 @@ class ToneGridStatusRefreshTests(unittest.TestCase):
                 {"date": "2026-12-16", "status": old_roadmap["status"]},
             ],
         )
-        self.assertEqual(refreshed["source_inventory"]["sources"], old_roadmap["source_inventory"]["sources"])
+        self.assertEqual(
+            refreshed["source_inventory"]["sources"],
+            old_roadmap["source_inventory"]["sources"] + [USER_PEDAL_LIBRARY_SOURCE],
+        )
         self.assertEqual(
             refreshed["source_inventory"]["licensing_and_content_boundary"],
             old_roadmap["source_inventory"]["licensing_and_content_boundary"],
@@ -156,7 +184,17 @@ class ToneGridStatusRefreshTests(unittest.TestCase):
         )
         self.assertEqual(refreshed["source_inventory"]["branch_snapshots"], BRANCH_SNAPSHOTS)
         self.assertEqual(refreshed["source_inventory"]["midi_controller_scope"], MIDI_SCOPE)
+        self.assertEqual(
+            refreshed["source_inventory"]["user_pedal_library"]["source_path"],
+            "Source/UserPedalLibrary.h",
+        )
+        self.assertEqual(
+            refreshed["source_inventory"]["user_pedal_library"]["source_blob_sha"],
+            USER_PEDAL_LIBRARY_BLOB_SHA,
+        )
+        self.assertIn("no native macOS", refreshed["source_inventory"]["platform_boundary"]["multifx"])
         self.assertIn("branch_and_midi_scope", refreshed["verification"])
+        self.assertIn("user_pedal_library", refreshed["verification"])
         self.assertEqual(after["completed_checkpoints"][2:], before["completed_checkpoints"][1:])
         self.assertEqual(after["completed_checkpoints"][0], checkpoint_record())
         for key in (
@@ -177,6 +215,48 @@ class ToneGridStatusRefreshTests(unittest.TestCase):
             1,
         )
 
+    def test_archives_status_at_its_last_checked_date(self) -> None:
+        state = fixture_state()
+        state["completed_checkpoints"][0]["status_checked_at"] = "2026-12-18"
+
+        updated = build_updated_state(state)
+
+        roadmap = next(
+            item for item in updated["completed_checkpoints"] if item.get("name") == ROADMAP_NAME
+        )
+        self.assertIn(
+            {"date": "2026-12-18", "status": "Earlier source inventory; onboarding and browser preset sharing remain open."},
+            roadmap["status_history"],
+        )
+
+    def test_repairs_stale_date_on_the_previous_status_refresh_entry(self) -> None:
+        state = fixture_state()
+        roadmap = state["completed_checkpoints"][0]
+        roadmap["status"] = STATUS
+        roadmap["status_checked_at"] = "2026-12-19"
+        stale_status = "Prior published ToneGrid status. " + STALE_STATUS_HISTORY_MARKER
+        roadmap["status_history"].append({"date": "2026-12-16", "status": stale_status})
+
+        updated = build_updated_state(state)
+
+        refreshed = next(
+            item for item in updated["completed_checkpoints"] if item.get("name") == ROADMAP_NAME
+        )
+        self.assertIn(
+            {"date": "2026-12-19", "status": stale_status},
+            refreshed["status_history"],
+        )
+
+    def test_current_checkpoint_can_advance_and_is_preserved(self) -> None:
+        state = fixture_state()
+        state["current_checkpoint"] = {"name": "A newer unrelated checkpoint", "status": "keep"}
+        state["latest_audit"] = copy.deepcopy(state["current_checkpoint"])
+
+        updated = build_updated_state(state)
+
+        self.assertEqual(updated["current_checkpoint"], state["current_checkpoint"])
+        self.assertEqual(updated["latest_audit"], state["latest_audit"])
+
     def test_changed_pin_or_independent_queue_fails_closed(self) -> None:
         changed_pin = fixture_state()
         changed_pin["completed_checkpoints"][0]["source_inventory"]["revision"] = "other"
@@ -187,6 +267,11 @@ class ToneGridStatusRefreshTests(unittest.TestCase):
         changed_queue["next_research"].pop()
         with self.assertRaises(ValueError):
             build_updated_state(changed_queue)
+
+        mismatched_audit = fixture_state()
+        mismatched_audit["latest_audit"]["name"] = "different checkpoint"
+        with self.assertRaises(ValueError):
+            build_updated_state(mismatched_audit)
 
     def test_duplicate_roadmap_fails_closed(self) -> None:
         duplicate = fixture_state()
