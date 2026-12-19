@@ -1278,6 +1278,23 @@ verify-tonegrid-source-adoption-checkpoint:
 test-tonegrid-source-adoption-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_source_adoption_checkpoint.py
 
+# ToneGrid TRI-DRIVE source bounds audit.
+.PHONY: plan-tonegrid-tridrive-bounds-checkpoint \
+	apply-tonegrid-tridrive-bounds-checkpoint \
+	verify-tonegrid-tridrive-bounds-checkpoint \
+	test-tonegrid-tridrive-bounds-checkpoint
+plan-tonegrid-tridrive-bounds-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_tridrive_bounds_checkpoint.py plan
+
+apply-tonegrid-tridrive-bounds-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_tridrive_bounds_checkpoint.py apply
+
+verify-tonegrid-tridrive-bounds-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_tridrive_bounds_checkpoint.py verify
+
+test-tonegrid-tridrive-bounds-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_tridrive_bounds_checkpoint.py
+
 # Reconcile the source-wide ToneGrid status with already-published features.
 .PHONY: plan-tonegrid-status-refresh apply-tonegrid-status-refresh \
 	verify-tonegrid-status-refresh test-tonegrid-status-refresh

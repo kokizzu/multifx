@@ -46,6 +46,35 @@
   },
   "completed_checkpoints": [
     {
+      "name": "ToneGrid feature/bassv1 TRI-DRIVE parameter bounds audit",
+      "date": "2026-12-19",
+      "device": "Unmerged ToneGrid feature/bassv1 source; current main remains a separate pinned revision.",
+      "feature": "Trace TRI-DRIVE parameter comments, API validation, runtime crossover clamps, visible UI bounds, and preset-index clamping before implementing project-authored modes.",
+      "category": "Source adoption / parameter bounds",
+      "source_revision": {
+        "main": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "feature_bassv1": "a148f8d77df108d98e5be14ebc354c0a29e05820",
+        "main_tree": "805ded65b61b76758a352598e5baf7a9a2d0cf5f"
+      },
+      "verified_source_controls": "At feature/bassv1 a148f8d77df108d98e5be14ebc354c0a29e05820, input/output are ±24 dB, blend 0..1, lowMid default 150 Hz and midHigh default 1800 Hz. Comments say crossovers 60..500 / 600..6000 Hz; the UI enforces lowMid 60..min(500, 0.78*midHigh) and midHigh max(600, 1.28*lowMid)..6000. valid() accepts 40..600 / 400..7000 Hz with only midHigh>lowMid; ThreeBandSplitter then clamps lowMid to 30..min(800, 0.45*sample-rate) and midHigh to max(1.25*lowMid,300)..min(8000,0.45*sample-rate). Low LPF UI/comment 80..500 Hz versus validator 60..600; High HPF UI/comment 500..5000 versus validator 400..6000. Input/output and band levels are ±24 dB; Low compression and Mid/High drive are 0..10; Mid presence is ±6 dB; seven post-EQ bands are ±12 dB at 80/180/400/800/1600/3000/5000 Hz. Mid UI offers Tube/Grind/Fuzz/Fizz/NAM; High UI offers Tube/Grind/Fizz/NAM although valid() accepts Fuzz. presetDefaults clamps index to 0..7.",
+      "safe_project_control_candidates": "Use the narrower visible UI bounds as project-control candidates: input/output ±24 dB; blend 0..1; Low compression and Mid/High drive 0..10; levels ±24 dB; Mid presence ±6 dB; Low LPF 80..500 Hz; High HPF 500..5000 Hz; post-EQ ±12 dB. For crossovers, enforce lowMid 60..min(500,0.78*midHigh), midHigh max(600,1.28*lowMid)..6000, plus finite and sample-rate checks. Expose only Tube/Grind/Fuzz/Fizz/NAM for Mid and Tube/Grind/Fizz/NAM for High. Keep Multifx disabled-by-default neutral passthrough; source drive=0 is not a clean bypass. These are project design bounds, not copied ToneGrid defaults or sound parity.",
+      "verification": {
+        "ref_check": "Standalone git ls-remote verified main d1c6c58d9d4c36f3e6686228d0570c43df66004e and feature/bassv1 a148f8d77df108d98e5be14ebc354c0a29e05820 on 2026-12-19.",
+        "source_files": "Read TriDriveProcessor.h valid()/defaults, PedalBoard.h setTriDrive() rejection, ThreeBandSplitter.h runtime clamps, and BassRackView.h control ranges/selector options at the exact feature commit.",
+        "project_tests": "Passed: make -s test-tonegrid-tridrive-bounds-checkpoint (3/3), make -s test-docs (326/354), make -s research-verify (348/19), make -s test-tonegrid-source-crosswalk-checkpoint (3/3), jq empty research-state.json, and git diff --check."
+      },
+      "official_sources": [
+        "https://github.com/gbenselum/tonegrid-source/tree/a148f8d77df108d98e5be14ebc354c0a29e05820",
+        "https://github.com/gbenselum/tonegrid-source/blob/a148f8d77df108d98e5be14ebc354c0a29e05820/Source/Effects/TriDrive/TriDriveProcessor.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/a148f8d77df108d98e5be14ebc354c0a29e05820/Source/Effects/Pedalboard/PedalBoard.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/a148f8d77df108d98e5be14ebc354c0a29e05820/Source/Effects/Multiband/ThreeBandSplitter.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/a148f8d77df108d98e5be14ebc354c0a29e05820/Source/Modules/Play/UI/BassRackView.h"
+      ],
+      "remaining": [],
+      "qualification": "feature/bassv1 is unmerged and is not ToneGrid main behavior. This is an exact-source range audit and an independent project-bound suggestion, not a DSP or sound-parity claim.",
+      "status": "Read exact feature/bassv1 source files at the pinned commit and live-verified main and feature branch refs. Resolved TRI-DRIVE comment, validator, runtime clamp, and UI differences; README records the exact ranges and independent project-control candidates. This is source-only research; no ToneGrid code or assets were copied, and the branch is not shipped main behavior."
+    },
+    {
       "name": "MBC browser scene persistence — Peak Maximize",
       "date": "2026-12-19",
       "device": "HeadlessChrome 151 on Linux with the existing local prerecorded Guitar-TECHS stereo DI. No physical endpoint was tested.",
@@ -95,20 +124,20 @@
         "analyzer": "Bass Rack displays 2048-point pre/post spectra at 30 Hz, band split/level handles, gain-reduction bars, and a harmonic meter. The source float FIFO has unsynchronized producer/consumer access without slot ownership or a snapshot protocol; do not reproduce this concurrency pattern."
       },
       "tridrive": {
-        "controls": "Preset index 0..7; input/output ±24 dB; blend 0..1; default crossovers 150/1800 Hz. Low comp defaults 4.5, with LPF default 220 Hz; Mid Grind drive defaults 5.5 and presence +1 dB; High Fizz drive defaults 5 and HPF 1600 Hz. The Low/High filter bounds differ between UI and validation code and require resolution before adopting exact ranges. Seven post-EQ centers are 80/180/400/800/1600/3000/5000 Hz, each ±12 dB.",
+        "controls": "At feature/bassv1 a148f8d77df108d98e5be14ebc354c0a29e05820, input/output are ±24 dB, blend 0..1, lowMid default 150 Hz and midHigh default 1800 Hz. Comments say crossovers 60..500 / 600..6000 Hz; the UI enforces lowMid 60..min(500, 0.78*midHigh) and midHigh max(600, 1.28*lowMid)..6000. valid() accepts 40..600 / 400..7000 Hz with only midHigh>lowMid; ThreeBandSplitter then clamps lowMid to 30..min(800, 0.45*sample-rate) and midHigh to max(1.25*lowMid,300)..min(8000,0.45*sample-rate). Low LPF UI/comment 80..500 Hz versus validator 60..600; High HPF UI/comment 500..5000 versus validator 400..6000. Input/output and band levels are ±24 dB; Low compression and Mid/High drive are 0..10; Mid presence is ±6 dB; seven post-EQ bands are ±12 dB at 80/180/400/800/1600/3000/5000 Hz. Mid UI offers Tube/Grind/Fuzz/Fizz/NAM; High UI offers Tube/Grind/Fizz/NAM although valid() accepts Fuzz. presetDefaults clamps index to 0..7.",
         "modes": "Tube is envelope-biased asymmetric tanh; Grind blends a 140 Hz high-pass then uses rational clip/tanh; Fuzz uses two tanh stages and DC blocking; Fizz uses high-pass and even-harmonic shaping then tanh; NAM uses external per-band captures and calibration gains, with missing capture fallback to Grind on Mid and Fizz on High.",
         "oversampling_and_alignment": "Mid/High use JUCE half-band polyphase-IIR 4x oversampling. The queried oversampler latency is compensated in Low/dry using 64-sample rings; the exact latency is not published. Cab/custom IR leading delay and phase are not compensated against clean Low; NAM bypasses the oversampler while Low/dry retain its delay. No branch CPU/latency benchmark establishes end-to-end deadline safety.",
         "switching": "Cab/post-EQ/mode changes can be abrupt, and source high/low filter preparation occurs in the processing path. These are risks to measure and avoid, not behavior to copy."
       },
       "bass_rack": {
         "presets": "Eight Bass Rack macro presets are present. Version-1 Bass Rack serialization is emitted in Bass mode or when a source effect is enabled.",
-        "range_qualification": "Source comments, validator bounds, and UI controls disagree for several parameters; no single range set is safe to publish as authoritative without tracing effective runtime behavior."
+        "range_qualification": "TRI-DRIVE's UI-safe parameter subset was traced separately; the remaining Bass Rack and TRI-COMP controls still need their own per-control comparison."
       },
       "project_crosswalk": "Multifx already implements a default-off cross-band gain-reduction link and an independent default-off 80 Hz processed Low-band audio high-pass in its existing Multiband Compressor. Its project-authored sample-peak maximizer is a separate control. ThreeBandDrive currently has a partial base-rate core, browser/WASM picker, and Windows route; there are no TRI-COMP harmonic modes or phase-aligned Mix, no Bass Rack analyzer, no TRI-DRIVE selectable modes/oversampling/cab/post-EQ integration, and no full cross-platform saved-state parity.",
       "remaining": [
         "Implement and measure a project-authored phase-aligned MBC wet/dry mix and per-band harmonic modes with bounded smooth transitions, safe headroom, presets, Windows/browser/native tests, and CPU/memory/latency results.",
         "If a Bass Rack analyzer is added, use a race-free bounded audio-to-UI snapshot, compute FFT off the audio callback, and test snapshot contention and stale-frame handling.",
-        "Resolve effective TRI-DRIVE parameter bounds from source runtime validation and implement useful mode/oversampling work only after measuring latency, CPU, memory, and gain/phase alignment across all bands.",
+        "Implement project-authored TRI-DRIVE mode and oversampling work only after measuring latency, CPU, memory, and gain/phase alignment across all bands.",
         "Evaluate and integrate the TRI-DRIVE cabinet/custom FIR and seven-band post-EQ paths with prepared off-callback state, smoothed switches, stereo behavior, saved state, and Windows/browser/Linux/Android coverage where supported.",
         "Implement Bass Rack mode, the eight project-authored macro presets, and compatible strict preset/scene persistence across supported hosts without copying source code or assets."
       ],
@@ -14079,7 +14108,8 @@
         "branch_and_midi_scope": "Current main remains pinned at d1c6c58d9d4c36f3e6686228d0570c43df66004e; bassv1 a148f8d77df108d98e5be14ebc354c0a29e05820 is three commits ahead and unmerged/not shipped, while multiband_compressor d37e80a8acfa8de8151a287241f48f205c21da70 is one commit ahead and proposal-only. Pinned MIDI maps Program Change to a preset slot and CC rising edge >=64 to pedal bypass; no continuous parameter or scene mapping. Separate branch review/adaptation items remain open.",
         "three_band_drive_core": "A project-authored ThreeBandDrive native core is published in e585301d9be0d7a8e9098a2fc7a21b36b6a74100. It provides complementary three-band splits, a clean low band, separate base-rate Mid/High shaping, safe neutral defaults, 10 ms parameter ramps, and no added fixed latency or process allocations. It is a partial core only: no picker/browser/Windows/Linux route, oversampling, cabinet/IR, named modes, post-EQ, saved preset, Bass Rack, or ToneGrid DSP/sound parity is claimed.",
         "three_band_drive_windows_host": "Windows route implementation ce818bf4299500a2cc8a3a4b94f19455b7f96d84 is published and its portable parser/processor test and MinGW cross-build pass. Physical WASAPI playback remains manual.",
-        "three_band_drive_browser_wasm": "Browser/WASM route implementation 4a78269122406fd006f251b007a18a109edbcd3e is published. HeadlessChrome 151 verifies the categorized Drive & fuzz picker, local guitar-DI playback, neutral passthrough, effect switching, and stable memory. Browser callback CPU remains unmeasurable; physical listening remains manual."
+        "three_band_drive_browser_wasm": "Browser/WASM route implementation 4a78269122406fd006f251b007a18a109edbcd3e is published. HeadlessChrome 151 verifies the categorized Drive & fuzz picker, local guitar-DI playback, neutral passthrough, effect switching, and stable memory. Browser callback CPU remains unmeasurable; physical listening remains manual.",
+        "tridrive_parameter_bounds": "Read exact feature/bassv1 source files at the pinned commit and live-verified main and feature branch refs. Resolved TRI-DRIVE comment, validator, runtime clamp, and UI differences; README records the exact ranges and independent project-control candidates. This is source-only research; no ToneGrid code or assets were copied, and the branch is not shipped main behavior."
       },
       "remaining": [
         "Continue adapting the unmerged ToneGrid feature/bassv1 head a148f8d77df108d98e5be14ebc354c0a29e05820. The partial project-authored ThreeBandDrive core, Windows WASAPI route, and browser/WASM picker are published; Linux live-host integration, richer drive modes, oversampling, cab/IR, post-EQ, Bass Rack/instrument-mode interaction, TRI-COMP harmonic/audio filter behavior, and preset/state support remain open. Implement only verified gaps as independent code with automated tests, CPU/memory measurements, and gapless switching. This branch is not shipped on ToneGrid main.",

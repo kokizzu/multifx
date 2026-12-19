@@ -120,6 +120,27 @@ adding oversampling or cab/IR processing. See the pinned
 [`Saturators.h`](https://github.com/gbenselum/tonegrid-source/blob/a148f8d77df108d98e5be14ebc354c0a29e05820/Source/Effects/Multiband/Saturators.h),
 and [`ThreeBandSplitter.h`](https://github.com/gbenselum/tonegrid-source/blob/a148f8d77df108d98e5be14ebc354c0a29e05820/Source/Effects/Multiband/ThreeBandSplitter.h).
 
+The TRI-DRIVE bounds audit against that exact branch commit found that its
+parameter comments, `valid()` gate, runtime crossover clamps, and visible
+controls are not interchangeable. `valid()` accepts low/mid crossover ranges
+of 40–600 / 400–7000 Hz with only `midHigh > lowMid`; the splitter later clamps
+to 30–min(800, 0.45×sample-rate) / max(1.25×lowMid, 300)–min(8000,
+0.45×sample-rate). The UI exposes the narrower low/mid ranges 60–min(500,
+0.78×midHigh) / max(600, 1.28×lowMid)–6000 Hz. It also exposes Low LPF
+80–500 Hz and High HPF 500–5000 Hz, while validation accepts 60–600 and
+400–6000 Hz respectively. Input/output trims are ±24 dB, blend is 0–100%,
+Low compression and Mid/High drive are 0–10, band levels are ±24 dB, Mid
+presence is ±6 dB, and each of the seven post-EQ bands is ±12 dB. The high-band
+validator accepts Fuzz, but its selector offers only Tube, Grind, Fizz, and NAM.
+For project controls, use the visible UI subset and crossover separation,
+validate finite values at the boundary, and retain disabled-by-default neutral
+passthrough; the source's 0 drive value still processes through its nonlinear
+stage. These are source-bound findings and safe project ranges, not a claim of
+ToneGrid DSP or sound parity. See the pinned [parameter validator](https://github.com/gbenselum/tonegrid-source/blob/a148f8d77df108d98e5be14ebc354c0a29e05820/Source/Effects/TriDrive/TriDriveProcessor.h),
+[runtime setter](https://github.com/gbenselum/tonegrid-source/blob/a148f8d77df108d98e5be14ebc354c0a29e05820/Source/Effects/Pedalboard/PedalBoard.h),
+[splitter clamps](https://github.com/gbenselum/tonegrid-source/blob/a148f8d77df108d98e5be14ebc354c0a29e05820/Source/Effects/Multiband/ThreeBandSplitter.h),
+and [UI bounds](https://github.com/gbenselum/tonegrid-source/blob/a148f8d77df108d98e5be14ebc354c0a29e05820/Source/Modules/Play/UI/BassRackView.h).
+
 The unmerged `feature/bassv1` TRI-DRIVE now has an independently authored
 partial native core and a Windows WASAPI live-host route. The host prepares
 the processor before capture, keeps the shared Float32 graph, and uses the
