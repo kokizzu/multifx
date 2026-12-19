@@ -3440,17 +3440,20 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       let standardDelayParameters = null;
       let hasToneTiltParameters = false;
       let toneTiltParameters = null;
+      let hasMultibandCompressorParameters = false;
+      let multibandCompressorPeakMaximize = false;
       let parametersValid = !hasParameters;
       if (hasParameters && message.type === "apply-effect-scene" &&
           requestedParameters !== null &&
           typeof requestedParameters === "object" &&
           !Array.isArray(requestedParameters)) {
         const effectIds = Object.keys(requestedParameters);
-        parametersValid = effectIds.length <= 7 && effectIds.every(
+        parametersValid = effectIds.length <= 8 && effectIds.every(
           (effectId) => effectId === "grunt-boost-project-authored" ||
             effectId === "dattorro-reverb" || effectId === "envelope-wah" ||
             effectId === "compressor" || effectId === "guitar-graphic-eq" ||
-            effectId === "delay" || effectId === "tone-tilt",
+            effectId === "delay" || effectId === "tone-tilt" ||
+            effectId === "multiband-compressor",
         );
         if (parametersValid && effectIds.includes("grunt-boost-project-authored")) {
           const gruntBoostParameters = requestedParameters[
@@ -3651,6 +3654,23 @@ class TabletFxProcessor extends AudioWorkletProcessor {
             toneTiltParameters.gain_db <= 6;
           parametersValid = hasToneTiltParameters;
         }
+        if (parametersValid && effectIds.includes("multiband-compressor")) {
+          const multibandParameters = requestedParameters[
+            "multiband-compressor"
+          ];
+          hasMultibandCompressorParameters = multibandParameters !== null &&
+            typeof multibandParameters === "object" &&
+            !Array.isArray(multibandParameters) &&
+            Object.keys(multibandParameters).length === 1 &&
+            Object.prototype.hasOwnProperty.call(
+              multibandParameters, "peak_maximize",
+            ) && typeof multibandParameters.peak_maximize === "boolean";
+          if (hasMultibandCompressorParameters) {
+            multibandCompressorPeakMaximize =
+              multibandParameters.peak_maximize;
+          }
+          parametersValid = hasMultibandCompressorParameters;
+        }
       }
       let accepted = Array.isArray(requested) &&
         requested.length === EFFECTS.length &&
@@ -3804,6 +3824,11 @@ class TabletFxProcessor extends AudioWorkletProcessor {
           this.outputDspSettings = requestedOutputDsp;
         }
       }
+      if (accepted && hasMultibandCompressorParameters) {
+        this.module._tf_chain_set_multiband_peak_maximize(
+          this.chain, multibandCompressorPeakMaximize ? 1 : 0,
+        );
+      }
       const response = {
         type: "effect-scene-applied",
         requestId: Number.isSafeInteger(message.requestId) ? message.requestId : -1,
@@ -3859,6 +3884,14 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         response.parameters = {
           ...response.parameters,
           "tone-tilt": { gain_db: toneTiltParameters.gain_db },
+        };
+      }
+      if (accepted && hasMultibandCompressorParameters) {
+        response.parameters = {
+          ...response.parameters,
+          "multiband-compressor": {
+            peak_maximize: multibandCompressorPeakMaximize,
+          },
         };
       }
       this.port.postMessage(response);

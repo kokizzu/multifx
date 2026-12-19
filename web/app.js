@@ -8407,12 +8407,13 @@ function enabledEffects() {
   return [...document.querySelectorAll("[data-effect]")].map((box) => box.checked);
 }
 
-const EFFECT_SCENE_STORAGE_KEY = "tabletfx.effect-scenes.v13";
+const EFFECT_SCENE_STORAGE_KEY = "tabletfx.effect-scenes.v14";
 const LEGACY_EFFECT_SCENE_STORAGE_KEY = "tabletfx.effect-scenes.v10";
 const OLDER_EFFECT_SCENE_STORAGE_KEY = "tabletfx.effect-scenes.v6";
 const SECOND_OLDER_EFFECT_SCENE_STORAGE_KEY = "tabletfx.effect-scenes.v5";
 const OLDEST_EFFECT_SCENE_STORAGE_KEY = "tabletfx.effect-scenes.v1";
 const LEGACY_EFFECT_SCENE_STORAGE_KEYS = [
+  "tabletfx.effect-scenes.v13",
   "tabletfx.effect-scenes.v12",
   "tabletfx.effect-scenes.v11",
   LEGACY_EFFECT_SCENE_STORAGE_KEY,
@@ -8427,7 +8428,7 @@ const LEGACY_EFFECT_SCENE_STORAGE_KEYS = [
   OLDEST_EFFECT_SCENE_STORAGE_KEY,
 ];
 const EFFECT_SCENE_SLOT_COUNT = 8;
-const EFFECT_SCENE_SCHEMA_VERSION = 13;
+const EFFECT_SCENE_SCHEMA_VERSION = 14;
 const MAX_EFFECT_SCENE_IMPORT_BYTES = 65536;
 const GRUNT_BOOST_SCENE_EFFECT_ID = "grunt-boost-project-authored";
 const GRUNT_BOOST_SCENE_PARAMETER_ID = "gain_db";
@@ -8438,6 +8439,7 @@ const STUDIO_COMPRESSOR_SCENE_EFFECT_ID = "compressor";
 const GUITAR_GRAPHIC_EQ_SCENE_EFFECT_ID = "guitar-graphic-eq";
 const STANDARD_DELAY_SCENE_EFFECT_ID = "delay";
 const TONE_TILT_SCENE_EFFECT_ID = "tone-tilt";
+const MULTIBAND_COMPRESSOR_SCENE_EFFECT_ID = "multiband-compressor";
 const ENVELOPE_WAH_DIRECTION_NAMES = ["up", "down"];
 const ENVELOPE_WAH_FILTER_MODE_NAMES = ["lowpass", "bandpass", "highpass"];
 let nextEffectSceneRequestId = 1;
@@ -8808,6 +8810,14 @@ function validateSavedToneTiltSceneParameters(parameters) {
   return { gain_db: gainDb };
 }
 
+function validateSavedMultibandCompressorSceneParameters(parameters) {
+  if (!isPlainRecord(parameters) || Object.keys(parameters).length !== 1 ||
+      typeof parameters.peak_maximize !== "boolean") {
+    throw new Error("Saved Multiband Compressor parameters are incomplete or unsupported.");
+  }
+  return { peak_maximize: parameters.peak_maximize };
+}
+
 function validateSavedEffectSceneParameters(parameters, schemaVersion) {
   if (!isPlainRecord(parameters)) {
     throw new Error("Saved scene parameters must be a keyed object.");
@@ -8816,7 +8826,12 @@ function validateSavedEffectSceneParameters(parameters, schemaVersion) {
     return validateSavedGruntBoostSceneParameters(parameters);
   }
   const effectIds = Object.keys(parameters);
-  const supportedEffectIds = schemaVersion >= 10
+  const supportedEffectIds = schemaVersion >= 14
+    ? [GRUNT_BOOST_SCENE_EFFECT_ID, DATTORRO_SCENE_EFFECT_ID,
+      ENVELOPE_WAH_SCENE_EFFECT_ID, STUDIO_COMPRESSOR_SCENE_EFFECT_ID,
+      GUITAR_GRAPHIC_EQ_SCENE_EFFECT_ID, STANDARD_DELAY_SCENE_EFFECT_ID,
+      TONE_TILT_SCENE_EFFECT_ID, MULTIBAND_COMPRESSOR_SCENE_EFFECT_ID]
+    : schemaVersion >= 10
     ? [GRUNT_BOOST_SCENE_EFFECT_ID, DATTORRO_SCENE_EFFECT_ID,
       ENVELOPE_WAH_SCENE_EFFECT_ID, STUDIO_COMPRESSOR_SCENE_EFFECT_ID,
       GUITAR_GRAPHIC_EQ_SCENE_EFFECT_ID, STANDARD_DELAY_SCENE_EFFECT_ID,
@@ -8893,6 +8908,14 @@ function validateSavedEffectSceneParameters(parameters, schemaVersion) {
     result[TONE_TILT_SCENE_EFFECT_ID] = validateSavedToneTiltSceneParameters(
       parameters[TONE_TILT_SCENE_EFFECT_ID],
     );
+  }
+  if (schemaVersion >= 14 && Object.prototype.hasOwnProperty.call(
+    parameters, MULTIBAND_COMPRESSOR_SCENE_EFFECT_ID,
+  )) {
+    result[MULTIBAND_COMPRESSOR_SCENE_EFFECT_ID] =
+      validateSavedMultibandCompressorSceneParameters(
+        parameters[MULTIBAND_COMPRESSOR_SCENE_EFFECT_ID],
+      );
   }
   return result;
 }
@@ -8976,7 +8999,7 @@ function emptyEffectSceneSlots() {
 
 function parseEffectSceneDocument(parsed) {
   if (!isPlainRecord(parsed) ||
-      ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, EFFECT_SCENE_SCHEMA_VERSION].includes(parsed.schemaVersion) ||
+      ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, EFFECT_SCENE_SCHEMA_VERSION].includes(parsed.schemaVersion) ||
       !Array.isArray(parsed.slots) ||
       parsed.slots.length !== EFFECT_SCENE_SLOT_COUNT) {
     throw new Error("Saved scenes use an unsupported format; existing data was left untouched.");
@@ -9026,6 +9049,13 @@ function parseEffectSceneDocument(parsed) {
       result.parameters = validateSavedEffectSceneParameters(
         scene.parameters, parsed.schemaVersion,
       );
+      if (!Object.prototype.hasOwnProperty.call(
+        result.parameters, MULTIBAND_COMPRESSOR_SCENE_EFFECT_ID,
+      )) {
+        result.parameters[MULTIBAND_COMPRESSOR_SCENE_EFFECT_ID] = {
+          peak_maximize: false,
+        };
+      }
     } else if (parsed.schemaVersion < 3 &&
                Object.prototype.hasOwnProperty.call(scene, "parameters")) {
       throw new Error("Parameterized scenes require schema v3 or later.");
@@ -10038,6 +10068,9 @@ function captureCurrentEffectScene(name) {
       [TONE_TILT_SCENE_EFFECT_ID]: {
         gain_db: Number(DEFAULT_PARAMETERS.shelfTiltEQ[2]),
       },
+      [MULTIBAND_COMPRESSOR_SCENE_EFFECT_ID]: {
+        peak_maximize: Boolean(multibandPeakMaximize.checked),
+      },
     },
   };
 }
@@ -10089,6 +10122,9 @@ function saveSelectedEffectScene() {
       [STANDARD_DELAY_SCENE_EFFECT_ID]: standardDelaySceneParameterObject(),
       [TONE_TILT_SCENE_EFFECT_ID]: {
         gain_db: Number(DEFAULT_PARAMETERS.shelfTiltEQ[2]),
+      },
+      [MULTIBAND_COMPRESSOR_SCENE_EFFECT_ID]: {
+        peak_maximize: Boolean(multibandPeakMaximize.checked),
       },
     },
   };
@@ -10147,7 +10183,7 @@ function downloadEffectSceneLibrary() {
   const objectUrl = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = objectUrl;
-  link.download = "tabletfx-effect-scenes-v13.json";
+  link.download = "tabletfx-effect-scenes-v14.json";
   link.hidden = true;
   document.body.append(link);
   link.click();
@@ -10224,6 +10260,9 @@ async function loadSelectedEffectScene() {
   const savedToneTiltParameters = scene.parameters?.[
     TONE_TILT_SCENE_EFFECT_ID
   ];
+  const savedMultibandCompressorParameters = scene.parameters?.[
+    MULTIBAND_COMPRESSOR_SCENE_EFFECT_ID
+  ] || { peak_maximize: false };
   if (!workletNode) {
     setOutputDspUi(scene.outputDsp || defaultOutputDspSettings(), false);
     if (scene.cleanBoostDb !== undefined) setCleanBoostUi(scene.cleanBoostDb);
@@ -10254,6 +10293,9 @@ async function loadSelectedEffectScene() {
     if (savedToneTiltParameters !== undefined) {
       setToneTiltUi(savedToneTiltParameters.gain_db, false);
     }
+    setMultibandCompressorPeakMaximize(
+      savedMultibandCompressorParameters.peak_maximize, false,
+    );
     effectSceneStatus.value = `Loaded ${scene.name}; it will be active when playback starts.`;
     return { scene, applied: false };
   }
@@ -10270,9 +10312,11 @@ async function loadSelectedEffectScene() {
   if (scene.cleanBoostDb !== undefined) {
     applyMessage.cleanBoostDb = scene.cleanBoostDb;
   }
-  if (scene.parameters !== undefined) {
-    applyMessage.parameters = scene.parameters;
-  }
+  applyMessage.parameters = {
+    ...(scene.parameters || {}),
+    [MULTIBAND_COMPRESSOR_SCENE_EFFECT_ID]:
+      savedMultibandCompressorParameters,
+  };
   node.port.postMessage(applyMessage);
   const result = await resultPromise;
   if (!result.accepted) {
@@ -10328,6 +10372,9 @@ async function loadSelectedEffectScene() {
   if (savedToneTiltParameters !== undefined) {
     setToneTiltUi(savedToneTiltParameters.gain_db, false);
   }
+  setMultibandCompressorPeakMaximize(
+    savedMultibandCompressorParameters.peak_maximize, false,
+  );
   effectSceneStatus.value = `Loaded ${scene.name} · 256-frame effect fades.`;
   return { scene, applied: true, result };
 }
@@ -20005,7 +20052,12 @@ function updateBitCrusher() {
   }
 }
 
-function updateMultibandCompressor() {
+function setMultibandCompressorPeakMaximize(enabled, post = true) {
+  multibandPeakMaximize.checked = Boolean(enabled);
+  updateMultibandCompressor(post);
+}
+
+function updateMultibandCompressor(post = true) {
   const values = [
     Number(multibandLowMid.value),
     Number(multibandMidHigh.value),
@@ -20042,7 +20094,7 @@ function updateMultibandCompressor() {
   multibandBalanceValue.value = balance === 0 ? "Center"
     : `${balance > 0 ? "R" : "L"}${Math.abs(balance)}`;
   DEFAULT_PARAMETERS.multibandCompressor = values;
-  if (workletNode) {
+  if (post && workletNode) {
     workletNode.port.postMessage({ type: "multiband-compressor", value: values });
   }
 }
@@ -47079,6 +47131,9 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
   const previousGruntBoostSliderDb = Number(gruntBoostControl.value);
   const previousStudioCompressorParameters = DEFAULT_PARAMETERS.compressor.slice();
   const previousGuitarGraphicEQParameters = DEFAULT_PARAMETERS.guitarGraphicEQ.slice();
+  const previousMultibandPeakMaximize = Boolean(
+    DEFAULT_PARAMETERS.multibandCompressor[33],
+  );
   const sceneSlotSelect = document.querySelector("#effect-scene-slot");
   const sceneNameInput = document.querySelector("#effect-scene-name");
   const sceneSaveButton = document.querySelector("#effect-scene-save");
@@ -47239,7 +47294,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
   const capture = async (
     scheduledToggle = null, liveSceneSlot = null, scheduledPitchChanges = [],
     liveVersionedPresetSceneId = null, liveOutputDspSettings = null,
-    measureOutputDspLoad = false,
+    measureOutputDspLoad = false, allowParameterOnlyScene = false,
   ) => {
     playbackOffset = 0;
     let resetApplied = null;
@@ -47296,7 +47351,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
       sceneLoadButton.click();
       lastAppliedScene = await sceneAppliedPromise;
       if (!lastAppliedScene.accepted ||
-          lastAppliedScene.changedCount < 1 ||
+          (lastAppliedScene.changedCount < 1 && !allowParameterOnlyScene) ||
           lastAppliedScene.captureSampleCount < 4096 * channels ||
           lastAppliedScene.captureSampleCount % channels !== 0) {
         throw new Error(`Live scene switch was not applied as one mask at a frame boundary: ${JSON.stringify({
@@ -47692,6 +47747,32 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
           JSON.stringify(initialState.value)) {
       throw new Error("Malformed Tone Tilt scene parameters changed saved controls or the active effect mask.");
     }
+    const multibandBeforeInvalidScene =
+      DEFAULT_PARAMETERS.multibandCompressor.slice();
+    const invalidMultibandSceneRequest = waitForMessage("effect-scene-applied");
+    workletNode.port.postMessage({
+      type: "apply-effect-scene",
+      requestId: 74014,
+      enabled: initialState.value,
+      parameters: {
+        [MULTIBAND_COMPRESSOR_SCENE_EFFECT_ID]: { peak_maximize: "true" },
+      },
+    });
+    const invalidMultibandScene = await invalidMultibandSceneRequest;
+    const afterInvalidMultibandStatePromise = waitForMessage("enabled-state");
+    workletNode.port.postMessage({ type: "inspect-enabled" });
+    const afterInvalidMultibandState = await afterInvalidMultibandStatePromise;
+    if (invalidMultibandScene.accepted ||
+        invalidMultibandScene.changedCount !== 0 ||
+        invalidMultibandScene.failedField !== "parameters" ||
+        JSON.stringify(DEFAULT_PARAMETERS.multibandCompressor) !==
+          JSON.stringify(multibandBeforeInvalidScene) ||
+        multibandPeakMaximize.checked !==
+          Boolean(multibandBeforeInvalidScene[33]) ||
+        JSON.stringify(afterInvalidMultibandState.value) !==
+          JSON.stringify(initialState.value)) {
+      throw new Error("Malformed MBC scene parameters changed the saved controls or active effect mask.");
+    }
     const invalidOutputDspMask = initialState.value.slice();
     invalidOutputDspMask[filterIndex] = !invalidOutputDspMask[filterIndex];
     const invalidWorkletOutputDsp = defaultOutputDspSettings();
@@ -47747,7 +47828,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
       throw new Error("Malformed Dattorro scene parameters changed the saved controls or active effect mask.");
     }
     const legacyEnabledMask = initialState.value.slice(0, -1);
-    for (const schemaVersion of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, EFFECT_SCENE_SCHEMA_VERSION]) {
+    for (const schemaVersion of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, EFFECT_SCENE_SCHEMA_VERSION]) {
       const legacyScene = {
         name: `Legacy v${schemaVersion}`,
         enabled: legacyEnabledMask.slice(),
@@ -47798,13 +47879,15 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
            migrated.parameters?.[ENVELOPE_WAH_SCENE_EFFECT_ID]?.voicing !== "custom") ||
           (schemaVersion >= 6 &&
            migrated.parameters?.[STUDIO_COMPRESSOR_SCENE_EFFECT_ID]?.mix !== 1) ||
+          (schemaVersion >= 3 &&
+           migrated.parameters?.[MULTIBAND_COMPRESSOR_SCENE_EFFECT_ID]?.peak_maximize !== false) ||
           (schemaVersion < 6 && Object.prototype.hasOwnProperty.call(
             migrated.parameters || {}, STUDIO_COMPRESSOR_SCENE_EFFECT_ID,
           ))) {
         throw new Error(`Schema-v${schemaVersion} must preserve the exact prior 162-slot mask and migrate output DSP safely.`);
       }
     }
-    for (const schemaVersion of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, EFFECT_SCENE_SCHEMA_VERSION]) {
+    for (const schemaVersion of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, EFFECT_SCENE_SCHEMA_VERSION]) {
       for (const malformedLength of [EFFECT_NAMES.length - 2,
         EFFECT_NAMES.length + 1]) {
         const malformed = { schemaVersion, slots: emptyEffectSceneSlots() };
@@ -49450,6 +49533,18 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
         throw new Error(`Tone Tilt UI/DSP state did not settle to ${gainDb} dB.`);
       }
     };
+    const setMultibandPeakMaximizeForTest = async (enabled) => {
+      const token = ++resetToken;
+      const barrierPromise = waitForMessage("test-barrier-ack");
+      setMultibandCompressorPeakMaximize(enabled, true);
+      workletNode.port.postMessage({ type: "test-barrier", token });
+      const barrier = await barrierPromise;
+      if (barrier.token !== token ||
+          multibandPeakMaximize.checked !== enabled ||
+          DEFAULT_PARAMETERS.multibandCompressor[33] !== Number(enabled)) {
+        throw new Error(`Multiband Compressor Peak Maximize did not settle to ${enabled}.`);
+      }
+    };
     const setSceneTestMask = async (mask) => {
       const boxes = [...document.querySelectorAll("[data-effect]")];
       boxes.forEach((box, index) => {
@@ -49526,6 +49621,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
       outputDspSettings = DEFAULT_PARAMETERS.outputDsp,
       delayParameters = standardDelaySceneParameterObject(),
       toneTiltGainDb = Number(DEFAULT_PARAMETERS.shelfTiltEQ[2]),
+      peakMaximize = Boolean(multibandPeakMaximize.checked),
     ) => {
       sceneSlotSelect.value = String(slot);
       sceneNameInput.value = name;
@@ -49551,6 +49647,9 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
             JSON.stringify(delayParameters) ||
           JSON.stringify(saved.slots[slot]?.parameters?.[TONE_TILT_SCENE_EFFECT_ID]) !==
             JSON.stringify({ gain_db: toneTiltGainDb }) ||
+          saved.slots[slot]?.parameters?.[
+            MULTIBAND_COMPRESSOR_SCENE_EFFECT_ID
+          ]?.peak_maximize !== peakMaximize ||
           JSON.stringify(saved.slots[slot]?.outputDsp) !==
             JSON.stringify(parseBrowserOutputDspSettings(outputDspSettings))) {
         throw new Error(`The browser did not persist effect scene ${name} correctly.`);
@@ -49579,6 +49678,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
     await setCleanBoostForTest(0);
     await setGruntBoostForTest(0);
     await setDattorroForTest([0, 1.5, 12, 40, 15]);
+    await setMultibandPeakMaximizeForTest(false);
     delayMode.value = "free";
     delayMs.value = "350";
     delayBpm.value = "120";
@@ -49653,6 +49753,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
     delayMix.value = String(savedDelaySceneParameters.mix);
     updateDelay();
     await setToneTiltForTest(-4);
+    await setMultibandPeakMaximizeForTest(true);
     saveSceneForTest(
       7, "Hollowbody EQ + Tone Tilt", guitarGraphicEQSceneMask, 0, 12,
       DEFAULT_PARAMETERS.dattorroReverb, DEFAULT_PARAMETERS.envelopeWah,
@@ -49723,7 +49824,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
       const downloadedSceneDocument = downloadedSceneText
         ? JSON.parse(downloadedSceneText) : null;
       if (!downloadedBlob || downloadedFilename !==
-          "tabletfx-effect-scenes-v13.json" ||
+          "tabletfx-effect-scenes-v14.json" ||
           downloadedSceneDocument?.schemaVersion !== EFFECT_SCENE_SCHEMA_VERSION ||
           JSON.stringify(parseEffectSceneDocument(downloadedSceneDocument)) !==
             JSON.stringify(effectSceneStorage.slots)) {
@@ -49896,6 +49997,38 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
         maxSwitchStep: switchingStep,
         switchStepLimit,
         surroundingRms,
+      };
+    };
+    const measureSceneNoSilentGap = (samples, applied, label) => {
+      if (!applied?.accepted || workletNode !== originalWorkletNode) {
+        throw new Error(`Live ${label} scene did not apply on the existing worklet.`);
+      }
+      const switchFrame = applied.captureSampleCount / channels;
+      const transitionEnd = switchFrame + 256;
+      if (switchFrame < 128 || transitionEnd + 128 >= reference.frames) {
+        throw new Error(`Live ${label} scene switch landed outside the captured audio window: ${switchFrame}.`);
+      }
+      const surroundingRms = Math.min(
+        rms(samples, switchFrame - 128, switchFrame),
+        rms(samples, transitionEnd, transitionEnd + 128),
+      );
+      if (surroundingRms < 1e-6) {
+        throw new Error(`${label} scene switch has no audible signal on both sides of the transition.`);
+      }
+      for (let start = switchFrame; start < transitionEnd; start += 128) {
+        const end = Math.min(start + 128, transitionEnd);
+        if (rms(samples, start, end) < Math.max(1e-6, surroundingRms * 0.05)) {
+          throw new Error(`${label} scene switch produced a silent or near-silent block at frame ${start}.`);
+        }
+      }
+      return {
+        switchFrame,
+        captureOffsetSamples: applied.captureSampleCount,
+        changedEffects: applied.changedCount,
+        surroundingRms,
+        maximumSampleStep: maxStep(
+          samples, switchFrame - 128, transitionEnd + 128,
+        ),
       };
     };
     const inspectAppliedSceneMask = async () => {
@@ -50795,6 +50928,133 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
         transition: delayBypassedSceneSwitch,
       })}`);
     }
+    const previousSceneSlot7 = structuredClone(effectSceneStorage.slots[7]);
+    const peakMaximizeSceneMask = cleanSceneMask.slice();
+    peakMaximizeSceneMask[45] = true;
+    await setSceneTestMask(peakMaximizeSceneMask);
+    await setMultibandPeakMaximizeForTest(true);
+    saveSceneForTest(
+      7, "MBC Peak Maximize", peakMaximizeSceneMask,
+      Number(DEFAULT_PARAMETERS.cleanBoostDb),
+      Number(DEFAULT_PARAMETERS.gruntBoostDb),
+    );
+    const peakMaximizeScene = effectSceneStorage.slots[7];
+    const peakMaximizeMemoryBefore = await readEffectMemory(45);
+    await setSceneTestMask(peakMaximizeSceneMask);
+    await setMultibandPeakMaximizeForTest(false);
+    const peakMaximizeSceneOutput = await capture(
+      null, 7, [], null, null, false, true,
+    );
+    const peakMaximizeSceneSwitch = measureSceneNoSilentGap(
+      peakMaximizeSceneOutput, lastAppliedScene, "MBC Peak Maximize restore",
+    );
+    const peakMaximizeMemoryAfter = await readEffectMemory(45);
+    if (!lastAppliedScene?.accepted ||
+        lastAppliedScene.parameters?.[
+          MULTIBAND_COMPRESSOR_SCENE_EFFECT_ID
+        ]?.peak_maximize !== true ||
+        !multibandPeakMaximize.checked ||
+        DEFAULT_PARAMETERS.multibandCompressor[33] !== 1 ||
+        peakMaximizeScene.parameters?.[
+          MULTIBAND_COMPRESSOR_SCENE_EFFECT_ID
+        ]?.peak_maximize !== true ||
+        peakMaximizeSceneSwitch.changedEffects !== 0 ||
+        peakMaximizeMemoryAfter.bytes !== peakMaximizeMemoryBefore.bytes ||
+        peakMaximizeMemoryAfter.chainMemoryBytes !==
+          peakMaximizeMemoryBefore.chainMemoryBytes ||
+        peakMaximizeMemoryAfter.wasmMemoryBytes !==
+          peakMaximizeMemoryBefore.wasmMemoryBytes ||
+        workletNode !== originalWorkletNode) {
+      throw new Error(`The saved MBC Peak Maximize scene did not restore on the live chain without new memory or a processor restart: ${JSON.stringify({
+        applied: lastAppliedScene,
+        control: multibandPeakMaximize.checked,
+        parameter: DEFAULT_PARAMETERS.multibandCompressor[33],
+        transition: peakMaximizeSceneSwitch,
+        memoryBefore: peakMaximizeMemoryBefore,
+        memoryAfter: peakMaximizeMemoryAfter,
+      })}`);
+    }
+    const legacyPeakMaximizeDocument = {
+      schemaVersion: 13,
+      slots: emptyEffectSceneSlots(),
+    };
+    legacyPeakMaximizeDocument.slots[7] = structuredClone(peakMaximizeScene);
+    delete legacyPeakMaximizeDocument.slots[7].parameters[
+      MULTIBAND_COMPRESSOR_SCENE_EFFECT_ID
+    ];
+    const legacyPeakMaximizeScene = parseEffectSceneDocument(
+      legacyPeakMaximizeDocument,
+    )[7];
+    if (legacyPeakMaximizeScene.parameters?.[
+      MULTIBAND_COMPRESSOR_SCENE_EFFECT_ID
+    ]?.peak_maximize !== false) {
+      throw new Error("Schema-v13 scene migration must default MBC Peak Maximize to Off.");
+    }
+    effectSceneStorage.slots[7] = legacyPeakMaximizeScene;
+    const legacyPeakMaximizeMemoryBefore = await readEffectMemory(45);
+    await setMultibandPeakMaximizeForTest(true);
+    const legacyPeakMaximizeOutput = await capture(
+      null, 7, [], null, null, false, true,
+    );
+    const legacyPeakMaximizeSwitch = measureSceneNoSilentGap(
+      legacyPeakMaximizeOutput, lastAppliedScene,
+      "legacy v13 MBC default Off",
+    );
+    const legacyPeakMaximizeMemoryAfter = await readEffectMemory(45);
+    if (!lastAppliedScene?.accepted ||
+        lastAppliedScene.parameters?.[
+          MULTIBAND_COMPRESSOR_SCENE_EFFECT_ID
+        ]?.peak_maximize !== false ||
+        multibandPeakMaximize.checked ||
+        DEFAULT_PARAMETERS.multibandCompressor[33] !== 0 ||
+        legacyPeakMaximizeSwitch.changedEffects !== 0 ||
+        legacyPeakMaximizeMemoryAfter.bytes !==
+          legacyPeakMaximizeMemoryBefore.bytes ||
+        legacyPeakMaximizeMemoryAfter.chainMemoryBytes !==
+          legacyPeakMaximizeMemoryBefore.chainMemoryBytes ||
+        legacyPeakMaximizeMemoryAfter.wasmMemoryBytes !==
+          legacyPeakMaximizeMemoryBefore.wasmMemoryBytes ||
+        workletNode !== originalWorkletNode) {
+      throw new Error(`A schema-v13 scene did not restore MBC Peak Maximize Off without a gap, new memory, or a processor restart: ${JSON.stringify({
+        applied: lastAppliedScene,
+        control: multibandPeakMaximize.checked,
+        parameter: DEFAULT_PARAMETERS.multibandCompressor[33],
+        transition: legacyPeakMaximizeSwitch,
+        memoryBefore: legacyPeakMaximizeMemoryBefore,
+        memoryAfter: legacyPeakMaximizeMemoryAfter,
+      })}`);
+    }
+    await setSceneTestMask(cleanSceneMask);
+    effectSceneStorage.slots[7] = peakMaximizeScene;
+    const combinedPeakMaximizeMemoryBefore = await readEffectMemory(45);
+    const combinedPeakMaximizeOutput = await capture(null, 7);
+    const combinedPeakMaximizeSwitch = measureSceneNoSilentGap(
+      combinedPeakMaximizeOutput, lastAppliedScene,
+      "MBC enable with Peak Maximize scene",
+    );
+    const combinedPeakMaximizeMemoryAfter = await readEffectMemory(45);
+    if (!lastAppliedScene?.accepted ||
+        lastAppliedScene.parameters?.[
+          MULTIBAND_COMPRESSOR_SCENE_EFFECT_ID
+        ]?.peak_maximize !== true ||
+        !multibandPeakMaximize.checked ||
+        DEFAULT_PARAMETERS.multibandCompressor[33] !== 1 ||
+        combinedPeakMaximizeSwitch.changedEffects < 1 ||
+        combinedPeakMaximizeMemoryAfter.bytes !==
+          combinedPeakMaximizeMemoryBefore.bytes ||
+        combinedPeakMaximizeMemoryAfter.chainMemoryBytes !==
+          combinedPeakMaximizeMemoryBefore.chainMemoryBytes ||
+        combinedPeakMaximizeMemoryAfter.wasmMemoryBytes !==
+          combinedPeakMaximizeMemoryBefore.wasmMemoryBytes ||
+        workletNode !== originalWorkletNode) {
+      throw new Error(`Enabling MBC and restoring Peak Maximize did not complete without silence, new memory, or a processor restart: ${JSON.stringify({
+        applied: lastAppliedScene,
+        transition: combinedPeakMaximizeSwitch,
+        memoryBefore: combinedPeakMaximizeMemoryBefore,
+        memoryAfter: combinedPeakMaximizeMemoryAfter,
+      })}`);
+    }
+    effectSceneStorage.slots[7] = previousSceneSlot7;
     await setSceneTestMask(cleanSceneMask);
     await setStudioCompressorForTest([-18, 3, 6, 8, 100, 0, 1]);
     const studioCompressorMemoryBefore = await readEffectMemory(6);
@@ -51659,6 +51919,32 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
           memoryBytesBefore: dattorroMemoryBefore.bytes,
           memoryBytesAfter: dattorroMemoryAfter.bytes,
         },
+        multibandPeakMaximize: {
+          schemaVersion: EFFECT_SCENE_SCHEMA_VERSION,
+          restoredOn: peakMaximizeScene.parameters?.[
+            MULTIBAND_COMPRESSOR_SCENE_EFFECT_ID
+          ]?.peak_maximize === true,
+          legacyV13DefaultOff:
+            legacyPeakMaximizeScene.parameters?.[
+              MULTIBAND_COMPRESSOR_SCENE_EFFECT_ID
+            ]?.peak_maximize === false,
+          enable: peakMaximizeSceneSwitch,
+          legacyV13Off: legacyPeakMaximizeSwitch,
+          combinedEffectEnable: combinedPeakMaximizeSwitch,
+          memoryBytesBefore: peakMaximizeMemoryBefore.bytes,
+          memoryBytesAfter: peakMaximizeMemoryAfter.bytes,
+          combinedEnableMemoryBytesBefore:
+            combinedPeakMaximizeMemoryBefore.bytes,
+          combinedEnableMemoryBytesAfter:
+            combinedPeakMaximizeMemoryAfter.bytes,
+          chainMemoryBytesBefore:
+            peakMaximizeMemoryBefore.chainMemoryBytes,
+          chainMemoryBytesAfter:
+            peakMaximizeMemoryAfter.chainMemoryBytes,
+          wasmMemoryBytesBefore: peakMaximizeMemoryBefore.wasmMemoryBytes,
+          wasmMemoryBytesAfter: peakMaximizeMemoryAfter.wasmMemoryBytes,
+          workletRestarted: false,
+        },
         workletRestarted: false,
         chainMemoryBytesBefore: sceneMemoryBefore.chainMemoryBytes,
         chainMemoryBytesAfter: sceneMemoryAfter.chainMemoryBytes,
@@ -51703,6 +51989,9 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
         input.value = String(previousStudioCompressorParameters[index]);
       });
       updateStudioCompressor(true);
+      setMultibandCompressorPeakMaximize(
+        previousMultibandPeakMaximize, true,
+      );
       [prePedalPitchMode.value, prePedalPitchSemitones.value,
         prePedalPitchDry.value, prePedalPitchDown.value,
         prePedalPitchUp.value] = previousPrePedalPitchControls;

@@ -1,7 +1,8 @@
 import { redactDiagnosticText } from "./diagnostics.js";
 
-const STORAGE_KEY = "tabletfx.effect-scenes.v13";
-const SCENE_SCHEMA_VERSION = 13;
+const STORAGE_KEY = "tabletfx.effect-scenes.v14";
+const LEGACY_STORAGE_KEYS = ["tabletfx.effect-scenes.v13"];
+const SCENE_SCHEMA_VERSION = 14;
 const SHARE_SCHEMA_VERSION = 1;
 const MAX_SHARE_BYTES = 64 * 1024;
 const FORMAT = "multifx.scene-share";
@@ -16,6 +17,7 @@ const PARAMETER_EFFECT_VERSIONS = Object.freeze({
   "guitar-graphic-eq": 1,
   delay: 1,
   "tone-tilt": 1,
+  "multiband-compressor": 1,
   "post-chain-output-dsp": 1,
 });
 const SENSITIVE_TITLE = /(?:path|file|token|secret|password|credential|calibration|recording|model|api[-_ ]?key|authorization|email|https?:\/\/)/i;
@@ -156,7 +158,7 @@ function copyOutputDsp(
   };
 }
 
-function copyParameters(parameters) {
+function copyParameters(parameters, sceneSchemaVersion) {
   requireRecord(parameters, "Scene parameters");
   const result = {};
   for (const [effectId, values] of Object.entries(parameters)) {
@@ -245,14 +247,23 @@ function copyParameters(parameters) {
       result[effectId] = {
         gain_db: requireNumber(values.gain_db, -6, 6, "Tone Tilt gain"),
       };
+    } else if (effectId === "multiband-compressor") {
+      if (sceneSchemaVersion < 14) {
+        throw new Error("Multiband Compressor scene parameters require schema v14.");
+      }
+      requireExactKeys(values, ["peak_maximize"], "Multiband Compressor parameters");
+      if (typeof values.peak_maximize !== "boolean") {
+        throw new Error("Multiband Compressor peak maximizer setting is unsupported.");
+      }
+      result[effectId] = { peak_maximize: values.peak_maximize };
     }
   }
   return result;
 }
 
 function projectScene(
-  scene, index, effectSlotCount, allowLegacyOutputDsp, allowSpring,
-  allowSpread,
+  scene, index, sceneSchemaVersion, effectSlotCount, allowLegacyOutputDsp,
+  allowSpring, allowSpread,
 ) {
   if (scene === null) return null;
   requireRecord(scene, `Scene ${index + 1}`);
@@ -276,20 +287,22 @@ function projectScene(
   if (Object.hasOwn(scene, "cleanBoostDb")) {
     result.cleanBoostDb = requireNumber(scene.cleanBoostDb, 0, 24, "Clean Boost", 0.5);
   }
-  if (Object.hasOwn(scene, "parameters")) result.parameters = copyParameters(scene.parameters);
+  if (Object.hasOwn(scene, "parameters")) {
+    result.parameters = copyParameters(scene.parameters, sceneSchemaVersion);
+  }
   return result;
 }
 
 function projectSceneLibrary(parsed, effectSlotCount) {
   requireRecord(parsed, "Saved scene library");
-  if (![10, 11, 12, SCENE_SCHEMA_VERSION].includes(parsed.schemaVersion) || !Array.isArray(parsed.slots) ||
+  if (![10, 11, 12, 13, SCENE_SCHEMA_VERSION].includes(parsed.schemaVersion) || !Array.isArray(parsed.slots) ||
       parsed.slots.length !== 8) {
-    throw new Error("Share packs currently require saved browser scene schema v10 through v13. Save or import scenes once to migrate older data.");
+    throw new Error("Share packs currently require saved browser scene schema v10 through v14. Save or import scenes once to migrate older data.");
   }
   const slots = parsed.slots.map((scene, index) =>
-    projectScene(scene, index, effectSlotCount,
+    projectScene(scene, index, parsed.schemaVersion, effectSlotCount,
       parsed.schemaVersion < 11, parsed.schemaVersion >= 12,
-      parsed.schemaVersion >= SCENE_SCHEMA_VERSION));
+      parsed.schemaVersion >= 13));
   if (!slots.some(Boolean)) throw new Error("Save at least one scene before preparing a share file.");
   return { schemaVersion: SCENE_SCHEMA_VERSION, slots };
 }
@@ -339,7 +352,7 @@ export function buildPortableSceneShare(savedText, effectSlots = effectSlotRefer
 function validateShareDocument(documentValue, currentEffectSlots) {
   requireExactKeys(documentValue, ["format", "share_schema_version", "schemaVersion", "dependencies", "slots"], "Scene share file");
   if (documentValue.format !== FORMAT || documentValue.share_schema_version !== SHARE_SCHEMA_VERSION ||
-      ![10, 11, 12, SCENE_SCHEMA_VERSION].includes(documentValue.schemaVersion)) {
+      ![10, 11, 12, 13, SCENE_SCHEMA_VERSION].includes(documentValue.schemaVersion)) {
     throw new Error("This scene share file version is not supported.");
   }
   requireExactKeys(documentValue.dependencies, ["effect_catalog", "parameter_effects", "external_assets"], "Dependencies");
@@ -381,7 +394,7 @@ export async function importPortableSceneShare(documentValue, currentEffectSlots
   const transfer = new DataTransfer();
   transfer.items.add(new File([
     JSON.stringify(sceneLibrary),
-  ], "multifx-shared-scenes-v13.json", { type: "application/json" }));
+  ], "multifx-shared-scenes-v14.json", { type: "application/json" }));
   input.files = transfer.files;
   input.dispatchEvent(new Event("change", { bubbles: true }));
   return { populatedSlots: sceneLibrary.slots.filter(Boolean).length };
@@ -410,7 +423,9 @@ function initializeSceneShare() {
 
   previewButton.addEventListener("click", () => {
     try {
-      const savedText = localStorage.getItem(STORAGE_KEY);
+      const savedText = localStorage.getItem(STORAGE_KEY) ??
+        LEGACY_STORAGE_KEYS.map((key) => localStorage.getItem(key))
+          .find((value) => value !== null) ?? null;
       if (savedText === null) throw new Error("Save at least one scene before preparing a share file.");
       const { text } = buildPortableSceneShare(savedText);
       preview.textContent = text;

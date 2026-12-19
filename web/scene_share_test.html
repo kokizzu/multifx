@@ -13,6 +13,7 @@
       <label class="effect-row"><input type="checkbox" data-effect="1"><span class="effect-name">Noise Gate</span></label>
       <label class="effect-row"><input type="checkbox" data-effect="9"><span class="effect-name">Clean Boost</span></label>
       <label class="effect-row"><input type="checkbox" data-effect="162"><span class="effect-name">Dattorro Reverb</span></label>
+      <label class="effect-row"><input type="checkbox" data-effect="45"><span class="effect-name">Multiband Compressor</span></label>
     </section>
     <section class="panel">
       <button id="scene-share-preview" type="button">Prepare share file</button>
@@ -51,7 +52,7 @@
     }
     const sampleScene = {
       name: "/home/kyz/private.wav",
-      enabled: [true, false, true, true],
+      enabled: [true, false, true, true, true],
       cleanBoostDb: 6,
       outputDsp: {
         modulation: {
@@ -85,20 +86,25 @@
           tempo_sync: false, bpm: 120, division: 4,
         },
         "tone-tilt": { gain_db: 2.5 },
+        "multiband-compressor": { peak_maximize: true },
       },
       personal_path: "/home/kyz/hidden.wav",
       credential: "secret-value",
       model_bytes: "not-shareable",
     };
-    localStorage.setItem("tabletfx.effect-scenes.v13", JSON.stringify({
-      schemaVersion: 13,
+    localStorage.setItem("tabletfx.effect-scenes.v14", JSON.stringify({
+      schemaVersion: 14,
       slots: [sampleScene, null, null, null, null, null, null, null],
       private_notes: "must not export",
     }));
     window.__sceneShareImports = [];
+    window.__sceneShareImportFilenames = [];
     document.querySelector("#effect-scene-import-file").addEventListener("change", async (event) => {
       const file = event.currentTarget.files?.[0];
-      if (file) window.__sceneShareImports.push(JSON.parse(await file.text()));
+      if (file) {
+        window.__sceneShareImportFilenames.push(file.name);
+        window.__sceneShareImports.push(JSON.parse(await file.text()));
+      }
     });
   </script>
   <script type="module" src="/web/scene_share_test.js"></script>
