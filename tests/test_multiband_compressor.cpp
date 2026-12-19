@@ -460,6 +460,152 @@ void test_neutral_multiband_sum_has_unity_magnitude_and_no_fixed_latency() {
             "the crossover introduced a fixed dry-path delay");
 }
 
+void test_phase_aligned_mix_defaults_wet_and_supports_dry_endpoint() {
+    constexpr float sample_rate = 48000.0F;
+    constexpr std::size_t frames = 4096U;
+    auto default_parameters = neutral_parameters();
+    require(default_parameters.mix == 1.0F,
+            "MBC Mix must default to 100% wet");
+
+    auto dry_reference_parameters = neutral_parameters();
+    auto processed_parameters = neutral_parameters();
+    processed_parameters.bands[0U].level_db = 12.0F;
+    processed_parameters.mix = 0.0F;
+
+    tabletfx::MultibandCompressor dry_reference(
+        sample_rate, 1U, dry_reference_parameters);
+    tabletfx::MultibandCompressor dry_blend(
+        sample_rate, 1U, processed_parameters);
+    std::array<float, frames> reference{};
+    std::array<float, frames> candidate{};
+    for (std::size_t frame = 0U; frame < frames; ++frame) {
+        const float time = static_cast<float>(frame) / sample_rate;
+        const float input = 0.2F * std::sin(
+                                2.0F * 3.14159265358979323846F * 73.0F * time) +
+                            0.15F * std::sin(
+                                2.0F * 3.14159265358979323846F * 1173.0F * time) +
+                            0.1F * std::sin(
+                                2.0F * 3.14159265358979323846F * 7153.0F * time);
+        reference[frame] = input;
+        candidate[frame] = input;
+    }
+    dry_reference.process(reference, 1U);
+    dry_blend.process(candidate, 1U);
+    for (std::size_t frame = 1024U; frame < frames; ++frame) {
+        require(std::abs(candidate[frame] - reference[frame]) < 2.0e-5F,
+                "0% MBC Mix must select the crossover-phase-aligned dry path");
+    }
+}
+
+void test_phase_aligned_mix_midpoint_and_live_ramp() {
+    constexpr float sample_rate = 48000.0F;
+    constexpr std::size_t warm_frames = 2048U;
+    constexpr std::size_t ramp_frames = 576U;
+    auto base = neutral_parameters();
+    base.bands[0U].level_db = 12.0F;
+
+    auto wet_parameters = base;
+    wet_parameters.mix = 1.0F;
+    auto dry_parameters = base;
+    dry_parameters.mix = 0.0F;
+    auto midpoint_parameters = base;
+    midpoint_parameters.mix = 0.5F;
+    tabletfx::MultibandCompressor wet(sample_rate, 1U, wet_parameters);
+    tabletfx::MultibandCompressor dry(sample_rate, 1U, dry_parameters);
+    tabletfx::MultibandCompressor midpoint(sample_rate, 1U,
+                                            midpoint_parameters);
+
+    std::array<float, warm_frames> wet_warm{};
+    std::array<float, warm_frames> dry_warm{};
+    std::array<float, warm_frames> midpoint_warm{};
+    const auto input_sample = [sample_rate](std::size_t frame) {
+        const float time = static_cast<float>(frame) / sample_rate;
+        return 0.24F * std::sin(2.0F * 3.14159265358979323846F *
+                                73.0F * time) +
+               0.11F * std::sin(2.0F * 3.14159265358979323846F *
+                                1173.0F * time) +
+               0.07F * std::sin(2.0F * 3.14159265358979323846F *
+                                7153.0F * time);
+    };
+    for (std::size_t frame = 0U; frame < warm_frames; ++frame) {
+        const float input = input_sample(frame);
+        wet_warm[frame] = input;
+        dry_warm[frame] = input;
+        midpoint_warm[frame] = input;
+    }
+    wet.process(wet_warm, 1U);
+    dry.process(dry_warm, 1U);
+    midpoint.process(midpoint_warm, 1U);
+
+    for (std::size_t frame = 1024U; frame < warm_frames; ++frame) {
+        const float expected = 0.5F * (wet_warm[frame] + dry_warm[frame]);
+        require(std::abs(midpoint_warm[frame] - expected) < 3.0e-5F,
+                "50% MBC Mix must blend phase-aligned dry and fully processed paths");
+    }
+
+    tabletfx::MultibandCompressor transition(sample_rate, 1U, wet_parameters);
+    tabletfx::MultibandCompressor partitioned(sample_rate, 1U, wet_parameters);
+    tabletfx::MultibandCompressor dry_reference(sample_rate, 1U,
+                                                 dry_parameters);
+    tabletfx::MultibandCompressor wet_reference(sample_rate, 1U,
+                                                 wet_parameters);
+    std::array<float, warm_frames> transition_warm{};
+    std::array<float, warm_frames> partitioned_warm{};
+    std::array<float, warm_frames> dry_reference_warm{};
+    std::array<float, warm_frames> wet_reference_warm{};
+    for (std::size_t frame = 0U; frame < warm_frames; ++frame) {
+        const float input = input_sample(frame);
+        transition_warm[frame] = input;
+        partitioned_warm[frame] = input;
+        dry_reference_warm[frame] = input;
+        wet_reference_warm[frame] = input;
+    }
+    transition.process(transition_warm, 1U);
+    partitioned.process(partitioned_warm, 1U);
+    dry_reference.process(dry_reference_warm, 1U);
+    wet_reference.process(wet_reference_warm, 1U);
+
+    auto transition_parameters = wet_parameters;
+    transition_parameters.mix = 0.0F;
+    transition.set_parameters(transition_parameters);
+    partitioned.set_parameters(transition_parameters);
+    std::array<float, ramp_frames> actual{};
+    std::array<float, ramp_frames> partitioned_actual{};
+    std::array<float, ramp_frames> wet_samples{};
+    std::array<float, ramp_frames> dry_samples{};
+    for (std::size_t frame = 0U; frame < ramp_frames; ++frame) {
+        const float input = input_sample(warm_frames + frame);
+        actual[frame] = input;
+        partitioned_actual[frame] = input;
+        wet_samples[frame] = input;
+        dry_samples[frame] = input;
+    }
+    transition.process(actual, 1U);
+    dry_reference.process(dry_samples, 1U);
+    wet_reference.process(wet_samples, 1U);
+    constexpr std::array<std::size_t, 6U> partitions{1U, 127U, 3U,
+                                                     256U, 7U, 182U};
+    std::size_t offset = 0U;
+    for (const std::size_t count : partitions) {
+        partitioned.process(
+            std::span<float>(partitioned_actual.data() + offset, count), 1U);
+        offset += count;
+    }
+    require(offset == ramp_frames,
+            "mix-ramp partition fixture must cover the full 12 ms ramp");
+
+    for (std::size_t frame = 0U; frame < ramp_frames; ++frame) {
+        const float dry_weight =
+            static_cast<float>(frame + 1U) / static_cast<float>(ramp_frames);
+        const float expected = wet_samples[frame] * (1.0F - dry_weight) +
+                               dry_samples[frame] * dry_weight;
+        require(std::abs(actual[frame] - expected) < 3.0e-5F,
+                "MBC Mix must linearly ramp over 12 ms without a step");
+        require(std::abs(actual[frame] - partitioned_actual[frame]) < 1.0e-7F,
+                "MBC Mix ramp must not depend on process block partitioning");
+    }
+}
+
 void test_independent_band_gain_and_mute() {
     const auto neutral = neutral_parameters();
     const std::array<float, 3U> frequencies{80.0F, 1000.0F, 7000.0F};
@@ -976,6 +1122,18 @@ void test_process_does_not_allocate() {
         compressor.process(stereo_irregular, 2U);
         compressor.process(stereo_block, 2U);
     }
+    parameters.mix = 0.25F;
+    compressor.set_parameters(parameters);
+    for (int iteration = 0; iteration < 100; ++iteration) {
+        compressor.process(stereo_irregular, 2U);
+        compressor.process(stereo_block, 2U);
+    }
+    parameters.mix = 0.0F;
+    compressor.set_parameters(parameters);
+    for (int iteration = 0; iteration < 100; ++iteration) {
+        compressor.process(stereo_irregular, 2U);
+        compressor.process(stereo_block, 2U);
+    }
     const std::size_t after = allocation_count.load(std::memory_order_relaxed);
     require(after == before, "process() allocated memory on the audio path");
 }
@@ -1006,6 +1164,8 @@ void operator delete[](void* memory, std::size_t) noexcept { std::free(memory); 
 int main() {
     try {
         test_neutral_multiband_sum_has_unity_magnitude_and_no_fixed_latency();
+        test_phase_aligned_mix_defaults_wet_and_supports_dry_endpoint();
+        test_phase_aligned_mix_midpoint_and_live_ramp();
         test_independent_band_gain_and_mute();
         test_crossover_frequency_and_slope_change_band_distribution();
         test_stereo_link_applies_the_same_gain_to_both_channels();

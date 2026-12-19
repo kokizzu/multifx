@@ -1180,12 +1180,20 @@ bool validate(const PresetDocument& document, std::string& error) {
             return false;
         }
         if (stage.effect_id == "multiband-compressor") {
-            if (stage.parameters.size() != 1U ||
-                stage.parameters.front().id != "peak_maximize" ||
-                stage.parameters.front().type != ParameterType::boolean ||
-                std::get_if<bool>(&stage.parameters.front().value) == nullptr) {
+            const Parameter* peak_maximize =
+                find_parameter(stage, "peak_maximize");
+            const Parameter* mix = find_parameter(stage, "mix");
+            const auto* peak_value = peak_maximize == nullptr ||
+                    peak_maximize->type != ParameterType::boolean
+                ? nullptr : std::get_if<bool>(&peak_maximize->value);
+            const auto* mix_value = mix == nullptr ||
+                    mix->type != ParameterType::number
+                ? nullptr : std::get_if<double>(&mix->value);
+            if (stage.parameters.size() != 2U || peak_value == nullptr ||
+                mix_value == nullptr || !std::isfinite(*mix_value) ||
+                *mix_value < 0.0 || *mix_value > 1.0) {
                 return fail(error,
-                            "Multiband Compressor stage requires only a boolean peak_maximize parameter");
+                            "Multiband Compressor stage requires boolean peak_maximize and numeric mix from 0 through 1");
             }
         } else if (find_parameter(stage, "peak_maximize") != nullptr) {
             return fail(error,
@@ -1314,11 +1322,26 @@ bool validate(const PresetDocument& document, std::string& error) {
             }
             for (const auto& parameter : override_value.parameters) {
                 if (stage->effect_id == "multiband-compressor" &&
-                    (parameter.id != "peak_maximize" ||
-                     parameter.type != ParameterType::boolean ||
+                    parameter.id == "peak_maximize" &&
+                    (parameter.type != ParameterType::boolean ||
                      std::get_if<bool>(&parameter.value) == nullptr)) {
                     return fail(error,
-                                "Multiband Compressor scene supports only boolean peak_maximize");
+                                "Multiband Compressor scene peak_maximize must be boolean");
+                }
+                if (stage->effect_id == "multiband-compressor" &&
+                    parameter.id == "mix") {
+                    const auto* mix = parameter.type == ParameterType::number
+                        ? std::get_if<double>(&parameter.value) : nullptr;
+                    if (mix == nullptr || !std::isfinite(*mix) ||
+                        *mix < 0.0 || *mix > 1.0) {
+                        return fail(error,
+                                    "Multiband Compressor scene mix must be numeric from 0 through 1");
+                    }
+                }
+                if (stage->effect_id == "multiband-compressor" &&
+                    parameter.id != "peak_maximize" && parameter.id != "mix") {
+                    return fail(error,
+                                "Multiband Compressor scene supports only peak_maximize and mix");
                 }
                 const auto* base_parameter = find_parameter(*stage, parameter.id);
                 if (base_parameter == nullptr || base_parameter->type != parameter.type) {
@@ -1511,10 +1534,12 @@ bool parse(std::string_view json_text, PresetDocument& document,
     const bool is_v6 = version == 6U;
     const bool is_v7 = version == 7U;
     const bool is_v8 = version == 8U;
-    const bool has_output_reverb = is_v4 || is_v5 || is_v6 || is_v7 || is_v8;
-    const bool has_spread = is_v6 || is_v7 || is_v8;
+    const bool is_v9 = version == 9U;
+    const bool has_output_reverb =
+        is_v4 || is_v5 || is_v6 || is_v7 || is_v8 || is_v9;
+    const bool has_spread = is_v6 || is_v7 || is_v8 || is_v9;
     if (!is_v1 && !is_v2 && !is_v3 && !is_v4 && !is_v5 && !is_v6 &&
-        !is_v7 && !is_v8) {
+        !is_v7 && !is_v8 && !is_v9) {
         return fail(error, "preset schema version is unsupported");
     }
     const bool known_root_keys = is_v1
@@ -1548,7 +1573,7 @@ bool parse(std::string_view json_text, PresetDocument& document,
         if (stage.effect_id == "nam-amp") {
             const Parameter* tone_tilt =
                 find_parameter(stage, "tone_tilt_gain_db");
-            if (is_v7 || is_v8) {
+            if (is_v7 || is_v8 || is_v9) {
                 if (tone_tilt == nullptr) {
                     return fail(error,
                                 "native v7+ NAM stage requires tone_tilt_gain_db");
@@ -1565,10 +1590,10 @@ bool parse(std::string_view json_text, PresetDocument& document,
         if (stage.effect_id == "multiband-compressor") {
             const Parameter* peak_maximize =
                 find_parameter(stage, "peak_maximize");
-            if (is_v8) {
+            if (is_v8 || is_v9) {
                 if (peak_maximize == nullptr) {
                     return fail(error,
-                                "native v8 Multiband Compressor requires peak_maximize");
+                                "native v8+ Multiband Compressor requires peak_maximize");
                 }
             } else {
                 if (peak_maximize != nullptr) {
@@ -1578,42 +1603,61 @@ bool parse(std::string_view json_text, PresetDocument& document,
                 stage.parameters.push_back(
                     Parameter{"peak_maximize", ParameterType::boolean, false});
             }
+
+            const Parameter* mix = find_parameter(stage, "mix");
+            if (is_v9) {
+                if (mix == nullptr) {
+                    return fail(error,
+                                "native v9 Multiband Compressor requires mix");
+                }
+            } else {
+                if (mix != nullptr) {
+                    return fail(error,
+                                "MBC Mix requires preset schema v9");
+                }
+                stage.parameters.push_back(
+                    Parameter{"mix", ParameterType::number, 1.0});
+            }
         }
     }
 
     const bool has_v3_collections =
-        is_v2 || is_v3 || is_v4 || is_v5 || is_v6 || is_v7 || is_v8;
+        is_v2 || is_v3 || is_v4 || is_v5 || is_v6 || is_v7 || is_v8 || is_v9;
     if (has_v3_collections &&
         (!parse_collection(root, "assets", kMaxAssets, parsed.assets, parse_asset) ||
          !parse_collection(root, "controllers", kMaxControllers,
                            parsed.controllers, parse_controller) ||
          !parse_collection(root, "scenes", kMaxScenes, parsed.scenes,
-                           [has_output_reverb, is_v5, is_v6, is_v7, is_v8](
+                           [has_output_reverb, is_v5, is_v6, is_v7, is_v8,
+                            is_v9](
                                const Json& value, Scene& scene) {
                                return parse_scene(value, scene, has_output_reverb,
-                                                  is_v5 || is_v6 || is_v7 || is_v8,
-                                                  is_v6 || is_v7 || is_v8);
+                                                  is_v5 || is_v6 || is_v7 ||
+                                                      is_v8 || is_v9,
+                                                  is_v6 || is_v7 || is_v8 ||
+                                                      is_v9);
                            }))) {
         return fail(error, "preset contains an invalid asset, controller, or scene field");
     }
-    if (!is_v8) {
-        for (const auto& scene : parsed.scenes) {
-            for (const auto& override_value : scene.overrides) {
-                const auto stage = std::find_if(
-                    parsed.stages.begin(), parsed.stages.end(),
-                    [&](const Stage& candidate) {
-                        return candidate.id == override_value.stage_id;
-                    });
-                if (stage != parsed.stages.end() &&
-                    stage->effect_id == "multiband-compressor" &&
-                    std::any_of(
-                        override_value.parameters.begin(),
-                        override_value.parameters.end(),
-                        [](const Parameter& parameter) {
-                            return parameter.id == "peak_maximize";
-                        })) {
+    for (const auto& scene : parsed.scenes) {
+        for (const auto& override_value : scene.overrides) {
+            const auto stage = std::find_if(
+                parsed.stages.begin(), parsed.stages.end(),
+                [&](const Stage& candidate) {
+                    return candidate.id == override_value.stage_id;
+                });
+            if (stage == parsed.stages.end() ||
+                stage->effect_id != "multiband-compressor") {
+                continue;
+            }
+            for (const auto& parameter : override_value.parameters) {
+                if (!is_v8 && !is_v9 && parameter.id == "peak_maximize") {
                     return fail(error,
                                 "MBC Peak Maximize scene overrides require preset schema v8");
+                }
+                if (!is_v9 && parameter.id == "mix") {
+                    return fail(error,
+                                "MBC Mix scene overrides require preset schema v9");
                 }
             }
         }
@@ -1621,7 +1665,7 @@ bool parse(std::string_view json_text, PresetDocument& document,
     if (is_v3 || has_output_reverb) {
         if (!parse_output_dsp(root.at("output_dsp"), parsed.output_dsp,
                               has_output_reverb,
-                              is_v5 || is_v6 || is_v7 || is_v8,
+                              is_v5 || is_v6 || is_v7 || is_v8 || is_v9,
                               has_spread)) {
             return fail(error, "preset output DSP settings are invalid");
         }

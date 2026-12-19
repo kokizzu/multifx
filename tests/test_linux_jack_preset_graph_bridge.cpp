@@ -413,13 +413,15 @@ bool test_mbc_peak_maximize_saved_preset_switch_on_linux_jack() {
     mbc.enabled = false;
     mbc.parameters.push_back(
         Parameter{"peak_maximize", ParameterType::boolean, false});
+    mbc.parameters.push_back(Parameter{"mix", ParameterType::number, 1.0});
     document.stages.push_back(mbc);
     Scene scene;
     scene.id = "scene.mbc.max";
     scene.name = "MBC Max";
     scene.overrides.push_back(SceneOverride{
         "stage.mbc", true,
-        {Parameter{"peak_maximize", ParameterType::boolean, true}}});
+        {Parameter{"peak_maximize", ParameterType::boolean, true},
+         Parameter{"mix", ParameterType::number, 0.0}}});
     document.scenes.push_back(scene);
 
     std::string json;
@@ -427,7 +429,7 @@ bool test_mbc_peak_maximize_saved_preset_switch_on_linux_jack() {
     PresetDocument loaded;
     if (!expect(serialize(document, json, error) &&
                     parse(json, loaded, error) && loaded == document,
-                "Linux JACK loads native schema-v8 MBC preset round-trip")) {
+                "Linux JACK loads native schema-v9 MBC preset round-trip")) {
         if (!error.empty()) std::fprintf(stderr, "native preset: %s\n", error.c_str());
         return false;
     }

@@ -1103,7 +1103,7 @@ void test_studio_compressor_preset_scene_switch_on_prerecorded_guitar() {
             "Parallel compressor scene becomes active and old graph is reclaimed safely");
 }
 
-void test_mbc_peak_maximize_saved_preset_and_gapless_switch() {
+void test_mbc_mix_and_peak_maximize_saved_preset_and_gapless_switch() {
     const auto guitar = maximum_graph_test::read_reference_guitar();
     require(guitar.sample_rate == 48000U && guitar.channels == 2U &&
                 guitar.frames() >= 4096U,
@@ -1111,19 +1111,20 @@ void test_mbc_peak_maximize_saved_preset_and_gapless_switch() {
 
     auto preset = document("preset.mbc-peak-maximize", {
         stage("stage.mbc", "multiband-compressor", false,
-              {boolean("peak_maximize", false)})});
+              {boolean("peak_maximize", false), number("mix", 1.0)})});
     Scene scene;
     scene.id = "scene.maximized";
     scene.name = "Maximized";
     scene.overrides.push_back(SceneOverride{
-        "stage.mbc", true, {boolean("peak_maximize", true)}});
+        "stage.mbc", true,
+        {boolean("peak_maximize", true), number("mix", 0.0)}});
     preset.scenes.push_back(scene);
 
     PresetGraphRuntime runtime;
     std::string error;
     require(runtime.configure(48000.0F, 2U, 128U, error) &&
                 runtime.load_initial(preset, {}, error),
-            "saved MBC preset loads with Peak Maximize Off");
+            "saved MBC preset loads with Mix 100% and Peak Maximize Off");
 
     constexpr std::size_t block_samples = 128U * 2U;
     std::array<float, block_samples> input{};
@@ -1141,7 +1142,7 @@ void test_mbc_peak_maximize_saved_preset_and_gapless_switch() {
 
     const auto before_on = output;
     require(runtime.request(preset, "scene.maximized", GraphTailPolicy::cut(), error),
-            "MBC Peak Maximize scene is prepared before the audio callback");
+            "MBC Mix and Peak Maximize scene is prepared before the audio callback");
     const std::size_t allocations_before =
         allocation_count.load(std::memory_order_relaxed);
     count_allocations.store(true, std::memory_order_release);
@@ -1166,14 +1167,14 @@ void test_mbc_peak_maximize_saved_preset_and_gapless_switch() {
     }
     count_allocations.store(false, std::memory_order_release);
     require(callback_ok && finite_output && audible_blocks && total_energy > 1.0e-8,
-            "enabling saved MBC Peak Maximize keeps prerecorded guitar audible");
+            "enabling the saved MBC scene keeps prerecorded guitar audible");
     require(largest_step < 0.75F,
             "MBC preset transition stays below the established sample-step bound");
     require(allocation_count.load(std::memory_order_relaxed) == allocations_before,
             "MBC graph processing and saved-preset transition allocate nothing live");
     require(runtime.active_scene_id() == "scene.maximized" &&
                 runtime.reclaim_retired(),
-            "MBC Peak Maximize scene activates and retires the old graph off callback");
+            "MBC scene activates and retires the old graph off callback");
 
     auto disabled = preset;
     disabled.id = "preset.mbc-peak-maximize-off";
@@ -2608,7 +2609,7 @@ int main() {
         test_dattorro_gapless_tail_aware_graph_switch();
         test_envelope_wah_named_voice_scene_switch_on_prerecorded_guitar();
         test_studio_compressor_preset_scene_switch_on_prerecorded_guitar();
-        test_mbc_peak_maximize_saved_preset_and_gapless_switch();
+        test_mbc_mix_and_peak_maximize_saved_preset_and_gapless_switch();
         test_guitar_graphic_eq_stage_round_trip_and_gapless_switch();
         test_tone_tilt_preset_stage_round_trip_and_gapless_switch();
         test_unsupported_graph_leaves_active_graph_unchanged();

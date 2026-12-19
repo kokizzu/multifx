@@ -20,7 +20,7 @@ const EFFECT_PARAMETERS = Object.freeze({
     ...Array.from({ length: 10 }, (_, index) => `band_${index + 1}_db`),
   ]),
   "tone-tilt": new Set(["gain_db"]),
-  "multiband-compressor": new Set(["peak_maximize"]),
+  "multiband-compressor": new Set(["peak_maximize", "mix"]),
 });
 const NAM_NEUTRAL_PARAMETERS = Object.freeze({
   input_compensation_db: ["number", 0],
@@ -67,6 +67,7 @@ const PARAMETER_RANGES = Object.freeze({
     ])),
   },
   "tone-tilt": { gain_db: [-6, 6] },
+  "multiband-compressor": { mix: [0, 1] },
 });
 const MAX_SUMMARY_PARAMETERS = 256;
 const MAX_SUMMARY_BYTES = 32 * 1024;
@@ -212,11 +213,16 @@ function copyOutputDsp(
   return result;
 }
 
-function copyParameter(effectId, parameter) {
+function copyParameter(effectId, parameter, schemaVersion) {
   requireExactKeys(parameter, ["id", "type", "value"], "Preset parameter");
   if (!EFFECT_PARAMETERS[effectId]?.has(parameter.id) ||
       typeof parameter.id !== "string" || !ID_PATTERN.test(parameter.id)) {
     throw new Error("Preset contains an unsupported diagnostic parameter.");
+  }
+  if (effectId === "multiband-compressor" &&
+      ((parameter.id === "peak_maximize" && schemaVersion < 8) ||
+       (parameter.id === "mix" && schemaVersion < 9))) {
+    throw new Error("MBC parameters are not available in this native preset schema.");
   }
   if (parameter.type === "number") {
     const range = PARAMETER_RANGES[effectId]?.[parameter.id];
@@ -243,14 +249,14 @@ function copyParameter(effectId, parameter) {
   throw new Error("Preset contains an unsupported diagnostic parameter type.");
 }
 
-function copyParameters(effectId, parameters, budget, label) {
+function copyParameters(effectId, parameters, budget, label, schemaVersion) {
   if (!Array.isArray(parameters) || parameters.length > 64) {
     throw new Error(`${label} parameters are invalid.`);
   }
   const seen = new Set();
   const copied = [];
   for (const parameter of parameters) {
-    const value = copyParameter(effectId, parameter);
+    const value = copyParameter(effectId, parameter, schemaVersion);
     if (seen.has(value.id)) throw new Error(`${label} has duplicate parameters.`);
     seen.add(value.id);
     if (budget.remaining > 0) {
@@ -261,6 +267,20 @@ function copyParameters(effectId, parameters, budget, label) {
     }
   }
   return copied;
+}
+
+function validateMbcParameterShape(effectId, parameters, schemaVersion, label) {
+  if (effectId !== "multiband-compressor") return;
+  const expected = schemaVersion >= 9
+    ? new Set(["peak_maximize", "mix"])
+    : schemaVersion >= 8
+      ? new Set(["peak_maximize"])
+      : new Set();
+  const actual = new Set(parameters.map(({ id }) => id));
+  if (actual.size !== parameters.length || actual.size !== expected.size ||
+      [...expected].some((id) => !actual.has(id))) {
+    throw new Error(`${label} MBC parameters do not match the native schema.`);
+  }
 }
 
 function validateNamAssetBinding(stage, assetsById, label, schemaVersion = 7) {
@@ -365,7 +385,7 @@ function normalizeSummary(value) {
   const allowed = new Set([...required, ...optional]);
   if (Object.keys(value).some((key) => !allowed.has(key)) ||
       required.some((key) => !Object.hasOwn(value, key)) ||
-      ![2, 3, 4, 5, 6, 7, 8].includes(value.source_schema_version)) {
+      ![2, 3, 4, 5, 6, 7, 8, 9].includes(value.source_schema_version)) {
     throw new Error("Preset summary version is unsupported.");
   }
 
@@ -416,7 +436,10 @@ function normalizeSummary(value) {
       effect_id: stage.effect_id,
       effect_version: 1,
       enabled: stage.enabled,
-      parameters: copyParameters(stage.effect_id, stage.parameters, budget, `Stage ${index + 1}`),
+      parameters: copyParameters(
+        stage.effect_id, stage.parameters, budget, `Stage ${index + 1}`,
+        value.source_schema_version,
+      ),
     };
     if (stage.effect_id === "nam-amp") normalized.has_model_asset = true;
     return normalized;
@@ -443,7 +466,10 @@ function normalizeSummary(value) {
       seenSlots.add(override.stage_slot);
       const copied = {
         stage_slot: override.stage_slot,
-        parameters: copyParameters(stageSlots.get(override.stage_slot), override.parameters, budget, "Scene override"),
+        parameters: copyParameters(
+          stageSlots.get(override.stage_slot), override.parameters, budget,
+          "Scene override", value.source_schema_version,
+        ),
       };
       if (hasEnabled) copied.enabled = override.enabled;
       if (!hasEnabled && copied.parameters.length === 0) {
@@ -491,11 +517,11 @@ function normalizeSummary(value) {
 export function buildBrowserPresetDiagnosticSummary(documentValue) {
   requireRecord(documentValue, "Native preset");
   if (documentValue.format !== "multifx.preset" ||
-      ![2, 3, 4, 5, 6, 7, 8].includes(documentValue.schema_version) ||
+      ![2, 3, 4, 5, 6, 7, 8, 9].includes(documentValue.schema_version) ||
       !Array.isArray(documentValue.stages) || !Array.isArray(documentValue.scenes) ||
       !Array.isArray(documentValue.assets) || documentValue.assets.length > 1 ||
       !Array.isArray(documentValue.controllers) || documentValue.controllers.length !== 0) {
-    throw new Error("Only validated browser-supported native v2-v8 presets can be summarized.");
+    throw new Error("Only validated browser-supported native v2-v9 presets can be summarized.");
   }
   const namAssetStage = documentValue.stages.find((stage) => stage.effect_id === "nam-amp");
   const assetsById = new Map(documentValue.assets.map((asset) => {
@@ -524,13 +550,20 @@ export function buildBrowserPresetDiagnosticSummary(documentValue) {
     tempo: documentValue.tempo,
     quality: documentValue.quality,
     stages: documentValue.stages.map((stage, index) => {
+      validateMbcParameterShape(
+        stage.effect_id, stage.parameters, documentValue.schema_version,
+        `Stage ${index + 1}`,
+      );
       const summary = {
         slot: index,
         effect_id: stage.effect_id,
         effect_version: stage.effect_version,
         enabled: stage.enabled,
         parameters: stage.effect_id === "nam-amp"
-          ? [] : copyParameters(stage.effect_id, stage.parameters, budget, `Stage ${index + 1}`),
+          ? [] : copyParameters(
+            stage.effect_id, stage.parameters, budget, `Stage ${index + 1}`,
+            documentValue.schema_version,
+          ),
       };
       if (stage.effect_id === "nam-amp") summary.has_model_asset = true;
       return summary;
@@ -553,7 +586,12 @@ export function buildBrowserPresetDiagnosticSummary(documentValue) {
               override.parameters,
               budget,
               `Scene ${index + 1} override`,
+              documentValue.schema_version,
             );
+          validateMbcParameterShape(
+            effectId, override.parameters, documentValue.schema_version,
+            `Scene ${index + 1} override`,
+          );
           const copied = {
             stage_slot: stageSlots.get(override.stage_id),
             parameters,

@@ -166,6 +166,44 @@ async function run() {
       peakMaximizePresetSummary.stages[1].parameters[0].value === true &&
       peakMaximizePresetSummary.scenes[0].overrides[1].parameters[0].value === false,
     "The diagnostic summary should preserve native-v8 MBC boolean state safely.");
+    const mbcMixPresetForSummary = structuredClone(peakMaximizePresetForSummary);
+    mbcMixPresetForSummary.schema_version = 9;
+    mbcMixPresetForSummary.stages[1].parameters.push({
+      id: "mix", type: "number", value: 0.6,
+    });
+    mbcMixPresetForSummary.scenes[0].overrides[1].parameters.push({
+      id: "mix", type: "number", value: 0.4,
+    });
+    const mbcMixPresetSummary = buildBrowserPresetDiagnosticSummary(
+      mbcMixPresetForSummary,
+    );
+    assert(mbcMixPresetSummary.source_schema_version === 9 &&
+      mbcMixPresetSummary.stages[1].parameters[1].id === "mix" &&
+      mbcMixPresetSummary.stages[1].parameters[1].value === 0.6 &&
+      mbcMixPresetSummary.scenes[0].overrides[1].parameters[1].value === 0.4,
+    "The diagnostic summary should preserve native-v9 MBC base and scene Mix values.");
+    const mixInV8Preset = structuredClone(peakMaximizePresetForSummary);
+    mixInV8Preset.stages[1].parameters.push({
+      id: "mix", type: "number", value: 0.5,
+    });
+    let mixInV8SummaryRejected = false;
+    try {
+      buildBrowserPresetDiagnosticSummary(mixInV8Preset);
+    } catch {
+      mixInV8SummaryRejected = true;
+    }
+    assert(mixInV8SummaryRejected,
+      "The diagnostic summary must reject MBC Mix in a native-v8 preset.");
+    const invalidV9MixPreset = structuredClone(mbcMixPresetForSummary);
+    invalidV9MixPreset.stages[1].parameters[1].value = 1.01;
+    let invalidV9MixSummaryRejected = false;
+    try {
+      buildBrowserPresetDiagnosticSummary(invalidV9MixPreset);
+    } catch {
+      invalidV9MixSummaryRejected = true;
+    }
+    assert(invalidV9MixSummaryRejected,
+      "The diagnostic summary must reject out-of-range native-v9 MBC Mix values.");
     const spreadInV5Preset = structuredClone(spreadPresetForSummary);
     spreadInV5Preset.schema_version = 5;
     let spreadInV5Rejected = false;

@@ -1,8 +1,14 @@
 import { redactDiagnosticText } from "./diagnostics.js";
 
-const STORAGE_KEY = "tabletfx.effect-scenes.v14";
-const LEGACY_STORAGE_KEYS = ["tabletfx.effect-scenes.v13"];
-const SCENE_SCHEMA_VERSION = 14;
+const STORAGE_KEY = "tabletfx.effect-scenes.v15";
+const LEGACY_STORAGE_KEYS = [
+  "tabletfx.effect-scenes.v14",
+  "tabletfx.effect-scenes.v13",
+  "tabletfx.effect-scenes.v12",
+  "tabletfx.effect-scenes.v11",
+  "tabletfx.effect-scenes.v10",
+];
+const SCENE_SCHEMA_VERSION = 15;
 const SHARE_SCHEMA_VERSION = 1;
 const MAX_SHARE_BYTES = 64 * 1024;
 const FORMAT = "multifx.scene-share";
@@ -251,11 +257,17 @@ function copyParameters(parameters, sceneSchemaVersion) {
       if (sceneSchemaVersion < 14) {
         throw new Error("Multiband Compressor scene parameters require schema v14.");
       }
-      requireExactKeys(values, ["peak_maximize"], "Multiband Compressor parameters");
+      const mixSupported = sceneSchemaVersion >= 15;
+      requireExactKeys(values,
+        mixSupported ? ["peak_maximize", "mix"] : ["peak_maximize"],
+        "Multiband Compressor parameters");
       if (typeof values.peak_maximize !== "boolean") {
         throw new Error("Multiband Compressor peak maximizer setting is unsupported.");
       }
-      result[effectId] = { peak_maximize: values.peak_maximize };
+      const mix = mixSupported
+        ? requireNumber(values.mix, 0, 1, "Multiband Compressor Mix")
+        : 1;
+      result[effectId] = { peak_maximize: values.peak_maximize, mix };
     }
   }
   return result;
@@ -295,9 +307,9 @@ function projectScene(
 
 function projectSceneLibrary(parsed, effectSlotCount) {
   requireRecord(parsed, "Saved scene library");
-  if (![10, 11, 12, 13, SCENE_SCHEMA_VERSION].includes(parsed.schemaVersion) || !Array.isArray(parsed.slots) ||
+  if (![10, 11, 12, 13, 14, SCENE_SCHEMA_VERSION].includes(parsed.schemaVersion) || !Array.isArray(parsed.slots) ||
       parsed.slots.length !== 8) {
-    throw new Error("Share packs currently require saved browser scene schema v10 through v14. Save or import scenes once to migrate older data.");
+    throw new Error("Share packs currently require saved browser scene schema v10 through v15. Save or import scenes once to migrate older data.");
   }
   const slots = parsed.slots.map((scene, index) =>
     projectScene(scene, index, parsed.schemaVersion, effectSlotCount,
@@ -352,7 +364,7 @@ export function buildPortableSceneShare(savedText, effectSlots = effectSlotRefer
 function validateShareDocument(documentValue, currentEffectSlots) {
   requireExactKeys(documentValue, ["format", "share_schema_version", "schemaVersion", "dependencies", "slots"], "Scene share file");
   if (documentValue.format !== FORMAT || documentValue.share_schema_version !== SHARE_SCHEMA_VERSION ||
-      ![10, 11, 12, 13, SCENE_SCHEMA_VERSION].includes(documentValue.schemaVersion)) {
+      ![10, 11, 12, 13, 14, SCENE_SCHEMA_VERSION].includes(documentValue.schemaVersion)) {
     throw new Error("This scene share file version is not supported.");
   }
   requireExactKeys(documentValue.dependencies, ["effect_catalog", "parameter_effects", "external_assets"], "Dependencies");
@@ -394,7 +406,7 @@ export async function importPortableSceneShare(documentValue, currentEffectSlots
   const transfer = new DataTransfer();
   transfer.items.add(new File([
     JSON.stringify(sceneLibrary),
-  ], "multifx-shared-scenes-v14.json", { type: "application/json" }));
+  ], "multifx-shared-scenes-v15.json", { type: "application/json" }));
   input.files = transfer.files;
   input.dispatchEvent(new Event("change", { bubbles: true }));
   return { populatedSlots: sceneLibrary.slots.filter(Boolean).length };

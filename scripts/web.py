@@ -207,6 +207,7 @@ def build_web() -> None:
         "_tf_chain_set_harmonic_resonator",
         "_tf_chain_set_multiband_crossover",
         "_tf_chain_set_multiband_peak_maximize",
+        "_tf_chain_set_multiband_mix",
         "_tf_chain_set_multiband_band",
         "_tf_chain_set_bit_crusher",
         "_tf_chain_set_dimension_chorus",

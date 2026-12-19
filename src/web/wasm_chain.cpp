@@ -7098,6 +7098,14 @@ public:
         compressor->set_parameters(parameters);
     }
 
+    void configure_multiband_mix(float mix) noexcept {
+        auto* compressor = static_cast<tabletfx::MultibandCompressor*>(
+            effects_[45].effect.get());
+        auto parameters = compressor->parameters();
+        parameters.mix = mix;
+        compressor->set_parameters(parameters);
+    }
+
     void configure_multiband_band(std::uint32_t band, float threshold_db,
                                   float ratio, float knee_db, float attack_ms,
                                   float release_ms, float level_db,
@@ -10380,6 +10388,13 @@ TABLETFX_WASM_EXPORT void tf_chain_set_multiband_peak_maximize(
     void* opaque, std::uint32_t enabled) noexcept {
     if (opaque != nullptr) {
         as_chain(opaque)->configure_multiband_peak_maximize(enabled);
+    }
+}
+
+TABLETFX_WASM_EXPORT void tf_chain_set_multiband_mix(
+    void* opaque, float mix) noexcept {
+    if (opaque != nullptr) {
+        as_chain(opaque)->configure_multiband_mix(mix);
     }
 }
 

@@ -203,12 +203,12 @@ void test_dattorro_parameters_and_scene_round_trip() {
     std::string json;
     std::string error;
     expect(serialize(document, json, error),
-           "Dattorro typed parameters and scene serialize as native v8");
-    expect(json.find("\"schema_version\": 8") != std::string::npos,
+           "Dattorro typed parameters and scene serialize as native v9");
+    expect(json.find("\"schema_version\": 9") != std::string::npos,
            "Dattorro preset exports with the current native schema version");
     PresetDocument decoded;
     expect(parse(json, decoded, error),
-           "Dattorro native-v8 parameters and scene import");
+           "Dattorro native-v9 parameters and scene import");
     expect(decoded == document,
            "Room/Plate/Large choice and numeric values survive native-v5 round-trip");
 
@@ -228,7 +228,7 @@ void test_dattorro_parameters_and_scene_round_trip() {
            "rejected Dattorro native-v6 import leaves the previous document unchanged");
 }
 
-void test_mbc_peak_maximize_schema_v8_migration_and_validation() {
+void test_mbc_mix_and_peak_maximize_schema_v9_migration_and_validation() {
     auto document = minimal_document();
     document.stages.clear();
     Stage mbc;
@@ -238,26 +238,29 @@ void test_mbc_peak_maximize_schema_v8_migration_and_validation() {
     mbc.enabled = true;
     mbc.parameters.push_back(
         Parameter{"peak_maximize", ParameterType::boolean, false});
+    mbc.parameters.push_back(
+        Parameter{"mix", ParameterType::number, 1.0});
     document.stages.push_back(std::move(mbc));
     Scene peak_scene;
     peak_scene.id = "scene.peak";
     peak_scene.name = "Peak";
     peak_scene.overrides.push_back(SceneOverride{
         "stage.mbc", true,
-        {Parameter{"peak_maximize", ParameterType::boolean, true}}});
+        {Parameter{"peak_maximize", ParameterType::boolean, true},
+         Parameter{"mix", ParameterType::number, 0.0}}});
     document.scenes.push_back(std::move(peak_scene));
 
     std::string json;
     std::string error;
     expect(serialize(document, json, error),
-           "MBC Peak Maximize base and scene values serialize");
-    expect(json.find("\"schema_version\": 8") != std::string::npos,
-           "Peak Maximize exports with native schema v8");
+           "MBC Mix and Peak Maximize base and scene values serialize");
+    expect(json.find("\"schema_version\": 9") != std::string::npos,
+           "MBC Mix exports with native schema v9");
     PresetDocument decoded;
     expect(parse(json, decoded, error),
-           "native v8 MBC Peak Maximize values import");
+           "native v9 MBC Mix and Peak Maximize values import");
     expect(decoded == document,
-           "MBC Peak Maximize survives native base and scene round-trip");
+           "MBC Mix and Peak Maximize survive native base and scene round-trip");
 
     const auto before_rejection = decoded;
     std::string invalid_type = json;
@@ -273,72 +276,155 @@ void test_mbc_peak_maximize_schema_v8_migration_and_validation() {
     expect(decoded == before_rejection,
            "invalid MBC setting leaves the previously loaded document unchanged");
 
-    auto legacy_source = minimal_document();
-    legacy_source.stages.clear();
-    Stage legacy_mbc;
-    legacy_mbc.id = "stage.mbc";
-    legacy_mbc.effect_id = "multiband-compressor";
-    legacy_mbc.effect_version = 1U;
-    legacy_mbc.enabled = true;
-    legacy_mbc.parameters.push_back(
-        Parameter{"peak_maximize", ParameterType::boolean, false});
-    legacy_source.stages.push_back(std::move(legacy_mbc));
-    std::string legacy_v7;
-    expect(serialize(legacy_source, legacy_v7, error),
-           "MBC schema-v8 fixture serializes before legacy migration");
-    strip_parameter_for_legacy_fixture(legacy_v7, "peak_maximize");
-    const std::string v8_marker = "\"schema_version\": 8";
-    const auto legacy_version = legacy_v7.find(v8_marker);
+    std::string invalid_mix_type = json;
+    const std::string mix_marker = "\"id\": \"mix\"";
+    const auto mbc_stage_position = invalid_mix_type.find(
+        "\"effect_id\": \"multiband-compressor\"");
+    const std::size_t mix_position = mbc_stage_position == std::string::npos
+        ? std::string::npos
+        : invalid_mix_type.find(mix_marker, mbc_stage_position);
+    const std::string number_type = "\"type\": \"number\"";
+    const std::size_t mix_type_position = mix_position == std::string::npos
+        ? std::string::npos : invalid_mix_type.find(number_type, mix_position);
+    expect(mix_type_position != std::string::npos,
+           "MBC Mix serializes with its numeric type");
+    if (mix_type_position != std::string::npos) {
+        invalid_mix_type.replace(mix_type_position, number_type.size(),
+                                 "\"type\": \"boolean\"");
+    }
+    expect(!parse(invalid_mix_type, decoded, error),
+           "native MBC Mix rejects a non-numeric type");
+    expect(decoded == before_rejection,
+           "invalid MBC Mix type leaves the loaded preset unchanged");
+
+    std::string invalid_mix_range = json;
+    const std::string unit_value = "\"value\": 1.0";
+    const std::size_t mix_value_position = mix_position == std::string::npos
+        ? std::string::npos : invalid_mix_range.find(unit_value, mix_position);
+    expect(mix_value_position != std::string::npos,
+           "MBC Mix serializes its bounded 100% default");
+    if (mix_value_position != std::string::npos) {
+        invalid_mix_range.replace(mix_value_position, unit_value.size(),
+                                  "\"value\": 1.5");
+    }
+    expect(!parse(invalid_mix_range, decoded, error),
+           "native MBC Mix rejects values above 100%");
+    expect(decoded == before_rejection,
+           "out-of-range MBC Mix leaves the loaded preset unchanged");
+
+    std::string missing_mix = json;
+    strip_parameter_for_legacy_fixture(missing_mix, "mix");
+    expect(!parse(missing_mix, decoded, error),
+           "native v9 MBC requires the Mix base parameter");
+    expect(decoded == before_rejection,
+           "missing MBC Mix leaves the loaded preset unchanged");
+
+    std::string legacy_v8 = json;
+    strip_parameter_for_legacy_fixture(legacy_v8, "mix");
+    const std::string v9_marker = "\"schema_version\": 9";
+    const auto legacy_version = legacy_v8.find(v9_marker);
     expect(legacy_version != std::string::npos,
-           "native v8 fixture has a schema marker before legacy conversion");
+           "native v9 fixture has a schema marker before legacy conversion");
     if (legacy_version != std::string::npos) {
-        legacy_v7.replace(legacy_version, v8_marker.size(),
+        legacy_v8.replace(legacy_version, v9_marker.size(),
+                          "\"schema_version\": 8");
+    }
+    PresetDocument migrated_v8;
+    expect(parse_with_diagnostic(
+               legacy_v8, migrated_v8, error,
+               "native v8 MBC preset migrates with Mix at 100%"),
+           "native v8 MBC migration succeeds");
+    bool mix_defaults_wet = false;
+    if (!migrated_v8.stages.empty()) {
+        const auto migrated_mix = std::find_if(
+            migrated_v8.stages.front().parameters.begin(),
+            migrated_v8.stages.front().parameters.end(),
+            [](const Parameter& parameter) { return parameter.id == "mix"; });
+        mix_defaults_wet = migrated_v8.schema_version == kCurrentSchemaVersion &&
+            migrated_mix != migrated_v8.stages.front().parameters.end() &&
+            migrated_mix->type == ParameterType::number &&
+            std::get<double>(migrated_mix->value) == 1.0;
+    }
+    expect(mix_defaults_wet,
+           "legacy v8 MBC stage migrates to the 100% wet default");
+
+    std::string legacy_v7 = json;
+    strip_parameter_for_legacy_fixture(legacy_v7, "mix");
+    strip_parameter_for_legacy_fixture(legacy_v7, "peak_maximize");
+    const auto legacy_v7_version = legacy_v7.find(v9_marker);
+    expect(legacy_v7_version != std::string::npos,
+           "native v9 fixture has a schema marker before v7 conversion");
+    if (legacy_v7_version != std::string::npos) {
+        legacy_v7.replace(legacy_v7_version, v9_marker.size(),
                           "\"schema_version\": 7");
     }
     PresetDocument migrated_v7;
-    const bool migrated_ok = parse_with_diagnostic(
-        legacy_v7, migrated_v7, error,
-        "native v7 MBC preset migrates with Peak Maximize disabled");
-    bool peak_defaults_off = false;
-    if (migrated_ok && !migrated_v7.stages.empty()) {
+    expect(parse_with_diagnostic(
+               legacy_v7, migrated_v7, error,
+               "native v7 MBC preset migrates with safe defaults"),
+           "native v7 MBC migration succeeds");
+    bool v7_defaults_preserved = false;
+    if (!migrated_v7.stages.empty()) {
         const auto migrated_peak = std::find_if(
             migrated_v7.stages.front().parameters.begin(),
             migrated_v7.stages.front().parameters.end(),
             [](const Parameter& parameter) {
                 return parameter.id == "peak_maximize";
             });
-        peak_defaults_off =
+        const auto migrated_mix = std::find_if(
+            migrated_v7.stages.front().parameters.begin(),
+            migrated_v7.stages.front().parameters.end(),
+            [](const Parameter& parameter) { return parameter.id == "mix"; });
+        v7_defaults_preserved =
             migrated_v7.schema_version == kCurrentSchemaVersion &&
             migrated_peak != migrated_v7.stages.front().parameters.end() &&
             migrated_peak->type == ParameterType::boolean &&
-            !std::get<bool>(migrated_peak->value);
+            !std::get<bool>(migrated_peak->value) &&
+            migrated_mix != migrated_v7.stages.front().parameters.end() &&
+            migrated_mix->type == ParameterType::number &&
+            std::get<double>(migrated_mix->value) == 1.0;
     }
-    expect(peak_defaults_off,
-           "legacy MBC stage receives an explicit safe Off default");
+    expect(v7_defaults_preserved,
+           "legacy v7 MBC stage receives Peak Maximize Off and Mix 100% defaults");
 
-    std::string rejected_v7 = json;
-    const auto rejected_version = rejected_v7.find(v8_marker);
-    if (rejected_version != std::string::npos) {
-        rejected_v7.replace(rejected_version, v8_marker.size(),
-                             "\"schema_version\": 7");
-    }
-    expect(!parse(rejected_v7, decoded, error),
-           "native v7 rejects Peak Maximize fields introduced in v8");
-    expect(decoded == before_rejection,
-           "rejected legacy-version field leaves the loaded preset unchanged");
-
-    std::string rejected_v7_scene = json;
-    strip_parameter_for_legacy_fixture(rejected_v7_scene, "peak_maximize",
-                                       false);
-    const auto rejected_scene_version = rejected_v7_scene.find(v8_marker);
-    if (rejected_scene_version != std::string::npos) {
-        rejected_v7_scene.replace(rejected_scene_version, v8_marker.size(),
+    std::string rejected_v7_peak = json;
+    strip_parameter_for_legacy_fixture(rejected_v7_peak, "mix");
+    const auto rejected_v7_version = rejected_v7_peak.find(v9_marker);
+    if (rejected_v7_version != std::string::npos) {
+        rejected_v7_peak.replace(rejected_v7_version, v9_marker.size(),
                                   "\"schema_version\": 7");
     }
-    expect(!parse(rejected_v7_scene, decoded, error),
+    expect(!parse(rejected_v7_peak, decoded, error),
+           "native v7 rejects Peak Maximize base fields introduced in v8");
+    expect(decoded == before_rejection,
+           "rejected v7 Peak Maximize leaves the loaded preset unchanged");
+
+    std::string rejected_v7_peak_scene = json;
+    strip_parameter_for_legacy_fixture(rejected_v7_peak_scene, "mix");
+    strip_parameter_for_legacy_fixture(rejected_v7_peak_scene,
+                                       "peak_maximize", false);
+    const auto rejected_v7_scene_version = rejected_v7_peak_scene.find(v9_marker);
+    if (rejected_v7_scene_version != std::string::npos) {
+        rejected_v7_peak_scene.replace(rejected_v7_scene_version,
+                                       v9_marker.size(),
+                                       "\"schema_version\": 7");
+    }
+    expect(!parse(rejected_v7_peak_scene, decoded, error),
            "native v7 rejects Peak Maximize scene overrides introduced in v8");
     expect(decoded == before_rejection,
-           "rejected legacy scene field leaves the loaded preset unchanged");
+           "rejected v7 Peak Maximize scene leaves the loaded preset unchanged");
+
+    std::string rejected_v8_mix = json;
+    const auto rejected_v8_version = rejected_v8_mix.find(v9_marker);
+    if (rejected_v8_version != std::string::npos) {
+        rejected_v8_mix.replace(rejected_v8_version, v9_marker.size(),
+                                "\"schema_version\": 8");
+    }
+    expect(!parse(rejected_v8_mix, decoded, error),
+           "native v8 rejects the MBC Mix base field introduced in v9");
+    expect(decoded == before_rejection,
+           "rejected v8 MBC Mix leaves the loaded preset unchanged");
+
 }
 
 void test_nam_input_compensation_parameter_and_scene_round_trip() {
@@ -369,12 +455,12 @@ void test_nam_input_compensation_parameter_and_scene_round_trip() {
     expect(validate(document, error),
            "NAM stage keeps neutral per-model compensation and a scene override");
     expect(serialize(document, json, error),
-           "NAM stage and scene controls serialize as native v8");
-    expect(json.find("\"schema_version\": 8") != std::string::npos,
+           "NAM stage and scene controls serialize as native v9");
+    expect(json.find("\"schema_version\": 9") != std::string::npos,
            "NAM stage exports with the current native preset schema");
     PresetDocument decoded;
     expect(parse(json, decoded, error),
-           "NAM stage and scene controls import from native v8");
+           "NAM stage and scene controls import from native v9");
     expect(decoded == document,
            "base and scene NAM controls survive an exact preset round-trip");
 
@@ -410,12 +496,12 @@ void test_nam_input_compensation_parameter_and_scene_round_trip() {
 
     std::string legacy_v6 = json;
     strip_parameter_for_legacy_fixture(legacy_v6, "tone_tilt_gain_db");
-    const std::string v8_marker = "\"schema_version\": 8";
-    const auto legacy_version = legacy_v6.find(v8_marker);
+    const std::string v9_marker = "\"schema_version\": 9";
+    const auto legacy_version = legacy_v6.find(v9_marker);
     expect(legacy_version != std::string::npos,
-           "native v8 NAM fixture has a schema marker before legacy conversion");
+           "native v9 NAM fixture has a schema marker before legacy conversion");
     if (legacy_version != std::string::npos) {
-        legacy_v6.replace(legacy_version, v8_marker.size(),
+        legacy_v6.replace(legacy_version, v9_marker.size(),
                           "\"schema_version\": 6");
     }
     PresetDocument migrated_v6;
@@ -432,9 +518,9 @@ void test_nam_input_compensation_parameter_and_scene_round_trip() {
                std::get<double>(migrated_tilt->value) == 0.0,
            "legacy NAM stage gets a neutral, explicit v7 Tone Tilt default");
     std::string rejected_v6 = json;
-    const auto rejected_version = rejected_v6.find(v8_marker);
+    const auto rejected_version = rejected_v6.find(v9_marker);
     if (rejected_version != std::string::npos) {
-        rejected_v6.replace(rejected_version, v8_marker.size(),
+        rejected_v6.replace(rejected_version, v9_marker.size(),
                              "\"schema_version\": 6");
     }
     expect(!parse(rejected_v6, migrated_v6, error),
@@ -531,8 +617,8 @@ void test_output_dsp_round_trip_and_transactional_scene_edit() {
     std::string json;
     expect(serialize(document, json, error),
            "base and scene output DSP settings serialize");
-    expect(json.find("\"schema_version\": 8") != std::string::npos,
-           "separate output spread exports with native schema v8");
+    expect(json.find("\"schema_version\": 9") != std::string::npos,
+           "separate output spread exports with native schema v9");
     PresetDocument decoded;
     expect(parse(json, decoded, error),
            "base and scene output DSP settings parse");
@@ -588,19 +674,19 @@ void test_output_dsp_round_trip_and_transactional_scene_edit() {
     v5.output_dsp.reverb.time_seconds = 4.0F;
     std::string v5_json;
     expect(serialize(v5, v5_json, error),
-           "schema-v8 preset serializes before constructing a v5 fixture");
+           "schema-v9 preset serializes before constructing a v5 fixture");
     strip_spread_fields_for_legacy_fixture(v5_json);
-    const std::string current_version = "\"schema_version\": 8";
+    const std::string current_version = "\"schema_version\": 9";
     const auto version_position = v5_json.find(current_version);
     expect(version_position != std::string::npos,
-           "schema-v8 fixture has its version marker");
+           "schema-v9 fixture has its version marker");
     if (version_position != std::string::npos) {
         v5_json.replace(version_position, current_version.size(),
                         "\"schema_version\": 5");
     }
     PresetDocument migrated_v5;
     expect(parse(v5_json, migrated_v5, error),
-           "native v5 Spring output preset migrates to v8");
+           "native v5 Spring output preset migrates to v9");
     expect(migrated_v5.schema_version == kCurrentSchemaVersion &&
                migrated_v5.output_dsp.reverb.mode == OutputReverbMode::Spring &&
                migrated_v5.output_dsp.reverb.time_seconds == 4.0F &&
@@ -608,12 +694,12 @@ void test_output_dsp_round_trip_and_transactional_scene_edit() {
            "v5 migration preserves Spring and defaults output spread off");
 
     std::string spread_in_v5 = json;
-    const auto schema_marker = spread_in_v5.find("\"schema_version\": 8");
+    const auto schema_marker = spread_in_v5.find("\"schema_version\": 9");
     expect(schema_marker != std::string::npos,
-           "spread fixture includes the schema-v8 marker");
+           "spread fixture includes the schema-v9 marker");
     if (schema_marker != std::string::npos) {
         spread_in_v5.replace(schema_marker,
-                             std::string_view("\"schema_version\": 8").size(),
+                             std::string_view("\"schema_version\": 9").size(),
                              "\"schema_version\": 5");
     }
     expect(!parse(spread_in_v5, decoded, error),
@@ -631,19 +717,19 @@ void test_v4_migration_preserves_output_reverb() {
     std::string json;
     std::string error;
     expect(serialize(legacy, json, error),
-           "native-v8 fixture serializes before constructing a v4 migration case");
+           "native-v9 fixture serializes before constructing a v4 migration case");
     strip_spread_fields_for_legacy_fixture(json);
-    const std::string current_version = "\"schema_version\": 8";
+    const std::string current_version = "\"schema_version\": 9";
     const auto version_position = json.find(current_version);
     expect(version_position != std::string::npos,
-           "native-v8 fixture has its version marker");
+           "native-v9 fixture has its version marker");
     if (version_position != std::string::npos) {
         json.replace(version_position, current_version.size(),
                      "\"schema_version\": 4");
     }
 
     PresetDocument migrated;
-    expect(parse(json, migrated, error), "native v4 preset migrates to v8");
+    expect(parse(json, migrated, error), "native v4 preset migrates to v9");
     expect(migrated.schema_version == kCurrentSchemaVersion &&
                migrated.output_dsp.reverb.enabled &&
                migrated.output_dsp.reverb.mode == OutputReverbMode::Plate &&
@@ -708,7 +794,7 @@ void test_v3_migration_defaults_output_reverb_off() {
     })json";
     PresetDocument migrated;
     std::string error;
-    expect(parse(legacy, migrated, error), "native v3 preset migrates to v8");
+    expect(parse(legacy, migrated, error), "native v3 preset migrates to v9");
     expect(migrated.schema_version == kCurrentSchemaVersion &&
                !migrated.output_dsp.reverb.enabled &&
                migrated.output_dsp.reverb.mode == OutputReverbMode::Room &&
@@ -732,7 +818,7 @@ void test_v2_migration_defaults_output_dsp_off() {
     })json";
     PresetDocument migrated;
     std::string error;
-    expect(parse(legacy, migrated, error), "native v2 preset migrates to v8");
+    expect(parse(legacy, migrated, error), "native v2 preset migrates to v9");
     expect(migrated.schema_version == kCurrentSchemaVersion &&
                !migrated.output_dsp.modulation.enabled &&
                !migrated.output_dsp.delay.enabled &&
@@ -766,8 +852,44 @@ void test_legacy_v1_migration() {
                !migrated.output_dsp.spread.enabled,
            "v1 migration defaults newer collections and output DSP without inventing values");
 
+    constexpr std::string_view legacy_v1_mbc = R"json({
+      "format":"multifx.preset",
+      "schema_version":1,
+      "id":"preset.legacy-mbc",
+      "name":"Legacy MBC",
+      "revision":3,
+      "routing":{"mode":"serial","input_layout":"mono","output_layout":"stereo"},
+      "tempo":{"bpm":120,"sync":false},
+      "quality":{"profile":"balanced","oversampling":1},
+      "stages":[{"id":"stage.mbc","effect_id":"multiband-compressor",
+        "effect_version":1,"enabled":true,"parameters":[]}]
+    })json";
+    PresetDocument migrated_mbc;
+    expect(parse_with_diagnostic(legacy_v1_mbc, migrated_mbc, error,
+                                 "v1 MBC preset migrates with safe defaults"),
+           "legacy v1 MBC migration succeeds");
+    if (!migrated_mbc.stages.empty()) {
+        const auto migrated_peak = std::find_if(
+            migrated_mbc.stages.front().parameters.begin(),
+            migrated_mbc.stages.front().parameters.end(),
+            [](const Parameter& parameter) {
+                return parameter.id == "peak_maximize";
+            });
+        const auto migrated_mix = std::find_if(
+            migrated_mbc.stages.front().parameters.begin(),
+            migrated_mbc.stages.front().parameters.end(),
+            [](const Parameter& parameter) { return parameter.id == "mix"; });
+        expect(migrated_peak != migrated_mbc.stages.front().parameters.end() &&
+                   migrated_peak->type == ParameterType::boolean &&
+                   !std::get<bool>(migrated_peak->value) &&
+                   migrated_mix != migrated_mbc.stages.front().parameters.end() &&
+                   migrated_mix->type == ParameterType::number &&
+                   std::get<double>(migrated_mix->value) == 1.0,
+               "legacy v1 MBC receives Peak Maximize Off and Mix 100% defaults");
+    }
+
     std::string current;
-    expect(serialize(migrated, current, error), "migrated preset serializes as v8");
+    expect(serialize(migrated, current, error), "migrated preset serializes as v9");
     PresetDocument round_trip;
     parse_with_diagnostic(current, round_trip, error,
                           "migrated v8 preset reparses");
@@ -1188,7 +1310,7 @@ void test_atomic_save_backup_and_load() {
 int main() {
     test_deterministic_round_trip_and_empty_preset();
     test_dattorro_parameters_and_scene_round_trip();
-    test_mbc_peak_maximize_schema_v8_migration_and_validation();
+    test_mbc_mix_and_peak_maximize_schema_v9_migration_and_validation();
     test_nam_input_compensation_parameter_and_scene_round_trip();
     test_output_dsp_round_trip_and_transactional_scene_edit();
     test_v4_migration_preserves_output_reverb();

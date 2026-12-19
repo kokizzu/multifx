@@ -46,6 +46,9 @@ struct MultibandCompressorParameters {
     // defaults and the 10 Hz minimum separation are project choices.
     float low_mid_crossover_hz = 250.0F;
     float mid_high_crossover_hz = 2500.0F;
+    // Project-authored phase-aligned dry/wet blend. 100% preserves the
+    // established fully processed output; live changes ramp over 12 ms.
+    float mix = 1.0F;
     // Project-authored Bass TRI-COMP-inspired control. 0 preserves independent
     // bands; 1 moves each band's gain reduction toward the largest reduction.
     // It is not a ToneGrid DSP or sound-parity claim.
@@ -151,6 +154,7 @@ private:
     static constexpr float kAutoHoldMs = 40.0F;
     static constexpr float kLowBandAudioHighPassHz = 80.0F;
     static constexpr float kLowBandAudioHighPassRampMs = 8.0F;
+    static constexpr float kMixRampMs = 12.0F;
     static constexpr float kPeakMaximizerCeiling = 0.99999F;
     static constexpr float kPeakMaximizerMaximumGain = 15.848932F;
     static constexpr float kPeakMaximizerReleaseMs = 250.0F;
@@ -228,6 +232,7 @@ private:
     void prepare_low_band_audio_high_pass() noexcept;
     void prepare_time_coefficients() noexcept;
     void prepare_band_levels() noexcept;
+    void advance_mix() noexcept;
     void process_impl(std::span<float> interleaved, std::uint16_t channels,
                       std::span<const float> detector,
                       std::uint16_t detector_channels) noexcept;
@@ -260,6 +265,10 @@ private:
     float low_band_audio_high_pass_target_mix_ = 0.0F;
     float low_band_audio_high_pass_mix_step_ = 0.0F;
     std::size_t low_band_audio_high_pass_ramp_remaining_ = 0U;
+    float mix_ = 1.0F;
+    float mix_target_ = 1.0F;
+    float mix_step_ = 0.0F;
+    std::size_t mix_ramp_remaining_ = 0U;
     float peak_maximizer_envelope_ = 0.0F;
     float peak_maximizer_target_gain_ = 1.0F;
     float peak_maximizer_gain_ = 1.0F;

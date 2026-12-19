@@ -10,6 +10,7 @@
 #include <iomanip>
 #include <iostream>
 #include <new>
+#include <numeric>
 #include <span>
 #include <vector>
 
@@ -165,6 +166,8 @@ bool run_profile(const Profile& profile) {
     const double p99 = percentile(durations, 0.99);
     const double p999 = percentile(durations, 0.999);
     const double maximum = durations.back();
+    const double mean = std::accumulate(durations.begin(), durations.end(), 0.0) /
+                        static_cast<double>(durations.size());
 
     std::cout << "profile=" << profile.name
               << " sample_rate_hz=48000 block_frames=128 channels=2"
@@ -182,6 +185,7 @@ bool run_profile(const Profile& profile) {
               << " fixed_audio_path_latency_frames=0"
               << " process_allocations=" << allocations
               << " deadline_misses=" << deadline_misses
+              << " mean_percent=" << percent_of_deadline(mean)
               << " p50_percent=" << percent_of_deadline(p50)
               << " p95_percent=" << percent_of_deadline(p95)
               << " p99_percent=" << percent_of_deadline(p99)
@@ -232,6 +236,8 @@ int main() {
     low_band_audio_high_pass.low_band_audio_high_pass = true;
     tabletfx::MultibandCompressorParameters peak_maximize = defaults;
     peak_maximize.peak_maximize = true;
+    tabletfx::MultibandCompressorParameters half_mix = defaults;
+    half_mix.mix = 0.5F;
     tabletfx::MultibandCompressorParameters bypass_low_band_high_pass = defaults;
     bypass_low_band_high_pass.low_band_audio_high_pass = true;
 
@@ -250,6 +256,8 @@ int main() {
         {"low-band-audio-high-pass", low_band_audio_high_pass, false, false});
     const bool peak_maximize_ok =
         run_profile({"peak-maximize", peak_maximize, false, false});
+    const bool half_mix_ok =
+        run_profile({"mix-50-percent", half_mix, false, false});
     const bool auto_ok =
         run_profile({"auto-transient", auto_stress, true, false});
     const bool auto_external_ok =
@@ -271,6 +279,7 @@ int main() {
     return defaults_ok && defaults_external_ok && auto_ok && auto_external_ok &&
                    low_band_audio_high_pass_ok && cross_band_link_ok &&
                    cross_band_link_external_ok && peak_maximize_ok &&
+                   half_mix_ok &&
                    bypassed_ok && bypassed_high_pass_ok &&
                    pre_warm_bypass_reference_ok &&
                    pre_warm_bypass_high_pass_reference_ok

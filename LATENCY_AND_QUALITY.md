@@ -7622,6 +7622,65 @@ quantized for a stable CPU estimate.
 Windows endpoint playback, live JACK server routing, and human listening
 remain manual checks.
 
+## MBC Mix control and preset persistence (2026-12-19)
+
+The existing Dynamics Multiband Compressor ID 45/display 46 now has an
+independently authored 0–100% Mix parameter. It defaults to 100% wet, preserving
+the previous sound. Its dry path sums the processor's phase-aligned crossover
+bands before compression; it is not an extra delayed/raw-input route. Live
+parameter changes ramp linearly over 12 ms. The dry and wet paths share the
+existing Float32 stream and add no fixed latency, audio buffer, or process-time
+allocation.
+
+Native preset schema v9 stores `mix` alongside the existing `peak_maximize`
+boolean at the base and scene level. Native v1–v8 files migrate Mix to 1.0
+(100% wet), while pre-v8 files also retain the established Peak Maximize Off
+default. Browser scene schema v15 and reviewed scene-share JSON preserve Mix;
+v1–v14 scenes migrate it to 1.0. The strict browser native-preset importer and
+local library accept schema v9, reject Mix in older schema versions, and
+require it in v9 MBC stages. The actual browser file-import path and
+privacy-safe diagnostic summary also validate v9: the diagnostic retains base
+and scene Mix but excludes private preset IDs, names, and paths. HeadlessChrome
+on local prerecorded guitar restores 60% base, switches to 40% in a scene, and
+returns to 60%, with audible 256-frame transitions, no silence, stable chain
+and WASM memory, and no Worklet restart. The WASM parameter is appended at slot
+34, leaving all previous parameter positions unchanged.
+
+`make -s test-multiband-compressor` passes endpoint, 50% midpoint, 12 ms ramp,
+irregular block partition, bounds, and zero-allocation tests. The same target
+passes the portable WASAPI sidechain/processor checks and offline CLI suite.
+`make -s test-preset-document`, `test-preset-graph-runtime`, and
+`test-linux-jack-preset-graph` pass native v9 round-trip/migration and prepared
+graph restore checks; the Windows preset-host and MinGW tests passed on this
+code before the web-only test-fixture changes. `make -s
+web-test-multiband-compressor-cached` passes in HeadlessChrome 151 using local
+prerecorded Guitar-TECHS stereo DI. It verifies 40% UI-to-WASM mapping and
+scene capture; active MBC memory is 2,348 B, chain memory is 103,907,104 B, and
+WASM memory is 120,848,384 B. `make -s web-test-scene-share` passes schema-v15
+export/import, schema-v14 Mix default migration, invalid-range rejection
+before mutation, and zero network/device requests. The local cached
+effect/preset continuity suite passes saved 40% Mix restore without an
+AudioWorklet restart or silent transition blocks. Native and browser graph
+switching retains the prepared graph transition rather than restarting audio.
+
+On an AMD Ryzen 9 5950X Release build at 48 kHz stereo/128 frames (2.6667 ms
+budget; 3,000 warm-up and 20,000 measured callbacks), the 50% Mix profile
+measured mean/p50/p95/p99/p99.9/max at 0.4131/0.4001/0.5025/0.6908/0.9462/
+8.9170% of one callback deadline. The matching 100% default profile measured
+0.4833/0.4793/0.4826/0.6881/0.8097/1.6231%. Both profiles reported zero
+deadline misses and process allocations. The p95 ordering varied between
+runs, so these figures establish whole-processor CPU use but not a stable
+incremental Mix cost. Native state is 2,368 B (+24 B from the prior MBC),
+active browser/WASM effect state is 2,348 B (+20 B), and no new audio buffer is
+allocated. Desktop timings do not establish Android, Linux hardware, or Windows
+device performance.
+
+Endpoint PCM is decoded once at capture where required, all effects share the
+Float32 chain, and final PCM is encoded once at render where required. No MBC or
+other effect inserts ADC/DAC or integer/float conversion between processors.
+The implementation and reference remain separate: ToneGrid's original source
+is AGPL-3.0-only, and no source, assets, or algorithm/sound parity are claimed.
+
 ## ToneGrid `feature/bassv1` partial three-band drive core (2026-12-19)
 
 The project-authored `ThreeBandDrive` core is an independently implemented

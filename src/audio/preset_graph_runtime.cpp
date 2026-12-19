@@ -47,8 +47,8 @@ constexpr std::array<std::string_view, 2U> kGuitarGraphicEQBandwidthModes{
 constexpr std::array<std::string_view, 2U> kGuitarGraphicEQOuterBandModes{
     "peaking", "shelving"};
 constexpr std::array<std::string_view, 1U> kToneTiltParameters{"gain_db"};
-constexpr std::array<std::string_view, 1U> kMultibandCompressorParameters{
-    "peak_maximize"};
+constexpr std::array<std::string_view, 2U> kMultibandCompressorParameters{
+    "peak_maximize", "mix"};
 constexpr std::size_t kMaximumBlockFrames = 8192U;
 constexpr std::size_t kMaximumNamSlots = 9U;
 constexpr std::size_t kMaximumPresetIdentifierBytes = 64U;
@@ -598,7 +598,9 @@ struct PresetGraphRuntime::Impl final {
                 }
                 MultibandCompressorParameters parameters;
                 if (!boolean_parameter(stage, "peak_maximize", false,
-                                       parameters.peak_maximize, error)) {
+                                       parameters.peak_maximize, error) ||
+                    !parameter_value(stage, "mix", 1.0, 0.0, 1.0,
+                                     parameters.mix, error)) {
                     return nullptr;
                 }
                 effect = std::make_unique<MultibandCompressor>(

@@ -954,7 +954,7 @@ const DEFAULT_PARAMETERS = {
   multibandCompressor: [250, 2500, 1, 0,
     -24, 2, 6, 10, 100, 0, 1, 0,
     -24, 2, 6, 10, 100, 0, 1, 0,
-    -24, 2, 6, 10, 100, 0, 1, 0, 0, 0, 0, 0, 0, 0],
+    -24, 2, 6, 10, 100, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1],
   reverseDelay: [350, 0.25, 0.35, 10, 0, 4, 120, 0, 0, 0, 0],
   reverseDelayRun: true,
   modulatedDelay: [350, 0.25, 0.25, 0.8, 2, 0, 180, -24],
@@ -4540,9 +4540,11 @@ async function runMultibandCompressorBrowserSmokeTest(reference, captureView, ca
       !multibandAutoAttackRelease || !multibandOutputLevel || !multibandBalance ||
       !multibandBypassMode || !multibandCrossBandLink ||
       !multibandCrossBandLinkValue || !multibandLowBandAudioHighPass ||
-      !multibandPeakMaximize || DEFAULT_PARAMETERS.multibandCompressor.length !== 34 ||
+      !multibandPeakMaximize || !multibandMix || !multibandMixValue ||
+      DEFAULT_PARAMETERS.multibandCompressor.length !== 35 ||
       multibandLowBandAudioHighPass.checked ||
       multibandPeakMaximize.checked ||
+      multibandMix.value !== "100" ||
       multibandOutputLevel.value !== "0" || multibandBalance.value !== "0" ||
       multibandBypassMode.value !== "0" ||
       multibandCrossBandLink.value !== "0" ||
@@ -4550,6 +4552,17 @@ async function runMultibandCompressorBrowserSmokeTest(reference, captureView, ca
       multibandBalance.min !== "-100" || multibandBalance.max !== "100") {
     throw new Error(`Three-band compressor must remain Dynamics ID45/display46 with the Auto A/R control; actual category=${row?.dataset.category ?? "missing"} tag=${row?.querySelector(".effect-category-tag")?.textContent.trim() ?? "missing"} display=${row?.querySelector(".effect-number")?.textContent.trim() ?? "missing"} checked=${effectInput?.checked} bands=${multibandBandControls.length} auto=${Boolean(multibandAutoAttackRelease)} parameters=${DEFAULT_PARAMETERS.multibandCompressor.length}.`);
   }
+
+  multibandMix.value = "40";
+  updateMultibandCompressor();
+  const capturedMixScene = captureCurrentEffectScene("MBC Mix regression");
+  if (DEFAULT_PARAMETERS.multibandCompressor[34] !== 0.4 ||
+      multibandMixValue.value !== "40%" ||
+      capturedMixScene.parameters[MULTIBAND_COMPRESSOR_SCENE_EFFECT_ID]?.mix !== 0.4) {
+    throw new Error("MBC Mix must map its percentage control into the captured scene parameters.");
+  }
+  multibandMix.value = "100";
+  updateMultibandCompressor();
 
     effectInput.checked = false;
     workletNode.port.postMessage({ type: "enable", index: 45, value: false });
@@ -7819,6 +7832,8 @@ const multibandLowMid = document.querySelector("#multiband-low-mid-hz");
 const multibandLowMidValue = document.querySelector("#multiband-low-mid-hz-value");
 const multibandMidHigh = document.querySelector("#multiband-mid-high-hz");
 const multibandMidHighValue = document.querySelector("#multiband-mid-high-hz-value");
+const multibandMix = document.querySelector("#multiband-mix");
+const multibandMixValue = document.querySelector("#multiband-mix-value");
 const multibandSlope = document.querySelector("#multiband-crossover-slope");
 const multibandCrossBandLink = document.querySelector("#multiband-cross-band-link");
 const multibandCrossBandLinkValue = document.querySelector("#multiband-cross-band-link-value");
@@ -8407,12 +8422,13 @@ function enabledEffects() {
   return [...document.querySelectorAll("[data-effect]")].map((box) => box.checked);
 }
 
-const EFFECT_SCENE_STORAGE_KEY = "tabletfx.effect-scenes.v14";
+const EFFECT_SCENE_STORAGE_KEY = "tabletfx.effect-scenes.v15";
 const LEGACY_EFFECT_SCENE_STORAGE_KEY = "tabletfx.effect-scenes.v10";
 const OLDER_EFFECT_SCENE_STORAGE_KEY = "tabletfx.effect-scenes.v6";
 const SECOND_OLDER_EFFECT_SCENE_STORAGE_KEY = "tabletfx.effect-scenes.v5";
 const OLDEST_EFFECT_SCENE_STORAGE_KEY = "tabletfx.effect-scenes.v1";
 const LEGACY_EFFECT_SCENE_STORAGE_KEYS = [
+  "tabletfx.effect-scenes.v14",
   "tabletfx.effect-scenes.v13",
   "tabletfx.effect-scenes.v12",
   "tabletfx.effect-scenes.v11",
@@ -8428,7 +8444,7 @@ const LEGACY_EFFECT_SCENE_STORAGE_KEYS = [
   OLDEST_EFFECT_SCENE_STORAGE_KEY,
 ];
 const EFFECT_SCENE_SLOT_COUNT = 8;
-const EFFECT_SCENE_SCHEMA_VERSION = 14;
+const EFFECT_SCENE_SCHEMA_VERSION = 15;
 const MAX_EFFECT_SCENE_IMPORT_BYTES = 65536;
 const GRUNT_BOOST_SCENE_EFFECT_ID = "grunt-boost-project-authored";
 const GRUNT_BOOST_SCENE_PARAMETER_ID = "gain_db";
@@ -8810,12 +8826,20 @@ function validateSavedToneTiltSceneParameters(parameters) {
   return { gain_db: gainDb };
 }
 
-function validateSavedMultibandCompressorSceneParameters(parameters) {
-  if (!isPlainRecord(parameters) || Object.keys(parameters).length !== 1 ||
-      typeof parameters.peak_maximize !== "boolean") {
+function validateSavedMultibandCompressorSceneParameters(
+  parameters, schemaVersion,
+) {
+  const hasMix = schemaVersion >= 15;
+  if (!isPlainRecord(parameters) ||
+      Object.keys(parameters).length !== (hasMix ? 2 : 1) ||
+      typeof parameters.peak_maximize !== "boolean" ||
+      (hasMix && (typeof parameters.mix !== "number" ||
+        !Number.isFinite(parameters.mix) || parameters.mix < 0 ||
+        parameters.mix > 1)) ||
+      (!hasMix && Object.prototype.hasOwnProperty.call(parameters, "mix"))) {
     throw new Error("Saved Multiband Compressor parameters are incomplete or unsupported.");
   }
-  return { peak_maximize: parameters.peak_maximize };
+  return { peak_maximize: parameters.peak_maximize, mix: hasMix ? parameters.mix : 1 };
 }
 
 function validateSavedEffectSceneParameters(parameters, schemaVersion) {
@@ -8915,6 +8939,7 @@ function validateSavedEffectSceneParameters(parameters, schemaVersion) {
     result[MULTIBAND_COMPRESSOR_SCENE_EFFECT_ID] =
       validateSavedMultibandCompressorSceneParameters(
         parameters[MULTIBAND_COMPRESSOR_SCENE_EFFECT_ID],
+        schemaVersion,
       );
   }
   return result;
@@ -8999,7 +9024,7 @@ function emptyEffectSceneSlots() {
 
 function parseEffectSceneDocument(parsed) {
   if (!isPlainRecord(parsed) ||
-      ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, EFFECT_SCENE_SCHEMA_VERSION].includes(parsed.schemaVersion) ||
+      ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, EFFECT_SCENE_SCHEMA_VERSION].includes(parsed.schemaVersion) ||
       !Array.isArray(parsed.slots) ||
       parsed.slots.length !== EFFECT_SCENE_SLOT_COUNT) {
     throw new Error("Saved scenes use an unsupported format; existing data was left untouched.");
@@ -9054,6 +9079,7 @@ function parseEffectSceneDocument(parsed) {
       )) {
         result.parameters[MULTIBAND_COMPRESSOR_SCENE_EFFECT_ID] = {
           peak_maximize: false,
+          mix: 1,
         };
       }
     } else if (parsed.schemaVersion < 3 &&
@@ -9389,6 +9415,7 @@ function browserPresetParameterValues(effectId, parameters, label,
         : effectId === "multiband-compressor"
           ? {
             peak_maximize: { type: "boolean", defaultValue: false },
+            mix: { type: "number", minimum: 0, maximum: 1, defaultValue: 1 },
           }
         : {
           time_ms: { type: "number", minimum: 1, maximum: 2000, defaultValue: 350 },
@@ -9435,6 +9462,12 @@ function browserPresetParameterValues(effectId, parameters, label,
     if (includeDefaults && schemaVersion >= 8 && !seen.has("peak_maximize")) {
       throw new Error(`${label} native-v8 MBC stage requires peak_maximize.`);
     }
+    if (schemaVersion < 9 && seen.has("mix")) {
+      throw new Error(`${label} MBC Mix requires native schema v9.`);
+    }
+    if (includeDefaults && schemaVersion >= 9 && !seen.has("mix")) {
+      throw new Error(`${label} native-v9 MBC stage requires mix.`);
+    }
   }
   return values;
 }
@@ -9452,12 +9485,12 @@ function parseBrowserPresetDocument(documentText) {
     "tempo", "quality", "stages", "assets", "controllers", "scenes",
   ], ["output_dsp"]);
   if (documentValue.format !== "multifx.preset" ||
-      ![2, 3, 4, 5, 6, 7, 8].includes(documentValue.schema_version)) {
-    throw new Error("Browser preset import supports native schema versions 2 through 8.");
+      ![2, 3, 4, 5, 6, 7, 8, 9].includes(documentValue.schema_version)) {
+    throw new Error("Browser preset import supports native schema versions 2 through 9.");
   }
   if (documentValue.schema_version >= 3 &&
       !Object.prototype.hasOwnProperty.call(documentValue, "output_dsp")) {
-    throw new Error("Native schema v3 through v8 presets must include output_dsp settings.");
+    throw new Error("Native schema v3 through v9 presets must include output_dsp settings.");
   }
   if (documentValue.schema_version === 2 &&
       Object.prototype.hasOwnProperty.call(documentValue, "output_dsp")) {
@@ -9711,7 +9744,7 @@ function resolveBrowserPresetState(documentValue, sceneId, currentEnabled) {
     [ENVELOPE_WAH_SCENE_EFFECT_ID]: envelopeWahSceneParameterObject(),
     [GUITAR_GRAPHIC_EQ_SCENE_EFFECT_ID]: guitarGraphicEQSceneParameterObject(),
     "tone-tilt": { gain_db: 0 },
-    "multiband-compressor": { peak_maximize: false },
+    "multiband-compressor": { peak_maximize: false, mix: 1 },
   };
   for (const stage of stages.values()) {
     if (stage.effect_id === BROWSER_PRESET_NAM_EFFECT_ID) continue;
@@ -9913,8 +9946,8 @@ function commitBrowserPresetState(state) {
     state.stageParameters[GUITAR_GRAPHIC_EQ_SCENE_EFFECT_ID], false,
   );
   setToneTiltUi(state.stageParameters["tone-tilt"].gain_db, false);
-  setMultibandCompressorPeakMaximize(
-    state.stageParameters["multiband-compressor"].peak_maximize, false,
+  setMultibandCompressorSceneParameters(
+    state.stageParameters["multiband-compressor"], false,
   );
   setOutputDspUi(state.outputDsp, false);
   namModelDesiredEnabled = state.namEnabled;
@@ -10091,9 +10124,8 @@ function captureCurrentEffectScene(name) {
       [TONE_TILT_SCENE_EFFECT_ID]: {
         gain_db: Number(DEFAULT_PARAMETERS.shelfTiltEQ[2]),
       },
-      [MULTIBAND_COMPRESSOR_SCENE_EFFECT_ID]: {
-        peak_maximize: Boolean(multibandPeakMaximize.checked),
-      },
+      [MULTIBAND_COMPRESSOR_SCENE_EFFECT_ID]:
+        multibandCompressorSceneParameterObject(),
     },
   };
 }
@@ -10146,9 +10178,8 @@ function saveSelectedEffectScene() {
       [TONE_TILT_SCENE_EFFECT_ID]: {
         gain_db: Number(DEFAULT_PARAMETERS.shelfTiltEQ[2]),
       },
-      [MULTIBAND_COMPRESSOR_SCENE_EFFECT_ID]: {
-        peak_maximize: Boolean(multibandPeakMaximize.checked),
-      },
+      [MULTIBAND_COMPRESSOR_SCENE_EFFECT_ID]:
+        multibandCompressorSceneParameterObject(),
     },
   };
   try {
@@ -10206,7 +10237,7 @@ function downloadEffectSceneLibrary() {
   const objectUrl = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = objectUrl;
-  link.download = "tabletfx-effect-scenes-v14.json";
+  link.download = "tabletfx-effect-scenes-v15.json";
   link.hidden = true;
   document.body.append(link);
   link.click();
@@ -10285,7 +10316,7 @@ async function loadSelectedEffectScene() {
   ];
   const savedMultibandCompressorParameters = scene.parameters?.[
     MULTIBAND_COMPRESSOR_SCENE_EFFECT_ID
-  ] || { peak_maximize: false };
+  ] || { peak_maximize: false, mix: 1 };
   if (!workletNode) {
     setOutputDspUi(scene.outputDsp || defaultOutputDspSettings(), false);
     if (scene.cleanBoostDb !== undefined) setCleanBoostUi(scene.cleanBoostDb);
@@ -10316,8 +10347,8 @@ async function loadSelectedEffectScene() {
     if (savedToneTiltParameters !== undefined) {
       setToneTiltUi(savedToneTiltParameters.gain_db, false);
     }
-    setMultibandCompressorPeakMaximize(
-      savedMultibandCompressorParameters.peak_maximize, false,
+    setMultibandCompressorSceneParameters(
+      savedMultibandCompressorParameters, false,
     );
     effectSceneStatus.value = `Loaded ${scene.name}; it will be active when playback starts.`;
     return { scene, applied: false };
@@ -10395,8 +10426,8 @@ async function loadSelectedEffectScene() {
   if (savedToneTiltParameters !== undefined) {
     setToneTiltUi(savedToneTiltParameters.gain_db, false);
   }
-  setMultibandCompressorPeakMaximize(
-    savedMultibandCompressorParameters.peak_maximize, false,
+  setMultibandCompressorSceneParameters(
+    savedMultibandCompressorParameters, false,
   );
   effectSceneStatus.value = `Loaded ${scene.name} · 256-frame effect fades.`;
   return { scene, applied: true, result };
@@ -14883,6 +14914,7 @@ phaseInvertEnabled.addEventListener("change", () => {
 for (const control of [
   multibandLowMid,
   multibandMidHigh,
+  multibandMix,
   multibandSlope,
   multibandCrossBandLink,
   multibandLowBandAudioHighPass,
@@ -20080,6 +20112,19 @@ function setMultibandCompressorPeakMaximize(enabled, post = true) {
   updateMultibandCompressor(post);
 }
 
+function setMultibandCompressorSceneParameters(parameters, post = true) {
+  multibandPeakMaximize.checked = Boolean(parameters.peak_maximize);
+  multibandMix.value = String(Number(parameters.mix ?? 1) * 100);
+  updateMultibandCompressor(post);
+}
+
+function multibandCompressorSceneParameterObject() {
+  return {
+    peak_maximize: Boolean(multibandPeakMaximize.checked),
+    mix: Number(multibandMix.value) / 100,
+  };
+}
+
 function updateMultibandCompressor(post = true) {
   const values = [
     Number(multibandLowMid.value),
@@ -20112,6 +20157,9 @@ function updateMultibandCompressor(post = true) {
   values.push(crossBandLinkPercent / 100);
   values.push(Number(multibandLowBandAudioHighPass.checked));
   values.push(Number(multibandPeakMaximize.checked));
+  const mixPercent = Number(multibandMix.value);
+  multibandMixValue.value = `${Math.round(mixPercent)}%`;
+  values.push(mixPercent / 100);
   multibandOutputLevelValue.value = `${Number(multibandOutputLevel.value).toFixed(1)} dB`;
   const balance = Number(multibandBalance.value);
   multibandBalanceValue.value = balance === 0 ? "Center"
@@ -47157,6 +47205,9 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
   const previousMultibandPeakMaximize = Boolean(
     DEFAULT_PARAMETERS.multibandCompressor[33],
   );
+  const previousMultibandMix = Number(
+    DEFAULT_PARAMETERS.multibandCompressor[34] ?? 1,
+  );
   const sceneSlotSelect = document.querySelector("#effect-scene-slot");
   const sceneNameInput = document.querySelector("#effect-scene-name");
   const sceneSaveButton = document.querySelector("#effect-scene-save");
@@ -48774,6 +48825,14 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
         parameters: [{ id: "peak_maximize", type: "boolean", value: true }],
       }],
     });
+    const versionedPresetV9Fixture = structuredClone(versionedPresetV8Fixture);
+    versionedPresetV9Fixture.schema_version = 9;
+    versionedPresetV9Fixture.name = "Browser preset v9 MBC Mix and Peak Maximize";
+    versionedPresetV9Fixture.stages.find(
+      (stage) => stage.effect_id === "multiband-compressor",
+    ).parameters.push({ id: "mix", type: "number", value: 0.6 });
+    versionedPresetV9Fixture.scenes.at(-1).overrides[0]
+      .parameters.push({ id: "mix", type: "number", value: 0.4 });
     const customEnvelopeWahParameters = {
       sensitivity: 0.5,
       minimum_hz: 350,
@@ -49010,6 +49069,15 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
     const peakMaximizePresetV8State = resolveBrowserPresetState(
       parsedVersionedPresetV8, "scene.mbc-peak-maximize", initialState.value,
     );
+    const parsedVersionedPresetV9 = parseBrowserPresetDocument(
+      JSON.stringify(versionedPresetV9Fixture),
+    );
+    const basePresetV9State = resolveBrowserPresetState(
+      parsedVersionedPresetV9, "", initialState.value,
+    );
+    const mixPresetV9State = resolveBrowserPresetState(
+      parsedVersionedPresetV9, "scene.mbc-peak-maximize", initialState.value,
+    );
     const legacyMbcPresetV7 = structuredClone(versionedPresetV8Fixture);
     legacyMbcPresetV7.schema_version = 7;
     legacyMbcPresetV7.name = "Legacy v7 MBC defaults";
@@ -49061,6 +49129,45 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
       parseBrowserPresetDocument(JSON.stringify(invalidV8MbcSceneParameter));
     } catch {
       invalidV8MbcSceneParameterRejected = true;
+    }
+    const mixInV8MbcParameter = structuredClone(versionedPresetV8Fixture);
+    mixInV8MbcParameter.stages.find(
+      (stage) => stage.effect_id === "multiband-compressor",
+    ).parameters.push({ id: "mix", type: "number", value: 0.5 });
+    let mixInV8MbcParameterRejected = false;
+    try {
+      parseBrowserPresetDocument(JSON.stringify(mixInV8MbcParameter));
+    } catch {
+      mixInV8MbcParameterRejected = true;
+    }
+    const missingV9MbcMix = structuredClone(versionedPresetV9Fixture);
+    missingV9MbcMix.stages.find(
+      (stage) => stage.effect_id === "multiband-compressor",
+    ).parameters = [{ id: "peak_maximize", type: "boolean", value: false }];
+    let missingV9MbcMixRejected = false;
+    try {
+      parseBrowserPresetDocument(JSON.stringify(missingV9MbcMix));
+    } catch {
+      missingV9MbcMixRejected = true;
+    }
+    const invalidV9MbcMix = structuredClone(versionedPresetV9Fixture);
+    invalidV9MbcMix.stages.find(
+      (stage) => stage.effect_id === "multiband-compressor",
+    ).parameters.find(({ id }) => id === "mix").value = 1.01;
+    let invalidV9MbcMixRejected = false;
+    try {
+      parseBrowserPresetDocument(JSON.stringify(invalidV9MbcMix));
+    } catch {
+      invalidV9MbcMixRejected = true;
+    }
+    const invalidV9MbcSceneMix = structuredClone(versionedPresetV9Fixture);
+    invalidV9MbcSceneMix.scenes.at(-1).overrides[0]
+      .parameters.find(({ id }) => id === "mix").value = -0.01;
+    let invalidV9MbcSceneMixRejected = false;
+    try {
+      parseBrowserPresetDocument(JSON.stringify(invalidV9MbcSceneMix));
+    } catch {
+      invalidV9MbcSceneMixRejected = true;
     }
     const outputDspPresetV6SpreadState = resolveBrowserPresetState(
       parsedVersionedPresetV6, "scene.output-spread", initialState.value,
@@ -49165,10 +49272,18 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
         peakMaximizePresetV8State.enabled[45] !== true ||
         peakMaximizePresetV8State.stageParameters["multiband-compressor"]
           .peak_maximize !== true ||
+        basePresetV8State.stageParameters["multiband-compressor"].mix !== 1 ||
+        peakMaximizePresetV8State.stageParameters["multiband-compressor"].mix !== 1 ||
+        basePresetV9State.stageParameters["multiband-compressor"].mix !== 0.6 ||
+        mixPresetV9State.stageParameters["multiband-compressor"].mix !== 0.4 ||
+        mixPresetV9State.stageParameters["multiband-compressor"]
+          .peak_maximize !== true ||
         legacyMbcPresetV7State.stageParameters["multiband-compressor"]
           .peak_maximize !== false ||
         !mbcParameterInV7Rejected || !missingV8MbcParameterRejected ||
         !invalidV8MbcParameterRejected || !invalidV8MbcSceneParameterRejected ||
+        !mixInV8MbcParameterRejected || !missingV9MbcMixRejected ||
+        !invalidV9MbcMixRejected || !invalidV9MbcSceneMixRejected ||
         !spreadMissingV6Rejected || !spreadInV5Rejected ||
         basePresetV4State.outputDsp.reverb.enabled ||
         basePresetV4State.outputDsp.spread.enabled ||
@@ -49663,6 +49778,21 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
         throw new Error(`Multiband Compressor Peak Maximize did not settle to ${enabled}.`);
       }
     };
+    const setMultibandMixForTest = async (percent) => {
+      const token = ++resetToken;
+      const barrierPromise = waitForMessage("test-barrier-ack");
+      multibandMix.value = String(percent);
+      updateMultibandCompressor(true);
+      workletNode.port.postMessage({ type: "test-barrier", token });
+      const barrier = await barrierPromise;
+      const expected = percent / 100;
+      if (barrier.token !== token ||
+          Number(multibandMix.value) !== percent ||
+          DEFAULT_PARAMETERS.multibandCompressor[34] !== expected ||
+          multibandMixValue.value !== `${percent}%`) {
+        throw new Error(`Multiband Compressor Mix did not settle to ${percent}%.`);
+      }
+    };
     const setSceneTestMask = async (mask) => {
       const boxes = [...document.querySelectorAll("[data-effect]")];
       boxes.forEach((box, index) => {
@@ -49740,6 +49870,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
       delayParameters = standardDelaySceneParameterObject(),
       toneTiltGainDb = Number(DEFAULT_PARAMETERS.shelfTiltEQ[2]),
       peakMaximize = Boolean(multibandPeakMaximize.checked),
+      mix = Number(DEFAULT_PARAMETERS.multibandCompressor[34] ?? 1),
     ) => {
       sceneSlotSelect.value = String(slot);
       sceneNameInput.value = name;
@@ -49768,6 +49899,9 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
           saved.slots[slot]?.parameters?.[
             MULTIBAND_COMPRESSOR_SCENE_EFFECT_ID
           ]?.peak_maximize !== peakMaximize ||
+          saved.slots[slot]?.parameters?.[
+            MULTIBAND_COMPRESSOR_SCENE_EFFECT_ID
+          ]?.mix !== mix ||
           JSON.stringify(saved.slots[slot]?.outputDsp) !==
             JSON.stringify(parseBrowserOutputDspSettings(outputDspSettings))) {
         throw new Error(`The browser did not persist effect scene ${name} correctly.`);
@@ -49942,7 +50076,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
       const downloadedSceneDocument = downloadedSceneText
         ? JSON.parse(downloadedSceneText) : null;
       if (!downloadedBlob || downloadedFilename !==
-          "tabletfx-effect-scenes-v14.json" ||
+          "tabletfx-effect-scenes-v15.json" ||
           downloadedSceneDocument?.schemaVersion !== EFFECT_SCENE_SCHEMA_VERSION ||
           JSON.stringify(parseEffectSceneDocument(downloadedSceneDocument)) !==
             JSON.stringify(effectSceneStorage.slots)) {
@@ -50219,6 +50353,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
       peakMaximizeMask[mbcIndex] = true;
       await setSceneTestMask(peakMaximizeMask);
       await setMultibandPeakMaximizeForTest(true);
+      await setMultibandMixForTest(40);
       saveSceneForTest(
         7, "MBC Peak Maximize transition", peakMaximizeMask,
         Number(DEFAULT_PARAMETERS.cleanBoostDb),
@@ -50227,6 +50362,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
 
       await setSceneTestMask(cleanSceneMask);
       await setMultibandPeakMaximizeForTest(false);
+      await setMultibandMixForTest(100);
       const switchedOutput = await capture(null, 7);
       const transition = measureSceneNoSilentGap(
         switchedOutput, lastAppliedScene,
@@ -50259,6 +50395,19 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
         }
       }
       const maximumAllowedStep = baselineStep + 0.02;
+      const restoredMix = lastAppliedScene?.parameters?.[
+        MULTIBAND_COMPRESSOR_SCENE_EFFECT_ID
+      ]?.mix;
+      if (!lastAppliedScene?.accepted || restoredMix !== 0.4 ||
+          DEFAULT_PARAMETERS.multibandCompressor[34] !== 0.4 ||
+          Number(multibandMix.value) !== 40) {
+        throw new Error(`MBC Mix scene restore did not return 40% to the current chain: ${JSON.stringify({
+          accepted: lastAppliedScene?.accepted,
+          sceneMix: restoredMix,
+          wasmMix: DEFAULT_PARAMETERS.multibandCompressor[34],
+          slider: multibandMix.value,
+        })}`);
+      }
       const inputChannels = Array.from(
         { length: decodedAudio.numberOfChannels },
         (_, channel) => decodedAudio.getChannelData(channel),
@@ -51260,7 +51409,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
     if (legacyPeakMaximizeScene.parameters?.[
       MULTIBAND_COMPRESSOR_SCENE_EFFECT_ID
     ]?.peak_maximize !== false) {
-      throw new Error("Schema-v13 scene migration must default MBC Peak Maximize to Off.");
+      throw new Error("Schema-v13 scene migration must default MBC Peak Maximize Off and Mix to 100% wet.");
     }
     effectSceneStorage.slots[7] = legacyPeakMaximizeScene;
     const legacyPeakMaximizeMemoryBefore = await readEffectMemory(45);
@@ -51277,8 +51426,13 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
         lastAppliedScene.parameters?.[
           MULTIBAND_COMPRESSOR_SCENE_EFFECT_ID
         ]?.peak_maximize !== false ||
+        lastAppliedScene.parameters?.[
+          MULTIBAND_COMPRESSOR_SCENE_EFFECT_ID
+        ]?.mix !== 1 ||
         multibandPeakMaximize.checked ||
         DEFAULT_PARAMETERS.multibandCompressor[33] !== 0 ||
+        DEFAULT_PARAMETERS.multibandCompressor[34] !== 1 ||
+        Number(multibandMix.value) !== 100 ||
         legacyPeakMaximizeSwitch.changedEffects !== 0 ||
         legacyPeakMaximizeMemoryAfter.bytes !==
           legacyPeakMaximizeMemoryBefore.bytes ||
@@ -51334,6 +51488,8 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
     }
     effectSceneStorage.slots[7] = previousSceneSlot7;
     await setSceneTestMask(cleanSceneMask);
+    await setMultibandPeakMaximizeForTest(previousMultibandPeakMaximize);
+    await setMultibandMixForTest(Math.round(previousMultibandMix * 100));
     await setStudioCompressorForTest([-18, 3, 6, 8, 100, 0, 1]);
     const studioCompressorMemoryBefore = await readEffectMemory(6);
     const studioCompressorDryOutput = await capture();
@@ -52026,6 +52182,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
       browserPresetFile, "files",
     );
     let versionedPresetV8MbcResult = null;
+    let versionedPresetV9MbcResult = null;
     try {
       Object.defineProperty(browserPresetFile, "files", {
         configurable: true,
@@ -52190,6 +52347,130 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
         );
       }
     }
+    const originalVersionedPresetV9Files = Object.getOwnPropertyDescriptor(
+      browserPresetFile, "files",
+    );
+    try {
+      Object.defineProperty(browserPresetFile, "files", {
+        configurable: true,
+        value: [new File([JSON.stringify(versionedPresetV9Fixture)],
+          "tabletfx-preset-v9-mbc-mix.json",
+          { type: "application/json" })],
+      });
+      browserPresetFile.dispatchEvent(new Event("change"));
+      for (let attempt = 0; attempt < 100 &&
+           !browserPresetStatus.value.startsWith(
+             "Loaded Browser preset v9 MBC Mix and Peak Maximize",
+           ); attempt += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 5));
+      }
+      if (!browserPresetStatus.value.startsWith(
+            "Loaded Browser preset v9 MBC Mix and Peak Maximize",
+          ) || ![...browserPresetScene.options].some(
+            ({ value }) => value === "scene.mbc-peak-maximize",
+          )) {
+        throw new Error(`The browser preset file input did not stage native-v9 MBC Mix: ${JSON.stringify({
+          status: browserPresetStatus.value,
+          scenes: [...browserPresetScene.options].map(({ value }) => value),
+        })}`);
+      }
+      const v9MbcMemoryBefore = await readEffectMemory(45);
+      const v9BaseOutput = await capture(null, null, [], "", null);
+      const v9BaseApplied = lastAppliedVersionedPreset;
+      const v9BaseTransition = measureSceneNoSilentGap(
+        v9BaseOutput, v9BaseApplied, "native v9 MBC 60% base restore",
+      );
+      const v9BaseState = {
+        enabled: enabledEffects()[45],
+        peakMaximize: multibandPeakMaximize.checked,
+        mix: DEFAULT_PARAMETERS.multibandCompressor[34],
+        sliderPercent: Number(multibandMix.value),
+      };
+      const v9SceneOutput = await capture(
+        null, null, [], "scene.mbc-peak-maximize", null,
+      );
+      const v9SceneApplied = lastAppliedVersionedPreset;
+      const v9SceneTransition = measureSceneSwitch(
+        v9SceneOutput, v9SceneApplied, "native v9 MBC 40% scene restore", false,
+      );
+      const v9SceneState = {
+        enabled: enabledEffects()[45],
+        peakMaximize: multibandPeakMaximize.checked,
+        mix: DEFAULT_PARAMETERS.multibandCompressor[34],
+        sliderPercent: Number(multibandMix.value),
+      };
+      const v9ResetOutput = await capture(null, null, [], "", null);
+      const v9ResetApplied = lastAppliedVersionedPreset;
+      const v9ResetTransition = measureSceneSwitch(
+        v9ResetOutput, v9ResetApplied, "native v9 MBC return to 60% base", false,
+      );
+      const v9ResetState = {
+        enabled: enabledEffects()[45],
+        peakMaximize: multibandPeakMaximize.checked,
+        mix: DEFAULT_PARAMETERS.multibandCompressor[34],
+        sliderPercent: Number(multibandMix.value),
+      };
+      const v9MbcMemoryAfter = await readEffectMemory(45);
+      const v9CompareStart = Math.max(
+        8192, v9SceneTransition.switchFrame + 1024,
+      );
+      const v9CompareEnd = Math.min(reference.frames, v9CompareStart + 4096);
+      const v9MixOutputDifferenceRms = differenceRms(
+        v9SceneOutput, v9ResetOutput, v9CompareStart, v9CompareEnd,
+      );
+      if (!v9BaseApplied?.accepted || !v9SceneApplied?.accepted ||
+          !v9ResetApplied?.accepted || !v9BaseState.enabled ||
+          v9BaseState.peakMaximize || v9BaseState.mix !== 0.6 ||
+          v9BaseState.sliderPercent !== 60 || !v9SceneState.enabled ||
+          !v9SceneState.peakMaximize || v9SceneState.mix !== 0.4 ||
+          v9SceneState.sliderPercent !== 40 || !v9ResetState.enabled ||
+          v9ResetState.peakMaximize || v9ResetState.mix !== 0.6 ||
+          v9ResetState.sliderPercent !== 60 || v9CompareEnd <= v9CompareStart ||
+          v9MixOutputDifferenceRms < 1e-5 ||
+          v9MbcMemoryBefore.bytes !== v9MbcMemoryAfter.bytes ||
+          v9MbcMemoryBefore.chainMemoryBytes !==
+            v9MbcMemoryAfter.chainMemoryBytes ||
+          v9MbcMemoryBefore.wasmMemoryBytes !==
+            v9MbcMemoryAfter.wasmMemoryBytes ||
+          workletNode !== originalWorkletNode) {
+        throw new Error(`Native-v9 MBC Mix failed local-guitar base/scene restore, audible Mix, stable memory, or same-worklet checks: ${JSON.stringify({
+          baseApplied: v9BaseApplied,
+          sceneApplied: v9SceneApplied,
+          resetApplied: v9ResetApplied,
+          baseState: v9BaseState,
+          sceneState: v9SceneState,
+          resetState: v9ResetState,
+          mixOutputDifferenceRms: v9MixOutputDifferenceRms,
+          memoryBefore: v9MbcMemoryBefore,
+          memoryAfter: v9MbcMemoryAfter,
+          workletRestarted: workletNode !== originalWorkletNode,
+        })}`);
+      }
+      versionedPresetV9MbcResult = {
+        accepted: true,
+        schemaVersion: 9,
+        baseMix: v9BaseState.mix,
+        sceneMix: v9SceneState.mix,
+        resetMix: v9ResetState.mix,
+        baseRestore: v9BaseTransition,
+        sceneRestore: v9SceneTransition,
+        resetToBase: v9ResetTransition,
+        localGuitarOutputDifferenceRms: v9MixOutputDifferenceRms,
+        effectMemoryBytes: v9MbcMemoryAfter.bytes,
+        chainMemoryBytes: v9MbcMemoryAfter.chainMemoryBytes,
+        wasmMemoryBytes: v9MbcMemoryAfter.wasmMemoryBytes,
+        memoryStableAcrossSwitches: true,
+        workletRestarted: false,
+      };
+    } finally {
+      if (originalVersionedPresetV9Files === undefined) {
+        delete browserPresetFile.files;
+      } else {
+        Object.defineProperty(
+          browserPresetFile, "files", originalVersionedPresetV9Files,
+        );
+      }
+    }
     return {
       effect: effectName,
       effectIndex: filterIndex,
@@ -52237,6 +52518,7 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
         presetV5SpringRoute: versionedPresetV5ReverbRouteResult,
         presetV6SpreadRoute: versionedPresetV6SpreadRouteResult,
         presetV8MultibandCompressor: versionedPresetV8MbcResult,
+        presetV9MultibandCompressor: versionedPresetV9MbcResult,
       },
       versionedPresetImport: {
         schemaVersion: 2,
@@ -52445,6 +52727,8 @@ async function runEffectSwitchContinuityBrowserSmokeTest(
       setMultibandCompressorPeakMaximize(
         previousMultibandPeakMaximize, true,
       );
+      multibandMix.value = String(previousMultibandMix * 100);
+      updateMultibandCompressor(true);
       [prePedalPitchMode.value, prePedalPitchSemitones.value,
         prePedalPitchDry.value, prePedalPitchDown.value,
         prePedalPitchUp.value] = previousPrePedalPitchControls;
@@ -58378,7 +58662,7 @@ async function runBrowserSelfTest() {
           multibandCompressor: [500, 4000, 0, 0,
           -30, 4, 0, 1, 30, 6, 0, 0,
           -24, 2, 6, 10, 100, 0, 1, 0,
-          -18, 3, 3, 5, 250, -2, 1, 0, 0, 0, 0, 0, 0],
+          -18, 3, 3, 5, 250, -2, 1, 0, 0, 0, 0, 0, 0, 1],
          bitCrusher: [8, 4, 0.65],
         dimensionChorus: [0, 0, 0.5, 0],
         tripleDoubleChorus: [0, 0, 0.8, 7, 5, 8, 0.1, 0.2, 1],
@@ -58522,6 +58806,7 @@ async function runBrowserSelfTest() {
     multibandCrossBandLink.value = String((multibandParameters[31] ?? 0) * 100);
     multibandLowBandAudioHighPass.checked = Boolean(multibandParameters[32] ?? 0);
     multibandPeakMaximize.checked = Boolean(multibandParameters[33] ?? 0);
+    multibandMix.value = String((multibandParameters[34] ?? 1) * 100);
     for (let bandIndex = 0; bandIndex < 3; bandIndex += 1) {
     const offset = 4 + bandIndex * 8;
       const band = multibandBandControls[bandIndex];
@@ -58535,13 +58820,14 @@ async function runBrowserSelfTest() {
       band.mute.checked = Boolean(multibandParameters[offset + 7]);
     }
     updateMultibandCompressor();
-    if (DEFAULT_PARAMETERS.multibandCompressor.length !== 34 ||
+    if (DEFAULT_PARAMETERS.multibandCompressor.length !== 35 ||
         DEFAULT_PARAMETERS.multibandCompressor[28] !== Number(multibandOutputLevel.value) ||
         DEFAULT_PARAMETERS.multibandCompressor[29] !== Number(multibandBalance.value) ||
         DEFAULT_PARAMETERS.multibandCompressor[30] !== Number(multibandBypassMode.value) ||
         DEFAULT_PARAMETERS.multibandCompressor[31] !== Number(multibandCrossBandLink.value) / 100 ||
         DEFAULT_PARAMETERS.multibandCompressor[32] !== Number(multibandLowBandAudioHighPass.checked) ||
-        DEFAULT_PARAMETERS.multibandCompressor[33] !== Number(multibandPeakMaximize.checked)) {
+        DEFAULT_PARAMETERS.multibandCompressor[33] !== Number(multibandPeakMaximize.checked) ||
+        DEFAULT_PARAMETERS.multibandCompressor[34] !== Number(multibandMix.value) / 100) {
       throw new Error("Three-band compressor block-level and cross-band controls did not map into the appended WASM parameter slots.");
     }
     multibandCrossBandLink.value = "65";
@@ -58566,6 +58852,14 @@ async function runBrowserSelfTest() {
     }
     multibandPeakMaximize.checked = false;
     multibandPeakMaximize.dispatchEvent(new Event("change", { bubbles: true }));
+    multibandMix.value = "40";
+    multibandMix.dispatchEvent(new Event("input", { bubbles: true }));
+    if (DEFAULT_PARAMETERS.multibandCompressor[34] !== 0.4 ||
+        multibandMixValue.value !== "40%") {
+      throw new Error("MBC wet mix did not map the percentage control into its WASM setting.");
+    }
+    multibandMix.value = "100";
+    multibandMix.dispatchEvent(new Event("input", { bubbles: true }));
     const configuredCrossover = multibandLowMid.value;
     multibandLowMid.value = "350";
     multibandLowMid.dispatchEvent(new Event("input", { bubbles: true }));

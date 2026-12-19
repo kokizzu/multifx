@@ -179,8 +179,8 @@ function validatePresetShape(preset) {
     "tempo", "quality", "stages", "assets", "controllers", "scenes",
   ], ["output_dsp"], "Preset document");
   if (preset.format !== "multifx.preset" ||
-      ![2, 3, 4, 5, 6, 7, 8].includes(preset.schema_version)) {
-    throw new Error("Preset sharing supports native schema versions 2 through 8.");
+      ![2, 3, 4, 5, 6, 7, 8, 9].includes(preset.schema_version)) {
+    throw new Error("Preset sharing supports native schema versions 2 through 9.");
   }
   if ((preset.schema_version >= 3) !== Object.hasOwn(preset, "output_dsp")) {
     throw new Error("Preset output DSP fields do not match its schema version.");
@@ -231,11 +231,19 @@ function validatePresetShape(preset) {
       const peakMaximize = stage.parameters.filter(
         (parameter) => parameter.id === "peak_maximize",
       );
-      if ((preset.schema_version >= 8 &&
-           (stage.parameters.length !== 1 || peakMaximize.length !== 1 ||
-            peakMaximize[0].type !== "boolean" ||
+      const mix = stage.parameters.filter((parameter) => parameter.id === "mix");
+      const expectedMbcParameterCount = preset.schema_version >= 9 ? 2
+        : preset.schema_version >= 8 ? 1 : 0;
+      if (stage.parameters.length !== expectedMbcParameterCount ||
+          (preset.schema_version >= 8 &&
+           (peakMaximize.length !== 1 || peakMaximize[0].type !== "boolean" ||
             typeof peakMaximize[0].value !== "boolean")) ||
-          (preset.schema_version < 8 && peakMaximize.length !== 0)) {
+          (preset.schema_version < 8 && peakMaximize.length !== 0) ||
+          (preset.schema_version >= 9 &&
+           (mix.length !== 1 || mix[0].type !== "number" ||
+            typeof mix[0].value !== "number" || !Number.isFinite(mix[0].value) ||
+            mix[0].value < 0 || mix[0].value > 1)) ||
+          (preset.schema_version < 9 && mix.length !== 0)) {
         throw new Error("Multiband Compressor parameters do not match the preset schema.");
       }
     }
@@ -282,9 +290,18 @@ function validatePresetShape(preset) {
         const peakMaximize = override.parameters.filter(
           (parameter) => parameter.id === "peak_maximize",
         );
-        if (preset.schema_version < 8 || override.parameters.length !== 1 ||
+        const mix = override.parameters.filter((parameter) => parameter.id === "mix");
+        const expectedMbcParameterCount = preset.schema_version >= 9 ? 2
+          : preset.schema_version >= 8 ? 1 : 0;
+        if (preset.schema_version < 8 ||
+            override.parameters.length !== expectedMbcParameterCount ||
             peakMaximize.length !== 1 || peakMaximize[0].type !== "boolean" ||
-            typeof peakMaximize[0].value !== "boolean") {
+            typeof peakMaximize[0].value !== "boolean" ||
+            (preset.schema_version >= 9 &&
+             (mix.length !== 1 || mix[0].type !== "number" ||
+              typeof mix[0].value !== "number" || !Number.isFinite(mix[0].value) ||
+              mix[0].value < 0 || mix[0].value > 1)) ||
+            (preset.schema_version < 9 && mix.length !== 0)) {
           throw new Error("Multiband Compressor scene parameters do not match the preset schema.");
         }
       }

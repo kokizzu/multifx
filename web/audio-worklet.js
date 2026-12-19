@@ -1327,7 +1327,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       const multiband = parameters.multibandCompressor || [250, 2500, 1, 0,
         -24, 2, 6, 10, 100, 0, 1, 0,
         -24, 2, 6, 10, 100, 0, 1, 0,
-        -24, 2, 6, 10, 100, 0, 1, 0, 0, 0, 0, 0, 0];
+        -24, 2, 6, 10, 100, 0, 1, 0, 0, 0, 0, 0, 0, 1];
       this.configureMultiband(multiband);
       const bitCrusher = parameters.bitCrusher || [16, 1, 1];
       module._tf_chain_set_bit_crusher(this.chain, ...bitCrusher);
@@ -1443,7 +1443,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
   configureMultiband(values) {
     if (!this.chain || !Array.isArray(values) ||
         (values.length !== 31 && values.length !== 32 &&
-         values.length !== 33 && values.length !== 34)) return;
+         values.length !== 33 && values.length !== 34 &&
+         values.length !== 35)) return;
     this.module._tf_chain_set_multiband_crossover(
       this.chain, values[0], values[1], values[2], values[3],
       values[28], values[29], values[30], values[31] ?? 0);
@@ -1451,6 +1452,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       this.chain, values[32] ?? 0);
     this.module._tf_chain_set_multiband_peak_maximize(
       this.chain, values[33] ?? 0);
+    this.module._tf_chain_set_multiband_mix(
+      this.chain, values[34] ?? 1);
     for (let band = 0; band < 3; band += 1) {
       const offset = 4 + band * 8;
       this.module._tf_chain_set_multiband_band(
@@ -3092,6 +3095,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       const multibandCompressorPeakMaximize =
         hasObject(multibandCompressorParameters)
           ? multibandCompressorParameters.peak_maximize : false;
+      const multibandCompressorMix =
+        hasObject(multibandCompressorParameters)
+          ? multibandCompressorParameters.mix : Number.NaN;
       const cleanBoostDb = hasObject(stageParameters?.["clean-boost"])
         ? stageParameters["clean-boost"].gain_db : Number.NaN;
       const delay = stageParameters?.delay;
@@ -3193,8 +3199,12 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         hasExactKeys(stageParameters, toneTiltAndMultibandStageParameterKeys);
       const multibandCompressorValid =
         multibandCompressorParameters === undefined || (
-          hasExactKeys(multibandCompressorParameters, ["peak_maximize"]) &&
-          typeof multibandCompressorPeakMaximize === "boolean"
+          hasExactKeys(multibandCompressorParameters,
+            ["peak_maximize", "mix"]) &&
+          typeof multibandCompressorPeakMaximize === "boolean" &&
+          typeof multibandCompressorMix === "number" &&
+          Number.isFinite(multibandCompressorMix) &&
+          multibandCompressorMix >= 0 && multibandCompressorMix <= 1
         );
       let accepted = Array.isArray(requested) &&
         requested.length === EFFECTS.length &&
@@ -3398,6 +3408,11 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         this.module._tf_chain_set_multiband_peak_maximize(
           this.chain, multibandCompressorPeakMaximize ? 1 : 0,
         );
+        if (multibandCompressorParameters !== undefined) {
+          this.module._tf_chain_set_multiband_mix(
+            this.chain, multibandCompressorMix,
+          );
+        }
       }
       this.port.postMessage({
         type: "versioned-preset-applied",
@@ -3462,6 +3477,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       let toneTiltParameters = null;
       let hasMultibandCompressorParameters = false;
       let multibandCompressorPeakMaximize = false;
+      let multibandCompressorMix = 1;
       let parametersValid = !hasParameters;
       if (hasParameters && message.type === "apply-effect-scene" &&
           requestedParameters !== null &&
@@ -3681,13 +3697,18 @@ class TabletFxProcessor extends AudioWorkletProcessor {
           hasMultibandCompressorParameters = multibandParameters !== null &&
             typeof multibandParameters === "object" &&
             !Array.isArray(multibandParameters) &&
-            Object.keys(multibandParameters).length === 1 &&
+            Object.keys(multibandParameters).length === 2 &&
             Object.prototype.hasOwnProperty.call(
               multibandParameters, "peak_maximize",
-            ) && typeof multibandParameters.peak_maximize === "boolean";
+            ) && typeof multibandParameters.peak_maximize === "boolean" &&
+            Object.prototype.hasOwnProperty.call(multibandParameters, "mix") &&
+            typeof multibandParameters.mix === "number" &&
+            Number.isFinite(multibandParameters.mix) &&
+            multibandParameters.mix >= 0 && multibandParameters.mix <= 1;
           if (hasMultibandCompressorParameters) {
             multibandCompressorPeakMaximize =
               multibandParameters.peak_maximize;
+            multibandCompressorMix = multibandParameters.mix;
           }
           parametersValid = hasMultibandCompressorParameters;
         }
@@ -3848,6 +3869,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         this.module._tf_chain_set_multiband_peak_maximize(
           this.chain, multibandCompressorPeakMaximize ? 1 : 0,
         );
+        this.module._tf_chain_set_multiband_mix(
+          this.chain, multibandCompressorMix,
+        );
       }
       const response = {
         type: "effect-scene-applied",
@@ -3911,6 +3935,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
           ...response.parameters,
           "multiband-compressor": {
             peak_maximize: multibandCompressorPeakMaximize,
+            mix: multibandCompressorMix,
           },
         };
       }

@@ -166,6 +166,14 @@ presetV8.scenes[0].overrides.push({
   enabled: true,
   parameters: [{ id: "peak_maximize", type: "boolean", value: false }],
 });
+const presetV9 = clone(presetV8);
+presetV9.schema_version = 9;
+presetV9.id = "private-v9-preset";
+presetV9.name = "Private v9 rig";
+presetV9.stages[2].parameters.push({ id: "mix", type: "number", value: 0.4 });
+presetV9.scenes[0].overrides.at(-1).parameters.push({
+  id: "mix", type: "number", value: 0.25,
+});
 
 async function run() {
   try {
@@ -249,6 +257,16 @@ async function run() {
       packageV8.preset.scenes[0].overrides[1].parameters[0].value === false &&
       parsePortablePresetShare(generatedV8.text).schema_version === 8,
     "Schema-v8 shares should preserve the strict MBC boolean base and scene state.");
+    const generatedV9 = buildPortablePresetShare(presetV9);
+    const packageV9 = JSON.parse(generatedV9.text);
+    const parsedV9 = parsePortablePresetShare(generatedV9.text);
+    assert(packageV9.dependencies.preset_schema_version === 9 &&
+      packageV9.preset.stages[2].parameters[1].id === "mix" &&
+      packageV9.preset.stages[2].parameters[1].value === 0.4 &&
+      packageV9.preset.scenes[0].overrides[1].parameters[1].id === "mix" &&
+      packageV9.preset.scenes[0].overrides[1].parameters[1].value === 0.25 &&
+      parsedV9.schema_version === 9,
+    "Schema-v9 shares should preserve strict MBC Mix and Peak Maximize base and scene state.");
     const invalidV8MbcShare = clone(presetV8);
     invalidV8MbcShare.stages[2].parameters[0].value = "true";
     let invalidV8MbcShareRejected = false;
@@ -267,6 +285,33 @@ async function run() {
     }
     assert(invalidV8MbcShareRejected && v7MbcShareRejected,
       "Preset sharing must reject invalid MBC booleans and v8 fields in schema v7.");
+    const invalidV9MbcMixShare = clone(presetV9);
+    invalidV9MbcMixShare.stages[2].parameters[1].value = 1.01;
+    let invalidV9MbcMixShareRejected = false;
+    try {
+      buildPortablePresetShare(invalidV9MbcMixShare);
+    } catch {
+      invalidV9MbcMixShareRejected = true;
+    }
+    const missingV9MbcMix = clone(presetV9);
+    missingV9MbcMix.stages[2].parameters.pop();
+    let missingV9MbcMixRejected = false;
+    try {
+      buildPortablePresetShare(missingV9MbcMix);
+    } catch {
+      missingV9MbcMixRejected = true;
+    }
+    const v8MbcMix = clone(presetV9);
+    v8MbcMix.schema_version = 8;
+    let v8MbcMixRejected = false;
+    try {
+      buildPortablePresetShare(v8MbcMix);
+    } catch {
+      v8MbcMixRejected = true;
+    }
+    assert(invalidV9MbcMixShareRejected && missingV9MbcMixRejected &&
+      v8MbcMixRejected,
+    "Preset sharing must validate v9 MBC Mix bounds and reject missing or future-schema Mix fields.");
     const namStageOnlyV7 = clone(presetV7);
     namStageOnlyV7.stages.push({
       id: "private-nam-stage",
@@ -484,7 +529,7 @@ async function run() {
     result.dataset.status = "passed";
     result.textContent = JSON.stringify({
       status: "passed",
-      schema_versions: [2, 3, 4, 5, 6, 7, 8],
+      schema_versions: [2, 3, 4, 5, 6, 7, 8, 9],
       included_stage_count: packageValue.preset.stages.length,
       generated_bytes: new TextEncoder().encode(generatedV3.text).byteLength,
       generation_ms: Number(generationMs.toFixed(3)),
