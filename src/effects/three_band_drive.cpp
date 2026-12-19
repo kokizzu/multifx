@@ -76,6 +76,12 @@ ThreeBandDriveParameters ThreeBandDrive::sanitize(
                                            kMinimumGainDb, kMaximumGainDb);
     parameters.high_level_db = clamp_finite(parameters.high_level_db, 0.0F,
                                              kMinimumGainDb, kMaximumGainDb);
+    if (!valid_mid_character(parameters.mid_character)) {
+        parameters.mid_character = ThreeBandDriveCharacter::Soft;
+    }
+    if (!valid_high_character(parameters.high_character)) {
+        parameters.high_character = ThreeBandDriveCharacter::Soft;
+    }
     return parameters;
 }
 
@@ -98,9 +104,81 @@ float ThreeBandDrive::fast_tanh(float value) noexcept {
 }
 
 float ThreeBandDrive::shape(float value, float drive,
-                           float normalization) noexcept {
+                           float normalization,
+                           const ThreeBandDriveCharacter character) noexcept {
     if (drive <= 1.0e-5F) return value;
-    return fast_tanh(value * drive) * normalization;
+    const float driven = value * drive;
+    switch (character) {
+        case ThreeBandDriveCharacter::Soft:
+            return fast_tanh(driven) * normalization;
+        case ThreeBandDriveCharacter::Tube: {
+            constexpr float kBias = 0.35F;
+            return (fast_tanh(driven + kBias) - fast_tanh(kBias)) *
+                   normalization;
+        }
+        case ThreeBandDriveCharacter::Grind:
+            return std::clamp(driven * 1.75F, -1.0F, 1.0F) * normalization;
+        case ThreeBandDriveCharacter::Fuzz: {
+            const float first_stage = fast_tanh(driven * 1.4F);
+            return fast_tanh(first_stage * (1.0F + drive * 1.5F)) *
+                   normalization;
+        }
+        case ThreeBandDriveCharacter::Fizz:
+            return fast_tanh(driven + 0.45F * std::abs(driven)) *
+                   normalization;
+    }
+    return 0.0F;
+}
+
+std::size_t ThreeBandDrive::character_index(
+    const ThreeBandDriveCharacter character) noexcept {
+    const auto index = static_cast<std::size_t>(character);
+    return index < kCharacterCount ? index : 0U;
+}
+
+bool ThreeBandDrive::valid_mid_character(
+    const ThreeBandDriveCharacter character) noexcept {
+    return character == ThreeBandDriveCharacter::Soft ||
+           character == ThreeBandDriveCharacter::Tube ||
+           character == ThreeBandDriveCharacter::Grind ||
+           character == ThreeBandDriveCharacter::Fuzz;
+}
+
+bool ThreeBandDrive::valid_high_character(
+    const ThreeBandDriveCharacter character) noexcept {
+    return character == ThreeBandDriveCharacter::Soft ||
+           character == ThreeBandDriveCharacter::Tube ||
+           character == ThreeBandDriveCharacter::Fizz;
+}
+
+float ThreeBandDrive::shape_mid(const float value) const noexcept {
+    if (!mid_character_ramping_) {
+        return shape(value, mid_drive_, mid_normalization_,
+                     parameters_.mid_character);
+    }
+    float output = 0.0F;
+    for (std::size_t index = 0U; index < kCharacterCount; ++index) {
+        if (mid_character_mix_[index] <= 1.0e-6F) continue;
+        output += shape(value, mid_drive_, mid_normalization_,
+                        static_cast<ThreeBandDriveCharacter>(index)) *
+                  mid_character_mix_[index];
+    }
+    return output;
+}
+
+float ThreeBandDrive::shape_high(const float value) const noexcept {
+    if (!high_character_ramping_) {
+        return shape(value, high_drive_, high_normalization_,
+                     parameters_.high_character);
+    }
+    float output = 0.0F;
+    for (std::size_t index = 0U; index < kCharacterCount; ++index) {
+        if (high_character_mix_[index] <= 1.0e-6F) continue;
+        output += shape(value, high_drive_, high_normalization_,
+                        static_cast<ThreeBandDriveCharacter>(index)) *
+                  high_character_mix_[index];
+    }
+    return output;
 }
 
 bool ThreeBandDrive::parameters_are_neutral() const noexcept {
@@ -132,6 +210,25 @@ void ThreeBandDrive::set_targets_from_parameters() noexcept {
     target_high_normalization_ = target_high_drive_ <= 1.0e-5F
                                      ? 1.0F
                                      : 1.0F / fast_tanh(target_high_drive_);
+
+    const auto set_character_steps = [this](
+        const ThreeBandDriveCharacter target,
+        std::array<float, kCharacterCount>& mix,
+        std::array<float, kCharacterCount>& step,
+        bool& ramping) noexcept {
+        const std::size_t target_index = character_index(target);
+        ramping = false;
+        for (std::size_t index = 0U; index < kCharacterCount; ++index) {
+            const float target_weight = index == target_index ? 1.0F : 0.0F;
+            step[index] = (target_weight - mix[index]) /
+                          static_cast<float>(ramp_total_);
+            ramping = ramping || std::abs(target_weight - mix[index]) > 1.0e-6F;
+        }
+    };
+    set_character_steps(parameters_.mid_character, mid_character_mix_,
+                        mid_character_step_, mid_character_ramping_);
+    set_character_steps(parameters_.high_character, high_character_mix_,
+                        high_character_step_, high_character_ramping_);
 
     const float divisor = static_cast<float>(ramp_total_);
     low_alpha_step_ = (target_low_alpha_ - low_alpha_) / divisor;
@@ -167,6 +264,16 @@ void ThreeBandDrive::advance_parameter_ramp() noexcept {
     high_drive_ += high_drive_step_;
     mid_normalization_ += mid_normalization_step_;
     high_normalization_ += high_normalization_step_;
+    if (mid_character_ramping_) {
+        for (std::size_t index = 0U; index < kCharacterCount; ++index) {
+            mid_character_mix_[index] += mid_character_step_[index];
+        }
+    }
+    if (high_character_ramping_) {
+        for (std::size_t index = 0U; index < kCharacterCount; ++index) {
+            high_character_mix_[index] += high_character_step_[index];
+        }
+    }
     --ramp_remaining_;
 
     if (ramp_remaining_ == 0U) {
@@ -179,6 +286,14 @@ void ThreeBandDrive::advance_parameter_ramp() noexcept {
         high_drive_ = target_high_drive_;
         mid_normalization_ = target_mid_normalization_;
         high_normalization_ = target_high_normalization_;
+        const std::size_t mid_index = character_index(parameters_.mid_character);
+        const std::size_t high_index = character_index(parameters_.high_character);
+        mid_character_mix_.fill(0.0F);
+        high_character_mix_.fill(0.0F);
+        mid_character_mix_[mid_index] = 1.0F;
+        high_character_mix_[high_index] = 1.0F;
+        mid_character_ramping_ = false;
+        high_character_ramping_ = false;
         if (parameters_are_neutral()) {
             state_ = {};
             static_bypass_ = true;
@@ -245,10 +360,8 @@ void ThreeBandDrive::process(std::span<float> interleaved,
             const float high = upper_input - mid;
 
             const float output = low * low_gain_ +
-                                 shape(mid, mid_drive_, mid_normalization_) *
-                                     mid_gain_ +
-                                 shape(high, high_drive_, high_normalization_) *
-                                     high_gain_;
+                                 shape_mid(mid) * mid_gain_ +
+                                 shape_high(high) * high_gain_;
             if (!std::isfinite(output)) {
                 reset_channel(channel);
                 interleaved[index] = 0.0F;
@@ -271,6 +384,14 @@ void ThreeBandDrive::reset() noexcept {
     high_drive_ = target_high_drive_;
     mid_normalization_ = target_mid_normalization_;
     high_normalization_ = target_high_normalization_;
+    const std::size_t mid_index = character_index(parameters_.mid_character);
+    const std::size_t high_index = character_index(parameters_.high_character);
+    mid_character_mix_.fill(0.0F);
+    high_character_mix_.fill(0.0F);
+    mid_character_mix_[mid_index] = 1.0F;
+    high_character_mix_[high_index] = 1.0F;
+    mid_character_ramping_ = false;
+    high_character_ramping_ = false;
     ramp_remaining_ = 0U;
     static_bypass_ = parameters_are_neutral();
 }

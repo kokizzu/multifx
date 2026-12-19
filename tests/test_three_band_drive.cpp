@@ -260,6 +260,127 @@ void test_rates_and_finite_saturated_spectrum() {
             "driven band should generate measurable nonlinear harmonics");
 }
 
+std::vector<float> render_mid_character(
+    tabletfx::ThreeBandDriveCharacter character) {
+    tabletfx::ThreeBandDrive effect(48000.0F, 1U);
+    auto parameters = effect.parameters();
+    parameters.mid_drive = 2.8F;
+    parameters.high_drive = 0.0F;
+    parameters.mid_solo = true;
+    parameters.mid_character = character;
+    effect.set_parameters(parameters);
+    std::vector<float> audio(8192U);
+    for (std::size_t index = 0U; index < audio.size(); ++index) {
+        const float frame = static_cast<float>(index);
+        audio[index] = 0.28F * std::sin(frame * 0.117F) +
+                       0.14F * std::sin(frame * 0.291F) +
+                       0.08F * std::sin(frame * 0.763F);
+    }
+    effect.process(audio, 1U);
+    return audio;
+}
+
+std::vector<float> render_high_character(
+    tabletfx::ThreeBandDriveCharacter character) {
+    tabletfx::ThreeBandDrive effect(48000.0F, 1U);
+    auto parameters = effect.parameters();
+    parameters.mid_drive = 0.0F;
+    parameters.high_drive = 2.8F;
+    parameters.high_solo = true;
+    parameters.high_character = character;
+    effect.set_parameters(parameters);
+    auto audio = sine(48000.0F, 8000.0F, 8192U, 0.6F);
+    effect.process(audio, 1U);
+    return audio;
+}
+
+float rms_difference(std::span<const float> left,
+                     std::span<const float> right) {
+    require(left.size() == right.size(), "mode renders must have equal lengths");
+    double square_sum = 0.0;
+    for (std::size_t index = 0U; index < left.size(); ++index) {
+        const double delta = static_cast<double>(left[index]) - right[index];
+        square_sum += delta * delta;
+    }
+    return static_cast<float>(std::sqrt(square_sum /
+                                        static_cast<double>(left.size())));
+}
+
+void test_independent_mid_and_high_characters() {
+    using tabletfx::ThreeBandDriveCharacter;
+    const auto soft_mid = render_mid_character(ThreeBandDriveCharacter::Soft);
+    const auto tube_mid = render_mid_character(ThreeBandDriveCharacter::Tube);
+    const auto grind_mid = render_mid_character(ThreeBandDriveCharacter::Grind);
+    const auto fuzz_mid = render_mid_character(ThreeBandDriveCharacter::Fuzz);
+    require(rms_difference(soft_mid, tube_mid) > 0.005F &&
+                rms_difference(soft_mid, grind_mid) > 0.005F &&
+                rms_difference(grind_mid, fuzz_mid) > 0.005F,
+            "Mid Soft, Tube, Grind, and Fuzz voices must be independently audible");
+
+    const auto soft_high = render_high_character(ThreeBandDriveCharacter::Soft);
+    const auto tube_high = render_high_character(ThreeBandDriveCharacter::Tube);
+    const auto fizz_high = render_high_character(ThreeBandDriveCharacter::Fizz);
+    require(rms_difference(soft_high, tube_high) > 0.005F &&
+                rms_difference(soft_high, fizz_high) > 0.005F &&
+                std::all_of(fizz_high.begin(), fizz_high.end(), [](float value) {
+                    return std::isfinite(value) && std::abs(value) <= 32.0F;
+                }),
+            "High Soft, Tube, and Fizz voices must be distinct and bounded");
+
+    tabletfx::ThreeBandDrive bounded;
+    auto invalid = bounded.parameters();
+    invalid.mid_character = ThreeBandDriveCharacter::Fizz;
+    invalid.high_character = ThreeBandDriveCharacter::Grind;
+    bounded.set_parameters(invalid);
+    require(bounded.parameters().mid_character == ThreeBandDriveCharacter::Soft &&
+                bounded.parameters().high_character == ThreeBandDriveCharacter::Soft,
+            "unsupported band/character pairs must fall back to Soft");
+}
+
+void test_character_switch_is_smooth_and_partition_invariant() {
+    using tabletfx::ThreeBandDrive;
+    using tabletfx::ThreeBandDriveCharacter;
+    ThreeBandDrive whole(48000.0F, 1U);
+    ThreeBandDrive chunked(48000.0F, 1U);
+    auto initial = whole.parameters();
+    initial.mid_drive = 2.4F;
+    initial.mid_character = ThreeBandDriveCharacter::Tube;
+    whole.set_parameters(initial);
+    chunked.set_parameters(initial);
+    std::vector<float> warmup(1024U);
+    for (std::size_t index = 0U; index < warmup.size(); ++index) {
+        warmup[index] = 0.35F * std::sin(static_cast<float>(index) * 0.071F);
+    }
+    auto warmup_copy = warmup;
+    whole.process(warmup, 1U);
+    chunked.process(warmup_copy, 1U);
+
+    auto changed = initial;
+    changed.mid_character = ThreeBandDriveCharacter::Fuzz;
+    whole.set_parameters(changed);
+    chunked.set_parameters(changed);
+    std::vector<float> next(2048U);
+    for (std::size_t index = 0U; index < next.size(); ++index) {
+        next[index] = 0.35F * std::sin(static_cast<float>(index + 1024U) * 0.071F);
+    }
+    auto chunked_output = next;
+    whole.process(next, 1U);
+    for (std::size_t offset = 0U; offset < chunked_output.size();) {
+        const std::size_t count = std::min<std::size_t>(chunked_output.size() - offset,
+                                                        (offset % 73U) + 1U);
+        chunked.process(std::span<float>(chunked_output).subspan(offset, count), 1U);
+        offset += count;
+    }
+    for (std::size_t index = 0U; index < next.size(); ++index) {
+        require(near(next[index], chunked_output[index], 2.0e-6F),
+                "mode-transition output must not depend on callback partitioning");
+        require(std::isfinite(next[index]), "mode transition must stay finite");
+    }
+    const float first_switch_step = std::abs(next.front() - warmup.back());
+    require(first_switch_step < 0.20F && rms(next, 512U) > 0.02F,
+            "mode changes must crossfade without a click or silent block");
+}
+
 void test_ramp_reset_and_chunk_invariance() {
     constexpr float kSampleRate = 44100.0F;
     tabletfx::ThreeBandDrive whole(kSampleRate, 2U);
@@ -320,11 +441,15 @@ void test_no_process_allocations() {
     auto parameters = effect.parameters();
     parameters.mid_drive = 2.0F;
     parameters.high_drive = 1.5F;
+    parameters.mid_character = tabletfx::ThreeBandDriveCharacter::Tube;
+    parameters.high_character = tabletfx::ThreeBandDriveCharacter::Fizz;
     effect.set_parameters(parameters);
     std::vector<float> audio(128U * 2U, 0.15F);
 
     g_allocation_count.store(0U, std::memory_order_relaxed);
     g_count_allocations.store(true, std::memory_order_relaxed);
+    parameters.mid_character = tabletfx::ThreeBandDriveCharacter::Fuzz;
+    effect.set_parameters(parameters);
     for (std::size_t callback = 0U; callback < 100U; ++callback) {
         effect.process(audio, 2U);
     }
@@ -365,6 +490,8 @@ int main() {
     test_neutral_exact_recombination_and_bad_samples();
     test_band_isolation_and_controls();
     test_rates_and_finite_saturated_spectrum();
+    test_independent_mid_and_high_characters();
+    test_character_switch_is_smooth_and_partition_invariant();
     test_ramp_reset_and_chunk_invariance();
     test_no_process_allocations();
 }

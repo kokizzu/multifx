@@ -10,6 +10,14 @@
 
 namespace tabletfx {
 
+enum class ThreeBandDriveCharacter : std::uint8_t {
+    Soft,
+    Tube,
+    Grind,
+    Fuzz,
+    Fizz,
+};
+
 // A low-latency, three-band drive with a clean low band and separately shaped
 // mid/high bands. The two cascaded one-pole splits are complementary: low +
 // mid + high reconstructs the input before per-band processing. No sample-rate
@@ -29,6 +37,8 @@ struct ThreeBandDriveParameters {
     bool low_solo = false;
     bool mid_solo = false;
     bool high_solo = false;
+    ThreeBandDriveCharacter mid_character = ThreeBandDriveCharacter::Soft;
+    ThreeBandDriveCharacter high_character = ThreeBandDriveCharacter::Soft;
 };
 
 class ThreeBandDrive final : public Effect {
@@ -69,6 +79,7 @@ private:
     static constexpr float kMaximumOutputMagnitude = 32.0F;
     static constexpr float kMaximumDrive = 4.0F;
     static constexpr float kParameterRampMs = 10.0F;
+    static constexpr std::size_t kCharacterCount = 5U;
 
     [[nodiscard]] ThreeBandDriveParameters sanitize(
         ThreeBandDriveParameters parameters) const noexcept;
@@ -76,7 +87,16 @@ private:
     [[nodiscard]] static float linear_gain(float gain_db) noexcept;
     [[nodiscard]] static float fast_tanh(float value) noexcept;
     [[nodiscard]] static float shape(float value, float drive,
-                                     float normalization) noexcept;
+                                     float normalization,
+                                     ThreeBandDriveCharacter character) noexcept;
+    [[nodiscard]] float shape_mid(float value) const noexcept;
+    [[nodiscard]] float shape_high(float value) const noexcept;
+    [[nodiscard]] static std::size_t character_index(
+        ThreeBandDriveCharacter character) noexcept;
+    [[nodiscard]] static bool valid_mid_character(
+        ThreeBandDriveCharacter character) noexcept;
+    [[nodiscard]] static bool valid_high_character(
+        ThreeBandDriveCharacter character) noexcept;
     [[nodiscard]] bool parameters_are_neutral() const noexcept;
     void set_targets_from_parameters() noexcept;
     void advance_parameter_ramp() noexcept;
@@ -118,6 +138,15 @@ private:
     float high_normalization_ = 1.0F;
     float target_high_normalization_ = 1.0F;
     float high_normalization_step_ = 0.0F;
+
+    std::array<float, kCharacterCount> mid_character_mix_{{1.0F, 0.0F, 0.0F,
+                                                            0.0F, 0.0F}};
+    std::array<float, kCharacterCount> mid_character_step_{};
+    std::array<float, kCharacterCount> high_character_mix_{{1.0F, 0.0F, 0.0F,
+                                                             0.0F, 0.0F}};
+    std::array<float, kCharacterCount> high_character_step_{};
+    bool mid_character_ramping_ = false;
+    bool high_character_ramping_ = false;
 
     std::array<ChannelState, 2> state_{};
 };

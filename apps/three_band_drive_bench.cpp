@@ -11,6 +11,7 @@
 #include <iomanip>
 #include <iostream>
 #include <new>
+#include <string_view>
 #include <vector>
 
 namespace {
@@ -41,11 +42,16 @@ double percent_of_deadline(double nanoseconds) {
     return 100.0 * nanoseconds / kDeadlineNanoseconds;
 }
 
-bool run_benchmark() {
+bool run_benchmark(const std::string_view scenario,
+                   const tabletfx::ThreeBandDriveCharacter mid_character,
+                   const tabletfx::ThreeBandDriveCharacter high_character,
+                   const bool alternate_mid_mode = false) {
     tabletfx::ThreeBandDrive effect(kSampleRateHz, kChannels);
     auto parameters = effect.parameters();
     parameters.mid_drive = 2.8F;
     parameters.high_drive = 2.2F;
+    parameters.mid_character = mid_character;
+    parameters.high_character = high_character;
     effect.set_parameters(parameters);
 
     std::array<float, kSamplesPerCallback> input{};
@@ -66,8 +72,16 @@ bool run_benchmark() {
     std::size_t deadline_misses = 0U;
     double checksum = 0.0;
     bool finite_output = true;
+    bool mid_mode_is_tube = mid_character == tabletfx::ThreeBandDriveCharacter::Tube;
     for (std::size_t callback = 0U;
          callback < kWarmupCallbacks + kMeasuredCallbacks; ++callback) {
+        if (alternate_mid_mode && callback % 5U == 0U) {
+            mid_mode_is_tube = !mid_mode_is_tube;
+            parameters.mid_character = mid_mode_is_tube
+                                           ? tabletfx::ThreeBandDriveCharacter::Tube
+                                           : tabletfx::ThreeBandDriveCharacter::Grind;
+            effect.set_parameters(parameters);
+        }
         block = input;
         const auto start = std::chrono::steady_clock::now();
         g_count_allocations.store(true, std::memory_order_relaxed);
@@ -97,10 +111,8 @@ bool run_benchmark() {
     const double maximum_ns = durations.back();
     const double p99_percent = percent_of_deadline(p99_ns);
     std::cout << std::fixed << std::setprecision(4)
-              << "ThreeBandDrive isolated native benchmark; 48 kHz stereo, "
-              << "128 frames; callback deadline="
-              << kDeadlineNanoseconds / 1'000'000.0 << " ms\n"
-              << "object_state_bytes=" << effect.memory_bytes()
+              << "scenario=" << scenario
+              << " object_state_bytes=" << effect.memory_bytes()
               << " fixed_audio_path_latency_frames=0"
               << " warmup_callbacks=" << kWarmupCallbacks
               << " measured_callbacks=" << kMeasuredCallbacks
@@ -117,9 +129,7 @@ bool run_benchmark() {
               << " callback_max_us=" << maximum_ns / 1000.0
               << " max_deadline_percent=" << percent_of_deadline(maximum_ns)
               << " finite_output=" << (finite_output ? "true" : "false")
-              << " checksum=" << checksum << '\n'
-              << "aliasing_note=nonlinear shaping is not oversampled; alias "
-              << "products are possible\n";
+              << " checksum=" << checksum << '\n';
     return allocations == 0U && deadline_misses == 0U && finite_output;
 }
 
@@ -151,5 +161,21 @@ void operator delete(void* memory, std::size_t) noexcept { std::free(memory); }
 void operator delete[](void* memory, std::size_t) noexcept { std::free(memory); }
 
 int main() {
-    return run_benchmark() ? 0 : 1;
+    using Character = tabletfx::ThreeBandDriveCharacter;
+    std::cout << "ThreeBandDrive isolated native benchmark; 48 kHz stereo, "
+              << "128 frames; callback deadline="
+              << kDeadlineNanoseconds / 1'000'000.0
+              << " ms; 20,000 measured callbacks per scenario\n"
+              << "Drive shaping remains base-rate; alias products are possible.\n";
+    bool passed = true;
+    passed = run_benchmark("Soft/Soft", Character::Soft, Character::Soft) && passed;
+    passed = run_benchmark("Tube/Soft", Character::Tube, Character::Soft) && passed;
+    passed = run_benchmark("Grind/Soft", Character::Grind, Character::Soft) && passed;
+    passed = run_benchmark("Fuzz/Soft", Character::Fuzz, Character::Soft) && passed;
+    passed = run_benchmark("Soft/Tube", Character::Soft, Character::Tube) && passed;
+    passed = run_benchmark("Soft/Fizz", Character::Soft, Character::Fizz) && passed;
+    passed = run_benchmark("Grind/Fizz", Character::Grind, Character::Fizz) && passed;
+    passed = run_benchmark("switching-Tube-Grind/Fizz", Character::Tube,
+                           Character::Fizz, true) && passed;
+    return passed ? 0 : 1;
 }

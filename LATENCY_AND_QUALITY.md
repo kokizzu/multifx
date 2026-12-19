@@ -7824,3 +7824,58 @@ native 20,000-call run measured p50/p95/p99/p99.9/max at
 deadline misses, allocations, and fixed latency, and 216 B state. These are
 separate native and browser measurements. Linux live-host integration, saved
 preset support, and physical Windows endpoint playback remain open.
+
+## TRI-DRIVE-inspired ThreeBandDrive voices (2026-12-19)
+
+The existing partial ThreeBandDrive now has project-authored Mid voices
+Soft/Tube/Grind/Fuzz and High voices Soft/Tube/Fizz. Soft/Soft with both drive
+amounts at zero remains the safe neutral default. A selected voice uses the
+same 10 ms parameter ramp as the band's other controls; tests cover mid-change
+crossfades, finite output, partition invariance, and zero process allocations.
+The browser/WASM picker exposes both controls and the Windows WASAPI live-host
+CLI accepts initial voices. The current implementation does not persist voice
+choices in presets and does not add a Linux or Android live-host route. These
+project-authored curves do not copy ToneGrid source/assets and make no DSP or
+sound-parity claim.
+
+The effect stays at base sample rate: it adds zero fixed frames of latency and
+no audio buffer, but nonlinear alias products remain possible. Four-times
+Mid/High oversampling is still pending until a measured implementation can
+confirm Low/Mid/High/dry delay and phase alignment. No coefficients are built
+in the callback. At the endpoint, hardware conversion occurs once at capture
+and render; host PCM is decoded once into the shared Float32 graph, then encoded
+once at final output. Effects do not perform serial ADC/DAC or PCM conversion.
+
+On AMD Ryzen 9 5950X, GCC 13.3.0, CMake Release, 48 kHz stereo with 128-frame
+callbacks (2.6667 ms budget), the benchmark used 3,000 warm-up plus 20,000
+measured callbacks per profile. Each profile had 296 B processor state, zero
+fixed latency, zero callback allocations, and 0/20,000 deadline misses. The
+table reports p95 processor-call time as a percentage of one callback budget:
+
+| Mid / High | p95 budget use |
+| --- | ---: |
+| Soft / Soft (default) | 0.1275% |
+| Tube / Soft | 0.1493% |
+| Grind / Soft | 0.1815% |
+| Fuzz / Soft | 0.1849% |
+| Soft / Tube | 0.1189% |
+| Soft / Fizz | 0.1943% |
+| Grind / Fizz | 0.1129% |
+| Tube/Grind switching / Fizz | 0.1646% |
+
+One Soft/Fizz timing outlier reached 19.9678% of a callback budget (about
+532 microseconds) without missing the 2.6667 ms deadline. This is an isolated
+desktop processor benchmark, not whole-chain or target-device timing. The
+portable WASAPI test reports 296 B state, p95 0.186% budget use, no callback
+allocations or missed deadlines, and zero fixed latency. The MinGW cross-build
+includes the Windows live host and focused test executable.
+
+HeadlessChrome 151 with the local prerecorded 48 kHz stereo Guitar-TECHS DI
+verifies distinct selectable voice output (Grind/Fizz versus Tube/Tube RMS
+difference 0.09808), bit-identical neutral output, and effect on/off continuity
+on the same AudioWorklet: no silent blocks or restart; maximum adjacent-sample
+step 0.00901 versus the 0.02559 limit. The active effect uses 284 B, chain
+memory is 103,907,344 B, and WASM memory is 120,848,384 B across the smoke.
+Browser callback CPU could not be measured from this run and is not inferred
+from native timings. Physical listening, endpoint playback, saved-preset
+integration, and Linux/Android live routes remain open.

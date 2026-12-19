@@ -6284,7 +6284,8 @@ public:
         float mid_level_db, float high_level_db, std::uint32_t low_mute,
         std::uint32_t mid_mute, std::uint32_t high_mute,
         std::uint32_t low_solo, std::uint32_t mid_solo,
-        std::uint32_t high_solo) noexcept {
+        std::uint32_t high_solo, std::uint32_t mid_character,
+        std::uint32_t high_character) noexcept {
         three_band_drive_parameters_.low_mid_crossover_hz =
             low_mid_crossover_hz;
         three_band_drive_parameters_.mid_high_crossover_hz =
@@ -6300,6 +6301,16 @@ public:
         three_band_drive_parameters_.low_solo = low_solo != 0U;
         three_band_drive_parameters_.mid_solo = mid_solo != 0U;
         three_band_drive_parameters_.high_solo = high_solo != 0U;
+        three_band_drive_parameters_.mid_character =
+            mid_character <= static_cast<std::uint32_t>(
+                                 tabletfx::ThreeBandDriveCharacter::Fizz)
+                ? static_cast<tabletfx::ThreeBandDriveCharacter>(mid_character)
+                : tabletfx::ThreeBandDriveCharacter::Soft;
+        three_band_drive_parameters_.high_character =
+            high_character <= static_cast<std::uint32_t>(
+                                  tabletfx::ThreeBandDriveCharacter::Fizz)
+                ? static_cast<tabletfx::ThreeBandDriveCharacter>(high_character)
+                : tabletfx::ThreeBandDriveCharacter::Soft;
         if (three_band_drive_) {
             three_band_drive_->set_parameters(three_band_drive_parameters_);
         }
@@ -11120,12 +11131,14 @@ TABLETFX_WASM_EXPORT void tf_chain_set_three_band_drive(
     float mid_level_db, float high_level_db, std::uint32_t low_mute,
     std::uint32_t mid_mute, std::uint32_t high_mute,
     std::uint32_t low_solo, std::uint32_t mid_solo,
-    std::uint32_t high_solo) noexcept {
+    std::uint32_t high_solo, std::uint32_t mid_character,
+    std::uint32_t high_character) noexcept {
     if (opaque != nullptr) {
         as_chain(opaque)->configure_three_band_drive(
             low_mid_crossover_hz, mid_high_crossover_hz, mid_drive,
             high_drive, low_level_db, mid_level_db, high_level_db, low_mute,
-            mid_mute, high_mute, low_solo, mid_solo, high_solo);
+            mid_mute, high_mute, low_solo, mid_solo, high_solo,
+            mid_character, high_character);
     }
 }
 

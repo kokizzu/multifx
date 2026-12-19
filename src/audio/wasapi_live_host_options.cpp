@@ -54,6 +54,23 @@ bool parse_bypass(std::string_view text, bool& bypassed) noexcept {
     return false;
 }
 
+bool parse_three_band_drive_character(
+    const std::string_view text, const bool high_band,
+    ThreeBandDriveCharacter& character) noexcept {
+    if (text == "soft") character = ThreeBandDriveCharacter::Soft;
+    else if (text == "tube") character = ThreeBandDriveCharacter::Tube;
+    else if (text == "grind") character = ThreeBandDriveCharacter::Grind;
+    else if (text == "fuzz") character = ThreeBandDriveCharacter::Fuzz;
+    else if (text == "fizz") character = ThreeBandDriveCharacter::Fizz;
+    else return false;
+
+    return high_band
+               ? character == ThreeBandDriveCharacter::Soft ||
+                     character == ThreeBandDriveCharacter::Tube ||
+                     character == ThreeBandDriveCharacter::Fizz
+               : character != ThreeBandDriveCharacter::Fizz;
+}
+
 bool parse_delay_division(std::string_view text,
                           DelayDivision& division) noexcept {
     if (text == "whole") division = DelayDivision::whole;
@@ -849,6 +866,29 @@ bool parse_wasapi_live_host_options(
                 parsed.adt_spread.diffuse_enabled = enabled;
             }
             adt_spread_option_seen = true;
+            continue;
+        }
+        if (option == "--three-band-drive-mid-character" ||
+            option == "--three-band-drive-high-character") {
+            if (argument >= arguments.size()) {
+                error = std::string(option) + " requires soft, tube, grind, fuzz, or fizz where supported";
+                return false;
+            }
+            const bool high_band = option == "--three-band-drive-high-character";
+            ThreeBandDriveCharacter character = ThreeBandDriveCharacter::Soft;
+            if (!parse_three_band_drive_character(arguments[argument++],
+                                                  high_band, character)) {
+                error = std::string(option) +
+                        (high_band ? " requires soft, tube, or fizz"
+                                   : " requires soft, tube, grind, or fuzz");
+                return false;
+            }
+            if (high_band) {
+                parsed.three_band_drive.high_character = character;
+            } else {
+                parsed.three_band_drive.mid_character = character;
+            }
+            three_band_drive_option_seen = true;
             continue;
         }
         if (option == "--three-band-drive-low-mid-crossover-hz" ||

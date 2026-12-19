@@ -73,6 +73,15 @@ constexpr float kLimiterReleaseMs = 80.0F;
     const float sample_rate_hz) noexcept {
     const float low_mid_max = std::min(1000.0F, sample_rate_hz * 0.12F);
     const float mid_high_max = sample_rate_hz * 0.40F;
+    const bool valid_mid_character =
+        parameters.mid_character == ThreeBandDriveCharacter::Soft ||
+        parameters.mid_character == ThreeBandDriveCharacter::Tube ||
+        parameters.mid_character == ThreeBandDriveCharacter::Grind ||
+        parameters.mid_character == ThreeBandDriveCharacter::Fuzz;
+    const bool valid_high_character =
+        parameters.high_character == ThreeBandDriveCharacter::Soft ||
+        parameters.high_character == ThreeBandDriveCharacter::Tube ||
+        parameters.high_character == ThreeBandDriveCharacter::Fizz;
     return std::isfinite(parameters.low_mid_crossover_hz) &&
            std::isfinite(parameters.mid_high_crossover_hz) &&
            std::isfinite(parameters.mid_drive) &&
@@ -92,7 +101,8 @@ constexpr float kLimiterReleaseMs = 80.0F;
            parameters.mid_level_db >= -24.0F &&
            parameters.mid_level_db <= 12.0F &&
            parameters.high_level_db >= -24.0F &&
-           parameters.high_level_db <= 12.0F;
+           parameters.high_level_db <= 12.0F && valid_mid_character &&
+           valid_high_character;
 }
 
 [[nodiscard]] bool has_modulation_phase_reset_hook(

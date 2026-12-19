@@ -76,6 +76,20 @@ ToneGrid's original application code is AGPL-3.0-only. Its README and licensing 
 
 The ToneGrid-style Off/Transpose/Octaver PitchEngine is implemented as a separate pre-pedal float stage after input gating; it does not add an effect-picker row or claim ToneGrid pitch-tracking or sound parity. Off is immediate and adds no latency. The active Eco pitch path reports 128 samples (2.67 ms at 48 kHz), uses 315,728 B in the standalone 128-frame native test, and ramps into or out of the wet path without silent blocks. The WASM chain reports 504,316 B of PitchEngine state. Automated browser testing uses the local prerecorded stereo guitar DI and verifies effect and saved on/off-scene switching without restarting the audio worklet. A portable Android Float32 callback contract test now routes the Android bridge into the prepared graph, switches a Clean Boost scene over 256 frames, and checks no silent blocks, zero callback allocations, 0 B bridge workspace, 4,720 B graph memory, and maximum adjacent-sample change 0.000390321. On the Ryzen 9 5950X native test host at 48 kHz stereo/128 frames, p50/p95/p99/p99.9/max are 200/250/260/490/25,920 ns (0.0075/0.009375/0.00975/0.018375/0.972% of the 2.667 ms callback budget), with zero deadline misses. This is a native contract measurement, not Android device timing. The Linux JACK CLI now loads saved preset graphs before JACK activation, lists or selects an initial scene, and accepts stdin base, scene, and stage-bypass commands. It prepares graph changes on the control thread, uses a 256-frame crossfade and bounded eight-second delay-tail drain, and keeps the active graph running when a request is rejected. The bridge preallocates its interleaving workspace before callbacks, makes no callback allocations, and leaves PCM/device conversion at the JACK/server boundary; its internal graph remains float32 with no per-effect ADC/DAC conversion. The portable local Guitar-TECHS callback test reports p50/p95/p99/p99.9/max 310/330/370/500/930 ns (0.01162/0.01238/0.01388/0.01875/0.03488% of the 2.667 ms deadline), 0/2,000 misses, no silent transition blocks, zero callback allocations, transition input/output RMS 0.04822770/0.16002680, 8,192 B workspace, and 22,213 B known route memory. Automated coverage is portable local-DI testing only: no interactive live CLI session, JACK/PipeWire server, or physical device route was tested. Full cross-platform preset editing/loading and persistence, Android app/SDK/device integration, live JACK/PipeWire server routing and physical audio testing, physical Windows playback, controlled low-load timing, and target-device performance remain open.
 
+## TRI-DRIVE-inspired project-authored drive voices
+
+The existing ThreeBandDrive keeps its clean Low band and now offers independent
+base-rate voices for Mid (Soft, Tube, Grind, Fuzz) and High (Soft, Tube, Fizz).
+Soft with both drive controls at zero remains the neutral default. Voice changes
+crossfade over 10 ms; the core adds no fixed samples of latency, audio buffer,
+callback allocation, or per-effect ADC/DAC conversion. The browser/WASM picker
+exposes the selectors, and the Windows WASAPI live host accepts startup voice
+choices. These choices are not yet persisted in saved presets, and Linux/Android
+live-host routes are not implemented. The shaping remains at base rate and can
+alias; Mid/High oversampling, cabinet/IR, and post-EQ still need separate
+latency/alignment and CPU/memory evaluation. This independently authored effect
+does not copy ToneGrid code/assets or claim ToneGrid DSP or sound parity.
+
 ## ToneGrid application workflow coverage
 
 The ToneGrid source is an explicit adoption target for every project-feasible

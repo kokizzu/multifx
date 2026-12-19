@@ -61,6 +61,10 @@ bool test_host_options() {
                     options.three_band_drive.low_level_db == 0.0F &&
                     options.three_band_drive.mid_level_db == 0.0F &&
                     options.three_band_drive.high_level_db == 0.0F &&
+                    options.three_band_drive.mid_character ==
+                        tabletfx::ThreeBandDriveCharacter::Soft &&
+                    options.three_band_drive.high_character ==
+                        tabletfx::ThreeBandDriveCharacter::Soft &&
                     !options.three_band_drive.low_mute &&
                     !options.three_band_drive.mid_mute &&
                     !options.three_band_drive.high_mute &&
@@ -71,13 +75,15 @@ bool test_host_options() {
         return false;
     }
 
-    constexpr std::array<std::string_view, 14U> configured{
+    constexpr std::array<std::string_view, 18U> configured{
         "--effect", "three-band-drive",
         "--three-band-drive-low-mid-crossover-hz", "220",
         "--three-band-drive-mid-high-crossover-hz", "2800",
         "--three-band-drive-mid-drive", "2.25",
         "--three-band-drive-high-drive", "3.5",
         "--three-band-drive-mid-level-db", "-3",
+        "--three-band-drive-mid-character", "grind",
+        "--three-band-drive-high-character", "fizz",
         "--three-band-drive-high-solo", "on"};
     if (!expect(parse_wasapi_live_host_options(configured, options, error) &&
                     options.three_band_drive.low_mid_crossover_hz == 220.0F &&
@@ -85,8 +91,12 @@ bool test_host_options() {
                     options.three_band_drive.mid_drive == 2.25F &&
                     options.three_band_drive.high_drive == 3.5F &&
                     options.three_band_drive.mid_level_db == -3.0F &&
+                    options.three_band_drive.mid_character ==
+                        tabletfx::ThreeBandDriveCharacter::Grind &&
+                    options.three_band_drive.high_character ==
+                        tabletfx::ThreeBandDriveCharacter::Fizz &&
                     options.three_band_drive.high_solo,
-                "parse crossover, drive, level and solo controls")) {
+                "parse crossover, drive, voice, level and solo controls")) {
         return false;
     }
 
@@ -98,6 +108,8 @@ bool test_host_options() {
     };
     return expect(
         rejects({"--effect", "peak-limiter", "--three-band-drive-mid-drive", "1"}) &&
+            rejects({"--effect", "three-band-drive", "--three-band-drive-mid-character", "fizz"}) &&
+            rejects({"--effect", "three-band-drive", "--three-band-drive-high-character", "grind"}) &&
             rejects({"--effect", "three-band-drive", "--three-band-drive-high-drive", "4.1"}) &&
             rejects({"--effect", "three-band-drive", "--three-band-drive-high-level-db", "12.1"}) &&
             rejects({"--effect", "three-band-drive", "--three-band-drive-mid-high-crossover-hz", "250"}),
