@@ -303,6 +303,17 @@ public:
         return bindings_.assign(binding);
     }
 
+    // Publish a complete map only after its document has been persisted. Call
+    // on the serialized control thread, never from the MIDI producer or audio
+    // callback. Learn uses resolve_learn() so its candidate and persistence
+    // outcome remain coupled.
+    [[nodiscard]] bool commit_binding_set_after_persistence(
+        const BindingSet& candidate, bool persistence_succeeded) noexcept {
+        if (!persistence_succeeded || learning_ || pending_learn_) return false;
+        bindings_ = candidate;
+        return true;
+    }
+
     [[nodiscard]] BindingStatus clear(Target target) noexcept {
         if (pending_learn_) return BindingStatus::busy;
         return bindings_.clear(target);

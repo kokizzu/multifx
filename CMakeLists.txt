@@ -870,6 +870,13 @@ if(BUILD_TESTING)
     add_test(NAME tabletfx_midi_controller_tests
         COMMAND tabletfx_midi_controller_tests)
 
+    add_executable(tabletfx_midi_binding_document_tests
+        tests/test_midi_binding_document.cpp)
+    target_include_directories(tabletfx_midi_binding_document_tests
+        PRIVATE include)
+    add_test(NAME tabletfx_midi_binding_document_tests
+        COMMAND tabletfx_midi_binding_document_tests)
+
     add_executable(tabletfx_preset_document_tests
         tests/test_preset_document.cpp)
     target_link_libraries(tabletfx_preset_document_tests
