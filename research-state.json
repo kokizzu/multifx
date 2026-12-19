@@ -4,44 +4,52 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "25143eb94a81cea403c0488fd47b2a018daa3619",
+  "previous_checkpoint_commit": "e29f61d0773eb066d9fd29234609a26e17497e0d",
   "latest_audit": {
-    "name": "MBC phase-aligned Mix — native v9 / browser scene v15",
+    "name": "MBC per-band harmonic modes — native v10 / browser scene v16",
     "date": "2026-12-19",
-    "device": "Linux Ryzen 9 5950X Release measurements and HeadlessChrome 151 using the existing local prerecorded Guitar-TECHS stereo DI; native Linux JACK and Windows WASAPI preset paths were automated, but no physical endpoint was tested.",
-    "feature": "Add a project-authored 0-100% phase-aligned dry/wet Mix to the existing Dynamics Multiband Compressor (picker ID 45/display 46), default 100% wet with a 12 ms live ramp, and persist it through strict native preset schema v9 and browser scene schema v15. No effect row or ToneGrid DSP parity is claimed.",
-    "category": "Dynamics / multiband compressor mix and persistence",
+    "device": "AMD Ryzen 9 5950X Release benchmark and HeadlessChrome 151 using the existing local prerecorded Guitar-TECHS stereo DI. Native Linux JACK and Windows WASAPI preset paths were automated; no physical endpoint was tested.",
+    "feature": "Add independently selectable project-authored Clean, Dist2, and Dist3 harmonic shaping to each existing Low/Mid/High Dynamics Multiband Compressor band. Keep Clean as the safe default and persist the modes without adding a picker row. This is not ToneGrid DSP or sound parity.",
+    "category": "Dynamics / multiband compressor per-band harmonic modes",
     "picker_index": 45,
     "display_number": 46,
     "project_controls": {
-      "parameter": "multiband-compressor.mix",
-      "range_percent": [
-        0,
-        100
+      "bands": [
+        "low",
+        "mid",
+        "high"
       ],
-      "default_percent": 100,
-      "live_ramp_ms": 12,
-      "native_preset_schema": 9,
-      "browser_scene_schema": 15,
-      "native_legacy_schemas": "v1-v8 default Mix to 100% wet",
-      "browser_legacy_schemas": "v1-v14 default Mix to 100% wet",
-      "transition_frames": 256,
-      "scope": "existing MBC block; native presets and browser scenes/share/library"
+      "modes": [
+        "clean",
+        "dist2",
+        "dist3"
+      ],
+      "default": "clean",
+      "transition_ms": 8,
+      "native_preset_schema": 10,
+      "browser_scene_schema": 16,
+      "native_legacy_schemas": "v1-v9 default every band to Clean",
+      "browser_legacy_schemas": "v1-v15 default every band to Clean",
+      "scope": "existing MBC; native presets, browser scenes/share/library, Linux and Windows saved-preset paths"
     },
     "verification": {
-      "automated_targets": "`make -s test-multiband-compressor test-preset-document test-preset-graph-runtime test-linux-jack-preset-graph test-windows-preset-host web-test-scene-share web-test-preset-share web-test-preset-library web-test-multiband-compressor-cached web-test-diagnostics test-docs research-verify` and `git diff --check` pass. The Windows host target includes its MinGW build and Wine CLI smoke test.",
-      "preset_scene_continuity": "HeadlessChrome 151 with local Guitar-TECHS stereo DI imports a native v9 preset at 60% Mix, switches to a scene at 40%, and returns to 60%. The same AudioWorklet remains active, no silent blocks are reported, and effect/chain/WASM memory remains stable. Native Linux JACK and Windows saved-preset graph tests pass.",
-      "cpu_memory_latency": "At 48 kHz stereo/128 frames on Ryzen 9 5950X Release, 50% Mix measured mean/p50/p95/p99/p99.9/max CPU of 0.4131/0.4001/0.5025/0.6908/0.9462/8.9170% of the 2.667 ms callback budget; default 100% wet measured 0.4833/0.4793/0.4826/0.6881/0.8097/1.6231%. Both runs had zero processing allocations and deadline misses. Scheduler variation does not support a stable incremental Mix CPU claim. Native state is 2,368 B (+24 B); active browser/WASM state is 2,348 B (+20 B). No extra audio buffer or fixed latency was added.",
-      "audio_boundary": "The host decodes input once, processes shared Float32 through the effect chain, then encodes output once. No per-effect ADC/DAC or PCM conversion was added.",
-      "documentation": "README.md, IMPLEMENTATION_CHECKLIST.md, and LATENCY_AND_QUALITY.md document the control, compatibility, benchmark, memory, and endpoint-conversion boundary."
+      "automated_targets": "Passed: `make -s test-multiband-compressor test-preset-document test-preset-graph-runtime test-linux-jack-preset-graph test-windows-preset-host web-test-multiband-compressor-cached web-test-scene-share web-test-preset-share web-test-preset-library web-test-diagnostics` and `make -s test-docs`; `git diff --check` passed. The Windows preset-host target includes MinGW build and preset-host CLI smoke coverage.",
+      "preset_scene_continuity": "HeadlessChrome 151 with local Guitar-TECHS stereo DI applies Dist2 and Dist3, imports native v10 state, and restores a partial scene override without changing Mix, Peak Maximize, or unaffected band modes. The same AudioWorklet remains active; transitions have no silent blocks and effect/chain/WASM memory remains stable at 2,496 / 103,907,252 / 120,848,384 B. The existing cached full effect-switch continuity regression also passes.",
+      "cpu_memory_latency": "AMD Ryzen 9 5950X Release at 48 kHz stereo/128 frames, 2.6667 ms callback budget, 3,000 warm-up and 20,000 measured callbacks: Clean mean/p50/p95/p99/p99.9/max is 0.4331/0.4204/0.4609/0.7467/1.0459/2.1942%; Dist2 Mid is 0.4259/0.4133/0.4170/0.7643/0.9698/2.0130%; Dist3 Mid is 0.4196/0.4088/0.4144/0.7335/0.9345/2.0003%; switching is 0.4251/0.4125/0.4586/0.7489/0.9814/5.3064%. All had zero processing allocations, deadline misses, and fixed latency. Timing noise does not establish a mode's marginal CPU cost. Native MBC state is 2,528 B (+160 B); active browser/WASM MBC state is 2,496 B (+148 B).",
+      "audio_boundary": "Input is decoded once at the host boundary, all effects share the Float32 chain, and final output is encoded once. No per-effect ADC/DAC or PCM conversion was added.",
+      "documentation": "README.md, IMPLEMENTATION_CHECKLIST.md, FLAGSHIP_EFFECT_COMPARISON.md, and LATENCY_AND_QUALITY.md record the modes, migrations, performance, memory, continuity, source qualification, and audio boundary."
     },
     "remaining": [
-      "Implement and measure per-band harmonic modes only after documenting their independent controls and default behavior; this is a separate pending MBC item.",
-      "Physical listening and sustained Android/Linux/Windows endpoint validation remain manual."
+      "Integrate the browser/native preset graph into a supported Android full-graph route and test prepared no-gap switching on a target device.",
+      "Perform human listening and sustained physical Linux/Windows/Android endpoint timing."
     ],
-    "implementation_commit": "25143eb94a81cea403c0488fd47b2a018daa3619",
-    "status": "Project-authored phase-aligned dry/wet Mix is published on upstream main. Native preset schema v9 and browser scene schema v15 preserve the control; native v1-v8 and browser v1-v14 migrations default to 100% wet. The local Guitar-TECHS preset/scene path restores 60%/40%/60% without silent blocks or Worklet restart. No new audio buffer, fixed latency, processing allocation, or per-effect endpoint conversion was added. Physical listening and sustained Android/Linux/Windows device checks remain open.",
-    "qualification": "The Mix control is independently authored. Similarity to a source parameter does not establish copied implementation or sound parity."
+    "official_sources": [
+      "https://github.com/gbenselum/tonegrid-source/tree/a148f8d77df108d98e5be14ebc354c0a29e05820",
+      "https://github.com/gbenselum/tonegrid-source/tree/d1c6c58d9d4c36f3e6686228d0570c43df66004e"
+    ],
+    "implementation_commit": "e29f61d0773eb066d9fd29234609a26e17497e0d",
+    "status": "Project-authored per-band Clean/Dist2/Dist3 harmonic modes are published in e29f61d0773eb066d9fd29234609a26e17497e0d on upstream main. Clean remains the default; native preset v10 and browser scene v16 persist all three band modes, while older schemas default them to Clean. Live mode changes crossfade over 8 ms. The local Guitar-TECHS browser path restores base and partial scene state on the same AudioWorklet with no silent blocks or memory growth. No callback allocation, audio buffer, fixed latency, or per-effect endpoint conversion was added. Android full-graph preset integration, physical listening, and sustained endpoint checks remain open.",
+    "qualification": "The source reference is the unmerged ToneGrid feature/bassv1 snapshot; the default branch is separately pinned to d1c6c58. The original ToneGrid application is AGPL-3.0-only. These independently authored shaping modes do not claim source, algorithm, control, or sound parity."
   },
   "continuation_cursor": {
     "task": "Flagship effects implementation and capability audit",
@@ -50,6 +58,52 @@
     "qualification": "The project Chorus phase reset is covered across native and browser/WASM with retained state; the official manual documents generic LFO-based TAP reset but does not explicitly name Chorus or its phase. Continue the exact-source Stadium audit while preserving the blocked 3 OSC Synth question and all independent research queues."
   },
   "completed_checkpoints": [
+    {
+      "name": "MBC per-band harmonic modes — native v10 / browser scene v16",
+      "date": "2026-12-19",
+      "device": "AMD Ryzen 9 5950X Release benchmark and HeadlessChrome 151 using the existing local prerecorded Guitar-TECHS stereo DI. Native Linux JACK and Windows WASAPI preset paths were automated; no physical endpoint was tested.",
+      "feature": "Add independently selectable project-authored Clean, Dist2, and Dist3 harmonic shaping to each existing Low/Mid/High Dynamics Multiband Compressor band. Keep Clean as the safe default and persist the modes without adding a picker row. This is not ToneGrid DSP or sound parity.",
+      "category": "Dynamics / multiband compressor per-band harmonic modes",
+      "picker_index": 45,
+      "display_number": 46,
+      "project_controls": {
+        "bands": [
+          "low",
+          "mid",
+          "high"
+        ],
+        "modes": [
+          "clean",
+          "dist2",
+          "dist3"
+        ],
+        "default": "clean",
+        "transition_ms": 8,
+        "native_preset_schema": 10,
+        "browser_scene_schema": 16,
+        "native_legacy_schemas": "v1-v9 default every band to Clean",
+        "browser_legacy_schemas": "v1-v15 default every band to Clean",
+        "scope": "existing MBC; native presets, browser scenes/share/library, Linux and Windows saved-preset paths"
+      },
+      "verification": {
+        "automated_targets": "Passed: `make -s test-multiband-compressor test-preset-document test-preset-graph-runtime test-linux-jack-preset-graph test-windows-preset-host web-test-multiband-compressor-cached web-test-scene-share web-test-preset-share web-test-preset-library web-test-diagnostics` and `make -s test-docs`; `git diff --check` passed. The Windows preset-host target includes MinGW build and preset-host CLI smoke coverage.",
+        "preset_scene_continuity": "HeadlessChrome 151 with local Guitar-TECHS stereo DI applies Dist2 and Dist3, imports native v10 state, and restores a partial scene override without changing Mix, Peak Maximize, or unaffected band modes. The same AudioWorklet remains active; transitions have no silent blocks and effect/chain/WASM memory remains stable at 2,496 / 103,907,252 / 120,848,384 B. The existing cached full effect-switch continuity regression also passes.",
+        "cpu_memory_latency": "AMD Ryzen 9 5950X Release at 48 kHz stereo/128 frames, 2.6667 ms callback budget, 3,000 warm-up and 20,000 measured callbacks: Clean mean/p50/p95/p99/p99.9/max is 0.4331/0.4204/0.4609/0.7467/1.0459/2.1942%; Dist2 Mid is 0.4259/0.4133/0.4170/0.7643/0.9698/2.0130%; Dist3 Mid is 0.4196/0.4088/0.4144/0.7335/0.9345/2.0003%; switching is 0.4251/0.4125/0.4586/0.7489/0.9814/5.3064%. All had zero processing allocations, deadline misses, and fixed latency. Timing noise does not establish a mode's marginal CPU cost. Native MBC state is 2,528 B (+160 B); active browser/WASM MBC state is 2,496 B (+148 B).",
+        "audio_boundary": "Input is decoded once at the host boundary, all effects share the Float32 chain, and final output is encoded once. No per-effect ADC/DAC or PCM conversion was added.",
+        "documentation": "README.md, IMPLEMENTATION_CHECKLIST.md, FLAGSHIP_EFFECT_COMPARISON.md, and LATENCY_AND_QUALITY.md record the modes, migrations, performance, memory, continuity, source qualification, and audio boundary."
+      },
+      "remaining": [
+        "Integrate the browser/native preset graph into a supported Android full-graph route and test prepared no-gap switching on a target device.",
+        "Perform human listening and sustained physical Linux/Windows/Android endpoint timing."
+      ],
+      "official_sources": [
+        "https://github.com/gbenselum/tonegrid-source/tree/a148f8d77df108d98e5be14ebc354c0a29e05820",
+        "https://github.com/gbenselum/tonegrid-source/tree/d1c6c58d9d4c36f3e6686228d0570c43df66004e"
+      ],
+      "implementation_commit": "e29f61d0773eb066d9fd29234609a26e17497e0d",
+      "status": "Project-authored per-band Clean/Dist2/Dist3 harmonic modes are published in e29f61d0773eb066d9fd29234609a26e17497e0d on upstream main. Clean remains the default; native preset v10 and browser scene v16 persist all three band modes, while older schemas default them to Clean. Live mode changes crossfade over 8 ms. The local Guitar-TECHS browser path restores base and partial scene state on the same AudioWorklet with no silent blocks or memory growth. No callback allocation, audio buffer, fixed latency, or per-effect endpoint conversion was added. Android full-graph preset integration, physical listening, and sustained endpoint checks remain open.",
+      "qualification": "The source reference is the unmerged ToneGrid feature/bassv1 snapshot; the default branch is separately pinned to d1c6c58. The original ToneGrid application is AGPL-3.0-only. These independently authored shaping modes do not claim source, algorithm, control, or sound parity."
+    },
     {
       "name": "MBC phase-aligned Mix — native v9 / browser scene v15",
       "date": "2026-12-19",
@@ -14574,20 +14628,20 @@
     }
   ],
   "previous_checkpoint": {
-    "name": "MBC browser scene persistence — Peak Maximize",
-    "date": "2026-12-19",
-    "category": "Dynamics / browser scene persistence",
-    "picker_index": 45,
-    "display_number": 46,
-    "status": "Browser scene/share persistence is published in 5ab45f9aaa973c41dfcdd7db397552fefcb1a8f3 and the bypassed-crossover warm-state fix is published in e1dce1719167318c9cfa3a65bca5a5badb5b556c on upstream main. The pre-fix combined MBC-enable/Peak-Maximize scene restore reached a 0.057218 adjacent-sample step against a 0.025504 limit. After the fix, three focused HeadlessChrome runs and the full continuity run measured 0.00993218 against a strict 0.02550357 bound, without silent blocks or an AudioWorklet restart. The native/host preset scope and physical device listening remain separate checks."
-  },
-  "current_checkpoint": {
     "name": "MBC phase-aligned Mix — native v9 / browser scene v15",
     "date": "2026-12-19",
     "category": "Dynamics / multiband compressor mix and persistence",
     "picker_index": 45,
     "display_number": 46,
     "status": "Project-authored phase-aligned dry/wet Mix is published on upstream main. Native preset schema v9 and browser scene schema v15 preserve the control; native v1-v8 and browser v1-v14 migrations default to 100% wet. The local Guitar-TECHS preset/scene path restores 60%/40%/60% without silent blocks or Worklet restart. No new audio buffer, fixed latency, processing allocation, or per-effect endpoint conversion was added. Physical listening and sustained Android/Linux/Windows device checks remain open."
+  },
+  "current_checkpoint": {
+    "name": "MBC per-band harmonic modes — native v10 / browser scene v16",
+    "date": "2026-12-19",
+    "category": "Dynamics / multiband compressor per-band harmonic modes",
+    "picker_index": 45,
+    "display_number": 46,
+    "status": "Project-authored per-band Clean/Dist2/Dist3 harmonic modes are published in e29f61d0773eb066d9fd29234609a26e17497e0d on upstream main. Clean remains the default; native preset v10 and browser scene v16 persist all three band modes, while older schemas default them to Clean. Live mode changes crossfade over 8 ms. The local Guitar-TECHS browser path restores base and partial scene state on the same AudioWorklet with no silent blocks or memory growth. No callback allocation, audio buffer, fixed latency, or per-effect endpoint conversion was added. Android full-graph preset integration, physical listening, and sustained endpoint checks remain open."
   },
   "next_research": [
     {
@@ -14880,6 +14934,52 @@
     }
   ],
   "active_goal_checkpoints": [
+    {
+      "name": "MBC per-band harmonic modes — native v10 / browser scene v16",
+      "date": "2026-12-19",
+      "device": "AMD Ryzen 9 5950X Release benchmark and HeadlessChrome 151 using the existing local prerecorded Guitar-TECHS stereo DI. Native Linux JACK and Windows WASAPI preset paths were automated; no physical endpoint was tested.",
+      "feature": "Add independently selectable project-authored Clean, Dist2, and Dist3 harmonic shaping to each existing Low/Mid/High Dynamics Multiband Compressor band. Keep Clean as the safe default and persist the modes without adding a picker row. This is not ToneGrid DSP or sound parity.",
+      "category": "Dynamics / multiband compressor per-band harmonic modes",
+      "picker_index": 45,
+      "display_number": 46,
+      "project_controls": {
+        "bands": [
+          "low",
+          "mid",
+          "high"
+        ],
+        "modes": [
+          "clean",
+          "dist2",
+          "dist3"
+        ],
+        "default": "clean",
+        "transition_ms": 8,
+        "native_preset_schema": 10,
+        "browser_scene_schema": 16,
+        "native_legacy_schemas": "v1-v9 default every band to Clean",
+        "browser_legacy_schemas": "v1-v15 default every band to Clean",
+        "scope": "existing MBC; native presets, browser scenes/share/library, Linux and Windows saved-preset paths"
+      },
+      "verification": {
+        "automated_targets": "Passed: `make -s test-multiband-compressor test-preset-document test-preset-graph-runtime test-linux-jack-preset-graph test-windows-preset-host web-test-multiband-compressor-cached web-test-scene-share web-test-preset-share web-test-preset-library web-test-diagnostics` and `make -s test-docs`; `git diff --check` passed. The Windows preset-host target includes MinGW build and preset-host CLI smoke coverage.",
+        "preset_scene_continuity": "HeadlessChrome 151 with local Guitar-TECHS stereo DI applies Dist2 and Dist3, imports native v10 state, and restores a partial scene override without changing Mix, Peak Maximize, or unaffected band modes. The same AudioWorklet remains active; transitions have no silent blocks and effect/chain/WASM memory remains stable at 2,496 / 103,907,252 / 120,848,384 B. The existing cached full effect-switch continuity regression also passes.",
+        "cpu_memory_latency": "AMD Ryzen 9 5950X Release at 48 kHz stereo/128 frames, 2.6667 ms callback budget, 3,000 warm-up and 20,000 measured callbacks: Clean mean/p50/p95/p99/p99.9/max is 0.4331/0.4204/0.4609/0.7467/1.0459/2.1942%; Dist2 Mid is 0.4259/0.4133/0.4170/0.7643/0.9698/2.0130%; Dist3 Mid is 0.4196/0.4088/0.4144/0.7335/0.9345/2.0003%; switching is 0.4251/0.4125/0.4586/0.7489/0.9814/5.3064%. All had zero processing allocations, deadline misses, and fixed latency. Timing noise does not establish a mode's marginal CPU cost. Native MBC state is 2,528 B (+160 B); active browser/WASM MBC state is 2,496 B (+148 B).",
+        "audio_boundary": "Input is decoded once at the host boundary, all effects share the Float32 chain, and final output is encoded once. No per-effect ADC/DAC or PCM conversion was added.",
+        "documentation": "README.md, IMPLEMENTATION_CHECKLIST.md, FLAGSHIP_EFFECT_COMPARISON.md, and LATENCY_AND_QUALITY.md record the modes, migrations, performance, memory, continuity, source qualification, and audio boundary."
+      },
+      "remaining": [
+        "Integrate the browser/native preset graph into a supported Android full-graph route and test prepared no-gap switching on a target device.",
+        "Perform human listening and sustained physical Linux/Windows/Android endpoint timing."
+      ],
+      "official_sources": [
+        "https://github.com/gbenselum/tonegrid-source/tree/a148f8d77df108d98e5be14ebc354c0a29e05820",
+        "https://github.com/gbenselum/tonegrid-source/tree/d1c6c58d9d4c36f3e6686228d0570c43df66004e"
+      ],
+      "implementation_commit": "e29f61d0773eb066d9fd29234609a26e17497e0d",
+      "status": "Project-authored per-band Clean/Dist2/Dist3 harmonic modes are published in e29f61d0773eb066d9fd29234609a26e17497e0d on upstream main. Clean remains the default; native preset v10 and browser scene v16 persist all three band modes, while older schemas default them to Clean. Live mode changes crossfade over 8 ms. The local Guitar-TECHS browser path restores base and partial scene state on the same AudioWorklet with no silent blocks or memory growth. No callback allocation, audio buffer, fixed latency, or per-effect endpoint conversion was added. Android full-graph preset integration, physical listening, and sustained endpoint checks remain open.",
+      "qualification": "The source reference is the unmerged ToneGrid feature/bassv1 snapshot; the default branch is separately pinned to d1c6c58. The original ToneGrid application is AGPL-3.0-only. These independently authored shaping modes do not claim source, algorithm, control, or sound parity."
+    },
     {
       "name": "MBC phase-aligned Mix — native v9 / browser scene v15",
       "date": "2026-12-19",

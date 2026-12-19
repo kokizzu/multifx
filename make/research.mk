@@ -179,6 +179,19 @@ verify-mbc-mix-checkpoint:
 test-mbc-mix-checkpoint:
 	$(PYTHON) scripts/test_mbc_mix_checkpoint.py
 
+.PHONY: plan-mbc-harmonic-modes-checkpoint apply-mbc-harmonic-modes-checkpoint verify-mbc-harmonic-modes-checkpoint test-mbc-harmonic-modes-checkpoint
+plan-mbc-harmonic-modes-checkpoint:
+	$(PYTHON) scripts/record_mbc_harmonic_modes_checkpoint.py plan
+
+apply-mbc-harmonic-modes-checkpoint:
+	$(PYTHON) scripts/record_mbc_harmonic_modes_checkpoint.py apply
+
+verify-mbc-harmonic-modes-checkpoint:
+	$(PYTHON) scripts/record_mbc_harmonic_modes_checkpoint.py verify
+
+test-mbc-harmonic-modes-checkpoint:
+	$(PYTHON) scripts/test_mbc_harmonic_modes_checkpoint.py
+
 .PHONY: plan-fender-studio-delay-tap-tempo-checkpoint
 .PHONY: apply-fender-studio-delay-tap-tempo-checkpoint
 .PHONY: verify-fender-studio-delay-tap-tempo-checkpoint
