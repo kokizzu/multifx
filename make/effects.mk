@@ -675,7 +675,7 @@ inspect-heliosphere-integration-context:
 	$(PYTHON) scripts/inspect_heliosphere_integration_context.py
 
 
-.PHONY: test-xr1-cabinet-ir test-xr1-cabinet-ir-filters web-test-xr1-cabinet-ir-filters test-cabinet-ir-library-browser web-smoke-cabinet-ir-library web-test-cabinet-ir-library bench-xr1-cabinet-ir-filters
+.PHONY: test-xr1-cabinet-ir test-xr1-cabinet-ir-filters web-test-xr1-cabinet-ir-filters test-cabinet-ir-library-browser web-smoke-cabinet-ir-library web-test-cabinet-ir-library test-cabinet-ir-library-native bench-xr1-cabinet-ir-filters
 test-xr1-cabinet-ir:
 	$(PYTHON) scripts/run_cmake.py test --test-filter tabletfx_cabinet_ir_tests
 
@@ -697,6 +697,10 @@ web-smoke-cabinet-ir-library: test-cabinet-ir-library-browser
 
 web-test-cabinet-ir-library: web-build test-cabinet-ir-library-browser
 	$(PYTHON) scripts/web.py test-xr1-cabinet-ir-filters
+
+# Native user/factory Cabinet IR index scan and provenance validation.
+test-cabinet-ir-library-native:
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_cabinet_ir_library_tests --test-filter '^tabletfx_cabinet_ir_library_tests$$' --verbose
 
 bench-xr1-cabinet-ir-filters:
 	$(PYTHON) scripts/run_cmake.py bench-xr1-cabinet-ir-filters

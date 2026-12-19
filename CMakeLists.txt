@@ -813,6 +813,12 @@ add_library(tabletfx_nam_inspector STATIC
     src/nam/sha256.cpp)
 target_include_directories(tabletfx_nam_inspector PUBLIC include)
 
+add_library(tabletfx_cabinet_ir_library STATIC
+    src/audio/cabinet_ir_library.cpp)
+target_include_directories(tabletfx_cabinet_ir_library PUBLIC include)
+target_link_libraries(tabletfx_cabinet_ir_library
+    PUBLIC tabletfx_core tabletfx_nam_inspector)
+
 add_library(tabletfx_nam_runtime_objects OBJECT
     src/nam/model_runtime.cpp
     src/nam/post_processor.cpp
@@ -1260,6 +1266,13 @@ add_test(NAME tabletfx_prime_global_eq_tests COMMAND tabletfx_prime_global_eq_te
         PRIVATE tabletfx_core tabletfx_nam_runtime)
     add_test(NAME tabletfx_preset_graph_cabinet_ir_tests
         COMMAND tabletfx_preset_graph_cabinet_ir_tests)
+
+    add_executable(tabletfx_cabinet_ir_library_tests
+        tests/test_cabinet_ir_library.cpp)
+    target_link_libraries(tabletfx_cabinet_ir_library_tests
+        PRIVATE tabletfx_cabinet_ir_library)
+    add_test(NAME tabletfx_cabinet_ir_library_tests
+        COMMAND tabletfx_cabinet_ir_library_tests)
 
     add_executable(tabletfx_octave_divider_tests tests/test_octave_divider.cpp)
     target_link_libraries(tabletfx_octave_divider_tests PRIVATE tabletfx_core)
