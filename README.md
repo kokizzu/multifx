@@ -170,9 +170,13 @@ and NAM characters, 4x oversampling for Mid/High, a Mid+High cabinet path, an
 optional custom 512-tap mono FIR, pre-drive band filters, Mid presence, seven
 post-EQ bands, per-band levels/mute/solo, and Blend. The project ThreeBandDrive
 now has independently authored selectable modes and optional 4x processing in
-native, browser/WASM, and Windows paths; its integrated cabinet/IR, post-EQ,
-Linux/Android routes, and saved state remain open. ToneGrid does not publish a
-measured end-to-end latency for these branch paths. Its source compensates
+native, browser/WASM, and Windows paths. A native-only bounded FIR core accepts
+1–512 finite mono taps in [-16, 16], defaults off, and filters only the shaped
+Mid+High sum. It has no user-facing file loader or live IR replacement, preset
+state, or browser/Windows/Linux/Android control. Arbitrary IR group delay and
+phase are not aligned to the clean Low or dry path; the seven-band post-EQ also
+remains open. ToneGrid does not publish a measured end-to-end latency for these
+branch paths. Its source compensates
 Low/dry against the oversampled Mid stage, but cabinet/IR delay and phase are
 not aligned to the clean Low band, and NAM bypasses the oversampler. Filter
 preparation and some mode switches occur abruptly in the source. Multifx's
@@ -210,9 +214,10 @@ partial core and a Windows WASAPI live-host route. The host prepares the
 processor before capture, keeps the shared Float32 graph, and uses the existing
 256-frame effect transition for bypass/re-enable. The project now also offers
 optional, independently authored 4x Mid/High processing with 12-frame aligned
-latency and a 10 ms quality crossfade; it does not copy ToneGrid's oversampler
-or claim DSP or sound parity. The cabinet/IR, post-EQ, saved-state, and Linux
-live-host routes remain open. The separate Bass Rack spectrum panel does not
+latency and a 10 ms quality crossfade, plus a native fixed-capacity custom FIR
+core. Neither copies ToneGrid DSP or claims sound parity. User-facing IR import,
+phase alignment to Low/dry, post-EQ, saved state, and browser/Windows/Linux/
+Android controls remain open. The separate Bass Rack spectrum panel does not
 implement TRI-DRIVE or the branch's eight macro presets and serialization. The
 categorized browser/WASM picker also exposes
 ID 163 and verifies neutral passthrough plus live on/off continuity on the same

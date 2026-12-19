@@ -7923,3 +7923,33 @@ memory is 103,907,344 B, and WASM memory is 120,848,384 B across the smoke.
 Browser callback CPU could not be measured from this run and is not inferred
 from native timings. Physical listening, endpoint playback, saved-preset
 integration, and Linux/Android live routes remain open.
+
+### Bounded custom FIR core (2026-12-19)
+
+The published native-only `ThreeBandDrive` core stores at most 512 finite mono
+coefficients in the range [-16, 16] and rejects invalid replacements without
+discarding the current coefficients. It is disabled by default, warms fixed
+stereo history, and ramps enable/disable over 10 ms. It filters only the shaped
+Mid+High sum; Low remains outside the FIR. Updating/clearing coefficients is a
+stopped-processing operation, not a live callback action. This core has no file
+loader, host UI, browser/WASM route, Windows route, Linux/Android route, or
+preset persistence. It adds no partition/block buffering, but arbitrary impulse
+group delay and phase remain unmeasured and unaligned with Low and dry audio.
+
+`make -s test-three-band-drive` passes tap bounds/finite-value validation,
+failed-replacement preservation, scalar stereo-reference output, block
+partition invariance, default-off bit-identical output, bypass/re-enable
+continuity, and zero process allocations. The benchmark uses an AMD Ryzen 9
+5950X, GCC 13.3.0 Release, 48 kHz stereo, 128-frame blocks (2.667 ms budget),
+3,000 warm-up callbacks, and 20,000 measured callbacks:
+
+| Profile | State | p50 | p95 | p99 | p99.9 | Maximum | Deadline misses | Allocations |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 512-tap FIR | 7,920 B | 3.253% | 4.044% | 4.286% | 5.002% | 7.400% | 0/20,000 | 0 |
+| 4x + 512-tap FIR | 7,920 B | 5.259% | 5.651% | 6.655% | 7.976% | 65.355% | 0/20,000 | 0 |
+
+The combined profile's 65.355% maximum was a 1.743 ms scheduling outlier and
+remained below the 2.667 ms callback deadline. These are one-host processor
+measurements, not browser, Windows-device, Android, or whole-chain guarantees.
+The sample-level impulse delay is a property of the chosen coefficients and is
+not yet compensated on the clean Low or block-Mix dry path.

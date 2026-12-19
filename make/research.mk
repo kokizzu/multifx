@@ -1444,6 +1444,23 @@ verify-tonegrid-tridrive-oversampling-checkpoint:
 test-tonegrid-tridrive-oversampling-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_tridrive_oversampling_checkpoint.py
 
+# Record the published native ThreeBandDrive bounded custom-FIR core.
+.PHONY: plan-tonegrid-tridrive-fir-checkpoint \
+	apply-tonegrid-tridrive-fir-checkpoint \
+	verify-tonegrid-tridrive-fir-checkpoint \
+	test-tonegrid-tridrive-fir-checkpoint
+plan-tonegrid-tridrive-fir-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_tridrive_fir_checkpoint.py plan
+
+apply-tonegrid-tridrive-fir-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_tridrive_fir_checkpoint.py apply
+
+verify-tonegrid-tridrive-fir-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_tridrive_fir_checkpoint.py verify
+
+test-tonegrid-tridrive-fir-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_tridrive_fir_checkpoint.py
+
 # Local LEARN notebook publication ledger; does not advance the independent
 # flagship checkpoint, cursors, or general research queue.
 .PHONY: plan-tonegrid-learn-notebook-checkpoint \
