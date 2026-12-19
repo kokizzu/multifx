@@ -19,6 +19,7 @@ namespace tabletfx::nam {
 enum class ModelRuntimeErrorCode {
     IoFailure,
     InvalidOptions,
+    ModelIdentityMismatch,
     WeightsHashMismatch,
     UnsupportedArchitecture,
     UnsupportedSampleRate,
@@ -35,10 +36,23 @@ private:
     ModelRuntimeErrorCode code_;
 };
 
+// A2 models that implement nam::SlimmableModel can trade network size for CPU
+// cost. The Full value is the format default and leaves non-slimmable models
+// unchanged.
+enum class ModelQuality : std::uint8_t {
+    Full,
+    Lite,
+};
+
 struct ModelRuntimeOptions {
     double sample_rate_hz = 48000.0;
     std::size_t max_block_frames = 128U;
     InspectionLimits inspection_limits{};
+    ModelQuality model_quality = ModelQuality::Full;
+    // Optional exact whole-file SHA-256 identity for persisted model-specific
+    // preferences. Lite requires this identity so a preference cannot silently
+    // carry over when a preset's NAM asset changes.
+    std::optional<std::string> expected_model_file_sha256;
     // Model-specific pre-inference listening compensation. This is a digital
     // level adjustment, not interface calibration or global Input Trim.
     float input_compensation_db = 0.0F;
@@ -84,6 +98,8 @@ public:
     [[nodiscard]] std::size_t memory_bytes() const noexcept override;
     [[nodiscard]] const Inspection& inspection() const noexcept;
     [[nodiscard]] bool weights_hash_verified() const noexcept;
+    [[nodiscard]] ModelQuality model_quality() const noexcept;
+    [[nodiscard]] bool slimmable_quality_applied() const noexcept;
     [[nodiscard]] bool processing_failed() const noexcept;
     [[nodiscard]] std::size_t scratch_bytes() const noexcept;
     [[nodiscard]] std::size_t model_weight_payload_bytes() const noexcept;

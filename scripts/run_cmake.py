@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import os
 from pathlib import Path
 import platform
@@ -874,6 +875,26 @@ def bench_nam_model_runtime(cmake: str) -> None:
          "--input-calibration-reference-dbu", "20.76"])
 
 
+def bench_nam_model_quality(cmake: str) -> None:
+    configure(cmake)
+    target = "tabletfx_nam_model_runtime_bench"
+    run([cmake, "--build", str(BUILD_DIR), "--target", target,
+         "--parallel", str(min(4, os.cpu_count() or 1))])
+    print(f"CPU: {cpu_name()}")
+    executable = BUILD_DIR / (target + (".exe" if os.name == "nt" else ""))
+    model = ROOT / "third_party/NeuralAmpModelerCore/example_models/A2.nam"
+    guitar = ROOT / (
+        "testdata/reference_audio/guitar-techs-p3-music/P3_music/audio/"
+        "directinput/directinput_01.wav"
+    )
+    model_sha256 = hashlib.sha256(model.read_bytes()).hexdigest()
+    for quality in ("full", "lite"):
+        run([str(executable), str(model), str(guitar),
+             "--model-quality", quality,
+             "--model-file-sha256", model_sha256,
+             "--quality-only"])
+
+
 def bench_preset_graph_runtime(cmake: str) -> None:
     configure(cmake)
     target = "tabletfx_preset_graph_runtime_bench"
@@ -961,6 +982,7 @@ def main() -> None:
             "bench-guitar-graphic-eq",
             "bench-adt-spread",
             "bench-nam-model-runtime",
+            "bench-nam-model-quality",
             "bench-preset-graph-runtime",
             "bench-output-dsp",
             "bench-wasapi-nam-model-route",
@@ -1352,6 +1374,8 @@ def main() -> None:
         bench_adt_spread(cmake)
     elif action == "bench-nam-model-runtime":
         bench_nam_model_runtime(cmake)
+    elif action == "bench-nam-model-quality":
+        bench_nam_model_quality(cmake)
     elif action == "bench-preset-graph-runtime":
         bench_preset_graph_runtime(cmake)
     elif action == "bench-output-dsp":

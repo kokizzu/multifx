@@ -367,14 +367,22 @@ int main(int argc, char** argv) {
         std::cerr << "usage: tabletfx_nam_model_runtime_bench <model.nam> "
                      "<guitar-di.wav> [input-compensation-db] "
                      "[--input-compensation-db value] "
-                     "[--input-calibration-reference-dbu value]\n";
+                     "[--input-calibration-reference-dbu value] "
+                     "[--model-quality full|lite] "
+                     "[--model-file-sha256 hex] [--quality-only]\n";
         return 2;
     }
 
     try {
         float input_compensation_db = 0.0F;
         std::optional<double> input_calibration_reference_db_u;
-        if (argc == 4 && !std::string_view(argv[3]).starts_with("--")) {
+        tabletfx::nam::ModelQuality model_quality =
+            tabletfx::nam::ModelQuality::Full;
+        std::optional<std::string> expected_model_file_sha256;
+        bool quality_only = false;
+        bool legacy_compensation_value =
+            argc == 4 && !std::string_view(argv[3]).starts_with("--");
+        if (legacy_compensation_value) {
             const std::string_view text(argv[3]);
             const auto parsed = std::from_chars(text.data(),
                 text.data() + text.size(), input_compensation_db);
@@ -383,9 +391,13 @@ int main(int argc, char** argv) {
                 throw std::runtime_error("invalid legacy input compensation value");
             }
         }
-        for (int index = argc == 4 && !std::string_view(argv[3]).starts_with("--")
-                 ? argc : 3; index < argc;) {
+        for (int index = legacy_compensation_value ? argc : 3;
+             index < argc;) {
             const std::string_view option(argv[index++]);
+            if (option == "--quality-only") {
+                quality_only = true;
+                continue;
+            }
             if (index >= argc) {
                 throw std::runtime_error("NAM benchmark option is missing its value");
             }
@@ -406,6 +418,17 @@ int main(int argc, char** argv) {
                     throw std::runtime_error("invalid input calibration reference");
                 }
                 input_calibration_reference_db_u = value;
+            } else if (option == "--model-quality") {
+                if (text == "full") {
+                    model_quality = tabletfx::nam::ModelQuality::Full;
+                } else if (text == "lite") {
+                    model_quality = tabletfx::nam::ModelQuality::Lite;
+                } else {
+                    throw std::runtime_error(
+                        "model quality must be full or lite");
+                }
+            } else if (option == "--model-file-sha256") {
+                expected_model_file_sha256 = std::string(text);
             } else {
                 throw std::runtime_error("unknown NAM benchmark option");
             }
@@ -422,6 +445,8 @@ int main(int argc, char** argv) {
         options.input_compensation_db = input_compensation_db;
         options.input_calibration_reference_db_u =
             input_calibration_reference_db_u;
+        options.model_quality = model_quality;
+        options.expected_model_file_sha256 = expected_model_file_sha256;
         auto amp = tabletfx::nam::NamAmpModel::load_file(argv[1], options);
         const auto load_end = std::chrono::steady_clock::now();
         const auto rss_after_model = resident_bytes();
@@ -477,6 +502,12 @@ int main(int argc, char** argv) {
         std::cout << std::fixed << std::setprecision(4)
                   << "model=" << argv[1] << '\n'
                   << "model_architecture=" << amp.inspection().architecture_name << '\n'
+                  << "model_quality_requested="
+                  << (amp.model_quality() == tabletfx::nam::ModelQuality::Lite
+                          ? "lite" : "full") << '\n'
+                  << "slimmable_quality_applied="
+                  << (amp.slimmable_quality_applied() ? "true" : "false") << '\n'
+                  << "model_file_sha256=" << amp.inspection().file_sha256 << '\n'
                   << "sample_rate_hz=" << kSampleRate << '\n'
                   << "block_frames=" << kBlockFrames << '\n'
                   << "input_compensation_db=" << amp.input_compensation_db() << '\n'
@@ -515,6 +546,8 @@ int main(int argc, char** argv) {
                   << 100.0 * durations.back() / kBlockDeadlineMs << '\n'
                   << "mean_callback_ms=" << mean_ms << '\n'
                   << "deadline_misses=" << deadline_misses << '\n';
+
+        if (quality_only) return 0;
 
         tabletfx::nam::PostProcessingOptions normalization;
         normalization.normalization_enabled = true;

@@ -1218,6 +1218,9 @@ bool validate(const PresetDocument& document, std::string& error) {
                         "peak_maximize is supported only on Multiband Compressor stages");
         }
         if (stage.effect_id == "nam-amp") {
+            if (stage.effect_version != 1U && stage.effect_version != 2U) {
+                return fail(error, "unsupported NAM stage effect version");
+            }
             const Parameter* tone_tilt =
                 find_parameter(stage, "tone_tilt_gain_db");
             const auto* gain = tone_tilt == nullptr ||
@@ -1227,6 +1230,29 @@ bool validate(const PresetDocument& document, std::string& error) {
                 *gain > 6.0) {
                 return fail(error,
                             "NAM stage requires tone_tilt_gain_db within -6 through +6 dB");
+            }
+            const Parameter* model_quality =
+                find_parameter(stage, "model_quality");
+            const Parameter* quality_identity =
+                find_parameter(stage, "model_quality_sha256");
+            if (stage.effect_version == 1U) {
+                if (model_quality != nullptr || quality_identity != nullptr) {
+                    return fail(error,
+                                "NAM quality preferences require stage effect version 2");
+                }
+            } else {
+                const auto* quality = model_quality == nullptr ||
+                        model_quality->type != ParameterType::choice
+                    ? nullptr : std::get_if<std::string>(&model_quality->value);
+                const auto* identity = quality_identity == nullptr ||
+                        quality_identity->type != ParameterType::string
+                    ? nullptr : std::get_if<std::string>(&quality_identity->value);
+                if (quality == nullptr ||
+                    (*quality != "full" && *quality != "lite") ||
+                    identity == nullptr || !valid_sha256(*identity)) {
+                    return fail(error,
+                                "NAM v2 requires Full/Lite quality and an exact model SHA-256 identity");
+                }
             }
         }
     }
@@ -1264,6 +1290,31 @@ bool validate(const PresetDocument& document, std::string& error) {
         for (const auto& parameter : stage.parameters) {
             if (!asset_id_exists(asset_ids, parameter)) {
                 return fail(error, "stage parameter references an unknown asset ID");
+            }
+        }
+        if (stage.effect_id == "nam-amp" && stage.effect_version == 2U) {
+            const Parameter* model = find_parameter(stage, "model");
+            const Parameter* quality_identity_parameter =
+                find_parameter(stage, "model_quality_sha256");
+            const auto* model_id = model == nullptr ||
+                    model->type != ParameterType::asset
+                ? nullptr : std::get_if<std::string>(&model->value);
+            const auto* quality_identity =
+                quality_identity_parameter == nullptr ||
+                        quality_identity_parameter->type != ParameterType::string
+                    ? nullptr
+                    : std::get_if<std::string>(&quality_identity_parameter->value);
+            const auto asset = model_id == nullptr
+                ? document.assets.end()
+                : std::find_if(document.assets.begin(), document.assets.end(),
+                    [model_id](const AssetRef& item) {
+                        return item.id == *model_id &&
+                               item.kind == AssetKind::nam_model;
+                    });
+            if (asset == document.assets.end() || quality_identity == nullptr ||
+                asset->sha256 != *quality_identity) {
+                return fail(error,
+                            "NAM quality preference SHA-256 must match its exact NAM AssetRef");
             }
         }
     }
@@ -1381,6 +1432,21 @@ bool validate(const PresetDocument& document, std::string& error) {
                         harmonic_parameter_ids.end()) {
                     return fail(error,
                                 "Multiband Compressor scene contains an unsupported parameter");
+                }
+                if (stage->effect_id == "nam-amp" &&
+                    parameter.id == "model_quality_sha256") {
+                    return fail(error,
+                                "scene overrides cannot change a NAM quality identity");
+                }
+                if (stage->effect_id == "nam-amp" &&
+                    parameter.id == "model_quality") {
+                    const auto* quality = parameter.type == ParameterType::choice
+                        ? std::get_if<std::string>(&parameter.value) : nullptr;
+                    if (stage->effect_version != 2U || quality == nullptr ||
+                        (*quality != "full" && *quality != "lite")) {
+                        return fail(error,
+                                    "NAM scene quality must be Full or Lite on a v2 stage");
+                    }
                 }
                 const auto* base_parameter = find_parameter(*stage, parameter.id);
                 if (base_parameter == nullptr || base_parameter->type != parameter.type) {

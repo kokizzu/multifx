@@ -2,6 +2,7 @@
 
 #include "get_dsp.h"
 #include "json.hpp"
+#include "slimmable.h"
 #include "wavenet/a2_fast.h"
 
 #include <algorithm>
@@ -126,6 +127,14 @@ namespace {
         left.tone_tilt_gain_db == right.tone_tilt_gain_db;
 }
 
+[[nodiscard]] bool valid_file_sha256(const std::string& value) noexcept {
+    return value.size() == 64U &&
+        std::all_of(value.begin(), value.end(), [](const unsigned char digit) {
+            return (digit >= '0' && digit <= '9') ||
+                   (digit >= 'a' && digit <= 'f');
+        });
+}
+
 void validate_runtime_options(const ModelRuntimeOptions& options) {
     if (!std::isfinite(options.sample_rate_hz) ||
         options.sample_rate_hz < 8000.0 || options.sample_rate_hz > 384000.0 ||
@@ -133,6 +142,12 @@ void validate_runtime_options(const ModelRuntimeOptions& options) {
         options.max_block_frames > static_cast<std::size_t>(
                                        std::numeric_limits<int>::max()) ||
         options.inspection_limits.max_file_bytes == 0U ||
+        (options.model_quality != ModelQuality::Full &&
+         options.model_quality != ModelQuality::Lite) ||
+        (options.expected_model_file_sha256.has_value() &&
+         !valid_file_sha256(*options.expected_model_file_sha256)) ||
+        (options.model_quality == ModelQuality::Lite &&
+         !options.expected_model_file_sha256.has_value()) ||
         !std::isfinite(options.input_compensation_db) ||
         options.input_compensation_db < -24.0F ||
         options.input_compensation_db > 24.0F ||
@@ -187,6 +202,8 @@ struct NamAmpModel::Impl {
     std::size_t max_block_frames = 0U;
     std::size_t weight_payload_bytes = 0U;
     bool weights_hash_verified = false;
+    ModelQuality model_quality = ModelQuality::Full;
+    bool slimmable_quality_applied = false;
     std::atomic<bool> processing_failed{false};
 };
 
@@ -222,6 +239,11 @@ NamAmpModel NamAmpModel::load_document(
 
     Inspection inspection = inspect_nam_document(
         document, options.inspection_limits);
+    if (options.expected_model_file_sha256.has_value() &&
+        inspection.file_sha256 != *options.expected_model_file_sha256) {
+        throw ModelRuntimeError(ModelRuntimeErrorCode::ModelIdentityMismatch,
+                                "NAM model file SHA-256 does not match the saved quality preference identity");
+    }
     PostProcessor post_processors[2]{};
     for (PostProcessor& post_processor : post_processors) {
         if (!post_processor.prepare(options.sample_rate_hz,
@@ -286,6 +308,14 @@ NamAmpModel NamAmpModel::load_document(
         dsp->SetPrewarmOnReset(false);
         dsp->Reset(options.sample_rate_hz,
                    static_cast<int>(options.max_block_frames));
+        auto* const slimmable = dynamic_cast<::nam::SlimmableModel*>(dsp.get());
+        if (slimmable != nullptr) {
+            // Core implementations select/reset their target model here. This
+            // remains on the control thread and precedes the first prewarm and
+            // publication; ordinary A2 WaveNets do not implement this API.
+            slimmable->SetSlimmableSize(
+                options.model_quality == ModelQuality::Lite ? 0.0 : 1.0);
+        }
         dsp->prewarm();
     } catch (const ModelRuntimeError&) {
         throw;
@@ -331,6 +361,9 @@ NamAmpModel NamAmpModel::load_document(
     impl->tone_tilt_ramp_target_gain = tone_tilt_gain;
     impl->max_block_frames = options.max_block_frames;
     impl->weights_hash_verified = hash_verified;
+    impl->model_quality = options.model_quality;
+    impl->slimmable_quality_applied =
+        dynamic_cast<::nam::SlimmableModel*>(impl->dsp.get()) != nullptr;
     impl->weight_payload_bytes = impl->inspection.weight_count * sizeof(float);
     return NamAmpModel(std::move(impl));
 }
@@ -353,6 +386,14 @@ const Inspection& NamAmpModel::inspection() const noexcept {
 
 bool NamAmpModel::weights_hash_verified() const noexcept {
     return impl_ && impl_->weights_hash_verified;
+}
+
+ModelQuality NamAmpModel::model_quality() const noexcept {
+    return impl_ ? impl_->model_quality : ModelQuality::Full;
+}
+
+bool NamAmpModel::slimmable_quality_applied() const noexcept {
+    return impl_ && impl_->slimmable_quality_applied;
 }
 
 bool NamAmpModel::processing_failed() const noexcept {

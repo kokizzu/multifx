@@ -2,6 +2,7 @@
 
 #include "tabletfx/audio/realtime_effect_graph_switcher.hpp"
 #include "tabletfx/wav.hpp"
+#include "../third_party/NeuralAmpModelerCore/Dependencies/nlohmann/json.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -248,6 +249,101 @@ void test_in_memory_a2_load_matches_file_runtime() {
     }
     require(oversized_rejected,
             "in-memory NAM loading ignored its serialized document size bound");
+}
+
+void test_slimmable_model_quality_is_identity_bound_and_defaults_to_full() {
+    const std::filesystem::path root(TABLETFX_SOURCE_DIR);
+    const auto model_path = root /
+        "third_party/NeuralAmpModelerCore/example_models/A2.nam";
+    const auto guitar_path = root /
+        "testdata/reference_audio/guitar-techs-p3-music/P3_music/audio/"
+        "directinput/directinput_01.wav";
+    const auto identity = tabletfx::nam::inspect_nam_file(model_path).file_sha256;
+    const auto guitar = tabletfx::read_wav(guitar_path);
+
+    tabletfx::nam::ModelRuntimeOptions full_options;
+    auto full = tabletfx::nam::NamAmpModel::load_file(model_path, full_options);
+    require(full.model_quality() == tabletfx::nam::ModelQuality::Full &&
+                full.slimmable_quality_applied(),
+            "A2 defaults to Full and applies its SlimmableModel selection before prewarm");
+
+    tabletfx::nam::ModelRuntimeOptions lite_options;
+    lite_options.model_quality = tabletfx::nam::ModelQuality::Lite;
+    lite_options.expected_model_file_sha256 = identity;
+    auto lite = tabletfx::nam::NamAmpModel::load_file(model_path, lite_options);
+    require(lite.model_quality() == tabletfx::nam::ModelQuality::Lite &&
+                lite.slimmable_quality_applied(),
+            "Lite is applied to the exact identified SlimmableContainer model");
+
+    constexpr std::size_t frames = 2048U;
+    std::vector<float> full_audio(guitar.interleaved.begin(),
+        guitar.interleaved.begin() + static_cast<std::ptrdiff_t>(frames * 2U));
+    std::vector<float> lite_audio = full_audio;
+    full.process(full_audio, 2U);
+    lite.process(lite_audio, 2U);
+    require(!full.processing_failed() && !lite.processing_failed() &&
+                std::all_of(lite_audio.begin(), lite_audio.end(),
+                            [](float value) { return std::isfinite(value); }) &&
+                full_audio != lite_audio,
+            "Lite A2 selection produces finite output that differs from Full");
+
+    tabletfx::nam::ModelRuntimeOptions unbound_lite;
+    unbound_lite.model_quality = tabletfx::nam::ModelQuality::Lite;
+    bool missing_identity_rejected = false;
+    try {
+        (void)tabletfx::nam::NamAmpModel::load_file(model_path, unbound_lite);
+    } catch (const tabletfx::nam::ModelRuntimeError& error) {
+        missing_identity_rejected = error.code() ==
+            tabletfx::nam::ModelRuntimeErrorCode::InvalidOptions;
+    }
+    require(missing_identity_rejected,
+            "Lite preference without an exact model identity is rejected");
+
+    auto mismatched_lite = lite_options;
+    mismatched_lite.expected_model_file_sha256 = std::string(64U, '0');
+    bool mismatched_identity_rejected = false;
+    try {
+        (void)tabletfx::nam::NamAmpModel::load_file(model_path, mismatched_lite);
+    } catch (const tabletfx::nam::ModelRuntimeError& error) {
+        mismatched_identity_rejected = error.code() ==
+            tabletfx::nam::ModelRuntimeErrorCode::ModelIdentityMismatch;
+    }
+    require(mismatched_identity_rejected,
+            "Lite preference for a different file is rejected before Core loading");
+
+    // The native A2 container's Full child is itself a valid non-slimmable A2
+    // WaveNet. A Lite request for that exact file must not alter the model.
+    std::ifstream source(model_path, std::ios::binary);
+    require(static_cast<bool>(source), "A2 container model can be reopened");
+    nlohmann::json container = nlohmann::json::parse(
+        std::istreambuf_iterator<char>(source),
+        std::istreambuf_iterator<char>());
+    nlohmann::json non_slimmable = container.at("config").at("submodels")
+        .back().at("model");
+    non_slimmable["sample_rate"] = 48000;
+    std::string non_slimmable_document = non_slimmable.dump();
+    tabletfx::nam::Inspection non_slimmable_inspection =
+        tabletfx::nam::inspect_nam_document(non_slimmable_document);
+    tabletfx::nam::ModelRuntimeOptions non_slimmable_lite_options;
+    non_slimmable_lite_options.model_quality =
+        tabletfx::nam::ModelQuality::Lite;
+    non_slimmable_lite_options.expected_model_file_sha256 =
+        non_slimmable_inspection.file_sha256;
+    auto non_slimmable_lite = tabletfx::nam::NamAmpModel::load_document(
+        non_slimmable_document, non_slimmable_lite_options);
+    tabletfx::nam::ModelRuntimeOptions non_slimmable_full_options;
+    auto non_slimmable_full = tabletfx::nam::NamAmpModel::load_document(
+        std::move(non_slimmable_document), non_slimmable_full_options);
+    require(!non_slimmable_lite.slimmable_quality_applied() &&
+                !non_slimmable_full.slimmable_quality_applied(),
+            "A2 WaveNet models without nam::SlimmableModel remain unmodified");
+    std::vector<float> non_slimmable_lite_audio(guitar.interleaved.begin(),
+        guitar.interleaved.begin() + static_cast<std::ptrdiff_t>(frames * 2U));
+    std::vector<float> non_slimmable_full_audio = non_slimmable_lite_audio;
+    non_slimmable_lite.process(non_slimmable_lite_audio, 2U);
+    non_slimmable_full.process(non_slimmable_full_audio, 2U);
+    require(non_slimmable_lite_audio == non_slimmable_full_audio,
+            "a Lite preference does not change non-slimmable A2 audio");
 }
 
 void test_nam_metadata_drives_post_model_processing() {
@@ -874,6 +970,22 @@ void test_rate_and_architecture_limits() {
     }
     std::error_code ignored;
     std::filesystem::remove(linear_path, ignored);
+
+    const auto a1_path = root /
+        "third_party/NeuralAmpModelerCore/example_models/wavenet_a1_standard.nam";
+    tabletfx::nam::ModelRuntimeOptions a1_lite_options;
+    a1_lite_options.model_quality = tabletfx::nam::ModelQuality::Lite;
+    a1_lite_options.expected_model_file_sha256 =
+        tabletfx::nam::inspect_nam_file(a1_path).file_sha256;
+    bool a1_stays_unsupported = false;
+    try {
+        (void)tabletfx::nam::NamAmpModel::load_file(a1_path, a1_lite_options);
+    } catch (const tabletfx::nam::ModelRuntimeError& error) {
+        a1_stays_unsupported = error.code() ==
+            tabletfx::nam::ModelRuntimeErrorCode::UnsupportedArchitecture;
+    }
+    require(a1_stays_unsupported,
+            "A1 remains outside A2 Full/Lite selection and is not reinterpreted");
 }
 
 } // namespace
@@ -897,6 +1009,7 @@ int main() {
         test_hash_claim_mismatch_is_rejected_before_architecture_loading();
         test_a2_runtime_on_local_prerecorded_guitar();
         test_in_memory_a2_load_matches_file_runtime();
+        test_slimmable_model_quality_is_identity_bound_and_defaults_to_full();
         test_nam_metadata_drives_post_model_processing();
         test_model_input_compensation_is_pre_model_and_bounded();
         test_per_nam_tone_tilt_live_edit_is_smoothed_and_allocation_free();

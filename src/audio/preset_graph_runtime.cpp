@@ -165,20 +165,46 @@ bool resolve_asset_path(const std::filesystem::path& asset_root,
 bool build_nam_options(const preset::Stage& stage,
                        tabletfx::nam::ModelRuntimeOptions& options,
                        std::string& asset_id, std::string& error) {
-    constexpr std::array<std::string_view, 21U> allowed{
+    constexpr std::array<std::string_view, 23U> allowed{
         "model", "input_compensation_db", "normalization_enabled",
         "normalization_trim_db", "amp_eq_enabled", "amp_eq_bass_db",
         "amp_eq_mid_db", "amp_eq_treble_db", "amp_eq_low_cut_enabled",
         "amp_eq_low_cut_hz", "amp_eq_high_cut_enabled", "amp_eq_high_cut_hz",
         "amp_eq_low_mid_hz", "amp_eq_low_mid_db", "amp_eq_low_mid_q",
         "amp_eq_presence_hz", "amp_eq_presence_db", "amp_eq_presence_q",
-        "amp_eq_depth_db", "amp_eq_depth_hz", "tone_tilt_gain_db"};
+        "amp_eq_depth_db", "amp_eq_depth_hz", "tone_tilt_gain_db",
+        "model_quality", "model_quality_sha256"};
     if (!only_parameters(stage, allowed, error) ||
         !asset_parameter(stage, "model", asset_id, error)) {
         return false;
     }
 
     options.max_block_frames = 128U;
+    if (stage.effect_version == 2U) {
+        constexpr std::array<std::string_view, 2U> model_qualities{
+            "full", "lite"};
+        std::string model_quality;
+        if (!choice_value(stage, "model_quality", "full", model_qualities,
+                          model_quality, error)) {
+            return false;
+        }
+        const auto identity = std::find_if(
+            stage.parameters.begin(), stage.parameters.end(),
+            [](const preset::Parameter& parameter) {
+                return parameter.id == "model_quality_sha256";
+            });
+        const auto* identity_value = identity == stage.parameters.end() ||
+                identity->type != preset::ParameterType::string
+            ? nullptr : std::get_if<std::string>(&identity->value);
+        if (identity_value == nullptr || identity_value->size() != 64U) {
+            error = "NAM v2 requires an exact model SHA-256 quality identity";
+            return false;
+        }
+        options.model_quality = model_quality == "lite"
+            ? tabletfx::nam::ModelQuality::Lite
+            : tabletfx::nam::ModelQuality::Full;
+        options.expected_model_file_sha256 = *identity_value;
+    }
     float value = 0.0F;
     if (!parameter_value(stage, "input_compensation_db", 0.0, -24.0, 24.0,
                          value, error)) return false;
@@ -551,7 +577,9 @@ struct PresetGraphRuntime::Impl final {
             "band_9_db", "band_10_db"};
         for (std::size_t index = 0U; index < stages.size(); ++index) {
             const auto& stage = stages[index];
-            if (stage.effect_version != 1U) {
+            if (stage.effect_version != 1U &&
+                !(stage.effect_id == "nam-amp" &&
+                  stage.effect_version == 2U)) {
                 error = "unsupported effect version for '" + stage.effect_id + "'";
                 return nullptr;
             }
@@ -842,6 +870,13 @@ struct PresetGraphRuntime::Impl final {
                     error = "NAM stage model reference does not select a NAM asset";
                     return nullptr;
                 }
+                if (stage.effect_version == 2U &&
+                    (!options.expected_model_file_sha256.has_value() ||
+                     *options.expected_model_file_sha256 != asset->sha256)) {
+                    error = "NAM quality preference identity does not match its AssetRef";
+                    return nullptr;
+                }
+                options.expected_model_file_sha256 = asset->sha256;
                 if (!stage.enabled) {
                     // A bypassed model slot must be cheap: do not load weights,
                     // prewarm NAM Core, or spend inference CPU until a scene

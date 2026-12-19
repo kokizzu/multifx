@@ -2135,6 +2135,71 @@ PresetDocument make_nam_graph_document(const std::filesystem::path& model_path,
     return result;
 }
 
+void test_preset_graph_applies_persisted_nam_quality_choice() {
+    const std::filesystem::path root(TABLETFX_SOURCE_DIR);
+    const auto model_root = root /
+        "third_party/NeuralAmpModelerCore/example_models";
+    const auto model_path = model_root / "A2.nam";
+    const auto guitar_path = root /
+        "testdata/reference_audio/guitar-techs-p3-music/P3_music/audio/"
+        "directinput/directinput_01.wav";
+    const auto guitar = tabletfx::read_wav(guitar_path);
+
+    auto full_document = make_nam_graph_document(
+        model_path, "preset.nam-quality-full", true);
+    auto lite_document = make_nam_graph_document(
+        model_path, "preset.nam-quality-lite", true);
+    auto& lite_stage = lite_document.stages.front();
+    lite_stage.effect_version = 2U;
+    lite_stage.parameters.push_back(
+        choice("model_quality", "lite"));
+    lite_stage.parameters.push_back(Parameter{
+        "model_quality_sha256", ParameterType::string,
+        lite_document.assets.front().sha256});
+    std::string error;
+    require(validate(full_document, error) && validate(lite_document, error),
+            "NAM Full and identity-bound Lite stage documents validate");
+
+    PresetGraphRuntime full_runtime;
+    PresetGraphRuntime lite_runtime;
+    require(full_runtime.configure(48000.0F, 2U, 128U, error) &&
+                lite_runtime.configure(48000.0F, 2U, 128U, error) &&
+                full_runtime.load_initial(full_document, {}, model_root, error) &&
+                lite_runtime.load_initial(lite_document, {}, model_root, error),
+            "native preset graph prepares both A2 quality choices before publication");
+
+    constexpr std::size_t block_samples = 128U * 2U;
+    std::array<float, block_samples> full_input{};
+    std::array<float, block_samples> lite_input{};
+    std::array<float, block_samples> full_output{};
+    std::array<float, block_samples> lite_output{};
+    bool finite_output = true;
+    bool quality_output_differs = false;
+    for (std::size_t block = 0U; block < 16U; ++block) {
+        const auto source = guitar.interleaved.begin() +
+            static_cast<std::ptrdiff_t>(block * block_samples);
+        std::copy_n(source, block_samples, full_input.begin());
+        lite_input = full_input;
+        require(full_runtime.process(full_input, full_output) &&
+                    lite_runtime.process(lite_input, lite_output),
+                "NAM Full and Lite native graphs process prerecorded guitar");
+        finite_output = finite_output &&
+            std::all_of(lite_output.begin(), lite_output.end(),
+                        [](float sample) { return std::isfinite(sample); });
+        quality_output_differs = quality_output_differs ||
+            full_output != lite_output;
+    }
+    require(finite_output && quality_output_differs,
+            "saved Lite choice selects the reduced A2 model through graph construction");
+
+    auto changed_identity = lite_document;
+    changed_identity.stages.front().parameters.back().value =
+        std::string(64U, '0');
+    require(!validate(changed_identity, error) &&
+                error.find("exact NAM AssetRef") != std::string::npos,
+            "native graph rejects a Lite preference copied to a different model identity");
+}
+
 void test_per_nam_tone_tilt_scene_update_reuses_live_model() {
     const std::filesystem::path root(TABLETFX_SOURCE_DIR);
     const auto model_path = root /
@@ -2623,6 +2688,7 @@ int main() {
         test_output_spread_tail_has_a_bounded_drain_budget();
         test_preset_graph_applies_interface_calibration_per_nam_model();
         test_per_nam_tone_tilt_scene_update_reuses_live_model();
+        test_preset_graph_applies_persisted_nam_quality_choice();
         test_user_supplied_nam_stage_in_versioned_graph();
     } catch (const std::exception& error) {
         count_allocations.store(false, std::memory_order_release);

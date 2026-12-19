@@ -653,6 +653,70 @@ void test_nam_input_compensation_parameter_and_scene_round_trip() {
            "saved NAM model trim retains the base and scene values separately");
 }
 
+void test_nam_quality_preference_persists_with_exact_model_identity() {
+    auto value = minimal_document();
+    Stage& nam = value.stages.front();
+    nam.effect_id = "nam-amp";
+    nam.effect_version = 2U;
+    nam.parameters = {
+        Parameter{"model", ParameterType::asset, std::string{"asset.a2"}},
+        Parameter{"tone_tilt_gain_db", ParameterType::number, 0.0},
+        Parameter{"model_quality", ParameterType::choice, std::string{"lite"}},
+        Parameter{"model_quality_sha256", ParameterType::string,
+                  std::string(64U, 'a')}};
+    value.assets.push_back(AssetRef{
+        "asset.a2", AssetKind::nam_model, "models/A2.nam",
+        std::string(64U, 'a'),
+        AssetProvenance{"local test fixture", "external model terms",
+                         "A2 fixture"}});
+
+    std::string error;
+    std::string json;
+    expect(validate(value, error),
+           "NAM v2 accepts a Lite choice bound to its exact NAM asset SHA-256");
+    expect(serialize(value, json, error) &&
+               json.find("\"effect_version\": 2") != std::string::npos,
+           "NAM quality preference serializes in a versioned native preset");
+    PresetDocument decoded;
+    expect(parse(json, decoded, error) && decoded == value,
+           "NAM quality and exact model identity survive preset save and reload");
+
+    const auto suffix = std::chrono::steady_clock::now().time_since_epoch().count();
+    const auto directory = std::filesystem::temp_directory_path() /
+        ("tabletfx-nam-quality-" + std::to_string(suffix));
+    std::error_code filesystem_error;
+    std::filesystem::create_directory(directory, filesystem_error);
+    expect(!filesystem_error,
+           "NAM quality persistence test creates an isolated temporary directory");
+    if (!filesystem_error) {
+        const auto path = directory / "lite.preset.json";
+        PresetDocument disk_copy;
+        expect(save_atomic(path, value, nullptr, error) &&
+                   load_file(path, disk_copy, error) && disk_copy == value,
+               "atomic cross-platform preset file persistence retains model quality identity");
+        std::filesystem::remove_all(directory, filesystem_error);
+        expect(!filesystem_error,
+               "NAM quality persistence test removes its temporary directory");
+    }
+
+    auto changed_model = value;
+    changed_model.assets.front().sha256 = std::string(64U, 'b');
+    expect(!validate(changed_model, error) &&
+               error.find("exact NAM AssetRef") != std::string::npos,
+           "a replacement NAM asset cannot inherit a different model's quality setting");
+
+    auto unversioned_quality = value;
+    unversioned_quality.stages.front().effect_version = 1U;
+    expect(!validate(unversioned_quality, error) &&
+               error.find("effect version 2") != std::string::npos,
+           "version 1 NAM stages cannot silently persist the new quality field");
+
+    auto invalid_quality = value;
+    invalid_quality.stages.front().parameters[2].value = std::string{"medium"};
+    expect(!validate(invalid_quality, error),
+           "NAM quality rejects undocumented intermediate values");
+}
+
 void test_output_dsp_round_trip_and_transactional_scene_edit() {
     auto document = minimal_document();
     Scene scene;
@@ -1428,6 +1492,7 @@ int main() {
     test_dattorro_parameters_and_scene_round_trip();
     test_mbc_harmonic_modes_schema_v10_migration_and_validation();
     test_nam_input_compensation_parameter_and_scene_round_trip();
+    test_nam_quality_preference_persists_with_exact_model_identity();
     test_output_dsp_round_trip_and_transactional_scene_edit();
     test_v4_migration_preserves_output_reverb();
     test_v3_migration_defaults_output_reverb_off();
