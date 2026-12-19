@@ -16,6 +16,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 BUILD_DIR = ROOT / "build" / "native"
 WINDOWS_BUILD_DIR = ROOT / "build" / "windows-mingw"
+WINDOWS_TEST_BUILD_DIR = ROOT / "build" / "windows-mingw-tests"
 WINDOWS_TOOLCHAIN = ROOT / "cmake" / "toolchains" / "mingw-w64.cmake"
 
 
@@ -129,6 +130,26 @@ def build_windows(cmake: str) -> None:
     run(command)
     run([cmake, "--build", str(WINDOWS_BUILD_DIR), "--parallel",
          str(min(4, os.cpu_count() or 1))])
+
+
+def build_windows_test_target(cmake: str, target: str) -> None:
+    compiler = shutil.which("x86_64-w64-mingw32-g++")
+    if not compiler:
+        raise SystemExit("MinGW-w64 x86_64 C++ compiler is required for Windows test cross-build")
+    if not WINDOWS_TOOLCHAIN.is_file():
+        raise SystemExit(f"Windows CMake toolchain file is missing: {WINDOWS_TOOLCHAIN}")
+    if not target or not target.replace("_", "").isalnum():
+        raise SystemExit("Windows test cross-build requires a safe CMake target name")
+    command = [
+        cmake, "-S", str(ROOT), "-B", str(WINDOWS_TEST_BUILD_DIR),
+        "-DCMAKE_TOOLCHAIN_FILE=" + str(WINDOWS_TOOLCHAIN),
+        "-DCMAKE_BUILD_TYPE=Release", "-DBUILD_TESTING=ON",
+    ]
+    if shutil.which("ninja"):
+        command.extend(["-G", "Ninja"])
+    run(command)
+    run([cmake, "--build", str(WINDOWS_TEST_BUILD_DIR), "--target", target,
+         "--parallel", str(min(4, os.cpu_count() or 1))])
 
 
 def bench_fractal_diatonic_harmonizer(cmake: str) -> None:
@@ -1056,7 +1077,7 @@ def main() -> None:
             "bench-phrase-looper",
             "bench-porta-preamp",
             "bench-poly-sustain",
-                  "windows-build"),
+                  "windows-build", "windows-test-build-target"),
     )
     parser.add_argument("--test-filter", default="")
     parser.add_argument("--build-target", default="")
@@ -1304,6 +1325,8 @@ def main() -> None:
         bench_fractal_tremolo_ducking(cmake)
     elif action == "windows-build":
         build_windows(cmake)
+    elif action == "windows-test-build-target":
+        build_windows_test_target(cmake, args.build_target)
     elif action == "bench-fractal-global-mix-delay":
         bench_fractal_global_mix_delay(cmake)
     elif action == "bench-delay-tap-tempo":

@@ -860,6 +860,16 @@ target_link_libraries(tabletfx_wasapi_nam_model_route_bench
 
 include(CTest)
 if(BUILD_TESTING)
+    find_package(Threads REQUIRED)
+    add_executable(tabletfx_midi_controller_tests
+        tests/test_midi_controller.cpp)
+    target_include_directories(tabletfx_midi_controller_tests
+        PRIVATE include)
+    target_link_libraries(tabletfx_midi_controller_tests
+        PRIVATE Threads::Threads)
+    add_test(NAME tabletfx_midi_controller_tests
+        COMMAND tabletfx_midi_controller_tests)
+
     add_executable(tabletfx_preset_document_tests
         tests/test_preset_document.cpp)
     target_link_libraries(tabletfx_preset_document_tests

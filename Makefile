@@ -303,3 +303,4 @@ include make/android_oboe_host.mk
 include make/windows_wasapi_diagnostics.mk
 include make/windows_preset_host.mk
 include make/preset_library.mk
+include make/midi_controller.mk
