@@ -679,6 +679,11 @@ inspect-heliosphere-integration-context:
 test-xr1-cabinet-ir:
 	$(PYTHON) scripts/run_cmake.py test --test-filter tabletfx_cabinet_ir_tests
 
+# Preset-backed native Cabinet IR asset validation and callback-safe handoff.
+.PHONY: test-preset-graph-cabinet-ir
+test-preset-graph-cabinet-ir:
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_preset_graph_cabinet_ir_tests --test-filter '^tabletfx_preset_graph_cabinet_ir_tests$$' --verbose
+
 test-xr1-cabinet-ir-filters: web-build
 	$(PYTHON) scripts/web.py test-xr1-cabinet-ir-filters
 

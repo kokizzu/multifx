@@ -8119,3 +8119,36 @@ not device DSP-meter or sustained-use guarantees. Both paths remain on the
 existing Float32 graph with one input conversion and one final output
 conversion; no per-effect PCM conversion, callback buffer, or fixed latency
 was added.
+
+### Hash-bound Cabinet IR preset graph (2026-12-20)
+
+The native `cabinet-ir` stage binds a preset parameter to an exact
+`impulse_response` AssetRef. The loader confines relative paths below the
+preset asset root, rejects traversal and symlink/reparse components, reads at
+most 16 MiB, hashes the encoded bytes, and decodes that same buffer as bounded
+mono/stereo PCM16/24/32 or Float32 WAV (8–192 kHz, no more than two seconds).
+Decode, resampling, normalization, and convolution preparation run before the
+audio callback. The effect then processes the shared Float32 stream; it adds no
+ADC/DAC boundary, per-effect PCM conversion, or algorithmic frames. The 256-
+frame preset/scene switch and bypass regression has finite audible output,
+bounded adjacent-sample steps, and zero callback allocations. Changed hashes,
+missing files, hash-correct malformed WAVs, traversal, and symlink paths fail
+without replacing the active graph.
+
+`make -s test-preset-graph-cabinet-ir`, `test-preset-graph-runtime`,
+`test-wasapi-preset-graph-processor`, `test-linux-jack-preset-graph`,
+`test-xr1-cabinet-ir`, and `windows-cross-build` pass. The cross-build verifies
+the shared runtime compiles with MinGW; it does not test Windows device
+playback or a native library picker. Linux bridge tests verify that host path,
+but an asset-bearing IR preset is not yet exercised through a live JACK
+server. Android preset-graph integration is open.
+
+This stage reuses the existing CabinetIr DSP. For the existing 2,048-frame
+mono IR on a Ryzen 9 5950X Release build (48 kHz stereo, 128-frame callbacks,
+2.667 ms budget), isolated p95 use is 2.03–2.39%, state is 467,704 B, and
+algorithmic latency is zero frames. The two-second stereo case uses 3,565,136 B
+state; its p95 is 3.08–3.44%, with p99 51.10–56.28%, p99.9 64.82–67.36%, and
+repeat maximum 72.18–76.67%, with no deadline misses in the 10,000-callback
+profiles. These are existing processor measurements, not an isolated graph
+wrapper measurement. The cost and memory overlap while old/new preset graphs
+crossfade have not yet been measured; physical hardware timing is also open.

@@ -1,7 +1,9 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <span>
 #include <vector>
 
 namespace tabletfx {
@@ -17,6 +19,12 @@ struct AudioBuffer {
 };
 
 [[nodiscard]] AudioBuffer read_wav(const std::filesystem::path& path);
+// Decode one bounded, uncompressed mono/stereo Cabinet IR WAV from the same
+// bytes the caller hashes. This avoids reopening an untrusted path between
+// integrity verification and sample decoding.
+inline constexpr std::size_t kMaximumCabinetIrWavBytes = 16U * 1024U * 1024U;
+[[nodiscard]] AudioBuffer decode_cabinet_ir_wav(
+    std::span<const std::byte> bytes);
 // Read a native/offline convolution IR from WAV or uncompressed AIFF/AIF.
 // AIFF input is bounded to ten seconds and at most eight source channels; only
 // its first one or two channels are decoded for the convolver. Ogg Opus import

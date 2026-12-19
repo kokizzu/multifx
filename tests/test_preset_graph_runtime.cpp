@@ -1526,11 +1526,11 @@ void test_unsupported_graph_leaves_active_graph_unchanged() {
     auto assets = valid;
     assets.id = "preset.asset";
     assets.assets.push_back(AssetRef{
-        "asset.user", AssetKind::impulse_response, "Models/user.wav",
+        "asset.user", AssetKind::loop_audio, "Models/loop.wav",
         std::string(64U, 'a'),
         AssetProvenance{"user", "user supplied", "user supplied"}});
     require(!runtime.request(assets, {}, GraphTailPolicy::cut(), error),
-            "unsupported impulse response assets are rejected by the graph runtime");
+            "unsupported loop-audio assets are rejected by the graph runtime");
 
     require(!runtime.request(valid, "scene.missing", GraphTailPolicy::cut(), error),
             "unknown scene is rejected");

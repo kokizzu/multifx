@@ -8,6 +8,7 @@
 #include <limits>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 
 namespace tabletfx {
 namespace {
@@ -369,6 +370,124 @@ AudioBuffer read_wav(const std::filesystem::path& path) {
             throw std::runtime_error("WAV contains a non-finite audio sample: " + path.string());
         }
         audio.interleaved[i] = sample;
+    }
+    return audio;
+}
+
+AudioBuffer decode_cabinet_ir_wav(std::span<const std::byte> bytes) {
+    if (bytes.size() < 44U || bytes.size() > kMaximumCabinetIrWavBytes) {
+        throw std::runtime_error("Cabinet IR WAV must be 44 bytes–16 MiB");
+    }
+    const auto* const data = reinterpret_cast<const unsigned char*>(bytes.data());
+    const auto chunk_name = [data, byte_length = bytes.size()](
+                                std::size_t offset,
+                                std::string_view expected) noexcept {
+        return offset <= byte_length && expected.size() <= byte_length - offset &&
+               std::string_view(reinterpret_cast<const char*>(data + offset),
+                                expected.size()) == expected;
+    };
+    if (!chunk_name(0U, "RIFF") || !chunk_name(8U, "WAVE")) {
+        throw std::runtime_error("Cabinet IR must be a little-endian RIFF/WAVE file");
+    }
+    const std::uint64_t riff_end =
+        static_cast<std::uint64_t>(read_u32(data + 4U)) + 8U;
+    if (riff_end != bytes.size() || riff_end < 12U) {
+        throw std::runtime_error("Cabinet IR WAV RIFF length is invalid");
+    }
+
+    std::uint16_t format = 0U;
+    std::uint16_t channels = 0U;
+    std::uint32_t sample_rate = 0U;
+    std::uint16_t block_align = 0U;
+    std::uint16_t bits_per_sample = 0U;
+    std::size_t sample_data_offset = 0U;
+    std::size_t sample_data_bytes = 0U;
+    bool have_format = false;
+    bool have_data = false;
+
+    for (std::uint64_t position = 12U; position < riff_end;) {
+        if (riff_end - position < 8U) {
+            throw std::runtime_error("Cabinet IR WAV has a truncated chunk header");
+        }
+        const auto offset = static_cast<std::size_t>(position);
+        const std::uint32_t chunk_size = read_u32(data + offset + 4U);
+        const std::uint64_t body = position + 8U;
+        const std::uint64_t chunk_end = body + chunk_size;
+        const std::uint64_t next = chunk_end + (chunk_size & 1U);
+        if (chunk_end > riff_end || next > riff_end) {
+            throw std::runtime_error("Cabinet IR WAV chunk exceeds the RIFF boundary");
+        }
+        if (chunk_name(offset, "fmt ")) {
+            if (have_format || chunk_size < 16U || chunk_size > 65536U) {
+                throw std::runtime_error("Cabinet IR WAV format chunk is invalid");
+            }
+            const auto* const format_data = data + static_cast<std::size_t>(body);
+            format = read_u16(format_data);
+            channels = read_u16(format_data + 2U);
+            sample_rate = read_u32(format_data + 4U);
+            block_align = read_u16(format_data + 12U);
+            bits_per_sample = read_u16(format_data + 14U);
+            have_format = true;
+        } else if (chunk_name(offset, "data")) {
+            if (have_data) {
+                throw std::runtime_error("Cabinet IR WAV contains multiple data chunks");
+            }
+            sample_data_offset = static_cast<std::size_t>(body);
+            sample_data_bytes = chunk_size;
+            have_data = true;
+        }
+        position = next;
+    }
+
+    const bool pcm = format == 1U &&
+        (bits_per_sample == 16U || bits_per_sample == 24U ||
+         bits_per_sample == 32U);
+    const bool float32 = format == 3U && bits_per_sample == 32U;
+    if (!have_format || !have_data || (channels != 1U && channels != 2U) ||
+        sample_rate < 8000U || sample_rate > 192000U || (!pcm && !float32)) {
+        throw std::runtime_error("Cabinet IR WAV format is unsupported");
+    }
+    const std::uint16_t bytes_per_sample =
+        static_cast<std::uint16_t>(bits_per_sample / 8U);
+    const std::uint16_t expected_align =
+        static_cast<std::uint16_t>(channels * bytes_per_sample);
+    if (block_align != expected_align || block_align == 0U ||
+        sample_data_bytes == 0U || sample_data_bytes % block_align != 0U) {
+        throw std::runtime_error("Cabinet IR WAV sample alignment is invalid");
+    }
+    const std::size_t source_frames = sample_data_bytes / block_align;
+    if (source_frames == 0U ||
+        source_frames > static_cast<std::uint64_t>(sample_rate) * 2U) {
+        throw std::runtime_error("Cabinet IR WAV duration exceeds two seconds");
+    }
+
+    AudioBuffer audio{sample_rate, channels, {}};
+    audio.interleaved.resize(source_frames * channels);
+    for (std::size_t index = 0U, offset = sample_data_offset;
+         index < audio.interleaved.size(); ++index, offset += bytes_per_sample) {
+        float sample = 0.0F;
+        if (float32) {
+            sample = std::bit_cast<float>(read_u32(data + offset));
+        } else if (bits_per_sample == 16U) {
+            sample = static_cast<float>(std::bit_cast<std::int16_t>(
+                read_u16(data + offset))) / 32768.0F;
+        } else if (bits_per_sample == 24U) {
+            std::int32_t value = static_cast<std::int32_t>(data[offset]) |
+                (static_cast<std::int32_t>(data[offset + 1U]) << 8U) |
+                (static_cast<std::int32_t>(data[offset + 2U]) << 16U);
+            if ((value & 0x00800000) != 0) {
+                value |= static_cast<std::int32_t>(0xff000000U);
+            }
+            sample = static_cast<float>(value) / 8388608.0F;
+        } else {
+            sample = static_cast<float>(static_cast<double>(
+                std::bit_cast<std::int32_t>(read_u32(data + offset))) /
+                2147483648.0);
+        }
+        if (!std::isfinite(sample) || std::abs(sample) > 16.0F) {
+            throw std::runtime_error("Cabinet IR WAV contains an invalid sample");
+        }
+        audio.interleaved[index] = sample;
     }
     return audio;
 }

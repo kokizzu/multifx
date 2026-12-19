@@ -2,25 +2,41 @@
 
 #include "tabletfx/audio/input_calibration_profile.hpp"
 #include "tabletfx/effects.hpp"
+#include "tabletfx/effects/cabinet_ir.hpp"
 #include "tabletfx/effects/compressor.hpp"
 #include "tabletfx/effects/clean_boost.hpp"
 #include "tabletfx/effects/envelope_wah.hpp"
 #include "tabletfx/effects/guitar_graphic_eq.hpp"
 #include "tabletfx/effects/grunt_boost.hpp"
 #include "tabletfx/effects/multiband_compressor.hpp"
+#include "tabletfx/nam/model_inspector.hpp"
 #include "tabletfx/nam/model_runtime.hpp"
 #include "tabletfx/effects/shelf_tilt_eq.hpp"
+#include "tabletfx/wav.hpp"
 
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <exception>
 #include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <limits>
 #include <memory>
+#include <span>
 #include <string>
 #include <utility>
 #include <vector>
+
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
 
 namespace tabletfx::audio {
 namespace {
@@ -108,20 +124,23 @@ bool boolean_parameter(const preset::Stage& stage, std::string_view key,
 }
 
 bool asset_parameter(const preset::Stage& stage, std::string_view key,
-                     std::string& asset_id, std::string& error) {
+                     std::string& asset_id, std::string& error,
+                     std::string_view owner = "NAM stage") {
     for (const auto& parameter : stage.parameters) {
         if (parameter.id != key) continue;
         const auto* value = parameter.type == preset::ParameterType::asset
             ? std::get_if<std::string>(&parameter.value) : nullptr;
         if (value == nullptr || value->empty()) {
-            error = "NAM stage requires an asset reference in parameter '" +
+            error = std::string(owner) +
+                    " requires an asset reference in parameter '" +
                     std::string(key) + "'";
             return false;
         }
         asset_id = *value;
         return true;
     }
-    error = "NAM stage requires an asset reference in parameter '" +
+    error = std::string(owner) +
+            " requires an asset reference in parameter '" +
             std::string(key) + "'";
     return false;
 }
@@ -159,6 +178,111 @@ bool resolve_asset_path(const std::filesystem::path& asset_root,
         return false;
     }
     path = candidate;
+    return true;
+}
+
+bool resolve_cabinet_asset_path(const std::filesystem::path& asset_root,
+                                const preset::AssetRef& asset,
+                                std::filesystem::path& path,
+                                std::string& error) {
+    if (asset_root.empty()) {
+        error = "Cabinet IR stages require the preset asset root directory";
+        return false;
+    }
+    std::error_code filesystem_error;
+    const auto canonical_root = std::filesystem::canonical(
+        asset_root, filesystem_error);
+    if (filesystem_error ||
+        !std::filesystem::is_directory(canonical_root, filesystem_error) ||
+        filesystem_error) {
+        error = "preset asset root is not an accessible directory";
+        return false;
+    }
+
+    const std::filesystem::path relative(asset.relative_path);
+    if (relative.empty() || relative.is_absolute() || relative.has_root_name() ||
+        relative.has_root_directory()) {
+        error = "Cabinet IR path must remain relative to the preset asset root";
+        return false;
+    }
+    auto candidate = canonical_root;
+    for (auto component = relative.begin(); component != relative.end();
+         ++component) {
+        if (component->empty() || *component == "." || *component == "..") {
+            error = "Cabinet IR path contains an unsafe component";
+            return false;
+        }
+        candidate /= *component;
+        const auto status = std::filesystem::symlink_status(
+            candidate, filesystem_error);
+        if (filesystem_error || !std::filesystem::exists(status)) {
+            error = "Cabinet IR asset file is missing";
+            return false;
+        }
+        if (std::filesystem::is_symlink(status)) {
+            error = "Cabinet IR asset paths cannot contain symlinks";
+            return false;
+        }
+#ifdef _WIN32
+        const DWORD attributes = GetFileAttributesW(candidate.c_str());
+        if (attributes == INVALID_FILE_ATTRIBUTES ||
+            (attributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0U) {
+            error = "Cabinet IR asset paths cannot contain reparse points";
+            return false;
+        }
+#endif
+        const auto next_component = std::next(component);
+        if (next_component != relative.end() &&
+            !std::filesystem::is_directory(status)) {
+            error = "Cabinet IR asset parent is not a directory";
+            return false;
+        }
+    }
+
+    const auto canonical_candidate = std::filesystem::canonical(
+        candidate, filesystem_error);
+    if (filesystem_error ||
+        !std::filesystem::is_regular_file(canonical_candidate,
+                                          filesystem_error) ||
+        filesystem_error) {
+        error = "Cabinet IR asset is not a regular file";
+        return false;
+    }
+    const auto relative_candidate =
+        canonical_candidate.lexically_relative(canonical_root);
+    if (relative_candidate.empty() || relative_candidate.is_absolute() ||
+        *relative_candidate.begin() == std::filesystem::path("..")) {
+        error = "Cabinet IR asset resolves outside the preset asset root";
+        return false;
+    }
+    path = canonical_candidate;
+    return true;
+}
+
+bool read_bounded_cabinet_asset(const std::filesystem::path& path,
+                                std::string& bytes,
+                                std::string& error) {
+    std::error_code filesystem_error;
+    const std::uintmax_t file_size =
+        std::filesystem::file_size(path, filesystem_error);
+    if (filesystem_error || file_size < 44U ||
+        file_size > kMaximumCabinetIrWavBytes) {
+        error = "Cabinet IR WAV is missing or outside the 16 MiB size limit";
+        return false;
+    }
+    std::ifstream input(path, std::ios::binary);
+    if (!input) {
+        error = "Cabinet IR WAV could not be opened";
+        return false;
+    }
+    bytes.resize(static_cast<std::size_t>(file_size));
+    input.read(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+    if (input.gcount() != static_cast<std::streamsize>(bytes.size()) ||
+        input.peek() != std::char_traits<char>::eof() || input.bad()) {
+        error = "Cabinet IR WAV changed or ended during reading";
+        bytes.clear();
+        return false;
+    }
     return true;
 }
 
@@ -481,8 +605,9 @@ struct PresetGraphRuntime::Impl final {
             return nullptr;
         }
         for (const auto& asset : document.assets) {
-            if (asset.kind != preset::AssetKind::nam_model) {
-                error = "preset graph currently supports only NAM model assets";
+            if (asset.kind != preset::AssetKind::nam_model &&
+                asset.kind != preset::AssetKind::impulse_response) {
+                error = "preset graph supports NAM model and Cabinet IR assets only";
                 return nullptr;
             }
         }
@@ -535,8 +660,15 @@ struct PresetGraphRuntime::Impl final {
             stages.begin(), stages.end(), [](const preset::Stage& stage) {
                 return stage.effect_id == "nam-amp";
             });
-        if (has_nam_stage) {
+        const bool has_asset_stage = std::any_of(
+            stages.begin(), stages.end(), [](const preset::Stage& stage) {
+                return stage.effect_id == "nam-amp" ||
+                       stage.effect_id == "cabinet-ir";
+            });
+        if (has_asset_stage) {
             graph->asset_refs = document.assets;
+        }
+        if (has_nam_stage) {
             graph->scene_id.reserve(kMaximumPresetIdentifierBytes);
         }
         if (!graph->chain.configure_lfo1(sample_rate_hz)) {
@@ -575,6 +707,8 @@ struct PresetGraphRuntime::Impl final {
             "band_1_db", "band_2_db", "band_3_db", "band_4_db",
             "band_5_db", "band_6_db", "band_7_db", "band_8_db",
             "band_9_db", "band_10_db"};
+        constexpr std::array<std::string_view, 5> cabinet_ir_parameters{
+            "ir", "hpf_enabled", "hpf_hz", "lpf_enabled", "lpf_hz"};
         for (std::size_t index = 0U; index < stages.size(); ++index) {
             const auto& stage = stages[index];
             if (stage.effect_version != 1U &&
@@ -851,6 +985,81 @@ struct PresetGraphRuntime::Impl final {
                 effect = std::make_unique<ShelfTiltEQ>(
                     sample_rate_hz, channels, ShelfTiltMode::ToneTilt,
                     ShelfTiltEQ::kToneTiltPivotHz, gain_db);
+            } else if (stage.effect_id == "cabinet-ir") {
+                if (!only_parameters(stage, cabinet_ir_parameters, error)) {
+                    return nullptr;
+                }
+                std::string ir_asset_id;
+                if (!asset_parameter(stage, "ir", ir_asset_id, error,
+                                     "Cabinet IR stage")) {
+                    return nullptr;
+                }
+                const auto asset = std::find_if(
+                    document.assets.begin(), document.assets.end(),
+                    [&ir_asset_id](const preset::AssetRef& item) {
+                        return item.id == ir_asset_id &&
+                               item.kind == preset::AssetKind::impulse_response;
+                    });
+                if (asset == document.assets.end()) {
+                    error = "Cabinet IR stage reference does not select an impulse-response asset";
+                    return nullptr;
+                }
+
+                auto cabinet = std::make_unique<CabinetIr>(
+                    sample_rate_hz, channels);
+                CabinetIrFilterParameters filters;
+                if (!boolean_parameter(stage, "hpf_enabled", false,
+                                       filters.hpf_enabled, error) ||
+                    !parameter_value(stage, "hpf_hz", 80.0,
+                                     CabinetIr::kMinimumHpfHz,
+                                     CabinetIr::kMaximumHpfHz,
+                                     filters.hpf_hz, error) ||
+                    !boolean_parameter(stage, "lpf_enabled", false,
+                                       filters.lpf_enabled, error) ||
+                    !parameter_value(stage, "lpf_hz", 12000.0,
+                                     CabinetIr::kMinimumLpfHz,
+                                     CabinetIr::kMaximumLpfHz,
+                                     filters.lpf_hz, error)) {
+                    return nullptr;
+                }
+                cabinet->configure_filters(filters);
+
+                if (stage.enabled) {
+                    std::filesystem::path ir_path;
+                    if (!resolve_cabinet_asset_path(asset_root, *asset,
+                                                    ir_path, error)) {
+                        return nullptr;
+                    }
+                    std::string encoded_bytes;
+                    if (!read_bounded_cabinet_asset(ir_path, encoded_bytes,
+                                                    error)) {
+                        return nullptr;
+                    }
+                    const std::string digest = tabletfx::nam::sha256_hex(
+                        encoded_bytes);
+                    if (digest != asset->sha256) {
+                        error = "Cabinet IR asset SHA-256 does not match its preset record";
+                        return nullptr;
+                    }
+                    tabletfx::AudioBuffer decoded;
+                    try {
+                        const std::span<const char> encoded_span(
+                            encoded_bytes.data(), encoded_bytes.size());
+                        decoded = tabletfx::decode_cabinet_ir_wav(
+                            std::as_bytes(encoded_span));
+                    } catch (const std::exception& exception) {
+                        error = exception.what();
+                        return nullptr;
+                    }
+                    std::string{}.swap(encoded_bytes);
+                    if (!cabinet->load_library_impulse_response(
+                            decoded.interleaved, decoded.channels,
+                            decoded.sample_rate)) {
+                        error = "Cabinet IR samples could not be prepared";
+                        return nullptr;
+                    }
+                }
+                effect = std::move(cabinet);
             } else if (stage.effect_id == "nam-amp") {
                 tabletfx::nam::ModelRuntimeOptions options;
                 std::string model_asset_id;

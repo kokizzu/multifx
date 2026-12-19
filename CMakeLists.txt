@@ -1254,6 +1254,13 @@ add_test(NAME tabletfx_prime_global_eq_tests COMMAND tabletfx_prime_global_eq_te
     target_link_libraries(tabletfx_cabinet_ir_tests PRIVATE tabletfx_core)
     add_test(NAME tabletfx_cabinet_ir_tests COMMAND tabletfx_cabinet_ir_tests)
 
+    add_executable(tabletfx_preset_graph_cabinet_ir_tests
+        tests/test_preset_graph_cabinet_ir.cpp)
+    target_link_libraries(tabletfx_preset_graph_cabinet_ir_tests
+        PRIVATE tabletfx_core tabletfx_nam_runtime)
+    add_test(NAME tabletfx_preset_graph_cabinet_ir_tests
+        COMMAND tabletfx_preset_graph_cabinet_ir_tests)
+
     add_executable(tabletfx_octave_divider_tests tests/test_octave_divider.cpp)
     target_link_libraries(tabletfx_octave_divider_tests PRIVATE tabletfx_core)
     add_test(NAME tabletfx_octave_divider_tests COMMAND tabletfx_octave_divider_tests)
