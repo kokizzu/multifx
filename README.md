@@ -472,13 +472,24 @@ out-of-bound, or silent audio and normalize mean response energy over
 80–8,000 Hz. Preparation and resampling happen before audio processing, a
 failed replacement preserves the prior response, and the browser displays the
 source file's SHA-256. The shared direct-head/nonuniform convolver adds zero
-algorithmic latency and continues through the existing Float32 chain. This
-does not yet provide the separate persistent hash-bound user/factory library:
-safe relative paths/no symlinks, indexing/refresh, provenance sidecars,
-capture recommendations, lock/bypass persistence, changed/missing-file
-rejection, head/full-rig capture association, and native Windows/Linux/Android
-host integration remain open. Keep those gaps visible; measure CPU, memory,
-and target latency as each integration is added.
+algorithmic latency and continues through the existing Float32 chain. The
+browser now also has a separate opt-in IndexedDB library, bounded to 16 IRs,
+64 MiB total, and 16 MiB per file. It stores the original bytes under whole-file
+SHA-256, a sanitized basename, WAV metadata, and an optional user-entered
+source/license note; it stores no filesystem path. Duplicate imports preserve
+the original entry metadata, refresh verifies both the hash and WAV shape, and
+corrupt assets fail closed. The selected hash is saved for browser reload. A
+storage test verifies exact bytes and a restore request after a real reload; a
+production browser test loads the selected hash and plays local Guitar-TECHS
+audio, confirms bypass is unchanged, and confirms that replacement during
+playback is rejected without stopping playback or changing the active IR.
+Loading a different IR still requires playback to be stopped; this does not
+claim a gapless live IR replacement. The browser library adds no DSP operation,
+callback state or buffer, format conversion, or algorithmic latency. It remains
+separate from preset asset references. Native user/factory folders, safe
+relative-path and symlink rules, recommendation and lock/bypass metadata,
+capture association, preset restore, and Windows/Linux/Android host integration
+remain open. Keep those gaps visible and measure each host as it is added.
 
 ToneGrid's `NamQuality.h` stores a version-1 Lite preference and calls
 `SetSlimmableSize(0.0)` for Lite or `SetSlimmableSize(1.0)` for Full on the

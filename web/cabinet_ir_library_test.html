@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cabinet IR library test</title>
+</head>
+<body>
+  <main>
+    <section>
+      <input id="cabinet-ir-file" type="file" hidden>
+      <label for="cabinet-ir-library-file">WAV
+        <input id="cabinet-ir-library-file" type="file" accept=".wav,audio/wav">
+      </label>
+      <label for="cabinet-ir-library-provenance">Source note
+        <input id="cabinet-ir-library-provenance" type="text" maxlength="512">
+      </label>
+      <button id="cabinet-ir-library-import" type="button" disabled>Save WAV to library</button>
+      <button id="cabinet-ir-library-refresh" type="button" disabled>Verify saved files</button>
+      <label for="cabinet-ir-library-select">Saved IRs
+        <select id="cabinet-ir-library-select" disabled></select>
+      </label>
+      <button id="cabinet-ir-library-load" type="button" disabled>Load selected IR</button>
+      <button id="cabinet-ir-library-forget" type="button" disabled>Forget selected IR</button>
+      <output id="cabinet-ir-library-status" role="status" aria-live="polite">Opening local storage.</output>
+    </section>
+    <pre id="browser-test-result" data-status="running"></pre>
+  </main>
+  <script>
+    window.__cabinetIrLibraryErrors = [];
+    window.addEventListener("error", (event) => {
+      window.__cabinetIrLibraryErrors.push({
+        message: event.message || "Script load failed",
+        source: event.filename || "",
+        line: event.lineno || 0,
+      });
+    });
+    window.addEventListener("unhandledrejection", (event) => {
+      window.__cabinetIrLibraryErrors.push({
+        message: event.reason instanceof Error ? event.reason.stack : String(event.reason),
+        source: "unhandled rejection",
+      });
+    });
+    window.__cabinetIrLibraryNetworkCalls = 0;
+    window.__cabinetIrLibraryLoadRequests = [];
+    window.fetch = (...args) => {
+      window.__cabinetIrLibraryNetworkCalls += 1;
+      return Promise.reject(new Error("Unexpected network request"));
+    };
+    XMLHttpRequest.prototype.open = (...args) => {
+      window.__cabinetIrLibraryNetworkCalls += 1;
+      throw new Error("Unexpected XHR request");
+    };
+    navigator.sendBeacon = (...args) => {
+      window.__cabinetIrLibraryNetworkCalls += 1;
+      return false;
+    };
+    window.addEventListener("multifx-cabinet-ir-library-load", (event) => {
+      window.__cabinetIrLibraryLoadRequests.push(event.detail);
+      window.dispatchEvent(new CustomEvent("multifx-cabinet-ir-library-load-result", {
+        detail: { requestId: event.detail.requestId, ok: true },
+      }));
+    });
+  </script>
+  <script type="module" src="/web/cabinet_ir_library.js"></script>
+  <script type="module" src="/web/cabinet_ir_library_test.js"></script>
+</body>
+</html>

@@ -1778,6 +1778,34 @@
           <input id="cabinet-ir-file" type="file" accept=".wav,audio/wav">
         </label>
         <p id="cabinet-ir-status" class="hint" role="status">No Cabinet IR loaded; the enabled block passes audio through.</p>
+        <details class="cabinet-ir-library">
+          <summary>Browser-local Cabinet IR library</summary>
+          <p class="hint">Save up to 16 user IRs / 64 MiB in this browser’s IndexedDB. Entries use their file SHA-256 as the key; the app stores the uploaded WAV bytes, a safe file name, technical metadata, and your optional source/license note. No path is stored, so filesystem symlinks cannot escape the library. This library is separate from preset asset references and does not change bypass state.</p>
+          <label class="file-picker" for="cabinet-ir-library-file">
+            <span class="file-icon" aria-hidden="true">IR</span>
+            <span><strong>Choose a WAV to save locally</strong><small>Import does not change the active sound</small></span>
+            <input id="cabinet-ir-library-file" type="file" accept=".wav,audio/wav">
+          </label>
+          <label class="control-row" for="cabinet-ir-library-provenance">
+            <span>Source / license note (optional)</span>
+            <input id="cabinet-ir-library-provenance" type="text" maxlength="512" autocomplete="off">
+          </label>
+          <div class="transport">
+            <button class="button" id="cabinet-ir-library-import" type="button" disabled>Save WAV to library</button>
+            <button class="button" id="cabinet-ir-library-refresh" type="button" disabled>Verify saved files</button>
+          </div>
+          <label class="control-row" for="cabinet-ir-library-select">
+            <span>Saved Cabinet IRs</span>
+            <select id="cabinet-ir-library-select" disabled>
+              <option value="">Opening local library…</option>
+            </select>
+          </label>
+          <div class="transport">
+            <button class="button" id="cabinet-ir-library-load" type="button" disabled>Load selected IR</button>
+            <button class="button" id="cabinet-ir-library-forget" type="button" disabled>Forget selected IR</button>
+          </div>
+          <p id="cabinet-ir-library-status" class="hint" role="status" aria-live="polite">Opening browser-local Cabinet IR storage.</p>
+        </details>
         <p class="hint">Optional HPF and LPF are project-authored first-order controls after the IR convolution. Their ranges, cutoff defaults, and slopes are not specified by XRecer; both filters start Off so the original Cabinet IR sound is preserved.</p>
         <div class="gain-controls">
           <label class="mix-control" for="cabinet-ir-hpf-enabled"><span>Enable HPF</span><output id="cabinet-ir-hpf-enabled-value" for="cabinet-ir-hpf-enabled">Off</output><input id="cabinet-ir-hpf-enabled" type="checkbox"></label>
@@ -4817,6 +4845,7 @@
   <script type="module" src="/web/onboarding.js"></script>
   <script type="module" src="/web/diagnostics.js"></script>
   <script type="module" src="/web/learn_notebook.js"></script>
+  <script type="module" src="/web/cabinet_ir_library.js"></script>
   <script type="module" src="/web/app.js"></script>
   <script type="module" src="/web/jam_tracks.mjs"></script>
   <script type="module" src="/web/scene_share.js"></script>

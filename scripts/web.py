@@ -1754,6 +1754,73 @@ def preset_library_browser_test() -> None:
         server_thread.join(timeout=5)
 
 
+def cabinet_ir_library_browser_test() -> None:
+    """Test local Cabinet IR indexing, integrity, and reload restoration."""
+    production_page = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
+    app_source = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+    library_source = (ROOT / "web" / "cabinet_ir_library.js").read_text(encoding="utf-8")
+    required_mounts = (
+        'id="cabinet-ir-library-file"',
+        'id="cabinet-ir-library-import"',
+        'id="cabinet-ir-library-refresh"',
+        'id="cabinet-ir-library-select"',
+        'id="cabinet-ir-library-load"',
+        'id="cabinet-ir-library-forget"',
+        'src="/web/cabinet_ir_library.js"',
+    )
+    missing_mounts = [marker for marker in required_mounts if marker not in production_page]
+    if missing_mounts:
+        raise SystemExit("The production Cabinet IR library is missing: "
+                         + ", ".join(missing_mounts))
+    for marker in (
+        'multifx-cabinet-ir-library-load',
+        'Stop playback before loading a Cabinet IR from the library.',
+    ):
+        if marker not in app_source:
+            raise SystemExit("The production Cabinet IR library app bridge is missing: " + marker)
+    for marker in (
+        'asset_index',
+        'SHA-256',
+        'MAX_TOTAL_BYTES',
+        'multifx-cabinet-ir-library-load-result',
+    ):
+        if marker not in library_source:
+            raise SystemExit("The Cabinet IR library integrity contract is missing: " + marker)
+
+    chrome = shutil.which("google-chrome")
+    if chrome is None:
+        raise SystemExit("Google Chrome is required for `make web-test-cabinet-ir-library`")
+
+    LocalWebHandler.test_files = {}
+    LocalWebHandler.request_paths = []
+    server = ThreadingHTTPServer(("127.0.0.1", 0), LocalWebHandler)
+    server.daemon_threads = True
+    server_thread = threading.Thread(target=server.serve_forever, daemon=True)
+    server_thread.start()
+    try:
+        with tempfile.TemporaryDirectory(prefix="multifx-cabinet-ir-library-test-") as temp_name:
+            temp_dir = Path(temp_name)
+            url = f"http://127.0.0.1:{server.server_port}/web/cabinet_ir_library_test.html"
+            result, chrome_log = run_chrome_page(
+                chrome,
+                temp_dir / "chrome-profile",
+                url,
+                temp_dir / "chrome-stderr.log",
+                timeout_seconds=30,
+            )
+            print(json.dumps(result, indent=2))
+            if chrome_log:
+                print("Chrome stderr tail:")
+                print(chrome_log)
+            if result.get("status") != "passed":
+                raise SystemExit("Local Cabinet IR library browser test failed.")
+            print("Cabinet IR library passed local import, integrity, reload, and deletion checks.")
+    finally:
+        server.shutdown()
+        server.server_close()
+        server_thread.join(timeout=5)
+
+
 def learn_notebook_browser_test() -> None:
     """Test the local LEARN notebook without audio, catalog, or network access."""
     production_page = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
@@ -3754,6 +3821,7 @@ def main() -> None:
         "test-chamber-reverb",
         "test-dattorro-reverb",
         "test-xr1-cabinet-ir-filters",
+        "test-cabinet-ir-library",
         "test-muff-fuzz",
         "test-glooper",
         "test-shuffling-looper",
@@ -3959,6 +4027,8 @@ def main() -> None:
         browser_test(compressor_gain_reduction_only=True)
     elif action == "test-xr1-cabinet-ir-filters":
         browser_test(cabinet_ir_filters_only=True)
+    elif action == "test-cabinet-ir-library":
+        cabinet_ir_library_browser_test()
     elif action == "test-studio-pan-delay":
         browser_test(studio_pan_delay_only=True)
     elif action == "test-essex-vibe":

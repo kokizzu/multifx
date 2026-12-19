@@ -14468,10 +14468,17 @@ async function loadConvolutionIRFile(file) {
   }
 }
 
-async function loadCabinetIRFile(file) {
+async function loadCabinetIRFile(file, expectedSha256 = null) {
   if (!file) return;
-  stopSource(true);
+  const previous = {
+    decoded: decodedCabinetIR,
+    version: cabinetIRVersion,
+    uploadedVersion: cabinetIRUploadedVersion,
+    latencyFrames: cabinetIRLatencyFrames,
+  };
+  let candidate = null;
   try {
+    stopSource(true);
     if (file.size < 1 || file.size > 16 * 1024 * 1024) {
       throw new Error("Cabinet IR WAV must be non-empty and no larger than 16 MiB.");
     }
@@ -14483,8 +14490,12 @@ async function loadCabinetIRFile(file) {
     const digest = await globalThis.crypto.subtle.digest("SHA-256", bytes);
     const fileSha256 = Array.from(new Uint8Array(digest),
       (value) => value.toString(16).padStart(2, "0")).join("");
-    decodedCabinetIR = { ...ir, fileName: file.name, fileSha256 };
-    cabinetIRVersion += 1;
+    if (expectedSha256 !== null && fileSha256 !== expectedSha256) {
+      throw new Error("The Cabinet IR bytes do not match the selected library SHA-256.");
+    }
+    candidate = { ...ir, fileName: file.name, fileSha256 };
+    decodedCabinetIR = candidate;
+    cabinetIRVersion = previous.version + 1;
     cabinetIRUploadedVersion = -1;
     cabinetIrStatus.textContent =
       `${file.name} · ${ir.channels === 1 ? "mono" : "stereo"} · ${ir.sampleRate} Hz · ${ir.frames} frames · SHA-256 ${fileSha256} · preparing locally`;
@@ -14496,8 +14507,17 @@ async function loadCabinetIRFile(file) {
       setAudioStatus("Cabinet IR ready; it will load before playback", "ready");
     }
   } catch (error) {
+    if (candidate && decodedCabinetIR === candidate) {
+      decodedCabinetIR = previous.decoded;
+      cabinetIRVersion = previous.version;
+      cabinetIRUploadedVersion = previous.uploadedVersion;
+      cabinetIRLatencyFrames = previous.latencyFrames;
+      cabinetIrStatus.textContent = previous.decoded
+        ? `${previous.decoded.fileName} · previous Cabinet IR remains active after the rejected replacement.`
+        : "No Cabinet IR loaded; the rejected file did not change the processor.";
+    }
     const message = error instanceof Error ? error.message : String(error);
-    cabinetIrStatus.textContent = message;
+    if (!candidate) cabinetIrStatus.textContent = message;
     setAudioStatus(message, "error");
     throw error;
   }
@@ -14517,6 +14537,9 @@ async function startPlayback({
   alignSourceStartOnQuantum = false,
 } = {}) {
   if (!decodedAudio) return;
+  if (globalThis.multifxCabinetIrLibraryReady) {
+    await globalThis.multifxCabinetIrLibraryReady;
+  }
   if (fractalDiatonicGuideSource.value === "external-right" &&
       enabledEffects()[115] && decodedAudio.numberOfChannels !== 2) {
     setAudioStatus(
@@ -14862,6 +14885,28 @@ cabinetIrFileInput.addEventListener("change", () => {
   const file = cabinetIrFileInput.files?.[0] || null;
   const task = loadCabinetIRFile(file);
   task.catch(() => {});
+});
+
+window.addEventListener("multifx-cabinet-ir-library-load", async (event) => {
+  const { requestId, file, sha256 } = event.detail ?? {};
+  const finish = (ok, message = "") => {
+    window.dispatchEvent(new CustomEvent("multifx-cabinet-ir-library-load-result", {
+      detail: { requestId, ok, message },
+    }));
+  };
+  try {
+    if (typeof requestId !== "string" || !(file instanceof File) ||
+        typeof sha256 !== "string" || !/^[0-9a-f]{64}$/u.test(sha256)) {
+      throw new Error("The Cabinet IR library load request is invalid.");
+    }
+    if (!stopButton.disabled) {
+      throw new Error("Stop playback before loading a Cabinet IR from the library.");
+    }
+    await loadCabinetIRFile(file, sha256);
+    finish(true);
+  } catch (error) {
+    finish(false, error instanceof Error ? error.message : String(error));
+  }
 });
 
 for (const control of [cabinetIrHpfEnabled, cabinetIrLpfEnabled]) {
@@ -33896,6 +33941,29 @@ async function runCabinetIrBrowserSmokeTest(
       throw new Error("Cabinet IR import did not prepare a hash-identified stereo 8 kHz WAV at zero added latency.");
     }
 
+    const cabinetIrLibrary = globalThis.multifxCabinetIrLibrary;
+    const cabinetIrLibraryReady = await cabinetIrLibrary?.ready;
+    if (!cabinetIrLibrary || !cabinetIrLibraryReady?.available) {
+      throw new Error("The browser Cabinet IR library did not open for the production smoke test.");
+    }
+    const libraryAsset = await cabinetIrLibrary.importFile(
+      file, "local prerecorded-guitar browser test; no external rights claim",
+    );
+    const bypassBeforeLibraryLoad = enabledEffects()[100];
+    await cabinetIrLibrary.load(libraryAsset.sha256);
+    if (await cabinetIrLibrary.active() !== libraryAsset.sha256 ||
+        decodedCabinetIR.fileSha256 !== libraryAsset.sha256 ||
+        cabinetIRUploadedVersion !== cabinetIRVersion ||
+        cabinetIRLatencyFrames !== 0 ||
+        enabledEffects()[100] !== bypassBeforeLibraryLoad) {
+      throw new Error("The Cabinet IR library load must verify the exact asset, preserve bypass, and prepare zero-added-latency audio.");
+    }
+    const cabinetIrLibraryRefresh = await cabinetIrLibrary.refresh();
+    if (cabinetIrLibraryRefresh.verified !== 1 ||
+        cabinetIrLibraryRefresh.unavailable !== 0) {
+      throw new Error("The Cabinet IR library failed its production refresh integrity check.");
+    }
+
     effectCategoryFilter.value = "ir-loader";
     updateEffectBrowser();
     const row = document.querySelector('[data-effect="100"]')?.closest(".effect-row");
@@ -33970,7 +34038,7 @@ async function runCabinetIrBrowserSmokeTest(
         resetChainAtInput: true,
       });
     });
-    const capturePlayback = async () => {
+    const capturePlayback = async ({ rejectLibraryLoadDuringPlayback = false } = {}) => {
       workletNode.port.postMessage({ type: "reset" });
       await waitForWorkletBarrier();
       Atomics.store(captureView, 0, 0);
@@ -33987,11 +34055,28 @@ async function runCabinetIrBrowserSmokeTest(
           () => reject(new Error("Timed out starting Cabinet IR guitar playback.")), 5000,
         )),
       ]);
+      if (rejectLibraryLoadDuringPlayback) {
+        const activeVersion = cabinetIRVersion;
+        const activeHash = decodedCabinetIR.fileSha256;
+        let rejectedWhilePlaying = false;
+        try {
+          await cabinetIrLibrary.load(libraryAsset.sha256);
+        } catch (error) {
+          rejectedWhilePlaying = error instanceof Error &&
+            error.message.includes("Stop playback before loading");
+        }
+        if (!rejectedWhilePlaying || cabinetIRVersion !== activeVersion ||
+            decodedCabinetIR.fileSha256 !== activeHash || stopButton.disabled) {
+          throw new Error("Loading a Cabinet IR during playback must reject without changing the active processor or stopping playback.");
+        }
+      }
       await waitForCapture(captureView, reference.samples.length);
       stopSource(false);
       return new Float32Array(captureBuffer, 0, reference.samples.length).slice();
     };
-    const cabinetIRDisabled = await capturePlayback();
+    const cabinetIRDisabled = await capturePlayback({
+      rejectLibraryLoadDuringPlayback: true,
+    });
 
     cabinetIrHpfEnabled.checked = true;
     cabinetIrHpfHz.value = "200";
@@ -34056,6 +34141,12 @@ async function runCabinetIrBrowserSmokeTest(
         testCutoffsHz: { hpf: 200, lpf: 8000 },
         filterDifferenceRms,
         explicitlyDisabledDifferenceRms: disabledDifferenceRms,
+      },
+      library: {
+        sha256: libraryAsset.sha256,
+        verifiedEntriesAfterRefresh: cabinetIrLibraryRefresh.verified,
+        loadWhilePlaying: "rejected without stopping playback or changing the active IR",
+        activeEffectBypassPreserved: enabledEffects()[100] === true,
       },
       latencyFrames: cabinetIRLatencyFrames,
       latencyMsAt48000Hz: cabinetIRLatencyFrames * 1000 / 48000,

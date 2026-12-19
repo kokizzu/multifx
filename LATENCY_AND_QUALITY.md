@@ -2470,6 +2470,27 @@ user/factory library, safe path/hash storage, refresh, provenance sidecars,
 capture recommendations, lock/bypass persistence, and Windows/Linux/Android
 library UI/host integrations remain open.
 
+### Browser-local IR storage slice (2026-12-20)
+
+The new IndexedDB library is separate from the Cabinet DSP: at most 16 files,
+64 MiB total, and 16 MiB per WAV, indexed by exact source SHA-256. The isolated
+storage test's 556 B fixture passes hash deduplication with original metadata
+retained, refresh, corruption rejection, active-hash restore request after a
+real reload, and removal. The production HeadlessChrome test loads the hash
+through the app bridge and plays local Guitar-TECHS stereo DI; loaded processor
+state is 104,374,384 B and the WASM heap remains 120,848,384 B. Cabinet effect
+state is 467,556 B for that 256-frame test IR, and the tested IR path reports
+zero added algorithmic frames. These are existing Cabinet processor/heap costs,
+not memory added by IndexedDB storage. The library adds no new per-callback DSP
+operation, callback buffer, or format conversion. Browser storage transfer
+peak memory and UI-thread WAV/hash/import time are unmeasured. The native
+desktop CPU measurements above remain the available Cabinet effect figures;
+browser callback CPU is not measured. Library loads are refused during
+playback, so this checkpoint does not claim a live, gapless IR swap. Native
+user/factory roots, relative paths and symlink safety, preset asset restore,
+provenance sidecars, capture recommendations, lock/bypass persistence, and
+Windows/Linux/Android library integrations remain open.
+
 ## XRecer Global EQ in-chain approximation (2026-11-25)
 
 The project-authored Equalizer effect at picker ID 113 reuses the fixed five-band biquad core. It offers Stereo/Left/Right assignment, Peak/High-pass/Low-pass/High-shelf/Low-shelf types, per-band gain, frequency, Q, and bypass, plus master bypass/reset. The XR1 User Manual V1.1.0 names these control roles but publishes no numeric ranges/defaults or filter topology. Project choices are ±12 dB, 20–20,000 Hz capped at 0.45 × sample rate, Q 0.25–10, with neutral peaking defaults at 80/250/750/2,200/6,600 Hz. It is one signal-chain slot; selected-output routing across presets and the XR1 dry-DI bypass are outside its scope.
