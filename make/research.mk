@@ -1549,6 +1549,23 @@ verify-tonegrid-cabinet-nam-quality-audit-checkpoint:
 test-tonegrid-cabinet-nam-quality-audit-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_cabinet_nam_quality_audit.py
 
+# Published native NAM A2 Full/Lite quality implementation record.
+.PHONY: plan-tonegrid-nam-quality-implementation \
+	apply-tonegrid-nam-quality-implementation \
+	verify-tonegrid-nam-quality-implementation \
+	test-tonegrid-nam-quality-implementation
+plan-tonegrid-nam-quality-implementation:
+	$(PYTHON) scripts/record_tonegrid_nam_quality_implementation.py plan
+
+apply-tonegrid-nam-quality-implementation:
+	$(PYTHON) scripts/record_tonegrid_nam_quality_implementation.py apply
+
+verify-tonegrid-nam-quality-implementation:
+	$(PYTHON) scripts/record_tonegrid_nam_quality_implementation.py verify
+
+test-tonegrid-nam-quality-implementation:
+	$(PYTHON) scripts/test_tonegrid_nam_quality_implementation.py
+
 # ToneGrid Auto Wah implementation result; preserves the source crosswalk and
 # all independent research cursors when its voice-bank checkpoint is published.
 .PHONY: plan-tonegrid-auto-wah-checkpoint \

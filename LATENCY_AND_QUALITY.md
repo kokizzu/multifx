@@ -8043,3 +8043,45 @@ loading/replacement, measured FIR-to-Low/dry phase alignment, and physical
 endpoint listening remain open. This project-authored EQ is not a ToneGrid DSP
 or sound-parity claim; the source reference is on the unmerged
 `feature/bassv1` branch.
+
+## NAM A2 Full/Lite model quality (2026-12-20)
+
+The project-authored native NAM runtime now exposes Full and Lite selection
+for a loaded A2 model only when it implements `nam::SlimmableModel`. Full is
+the default. The selected size is set on the control thread after model reset
+and before prewarm or graph publication. Native preset NAM stage version 2
+persists the choice and the exact model `AssetRef` SHA-256; mismatches reject
+before Core model loading. Legacy stage version 1 stays Full. A1 and
+non-slimmable A2 models are unchanged. This applies the supported NAM Core
+interface and does not copy ToneGrid code or claim ToneGrid DSP parity.
+
+`make -s test-nam-model-runtime test-preset-document test-preset-graph-runtime`
+passes on the local prerecorded Guitar-TECHS DI. Coverage includes the default
+Full choice, Lite selection, mismatched or missing hashes, native preset
+round-trip, rejection of a copied identity, A1 rejection, and unchanged output
+for non-slimmable A2. `make -s windows-cross-build` compiled all 147 targets
+with MinGW. The versioned native preset graph has an automated Windows build;
+physical WASAPI and browser/WASM selection are not verified because no browser
+selector or browser preset serialization is integrated yet.
+
+The paired benchmark used the vendored A2 SlimmableContainer example and local
+48 kHz stereo Guitar-TECHS direct input, 48 kHz stereo/128-frame blocks
+(2.6667 ms budget), 1,000 warm-up and 5,000 measured callbacks, on an AMD Ryzen
+9 5950X Release build. Each row is a separate process; host-load metadata was
+not captured. The model's exact whole-file SHA-256 was checked for the quality
+selection. The optional architecture-specific `weights_hash` claim was absent
+and remains unverified.
+
+| Selection | Load + prewarm | p50 | p95 | p99 | p99.9 | Maximum | Deadline misses | Weight payload | Reported memory lower bound |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Full | 17.8716 ms | 5.1125% | 5.9721% | 6.2124% | 7.6619% | 7.8981% | 0/5,000 | 56,068 B | 59,116 B |
+| Lite | 11.2421 ms | 1.0140% | 1.0658% | 1.3767% | 1.6553% | 3.3886% | 0/5,000 | 56,068 B | 59,116 B |
+
+Lite reduced p95 callback use by about 82% in this run. The weight payload and
+reported memory lower bound are unchanged. Process RSS rose by 3,653,632 B in
+the Full process and 3,686,400 B in Lite, including Core/runtime allocations;
+this does not show a memory saving. These are one-host processor-call results,
+not device DSP-meter or sustained-use guarantees. Both paths remain on the
+existing Float32 graph with one input conversion and one final output
+conversion; no per-effect PCM conversion, callback buffer, or fixed latency
+was added.

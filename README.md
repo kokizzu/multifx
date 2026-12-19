@@ -477,12 +477,18 @@ ToneGrid's `NamQuality.h` stores a version-1 Lite preference and calls
 `SetSlimmableSize(0.0)` for Lite or `SetSlimmableSize(1.0)` for Full on the
 model-control thread before publication/prewarm. The choice applies only when
 the loaded model implements `nam::SlimmableModel`; A1 and other non-slimmable
-models are unchanged. The default is Full. Multifx already recognizes and
-loads supported A2 `SlimmableContainer` models, but currently exposes no Lite /
-Full choice and leaves the Core's full-size default in place. A project-owned
-implementation must remain Full by default, apply the selection before the
-model becomes active, preserve it with the exact model identity, and report
-CPU or memory savings only after per-model measurements.
+models are unchanged. Multifx now has a project-authored equivalent in the
+native NAM runtime: Full remains the default, and a Lite choice is applied only
+to a compatible A2 `SlimmableModel` before prewarm. Native preset NAM stage v2
+persists Full/Lite against the exact model `AssetRef` SHA-256 and rejects a
+mismatched model identity. A1 and non-slimmable A2 models retain their existing
+behavior. A paired Ryzen 9 5950X Release run on the local Guitar-TECHS DI at
+48 kHz/128 frames measured Full at 5.1125% p50 / 5.9721% p95 / 7.8981% max and
+Lite at 1.0140% / 1.0658% / 3.3886%, with no deadline misses. Both report the
+same 56,068 B weight payload and 59,116 B memory lower bound; no model-memory
+saving is claimed, and process RSS includes NAM Core/runtime overhead. The
+browser/WASM selector and preset round-trip for this choice remain open, as do
+full graph/library parity and Android app integration.
 
 Evidence is pinned to ToneGrid `main` at
 [`d1c6c58d9d4c36f3e6686228d0570c43df66004e`](https://github.com/gbenselum/tonegrid-source/commit/d1c6c58d9d4c36f3e6686228d0570c43df66004e):
