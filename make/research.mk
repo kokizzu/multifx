@@ -2383,6 +2383,23 @@ verify-tonegrid-session-manifest-checkpoint:
 test-tonegrid-session-manifest-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_session_manifest_checkpoint.py
 
+# Platform-neutral MIDI command/event core source-adoption checkpoint.
+.PHONY: plan-tonegrid-midi-controller-checkpoint \
+	apply-tonegrid-midi-controller-checkpoint \
+	verify-tonegrid-midi-controller-checkpoint \
+	test-tonegrid-midi-controller-checkpoint
+plan-tonegrid-midi-controller-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_midi_controller_checkpoint.py plan
+
+apply-tonegrid-midi-controller-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_midi_controller_checkpoint.py apply
+
+verify-tonegrid-midi-controller-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_midi_controller_checkpoint.py verify
+
+test-tonegrid-midi-controller-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_midi_controller_checkpoint.py
+
 # ToneGrid browser recording-start tone snapshot research ledger.
 .PHONY: plan-tonegrid-browser-tone-snapshot-checkpoint \
 	apply-tonegrid-browser-tone-snapshot-checkpoint \

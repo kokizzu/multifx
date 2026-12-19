@@ -198,6 +198,27 @@ latency, and memory reporting aligned across the interface and DSP.
   are separately verified. Use only local test fixtures for automated audio
   validation.
 
+## Global MIDI command core
+
+Keep MIDI event handling out of the audio callback. A platform-neutral single-
+producer/single-consumer queue may pass validated channel messages to a
+serialized host control thread, which emits commands for prepared preset/effect
+handoffs. The fixed-capacity core supports up to 128 preset-slot targets and 64
+stable pedal targets; Program Change and Control Change bindings are
+channel-specific. A CC pedal binding toggles only on a low-to-high edge at
+value 64 or greater. After queue overflow, report the loss and suppress stale
+queued CC events until a new release followed by a press. MIDI Learn must
+produce a candidate binding; the host persists it before committing the active
+map, and failed persistence must leave the old binding active. Device selection,
+global binding persistence, native/browser/Windows/Linux/Android command
+dispatch, and Learn UI are separate host integrations. This control core adds
+no DSP callback work, audio buffers, or input/output sample conversion. When a
+host connects its commands to audio, preset recall and pedal toggles must use
+the prepared sample-counted transition, keep the audio callback/device running,
+and pass continuity tests with audible finite samples and no silent gap. Preserve
+the single input decode, shared Float32 effects path, and single final output
+encode required above.
+
 ## Real-time DSP and resource use
 
 - Choose safe, musically useful defaults. Effects are disabled by default unless
