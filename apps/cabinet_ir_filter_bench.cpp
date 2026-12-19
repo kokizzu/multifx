@@ -29,23 +29,42 @@ struct Profile {
     tabletfx::CabinetIrFilterParameters filters;
 };
 
-struct Result {
+struct ImpulseShape {
     const char* name;
+    std::vector<float> samples;
+    std::uint16_t channels;
+    std::uint32_t sample_rate;
+    bool library_format;
+};
+
+struct Result {
+    const char* shape;
+    const char* profile;
     std::size_t state_bytes;
     std::array<double, 5> percentiles{};
     std::size_t deadline_misses = 0U;
     double checksum = 0.0;
 };
 
-std::vector<float> make_impulse_response() {
-    std::vector<float> impulse(tabletfx::CabinetIr::kRequiredIrFrames);
-    impulse[0U] = 0.72F;
-    for (std::size_t i = 1U; i < impulse.size(); ++i) {
-        const float phase = static_cast<float>(i) * 0.173F;
-        const float decay = std::exp(-static_cast<float>(i) / 430.0F);
-        impulse[i] = 0.018F * decay * std::sin(phase);
+ImpulseShape make_impulse_shape(const char* name, std::size_t frames,
+                                std::uint16_t channels,
+                                std::uint32_t sample_rate,
+                                bool library_format) {
+    std::vector<float> impulse(frames * channels);
+    for (std::size_t frame = 0U; frame < frames; ++frame) {
+        const float phase = static_cast<float>(frame) * 0.173F;
+        const float decay = std::exp(-static_cast<float>(frame) /
+                                     (0.12F * static_cast<float>(sample_rate)));
+        const float mono = frame == 0U
+            ? 0.72F
+            : 0.018F * decay * std::sin(phase);
+        for (std::uint16_t channel = 0U; channel < channels; ++channel) {
+            const float channel_gain = channel == 0U ? 1.0F : 0.87F;
+            impulse[frame * channels + channel] = mono * channel_gain;
+        }
     }
-    return impulse;
+    return ImpulseShape{name, std::move(impulse), channels, sample_rate,
+                        library_format};
 }
 
 void prepare_guitar(Block& block, std::size_t callback) {
@@ -74,12 +93,15 @@ double callback_percent(double nanoseconds) {
     return 100.0 * nanoseconds / kDeadlineNs;
 }
 
-Result run_profile(const Profile& profile,
-                   const std::vector<float>& impulse_response) {
+Result run_profile(const Profile& profile, const ImpulseShape& shape) {
     tabletfx::CabinetIr effect(kSampleRate, kChannels);
-    if (!effect.load_impulse_response(
-            impulse_response, 1U, tabletfx::CabinetIr::kRequiredIrSampleRate,
-            tabletfx::CabinetIr::kRequiredIrBitsPerSample)) {
+    const bool loaded = shape.library_format
+        ? effect.load_library_impulse_response(shape.samples, shape.channels,
+                                              shape.sample_rate)
+        : effect.load_impulse_response(
+              shape.samples, shape.channels, shape.sample_rate,
+              tabletfx::CabinetIr::kRequiredIrBitsPerSample);
+    if (!loaded) {
         std::cerr << "failed to prepare the benchmark cabinet IR\n";
         std::exit(2);
     }
@@ -105,7 +127,7 @@ Result run_profile(const Profile& profile,
     }
 
     std::sort(timings.begin(), timings.end());
-    Result result{profile.name, effect.memory_bytes()};
+    Result result{shape.name, profile.name, effect.memory_bytes()};
     result.percentiles = {
         callback_percent(percentile(timings, 0.50)),
         callback_percent(percentile(timings, 0.95)),
@@ -124,7 +146,10 @@ Result run_profile(const Profile& profile,
 } // namespace
 
 int main() {
-    const auto impulse_response = make_impulse_response();
+    const std::array<ImpulseShape, 2U> shapes{{
+        make_impulse_shape("xr1-mono-2048", 2048U, 1U, 48000U, false),
+        make_impulse_shape("library-stereo-2s", 192000U, 2U, 96000U, true),
+    }};
     const std::array<Profile, 4U> profiles{{
         {"filters-off", {}},
         {"hpf-only", {true, 80.0F, false, 12000.0F}},
@@ -132,9 +157,12 @@ int main() {
         {"hpf-plus-lpf", {true, 80.0F, true, 12000.0F}},
     }};
 
-    std::array<Result, profiles.size()> results{};
-    for (std::size_t i = 0U; i < profiles.size(); ++i) {
-        results[i] = run_profile(profiles[i], impulse_response);
+    std::array<Result, shapes.size() * profiles.size()> results{};
+    std::size_t result_index = 0U;
+    for (const ImpulseShape& shape : shapes) {
+        for (const Profile& profile : profiles) {
+            results[result_index++] = run_profile(profile, shape);
+        }
     }
 
     std::cout << std::fixed << std::setprecision(4)
@@ -144,13 +172,16 @@ int main() {
               << " measured callbacks. Callback deadline is 2.6667 ms; CPU is "
               << "processor-call time as a percentage of that budget. This "
               << "desktop benchmark is not XR1 DSP or target-device timing.\n"
-              << "All profiles use one mono 2,048-sample IR; state includes the "
-              << "convolution kernel/history. The filter state adds 48 bytes "
-              << "of fixed object storage, no dynamic storage, and no latency "
-              << "beyond the existing 64-frame partition.\n";
+              << "Profiles cover the legacy mono 2,048-frame shape and a "
+              << "two-second stereo library IR resampled from 96 kHz. State "
+              << "includes the convolution kernel/history. The shared "
+              << "nonuniform convolver adds zero algorithmic latency; HPF/LPF "
+              << "filters add 48 bytes of fixed object state and no dynamic "
+              << "storage.\n";
 
     for (const Result& result : results) {
-        std::cout << result.name << " total_state_bytes=" << result.state_bytes
+        std::cout << result.shape << '/' << result.profile
+                  << " total_state_bytes=" << result.state_bytes
                   << " added_filter_state_bytes=48"
                   << " algorithmic_latency_frames="
                   << tabletfx::CabinetIr::kLatencyFrames

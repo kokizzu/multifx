@@ -2433,6 +2433,43 @@ The project implements HPF Off / 80 Hz (range 20–2,000 Hz) and LPF Off / 12 kH
 
 make bench-xr1-cabinet-ir-filters on an AMD Ryzen 9 5950X, Release, 48 kHz stereo/128-frame blocks (2.667 ms deadline), 2,000 warm-up and 10,000 measured callbacks reports p50/p95/p99/p99.9/max as a percent of the deadline: filters off 1.2657/1.4959/1.6932/2.0160/5.0409; HPF only 1.2792/1.4963/1.7430/2.0393/3.9320; LPF only 1.1592/1.4393/1.4910/2.0022/3.1730; both 1.2780/1.4610/1.7262/2.1083/4.8369. Each repeat had 0/10,000 deadline misses. One earlier LPF-only sample had a single >deadline callback, absent from this rerun; desktop maxima are host-sensitive and should be checked on target hardware. The focused HeadlessChrome 151 test uses the existing local Guitar-TECHS stereo DI: filtering changes captured audio, explicit Off exactly reproduces the default-Off capture, and the convolver retains 64-frame latency. Native tests cover bounds, response, invalid values, stereo, reset, and zero allocation; the Windows MinGW core cross-build passes. This is not an XR1 latency/DSP or real-device guarantee. Manual listening, physical hardware, installed firmware, and target-device timing remain open. [XR1 User Manual V1.1.0](https://wiki.xrecer.com/docs/intro/index.html) · [XR1 Effects List](https://wiki.xrecer.com/docs/effect-list/index.html) · [XR1 FAQ](https://www.xrecer.com/pages/faq)
 
+## Cabinet IR import and zero-latency convolution follow-up (2026-12-20)
+
+Cabinet IR picker ID 100 keeps its strict mono PCM24/48 kHz/2,048-frame
+XR1-shaped entrypoint and adds a separate project-authored native library API
+and browser/WASM local WAV import. The generic boundary accepts mono/stereo
+PCM16/24/32 or IEEE Float32, 8–192 kHz, up to two seconds and 16 MiB encoded.
+Import rejects silent, non-finite, or out-of-bound samples, normalizes mean
+response energy from 80–8,000 Hz, and replaces the active convolver only after
+the candidate is prepared successfully. The browser computes SHA-256 for the
+exact selected source file. Native tests process the maximum two-second stereo
+response across partition boundaries with zero callback allocations. The
+HeadlessChrome test imports a WAV and plays local Guitar-TECHS stereo DI. The
+Cabinet IR stays in the shared Float32 chain, with no per-effect ADC/DAC or PCM
+conversion.
+
+The shared direct-head/nonuniform convolver adds zero algorithmic frames. This
+does not claim total endpoint latency; 128 frames is the live callback size.
+Native state is 467,704 B for the 2,048-frame mono response and 3,565,136 B
+for the two-second stereo response supplied at 96 kHz and prepared at 48 kHz.
+The browser test reports 467,036 B effect state, 104,373,864 B processor
+state, and a fixed 120,848,384 B WASM heap. Browser per-callback CPU is not
+measured by this test harness.
+
+AMD Ryzen 9 5950X Release, 48 kHz stereo, 128-frame callbacks, 2.6667 ms
+budget, 2,000 warm-up and 10,000 measured calls per profile. For the mono
+2,048-frame response, repeat p50/p95/p99/p99.9/max uses 1.72–1.94% /
+2.03–2.39% / 2.27–2.58% / 3.30–3.88% / 8.27–11.40% of budget across filter
+settings, with zero misses. For the maximum two-second stereo IR resampled
+96→48 kHz, p50 is 2.34–2.44%, p95 3.08–3.44%, p99 51.10–56.28%, p99.9
+64.82–67.36%, and repeat maximum 72.18–76.67%, with zero misses in all four
+profiles. The first long-IR run had one HPF+LPF callback at 114.82%; its repeat
+had no miss. The periodic partition workload causes high tail percentiles, so
+this desktop result is not a mobile/device guarantee. The persistent
+user/factory library, safe path/hash storage, refresh, provenance sidecars,
+capture recommendations, lock/bypass persistence, and Windows/Linux/Android
+library UI/host integrations remain open.
+
 ## XRecer Global EQ in-chain approximation (2026-11-25)
 
 The project-authored Equalizer effect at picker ID 113 reuses the fixed five-band biquad core. It offers Stereo/Left/Right assignment, Peak/High-pass/Low-pass/High-shelf/Low-shelf types, per-band gain, frequency, Q, and bypass, plus master bypass/reset. The XR1 User Manual V1.1.0 names these control roles but publishes no numeric ranges/defaults or filter topology. Project choices are ±12 dB, 20–20,000 Hz capped at 0.45 × sample rate, Q 0.25–10, with neutral peaking defaults at 80/250/750/2,200/6,600 Hz. It is one signal-chain slot; selected-output routing across presets and the XR1 dry-DI bypass are outside its scope.

@@ -178,10 +178,14 @@ export function decodeAiff(audioContext, bytes, options = {}) {
 }
 
 export function decodeCabinetIrWave(bytes) {
+  const maxBytes = 16 * 1024 * 1024;
+  if (bytes.byteLength > maxBytes) {
+    throw new Error(`Cabinet IR WAV exceeds the ${maxBytes}-byte source limit.`);
+  }
   const view = new DataView(bytes);
   if (view.byteLength < 12 || view.getUint32(0, false) !== 0x52494646 ||
       view.getUint32(8, false) !== 0x57415645) {
-    throw new Error("Cabinet IR must be a RIFF/WAVE PCM file.");
+    throw new Error("Cabinet IR must be a RIFF/WAVE file.");
   }
 
   const riffEnd = view.getUint32(4, true) + 8;
@@ -231,38 +235,52 @@ export function decodeCabinetIrWave(bytes) {
   if (!format || dataOffset < 0) {
     throw new Error("Cabinet IR WAV must contain PCM format and audio data chunks.");
   }
-  if (format.encoding !== 1) {
-    throw new Error("Cabinet IR WAV must use integer PCM encoding.");
+  if (format.encoding !== 1 && format.encoding !== 3) {
+    throw new Error("Cabinet IR WAV must use PCM or IEEE float encoding.");
   }
-  if (format.channels !== 1) {
-    throw new Error(`Cabinet IR must be mono; this file has ${format.channels} channels.`);
+  if (format.channels !== 1 && format.channels !== 2) {
+    throw new Error(`Cabinet IR must be mono or stereo; this file has ${format.channels} channels.`);
   }
-  if (format.bitsPerSample !== 24) {
-    throw new Error(`Cabinet IR must be 24-bit PCM; this file is ${format.bitsPerSample}-bit.`);
+  if (![16, 24, 32].includes(format.bitsPerSample) ||
+      (format.encoding === 3 && format.bitsPerSample !== 32)) {
+    throw new Error("Cabinet IR WAV must use PCM16/24/32 or IEEE Float32 samples.");
   }
-  if (format.sampleRate !== 48000) {
-    throw new Error(`Cabinet IR must be 48 kHz; this file is ${format.sampleRate} Hz.`);
+  if (format.sampleRate < 8000 || format.sampleRate > 192000) {
+    throw new Error(`Cabinet IR sample rate must be 8–192 kHz; this file is ${format.sampleRate} Hz.`);
   }
-  if (format.blockAlign !== 3 || format.byteRate !== 144000) {
-    throw new Error("Cabinet IR WAV has inconsistent 24-bit mono PCM alignment.");
+  const bytesPerSample = format.bitsPerSample / 8;
+  const expectedBlockAlign = format.channels * bytesPerSample;
+  if (format.blockAlign !== expectedBlockAlign ||
+      format.byteRate !== format.sampleRate * expectedBlockAlign) {
+    throw new Error("Cabinet IR WAV has inconsistent sample or channel alignment.");
   }
   if (dataLength % format.blockAlign !== 0) {
     throw new Error("Cabinet IR WAV data is not aligned to complete PCM frames.");
   }
 
   const frames = dataLength / format.blockAlign;
-  if (frames !== 2048) {
-    throw new Error(`Cabinet IR must contain exactly 2,048 samples; this file has ${frames}.`);
+  if (frames < 1 || frames > format.sampleRate * 2) {
+    throw new Error("Cabinet IR WAV must contain between one sample and two seconds of audio.");
   }
 
-  const samples = new Float32Array(frames);
-  for (let frame = 0; frame < frames; frame += 1) {
-    const sampleOffset = dataOffset + frame * 3;
-    let value = view.getUint8(sampleOffset) +
-      view.getUint8(sampleOffset + 1) * 256 +
-      view.getUint8(sampleOffset + 2) * 65536;
-    if (value >= 0x800000) value -= 0x1000000;
-    samples[frame] = value / 8388608;
+  const samples = new Float32Array(frames * format.channels);
+  for (let sampleIndex = 0; sampleIndex < samples.length; sampleIndex += 1) {
+    const sampleOffset = dataOffset + sampleIndex * bytesPerSample;
+    let value;
+    if (format.encoding === 3) {
+      value = view.getFloat32(sampleOffset, true);
+    } else if (format.bitsPerSample === 16) {
+      value = view.getInt16(sampleOffset, true) / 32768;
+    } else if (format.bitsPerSample === 24) {
+      let integer = view.getUint8(sampleOffset) |
+        (view.getUint8(sampleOffset + 1) << 8) |
+        (view.getUint8(sampleOffset + 2) << 16);
+      if (integer & 0x800000) integer |= 0xff000000;
+      value = integer / 8388608;
+    } else {
+      value = view.getInt32(sampleOffset, true) / 2147483648;
+    }
+    samples[sampleIndex] = value;
   }
 
   return {
@@ -271,5 +289,6 @@ export function decodeCabinetIrWave(bytes) {
     channels: format.channels,
     sampleRate: format.sampleRate,
     bitsPerSample: format.bitsPerSample,
+    encoding: format.encoding === 3 ? "float32" : "pcm",
   };
 }

@@ -456,14 +456,22 @@ missing files. Cabinet-head capture handling also has a separate output
 bypass preference. These are source behaviors, not instructions to ingest
 ToneGrid cabinet assets.
 
-Multifx's current Cabinet IR picker ID 100 is a narrower project-authored
-processor: it accepts one local mono integer-PCM WAV at 24-bit/48 kHz/2,048
-frames and prepares a 64-frame partitioned convolution. It has no hash-bound
-user/factory library, persistent lock/recommendation workflow, or head/full-rig
-capture association. Keep that distinction visible; do not silently turn the
-existing one-IR processor into a broad library claim. Any extension should
-retain off-callback scanning/loading, bounded memory, failed-load rollback, and
-the shared Float32 audio path, then measure latency and resource use.
+Multifx's Cabinet IR picker ID 100 now has two distinct import contracts. The
+XR1 compatibility loader still accepts only mono PCM24 at 48 kHz with exactly
+2,048 frames. A separate project-authored browser/WASM WAV import and native
+library-loader API accept mono/stereo PCM16, PCM24, PCM32, or IEEE Float32 at
+8–192 kHz, up to two seconds and 16 MiB encoded; they reject non-finite,
+out-of-bound, or silent audio and normalize mean response energy over
+80–8,000 Hz. Preparation and resampling happen before audio processing, a
+failed replacement preserves the prior response, and the browser displays the
+source file's SHA-256. The shared direct-head/nonuniform convolver adds zero
+algorithmic latency and continues through the existing Float32 chain. This
+does not yet provide the separate persistent hash-bound user/factory library:
+safe relative paths/no symlinks, indexing/refresh, provenance sidecars,
+capture recommendations, lock/bypass persistence, changed/missing-file
+rejection, head/full-rig capture association, and native Windows/Linux/Android
+host integration remain open. Keep those gaps visible; measure CPU, memory,
+and target latency as each integration is added.
 
 ToneGrid's `NamQuality.h` stores a version-1 Lite preference and calls
 `SetSlimmableSize(0.0)` for Lite or `SetSlimmableSize(1.0)` for Full on the

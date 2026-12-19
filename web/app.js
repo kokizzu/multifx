@@ -13705,8 +13705,10 @@ function settleCabinetIRLoad(message) {
       document.querySelector("#wasm-memory-use").textContent = bytesLabel(wasmMemoryBytes);
       document.querySelector("#memory-use").textContent = bytesLabel(chainMemoryBytes);
       renderLoadRows(null);
+      const channelLabel = decodedCabinetIR.channels === 1 ? "mono" : "stereo";
+      const normalizationGain = Number(message.normalizationGain) || 1;
       cabinetIrStatus.textContent =
-        `${decodedCabinetIR.fileName} · mono PCM24 · 48 kHz · 2,048 samples · ${cabinetIRLatencyFrames}-frame project latency · local only`;
+        `${decodedCabinetIR.fileName} · ${channelLabel} · ${decodedCabinetIR.sampleRate} Hz · ${decodedCabinetIR.frames} frames · ${normalizationGain.toFixed(3)}× normalization · ${decodedCabinetIR.fileSha256} · ${cabinetIRLatencyFrames}-frame added latency · local only`;
     }
     request.resolve(message);
   } else {
@@ -14364,13 +14366,22 @@ async function loadCabinetIRFile(file) {
   if (!file) return;
   stopSource(true);
   try {
+    if (file.size < 1 || file.size > 16 * 1024 * 1024) {
+      throw new Error("Cabinet IR WAV must be non-empty and no larger than 16 MiB.");
+    }
     const bytes = await file.arrayBuffer();
     const ir = decodeCabinetIrWave(bytes);
-    decodedCabinetIR = { ...ir, fileName: file.name };
+    if (!globalThis.crypto?.subtle) {
+      throw new Error("Cabinet IR import requires browser SHA-256 support for exact file identity.");
+    }
+    const digest = await globalThis.crypto.subtle.digest("SHA-256", bytes);
+    const fileSha256 = Array.from(new Uint8Array(digest),
+      (value) => value.toString(16).padStart(2, "0")).join("");
+    decodedCabinetIR = { ...ir, fileName: file.name, fileSha256 };
     cabinetIRVersion += 1;
     cabinetIRUploadedVersion = -1;
     cabinetIrStatus.textContent =
-      `${file.name} · mono PCM24 · 48 kHz · 2,048 samples · 64-frame project latency · local only`;
+      `${file.name} · ${ir.channels === 1 ? "mono" : "stereo"} · ${ir.sampleRate} Hz · ${ir.frames} frames · SHA-256 ${fileSha256} · preparing locally`;
     if (workletNode) {
       await processorReady;
       await ensureCabinetIRLoaded();
@@ -33624,6 +33635,58 @@ async function runCabinetIrBrowserSmokeTest(
   const previousCabinetIRFilterParameters =
     DEFAULT_PARAMETERS.cabinetIrFilters.slice();
   const makeCopy = () => cabinetIRBytes.slice(0);
+  const makeStereoPcm16Wav = (frames = 256) => {
+    const channels = 2;
+    const sampleRate = 8000;
+    const dataBytes = frames * channels * 2;
+    const bytes = new ArrayBuffer(44 + dataBytes);
+    const view = new DataView(bytes);
+    view.setUint32(0, 0x52494646, false);
+    view.setUint32(4, bytes.byteLength - 8, true);
+    view.setUint32(8, 0x57415645, false);
+    view.setUint32(12, 0x666d7420, false);
+    view.setUint32(16, 16, true);
+    view.setUint16(20, 1, true);
+    view.setUint16(22, channels, true);
+    view.setUint32(24, sampleRate, true);
+    view.setUint32(28, sampleRate * channels * 2, true);
+    view.setUint16(32, channels * 2, true);
+    view.setUint16(34, 16, true);
+    view.setUint32(36, 0x64617461, false);
+    view.setUint32(40, dataBytes, true);
+    for (let frame = 0; frame < frames; frame += 1) {
+      view.setInt16(44 + frame * channels * 2, frame === 0 ? 16384 : 0, true);
+      view.setInt16(46 + frame * channels * 2, frame === 0 ? -8192 : 0, true);
+    }
+    return bytes;
+  };
+  const makeMonoWav = (encoding, bitsPerSample, firstSample) => {
+    const sampleRate = 48000;
+    const bytesPerSample = bitsPerSample / 8;
+    const frames = 2;
+    const dataBytes = frames * bytesPerSample;
+    const bytes = new ArrayBuffer(44 + dataBytes);
+    const view = new DataView(bytes);
+    view.setUint32(0, 0x52494646, false);
+    view.setUint32(4, bytes.byteLength - 8, true);
+    view.setUint32(8, 0x57415645, false);
+    view.setUint32(12, 0x666d7420, false);
+    view.setUint32(16, 16, true);
+    view.setUint16(20, encoding, true);
+    view.setUint16(22, 1, true);
+    view.setUint32(24, sampleRate, true);
+    view.setUint32(28, sampleRate * bytesPerSample, true);
+    view.setUint16(32, bytesPerSample, true);
+    view.setUint16(34, bitsPerSample, true);
+    view.setUint32(36, 0x64617461, false);
+    view.setUint32(40, dataBytes, true);
+    if (encoding === 3) {
+      view.setFloat32(44, firstSample, true);
+    } else if (bitsPerSample === 32) {
+      view.setInt32(44, firstSample, true);
+    }
+    return bytes;
+  };
   const expectFormatError = (name, bytes, messagePart) => {
     try {
       decodeCabinetIrWave(bytes);
@@ -33653,31 +33716,43 @@ async function runCabinetIrBrowserSmokeTest(
     const malformed = makeCopy();
     new DataView(malformed).setUint32(0, 0x42414421, false);
     const wrongEncoding = makeCopy();
-    new DataView(wrongEncoding).setUint16(20, 3, true);
+    new DataView(wrongEncoding).setUint16(20, 6, true);
     const wrongChannels = makeCopy();
-    new DataView(wrongChannels).setUint16(22, 2, true);
+    new DataView(wrongChannels).setUint16(22, 3, true);
     const wrongRate = makeCopy();
-    new DataView(wrongRate).setUint32(24, 44100, true);
+    new DataView(wrongRate).setUint32(24, 4000, true);
     const wrongDepth = makeCopy();
-    new DataView(wrongDepth).setUint16(34, 16, true);
-    // RIFF chunks with an odd payload size include one zero padding byte. Keep
-    // that byte in the 2,047-frame case so the test reaches frame validation.
-    const cabinetIRView = new Uint8Array(cabinetIRBytes);
-    const short = new ArrayBuffer(cabinetIRView.byteLength - 2);
-    new Uint8Array(short).set(
-      cabinetIRView.subarray(0, cabinetIRView.byteLength - 3),
-    );
-    const shortView = new DataView(short);
-    shortView.setUint32(4, short.byteLength - 8, true);
-    shortView.setUint32(40, 2047 * 3, true);
+    new DataView(wrongDepth).setUint16(34, 8, true);
+    const tooLong = makeStereoPcm16Wav(16001);
     const rejectedFormats = [
       expectFormatError("bad RIFF signature", malformed, "RIFF/WAVE"),
-      expectFormatError("non-PCM encoding", wrongEncoding, "integer PCM"),
-      expectFormatError("stereo input", wrongChannels, "mono"),
-      expectFormatError("44.1 kHz input", wrongRate, "48 kHz"),
-      expectFormatError("16-bit input", wrongDepth, "24-bit PCM"),
-      expectFormatError("2,047-frame input", short, "exactly 2,048 samples"),
+      expectFormatError("unsupported encoding", wrongEncoding, "PCM or IEEE float"),
+      expectFormatError("three-channel input", wrongChannels, "mono or stereo"),
+      expectFormatError("4 kHz input", wrongRate, "8–192 kHz"),
+      expectFormatError("8-bit input", wrongDepth, "PCM16/24/32"),
+      expectFormatError("two-seconds-plus-one input", tooLong, "two seconds"),
     ];
+    const decodedPcm32 = decodeCabinetIrWave(makeMonoWav(1, 32, 1073741824));
+    const decodedFloat32 = decodeCabinetIrWave(makeMonoWav(3, 32, 0.25));
+    if (decodedPcm32.encoding !== "pcm" || decodedPcm32.samples[0] !== 0.5 ||
+        decodedFloat32.encoding !== "float32" ||
+        decodedFloat32.samples[0] !== 0.25) {
+      throw new Error("Cabinet IR PCM32 or IEEE Float32 decoding changed its sample value.");
+    }
+
+    const oversizedFile = {
+      name: "oversized-cabinet-ir.wav",
+      size: 16 * 1024 * 1024 + 1,
+      async arrayBuffer() {
+        throw new Error("Cabinet IR attempted to read an oversized file.");
+      },
+    };
+    try {
+      await loadCabinetIRFile(oversizedFile);
+      throw new Error("Cabinet IR accepted an oversized file.");
+    } catch (error) {
+      if (!(error instanceof Error) || !error.message.includes("16 MiB")) throw error;
+    }
 
     const previousChainMemory = chainMemoryBytes;
     const invalidFile = new File([wrongDepth], "invalid-cabinet-ir.wav", {
@@ -33685,12 +33760,12 @@ async function runCabinetIrBrowserSmokeTest(
     });
     try {
       await loadCabinetIRFile(invalidFile);
-      throw new Error("Cabinet IR file picker accepted a 16-bit WAV.");
+      throw new Error("Cabinet IR file picker accepted an unsupported 8-bit WAV.");
     } catch (error) {
-      if (!(error instanceof Error) || !error.message.includes("24-bit PCM")) throw error;
+      if (!(error instanceof Error) || !error.message.includes("PCM16/24/32")) throw error;
     }
-    if (!cabinetIrStatus.textContent.includes("24-bit PCM")) {
-      throw new Error("Cabinet IR UI did not report the rejected PCM bit depth.");
+    if (!cabinetIrStatus.textContent.includes("PCM16/24/32")) {
+      throw new Error("Cabinet IR UI did not report the rejected sample format.");
     }
 
     const file = new File([cabinetIRBytes], "browser-cabinet-ir-pcm24.wav", {
@@ -33699,8 +33774,19 @@ async function runCabinetIrBrowserSmokeTest(
     await loadCabinetIRFile(file);
     if (cabinetIRUploadedVersion !== cabinetIRVersion ||
         effectMemory.length <= 100 || effectMemory[100] <= 0 ||
-        chainMemoryBytes <= previousChainMemory || cabinetIRLatencyFrames !== 64) {
-      throw new Error("Cabinet IR load did not update processor memory totals or report the fixed 64-frame latency.");
+        chainMemoryBytes <= previousChainMemory || cabinetIRLatencyFrames !== 0 ||
+        !/^[0-9a-f]{64}$/.test(decodedCabinetIR.fileSha256)) {
+      throw new Error("Cabinet IR load did not report its exact file identity, memory totals, and zero added latency.");
+    }
+
+    const stereoFile = new File([makeStereoPcm16Wav()],
+      "browser-cabinet-ir-stereo-pcm16.wav", { type: "audio/wav" });
+    await loadCabinetIRFile(stereoFile);
+    if (cabinetIRUploadedVersion !== cabinetIRVersion ||
+        decodedCabinetIR.channels !== 2 || decodedCabinetIR.sampleRate !== 8000 ||
+        decodedCabinetIR.frames !== 256 || cabinetIRLatencyFrames !== 0 ||
+        !/^[0-9a-f]{64}$/.test(decodedCabinetIR.fileSha256)) {
+      throw new Error("Cabinet IR import did not prepare a hash-identified stereo 8 kHz WAV at zero added latency.");
     }
 
     effectCategoryFilter.value = "ir-loader";
@@ -33855,7 +33941,8 @@ async function runCabinetIrBrowserSmokeTest(
     return {
       category: "IR Loader",
       enabledEffectIndex: 100,
-      format: "mono PCM24 · 48 kHz · 2,048 samples",
+      format: "stereo PCM16 · 8 kHz · 256 frames",
+      maximumSourceFileBytes: 16 * 1024 * 1024,
       cabinetIrFilters: {
         default: "Off",
         projectCutoffRangesHz: { hpf: [20, 2000], lpf: [1000, 20000] },

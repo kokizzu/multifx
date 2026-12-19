@@ -1919,15 +1919,18 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       const channels = Number(message.channels);
       const sampleRate = Number(message.sampleRate);
       const bitsPerSample = Number(message.bitsPerSample);
-      if (frames !== 2048 || channels !== 1 || sampleRate !== 48000 ||
-          bitsPerSample !== 24 || !(message.samples instanceof ArrayBuffer)) {
-        throw new Error("Cabinet IR requires mono 24-bit PCM at 48 kHz with exactly 2,048 samples.");
+      if (!Number.isInteger(frames) || frames < 1 || frames > sampleRate * 2 ||
+          ![1, 2].includes(channels) || !Number.isInteger(sampleRate) ||
+          sampleRate < 8000 || sampleRate > 192000 ||
+          ![16, 24, 32].includes(bitsPerSample) ||
+          !(message.samples instanceof ArrayBuffer)) {
+        throw new Error("Cabinet IR requires mono or stereo WAV at 8–192 kHz, up to two seconds, PCM16/24/32 or Float32.");
       }
       const samples = new Float32Array(message.samples);
-      if (samples.length !== frames) {
-        throw new Error("Cabinet IR sample count does not match the 2,048-frame WAV shape.");
+      if (samples.length !== frames * channels) {
+        throw new Error("Cabinet IR sample count does not match the WAV frame and channel shape.");
       }
-      pointer = this.module._malloc(frames * Float32Array.BYTES_PER_ELEMENT);
+      pointer = this.module._malloc(samples.length * Float32Array.BYTES_PER_ELEMENT);
       if (!pointer) throw new Error("The fixed WASM heap has no room for the Cabinet IR.");
       this.module.HEAPF32.set(samples, pointer >>> 2);
       const loaded = this.module._tf_chain_load_cabinet_ir(
@@ -1945,6 +1948,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         sampleRate,
         bitsPerSample,
         latencyFrames: this.module._tf_chain_cabinet_ir_latency_frames(),
+        normalizationGain: this.module._tf_chain_cabinet_ir_normalization_gain(this.chain),
         memoryBytes: this.module._tf_chain_memory_bytes(this.chain),
         effectMemoryBytes: this.module._tf_chain_effect_memory_bytes(this.chain, 100),
         wasmMemoryBytes: this.module.HEAPF32.buffer.byteLength,

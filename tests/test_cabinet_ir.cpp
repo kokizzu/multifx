@@ -137,8 +137,8 @@ void exact_xr1_format_is_required_and_valid_ir_is_immediate() {
               effect.impulse_frames() == tabletfx::CabinetIr::kRequiredIrFrames,
           "successful load should report the source IR duration at 48 kHz");
     check(effect.memory_bytes() >= sizeof(effect) &&
-              effect.memory_bytes() <= 48 * 1024,
-          "48 kHz mono IR should stay below 48 KiB including the FFT state");
+              effect.memory_bytes() <= 1024 * 1024,
+          "48 kHz mono IR should stay below 1 MiB including the prepared convolver");
 
     std::array<float, 3 * tabletfx::CabinetIr::kPartitionFrames> audio{};
     audio[0] = 0.5F;
@@ -146,7 +146,7 @@ void exact_xr1_format_is_required_and_valid_ir_is_immediate() {
     check(std::all_of(audio.begin(),
                       audio.begin() + tabletfx::CabinetIr::kLatencyFrames,
                       [](float sample) { return sample == 0.0F; }),
-          "partitioned cabinet processing should delay the signal by one partition");
+          "the cabinet path should add no algorithmic dry-path latency");
     check(near(audio[tabletfx::CabinetIr::kLatencyFrames], 0.5F) &&
               near(audio[tabletfx::CabinetIr::kLatencyFrames + 1], 0.125F),
           "partitioned convolution should preserve the first two IR taps");
@@ -191,11 +191,9 @@ void mono_ir_processes_stereo_channels_independently() {
     audio[0] = 0.4F;
     audio[1] = -0.8F;
     effect.process(audio, 2);
-    std::array<float, 2 * tabletfx::CabinetIr::kPartitionFrames> output{};
-    effect.process(output, 2);
-    check(near(output[0], 0.1F) && near(output[1], -0.2F),
-          "mono IR should preserve independent left/right input after one partition");
-    check(near(output[4], 0.2F) && near(output[5], -0.4F),
+    check(near(audio[0], 0.1F) && near(audio[1], -0.2F),
+          "mono IR should preserve independent left/right input without added latency");
+    check(near(audio[4], 0.2F) && near(audio[5], -0.4F),
           "mono IR taps should be applied independently to both channels");
 }
 
@@ -210,10 +208,8 @@ void processor_resamples_only_after_valid_source_format() {
     std::array<float, tabletfx::CabinetIr::kPartitionFrames> input{};
     input[0] = 0.75F;
     effect.process(input, 1);
-    std::array<float, tabletfx::CabinetIr::kPartitionFrames> output{};
-    effect.process(output, 1);
-    check(near(output[0], 0.75F),
-          "resampling must preserve the first tap after the documented partition latency");
+    check(near(input[0], 0.75F),
+          "resampling must preserve the first tap without adding algorithmic latency");
 }
 
 void partition_boundaries_match_the_loaded_impulse_response() {
@@ -284,14 +280,11 @@ void bypass_is_transparent_and_discards_stale_history() {
     ir[1] = 1.0F;
     check(effect.load_impulse_response(ir, 1, 48000, 24),
           "IR should load before bypass checks");
-    effect.configure_filters({true, 250.0F, true, 10000.0F});
-
     std::array<float, tabletfx::CabinetIr::kPartitionFrames> input{};
     input[0] = 0.5F;
     effect.process(input, 1);
-    check(std::all_of(input.begin(), input.end(),
-                      [](float sample) { return sample == 0.0F; }),
-          "the first partition is delayed while its convolution is prepared");
+    check(near(input[0], 0.0F) && near(input[1], 0.5F),
+          "the first IR tap is aligned to the input with no added latency");
 
     std::array<float, tabletfx::CabinetIr::kPartitionFrames> bypassed{};
     bypassed.fill(0.25F);
@@ -361,6 +354,58 @@ void process_is_block_invariant_finite_and_allocation_free() {
           "process() must not allocate after construction and IR loading");
 }
 
+void cabinet_library_loader_accepts_bounded_stereo_shapes_and_rolls_back() {
+    tabletfx::CabinetIr effect(48000.0F, 2);
+    constexpr std::size_t frames = 192000U;
+    std::vector<float> stereo_ir(frames * 2U, 0.0F);
+    stereo_ir[0] = 0.5F;
+    stereo_ir[1] = 0.25F;
+    check(effect.load_library_impulse_response(stereo_ir, 2U, 96000U),
+          "the library loader should accept a two-second stereo 96 kHz WAV shape");
+    check(effect.impulse_frames() == 96000U,
+          "library IR should be resampled off callback to the host rate");
+    check(effect.normalization_gain() > 0.063F &&
+              effect.normalization_gain() < 3.982F,
+          "library IR gain should stay within the source-derived normalization bounds");
+    check(effect.memory_bytes() < 4U * 1024U * 1024U,
+          "a 2-second stereo source should fit within the bounded convolver memory budget");
+
+    std::array<float, 2U> input{0.2F, -0.4F};
+    effect.process(input, 2U);
+    check(near(input[0], 0.2F * 0.5F * effect.normalization_gain(), 1.0e-4F) &&
+              near(input[1], -0.4F * 0.25F * effect.normalization_gain(), 1.0e-4F),
+          "stereo cabinet IR channels should process independently with zero added latency");
+
+    std::array<float, 256U> callback_block{};
+    callback_block[0U] = 0.2F;
+    callback_block[1U] = -0.4F;
+    allocation_count.store(0U, std::memory_order_relaxed);
+    count_allocations.store(true, std::memory_order_release);
+    for (std::size_t callback = 0U; callback < 64U; ++callback) {
+        effect.process(callback_block, 2U);
+    }
+    count_allocations.store(false, std::memory_order_release);
+    check(allocation_count.load(std::memory_order_relaxed) == 0U,
+          "maximum-size library IR processing must not allocate across partition boundaries");
+    check(std::all_of(callback_block.begin(), callback_block.end(),
+                      [](float sample) { return std::isfinite(sample); }),
+          "maximum-size library IR processing must remain finite across partitions");
+
+    std::vector<float> too_long((96001U) * 2U, 0.0F);
+    too_long[0] = 1.0F;
+    std::vector<float> silent(frames, 0.0F);
+    std::vector<float> invalid(frames, 0.0F);
+    invalid[0] = std::numeric_limits<float>::quiet_NaN();
+    check(!effect.load_library_impulse_response(too_long, 1U, 48000U),
+          "library imports longer than two seconds must be rejected");
+    check(!effect.load_library_impulse_response(silent, 1U, 96000U),
+          "silent cabinet responses must be rejected");
+    check(!effect.load_library_impulse_response(invalid, 1U, 96000U),
+          "non-finite library samples must be rejected");
+    check(effect.has_impulse_response() && effect.impulse_frames() == 96000U,
+          "a failed library load must retain the previous active response");
+}
+
 } // namespace
 
 void* operator new(std::size_t size) {
@@ -395,6 +440,7 @@ int main() {
     reset_clear_and_channel_mismatch_are_safe();
     bypass_is_transparent_and_discards_stale_history();
     process_is_block_invariant_finite_and_allocation_free();
+    cabinet_library_loader_accepts_bounded_stereo_shapes_and_rolls_back();
     if (failures != 0) {
         std::cerr << failures << " cabinet IR test(s) failed\n";
         return 1;

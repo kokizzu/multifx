@@ -6554,16 +6554,20 @@ public:
         const float* samples, std::uint32_t frames,
         std::uint32_t ir_channels, std::uint32_t ir_sample_rate,
         std::uint32_t bits_per_sample) noexcept {
-        if (samples == nullptr || frames != tabletfx::CabinetIr::kRequiredIrFrames ||
-            ir_channels != 1U ||
-            ir_sample_rate != tabletfx::CabinetIr::kRequiredIrSampleRate ||
-            bits_per_sample != tabletfx::CabinetIr::kRequiredIrBitsPerSample) {
+        if (samples == nullptr || frames == 0U ||
+            (ir_channels != 1U && ir_channels != 2U) ||
+            ir_sample_rate < 8000U || ir_sample_rate > 192000U ||
+            frames > ir_sample_rate *
+                         tabletfx::CabinetIr::kMaximumSourceSeconds ||
+            (bits_per_sample != 16U && bits_per_sample != 24U &&
+             bits_per_sample != 32U)) {
             return false;
         }
-        return cabinet_ir_.load_impulse_response(
-            std::span<const float>(samples, frames),
-            static_cast<std::uint16_t>(ir_channels), ir_sample_rate,
-            static_cast<std::uint16_t>(bits_per_sample));
+        const std::size_t sample_count =
+            static_cast<std::size_t>(frames) * ir_channels;
+        return cabinet_ir_.load_library_impulse_response(
+            std::span<const float>(samples, sample_count),
+            static_cast<std::uint16_t>(ir_channels), ir_sample_rate);
     }
 
     void configure_cabinet_ir_filters(
@@ -6579,6 +6583,10 @@ public:
 
     [[nodiscard]] static constexpr std::uint32_t cabinet_ir_latency_frames() noexcept {
         return static_cast<std::uint32_t>(tabletfx::CabinetIr::kLatencyFrames);
+    }
+
+    [[nodiscard]] float cabinet_ir_normalization_gain() const noexcept {
+        return cabinet_ir_.normalization_gain();
     }
 
     void configure_flanger(float rate_hz, float base_delay_ms, float depth_ms,
@@ -11229,6 +11237,12 @@ TABLETFX_WASM_EXPORT std::uint32_t tf_chain_load_cabinet_ir(
 
 TABLETFX_WASM_EXPORT std::uint32_t tf_chain_cabinet_ir_latency_frames() noexcept {
     return WasmChain::cabinet_ir_latency_frames();
+}
+
+TABLETFX_WASM_EXPORT float tf_chain_cabinet_ir_normalization_gain(
+    void* opaque) noexcept {
+    if (opaque == nullptr) return 1.0F;
+    return as_chain(opaque)->cabinet_ir_normalization_gain();
 }
 
 TABLETFX_WASM_EXPORT void tf_chain_set_cabinet_ir_filters(
