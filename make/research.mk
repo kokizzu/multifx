@@ -1410,6 +1410,23 @@ verify-tonegrid-tridrive-browser-checkpoint:
 test-tonegrid-tridrive-browser-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_tridrive_browser_checkpoint.py
 
+# Record tested, project-authored TRI-DRIVE-inspired Mid/High voice modes.
+.PHONY: plan-tonegrid-tridrive-modes-checkpoint \
+	apply-tonegrid-tridrive-modes-checkpoint \
+	verify-tonegrid-tridrive-modes-checkpoint \
+	test-tonegrid-tridrive-modes-checkpoint
+plan-tonegrid-tridrive-modes-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_tridrive_modes_checkpoint.py plan
+
+apply-tonegrid-tridrive-modes-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_tridrive_modes_checkpoint.py apply
+
+verify-tonegrid-tridrive-modes-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_tridrive_modes_checkpoint.py verify
+
+test-tonegrid-tridrive-modes-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_tridrive_modes_checkpoint.py
+
 # Local LEARN notebook publication ledger; does not advance the independent
 # flagship checkpoint, cursors, or general research queue.
 .PHONY: plan-tonegrid-learn-notebook-checkpoint \
