@@ -230,7 +230,13 @@ def main() -> int:
         current.get("latest_audit", {}).get("name") == NAME
         and any(item.get("name") == NAME for item in current.get("completed_checkpoints", []))
     )
-    commit = git_text("rev-parse", args.implementation_commit or "HEAD")
+    recorded_commit = current.get("latest_audit", {}).get("implementation_commit")
+    if args.implementation_commit:
+        commit = git_text("rev-parse", args.implementation_commit)
+    elif current.get("latest_audit", {}).get("name") == NAME and recorded_commit:
+        commit = git_text("rev-parse", recorded_commit)
+    else:
+        commit = git_text("rev-parse", "HEAD")
     if args.action == "verify":
         verify(commit)
         return 0
