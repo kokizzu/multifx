@@ -14,6 +14,7 @@ import record_tonegrid_browser_preset_library_checkpoint as preset_library
 ROOT = preset_library.ROOT
 STATE_PATH = preset_library.STATE_PATH
 DATE = "2026-12-20"
+STATE_UPDATED = "2026-12-21"
 NAME = "ToneGrid full-source recheck and browser NAM model packs"
 IMPLEMENTATION_COMMIT = "dc1396b0c6348932fc7911c20f171d14e53c5f76"
 MAIN_REVISION = "d1c6c58d9d4c36f3e6686228d0570c43df66004e"
@@ -143,7 +144,7 @@ def build_updated_state(source: dict[str, object]) -> dict[str, object]:
     existing = matching_record(result)
     if existing is None:
         records(result).insert(0, copy.deepcopy(RECORD))
-    result["updated"] = DATE
+    result["updated"] = STATE_UPDATED
     return result
 
 

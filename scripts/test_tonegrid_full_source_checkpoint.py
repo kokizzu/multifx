@@ -9,6 +9,7 @@ from record_tonegrid_full_source_checkpoint import (
     IMPLEMENTATION_COMMIT,
     NAME,
     RECORD,
+    STATE_UPDATED,
     build_updated_state,
 )
 
@@ -29,6 +30,7 @@ class ToneGridFullSourceCheckpointTests(unittest.TestCase):
     def test_appends_one_record_and_preserves_independent_state(self) -> None:
         before = fixture_state()
         after = build_updated_state(before)
+        self.assertEqual(after["updated"], STATE_UPDATED)
         self.assertEqual(after["completed_checkpoints"][0], RECORD)
         self.assertEqual(len(after["completed_checkpoints"]), 2)
         self.assertEqual(
