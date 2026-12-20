@@ -17,6 +17,11 @@ Project-wide completion remains open until documented high-priority gaps are eit
 ## ToneGrid source checkpoint reconciliation (2026-12-21)
 
 - [x] 2026-12-21 05:08 (0:06) Verify the existing full-source inventory checkpoint and fix its date handling: preserve the source recheck date (2026-12-20) while keeping the current research-state update date (2026-12-21). The source-only regression passes 4/4, the guarded record verifies 387 completed / 19 queued with the current audit and both independent cursors preserved, `test-docs` verifies 326/354, `research-verify` passes 387/19, JSON parsing and `git diff --check` pass. The ToneGrid source is still pinned at `d1c6c58d9d4c36f3e6686228d0570c43df66004e`; this inventory does not claim full feature or platform parity. No source code or content assets were copied.
+- [x] 2026-12-21 05:51 (0:09) Recheck the public `gbenselum/tonegrid-source` `main` branch and recursive tree through GitHub's read API. `main` remains exactly the pinned commit `d1c6c58d9d4c36f3e6686228d0570c43df66004e`; the full-source adoption item below remains open for feature-by-feature implementation. The repository identifies original application code as AGPL-3.0-only and assigns separate terms to third-party code and content; no source or assets were copied.
+
+## Line 6 Helix Stadium v1.5 documentation refresh (2026-12-21)
+
+- [x] 2026-12-21 05:51 (0:09) Update `brand/LINE6.md` with the official Helix Stadium v1.5 Trails semantics and the Dec 15 release-note scope while retaining the missing default/model-exposure and unknown installed-firmware qualifications. `make -s test-docs` (326/354) and `git diff --check` pass. Commit `a34612fa890e4ea81802f4405b187def396de8f8` is freshly verified on `origin/main` at zero ahead/behind.
 
 ## ToneGrid browser Web MIDI CC controls (2026-12-21)
 
