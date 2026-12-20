@@ -1,5 +1,7 @@
 #include "tabletfx/audio/linux_jack_preset_graph_bridge.hpp"
 #include "tabletfx/audio/cabinet_ir_preset_attachment.hpp"
+#include "tabletfx/nam/model_library.hpp"
+#include "tabletfx/nam/model_library_preset_attachment.hpp"
 #include "tabletfx/nam/model_inspector.hpp"
 #include "tabletfx/wav.hpp"
 #include "linux_jack_preset_host_support.hpp"
@@ -904,6 +906,510 @@ bool test_maximum_graph_preset_and_effect_switches_on_prerecorded_guitar() {
            exercise_transition(first, {});
 }
 
+struct NamCallbackMeasurement {
+    std::uint64_t p95_ns = 0U;
+    std::uint64_t maximum_ns = 0U;
+    std::size_t deadline_misses = 0U;
+    std::size_t warmup_allocations = 0U;
+    std::size_t measured_allocations = 0U;
+    bool callbacks_ok = false;
+};
+
+NamCallbackMeasurement measure_nam_steady_callbacks(
+    LinuxJackPresetGraphBridge& bridge, const tabletfx::AudioBuffer& guitar,
+    const std::size_t first_frame, const std::size_t warmup_callbacks,
+    const std::size_t measured_callbacks) {
+    constexpr std::uint32_t kBlockFrames = 128U;
+    std::array<float, kBlockFrames> input_left{};
+    std::array<float, kBlockFrames> input_right{};
+    std::array<float, kBlockFrames> output_left{};
+    std::array<float, kBlockFrames> output_right{};
+    std::vector<std::uint64_t> durations_ns(measured_callbacks);
+    allocations.store(0U, std::memory_order_relaxed);
+    count_allocations.store(true, std::memory_order_release);
+    bool callbacks_ok = true;
+    const auto process_block = [&](const std::size_t callback) {
+        const std::size_t audio_frame = first_frame + callback * kBlockFrames;
+        for (std::size_t frame = 0U; frame < kBlockFrames; ++frame) {
+            const auto sample = (audio_frame + frame) * 2U;
+            input_left[frame] = guitar.interleaved[sample];
+            input_right[frame] = guitar.interleaved[sample + 1U];
+        }
+        const auto start = std::chrono::steady_clock::now();
+        bridge.process({input_left.data(), input_right.data()},
+                       {output_left.data(), output_right.data()}, kBlockFrames);
+        const auto finish = std::chrono::steady_clock::now();
+        callbacks_ok = callbacks_ok && !bridge.callback_failed();
+        return static_cast<std::uint64_t>(
+            std::chrono::duration_cast<std::chrono::nanoseconds>(finish - start)
+                .count());
+    };
+    for (std::size_t callback = 0U; callback < warmup_callbacks; ++callback) {
+        (void)process_block(callback);
+    }
+    const auto warmup_allocations = allocations.load(std::memory_order_relaxed);
+    allocations.store(0U, std::memory_order_relaxed);
+    const auto deadline_ns = static_cast<double>(kBlockFrames) * 1.0e9 /
+                             static_cast<double>(guitar.sample_rate);
+    std::size_t deadline_misses = 0U;
+    std::uint64_t maximum_ns = 0U;
+    for (std::size_t callback = 0U; callback < measured_callbacks; ++callback) {
+        const auto duration_ns = process_block(warmup_callbacks + callback);
+        durations_ns[callback] = duration_ns;
+        maximum_ns = std::max(maximum_ns, duration_ns);
+        if (static_cast<double>(duration_ns) > deadline_ns) ++deadline_misses;
+    }
+    count_allocations.store(false, std::memory_order_release);
+    const auto measured_allocations = allocations.load(std::memory_order_relaxed);
+    std::sort(durations_ns.begin(), durations_ns.end());
+    return NamCallbackMeasurement{
+        durations_ns[percentile_index(durations_ns.size(), 95U)],
+        maximum_ns, deadline_misses, warmup_allocations,
+        measured_allocations, callbacks_ok};
+}
+
+std::size_t enabled_nam_stages(const PresetDocument& document,
+                               const std::string_view scene_id) {
+    std::size_t enabled = 0U;
+    for (const auto& stage : document.stages) {
+        if (stage.effect_id != "nam-amp") continue;
+        bool stage_enabled = stage.enabled;
+        if (!scene_id.empty()) {
+            const auto scene = std::find_if(
+                document.scenes.begin(), document.scenes.end(),
+                [scene_id](const Scene& item) { return item.id == scene_id; });
+            if (scene == document.scenes.end()) return 0U;
+            const auto override_value = std::find_if(
+                scene->overrides.begin(), scene->overrides.end(),
+                [&stage](const SceneOverride& item) {
+                    return item.stage_id == stage.id;
+                });
+            if (override_value != scene->overrides.end() &&
+                override_value->enabled.has_value()) {
+                stage_enabled = *override_value->enabled;
+            }
+        }
+        if (stage_enabled) ++enabled;
+    }
+    return enabled;
+}
+
+bool test_linux_nam_library_saved_stage_assignment() {
+#ifndef TABLETFX_SOURCE_DIR
+    return expect(false, "build defines the source directory for the NAM fixture");
+#else
+    const std::filesystem::path source_root(TABLETFX_SOURCE_DIR);
+    const auto source_model = source_root /
+        "third_party/NeuralAmpModelerCore/example_models/A2.nam";
+    if (!expect(std::filesystem::is_regular_file(source_model),
+                "use the repository-local A2 NAM model for the Linux assignment test")) {
+        return false;
+    }
+
+    const auto fixture_root = std::filesystem::temp_directory_path() /
+        ("multifx-linux-nam-assignment-" +
+         std::to_string(std::chrono::steady_clock::now()
+                            .time_since_epoch().count()));
+    std::error_code filesystem_error;
+    if (!expect(std::filesystem::create_directory(fixture_root, filesystem_error) &&
+                    !filesystem_error,
+                "create an isolated temporary NAM assignment fixture")) {
+        return false;
+    }
+    struct FixtureCleanup final {
+        std::filesystem::path path;
+        ~FixtureCleanup() {
+            std::error_code ignored;
+            std::filesystem::remove_all(path, ignored);
+        }
+    } cleanup{fixture_root};
+
+    const auto preset_root = fixture_root / "preset";
+    if (!expect(std::filesystem::create_directory(preset_root),
+                "create the sibling preset and asset directory")) {
+        return false;
+    }
+    const auto preset_model = preset_root / "A2.nam";
+    std::filesystem::copy_file(source_model, preset_model,
+                               std::filesystem::copy_options::none,
+                               filesystem_error);
+    if (!expect(!filesystem_error,
+                "copy the local NAM fixture beside the temporary preset")) {
+        return false;
+    }
+
+    const auto library_root = fixture_root / "nam-library";
+    const auto imported = tabletfx::nam::import_user_nam_model(
+        library_root, 2U, source_model, "Linux assignment fixture");
+    if (!expect(imported.committed && imported.entry.slot_index == 2U,
+                "import the local model into explicit library slot three")) {
+        if (!imported.error.empty()) std::fprintf(stderr, "NAM import: %s\n",
+                                                  imported.error.c_str());
+        return false;
+    }
+    const auto& embedded_metadata = imported.entry.inspection.metadata;
+    const auto nam_library_path =
+        imported.entry.relative_path.generic_string();
+    const bool safe_relative_path = !imported.entry.relative_path.is_absolute() &&
+        nam_library_path.size() <= 256U &&
+        std::all_of(imported.entry.relative_path.begin(),
+                    imported.entry.relative_path.end(), [](const auto& component) {
+                        return component != ".." && component != ".";
+                    });
+    if (!expect(imported.entry.sha256.size() == 64U &&
+                    safe_relative_path && !imported.entry.relative_path.empty() &&
+                    imported.entry.byte_length <= 32U * 1024U * 1024U &&
+                    tabletfx::nam::calibration_metadata_status(
+                        embedded_metadata) ==
+                        tabletfx::nam::CalibrationMetadataStatus::Partial &&
+                    embedded_metadata.input_level_dbu.has_value() &&
+                    std::abs(*embedded_metadata.input_level_dbu - 14.76) < 1.0e-9 &&
+                    !embedded_metadata.output_level_dbu.has_value(),
+                "imported library entry exposes bounded path/bytes and partial embedded level metadata")) {
+        return false;
+    }
+    std::printf(
+        "LINUX_JACK_NAM_LIBRARY slot=%zu path=%s sha256=%s bytes=%llu "
+        "calibration=Partial input_dbu=%.2f output_dbu=missing\n",
+        imported.entry.slot_index + 1U, nam_library_path.c_str(),
+        imported.entry.sha256.c_str(),
+        static_cast<unsigned long long>(imported.entry.byte_length),
+        *embedded_metadata.input_level_dbu);
+    const auto refresh = tabletfx::nam::scan_user_nam_model_library(
+        library_root, {});
+    if (!expect(refresh.committed && refresh.snapshot.complete &&
+                    refresh.snapshot.entries.size() == 1U,
+                "select only from a complete fresh exact-hash library scan")) {
+        if (!refresh.error.empty()) std::fprintf(stderr, "NAM scan: %s\n",
+                                                refresh.error.c_str());
+        return false;
+    }
+
+    auto initial = maximum_graph_test::make_nine_nam_slot_document(
+        "preset.linux-nam-assignment", preset_model);
+    const auto input_path = preset_root / "input.preset.json";
+    const auto output_path = preset_root / "assigned.preset.json";
+    std::string error;
+    if (!expect(tabletfx::audio::preset::save_atomic(
+                    input_path, initial, nullptr, error),
+                "save the original preset before exact-hash assignment")) {
+        if (!error.empty()) std::fprintf(stderr, "save input: %s\n", error.c_str());
+        return false;
+    }
+
+    auto rejected = initial;
+    const auto unchanged = rejected;
+    auto stale_entry = refresh.snapshot.entries.front();
+    stale_entry.sha256.front() = stale_entry.sha256.front() == '0' ? '1' : '0';
+    const auto failed_attachment =
+        tabletfx::nam::attach_user_nam_model_library_entry(
+            refresh.snapshot, stale_entry, "stage.nam.slot.1", rejected,
+            preset_root);
+    if (!expect(!failed_attachment.committed && rejected == unchanged &&
+                    !std::filesystem::exists(preset_root / "nam-models"),
+                "stale exact-hash assignment rolls back without changing the document or assets")) {
+        if (!failed_attachment.error.empty()) {
+            std::fprintf(stderr, "stale attachment: %s\n",
+                         failed_attachment.error.c_str());
+        }
+        return false;
+    }
+
+    auto assigned = initial;
+    const auto attached = tabletfx::nam::attach_user_nam_model_library_entry(
+        refresh.snapshot, refresh.snapshot.entries.front(),
+        "stage.nam.slot.1", assigned, preset_root);
+    if (!expect(attached.committed &&
+                    attached.asset.sha256 == imported.entry.sha256,
+                "assign the freshly scanned slot using its exact whole-file hash")) {
+        if (!attached.error.empty()) std::fprintf(stderr, "attach: %s\n",
+                                                  attached.error.c_str());
+        return false;
+    }
+    for (const auto& scene : assigned.scenes) {
+        if (!expect(enabled_nam_stages(assigned, scene.id) == 1U,
+                    "model assignment preserves exactly one active NAM stage per scene")) {
+            return false;
+        }
+    }
+    if (!expect(enabled_nam_stages(assigned, {}) == 1U,
+                "model assignment preserves one active NAM stage in the base preset")) {
+        return false;
+    }
+
+    if (!expect(tabletfx::audio::preset::validate_save_as_destination(
+                    output_path, {input_path}, error) &&
+                    tabletfx::audio::preset::save_as_file(
+                        output_path, assigned, {input_path}, error),
+                "save the assignment to a new sibling preset without replacing its source")) {
+        if (!error.empty()) std::fprintf(stderr, "save as: %s\n", error.c_str());
+        return false;
+    }
+    PresetDocument reloaded_input;
+    PresetDocument reloaded_output;
+    if (!expect(tabletfx::audio::preset::load_file(input_path, reloaded_input, error) &&
+                    tabletfx::audio::preset::load_file(output_path, reloaded_output,
+                                                       error) &&
+                    reloaded_input == initial && reloaded_output == assigned,
+                "reload both presets and verify the source is unchanged")) {
+        if (!error.empty()) std::fprintf(stderr, "reload assigned preset: %s\n",
+                                         error.c_str());
+        return false;
+    }
+    const auto assigned_stage = std::find_if(
+        reloaded_output.stages.begin(), reloaded_output.stages.end(),
+        [](const Stage& stage) { return stage.id == "stage.nam.slot.1"; });
+    if (!expect(assigned_stage != reloaded_output.stages.end(),
+                "reloaded preset retains the explicitly selected NAM stage")) {
+        return false;
+    }
+    const auto model_parameter = std::find_if(
+        assigned_stage->parameters.begin(), assigned_stage->parameters.end(),
+        [](const Parameter& parameter) { return parameter.id == "model"; });
+    if (!expect(model_parameter != assigned_stage->parameters.end(),
+                "reloaded NAM stage has a model AssetRef")) {
+        return false;
+    }
+    const auto selected_asset = std::find_if(
+        reloaded_output.assets.begin(), reloaded_output.assets.end(),
+        [&model_parameter](const AssetRef& asset) {
+            return asset.id == std::get<std::string>(model_parameter->value);
+        });
+    if (!expect(selected_asset != reloaded_output.assets.end() &&
+                    selected_asset->sha256 == imported.entry.sha256,
+                "reloaded stage resolves to the selected exact-hash NAM asset")) {
+        return false;
+    }
+
+    const auto guitar = maximum_graph_test::read_reference_guitar();
+    constexpr std::uint32_t kBlockFrames = 128U;
+    constexpr std::size_t kWarmupCallbacks = 3000U;
+    constexpr std::size_t kMeasuredCallbacks = 20000U;
+    constexpr std::size_t kTransitionWindows = 15U;
+    constexpr std::size_t kBlocksPerTransitionWindow = 4U;
+    constexpr std::size_t kTransitionCallbacks =
+        kTransitionWindows * kBlocksPerTransitionWindow;
+    const std::size_t first_frame =
+        maximum_graph_test::find_active_window(guitar, 4U);
+    if (!expect(guitar.sample_rate == 48000U && guitar.channels == 2U &&
+                    first_frame +
+                            (kWarmupCallbacks + kMeasuredCallbacks) *
+                                kBlockFrames <=
+                        guitar.frames(),
+                "load prerecorded stereo Guitar-TECHS DI for the selected NAM route")) {
+        return false;
+    }
+    NamCallbackMeasurement baseline_measurement;
+    std::size_t baseline_memory_bytes = 0U;
+    {
+        LinuxJackPresetGraphBridge baseline_bridge;
+        if (!expect(baseline_bridge.prepare(
+                        reloaded_input, {}, guitar.sample_rate, guitar.channels,
+                        512U, preset_root, error),
+                    "prepare one steady A2 graph for an identical callback baseline")) {
+            if (!error.empty()) std::fprintf(stderr, "NAM baseline prepare: %s\n",
+                                             error.c_str());
+            return false;
+        }
+        baseline_memory_bytes = baseline_bridge.memory_bytes();
+        baseline_measurement = measure_nam_steady_callbacks(
+            baseline_bridge, guitar, first_frame, kWarmupCallbacks,
+            kMeasuredCallbacks);
+    }
+    if (!expect(baseline_measurement.callbacks_ok &&
+                    baseline_measurement.warmup_allocations == 0U &&
+                    baseline_measurement.measured_allocations == 0U,
+                "single-A2 steady baseline processes prerecorded guitar with no allocations")) {
+        return false;
+    }
+
+    LinuxJackPresetGraphBridge bridge;
+    if (!expect(bridge.prepare(reloaded_input, {}, guitar.sample_rate,
+                               guitar.channels, 512U, preset_root, error),
+                "prepare the original NAM graph before switching to the assignment")) {
+        if (!error.empty()) std::fprintf(stderr, "NAM bridge prepare: %s\n",
+                                         error.c_str());
+        return false;
+    }
+    const auto steady_memory_bytes = bridge.memory_bytes();
+    auto graph_replacement = reloaded_output;
+    graph_replacement.id = "preset.linux-nam-assignment-active";
+    if (!expect(bridge.request(graph_replacement, {}, GraphTailPolicy::cut(),
+                               preset_root, error),
+                "prepare a replacement NAM graph off the audio callback")) {
+        if (!error.empty()) std::fprintf(stderr, "NAM graph request: %s\n",
+                                         error.c_str());
+        return false;
+    }
+    const auto overlap_memory_bytes = bridge.memory_bytes();
+    if (!expect(overlap_memory_bytes > steady_memory_bytes,
+                "gapless NAM graph transition accounts for both live graphs")) {
+        return false;
+    }
+
+    std::array<float, kBlockFrames> input_left{};
+    std::array<float, kBlockFrames> input_right{};
+    std::array<float, kBlockFrames> output_left{};
+    std::array<float, kBlockFrames> output_right{};
+    std::vector<std::uint64_t> transition_durations_ns(kTransitionCallbacks);
+    std::array<double, kTransitionCallbacks> transition_block_energy{};
+    const double deadline_ns = static_cast<double>(kBlockFrames) * 1.0e9 /
+                               static_cast<double>(guitar.sample_rate);
+    double output_energy = 0.0;
+    float largest_adjacent_delta = 0.0F;
+    std::array<float, 2U> previous_output{};
+    bool have_previous_output = false;
+    bool transition_ok = true;
+    std::size_t transition_allocations = 0U;
+    std::size_t transition_deadline_misses = 0U;
+    std::size_t reclaimed_memory_bytes = 0U;
+    std::size_t peak_overlap_memory_bytes = overlap_memory_bytes;
+    for (std::size_t window = 0U; window < kTransitionWindows; ++window) {
+        const PresetDocument& target = window % 2U == 0U
+            ? graph_replacement : reloaded_input;
+        if (window != 0U &&
+            !expect(bridge.request(target, {}, GraphTailPolicy::cut(),
+                                   preset_root, error),
+                    "queue each alternating NAM replacement off the callback")) {
+            if (!error.empty()) std::fprintf(stderr, "NAM window request: %s\n",
+                                             error.c_str());
+            return false;
+        }
+        peak_overlap_memory_bytes = std::max(
+            peak_overlap_memory_bytes, bridge.memory_bytes());
+        allocations.store(0U, std::memory_order_relaxed);
+        count_allocations.store(true, std::memory_order_release);
+        for (std::size_t block = 0U; block < kBlocksPerTransitionWindow; ++block) {
+            const std::size_t callback =
+                window * kBlocksPerTransitionWindow + block;
+            double block_energy = 0.0;
+            const std::size_t audio_frame = first_frame + callback * kBlockFrames;
+            for (std::size_t frame = 0U; frame < kBlockFrames; ++frame) {
+                const auto sample = (audio_frame + frame) * 2U;
+                input_left[frame] = guitar.interleaved[sample];
+                input_right[frame] = guitar.interleaved[sample + 1U];
+            }
+            const auto start = std::chrono::steady_clock::now();
+            bridge.process({input_left.data(), input_right.data()},
+                           {output_left.data(), output_right.data()}, kBlockFrames);
+            const auto finish = std::chrono::steady_clock::now();
+            const auto duration_ns = static_cast<std::uint64_t>(
+                std::chrono::duration_cast<std::chrono::nanoseconds>(finish - start)
+                    .count());
+            transition_durations_ns[callback] = duration_ns;
+            transition_ok = transition_ok && !bridge.callback_failed();
+            if (static_cast<double>(duration_ns) > deadline_ns) {
+                ++transition_deadline_misses;
+            }
+            for (std::size_t frame = 0U; frame < kBlockFrames; ++frame) {
+                const std::array<float, 2U> current{
+                    output_left[frame], output_right[frame]};
+                for (std::size_t channel = 0U; channel < current.size(); ++channel) {
+                    output_energy += static_cast<double>(current[channel]) *
+                                     static_cast<double>(current[channel]);
+                    block_energy += static_cast<double>(current[channel]) *
+                                    static_cast<double>(current[channel]);
+                    if (have_previous_output) {
+                        largest_adjacent_delta = std::max(
+                            largest_adjacent_delta,
+                            std::abs(current[channel] - previous_output[channel]));
+                    }
+                }
+                previous_output = current;
+                have_previous_output = true;
+            }
+            transition_block_energy[callback] = block_energy;
+        }
+        count_allocations.store(false, std::memory_order_release);
+        transition_allocations += allocations.load(std::memory_order_relaxed);
+        if (!expect(bridge.active_preset_id() == target.id &&
+                        bridge.reclaim_retired(),
+                    "each gapless NAM transition finishes and reclaims off callback")) {
+            return false;
+        }
+        reclaimed_memory_bytes = bridge.memory_bytes();
+    }
+    if (!expect(transition_ok && transition_allocations == 0U &&
+                    transition_deadline_misses == 0U &&
+                    output_energy > 1.0e-6 && largest_adjacent_delta < 0.75F,
+                "NAM assignment switches are audible, continuous, allocation-free, and meet deadline")) {
+        std::fprintf(stderr,
+                     "NAM output_energy=%.9g max_adjacent_delta=%.9g "
+                     "allocations=%zu deadline_misses=%zu/%zu\n",
+                     output_energy, largest_adjacent_delta,
+                     transition_allocations, transition_deadline_misses,
+                     kTransitionCallbacks);
+        return false;
+    }
+    if (!expect(reclaimed_memory_bytes < overlap_memory_bytes,
+                "reclaiming the outgoing NAM graph returns to one-graph memory")) {
+        return false;
+    }
+
+    const auto assigned_measurement = measure_nam_steady_callbacks(
+        bridge, guitar, first_frame, kWarmupCallbacks, kMeasuredCallbacks);
+    if (!expect(assigned_measurement.callbacks_ok &&
+                    assigned_measurement.warmup_allocations == 0U &&
+                    assigned_measurement.measured_allocations == 0U,
+                "assigned A2 steady route matches the no-allocation callback contract")) {
+        return false;
+    }
+    std::sort(transition_durations_ns.begin(), transition_durations_ns.end());
+    const auto transition_p95_ns = transition_durations_ns[
+        percentile_index(transition_durations_ns.size(), 95U)];
+    const auto transition_max_ns = *std::max_element(
+        transition_durations_ns.begin(), transition_durations_ns.end());
+    const bool every_transition_block_audible = std::all_of(
+        transition_block_energy.begin(), transition_block_energy.end(),
+        [](const double energy) { return energy > 1.0e-8; });
+    if (!every_transition_block_audible) {
+        std::fprintf(stderr, "NAM transition contained a silent callback block.\n");
+        return false;
+    }
+    std::printf(
+        "LINUX_JACK_NAM_ASSIGNMENT block_frames=%u warmup=%zu callbacks=%zu "
+        "steady_memory_bytes=%zu overlap_memory_bytes=%zu "
+        "peak_overlap_memory_bytes=%zu reclaimed_memory_bytes=%zu "
+        "baseline_memory_bytes=%zu "
+        "baseline_p95_ns=%llu baseline_p95_percent=%.5f "
+        "baseline_max_ns=%llu baseline_max_percent=%.5f "
+        "baseline_deadline_misses=%zu/%zu baseline_warmup_allocations=%zu/%zu "
+        "baseline_measured_allocations=%zu/%zu "
+        "assigned_p95_ns=%llu assigned_p95_percent=%.5f "
+        "assigned_max_ns=%llu assigned_max_percent=%.5f "
+        "assigned_deadline_misses=%zu/%zu assigned_warmup_allocations=%zu/%zu "
+        "assigned_measured_allocations=%zu/%zu "
+        "transition_windows=%zu transition_callbacks=%zu "
+        "transition_p95_ns=%llu transition_p95_percent=%.5f "
+        "transition_max_ns=%llu transition_max_percent=%.5f "
+        "transition_deadline_misses=%zu/%zu transition_allocations=%zu\n",
+        kBlockFrames, kWarmupCallbacks, kMeasuredCallbacks, steady_memory_bytes,
+        overlap_memory_bytes, peak_overlap_memory_bytes,
+        reclaimed_memory_bytes, baseline_memory_bytes,
+        static_cast<unsigned long long>(baseline_measurement.p95_ns),
+        100.0 * static_cast<double>(baseline_measurement.p95_ns) / deadline_ns,
+        static_cast<unsigned long long>(baseline_measurement.maximum_ns),
+        100.0 * static_cast<double>(baseline_measurement.maximum_ns) / deadline_ns,
+        baseline_measurement.deadline_misses, kMeasuredCallbacks,
+        baseline_measurement.warmup_allocations, kWarmupCallbacks,
+        baseline_measurement.measured_allocations, kMeasuredCallbacks,
+        static_cast<unsigned long long>(assigned_measurement.p95_ns),
+        100.0 * static_cast<double>(assigned_measurement.p95_ns) / deadline_ns,
+        static_cast<unsigned long long>(assigned_measurement.maximum_ns),
+        100.0 * static_cast<double>(assigned_measurement.maximum_ns) / deadline_ns,
+        assigned_measurement.deadline_misses, kMeasuredCallbacks,
+        assigned_measurement.warmup_allocations, kWarmupCallbacks,
+        assigned_measurement.measured_allocations, kMeasuredCallbacks,
+        kTransitionWindows, kTransitionCallbacks,
+        static_cast<unsigned long long>(transition_p95_ns),
+        100.0 * static_cast<double>(transition_p95_ns) / deadline_ns,
+        static_cast<unsigned long long>(transition_max_ns),
+        100.0 * static_cast<double>(transition_max_ns) / deadline_ns,
+        transition_deadline_misses, kTransitionCallbacks, transition_allocations);
+    return true;
+#endif
+}
+
 bool test_user_supplied_nam_preset_uses_asset_root() {
 #ifndef TABLETFX_SOURCE_DIR
     return expect(false, "build defines the source directory for the NAM fixture");
@@ -1498,6 +2004,7 @@ int main() {
         !test_prerecorded_guitar_cabinet_library_handoff() ||
         !test_mbc_peak_maximize_saved_preset_switch_on_linux_jack() ||
         !test_maximum_graph_preset_and_effect_switches_on_prerecorded_guitar() ||
+        !test_linux_nam_library_saved_stage_assignment() ||
         !test_user_supplied_nam_preset_uses_asset_root() ||
         !test_delay_tail_rejection_preserves_active_graph() ||
         !test_oversized_callback_dry_through_requests_reprepare() ||

@@ -24,7 +24,8 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
             tests/test_linux_jack_preset_graph_bridge.cpp)
         target_link_libraries(tabletfx_linux_jack_preset_graph_bridge_tests
             PRIVATE tabletfx_linux_jack_preset_graph_bridge
-                    tabletfx_cabinet_ir_library)
+                    tabletfx_cabinet_ir_library
+                    tabletfx_nam_user_library)
         target_include_directories(tabletfx_linux_jack_preset_graph_bridge_tests
             PRIVATE apps)
         target_compile_definitions(
@@ -55,6 +56,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
             tabletfx_linux_jack_bridge
             tabletfx_linux_jack_preset_graph_bridge
             tabletfx_cabinet_ir_library
+            tabletfx_nam_user_library
             "${TABLETFX_JACK_LIBRARY}")
         target_compile_options(tabletfx_linux_jack_host PRIVATE
             -Wall -Wextra -Wpedantic)
@@ -83,6 +85,50 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
                     "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures")
             set_tests_properties(tabletfx_linux_jack_host_cabinet_ir_list
                 PROPERTIES PASS_REGULAR_EXPRESSION "Relative path")
+            set(TABLETFX_LINUX_JACK_NAM_LIBRARY_TEST_DIR
+                "${CMAKE_CURRENT_BINARY_DIR}/linux-jack-nam-cli-library")
+            set(TABLETFX_LINUX_JACK_NAM_FIXTURE
+                "${CMAKE_CURRENT_SOURCE_DIR}/third_party/NeuralAmpModelerCore/example_models/A2.nam")
+            add_test(NAME tabletfx_linux_jack_host_nam_import
+                COMMAND tabletfx_linux_jack_host
+                    --nam-model-library-user
+                    "${TABLETFX_LINUX_JACK_NAM_LIBRARY_TEST_DIR}"
+                    --nam-import 1 "${TABLETFX_LINUX_JACK_NAM_FIXTURE}")
+            set_tests_properties(tabletfx_linux_jack_host_nam_import
+                PROPERTIES
+                    FIXTURES_SETUP tabletfx_linux_jack_nam_library
+                    PASS_REGULAR_EXPRESSION
+                    "Imported NAM model: slot=1.*calibration=Partial input_dbu=14.76 output_dbu=missing")
+            add_test(NAME tabletfx_linux_jack_host_nam_list
+                COMMAND tabletfx_linux_jack_host
+                    --nam-model-library-user
+                    "${TABLETFX_LINUX_JACK_NAM_LIBRARY_TEST_DIR}"
+                    --list-nam-models)
+            set_tests_properties(tabletfx_linux_jack_host_nam_list
+                PROPERTIES
+                    FIXTURES_REQUIRED tabletfx_linux_jack_nam_library
+                    PASS_REGULAR_EXPRESSION
+                    "slot=1.*calibration=Partial input_dbu=14.76 output_dbu=missing")
+            add_test(NAME tabletfx_linux_jack_host_nam_select_requires_preset
+                COMMAND tabletfx_linux_jack_host
+                    --nam-model-library-user
+                    "${TABLETFX_LINUX_JACK_NAM_LIBRARY_TEST_DIR}"
+                    --nam-select 1
+                    0000000000000000000000000000000000000000000000000000000000000000
+                    stage.nam)
+            set_tests_properties(
+                tabletfx_linux_jack_host_nam_select_requires_preset
+                PROPERTIES WILL_FAIL TRUE)
+            if(Python3_Interpreter_FOUND)
+                add_test(NAME tabletfx_linux_jack_host_nam_cli_assignment
+                    COMMAND ${Python3_EXECUTABLE}
+                        "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_linux_jack_nam_cli_assignment.py"
+                        --host $<TARGET_FILE:tabletfx_linux_jack_host>
+                        --model "${TABLETFX_LINUX_JACK_NAM_FIXTURE}")
+                set_tests_properties(
+                    tabletfx_linux_jack_host_nam_cli_assignment
+                    PROPERTIES TIMEOUT 60)
+            endif()
             add_test(NAME tabletfx_linux_jack_host_cabinet_ir_select_requires_preset
                 COMMAND tabletfx_linux_jack_host
                     --cabinet-ir-library-user

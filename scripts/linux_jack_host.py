@@ -64,7 +64,8 @@ def build_targets(cmake: str, targets: tuple[str, ...]) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "action", choices=("build", "test", "graph-build", "graph-test"))
+        "action", choices=("build", "test", "graph-build", "graph-test",
+                           "nam-library-test"))
     args = parser.parse_args()
     if sys.platform != "linux":
         raise SystemExit("The JACK host build target is Linux-only")
@@ -74,10 +75,20 @@ def main() -> None:
     build_targets(cmake, GRAPH_TARGETS if graph_action else TARGETS)
     if args.action.endswith("test"):
         ctest = executable("ctest")
+        if args.action == "nam-library-test":
+            test_regex = (
+                "^tabletfx_linux_jack_host_nam_"
+                "(import|list|select_requires_preset|cli_assignment)$")
+        elif graph_action:
+            test_regex = "^tabletfx_linux_jack_preset_graph_bridge_tests$"
+        else:
+            test_regex = (
+                "^tabletfx_linux_jack_host_"
+                "(tests|control_tests|help|effect_list|cabinet_ir_.*|"
+                "scene_list|missing_preset|unknown_scene|calibration_.*)$")
         run([ctest, "--test-dir", str(BUILD_DIR), "-C", "Release",
              "--output-on-failure", "-V", "-R",
-             ("^tabletfx_linux_jack_preset_graph_bridge_tests$" if graph_action
-              else "^tabletfx_linux_jack_host_(tests|control_tests|help|effect_list|cabinet_ir_.*|scene_list|missing_preset|unknown_scene|calibration_.*)$")])
+             test_regex])
 
 
 if __name__ == "__main__":
