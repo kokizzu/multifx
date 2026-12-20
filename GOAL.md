@@ -124,6 +124,7 @@ Do not assume JUCE is permissively licensed. The inspected current JUCE license 
 
 - Real audio callback processing in native code.
 - Float32 internal buffers by default; use higher precision where an algorithm needs it.
+- Convert a device's endpoint sample format to the shared Float32 stream once at capture when needed, keep every effect and transition branch in Float32, and convert/resample once at the final render boundary when needed. JACK and Web Audio already supply Float32 and need only any required channel-layout copies. Physical ADC/DAC conversion belongs to the audio interface, never to individual effects; algorithm-specific oversampling remains internal to that effect.
 - Separate audio, control/UI, loading, and recording work.
 - No heap allocation/deallocation, locks, waits, file/network I/O, logging, graph rebuilding, model parsing, or GUI calls in the real-time callback.
 - Preallocate scratch buffers and bounded event queues for a negotiated maximum block size.
