@@ -186,6 +186,13 @@ latency, and memory reporting aligned across the interface and DSP.
   opt-in sidecar. Legacy NAM stage v1 defaults to Full. Portable shares remain
   asset/controller-free and do not carry NAM stages or per-NAM values. This is
   a supported subset, not full graph editing or cross-host library parity.
+- The browser-local Cabinet IR library may store up to 64 user recommendations
+  keyed by the complete NAM model SHA-256 and the exact indexed IR SHA-256. A
+  persisted lock suppresses automatic recommendation changes; persisted bypass
+  state controls the existing effect toggle. These preferences are browser-local
+  and stay out of portable preset/share files. The recommendation and bypass UI
+  must continue through the existing sample-counted effect transition without
+  replacing the audio graph or converting samples between effect stages.
 - Implement project-authored algorithms and UI/workflows using the project’s
   own code, tests, defaults, and performance measurements. ToneGrid's original
   code is AGPL-3.0-only, and its bundled NAM captures, IRs, lesson media, logos,

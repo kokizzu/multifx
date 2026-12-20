@@ -1808,6 +1808,17 @@
             <button class="button" id="cabinet-ir-library-load" type="button" disabled>Load selected IR</button>
             <button class="button" id="cabinet-ir-library-forget" type="button" disabled>Forget selected IR</button>
           </div>
+          <label class="control-row" for="cabinet-ir-library-lock">
+            <span>Lock the selected Cabinet IR against NAM recommendations</span>
+            <input id="cabinet-ir-library-lock" type="checkbox">
+          </label>
+          <label class="control-row" for="cabinet-ir-library-bypassed">
+            <span>Bypass Cabinet IR</span>
+            <input id="cabinet-ir-library-bypassed" type="checkbox" checked>
+          </label>
+          <p class="hint">Current loaded NAM SHA-256: <output id="cabinet-ir-library-model">No verified NAM model loaded</output></p>
+          <button class="button" id="cabinet-ir-library-recommendation-save" type="button" disabled>Recommend selected IR for this NAM model</button>
+          <p class="hint">Recommendations are local to this browser and match the full NAM file SHA-256. A lock preserves the selected IR across NAM changes. Bypass changes use the existing effect toggle and its sample-counted transition; no second audio graph or audio-device restart is created. Recommendations and lock/bypass preferences are not included in portable presets.</p>
           <p id="cabinet-ir-library-status" class="hint" role="status" aria-live="polite">Opening browser-local Cabinet IR storage.</p>
         </details>
         <p class="hint">Optional HPF and LPF are project-authored first-order controls after the IR convolution. Their ranges, cutoff defaults, and slopes are not specified by XRecer; both filters start Off so the original Cabinet IR sound is preserved.</p>

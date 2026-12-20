@@ -22,6 +22,21 @@
       </label>
       <button id="cabinet-ir-library-load" type="button" disabled>Load selected IR</button>
       <button id="cabinet-ir-library-forget" type="button" disabled>Forget selected IR</button>
+      <label for="cabinet-ir-library-lock">
+        <input id="cabinet-ir-library-lock" type="checkbox">
+        Lock Cabinet IR selection
+      </label>
+      <label for="cabinet-ir-library-bypassed">
+        <input id="cabinet-ir-library-bypassed" type="checkbox" checked>
+        Bypass Cabinet IR
+      </label>
+      <p>Current NAM: <output id="cabinet-ir-library-model">No NAM model loaded</output></p>
+      <button id="cabinet-ir-library-recommendation-save" type="button" disabled>
+        Recommend selected IR for this NAM model
+      </button>
+      <label>Cabinet IR effect enabled
+        <input type="checkbox" data-effect="100">
+      </label>
       <output id="cabinet-ir-library-status" role="status" aria-live="polite">Opening local storage.</output>
     </section>
     <pre id="browser-test-result" data-status="running"></pre>
@@ -43,6 +58,7 @@
     });
     window.__cabinetIrLibraryNetworkCalls = 0;
     window.__cabinetIrLibraryLoadRequests = [];
+    window.__cabinetIrEffectTransitions = [];
     window.fetch = (...args) => {
       window.__cabinetIrLibraryNetworkCalls += 1;
       return Promise.reject(new Error("Unexpected network request"));
@@ -60,6 +76,11 @@
       window.dispatchEvent(new CustomEvent("multifx-cabinet-ir-library-load-result", {
         detail: { requestId: event.detail.requestId, ok: true },
       }));
+    });
+    window.addEventListener("change", (event) => {
+      if (event.target?.matches?.('[data-effect="100"]')) {
+        window.__cabinetIrEffectTransitions.push(event.target.checked);
+      }
     });
   </script>
   <script type="module" src="/web/cabinet_ir_library.js"></script>
