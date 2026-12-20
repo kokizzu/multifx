@@ -11044,6 +11044,25 @@ browserPresetFile.addEventListener("change", () => {
 browserPresetApplyButton.addEventListener("click", () => {
   void applyBrowserPresetSelection();
 });
+window.addEventListener("multifx-browser-midi-preset-recall-ready", async (event) => {
+  const presetId = event.detail?.presetId;
+  let result = null;
+  if (typeof presetId !== "string") {
+    browserPresetStatus.value = "MIDI preset recall was missing its local preset identity.";
+  } else if (browserPresetApplyButton.disabled) {
+    browserPresetStatus.value = "MIDI preset recall was deferred because another preset is preparing.";
+  } else {
+    result = await applyBrowserPresetSelection();
+  }
+  window.dispatchEvent(new CustomEvent("multifx-browser-midi-preset-recall-result", {
+    detail: {
+      presetId,
+      accepted: result?.accepted === true,
+      applied: result?.applied === true || (result?.accepted === true && workletNode !== null),
+      message: browserPresetStatus.value,
+    },
+  }));
+});
 
 function readEffectSceneStorage() {
   try {

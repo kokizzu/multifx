@@ -103,6 +103,18 @@
     document.querySelector("#browser-preset-apply").addEventListener("click", () => {
       window.__presetLibraryApplyCalls += 1;
     });
+    window.addEventListener("multifx-browser-midi-preset-recall-ready", (event) => {
+      const presetId = event.detail?.presetId;
+      document.querySelector("#browser-preset-apply").click();
+      window.dispatchEvent(new CustomEvent("multifx-browser-midi-preset-recall-result", {
+        detail: {
+          presetId,
+          accepted: true,
+          applied: true,
+          message: "MIDI test preset applied.",
+        },
+      }));
+    });
   </script>
   <script type="module" src="/web/preset_library_test.js"></script>
 </body>

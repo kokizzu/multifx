@@ -1027,6 +1027,34 @@ function awaitPresetImporter(preset, fileInput, statusOutput) {
   });
 }
 
+function awaitMidiPresetApply(presetId) {
+  return new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => finish(
+      new Error("The app did not confirm the MIDI preset recall.")), 15000);
+    const cleanup = () => {
+      clearTimeout(timeout);
+      window.removeEventListener("multifx-browser-midi-preset-recall-result", onResult);
+    };
+    const finish = (error, value) => {
+      cleanup();
+      if (error) reject(error);
+      else resolve(value);
+    };
+    const onResult = (event) => {
+      if (event.detail?.presetId !== presetId) return;
+      if (event.detail.accepted !== true) {
+        finish(new Error(event.detail.message || "The saved preset was not applied."));
+      } else {
+        finish(null, event.detail);
+      }
+    };
+    window.addEventListener("multifx-browser-midi-preset-recall-result", onResult);
+    window.dispatchEvent(new CustomEvent("multifx-browser-midi-preset-recall-ready", {
+      detail: { presetId },
+    }));
+  });
+}
+
 export async function initializePresetLibrary() {
   const nameInput = document.querySelector("#preset-library-name");
   const saveButton = document.querySelector("#preset-library-save");
@@ -1068,6 +1096,7 @@ export async function initializePresetLibrary() {
   let selectedRecordHasNamStage = false;
   let storageReady = false;
   let storageFailure = "";
+  let midiRecallInProgress = false;
   const updateNamAssignmentControls = () => {
     const provenanceReady = [assignNamOrigin, assignNamLicense,
       assignNamAttribution].every((input) => validNamProvenance(input.value));
@@ -1093,6 +1122,15 @@ export async function initializePresetLibrary() {
         : record.name;
       presetSelect.append(option);
     }
+    window.dispatchEvent(new CustomEvent("multifx-preset-library-changed", {
+      detail: {
+        presets: records.map((record) => ({
+          id: record.id,
+          name: record.name,
+          hasNamAsset: Boolean(record.namAsset),
+        })),
+      },
+    }));
     presetSelect.disabled = records.length === 0;
     openButton.disabled = true;
     deleteButton.disabled = true;
@@ -1479,6 +1517,49 @@ export async function initializePresetLibrary() {
         : "Could not open the saved preset.";
     } finally {
       openButton.disabled = !records.some((item) => item.id === presetSelect.value);
+    }
+  });
+
+  window.addEventListener("multifx-midi-preset-recall", async (event) => {
+    const presetId = event.detail?.presetId;
+    if (!storageReady || typeof presetId !== "string") {
+      status.textContent = "Local MIDI preset recall is unavailable until the browser library is ready.";
+      return;
+    }
+    if (midiRecallInProgress) {
+      status.textContent = "A MIDI preset recall is already preparing; the new Program Change was ignored.";
+      return;
+    }
+    const item = records.find((record) => record.id === presetId);
+    if (!item) {
+      status.textContent = "The MIDI Program Change points to a preset that is no longer in this browser library.";
+      return;
+    }
+    midiRecallInProgress = true;
+    status.textContent = "Checking the saved local preset before MIDI recall.";
+    try {
+      const record = await loadRecord(database, item.id);
+      const namBinding = presetNamBinding(record?.preset);
+      if (!record || record.id !== item.id || !validLocalName(record.name) ||
+          !objectRecord(record.preset) || !supportedLoadedPreset(record.preset) ||
+          canonicalRecordSize(record.name, record.preset, record.namAsset ?? null) > MAX_PRESET_BYTES ||
+          (record.namAsset != null && !validNamAssetReference(record.namAsset)) ||
+          (namBinding && record.namAsset && namBinding.sha256 !== record.namAsset.sha256)) {
+        throw new Error("The selected library entry is incomplete.");
+      }
+      await awaitPresetImporter(record.preset, fileInput, importStatus);
+      const sceneSelect = document.querySelector("#browser-preset-scene");
+      if (sceneSelect) sceneSelect.value = "";
+      const result = await awaitMidiPresetApply(record.id);
+      status.textContent = result.applied
+        ? `MIDI Program Change applied ${record.name} through the prepared preset route.`
+        : `MIDI Program Change loaded ${record.name}; it will be active when playback starts.`;
+    } catch (error) {
+      status.textContent = error instanceof Error
+        ? `MIDI preset recall failed: ${error.message}`
+        : "MIDI preset recall failed; audio state remains unchanged.";
+    } finally {
+      midiRecallInProgress = false;
     }
   });
 

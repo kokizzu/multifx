@@ -4,23 +4,27 @@ import test from "node:test";
 import {
   BrowserMidiController,
   decodeMidiBindings,
+  decodeMidiProgramBindings,
   MIDI_BINDING_STORAGE_KEY,
+  MIDI_PROGRAM_BINDING_STORAGE_KEY,
   MAX_MIDI_BINDING_DOCUMENT_BYTES,
+  MAX_MIDI_PROGRAM_DOCUMENT_BYTES,
 } from "../web/midi_controller.mjs";
 
 class MemoryStorage {
   value = null;
   failWrite = false;
+  values = new Map();
 
   getItem(key) {
-    assert.equal(key, MIDI_BINDING_STORAGE_KEY);
-    return this.value;
+    if (key === MIDI_BINDING_STORAGE_KEY) return this.values.get(key) ?? this.value;
+    return this.values.get(key) ?? null;
   }
 
   setItem(key, value) {
-    assert.equal(key, MIDI_BINDING_STORAGE_KEY);
     if (this.failWrite) throw new Error("quota");
-    this.value = value;
+    this.values.set(key, value);
+    if (key === MIDI_BINDING_STORAGE_KEY) this.value = value;
   }
 }
 
@@ -33,14 +37,14 @@ function fakeInput(id = "private-device-id") {
     onmidimessage: null,
     async open() { return this; },
     async close() { return this; },
-    send(status, cc, value) {
-      this.onmidimessage?.({ data: new Uint8Array([status, cc, value]) });
+    send(status, ...bytes) {
+      this.onmidimessage?.({ data: new Uint8Array([status, ...bytes]) });
     },
   };
 }
 
 function makeController({ storage = new MemoryStorage(), ids = [5, 6], access = null,
-  onToggle = () => {}, onStatus = () => {} } = {}) {
+  onToggle = () => {}, onRecall = () => {}, onStatus = () => {} } = {}) {
   const input = fakeInput();
   const ports = access ?? { inputs: new Map([[input.id, input]]), onstatechange: null };
   const requests = [];
@@ -49,6 +53,7 @@ function makeController({ storage = new MemoryStorage(), ids = [5, 6], access = 
     getEffectIds: () => ids,
     requestMIDIAccess: async (options) => { requests.push(options); return ports; },
     onToggle,
+    onRecall,
     onStatus,
   });
   return { controller, input, requests, ports, storage };
@@ -76,6 +81,85 @@ test("Web MIDI access is explicit, excludes SysEx, and learns bounded rising-edg
   assert.deepEqual(toggles, [5, 5]);
   assert.ok(!context.storage.value.includes(context.input.id));
   assert.ok(!context.storage.value.includes(context.input.name));
+});
+
+test("Program Change Learn stores stable preset IDs and recalls only matching channel/message pairs", async () => {
+  const recalls = [];
+  const context = makeController({ onRecall: (presetId) => recalls.push(presetId) });
+  await context.controller.connect();
+  await context.controller.selectInput(context.input.id);
+  const presetId = "f8c5c2aa-5f21-4721-b8f8-9627ef872013";
+  assert.equal(context.controller.beginLearnProgram(presetId), true);
+  context.input.send(0xc2, 17);
+  assert.deepEqual(context.controller.programBindings, [
+    { presetId, channel: 3, program: 17 },
+  ]);
+  assert.equal(context.storage.values.has(MIDI_PROGRAM_BINDING_STORAGE_KEY), true);
+  context.input.send(0xc2, 17);
+  context.input.send(0xc1, 17);
+  context.input.send(0xc2, 18);
+  assert.deepEqual(recalls, [presetId]);
+  assert.ok(!context.storage.values.get(MIDI_PROGRAM_BINDING_STORAGE_KEY).includes(context.input.id));
+  const reloaded = new BrowserMidiController({
+    storage: context.storage,
+    getEffectIds: () => [5, 6],
+    onRecall: (id) => recalls.push(id),
+  });
+  assert.deepEqual(reloaded.programBindings, context.controller.programBindings);
+});
+
+test("duplicate Program Change sources and failed storage preserve active preset mappings", async () => {
+  const statuses = [];
+  const context = makeController({ onStatus: (message) => statuses.push(message) });
+  await context.controller.connect();
+  await context.controller.selectInput(context.input.id);
+  const first = "f8c5c2aa-5f21-4721-b8f8-9627ef872013";
+  const second = "b352a2e0-f407-43dc-80b7-6ab8cbe80c9e";
+  assert.equal(context.controller.beginLearnProgram(first), true);
+  context.input.send(0xc0, 0);
+  const original = context.storage.values.get(MIDI_PROGRAM_BINDING_STORAGE_KEY);
+  assert.equal(context.controller.beginLearnProgram(second), true);
+  context.input.send(0xc0, 0);
+  assert.equal(context.storage.values.get(MIDI_PROGRAM_BINDING_STORAGE_KEY), original);
+  assert.deepEqual(context.controller.programBindings, [
+    { presetId: first, channel: 1, program: 0 },
+  ]);
+  assert.match(statuses.at(-1), /already assigned/u);
+  context.controller.cancelLearn();
+  context.storage.failWrite = true;
+  assert.equal(context.controller.beginLearnProgram(second), true);
+  context.input.send(0xc3, 8);
+  assert.equal(context.controller.learningProgramPresetId, second);
+  assert.deepEqual(context.controller.programBindings, [
+    { presetId: first, channel: 1, program: 0 },
+  ]);
+  assert.match(statuses.at(-1), /could not be saved/u);
+});
+
+test("Program Change document validation rejects malformed IDs and duplicate bindings", () => {
+  const valid = { version: 1, bindings: [
+    { presetId: "f8c5c2aa-5f21-4721-b8f8-9627ef872013", channel: 3, program: 127 },
+  ] };
+  assert.deepEqual(decodeMidiProgramBindings(JSON.stringify(valid)), {
+    ok: true,
+    bindings: [{ presetId: valid.bindings[0].presetId, channel: 3, program: 127 }],
+  });
+  assert.equal(decodeMidiProgramBindings("{").ok, false);
+  assert.equal(decodeMidiProgramBindings(" ".repeat(MAX_MIDI_PROGRAM_DOCUMENT_BYTES + 1)).ok, false);
+  assert.equal(decodeMidiProgramBindings(JSON.stringify({ ...valid, extra: true })).ok, false);
+  assert.equal(decodeMidiProgramBindings(JSON.stringify({ version: 1, bindings: [
+    { presetId: "not-a-preset-id", channel: 3, program: 0 },
+  ] })).ok, false);
+  assert.equal(decodeMidiProgramBindings(JSON.stringify({ version: 1, bindings: [
+    { presetId: valid.bindings[0].presetId, channel: 17, program: 0 },
+  ] })).ok, false);
+  assert.equal(decodeMidiProgramBindings(JSON.stringify({ version: 1, bindings: [
+    { presetId: valid.bindings[0].presetId, channel: 1, program: 128 },
+  ] })).ok, false);
+  assert.equal(decodeMidiProgramBindings(JSON.stringify({ version: 1, bindings: [
+    { presetId: valid.bindings[0].presetId, channel: 3, program: 127 },
+    { presetId: valid.bindings[0].presetId, channel: 2, program: 126 },
+  ] })).ok, false);
 });
 
 test("conflicting source and failed persistence leave the active mapping unchanged", async () => {
@@ -149,7 +233,9 @@ test("disconnect detaches input and resets edge state before reconnect", async (
   context.input.send(0xb0, 1, 0);
   context.input.send(0xb0, 1, 127);
   assert.deepEqual(toggles, [5]);
+  assert.equal(context.controller.beginLearnProgram("f8c5c2aa-5f21-4721-b8f8-9627ef872013"), true);
   context.controller.disconnect();
+  assert.equal(context.controller.learningProgramPresetId, null);
   assert.equal(context.input.onmidimessage, null);
   await context.controller.connect();
   await context.controller.selectInput(context.input.id);

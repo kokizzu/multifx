@@ -1749,6 +1749,9 @@ def preset_library_browser_test() -> None:
     if 'multifx-browser-nam-model-loaded' not in app_source or \
             'multifx-browser-nam-model-load-failed' not in app_source:
         raise SystemExit("The production NAM model library events are not wired.")
+    if 'multifx-browser-midi-preset-recall-ready' not in app_source or \
+            'multifx-midi-preset-recall' not in (ROOT / "web" / "preset_library.js").read_text(encoding="utf-8"):
+        raise SystemExit("The production MIDI Program Change preset-recall route is not wired.")
 
     chrome = shutil.which("google-chrome")
     if chrome is None:
@@ -1795,6 +1798,9 @@ def midi_controller_browser_test() -> None:
         'id="midi-controller-effect"',
         'id="midi-controller-learn"',
         'id="midi-controller-bindings"',
+        'id="midi-controller-preset"',
+        'id="midi-controller-learn-program"',
+        'id="midi-controller-program-bindings"',
         'src="/web/midi_controller_ui.mjs"',
     )
     missing = [marker for marker in required_markers if marker not in production_page]
@@ -1829,7 +1835,7 @@ def midi_controller_browser_test() -> None:
                 print(chrome_log)
             if result.get("status") != "passed":
                 raise SystemExit("Local Web MIDI controller test failed.")
-            print("Web MIDI UI passed device selection, transactional Learn, CC edge, and persistence checks.")
+            print("Web MIDI UI passed device selection, CC toggle and Program Change Learn/recall checks.")
     finally:
         server.shutdown()
         server.server_close()

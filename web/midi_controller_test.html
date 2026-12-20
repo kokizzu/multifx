@@ -14,9 +14,12 @@
       <button id="midi-controller-disconnect" type="button" disabled>Disconnect</button>
       <select id="midi-controller-effect"></select>
       <button id="midi-controller-learn" type="button" disabled>Learn CC toggle</button>
+      <select id="midi-controller-preset" disabled><option value="">Choose preset</option></select>
+      <button id="midi-controller-learn-program" type="button" disabled>Learn preset recall</button>
       <button id="midi-controller-cancel-learn" type="button" disabled>Cancel Learn</button>
       <output id="midi-controller-status" role="status"></output>
       <ul id="midi-controller-bindings"></ul>
+      <ul id="midi-controller-program-bindings"></ul>
     </section>
     <section id="effects-list">
       <label class="effect-row" data-category="dynamics">
@@ -46,8 +49,8 @@
       closeCalls: 0,
       async open() { this.openCalls += 1; this.connection = "open"; return this; },
       async close() { this.closeCalls += 1; this.connection = "closed"; return this; },
-      send(status, cc, value) {
-        this.onmidimessage?.({ data: new Uint8Array([status, cc, value]) });
+      send(status, ...bytes) {
+        this.onmidimessage?.({ data: new Uint8Array([status, ...bytes]) });
       },
     };
     const access = { inputs: new Map([[input.id, input]]), onstatechange: null };

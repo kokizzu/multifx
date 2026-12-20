@@ -6,10 +6,13 @@ if (root) {
   const disconnectButton = root.querySelector("#midi-controller-disconnect");
   const inputSelect = root.querySelector("#midi-controller-input");
   const effectSelect = root.querySelector("#midi-controller-effect");
+  const presetSelect = root.querySelector("#midi-controller-preset");
   const learnButton = root.querySelector("#midi-controller-learn");
+  const learnProgramButton = root.querySelector("#midi-controller-learn-program");
   const cancelButton = root.querySelector("#midi-controller-cancel-learn");
   const status = root.querySelector("#midi-controller-status");
   const bindingList = root.querySelector("#midi-controller-bindings");
+  const programBindingList = root.querySelector("#midi-controller-program-bindings");
   const targets = Array.from(document.querySelectorAll("#effects-list .effect-row"))
     .map((row) => {
       const input = row.querySelector('input[type="checkbox"][data-effect]');
@@ -21,6 +24,7 @@ if (root) {
     })
     .filter(Boolean);
   const targetById = new Map(targets.map((target) => [target.id, target]));
+  let presets = [];
   const groups = new Map();
   for (const target of targets) {
     let group = groups.get(target.category);
@@ -62,12 +66,55 @@ if (root) {
     }
   };
 
+  const renderProgramBindings = (bindings) => {
+    programBindingList.replaceChildren();
+    for (const binding of bindings) {
+      const preset = presets.find((item) => item.id === binding.presetId);
+      const presetName = preset?.name ?? `Missing preset ${binding.presetId.slice(0, 8)}`;
+      const item = document.createElement("li");
+      const description = document.createElement("span");
+      description.textContent = `Ch ${binding.channel} · Program ${binding.program} → ${presetName}`;
+      const remove = document.createElement("button");
+      remove.className = "button button-small";
+      remove.type = "button";
+      remove.textContent = "Remove";
+      remove.setAttribute("aria-label", `Remove MIDI program assignment for ${presetName}`);
+      remove.addEventListener("click", () => controller.removeProgramBinding(binding.presetId));
+      item.append(description, remove);
+      programBindingList.append(item);
+    }
+  };
+
+  const renderPresets = (items) => {
+    if (!Array.isArray(items)) return;
+    const selectedId = presetSelect.value;
+    presets = items.filter((item) => item && typeof item.id === "string" &&
+      typeof item.name === "string" && item.name.length > 0);
+    presetSelect.replaceChildren();
+    const placeholder = document.createElement("option");
+    placeholder.value = "";
+    placeholder.textContent = presets.length ? "Choose a saved local preset" : "No saved local presets";
+    presetSelect.append(placeholder);
+    for (const preset of presets) {
+      const option = document.createElement("option");
+      option.value = preset.id;
+      option.textContent = preset.hasNamAsset ? `${preset.name} · NAM attached` : preset.name;
+      presetSelect.append(option);
+    }
+    presetSelect.value = presets.some((item) => item.id === selectedId) ? selectedId : "";
+    presetSelect.disabled = presets.length === 0;
+    renderProgramBindings(controller.programBindings);
+    updateButtons();
+  };
+
   const updateButtons = () => {
     const connected = Boolean(controller?.activeInput);
     disconnectButton.disabled = !controller?.access;
     inputSelect.disabled = !controller?.access;
     learnButton.disabled = !connected;
-    cancelButton.disabled = controller?.learningEffectId === null;
+    learnProgramButton.disabled = !connected || !controller?.programStorageReady || !presetSelect.value;
+    cancelButton.disabled = controller?.learningEffectId === null &&
+      controller?.learningProgramPresetId === null;
   };
 
   const renderPorts = (ports, selectedId) => {
@@ -95,6 +142,11 @@ if (root) {
       );
       if (checkbox && !checkbox.disabled) checkbox.click();
     },
+    onRecall: (presetId) => {
+      window.dispatchEvent(new CustomEvent("multifx-midi-preset-recall", {
+        detail: { presetId },
+      }));
+    },
     onStatus: (message, kind) => {
       status.textContent = message;
       status.dataset.state = kind;
@@ -102,12 +154,26 @@ if (root) {
     },
     onPortsChanged: renderPorts,
     onBindingsChanged: renderBindings,
+    onProgramBindingsChanged: renderProgramBindings,
   });
   renderBindings(controller.bindings);
+  renderProgramBindings(controller.programBindings);
   if (controller.storageError) {
     status.textContent = controller.storageError;
     status.dataset.state = "error";
+  } else if (controller.programStorageError) {
+    status.textContent = controller.programStorageError;
+    status.dataset.state = "error";
   }
+  const localPresetSelect = document.querySelector("#preset-library-select");
+  if (localPresetSelect) {
+    renderPresets([...localPresetSelect.options]
+      .filter((option) => option.value)
+      .map((option) => ({ id: option.value, name: option.textContent.trim() })));
+  }
+  window.addEventListener("multifx-preset-library-changed", (event) => {
+    renderPresets(event.detail?.presets);
+  });
   updateButtons();
 
   connectButton.addEventListener("click", () => { void controller.connect(); });
@@ -120,6 +186,10 @@ if (root) {
     const effectId = Number(effectSelect.value);
     if (controller.beginLearn(effectId)) updateButtons();
   });
+  learnProgramButton.addEventListener("click", () => {
+    if (controller.beginLearnProgram(presetSelect.value)) updateButtons();
+  });
+  presetSelect.addEventListener("change", updateButtons);
   cancelButton.addEventListener("click", () => {
     controller.cancelLearn();
     updateButtons();

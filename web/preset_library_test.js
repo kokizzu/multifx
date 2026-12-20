@@ -659,6 +659,21 @@ async function runAfterReload() {
   assert(window.__presetLibraryApplyCalls === 1,
     "Applying should remain a separate explicit user action.");
 
+  window.dispatchEvent(new CustomEvent("multifx-midi-preset-recall", {
+    detail: { presetId: savedState.recordId },
+  }));
+  window.dispatchEvent(new CustomEvent("multifx-midi-preset-recall", {
+    detail: { presetId: savedState.recordId },
+  }));
+  await waitFor(() => window.__presetLibraryApplyCalls === 2 &&
+    status.textContent.includes("MIDI Program Change applied Local guitar preset 1"),
+  "A learned MIDI Program Change should reopen its stable local preset ID, use the apply route, and ignore a concurrent recall.");
+  assert(window.__presetLibraryApplyCalls === 2,
+    "Concurrent Program Changes must not queue a second preset application.");
+  assert(JSON.parse(await document.querySelector("#browser-preset-file").files[0].text()).id ===
+    reopenedPreset.id,
+  "MIDI Program Change recall should pass the stored, validated preset through the existing importer.");
+
   const restoreStartedAt = performance.now();
   restoreNam.click();
   await waitFor(() => window.__presetLibraryNamModelLoads === 1 &&
@@ -987,6 +1002,7 @@ async function runAfterReload() {
     maximumNamAssets: 9,
     remainingRecords: select.options.length - 1,
     openAppliesAudio: false,
+    midiProgramRecallUsesApplyRoute: window.__presetLibraryApplyCalls === 2,
     saveMs: Number(savedState.saveMs.toFixed(3)),
     openMs: Number(openMs.toFixed(3)),
     restoreMs: Number(restoreMs.toFixed(3)),

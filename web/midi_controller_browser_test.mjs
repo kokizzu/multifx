@@ -12,13 +12,28 @@ try {
   const connect = document.querySelector("#midi-controller-connect");
   const inputSelect = document.querySelector("#midi-controller-input");
   const effectSelect = document.querySelector("#midi-controller-effect");
+  const presetSelect = document.querySelector("#midi-controller-preset");
   const learn = document.querySelector("#midi-controller-learn");
+  const learnProgram = document.querySelector("#midi-controller-learn-program");
   const status = document.querySelector("#midi-controller-status");
   const bindings = document.querySelector("#midi-controller-bindings");
+  const programBindings = document.querySelector("#midi-controller-program-bindings");
   const fixture = window.__midiBrowserTest;
-  if (!fixture || !connect || !inputSelect || !effectSelect || !learn || !status || !bindings) {
+  if (!fixture || !connect || !inputSelect || !effectSelect || !presetSelect || !learn ||
+      !learnProgram || !status || !bindings || !programBindings) {
     throw new Error("The MIDI test page is missing controller controls.");
   }
+
+  const presetId = "f8c5c2aa-5f21-4721-b8f8-9627ef872013";
+  const recalls = [];
+  window.addEventListener("multifx-midi-preset-recall", (event) => {
+    recalls.push(event.detail?.presetId);
+  });
+  window.dispatchEvent(new CustomEvent("multifx-preset-library-changed", {
+    detail: { presets: [{ id: presetId, name: "Test local preset", hasNamAsset: false }] },
+  }));
+  await waitFor(() => presetSelect.options.length === 2,
+    "local preset slots from the browser library");
 
   connect.click();
   await waitFor(() => fixture.requests.length === 1 && inputSelect.options.length === 2,
@@ -68,6 +83,27 @@ try {
   if (!stored || stored.includes(fixture.input.id) || stored.includes("Test controller")) {
     throw new Error("Global bindings persisted a MIDI device identifier or display name.");
   }
+  presetSelect.value = presetId;
+  presetSelect.dispatchEvent(new Event("change", { bubbles: true }));
+  if (learnProgram.disabled) throw new Error("A connected input and local preset should enable Program Change Learn.");
+  learnProgram.click();
+  fixture.input.send(0xc2, 17);
+  await waitFor(() => programBindings.children.length === 1,
+    "stable local preset Program Change binding");
+  if (!status.textContent.includes("Saved MIDI Ch 3 Program 17")) {
+    throw new Error(`Unexpected Program Change Learn status: ${status.textContent}`);
+  }
+  fixture.input.send(0xc2, 17);
+  fixture.input.send(0xc1, 17);
+  fixture.input.send(0xc2, 18);
+  if (recalls.join(",") !== presetId) {
+    throw new Error(`Program Change recall was not channel-specific: ${recalls}.`);
+  }
+  const programStored = localStorage.getItem("multifx-midi-program-bindings.v1");
+  if (!programStored || programStored.includes(fixture.input.id) ||
+      programStored.includes("Test controller")) {
+    throw new Error("Program Change bindings persisted a MIDI device identifier or name.");
+  }
   const { BrowserMidiController } = await import("/web/midi_controller.mjs");
   const reloaded = new BrowserMidiController({
     storage: localStorage,
@@ -75,6 +111,10 @@ try {
   });
   if (!reloaded.storageReady || reloaded.bindings.length !== 2) {
     throw new Error("The global bindings did not survive browser-controller reload.");
+  }
+  if (!reloaded.programStorageReady || reloaded.programBindings.length !== 1 ||
+      reloaded.programBindings[0].presetId !== presetId) {
+    throw new Error("The global Program Change assignment did not survive browser-controller reload.");
   }
 
   const removePedal = [...bindings.querySelectorAll("button")]
@@ -86,11 +126,17 @@ try {
     throw new Error("Removing an assignment did not persist the remaining global binding.");
   }
 
+  programBindings.querySelector("button")?.click();
+  if (programBindings.children.length !== 0 ||
+      JSON.parse(localStorage.getItem("multifx-midi-program-bindings.v1")).bindings.length !== 0) {
+    throw new Error("Removing a Program Change assignment did not persist the change.");
+  }
+
   document.querySelector("#midi-controller-disconnect").click();
   await waitFor(() => fixture.input.closeCalls === 1, "input disconnect");
   result.dataset.status = "passed";
   result.textContent = JSON.stringify({
-    checks: 10,
+    checks: 15,
     sysex: false,
     categorizedEffectTargets: 2,
     toggles: fixture.toggles,
