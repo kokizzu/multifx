@@ -20,6 +20,10 @@ async function waitFor(predicate, message, rejected = () => false) {
 async function run() {
   const hooks = window.namInspectorTestHooks;
   assert(hooks, "The production file-input inspector did not expose the selftest path.");
+  assert(hooks.calibrationMetadataStatus({ inputLevelDbU: -60, outputLevelDbU: 60 })
+    .startsWith("Complete"), "Inclusive project calibration metadata bounds were rejected.");
+  assert(hooks.calibrationMetadataStatus({ inputLevelDbU: 60.01, outputLevelDbU: null })
+    .startsWith("Invalid"), "An out-of-policy input level was accepted.");
   let attemptedArrayBuffer = false;
   assert(hooks.validateNamFile({
     size: 16 * 1024 * 1024 + 1,
@@ -35,7 +39,13 @@ async function run() {
     weights: [0.25, -0.5],
     sample_rate: 44100,
     weights_hash: `nam-content-v1:${"0".repeat(64)}`,
-    metadata: { name: maliciousText, modeled_by: "browser test", gear_make: "Example" },
+    metadata: {
+      name: maliciousText,
+      modeled_by: "browser test",
+      gear_make: "Example",
+      input_level_dbu: 14.76,
+      output_level_dbu: -12,
+    },
   });
   window.__namExpectedMetadataText = maliciousText;
   report.dataset.status = "waiting-valid";
@@ -60,6 +70,8 @@ async function run() {
   assert(firstResult.includes(expectedHash), "The displayed file hash does not match the exact selected bytes.");
   assert(firstResult.includes("Recognized NAM encoding; content not recomputed"),
     "The optional NAM weight hash claim was described as verified.");
+  assert(firstResult.includes("NAM calibration metadata status") && firstResult.includes("Complete"),
+    "Valid embedded input and output levels did not produce Complete calibration status.");
 
   report.dataset.status = "waiting-duplicate";
   report.textContent = "Waiting for the duplicate-key local fixture…";
@@ -84,6 +96,30 @@ async function run() {
     "An unknown NAM architecture was guessed as a supported family.");
   assert(inferredResult.includes("48,000 Hz (assumed; not stated in file)"),
     "An absent sample rate was not explicitly labeled as an assumption.");
+  assert(inferredResult.includes("NAM calibration metadata status") && inferredResult.includes("Missing"),
+    "Absent input/output levels did not produce Missing calibration status.");
+
+  report.dataset.status = "waiting-partial";
+  report.textContent = "Waiting for the partial calibration metadata fixture…";
+  status.textContent = "Waiting for the partial calibration metadata file selection…";
+  await waitFor(() => status.textContent === "Metadata inspected locally",
+    "A valid partial calibration metadata fixture did not finish.",
+    () => status.textContent === "Inspection rejected");
+  const partialResult = resultList.textContent;
+  assert(partialResult.includes("NAM calibration metadata status") && partialResult.includes("Partial"),
+    "One valid dBu field did not produce Partial calibration status.");
+
+  report.dataset.status = "waiting-invalid-calibration";
+  report.textContent = "Waiting for the out-of-policy calibration metadata fixture…";
+  status.textContent = "Waiting for the out-of-policy calibration metadata file selection…";
+  await waitFor(() => status.textContent === "Metadata inspected locally",
+    "A finite out-of-policy dBu value should be inspectable as metadata.",
+    () => status.textContent === "Inspection rejected");
+  const invalidCalibrationResult = resultList.textContent;
+  assert(invalidCalibrationResult.includes("NAM calibration metadata status") &&
+    invalidCalibrationResult.includes("Invalid") &&
+    invalidCalibrationResult.includes("−60 to +60 dBu"),
+  "An out-of-policy dBu value did not show Invalid with the project bound.");
 
   const externalResources = performance.getEntriesByType("resource")
     .filter((entry) => new URL(entry.name).origin !== location.origin);
@@ -97,6 +133,7 @@ async function run() {
     checks: ["16 MiB pre-read rejection", "local file input", "metadata and file hash",
       "escaped metadata text", "duplicate-key rejection", "malformed JSON rejection",
       "unknown architecture and assumed sample-rate labels",
+      "Missing/Partial/Complete/Invalid project calibration metadata status",
       "no external requests", "no audio/device/storage/chain access"],
     inspectorMemory: memoryReport,
   };

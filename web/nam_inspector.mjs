@@ -31,6 +31,24 @@ function addTextField(label, value) {
   resultList.append(term, description);
 }
 
+function calibrationMetadataStatus(metadata = {}) {
+  const input = metadata?.inputLevelDbU;
+  const output = metadata?.outputLevelDbU;
+  const hasInput = input !== null && input !== undefined;
+  const hasOutput = output !== null && output !== undefined;
+  const validLevel = (value) => !Number.isFinite(value) || value < -60 || value > 60;
+  if ((hasInput && validLevel(input)) || (hasOutput && validLevel(output))) {
+    return "Invalid — one or more embedded dBu levels are non-finite or outside the project's inclusive −60 to +60 dBu policy";
+  }
+  if (hasInput && hasOutput) {
+    return "Complete — input and output levels are present within the project's inclusive −60 to +60 dBu policy";
+  }
+  if (hasInput || hasOutput) {
+    return `Partial — ${hasInput ? "output" : "input"} dBu level is missing`;
+  }
+  return "Missing — no embedded input or output dBu levels are present";
+}
+
 function showInspection(result, details) {
   resultList.replaceChildren();
   error.hidden = true;
@@ -64,6 +82,7 @@ function showInspection(result, details) {
     ["inputLevelDbU", "Input level (dBu)"], ["outputLevelDbU", "Output level (dBu)"],
     ["loudnessDb", "Loudness (dB)"], ["gain", "Gain"],
   ]) addTextField(label, result.metadata?.[key]);
+  addTextField("NAM calibration metadata status", calibrationMetadataStatus(result.metadata));
   addTextField("Inspector memory", `${(details.wasmMemoryBytes / (1024 * 1024)).toFixed(1)} MiB currently allocated (32 MiB maximum)`);
   addTextField("Parse time", `${details.inspectMilliseconds.toFixed(2)} ms on the inspector worker`);
   status.textContent = "Metadata inspected locally";
@@ -145,5 +164,9 @@ inspectButton.addEventListener("click", () => {
 if (new URLSearchParams(location.search).has("selftest")) {
   testResult.dataset.status = "waiting";
   testResult.textContent = "Running local NAM inspector browser checks…";
-  window.namInspectorTestHooks = { inspectSelectedFile, validateNamFile };
+  window.namInspectorTestHooks = {
+    inspectSelectedFile,
+    validateNamFile,
+    calibrationMetadataStatus,
+  };
 }

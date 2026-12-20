@@ -1260,12 +1260,16 @@ def nam_inspector_browser_test() -> None:
                     "name": malicious_text,
                     "modeled_by": "browser test",
                     "gear_make": "Example",
+                    "input_level_dbu": 14.76,
+                    "output_level_dbu": -12,
                 },
             }, ensure_ascii=False, separators=(",", ":"))
             valid_path = temp_dir / "valid.nam"
             duplicate_path = temp_dir / "duplicate.nam"
             malformed_path = temp_dir / "malformed.nam"
             inferred_rate_path = temp_dir / "inferred-rate.nam"
+            partial_calibration_path = temp_dir / "partial-calibration.nam"
+            invalid_calibration_path = temp_dir / "invalid-calibration.nam"
             valid_path.write_text(valid_document, encoding="utf-8")
             duplicate_path.write_text(
                 '{"version":"0.7.0","architecture":"Linear","config":{},"weights":[],"version":"0.7.0"}',
@@ -1275,6 +1279,19 @@ def nam_inspector_browser_test() -> None:
             inferred_rate_path.write_text(
                 '{"version":"0.7.0","architecture":"FutureNet",'
                 '"config":{},"weights":[]}',
+                encoding="utf-8",
+            )
+            partial_calibration_path.write_text(
+                '{"version":"0.7.0","architecture":"Linear",'
+                '"config":{},"weights":[],"sample_rate":48000,'
+                '"metadata":{"input_level_dbu":14.76}}',
+                encoding="utf-8",
+            )
+            invalid_calibration_path.write_text(
+                '{"version":"0.7.0","architecture":"Linear",'
+                '"config":{},"weights":[],"sample_rate":48000,'
+                '"metadata":{"input_level_dbu":14.76,'
+                '"output_level_dbu":60.01}}',
                 encoding="utf-8",
             )
             result, chrome_log = run_chrome_page(
@@ -1288,6 +1305,8 @@ def nam_inspector_browser_test() -> None:
                     ("waiting-duplicate", duplicate_path),
                     ("waiting-malformed", malformed_path),
                     ("waiting-inferred-rate", inferred_rate_path),
+                    ("waiting-partial", partial_calibration_path),
+                    ("waiting-invalid-calibration", invalid_calibration_path),
                 ],
             )
             print(json.dumps(result, indent=2))
