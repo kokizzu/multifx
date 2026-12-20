@@ -1076,6 +1076,114 @@ void test_legacy_v1_migration() {
     expect(round_trip == migrated, "migration result is deterministic on round-trip");
 }
 
+Stage three_band_drive_stage() {
+    Stage drive;
+    drive.id = "stage.drive";
+    drive.effect_id = "three-band-drive";
+    drive.effect_version = 1U;
+    drive.enabled = true;
+    drive.parameters = {
+        Parameter{"low_mid_crossover_hz", ParameterType::number, 220.0},
+        Parameter{"mid_high_crossover_hz", ParameterType::number, 2800.0},
+        Parameter{"mid_drive", ParameterType::number, 1.25},
+        Parameter{"high_drive", ParameterType::number, 2.5},
+        Parameter{"low_level_db", ParameterType::number, -6.0},
+        Parameter{"mid_level_db", ParameterType::number, 3.0},
+        Parameter{"high_level_db", ParameterType::number, -2.0},
+        Parameter{"low_mute", ParameterType::boolean, false},
+        Parameter{"mid_mute", ParameterType::boolean, true},
+        Parameter{"high_mute", ParameterType::boolean, false},
+        Parameter{"low_solo", ParameterType::boolean, false},
+        Parameter{"mid_solo", ParameterType::boolean, false},
+        Parameter{"high_solo", ParameterType::boolean, true},
+        Parameter{"mid_character", ParameterType::choice, std::string("fuzz")},
+        Parameter{"high_character", ParameterType::choice, std::string("fizz")},
+        Parameter{"oversampling_4x", ParameterType::boolean, true},
+        Parameter{"post_eq_80_hz_db", ParameterType::number, -6.0},
+        Parameter{"post_eq_180_hz_db", ParameterType::number, -3.0},
+        Parameter{"post_eq_400_hz_db", ParameterType::number, 0.0},
+        Parameter{"post_eq_800_hz_db", ParameterType::number, 1.0},
+        Parameter{"post_eq_1600_hz_db", ParameterType::number, 2.0},
+        Parameter{"post_eq_3000_hz_db", ParameterType::number, 3.0},
+        Parameter{"post_eq_5000_hz_db", ParameterType::number, 4.0},
+    };
+    return drive;
+}
+
+void test_three_band_drive_stage_schema_round_trip_and_validation() {
+    auto document = minimal_document();
+    document.stages = {three_band_drive_stage()};
+    document.scenes.push_back(Scene{
+        "scene.drive", "Drive scene",
+        {SceneOverride{
+            "stage.drive", true,
+            {Parameter{"mid_drive", ParameterType::number, 2.25},
+             Parameter{"mid_character", ParameterType::choice,
+                       std::string("tube")},
+             Parameter{"post_eq_800_hz_db", ParameterType::number, -4.0}}}}});
+
+    std::string json;
+    std::string error;
+    expect(validate(document, error),
+           "ThreeBandDrive v1 document with all ordinary controls validates");
+    expect(serialize(document, json, error),
+           "ThreeBandDrive v1 base and scene parameters serialize");
+    PresetDocument decoded;
+    expect(parse(json, decoded, error),
+           "ThreeBandDrive v1 base and scene parameters parse");
+    expect(decoded == document,
+           "all 23 ThreeBandDrive controls survive native preset round-trip");
+
+    auto invalid_drive = document;
+    invalid_drive.stages.front().parameters[3].value = 4.01;
+    expect(!validate(invalid_drive, error),
+           "ThreeBandDrive rejects drive above the 4.0 project bound");
+
+    auto invalid_levels = document;
+    invalid_levels.stages.front().parameters[4].value = -24.1;
+    expect(!validate(invalid_levels, error),
+           "ThreeBandDrive rejects band level below -24 dB");
+
+    auto invalid_eq = document;
+    invalid_eq.stages.front().parameters[22].value = 12.1;
+    expect(!validate(invalid_eq, error),
+           "ThreeBandDrive rejects post-EQ gain above +12 dB");
+
+    auto invalid_voice = document;
+    invalid_voice.stages.front().parameters[13].value = std::string("invalid");
+    expect(!validate(invalid_voice, error),
+           "ThreeBandDrive rejects an unsupported Mid voice choice");
+
+    auto invalid_type = document;
+    invalid_type.stages.front().parameters[7] =
+        Parameter{"low_mute", ParameterType::number, 0.0};
+    expect(!validate(invalid_type, error),
+           "ThreeBandDrive rejects a mute flag with a numeric type");
+
+    auto missing_parameter = document;
+    missing_parameter.stages.front().parameters.pop_back();
+    expect(!validate(missing_parameter, error),
+           "ThreeBandDrive requires all 23 ordinary parameters");
+
+    auto invalid_crossover = document;
+    invalid_crossover.stages.front().parameters[0].value = 800.0;
+    invalid_crossover.stages.front().parameters[1].value = 850.0;
+    expect(!validate(invalid_crossover, error),
+           "ThreeBandDrive requires at least 100 Hz crossover separation");
+
+    auto invalid_scene_crossover = document;
+    invalid_scene_crossover.scenes.front().overrides.front().parameters = {
+        Parameter{"low_mid_crossover_hz", ParameterType::number, 2700.0},
+        Parameter{"mid_high_crossover_hz", ParameterType::number, 2750.0}};
+    expect(!validate(invalid_scene_crossover, error),
+           "ThreeBandDrive scene overrides preserve crossover separation");
+
+    auto unsupported_version = document;
+    unsupported_version.stages.front().effect_version = 2U;
+    expect(!validate(unsupported_version, error),
+           "ThreeBandDrive rejects unsupported effect versions");
+}
+
 void test_stage_and_collection_bounds() {
     auto document = minimal_document();
     document.stages.clear();
@@ -1491,6 +1599,7 @@ int main() {
     test_deterministic_round_trip_and_empty_preset();
     test_dattorro_parameters_and_scene_round_trip();
     test_mbc_harmonic_modes_schema_v10_migration_and_validation();
+    test_three_band_drive_stage_schema_round_trip_and_validation();
     test_nam_input_compensation_parameter_and_scene_round_trip();
     test_nam_quality_preference_persists_with_exact_model_identity();
     test_output_dsp_round_trip_and_transactional_scene_edit();

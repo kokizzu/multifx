@@ -162,8 +162,8 @@ struct PresetDocument {
     bool operator==(const PresetDocument&) const = default;
 };
 
-// v1–v7 documents are accepted for import and migrated in memory to v8.
-// All new output is serialized using the current v8 field set.
+// v1–v10 documents are accepted for import and migrated in memory to v10.
+// Effect-specific additions use effect_version unless the document shape changes.
 bool validate(const PresetDocument& document, std::string& error);
 // Changes a base-stage bypass value or writes a scene-specific enabled
 // override. The document is left unchanged when the scene/stage is missing or

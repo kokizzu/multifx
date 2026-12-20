@@ -3,6 +3,7 @@
 #include "json.hpp"
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cerrno>
 #include <cmath>
@@ -10,6 +11,7 @@
 #include <fstream>
 #include <initializer_list>
 #include <limits>
+#include <span>
 #include <string>
 #include <stdexcept>
 #include <system_error>
@@ -35,6 +37,10 @@ constexpr std::size_t kMaxParameterStringBytes = 1024U;
 constexpr std::size_t kMaxAssetPathBytes = 240U;
 constexpr std::size_t kMaxProvenanceFieldBytes = 512U;
 constexpr double kMaximumAbsoluteParameter = 1'000'000'000.0;
+constexpr std::array<std::string_view, 7U> kThreeBandDrivePostEqParameters{
+    "post_eq_80_hz_db", "post_eq_180_hz_db", "post_eq_400_hz_db",
+    "post_eq_800_hz_db", "post_eq_1600_hz_db", "post_eq_3000_hz_db",
+    "post_eq_5000_hz_db"};
 
 std::atomic<std::uint64_t> g_temporary_file_sequence{0U};
 
@@ -870,6 +876,93 @@ const Parameter* find_parameter(const Stage& stage, std::string_view id) noexcep
     return iterator == stage.parameters.end() ? nullptr : &*iterator;
 }
 
+bool validate_three_band_drive_stage(const Stage& stage,
+                                     std::string& error) {
+    if (stage.effect_version != 1U) {
+        return fail(error, "unsupported ThreeBandDrive stage effect version");
+    }
+    if (stage.parameters.size() != 23U) {
+        return fail(error,
+                    "ThreeBandDrive v1 requires exactly 23 ordinary parameters");
+    }
+
+    const auto number = [&](std::string_view id, double minimum,
+                            double maximum, double& result) {
+        const Parameter* parameter = find_parameter(stage, id);
+        const auto* value = parameter == nullptr ||
+                parameter->type != ParameterType::number
+            ? nullptr : std::get_if<double>(&parameter->value);
+        if (value == nullptr || !std::isfinite(*value) ||
+            *value < minimum || *value > maximum) {
+            return fail(error, "ThreeBandDrive parameter '" + std::string(id) +
+                               "' is outside its supported finite range");
+        }
+        result = *value;
+        return true;
+    };
+    const auto boolean = [&](std::string_view id) {
+        const Parameter* parameter = find_parameter(stage, id);
+        if (parameter == nullptr || parameter->type != ParameterType::boolean ||
+            std::get_if<bool>(&parameter->value) == nullptr) {
+            return fail(error, "ThreeBandDrive parameter '" + std::string(id) +
+                               "' must be boolean");
+        }
+        return true;
+    };
+    const auto choice = [&](std::string_view id,
+                            std::span<const std::string_view> allowed) {
+        const Parameter* parameter = find_parameter(stage, id);
+        const auto* value = parameter == nullptr ||
+                parameter->type != ParameterType::choice
+            ? nullptr : std::get_if<std::string>(&parameter->value);
+        if (value == nullptr ||
+            std::find(allowed.begin(), allowed.end(), *value) == allowed.end()) {
+            return fail(error, "ThreeBandDrive parameter '" + std::string(id) +
+                               "' has an unsupported choice");
+        }
+        return true;
+    };
+
+    double low_mid_hz = 0.0;
+    double mid_high_hz = 0.0;
+    double scalar_value = 0.0;
+    if (!number("low_mid_crossover_hz", 40.0, 1000.0, low_mid_hz) ||
+        !number("mid_high_crossover_hz", 140.0, 19000.0, mid_high_hz) ||
+        !number("mid_drive", 0.0, 4.0, scalar_value) ||
+        !number("high_drive", 0.0, 4.0, scalar_value) ||
+        !number("low_level_db", -24.0, 12.0, scalar_value) ||
+        !number("mid_level_db", -24.0, 12.0, scalar_value) ||
+        !number("high_level_db", -24.0, 12.0, scalar_value)) {
+        return false;
+    }
+    if (mid_high_hz < low_mid_hz + 100.0) {
+        return fail(error,
+                    "ThreeBandDrive crossovers must be separated by at least 100 Hz");
+    }
+
+    constexpr std::array<std::string_view, 6U> boolean_parameters{
+        "low_mute", "mid_mute", "high_mute", "low_solo", "mid_solo",
+        "high_solo"};
+    for (const std::string_view id : boolean_parameters) {
+        if (!boolean(id)) return false;
+    }
+    if (!boolean("oversampling_4x")) return false;
+
+    constexpr std::array<std::string_view, 4U> mid_choices{
+        "soft", "tube", "grind", "fuzz"};
+    constexpr std::array<std::string_view, 3U> high_choices{
+        "soft", "tube", "fizz"};
+    if (!choice("mid_character", mid_choices) ||
+        !choice("high_character", high_choices)) {
+        return false;
+    }
+    for (const std::string_view id : kThreeBandDrivePostEqParameters) {
+        double value = 0.0;
+        if (!number(id, -12.0, 12.0, value)) return false;
+    }
+    return true;
+}
+
 const Stage* find_stage(const std::unordered_map<std::string, const Stage*>& stages,
                         std::string_view id) {
     const auto iterator = stages.find(std::string(id));
@@ -1213,6 +1306,8 @@ bool validate(const PresetDocument& document, std::string& error) {
                 return fail(error,
                             "Multiband Compressor stage requires peak_maximize, bounded mix, and Clean/Dist2/Dist3 mode choices for all bands");
             }
+        } else if (stage.effect_id == "three-band-drive") {
+            if (!validate_three_band_drive_stage(stage, error)) return false;
         } else if (find_parameter(stage, "peak_maximize") != nullptr) {
             return fail(error,
                         "peak_maximize is supported only on Multiband Compressor stages");
@@ -1455,6 +1550,22 @@ bool validate(const PresetDocument& document, std::string& error) {
                 if (!asset_id_exists(asset_ids, parameter)) {
                     return fail(error, "scene parameter references an unknown asset ID");
                 }
+            }
+            if (stage->effect_id == "three-band-drive") {
+                Stage merged = *stage;
+                for (const auto& parameter : override_value.parameters) {
+                    const auto base_parameter = std::find_if(
+                        merged.parameters.begin(), merged.parameters.end(),
+                        [&parameter](const Parameter& item) {
+                            return item.id == parameter.id;
+                        });
+                    if (base_parameter == merged.parameters.end()) {
+                        return fail(error,
+                                    "ThreeBandDrive scene parameter has no base value");
+                    }
+                    *base_parameter = parameter;
+                }
+                if (!validate_three_band_drive_stage(merged, error)) return false;
             }
         }
     }

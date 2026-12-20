@@ -101,7 +101,6 @@ def write_nam_preset(path: Path) -> None:
                         "parameters": [
                             {"id": "model", "type": "asset", "value": "asset.old"},
                             {"id": "input_compensation_db", "type": "number", "value": 0},
-                            {"id": "tone_tilt_gain_db", "type": "number", "value": 0},
                             {"id": "normalization_enabled", "type": "boolean", "value": False},
                             {"id": "normalization_trim_db", "type": "number", "value": 0},
                             {"id": "amp_eq_enabled", "type": "boolean", "value": False},

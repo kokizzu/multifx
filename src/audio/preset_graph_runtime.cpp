@@ -12,6 +12,7 @@
 #include "tabletfx/nam/model_inspector.hpp"
 #include "tabletfx/nam/model_runtime.hpp"
 #include "tabletfx/effects/shelf_tilt_eq.hpp"
+#include "tabletfx/effects/three_band_drive.hpp"
 #include "tabletfx/wav.hpp"
 
 #include <algorithm>
@@ -68,6 +69,22 @@ constexpr std::array<std::string_view, 5U> kMultibandCompressorParameters{
     "high_harmonic_mode"};
 constexpr std::array<std::string_view, 3U> kMultibandHarmonicModes{
     "clean", "dist2", "dist3"};
+constexpr std::array<std::string_view, 7U> kThreeBandDrivePostEqParameters{
+    "post_eq_80_hz_db", "post_eq_180_hz_db", "post_eq_400_hz_db",
+    "post_eq_800_hz_db", "post_eq_1600_hz_db", "post_eq_3000_hz_db",
+    "post_eq_5000_hz_db"};
+constexpr std::array<std::string_view, 23U> kThreeBandDriveParameters{
+    "low_mid_crossover_hz", "mid_high_crossover_hz", "mid_drive",
+    "high_drive", "low_level_db", "mid_level_db", "high_level_db",
+    "low_mute", "mid_mute", "high_mute", "low_solo", "mid_solo",
+    "high_solo", "mid_character", "high_character", "oversampling_4x",
+    "post_eq_80_hz_db", "post_eq_180_hz_db", "post_eq_400_hz_db",
+    "post_eq_800_hz_db", "post_eq_1600_hz_db", "post_eq_3000_hz_db",
+    "post_eq_5000_hz_db"};
+constexpr std::array<std::string_view, 4U> kThreeBandDriveMidCharacters{
+    "soft", "tube", "grind", "fuzz"};
+constexpr std::array<std::string_view, 3U> kThreeBandDriveHighCharacters{
+    "soft", "tube", "fizz"};
 constexpr std::size_t kMaximumBlockFrames = 8192U;
 constexpr std::size_t kMaximumNamSlots = 9U;
 constexpr std::size_t kMaximumPresetIdentifierBytes = 64U;
@@ -785,6 +802,81 @@ struct PresetGraphRuntime::Impl final {
                 }
                 effect = std::make_unique<MultibandCompressor>(
                     sample_rate_hz, channels, parameters);
+            } else if (stage.effect_id == "three-band-drive") {
+                if (stage.parameters.size() != kThreeBandDriveParameters.size() ||
+                    !only_parameters(stage, kThreeBandDriveParameters, error)) {
+                    if (error.empty()) {
+                        error = "ThreeBandDrive requires its complete v1 parameter set";
+                    }
+                    return nullptr;
+                }
+                tabletfx::ThreeBandDriveParameters parameters;
+                if (!parameter_value(stage, "low_mid_crossover_hz", 180.0,
+                                     40.0, 1000.0,
+                                     parameters.low_mid_crossover_hz, error) ||
+                    !parameter_value(stage, "mid_high_crossover_hz", 2500.0,
+                                     140.0, 19000.0,
+                                     parameters.mid_high_crossover_hz, error) ||
+                    !parameter_value(stage, "mid_drive", 0.0, 0.0, 4.0,
+                                     parameters.mid_drive, error) ||
+                    !parameter_value(stage, "high_drive", 0.0, 0.0, 4.0,
+                                     parameters.high_drive, error) ||
+                    !parameter_value(stage, "low_level_db", 0.0, -24.0, 12.0,
+                                     parameters.low_level_db, error) ||
+                    !parameter_value(stage, "mid_level_db", 0.0, -24.0, 12.0,
+                                     parameters.mid_level_db, error) ||
+                    !parameter_value(stage, "high_level_db", 0.0, -24.0, 12.0,
+                                     parameters.high_level_db, error) ||
+                    !boolean_parameter(stage, "low_mute", false,
+                                       parameters.low_mute, error) ||
+                    !boolean_parameter(stage, "mid_mute", false,
+                                       parameters.mid_mute, error) ||
+                    !boolean_parameter(stage, "high_mute", false,
+                                       parameters.high_mute, error) ||
+                    !boolean_parameter(stage, "low_solo", false,
+                                       parameters.low_solo, error) ||
+                    !boolean_parameter(stage, "mid_solo", false,
+                                       parameters.mid_solo, error) ||
+                    !boolean_parameter(stage, "high_solo", false,
+                                       parameters.high_solo, error) ||
+                    !boolean_parameter(stage, "oversampling_4x", false,
+                                       parameters.oversampling_4x, error)) {
+                    return nullptr;
+                }
+                std::string mid_character;
+                std::string high_character;
+                if (!choice_value(stage, "mid_character", "soft",
+                                  kThreeBandDriveMidCharacters, mid_character,
+                                  error) ||
+                    !choice_value(stage, "high_character", "soft",
+                                  kThreeBandDriveHighCharacters, high_character,
+                                  error)) {
+                    return nullptr;
+                }
+                parameters.mid_character = mid_character == "tube"
+                    ? tabletfx::ThreeBandDriveCharacter::Tube
+                    : mid_character == "grind"
+                        ? tabletfx::ThreeBandDriveCharacter::Grind
+                        : mid_character == "fuzz"
+                            ? tabletfx::ThreeBandDriveCharacter::Fuzz
+                            : tabletfx::ThreeBandDriveCharacter::Soft;
+                parameters.high_character = high_character == "tube"
+                    ? tabletfx::ThreeBandDriveCharacter::Tube
+                    : high_character == "fizz"
+                        ? tabletfx::ThreeBandDriveCharacter::Fizz
+                        : tabletfx::ThreeBandDriveCharacter::Soft;
+                for (std::size_t band = 0U;
+                     band < kThreeBandDrivePostEqParameters.size(); ++band) {
+                    if (!parameter_value(
+                            stage, kThreeBandDrivePostEqParameters[band], 0.0,
+                            -12.0, 12.0, parameters.post_eq_gain_db[band], error)) {
+                        return nullptr;
+                    }
+                }
+                auto drive = std::make_unique<tabletfx::ThreeBandDrive>(
+                    sample_rate_hz, channels);
+                drive->set_parameters(parameters);
+                effect = std::move(drive);
             } else if (stage.effect_id == "delay") {
                 if (!only_parameters(stage, delay_parameters, error)) return nullptr;
                 float time_ms = 350.0F;

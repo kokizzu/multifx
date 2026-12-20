@@ -7,6 +7,7 @@
 #include "tabletfx/effects/grunt_boost.hpp"
 #include "tabletfx/effects/multiband_compressor.hpp"
 #include "tabletfx/effects/shelf_tilt_eq.hpp"
+#include "tabletfx/effects/three_band_drive.hpp"
 #include "tabletfx/nam/model_inspector.hpp"
 #include "tabletfx/nam/model_runtime.hpp"
 #include "tabletfx/wav.hpp"
@@ -81,6 +82,27 @@ Stage dattorro_stage(bool enabled = true) {
         choice("mode", "room"), number("time_seconds", 1.0),
         number("predelay_ms", 0.0), number("color_percent", 40.0),
         number("mix_percent", 100.0)});
+}
+
+Stage three_band_drive_stage() {
+    return stage("stage.drive", "three-band-drive", true, {
+        number("low_mid_crossover_hz", 220.0),
+        number("mid_high_crossover_hz", 2800.0),
+        number("mid_drive", 1.25), number("high_drive", 2.5),
+        number("low_level_db", -6.0), number("mid_level_db", 3.0),
+        number("high_level_db", -2.0),
+        boolean("low_mute", false), boolean("mid_mute", false),
+        boolean("high_mute", false), boolean("low_solo", false),
+        boolean("mid_solo", false), boolean("high_solo", false),
+        choice("mid_character", "fuzz"), choice("high_character", "fizz"),
+        boolean("oversampling_4x", true),
+        number("post_eq_80_hz_db", -6.0),
+        number("post_eq_180_hz_db", -3.0),
+        number("post_eq_400_hz_db", 0.0),
+        number("post_eq_800_hz_db", 1.0),
+        number("post_eq_1600_hz_db", 2.0),
+        number("post_eq_3000_hz_db", 3.0),
+        number("post_eq_5000_hz_db", 4.0)});
 }
 
 void test_scene_mapping_and_gapless_switch() {
@@ -1459,6 +1481,117 @@ void test_tone_tilt_preset_stage_round_trip_and_gapless_switch() {
             "Tone Tilt scene becomes active and old graph retires off callback");
 }
 
+void test_three_band_drive_preset_stage_round_trip_and_gapless_switch() {
+    auto preset = document("preset.three-band-drive", {
+        three_band_drive_stage()});
+    Scene scene;
+    scene.id = "scene.drive-bright";
+    scene.name = "Bright Drive";
+    scene.overrides.push_back(SceneOverride{
+        "stage.drive", true,
+        {number("mid_drive", 2.25),
+         choice("mid_character", "tube"),
+         boolean("oversampling_4x", false),
+         number("post_eq_800_hz_db", -4.0)}});
+    preset.scenes.push_back(scene);
+
+    std::string error;
+    std::string serialized;
+    require(serialize(preset, serialized, error),
+            "all ThreeBandDrive v1 controls serialize in the current preset schema");
+    PresetDocument imported;
+    require(parse(serialized, imported, error) && imported == preset,
+            "all ThreeBandDrive controls and scene overrides round-trip natively");
+
+    PresetGraphRuntime runtime;
+    require(runtime.configure(48000.0F, 2U, 128U, error) &&
+                runtime.load_initial(imported, {}, error),
+            "ThreeBandDrive builds in the prepared preset graph");
+    require(runtime.active_graph_memory_bytes() >=
+                sizeof(tabletfx::ThreeBandDrive),
+            "ThreeBandDrive graph reports the prepared effect state");
+
+    auto invalid = imported;
+    invalid.id = "preset.three-band-drive-invalid";
+    invalid.stages.front().parameters[2] = number("mid_drive", 4.01);
+    require(!runtime.request(invalid, {}, GraphTailPolicy::cut(), error) &&
+                runtime.active_preset_id() == imported.id &&
+                runtime.state() == RealtimeEffectGraphSwitcher::State::Idle,
+            "invalid ThreeBandDrive settings leave the active graph unchanged");
+
+    const std::filesystem::path root(TABLETFX_SOURCE_DIR);
+    const auto guitar_path = root /
+        "testdata/reference_audio/guitar-techs-p3-music/P3_music/audio/"
+        "directinput/directinput_01.wav";
+    const auto guitar = tabletfx::read_wav(guitar_path);
+    require(guitar.sample_rate == 48000U && guitar.channels == 2U &&
+                guitar.frames() >= 4096U,
+            "ThreeBandDrive graph test requires local stereo prerecorded guitar");
+
+    constexpr std::size_t block_frames = 128U;
+    constexpr std::size_t block_samples = block_frames * 2U;
+    std::array<float, block_samples> input{};
+    std::array<float, block_samples> output{};
+    std::size_t cursor = 48000U * 4U * 2U;
+    const auto fill_input = [&]() {
+        if (cursor + block_samples > guitar.interleaved.size()) cursor = 0U;
+        std::copy_n(guitar.interleaved.data() + cursor, block_samples,
+                    input.data());
+        cursor += block_samples;
+    };
+    double base_difference_energy = 0.0;
+    for (std::size_t block = 0U; block < 12U; ++block) {
+        fill_input();
+        require(runtime.process(input, output),
+                "ThreeBandDrive base preset processes local guitar audio");
+        for (std::size_t sample = 0U; sample < block_samples; ++sample) {
+            const double difference = output[sample] - input[sample];
+            base_difference_energy += difference * difference;
+        }
+    }
+    require(base_difference_energy > 1.0e-7,
+            "ThreeBandDrive settings change the prerecorded guitar signal");
+
+    require(runtime.request(preset, scene.id, GraphTailPolicy::cut(), error),
+            "ThreeBandDrive scene prepares off the realtime callback");
+    const std::size_t allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    count_allocations.store(true, std::memory_order_release);
+    bool callback_ok = true;
+    bool finite = true;
+    bool every_block_audible = true;
+    float previous_sample = 0.0F;
+    bool has_previous = false;
+    float largest_step = 0.0F;
+    double scene_difference_energy = 0.0;
+    for (std::size_t block = 0U; block < 14U; ++block) {
+        fill_input();
+        callback_ok = runtime.process(input, output) && callback_ok;
+        double block_energy = 0.0;
+        for (std::size_t sample = 0U; sample < block_samples; ++sample) {
+            finite = finite && std::isfinite(output[sample]);
+            block_energy += static_cast<double>(output[sample]) * output[sample];
+            const double difference = output[sample] - input[sample];
+            scene_difference_energy += difference * difference;
+            if (has_previous) {
+                largest_step = std::max(
+                    largest_step, std::abs(output[sample] - previous_sample));
+            }
+            previous_sample = output[sample];
+            has_previous = true;
+        }
+        every_block_audible = every_block_audible && block_energy > 1.0e-9;
+    }
+    count_allocations.store(false, std::memory_order_release);
+    require(callback_ok && finite && every_block_audible &&
+                scene_difference_energy > 1.0e-7 && largest_step < 0.5F,
+            "ThreeBandDrive scene switch stays audible, finite, and bounded");
+    require(allocation_count.load(std::memory_order_relaxed) == allocations_before,
+            "ThreeBandDrive scene callback performs no allocations");
+    require(runtime.active_scene_id() == scene.id && runtime.reclaim_retired(),
+            "ThreeBandDrive scene becomes active and retires its old graph off callback");
+}
+
 void test_unsupported_graph_leaves_active_graph_unchanged() {
     auto valid = document("preset.valid", {
         stage("stage.boost", "clean-boost", true,
@@ -2681,6 +2814,7 @@ int main() {
         test_mbc_mix_and_peak_maximize_saved_preset_and_gapless_switch();
         test_guitar_graphic_eq_stage_round_trip_and_gapless_switch();
         test_tone_tilt_preset_stage_round_trip_and_gapless_switch();
+        test_three_band_drive_preset_stage_round_trip_and_gapless_switch();
         test_unsupported_graph_leaves_active_graph_unchanged();
         test_workspace_and_channel_limits();
         test_output_dsp_normalized_controls_and_off_callback_state();
