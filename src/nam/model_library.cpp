@@ -47,6 +47,25 @@ constexpr std::size_t kMaximumTemporaryAttempts = 64U;
 constexpr std::string_view kSidecarFormat = "multifx.user-nam-model";
 constexpr std::uint64_t kSidecarVersion = 1U;
 constexpr std::string_view kLibraryLockFilename = ".library.lock";
+constexpr std::string_view kPackRootName = ".packs";
+constexpr std::string_view kPackStagingName = ".staging";
+constexpr std::string_view kPackManifestFilename = "manifest.json";
+constexpr std::string_view kPackModelDirectoryName = "models";
+constexpr std::string_view kPackFormat = "multifx.user-nam-pack";
+constexpr std::uint64_t kPackVersion = 1U;
+constexpr std::size_t kMaximumPackManifestBytes = 512U * 1024U;
+
+struct PackManifestEntry {
+    std::string sha256;
+    std::uint64_t byte_length = 0U;
+    std::string label;
+    audio::preset::AssetProvenance provenance;
+};
+
+struct PackManifest {
+    std::string id;
+    std::vector<PackManifestEntry> entries;
+};
 
 std::mutex& library_operation_mutex() {
     static std::mutex mutex;
@@ -427,6 +446,470 @@ bool validate_mono_runtime(const fs::path& path, const Inspection& inspection,
         error = "NAM Core rejected the model's mono A2 runtime format";
         return false;
     }
+}
+
+Json pack_manifest_core_json(const std::vector<PackManifestEntry>& entries) {
+    Json models = Json::array();
+    for (const auto& entry : entries) {
+        models.push_back(Json{
+            {"sha256", entry.sha256},
+            {"byte_length", entry.byte_length},
+            {"label", entry.label},
+            {"provenance", Json{
+                {"origin", entry.provenance.origin},
+                {"license", entry.provenance.license},
+                {"attribution", entry.provenance.attribution}}}});
+    }
+    return Json{{"format", kPackFormat}, {"version", kPackVersion},
+                {"models", std::move(models)}};
+}
+
+bool serialize_pack_manifest(const std::vector<PackManifestEntry>& entries,
+                             std::string& id, std::string& text,
+                             std::string& error) {
+    try {
+        auto core = pack_manifest_core_json(entries);
+        id = sha256_hex(core.dump());
+        auto document = core;
+        document["id"] = id;
+        text = document.dump();
+        if (!valid_hash(id) || text.empty() ||
+            text.size() > kMaximumPackManifestBytes) {
+            error = "NAM pack manifest exceeds its bounded size";
+            return false;
+        }
+    } catch (const std::exception& exception) {
+        error = "NAM pack manifest could not be serialized: ";
+        error += exception.what();
+        return false;
+    }
+    return true;
+}
+
+bool read_pack_manifest(const fs::path& path, const std::string_view expected_id,
+                        const UserNamModelLibraryLimits& limits,
+                        PackManifest& output, std::uint64_t& byte_length,
+                        std::string& error) {
+    if (!regular_non_link_file(path, byte_length, error)) return false;
+    if (byte_length == 0U || byte_length > kMaximumPackManifestBytes) {
+        error = "NAM pack manifest is empty or exceeds its bounded size";
+        return false;
+    }
+    std::ifstream input(path, std::ios::binary);
+    if (!input) {
+        error = "NAM pack manifest could not be opened";
+        return false;
+    }
+    std::string text(static_cast<std::size_t>(byte_length), '\0');
+    input.read(text.data(), static_cast<std::streamsize>(text.size()));
+    if (input.gcount() != static_cast<std::streamsize>(text.size()) ||
+        input.peek() != std::char_traits<char>::eof() || input.bad()) {
+        error = "NAM pack manifest changed while being read";
+        return false;
+    }
+    try {
+        const auto document = Json::parse(text);
+        if (!document.is_object() || document.size() != 4U ||
+            document.value("format", std::string{}) != kPackFormat ||
+            document.value("version", std::uint64_t{}) != kPackVersion ||
+            !document.contains("id") || !document["id"].is_string() ||
+            !document.contains("models") || !document["models"].is_array()) {
+            error = "NAM pack manifest has an unsupported shape or version";
+            return false;
+        }
+        const auto id = document["id"].get<std::string>();
+        const auto& models = document["models"];
+        if (!valid_hash(id) || id != expected_id || models.empty() ||
+            models.size() > limits.maximum_entries) {
+            error = "NAM pack identity or model count is invalid";
+            return false;
+        }
+        PackManifest candidate;
+        candidate.id = id;
+        candidate.entries.reserve(models.size());
+        for (const auto& model : models) {
+            if (!model.is_object() || model.size() != 4U ||
+                !model.contains("sha256") || !model["sha256"].is_string() ||
+                !model.contains("byte_length") ||
+                !model["byte_length"].is_number_unsigned() ||
+                !model.contains("label") || !model["label"].is_string() ||
+                !model.contains("provenance") ||
+                !model["provenance"].is_object()) {
+                error = "NAM pack model metadata has an unsupported shape";
+                return false;
+            }
+            PackManifestEntry entry;
+            entry.sha256 = model["sha256"].get<std::string>();
+            entry.byte_length = model["byte_length"].get<std::uint64_t>();
+            entry.label = model["label"].get<std::string>();
+            const auto& provenance = model["provenance"];
+            if (provenance.size() != 3U ||
+                !provenance.contains("origin") ||
+                !provenance["origin"].is_string() ||
+                !provenance.contains("license") ||
+                !provenance["license"].is_string() ||
+                !provenance.contains("attribution") ||
+                !provenance["attribution"].is_string()) {
+                error = "NAM pack provenance metadata has an unsupported shape";
+                return false;
+            }
+            entry.provenance.origin = provenance["origin"].get<std::string>();
+            entry.provenance.license = provenance["license"].get<std::string>();
+            entry.provenance.attribution =
+                provenance["attribution"].get<std::string>();
+            if (!valid_hash(entry.sha256) || entry.byte_length == 0U ||
+                entry.byte_length > kMaximumModelBytes ||
+                !valid_text(entry.label, kMaximumLabelBytes, false) ||
+                !valid_text(entry.provenance.origin, kMaximumProvenanceBytes, true) ||
+                !valid_text(entry.provenance.license, kMaximumProvenanceBytes, true) ||
+                !valid_text(entry.provenance.attribution,
+                            kMaximumProvenanceBytes, true) ||
+                std::any_of(candidate.entries.begin(), candidate.entries.end(),
+                    [&entry](const PackManifestEntry& previous) {
+                        return previous.sha256 == entry.sha256;
+                    })) {
+                error = "NAM pack model metadata is invalid or duplicated";
+                return false;
+            }
+            candidate.entries.push_back(std::move(entry));
+        }
+        const auto core = pack_manifest_core_json(candidate.entries);
+        if (sha256_hex(core.dump()) != candidate.id) {
+            error = "NAM pack manifest failed its content-address check";
+            return false;
+        }
+        output = std::move(candidate);
+    } catch (const std::exception& exception) {
+        error = "NAM pack manifest is not valid bounded JSON: ";
+        error += exception.what();
+        return false;
+    }
+    return true;
+}
+
+fs::path pack_model_path(const fs::path& pack_directory,
+                         const std::string_view hash) {
+    return pack_directory / std::string(kPackModelDirectoryName) /
+        (std::string(hash) + ".nam");
+}
+
+bool read_pack_bundle(const fs::path& pack_directory,
+                      const std::string_view expected_id,
+                      const UserNamModelLibraryLimits& limits,
+                      UserNamModelPack& output, std::string& error) {
+    error.clear();
+    if (!directory_non_link(pack_directory, error)) {
+        if (error.empty()) error = "NAM pack directory is missing";
+        return false;
+    }
+    std::error_code filesystem_error;
+    for (fs::directory_iterator iterator(pack_directory, filesystem_error), end;
+         !filesystem_error && iterator != end; iterator.increment(filesystem_error)) {
+        const auto name = iterator->path().filename().string();
+        if (name != kPackManifestFilename && name != kPackModelDirectoryName) {
+            error = "NAM pack contains an unrecognized entry";
+            return false;
+        }
+    }
+    if (filesystem_error) {
+        error = "NAM pack directory could not be completely inspected";
+        return false;
+    }
+    PackManifest manifest;
+    std::uint64_t manifest_bytes = 0U;
+    if (!read_pack_manifest(pack_directory / std::string(kPackManifestFilename),
+                            expected_id, limits, manifest, manifest_bytes,
+                            error)) {
+        return false;
+    }
+    const auto models_directory =
+        pack_directory / std::string(kPackModelDirectoryName);
+    if (!directory_non_link(models_directory, error)) {
+        if (error.empty()) error = "NAM pack model directory is missing";
+        return false;
+    }
+
+    UserNamModelPack candidate;
+    candidate.id = manifest.id;
+    candidate.absolute_path = pack_directory;
+    candidate.entries.reserve(manifest.entries.size());
+    std::uint64_t bundle_bytes = manifest_bytes;
+    for (const auto& declared : manifest.entries) {
+        if (bundle_bytes > limits.maximum_total_bytes ||
+            declared.byte_length > limits.maximum_total_bytes - bundle_bytes) {
+            error = "NAM pack exceeds its configured storage limit";
+            return false;
+        }
+        bundle_bytes += declared.byte_length;
+        const auto path = pack_model_path(pack_directory, declared.sha256);
+        std::uint64_t byte_length = 0U;
+        if (!regular_non_link_file(path, byte_length, error) ||
+            byte_length != declared.byte_length) {
+            if (error.empty()) error = "NAM pack model is missing or has a different size";
+            return false;
+        }
+        Inspection inspection;
+        try {
+            inspection = inspect_explicit_48k_model(
+                path, limits, declared.sha256, error);
+        } catch (const std::exception& exception) {
+            error = "NAM pack model inspection failed: ";
+            error += exception.what();
+            return false;
+        }
+        if (!error.empty() || inspection.file_sha256 != declared.sha256 ||
+            !validate_mono_runtime(path, inspection, limits, error)) {
+            if (error.empty()) error = "NAM pack model runtime validation failed";
+            return false;
+        }
+        candidate.entries.push_back(UserNamModelPackEntry{
+            path, fs::path(kPackRootName) / manifest.id /
+                std::string(kPackModelDirectoryName) /
+                (declared.sha256 + ".nam"),
+            declared.label, declared.sha256, declared.byte_length,
+            std::move(inspection), declared.provenance});
+    }
+    std::size_t found_models = 0U;
+    for (fs::directory_iterator iterator(models_directory, filesystem_error), end;
+         !filesystem_error && iterator != end; iterator.increment(filesystem_error)) {
+        ++found_models;
+        const auto name = iterator->path().filename().string();
+        if (name.size() != 68U || name.substr(64U) != ".nam" ||
+            !valid_hash(std::string_view(name).substr(0U, 64U)) ||
+            std::none_of(manifest.entries.begin(), manifest.entries.end(),
+                [&name](const PackManifestEntry& entry) {
+                    return name == entry.sha256 + ".nam";
+                })) {
+            error = "NAM pack model directory contains an unrecognized entry";
+            return false;
+        }
+    }
+    if (filesystem_error || found_models != manifest.entries.size()) {
+        error = "NAM pack model directory is incomplete";
+        return false;
+    }
+    output = std::move(candidate);
+    return true;
+}
+
+bool add_library_usage(const std::uint64_t byte_length,
+                       const UserNamModelLibraryLimits& limits,
+                       std::uint64_t& total_bytes, const char* description,
+                       std::string& error) {
+    if (total_bytes > limits.maximum_total_bytes ||
+        byte_length > limits.maximum_total_bytes - total_bytes) {
+        error = description;
+        return false;
+    }
+    total_bytes += byte_length;
+    return true;
+}
+
+bool account_pack_staging(const fs::path& stage_path,
+                          const UserNamModelLibraryLimits& limits,
+                          std::size_t& entry_count, std::uint64_t& total_bytes,
+                          std::string& error) {
+    if (!directory_non_link(stage_path, error)) {
+        if (error.empty()) error = "NAM pack staging entry is not a safe directory";
+        return false;
+    }
+    const auto models_path = stage_path /
+        std::string(kPackModelDirectoryName);
+    bool models_exist = false;
+    if (!path_entry_exists(models_path, models_exist, error)) return false;
+    std::size_t staged_entries = 0U;
+    if (models_exist) {
+        if (!directory_non_link(models_path, error)) return false;
+        std::error_code filesystem_error;
+        fs::directory_iterator iterator(models_path, filesystem_error);
+        const fs::directory_iterator end;
+        if (filesystem_error) {
+            error = "NAM pack staging models could not be inspected";
+            return false;
+        }
+        while (iterator != end) {
+            const auto model_path = iterator->path();
+            const auto name = model_path.filename().string();
+            if (name.size() != 68U || name.substr(64U) != ".nam" ||
+                !valid_hash(std::string_view(name).substr(0U, 64U))) {
+                error = "NAM pack staging contains an unrecognized model file";
+                return false;
+            }
+            std::uint64_t model_bytes = 0U;
+            if (!regular_non_link_file(model_path, model_bytes, error) ||
+                model_bytes > kMaximumModelBytes) {
+                if (error.empty()) error = "staged NAM pack model exceeds 32 MiB";
+                return false;
+            }
+            ++staged_entries;
+            if (staged_entries > limits.maximum_entries ||
+                entry_count > limits.maximum_entries - staged_entries) {
+                error = "NAM pack staged model count exceeds its configured limit";
+                return false;
+            }
+            if (!add_library_usage(model_bytes, limits, total_bytes,
+                    "NAM pack staged imports exceed bounded storage capacity",
+                    error)) {
+                return false;
+            }
+            iterator.increment(filesystem_error);
+            if (filesystem_error) {
+                error = "NAM pack staging model enumeration failed";
+                return false;
+            }
+        }
+    }
+
+    const auto manifest_path = stage_path /
+        std::string(kPackManifestFilename);
+    bool manifest_exists = false;
+    if (!path_entry_exists(manifest_path, manifest_exists, error)) return false;
+    if (manifest_exists) {
+        std::uint64_t manifest_bytes = 0U;
+        if (!regular_non_link_file(manifest_path, manifest_bytes, error) ||
+            manifest_bytes > kMaximumPackManifestBytes) {
+            if (error.empty()) error = "staged NAM pack manifest exceeds its limit";
+            return false;
+        }
+        if (!add_library_usage(manifest_bytes, limits, total_bytes,
+                "NAM pack staged manifests exceed bounded storage capacity",
+                error)) {
+            return false;
+        }
+    }
+
+    std::error_code filesystem_error;
+    for (fs::directory_iterator iterator(stage_path, filesystem_error), end;
+         !filesystem_error && iterator != end; iterator.increment(filesystem_error)) {
+        const auto name = iterator->path().filename().string();
+        if (name != kPackModelDirectoryName && name != kPackManifestFilename) {
+            error = "NAM pack staging contains an unrecognized entry";
+            return false;
+        }
+    }
+    if (filesystem_error) {
+        error = "NAM pack staging directory could not be completely inspected";
+        return false;
+    }
+    entry_count += staged_entries;
+    return true;
+}
+
+bool account_pack_storage(const fs::path& root,
+                          const UserNamModelLibraryLimits& limits,
+                          std::size_t& entry_count, std::uint64_t& total_bytes,
+                          std::string& error) {
+    const auto pack_root = root / std::string(kPackRootName);
+    std::string directory_error;
+    if (!directory_non_link(pack_root, directory_error)) {
+        if (directory_error.empty()) return true;
+        error = std::move(directory_error);
+        return false;
+    }
+    std::error_code filesystem_error;
+    fs::directory_iterator iterator(pack_root, filesystem_error);
+    const fs::directory_iterator end;
+    if (filesystem_error) {
+        error = "NAM pack root could not be inspected for capacity";
+        return false;
+    }
+    while (iterator != end) {
+        const auto path = iterator->path();
+        const auto name = path.filename().string();
+        if (name == kPackStagingName) {
+            if (!directory_non_link(path, error)) return false;
+            std::error_code stage_error;
+            fs::directory_iterator stage_iterator(path, stage_error);
+            const fs::directory_iterator stage_end;
+            if (stage_error) {
+                error = "NAM pack staging root could not be inspected";
+                return false;
+            }
+            while (stage_iterator != stage_end) {
+                const auto stage_path = stage_iterator->path();
+                if (stage_path.filename().string().rfind("import-", 0U) != 0U) {
+                    error = "NAM pack staging contains an unexpected entry";
+                    return false;
+                }
+                if (!account_pack_staging(stage_path, limits, entry_count,
+                                          total_bytes, error)) {
+                    return false;
+                }
+                stage_iterator.increment(stage_error);
+                if (stage_error) {
+                    error = "NAM pack staging enumeration failed";
+                    return false;
+                }
+            }
+        } else {
+            if (!valid_hash(name) || !directory_non_link(path, error)) {
+                if (error.empty()) error = "NAM pack root contains an unrecognized entry";
+                return false;
+            }
+            PackManifest manifest;
+            std::uint64_t manifest_bytes = 0U;
+            if (!read_pack_manifest(path /
+                    std::string(kPackManifestFilename), name, limits,
+                    manifest, manifest_bytes, error)) {
+                return false;
+            }
+            const auto models_path = path /
+                std::string(kPackModelDirectoryName);
+            if (!directory_non_link(models_path, error)) {
+                if (error.empty()) error = "NAM pack model directory is missing";
+                return false;
+            }
+            if (entry_count > limits.maximum_entries ||
+                manifest.entries.size() > limits.maximum_entries - entry_count) {
+                error = "NAM pack model count exceeds its configured limit";
+                return false;
+            }
+            if (!add_library_usage(manifest_bytes, limits, total_bytes,
+                    "NAM pack manifests exceed bounded storage capacity", error)) {
+                return false;
+            }
+            for (const auto& declared : manifest.entries) {
+                std::uint64_t model_bytes = 0U;
+                if (!regular_non_link_file(pack_model_path(path, declared.sha256),
+                                           model_bytes, error) ||
+                    model_bytes != declared.byte_length) {
+                    if (error.empty()) error = "NAM pack model has a different size";
+                    return false;
+                }
+                if (!add_library_usage(model_bytes, limits, total_bytes,
+                        "NAM pack models exceed bounded storage capacity", error)) {
+                    return false;
+                }
+            }
+            std::error_code model_error;
+            std::size_t model_file_count = 0U;
+            for (fs::directory_iterator model_iterator(models_path, model_error),
+                 model_end; !model_error && model_iterator != model_end;
+                 model_iterator.increment(model_error)) {
+                ++model_file_count;
+                const auto model_name = model_iterator->path().filename().string();
+                if (model_name.size() != 68U || model_name.substr(64U) != ".nam" ||
+                    std::none_of(manifest.entries.begin(), manifest.entries.end(),
+                        [&model_name](const PackManifestEntry& entry) {
+                            return model_name == entry.sha256 + ".nam";
+                        })) {
+                    error = "NAM pack model directory contains an unrecognized entry";
+                    return false;
+                }
+            }
+            if (model_error || model_file_count != manifest.entries.size()) {
+                error = "NAM pack model directory is incomplete";
+                return false;
+            }
+            entry_count += manifest.entries.size();
+        }
+        iterator.increment(filesystem_error);
+        if (filesystem_error) {
+            error = "NAM pack root enumeration failed";
+            return false;
+        }
+    }
+    return true;
 }
 
 bool sidecar_text_valid(std::string_view value, const std::size_t maximum_bytes,
@@ -882,7 +1365,10 @@ bool calculate_usage(const fs::path& root, const UserNamModelLibraryLimits& limi
     const auto staging_root = root / ".staging";
     std::string staging_error;
     if (!directory_non_link(staging_root, staging_error)) {
-        if (staging_error.empty()) return true;
+        if (staging_error.empty()) {
+            return account_pack_storage(root, limits, entry_count, total_bytes,
+                                        error);
+        }
         error = std::move(staging_error);
         return false;
     }
@@ -957,7 +1443,7 @@ bool calculate_usage(const fs::path& root, const UserNamModelLibraryLimits& limi
             return false;
         }
     }
-    return true;
+    return account_pack_storage(root, limits, entry_count, total_bytes, error);
 }
 
 } // namespace
@@ -1124,6 +1610,195 @@ UserNamModelLibraryImportResult import_user_nam_model(
         source_bytes, std::move(staged_inspection),
         std::move(staged_provenance)};
     return result;
+}
+
+UserNamModelPackImportResult import_user_nam_model_pack(
+    const fs::path& library_root,
+    const std::vector<UserNamModelPackSource>& sources,
+    const UserNamModelLibraryLimits& limits) {
+    UserNamModelPackImportResult result;
+    if (!check_limits(limits, result.error)) return result;
+    if (sources.empty() || sources.size() > limits.maximum_entries) {
+        result.error = "NAM pack model count is empty or exceeds its configured limit";
+        return result;
+    }
+    std::lock_guard<std::mutex> operation(library_operation_mutex());
+
+    std::vector<PackManifestEntry> manifest_entries;
+    manifest_entries.reserve(sources.size());
+    std::uint64_t source_total_bytes = 0U;
+    for (const auto& source : sources) {
+        std::uint64_t source_bytes = 0U;
+        if (!safe_source_file(source.source, limits, source_bytes,
+                              result.error)) {
+            return result;
+        }
+        Inspection inspection;
+        try {
+            inspection = inspect_explicit_48k_model(
+                source.source, limits, {}, result.error);
+        } catch (const InspectionError& exception) {
+            result.error = exception.what();
+            return result;
+        } catch (const std::exception& exception) {
+            result.error = "NAM pack source inspection failed: ";
+            result.error += exception.what();
+            return result;
+        }
+        if (!result.error.empty()) return result;
+        if (!valid_hash(inspection.file_sha256)) {
+            result.error = "NAM pack model inspector returned an invalid SHA-256 identity";
+            return result;
+        }
+        if (!validate_mono_runtime(source.source, inspection, limits,
+                                   result.error)) {
+            return result;
+        }
+        if (std::any_of(manifest_entries.begin(), manifest_entries.end(),
+                [&inspection](const PackManifestEntry& previous) {
+                    return previous.sha256 == inspection.file_sha256;
+                })) {
+            result.error = "NAM pack contains duplicate model content hashes";
+            return result;
+        }
+        auto label = source.label;
+        if (label.empty()) label = source.source.stem().string();
+        if (!valid_text(label, kMaximumLabelBytes, false) ||
+            !valid_text(source.provenance.origin,
+                        kMaximumProvenanceBytes, true) ||
+            !valid_text(source.provenance.license,
+                        kMaximumProvenanceBytes, true) ||
+            !valid_text(source.provenance.attribution,
+                        kMaximumProvenanceBytes, true)) {
+            result.error = "NAM pack label or provenance exceeds its safe text bounds";
+            return result;
+        }
+        if (source_total_bytes > limits.maximum_total_bytes ||
+            source_bytes > limits.maximum_total_bytes - source_total_bytes) {
+            result.error = "NAM pack model bytes exceed the configured storage limit";
+            return result;
+        }
+        source_total_bytes += source_bytes;
+        manifest_entries.push_back(PackManifestEntry{
+            inspection.file_sha256, source_bytes, std::move(label),
+            source.provenance});
+    }
+
+    std::string pack_id;
+    std::string manifest_text;
+    if (!serialize_pack_manifest(manifest_entries, pack_id, manifest_text,
+                                 result.error)) {
+        return result;
+    }
+    fs::path root;
+    if (!ensure_root(library_root, root, result.error)) return result;
+    LibraryImportLock import_lock;
+    if (!import_lock.acquire(root / std::string(kLibraryLockFilename),
+                             result.error)) {
+        return result;
+    }
+    const auto pack_root = root / std::string(kPackRootName);
+    bool pack_root_exists = false;
+    if (!path_entry_exists(pack_root, pack_root_exists, result.error)) {
+        return result;
+    }
+    if (pack_root_exists && !directory_non_link(pack_root, result.error)) {
+        return result;
+    }
+    const auto destination = pack_root / pack_id;
+    bool destination_exists = false;
+    if (pack_root_exists &&
+        !path_entry_exists(destination, destination_exists, result.error)) {
+        return result;
+    }
+    if (destination_exists) {
+        if (!read_pack_bundle(destination, pack_id, limits, result.pack,
+                              result.error)) {
+            if (result.error.empty()) {
+                result.error = "existing NAM pack is incomplete; no content was replaced";
+            }
+            return result;
+        }
+        result.committed = true;
+        result.reused_existing = true;
+        return result;
+    }
+
+    std::size_t existing_count = 0U;
+    std::uint64_t existing_bytes = 0U;
+    if (!calculate_usage(root, limits, existing_count, existing_bytes,
+                         result.error)) {
+        return result;
+    }
+    if (existing_count > limits.maximum_entries ||
+        sources.size() > limits.maximum_entries - existing_count ||
+        existing_bytes > limits.maximum_total_bytes ||
+        source_total_bytes > limits.maximum_total_bytes - existing_bytes ||
+        manifest_text.size() > limits.maximum_total_bytes - existing_bytes -
+                                   source_total_bytes) {
+        result.error = "NAM personal library is at its configured storage limit";
+        return result;
+    }
+    if (!ensure_child_directory(root, pack_root, result.error)) return result;
+    const auto staging_root = pack_root / std::string(kPackStagingName);
+    if (!ensure_child_directory(pack_root, staging_root, result.error)) {
+        return result;
+    }
+    const auto staging_path = create_temporary_directory(staging_root,
+                                                         result.error);
+    if (staging_path.empty()) return result;
+    TemporaryDirectoryGuard cleanup{staging_path};
+    const auto staged_models = staging_path /
+        std::string(kPackModelDirectoryName);
+    std::error_code filesystem_error;
+    if (!fs::create_directory(staged_models, filesystem_error) ||
+        filesystem_error) {
+        result.error = "NAM pack model staging directory could not be created";
+        return result;
+    }
+    for (std::size_t index = 0U; index < sources.size(); ++index) {
+        const auto staged_model = pack_model_path(
+            staging_path, manifest_entries[index].sha256);
+        if (!fs::copy_file(sources[index].source, staged_model,
+                           fs::copy_options::none, filesystem_error) ||
+            filesystem_error) {
+            result.error = "NAM pack model could not be staged without replacing a file";
+            return result;
+        }
+    }
+    if (!write_file(staging_path / std::string(kPackManifestFilename),
+                    manifest_text, result.error)) {
+        return result;
+    }
+    UserNamModelPack staged_pack;
+    if (!read_pack_bundle(staging_path, pack_id, limits, staged_pack,
+                          result.error)) {
+        return result;
+    }
+    if (!publish_directory_no_replace(staging_path, destination,
+                                      result.error)) {
+        return result;
+    }
+    cleanup.path.clear();
+    staged_pack.absolute_path = destination;
+    for (auto& entry : staged_pack.entries) {
+        entry.absolute_path = destination /
+            std::string(kPackModelDirectoryName) /
+            (entry.sha256 + ".nam");
+    }
+    result.committed = true;
+    result.pack = std::move(staged_pack);
+    return result;
+}
+
+std::future<UserNamModelPackImportResult> import_user_nam_model_pack_async(
+    fs::path library_root, std::vector<UserNamModelPackSource> sources,
+    UserNamModelLibraryLimits limits) {
+    return std::async(std::launch::async,
+        [library_root = std::move(library_root),
+         sources = std::move(sources), limits = std::move(limits)] {
+            return import_user_nam_model_pack(library_root, sources, limits);
+        });
 }
 
 std::future<UserNamModelLibraryImportResult> import_user_nam_model_async(
@@ -1315,6 +1990,204 @@ std::optional<UserNamModelLibraryEntry> resolve_user_nam_model(
     if (!check_limits(limits, error)) return std::nullopt;
     std::lock_guard<std::mutex> operation(library_operation_mutex());
     return resolve_locked(library_root, slot_index, sha256, limits, error);
+}
+
+UserNamModelPackRefreshResult scan_user_nam_model_packs(
+    const fs::path& library_root, const UserNamModelPackScan& last_good,
+    const UserNamModelLibraryLimits& limits) {
+    UserNamModelPackRefreshResult result;
+    if (!check_limits(limits, result.error)) {
+        result.snapshot = last_good;
+        return result;
+    }
+    std::lock_guard<std::mutex> operation(library_operation_mutex());
+    fs::path root;
+    if (!canonical_root(library_root, root, result.error)) {
+        result.snapshot = last_good;
+        return result;
+    }
+    UserNamModelPackScan candidate;
+    candidate.root = root;
+    bool root_exists = false;
+    if (!path_entry_exists(root, root_exists, result.error)) {
+        result.snapshot = last_good;
+        return result;
+    }
+    if (!root_exists) {
+        if (!last_good.packs.empty()) {
+            result.error = "NAM library root is missing; last-good pack snapshot was preserved";
+            result.snapshot = last_good;
+            return result;
+        }
+        candidate.complete = true;
+        result.committed = true;
+        result.snapshot = std::move(candidate);
+        return result;
+    }
+
+    const auto pack_root = root / std::string(kPackRootName);
+    std::string directory_error;
+    if (!directory_non_link(pack_root, directory_error)) {
+        if (!directory_error.empty()) {
+            result.error = std::move(directory_error);
+            result.snapshot = last_good;
+            return result;
+        }
+        if (!last_good.packs.empty()) {
+            result.error = "NAM pack root is missing; last-good pack snapshot was preserved";
+            result.snapshot = last_good;
+            return result;
+        }
+        candidate.complete = true;
+        result.committed = true;
+        result.snapshot = std::move(candidate);
+        return result;
+    }
+    std::error_code filesystem_error;
+    fs::directory_iterator iterator(pack_root, filesystem_error);
+    const fs::directory_iterator end;
+    if (filesystem_error) {
+        result.error = "NAM pack root could not be enumerated";
+        result.snapshot = last_good;
+        return result;
+    }
+    std::size_t entry_count = 0U;
+    std::uint64_t total_bytes = 0U;
+    while (iterator != end) {
+        const auto path = iterator->path();
+        const auto id = path.filename().string();
+        if (id == kPackStagingName) {
+            std::string staging_error;
+            if (!directory_non_link(path, staging_error)) {
+                result.error = std::move(staging_error);
+                result.snapshot = last_good;
+                return result;
+            }
+            iterator.increment(filesystem_error);
+            if (filesystem_error) {
+                result.error = "NAM pack root enumeration failed";
+                result.snapshot = last_good;
+                return result;
+            }
+            continue;
+        }
+        if (!valid_hash(id)) {
+            candidate.issues.push_back({path,
+                "NAM pack root contains an unrecognized entry"});
+            iterator.increment(filesystem_error);
+            if (filesystem_error) {
+                result.error = "NAM pack root enumeration failed";
+                result.snapshot = last_good;
+                return result;
+            }
+            continue;
+        }
+        UserNamModelPack pack;
+        std::string pack_error;
+        if (!read_pack_bundle(path, id, limits, pack, pack_error)) {
+            candidate.issues.push_back({path, std::move(pack_error)});
+        } else {
+            PackManifest manifest;
+            std::uint64_t manifest_bytes = 0U;
+            if (!read_pack_manifest(path /
+                    std::string(kPackManifestFilename), id, limits,
+                    manifest, manifest_bytes, pack_error)) {
+                candidate.issues.push_back({path, std::move(pack_error)});
+            } else {
+                std::uint64_t pack_bytes = manifest_bytes;
+                bool pack_over_limit =
+                    pack_bytes > limits.maximum_total_bytes;
+                for (const auto& entry : pack.entries) {
+                    if (pack_bytes > limits.maximum_total_bytes ||
+                        entry.byte_length > limits.maximum_total_bytes - pack_bytes) {
+                        pack_over_limit = true;
+                        break;
+                    }
+                    pack_bytes += entry.byte_length;
+                }
+                if (pack_over_limit || entry_count > limits.maximum_entries ||
+                    pack.entries.size() > limits.maximum_entries - entry_count ||
+                    total_bytes > limits.maximum_total_bytes ||
+                    pack_bytes > limits.maximum_total_bytes - total_bytes) {
+                    result.error = "NAM pack scan exceeds its configured storage limits";
+                    result.snapshot = last_good;
+                    return result;
+                }
+                entry_count += pack.entries.size();
+                total_bytes += pack_bytes;
+                candidate.packs.push_back(std::move(pack));
+            }
+        }
+        iterator.increment(filesystem_error);
+        if (filesystem_error) {
+            result.error = "NAM pack root enumeration failed";
+            result.snapshot = last_good;
+            return result;
+        }
+    }
+    std::sort(candidate.packs.begin(), candidate.packs.end(),
+        [](const UserNamModelPack& left, const UserNamModelPack& right) {
+            return left.id < right.id;
+        });
+    candidate.complete = true;
+    result.committed = true;
+    result.snapshot = std::move(candidate);
+    return result;
+}
+
+std::optional<UserNamModelPackEntry> resolve_user_nam_model_pack_entry(
+    const fs::path& library_root, const std::string_view pack_id,
+    const std::string_view model_sha256,
+    const UserNamModelLibraryLimits& limits, std::string& error) {
+    error.clear();
+    if (!check_limits(limits, error)) return std::nullopt;
+    if (!valid_hash(pack_id) || !valid_hash(model_sha256)) {
+        error = "NAM pack or model SHA-256 is invalid";
+        return std::nullopt;
+    }
+    std::lock_guard<std::mutex> operation(library_operation_mutex());
+    fs::path root;
+    if (!canonical_root(library_root, root, error)) return std::nullopt;
+    bool root_exists = false;
+    if (!path_entry_exists(root, root_exists, error)) return std::nullopt;
+    if (!root_exists) {
+        error = "NAM pack is missing from the library";
+        return std::nullopt;
+    }
+    const auto pack_root = root / std::string(kPackRootName);
+    if (!directory_non_link(pack_root, error)) {
+        if (error.empty()) error = "NAM pack is missing from the library";
+        return std::nullopt;
+    }
+    const auto pack_path = pack_root / std::string(pack_id);
+    if (!directory_non_link(pack_path, error)) {
+        if (error.empty()) error = "NAM pack is missing from the library";
+        return std::nullopt;
+    }
+    std::error_code filesystem_error;
+    const auto canonical_pack_root = fs::canonical(pack_root, filesystem_error);
+    if (filesystem_error || canonical_pack_root.parent_path() != root) {
+        error = "NAM pack root escaped its library directory";
+        return std::nullopt;
+    }
+    const auto canonical_pack = fs::canonical(pack_path, filesystem_error);
+    if (filesystem_error || canonical_pack.parent_path() != canonical_pack_root) {
+        error = "NAM pack escaped its pack root";
+        return std::nullopt;
+    }
+    UserNamModelPack pack;
+    if (!read_pack_bundle(canonical_pack, pack_id, limits, pack, error)) {
+        return std::nullopt;
+    }
+    const auto found = std::find_if(pack.entries.begin(), pack.entries.end(),
+        [model_sha256](const UserNamModelPackEntry& entry) {
+            return entry.sha256 == model_sha256;
+        });
+    if (found == pack.entries.end()) {
+        error = "NAM model is not a member of the requested pack";
+        return std::nullopt;
+    }
+    return *found;
 }
 
 } // namespace tabletfx::nam

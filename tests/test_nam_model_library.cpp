@@ -51,6 +51,25 @@ std::filesystem::path source_fixture() {
         "third_party/NeuralAmpModelerCore/example_models/A2.nam";
 }
 
+std::filesystem::path second_source_fixture(
+    const std::filesystem::path& directory) {
+    std::ifstream input(source_fixture(), std::ios::binary);
+    require(static_cast<bool>(input), "second NAM fixture source could not be opened");
+    std::string text((std::istreambuf_iterator<char>(input)),
+                     std::istreambuf_iterator<char>());
+    const auto year = text.find("\"year\": 2026");
+    require(year != std::string::npos,
+            "NAM fixture no longer contains its expected metadata marker");
+    text.replace(year, std::string("\"year\": 2026").size(),
+                 "\"year\": 2025");
+    const auto path = directory / "second-a2.nam";
+    std::ofstream output(path, std::ios::binary);
+    output.write(text.data(), static_cast<std::streamsize>(text.size()));
+    output.close();
+    require(static_cast<bool>(output), "second NAM fixture could not be written");
+    return path;
+}
+
 void test_import_and_resolve_exact_hash_model() {
     TemporaryDirectory temporary;
     const auto imported = tabletfx::nam::import_user_nam_model(
@@ -406,6 +425,14 @@ void test_independent_library_lock_prevents_import() {
     require(!std::filesystem::exists(library / "slot-0") &&
                 !std::filesystem::exists(library / ".staging"),
             "blocked import changed the library before acquiring its lock");
+    const std::vector<tabletfx::nam::UserNamModelPackSource> pack_sources{
+        {source_fixture(), "Must wait for independent lock", {}}};
+    const auto pack_import = tabletfx::nam::import_user_nam_model_pack(
+        library, pack_sources);
+    require(!pack_import.committed &&
+                pack_import.error.find("already locked") != std::string::npos &&
+                !std::filesystem::exists(library / ".packs"),
+            "pack import proceeded or staged data before acquiring the shared lock");
 
 #ifdef _WIN32
     (void)UnlockFileEx(external_handle, 0U, MAXDWORD, MAXDWORD,
@@ -468,6 +495,165 @@ void test_unrecognized_slot_entry_blocks_import() {
             "rejected import changed existing slot data or created staging");
 }
 
+void test_multi_model_pack_import_scan_resolve_and_reuse() {
+    TemporaryDirectory temporary;
+    const auto library = temporary.path() / "library";
+    const auto second = second_source_fixture(temporary.path());
+    const std::vector<tabletfx::nam::UserNamModelPackSource> sources{
+        {source_fixture(), "First A2", {"local fixture one", "test data", "NAM Core"}},
+        {second, "Second A2", {"local fixture two", "test data", "NAM Core"}}};
+    const auto imported = tabletfx::nam::import_user_nam_model_pack(
+        library, sources);
+    require(imported.committed && !imported.reused_existing &&
+                imported.pack.entries.size() == 2U,
+            "two valid NAM models were not published as one pack");
+    require(imported.pack.id.size() == 64U &&
+                imported.pack.absolute_path.filename() == imported.pack.id,
+            "NAM pack id is not a SHA-256 directory identity");
+    require(imported.pack.entries[0].sha256 != imported.pack.entries[1].sha256 &&
+                imported.pack.entries[0].inspection.sample_rate_hz == 48000.0 &&
+                imported.pack.entries[1].inspection.sample_rate_hz == 48000.0 &&
+                !imported.pack.entries[0].inspection.sample_rate_assumed &&
+                !imported.pack.entries[1].inspection.sample_rate_assumed,
+            "pack entries do not retain distinct exact-hash 48 kHz models");
+    require(imported.pack.entries[0].provenance.origin == "local fixture one" &&
+                imported.pack.entries[1].provenance.origin == "local fixture two",
+            "per-entry provenance was not retained");
+
+    const auto library_scan = tabletfx::nam::scan_user_nam_model_library(library);
+    require(library_scan.committed && library_scan.snapshot.complete &&
+                library_scan.snapshot.entries.empty(),
+            "pack-backed models leaked into the independent slot library");
+    const auto pack_scan = tabletfx::nam::scan_user_nam_model_packs(library);
+    require(pack_scan.committed && pack_scan.snapshot.complete &&
+                pack_scan.snapshot.packs.size() == 1U &&
+                pack_scan.snapshot.packs.front().entries.size() == 2U,
+            "complete pack scan did not reload the two published entries");
+    for (const auto& entry : imported.pack.entries) {
+        std::string error;
+        const auto resolved = tabletfx::nam::resolve_user_nam_model_pack_entry(
+            library, imported.pack.id, entry.sha256, {}, error);
+        require(resolved.has_value() && resolved->sha256 == entry.sha256 &&
+                    resolved->label == entry.label,
+                "pack entry did not resolve by exact pack/model hashes");
+    }
+
+    const auto duplicate = tabletfx::nam::import_user_nam_model_pack(
+        library, sources);
+    require(duplicate.committed && duplicate.reused_existing &&
+                duplicate.pack.id == imported.pack.id,
+            "same content-addressed pack was not safely reused");
+}
+
+void test_pack_rejects_bad_later_entry_and_duplicate_hashes_atomically() {
+    TemporaryDirectory temporary;
+    const auto library = temporary.path() / "library";
+    const auto unsupported = temporary.path() / "unsupported.nam";
+    {
+        std::ofstream output(unsupported, std::ios::binary);
+        output << R"({"version":"0.7.0","architecture":"Linear","config":{},"weights":[],"sample_rate":48000})";
+    }
+    const std::vector<tabletfx::nam::UserNamModelPackSource> malformed{
+        {source_fixture(), "Valid first entry", {}},
+        {unsupported, "Invalid later entry", {}}};
+    const auto rejected = tabletfx::nam::import_user_nam_model_pack(
+        library, malformed);
+    require(!rejected.committed && !rejected.error.empty() &&
+                !std::filesystem::exists(library),
+            "invalid later pack entry left a partially published pack or library");
+
+    const std::vector<tabletfx::nam::UserNamModelPackSource> duplicated{
+        {source_fixture(), "First label", {}},
+        {source_fixture(), "Different label", {}}};
+    const auto duplicate = tabletfx::nam::import_user_nam_model_pack(
+        library, duplicated);
+    require(!duplicate.committed &&
+                duplicate.error.find("duplicate") != std::string::npos &&
+                !std::filesystem::exists(library),
+            "duplicate content hashes were silently merged or published");
+
+    const std::vector<tabletfx::nam::UserNamModelPackSource> oversized_provenance{
+        {source_fixture(), "Bounded metadata", {std::string(513U, 'x'), "", ""}}};
+    const auto invalid_metadata = tabletfx::nam::import_user_nam_model_pack(
+        library, oversized_provenance);
+    require(!invalid_metadata.committed &&
+                invalid_metadata.error.find("provenance") != std::string::npos &&
+                !std::filesystem::exists(library),
+            "oversized per-entry provenance was accepted or wrote library data");
+}
+
+void test_pack_storage_limit_and_interrupted_stage_visibility() {
+    TemporaryDirectory temporary;
+    const auto library = temporary.path() / "library";
+    const auto second = second_source_fixture(temporary.path());
+    const auto fixture_bytes = std::filesystem::file_size(source_fixture());
+    tabletfx::nam::UserNamModelLibraryLimits full_pack_limit;
+    full_pack_limit.maximum_total_bytes = fixture_bytes * 2U;
+    const std::vector<tabletfx::nam::UserNamModelPackSource> sources{
+        {source_fixture(), "First", {}}, {second, "Second", {}}};
+    const auto over_limit = tabletfx::nam::import_user_nam_model_pack(
+        library, sources, full_pack_limit);
+    require(!over_limit.committed &&
+                over_limit.error.find("storage limit") != std::string::npos &&
+                !std::filesystem::exists(library / ".packs"),
+            "pack manifest overhead escaped the exact configured storage limit");
+
+    const auto stage_model = library / ".packs" / ".staging" /
+        "import-interrupted" / "models" /
+        (tabletfx::nam::inspect_nam_file(source_fixture()).file_sha256 + ".nam");
+    std::filesystem::create_directories(stage_model.parent_path());
+    {
+        std::ofstream partial(stage_model, std::ios::binary);
+        partial << std::string(64U * 1024U, 'x');
+    }
+    const auto before = tabletfx::nam::scan_user_nam_model_packs(library);
+    require(before.committed && before.snapshot.complete &&
+                before.snapshot.packs.empty() && before.snapshot.issues.empty(),
+            "interrupted staging became visible as a published pack");
+    std::string resolve_error;
+    require(!tabletfx::nam::resolve_user_nam_model_pack_entry(
+                library, std::string(64U, '0'),
+                tabletfx::nam::inspect_nam_file(source_fixture()).file_sha256,
+                {}, resolve_error).has_value(),
+            "resolver exposed an interrupted pack stage");
+
+    tabletfx::nam::UserNamModelLibraryLimits limited;
+    limited.maximum_total_bytes = fixture_bytes + 2048U;
+    const std::vector<tabletfx::nam::UserNamModelPackSource> one{
+        {source_fixture(), "Single", {}}};
+    const auto blocked = tabletfx::nam::import_user_nam_model_pack(
+        library, one, limited);
+    require(!blocked.committed &&
+                blocked.error.find("storage limit") != std::string::npos &&
+                std::filesystem::exists(stage_model),
+            "interrupted stage bytes were ignored or the existing stage was changed");
+}
+
+void test_pack_scan_and_resolve_fail_closed_when_any_member_changes() {
+    TemporaryDirectory temporary;
+    const auto library = temporary.path() / "library";
+    const auto second = second_source_fixture(temporary.path());
+    const std::vector<tabletfx::nam::UserNamModelPackSource> sources{
+        {source_fixture(), "First", {}}, {second, "Second", {}}};
+    const auto imported = tabletfx::nam::import_user_nam_model_pack(
+        library, sources);
+    require(imported.committed, "fixture pack setup failed");
+    {
+        std::ofstream changed(imported.pack.entries.back().absolute_path,
+                              std::ios::binary | std::ios::trunc);
+        changed << "changed bytes";
+    }
+    const auto scan = tabletfx::nam::scan_user_nam_model_packs(library);
+    require(scan.committed && scan.snapshot.complete &&
+                scan.snapshot.packs.empty() && scan.snapshot.issues.size() == 1U,
+            "changed member left a partially visible pack snapshot");
+    std::string error;
+    require(!tabletfx::nam::resolve_user_nam_model_pack_entry(
+                library, imported.pack.id,
+                imported.pack.entries.front().sha256, {}, error).has_value(),
+            "resolver returned another valid member of a corrupted pack");
+}
+
 void test_invalid_slot_does_not_create_library_data() {
     TemporaryDirectory temporary;
     const auto library = temporary.path() / "library";
@@ -493,6 +679,10 @@ int main() {
         test_independent_library_lock_prevents_import();
         test_unsafe_library_lock_symlink_prevents_import();
         test_unrecognized_slot_entry_blocks_import();
+        test_multi_model_pack_import_scan_resolve_and_reuse();
+        test_pack_rejects_bad_later_entry_and_duplicate_hashes_atomically();
+        test_pack_storage_limit_and_interrupted_stage_visibility();
+        test_pack_scan_and_resolve_fail_closed_when_any_member_changes();
         test_invalid_slot_does_not_create_library_data();
         std::cout << "NAM model library tests passed\n";
         return 0;

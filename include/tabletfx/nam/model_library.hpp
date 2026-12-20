@@ -61,6 +61,53 @@ struct UserNamModelLibraryImportResult {
     std::string error;
 };
 
+struct UserNamModelPackSource {
+    std::filesystem::path source;
+    std::string label;
+    audio::preset::AssetProvenance provenance;
+};
+
+struct UserNamModelPackEntry {
+    std::filesystem::path absolute_path;
+    std::filesystem::path relative_path;
+    std::string label;
+    std::string sha256;
+    std::uint64_t byte_length = 0U;
+    Inspection inspection;
+    audio::preset::AssetProvenance provenance;
+};
+
+struct UserNamModelPack {
+    std::string id;
+    std::filesystem::path absolute_path;
+    std::vector<UserNamModelPackEntry> entries;
+};
+
+struct UserNamModelPackIssue {
+    std::filesystem::path path;
+    std::string message;
+};
+
+struct UserNamModelPackScan {
+    bool complete = false;
+    std::filesystem::path root;
+    std::vector<UserNamModelPack> packs;
+    std::vector<UserNamModelPackIssue> issues;
+};
+
+struct UserNamModelPackRefreshResult {
+    bool committed = false;
+    UserNamModelPackScan snapshot;
+    std::string error;
+};
+
+struct UserNamModelPackImportResult {
+    bool committed = false;
+    bool reused_existing = false;
+    UserNamModelPack pack;
+    std::string error;
+};
+
 // Import copies a supported, explicitly 48 kHz NAM model into one of the nine
 // reusable NAM-library slots. This synchronous operation performs file I/O,
 // parsing, and runtime preparation; callers must use it on a control/worker
@@ -108,6 +155,38 @@ scan_user_nam_model_library_async(
 resolve_user_nam_model(
     const std::filesystem::path& library_root, std::size_t slot_index,
     std::string_view sha256,
+    const UserNamModelLibraryLimits& limits, std::string& error);
+
+// A NAM pack is a separate portable store at <library_root>/.packs/<id>.
+// Each pack owns one content-addressed copy of every distinct model plus a
+// bounded manifest with per-entry labels and provenance. Its only publication
+// point is one no-replace directory rename; the regular per-slot library scan
+// and resolver do not expose staged or pack-backed models. Parsing, file I/O,
+// hashing, and NAM runtime validation are synchronous control-thread work and
+// must never run from an audio callback.
+[[nodiscard]] UserNamModelPackImportResult import_user_nam_model_pack(
+    const std::filesystem::path& library_root,
+    const std::vector<UserNamModelPackSource>& sources,
+    const UserNamModelLibraryLimits& limits = {});
+
+[[nodiscard]] std::future<UserNamModelPackImportResult>
+import_user_nam_model_pack_async(
+    std::filesystem::path library_root,
+    std::vector<UserNamModelPackSource> sources,
+    UserNamModelLibraryLimits limits = {});
+
+// A pack scan exposes only fully validated manifests and model files.
+// Traversal failure preserves last_good; an invalid pack is returned as one
+// issue and none of its entries become visible in the snapshot.
+[[nodiscard]] UserNamModelPackRefreshResult scan_user_nam_model_packs(
+    const std::filesystem::path& library_root,
+    const UserNamModelPackScan& last_good = {},
+    const UserNamModelLibraryLimits& limits = {});
+
+[[nodiscard]] std::optional<UserNamModelPackEntry>
+resolve_user_nam_model_pack_entry(
+    const std::filesystem::path& library_root, std::string_view pack_id,
+    std::string_view model_sha256,
     const UserNamModelLibraryLimits& limits, std::string& error);
 
 } // namespace tabletfx::nam
