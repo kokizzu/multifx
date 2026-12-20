@@ -75,6 +75,47 @@
   },
   "completed_checkpoints": [
     {
+      "name": "ToneGrid source adoption — Windows Cabinet IR host selection",
+      "date": "2026-12-20",
+      "category": "Cabinet IR host selection",
+      "source_revision": {
+        "branch": "main",
+        "commit": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "tree": "805ded65b61b76758a352598e5baf7a9a2d0cf5f",
+        "verified_at": "2026-12-20"
+      },
+      "feature": "Expose the native Cabinet IR user/factory library in the Windows preset host through listing, startup selection, and live prepared-graph switching.",
+      "project_controls": {
+        "listing": "--list-cabinet-irs performs a fresh scan, prints collection-relative paths, SHA-256, audio metadata, provenance status, and license, and does not start WASAPI.",
+        "selection": "--cabinet-ir-select user|factory RELATIVE_PATH selects the exact collection entry at startup. The i control cycles entries from the startup scan while playback runs. Each attachment rechecks source path and bytes before packaging; missing/changed sources and invalid selections leave the active graph unchanged.",
+        "transition": "Packaging and graph preparation run on the control thread and use the existing 256-frame sample-counted graph handoff."
+      },
+      "verification": {
+        "native_selection": "make -s test-cabinet-ir-preset-attachment passes exact collection and relative-path resolution, exact-hash packaging, traversal rejection, wrong-collection rejection, unchanged-document failure behavior, and prepared audible graph transition.",
+        "graph_and_host": "make -s test-preset-graph-cabinet-ir, test-wasapi-preset-graph-processor, and test-windows-preset-host-support pass; Windows host support is 8/8.",
+        "windows_build": "make -s windows-cross-build compiles and links tabletfx_windows_preset_host.exe with x86_64 MinGW. It does not verify physical Windows filesystem, WASAPI playback, or interactive controls.",
+        "audio_boundary": "The selector adds 0% callback DSP, no processor state, audio buffer, PCM conversion, endpoint ADC/DAC work, or fixed latency. Cabinet processing remains in the shared Float32 chain.",
+        "known_memory": "The prepared attachment integration test reports 2,865 B active plus 470,514 B pending known graph memory, 473,379 B combined. Allocation metadata and runtime overhead are excluded.",
+        "unmeasured": "Prepared graph-transition CPU overlap, Windows device timing, and physical playback/listening are unmeasured."
+      },
+      "remaining": [
+        "Add native and Linux host selection/restore routes and integrate Cabinet IR selection with Android.",
+        "Verify asset-bearing Windows/Linux live playback and physical Windows/Android device behavior.",
+        "Measure prepared graph-transition overlap CPU and memory, then perform physical listening checks."
+      ],
+      "official_sources": {
+        "urls": [
+          "https://github.com/gbenselum/tonegrid-source/commit/d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Content/Cabinets/CabinetFolders.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Content/Cabinets/CabinetProcessor.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Content/Cabinets/CabinetBrowser.h"
+        ]
+      },
+      "qualification": "This is a project-authored Windows command-line/control-key host route, not a native file dialog or complete ToneGrid Cabinet workflow. The source pin is public ToneGrid main; code and assets were not copied. ToneGrid source is AGPL-3.0-only and third-party content keeps separate terms.",
+      "implementation_commit": "3248db5a06d65cadc54ee092c4f1eb126b97b482",
+      "status": "Implementation commit 3248db5a06d65cadc54ee092c4f1eb126b97b482 is published and verified on upstream main. The Windows WASAPI preset host lists a fresh user/factory Cabinet IR scan, accepts an explicit collection plus safe relative path for startup selection, and cycles the startup snapshot with the i control. Each attachment rechecks the source path and exact bytes, packages the exact-hash asset, and prepares the next graph off callback before the existing 256-frame sample-counted handoff. Traversal and collection mismatches reject without preset or asset mutation. Focused attachment, prepared graph, WASAPI graph, and host-support tests pass, and the MinGW Windows host builds and links. Physical Windows filesystem/audio behavior remains unverified."
+    },
+    {
       "name": "ToneGrid NAM A2 Full/Lite browser selector and preset round-trip",
       "date": "2026-12-20",
       "category": "NAM A2 quality selection and preset persistence",
@@ -14996,7 +15037,8 @@
         "nam_a2_full_lite_selection": "Implemented and published as 40c46e04542e8709ca4301be81ea3d345649c8e4. Native runtime, preset/document/graph tests and the 147-target MinGW build pass; benchmark results and browser/Cabinet-library gaps are recorded above.",
         "browser_session_recorder_manifest": "The local paired-session manifest is published in 61b94843236c08a8faea89911389c3ebcaab72f5. It restores a selected dry/processed WAV pair, descriptive start-tone snapshot, and paired range controls after explicit local four-file selection. It does not automatically persist sessions or reconstruct the audio graph. Full RECORD parity, cross-host session support, and manual OS file-picker/device checks remain open.",
         "platform_neutral_midi_core": "The platform-neutral MIDI command core is published in 036e824b856d7bf574953ea6185265bbd6f2c9af; native tests and an x64 MinGW compile pass. The core emits commands but does not yet select a device, persist global bindings, or dispatch into host preset/effect graphs.",
-        "nam_a2_full_lite_browser": "Published in df247e01f39c421391d9fab49912b81110a2665f. Browser Full-default/Lite selection, stopped-playback model replacement, exact-hash native preset stage-v2 round-trip, legacy Full behavior, and local-guitar no-gap switching pass automated tests. Browser callback CPU comparison, full graph editing, per-slot library parity, Android app integration, and physical-device timing remain open."
+        "nam_a2_full_lite_browser": "Published in df247e01f39c421391d9fab49912b81110a2665f. Browser Full-default/Lite selection, stopped-playback model replacement, exact-hash native preset stage-v2 round-trip, legacy Full behavior, and local-guitar no-gap switching pass automated tests. Browser callback CPU comparison, full graph editing, per-slot library parity, Android app integration, and physical-device timing remain open.",
+        "windows_cabinet_ir_host": "Implementation commit 3248db5a06d65cadc54ee092c4f1eb126b97b482 is published and verified on upstream main. The Windows WASAPI preset host lists a fresh user/factory Cabinet IR scan, accepts an explicit collection plus safe relative path for startup selection, and cycles the startup snapshot with the i control. Each attachment rechecks the source path and exact bytes, packages the exact-hash asset, and prepares the next graph off callback before the existing 256-frame sample-counted handoff. Traversal and collection mismatches reject without preset or asset mutation. Focused attachment, prepared graph, WASAPI graph, and host-support tests pass, and the MinGW Windows host builds and links. Physical Windows filesystem/audio behavior remains unverified."
       },
       "remaining": [
         "The project-authored ThreeBandDrive now has flat-default seven-band post-EQ controls in native, browser/WASM, and Windows startup paths. The fixed-center 80/180/400/800/1600/3000/5000 Hz peaking filters are bounded to ±12 dB, smoothed over 10 ms, and add no fixed latency or processing allocation. Still pending: bounded IR import and prepared live replacement, measured FIR-to-Low/dry phase alignment, preset/state persistence, Linux/Android controls, Bass mode, and Bass Rack macros. Implement independently and do not claim ToneGrid parity.",
@@ -15711,6 +15753,47 @@
     }
   ],
   "active_goal_checkpoints": [
+    {
+      "name": "ToneGrid source adoption — Windows Cabinet IR host selection",
+      "date": "2026-12-20",
+      "category": "Cabinet IR host selection",
+      "source_revision": {
+        "branch": "main",
+        "commit": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "tree": "805ded65b61b76758a352598e5baf7a9a2d0cf5f",
+        "verified_at": "2026-12-20"
+      },
+      "feature": "Expose the native Cabinet IR user/factory library in the Windows preset host through listing, startup selection, and live prepared-graph switching.",
+      "project_controls": {
+        "listing": "--list-cabinet-irs performs a fresh scan, prints collection-relative paths, SHA-256, audio metadata, provenance status, and license, and does not start WASAPI.",
+        "selection": "--cabinet-ir-select user|factory RELATIVE_PATH selects the exact collection entry at startup. The i control cycles entries from the startup scan while playback runs. Each attachment rechecks source path and bytes before packaging; missing/changed sources and invalid selections leave the active graph unchanged.",
+        "transition": "Packaging and graph preparation run on the control thread and use the existing 256-frame sample-counted graph handoff."
+      },
+      "verification": {
+        "native_selection": "make -s test-cabinet-ir-preset-attachment passes exact collection and relative-path resolution, exact-hash packaging, traversal rejection, wrong-collection rejection, unchanged-document failure behavior, and prepared audible graph transition.",
+        "graph_and_host": "make -s test-preset-graph-cabinet-ir, test-wasapi-preset-graph-processor, and test-windows-preset-host-support pass; Windows host support is 8/8.",
+        "windows_build": "make -s windows-cross-build compiles and links tabletfx_windows_preset_host.exe with x86_64 MinGW. It does not verify physical Windows filesystem, WASAPI playback, or interactive controls.",
+        "audio_boundary": "The selector adds 0% callback DSP, no processor state, audio buffer, PCM conversion, endpoint ADC/DAC work, or fixed latency. Cabinet processing remains in the shared Float32 chain.",
+        "known_memory": "The prepared attachment integration test reports 2,865 B active plus 470,514 B pending known graph memory, 473,379 B combined. Allocation metadata and runtime overhead are excluded.",
+        "unmeasured": "Prepared graph-transition CPU overlap, Windows device timing, and physical playback/listening are unmeasured."
+      },
+      "remaining": [
+        "Add native and Linux host selection/restore routes and integrate Cabinet IR selection with Android.",
+        "Verify asset-bearing Windows/Linux live playback and physical Windows/Android device behavior.",
+        "Measure prepared graph-transition overlap CPU and memory, then perform physical listening checks."
+      ],
+      "official_sources": {
+        "urls": [
+          "https://github.com/gbenselum/tonegrid-source/commit/d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Content/Cabinets/CabinetFolders.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Content/Cabinets/CabinetProcessor.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Content/Cabinets/CabinetBrowser.h"
+        ]
+      },
+      "qualification": "This is a project-authored Windows command-line/control-key host route, not a native file dialog or complete ToneGrid Cabinet workflow. The source pin is public ToneGrid main; code and assets were not copied. ToneGrid source is AGPL-3.0-only and third-party content keeps separate terms.",
+      "implementation_commit": "3248db5a06d65cadc54ee092c4f1eb126b97b482",
+      "status": "Implementation commit 3248db5a06d65cadc54ee092c4f1eb126b97b482 is published and verified on upstream main. The Windows WASAPI preset host lists a fresh user/factory Cabinet IR scan, accepts an explicit collection plus safe relative path for startup selection, and cycles the startup snapshot with the i control. Each attachment rechecks the source path and exact bytes, packages the exact-hash asset, and prepares the next graph off callback before the existing 256-frame sample-counted handoff. Traversal and collection mismatches reject without preset or asset mutation. Focused attachment, prepared graph, WASAPI graph, and host-support tests pass, and the MinGW Windows host builds and links. Physical Windows filesystem/audio behavior remains unverified."
+    },
     {
       "name": "ToneGrid NAM A2 Full/Lite browser selector and preset round-trip",
       "date": "2026-12-20",

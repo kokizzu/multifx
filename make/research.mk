@@ -1600,6 +1600,23 @@ verify-tonegrid-cabinet-ir-attachment-checkpoint:
 test-tonegrid-cabinet-ir-attachment-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_cabinet_ir_attachment_checkpoint.py
 
+# Published Windows WASAPI Cabinet IR library-selection checkpoint.
+.PHONY: plan-tonegrid-windows-cabinet-ir-checkpoint \
+	apply-tonegrid-windows-cabinet-ir-checkpoint \
+	verify-tonegrid-windows-cabinet-ir-checkpoint \
+	test-tonegrid-windows-cabinet-ir-checkpoint
+plan-tonegrid-windows-cabinet-ir-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_windows_cabinet_ir_checkpoint.py plan $(TONEGRID_WINDOWS_CABINET_IR_COMMIT)
+
+apply-tonegrid-windows-cabinet-ir-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_windows_cabinet_ir_checkpoint.py apply $(TONEGRID_WINDOWS_CABINET_IR_COMMIT)
+
+verify-tonegrid-windows-cabinet-ir-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_windows_cabinet_ir_checkpoint.py verify $(TONEGRID_WINDOWS_CABINET_IR_COMMIT)
+
+test-tonegrid-windows-cabinet-ir-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_windows_cabinet_ir_checkpoint.py
+
 # Published browser Cabinet IR recommendation, lock, and bypass checkpoint.
 .PHONY: plan-tonegrid-cabinet-ir-browser-checkpoint \
 	apply-tonegrid-cabinet-ir-browser-checkpoint \
