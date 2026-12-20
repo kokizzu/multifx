@@ -13,8 +13,10 @@ test-session-recorder-codec:
 	$(NODE) --check web/session_recorder.mjs
 	$(NODE) --check web/session_recorder_worker.js
 	$(NODE) --check web/session_tone_snapshot.mjs
+	$(NODE) --check web/session_project_document.mjs
 	$(NODE) --test tests/test_session_recorder_codec.mjs
 	$(NODE) --test tests/test_session_recorder_manifest.mjs
+	$(NODE) --test tests/test_session_project_document.mjs
 	$(NODE) --check web/session_recorder_manifest.mjs
 	$(NODE) --test tests/test_session_tone_snapshot.mjs
 	$(NODE) tests/bench_session_recorder_ring.mjs
