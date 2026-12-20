@@ -20,6 +20,12 @@ test-session-recorder-codec:
 	$(NODE) --check web/session_recorder_manifest.mjs
 	$(NODE) --test tests/test_session_tone_snapshot.mjs
 	$(NODE) tests/bench_session_recorder_ring.mjs
+	$(NODE) --test tests/test_session_project_render.mjs
+
+.PHONY: test-session-project-render
+test-session-project-render:
+	$(NODE) --check web/session_project_render.mjs
+	$(NODE) --test tests/test_session_project_render.mjs
 
 .PHONY: web-test-session-recorder
 web-test-session-recorder: web-build

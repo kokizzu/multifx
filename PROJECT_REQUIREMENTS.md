@@ -503,6 +503,18 @@ a local take bundle from its four selected files; it does not yet persist a
 full session automatically or reconstruct the tone graph. Full ToneGrid RECORD
 workflows remain open: multiple guitar and backing tracks, punch-in and
 multi-range editing, broader formats, and Android/Linux recording workflows.
+The browser now has a separate offline renderer for a selected timeline track
+and half-open frame range from validated processed PCM16 take files. It preserves
+stereo bytes, duplicates mono to stereo, fills timeline gaps with silence, and
+limits a render to five minutes using 4,096-frame copy blocks. Its combined
+source/destination sample workspace is at most 32,768 B per block, excluding
+retained output chunks and the final Blob backing store. At 48 kHz stereo the
+output Blob can hold 57,600,044 B; browser peak memory and offline render
+throughput are not measured. This runs off-callback and adds 0% callback DSP;
+it does not run the effect chain, resample, or touch the AudioWorklet callback.
+The renderer is not yet wired into a user-facing multi-take session
+editor/export flow, and it does not mix guitar/backing tracks or restore the
+tone graph.
 The Windows console host now records aligned
 dry-input and processed-output WAV pairs as a separate native host path; its
 portable callback, alignment, overflow, and file tests pass, while physical
