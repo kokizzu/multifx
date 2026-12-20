@@ -292,15 +292,24 @@ canonical ordering, CRC-32 validation, strict capacity/range checks, and
 fail-closed decode that leaves the active map untouched. The fixed document is
 at most 1,552 bytes; encoding/decoding has no dynamic allocation. The host must
 perform durable file I/O and atomic replacement off callback, then publish the
-candidate map only after the save succeeds. Device selection, actual durable
-global binding persistence, native/browser/Windows/Linux/Android command
-dispatch, and Learn UI are separate host integrations. This control core adds
-no DSP callback work, audio buffers, or input/output sample conversion. When a
-host connects its commands to audio, preset recall and pedal toggles must use
-the prepared sample-counted transition, keep the audio callback/device running,
-and pass continuity tests with audible finite samples and no silent gap. Preserve
-the single input decode, shared Float32 effects path, and single final output
-encode required above.
+candidate map only after the save succeeds. The browser now has explicit
+Web MIDI input selection and a global CC Learn/toggle UI. It requests access
+only after a user click with SysEx disabled, keeps at most 64 channel/CC to
+effect bindings in browser-local storage, and does not persist device IDs or
+put bindings in portable preset/share documents. A valid CC value crossing
+from below 64 to 64 or above clicks the existing effect checkbox; release
+rearms that source. The event path uses one fixed 2,048-byte edge table and a
+bounded 64-entry lookup, outside per-sample processing. Access denial, malformed
+stored data, assignment conflicts, and failed storage writes preserve the
+previous active binding map. Program Change to local browser preset recall and
+native Windows/Linux/Android device selection, startup reload, Learn UI, and
+command dispatch remain separate integrations. MIDI still adds 0% DSP
+callback work, no audio buffers or sample conversions, and no change to the
+one endpoint decode/shared Float32 chain/final endpoint encode rule. Each
+browser effect toggle continues through the existing sample-counted no-gap
+transition; hosts must use the prepared handoff and keep the audio callback or
+device running. Preserve the single input decode, shared Float32 effects path,
+and single final output encode required above.
 
 ## Real-time DSP and resource use
 

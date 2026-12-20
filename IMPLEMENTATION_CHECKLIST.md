@@ -14,6 +14,10 @@ Keep the picker categorized by effect type and preserve stable IDs and existing 
 
 Project-wide completion remains open until documented high-priority gaps are either implemented and validated or explicitly marked as unsupported/documentation-limited, leaving only manual listening, physical-device comparison, and target-device runtime/timing checks.
 
+## ToneGrid browser Web MIDI CC controls (2026-12-21)
+
+- [x] 2026-12-21 02:45 (0:18) Add explicit user-triggered browser MIDI input selection and categorized global CC Learn/toggle bindings. The fixed edge table is 2,048 B, the active map is capped at 64 bindings / 16 KiB serialized, and device names/IDs are not persisted. `make -s web-test-midi-controller` passes five Node tests and ten HeadlessChrome 151 synthetic-device checks. `make -s web-test-effect-switch-continuity-cached` passes on local 48 kHz stereo Guitar-TECHS DI through the existing 256-frame toggle transition with no silent block or Worklet restart. Control events add 0% audio-callback DSP, no audio buffers or endpoint/inter-effect conversions, and no switch latency. Native Windows/Linux/Android MIDI and browser Program Change remain open; physical MIDI verification is manual. Implementation `05f6c95f1b01d85c78dc44aaff9b5ef3f3d57213` is published on `origin/main`.
+
 ## Prepared graph handoff core milestone (2026-12-15)
 
 - [x] 2026-12-15 16:02 (0:08) Add a shared C++ prepared-graph handoff primitive with control-thread submission, block-boundary adoption, a sample-counted 256-frame old/new crossfade, and deferred old-graph reclamation after the callback's final use. Reuse the output as the replacement graph buffer, leaving three extra float workspaces (3,072 B at 128-frame stereo, down from four / 4,096 B); steady-state copying occurs once and is skipped for exact in-place input/output.

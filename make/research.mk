@@ -2634,6 +2634,23 @@ verify-tonegrid-midi-binding-file-checkpoint:
 test-tonegrid-midi-binding-file-checkpoint:
 	$(PYTHON) scripts/record_tonegrid_midi_binding_file_checkpoint.py test
 
+# Browser Web MIDI CC Learn and effect-toggle source-adoption checkpoint.
+.PHONY: plan-tonegrid-browser-web-midi-checkpoint \
+	apply-tonegrid-browser-web-midi-checkpoint \
+	verify-tonegrid-browser-web-midi-checkpoint \
+	test-tonegrid-browser-web-midi-checkpoint
+plan-tonegrid-browser-web-midi-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_browser_web_midi_checkpoint.py plan
+
+apply-tonegrid-browser-web-midi-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_browser_web_midi_checkpoint.py apply
+
+verify-tonegrid-browser-web-midi-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_browser_web_midi_checkpoint.py verify
+
+test-tonegrid-browser-web-midi-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_browser_web_midi_checkpoint.py test
+
 # Native content-addressed NAM multi-model pack adoption checkpoint.
 .PHONY: plan-tonegrid-native-nam-pack-checkpoint \
 	apply-tonegrid-native-nam-pack-checkpoint \
