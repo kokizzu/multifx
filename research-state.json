@@ -75,6 +75,36 @@
   },
   "completed_checkpoints": [
     {
+      "name": "ToneGrid bassv1 — complete MBC preset and scene persistence",
+      "date": "2026-12-20",
+      "device": "ToneGrid main is pinned at d1c6c58d9d4c36f3e6686228d0570c43df66004e; feature/bassv1 remains unmerged at a148f8d77df108d98e5be14ebc354c0a29e05820. Multifx validation used local native, browser, Linux/JACK, and Windows-host test paths.",
+      "feature": "Persist every existing Multiband Compressor control through versioned native presets and browser scenes/share without changing the DSP graph.",
+      "category": "Dynamics / MBC full preset and scene persistence",
+      "source_revision": {
+        "tonegrid_main": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "unmerged_feature_bassv1": "a148f8d77df108d98e5be14ebc354c0a29e05820"
+      },
+      "project_controls": "Native preset schema v11 and MBC stage effect_version 2 retain all 38 typed and range-checked fields. Browser scene schema v18 retains the same materialized parameters, portable scene share validates them, and older formats preserve their documented defaults without inventing unsupported controls. Browser detector choices map explicitly to the native ABI.",
+      "verification": {
+        "automated_targets": "`make -s test-multiband-compressor test-preset-document test-preset-graph-runtime test-wasapi-preset-graph-processor test-linux-jack-preset-graph web-test-scene-share web-test-preset-share web-test-multiband-compressor-cached web-test-mbc-peak-maximize-scene-cached web-test-effect-switch-continuity-cached` passes. `make -s web-build web-test-preset-library web-test-diagnostics` also passes, with conversion/sign warnings in the vendored NeuralAmpModelerCore build. `make -s test-docs research-verify`, JSON parsing, and `git diff --check` pass.",
+        "continuity": "HeadlessChrome 151 restores the complete state during local Guitar-TECHS stereo-DI playback with no silent blocks and no AudioWorklet restart. Native and browser paths keep the existing prepared graph and 256-frame switch handoff.",
+        "dsp_and_memory": "Complete MBC effect state is 2,528 B native and 2,496 B WASM. Persistence adds no per-sample DSP, buffer, or fixed latency; incremental CPU for nondefault parameter combinations is not isolated.",
+        "audio_boundary": "The existing endpoint path decodes once, processes shared Float32 through effects, and encodes once at output; no per-effect ADC/DAC or PCM conversions are introduced."
+      },
+      "remaining": [
+        "Connect the eight project-authored MBC profile snapshots to browser controls and save/share/local preset flows.",
+        "Decide separately whether Multifx needs Bass-mode or rack-order state; evidence is from an unmerged source branch.",
+        "Measure nondefault-profile CPU and complete audible/physical endpoint checks manually after automated wiring is complete."
+      ],
+      "source_urls": [
+        "https://github.com/gbenselum/tonegrid-source/compare/d1c6c58d9d4c36f3e6686228d0570c43df66004e...a148f8d77df108d98e5be14ebc354c0a29e05820",
+        "https://github.com/gbenselum/tonegrid-source/blob/a148f8d77df108d98e5be14ebc354c0a29e05820/Source/Modules/Play/UI/BassRackView.h"
+      ],
+      "qualification": "The unmerged ToneGrid branch is behavioral evidence only. No source code, preset tuples, media, or assets were copied; this checkpoint makes no DSP or sound-parity claim.",
+      "implementation_commit": "158295d6bfe238fb453636eb229bfea8135be49c",
+      "status": "Complete MBC persistence is published in 158295d6bfe238fb453636eb229bfea8135be49c on upstream main. Automated native, browser, Linux/JACK, Windows, migration, share, and continuity checks pass; browser profile UI and manual/device checks remain open."
+    },
+    {
       "name": "ToneGrid source adoption — ThreeBandDrive preset and scene persistence",
       "date": "2026-12-20",
       "source_revision": {

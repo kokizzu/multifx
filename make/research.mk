@@ -1805,6 +1805,21 @@ verify-tonegrid-mbc-profile-bank-checkpoint:
 test-tonegrid-mbc-profile-bank-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_mbc_profile_bank_checkpoint.py
 
+# Full MBC preset and browser-scene persistence research ledger.
+.PHONY: plan-mbc-full-state-checkpoint apply-mbc-full-state-checkpoint \
+	verify-mbc-full-state-checkpoint test-mbc-full-state-checkpoint
+plan-mbc-full-state-checkpoint:
+	$(PYTHON) scripts/record_mbc_full_state_checkpoint.py plan
+
+apply-mbc-full-state-checkpoint:
+	$(PYTHON) scripts/record_mbc_full_state_checkpoint.py apply
+
+verify-mbc-full-state-checkpoint:
+	$(PYTHON) scripts/record_mbc_full_state_checkpoint.py verify
+
+test-mbc-full-state-checkpoint:
+	$(PYTHON) scripts/test_mbc_full_state_checkpoint.py
+
 # ToneGrid Guitar Graphic EQ comparison-bank implementation result.
 .PHONY: plan-tonegrid-guitar-graphic-eq-checkpoint \
 	apply-tonegrid-guitar-graphic-eq-checkpoint \
