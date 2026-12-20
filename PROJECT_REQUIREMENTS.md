@@ -210,11 +210,15 @@ latency, and memory reporting aligned across the interface and DSP.
   directory with one no-replace rename. Pack scans expose only whole validated
   packs; an invalid member hides that pack, while traversal failure preserves
   the last-good snapshot. Published and staged slot/pack models share the
-  128-entry/512 MiB quota. This pack API is not connected to a host picker or
-  saved-stage assignment. These storage operations add 0% audio-callback DSP,
-  no callback buffer or PCM conversion, and no fixed latency. Interface-profile
-  persistence, Windows/Linux graphical workflows, Android app integration, and
-  temporary validation memory/import-refresh CPU measurements remain open.
+  128-entry/512 MiB quota. Windows and Linux host CLIs expose explicit
+  multi-source pack import and verified pack listing; both require user-declared
+  origin, license, and attribution for each imported entry. The native CLI does
+  not yet provide graphical library selection or assign a pack member into a
+  saved stage. These storage operations add 0% audio-callback DSP, no callback
+  buffer or PCM conversion, and no fixed latency. Interface-profile persistence,
+  Windows/Linux graphical workflows, Android app integration, pack-member
+  assignment, and temporary validation memory/import-refresh CPU measurements
+  remain open.
 - The browser-local Cabinet IR library may store up to 64 user recommendations
   keyed by the complete NAM model SHA-256 and the exact indexed IR SHA-256. A
   persisted lock suppresses automatic recommendation changes; persisted bypass

@@ -2651,6 +2651,23 @@ verify-tonegrid-native-nam-pack-checkpoint:
 test-tonegrid-native-nam-pack-checkpoint:
 	$(PYTHON) scripts/record_tonegrid_native_nam_pack_checkpoint.py test
 
+# Published Windows/Linux native NAM pack CLI import/list checkpoint.
+.PHONY: plan-tonegrid-native-nam-pack-cli-checkpoint \
+	apply-tonegrid-native-nam-pack-cli-checkpoint \
+	verify-tonegrid-native-nam-pack-cli-checkpoint \
+	test-tonegrid-native-nam-pack-cli-checkpoint
+plan-tonegrid-native-nam-pack-cli-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_nam_pack_cli_checkpoint.py plan
+
+apply-tonegrid-native-nam-pack-cli-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_nam_pack_cli_checkpoint.py apply
+
+verify-tonegrid-native-nam-pack-cli-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_nam_pack_cli_checkpoint.py verify
+
+test-tonegrid-native-nam-pack-cli-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_nam_pack_cli_checkpoint.py test
+
 # ToneGrid browser recording-start tone snapshot research ledger.
 .PHONY: plan-tonegrid-browser-tone-snapshot-checkpoint \
 	apply-tonegrid-browser-tone-snapshot-checkpoint \
