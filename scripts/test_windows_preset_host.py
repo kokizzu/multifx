@@ -266,7 +266,7 @@ def main() -> int:
         model_match = re.search(
             r"^slot=4 path=(\S+) sha256=([0-9a-f]{64}) bytes=(\d+) "
             r"label=Local A2 fixture calibration=Partial "
-            r"input_dbu=14\.76 output_dbu=missing$",
+            r"input_dbu=14\.76 output_dbu=missing(?: |$)",
             listed.stdout,
             flags=re.MULTILINE,
         )
@@ -275,6 +275,11 @@ def main() -> int:
             print(listed.stdout, end="")
             print(listed.stderr, end="", file=sys.stderr)
             return 1
+        for field, value in provenance.items():
+            if f"{field}={value}" not in listed.stdout:
+                print(f"Windows NAM model listing omitted {field}", file=sys.stderr)
+                print(listed.stdout, end="")
+                return 1
         sidecar = json.loads(
             (nam_library / "slot-3" / model_match.group(2) / "metadata.json")
             .read_text(encoding="utf-8")

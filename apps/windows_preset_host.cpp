@@ -186,6 +186,13 @@ std::string_view nam_calibration_status_name(
     return "Invalid";
 }
 
+void print_nam_provenance_field(const std::string_view name,
+                                const std::string& value) {
+    std::cout << ' ' << name << '=';
+    if (value.empty()) std::cout << "missing";
+    else std::cout << value;
+}
+
 void print_nam_entry(const tabletfx::nam::UserNamModelLibraryEntry& entry) {
     std::cout << "slot=" << (entry.slot_index + 1U)
               << " path=" << entry.relative_path.generic_string()
@@ -208,6 +215,9 @@ void print_nam_entry(const tabletfx::nam::UserNamModelLibraryEntry& entry) {
     } else {
         std::cout << "missing";
     }
+    print_nam_provenance_field("origin", entry.provenance.origin);
+    print_nam_provenance_field("license", entry.provenance.license);
+    print_nam_provenance_field("attribution", entry.provenance.attribution);
     std::cout << '\n';
 }
 

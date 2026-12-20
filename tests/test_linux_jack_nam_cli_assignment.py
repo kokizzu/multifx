@@ -204,6 +204,20 @@ def main() -> int:
             and hashlib.sha256(library_model.read_bytes()).hexdigest() == digest,
             "imported model bytes or hash differ from the local A2 fixture",
         )
+        listed = run_host(
+            host,
+            "--nam-model-library-user",
+            str(library),
+            "--list-nam-models",
+        )
+        require(
+            listed.returncode == 0
+            and all(
+                f"{field}={value}" in listed.stdout
+                for field, value in provenance.items()
+            ),
+            "Linux NAM model listing did not display the stored provenance",
+        )
         sidecar = json.loads(
             (library_model.parent / "metadata.json").read_text(encoding="utf-8")
         )
