@@ -2,10 +2,15 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <span>
+#include <stdexcept>
+#include <string>
 
 namespace {
 
@@ -52,6 +57,58 @@ bool contains(const BindingSet& bindings, Target target, MessageKind kind,
     return binding != nullptr && binding->kind == kind &&
            binding->channel == channel && binding->number == number;
 }
+
+bool same_bindings(const BindingSet& left, const BindingSet& right) {
+    if (left.size() != right.size()) return false;
+    for (std::size_t index = 0U; index < left.size(); ++index) {
+        const auto* found = right.find_target(left[index].target);
+        if (found == nullptr || *found != left[index]) return false;
+    }
+    return true;
+}
+
+bool write_bytes(const std::filesystem::path& path,
+                 std::span<const std::uint8_t> bytes) {
+    std::ofstream file(path, std::ios::binary | std::ios::trunc);
+    if (!file) return false;
+    file.write(reinterpret_cast<const char*>(bytes.data()),
+               static_cast<std::streamsize>(bytes.size()));
+    file.close();
+    return static_cast<bool>(file);
+}
+
+class ScopedTestDirectory final {
+public:
+    ScopedTestDirectory() {
+        const auto tick = std::chrono::steady_clock::now()
+            .time_since_epoch().count();
+        const auto root = std::filesystem::temp_directory_path();
+        for (unsigned attempt = 0U; attempt < 100U; ++attempt) {
+            path_ = root / ("tabletfx-midi-binding-document-" +
+                std::to_string(tick) + "-" + std::to_string(attempt));
+            std::error_code error;
+            if (std::filesystem::create_directory(path_, error)) return;
+            if (error && error != std::errc::file_exists) {
+                throw std::filesystem::filesystem_error(
+                    "create MIDI binding document test directory",
+                    path_, error);
+            }
+        }
+        throw std::runtime_error("could not create MIDI binding test directory");
+    }
+
+    ~ScopedTestDirectory() {
+        std::error_code error;
+        std::filesystem::remove_all(path_, error);
+    }
+
+    [[nodiscard]] const std::filesystem::path& path() const noexcept {
+        return path_;
+    }
+
+private:
+    std::filesystem::path path_;
+};
 
 void test_crc_and_empty_document() {
     constexpr std::array<std::uint8_t, 9U> reference{
@@ -267,6 +324,100 @@ void test_invalid_duplicate_and_conflicting_records() {
            "same MIDI source cannot target two objects");
 }
 
+void test_bounded_file_persistence_and_atomic_replacement() {
+    ScopedTestDirectory temporary;
+    const auto nested_file = temporary.path() / "new-parent" / "bindings.tfxmidi";
+    expect(!std::filesystem::exists(nested_file.parent_path()),
+           "file persistence test starts without its parent directory");
+
+    const auto original = small_bindings();
+    expect(save_midi_binding_document_file(nested_file, original) ==
+               BindingDocumentStatus::ok &&
+               std::filesystem::is_regular_file(nested_file),
+           "first save creates missing parent directories and writes a file");
+
+    BindingSet loaded;
+    expect(load_midi_binding_document_file(nested_file, loaded) ==
+               BindingDocumentStatus::ok && same_bindings(loaded, original),
+           "file load round-trips the canonical binding map");
+
+    BindingSet replacement;
+    (void)replacement.assign(make_binding(Target::pedal(900U),
+        MessageKind::control_change, 4U, 88U));
+    expect(save_midi_binding_document_file(nested_file, replacement) ==
+               BindingDocumentStatus::ok,
+           "saving over an existing document succeeds atomically");
+    loaded = BindingSet{};
+    expect(load_midi_binding_document_file(nested_file, loaded) ==
+               BindingDocumentStatus::ok && same_bindings(loaded, replacement),
+           "replacement leaves the complete new document visible");
+
+    BindingSet preserved;
+    (void)preserved.assign(make_binding(Target::preset_slot(99U),
+        MessageKind::program_change, 10U, 90U));
+    loaded = preserved;
+    expect(load_midi_binding_document_file(
+               temporary.path() / "missing.tfxmidi", loaded) ==
+               BindingDocumentStatus::file_not_found &&
+               same_bindings(loaded, preserved),
+           "missing file reports not-found without changing the live map");
+
+    const auto malformed_path = temporary.path() / "malformed.tfxmidi";
+    constexpr std::array<std::uint8_t, 9U> malformed{
+        'T', 'F', 'X', 'M', 'I', 'D', 'I', 0U, 1U};
+    expect(write_bytes(malformed_path, malformed),
+           "malformed fixture is written successfully");
+    loaded = preserved;
+    expect(load_midi_binding_document_file(malformed_path, loaded) ==
+               BindingDocumentStatus::malformed &&
+               same_bindings(loaded, preserved),
+           "malformed file fails closed without changing the live map");
+
+    const auto oversized_path = temporary.path() / "oversized.tfxmidi";
+    std::array<std::uint8_t, kMidiBindingDocumentMaximumBytes + 1U> oversized{};
+    expect(write_bytes(oversized_path, oversized),
+           "oversized fixture is written successfully");
+    loaded = preserved;
+    expect(load_midi_binding_document_file(oversized_path, loaded) ==
+               BindingDocumentStatus::input_too_large &&
+               same_bindings(loaded, preserved),
+           "oversized file is rejected before parsing or replacing the live map");
+
+    const auto unreadable_path = temporary.path() / "directory-not-file";
+    std::filesystem::create_directory(unreadable_path);
+    loaded = preserved;
+    expect(load_midi_binding_document_file(unreadable_path, loaded) ==
+               BindingDocumentStatus::file_read_error &&
+               same_bindings(loaded, preserved),
+           "unreadable directory input fails closed without changing the map");
+
+    const auto replacement_blocker = temporary.path() / "replacement-blocker";
+    std::filesystem::create_directory(replacement_blocker);
+    const auto sentinel_path = replacement_blocker / "sentinel.txt";
+    {
+        std::ofstream sentinel(sentinel_path, std::ios::binary | std::ios::trunc);
+        sentinel << "preserve";
+    }
+    expect(save_midi_binding_document_file(replacement_blocker, original) ==
+               BindingDocumentStatus::file_replace_error,
+           "failed atomic replacement reports an error");
+    std::ifstream sentinel(sentinel_path, std::ios::binary);
+    std::string sentinel_contents;
+    sentinel >> sentinel_contents;
+    expect(sentinel_contents == "preserve" &&
+               std::filesystem::is_directory(replacement_blocker),
+           "failed replacement preserves the existing destination");
+
+    const auto temporary_prefix = replacement_blocker.filename().string() + ".tmp.";
+    bool temporary_left = false;
+    for (const auto& entry : std::filesystem::directory_iterator(temporary.path())) {
+        const auto name = entry.path().filename().string();
+        if (name.starts_with(temporary_prefix)) temporary_left = true;
+    }
+    expect(!temporary_left,
+           "failed atomic replacement removes its temporary sibling");
+}
+
 void test_live_binding_map_commits_only_after_persistence() {
     MidiControllerCore controller;
     const auto old_binding = make_binding(Target::preset_slot(4U),
@@ -306,6 +457,7 @@ int main() {
     test_maximum_capacity_and_output_bound();
     test_malformed_documents_fail_closed_and_keep_output();
     test_invalid_duplicate_and_conflicting_records();
+    test_bounded_file_persistence_and_atomic_replacement();
     test_live_binding_map_commits_only_after_persistence();
 
     std::cout << "MIDI binding document max bytes="

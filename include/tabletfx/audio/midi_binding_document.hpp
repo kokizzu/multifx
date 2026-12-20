@@ -4,9 +4,25 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
+#include <filesystem>
 #include <span>
+#include <string>
+#include <system_error>
+
+#if defined(_WIN32)
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#else
+#include <cerrno>
+#include <fcntl.h>
+#include <unistd.h>
+#endif
 
 namespace tabletfx::audio::midi {
 
@@ -14,7 +30,8 @@ namespace tabletfx::audio::midi {
 // version/count, little-endian CRC-32 of the payload, then fixed 8-byte
 // records. Each record is kind, channel, number, target kind, and uint32 ID.
 // Encoding/decoding has no dynamic allocation and is intended for a host's
-// serialized control thread. File I/O and atomic replacement remain host work.
+// serialized control thread. File helpers are bounded control-thread work and
+// must never be called from the audio callback.
 inline constexpr std::size_t kMidiBindingDocumentHeaderBytes = 16U;
 inline constexpr std::size_t kMidiBindingDocumentRecordBytes = 8U;
 inline constexpr std::size_t kMidiBindingDocumentMaximumBytes =
@@ -35,6 +52,11 @@ enum class BindingDocumentStatus : std::uint8_t {
     conflicting_binding,
     duplicate_binding,
     capacity_exceeded,
+    invalid_file_path,
+    file_not_found,
+    file_read_error,
+    file_write_error,
+    file_replace_error,
 };
 
 [[nodiscard]] inline constexpr std::size_t midi_binding_document_size(
@@ -220,6 +242,195 @@ inline constexpr void midi_document_write_u32(std::span<std::uint8_t> bytes,
 
     output = candidate;
     return BindingDocumentStatus::ok;
+}
+
+namespace detail {
+
+[[nodiscard]] inline std::filesystem::path midi_binding_temporary_path(
+    const std::filesystem::path& destination) {
+    static std::atomic<std::uint64_t> counter{0U};
+#if defined(_WIN32)
+    const auto process_id = static_cast<std::uint64_t>(::GetCurrentProcessId());
+#else
+    const auto process_id = static_cast<std::uint64_t>(::getpid());
+#endif
+    const auto suffix = ".tmp." + std::to_string(process_id) + "." +
+        std::to_string(counter.fetch_add(1U, std::memory_order_relaxed));
+    auto temporary = destination;
+    temporary += std::filesystem::path(suffix);
+    return temporary;
+}
+
+inline void remove_midi_binding_temporary(
+    const std::filesystem::path& path) noexcept {
+#if defined(_WIN32)
+    (void)::DeleteFileW(path.c_str());
+#else
+    (void)::unlink(path.c_str());
+#endif
+}
+
+[[nodiscard]] inline BindingDocumentStatus write_midi_binding_document_atomic(
+    const std::filesystem::path& destination,
+    std::span<const std::uint8_t> bytes) {
+    if (destination.empty() || destination.filename().empty()) {
+        return BindingDocumentStatus::invalid_file_path;
+    }
+
+    const auto parent = destination.parent_path();
+    if (!parent.empty()) {
+        std::error_code error;
+        std::filesystem::create_directories(parent, error);
+        if (error) return BindingDocumentStatus::file_write_error;
+    }
+
+    for (unsigned attempt = 0U; attempt < 32U; ++attempt) {
+        const auto temporary = midi_binding_temporary_path(destination);
+#if defined(_WIN32)
+        const auto handle = ::CreateFileW(
+            temporary.c_str(), GENERIC_WRITE, 0U, nullptr, CREATE_NEW,
+            FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (handle == INVALID_HANDLE_VALUE) {
+            const auto error = ::GetLastError();
+            if (error == ERROR_FILE_EXISTS || error == ERROR_ALREADY_EXISTS) {
+                continue;
+            }
+            return BindingDocumentStatus::file_write_error;
+        }
+
+        DWORD written = 0U;
+        const auto write_ok = ::WriteFile(
+            handle, bytes.data(), static_cast<DWORD>(bytes.size()),
+            &written, nullptr) != 0 &&
+            static_cast<std::size_t>(written) == bytes.size();
+        const auto flush_ok = write_ok && ::FlushFileBuffers(handle) != 0;
+        const auto close_ok = ::CloseHandle(handle) != 0;
+        if (!write_ok || !flush_ok || !close_ok) {
+            remove_midi_binding_temporary(temporary);
+            return BindingDocumentStatus::file_write_error;
+        }
+
+        if (::MoveFileExW(temporary.c_str(), destination.c_str(),
+                MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) == 0) {
+            remove_midi_binding_temporary(temporary);
+            return BindingDocumentStatus::file_replace_error;
+        }
+        return BindingDocumentStatus::ok;
+#else
+        const auto descriptor = ::open(
+            temporary.c_str(), O_WRONLY | O_CREAT | O_EXCL, 0600);
+        if (descriptor < 0) {
+            if (errno == EEXIST) continue;
+            return BindingDocumentStatus::file_write_error;
+        }
+
+        std::size_t offset = 0U;
+        bool write_ok = true;
+        while (offset < bytes.size()) {
+            const auto written = ::write(
+                descriptor, bytes.data() + offset, bytes.size() - offset);
+            if (written < 0 && errno == EINTR) continue;
+            if (written <= 0) {
+                write_ok = false;
+                break;
+            }
+            offset += static_cast<std::size_t>(written);
+        }
+        const auto flush_ok = write_ok && ::fsync(descriptor) == 0;
+        const auto close_ok = ::close(descriptor) == 0;
+        if (!write_ok || !flush_ok || !close_ok) {
+            remove_midi_binding_temporary(temporary);
+            return BindingDocumentStatus::file_write_error;
+        }
+
+        if (std::rename(temporary.c_str(), destination.c_str()) != 0) {
+            remove_midi_binding_temporary(temporary);
+            return BindingDocumentStatus::file_replace_error;
+        }
+        return BindingDocumentStatus::ok;
+#endif
+    }
+    return BindingDocumentStatus::file_write_error;
+}
+
+}  // namespace detail
+
+// Bounded file load for a serialized host/control thread. The temporary buffer
+// includes one sentinel byte so files larger than the canonical 1,552-byte
+// format are rejected without allocating based on filesystem metadata.
+[[nodiscard]] inline BindingDocumentStatus load_midi_binding_document_file(
+    const std::filesystem::path& path, BindingSet& output) {
+    if (path.empty() || path.filename().empty()) {
+        return BindingDocumentStatus::invalid_file_path;
+    }
+    std::array<std::uint8_t, kMidiBindingDocumentMaximumBytes + 1U> bytes{};
+    std::size_t length = 0U;
+#if defined(_WIN32)
+    const auto handle = ::CreateFileW(
+        path.c_str(), GENERIC_READ,
+        FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+        OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (handle == INVALID_HANDLE_VALUE) {
+        const auto error = ::GetLastError();
+        return error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND
+            ? BindingDocumentStatus::file_not_found
+            : BindingDocumentStatus::file_read_error;
+    }
+
+    bool read_ok = true;
+    while (length < bytes.size()) {
+        DWORD count = 0U;
+        const auto requested = static_cast<DWORD>(bytes.size() - length);
+        if (::ReadFile(handle, bytes.data() + length, requested,
+                       &count, nullptr) == 0) {
+            read_ok = false;
+            break;
+        }
+        if (count == 0U) break;
+        length += static_cast<std::size_t>(count);
+    }
+    const auto close_ok = ::CloseHandle(handle) != 0;
+    if (!read_ok || !close_ok) return BindingDocumentStatus::file_read_error;
+#else
+    const auto descriptor = ::open(path.c_str(), O_RDONLY);
+    if (descriptor < 0) {
+        return errno == ENOENT
+            ? BindingDocumentStatus::file_not_found
+            : BindingDocumentStatus::file_read_error;
+    }
+
+    bool read_ok = true;
+    while (length < bytes.size()) {
+        const auto count = ::read(
+            descriptor, bytes.data() + length, bytes.size() - length);
+        if (count < 0 && errno == EINTR) continue;
+        if (count < 0) {
+            read_ok = false;
+            break;
+        }
+        if (count == 0) break;
+        length += static_cast<std::size_t>(count);
+    }
+    const auto close_ok = ::close(descriptor) == 0;
+    if (!read_ok || !close_ok) return BindingDocumentStatus::file_read_error;
+#endif
+    if (length > kMidiBindingDocumentMaximumBytes) {
+        return BindingDocumentStatus::input_too_large;
+    }
+    return decode_midi_binding_document(
+        std::span<const std::uint8_t>(bytes.data(), length), output);
+}
+
+// Save uses the canonical encoder and atomically replaces the destination.
+// Call only from a serialized host/control thread, never an audio callback.
+[[nodiscard]] inline BindingDocumentStatus save_midi_binding_document_file(
+    const std::filesystem::path& path, const BindingSet& bindings) {
+    std::array<std::uint8_t, kMidiBindingDocumentMaximumBytes> bytes{};
+    std::size_t length = 0U;
+    const auto status = encode_midi_binding_document(bindings, bytes, length);
+    if (status != BindingDocumentStatus::ok) return status;
+    return detail::write_midi_binding_document_atomic(
+        path, std::span<const std::uint8_t>(bytes.data(), length));
 }
 
 }  // namespace tabletfx::audio::midi
