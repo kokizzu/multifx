@@ -75,6 +75,46 @@
   },
   "completed_checkpoints": [
     {
+      "name": "ToneGrid source adoption — Linux JACK Cabinet IR host selection",
+      "date": "2026-12-20",
+      "category": "Cabinet IR host selection",
+      "source_revision": {
+        "branch": "main",
+        "commit": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "tree": "805ded65b61b76758a352598e5baf7a9a2d0cf5f",
+        "verified_at": "2026-12-20"
+      },
+      "feature": "Expose the project-authored native Cabinet IR user/factory library in the Linux JACK saved-preset host through listing, startup selection, and live prepared-graph switching.",
+      "project_controls": {
+        "listing": "--list-cabinet-irs scans configured user/factory roots and prints collection-relative paths and validated sample rate, channel, and frame metadata before any JACK connection.",
+        "startup_selection": "--cabinet-ir-select user|factory RELATIVE_PATH requires --preset and resolves only against a complete fresh scan. The native attach helper rechecks source identity/bytes and packages the exact-hash asset under the preset root before graph preparation.",
+        "live_selection": "The stdin command `cabinet next` cycles the startup scan. It begins from the saved base document, preserves the currently active scene, updates the base plus every scene Cabinet IR reference, and uses the existing prepared graph handoff. Rejected selection leaves the active graph and preset unchanged."
+      },
+      "verification": {
+        "linux_host": "make -s test-linux-jack-host passes all 13 CLI/control tests, including list-without-JACK and selection-requires-preset cases.",
+        "prerecorded_guitar_graph": "make -s test-linux-jack-preset-graph passes its local prerecorded 48 kHz stereo Guitar-TECHS DI Cabinet selection regression with two generated temporary mono IR WAVs. It checks scene preservation, base and all scene references, rejected-selection rollback, finite audible output, zero callback allocations, and the prepared handoff.",
+        "known_graph_memory": "The Cabinet handoff regression reports 491792 B settled graph, 962620 B prepared old/new overlap, and 492244 B after reclaim. Allocator metadata and external runtime memory are excluded.",
+        "sample_continuity": "Across the Cabinet handoff regression, maximum adjacent output sample step is 0.00912251; no callback allocation or silent test block is observed. This automated regression does not replace physical playback or listening.",
+        "audio_boundary": "The selection control adds 0% audio-callback DSP and no processor, audio buffer, PCM conversion, endpoint ADC/DAC work, or fixed latency. The existing graph continues to decode once at input, run effects in shared Float32, and encode once at final output.",
+        "unmeasured": "Cabinet graph-transition overlap CPU was not isolated by this checkpoint. Physical JACK/PipeWire server/device playback, endpoint continuity, and human listening remain unverified."
+      },
+      "remaining": [
+        "Complete Cabinet IR host parity beyond the published browser preferences and Windows/Linux CLI routes: native and desktop graphical picker/state flows, Android app integration, asset-bearing live-host playback, and measured transition-overlap CPU/memory plus physical listening checks."
+      ],
+      "official_sources": {
+        "urls": [
+          "https://github.com/gbenselum/tonegrid-source/commit/d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Content/Cabinets/CabinetFolders.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Content/Cabinets/CabinetProcessor.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Content/Cabinets/CabinetState.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Content/Cabinets/CabinetBrowser.h"
+        ]
+      },
+      "qualification": "This is a project-authored Linux JACK command-line host route, not a graphical file picker or complete ToneGrid Cabinet workflow. ToneGrid main is pinned to the verified public source revision; no source code, IRs, captures, or other assets were copied. ToneGrid application source is AGPL-3.0-only and third-party content keeps separate terms.",
+      "implementation_commit": "af2ec9cffc26e1f63d0641f4f5f2e916331ca998",
+      "status": "Implementation commit af2ec9cffc26e1f63d0641f4f5f2e916331ca998 is published and verified on upstream main. The Linux JACK preset CLI lists a fresh user/factory Cabinet IR scan without opening JACK, accepts an explicit collection plus safe relative path for startup selection, and cycles the scan with `cabinet next`. Live selection starts from the saved base document, keeps the active named scene, updates the base and every scene IR reference, and requests the existing prepared sample-counted graph handoff. The test-only generated IR selection and local prerecorded Guitar-TECHS stereo DI regression report 491792 B settled graph, 962620 B prepared overlap, zero callback allocations, and maximum adjacent sample step 0.00912251. Selection adds 0% callback DSP; Cabinet transition overlap CPU was not isolated. Physical JACK/PipeWire playback and listening remain unverified."
+    },
+    {
       "name": "ToneGrid source adoption — native per-slot NAM library storage",
       "date": "2026-12-20",
       "category": "NAM user library storage and validation",
@@ -15078,7 +15118,8 @@
         "browser_session_recorder_manifest": "The local paired-session manifest is published in 61b94843236c08a8faea89911389c3ebcaab72f5. It restores a selected dry/processed WAV pair, descriptive start-tone snapshot, and paired range controls after explicit local four-file selection. It does not automatically persist sessions or reconstruct the audio graph. Full RECORD parity, cross-host session support, and manual OS file-picker/device checks remain open.",
         "platform_neutral_midi_core": "The platform-neutral MIDI command core is published in 036e824b856d7bf574953ea6185265bbd6f2c9af; native tests and an x64 MinGW compile pass. The core emits commands but does not yet select a device, persist global bindings, or dispatch into host preset/effect graphs.",
         "nam_a2_full_lite_browser": "Published in df247e01f39c421391d9fab49912b81110a2665f. Browser Full-default/Lite selection, stopped-playback model replacement, exact-hash native preset stage-v2 round-trip, legacy Full behavior, and local-guitar no-gap switching pass automated tests. Browser callback CPU comparison, full graph editing, per-slot library parity, Android app integration, and physical-device timing remain open.",
-        "windows_cabinet_ir_host": "Implementation commit 3248db5a06d65cadc54ee092c4f1eb126b97b482 is published and verified on upstream main. The Windows WASAPI preset host lists a fresh user/factory Cabinet IR scan, accepts an explicit collection plus safe relative path for startup selection, and cycles the startup snapshot with the i control. Each attachment rechecks the source path and exact bytes, packages the exact-hash asset, and prepares the next graph off callback before the existing 256-frame sample-counted handoff. Traversal and collection mismatches reject without preset or asset mutation. Focused attachment, prepared graph, WASAPI graph, and host-support tests pass, and the MinGW Windows host builds and links. Physical Windows filesystem/audio behavior remains unverified."
+        "windows_cabinet_ir_host": "Implementation commit 3248db5a06d65cadc54ee092c4f1eb126b97b482 is published and verified on upstream main. The Windows WASAPI preset host lists a fresh user/factory Cabinet IR scan, accepts an explicit collection plus safe relative path for startup selection, and cycles the startup snapshot with the i control. Each attachment rechecks the source path and exact bytes, packages the exact-hash asset, and prepares the next graph off callback before the existing 256-frame sample-counted handoff. Traversal and collection mismatches reject without preset or asset mutation. Focused attachment, prepared graph, WASAPI graph, and host-support tests pass, and the MinGW Windows host builds and links. Physical Windows filesystem/audio behavior remains unverified.",
+        "linux_cabinet_ir_host": "Implementation commit af2ec9cffc26e1f63d0641f4f5f2e916331ca998 is published and verified on upstream main. The Linux JACK preset CLI lists a fresh user/factory Cabinet IR scan without opening JACK, accepts an explicit collection plus safe relative path for startup selection, and cycles the scan with `cabinet next`. Live selection starts from the saved base document, keeps the active named scene, updates the base and every scene IR reference, and requests the existing prepared sample-counted graph handoff. The test-only generated IR selection and local prerecorded Guitar-TECHS stereo DI regression report 491792 B settled graph, 962620 B prepared overlap, zero callback allocations, and maximum adjacent sample step 0.00912251. Selection adds 0% callback DSP; Cabinet transition overlap CPU was not isolated. Physical JACK/PipeWire playback and listening remain unverified."
       },
       "remaining": [
         "The project-authored ThreeBandDrive now has flat-default seven-band post-EQ controls in native, browser/WASM, and Windows startup paths. The fixed-center 80/180/400/800/1600/3000/5000 Hz peaking filters are bounded to ±12 dB, smoothed over 10 ms, and add no fixed latency or processing allocation. Still pending: bounded IR import and prepared live replacement, measured FIR-to-Low/dry phase alignment, preset/state persistence, Linux/Android controls, Bass mode, and Bass Rack macros. Implement independently and do not claim ToneGrid parity.",
@@ -15097,7 +15138,8 @@
         "Keep VST3 hosting disabled until SDK licensing/notices, native supported Windows builds, plugin trust/isolation, crash recovery, and bounded CPU/memory gates are satisfied; never load a plugin without explicit user selection.",
         "Keep TONE3000 disabled until developer credentials, user-authorized OAuth PKCE, per-user download limits, creator attribution, upload consent, privacy/retention, and written terms are satisfied; never scrape, mirror, preload, rehost, or bundle its catalog.",
         "Keep the nine ToneGrid NAM identities, captures, IRs, lesson media, partner logos, presets, and other third-party content under their separate rights. Do not bundle them or claim generic effects reproduce capture identities; review AGPL compatibility before any direct source-code reuse.",
-        "Complete manual phone/tablet layout, screen-reader, live guitar/tuner, physical audio-route, and human listening checks after the automated work is complete."
+        "Complete manual phone/tablet layout, screen-reader, live guitar/tuner, physical audio-route, and human listening checks after the automated work is complete.",
+        "Complete Cabinet IR host parity beyond the published browser preferences and Windows/Linux CLI routes: native and desktop graphical picker/state flows, Android app integration, asset-bearing live-host playback, and measured transition-overlap CPU/memory plus physical listening checks."
       ],
       "jam_learn_audit": {
         "checked_at": "2026-12-16",
@@ -15793,6 +15835,46 @@
     }
   ],
   "active_goal_checkpoints": [
+    {
+      "name": "ToneGrid source adoption — Linux JACK Cabinet IR host selection",
+      "date": "2026-12-20",
+      "category": "Cabinet IR host selection",
+      "source_revision": {
+        "branch": "main",
+        "commit": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "tree": "805ded65b61b76758a352598e5baf7a9a2d0cf5f",
+        "verified_at": "2026-12-20"
+      },
+      "feature": "Expose the project-authored native Cabinet IR user/factory library in the Linux JACK saved-preset host through listing, startup selection, and live prepared-graph switching.",
+      "project_controls": {
+        "listing": "--list-cabinet-irs scans configured user/factory roots and prints collection-relative paths and validated sample rate, channel, and frame metadata before any JACK connection.",
+        "startup_selection": "--cabinet-ir-select user|factory RELATIVE_PATH requires --preset and resolves only against a complete fresh scan. The native attach helper rechecks source identity/bytes and packages the exact-hash asset under the preset root before graph preparation.",
+        "live_selection": "The stdin command `cabinet next` cycles the startup scan. It begins from the saved base document, preserves the currently active scene, updates the base plus every scene Cabinet IR reference, and uses the existing prepared graph handoff. Rejected selection leaves the active graph and preset unchanged."
+      },
+      "verification": {
+        "linux_host": "make -s test-linux-jack-host passes all 13 CLI/control tests, including list-without-JACK and selection-requires-preset cases.",
+        "prerecorded_guitar_graph": "make -s test-linux-jack-preset-graph passes its local prerecorded 48 kHz stereo Guitar-TECHS DI Cabinet selection regression with two generated temporary mono IR WAVs. It checks scene preservation, base and all scene references, rejected-selection rollback, finite audible output, zero callback allocations, and the prepared handoff.",
+        "known_graph_memory": "The Cabinet handoff regression reports 491792 B settled graph, 962620 B prepared old/new overlap, and 492244 B after reclaim. Allocator metadata and external runtime memory are excluded.",
+        "sample_continuity": "Across the Cabinet handoff regression, maximum adjacent output sample step is 0.00912251; no callback allocation or silent test block is observed. This automated regression does not replace physical playback or listening.",
+        "audio_boundary": "The selection control adds 0% audio-callback DSP and no processor, audio buffer, PCM conversion, endpoint ADC/DAC work, or fixed latency. The existing graph continues to decode once at input, run effects in shared Float32, and encode once at final output.",
+        "unmeasured": "Cabinet graph-transition overlap CPU was not isolated by this checkpoint. Physical JACK/PipeWire server/device playback, endpoint continuity, and human listening remain unverified."
+      },
+      "remaining": [
+        "Complete Cabinet IR host parity beyond the published browser preferences and Windows/Linux CLI routes: native and desktop graphical picker/state flows, Android app integration, asset-bearing live-host playback, and measured transition-overlap CPU/memory plus physical listening checks."
+      ],
+      "official_sources": {
+        "urls": [
+          "https://github.com/gbenselum/tonegrid-source/commit/d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Content/Cabinets/CabinetFolders.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Content/Cabinets/CabinetProcessor.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Content/Cabinets/CabinetState.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Content/Cabinets/CabinetBrowser.h"
+        ]
+      },
+      "qualification": "This is a project-authored Linux JACK command-line host route, not a graphical file picker or complete ToneGrid Cabinet workflow. ToneGrid main is pinned to the verified public source revision; no source code, IRs, captures, or other assets were copied. ToneGrid application source is AGPL-3.0-only and third-party content keeps separate terms.",
+      "implementation_commit": "af2ec9cffc26e1f63d0641f4f5f2e916331ca998",
+      "status": "Implementation commit af2ec9cffc26e1f63d0641f4f5f2e916331ca998 is published and verified on upstream main. The Linux JACK preset CLI lists a fresh user/factory Cabinet IR scan without opening JACK, accepts an explicit collection plus safe relative path for startup selection, and cycles the scan with `cabinet next`. Live selection starts from the saved base document, keeps the active named scene, updates the base and every scene IR reference, and requests the existing prepared sample-counted graph handoff. The test-only generated IR selection and local prerecorded Guitar-TECHS stereo DI regression report 491792 B settled graph, 962620 B prepared overlap, zero callback allocations, and maximum adjacent sample step 0.00912251. Selection adds 0% callback DSP; Cabinet transition overlap CPU was not isolated. Physical JACK/PipeWire playback and listening remain unverified."
+    },
     {
       "name": "ToneGrid source adoption — native per-slot NAM library storage",
       "date": "2026-12-20",

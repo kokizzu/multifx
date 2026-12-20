@@ -1617,6 +1617,23 @@ verify-tonegrid-windows-cabinet-ir-checkpoint:
 test-tonegrid-windows-cabinet-ir-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_windows_cabinet_ir_checkpoint.py
 
+# Published Linux JACK Cabinet IR library-selection checkpoint.
+.PHONY: plan-tonegrid-linux-cabinet-ir-checkpoint \
+	apply-tonegrid-linux-cabinet-ir-checkpoint \
+	verify-tonegrid-linux-cabinet-ir-checkpoint \
+	test-tonegrid-linux-cabinet-ir-checkpoint
+plan-tonegrid-linux-cabinet-ir-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_linux_cabinet_ir_checkpoint.py plan $(TONEGRID_LINUX_CABINET_IR_COMMIT)
+
+apply-tonegrid-linux-cabinet-ir-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_linux_cabinet_ir_checkpoint.py apply $(TONEGRID_LINUX_CABINET_IR_COMMIT)
+
+verify-tonegrid-linux-cabinet-ir-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_linux_cabinet_ir_checkpoint.py verify $(TONEGRID_LINUX_CABINET_IR_COMMIT)
+
+test-tonegrid-linux-cabinet-ir-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_linux_cabinet_ir_checkpoint.py
+
 # Published native per-slot NAM library storage checkpoint.
 .PHONY: plan-tonegrid-native-nam-library-checkpoint \
 	apply-tonegrid-native-nam-library-checkpoint \

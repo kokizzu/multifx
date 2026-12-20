@@ -227,8 +227,15 @@ latency, and memory reporting aligned across the interface and DSP.
   slot preserve the active graph. The route adds no effect or conversion; the
   existing Cabinet processor remains in the shared Float32 chain. Windows
   filesystem runtime and physical endpoint behavior are not verified by the
-  cross-build. Linux host selection, Android integration, persistent native
-  lock/bypass, and transition-overlap CPU remain open.
+  cross-build. The Linux JACK preset host lists a fresh scan without opening
+  JACK, accepts startup selection by collection plus safe relative path, and
+  supports `cabinet next` while retaining the active named scene through the
+  existing prepared graph handoff. A local prerecorded-guitar graph regression
+  reports 491,792 B settled and 962,620 B overlapping graph memory, zero callback
+  allocations, and a 0.00912251 maximum adjacent-sample step. Selection adds 0%
+  callback DSP; transition-overlap CPU is unmeasured. Native and desktop
+  graphical picker/state flows, Android full-app integration, asset-bearing
+  physical Windows/Linux playback, and transition-overlap CPU remain open.
 - Implement project-authored algorithms and UI/workflows using the project’s
   own code, tests, defaults, and performance measurements. ToneGrid's original
   code is AGPL-3.0-only, and its bundled NAM captures, IRs, lesson media, logos,
