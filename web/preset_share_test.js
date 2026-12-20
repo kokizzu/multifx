@@ -230,6 +230,73 @@ presetV10.scenes[0].overrides.push({
   ],
 });
 
+const MBC_V2_VALUES = {
+  low_mid_crossover_hz: 350,
+  mid_high_crossover_hz: 4200,
+  crossover_slope: "12db-per-octave",
+  auto_attack_release: true,
+  low_threshold_db: -36,
+  low_ratio: 4,
+  low_knee_db: 3,
+  low_attack_ms: 2,
+  low_release_ms: 80,
+  low_level_db: 1.5,
+  low_detector: "peak",
+  low_muted: false,
+  mid_threshold_db: -25,
+  mid_ratio: 3.5,
+  mid_knee_db: 6,
+  mid_attack_ms: 8,
+  mid_release_ms: 120,
+  mid_level_db: -1,
+  mid_detector: "rms",
+  mid_muted: true,
+  high_threshold_db: -30,
+  high_ratio: 5,
+  high_knee_db: 1,
+  high_attack_ms: 0.5,
+  high_release_ms: 60,
+  high_level_db: 2.5,
+  high_detector: "peak",
+  high_muted: false,
+  output_level_db: 3,
+  balance_percent: -25,
+  bypass_mode: "mute",
+  cross_band_link: 0.65,
+  low_band_audio_high_pass: true,
+  peak_maximize: true,
+  mix: 0.4,
+  low_harmonic_mode: "dist2",
+  mid_harmonic_mode: "clean",
+  high_harmonic_mode: "dist3",
+};
+const MBC_V2_BOOLEAN_IDS = new Set([
+  "auto_attack_release", "low_muted", "mid_muted", "high_muted",
+  "low_band_audio_high_pass", "peak_maximize",
+]);
+const MBC_V2_CHOICE_IDS = new Set([
+  "crossover_slope", "low_detector", "mid_detector", "high_detector",
+  "bypass_mode", "low_harmonic_mode", "mid_harmonic_mode",
+  "high_harmonic_mode",
+]);
+const MBC_V2_PARAMETERS = Object.entries(MBC_V2_VALUES).map(([id, value]) => ({
+  id,
+  type: MBC_V2_BOOLEAN_IDS.has(id) ? "boolean"
+    : MBC_V2_CHOICE_IDS.has(id) ? "choice" : "number",
+  value,
+}));
+const presetV11 = clone(presetV10);
+presetV11.schema_version = 11;
+presetV11.id = "private-v11-preset";
+presetV11.name = "Private v11 rig";
+presetV11.stages[2].effect_version = 2;
+presetV11.stages[2].parameters = clone(MBC_V2_PARAMETERS);
+presetV11.scenes[0].overrides[1].parameters = [
+  { id: "low_mid_crossover_hz", type: "number", value: 500 },
+  { id: "peak_maximize", type: "boolean", value: false },
+  { id: "mid_harmonic_mode", type: "choice", value: "dist3" },
+];
+
 async function run() {
   try {
     const generationStart = performance.now();
@@ -338,6 +405,59 @@ async function run() {
         parameter.id === "mid_character" && parameter.value === "fuzz") &&
       parsedV10.schema_version === 10,
     "Schema-v10 shares should preserve MBC modes and all typed Three-Band Drive settings and overrides.");
+    const generatedV11 = buildPortablePresetShare(presetV11);
+    const packageV11 = JSON.parse(generatedV11.text);
+    const parsedV11 = parsePortablePresetShare(generatedV11.text);
+    const sharedMbcV11 = packageV11.preset.stages[2];
+    const sharedMbcV11Values = new Map(sharedMbcV11.parameters.map((parameter) =>
+      [parameter.id, parameter.value]));
+    const sharedMbcV11Scene = packageV11.preset.scenes[0].overrides[1];
+    assert(packageV11.dependencies.preset_schema_version === 11 &&
+      packageV11.dependencies.effects.find(({ id }) =>
+        id === "multiband-compressor").version === 2 &&
+      sharedMbcV11.effect_version === 2 && sharedMbcV11.parameters.length === 38 &&
+      MBC_V2_PARAMETERS.every((parameter) =>
+        sharedMbcV11Values.get(parameter.id) === parameter.value) &&
+      sharedMbcV11Scene.parameters.length === 3 &&
+      sharedMbcV11Scene.parameters.some((parameter) =>
+        parameter.id === "mid_harmonic_mode" && parameter.value === "dist3") &&
+      parsedV11.schema_version === 11,
+    "Schema-v11 shares should round-trip all 38 MBC v2 values and sparse typed scene overrides.");
+    const invalidMbcV11Cases = [];
+    const missingMbcV11Value = clone(presetV11);
+    missingMbcV11Value.stages[2].parameters.pop();
+    invalidMbcV11Cases.push(missingMbcV11Value);
+    const mistypedMbcV11Value = clone(presetV11);
+    mistypedMbcV11Value.stages[2].parameters.find((parameter) =>
+      parameter.id === "auto_attack_release").type = "number";
+    invalidMbcV11Cases.push(mistypedMbcV11Value);
+    const outOfRangeMbcV11Value = clone(presetV11);
+    outOfRangeMbcV11Value.stages[2].parameters.find((parameter) =>
+      parameter.id === "low_ratio").value = 20.01;
+    invalidMbcV11Cases.push(outOfRangeMbcV11Value);
+    const badChoiceMbcV11Value = clone(presetV11);
+    badChoiceMbcV11Value.stages[2].parameters.find((parameter) =>
+      parameter.id === "high_detector").value = "true-peak";
+    invalidMbcV11Cases.push(badChoiceMbcV11Value);
+    const closeMbcV11Crossovers = clone(presetV11);
+    closeMbcV11Crossovers.stages[2].parameters.find((parameter) =>
+      parameter.id === "mid_high_crossover_hz").value = 355;
+    invalidMbcV11Cases.push(closeMbcV11Crossovers);
+    const closeMbcV11SceneCrossovers = clone(presetV11);
+    closeMbcV11SceneCrossovers.scenes[0].overrides[1].parameters.push({
+      id: "mid_high_crossover_hz", type: "number", value: 505,
+    });
+    invalidMbcV11Cases.push(closeMbcV11SceneCrossovers);
+    const presetV11BeforeValidation = JSON.stringify(presetV11);
+    assert(invalidMbcV11Cases.every((invalid) => {
+      try {
+        buildPortablePresetShare(invalid);
+        return false;
+      } catch {
+        return true;
+      }
+    }) && JSON.stringify(presetV11) === presetV11BeforeValidation,
+    "Schema-v11 MBC sharing must reject incomplete, mistyped, out-of-range, unsupported-choice, and invalid merged-scene values without mutating the source.");
     const diagnosticV10 = buildBrowserPresetDiagnosticSummary(presetV10);
     const sanitizedDiagnosticV10 = sanitizeBrowserPresetDiagnosticSummary(
       diagnosticV10,
@@ -691,7 +811,7 @@ async function run() {
     result.dataset.status = "passed";
     result.textContent = JSON.stringify({
       status: "passed",
-      schema_versions: [2, 3, 4, 5, 6, 7, 8, 9, 10],
+      schema_versions: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
       included_stage_count: packageValue.preset.stages.length,
       generated_bytes: new TextEncoder().encode(generatedV3.text).byteLength,
       generation_ms: Number(generationMs.toFixed(3)),

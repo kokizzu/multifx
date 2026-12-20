@@ -30,6 +30,13 @@ namespace {
 
 using namespace tabletfx::audio;
 using namespace tabletfx::audio::preset;
+using tabletfx::MultibandBandParameters;
+using tabletfx::MultibandBypassMode;
+using tabletfx::MultibandCompressor;
+using tabletfx::MultibandCompressorParameters;
+using tabletfx::MultibandCrossoverSlope;
+using tabletfx::MultibandDetector;
+using tabletfx::MultibandHarmonicMode;
 
 std::atomic<bool> count_allocations{false};
 std::atomic<std::size_t> allocation_count{0U};
@@ -103,6 +110,67 @@ Stage three_band_drive_stage() {
         number("post_eq_1600_hz_db", 2.0),
         number("post_eq_3000_hz_db", 3.0),
         number("post_eq_5000_hz_db", 4.0)});
+}
+
+std::vector<Parameter> multiband_compressor_parameters(
+    const MultibandCompressorParameters& value) {
+    std::vector<Parameter> parameters;
+    parameters.reserve(38U);
+    parameters.push_back(number("low_mid_crossover_hz",
+                                value.low_mid_crossover_hz));
+    parameters.push_back(number("mid_high_crossover_hz",
+                                value.mid_high_crossover_hz));
+    parameters.push_back(choice(
+        "crossover_slope",
+        value.crossover_slope == MultibandCrossoverSlope::TwelveDbPerOctave
+            ? "12db-per-octave" : "24db-per-octave"));
+    parameters.push_back(boolean("auto_attack_release",
+                                 value.auto_attack_release));
+    constexpr std::array<std::string_view, 3U> band_names{
+        "low", "mid", "high"};
+    for (std::size_t band = 0U; band < band_names.size(); ++band) {
+        const std::string prefix{band_names[band]};
+        const auto& settings = value.bands[band];
+        parameters.push_back(number(prefix + "_threshold_db",
+                                    settings.threshold_db));
+        parameters.push_back(number(prefix + "_ratio", settings.ratio));
+        parameters.push_back(number(prefix + "_knee_db", settings.knee_db));
+        parameters.push_back(number(prefix + "_attack_ms", settings.attack_ms));
+        parameters.push_back(number(prefix + "_release_ms", settings.release_ms));
+        parameters.push_back(number(prefix + "_level_db", settings.level_db));
+        parameters.push_back(choice(prefix + "_detector",
+                                    settings.detector == MultibandDetector::Peak
+                                        ? "peak" : "rms"));
+        parameters.push_back(boolean(prefix + "_muted", settings.muted));
+    }
+    parameters.push_back(number("output_level_db", value.output_level_db));
+    parameters.push_back(number("balance_percent", value.balance_percent));
+    parameters.push_back(choice(
+        "bypass_mode",
+        value.bypass_mode == MultibandBypassMode::Mute ? "mute" : "thru"));
+    parameters.push_back(number("cross_band_link", value.cross_band_link));
+    parameters.push_back(boolean("low_band_audio_high_pass",
+                                 value.low_band_audio_high_pass));
+    parameters.push_back(boolean("peak_maximize", value.peak_maximize));
+    parameters.push_back(number("mix", value.mix));
+    constexpr std::array<std::string_view, 3U> harmonic_ids{
+        "low_harmonic_mode", "mid_harmonic_mode", "high_harmonic_mode"};
+    for (std::size_t band = 0U; band < harmonic_ids.size(); ++band) {
+        const auto mode = value.bands[band].harmonic_mode;
+        parameters.push_back(choice(
+            std::string(harmonic_ids[band]),
+            mode == MultibandHarmonicMode::Dist2 ? "dist2" :
+            mode == MultibandHarmonicMode::Dist3 ? "dist3" : "clean"));
+    }
+    return parameters;
+}
+
+Stage multiband_compressor_stage(
+    const MultibandCompressorParameters& parameters = {}, bool enabled = true) {
+    Stage result = stage("stage.mbc", "multiband-compressor", enabled,
+                         multiband_compressor_parameters(parameters));
+    result.effect_version = 2U;
+    return result;
 }
 
 void test_scene_mapping_and_gapless_switch() {
@@ -1132,11 +1200,7 @@ void test_mbc_mix_and_peak_maximize_saved_preset_and_gapless_switch() {
             "MBC preset integration requires the local stereo guitar DI");
 
     auto preset = document("preset.mbc-peak-maximize", {
-        stage("stage.mbc", "multiband-compressor", false,
-              {boolean("peak_maximize", false), number("mix", 1.0),
-               choice("low_harmonic_mode", "clean"),
-               choice("mid_harmonic_mode", "clean"),
-               choice("high_harmonic_mode", "clean")})});
+        multiband_compressor_stage(MultibandCompressorParameters{}, false)});
     Scene scene;
     scene.id = "scene.maximized";
     scene.name = "Maximized";
@@ -1218,6 +1282,91 @@ void test_mbc_mix_and_peak_maximize_saved_preset_and_gapless_switch() {
     }
     require(no_silent_blocks && runtime.reclaim_retired(),
             "disabling the MBC preset remains gapless and safely retires its graph");
+}
+
+void test_mbc_v2_full_state_matches_processor_parameters() {
+    MultibandCompressorParameters parameters;
+    parameters.low_mid_crossover_hz = 210.0F;
+    parameters.mid_high_crossover_hz = 2400.0F;
+    parameters.crossover_slope =
+        MultibandCrossoverSlope::TwelveDbPerOctave;
+    parameters.auto_attack_release = true;
+    parameters.bands[0] = MultibandBandParameters{
+        -42.0F, 3.5F, 4.5F, 250.0F, -3.0F, 9.0F,
+        MultibandDetector::Peak, MultibandHarmonicMode::Dist2, false};
+    parameters.bands[1] = MultibandBandParameters{
+        -31.0F, 5.0F, 14.0F, 170.0F, 2.0F, 4.0F,
+        MultibandDetector::Rms, MultibandHarmonicMode::Clean, false};
+    parameters.bands[2] = MultibandBandParameters{
+        -24.0F, 6.5F, 6.0F, 80.0F, -1.5F, 2.0F,
+        MultibandDetector::Peak, MultibandHarmonicMode::Dist3, true};
+    parameters.output_level_db = -2.0F;
+    parameters.balance_percent = 20.0F;
+    parameters.bypass_mode = MultibandBypassMode::Mute;
+    parameters.cross_band_link = 0.7F;
+    parameters.low_band_audio_high_pass = true;
+    parameters.peak_maximize = true;
+    parameters.mix = 0.72F;
+
+    auto preset = document("preset.mbc-v2-full-state",
+                           {multiband_compressor_stage(parameters)});
+    PresetGraphRuntime runtime;
+    std::string error;
+    require(runtime.configure(48000.0F, 2U, 256U, error) &&
+                runtime.load_initial(preset, {}, error),
+            "native graph accepts a complete MBC v2 parameter document");
+
+    MultibandCompressor reference(48000.0F, 2U, parameters);
+    std::array<float, 512U> input{};
+    std::array<float, 512U> expected{};
+    std::array<float, 512U> actual{};
+    float largest_difference = 0.0F;
+    const std::size_t allocations_before =
+        allocation_count.load(std::memory_order_relaxed);
+    count_allocations.store(true, std::memory_order_release);
+    for (std::size_t block = 0U; block < 16U; ++block) {
+        for (std::size_t frame = 0U; frame < 256U; ++frame) {
+            const float phase = static_cast<float>(block * 256U + frame);
+            const float left = 0.15F * std::sin(phase * 0.011F) +
+                               0.07F * std::sin(phase * 0.043F);
+            const float right = 0.13F * std::sin(phase * 0.017F) -
+                                0.05F * std::cos(phase * 0.037F);
+            input[frame * 2U] = left;
+            input[frame * 2U + 1U] = right;
+        }
+        expected = input;
+        reference.process(expected, 2U);
+        require(runtime.process(input, actual),
+                "full-state MBC graph processes a native audio block");
+        for (std::size_t sample = 0U; sample < actual.size(); ++sample) {
+            largest_difference = std::max(
+                largest_difference, std::abs(actual[sample] - expected[sample]));
+        }
+    }
+    count_allocations.store(false, std::memory_order_release);
+    require(largest_difference < 1.0e-6F,
+            "native runtime maps all 38 saved MBC fields into the effect state");
+    require(allocation_count.load(std::memory_order_relaxed) == allocations_before,
+            "full-state MBC processing adds no callback allocations");
+
+    auto bypassed = document(
+        "preset.mbc-v2-muted-bypass",
+        {multiband_compressor_stage(parameters, false)});
+    require(runtime.request(bypassed, {}, GraphTailPolicy::cut(), error),
+            "saved MBC mute-bypass state prepares off callback");
+    bool silent_after_switch = false;
+    for (std::size_t block = 0U; block < 4U; ++block) {
+        require(runtime.process(input, actual),
+                "saved MBC bypass state processes a native audio block");
+        if (block == 3U) {
+            silent_after_switch = std::all_of(
+                actual.begin(), actual.end(), [](float sample) {
+                    return sample == 0.0F;
+                });
+        }
+    }
+    require(silent_after_switch && runtime.reclaim_retired(),
+            "native runtime applies saved MBC mute-bypass mode after a gapless switch");
 }
 
 void test_guitar_graphic_eq_stage_round_trip_and_gapless_switch() {
@@ -2812,6 +2961,7 @@ int main() {
         test_envelope_wah_named_voice_scene_switch_on_prerecorded_guitar();
         test_studio_compressor_preset_scene_switch_on_prerecorded_guitar();
         test_mbc_mix_and_peak_maximize_saved_preset_and_gapless_switch();
+        test_mbc_v2_full_state_matches_processor_parameters();
         test_guitar_graphic_eq_stage_round_trip_and_gapless_switch();
         test_tone_tilt_preset_stage_round_trip_and_gapless_switch();
         test_three_band_drive_preset_stage_round_trip_and_gapless_switch();

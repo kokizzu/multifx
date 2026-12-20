@@ -64,9 +64,23 @@ constexpr std::array<std::string_view, 2U> kGuitarGraphicEQBandwidthModes{
 constexpr std::array<std::string_view, 2U> kGuitarGraphicEQOuterBandModes{
     "peaking", "shelving"};
 constexpr std::array<std::string_view, 1U> kToneTiltParameters{"gain_db"};
-constexpr std::array<std::string_view, 5U> kMultibandCompressorParameters{
-    "peak_maximize", "mix", "low_harmonic_mode", "mid_harmonic_mode",
-    "high_harmonic_mode"};
+constexpr std::array<std::string_view, 38U> kMultibandCompressorParameters{
+    "low_mid_crossover_hz", "mid_high_crossover_hz", "crossover_slope",
+    "auto_attack_release", "low_threshold_db", "low_ratio", "low_knee_db",
+    "low_attack_ms", "low_release_ms", "low_level_db", "low_detector",
+    "low_muted", "mid_threshold_db", "mid_ratio", "mid_knee_db",
+    "mid_attack_ms", "mid_release_ms", "mid_level_db", "mid_detector",
+    "mid_muted", "high_threshold_db", "high_ratio", "high_knee_db",
+    "high_attack_ms", "high_release_ms", "high_level_db", "high_detector",
+    "high_muted", "output_level_db", "balance_percent", "bypass_mode",
+    "cross_band_link", "low_band_audio_high_pass", "peak_maximize", "mix",
+    "low_harmonic_mode", "mid_harmonic_mode", "high_harmonic_mode"};
+constexpr std::array<std::string_view, 2U> kMultibandCrossoverSlopes{
+    "12db-per-octave", "24db-per-octave"};
+constexpr std::array<std::string_view, 2U> kMultibandDetectors{
+    "rms", "peak"};
+constexpr std::array<std::string_view, 2U> kMultibandBypassModes{
+    "thru", "mute"};
 constexpr std::array<std::string_view, 3U> kMultibandHarmonicModes{
     "clean", "dist2", "dist3"};
 constexpr std::array<std::string_view, 7U> kThreeBandDrivePostEqParameters{
@@ -730,6 +744,8 @@ struct PresetGraphRuntime::Impl final {
             const auto& stage = stages[index];
             if (stage.effect_version != 1U &&
                 !(stage.effect_id == "nam-amp" &&
+                  stage.effect_version == 2U) &&
+                !(stage.effect_id == "multiband-compressor" &&
                   stage.effect_version == 2U)) {
                 error = "unsupported effect version for '" + stage.effect_id + "'";
                 return nullptr;
@@ -774,17 +790,102 @@ struct PresetGraphRuntime::Impl final {
                 }
                 effect = std::make_unique<Compressor>(sample_rate_hz, parameters);
             } else if (stage.effect_id == "multiband-compressor") {
-                if (!only_parameters(stage, kMultibandCompressorParameters,
+                if (stage.effect_version != 2U ||
+                    stage.parameters.size() !=
+                        kMultibandCompressorParameters.size() ||
+                    !only_parameters(stage, kMultibandCompressorParameters,
                                      error)) {
+                    if (error.empty()) {
+                        error = "Multiband Compressor v2 requires its complete 38-parameter state";
+                    }
                     return nullptr;
                 }
                 MultibandCompressorParameters parameters;
-                if (!boolean_parameter(stage, "peak_maximize", false,
+                if (!parameter_value(stage, "low_mid_crossover_hz",
+                                     parameters.low_mid_crossover_hz,
+                                     50.0, 5000.0,
+                                     parameters.low_mid_crossover_hz, error) ||
+                    !parameter_value(stage, "mid_high_crossover_hz",
+                                     parameters.mid_high_crossover_hz,
+                                     100.0, 10000.0,
+                                     parameters.mid_high_crossover_hz, error)) {
+                    return nullptr;
+                }
+                std::string crossover_slope;
+                if (!choice_value(stage, "crossover_slope",
+                                  "24db-per-octave",
+                                  kMultibandCrossoverSlopes,
+                                  crossover_slope, error) ||
+                    !boolean_parameter(stage, "auto_attack_release",
+                                       false, parameters.auto_attack_release,
+                                       error)) {
+                    return nullptr;
+                }
+                parameters.crossover_slope = crossover_slope == "12db-per-octave"
+                    ? MultibandCrossoverSlope::TwelveDbPerOctave
+                    : MultibandCrossoverSlope::TwentyFourDbPerOctave;
+                constexpr std::array<std::string_view, 3U> band_names{
+                    "low", "mid", "high"};
+                for (std::size_t band = 0U; band < band_names.size(); ++band) {
+                    const std::string prefix{band_names[band]};
+                    auto& band_parameters = parameters.bands[band];
+                    std::string detector;
+                    if (!parameter_value(stage, prefix + "_threshold_db",
+                                         band_parameters.threshold_db,
+                                         -60.0, 0.0,
+                                         band_parameters.threshold_db, error) ||
+                        !parameter_value(stage, prefix + "_ratio",
+                                         band_parameters.ratio, 1.0, 20.0,
+                                         band_parameters.ratio, error) ||
+                        !parameter_value(stage, prefix + "_knee_db",
+                                         band_parameters.knee_db, 0.0, 18.0,
+                                         band_parameters.knee_db, error) ||
+                        !parameter_value(stage, prefix + "_attack_ms",
+                                         band_parameters.attack_ms, 0.1, 200.0,
+                                         band_parameters.attack_ms, error) ||
+                        !parameter_value(stage, prefix + "_release_ms",
+                                         band_parameters.release_ms, 5.0, 2000.0,
+                                         band_parameters.release_ms, error) ||
+                        !parameter_value(stage, prefix + "_level_db",
+                                         band_parameters.level_db, -24.0, 24.0,
+                                         band_parameters.level_db, error) ||
+                        !choice_value(stage, prefix + "_detector", "rms",
+                                      kMultibandDetectors, detector, error) ||
+                        !boolean_parameter(stage, prefix + "_muted", false,
+                                           band_parameters.muted, error)) {
+                        return nullptr;
+                    }
+                    band_parameters.detector = detector == "peak"
+                        ? MultibandDetector::Peak : MultibandDetector::Rms;
+                }
+                std::string bypass_mode;
+                if (!parameter_value(stage, "output_level_db",
+                                     parameters.output_level_db,
+                                     -24.0, 12.0,
+                                     parameters.output_level_db, error) ||
+                    !parameter_value(stage, "balance_percent",
+                                     parameters.balance_percent,
+                                     -100.0, 100.0,
+                                     parameters.balance_percent, error) ||
+                    !choice_value(stage, "bypass_mode", "thru",
+                                  kMultibandBypassModes, bypass_mode, error) ||
+                    !parameter_value(stage, "cross_band_link",
+                                     parameters.cross_band_link,
+                                     0.0, 1.0,
+                                     parameters.cross_band_link, error) ||
+                    !boolean_parameter(stage, "low_band_audio_high_pass",
+                                       false,
+                                       parameters.low_band_audio_high_pass,
+                                       error) ||
+                    !boolean_parameter(stage, "peak_maximize", false,
                                        parameters.peak_maximize, error) ||
                     !parameter_value(stage, "mix", 1.0, 0.0, 1.0,
                                      parameters.mix, error)) {
                     return nullptr;
                 }
+                parameters.bypass_mode = bypass_mode == "mute"
+                    ? MultibandBypassMode::Mute
+                    : MultibandBypassMode::Thru;
                 constexpr std::array<std::string_view, 3U> mode_parameter_ids{
                     "low_harmonic_mode", "mid_harmonic_mode",
                     "high_harmonic_mode"};

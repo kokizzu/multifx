@@ -179,7 +179,7 @@ latency, and memory reporting aligned across the interface and DSP.
   unsupported or unknown behavior. Track each implementation by host and keep
   browser/WASM, Windows, Android, and Linux gaps visible; shared native DSP does
   not by itself prove every host exposes or persists the feature.
-- Keep the browser's validated native-v2–v10 importer, local IndexedDB library,
+- Keep the browser's validated native-v2–v11 importer, local IndexedDB library,
   and portable share bounds aligned. Local storage may preserve one exact-hash
   NAM reference and its per-model values, including the v2 Full/Lite choice
   bound to that exact model hash, with model bytes stored only in the separate

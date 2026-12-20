@@ -1,4 +1,5 @@
 #include "tabletfx/audio/preset_document.hpp"
+#include "tabletfx/effects/multiband_compressor.hpp"
 
 #include "json.hpp"
 
@@ -41,6 +42,35 @@ constexpr std::array<std::string_view, 7U> kThreeBandDrivePostEqParameters{
     "post_eq_80_hz_db", "post_eq_180_hz_db", "post_eq_400_hz_db",
     "post_eq_800_hz_db", "post_eq_1600_hz_db", "post_eq_3000_hz_db",
     "post_eq_5000_hz_db"};
+constexpr std::array<std::string_view, 38U> kMultibandCompressorParameters{
+    "low_mid_crossover_hz", "mid_high_crossover_hz", "crossover_slope",
+    "auto_attack_release", "low_threshold_db", "low_ratio", "low_knee_db",
+    "low_attack_ms", "low_release_ms", "low_level_db", "low_detector",
+    "low_muted", "mid_threshold_db", "mid_ratio", "mid_knee_db",
+    "mid_attack_ms", "mid_release_ms", "mid_level_db", "mid_detector",
+    "mid_muted", "high_threshold_db", "high_ratio", "high_knee_db",
+    "high_attack_ms", "high_release_ms", "high_level_db", "high_detector",
+    "high_muted", "output_level_db", "balance_percent", "bypass_mode",
+    "cross_band_link", "low_band_audio_high_pass", "peak_maximize", "mix",
+    "low_harmonic_mode", "mid_harmonic_mode", "high_harmonic_mode"};
+constexpr std::array<std::string_view, 33U> kMultibandV11OnlyParameters{
+    "low_mid_crossover_hz", "mid_high_crossover_hz", "crossover_slope",
+    "auto_attack_release", "low_threshold_db", "low_ratio", "low_knee_db",
+    "low_attack_ms", "low_release_ms", "low_level_db", "low_detector",
+    "low_muted", "mid_threshold_db", "mid_ratio", "mid_knee_db",
+    "mid_attack_ms", "mid_release_ms", "mid_level_db", "mid_detector",
+    "mid_muted", "high_threshold_db", "high_ratio", "high_knee_db",
+    "high_attack_ms", "high_release_ms", "high_level_db", "high_detector",
+    "high_muted", "output_level_db", "balance_percent", "bypass_mode",
+    "cross_band_link", "low_band_audio_high_pass"};
+constexpr std::array<std::string_view, 2U> kMultibandSlopeChoices{
+    "12db-per-octave", "24db-per-octave"};
+constexpr std::array<std::string_view, 2U> kMultibandDetectorChoices{
+    "rms", "peak"};
+constexpr std::array<std::string_view, 2U> kMultibandBypassChoices{
+    "thru", "mute"};
+constexpr std::array<std::string_view, 3U> kMultibandHarmonicChoices{
+    "clean", "dist2", "dist3"};
 
 std::atomic<std::uint64_t> g_temporary_file_sequence{0U};
 
@@ -963,6 +993,182 @@ bool validate_three_band_drive_stage(const Stage& stage,
     return true;
 }
 
+bool validate_multiband_parameters(std::span<const Parameter> parameters,
+                                   bool require_complete,
+                                   std::string& error) {
+    if (require_complete && parameters.size() !=
+                                kMultibandCompressorParameters.size()) {
+        return fail(error,
+                    "Multiband Compressor v2 requires exactly 38 parameters");
+    }
+    for (const auto& parameter : parameters) {
+        if (std::find(kMultibandCompressorParameters.begin(),
+                      kMultibandCompressorParameters.end(), parameter.id) ==
+            kMultibandCompressorParameters.end()) {
+            return fail(error, "unsupported Multiband Compressor parameter '" +
+                               parameter.id + "'");
+        }
+    }
+    const auto find = [parameters](std::string_view id) -> const Parameter* {
+        const auto found = std::find_if(
+            parameters.begin(), parameters.end(), [id](const Parameter& value) {
+                return value.id == id;
+            });
+        return found == parameters.end() ? nullptr : &*found;
+    };
+    const auto number = [&](std::string_view id, double minimum,
+                            double maximum, double* result = nullptr) {
+        const Parameter* parameter = find(id);
+        if (parameter == nullptr) return !require_complete;
+        const auto* value = parameter->type == ParameterType::number
+            ? std::get_if<double>(&parameter->value) : nullptr;
+        if (value == nullptr || !std::isfinite(*value) ||
+            *value < minimum || *value > maximum) {
+            return fail(error, "Multiband Compressor parameter '" +
+                               std::string(id) + "' must be finite and within its supported range");
+        }
+        if (result != nullptr) *result = *value;
+        return true;
+    };
+    const auto boolean = [&](std::string_view id) {
+        const Parameter* parameter = find(id);
+        if (parameter == nullptr) return !require_complete;
+        if (parameter->type != ParameterType::boolean ||
+            std::get_if<bool>(&parameter->value) == nullptr) {
+            return fail(error, "Multiband Compressor parameter '" +
+                               std::string(id) + "' must be boolean");
+        }
+        return true;
+    };
+    const auto choice = [&](std::string_view id,
+                            std::span<const std::string_view> choices) {
+        const Parameter* parameter = find(id);
+        if (parameter == nullptr) return !require_complete;
+        const auto* value = parameter->type == ParameterType::choice
+            ? std::get_if<std::string>(&parameter->value) : nullptr;
+        if (value == nullptr ||
+            std::find(choices.begin(), choices.end(), *value) == choices.end()) {
+            return fail(error, "Multiband Compressor parameter '" +
+                               std::string(id) + "' has an unsupported choice");
+        }
+        return true;
+    };
+
+    double low_mid = 0.0;
+    double mid_high = 0.0;
+    if (!number("low_mid_crossover_hz", 50.0, 5000.0, &low_mid) ||
+        !number("mid_high_crossover_hz", 100.0, 10000.0, &mid_high) ||
+        !choice("crossover_slope", kMultibandSlopeChoices) ||
+        !boolean("auto_attack_release")) {
+        return false;
+    }
+    constexpr std::array<std::string_view, 3U> bands{"low", "mid", "high"};
+    for (const std::string_view band : bands) {
+        const std::string prefix{band};
+        if (!number(prefix + "_threshold_db", -60.0, 0.0) ||
+            !number(prefix + "_ratio", 1.0, 20.0) ||
+            !number(prefix + "_knee_db", 0.0, 18.0) ||
+            !number(prefix + "_attack_ms", 0.1, 200.0) ||
+            !number(prefix + "_release_ms", 5.0, 2000.0) ||
+            !number(prefix + "_level_db", -24.0, 24.0) ||
+            !choice(prefix + "_detector", kMultibandDetectorChoices) ||
+            !boolean(prefix + "_muted")) {
+            return false;
+        }
+    }
+    if (!number("output_level_db", -24.0, 12.0) ||
+        !number("balance_percent", -100.0, 100.0) ||
+        !choice("bypass_mode", kMultibandBypassChoices) ||
+        !number("cross_band_link", 0.0, 1.0) ||
+        !boolean("low_band_audio_high_pass") ||
+        !boolean("peak_maximize") || !number("mix", 0.0, 1.0) ||
+        !choice("low_harmonic_mode", kMultibandHarmonicChoices) ||
+        !choice("mid_harmonic_mode", kMultibandHarmonicChoices) ||
+        !choice("high_harmonic_mode", kMultibandHarmonicChoices)) {
+        return false;
+    }
+    if (find("low_mid_crossover_hz") != nullptr &&
+        find("mid_high_crossover_hz") != nullptr &&
+        mid_high < low_mid + 10.0) {
+        return fail(error,
+                    "Multiband Compressor crossovers must be separated by at least 10 Hz");
+    }
+    return true;
+}
+
+std::vector<Parameter> default_multiband_parameters() {
+    const MultibandCompressorParameters defaults;
+    std::vector<Parameter> parameters;
+    parameters.reserve(kMultibandCompressorParameters.size());
+    parameters.push_back(Parameter{"low_mid_crossover_hz", ParameterType::number,
+                                   static_cast<double>(defaults.low_mid_crossover_hz)});
+    parameters.push_back(Parameter{"mid_high_crossover_hz", ParameterType::number,
+                                   static_cast<double>(defaults.mid_high_crossover_hz)});
+    parameters.push_back(Parameter{
+        "crossover_slope", ParameterType::choice,
+        std::string(defaults.crossover_slope ==
+                            MultibandCrossoverSlope::TwelveDbPerOctave
+                        ? "12db-per-octave" : "24db-per-octave")});
+    parameters.push_back(Parameter{"auto_attack_release", ParameterType::boolean,
+                                   defaults.auto_attack_release});
+    constexpr std::array<std::string_view, 3U> bands{"low", "mid", "high"};
+    for (std::size_t index = 0U; index < bands.size(); ++index) {
+        const std::string prefix{bands[index]};
+        const auto& value = defaults.bands[index];
+        parameters.push_back(Parameter{prefix + "_threshold_db", ParameterType::number,
+                                       static_cast<double>(value.threshold_db)});
+        parameters.push_back(Parameter{prefix + "_ratio", ParameterType::number,
+                                       static_cast<double>(value.ratio)});
+        parameters.push_back(Parameter{prefix + "_knee_db", ParameterType::number,
+                                       static_cast<double>(value.knee_db)});
+        parameters.push_back(Parameter{prefix + "_attack_ms", ParameterType::number,
+                                       static_cast<double>(value.attack_ms)});
+        parameters.push_back(Parameter{prefix + "_release_ms", ParameterType::number,
+                                       static_cast<double>(value.release_ms)});
+        parameters.push_back(Parameter{prefix + "_level_db", ParameterType::number,
+                                       static_cast<double>(value.level_db)});
+        parameters.push_back(Parameter{
+            prefix + "_detector", ParameterType::choice,
+            std::string(value.detector == MultibandDetector::Peak ? "peak" : "rms")});
+        parameters.push_back(Parameter{prefix + "_muted", ParameterType::boolean,
+                                       value.muted});
+    }
+    parameters.push_back(Parameter{"output_level_db", ParameterType::number,
+                                   static_cast<double>(defaults.output_level_db)});
+    parameters.push_back(Parameter{"balance_percent", ParameterType::number,
+                                   static_cast<double>(defaults.balance_percent)});
+    parameters.push_back(Parameter{
+        "bypass_mode", ParameterType::choice,
+        std::string(defaults.bypass_mode == MultibandBypassMode::Mute
+                        ? "mute" : "thru")});
+    parameters.push_back(Parameter{"cross_band_link", ParameterType::number,
+                                   static_cast<double>(defaults.cross_band_link)});
+    parameters.push_back(Parameter{"low_band_audio_high_pass", ParameterType::boolean,
+                                   defaults.low_band_audio_high_pass});
+    parameters.push_back(Parameter{"peak_maximize", ParameterType::boolean,
+                                   defaults.peak_maximize});
+    parameters.push_back(Parameter{"mix", ParameterType::number,
+                                   static_cast<double>(defaults.mix)});
+    const auto harmonic_mode_name = [](MultibandHarmonicMode mode) {
+        switch (mode) {
+        case MultibandHarmonicMode::Clean: return "clean";
+        case MultibandHarmonicMode::Dist2: return "dist2";
+        case MultibandHarmonicMode::Dist3: return "dist3";
+        }
+        return "clean";
+    };
+    parameters.push_back(Parameter{"low_harmonic_mode", ParameterType::choice,
+                                   std::string(harmonic_mode_name(
+                                       defaults.bands[0U].harmonic_mode))});
+    parameters.push_back(Parameter{"mid_harmonic_mode", ParameterType::choice,
+                                   std::string(harmonic_mode_name(
+                                       defaults.bands[1U].harmonic_mode))});
+    parameters.push_back(Parameter{"high_harmonic_mode", ParameterType::choice,
+                                   std::string(harmonic_mode_name(
+                                       defaults.bands[2U].harmonic_mode))});
+    return parameters;
+}
+
 const Stage* find_stage(const std::unordered_map<std::string, const Stage*>& stages,
                         std::string_view id) {
     const auto iterator = stages.find(std::string(id));
@@ -1273,38 +1479,12 @@ bool validate(const PresetDocument& document, std::string& error) {
             return false;
         }
         if (stage.effect_id == "multiband-compressor") {
-            constexpr std::array<std::string_view, 3U> harmonic_parameter_ids{
-                "low_harmonic_mode", "mid_harmonic_mode",
-                "high_harmonic_mode"};
-            constexpr std::array<std::string_view, 3U> harmonic_modes{
-                "clean", "dist2", "dist3"};
-            const Parameter* peak_maximize =
-                find_parameter(stage, "peak_maximize");
-            const Parameter* mix = find_parameter(stage, "mix");
-            const auto* peak_value = peak_maximize == nullptr ||
-                    peak_maximize->type != ParameterType::boolean
-                ? nullptr : std::get_if<bool>(&peak_maximize->value);
-            const auto* mix_value = mix == nullptr ||
-                    mix->type != ParameterType::number
-                ? nullptr : std::get_if<double>(&mix->value);
-            bool harmonic_modes_valid = true;
-            for (const std::string_view parameter_id : harmonic_parameter_ids) {
-                const Parameter* parameter = find_parameter(stage, parameter_id);
-                const auto* value = parameter == nullptr ||
-                        parameter->type != ParameterType::choice
-                    ? nullptr : std::get_if<std::string>(&parameter->value);
-                if (value == nullptr ||
-                    std::find(harmonic_modes.begin(), harmonic_modes.end(),
-                              *value) == harmonic_modes.end()) {
-                    harmonic_modes_valid = false;
-                }
-            }
-            if (stage.parameters.size() != 5U || peak_value == nullptr ||
-                mix_value == nullptr || !std::isfinite(*mix_value) ||
-                *mix_value < 0.0 || *mix_value > 1.0 ||
-                !harmonic_modes_valid) {
+            if (stage.effect_version != 2U) {
                 return fail(error,
-                            "Multiband Compressor stage requires peak_maximize, bounded mix, and Clean/Dist2/Dist3 mode choices for all bands");
+                            "Multiband Compressor stage effect version 2 is required");
+            }
+            if (!validate_multiband_parameters(stage.parameters, true, error)) {
+                return false;
             }
         } else if (stage.effect_id == "three-band-drive") {
             if (!validate_three_band_drive_stage(stage, error)) return false;
@@ -1484,50 +1664,32 @@ bool validate(const PresetDocument& document, std::string& error) {
                                      total_parameters, error)) {
                 return false;
             }
+            if (stage->effect_id == "multiband-compressor") {
+                if (!validate_multiband_parameters(
+                        override_value.parameters, false, error)) {
+                    return false;
+                }
+                const auto merged_crossover = [&](std::string_view id) {
+                    const auto scene_value = std::find_if(
+                        override_value.parameters.begin(),
+                        override_value.parameters.end(),
+                        [id](const Parameter& parameter) {
+                            return parameter.id == id;
+                        });
+                    const Parameter* parameter =
+                        scene_value == override_value.parameters.end()
+                            ? find_parameter(*stage, id) : &*scene_value;
+                    const auto* number = parameter == nullptr
+                        ? nullptr : std::get_if<double>(&parameter->value);
+                    return number == nullptr ? 0.0 : *number;
+                };
+                if (merged_crossover("mid_high_crossover_hz") <
+                    merged_crossover("low_mid_crossover_hz") + 10.0) {
+                    return fail(error,
+                                "Multiband Compressor scene crossovers must be separated by at least 10 Hz");
+                }
+            }
             for (const auto& parameter : override_value.parameters) {
-                if (stage->effect_id == "multiband-compressor" &&
-                    parameter.id == "peak_maximize" &&
-                    (parameter.type != ParameterType::boolean ||
-                     std::get_if<bool>(&parameter.value) == nullptr)) {
-                    return fail(error,
-                                "Multiband Compressor scene peak_maximize must be boolean");
-                }
-                if (stage->effect_id == "multiband-compressor" &&
-                    parameter.id == "mix") {
-                    const auto* mix = parameter.type == ParameterType::number
-                        ? std::get_if<double>(&parameter.value) : nullptr;
-                    if (mix == nullptr || !std::isfinite(*mix) ||
-                        *mix < 0.0 || *mix > 1.0) {
-                        return fail(error,
-                                    "Multiband Compressor scene mix must be numeric from 0 through 1");
-                    }
-                }
-                constexpr std::array<std::string_view, 3U> harmonic_parameter_ids{
-                    "low_harmonic_mode", "mid_harmonic_mode",
-                    "high_harmonic_mode"};
-                constexpr std::array<std::string_view, 3U> harmonic_modes{
-                    "clean", "dist2", "dist3"};
-                if (stage->effect_id == "multiband-compressor" &&
-                    std::find(harmonic_parameter_ids.begin(),
-                              harmonic_parameter_ids.end(), parameter.id) !=
-                        harmonic_parameter_ids.end()) {
-                    const auto* mode = parameter.type == ParameterType::choice
-                        ? std::get_if<std::string>(&parameter.value) : nullptr;
-                    if (mode == nullptr ||
-                        std::find(harmonic_modes.begin(), harmonic_modes.end(),
-                                  *mode) == harmonic_modes.end()) {
-                        return fail(error,
-                                    "Multiband Compressor scene harmonic mode must be Clean, Dist2, or Dist3");
-                    }
-                }
-                if (stage->effect_id == "multiband-compressor" &&
-                    parameter.id != "peak_maximize" && parameter.id != "mix" &&
-                    std::find(harmonic_parameter_ids.begin(),
-                              harmonic_parameter_ids.end(), parameter.id) ==
-                        harmonic_parameter_ids.end()) {
-                    return fail(error,
-                                "Multiband Compressor scene contains an unsupported parameter");
-                }
                 if (stage->effect_id == "nam-amp" &&
                     parameter.id == "model_quality_sha256") {
                     return fail(error,
@@ -1752,11 +1914,13 @@ bool parse(std::string_view json_text, PresetDocument& document,
     const bool is_v8 = version == 8U;
     const bool is_v9 = version == 9U;
     const bool is_v10 = version == 10U;
+    const bool is_v11 = version == 11U;
     const bool has_output_reverb =
-        is_v4 || is_v5 || is_v6 || is_v7 || is_v8 || is_v9 || is_v10;
-    const bool has_spread = is_v6 || is_v7 || is_v8 || is_v9 || is_v10;
+        is_v4 || is_v5 || is_v6 || is_v7 || is_v8 || is_v9 || is_v10 ||
+        is_v11;
+    const bool has_spread = is_v6 || is_v7 || is_v8 || is_v9 || is_v10 || is_v11;
     if (!is_v1 && !is_v2 && !is_v3 && !is_v4 && !is_v5 && !is_v6 &&
-        !is_v7 && !is_v8 && !is_v9 && !is_v10) {
+        !is_v7 && !is_v8 && !is_v9 && !is_v10 && !is_v11) {
         return fail(error, "preset schema version is unsupported");
     }
     const bool known_root_keys = is_v1
@@ -1790,7 +1954,7 @@ bool parse(std::string_view json_text, PresetDocument& document,
         if (stage.effect_id == "nam-amp") {
             const Parameter* tone_tilt =
                 find_parameter(stage, "tone_tilt_gain_db");
-            if (is_v7 || is_v8 || is_v9 || is_v10) {
+            if (is_v7 || is_v8 || is_v9 || is_v10 || is_v11) {
                 if (tone_tilt == nullptr) {
                     return fail(error,
                                 "native v7+ NAM stage requires tone_tilt_gain_db");
@@ -1805,6 +1969,28 @@ bool parse(std::string_view json_text, PresetDocument& document,
             }
         }
         if (stage.effect_id == "multiband-compressor") {
+            if (is_v11) {
+                if (stage.effect_version != 2U) {
+                    return fail(error,
+                                "native v11 Multiband Compressor requires stage effect version 2");
+                }
+                continue;
+            }
+            if (stage.effect_version != 1U) {
+                return fail(error,
+                            "native v1-v10 Multiband Compressor requires stage effect version 1");
+            }
+            if (std::any_of(stage.parameters.begin(), stage.parameters.end(),
+                            [](const Parameter& parameter) {
+                                return std::find(
+                                    kMultibandV11OnlyParameters.begin(),
+                                    kMultibandV11OnlyParameters.end(),
+                                    parameter.id) !=
+                                    kMultibandV11OnlyParameters.end();
+                            })) {
+                return fail(error,
+                            "Multiband Compressor v2 parameters require preset schema v11");
+            }
             const Parameter* peak_maximize =
                 find_parameter(stage, "peak_maximize");
             if (is_v8 || is_v9 || is_v10) {
@@ -1857,25 +2043,33 @@ bool parse(std::string_view json_text, PresetDocument& document,
                         std::string("clean")});
                 }
             }
+            for (const Parameter& default_parameter :
+                 default_multiband_parameters()) {
+                if (find_parameter(stage, default_parameter.id) == nullptr) {
+                    stage.parameters.push_back(default_parameter);
+                }
+            }
+            stage.effect_version = 2U;
         }
     }
 
     const bool has_v3_collections =
         is_v2 || is_v3 || is_v4 || is_v5 || is_v6 || is_v7 || is_v8 ||
-        is_v9 || is_v10;
+        is_v9 || is_v10 || is_v11;
     if (has_v3_collections &&
         (!parse_collection(root, "assets", kMaxAssets, parsed.assets, parse_asset) ||
          !parse_collection(root, "controllers", kMaxControllers,
                            parsed.controllers, parse_controller) ||
          !parse_collection(root, "scenes", kMaxScenes, parsed.scenes,
                            [has_output_reverb, is_v5, is_v6, is_v7, is_v8,
-                           is_v9, is_v10](
+                           is_v9, is_v10, is_v11](
                                const Json& value, Scene& scene) {
                                return parse_scene(value, scene, has_output_reverb,
                                                   is_v5 || is_v6 || is_v7 ||
-                                                      is_v8 || is_v9 || is_v10,
+                                                      is_v8 || is_v9 || is_v10 ||
+                                                      is_v11,
                                                   is_v6 || is_v7 || is_v8 ||
-                                                      is_v9 || is_v10);
+                                                      is_v9 || is_v10 || is_v11);
                            }))) {
         return fail(error, "preset contains an invalid asset, controller, or scene field");
     }
@@ -1891,19 +2085,28 @@ bool parse(std::string_view json_text, PresetDocument& document,
                 continue;
             }
             for (const auto& parameter : override_value.parameters) {
+                if (stage->effect_id == "multiband-compressor" && !is_v11 &&
+                    std::find(kMultibandV11OnlyParameters.begin(),
+                              kMultibandV11OnlyParameters.end(), parameter.id) !=
+                        kMultibandV11OnlyParameters.end()) {
+                    return fail(error,
+                                "Multiband Compressor v2 scene overrides require preset schema v11");
+                }
                 if (!is_v8 && !is_v9 && !is_v10 &&
+                    !is_v11 &&
                     parameter.id == "peak_maximize") {
                     return fail(error,
                                 "MBC Peak Maximize scene overrides require preset schema v8");
                 }
-                if (!is_v9 && !is_v10 && parameter.id == "mix") {
+                if (!is_v9 && !is_v10 && !is_v11 &&
+                    parameter.id == "mix") {
                     return fail(error,
                                 "MBC Mix scene overrides require preset schema v9");
                 }
                 constexpr std::array<std::string_view, 3U> harmonic_parameter_ids{
                     "low_harmonic_mode", "mid_harmonic_mode",
                     "high_harmonic_mode"};
-                if (!is_v10 &&
+                if (!is_v10 && !is_v11 &&
                     std::find(harmonic_parameter_ids.begin(),
                               harmonic_parameter_ids.end(), parameter.id) !=
                         harmonic_parameter_ids.end()) {
@@ -1916,7 +2119,8 @@ bool parse(std::string_view json_text, PresetDocument& document,
     if (is_v3 || has_output_reverb) {
         if (!parse_output_dsp(root.at("output_dsp"), parsed.output_dsp,
                               has_output_reverb,
-                              is_v5 || is_v6 || is_v7 || is_v8 || is_v9 || is_v10,
+                              is_v5 || is_v6 || is_v7 || is_v8 || is_v9 ||
+                                  is_v10 || is_v11,
                               has_spread)) {
             return fail(error, "preset output DSP settings are invalid");
         }

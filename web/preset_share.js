@@ -93,21 +93,94 @@ function requireParameterList(parameters, label, allowBoolean = false) {
   }
 }
 
-function validateMultibandParameters(parameters, schemaVersion, label, scene = false) {
+const MBC_V2_PARAMETER_SCHEMA = Object.freeze({
+  low_mid_crossover_hz: { type: "number", minimum: 50, maximum: 5000 },
+  mid_high_crossover_hz: { type: "number", minimum: 100, maximum: 10000 },
+  crossover_slope: { type: "choice", choices: ["12db-per-octave", "24db-per-octave"] },
+  auto_attack_release: { type: "boolean" },
+  low_threshold_db: { type: "number", minimum: -60, maximum: 0 },
+  low_ratio: { type: "number", minimum: 1, maximum: 20 },
+  low_knee_db: { type: "number", minimum: 0, maximum: 18 },
+  low_attack_ms: { type: "number", minimum: 0.1, maximum: 200 },
+  low_release_ms: { type: "number", minimum: 5, maximum: 2000 },
+  low_level_db: { type: "number", minimum: -24, maximum: 24 },
+  low_detector: { type: "choice", choices: ["rms", "peak"] },
+  low_muted: { type: "boolean" },
+  mid_threshold_db: { type: "number", minimum: -60, maximum: 0 },
+  mid_ratio: { type: "number", minimum: 1, maximum: 20 },
+  mid_knee_db: { type: "number", minimum: 0, maximum: 18 },
+  mid_attack_ms: { type: "number", minimum: 0.1, maximum: 200 },
+  mid_release_ms: { type: "number", minimum: 5, maximum: 2000 },
+  mid_level_db: { type: "number", minimum: -24, maximum: 24 },
+  mid_detector: { type: "choice", choices: ["rms", "peak"] },
+  mid_muted: { type: "boolean" },
+  high_threshold_db: { type: "number", minimum: -60, maximum: 0 },
+  high_ratio: { type: "number", minimum: 1, maximum: 20 },
+  high_knee_db: { type: "number", minimum: 0, maximum: 18 },
+  high_attack_ms: { type: "number", minimum: 0.1, maximum: 200 },
+  high_release_ms: { type: "number", minimum: 5, maximum: 2000 },
+  high_level_db: { type: "number", minimum: -24, maximum: 24 },
+  high_detector: { type: "choice", choices: ["rms", "peak"] },
+  high_muted: { type: "boolean" },
+  output_level_db: { type: "number", minimum: -24, maximum: 12 },
+  balance_percent: { type: "number", minimum: -100, maximum: 100 },
+  bypass_mode: { type: "choice", choices: ["thru", "mute"] },
+  cross_band_link: { type: "number", minimum: 0, maximum: 1 },
+  low_band_audio_high_pass: { type: "boolean" },
+  peak_maximize: { type: "boolean" },
+  mix: { type: "number", minimum: 0, maximum: 1 },
+  low_harmonic_mode: { type: "choice", choices: ["clean", "dist2", "dist3"] },
+  mid_harmonic_mode: { type: "choice", choices: ["clean", "dist2", "dist3"] },
+  high_harmonic_mode: { type: "choice", choices: ["clean", "dist2", "dist3"] },
+});
+
+function validateMultibandParameters(
+  parameters, schemaVersion, label, scene = false, baseParameters = null,
+) {
   const modeIds = [
     "low_harmonic_mode", "mid_harmonic_mode", "high_harmonic_mode",
   ];
-  const available = new Set([
-    ...(schemaVersion >= 8 ? ["peak_maximize"] : []),
-    ...(schemaVersion >= 9 ? ["mix"] : []),
-    ...(schemaVersion >= 10 ? modeIds : []),
-  ]);
+  const available = schemaVersion >= 11
+    ? new Set(Object.keys(MBC_V2_PARAMETER_SCHEMA))
+    : new Set([
+      ...(schemaVersion >= 8 ? ["peak_maximize"] : []),
+      ...(schemaVersion >= 9 ? ["mix"] : []),
+      ...(schemaVersion >= 10 ? modeIds : []),
+    ]);
   const ids = new Set(parameters.map(({ id }) => id));
   if (ids.size !== parameters.length || [...ids].some((id) => !available.has(id)) ||
       (!scene && ids.size !== available.size) ||
       (scene && schemaVersion < 10 && parameters.length > 0 &&
        ids.size !== available.size)) {
     throw new Error(`${label} Multiband Compressor parameters do not match the preset schema.`);
+  }
+  if (schemaVersion >= 11) {
+    for (const parameter of parameters) {
+      const field = MBC_V2_PARAMETER_SCHEMA[parameter.id];
+      if (parameter.type !== field.type ||
+          (field.type === "boolean" && typeof parameter.value !== "boolean") ||
+          (field.type === "choice" &&
+            (typeof parameter.value !== "string" ||
+             !field.choices.includes(parameter.value))) ||
+          (field.type === "number" &&
+            (typeof parameter.value !== "number" ||
+             !Number.isFinite(parameter.value) ||
+             parameter.value < field.minimum || parameter.value > field.maximum))) {
+        throw new Error(`${label} Multiband Compressor parameter '${parameter.id}' is invalid.`);
+      }
+    }
+    const merged = new Map((baseParameters || parameters).map((parameter) =>
+      [parameter.id, parameter.value]));
+    if (baseParameters) {
+      for (const parameter of parameters) merged.set(parameter.id, parameter.value);
+    }
+    const low = merged.get("low_mid_crossover_hz");
+    const high = merged.get("mid_high_crossover_hz");
+    if (low !== undefined && high !== undefined &&
+        high < low + 10) {
+      throw new Error(`${label} Multiband Compressor crossovers must stay at least 10 Hz apart.`);
+    }
+    return;
   }
   const peak = parameters.find(({ id }) => id === "peak_maximize");
   const mix = parameters.find(({ id }) => id === "mix");
@@ -264,8 +337,8 @@ function validatePresetShape(preset) {
     "tempo", "quality", "stages", "assets", "controllers", "scenes",
   ], ["output_dsp"], "Preset document");
   if (preset.format !== "multifx.preset" ||
-      ![2, 3, 4, 5, 6, 7, 8, 9, 10].includes(preset.schema_version)) {
-    throw new Error("Preset sharing supports native schema versions 2 through 10.");
+      ![2, 3, 4, 5, 6, 7, 8, 9, 10, 11].includes(preset.schema_version)) {
+    throw new Error("Preset sharing supports native schema versions 2 through 11.");
   }
   if ((preset.schema_version >= 3) !== Object.hasOwn(preset, "output_dsp")) {
     throw new Error("Preset output DSP fields do not match its schema version.");
@@ -304,10 +377,13 @@ function validatePresetShape(preset) {
     requireId(stage.id, `Preset stage ${index + 1} ID`);
     requireId(stage.effect_id, `Preset stage ${index + 1} effect ID`);
     const effectIndex = BROWSER_EFFECT_ORDER[stage.effect_id];
+    const expectedEffectVersion = stage.effect_id === "multiband-compressor" &&
+      preset.schema_version >= 11 ? 2 : 1;
     if (!Number.isSafeInteger(stage.effect_version) || stage.effect_version < 1 ||
         typeof stage.enabled !== "boolean" || stageIds.has(stage.id) ||
         effectIds.has(stage.effect_id) || effectIndex === undefined ||
-        stage.effect_version !== 1 || effectIndex < previousEffectIndex) {
+        stage.effect_version !== expectedEffectVersion ||
+        effectIndex < previousEffectIndex) {
       throw new Error("Preset stages contain an unsupported, invalid, duplicate, or out-of-order effect.");
     }
     requireParameterList(stage.parameters, `Preset stage ${index + 1}`,
@@ -361,7 +437,8 @@ function validatePresetShape(preset) {
       if (baseStage.effect_id === "multiband-compressor" &&
           override.parameters.length > 0) {
         validateMultibandParameters(override.parameters, preset.schema_version,
-          `Preset scene ${index + 1} override`, true);
+          `Preset scene ${index + 1} override`, true,
+          baseStage.parameters);
       } else if (baseStage.effect_id === "three-band-drive") {
         validateThreeBandDriveParameters(override.parameters,
           `Preset scene ${index + 1} override`, true);

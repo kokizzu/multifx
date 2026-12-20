@@ -637,17 +637,48 @@ bool test_mbc_peak_maximize_saved_preset_switch_on_linux_jack() {
     Stage mbc;
     mbc.id = "stage.mbc";
     mbc.effect_id = "multiband-compressor";
-    mbc.effect_version = 1U;
+    mbc.effect_version = 2U;
     mbc.enabled = false;
-    mbc.parameters.push_back(
-        Parameter{"peak_maximize", ParameterType::boolean, false});
-    mbc.parameters.push_back(Parameter{"mix", ParameterType::number, 1.0});
-    mbc.parameters.push_back(Parameter{
-        "low_harmonic_mode", ParameterType::choice, std::string("clean")});
-    mbc.parameters.push_back(Parameter{
-        "mid_harmonic_mode", ParameterType::choice, std::string("clean")});
-    mbc.parameters.push_back(Parameter{
-        "high_harmonic_mode", ParameterType::choice, std::string("clean")});
+    mbc.parameters = {
+        Parameter{"low_mid_crossover_hz", ParameterType::number, 250.0},
+        Parameter{"mid_high_crossover_hz", ParameterType::number, 2500.0},
+        Parameter{"crossover_slope", ParameterType::choice,
+                  std::string("24db-per-octave")},
+        Parameter{"auto_attack_release", ParameterType::boolean, false},
+        Parameter{"low_threshold_db", ParameterType::number, -18.0},
+        Parameter{"low_ratio", ParameterType::number, 1.0},
+        Parameter{"low_knee_db", ParameterType::number, 6.0},
+        Parameter{"low_attack_ms", ParameterType::number, 10.0},
+        Parameter{"low_release_ms", ParameterType::number, 100.0},
+        Parameter{"low_level_db", ParameterType::number, 0.0},
+        Parameter{"low_detector", ParameterType::choice, std::string("rms")},
+        Parameter{"low_muted", ParameterType::boolean, false},
+        Parameter{"mid_threshold_db", ParameterType::number, -18.0},
+        Parameter{"mid_ratio", ParameterType::number, 1.0},
+        Parameter{"mid_knee_db", ParameterType::number, 6.0},
+        Parameter{"mid_attack_ms", ParameterType::number, 10.0},
+        Parameter{"mid_release_ms", ParameterType::number, 100.0},
+        Parameter{"mid_level_db", ParameterType::number, 0.0},
+        Parameter{"mid_detector", ParameterType::choice, std::string("rms")},
+        Parameter{"mid_muted", ParameterType::boolean, false},
+        Parameter{"high_threshold_db", ParameterType::number, -18.0},
+        Parameter{"high_ratio", ParameterType::number, 1.0},
+        Parameter{"high_knee_db", ParameterType::number, 6.0},
+        Parameter{"high_attack_ms", ParameterType::number, 10.0},
+        Parameter{"high_release_ms", ParameterType::number, 100.0},
+        Parameter{"high_level_db", ParameterType::number, 0.0},
+        Parameter{"high_detector", ParameterType::choice, std::string("rms")},
+        Parameter{"high_muted", ParameterType::boolean, false},
+        Parameter{"output_level_db", ParameterType::number, 0.0},
+        Parameter{"balance_percent", ParameterType::number, 0.0},
+        Parameter{"bypass_mode", ParameterType::choice, std::string("thru")},
+        Parameter{"cross_band_link", ParameterType::number, 0.0},
+        Parameter{"low_band_audio_high_pass", ParameterType::boolean, false},
+        Parameter{"peak_maximize", ParameterType::boolean, false},
+        Parameter{"mix", ParameterType::number, 1.0},
+        Parameter{"low_harmonic_mode", ParameterType::choice, std::string("clean")},
+        Parameter{"mid_harmonic_mode", ParameterType::choice, std::string("clean")},
+        Parameter{"high_harmonic_mode", ParameterType::choice, std::string("clean")}};
     document.stages.push_back(mbc);
     Scene scene;
     scene.id = "scene.mbc.max";
@@ -665,7 +696,7 @@ bool test_mbc_peak_maximize_saved_preset_switch_on_linux_jack() {
     PresetDocument loaded;
     if (!expect(serialize(document, json, error) &&
                     parse(json, loaded, error) && loaded == document,
-                "Linux JACK loads native schema-v10 MBC preset round-trip")) {
+                "Linux JACK loads native schema-v11 MBC preset round-trip")) {
         if (!error.empty()) std::fprintf(stderr, "native preset: %s\n", error.c_str());
         return false;
     }

@@ -8173,3 +8173,50 @@ repeat maximum 72.18–76.67%, with no deadline misses in the 10,000-callback
 profiles. These are existing processor measurements, not an isolated graph
 wrapper measurement. The cost and memory overlap while old/new preset graphs
 crossfade have not yet been measured; physical hardware timing is also open.
+
+## Multiband Compressor v11/v18 complete saved state (2026-12-20)
+
+Native preset schema v11 uses Multiband Compressor stage effect version 2 and
+requires its complete 38-field state: crossover frequencies/slope and Auto A/R;
+eight controls for each Low/Mid/High band; block output level, balance, and
+Thru/Mute bypass; cross-band link and Low-band audio high-pass; Peak Maximize,
+Mix, and three harmonic modes. Versioned native v1–v10 documents keep their
+existing migrations. Native v10's five fields are retained and the 33 new
+fields are filled from the existing processor defaults. Numeric bounds, choice
+sets, booleans, and the minimum 10 Hz crossover gap are validated before a
+document or graph change is accepted.
+
+Browser scene schema v18 validates the same full current MBC shape. Each scene
+slot preserves its source schema so existing v14–v17 partial MBC shapes retain
+their original validation and migration rules; older scene formats do not gain
+invented MBC fields. The browser RMS/Peak dropdown uses a different numeric
+ordering from the native ABI, so initial Worklet setup and live updates convert
+at the boundary. The complete state round-trips through the browser UI, scene
+storage/share validation, native preset parser, and graph runtime.
+
+This persists controls for the existing processor; it adds no processing stage,
+per-sample algorithm, audio buffer, or fixed latency. The active MBC DSP state
+remains 2,528 B native and 2,496 B browser/WASM. The serialized stage now carries
+33 additional typed controls; JSON document/object overhead was not measured
+and is separate from DSP state. Persistence itself adds no per-callback work,
+but the incremental CPU cost of every possible non-default MBC control
+combination was not isolated. Existing full-processor measurements remain the
+baseline: p95 callback-budget use was 0.4609% Clean, 0.4170% Dist2, 0.4144%
+Dist3, and 0.4586% while switching on the documented Ryzen 9 5950X Release
+profile. These are whole-processor timings, not an incremental persistence
+cost or a device guarantee.
+
+The native prepared graph paths and browser AudioWorklet retain the existing
+256-frame handoff. The local prerecorded Guitar-TECHS stereo-DI regressions
+restore saved state with no silent transition blocks and no Worklet restart.
+Input PCM is decoded once at the host input boundary, effects share Float32,
+and output is encoded once at the final boundary; no per-effect ADC/DAC or PCM
+conversion was added. Focused `make -s test-multiband-compressor
+test-preset-document test-preset-graph-runtime
+test-wasapi-preset-graph-processor test-linux-jack-preset-graph
+web-test-scene-share web-test-preset-share
+web-test-multiband-compressor-cached
+web-test-mbc-peak-maximize-scene-cached
+web-test-effect-switch-continuity-cached` passes. The Windows preset-host test
+and MinGW cross-build also pass. Physical endpoint playback and human listening
+remain manual.

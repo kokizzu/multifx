@@ -130,6 +130,25 @@ const COMPRESSOR_GAIN_REDUCTION_TIME = EFFECTS.length + 22;
 const OUTPUT_DSP_TIME = EFFECTS.length + 23;
 const NAM_PROCESS_TIME = EFFECTS.length + 24;
 const COMPRESSOR_GAIN_REDUCTION_EFFECT_IDS = [5, 6, 23, 24, 45];
+const MULTIBAND_COMPRESSOR_PARAMETER_IDS = [
+  "low_mid_crossover_hz", "mid_high_crossover_hz", "crossover_slope",
+  "auto_attack_release",
+  ...["low", "mid", "high"].flatMap((band) => [
+    `${band}_threshold_db`, `${band}_ratio`, `${band}_knee_db`,
+    `${band}_attack_ms`, `${band}_release_ms`, `${band}_level_db`,
+    `${band}_detector`, `${band}_muted`,
+  ]),
+  "output_level_db", "balance_percent", "bypass_mode", "cross_band_link",
+  "low_band_audio_high_pass", "peak_maximize", "mix",
+  "low_harmonic_mode", "mid_harmonic_mode", "high_harmonic_mode",
+];
+const MULTIBAND_COMPRESSOR_DEFAULT_VALUES = [
+  250, 2500, 1, 0,
+  -24, 2, 6, 10, 100, 0, 1, 0,
+  -24, 2, 6, 10, 100, 0, 1, 0,
+  -24, 2, 6, 10, 100, 0, 1, 0,
+  0, 0, 0, 0, 0, 0, 1, 0, 0, 0,
+];
 const DEFAULT_OUTPUT_DSP_SETTINGS = {
   modulation: {
     enabled: false,
@@ -716,6 +735,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
     this.primeRigWidthPercent = Number(config.primeRigWidthPercent ?? 100);
     this.outputDspSettings = config.parameters?.outputDsp ||
       DEFAULT_OUTPUT_DSP_SETTINGS;
+    this.multibandCompressorValues =
+      MULTIBAND_COMPRESSOR_DEFAULT_VALUES.slice();
     this.testScheduledEffectEnable = null;
     this.tunerGeneration = 0;
     this.tunerReading = { valid: false, midiNote: -1, frequencyHz: 0, cents: 0, confidence: 0 };
@@ -1331,10 +1352,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       module._tf_chain_set_formant_filter(this.chain, ...formantFilter);
       const harmonicResonator = parameters.harmonicResonator || [110, 1.2, 0.55, 0.5];
       module._tf_chain_set_harmonic_resonator(this.chain, ...harmonicResonator);
-      const multiband = parameters.multibandCompressor || [250, 2500, 1, 0,
-        -24, 2, 6, 10, 100, 0, 1, 0,
-        -24, 2, 6, 10, 100, 0, 1, 0,
-        -24, 2, 6, 10, 100, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0];
+      const multiband = parameters.multibandCompressor ||
+        MULTIBAND_COMPRESSOR_DEFAULT_VALUES;
       this.configureMultiband(multiband);
       const bitCrusher = parameters.bitCrusher || [16, 1, 1];
       module._tf_chain_set_bit_crusher(this.chain, ...bitCrusher);
@@ -1447,29 +1466,206 @@ class TabletFxProcessor extends AudioWorkletProcessor {
     });
   }
 
+  mergeMultibandCompressorParameters(
+    parameters, schemaVersion = undefined, schemaKind = "",
+  ) {
+    if (parameters === null || typeof parameters !== "object" ||
+        Array.isArray(parameters)) {
+      return null;
+    }
+    const keys = Object.keys(parameters);
+    const hasExactKeys = (expected) => keys.length === expected.length &&
+      expected.every((key) => Object.prototype.hasOwnProperty.call(
+        parameters, key,
+      ));
+    const fullShapeRequired =
+      (schemaKind === "preset" && schemaVersion === 11) ||
+      (schemaKind === "scene" && schemaVersion === 18);
+    const fullShapeAllowed = !schemaKind || (
+      schemaKind === "preset" ? schemaVersion === 11 : schemaVersion === 18
+    );
+    const hasFullShape = hasExactKeys(MULTIBAND_COMPRESSOR_PARAMETER_IDS);
+    if ((fullShapeRequired && !hasFullShape) ||
+        (hasFullShape && !fullShapeAllowed)) {
+      return null;
+    }
+    const values = this.multibandCompressorValues?.length === 38
+      ? this.multibandCompressorValues.slice()
+      : MULTIBAND_COMPRESSOR_DEFAULT_VALUES.slice();
+
+    if (hasFullShape) {
+      const numberFields = [
+        ["low_mid_crossover_hz", 0, 50, 5000],
+        ["mid_high_crossover_hz", 1, 100, 10000],
+        ["output_level_db", 28, -24, 12],
+        ["balance_percent", 29, -100, 100],
+        ["cross_band_link", 31, 0, 1],
+        ["mix", 34, 0, 1],
+      ];
+      for (let band = 0; band < 3; band += 1) {
+        const prefix = ["low", "mid", "high"][band];
+        const offset = 4 + band * 8;
+        numberFields.push(
+          [`${prefix}_threshold_db`, offset, -60, 0],
+          [`${prefix}_ratio`, offset + 1, 1, 20],
+          [`${prefix}_knee_db`, offset + 2, 0, 18],
+          [`${prefix}_attack_ms`, offset + 3, 0.1, 200],
+          [`${prefix}_release_ms`, offset + 4, 5, 2000],
+          [`${prefix}_level_db`, offset + 5, -24, 24],
+        );
+      }
+      for (const [key, index, minimum, maximum] of numberFields) {
+        const value = parameters[key];
+        if (typeof value !== "number" || !Number.isFinite(value) ||
+            value < minimum || value > maximum) {
+          return null;
+        }
+        values[index] = value;
+      }
+      if (parameters.low_mid_crossover_hz + 10 >
+          parameters.mid_high_crossover_hz) {
+        return null;
+      }
+
+      const slope = ["12db-per-octave", "24db-per-octave"].indexOf(
+        parameters.crossover_slope,
+      );
+      const bypassMode = ["thru", "mute"].indexOf(parameters.bypass_mode);
+      if (slope < 0 || bypassMode < 0) return null;
+      values[2] = slope;
+      values[30] = bypassMode;
+
+      const booleanFields = [
+        ["auto_attack_release", 3],
+        ["low_band_audio_high_pass", 32],
+        ["peak_maximize", 33],
+      ];
+      for (let band = 0; band < 3; band += 1) {
+        booleanFields.push([
+          `${["low", "mid", "high"][band]}_muted`, 11 + band * 8,
+        ]);
+      }
+      for (const [key, index] of booleanFields) {
+        if (typeof parameters[key] !== "boolean") return null;
+        values[index] = parameters[key] ? 1 : 0;
+      }
+
+      for (let band = 0; band < 3; band += 1) {
+        const prefix = ["low", "mid", "high"][band];
+        const detector = ["rms", "peak"].indexOf(
+          parameters[`${prefix}_detector`],
+        );
+        const harmonicMode = ["clean", "dist2", "dist3"].indexOf(
+          parameters[`${prefix}_harmonic_mode`],
+        );
+        if (detector < 0 || harmonicMode < 0) return null;
+        values[10 + band * 8] = detector;
+        values[35 + band] = harmonicMode;
+      }
+      return values;
+    }
+
+    const legacyShapes = [
+      ["peak_maximize"],
+      ["peak_maximize", "mix"],
+      ["peak_maximize", "mix", "low_harmonic_mode",
+        "mid_harmonic_mode", "high_harmonic_mode"],
+    ];
+    if (!legacyShapes.some(hasExactKeys) ||
+        typeof parameters.peak_maximize !== "boolean") {
+      return null;
+    }
+    values[33] = parameters.peak_maximize ? 1 : 0;
+    values[34] = Object.prototype.hasOwnProperty.call(parameters, "mix")
+      ? parameters.mix : 1;
+    if (typeof values[34] !== "number" || !Number.isFinite(values[34]) ||
+        values[34] < 0 || values[34] > 1) {
+      return null;
+    }
+    const harmonicKeys = [
+      "low_harmonic_mode", "mid_harmonic_mode", "high_harmonic_mode",
+    ];
+    const hasHarmonics = hasExactKeys([
+      "peak_maximize", "mix", ...harmonicKeys,
+    ]);
+    for (let band = 0; band < 3; band += 1) {
+      const mode = hasHarmonics
+        ? ["clean", "dist2", "dist3"].indexOf(parameters[harmonicKeys[band]])
+        : 0;
+      if (mode < 0) return null;
+      values[35 + band] = mode;
+    }
+    return values;
+  }
+
+  multibandCompressorParametersFromValues(values) {
+    if (!Array.isArray(values) || values.length !== 38) return null;
+    const parameters = {
+      low_mid_crossover_hz: values[0],
+      mid_high_crossover_hz: values[1],
+      crossover_slope: values[2] === 0
+        ? "12db-per-octave" : "24db-per-octave",
+      auto_attack_release: Boolean(values[3]),
+      output_level_db: values[28],
+      balance_percent: values[29],
+      bypass_mode: values[30] === 1 ? "mute" : "thru",
+      cross_band_link: values[31],
+      low_band_audio_high_pass: Boolean(values[32]),
+      peak_maximize: Boolean(values[33]),
+      mix: values[34],
+    };
+    const bandNames = ["low", "mid", "high"];
+    const harmonicNames = ["clean", "dist2", "dist3"];
+    for (let band = 0; band < 3; band += 1) {
+      const prefix = bandNames[band];
+      const offset = 4 + band * 8;
+      parameters[`${prefix}_threshold_db`] = values[offset];
+      parameters[`${prefix}_ratio`] = values[offset + 1];
+      parameters[`${prefix}_knee_db`] = values[offset + 2];
+      parameters[`${prefix}_attack_ms`] = values[offset + 3];
+      parameters[`${prefix}_release_ms`] = values[offset + 4];
+      parameters[`${prefix}_level_db`] = values[offset + 5];
+      parameters[`${prefix}_detector`] = values[offset + 6] === 1
+        ? "peak" : "rms";
+      parameters[`${prefix}_muted`] = Boolean(values[offset + 7]);
+      parameters[`${prefix}_harmonic_mode`] =
+        harmonicNames[values[35 + band]] || "clean";
+    }
+    return parameters;
+  }
+
   configureMultiband(values) {
     if (!this.chain || !Array.isArray(values) ||
         (values.length !== 31 && values.length !== 32 &&
          values.length !== 33 && values.length !== 34 &&
          values.length !== 35 && values.length !== 38)) return;
+    const configuredValues = this.multibandCompressorValues?.length === 38
+      ? this.multibandCompressorValues.slice()
+      : MULTIBAND_COMPRESSOR_DEFAULT_VALUES.slice();
+    values.forEach((value, index) => {
+      configuredValues[index] = value;
+    });
+    this.multibandCompressorValues = configuredValues;
     this.module._tf_chain_set_multiband_crossover(
-      this.chain, values[0], values[1], values[2], values[3],
-      values[28], values[29], values[30], values[31] ?? 0);
+      this.chain, configuredValues[0], configuredValues[1],
+      configuredValues[2], configuredValues[3], configuredValues[28],
+      configuredValues[29], configuredValues[30], configuredValues[31]);
     this.module._tf_chain_set_multiband_low_band_audio_high_pass(
-      this.chain, values[32] ?? 0);
+      this.chain, configuredValues[32]);
     this.module._tf_chain_set_multiband_peak_maximize(
-      this.chain, values[33] ?? 0);
+      this.chain, configuredValues[33]);
     this.module._tf_chain_set_multiband_mix(
-      this.chain, values[34] ?? 1);
+      this.chain, configuredValues[34]);
     for (let band = 0; band < 3; band += 1) {
       const offset = 4 + band * 8;
       this.module._tf_chain_set_multiband_band(
         this.chain, band,
-        values[offset], values[offset + 1], values[offset + 2],
-        values[offset + 3], values[offset + 4], values[offset + 5],
-        values[offset + 6], values[offset + 7]);
+        configuredValues[offset], configuredValues[offset + 1],
+        configuredValues[offset + 2], configuredValues[offset + 3],
+        configuredValues[offset + 4], configuredValues[offset + 5],
+        configuredValues[offset + 6], configuredValues[offset + 7]);
       this.module._tf_chain_set_multiband_harmonic_mode(
-        this.chain, band, values[35 + band] ?? 0);
+        this.chain, band, configuredValues[35 + band]);
     }
   }
 
@@ -3210,26 +3406,15 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         ? toneTiltParameters.gain_db : Number.NaN;
       const multibandCompressorParameters =
         stageParameters?.["multiband-compressor"];
-      const multibandCompressorPeakMaximize =
-        hasObject(multibandCompressorParameters)
-          ? multibandCompressorParameters.peak_maximize : false;
-      const multibandCompressorMix =
-        hasObject(multibandCompressorParameters) &&
-          Object.prototype.hasOwnProperty.call(
-            multibandCompressorParameters, "mix",
-          ) ? multibandCompressorParameters.mix : 1;
-      const multibandCompressorHarmonicKeys = [
-        "low_harmonic_mode", "mid_harmonic_mode", "high_harmonic_mode",
-      ];
-      const multibandCompressorHasHarmonicModes = hasExactKeys(
-        multibandCompressorParameters,
-        ["peak_maximize", "mix", ...multibandCompressorHarmonicKeys],
-      );
-      const multibandCompressorHarmonicModes =
-        multibandCompressorHasHarmonicModes
-          ? multibandCompressorHarmonicKeys.map((key) =>
-            multibandCompressorParameters[key])
-          : ["clean", "clean", "clean"];
+      const presetSchemaVersion = message.schemaVersion;
+      const presetSchemaVersionValid = Number.isInteger(presetSchemaVersion) &&
+        presetSchemaVersion >= 2 && presetSchemaVersion <= 11;
+      const multibandCompressorValues =
+        multibandCompressorParameters === undefined
+          ? null
+          : this.mergeMultibandCompressorParameters(
+            multibandCompressorParameters, presetSchemaVersion, "preset",
+          );
       const cleanBoostDb = hasObject(stageParameters?.["clean-boost"])
         ? stageParameters["clean-boost"].gain_db : Number.NaN;
       const delay = stageParameters?.delay;
@@ -3339,18 +3524,10 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         hasExactKeys(stageParameters,
           toneTiltAndMultibandAndThreeBandStageParameterKeys);
       const multibandCompressorValid =
-        multibandCompressorParameters === undefined || (
-          (hasExactKeys(multibandCompressorParameters, ["peak_maximize"]) ||
-            hasExactKeys(multibandCompressorParameters,
-              ["peak_maximize", "mix"]) ||
-            multibandCompressorHasHarmonicModes) &&
-          typeof multibandCompressorPeakMaximize === "boolean" &&
-          typeof multibandCompressorMix === "number" &&
-          Number.isFinite(multibandCompressorMix) &&
-          multibandCompressorMix >= 0 && multibandCompressorMix <= 1 &&
-          multibandCompressorHarmonicModes.every((mode) =>
-            ["clean", "dist2", "dist3"].includes(mode))
-        );
+        multibandCompressorParameters === undefined
+          ? !(presetSchemaVersion === 11 && Array.isArray(requested) &&
+              requested[MULTIBAND_COMPRESSOR_INDEX] === true)
+          : multibandCompressorValues !== null;
       const threeBandDriveRanges = {
         low_mid_crossover_hz: [40, 1000],
         mid_high_crossover_hz: [140, 19000],
@@ -3421,9 +3598,10 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       );
       let accepted = Array.isArray(requested) &&
         requested.length === EFFECTS.length &&
-        this.enabled.length === EFFECTS.length;
+        this.enabled.length === EFFECTS.length && presetSchemaVersionValid;
       let failedIndex = -1;
-      let failedField = accepted ? "" : "enabled";
+      let failedField = !presetSchemaVersionValid ? "schemaVersion"
+        : accepted ? "" : "enabled";
       let changedCount = 0;
       let rollbackSucceeded = true;
       let namChanged = false;
@@ -3621,18 +3799,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         }
       }
       if (accepted) {
-        this.module._tf_chain_set_multiband_peak_maximize(
-          this.chain, multibandCompressorPeakMaximize ? 1 : 0,
-        );
-        if (multibandCompressorParameters !== undefined) {
-          this.module._tf_chain_set_multiband_mix(
-            this.chain, multibandCompressorMix,
-          );
-          multibandCompressorHarmonicModes.forEach((mode, band) => {
-            this.module._tf_chain_set_multiband_harmonic_mode(
-              this.chain, band, ["clean", "dist2", "dist3"].indexOf(mode),
-            );
-          });
+        if (multibandCompressorValues !== null) {
+          this.configureMultiband(multibandCompressorValues);
         }
       }
       this.port.postMessage({
@@ -3697,13 +3865,19 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       let hasToneTiltParameters = false;
       let toneTiltParameters = null;
       let hasMultibandCompressorParameters = false;
-      let multibandCompressorPeakMaximize = false;
-      let multibandCompressorMix = 1;
-      let multibandCompressorHarmonicModes = ["clean", "clean", "clean"];
+      let multibandCompressorValues = null;
       let hasThreeBandDriveParameters = false;
       let threeBandDriveValues = null;
-      let parametersValid = !hasParameters;
-      if (hasParameters && message.type === "apply-effect-scene" &&
+      const sourceSchemaVersion = message.source_schema_version;
+      const hasSourceSchemaVersion = Object.prototype.hasOwnProperty.call(
+        message, "source_schema_version",
+      );
+      const sourceSchemaVersionValid = !hasSourceSchemaVersion ||
+        (Number.isInteger(sourceSchemaVersion) &&
+         sourceSchemaVersion >= 1 && sourceSchemaVersion <= 18);
+      let parametersValid = sourceSchemaVersionValid && !hasParameters;
+      if (sourceSchemaVersionValid && hasParameters &&
+          message.type === "apply-effect-scene" &&
           requestedParameters !== null &&
           typeof requestedParameters === "object" &&
           !Array.isArray(requestedParameters)) {
@@ -3919,44 +4093,14 @@ class TabletFxProcessor extends AudioWorkletProcessor {
           const multibandParameters = requestedParameters[
             "multiband-compressor"
           ];
-          const harmonicModeKeys = [
-            "low_harmonic_mode", "mid_harmonic_mode", "high_harmonic_mode",
-          ];
-          const hasMultibandExactKeys = (value, keys) =>
-            value !== null && typeof value === "object" &&
-            !Array.isArray(value) && Object.keys(value).length === keys.length &&
-            keys.every((key) => Object.prototype.hasOwnProperty.call(value, key));
-          const hasHarmonicModes = hasMultibandExactKeys(
-            multibandParameters,
-            ["peak_maximize", "mix", ...harmonicModeKeys],
-          );
-          const hasMix = multibandParameters !== null &&
-            typeof multibandParameters === "object" &&
-            Object.prototype.hasOwnProperty.call(multibandParameters, "mix");
-          hasMultibandCompressorParameters = multibandParameters !== null &&
-            typeof multibandParameters === "object" &&
-            !Array.isArray(multibandParameters) &&
-            (hasMultibandExactKeys(multibandParameters, ["peak_maximize"]) ||
-              hasMultibandExactKeys(multibandParameters, ["peak_maximize", "mix"]) ||
-              hasHarmonicModes) &&
-            typeof multibandParameters.peak_maximize === "boolean" &&
-            (!hasMix || (typeof multibandParameters.mix === "number" &&
-              Number.isFinite(multibandParameters.mix) &&
-              multibandParameters.mix >= 0 && multibandParameters.mix <= 1));
-          if (hasMultibandCompressorParameters && hasHarmonicModes) {
-            multibandCompressorHarmonicModes = harmonicModeKeys.map((key) =>
-              multibandParameters[key]);
-            hasMultibandCompressorParameters =
-              multibandCompressorHarmonicModes.every((mode) =>
-                ["clean", "dist2", "dist3"].includes(mode));
-          }
-          if (hasMultibandCompressorParameters) {
-            multibandCompressorPeakMaximize =
-              multibandParameters.peak_maximize;
-            multibandCompressorMix =
-              Object.prototype.hasOwnProperty.call(multibandParameters, "mix")
-                ? multibandParameters.mix : 1;
-          }
+          multibandCompressorValues =
+            this.mergeMultibandCompressorParameters(
+              multibandParameters,
+              hasSourceSchemaVersion ? sourceSchemaVersion : undefined,
+              hasSourceSchemaVersion ? "scene" : "",
+            );
+          hasMultibandCompressorParameters =
+            multibandCompressorValues !== null;
           parametersValid = hasMultibandCompressorParameters;
         }
         if (parametersValid && effectIds.includes("three-band-drive")) {
@@ -4174,17 +4318,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         }
       }
       if (accepted && hasMultibandCompressorParameters) {
-        this.module._tf_chain_set_multiband_peak_maximize(
-          this.chain, multibandCompressorPeakMaximize ? 1 : 0,
-        );
-        this.module._tf_chain_set_multiband_mix(
-          this.chain, multibandCompressorMix,
-        );
-        multibandCompressorHarmonicModes.forEach((mode, band) => {
-          this.module._tf_chain_set_multiband_harmonic_mode(
-            this.chain, band, ["clean", "dist2", "dist3"].indexOf(mode),
-          );
-        });
+        this.configureMultiband(multibandCompressorValues);
       }
       if (accepted && hasThreeBandDriveParameters) {
         this.configureThreeBandDrive(threeBandDriveValues);
@@ -4247,15 +4381,24 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         };
       }
       if (accepted && hasMultibandCompressorParameters) {
+        const fullParameters = this.multibandCompressorParametersFromValues(
+          multibandCompressorValues,
+        );
+        const fullSnapshot = sourceSchemaVersion === 18 ||
+          Object.keys(requestedParameters["multiband-compressor"]).length ===
+            MULTIBAND_COMPRESSOR_PARAMETER_IDS.length;
+        const responseParameters = fullSnapshot
+          ? fullParameters
+          : {
+            peak_maximize: fullParameters.peak_maximize,
+            mix: fullParameters.mix,
+            low_harmonic_mode: fullParameters.low_harmonic_mode,
+            mid_harmonic_mode: fullParameters.mid_harmonic_mode,
+            high_harmonic_mode: fullParameters.high_harmonic_mode,
+          };
         response.parameters = {
           ...response.parameters,
-          "multiband-compressor": {
-            peak_maximize: multibandCompressorPeakMaximize,
-            mix: multibandCompressorMix,
-            low_harmonic_mode: multibandCompressorHarmonicModes[0],
-            mid_harmonic_mode: multibandCompressorHarmonicModes[1],
-            high_harmonic_mode: multibandCompressorHarmonicModes[2],
-          },
+          "multiband-compressor": responseParameters,
         };
       }
       this.port.postMessage(response);

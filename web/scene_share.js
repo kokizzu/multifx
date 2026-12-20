@@ -1,7 +1,8 @@
 import { redactDiagnosticText } from "./diagnostics.js";
 
-const STORAGE_KEY = "tabletfx.effect-scenes.v17";
+const STORAGE_KEY = "tabletfx.effect-scenes.v18";
 const LEGACY_STORAGE_KEYS = [
+  "tabletfx.effect-scenes.v17",
   "tabletfx.effect-scenes.v16",
   "tabletfx.effect-scenes.v15",
   "tabletfx.effect-scenes.v14",
@@ -10,7 +11,7 @@ const LEGACY_STORAGE_KEYS = [
   "tabletfx.effect-scenes.v11",
   "tabletfx.effect-scenes.v10",
 ];
-const SCENE_SCHEMA_VERSION = 17;
+const SCENE_SCHEMA_VERSION = 18;
 const SHARE_SCHEMA_VERSION = 1;
 const MAX_SHARE_BYTES = 64 * 1024;
 const FORMAT = "multifx.scene-share";
@@ -29,7 +30,52 @@ const PARAMETER_EFFECT_VERSIONS = Object.freeze({
   "three-band-drive": 1,
   "post-chain-output-dsp": 1,
 });
+const MBC_V2_PARAMETER_SCHEMA = Object.freeze({
+  low_mid_crossover_hz: { type: "number", minimum: 50, maximum: 5000 },
+  mid_high_crossover_hz: { type: "number", minimum: 100, maximum: 10000 },
+  crossover_slope: { type: "choice", choices: ["12db-per-octave", "24db-per-octave"] },
+  auto_attack_release: { type: "boolean" },
+  low_threshold_db: { type: "number", minimum: -60, maximum: 0 },
+  low_ratio: { type: "number", minimum: 1, maximum: 20 },
+  low_knee_db: { type: "number", minimum: 0, maximum: 18 },
+  low_attack_ms: { type: "number", minimum: 0.1, maximum: 200 },
+  low_release_ms: { type: "number", minimum: 5, maximum: 2000 },
+  low_level_db: { type: "number", minimum: -24, maximum: 24 },
+  low_detector: { type: "choice", choices: ["rms", "peak"] },
+  low_muted: { type: "boolean" },
+  mid_threshold_db: { type: "number", minimum: -60, maximum: 0 },
+  mid_ratio: { type: "number", minimum: 1, maximum: 20 },
+  mid_knee_db: { type: "number", minimum: 0, maximum: 18 },
+  mid_attack_ms: { type: "number", minimum: 0.1, maximum: 200 },
+  mid_release_ms: { type: "number", minimum: 5, maximum: 2000 },
+  mid_level_db: { type: "number", minimum: -24, maximum: 24 },
+  mid_detector: { type: "choice", choices: ["rms", "peak"] },
+  mid_muted: { type: "boolean" },
+  high_threshold_db: { type: "number", minimum: -60, maximum: 0 },
+  high_ratio: { type: "number", minimum: 1, maximum: 20 },
+  high_knee_db: { type: "number", minimum: 0, maximum: 18 },
+  high_attack_ms: { type: "number", minimum: 0.1, maximum: 200 },
+  high_release_ms: { type: "number", minimum: 5, maximum: 2000 },
+  high_level_db: { type: "number", minimum: -24, maximum: 24 },
+  high_detector: { type: "choice", choices: ["rms", "peak"] },
+  high_muted: { type: "boolean" },
+  output_level_db: { type: "number", minimum: -24, maximum: 12 },
+  balance_percent: { type: "number", minimum: -100, maximum: 100 },
+  bypass_mode: { type: "choice", choices: ["thru", "mute"] },
+  cross_band_link: { type: "number", minimum: 0, maximum: 1 },
+  low_band_audio_high_pass: { type: "boolean" },
+  peak_maximize: { type: "boolean" },
+  mix: { type: "number", minimum: 0, maximum: 1 },
+  low_harmonic_mode: { type: "choice", choices: ["clean", "dist2", "dist3"] },
+  mid_harmonic_mode: { type: "choice", choices: ["clean", "dist2", "dist3"] },
+  high_harmonic_mode: { type: "choice", choices: ["clean", "dist2", "dist3"] },
+});
 const SENSITIVE_TITLE = /(?:path|file|token|secret|password|credential|calibration|recording|model|api[-_ ]?key|authorization|email|https?:\/\/)/i;
+
+function parameterEffectVersion(effectId, sceneSchemaVersion) {
+  if (effectId === "multiband-compressor" && sceneSchemaVersion >= 18) return 2;
+  return PARAMETER_EFFECT_VERSIONS[effectId];
+}
 
 function isRecord(value) {
   if (value === null || typeof value !== "object" || Array.isArray(value)) return false;
@@ -167,6 +213,68 @@ function copyOutputDsp(
   };
 }
 
+function copyMultibandCompressorParameters(values, sceneSchemaVersion) {
+  if (sceneSchemaVersion >= 18) {
+    requireExactKeys(values, Object.keys(MBC_V2_PARAMETER_SCHEMA),
+      "Multiband Compressor parameters");
+    const copied = {};
+    for (const key of Object.keys(MBC_V2_PARAMETER_SCHEMA)) {
+      const field = MBC_V2_PARAMETER_SCHEMA[key];
+      const value = values[key];
+      if (field.type === "boolean") {
+        if (typeof value !== "boolean") {
+          throw new Error(`Multiband Compressor ${key} is invalid.`);
+        }
+      } else if (field.type === "choice") {
+        if (typeof value !== "string" || !field.choices.includes(value)) {
+          throw new Error(`Multiband Compressor ${key} is invalid.`);
+        }
+      } else {
+        requireNumber(value, field.minimum, field.maximum,
+          `Multiband Compressor ${key}`);
+      }
+      copied[key] = value;
+    }
+    if (copied.mid_high_crossover_hz < copied.low_mid_crossover_hz + 10) {
+      throw new Error("Multiband Compressor crossovers must stay at least 10 Hz apart.");
+    }
+    return copied;
+  }
+
+  if (sceneSchemaVersion < 14) {
+    throw new Error("Multiband Compressor scene parameters require schema v14.");
+  }
+  const mixSupported = sceneSchemaVersion >= 15;
+  const harmonicsSupported = sceneSchemaVersion >= 16;
+  requireExactKeys(values,
+    harmonicsSupported
+      ? ["peak_maximize", "mix", "low_harmonic_mode",
+        "mid_harmonic_mode", "high_harmonic_mode"]
+      : mixSupported ? ["peak_maximize", "mix"] : ["peak_maximize"],
+    "Multiband Compressor parameters");
+  if (typeof values.peak_maximize !== "boolean") {
+    throw new Error("Multiband Compressor peak maximizer setting is unsupported.");
+  }
+  const mix = mixSupported
+    ? requireNumber(values.mix, 0, 1, "Multiband Compressor Mix")
+    : 1;
+  const modes = harmonicsSupported
+    ? [values.low_harmonic_mode, values.mid_harmonic_mode,
+      values.high_harmonic_mode]
+    : ["clean", "clean", "clean"];
+  if (modes.some((mode) => !["clean", "dist2", "dist3"].includes(mode))) {
+    throw new Error("Multiband Compressor harmonic mode is unsupported.");
+  }
+  const legacy = { peak_maximize: values.peak_maximize };
+  if (mixSupported) legacy.mix = mix;
+  if (harmonicsSupported) {
+    legacy.low_harmonic_mode = modes[0];
+    legacy.mid_harmonic_mode = modes[1];
+    legacy.high_harmonic_mode = modes[2];
+  }
+  return legacy;
+}
+
 function copyParameters(parameters, sceneSchemaVersion) {
   requireRecord(parameters, "Scene parameters");
   const result = {};
@@ -257,37 +365,9 @@ function copyParameters(parameters, sceneSchemaVersion) {
         gain_db: requireNumber(values.gain_db, -6, 6, "Tone Tilt gain"),
       };
     } else if (effectId === "multiband-compressor") {
-      if (sceneSchemaVersion < 14) {
-        throw new Error("Multiband Compressor scene parameters require schema v14.");
-      }
-      const mixSupported = sceneSchemaVersion >= 15;
-      const harmonicsSupported = sceneSchemaVersion >= 16;
-      requireExactKeys(values,
-        harmonicsSupported
-          ? ["peak_maximize", "mix", "low_harmonic_mode",
-            "mid_harmonic_mode", "high_harmonic_mode"]
-          : mixSupported ? ["peak_maximize", "mix"] : ["peak_maximize"],
-        "Multiband Compressor parameters");
-      if (typeof values.peak_maximize !== "boolean") {
-        throw new Error("Multiband Compressor peak maximizer setting is unsupported.");
-      }
-      const mix = mixSupported
-        ? requireNumber(values.mix, 0, 1, "Multiband Compressor Mix")
-        : 1;
-      const modes = harmonicsSupported
-        ? [values.low_harmonic_mode, values.mid_harmonic_mode,
-          values.high_harmonic_mode]
-        : ["clean", "clean", "clean"];
-      if (modes.some((mode) => !["clean", "dist2", "dist3"].includes(mode))) {
-        throw new Error("Multiband Compressor harmonic mode is unsupported.");
-      }
-      result[effectId] = {
-        peak_maximize: values.peak_maximize,
-        mix,
-        low_harmonic_mode: modes[0],
-        mid_harmonic_mode: modes[1],
-        high_harmonic_mode: modes[2],
-      };
+      result[effectId] = copyMultibandCompressorParameters(
+        values, sceneSchemaVersion,
+      );
     } else if (effectId === "three-band-drive") {
       if (sceneSchemaVersion < 17) {
         throw new Error("Three-Band Drive scene parameters require schema v17.");
@@ -342,6 +422,12 @@ function projectScene(
 ) {
   if (scene === null) return null;
   requireRecord(scene, `Scene ${index + 1}`);
+  const sourceSchemaVersion = Object.hasOwn(scene, "source_schema_version")
+    ? scene.source_schema_version : sceneSchemaVersion;
+  if (!Number.isInteger(sourceSchemaVersion) || sourceSchemaVersion < 10 ||
+      sourceSchemaVersion > sceneSchemaVersion) {
+    throw new Error(`Scene ${index + 1} has an unsupported source schema version.`);
+  }
   if (typeof scene.name !== "string" || !scene.name.trim() || scene.name.length > 32 ||
       !Array.isArray(scene.enabled) || scene.enabled.length !== effectSlotCount ||
       scene.enabled.some((enabled) => typeof enabled !== "boolean")) {
@@ -355,6 +441,7 @@ function projectScene(
   const result = {
     name,
     enabled: scene.enabled.slice(),
+    source_schema_version: sourceSchemaVersion,
     outputDsp: copyOutputDsp(
       scene.outputDsp, allowLegacyOutputDsp, allowSpring, allowSpread,
     ),
@@ -363,16 +450,16 @@ function projectScene(
     result.cleanBoostDb = requireNumber(scene.cleanBoostDb, 0, 24, "Clean Boost", 0.5);
   }
   if (Object.hasOwn(scene, "parameters")) {
-    result.parameters = copyParameters(scene.parameters, sceneSchemaVersion);
+    result.parameters = copyParameters(scene.parameters, sourceSchemaVersion);
   }
   return result;
 }
 
 function projectSceneLibrary(parsed, effectSlotCount) {
   requireRecord(parsed, "Saved scene library");
-  if (![10, 11, 12, 13, 14, 15, 16, SCENE_SCHEMA_VERSION].includes(parsed.schemaVersion) || !Array.isArray(parsed.slots) ||
+  if (![10, 11, 12, 13, 14, 15, 16, 17, SCENE_SCHEMA_VERSION].includes(parsed.schemaVersion) || !Array.isArray(parsed.slots) ||
       parsed.slots.length !== 8) {
-    throw new Error("Share packs currently require saved browser scene schema v10 through v17. Save or import scenes once to migrate older data.");
+    throw new Error("Share packs currently require saved browser scene schema v10 through v18. Save or import scenes once to migrate older data.");
   }
   const slots = parsed.slots.map((scene, index) =>
     projectScene(scene, index, parsed.schemaVersion, effectSlotCount,
@@ -382,7 +469,9 @@ function projectSceneLibrary(parsed, effectSlotCount) {
   return { schemaVersion: SCENE_SCHEMA_VERSION, slots };
 }
 
-function dependencyReferences(sceneLibrary, effectSlots) {
+function dependencyReferences(
+  sceneLibrary, effectSlots, sourceSchemaVersion = SCENE_SCHEMA_VERSION,
+) {
   const parameterEffects = new Set();
   for (const scene of sceneLibrary.slots) {
     if (!scene) continue;
@@ -398,7 +487,7 @@ function dependencyReferences(sceneLibrary, effectSlots) {
     },
     parameter_effects: [...parameterEffects].sort().map((id) => ({
       id,
-      version: PARAMETER_EFFECT_VERSIONS[id],
+      version: parameterEffectVersion(id, sourceSchemaVersion),
     })),
     external_assets: [],
   };
@@ -427,7 +516,7 @@ export function buildPortableSceneShare(savedText, effectSlots = effectSlotRefer
 function validateShareDocument(documentValue, currentEffectSlots) {
   requireExactKeys(documentValue, ["format", "share_schema_version", "schemaVersion", "dependencies", "slots"], "Scene share file");
   if (documentValue.format !== FORMAT || documentValue.share_schema_version !== SHARE_SCHEMA_VERSION ||
-      ![10, 11, 12, 13, 14, 15, 16, SCENE_SCHEMA_VERSION].includes(documentValue.schemaVersion)) {
+      ![10, 11, 12, 13, 14, 15, 16, 17, SCENE_SCHEMA_VERSION].includes(documentValue.schemaVersion)) {
     throw new Error("This scene share file version is not supported.");
   }
   requireExactKeys(documentValue.dependencies, ["effect_catalog", "parameter_effects", "external_assets"], "Dependencies");
@@ -445,7 +534,7 @@ function validateShareDocument(documentValue, currentEffectSlots) {
       dependencies.parameter_effects.some((item) => {
         return !isRecord(item) || Object.keys(item).sort().join(",") !== "id,version" ||
           !Object.hasOwn(PARAMETER_EFFECT_VERSIONS, item.id) ||
-          PARAMETER_EFFECT_VERSIONS[item.id] !== item.version;
+          parameterEffectVersion(item.id, documentValue.schemaVersion) !== item.version;
       })) {
     throw new Error("Scene share file has an unsupported parameter dependency.");
   }
@@ -453,7 +542,9 @@ function validateShareDocument(documentValue, currentEffectSlots) {
     schemaVersion: documentValue.schemaVersion,
     slots: documentValue.slots,
   }, currentEffectSlots.length);
-  const expected = dependencyReferences(sceneLibrary, currentEffectSlots);
+  const expected = dependencyReferences(
+    sceneLibrary, currentEffectSlots, documentValue.schemaVersion,
+  );
   if (stableJson(dependencies) !== stableJson(expected)) {
     throw new Error("Scene dependency references do not match the saved settings.");
   }
@@ -469,7 +560,7 @@ export async function importPortableSceneShare(documentValue, currentEffectSlots
   const transfer = new DataTransfer();
   transfer.items.add(new File([
     JSON.stringify(sceneLibrary),
-  ], "multifx-shared-scenes-v17.json", { type: "application/json" }));
+  ], "multifx-shared-scenes-v18.json", { type: "application/json" }));
   input.files = transfer.files;
   input.dispatchEvent(new Event("change", { bubbles: true }));
   return { populatedSlots: sceneLibrary.slots.filter(Boolean).length };
