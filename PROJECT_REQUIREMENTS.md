@@ -220,8 +220,18 @@ latency, and memory reporting aligned across the interface and DSP.
   not implemented. These storage and assignment operations add 0%
   audio-callback DSP, no callback buffer or PCM conversion, and no fixed
   latency. Interface-profile persistence, Windows/Linux graphical workflows,
-  Android app integration, and temporary validation memory/import-refresh CPU
-  measurements remain open.
+  Android app integration, and wider host-library parity remain open. The
+  repeatable `bench-nam-model-library-pack` control-path run uses only the
+  repository-local 665,758-byte NAM Core A2 fixture on a Ryzen 9 5950X Linux
+  host. Across 1/2/8 metadata-varied fixture models, median pack import times
+  are 38.047/68.640/290.674 ms and complete-scan times are
+  17.741/35.582/141.129 ms. Its 1 ms sampled process RSS peaks are
+  9.04/9.05/9.09 MB; maximum observed growth above the operation baseline was
+  3.79/3.37/3.33 MB for import and 0.045/0.045/0.053 MB for complete scans.
+  These include process/runtime baseline and can miss sub-millisecond peaks.
+  This is not a maximum-quota pack, cross-model-shape, Windows performance, or
+  physical-device measurement. Operations stay off the audio callback and add
+  0% callback DSP.
 - The browser-local Cabinet IR library may store up to 64 user recommendations
   keyed by the complete NAM model SHA-256 and the exact indexed IR SHA-256. A
   persisted lock suppresses automatic recommendation changes; persisted bypass

@@ -11,6 +11,7 @@ import platform
 import shutil
 import subprocess
 import sys
+import tempfile
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -896,6 +897,49 @@ def bench_nam_model_runtime(cmake: str) -> None:
          "--input-calibration-reference-dbu", "20.76"])
 
 
+def bench_nam_model_library_pack(cmake: str) -> None:
+    configure(cmake)
+    target = "tabletfx_nam_model_library_pack_bench"
+    run([cmake, "--build", str(BUILD_DIR), "--target", target,
+         "--parallel", str(min(4, os.cpu_count() or 1))])
+    print(f"CPU: {cpu_name()}")
+    executable = BUILD_DIR / (target + (".exe" if os.name == "nt" else ""))
+    for model_count in (1, 2, 8):
+        print(f"NAM pack benchmark scenario: {model_count} local models")
+        run([str(executable), "--models", str(model_count)])
+
+
+def test_windows_nam_model_library_pack_bench() -> None:
+    wine = shutil.which("wine")
+    if wine is None:
+        raise SystemExit("Windows NAM pack benchmark smoke requires Wine")
+    executable = WINDOWS_TEST_BUILD_DIR / "tabletfx_nam_model_library_pack_bench.exe"
+    if not executable.is_file():
+        raise SystemExit(f"Windows NAM pack benchmark is missing: {executable}")
+    with tempfile.TemporaryDirectory(prefix="multifx-nam-pack-bench-wine-") as prefix:
+        environment = os.environ.copy()
+        environment["WINEPREFIX"] = prefix
+        environment.setdefault("WINEDEBUG", "-all")
+        fixture = ROOT / "third_party/NeuralAmpModelerCore/example_models/A2.nam"
+        wine_fixture = "Z:" + str(fixture.resolve()).replace("/", "\\")
+        result = subprocess.run(
+            [wine, str(executable), "--smoke", "--fixture", wine_fixture],
+            cwd=ROOT, env=environment,
+            capture_output=True, text=True, check=False,
+        )
+    if result.stdout:
+        print(result.stdout, end="")
+    if result.stderr:
+        print(result.stderr, file=sys.stderr, end="")
+    required = ("audio_callback_dsp_pct=0", "operation=import",
+                "operation=complete_scan", "smoke=passed")
+    if result.returncode != 0 or any(value not in result.stdout for value in required):
+        raise SystemExit(
+            f"Windows NAM pack benchmark smoke failed with status {result.returncode}"
+        )
+    print("Windows NAM pack benchmark smoke passed under Wine.")
+
+
 def bench_nam_model_quality(cmake: str) -> None:
     configure(cmake)
     target = "tabletfx_nam_model_runtime_bench"
@@ -1003,6 +1047,8 @@ def main() -> None:
             "bench-guitar-graphic-eq",
             "bench-adt-spread",
             "bench-nam-model-runtime",
+            "bench-nam-model-library-pack",
+            "test-windows-nam-model-library-pack-bench",
             "bench-nam-model-quality",
             "bench-preset-graph-runtime",
             "bench-output-dsp",
@@ -1397,6 +1443,10 @@ def main() -> None:
         bench_adt_spread(cmake)
     elif action == "bench-nam-model-runtime":
         bench_nam_model_runtime(cmake)
+    elif action == "bench-nam-model-library-pack":
+        bench_nam_model_library_pack(cmake)
+    elif action == "test-windows-nam-model-library-pack-bench":
+        test_windows_nam_model_library_pack_bench()
     elif action == "bench-nam-model-quality":
         bench_nam_model_quality(cmake)
     elif action == "bench-preset-graph-runtime":
