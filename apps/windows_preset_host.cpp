@@ -72,6 +72,7 @@ struct Options final {
     std::optional<NamSelection> initial_nam_selection;
     std::optional<NamSelection> offline_nam_assignment;
     std::optional<NamImport> nam_import;
+    std::vector<tabletfx::nam::UserNamModelPackSource> nam_pack_sources;
     std::optional<std::string> nam_import_origin;
     std::optional<std::string> nam_import_license;
     std::optional<std::string> nam_import_attribution;
@@ -84,6 +85,8 @@ struct Options final {
     bool calibration_reference_level_set = false;
     bool list_cabinet_irs = false;
     bool list_nam_models = false;
+    bool import_nam_pack = false;
+    bool list_nam_packs = false;
     bool help = false;
 };
 
@@ -108,7 +111,8 @@ void print_usage(const char* executable) {
                  " [--list-cabinet-irs]\n"
                  " [--nam-library-user DIR] [--nam-stage STAGE_ID]"
                  " [--nam-model-select SLOT_1_TO_9 RELATIVE_PATH STAGE_ID]"
-                 " [--list-nam-models]\n"
+                 " [--list-nam-models] [--list-nam-packs]\n"
+                 " [--import-nam-pack --nam-pack-model SOURCE LABEL ...]"
                  " [--calibration-reference-recording WAV"
                  " --calibration-reference-dbu DBU]\n"
                  " [--calibration-recording-channel INDEX]"
@@ -123,6 +127,13 @@ void print_usage(const char* executable) {
                  " [--cabinet-ir-library-factory DIR]\n"
               << "       " << executable
               << " --list-nam-models --nam-library-user DIR\n"
+              << "       " << executable
+              << " --list-nam-packs --nam-library-user DIR\n"
+              << "       " << executable
+              << " --import-nam-pack --nam-pack-model SOURCE LABEL"
+                 " [--nam-pack-model SOURCE LABEL ...]"
+                 " --nam-origin TEXT --nam-license TEXT"
+                 " --nam-attribution TEXT --nam-library-user DIR\n"
               << "       " << executable
               << " --import-nam-model SLOT_1_TO_9 SOURCE LABEL"
                  " --nam-origin TEXT --nam-license TEXT"
@@ -241,6 +252,20 @@ void print_nam_entry(const tabletfx::nam::UserNamModelLibraryEntry& entry) {
     std::cout << '\n';
 }
 
+void print_nam_pack(const tabletfx::nam::UserNamModelPack& pack) {
+    std::cout << "pack=" << pack.id << " models=" << pack.entries.size() << '\n';
+    for (const auto& entry : pack.entries) {
+        std::cout << "  path=" << entry.relative_path.generic_string()
+                  << " sha256=" << entry.sha256
+                  << " bytes=" << entry.byte_length
+                  << " label=" << entry.label;
+        print_nam_provenance_field("origin", entry.provenance.origin);
+        print_nam_provenance_field("license", entry.provenance.license);
+        print_nam_provenance_field("attribution", entry.provenance.attribution);
+        std::cout << '\n';
+    }
+}
+
 bool scan_nam_library(const std::filesystem::path& root,
                       tabletfx::nam::UserNamModelLibraryScan& library,
                       std::string& error) {
@@ -254,6 +279,23 @@ bool scan_nam_library(const std::filesystem::path& root,
         return false;
     }
     library = refreshed.snapshot;
+    error.clear();
+    return true;
+}
+
+bool scan_nam_packs(const std::filesystem::path& root,
+                    tabletfx::nam::UserNamModelPackScan& packs,
+                    std::string& error) {
+    const auto refreshed = tabletfx::nam::scan_user_nam_model_packs(root);
+    if (!refreshed.committed || !refreshed.snapshot.complete) {
+        error = refreshed.error.empty()
+            ? (refreshed.snapshot.issues.empty()
+                   ? "NAM pack scan was incomplete"
+                   : refreshed.snapshot.issues.front().message)
+            : refreshed.error;
+        return false;
+    }
+    packs = refreshed.snapshot;
     error.clear();
     return true;
 }
@@ -360,6 +402,24 @@ bool parse_options(int argc, char** argv, Options& options,
             request.label = argv[index + 3];
             options.nam_import = std::move(request);
             index += 3;
+        } else if (argument == "--import-nam-pack") {
+            if (options.import_nam_pack) {
+                error = "--import-nam-pack may be supplied only once";
+                return false;
+            }
+            options.import_nam_pack = true;
+        } else if (argument == "--nam-pack-model") {
+            if (index + 2 >= argc || argv[index + 1][0] == '\0' ||
+                argv[index + 2][0] == '\0' ||
+                std::string_view(argv[index + 1]).starts_with("--") ||
+                std::string_view(argv[index + 2]).starts_with("--")) {
+                error = "--nam-pack-model requires SOURCE and LABEL";
+                return false;
+            }
+            tabletfx::nam::UserNamModelPackSource source;
+            source.source = argv[++index];
+            source.label = argv[++index];
+            options.nam_pack_sources.push_back(std::move(source));
         } else if (argument == "--nam-origin" ||
                    argument == "--nam-license" ||
                    argument == "--nam-attribution") {
@@ -379,6 +439,8 @@ bool parse_options(int argc, char** argv, Options& options,
             *destination = argv[++index];
         } else if (argument == "--list-nam-models") {
             options.list_nam_models = true;
+        } else if (argument == "--list-nam-packs") {
+            options.list_nam_packs = true;
         } else if (argument == "--cabinet-ir-select") {
             if (index + 2 >= argc || argv[index + 1][0] == '\0' ||
                 argv[index + 2][0] == '\0') {
@@ -463,7 +525,13 @@ bool parse_options(int argc, char** argv, Options& options,
     const bool has_nam_provenance = options.nam_import_origin.has_value() ||
         options.nam_import_license.has_value() ||
         options.nam_import_attribution.has_value();
-    if (options.nam_import &&
+    const bool has_nam_import = options.nam_import.has_value() ||
+        options.import_nam_pack;
+    if (options.nam_import && options.import_nam_pack) {
+        error = "--import-nam-model and --import-nam-pack are mutually exclusive";
+        return false;
+    }
+    if (has_nam_import &&
         (!options.nam_import_origin || options.nam_import_origin->empty() ||
          !options.nam_import_license || options.nam_import_license->empty() ||
          !options.nam_import_attribution ||
@@ -471,8 +539,8 @@ bool parse_options(int argc, char** argv, Options& options,
         error = "NAM import requires --nam-origin, --nam-license, and --nam-attribution";
         return false;
     }
-    if (has_nam_provenance && !options.nam_import) {
-        error = "--nam-origin, --nam-license, and --nam-attribution require --import-nam-model";
+    if (has_nam_provenance && !has_nam_import) {
+        error = "--nam-origin, --nam-license, and --nam-attribution require --import-nam-model or --import-nam-pack";
         return false;
     }
     if (options.nam_import) {
@@ -481,9 +549,27 @@ bool parse_options(int argc, char** argv, Options& options,
             *options.nam_import_license,
             *options.nam_import_attribution};
     }
+    if (options.import_nam_pack && options.nam_pack_sources.empty()) {
+        error = "--import-nam-pack requires at least one --nam-pack-model SOURCE LABEL";
+        return false;
+    }
+    if (!options.import_nam_pack && !options.nam_pack_sources.empty()) {
+        error = "--nam-pack-model requires --import-nam-pack";
+        return false;
+    }
+    if (options.import_nam_pack) {
+        const AssetProvenance provenance{
+            *options.nam_import_origin,
+            *options.nam_import_license,
+            *options.nam_import_attribution};
+        for (auto& source : options.nam_pack_sources) {
+            source.provenance = provenance;
+        }
+    }
     if (!options.help && options.preset_paths.empty() &&
         !options.list_cabinet_irs && !options.list_nam_models &&
-        !options.nam_import) {
+        !options.list_nam_packs && !options.nam_import &&
+        !options.import_nam_pack) {
         error = "at least one --preset file is required";
         return false;
     }
@@ -499,7 +585,8 @@ bool parse_options(int argc, char** argv, Options& options,
         error = "--list-cabinet-irs cannot be combined with --cabinet-ir-select";
         return false;
     }
-    if ((options.list_nam_models || options.nam_import) &&
+    if ((options.list_nam_models || options.list_nam_packs ||
+         options.nam_import || options.import_nam_pack) &&
         options.nam_user_library_path.empty()) {
         error = "NAM listing or import requires --nam-library-user DIR";
         return false;
@@ -520,7 +607,8 @@ bool parse_options(int argc, char** argv, Options& options,
         return false;
     }
     if (options.list_nam_models &&
-        (options.nam_import || options.initial_nam_selection ||
+        (options.list_nam_packs || options.nam_import || options.import_nam_pack ||
+         options.initial_nam_selection ||
          options.offline_nam_assignment || !options.preset_paths.empty() ||
          !options.initial_scene.empty() || !options.save_as_path.empty() ||
          !options.nam_runtime_stage_id.empty() ||
@@ -533,8 +621,23 @@ bool parse_options(int argc, char** argv, Options& options,
         error = "--list-nam-models cannot be combined with import, preset, or calibration options";
         return false;
     }
+    if (options.list_nam_packs &&
+        (options.list_nam_models || options.nam_import || options.import_nam_pack ||
+         options.initial_nam_selection || options.offline_nam_assignment ||
+         !options.preset_paths.empty() || !options.initial_scene.empty() ||
+         !options.save_as_path.empty() || !options.nam_runtime_stage_id.empty() ||
+         options.list_cabinet_irs || options.initial_cabinet_ir_selection ||
+         !options.cabinet_ir_user_library_path.empty() ||
+         !options.cabinet_ir_factory_library_path.empty() ||
+         !options.input_calibration_profile_path.empty() ||
+         !options.calibration_reference_recording_path.empty() ||
+         options.calibration_reference_level_set || has_nam_provenance)) {
+        error = "--list-nam-packs cannot be combined with import, preset, or calibration options";
+        return false;
+    }
     if (options.nam_import &&
-        (options.list_nam_models || options.initial_nam_selection ||
+        (options.list_nam_models || options.list_nam_packs || options.import_nam_pack ||
+         options.initial_nam_selection ||
          options.offline_nam_assignment || !options.preset_paths.empty() ||
          !options.initial_scene.empty() || !options.save_as_path.empty() ||
          !options.nam_runtime_stage_id.empty() || options.list_cabinet_irs ||
@@ -545,6 +648,20 @@ bool parse_options(int argc, char** argv, Options& options,
          !options.calibration_reference_recording_path.empty() ||
          options.calibration_reference_level_set)) {
         error = "--import-nam-model cannot be combined with preset or calibration options";
+        return false;
+    }
+    if (options.import_nam_pack &&
+        (options.list_nam_models || options.list_nam_packs || options.nam_import ||
+         options.initial_nam_selection || options.offline_nam_assignment ||
+         !options.preset_paths.empty() || !options.initial_scene.empty() ||
+         !options.save_as_path.empty() || !options.nam_runtime_stage_id.empty() ||
+         options.list_cabinet_irs || options.initial_cabinet_ir_selection ||
+         !options.cabinet_ir_user_library_path.empty() ||
+         !options.cabinet_ir_factory_library_path.empty() ||
+         !options.input_calibration_profile_path.empty() ||
+         !options.calibration_reference_recording_path.empty() ||
+         options.calibration_reference_level_set)) {
+        error = "--import-nam-pack cannot be combined with other NAM, preset, or calibration operations";
         return false;
     }
     if (options.initial_nam_selection && options.offline_nam_assignment) {
@@ -820,6 +937,20 @@ int main(int argc, char** argv) {
         return 0;
     }
 
+    if (options.import_nam_pack) {
+        const auto imported = tabletfx::nam::import_user_nam_model_pack(
+            options.nam_user_library_path, options.nam_pack_sources);
+        if (!imported.committed) {
+            std::cerr << "Could not import NAM model pack: " << imported.error
+                      << '\n';
+            return 1;
+        }
+        std::cout << (imported.reused_existing ? "Reused" : "Imported")
+                  << " NAM pack: ";
+        print_nam_pack(imported.pack);
+        return 0;
+    }
+
     if (options.nam_import) {
         const auto& request = *options.nam_import;
         const auto imported = tabletfx::nam::import_user_nam_model(
@@ -846,6 +977,24 @@ int main(int argc, char** argv) {
             return 0;
         }
         for (const auto& entry : nam_library.entries) print_nam_entry(entry);
+        return 0;
+    }
+
+    if (options.list_nam_packs) {
+        tabletfx::nam::UserNamModelPackScan packs;
+        if (!scan_nam_packs(options.nam_user_library_path, packs, error)) {
+            std::cerr << "Could not scan NAM model packs: " << error << '\n';
+            return 1;
+        }
+        if (packs.packs.empty()) {
+            std::cout << "NAM model pack library is empty.\n";
+        } else {
+            for (const auto& pack : packs.packs) print_nam_pack(pack);
+        }
+        for (const auto& issue : packs.issues) {
+            std::cerr << "NAM model pack skipped " << issue.path << ": "
+                      << issue.message << '\n';
+        }
         return 0;
     }
 

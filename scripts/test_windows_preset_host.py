@@ -160,6 +160,7 @@ def main() -> int:
             ("Usage:", "Controls:", "switch to the next loaded preset",
              "edit a selected stage's numeric or choice parameter",
              "move the selected stage left / right",
+             "--list-nam-packs", "--nam-pack-model SOURCE LABEL",
              "--input-calibration-profile FILE",
              "Input calibration defaults to %LOCALAPPDATA%\\Multifx\\input-calibration.json",
              "--calibration-reference-recording WAV",
@@ -222,6 +223,58 @@ def main() -> int:
         if not nam_source.is_file():
             print(f"NAM host smoke fixture is missing: {nam_source}", file=sys.stderr)
             return 2
+        missing_pack_provenance_library = Path(prefix) / "nam-pack-no-provenance-library"
+        if not run_case(
+            wine,
+            environment,
+            ["--nam-library-user", wine_path(missing_pack_provenance_library),
+             "--import-nam-pack", "--nam-pack-model", wine_path(nam_source),
+             "Local A2 pack fixture"],
+            2,
+            ("NAM import requires --nam-origin, --nam-license, and --nam-attribution",),
+            "stderr",
+        ):
+            return 1
+        if missing_pack_provenance_library.exists():
+            print("Rejected Windows NAM pack import created its library directory", file=sys.stderr)
+            return 1
+
+        empty_pack_library = Path(prefix) / "nam-empty-pack-library"
+        empty_pack_provenance = [
+            "--nam-origin", "https://example.invalid/local-a2.nam",
+            "--nam-license", "CC0-1.0 (test fixture declaration)",
+            "--nam-attribution", "Recorded by the CLI acceptance test",
+        ]
+        if not run_case(
+            wine,
+            environment,
+            ["--nam-library-user", wine_path(empty_pack_library),
+             "--import-nam-pack", *empty_pack_provenance],
+            2,
+            ("--import-nam-pack requires at least one --nam-pack-model SOURCE LABEL",),
+            "stderr",
+        ):
+            return 1
+        if empty_pack_library.exists():
+            print("Rejected empty Windows NAM pack import created its library directory", file=sys.stderr)
+            return 1
+
+        missing_pack_label_library = Path(prefix) / "nam-pack-missing-label-library"
+        if not run_case(
+            wine,
+            environment,
+            ["--nam-library-user", wine_path(missing_pack_label_library),
+             "--import-nam-pack", "--nam-pack-model", wine_path(nam_source),
+             "--list-nam-packs"],
+            2,
+            ("--nam-pack-model requires SOURCE and LABEL",),
+            "stderr",
+        ):
+            return 1
+        if missing_pack_label_library.exists():
+            print("Rejected Windows NAM pack with a missing label created its library directory", file=sys.stderr)
+            return 1
+
         missing_provenance_library = Path(prefix) / "nam-no-provenance-library"
         if not run_case(
             wine,
@@ -242,6 +295,75 @@ def main() -> int:
             "license": "CC0-1.0 (test fixture declaration)",
             "attribution": "Recorded by the CLI acceptance test",
         }
+        second_nam_source = Path(prefix) / "second-a2.nam"
+        first_nam_bytes = nam_source.read_bytes()
+        second_nam_bytes = first_nam_bytes.replace(b'"year": 2026', b'"year": 2025', 1)
+        if second_nam_bytes == first_nam_bytes:
+            print("NAM pack smoke fixture no longer contains its year marker", file=sys.stderr)
+            return 2
+        second_nam_source.write_bytes(second_nam_bytes)
+        pack_library = Path(prefix) / "nam-pack-library"
+        pack_import = subprocess.run(
+            [wine, str(EXE),
+             "--nam-library-user", wine_path(pack_library),
+             "--nam-pack-model", wine_path(nam_source), "Local A2 pack fixture",
+             "--nam-pack-model", wine_path(second_nam_source), "Second A2 pack fixture",
+             "--import-nam-pack",
+             "--nam-origin", provenance["origin"],
+             "--nam-license", provenance["license"],
+             "--nam-attribution", provenance["attribution"]],
+            cwd=ROOT,
+            env=environment,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        pack_match = re.search(
+            r"^Imported NAM pack: pack=([0-9a-f]{64}) models=2$",
+            pack_import.stdout,
+            flags=re.MULTILINE,
+        )
+        if pack_import.returncode != 0 or pack_match is None or "Imported NAM pack:" not in pack_import.stdout:
+            print("Windows preset-host could not import the local NAM pack", file=sys.stderr)
+            print(pack_import.stdout, end="")
+            print(pack_import.stderr, end="", file=sys.stderr)
+            return 1
+        pack_id = pack_match.group(1)
+        pack_hashes = [
+            hashlib.sha256(first_nam_bytes).hexdigest(),
+            hashlib.sha256(second_nam_bytes).hexdigest(),
+        ]
+        for source_bytes, digest in zip((first_nam_bytes, second_nam_bytes), pack_hashes):
+            pack_model = pack_library / ".packs" / pack_id / "models" / f"{digest}.nam"
+            if not pack_model.is_file() or pack_model.read_bytes() != source_bytes:
+                print("Windows NAM pack import changed or omitted a local model", file=sys.stderr)
+                return 1
+        listed_packs = subprocess.run(
+            [wine, str(EXE), "--nam-library-user", wine_path(pack_library),
+             "--list-nam-packs"],
+            cwd=ROOT,
+            env=environment,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if (
+            listed_packs.returncode != 0
+            or re.search(
+                rf"^pack={pack_id} models=2$",
+                listed_packs.stdout,
+                flags=re.MULTILINE,
+            ) is None
+            or any(f"sha256={digest}" not in listed_packs.stdout for digest in pack_hashes)
+            or "label=Local A2 pack fixture" not in listed_packs.stdout
+            or "label=Second A2 pack fixture" not in listed_packs.stdout
+            or any(f"{field}={value}" not in listed_packs.stdout for field, value in provenance.items())
+        ):
+            print("Windows preset-host did not list the imported NAM pack and provenance", file=sys.stderr)
+            print(listed_packs.stdout, end="")
+            print(listed_packs.stderr, end="", file=sys.stderr)
+            return 1
+
         if not run_case(
             wine,
             environment,
@@ -448,6 +570,7 @@ def main() -> int:
         "Windows preset-host CLI smoke test passed (self-contained runtime, "
         "help, invalid options, required arguments, calibration option validation, "
         "missing-file paths, loaded-preset Save As protection, NAM import/list, "
+        "transactional NAM pack import/list, "
         "exact-hash assignment, and failure rollback)"
     )
     return 0

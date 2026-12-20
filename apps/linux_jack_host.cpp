@@ -87,6 +87,7 @@ struct Options {
     };
     std::filesystem::path nam_user_library_path;
     std::optional<std::pair<std::size_t, std::filesystem::path>> nam_import;
+    std::vector<std::pair<std::filesystem::path, std::string>> nam_pack_sources;
     std::optional<std::string> nam_import_origin;
     std::optional<std::string> nam_import_license;
     std::optional<std::string> nam_import_attribution;
@@ -111,6 +112,7 @@ struct Options {
     bool list_effects = false;
     bool list_cabinet_irs = false;
     bool list_nam_models = false;
+    bool list_nam_packs = false;
 };
 
 void print_usage(const char* program) {
@@ -129,8 +131,11 @@ void print_usage(const char* program) {
         << "                         Scan/import exact-hash NAM model slots.\n"
         << "  --list-nam-models      List configured NAM slots and exit.\n"
         << "  --nam-import SLOT FILE Import a supported model into slot 1-9.\n"
+        << "  --nam-pack-source FILE LABEL (repeatable)\n"
+        << "                         Import all listed models as one atomic NAM pack.\n"
+        << "  --list-nam-packs       List complete, verified NAM packs and entries.\n"
         << "  --nam-origin TEXT --nam-license TEXT --nam-attribution TEXT\n"
-        << "                         Required with --nam-import; stored with the exact-hash model.\n"
+        << "                         Required with either NAM import; stored with each exact-hash model.\n"
         << "  --nam-select SLOT SHA256 STAGE-ID\n"
         << "                         Assign an exact model to a saved NAM stage.\n"
         << "  --save-as PATH         Required by --nam-select; writes a new sibling\n"
@@ -247,6 +252,10 @@ bool parse_options(int argc, char** argv, Options& options,
             options.list_nam_models = true;
             continue;
         }
+        if (argument == "--list-nam-packs") {
+            options.list_nam_packs = true;
+            continue;
+        }
         if (argument == "--manual-routing") {
             options.manual_routing = true;
             continue;
@@ -341,6 +350,20 @@ bool parse_options(int argc, char** argv, Options& options,
             options.nam_import = std::pair{
                 static_cast<std::size_t>(slot - 1U),
                 std::filesystem::path(source_text)};
+            continue;
+        }
+        if (argument == "--nam-pack-source") {
+            const auto source_text = next_value("--nam-pack-source");
+            if (!error.empty()) return false;
+            const auto label = next_value("--nam-pack-source");
+            if (!error.empty()) return false;
+            if (source_text.empty() || label.empty() ||
+                source_text.front() == '-' || label.front() == '-') {
+                error = "--nam-pack-source requires a FILE and LABEL that do not start with '-'";
+                return false;
+            }
+            options.nam_pack_sources.emplace_back(
+                std::filesystem::path(source_text), std::string(label));
             continue;
         }
         if (argument == "--nam-origin" || argument == "--nam-license" ||
@@ -529,7 +552,14 @@ bool parse_options(int argc, char** argv, Options& options,
     const bool has_nam_provenance = options.nam_import_origin.has_value() ||
         options.nam_import_license.has_value() ||
         options.nam_import_attribution.has_value();
-    if (options.nam_import &&
+    const bool has_nam_pack_import = !options.nam_pack_sources.empty();
+    const bool has_any_nam_import = options.nam_import.has_value() ||
+        has_nam_pack_import;
+    if (options.nam_import && has_nam_pack_import) {
+        error = "--nam-import and --nam-pack-source cannot be combined";
+        return false;
+    }
+    if (has_any_nam_import &&
         (!options.nam_import_origin || options.nam_import_origin->empty() ||
          !options.nam_import_license || options.nam_import_license->empty() ||
          !options.nam_import_attribution ||
@@ -537,11 +567,11 @@ bool parse_options(int argc, char** argv, Options& options,
         error = "NAM import requires --nam-origin, --nam-license, and --nam-attribution";
         return false;
     }
-    if (has_nam_provenance && !options.nam_import) {
-        error = "--nam-origin, --nam-license, and --nam-attribution require --nam-import";
+    if (has_nam_provenance && !has_any_nam_import) {
+        error = "--nam-origin, --nam-license, and --nam-attribution require a NAM import";
         return false;
     }
-    if (options.nam_import) {
+    if (has_any_nam_import) {
         options.nam_import_provenance = {
             *options.nam_import_origin,
             *options.nam_import_license,
@@ -551,31 +581,35 @@ bool parse_options(int argc, char** argv, Options& options,
         !options.cabinet_ir_user_library_path.empty() ||
         !options.cabinet_ir_factory_library_path.empty();
     const bool has_nam_library_command = options.list_nam_models ||
+        options.list_nam_packs ||
         options.nam_import.has_value() ||
+        has_nam_pack_import ||
         options.initial_nam_selection.has_value();
     const bool has_nam_library = !options.nam_user_library_path.empty();
     if (has_nam_library_command && !has_nam_library) {
         error = "NAM listing, import, or selection requires --nam-model-library-user";
         return false;
     }
-    if (options.list_nam_models &&
-        (preset_mode || options.nam_import || options.initial_nam_selection ||
+    if ((options.list_nam_models || options.list_nam_packs) &&
+        ((options.list_nam_models && options.list_nam_packs) ||
+         preset_mode || options.nam_import || has_nam_pack_import ||
+         options.initial_nam_selection ||
          options.list_cabinet_irs || options.list_scenes || options.list_effects ||
          options.list_ports || options.effect_explicit || options.scene_explicit ||
          !options.save_as_path.empty() ||
          !options.input_calibration_profile_path.empty() ||
          !options.calibration_reference_recording_path.empty())) {
-        error = "--list-nam-models cannot be combined with preset, import, selection, or other listing options";
+        error = "NAM model/pack listing cannot be combined with preset, import, selection, or other listing options";
         return false;
     }
-    if (options.nam_import &&
+    if (has_any_nam_import &&
         (preset_mode || options.initial_nam_selection ||
          options.list_cabinet_irs || options.list_scenes || options.list_effects ||
          options.list_ports || options.effect_explicit || options.scene_explicit ||
          !options.save_as_path.empty() ||
          !options.input_calibration_profile_path.empty() ||
          !options.calibration_reference_recording_path.empty())) {
-        error = "--nam-import cannot be combined with preset, selection, or other listing options";
+        error = "NAM import cannot be combined with preset, selection, or other listing options";
         return false;
     }
     if (options.initial_nam_selection && !preset_mode) {
@@ -736,6 +770,30 @@ void print_nam_models(const tabletfx::nam::UserNamModelLibraryScan& scan) {
     for (const auto& entry : scan.entries) print_nam_model_entry(entry);
     for (const auto& issue : scan.issues) {
         std::cerr << "NAM model skipped " << issue.path << ": "
+                  << issue.message << '\n';
+    }
+}
+
+void print_nam_pack_entry(const tabletfx::nam::UserNamModelPackEntry& entry) {
+    std::cout << "  model path=" << entry.relative_path.generic_string()
+              << " sha256=" << entry.sha256
+              << " bytes=" << entry.byte_length
+              << " label=" << entry.label;
+    print_nam_provenance_field("origin", entry.provenance.origin);
+    print_nam_provenance_field("license", entry.provenance.license);
+    print_nam_provenance_field("attribution", entry.provenance.attribution);
+    std::cout << '\n';
+}
+
+void print_nam_packs(const tabletfx::nam::UserNamModelPackScan& scan) {
+    if (scan.packs.empty()) std::cout << "(no valid NAM packs found)\n";
+    for (const auto& pack : scan.packs) {
+        std::cout << "pack id=" << pack.id << " models=" << pack.entries.size()
+                  << '\n';
+        for (const auto& entry : pack.entries) print_nam_pack_entry(entry);
+    }
+    for (const auto& issue : scan.issues) {
+        std::cerr << "NAM pack skipped " << issue.path << ": "
                   << issue.message << '\n';
     }
 }
@@ -1757,6 +1815,40 @@ int main(int argc, char** argv) {
         std::cerr << "Invalid options: " << error << '\n';
         print_usage(argv[0]);
         return 2;
+    }
+    if (!options.nam_pack_sources.empty()) {
+        std::vector<tabletfx::nam::UserNamModelPackSource> sources;
+        sources.reserve(options.nam_pack_sources.size());
+        for (const auto& [source, label] : options.nam_pack_sources) {
+            sources.push_back({source, label, options.nam_import_provenance});
+        }
+        const auto imported = tabletfx::nam::import_user_nam_model_pack(
+            options.nam_user_library_path, sources);
+        if (!imported.committed) {
+            std::cerr << "Could not import NAM pack: " << imported.error << '\n';
+            return 2;
+        }
+        std::cout << (imported.reused_existing ? "Reused" : "Imported")
+                  << " NAM pack: id=" << imported.pack.id
+                  << " models=" << imported.pack.entries.size() << '\n';
+        for (const auto& entry : imported.pack.entries) {
+            print_nam_pack_entry(entry);
+        }
+        return 0;
+    }
+    if (options.list_nam_packs) {
+        const auto refreshed = tabletfx::nam::scan_user_nam_model_packs(
+            options.nam_user_library_path);
+        if (!refreshed.committed || !refreshed.snapshot.complete) {
+            std::cerr << "Could not scan NAM pack library: "
+                      << (refreshed.error.empty()
+                              ? "scan did not produce a complete snapshot"
+                              : refreshed.error)
+                      << '\n';
+            return 2;
+        }
+        print_nam_packs(refreshed.snapshot);
+        return 0;
     }
     if (options.nam_import) {
         const auto& [slot_index, source] = *options.nam_import;

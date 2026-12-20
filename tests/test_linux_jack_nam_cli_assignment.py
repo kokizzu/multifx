@@ -140,6 +140,14 @@ def prepare_input(root: Path, model_bytes: bytes, digest: str) -> tuple[Path, by
     return input_path, expected_bytes
 
 
+def make_second_model_fixture(root: Path, model_bytes: bytes) -> Path:
+    marker = b'"year": 2026'
+    require(marker in model_bytes, "local A2 fixture metadata marker is missing")
+    path = root / "second-a2.nam"
+    path.write_bytes(model_bytes.replace(marker, b'"year": 2025', 1))
+    return path
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--host", type=Path, required=True)
@@ -278,6 +286,109 @@ def main() -> int:
             "Linux provenance backfill changed existing declarations or model bytes",
         )
 
+        pack_root = root / "pack-without-provenance"
+        rejected_pack = run_host(
+            host,
+            "--nam-model-library-user",
+            str(pack_root),
+            "--nam-pack-source",
+            str(model_path),
+            "Unattributed pack model",
+        )
+        require(
+            rejected_pack.returncode == 2
+            and "NAM import requires --nam-origin, --nam-license, and --nam-attribution"
+            in rejected_pack.stderr
+            and not pack_root.exists(),
+            "NAM pack import without provenance was not rejected before filesystem mutation",
+        )
+
+        missing_pack_label_root = root / "pack-with-option-as-label"
+        missing_pack_label = run_host(
+            host,
+            "--nam-model-library-user",
+            str(missing_pack_label_root),
+            "--nam-pack-source",
+            str(model_path),
+            "--list-nam-packs",
+        )
+        require(
+            missing_pack_label.returncode == 2
+            and "--nam-pack-source requires a FILE and LABEL that do not start with '-'"
+            in missing_pack_label.stderr
+            and not missing_pack_label_root.exists(),
+            "option flag was consumed as the pack source label or created a library",
+        )
+
+        option_pack_source_root = root / "pack-with-option-as-source"
+        option_pack_source = run_host(
+            host,
+            "--nam-model-library-user",
+            str(option_pack_source_root),
+            "--nam-pack-source",
+            "--list-nam-packs",
+            "Misparsed source label",
+        )
+        require(
+            option_pack_source.returncode == 2
+            and "--nam-pack-source requires a FILE and LABEL that do not start with '-'"
+            in option_pack_source.stderr
+            and not option_pack_source_root.exists(),
+            "option flag was accepted as a pack source path or created a library",
+        )
+
+        pack_library = root / "pack-library"
+        second_model = make_second_model_fixture(root, model_bytes)
+        pack_provenance = {
+            "origin": "repository-local A2 fixtures",
+            "license": "fixture terms remain external",
+            "attribution": "NeuralAmpModelerCore example_models/A2.nam",
+        }
+        imported_pack = run_host(
+            host,
+            "--nam-model-library-user",
+            str(pack_library),
+            "--nam-pack-source",
+            str(model_path),
+            "Local A2 fixture",
+            "--nam-pack-source",
+            str(second_model),
+            "Second A2 fixture",
+            "--nam-origin",
+            pack_provenance["origin"],
+            "--nam-license",
+            pack_provenance["license"],
+            "--nam-attribution",
+            pack_provenance["attribution"],
+        )
+        require(
+            imported_pack.returncode == 0
+            and "Imported NAM pack: id=" in imported_pack.stdout
+            and "models=2" in imported_pack.stdout
+            and "label=Local A2 fixture" in imported_pack.stdout
+            and "label=Second A2 fixture" in imported_pack.stdout,
+            "Linux CLI did not import and report both NAM pack entries: "
+            + imported_pack.stderr.strip(),
+        )
+        listed_packs = run_host(
+            host,
+            "--nam-model-library-user",
+            str(pack_library),
+            "--list-nam-packs",
+        )
+        require(
+            listed_packs.returncode == 0
+            and "pack id=" in listed_packs.stdout
+            and "models=2" in listed_packs.stdout
+            and "label=Local A2 fixture" in listed_packs.stdout
+            and "label=Second A2 fixture" in listed_packs.stdout
+            and all(
+                f"{field}={value}" in listed_packs.stdout
+                for field, value in pack_provenance.items()
+            ),
+            "Linux NAM pack list omitted a model or its provenance",
+        )
+
         good_root = root / "success"
         input_path, source_before = prepare_input(good_root, model_bytes, digest)
         output_path = good_root / "assigned.preset.json"
@@ -396,7 +507,8 @@ def main() -> int:
 
     print(
         "Linux JACK NAM CLI assignment passed: exact-hash Save As, byte/hash "
-        "verification, source preservation, and bad-hash/missing-stage rollback."
+        "verification, source preservation, pack import/list with provenance, "
+        "and bad-hash/missing-stage rollback."
     )
     return 0
 
