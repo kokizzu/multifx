@@ -8057,13 +8057,34 @@ AudioWorklet restart during on/off switching. The existing single endpoint
 decode, shared Float32 graph, and final endpoint encode remain in place; no
 effect performs intermediate ADC/DAC or PCM conversion.
 
-The browser exposes all seven controls; Windows currently offers a
-startup-only `--three-band-drive-post-eq-db` option. Neither route persists the
-values in presets yet. Linux and Android live-host controls, custom IR file
-loading/replacement, measured FIR-to-Low/dry phase alignment, and physical
-endpoint listening remain open. This project-authored EQ is not a ToneGrid DSP
-or sound-parity claim; the source reference is on the unmerged
-`feature/bassv1` branch.
+The 23 ordinary ThreeBandDrive controls now persist in native preset schema v1,
+browser scene schema v17, and the browser native-v10 preset/share flow. The
+browser requires all 23 typed base values; partial scene overrides are merged
+against the base and checked for field types, ranges, choices, and at least
+100 Hz between crossovers before mutation. The strict scene importer rejects
+the new effect in older schemas, while older saved scenes without the effect
+remain loadable. `make -s web-test-scene-share`, `web-test-preset-share`,
+`web-test-diagnostics`, `web-test-three-band-drive`, and
+`web-test-effect-switch-continuity-cached` pass with local prerecorded
+Guitar-TECHS DI. The cached 1:06 continuity run kept the existing AudioWorklet
+and chain/WASM memory stable through effect and preset changes. The active
+browser effect state is 8,368 B; optional 4x processing still adds 12 frames
+(0.25 ms at 48 kHz). Persistence adds 0% DSP callback work, no audio buffer,
+fixed latency, endpoint conversion, or per-effect ADC/DAC. Browser callback CPU
+remains unmeasured because only four timing callbacks were usable, below the
+64-sample minimum.
+
+A separate `make -s bench-three-band-drive` run at 48 kHz stereo/128 frames
+measured p95 callback-budget use of 0.2659% for default Soft/Soft, 2.4267% for
+4x Fuzz/Fizz, 4.0955% for the 512-tap Mid+High FIR, and 7.0794% for 4x plus FIR
+and seven-band post-EQ. Each profile used 8,544 B state with no callback
+allocations or misses in 20,000 calls. The table above is a separate earlier
+run and retains its own percentile distribution. These are isolated native
+processor timings, not a browser or target-device CPU estimate. Linux and
+Android live-host controls, custom IR file import/replacement, measured
+FIR-to-Low/dry phase alignment, and physical endpoint listening remain open.
+This project-authored EQ is not a ToneGrid DSP or sound-parity claim; its source
+reference is on the unmerged `feature/bassv1` branch.
 
 ## NAM A2 Full/Lite model quality (2026-12-20)
 

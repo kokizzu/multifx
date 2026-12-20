@@ -1410,6 +1410,23 @@ verify-tonegrid-tridrive-browser-checkpoint:
 test-tonegrid-tridrive-browser-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_tridrive_browser_checkpoint.py
 
+# Record the published ThreeBandDrive native-preset and browser-scene state.
+.PHONY: plan-tonegrid-tridrive-persistence-checkpoint \
+	apply-tonegrid-tridrive-persistence-checkpoint \
+	verify-tonegrid-tridrive-persistence-checkpoint \
+	test-tonegrid-tridrive-persistence-checkpoint
+plan-tonegrid-tridrive-persistence-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_tridrive_persistence_checkpoint.py plan
+
+apply-tonegrid-tridrive-persistence-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_tridrive_persistence_checkpoint.py apply
+
+verify-tonegrid-tridrive-persistence-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_tridrive_persistence_checkpoint.py verify
+
+test-tonegrid-tridrive-persistence-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_tridrive_persistence_checkpoint.py
+
 # Record tested, project-authored TRI-DRIVE-inspired Mid/High voice modes.
 .PHONY: plan-tonegrid-tridrive-modes-checkpoint \
 	apply-tonegrid-tridrive-modes-checkpoint \
