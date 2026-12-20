@@ -1889,10 +1889,12 @@ if(WIN32)
     add_executable(tabletfx_windows_live_host apps/windows_live_host.cpp)
     target_link_libraries(tabletfx_windows_live_host
         PRIVATE tabletfx_wasapi_live_processor tabletfx_wasapi)
-    add_executable(tabletfx_windows_preset_host apps/windows_preset_host.cpp)
+    add_executable(tabletfx_windows_preset_host
+        apps/windows_preset_host.cpp
+        apps/windows_midi_input.cpp)
     target_link_libraries(tabletfx_windows_preset_host
         PRIVATE tabletfx_wasapi_live_processor tabletfx_wasapi
-                tabletfx_cabinet_ir_library tabletfx_nam_user_library)
+                tabletfx_cabinet_ir_library tabletfx_nam_user_library winmm)
     if(MINGW)
         target_link_options(tabletfx_windows_preset_host PRIVATE
             -static -static-libgcc -static-libstdc++)

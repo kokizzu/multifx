@@ -1,6 +1,8 @@
 #include "tabletfx/audio/preset_document.hpp"
 #include "tabletfx/audio/cabinet_ir_preset_attachment.hpp"
 #include "tabletfx/audio/input_calibration_profile.hpp"
+#include "tabletfx/audio/midi_binding_document.hpp"
+#include "tabletfx/audio/midi_controller.hpp"
 #include "tabletfx/audio/preset_tail_budget.hpp"
 #include "tabletfx/audio/wasapi_backend.hpp"
 #include "tabletfx/audio/wasapi_preset_graph_processor.hpp"
@@ -16,6 +18,9 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+
+#include "windows_midi_input.hpp"
+#include "windows_midi_input_support.hpp"
 
 #include <algorithm>
 #include <charconv>
@@ -51,6 +56,7 @@ struct Options final {
     std::vector<std::filesystem::path> preset_paths;
     std::filesystem::path save_as_path;
     std::filesystem::path input_calibration_profile_path;
+    std::filesystem::path midi_bindings_path;
     std::filesystem::path calibration_reference_recording_path;
     std::filesystem::path cabinet_ir_user_library_path;
     std::filesystem::path cabinet_ir_factory_library_path;
@@ -83,6 +89,7 @@ struct Options final {
     std::optional<std::string> nam_import_license;
     std::optional<std::string> nam_import_attribution;
     std::string nam_runtime_stage_id;
+    std::optional<std::size_t> midi_input_index;
     std::size_t calibration_recording_channel = 0U;
     double calibration_reference_level_dbu = 0.0;
     double calibration_tone_frequency_hz = 1000.0;
@@ -90,6 +97,7 @@ struct Options final {
         input_calibration::ReferenceSource::manual;
     bool calibration_reference_level_set = false;
     bool list_cabinet_irs = false;
+    bool list_midi_inputs = false;
     bool list_nam_models = false;
     bool import_nam_pack = false;
     bool list_nam_packs = false;
@@ -111,6 +119,8 @@ void print_usage(const char* executable) {
     std::cout << "Usage: " << executable
               << " --preset FILE [--preset FILE ...] [--scene ID]"
                  " [--save-as FILE] [--input-calibration-profile FILE]\n"
+                 " [--midi-input INDEX] [--midi-bindings FILE]"
+                 " [--list-midi-inputs]\n"
                  " [--cabinet-ir-library-user DIR]"
                  " [--cabinet-ir-library-factory DIR]"
                  " [--cabinet-ir-select user|factory RELATIVE_PATH]"
@@ -164,6 +174,10 @@ void print_usage(const char* executable) {
               << "  w       save the active preset to the --save-as destination\n"
               << "  i       attach the next verified Cabinet IR and crossfade\n"
               << "  n       attach the next exact-hash NAM model to --nam-stage and crossfade\n"
+              << "  m       learn a MIDI message for the active preset slot\n"
+              << "  k       learn a MIDI message for the selected stage slot\n"
+              << "  r       reload MIDI bindings from disk when Learn is idle\n"
+              << "  x       cancel MIDI Learn\n"
               << "  q       stop audio and quit\n\n"
               << "The host accepts only the native preset graph's supported stages.\n"
               << "Failed preset or scene requests leave the active graph playing.\n"
@@ -172,6 +186,13 @@ void print_usage(const char* executable) {
     std::cout << "Input calibration defaults to %LOCALAPPDATA%\\Multifx\\input-calibration.json;\n"
               << "--input-calibration-profile FILE overrides that per-user file.\n"
               << "Missing or unreadable profiles keep calibration neutral.\n";
+    std::cout << "WinMM MIDI requires an explicit --midi-input INDEX. Bindings default to "
+                 "%LOCALAPPDATA%\\Multifx\\midi-bindings.bin; "
+                 "--midi-bindings FILE overrides it.\n";
+    std::cout << "MIDI targets use zero-based slots: preset slots follow the "
+                 "--preset argument order, and stage slots follow the active "
+                 "preset's stage order. Moving stages changes which effect a "
+                 "saved stage-slot binding controls.\n";
 }
 
 std::optional<std::filesystem::path> default_calibration_profile_path() {
@@ -184,6 +205,34 @@ std::optional<std::filesystem::path> default_calibration_profile_path() {
     local_app_data.resize(written);
     return input_calibration::windows_default_profile_file_path(
         std::filesystem::path(local_app_data));
+}
+
+std::optional<std::filesystem::path> default_midi_bindings_path() {
+    const auto calibration_path = default_calibration_profile_path();
+    if (!calibration_path || calibration_path->parent_path().empty()) {
+        return std::nullopt;
+    }
+    return calibration_path->parent_path() / "midi-bindings.bin";
+}
+
+int list_midi_inputs() {
+    using tabletfx::audio::midi::windows_host::InputDevice;
+    const UINT count = InputDevice::device_count();
+    if (count == 0U) {
+        std::cout << "No WinMM MIDI input devices found.\n";
+        return 0;
+    }
+    for (UINT index = 0U; index < count; ++index) {
+        MIDIINCAPSW capabilities{};
+        const MMRESULT status = InputDevice::device_name(index, capabilities);
+        if (status != MMSYSERR_NOERROR) {
+            std::cout << '[' << index << "] <name unavailable; WinMM status "
+                      << static_cast<unsigned int>(status) << ">\n";
+            continue;
+        }
+        std::wcout << L'[' << index << L"] " << capabilities.szPname << L'\n';
+    }
+    return 0;
 }
 
 bool parse_finite_double(std::string_view text, double& value) noexcept {
@@ -199,6 +248,14 @@ bool parse_size(std::string_view text, std::size_t& value) noexcept {
     const auto result = std::from_chars(text.data(), text.data() + text.size(),
                                         value);
     return result.ec == std::errc{} && result.ptr == text.data() + text.size();
+}
+
+std::optional<std::uint32_t> midi_target_slot_id(
+    const std::size_t slot_index) noexcept {
+    if (slot_index > std::numeric_limits<std::uint32_t>::max()) {
+        return std::nullopt;
+    }
+    return static_cast<std::uint32_t>(slot_index);
 }
 
 bool is_sha256_hex(std::string_view text) noexcept {
@@ -353,6 +410,27 @@ bool parse_options(int argc, char** argv, Options& options,
                 return false;
             }
             options.input_calibration_profile_path = argv[++index];
+        } else if (argument == "--midi-input") {
+            if (index + 1 >= argc) {
+                error = "--midi-input requires a device index";
+                return false;
+            }
+            std::size_t device_index = 0U;
+            if (!parse_size(argv[index + 1], device_index) ||
+                device_index > std::numeric_limits<std::uint32_t>::max()) {
+                error = "--midi-input requires a nonnegative 32-bit device index";
+                return false;
+            }
+            options.midi_input_index = device_index;
+            ++index;
+        } else if (argument == "--midi-bindings") {
+            if (index + 1 >= argc || argv[index + 1][0] == '\0') {
+                error = "--midi-bindings requires a file path";
+                return false;
+            }
+            options.midi_bindings_path = argv[++index];
+        } else if (argument == "--list-midi-inputs") {
+            options.list_midi_inputs = true;
         } else if (argument == "--cabinet-ir-library-user") {
             if (index + 1 >= argc || argv[index + 1][0] == '\0') {
                 error = "--cabinet-ir-library-user requires a directory path";
@@ -606,9 +684,21 @@ bool parse_options(int argc, char** argv, Options& options,
     }
     if (!options.help && options.preset_paths.empty() &&
         !options.list_cabinet_irs && !options.list_nam_models &&
-        !options.list_nam_packs && !options.nam_import &&
+        !options.list_nam_packs && !options.list_midi_inputs &&
+        !options.nam_import &&
         !options.import_nam_pack && !options.offline_nam_pack_assignment) {
         error = "at least one --preset file is required";
+        return false;
+    }
+    if (options.list_midi_inputs &&
+        (!options.preset_paths.empty() || options.midi_input_index.has_value() ||
+         !options.midi_bindings_path.empty())) {
+        error = "--list-midi-inputs cannot be combined with preset or MIDI binding options";
+        return false;
+    }
+    if (!options.midi_bindings_path.empty() &&
+        !options.midi_input_index.has_value()) {
+        error = "--midi-bindings requires an explicit --midi-input INDEX";
         return false;
     }
     const bool has_cabinet_ir_library =
@@ -1016,6 +1106,7 @@ int main(int argc, char** argv) {
         print_usage(argv[0]);
         return 0;
     }
+    if (options.list_midi_inputs) return list_midi_inputs();
 
     if (options.import_nam_pack) {
         const auto imported = tabletfx::nam::import_user_nam_model_pack(
@@ -1349,6 +1440,59 @@ int main(int argc, char** argv) {
         }
     }
 
+    tabletfx::audio::midi::MidiControllerCore midi_controller;
+    tabletfx::audio::midi::windows_host::InputDevice midi_input;
+    std::filesystem::path midi_bindings_path;
+    if (options.midi_input_index.has_value()) {
+        using tabletfx::audio::midi::BindingDocumentStatus;
+        using tabletfx::audio::midi::BindingSet;
+        using tabletfx::audio::midi::windows_host::InputDevice;
+
+        if (*options.midi_input_index >= InputDevice::device_count()) {
+            std::cerr << "Selected WinMM MIDI input index is not available. "
+                         "Run --list-midi-inputs to inspect devices.\n";
+            return 1;
+        }
+        if (!options.midi_bindings_path.empty()) {
+            midi_bindings_path = options.midi_bindings_path;
+        } else {
+            const auto default_path = default_midi_bindings_path();
+            if (!default_path) {
+                std::cerr << "Could not resolve the default MIDI binding path; "
+                             "pass --midi-bindings FILE.\n";
+                return 1;
+            }
+            midi_bindings_path = *default_path;
+        }
+
+        BindingSet loaded_bindings;
+        const auto load_status =
+            tabletfx::audio::midi::load_midi_binding_document_file(
+                midi_bindings_path, loaded_bindings);
+        if (load_status != BindingDocumentStatus::ok &&
+            load_status != BindingDocumentStatus::file_not_found) {
+            std::cerr << "Could not load MIDI bindings from "
+                      << midi_bindings_path.string() << ": document status "
+                      << static_cast<unsigned int>(load_status) << ".\n";
+            return 1;
+        }
+        if (!midi_controller.commit_binding_set_after_persistence(
+                loaded_bindings, true)) {
+            std::cerr << "Could not publish the loaded MIDI binding map.\n";
+            return 1;
+        }
+        if (!midi_input.open(
+                static_cast<std::uint32_t>(*options.midi_input_index),
+                midi_controller, error)) {
+            std::cerr << "Could not open WinMM MIDI input: " << error << '\n';
+            return 1;
+        }
+        std::cout << "WinMM MIDI input " << *options.midi_input_index
+                  << " opened; " << loaded_bindings.size()
+                  << " binding(s) loaded from "
+                  << midi_bindings_path.string() << ".\n";
+    }
+
     WasapiPresetGraphProcessor processor;
     WasapiBackend backend;
     WasapiConfig config;
@@ -1402,6 +1546,7 @@ int main(int argc, char** argv) {
     std::string active_scene = options.initial_scene;
     PendingTransition pending;
     bool transition_pending = false;
+    bool midi_learn_armed = false;
 
     std::signal(SIGINT, request_stop);
     std::signal(SIGTERM, request_stop);
@@ -1422,6 +1567,10 @@ int main(int argc, char** argv) {
     if (cabinet_ir_library_configured) std::cout << "i next cabinet IR | ";
     if (!nam_runtime_stage_id.empty()) {
         std::cout << "n next NAM model for " << nam_runtime_stage_id << " | ";
+    }
+    if (midi_input.is_open()) {
+        std::cout << "m preset Learn | k stage Learn | r reload bindings | "
+                     "x cancel Learn | ";
     }
     std::cout << "q quit\n";
 
@@ -1462,6 +1611,100 @@ int main(int argc, char** argv) {
             std::cerr << "Could not prepare preset switch: "
                       << exception.what() << '\n';
             return false;
+        }
+    };
+
+    auto process_midi_event = [&] {
+        if (!midi_input.is_open() || transition_pending) return;
+        using tabletfx::audio::midi::CommandKind;
+        using tabletfx::audio::midi::OutcomeKind;
+
+        const auto outcome = midi_controller.process_next();
+        switch (outcome.kind) {
+        case OutcomeKind::none:
+            return;
+        case OutcomeKind::queue_overflow:
+            std::cerr << "MIDI input queue overflowed; CC state was reset for safe recovery.\n";
+            return;
+        case OutcomeKind::learning_conflict:
+            std::cout << "MIDI Learn source is already assigned; send a different PC or CC.\n";
+            return;
+        case OutcomeKind::learning_capacity:
+            std::cout << "MIDI Learn could not add a binding because the map is full.\n";
+            return;
+        case OutcomeKind::awaiting_learn_commit:
+            return;
+        case OutcomeKind::learn_candidate: {
+            const auto candidate = midi_controller.pending_binding_set();
+            auto status = tabletfx::audio::midi::BindingDocumentStatus::file_write_error;
+            try {
+                status = tabletfx::audio::midi::save_midi_binding_document_file(
+                    midi_bindings_path, candidate);
+            } catch (const std::exception&) {
+                status = tabletfx::audio::midi::BindingDocumentStatus::file_write_error;
+            }
+            const bool persisted =
+                status == tabletfx::audio::midi::BindingDocumentStatus::ok;
+            const bool resolved = midi_controller.resolve_learn(persisted);
+            if (!resolved) {
+                std::cerr << "Could not resolve the pending MIDI Learn candidate.\n";
+            }
+            if (persisted) {
+                if (resolved) midi_learn_armed = false;
+                std::cout << "MIDI Learn saved "
+                          << (outcome.binding.kind ==
+                                      tabletfx::audio::midi::MessageKind::program_change
+                                  ? "Program Change" : "Control Change")
+                          << " on channel "
+                          << static_cast<unsigned int>(outcome.binding.channel)
+                          << " to "
+                          << (outcome.binding.target.kind ==
+                                      tabletfx::audio::midi::TargetKind::preset_slot
+                                  ? "preset slot " : "stage slot ")
+                          << (outcome.binding.target.id + 1U) << ".\n";
+            } else {
+                std::cerr << "Could not persist MIDI Learn (document status "
+                          << static_cast<unsigned int>(status)
+                          << "); Learn remains armed.\n";
+            }
+            return;
+        }
+        case OutcomeKind::command:
+            break;
+        }
+
+        if (outcome.command.kind == CommandKind::recall_preset) {
+            const auto target = static_cast<std::size_t>(outcome.command.target_id);
+            if (target >= presets.size()) {
+                std::cout << "MIDI preset slot " << (target + 1U)
+                          << " is not loaded.\n";
+            } else if (target != active_preset_index) {
+                (void)request_transition(presets[target], target, {});
+            }
+            return;
+        }
+        if (outcome.command.kind != CommandKind::toggle_pedal) return;
+
+        const auto target = static_cast<std::size_t>(outcome.command.target_id);
+        if (target >= active_document.stages.size()) {
+            std::cout << "MIDI stage slot " << (target + 1U)
+                      << " is not present in the active preset.\n";
+            return;
+        }
+        std::vector<Stage> stages;
+        if (!scene_stages(active_document, active_scene, stages, error) ||
+            stages.size() != active_document.stages.size()) {
+            std::cerr << "Could not resolve the MIDI target stage: " << error << '\n';
+            return;
+        }
+        PresetDocument modified = presets[active_preset_index];
+        const std::string& stage_id = active_document.stages[target].id;
+        if (!set_stage_enabled(modified, active_scene, stage_id,
+                               !stages[target].enabled, error)) {
+            std::cerr << "Could not toggle MIDI target stage: " << error << '\n';
+        } else if (request_transition(
+                       modified, active_preset_index, active_scene, true)) {
+            selected_stage = target;
         }
     };
 
@@ -1538,6 +1781,69 @@ int main(int argc, char** argv) {
                                   << " for stage=" << nam_runtime_stage_id
                                   << " through the gapless graph handoff.\n";
                         nam_cursor = (nam_cursor + 1U) % nam_library.entries.size();
+                    }
+                }
+            } else if (key == 'm' || key == 'M') {
+                if (!midi_input.is_open()) {
+                    std::cout << "Start with --midi-input INDEX to enable MIDI Learn.\n";
+                } else if (const auto target =
+                               midi_target_slot_id(active_preset_index);
+                           !target) {
+                    std::cout << "Active preset slot cannot be represented by MIDI binding IDs.\n";
+                } else if (!midi_controller.start_learning(
+                               tabletfx::audio::midi::Target::preset_slot(*target))) {
+                    std::cout << "MIDI Learn is already waiting for a message.\n";
+                } else {
+                    midi_learn_armed = true;
+                    std::cout << "MIDI Learn armed for preset slot "
+                              << (active_preset_index + 1U)
+                              << "; send a Program Change or Control Change.\n";
+                }
+            } else if (key == 'k' || key == 'K') {
+                if (!midi_input.is_open()) {
+                    std::cout << "Start with --midi-input INDEX to enable MIDI Learn.\n";
+                } else if (selected_stage >= active_document.stages.size()) {
+                    std::cout << "Select a stage before starting MIDI Learn.\n";
+                } else if (const auto target =
+                               midi_target_slot_id(selected_stage);
+                           !target) {
+                    std::cout << "Selected stage slot cannot be represented by MIDI binding IDs.\n";
+                } else if (!midi_controller.start_learning(
+                               tabletfx::audio::midi::Target::pedal(*target))) {
+                    std::cout << "MIDI Learn is already waiting for a message.\n";
+                } else {
+                    midi_learn_armed = true;
+                    std::cout << "MIDI Learn armed for stage slot "
+                              << (selected_stage + 1U)
+                              << "; send a Program Change or Control Change.\n";
+                }
+            } else if (key == 'x' || key == 'X') {
+                if (midi_input.is_open()) {
+                    midi_controller.cancel_learning();
+                    midi_learn_armed = false;
+                    std::cout << "MIDI Learn cancelled.\n";
+                }
+            } else if (key == 'r' || key == 'R') {
+                if (!midi_input.is_open()) {
+                    std::cout << "Start with --midi-input INDEX to enable MIDI bindings.\n";
+                } else {
+                    const auto reloaded =
+                        tabletfx::audio::midi::windows_host::reload_binding_document(
+                            midi_bindings_path, midi_controller, midi_learn_armed);
+                    using tabletfx::audio::midi::windows_host::BindingReloadStatus;
+                    if (reloaded.status == BindingReloadStatus::reloaded) {
+                        std::cout << "Reloaded " << reloaded.binding_count
+                                  << " MIDI binding(s).\n";
+                    } else if (reloaded.status == BindingReloadStatus::learning_active) {
+                        std::cout << "Cannot reload MIDI bindings while Learn is armed; "
+                                     "press x to cancel Learn first.\n";
+                    } else if (reloaded.status == BindingReloadStatus::document_error) {
+                        std::cerr << "MIDI binding reload failed with document status "
+                                  << static_cast<unsigned int>(reloaded.document_status)
+                                  << "; the active map was preserved.\n";
+                    } else {
+                        std::cerr << "MIDI binding reload was rejected; the active map "
+                                     "was preserved.\n";
                     }
                 }
             } else if (key == 'p' || key == 'P') {
@@ -1774,9 +2080,15 @@ int main(int argc, char** argv) {
                 }
             }
         }
+        process_midi_event();
         std::this_thread::sleep_for(std::chrono::milliseconds(5));
     }
 
+    const MMRESULT midi_close_status = midi_input.close();
+    if (midi_close_status != MMSYSERR_NOERROR) {
+        std::cerr << "WinMM MIDI input shutdown reported status "
+                  << static_cast<unsigned int>(midi_close_status) << ".\n";
+    }
     backend.stop();
     const WasapiCounters counters = backend.counters();
     std::cout << "WASAPI stopped; capture underrun blocks: "

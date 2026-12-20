@@ -1,8 +1,13 @@
 #include "windows_preset_host_support.hpp"
+#include "windows_midi_input_support.hpp"
+
+#include "tabletfx/audio/midi_binding_document.hpp"
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <limits>
 #include <span>
@@ -255,6 +260,184 @@ bool test_parameter_editor_rejects_out_of_range_values() {
     return ok;
 }
 
+bool test_injected_midi_short_messages_reach_bound_commands() {
+    using namespace tabletfx::audio::midi;
+    using tabletfx::audio::midi::windows_host::enqueue_winmm_packed_short_message;
+
+    MidiControllerCore controller;
+    BindingSet bindings;
+    bool ok = expect(bindings.assign(make_binding(
+                         Target::preset_slot(2U), MessageKind::program_change,
+                         1U, 7U)) == BindingStatus::assigned,
+                     "injected MIDI test configures a preset Program Change") &&
+              expect(bindings.assign(make_binding(
+                         Target::pedal(0U), MessageKind::control_change,
+                         3U, 22U)) == BindingStatus::assigned,
+                     "injected MIDI test configures a stage Control Change") &&
+              expect(controller.commit_binding_set_after_persistence(
+                         bindings, true),
+                     "test bindings publish through the persisted-map path");
+
+    constexpr std::uintptr_t program_change = 0x000007c0U;
+    ok = expect(enqueue_winmm_packed_short_message(program_change, controller),
+                "packed WinMM Program Change enters the queue") && ok;
+    auto outcome = controller.process_next();
+    ok = expect(outcome.kind == OutcomeKind::command &&
+                    outcome.command.kind == CommandKind::recall_preset &&
+                    outcome.command.target_id == 2U,
+                "Program Change resolves to the configured zero-based preset slot") && ok;
+
+    constexpr std::uintptr_t control_change = 0x007f16b2U;
+    ok = expect(enqueue_winmm_packed_short_message(control_change, controller),
+                "packed WinMM Control Change enters the queue") && ok;
+    outcome = controller.process_next();
+    ok = expect(outcome.kind == OutcomeKind::command &&
+                    outcome.command.kind == CommandKind::toggle_pedal &&
+                    outcome.command.target_id == 0U,
+                "Control Change resolves to the zero-based stage position slot") && ok;
+
+    constexpr std::uintptr_t note_on = 0x00643c92U;
+    constexpr std::uintptr_t malformed_control = 0x008016b2U;
+    ok = expect(!enqueue_winmm_packed_short_message(note_on, controller),
+                "unsupported MIDI messages are filtered before enqueue") && ok;
+    ok = expect(!enqueue_winmm_packed_short_message(malformed_control, controller),
+                "out-of-range MIDI data bytes are filtered before enqueue") && ok;
+    outcome = controller.process_next();
+    ok = expect(outcome.kind == OutcomeKind::none,
+                "filtered input cannot issue a command") && ok;
+    return ok;
+}
+
+bool test_injected_midi_learn_persists_before_commit() {
+    using namespace tabletfx::audio::midi;
+    using tabletfx::audio::midi::windows_host::enqueue_winmm_packed_short_message;
+
+    const auto unique = std::chrono::steady_clock::now()
+                            .time_since_epoch().count();
+    const auto path = std::filesystem::temp_directory_path() /
+        ("multifx-windows-midi-learn-" + std::to_string(unique) + ".bin");
+    struct Cleanup final {
+        std::filesystem::path path;
+        ~Cleanup() {
+            std::error_code error;
+            std::filesystem::remove(path, error);
+        }
+    } cleanup{path};
+
+    MidiControllerCore controller;
+    const auto target = Target::preset_slot(4U);
+    bool ok = expect(controller.start_learning(target),
+                     "Learn arms a configured preset-slot target");
+    constexpr std::uintptr_t learned_pc = 0x00000bc4U;
+    ok = expect(enqueue_winmm_packed_short_message(learned_pc, controller),
+                "injected learned Program Change enters the queue") && ok;
+    const auto candidate = controller.process_next();
+    ok = expect(candidate.kind == OutcomeKind::learn_candidate &&
+                    candidate.binding.target == target,
+                "Learn proposes a candidate without mutating active bindings") && ok;
+    ok = expect(controller.bindings().size() == 0U,
+                "active map stays unchanged before persistence") && ok;
+
+    const BindingSet pending = controller.pending_binding_set();
+    const auto saved = save_midi_binding_document_file(path, pending);
+    ok = expect(saved == BindingDocumentStatus::ok,
+                "candidate binding document is atomically persisted") && ok;
+    ok = expect(controller.resolve_learn(saved == BindingDocumentStatus::ok),
+                "Learn commits only after successful persistence") && ok;
+
+    BindingSet reloaded;
+    const auto loaded = load_midi_binding_document_file(path, reloaded);
+    ok = expect(loaded == BindingDocumentStatus::ok && reloaded.size() == 1U,
+                "persisted Learn binding can be loaded as a complete map") && ok;
+    MidiControllerCore restored;
+    ok = expect(restored.commit_binding_set_after_persistence(reloaded, true),
+                "reloaded binding map publishes to the controller") && ok;
+    ok = expect(enqueue_winmm_packed_short_message(learned_pc, restored),
+                "the learned PC reaches the restored controller") && ok;
+    const auto recalled = restored.process_next();
+    ok = expect(recalled.kind == OutcomeKind::command &&
+                    recalled.command.kind == CommandKind::recall_preset &&
+                    recalled.command.target_id == 4U,
+                "persisted learned PC recalls its original slot") && ok;
+    return ok;
+}
+
+bool test_midi_binding_reload_is_fail_closed() {
+    using namespace tabletfx::audio::midi;
+    using tabletfx::audio::midi::windows_host::BindingReloadStatus;
+    using tabletfx::audio::midi::windows_host::reload_binding_document;
+
+    const auto unique = std::chrono::steady_clock::now()
+                            .time_since_epoch().count();
+    const auto path = std::filesystem::temp_directory_path() /
+        ("multifx-windows-midi-reload-" + std::to_string(unique) + ".bin");
+    struct Cleanup final {
+        std::filesystem::path path;
+        ~Cleanup() {
+            std::error_code error;
+            std::filesystem::remove(path, error);
+        }
+    } cleanup{path};
+
+    MidiControllerCore controller;
+    BindingSet active;
+    bool ok = expect(active.assign(make_binding(
+                         Target::preset_slot(1U), MessageKind::program_change,
+                         1U, 9U)) == BindingStatus::assigned,
+                     "reload test prepares an existing preset binding") &&
+              expect(controller.commit_binding_set_after_persistence(active, true),
+                     "reload test publishes the original map");
+
+    BindingSet replacement;
+    ok = expect(replacement.assign(make_binding(
+                         Target::pedal(3U), MessageKind::control_change,
+                         2U, 40U)) == BindingStatus::assigned,
+                "reload test prepares a replacement stage binding") && ok;
+    ok = expect(save_midi_binding_document_file(path, replacement) ==
+                    BindingDocumentStatus::ok,
+                "reload test persists a valid replacement document") && ok;
+    auto result = reload_binding_document(path, controller, false);
+    ok = expect(result.status == BindingReloadStatus::reloaded &&
+                    result.binding_count == 1U,
+                "reload publishes a complete valid document") && ok;
+    ok = expect(controller.bindings().find_target(Target::preset_slot(1U)) == nullptr &&
+                    controller.bindings().find_target(Target::pedal(3U)) != nullptr,
+                "successful reload atomically replaces the active map") && ok;
+
+    {
+        std::ofstream malformed(path, std::ios::binary | std::ios::trunc);
+        malformed.put('x');
+        ok = expect(malformed.good(), "reload test writes a malformed document") && ok;
+    }
+    result = reload_binding_document(path, controller, false);
+    ok = expect(result.status == BindingReloadStatus::document_error &&
+                    result.document_status == BindingDocumentStatus::malformed,
+                "malformed reload is rejected") && ok;
+    ok = expect(controller.bindings().find_target(Target::pedal(3U)) != nullptr,
+                "malformed reload preserves the active map") && ok;
+
+    ok = expect(controller.start_learning(Target::preset_slot(4U)),
+                "reload test starts Learn before trying a reload") && ok;
+    result = reload_binding_document(path, controller, true);
+    ok = expect(result.status == BindingReloadStatus::learning_active,
+                "reload is refused while Learn is armed") && ok;
+    ok = expect(controller.bindings().find_target(Target::pedal(3U)) != nullptr,
+                "refused in-session reload preserves bindings during Learn") && ok;
+    controller.cancel_learning();
+
+    std::error_code remove_error;
+    const bool removed = std::filesystem::remove(path, remove_error);
+    ok = expect(removed && !remove_error,
+                "reload test removes its temporary document before missing-file case") && ok;
+    result = reload_binding_document(path, controller, false);
+    ok = expect(result.status == BindingReloadStatus::document_error &&
+                    result.document_status == BindingDocumentStatus::file_not_found,
+                "missing reload file is reported without clearing bindings") && ok;
+    ok = expect(controller.bindings().find_target(Target::pedal(3U)) != nullptr,
+                "missing-file reload preserves the active map") && ok;
+    return ok;
+}
+
 } // namespace
 
 int main() {
@@ -265,9 +448,12 @@ int main() {
         !test_envelope_wah_numeric_parameters_are_editable() ||
         !test_tone_tilt_gain_is_editable_in_windows_presets() ||
         !test_supported_choice_parameters_are_editable() ||
-        !test_parameter_editor_rejects_out_of_range_values()) {
+        !test_parameter_editor_rejects_out_of_range_values() ||
+        !test_injected_midi_short_messages_reach_bound_commands() ||
+        !test_injected_midi_learn_persists_before_commit() ||
+        !test_midi_binding_reload_is_fail_closed()) {
         return 1;
     }
-    std::cout << "Windows preset host support tests passed (8/8)\n";
+    std::cout << "Windows preset host support tests passed (11/11)\n";
     return 0;
 }
