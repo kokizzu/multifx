@@ -70,7 +70,9 @@ struct UserNamModelLibraryImportResult {
 // no-replace rename. The sidecar retains a display label and existing preset
 // provenance fields. The selected NAM Core A2 runtime also verifies mono
 // input/output before publication; the model remains a NAM document and is
-// never treated as recorded audio.
+// never treated as recorded audio. A same-hash reimport may fill empty
+// provenance fields with new user declarations, but cannot replace nonempty
+// declarations, the existing label, or the model bytes.
 [[nodiscard]] UserNamModelLibraryImportResult import_user_nam_model(
     const std::filesystem::path& library_root, std::size_t slot_index,
     const std::filesystem::path& source, std::string label,

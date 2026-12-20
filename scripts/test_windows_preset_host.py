@@ -288,6 +288,59 @@ def main() -> int:
             print("Windows NAM library sidecar lost entered provenance", file=sys.stderr)
             return 1
 
+        sidecar_path = nam_library / "slot-3" / model_match.group(2) / "metadata.json"
+        sidecar["provenance"]["license"] = ""
+        sidecar_path.write_text(json.dumps(sidecar), encoding="utf-8")
+        replacement = {
+            "origin": "changed origin must not replace the declaration",
+            "license": "MIT (user-declared backfill)",
+            "attribution": "changed attribution must not replace the declaration",
+        }
+        if not run_case(
+            wine,
+            environment,
+            ["--nam-library-user", wine_path(nam_library),
+             "--import-nam-model", "4", wine_path(nam_source), "Replacement label",
+             "--nam-origin", replacement["origin"],
+             "--nam-license", replacement["license"],
+             "--nam-attribution", replacement["attribution"]],
+            0,
+            ("Reused NAM model:", f"sha256={model_match.group(2)}"),
+            "stdout",
+        ):
+            return 1
+        expected_provenance = {
+            "origin": provenance["origin"],
+            "license": replacement["license"],
+            "attribution": provenance["attribution"],
+        }
+        listed_after_backfill = subprocess.run(
+            [wine, str(EXE), "--nam-library-user", wine_path(nam_library),
+             "--list-nam-models"],
+            cwd=ROOT,
+            env=environment,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if listed_after_backfill.returncode != 0 or any(
+            f"{field}={value}" not in listed_after_backfill.stdout
+            for field, value in expected_provenance.items()
+        ):
+            print("Windows NAM listing did not show the safe provenance backfill", file=sys.stderr)
+            print(listed_after_backfill.stdout, end="")
+            print(listed_after_backfill.stderr, end="", file=sys.stderr)
+            return 1
+        sidecar = json.loads(sidecar_path.read_text(encoding="utf-8"))
+        library_model = nam_library / "slot-3" / model_match.group(2) / "model.nam"
+        if (
+            sidecar.get("provenance") != expected_provenance
+            or sidecar.get("label") != "Local A2 fixture"
+            or library_model.read_bytes() != nam_source.read_bytes()
+        ):
+            print("Windows provenance backfill changed existing metadata or model bytes", file=sys.stderr)
+            return 1
+
         nam_preset = Path(prefix) / "source-nam-preset.json"
         assigned_preset = Path(prefix) / "assigned-nam-preset.json"
         write_nam_preset(nam_preset)
@@ -315,7 +368,7 @@ def main() -> int:
             print("Saved NAM preset did not contain exactly one model with the listed hash", file=sys.stderr)
             return 1
         selected_model = matching_assets[0]
-        if selected_model.get("provenance") != provenance:
+        if selected_model.get("provenance") != expected_provenance:
             print("Windows assigned NAM asset lost library provenance", file=sys.stderr)
             return 1
         model_bytes = (assigned_preset.parent / selected_model["path"]).read_bytes()

@@ -9,6 +9,7 @@
 #include <cerrno>
 #include <chrono>
 #include <cctype>
+#include <cstdio>
 #include <fstream>
 #include <limits>
 #include <mutex>
@@ -617,6 +618,80 @@ bool publish_directory_no_replace(const fs::path& staged_path,
 #endif
 }
 
+bool replace_file_atomically(const fs::path& staged_path,
+                             const fs::path& destination,
+                             std::string& error) {
+#ifdef _WIN32
+    if (MoveFileExW(staged_path.c_str(), destination.c_str(),
+                    MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) == 0) {
+        error = "NAM library metadata could not be atomically replaced: ";
+        error += std::error_code(static_cast<int>(GetLastError()),
+                                 std::system_category()).message();
+        return false;
+    }
+#else
+    if (std::rename(staged_path.c_str(), destination.c_str()) != 0) {
+        error = "NAM library metadata could not be atomically replaced: ";
+        error += std::error_code(errno, std::generic_category()).message();
+        return false;
+    }
+#endif
+    return true;
+}
+
+bool backfill_empty_sidecar_provenance(
+    const fs::path& root, const UserNamModelLibraryEntry& existing,
+    const audio::preset::AssetProvenance& provenance, std::string& error) {
+    auto merged = existing.provenance;
+    if (merged.origin.empty()) merged.origin = provenance.origin;
+    if (merged.license.empty()) merged.license = provenance.license;
+    if (merged.attribution.empty()) merged.attribution = provenance.attribution;
+    if (merged.origin == existing.provenance.origin &&
+        merged.license == existing.provenance.license &&
+        merged.attribution == existing.provenance.attribution) {
+        return true;
+    }
+
+    const auto staging_root = root / ".staging";
+    if (!ensure_child_directory(root, staging_root, error)) return false;
+    const auto staging_path = create_temporary_directory(staging_root, error);
+    if (staging_path.empty()) return false;
+    TemporaryDirectoryGuard cleanup{staging_path};
+    const auto staged_metadata_path = staging_path / "metadata.json";
+    const auto serialized = serialize_sidecar(
+        existing.slot_index, existing.sha256, existing.byte_length,
+        existing.label, merged, error);
+    if (serialized.empty() ||
+        !write_sidecar_to(staged_metadata_path, serialized, error)) {
+        return false;
+    }
+
+    std::string staged_label;
+    audio::preset::AssetProvenance staged_provenance;
+    if (!read_sidecar(staged_metadata_path, existing.slot_index,
+                      existing.sha256, existing.byte_length, staged_label,
+                      staged_provenance, error)) {
+        return false;
+    }
+
+    std::string current_label;
+    audio::preset::AssetProvenance current_provenance;
+    const auto metadata_path = sidecar_path(existing.absolute_path);
+    if (!read_sidecar(metadata_path, existing.slot_index, existing.sha256,
+                      existing.byte_length, current_label, current_provenance,
+                      error)) {
+        return false;
+    }
+    if (current_label != existing.label ||
+        current_provenance.origin != existing.provenance.origin ||
+        current_provenance.license != existing.provenance.license ||
+        current_provenance.attribution != existing.provenance.attribution) {
+        error = "NAM library metadata changed while provenance was being backfilled";
+        return false;
+    }
+    return replace_file_atomically(staged_metadata_path, metadata_path, error);
+}
+
 /*
  * The final slot entry is one directory containing both model bytes and its
  * metadata. The only publication operation is the no-replace directory rename
@@ -958,6 +1033,16 @@ UserNamModelLibraryImportResult import_user_nam_model(
                                        source_inspection.file_sha256,
                                        limits, result.error);
         if (existing) {
+            if (!backfill_empty_sidecar_provenance(root, *existing, provenance,
+                                                   result.error)) {
+                return result;
+            }
+            if (existing->provenance.origin.empty())
+                existing->provenance.origin = provenance.origin;
+            if (existing->provenance.license.empty())
+                existing->provenance.license = provenance.license;
+            if (existing->provenance.attribution.empty())
+                existing->provenance.attribution = provenance.attribution;
             result.committed = true;
             result.reused_existing = true;
             result.entry = std::move(*existing);

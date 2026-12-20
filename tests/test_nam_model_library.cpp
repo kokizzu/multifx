@@ -114,6 +114,47 @@ void test_import_and_resolve_exact_hash_model() {
             "per-slot libraries did not retain independent model assignments");
 }
 
+void test_duplicate_import_backfills_only_missing_provenance() {
+    TemporaryDirectory temporary;
+    const auto library = temporary.path() / "library";
+    const auto initial = tabletfx::nam::import_user_nam_model(
+        library, 4U, source_fixture(), "Original label",
+        {"existing origin", "", "existing attribution"});
+    require(initial.committed && initial.entry.provenance.origin == "existing origin" &&
+                initial.entry.provenance.license.empty() &&
+                initial.entry.provenance.attribution == "existing attribution",
+            "fixture begins with a partially empty provenance sidecar");
+
+    const auto backfilled = tabletfx::nam::import_user_nam_model(
+        library, 4U, source_fixture(), "Replacement label",
+        {"replacement origin", "user-declared license", "replacement attribution"});
+    require(backfilled.committed && backfilled.reused_existing &&
+                backfilled.entry.label == "Original label" &&
+                backfilled.entry.provenance.origin == "existing origin" &&
+                backfilled.entry.provenance.license == "user-declared license" &&
+                backfilled.entry.provenance.attribution == "existing attribution",
+            "same-hash reimport fills only empty provenance and preserves the label");
+
+    const auto later = tabletfx::nam::import_user_nam_model(
+        library, 4U, source_fixture(), "Ignored later label",
+        {"later origin", "later license", "later attribution"});
+    require(later.committed && later.reused_existing &&
+                later.entry.label == "Original label" &&
+                later.entry.provenance.origin == "existing origin" &&
+                later.entry.provenance.license == "user-declared license" &&
+                later.entry.provenance.attribution == "existing attribution",
+            "later same-hash imports cannot replace any stored provenance");
+
+    const auto refreshed = tabletfx::nam::scan_user_nam_model_library(library);
+    require(refreshed.committed && refreshed.snapshot.complete &&
+                refreshed.snapshot.entries.size() == 1U &&
+                refreshed.snapshot.entries.front().provenance.origin == "existing origin" &&
+                refreshed.snapshot.entries.front().provenance.license == "user-declared license" &&
+                refreshed.snapshot.entries.front().provenance.attribution ==
+                    "existing attribution",
+            "backfilled provenance is durable in the refreshed library index");
+}
+
 void test_rejects_implicit_or_non_48khz_nam_models() {
     TemporaryDirectory temporary;
     const auto missing_rate = temporary.path() / "missing-rate.nam";
@@ -442,6 +483,7 @@ void test_invalid_slot_does_not_create_library_data() {
 int main() {
     try {
         test_import_and_resolve_exact_hash_model();
+        test_duplicate_import_backfills_only_missing_provenance();
         test_rejects_implicit_or_non_48khz_nam_models();
         test_changed_and_missing_files_fail_closed();
         test_async_index_and_incomplete_scan_preserve_last_good();

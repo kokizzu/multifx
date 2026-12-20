@@ -226,6 +226,58 @@ def main() -> int:
             "library sidecar did not retain the entered origin, license, and attribution",
         )
 
+        sidecar["provenance"]["license"] = ""
+        sidecar_path = library_model.parent / "metadata.json"
+        sidecar_path.write_text(json.dumps(sidecar), encoding="utf-8")
+        replacement = {
+            "origin": "changed origin must not replace the declaration",
+            "license": "MIT (user-declared backfill)",
+            "attribution": "changed attribution must not replace the declaration",
+        }
+        duplicate = run_host(
+            host,
+            "--nam-model-library-user",
+            str(library),
+            "--nam-import",
+            "1",
+            str(model_path),
+            "--nam-origin",
+            replacement["origin"],
+            "--nam-license",
+            replacement["license"],
+            "--nam-attribution",
+            replacement["attribution"],
+        )
+        require(
+            duplicate.returncode == 0 and f"sha256={digest}" in duplicate.stdout,
+            "same-hash import did not complete its safe provenance backfill",
+        )
+        expected_provenance = {
+            "origin": provenance["origin"],
+            "license": replacement["license"],
+            "attribution": provenance["attribution"],
+        }
+        listed_after_backfill = run_host(
+            host,
+            "--nam-model-library-user",
+            str(library),
+            "--list-nam-models",
+        )
+        require(
+            listed_after_backfill.returncode == 0
+            and all(
+                f"{field}={value}" in listed_after_backfill.stdout
+                for field, value in expected_provenance.items()
+            ),
+            "Linux listing did not show only the newly filled provenance field",
+        )
+        sidecar = json.loads(sidecar_path.read_text(encoding="utf-8"))
+        require(
+            sidecar.get("provenance") == expected_provenance
+            and library_model.read_bytes() == model_bytes,
+            "Linux provenance backfill changed existing declarations or model bytes",
+        )
+
         good_root = root / "success"
         input_path, source_before = prepare_input(good_root, model_bytes, digest)
         output_path = good_root / "assigned.preset.json"
@@ -276,7 +328,7 @@ def main() -> int:
             selected_asset["kind"] == "nam_model"
             and selected_asset["path"] == f"nam-models/{digest}.nam"
             and selected_asset["sha256"] == digest
-            and selected_asset.get("provenance") == provenance,
+            and selected_asset.get("provenance") == expected_provenance,
             "saved asset reference does not preserve the exact selected hash/path and provenance",
         )
         packaged_model = good_root / selected_asset["path"]
