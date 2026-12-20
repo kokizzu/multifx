@@ -319,10 +319,22 @@ Control Change toggles a zero-based position in the active preset's stage
 order, so moving a stage changes the meaning of that binding. Events enter
 the fixed MIDI queue from the WinMM input callback and dispatch on the
 serialized control thread through prepared no-gap preset/effect handoffs.
-Linux JACK host integration remains a separate pending checkpoint; Android
+Linux JACK now accepts an explicitly named MIDI output source with
+`--list-midi-ports` and `--midi-input-port NAME`. It reads a bounded global
+binding file at startup, using `$XDG_CONFIG_HOME/multifx/midi-bindings.bin`
+or `$HOME/.config/multifx/midi-bindings.bin`, with `--midi-binding-file FILE`
+as an override. Repeatable `--midi-preset-slot SLOT FILE` entries map
+Program Change slots to validated preset documents. Live `midi learn`,
+`midi clear`, and `midi bindings` commands operate on the serialized control
+thread; PC recalls a configured slot and CC toggles a zero-based stage
+position in the active preset. Reordering stages changes the CC target.
+The JACK process callback reads no more than 256 MIDI events and only
+validates/enqueues supported short messages. If a block exceeds that cap, it
+cancels Learn and disables CC toggles until restart while leaving PC recall
+available. The control loop polls every 10 ms while MIDI is enabled; this
+dispatch interval and event-to-sound latency have not been measured. Android
 native integration remains open because this checkout has no app-side host
-shell. Native device selection, startup/reload, Learn, or dispatch are not
-implied for those hosts. MIDI still adds 0% DSP
+shell. MIDI still adds 0% DSP
 callback work, no audio buffers or sample conversions, and no change to the
 one endpoint decode/shared Float32 chain/final endpoint encode rule. Each
 browser effect toggle continues through the existing sample-counted no-gap

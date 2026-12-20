@@ -2651,6 +2651,23 @@ verify-tonegrid-windows-midi-checkpoint:
 test-tonegrid-windows-midi-checkpoint:
 	$(PYTHON) scripts/record_tonegrid_windows_midi_checkpoint.py test
 
+# Native Linux/JACK MIDI host source-adoption checkpoint.
+.PHONY: plan-tonegrid-linux-midi-checkpoint \
+	apply-tonegrid-linux-midi-checkpoint \
+	verify-tonegrid-linux-midi-checkpoint \
+	test-tonegrid-linux-midi-checkpoint
+plan-tonegrid-linux-midi-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_linux_midi_checkpoint.py plan
+
+apply-tonegrid-linux-midi-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_linux_midi_checkpoint.py apply
+
+verify-tonegrid-linux-midi-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_linux_midi_checkpoint.py verify
+
+test-tonegrid-linux-midi-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_linux_midi_checkpoint.py test
+
 # Browser Web MIDI CC Learn and effect-toggle source-adoption checkpoint.
 .PHONY: plan-tonegrid-browser-web-midi-checkpoint \
 	apply-tonegrid-browser-web-midi-checkpoint \

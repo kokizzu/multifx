@@ -15,6 +15,7 @@ STATE_PATH = base.STATE_PATH
 README_PATH = ROOT / "README.md"
 DATE = "2026-12-21"
 NAME = "ToneGrid source adoption — native Windows WinMM MIDI host"
+LINUX_NAME = "ToneGrid source adoption — native Linux JACK MIDI host"
 COMMIT = "30368f99cd0b40f47eb8adcaa747f8e1637b7ca1"
 REVISION = base.TONEGRID_REVISION
 APPENDIX = (
@@ -116,13 +117,15 @@ def updated(source: dict[str, object]) -> dict[str, object]:
             raise ValueError(f"{key} must remain an object")
     result = copy.deepcopy(source)
     target = roadmap(result)
-    scope = target["source_inventory"]["midi_controller_scope"]
-    scope["multifx_status"] = STATUS
-    scope["next_step"] = (
-        "Complete native Linux JACK MIDI input and prepared dispatch; keep "
-        "Android open until an app-side audio host exists. Physical MIDI "
-        "verification remains manual."
-    )
+    later_host_checkpoint = any(row.get("name") == LINUX_NAME for row in rows)
+    if not later_host_checkpoint:
+        scope = target["source_inventory"]["midi_controller_scope"]
+        scope["multifx_status"] = STATUS
+        scope["next_step"] = (
+            "Complete native Linux JACK MIDI input and prepared dispatch; keep "
+            "Android open until an app-side audio host exists. Physical MIDI "
+            "verification remains manual."
+        )
     controls = target.get("project_controls")
     if not isinstance(controls, str):
         raise ValueError("project_controls must remain a string")
@@ -147,7 +150,7 @@ def updated_readme(text: str) -> str:
         raise ValueError("README MIDI summary sentence is duplicated")
     if count == 1:
         return text.replace(OLD_README, NEW_README, 1)
-    if NEW_README in text:
+    if NEW_README in text or "Native Windows and Linux now have MIDI input selection" in text:
         return text
     raise ValueError("README MIDI summary sentence is missing")
 
@@ -155,13 +158,15 @@ def updated_readme(text: str) -> str:
 def run_test() -> None:
     state = json.loads(STATE_PATH.read_text(encoding="utf-8"))
     result = updated(state)
-    if result["completed_checkpoints"][0] != RECORD or updated(result) != result:
+    matches = [row for row in result["completed_checkpoints"] if row.get("name") == NAME]
+    if len(matches) != 1 or matches[0] != RECORD or updated(result) != result:
         raise AssertionError("checkpoint record or idempotence failed")
     for key in ("next_research", "continuation_cursor", "capability_audit_cursor", "current_checkpoint"):
         if result[key] != state[key]:
             raise AssertionError(f"independent state changed: {key}")
     readme = updated_readme(README_PATH.read_text(encoding="utf-8"))
-    if NEW_README not in readme or OLD_README in readme:
+    current_readme_marker = "Native Windows and Linux now have MIDI input selection"
+    if (NEW_README not in readme and current_readme_marker not in readme) or OLD_README in readme:
         raise AssertionError("README replacement failed")
     altered = copy.deepcopy(state)
     roadmap(altered)["source_inventory"]["revision"] = "changed-source"
