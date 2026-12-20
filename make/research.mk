@@ -2755,6 +2755,23 @@ verify-tonegrid-browser-nam-preset-binding-checkpoint:
 test-tonegrid-browser-nam-preset-binding-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_browser_nam_preset_binding_checkpoint.py
 
+# Published browser-local NAM saved-stage assignment research ledger.
+.PHONY: plan-tonegrid-browser-nam-assignment-checkpoint \
+	apply-tonegrid-browser-nam-assignment-checkpoint \
+	verify-tonegrid-browser-nam-assignment-checkpoint \
+	test-tonegrid-browser-nam-assignment-checkpoint
+plan-tonegrid-browser-nam-assignment-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_browser_nam_assignment_checkpoint.py plan
+
+apply-tonegrid-browser-nam-assignment-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_browser_nam_assignment_checkpoint.py apply
+
+verify-tonegrid-browser-nam-assignment-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_browser_nam_assignment_checkpoint.py verify
+
+test-tonegrid-browser-nam-assignment-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_browser_nam_assignment_checkpoint.py
+
 # Browser NAM normalization and Amp EQ live-update research ledger.
 .PHONY: plan-tonegrid-browser-nam-output-settings-checkpoint \
 	apply-tonegrid-browser-nam-output-settings-checkpoint \

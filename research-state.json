@@ -75,6 +75,42 @@
   },
   "completed_checkpoints": [
     {
+      "name": "ToneGrid source adoption — browser saved-stage NAM assignment",
+      "date": "2026-12-20",
+      "category": "browser-local NAM saved-stage assignment",
+      "source_revision": {
+        "branch": "main",
+        "commit": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "tree": "805ded65b61b76758a352598e5baf7a9a2d0cf5f",
+        "verified_at": "2026-12-20"
+      },
+      "feature": "Create a new browser-local preset copy whose single supported NAM stage is assigned to another already-stored, exact-hash local model.",
+      "project_controls": {
+        "eligibility": "Assignment requires one supported saved NAM stage, an available model already in the local IndexedDB library, and nonempty bounded origin, license, and attribution fields.",
+        "copy_and_binding": "The original preset is preserved. The copy points its stage, asset path, library reference, and v2 quality hash at the selected model's exact SHA-256; model bytes are reused rather than copied.",
+        "calibration": "Model-specific input compensation, normalization, tone tilt, Amp EQ, and NAM v2 Full/Lite identity are reset to the new model's safe default. Scene overrides for those model-specific values are removed; other preset and scene data is retained.",
+        "transaction_and_audio": "The IndexedDB transaction validates the existing exact-hash asset/index and byte length while writing the new preset. Creating the copy does not load a model or apply audio. Explicit restore rechecks the exact byte hash while playback is stopped and starts the model bypassed."
+      },
+      "verification": {
+        "browser": "`make -s web-test-preset-library` passes in HeadlessChrome 151. It verifies reload persistence, bounds of 16 presets / 9 models / 1 MiB per preset, exact selected model and Full-quality hash binding, origin/license/attribution persistence, model-specific base and scene calibration reset, original-preset preservation, asset-byte reuse without rewriting, explicit hash-verified restore bypassed, reference cleanup, and zero network/device/AudioContext calls.",
+        "observed_control_path": "The passing run reports 10.395 ms save, 10.300 ms open, 10.300 ms restore, and 36.520 ms import for small browser fixtures. These are control/storage wall times, not DSP CPU. The test uses an 8-byte NAM fixture; large-model throughput and browser heap/RSS are unmeasured.",
+        "dsp_and_conversion": "Assignment adds 0% audio-callback DSP, no effect stage, audio buffer, per-sample work, or PCM conversion. The browser audio graph remains untouched during copy creation; endpoint ADC/DAC and inter-effect conversion are not performed by this library operation."
+      },
+      "remaining": [
+        "Provide equivalent user-facing saved-stage assignment and provenance flows in Windows and Linux applications; Android has no saved-preset application shell yet.",
+        "Expand browser graph editing beyond one final supported NAM stage and the existing supported preset subset.",
+        "Measure production-sized storage behavior and complete physical endpoint, listening, and platform-specific manual checks."
+      ],
+      "official_sources": [
+        "https://github.com/gbenselum/tonegrid-source/commit/d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/UserPedalLibrary.h",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Content/Presets/PresetTransaction.h"
+      ],
+      "qualification": "This is a project-authored extension of Multifx's browser NAM library, not ToneGrid format, source, DSP, UI, or product parity. ToneGrid app source is AGPL-3.0-only; captures, presets, IRs, artwork, and other content have separate terms. No ToneGrid code or content assets were copied.",
+      "implementation_commit": "ae5f7216a45eca1bf6fb100f44859871b0f96199",
+      "status": "Published on origin/main in ae5f7216a45eca1bf6fb100f44859871b0f96199; fresh fetch confirms zero ahead/behind. The focused browser preset-library test passes, including exact-hash assignment and safe restore. Cross-host assignment, full browser graph editing, and manual device/listening checks remain open."
+    },
+    {
       "name": "ToneGrid bassv1 — browser MBC profiles and native-v11 import",
       "date": "2026-12-20",
       "device": "ToneGrid public main was rechecked through GitHub and remains at d1c6c58d9d4c36f3e6686228d0570c43df66004e. feature/bassv1 remains the unmerged comparison commit a148f8d77df108d98e5be14ebc354c0a29e05820.",
