@@ -283,6 +283,92 @@ function namPresetFixture(index, modelHash, modelQuality = null) {
   return preset;
 }
 
+function nativeV11MbcProfilePreset(index) {
+  const preset = fixturePreset(index);
+  preset.schema_version = 11;
+  preset.name = `Local MBC profile ${index}`;
+  preset.output_dsp.reverb = {
+    enabled: false, mode: "room", time_seconds: 1.5,
+    predelay_ms: 12, color_percent: 40, mix_percent: 15,
+  };
+  preset.output_dsp.spread = {
+    enabled: false, offset_ms: 15, wobble_percent: 25,
+    crossover_hz: 130, mix_percent: 100, wobble_enabled: true,
+    crossover_enabled: true, diffuse_enabled: true,
+  };
+  const values = {
+    low_mid_crossover_hz: 160,
+    mid_high_crossover_hz: 2400,
+    crossover_slope: "24db-per-octave",
+    auto_attack_release: false,
+    low_threshold_db: -36,
+    low_ratio: 4,
+    low_knee_db: 4,
+    low_attack_ms: 8,
+    low_release_ms: 95,
+    low_level_db: 1.5,
+    low_detector: "rms",
+    low_muted: false,
+    mid_threshold_db: -34,
+    mid_ratio: 4.2,
+    mid_knee_db: 4,
+    mid_attack_ms: 6,
+    mid_release_ms: 80,
+    mid_level_db: 1,
+    mid_detector: "rms",
+    mid_muted: false,
+    high_threshold_db: -31,
+    high_ratio: 3.2,
+    high_knee_db: 3,
+    high_attack_ms: 3,
+    high_release_ms: 70,
+    high_level_db: 0.5,
+    high_detector: "rms",
+    high_muted: false,
+    output_level_db: -0.5,
+    balance_percent: 0,
+    bypass_mode: "thru",
+    cross_band_link: 0.45,
+    low_band_audio_high_pass: false,
+    peak_maximize: false,
+    mix: 0.68,
+    low_harmonic_mode: "clean",
+    mid_harmonic_mode: "clean",
+    high_harmonic_mode: "clean",
+  };
+  const booleanIds = new Set([
+    "auto_attack_release", "low_muted", "mid_muted", "high_muted",
+    "low_band_audio_high_pass", "peak_maximize",
+  ]);
+  const choiceIds = new Set([
+    "crossover_slope", "low_detector", "mid_detector", "high_detector",
+    "bypass_mode", "low_harmonic_mode", "mid_harmonic_mode",
+    "high_harmonic_mode",
+  ]);
+  preset.stages = [{
+    id: `stage-mbc-v11-${index}`,
+    effect_id: "multiband-compressor",
+    effect_version: 2,
+    enabled: false,
+    parameters: Object.entries(values).map(([id, value]) => ({
+      id,
+      type: booleanIds.has(id) ? "boolean"
+        : choiceIds.has(id) ? "choice" : "number",
+      value,
+    })),
+  }];
+  preset.scenes = [{
+    id: `scene-mbc-v11-${index}`,
+    name: "Profile with sparse override",
+    overrides: [{
+      stage_id: `stage-mbc-v11-${index}`,
+      enabled: true,
+      parameters: [{ id: "mid_ratio", type: "number", value: 3.5 }],
+    }],
+  }];
+  return preset;
+}
+
 function waitFor(predicate, message, timeoutMs = 3000) {
   return new Promise((resolve, reject) => {
     const deadline = performance.now() + timeoutMs;
@@ -610,11 +696,38 @@ async function runAfterReload() {
   assert(select.options.length === 11 && await countLibraryEntries("nam_assets") === 9,
     "Rejecting a tenth unique model must leave preset and asset records unchanged.");
 
+  let v11RecordId = "";
   for (let index = 10; index < 16; index += 1) {
-    dispatchLoadedPreset(fixturePreset(index));
+    dispatchLoadedPreset(index === 15
+      ? nativeV11MbcProfilePreset(index) : fixturePreset(index));
     saveButton().click();
     await waitFor(() => select.options.length === index + 2,
       `Saved preset ${index} should appear in the library.`);
+    if (index === 15) {
+      v11RecordId = select.value;
+      const savedV11Record = await readLibraryEntry("presets", v11RecordId);
+      const savedV11Mbc = savedV11Record?.preset?.stages?.[0];
+      assert(v11RecordId && savedV11Record?.preset?.schema_version === 11 &&
+        savedV11Mbc?.effect_version === 2 && savedV11Mbc.parameters.length === 38 &&
+        savedV11Record.preset.scenes[0].overrides[0].parameters[0].value === 3.5,
+      "The local library should save all 38 native-v11 MBC values and sparse scene overrides.");
+      select.value = v11RecordId;
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+      open.click();
+      await waitFor(() => document.querySelector("#browser-preset-status").value.startsWith(
+        "Loaded Local MBC profile 15",
+      ), "Opening a saved native-v11 MBC profile should reach the preset importer.");
+      const reopenedV11Profile = JSON.parse(
+        await document.querySelector("#browser-preset-file").files[0].text(),
+      );
+      const reopenedV11Mbc = reopenedV11Profile.stages[0];
+      assert(reopenedV11Profile.schema_version === 11 &&
+        reopenedV11Mbc.effect_version === 2 && reopenedV11Mbc.parameters.length === 38 &&
+        reopenedV11Mbc.parameters.find((parameter) =>
+          parameter.id === "mid_ratio")?.value === 4.2 &&
+        reopenedV11Profile.scenes[0].overrides[0].parameters[0].value === 3.5,
+      "Opening should retain all native-v11 MBC profile values and its scene override.");
+    }
   }
   assert(select.options.length === 17,
     "The library should hold at most 16 records plus its placeholder option.");

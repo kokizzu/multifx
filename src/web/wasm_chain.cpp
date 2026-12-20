@@ -76,6 +76,7 @@
 #include "tabletfx/effects/four_band_resonator.hpp"
 #include "tabletfx/effects/harmonic_resonator.hpp"
 #include "tabletfx/effects/multiband_compressor.hpp"
+#include "tabletfx/effects/multiband_compressor_profiles.hpp"
 #include "tabletfx/effects/reverse_delay.hpp"
 #include "tabletfx/effects/ducking_delay.hpp"
 #include "tabletfx/effects/modulated_delay.hpp"
@@ -9297,6 +9298,37 @@ TABLETFX_WASM_EXPORT std::uint32_t tf_parallel_mixer_self_test() noexcept {
     const auto mixed = mixer.process(dry, branch_a, branch_b, output, 1);
     if (!mixed.succeeded() || std::abs(output[0]) > 1.0e-7F) return 2;
     return 0;
+}
+
+TABLETFX_WASM_EXPORT std::uint32_t tf_mbc_profile_count() noexcept {
+    return static_cast<std::uint32_t>(
+        tabletfx::multiband_compressor_profiles::profiles().size());
+}
+
+TABLETFX_WASM_EXPORT const char* tf_mbc_profile_id(
+    std::uint32_t index) noexcept {
+    const auto profile = tabletfx::multiband_compressor_profiles::profile_at(index);
+    return profile.has_value() ? profile->id.data() : nullptr;
+}
+
+TABLETFX_WASM_EXPORT const char* tf_mbc_profile_name(
+    std::uint32_t index) noexcept {
+    const auto profile = tabletfx::multiband_compressor_profiles::profile_at(index);
+    return profile.has_value() ? profile->name.data() : nullptr;
+}
+
+TABLETFX_WASM_EXPORT std::uint32_t tf_mbc_profile_copy(
+    std::uint32_t index, float* output, std::uint32_t output_capacity) noexcept {
+    constexpr auto kValueCount =
+        tabletfx::multiband_compressor_profiles::kBrowserParameterValueCount;
+    if (output == nullptr || output_capacity < kValueCount) return 0U;
+    const auto profile = tabletfx::multiband_compressor_profiles::profile_at(index);
+    if (!profile.has_value()) return 0U;
+    const auto values =
+        tabletfx::multiband_compressor_profiles::browser_parameter_values(
+            profile->parameters);
+    std::copy(values.begin(), values.end(), output);
+    return static_cast<std::uint32_t>(values.size());
 }
 
 TABLETFX_WASM_EXPORT void* tf_chain_create(std::uint32_t sample_rate,

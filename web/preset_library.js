@@ -130,11 +130,19 @@ async function digestSha256(bytes) {
 
 function supportedLoadedPreset(value) {
   if (!objectRecord(value) || value.format !== "multifx.preset" ||
-      ![2, 3, 4, 5, 6, 7, 8, 9, 10].includes(value.schema_version) ||
+      ![2, 3, 4, 5, 6, 7, 8, 9, 10, 11].includes(value.schema_version) ||
       typeof value.id !== "string" ||
       typeof value.name !== "string" || !Array.isArray(value.assets) ||
       presetNamBinding(value) === false || !Array.isArray(value.controllers) ||
       value.controllers.length !== 0) {
+    return false;
+  }
+  const multibandStages = Array.isArray(value.stages)
+    ? value.stages.filter((stage) => stage?.effect_id === "multiband-compressor")
+    : [];
+  if (multibandStages.length > 1 ||
+      multibandStages.some((stage) =>
+        stage.effect_version !== (value.schema_version >= 11 ? 2 : 1))) {
     return false;
   }
   try {

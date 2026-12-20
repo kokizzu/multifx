@@ -1443,6 +1443,51 @@ void test_project_profile_bank_is_complete_bounded_and_preserves_defaults() {
         }
 
         const auto& parameters = profile.parameters;
+        const auto browser_values =
+            multiband_compressor_profiles::browser_parameter_values(parameters);
+        require(multiband_compressor_profiles::kBrowserParameterValueCount ==
+                    browser_values.size(),
+                "profile browser ABI must retain the 38-control MBC shape");
+        require(browser_values[0] == parameters.low_mid_crossover_hz &&
+                    browser_values[1] == parameters.mid_high_crossover_hz &&
+                    browser_values[2] ==
+                        (parameters.crossover_slope ==
+                                 MultibandCrossoverSlope::TwelveDbPerOctave
+                             ? 0.0F : 1.0F) &&
+                    browser_values[3] ==
+                        (parameters.auto_attack_release ? 1.0F : 0.0F),
+                "profile browser ABI must begin with crossover/slope/auto values");
+        for (std::size_t band_index = 0U;
+             band_index < parameters.bands.size(); ++band_index) {
+            const auto& band = parameters.bands[band_index];
+            const std::size_t offset = 4U + band_index * 8U;
+            require(browser_values[offset + 0U] == band.threshold_db &&
+                        browser_values[offset + 1U] == band.ratio &&
+                        browser_values[offset + 2U] == band.knee_db &&
+                        browser_values[offset + 3U] == band.attack_ms &&
+                        browser_values[offset + 4U] == band.release_ms &&
+                        browser_values[offset + 5U] == band.level_db &&
+                        browser_values[offset + 6U] ==
+                            (band.detector == MultibandDetector::Peak
+                                 ? 0.0F : 1.0F) &&
+                        browser_values[offset + 7U] ==
+                            (band.muted ? 1.0F : 0.0F) &&
+                        browser_values[35U + band_index] ==
+                            static_cast<float>(band.harmonic_mode),
+                    "profile browser ABI must preserve band controls and enums");
+        }
+        require(browser_values[28] == parameters.output_level_db &&
+                    browser_values[29] == parameters.balance_percent &&
+                    browser_values[30] ==
+                        (parameters.bypass_mode == MultibandBypassMode::Mute
+                             ? 1.0F : 0.0F) &&
+                    browser_values[31] == parameters.cross_band_link &&
+                    browser_values[32] ==
+                        (parameters.low_band_audio_high_pass ? 1.0F : 0.0F) &&
+                    browser_values[33] ==
+                        (parameters.peak_maximize ? 1.0F : 0.0F) &&
+                    browser_values[34] == parameters.mix,
+                "profile browser ABI must preserve block controls and enums");
         require(parameters.low_mid_crossover_hz >= 50.0F &&
                     parameters.low_mid_crossover_hz <= 5000.0F &&
                     parameters.mid_high_crossover_hz >= 100.0F &&
@@ -1474,9 +1519,30 @@ void test_project_profile_bank_is_complete_bounded_and_preserves_defaults() {
                     "profiles must leave mute and harmonic modes off");
         }
 
-        const MultibandCompressor configured(48000.0F, 2U, parameters);
+        MultibandCompressor configured(48000.0F, 2U, parameters);
         require(same_parameters(configured.parameters(), parameters),
                 "profile must be a complete already-bounded parameter snapshot");
+
+        std::array<float, 2048U * 2U> loud_guitar{};
+        for (std::size_t frame = 0U; frame < 2048U; ++frame) {
+            const float sample = 3.8F * std::sin(
+                2.0F * 3.14159265358979323846F * 440.0F *
+                static_cast<float>(frame) / 48000.0F);
+            loud_guitar[frame * 2U] = sample;
+            loud_guitar[frame * 2U + 1U] = sample * -0.5F;
+        }
+        const std::size_t allocations_before =
+            allocation_count.load(std::memory_order_relaxed);
+        configured.process(loud_guitar, 2U);
+        if (allocation_count.load(std::memory_order_relaxed) !=
+            allocations_before) {
+            throw std::runtime_error(
+                "applying and processing a profile must allocate nothing on the callback");
+        }
+        for (const float sample : loud_guitar) {
+            require(std::isfinite(sample) && std::abs(sample) <= 4.0F,
+                    "loud profile audio must remain finite within the project safety ceiling");
+        }
     }
     require(same_parameters(untouched_default.parameters(), default_parameters),
             "enumerating profiles must not change the compressor default");

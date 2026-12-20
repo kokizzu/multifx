@@ -4719,6 +4719,9 @@ async function runMultibandCompressorBrowserSmokeTest(reference, captureView, ca
   updateEffectBrowser();
   const row = document.querySelector('[data-effect="45"]')?.closest(".effect-row");
   const effectInput = row?.querySelector('[data-effect="45"]');
+  if (!multibandProfileSelect || multibandProfileBank.length !== 8) {
+    throw new Error(`MBC profile picker needs the complete eight-profile bank; select=${Boolean(multibandProfileSelect)} profiles=${multibandProfileBank.length}.`);
+  }
     if (row?.dataset.category !== "dynamics" ||
       row.querySelector(".effect-category-tag")?.textContent.trim() !== "Dynamics" ||
       row.querySelector(".effect-number")?.textContent.trim() !== "46" ||
@@ -4740,6 +4743,203 @@ async function runMultibandCompressorBrowserSmokeTest(reference, captureView, ca
       multibandBalance.min !== "-100" || multibandBalance.max !== "100") {
     throw new Error(`Three-band compressor must remain Dynamics ID45/display46 with the Auto A/R control; actual category=${row?.dataset.category ?? "missing"} tag=${row?.querySelector(".effect-category-tag")?.textContent.trim() ?? "missing"} display=${row?.querySelector(".effect-number")?.textContent.trim() ?? "missing"} checked=${effectInput?.checked} bands=${multibandBandControls.length} auto=${Boolean(multibandAutoAttackRelease)} parameters=${DEFAULT_PARAMETERS.multibandCompressor.length}.`);
   }
+
+  const expectedProfileIds = [
+    "neutral-default", "low-anchor", "pick-clarity", "long-sustain",
+    "slap-headroom", "smooth-support", "bright-attack", "parallel-density",
+  ];
+  if (multibandProfileSelect.options.length !== expectedProfileIds.length + 1 ||
+      JSON.stringify(multibandProfileBank.map(({ id }) => id)) !==
+        JSON.stringify(expectedProfileIds) || multibandProfileSelect.disabled) {
+    throw new Error(`MBC profile picker must expose the complete ordered profile bank: ${JSON.stringify({
+      disabled: multibandProfileSelect.disabled,
+      options: [...multibandProfileSelect.options].map(({ value, textContent }) => ({
+        value, textContent,
+      })),
+    })}`);
+  }
+
+  const profileValuesMatch = (expected, actual) =>
+    expected.length === 38 && actual.length === 38 &&
+    expected.every((value, index) => Number.isFinite(actual[index]) &&
+      Math.abs(value - actual[index]) <=
+        0.00001 * Math.max(1, Math.abs(value)));
+  const sendProfileEnableState = (enabled) => {
+    effectInput.checked = enabled;
+    workletNode.port.postMessage({ type: "enable", index: 45, value: enabled });
+  };
+  for (const enabled of [false, true]) {
+    sendProfileEnableState(enabled);
+    for (const profile of multibandProfileBank) {
+      multibandProfileSelect.value = profile.id;
+      multibandProfileSelect.dispatchEvent(new Event("change", { bubbles: true }));
+      if (!profileValuesMatch(profile.values, DEFAULT_PARAMETERS.multibandCompressor) ||
+          syncMultibandProfileSelection() !== profile.id ||
+          effectInput.checked !== enabled) {
+        throw new Error(`MBC profile ${profile.id} must apply all 38 values without changing the effect state: ${JSON.stringify({
+          expected: profile.values,
+          actual: DEFAULT_PARAMETERS.multibandCompressor,
+          enabledBefore: enabled,
+          enabledAfter: effectInput.checked,
+        })}`);
+      }
+    }
+  }
+  sendProfileEnableState(false);
+  multibandProfileSelect.value = "parallel-density";
+  multibandProfileSelect.dispatchEvent(new Event("change", { bubbles: true }));
+  const profileBeforeEdit = DEFAULT_PARAMETERS.multibandCompressor[34];
+  multibandMix.value = String(profileBeforeEdit === 0.5 ? 60 : 50);
+  updateMultibandCompressor();
+  if (multibandProfileSelect.value !== "" ||
+      !multibandProfileStatus.textContent.startsWith("Custom / edited settings")) {
+    throw new Error("Editing an MBC profile value must switch the selector to Custom.");
+  }
+
+  const previousStoredScenes = localStorage.getItem(EFFECT_SCENE_STORAGE_KEY);
+  const previousSceneStorage = effectSceneStorage;
+  const previousSceneSlot = effectSceneSlot.value;
+  const previousSceneName = effectSceneName.value;
+  const previousSceneStatus = effectSceneStatus.value;
+  try {
+    effectSceneStorage = { slots: emptyEffectSceneSlots(), error: "" };
+    effectSceneSlot.value = "0";
+    effectSceneName.value = "MBC profile round trip";
+    multibandProfileSelect.value = "parallel-density";
+    multibandProfileSelect.dispatchEvent(new Event("change", { bubbles: true }));
+    const selectedProfileSceneParameters =
+      multibandCompressorSceneParameterObject();
+    saveSelectedEffectScene();
+    const savedSceneDocument = JSON.parse(
+      localStorage.getItem(EFFECT_SCENE_STORAGE_KEY) || "null",
+    );
+    const savedProfileScene = savedSceneDocument
+      ? parseEffectSceneDocument(savedSceneDocument)[0] : null;
+    const savedProfileParameters = savedProfileScene?.parameters?.[
+      MULTIBAND_COMPRESSOR_SCENE_EFFECT_ID
+    ];
+    if (effectSceneStatus.value !== "Saved: MBC profile round trip" ||
+        Object.keys(selectedProfileSceneParameters).length !== 38 ||
+        Object.keys(savedProfileParameters || {}).length !== 38 ||
+        Object.keys(selectedProfileSceneParameters).some((key) =>
+          savedProfileParameters[key] !== selectedProfileSceneParameters[key])) {
+      throw new Error("Saving an applied MBC profile must persist its complete 38-field scene state.");
+    }
+    const profileSceneExport = serializeEffectSceneLibrary();
+    const importedProfileScenes = importEffectSceneLibrary(profileSceneExport);
+    const importedProfileParameters = effectSceneStorage.slots[0]?.parameters?.[
+      MULTIBAND_COMPRESSOR_SCENE_EFFECT_ID
+    ];
+    if (importedProfileScenes.schemaVersion !== EFFECT_SCENE_SCHEMA_VERSION ||
+        importedProfileScenes.populatedSlots !== 1 ||
+        Object.keys(importedProfileParameters || {}).length !== 38 ||
+        Object.keys(selectedProfileSceneParameters).some((key) =>
+          importedProfileParameters[key] !== selectedProfileSceneParameters[key])) {
+      throw new Error("MBC profile values must survive browser scene export/import without loss.");
+    }
+
+    const nativeParameterOrder = [
+      ["low_mid_crossover_hz", "number", 0],
+      ["mid_high_crossover_hz", "number", 1],
+      ["crossover_slope", "choice", 2],
+      ["auto_attack_release", "boolean", 3],
+      ["low_threshold_db", "number", 4], ["low_ratio", "number", 5],
+      ["low_knee_db", "number", 6], ["low_attack_ms", "number", 7],
+      ["low_release_ms", "number", 8], ["low_level_db", "number", 9],
+      ["low_detector", "choice", 10], ["low_muted", "boolean", 11],
+      ["mid_threshold_db", "number", 12], ["mid_ratio", "number", 13],
+      ["mid_knee_db", "number", 14], ["mid_attack_ms", "number", 15],
+      ["mid_release_ms", "number", 16], ["mid_level_db", "number", 17],
+      ["mid_detector", "choice", 18], ["mid_muted", "boolean", 19],
+      ["high_threshold_db", "number", 20], ["high_ratio", "number", 21],
+      ["high_knee_db", "number", 22], ["high_attack_ms", "number", 23],
+      ["high_release_ms", "number", 24], ["high_level_db", "number", 25],
+      ["high_detector", "choice", 26], ["high_muted", "boolean", 27],
+      ["output_level_db", "number", 28], ["balance_percent", "number", 29],
+      ["bypass_mode", "choice", 30], ["cross_band_link", "number", 31],
+      ["low_band_audio_high_pass", "boolean", 32],
+      ["peak_maximize", "boolean", 33], ["mix", "number", 34],
+      ["low_harmonic_mode", "choice", 35], ["mid_harmonic_mode", "choice", 36],
+      ["high_harmonic_mode", "choice", 37],
+    ];
+    const nativeV11ProfileParameters = nativeParameterOrder.map(([id, type, index]) => {
+      let value = multibandProfileBank.find(
+        ({ id: profileId }) => profileId === "parallel-density",
+      ).values[index];
+      if (type === "boolean") value = value >= 0.5;
+      else if (type === "choice" && id === "crossover_slope") {
+        value = value === 0 ? "12db-per-octave" : "24db-per-octave";
+      } else if (type === "choice" && id.endsWith("_detector")) {
+        value = value === 0 ? "peak" : "rms";
+      } else if (type === "choice" && id === "bypass_mode") {
+        value = value === 0 ? "thru" : "mute";
+      } else if (type === "choice") {
+        value = ["clean", "dist2", "dist3"][Math.round(value)];
+      }
+      return { id, type, value };
+    });
+    const nativeV11ProfilePreset = {
+      format: "multifx.preset",
+      schema_version: 11,
+      id: "profile-round-trip",
+      name: "Profile round trip",
+      revision: 1,
+      routing: { mode: "serial", input_layout: "stereo", output_layout: "stereo" },
+      tempo: { bpm: 120, sync: false },
+      quality: { profile: "balanced", oversampling: 1 },
+      stages: [{
+        id: "stage.mbc",
+        effect_id: "multiband-compressor",
+        effect_version: 2,
+        enabled: false,
+        parameters: nativeV11ProfileParameters,
+      }],
+      assets: [],
+      controllers: [],
+      scenes: [{
+        id: "scene.profile-override",
+        name: "Profile scene override",
+        overrides: [{
+          stage_id: "stage.mbc",
+          enabled: true,
+          parameters: [{ id: "mid_ratio", type: "number", value: 3.5 }],
+        }],
+      }],
+      output_dsp: defaultOutputDspSettings(),
+    };
+    const parsedNativeV11Profile = parseBrowserPresetDocument(
+      JSON.stringify(nativeV11ProfilePreset),
+    );
+    const nativeV11BaseState = resolveBrowserPresetState(
+      parsedNativeV11Profile, "", enabledEffects(),
+    );
+    const nativeV11SceneState = resolveBrowserPresetState(
+      parsedNativeV11Profile, "scene.profile-override", enabledEffects(),
+    );
+    if (parsedNativeV11Profile.schema_version !== 11 ||
+        parsedNativeV11Profile.stages[0].effect_version !== 2 ||
+        Math.abs(nativeV11BaseState.stageParameters[
+          MULTIBAND_COMPRESSOR_SCENE_EFFECT_ID
+        ].mid_ratio - 4.2) > 0.00001 ||
+        nativeV11SceneState.stageParameters[MULTIBAND_COMPRESSOR_SCENE_EFFECT_ID]
+          .mid_ratio !== 3.5 ||
+        nativeV11SceneState.stageParameters[MULTIBAND_COMPRESSOR_SCENE_EFFECT_ID]
+          .low_mid_crossover_hz !== 160) {
+      throw new Error("Native schema v11 must validate a full MBC v2 profile and retain partial scene overrides.");
+    }
+  } finally {
+    if (previousStoredScenes === null) {
+      localStorage.removeItem(EFFECT_SCENE_STORAGE_KEY);
+    } else {
+      localStorage.setItem(EFFECT_SCENE_STORAGE_KEY, previousStoredScenes);
+    }
+    effectSceneStorage = previousSceneStorage;
+    effectSceneSlot.value = previousSceneSlot;
+    effectSceneName.value = previousSceneName;
+    effectSceneStatus.value = previousSceneStatus;
+  }
+  multibandProfileSelect.value = "parallel-density";
+  multibandProfileSelect.dispatchEvent(new Event("change", { bubbles: true }));
 
   const previousMbcSceneParameters = multibandCompressorSceneParameterObject();
   const fullMbcSceneParameters = {
@@ -8096,6 +8296,9 @@ const bitCrusherRateDivisor = document.querySelector("#bit-crusher-rate-divisor"
 const bitCrusherRateDivisorValue = document.querySelector("#bit-crusher-rate-divisor-value");
 const bitCrusherMix = document.querySelector("#bit-crusher-mix");
 const bitCrusherMixValue = document.querySelector("#bit-crusher-mix-value");
+const multibandProfileSelect = document.querySelector("#multiband-profile");
+const multibandProfileStatus = document.querySelector("#multiband-profile-status");
+let multibandProfileBank = [];
 const multibandLowMid = document.querySelector("#multiband-low-mid-hz");
 const multibandLowMidValue = document.querySelector("#multiband-low-mid-hz-value");
 const multibandMidHigh = document.querySelector("#multiband-mid-high-hz");
@@ -9959,6 +10162,68 @@ function browserPresetNamAsset(parameters, assetsById, label,
   };
 }
 
+function browserPresetMultibandParameterSchemas(schemaVersion) {
+  if (schemaVersion < 11) {
+    return {
+      peak_maximize: { type: "boolean", defaultValue: false },
+      mix: { type: "number", minimum: 0, maximum: 1, defaultValue: 1 },
+      low_harmonic_mode: {
+        type: "choice", choices: ["clean", "dist2", "dist3"],
+        defaultValue: "clean",
+      },
+      mid_harmonic_mode: {
+        type: "choice", choices: ["clean", "dist2", "dist3"],
+        defaultValue: "clean",
+      },
+      high_harmonic_mode: {
+        type: "choice", choices: ["clean", "dist2", "dist3"],
+        defaultValue: "clean",
+      },
+    };
+  }
+  const number = (minimum, maximum, defaultValue) => ({
+    type: "number", minimum, maximum, defaultValue,
+  });
+  const boolean = (defaultValue = false) => ({ type: "boolean", defaultValue });
+  const choice = (choices, defaultValue) => ({
+    type: "choice", choices, defaultValue,
+  });
+  const detectorChoices = ["rms", "peak"];
+  const harmonicChoices = ["clean", "dist2", "dist3"];
+  const schemas = {
+    low_mid_crossover_hz: number(50, 5000, 250),
+    mid_high_crossover_hz: number(100, 10000, 2500),
+    crossover_slope: choice(["12db-per-octave", "24db-per-octave"],
+      "24db-per-octave"),
+    auto_attack_release: boolean(),
+  };
+  for (const band of ["low", "mid", "high"]) {
+    Object.assign(schemas, {
+      [`${band}_threshold_db`]: number(-60, 0, -18),
+      [`${band}_ratio`]: number(1, 20, 1),
+      [`${band}_knee_db`]: number(0, 18, 6),
+      [`${band}_attack_ms`]: number(0.1, 200, 10),
+      [`${band}_release_ms`]: number(5, 2000, 100),
+      [`${band}_level_db`]: number(-24, 24, 0),
+      [`${band}_detector`]: choice(detectorChoices, "rms"),
+      [`${band}_muted`]: boolean(),
+    });
+  }
+  Object.assign(schemas, {
+    output_level_db: number(-24, 12, 0),
+    balance_percent: number(-100, 100, 0),
+    bypass_mode: choice(["thru", "mute"], "thru"),
+    cross_band_link: number(0, 1, 0),
+    low_band_audio_high_pass: boolean(),
+    peak_maximize: boolean(),
+    mix: number(0, 1, 1),
+    low_harmonic_mode: choice(harmonicChoices, "clean"),
+    mid_harmonic_mode: choice(harmonicChoices, "clean"),
+    high_harmonic_mode: choice(harmonicChoices, "clean"),
+  });
+  return schemas;
+}
+
 function browserPresetParameterValues(effectId, parameters, label,
                                       includeDefaults = true,
                                       schemaVersion = 7) {
@@ -10052,22 +10317,7 @@ function browserPresetParameterValues(effectId, parameters, label,
             )),
           }
         : effectId === "multiband-compressor"
-          ? {
-            peak_maximize: { type: "boolean", defaultValue: false },
-            mix: { type: "number", minimum: 0, maximum: 1, defaultValue: 1 },
-            low_harmonic_mode: {
-              type: "choice", choices: ["clean", "dist2", "dist3"],
-              defaultValue: "clean",
-            },
-            mid_harmonic_mode: {
-              type: "choice", choices: ["clean", "dist2", "dist3"],
-              defaultValue: "clean",
-            },
-            high_harmonic_mode: {
-              type: "choice", choices: ["clean", "dist2", "dist3"],
-              defaultValue: "clean",
-            },
-          }
+          ? browserPresetMultibandParameterSchemas(schemaVersion)
         : {
           time_ms: { type: "number", minimum: 1, maximum: 2000, defaultValue: 350 },
           feedback: { type: "number", minimum: 0, maximum: 0.95, defaultValue: 0.25 },
@@ -10107,6 +10357,17 @@ function browserPresetParameterValues(effectId, parameters, label,
     seen.add(parameter.id);
   }
   if (effectId === "multiband-compressor") {
+    if (schemaVersion >= 11) {
+      if (includeDefaults && seen.size !== 38) {
+        throw new Error(`${label} native-v11 MBC stage requires all 38 parameters.`);
+      }
+      if (includeDefaults) {
+        validateSavedMultibandCompressorSceneParameters(
+          values, EFFECT_SCENE_SCHEMA_VERSION,
+        );
+      }
+      return values;
+    }
     if (schemaVersion < 8 && seen.has("peak_maximize")) {
       throw new Error(`${label} MBC Peak Maximize requires native schema v8.`);
     }
@@ -10153,12 +10414,12 @@ function parseBrowserPresetDocument(documentText) {
     "tempo", "quality", "stages", "assets", "controllers", "scenes",
   ], ["output_dsp"]);
   if (documentValue.format !== "multifx.preset" ||
-      ![2, 3, 4, 5, 6, 7, 8, 9, 10].includes(documentValue.schema_version)) {
-    throw new Error("Browser preset import supports native schema versions 2 through 10.");
+      ![2, 3, 4, 5, 6, 7, 8, 9, 10, 11].includes(documentValue.schema_version)) {
+    throw new Error("Browser preset import supports native schema versions 2 through 11.");
   }
   if (documentValue.schema_version >= 3 &&
       !Object.prototype.hasOwnProperty.call(documentValue, "output_dsp")) {
-    throw new Error("Native schema v3 through v10 presets must include output_dsp settings.");
+    throw new Error("Native schema v3 through v11 presets must include output_dsp settings.");
   }
   if (documentValue.schema_version === 2 &&
       Object.prototype.hasOwnProperty.call(documentValue, "output_dsp")) {
@@ -10238,8 +10499,11 @@ function parseBrowserPresetDocument(documentText) {
     const effectIndex = isNamStage
       ? Math.max(...Object.values(BROWSER_PRESET_EFFECT_INDEX)) + 1
       : BROWSER_PRESET_EFFECT_INDEX[stage.effect_id];
+    const isMultibandStage = stage.effect_id === "multiband-compressor";
     const supportedStageVersion = isNamStage
       ? stage.effect_version === 1 || stage.effect_version === 2
+      : isMultibandStage
+        ? stage.effect_version === (documentValue.schema_version >= 11 ? 2 : 1)
       : stage.effect_version === 1;
     if (!supportedStageVersion ||
         (isNamStage && stage.effect_version === 2 &&
@@ -10402,6 +10666,12 @@ function resolveBrowserPresetState(documentValue, sceneId, currentEnabled) {
         documentValue.schema_version,
       );
       Object.assign(stage.parameters, overrideParameters);
+      if (stage.effect_id === "multiband-compressor" &&
+          documentValue.schema_version >= 11) {
+        stage.parameters = validateSavedMultibandCompressorSceneParameters(
+          stage.parameters, EFFECT_SCENE_SCHEMA_VERSION,
+        );
+      }
       if (stage.effect_id === THREE_BAND_DRIVE_SCENE_EFFECT_ID) {
         stage.parameters = validateSavedThreeBandDriveSceneParameters(
           stage.parameters,
@@ -14694,6 +14964,7 @@ async function setupProcessor(testOptions = null) {
     if (message?.type === "ready") {
       chainMemoryBytes = message.memoryBytes;
       wasmMemoryBytes = message.wasmMemoryBytes;
+      populateMultibandProfileBank(message.multibandProfiles);
       effectMemory = message.effectMemoryBytes;
       tunerMemoryBytes = message.tunerMemoryBytes || 0;
       outputDspMemoryBytes = message.outputDspMemoryBytes || 0;
@@ -21240,7 +21511,117 @@ function updateMultibandCompressor(post = true) {
       value: multibandCompressorUiValuesToAbi(values),
     });
   }
+  syncMultibandProfileSelection(values);
 }
+
+function syncMultibandProfileSelection(values = DEFAULT_PARAMETERS.multibandCompressor) {
+  if (!multibandProfileSelect) return "";
+  const profile = multibandProfileBank.find((candidate) =>
+    candidate.values.length === values.length &&
+    candidate.values.every((value, index) =>
+      Number.isFinite(Number(values[index])) &&
+      Math.abs(value - Number(values[index])) <=
+        0.00001 * Math.max(1, Math.abs(value)),
+    ),
+  );
+  multibandProfileSelect.value = profile?.id || "";
+  if (multibandProfileStatus) {
+    multibandProfileStatus.textContent = profile
+      ? `${profile.name} · matching profile values`
+      : multibandProfileBank.length === 0
+        ? "Profile bank unavailable; current MBC controls remain usable."
+        : "Custom / edited settings · saved values remain portable.";
+  }
+  return profile?.id || "";
+}
+
+function populateMultibandProfileBank(profiles) {
+  const entries = Array.isArray(profiles) ? profiles : [];
+  const ids = new Set();
+  const names = new Set();
+  const valid = entries.length === 8 && entries.every((profile) => {
+    if (!profile || typeof profile.id !== "string" ||
+        !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(profile.id) ||
+        typeof profile.name !== "string" || profile.name.trim() === "" ||
+        !Array.isArray(profile.values) || profile.values.length !== 38 ||
+        profile.values.some((value) => !Number.isFinite(Number(value))) ||
+        ids.has(profile.id) || names.has(profile.name)) return false;
+    ids.add(profile.id);
+    names.add(profile.name);
+    return true;
+  });
+  multibandProfileBank = valid ? entries.map((profile) => ({
+    id: profile.id,
+    name: profile.name,
+    values: profile.values.map(Number),
+  })) : [];
+  if (multibandProfileSelect) {
+    const customOption = document.createElement("option");
+    customOption.value = "";
+    customOption.textContent = "Custom / current settings";
+    multibandProfileSelect.replaceChildren(customOption);
+    for (const profile of multibandProfileBank) {
+      const option = document.createElement("option");
+      option.value = profile.id;
+      option.textContent = profile.name;
+      multibandProfileSelect.append(option);
+    }
+    multibandProfileSelect.disabled = multibandProfileBank.length !== 8;
+  }
+  syncMultibandProfileSelection();
+  return multibandProfileBank.length === 8;
+}
+
+function applyMultibandProfile(profileId, post = true) {
+  const profile = multibandProfileBank.find((candidate) => candidate.id === profileId);
+  if (!profile || profile.values.length !== 38 ||
+      profile.values.some((value) => !Number.isFinite(value))) return false;
+  const values = profile.values;
+  multibandLowMid.value = String(values[0]);
+  multibandMidHigh.value = String(values[1]);
+  multibandSlope.value = String(Math.round(values[2]));
+  multibandAutoAttackRelease.checked = values[3] >= 0.5;
+  for (let bandIndex = 0; bandIndex < multibandBandControls.length; bandIndex += 1) {
+    const band = multibandBandControls[bandIndex];
+    const offset = 4 + bandIndex * 8;
+    band.threshold.value = String(values[offset + 0]);
+    band.ratio.value = String(values[offset + 1]);
+    band.knee.value = String(values[offset + 2]);
+    band.attack.value = String(values[offset + 3]);
+    band.release.value = String(values[offset + 4]);
+    band.level.value = String(values[offset + 5]);
+    band.detector.value = String(Math.round(values[offset + 6]));
+    band.mute.checked = values[offset + 7] >= 0.5;
+    band.harmonicMode.value = String(Math.round(values[35 + bandIndex]));
+  }
+  multibandOutputLevel.value = String(values[28]);
+  multibandBalance.value = String(values[29]);
+  multibandBypassMode.value = String(Math.round(values[30]));
+  multibandCrossBandLink.value = String(Math.round(values[31] * 100));
+  multibandLowBandAudioHighPass.checked = values[32] >= 0.5;
+  multibandPeakMaximize.checked = values[33] >= 0.5;
+  multibandMix.value = String(Math.round(values[34] * 100));
+  updateMultibandCompressor(post);
+  if (multibandProfileStatus) {
+    multibandProfileStatus.textContent =
+      `${profile.name} applied · the existing effect on/off state is unchanged.`;
+  }
+  return true;
+}
+
+multibandProfileSelect?.addEventListener("change", () => {
+  if (multibandProfileSelect.value === "") {
+    syncMultibandProfileSelection();
+    return;
+  }
+  if (!applyMultibandProfile(multibandProfileSelect.value)) {
+    syncMultibandProfileSelection();
+    if (multibandProfileStatus) {
+      multibandProfileStatus.textContent =
+        "Profile selection was rejected; current MBC settings are unchanged.";
+    }
+  }
+});
 
 function updateReverseDelay() {
   const timeMs = Number(reverseDelayTime.value);

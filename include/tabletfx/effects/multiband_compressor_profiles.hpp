@@ -20,6 +20,8 @@ struct MultibandCompressorProfile {
 
 namespace multiband_compressor_profiles {
 
+inline constexpr std::size_t kBrowserParameterValueCount = 38U;
+
 namespace detail {
 
 constexpr bool within(float value, float minimum, float maximum) noexcept {
@@ -168,6 +170,46 @@ inline constexpr std::array<MultibandCompressorProfile, 8> kProfiles{{
           detail::band(-31.0F, 3.2F, 3.0F, 70.0F, 0.5F, 3.0F)},
          -0.5F, 0.0F)},
 }};
+
+// Stable selector/worklet value order matching DEFAULT_PARAMETERS.multibandCompressor.
+// Detector choice is converted from the native enum (RMS=0/Peak=1) to the
+// browser selector order (Peak=0/RMS=1) here, at the metadata boundary.
+[[nodiscard]] constexpr std::array<float, kBrowserParameterValueCount>
+browser_parameter_values(
+    const MultibandCompressorParameters& parameters) noexcept {
+    std::array<float, kBrowserParameterValueCount> values{};
+    values[0] = parameters.low_mid_crossover_hz;
+    values[1] = parameters.mid_high_crossover_hz;
+    values[2] = parameters.crossover_slope ==
+            MultibandCrossoverSlope::TwelveDbPerOctave
+        ? 0.0F : 1.0F;
+    values[3] = parameters.auto_attack_release ? 1.0F : 0.0F;
+    for (std::size_t index = 0U; index < parameters.bands.size(); ++index) {
+        const auto& band_value = parameters.bands[index];
+        const std::size_t offset = 4U + index * 8U;
+        values[offset + 0U] = band_value.threshold_db;
+        values[offset + 1U] = band_value.ratio;
+        values[offset + 2U] = band_value.knee_db;
+        values[offset + 3U] = band_value.attack_ms;
+        values[offset + 4U] = band_value.release_ms;
+        values[offset + 5U] = band_value.level_db;
+        values[offset + 6U] = band_value.detector == MultibandDetector::Peak
+            ? 0.0F : 1.0F;
+        values[offset + 7U] = band_value.muted ? 1.0F : 0.0F;
+    }
+    values[28] = parameters.output_level_db;
+    values[29] = parameters.balance_percent;
+    values[30] = parameters.bypass_mode == MultibandBypassMode::Mute
+        ? 1.0F : 0.0F;
+    values[31] = parameters.cross_band_link;
+    values[32] = parameters.low_band_audio_high_pass ? 1.0F : 0.0F;
+    values[33] = parameters.peak_maximize ? 1.0F : 0.0F;
+    values[34] = parameters.mix;
+    for (std::size_t index = 0U; index < parameters.bands.size(); ++index) {
+        values[35U + index] = static_cast<float>(parameters.bands[index].harmonic_mode);
+    }
+    return values;
+}
 
 static_assert([] {
     for (const auto& profile : kProfiles) {

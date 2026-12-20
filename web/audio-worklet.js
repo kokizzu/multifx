@@ -106,6 +106,47 @@ const PEAK_LIMITER_INDEX = 95;
 const FOUR_OSC_GENERATOR_INDEX = EFFECTS.indexOf("four-osc-generator");
 const MULTIBAND_COMPRESSOR_INDEX = EFFECTS.indexOf("multiband-compressor");
 const MAX_BLOCK_FRAMES = 8192;
+const MBC_PROFILE_PARAMETER_COUNT = 38;
+
+function readMbcProfileBank(module) {
+  const count = Number(module._tf_mbc_profile_count());
+  if (!Number.isInteger(count) || count !== 8) {
+    throw new Error(`Expected eight compiled MBC profiles; received ${count}.`);
+  }
+  const pointer = module._malloc(
+    MBC_PROFILE_PARAMETER_COUNT * Float32Array.BYTES_PER_ELEMENT,
+  );
+  if (!pointer) throw new Error("Could not allocate the small MBC profile snapshot buffer.");
+  try {
+    const valuesOffset = pointer / Float32Array.BYTES_PER_ELEMENT;
+    const profiles = [];
+    for (let index = 0; index < count; index += 1) {
+      const idPointer = module._tf_mbc_profile_id(index);
+      const namePointer = module._tf_mbc_profile_name(index);
+      if (!idPointer || !namePointer ||
+          module._tf_mbc_profile_copy(
+            index, pointer, MBC_PROFILE_PARAMETER_COUNT,
+          ) !== MBC_PROFILE_PARAMETER_COUNT) {
+        throw new Error(`Could not read MBC profile ${index}.`);
+      }
+      const values = Array.from(module.HEAPF32.subarray(
+        valuesOffset, valuesOffset + MBC_PROFILE_PARAMETER_COUNT,
+      ));
+      if (values.length !== MBC_PROFILE_PARAMETER_COUNT ||
+          values.some((value) => !Number.isFinite(value))) {
+        throw new Error(`MBC profile ${index} contains invalid parameter data.`);
+      }
+      profiles.push({
+        id: module.UTF8ToString(idPointer),
+        name: module.UTF8ToString(namePointer),
+        values,
+      });
+    }
+    return profiles;
+  } finally {
+    module._free(pointer);
+  }
+}
 const STATS_HEADER_WORDS = 2;
 const STATS_RING_BLOCKS = 512;
 const STATS_EFFECT_SLOTS = EFFECTS.length + 25;
@@ -1443,6 +1484,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         memoryBytes: module._tf_chain_memory_bytes(this.chain),
         wasmMemoryBytes: module.HEAPF32.buffer.byteLength,
         effects: EFFECTS,
+        multibandProfiles: readMbcProfileBank(module),
         channelConversionTest: true,
         parallelRoutingTest: true,
         indexCapacitySelfTest,
