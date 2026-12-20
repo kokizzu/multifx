@@ -22613,13 +22613,45 @@
       },
       "remaining": [
         "Execute the authored Windows CLI integration smoke on Windows or with Wine.",
-        "Complete the Linux/JACK NAM library route and its prerecorded-guitar no-gap regression.",
         "Android still lacks an app/SDK/device integration shell.",
-        "Manually verify physical Windows audio and audible model changes; transition-overlap CPU remains unmeasured."
+        "Manually verify physical Windows audio and audible model changes; Windows transition-overlap CPU remains unmeasured."
       ],
       "qualification": "The benchmark is a whole-route steady-state measurement using a local example capture; its 7.011188% p95 and 14.249250% maximum must not be presented as the NAM model's marginal DSP use. Known route memory is a lower bound. No external NAM files or ToneGrid code/assets were copied.",
       "implementation_commit": "3c2e91d58e2dd6b71c52035ffba278a6e1bf6f83",
       "status": "Published and verified on origin/main. MinGW cross-build and native control/graph regressions pass. Windows filesystem CLI integration was not run because Wine is absent; physical playback and transition-overlap CPU remain open."
+    },
+    {
+      "name": "ToneGrid-inspired Linux JACK NAM library CLI",
+      "date": "2026-12-20",
+      "category": "NAM local library and saved-stage model assignment",
+      "source_revision": {
+        "branch": "main",
+        "commit": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "verified_at": "2026-12-20"
+      },
+      "feature": "Linux JACK preset-host CLI lists/imports user-provided local NAM models into nine bounded slots and assigns a freshly resolved exact-hash library entry to an explicit saved nam-amp stage using a separate new Save As destination.",
+      "project_policy": "Model selection and file reads occur off the audio callback. Assignment does not overwrite its source preset. This is a project-authored host integration based on behavioral evidence from ToneGrid; it copies no ToneGrid code, assets, or model files and makes no ToneGrid DSP/sound-parity claim.",
+      "verification": {
+        "nam_library_cli": "make -s test-linux-jack-nam-library passes 4/4 CTests, including local list/import/assignment and rejected hash/stage paths.",
+        "host_regressions": "make -s test-linux-jack-host passes 13/13 tests.",
+        "prerecorded_guitar_switching": "make -s test-linux-jack-preset-graph passes with the checked-in local Guitar-TECHS DI. At 48 kHz stereo/128 frames, both baseline and assigned steady routes use zero callback allocations; 15 repeated switch windows contain 60 transition callback blocks, each checked for audible energy, with zero transition allocations and 0/60 transition deadline misses.",
+        "performance": "Latest route comparison used 3,000 warm-up and 20,000 measured callbacks at a 2.666667 ms budget. Baseline p95/max is 244,047/1,963,063 ns (9.15176/73.61486%), with 0/20,000 misses. Assigned-route p95/max is 249,187/2,686,483 ns (9.34451/100.74311%), with 1/20,000 deadline misses. Transition p95/max is 682,249/935,695 ns (25.58434/35.08856%), with 0/60 misses. Known graph memory is 89,065 B steady, 157,219 B peak while old/new graphs overlap, and 89,570 B reclaimed. This is whole-route cost, not marginal NAM DSP cost or total process memory. Host load was not captured for this repeat; the single steady miss prevents a hard real-time claim.",
+        "audio_boundary": "JACK supplies planar Float32 samples. The bridge copies/maps them into a preallocated Float32 interleaved graph buffer, runs the shared Float32 graph, then maps the output once to JACK's planar Float32 buffers. No effect performs PCM or ADC/DAC conversion. Actual conversion belongs to the audio endpoint/device.",
+        "publication": "Implementation commit 14846674643ba6cb51a043aa5511a3bf0181b881 is verified on origin/main at zero ahead/behind."
+      },
+      "remaining": [
+        "Run a controlled quiet-host callback timing repeat and explain or eliminate the one observed steady deadline miss if reproducible.",
+        "Manually test a real JACK/PipeWire device and listen for model changes, transition artifacts, or silence.",
+        "Run the authored Windows CLI integration test on Windows or with Wine; Wine is absent in the current environment.",
+        "Android still lacks an application/SDK/device shell for saved-preset NAM library assignment."
+      ],
+      "official_sources": [
+        "https://github.com/gbenselum/tonegrid-source/commit/d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/UserPedalLibrary.h"
+      ],
+      "qualification": "The measurements use a local example NAM capture and include the complete graph route. They do not isolate NAM's marginal CPU cost or guarantee performance on a target computer. No third-party capture, ToneGrid source code, or asset was copied or downloaded.",
+      "implementation_commit": "14846674643ba6cb51a043aa5511a3bf0181b881",
+      "status": "Published on origin/main. Linux CLI library and saved-stage assignment, native host tests, and local-guitar graph transition checks pass; a steady assigned-route callback exceeded the budget once in 20,000 calls, so quiet-host repeat and physical listening remain open."
     },
     {
       "name": "ToneGrid bassv1 TRI-COMP and Bass Rack persistence audit",
