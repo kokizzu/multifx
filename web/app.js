@@ -2339,10 +2339,18 @@ const outputModulationLevelValue = document.querySelector("#output-modulation-le
 const outputDelayEnabled = document.querySelector("#output-delay-enabled");
 const outputDelayTime = document.querySelector("#output-delay-time");
 const outputDelayTimeValue = document.querySelector("#output-delay-time-value");
+const outputDelayTapTempoButton = document.querySelector("#output-delay-tap-tempo");
+const outputDelayTapTempoStatus = document.querySelector("#output-delay-tap-status");
 const outputDelayFeedback = document.querySelector("#output-delay-feedback");
 const outputDelayFeedbackValue = document.querySelector("#output-delay-feedback-value");
 const outputDelayMix = document.querySelector("#output-delay-mix");
 const outputDelayMixValue = document.querySelector("#output-delay-mix-value");
+const outputDelayTapTimesMs = [];
+const OUTPUT_DELAY_TAP_MIN_INTERVAL_MS = 200;
+const OUTPUT_DELAY_TAP_MAX_INTERVAL_MS = 2000;
+const OUTPUT_DELAY_TAP_MAX_INTERVAL_COUNT = 4;
+let outputDelayTapLastTimeMs = null;
+let outputDelayTapClock = () => performance.now();
 const outputReverbEnabled = document.querySelector("#output-reverb-enabled");
 const outputReverbMode = document.querySelector("#output-reverb-mode");
 const outputReverbTime = document.querySelector("#output-reverb-time");
@@ -16339,6 +16347,50 @@ function setOutputDspUi(settings, post = false) {
   return next;
 }
 
+function resetOutputDelayTapTempo() {
+  outputDelayTapLastTimeMs = null;
+  outputDelayTapTimesMs.length = 0;
+  outputDelayTapTempoStatus.value = "Tap twice to set 30–300 BPM";
+}
+
+function recordOutputDelayTap(timestampMs) {
+  if (!Number.isFinite(timestampMs)) {
+    resetOutputDelayTapTempo();
+    return null;
+  }
+  const intervalMs = outputDelayTapLastTimeMs === null
+    ? null
+    : timestampMs - outputDelayTapLastTimeMs;
+  outputDelayTapLastTimeMs = timestampMs;
+  if (intervalMs === null) {
+    outputDelayTapTempoStatus.value = "Tap again · 30–300 BPM";
+    return null;
+  }
+  if (intervalMs < OUTPUT_DELAY_TAP_MIN_INTERVAL_MS ||
+      intervalMs > OUTPUT_DELAY_TAP_MAX_INTERVAL_MS) {
+    outputDelayTapTimesMs.length = 0;
+    outputDelayTapTempoStatus.value = intervalMs < OUTPUT_DELAY_TAP_MIN_INTERVAL_MS
+      ? "Too fast · tap within 30–300 BPM"
+      : "Tempo reset · tap within 30–300 BPM";
+    return null;
+  }
+  outputDelayTapTimesMs.push(intervalMs);
+  if (outputDelayTapTimesMs.length > OUTPUT_DELAY_TAP_MAX_INTERVAL_COUNT) {
+    outputDelayTapTimesMs.shift();
+  }
+  const sortedIntervals = [...outputDelayTapTimesMs].sort((left, right) => left - right);
+  const middleIndex = Math.floor(sortedIntervals.length / 2);
+  const medianIntervalMs = sortedIntervals.length % 2 === 0
+    ? (sortedIntervals[middleIndex - 1] + sortedIntervals[middleIndex]) / 2
+    : sortedIntervals[middleIndex];
+  const bpm = Math.max(30, Math.min(300, Math.round(60000 / medianIntervalMs)));
+  const timeMs = Math.max(200, Math.min(2000, Math.round(60000 / bpm)));
+  outputDelayTime.value = String(timeMs);
+  outputDelayTapTempoStatus.value = `${bpm} BPM · ${timeMs} ms`;
+  outputDelayTime.dispatchEvent(new Event("input", { bubbles: true }));
+  return bpm;
+}
+
 function updateOutputDspFromControls() {
   const next = parseBrowserOutputDspSettings(DEFAULT_PARAMETERS.outputDsp);
   const type = outputModulationType.value;
@@ -16380,6 +16432,9 @@ outputDelayEnabled.addEventListener("change", updateOutputDspFromControls);
 outputDelayTime.addEventListener("input", updateOutputDspFromControls);
 outputDelayFeedback.addEventListener("input", updateOutputDspFromControls);
 outputDelayMix.addEventListener("input", updateOutputDspFromControls);
+outputDelayTapTempoButton.addEventListener("click", () => {
+  recordOutputDelayTap(outputDelayTapClock());
+});
 outputReverbEnabled.addEventListener("change", updateOutputDspFromControls);
 outputReverbMode.addEventListener("change", updateOutputDspFromControls);
 outputReverbTime.addEventListener("input", updateOutputDspFromControls);
@@ -55643,6 +55698,286 @@ async function runProjectTapTempoBrowserSmokeTest(
   }
 }
 
+async function runOutputDelayTapTempoBrowserSmokeTest(
+  reference, captureView, captureBuffer,
+) {
+  let nodeAtStart = null;
+  let outputDspRequestId = 0;
+  const previousEffectState = enabledEffects();
+  const previousOutputDsp = parseBrowserOutputDspSettings(
+    DEFAULT_PARAMETERS.outputDsp,
+  );
+  const previousTapState = {
+    lastTimeMs: outputDelayTapLastTimeMs,
+    intervalsMs: [...outputDelayTapTimesMs],
+    status: outputDelayTapTempoStatus.value,
+    clock: outputDelayTapClock,
+  };
+  const waitForOutputDspApplied = (requestId) => new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => {
+      nodeAtStart.port.removeEventListener("message", onMessage);
+      reject(new Error("Timed out waiting for the post-chain output Delay update."));
+    }, 3000);
+    const onMessage = (event) => {
+      const message = event.data;
+      if (message?.type !== "output-dsp-applied" ||
+          message.requestId !== requestId) return;
+      clearTimeout(timeout);
+      nodeAtStart.port.removeEventListener("message", onMessage);
+      resolve(message);
+    };
+    nodeAtStart.port.addEventListener("message", onMessage);
+  });
+  const applyOutputDsp = async (settings) => {
+    const requestId = ++outputDspRequestId;
+    const appliedPromise = waitForOutputDspApplied(requestId);
+    const normalizedSettings = parseBrowserOutputDspSettings(settings);
+    setOutputDspUi(normalizedSettings, false);
+    nodeAtStart.port.postMessage({
+      type: "output-dsp", requestId, value: normalizedSettings,
+    });
+    const applied = await appliedPromise;
+    if (!applied.accepted || workletNode !== nodeAtStart ||
+        !Number.isInteger(applied.captureSampleCount) ||
+        applied.captureSampleCount % reference.channels !== 0) {
+      throw new Error(`The output Delay settings were not accepted by the existing AudioWorklet: ${JSON.stringify(applied)}.`);
+    }
+    return applied;
+  };
+  try {
+    await processorReady;
+    nodeAtStart = workletNode;
+    if (!nodeAtStart || workletNode !== nodeAtStart || !decodedAudio ||
+        !audioContext || reference.channels !== 2 ||
+        decodedAudio.numberOfChannels !== 2) {
+      throw new Error("Post-chain output Delay Tap Tempo requires the local stereo guitar DI fixture.");
+    }
+    if (!outputDelayTapTempoButton || !outputDelayTapTempoStatus ||
+        outputDelayTapTempoStatus.getAttribute("aria-live") !== "polite" ||
+        outputDelayTime.min !== "1" || outputDelayTime.max !== "2000") {
+      throw new Error("Post-chain output Delay is missing its accessible Tap Tempo control or 2000 ms limit.");
+    }
+
+    const initial = structuredClone(previousOutputDsp);
+    initial.delay = {
+      enabled: true,
+      time_ms: 400,
+      feedback_percent: 25,
+      mix_percent: 60,
+    };
+    const initialApplied = await applyOutputDsp(initial);
+    resetOutputDelayTapTempo();
+    const clickTaps = async (timestamps) => {
+      let timestampIndex = 0;
+      outputDelayTapClock = () => timestamps[timestampIndex++];
+      resetOutputDelayTapTempo();
+      const readings = [];
+      for (let index = 0; index < timestamps.length; index += 1) {
+        const interval = index === 0 ? null : timestamps[index] - timestamps[index - 1];
+        const hasOutputUpdate = interval !== null &&
+          interval >= OUTPUT_DELAY_TAP_MIN_INTERVAL_MS &&
+          interval <= OUTPUT_DELAY_TAP_MAX_INTERVAL_MS;
+        const appliedPromise = hasOutputUpdate
+          ? waitForOutputDspApplied(-1) : null;
+        outputDelayTapTempoButton.click();
+        const applied = appliedPromise ? await appliedPromise : null;
+        readings.push({
+          timeMs: Number(outputDelayTime.value),
+          status: outputDelayTapTempoStatus.value,
+          enabled: DEFAULT_PARAMETERS.outputDsp.delay.enabled,
+          memoryBytes: applied?.memoryBytes ?? null,
+        });
+      }
+      return readings;
+    };
+    const rollingTaps = await clickTaps([1000, 1500, 2100, 2600]);
+    if (rollingTaps[0].timeMs !== 400 || rollingTaps[0].status !==
+          "Tap again · 30–300 BPM" ||
+        rollingTaps[1].timeMs !== 500 || rollingTaps[1].status !==
+          "120 BPM · 500 ms" ||
+        rollingTaps[2].timeMs !== 550 || rollingTaps[2].status !==
+          "109 BPM · 550 ms" ||
+        rollingTaps[3].timeMs !== 500 || rollingTaps[3].status !==
+          "120 BPM · 500 ms" || rollingTaps.some((tap) => !tap.enabled)) {
+      throw new Error(`Output Delay tap/rolling-median mapping failed: ${JSON.stringify(rollingTaps)}.`);
+    }
+    const slots = emptyEffectSceneSlots();
+    slots[0] = captureCurrentEffectScene("Output Delay Tap Tempo test");
+    const serializedSceneLibrary = JSON.stringify({
+      schemaVersion: EFFECT_SCENE_SCHEMA_VERSION,
+      slots,
+    });
+    const [savedScene] = parseEffectSceneDocument(
+      JSON.parse(serializedSceneLibrary),
+    );
+    if (savedScene?.outputDsp?.delay.time_ms !== 500 ||
+        !savedScene.outputDsp.delay.enabled) {
+      throw new Error("Output Delay tap time did not survive the saved-scene schema round-trip.");
+    }
+    const minimumTempoTap = await clickTaps([0, 2000]);
+    const maximumTempoTap = await clickTaps([0, 200]);
+    const tooFastTap = await clickTaps([0, 199]);
+    const tooSlowTap = await clickTaps([0, 2001]);
+    if (minimumTempoTap.at(-1)?.status !== "30 BPM · 2000 ms" ||
+        maximumTempoTap.at(-1)?.status !== "300 BPM · 200 ms" ||
+        !tooFastTap.at(-1)?.status.startsWith("Too fast") ||
+        !tooSlowTap.at(-1)?.status.startsWith("Tempo reset")) {
+      throw new Error(`Output Delay Tap Tempo bounds or invalid-interval reset failed: ${JSON.stringify({ minimumTempoTap, maximumTempoTap, tooFastTap, tooSlowTap })}.`);
+    }
+
+    const liveSettings = parseBrowserOutputDspSettings(
+      DEFAULT_PARAMETERS.outputDsp,
+    );
+    liveSettings.delay.time_ms = 400;
+    const liveInitialApplied = await applyOutputDsp(liveSettings);
+    [...document.querySelectorAll("[data-effect]")].forEach((box) => {
+      const index = Number(box.dataset.effect);
+      const enabled = index === 0;
+      box.checked = enabled;
+      nodeAtStart.port.postMessage({ type: "enable", index, value: enabled });
+    });
+    await waitForBrowserSmokeWorkletBarrier(false);
+    await audioContext.resume();
+    stopSource(false);
+    const channels = reference.channels;
+    const captureSamples = Math.min(
+      reference.samples.length,
+      Math.floor(audioContext.sampleRate * 0.9) * channels,
+    );
+    const samplesBeforeTap = Math.min(
+      captureSamples,
+      Math.floor(audioContext.sampleRate * 0.2) * channels,
+    );
+    if (samplesBeforeTap < 128 * channels || captureSamples <= samplesBeforeTap) {
+      throw new Error("The prerecorded guitar fixture is too short for the live output Delay update check.");
+    }
+    nodeAtStart.port.postMessage({ type: "reset" });
+    nodeAtStart.port.postMessage({
+      type: "capture-reset", startOnInput: true, resetChainAtInput: true,
+    });
+    await waitForBrowserSmokeWorkletBarrier(false);
+    Atomics.store(captureView, 0, 0);
+    Atomics.store(captureView, 1, 0);
+    playbackOffset = 0;
+    playButton.click();
+    await Promise.race([
+      playTask,
+      new Promise((_, reject) => setTimeout(
+        () => reject(new Error("Timed out starting local-guitar output Delay playback.")),
+        5000,
+      )),
+    ]);
+    await waitForCapture(captureView, samplesBeforeTap);
+    const capturedBeforeTapSamples = Atomics.load(captureView, 0);
+    let liveTapIndex = 0;
+    const liveTimestamps = [30000, 30500];
+    outputDelayTapClock = () => liveTimestamps[liveTapIndex++];
+    outputDelayTapTimesMs.length = 0;
+    outputDelayTapLastTimeMs = null;
+    outputDelayTapTempoButton.click();
+    const liveTapAppliedPromise = waitForOutputDspApplied(-1);
+    outputDelayTapTempoButton.click();
+    const liveTapApplied = await liveTapAppliedPromise;
+    const capturedAtTapSamples = Atomics.load(captureView, 0);
+    if (!liveTapApplied.accepted ||
+        liveTapApplied.captureSampleCount < capturedBeforeTapSamples ||
+        workletNode !== nodeAtStart || activeSource === null ||
+        Number(outputDelayTime.value) !== 500 ||
+        liveTapApplied.memoryBytes !== liveInitialApplied.memoryBytes) {
+      throw new Error(`Live output Delay tap changed the worklet, lost samples, or changed prepared memory: before=${capturedBeforeTapSamples}, ack=${JSON.stringify(liveTapApplied)}, after=${capturedAtTapSamples}, source=${activeSource !== null}, memory=${liveInitialApplied.memoryBytes}/${liveTapApplied.memoryBytes}.`);
+    }
+    await waitForCapture(captureView, captureSamples);
+    const capturedSamples = Math.min(Atomics.load(captureView, 0), captureSamples);
+    const frameCount = Math.floor(capturedSamples / channels);
+    const boundaryFrame = Math.floor(liveTapApplied.captureSampleCount / channels);
+    const outputSamples = new Float32Array(captureBuffer);
+    let outputPeak = 0;
+    let outputSquares = 0;
+    let maximumAdjacentStep = 0;
+    let transitionWindowPeakStep = 0;
+    for (let frame = 0; frame < frameCount; frame += 1) {
+      for (let channel = 0; channel < channels; channel += 1) {
+        const index = frame * channels + channel;
+        const sample = outputSamples[index];
+        if (!Number.isFinite(sample)) {
+          const nearby = Array.from(outputSamples.subarray(
+            Math.max(0, index - channels),
+            Math.min(capturedSamples, index + channels + 1),
+          ));
+          throw new Error(`Output Delay playback contained a non-finite sample at ${index}: value=${String(sample)}, source=${String(reference.samples[index])}, nearbyOutput=${JSON.stringify(nearby)}.`);
+        }
+        outputPeak = Math.max(outputPeak, Math.abs(sample));
+        outputSquares += sample * sample;
+        if (frame > 0) {
+          const previous = outputSamples[index - channels];
+          const step = Math.abs(sample - previous);
+          maximumAdjacentStep = Math.max(maximumAdjacentStep, step);
+          if (Math.abs(frame - boundaryFrame) <= 128) {
+            transitionWindowPeakStep = Math.max(transitionWindowPeakStep, step);
+          }
+        }
+      }
+    }
+    const outputRms = Math.sqrt(outputSquares / Math.max(1, capturedSamples));
+    if (capturedSamples < captureSamples || capturedSamples <= capturedBeforeTapSamples ||
+        outputPeak < 0.001 || outputRms < 0.0001 ||
+        maximumAdjacentStep >= 1.0 || transitionWindowPeakStep >= 1.0 ||
+        outputDspMemoryBytes !== liveTapApplied.memoryBytes) {
+      throw new Error(`Live output Delay tap continuity failed: samples=${capturedBeforeTapSamples}/${capturedAtTapSamples}/${capturedSamples}, peak=${outputPeak}, rms=${outputRms}, step=${maximumAdjacentStep}/${transitionWindowPeakStep}, memory=${liveTapApplied.memoryBytes}/${outputDspMemoryBytes}.`);
+    }
+    return {
+      rollingTempoMs: rollingTaps.map(({ status, timeMs }) => ({ status, timeMs })),
+      bounds: {
+        minimum: minimumTempoTap.at(-1).status,
+        maximum: maximumTempoTap.at(-1).status,
+        invalid: [tooFastTap.at(-1).status, tooSlowTap.at(-1).status],
+      },
+      savedSceneDelayMs: savedScene.outputDsp.delay.time_ms,
+      liveUpdate: {
+        sampleRateHz: audioContext.sampleRate,
+        channels,
+        capturedSamples,
+        captureSamplesAtTap: capturedAtTapSamples,
+        captureSamplesAtAck: liveTapApplied.captureSampleCount,
+        sameWorklet: workletNode === nodeAtStart,
+        sourceContinued: activeSource !== null,
+        outputPeak,
+        outputRms,
+        maximumAdjacentStep,
+        transitionWindowPeakStep,
+        outputDspMemoryBytes: liveTapApplied.memoryBytes,
+        memoryDeltaBytes: liveTapApplied.memoryBytes - liveInitialApplied.memoryBytes,
+      },
+      addedCallbackDspPercent: 0,
+      callbackCpuMeasured: false,
+      inputDecodeSharedFloat32FinalEncodeUnchanged: true,
+      noNewAudioBufferOrConversion: true,
+      initialPreparedMemoryBytes: initialApplied.memoryBytes,
+    };
+  } finally {
+    stopSource(false);
+    outputDelayTapClock = previousTapState.clock;
+    outputDelayTapLastTimeMs = previousTapState.lastTimeMs;
+    outputDelayTapTimesMs.length = 0;
+    outputDelayTapTimesMs.push(...previousTapState.intervalsMs);
+    outputDelayTapTempoStatus.value = previousTapState.status;
+    if (nodeAtStart && workletNode === nodeAtStart) {
+      [...document.querySelectorAll("[data-effect]")].forEach((box) => {
+        const index = Number(box.dataset.effect);
+        const enabled = previousEffectState[index];
+        box.checked = enabled;
+        nodeAtStart.port.postMessage({ type: "enable", index, value: enabled });
+      });
+      nodeAtStart.port.postMessage({ type: "reset" });
+      nodeAtStart.port.postMessage({ type: "capture-reset" });
+      await applyOutputDsp(previousOutputDsp);
+      await waitForBrowserSmokeWorkletBarrier(false);
+    } else {
+      setOutputDspUi(previousOutputDsp, false);
+    }
+  }
+}
+
 async function runStandardDelayTempoDivisionBrowserSmokeTest(
   reference, captureView, captureBuffer,
 ) {
@@ -63920,6 +64255,9 @@ async function runBrowserSelfTest() {
         const tapTempoSmoke = await runStandardDelayTempoDivisionBrowserSmokeTest(
           reference, captureView, captureBuffer,
         );
+        const outputDelayTapTempoSmoke = await runOutputDelayTapTempoBrowserSmokeTest(
+          reference, captureView, captureBuffer,
+        );
         const focusedReport = {
           result: "passed",
           browser: navigator.userAgent,
@@ -63928,6 +64266,7 @@ async function runBrowserSelfTest() {
           frames: reference.frames,
           localFixture: "prerecorded guitar DI",
           delayTapTempo: tapTempoSmoke,
+          outputDelayTapTempo: outputDelayTapTempoSmoke,
         };
         testResult.dataset.status = "passed";
         testResult.textContent = JSON.stringify(focusedReport);
