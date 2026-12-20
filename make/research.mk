@@ -2634,6 +2634,23 @@ verify-tonegrid-midi-binding-file-checkpoint:
 test-tonegrid-midi-binding-file-checkpoint:
 	$(PYTHON) scripts/record_tonegrid_midi_binding_file_checkpoint.py test
 
+# Native Windows MIDI host source-adoption checkpoint.
+.PHONY: plan-tonegrid-windows-midi-checkpoint \
+	apply-tonegrid-windows-midi-checkpoint \
+	verify-tonegrid-windows-midi-checkpoint \
+	test-tonegrid-windows-midi-checkpoint
+plan-tonegrid-windows-midi-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_windows_midi_checkpoint.py plan
+
+apply-tonegrid-windows-midi-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_windows_midi_checkpoint.py apply
+
+verify-tonegrid-windows-midi-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_windows_midi_checkpoint.py verify
+
+test-tonegrid-windows-midi-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_windows_midi_checkpoint.py test
+
 # Browser Web MIDI CC Learn and effect-toggle source-adoption checkpoint.
 .PHONY: plan-tonegrid-browser-web-midi-checkpoint \
 	apply-tonegrid-browser-web-midi-checkpoint \

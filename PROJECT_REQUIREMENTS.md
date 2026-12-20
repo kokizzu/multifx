@@ -310,9 +310,19 @@ uses the existing prepared preset-apply route. A NAM attachment is never
 loaded automatically; the existing exact-model hash checks must pass for an
 attached model binding, or audio remains unchanged. Synthetic browser tests
 cover Learn, persistence, channel-specific recall, invalid storage, removal,
-and duplicate concurrent recall. Native Windows/Linux/Android device
-selection, startup reload, Learn UI, and command dispatch remain separate
-integrations. MIDI still adds 0% DSP
+and duplicate concurrent recall. The Windows WASAPI preset host now accepts
+explicit WinMM device selection (`--list-midi-inputs`, `--midi-input INDEX`),
+loads a bounded global binding file at startup, and supports transactional
+Learn for preset and stage-position targets plus explicit reload while Learn
+is idle. Program Change recalls a preset slot in `--preset` argument order;
+Control Change toggles a zero-based position in the active preset's stage
+order, so moving a stage changes the meaning of that binding. Events enter
+the fixed MIDI queue from the WinMM input callback and dispatch on the
+serialized control thread through prepared no-gap preset/effect handoffs.
+Linux JACK host integration remains a separate pending checkpoint; Android
+native integration remains open because this checkout has no app-side host
+shell. Native device selection, startup/reload, Learn, or dispatch are not
+implied for those hosts. MIDI still adds 0% DSP
 callback work, no audio buffers or sample conversions, and no change to the
 one endpoint decode/shared Float32 chain/final endpoint encode rule. Each
 browser effect toggle continues through the existing sample-counted no-gap
