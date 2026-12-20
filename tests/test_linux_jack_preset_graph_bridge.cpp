@@ -1,4 +1,5 @@
 #include "tabletfx/audio/linux_jack_preset_graph_bridge.hpp"
+#include "tabletfx/audio/cabinet_ir_preset_attachment.hpp"
 #include "tabletfx/nam/model_inspector.hpp"
 #include "tabletfx/wav.hpp"
 #include "linux_jack_preset_host_support.hpp"
@@ -320,6 +321,231 @@ bool test_prerecorded_guitar_scene_switch() {
         largest_adjacent_delta, bridge.workspace_bytes(), bridge.memory_bytes(),
         callback_allocations);
     return true;
+#endif
+}
+
+bool test_prerecorded_guitar_cabinet_library_handoff() {
+#ifndef TABLETFX_SOURCE_DIR
+    return expect(false, "build defines the source directory for the local guitar fixture");
+#else
+    const auto guitar_path = std::filesystem::path(TABLETFX_SOURCE_DIR) /
+        "testdata/reference_audio/guitar-techs-p3-music/P3_music/audio/"
+        "directinput/directinput_01.wav";
+    tabletfx::AudioBuffer guitar;
+    try {
+        guitar = tabletfx::read_wav(guitar_path);
+    } catch (const std::exception& exception) {
+        std::fprintf(stderr, "Could not load local prerecorded guitar: %s\n",
+                     exception.what());
+        return false;
+    }
+    if (!expect(guitar.sample_rate == 48000U && guitar.channels == 2U &&
+                    guitar.frames() > 13000U,
+                "Cabinet IR handoff uses the local stereo Guitar-TECHS DI recording")) {
+        return false;
+    }
+
+    const auto temporary = std::filesystem::temp_directory_path() /
+        ("multifx-linux-cabinet-handoff-" +
+         std::to_string(std::chrono::steady_clock::now()
+                            .time_since_epoch().count()));
+    const auto cleanup = [&temporary]() {
+        std::error_code ignored;
+        std::filesystem::remove_all(temporary, ignored);
+    };
+    try {
+        const auto user_root = temporary / "user";
+        std::filesystem::create_directories(user_root);
+        const auto write_ir = [](const std::filesystem::path& path,
+                                 const float gain) {
+            tabletfx::AudioBuffer ir;
+            ir.sample_rate = 48000U;
+            ir.channels = 1U;
+            ir.interleaved.assign(2048U, 0.0F);
+            ir.interleaved[0U] = gain;
+            ir.interleaved[73U] = gain * 0.2F;
+            tabletfx::write_wav_float32(path, ir);
+        };
+        write_ir(user_root / "a.wav", 0.45F);
+        write_ir(user_root / "b.wav", 0.60F);
+        const auto library = scan_cabinet_ir_library(user_root, {});
+        if (!expect(library.complete && library.entries.size() == 2U,
+                    "fresh library scan has two safe selectable local IR entries")) {
+            cleanup();
+            return false;
+        }
+
+        PresetDocument initial;
+        initial.id = "preset.linux-cabinet-handoff";
+        initial.name = "Linux Cabinet IR handoff test";
+        initial.routing.input_layout = ChannelLayout::stereo;
+        initial.routing.output_layout = ChannelLayout::stereo;
+        initial.stages.push_back(Stage{
+            "stage.cabinet", "cabinet-ir", 1U, false,
+            {Parameter{"ir", ParameterType::asset, std::string("asset.old")}}});
+        initial.assets.push_back(AssetRef{
+            "asset.old", AssetKind::impulse_response,
+            "cabinet-ir/old.wav", std::string(64U, '0'),
+            AssetProvenance{"Local test", "CC0", "Test fixture"}});
+        Scene active_scene;
+        active_scene.id = "scene.cabinet-on";
+        active_scene.name = "Cabinet on";
+        active_scene.overrides.push_back(SceneOverride{
+            "stage.cabinet", true,
+            {Parameter{"ir", ParameterType::asset, std::string("asset.old")}}});
+        initial.scenes.push_back(active_scene);
+        Scene alternate_scene = active_scene;
+        alternate_scene.id = "scene.cabinet-alt";
+        alternate_scene.name = "Cabinet alternate";
+        initial.scenes.push_back(alternate_scene);
+        const auto asset_root = temporary / "preset-assets";
+        const auto first = attach_cabinet_ir_library_entry(
+            library, library.entries[0U], initial, asset_root);
+        if (!expect(first.committed,
+                    "first fresh Cabinet IR selection attaches transactionally")) {
+            cleanup();
+            return false;
+        }
+
+        LinuxJackPresetGraphBridge bridge;
+        std::string error;
+        if (!expect(bridge.prepare(initial, active_scene.id, guitar.sample_rate,
+                                   guitar.channels, 512U, asset_root, error),
+                    "prepare the selected IR graph in a named scene before processing audio")) {
+            if (!error.empty()) std::fprintf(stderr, "prepare: %s\n", error.c_str());
+            cleanup();
+            return false;
+        }
+        const auto stable_memory = bridge.memory_bytes();
+
+        auto rejected = initial;
+        const auto unchanged = rejected;
+        const auto bad_selection = attach_cabinet_ir_library_entry(
+            library, CabinetIrLibraryCollection::user, "../escape.wav",
+            rejected, asset_root);
+        if (!expect(!bad_selection.committed && rejected == unchanged &&
+                        bridge.active_preset_id() == initial.id &&
+                        bridge.active_scene_id() == active_scene.id,
+                    "unsafe failed selection preserves preset and active graph state")) {
+            cleanup();
+            return false;
+        }
+
+        PresetDocument replacement;
+        std::string replacement_scene;
+        if (!expect(tabletfx::audio::linux_jack::prepare_cabinet_ir_selection(
+                        library, library.entries[1U], initial, active_scene.id,
+                        asset_root, replacement, replacement_scene, error),
+                    "prepare the next Cabinet IR from the base while retaining the live scene")) {
+            if (!error.empty()) std::fprintf(stderr, "attach: %s\n", error.c_str());
+            cleanup();
+            return false;
+        }
+        const auto base_ir = std::find_if(
+            replacement.stages.front().parameters.begin(),
+            replacement.stages.front().parameters.end(),
+            [](const auto& parameter) { return parameter.id == "ir"; });
+        const auto second_asset = std::find_if(
+            replacement.assets.begin(), replacement.assets.end(),
+            [&](const auto& asset) { return asset.id ==
+                (base_ir == replacement.stages.front().parameters.end()
+                     ? std::string{} : std::get<std::string>(base_ir->value)); });
+        std::size_t updated_scene_references = 0U;
+        bool every_scene_uses_selected_ir = true;
+        for (const auto& scene : replacement.scenes) {
+            for (const auto& override_value : scene.overrides) {
+                if (override_value.stage_id != "stage.cabinet") continue;
+                const auto scene_ir = std::find_if(
+                    override_value.parameters.begin(),
+                    override_value.parameters.end(),
+                    [](const auto& parameter) { return parameter.id == "ir"; });
+                if (scene_ir == override_value.parameters.end() ||
+                    base_ir == replacement.stages.front().parameters.end() ||
+                    scene_ir->value != base_ir->value) {
+                    every_scene_uses_selected_ir = false;
+                } else {
+                    ++updated_scene_references;
+                }
+            }
+        }
+        if (!expect(replacement_scene == active_scene.id &&
+                        bridge.active_scene_id() == active_scene.id &&
+                        base_ir != replacement.stages.front().parameters.end() &&
+                        second_asset != replacement.assets.end() &&
+                        updated_scene_references == replacement.scenes.size() &&
+                        every_scene_uses_selected_ir,
+                    "live selection retains the named scene and updates every base/scene IR reference")) {
+            cleanup();
+            return false;
+        }
+        if (!expect(bridge.request(replacement, replacement_scene,
+                                   GraphTailPolicy::cut(), asset_root, error),
+                    "prepare the next selected Cabinet IR graph on the named scene")) {
+            if (!error.empty()) std::fprintf(stderr, "request: %s\n", error.c_str());
+            cleanup();
+            return false;
+        }
+        const auto overlap_memory = bridge.memory_bytes();
+
+        constexpr std::size_t block_frames = 128U;
+        std::array<float, block_frames> input_left{};
+        std::array<float, block_frames> input_right{};
+        std::array<float, block_frames> output_left{};
+        std::array<float, block_frames> output_right{};
+        std::array<const float*, 2U> inputs{input_left.data(), input_right.data()};
+        std::array<float*, 2U> outputs{output_left.data(), output_right.data()};
+        std::size_t cursor = 12000U;
+        float previous_left = 0.0F;
+        float previous_right = 0.0F;
+        float largest_step = 0.0F;
+        bool finite_and_audible = true;
+        allocations.store(0U, std::memory_order_relaxed);
+        count_allocations.store(true, std::memory_order_release);
+        for (std::size_t block = 0U; block < 16U; ++block) {
+            for (std::size_t frame = 0U; frame < block_frames; ++frame) {
+                const auto source = (cursor + frame) % guitar.frames();
+                input_left[frame] = guitar.interleaved[source * 2U];
+                input_right[frame] = guitar.interleaved[source * 2U + 1U];
+            }
+            cursor += block_frames;
+            bridge.process(inputs, outputs, block_frames);
+            double energy = 0.0;
+            for (std::size_t frame = 0U; frame < block_frames; ++frame) {
+                finite_and_audible = finite_and_audible &&
+                    std::isfinite(output_left[frame]) &&
+                    std::isfinite(output_right[frame]);
+                energy += static_cast<double>(output_left[frame]) * output_left[frame] +
+                          static_cast<double>(output_right[frame]) * output_right[frame];
+                largest_step = std::max(largest_step,
+                    std::abs(output_left[frame] - previous_left));
+                largest_step = std::max(largest_step,
+                    std::abs(output_right[frame] - previous_right));
+                previous_left = output_left[frame];
+                previous_right = output_right[frame];
+            }
+            finite_and_audible = finite_and_audible && energy > 1.0e-10;
+        }
+        count_allocations.store(false, std::memory_order_release);
+        const auto callback_allocations = allocations.load(std::memory_order_relaxed);
+        const bool handoff_ok = finite_and_audible && largest_step < 0.75F &&
+            callback_allocations == 0U && !bridge.callback_failed() &&
+            bridge.active_preset_id() == replacement.id &&
+            bridge.active_scene_id() == active_scene.id &&
+            bridge.reclaim_retired();
+        std::printf("LINUX_CABINET_IR_HANDOFF stable_graph_bytes=%zu "
+                    "prepared_overlap_bytes=%zu reclaimed_graph_bytes=%zu "
+                    "callback_allocations=%zu largest_adjacent_step=%.8f\n",
+                    stable_memory, overlap_memory, bridge.memory_bytes(),
+                    callback_allocations, largest_step);
+        cleanup();
+        return expect(handoff_ok,
+                      "prerecorded guitar Cabinet IR switch stays audible, bounded, allocation-free, and reclaims off callback");
+    } catch (const std::exception& exception) {
+        cleanup();
+        std::fprintf(stderr, "Cabinet handoff fixture failed: %s\n",
+                     exception.what());
+        return false;
+    }
 #endif
 }
 
@@ -1269,6 +1495,7 @@ void operator delete[](void* memory, std::size_t,
 int main() {
     if (!test_capture_calibration_requires_exact_selected_ports() ||
         !test_prerecorded_guitar_scene_switch() ||
+        !test_prerecorded_guitar_cabinet_library_handoff() ||
         !test_mbc_peak_maximize_saved_preset_switch_on_linux_jack() ||
         !test_maximum_graph_preset_and_effect_switches_on_prerecorded_guitar() ||
         !test_user_supplied_nam_preset_uses_asset_root() ||

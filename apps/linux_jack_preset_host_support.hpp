@@ -2,10 +2,13 @@
 
 #include "tabletfx/audio/input_calibration_profile.hpp"
 #include "tabletfx/audio/input_calibration_measurement.hpp"
+#include "tabletfx/audio/cabinet_ir_preset_attachment.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <filesystem>
 #include <optional>
 #include <span>
 #include <string>
@@ -88,6 +91,40 @@ input_calibration_reference_for_capture(
 
     profiles = std::move(updated_profiles);
     measurements = std::move(updated_measurements);
+    error.clear();
+    return true;
+}
+
+// Build a live Cabinet IR replacement from the saved base document while
+// retaining the currently active scene. The attachment helper transactionally
+// rewrites the Cabinet IR reference in the base and every scene override.
+[[nodiscard]] inline bool prepare_cabinet_ir_selection(
+    const CabinetIrLibraryScan& library,
+    const CabinetIrLibraryEntry& selected_entry,
+    const preset::PresetDocument& base_document,
+    const std::string_view active_scene,
+    const std::filesystem::path& preset_asset_root,
+    preset::PresetDocument& candidate,
+    std::string& candidate_scene,
+    std::string& error) {
+    if (!active_scene.empty()) {
+        const auto scene = std::find_if(
+            base_document.scenes.begin(), base_document.scenes.end(),
+            [active_scene](const auto& item) { return item.id == active_scene; });
+        if (scene == base_document.scenes.end()) {
+            error = "active scene is not present in the base preset";
+            return false;
+        }
+    }
+    auto replacement = base_document;
+    const auto attached = attach_cabinet_ir_library_entry(
+        library, selected_entry, replacement, preset_asset_root);
+    if (!attached.committed) {
+        error = attached.error;
+        return false;
+    }
+    candidate = std::move(replacement);
+    candidate_scene.assign(active_scene);
     error.clear();
     return true;
 }

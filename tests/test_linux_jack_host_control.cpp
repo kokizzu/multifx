@@ -48,11 +48,24 @@ bool test_live_command_mapping() {
                     command.kind == LiveCommandKind::diagnostics,
                 "diagnostics maps to the privacy-safe local report") && ok;
 
+    const bool parsed_cabinet = parse_live_command(
+        "cabinet next", command, error);
+    ok = expect(parsed_cabinet &&
+                    command.kind == LiveCommandKind::next_cabinet_ir,
+                "cabinet next maps to cycling the Cabinet IR") && ok;
+
     const auto previous_kind = command.kind;
     ok = expect(!parse_live_command("scene", command, error) &&
                     error == "scene command requires a scene ID" &&
                     command.kind == previous_kind,
                 "malformed command leaves the previous parsed command intact") && ok;
+    const auto previous_cabinet_kind = command.kind;
+    const bool accepted_bad_cabinet = parse_live_command(
+        "cabinet previous", command, error);
+    ok = expect(!accepted_bad_cabinet &&
+                    error == "cabinet syntax is: cabinet next" &&
+                    command.kind == previous_cabinet_kind,
+                "invalid Cabinet IR command preserves the previous command") && ok;
     const bool accepted_unknown_bypass = parse_live_command(
         "bypass stage maybe", command, error);
     ok = expect(!accepted_unknown_bypass,

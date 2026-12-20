@@ -77,7 +77,7 @@ def main() -> None:
         run([ctest, "--test-dir", str(BUILD_DIR), "-C", "Release",
              "--output-on-failure", "-V", "-R",
              ("^tabletfx_linux_jack_preset_graph_bridge_tests$" if graph_action
-              else "^tabletfx_linux_jack_host_(tests|control_tests|help|effect_list|scene_list|missing_preset|unknown_scene|calibration_.*)$")])
+              else "^tabletfx_linux_jack_host_(tests|control_tests|help|effect_list|cabinet_ir_.*|scene_list|missing_preset|unknown_scene|calibration_.*)$")])
 
 
 if __name__ == "__main__":

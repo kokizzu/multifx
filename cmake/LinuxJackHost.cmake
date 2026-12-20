@@ -23,7 +23,8 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         add_executable(tabletfx_linux_jack_preset_graph_bridge_tests
             tests/test_linux_jack_preset_graph_bridge.cpp)
         target_link_libraries(tabletfx_linux_jack_preset_graph_bridge_tests
-            PRIVATE tabletfx_linux_jack_preset_graph_bridge)
+            PRIVATE tabletfx_linux_jack_preset_graph_bridge
+                    tabletfx_cabinet_ir_library)
         target_include_directories(tabletfx_linux_jack_preset_graph_bridge_tests
             PRIVATE apps)
         target_compile_definitions(
@@ -53,6 +54,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         target_link_libraries(tabletfx_linux_jack_host PRIVATE
             tabletfx_linux_jack_bridge
             tabletfx_linux_jack_preset_graph_bridge
+            tabletfx_cabinet_ir_library
             "${TABLETFX_JACK_LIBRARY}")
         target_compile_options(tabletfx_linux_jack_host PRIVATE
             -Wall -Wextra -Wpedantic)
@@ -74,6 +76,21 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
                 COMMAND tabletfx_linux_jack_host --list-effects)
             set_tests_properties(tabletfx_linux_jack_host_effect_list
                 PROPERTIES PASS_REGULAR_EXPRESSION "clean-boost")
+            add_test(NAME tabletfx_linux_jack_host_cabinet_ir_list
+                COMMAND tabletfx_linux_jack_host
+                    --list-cabinet-irs
+                    --cabinet-ir-library-user
+                    "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures")
+            set_tests_properties(tabletfx_linux_jack_host_cabinet_ir_list
+                PROPERTIES PASS_REGULAR_EXPRESSION "Relative path")
+            add_test(NAME tabletfx_linux_jack_host_cabinet_ir_select_requires_preset
+                COMMAND tabletfx_linux_jack_host
+                    --cabinet-ir-library-user
+                    "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures"
+                    --cabinet-ir-select user missing.wav)
+            set_tests_properties(
+                tabletfx_linux_jack_host_cabinet_ir_select_requires_preset
+                PROPERTIES WILL_FAIL TRUE)
             add_test(NAME tabletfx_linux_jack_host_scene_list
                 COMMAND tabletfx_linux_jack_host
                     --preset

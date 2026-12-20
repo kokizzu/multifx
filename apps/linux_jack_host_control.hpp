@@ -11,6 +11,7 @@ enum class LiveCommandKind {
     select_base,
     select_scene,
     set_bypass,
+    next_cabinet_ir,
     diagnostics,
 };
 
@@ -40,7 +41,7 @@ struct LiveCommand {
     const auto action = next_token();
     if (action.empty()) {
         error = "enter a command: base, scene <ID>, "
-                "bypass <STAGE-ID> on|off, diagnostics, or help";
+                "bypass <STAGE-ID> on|off, cabinet next, diagnostics, or help";
         return false;
     }
 
@@ -69,6 +70,12 @@ struct LiveCommand {
         candidate.bypassed = state == "on";
     } else if (action == "diagnostics") {
         candidate.kind = LiveCommandKind::diagnostics;
+    } else if (action == "cabinet") {
+        if (next_token() != "next") {
+            error = "cabinet syntax is: cabinet next";
+            return false;
+        }
+        candidate.kind = LiveCommandKind::next_cabinet_ir;
     } else {
         error = "unknown live command: " + std::string(action);
         return false;
