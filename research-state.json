@@ -75,6 +75,46 @@
   },
   "completed_checkpoints": [
     {
+      "name": "ToneGrid-inspired native NAM library preset attachment",
+      "date": "2026-12-20",
+      "category": "NAM user library to saved-preset association",
+      "source_revision": {
+        "branch": "main",
+        "commit": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "tree": "805ded65b61b76758a352598e5baf7a9a2d0cf5f",
+        "verified_at": "2026-12-20"
+      },
+      "feature": "Attach one fresh, hash-verified entry from the native per-slot user NAM library to an explicitly selected existing native NAM preset stage.",
+      "project_controls": {
+        "selection": "Require a complete fresh scan and an entry matching the scanned slot, relative path, and SHA-256. Re-resolve the slot/hash and read the exact bounded source bytes with no-follow final-file semantics before packaging.",
+        "assignment": "Require an explicit existing `nam-amp` stage ID. Update its base model AssetRef and every existing scene model override for that stage while preserving other parameters, scenes, and stages. NAM v2 quality identity is synchronized to the new model hash; per-scene quality identity is not supported by the preset schema.",
+        "transaction": "Validate the candidate preset before asset publication, then package the exact bytes as a content-addressed no-replace asset and commit the document only after packaging succeeds. Changed or linked sources, unsafe asset roots, invalid scans, missing stages, and rejected documents do not mutate the preset or publish a replacement asset.",
+        "threading": "Scanning, re-resolution, hashing, file reads, asset packaging, and preset validation are control/worker-thread operations, never audio-callback work."
+      },
+      "verification": {
+        "native": "make -s test-nam-model-library test-nam-model-runtime test-preset-document test-preset-graph-runtime test-nam-model-library-preset-attachment passes. Coverage includes fresh selection, exact-byte packaging, repeated reuse, multiple NAM stages, base/all-scene model references, NAM v2 hash binding with a Lite scene choice, JSON round-trip, and stale/changed/traversal/link rejection without preset mutation.",
+        "prepared_audio_handoff": "The focused local Guitar-TECHS stereo DI test prepares the attached graph off callback and requests it through the existing sample-counted graph switcher. Eight 128-frame blocks stay finite and audible, include outgoing and incoming output during transition, converge to an independently prepared NAM reference, keep adjacent sample steps below 1.0, and count zero callback allocations.",
+        "known_graph_memory": "For the small checked-in test NAM fixture, the prepared handoff reports 1,925 B active graph, 63,900 B pending graph, and 69,145 B combined known graph memory. This fixture measurement is not a bound for user models; peak memory for a maximum-size 32 MiB model and allocator/runtime overhead remain unmeasured.",
+        "windows": "make -s windows-build-nam-model-library-preset-attachment compiles and links the Windows NAM attachment test with x86_64 MinGW. It does not run the Windows filesystem regression or claim physical WASAPI validation.",
+        "audio_boundary": "The attachment API adds 0% incremental audio-callback DSP, no effect stage, audio buffer, fixed latency, or endpoint/inter-effect conversion. The existing one input decode, shared Float32 processing, final output encode, and prepared no-gap handoff remain unchanged. CPU for off-callback file packaging is not benchmarked."
+      },
+      "remaining": [
+        "Expose native per-slot NAM library import and preset-stage assignment through browser, Windows, Linux, and Android user-facing flows.",
+        "Add safe multi-model pack import and interface-calibration metadata without embedding licensed captures or mixing machine-local profiles into model sidecars.",
+        "Measure representative NAM graph preparation/overlap memory and CPU before changing the one-active-engine limit; run manual listening and physical-device checks."
+      ],
+      "official_sources": {
+        "urls": [
+          "https://github.com/gbenselum/tonegrid-source/commit/d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/UserPedalLibrary.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Effects/Pedalboard/PedalBoard.h"
+        ]
+      },
+      "qualification": "This project-authored native assignment API is a partial user-library workflow, not full ToneGrid library, board-slot, UI, or multi-model pack parity. ToneGrid main remains d1c6c58d9d4c36f3e6686228d0570c43df66004e; a148f8d77df108d98e5be14ebc354c0a29e05820 is unmerged feature/bassv1 and d37e80a8acfa8de8151a287241f48f205c21da70 is a separate proposal-only branch. ToneGrid application code is AGPL-3.0-only and third-party captures/presets/media have separate terms. No ToneGrid code or content assets were copied.",
+      "implementation_commit": "f95d11b177b66a4043853b40040a84192b64d1d6",
+      "status": "The native transactional NAM library-to-preset attachment is published in f95d11b177b66a4043853b40040a84192b64d1d6 on upstream main. Five native NAM/preset targets, local Guitar-TECHS prepared handoff regression, and targeted MinGW Windows test build pass. Small-fixture overlap is 69,145 B of known graph memory; attachment adds 0% callback DSP. User-facing library/assignment UI, pack import, calibration sidecars, representative maximum-model memory, and physical-device behavior remain open."
+    },
+    {
       "name": "ToneGrid source adoption — Linux JACK Cabinet IR host selection",
       "date": "2026-12-20",
       "category": "Cabinet IR host selection",
@@ -15051,8 +15091,8 @@
           "source_url": "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/UserPedalLibrary.h",
           "source_blob_sha": "9a8311fecacd08078c80b7ac994e9b47a0fed3b1",
           "source_behavior": "Personal NAM pedal-capture library with content-hash identity, 48 kHz mono validation, calibration/provenance sidecars, asynchronous index refresh, atomic pack imports, and safe rejection/handling for changed, missing, or deleted capture files.",
-          "multifx_status": "Opt-in exact-hash NAM A2 model attachments exist for saved presets, but they are not a personal NAM pedal-capture library assignable per board slot.",
-          "next_step": "Implement the useful project-authored per-slot library behavior and host integration without copying source code or capture assets."
+          "multifx_status": "Native storage now provides nine bounded, content-addressed NAM A2 slots, and the preset-assignment API is published in f95d11b177b66a4043853b40040a84192b64d1d6. It requires a complete fresh scan, re-resolves the selected slot/hash, packages exact bytes under the preset asset root without replacement, and transactionally updates an explicit existing NAM stage plus its scene model references. NAM v2 quality identity follows the new exact hash. This is native API coverage only: no user library or board-assignment UI, pack import, interface-calibration sidecar, or cross-host library workflow is claimed; one-active-NAM runtime limits remain.",
+          "next_step": "Add user-facing per-slot import and assignment across supported browser, Windows, Linux, and Android paths; add transactional multi-model pack import and safe calibration/provenance metadata only where exact project requirements support it. Keep the one-active-NAM graph policy until representative combinations are measured."
         },
         "platform_boundary": {
           "tonegrid_pinned_readme": "Windows x64 and macOS Apple Silicon distributions; Linux build support without a validated released Linux binary.",
@@ -15109,7 +15149,7 @@
         "three_band_drive_windows_host": "Windows route implementation ce818bf4299500a2cc8a3a4b94f19455b7f96d84 is published and its portable parser/processor test and MinGW cross-build pass. Physical WASAPI playback remains manual.",
         "three_band_drive_browser_wasm": "Browser/WASM route implementation 4a78269122406fd006f251b007a18a109edbcd3e is published. HeadlessChrome 151 verifies the categorized Drive & fuzz picker, local guitar-DI playback, neutral passthrough, effect switching, and stable memory. Browser callback CPU remains unmeasurable; physical listening remains manual.",
         "tridrive_parameter_bounds": "Read exact feature/bassv1 source files at the pinned commit and live-verified main and feature branch refs. Resolved TRI-DRIVE comment, validator, runtime clamp, and UI differences; README records the exact ranges and independent project-control candidates. This is source-only research; no ToneGrid code or assets were copied, and the branch is not shipped main behavior.",
-        "user_pedal_library": "Implementation commit 70e9c18950308ab7b3e839955527724ec223f623 is published and verified on upstream main. The native library provides nine per-slot collections with exact whole-file SHA-256 identities, a 32 MiB per-model limit, and 128-entry/512 MiB total bounds. Import, refresh, and slot/hash resolution validate explicit 48 kHz models against the supported mono NAM Core A2 runtime off callback. Bounded sidecars retain label and provenance; malformed, linked, missing, or changed models fail closed. Imports serialize cooperating cross-process API writers with an exclusive per-library lock; contention, unsafe lock paths, and unknown slot entries fail closed. Concurrent direct filesystem mutation is outside that lock and can still race path-based reads. Model bundles publish as a single hash-directory no-replace operation, and imports never overwrite existing content. Native library, inspector, runtime, preset-document, and graph tests pass, as does the MinGW Windows build. This adds 0% audio-callback DSP or conversion. The API does not yet provide pack import, board/preset assignment UI, interface-calibration sidecars, live replacement, or cross-host library UI.",
+        "user_pedal_library": "Native nine-slot NAM storage and transactional preset-stage attachment are published; the attachment API is in f95d11b177b66a4043853b40040a84192b64d1d6. A fresh complete scan is re-resolved by slot/hash, exact bytes are copied under a preset asset root without replacement, and the explicit NAM stage plus all scene model references are updated. NAM v2 exact-hash quality identity follows the model. Five native NAM/preset targets and the local Guitar-TECHS prepared graph handoff regression pass; the x64 MinGW test target compiles and links. User-facing assignment, pack import, calibration sidecars, live replacement, and cross-host library UI remain open.",
         "three_band_drive_selectable_modes": "Project-authored ThreeBandDrive Mid/High voice selectors are published in c6332451507cf96928656fef9e0079fb72b4184f. Mid supports Soft/Tube/Grind/Fuzz; High supports Soft/Tube/Fizz; Soft with zero drive remains neutral. Voice changes crossfade over 10 ms. Browser/WASM and Windows WASAPI startup controls, local guitar-DI tests, native/WASAPI benchmarks, docs, and MinGW build pass. The base-rate processor adds no fixed latency or callback allocation; browser CPU is unmeasured. Four-times oversampling, cabinet/IR, post-EQ, preset/state persistence, Linux/Android routes, physical playback, and listening remain open. No ToneGrid source or assets were copied; no DSP or sound parity is claimed.",
         "three_band_drive_4x_oversampling": "Project-authored optional 4x Mid/High processing is published in 24ed9b11238b37cedb1f200557f35174367e072e. The default remains 1x; prepared 17-tap halfband filters add 12 frames (0.25 ms at 48 kHz), with Low/Mid/High and block-Mix dry aligned and quality transitions ramped over 10 ms. Native, HeadlessChrome local-guitar Play, Windows processor, shared block-Mix, documentation, and MinGW checks pass. The stressed native 4x profile uses 1.4869% p95 of a 2.6667 ms callback budget, with 1,744 B state, zero callback allocations, and 0/20,000 deadline misses. Browser 50% Mix matches its delayed dry/wet reference to 1.49e-8 maximum error; browser callback CPU remains unmeasured. No ToneGrid code or assets were copied; no DSP or sound parity is claimed. Integrated cabinet/IR, post-EQ, saved state, Linux/Android routes, Bass mode, and Bass Rack macros remain open.",
         "three_band_drive_native_fir_core": "The native ThreeBandDrive custom-cabinet FIR core is published in 6be694e22a7b159ad58969a9a09362d54da75552. It stores 1–512 finite mono taps in fixed capacity, rejects coefficients outside ±16 without replacing the previous IR, is disabled by default, warms history while bypassed, and ramps enable/disable over 10 ms. It filters only the shaped Mid+High sum; the Low band remains outside the FIR. At 48 kHz stereo/128 frames, 20,000 callbacks use 4.044% p95 of a 2.667 ms callback budget at 512 taps and 5.651% with 4x plus FIR; effect state is 7,920 B, with zero callback allocations and deadline misses. The latest combined maximum is 65.355% of budget (1.743 ms), below the 2.667 ms deadline. No ToneGrid code/assets or DSP/sound parity are claimed. This is native core only: file loading, prepared live IR replacement, phase alignment, post-EQ, UI, saved state, browser/WASM, Windows, Linux, and Android routes remain open.",
@@ -15835,6 +15875,46 @@
     }
   ],
   "active_goal_checkpoints": [
+    {
+      "name": "ToneGrid-inspired native NAM library preset attachment",
+      "date": "2026-12-20",
+      "category": "NAM user library to saved-preset association",
+      "source_revision": {
+        "branch": "main",
+        "commit": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "tree": "805ded65b61b76758a352598e5baf7a9a2d0cf5f",
+        "verified_at": "2026-12-20"
+      },
+      "feature": "Attach one fresh, hash-verified entry from the native per-slot user NAM library to an explicitly selected existing native NAM preset stage.",
+      "project_controls": {
+        "selection": "Require a complete fresh scan and an entry matching the scanned slot, relative path, and SHA-256. Re-resolve the slot/hash and read the exact bounded source bytes with no-follow final-file semantics before packaging.",
+        "assignment": "Require an explicit existing `nam-amp` stage ID. Update its base model AssetRef and every existing scene model override for that stage while preserving other parameters, scenes, and stages. NAM v2 quality identity is synchronized to the new model hash; per-scene quality identity is not supported by the preset schema.",
+        "transaction": "Validate the candidate preset before asset publication, then package the exact bytes as a content-addressed no-replace asset and commit the document only after packaging succeeds. Changed or linked sources, unsafe asset roots, invalid scans, missing stages, and rejected documents do not mutate the preset or publish a replacement asset.",
+        "threading": "Scanning, re-resolution, hashing, file reads, asset packaging, and preset validation are control/worker-thread operations, never audio-callback work."
+      },
+      "verification": {
+        "native": "make -s test-nam-model-library test-nam-model-runtime test-preset-document test-preset-graph-runtime test-nam-model-library-preset-attachment passes. Coverage includes fresh selection, exact-byte packaging, repeated reuse, multiple NAM stages, base/all-scene model references, NAM v2 hash binding with a Lite scene choice, JSON round-trip, and stale/changed/traversal/link rejection without preset mutation.",
+        "prepared_audio_handoff": "The focused local Guitar-TECHS stereo DI test prepares the attached graph off callback and requests it through the existing sample-counted graph switcher. Eight 128-frame blocks stay finite and audible, include outgoing and incoming output during transition, converge to an independently prepared NAM reference, keep adjacent sample steps below 1.0, and count zero callback allocations.",
+        "known_graph_memory": "For the small checked-in test NAM fixture, the prepared handoff reports 1,925 B active graph, 63,900 B pending graph, and 69,145 B combined known graph memory. This fixture measurement is not a bound for user models; peak memory for a maximum-size 32 MiB model and allocator/runtime overhead remain unmeasured.",
+        "windows": "make -s windows-build-nam-model-library-preset-attachment compiles and links the Windows NAM attachment test with x86_64 MinGW. It does not run the Windows filesystem regression or claim physical WASAPI validation.",
+        "audio_boundary": "The attachment API adds 0% incremental audio-callback DSP, no effect stage, audio buffer, fixed latency, or endpoint/inter-effect conversion. The existing one input decode, shared Float32 processing, final output encode, and prepared no-gap handoff remain unchanged. CPU for off-callback file packaging is not benchmarked."
+      },
+      "remaining": [
+        "Expose native per-slot NAM library import and preset-stage assignment through browser, Windows, Linux, and Android user-facing flows.",
+        "Add safe multi-model pack import and interface-calibration metadata without embedding licensed captures or mixing machine-local profiles into model sidecars.",
+        "Measure representative NAM graph preparation/overlap memory and CPU before changing the one-active-engine limit; run manual listening and physical-device checks."
+      ],
+      "official_sources": {
+        "urls": [
+          "https://github.com/gbenselum/tonegrid-source/commit/d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/UserPedalLibrary.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Effects/Pedalboard/PedalBoard.h"
+        ]
+      },
+      "qualification": "This project-authored native assignment API is a partial user-library workflow, not full ToneGrid library, board-slot, UI, or multi-model pack parity. ToneGrid main remains d1c6c58d9d4c36f3e6686228d0570c43df66004e; a148f8d77df108d98e5be14ebc354c0a29e05820 is unmerged feature/bassv1 and d37e80a8acfa8de8151a287241f48f205c21da70 is a separate proposal-only branch. ToneGrid application code is AGPL-3.0-only and third-party captures/presets/media have separate terms. No ToneGrid code or content assets were copied.",
+      "implementation_commit": "f95d11b177b66a4043853b40040a84192b64d1d6",
+      "status": "The native transactional NAM library-to-preset attachment is published in f95d11b177b66a4043853b40040a84192b64d1d6 on upstream main. Five native NAM/preset targets, local Guitar-TECHS prepared handoff regression, and targeted MinGW Windows test build pass. Small-fixture overlap is 69,145 B of known graph memory; attachment adds 0% callback DSP. User-facing library/assignment UI, pack import, calibration sidecars, representative maximum-model memory, and physical-device behavior remain open."
+    },
     {
       "name": "ToneGrid source adoption — Linux JACK Cabinet IR host selection",
       "date": "2026-12-20",

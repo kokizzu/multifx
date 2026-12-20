@@ -1651,6 +1651,23 @@ verify-tonegrid-native-nam-library-checkpoint:
 test-tonegrid-native-nam-library-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_native_nam_library_checkpoint.py
 
+# Published native per-slot NAM library to preset-stage attachment checkpoint.
+.PHONY: plan-tonegrid-native-nam-preset-attachment-checkpoint \
+	apply-tonegrid-native-nam-preset-attachment-checkpoint \
+	verify-tonegrid-native-nam-preset-attachment-checkpoint \
+	test-tonegrid-native-nam-preset-attachment-checkpoint
+plan-tonegrid-native-nam-preset-attachment-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_nam_preset_attachment_checkpoint.py plan
+
+apply-tonegrid-native-nam-preset-attachment-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_nam_preset_attachment_checkpoint.py apply
+
+verify-tonegrid-native-nam-preset-attachment-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_nam_preset_attachment_checkpoint.py verify
+
+test-tonegrid-native-nam-preset-attachment-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_nam_preset_attachment_checkpoint.py
+
 # Published browser Cabinet IR recommendation, lock, and bypass checkpoint.
 .PHONY: plan-tonegrid-cabinet-ir-browser-checkpoint \
 	apply-tonegrid-cabinet-ir-browser-checkpoint \
