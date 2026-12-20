@@ -75,6 +75,47 @@
   },
   "completed_checkpoints": [
     {
+      "name": "ToneGrid-inspired browser Cabinet IR recommendations and preferences",
+      "date": "2026-12-20",
+      "category": "Browser Cabinet IR recommendation and effect preferences",
+      "source_revision": {
+        "branch": "main",
+        "commit": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "tree": "805ded65b61b76758a352598e5baf7a9a2d0cf5f",
+        "verified_at": "2026-12-20"
+      },
+      "feature": "Add a browser-local exact-hash Cabinet IR recommendation for each loaded NAM model, a persisted selection lock, and a persisted Cabinet IR bypass control routed through the existing effect-switch path.",
+      "project_controls": {
+        "recommendations": "Store at most 64 full lowercase NAM SHA-256 to Cabinet IR SHA-256 recommendations in browser IndexedDB. The target IR must exist in the local library and pass exact-byte, hash, WAV, and index verification before assignment or automatic load.",
+        "lock": "Persist a browser-local lock that suppresses automatic recommendation loads. Manual selection remains available while locked.",
+        "bypass": "Persist bypass state and route changes through the existing effect 100 checkbox event and its sample-counted graph transition.",
+        "portability": "Recommendation, lock, and bypass settings are browser-local; they are excluded from portable preset/share data."
+      },
+      "verification": {
+        "browser_library": "make -s test-cabinet-ir-library-browser passes ten HeadlessChrome checks for import/integrity, exact NAM-hash assignment and automatic load, lock, bypass, reload persistence, forget cleanup, and zero network or audio-device requests.",
+        "local_guitar": "make -s web-test-cabinet-ir-library passes browser/WASM Cabinet IR library tests and HeadlessChrome Play/capture with the existing local prerecorded Guitar-TECHS stereo DI. Loading while playing is rejected without stopping playback or changing the active IR or bypass.",
+        "switch_continuity": "make -s web-test-effect-switch-continuity-cached passes on the local prerecorded guitar with a 256-frame effect transition, no AudioWorklet restart, audible output, and stable chain/WASM memory. The preference UI reuses that existing effect event path; the test is not a physical device or dedicated callback-CPU benchmark for this control.",
+        "audio_boundary": "0% audio-callback DSP; no effect-state or audio-buffer allocation, PCM conversion, endpoint ADC/DAC work, or algorithmic latency is added. The existing shared Float32 graph and prepared effect transition remain.",
+        "resource_measurement": "The recommendation map is bounded to 64 model hashes. IndexedDB/hash control-thread CPU and peak browser memory are unmeasured; no work is performed in the audio callback."
+      },
+      "remaining": [
+        "Implement native, Windows, Linux, and Android Cabinet IR selection, restore, recommendations, lock, and bypass UI/state routes.",
+        "Exercise asset-bearing live-host playback and measure prepared graph-transition overlap CPU/memory on supported hosts.",
+        "Run physical playback/listening and target-device checks."
+      ],
+      "official_sources": {
+        "urls": [
+          "https://github.com/gbenselum/tonegrid-source/commit/d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Content/Cabinets/CabinetProcessor.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Content/Cabinets/CabinetState.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Content/Cabinets/CabinetBrowser.h"
+        ]
+      },
+      "qualification": "This is the browser-local recommendation, lock, and bypass slice, not a complete native or cross-platform Cabinet IR workflow or ToneGrid parity. The public ToneGrid main pin is d1c6c58d9d4c36f3e6686228d0570c43df66004e; a148f8d77df108d98e5be14ebc354c0a29e05820 is unmerged feature/bassv1 and d37e80a8acfa8de8151a287241f48f205c21da70 is a separate proposal-only branch. ToneGrid application code is AGPL-3.0-only and third-party content has separate terms. No ToneGrid code or assets were copied.",
+      "implementation_commit": "46ad579152f4923617bf0fe9bb2f9417dfecc543",
+      "status": "Browser-local Cabinet IR exact-model recommendations, selection lock, bypass persistence, and selection/restore were published in 46ad579152f4923617bf0fe9bb2f9417dfecc543 on upstream main. Ten browser checks, local-guitar WebAssembly playback, the existing gapless effect-switch regression, docs, and diff checks pass. Native/Windows/Linux/Android routes, transition overlap measurement, asset-bearing live-host tests, and physical listening remain open."
+    },
+    {
       "name": "ToneGrid source adoption — platform-neutral MIDI command/event core",
       "date": "2026-12-20",
       "device": "ToneGrid public main snapshot d1c6c58d9d4c36f3e6686228d0570c43df66004e; the Multifx control core is a project-authored platform-neutral subset.",
@@ -15587,6 +15628,47 @@
     }
   ],
   "active_goal_checkpoints": [
+    {
+      "name": "ToneGrid-inspired browser Cabinet IR recommendations and preferences",
+      "date": "2026-12-20",
+      "category": "Browser Cabinet IR recommendation and effect preferences",
+      "source_revision": {
+        "branch": "main",
+        "commit": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "tree": "805ded65b61b76758a352598e5baf7a9a2d0cf5f",
+        "verified_at": "2026-12-20"
+      },
+      "feature": "Add a browser-local exact-hash Cabinet IR recommendation for each loaded NAM model, a persisted selection lock, and a persisted Cabinet IR bypass control routed through the existing effect-switch path.",
+      "project_controls": {
+        "recommendations": "Store at most 64 full lowercase NAM SHA-256 to Cabinet IR SHA-256 recommendations in browser IndexedDB. The target IR must exist in the local library and pass exact-byte, hash, WAV, and index verification before assignment or automatic load.",
+        "lock": "Persist a browser-local lock that suppresses automatic recommendation loads. Manual selection remains available while locked.",
+        "bypass": "Persist bypass state and route changes through the existing effect 100 checkbox event and its sample-counted graph transition.",
+        "portability": "Recommendation, lock, and bypass settings are browser-local; they are excluded from portable preset/share data."
+      },
+      "verification": {
+        "browser_library": "make -s test-cabinet-ir-library-browser passes ten HeadlessChrome checks for import/integrity, exact NAM-hash assignment and automatic load, lock, bypass, reload persistence, forget cleanup, and zero network or audio-device requests.",
+        "local_guitar": "make -s web-test-cabinet-ir-library passes browser/WASM Cabinet IR library tests and HeadlessChrome Play/capture with the existing local prerecorded Guitar-TECHS stereo DI. Loading while playing is rejected without stopping playback or changing the active IR or bypass.",
+        "switch_continuity": "make -s web-test-effect-switch-continuity-cached passes on the local prerecorded guitar with a 256-frame effect transition, no AudioWorklet restart, audible output, and stable chain/WASM memory. The preference UI reuses that existing effect event path; the test is not a physical device or dedicated callback-CPU benchmark for this control.",
+        "audio_boundary": "0% audio-callback DSP; no effect-state or audio-buffer allocation, PCM conversion, endpoint ADC/DAC work, or algorithmic latency is added. The existing shared Float32 graph and prepared effect transition remain.",
+        "resource_measurement": "The recommendation map is bounded to 64 model hashes. IndexedDB/hash control-thread CPU and peak browser memory are unmeasured; no work is performed in the audio callback."
+      },
+      "remaining": [
+        "Implement native, Windows, Linux, and Android Cabinet IR selection, restore, recommendations, lock, and bypass UI/state routes.",
+        "Exercise asset-bearing live-host playback and measure prepared graph-transition overlap CPU/memory on supported hosts.",
+        "Run physical playback/listening and target-device checks."
+      ],
+      "official_sources": {
+        "urls": [
+          "https://github.com/gbenselum/tonegrid-source/commit/d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Content/Cabinets/CabinetProcessor.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Content/Cabinets/CabinetState.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Content/Cabinets/CabinetBrowser.h"
+        ]
+      },
+      "qualification": "This is the browser-local recommendation, lock, and bypass slice, not a complete native or cross-platform Cabinet IR workflow or ToneGrid parity. The public ToneGrid main pin is d1c6c58d9d4c36f3e6686228d0570c43df66004e; a148f8d77df108d98e5be14ebc354c0a29e05820 is unmerged feature/bassv1 and d37e80a8acfa8de8151a287241f48f205c21da70 is a separate proposal-only branch. ToneGrid application code is AGPL-3.0-only and third-party content has separate terms. No ToneGrid code or assets were copied.",
+      "implementation_commit": "46ad579152f4923617bf0fe9bb2f9417dfecc543",
+      "status": "Browser-local Cabinet IR exact-model recommendations, selection lock, bypass persistence, and selection/restore were published in 46ad579152f4923617bf0fe9bb2f9417dfecc543 on upstream main. Ten browser checks, local-guitar WebAssembly playback, the existing gapless effect-switch regression, docs, and diff checks pass. Native/Windows/Linux/Android routes, transition overlap measurement, asset-bearing live-host tests, and physical listening remain open."
+    },
     {
       "name": "ToneGrid-inspired Cabinet IR preset asset packaging",
       "date": "2026-12-20",

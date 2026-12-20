@@ -1583,6 +1583,23 @@ verify-tonegrid-cabinet-ir-packaging-checkpoint:
 test-tonegrid-cabinet-ir-packaging-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_cabinet_ir_packaging_checkpoint.py
 
+# Published browser Cabinet IR recommendation, lock, and bypass checkpoint.
+.PHONY: plan-tonegrid-cabinet-ir-browser-checkpoint \
+	apply-tonegrid-cabinet-ir-browser-checkpoint \
+	verify-tonegrid-cabinet-ir-browser-checkpoint \
+	test-tonegrid-cabinet-ir-browser-checkpoint
+plan-tonegrid-cabinet-ir-browser-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_cabinet_ir_browser_checkpoint.py plan
+
+apply-tonegrid-cabinet-ir-browser-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_cabinet_ir_browser_checkpoint.py apply
+
+verify-tonegrid-cabinet-ir-browser-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_cabinet_ir_browser_checkpoint.py verify
+
+test-tonegrid-cabinet-ir-browser-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_cabinet_ir_browser_checkpoint.py
+
 # Published native NAM A2 Full/Lite quality implementation record.
 .PHONY: plan-tonegrid-nam-quality-implementation \
 	apply-tonegrid-nam-quality-implementation \
