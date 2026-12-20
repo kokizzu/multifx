@@ -75,6 +75,39 @@
   },
   "completed_checkpoints": [
     {
+      "name": "ToneGrid browser NAM inspector calibration metadata status",
+      "date": "2026-12-20",
+      "category": "Browser NAM metadata inspection",
+      "source_revision": {
+        "branch": "main",
+        "commit": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "tree": "805ded65b61b76758a352598e5baf7a9a2d0cf5f",
+        "checked_at": "2026-12-20"
+      },
+      "feature": "Show the existing project's Missing, Partial, Complete, or Invalid status for embedded NAM input/output dBu metadata in the local browser inspector.",
+      "project_controls": {
+        "classification": "A missing input and output pair is Missing; either one valid field is Partial; both valid fields are Complete; a non-finite or out-of-policy value is Invalid. The inclusive -60 to +60 dBu range is a project policy, not a NAM file-format requirement.",
+        "privacy": "The page reads a user-selected file in the existing bounded worker, reports status without rewriting metadata, does not persist or upload model bytes, creates no audio context, and cannot mutate the AudioWorklet chain. Machine-local interface calibration remains separate.",
+        "resources": "The change adds no audio callback DSP, audio buffer, endpoint conversion, or algorithmic latency. Browser DOM/heap overhead is not measured."
+      },
+      "verification": {
+        "browser": "`make -s web-test-nam-inspector` passes HeadlessChrome with six synthetic local-file paths, including Missing, Partial, Complete, Invalid at 60.01 dBu, and inclusive -60/+60 boundary checks. Exact-file hash, parser bounds, worker isolation, unknown architecture, assumed sample rate, and no-network/device/audio/storage/chain checks pass.",
+        "native": "`make -s test-nam-model-inspector` passes 1/1; native classifier tests cover all four states, finite/range checks, inclusive boundaries, and non-mutation.",
+        "documentation": "`make -s test-docs` verifies 326 requirements and 354 rows; `make -s test-tonegrid-source-crosswalk-checkpoint` passes 3/3; `make -s research-verify` passes before this record at 371 completed / 19 queued. `jq empty research-state.json` and `git diff --check` pass.",
+        "performance": "Status calculation runs on the inspector UI result path, outside audio processing. It adds 0% callback DSP by construction; total browser process and transient DOM cost are not profiled."
+      },
+      "official_sources": {
+        "urls": [
+          "https://github.com/gbenselum/tonegrid-source/tree/d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/NamCalibrationMetadata.h",
+          "https://github.com/kokizzu/multifx/blob/0903a66bc8e5b73a692a55d9d0e07d1611324904/web/nam_inspector.mjs"
+        ]
+      },
+      "qualification": "This status is project policy over embedded model metadata, not proof of physical calibration or a requirement of the NAM format. It does not replace the local interface calibration profile. No ToneGrid code or content assets were copied.",
+      "implementation_commit": "0903a66bc8e5b73a692a55d9d0e07d1611324904",
+      "status": "Browser inspector status is published and verified on upstream main. Native and HeadlessChrome checks pass; Windows/Linux NAM library status presentation and Android application integration remain open."
+    },
+    {
       "name": "ToneGrid full-source recheck and browser NAM model packs",
       "date": "2026-12-20",
       "category": "ToneGrid full-source adoption and browser NAM library",
