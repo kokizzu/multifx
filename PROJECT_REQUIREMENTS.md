@@ -203,12 +203,18 @@ latency, and memory reporting aligned across the interface and DSP.
   API writers; contention, an unsafe lock path, or an unknown slot entry rejects
   import without mutation. The lock does not protect against a same-user process
   that directly edits or replaces library files during scans or resolution, so
-  callers must serialize external filesystem edits. This local storage API adds
-  0% audio-callback DSP, no callback buffer or PCM conversion,
-  and no fixed latency. It does not yet persist interface-calibration profiles,
-  import multi-model packs, assign models into saved/native/browser graphs, or
-  expose a picker in Windows, Linux, Android, or browser hosts. Temporary
-  runtime-validation memory and import/refresh CPU are unmeasured.
+  callers must serialize external filesystem edits. A separate native
+  multi-model pack API stores manifests under `.packs/<content-id>` and model
+  files by exact SHA-256. Pack import validates each explicit 48 kHz model
+  against the supported mono NAM Core A2 runtime, then publishes the complete
+  directory with one no-replace rename. Pack scans expose only whole validated
+  packs; an invalid member hides that pack, while traversal failure preserves
+  the last-good snapshot. Published and staged slot/pack models share the
+  128-entry/512 MiB quota. This pack API is not connected to a host picker or
+  saved-stage assignment. These storage operations add 0% audio-callback DSP,
+  no callback buffer or PCM conversion, and no fixed latency. Interface-profile
+  persistence, Windows/Linux graphical workflows, Android app integration, and
+  temporary validation memory/import-refresh CPU measurements remain open.
 - The browser-local Cabinet IR library may store up to 64 user recommendations
   keyed by the complete NAM model SHA-256 and the exact indexed IR SHA-256. A
   persisted lock suppresses automatic recommendation changes; persisted bypass

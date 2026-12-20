@@ -2617,6 +2617,40 @@ verify-tonegrid-midi-controller-checkpoint:
 test-tonegrid-midi-controller-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_midi_controller_checkpoint.py
 
+# Persisted MIDI binding-file helper source-adoption checkpoint.
+.PHONY: plan-tonegrid-midi-binding-file-checkpoint \
+	apply-tonegrid-midi-binding-file-checkpoint \
+	verify-tonegrid-midi-binding-file-checkpoint \
+	test-tonegrid-midi-binding-file-checkpoint
+plan-tonegrid-midi-binding-file-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_midi_binding_file_checkpoint.py plan
+
+apply-tonegrid-midi-binding-file-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_midi_binding_file_checkpoint.py apply
+
+verify-tonegrid-midi-binding-file-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_midi_binding_file_checkpoint.py verify
+
+test-tonegrid-midi-binding-file-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_midi_binding_file_checkpoint.py test
+
+# Native content-addressed NAM multi-model pack adoption checkpoint.
+.PHONY: plan-tonegrid-native-nam-pack-checkpoint \
+	apply-tonegrid-native-nam-pack-checkpoint \
+	verify-tonegrid-native-nam-pack-checkpoint \
+	test-tonegrid-native-nam-pack-checkpoint
+plan-tonegrid-native-nam-pack-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_native_nam_pack_checkpoint.py plan
+
+apply-tonegrid-native-nam-pack-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_native_nam_pack_checkpoint.py apply
+
+verify-tonegrid-native-nam-pack-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_native_nam_pack_checkpoint.py verify
+
+test-tonegrid-native-nam-pack-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_native_nam_pack_checkpoint.py test
+
 # ToneGrid browser recording-start tone snapshot research ledger.
 .PHONY: plan-tonegrid-browser-tone-snapshot-checkpoint \
 	apply-tonegrid-browser-tone-snapshot-checkpoint \
