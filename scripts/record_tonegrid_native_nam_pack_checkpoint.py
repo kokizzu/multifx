@@ -35,6 +35,38 @@ APPENDIX = (
     "is not connected to a graphical library or saved-stage assignment. It "
     "does not enter the audio callback or add audio buffers or conversions."
 )
+PEDAL_LIBRARY_STATUS = (
+    f"Native slot storage and saved-stage assignment remain published; native "
+    f"multi-model pack import/scan/resolve is now also published in {COMMIT}. "
+    "Pack content is separate from the nine per-slot collections. User-facing "
+    "library selection, calibration/provenance editing, and cross-host UI remain open."
+)
+PEDAL_LIBRARY_NEXT = (
+    "Add user-facing per-slot and pack listing/import/assignment across supported "
+    "browser, Windows, Linux, and Android hosts; add calibration/provenance "
+    "editing only where requirements are verified. Keep the one-active-NAM "
+    "graph policy until representative combinations are measured."
+)
+PEDAL_LIBRARY_VERIFICATION_APPENDIX = (
+    f" Native multi-model pack import, scan, and exact-hash resolve are published "
+    f"in {COMMIT}; `make -s test-nam-model-library` passes pack validation, "
+    "whole-pack failure handling, quota, interrupted staging, and lock tests; "
+    "the Windows MinGW library target compiles and links. Graphical pack "
+    "selection and saved-stage assignment remain open."
+)
+OLD_PACK_REMAINING_CLAIM = (
+    "User-facing assignment, pack import, calibration sidecars, live replacement, "
+    "and cross-host library UI remain open."
+)
+OLD_REMAINING_PREFIX = "Implement a project-authored per-slot user NAM pedal-capture library"
+NEW_REMAINING = (
+    "The native nine-slot library, exact-hash saved-stage assignment, and "
+    "separate multi-model pack import/scan/resolve APIs are published. User-facing "
+    "library selection, graphical assignment, calibration/provenance editing, "
+    "Android app support, and cross-host library parity remain open. Preserve "
+    "the separate content rights, exact-hash checks, and one-active-NAM runtime "
+    "policy until representative combinations are measured."
+)
 RECORD: dict[str, object] = {
     "name": NAME,
     "date": DATE,
@@ -100,12 +132,46 @@ def updated(source: dict[str, object]) -> dict[str, object]:
             raise ValueError(f"{key} must remain an object")
     result = copy.deepcopy(source)
     target = roadmap(result)
+    target["source_inventory"]["verified_at"] = DATE
+    branch_snapshots = target["source_inventory"].get("branch_snapshots")
+    if not isinstance(branch_snapshots, dict):
+        raise ValueError("pinned ToneGrid branch snapshots are missing")
+    branch_snapshots["verified_at"] = DATE
     count = target["project_controls"].count(APPENDIX)
     if count == 0:
         target["project_controls"] += APPENDIX
     elif count != 1:
         raise ValueError("duplicate native NAM pack project-controls appendix")
+    library_scope = target["source_inventory"].get("user_pedal_library")
+    if not isinstance(library_scope, dict):
+        raise ValueError("pinned user-pedal-library source scope is missing")
+    library_scope["multifx_status"] = PEDAL_LIBRARY_STATUS
+    library_scope["next_step"] = PEDAL_LIBRARY_NEXT
     target["verification"]["native_nam_multi_model_packs"] = STATUS
+    old_verification = target["verification"].get("user_pedal_library")
+    if not isinstance(old_verification, str):
+        raise ValueError("user_pedal_library verification must remain a string")
+    old_verification = old_verification.replace(
+        OLD_PACK_REMAINING_CLAIM,
+        "User-facing assignment, calibration sidecars, live replacement, and "
+        "cross-host library UI remain open.",
+    )
+    target["verification"]["user_pedal_library"] = old_verification
+    verification_count = old_verification.count(PEDAL_LIBRARY_VERIFICATION_APPENDIX)
+    if verification_count == 0:
+        target["verification"]["user_pedal_library"] = old_verification + PEDAL_LIBRARY_VERIFICATION_APPENDIX
+    elif verification_count != 1:
+        raise ValueError("duplicate user-pedal-library verification appendix")
+    remaining = target.get("remaining")
+    if not isinstance(remaining, list):
+        raise ValueError("ToneGrid remaining-work list is missing")
+    remaining_matches = [index for index, item in enumerate(remaining)
+                         if isinstance(item, str) and item.startswith(OLD_REMAINING_PREFIX)]
+    if len(remaining_matches) != 1:
+        if not any(item == NEW_REMAINING for item in remaining):
+            raise ValueError("expected one native per-slot NAM library remaining item")
+    else:
+        remaining[remaining_matches[0]] = NEW_REMAINING
     old_status = target.get("status")
     history = target.get("status_history")
     if not isinstance(old_status, str) or not isinstance(history, list):
@@ -131,6 +197,15 @@ def run_test() -> None:
         raise AssertionError("native NAM pack record was not added")
     if updated(result) != result:
         raise AssertionError("native NAM pack ledger update is not idempotent")
+    updated_scope = roadmap(result)["source_inventory"]["user_pedal_library"]
+    if roadmap(result)["source_inventory"]["verified_at"] != DATE:
+        raise AssertionError("source refs were not recorded as rechecked today")
+    if COMMIT not in updated_scope["multifx_status"] or "transactional multi-model pack import" in updated_scope["next_step"]:
+        raise AssertionError("user-pedal-library source status remains stale")
+    if not any(item == NEW_REMAINING for item in roadmap(result)["remaining"]):
+        raise AssertionError("obsolete per-slot NAM implementation task remains")
+    if OLD_PACK_REMAINING_CLAIM in roadmap(result)["verification"]["user_pedal_library"]:
+        raise AssertionError("obsolete pack-import remaining claim remains")
     for key in ("next_research", "continuation_cursor", "capability_audit_cursor", "current_checkpoint"):
         if result[key] != state[key]:
             raise AssertionError(f"independent field changed: {key}")
