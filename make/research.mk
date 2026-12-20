@@ -2672,6 +2672,23 @@ verify-tonegrid-browser-nam-assets-checkpoint:
 test-tonegrid-browser-nam-assets-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_browser_nam_assets_checkpoint.py
 
+# ToneGrid full-source inventory and browser NAM multi-model pack ledger.
+.PHONY: plan-tonegrid-full-source-checkpoint \
+	apply-tonegrid-full-source-checkpoint \
+	verify-tonegrid-full-source-checkpoint \
+	test-tonegrid-full-source-checkpoint
+plan-tonegrid-full-source-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_full_source_checkpoint.py plan
+
+apply-tonegrid-full-source-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_full_source_checkpoint.py apply
+
+verify-tonegrid-full-source-checkpoint:
+	$(PYTHON) scripts/record_tonegrid_full_source_checkpoint.py verify
+
+test-tonegrid-full-source-checkpoint:
+	$(PYTHON) scripts/test_tonegrid_full_source_checkpoint.py
+
 # Browser-local NAM attachment capacity research ledger.
 .PHONY: plan-tonegrid-browser-nam-capacity-checkpoint \
 	apply-tonegrid-browser-nam-capacity-checkpoint \

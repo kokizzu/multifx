@@ -75,6 +75,52 @@
   },
   "completed_checkpoints": [
     {
+      "name": "ToneGrid full-source recheck and browser NAM model packs",
+      "date": "2026-12-20",
+      "category": "ToneGrid full-source adoption and browser NAM library",
+      "source_revision": {
+        "main": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "main_tree": "805ded65b61b76758a352598e5baf7a9a2d0cf5f",
+        "feature_bassv1": "a148f8d77df108d98e5be14ebc354c0a29e05820",
+        "feature_multiband_compressor": "d37e80a8acfa8de8151a287241f48f205c21da70",
+        "checked_at": "2026-12-20"
+      },
+      "feature": "Recheck the complete ToneGrid application/source inventory and record the published transactional browser NAM multi-model pack import.",
+      "source_inventory": [
+        "PLAY: 13-slot pedalboard, effect banks, NAM library/model paths, preset and scene transactions, MIDI, tuner, input calibration, and output DSP.",
+        "JAM: scale/key guide, backing-track workflow, and separately scoped catalog/content integrations.",
+        "LEARN: lesson search/player, saved lessons, and ToneBank-linked content; licensed catalog/media are not adopted.",
+        "RECORD: multi-track/session capture, timeline editing, synchronization, and exports; only Multifx's documented browser RECORD subset is claimed.",
+        "Application paths: onboarding, diagnostics, update checks, preset sharing, build/installer/signing, security, and third-party notices.",
+        "Optional integrations: VST3 and TONE3000 remain gated by their separate SDK, API, terms, trust, and build requirements.",
+        "Branch scope: bassv1 contains unmerged TRI-COMP/TRI-DRIVE and Bass Rack work; multiband_compressor contains a proposal/mockups, not a shipped compressor implementation."
+      ],
+      "project_controls": "Browser NAM packs are stored in IndexedDB schema v3. Each import is bounded to nine files, 16 MiB per file, and 64 MiB total; the local library holds at most nine unique model blobs, 32 packs, and 64 MiB. Recognized 48 kHz metadata and exact-file SHA-256 are inspected in a worker before one transaction stores the model bytes, pack manifest, and index. Duplicate bytes are deduplicated; failed/quota-limited writes roll back. Files and names are not embedded in portable preset shares. Explicit loading remains a separate stopped-playback action and starts bypassed. No ToneGrid code or content is copied.",
+      "verification": {
+        "source_review": "Rechecked the public main and both named feature-branch refs; all three heads match the pinned hashes above. README, build/release, security, licensing/content, source module, and application workflow crosswalks were reviewed. Main is the shipped reference; the two feature branches remain unmerged and separate from main claims.",
+        "browser_pack": "`make -s web-test-preset-library` passes HeadlessChrome with three synthetic selected files (267 B, 178 unique stored bytes), exact hashes, deduplication, reload, transactional rollback, quota and count bounds, reference-aware cleanup, and explicit stopped-playback load. The observed control-path wall time was 62.110 ms; this is not CPU time or a large-pack throughput measurement. `make -s web-test-nam-inspector` passes parser bounds, metadata/hash, malformed input, worker isolation, and no network/audio/device/storage checks.",
+        "audio_boundary_and_resources": "Pack import adds 0% audio-callback DSP, no audio buffer, no endpoint conversion, and no algorithmic audio latency. Browser process peak memory and large-pack throughput are unmeasured. Loading a model is a later explicit operation and is not part of the import timing.",
+        "publication": "Browser NAM pack implementation dc1396b0c6348932fc7911c20f171d14e53c5f76 is published on kokizzu/multifx main. This checkpoint records the full-source crosswalk and recheck; it does not claim all source workflows or platforms are implemented."
+      },
+      "official_sources": {
+        "urls": [
+          "https://github.com/gbenselum/tonegrid-source/tree/d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/README.md",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/BUILDING.md",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/LICENSING.md",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/CONTENT.md",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/SECURITY.md",
+          "https://github.com/gbenselum/tonegrid-source/compare/d1c6c58d9d4c36f3e6686228d0570c43df66004e...a148f8d77df108d98e5be14ebc354c0a29e05820",
+          "https://github.com/gbenselum/tonegrid-source/compare/d1c6c58d9d4c36f3e6686228d0570c43df66004e...d37e80a8acfa8de8151a287241f48f205c21da70",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/UserPedalLibrary.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/Content/Amps/NamLibraryService.h"
+        ]
+      },
+      "qualification": "ToneGrid application source is AGPL-3.0-only; captures, presets, IRs, lesson media, and other content have separate rights. The audit is a behavior/source inventory and does not authorize copying source or content. No ToneGrid code or assets were copied. Browser NAM pack import does not complete full graph editing, native Windows/Android/Linux library parity, full NAM assignment, source catalog/content workflows, or physical device testing.",
+      "implementation_commit": "dc1396b0c6348932fc7911c20f171d14e53c5f76",
+      "status": "The public source heads were rechecked and the existing README crosswalk was refreshed. Browser pack transaction and parser tests pass; platform parity, complete graph workflows, licensed content integrations, and manual hardware checks remain open."
+    },
+    {
       "name": "ToneGrid-inspired native NAM library preset attachment",
       "date": "2026-12-20",
       "category": "NAM user library to saved-preset association",
