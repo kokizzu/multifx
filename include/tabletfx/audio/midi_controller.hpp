@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <span>
 
 namespace tabletfx::audio::midi {
 
@@ -27,6 +28,28 @@ struct Message {
     std::uint8_t number = 0U;
     std::uint8_t value = 0U;
 };
+
+// Decode the short MIDI messages supported by the controller. This helper is
+// safe for a realtime device callback: it reads at most three bytes, performs
+// no allocation, and leaves output unchanged for unsupported or malformed
+// messages. Channels are exposed as 1..16; MIDI data bytes remain 0..127.
+[[nodiscard]] inline bool decode_short_message(
+    const std::span<const std::uint8_t> bytes, Message& output) noexcept {
+    if (bytes.empty()) return false;
+    const std::uint8_t status = bytes[0];
+    const std::uint8_t kind = status & 0xf0U;
+    const std::uint8_t channel = static_cast<std::uint8_t>((status & 0x0fU) + 1U);
+    if (kind == 0xc0U && bytes.size() == 2U && bytes[1] <= 127U) {
+        output = Message{MessageKind::program_change, channel, bytes[1], 0U};
+        return true;
+    }
+    if (kind == 0xb0U && bytes.size() == 3U &&
+        bytes[1] <= 127U && bytes[2] <= 127U) {
+        output = Message{MessageKind::control_change, channel, bytes[1], bytes[2]};
+        return true;
+    }
+    return false;
+}
 
 [[nodiscard]] constexpr bool valid_message(const Message& message) noexcept {
     const bool known_kind = message.kind == MessageKind::program_change ||

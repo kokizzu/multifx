@@ -1,5 +1,6 @@
 #include "tabletfx/audio/midi_controller.hpp"
 
+#include <array>
 #include <atomic>
 #include <cstdint>
 #include <iostream>
@@ -17,6 +18,38 @@ void expect(bool condition, const char* message) {
         std::cerr << "FAIL: " << message << '\n';
         ++failures;
     }
+}
+
+bool same_message(const Message& left, const Message& right) {
+    return left.kind == right.kind && left.channel == right.channel &&
+           left.number == right.number && left.value == right.value;
+}
+
+void test_short_message_decode() {
+    Message decoded{MessageKind::program_change, 16U, 127U, 0U};
+    const std::array<std::uint8_t, 2U> program{{0xc0U, 12U}};
+    expect(decode_short_message(program, decoded) &&
+               same_message(decoded,
+                   Message{MessageKind::program_change, 1U, 12U, 0U}),
+           "two-byte Program Change decodes to a one-based channel");
+
+    const std::array<std::uint8_t, 3U> control{{0xbfU, 74U, 64U}};
+    expect(decode_short_message(control, decoded) &&
+               same_message(decoded,
+                   Message{MessageKind::control_change, 16U, 74U, 64U}),
+           "three-byte Control Change preserves channel, controller, and value");
+
+    const Message previous = decoded;
+    const std::array<std::uint8_t, 2U> short_control{{0xb2U, 7U}};
+    const std::array<std::uint8_t, 3U> note{{0x92U, 7U, 100U}};
+    const std::array<std::uint8_t, 3U> high_data{{0xb2U, 128U, 100U}};
+    const std::array<std::uint8_t, 3U> system{{0xf0U, 1U, 2U}};
+    expect(!decode_short_message(short_control, decoded) &&
+               !decode_short_message(note, decoded) &&
+               !decode_short_message(high_data, decoded) &&
+               !decode_short_message(system, decoded) &&
+               same_message(decoded, previous),
+           "unsupported and malformed short messages are ignored without changing output");
 }
 
 Message pc(std::uint8_t channel, std::uint8_t number) {
@@ -446,6 +479,7 @@ void test_single_producer_single_consumer_publication() {
 
 int main() {
     static_assert(std::is_trivially_copyable_v<Message>);
+    test_short_message_decode();
     test_assignment_validation_and_atomic_conflicts();
     test_global_target_capacity();
     test_program_change_dispatch();
