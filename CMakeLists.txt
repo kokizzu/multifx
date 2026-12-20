@@ -1875,13 +1875,25 @@ if(WIN32)
     add_executable(tabletfx_windows_preset_host apps/windows_preset_host.cpp)
     target_link_libraries(tabletfx_windows_preset_host
         PRIVATE tabletfx_wasapi_live_processor tabletfx_wasapi
-                tabletfx_cabinet_ir_library)
+                tabletfx_cabinet_ir_library tabletfx_nam_user_library)
     if(MINGW)
         target_link_options(tabletfx_windows_preset_host PRIVATE
             -static -static-libgcc -static-libstdc++)
     endif()
     if(BUILD_TESTING)
         add_test(NAME tabletfx_wasapi_compile_test COMMAND tabletfx_wasapi_compile)
+        if(Python3_Interpreter_FOUND)
+            find_program(TABLETFX_WINE_EXECUTABLE NAMES wine)
+            if(TABLETFX_WINE_EXECUTABLE)
+                add_test(
+                    NAME tabletfx_windows_preset_host_nam_library_cli_test
+                    COMMAND ${Python3_EXECUTABLE}
+                            ${CMAKE_SOURCE_DIR}/scripts/test_windows_preset_host.py)
+                set_tests_properties(
+                    tabletfx_windows_preset_host_nam_library_cli_test
+                    PROPERTIES LABELS "windows;preset-host;nam-library")
+            endif()
+        endif()
     endif()
 endif()
 

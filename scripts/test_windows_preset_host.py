@@ -3,9 +3,11 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -72,6 +74,65 @@ def write_minimal_preset(path: Path) -> None:
         ),
         encoding="utf-8",
     )
+
+
+def write_nam_preset(path: Path) -> None:
+    path.write_text(
+        json.dumps(
+            {
+                "format": "multifx.preset",
+                "schema_version": 2,
+                "id": "preset.nam-host-smoke",
+                "name": "NAM host smoke",
+                "revision": 1,
+                "routing": {
+                    "mode": "serial",
+                    "input_layout": "mono",
+                    "output_layout": "stereo",
+                },
+                "tempo": {"bpm": 120, "sync": False},
+                "quality": {"profile": "balanced", "oversampling": 1},
+                "stages": [
+                    {
+                        "id": "stage.nam",
+                        "effect_id": "nam-amp",
+                        "effect_version": 2,
+                        "enabled": True,
+                        "parameters": [
+                            {"id": "model", "type": "asset", "value": "asset.old"},
+                            {"id": "input_compensation_db", "type": "number", "value": 0},
+                            {"id": "tone_tilt_gain_db", "type": "number", "value": 0},
+                            {"id": "normalization_enabled", "type": "boolean", "value": False},
+                            {"id": "normalization_trim_db", "type": "number", "value": 0},
+                            {"id": "amp_eq_enabled", "type": "boolean", "value": False},
+                            {"id": "model_quality", "type": "choice", "value": "full"},
+                            {"id": "model_quality_sha256", "type": "string", "value": "0" * 64},
+                        ],
+                    }
+                ],
+                "assets": [
+                    {
+                        "id": "asset.old",
+                        "kind": "nam_model",
+                        "path": "nam/old.nam",
+                        "sha256": "0" * 64,
+                        "provenance": {
+                            "origin": "Original smoke asset",
+                            "license": "test-only",
+                            "attribution": "host smoke fixture",
+                        },
+                    }
+                ],
+                "controllers": [],
+                "scenes": [],
+            }
+        ),
+        encoding="utf-8",
+    )
+
+
+def wine_path(path: Path) -> str:
+    return "Z:" + str(path.resolve()).replace("/", "\\")
 
 
 def main() -> int:
@@ -155,6 +216,120 @@ def main() -> int:
             "stderr",
         ):
             return 1
+
+        nam_library = Path(prefix) / "nam-user-library"
+        nam_source = ROOT / "third_party/NeuralAmpModelerCore/example_models/A2.nam"
+        if not nam_source.is_file():
+            print(f"NAM host smoke fixture is missing: {nam_source}", file=sys.stderr)
+            return 2
+        if not run_case(
+            wine,
+            environment,
+            ["--nam-library-user", wine_path(nam_library),
+             "--import-nam-model", "4", wine_path(nam_source), "Local A2 fixture"],
+            0,
+            ("Imported NAM model:", "slot=4", "sha256=", "bytes="),
+            "stdout",
+        ):
+            return 1
+        listed = subprocess.run(
+            [wine, str(EXE), "--nam-library-user", wine_path(nam_library),
+             "--list-nam-models"],
+            cwd=ROOT,
+            env=environment,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        model_match = re.search(
+            r"^slot=4 path=(\S+) sha256=([0-9a-f]{64}) bytes=(\d+) "
+            r"label=Local A2 fixture calibration=Partial "
+            r"input_dbu=14\.76 output_dbu=missing$",
+            listed.stdout,
+            flags=re.MULTILINE,
+        )
+        if listed.returncode != 0 or model_match is None:
+            print("Windows preset-host could not list the exact imported NAM model", file=sys.stderr)
+            print(listed.stdout, end="")
+            print(listed.stderr, end="", file=sys.stderr)
+            return 1
+
+        nam_preset = Path(prefix) / "source-nam-preset.json"
+        assigned_preset = Path(prefix) / "assigned-nam-preset.json"
+        write_nam_preset(nam_preset)
+        source_bytes_before = nam_preset.read_bytes()
+        relative_model_path, expected_hash, expected_length = model_match.groups()
+        if not run_case(
+            wine,
+            environment,
+            ["--preset", wine_path(nam_preset),
+             "--save-as", wine_path(assigned_preset),
+             "--nam-library-user", wine_path(nam_library),
+             "--nam-model-assign", "4", relative_model_path, "stage.nam"],
+            0,
+            ("Assigned NAM model", f"sha256={expected_hash}", "stage=stage.nam"),
+            "stdout",
+        ):
+            return 1
+        assigned = json.loads(assigned_preset.read_text(encoding="utf-8"))
+        matching_assets = [
+            asset for asset in assigned["assets"]
+            if asset.get("kind") == "nam_model" and
+            asset.get("sha256") == expected_hash
+        ]
+        if len(matching_assets) != 1:
+            print("Saved NAM preset did not contain exactly one model with the listed hash", file=sys.stderr)
+            return 1
+        selected_model = matching_assets[0]
+        model_bytes = (assigned_preset.parent / selected_model["path"]).read_bytes()
+        selected_stage = next(stage for stage in assigned["stages"] if stage["id"] == "stage.nam")
+        selected_model_parameter = next(
+            parameter for parameter in selected_stage["parameters"]
+            if parameter["id"] == "model"
+        )
+        if (
+            len(model_bytes) != int(expected_length)
+            or hashlib.sha256(model_bytes).hexdigest() != expected_hash
+            or model_bytes != nam_source.read_bytes()
+            or selected_model_parameter["value"] != selected_model["id"]
+            or nam_preset.read_bytes() != source_bytes_before
+        ):
+            print("NAM assignment changed the wrong preset or failed exact-byte/hash verification", file=sys.stderr)
+            return 1
+
+        failed_output = Path(prefix) / "failed-nam-assignment.json"
+        if not run_case(
+            wine,
+            environment,
+            ["--preset", wine_path(nam_preset),
+             "--save-as", wine_path(failed_output),
+             "--nam-library-user", wine_path(nam_library),
+             "--nam-model-assign", "4", "slot-4/missing.nam", "stage.nam"],
+            1,
+            ("Could not select NAM library model",),
+            "stderr",
+        ):
+            return 1
+        if nam_preset.read_bytes() != source_bytes_before or failed_output.exists():
+            print("Failed NAM selection changed the source preset or wrote an output", file=sys.stderr)
+            return 1
+
+        failed_stage_output = Path(prefix) / "failed-nam-stage-assignment.json"
+        if not run_case(
+            wine,
+            environment,
+            ["--preset", wine_path(nam_preset),
+             "--save-as", wine_path(failed_stage_output),
+             "--nam-library-user", wine_path(nam_library),
+             "--nam-model-assign", "4", relative_model_path, "missing.stage"],
+            1,
+            ("Could not select NAM model for stage 'missing.stage'",),
+            "stderr",
+        ):
+            return 1
+        if nam_preset.read_bytes() != source_bytes_before or failed_stage_output.exists():
+            print("Failed NAM stage assignment changed the source preset or wrote an output", file=sys.stderr)
+            return 1
         wine_profile = "Z:" + str(Path(prefix) / "calibration.json").replace("/", "\\")
         if not run_case(
             wine, environment,
@@ -181,8 +356,8 @@ def main() -> int:
     print(
         "Windows preset-host CLI smoke test passed (self-contained runtime, "
         "help, invalid options, required arguments, calibration option validation, "
-        "missing-file paths, and "
-        "loaded-preset Save As protection)"
+        "missing-file paths, loaded-preset Save As protection, NAM import/list, "
+        "exact-hash assignment, and failure rollback)"
     )
     return 0
 

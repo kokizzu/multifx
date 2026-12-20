@@ -1,7 +1,11 @@
-.PHONY: test-windows-preset-host-support
+.PHONY: test-windows-preset-host-support test-windows-nam-library-host
 
 # Portable path-safety tests for Windows preset asset handling.
 test-windows-preset-host-support:
 	$(PYTHON) scripts/run_cmake.py test-target \
 		--build-target tabletfx_windows_preset_host_support_tests \
 		--test-filter '^tabletfx_windows_preset_host_support_tests$$' --verbose
+
+# Cross-build and exercise the Windows host's user NAM library CLI under Wine.
+test-windows-nam-library-host: windows-cross-build
+	$(PYTHON) scripts/test_windows_preset_host.py
