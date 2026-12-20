@@ -1668,6 +1668,23 @@ verify-tonegrid-native-nam-preset-attachment-checkpoint:
 test-tonegrid-native-nam-preset-attachment-checkpoint:
 	$(PYTHON) scripts/test_tonegrid_nam_preset_attachment_checkpoint.py
 
+# Published NAM embedded calibration-metadata status checkpoint.
+.PHONY: plan-tonegrid-nam-calibration-status \
+	apply-tonegrid-nam-calibration-status \
+	verify-tonegrid-nam-calibration-status \
+	test-tonegrid-nam-calibration-status
+plan-tonegrid-nam-calibration-status:
+	$(PYTHON) scripts/record_tonegrid_nam_calibration_status.py plan
+
+apply-tonegrid-nam-calibration-status:
+	$(PYTHON) scripts/record_tonegrid_nam_calibration_status.py apply
+
+verify-tonegrid-nam-calibration-status:
+	$(PYTHON) scripts/record_tonegrid_nam_calibration_status.py verify
+
+test-tonegrid-nam-calibration-status:
+	$(PYTHON) scripts/test_tonegrid_nam_calibration_status.py
+
 # Published browser Cabinet IR recommendation, lock, and bypass checkpoint.
 .PHONY: plan-tonegrid-cabinet-ir-browser-checkpoint \
 	apply-tonegrid-cabinet-ir-browser-checkpoint \

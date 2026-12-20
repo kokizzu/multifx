@@ -22481,6 +22481,37 @@
       "qualification": "Kill Dry is a project-authored direct-path control on existing Multi-Delay ID 72. It adds no new model, and does not claim Fractal default, transition behavior, firmware applicability, DSP, or sound parity. Serial wet-only operation may be silent between repeats or at Mix 0.",
       "implementation_commit": "54912c7c9d4fcd9d9533bbd5ec359ef1f8360036",
       "status": "Implementation/docs commit 54912c7c9d4fcd9d9533bbd5ec359ef1f8360036 is published and verified on origin/main. Native, offline CLI, browser/WASM, Windows host, and MinGW checks pass; quiet-host timing and physical/manual checks remain."
+    },
+    {
+      "name": "ToneGrid-inspired NAM embedded calibration metadata status",
+      "date": "2026-12-20",
+      "category": "NAM embedded input/output level metadata",
+      "source_revision": {
+        "branch": "main",
+        "commit": "d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+        "verified_at": "2026-12-20"
+      },
+      "feature": "Expose a read-only Missing, Partial, Complete, or Invalid status for embedded NAM input/output dBu metadata without rewriting the model.",
+      "project_policy": "The inclusive -60..+60 dBu check is an explicit Multifx acceptance bound for automatic input calibration, not a NAM-wide file-format requirement. Out-of-policy embedded levels are shown as Invalid and leave automatic input calibration neutral. Machine-local ADC profiles remain in ProfileStore and are not copied into NAM sidecars. This status does not apply output gain.",
+      "verification": {
+        "native_tests": "make -s test-nam-model-inspector test-nam-model-runtime test-nam-model-library test-nam-model-library-preset-attachment passes. Tests cover all four states, inclusive project bounds, non-finite parser rejection, no mutation, partial metadata, out-of-policy neutral input calibration, exact neutral audio, and sidecar privacy.",
+        "windows": "make -s windows-build-nam-model-library-preset-attachment compiles the changed inspector and runtime code with MinGW. It does not run Windows filesystem or physical WASAPI tests.",
+        "audio_boundary": "Status is computed from model inspection metadata and adds no audio callback work, buffers, PCM conversions, or latency. The model's existing Float32 input multiply remains the sole calibration pass; invalid embedded levels leave the automatic correction at 0 dB."
+      },
+      "remaining": [
+        "Expose the status in user-facing NAM library/model inspection flows across supported hosts.",
+        "Keep endpoint profile creation and exact machine-local identity separate from model sidecars; verify physical ADC behavior manually."
+      ],
+      "official_sources": {
+        "urls": [
+          "https://github.com/gbenselum/tonegrid-source/commit/d1c6c58d9d4c36f3e6686228d0570c43df66004e",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/NamCalibrationMetadata.h",
+          "https://github.com/gbenselum/tonegrid-source/blob/d1c6c58d9d4c36f3e6686228d0570c43df66004e/Source/UserPedalLibrary.h"
+        ]
+      },
+      "qualification": "The status and neutral fallback are project-authored and do not claim universal NAM metadata bounds or ToneGrid DSP parity. ToneGrid main was rechecked at d1c6c58d9d4c36f3e6686228d0570c43df66004e. No ToneGrid code or content assets were copied.",
+      "implementation_commit": "361504003b66c6d51f0367b8d2a96064ab69d939",
+      "status": "Published in 361504003b66c6d51f0367b8d2a96064ab69d939. Native inspector, runtime, library, and attachment regressions pass; targeted MinGW compiles the changed production code. The metadata status adds 0% callback work by construction; no CPU percentage was measured because the query is outside DSP processing."
     }
   ],
   "constraints": [
