@@ -82,13 +82,25 @@ async function readLibraryEntry(storeName, key) {
   return new Promise((resolve, reject) => {
     const transaction = database.transaction(storeName, "readonly");
     const request = transaction.objectStore(storeName).get(key);
+    let value = null;
     request.onsuccess = () => {
-      database.close();
-      resolve(request.result ?? null);
+      value = request.result ?? null;
     };
     request.onerror = () => {
       database.close();
       reject(request.error ?? new Error(`Could not read ${storeName}.`));
+    };
+    transaction.oncomplete = () => {
+      database.close();
+      resolve(value);
+    };
+    transaction.onerror = () => {
+      database.close();
+      reject(transaction.error ?? new Error(`Could not read ${storeName}.`));
+    };
+    transaction.onabort = () => {
+      database.close();
+      reject(transaction.error ?? new Error(`Could not read ${storeName}.`));
     };
   });
 }
@@ -98,13 +110,25 @@ async function countLibraryEntries(storeName) {
   return new Promise((resolve, reject) => {
     const transaction = database.transaction(storeName, "readonly");
     const request = transaction.objectStore(storeName).count();
+    let count = 0;
     request.onsuccess = () => {
-      database.close();
-      resolve(request.result);
+      count = request.result;
     };
     request.onerror = () => {
       database.close();
       reject(request.error ?? new Error(`Could not count ${storeName}.`));
+    };
+    transaction.oncomplete = () => {
+      database.close();
+      resolve(count);
+    };
+    transaction.onerror = () => {
+      database.close();
+      reject(transaction.error ?? new Error(`Could not count ${storeName}.`));
+    };
+    transaction.onabort = () => {
+      database.close();
+      reject(transaction.error ?? new Error(`Could not count ${storeName}.`));
     };
   });
 }
@@ -246,6 +270,10 @@ function namPresetFixture(index, modelHash, modelQuality = null) {
       { id: "model", type: "asset", value: `asset-nam-${index}` },
       { id: "input_compensation_db", type: "number", value: 6 },
       { id: "tone_tilt_gain_db", type: "number", value: -3.5 },
+      { id: "normalization_enabled", type: "boolean", value: true },
+      { id: "normalization_trim_db", type: "number", value: 2.5 },
+      { id: "amp_eq_enabled", type: "boolean", value: true },
+      { id: "amp_eq_bass_db", type: "number", value: 3 },
       ...(modelQuality === null ? [] : [
         { id: "model_quality", type: "choice", value: modelQuality },
         { id: "model_quality_sha256", type: "string", value: modelHash },
@@ -271,6 +299,9 @@ function namPresetFixture(index, modelHash, modelQuality = null) {
       parameters: [
         { id: "input_compensation_db", type: "number", value: -6 },
         { id: "tone_tilt_gain_db", type: "number", value: 2.25 },
+        { id: "normalization_enabled", type: "boolean", value: true },
+        { id: "amp_eq_enabled", type: "boolean", value: true },
+        { id: "amp_eq_bass_db", type: "number", value: -3 },
       ],
     }, {
       stage_id: `stage-mbc-${index}`,
@@ -480,7 +511,7 @@ async function runFirstLoad() {
   const packImportStartedAt = performance.now();
   importPack.click();
   await waitFor(() => status.textContent.includes("2 unique NAM models saved together"),
-    "A local pack should inspect and store distinct valid models as one transaction.");
+    `A local pack should inspect and store distinct valid models as one transaction (status: ${status.textContent}).`);
   const packImportMs = performance.now() - packImportStartedAt;
   const packSelect = document.querySelector("#preset-library-nam-pack-select");
   const packId = packSelect.value;
@@ -666,21 +697,30 @@ async function runAfterReload() {
   const namHashes = savedState.namHashes;
   let sharedNamRecordId = "";
   let packSharedRecordId = "";
+  let assignmentModelRecordId = "";
+  let assignmentModelHash = "";
   const includeNam = document.querySelector("#preset-library-include-nam");
   for (let index = 2; index < 10; index += 1) {
     const model = index === 3
       ? { file: packModelFile, sha256: packModelHash }
       : await createModelFile(index === 2 ? 9 : 20 + index);
-    dispatchLoadedPreset(index === 3
-      ? namPresetFixture(index, model.sha256)
+    dispatchLoadedPreset(index === 3 || index === 4
+      ? namPresetFixture(index, model.sha256, index === 4 ? "lite" : null)
       : fixturePreset(index));
     await publishLoadedModel(model.file, model.sha256);
     includeNam.checked = true;
     saveButton().click();
     await waitFor(() => select.options.length === index + 2,
       `Saved preset ${index} should appear in the library (status: ${status.textContent}; options: ${select.options.length}).`);
+    await waitFor(() => !saveButton().disabled &&
+      status.textContent.includes("separate local NAM attachment saved"),
+    `Saved preset ${index} should finish storing its attachment before the next operation (status: ${status.textContent}).`);
     if (index === 2) sharedNamRecordId = select.value;
     if (index === 3) packSharedRecordId = select.value;
+    if (index === 4) {
+      assignmentModelRecordId = select.value;
+      assignmentModelHash = model.sha256;
+    }
     if (!namHashes.includes(model.sha256)) namHashes.push(model.sha256);
   }
   assert(await countLibraryEntries("nam_assets") === 9,
@@ -692,6 +732,8 @@ async function runAfterReload() {
   saveButton().click();
   await waitFor(() => status.textContent.includes("9 unique NAM models"),
     "A tenth distinct model should be rejected by the asset-count bound.");
+  await waitFor(() => !saveButton().disabled,
+    "The rejected tenth-model save should finish before the next preset is saved.");
   includeNam.checked = false;
   assert(select.options.length === 11 && await countLibraryEntries("nam_assets") === 9,
     "Rejecting a tenth unique model must leave preset and asset records unchanged.");
@@ -703,6 +745,9 @@ async function runAfterReload() {
     saveButton().click();
     await waitFor(() => select.options.length === index + 2,
       `Saved preset ${index} should appear in the library.`);
+    await waitFor(() => !saveButton().disabled &&
+      status.textContent === "Preset saved in this browser only.",
+    `Saved preset ${index} should finish before the next operation (status: ${status.textContent}).`);
     if (index === 15) {
       v11RecordId = select.value;
       const savedV11Record = await readLibraryEntry("presets", v11RecordId);
@@ -735,6 +780,8 @@ async function runAfterReload() {
   saveButton().click();
   await waitFor(() => status.textContent.includes("limit is 16"),
     "The seventeenth preset should be rejected without replacing stored records.");
+  await waitFor(() => !saveButton().disabled,
+    "The rejected seventeenth save should finish before the size-bound check.");
   assert(select.options.length === 17,
     "The record count should stay within the 16-preset bound.");
 
@@ -782,6 +829,116 @@ async function runAfterReload() {
     await readLibraryEntry("nam_asset_index", savedState.namSha256) === null &&
     await countLibraryEntries("nam_assets") === 8,
     "Deleting the final reference to one model should prune that model and its index while retaining the other eight.");
+  const assignNamCopyName = document.querySelector("#preset-library-assign-nam-name");
+  const assignNamOrigin = document.querySelector("#preset-library-assign-nam-origin");
+  const assignNamLicense = document.querySelector("#preset-library-assign-nam-license");
+  const assignNamAttribution = document.querySelector("#preset-library-assign-nam-attribution");
+  const assignNamButton = document.querySelector("#preset-library-assign-nam");
+  assert(assignNamCopyName && assignNamOrigin && assignNamLicense &&
+    assignNamAttribution && assignNamButton,
+  "The browser library should expose explicit NAM stage assignment and provenance controls.");
+  select.value = assignmentModelRecordId;
+  select.dispatchEvent(new Event("change", { bubbles: true }));
+  const secondPackHash = savedState.namPackHashes[1];
+  const secondPackAsset = await readLibraryEntry("nam_assets", secondPackHash);
+  assert(secondPackAsset?.bytes instanceof Blob &&
+    secondPackAsset.byteLength === secondPackAsset.bytes.size && assignmentModelHash &&
+    assignmentModelRecordId,
+  "The local pack model and a separately attached model should remain available in the library.");
+  const assignmentModelRecord = await readLibraryEntry("nam_assets", assignmentModelHash);
+  assert(assignmentModelRecord?.bytes instanceof ArrayBuffer &&
+    assignmentModelRecord.byteLength === assignmentModelRecord.bytes.byteLength,
+  "The assignment target should be an intact, separately attached NAM model.");
+  const applyCallsBeforeAssignment = window.__presetLibraryApplyCalls;
+  modelSelect.value = secondPackHash;
+  modelSelect.dispatchEvent(new Event("change", { bubbles: true }));
+  assignNamCopyName.value = "Assigned local NAM preset";
+  assignNamOrigin.value = "user-supplied local NAM file";
+  assignNamLicense.value = "user-confirmed local license";
+  assignNamAttribution.value = "user-entered attribution";
+  for (const input of [assignNamCopyName, assignNamOrigin,
+    assignNamLicense, assignNamAttribution]) {
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+  await waitFor(() => !assignNamButton.disabled,
+    `The selected saved NAM stage, local model, and provenance should enable copy assignment (preset: ${select.value}; model: ${modelSelect.value}; status: ${status.textContent}).`);
+  assignNamButton.click();
+  await waitFor(() => select.options.length === 16 &&
+    status.textContent.includes("new local preset copy"),
+  `Assigning a saved local model should create a new preset copy without replacing the original (status: ${status.textContent}; options: ${select.options.length}).`);
+  assert(window.__presetLibraryNamModelLoads === 2,
+    "Creating a NAM assignment copy must not load or switch the active model.");
+  const assignedModelAsset = await readLibraryEntry("nam_assets", secondPackHash);
+  const assignmentAssetHash = assignedModelAsset?.bytes instanceof Blob
+    ? await sha256(await assignedModelAsset.bytes.arrayBuffer())
+    : assignedModelAsset?.bytes instanceof ArrayBuffer
+      ? await sha256(assignedModelAsset.bytes) : "";
+  const assignmentAssetChecks = {
+    retainedUpdatedAt: assignedModelAsset?.updatedAt === secondPackAsset.updatedAt,
+    exactStoredHash: assignmentAssetHash === secondPackHash,
+    uniqueAssetCount: await countLibraryEntries("nam_assets"),
+    applyCallsUnchanged: window.__presetLibraryApplyCalls === applyCallsBeforeAssignment,
+  };
+  assert(assignmentAssetChecks.retainedUpdatedAt && assignmentAssetChecks.exactStoredHash &&
+    assignmentAssetChecks.uniqueAssetCount === 8 && assignmentAssetChecks.applyCallsUnchanged,
+  `Assignment should reuse the existing hash-verified model bytes without rewriting or applying audio (${JSON.stringify(assignmentAssetChecks)}).`);
+  const assignedRecordId = select.value;
+  const assignedRecord = await readLibraryEntry("presets", assignedRecordId);
+  const originalAssignedRecord = await readLibraryEntry("presets", assignmentModelRecordId);
+  const assignedModelParameter = assignedRecord?.preset?.stages?.find((stage) =>
+    stage.effect_id === "nam-amp")?.parameters?.find((parameter) => parameter.id === "model");
+  const assignedQuality = assignedRecord?.preset?.stages?.find((stage) =>
+    stage.effect_id === "nam-amp")?.parameters;
+  const assignedNamStageId = assignedRecord?.preset?.stages?.find((stage) =>
+    stage.effect_id === "nam-amp")?.id;
+  const originalNamStage = originalAssignedRecord?.preset?.stages?.find((stage) =>
+    stage.effect_id === "nam-amp");
+  assert(assignedRecordId && assignedRecord.name === "Assigned local NAM preset" &&
+    assignedRecord.namAsset.sha256 === secondPackHash &&
+    assignedRecord.preset.assets[0].sha256 === secondPackHash &&
+    assignedRecord.preset.assets[0].path === `models/${secondPackHash}.nam` &&
+    assignedRecord.preset.assets[0].provenance.origin === assignNamOrigin.value &&
+    assignedRecord.preset.assets[0].provenance.license === assignNamLicense.value &&
+    assignedRecord.preset.assets[0].provenance.attribution === assignNamAttribution.value &&
+    assignedModelParameter.value === assignedRecord.preset.assets[0].id &&
+    assignedQuality.find((parameter) => parameter.id === "model_quality")?.value === "full" &&
+    assignedQuality.find((parameter) => parameter.id === "model_quality_sha256")?.value === secondPackHash &&
+    assignedQuality.find((parameter) => parameter.id === "input_compensation_db")?.value === 0 &&
+    assignedQuality.find((parameter) => parameter.id === "tone_tilt_gain_db")?.value === 0 &&
+    assignedQuality.find((parameter) => parameter.id === "normalization_enabled")?.value === false &&
+    assignedQuality.find((parameter) => parameter.id === "normalization_trim_db")?.value === 0 &&
+    assignedQuality.find((parameter) => parameter.id === "amp_eq_enabled")?.value === false &&
+    assignedQuality.find((parameter) => parameter.id === "amp_eq_bass_db")?.value === 0 &&
+    assignedRecord.preset.scenes.every((scene) => scene.overrides.every((override) =>
+      override.stage_id !== assignedNamStageId || override.parameters.every((parameter) =>
+        !["input_compensation_db", "tone_tilt_gain_db", "normalization_enabled",
+          "amp_eq_enabled", "amp_eq_bass_db"].includes(parameter.id)))) &&
+    originalAssignedRecord.preset.assets[0].sha256 === assignmentModelHash &&
+    originalAssignedRecord.namAsset.sha256 === assignmentModelHash &&
+    originalNamStage.parameters.find((parameter) =>
+      parameter.id === "model_quality")?.value === "lite" &&
+    originalNamStage.parameters.find((parameter) =>
+      parameter.id === "input_compensation_db")?.value === 6 &&
+    originalAssignedRecord.preset.scenes[0].overrides[0].parameters.some((parameter) =>
+      parameter.id === "input_compensation_db" && parameter.value === -6),
+  "Assignment should copy the preset, bind the exact second model hash, reset model-specific calibration to safe defaults, and preserve the original.");
+  select.value = assignedRecordId;
+  select.dispatchEvent(new Event("change", { bubbles: true }));
+  open.click();
+  await waitFor(() => document.querySelector("#browser-preset-status").value.startsWith(
+    "Loaded Assigned local NAM preset",
+  ), "The assigned copy should open through the existing strict preset importer.");
+  const assignedPresetFile = document.querySelector("#browser-preset-file").files[0];
+  const reopenedAssignedPreset = JSON.parse(await assignedPresetFile.text());
+  assert(reopenedAssignedPreset.assets[0].sha256 === secondPackHash &&
+    reopenedAssignedPreset.stages.find((stage) => stage.effect_id === "nam-amp")
+      .parameters.find((parameter) => parameter.id === "model_quality_sha256")?.value === secondPackHash,
+  "The reopened assigned copy should retain its exact-hash NAM stage and quality binding.");
+  restoreNam.click();
+  await waitFor(() => window.__presetLibraryNamModelLoads === 3 &&
+    status.textContent.includes("loaded bypassed"),
+  "Restoring the assigned copy should load only its exact, hash-verified local model and keep it bypassed.");
+
   packSelect.value = savedState.namPackId;
   packSelect.dispatchEvent(new Event("change", { bubbles: true }));
   deletePack.click();
@@ -789,21 +946,37 @@ async function runAfterReload() {
     "A selected pack should be removed as one library operation.");
   assert(await countLibraryEntries("nam_packs") === 0 &&
     await readLibraryEntry("nam_assets", savedState.namPackHashes[0]) !== null &&
-    await readLibraryEntry("nam_assets", savedState.namPackHashes[1]) === null,
-  "Removing a pack should prune only assets no longer referenced by a preset or another pack.");
+    await readLibraryEntry("nam_assets", savedState.namPackHashes[1]) !== null,
+  "Removing a pack should retain both models while their saved preset copies reference them.");
   select.value = packSharedRecordId;
   select.dispatchEvent(new Event("change", { bubbles: true }));
   remove.click();
-  await waitFor(() => select.value === "" && select.options.length === 14,
+  await waitFor(() => select.value === "" && select.options.length === 15,
     "Deleting the final preset reference should remove the now-unreferenced packed model.");
   assert(await readLibraryEntry("nam_assets", savedState.namPackHashes[0]) === null &&
     await readLibraryEntry("nam_asset_index", savedState.namPackHashes[0]) === null,
   "A packed model should be pruned after its pack and final preset reference are removed.");
+  select.value = assignmentModelRecordId;
+  select.dispatchEvent(new Event("change", { bubbles: true }));
+  remove.click();
+  await waitFor(() => select.value === "" && select.options.length === 14,
+    "Deleting the model's original preset should leave the assigned copy intact.");
+  assert(await readLibraryEntry("nam_assets", assignmentModelHash) === null &&
+    await readLibraryEntry("nam_assets", secondPackHash) !== null,
+  "Deleting the source preset should prune its old model while keeping the assigned model.");
+  select.value = assignedRecordId;
+  select.dispatchEvent(new Event("change", { bubbles: true }));
+  remove.click();
+  await waitFor(() => select.value === "" && select.options.length === 13,
+    "Deleting the assignment copy should remove its preset and leave the original entries alone.");
+  assert(await readLibraryEntry("nam_assets", secondPackHash) === null &&
+    await readLibraryEntry("nam_asset_index", secondPackHash) === null,
+  "The assigned model bytes should be pruned after the copy and pack are both removed.");
   assert(status.textContent.includes("removed from this browser") &&
     window.__presetLibraryNetworkCalls === 0 &&
     window.__presetLibraryDeviceRequests === 0 &&
     window.__presetLibraryAudioContexts === 0 &&
-    window.__presetLibraryNamModelLoads === 2,
+    window.__presetLibraryNamModelLoads === 3,
     "Local library actions must avoid network/device/audio startup and only restore NAM after explicit user action.");
   sessionStorage.removeItem(TEST_STATE_KEY);
   result.dataset.status = "passed";

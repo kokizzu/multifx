@@ -399,9 +399,22 @@
             </select>
           </label>
           <button id="preset-library-load-nam-model" class="button" type="button" disabled>Load selected NAM model</button>
+          <label for="preset-library-assign-nam-name">Assigned preset copy name
+            <input id="preset-library-assign-nam-name" type="text" maxlength="80" autocomplete="off">
+          </label>
+          <label for="preset-library-assign-nam-origin">NAM model origin
+            <input id="preset-library-assign-nam-origin" type="text" maxlength="512" autocomplete="off">
+          </label>
+          <label for="preset-library-assign-nam-license">NAM model license
+            <input id="preset-library-assign-nam-license" type="text" maxlength="512" autocomplete="off">
+          </label>
+          <label for="preset-library-assign-nam-attribution">NAM model attribution
+            <input id="preset-library-assign-nam-attribution" type="text" maxlength="512" autocomplete="off">
+          </label>
+          <button id="preset-library-assign-nam" class="button" type="button" disabled>Create assigned preset copy</button>
           <output id="preset-library-status" role="status" aria-live="polite">Opening local preset library.</output>
         </div>
-        <p class="hint">Stores at most 16 validated browser-supported presets (1 MiB each) in this browser's IndexedDB. Local NAM storage holds at most 9 unique models / 64 MiB total, 16 MiB per model. You may attach the currently loaded model to a preset or import up to 9 files together as one pack. Pack files are inspected off the audio path and keyed by exact SHA-256; original filenames and paths are not stored or exported. Each model still loads separately through the existing stopped-playback route, starts bypassed, and must be enabled separately. Browser model inspection does not guarantee runtime compatibility until a model is loaded. Other external assets and controller assignments remain unsupported.</p>
+        <p class="hint">Stores at most 16 validated browser-supported presets (1 MiB each) in this browser's IndexedDB. Local NAM storage holds at most 9 unique models / 64 MiB total, 16 MiB per model. You may attach the currently loaded model to a preset or import up to 9 files together as one pack. Pack files are inspected off the audio path and keyed by exact SHA-256; original filenames and paths are not stored or exported. For a preset with one final NAM stage, you can create a new copy bound to another local model; the original stays unchanged, model bytes are reused by exact hash instead of copied, and model-specific compensation, normalization, tone tilt, and Amp EQ reset to neutral. The stored model reference and byte size are checked atomically when saving; its exact byte hash is checked before explicit restore. Origin, license, and attribution are required and saved with the preset; use values you have verified. The copy does not change active audio. Each model still loads separately through the existing stopped-playback route, starts bypassed, and must be enabled separately. Browser model inspection does not guarantee runtime compatibility until a model is loaded. Other external assets and controller assignments remain unsupported.</p>
       </section>
       <section class="effect-parameter-group" aria-label="HeadRush Prime Advanced Block Edit project controls">
         <h3>HeadRush Prime · Advanced Block Edit concepts</h3>

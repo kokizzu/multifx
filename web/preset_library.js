@@ -119,6 +119,112 @@ function presetNamBinding(preset) {
   return { assetId: asset.id, sha256: asset.sha256 };
 }
 
+const NAM_MODEL_ASSIGNMENT_DEFAULTS = Object.freeze({
+  input_compensation_db: 0,
+  tone_tilt_gain_db: 0,
+  normalization_enabled: false,
+  normalization_trim_db: 0,
+  amp_eq_enabled: false,
+  amp_eq_bass_db: 0,
+  amp_eq_mid_db: 0,
+  amp_eq_treble_db: 0,
+  amp_eq_low_cut_enabled: false,
+  amp_eq_low_cut_hz: 80,
+  amp_eq_high_cut_enabled: false,
+  amp_eq_high_cut_hz: 8000,
+  amp_eq_low_mid_hz: 250,
+  amp_eq_low_mid_db: 0,
+  amp_eq_low_mid_q: 1,
+  amp_eq_presence_hz: 3000,
+  amp_eq_presence_db: 0,
+  amp_eq_presence_q: 1,
+  amp_eq_depth_db: 0,
+  amp_eq_depth_hz: 100,
+});
+
+function validNamProvenance(value) {
+  return typeof value === "string" && value.trim().length > 0 &&
+    value.length <= 512 && !Array.from(value).some((character) => {
+      const codePoint = character.codePointAt(0);
+      return codePoint < 32 || codePoint === 127;
+    });
+}
+
+function assignedNamPresetCopy(preset, reference, provenance, id, name) {
+  if (!validNamAssetReference(reference) || !objectRecord(provenance) ||
+      ["origin", "license", "attribution"].some((key) =>
+        !validNamProvenance(provenance[key])) || !validLocalName(name)) {
+    throw new Error("NAM assignment needs a valid model, preset name, origin, license, and attribution.");
+  }
+  const copy = JSON.parse(JSON.stringify(preset));
+  const binding = presetNamBinding(copy);
+  if (!binding) {
+    throw new Error("Choose a saved preset that already contains one supported NAM stage.");
+  }
+  const modelStage = copy.stages.find((stage) => stage?.effect_id === "nam-amp");
+  const asset = copy.assets.find((item) => item?.id === binding.assetId);
+  if (!modelStage || !Array.isArray(modelStage.parameters) || !asset ||
+      !Array.isArray(copy.scenes)) {
+    throw new Error("The saved NAM preset is incomplete; no copy was created.");
+  }
+
+  asset.path = `models/${reference.sha256}.nam`;
+  asset.sha256 = reference.sha256;
+  asset.provenance = {
+    origin: provenance.origin.trim(),
+    license: provenance.license.trim(),
+    attribution: provenance.attribution.trim(),
+  };
+  const resetKeys = new Set(Object.keys(NAM_MODEL_ASSIGNMENT_DEFAULTS));
+  resetKeys.add("model_quality");
+  resetKeys.add("model_quality_sha256");
+  let modelParameterFound = false;
+  modelStage.parameters = modelStage.parameters.map((parameter) => {
+    if (parameter?.id === "model") {
+      if (parameter.type !== "asset" || parameter.value !== binding.assetId ||
+          modelParameterFound) {
+        throw new Error("The saved NAM stage has an invalid asset parameter; no copy was created.");
+      }
+      modelParameterFound = true;
+      return parameter;
+    }
+    if (parameter?.id === "model_quality" && modelStage.effect_version === 2) {
+      return { ...parameter, value: "full" };
+    }
+    if (parameter?.id === "model_quality_sha256" && modelStage.effect_version === 2) {
+      return { ...parameter, value: reference.sha256 };
+    }
+    if (Object.prototype.hasOwnProperty.call(NAM_MODEL_ASSIGNMENT_DEFAULTS, parameter?.id)) {
+      return { ...parameter, value: NAM_MODEL_ASSIGNMENT_DEFAULTS[parameter.id] };
+    }
+    return parameter;
+  });
+  if (!modelParameterFound) {
+    throw new Error("The saved NAM stage has no model reference; no copy was created.");
+  }
+  for (const scene of copy.scenes) {
+    if (!Array.isArray(scene?.overrides)) {
+      throw new Error("The saved NAM preset has an invalid scene; no copy was created.");
+    }
+    scene.overrides = scene.overrides.map((override) => {
+      if (override?.stage_id !== modelStage.id) return override;
+      if (!Array.isArray(override.parameters)) {
+        throw new Error("The saved NAM scene has invalid parameters; no copy was created.");
+      }
+      const parameters = override.parameters.filter((parameter) =>
+        !resetKeys.has(parameter?.id));
+      return { ...override, parameters };
+    }).filter((override) => override?.enabled !== undefined ||
+      (Array.isArray(override?.parameters) && override.parameters.length > 0));
+  }
+  copy.id = id;
+  copy.name = name;
+  if (presetNamBinding(copy)?.sha256 !== reference.sha256) {
+    throw new Error("The new NAM preset copy failed exact-hash validation.");
+  }
+  return copy;
+}
+
 async function digestSha256(bytes) {
   if (!globalThis.crypto?.subtle) {
     throw new Error("Exact SHA-256 is required to store a NAM model in this browser.");
@@ -218,24 +324,32 @@ function listRecords(database) {
   });
 }
 
-function addRecord(database, record, namAssetPayload = null) {
+function addRecord(database, record, namAssetPayload = null, reuseNamAssetReference = null) {
   return new Promise((resolve, reject) => {
-    const hasNamAsset = namAssetPayload !== null;
+    const hasNamAssetPayload = namAssetPayload !== null;
+    const reusesNamAsset = reuseNamAssetReference !== null;
+    const hasNamAsset = hasNamAssetPayload || reusesNamAsset;
     const namBinding = presetNamBinding(record.preset);
     if (namBinding === false) {
       reject(new Error("The local preset has an unsupported NAM asset reference."));
       return;
     }
-    if (hasNamAsset && namBinding && record.namAsset.sha256 !== namBinding.sha256) {
+    if (hasNamAssetPayload && namBinding && record.namAsset.sha256 !== namBinding.sha256) {
       reject(new Error("The attached NAM model does not match the preset's NAM model hash."));
       return;
     }
-    if ((hasNamAsset && (!validNamAssetReference(record.namAsset) ||
+    if ((hasNamAssetPayload && (!validNamAssetReference(record.namAsset) ||
         record.namAsset.sha256 !== namAssetPayload.sha256 ||
         record.namAsset.byteLength !== namAssetPayload.byteLength ||
         !(namAssetPayload.bytes instanceof ArrayBuffer) ||
         namAssetPayload.bytes.byteLength !== namAssetPayload.byteLength)) ||
-        (!hasNamAsset && record.namAsset != null)) {
+        (reusesNamAsset && (!validNamAssetReference(record.namAsset) ||
+          !validNamAssetReference(reuseNamAssetReference) ||
+          record.namAsset.sha256 !== reuseNamAssetReference.sha256 ||
+          record.namAsset.byteLength !== reuseNamAssetReference.byteLength ||
+          !namBinding || namBinding.sha256 !== reuseNamAssetReference.sha256)) ||
+        (!hasNamAsset && record.namAsset != null) ||
+        (hasNamAssetPayload && reusesNamAsset)) {
       reject(new Error("The local NAM attachment metadata is invalid."));
       return;
     }
@@ -249,19 +363,24 @@ function addRecord(database, record, namAssetPayload = null) {
     const assetIndexRequest = hasNamAsset
       ? transaction.objectStore(NAM_ASSET_INDEX_STORE_NAME).getAll()
       : null;
+    const existingAssetRequest = reusesNamAsset
+      ? transaction.objectStore(NAM_ASSET_STORE_NAME).get(reuseNamAssetReference.sha256)
+      : null;
     let countReady = false;
-    let assetsReady = !hasNamAsset;
+    let assetIndexesReady = !hasNamAsset;
+    let existingAssetReady = !reusesNamAsset;
+    let existingAssetRecord = null;
     let assetIndexes = [];
     let writeStarted = false;
     const writeRecord = () => {
-      if (writeStarted || !countReady || !assetsReady) return;
+      if (writeStarted || !countReady || !assetIndexesReady || !existingAssetReady) return;
       writeStarted = true;
       if (countRequest.result >= MAX_PRESETS) {
         failure = new Error(`The local preset library limit is ${MAX_PRESETS} presets.`);
         transaction.abort();
         return;
       }
-      if (hasNamAsset) {
+      if (hasNamAssetPayload) {
         if (assetIndexes.some((asset) =>
           !validNamAssetReference({
             sha256: asset?.sha256,
@@ -271,17 +390,17 @@ function addRecord(database, record, namAssetPayload = null) {
           transaction.abort();
           return;
         }
-        const existingAsset = assetIndexes.find(
+        const existingIndex = assetIndexes.find(
           (asset) => asset.sha256 === namAssetPayload.sha256,
         );
-        if (existingAsset && existingAsset.byteLength !== namAssetPayload.byteLength) {
+        if (existingIndex && existingIndex.byteLength !== namAssetPayload.byteLength) {
           failure = new Error("The saved NAM hash has conflicting size metadata.");
           transaction.abort();
           return;
         }
         const storedBytes = assetIndexes.reduce((total, asset) => total +
           asset.byteLength, 0);
-        if (!existingAsset && (
+        if (!existingIndex && (
           assetIndexes.length >= MAX_NAM_ASSETS ||
           storedBytes + namAssetPayload.byteLength > MAX_NAM_ASSET_TOTAL_BYTES
         )) {
@@ -302,6 +421,21 @@ function addRecord(database, record, namAssetPayload = null) {
           sha256: namAssetPayload.sha256,
           byteLength: namAssetPayload.byteLength,
         });
+      } else if (reusesNamAsset) {
+        const indexedAsset = assetIndexes.find((asset) =>
+          asset.sha256 === reuseNamAssetReference.sha256);
+        const storedByteLength = existingAssetRecord?.bytes instanceof ArrayBuffer
+          ? existingAssetRecord.bytes.byteLength
+          : existingAssetRecord?.bytes instanceof Blob ? existingAssetRecord.bytes.size : 0;
+        if (!indexedAsset || indexedAsset.byteLength !== reuseNamAssetReference.byteLength ||
+            !objectRecord(existingAssetRecord) ||
+            existingAssetRecord.sha256 !== reuseNamAssetReference.sha256 ||
+            existingAssetRecord.byteLength !== reuseNamAssetReference.byteLength ||
+            storedByteLength !== reuseNamAssetReference.byteLength) {
+          failure = new Error("The selected local NAM model is missing or has invalid size metadata.");
+          transaction.abort();
+          return;
+        }
       }
       const presetRequest = transaction.objectStore(STORE_NAME).add(record);
       presetRequest.onerror = () => {
@@ -328,11 +462,22 @@ function addRecord(database, record, namAssetPayload = null) {
     if (assetIndexRequest) {
       assetIndexRequest.onsuccess = () => {
         assetIndexes = assetIndexRequest.result;
-        assetsReady = true;
+        assetIndexesReady = true;
         writeRecord();
       };
       assetIndexRequest.onerror = () => {
         failure = assetIndexRequest.error ?? new Error("Could not check the local NAM asset limit.");
+        transaction.abort();
+      };
+    }
+    if (existingAssetRequest) {
+      existingAssetRequest.onsuccess = () => {
+        existingAssetRecord = existingAssetRequest.result;
+        existingAssetReady = true;
+        writeRecord();
+      };
+      existingAssetRequest.onerror = () => {
+        failure = existingAssetRequest.error ?? new Error("Could not verify the selected local NAM model.");
         transaction.abort();
       };
     }
@@ -900,21 +1045,37 @@ export async function initializePresetLibrary() {
   const deleteNamPackButton = document.querySelector("#preset-library-delete-nam-pack");
   const namModelSelect = document.querySelector("#preset-library-nam-model-select");
   const loadNamModelButton = document.querySelector("#preset-library-load-nam-model");
+  const assignNamName = document.querySelector("#preset-library-assign-nam-name");
+  const assignNamOrigin = document.querySelector("#preset-library-assign-nam-origin");
+  const assignNamLicense = document.querySelector("#preset-library-assign-nam-license");
+  const assignNamAttribution = document.querySelector("#preset-library-assign-nam-attribution");
+  const assignNamButton = document.querySelector("#preset-library-assign-nam");
   if (!nameInput || !saveButton || !presetSelect || !openButton ||
       !deleteButton || !includeNamAsset || !restoreNamAsset || !status ||
       !fileInput || !namFileInput || !namPackFileInput || !importNamPackButton ||
       !namPackSelect || !deleteNamPackButton || !namModelSelect ||
-      !loadNamModelButton) return false;
+      !loadNamModelButton || !assignNamName || !assignNamOrigin ||
+      !assignNamLicense || !assignNamAttribution || !assignNamButton) return false;
 
   let database;
   let records = [];
   let loadedPreset = null;
   let currentNamAsset = null;
   let selectedRecord = null;
+  let selectedRecordDocument = null;
   let namPacks = [];
   let namModels = [];
+  let selectedRecordHasNamStage = false;
   let storageReady = false;
   let storageFailure = "";
+  const updateNamAssignmentControls = () => {
+    const provenanceReady = [assignNamOrigin, assignNamLicense,
+      assignNamAttribution].every((input) => validNamProvenance(input.value));
+    assignNamButton.disabled = !storageReady || !selectedRecord ||
+      !selectedRecordHasNamStage ||
+      !namModels.some((model) => model.sha256 === namModelSelect.value) ||
+      !validLocalName(assignNamName.value) || !provenanceReady;
+  };
   const renderRecords = async () => {
     records = (await listRecords(database)).sort(
       (left, right) => right.updatedAt - left.updatedAt || left.id.localeCompare(right.id),
@@ -937,6 +1098,9 @@ export async function initializePresetLibrary() {
     deleteButton.disabled = true;
     restoreNamAsset.disabled = true;
     selectedRecord = null;
+    selectedRecordDocument = null;
+    selectedRecordHasNamStage = false;
+    updateNamAssignmentControls();
   };
 
   const renderNamLibrary = async () => {
@@ -972,6 +1136,7 @@ export async function initializePresetLibrary() {
     }
     namModelSelect.disabled = namModels.length === 0;
     loadNamModelButton.disabled = true;
+    updateNamAssignmentControls();
   };
 
   const updateNamAssetControls = () => {
@@ -1019,6 +1184,7 @@ export async function initializePresetLibrary() {
     namPackFileInput.disabled = false;
     saveButton.disabled = !loadedPreset;
     updateNamAssetControls();
+    updateNamAssignmentControls();
     status.textContent = loadedPreset
       ? "Validated preset ready to save locally; audio has not changed."
       : "Local library ready; saved data stays in this browser.";
@@ -1037,16 +1203,42 @@ export async function initializePresetLibrary() {
     deleteNamPackButton.disabled = true;
     namModelSelect.disabled = true;
     loadNamModelButton.disabled = true;
+    assignNamButton.disabled = true;
     status.textContent = storageFailure;
     return false;
   }
 
   presetSelect.addEventListener("change", () => {
     selectedRecord = records.find((record) => record.id === presetSelect.value) ?? null;
+    const selectedId = selectedRecord?.id ?? "";
+    selectedRecordDocument = null;
+    selectedRecordHasNamStage = false;
     openButton.disabled = !selectedRecord;
     deleteButton.disabled = !selectedRecord;
     restoreNamAsset.disabled = !selectedRecord?.namAsset;
+    assignNamName.value = selectedRecord
+      ? `${selectedRecord.name} · NAM copy`.slice(0, 80) : "";
+    updateNamAssignmentControls();
+    if (selectedId) {
+      void loadRecord(database, selectedId).then((record) => {
+        if (presetSelect.value !== selectedId) return;
+        selectedRecordDocument = record;
+        selectedRecordHasNamStage = Boolean(record &&
+          supportedLoadedPreset(record.preset) && presetNamBinding(record.preset));
+        updateNamAssignmentControls();
+      }).catch(() => {
+        if (presetSelect.value !== selectedId) return;
+        selectedRecordDocument = null;
+        selectedRecordHasNamStage = false;
+        updateNamAssignmentControls();
+      });
+    }
   });
+
+  for (const input of [assignNamName, assignNamOrigin,
+    assignNamLicense, assignNamAttribution]) {
+    input.addEventListener("input", updateNamAssignmentControls);
+  }
 
   includeNamAsset.addEventListener("change", () => {
     if (includeNamAsset.checked && !currentNamAsset) {
@@ -1112,6 +1304,7 @@ export async function initializePresetLibrary() {
   namModelSelect.addEventListener("change", () => {
     loadNamModelButton.disabled = !namModels.some((model) =>
       model.sha256 === namModelSelect.value);
+    updateNamAssignmentControls();
   });
 
   loadNamModelButton.addEventListener("click", async () => {
@@ -1137,6 +1330,69 @@ export async function initializePresetLibrary() {
     } finally {
       loadNamModelButton.disabled = !namModels.some((item) =>
         item.sha256 === namModelSelect.value);
+    }
+  });
+
+  assignNamButton.addEventListener("click", async () => {
+    const item = records.find((record) => record.id === presetSelect.value);
+    const model = namModels.find((candidate) =>
+      candidate.sha256 === namModelSelect.value);
+    const name = assignNamName.value.trim();
+    const provenance = {
+      origin: assignNamOrigin.value.trim(),
+      license: assignNamLicense.value.trim(),
+      attribution: assignNamAttribution.value.trim(),
+    };
+    if (!item || !model || !selectedRecordHasNamStage ||
+        !validLocalName(name) ||
+        ![provenance.origin, provenance.license, provenance.attribution]
+          .every(validNamProvenance)) {
+      status.textContent = "Choose a saved preset with one NAM stage and a local model; enter its verified origin, license, and attribution.";
+      updateNamAssignmentControls();
+      return;
+    }
+    assignNamButton.disabled = true;
+    status.textContent = "Verifying the local model and preparing a separate assigned preset copy.";
+    try {
+      const source = selectedRecordDocument?.id === item.id
+        ? selectedRecordDocument : null;
+      const sourceBinding = presetNamBinding(source?.preset);
+      if (!source || source.id !== item.id ||
+          !supportedLoadedPreset(source.preset) || !sourceBinding ||
+          (source.namAsset != null &&
+           !validNamAssetReference(source.namAsset))) {
+        throw new Error("The selected preset no longer has one valid NAM stage; no copy was created.");
+      }
+      status.textContent = "Checking the selected local NAM model and exact-hash reference.";
+      const reference = {
+        sha256: model.sha256,
+        byteLength: model.byteLength,
+      };
+      status.textContent = "Validating the assigned preset copy and existing model reference.";
+      const id = randomId();
+      const preset = assignedNamPresetCopy(source.preset, reference,
+        provenance, id, name);
+      const record = {
+        id,
+        name,
+        preset,
+        updatedAt: Date.now(),
+        namAsset: reference,
+      };
+      if (canonicalRecordSize(name, preset, reference) > MAX_PRESET_BYTES) {
+        throw new Error("The assigned preset copy exceeds the 1 MiB local library limit.");
+      }
+      await addRecord(database, record, null, reference);
+      await renderRecords();
+      presetSelect.value = record.id;
+      presetSelect.dispatchEvent(new Event("change"));
+      status.textContent = "Created a new local preset copy with the exact NAM hash and user-entered provenance. The original and active audio are unchanged; restore the model explicitly before applying the copy.";
+    } catch (error) {
+      status.textContent = error instanceof Error
+        ? `NAM assignment rejected; no preset copy was created: ${error.message}`
+        : "NAM assignment rejected; no preset copy was created.";
+    } finally {
+      updateNamAssignmentControls();
     }
   });
 
@@ -1177,6 +1433,7 @@ export async function initializePresetLibrary() {
       }
       await addRecord(database, record, namAssetPayload);
       await renderRecords();
+      await renderNamLibrary();
       presetSelect.value = record.id;
       presetSelect.dispatchEvent(new Event("change"));
       includeNamAsset.checked = false;
